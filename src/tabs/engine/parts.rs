@@ -327,31 +327,49 @@ pub(super) fn install(project: &Path, store: &Path, id: &str) -> Result<Installe
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(super) enum PullStatus { Same, Update, KeepMine, Conflict, New, Gone }
+pub(super) enum PullStatus { Same, Update, KeepMine, Merge, Conflict, New, Gone }
 
 #[derive(Clone, Debug, PartialEq)]
-pub(super) struct PullItem { pub rel: String, pub status: PullStatus }
+pub(super) struct PullItem { pub rel: String, pub status: PullStatus, pub note: String }
+
+fn base_bytes(store: &Path, part: &Part, inst: &Installed, rel: &str) -> Option<Vec<u8>> {
+    if inst.version == part.version { return incoming(store, part, &inst.root).ok()?.into_iter().find(|(r, _)| r == rel).map(|(_, b)| b); }
+    let dir = store.join(&part.id).join("history"); let old: Part = serde_json::from_str(&std::fs::read_to_string(dir.join(format!("v{}.json", inst.version))).ok()?).ok()?;
+    let mut z = zip::ZipArchive::new(std::fs::File::open(dir.join(format!("v{}.zip", inst.version))).ok()?).ok()?; let mut f = z.by_name(rel).ok()?; let mut bytes = Vec::new(); std::io::Read::read_to_end(&mut f, &mut bytes).ok()?;
+    if is_text(rel) && kind_of(rel) != "model" { if let Ok(t) = String::from_utf8(bytes.clone()) { return Some(rewrite_paths(&t, &path_map(&old, &inst.root)).into_bytes()); } }
+    Some(bytes)
+}
+
+fn try_merge(project: &Path, store: &Path, part: &Part, inst: &Installed, rel: &str, incoming_bytes: &[u8]) -> Option<(Vec<u8>, String)> {
+    if !is_text(rel) || kind_of(rel) == "model" { return None; }
+    let local = String::from_utf8(std::fs::read(project.join(&inst.root).join(rel)).ok()?).ok()?; let theirs = String::from_utf8(incoming_bytes.to_vec()).ok()?; let base = String::from_utf8(base_bytes(store, part, inst, rel)?).ok()?;
+    if rel.ends_with(".tscn") { let m = super::merge::merge_scene(&base, &local, &theirs).ok()?; let mut bits = vec![]; if m.added > 0 { bits.push(format!("{} node(s) added", m.added)); } if m.updated > 0 { bits.push(format!("{} node(s) updated", m.updated)); } if m.removed > 0 { bits.push(format!("{} removed", m.removed)); } if !m.notes.is_empty() { bits.push(format!("{} setting(s) kept yours", m.notes.len())); } return Some((m.text.into_bytes(), if bits.is_empty() { "combined".into() } else { bits.join(", ") })); }
+    super::merge::merge_text(&base, &local, &theirs).map(|t| (t.into_bytes(), "combined line by line".into()))
+}
 
 pub(super) fn plan_pull(project: &Path, store: &Path, slug_key: &str) -> Result<(Vec<PullItem>, Part), String> {
     let reg = registry(project); let inst = reg.get(slug_key).ok_or("Not an installed asset")?; let part = get(store, &inst.id).ok_or("The saved asset is gone from the library")?; let mut items = vec![];
     let inc = incoming(store, &part, &inst.root)?; let mut seen = BTreeSet::new();
     for (rel, bytes) in &inc {
         seen.insert(rel.clone()); let incoming_hash = hash(bytes); let base = inst.files.get(rel); let local = std::fs::read(project.join(&inst.root).join(rel)).ok().map(|b| hash(&b));
-        let status = match (base, &local) { (None, None) => PullStatus::New, (None, Some(l)) => if *l == incoming_hash { PullStatus::Same } else { PullStatus::Conflict }, (Some(_), None) => PullStatus::New, (Some(b), Some(l)) => if *l == incoming_hash { PullStatus::Same } else if l == b { PullStatus::Update } else if incoming_hash == *b { PullStatus::KeepMine } else { PullStatus::Conflict } };
-        items.push(PullItem { rel: rel.clone(), status });
+        let mut note = String::new();
+        let mut status = match (base, &local) { (None, None) => PullStatus::New, (None, Some(l)) => if *l == incoming_hash { PullStatus::Same } else { PullStatus::Conflict }, (Some(_), None) => PullStatus::New, (Some(b), Some(l)) => if *l == incoming_hash { PullStatus::Same } else if l == b { PullStatus::Update } else if incoming_hash == *b { PullStatus::KeepMine } else { PullStatus::Conflict } };
+        if status == PullStatus::Conflict { if let Some((_, n)) = try_merge(project, store, &part, inst, rel, bytes) { status = PullStatus::Merge; note = n; } }
+        items.push(PullItem { rel: rel.clone(), status, note });
     }
-    for rel in inst.files.keys() { if !seen.contains(rel) { items.push(PullItem { rel: rel.clone(), status: PullStatus::Gone }); } }
+    for rel in inst.files.keys() { if !seen.contains(rel) { items.push(PullItem { rel: rel.clone(), status: PullStatus::Gone, note: String::new() }); } }
     Ok((items, part))
 }
 
 pub(super) fn apply_pull(project: &Path, store: &Path, slug_key: &str, take_theirs: &BTreeSet<String>) -> Result<usize, String> {
-    let (items, part) = plan_pull(project, store, slug_key)?; let mut reg = registry(project); let root = reg.get(slug_key).map(|i| i.root.clone()).ok_or("Not installed")?; let inc: HashMap<String, Vec<u8>> = incoming(store, &part, &root)?.into_iter().collect(); let mut changed = 0;
+    let (items, part) = plan_pull(project, store, slug_key)?; let mut reg = registry(project); let installed = reg.get(slug_key).cloned().ok_or("Not installed")?; let root = installed.root.clone(); let inc: HashMap<String, Vec<u8>> = incoming(store, &part, &root)?.into_iter().collect(); let mut changed = 0;
     let inst = reg.get_mut(slug_key).unwrap();
     for it in &items {
         let dest = project.join(&root).join(&it.rel);
         match it.status {
             PullStatus::Update | PullStatus::New => { if let Some(p) = dest.parent() { std::fs::create_dir_all(p).map_err(|e| e.to_string())?; } std::fs::write(&dest, &inc[&it.rel]).map_err(|e| e.to_string())?; inst.files.insert(it.rel.clone(), hash(&inc[&it.rel])); changed += 1; }
-            PullStatus::Conflict if take_theirs.contains(&it.rel) => { if dest.is_file() { let _ = std::fs::copy(&dest, dest.with_extension(format!("{}.mine", dest.extension().and_then(|e| e.to_str()).unwrap_or("bak")))); } std::fs::write(&dest, &inc[&it.rel]).map_err(|e| e.to_string())?; inst.files.insert(it.rel.clone(), hash(&inc[&it.rel])); changed += 1; }
+            PullStatus::Merge if !take_theirs.contains(&it.rel) => { if let Some((bytes, _)) = try_merge(project, store, &part, &installed, &it.rel, &inc[&it.rel]) { let _ = std::fs::copy(&dest, dest.with_extension(format!("{}.mine", dest.extension().and_then(|e| e.to_str()).unwrap_or("bak")))); std::fs::write(&dest, bytes).map_err(|e| e.to_string())?; inst.files.insert(it.rel.clone(), hash(&inc[&it.rel])); changed += 1; } }
+            PullStatus::Conflict | PullStatus::Merge if take_theirs.contains(&it.rel) => { if dest.is_file() { let _ = std::fs::copy(&dest, dest.with_extension(format!("{}.mine", dest.extension().and_then(|e| e.to_str()).unwrap_or("bak")))); } std::fs::write(&dest, &inc[&it.rel]).map_err(|e| e.to_string())?; inst.files.insert(it.rel.clone(), hash(&inc[&it.rel])); changed += 1; }
             PullStatus::Same => { inst.files.insert(it.rel.clone(), hash(&inc[&it.rel])); }
             PullStatus::Gone => { if let Some(b) = inst.files.get(&it.rel).cloned() { if std::fs::read(&dest).ok().map(|x| hash(&x)) == Some(b) { let _ = std::fs::remove_file(&dest); inst.files.remove(&it.rel); changed += 1; } } }
             _ => {}
@@ -375,8 +393,10 @@ fn outgoing(project: &Path, inst: &Installed, part: &Part, rel: &str) -> Result<
     Ok(bytes)
 }
 
+fn newer_in_library(inst: &Installed, part: &Part) -> Result<(), String> { if part.version > inst.version { Err(format!("The library has a newer version (v{}) than this game (v{}). Use \"Update this game's copy\" first, then send your improvements back.", part.version, inst.version)) } else { Ok(()) } }
+
 pub(super) fn plan_push(project: &Path, store: &Path, slug_key: &str) -> Result<Vec<PushItem>, String> {
-    let reg = registry(project); let inst = reg.get(slug_key).ok_or("Not an installed asset")?; let part = get(store, &inst.id).ok_or("The saved asset is gone from the library")?; let mut out = vec![]; let local = local_files(project, &inst.root);
+    let reg = registry(project); let inst = reg.get(slug_key).ok_or("Not an installed asset")?; let part = get(store, &inst.id).ok_or("The saved asset is gone from the library")?; newer_in_library(inst, &part)?; let mut out = vec![]; let local = local_files(project, &inst.root);
     let stored: HashMap<&str, &str> = part.files.iter().map(|f| (f.rel.as_str(), f.hash.as_str())).collect();
     for rel in &local { match stored.get(rel.as_str()) { None => out.push(PushItem { rel: rel.clone(), change: "new" }), Some(h) => { if outgoing(project, inst, &part, rel).map(|b| hash(&b)).ok().as_deref() != Some(*h) { out.push(PushItem { rel: rel.clone(), change: "changed" }); } } } }
     for f in &part.files { if !local.contains(&f.rel) { out.push(PushItem { rel: f.rel.clone(), change: "removed" }); } }
@@ -384,7 +404,7 @@ pub(super) fn plan_push(project: &Path, store: &Path, slug_key: &str) -> Result<
 }
 
 pub(super) fn push(project: &Path, store: &Path, slug_key: &str, skip: &BTreeSet<String>, note: &str, project_name: &str) -> Result<Part, String> {
-    let reg = registry(project); let inst = reg.get(slug_key).ok_or("Not an installed asset")?.clone(); let part = get(store, &inst.id).ok_or("The saved asset is gone from the library")?;
+    let reg = registry(project); let inst = reg.get(slug_key).ok_or("Not an installed asset")?.clone(); let part = get(store, &inst.id).ok_or("The saved asset is gone from the library")?; newer_in_library(&inst, &part)?;
     let mut files: Vec<(String, Vec<u8>, &'static str)> = vec![];
     for rel in local_files(project, &inst.root) { if skip.contains(&rel) { continue; } files.push((rel.clone(), outgoing(project, &inst, &part, &rel)?, kind_of(&rel))); }
     let id = part.id.clone(); snapshot(store, &part)?; let _ = std::fs::remove_dir_all(store.join(&id).join("files"));
@@ -474,6 +494,41 @@ mod tests {
             let doc = parse_tscn(text); let n = nodes(&doc); assert_eq!(n.len(), text.lines().filter(|l| l.starts_with("[node ")).count()); assert_eq!(to_text(&parse_tscn(&to_text(&doc))), to_text(&doc));
             if let Some(victim) = n.iter().find(|x| x.depth == 1) { let mut d2 = doc.clone(); strip_nodes(&mut d2, &[victim.path.clone()].into_iter().collect(), true); let again = nodes(&parse_tscn(&to_text(&d2))); assert!(again.len() <= n.len() && again.iter().any(|x| x.path == victim.path), "{}", victim.path); }
         }
+    }
+    #[test] fn a_scene_changed_in_both_games_is_combined_when_pulling() {
+        let a = game("merge-a"); let store = tmp("store-merge"); save_part(&a, &store, &spec(&["Model"])).unwrap(); let b = tmp("merge-b"); std::fs::write(b.join("project.godot"), "config_version=5\n").unwrap(); install(&b, &store, "character-controller").unwrap();
+        let bscene = b.join("shared/character-controller/scenes/player.tscn"); std::fs::write(&bscene, std::fs::read_to_string(&bscene).unwrap() + "\n[node name=\"Mesh\" type=\"MeshInstance3D\" parent=\"Model\"]\nvisible = true\n").unwrap();
+        std::fs::write(a.join("scenes/player.tscn"), std::fs::read_to_string(a.join("scenes/player.tscn")).unwrap() + "\n[node name=\"Crouch\" type=\"Node\" parent=\".\"]\nspeed = 2.0\n").unwrap();
+        std::fs::write(a.join("player/config.gd"), "extends RefCounted\nconst SPEED = 6.0\n").unwrap(); let mut sp = spec(&["Model"]); sp.update_of = Some("character-controller".into()); save_part(&a, &store, &sp).unwrap();
+        let (plan, _) = plan_pull(&b, &store, "character-controller").unwrap(); let it = plan.iter().find(|i| i.rel == "scenes/player.tscn").unwrap(); assert_eq!(it.status, PullStatus::Merge, "{plan:?}"); assert!(it.note.contains("added"), "{}", it.note);
+        apply_pull(&b, &store, "character-controller", &BTreeSet::new()).unwrap(); let merged = std::fs::read_to_string(&bscene).unwrap();
+        assert!(merged.contains("name=\"Mesh\"") && merged.contains("name=\"Crouch\"") && merged.contains("res://shared/character-controller/player/controller.gd"), "{merged}"); assert!(bscene.with_extension("tscn.mine").is_file());
+        assert_eq!(registry(&b)["character-controller"].version, 2); let (after, _) = plan_pull(&b, &store, "character-controller").unwrap(); assert!(after.iter().all(|i| i.status != PullStatus::Conflict && i.status != PullStatus::Merge), "{after:?}");
+        for d in [a, b, store] { let _ = std::fs::remove_dir_all(&d); }
+    }
+    #[test] fn a_script_edited_in_both_games_is_combined_line_by_line() {
+        let a = game("smerge-a"); let store = tmp("store-smerge"); std::fs::write(a.join("player/config.gd"), "extends RefCounted\nconst SPEED = 5.0\nconst JUMP = 3.0\nconst GRAVITY = 9.0\n").unwrap(); save_part(&a, &store, &spec(&[])).unwrap(); let b = tmp("smerge-b"); std::fs::write(b.join("project.godot"), "config_version=5\n").unwrap(); install(&b, &store, "character-controller").unwrap();
+        std::fs::write(b.join("shared/character-controller/player/config.gd"), "extends RefCounted\nconst SPEED = 5.0\nconst JUMP = 3.0\nconst GRAVITY = 12.0\n").unwrap();
+        std::fs::write(a.join("player/config.gd"), "extends RefCounted\nconst SPEED = 7.0\nconst JUMP = 3.0\nconst GRAVITY = 9.0\n").unwrap(); let mut sp = spec(&[]); sp.update_of = Some("character-controller".into()); save_part(&a, &store, &sp).unwrap();
+        let (plan, _) = plan_pull(&b, &store, "character-controller").unwrap(); assert_eq!(plan.iter().find(|i| i.rel == "player/config.gd").unwrap().status, PullStatus::Merge); apply_pull(&b, &store, "character-controller", &BTreeSet::new()).unwrap();
+        let m = std::fs::read_to_string(b.join("shared/character-controller/player/config.gd")).unwrap(); assert!(m.contains("SPEED = 7.0") && m.contains("GRAVITY = 12.0"), "{m}");
+        let take: BTreeSet<String> = BTreeSet::new(); let _ = take; for d in [a, b, store] { let _ = std::fs::remove_dir_all(&d); }
+    }
+    #[test] fn the_base_comes_from_the_history_when_the_library_moved_on_two_versions() {
+        let a = game("hist-a"); let store = tmp("store-hist"); save_part(&a, &store, &spec(&[])).unwrap(); let b = tmp("hist-b"); std::fs::write(b.join("project.godot"), "config_version=5\n").unwrap(); install(&b, &store, "character-controller").unwrap();
+        for v in [6.0, 7.0] { std::fs::write(a.join("player/config.gd"), format!("extends RefCounted\nconst SPEED = {v}\n")).unwrap(); let mut sp = spec(&[]); sp.update_of = Some("character-controller".into()); save_part(&a, &store, &sp).unwrap(); }
+        std::fs::write(b.join("shared/character-controller/player/config.gd"), "extends RefCounted\nconst SPEED = 4.0\n").unwrap();
+        let (plan, part) = plan_pull(&b, &store, "character-controller").unwrap(); assert_eq!(part.version, 3); assert_eq!(plan.iter().find(|i| i.rel == "player/config.gd").unwrap().status, PullStatus::Conflict);
+        std::fs::write(b.join("shared/character-controller/player/config.gd"), "# mine\nextends RefCounted\nconst SPEED = 5.0\n").unwrap(); let (plan2, _) = plan_pull(&b, &store, "character-controller").unwrap(); assert_eq!(plan2.iter().find(|i| i.rel == "player/config.gd").unwrap().status, PullStatus::Merge);
+        apply_pull(&b, &store, "character-controller", &BTreeSet::new()).unwrap(); let m = std::fs::read_to_string(b.join("shared/character-controller/player/config.gd")).unwrap(); assert!(m.starts_with("# mine") && m.contains("SPEED = 7"), "{m}");
+        for d in [a, b, store] { let _ = std::fs::remove_dir_all(&d); }
+    }
+    #[test] fn sending_improvements_back_is_refused_while_the_library_is_newer() {
+        let a = game("block-a"); let store = tmp("store-block"); save_part(&a, &store, &spec(&[])).unwrap(); let b = tmp("block-b"); std::fs::write(b.join("project.godot"), "config_version=5\n").unwrap(); install(&b, &store, "character-controller").unwrap();
+        let mut sp = spec(&[]); sp.update_of = Some("character-controller".into()); save_part(&a, &store, &sp).unwrap();
+        assert!(plan_push(&b, &store, "character-controller").unwrap_err().contains("newer version")); assert!(push(&b, &store, "character-controller", &BTreeSet::new(), "", "B").is_err());
+        apply_pull(&b, &store, "character-controller", &BTreeSet::new()).unwrap(); assert!(plan_push(&b, &store, "character-controller").is_ok());
+        for d in [a, b, store] { let _ = std::fs::remove_dir_all(&d); }
     }
     #[test] fn parts_list_in_name_order_and_can_be_deleted() { let a = game("list"); let store = tmp("store-list"); save_part(&a, &store, &spec(&[])).unwrap(); let mut s2 = spec(&[]); s2.name = "Alpha".into(); save_part(&a, &store, &s2).unwrap(); assert_eq!(list(&store).iter().map(|p| p.name.as_str()).collect::<Vec<_>>(), vec!["Alpha", "Character controller"]); let mut s3 = spec(&[]); s3.name = "Alpha".into(); assert_eq!(save_part(&a, &store, &s3).unwrap().id, "alpha-2"); delete_part(&store, "alpha").unwrap(); assert_eq!(list(&store).len(), 2); assert!(delete_part(&store, "../x").is_err()); for d in [a, store] { let _ = std::fs::remove_dir_all(&d); } }
     #[test] fn path_rewriting_respects_name_boundaries() { let map = vec![("res://a.gd".to_string(), "res://p/a.gd".to_string()), ("res://a.gdshader".to_string(), "res://p/a.gdshader".to_string())]; assert_eq!(rewrite_paths("load(\"res://a.gd\") load(\"res://a.gdshader\") res://a.gdx", &map), "load(\"res://p/a.gd\") load(\"res://p/a.gdshader\") res://a.gdx"); }

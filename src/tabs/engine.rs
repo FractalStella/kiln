@@ -15,6 +15,7 @@ mod pcfg;
 mod psettings;
 mod flags;
 mod lean;
+mod merge;
 mod parts;
 mod parts_ui;
 mod pictures;

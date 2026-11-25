@@ -75,5 +75,6 @@ Rules: no GUI, no multi-agent, no code comments, one line in Brain/Log/2026-11.m
 - [x] K1 Save a scene or script as an asset with node and file ticks, placeholders and warnings
 - [x] K2 Library > Saved, drag and drop into the scene, Add to this game
 - [x] K3 Update the saved asset from a game; update a game's copy from the library; version history
+- [x] K5 Three-way merge of scenes (node by node) and scripts (line by line) when updating a game's copy
 - [ ] K4 Branch of a scene, restore an old version, share between machines, hand test
 
