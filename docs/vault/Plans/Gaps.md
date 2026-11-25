@@ -5,7 +5,7 @@ The user wants FULL coverage. Rule: whenever something is skipped, deferred, stu
 ## Untested by hand (built and compiled, never used with a real mouse/keyboard)
 - [ ] R1 Projects: every button (commit, history, clone, pull, push, publish, branches, issues, tasks, build, itch, zip, Steam, new project)
 - [ ] R2/R3 Engine tab: mouse/keyboard in the view, gizmo drags, Play, tree drag-drop, dialogs, typing in the inspector
-- [ ] Engine audio in Play (sound output never listened to; the Audio panel edits buses but plays nothing)
+- [~] Engine audio in Play: the game process uses the same PulseAudio driver, device list and mix rate as plain Godot (checked 2026-11-25); never listened to by a person
 - [ ] Automated tests: Hub tabs draw-smoke, studio/hub/icon/crash unit tests exist (R8); still none for projects/* buttons, Engine panels with a live host, IDE editor typing
 
 ## R1 Projects (ProjMan port): left out
@@ -155,12 +155,12 @@ Every item above is assigned to R8–R17 in [[Engine]] ("Roadmap 2"). Items belo
 - [ ] 2026-11-24 Library: dragging a folder onto another folder (only files move), multi-select move, undo for a move, the Project root has no colour/icon (only sub folders), Godot ignores `[kiln_folder_icons]` (icons are Kiln only).
 - [ ] 2026-11-24 Text overlap detector: popups, menus, tooltips and floating windows share one shape list with the page, so states with them open are not checked; the Engine Stage is only checked through the dock test (no engine process in the Shell-wide test); graph editors (Nodes) can overlap nodes when the user drags them on top of each other.
 - [~] 2026-11-24 Input audit (Plans/Dogfood.md rows 43-54). Open: (1) popped-out game window (real second viewport: Esc, focus, keys, mouse) and the cursor lock for captured-mouse games cannot be tested windowless; (2) pause/step keys (F7/F8, rebindable) stay Kiln's while the game has the keyboard, so a game cannot use them: design decision; (3) clipboard keys (Ctrl+C/X/V become egui Copy/Cut/Paste events, not key events) and IME composition do not reach the game; (4) physical key position is correct for every layout only with the rebuilt engine (old engines treat it as the typed key); (5) the runtime Select/Move/Rotate/Scale tools (`play_pick`, `play_xdrag`) ignore the stretch scale and the letterbox margin, so they are inexact in stretched games; (6) Stage viewport keys (Q/W/E/R, F) are hover-based, not focus-based: fine, but no test drives them inside the Shell; (7) returning to the Stage while a game runs gives the keyboard back to the pane (reset in `game_input_guard`): no test.
-- [ ] 2026-11-24 FAILING: `shell::dogfood::input::e2e_shell_ctrl_s_saves_a_script_in_the_code_editor` (agent test): Ctrl+S in the Code editor inside the Shell does not write the file since the merge of the lanes + one-bar nav; passed in the agent's branch before the merge. Not diagnosed. Also flaky once: `e2e_shell_ctrl_s_saves_the_open_scene_in_the_engine`.
+- [x] 2026-11-25 (passes again, both ctrl+s tests green) FAILING: `shell::dogfood::input::e2e_shell_ctrl_s_saves_a_script_in_the_code_editor` (agent test): Ctrl+S in the Code editor inside the Shell does not write the file since the merge of the lanes + one-bar nav; passed in the agent's branch before the merge. Not diagnosed. Also flaky once: `e2e_shell_ctrl_s_saves_the_open_scene_in_the_engine`.
 - [ ] 2026-11-24 Not done from the workflow plan (Plans/Workflow.md): export presets editor (features, resources filter, icons, version, per-platform options), debug monitors graphs, import dock presets/advanced glTF import, import defaults in Project settings, SVG preview in settings pickers, dock resize via the bottom dock edge (reported by the owner, handle test not found), hot/live station dots lost with the rail.
 - [ ] 2026-11-24 Scene ops gaps (agent): one open scene at a time so "close others" n/a; no inline sub-resource expansion; slot menu has no "New"; Delete and Ctrl+C/V shortcuts unchanged (Ctrl+X new); editing a .tres marks the scene dirty; editable children / make local untested against real packing.
 
 
 ## Game in its own process (2026-11-24)
 - [ ] Remote scene tree and inspector of the running game are unavailable in process mode (only in-process play, `KILN_GAME_INPROC=1`).
-- [ ] Hot reload of a running game is unavailable in process mode; Play again to see changes.
+- [x] 2026-11-25 Hot reload of scripts in a running game works in process mode (host command `greload`, test e2e_running_game_picks_up_a_saved_script_without_restarting). Scenes and assets still need Play again.
 - [ ] Scene view lag on real low-end hardware only simulated (adaptive resolution while flying, view quality setting); needs a hand test.

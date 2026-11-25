@@ -17,3 +17,11 @@ Rules from the owner: finish everything mentioned, find new issues, run a Godot 
 - Input in game mode must go through Input::parse_input_event (viewport push_input does not update polling state).
 - Perf: scene view pixel budget (Fast 0.6M / Balanced 1.8M / Sharp), 3D scale 0.6 while the camera moves (host), cheaper view settings (no MSAA/TAA/debanding, LOD bias, small shadow atlas). Customize > Speed.
 - Parallel `cargo test -- --ignored` runs interfere (engine processes + shm); always use tools/e2e.sh (test-threads=1).
+
+
+## Godot vs Kiln audit (2026-11-25)
+- Pixels: tools/parity.sh 2d and 3d give 0 differing pixels at the same window size (2D canvas draw + text + polygon; 3D with sun shadows, MSAA, sky, glow, tonemap).
+- Timing: 4 s of play = 240 physics ticks in both; process frames 577 (Kiln) vs 573 (Godot, 144 Hz screen) after the pacing fix (host gfps, display refresh from hyprctl or KILN_GAME_HZ).
+- Audio: same driver (PulseAudio), same devices and mix rate. DisplayServer.get_name() is "kiln" (Godot: X11/Wayland), dpi reported as 96.
+- Logs: StickAndBees, LowEffortJam26, KilnKeeper print no errors or warnings in Kiln or headless Godot.
+- Scripts hot reload while playing works in process mode (greload). Remote scene tree and inspector of the running game: still only in-process play.

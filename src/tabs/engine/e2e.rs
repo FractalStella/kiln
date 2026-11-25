@@ -812,7 +812,7 @@ fn e2e_game_pixels_dump_for_comparison() {
     station(&mut h, PLAY); wait_frames(&mut h, 2);
     click(&mut h, "Play"); until(&mut h, 40, "game started", |h| h.state().eng.playing);
     let end = Instant::now() + Duration::from_secs(std::env::var("KILN_PIXEL_SECS").ok().and_then(|v| v.parse().ok()).unwrap_or(6)); while Instant::now() < end { h.run_steps(1); std::thread::sleep(Duration::from_millis(8)); }
-    let lines: Vec<String> = h.state().eng.host.as_ref().map(|x| x.log.lock().map(|l| l.iter().filter(|s| s.contains("TICKS")).cloned().collect()).unwrap_or_default()).unwrap_or_default(); println!("GAMELOG {lines:?}");
+    let lines: Vec<String> = h.state().eng.host.as_ref().map(|x| x.log.lock().map(|l| l.iter().filter(|s| s.contains("TICKS") || s.contains("AUDIO") || s.contains("DISPLAY") || s.contains("ERROR") || s.contains("WARNING")).cloned().collect()).unwrap_or_default()).unwrap_or_default(); println!("GAMELOG {lines:?}");
 }
 
 #[test] #[ignore]
