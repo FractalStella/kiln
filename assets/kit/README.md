@@ -59,3 +59,9 @@ Data lives in `res://kiln/battle.json` with `actors`, `enemies`, `skills`, `stat
 `res://kiln/relations.json`: `{"mira": {"name", "max", "levels": [{"name": "Friend", "at": 20}], "likes": [], "dislikes": [], "gift": 5, "talk": 2}}`. Points are the variable `rel.<id>` and the level name `rel.<id>.level`.
 - `points`, `level`, `next_level_at`, `add`, `set_points` (clamped to `max`), `talk` (once per KilnTime day), `gift(id, item)` (liked doubles, disliked subtracts; takes the item). Signals `changed`, `level_changed`.
 - Event command: `{"c": "relation", "who": "mira", "add": 5}` or `"set"`, `"talk": true`, `"gift": "flower"`.
+
+## Gallery, scene options and music room (KilnHub)
+- Locked cards in `KilnGallery` show their `thumb` as a black silhouette (`silhouettes = false` for plain `???`). `show_unlock_all = true` adds an Unlock all switch (stored as the setting `gallery_unlock_all`, also `KilnHub.set_unlock_all(on)`); `unlock_everything()` and `lock_all()` change the ledger itself.
+- A moment with `"options": [{"label": "Swimsuit", "vars": {"outfit": "swim"}, "switches": {}}]` asks which version to replay and sets those variables first (`play_moment(id, option)`).
+- A moment of `"kind": "image"` opens a full-screen viewer; `"pages": [paths]` makes it a set (click or arrow keys step, right click goes back, Escape closes).
+- `res://kiln/music.json`: `[{"id", "title", "artist", "path", "unlock": "always" | a moment id}]`. `KilnMusicRoom` (add it to any scene) lists open tracks, `???` for locked ones, with Stop, Loop and auto-next. Unlock one with `KilnHub.unlock_track(id)` or `{"c": "unlock", "track": "id"}`.

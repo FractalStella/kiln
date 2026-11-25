@@ -3,11 +3,13 @@ extends Node
 ## Autoload name: KilnHub. Data lives in res://kiln/ (cast.json, moments.json, build.json) and is edited in Kiln (Hub).
 
 signal unlocked(id: String)
+signal track_unlocked(id: String)
 
 const DIR := "res://kiln"
 
 var cast := {}
 var moments := {}
+var tracks := {}
 var build := {"profile": "dev", "exclude_tags": [], "censor": "none", "languages": ["en"], "tier": ""}
 
 
@@ -24,6 +26,7 @@ func _read(path: String) -> Variant:
 func load_all() -> void:
 	cast = {}
 	moments = {}
+	tracks = {}
 	var c = _read(DIR + "/cast.json")
 	if c is Array:
 		for e in c:
@@ -35,6 +38,13 @@ func load_all() -> void:
 			e["order"] = order
 			order += 1
 			moments[str(e.get("id", ""))] = e
+	var t = _read(DIR + "/music.json")
+	if t is Array:
+		var track_order := 0
+		for e in t:
+			e["order"] = track_order
+			track_order += 1
+			tracks[str(e.get("id", ""))] = e
 	var b = _read(DIR + "/build.json")
 	if b is Dictionary:
 		build.merge(b, true)
@@ -116,9 +126,67 @@ func unlock(id: String) -> void:
 	unlocked.emit(id)
 
 
+func unlock_all_enabled() -> bool:
+	var s := _save()
+	return s != null and bool(s.get_setting("gallery_unlock_all", false))
+
+
+func set_unlock_all(on: bool) -> void:
+	var s := _save()
+	if s != null:
+		s.set_setting("gallery_unlock_all", on)
+
+
 func is_unlocked(id: String) -> bool:
+	if unlock_all_enabled() and (moments.has(id) or tracks.has(id)):
+		return true
 	var s := _save()
 	return s != null and s.data["unlocked"].has(id)
+
+
+func lock_all() -> void:
+	var s := _save()
+	if s != null:
+		s.data["unlocked"].clear()
+
+
+func unlock_everything() -> void:
+	for id in moments:
+		unlock(id)
+	for id in tracks:
+		unlock_track(id)
+
+
+func unlock_track(id: String) -> void:
+	if not tracks.has(id):
+		push_warning("KilnHub: unknown track '%s'" % id)
+		return
+	var s := _save()
+	if s == null or s.data["unlocked"].has("track:" + id):
+		return
+	s.data["unlocked"]["track:" + id] = Time.get_unix_time_from_system()
+	track_unlocked.emit(id)
+
+
+func is_track_unlocked(id: String) -> bool:
+	if unlock_all_enabled():
+		return tracks.has(id)
+	var track: Dictionary = tracks.get(id, {})
+	if track.is_empty():
+		return false
+	var rule := str(track.get("unlock", ""))
+	if rule == "always":
+		return true
+	if rule != "" and moments.has(rule):
+		return is_unlocked(rule)
+	var s := _save()
+	return s != null and s.data["unlocked"].has("track:" + id)
+
+
+func track_ids() -> Array:
+	var ids: Array = tracks.keys()
+	ids.sort_custom(func(a: String, b: String) -> bool: return tracks[a]["order"] < tracks[b]["order"])
+	return ids
 
 
 func unlocked_ids() -> Array:
@@ -144,10 +212,23 @@ func variant_path(id: String) -> String:
 	return str(m.get("path", ""))
 
 
-func play_moment(id: String) -> void:
+func apply_option(id: String, option: int) -> void:
+	var options: Array = moments.get(id, {}).get("options", [])
+	var s := _save()
+	if s == null or option < 0 or option >= options.size():
+		return
+	var chosen: Dictionary = options[option]
+	for key in chosen.get("vars", {}):
+		s.set_var(str(key), chosen["vars"][key])
+	for key in chosen.get("switches", {}):
+		s.set_switch(str(key), bool(chosen["switches"][key]))
+
+
+func play_moment(id: String, option: int = -1) -> void:
 	var m: Dictionary = moments.get(id, {})
 	if m.is_empty() or not is_visible(id):
 		return
+	apply_option(id, option)
 	var path := variant_path(id)
 	match str(m.get("kind", "scene")):
 		"scene":

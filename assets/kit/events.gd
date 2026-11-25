@@ -315,7 +315,10 @@ func _exec(cmds: Array) -> int:
 			"unlock":
 				var h := _hub()
 				if h != null:
-					h.unlock(str(c.get("moment", "")))
+					if c.has("track"):
+						h.unlock_track(str(c["track"]))
+					else:
+						h.unlock(str(c.get("moment", "")))
 			"moment":
 				var h2 := _hub()
 				if h2 != null:

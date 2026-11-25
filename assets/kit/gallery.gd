@@ -8,6 +8,8 @@ signal closed
 
 @export var columns := 4
 @export var title_text := "Gallery"
+@export var silhouettes := true
+@export var show_unlock_all := false
 
 
 func _hub_t(text: String) -> String:
@@ -18,6 +20,12 @@ func _hub_t(text: String) -> String:
 var _grid: GridContainer
 var _filter: OptionButton
 var _count: Label
+var _page := 0
+var _pages_total := 0
+var _viewer: Control = null
+
+signal _option_done
+signal _viewer_step(step: int)
 
 
 func _ready() -> void:
@@ -40,6 +48,18 @@ func _ready() -> void:
 	_filter = OptionButton.new()
 	_filter.item_selected.connect(func(_i: int) -> void: refresh())
 	head.add_child(_filter)
+	if show_unlock_all:
+		var all := CheckButton.new()
+		all.name = "UnlockAll"
+		all.text = "Unlock all"
+		var hub0 := get_node_or_null("/root/KilnHub")
+		all.button_pressed = hub0 != null and hub0.unlock_all_enabled()
+		all.toggled.connect(func(on: bool) -> void:
+			var h := get_node_or_null("/root/KilnHub")
+			if h != null:
+				h.set_unlock_all(on)
+			refresh())
+		head.add_child(all)
 	var back := Button.new()
 	back.text = "Back"
 	back.pressed.connect(func() -> void: closed.emit())
@@ -65,6 +85,7 @@ func _ready() -> void:
 
 func refresh() -> void:
 	for c in _grid.get_children():
+		_grid.remove_child(c)
 		c.queue_free()
 	var hub := get_node_or_null("/root/KilnHub")
 	if hub == null:
@@ -78,17 +99,135 @@ func refresh() -> void:
 		shown += 1
 		var open: bool = hub.is_unlocked(id)
 		var b := Button.new()
+		b.name = "Moment_" + id
 		b.custom_minimum_size = Vector2(200, 130)
 		b.text = _hub_t(str(m.get("title", id))) if open else "???"
 		b.disabled = not open
 		var thumb := str(m.get("thumb", ""))
-		if open and thumb != "" and ResourceLoader.exists(thumb):
+		if thumb != "" and ResourceLoader.exists(thumb) and (open or silhouettes):
 			b.icon = load(thumb)
 			b.expand_icon = true
 			b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			b.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
-		b.pressed.connect(func() -> void:
-			replay_requested.emit(id)
-			hub.play_moment(id))
+			if not open:
+				b.add_theme_color_override("icon_disabled_color", Color.BLACK)
+		b.pressed.connect(func() -> void: open_moment(id))
 		_grid.add_child(b)
 	_count.text = "%d%% unlocked   " % int(round(hub.completion() * 100.0))
+
+
+func open_moment(id: String) -> void:
+	var hub := get_node_or_null("/root/KilnHub")
+	if hub == null or not hub.is_unlocked(id):
+		return
+	var m: Dictionary = hub.moments[id]
+	var options: Array = m.get("options", [])
+	var chosen := -1
+	if not options.is_empty():
+		chosen = await _choose_option(m, options)
+		if chosen < 0:
+			return
+	if str(m.get("kind", "scene")) == "image":
+		await view_images(m)
+		return
+	replay_requested.emit(id)
+	hub.play_moment(id, chosen)
+
+
+func _choose_option(m: Dictionary, options: Array) -> int:
+	var overlay := ColorRect.new()
+	overlay.name = "OptionPicker"
+	overlay.color = Color(0, 0, 0, 0.7)
+	overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	var centre := CenterContainer.new()
+	centre.set_anchors_preset(Control.PRESET_FULL_RECT)
+	overlay.add_child(centre)
+	var box := VBoxContainer.new()
+	centre.add_child(box)
+	var heading := Label.new()
+	heading.text = _hub_t(str(m.get("option_title", "Version")))
+	box.add_child(heading)
+	var result: Array = [-2]
+	for i in options.size():
+		var button := Button.new()
+		button.name = "Option_%d" % i
+		button.text = _hub_t(str(options[i].get("label", "Option %d" % (i + 1))))
+		button.pressed.connect(func() -> void:
+			result[0] = i
+			_option_done.emit())
+		box.add_child(button)
+	var cancel := Button.new()
+	cancel.name = "Option_cancel"
+	cancel.text = "Cancel"
+	cancel.pressed.connect(func() -> void:
+		result[0] = -1
+		_option_done.emit())
+	box.add_child(cancel)
+	add_child(overlay)
+	await _option_done
+	overlay.queue_free()
+	return int(result[0])
+
+
+## A full-screen picture viewer: click or press a key for the next page, Escape or the last click closes it.
+func view_images(m: Dictionary) -> void:
+	var pages: Array = (m.get("pages", []) as Array).duplicate()
+	if pages.is_empty() and str(m.get("path", "")) != "":
+		pages.append(str(m["path"]))
+	if pages.is_empty():
+		return
+	var viewer := Control.new()
+	viewer.name = "ImageViewer"
+	viewer.set_anchors_preset(Control.PRESET_FULL_RECT)
+	viewer.mouse_filter = Control.MOUSE_FILTER_STOP
+	var back := ColorRect.new()
+	back.color = Color.BLACK
+	back.set_anchors_preset(Control.PRESET_FULL_RECT)
+	viewer.add_child(back)
+	var picture := TextureRect.new()
+	picture.name = "Picture"
+	picture.set_anchors_preset(Control.PRESET_FULL_RECT)
+	picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	viewer.add_child(picture)
+	var counter := Label.new()
+	counter.name = "Counter"
+	counter.position = Vector2(16, 12)
+	viewer.add_child(counter)
+	add_child(viewer)
+	_page = 0
+	_pages_total = pages.size()
+	while _page < pages.size():
+		var path := str(pages[_page])
+		picture.texture = load(path) as Texture2D if ResourceLoader.exists(path) else null
+		counter.text = "%d / %d" % [_page + 1, pages.size()] if pages.size() > 1 else ""
+		var step: int = await _viewer_step
+		if step == 0:
+			break
+		_page = maxi(_page + step, 0)
+	viewer.queue_free()
+	_viewer = null
+
+
+func _gui_input(event: InputEvent) -> void:
+	_viewer_input(event)
+
+
+func _input(event: InputEvent) -> void:
+	_viewer_input(event)
+
+
+func _viewer_input(event: InputEvent) -> void:
+	if find_child("ImageViewer", false, false) == null:
+		return
+	if event is InputEventMouseButton and event.pressed:
+		get_viewport().set_input_as_handled()
+		_viewer_step.emit(-1 if event.button_index == MOUSE_BUTTON_RIGHT else 1)
+	elif event is InputEventKey and event.pressed and not event.echo:
+		get_viewport().set_input_as_handled()
+		if event.keycode == KEY_ESCAPE:
+			_viewer_step.emit(0)
+		elif event.keycode == KEY_LEFT:
+			_viewer_step.emit(-1)
+		else:
+			_viewer_step.emit(1)

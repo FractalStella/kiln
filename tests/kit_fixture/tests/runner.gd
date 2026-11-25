@@ -646,4 +646,52 @@ func _ready() -> void:
 	ok("disliked gifts cost points", R.gift("mira", "junk")["taste"] == "dislikes" and R.gift("mira", "bread")["points"] == 5)
 	await E.run([{"c": "relation", "who": "mira", "set": 60}], "r1")
 	ok("relation command sets points", R.points("mira") == 60 and E.check({"var": ["rel.mira.level", "==", "Close"]}))
+	# --- gallery extras
+	S.reset_data()
+	H.load_all()
+	ok("tracks load in order", H.track_ids() == ["title", "secret", "bonus"])
+	ok("always tracks are open, others wait", H.is_track_unlocked("title") and not H.is_track_unlocked("secret") and not H.is_track_unlocked("bonus"))
+	H.unlock("cg_a")
+	ok("a track opens with its moment", H.is_track_unlocked("secret"))
+	H.unlock_track("bonus")
+	ok("unlock_track opens a track", H.is_track_unlocked("bonus"))
+	await E.run([{"c": "unlock", "track": "bonus"}], "ut")
+	S.reset_data()
+	await E.run([{"c": "unlock", "track": "bonus"}], "ut2")
+	ok("unlock command takes a track", H.is_track_unlocked("bonus"))
+	S.reset_data()
+	H.set_unlock_all(true)
+	ok("unlock-all opens everything", H.is_unlocked("cg_c") and H.is_track_unlocked("secret") and not H.is_unlocked("nonsense"))
+	H.set_unlock_all(false)
+	ok("and switches off again", not H.is_unlocked("cg_c"))
+	H.unlock_everything()
+	ok("unlock_everything fills the ledger", H.is_unlocked("cg_a") and H.is_unlocked("cg_t2") and H.is_track_unlocked("bonus"))
+	H.lock_all()
+	ok("lock_all empties it", not H.is_unlocked("cg_a"))
+	H.apply_option("cg_a", 1)
+	ok("a scene option sets its variables", S.get_var("outfit") == "night")
+	H.unlock("cg_a")
+	var GAL = KilnGallery.new()
+	GAL.show_unlock_all = true
+	add_child(GAL)
+	await get_tree().process_frame
+	ok("gallery lists the moments", GAL.find_child("Moment_cg_a", true, false) != null and not GAL.find_child("Moment_cg_a", true, false).disabled and GAL.find_child("Moment_cg_c", true, false).disabled)
+	GAL.find_child("UnlockAll", true, false).button_pressed = true
+	await get_tree().process_frame
+	ok("the unlock-all switch opens the locked cards", not GAL.find_child("Moment_cg_c", true, false).disabled)
+	H.set_unlock_all(false)
+	(func() -> void: await GAL.open_moment("cg_a")).call()
+	await get_tree().process_frame
+	ok("a moment with options asks which one", GAL.find_child("Option_1", true, false) != null)
+	GAL.find_child("Option_1", true, false).pressed.emit()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	ok("choosing plays it with those variables", S.get_var("outfit") == "night" and GAL.find_child("OptionPicker", true, false) == null)
+	GAL.queue_free()
+	var room = KilnMusicRoom.new()
+	add_child(room)
+	await get_tree().process_frame
+	ok("music room shows open tracks and ??? for locked ones", room.find_child("Track_title", true, false).text.begins_with("Opening") and room.find_child("Track_bonus", true, false).disabled)
+	ok("a track without its file does not play", not room.play("title") and room.current == "")
+	room.queue_free()
 	print("KITTEST DONE fails=", fails)
