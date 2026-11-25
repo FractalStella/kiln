@@ -31,6 +31,15 @@ func _ready() -> void:
 	layer = 60
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	reload()
+	_register_commands.call_deferred()
+
+
+func _register_commands() -> void:
+	var events := get_node_or_null("/root/KilnEvents")
+	if events == null:
+		return
+	events.register_command("shop", func(c: Dictionary) -> void: await open_shop(c))
+	events.register_command("inventory", func(c: Dictionary) -> void: await open_inventory(str(c.get("owner", "player"))))
 
 
 func reload() -> void:

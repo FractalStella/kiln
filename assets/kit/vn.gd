@@ -24,6 +24,7 @@ var _pending_voice := ""
 var _rollback_req := false
 var _snaps: Array = []
 var _test_once := true
+const _Lip := preload("res://addons/kiln_kit/lipsync.gd")
 var speaker := ""
 var lip_sync := true
 var _lip_level := 0.0
@@ -60,13 +61,13 @@ func _process(delta: float) -> void:
 	var wanted := 0.0
 	if _voice.playing:
 		var index := AudioServer.get_bus_index(_voice.bus)
-		wanted = KilnLipSync.level_from_db(AudioServer.get_bus_peak_volume_left_db(index, 0)) if index >= 0 else 1.0
+		wanted = _Lip.level_from_db(AudioServer.get_bus_peak_volume_left_db(index, 0)) if index >= 0 else 1.0
 	_set_mouth(wanted, delta)
 
 
 func _set_mouth(wanted: float, delta: float) -> void:
 	_lip_level = move_toward(_lip_level, wanted, (18.0 if wanted > _lip_level else 10.0) * delta)
-	var step := KilnLipSync.quantize(_lip_level, 3)
+	var step := _Lip.quantize(_lip_level, 3)
 	if step == _lip_step:
 		return
 	_lip_step = step

@@ -43,6 +43,21 @@ func _ready() -> void:
 		_minute = start_minute
 	_sync()
 	_ready_done = true
+	_register_commands.call_deferred()
+
+
+func _register_commands() -> void:
+	var events := get_node_or_null("/root/KilnEvents")
+	if events == null:
+		return
+	events.register_command("advance_time", func(c: Dictionary) -> void:
+		if c.has("to"):
+			advance_to(str(c["to"]))
+		elif c.has("days"):
+			advance_days(int(c["days"]), str(c.get("at", "")))
+		else:
+			advance(int(c.get("minutes", 0))))
+	events.register_command("set_time", func(c: Dictionary) -> void: set_time(int(c.get("day", _day)), parse_time(str(c.get("time", clock_text())))))
 
 
 func reload() -> void:

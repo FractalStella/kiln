@@ -6,6 +6,17 @@ signal event_started(event_name: String)
 signal event_finished(event_name: String)
 signal custom(signal_name: String, args: Array)
 
+# Commands added by plugins: KilnEvents.register_command("shop", func(c: Dictionary) -> void: await open_shop(c))
+var commands := {}
+
+
+func register_command(command_name: String, handler: Callable) -> void:
+	commands[command_name] = handler
+
+
+func unregister_command(command_name: String) -> void:
+	commands.erase(command_name)
+
 var running := false
 var _depth := 0
 var _jump_name := ""
@@ -269,43 +280,6 @@ func _exec(cmds: Array) -> int:
 				s.add_item(str(c.get("item", "")), int(c.get("count", 1)))
 			"take_item":
 				s.take_item(str(c.get("item", "")), int(c.get("count", 1)))
-			"shop":
-				var shop_node := get_node_or_null("/root/KilnItems")
-				if shop_node != null:
-					await shop_node.open_shop(c)
-			"inventory":
-				var bag_node := get_node_or_null("/root/KilnItems")
-				if bag_node != null:
-					await bag_node.open_inventory(str(c.get("owner", "player")))
-			"battle":
-				var battle_node := get_node_or_null("/root/KilnBattle")
-				if battle_node != null:
-					await battle_node.run_command(c)
-			"cutscene":
-				var cut_node := get_node_or_null("/root/KilnCutscene")
-				if cut_node != null:
-					await cut_node.run_command(c)
-			"quest":
-				var quest_node := get_node_or_null("/root/KilnQuests")
-				if quest_node != null:
-					quest_node.run_command(c)
-			"relation":
-				var rel_node := get_node_or_null("/root/KilnRelations")
-				if rel_node != null:
-					rel_node.run_command(c)
-			"advance_time":
-				var clock := get_node_or_null("/root/KilnTime")
-				if clock != null:
-					if c.has("to"):
-						clock.advance_to(str(c["to"]))
-					elif c.has("days"):
-						clock.advance_days(int(c["days"]), str(c.get("at", "")))
-					else:
-						clock.advance(int(c.get("minutes", 0)))
-			"set_time":
-				var clock2 := get_node_or_null("/root/KilnTime")
-				if clock2 != null:
-					clock2.set_time(int(c.get("day", clock2.day())), clock2.parse_time(str(c.get("time", clock2.clock_text()))))
 			"set_property":
 				var node := _find(str(c.get("node", "")))
 				if node != null:
@@ -344,7 +318,11 @@ func _exec(cmds: Array) -> int:
 			_:
 				var vn2 := _vn()
 				var handled := false
-				if vn2 != null:
+				var wanted := str(c.get("c", ""))
+				if commands.has(wanted):
+					await commands[wanted].call(c)
+					handled = true
+				elif vn2 != null:
 					handled = await vn2.run_command(c)
 				if not handled:
 					push_warning("KilnEvents: unknown command '%s'" % str(c.get("c", "")))

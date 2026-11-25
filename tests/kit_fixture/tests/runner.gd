@@ -893,4 +893,12 @@ func _ready() -> void:
 	await get_tree().process_frame
 	ok("and carries on after it", S.get_var("after_cut") == 1)
 	mark.queue_free()
+	# --- plugin commands
+	var seen_cmd: Array = []
+	E.register_command("hello_plugin", func(c: Dictionary) -> void: seen_cmd.append(c.get("who", "")))
+	await E.run([{"c": "hello_plugin", "who": "Ana"}], "pc")
+	ok("a plugin can add an event command", seen_cmd == ["Ana"])
+	E.unregister_command("hello_plugin")
+	ok("and take it away again", not E.commands.has("hello_plugin"))
+	ok("kits register their own commands", E.commands.has("shop") and E.commands.has("battle") and E.commands.has("quest") and E.commands.has("relation") and E.commands.has("advance_time") and E.commands.has("cutscene"))
 	print("KITTEST DONE fails=", fails)

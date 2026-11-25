@@ -54,6 +54,14 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	rng.randomize()
 	reload()
+	_register_commands.call_deferred()
+
+
+func _register_commands() -> void:
+	var events := get_node_or_null("/root/KilnEvents")
+	if events == null:
+		return
+	events.register_command("battle", func(c: Dictionary) -> void: await run_command(c))
 
 
 func reload() -> void:

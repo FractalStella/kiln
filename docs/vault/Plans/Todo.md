@@ -57,3 +57,17 @@ Rules: no GUI, no multi-agent, no code comments, one line in Brain/Log/2026-11.m
 - [x] H8 G18 pictures tool (optimise a copy, thumbnails, atlas, batch import setting)
 - [-] H9 G1, G3, G10, G13, G14: plugin territory in other engines, saved as future ideas in [[GenreStudy]]
 - [-] H10 G15 mobile: needs a real phone; unchanged
+
+## I. Owner rule: everything is a plugin, the engine is blank, exports are lean (2026-11-25)
+- [x] I1 Event commands of the kits moved out of events.gd into `KilnEvents.register_command`, registered by each plugin; add-command menu only offers a plugin's commands when it is installed
+- [x] I2 Plugins tab (was Kits) lists built-in plugins and your own (`addons/<id>/kiln_plugin.json`), switch on/off, + New plugin scaffold
+- [x] I3 Lean export: editor-only files and switched-off plugin folders are excluded by every preset before a build; the presets window shows what goes in
+- [ ] I4 Slim engine export templates (disable 3D/physics/modules a game does not use): needs a godot-src scons build per profile, not done; this is where the rest of an empty game's size comes from
+- [ ] I5 Per-plugin "used or not" scan (warn when a switched-on plugin has no data and no commands used)
+
+## J. Web export (owner 2026-11-25: Godot's web export scales badly and needs custom CSS)
+- [x] J1 Own page shell with correct scaling in any window, iframe and fullscreen; loading, play and error screens
+- [x] J2 Site templates (landing, framed), embed snippet, hosting files, zip, preview server
+- [x] J3 One clear panel (Fire tab) with intents instead of Godot's option list; recommended settings per intent
+- [ ] J4 Hand test on real phones and on a real host (Handtest)
+

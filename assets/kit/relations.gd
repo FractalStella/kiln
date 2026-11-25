@@ -17,6 +17,14 @@ var people := {}
 
 func _ready() -> void:
 	reload()
+	_register_commands.call_deferred()
+
+
+func _register_commands() -> void:
+	var events := get_node_or_null("/root/KilnEvents")
+	if events == null:
+		return
+	events.register_command("relation", func(c: Dictionary) -> void: run_command(c))
 
 
 func reload() -> void:

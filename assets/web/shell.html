@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="{{LANG}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="{{BG}}">
+<title>{{TITLE}}</title>
+<style>
+:root{--bg:{{BG}};--accent:{{ACCENT}};--ink:{{INK}};--panel:{{PANEL}}}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0;width:100%;height:100%;overflow:{{OVERFLOW}};background:var(--bg);{{BG_CSS}}color:var(--ink);font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;touch-action:none;overscroll-behavior:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+body{display:flex;align-items:{{ALIGN}};justify-content:center}
+#frame{position:relative;width:100vw;height:100vh;height:100dvh;overflow:hidden;background:#000}
+#canvas{display:block;width:100%;height:100%;outline:none;background:#000}
+.layer{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:var(--bg);{{BG_CSS}}text-align:center;padding:24px}
+.layer[hidden]{display:none}
+.logo{max-width:min(40%,160px);max-height:30%;image-rendering:auto;border-radius:18%}
+.title{font-size:clamp(18px,3.4vw,30px);font-weight:700;letter-spacing:.01em}
+.hint{font-size:14px;opacity:.7;max-width:34em;line-height:1.45}
+.bar{width:min(320px,70%);height:8px;border-radius:99px;background:rgba(127,127,127,.28);overflow:hidden}
+.bar>i{display:block;height:100%;width:0;background:var(--accent);border-radius:99px;transition:width .15s linear}
+.bar.indeterminate>i{width:35%;animation:slide 1.1s ease-in-out infinite}
+@keyframes slide{0%{margin-left:-35%}100%{margin-left:100%}}
+.ring{width:54px;height:54px;border-radius:50%;border:5px solid rgba(127,127,127,.28);border-top-color:var(--accent);animation:spin .9s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.btn{appearance:none;border:0;border-radius:999px;background:var(--accent);color:#fff;font-weight:700;font-size:18px;line-height:1;font-family:inherit;padding:16px 42px;cursor:pointer;box-shadow:0 6px 24px rgba(0,0,0,.35)}
+.btn:active{transform:translateY(1px)}
+.btn.quiet{background:var(--panel);color:var(--ink);font-size:14px;padding:10px 22px;box-shadow:none}
+#fs{position:absolute;right:max(12px,env(safe-area-inset-right));bottom:max(12px,env(safe-area-inset-bottom));width:40px;height:40px;border-radius:12px;border:0;background:rgba(0,0,0,.45);color:#fff;cursor:pointer;opacity:0;transition:opacity .25s;display:none;align-items:center;justify-content:center;padding:0}
+#fs svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+#frame:hover #fs,#fs:focus-visible,#frame.touched #fs{opacity:.85}
+#rotate{position:fixed;inset:0;z-index:5;background:var(--bg);display:none;flex-direction:column;align-items:center;justify-content:center;gap:12px;text-align:center;padding:24px}
+#rotate svg{width:64px;height:64px;fill:none;stroke:var(--accent);stroke-width:2;animation:tilt 2s ease-in-out infinite}
+@keyframes tilt{0%,100%{transform:rotate(0)}50%{transform:rotate(-90deg)}}
+#err .box{max-width:34em;background:var(--panel);border:1px solid rgba(255,90,70,.5);border-radius:14px;padding:18px 20px;line-height:1.5;text-align:left;font-size:14px;white-space:pre-wrap}
+{{CSS_EXTRA}}
+</style>
+{{HEAD}}
+$GODOT_HEAD_INCLUDE
+</head>
+<body>
+<div id="frame">
+<canvas id="canvas" tabindex="0" aria-label="{{TITLE}}">This game needs a browser with canvas support.</canvas>
+<div id="gate" class="layer" hidden>
+{{LOGO_IMG}}
+<div class="title">{{TITLE}}</div>
+<button class="btn" id="play" type="button">{{GATE_TEXT}}</button>
+</div>
+<div id="loading" class="layer" hidden>
+{{LOGO_IMG}}
+<div class="title">{{TITLE}}</div>
+<div id="loadvis"></div>
+<div class="hint" id="loadtext">{{LOADING_TEXT}}</div>
+</div>
+<div id="err" class="layer" hidden><div class="box" id="errtext"></div><button class="btn quiet" id="reload" type="button">Reload</button></div>
+<button id="fs" type="button" aria-label="Fullscreen" title="Fullscreen"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+</div>
+<div id="rotate"><svg viewBox="0 0 24 24"><rect x="6" y="2" width="12" height="20" rx="2"/><path d="M12 18h.01"/></svg><div class="title">Turn your device</div><div class="hint">This game plays in {{ORIENT_WORD}} mode.</div></div>
+<noscript><div class="layer">This game needs JavaScript.</div></noscript>
+<script src="$GODOT_URL"></script>
+<script>
+const GODOT_CONFIG = $GODOT_CONFIG;
+const GODOT_THREADS_ENABLED = $GODOT_THREADS_ENABLED;
+const KILN = {{OPTS_JSON}};
+GODOT_CONFIG['canvasResizePolicy'] = 0;
+const engine = new Engine(GODOT_CONFIG);
+(function () {
+	const $ = (id) => document.getElementById(id);
+	const frame = $('frame'), canvas = $('canvas');
+	const W = KILN.width, H = KILN.height, A = W / H;
+	function ratio() {
+		const d = window.devicePixelRatio || 1;
+		if (KILN.sharpness === 'low') return 1;
+		if (KILN.sharpness === 'native') return d;
+		return Math.min(d, 2);
+	}
+	function layout() {
+		const full = document.fullscreenElement === canvas || document.webkitFullscreenElement === canvas;
+		const aw = window.innerWidth, ah = window.innerHeight;
+		let w = aw, h = ah;
+		if (!full) {
+			if (KILN.fit === 'contain') { if (aw / ah > A) { h = ah; w = Math.floor(ah * A); } else { w = aw; h = Math.floor(aw / A); } }
+			else if (KILN.fit === 'integer') { const s = Math.floor(Math.min(aw / W, ah / H)); if (s >= 1) { w = W * s; h = H * s; } else if (aw / ah > A) { h = ah; w = Math.floor(ah * A); } else { w = aw; h = Math.floor(aw / A); } }
+			else if (KILN.fit === 'fixed') { w = Math.min(W, aw); h = Math.min(Math.floor(w / A), ah); w = Math.floor(h * A); }
+			else if (KILN.fit === 'responsive') { w = aw; h = Math.floor(aw / A); }
+		}
+		frame.style.width = w + 'px';
+		frame.style.height = h + 'px';
+		const r = ratio();
+		const cw = Math.max(1, Math.round(w * r)), ch = Math.max(1, Math.round(h * r));
+		if (canvas.width !== cw || canvas.height !== ch) { canvas.width = cw; canvas.height = ch; }
+		const coarse = window.matchMedia && window.matchMedia('(pointer:coarse)').matches;
+		const wrong = KILN.orientation === 'landscape' ? ah > aw : KILN.orientation === 'portrait' ? aw > ah : false;
+		$('rotate').style.display = coarse && wrong && KILN.orientation_hint ? 'flex' : 'none';
+	}
+	window.addEventListener('resize', layout);
+	window.addEventListener('orientationchange', () => setTimeout(layout, 120));
+	document.addEventListener('fullscreenchange', layout);
+	document.addEventListener('webkitfullscreenchange', layout);
+	layout();
+
+	const fsOk = document.fullscreenEnabled || document.webkitFullscreenEnabled;
+	if (KILN.fullscreen_button && fsOk) {
+		$('fs').style.display = 'flex';
+		$('fs').addEventListener('click', () => {
+			const el = document.documentElement;
+			if (document.fullscreenElement || document.webkitFullscreenElement) { (document.exitFullscreen || document.webkitExitFullscreen).call(document); }
+			else {
+				const p = (el.requestFullscreen || el.webkitRequestFullscreen).call(el);
+				const lock = () => { if (KILN.orientation !== 'any' && screen.orientation && screen.orientation.lock) screen.orientation.lock(KILN.orientation).catch(() => {}); };
+				if (p && p.then) p.then(lock).catch(() => {}); else lock();
+			}
+			canvas.focus();
+		});
+		frame.addEventListener('touchstart', () => { frame.classList.add('touched'); }, { passive: true, once: true });
+	}
+	['pointerdown', 'touchstart'].forEach((n) => frame.addEventListener(n, () => { try { window.focus(); canvas.focus(); } catch (e) {} }, { passive: true }));
+	window.addEventListener('keydown', (e) => { if (document.activeElement === canvas && [32, 37, 38, 39, 40].indexOf(e.keyCode) >= 0) e.preventDefault(); }, { passive: false });
+
+	function mb(n) { return (n / 1048576).toFixed(1); }
+	const loadvis = $('loadvis');
+	let barEl = null;
+	if (KILN.loader === 'ring') { loadvis.className = 'ring'; }
+	else if (KILN.loader === 'bar') { loadvis.className = 'bar indeterminate'; barEl = document.createElement('i'); loadvis.appendChild(barEl); }
+	else { loadvis.style.display = 'none'; }
+	function progress(cur, total) {
+		if (KILN.loader === 'none') return;
+		if (cur > 0 && total > 0) {
+			if (barEl) { loadvis.classList.remove('indeterminate'); barEl.style.width = Math.min(100, cur / total * 100) + '%'; }
+			if (KILN.show_percent) $('loadtext').textContent = KILN.loading_text + ' ' + Math.round(cur / total * 100) + '%  (' + mb(cur) + ' / ' + mb(total) + ' MB)';
+		}
+	}
+	function fail(err) {
+		console.error(err);
+		let msg = err instanceof Error ? err.message : (typeof err === 'string' ? err : 'An unknown error occurred.');
+		let help = '';
+		if (/webgl/i.test(msg)) help = '\n\nThis game needs WebGL 2. Try a recent Chrome, Edge, Firefox or Safari, and make sure hardware acceleration is on in the browser settings.';
+		else if (/SharedArrayBuffer|cross-origin|isolat|threads/i.test(msg)) help = '\n\nThis build uses threads, so the page must be served with the headers Cross-Origin-Opener-Policy: same-origin and Cross-Origin-Embedder-Policy: require-corp. Re-export with threads off, or use the hosting files that came with the export.';
+		else if (/fetch|network|load/i.test(msg)) help = '\n\nThe game files could not be loaded. Check your connection and that all files from the export were uploaded.';
+		$('errtext').textContent = msg + help;
+		$('gate').hidden = true; $('loading').hidden = true; $('err').hidden = false;
+	}
+	$('reload').addEventListener('click', () => location.reload());
+	function begin() {
+		$('gate').hidden = true;
+		$('loading').hidden = false;
+		const missing = Engine.getMissingFeatures({ threads: GODOT_THREADS_ENABLED });
+		if (missing.length !== 0) {
+			if (GODOT_CONFIG['serviceWorker'] && GODOT_CONFIG['ensureCrossOriginIsolationHeaders'] && 'serviceWorker' in navigator) {
+				Promise.race([
+					navigator.serviceWorker.getRegistration().then((reg) => { if (reg != null) return Promise.reject(new Error('Service worker already exists.')); }).then(() => engine.installServiceWorker()),
+					new Promise((resolve) => setTimeout(resolve, 2000)),
+				]).then(() => window.location.reload()).catch((e) => { console.error(e); fail('The following features required to run this game are missing:\n' + missing.join('\n')); });
+			} else { fail('The following features required to run this game are missing:\n' + missing.join('\n')); }
+			return;
+		}
+		engine.startGame({ onProgress: progress }).then(() => { $('loading').hidden = true; layout(); canvas.focus(); }, fail);
+	}
+	if (KILN.gate) { $('gate').hidden = false; $('play').addEventListener('click', begin); }
+	else { begin(); }
+}());
+</script>
+</body>
+</html>

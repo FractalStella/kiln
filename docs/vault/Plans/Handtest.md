@@ -113,3 +113,5 @@ Tick what you tried; report anything odd. Newest steps last.
 - [ ] KilnMods: put a .zip with kiln_mods/<id>/mod.json and items.json in the user mods folder, start the game, see the items; open_manager() window toggles; a mod that requires a missing one is reported
 - [ ] KilnJiggle on a sprite part and a skeleton chain, KilnLipSync on a mouth with a voice line, KilnCutscene with a camera move and a subtitle line; Escape skips
 - [ ] Hub > Moments > Pictures: optimise a copy of a folder, make thumbnails for an image moment, pack an atlas and drop one .tres into a Sprite2D; set an import value on a folder
+- [ ] Web export: Fire tab > Web export. Pick each intent, press Build the web export, then Test in the browser. Resize the browser window (the game must keep its shape and the background show at the sides), try Fill/Pixel perfect/Fixed, the Play gate, the fullscreen button, phone rotation hint (on a real phone), the error screen (open the exported index.html straight from disk), the website template (Play button loads the game, Fullscreen, screenshots lightbox), and upload the folder to a free static host (Netlify drop, GitHub Pages) and the zip to itch.io
+

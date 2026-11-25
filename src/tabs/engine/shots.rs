@@ -109,3 +109,30 @@ fn start_and_home_screenshots() {
     }
     let _ = std::fs::remove_dir_all(&root);
 }
+
+#[test]
+#[ignore]
+fn web_panel_screenshot() {
+    let Ok(dir) = std::env::var("KILN_SHOTS") else { return };
+    std::fs::create_dir_all(&dir).unwrap();
+    let root: PathBuf = std::env::temp_dir().join(format!("kiln-shots-web-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let a: PathBuf = sample_project(&root, "MothGarden", false);
+    let (_gpu, rs) = crate::shell::dogfood::headless_rs();
+    let ctx = egui::Context::default();
+    theme::apply(&ctx);
+    for (name, intent) in [("web_panel_game", "game"), ("web_panel_landing", "landing")] {
+        let mut st = super::web::WebUi::default();
+        let mut o = super::web::load(&a);
+        super::web::apply_intent(&mut o, intent);
+        st.opts = Some(o);
+        st.root = a.clone();
+        let c2 = ctx.clone();
+        png(&rs, &ctx, (900, 1500), &Path::new(&dir).join(format!("{name}.png")), |ui| {
+            egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::INK1).inner_margin(egui::Margin::same(16))).show_inside(ui, |ui| {
+                egui::ScrollArea::vertical().show(ui, |ui| { super::web::ui(ui, &mut st, &a, &c2); });
+            });
+        });
+    }
+    let _ = std::fs::remove_dir_all(&root);
+}

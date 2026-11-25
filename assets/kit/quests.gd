@@ -27,6 +27,14 @@ func _ready() -> void:
 	layer = 62
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	reload()
+	_register_commands.call_deferred()
+
+
+func _register_commands() -> void:
+	var events := get_node_or_null("/root/KilnEvents")
+	if events == null:
+		return
+	events.register_command("quest", func(c: Dictionary) -> void: run_command(c))
 
 
 func reload() -> void:

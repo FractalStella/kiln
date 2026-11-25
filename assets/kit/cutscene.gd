@@ -38,6 +38,14 @@ var _bars: Control = null
 func _ready() -> void:
 	layer = 55
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	_register_commands.call_deferred()
+
+
+func _register_commands() -> void:
+	var events := get_node_or_null("/root/KilnEvents")
+	if events == null:
+		return
+	events.register_command("cutscene", func(c: Dictionary) -> void: await run_command(c))
 
 
 func load_file(id: String) -> bool:
