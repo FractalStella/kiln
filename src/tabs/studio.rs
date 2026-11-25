@@ -636,6 +636,7 @@ impl Tab for Studio {
     fn reset(&mut self, _cx: &mut TabCtx) -> bool { if self.recording() { self.finish(false); } self.s = Session::default(); self.take = None; self.sel.clear(); self.focus = None; self.mips.clear(); self.stats.clear(); self.script_edit = None; true }
     fn revision(&self) -> Option<u64> { let j = serde_json::to_vec(&self.s).unwrap_or_default(); let mut h = 0xcbf29ce484222325u64; for b in j { h = (h ^ b as u64).wrapping_mul(0x100000001b3); } Some(h) }
     fn test_scenario(&mut self, _cx: &mut TabCtx) {
+        { let old: Vec<u32> = bank().sounds.iter().filter(|s| s.folder.starts_with("Studio/")).map(|s| s.id).collect(); for id in old { bank().remove(id); } }
         self.set_script("NARRATOR: Long ago, the forge went cold.\nMIRA: Who's there? Show yourself!\nGUARD: Halt. State your business at the gate.\nMIRA: I'm here to see the smith.");
         let rate = 48000.0f32; let voice = |seed: usize| -> Vec<f32> { (0..(rate as usize * 4)).map(|i| { let t = i as f32 / rate; let word = ((t * 3.1 + seed as f32).sin().abs()) * if (t % 1.3) < 1.0 { 1.0 } else { 0.03 }; (t * 180.0 * std::f32::consts::TAU).sin() * 0.45 * word + ((i * 7919 + seed) % 1000) as f32 / 1000.0 * 0.01 }).collect() };
         let a = bank().add_take("NARRATOR_001_take1", &Pcm { data: voice(1), rate }, "studio", "Studio/Session 1/Takes"); self.s.lines[0].takes.push(a);
