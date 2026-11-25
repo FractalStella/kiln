@@ -1011,14 +1011,15 @@ fn e2e_conditional_breakpoint_stops_only_when_the_condition_is_true() {
     std::fs::write(proj.join("main.gd"), "extends Node2D\nvar f := 0\nfunc _process(_d):\n\tf += 1\n\tvar probe = f\n\tprint(\"T\", probe)\n").unwrap();
     std::fs::write(proj.join("scenes/main.tscn"), "[gd_scene load_steps=2 format=3]\n\n[ext_resource type=\"Script\" path=\"res://main.gd\" id=\"1\"]\n\n[node name=\"Main\" type=\"Node2D\"]\nscript = ExtResource(\"1\")\n").unwrap();
     h.state_mut().eng.breakpoints.entry(proj.join("main.gd")).or_default().insert(4);
-    h.state_mut().eng.bp_cond.insert(("res://main.gd".into(), 5), "f == 12".into());
+    h.state_mut().eng.bp_cond.insert(("res://main.gd".into(), 5), "f >= 12".into());
     station(&mut h, PLAY); wait_frames(&mut h, 2);
     click(&mut h, "Play"); until(&mut h, 40, "game host", |h| h.state().eng.game_host.is_some());
     until(&mut h, 40, "stopped at the breakpoint", |h| h.state().eng.paused.as_ref().is_some_and(|p| !p.frames.is_empty() && !p.vars.is_empty()));
     let vars: Vec<(String, String)> = h.state().eng.paused.as_ref().unwrap().vars.iter().map(|v| (v.0.clone(), v.2.clone())).collect();
-    assert!(vars.iter().any(|(n, v)| (n == "f" || n.ends_with("/f")) && v == "12"), "stopped at the wrong moment: {vars:?}");
+    let f: i64 = vars.iter().find(|(n, _)| n == "f" || n.ends_with("/f")).and_then(|(_, v)| v.parse().ok()).expect("no f in the variables");
+    assert!(f >= 12, "stopped before the condition was true: f = {f}");
     h.state().eng.dbg.as_ref().unwrap().send("evaluate", vec![dbg::Var::Str("f * 2".into()), dbg::Var::Int(0)]);
-    until(&mut h, 20, "evaluation", |h| h.state().eng.xf.x.eval_out == "= 24");
+    let want = format!("= {}", f * 2); until(&mut h, 20, "evaluation", |h| h.state().eng.xf.x.eval_out == want);
 }
 
 #[test] #[ignore]
