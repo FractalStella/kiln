@@ -66,7 +66,15 @@ pub(super) fn prop_edit(ui: &mut egui::Ui, it: &PropItem, salt: &str, resclasses
             else if let Some(t) = text_field(ui, id, &it.s, false) { out = Out::Set(t); }
         }
         24 => {
-            if !it.res.is_empty() { theme::row(ui, |ui| { if ui.button(egui::RichText::new(format!("{} ▸", if it.s.starts_with("res://") { it.s.rsplit('/').next().unwrap_or(&it.s).to_string() } else { it.res.clone() }))).on_hover_text("Edit this resource").clicked() { out = Out::Push; } if theme::sbtn(ui, "x").on_hover_text("Clear").clicked() { out = Out::Clear; } }); }
+            if it.h == 34 { theme::row(ui, |ui| {
+                fn collect(n: &Value, out: &mut Vec<String>) { if let Some(p) = n["p"].as_str() { out.push(p.to_string()); } for c in n["k"].as_array().into_iter().flatten() { collect(c, out); } }
+                let mut paths: Vec<String> = vec![]; if let Some(t) = pk.tree { collect(t, &mut paths); }
+                egui::ComboBox::from_id_salt(id.with("nodepick")).width(ui.available_width() - 8.0).selected_text(if it.s.is_empty() { "(none)".to_string() } else { it.s.clone() }).show_ui(ui, |ui| {
+                    if ui.selectable_label(it.s.is_empty(), "(none)").clicked() { out = Out::Clear; }
+                    for p in &paths { if ui.selectable_label(it.s == *p, p).clicked() { out = Out::Set(p.clone()); } }
+                });
+            }); }
+            else if !it.res.is_empty() { theme::row(ui, |ui| { if ui.button(egui::RichText::new(format!("{} ▸", if it.s.starts_with("res://") { it.s.rsplit('/').next().unwrap_or(&it.s).to_string() } else { it.res.clone() }))).on_hover_text("Edit this resource").clicked() { out = Out::Push; } if theme::sbtn(ui, "x").on_hover_text("Clear").clicked() { out = Out::Clear; } }); }
             else {
                 theme::row(ui, |ui| {
                     if it.h == 17 && !it.hs.is_empty() { let base = it.hs.split(',').next().unwrap_or("").to_string(); ui.menu_button("New ▾", |ui| { if let Some(l) = resclasses.get(&base) { egui::ScrollArea::vertical().max_height(260.0).show(ui, |ui| { for c in l { if ui.button(c).clicked() { out = Out::NewRes(c.clone()); ui.close(); } } }); } else { *want_classes = Some(base.clone()); ui.label("Loading…"); } }); }

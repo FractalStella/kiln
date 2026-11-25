@@ -218,9 +218,35 @@ func _api_tree(_a):
 		return _ok({"tree": null})
 	return _ok({"tree": _tree(scene), "path": scene_path})
 
+func _node_label(n: Node) -> String:
+	if scene == null:
+		return str(n.name)
+	if n == scene:
+		return "."
+	if scene.is_ancestor_of(n):
+		return str(scene.get_path_to(n))
+	return "[" + n.get_class() + "]"
+
+func _is_node_array(v) -> bool:
+	if not (v is Array):
+		return false
+	if v.is_typed() and v.get_typed_builtin() == TYPE_OBJECT:
+		return ClassDB.is_parent_class(str(v.get_typed_class_name()), "Node")
+	for e in v:
+		if e is Node:
+			return true
+	return false
+
 func _show(v, t: int) -> String:
 	if v == null:
 		return ""
+	if v is Node:
+		return _node_label(v)
+	if t == TYPE_ARRAY and _is_node_array(v):
+		var parts := []
+		for e in v:
+			parts.append(_node_label(e) if e is Node else "")
+		return "[" + ", ".join(parts) + "]"
 	if t == TYPE_OBJECT:
 		if v is Resource:
 			if v.resource_path != "":
@@ -298,7 +324,25 @@ func _parse(o: Object, name: String, text: String):
 				return null
 			if text.begins_with("res://"):
 				return load(text)
+			if scene != null:
+				var picked = scene if text == "." else scene.get_node_or_null(text)
+				if picked != null:
+					return picked
 			return o.get(name)
+		TYPE_ARRAY:
+			var cur = o.get(name)
+			if _is_node_array(cur) and scene != null:
+				var arr = cur.duplicate()
+				arr.clear()
+				for part in text.strip_edges().trim_prefix("[").trim_suffix("]").split(","):
+					var path := part.strip_edges()
+					if path == "":
+						continue
+					var node = scene if path == "." else scene.get_node_or_null(path)
+					if node != null:
+						arr.append(node)
+				return arr
+			return str_to_var(text)
 		_:
 			return str_to_var(text)
 

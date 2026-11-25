@@ -1136,11 +1136,15 @@ fn e2e_saving_a_scene_keeps_script_exports_including_node_paths() {
     wait_frames(&mut h, 2); println!("KEEPTREE {} LOG {:?}", h.state().eng.scene.as_ref().map(|s| s.tree.to_string()).unwrap_or_default(), h.state().eng.host.as_ref().map(|x| x.log.lock().map(|l| l.iter().rev().take(5).cloned().collect::<Vec<_>>()).unwrap_or_default()));
     h.state_mut().eng.sel = ".".into(); wait_frames(&mut h, 2);
     let listed: Vec<String> = h.state().eng.props.iter().map(|p| p.n.clone()).collect(); assert!(listed.iter().any(|n| n == "speed") && listed.iter().any(|n| n == "title"), "script exports are not listed in the Traits: {listed:?}");
+    println!("VIEWERPROP {:?}", h.state().eng.props.iter().filter(|p| !p.n.is_empty()).map(|p| (p.n.clone(), p.t, p.h)).collect::<Vec<_>>());
     h.state_mut().eng.run(Act::SetProp("speed".into(), "4.5".into())); wait_frames(&mut h, 1);
+    let shown: Vec<(String, String)> = h.state().eng.props.iter().filter(|p| p.n == "viewer" || p.n == "items").map(|p| (p.n.clone(), p.s.clone())).collect(); assert!(shown.contains(&("viewer".into(), "B".into())) && shown.contains(&("items".into(), "[A, B]".into())), "node references are shown wrongly: {shown:?}");
+    h.state_mut().eng.run(Act::SetProp("viewer".into(), "A".into())); wait_frames(&mut h, 1);
+    h.state_mut().eng.run(Act::SetProp("items".into(), "[B, A]".into())); wait_frames(&mut h, 1);
     h.state_mut().eng.sel = "A".into(); h.state_mut().eng.run(Act::SetProp("position".into(), "Vector2(5, 7)".into())); wait_frames(&mut h, 1);
     h.state_mut().eng.call("save", json!([]), Rk::Saved(false)); wait_frames(&mut h, 2);
     let after = std::fs::read_to_string(proj.join("scenes/lab.tscn")).unwrap();
-    for needle in ["items = [NodePath(\"A\"), NodePath(\"B\")]", "viewer = NodePath(\"B\")", "speed = 4.5", "title = \"hello\"", "position = Vector2(5, 7)"] { assert!(after.contains(needle), "lost {needle} on save:\n{after}"); }
+    for needle in ["items = [NodePath(\"B\"), NodePath(\"A\")]", "viewer = NodePath(\"A\")", "speed = 4.5", "title = \"hello\"", "position = Vector2(5, 7)"] { assert!(after.contains(needle), "lost {needle} on save:\n{after}"); }
 }
 
 #[test] #[ignore]
