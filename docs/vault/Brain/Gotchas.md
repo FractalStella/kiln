@@ -37,3 +37,6 @@ Shell
 - Godot stretch with letterbox (canvas_items + keep): the captured texture excludes the bars, but `Input.parse_input_event` wants window coordinates; the pane adds `(sent size - frame size) / 2`.
 - Embedded viewports (egui_kittest) do not behave like a real second window: `game_window` cannot be tested windowless.
 
+
+## Engine host exit crash (2026-11-25)
+Every host and game process dumped core (about 20 MB in /var/lib/systemd/coredump, 41 files / 1.2 GB by now) because the async frame readback callback writes into the shm map after `munmap` at shutdown. The map is no longer unmapped (the OS does it). Also: stdin hang-up (POLLHUP) now quits the host, so a dead Kiln no longer leaves engine processes running. Delete old dumps with `sudo rm /var/lib/systemd/coredump/core.kiln-godot.*`.

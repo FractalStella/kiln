@@ -376,7 +376,13 @@ int kiln_host_loop(OS_LinuxBSD &p_os, const char *p_shm_path) {
 	bool quit = false;
 	auto drain = [&]() {
 		struct pollfd pfd = { 0, POLLIN, 0 };
-		while (poll(&pfd, 1, 0) > 0 && (pfd.revents & POLLIN)) {
+		while (poll(&pfd, 1, 0) > 0) {
+			if (!(pfd.revents & POLLIN)) {
+				if (pfd.revents & (POLLHUP | POLLERR | POLLNVAL)) {
+					quit = true;
+				}
+				break;
+			}
 			char tmp[65536];
 			ssize_t n = read(0, tmp, sizeof(tmp));
 			if (n <= 0) {
@@ -454,9 +460,7 @@ int kiln_host_loop(OS_LinuxBSD &p_os, const char *p_shm_path) {
 		}
 	}
 	loop->finalize();
-	munmap(map, SHM_CAP);
-	close(fd);
-	munmap(map2, SHM_CAP);
-	close(fd2);
+	(void)map;
+	(void)map2;
 	return EXIT_SUCCESS;
 }
