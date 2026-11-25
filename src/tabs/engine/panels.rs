@@ -206,8 +206,17 @@ impl Engine {
         theme::row(ui, |ui| { ui.add(egui::TextEdit::singleline(&mut self.anim_new).hint_text("Add to group").desired_width(160.0)); if ui.button("Add").clicked() && !self.anim_new.trim().is_empty() { let g = std::mem::take(&mut self.anim_new); acts.push(Act::Call("group_set", json!([sel.clone(), g.trim(), true]), Rk::Quiet)); } });
         ui.add_space(8.0); theme::section(ui, "Signals");
         let sigs: Vec<Value> = self.groups["signals"].as_array().cloned().unwrap_or_default();
-        ui.horizontal_wrapped(|ui| { ui.label("Connect"); ui.add(egui::TextEdit::singleline(&mut self.connect_form.0).hint_text("signal").desired_width(90.0)); ui.label("to"); ui.add(egui::TextEdit::singleline(&mut self.connect_form.1).hint_text("node path").desired_width(90.0)); ui.add(egui::TextEdit::singleline(&mut self.connect_form.2).hint_text("method").desired_width(90.0));
+        let mut node_paths: Vec<String> = vec![];
+        fn collect(n: &Value, out: &mut Vec<String>) { if let Some(p) = n["p"].as_str() { out.push(p.to_string()); } for c in n["k"].as_array().into_iter().flatten() { collect(c, out); } }
+        if let Some(sc) = &self.scene { collect(&sc.tree, &mut node_paths); }
+        let methods: Vec<String> = self.groups["methods"].as_array().map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect()).unwrap_or_default();
+        let mut target_changed: bool = false;
+        ui.horizontal_wrapped(|ui| { ui.label("Connect"); ui.add(egui::TextEdit::singleline(&mut self.connect_form.0).hint_text("signal").desired_width(90.0)); ui.label("to");
+            egui::ComboBox::from_id_salt("conn_target").width(110.0).selected_text(if self.connect_form.1.is_empty() { "node".to_string() } else { { let t: Vec<char> = self.connect_form.1.chars().collect(); if t.len() > 18 { format!("…{}", t[t.len() - 17..].iter().collect::<String>()) } else { self.connect_form.1.clone() } } }).show_ui(ui, |ui| { for p in &node_paths { if ui.selectable_label(self.connect_form.1 == *p, p).clicked() { self.connect_form.1 = p.clone(); target_changed = true; } } });
+            ui.add(egui::TextEdit::singleline(&mut self.connect_form.2).hint_text("method").desired_width(90.0));
+            if !methods.is_empty() { egui::ComboBox::from_id_salt("conn_method").width(24.0).selected_text("▾").show_ui(ui, |ui| { for m in &methods { if ui.selectable_label(self.connect_form.2 == *m, m).clicked() { self.connect_form.2 = m.clone(); } } }); }
             if ui.button("Connect").clicked() && !self.connect_form.0.is_empty() { let f = self.connect_form.clone(); acts.push(Act::Call("connect", json!([sel.clone(), f.0, f.1, f.2, true]), Rk::Quiet)); } });
+        if target_changed { acts.push(Act::Call("node_methods", json!([self.connect_form.1.clone()]), Rk::Methods)); }
         egui::ScrollArea::vertical().id_salt("eng_sigs").auto_shrink([false, false]).show(ui, |ui| { for s in &sigs { let name = s["n"].as_str().unwrap_or(""); let conns = s["c"].as_array().cloned().unwrap_or_default(); theme::row(ui, |ui| { if ui.link(egui::RichText::new(name).color(if conns.is_empty() { theme::BONE2 } else { theme::EMBER_HI })).clicked() { self.connect_form.0 = name.to_string(); } }); for c in &conns { theme::row(ui, |ui| { ui.add_space(14.0); let (to, m) = (c["to"].as_str().unwrap_or("?"), c["m"].as_str().unwrap_or("")); ui.label(egui::RichText::new(format!("→ {to}.{m}")).color(theme::BONE3).size(11.5)); if theme::sbtn(ui, "x").clicked() { acts.push(Act::Call("connect", json!([sel.clone(), name, to, m, false]), Rk::Quiet)); } }); } } });
     }
 

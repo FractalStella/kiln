@@ -829,3 +829,19 @@ fn e2e_running_game_picks_up_a_saved_script_without_restarting() {
     until(&mut h, 40, "new value without restarting", |h| log_count(h, "HOTVAL 2") > 0);
     assert!(h.state().eng.playing, "the game stopped");
 }
+
+#[test] #[ignore]
+fn e2e_wiring_offers_the_methods_of_the_target_node() {
+    if !need_engine() { return; }
+    let mut h = app(); let proj = new_game(&mut h, "2D project", "Wiring");
+    std::fs::write(proj.join("main.gd"), "extends Node2D\nfunc on_done():\n\tpass\nfunc _on_timer_timeout():\n\tpass\nfunc _process(_d):\n\tpass\n").unwrap();
+    std::fs::write(proj.join("scenes/wired.tscn"), "[gd_scene load_steps=2 format=3]\n\n[ext_resource type=\"Script\" path=\"res://main.gd\" id=\"1\"]\n\n[node name=\"Main\" type=\"Node2D\"]\nscript = ExtResource(\"1\")\n").unwrap();
+    station(&mut h, STAGE); wait_frames(&mut h, 2);
+    until(&mut h, 40, "scene open", |h| h.state().eng.scene.is_some());
+    h.state_mut().eng.open_scene("res://scenes/wired.tscn".into()); until(&mut h, 30, "wired scene", |h| h.state().eng.scene.as_ref().is_some_and(|s| s.path.ends_with("wired.tscn")) && h.state().eng.scene.as_ref().is_some_and(|s| s.tree["k"].is_array() || s.tree["s"].is_string() || true)); wait_frames(&mut h, 10);
+    h.state_mut().eng.call("node_methods", json!(["."]), Rk::Methods);
+    
+    until(&mut h, 20, "methods listed", |h| h.state().eng.groups["methods"].as_array().is_some_and(|a| !a.is_empty()));
+    let names: Vec<String> = h.state().eng.groups["methods"].as_array().unwrap().iter().filter_map(|x| x.as_str().map(String::from)).collect();
+    assert!(names.contains(&"on_done".to_string()) && names.contains(&"_on_timer_timeout".to_string()) && !names.contains(&"_process".to_string()), "{names:?}");
+}

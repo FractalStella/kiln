@@ -48,7 +48,7 @@ The user wants FULL coverage. Rule: whenever something is skipped, deferred, stu
 - [ ] 3D: mesh/material editor, VisualShader and shader graph editors, skeleton/bones, light/probe baking, preview lights/sun toggles, camera preview, multi-view, GridMap, CSG, navigation
 - [ ] Animation: AnimationTree/state machine, easing/curve editor, method/audio/bezier tracks, onion skin, copy keys (only value-track keys)
 - [~] 2026-11-23 Done: NodePath picker (relative paths), file picker for resources, Array/Dictionary/Packed arrays as editable text. Left: structured array/dict editors, resource save/load as file, flags/layers editors, unit sliders, undo for sub-resource edits
-- [ ] Node tab: signal connect dialog with method picker/arguments, group manager
+- [~] 2026-11-25 Node tab (Wiring): target node is a dropdown of the scene's nodes and the method has a picker of the target script's methods (host `node_methods`, test e2e_wiring_offers_the_methods_of_the_target_node); groups list with add/remove existed. Left: argument binds and flags in the dialog, a group manager across the whole scene
 - [~] 2026-11-23 Hub > Project tab: Input actions (keys; verified loading in the engine), Autoloads, Layer names (tests). Left (R11): full settings tree, plugins, export presets editor, import dock; pad/mouse input events can be kept but not edited
 - [x] 2026-11-23 Script editor: syntax highlighting, autocomplete, lint, go-to-definition, find/replace, breakpoints, stepping done in R4. Left: documentation browser/help
 - [~] 2026-11-23 Debugger: breakpoints, stack, variables, stepping done (R4). Left: profiler, monitors, network profiler, live edit of the running scene, remote scene editing

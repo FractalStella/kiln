@@ -155,6 +155,8 @@ func _apply_cam3():
 	cam3.look_at(t, Vector3.UP)
 	_update_grid(t, d)
 
+var scene_packed: PackedScene = null
+
 func _api_open(a):
 	_clear_scene()
 	var ps = load(a[0])
@@ -166,6 +168,7 @@ func _api_open(a):
 	else:
 		scene = _edit_instantiate(ps)
 	scene_path = a[0]
+	scene_packed = ps
 	view.add_child(scene)
 	capture = "KilnView"
 	_setup_cam()
@@ -1197,6 +1200,25 @@ func _api_move3d(a):
 		d[int(a[1])] = float(a[2])
 		n.global_position += d
 	return _ok()
+
+func _api_node_methods(a):
+	var out := []
+	if scene_packed != null:
+		var st := scene_packed.get_state()
+		for i in st.get_node_count():
+			var np := str(st.get_node_path(i))
+			if np != str(a[0]) and not (i == 0 and str(a[0]) == "."):
+				continue
+			for j in st.get_node_property_count(i):
+				if st.get_node_property_name(i, j) == "script":
+					var sc = st.get_node_property_value(i, j)
+					if sc is Script:
+						for m in sc.get_script_method_list():
+							var nm := str(m.name)
+							if not nm.begins_with("_") or nm.begins_with("_on_"):
+								out.append(nm)
+			break
+	return {"methods": out}
 
 func _api_groups(a):
 	var n = _node(a[0])
