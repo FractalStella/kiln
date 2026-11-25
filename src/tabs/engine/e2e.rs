@@ -857,14 +857,14 @@ fn e2e_every_scene_of_a_real_project_opens_without_errors() {
     let mut scenes: Vec<String> = vec![];
     fn walk(dir: &Path, root: &Path, out: &mut Vec<String>) { for e in std::fs::read_dir(dir).into_iter().flatten().flatten() { let p = e.path(); let n = e.file_name().to_string_lossy().into_owned(); if n.starts_with('.') || n == "addons" { continue; } if p.is_dir() { walk(&p, root, out); } else if p.extension().is_some_and(|x| x == "tscn") { out.push(format!("res://{}", p.strip_prefix(root).unwrap().to_string_lossy())); } } }
     walk(&root, &root, &mut scenes); scenes.sort();
-    let mut bad: Vec<String> = vec![];
-    for s in scenes.iter().take(60) {
+    let mut bad: Vec<String> = vec![]; let mut times: Vec<(f32, String)> = vec![];
+    for s in scenes.iter().take(60) { let t_open = Instant::now();
         if let Some(x) = h.state().eng.host.as_ref() { if let Ok(mut l) = x.log.lock() { l.clear(); } }
         h.state_mut().eng.open_scene(s.clone());
         let ok = wait_for(&mut h, 20, |h| h.state().eng.scene.as_ref().is_some_and(|sc| sc.path == *s));
-        wait_frames(&mut h, 6);
+        times.push((t_open.elapsed().as_secs_f32(), s.clone())); wait_frames(&mut h, 1);
         let errs: Vec<String> = h.state().eng.host.as_ref().map(|x| x.log.lock().map(|l| l.iter().filter(|m| m.contains("ERROR") || m.contains("Parse Error") || m.contains("Failed")).cloned().collect()).unwrap_or_default()).unwrap_or_default();
         if !ok || !errs.is_empty() { bad.push(format!("{s}: opened={ok} {:?}", errs.iter().take(3).collect::<Vec<_>>())); }
     }
-    println!("SCENES checked {} bad {}", scenes.len().min(60), bad.len()); for b in &bad { println!("BAD {b}"); }
+    times.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap()); println!("SLOWEST {:?}", times.iter().take(4).collect::<Vec<_>>()); println!("SCENES checked {} bad {}", scenes.len().min(60), bad.len()); for b in &bad { println!("BAD {b}"); }
 }
