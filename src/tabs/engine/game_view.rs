@@ -126,7 +126,7 @@ impl Engine {
                     ui.selectable_value(&mut self.xf.x.game.aspect, index, entry.0);
                 }
             });
-            if theme::quiet_button(ui, "Undo edit", "Undo the last change made to the running game").clicked() {
+            if self.game_host.is_none() && theme::quiet_button(ui, "Undo edit", "Undo the last change made to the running game").clicked() {
                 acts.push(Act::Call("play_undo", Value::Null, Rk::Quiet));
             }
             ui.separator();
