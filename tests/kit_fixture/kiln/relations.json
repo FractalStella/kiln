@@ -1,0 +1,3 @@
+{
+ "mira": {"name": "Mira", "max": 100, "levels": [{"name": "Stranger", "at": 0}, {"name": "Friend", "at": 20}, {"name": "Close", "at": 50}], "likes": ["flower"], "dislikes": ["junk"], "gift": 5, "talk": 2}
+}

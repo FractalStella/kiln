@@ -1,0 +1,14 @@
+{
+ "start_day": 1,
+ "start_time": "08:00",
+ "months": [{"name": "Spring", "days": 10}, {"name": "Summer", "days": 10}],
+ "phases": [{"name": "Night", "from": "00:00"}, {"name": "Morning", "from": "06:00"}, {"name": "Day", "from": "12:00"}, {"name": "Evening", "from": "18:00"}, {"name": "Night", "from": "22:00"}],
+ "holidays": [{"name": "Festival", "month": 2, "day": 3}],
+ "schedules": {
+  "mira": [
+   {"days": ["Mon", "Tue"], "from": "09:00", "to": "17:00", "map": "shop", "spawn": "counter"},
+   {"from": "22:00", "to": "06:00", "map": "home", "spawn": "bed"},
+   {"map": "park", "spawn": "bench"}
+  ]
+ }
+}

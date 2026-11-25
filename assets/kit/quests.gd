@@ -1,0 +1,322 @@
+extends CanvasLayer
+
+# Quests and a journal window.
+# Data in res://kiln/quests.json: {"find_cat": {"title": "Lost cat", "desc": "...", "steps": [{"id": "ask", "text": "Ask around"}, {"id": "find", "text": "Find the cat"}],
+#   "reward": {"gold": 50, "items": {"potion": 2}, "commands": [event commands]}}}
+# State is stored in the save and mirrored in the variable quest.<id> ("active", "done", "failed", or "" before it starts) and
+# quest.<id>.step (the number of finished steps), so event conditions on variables work.
+# Event command: {"c": "quest", "id": "find_cat", "op": "start" | "step" | "advance" | "complete" | "fail", "step": "ask"}
+#   "step" finishes the named step (or the next one), "advance" finishes the next step; finishing the last step completes the quest.
+
+signal started(id: String)
+signal updated(id: String)
+signal completed(id: String)
+signal failed(id: String)
+signal journal_closed
+
+const DATA_PATH := "res://kiln/quests.json"
+
+var quests := {}
+var journal_open := false
+var _root: Control = null
+var _list: VBoxContainer = null
+var _filter := "active"
+
+
+func _ready() -> void:
+	layer = 62
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	reload()
+
+
+func reload() -> void:
+	quests.clear()
+	if not FileAccess.file_exists(DATA_PATH):
+		return
+	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(DATA_PATH))
+	if parsed is Dictionary:
+		for key in parsed:
+			quests[str(key)] = parsed[key]
+
+
+func _save() -> Node:
+	return get_node_or_null("/root/KilnSave")
+
+
+func _all() -> Dictionary:
+	var s := _save()
+	var stored: Variant = s.get_flag("quests", {}) if s != null else {}
+	return stored if stored is Dictionary else {}
+
+
+func record(id: String) -> Dictionary:
+	return _all().get(id, {})
+
+
+func state_of(id: String) -> String:
+	return str(record(id).get("state", ""))
+
+
+func is_active(id: String) -> bool:
+	return state_of(id) == "active"
+
+
+func is_done(id: String) -> bool:
+	return state_of(id) == "done"
+
+
+func steps_of(id: String) -> Array:
+	return quests.get(id, {}).get("steps", [])
+
+
+func finished_steps(id: String) -> Array:
+	return record(id).get("steps", [])
+
+
+func current_step(id: String) -> Dictionary:
+	var done := finished_steps(id)
+	for step in steps_of(id):
+		if not done.has(str(step["id"])):
+			return step
+	return {}
+
+
+func _write(id: String, rec: Dictionary) -> void:
+	var s := _save()
+	if s == null:
+		return
+	var all := _all().duplicate(true)
+	all[id] = rec
+	s.set_flag("quests", all)
+	s.set_var("quest." + id, str(rec.get("state", "")))
+	s.set_var("quest." + id + ".step", (rec.get("steps", []) as Array).size())
+
+
+func list(state: String = "") -> Array:
+	var out: Array = []
+	for id in quests:
+		var st := state_of(id)
+		if state == "" and st != "":
+			out.append(id)
+		elif state != "" and st == state:
+			out.append(id)
+	return out
+
+
+func start(id: String) -> bool:
+	if not quests.has(id) or state_of(id) != "":
+		return false
+	_write(id, {"state": "active", "steps": []})
+	started.emit(id)
+	updated.emit(id)
+	_refresh()
+	return true
+
+
+func finish_step(id: String, step_id: String = "") -> bool:
+	if not is_active(id):
+		return false
+	var rec := record(id).duplicate(true)
+	var steps: Array = rec.get("steps", [])
+	var target := step_id
+	if target == "":
+		target = str(current_step(id).get("id", ""))
+	if target == "" or steps.has(target):
+		return false
+	var known := false
+	for step in steps_of(id):
+		if str(step["id"]) == target:
+			known = true
+	if not known:
+		return false
+	steps.append(target)
+	rec["steps"] = steps
+	_write(id, rec)
+	updated.emit(id)
+	if current_step(id).is_empty():
+		complete(id)
+	_refresh()
+	return true
+
+
+func complete(id: String) -> bool:
+	if not is_active(id):
+		return false
+	var rec := record(id).duplicate(true)
+	rec["state"] = "done"
+	_write(id, rec)
+	_pay(id)
+	completed.emit(id)
+	updated.emit(id)
+	_refresh()
+	return true
+
+
+func fail(id: String) -> bool:
+	if not is_active(id):
+		return false
+	var rec := record(id).duplicate(true)
+	rec["state"] = "failed"
+	_write(id, rec)
+	failed.emit(id)
+	updated.emit(id)
+	_refresh()
+	return true
+
+
+func _pay(id: String) -> void:
+	var reward: Dictionary = quests.get(id, {}).get("reward", {})
+	if reward.is_empty():
+		return
+	var items := get_node_or_null("/root/KilnItems")
+	var s := _save()
+	if reward.has("gold"):
+		if items != null:
+			items.add_gold(int(reward["gold"]))
+		elif s != null:
+			s.set_var("gold", int(s.get_var("gold", 0)) + int(reward["gold"]))
+	for item_id in reward.get("items", {}):
+		if items != null:
+			items.give(str(item_id), int(reward["items"][item_id]))
+		elif s != null:
+			s.add_item(str(item_id), int(reward["items"][item_id]))
+	var events := get_node_or_null("/root/KilnEvents")
+	if events != null and reward.has("commands"):
+		events.run(reward["commands"], "quest:" + id)
+
+
+func run_command(c: Dictionary) -> void:
+	var id := str(c.get("id", ""))
+	match str(c.get("op", "start")):
+		"start":
+			start(id)
+		"step":
+			finish_step(id, str(c.get("step", "")))
+		"advance":
+			finish_step(id)
+		"complete":
+			complete(id)
+		"fail":
+			fail(id)
+
+
+# ---- journal window ----------------------------------------------------------------------
+func _style() -> StyleBoxFlat:
+	var box := StyleBoxFlat.new()
+	box.bg_color = Color(0.12, 0.094, 0.086, 0.97)
+	box.border_color = Color(1.0, 0.48, 0.18)
+	box.set_border_width_all(2)
+	box.set_corner_radius_all(10)
+	box.content_margin_left = 20
+	box.content_margin_right = 20
+	box.content_margin_top = 16
+	box.content_margin_bottom = 16
+	return box
+
+
+func open_journal() -> void:
+	if journal_open:
+		return
+	journal_open = true
+	_root = Control.new()
+	_root.name = "KilnJournal"
+	_root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	var dim := ColorRect.new()
+	dim.color = Color(0, 0, 0, 0.55)
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_root.add_child(dim)
+	var centre := CenterContainer.new()
+	centre.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_root.add_child(centre)
+	var panel := PanelContainer.new()
+	panel.custom_minimum_size = Vector2(620, 460)
+	panel.add_theme_stylebox_override("panel", _style())
+	centre.add_child(panel)
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", 8)
+	panel.add_child(column)
+	var heading := Label.new()
+	heading.text = "Journal"
+	heading.add_theme_font_size_override("font_size", 22)
+	column.add_child(heading)
+	var tabs := HBoxContainer.new()
+	column.add_child(tabs)
+	for mode in ["active", "done", "failed"]:
+		var tab := Button.new()
+		tab.name = "Tab_" + mode
+		tab.text = {"active": "Active", "done": "Done", "failed": "Failed"}[mode]
+		tab.toggle_mode = true
+		tab.button_pressed = _filter == mode
+		tab.pressed.connect(func() -> void:
+			_filter = mode
+			for other in tabs.get_children():
+				other.button_pressed = other.name == "Tab_" + mode
+			_refresh())
+		tabs.add_child(tab)
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.custom_minimum_size = Vector2(0, 300)
+	column.add_child(scroll)
+	_list = VBoxContainer.new()
+	_list.name = "List"
+	_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_list.add_theme_constant_override("separation", 10)
+	scroll.add_child(_list)
+	var close := Button.new()
+	close.name = "Close"
+	close.text = "Close"
+	close.pressed.connect(close_journal)
+	column.add_child(close)
+	add_child(_root)
+	_refresh()
+	await journal_closed
+
+
+func close_journal() -> void:
+	if not journal_open:
+		return
+	journal_open = false
+	if _root != null:
+		_root.queue_free()
+		_root = null
+	_list = null
+	journal_closed.emit()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if journal_open and event.is_action_pressed("ui_cancel"):
+		get_viewport().set_input_as_handled()
+		close_journal()
+
+
+func _refresh() -> void:
+	if _list == null:
+		return
+	for child in _list.get_children():
+		_list.remove_child(child)
+		child.queue_free()
+	var shown := 0
+	for id in list(_filter):
+		shown += 1
+		var card := VBoxContainer.new()
+		card.name = "Quest_" + id
+		var title := Label.new()
+		title.text = str(quests[id].get("title", id))
+		title.add_theme_font_size_override("font_size", 18)
+		card.add_child(title)
+		var desc := Label.new()
+		desc.text = str(quests[id].get("desc", ""))
+		desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		card.add_child(desc)
+		var done := finished_steps(id)
+		for step in steps_of(id):
+			var line := Label.new()
+			var finished := done.has(str(step["id"]))
+			line.text = ("[x] " if finished else "[ ] ") + str(step.get("text", step["id"]))
+			line.modulate = Color(1, 1, 1, 0.5) if finished else Color.WHITE
+			card.add_child(line)
+		_list.add_child(card)
+	if shown == 0:
+		var none := Label.new()
+		none.text = "Nothing here yet."
+		_list.add_child(none)

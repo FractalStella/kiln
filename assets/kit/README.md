@@ -41,3 +41,21 @@ Data lives in `res://kiln/battle.json` with `actors`, `enemies`, `skills`, `stat
 - Troops: `enemies`, `can_escape`, `win` / `lose` / `escape` event lists. Items with a `skill` field are usable in battle.
 - Event command `{"c": "battle", "troop": "slimes", "party": ["hero"], "can_lose": false, "on_win": [], "on_lose": [], "on_escape": []}`: runs the fight, stores `win`, `lose` or `escape` in the variable `battle_result`, runs the matching list (the command's, else the troop's). A loss with no list and no `can_lose` sets the switch `game_over`. Defeat scenes are just event lists.
 - From code: `await KilnBattle.run("slimes", ["hero"])`. Set `auto = true` for a battle that plays itself, `show_ui = false` for no window, `step_delay` for the pace.
+
+## KilnTime (clock, calendar, schedules)
+`res://kiln/time.json` (all optional) sets the start, weekday names, `months` (`name`, `days`), `phases` (`name`, `from`), `holidays` and `schedules`. The clock lives in the save and is mirrored into the variables `time.day`, `time.hour`, `time.minute`, `time.weekday`, `time.phase`, `time.month`, `time.holiday`, so an event condition like `{"var": ["time.phase", "==", "Night"]}` works.
+- `advance(minutes)`, `advance_to("18:00")` (next time it is 18:00), `advance_days(n, "07:00")`, `set_time(day, minute)`; signals `minute_changed`, `hour_changed`, `phase_changed`, `day_changed`.
+- `weekday()`, `month_name()`, `day_of_month()`, `year()`, `phase()`, `holiday()`, `clock_text()`; each takes an optional day to look at another one.
+- Schedules: `where("mira")` returns the entry that applies now (first matching `days` / `from` / `to`, overnight ranges wrap, an entry with neither is the default); `npcs_in(map)`. A `KilnNPC` with `schedule_id` and `schedule_map` shows only while its schedule puts it on that map and moves to the entry's `spawn`.
+- Event commands: `{"c": "advance_time", "minutes": 30}` / `{"to": "18:00"}` / `{"days": 1, "at": "07:00"}` and `{"c": "set_time", "day": 3, "time": "07:00"}`.
+
+## KilnQuests (quests and journal)
+`res://kiln/quests.json`: `{"find_cat": {"title", "desc", "steps": [{"id", "text"}], "reward": {"gold", "items": {"potion": 2}, "commands": []}}}`. State is saved and mirrored into `quest.<id>` (`active`, `done`, `failed`, empty before it starts) and `quest.<id>.step`.
+- `start`, `finish_step(id, step_id)` (the next step when none is given; the last step completes the quest and pays), `complete`, `fail`, `state_of`, `current_step`, `list(state)`; signals `started`, `updated`, `completed`, `failed`.
+- `await KilnQuests.open_journal()` shows Active / Done / Failed tabs with each quest's steps ticked.
+- Event command: `{"c": "quest", "id": "find_cat", "op": "start" | "step" | "advance" | "complete" | "fail", "step": "ask"}`.
+
+## KilnRelations (relationship points)
+`res://kiln/relations.json`: `{"mira": {"name", "max", "levels": [{"name": "Friend", "at": 20}], "likes": [], "dislikes": [], "gift": 5, "talk": 2}}`. Points are the variable `rel.<id>` and the level name `rel.<id>.level`.
+- `points`, `level`, `next_level_at`, `add`, `set_points` (clamped to `max`), `talk` (once per KilnTime day), `gift(id, item)` (liked doubles, disliked subtracts; takes the item). Signals `changed`, `level_changed`.
+- Event command: `{"c": "relation", "who": "mira", "add": 5}` or `"set"`, `"talk": true`, `"gift": "flower"`.

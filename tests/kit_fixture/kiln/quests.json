@@ -1,0 +1,4 @@
+{
+ "cat": {"title": "Lost cat", "desc": "Find it.", "steps": [{"id": "ask", "text": "Ask around"}, {"id": "find", "text": "Find the cat"}], "reward": {"gold": 50, "items": {"potion": 2}}},
+ "pest": {"title": "Pests", "steps": [{"id": "kill", "text": "Clear the cellar"}]}
+}

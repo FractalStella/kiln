@@ -14,6 +14,8 @@ enum Mode { STAND, ROUTE, WANDER, FOLLOW_PATH }
 @export var wander_radius := 48.0
 @export var wait_time := 0.6
 @export var route: Array[Vector2] = []
+@export var schedule_id := ""
+@export var schedule_map := ""
 
 var path: Array[Vector2] = []
 var _wait := 0.0
@@ -25,6 +27,28 @@ var _rng := RandomNumberGenerator.new()
 func _ready() -> void:
 	_home = global_position
 	_rng.randomize()
+	if schedule_id != "":
+		var clock := get_node_or_null("/root/KilnTime")
+		if clock != null:
+			clock.minute_changed.connect(func(_m: int) -> void: apply_schedule())
+			apply_schedule()
+
+
+## Shows the character only while KilnTime puts them on this map, and moves them to the spawn the entry names.
+func apply_schedule() -> void:
+	var clock := get_node_or_null("/root/KilnTime")
+	if clock == null or schedule_id == "":
+		return
+	var entry: Dictionary = clock.where(schedule_id)
+	var here: bool = str(entry.get("map", "")) == schedule_map
+	visible = here
+	set_physics_process(here)
+	if here and str(entry.get("spawn", "")) != "":
+		for m in get_tree().get_nodes_in_group("kiln_spawn"):
+			if str(m.get("spawn_name")) == str(entry["spawn"]) or m.name == str(entry["spawn"]):
+				global_position = m.global_position
+				_home = global_position
+				break
 
 
 func _physics_process(delta: float) -> void:

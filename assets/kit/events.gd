@@ -280,6 +280,27 @@ func _exec(cmds: Array) -> int:
 				var battle_node := get_node_or_null("/root/KilnBattle")
 				if battle_node != null:
 					await battle_node.run_command(c)
+			"quest":
+				var quest_node := get_node_or_null("/root/KilnQuests")
+				if quest_node != null:
+					quest_node.run_command(c)
+			"relation":
+				var rel_node := get_node_or_null("/root/KilnRelations")
+				if rel_node != null:
+					rel_node.run_command(c)
+			"advance_time":
+				var clock := get_node_or_null("/root/KilnTime")
+				if clock != null:
+					if c.has("to"):
+						clock.advance_to(str(c["to"]))
+					elif c.has("days"):
+						clock.advance_days(int(c["days"]), str(c.get("at", "")))
+					else:
+						clock.advance(int(c.get("minutes", 0)))
+			"set_time":
+				var clock2 := get_node_or_null("/root/KilnTime")
+				if clock2 != null:
+					clock2.set_time(int(c.get("day", clock2.day())), clock2.parse_time(str(c.get("time", clock2.clock_text()))))
 			"set_property":
 				var node := _find(str(c.get("node", "")))
 				if node != null:
