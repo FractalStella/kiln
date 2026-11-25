@@ -330,8 +330,16 @@ impl Engine {
                         let badge_font: FontId = FontId::proportional(9.5);
                         let badge_w: f32 = painter.layout_no_wrap(badge.clone(), badge_font.clone(), theme::BONE3).size().x;
                         let name_font: FontId = FontId::proportional(12.0);
-                        let name: String = theme::elide(&painter, &relative, &name_font, (rect.width() - 36.0 - badge_w - 20.0).max(40.0), true);
-                        painter.text(rect.left_center() + vec2(36.0, 0.0), Align2::LEFT_CENTER, name, name_font, theme::BONE);
+                        let max_w: f32 = (rect.width() - 36.0 - badge_w - 20.0).max(40.0);
+                        let (folder_part, file_part): (String, String) = match relative.rsplit_once('/') { Some((d, f)) => (d.to_string(), f.to_string()), None => (String::new(), relative.clone()) };
+                        let name: String = theme::elide(&painter, &file_part, &name_font, max_w, true);
+                        if folder_part.is_empty() { painter.text(rect.left_center() + vec2(36.0, 0.0), Align2::LEFT_CENTER, name, name_font, theme::BONE); }
+                        else {
+                            let small: FontId = FontId::proportional(10.0);
+                            let folder_text: String = theme::elide(&painter, &folder_part, &small, max_w, true);
+                            painter.text(rect.left_center() + vec2(36.0, -6.0), Align2::LEFT_CENTER, name, name_font, theme::BONE);
+                            painter.text(rect.left_center() + vec2(36.0, 8.0), Align2::LEFT_CENTER, folder_text, small, theme::BONE3);
+                        }
                         painter.text(rect.right_center() + vec2(-8.0, 0.0), Align2::RIGHT_CENTER, badge, badge_font, theme::BONE3);
                         if response.clicked() {
                             acts.push(Act::OpenFile(entry.path.clone()));
