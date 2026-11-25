@@ -171,7 +171,7 @@ Every item above is assigned to R8–R17 in [[Engine]] ("Roadmap 2"). Items belo
 ## Genre study 2026-11-25 ([[GenreStudy]]: ten popular adult games checked against Kiln)
 - [ ] G5 Battle/RPG kit (troops, skills, status effects, defeat events, enemy database): needed by 6 of 10 games
 - [ ] G11 Gallery and replay (music room, scene replay with outfit choice, locked silhouettes, unlock-all)
-- [ ] G6 Inventory, equipment, shop and crafting UI and event commands
+- [~] 2026-11-25 G6 Inventory/shop: KilnItems kit done (item list, money, buy/sell, equipment and stats, usable items, shop and bag windows, shop/inventory event commands; 24 engine checks). Left: crafting, item editor in the Hub, icons and descriptions in the windows, item categories and sorting, gamepad focus tuning, per-item rarity and tags, party/multiple owners UI, never seen in a real window
 - [ ] G7 Calendar, time of day, NPC schedules, quest journal, relationship stats
 - [~] 2026-11-25 G8 Text engine: KilnText kit done (variables, pronouns and agreeing verbs, nested if/elif/else with and/or/not, plurals, random picks, lint; events text and choices fill it in; 20 engine checks). Left: an editor for it (syntax colouring, preview with sample values, lint in the Problems panel), flag explorer, scene coverage, dead-branch finder, search by text, gender-aware translation tables, Story (.kdlg) lines
 - [ ] G9 Narrative graph overview of Story and Events, shared variables between Story and Save

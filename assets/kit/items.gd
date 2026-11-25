@@ -1,0 +1,442 @@
+extends CanvasLayer
+
+# Items, money, equipment, shops and an inventory screen.
+# Items live in res://kiln/items.json, a list of
+#   {"id": "potion", "name": "Potion", "desc": "...", "price": 10, "max": 99, "kind": "item",
+#    "sell": true, "slot": "hand", "stats": {"attack": 3}, "use": [event commands], "consume": true}
+# Counts live in KilnSave (give_item / take_item events and conditions keep working). Money is the KilnSave
+# variable named by `currency_var`. Equipping does not remove the item from the inventory.
+# Event commands added: {"c": "shop", "title": "..", "stock": ["potion", {"item": "sword", "price": 40, "stock": 1}], "id": "smithy"}
+#                       {"c": "inventory"}
+
+signal changed
+signal window_closed
+
+const ITEMS_PATH := "res://kiln/items.json"
+
+var items := {}
+var currency_var := "gold"
+var sell_ratio := 0.5
+var window_open := false
+var _root: Control = null
+var _list: VBoxContainer = null
+var _gold_label: Label = null
+var _message: Label = null
+var _mode := "buy"
+var _shop := {}
+var _owner := "player"
+
+
+func _ready() -> void:
+	layer = 60
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	reload()
+
+
+func reload() -> void:
+	items.clear()
+	if not FileAccess.file_exists(ITEMS_PATH):
+		return
+	var parsed = JSON.parse_string(FileAccess.get_file_as_string(ITEMS_PATH))
+	if parsed is Array:
+		for entry in parsed:
+			if entry is Dictionary and entry.has("id"):
+				items[str(entry["id"])] = entry
+	elif parsed is Dictionary:
+		for key in parsed:
+			var entry: Dictionary = parsed[key].duplicate()
+			entry["id"] = str(key)
+			items[str(key)] = entry
+
+
+func _save() -> Node:
+	return get_node_or_null("/root/KilnSave")
+
+
+# ---- items and money --------------------------------------------------------------
+func info(id: String) -> Dictionary:
+	return items.get(id, {})
+
+
+func item_name(id: String) -> String:
+	return str(info(id).get("name", id))
+
+
+func count(id: String) -> int:
+	var s := _save()
+	return s.item_count(id) if s != null else 0
+
+
+func max_stack(id: String) -> int:
+	return int(info(id).get("max", 99))
+
+
+func price_of(id: String) -> int:
+	return int(info(id).get("price", 0))
+
+
+func sell_price(id: String) -> int:
+	return int(floor(price_of(id) * sell_ratio))
+
+
+func can_sell(id: String) -> bool:
+	var entry := info(id)
+	return not entry.is_empty() and bool(entry.get("sell", true)) and str(entry.get("kind", "item")) != "key" and price_of(id) > 0
+
+
+func gold() -> int:
+	var s := _save()
+	return int(s.get_var(currency_var, 0)) if s != null else 0
+
+
+func add_gold(amount: int) -> void:
+	var s := _save()
+	if s != null:
+		s.set_var(currency_var, gold() + amount)
+	changed.emit()
+
+
+func spend(amount: int) -> bool:
+	if gold() < amount:
+		return false
+	add_gold(-amount)
+	return true
+
+
+# Adds as many as fit under the item's stack limit and returns how many were taken.
+func give(id: String, amount: int = 1) -> int:
+	var s := _save()
+	if s == null or amount <= 0:
+		return 0
+	var accepted := mini(amount, maxi(max_stack(id) - count(id), 0))
+	if accepted > 0:
+		s.add_item(id, accepted)
+		changed.emit()
+	return accepted
+
+
+func take(id: String, amount: int = 1) -> bool:
+	var s := _save()
+	var ok: bool = s != null and s.take_item(id, amount)
+	if ok:
+		changed.emit()
+	return ok
+
+
+func buy(id: String, amount: int = 1, price: int = -1) -> Dictionary:
+	if not items.has(id):
+		return {"ok": false, "reason": "unknown"}
+	var each := price if price >= 0 else price_of(id)
+	if gold() < each * amount:
+		return {"ok": false, "reason": "gold"}
+	if count(id) + amount > max_stack(id):
+		return {"ok": false, "reason": "full"}
+	spend(each * amount)
+	give(id, amount)
+	return {"ok": true, "spent": each * amount}
+
+
+func sell(id: String, amount: int = 1) -> Dictionary:
+	if not can_sell(id):
+		return {"ok": false, "reason": "unsellable"}
+	if count(id) < amount:
+		return {"ok": false, "reason": "missing"}
+	take(id, amount)
+	var earned := sell_price(id) * amount
+	add_gold(earned)
+	return {"ok": true, "earned": earned}
+
+
+# ---- equipment ---------------------------------------------------------------------
+func equipped(owner_id: String = "player") -> Dictionary:
+	var s := _save()
+	if s == null:
+		return {}
+	var stored = s.get_flag("equip:" + owner_id, {})
+	return stored.duplicate() if stored is Dictionary else {}
+
+
+func equip(id: String, owner_id: String = "player") -> Dictionary:
+	var slot := str(info(id).get("slot", ""))
+	if slot == "":
+		return {"ok": false, "reason": "not equipment"}
+	if count(id) < 1:
+		return {"ok": false, "reason": "missing"}
+	var now := equipped(owner_id)
+	var replaced := str(now.get(slot, ""))
+	now[slot] = id
+	_save().set_flag("equip:" + owner_id, now)
+	changed.emit()
+	return {"ok": true, "replaced": replaced}
+
+
+func unequip(slot: String, owner_id: String = "player") -> bool:
+	var now := equipped(owner_id)
+	if not now.has(slot):
+		return false
+	now.erase(slot)
+	_save().set_flag("equip:" + owner_id, now)
+	changed.emit()
+	return true
+
+
+# Base value (the KilnSave variable "<owner>.<name>") plus the stats of everything the owner wears.
+func stat(stat_name: String, owner_id: String = "player", base: float = 0.0) -> float:
+	var s := _save()
+	var total: float = float(s.get_var(owner_id + "." + stat_name, base)) if s != null else base
+	for slot in equipped(owner_id):
+		total += float(info(str(equipped(owner_id)[slot])).get("stats", {}).get(stat_name, 0))
+	return total
+
+
+func use(id: String, _owner_id: String = "player") -> bool:
+	var entry := info(id)
+	if entry.is_empty() or count(id) < 1 or not entry.has("use"):
+		return false
+	var events := get_node_or_null("/root/KilnEvents")
+	if events != null:
+		await events.run(entry["use"], "item:" + id)
+	if bool(entry.get("consume", true)):
+		take(id, 1)
+	changed.emit()
+	return true
+
+
+# ---- windows -----------------------------------------------------------------------
+func _style(border: Color) -> StyleBoxFlat:
+	var box := StyleBoxFlat.new()
+	box.bg_color = Color(0.12, 0.094, 0.086, 0.97)
+	box.border_color = border
+	box.set_border_width_all(2)
+	box.set_corner_radius_all(10)
+	box.content_margin_left = 20
+	box.content_margin_right = 20
+	box.content_margin_top = 16
+	box.content_margin_bottom = 16
+	return box
+
+
+func _open_window(title: String) -> void:
+	_close_window()
+	window_open = true
+	_root = Control.new()
+	_root.name = "KilnItemsWindow"
+	_root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	var dim := ColorRect.new()
+	dim.color = Color(0, 0, 0, 0.55)
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_root.add_child(dim)
+	var centre := CenterContainer.new()
+	centre.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_root.add_child(centre)
+	var panel := PanelContainer.new()
+	panel.custom_minimum_size = Vector2(560, 440)
+	panel.add_theme_stylebox_override("panel", _style(Color(1.0, 0.48, 0.18)))
+	centre.add_child(panel)
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", 8)
+	panel.add_child(column)
+	var head := HBoxContainer.new()
+	column.add_child(head)
+	var heading := Label.new()
+	heading.text = title
+	heading.name = "Title"
+	heading.add_theme_font_size_override("font_size", 22)
+	heading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(heading)
+	_gold_label = Label.new()
+	_gold_label.name = "Gold"
+	head.add_child(_gold_label)
+	if not _shop.is_empty():
+		var tabs := HBoxContainer.new()
+		column.add_child(tabs)
+		for mode in ["buy", "sell"]:
+			if mode == "sell" and not bool(_shop.get("sell", true)):
+				continue
+			var tab := Button.new()
+			tab.name = "Tab_" + mode
+			tab.text = mode.capitalize()
+			tab.toggle_mode = true
+			tab.button_pressed = _mode == mode
+			tab.pressed.connect(func() -> void:
+				_mode = mode
+				_refresh()
+				for other in tabs.get_children():
+					other.button_pressed = other.name == "Tab_" + mode)
+			tabs.add_child(tab)
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.custom_minimum_size = Vector2(0, 260)
+	column.add_child(scroll)
+	_list = VBoxContainer.new()
+	_list.name = "List"
+	_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(_list)
+	_message = Label.new()
+	_message.name = "Message"
+	column.add_child(_message)
+	var close := Button.new()
+	close.name = "Close"
+	close.text = "Close"
+	close.pressed.connect(close_window)
+	column.add_child(close)
+	add_child(_root)
+
+
+func close_window() -> void:
+	if not window_open:
+		return
+	_close_window()
+	window_open = false
+	window_closed.emit()
+
+
+func _close_window() -> void:
+	if _root != null:
+		_root.queue_free()
+		_root = null
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if window_open and event.is_action_pressed("ui_cancel"):
+		get_viewport().set_input_as_handled()
+		close_window()
+
+
+func _row(label: String, detail: String, button_text: String, button_name: String, enabled: bool, on_press: Callable) -> void:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
+	var name_label := Label.new()
+	name_label.text = label
+	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(name_label)
+	var detail_label := Label.new()
+	detail_label.text = detail
+	row.add_child(detail_label)
+	if button_text != "":
+		var button := Button.new()
+		button.name = button_name
+		button.text = button_text
+		button.disabled = not enabled
+		button.pressed.connect(on_press)
+		row.add_child(button)
+	_list.add_child(row)
+
+
+func _say(text: String) -> void:
+	if _message != null:
+		_message.text = text
+
+
+func _stock_left(entry: Variant) -> int:
+	if not (entry is Dictionary) or not entry.has("stock"):
+		return -1
+	var key := str(_shop.get("id", ""))
+	var s := _save()
+	if key != "" and s != null:
+		var left: Dictionary = s.get_flag("shopstock:" + key, {})
+		return int(left.get(str(entry["item"]), entry["stock"]))
+	return int(entry.get("_left", entry["stock"]))
+
+
+func _use_stock(entry: Dictionary) -> void:
+	var key := str(_shop.get("id", ""))
+	var s := _save()
+	var left := _stock_left(entry) - 1
+	if key != "" and s != null:
+		var all: Dictionary = s.get_flag("shopstock:" + key, {})
+		all[str(entry["item"])] = left
+		s.set_flag("shopstock:" + key, all)
+	else:
+		entry["_left"] = left
+
+
+func _refresh() -> void:
+	if _list == null:
+		return
+	for child in _list.get_children():
+		child.queue_free()
+		_list.remove_child(child)
+	if _gold_label != null:
+		_gold_label.text = "%s: %d" % [currency_var.capitalize(), gold()]
+	if _shop.is_empty():
+		_refresh_inventory()
+		return
+	if _mode == "buy":
+		for raw in _shop.get("stock", []):
+			var entry: Dictionary = raw if raw is Dictionary else {"item": str(raw)}
+			var id := str(entry["item"])
+			var each: int = int(entry.get("price", price_of(id)))
+			var left := _stock_left(entry)
+			var can: bool = items.has(id) and gold() >= each and count(id) < max_stack(id) and left != 0
+			var detail := "%d  (have %d)" % [each, count(id)] + ("" if left < 0 else "  left %d" % left)
+			_row(item_name(id), detail, "Buy", "Buy_" + id, can, func() -> void:
+				var result := buy(id, 1, each)
+				if result["ok"]:
+					if left >= 0:
+						_use_stock(entry)
+					_say("Bought %s." % item_name(id))
+				else:
+					_say({"gold": "Not enough %s." % currency_var, "full": "You cannot carry more.", "unknown": "Not for sale."}.get(result["reason"], "Cannot buy."))
+				_refresh())
+	else:
+		var any := false
+		for id in items:
+			if count(id) > 0 and can_sell(id):
+				any = true
+				_row(item_name(id), "%d  (have %d)" % [sell_price(id), count(id)], "Sell", "Sell_" + id, true, func() -> void:
+					var result := sell(id, 1)
+					_say("Sold %s for %d." % [item_name(id), result["earned"]] if result["ok"] else "Cannot sell that.")
+					_refresh())
+		if not any:
+			_row("Nothing to sell.", "", "", "", false, Callable())
+
+
+func _refresh_inventory() -> void:
+	var worn := equipped(_owner)
+	var any := false
+	for id in items:
+		var have := count(id)
+		if have <= 0:
+			continue
+		any = true
+		var entry := info(id)
+		var slot := str(entry.get("slot", ""))
+		if slot != "":
+			var on: bool = str(worn.get(slot, "")) == id
+			_row(item_name(id), "x%d" % have + ("  worn" if on else ""), "Take off" if on else "Wear", "Equip_" + id, true, func() -> void:
+				if on:
+					unequip(slot, _owner)
+				else:
+					equip(id, _owner)
+				_refresh())
+		elif entry.has("use"):
+			_row(item_name(id), "x%d" % have, "Use", "Use_" + id, true, func() -> void:
+				await use(id, _owner)
+				_refresh())
+		else:
+			_row(item_name(id), "x%d" % have, "", "", false, Callable())
+	if not any:
+		_row("Your bag is empty.", "", "", "", false, Callable())
+
+
+func open_shop(shop: Dictionary = {}) -> void:
+	if window_open:
+		return
+	_shop = shop.duplicate(true)
+	if not _shop.has("stock"):
+		_shop["stock"] = []
+	_mode = "buy"
+	_open_window(str(shop.get("title", "Shop")))
+	_refresh()
+	await window_closed
+
+
+func open_inventory(owner_id: String = "player") -> void:
+	if window_open:
+		return
+	_shop = {}
+	_owner = owner_id
+	_open_window("Bag")
+	_refresh()
+	await window_closed

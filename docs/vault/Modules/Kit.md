@@ -27,3 +27,4 @@ Host Play adds the scene to the root window and captures the root viewport, so c
 - Hub tabs Gacha/Online/Text live in src/tabs/engine/studio.rs; Fire ships via `ship()` in hub.rs (zip, patch_from, steam_app, itch, notes → CHANGELOG.txt, per_language, kiln/builds.json).
 - Tests: tools/kit_test.sh runs the kit fixture (53 checks) and the online test against a real server binary.
 - **KilnText** (text.gd, kit `text`): text templates for dialogue and choices: variables, pronouns and agreeing verbs, nested if/elif/else, plurals, random picks, `lint`. Events fill them in after KilnI18n translates the line. Tested in tests/kit_fixture (20 checks).
+- **KilnItems** (items.gd, kit `items`): item list in kiln/items.json, money, buy/sell with price and stack rules, equipment with stats, usable items, shop and bag windows, `shop` and `inventory` event commands. Tested in tests/kit_fixture (24 checks).

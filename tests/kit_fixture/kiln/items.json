@@ -1,0 +1,36 @@
+[
+ {
+  "id": "potion",
+  "name": "Potion",
+  "desc": "Restores 10 HP.",
+  "price": 10,
+  "max": 5,
+  "kind": "item",
+  "use": [
+   {
+    "c": "set_var",
+    "name": "hp",
+    "op": "+=",
+    "value": 10
+   }
+  ]
+ },
+ {
+  "id": "sword",
+  "name": "Iron Sword",
+  "desc": "A plain blade.",
+  "price": 50,
+  "kind": "equip",
+  "slot": "hand",
+  "stats": {
+   "attack": 3
+  }
+ },
+ {
+  "id": "key",
+  "name": "Rusty Key",
+  "desc": "Opens something.",
+  "price": 0,
+  "kind": "key"
+ }
+]

@@ -44,3 +44,4 @@ Rules: no GUI, no multi-agent, no code comments, one line in Brain/Log/2026-11.m
 - [x] G6 Genre study of ten popular adult games against Kiln: Plans/GenreStudy.md, 18 gaps added to Gaps.md
 - [x] G3 Rule: run tests once at the end, not per feature (saved to memory)
 - [x] G7 Text engine kit (genre study gap G8): KilnText, registered as a kit, events use it, 20 engine checks pass
+- [x] G8 Items and shops kit (genre study gap G6): KilnItems, registered as a kit, shop/inventory commands, 24 engine checks pass

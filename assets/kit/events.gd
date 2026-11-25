@@ -268,6 +268,14 @@ func _exec(cmds: Array) -> int:
 				s.add_item(str(c.get("item", "")), int(c.get("count", 1)))
 			"take_item":
 				s.take_item(str(c.get("item", "")), int(c.get("count", 1)))
+			"shop":
+				var shop_node := get_node_or_null("/root/KilnItems")
+				if shop_node != null:
+					await shop_node.open_shop(c)
+			"inventory":
+				var bag_node := get_node_or_null("/root/KilnItems")
+				if bag_node != null:
+					await bag_node.open_inventory(str(c.get("owner", "player")))
 			"set_property":
 				var node := _find(str(c.get("node", "")))
 				if node != null:
