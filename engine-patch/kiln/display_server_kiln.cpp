@@ -35,8 +35,26 @@ void DisplayServerKiln::mouse_set_mode(DisplayServerEnums::MouseMode p_mode) {
 	fflush(stdout);
 }
 
+Size2i DisplayServerKiln::kiln_win_size = Size2i(1280, 720);
+float DisplayServerKiln::kiln_refresh = 60.0f;
+
+void DisplayServerKiln::window_set_mode(DisplayServerEnums::WindowMode p_mode, DisplayServerEnums::WindowID p_window) {
+	if (p_mode == kiln_mode) {
+		return;
+	}
+	kiln_mode = p_mode;
+	fprintf(stdout, "\x01KILN WINDOWMODE %d\n", (int)p_mode);
+	fflush(stdout);
+}
+
 bool DisplayServerKiln::has_feature(DisplayServerEnums::Feature p_feature) const {
-	return false;
+	switch (p_feature) {
+		case DisplayServerEnums::FEATURE_CLIPBOARD:
+		case DisplayServerEnums::FEATURE_MOUSE:
+			return true;
+		default:
+			return false;
+	}
 }
 
 Error DisplayServerKiln::init(const String &p_driver) {

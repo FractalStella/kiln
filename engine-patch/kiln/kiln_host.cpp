@@ -10,6 +10,7 @@
 #include "servers/rendering/rendering_server.h"
 #include "servers/display/display_server.h"
 #include "main/main.h"
+#include "display_server_kiln.h"
 #include "modules/gdscript/gdscript.h"
 #include "os_linuxbsd.h"
 #include "scene/main/scene_tree.h"
@@ -198,6 +199,7 @@ static void handle_commands(std::string &p_buf, bool &r_quit) {
 			SceneTree *gt = Object::cast_to<SceneTree>(OS::get_singleton()->get_main_loop());
 			if (gt && gt->get_root()) {
 				gt->get_root()->set_size(Vector2i(MAX(kc, 64), MAX(u, 64)));
+				DisplayServerKiln::kiln_win_size = Size2i(MAX(kc, 64), MAX(u, 64));
 			}
 		} else if (line.rfind("greload ", 0) == 0) {
 			String rp = String::utf8(line.c_str() + 8).strip_edges();
@@ -208,6 +210,7 @@ static void handle_commands(std::string &p_buf, bool &r_quit) {
 			}
 		} else if (sscanf(line.c_str(), "gfps %d", &kc) == 1) {
 			g_game_step = 1000000 / CLAMP(kc, 15, 360);
+			DisplayServerKiln::kiln_refresh = (float)CLAMP(kc, 15, 360);
 		} else if (line == "gpause 1" || line == "gpause 0") {
 			SceneTree *gt = Object::cast_to<SceneTree>(OS::get_singleton()->get_main_loop());
 			if (gt) {
@@ -361,6 +364,20 @@ int kiln_host_loop(OS_LinuxBSD &p_os, const char *p_shm_path) {
 	shm2->seq.store(0);
 
 	g_game = getenv("KILN_GAME") != nullptr;
+	if (const char *hz_env = getenv("KILN_HZ")) {
+		int hz_value = atoi(hz_env);
+		if (hz_value >= 15 && hz_value <= 360) {
+			g_game_step = 1000000 / hz_value;
+			DisplayServerKiln::kiln_refresh = (float)hz_value;
+		}
+	}
+	if (const char *win_env = getenv("KILN_WIN")) {
+		int win_w = 0;
+		int win_h = 0;
+		if (sscanf(win_env, "%dx%d", &win_w, &win_h) == 2 && win_w >= 64 && win_h >= 64) {
+			DisplayServerKiln::kiln_win_size = Size2i(win_w, win_h);
+		}
+	}
 	if (g_game) {
 		g_live = true;
 	}

@@ -41,6 +41,7 @@ pub struct Game {
     pub dock: bool,
     pub popped: bool,
     pub maximized: bool,
+    pub wm_seen: u32,
     pub aspect: usize,
     pub mode: u8,
     pub tex: Option<egui::TextureHandle>,
@@ -67,7 +68,7 @@ pub struct Game {
 
 impl Default for Game {
     fn default() -> Self {
-        Game { dock: true, popped: false, maximized: false, aspect: FIT_PROJECT, mode: 0, tex: None, frame: (0, 0), want: (0, 0), native: (0, 0), host_used: false, native_at: Instant::now(), want_since: Instant::now(), blank_since: None, sent: (0, 0), dual_sent: false, buttons: 0, last_pos: None, focused_once: false, drag: false, acc: (0.0, 0.0), down: vec![], mods_sent: 0, pane_seen: false, pane_vp: None, cursor_mode: 0 }
+        Game { dock: true, popped: false, maximized: false, wm_seen: 0, aspect: FIT_PROJECT, mode: 0, tex: None, frame: (0, 0), want: (0, 0), native: (0, 0), host_used: false, native_at: Instant::now(), want_since: Instant::now(), blank_since: None, sent: (0, 0), dual_sent: false, buttons: 0, last_pos: None, focused_once: false, drag: false, acc: (0.0, 0.0), down: vec![], mods_sent: 0, pane_seen: false, pane_vp: None, cursor_mode: 0 }
     }
 }
 
@@ -148,6 +149,7 @@ impl Engine {
             self.xf.x.game.native_at = Instant::now();
             if let Some(project) = self.project() { self.xf.x.game.native = native_game_size(&project); }
         }
+        if let Some(mode) = self.game_host.as_ref().map(|g| g.window_mode()) { if mode != self.xf.x.game.wm_seen { self.xf.x.game.wm_seen = mode; self.xf.x.game.maximized = mode == 3 || mode == 4; } }
         let native: (u32, u32) = self.xf.x.game.native;
         let pane_px: (f32, f32) = (avail.width() * ppp, avail.height() * ppp);
         let mut want: (u32, u32) = if self.xf.x.game.aspect == FIT_PROJECT {

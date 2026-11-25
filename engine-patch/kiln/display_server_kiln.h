@@ -18,7 +18,22 @@ public:
 	static void register_driver();
 	String get_name() const override { return "kiln"; }
 	bool has_feature(DisplayServerEnums::Feature p_feature) const override;
-	Size2i window_get_size(DisplayServerEnums::WindowID p_window = DisplayServerEnums::MAIN_WINDOW_ID) const override { return Size2i(1280, 720); }
+	static Size2i kiln_win_size;
+	static float kiln_refresh;
+	DisplayServerEnums::WindowMode kiln_mode = DisplayServerEnums::WINDOW_MODE_WINDOWED;
+	String kiln_clip;
+	Size2i window_get_size(DisplayServerEnums::WindowID p_window = DisplayServerEnums::MAIN_WINDOW_ID) const override { return kiln_win_size; }
+	Size2i window_get_size_with_decorations(DisplayServerEnums::WindowID p_window = DisplayServerEnums::MAIN_WINDOW_ID) const override { return kiln_win_size; }
+	int get_screen_count() const override { return 1; }
+	Size2i screen_get_size(int p_screen = DisplayServerEnums::SCREEN_OF_MAIN_WINDOW) const override { return kiln_win_size; }
+	Rect2i screen_get_usable_rect(int p_screen = DisplayServerEnums::SCREEN_OF_MAIN_WINDOW) const override { return Rect2i(Point2i(), kiln_win_size); }
+	float screen_get_refresh_rate(int p_screen = DisplayServerEnums::SCREEN_OF_MAIN_WINDOW) const override { return kiln_refresh; }
+	int window_get_current_screen(DisplayServerEnums::WindowID p_window = DisplayServerEnums::MAIN_WINDOW_ID) const override { return 0; }
+	void window_set_mode(DisplayServerEnums::WindowMode p_mode, DisplayServerEnums::WindowID p_window = DisplayServerEnums::MAIN_WINDOW_ID) override;
+	DisplayServerEnums::WindowMode window_get_mode(DisplayServerEnums::WindowID p_window = DisplayServerEnums::MAIN_WINDOW_ID) const override { return kiln_mode; }
+	void clipboard_set(const String &p_text) override { kiln_clip = p_text; }
+	String clipboard_get() const override { return kiln_clip; }
+	bool clipboard_has() const override { return !kiln_clip.is_empty(); }
 	bool window_can_draw(DisplayServerEnums::WindowID p_window = DisplayServerEnums::MAIN_WINDOW_ID) const override { return true; }
 	bool can_any_window_draw() const override { return true; }
 
