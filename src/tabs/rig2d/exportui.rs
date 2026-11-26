@@ -118,7 +118,7 @@ impl Rig2d {
             0 | 8 => {
                 head(ui, "MODEL");
                 ui.horizontal(|ui| { ui.label("Pixels per unit").on_hover_text("How many image pixels make one engine unit: 100 means a 1000 px tall character is 10 units tall"); ui.add(crate::theme::drag_value(&mut self.ppu).range(1.0..=10000.0)); });
-                ui.checkbox(&mut self.cutout, "Hard edges (cutout)").on_hover_text("Alpha-tested hard edges instead of smooth blended transparency (cheaper, no sorting issues in the engine)");
+                crate::forge_ui::toggle(ui, &mut self.cutout, "Hard edges (cutout)", "Alpha-tested hard edges instead of smooth blended transparency (cheaper, no sorting issues in the engine)");
                 if k == 0 { if let Some(r) = fx_layers::glb_warning(self, ui) { self.ex.s.kind = r; } }
             }
             10 => { head(ui, "ASSET");
@@ -147,8 +147,8 @@ impl Rig2d {
             for (n, c) in [("White", [255u8, 255, 255]), ("Black", [0, 0, 0]), ("Discord dark", [49, 51, 56])] { if ui.small_button(n).clicked() { g.matte = c; } } }); }
         head(ui, "COLOURS");
         ui.horizontal(|ui| { let mut n = g.colours as f32; if ui.add(crate::theme::slider(&mut n, 8.0..=256.0).logarithmic(true).integer().suffix(" colours")).on_hover_text("Fewer colours = smaller file").changed() { g.colours = n.round() as u16; } });
-        ui.checkbox(&mut g.dither, "Dither colours").on_hover_text("A fine dot pattern hides colour banding in gradients, but makes the file bigger");
-        ui.checkbox(&mut g.once, "Play once (no loop)");
+        crate::forge_ui::toggle(ui, &mut g.dither, "Dither colours", "A fine dot pattern hides colour banding in gradients, but makes the file bigger");
+        crate::forge_ui::toggle(ui, &mut g.once, "Play once (no loop)", "");
         ui.add_space(4.0);
         tip(ui, "Big GIFs stutter in browsers and chat apps. To shrink one: lower the size, use 15-24 fps, fewer colours, Dither off, or a solid background.");
     }

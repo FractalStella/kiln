@@ -90,12 +90,12 @@ impl Engine {
                 Level::Error => counts[2] += 1,
             }
         }
-        ui.horizontal(|ui| {
-            ui.checkbox(&mut self.xf.x.out_info, format!("Messages {}", counts[0]));
-            ui.checkbox(&mut self.xf.x.out_warn, format!("Warnings {}", counts[1]));
-            ui.checkbox(&mut self.xf.x.out_err, format!("Errors {}", counts[2]));
-            ui.separator();
-            ui.checkbox(&mut self.xf.x.out_collapse, "Fold repeats");
+        ui.horizontal_wrapped(|ui| {
+            use crate::forge_ui::{filter_chip, Tone};
+            filter_chip(ui, &mut self.xf.x.out_info, &format!("Messages {}", counts[0]), Tone::Plain, "Show or hide ordinary messages and print() output.");
+            filter_chip(ui, &mut self.xf.x.out_warn, &format!("Warnings {}", counts[1]), Tone::Gold, "Show or hide warnings.");
+            filter_chip(ui, &mut self.xf.x.out_err, &format!("Errors {}", counts[2]), Tone::Rust, "Show or hide errors.");
+            filter_chip(ui, &mut self.xf.x.out_collapse, "Fold repeats", Tone::Teal, "Lines that repeat are shown once with a count.");
             if theme::quiet_button(ui, "Clear", "Empty this list").clicked() {
                 if let Some(host) = &self.host {
                     if let Ok(mut log) = host.log.lock() {
@@ -115,7 +115,8 @@ impl Engine {
             .collect();
         let rows: Vec<(Vec<String>, usize)> = if self.xf.x.out_collapse { collapse_groups(shown) } else { shown.into_iter().map(|g| (g, 1)).collect() };
         let project: PathBuf = self.project().unwrap_or_default();
-        egui::ScrollArea::vertical().id_salt("eng_out").stick_to_bottom(true).auto_shrink([false, false]).show(ui, |ui| {
+        if rows.is_empty() { crate::forge_ui::empty(ui, "text", "No messages", "Print lines, warnings and errors from the engine and your game show up here."); return; }
+        egui::Frame::NONE.fill(theme::INK0).corner_radius(8).stroke(egui::Stroke::new(1.0, Color32::from_black_alpha(140))).inner_margin(egui::Margin::same(6)).show(ui, |ui| { ui.set_min_height((ui.available_height() - 12.0).max(40.0)); egui::ScrollArea::vertical().id_salt("eng_out").stick_to_bottom(true).auto_shrink([false, false]).show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 1.0;
             for (lines, count) in &rows {
                 let level: Level = level_of(&lines[0]);
@@ -148,7 +149,7 @@ impl Engine {
                     }
                 }
             }
-        });
+        }); });
     }
 }
 

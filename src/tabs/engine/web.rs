@@ -294,7 +294,7 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut WebUi, proj: &Path, ctx: &egui::Con
         ui.label(RichText::new("Extra code for the page head (analytics, fonts)").size(11.5).color(theme::BONE2)); ui.add(egui::TextEdit::multiline(&mut o.head).desired_rows(2).desired_width(f32::INFINITY).code_editor());
     });
     f::slab_fold(ui, &mut folds[2], "Hosting files", "The small config file each host needs", "export", |ui| {
-        ui.label(RichText::new("Adds file types, compression and headers for the hosts you pick, and a README-deploy.txt.").size(11.5).color(theme::BONE3));
+        crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Adds file types, compression and headers for the hosts you pick, and a README-deploy.txt.");
         ui.horizontal_wrapped(|ui| { for (id, label, tip) in [("itch", "itch.io", "Upload the zip as an HTML5 game."), ("netlify", "Netlify", "Drag the folder onto app.netlify.com/drop."), ("cloudflare", "Cloudflare Pages", "Direct upload of the folder."), ("github", "GitHub Pages", "Adds .nojekyll. Keep threads off: GitHub cannot send custom headers."), ("vercel", "Vercel", "Adds vercel.json."), ("apache", "Apache", "Adds .htaccess."), ("nginx", "nginx", "Adds an example config block.")] { let mut on = o.hosts.iter().any(|h| h == id); if f::toggle(ui, &mut on, label, tip) { if on { o.hosts.push(id.to_string()); } else { o.hosts.retain(|h| h != id); } } ui.add_space(8.0); } });
         f::toggle(ui, &mut o.zip, "Also make a .zip of the whole export", "One file to upload anywhere.");
     });

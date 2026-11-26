@@ -146,7 +146,7 @@ pub(super) fn find_text(project: &Path, query: &str) -> Vec<(String, String)> {
 fn collect(v: &Value, out: &mut BTreeMap<String, String>) { super::studio::collect_texts_pub(v, out); }
 
 pub(super) fn ui(ui: &mut egui::Ui, rows: &[FlagRow], probs: &[String], query: &mut String, hits: &mut Vec<(String, String)>, project: &Path) {
-    ui.label(RichText::new("Every switch, variable and item the events and Story files set or read. Names the kits provide (time.*, quest.*, rel.*, gold, battle_result) are not flagged.").color(theme::BONE3).size(11.5));
+    crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Every switch, variable and item the events and Story files set or read. Names the kits provide (time.*, quest.*, rel.*, gold, battle_result) are not flagged.");
     if !probs.is_empty() { theme::section(ui, &format!("{} problem{}", probs.len(), if probs.len() == 1 { "" } else { "s" })); for p in probs { ui.label(RichText::new(p).size(11.5).color(egui::Color32::from_rgb(230, 170, 90))); } }
     theme::row(ui, |ui| {
         let r = ui.add(egui::TextEdit::singleline(query).hint_text("find a line of text or a name").desired_width(260.0));

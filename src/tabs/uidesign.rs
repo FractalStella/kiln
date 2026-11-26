@@ -457,7 +457,7 @@ impl Tab for UiDesign {
         theme::top_bar(ui, "uidesign", |ui| {
             let name = self.doc.screens.get(self.scr).map_or("No screen".to_string(), |s| s.name.clone()); ui.label(egui::RichText::new(name).font(egui::FontId::new(15.0, theme::semibold())).color(theme::BONE));
             ui.add_space(8.0); theme::segmented(ui, &mut self.preview, &[(false, "Design", "Select, move and resize controls"), (true, "Preview", "Hover and click buttons as the player would")]);
-            ui.checkbox(&mut self.snap, "Snap").on_hover_text("Moves and sizes snap to 8 px (hold Alt to place freely)");
+            crate::forge_ui::toggle(ui, &mut self.snap, "Snap", "Moves and sizes snap to 8 px (hold Alt to place freely)");
             ui.add_space(4.0); ui.toggle_value(&mut self.show_sizes, "Sizes").on_hover_text("Also show this screen at other window sizes, under the canvas: see how anchors and containers react");
             if self.show_sizes { ui.menu_button("Which ▾", |ui| self.sizes_menu(ui)).response.on_hover_text("Pick the window sizes to show"); }
         }, |ui| {

@@ -26,7 +26,7 @@ pub(super) fn steam_upload(project: &Path, app: &str, user: &str, log: &(dyn Fn(
 pub(super) fn history(project: &Path) -> Vec<Value> { let mut h = std::fs::read_to_string(project.join("kiln").join("builds.json")).ok().and_then(|t| serde_json::from_str::<Vec<Value>>(&t).ok()).unwrap_or_default(); h.reverse(); h }
 
 pub(super) fn history_ui(ui: &mut egui::Ui, project: &Path) {
-    let h = history(project); if h.is_empty() { ui.label(RichText::new("No builds yet.").color(theme::BONE3)); return; }
+    let h = history(project); if h.is_empty() { crate::forge_ui::empty(ui, "export", "No builds yet", ""); return; }
     egui::ScrollArea::vertical().id_salt("fire_history").max_height(150.0).show(ui, |ui| { for e in h.iter().take(60) { theme::row(ui, |ui| {
         let t = e["time"].as_u64().unwrap_or(0); ui.label(RichText::new(format!("{}", fmt_time(t))).monospace().size(11.0).color(theme::BONE3));
         ui.label(RichText::new(format!("{} {}{}", e["profile"].as_str().unwrap_or(""), e["version"].as_str().unwrap_or(""), e["tag"].as_str().filter(|t| !t.is_empty()).map(|t| format!(" ({t})")).unwrap_or_default())).size(12.0));

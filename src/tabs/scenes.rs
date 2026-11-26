@@ -179,7 +179,7 @@ impl Scenes {
         if let Some(n) = pick_snd { self.pick("sc_pick", "sound", Sel::Step(i, k), n); } else if add { let n = st.sounds.len(); self.pick("sc_pick", "sound", Sel::Step(i, k), n); }
     }
     fn steps_strip(&mut self, ui: &mut egui::Ui, now: f64) {
-        let Some(i) = self.scene_i() else { ui.label(egui::RichText::new("The menu lists your scenes. Pick or add a scene on the left to lay out its steps.").color(theme::BONE3)); return };
+        let Some(i) = self.scene_i() else { crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "The menu lists your scenes. Pick or add a scene on the left to lay out its steps."); return };
         let mut act: Option<(u8, usize)> = None; let cur = self.step_i(); let on_step = matches!(self.sel, Sel::Step(..));
         egui::ScrollArea::horizontal().auto_shrink([false, true]).show(ui, |ui| { ui.horizontal(|ui| {
             for (k, st) in self.g.scenes[i].steps.iter().enumerate() {

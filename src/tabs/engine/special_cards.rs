@@ -188,7 +188,7 @@ impl Engine {
         }
         if class == "AnimationTree" {
             card(ui, "States", Glyph::Animator, |ui| {
-                ui.label(RichText::new("Open the States tab at the bottom to edit the state machine.").color(theme::BONE3).size(11.5));
+                crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Open the States tab at the bottom to edit the state machine.");
             });
         }
     }

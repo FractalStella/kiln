@@ -295,7 +295,7 @@ impl Engine {
                 }
                 if games.is_empty() {
                     ui.add_space(14.0);
-                    ui.horizontal(|ui| { ui.add_space(16.0); ui.label(RichText::new("No project matches the search.").color(theme::BONE3)); });
+                    ui.horizontal(|ui| { ui.add_space(16.0); crate::forge_ui::empty(ui, "select", "No project matches the search", ""); });
                 }
                 for (path, modified) in &games {
                     let name: String = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();

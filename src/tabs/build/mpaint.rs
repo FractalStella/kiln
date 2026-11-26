@@ -70,7 +70,7 @@ impl BuildTab {
             ui.small("1. Select parts  2. Make paintable (unique UVs, one texture)  3. press M and drag on the model.");
             ui.horizontal(|ui| { ui.label("size"); egui::ComboBox::from_id_salt("mp_size").selected_text(format!("{} px", self.mp.tex_size)).width(70.0).show_ui(ui, |ui| { for v in [64u32, 128, 256, 512, 1024] { ui.selectable_value(&mut self.mp.tex_size, v, format!("{v} px")); } });
                 ui.label("name"); ui.add(egui::TextEdit::singleline(&mut self.mp.name).desired_width(70.0)); });
-            ui.checkbox(&mut self.mp.kids, "include child parts");
+            crate::forge_ui::toggle(ui, &mut self.mp.kids, "include child parts", "");
             if ui.button("Unwrap + create texture").on_hover_text("Atlas-unwraps the selected meshes into ONE new texture so paint never bleeds between faces").clicked() {
                 let mut ids = self.sel.objs.clone(); if self.mp.kids { let mut grew = true; while grew { grew = false; let set: HashSet<ObjId> = ids.iter().copied().collect(); for o in &scene.objects { if o.parent.is_some_and(|p| set.contains(&p)) && !set.contains(&o.id) { ids.push(o.id); grew = true; } } } }
                 let (sz, nm) = (self.mp.tex_size, if self.mp.name.trim().is_empty() { "skin".to_string() } else { self.mp.name.clone() });

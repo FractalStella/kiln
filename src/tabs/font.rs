@@ -379,7 +379,7 @@ impl FontTab {
                     if ui.button("Build missing accented letters").clicked() { want = Some("accents"); ui.close(); }
                     if ui.button("Clear this character").on_hover_text("Delete").clicked() { want = Some("clear"); ui.close(); }
                     ui.separator();
-                    ui.checkbox(&mut pressure, "Pen pressure").on_hover_text("Stroke width follows pen force when the tablet reports it");
+                    crate::forge_ui::toggle(ui, &mut pressure, "Pen pressure", "Stroke width follows pen force when the tablet reports it");
                 });
                 self.pen_pressure = pressure; if let Some(w) = want { self.todo.push(w); }
                 if theme::quiet_button(ui, "Font info", "Spacing and guide-line heights for the whole font").clicked() { self.info_open = !self.info_open; }
@@ -400,7 +400,7 @@ impl FontTab {
         let mut s = self.doc.smooth as i32;
         ui.horizontal(|ui| { ui.label(egui::RichText::new("Smoothing").color(theme::BONE2)); if ui.add(theme::slider(&mut s, 0..=4)).on_hover_text("How much the traced outlines are smoothed. 0 keeps every wobble, 4 irons scans out").changed() { self.doc.smooth = s as u8; } });
         theme::section(ui, "Characters you did not draw");
-        ui.checkbox(&mut self.doc.fallback, "Fill in from a fallback font").on_hover_text("Characters you have not drawn are borrowed from another font instead of showing an empty box. Your own drawings always win");
+        crate::forge_ui::toggle(ui, &mut self.doc.fallback, "Fill in from a fallback font", "Characters you have not drawn are borrowed from another font instead of showing an empty box. Your own drawings always win");
         if self.doc.fallback {
             ui.radio_value(&mut self.doc.fallback_all, false, "Only my character sets").on_hover_text("The ticked sets, extra characters and ligature letters");
             ui.radio_value(&mut self.doc.fallback_all, true, "Everything the fallback has").on_hover_text("Every character the fallback font knows: a few thousand, so the file gets bigger");
@@ -503,14 +503,14 @@ impl FontTab {
         if total == 0 { theme::empty_state(ui, area, "What should the font cover?", "Tick character sets on the left: letters, numbers, other alphabets, emoji.", &[]); return; }
         ui.horizontal(|ui| {
             theme::segmented(ui, &mut self.list_missing, &[(false, "All", "Every character of the font"), (true, "Not drawn yet", "Only what is left to draw")]);
-            ui.add_space(6.0); ui.label(egui::RichText::new("Click a character to draw it. Right-click for copy, paste and clear.").color(theme::BONE3));
+            ui.add_space(6.0); crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Click a character to draw it. Right-click for copy, paste and clear.");
         });
         ui.add_space(6.0);
         if done == 0 {
             let mut go: Option<View> = None;
             theme::card().fill(theme::INK2).corner_radius(8.0).show(ui, |ui| { ui.set_width(ui.available_width());
                 ui.label(egui::RichText::new("Two ways to make your font").font(egui::FontId::new(15.0, theme::semibold())).color(theme::BONE));
-                ui.label(egui::RichText::new("Draw each character here with a mouse or pen tablet, or print a template, fill it in by hand and scan it back.").color(theme::BONE2));
+                crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Draw each character here with a mouse or pen tablet, or print a template, fill it in by hand and scan it back.");
                 ui.add_space(4.0);
                 ui.horizontal(|ui| {
                     let first = self.list.first().copied().unwrap_or('A');
@@ -531,7 +531,7 @@ impl FontTab {
                 ui.add_space(2.0);
                 for row in shown.chunks(cols) { ui.horizontal(|ui| { ui.spacing_mut().item_spacing = vec2(gap, gap); for &c in row { if let Some(a) = self.big_cell(ui, c, size) { act = Some((c, a)); } } }); }
             }
-            if self.list_missing && done == total { ui.add_space(16.0); ui.label(egui::RichText::new("Every character is drawn. Export the font with the button at the top right.").color(theme::BONE2)); }
+            if self.list_missing && done == total { ui.add_space(16.0); crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Every character is drawn. Export the font with the button at the top right."); }
             ui.add_space(8.0);
         });
         self.sections = sections;
@@ -583,7 +583,7 @@ impl FontTab {
                 ui.label(egui::RichText::new("Steady").color(theme::BONE2)); ui.add(theme::slider(&mut self.steady, 0.0..=0.9).show_value(false)).on_hover_text("Smooths a shaky hand: the line follows the pointer more slowly");
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.checkbox(&mut self.guide_letter, "Guide letter").on_hover_text("Show the character faintly behind the drawing, to trace or to judge proportions. It is not part of the font");
+                crate::forge_ui::toggle(ui, &mut self.guide_letter, "Guide letter", "Show the character faintly behind the drawing, to trace or to judge proportions. It is not part of the font");
             });
         });
     }
@@ -635,7 +635,7 @@ impl FontTab {
           ui.horizontal_top(|ui| { ui.add_space(pad); ui.vertical(|ui| { ui.set_max_width(ui.available_width() - pad);
             ui.add_space(6.0);
             ui.label(egui::RichText::new("Make the font on paper").font(egui::FontId::new(20.0, theme::semibold())).color(theme::BONE));
-            ui.label(egui::RichText::new("Print pages of boxes, draw one character in each, then scan or photograph them. Kiln cuts every character out and puts it in the font.").color(theme::BONE2));
+            crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Print pages of boxes, draw one character in each, then scan or photograph them. Kiln cuts every character out and puts it in the font.");
             ui.add_space(12.0);
             let gap = 12.0; let w = ui.available_width(); let wide = w >= 840.0; let cw = if wide { ((w - 2.0 * gap) / 3.0).floor() } else { w };
             let step = |ui: &mut egui::Ui, n: u8, title: &str, body: &mut dyn FnMut(&mut egui::Ui)| {
@@ -658,14 +658,14 @@ impl FontTab {
                 ui.spacing_mut().item_spacing = vec2(gap, gap);
                 step(ui, 1, "Choose the pages", &mut body1);
                 step(ui, 2, "Print and fill them in", &mut |ui| {
-                    ui.label(egui::RichText::new("Save the pages and print them at 100% (no \"fit to page\"). Draw each character inside its box, sitting on the baseline. A felt-tip or dark pen reads best.").color(theme::BONE2));
+                    crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Save the pages and print them at 100% (no \"fit to page\"). Draw each character inside its box, sitting on the baseline. A felt-tip or dark pen reads best.");
                     ui.add_space(6.0);
-                    ui.label(egui::RichText::new("No printer? Open the PNGs in any paint program and draw on top.").color(theme::BONE3));
+                    crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "No printer? Open the PNGs in any paint program and draw on top.");
                     ui.add_space(12.0);
                     if ui.add(egui::Button::new(egui::RichText::new("Save template pages…").strong()).min_size(vec2(0.0, 30.0))).on_hover_text("PNG pages at 300 dpi").clicked() { want = Some("template"); }
                 });
                 step(ui, 3, "Bring them back", &mut |ui| {
-                    ui.label(egui::RichText::new("Scan or photograph the filled pages (flat, in good light), then import them. Dropping the files on the window works too.").color(theme::BONE2));
+                    crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Scan or photograph the filled pages (flat, in good light), then import them. Dropping the files on the window works too.");
                     ui.add_space(12.0);
                     if ui.add_enabled(has_layouts, egui::Button::new(egui::RichText::new("Import filled pages…").strong()).min_size(vec2(0.0, 30.0))).on_hover_text("Scans, photos or edited PNGs of pages saved from this project").on_disabled_hover_text("Save template pages first (step 2)").clicked() { want = Some("import"); }
                     if !has_layouts { ui.label(egui::RichText::new("Available once you saved template pages.").small().color(theme::BONE3)); }
@@ -685,8 +685,8 @@ impl FontTab {
             theme::segmented(ui, &mut self.doc.paper, &[(0, "A4", "A4 paper"), (1, "US Letter", "US Letter paper")]); }); });
         ui.horizontal(|ui| { ui.label(egui::RichText::new("Boxes").color(theme::BONE2)); ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             theme::segmented(ui, &mut self.doc.box_size, &[(0, "Small", sheet::BOXES[0].0), (1, "Medium", sheet::BOXES[1].0), (2, "Large", sheet::BOXES[2].0)]); }); });
-        ui.checkbox(&mut self.only_missing, "Only characters not drawn yet");
-        ui.checkbox(&mut self.faint, "Faint guide letters to trace").on_hover_text("A very pale copy of each character in its box. It is too pale to be picked up when the page is read back");
+        crate::forge_ui::toggle(ui, &mut self.only_missing, "Only characters not drawn yet", "");
+        crate::forge_ui::toggle(ui, &mut self.faint, "Faint guide letters to trace", "A very pale copy of each character in its box. It is too pale to be picked up when the page is read back");
         let cell = sheet::BOXES[(self.doc.box_size as usize).min(2)].1; let g = sheet::grid(self.doc.paper, cell);
         let list: Vec<char> = self.list.iter().copied().filter(|c| !self.only_missing || !self.masks.contains_key(c)).collect(); let per = g.per_page().max(1); let pages = list.len().div_ceil(per);
         ui.add_space(6.0);

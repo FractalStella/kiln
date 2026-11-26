@@ -79,7 +79,7 @@ pub(super) fn window(ctx: &egui::Context, parent: &str, query: &mut String, clas
                 });
             }
             if matches.is_empty() {
-                ui.label(RichText::new("No matching parts. See Every kind below.").color(theme::BONE3));
+                crate::forge_ui::empty(ui, "plus", "No matching parts", "See Every kind below.");
             }
             ui.add_space(8.0);
             ui.collapsing("Every kind (advanced)", |ui| {

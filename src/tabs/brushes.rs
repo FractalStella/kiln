@@ -255,7 +255,7 @@ impl Tab for Brushes {
             ui.horizontal(|ui| {
                 ui.label(egui::RichText::new(if searching { "Search results" } else { SECTIONS[self.section] }).font(egui::FontId::new(16.0, theme::semibold())).color(theme::BONE));
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    ui.checkbox(&mut self.only_changed, "Changed").on_hover_text("Only the settings you changed");
+                    crate::forge_ui::toggle(ui, &mut self.only_changed, "Changed", "Only the settings you changed");
                     ui.add_space(4.0);
                     for (app, name) in APPS.iter().rev() { let (r, resp) = ui.allocate_exact_size(vec2(22.0, 22.0), egui::Sense::click()); if self.filter == *app { ui.painter().rect_stroke(r.expand(2.0), 4.0, Stroke::new(1.5, theme::EMBER), egui::StrokeKind::Outside); } badge(ui.painter(), *app, r, self.filter == ALL || self.filter == *app); if resp.on_hover_text(format!("Only the settings {name} has")).clicked() { self.filter = if self.filter == *app { ALL } else { *app }; } }
                     ui.label(egui::RichText::new("Apps").color(theme::BONE3));

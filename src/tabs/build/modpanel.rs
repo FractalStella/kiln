@@ -34,8 +34,8 @@ impl BuildTab {
                     ui.label(RichText::new(m.kind.label()).strong());
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         crate::theme::more_menu(ui, "Apply, order, remove", |ui| { ui.set_min_width(190.0);
-                            ui.checkbox(&mut m.edit, "Show while editing").on_hover_text("Also shown in edit mode (Tab)");
-                            ui.checkbox(&mut m.render, "Use in export").on_hover_text("Off: the export leaves this modifier out");
+                            crate::forge_ui::toggle(ui, &mut m.edit, "Show while editing", "Also shown in edit mode (Tab)");
+                            crate::forge_ui::toggle(ui, &mut m.render, "Use in export", "Off: the export leaves this modifier out");
                             ui.separator();
                             if ui.button("Apply").on_hover_text("Bake it into the mesh (Blender: Ctrl+A over the modifier)").clicked() { act = Some((i, 4)); ui.close(); }
                             if ui.button("Duplicate").clicked() { act = Some((i, 3)); ui.close(); }

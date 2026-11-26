@@ -75,7 +75,7 @@ impl Rig2d {
             if ui.button("+ 2D handle").on_hover_text("2D drive: an X / Y pad").clicked() { self.new_drive(true); }
             ui.menu_button("Presets", |ui| { ui.label(egui::RichText::new("built for the selected layer / switch").small().color(theme::BONE3));
                 for k in ["Blink", "Mouth open", "Head turn 2D"] { if ui.button(k).clicked() { self.drive_preset(k); ui.close(); } } });
-            ui.checkbox(&mut self.dr.overlay, "handles on canvas").on_hover_text("Draw every drive that has 'on canvas' ticked as a draggable control over the picture");
+            crate::forge_ui::toggle(ui, &mut self.dr.overlay, "handles on canvas", "Draw every drive that has 'on canvas' ticked as a draggable control over the picture");
         });
         if ids.is_empty() { ui.separator(); ui.weak("A drive moves many properties at once. Add a slider, press Start posing, pose the layers / bones, then Record binding."); }
         for (n, id) in ids.iter().enumerate() { self.drive_row(ui, *id, n, ids.len()); }

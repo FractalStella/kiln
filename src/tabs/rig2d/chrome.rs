@@ -96,11 +96,11 @@ impl Rig2d {
                 else { let r = theme::tool_button(ui, "overlays", false, "Overlays & preview", "", "Which helpers to draw, and what the preview simulates");
                 egui::Popup::menu(&r).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| { ui.set_min_width(230.0);
                     ui.label(RichText::new("Draw").small().color(theme::BONE3));
-                    ui.checkbox(&mut self.show_bones, "Bones").on_hover_text("While hidden, bones cannot be picked or box-selected");
-                    ui.checkbox(&mut self.show_mesh, "Mesh wireframe of the selection");
-                    ui.checkbox(&mut self.qa.show_names, "Bone names");
+                    crate::forge_ui::toggle(ui, &mut self.show_bones, "Bones", "While hidden, bones cannot be picked or box-selected");
+                    crate::forge_ui::toggle(ui, &mut self.show_mesh, "Mesh wireframe of the selection", "");
+                    crate::forge_ui::toggle(ui, &mut self.qa.show_names, "Bone names", "");
                     ui.separator(); ui.label(RichText::new("Posing").small().color(theme::BONE3));
-                    ui.checkbox(&mut self.qa.ik, "IK drag").on_hover_text("Animate mode: dragging a bone bends its chain so the bone's tip follows the mouse (like Moho's bone tool / Spine IK). Alt+drag still moves a bone");
+                    crate::forge_ui::toggle(ui, &mut self.qa.ik, "IK drag", "Animate mode: dragging a bone bends its chain so the bone's tip follows the mouse (like Moho's bone tool / Spine IK). Alt+drag still moves a bone");
                     ui.add_enabled(self.qa.ik, egui::Checkbox::new(&mut self.qa.ik_full, "Whole chain")).on_hover_text("Off: the bone and its parent bend (arms, legs). On: every bone up to the root follows. A locked bone stops the chain");
                     ui.separator(); ui.label(RichText::new("Preview").small().color(theme::BONE3));
                     if ui.checkbox(&mut self.fx_on, "Effects").on_hover_text("Layer effects and effect layers while playing or in Animate mode").changed() { self.dirty = true; }
@@ -125,10 +125,10 @@ impl Rig2d {
                 if !simple { let r = theme::tool_button(ui, "import", false, "Import options", "", "What to bring in the next time you open a file (masks, clipping groups, hidden layers, the paper layer), and the live source file the rig follows.");
                 egui::Popup::menu(&r).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| {
                     ui.label(RichText::new("Applies the next time you open a file").small().color(theme::BONE3));
-                    ui.checkbox(&mut self.opts.masks, "Layer masks").on_hover_text("Apply the file's layer masks to the imported layers");
-                    ui.checkbox(&mut self.opts.clip, "Clipping groups").on_hover_text("Keep clipping relationships (a layer drawn only where the one below is opaque)");
-                    ui.checkbox(&mut self.opts.hidden, "Hidden layers").on_hover_text("Also import layers that are switched off in the file");
-                    ui.checkbox(&mut self.opts.paper, "Paper layer").on_hover_text("Include the white paper / background layer of CLIP files");
+                    crate::forge_ui::toggle(ui, &mut self.opts.masks, "Layer masks", "Apply the file's layer masks to the imported layers");
+                    crate::forge_ui::toggle(ui, &mut self.opts.clip, "Clipping groups", "Keep clipping relationships (a layer drawn only where the one below is opaque)");
+                    crate::forge_ui::toggle(ui, &mut self.opts.hidden, "Hidden layers", "Also import layers that are switched off in the file");
+                    crate::forge_ui::toggle(ui, &mut self.opts.paper, "Paper layer", "Include the white paper / background layer of CLIP files");
                     ui.separator(); self.source_ui(ui);
                 }); }
             });
@@ -175,7 +175,7 @@ impl Rig2d {
         ui.scope_builder(egui::UiBuilder::new().max_rect(Rect::from_min_size(egui::pos2(rect.center().x - w * 0.5, top), vec2(w, h))), |ui| {
             egui::Frame::new().fill(theme::INK1).stroke(Stroke::new(1.0, theme::LINE)).inner_margin(20.0).show(ui, |ui| {
                 ui.set_width(ui.available_width());
-                ui.horizontal(|ui| { let (r, _) = ui.allocate_exact_size(vec2(4.0, 30.0), Sense::hover()); ui.painter().rect_filled(r, 0.0, theme::EMBER); ui.vertical(|ui| { ui.label(RichText::new("Rig 2D").font(FontId::new(22.0, theme::semibold())).color(theme::BONE)); ui.label(RichText::new("Cut a layered drawing into parts, rig it with bones, animate it, export it.").color(theme::BONE3)); }); });
+                ui.horizontal(|ui| { let (r, _) = ui.allocate_exact_size(vec2(4.0, 30.0), Sense::hover()); ui.painter().rect_filled(r, 0.0, theme::EMBER); ui.vertical(|ui| { ui.label(RichText::new("Rig 2D").font(FontId::new(22.0, theme::semibold())).color(theme::BONE)); crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Cut a layered drawing into parts, rig it with bones, animate it, export it."); }); });
                 ui.add_space(10.0);
                 if let Some(p) = loading { ui.horizontal(|ui| { ui.spinner(); ui.label(format!("Loading {} …", p.file_name().unwrap_or_default().to_string_lossy())); }); }
                 else {

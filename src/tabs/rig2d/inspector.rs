@@ -88,7 +88,7 @@ impl Rig2d {
             if matches!(kind, SelKind::Group | SelKind::Switch) && !self.qa.simple { let mut gp = gp0; let mut b = gp.blend();
                 ui.horizontal(|ui| { ui.add_sized([62.0, 18.0], egui::Label::new("Blend"));
                     ui.add_enabled_ui(gp.isolated, |ui| { egui::ComboBox::from_id_salt(("gblend", id)).selected_text(b.label()).show_ui(ui, |ui| { for x in Blend::ALL { ui.selectable_value(&mut b, x, x.label()); } }); });
-                    ui.checkbox(&mut gp.isolated, "Isolate").on_hover_text("On: the children are combined first, then the group's opacity and blend mode apply to the result (Photoshop / Clip Studio folders). Off: children draw straight onto what is below (pass through)."); });
+                    crate::forge_ui::toggle(ui, &mut gp.isolated, "Isolate", "On: the children are combined first, then the group's opacity and blend mode apply to the result (Photoshop / Clip Studio folders). Off: children draw straight onto what is below (pass through)."); });
                 gp.blend = b.index();
                 if gp != gp0 { if let Some(d) = self.doc.as_mut() { if gp == GroupProps::default() { d.ext.groups.remove(&id); } else { d.ext.groups.insert(id, gp); } } bump_rev(); self.dirty = true; self.commit(); } }
         });

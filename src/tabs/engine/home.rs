@@ -162,7 +162,7 @@ impl Engine {
                             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { if ui.add(egui::Button::new("+ New scene  Ctrl N").min_size(vec2(0.0, 26.0))).clicked() { new_scene = true; } });
                         });
                         ui.add_space(4.0);
-                        if recent_scenes.is_empty() { ui.label(RichText::new("No scenes yet.").color(theme::BONE3)); }
+                        if recent_scenes.is_empty() { crate::forge_ui::empty(ui, "nodes", "No scenes yet", ""); }
                         for scene in recent_scenes.iter().take(6) {
                             let relative: String = res_path(&project, scene);
                             let (rect, response, painter) = row_frame(ui, 46.0);
@@ -182,7 +182,7 @@ impl Engine {
                             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { if ui.add(egui::Button::new("+ New script").min_size(vec2(0.0, 26.0))).clicked() { new_script = true; } });
                         });
                         ui.add_space(4.0);
-                        if scripts.is_empty() { ui.label(RichText::new("No scripts yet.").color(theme::BONE3)); }
+                        if scripts.is_empty() { crate::forge_ui::empty(ui, "text", "No scripts yet", ""); }
                         for (edited, script) in scripts.iter().take(5) {
                             let relative: String = res_path(&project, script);
                             let (rect, response, painter) = row_frame(ui, 46.0);

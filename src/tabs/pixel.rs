@@ -160,9 +160,9 @@ impl Tab for Pixel {
             ui.add_enabled_ui(!self.undo.is_empty(), |ui| { if theme::tool_button(ui, "undo", false, "Undo", "Ctrl+Z", "").clicked() { self.todo.push("undo"); } });
             ui.add_enabled_ui(!self.redo.is_empty(), |ui| { if theme::tool_button(ui, "redo", false, "Redo", "Ctrl+Shift+Z", "").clicked() { self.todo.push("redo"); } });
             ui.separator();
-            ui.checkbox(&mut self.mirror, "Mirror").on_hover_text("Draw the same on the other half");
-            ui.checkbox(&mut self.fill_box, "Filled box").on_hover_text("The Box tool paints a solid rectangle instead of an outline");
-            ui.checkbox(&mut self.onion, "Onion skin").on_hover_text("Show the previous frame faintly");
+            crate::forge_ui::toggle(ui, &mut self.mirror, "Mirror", "Draw the same on the other half");
+            crate::forge_ui::toggle(ui, &mut self.fill_box, "Filled box", "The Box tool paints a solid rectangle instead of an outline");
+            crate::forge_ui::toggle(ui, &mut self.onion, "Onion skin", "Show the previous frame faintly");
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.spacing_mut().item_spacing.x = 6.0;
                 let r = theme::primary_button(ui, "export", "Export", "Save the sprite as a PNG, a sprite sheet or an animated GIF");

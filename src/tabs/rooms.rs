@@ -352,9 +352,9 @@ impl Rooms {
                 row(ui, "Height", |ui| { ui.add(theme::drag_value(&mut d.h).range(2.2..=5.0).speed(0.01).suffix(" m")); });
                 theme::section(ui, "Surfaces");
                 for (l, s, id) in [("Floor", &mut d.floor, "rf"), ("Walls", &mut d.walls, "rw")] { row(ui, l, |ui| { ui.color_edit_button_srgb(&mut s.color); egui::ComboBox::from_id_salt(id).width(100.0).selected_text(PATTERNS[s.pattern as usize % 5]).show_ui(ui, |ui| { for (i, p) in PATTERNS.iter().enumerate() { ui.selectable_value(&mut s.pattern, i as u8, *p); } }); }); }
-                ui.checkbox(&mut d.ceiling, "Ceiling");
+                crate::forge_ui::toggle(ui, &mut d.ceiling, "Ceiling", "");
                 theme::section(ui, "Placing");
-                ui.checkbox(&mut d.snap, "Snap to 5 cm").on_hover_text("Moving pieces steps in 5 cm; turning steps in 15° (hold Shift for 1°)"); }
+                crate::forge_ui::toggle(ui, &mut d.snap, "Snap to 5 cm", "Moving pieces steps in 5 cm; turning steps in 15° (hold Shift for 1°)"); }
         }
     }
     fn plan(&mut self, ui: &mut egui::Ui, rect: Rect) {

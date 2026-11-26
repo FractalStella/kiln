@@ -611,7 +611,7 @@ impl Engine {
             ui.add(egui::TextEdit::singleline(&mut query).hint_text("Find: name, *.png, folder/...").desired_width(190.0));
             for (index, (name, tip)) in CHIPS.iter().enumerate() {
                 if (matches!(index, 6 | 7) && !content) || index == 8 { continue; }
-                if ui.selectable_label(self.xf.lib_tab as usize == index, *name).on_hover_text(*tip).clicked() {
+                if crate::forge_ui::tab_chip(ui, self.xf.lib_tab as usize == index, name, tip).clicked() {
                     self.xf.lib_tab = index as u8;
                 }
             }
@@ -627,9 +627,8 @@ impl Engine {
                 acts.push(Act::Dlg(Dlg::FindFiles { q: String::new(), results: vec![] }));
             }
             ui.separator();
-            ui.toggle_value(&mut self.xf.x.lib_tree, "Folders").on_hover_text("Show the folder tree beside the files");
-            ui.selectable_value(&mut self.xf.lib_view, 0, "Grid");
-            ui.selectable_value(&mut self.xf.lib_view, 1, "List");
+            if crate::forge_ui::tab_chip(ui, self.xf.x.lib_tree, "Folders", "Show the folder tree beside the files").clicked() { self.xf.x.lib_tree = !self.xf.x.lib_tree; }
+            theme::segmented(ui, &mut self.xf.lib_view, &[(0u8, "Grid", "Pictures in a grid"), (1u8, "List", "Names in a list")]);
             if self.xf.lib_view == 0 {
                 ui.add(egui::Slider::new(&mut self.xf.lib_size, 56.0..=200.0).show_value(false)).on_hover_text("Size of the pictures  Ctrl+scroll");
             }

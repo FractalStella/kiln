@@ -203,7 +203,7 @@ impl Tab for Projects {
                     theme::section(ui, "Branches");
                     for (b, cur) in &self.branches { ui.horizontal(|ui| { ui.label(egui::RichText::new(b).color(if *cur { theme::EMBER_HI } else { theme::BONE })); if *cur { ui.label(egui::RichText::new("current").color(theme::BONE3)); } else if theme::quiet_button(ui, "Switch", "Check this branch out").clicked() { acts.push(Act::Checkout(b.clone())); } }); }
                     ui.add_space(8.0); ui.horizontal(|ui| { ui.add(egui::TextEdit::singleline(&mut self.branch_in).hint_text("New branch name").desired_width(200.0)); ui.add_enabled_ui(!self.branch_in.trim().is_empty(), |ui| { if theme::quiet_button(ui, "Create and switch", "").clicked() { acts.push(Act::NewBranch); } }); });
-                    ui.label(egui::RichText::new("Merging branches isn't in Kiln yet: do it on GitHub with a pull request.").color(theme::BONE3).size(11.5));
+                    crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Merging branches isn't in Kiln yet: do it on GitHub with a pull request.");
                 }
                 Page::Issues => {
                     if self.cfg.token.is_empty() { ui.label("Sign in to GitHub (More) to see issues and pull requests."); return; }
@@ -283,7 +283,7 @@ impl Projects {
             let (mut go, mut cancel) = (false, false); let mut pick: Option<(String, String)> = None;
             let busy = self.job.is_some();
             egui::Window::new("Clone a repository").collapsible(false).resizable(true).default_width(480.0).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(&ctx, |ui| {
-                match &self.repos { _ if self.cfg.token.is_empty() => { ui.label(egui::RichText::new("Sign in to GitHub (More) to pick from your repositories, or paste an https URL.").color(theme::BONE3)); } None => { ui.label(egui::RichText::new("Loading your repositories…").color(theme::BONE3)); } Some(Err(e)) => { ui.label(egui::RichText::new(e).color(RED)); }
+                match &self.repos { _ if self.cfg.token.is_empty() => { crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Sign in to GitHub (More) to pick from your repositories, or paste an https URL."); } None => { ui.label(egui::RichText::new("Loading your repositories…").color(theme::BONE3)); } Some(Err(e)) => { ui.label(egui::RichText::new(e).color(RED)); }
                     Some(Ok(v)) => { egui::ScrollArea::vertical().max_height(220.0).show(ui, |ui| { for r in v { let exists = self.root.join(net::repo_name(&r.url)).exists(); let txt = format!("{}{}  {}", r.full, if r.private { "  (private)" } else { "" }, r.updated); if ui.add_enabled(!exists, egui::Button::new(egui::RichText::new(txt).color(theme::BONE)).frame(false)).on_hover_text(if r.desc.is_empty() { "" } else { &r.desc }).clicked() { pick = Some((r.url.clone(), net::repo_name(&r.url))); } } }); } }
                 if let Some(f) = &mut self.clone {
                     if let Some((u, n)) = pick { f.url = u; f.name = n; }
@@ -301,7 +301,7 @@ impl Projects {
             let (mut go, mut cancel) = (false, false);
             egui::Window::new("GitHub").collapsible(false).resizable(false).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(&ctx, |ui| {
                 if !self.cfg.login.is_empty() { ui.label(format!("Signed in as {}", self.cfg.login)); }
-                ui.label(egui::RichText::new("Paste a personal access token (GitHub > Settings > Developer settings > Tokens). It needs the repo scope. Kiln keeps it in its data folder.").color(theme::BONE3).size(11.5));
+                crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Paste a personal access token (GitHub > Settings > Developer settings > Tokens). It needs the repo scope. Kiln keeps it in its data folder.");
                 ui.add(egui::TextEdit::singleline(t).password(true).hint_text("ghp_…").desired_width(320.0));
                 ui.horizontal(|ui| { ui.add_enabled_ui(!t.trim().is_empty(), |ui| { if theme::primary_button(ui, "", "Sign in", "Check the token and remember it").clicked() { go = true; } }); if !self.cfg.token.is_empty() && ui.button("Sign out").clicked() { self.cfg.token.clear(); self.cfg.login.clear(); net::save(&self.cfg); cancel = true; } if ui.button("Close").clicked() { cancel = true; } });
                 if ui.link("Open the token page").clicked() { open_url("https://github.com/settings/tokens/new?scopes=repo&description=Kiln"); }
@@ -311,7 +311,7 @@ impl Projects {
         if let Some(k) = &mut self.key_edit {
             let (mut save, mut cancel) = (false, false);
             egui::Window::new("itch.io API key").collapsible(false).resizable(false).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(&ctx, |ui| {
-                ui.label(egui::RichText::new("Make a key at itch.io > Settings > API keys. Kiln uses it with butler to upload builds.").color(theme::BONE3).size(11.5));
+                crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Make a key at itch.io > Settings > API keys. Kiln uses it with butler to upload builds.");
                 ui.add(egui::TextEdit::singleline(k).password(true).desired_width(320.0));
                 ui.horizontal(|ui| { if theme::primary_button(ui, "", "Save", "").clicked() { save = true; } if ui.button("Cancel").clicked() { cancel = true; } if ui.link("Open the page").clicked() { open_url("https://itch.io/user/settings/api-keys"); } });
             });

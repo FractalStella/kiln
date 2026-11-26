@@ -111,7 +111,7 @@ impl BuildTab {
             if ui.button("Use selected").on_hover_text("The selected object is what gets scattered").clicked() { self.lv.scatter.source = self.sel.active(); }
             ui.separator(); ui.label("size"); ui.add(crate::theme::drag_value(&mut self.lv.scatter.radius).speed(0.1).range(0.2..=100.0).suffix(" m")); ui.label("per dab"); ui.add(crate::theme::drag_value(&mut self.lv.scatter.count).range(1..=50));
             ui.label("scale"); ui.add(crate::theme::drag_value(&mut self.lv.scatter.scale.0).speed(0.01).range(0.05..=10.0)); ui.add(crate::theme::drag_value(&mut self.lv.scatter.scale.1).speed(0.01).range(0.05..=10.0));
-            ui.checkbox(&mut self.lv.scatter.align, "Lean with the slope"); });
+            crate::forge_ui::toggle(ui, &mut self.lv.scatter.align, "Lean with the slope", ""); });
     }
 
     pub(super) fn add_decal(&mut self, scene: &mut BuildScene, cx: &mut TabCtx, pl: &ops::Place) -> bool {
@@ -127,11 +127,11 @@ impl BuildTab {
 
     pub(super) fn level_scene_ui(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, _cx: &mut TabCtx) {
         crate::theme::section(ui, "Gameplay");
-        ui.checkbox(&mut self.lv.links_shown, "Show all entity links").on_hover_text("Lines from triggers and buttons to what they set off (the selected ones always show)");
+        crate::forge_ui::toggle(ui, &mut self.lv.links_shown, "Show all entity links", "Lines from triggers and buttons to what they set off (the selected ones always show)");
         let mut nav = scene.nav.is_some(); let mut ch = false;
         if ui.checkbox(&mut nav, "Navigation for AI").on_hover_text("Godot: a NavigationRegion3D baked from the level when it starts, for NavigationAgent3D enemies").changed() { scene.nav = if nav { Some(NavOpts::default()) } else { None }; ch = true; }
         if let Some(n) = &mut scene.nav { egui::Grid::new("nav_opts").num_columns(2).show(ui, |ui| { for (l, v, hi) in [("Agent radius", &mut n.radius, 5.0), ("Agent height", &mut n.height, 10.0), ("Max slope (deg)", &mut n.slope, 89.0), ("Step up", &mut n.climb, 5.0)] { ui.label(l); if ui.add(crate::theme::drag_value(v).speed(0.01).range(0.0..=hi)).changed() { ch = true; } ui.end_row(); } });
-            ui.checkbox(&mut self.lv.walkable, "Show walkable ground").on_hover_text("Green outlines on collider faces flat enough to walk on"); }
+            crate::forge_ui::toggle(ui, &mut self.lv.walkable, "Show walkable ground", "Green outlines on collider faces flat enough to walk on"); }
         if ui.checkbox(&mut scene.bake_gi, "Baked lighting").on_hover_text("Godot: LightmapGI and lightmap UVs on import; select LightmapGI in Godot and press Bake Lightmaps. Unity: the level is marked static for Window > Rendering > Lighting > Generate").changed() { ch = true; }
         if ch { self.commit(scene, "level settings"); }
     }

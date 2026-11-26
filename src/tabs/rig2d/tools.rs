@@ -225,7 +225,7 @@ impl Rig2d {
                 ui.separator(); egui::ComboBox::from_id_salt("mask_op").selected_text(self.ext_ui.mask_op.label()).show_ui(ui, |ui| { for m in MaskMode::ALL { ui.selectable_value(&mut self.ext_ui.mask_op, m, m.label()); } });
                 ui.add(crate::theme::drag_value(&mut self.ext_ui.mask_feather).range(0.0..=300.0).prefix("feather ")); ui.checkbox(&mut self.ext_ui.mask_invert, "invert");
                 if self.ext_ui.mask_kind == MaskKind::Brush { ui.add(crate::theme::drag_value(&mut self.ext_ui.brush_r).range(2.0..=400.0).prefix("brush radius ")); }
-                ui.checkbox(&mut self.ext_ui.follow_layer, "follow layer").on_hover_text("The mask moves with the selected layer; otherwise it stays fixed in the scene (groups always carry their masks)");
+                crate::forge_ui::toggle(ui, &mut self.ext_ui.follow_layer, "follow layer", "The mask moves with the selected layer; otherwise it stays fixed in the scene (groups always carry their masks)");
                 ui.weak(if self.ext_ui.mask_kind == MaskKind::Polygon { "click points, click the first one / double-click / Enter to close" } else { "drag in the view" });
             }); }
             Tool::Mesh => self.mesh_options(ui),

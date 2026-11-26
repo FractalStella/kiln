@@ -90,7 +90,7 @@ pub(super) fn ui(ui: &mut egui::Ui, proj: &Path) -> Option<(String, String)> {
         if theme::sbtn(ui, "Reload").clicked() { ed.loaded = false; }
         if !ed.msg.is_empty() { ui.label(RichText::new(&ed.msg).size(11.5).color(theme::BONE3)); }
     });
-    if ed.list.is_empty() { ui.label(RichText::new("No export presets yet. Add one for each platform you ship to.").color(theme::BONE3)); }
+    if ed.list.is_empty() { crate::forge_ui::empty(ui, "export", "No export presets yet", "Add one for each platform you ship to."); }
     theme::row(ui, |ui| { for (i, p) in ed.list.clone().iter().enumerate() { let ready = tdir.as_ref().is_some_and(|d| template_ready(d, &p.platform)); if ui.selectable_label(ed.sel == i, format!("{}  {}", p.name, if ready { "●" } else { "○" })).on_hover_text(format!("{}: {}", p.platform, if ready { "export template installed" } else { "export template missing, use Download templates" })).clicked() { ed.sel = i; ed.name_buf = p.name.clone(); } } });
     let sel = ed.sel;
     if let Some(mut p) = ed.list.get(sel).cloned() {

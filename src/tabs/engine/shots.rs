@@ -287,3 +287,45 @@ fn stage_station_screenshots() {
     }
     let _ = std::fs::remove_dir_all(&root);
 }
+
+#[test]
+#[ignore]
+fn site_screenshots() {
+    let Ok(dir) = std::env::var("KILN_SHOTS") else { return };
+    std::fs::create_dir_all(&dir).unwrap();
+    let out: PathBuf = PathBuf::from(&dir);
+    let root: PathBuf = std::env::temp_dir().join("Games");
+    let _ = std::fs::remove_dir_all(&root);
+    let a: PathBuf = sample_project(&root, "Moth Garden", false);
+    let b: PathBuf = sample_project(&root, "Lantern Court", true);
+    let c: PathBuf = sample_project(&root, "Salt Harbor", false);
+    let (gpu, rs) = crate::shell::dogfood::headless_rs();
+    let ctx = egui::Context::default();
+    theme::apply(&ctx);
+    let mut shared = Shared::default();
+    let mut engine = engine_in(vec![a.clone(), b.clone(), c.clone()], None, true);
+    png(&rs, &ctx, (1040, 620), &out.join("engine_start.png"), |ui| { let mut cx = TabCtx { gpu: &gpu, rs: &rs, shared: &mut shared, dt: 0.016 }; engine.ui(ui, &mut cx); });
+    let frame = |ui: &mut egui::Ui, f: &mut dyn FnMut(&mut egui::Ui)| { egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::INK1).inner_margin(egui::Margin::same(24))).show_inside(ui, |ui| { egui::ScrollArea::vertical().show(ui, |ui| f(ui)); }); };
+    let mut gfx = super::graphics::GfxUi { pick: Some(3), ..Default::default() };
+    let aa = a.clone();
+    png(&rs, &ctx, (1100, 760), &out.join("engine_graphics.png"), |ui| { frame(ui, &mut |ui| { super::graphics::ui(ui, &mut gfx, &aa); }); });
+    let mut web = super::web::WebUi::default();
+    let mut o = super::web::load(&a); super::web::apply_intent(&mut o, "game"); web.opts = Some(o); web.root = a.clone();
+    let c2 = ctx.clone(); let aw = a.clone();
+    png(&rs, &ctx, (1100, 760), &out.join("engine_web.png"), |ui| { frame(ui, &mut |ui| { super::web::ui(ui, &mut web, &aw, &c2); }); });
+    let _ = crate::ember::docs::blocking();
+    let mut eng2 = engine_in(vec![], None, false);
+    eng2.xf.x.ep.doc_open = true; eng2.xf.docs.go(crate::ember::docs::Target::Member("CharacterBody2D".into(), "move_and_slide".into()));
+    png(&rs, &ctx, (1100, 700), &out.join("engine_reference.png"), |ui| { let c = ui.ctx().clone(); eng2.docs_window(&c); });
+    let mut sel: HashSet<&'static str> = HashSet::new(); for k in ["save", "ui", "events"] { sel.insert(k); }
+    let _ = super::hub::install_kits(&a, &super::hub::with_deps(&sel));
+    let mut eng3 = engine_in(vec![a.clone()], Some(a.clone()), false);
+    eng3.open_hub();
+    png(&rs, &ctx, (1100, 760), &out.join("engine_plugins.png"), |ui| { let c = ui.ctx().clone(); eng3.hub_ui(&c, None); });
+    let mut eng4 = engine_in(vec![a.clone()], Some(a.clone()), false);
+    eng4.playing = true; eng4.bottom = Bottom::Profiler; eng4.show_bottom = true;
+    for i in 0..120 { let t = i as f32 * 0.1; eng4.xf.x.prof.push(super::profiler::Sample { fps: 59.0 - (i % 5) as f32 * 0.6, process_ms: 3.0 + ((i * 7) % 11) as f32 * 0.35, physics_ms: 1.2, draws: 300.0 + (i as f32 * 1.7), objects: 3800.0 + (i % 9) as f32 * 30.0, nodes: 820.0 + i as f32 * 2.0, memory_mb: 280.0 + i as f32 * 0.35, video_mb: 118.0, orphans: 0.0, pipes: [2.0, 40.0, 12.0, 3.0, if i > 70 { 5.0 } else { 0.0 }], pipes_new: if i == 80 { 3.0 } else { 0.0 }, at: t }); }
+    eng4.xf.x.prof.stalls.push(super::profiler::Stall { at: 8.0, new: [0.0, 2.0, 1.0, 0.0, 2.0], frame_ms: 41.0 });
+    png(&rs, &ctx, (1100, 600), &out.join("engine_profiler.png"), |ui| { egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::INK1).inner_margin(egui::Margin::same(14))).show_inside(ui, |ui| { eng4.profiler_panel(ui); }); });
+    let _ = std::fs::remove_dir_all(&root);
+}

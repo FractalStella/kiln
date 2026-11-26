@@ -160,7 +160,7 @@ impl Engine {
                     } else {
                         let hits = d.search(&st.query, 80); let mut last = String::new();
                         for h in &hits { if h.group != last { heading(ui, &h.group); last = h.group.clone(); } let r = ui.selectable_label(st.cur == Some(h.target.clone()), &h.label); if !h.detail.is_empty() { r.clone().on_hover_text(&h.detail); } if r.clicked() { nav = Some(h.target.clone()); } }
-                        if hits.is_empty() { ui.label(RichText::new("Nothing found").color(theme::BONE3)); }
+                        if hits.is_empty() { crate::forge_ui::empty(ui, "book", "Nothing found", "Try fewer letters, or search for a class name."); }
                     }
                 });
                 });

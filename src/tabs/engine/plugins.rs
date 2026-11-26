@@ -51,7 +51,7 @@ pub(super) struct PluginUi { pub new_id: String, pub new_name: String, pub msg: 
 pub(super) fn ui(ui: &mut egui::Ui, st: &mut PluginUi, proj: &Path) -> bool {
     let mut changed = false;
     ui.add_space(8.0); theme::section(ui, "Your plugins");
-    ui.label(RichText::new("A plugin is a folder in addons/ with a kiln_plugin.json and a script. Switch it on to register its autoload; switched-off plugins stay out of exports. Plugins can add event commands with KilnEvents.register_command.").color(theme::BONE3).size(11.5));
+    crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "A plugin is a folder in addons/ with a kiln_plugin.json and a script. Switch it on to register its autoload; switched-off plugins stay out of exports. Plugins can add event commands with KilnEvents.register_command.");
     for p in scan(proj) {
         crate::forge_ui::card(ui, "plug", if p.enabled { theme::MOSS } else { theme::BONE3 }, p.enabled, |ui| {
             theme::row(ui, |ui| {

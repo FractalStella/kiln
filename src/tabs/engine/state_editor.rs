@@ -59,7 +59,7 @@ impl Engine {
                 let picked: String = std::mem::take(&mut self.xf.x.states.sel);
                 acts.push(Act::Call("sm_remove", json!([sel.clone(), picked]), Rk::Quiet));
             }
-            ui.label(RichText::new("Drag to move. Shift+drag from one state onto another to link them. Click an arrow's dot to unlink.").color(theme::BONE3).size(11.0));
+            crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Drag to move. Shift+drag from one state onto another to link them. Click an arrow's dot to unlink.");
         });
         let area: Rect = ui.available_rect_before_wrap();
         let (response, painter): (egui::Response, egui::Painter) = ui.allocate_painter(area.size(), egui::Sense::click_and_drag());

@@ -483,7 +483,7 @@ impl Engine {
                         }
                     }
                     if (query.is_empty() && cat == 5) || (!query.is_empty() && ("shortcuts keys keyboard navigation".contains(&query) || shown == 0)) {
-                        ui.label(RichText::new("Keys and mouse navigation live in the stage settings.").color(theme::BONE3).size(11.5));
+                        crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Keys and mouse navigation live in the stage settings.");
                         theme::grid("ep_keys").show(ui, |ui| {
                             for (action, label, _) in super::settings::ACTIONS {
                                 theme::cell_label(ui, label);
@@ -496,7 +496,7 @@ impl Engine {
                         }
                     }
                     if !query.is_empty() && shown == 0 {
-                        ui.label(RichText::new("No setting matches.").color(theme::BONE3));
+                        crate::forge_ui::empty(ui, "select", "No settings match", "Try a different word.");
                     }
                 });
             });
@@ -594,7 +594,7 @@ impl Engine {
             let mut text: String = report_text(env!("CARGO_PKG_VERSION"), &project, &self.status, self.host.as_ref().is_some_and(|host| host.is_ready()));
             let mut open: bool = true;
             egui::Window::new("Report a problem").open(&mut open).default_width(480.0).show(ctx, |ui| {
-                ui.label(RichText::new("Nothing is sent. Copy this and paste it wherever you report problems.").color(theme::BONE3).size(11.5));
+                crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Nothing is sent. Copy this and paste it wherever you report problems.");
                 ui.add(egui::TextEdit::multiline(&mut text).desired_rows(12).desired_width(f32::INFINITY).font(egui::TextStyle::Monospace));
                 if ui.button("Copy to clipboard").clicked() {
                     ctx.copy_text(text.clone());

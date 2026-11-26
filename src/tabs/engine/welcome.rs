@@ -44,7 +44,7 @@ impl Engine {
             ui.label(RichText::new("Recent scenes").strong().color(theme::EMBER_HI));
             ui.add_space(4.0);
             if recent.is_empty() {
-                ui.label(RichText::new("No scenes. Create one above.").color(theme::BONE3));
+                crate::forge_ui::empty(ui, "nodes", "No scenes", "Create one above.");
             }
             for path in recent {
                 let relative: String = res_path(&project, &path);

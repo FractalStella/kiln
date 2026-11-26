@@ -56,7 +56,7 @@ impl WorldTab {
                 if ui.add(egui::Button::new(RichText::new(if unity { "Environment only…" } else { "Environment only (_env.tres)…" }).strong()).min_size(vec2(ui.available_width(), 26.0))).clicked() { **act = Action::SaveTres; ui.close(); }
                 ui.label(RichText::new(if unity { "Sky, fog and light settings for your own scene" } else { "A WorldEnvironment resource for your own scene" }).small().color(crate::theme::BONE3));
                 crate::theme::section(ui, "Options");
-                ui.checkbox(&mut scene.export_env, "Include environment in the bundle").on_hover_text("Bundles carry this sky, fog, ambient light and sun. Off: the level uses your scene's own");
+                crate::forge_ui::toggle(ui, &mut scene.export_env, "Include environment in the bundle", "Bundles carry this sky, fog, ambient light and sun. Off: the level uses your scene's own");
                 if !unity { ui.checkbox(&mut this.show_tres, "Show the .tres text"); }
                 if !this.msg.is_empty() { ui.add_space(4.0); ui.label(RichText::new(&this.msg).small().color(crate::theme::BONE2)); } });
         });

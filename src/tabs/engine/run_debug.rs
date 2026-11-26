@@ -82,7 +82,7 @@ impl Engine {
             ui.add(egui::TextEdit::singleline(&mut o.args).desired_width(220.0).hint_text("--level 3"));
             ui.label("Feature tags (comma)");
             ui.add(egui::TextEdit::singleline(&mut o.tags).desired_width(220.0).hint_text("demo, hard"));
-            ui.label(egui::RichText::new("Extra games open in their own windows; they read tags and arguments from OS.get_cmdline_user_args().").size(11.0).color(theme::BONE3));
+            crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Extra games open in their own windows; they read tags and arguments from OS.get_cmdline_user_args().");
         });
         let live = running_instances();
         if ui.add_enabled(live > 0, egui::Button::new(format!("Close extra instances ({live})"))).clicked() { kill_instances(); ui.close(); }

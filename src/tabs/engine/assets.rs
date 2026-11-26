@@ -280,14 +280,14 @@ fn param_row(ui: &mut egui::Ui, param: &Param, text: &str, updated: &mut String)
 impl Engine {
     pub(super) fn import_card(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
         let Some(path) = self.file_sel.clone() else {
-            ui.label(RichText::new("Select a picture, model or sound to edit its import settings.").color(theme::BONE3).size(11.5));
+            crate::forge_ui::empty(ui, "select", "Nothing selected", "Select a picture, model or sound to edit its import settings.");
             return;
         };
         let params: &'static [Param] = params_for(&path);
         let name: String = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
         ui.label(RichText::new(&name).strong().color(theme::BONE));
         if params.is_empty() {
-            ui.label(RichText::new("No import settings for this file type.").color(theme::BONE3).size(11.5));
+            crate::forge_ui::empty(ui, "setup", "No import settings", "This file type has no import settings.");
             return;
         }
         let side: PathBuf = sidecar(&path);
@@ -338,7 +338,7 @@ impl Engine {
             }
         }
         if matches!(path.extension().and_then(|e| e.to_str()), Some("csv" | "po")) {
-            ui.label(RichText::new("Translations: add the imported file under Project settings, Localization, to use it.").color(theme::BONE3).size(11.5));
+            crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Translations: add the imported file under Project settings, Localization, to use it.");
         }
         ui.horizontal(|ui| {
             if theme::quiet_button(ui, "Reimport", "Import it again now").clicked() {
@@ -369,7 +369,7 @@ impl Engine {
         let Some(project) = self.project() else { ui.label(RichText::new("Open a project first.").color(theme::BONE3)); return };
         let path: PathBuf = project.join("project.godot");
         let text: String = std::fs::read_to_string(&path).unwrap_or_default();
-        ui.label(RichText::new("New files of each kind start with these settings. Saved in project.godot.").color(theme::BONE3).size(11.5));
+        crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "New files of each kind start with these settings. Saved in project.godot.");
         theme::section(ui, "Picture presets");
         let mut updated: Option<String> = None;
         theme::row(ui, |ui| {
@@ -378,7 +378,7 @@ impl Engine {
             }
         });
         let defaults = importer_defaults(&text);
-        if defaults.is_empty() { ui.label(RichText::new("No defaults yet. Pick a preset above, or use Set as default for this type in the file import settings.").color(theme::BONE3).size(11.5)); }
+        if defaults.is_empty() { crate::forge_ui::empty(ui, "setup", "No defaults yet", "Pick a preset above, or use Set as default for this type in the file import settings."); }
         for (importer, entries) in &defaults {
             theme::section(ui, &format!("{} importer", importer));
             let mut edited: Vec<(String, String)> = entries.clone();

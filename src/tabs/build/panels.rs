@@ -124,7 +124,7 @@ impl BuildTab {
         if ui.add(egui::Button::new("Show hidden").shortcut_text("Alt+H")).clicked() { for o in scene.objects.iter_mut() { o.visible = true; } scene.touch(); self.commit(scene, "unhide"); ui.close(); }
         crate::theme::section(ui, "Overlays and look");
         render::view_ui(ui, "build", &mut self.view, render::ViewUi { game: true, xray: true, shading: true });
-        ui.checkbox(&mut self.view.colliders, "Colliders").on_hover_text("Green wire over every mesh with a collider. Collider-only meshes always show as wire");
+        crate::forge_ui::toggle(ui, &mut self.view.colliders, "Colliders", "Green wire over every mesh with a collider. Collider-only meshes always show as wire");
         ui.horizontal(|ui| { ui.label("Gizmo axes"); ui.selectable_value(&mut self.local_space, false, "World"); ui.selectable_value(&mut self.local_space, true, "Local"); });
         if self.view.filter_animates() { ui.ctx().request_repaint(); }
     }

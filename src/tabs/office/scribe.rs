@@ -119,7 +119,7 @@ impl Scribe {
             ui.label(RichText::new(if ed.find.needle.is_empty() { String::new() } else { format!("{n} found") }).color(theme::BONE3));
             if crate::theme::icon_btn(ui, "up", "").on_hover_text("Previous (Shift+Enter)").clicked() { ed.find_next(true); }
             if crate::theme::icon_btn(ui, "down", "").on_hover_text("Next (Enter)").clicked() { ed.find_next(false); }
-            ui.checkbox(&mut ed.find.case, "Match case");
+            crate::forge_ui::toggle(ui, &mut ed.find.case, "Match case", "");
             if ed.find.replace {
                 ui.add_space(8.0); ui.add(egui::TextEdit::singleline(&mut ed.find.with).hint_text("Replace with").desired_width(160.0));
                 if ui.button("Replace").clicked() { ed.replace_one(); }
@@ -141,7 +141,7 @@ impl Scribe {
         theme::section(ui, "Header and footer");
         ui.add(egui::TextEdit::singleline(&mut d.header).hint_text("Header: top of every page").desired_width(f32::INFINITY));
         ui.add(egui::TextEdit::singleline(&mut d.footer).hint_text("Footer: bottom of every page").desired_width(f32::INFINITY));
-        ui.checkbox(&mut d.page_numbers, "Page numbers");
+        crate::forge_ui::toggle(ui, &mut d.page_numbers, "Page numbers", "");
         (d.page.clone(), d.header.clone(), d.footer.clone(), d.page_numbers) != before
     }
 }

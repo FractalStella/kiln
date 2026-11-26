@@ -273,7 +273,7 @@ impl Tiles {
                 if theme::quiet_button(ui, "+ Row", "One more row of tiles at the bottom").clicked() { self.grow(i, 0, 1); } });
             ui.horizontal(|ui| { let s = &mut self.map.sets[self.set]; ui.label(egui::RichText::new("Guides").color(theme::BONE2));
                 egui::ComboBox::from_id_salt("tiles_tpl").width(110.0).selected_text(TEMPLATES[s.template.min(2) as usize].1).show_ui(ui, |ui| { for (v, l, tip) in TEMPLATES { ui.selectable_value(&mut s.template, v, l).on_hover_text(tip); } }).response.on_hover_text("Which terrain layout this sheet follows: shows where each tile's terrain reaches, and exports a Godot terrain set");
-                ui.checkbox(&mut self.guides, "Show"); });
+                crate::forge_ui::toggle(ui, &mut self.guides, "Show", ""); });
             ui.label(egui::RichText::new("Click the tile to draw. It is also the map brush").small().color(theme::BONE3));
         } else {
             ui.horizontal(|ui| { theme::segmented(ui, &mut self.solid_mode, &[(false, "Pick tiles", "Click a tile, or drag over several for a stamp"), (true, "Mark solid", "Click tiles to make them block the player (a collision box in Godot). Solid tiles show red")]); });
@@ -346,7 +346,7 @@ impl Tiles {
             let tips: Vec<(u8, &str, &str)> = TEMPLATES.to_vec(); theme::segmented(ui, &mut n.template, &tips);
             if n.template == 0 { ui.horizontal(|ui| { ui.add(theme::drag_value(&mut n.cols).range(1..=64)); ui.label("×"); ui.add(theme::drag_value(&mut n.rows).range(1..=64)); ui.label(egui::RichText::new("tiles").color(theme::BONE3)); }); }
             else { let (c, r) = template_size(n.template); ui.label(egui::RichText::new(format!("{c} × {r} tiles with guides showing where each tile's terrain reaches. The Godot export fills in the terrain set, so autotiling works there.")).small().color(theme::BONE2));
-                ui.checkbox(&mut n.block, "Block in the shapes with the drawing colour"); }
+                crate::forge_ui::toggle(ui, &mut n.block, "Block in the shapes with the drawing colour", ""); }
             if let Some(t) = map_tile.filter(|t| *t != n.tile) { ui.label(egui::RichText::new(format!("The map uses {t} px tiles; other sizes are scaled on it")).small().color(theme::WARN)); }
             ui.add_space(6.0);
             ui.horizontal(|ui| { if ui.button("Cancel").clicked() { keep = false; } if ui.add(egui::Button::new(egui::RichText::new("Create").strong().color(Color32::WHITE)).fill(theme::ACTION_FILL)).clicked() { make = true; } });

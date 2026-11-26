@@ -141,10 +141,10 @@ pub(super) fn new_script_window(ctx: &egui::Context, dir: &Path, name: &mut Stri
         theme::autofocus(&name_box);
         ui.add_space(theme::GAP);
         ui.label(RichText::new("Language").color(theme::BONE3).size(11.5));
-        for (value, label, blurb) in LANGUAGES {
-            ui.radio_value(kind, value, label).on_hover_text(blurb);
-            ui.label(RichText::new(format!("      {blurb}")).color(theme::BONE3).size(11.0));
-        }
+        let items: Vec<crate::forge_ui::Brick> = LANGUAGES.iter().map(|(_, label, blurb)| crate::forge_ui::Brick { title: label, tagline: "", icon: "text", glaze: theme::EMBER, tip_title: label, tip_body: blurb }).collect();
+        let current: Option<usize> = LANGUAGES.iter().position(|(value, _, _)| value == kind);
+        if let Some(i) = crate::forge_ui::bricks(ui, 190.0, &items, current) { *kind = LANGUAGES[i].0; }
+        if let Some(i) = current { ui.label(RichText::new(LANGUAGES[i].2).color(theme::BONE3).size(11.5)); }
         ui.add_space(6.0);
         ui.label(RichText::new("Start from").color(theme::BONE3).size(11.5));
         egui::ComboBox::from_id_salt("script_template").selected_text(TEMPLATES[(*template as usize).min(TEMPLATES.len() - 1)].0).show_ui(ui, |ui| {
@@ -214,7 +214,7 @@ impl Engine {
         let (part, class): (String, String) = self.selected_part_attach();
         card(ui, "Script", Glyph::Script, |ui| {
             if item.rp.is_empty() {
-                ui.label(RichText::new("Attach a script to define the behaviour of this part.").color(theme::BONE3).size(11.5));
+                crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Attach a script to define the behaviour of this part.");
                 theme::row(ui, |ui| {
                     if theme::primary_button(ui, "", "+ New script", "Create a script and attach it to this part").clicked() {
                         acts.push(Act::NewScript(Some((part.clone(), class.clone()))));
@@ -247,7 +247,7 @@ impl Engine {
         let entries: Vec<ScriptEntry> = script_entries(&self.files);
         ui.menu_button("Attach existing", |ui| {
             if entries.is_empty() {
-                ui.label(RichText::new("No scripts in the project yet").color(theme::BONE3));
+                crate::forge_ui::empty(ui, "text", "No scripts in the project yet", "");
             }
             egui::ScrollArea::vertical().max_height(260.0).show(ui, |ui| {
                 for entry in &entries {
@@ -284,8 +284,8 @@ impl Engine {
                 ui.add_space(6.0);
             }
             ui.add_space(10.0);
-            ui.label(RichText::new("To attach a script to a part, select the part on the Stage and use Script in Traits. A new or an existing script can be attached.").color(theme::BONE3).size(12.0));
-            if ui.button("Go to the Stage").clicked() {
+            crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "To attach a script to a part, select the part on the Stage and use Script in Traits. A new or an existing script can be attached.");
+            if theme::primary_button(ui, "", "Go to the Stage", "Back to the Stage").clicked() {
                 self.xf.station = forge::Station::Stage;
             }
         });
@@ -312,8 +312,7 @@ impl Engine {
                 let needle: String = self.xf.x.code_q.to_lowercase();
                 if entries.is_empty() {
                     ui.add_space(10.0);
-                    ui.label(RichText::new("No scripts yet.").color(theme::BONE2));
-                    ui.label(RichText::new("Create one with + New, or attach one from the Traits of a part on the Stage.").color(theme::BONE3).size(11.5));
+                    crate::forge_ui::empty(ui, "text", "No scripts yet", "Create one with + New, or attach one from the Traits of a part on the Stage.");
                 }
                 egui::ScrollArea::vertical().id_salt("code_files_scroll").auto_shrink([false, false]).show(ui, |ui| {
                     for entry in entries.iter().filter(|entry| needle.is_empty() || entry.path.to_string_lossy().to_lowercase().contains(&needle)) {

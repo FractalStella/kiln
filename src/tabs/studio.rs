@@ -243,13 +243,13 @@ impl Studio {
         theme::section(ui, "Recording");
         ui.horizontal(|ui| { ui.label("Countdown before recording"); ui.add(crate::theme::slider(&mut self.prefs.countdown, 0..=5).suffix(" s")); });
         ui.horizontal(|ui| { ui.label("Keep audio from before you press R"); if ui.add(crate::theme::slider(&mut self.prefs.preroll, 0.0..=3.0).suffix(" s")).changed() { if let Some(r) = &self.rec { r.set_preroll(self.prefs.preroll); } } });
-        ui.checkbox(&mut self.prefs.hold, "Hold R to record, release to stop (push-to-talk)");
-        ui.checkbox(&mut self.prefs.auto_clip, "Make a processed clip from every take automatically");
-        ui.checkbox(&mut self.prefs.auto_next, "Jump to the next script line after a take");
+        crate::forge_ui::toggle(ui, &mut self.prefs.hold, "Hold R to record, release to stop (push-to-talk)", "");
+        crate::forge_ui::toggle(ui, &mut self.prefs.auto_clip, "Make a processed clip from every take automatically", "");
+        crate::forge_ui::toggle(ui, &mut self.prefs.auto_next, "Jump to the next script line after a take", "");
         ui.horizontal(|ui| { ui.label("Extra Arrange recording latency"); ui.add(crate::theme::slider(&mut self.prefs.lat_ms, -50.0..=200.0).suffix(" ms")).on_hover_text("Arrange already lines recordings up using the delays your sound drivers report. If takes recorded there still sit late on the timeline, raise this by the amount they are late (early: lower it)."); });
         theme::section(ui, "Display");
-        ui.checkbox(&mut self.prefs.big, "Larger text everywhere in Record");
-        ui.checkbox(&mut self.prefs.contrast, "High-contrast script (white on black)");
+        crate::forge_ui::toggle(ui, &mut self.prefs.big, "Larger text everywhere in Record", "");
+        crate::forge_ui::toggle(ui, &mut self.prefs.contrast, "High-contrast script (white on black)", "");
         ui.horizontal(|ui| { ui.label("Script text size"); ui.add(crate::theme::slider(&mut self.prefs.text, 16.0..=72.0)); });
     }
 
@@ -549,7 +549,7 @@ impl Studio {
             ui.radio_value(&mut self.export_scope, 2, format!("Every clip of the project ({})", every.len()));
             theme::section(ui, "Format");
             ui.horizontal(|ui| { ui.label("WAV bit depth"); for b in [16u32, 24, 32] { ui.selectable_value(&mut self.prefs.bits, b, format!("{b}{}", if b == 32 { " float" } else { "" })); } });
-            ui.checkbox(&mut self.prefs.csv, "Also write lines.csv (file, character, line, text)");
+            crate::forge_ui::toggle(ui, &mut self.prefs.csv, "Also write lines.csv (file, character, line, text)", "");
             ui.label(RichText::new("Files are named after the clips (rename them in Clips). The effects of each clip are applied.").small().color(BONE3));
             ui.add_space(12.0);
             ui.horizontal(|ui| { ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {

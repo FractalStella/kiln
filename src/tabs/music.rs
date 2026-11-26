@@ -551,7 +551,7 @@ impl Music {
                 { let ui = &mut cols[0]; ui.label(egui::RichText::new("Generate").strong()); ui.label(egui::RichText::new("Each click rolls a new variation of that sound type.").small().weak());
                   ui.horizontal_wrapped(|ui| { for (k, l) in sfx::PRESET_LABELS { if ui.small_button(*l).clicked() { let seed = (rand_u32() % 99999) as i64; set_p = Some(sfx::preset(k, seed)); } } });
                   ui.horizontal(|ui| { if ui.add(egui::Button::new(egui::RichText::new("Randomize").strong())).clicked() { set_p = Some(sfx::preset("random", (rand_u32() % 99999) as i64)); } if ui.small_button("Mutate").clicked() { set_p = Some(sfx::mutate(p, 0.12, rand_u32() as i64)); } });
-                  ui.checkbox(&mut self.sfx_auto, "Auto-play when changing");
+                  crate::forge_ui::toggle(ui, &mut self.sfx_auto, "Auto-play when changing", "");
                   ui.add_space(4.0); ui.label(egui::RichText::new("Wave").strong()); ui.horizontal(|ui| { for (k, w) in sfx::WAVES.iter().enumerate() { if ui.selectable_label(p.wave.round() as usize == k, *w).clicked() { p.wave = k as f32; changed = true; } } });
                   sfx_group(ui, "Envelope", &["attack", "sustain", "punch", "decay"], p, &mut changed); }
                 sfx_group(&mut cols[1], "Frequency", &["base_freq", "freq_limit", "slide", "dslide", "vib_depth", "vib_speed", "arp_mod", "arp_speed"], p, &mut changed);
@@ -596,7 +596,7 @@ impl Music {
             ui.label(egui::RichText::new(si.map_or("No song selected".to_string(), |i| self.d.songs[i].name.clone())).strong());
             ui.horizontal(|ui| { ui.label("Sample rate"); egui::ComboBox::from_id_salt("expsr").selected_text(format!("{} Hz", self.exp.sr)).show_ui(ui, |ui| { for (v, l) in [(44100, "44.1 kHz"), (48000, "48 kHz"), (22050, "22 kHz (lo-fi)")] { ui.selectable_value(&mut self.exp.sr, v, l); } });
                 ui.add_space(12.0); ui.label("Tail"); ui.add(crate::theme::drag_value(&mut self.exp.tail).range(0.0..=10.0).speed(0.1).suffix(" s")).on_hover_text("Seconds rendered after the last note (reverb and delay ring out)"); });
-            ui.checkbox(&mut self.exp.norm, "Normalize"); ui.checkbox(&mut self.exp.loop_trim, "Seamless loop: render only the loop region, tails wrapped").on_hover_text("Needs a loop region (Arrange) or a Bxx loop (Compose)"); ui.checkbox(&mut self.exp.mark_loop, "Write loop points into the WAV (Godot reads them)");
+            crate::forge_ui::toggle(ui, &mut self.exp.norm, "Normalize", ""); ui.checkbox(&mut self.exp.loop_trim, "Seamless loop: render only the loop region, tails wrapped").on_hover_text("Needs a loop region (Arrange) or a Bxx loop (Compose)"); ui.checkbox(&mut self.exp.mark_loop, "Write loop points into the WAV (Godot reads them)");
             ui.add_space(4.0);
             ui.horizontal_wrapped(|ui| { ui.add_enabled_ui(si.is_some() && self.job.is_none(), |ui| {
                 if crate::theme::primary_button(ui, "export", "Export WAV…", "The song as a WAV file").clicked() { wav = true; }

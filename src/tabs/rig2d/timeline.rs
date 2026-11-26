@@ -97,7 +97,7 @@ impl Rig2d {
         ui.separator();
         if ui.button("Loop: ping-pong").on_hover_text("Append mirrored copies of all existing keys, in reverse order, after the last key. Extends the clip.").clicked() { self.loop_cmd(true); ui.close(); }
         if ui.button("Loop: repeat the first key").on_hover_text("Append a copy of the first key so the animation loops seamlessly").clicked() { self.loop_cmd(false); ui.close(); }
-        ui.checkbox(&mut self.x.loop_at_playhead, "...at the playhead (not the clip end)");
+        crate::forge_ui::toggle(ui, &mut self.x.loop_at_playhead, "...at the playhead (not the clip end)", "");
     }
     pub(super) fn select_frame(&mut self) { let Some(a) = self.cur_anim() else { return }; let t = tq((self.t * a.fps).round() / a.fps);
         let g = key_groups(select_all(a, &all_targets(a)), &extra_times(a)).into_iter().find(|(x, _)| (*x - t).abs() < 5);
@@ -138,12 +138,12 @@ impl Rig2d {
             if !self.qa.simple {
             if ui.button("Clean up").on_hover_text("Remove keys that change nothing in this clip (the motion stays exactly the same)").clicked() { self.clean_keys(); }
             egui::ComboBox::from_id_salt("pb_speed").width(58.0).selected_text(format!("{}x", self.qa.speed)).show_ui(ui, |ui| { for s in [0.1f32, 0.25, 0.5, 1.0, 1.5, 2.0] { ui.selectable_value(&mut self.qa.speed, s, format!("{s}x")); } }).response.on_hover_text("Playback speed of the preview (exports keep the real timing)");
-            ui.checkbox(&mut self.qa.rest_key, "Rest at 0").on_hover_text("Like Moho's frame 0: the first key you set later than 0 s also keys the Setup pose at 0 s, so the animation starts from the rest pose");
+            crate::forge_ui::toggle(ui, &mut self.qa.rest_key, "Rest at 0", "Like Moho's frame 0: the first key you set later than 0 s also keys the Setup pose at 0 s, so the animation starts from the rest pose");
             ui.separator();
             if theme::tool_button(ui, "dope", !self.x.curves, "Dope sheet", "", "Keys as diamonds on rows").clicked() { self.x.curves = false; }
             if theme::tool_button(ui, "curve", self.x.curves, "Curves", "", "Value-over-time graph with Bezier handles").clicked() { self.x.curves = true; self.x.cv.fit_pending = true; }
             }
-            ui.checkbox(&mut self.x.tl_all, "All targets").on_hover_text("Show / select / loop the keys of every animated bone and layer, not just the selection");
+            crate::forge_ui::toggle(ui, &mut self.x.tl_all, "All targets", "Show / select / loop the keys of every animated bone and layer, not just the selection");
             let n = self.x.ksel.len();
             ui.menu_button(if n > 0 { format!("Keys ({n})") } else { "Keys".to_string() }, |ui| self.keys_menu(ui)).response.on_hover_text("Ease, copy, paste, scale, loop and delete keys (also: right-click the keys)");
             if !self.qa.simple { fx_tracks::toolbar(self, ui); }

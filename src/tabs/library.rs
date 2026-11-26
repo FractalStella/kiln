@@ -398,9 +398,9 @@ impl Library {
             ui.horizontal_wrapped(|ui| { for (l, p, tip) in &pre { let b = ui.button(l.as_str()); let b = if tip.is_empty() { b } else { b.on_hover_text(*tip) };
                 if b.clicked() { let keep = o.clone(); *o = p.clone(); o.fps = keep.fps; o.grid = keep.grid; o.frame_px = keep.frame_px; o.seconds = keep.seconds; o.res = keep.res; } } });
             egui::CollapsingHeader::new("Exactly what to write").default_open(one.is_none()).show(ui, |ui| {
-                ui.checkbox(&mut o.png, "Textures as PNG"); ui.checkbox(&mut o.materials, "Godot materials (.tres) for textures / models that use them");
+                crate::forge_ui::toggle(ui, &mut o.png, "Textures as PNG", ""); ui.checkbox(&mut o.materials, "Godot materials (.tres) for textures / models that use them");
                 ui.checkbox(&mut o.anim_shader, if unity { "Animated textures: .shader" } else { "Animated textures: .gdshader" }); ui.checkbox(&mut o.sheet, "Animated textures: baked sprite sheet"); ui.checkbox(&mut o.frames, "Animated textures: PNG frame sequence");
-                ui.checkbox(&mut o.gif, "Animated textures: GIF (transparent)"); ui.checkbox(&mut o.apng, "Animated textures: APNG (lossless, alpha)"); ui.checkbox(&mut o.mp4, "Animated textures: MP4 video"); ui.checkbox(&mut o.webm, "Animated textures: WebM video (alpha)");
+                crate::forge_ui::toggle(ui, &mut o.gif, "Animated textures: GIF (transparent)", ""); ui.checkbox(&mut o.apng, "Animated textures: APNG (lossless, alpha)"); ui.checkbox(&mut o.mp4, "Animated textures: MP4 video"); ui.checkbox(&mut o.webm, "Animated textures: WebM video (alpha)");
                 if matches!(req.scope, Scope::All) { ui.checkbox(&mut o.level, "Build scene as a level folder (glb + environment + tscn)"); }
             });
             if o.gif || o.apng || o.mp4 || o.webm { ui.horizontal(|ui| { ui.label("GIF / APNG / video fps"); ui.add(crate::theme::drag_value(&mut o.fps).range(1.0..=60.0)); }); }

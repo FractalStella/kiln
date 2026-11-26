@@ -324,7 +324,7 @@ impl Engine {
         let mut close: bool = false; let mut save: bool = false;
         egui::Window::new("Breakpoint condition").collapsible(false).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(ctx, |ui| {
             ui.label(format!("{res}  line {gl}"));
-            ui.label(egui::RichText::new("The game only stops here when this is true. Leave it empty to stop every time.").size(11.5).color(theme::BONE3));
+            crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "The game only stops here when this is true. Leave it empty to stop every time.");
             let edit = ui.add(egui::TextEdit::singleline(&mut text).hint_text("health < 3").desired_width(320.0)); if edit.gained_focus() || ui.memory(|m| m.focused().is_none()) { edit.request_focus(); }
             ui.horizontal(|ui| { if theme::primary_button(ui, "", "Save", "Keep this condition").clicked() { save = true; } if ui.button("Cancel").clicked() { close = true; } });
             if edit.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) { save = true; }

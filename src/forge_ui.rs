@@ -179,6 +179,27 @@ pub fn empty(ui: &mut egui::Ui, icon_id: &str, title: &str, body: &str) {
     ui.add_space(4.0);
 }
 
+/// A pill that toggles a filter on and off, lit in its tone when on. Returns true when clicked.
+pub fn filter_chip(ui: &mut egui::Ui, on: &mut bool, text: &str, tone: Tone, tip_body: &str) -> bool {
+    let col = tone_color(tone); let g = ui.painter().layout_no_wrap(text.to_string(), FontId::new(12.0, theme::medium()), if *on { BONE } else { BONE3 });
+    let (r, resp) = ui.allocate_exact_size(vec2(g.size().x + 30.0, 24.0), Sense::click());
+    resp.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, true, *on, text));
+    let p = ui.painter(); p.rect_filled(r, 12.0, if *on { a(col, 30) } else { INK0 }); p.rect_stroke(r, 12.0, Stroke::new(1.0, if *on { a(col, 130) } else if resp.hovered() { a(EMBER, 110) } else { LINE }), StrokeKind::Inside);
+    p.circle_filled(pos2(r.left() + 12.0, r.center().y), 3.5, if *on { col } else { BONE3 }); p.galley(pos2(r.left() + 22.0, r.center().y - g.size().y * 0.5), g, BONE);
+    let resp = tip(resp, text, tip_body); if resp.clicked() { *on = !*on; true } else { false }
+}
+
+/// One of several exclusive pills (a tab strip that wraps). Lit with an ember edge when selected.
+pub fn tab_chip(ui: &mut egui::Ui, selected: bool, text: &str, tip_body: &str) -> Response {
+    let g = ui.painter().layout_no_wrap(text.to_string(), FontId::new(12.5, theme::medium()), if selected { BONE } else { BONE2 });
+    let (r, resp) = ui.allocate_exact_size(vec2(g.size().x + 22.0, 26.0), Sense::click());
+    resp.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, true, selected, text));
+    let p = ui.painter(); p.rect_filled(r, 13.0, if selected { a(EMBER, 46) } else if resp.hovered() { INK3 } else { INK2 });
+    p.rect_stroke(r, 13.0, Stroke::new(1.0, if selected { a(EMBER, 190) } else if resp.hovered() { a(EMBER, 90) } else { Color32::from_rgba_unmultiplied(255, 236, 220, 16) }), StrokeKind::Inside);
+    p.galley(pos2(r.left() + 11.0, r.center().y - g.size().y * 0.5), g, BONE);
+    if tip_body.is_empty() { resp } else { tip(resp, text, tip_body) }
+}
+
 /// A recessed box for code and commands, the same one the Reference uses.
 pub fn code_box(ui: &mut egui::Ui, text: &str) {
     let r = egui::Frame::NONE.fill(INK0).corner_radius(8).stroke(Stroke::new(1.0, Color32::from_black_alpha(160))).inner_margin(egui::Margin::symmetric(12, 8)).show(ui, |ui| {

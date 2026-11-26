@@ -179,7 +179,7 @@ impl Tab for NodesTab {
             match graph.as_mut() {
                 Some(g) => {
                     egui::Frame::NONE.inner_margin(egui::Margin::symmetric(10, 4)).show(ui, |ui| ui.horizontal(|ui| { if ui.add(egui::Button::new("Fit view").min_size(vec2(0.0, 24.0))).on_hover_text("Show the whole graph").clicked() { self.scene = Rect::ZERO; }
-                        ui.label(egui::RichText::new("drag a header to move · Del removes · drag the background to pan · Ctrl+scroll zooms").size(11.5).color(theme::BONE3)); }));
+                        crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "drag a header to move · Del removes · drag the background to pan · Ctrl+scroll zooms"); }));
                     let mut g2 = g.clone(); if self.editor(ui, &mut g2) { self.set_graph(Some(g2)); } }
                 None => { let r = ui.max_rect(); if self.sel_tex.is_some() { match theme::empty_state(ui, r, "Animate this texture", "Start from a preset (more under Presets above) or an empty graph you wire yourself.", &["Scroll", "Water", "Empty graph"]) { Some(i) => { let k = ["scroll", "water", "empty"][i]; let g = Graph::preset(k); self.set_graph(Some(g)); self.scene = Rect::ZERO; } None => {} } }
                     else { match theme::empty_state(ui, r, "No texture to animate", "Make a texture first, then animate it here.", &["Generate one", "Draw a pattern", "Paint one"]) { Some(0) => crate::tabs::request_tab("generate"), Some(1) => crate::tabs::request_tab("patterns"), Some(2) => crate::tabs::request_tab("paint"), _ => {} } } }

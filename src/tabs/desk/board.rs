@@ -670,7 +670,7 @@ impl Tab for Board {
             egui::Popup::menu(&r).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| { ui.set_min_width(230.0);
                 theme::section(ui, "Show only");
                 for (on, t, tip) in [(&mut q.overdue, "Overdue", "Due date passed, not done"), (&mut q.soon, "Due soon", "Due in the next 7 days"), (&mut q.high, "High and urgent", "High and urgent priority"), (&mut q.blocked, "Blocked", "Held up by an open card")] { ui.checkbox(on, t).on_hover_text(tip); }
-                ui.checkbox(&mut q.hide_done, "Hide done cards").on_hover_text("Hide cards in done columns");
+                crate::forge_ui::toggle(ui, &mut q.hide_done, "Hide done cards", "Hide cards in done columns");
                 if !owners.is_empty() { theme::section(ui, "Owner"); egui::ComboBox::from_id_salt("board_who").selected_text(if q.who.is_empty() { "Anyone".to_string() } else { q.who.clone() }).width(160.0).show_ui(ui, |ui| { ui.selectable_value(&mut q.who, String::new(), "Anyone"); for o in &owners { ui.selectable_value(&mut q.who, o.clone(), o); } }); }
                 theme::section(ui, "Type");
                 for (k, t) in KINDS.iter().enumerate() { ui.horizontal(|ui| { let (r, _) = ui.allocate_exact_size(vec2(15.0, 15.0), egui::Sense::hover()); paint_kind(ui.painter(), r, k as u8); let mut on = q.kinds & (1 << k) != 0; if ui.checkbox(&mut on, t.0).changed() { q.kinds ^= 1 << k; } }); }

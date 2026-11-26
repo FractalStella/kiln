@@ -295,10 +295,10 @@ impl Paint {
             } }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.spacing_mut().item_spacing.x = 4.0;
-                ui.checkbox(&mut self.pen_pressure, "Pressure").on_hover_text("Brush size follows touch/pen force when the windowing system reports it");
-                ui.checkbox(&mut self.opts.wrap, "Wrap").on_hover_text("Strokes that leave one edge come back on the other, for tiling textures");
-                ui.checkbox(&mut self.opts.sym_y, "Mirror Y").on_hover_text("Draw the same upside down");
-                ui.checkbox(&mut self.opts.sym_x, "Mirror X").on_hover_text("Draw the same on the other half");
+                crate::forge_ui::toggle(ui, &mut self.pen_pressure, "Pressure", "Brush size follows touch/pen force when the windowing system reports it");
+                crate::forge_ui::toggle(ui, &mut self.opts.wrap, "Wrap", "Strokes that leave one edge come back on the other, for tiling textures");
+                crate::forge_ui::toggle(ui, &mut self.opts.sym_y, "Mirror Y", "Draw the same upside down");
+                crate::forge_ui::toggle(ui, &mut self.opts.sym_x, "Mirror X", "Draw the same on the other half");
             });
         });
     }
@@ -369,7 +369,7 @@ impl Paint {
                 ui.add_enabled_ui(d.buf.can_undo(), |ui| { if crate::theme::tool_button(ui, "undo", false, "Undo", "Ctrl+Z", "").clicked() { self.undo(d); } });
                 ui.add_enabled_ui(d.buf.can_redo(), |ui| { if crate::theme::tool_button(ui, "redo", false, "Redo", "Ctrl+Shift+Z", "").clicked() { self.redo(d); } });
                 ui.separator();
-                ui.checkbox(&mut self.opts.grid, "Grid").on_hover_text("Pixel grid (H)");
+                crate::forge_ui::toggle(ui, &mut self.opts.grid, "Grid", "Pixel grid (H)");
                 if ui.checkbox(&mut self.opts.tile, "Tile 3×3").on_hover_text("See the texture repeated, to check seams (T)").changed() { self.fit_pending = true; }
                 if crate::theme::tool_button(ui, "fit", false, "Fit in view", "", "").clicked() { self.fit_pending = true; }
             }

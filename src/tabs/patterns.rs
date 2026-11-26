@@ -797,7 +797,7 @@ fn pattern_ui(ui: &mut egui::Ui, d: &mut Design) {
     egui::ComboBox::from_id_salt("pd_pat").selected_text(hd::PATS[d.pat].0).width(170.0).show_ui(ui, |ui| { for (i, p) in hd::PATS.iter().enumerate() { ui.selectable_value(&mut d.pat, i, p.0); } });
     let n = d.n as i32; ui.horizontal(|ui| { ui.label("repeat"); ui.add(crate::theme::drag_value(&mut d.pat_size).range(2..=n.max(2)).suffix(" px")); }).response.on_hover_text("Size of one repeat; it is fitted so a whole number of repeats spans the tile");
     ui.add(crate::theme::slider(&mut d.pat_w, 0.05..=0.95).text("weight")).on_hover_text("Line / dot thickness");
-    ui.checkbox(&mut d.pat_two, "over the secondary color").on_hover_text("Off: the gaps keep what is already painted. On: the gaps get the secondary color");
+    crate::forge_ui::toggle(ui, &mut d.pat_two, "over the secondary color", "Off: the gaps keep what is already painted. On: the gaps get the secondary color");
     let (r, _) = ui.allocate_exact_size(egui::vec2(ui.available_width().min(200.0), 40.0), egui::Sense::hover()); let px = 4.0; let (w, h) = ((r.width() / px) as i32, (r.height() / px) as i32);
     let k = hd::repeats(d.pat, n, d.pat_size); let rep = (n / k).max(1);
     let sc = rep as f32 * 2.0 / h.max(1) as f32;
