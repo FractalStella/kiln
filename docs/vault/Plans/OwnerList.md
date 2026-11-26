@@ -22,6 +22,16 @@ Screenshots referred to as #27 to #35 were pasted in the chat; their meaning is 
 - [x] 18. The "Kiln Engine" button returns to the projects view. More than one project can be open at the same time (multiple project tabs/engines).  DONE: project view from the Forge button; 'Open in a new tab' on a project opens another Engine tab (no automated test yet).
 - [x] 19. The Engine brick/icon on the main menu (Home wall) looks bad: redraw it and give the module a more creative name than "Engine".  DONE: module renamed Forge, anvil brick mark.
 - [x] 20. Opening a file Kiln has a module for (for example .krig) must not open it inside the Engine: open a new tab with the right module. Saving in the module updates the file in the Engine (picture, dialogue...).  DONE: module documents open in the shell as their module's tab (test e2e_module_documents_open_in_their_own_module_tab_not_inside_the_engine); pictures and dialogues still open as editor tabs inside the Engine.
-- [ ] 21. (#35) Review the Engine Scene screenshot against Unity and Godot and list/implement improvements (findings go at the bottom of this file).
+- [x] 21. (#35) Review the Engine Scene screenshot against Unity and Godot and list/implement improvements (findings go at the bottom of this file).
 
 ## Findings for 21 (filled in while working)
+
+Review of screenshot #35 (Scene station, 2D scene, 2560 px) against Godot 4 and Unity 6:
+- Fixed now: node tree rows ran the type label under the eye/lock icons ("Sub Vie…" over the eye); labels are now measured and elided (test e2e_node_tree_rows_with_long_names_never_overlap_their_icons). Size row reset arrow cut off (done earlier, item 8).
+- Godot has a horizontal toolbar over the viewport (Select, Move, Rotate, Scale, Pan, snap, group, lock) and the view menu at the right; Kiln floats a vertical palette over the canvas, where it covers the ruler and the corner of the picture. Suggestion: a slim toolbar row above the view, and keep the canvas free.
+- Unity keeps Scene and Game as two tabs of the same panel and puts Play/Pause/Step in the middle of the top bar. Kiln switches the whole screen to the Game tab on Play. Suggestion: Scene/Game as tabs inside the centre panel, Play controls centred.
+- Unity's Hierarchy has a search box and a "+" menu at its top, same as Kiln's Nodes panel now; Godot also shows a filter by type. Suggestion: type filter chips.
+- Scene tabs: Godot shows the close button only on hover and marks unsaved scenes with a star; Kiln shows a × on every tab. Suggestion: show × on hover, dot for unsaved.
+- Inspector: Godot groups by class (Node2D, CanvasItem, Node) with foldable sections and keeps them open per class; Kiln groups by job (Place, Look, Behaviour), which is friendlier but hides class sections; a "show all properties" fold exists. Fine as is.
+- Bottom panel: the tab row has 11 tabs with equal weight; Godot has the same and a notification badge on Output/Debugger. Suggestion: badges for errors and warnings on Problems and Output.
+- Status: no status bar. Godot shows version and the engine's FPS indicator top right; Kiln shows "Saved automatically". Fine.

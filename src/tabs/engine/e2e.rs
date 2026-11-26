@@ -1800,3 +1800,13 @@ fn e2e_module_documents_open_in_their_own_module_tab_not_inside_the_engine() {
     assert_eq!(crate::tabs::take_open_file().as_deref(), Some(doc.as_path()), "the file was not handed to the shell");
     assert!(h.state().eng.emb.is_empty(), "the document opened inside the Engine");
 }
+
+#[test] #[ignore]
+fn e2e_node_tree_rows_with_long_names_never_overlap_their_icons() {
+    if !need_engine() { return; }
+    let mut h = app(); let proj = new_game(&mut h, "2D project", "LongNodes");
+    std::fs::write(proj.join("scenes/long.tscn"), "[gd_scene format=3]\n\n[node name=\"SceneViewerRootControl\" type=\"Control\"]\n\n[node name=\"SubViewportContainerWithAVeryLongName\" type=\"SubViewportContainer\" parent=\".\"]\n\n[node name=\"Controls\" type=\"HBoxContainer\" parent=\".\"]\n\n[node name=\"BackButtonThatIsLong\" type=\"TextureButton\" parent=\"Controls\"]\n").unwrap();
+    station(&mut h, STAGE); wait_frames(&mut h, 2);
+    h.state_mut().eng.open_scene("res://scenes/long.tscn".into()); until(&mut h, 20, "scene", |h| h.state().eng.scene.as_ref().is_some_and(|s| s.path.ends_with("long.tscn"))); wait_frames(&mut h, 2);
+    for (w, hh) in [(1280.0f32, 720.0f32), (1920.0, 1080.0), (2560.0, 1440.0)] { h.set_size(egui::vec2(w, hh)); h.run_steps(5); let bad = theme::text_overlaps(h.output()); assert!(bad.is_empty(), "text overlaps in the node tree at {w}: {bad:?}"); }
+}
