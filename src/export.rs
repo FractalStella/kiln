@@ -439,7 +439,7 @@ func _pair(o: Node, c: Node) -> void:
 		if cc == null:
 			continue
 		if cc is AnimationMixer:
-			cc.active = false
+			(cc as AnimationMixer).active = false
 		elif oc is Skeleton3D and cc is Skeleton3D:
 			_skels.append([oc, cc])
 			_pairs.append([oc, cc])
@@ -465,10 +465,12 @@ func _build() -> void:
 	while model.get_parent() != self:
 		model = model.get_parent()
 	var masks: Texture2D = null
-	if fx.mesh != null:
-		var mm = fx.mesh.surface_get_material(0)
-		if mm is BaseMaterial3D and mm.albedo_texture != null:
-			masks = mm.albedo_texture
+	var fx_mesh: MeshInstance3D = fx as MeshInstance3D
+	if fx_mesh.mesh != null:
+		var mm: Material = fx_mesh.mesh.surface_get_material(0)
+		var base_material: BaseMaterial3D = mm as BaseMaterial3D
+		if base_material != null and base_material.albedo_texture != null:
+			masks = base_material.albedo_texture
 	var holder := Node.new()
 	holder.name = "Kiln_FX_Render"
 	add_child(holder)
@@ -478,7 +480,7 @@ func _build() -> void:
 	vp0.own_world_3d = true
 	var copy := model.duplicate()
 	if copy is Node3D:
-		copy.transform = Transform3D.IDENTITY
+		(copy as Node3D).transform = Transform3D.IDENTITY
 	vp0.add_child(copy)
 	if n_slices > 1:
 		_set_slices(copy)
@@ -537,7 +539,7 @@ func _build() -> void:
 	quad.material_override = m
 	quad.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	if model is Node3D:
-		quad.transform = model.transform
+		quad.transform = (model as Node3D).transform
 	add_child(quad)
 	_quad = quad
 
@@ -571,14 +573,14 @@ func _set_slices(n: Node) -> void:
 			var ex = n.get_meta("extras")
 			if typeof(ex) == TYPE_DICTIONARY and ex.has("kiln_slice"):
 				k = mini(int(ex["kiln_slice"]), 19)
-		n.layers = 1 << k
+		(n as VisualInstance3D).layers = 1 << k
 	for c in n.get_children():
 		_set_slices(c)
 
 # the original model keeps running (it is what the game moves and animates) but is not drawn: the plane shows it
 func _hide_original(n: Node) -> void:
 	if n is MeshInstance3D:
-		RenderingServer.instance_set_visible(n.get_instance(), false)
+		RenderingServer.instance_set_visible((n as MeshInstance3D).get_instance(), false)
 	for c in n.get_children():
 		_hide_original(c)
 
@@ -634,7 +636,7 @@ func _build_sfx() -> void:
 	_sfx_ap = _find_ap(self)
 	for i in 8:
 		var p: Node = AudioStreamPlayer3D.new() if sfx_3d else AudioStreamPlayer.new()
-		p.bus = sfx_bus
+		p.set("bus", sfx_bus)
 		add_child(p)
 		_sfx_players.append(p)
 

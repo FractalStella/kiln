@@ -11,6 +11,12 @@ The user wants FULL coverage. Rule: whenever something is skipped, deferred, stu
 ## Known Godot messages (Output)
 - [~] 2026-11-26 Hidden by default with a settings toggle: built and unit-tested (filter, labelled lines, setting persistence, reset); never seen in the real Output panel or settings window with a mouse. Left out: only the exit-time leak family is recognised (resources, RIDs, ObjectDB); other noisy engine lines are not classified; no count of hidden lines is shown; the cause (audio playing at exit) is not fixed in the engine, only hidden
 
+## Generated scripts and lint
+- [x] 2026-11-26 kiln_fx.gd lint warnings ("Node has no member") fixed in the generator, with a regression test on real class data
+- [ ] kiln_fx.gd files already written into projects (for example YfeUsriMciaE rigs Ichigoko and MonsterCock) keep the old script and its 8 warnings until the rig is exported or imported again; there is no automatic refresh
+- [ ] Ember lint has no type narrowing after `if x is T:` (or `and`), so the common GDScript idiom `if n is Node3D: n.transform` on a `Node`-typed value still warns in user scripts; Godot itself only reports this with UNSAFE_* warnings, which are off by default
+- [ ] Other generated scripts (kiln_rig_import.gd, kit and dialogue addons) are not linted against real class data by a test; only kiln_fx.gd is
+
 ## R1 Projects (ProjMan port): left out
 - [~] 2026-11-26 Not cloned list (GitHub repos missing on this PC): built and unit-tested (matching, search, drawing every state), never run against the real GitHub API or used with a mouse. Left out: no project kind for remote repos (kind filters hide them), no archived/fork markers, repos cloned outside the projects folder under a different folder name show as not cloned, list capped at 1000 repos, no clone into a folder other than the projects folder
 - [x] 2026-11-23 Merge / rebase / conflict UI (Git tools > Merge; pull now merges and reports conflicts) [untested by hand]

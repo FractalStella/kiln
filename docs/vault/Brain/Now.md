@@ -43,3 +43,5 @@ R10 closed 2026-11-23 (leftovers folded into R11). Working through R11 to R17 in
 **2026-11-26 (Projects):** GitHub repos that are not cloned now show in the Projects list (under All and the Not cloned filter) with Clone and Open on GitHub. See [[Modules/Projects]] and [[Gaps]] (R1 Projects).
 
 **2026-11-26 (Output):** Godot's harmless exit-time leak reports are hidden in Output unless Editor settings > Output > Show known Godot messages is on. See [[Gotchas]] (Exit-time Godot reports) and [[Modules/Engine]].
+
+**2026-11-26 (kiln_fx.gd):** the generated rig script lints clean against real class data; see [[Gotchas]] (Generated kiln_fx.gd must lint clean).
