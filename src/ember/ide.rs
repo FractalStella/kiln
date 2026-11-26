@@ -85,7 +85,7 @@ impl Scope<'_> {
             Expr::Member(b, n, _) => { let bt = self.expr_type(b)?; let sn = base_name(self.style, n); if let Some(c) = bt.strip_prefix("class:") { if self.db.has_member(c, &sn) || true { return None.or_else(|| self.db.method(c, &sn).map(|m| m.1.r).filter(|r| !r.is_empty())).or_else(|| self.db.prop(c, &sn).map(|p| p.1)); } } self.db.prop(&bt, &sn).map(|p| p.1).or_else(|| self.db.method(&bt, &sn).map(|m| m.1.r)).or_else(|| vec2_field(&bt, &sn)) }
             Expr::Call(c, _) => match &**c { Expr::Ident(n, _) => { if let Some(m) = self.find_member(n) { return m.ty.clone(); } if names::is_type(n) { return Some(n.clone()); } if n == "get_node" || n == "get_node_or_null" { return Some("Node".into()); } self.db.method(&self.syms.extends, &base_name(self.style, n)).map(|m| m.1.r) } Expr::Member(b, n, _) => { let bt = self.expr_type(b)?; let sn = base_name(self.style, n); let c = bt.strip_prefix("class:").unwrap_or(&bt).to_string(); self.db.method(&c, &sn).map(|m| m.1.r).filter(|r| !r.is_empty()) } _ => None },
             Expr::As(_, t) => Some(t.clone()), Expr::NodePath(_) | Expr::Unique(_) => Some("Node".into()),
-            Expr::Index(a, _) => { let t = self.expr_type(a)?; if let Some(x) = t.strip_prefix("Array[").and_then(|x| x.strip_suffix(']')) { return Some(x.to_string()); } if t.starts_with("Vector") || t.starts_with("Packed") { Some("float".into()) } else { None } }
+            Expr::Index(a, _) => { let t = self.expr_type(a)?; if let Some(x) = t.strip_prefix("Array[").and_then(|x| x.strip_suffix(']')) { return Some(x.to_string()); } if let Some(e) = packed_element(&t) { return Some(e.into()); } if t.starts_with("Vector") { Some("float".into()) } else { None } }
             o => lit_type(o),
         }
     }
@@ -305,4 +305,8 @@ mod sig_tests {
         let s0 = signature(src, Style::Gd, 4, 13, &db).unwrap(); assert_eq!(s0.active, 0);
         let p = signature(src, Style::Gd, 8, 11, &db).unwrap(); assert_eq!(p.name, "len"); assert!(signature(src, Style::Gd, 3, 4, &db).is_none());
     }
+}
+
+fn packed_element(t: &str) -> Option<&'static str> {
+    Some(match t { "PackedStringArray" => "String", "PackedByteArray" | "PackedInt32Array" | "PackedInt64Array" => "int", "PackedFloat32Array" | "PackedFloat64Array" => "float", "PackedVector2Array" => "Vector2", "PackedVector3Array" => "Vector3", "PackedVector4Array" => "Vector4", "PackedColorArray" => "Color", _ => return None })
 }

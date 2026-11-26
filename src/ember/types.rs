@@ -91,6 +91,10 @@ pub fn check(script: &Script, style: Style, syms: &Syms, db: &Db) -> Vec<Diag> {
 mod tests {
     use super::*;
     fn run(src: &str) -> Vec<String> { let (mut s, _) = crate::ember::parse_lenient(src, Style::Gd); let _ = &mut s; let syms = symbols(&s); let db = Db::new(); check(&s, Style::Gd, &syms, &db).into_iter().map(|d| d.msg).collect() }
+    #[test] fn indexing_a_packed_string_array_gives_a_string() {
+        let m = run("extends Control\nvar lines: PackedStringArray = []\nvar label: Label\nfunc f(i: int) -> void:\n\tlabel.text = lines[i]\n\tvar n: int = PackedInt32Array([1])[0]\n");
+        assert!(!m.iter().any(|x| x.contains("float")), "{m:?}");
+    }
     #[test] fn finds_type_mismatches() {
         let m = run("extends Node\nfunc f(a: int) -> int:\n\tvar x: int = \"hi\"\n\tvar y: String = 3\n\tvar z := 2.5\n\tz = \"no\"\n\treturn \"s\"\n\nfunc g() -> void:\n\treturn 1\n\nfunc h():\n\tf(\"x\")\n\tvar q = \"a\" + 1\n");
         assert!(m.iter().any(|x| x.contains("'x' which is int")), "{m:?}"); assert!(m.iter().any(|x| x.contains("'y' which is String"))); assert!(m.iter().any(|x| x.contains("assign a String")), "{m:?}"); assert!(m.iter().any(|x| x.contains("Returns a String but the function says int"))); assert!(m.iter().any(|x| x.contains("-> void"))); assert!(m.iter().any(|x| x.contains("expects int but gets String"))); assert!(m.iter().any(|x| x.contains("Cannot use '+'")), "{m:?}");
