@@ -837,6 +837,7 @@ impl eframe::App for Shell {
         if self.crashed.is_some() && self.auto_shot.is_some() { ctx.request_repaint(); }
         match card { 1 => self.crashed = None, 2 => { self.tabs[cur] = make_tab(cur, &self.gpu, &self.rs); self.crashed = None; } _ => {} }
         self.shared.sync_events(); tabs::set_current_tab("");
+        if let Some((id, path)) = tabs::take_new_tab() { if let Some(m) = suite::module(&id) { if suite::multi(m.id) { self.new_instance(m); if let Some(i) = self.module.and_then(|cur| self.tabs_of(cur).first().copied()) { let g = self.gpu.clone(); let mut cx = TabCtx { gpu: &g, rs: &self.rs, shared: &mut self.shared, dt: 0.016 }; self.tabs[i].open_path(&path, &mut cx); } } } }
         if let Some(t) = tabs::take_tab_request() { let owner = if self.module.is_some_and(|m| m.tabs.contains(&t.as_str())) { self.module } else { suite::MODULES.iter().find(|m| suite::built(m.id) && m.tabs.contains(&t.as_str())) };
             if let Some(m) = owner { self.switch_to(Some(m)); if let Some(i) = self.tabs.iter().position(|x| x.id() == t) { self.cur = i; } } }
         self.popped_windows(ctx, dt);

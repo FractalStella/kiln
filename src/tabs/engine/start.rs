@@ -265,6 +265,7 @@ impl Engine {
                 let wide: egui::Vec2 = vec2(ui.available_width(), 34.0);
                 if ui.add_sized(wide, egui::Button::new(RichText::new("Open project").color(Color32::WHITE)).fill(theme::EMBER)).on_hover_text("Open this project (Enter)").clicked() { open_path = Some(path.clone()); }
                 if ui.add_sized(wide, egui::Button::new("Play the main scene")).on_hover_text("Open the project and press Play").clicked() { open_path = Some(path.clone()); play_after = true; }
+                if ui.add_sized(wide, egui::Button::new("Open in a new tab")).on_hover_text("Keep the current project open and open this one beside it").clicked() { crate::tabs::request_new_tab("engine", &path); }
                 if ui.add_sized(wide, egui::Button::new("Show in file manager")).clicked() { reveal_path = Some(path.clone()); }
                 if let Some(git) = self.xf.x.git.get(&path) {
                     if git.is_git && !git.remote.is_empty() {

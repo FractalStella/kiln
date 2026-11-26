@@ -551,6 +551,7 @@ impl Tab for Engine {
     fn commands(&self) -> Vec<(String, String)> { stage_cmds::list() }
     fn run_command(&mut self, id: &str) { self.xf.cmds.push(id.to_string()); }
     fn help(&self) -> &'static str { "Make a game: start or open a project, build scenes on the Stage, write scripts, play it and export it." }
+    fn open_path(&mut self, p: &Path, _cx: &mut TabCtx) -> bool { if p.join("project.godot").is_file() { self.open_game(p.to_path_buf()); self.xf.x.start_open = false; true } else { false } }
     fn hidden(&mut self, ctx: &egui::Context) { self.game_release_all(); self.xf.x.game.pane_seen = false; self.game_input_guard(ctx); }
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) { let ctx = ui.ctx().clone(); self.ui_frame(ui, cx); self.game_input_guard(&ctx); }
 }

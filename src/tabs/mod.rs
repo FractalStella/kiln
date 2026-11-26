@@ -51,6 +51,9 @@ pub fn set_current_tab(id: &str) { if let Ok(mut c) = CUR_TAB.lock() { c.clear()
 pub fn texture_origin(id: u32) -> Option<String> { TEX_ORIGIN.lock().ok()?.as_ref()?.get(&id).cloned() }
 static TAB_REQ: Mutex<Option<String>> = Mutex::new(None);
 pub fn request_tab(id: &str) { if let Ok(mut n) = TAB_REQ.lock() { *n = Some(id.to_string()); } }
+static NEW_TAB: Mutex<Option<(String, std::path::PathBuf)>> = Mutex::new(None);
+pub fn request_new_tab(id: &str, path: &Path) { if let Ok(mut n) = NEW_TAB.lock() { *n = Some((id.to_string(), path.to_path_buf())); } }
+pub fn take_new_tab() -> Option<(String, std::path::PathBuf)> { NEW_TAB.lock().ok().and_then(|mut n| n.take()) }
 pub fn take_tab_request() -> Option<String> { TAB_REQ.lock().ok().and_then(|mut n| n.take()).or_else(library::take_nav_request) }
 
 pub mod mailbox {

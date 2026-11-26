@@ -52,7 +52,7 @@ static INSTANCES: std::sync::Mutex<Vec<&'static Module>> = std::sync::Mutex::new
 pub fn register_instance(m: &'static Module) { if let Ok(mut v) = INSTANCES.lock() { if !v.iter().any(|x| x.id == m.id) { v.push(m); } } }
 pub fn base_id(id: &str) -> &str { id.split(':').next().unwrap_or(id) }
 pub fn is_instance(id: &str) -> bool { id.contains(':') }
-pub fn multi(id: &str) -> bool { matches!(base_id(id), "rig") }
+pub fn multi(id: &str) -> bool { matches!(base_id(id), "rig" | "engine") }
 
 static CURRENT: std::sync::Mutex<Option<&'static Module>> = std::sync::Mutex::new(None);
 pub fn set_current(m: Option<&'static Module>) { if let Ok(mut c) = CURRENT.lock() { *c = m; } }

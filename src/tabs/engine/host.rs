@@ -23,7 +23,8 @@ fn signal_of(_st: &std::process::ExitStatus) -> Option<i32> { None }
 
 pub fn shm_path() -> PathBuf {
     let base = if Path::new("/dev/shm").is_dir() { PathBuf::from("/dev/shm") } else { std::env::temp_dir() };
-    base.join(format!("kiln-engine-{}", std::process::id()))
+    static NEXT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+    base.join(format!("kiln-engine-{}-{}", std::process::id(), NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)))
 }
 
 pub fn import_project(bin: &Path, project: &Path, force: bool) -> Result<(), String> {
