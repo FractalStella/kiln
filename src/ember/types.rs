@@ -41,7 +41,7 @@ impl C<'_> {
     fn expr(&mut self, e: &Expr, line: u32) {
         match e {
             Expr::Call(c, args) => {
-                if let Expr::Ident(n, _) = &**c { if let Some(f) = self.funcs.iter().find(|f| f.name == *n).copied() { for (a, p) in args.iter().zip(&f.params) { if let (Some(pt), Some(at)) = (p.ty.as_ref().filter(|t| *t != ":="), self.ty(a)) { if assignable(self.db, pt, &at) == Some(false) { let pos = Self::pos(a); self.mismatch(line, pos, format!("Argument '{}' of '{}' expects {pt} but gets {at}", p.name, f.name)); } } } } }
+                if let Expr::Ident(n, _) = &**c { if let Some(f) = self.funcs.iter().find(|f| f.name == *n).copied() { for (a, p) in args.iter().zip(f.params.iter().filter(|parameter| !parameter.name.starts_with("..."))) { if let (Some(pt), Some(at)) = (p.ty.as_ref().filter(|t| *t != ":="), self.ty(a)) { if assignable(self.db, pt, &at) == Some(false) { let pos = Self::pos(a); self.mismatch(line, pos, format!("Argument '{}' of '{}' expects {pt} but gets {at}", p.name, f.name)); } } } } }
                 if let Expr::Member(base, name, position) = &**c { self.expr(base, line); self.member_check(base, name, position, true); } else { self.expr(c, line); }
                 for a in args { self.expr(a, line); }
             }
@@ -67,7 +67,7 @@ impl C<'_> {
             SK::Expr(e) => self.expr(e, s.line),
             SK::Var(d) => {
                 if let Some(i) = &d.init { self.expr(i, s.line); if let (Some(t), Some(it)) = (d.ty.as_ref().filter(|t| *t != ":="), self.ty(i)) { if assignable(self.db, t, &it) == Some(false) { let pos = Self::pos(i).or(Some((d.line, d.col, d.col + d.name.len() as u32))); self.mismatch(s.line, pos, format!("Cannot put a {it} into '{}' which is {t}", d.name)); } } }
-                let ty = d.ty.clone().filter(|t| t != ":=").or_else(|| d.init.as_ref().and_then(|i| self.ty(i)));
+                let ty = match d.ty.as_deref() { Some(":=") => d.init.as_ref().and_then(|i| self.ty(i)), Some(declared) => Some(declared.to_string()), None => None };
                 self.sc.locals.push(Sym { name: d.name.clone(), kind: SymKind::Local, ty, line: d.line, col: d.col, detail: String::new() });
             }
             SK::Assign(a, op, b) => { self.expr(a, s.line); self.expr(b, s.line); if op == "=" { if let (Some(x), Some(y)) = (self.ty(a), self.ty(b)) { if !matches!(a, Expr::Member(..) | Expr::Index(..)) || x != "float" { if assignable(self.db, &x, &y) == Some(false) { let pos = Self::pos(b).or_else(|| Self::pos(a)); self.mismatch(s.line, pos, format!("Cannot assign a {y} to something that is {x}")); } } } } }

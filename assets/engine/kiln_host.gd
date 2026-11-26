@@ -63,7 +63,7 @@ func api(method: String, json: String) -> String:
 	var name := "_api_" + method
 	if not has_method(name):
 		return JSON.stringify({"ok": false, "err": "unknown call " + method})
-	if method != "cam3" and method != "stats" and method != "frame" and method != "lint":
+	if method != "cam3" and method != "stats" and method != "frame" and method != "lint" and method != "complete" and method != "lookup" and method != "hint":
 		lines_dirty = true
 	return JSON.stringify(call(name, a))
 
@@ -1758,10 +1758,59 @@ func _api_class_doc(a):
 	info["enums"] = Array(ClassDB.class_get_enum_list(c, true)).map(func(e): return str(e))
 	return info
 
+var _kiln_lint: Object = null
+
+func _lint_tool() -> Object:
+	if _kiln_lint == null and ClassDB.class_exists("KilnLint"):
+		_kiln_lint = ClassDB.instantiate("KilnLint")
+	return _kiln_lint
+
 func _api_lint(a):
-	if not has_method("kiln_validate_script"):
-		return _err("This engine build cannot check scripts. Run the installer again.")
-	return _ok({"diags": kiln_validate_script(str(a[0]), str(a[1]))})
+	var tool := _lint_tool()
+	if tool != null:
+		return _ok({"diags": tool.call("validate", str(a[0]), str(a[1]))})
+	if has_method("kiln_validate_script"):
+		return _ok({"diags": kiln_validate_script(str(a[0]), str(a[1]))})
+	return _err("This engine build cannot check scripts. Run the installer again.")
+
+func _api_complete(a):
+	var tool := _lint_tool()
+	if tool == null:
+		return _err("This engine build cannot complete code. Run the installer again.")
+	return _ok({"result": tool.call("complete", str(a[0]), str(a[1]), int(a[2]), int(a[3]))})
+
+func _api_hint(a):
+	var tool := _lint_tool()
+	if tool == null:
+		return _err("This engine build cannot show call hints. Run the installer again.")
+	return _ok({"hint": str(tool.call("hint", str(a[0]), str(a[1]), int(a[2]), int(a[3])))})
+
+func _api_lookup(a):
+	var tool := _lint_tool()
+	if tool == null:
+		return _err("This engine build cannot look up symbols. Run the installer again.")
+	return _ok({"result": tool.call("lookup", str(a[0]), str(a[1]), int(a[2]), int(a[3]), str(a[4]))})
+
+func _api_warning_settings(a):
+	var prefix := "debug/gdscript/warnings/"
+	var levels: Dictionary = a.get("levels", {})
+	for entry in ProjectSettings.get_property_list():
+		var setting := str(entry.name)
+		if not setting.begins_with(prefix) or setting == prefix + "enable" or setting == prefix + "directory_rules":
+			continue
+		var key := setting.trim_prefix(prefix)
+		if levels.has(key):
+			ProjectSettings.set_setting(setting, int(levels[key]))
+		else:
+			ProjectSettings.set_setting(setting, ProjectSettings.property_get_revert(setting))
+	ProjectSettings.set_setting(prefix + "enable", bool(a.get("enable", true)))
+	var rules: Variant = a.get("rules", null)
+	if rules is Dictionary:
+		ProjectSettings.set_setting(prefix + "directory_rules", rules)
+	else:
+		ProjectSettings.set_setting(prefix + "directory_rules", ProjectSettings.property_get_revert(prefix + "directory_rules"))
+	ProjectSettings.emit_signal("settings_changed")
+	return _ok()
 
 func _api_check_script(a):
 	var gd := GDScript.new()

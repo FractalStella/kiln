@@ -57,6 +57,7 @@ mod extras;
 mod stage_menu;
 mod special_cards;
 mod console;
+mod engine_complete;
 mod engine_lint;
 mod known_messages;
 mod lint_settings;
@@ -91,7 +92,7 @@ use crate::ember::{self, ide as eide, Diag};
 const HOST_SCRIPT: &str = include_str!("../../assets/engine/kiln_host.gd");
 
 #[derive(Clone, Debug)]
-enum Rk { Open(String), Tree, Props(String, Vec<String>), Info, Mut, Classes, ResClasses(String), Anims, Groups, Methods, Saved(bool), Play, Picked, Focus, RTree, RProps, Quiet, Settings, ClassInfo(String), Lint(engine_lint::LintTarget), Boxed, TileInfo, FramesInfo, BusInfo, Stats, History, Material, Bones, Sm, Poly, Shape, GamePick, Watch(String), ClassDoc(String), ClassList }
+enum Rk { Open(String), Tree, Props(String, Vec<String>), Info, Mut, Classes, ResClasses(String), Anims, Groups, Methods, Saved(bool), Play, Picked, Focus, RTree, RProps, Quiet, Settings, ClassInfo(String), Lint(engine_lint::LintTarget), Complete(engine_complete::CompleteTarget), Hint(engine_complete::HintTarget), Lookup(engine_complete::LookupTarget), Boxed, TileInfo, FramesInfo, BusInfo, Stats, History, Material, Bones, Sm, Poly, Shape, GamePick, Watch(String), ClassDoc(String), ClassList }
 
 #[derive(Default)] struct Scene { path: String, tree: Value, dirty: bool, can_undo: bool, can_redo: bool, is3d: bool }
 #[derive(Clone, Default)] struct PropItem { n: String, t: i64, h: i64, hs: String, s: String, res: String, cat: String, group: String, d: String, rp: String }
@@ -104,7 +105,7 @@ pub(super) struct OpenFile { pub path: PathBuf, pub text: String, pub saved: Str
 #[derive(Clone, Copy, PartialEq)] enum Bottom { Library, States, Profiler, Output, Problems, Anim, Tiles, Frames, Audio, Debug, Git }
 #[derive(Clone, Copy, PartialEq)] enum InspTab { Props, Node }
 enum Dlg { FixErrors { count: usize, first: String }, ClearCache, AddNode { parent: String, q: String, name: String }, Instance { parent: String, q: String, list: Vec<String> }, NewScene { dir: PathBuf, name: String, root: usize }, NewScript { dir: PathBuf, name: String, attach: Option<(String, String)>, kind: u8, template: u8 }, NewFolder { dir: PathBuf, name: String }, RenameFile { path: PathBuf, name: String }, DeleteFile(PathBuf), Unsaved(String), Settings(Vec<(String, String)>), Refs(String, Vec<(PathBuf, u32, u32, String)>), Rename { path: PathBuf, old: String, new: String, project: bool, local_line: Option<u32> }, GotoLine(String), FindFiles { q: String, results: Vec<(PathBuf, u32, String)> } }
-enum Act { ShowProblems, UndoAny, RedoAny, RenameFile(PathBuf, PathBuf), DeleteFile(PathBuf), Created(Vec<PathBuf>), Part(parts_ui::PartCmd), Restart, ProjectPage(projset::Sub), CloseFile(PathBuf), MoveFile(String, String), EditAsset(PathBuf), Multi(String), Select(String), Call(&'static str, Value, Rk), OpenScene(String), SetMainScene(String), OpenFile(PathBuf), Toggle(String), StartRename(String), Reparent(String, String), SetProp(String, String), PushSub(String), PopSub(usize), Dlg(Dlg), RefreshFiles, Reimport, ToggleDir(PathBuf), FileSel(PathBuf), EndRename, Debug(&'static str), OpenAt(PathBuf, u32, u32), CheckProject, PlayPath(String), ClearCache, TogglePolyEdit, NewScript(Option<(String, String)>), FindUses(String), NewVariant(PathBuf), Ops(scene_ops::Cmd), ReplaceInFiles { picks: Vec<(PathBuf, u32)>, q: String, repl: String } }
+enum Act { ShowProblems, IgnoreWarning(PathBuf, u32, String), UndoAny, RedoAny, RenameFile(PathBuf, PathBuf), DeleteFile(PathBuf), Created(Vec<PathBuf>), Part(parts_ui::PartCmd), Restart, ProjectPage(projset::Sub), CloseFile(PathBuf), MoveFile(String, String), EditAsset(PathBuf), Multi(String), Select(String), Call(&'static str, Value, Rk), OpenScene(String), SetMainScene(String), OpenFile(PathBuf), Toggle(String), StartRename(String), Reparent(String, String), SetProp(String, String), PushSub(String), PopSub(usize), Dlg(Dlg), RefreshFiles, Reimport, ToggleDir(PathBuf), FileSel(PathBuf), EndRename, Debug(&'static str), OpenAt(PathBuf, u32, u32), CheckProject, PlayPath(String), ClearCache, TogglePolyEdit, NewScript(Option<(String, String)>), FindUses(String), NewVariant(PathBuf), Ops(scene_ops::Cmd), ReplaceInFiles { picks: Vec<(PathBuf, u32)>, q: String, repl: String } }
 
 const SETTINGS: &[(&str, &str)] = &[("application/config/name", "Game name"), ("application/run/main_scene", "Main scene"), ("display/window/size/viewport_width", "Viewport width"), ("display/window/size/viewport_height", "Viewport height"), ("display/window/stretch/mode", "Stretch mode"), ("rendering/renderer/rendering_method", "Renderer")];
 
@@ -219,7 +220,7 @@ impl Engine {
             _ => false,
         }
     }
-    fn call(&mut self, m: &str, args: Value, k: Rk) { if self.remote_call(m, &args) { return; } if m == "save" { self.xf.x.self_write_at = Instant::now(); } if !matches!(k, Rk::Info | Rk::TileInfo | Rk::FramesInfo | Rk::BusInfo | Rk::RTree | Rk::RProps | Rk::Stats | Rk::History | Rk::Material | Rk::Bones | Rk::Sm | Rk::Poly | Rk::Shape | Rk::Watch(_) | Rk::Lint(_)) { self.xf.nav.touch(); } if let Some(h) = &mut self.host { let rx = h.api(m, &args.to_string()); self.pending.push((rx, k)); } }
+    fn call(&mut self, m: &str, args: Value, k: Rk) { if self.remote_call(m, &args) { return; } if m == "save" { self.xf.x.self_write_at = Instant::now(); } if !matches!(k, Rk::Info | Rk::TileInfo | Rk::FramesInfo | Rk::BusInfo | Rk::RTree | Rk::RProps | Rk::Stats | Rk::History | Rk::Material | Rk::Bones | Rk::Sm | Rk::Poly | Rk::Shape | Rk::Watch(_) | Rk::Lint(_) | Rk::Complete(_) | Rk::Hint(_) | Rk::Lookup(_)) { self.xf.nav.touch(); } if let Some(h) = &mut self.host { let rx = h.api(m, &args.to_string()); self.pending.push((rx, k)); } }
     fn warn_missing_files(&mut self, scene: &str) {
         let lines: Vec<String> = self.host.as_ref().map(|h| h.log.lock().map(|l| l.iter().rev().take(40).cloned().collect()).unwrap_or_default()).unwrap_or_default();
         let mut missing: Vec<String> = vec![];
@@ -442,7 +443,7 @@ impl Engine {
     }
 
     fn handle(&mut self, k: Rk, v: Value) {
-        if v["ok"] == Value::Bool(false) { if let Some(e) = v["err"].as_str() { if !matches!(k, Rk::Quiet | Rk::Lint(_)) { notify(Level::Error, e); } } }
+        if v["ok"] == Value::Bool(false) { if let Some(e) = v["err"].as_str() { if !matches!(k, Rk::Quiet | Rk::Lint(_) | Rk::Complete(_) | Rk::Hint(_) | Rk::Lookup(_)) { notify(Level::Error, e); } } }
         if let Some(s) = &mut self.scene { if let Some(d) = v["dirty"].as_bool() { s.dirty = d; } if let Some(b) = v["can_undo"].as_bool() { s.can_undo = b; } if let Some(b) = v["can_redo"].as_bool() { s.can_redo = b; } }
         if let (Some(u), Some(r)) = (v["undo_n"].as_u64(), v["redo_n"].as_u64()) { self.xf.x.hist.sync_scene(u as usize, r as usize); }
         match k {
@@ -480,6 +481,9 @@ impl Engine {
             Rk::Settings => if let Some(Dlg::Settings(rows)) = &mut self.dlg { for r in rows.iter_mut() { if let Some(s) = v["values"][&r.0].as_str() { r.1 = s.to_string(); } } },
             Rk::ClassInfo(c) => { if v["parent"].is_string() { let strs = |x: &Value| -> Vec<String> { x.as_array().map(|a| a.iter().filter_map(|y| y.as_str().map(String::from)).collect()).unwrap_or_default() }; let info = eide::ClassInfo { parent: v["parent"].as_str().unwrap_or("").into(), methods: v["methods"].as_array().map(|a| a.iter().map(|m| eide::Method { n: m["n"].as_str().unwrap_or("").into(), args: strs(&m["a"]), r: m["r"].as_str().unwrap_or("").into(), stat: m["s"].as_bool().unwrap_or(false), virt: m["v"].as_bool().unwrap_or(false) }).collect()).unwrap_or_default(), props: v["props"].as_array().map(|a| a.iter().map(|p| (p["n"].as_str().unwrap_or("").to_string(), p["t"].as_str().unwrap_or("").to_string())).collect()).unwrap_or_default(), signals: v["signals"].as_array().map(|a| a.iter().map(|g| (g["n"].as_str().unwrap_or("").to_string(), strs(&g["a"]))).collect()).unwrap_or_default(), consts: strs(&v["consts"]) }; self.db.info.insert(c, info); for f in self.open_files.iter_mut() { f.lint_hash = 0; } } }
             Rk::Lint(target) => self.apply_engine_lint(target, &v),
+            Rk::Complete(target) => self.apply_engine_completion(target, &v),
+            Rk::Hint(target) => self.apply_engine_hint(target, &v),
+            Rk::Lookup(target) => self.apply_engine_lookup(target, &v),
             Rk::Quiet => {}
         }
     }
@@ -487,6 +491,7 @@ impl Engine {
     fn send_cams(&mut self) { self.xf.x.cam_sent = Some(Instant::now()); let (c2, c3) = (self.cam2, self.cam3); self.call("cam2", json!([c2[0], c2[1], c2[2]]), Rk::Quiet); if self.scene.as_ref().is_some_and(|s| s.is3d) { self.call("cam3", json!([c3[0], c3[1], c3[2], c3[3], c3[4], c3[5]]), Rk::Quiet); } }
 
     fn housekeeping(&mut self, ctx: &egui::Context) {
+        self.sync_warning_settings();
         if self.xf.x.autoplay && !self.xf.x.start_open && self.proj.is_some() && self.host.as_ref().is_some_and(|h| h.is_ready()) && self.scene.is_some() && !self.playing { self.xf.x.autoplay = false; self.xf.station = forge::Station::Anvil; self.play(None); }
         let need: Vec<String> = self.db.needed.borrow_mut().drain(..).collect(); for c in need { if self.host.is_some() && !self.db.info.contains_key(&c) && self.requested.insert(c.clone()) { self.call("class_info", json!([c.clone()]), Rk::ClassInfo(c)); } }
         if self.host.as_ref().is_some_and(|h| h.is_ready()) && self.db.user_classes.is_empty() && self.project_classes.is_empty() && self.files_at.elapsed() < Duration::from_secs(1) { self.scan_project_classes(); }
@@ -520,10 +525,11 @@ impl Engine {
             Act::ClearCache => { if let Some(p) = self.project() { self.stop(); for sub in ["imported", "shader_cache"] { let _ = std::fs::remove_dir_all(p.join(".godot").join(sub)); } let _ = std::fs::remove_file(p.join(".godot").join("global_script_class_cache.cfg")); self.crash = Crash::default(); notify(Level::Info, "Project cache cleared. The engine restarts and rebuilds it."); } }
             Act::EditAsset(p) => { self.open_asset(p); }
             Act::OpenFile(p) => { if let Some(i) = self.open_files.iter().position(|f| f.path == p) { self.center = i + 1; } else if let Ok(t) = std::fs::read_to_string(&p) { let f = self.new_open_file(p, t); self.open_files.push(f); self.center = self.open_files.len(); } else { notify(Level::Warn, "That file is not text"); } }
+            Act::IgnoreWarning(path, line, code) => self.ignore_warning(path, line, code),
             Act::OpenAt(p, l, c) => { self.run(Act::OpenFile(p.clone())); if let Some(f) = self.open_files.iter_mut().find(|f| f.path == p) { f.goto = Some((l as usize, c as usize)); } }
             Act::Debug(cmd) => { if let Some(d) = &self.dbg { d.send(cmd, vec![]); } self.paused = None; }
             Act::ShowProblems => { self.bottom = Bottom::Problems; self.show_bottom = true; if self.xf.station == forge::Station::Anvil { self.xf.station = forge::Station::Stage; } }
-            Act::CheckProject => { self.project_lint_notify = true; if self.lint_project() { notify(Level::Info, "Checking the scripts with the engine"); } else { notify(Level::Info, format!("Checked: {} problems", self.project_diags.len())); } }
+            Act::CheckProject => { self.project_lint_notify = true; if self.lint_project_forced(true) { notify(Level::Info, "Checking the scripts with the engine"); } else { notify(Level::Info, format!("Checked: {} problems", self.project_diags.len())); } }
             Act::Toggle(p) => { if !self.expanded.remove(&p) { self.expanded.insert(p); } }
             Act::StartRename(p) => self.rename = Some(p),
             Act::Reparent(p, np) => { self.call("reparent", json!([p, np]), Rk::Mut); }

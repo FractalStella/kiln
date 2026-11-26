@@ -2,12 +2,14 @@ pub mod ast;
 pub mod conversions;
 pub mod docs;
 pub mod emit;
+pub mod engine_diag;
 pub mod ide;
 pub mod lex;
 pub mod lint;
 pub mod names;
 pub mod parse;
 pub mod types;
+pub mod warning_ignore_edit;
 pub mod warnings;
 
 pub use ast::{Diag, Script, Style};

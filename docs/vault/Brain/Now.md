@@ -49,3 +49,5 @@ R10 closed 2026-11-23 (leftovers folded into R11). Working through R11 to R17 in
 **2026-11-26 (lint parity):** Kiln's code checker now follows Godot's warning model and is measured against Godot's own GDScript tests; see [[Gotchas]] (Kiln lint follows Godot's warning model) and [[Gaps]] (Lint parity with Godot).
 
 **2026-11-26 (exact lint):** Kiln asks the engine to analyze scripts, so problems match Godot exactly (495 of 496 of Godot's own tests identical); the Rust checker is the fallback. Rebuild the engine and run ./install.sh after pulling. See [[Gotchas]] (Script problems come from Godot's own analyzer) and [[Gaps]].
+
+**2026-11-26 (lint, all gaps):** exact script problems, completion, hover and definition from the engine; worker + language server; see [[Gotchas]] (KilnLint, the worker and the editor features) and [[Gaps]] (Lint parity with Godot). Rebuild the engine and run ./install.sh after pulling.

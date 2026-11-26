@@ -90,54 +90,86 @@ fn parse_directory_rules(body: &str) -> Vec<(String, bool)> {
     rules
 }
 
+#[derive(Default, Debug)]
+pub struct RawSettings {
+    pub enable: Option<bool>,
+    pub levels: Vec<(String, i64)>,
+    pub exclude_addons: Option<bool>,
+    pub rules: Option<Vec<(String, bool)>>,
+}
+
+pub fn raw_settings(project_text: &str) -> RawSettings {
+    let mut raw: RawSettings = RawSettings::default();
+    let mut in_debug_section: bool = false;
+    let mut lines = project_text.lines();
+    while let Some(line) = lines.next() {
+        let line: &str = line.trim();
+        if line.starts_with('[') {
+            in_debug_section = line == "[debug]";
+            continue;
+        }
+        if !in_debug_section {
+            continue;
+        }
+        let Some((key, value)) = line.split_once('=') else { continue };
+        let Some(setting) = key.trim().strip_prefix("gdscript/warnings/") else { continue };
+        let value: &str = value.trim();
+        match setting {
+            "enable" => raw.enable = Some(value != "false"),
+            "exclude_addons" => raw.exclude_addons = Some(value != "false"),
+            "directory_rules" => {
+                let mut body: String = value.to_string();
+                while body.matches('{').count() > body.matches('}').count() {
+                    let Some(next) = lines.next() else { break };
+                    body.push('\n');
+                    body.push_str(next);
+                }
+                raw.rules = Some(parse_directory_rules(&body));
+            }
+            other => {
+                if let Ok(number) = value.parse::<i64>() {
+                    raw.levels.push((other.to_string(), number));
+                }
+            }
+        }
+    }
+    raw
+}
+
+pub fn engine_settings(project_text: &str) -> serde_json::Value {
+    let raw: RawSettings = raw_settings(project_text);
+    let mut rules: Option<Vec<(String, bool)>> = raw.rules;
+    if let Some(exclude) = raw.exclude_addons {
+        let mut list: Vec<(String, bool)> = rules.unwrap_or_default();
+        list.retain(|(directory, _)| directory != "res://addons/");
+        list.push(("res://addons/".to_string(), exclude));
+        rules = Some(list);
+    }
+    let levels: serde_json::Map<String, serde_json::Value> = raw.levels.into_iter().map(|(name, number)| (name, serde_json::json!(number))).collect();
+    let rule_map: Option<serde_json::Map<String, serde_json::Value>> = rules.map(|list| list.into_iter().map(|(directory, excluded)| (directory.trim_end_matches('/').to_string(), serde_json::json!(if excluded { 0 } else { 1 }))).collect());
+    serde_json::json!({"enable": raw.enable.unwrap_or(true), "levels": levels, "rules": rule_map})
+}
+
 impl Levels {
     pub fn all(level: Level) -> Levels {
         Levels { enabled: true, overrides: Code::ALL.into_iter().map(|code| (code, level)).collect(), excluded_directories: Vec::new() }
     }
 
     pub fn from_project(project_text: &str) -> Levels {
+        let raw: RawSettings = raw_settings(project_text);
         let mut levels: Levels = Levels::default();
-        let mut in_debug_section: bool = false;
-        let mut lines = project_text.lines().peekable();
-        let mut legacy_exclude_addons: Option<bool> = None;
-        let mut rules: Option<Vec<(String, bool)>> = None;
-        while let Some(line) = lines.next() {
-            let line: &str = line.trim();
-            if line.starts_with('[') {
-                in_debug_section = line == "[debug]";
-                continue;
-            }
-            if !in_debug_section {
-                continue;
-            }
-            let Some((key, value)) = line.split_once('=') else { continue };
-            let Some(setting) = key.trim().strip_prefix("gdscript/warnings/") else { continue };
-            let value: &str = value.trim();
-            match setting {
-                "enable" => levels.enabled = value != "false",
-                "exclude_addons" => legacy_exclude_addons = Some(value != "false"),
-                "directory_rules" => {
-                    let mut body: String = value.to_string();
-                    while body.matches('{').count() > body.matches('}').count() {
-                        let Some(next) = lines.next() else { break };
-                        body.push('\n');
-                        body.push_str(next);
-                    }
-                    rules = Some(parse_directory_rules(&body));
-                }
-                other => {
-                    if let (Some(code), Ok(number)) = (Code::from_name(other), value.parse::<i64>()) {
-                        if let Some(level) = level_from_number(number) {
-                            levels.overrides.insert(code, level);
-                        }
-                    }
-                }
+        if let Some(enabled) = raw.enable {
+            levels.enabled = enabled;
+        }
+        for (name, number) in &raw.levels {
+            if let (Some(code), Some(level)) = (Code::from_name(name), level_from_number(*number)) {
+                levels.overrides.insert(code, level);
             }
         }
-        if let Some(rules) = rules {
+        if let Some(rules) = raw.rules {
             levels.excluded_directories = rules;
         }
-        if let Some(exclude) = legacy_exclude_addons {
+        if let Some(exclude) = raw.exclude_addons {
             levels.excluded_directories.retain(|(directory, _)| directory != "res://addons/");
             levels.excluded_directories.push(("res://addons/".to_string(), exclude));
         }
@@ -169,6 +201,46 @@ impl IgnoreRange {
 
 fn codes_in(annotation: &str) -> Vec<Code> {
     annotation.split('"').skip(1).step_by(2).filter_map(Code::from_name).collect()
+}
+
+fn depth_after(line: &str, depth: i32) -> i32 {
+    let mut depth: i32 = depth;
+    let mut quote: Option<char> = None;
+    let mut escaped: bool = false;
+    for character in line.chars() {
+        if let Some(open) = quote {
+            if escaped {
+                escaped = false;
+            } else if character == '\\' {
+                escaped = true;
+            } else if character == open {
+                quote = None;
+            }
+            continue;
+        }
+        match character {
+            '"' | '\'' => quote = Some(character),
+            '#' => break,
+            '(' | '[' | '{' => depth += 1,
+            ')' | ']' | '}' => depth -= 1,
+            _ => {}
+        }
+    }
+    depth
+}
+
+pub fn statement_start(lines: &[&str], line: usize) -> usize {
+    let mut depth: i32 = 0;
+    let mut continued: bool = false;
+    let mut start: usize = 0;
+    for (index, text) in lines.iter().enumerate().take(line + 1) {
+        if depth <= 0 && !continued {
+            start = index;
+        }
+        depth = depth_after(text, depth);
+        continued = text.trim_end().ends_with('\\');
+    }
+    start
 }
 
 fn head_last(lines: &[&str], first: usize) -> usize {
@@ -380,6 +452,38 @@ mod tests {
         let ranges: Vec<IgnoreRange> = ignore_ranges(source);
         let covered = |line: u32| ranges.iter().any(|range| range.covers(line, Code::UnusedVariable));
         assert!(!covered(1) && covered(2) && covered(3) && covered(4) && covered(5) && !covered(6));
+    }
+
+    #[test]
+    fn engine_settings_carry_every_warning_level_and_the_rules() {
+        let project: &str = "[debug]\n\ngdscript/warnings/enable=true\ngdscript/warnings/unused_variable=2\ngdscript/warnings/untyped_declaration=1\ngdscript/warnings/directory_rules={\n\"res://addons\": 1,\n\"res://vendor\": 0\n}\n";
+        let settings: serde_json::Value = engine_settings(project);
+        assert_eq!(settings["enable"], serde_json::json!(true));
+        assert_eq!(settings["levels"]["unused_variable"], serde_json::json!(2));
+        assert_eq!(settings["levels"]["untyped_declaration"], serde_json::json!(1));
+        assert_eq!(settings["rules"]["res://addons"], serde_json::json!(1));
+        assert_eq!(settings["rules"]["res://vendor"], serde_json::json!(0));
+    }
+
+    #[test]
+    fn engine_settings_without_rules_or_levels_fall_back_to_the_defaults() {
+        let settings: serde_json::Value = engine_settings("config_version=5\n");
+        assert_eq!(settings["enable"], serde_json::json!(true));
+        assert!(settings["levels"].as_object().unwrap().is_empty());
+        assert!(settings["rules"].is_null());
+        let legacy: serde_json::Value = engine_settings("[debug]\n\ngdscript/warnings/exclude_addons=false\n");
+        assert_eq!(legacy["rules"]["res://addons"], serde_json::json!(1));
+        assert_eq!(engine_settings("[debug]\n\ngdscript/warnings/enable=false\n")["enable"], serde_json::json!(false));
+    }
+
+    #[test]
+    fn the_start_of_a_multi_line_statement_is_found() {
+        let lines: Vec<&str> = "func a():\n\tvar x = [\n\t\t1,\n\t\t2\n\t]\n\tvar y = 1\n\tprint(1, \\\n\t\t2)\n".lines().collect();
+        assert_eq!(statement_start(&lines, 0), 0);
+        assert_eq!(statement_start(&lines, 2), 1);
+        assert_eq!(statement_start(&lines, 4), 1);
+        assert_eq!(statement_start(&lines, 5), 5);
+        assert_eq!(statement_start(&lines, 7), 6);
     }
 
     #[test]

@@ -225,8 +225,9 @@ impl Checker<'_> {
             Expr::Call(callee, arguments) => {
                 if let Expr::Ident(name, position) = &**callee {
                     if let Some(function) = self.funcs.get(name.as_str()) {
-                        let required: usize = function.params.iter().filter(|parameter| parameter.default.is_none()).count();
-                        if arguments.len() < required || arguments.len() > function.params.len() {
+                        let variadic: bool = function.params.last().is_some_and(|parameter| parameter.name.starts_with("..."));
+                        let required: usize = function.params.iter().filter(|parameter| parameter.default.is_none() && !parameter.name.starts_with("...")).count();
+                        if arguments.len() < required || (!variadic && arguments.len() > function.params.len()) {
                             let expected: String = if required == function.params.len() { required.to_string() } else { format!("{required} to {}", function.params.len()) };
                             let plural: &str = if function.params.len() == 1 { "" } else { "s" };
                             self.out.push(Diag { line: position.line, col: position.col, end: position.col + name.len() as u32, msg: format!("'{}' takes {} argument{} but {} given", name, expected, plural, arguments.len()), warn: false, code: None });
@@ -269,7 +270,7 @@ impl Checker<'_> {
                 }
                 for parameter in parameters {
                     let line: u32 = self.current_line;
-                    self.push_local(&parameter.name, line, 0, LocalKind::Parameter, Some("function parameter"));
+                    self.push_local(parameter.name.trim_start_matches("..."), line, 0, LocalKind::Parameter, Some("function parameter"));
                 }
                 self.stmts(body);
                 self.pop_scope(mark);
@@ -438,8 +439,9 @@ impl Checker<'_> {
         let header: &str = self.source_lines.get(function.line as usize).copied().unwrap_or("");
         let after_paren: usize = header.chars().position(|character| character == '(').unwrap_or(0);
         for parameter in &function.params {
-            let col: u32 = word_column(header, &parameter.name, after_paren);
-            self.push_local(&parameter.name, function.line, col, LocalKind::Parameter, Some("function parameter"));
+            let parameter_name: &str = parameter.name.trim_start_matches("...");
+            let col: u32 = word_column(header, parameter_name, after_paren);
+            self.push_local(parameter_name, function.line, col, LocalKind::Parameter, Some("function parameter"));
             if is_abstract {
                 if let Some(local) = self.locals.last_mut() {
                     local.used = true;

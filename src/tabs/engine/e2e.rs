@@ -3,6 +3,8 @@ use crate::tabs::Shared;
 use egui_kittest::{kittest::{NodeT, Queryable}, Harness};
 use std::time::{Duration, Instant};
 
+mod lint;
+
 pub(super) struct App { pub eng: Engine, pub gpu: crate::gpu::Gpu, pub rs: egui_wgpu::RenderState, pub shared: Shared }
 type H<'a> = Harness<'a, App>;
 

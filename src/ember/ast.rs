@@ -60,6 +60,13 @@ pub struct Script { pub items: Vec<Item> }
 pub struct Diag { pub line: u32, pub col: u32, pub end: u32, pub msg: String, pub warn: bool, pub code: Option<super::warnings::Code> }
 impl Diag {
     pub fn err(line: u32, col: u32, msg: impl Into<String>) -> Diag { Diag { line, col, end: col + 1, msg: msg.into(), warn: false, code: None } }
+    pub fn code_name(&self) -> Option<String> {
+        if let Some(code) = self.code {
+            return Some(code.name().to_string());
+        }
+        let inner: &str = self.msg.trim_end().strip_suffix(')')?.rsplit_once(" (")?.1;
+        (inner.len() > 2 && inner.chars().all(|character| character.is_ascii_uppercase() || character == '_')).then(|| inner.to_string())
+    }
     pub fn display(&self) -> String { match self.code { Some(code) => format!("{} ({})", self.msg, code.name()), None => self.msg.clone() } }
     pub fn coded(code: super::warnings::Code, line: u32, col: u32, end: u32, msg: impl Into<String>) -> Diag { Diag { line, col, end, msg: msg.into(), warn: true, code: Some(code) } }
 }

@@ -11,19 +11,20 @@ index 87586c5..9e9f11d 100644
      common_linuxbsd += ["godot_linuxbsd.cpp"]
  else:
 diff --git a/platform/linuxbsd/godot_linuxbsd.cpp b/platform/linuxbsd/godot_linuxbsd.cpp
-index d96c940..55cffaf 100644
+index d96c940..5cfe1ef 100644
 --- a/platform/linuxbsd/godot_linuxbsd.cpp
 +++ b/platform/linuxbsd/godot_linuxbsd.cpp
-@@ -29,6 +29,8 @@
+@@ -29,6 +29,9 @@
  /**************************************************************************/
  
  #include "os_linuxbsd.h"
 +#include "kiln/display_server_kiln.h"
 +#include "kiln/kiln_host.h"
++#include "kiln/kiln_lint.h"
  
  #include "core/profiling/profiling.h"
  #include "main/main.h"
-@@ -38,6 +40,7 @@
+@@ -38,6 +41,7 @@
  #include <clocale>
  #include <cstdio>
  #include <cstdlib>
@@ -31,7 +32,7 @@ index d96c940..55cffaf 100644
  
  #if defined(ASAN_ENABLED)
  #include <sys/resource.h>
-@@ -104,11 +107,28 @@ int main(int argc, char *argv[]) {
+@@ -104,11 +108,28 @@ int main(int argc, char *argv[]) {
  	// We must override main when testing is enabled
  	TEST_MAIN_OVERRIDE
  
@@ -61,9 +62,12 @@ index d96c940..55cffaf 100644
  
  	if (err != OK) {
  		free(cwd);
-@@ -119,7 +139,11 @@ int main(int argc, char *argv[]) {
+@@ -118,8 +139,14 @@ int main(int argc, char *argv[]) {
+ 		return EXIT_FAILURE;
  	}
  
++	kiln_register_lint();
++
  	if (Main::start() == EXIT_SUCCESS) {
 -		os.run();
 +		if (kiln_shm) {

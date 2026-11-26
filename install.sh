@@ -4,6 +4,7 @@
 #   ./install.sh --kiln   Kiln: every creative module, no game engine (smaller)
 #   ./install.sh --split  engine + separately downloaded module files (Linux; see the comment below)
 #   ./install.sh --accessible  the all-in-one program with screen reader support (adds about 3.5 MB; names every control, see src/a11y.rs)
+#   KILN_VERIFY_LINT=1 ./install.sh   also checks the installed engine against Godot's own GDScript tests (needs a Godot source checkout, KILN_GODOT_SRC)
 set -eo pipefail
 SRC="$(cd "$(dirname "$0")" && pwd)"
 source "$HOME/.cargo/env" 2>/dev/null || true
@@ -61,4 +62,15 @@ Terminal=false
 Categories=Graphics;
 DESK
 update-desktop-database "$HOME/.local/share/applications" 2>/dev/null || true
+if [ -n "$KILN_VERIFY_LINT" ] && [ -f "$SHARE/engine/kiln-godot" ]; then
+  GODOT_SOURCE="${KILN_GODOT_SRC:-$HOME/Projects/kiln-godot-src}"
+  if [ -d "$GODOT_SOURCE/modules/gdscript/tests/scripts" ]; then
+    echo "Checking the installed engine against Godot's own GDScript tests..."
+    SUMMARY="$(KILN_GODOT="$SHARE/engine/kiln-godot" KILN_GODOT_SRC="$GODOT_SOURCE" python3 -I "$SRC/tools/engine_lint_conformance.py" "${TMPDIR:-/tmp}/kiln-lint-check" | tail -1)"
+    echo "$SUMMARY"
+    case "$SUMMARY" in *"differing: 0"*) ;; *) echo "WARNING: the engine's script checking differs from Godot's expected output."; exit 1 ;; esac
+  else
+    echo "Skipped the script check: no Godot source at $GODOT_SOURCE (set KILN_GODOT_SRC)."
+  fi
+fi
 echo "Installed. Run: kiln-native"
