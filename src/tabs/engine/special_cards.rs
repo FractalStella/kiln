@@ -120,7 +120,7 @@ impl Engine {
                     }
                 });
             }
-            theme::row(ui, |ui| {
+            ui.horizontal_wrapped(|ui| {
                 for (preset, label, tip) in ANCHOR_WIDE {
                     if theme::sbtn(ui, label).on_hover_text(tip).clicked() {
                         acts.push(Act::Call("anchors", json!([self.sel.clone(), preset]), Rk::Mut));

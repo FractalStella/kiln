@@ -1643,3 +1643,37 @@ fn e2e_many_open_scene_tabs_never_make_the_scene_view_wider_than_the_window() {
     assert!(pane.right() <= 1600.5 && img.right() <= 1600.5, "the scene view runs past the window: pane {pane:?} image {img:?}");
     assert!(img.width() >= pane.width() * 0.97 && img.height() >= pane.height() * 0.97, "the picture does not fill the view: pane {pane:?} image {img:?}");
 }
+
+#[test] #[ignore]
+fn e2e_middle_click_closes_scene_tabs() {
+    if !need_engine() { return; }
+    let mut h = app(); let proj = new_game(&mut h, "2D project", "MidClick");
+    for n in ["alpha", "beta", "gamma"] { std::fs::write(proj.join(format!("scenes/{n}.tscn")), "[gd_scene format=3]\n\n[node name=\"N\" type=\"Node2D\"]\n").unwrap(); }
+    station(&mut h, STAGE); wait_frames(&mut h, 2);
+    for n in ["alpha", "beta", "gamma"] { let res = format!("res://scenes/{n}.tscn"); h.state_mut().eng.open_scene(res.clone()); wait_for(&mut h, 10, |h| h.state().eng.scene.as_ref().is_some_and(|s| s.path == res)); }
+    h.run_steps(4); let before = h.state().eng.xf.tabs.len(); assert!(before >= 3, "tabs: {before}");
+    let r = h.get_by_label("beta.tscn").rect(); let c = r.center();
+    h.event(egui::Event::PointerMoved(c)); h.run_steps(2);
+    h.event(egui::Event::PointerButton { pos: c, button: egui::PointerButton::Middle, pressed: true, modifiers: Default::default() }); h.run_steps(1);
+    h.event(egui::Event::PointerButton { pos: c, button: egui::PointerButton::Middle, pressed: false, modifiers: Default::default() }); h.run_steps(3);
+    assert_eq!(h.state().eng.xf.tabs.len(), before - 1, "middle click did not close the tab");
+    assert!(!h.state().eng.xf.tabs.iter().any(|t| t.ends_with("beta.tscn")));
+}
+
+#[test] #[ignore]
+fn e2e_inspector_widgets_never_run_past_the_window_edge() {
+    if !need_engine() { return; }
+    let mut h = app(); let proj = new_game(&mut h, "2D project", "EdgeRows");
+    std::fs::write(proj.join("scenes/ui.tscn"), "[gd_scene format=3]\n\n[node name=\"Root\" type=\"Control\"]\nlayout_mode = 3\nanchors_preset = 15\nanchor_right = 1.0\nanchor_bottom = 1.0\noffset_right = 1886.0\noffset_bottom = 891.0\n\n[node name=\"Box\" type=\"Panel\" parent=\".\"]\nlayout_mode = 0\noffset_right = 123456.0\noffset_bottom = 99999.0\n").unwrap();
+    station(&mut h, STAGE); wait_frames(&mut h, 2);
+    h.state_mut().eng.open_scene("res://scenes/ui.tscn".into()); until(&mut h, 20, "scene", |h| h.state().eng.scene.as_ref().is_some_and(|s| s.path.ends_with("ui.tscn"))); wait_frames(&mut h, 2);
+    for sel in [".", "Box"] {
+        h.state_mut().eng.sel = sel.into(); wait_frames(&mut h, 2);
+        for (w, hh) in [(1280.0f32, 720.0f32), (1920.0, 1080.0), (2560.0, 1440.0)] {
+            h.set_size(egui::vec2(w, hh)); h.run_steps(5);
+            let mut bad: Vec<String> = vec![];
+            for n in h.root().children_recursive() { let role = n.accesskit_node().role(); if !matches!(role, egui::accesskit::Role::Button | egui::accesskit::Role::TextInput | egui::accesskit::Role::SpinButton | egui::accesskit::Role::CheckBox | egui::accesskit::Role::ComboBox) { continue; } let r = n.rect(); if r.top() < 100.0 { continue; } if r.right() > w - 2.0 || r.left() < 0.0 { bad.push(format!("{:?} {:?}", n.accesskit_node().label(), r)); } }
+            assert!(bad.is_empty(), "widgets past the window edge at {w} px with {sel} selected: {bad:?}");
+        }
+    }
+}

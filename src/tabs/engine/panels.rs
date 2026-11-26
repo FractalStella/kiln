@@ -58,7 +58,7 @@ pub(super) fn prop_edit(ui: &mut egui::Ui, it: &PropItem, salt: &str, resclasses
         27 | 28 | 29..=38 => { if let Some(t) = text_field(ui, id, &it.s, true) { out = Out::Set(t); } }
         4 | 21 => { let ml = it.t == 4 && it.h == 18; if let Some(t) = text_field(ui, id, &it.s, ml) { out = Out::Set(t); } }
         5 | 6 | 9 | 10 | 12 => {
-            if let Some((name, mut v)) = vec_parts(&it.s) { let int = name.ends_with('i'); let mut ch = false; theme::row(ui, |ui| { for (k, x) in v.iter_mut().enumerate() { ch |= theme::named(ui.add(egui::DragValue::new(x).speed(if int { 1.0 } else { 0.05 })), &format!("{label} {}", ["x", "y", "z", "w"].get(k).copied().unwrap_or(""))).changed(); } }); if ch { let parts: Vec<String> = v.iter().map(|x| if int { format!("{}", x.round() as i64) } else { format!("{x}") }).collect(); out = Out::Set(format!("{name}({})", parts.join(", "))); } }
+            if let Some((name, mut v)) = vec_parts(&it.s) { let int = name.ends_with('i'); let mut ch = false; theme::row(ui, |ui| { let count: f32 = v.len() as f32; let cell: f32 = ((ui.available_width() - 32.0 - (count - 1.0) * ui.spacing().item_spacing.x) / count).clamp(34.0, 92.0); for (k, x) in v.iter_mut().enumerate() { ch |= theme::named(ui.add_sized([cell, theme::ROW_H], egui::DragValue::new(x).speed(if int { 1.0 } else { 0.05 })), &format!("{label} {}", ["x", "y", "z", "w"].get(k).copied().unwrap_or(""))).changed(); } }); if ch { let parts: Vec<String> = v.iter().map(|x| if int { format!("{}", x.round() as i64) } else { format!("{x}") }).collect(); out = Out::Set(format!("{name}({})", parts.join(", "))); } }
             else if let Some(t) = text_field(ui, id, &it.s, false) { out = Out::Set(t); }
         }
         20 => {
