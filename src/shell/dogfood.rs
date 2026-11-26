@@ -433,23 +433,12 @@ fn e2e_no_text_overlaps_on_home_and_every_module() {
     assert!(report.is_empty(), "{} text overlaps", report.len());
 }
 
-#[test] #[ignore]
-fn screenshot_every_module() {
-    let Ok(dir) = std::env::var("KILN_SHOTS") else { return };
-    std::fs::create_dir_all(&dir).unwrap();
-    let mut r = rig(); let mut frame = eframe::Frame::_new_kittest();
-    let only = std::env::var("KILN_SHOT_TABS").ok();
-    let (w, h) = (1280u32, 760u32);
-    for i in 0..r.app.tabs.len() {
-        let id = r.app.tabs[i].id().to_string(); if only.as_ref().is_some_and(|o| !o.split(',').any(|x| x == id)) { continue; }
-        if r.app.tabs[i].placeholder() { let g = r.app.gpu.clone(); r.app.tabs[i] = make_tab(i, &g, &r.rs); }
-        if let Some(m) = suite::MODULES.iter().find(|m| m.tabs.contains(&id.as_str())) { r.app.switch_to(Some(m)); } r.app.cur = i;
-        { let g = r.app.gpu.clone(); let mut cx = TabCtx { gpu: &g, rs: &r.rs, shared: &mut r.app.shared, dt: 0.016 }; let t = &mut r.app.tabs[i]; let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| t.test_scenario(&mut cx))); }
+fn shoot_png(r: &mut Rig, frame: &mut eframe::Frame, w: u32, h: u32, dir: &str, id: &str) {
         let mut out = None;
         for f in 0..8 {
             let _ = tabs::take_notes(); r.app.toasts.clear();
             let input = egui::RawInput { screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(w as f32, h as f32))), time: Some(f as f64 * 0.033), ..Default::default() };
-            let result = r.ctx.run_ui(input, |ui| eframe::App::ui(&mut r.app, ui, &mut frame));
+            let result = r.ctx.run_ui(input, |ui| eframe::App::ui(&mut r.app, ui, frame));
             { let mut rend = r.rs.renderer.write(); for (tid, deltas) in &result.textures_delta.set { for d in deltas.iter() { rend.update_texture(&r.rs.device, &r.rs.queue, *tid, d); } } }
             out = Some(result);
         }
@@ -466,5 +455,21 @@ fn screenshot_every_module() {
         let data = slice.get_mapped_range().unwrap(); let mut px: Vec<u8> = Vec::with_capacity((w * h * 4) as usize);
         for y in 0..h { let row = &data[(y * stride) as usize..(y * stride + w * 4) as usize]; for c in row.chunks(4) { px.extend_from_slice(&[c[2], c[1], c[0], 255]); } }
         image::save_buffer(std::path::Path::new(&dir).join(format!("{id}.png")), &px, w, h, image::ExtendedColorType::Rgba8).unwrap();
+}
+
+#[test] #[ignore]
+fn screenshot_every_module() {
+    let Ok(dir) = std::env::var("KILN_SHOTS") else { return };
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut r = rig(); let mut frame = eframe::Frame::_new_kittest();
+    let only = std::env::var("KILN_SHOT_TABS").ok();
+    let (w, h) = std::env::var("KILN_SHOT_SIZE").ok().and_then(|v| v.split_once('x').and_then(|(a, b)| Some((a.parse::<u32>().ok()?, b.parse::<u32>().ok()?)))).unwrap_or((1280u32, 760u32));
+    if only.as_ref().is_some_and(|o| o.split(',').any(|x| x == "wall")) { r.app.prefs.wall = suite::MODULES.iter().filter(|m| suite::built(m.id)).map(|m| m.id.to_string()).collect(); r.app.switch_to(None); shoot_png(&mut r, &mut frame, w, h, &dir, "wall"); }
+    for i in 0..r.app.tabs.len() {
+        let id = r.app.tabs[i].id().to_string(); if only.as_ref().is_some_and(|o| !o.split(',').any(|x| x == id)) { continue; }
+        if r.app.tabs[i].placeholder() { let g = r.app.gpu.clone(); r.app.tabs[i] = make_tab(i, &g, &r.rs); }
+        if let Some(m) = suite::MODULES.iter().find(|m| m.tabs.contains(&id.as_str())) { r.app.switch_to(Some(m)); } r.app.cur = i;
+        { let g = r.app.gpu.clone(); let mut cx = TabCtx { gpu: &g, rs: &r.rs, shared: &mut r.app.shared, dt: 0.016 }; let t = &mut r.app.tabs[i]; let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| t.test_scenario(&mut cx))); }
+        shoot_png(&mut r, &mut frame, w, h, &dir, &id);
     }
 }
