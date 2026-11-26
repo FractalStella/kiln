@@ -97,7 +97,7 @@ pub fn kiln_mark(p: &Painter, c: Pos2, s: f32, heat: f32) {
     for i in 0..=14 { let t = std::f32::consts::PI * (1.0 - i as f32 / 14.0); arch.push(pos2(c.x + 14.0 * s * t.cos(), c.y - 3.0 * s - 14.0 * s * t.sin())); }
     arch.push(pos2(c.x + 14.0 * s, c.y + 15.0 * s));
     p.add(Shape::line(arch, Stroke::new(2.4 * s.max(0.7), BONE2)));
-    let h = 1.0 + heat * 0.22; let q = |x: f32, y: f32| pos2(c.x + x * s, c.y + 13.0 * s - (13.0 - y) * s * h);
+    let h = 1.0 + heat.clamp(0.0, 1.0) * 0.22; let q = |x: f32, y: f32| pos2(c.x + x * s, c.y + 13.0 * s - (13.0 - y) * s * h);
     p.add(Shape::convex_polygon(vec![q(0.0, -5.0), q(5.2, 5.0), q(2.6, 13.0), q(-2.6, 13.0), q(-5.2, 5.0)], EMBER, Stroke::NONE));
     p.add(Shape::convex_polygon(vec![q(0.0, 2.0), q(2.4, 7.5), q(0.0, 13.0), q(-2.4, 7.5)], EMBER_HI, Stroke::NONE));
 }
