@@ -425,7 +425,10 @@ func _api_classes(_a):
 			k = 1
 		out.append({"c": c, "k": k})
 	out.append({"c": "Node", "k": 0})
-	return {"classes": out}
+	var tree := [{"c": "Node", "p": "", "i": true}]
+	for c in ClassDB.get_inheriters_from_class("Node"):
+		tree.append({"c": str(c), "p": str(ClassDB.get_parent_class(c)), "i": ClassDB.can_instantiate(c)})
+	return {"classes": out, "tree": tree}
 
 func _rm(n: Node) -> Dictionary:
 	var parent := n.get_parent()

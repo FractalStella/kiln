@@ -1,6 +1,7 @@
 use super::kinds::{self, Group, Kind};
 use super::*;
-use eframe::egui::{vec2, Align2, Color32, FontId, Rect, RichText, Stroke, StrokeKind};
+use eframe::egui::{pos2, vec2, Align2, Color32, FontId, Rect, RichText, Stroke, StrokeKind};
+use std::collections::HashMap;
 
 pub(super) fn create(parent: &str, kind: &Kind) -> Act {
     Act::Call("add_kind", json!([parent, kind.class, kinds::node_name(kind), kinds::preset_json(kind)]), Rk::Mut)
@@ -49,55 +50,102 @@ fn card(ui: &mut egui::Ui, known: &Kind) -> bool {
     response.on_hover_text(known.blurb).clicked()
 }
 
-pub(super) fn window(ctx: &egui::Context, parent: &str, query: &mut String, classes: &[(String, i64)], acts: &mut Vec<Act>) -> bool {
-    let mut close: bool = false;
-    egui::Window::new("Add a node").collapsible(false).anchor(Align2::CENTER_CENTER, [0.0, 0.0]).default_width(600.0).show(ctx, |ui| {
-        let qr = ui.add(egui::TextEdit::singleline(query).hint_text("Search: light, button, sound, solid...").desired_width(f32::INFINITY));
-        theme::autofocus(&qr);
-        if theme::esc_pressed(ctx) { close = true; }
-        ui.label(RichText::new(format!("goes under {}", if parent == "." { "the root".to_string() } else { parent.to_string() })).color(theme::BONE3).size(11.5));
-        let matches: Vec<&'static Kind> = kinds::search(query);
-        egui::ScrollArea::vertical().max_height(430.0).show(ui, |ui| {
-            for (group, title, tip) in kinds::GROUPS {
-                let shown: Vec<&&Kind> = matches.iter().filter(|candidate| candidate.group == group).collect();
-                if shown.is_empty() {
-                    continue;
-                }
-                ui.add_space(6.0);
-                ui.horizontal(|ui| {
-                    ui.label(RichText::new(title).strong().color(theme::EMBER_HI));
-                    ui.label(RichText::new(tip).size(11.0).color(theme::BONE3));
-                });
-                ui.horizontal_wrapped(|ui| {
-                    ui.spacing_mut().item_spacing = vec2(8.0, 8.0);
-                    for known in shown {
-                        if card(ui, known) {
-                            acts.push(create(parent, known));
-                            close = true;
-                        }
-                    }
-                });
-            }
-            if matches.is_empty() {
-                crate::forge_ui::empty(ui, "plus", "No matching nodes", "See Every kind below.");
-            }
+const FAVOURITES: [&str; 12] = ["Node", "Node2D", "Sprite2D", "Camera2D", "CollisionShape2D", "Control", "Label", "Button", "Node3D", "MeshInstance3D", "Camera3D", "DirectionalLight3D"];
+
+fn chain(tree: &[(String, String, bool)], class: &str) -> Vec<String> {
+    let mut out: Vec<String> = vec![]; let mut cur: String = class.to_string();
+    while let Some(entry) = tree.iter().find(|e| e.0 == cur) { out.push(entry.0.clone()); if entry.1.is_empty() { break; } cur = entry.1.clone(); }
+    out.reverse(); out
+}
+
+fn create_class(parent: &str, class: &str) -> Act {
+    match kinds::KINDS.iter().find(|k| k.class == class && !k.preset.is_empty()) { Some(k) => create(parent, k), None => Act::Call("add", json!([parent, class, class]), Rk::Mut) }
+}
+
+fn class_row(ui: &mut egui::Ui, class: &str, instantiable: bool, depth: usize, has_kids: bool, open: bool, selected: bool) -> (egui::Response, bool) {
+    let (rect, response): (Rect, egui::Response) = ui.allocate_exact_size(vec2(ui.available_width(), 22.0), egui::Sense::click());
+    let painter: egui::Painter = ui.painter().clone();
+    if selected { painter.rect_filled(rect, 4.0, theme::EMBER_DIM); } else if response.hovered() { painter.rect_filled(rect, 4.0, theme::INK2); }
+    let x: f32 = rect.left() + 6.0 + depth as f32 * 16.0;
+    let mut arrow_hit: bool = false;
+    if has_kids {
+        let arrow: Rect = Rect::from_center_size(pos2(x + 6.0, rect.center().y), vec2(16.0, 16.0));
+        super::icons::paint(ui.ctx(), &painter, arrow, if open { "GuiTreeArrowDown" } else { "GuiTreeArrowRight" }, theme::BONE2);
+        arrow_hit = response.clicked() && response.interact_pointer_pos().is_some_and(|p| p.x < x + 16.0);
+    }
+    super::kind_glyphs::paint(&painter, pos2(x + 28.0, rect.center().y), kinds::glyph_of(class), if instantiable { kinds::family_color(kinds::family(class)) } else { theme::BONE3 });
+    let colour: Color32 = if selected { Color32::WHITE } else if instantiable { theme::BONE } else { theme::BONE3 };
+    theme::text_fit(&painter, pos2(x + 44.0, rect.center().y), Align2::LEFT_CENTER, class, FontId::proportional(12.5), colour, rect.right() - x - 52.0, false);
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, class));
+    (response, arrow_hit)
+}
+
+pub(super) fn window(ctx: &egui::Context, parent: &str, query: &mut String, selected: &mut String, tree: &[(String, String, bool)], recent: &[String], acts: &mut Vec<Act>) -> (bool, Option<String>) {
+    let mut close: bool = false; let mut created: Option<String> = None;
+    let open_id: egui::Id = egui::Id::new("create_node_open");
+    let mut open: std::collections::HashSet<String> = ctx.data_mut(|d| d.get_temp::<std::collections::HashSet<String>>(open_id)).unwrap_or_else(|| ["Node".to_string()].into_iter().collect());
+    let mut children: HashMap<&str, Vec<&(String, String, bool)>> = HashMap::new();
+    for entry in tree { if !entry.1.is_empty() { children.entry(entry.1.as_str()).or_default().push(entry); } }
+    for list in children.values_mut() { list.sort_by(|a, b| a.0.cmp(&b.0)); }
+    let info = |class: &str| tree.iter().find(|e| e.0 == class).map(|e| e.2).unwrap_or(true);
+    egui::Window::new("Create new node").collapsible(false).resizable(true).anchor(Align2::CENTER_CENTER, [0.0, 0.0]).default_size(vec2(780.0, 560.0)).show(ctx, |ui| {
+        ui.label(RichText::new(format!("Adds a node under {}", if parent == "." { "the root".to_string() } else { parent.to_string() })).color(theme::BONE3).size(11.5));
+        ui.add_space(4.0);
+        let height: f32 = (ui.available_height() - 150.0).max(220.0);
+        ui.horizontal_top(|ui| {
+            ui.allocate_ui_with_layout(vec2(190.0, height), egui::Layout::top_down(egui::Align::Min), |ui| {
+                ui.set_width(190.0);
+                theme::section(ui, "Recent");
+                if recent.is_empty() { ui.label(RichText::new("Nothing yet").size(11.5).color(theme::BONE3)); }
+                for class in recent.iter().take(8) { let (resp, _) = class_row(ui, class, true, 0, false, false, selected == class); if resp.clicked() { *selected = class.clone(); } if resp.double_clicked() { created = Some(class.clone()); } }
+                ui.add_space(8.0);
+                theme::section(ui, "Favorites");
+                for class in FAVOURITES { if !tree.iter().any(|e| e.0 == class) { continue; } let (resp, _) = class_row(ui, class, true, 0, false, false, selected == class); if resp.clicked() { *selected = class.to_string(); } if resp.double_clicked() { created = Some(class.to_string()); } }
+            });
             ui.add_space(8.0);
-            ui.collapsing("Every kind (advanced)", |ui| {
-                let needle: String = query.trim().to_lowercase();
-                ui.horizontal_wrapped(|ui| {
-                    for (class, _) in classes.iter().filter(|(class, _)| needle.is_empty() || class.to_lowercase().contains(&needle)) {
-                        if ui.selectable_label(false, kinds::pretty(class)).on_hover_text(class.as_str()).clicked() {
-                            acts.push(Act::Call("add", json!([parent, class, class]), Rk::Mut));
-                            close = true;
+            ui.vertical(|ui| {
+                let qr = ui.add(egui::TextEdit::singleline(query).hint_text("Search nodes: sprite, light, button, timer...").desired_width(f32::INFINITY));
+                theme::autofocus(&qr);
+                ui.add_space(4.0);
+                egui::ScrollArea::vertical().id_salt("create_node_tree").max_height(height - 30.0).auto_shrink([false, false]).show(ui, |ui| {
+                    let needle: String = query.trim().to_lowercase();
+                    if needle.is_empty() {
+                        fn walk(ui: &mut egui::Ui, class: &str, depth: usize, children: &HashMap<&str, Vec<&(String, String, bool)>>, open: &mut std::collections::HashSet<String>, selected: &mut String, created: &mut Option<String>, info: &dyn Fn(&str) -> bool) {
+                            let kids = children.get(class); let has: bool = kids.is_some_and(|k| !k.is_empty()); let is_open: bool = open.contains(class);
+                            let (resp, arrow) = class_row(ui, class, info(class), depth, has, is_open, selected == class);
+                            if arrow { if is_open { open.remove(class); } else { open.insert(class.to_string()); } } else if resp.clicked() { *selected = class.to_string(); }
+                            if resp.double_clicked() { if info(class) { *created = Some(class.to_string()); } else if has { if is_open { open.remove(class); } else { open.insert(class.to_string()); } } }
+                            if has && is_open { for kid in kids.into_iter().flatten() { walk(ui, &kid.0, depth + 1, children, open, selected, created, info); } }
                         }
+                        walk(ui, "Node", 0, &children, &mut open, selected, &mut created, &info);
+                    } else {
+                        let mut found: Vec<&(String, String, bool)> = tree.iter().filter(|e| e.2 && e.0.to_lowercase().contains(&needle)).collect();
+                        found.sort_by_key(|e| (!e.0.to_lowercase().starts_with(&needle), e.0.len(), e.0.clone()));
+                        if found.is_empty() { crate::forge_ui::empty(ui, "plus", "No matching nodes", "Try another word."); }
+                        for entry in found.into_iter().take(80) { let (resp, _) = class_row(ui, &entry.0, true, 0, false, false, *selected == entry.0); if resp.clicked() { *selected = entry.0.clone(); } if resp.double_clicked() { created = Some(entry.0.clone()); } }
                     }
                 });
             });
         });
-        ui.separator();
-        if ui.button("Cancel").clicked() {
-            close = true;
-        }
+        ui.add_space(6.0);
+        egui::Frame::NONE.fill(theme::INK1).stroke(Stroke::new(1.0, theme::INK3)).corner_radius(8.0).inner_margin(egui::Margin::same(10)).show(ui, |ui| {
+            ui.set_width(ui.available_width()); ui.set_min_height(70.0);
+            if selected.is_empty() { ui.label(RichText::new("Pick a node on the left or search. Double click to create it.").color(theme::BONE3).size(12.0)); }
+            else {
+                ui.label(RichText::new(selected.as_str()).size(15.0).strong().color(theme::BONE));
+                ui.label(RichText::new(format!("Inherits: {}", chain(tree, selected).join(" → "))).size(11.5).color(theme::BONE3));
+                if let Some(kind) = kinds::KINDS.iter().find(|k| k.class == selected.as_str()) { ui.label(RichText::new(kind.blurb).size(12.0).color(theme::BONE2)); }
+                if !info(selected) { ui.label(RichText::new("This is an abstract class. Pick one of the nodes under it.").size(12.0).color(theme::EMBER_HI)); }
+            }
+        });
+        ui.add_space(8.0);
+        ui.horizontal(|ui| {
+            let can: bool = !selected.is_empty() && info(selected);
+            if ui.add_enabled(can, egui::Button::new(RichText::new("Create").color(Color32::WHITE)).fill(theme::EMBER).min_size(vec2(96.0, 30.0))).clicked() || (can && theme::enter_ctx(ctx)) { created = Some(selected.clone()); }
+            if ui.add(egui::Button::new("Cancel").min_size(vec2(96.0, 30.0))).clicked() || theme::esc_pressed(ctx) { close = true; }
+        });
     });
-    close
+    if let Some(class) = &created { acts.push(create_class(parent, class)); close = true; }
+    ctx.data_mut(|d| d.insert_temp(open_id, open));
+    (close, created)
 }

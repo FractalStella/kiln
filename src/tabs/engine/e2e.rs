@@ -116,17 +116,12 @@ fn e2e_3d_project_plays() {
 }
 
 #[test] #[ignore]
-fn e2e_add_part_undo_and_save() {
+fn e2e_add_node_undo_and_save() {
     if !need_engine() { return; }
     let mut h = app(); let proj = new_game(&mut h, "2D project", "PartGame");
     station(&mut h, STAGE); wait_frames(&mut h, 3);
     let base = std::fs::read_to_string(proj.join("scenes/main.tscn")).unwrap(); let nodes0 = base.matches("[node ").count();
-    click(&mut h, "+ Node"); wait_frames(&mut h, 1);
-    let before = labels(&h); click(&mut h, "Flat"); wait_frames(&mut h, 1);
-    let menu = fresh(&h, &before); println!("FLAT submenu: {menu:?}");
-    assert!(!menu.is_empty(), "choosing a node category showed no kinds");
-    let before2 = labels(&h); click(&mut h, &menu[0]); wait_frames(&mut h, 2);
-    println!("after adding {:?}: new labels {:?}", menu[0], fresh(&h, &before2));
+    add_node_via_dialog(&mut h, "Sprite2D");
     menu_item(&mut h, "File", "Save"); wait_frames(&mut h, 3);
     let saved = std::fs::read_to_string(proj.join("scenes/main.tscn")).unwrap();
     assert!(saved.matches("[node ").count() > nodes0, "saving after adding a node left the scene unchanged:\n{saved}");
@@ -358,7 +353,7 @@ fn e2e_dump_inspector() {
     if std::env::var("KILN_E2E_DUMP").is_err() { return; }
     if !need_engine() { return; }
     let mut h = app(); new_game(&mut h, "2D project", "InspDump"); station(&mut h, STAGE); wait_frames(&mut h, 3);
-    click(&mut h, "+ Node"); wait_frames(&mut h, 1); click(&mut h, "Flat"); wait_frames(&mut h, 1); click(&mut h, "Sprite"); wait_frames(&mut h, 2);
+    add_node_via_dialog(&mut h, "Sprite2D");
     let tree: Vec<String> = labels(&h).into_iter().filter(|l| l.contains("Sprite")).collect(); println!("TREE sprite rows: {tree:?}");
     if let Some(row) = tree.first() { click(&mut h, row); wait_frames(&mut h, 3); }
     println!("INSPECTOR {:#?}", labels(&h));
@@ -464,7 +459,7 @@ fn e2e_edit_a_number_in_the_inspector_and_save() {
     if !need_engine() { return; }
     let mut h = app(); let proj = new_game(&mut h, "2D project", "InspEdit");
     station(&mut h, STAGE); wait_frames(&mut h, 3);
-    click(&mut h, "+ Node"); wait_frames(&mut h, 1); click(&mut h, "Flat"); wait_frames(&mut h, 1); click(&mut h, "Sprite"); wait_frames(&mut h, 2);
+    add_node_via_dialog(&mut h, "Sprite2D");
     click(&mut h, "Sprite (Sprite)"); wait_frames(&mut h, 3);
     println!("inspector controls: {:?}", labels(&h).into_iter().filter(|l| l.contains("position") || l.contains("rotation") || l.contains("scale")).collect::<Vec<_>>());
     click(&mut h, "position x"); h.run_steps(2);
@@ -1747,4 +1742,30 @@ fn e2e_home_lists_script_problems_and_opens_them() {
     assert!(shown, "Home does not list the script problem: {:?}", labels(&h));
     h.get_by_label_contains("broken.gd:").click(); h.run_steps(4); wait_frames(&mut h, 1);
     assert_eq!(h.state().eng.xf.station, forge::Station::Code, "clicking the problem did not open the Code station");
+}
+
+fn add_node_via_dialog(h: &mut H, class: &str) {
+    click(h, "+ Node"); wait_frames(h, 1);
+    if let Some(Dlg::AddNode { q, .. }) = &mut h.state_mut().eng.dlg { *q = class.to_string(); }
+    h.run_steps(3); click(h, class); h.run_steps(2); click(h, "Create"); wait_frames(h, 2);
+}
+
+#[test] #[ignore]
+fn e2e_create_node_dialog_searches_the_class_tree_and_creates_the_node() {
+    if !need_engine() { return; }
+    let mut h = app(); new_game(&mut h, "2D project", "CreateNode");
+    station(&mut h, STAGE); wait_frames(&mut h, 2);
+    until(&mut h, 30, "class tree", |h| !h.state().eng.xf.x.class_tree.is_empty());
+    station(&mut h, PLAY); wait_frames(&mut h, 1);
+    h.state_mut().eng.run(Act::Dlg(Dlg::AddNode { parent: ".".into(), q: String::new(), name: String::new() })); h.run_steps(4);
+    h.set_size(egui::vec2(1280.0, 720.0)); h.run_steps(4);
+    assert!(has(&h, "Node2D") && has(&h, "Control"), "the class tree is missing: {:?}", labels(&h));
+    h.get_by_label("Node2D").click(); h.run_steps(2);
+    for _ in 0..3 { if h.query_all_by_label("Sprite2D").count() > 0 { break; } h.run_steps(2); }
+    let before = h.state().eng.scene.as_ref().map(|s| s.tree.to_string().matches("\"c\"").count()).unwrap_or(0);
+    h.get_by_label("Sprite2D").click(); h.run_steps(2);
+    click(&mut h, "Create"); wait_frames(&mut h, 2);
+    let after = h.state().eng.scene.as_ref().map(|s| s.tree.to_string()).unwrap_or_default();
+    assert!(after.matches("\"c\"").count() > before && after.contains("Sprite2D"), "the node was not created: {after}");
+    assert_eq!(h.state().eng.xf.x.recent_nodes.first().map(String::as_str), Some("Sprite2D"));
 }

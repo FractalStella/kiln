@@ -93,7 +93,7 @@ impl Engine {
         self.dock_panel(ui, super::docking::Dock::Parts, |this, ui| {
             let h = ui.available_height();
             theme::row(ui, |ui| { theme::section(ui, "Nodes"); ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let add_parent: String = if this.sel.is_empty() { ".".into() } else { this.sel.clone() }; let scene3: bool = this.scene.as_ref().is_some_and(|s| s.is3d); let mut want_all: bool = false; ui.menu_button("+ Node", |ui| { want_all = super::add_part::menu(ui, &add_parent, scene3, acts); }).response.on_hover_text("Add a node under the selected one"); let scene_dir: PathBuf = this.project().unwrap_or_default(); ui.menu_button("+ Scene", |ui| super::library::new_scene_menu(ui, &scene_dir, acts)).response.on_hover_text("Make a new scene  Ctrl+N"); if want_all { acts.push(Act::Dlg(Dlg::AddNode { parent: add_parent, q: String::new(), name: String::new() })); }
+                let add_parent: String = if this.sel.is_empty() { ".".into() } else { this.sel.clone() }; let scene3: bool = this.scene.as_ref().is_some_and(|s| s.is3d); let mut want_all: bool = false; let _ = scene3; if ui.button("+ Node").on_hover_text("Add a node under the selected one  Ctrl+A").clicked() { want_all = true; } let scene_dir: PathBuf = this.project().unwrap_or_default(); ui.menu_button("+ Scene", |ui| super::library::new_scene_menu(ui, &scene_dir, acts)).response.on_hover_text("Make a new scene  Ctrl+N"); if want_all { acts.push(Act::Dlg(Dlg::AddNode { parent: add_parent, q: String::new(), name: String::new() })); }
             }); });
             ui.add(egui::TextEdit::singleline(&mut this.xf.filter).hint_text("Find a node (name or type)").desired_width(f32::INFINITY));
             egui::ScrollArea::vertical().id_salt("eng_tree").max_height(h).auto_shrink([false, false]).show(ui, |ui| { match &this.scene { Some(s) if !s.tree.is_null() => this.tree_row(ui, &s.tree, 0, 0, 1, acts), _ => { crate::forge_ui::empty(ui, "nodes", "No scene open", "Double-click a scene in the Library, or press + Scene to make one."); } } });
@@ -315,11 +315,12 @@ impl Engine {
         self.ops_frame(ctx, acts);
         self.parts_windows(ctx);
         let Some(proj) = self.project() else { return }; let mut close = false;
+        let node_tree: Vec<(String, String, bool)> = self.xf.x.class_tree.clone(); let node_recent: Vec<String> = self.xf.x.recent_nodes.clone(); let mut new_recent: Option<String> = None;
         let classes = self.classes.clone(); let sel_class = self.scene.as_ref().and_then(|s| find(&s.tree, &self.sel)).and_then(|n| n["c"].as_str()).unwrap_or("Node").to_string(); let mut settings_apply: Vec<(String, String)> = vec![]; let mut unsaved: Option<(String, u8)> = None; let mut rename_req: Option<(PathBuf, String, String, bool, Option<u32>)> = None; let mut goto_req: Option<u32> = None; let mut search_req: Option<String> = None;
         let anchor = egui::Align2::CENTER_CENTER; let enter: bool = theme::enter_ctx(ctx); let esc: bool = theme::esc_pressed(ctx) && self.dlg.is_some();
         match &mut self.dlg {
             None => {}
-            Some(Dlg::AddNode { parent, q, .. }) => { if super::add_part::window(ctx, parent, q, &classes, acts) { close = true; } }
+            Some(Dlg::AddNode { parent, q, name }) => { let (done, made) = super::add_part::window(ctx, parent, q, name, &node_tree, &node_recent, acts); if done { close = true; } if let Some(class) = made { new_recent = Some(class); } }
             Some(Dlg::FixErrors { count, first }) => { egui::Window::new("Fix errors first").collapsible(false).resizable(false).anchor(anchor, [0.0, 0.0]).show(ctx, |ui| { ui.set_width(380.0); ui.label(egui::RichText::new(format!("The game cannot run until the errors in your scripts are fixed.{}", if *count > 0 { "" } else { "" })).size(14.0).color(theme::BONE)); ui.add_space(4.0); ui.label(egui::RichText::new(first.clone()).monospace().size(11.5).color(theme::BONE2)); ui.add_space(8.0); theme::row(ui, |ui| { if theme::primary_button(ui, "", "Show problems", "Open the Problems panel").clicked() || enter { acts.push(Act::ShowProblems); close = true; } if ui.button("Close").clicked() || esc { close = true; } }); }); }
             Some(Dlg::ClearCache) => { egui::Window::new("Clear the project cache").collapsible(false).anchor(anchor, [0.0, 0.0]).show(ctx, |ui| { ui.label("Removes the imported copies of pictures, sounds and models and the script cache. They are rebuilt the next time the engine starts, which can take a while on a large project. Project files are not touched."); theme::row(ui, |ui| { if theme::primary_button(ui, "", "Clear it", "").clicked() || enter { acts.push(Act::ClearCache); close = true; } if ui.button("Cancel").clicked() { close = true; } }); }); }
             Some(Dlg::Instance { parent, q, list }) => { egui::Window::new("Place a scene").collapsible(false).anchor(anchor, [0.0, 0.0]).show(ctx, |ui| {
@@ -359,6 +360,7 @@ impl Engine {
         if let Some((p, old, new, project, local)) = rename_req { self.apply_rename(&p, &old, &new, project, local); }
         if let Some(l) = goto_req { if self.center > 0 { if let Some(f) = self.open_files.get_mut(self.center - 1) { f.goto = Some((l as usize, 0)); } } }
         if let Some(q) = search_req { let res = self.search_project(&q); if let Some(Dlg::FindFiles { results, .. }) = &mut self.dlg { *results = res; } }
+        if let Some(class) = new_recent { self.xf.x.recent_nodes.retain(|c| *c != class); self.xf.x.recent_nodes.insert(0, class); self.xf.x.recent_nodes.truncate(8); }
         if close { self.dlg = None; }
         let _ = sel_class;
     }
