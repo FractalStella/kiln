@@ -8,6 +8,9 @@ The user wants FULL coverage. Rule: whenever something is skipped, deferred, stu
 - [~] Engine audio in Play: the game process uses the same PulseAudio driver, device list and mix rate as plain Godot (checked 2026-11-25); never listened to by a person
 - [ ] Automated tests: Hub tabs draw-smoke, studio/hub/icon/crash unit tests exist (R8); still none for projects/* buttons, Engine panels with a live host, IDE editor typing
 
+## Known Godot messages (Output)
+- [~] 2026-11-26 Hidden by default with a settings toggle: built and unit-tested (filter, labelled lines, setting persistence, reset); never seen in the real Output panel or settings window with a mouse. Left out: only the exit-time leak family is recognised (resources, RIDs, ObjectDB); other noisy engine lines are not classified; no count of hidden lines is shown; the cause (audio playing at exit) is not fixed in the engine, only hidden
+
 ## R1 Projects (ProjMan port): left out
 - [~] 2026-11-26 Not cloned list (GitHub repos missing on this PC): built and unit-tested (matching, search, drawing every state), never run against the real GitHub API or used with a mouse. Left out: no project kind for remote repos (kind filters hide them), no archived/fork markers, repos cloned outside the projects folder under a different folder name show as not cloned, list capped at 1000 repos, no clone into a folder other than the projects folder
 - [x] 2026-11-23 Merge / rebase / conflict UI (Git tools > Merge; pull now merges and reports conflicts) [untested by hand]

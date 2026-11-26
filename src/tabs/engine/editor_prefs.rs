@@ -27,6 +27,7 @@ pub struct EditorPrefs {
     pub new_file_dir: String,
     pub tooltip_delay: f32,
     pub confirm_discard: bool,
+    pub show_known_godot_messages: bool,
 }
 
 impl Default for EditorPrefs {
@@ -53,6 +54,7 @@ impl Default for EditorPrefs {
             new_file_dir: String::new(),
             tooltip_delay: 0.35,
             confirm_discard: true,
+            show_known_godot_messages: false,
         }
     }
 }
@@ -93,10 +95,11 @@ fn prefs_file() -> Option<PathBuf> {
     crate::shell::data_dir(false).map(|dir| dir.join("editor_prefs.json"))
 }
 
-const CATS: [&str; 6] = ["Interface", "Text editor", "2D and 3D", "File system", "Autosave", "Shortcuts"];
+const CATS: [&str; 7] = ["Interface", "Text editor", "2D and 3D", "File system", "Autosave", "Output", "Shortcuts"];
+const SHORTCUTS_CATEGORY: usize = 6;
 const ACCENTS: [(&str, Color32); 4] = [("Ember", Color32::from_rgb(214, 106, 48)), ("Moss", Color32::from_rgb(110, 160, 84)), ("Sky", Color32::from_rgb(86, 148, 214)), ("Violet", Color32::from_rgb(150, 110, 210))];
 
-const ITEMS: [(usize, &str, &str, &str); 21] = [
+const ITEMS: [(usize, &str, &str, &str); 22] = [
     (0, "ui_scale", "Interface scale", "Makes every panel bigger or smaller"),
     (0, "compact", "Compact density", "Tighter spacing between controls"),
     (0, "accent", "Accent colour", "Selection and highlight colour"),
@@ -118,6 +121,7 @@ const ITEMS: [(usize, &str, &str, &str); 21] = [
     (3, "confirm_discard", "Ask before discarding changes", "Off saves the scene first instead of asking"),
     (3, "new_file_dir", "New file folder", "Where new files go, relative to the project (blank for assets)"),
     (4, "autosave_minutes", "Autosave scene every (minutes)", "0 turns it off; saves only a changed scene"),
+    (5, "show_known_godot_messages", "Show known Godot messages", "Harmless notices the engine prints when a game closes, such as a report of audio still playing. Hidden by default"),
 ];
 
 pub(super) fn reset_item(prefs: &mut EditorPrefs, defaults: &EditorPrefs, id: &str) {
@@ -143,6 +147,7 @@ pub(super) fn reset_item(prefs: &mut EditorPrefs, defaults: &EditorPrefs, id: &s
         "confirm_discard" => prefs.confirm_discard = defaults.confirm_discard,
         "new_file_dir" => prefs.new_file_dir = defaults.new_file_dir.clone(),
         "autosave_minutes" => prefs.autosave_minutes = defaults.autosave_minutes,
+        "show_known_godot_messages" => prefs.show_known_godot_messages = defaults.show_known_godot_messages,
         _ => {}
     }
 }
@@ -179,6 +184,7 @@ fn control(prefs: &mut EditorPrefs, ui: &mut egui::Ui, id: &str) {
         "show_hidden" => drop(ui.checkbox(&mut prefs.show_hidden, "")),
         "new_file_dir" => drop(ui.add(egui::TextEdit::singleline(&mut prefs.new_file_dir).desired_width(220.0))),
         "autosave_minutes" => drop(ui.add(egui::DragValue::new(&mut prefs.autosave_minutes).range(0..=240))),
+        "show_known_godot_messages" => drop(ui.checkbox(&mut prefs.show_known_godot_messages, "")),
         _ => {}
     }
 }
@@ -474,7 +480,7 @@ impl Engine {
                             }
                         }
                     });
-                    if query.is_empty() && cat != 5 && theme::sbtn(ui, "Reset this page to defaults").clicked() {
+                    if query.is_empty() && cat != SHORTCUTS_CATEGORY && theme::sbtn(ui, "Reset this page to defaults").clicked() {
                         let defaults: EditorPrefs = EditorPrefs::default();
                         for (item_cat, id, _, _) in ITEMS {
                             if item_cat == cat {
@@ -482,7 +488,7 @@ impl Engine {
                             }
                         }
                     }
-                    if (query.is_empty() && cat == 5) || (!query.is_empty() && ("shortcuts keys keyboard navigation".contains(&query) || shown == 0)) {
+                    if (query.is_empty() && cat == SHORTCUTS_CATEGORY) || (!query.is_empty() && ("shortcuts keys keyboard navigation".contains(&query) || shown == 0)) {
                         crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Keys and mouse navigation live in the stage settings.");
                         theme::grid("ep_keys").show(ui, |ui| {
                             for (action, label, _) in super::settings::ACTIONS {
@@ -750,15 +756,17 @@ mod tests {
         for (cat, _, _, _) in ITEMS {
             assert!(cat < CATS.len());
         }
-        for cat in 0..5 {
+        for cat in 0..SHORTCUTS_CATEGORY {
             assert!(ITEMS.iter().any(|item| item.0 == cat), "category {} has no settings", CATS[cat]);
         }
+        assert_eq!(CATS[SHORTCUTS_CATEGORY], "Shortcuts");
+        assert_eq!(CATS.len(), SHORTCUTS_CATEGORY + 1);
     }
 
     #[test]
     fn every_setting_can_be_reset_and_new_ones_persist() {
         let defaults: EditorPrefs = EditorPrefs::default();
-        let mut prefs: EditorPrefs = EditorPrefs { ui_scale: 2.0, compact: true, accent: 2, tooltip_delay: 1.5, code_font: 20.0, tab_size: 2, line_numbers: false, minimap: true, auto_indent: false, trim_whitespace: true, autosave_minutes: 9, external_editor: "x".into(), grid_size: 4.0, snap_step: 3.0, look_sensitivity: 2.0, invert_x: true, invert_y: true, freelook_keys: 1, show_hidden: true, new_file_dir: "a".into(), confirm_discard: false };
+        let mut prefs: EditorPrefs = EditorPrefs { ui_scale: 2.0, compact: true, accent: 2, tooltip_delay: 1.5, code_font: 20.0, tab_size: 2, line_numbers: false, minimap: true, auto_indent: false, trim_whitespace: true, autosave_minutes: 9, external_editor: "x".into(), grid_size: 4.0, snap_step: 3.0, look_sensitivity: 2.0, invert_x: true, invert_y: true, freelook_keys: 1, show_hidden: true, new_file_dir: "a".into(), confirm_discard: false, show_known_godot_messages: true };
         for (_, id, _, _) in ITEMS {
             reset_item(&mut prefs, &defaults, id);
         }
@@ -769,6 +777,24 @@ mod tests {
         let back: EditorPrefs = EditorPrefs::load_from(&file);
         assert_eq!((back.tooltip_delay, back.confirm_discard), (1.2, false));
         assert_eq!(EditorPrefs { tooltip_delay: 99.0, ..EditorPrefs::default() }.clamped().tooltip_delay, 3.0);
+    }
+
+    #[test]
+    fn known_godot_messages_are_hidden_by_default_and_the_choice_persists() {
+        assert!(!EditorPrefs::default().show_known_godot_messages);
+        let dir: PathBuf = temp("known-messages");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("old.json"), "{\"tab_size\": 2}").unwrap();
+        assert!(!EditorPrefs::load_from(&dir.join("old.json")).show_known_godot_messages);
+        let file: PathBuf = dir.join("p.json");
+        EditorPrefs { show_known_godot_messages: true, ..EditorPrefs::default() }.save_to(&file);
+        assert!(EditorPrefs::load_from(&file).show_known_godot_messages);
+        let mut prefs: EditorPrefs = EditorPrefs { show_known_godot_messages: true, ..EditorPrefs::default() };
+        reset_item(&mut prefs, &EditorPrefs::default(), "show_known_godot_messages");
+        assert!(!prefs.show_known_godot_messages);
+        let row: Option<&(usize, &str, &str, &str)> = ITEMS.iter().find(|item| item.1 == "show_known_godot_messages");
+        assert_eq!(row.map(|item| CATS[item.0]), Some("Output"));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

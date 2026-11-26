@@ -300,7 +300,7 @@ impl Engine {
                     if let Some(i) = sel_frame { acts.push(Act::Call("noop", Value::Null, Rk::Quiet)); if let Some(pp) = &mut this.paused { pp.frame_sel = i; } if let Some(f) = p.frames.get(i) { let (file, line) = (f.0.clone(), f.1); this.pending_locate = Some((file, line)); } if let Some(d) = &this.dbg { d.send("get_stack_frame_vars", vec![super::dbg::Var::Int(i as i64)]); } }
                 }
                 Bottom::Debug => {
-                    let errs: Vec<String> = this.host.as_ref().and_then(|h| h.log.lock().ok().map(|l| l.iter().filter(|x| x.contains("ERROR") || x.contains("WARNING")).rev().take(80).cloned().collect())).unwrap_or_default();
+                    let errs: Vec<String> = this.visible_log().into_iter().filter(|x| x.contains("ERROR") || x.contains("WARNING")).rev().take(80).collect();
                     ui.columns(2, |cols| {
                         if this.playing { cols[0].label(egui::RichText::new("Running game").color(theme::BONE3)); } else { crate::forge_ui::empty(&mut cols[0], "play", "The game is not running", "Press Play to look at its nodes and values while it runs."); }
                         egui::ScrollArea::vertical().id_salt("eng_rtree").auto_shrink([false, false]).show(&mut cols[0], |ui| { if !this.remote.is_null() { let rt = this.remote.clone(); this.remote_row(ui, &rt, 0); } else { for e in &errs { ui.label(egui::RichText::new(e).monospace().size(11.0).color(Color32::from_rgb(230, 130, 100))); } } });

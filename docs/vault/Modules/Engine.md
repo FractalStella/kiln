@@ -11,6 +11,7 @@ Godot runs in EDIT mode: the opened scene is instantiated under `KilnView` with 
 - Scene tree (src/tabs/engine/panels.rs): add/instance/rename/duplicate/delete/reorder, drag to reparent, visibility eye, context menu, script badge.
 - Inspector: every property by type (bool, enum, range, vectors, colour, strings, resources with drill-down and New), filter, Node tab (groups, signals + persistent connections).
 - Viewport (view.rs): 2D (pan/zoom, select, move gizmo, selection box) and 3D (orbit/pan/dolly, axis move gizmo, picking). Undo/redo with coalescing, Save, unsaved prompt.
+- Output hides Godot's exit-time leak reports by default (`known_messages.rs`); Editor settings > Output > Show known Godot messages turns them on. Use `Engine::visible_log` for any new reader of the engine log, see Brain/Gotchas.md.
 - Files dock (create scene/script/folder, rename, delete, add scene/sprite to the scene, Import = headless `--import`), script/shader text editor tabs (Ctrl+S, attach to node), Output, Animation (AnimationPlayer timelines, seek/play, insert keys), Debugger (running game's node tree + properties, errors), Project settings window.
 - API: Kiln sends `api <len>\n<method>\n<json>` to the host, which calls `api()` on the host script (assets/engine/kiln_host.gd, `_api_<method>` functions). Edits use real Godot objects; scenes are saved with PackedScene.
 - Play / Play scene run a fresh copy in a second viewport `KilnPlay` (capture switches); Esc stops.

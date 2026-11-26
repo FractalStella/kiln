@@ -80,7 +80,7 @@ fn collapse_groups(groups: Vec<Vec<String>>) -> Vec<(Vec<String>, usize)> {
 
 impl Engine {
     pub(super) fn output_panel(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
-        let all: Vec<String> = self.host.as_ref().and_then(|host| host.log.lock().ok().map(|log| log.iter().rev().take(600).rev().cloned().collect())).unwrap_or_default();
+        let all: Vec<String> = self.visible_log();
         let groups: Vec<Vec<String>> = group(&all);
         let mut counts: [usize; 3] = [0, 0, 0];
         for g in &groups {

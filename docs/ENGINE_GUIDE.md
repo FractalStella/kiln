@@ -49,5 +49,6 @@ The **Budget** card at the top of the Build station shows what the game weighs b
 
 ## If something is wrong
 - Game pane says "No picture from the game yet": the engine program is older than Kiln (run `./install.sh`) or the scene failed (see Output).
+- A game that played audio when it closed can make the engine report resources still in use. This is a harmless Godot shutdown notice, hidden by default; Editor settings > Output > Show known Godot messages lists it.
 - A game printed errors: Output tab; the E2E suite fails on any engine error line for the sample games.
 - Run the suite yourself: `tools/e2e.sh` (about 3 minutes, needs the installed engine or `KILN_GODOT=...`).
