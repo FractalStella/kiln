@@ -17,6 +17,8 @@ var size := Vector2i(1280, 720)
 var game_px := Vector2i(0, 0)
 var show_grid: bool = true
 var show_gizmos: bool = true
+var move_mode: int = 1
+var frame_ms: float = 8.0
 var lines_dirty: bool = true
 var lines_at: int = 0
 var ortho: bool = false
@@ -1876,6 +1878,8 @@ func _api_view3(a):
 		show_grid = bool(d["grid"])
 	if d.has("gizmos"):
 		show_gizmos = bool(d["gizmos"])
+	if d.has("move_mode"):
+		move_mode = int(d["move_mode"])
 	if d.has("env") and cam3 != null:
 		scene_env = bool(d["env"])
 		cam3.environment = null if scene_env else env_default
@@ -2129,7 +2133,14 @@ func _process(_delta: float) -> bool:
 	if loading:
 		_poll_load()
 	if view != null:
-		var want_scale: float = 0.6 if (Time.get_ticks_msec() - cam_tick) < 220 else 1.0
+		frame_ms = frame_ms * 0.9 + _delta * 1000.0 * 0.1
+		var lowered: float = 1.0
+		if (Time.get_ticks_msec() - cam_tick) < 220:
+			if move_mode == 0:
+				lowered = 0.6
+			elif move_mode == 1 and frame_ms > 18.0:
+				lowered = 0.75
+		var want_scale: float = lowered
 		if absf(view.scaling_3d_scale - want_scale) > 0.01:
 			view.scaling_3d_scale = want_scale
 	if pause_after:

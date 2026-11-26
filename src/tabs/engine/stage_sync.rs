@@ -53,6 +53,8 @@ impl Engine {
             let down: Vec<f32> = self.xf.nav.guides.iter().filter(|guide| !guide.vertical).map(|guide| guide.at).collect();
             self.call("snap", json!([{"gx": across, "gy": down}]), Rk::Quiet);
         }
+        let move_mode: u8 = crate::wallpaper::config().view_quality;
+        if self.xf.x.move_mode_sent != Some(move_mode) { self.xf.x.move_mode_sent = Some(move_mode); self.call("view3", json!([{"move_mode": move_mode}]), Rk::Quiet); }
         let wanted: nav::HostView = self.xf.nav.wanted();
         if self.xf.nav.sent.as_ref() != Some(&wanted) {
             let args: Value = json!([{

@@ -20,7 +20,7 @@ impl Tab for Customize {
             });
             f::slab(ui, "Speed", "How sharp the scene views are", "gauge", |ui| {
                 ui.label(RichText::new("Scene view").font(egui::FontId::new(12.5, theme::medium())).color(theme::BONE2));
-                theme::segmented(ui, &mut cfg.view_quality, &[(0u8, "Fast", "Fewest pixels: best on slow computers"), (1u8, "Balanced", "A good mix"), (2u8, "Sharp", "Every pixel of the pane")]);
+                theme::segmented(ui, &mut cfg.view_quality, &[(0u8, "Fast", "Fewest pixels and softer while you move: best on slow computers"), (1u8, "Balanced", "Full detail, softer only while moving if your computer cannot keep up"), (2u8, "Sharp", "Every pixel, always, even while moving")]);
             });
             f::slab(ui, "Kiln look", "Size and effects", "flame", |ui| {
                 f::toggle(ui, &mut cfg.heat, "Heat lines and embers", "The moving glow in the background of Kiln.");
