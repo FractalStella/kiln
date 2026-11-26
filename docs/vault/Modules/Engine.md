@@ -74,3 +74,6 @@ Host changes of the same night: READY 2 protocol version, input via `Input.parse
 - `docking.rs`: `Side`, `Zone`, `zone_at`, `Layout.*_side`, `dock_grip` (drag handle, right-click menu), `dock_overlay` (drop zones), `drop_dock`; the layout menu has side buttons. State in `Extras`: `dock_drag`, `dock_area`, `float_at`.
 - Tests: `e2e_library_shows_folders_moves_files_and_never_overlaps_text`, `e2e_docks_can_be_dragged_to_any_side_or_floated_and_never_overlap_text`, `folder_colours_and_icons_are_saved_in_the_project_and_come_back`, `shell::dogfood::e2e_no_text_overlaps_on_home_and_every_module`.
 
+
+## Engine download (2026-11-26)
+`src/tabs/engine/engine_dl.rs`: when `<data>/engine/kiln-godot(.exe)` is missing, the Engine tab shows a page that looks up the newest non-draft release of FractalStella/kiln-releases having the asset `kiln-engine-linux-x86_64.tar.gz`, shows its size, downloads it with progress, checks the sha256 digest GitHub reports, unpacks only flat files into `engine/` (path tricks are skipped, the engine must be in the archive) and sets the executable bit. `KILN_ENGINE_RELEASES_URL` points the lookup elsewhere (the unit test serves a local release page). Windows and macOS show "not built for this computer yet" because the display server patch (engine-patch/) is Linux-only. Make the asset with `tools/package_engine.sh`.
