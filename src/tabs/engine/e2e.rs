@@ -1161,6 +1161,7 @@ fn e2e_scene_view_keeps_up_while_flying_around_a_3d_scene() {
     let start = Instant::now(); let mut samples: Vec<u32> = vec![];
     for step in 0..300 { nav::orbit(&mut h.state_mut().eng.cam3, 8.0, if step % 2 == 0 { 2.0 } else { -2.0 }); h.state_mut().eng.send_cams(); h.run_steps(1); std::thread::sleep(Duration::from_millis(8)); if step >= 100 && step % 10 == 0 { samples.push(h.state().eng.fps.2 as u32); } }
     let secs = start.elapsed().as_secs_f32(); samples.sort(); let fps = samples.get(samples.len() / 2).copied().unwrap_or(0) as f32;
+    println!("VIEWGEOM frame={:?} rects={:?} pane_want={:?} sent={:?}", h.state().eng.frame_size, h.state().eng.xf.x.view_rects, h.state().eng.want, h.state().eng.sent_size);
     if std::env::var("KILN_ORBIT_NOGIZMOS").is_ok() { h.state_mut().eng.xf.nav.gizmos = false; h.run_steps(5); }
     { h.state_mut().eng.xf.stats = true; for _ in 0..30 { nav::orbit(&mut h.state_mut().eng.cam3, 8.0, 2.0); h.state_mut().eng.send_cams(); h.run_steps(1); std::thread::sleep(Duration::from_millis(30)); } println!("STATS {}", h.state().eng.xf.stats_val); }
     println!("SCENE VIEW while orbiting: {fps:.1} fps over {secs:.1}s, camera latency {:.0} ms", h.state().eng.xf.x.latency_ms);
@@ -1628,4 +1629,17 @@ fn e2e_play_and_stop_many_times_leaves_no_engine_processes_behind() {
     let (k, r1) = (kids(), rss()); println!("CYCLES children={k} rss {r0} -> {r1} kB");
     assert!(k <= 1, "engine processes were left behind: {k}");
     assert!(r1 < r0 + 150_000, "memory grew by {} kB over 8 runs", r1 - r0);
+}
+
+#[test] #[ignore]
+fn e2e_many_open_scene_tabs_never_make_the_scene_view_wider_than_the_window() {
+    if !need_engine() { return; }
+    let mut h = app(); h.set_size(egui::vec2(1600.0, 900.0)); let proj = new_game(&mut h, "2D project", "ManyTabs");
+    for i in 0..30 { std::fs::write(proj.join(format!("scenes/a_long_scene_name_{i}.tscn")), "[gd_scene format=3]\n\n[node name=\"N\" type=\"Node2D\"]\n").unwrap(); }
+    station(&mut h, STAGE); wait_frames(&mut h, 2);
+    for i in 0..30 { let res = format!("res://scenes/a_long_scene_name_{i}.tscn"); h.state_mut().eng.open_scene(res.clone()); wait_for(&mut h, 10, |h| h.state().eng.scene.as_ref().is_some_and(|s| s.path == res)); }
+    wait_frames(&mut h, 2); h.run_steps(4);
+    let (pane, img) = h.state().eng.xf.x.view_rects;
+    assert!(pane.right() <= 1600.5 && img.right() <= 1600.5, "the scene view runs past the window: pane {pane:?} image {img:?}");
+    assert!(img.width() >= pane.width() * 0.97 && img.height() >= pane.height() * 0.97, "the picture does not fill the view: pane {pane:?} image {img:?}");
 }
