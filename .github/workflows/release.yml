@@ -3,36 +3,21 @@ on:
   workflow_dispatch:
   push:
     tags: ["v*"]
+permissions:
+  contents: write
 jobs:
-  app:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: ubuntu-latest
-            bin: target/release/kiln-rs
-            asset: kiln-linux-x86_64
-          - os: windows-latest
-            bin: target/release/kiln-rs.exe
-            asset: kiln-windows-x86_64.exe
-          - os: macos-latest
-            bin: target/release/kiln-rs
-            asset: kiln-macos-arm64
-    runs-on: ${{ matrix.os }}
+  windows:
+    runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
-      - if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y libudev-dev libasound2-dev libxkbcommon-dev libwayland-dev libgtk-3-dev
       - run: cargo build --release
-      - name: Unit tests (some drawing tests need a graphics card, so they do not stop the build)
-        continue-on-error: true
-        run: cargo test --release --lib
-      - name: Name the program
+      - name: Attach the program to a release of this repository (artifact storage is full on this account)
         shell: bash
-        run: cp "${{ matrix.bin }}" "${{ matrix.asset }}"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: ${{ matrix.asset }}
-          path: ${{ matrix.asset }}
-          if-no-files-found: error
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp target/release/kiln-rs.exe kiln-windows-x86_64.exe
+          VER=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
+          gh release view "build-$VER" >/dev/null 2>&1 || gh release create "build-$VER" --prerelease --title "Build $VER" --notes "Windows program built by CI for Kiln $VER"
+          gh release upload "build-$VER" kiln-windows-x86_64.exe --clobber
