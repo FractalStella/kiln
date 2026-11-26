@@ -23,6 +23,7 @@ impl Engine {
     pub(super) fn asset_has_editor(path: &Path) -> bool { editor_for(path).is_some() }
 
     pub(super) fn open_asset(&mut self, path: PathBuf) -> bool {
+        if crate::suite::MODULES.iter().any(|m| !m.ext.is_empty() && path.extension().and_then(|e| e.to_str()).is_some_and(|e| e.eq_ignore_ascii_case(m.ext))) { crate::tabs::request_open_file(&path); return true; }
         let Some((title, tab_id, _)) = editor_for(&path) else { notify(Level::Info, "Kiln has no editor for this kind of file"); return false };
         if let Some(i) = self.emb.iter().position(|e| e.path == path) { self.center = 1 + self.open_files.len() + i; return true; }
         let Some(host) = self.emb_host.as_mut() else { notify(Level::Warn, "The editors are not ready yet: try again in a moment"); return false };

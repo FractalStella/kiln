@@ -1788,3 +1788,15 @@ fn e2e_godot_editor_shortcuts_work() {
     assert_eq!(h.state().eng.xf.tabs.len(), before - 1, "Ctrl+W did not close the scene tab");
     key(&mut h, egui::Key::T, ctrl_shift); wait_frames(&mut h, 1); assert_eq!(h.state().eng.xf.tabs.len(), before, "Ctrl+Shift+T did not bring the tab back");
 }
+
+#[test] #[ignore]
+fn e2e_module_documents_open_in_their_own_module_tab_not_inside_the_engine() {
+    if !need_engine() { return; }
+    let mut h = app(); let proj = new_game(&mut h, "2D project", "ModDoc");
+    let doc = proj.join("hero.krig"); std::fs::write(&doc, b"not really a rig").unwrap();
+    while crate::tabs::take_open_file().is_some() {}
+    station(&mut h, STAGE); wait_frames(&mut h, 2);
+    assert!(h.state_mut().eng.open_asset(doc.clone()));
+    assert_eq!(crate::tabs::take_open_file().as_deref(), Some(doc.as_path()), "the file was not handed to the shell");
+    assert!(h.state().eng.emb.is_empty(), "the document opened inside the Engine");
+}
