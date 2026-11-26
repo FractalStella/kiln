@@ -2,6 +2,7 @@ use crate::{tabs::{fd, notify, Level, Tab, TabCtx}, theme};
 use eframe::egui::{self, Color32};
 use serde_json::{json, Value};
 use std::{collections::{HashMap, HashSet}, path::{Path, PathBuf}, sync::mpsc, time::{Duration, Instant}};
+mod history;
 mod dbg;
 pub mod host;
 mod hub;
@@ -99,7 +100,7 @@ pub(super) struct OpenFile { pub path: PathBuf, pub text: String, pub saved: Str
 #[derive(Clone, Copy, PartialEq)] enum Bottom { Library, States, Profiler, Output, Problems, Anim, Tiles, Frames, Audio, Debug, Git }
 #[derive(Clone, Copy, PartialEq)] enum InspTab { Props, Node }
 enum Dlg { ClearCache, AddNode { parent: String, q: String, name: String }, Instance { parent: String, q: String, list: Vec<String> }, NewScene { dir: PathBuf, name: String, root: usize }, NewScript { dir: PathBuf, name: String, attach: Option<(String, String)>, kind: u8, template: u8 }, NewFolder { dir: PathBuf, name: String }, RenameFile { path: PathBuf, name: String }, DeleteFile(PathBuf), Unsaved(String), Settings(Vec<(String, String)>), Refs(String, Vec<(PathBuf, u32, u32, String)>), Rename { path: PathBuf, old: String, new: String, project: bool, local_line: Option<u32> }, GotoLine(String), FindFiles { q: String, results: Vec<(PathBuf, u32, String)> } }
-enum Act { Part(parts_ui::PartCmd), Restart, ProjectPage(projset::Sub), CloseFile(PathBuf), MoveFile(String, String), EditAsset(PathBuf), Multi(String), Select(String), Call(&'static str, Value, Rk), OpenScene(String), SetMainScene(String), OpenFile(PathBuf), Toggle(String), StartRename(String), Reparent(String, String), SetProp(String, String), PushSub(String), PopSub(usize), Dlg(Dlg), RefreshFiles, Reimport, ToggleDir(PathBuf), FileSel(PathBuf), EndRename, Debug(&'static str), OpenAt(PathBuf, u32, u32), CheckProject, PlayPath(String), ClearCache, TogglePolyEdit, NewScript(Option<(String, String)>), FindUses(String), NewVariant(PathBuf), Ops(scene_ops::Cmd), ReplaceInFiles { picks: Vec<(PathBuf, u32)>, q: String, repl: String } }
+enum Act { UndoAny, RedoAny, RenameFile(PathBuf, PathBuf), DeleteFile(PathBuf), Created(Vec<PathBuf>), Part(parts_ui::PartCmd), Restart, ProjectPage(projset::Sub), CloseFile(PathBuf), MoveFile(String, String), EditAsset(PathBuf), Multi(String), Select(String), Call(&'static str, Value, Rk), OpenScene(String), SetMainScene(String), OpenFile(PathBuf), Toggle(String), StartRename(String), Reparent(String, String), SetProp(String, String), PushSub(String), PopSub(usize), Dlg(Dlg), RefreshFiles, Reimport, ToggleDir(PathBuf), FileSel(PathBuf), EndRename, Debug(&'static str), OpenAt(PathBuf, u32, u32), CheckProject, PlayPath(String), ClearCache, TogglePolyEdit, NewScript(Option<(String, String)>), FindUses(String), NewVariant(PathBuf), Ops(scene_ops::Cmd), ReplaceInFiles { picks: Vec<(PathBuf, u32)>, q: String, repl: String } }
 
 const SETTINGS: &[(&str, &str)] = &[("application/config/name", "Game name"), ("application/run/main_scene", "Main scene"), ("display/window/size/viewport_width", "Viewport width"), ("display/window/size/viewport_height", "Viewport height"), ("display/window/stretch/mode", "Stretch mode"), ("rendering/renderer/rendering_method", "Renderer")];
 
@@ -432,6 +433,7 @@ impl Engine {
     fn handle(&mut self, k: Rk, v: Value) {
         if v["ok"] == Value::Bool(false) { if let Some(e) = v["err"].as_str() { if !matches!(k, Rk::Quiet) { notify(Level::Error, e); } } }
         if let Some(s) = &mut self.scene { if let Some(d) = v["dirty"].as_bool() { s.dirty = d; } if let Some(b) = v["can_undo"].as_bool() { s.can_undo = b; } if let Some(b) = v["can_redo"].as_bool() { s.can_redo = b; } }
+        if let (Some(u), Some(r)) = (v["undo_n"].as_u64(), v["redo_n"].as_u64()) { self.xf.x.hist.sync_scene(u as usize, r as usize); }
         match k {
             Rk::Open(path) => if v["ok"] == Value::Bool(true) { self.warn_missing_files(&path); let fresh_scene: bool = self.scene.as_ref().map(|s| s.path.clone()).as_ref() != Some(&path); if fresh_scene { self.call("frame_all", Value::Null, Rk::Quiet); } self.xf.mode2d = false; self.xf.x.view_open_at = Some(Instant::now()); self.xf.x.view_frame_for.clear(); self.xf.x.view_kicks = 0; if !self.xf.tabs.contains(&path) { self.xf.tabs.push(path.clone()); } self.scene = Some(Scene { path, is3d: v["is3d"].as_bool().unwrap_or(false), ..Default::default() }); self.sel = ".".into(); #[cfg(test)] { if let Ok(x) = crate::dev_env("KILN_ENGINE_SHOT_SEL") { self.sel = x; } if crate::dev_env("KILN_ENGINE_SHOT_DRAWER").is_ok() { self.xf.x.drawer = true; } if let Ok(x) = crate::dev_env("KILN_ENGINE_SHOT_BOTTOM") { self.bottom = match x.as_str() { "anim" => Bottom::Anim, "problems" => Bottom::Problems, "git" => Bottom::Git, _ => Bottom::Debug }; } } self.sub.clear(); self.need_refresh = true; self.expanded.insert(".".into()); self.cam2 = [1.0, 0.0, 0.0]; self.cam3 = [0.6, 0.5, 8.0, 0.0, 0.0, 0.0]; self.send_cams(); self.last_pos = None; } else { let why: String = v["err"].as_str().unwrap_or("The scene could not be opened").to_string(); self.xf.tabs.retain(|t| *t != path); self.xf.x.ops.forget_recent(&path); if self.scene.as_ref().is_some_and(|s| s.path == path) { self.scene = None; } self.status = why.clone(); notify(Level::Error, why); },
             Rk::Tree => if let Some(s) = &mut self.scene { s.tree = v["tree"].clone(); },
@@ -520,6 +522,11 @@ impl Engine {
             Act::Dlg(d) => { if let Dlg::Settings(rows) = &d { let keys: Vec<&str> = rows.iter().map(|r| r.0.as_str()).collect(); self.call("setting_get", json!([keys]), Rk::Settings); } if let Dlg::AddNode { .. } = &d { } self.dlg = Some(d); }
             Act::Ops(c) => self.ops_cmd(c),
             Act::RefreshFiles => self.scan_files(),
+            Act::UndoAny => self.undo_any(),
+            Act::RedoAny => self.redo_any(),
+            Act::RenameFile(from, to) => { if self.rename_with_refs(&from, &to) { self.record_step(history::Step::Renamed { from: from.clone(), to: to.clone() }, format!("Rename {} to {}", from.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(), to.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default())); } else { notify(Level::Error, "Could not rename"); } }
+            Act::DeleteFile(path) => self.delete_to_trash(&path),
+            Act::Created(paths) => self.record_created(&paths),
             Act::CloseFile(p) => { if let Some(i) = self.open_files.iter().position(|f| f.path == p) { self.open_files.remove(i); self.center = 0; } }
             Act::MoveFile(from, to_dir) => self.move_file(&from, &to_dir),
             Act::ToggleDir(p) => { if !self.collapsed.remove(&p) { self.collapsed.insert(p); } self.scan_files(); }
@@ -678,7 +685,7 @@ impl Engine {
         if !self.playing && ctrl && !shift && ctx.input(|i| i.key_pressed(egui::Key::N)) { if let Some(project) = self.project() { let flat3d: bool = self.scene.as_ref().is_some_and(|s| s.is3d); self.dlg = Some(Dlg::NewScene { dir: project, name: "new_scene".into(), root: if flat3d { 1 } else { 0 } }); } }
         if self.playing { if ctx.input(|i| i.key_pressed(egui::Key::Escape)) { acts.push(Act::Call("stop", Value::Null, Rk::Quiet)); self.playing = false; self.remote = Value::Null; } return; }
         if ctx.input(|i| i.key_pressed(egui::Key::S)) && ctrl { if self.center == 0 { if self.scene.is_some() { self.call("save", json!([]), Rk::Saved(false)); } } else if self.center - 1 < self.open_files.len() { let mut f = self.open_files.remove(self.center - 1); self.save_open_file(&mut f); self.open_files.insert(self.center - 1, f); } }
-        if ctx.input(|i| i.key_pressed(egui::Key::Z)) && ctrl && self.center == 0 { acts.push(Act::Call(if shift { "redo" } else { "undo" }, Value::Null, Rk::Quiet)); }
+        if ctx.input(|i| i.key_pressed(egui::Key::Z)) && ctrl && self.center == 0 { acts.push(if shift { Act::RedoAny } else { Act::UndoAny }); }
         if self.center == 0 && self.scene.is_some() {
             let targets: Vec<String> = if self.xf.multi.is_empty() { if self.sel.is_empty() || self.sel == "." { vec![] } else { vec![self.sel.clone()] } } else { self.xf.multi.clone() };
             let (copy, paste) = ctx.input(|i| (i.events.iter().any(|e| matches!(e, egui::Event::Copy)), i.events.iter().any(|e| matches!(e, egui::Event::Paste(_)))));

@@ -34,7 +34,7 @@ Not testable here and still open: real gamepads, IME/clipboard keys, a popped-ou
 1. Mobile: Android export is built but was never run on a phone; touch is tested only as pointer events.
 2. Gamepad, IME and clipboard input were not verified with real devices.
 3. No built-in lighting bake / occlusion / LOD workflow UI beyond Godot's nodes (they work, they are just nodes).
-4. No global undo across scene, inspector, scripts and assets.
+4. ~~No global undo across scene, inspector, scripts and assets.~~ Done 2026-11-26: Edit > Undo / Ctrl+Z walks back through scene edits, saved scripts, moved and renamed files, created files and deleted files in the order you did them (src/tabs/engine/history.rs; deleted files go to .kiln/trash for 14 days). Not covered: import settings, project settings, parts/assets in the Library saved list, edits inside a code buffer before they are saved (the editor keeps its own typing undo).
 5. (done 2026-11-25) graphics presets and the pipeline-compilation monitor.
 6. Exports ship the full Godot template (10 MB for web, more on desktop).
 

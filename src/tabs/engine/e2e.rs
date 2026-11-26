@@ -819,6 +819,47 @@ fn e2e_pictures_studio_help_settings_and_project_pages_never_overlap_text() {
 }
 
 #[test] #[ignore]
+fn e2e_one_undo_walks_back_through_scene_edits_scripts_and_files() {
+    if !need_engine() { return; }
+    let mut h = app(); let proj = new_game(&mut h, "2D project", "UndoGame");
+    station(&mut h, STAGE); wait_frames(&mut h, 3);
+    let tree_has = |h: &mut H, name: &str| -> bool { h.state_mut().eng.need_refresh = true; wait_frames(h, 2); h.state().eng.scene.as_ref().is_some_and(|s| s.tree.to_string().contains(name)) };
+    h.state_mut().eng.call("add", json!([".", "Sprite2D", "Thing"]), Rk::Mut); wait_frames(&mut h, 2);
+    assert!(tree_has(&mut h, "Thing"), "the node was not added");
+    assert_eq!(h.state().eng.xf.x.hist.marks.len(), 1, "the scene edit was not noticed in the shared history");
+    std::fs::write(proj.join("notes.txt"), "hi").unwrap();
+    h.state_mut().eng.run(Act::Created(vec![proj.join("notes.txt")]));
+    std::fs::write(proj.join("hero.gd"), "extends Node\n").unwrap(); h.state_mut().eng.scan_files();
+    h.state_mut().eng.run(Act::OpenFile(proj.join("hero.gd"))); h.run_steps(3);
+    { let eng = &mut h.state_mut().eng; let i = eng.open_files.iter().position(|f| f.path == proj.join("hero.gd")).expect("hero.gd did not open"); let mut f = eng.open_files.remove(i); f.text = "extends Node\nvar speed = 1\n".into(); eng.save_open_file(&mut f); eng.open_files.insert(i, f); }
+    std::fs::write(proj.join("pic.png"), "x").unwrap(); h.state_mut().eng.scan_files();
+    h.state_mut().eng.move_file("res://pic.png", "scenes");
+    assert!(proj.join("scenes/pic.png").is_file() && !proj.join("pic.png").exists(), "the file did not move");
+    std::fs::write(proj.join("junk.txt"), "junk").unwrap();
+    h.state_mut().eng.run(Act::DeleteFile(proj.join("junk.txt")));
+    assert!(!proj.join("junk.txt").exists(), "the file was not deleted");
+    assert!(h.state().eng.can_undo_any() && h.state().eng.undo_label().contains("Delete"), "the Edit menu would not offer the delete: {:?}", h.state().eng.undo_label());
+    h.state_mut().eng.undo_any();
+    assert_eq!(std::fs::read_to_string(proj.join("junk.txt")).unwrap_or_default(), "junk", "undo did not bring the deleted file back");
+    h.state_mut().eng.undo_any();
+    assert!(proj.join("pic.png").is_file() && !proj.join("scenes/pic.png").exists(), "undo did not put the moved file back");
+    h.state_mut().eng.undo_any();
+    assert_eq!(std::fs::read_to_string(proj.join("hero.gd")).unwrap(), "extends Node\n", "undo did not restore the script");
+    h.state_mut().eng.undo_any();
+    assert!(!proj.join("notes.txt").exists(), "undo did not take back the created file");
+    assert!(tree_has(&mut h, "Thing"), "the scene edit must still be there while file steps are undone first");
+    h.state_mut().eng.undo_any(); wait_frames(&mut h, 2);
+    assert!(!tree_has(&mut h, "Thing"), "the last undo should remove the node added to the scene");
+    assert!(!h.state().eng.can_undo_any(), "nothing should be left to undo");
+    h.state_mut().eng.redo_any(); wait_frames(&mut h, 2); assert!(tree_has(&mut h, "Thing"), "redo did not bring the node back");
+    h.state_mut().eng.redo_any(); assert!(proj.join("notes.txt").is_file(), "redo did not recreate the file");
+    h.state_mut().eng.redo_any(); assert_eq!(std::fs::read_to_string(proj.join("hero.gd")).unwrap(), "extends Node\nvar speed = 1\n", "redo did not restore the edit");
+    h.state_mut().eng.redo_any(); assert!(proj.join("scenes/pic.png").is_file(), "redo did not move the file again");
+    h.state_mut().eng.redo_any(); assert!(!proj.join("junk.txt").exists(), "redo did not delete the file again");
+    assert!(!h.state().eng.can_redo_any(), "nothing should be left to redo");
+}
+
+#[test] #[ignore]
 fn e2e_docks_can_be_dragged_to_any_side_or_floated_and_never_overlap_text() {
     let dir = tmp("docks");
     for (rel, body) in [("scenes/main.tscn", "[gd_scene format=3]\n"), ("art/hero.png", "x"), ("notes.txt", "x"), ("project.godot", "")] { let path = dir.join(rel); std::fs::create_dir_all(path.parent().unwrap()).unwrap(); std::fs::write(path, body).unwrap(); }

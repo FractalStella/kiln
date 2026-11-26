@@ -177,6 +177,7 @@ pub(super) fn new_script_window(ctx: &egui::Context, dir: &Path, name: &mut Stri
                                 acts.push(Act::Select(part.clone()));
                                 acts.push(Act::SetProp("script".into(), res_path(project, &runtime)));
                             }
+                            acts.push(Act::Created(vec![source.clone(), runtime.clone()]));
                             acts.push(Act::OpenFile(source));
                             acts.push(Act::RefreshFiles);
                             close = true;

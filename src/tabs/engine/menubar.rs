@@ -38,27 +38,25 @@ impl Engine {
             self.menu_scene_more(ui, acts);
         });
         ui.menu_button("Edit", |ui| {
-            if ui.add_enabled(can_undo, egui::Button::new("Undo").shortcut_text("Ctrl+Z")).clicked() {
-                acts.push(Act::Call("undo", Value::Null, Rk::Quiet));
+            let undo_ok: bool = self.can_undo_any(); let redo_ok: bool = self.can_redo_any();
+            let (undo_name, redo_name) = (self.undo_label(), self.redo_label());
+            if ui.add_enabled(undo_ok, egui::Button::new(if undo_name.is_empty() { "Undo".to_string() } else { format!("Undo {undo_name}") }).shortcut_text("Ctrl+Z")).on_hover_text("Undoes the last thing you did, whether it was a scene edit, a saved script or a file you moved, renamed or deleted").clicked() {
+                acts.push(Act::UndoAny);
                 ui.close();
             }
-            if ui.add_enabled(can_redo, egui::Button::new("Redo").shortcut_text("Ctrl+Shift+Z")).clicked() {
-                acts.push(Act::Call("redo", Value::Null, Rk::Quiet));
-                ui.close();
-            }
-            let can_undo_move: bool = self.xf.x.last_move.is_some();
-            if ui.add_enabled(can_undo_move, egui::Button::new("Undo last file move")).on_hover_text("Put the file or folder you last dragged in the Library back where it was").clicked() {
-                if let Some((now_at, back_to)) = self.xf.x.last_move.take() { self.move_file(&now_at, &back_to); self.xf.x.last_move = None; }
+            if ui.add_enabled(redo_ok, egui::Button::new(if redo_name.is_empty() { "Redo".to_string() } else { format!("Redo {redo_name}") }).shortcut_text("Ctrl+Shift+Z")).clicked() {
+                acts.push(Act::RedoAny);
                 ui.close();
             }
             ui.menu_button("History", |ui| {
-                if history.is_empty() {
+                let rows = self.history_rows();
+                if rows.is_empty() {
                     ui.label("Nothing to undo yet");
                 }
-                for (index, name) in history.iter().rev().enumerate().take(30) {
-                    if ui.button(format!("{}   {}", index + 1, name)).clicked() {
+                for (index, (_, name)) in rows.iter().enumerate().take(30) {
+                    if ui.button(format!("{}   {}", index + 1, name)).on_hover_text("Undo this and everything after it").clicked() {
                         for _ in 0..=index {
-                            acts.push(Act::Call("undo", Value::Null, Rk::Quiet));
+                            acts.push(Act::UndoAny);
                         }
                         ui.close();
                     }

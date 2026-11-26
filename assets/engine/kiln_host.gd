@@ -66,7 +66,7 @@ func api(method: String, json: String) -> String:
 	return JSON.stringify(call(name, a))
 
 func _ok(extra := {}) -> Dictionary:
-	var d := {"ok": true, "dirty": dirty, "can_undo": undo_stack.size() > 0, "can_redo": redo_stack.size() > 0}
+	var d := {"ok": true, "dirty": dirty, "can_undo": undo_stack.size() > 0, "can_redo": redo_stack.size() > 0, "undo_n": undo_stack.size(), "redo_n": redo_stack.size()}
 	d.merge(extra)
 	return d
 
@@ -548,6 +548,10 @@ func _api_undo(_a):
 	_apply(e, true)
 	redo_stack.append(e)
 	dirty = true
+	return _ok()
+
+func _api_clear_redo(_a):
+	redo_stack.clear()
 	return _ok()
 
 func _api_redo(_a):

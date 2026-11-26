@@ -43,8 +43,10 @@ impl Engine {
 
     /// Writes the file; for Ember scripts also writes the generated GDScript next to it.
     pub(super) fn save_open_file(&mut self, f: &mut OpenFile) {
+        let before: String = f.saved.clone();
         if let Err(e) = std::fs::write(&f.path, &f.text) { notify(Level::Error, format!("Could not save: {e}")); return; }
         f.saved = f.text.clone();
+        let (path, after): (PathBuf, String) = (f.path.clone(), f.text.clone()); self.record_text(&path, &before, &after);
         if f.kind == FKind::Kn { match self.compile_kn(&f.path, &f.text) { Ok((gd, map)) => { f.map = map; f.check_msg = None; let res = self.res_of(&f.path.with_extension("gd")); if self.host.as_ref().is_some_and(|h| h.is_ready()) { self.call("check_script", json!([gd]), Rk::Check(res)); } } Err(d) => { f.diags = vec![d.clone()]; notify(Level::Error, format!("Line {}: {}", d.line + 1, d.msg)); } } }
         else if f.kind == FKind::Gd && self.host.as_ref().is_some_and(|h| h.is_ready()) { let res = self.res_of(&f.path); self.call("check_script", json!([f.text.clone()]), Rk::Check(res)); }
         if self.playing && f.kind != FKind::Plain && self.host.as_ref().is_some_and(|h| h.is_ready()) { let gd = if f.kind == FKind::Kn { f.path.with_extension("gd") } else { f.path.clone() }; let res = self.res_of(&gd); self.call("hot_reload", json!([[res]]), Rk::Quiet); }
