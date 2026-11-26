@@ -75,13 +75,13 @@ pub fn api(token: &str, method: &str, url: &str, body: Option<Value>) -> Result<
 
 pub fn login(token: &str) -> Result<String, String> { api(token, "GET", "https://api.github.com/user", None).map(|v| v["login"].as_str().unwrap_or("").to_string()) }
 
-#[derive(Clone, Debug)] pub struct Repo { pub full: String, pub desc: String, pub private: bool, pub url: String, pub updated: String }
+#[derive(Clone, Debug, Default)] pub struct Repo { pub full: String, pub desc: String, pub private: bool, pub url: String, pub html: String, pub updated: String }
 pub fn repos(token: &str) -> Result<Vec<Repo>, String> {
     let mut out = vec![];
-    for page in 1..=3 {
+    for page in 1..=10 {
         let v = api(token, "GET", &format!("https://api.github.com/user/repos?per_page=100&page={page}&sort=updated&affiliation=owner,collaborator,organization_member"), None)?;
         let a = v.as_array().cloned().unwrap_or_default(); let n = a.len();
-        out.extend(a.iter().map(|r| Repo { full: r["full_name"].as_str().unwrap_or("").into(), desc: r["description"].as_str().unwrap_or("").into(), private: r["private"].as_bool().unwrap_or(false), url: r["clone_url"].as_str().unwrap_or("").into(), updated: r["updated_at"].as_str().unwrap_or("").chars().take(10).collect() }));
+        out.extend(a.iter().map(|r| Repo { full: r["full_name"].as_str().unwrap_or("").into(), desc: r["description"].as_str().unwrap_or("").into(), private: r["private"].as_bool().unwrap_or(false), url: r["clone_url"].as_str().unwrap_or("").into(), html: r["html_url"].as_str().unwrap_or("").into(), updated: r["updated_at"].as_str().unwrap_or("").chars().take(10).collect() }));
         if n < 100 { break; }
     }
     Ok(out)

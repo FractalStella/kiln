@@ -9,6 +9,7 @@ The user wants FULL coverage. Rule: whenever something is skipped, deferred, stu
 - [ ] Automated tests: Hub tabs draw-smoke, studio/hub/icon/crash unit tests exist (R8); still none for projects/* buttons, Engine panels with a live host, IDE editor typing
 
 ## R1 Projects (ProjMan port): left out
+- [~] 2026-11-26 Not cloned list (GitHub repos missing on this PC): built and unit-tested (matching, search, drawing every state), never run against the real GitHub API or used with a mouse. Left out: no project kind for remote repos (kind filters hide them), no archived/fork markers, repos cloned outside the projects folder under a different folder name show as not cloned, list capped at 1000 repos, no clone into a folder other than the projects folder
 - [x] 2026-11-23 Merge / rebase / conflict UI (Git tools > Merge; pull now merges and reports conflicts) [untested by hand]
 - [x] 2026-11-23 SSH remotes (ssh-agent, then ~/.ssh ed25519/ecdsa/rsa keys without passphrase) [untested against a real server; passphrase-protected keys not supported]
 - [~] 2026-11-23 Device-flow login built (needs your own OAuth app client id; parsing unit-tested, never run against GitHub); token file is chmod 600 but not in an OS keyring

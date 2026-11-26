@@ -6,10 +6,12 @@ pub mod net;
 pub mod vcs;
 pub mod remote;
 mod tools;
+mod cloud;
+mod cloud_ui;
 pub(crate) mod release;
 use core::{Kind, Project, Row};
 
-#[derive(Clone, Copy, PartialEq)] enum Filter { All, Godot, Web, Software, Other }
+#[derive(Clone, Copy, PartialEq)] enum Filter { All, Godot, Web, Software, Other, Cloud }
 #[derive(Clone, Copy, PartialEq)] enum Page { Changes, History, Branches, Issues, Tasks, Release }
 struct NewForm { name: String, template: usize }
 struct CloneForm { url: String, name: String }
@@ -24,16 +26,22 @@ pub struct Projects {
     cfg: net::Cfg, job: Option<Job>, log: Vec<String>, clone: Option<CloneForm>, repos: Option<Result<Vec<net::Repo>, String>>, repos_rx: Option<mpsc::Receiver<Result<Vec<net::Repo>, String>>>,
     account: Option<String>, key_edit: Option<String>, branches: Vec<(String, bool)>, branch_in: String, issues: Option<Result<Vec<net::Issue>, String>>, issues_rx: Option<mpsc::Receiver<Result<Vec<net::Issue>, String>>>,
     task_in: String, ms_in: String, steam_user: String, private: bool, changelog: (String, Vec<String>), tools: tools::GitTools,
+    cloud: Vec<net::Repo>, sel_cloud: Option<String>,
 }
 
 fn default_root() -> PathBuf { std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")).map(|h| PathBuf::from(h).join("Projects")).unwrap_or_else(|| PathBuf::from(".")) }
 
+fn with_root(root: PathBuf) -> Projects {
+    Projects { root, list: vec![], rx: None, sel: None, search: String::new(), filter: Filter::All, page: Page::Changes, changes: vec![], rows: vec![], msg: String::new(), new: None, presets: vec![], shown: None,
+        cfg: net::load(), job: None, log: vec![], clone: None, repos: None, repos_rx: None, account: None, key_edit: None, branches: vec![], branch_in: String::new(), issues: None, issues_rx: None,
+        task_in: String::new(), ms_in: String::new(), steam_user: String::new(), private: true, changelog: (String::new(), vec![]), tools: Default::default(),
+        cloud: vec![], sel_cloud: None }
+}
+
 pub fn new() -> Box<dyn Tab> {
     let root = net::dir().and_then(|s| std::fs::read_to_string(s.join("root.txt")).ok()).map(|t| PathBuf::from(t.trim())).filter(|p| p.is_dir()).unwrap_or_else(default_root);
-    let mut p = Projects { root, list: vec![], rx: None, sel: None, search: String::new(), filter: Filter::All, page: Page::Changes, changes: vec![], rows: vec![], msg: String::new(), new: None, presets: vec![], shown: None,
-        cfg: net::load(), job: None, log: vec![], clone: None, repos: None, repos_rx: None, account: None, key_edit: None, branches: vec![], branch_in: String::new(), issues: None, issues_rx: None,
-        task_in: String::new(), ms_in: String::new(), steam_user: String::new(), private: true, changelog: (String::new(), vec![]), tools: Default::default() };
-    p.refresh(); Box::new(p)
+    let mut projects: Projects = with_root(root);
+    projects.refresh(); projects.load_repos(); Box::new(projects)
 }
 
 pub fn godot_projects() -> Vec<PathBuf> {
@@ -78,20 +86,20 @@ impl Projects {
             let Some(j) = self.job.take() else { return };
             match r { Ok(m) => { notify(Level::Success, &m); self.log.push(m.clone()); self.after_ok(j.after, m); } Err(e) => { notify(Level::Error, &e); self.log.push(format!("Failed: {e}")); } }
         }
-        if let Some(rx) = &self.repos_rx { if let Ok(r) = rx.try_recv() { self.repos = Some(r); self.repos_rx = None; } }
+        if let Some(rx) = &self.repos_rx { if let Ok(r) = rx.try_recv() { self.repos_rx = None; if !self.cfg.token.is_empty() { self.repos = Some(r); self.update_cloud(); } } else { ui.ctx().request_repaint_after(std::time::Duration::from_millis(250)); } }
         if let Some(rx) = &self.issues_rx { if let Ok(r) = rx.try_recv() { self.issues = Some(r); self.issues_rx = None; } }
     }
     fn after_ok(&mut self, a: After, msg: String) {
         match a {
             After::None => {}
             After::Refresh => { self.refresh_selected(); }
-            After::Login(t) => { self.cfg.token = t; self.cfg.login = msg; net::save(&self.cfg); self.account = None; }
-            After::Cloned(d) => { self.sel = Some(d); self.clone = None; self.refresh(); }
+            After::Login(t) => { self.cfg.token = t; self.cfg.login = msg; net::save(&self.cfg); self.account = None; self.repos_rx = None; self.repos = None; self.cloud.clear(); self.sel_cloud = None; self.load_repos(); }
+            After::Cloned(d) => { self.sel = Some(d); self.sel_cloud = None; self.clone = None; self.refresh(); }
             After::Built(slug, dir) => { if let Some(p) = self.sel.clone() { self.cfg.projects.entry(Self::key(&p)).or_default().last_build.insert(slug, dir.to_string_lossy().into_owned()); net::save(&self.cfg); } }
         }
     }
     fn refresh_selected(&mut self) { if let Some(s) = self.sel.clone() { if let Some(pp) = self.list.iter_mut().find(|x| x.path == s) { pp.is_git = pp.path.join(".git").exists(); core::fill_git(pp); } } self.shown = None; }
-    fn load_repos(&mut self) { if self.cfg.token.is_empty() || self.repos_rx.is_some() { return; } let (tx, rx) = mpsc::channel(); let t = self.cfg.token.clone(); let ctx = fd::ctx(); self.repos_rx = Some(rx); self.repos = None; std::thread::spawn(move || { let _ = tx.send(net::repos(&t)); if let Some(c) = ctx { c.request_repaint(); } }); }
+    fn load_repos(&mut self) { if self.cfg.token.is_empty() || self.repos_rx.is_some() { return; } let (tx, rx) = mpsc::channel(); let t = self.cfg.token.clone(); let ctx = fd::ctx(); self.repos_rx = Some(rx); if !matches!(self.repos, Some(Ok(_))) { self.repos = None; } std::thread::spawn(move || { let _ = tx.send(net::repos(&t)); if let Some(c) = ctx { c.request_repaint(); } }); }
 }
 
 fn kind_col(k: Kind) -> Color32 { match k { Kind::Godot => Color32::from_rgb(92, 160, 232), Kind::Web => Color32::from_rgb(130, 196, 100), Kind::Software => Color32::from_rgb(232, 180, 80), Kind::Blender => Color32::from_rgb(232, 140, 60), Kind::Other => theme::BONE3 } }
@@ -103,11 +111,11 @@ impl Tab for Projects {
     fn title(&self) -> &'static str { "Projects" }
     fn help(&self) -> &'static str { "Your projects: git, GitHub, builds, itch.io and stores, tasks" }
     fn ui(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
-        if let Some(rx) = &self.rx { if let Ok(l) = rx.try_recv() { self.list = l; self.rx = None; if self.sel.is_none() { self.sel = self.list.first().map(|p| p.path.clone()); } } else { ui.ctx().request_repaint_after(std::time::Duration::from_millis(200)); } }
+        if let Some(rx) = &self.rx { if let Ok(l) = rx.try_recv() { self.list = l; self.rx = None; self.update_cloud(); if self.sel.is_none() { self.sel = self.list.first().map(|p| p.path.clone()); } } else { ui.ctx().request_repaint_after(std::time::Duration::from_millis(200)); } }
         self.poll(ui);
         let (mut want_new, mut want_refresh, mut want_folder, mut want_clone, mut want_account, mut want_key) = (false, false, false, false, false, false);
         theme::top_bar(ui, "projects", |ui| {
-            theme::segmented(ui, &mut self.filter, &[(Filter::All, "All", "Every project"), (Filter::Godot, "Godot", "Godot games"), (Filter::Web, "Web", "Websites"), (Filter::Software, "Software", "Programs"), (Filter::Other, "Other", "Everything else")]);
+            theme::segmented(ui, &mut self.filter, &[(Filter::All, "All", "Every project"), (Filter::Godot, "Godot", "Godot games"), (Filter::Web, "Web", "Websites"), (Filter::Software, "Software", "Programs"), (Filter::Other, "Other", "Everything else"), (Filter::Cloud, "Not cloned", "Repositories on GitHub that are not on this computer")]);
             ui.add(egui::TextEdit::singleline(&mut self.search).hint_text("Search").desired_width(160.0));
         }, |ui| {
             if theme::primary_button(ui, "plus", "New project", "Start a project from a template").clicked() { want_new = true; }
@@ -124,14 +132,15 @@ impl Tab for Projects {
         if want_clone { self.clone = Some(CloneForm { url: String::new(), name: String::new() }); self.load_repos(); }
         if want_account { self.account = Some(String::new()); }
         if want_key { self.key_edit = Some(self.cfg.itch_key.clone()); }
-        if want_refresh { self.refresh(); }
+        if want_refresh { self.refresh(); self.load_repos(); }
         if want_folder { let s = self.root.clone(); fd::pick_folder("projects_root", move || rfd::FileDialog::new().set_directory(s)); }
         if let Some(mut v) = fd::take_many("projects_root") { if let Some(p) = v.pop() { self.set_root(p); } }
         let q = self.search.to_lowercase(); let f = self.filter;
-        let shown: Vec<usize> = self.list.iter().enumerate().filter(|(_, p)| (match f { Filter::All => true, Filter::Godot => p.kind == Kind::Godot, Filter::Web => p.kind == Kind::Web, Filter::Software => p.kind == Kind::Software, Filter::Other => matches!(p.kind, Kind::Other | Kind::Blender) }) && (q.is_empty() || p.name().to_lowercase().contains(&q))).map(|(i, _)| i).collect();
-        let mut pick: Option<PathBuf> = None;
+        let shown: Vec<usize> = self.list.iter().enumerate().filter(|(_, p)| (match f { Filter::All => true, Filter::Godot => p.kind == Kind::Godot, Filter::Web => p.kind == Kind::Web, Filter::Software => p.kind == Kind::Software, Filter::Other => matches!(p.kind, Kind::Other | Kind::Blender), Filter::Cloud => false }) && (q.is_empty() || p.name().to_lowercase().contains(&q))).map(|(i, _)| i).collect();
+        let mut pick: Option<PathBuf> = None; let mut pick_cloud: Option<String> = None;
+        let list_has_cloud: bool = matches!(f, Filter::All | Filter::Cloud);
         egui::Panel::left("projects_list").default_size(330.0).size_range(260.0..=480.0).frame(theme::card()).show(ui, |ui| theme::fixed_panel(ui, |ui| {
-            theme::section(ui, &format!("{} projects", shown.len()));
+            theme::section(ui, &if f == Filter::Cloud { format!("{} not cloned", self.cloud_matches().len()) } else { format!("{} projects", shown.len()) });
             if self.rx.is_some() { ui.label(egui::RichText::new("Scanning…").color(theme::BONE3)); }
             egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| { for &i in &shown {
                 let p = &self.list[i]; let on = self.sel.as_ref() == Some(&p.path);
@@ -142,9 +151,11 @@ impl Tab for Projects {
                 let st = if !p.is_git { theme::BONE3 } else if p.dirty > 0 { Color32::from_rgb(232, 180, 80) } else if p.ahead > 0 { theme::EMBER_HI } else { theme::BONE2 };
                 pa.text(rect.min + vec2(12.0, 32.0), egui::Align2::LEFT_CENTER, format!("{} · {}", p.label(), p.status()), egui::FontId::proportional(11.5), st);
                 if resp.clicked() { pick = Some(p.path.clone()); }
-            } });
+            }
+            if list_has_cloud { pick_cloud = self.cloud_section(ui, f == Filter::All); } });
         }));
-        if let Some(p) = pick { self.sel = Some(p); self.shown = None; }
+        if let Some(p) = pick { self.sel = Some(p); self.sel_cloud = None; self.shown = None; }
+        if let Some(full_name) = pick_cloud { self.sel_cloud = Some(full_name); }
         if !self.log.is_empty() {
             let mut close = false;
             egui::Panel::bottom("projects_log").default_size(120.0).size_range(60.0..=300.0).frame(theme::card()).show(ui, |ui| theme::fixed_panel(ui, |ui| {
@@ -152,6 +163,12 @@ impl Tab for Projects {
                 egui::ScrollArea::vertical().stick_to_bottom(true).auto_shrink([false, false]).show(ui, |ui| { for l in self.log.iter().rev().take(400).rev() { ui.label(egui::RichText::new(l).monospace().size(11.5).color(theme::BONE2)); } });
             }));
             if close { self.log.clear(); }
+        }
+        if let Some(full_name) = self.sel_cloud.clone() {
+            match self.cloud.iter().find(|repo| repo.full == full_name).cloned() {
+                Some(repo) => { self.cloud_detail(ui, &repo); self.windows(ui); return; }
+                None => self.sel_cloud = None,
+            }
         }
         self.load_detail();
         let Some(p) = self.current().cloned() else { ui.centered_and_justified(|ui| { ui.label(egui::RichText::new(if self.rx.is_some() { "Scanning…" } else { "No projects found. Make one with New project, clone one in More, or change the projects folder." }).color(theme::BONE3)); }); self.windows(ui); return; };
@@ -303,7 +320,7 @@ impl Projects {
                 if !self.cfg.login.is_empty() { ui.label(format!("Signed in as {}", self.cfg.login)); }
                 crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Paste a personal access token (GitHub > Settings > Developer settings > Tokens). It needs the repo scope. Kiln keeps it in its data folder.");
                 ui.add(egui::TextEdit::singleline(t).password(true).hint_text("ghp_…").desired_width(320.0));
-                ui.horizontal(|ui| { ui.add_enabled_ui(!t.trim().is_empty(), |ui| { if theme::primary_button(ui, "", "Sign in", "Check the token and remember it").clicked() { go = true; } }); if !self.cfg.token.is_empty() && ui.button("Sign out").clicked() { self.cfg.token.clear(); self.cfg.login.clear(); net::save(&self.cfg); cancel = true; } if ui.button("Close").clicked() { cancel = true; } });
+                ui.horizontal(|ui| { ui.add_enabled_ui(!t.trim().is_empty(), |ui| { if theme::primary_button(ui, "", "Sign in", "Check the token and remember it").clicked() { go = true; } }); if !self.cfg.token.is_empty() && ui.button("Sign out").clicked() { self.cfg.token.clear(); self.cfg.login.clear(); net::save(&self.cfg); self.repos_rx = None; self.repos = None; self.cloud.clear(); self.sel_cloud = None; cancel = true; } if ui.button("Close").clicked() { cancel = true; } });
                 if ui.link("Open the token page").clicked() { open_url("https://github.com/settings/tokens/new?scopes=repo&description=Kiln"); }
             });
             if go { let tok = t.trim().to_string(); let t2 = tok.clone(); self.spawn("Checking the token…", After::Login(tok), move |_| net::login(&t2)); } else if cancel { self.account = None; }

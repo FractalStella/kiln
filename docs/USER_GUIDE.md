@@ -43,7 +43,7 @@ Forge, the Kiln game engine, is a general-purpose game engine for 2D and 3D. A n
 - **Packages** (Project page) are optional components that can be added to a project: saves, dialogue boxes, maps, a visual novel kit, gacha, achievements, touch controls and online services. They are never added automatically, and installed packages add their own pages. The Content package adds the Cast, Moments, Flow and Ledger pages for people who want that way of organising a story game.
 - **Build** exports your game: profiles choose the export preset, which content to leave out, the censor mode, languages, a changelog, zip/itch.io/Steam files and an uncensored patch.
 - Panels at the bottom: Output, Problems, Animation, Tiles (paint maps from a sprite sheet), Frames (sprite animations), Audio (buses and effects), Debugger, Source control.
-- **Projects** has full git (stage, diff, stash, tags, merge, conflicts), GitHub issues and pull requests, builds and publishing.
+- **Projects** has full git (stage, diff, stash, tags, merge, conflicts), GitHub issues and pull requests, builds and publishing. Signed in to GitHub, the list also shows repositories that are not on this computer (filter **Not cloned**); select one and choose **Clone**.
 - Other editors can use the Ember language server: `kiln-native --lsp`.
 - Two editions: **Full** (with the engine) and **Studio** (every creative module, no engine). See the licence in EULA.md.
 
