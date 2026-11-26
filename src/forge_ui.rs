@@ -166,6 +166,19 @@ pub fn card<R>(ui: &mut egui::Ui, icon_id: &str, icon_col: Color32, lit: bool, a
     r.inner
 }
 
+/// What a panel shows when it has nothing yet: an icon well, one line of what this is, and what to do first.
+pub fn empty(ui: &mut egui::Ui, icon_id: &str, title: &str, body: &str) {
+    let w = ui.available_width().min(420.0);
+    egui::Frame::NONE.fill(INK0).corner_radius(10).stroke(Stroke::new(1.0, Color32::from_black_alpha(140))).inner_margin(egui::Margin::symmetric(14, 12)).show(ui, |ui| {
+        ui.set_width((w - 28.0).max(80.0));
+        ui.horizontal_top(|ui| {
+            let (r, _) = ui.allocate_exact_size(vec2(34.0, 34.0), Sense::hover()); well(ui.painter(), r, icon_id, BONE3);
+            ui.vertical(|ui| { ui.spacing_mut().item_spacing.y = 2.0; ui.label(RichText::new(title).font(FontId::new(13.5, theme::semibold())).color(BONE)); if !body.is_empty() { ui.add(egui::Label::new(RichText::new(body).size(12.0).color(BONE2)).wrap()); } });
+        });
+    });
+    ui.add_space(4.0);
+}
+
 /// A recessed box for code and commands, the same one the Reference uses.
 pub fn code_box(ui: &mut egui::Ui, text: &str) {
     let r = egui::Frame::NONE.fill(INK0).corner_radius(8).stroke(Stroke::new(1.0, Color32::from_black_alpha(160))).inner_margin(egui::Margin::symmetric(12, 8)).show(ui, |ui| {

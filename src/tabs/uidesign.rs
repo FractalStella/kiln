@@ -221,7 +221,7 @@ impl UiDesign {
         theme::section(ui, "Add");
         ui.horizontal_wrapped(|ui| { for k in K::ALL { if ui.button(k.label()).on_hover_text(k.tip()).clicked() { self.add(k); } } });
         theme::section(ui, "Layers");
-        let Some(s) = self.doc.screens.get(self.scr) else { ui.label(egui::RichText::new("No screen yet").color(theme::BONE3)); return };
+        let Some(s) = self.doc.screens.get(self.scr) else { crate::forge_ui::empty(ui, "plus", "No screen yet", ""); return };
         let rows: Vec<(u32, String, usize, K, bool)> = order(s).into_iter().map(|(i, d)| { let n = &s.nodes[i]; (n.id, n.name.clone(), d, n.kind, n.visible) }).collect();
         let mut pick = None; let mut eye = None;
         egui::ScrollArea::vertical().id_salt("ui_layers").auto_shrink([false, false]).show(ui, |ui| { for (id, name, d, k, vis) in rows { ui.horizontal(|ui| { ui.add_space(d as f32 * 12.0);
@@ -230,7 +230,7 @@ impl UiDesign {
         if let Some(i) = pick { self.sel = Some(i); } if let Some(i) = eye { if let Some(n) = self.node(i) { n.visible = !n.visible; } }
     }
     fn inspector(&mut self, ui: &mut egui::Ui) {
-        let Some(id) = self.sel else { ui.label(egui::RichText::new("Select a control on the screen or in Layers to edit it.").color(theme::BONE3));
+        let Some(id) = self.sel else { crate::forge_ui::empty(ui, "select", "Select a control on the screen or in Layers to edit it", "");
             theme::section(ui, "Screen size"); let (mut w, mut h) = (self.doc.w, self.doc.h);
             ui.horizontal(|ui| { ui.add(theme::drag_value(&mut w).range(160.0..=7680.0)); ui.label("x"); ui.add(theme::drag_value(&mut h).range(160.0..=7680.0)); }); self.doc.w = w; self.doc.h = h;
             ui.horizontal_wrapped(|ui| { for (l, a, b) in [("1080p", 1920.0, 1080.0), ("720p", 1280.0, 720.0), ("Phone", 1080.0, 1920.0), ("Pixel", 640.0, 360.0)] { if ui.small_button(l).clicked() { self.doc.w = a; self.doc.h = b; } } }); return };

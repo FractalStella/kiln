@@ -184,7 +184,7 @@ impl Tab for Projects {
                     ui.horizontal(|ui| { if theme::quiet_button(ui, "Suggest message", "Write a message from the changes").clicked() { acts.push(Act::Suggest); } ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { ui.add_enabled_ui(!self.changes.is_empty() && !self.msg.trim().is_empty(), |ui| { if theme::primary_button(ui, "", "Commit all", "Stage everything and commit").clicked() { acts.push(Act::Commit); } }); }); });
                 }
                 Page::History => {
-                    if self.rows.is_empty() { ui.label(egui::RichText::new("No commits yet.").color(theme::BONE3)); return; }
+                    if self.rows.is_empty() { crate::forge_ui::empty(ui, "plus", "No commits yet", ""); return; }
                     let lw = 14.0; let rh = 24.0; let gw = self.rows.iter().map(|r| r.below.iter().chain(&r.above).chain(&r.parents).copied().max().unwrap_or(0).max(r.col)).max().unwrap_or(0) as f32 * lw + 26.0;
                     for r in &self.rows {
                         let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), rh), egui::Sense::hover()); if !ui.is_rect_visible(rect) { continue; } let pa = ui.painter(); let x = |c: usize| rect.left() + 10.0 + c as f32 * lw; let (top, mid, bot) = (rect.top(), rect.center().y, rect.bottom());
@@ -207,7 +207,7 @@ impl Tab for Projects {
                 }
                 Page::Issues => {
                     if self.cfg.token.is_empty() { ui.label("Sign in to GitHub (More) to see issues and pull requests."); return; }
-                    match &self.issues { None => { ui.label(egui::RichText::new("Loading…").color(theme::BONE3)); } Some(Err(e)) => { ui.label(egui::RichText::new(e).color(RED)); } Some(Ok(v)) => { if v.is_empty() { ui.label(egui::RichText::new("Nothing open.").color(theme::BONE3)); } for i in v { ui.horizontal(|ui| { ui.label(egui::RichText::new(if i.pr { "PR" } else { "Issue" }).color(if i.pr { Color32::from_rgb(168, 120, 220) } else { Color32::from_rgb(130, 196, 100) })); if ui.link(format!("#{} {}", i.number, i.title)).clicked() { acts.push(Act::Url(i.url.clone())); } ui.label(egui::RichText::new(&i.user).color(theme::BONE3)); }); } } }
+                    match &self.issues { None => { ui.label(egui::RichText::new("Loading…").color(theme::BONE3)); } Some(Err(e)) => { ui.label(egui::RichText::new(e).color(RED)); } Some(Ok(v)) => { if v.is_empty() { crate::forge_ui::empty(ui, "plus", "Nothing open", ""); } for i in v { ui.horizontal(|ui| { ui.label(egui::RichText::new(if i.pr { "PR" } else { "Issue" }).color(if i.pr { Color32::from_rgb(168, 120, 220) } else { Color32::from_rgb(130, 196, 100) })); if ui.link(format!("#{} {}", i.number, i.title)).clicked() { acts.push(Act::Url(i.url.clone())); } ui.label(egui::RichText::new(&i.user).color(theme::BONE3)); }); } } }
                 }
                 Page::Tasks => {
                     for (title, is_ms) in [("Tasks", false), ("Milestones", true)] {
@@ -220,7 +220,7 @@ impl Tab for Projects {
                 }
                 Page::Release => {
                     theme::section(ui, "Build with Godot");
-                    if self.presets.is_empty() { ui.label(egui::RichText::new("No export presets in this project yet. Add them in Godot (Project > Export).").color(theme::BONE3)); }
+                    if self.presets.is_empty() { crate::forge_ui::empty(ui, "plus", "No export presets in this project yet", "Add them in Godot (Project > Export)."); }
                     for (i, pr) in self.presets.iter().enumerate() { let slug = release::slug(&pr.name); let built = pc.last_build.get(&slug).cloned(); ui.horizontal(|ui| {
                         ui.label(egui::RichText::new(&pr.name).color(theme::BONE)); ui.label(egui::RichText::new(&pr.platform).color(theme::BONE3));
                         ui.add_enabled_ui(!busy, |ui| { if theme::quiet_button(ui, "Build", "Export this preset with Godot").clicked() { acts.push(Act::Build(i)); } let has = built.as_ref().is_some_and(|b| Path::new(b).exists()); ui.add_enabled_ui(has, |ui| { if theme::quiet_button(ui, "Push to itch", "Upload the last build with butler").clicked() { acts.push(Act::Itch(i)); } if theme::quiet_button(ui, "Zip", "Package the last build as a .zip (DLsite, Fanza, Patreon)").clicked() { acts.push(Act::Zip(i)); } }); });
@@ -230,7 +230,7 @@ impl Tab for Projects {
                     ui.horizontal(|ui| { ui.label("App id"); ui.add(egui::TextEdit::singleline(&mut pc.steam_app).desired_width(90.0)); ui.label("Depot id"); ui.add(egui::TextEdit::singleline(&mut pc.steam_depot).desired_width(90.0)); ui.label("Account"); ui.add(egui::TextEdit::singleline(&mut self.steam_user).desired_width(120.0)); });
                     ui.horizontal(|ui| { ui.add_enabled_ui(!busy, |ui| { if theme::quiet_button(ui, "Write build files", "Make the SteamPipe .vdf files for the last build").clicked() { acts.push(Act::SteamPrep); } if theme::quiet_button(ui, "Upload with steamcmd", "Needs steamcmd installed").clicked() { acts.push(Act::SteamUp); } }); });
                     ui.add_space(10.0); theme::section(ui, &format!("Changelog since {}", if self.changelog.0.is_empty() { "the start" } else { &self.changelog.0 }));
-                    for l in self.changelog.1.iter().take(20) { ui.label(egui::RichText::new(l).color(theme::BONE2)); } if self.changelog.1.is_empty() { ui.label(egui::RichText::new("No commits yet.").color(theme::BONE3)); }
+                    for l in self.changelog.1.iter().take(20) { ui.label(egui::RichText::new(l).color(theme::BONE2)); } if self.changelog.1.is_empty() { crate::forge_ui::empty(ui, "plus", "No commits yet", ""); }
                     let text = self.changelog.1.join("\n"); let ver = net::version(&p.path);
                     ui.horizontal(|ui| { if theme::quiet_button(ui, "Copy changelog", "").clicked() { acts.push(Act::Copy(format!("{} {}\n\n{text}", p.name(), ver))); } if theme::quiet_button(ui, "Copy Patreon post", "A ready post: version, changes, download line").clicked() { acts.push(Act::Copy(format!("{} {} is out!\n\nWhat's new:\n{text}\n\nDownload: (add your link)", p.name(), ver))); } });
                 }

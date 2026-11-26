@@ -264,3 +264,26 @@ fn more_panels_screenshots() {
     png(&rs, &ctx, (900, 700), &out.join("help.png"), |ui| { let c = ui.ctx().clone(); engine.help_window(&c); });
     let _ = std::fs::remove_dir_all(&root);
 }
+
+#[test]
+#[ignore]
+fn stage_station_screenshots() {
+    let Ok(dir) = std::env::var("KILN_SHOTS") else { return };
+    std::fs::create_dir_all(&dir).unwrap();
+    let out: PathBuf = PathBuf::from(&dir);
+    let root: PathBuf = std::env::temp_dir().join(format!("kiln-shots-stage-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let a: PathBuf = sample_project(&root, "MothGarden", false);
+    std::fs::write(a.join("scripts/hero.gd"), "extends CharacterBody2D\n\nfunc _physics_process(delta):\n\tmove_and_slide()\n").unwrap();
+    let (gpu, rs) = crate::shell::dogfood::headless_rs();
+    let ctx = egui::Context::default();
+    theme::apply(&ctx);
+    let mut shared = Shared::default();
+    for (name, station, bottom) in [("stage_library", forge::Station::Stage, Bottom::Library), ("stage_states", forge::Station::Stage, Bottom::States), ("stage_output", forge::Station::Stage, Bottom::Output), ("stage_problems", forge::Station::Stage, Bottom::Problems), ("stage_anim", forge::Station::Stage, Bottom::Anim), ("stage_tiles", forge::Station::Stage, Bottom::Tiles), ("stage_audio", forge::Station::Stage, Bottom::Audio), ("stage_debug", forge::Station::Stage, Bottom::Debug), ("stage_git", forge::Station::Stage, Bottom::Git), ("code", forge::Station::Code, Bottom::Library)] {
+        let mut engine = engine_in(vec![a.clone()], Some(a.clone()), false);
+        engine.xf.station = station; engine.bottom = bottom; engine.show_bottom = true;
+        let _ = (&gpu, &mut shared);
+        png(&rs, &ctx, (1400, 860), &out.join(format!("{name}.png")), |ui| { let mut acts = vec![]; engine.xf.x.dock_area = ui.max_rect(); engine.draw_left(ui, &mut acts); engine.draw_right(ui, &mut acts); engine.draw_bottom(ui, &mut acts); egui::CentralPanel::default().show_inside(ui, |_| {}); });
+    }
+    let _ = std::fs::remove_dir_all(&root);
+}

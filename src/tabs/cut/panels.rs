@@ -126,7 +126,7 @@ impl Cut {
                         let local = head_t - self.doc.clips[i].start; let c = &mut self.doc.clips[i];
                         match self.insp {
                             1 => {
-                                if c.fx.is_empty() { ui.label(egui::RichText::new("No effects yet. Drag one from Effects (left) onto the clip.").color(theme::BONE3)); }
+                                if c.fx.is_empty() { crate::forge_ui::empty(ui, "plus", "No effects yet", "Drag one from Effects (left) onto the clip."); }
                                 let mut del = None; let mut up = None;
                                 for (k, f) in c.fx.iter_mut().enumerate() { let Some(d) = fx_def(&f.kind) else { continue };
                                     ui.horizontal(|ui| { ui.checkbox(&mut f.on, egui::RichText::new(d.name).strong()).on_hover_text("On / off");

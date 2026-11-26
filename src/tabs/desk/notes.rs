@@ -80,7 +80,7 @@ impl Tab for Notes {
             ui.separator();
             egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
                 let shown = self.shown(); let mut folder: Option<String> = None; let f = self.search.trim().to_lowercase();
-                if self.doc.notes.is_empty() { ui.label(egui::RichText::new("No notes yet. Press New note, or import a folder of Markdown files from the ⋯ menu.").color(theme::BONE2)); }
+                if self.doc.notes.is_empty() { crate::forge_ui::empty(ui, "plus", "No notes yet", "Press New note, or import a folder of Markdown files from the ⋯ menu."); }
                 for i in shown { let n = &self.doc.notes[i];
                     let head = if n.pinned { "Pinned".to_string() } else if n.folder.trim().is_empty() { "Notes".to_string() } else { n.folder.clone() };
                     if folder.as_ref() != Some(&head) { ui.add_space(5.0); ui.label(egui::RichText::new(&head).small().color(theme::BONE3)); folder = Some(head); }

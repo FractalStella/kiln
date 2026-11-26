@@ -47,7 +47,7 @@ impl Rig2d {
         }
     }
     fn empty_inspector(&mut self, ui: &mut egui::Ui) {
-        let Some(d) = &self.doc else { ui.label(RichText::new("Open a file to start (Ctrl+O, or drop a PSD / CLIP / PNG on the window).").color(theme::BONE3)); return };
+        let Some(d) = &self.doc else { crate::forge_ui::empty(ui, "open", "Open a file to start (Ctrl+O, or drop a PSD / CLIP / PNG on the window)", ""); return };
         let (mut layers, mut groups) = (0, 0); for i in 0..d.nodes.len() { if !d.is_live(i) { continue; } match d.nodes[i].kind { Kind::Layer(_) => layers += 1, Kind::Group { .. } => groups += 1 } }
         let (w, h, nb, na) = (d.width, d.height, d.bones.len(), d.anims.len());
         card(ui, |ui| {

@@ -37,7 +37,7 @@ impl Engine {
     pub(super) fn states_panel(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
         let data: Value = self.xf.x.sm.clone();
         if self.sel_class() != "AnimationTree" || data["has"].as_bool() != Some(true) {
-            ui.label(RichText::new("Select an AnimationTree whose root is a state machine to edit its states here.").color(theme::BONE3));
+            crate::forge_ui::empty(ui, "switch", "No state machine selected", "Select an AnimationTree whose root is a state machine to edit its states here.");
             return;
         }
         let sel: String = self.sel.clone();

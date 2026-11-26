@@ -432,3 +432,39 @@ fn e2e_no_text_overlaps_on_home_and_every_module() {
     println!("TEXT OVERLAPS ({}):\n{}", report.len(), report.join("\n"));
     assert!(report.is_empty(), "{} text overlaps", report.len());
 }
+
+#[test] #[ignore]
+fn screenshot_every_module() {
+    let Ok(dir) = std::env::var("KILN_SHOTS") else { return };
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut r = rig(); let mut frame = eframe::Frame::_new_kittest();
+    let only = std::env::var("KILN_SHOT_TABS").ok();
+    let (w, h) = (1280u32, 760u32);
+    for i in 0..r.app.tabs.len() {
+        let id = r.app.tabs[i].id().to_string(); if only.as_ref().is_some_and(|o| !o.split(',').any(|x| x == id)) { continue; }
+        if r.app.tabs[i].placeholder() { let g = r.app.gpu.clone(); r.app.tabs[i] = make_tab(i, &g, &r.rs); }
+        if let Some(m) = suite::MODULES.iter().find(|m| m.tabs.contains(&id.as_str())) { r.app.switch_to(Some(m)); } r.app.cur = i;
+        { let g = r.app.gpu.clone(); let mut cx = TabCtx { gpu: &g, rs: &r.rs, shared: &mut r.app.shared, dt: 0.016 }; let t = &mut r.app.tabs[i]; let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| t.test_scenario(&mut cx))); }
+        let mut out = None;
+        for f in 0..8 {
+            let _ = tabs::take_notes(); r.app.toasts.clear();
+            let input = egui::RawInput { screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(w as f32, h as f32))), time: Some(f as f64 * 0.033), ..Default::default() };
+            let result = r.ctx.run_ui(input, |ui| eframe::App::ui(&mut r.app, ui, &mut frame));
+            { let mut rend = r.rs.renderer.write(); for (tid, deltas) in &result.textures_delta.set { for d in deltas.iter() { rend.update_texture(&r.rs.device, &r.rs.queue, *tid, d); } } }
+            out = Some(result);
+        }
+        let output = out.unwrap(); let primitives = r.ctx.tessellate(output.shapes, 1.0);
+        let desc = egui_wgpu::ScreenDescriptor { size_in_pixels: [w, h], pixels_per_point: 1.0 };
+        let tex = r.rs.device.create_texture(&wgpu::TextureDescriptor { label: None, size: wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 }, mip_level_count: 1, sample_count: 1, dimension: wgpu::TextureDimension::D2, format: wgpu::TextureFormat::Bgra8Unorm, usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC, view_formats: &[] });
+        let view = tex.create_view(&Default::default()); let mut enc = r.rs.device.create_command_encoder(&Default::default());
+        { let mut rend = r.rs.renderer.write(); rend.update_buffers(&r.rs.device, &r.rs.queue, &mut enc, &primitives, &desc);
+          let pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor { label: None, color_attachments: &[Some(wgpu::RenderPassColorAttachment { view: &view, depth_slice: None, resolve_target: None, ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::BLACK), store: wgpu::StoreOp::Store } })], depth_stencil_attachment: None, timestamp_writes: None, occlusion_query_set: None, multiview_mask: None });
+          rend.render(&mut pass.forget_lifetime(), &primitives, &desc); }
+        let stride = (w * 4 + 255) & !255; let buf = r.rs.device.create_buffer(&wgpu::BufferDescriptor { label: None, size: (stride * h) as u64, usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ, mapped_at_creation: false });
+        enc.copy_texture_to_buffer(tex.as_image_copy(), wgpu::TexelCopyBufferInfo { buffer: &buf, layout: wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(stride), rows_per_image: None } }, wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 });
+        r.rs.queue.submit([enc.finish()]); let slice = buf.slice(..); slice.map_async(wgpu::MapMode::Read, |_| {}); let _ = r.rs.device.poll(wgpu::PollType::wait_indefinitely());
+        let data = slice.get_mapped_range().unwrap(); let mut px: Vec<u8> = Vec::with_capacity((w * h * 4) as usize);
+        for y in 0..h { let row = &data[(y * stride) as usize..(y * stride + w * 4) as usize]; for c in row.chunks(4) { px.extend_from_slice(&[c[2], c[1], c[0], 255]); } }
+        image::save_buffer(std::path::Path::new(&dir).join(format!("{id}.png")), &px, w, h, image::ExtendedColorType::Rgba8).unwrap();
+    }
+}

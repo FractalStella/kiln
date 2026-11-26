@@ -134,7 +134,7 @@ impl Browse {
             }); }));
         } }
         egui::CentralPanel::default().frame(egui::Frame::new().fill(theme::INK0).inner_margin(egui::Margin::same(12))).show(ui, |ui| {
-            if self.cache.list.is_empty() { ui.add_space(60.0); ui.vertical_centered(|ui| { if self.list_rx.is_some() { ui.spinner(); ui.label("Reading the jam calendar from itch.io…"); } else { ui.label(egui::RichText::new("No jams loaded. Press Reload.").color(theme::BONE3)); } }); return; }
+            if self.cache.list.is_empty() { ui.add_space(60.0); ui.vertical_centered(|ui| { if self.list_rx.is_some() { ui.spinner(); ui.label("Reading the jam calendar from itch.io…"); } else { crate::forge_ui::empty(ui, "plus", "No jams loaded", "Press Reload."); } }); return; }
             ui.label(egui::RichText::new(format!("{} jams  ·  bar = the next 4 weeks, orange line = now", rows.len())).small().color(theme::BONE3)); ui.add_space(4.0);
             let rh = 70.0; let span_w = 200.0f32; let horizon = 28 * 86400;
             egui::ScrollArea::vertical().auto_shrink([false, false]).show_rows(ui, rh, rows.len(), |ui, range| {

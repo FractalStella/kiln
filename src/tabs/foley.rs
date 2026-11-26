@@ -132,7 +132,7 @@ impl Foley {
         });
     }
     fn editor(&mut self, ui: &mut egui::Ui) {
-        let Some(id) = self.sel.filter(|id| self.doc.sounds.iter().any(|s| s.id == *id)) else { ui.centered_and_justified(|ui| { ui.label(egui::RichText::new("Pick a sound on the left. Space plays it.").color(theme::BONE3)); }); return };
+        let Some(id) = self.sel.filter(|id| self.doc.sounds.iter().any(|s| s.id == *id)) else { ui.centered_and_justified(|ui| { crate::forge_ui::empty(ui, "select", "Pick a sound on the left", "Space plays it."); }); return };
         let k = self.doc.sounds.iter().position(|s| s.id == id).unwrap_or(0);
         ui.horizontal(|ui| { let playing = self.playhead(id).is_some();
             if kit::play_button(ui, playing, 34.0, "Space - play / stop").clicked() { self.todo.push(if playing { "stop" } else { "play" }); }

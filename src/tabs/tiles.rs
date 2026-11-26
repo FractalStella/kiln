@@ -264,7 +264,7 @@ impl Tiles {
         ui.horizontal(|ui| { ui.label(egui::RichText::new("TILESET").size(10.0).extra_letter_spacing(1.4).color(theme::BONE3)); ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             let r = theme::tool_button(ui, "plus", false, "Add a tileset", "", "Draw a new one, or import a PNG sheet");
             egui::Popup::menu(&r).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| { if ui.button("New tileset…").on_hover_text("A blank sheet to draw tiles in, or a terrain template").clicked() { self.todo.push("newset"); ui.close(); } if ui.button("Import a PNG sheet…").clicked() { self.todo.push("sheet"); ui.close(); } }); }); });
-        if self.map.sets.is_empty() { ui.add_space(10.0); ui.label(egui::RichText::new("No tileset yet: draw one (+ › New tileset) or import a PNG sheet of equal-sized tiles.").color(theme::BONE2)); return; }
+        if self.map.sets.is_empty() { ui.add_space(10.0); crate::forge_ui::empty(ui, "plus", "No tileset yet: draw one (+ › New tileset) or import a PNG sheet of equal-sized tiles", ""); return; }
         egui::ComboBox::from_id_salt("tiles_set").width(ui.available_width() - 8.0).selected_text(self.map.sets[self.set].name.clone()).show_ui(ui, |ui| { for i in 0..self.map.sets.len() { let n = self.map.sets[i].name.clone(); if ui.selectable_value(&mut self.set, i, n).clicked() { self.edit = 0; } } });
         { let s = &mut self.map.sets[self.set]; ui.horizontal(|ui| { ui.label(egui::RichText::new("Tile size").color(theme::BONE2)); ui.add(theme::drag_value(&mut s.tile).range(4..=256).suffix(" px")); ui.label(egui::RichText::new("gap").color(theme::BONE2)); ui.add(theme::drag_value(&mut s.spacing).range(0..=16)); }); }
         if draw {

@@ -84,8 +84,8 @@ pub fn apply(ctx: &egui::Context) {
     let w = &mut v.widgets;
     w.noninteractive.bg_fill = INK1; w.noninteractive.weak_bg_fill = INK1; w.noninteractive.bg_stroke = Stroke::new(1.0, LINE); w.noninteractive.fg_stroke = Stroke::new(1.0, BONE2); w.noninteractive.corner_radius = r;
     w.inactive.bg_fill = INK3; w.inactive.weak_bg_fill = INK3; w.inactive.bg_stroke = edge(14); w.inactive.fg_stroke = Stroke::new(1.0, BONE); w.inactive.corner_radius = r;
-    w.hovered.bg_fill = Color32::from_rgb(73, 58, 54); w.hovered.weak_bg_fill = Color32::from_rgb(73, 58, 54); w.hovered.bg_stroke = edge(44); w.hovered.fg_stroke = Stroke::new(1.5, Color32::WHITE); w.hovered.corner_radius = r; w.hovered.expansion = 0.0;
-    w.active.bg_fill = Color32::from_rgb(91, 72, 67); w.active.weak_bg_fill = Color32::from_rgb(91, 72, 67); w.active.bg_stroke = edge(70); w.active.fg_stroke = Stroke::new(1.5, Color32::WHITE); w.active.corner_radius = r; w.active.expansion = 0.0;
+    w.hovered.bg_fill = Color32::from_rgb(73, 58, 54); w.hovered.weak_bg_fill = Color32::from_rgb(73, 58, 54); w.hovered.bg_stroke = Stroke::new(1.0, a(EMBER, 110)); w.hovered.fg_stroke = Stroke::new(1.5, Color32::WHITE); w.hovered.corner_radius = r; w.hovered.expansion = 0.0;
+    w.active.bg_fill = Color32::from_rgb(91, 72, 67); w.active.weak_bg_fill = Color32::from_rgb(91, 72, 67); w.active.bg_stroke = Stroke::new(1.0, a(EMBER_HI, 170)); w.active.fg_stroke = Stroke::new(1.5, Color32::WHITE); w.active.corner_radius = r; w.active.expansion = 0.0;
     w.open.bg_fill = INK2; w.open.weak_bg_fill = INK2; w.open.bg_stroke = Stroke::new(1.0, LINE); w.open.fg_stroke = Stroke::new(1.0, BONE); w.open.corner_radius = r;
     let style: std::sync::Arc<egui::Style> = style.into(); ctx.set_style_of(egui::Theme::Dark, style.clone()); ctx.set_style_of(egui::Theme::Light, style); ctx.set_theme(egui::Theme::Dark);
 }

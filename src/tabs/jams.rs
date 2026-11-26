@@ -320,7 +320,7 @@ impl Tab for Jams {
         let mine_n = self.doc.jams.iter().filter(|j| !past(j, t)).count(); let mut add: Option<String> = None; let mut more: Option<&'static str> = None; let has = !self.doc.jams.is_empty(); let browse = self.page == 1;
         theme::top_bar(ui, "jams", |ui| {
             let m = format!("My jams ({mine_n})"); theme::segmented(ui, &mut self.page, &[(0, m.as_str(), "The jams you follow, with deadlines and your entry"), (1, "Browse jams", "Every jam on itch.io's calendar")]);
-            if browse { ui.label(egui::RichText::new("Click a jam to read its rules; double-click or Add to put it in My jams").color(theme::BONE3)); }
+            if browse { crate::forge_ui::empty(ui, "select", "Click a jam to read its rules; double-click or Add to put it in My jams", ""); }
             else { ui.add_space(8.0); theme::segmented(ui, &mut self.show, &[(Show::Active, "Active", "Running now or about to"), (Show::Upcoming, "Upcoming", "Not started yet"), (Show::Past, "Past", "Over, or submitted and done"), (Show::All, "All", "Every jam")]);
                 egui::ComboBox::from_id_salt("jams_sort").selected_text(["By deadline", "By priority", "By start"][self.sort as usize % 3]).width(110.0).show_ui(ui, |ui| { for (n, s) in ["By deadline", "By priority", "By start"].iter().enumerate() { ui.selectable_value(&mut self.sort, n as u8, *s); } }); }
         }, |ui| { if browse { return; }
@@ -347,7 +347,7 @@ impl Tab for Jams {
                     ui.label(egui::RichText::new(format!("{} priority · {} left{}", PRIORITY[pr as usize % 5], span(left), if others > 0 { format!(" · {others} other running jam{} not submitted", if others == 1 { "" } else { "s" }) } else { String::new() })).color(theme::BONE2)); }); });
                 if ui.interact(r.response.rect, egui::Id::unique("jam_focus"), egui::Sense::click()).clicked() { self.sel = Some(fid); } ui.add_space(8.0); }
             self.timeline(ui, &rows, t); ui.add_space(10.0);
-            if rows.is_empty() { ui.label(egui::RichText::new("Nothing here: try All").color(theme::BONE3)); }
+            if rows.is_empty() { crate::forge_ui::empty(ui, "plus", "Nothing here: try All", ""); }
             ui.spacing_mut().item_spacing = vec2(12.0, 12.0); let per = ((ui.available_width() + 12.0) / 302.0).floor().max(1.0) as usize;
             for row in rows.chunks(per) { ui.horizontal_top(|ui| { for &k in row { self.card(ui, k, t); } }); }
         }); });
