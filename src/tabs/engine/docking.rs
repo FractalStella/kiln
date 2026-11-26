@@ -245,9 +245,9 @@ impl Engine {
     pub(super) fn apply_workspace(&mut self, index: usize) {
         match index {
             0 => { self.xf.station = forge::Station::Forge; }
-            1 => { self.xf.station = forge::Station::Stage; self.show_bottom = true; self.center = 0; }
+            1 => { self.xf.station = forge::Station::Stage; self.show_bottom = true; self.center = 0; self.bottom = Bottom::Library; }
             WORKSPACE_STORY => { if self.content_installed() { if !matches!(self.xf.station, forge::Station::Cast | forge::Station::Moments | forge::Station::Flow | forge::Station::Ledger) { self.xf.station = forge::Station::Moments; } } }
-            3 => { self.xf.station = forge::Station::Code; if self.center == 0 && !self.open_files.is_empty() { self.center = 1; } }
+            3 => { self.xf.station = forge::Station::Code; self.bottom = Bottom::Problems; self.show_bottom = true; if self.center == 0 && !self.open_files.is_empty() { self.center = 1; } }
             4 => { self.xf.station = forge::Station::Anvil; }
             WORKSPACE_SHIP => { self.xf.station = forge::Station::Fire; }
             _ => { self.xf.station = forge::Station::Systems; }

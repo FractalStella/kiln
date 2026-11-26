@@ -1702,3 +1702,23 @@ fn e2e_play_is_blocked_with_a_fix_errors_popup_when_a_script_has_a_syntax_error(
     click(&mut h, "Close"); wait_frames(&mut h, 1);
     click(&mut h, "Play"); until(&mut h, 40, "game starts once fixed", |h| h.state().eng.game_host.is_some());
 }
+
+#[test] #[ignore]
+fn e2e_code_shows_problems_and_scene_shows_the_library_automatically() {
+    if !need_engine() { return; }
+    let mut h = app(); new_game(&mut h, "2D project", "AutoPanels");
+    station(&mut h, CODE); wait_frames(&mut h, 1);
+    assert!(h.state().eng.bottom == Bottom::Problems && h.state().eng.show_bottom, "Code did not show Problems");
+    station(&mut h, STAGE); wait_frames(&mut h, 1);
+    assert!(h.state().eng.bottom == Bottom::Library, "Scene did not show the Library");
+}
+
+#[test] #[ignore]
+fn e2e_ship_window_is_centred_and_not_full_width() {
+    if !need_engine() { return; }
+    let mut h = app(); new_game(&mut h, "2D project", "ShipCentre"); h.set_size(egui::vec2(2560.0, 1440.0));
+    station(&mut h, STAGE); wait_frames(&mut h, 2); station(&mut h, "Ship"); wait_frames(&mut h, 2); h.run_steps(4);
+    let close = h.get_by_label("Close window").rect(); let right = close.center().x + 18.0; let width = 2.0 * (right - 1280.0);
+    assert!(width <= 1320.0 && width >= 400.0, "the Ship window is {width:.0} px wide (close button at {close:?})");
+    assert!((right - 1280.0).abs() < 700.0 && right < 2400.0, "the Ship window is not centred: right edge {right}");
+}

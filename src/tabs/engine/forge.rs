@@ -200,10 +200,10 @@ impl Engine {
         let st: Station = self.xf.station;
         let title: &str = super::docking::WORKSPACES[self.workspace_now().min(6)].0;
         let area: egui::Rect = ctx.content_rect();
-        let default: egui::Vec2 = self.xf.x.page_size.unwrap_or_else(|| vec2((area.width() * 0.78).clamp(520.0, 1500.0).min(area.width() - 24.0), (area.height() * 0.8).clamp(380.0, 1000.0).min(area.height() - 24.0)));
+        let default: egui::Vec2 = self.xf.x.page_size.map(|v| vec2(v.x.min(1200.0), v.y)).unwrap_or_else(|| vec2((area.width() * 0.6).clamp(520.0, 1100.0).min(area.width() - 24.0), (area.height() * 0.8).clamp(380.0, 1000.0).min(area.height() - 24.0)));
         let mut open: bool = true;
         let mut next: Station = st;
-        let resp = egui::Window::new(title).id(egui::Id::new("engine_page_window")).open(&mut open).collapsible(false).resizable(true).default_size(default).default_pos(area.center() - default * 0.5).constrain_to(area.shrink(6.0)).frame(egui::Frame::window(&ctx.global_style())).show(ctx, |ui| {
+        let resp = egui::Window::new(title).id(egui::Id::new("engine_page_window")).open(&mut open).collapsible(false).resizable(true).max_width(1280.0).default_size(default).default_pos(area.center() - default * 0.5).constrain_to(area.shrink(6.0)).frame(egui::Frame::window(&ctx.global_style())).show(ctx, |ui| {
             if is_content(st) {
                 theme::segmented(ui, &mut next, &[(Station::Cast, "Cast", "Characters, outfits, expressions, voices"), (Station::Moments, "Moments", "Scenes, CGs and cutscenes"), (Station::Flow, "Flow", "The story map"), (Station::Ledger, "Ledger", "What the player can unlock")]);
                 ui.add_space(4.0);
