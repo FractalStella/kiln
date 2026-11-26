@@ -7,7 +7,7 @@ pub(super) enum Station { Forge, Cast, Moments, Flow, Ledger, Fire, Stage, Code,
 
 pub(super) const STATIONS: &[(Station, &str, &str)] = &[
     (Station::Forge, "Home", "Project overview: scenes, changes, builds"),
-    (Station::Stage, "Stage", "Build scenes: parts, traits, library, timeline"),
+    (Station::Stage, "Stage", "Build scenes: nodes, traits, library, timeline"),
     (Station::Code, "Code", "Scripts, problems, debugger"),
     (Station::Anvil, "Play", "Run the game"),
     (Station::Fire, "Build", "Export for each platform and store"),

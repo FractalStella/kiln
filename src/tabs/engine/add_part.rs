@@ -51,7 +51,7 @@ fn card(ui: &mut egui::Ui, known: &Kind) -> bool {
 
 pub(super) fn window(ctx: &egui::Context, parent: &str, query: &mut String, classes: &[(String, i64)], acts: &mut Vec<Act>) -> bool {
     let mut close: bool = false;
-    egui::Window::new("Add a part").collapsible(false).anchor(Align2::CENTER_CENTER, [0.0, 0.0]).default_width(600.0).show(ctx, |ui| {
+    egui::Window::new("Add a node").collapsible(false).anchor(Align2::CENTER_CENTER, [0.0, 0.0]).default_width(600.0).show(ctx, |ui| {
         let qr = ui.add(egui::TextEdit::singleline(query).hint_text("Search: light, button, sound, solid...").desired_width(f32::INFINITY));
         theme::autofocus(&qr);
         if theme::esc_pressed(ctx) { close = true; }
@@ -79,7 +79,7 @@ pub(super) fn window(ctx: &egui::Context, parent: &str, query: &mut String, clas
                 });
             }
             if matches.is_empty() {
-                crate::forge_ui::empty(ui, "plus", "No matching parts", "See Every kind below.");
+                crate::forge_ui::empty(ui, "plus", "No matching nodes", "See Every kind below.");
             }
             ui.add_space(8.0);
             ui.collapsing("Every kind (advanced)", |ui| {

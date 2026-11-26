@@ -77,7 +77,7 @@ impl Engine {
         }
         painter.line_segment([pos2(palette.left() + 8.0, y), pos2(palette.right() - 8.0, y)], Stroke::new(1.0, theme::INK3));
         y += 8.0;
-        let options: [(&str, bool, &str); 2] = [("snap", self.xf.snap, "Snap to the grid  Y  (hold Ctrl to flip it while dragging)"), ("local", self.xf.local, "Move along the part's own axes  Z")];
+        let options: [(&str, bool, &str); 2] = [("snap", self.xf.snap, "Snap to the grid  Y  (hold Ctrl to flip it while dragging)"), ("local", self.xf.local, "Move along the node's own axes  Z")];
         for (index, (label, on, tip)) in options.iter().enumerate() {
             let button: Rect = Rect::from_min_size(pos2(palette.left() + 3.0, y), vec2(36.0, 34.0));
             let response: egui::Response = ui.interact(button, egui::Id::new(("toolopt", index)), egui::Sense::click());
@@ -112,7 +112,7 @@ impl Engine {
                 painter.rect_filled(button, 12.0, theme::EMBER_DIM);
             }
             painter.text(button.center(), egui::Align2::CENTER_CENTER, *name, egui::FontId::proportional(12.5), if active { theme::BONE } else { theme::BONE2 });
-            let tip: &str = if *want_flat { "The flat layer: UI and 2D parts of this scene" } else { "The 3D world" };
+            let tip: &str = if *want_flat { "The flat layer: UI and 2D nodes of this scene" } else { "The 3D world" };
             if response.on_hover_text(tip).clicked() && !active {
                 self.xf.mode2d = *want_flat;
                 self.call("view_mode", json!([if *want_flat { "2d" } else { "3d" }]), Rk::Quiet);
@@ -225,7 +225,7 @@ impl Engine {
         painter.text(area.left_bottom() + vec2(100.0, -12.0), egui::Align2::LEFT_BOTTOM, hint_text, hint_font, theme::BONE3.gamma_multiply(0.85));
         if self.xf.stats {
             let stats: &Value = &self.xf.stats_val;
-            let text: String = format!("{} fps   {} draws   {} objects   {:.0} MB   {} parts   camera lag {:.0} ms", stats["fps"].as_i64().unwrap_or(0), stats["draw"].as_i64().unwrap_or(0), stats["objects"].as_i64().unwrap_or(0), stats["mem"].as_f64().unwrap_or(0.0) / 1048576.0, stats["nodes"].as_i64().unwrap_or(0), self.xf.x.latency_ms);
+            let text: String = format!("{} fps   {} draws   {} objects   {:.0} MB   {} nodes   camera lag {:.0} ms", stats["fps"].as_i64().unwrap_or(0), stats["draw"].as_i64().unwrap_or(0), stats["objects"].as_i64().unwrap_or(0), stats["mem"].as_f64().unwrap_or(0.0) / 1048576.0, stats["nodes"].as_i64().unwrap_or(0), self.xf.x.latency_ms);
             painter.text(area.left_bottom() + vec2(14.0, -32.0), egui::Align2::LEFT_BOTTOM, text, egui::FontId::monospace(11.0), theme::BONE2);
             ctx.request_repaint_after(Duration::from_millis(500));
         }

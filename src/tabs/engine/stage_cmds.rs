@@ -2,7 +2,7 @@ use super::*;
 
 pub(super) fn list() -> Vec<(String, String)> {
     let entries: [(&str, &str); 27] = [
-        ("Stage: add a part", "add_part"),
+        ("Stage: add a node", "add_part"),
         ("Stage: new scene", "new_scene"),
         ("Stage: play", "play"),
         ("Stage: stop", "stop"),
@@ -27,7 +27,7 @@ pub(super) fn list() -> Vec<(String, String)> {
         ("Stage: help and shortcuts", "help"),
         ("Stage: edit the points of a shape", "poly"),
         ("Code: new script", "new_script"),
-        ("Stage: add a script to the selected part", "script_part"),
+        ("Stage: add a script to the selected node", "script_part"),
         ("Stage: show the profiler", "profiler"),
     ];
     entries.iter().map(|(label, id)| (label.to_string(), id.to_string())).collect()

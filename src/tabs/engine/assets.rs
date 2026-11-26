@@ -30,8 +30,8 @@ const IMAGE: &[Param] = &[
 ];
 
 const MODEL: &[Param] = &[
-    Param { key: "nodes/root_type", label: "Root type", tip: "Kind of the top part, blank keeps the default", kind: Kind::Text },
-    Param { key: "nodes/root_name", label: "Root name", tip: "Name of the top part, blank keeps the file name", kind: Kind::Text },
+    Param { key: "nodes/root_type", label: "Root type", tip: "Kind of the top node, blank keeps the default", kind: Kind::Text },
+    Param { key: "nodes/root_name", label: "Root name", tip: "Name of the top node, blank keeps the file name", kind: Kind::Text },
     Param { key: "nodes/root_scale", label: "Scale", tip: "Multiplies the whole model", kind: Kind::Number(0.001, 1000.0) },
     Param { key: "nodes/apply_root_scale", label: "Apply scale", tip: "Bake the scale into the meshes", kind: Kind::Bool },
     Param { key: "meshes/ensure_tangents", label: "Tangents", tip: "Needed for normal maps", kind: Kind::Bool },
@@ -51,7 +51,7 @@ const MODEL_ADV: &[Param] = &[
     Param { key: "meshes/force_disable_compression", label: "No mesh compression", tip: "Store meshes at full precision", kind: Kind::Bool },
     Param { key: "animation/remove_immutable_tracks", label: "Drop still tracks", tip: "Leave out animation tracks that never change", kind: Kind::Bool },
     Param { key: "animation/import_rest_as_RESET", label: "Rest pose as RESET", tip: "Add a RESET animation holding the rest pose", kind: Kind::Bool },
-    Param { key: "gltf/naming_version", label: "Naming rules", tip: "Which engine version's rules name the parts", kind: Kind::Choice(&["Godot 4.0 or 4.1", "Godot 4.2 or later"]) },
+    Param { key: "gltf/naming_version", label: "Naming rules", tip: "Which engine version's rules name the nodes", kind: Kind::Choice(&["Godot 4.0 or 4.1", "Godot 4.2 or later"]) },
     Param { key: "import_script/path", label: "Import script", tip: "A script that edits the model while it imports", kind: Kind::Text },
 ];
 

@@ -84,7 +84,7 @@ const fn kind(name: &'static str, class: &'static str, group: Group, glyph: Glyp
 }
 
 pub const KINDS: &[Kind] = &[
-    kind("Empty", "Node3D", Group::World, Glyph::Empty, "A transform that groups other parts", &[]),
+    kind("Empty", "Node3D", Group::World, Glyph::Empty, "A transform that groups other nodes", &[]),
     kind("Mesh", "MeshInstance3D", Group::World, Glyph::Mesh, "A visible 3D model", &[]),
     kind("Solid", "StaticBody3D", Group::World, Glyph::Solid, "Static collider", &[]),
     kind("Mover", "CharacterBody3D", Group::World, Glyph::Mover, "Moved by script, collides with solids", &[]),
@@ -98,7 +98,7 @@ pub const KINDS: &[Kind] = &[
     kind("Sound", "AudioStreamPlayer3D", Group::World, Glyph::Sound, "Positional sound", &[]),
     kind("Sky and fog", "WorldEnvironment", Group::World, Glyph::Sky, "Sky, fog, glow and colour grading", &[("environment", "new:Environment")]),
     kind("Particles", "CPUParticles3D", Group::World, Glyph::Particles, "Particle emitter", &[]),
-    kind("Trail", "Trail3D", Group::World, Glyph::Path, "A ribbon that follows a moving part", &[]),
+    kind("Trail", "Trail3D", Group::World, Glyph::Path, "A ribbon that follows a moving node", &[]),
     kind("Path", "Path3D", Group::World, Glyph::Path, "A curve for paths and movement", &[("curve", "new:Curve3D")]),
     kind("Marker", "Marker3D", Group::World, Glyph::Marker, "A named reference point", &[]),
     kind("Cube", "MeshInstance3D", Group::Shapes, Glyph::Mesh, "Box", &[("mesh", "new:BoxMesh")]),
@@ -106,7 +106,7 @@ pub const KINDS: &[Kind] = &[
     kind("Cylinder", "MeshInstance3D", Group::Shapes, Glyph::Cylinder, "Cylinder", &[("mesh", "new:CylinderMesh")]),
     kind("Capsule", "MeshInstance3D", Group::Shapes, Glyph::Capsule, "Capsule", &[("mesh", "new:CapsuleMesh")]),
     kind("Plane", "MeshInstance3D", Group::Shapes, Glyph::Plane, "Flat plane", &[("mesh", "new:PlaneMesh")]),
-    kind("Empty 2D", "Node2D", Group::Flat, Glyph::Empty, "A transform that groups other parts", &[]),
+    kind("Empty 2D", "Node2D", Group::Flat, Glyph::Empty, "A transform that groups other nodes", &[]),
     kind("Sprite", "Sprite2D", Group::Flat, Glyph::Sprite, "A 2D image", &[]),
     kind("Animated sprite", "AnimatedSprite2D", Group::Flat, Glyph::Sprite, "An image that plays frame animations", &[]),
     kind("Solid 2D", "StaticBody2D", Group::Flat, Glyph::Solid, "Static collider", &[]),
@@ -138,7 +138,7 @@ pub const KINDS: &[Kind] = &[
     kind("Bar", "ProgressBar", Group::Screen, Glyph::Button, "A progress bar", &[]),
     kind("Tick box", "CheckBox", Group::Screen, Glyph::Button, "A toggle", &[("text", "Option")]),
     kind("Choice list", "OptionButton", Group::Screen, Glyph::Button, "A drop-down list", &[]),
-    kind("Group", "Node", Group::Logic, Glyph::Empty, "A plain part without a transform", &[]),
+    kind("Group", "Node", Group::Logic, Glyph::Empty, "A plain node without a transform", &[]),
     kind("Animator", "AnimationPlayer", Group::Logic, Glyph::Animator, "Plays keyed animations", &[]),
     kind("Timer", "Timer", Group::Logic, Glyph::Timer, "Fires after a delay", &[]),
     kind("Sound player", "AudioStreamPlayer", Group::Logic, Glyph::Sound, "Non-positional sound", &[]),

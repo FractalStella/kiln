@@ -138,7 +138,7 @@ fn thumb(ctx: &egui::Context, project: &Path, relative: &str, budget: &mut u32) 
 }
 
 pub(super) fn new_scene_menu(ui: &mut egui::Ui, dir: &Path, acts: &mut Vec<Act>) {
-    for (index, (label, tip)) in [("Flat scene", "A 2D world"), ("3D scene", "A 3D world"), ("Screen scene", "Menus and HUDs"), ("Empty scene", "Just a root part")].iter().enumerate() {
+    for (index, (label, tip)) in [("Flat scene", "A 2D world"), ("3D scene", "A 3D world"), ("Screen scene", "Menus and HUDs"), ("Empty scene", "Just a root node")].iter().enumerate() {
         if ui.button(*label).on_hover_text(*tip).clicked() {
             acts.push(Act::Dlg(Dlg::NewScene { dir: dir.to_path_buf(), name: "new_scene".into(), root: index }));
             ui.close();

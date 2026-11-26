@@ -445,14 +445,14 @@ impl Shell {
         let all = match project::read_zip(p) { Ok(a) => a, Err(e) => { notify(Level::Error, format!("Could not open {}: {e}", p.display())); return false; } };
         let _ = project::take_damage();
         for (k, b) in &all { if k.ends_with(".json") && serde_json::from_slice::<serde::de::IgnoredAny>(b).is_err() { project::note_damage(k.clone()); } }
-        if let Some(v) = all.get("kiln.json").and_then(|b| serde_json::from_slice::<serde_json::Value>(b).ok()).and_then(|v| v["version"].as_str().map(String::from)) { if crate::update::newer(&v, crate::update::VERSION) { notify(Level::Warn, format!("{} was saved by Kiln {v}, this is {}. Update Kiln: parts of it may not load", p.file_name().map_or_else(String::new, |n| n.to_string_lossy().to_string()), crate::update::VERSION)); } }
+        if let Some(v) = all.get("kiln.json").and_then(|b| serde_json::from_slice::<serde_json::Value>(b).ok()).and_then(|v| v["version"].as_str().map(String::from)) { if crate::update::newer(&v, crate::update::VERSION) { notify(Level::Warn, format!("{} was saved by Kiln {v}, this is {}. Update Kiln: nodes of it may not load", p.file_name().map_or_else(String::new, |n| n.to_string_lossy().to_string()), crate::update::VERSION)); } }
         let scope = self.scope(); if reset { self.reset_tabs(&scope); }
         if crate::sfx::bank().rev == 0 && all.contains_key("sounds.json") { crate::sfx::bank().load_entries(&all); }
         self.load_shared(&all, false);
         self.load_tabs(&scope, &all);
         notify(Level::Info, format!("Opened {} ({:.0} ms)", p.file_name().map_or_else(String::new, |n| n.to_string_lossy().to_string()), t.elapsed().as_secs_f64() * 1000.0));
         let damage = project::take_damage();
-        if !damage.is_empty() { notify(Level::Error, crate::pl(format!("{} is damaged: {} part(s) could not be read and were left out. To keep the original safe, Save will ask for a new file name", p.file_name().map_or_else(String::new, |n| n.to_string_lossy().to_string()), damage.len()))); self.project_path = None; if let Some(m) = self.module { self.prefs.add_recent(m.id, p); } return true; }
+        if !damage.is_empty() { notify(Level::Error, crate::pl(format!("{} is damaged: {} node(s) could not be read and were left out. To keep the original safe, Save will ask for a new file name", p.file_name().map_or_else(String::new, |n| n.to_string_lossy().to_string()), damage.len()))); self.project_path = None; if let Some(m) = self.module { self.prefs.add_recent(m.id, p); } return true; }
         self.project_path = Some(p.to_path_buf()); if let Some(m) = self.module { self.prefs.add_recent(m.id, p); } self.mark_clean_soon(); self.thumb_at = self.frame + 24; true
     }
     fn load_shared(&mut self, all: &HashMap<String, Vec<u8>>, replace: bool) {

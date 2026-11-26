@@ -27,7 +27,7 @@ impl Engine {
             ui.label(RichText::new("Start a scene").strong().color(theme::EMBER_HI));
             ui.add_space(6.0);
             ui.horizontal_wrapped(|ui| {
-                for (index, (title, blurb, glyph)) in [("Flat scene", "A 2D world", Glyph::Sprite), ("3D scene", "A 3D world", Glyph::Mesh), ("Screen scene", "Menus and HUDs", Glyph::Panel), ("Empty scene", "Just a root part", Glyph::Empty)].iter().enumerate() {
+                for (index, (title, blurb, glyph)) in [("Flat scene", "A 2D world", Glyph::Sprite), ("3D scene", "A 3D world", Glyph::Mesh), ("Screen scene", "Menus and HUDs", Glyph::Panel), ("Empty scene", "Just a root node", Glyph::Empty)].iter().enumerate() {
                     let (rect, response): (Rect, egui::Response) = ui.allocate_exact_size(vec2(170.0, 74.0), egui::Sense::click());
                     let painter: egui::Painter = ui.painter().clone();
                     painter.rect_filled(rect, 10.0, if response.hovered() { theme::INK3 } else { theme::INK2 });

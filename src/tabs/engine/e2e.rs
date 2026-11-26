@@ -121,18 +121,18 @@ fn e2e_add_part_undo_and_save() {
     let mut h = app(); let proj = new_game(&mut h, "2D project", "PartGame");
     station(&mut h, STAGE); wait_frames(&mut h, 3);
     let base = std::fs::read_to_string(proj.join("scenes/main.tscn")).unwrap(); let nodes0 = base.matches("[node ").count();
-    click(&mut h, "+ Part"); wait_frames(&mut h, 1);
+    click(&mut h, "+ Node"); wait_frames(&mut h, 1);
     let before = labels(&h); click(&mut h, "Flat"); wait_frames(&mut h, 1);
     let menu = fresh(&h, &before); println!("FLAT submenu: {menu:?}");
-    assert!(!menu.is_empty(), "choosing a part category showed no kinds");
+    assert!(!menu.is_empty(), "choosing a node category showed no kinds");
     let before2 = labels(&h); click(&mut h, &menu[0]); wait_frames(&mut h, 2);
     println!("after adding {:?}: new labels {:?}", menu[0], fresh(&h, &before2));
     menu_item(&mut h, "File", "Save"); wait_frames(&mut h, 3);
     let saved = std::fs::read_to_string(proj.join("scenes/main.tscn")).unwrap();
-    assert!(saved.matches("[node ").count() > nodes0, "saving after adding a part left the scene unchanged:\n{saved}");
+    assert!(saved.matches("[node ").count() > nodes0, "saving after adding a node left the scene unchanged:\n{saved}");
     menu_item(&mut h, "Edit", "Undo"); wait_frames(&mut h, 2); menu_item(&mut h, "File", "Save"); wait_frames(&mut h, 3);
     let undone = std::fs::read_to_string(proj.join("scenes/main.tscn")).unwrap();
-    assert_eq!(undone.matches("[node ").count(), nodes0, "Undo did not remove the part:\n{undone}");
+    assert_eq!(undone.matches("[node ").count(), nodes0, "Undo did not remove the node:\n{undone}");
 }
 
 #[test] #[ignore]
@@ -358,7 +358,7 @@ fn e2e_dump_inspector() {
     if std::env::var("KILN_E2E_DUMP").is_err() { return; }
     if !need_engine() { return; }
     let mut h = app(); new_game(&mut h, "2D project", "InspDump"); station(&mut h, STAGE); wait_frames(&mut h, 3);
-    click(&mut h, "+ Part"); wait_frames(&mut h, 1); click(&mut h, "Flat"); wait_frames(&mut h, 1); click(&mut h, "Sprite"); wait_frames(&mut h, 2);
+    click(&mut h, "+ Node"); wait_frames(&mut h, 1); click(&mut h, "Flat"); wait_frames(&mut h, 1); click(&mut h, "Sprite"); wait_frames(&mut h, 2);
     let tree: Vec<String> = labels(&h).into_iter().filter(|l| l.contains("Sprite")).collect(); println!("TREE sprite rows: {tree:?}");
     if let Some(row) = tree.first() { click(&mut h, row); wait_frames(&mut h, 3); }
     println!("INSPECTOR {:#?}", labels(&h));
@@ -464,7 +464,7 @@ fn e2e_edit_a_number_in_the_inspector_and_save() {
     if !need_engine() { return; }
     let mut h = app(); let proj = new_game(&mut h, "2D project", "InspEdit");
     station(&mut h, STAGE); wait_frames(&mut h, 3);
-    click(&mut h, "+ Part"); wait_frames(&mut h, 1); click(&mut h, "Flat"); wait_frames(&mut h, 1); click(&mut h, "Sprite"); wait_frames(&mut h, 2);
+    click(&mut h, "+ Node"); wait_frames(&mut h, 1); click(&mut h, "Flat"); wait_frames(&mut h, 1); click(&mut h, "Sprite"); wait_frames(&mut h, 2);
     click(&mut h, "Sprite (Sprite)"); wait_frames(&mut h, 3);
     println!("inspector controls: {:?}", labels(&h).into_iter().filter(|l| l.contains("position") || l.contains("rotation") || l.contains("scale")).collect::<Vec<_>>());
     click(&mut h, "position x"); h.run_steps(2);
@@ -472,7 +472,7 @@ fn e2e_edit_a_number_in_the_inspector_and_save() {
     h.event(egui::Event::Text("120".into())); h.run_steps(2); h.key_press(egui::Key::Enter); h.run_steps(4); wait_frames(&mut h, 2);
     menu_item(&mut h, "File", "Save"); wait_frames(&mut h, 3);
     let saved = std::fs::read_to_string(proj.join("scenes/main.tscn")).unwrap();
-    assert!(saved.contains("Vector2(120"), "typing 120 into the inspector's position x and saving did not move the part:\n{saved}");
+    assert!(saved.contains("Vector2(120"), "typing 120 into the inspector's position x and saving did not move the node:\n{saved}");
 }
 
 #[test] #[ignore]
@@ -905,13 +905,13 @@ fn e2e_ship_settings_and_home_float_over_the_stage_instead_of_replacing_it() {
     if !need_engine() { return; }
     let mut h = app(); new_game(&mut h, "2D project", "FloatGame");
     station(&mut h, STAGE); wait_frames(&mut h, 2);
-    assert!(has(&h, "PARTS"), "the Stage panels are missing before opening anything");
+    assert!(has(&h, "NODES"), "the Stage panels are missing before opening anything");
     for (tip, want) in [("Home", forge::Station::Forge), ("Ship", forge::Station::Fire), ("Settings", forge::Station::Systems)] {
-        if want == forge::Station::Forge { station(&mut h, tip); wait_frames(&mut h, 1); assert_eq!(h.state().eng.xf.station, want); assert!(!has(&h, "PARTS"), "Home must fill the whole window, not float over the Stage"); station(&mut h, STAGE); wait_frames(&mut h, 1); continue; }
+        if want == forge::Station::Forge { station(&mut h, tip); wait_frames(&mut h, 1); assert_eq!(h.state().eng.xf.station, want); assert!(!has(&h, "NODES"), "Home must fill the whole window, not float over the Stage"); station(&mut h, STAGE); wait_frames(&mut h, 1); continue; }
         station(&mut h, tip); wait_frames(&mut h, 1);
         assert_eq!(h.state().eng.xf.station, want, "{tip} did not open its page");
         assert_eq!(h.state().eng.xf.x.under, forge::Station::Stage, "{tip} should keep the Stage underneath");
-        assert!(has(&h, "PARTS"), "{tip} replaced the Stage instead of floating over it");
+        assert!(has(&h, "NODES"), "{tip} replaced the Stage instead of floating over it");
     }
     h.event(egui::Event::Key { key: egui::Key::Escape, physical_key: Some(egui::Key::Escape), pressed: true, repeat: false, modifiers: egui::Modifiers::NONE }); h.run_steps(3);
     assert_eq!(h.state().eng.xf.station, forge::Station::Stage, "Esc did not close the floating page");
@@ -925,7 +925,7 @@ fn e2e_docks_can_be_dragged_to_any_side_or_floated_and_never_overlap_text() {
     let mut eng = make(); eng.proj = Some(dir.clone()); eng.scan_files();
     let mut h = Harness::builder().with_size(egui::vec2(1400.0, 900.0)).with_context_setup(|ctx| theme::apply(ctx)).allow_missing_glyphs().with_accessibility_check(false).build_ui_state(|ui, st: &mut Docks| { let mut acts = vec![]; st.eng.xf.x.dock_area = ui.max_rect(); st.eng.draw_left(ui, &mut acts); st.eng.draw_right(ui, &mut acts); st.eng.draw_bottom(ui, &mut acts); egui::CentralPanel::default().show_inside(ui, |_| {}); st.eng.dock_overlay(ui); for a in acts { st.eng.run(a); } }, Docks { eng });
     h.run_steps(4);
-    for l in ["Move the Parts panel", "Move the Traits panel", "Move the Library and tools panel"] { assert!(h.query_all_by_label(l).next().is_some(), "a dock has no drag handle {l:?}"); }
+    for l in ["Move the Nodes panel", "Move the Traits panel", "Move the Library and tools panel"] { assert!(h.query_all_by_label(l).next().is_some(), "a dock has no drag handle {l:?}"); }
     let bad = theme::text_overlaps(h.output()); assert!(bad.is_empty(), "text overlaps in the default layout: {bad:?}");
     let grab = |h: &mut Harness<Docks>, label: &str| -> egui::Pos2 { h.query_all_by_label(label).next().unwrap_or_else(|| panic!("no handle {label:?}")).rect().center() };
     let drag = |h: &mut Harness<Docks>, from: egui::Pos2, to: egui::Pos2, release: bool| {
@@ -935,12 +935,12 @@ fn e2e_docks_can_be_dragged_to_any_side_or_floated_and_never_overlap_text() {
         if release { h.event(egui::Event::PointerButton { pos: to, button: egui::PointerButton::Primary, pressed: false, modifiers: egui::Modifiers::NONE }); h.run_steps(3); }
     };
     let area = h.state().eng.xf.x.dock_area; let right_edge = egui::pos2(area.right() - 30.0, area.center().y); let left_edge = egui::pos2(area.left() + 30.0, area.center().y); let middle = area.center();
-    let from = grab(&mut h, "Move the Parts panel"); drag(&mut h, from, right_edge, false);
+    let from = grab(&mut h, "Move the Nodes panel"); drag(&mut h, from, right_edge, false);
     assert_eq!(h.state().eng.xf.x.dock_drag, Some(docking::Dock::Parts), "dragging the handle did not start a dock drag");
     h.event(egui::Event::PointerButton { pos: right_edge, button: egui::PointerButton::Primary, pressed: false, modifiers: egui::Modifiers::NONE }); h.run_steps(3);
-    assert_eq!(h.state().eng.xf.x.layout.side(docking::Dock::Parts), docking::Side::Right, "dropping on the right edge did not dock Parts on the right"); assert!(h.state().eng.xf.x.dock_drag.is_none());
-    assert!(grab(&mut h, "Move the Parts panel").x > area.center().x, "the Parts panel is not on the right side after the drop");
-    let bad = theme::text_overlaps(h.output()); assert!(bad.is_empty(), "text overlaps with Parts on the right: {bad:?}");
+    assert_eq!(h.state().eng.xf.x.layout.side(docking::Dock::Parts), docking::Side::Right, "dropping on the right edge did not dock Nodes on the right"); assert!(h.state().eng.xf.x.dock_drag.is_none());
+    assert!(grab(&mut h, "Move the Nodes panel").x > area.center().x, "the Nodes panel is not on the right side after the drop");
+    let bad = theme::text_overlaps(h.output()); assert!(bad.is_empty(), "text overlaps with Nodes on the right: {bad:?}");
     let from = grab(&mut h, "Move the Library and tools panel"); drag(&mut h, from, left_edge, true);
     assert_eq!(h.state().eng.xf.x.layout.side(docking::Dock::Shelf), docking::Side::Left, "the Library did not dock on the left");
     let bad = theme::text_overlaps(h.output()); assert!(bad.is_empty(), "text overlaps with the Library on the left: {bad:?}");
@@ -950,7 +950,7 @@ fn e2e_docks_can_be_dragged_to_any_side_or_floated_and_never_overlap_text() {
     let from = grab(&mut h, "Move the Traits panel"); drag(&mut h, from, egui::pos2(area.center().x, area.bottom() - 20.0), true);
     assert_eq!((h.state().eng.xf.x.layout.mode(docking::Dock::Traits), h.state().eng.xf.x.layout.side(docking::Dock::Traits)), (docking::Mode::Docked, docking::Side::Bottom), "a floating panel could not be docked back");
     let json = h.state().eng.xf.x.layout.to_json(); assert_eq!(docking::Layout::from_json(&json), h.state().eng.xf.x.layout, "the arranged layout is not saved faithfully");
-    let from = grab(&mut h, "Move the Parts panel"); drag(&mut h, from, right_edge, false); h.event(egui::Event::Key { key: egui::Key::Escape, physical_key: Some(egui::Key::Escape), pressed: true, repeat: false, modifiers: egui::Modifiers::NONE }); h.run_steps(2);
+    let from = grab(&mut h, "Move the Nodes panel"); drag(&mut h, from, right_edge, false); h.event(egui::Event::Key { key: egui::Key::Escape, physical_key: Some(egui::Key::Escape), pressed: true, repeat: false, modifiers: egui::Modifiers::NONE }); h.run_steps(2);
     h.event(egui::Event::PointerButton { pos: right_edge, button: egui::PointerButton::Primary, pressed: false, modifiers: egui::Modifiers::NONE }); h.run_steps(3);
     assert!(h.state().eng.xf.x.dock_drag.is_none(), "Esc left the drag running");
     h.state_mut().eng.apply_layout_cmd("reset"); h.run_steps(3);
@@ -1357,9 +1357,9 @@ fn e2e_move_tool_drags_a_part_of_the_running_game_and_undo_puts_it_back() {
     h.state_mut().eng.remote_sel = "Main".into(); h.state_mut().eng.remote_at = Instant::now() - Duration::from_secs(5);
     until(&mut h, 30, "remote properties", |h| h.state().eng.remote_props.iter().any(|(n, v)| n == "position" && v.contains('7')));
     h.state_mut().eng.call("play_xbegin", json!(["Main"]), Rk::Quiet);
-    assert!(h.state().eng.xf.x.game.xbase.is_some(), "a 2D part must give a start position");
+    assert!(h.state().eng.xf.x.game.xbase.is_some(), "a 2D node must give a start position");
     h.state_mut().eng.call("play_xdrag", json!(["move", 20.0, 10.0]), Rk::Quiet);
-    until(&mut h, 30, "the part moved to 27", |h| last_pos(h).is_some_and(|l| l == "POS 27.0"));
+    until(&mut h, 30, "the node moved to 27", |h| last_pos(h).is_some_and(|l| l == "POS 27.0"));
     h.state_mut().eng.call("play_xend", Value::Null, Rk::Quiet);
     assert_eq!(h.state().eng.xf.x.game.xundo.len(), 1);
     h.state_mut().eng.call("play_undo", Value::Null, Rk::Quiet);

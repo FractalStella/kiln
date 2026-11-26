@@ -17,9 +17,9 @@ pub const ASPECTS: [(&str, Option<(f32, f32)>, Option<(u32, u32)>); 9] = [
 pub const MODES: [(&str, &str); 5] = [
     ("Play", "Keyboard, mouse and gamepad input goes to the game"),
     ("Select", "Click a part of the running game to pick it"),
-    ("Move", "Drag the picked part"),
-    ("Rotate", "Drag sideways to turn the picked part"),
-    ("Scale", "Drag sideways to resize the picked part"),
+    ("Move", "Drag the picked node"),
+    ("Rotate", "Drag sideways to turn the picked node"),
+    ("Scale", "Drag sideways to resize the picked node"),
 ];
 
 pub fn fit_size(aspect: usize, avail_px: (f32, f32)) -> (u32, u32) {
@@ -234,7 +234,7 @@ impl Engine {
         }
         self.game_release_all();
         ui.output_mut(|output| output.cursor_icon = egui::CursorIcon::Crosshair);
-        painter.text(response.rect.left_top() + vec2(8.0, 6.0), egui::Align2::LEFT_TOP, format!("{}   {}", MODES[mode as usize].0, if self.remote_sel.is_empty() { if self.game_host.is_some() && mode >= 2 { "pick a part with Select first".to_string() } else { "click a part".to_string() } } else { self.remote_sel.clone() }), egui::FontId::proportional(11.5), theme::EMBER_HI);
+        painter.text(response.rect.left_top() + vec2(8.0, 6.0), egui::Align2::LEFT_TOP, format!("{}   {}", MODES[mode as usize].0, if self.remote_sel.is_empty() { if self.game_host.is_some() && mode >= 2 { "pick a node with Select first".to_string() } else { "click a node".to_string() } } else { self.remote_sel.clone() }), egui::FontId::proportional(11.5), theme::EMBER_HI);
         if response.clicked() && self.game_host.is_none() {
             if let Some(point) = response.interact_pointer_pos() {
                 let (vx, vy) = to_view(point);

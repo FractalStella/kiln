@@ -20,7 +20,7 @@ impl Engine {
         }
         let mut open: bool = true;
         egui::Window::new("Stage help").open(&mut open).default_width(560.0).default_height(520.0).show(ctx, |ui| {
-            theme::segmented(ui, &mut self.xf.x.help_tab, &[(0u8, "Controls", "Mouse and keys of the Stage"), (1, "Parts", "Every part you can add, with a line about each"), (2, "Guide", "A short guide to the Stage")]);
+            theme::segmented(ui, &mut self.xf.x.help_tab, &[(0u8, "Controls", "Mouse and keys of the Stage"), (1, "Nodes", "Every node you can add, with a line about each"), (2, "Guide", "A short guide to the Stage")]);
             ui.add_space(6.0);
             match self.xf.x.help_tab {
                 0 => {
@@ -52,7 +52,7 @@ impl Engine {
                     }
                 }
                 1 => {
-                    ui.add(egui::TextEdit::singleline(&mut self.xf.x.help_query).hint_text("Search the parts").desired_width(f32::INFINITY));
+                    ui.add(egui::TextEdit::singleline(&mut self.xf.x.help_query).hint_text("Search the nodes").desired_width(f32::INFINITY));
                     egui::ScrollArea::vertical().max_height(420.0).show(ui, |ui| {
                         for known in kinds::search(&self.xf.x.help_query) {
                             ui.horizontal(|ui| {

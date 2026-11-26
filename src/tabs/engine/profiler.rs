@@ -162,7 +162,7 @@ impl Engine {
             for expression in self.xf.x.prof.watches.clone() {
                 let result: (bool, String) = match super::runtime_xform::watch_value(&expression, &self.remote_props) {
                     Some(text) => (true, text),
-                    None => (false, "Not a property of this part. A running game can watch properties like position, position.x or velocity.length()".to_string()),
+                    None => (false, "Not a property of this node. A running game can watch properties like position, position.x or velocity.length()".to_string()),
                 };
                 self.xf.x.prof.results.insert(expression, result);
             }
@@ -196,12 +196,12 @@ impl Engine {
         let series: [(&str, &str, &str, Vec<f32>, Color32); 8] = [
             ("Frame time", "Milliseconds the scripts and physics take each frame. Keep it under 16 ms for 60 frames a second.", "ms", prof.series(|s| s.process_ms + s.physics_ms), Color32::from_rgb(232, 150, 80)),
             ("Draw calls", "How many times the game asks the graphics card to draw something. Fewer is faster; merge meshes and share materials to lower it.", "", prof.series(|s| s.draws), Color32::from_rgb(110, 196, 196)),
-            ("Parts running", "How many parts (nodes) exist in the running game.", "", prof.series(|s| s.nodes), Color32::from_rgb(160, 196, 116)),
+            ("Nodes running", "How many nodes (nodes) exist in the running game.", "", prof.series(|s| s.nodes), Color32::from_rgb(160, 196, 116)),
             ("Memory", "Memory the game uses, in megabytes. A line that keeps climbing is a leak.", "MB", prof.series(|s| s.memory_mb), Color32::from_rgb(200, 150, 220)),
             ("FPS", "Frames drawn each second.", "", prof.series(|s| s.fps), Color32::from_rgb(120, 200, 120)),
             ("Objects drawn", "How many objects were drawn this frame.", "", prof.series(|s| s.objects), Color32::from_rgb(230, 190, 90)),
             ("Video memory", "Memory used on the graphics card by pictures, models and shaders.", "MB", prof.series(|s| s.video_mb), Color32::from_rgb(130, 160, 230)),
-            ("Orphan parts", "Parts that exist but are not in the scene tree. Anything above zero that keeps growing is a leak: free them with queue_free().", "", prof.series(|s| s.orphans), Color32::from_rgb(220, 110, 110)),
+            ("Orphan nodes", "Nodes that exist but are not in the scene tree. Anything above zero that keeps growing is a leak: free them with queue_free().", "", prof.series(|s| s.orphans), Color32::from_rgb(220, 110, 110)),
         ];
         for row in series.chunks(cols) {
             ui.horizontal(|ui| {
@@ -232,7 +232,7 @@ impl Engine {
             notes(ui);
         }
         if let Some(last) = prof.samples.back() {
-            ui.add(egui::Label::new(RichText::new(format!("{:.0} fps   scripts {:.2} ms   physics {:.2} ms   {:.0} objects drawn   video memory {:.0} MB   {:.0} orphan parts", last.fps, last.process_ms, last.physics_ms, last.objects, last.video_mb, last.orphans)).monospace().size(11.0).color(theme::BONE2)).wrap());
+            ui.add(egui::Label::new(RichText::new(format!("{:.0} fps   scripts {:.2} ms   physics {:.2} ms   {:.0} objects drawn   video memory {:.0} MB   {:.0} orphan nodes", last.fps, last.process_ms, last.physics_ms, last.objects, last.video_mb, last.orphans)).monospace().size(11.0).color(theme::BONE2)).wrap());
         }
     }
 
@@ -240,10 +240,10 @@ impl Engine {
         let _ = acts;
         ui.add_space(4.0);
         ui.label(RichText::new("WATCHES").size(11.0).extra_letter_spacing(1.4).color(theme::EMBER_HI));
-        ui.add(egui::Label::new(RichText::new(if self.remote_sel.is_empty() { "Pick a running part in the Debugger or the Game view, then watch expressions on it, like position or velocity.length()".to_string() } else { format!("Watching on {}", self.remote_sel) }).color(theme::BONE3).size(11.5)).wrap());
+        ui.add(egui::Label::new(RichText::new(if self.remote_sel.is_empty() { "Pick a running node in the Debugger or the Game view, then watch expressions on it, like position or velocity.length()".to_string() } else { format!("Watching on {}", self.remote_sel) }).color(theme::BONE3).size(11.5)).wrap());
         ui.horizontal(|ui| {
             let response: egui::Response = ui.add(egui::TextEdit::singleline(&mut self.xf.x.prof.input).hint_text("expression, for example position.x * 2").desired_width(280.0));
-            let add: bool = theme::primary_button(ui, "", "Add", "Shows its value on the selected running part, refreshed about twice a second.").clicked() || (response.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter)));
+            let add: bool = theme::primary_button(ui, "", "Add", "Shows its value on the selected running node, refreshed about twice a second.").clicked() || (response.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter)));
             if add && !self.xf.x.prof.input.trim().is_empty() {
                 let expression: String = std::mem::take(&mut self.xf.x.prof.input).trim().to_string();
                 if !self.xf.x.prof.watches.contains(&expression) {

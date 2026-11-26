@@ -141,7 +141,7 @@ impl Engine {
                             } else {
                                 ui.label(RichText::new("START HERE").size(11.0).color(theme::EMBER_HI));
                                 ui.label(RichText::new("Make your first scene").size(19.0).strong().color(theme::BONE));
-                                ui.label(RichText::new("A scene is a level, a menu or anything you can put parts in.").size(12.0).color(theme::BONE3));
+                                ui.label(RichText::new("A scene is a level, a menu or anything you can put nodes in.").size(12.0).color(theme::BONE3));
                                 ui.add_space(8.0);
                                 if theme::primary_button(ui, "", "+ New scene", "Make a scene (Ctrl+N)").clicked() { new_scene = true; }
                             }

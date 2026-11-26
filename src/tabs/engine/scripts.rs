@@ -12,9 +12,9 @@ pub const LANGUAGES: [(u8, &str, &str); 3] = [
 
 pub const TEMPLATES: [(&str, &str); 5] = [
     ("Empty", "Just the class"),
-    ("Every frame", "Runs when the part is ready and on every frame"),
+    ("Every frame", "Runs when the node is ready and on every frame"),
     ("Input", "Reacts to a button press"),
-    ("Movement", "Moves the part with the arrow keys or a gamepad"),
+    ("Movement", "Moves the node with the arrow keys or a gamepad"),
     ("Timer and signal", "Waits, then emits a signal"),
 ];
 
@@ -215,9 +215,9 @@ impl Engine {
         let (part, class): (String, String) = self.selected_part_attach();
         card(ui, "Script", Glyph::Script, |ui| {
             if item.rp.is_empty() {
-                crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Attach a script to define the behaviour of this part.");
+                crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Attach a script to define the behaviour of this node.");
                 theme::row(ui, |ui| {
-                    if theme::primary_button(ui, "", "+ New script", "Create a script and attach it to this part").clicked() {
+                    if theme::primary_button(ui, "", "+ New script", "Create a script and attach it to this node").clicked() {
                         acts.push(Act::NewScript(Some((part.clone(), class.clone()))));
                     }
                     self.attach_menu(ui, acts, &project);
@@ -237,7 +237,7 @@ impl Engine {
                     acts.push(Act::OpenFile(source.clone()));
                 }
                 self.attach_menu(ui, acts, &project);
-                if ui.button("Detach").on_hover_text("Remove the script from this part (the file is kept)").clicked() {
+                if ui.button("Detach").on_hover_text("Remove the script from this node (the file is kept)").clicked() {
                     acts.push(Act::SetProp("script".into(), String::new()));
                 }
             });
@@ -269,7 +269,7 @@ impl Engine {
         crate::wallpaper::draw_here(ui, ui.max_rect());
         egui::Frame::NONE.inner_margin(egui::Margin::same(28)).show(ui, |ui| {
             ui.label(RichText::new("Scripts").size(26.0).strong().color(theme::BONE));
-            ui.label(RichText::new("Scripts define the behaviour of parts. Ember compiles for every export platform.").color(theme::BONE2));
+            ui.label(RichText::new("Scripts define the behaviour of nodes. Ember compiles for every export platform.").color(theme::BONE2));
             ui.add_space(14.0);
             for (kind, label, blurb) in LANGUAGES {
                 let (rect, response): (Rect, egui::Response) = ui.allocate_exact_size(vec2(ui.available_width().min(560.0), 62.0), egui::Sense::click());
@@ -285,7 +285,7 @@ impl Engine {
                 ui.add_space(6.0);
             }
             ui.add_space(10.0);
-            crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "To attach a script to a part, select the part on the Stage and use Script in Traits. A new or an existing script can be attached.");
+            crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "To attach a script to a node, select the node on the Stage and use Script in Traits. A new or an existing script can be attached.");
             if theme::primary_button(ui, "", "Go to the Stage", "Back to the Stage").clicked() {
                 self.xf.station = forge::Station::Stage;
             }
@@ -313,7 +313,7 @@ impl Engine {
                 let needle: String = self.xf.x.code_q.to_lowercase();
                 if entries.is_empty() {
                     ui.add_space(10.0);
-                    crate::forge_ui::empty(ui, "text", "No scripts yet", "Create one with + New, or attach one from the Traits of a part on the Stage.");
+                    crate::forge_ui::empty(ui, "text", "No scripts yet", "Create one with + New, or attach one from the Traits of a node on the Stage.");
                 }
                 egui::ScrollArea::vertical().id_salt("code_files_scroll").auto_shrink([false, false]).show(ui, |ui| {
                     for entry in entries.iter().filter(|entry| needle.is_empty() || entry.path.to_string_lossy().to_lowercase().contains(&needle)) {
@@ -349,7 +349,7 @@ impl Engine {
                                 acts.push(Act::OpenFile(entry.path.clone()));
                                 ui.close();
                             }
-                            if ui.add_enabled(has_part, egui::Button::new("Attach to the selected part")).clicked() {
+                            if ui.add_enabled(has_part, egui::Button::new("Attach to the selected node")).clicked() {
                                 match runtime_for(&entry.path) {
                                     Ok(runtime) => acts.push(Act::SetProp("script".into(), res_path(&project, &runtime))),
                                     Err(error) => notify(Level::Error, error),

@@ -75,7 +75,7 @@ impl Engine {
         let tracks: Vec<Value> = anim.and_then(|value| value["tracks"].as_array().cloned()).unwrap_or_default();
         ui.horizontal(|ui| {
             let record_label: RichText = RichText::new(if self.xf.x.dope.record { "● Recording" } else { "○ Record" }).color(if self.xf.x.dope.record { Color32::from_rgb(230, 90, 80) } else { theme::BONE2 });
-            if ui.selectable_label(self.xf.x.dope.record, record_label).on_hover_text("While on, moving, turning or scaling a part in the view keys it at the playhead").clicked() {
+            if ui.selectable_label(self.xf.x.dope.record, record_label).on_hover_text("While on, moving, turning or scaling a node in the view keys it at the playhead").clicked() {
                 self.xf.x.dope.record = !self.xf.x.dope.record;
             }
             ui.selectable_value(&mut self.xf.x.dope.curves, true, "Curves").on_hover_text("Draw the values as lines");

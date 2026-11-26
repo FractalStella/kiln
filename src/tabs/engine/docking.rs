@@ -95,7 +95,7 @@ impl Dock {
 
     pub fn title(self) -> &'static str {
         match self {
-            Dock::Parts => "Parts",
+            Dock::Parts => "Nodes",
             Dock::Traits => "Traits",
             Dock::Shelf => "Library and tools",
         }
@@ -216,13 +216,13 @@ impl Layout {
 pub const PRESETS: [(&str, &str); 4] = [
     ("Build", "Everything docked, Library at the bottom"),
     ("Animate", "The Animation timeline at the bottom"),
-    ("Review", "Parts and the output, Traits hidden"),
+    ("Review", "Nodes and the output, Traits hidden"),
     ("Focus", "Only the view"),
 ];
 
 /// One click sets the station, the bottom panel and the Library filter for a job (the plan in Redesign.md: workspaces per job).
 pub const WORKSPACES: [(&str, &str); 7] = [
-    ("Home", "Project overview: scenes, changes, builds"), ("Scene", "Parts, traits and the Library"),
+    ("Home", "Project overview: scenes, changes, builds"), ("Scene", "Nodes, traits and the Library"),
     ("Story", "Cast, moments and the story map"), ("Code", "Scripts, problems and the debugger"), ("Game", "Run the game and watch it"), ("Ship", "Budget, profiles and builds"), ("Settings", "Project settings, input, autoloads and packages"),
 ];
 pub const WORKSPACE_STORY: usize = 2;
