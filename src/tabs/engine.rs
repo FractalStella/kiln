@@ -3,6 +3,7 @@ use eframe::egui::{self, Color32};
 use serde_json::{json, Value};
 use std::{collections::{HashMap, HashSet}, path::{Path, PathBuf}, sync::mpsc, time::{Duration, Instant}};
 mod history;
+mod engine_dl;
 mod dbg;
 pub mod host;
 mod hub;
@@ -609,7 +610,7 @@ impl Engine {
         if do_save { self.call("save", json!([]), Rk::Saved(false)); }
         if self.xf.x.start_open || self.proj.is_none() { self.start_page(ui, &ctx); return; }
         let avail = ui.available_rect_before_wrap();
-        if !has_bin { ui.painter().text(avail.center(), egui::Align2::CENTER_CENTER, "The Kiln engine is not installed on this computer yet.", egui::FontId::proportional(14.0), theme::BONE3); return; }
+        if !has_bin { self.engine_missing_panel(ui); return; }
         if !(running && ready) {
             if self.xf.station == forge::Station::Forge {
                 self.heat_tick(&ctx);

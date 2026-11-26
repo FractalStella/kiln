@@ -16,6 +16,11 @@ fn read_at(f: &File, buf: &mut [u8], off: u64) -> std::io::Result<usize> {
     #[cfg(windows)] { std::os::windows::fs::FileExt::seek_read(f, buf, off) }
 }
 
+#[cfg(unix)]
+fn signal_of(st: &std::process::ExitStatus) -> Option<i32> { use std::os::unix::process::ExitStatusExt; st.signal() }
+#[cfg(not(unix))]
+fn signal_of(_st: &std::process::ExitStatus) -> Option<i32> { None }
+
 pub fn shm_path() -> PathBuf {
     let base = if Path::new("/dev/shm").is_dir() { PathBuf::from("/dev/shm") } else { std::env::temp_dir() };
     base.join(format!("kiln-engine-{}", std::process::id()))
@@ -89,8 +94,7 @@ impl Host {
     pub fn pid(&self) -> u32 { self.child.id() }
     pub fn alive(&mut self) -> bool { matches!(self.child.try_wait(), Ok(None)) }
     pub fn exit_note(&mut self) -> Option<String> {
-        use std::os::unix::process::ExitStatusExt;
-        match self.child.try_wait() { Ok(Some(st)) if !st.success() => Some(match (st.code(), st.signal()) { (Some(c), _) => format!("The game stopped with exit code {c}"), (None, Some(sig)) => format!("The game crashed (signal {sig})"), _ => "The game stopped unexpectedly".into() }), _ => None }
+        match self.child.try_wait() { Ok(Some(st)) if !st.success() => Some(match (st.code(), signal_of(&st)) { (Some(c), _) => format!("The game stopped with exit code {c}"), (None, Some(sig)) => format!("The game crashed (signal {sig})"), _ => "The game stopped unexpectedly".into() }), _ => None }
     }
     pub fn is_ready(&self) -> bool { self.ready.load(Ordering::Acquire) }
     pub fn proto(&self) -> u32 { self.proto.load(Ordering::Acquire) }

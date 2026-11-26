@@ -329,3 +329,22 @@ fn site_screenshots() {
     png(&rs, &ctx, (1100, 600), &out.join("engine_profiler.png"), |ui| { egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::INK1).inner_margin(egui::Margin::same(14))).show_inside(ui, |ui| { eng4.profiler_panel(ui); }); });
     let _ = std::fs::remove_dir_all(&root);
 }
+
+#[test]
+#[ignore]
+fn engine_missing_screenshot() {
+    let Ok(dir) = std::env::var("KILN_SHOTS") else { return };
+    std::fs::create_dir_all(&dir).unwrap();
+    let root: PathBuf = std::env::temp_dir().join("Games");
+    let a: PathBuf = sample_project(&root, "Moth Garden", false);
+    let (gpu, rs) = crate::shell::dogfood::headless_rs();
+    let ctx = egui::Context::default();
+    theme::apply(&ctx);
+    let mut shared = Shared::default();
+    for (name, st) in [("engine_missing_found", super::engine_dl::Dl::Found { ver: "0.22.0".into(), size: 52_000_000 }), ("engine_missing_failed", super::engine_dl::Dl::Failed("Could not reach the download page.".into()))] {
+        super::engine_dl::set(st);
+        let mut engine = engine_in(vec![a.clone()], Some(a.clone()), false);
+        engine.bin = None;
+        png(&rs, &ctx, (1000, 600), &Path::new(&dir).join(format!("{name}.png")), |ui| { let mut cx = TabCtx { gpu: &gpu, rs: &rs, shared: &mut shared, dt: 0.016 }; engine.ui(ui, &mut cx); });
+    }
+}

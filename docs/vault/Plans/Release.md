@@ -1,8 +1,13 @@
 # Release checklist (engine branch to master)
 Not done until the user says Release (master push + site deploy are outward-facing).
-- [ ] Version bump (Cargo.toml 0.21.0 -> 0.22.0), `src/update.rs` picks it up
+- [x] Version bump (Cargo.toml 0.21.0 -> 0.22.0), `src/update.rs` picks it up (2026-11-26)
 - [ ] Merge `engine` into master; run `cargo test --release --lib` (known failing and not from this work: shaders golden_plain, texgen GPU tests need a device)
 - [ ] `./install.sh`, `tools/package.sh` and `tools/package.sh studio`; check the archives start
 - [ ] Website (kiln-site): VERSION, CHANGES entry, EXTRA[engine] features, Engine page, screenshots; `./deploy.sh fractal`
 - [ ] GitHub release with the two Linux archives (Windows/macOS from CI once the engine patch series exists)
 - [ ] Legal review of EULA.md
+
+## 2026-11-26 notes
+- The engine is a separate download now: `tools/package_engine.sh` makes `dist/kiln-engine-linux-x86_64.tar.gz`; Kiln fetches it from the newest release that has it (src/tabs/engine/engine_dl.rs) when `<data>/engine/kiln-godot` is missing. Upload it next to `kiln-linux-x86_64`.
+- Windows has no engine yet: the display server patch is Linux-only (engine-patch/kiln, shm + poll). A Windows port needs a platform/windows copy (file mapping, PeekNamedPipe, OS_Windows loop) and a Windows build of Godot; the Kiln app itself builds on Windows in CI (release.yml, workflow_dispatch).
+- release.yml was invalid YAML (an unquoted colon) and failed on every push; fixed.
