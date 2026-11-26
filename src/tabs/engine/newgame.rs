@@ -52,6 +52,24 @@ pub const TEMPLATES: &[Template] = &[
     },
 ];
 
+/// The picture every project gets until its owner picks another. Replace assets/kiln-logo.svg to change it.
+pub const KILN_LOGO: &str = include_str!("../../../assets/kiln-logo.svg");
+
+/// Writes the Kiln logo into the project and points the project icon at it. Never overwrites a file.
+pub fn use_kiln_icon(project: &Path) -> Option<String> {
+    let target: PathBuf = project.join("kiln_icon.svg");
+    if !target.exists() { std::fs::write(&target, KILN_LOGO).ok()?; }
+    Some("res://kiln_icon.svg".to_string())
+}
+
+/// Projects without any icon setting get the Kiln logo (Godot would show its own robot).
+pub fn ensure_default_icon(project: &Path) {
+    let file: PathBuf = project.join("project.godot");
+    let Ok(text) = std::fs::read_to_string(&file) else { return };
+    if super::refs::ini_get(&text, "application", "config/icon").is_some() { return; }
+    if let Some(res) = use_kiln_icon(project) { let _ = std::fs::write(&file, super::pcfg::set(&text, "application/config/icon", &format!("\"{res}\""))); }
+}
+
 pub fn clean_name(name: &str) -> String {
     let kept: String = name.trim().chars().map(|letter| if letter.is_alphanumeric() || letter == ' ' || letter == '-' || letter == '_' { letter } else { ' ' }).collect();
     kept.split_whitespace().collect::<Vec<&str>>().join(" ")
@@ -61,7 +79,7 @@ pub fn project_file(name: &str, template: &Template) -> String {
     let stretch: &str = if template.starter == Starter::TwoD { "window/stretch/mode=\"canvas_items\"\n" } else { "" };
     let crisp: &str = if template.starter == Starter::TwoD { "\n[rendering]\n\n2d/snap/snap_2d_transforms_to_pixel=true\n2d/snap/snap_2d_vertices_to_pixel=true\ntextures/canvas_textures/default_texture_filter=0\n" } else { "" };
     format!(
-        "; Kiln project file\n\nconfig_version=5\n\n[application]\n\nconfig/name=\"{name}\"\nrun/main_scene=\"res://scenes/main.tscn\"\nconfig/features=PackedStringArray(\"4.7\", \"Forward Plus\")\n\n[display]\n\nwindow/size/viewport_width={}\nwindow/size/viewport_height={}\n{stretch}{crisp}",
+        "; Kiln project file\n\nconfig_version=5\n\n[application]\n\nconfig/name=\"{name}\"\nrun/main_scene=\"res://scenes/main.tscn\"\nconfig/features=PackedStringArray(\"4.7\", \"Forward Plus\")\nconfig/icon=\"res://icon.svg\"\n\n[display]\n\nwindow/size/viewport_width={}\nwindow/size/viewport_height={}\n{stretch}{crisp}",
         template.size.0, template.size.1
     )
 }
@@ -78,6 +96,7 @@ pub fn files_for(name: &str, template: &Template) -> Vec<(String, String)> {
     vec![
         ("project.godot".into(), project_file(name, template)),
         ("scenes/main.tscn".into(), scene_text(template.starter)),
+        ("icon.svg".into(), KILN_LOGO.into()),
         (".gitignore".into(), ".godot/\nbuilds/\n".into()),
         ("README.md".into(), format!("# {name}\n\nMade with Kiln.\n")),
     ]
@@ -163,5 +182,18 @@ mod tests {
         assert!(create(&root, "Same", blank, false).is_err());
         assert!(create(&root, "   ", blank, false).is_err());
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test] fn every_new_project_gets_the_kiln_logo_as_its_icon_and_old_ones_without_an_icon_do_too() {
+        let dir = std::env::temp_dir().join(format!("kiln-icon-test-{}", std::process::id())); let _ = std::fs::remove_dir_all(&dir);
+        let made = create(&dir, "IconGame", &TEMPLATES[0], false).expect("create");
+        assert_eq!(std::fs::read_to_string(made.join("icon.svg")).unwrap(), KILN_LOGO);
+        assert!(std::fs::read_to_string(made.join("project.godot")).unwrap().contains("config/icon=\"res://icon.svg\""));
+        let old = dir.join("OldGame"); std::fs::create_dir_all(&old).unwrap(); std::fs::write(old.join("project.godot"), "config_version=5\n\n[application]\n\nconfig/name=\"Old\"\n").unwrap();
+        ensure_default_icon(&old);
+        assert!(std::fs::read_to_string(old.join("project.godot")).unwrap().contains("res://kiln_icon.svg") && old.join("kiln_icon.svg").is_file());
+        let custom = dir.join("Custom"); std::fs::create_dir_all(&custom).unwrap(); std::fs::write(custom.join("project.godot"), "config_version=5\n\n[application]\n\nconfig/icon=\"res://mine.png\"\n").unwrap();
+        ensure_default_icon(&custom); assert!(!custom.join("kiln_icon.svg").exists(), "an explicit icon must be left alone");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

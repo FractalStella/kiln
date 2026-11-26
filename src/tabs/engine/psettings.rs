@@ -145,6 +145,7 @@ impl PSet {
         self.write(proj, name, if remove { None } else { Some(text) });
     }
     pub(super) fn reset(&mut self, proj: &Path, name: &str) {
+        if name == "application/config/icon" { if let Some(res) = super::newgame::use_kiln_icon(proj) { let quoted: String = format!("\"{res}\""); if let Some(r) = self.rows.iter_mut().find(|r| r.name == name) { r.val = quoted.clone(); } self.write(proj, name, Some(&quoted)); return; } }
         if let Some(r) = self.rows.iter_mut().find(|r| r.name == name) { r.val = r.def.clone(); }
         self.write(proj, name, None);
     }

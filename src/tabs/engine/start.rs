@@ -26,6 +26,7 @@ impl Engine {
         if !self.projects.contains(&path) {
             self.projects.insert(0, path.clone());
         }
+        super::newgame::ensure_default_icon(&path);
         if self.proj.as_ref() != Some(&path) {
             if self.host.is_some() {
                 self.stop();
