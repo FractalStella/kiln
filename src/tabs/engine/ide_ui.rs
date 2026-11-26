@@ -47,8 +47,8 @@ impl Engine {
         if let Err(e) = std::fs::write(&f.path, &f.text) { notify(Level::Error, format!("Could not save: {e}")); return; }
         f.saved = f.text.clone();
         let (path, after): (PathBuf, String) = (f.path.clone(), f.text.clone()); self.record_text(&path, &before, &after);
-        if f.kind == FKind::Kn { match self.compile_kn(&f.path, &f.text) { Ok((gd, map)) => { f.map = map; f.check_msg = None; let res = self.res_of(&f.path.with_extension("gd")); if self.host.as_ref().is_some_and(|h| h.is_ready()) { self.call("check_script", json!([gd]), Rk::Check(res)); } } Err(d) => { f.diags = vec![d.clone()]; notify(Level::Error, format!("Line {}: {}", d.line + 1, d.msg)); } } }
-        else if f.kind == FKind::Gd && self.host.as_ref().is_some_and(|h| h.is_ready()) { let res = self.res_of(&f.path); self.call("check_script", json!([f.text.clone()]), Rk::Check(res)); }
+        if f.kind == FKind::Kn { match self.compile_kn(&f.path, &f.text) { Ok((gd, map)) => { f.map = map; f.check_msg = None; let _ = gd; } Err(d) => { f.diags = vec![d.clone()]; notify(Level::Error, format!("Line {}: {}", d.line + 1, d.msg)); } } }
+        else if f.kind == FKind::Gd { let (path, text) = (f.path.clone(), f.text.clone()); self.request_engine_lint(&path, FKind::Gd, &text, false); }
         if self.playing && f.kind != FKind::Plain && self.host.as_ref().is_some_and(|h| h.is_ready()) { let gd = if f.kind == FKind::Kn { f.path.with_extension("gd") } else { f.path.clone() }; let res = self.res_of(&gd); self.call("hot_reload", json!([[res]]), Rk::Quiet); }
         if self.playing && f.kind != FKind::Plain && self.game_host.is_some() { let gd = if f.kind == FKind::Kn { f.path.with_extension("gd") } else { f.path.clone() }; let res = self.res_of(&gd); if let Some(g) = &mut self.game_host { g.greload(&res); } }
         self.scan_project_classes();
@@ -146,7 +146,7 @@ impl Engine {
 
     fn edit_file(&mut self, ui: &mut egui::Ui, f: &mut OpenFile, acts: &mut Vec<Act>) {
         let ctx = ui.ctx().clone(); let style = Self::style_of(f); let code = Self::is_code(f); let res = self.res_of(&f.path);
-        if code && hash_of(&f.text) != f.lint_hash && f.lint_at.elapsed() > Duration::from_millis(250) { f.lint_hash = hash_of(&f.text); f.lint_at = Instant::now(); let lint_options = super::lint_settings::options_for(self.project().as_deref(), &f.path); f.diags = ide::lint_with(&f.text, style, &self.db, &self.project_classes, &lint_options); if let Some(m) = &f.check_msg { if f.diags.iter().all(|d| d.warn) { f.diags.push(Diag::err(0, 0, m.clone())); } } ctx.request_repaint_after(Duration::from_millis(300)); }
+        if code && hash_of(&f.text) != f.lint_hash && f.lint_at.elapsed() > Duration::from_millis(250) { f.lint_hash = hash_of(&f.text); f.lint_at = Instant::now(); let lint_options = super::lint_settings::options_for(self.project().as_deref(), &f.path); f.diags = ide::lint_with(&f.text, style, &self.db, &self.project_classes, &lint_options); self.request_engine_lint(&f.path, f.kind, &f.text, false); if let Some(m) = &f.check_msg { if f.diags.iter().all(|d| d.warn) { f.diags.push(Diag::err(0, 0, m.clone())); } } ctx.request_repaint_after(Duration::from_millis(300)); }
         else if code && hash_of(&f.text) != f.lint_hash { ctx.request_repaint_after(Duration::from_millis(280)); }
         let (cl, cc) = line_col(&f.text, f.cursor); let errs = f.diags.iter().filter(|d| !d.warn).count(); let warns = f.diags.len() - errs;
         let (mut do_save, mut do_format, mut do_convert, mut do_find, mut do_goline, mut do_outline) = (false, false, false, false, false, false);
@@ -340,16 +340,21 @@ impl Engine {
 }
 
 impl Engine {
-    pub(super) fn lint_project(&mut self) {
-        self.project_diags.clear();
-        let Some(root) = self.project() else { return };
+    pub(super) fn lint_project(&mut self) -> bool {
+        self.project_lint_pending = 0;
+        let Some(root) = self.project() else { self.project_diags.clear(); return false };
         fn walk(d: &Path, out: &mut Vec<PathBuf>) { for e in std::fs::read_dir(d).into_iter().flatten().flatten() { let p = e.path(); if p.file_name().is_some_and(|n| n.to_string_lossy().starts_with('.') || n == "addons") { continue; } if p.is_dir() { walk(&p, out); } else if p.extension().is_some_and(|x| x == "gd" || x == "kn") { out.push(p); } } }
         let mut files: Vec<PathBuf> = vec![]; walk(&root, &mut files);
+        let engine_ready: bool = self.engine_lint_ready();
+        if !engine_ready { self.project_diags.clear(); } else { self.project_diags.retain(|(path, _)| files.contains(path)); }
         for p in files {
             let text: String = self.open_files.iter().find(|f| f.path == p).map(|f| f.text.clone()).or_else(|| std::fs::read_to_string(&p).ok()).unwrap_or_default();
+            if engine_ready && self.request_project_lint(&p, &text) { continue; }
+            self.project_diags.retain(|(path, _)| path != &p);
             let style = if p.extension().is_some_and(|x| x == "kn") { ember::detect(&text) } else { ember::Style::Gd };
             let lint_options = super::lint_settings::options_for(Some(&root), &p); for d in eide::lint_with(&text, style, &self.db, &self.project_classes, &lint_options) { self.project_diags.push((p.clone(), d)); }
         }
+        self.project_lint_pending > 0
     }
 
     pub(super) fn project_error_count(&self) -> usize {

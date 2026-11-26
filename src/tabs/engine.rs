@@ -57,6 +57,7 @@ mod extras;
 mod stage_menu;
 mod special_cards;
 mod console;
+mod engine_lint;
 mod known_messages;
 mod lint_settings;
 mod welcome;
@@ -90,7 +91,7 @@ use crate::ember::{self, ide as eide, Diag};
 const HOST_SCRIPT: &str = include_str!("../../assets/engine/kiln_host.gd");
 
 #[derive(Clone, Debug)]
-enum Rk { Open(String), Tree, Props(String, Vec<String>), Info, Mut, Classes, ResClasses(String), Anims, Groups, Methods, Saved(bool), Play, Picked, Focus, RTree, RProps, Quiet, Settings, ClassInfo(String), Check(String), Boxed, TileInfo, FramesInfo, BusInfo, Stats, History, Material, Bones, Sm, Poly, Shape, GamePick, Watch(String), ClassDoc(String), ClassList }
+enum Rk { Open(String), Tree, Props(String, Vec<String>), Info, Mut, Classes, ResClasses(String), Anims, Groups, Methods, Saved(bool), Play, Picked, Focus, RTree, RProps, Quiet, Settings, ClassInfo(String), Lint(engine_lint::LintTarget), Boxed, TileInfo, FramesInfo, BusInfo, Stats, History, Material, Bones, Sm, Poly, Shape, GamePick, Watch(String), ClassDoc(String), ClassList }
 
 #[derive(Default)] struct Scene { path: String, tree: Value, dirty: bool, can_undo: bool, can_redo: bool, is3d: bool }
 #[derive(Clone, Default)] struct PropItem { n: String, t: i64, h: i64, hs: String, s: String, res: String, cat: String, group: String, d: String, rp: String }
@@ -123,7 +124,7 @@ pub struct Engine {
     files: Vec<(PathBuf, usize, bool)>, files_at: Instant, collapsed: HashSet<PathBuf>, file_sel: Option<PathBuf>,
     open_files: Vec<OpenFile>, center: usize, bottom: Bottom, show_bottom: bool, pending_play: Option<Option<String>>, game_host: Option<Host>,
     anims: Value, anim_cur: String, anim_time: f32, anim_play: bool, anim_sent: Instant, anim_for: String, anim_prop: String, anim_new: String, anim_target: String,
-    emb: Vec<embed::Embedded>, emb_host: Option<embed::EmbedHost>, save_embedded_next: Option<usize>, hub: Option<hub::HubState>, pending_locate: Option<(String, i64)>, requested: HashSet<String>, remote_ids: std::collections::HashMap<String, u64>, bp_cond: std::collections::HashMap<(String, i64), String>, bp_edit: Option<(String, i64, String)>, db: eide::Db, project_classes: Vec<String>, exec: Option<(PathBuf, u32)>, pending_sel: Option<(usize, usize)>, comp_accept: bool, editor_action: Option<EditorAct>, project_diags: Vec<(PathBuf, Diag)>, git_msg: String, git_changes: Vec<(char, String)>, git_rows: Vec<panels_git::Row>, git_at: Instant, dbg_connected: bool, dbg: Option<dbg::Dbg>, paused: Option<Pause>, breakpoints: HashMap<PathBuf, std::collections::BTreeSet<u32>>, dbg_synced: bool, boot: bool, playing: bool, remote: Value, remote_sel: String, remote_props: Vec<(String, String)>, remote_at: Instant, connect_form: (String, String, String),
+    emb: Vec<embed::Embedded>, emb_host: Option<embed::EmbedHost>, save_embedded_next: Option<usize>, hub: Option<hub::HubState>, pending_locate: Option<(String, i64)>, requested: HashSet<String>, remote_ids: std::collections::HashMap<String, u64>, bp_cond: std::collections::HashMap<(String, i64), String>, bp_edit: Option<(String, i64, String)>, db: eide::Db, project_classes: Vec<String>, exec: Option<(PathBuf, u32)>, pending_sel: Option<(usize, usize)>, comp_accept: bool, editor_action: Option<EditorAct>, project_diags: Vec<(PathBuf, Diag)>, project_lint_pending: usize, project_lint_notify: bool, git_msg: String, git_changes: Vec<(char, String)>, git_rows: Vec<panels_git::Row>, git_at: Instant, dbg_connected: bool, dbg: Option<dbg::Dbg>, paused: Option<Pause>, breakpoints: HashMap<PathBuf, std::collections::BTreeSet<u32>>, dbg_synced: bool, boot: bool, playing: bool, remote: Value, remote_sel: String, remote_props: Vec<(String, String)>, remote_at: Instant, connect_form: (String, String, String),
 }
 
 fn scene_by_uid(root: &Path, uid: &str) -> Option<String> {
@@ -159,7 +160,7 @@ fn make() -> Engine {
         cam2: [1.0, 0.0, 0.0], cam3: [0.6, 0.5, 8.0, 0.0, 0.0, 0.0], view_drag: None, buttons: 0, last_pos: None,
         files: vec![], files_at: now - Duration::from_secs(60), collapsed: HashSet::new(), file_sel: None, open_files: vec![], pending_play: None, game_host: None, center: 0, bottom: Bottom::Library, show_bottom: true,
         anims: Value::Null, anim_cur: String::new(), anim_time: 0.0, anim_play: false, anim_sent: now, anim_for: String::new(), anim_prop: "position".into(), anim_new: String::new(), anim_target: String::new(), emb: vec![], emb_host: None, save_embedded_next: None,
-        hub: None, pending_locate: None, requested: HashSet::new(), remote_ids: std::collections::HashMap::new(), bp_cond: std::collections::HashMap::new(), bp_edit: None, db: eide::Db::new(), project_classes: vec![], exec: None, pending_sel: None, comp_accept: false, editor_action: None, project_diags: vec![], git_msg: String::new(), git_changes: vec![], git_rows: vec![], git_at: now - Duration::from_secs(60), dbg_connected: false, dbg: None, paused: None, breakpoints: HashMap::new(), dbg_synced: false, boot: booting, playing: false, remote: Value::Null, remote_sel: ".".into(), remote_props: vec![], remote_at: now, connect_form: (String::new(), String::new(), String::new()) }
+        hub: None, pending_locate: None, requested: HashSet::new(), remote_ids: std::collections::HashMap::new(), bp_cond: std::collections::HashMap::new(), bp_edit: None, db: eide::Db::new(), project_classes: vec![], exec: None, pending_sel: None, comp_accept: false, editor_action: None, project_diags: vec![], project_lint_pending: 0, project_lint_notify: false, git_msg: String::new(), git_changes: vec![], git_rows: vec![], git_at: now - Duration::from_secs(60), dbg_connected: false, dbg: None, paused: None, breakpoints: HashMap::new(), dbg_synced: false, boot: booting, playing: false, remote: Value::Null, remote_sel: ".".into(), remote_props: vec![], remote_at: now, connect_form: (String::new(), String::new(), String::new()) }
 }
 
 fn parse_props(v: &Value) -> Vec<PropItem> {
@@ -218,7 +219,7 @@ impl Engine {
             _ => false,
         }
     }
-    fn call(&mut self, m: &str, args: Value, k: Rk) { if self.remote_call(m, &args) { return; } if m == "save" { self.xf.x.self_write_at = Instant::now(); } if !matches!(k, Rk::Info | Rk::TileInfo | Rk::FramesInfo | Rk::BusInfo | Rk::RTree | Rk::RProps | Rk::Stats | Rk::History | Rk::Material | Rk::Bones | Rk::Sm | Rk::Poly | Rk::Shape | Rk::Watch(_)) { self.xf.nav.touch(); } if let Some(h) = &mut self.host { let rx = h.api(m, &args.to_string()); self.pending.push((rx, k)); } }
+    fn call(&mut self, m: &str, args: Value, k: Rk) { if self.remote_call(m, &args) { return; } if m == "save" { self.xf.x.self_write_at = Instant::now(); } if !matches!(k, Rk::Info | Rk::TileInfo | Rk::FramesInfo | Rk::BusInfo | Rk::RTree | Rk::RProps | Rk::Stats | Rk::History | Rk::Material | Rk::Bones | Rk::Sm | Rk::Poly | Rk::Shape | Rk::Watch(_) | Rk::Lint(_)) { self.xf.nav.touch(); } if let Some(h) = &mut self.host { let rx = h.api(m, &args.to_string()); self.pending.push((rx, k)); } }
     fn warn_missing_files(&mut self, scene: &str) {
         let lines: Vec<String> = self.host.as_ref().map(|h| h.log.lock().map(|l| l.iter().rev().take(40).cloned().collect()).unwrap_or_default()).unwrap_or_default();
         let mut missing: Vec<String> = vec![];
@@ -441,7 +442,7 @@ impl Engine {
     }
 
     fn handle(&mut self, k: Rk, v: Value) {
-        if v["ok"] == Value::Bool(false) { if let Some(e) = v["err"].as_str() { if !matches!(k, Rk::Quiet) { notify(Level::Error, e); } } }
+        if v["ok"] == Value::Bool(false) { if let Some(e) = v["err"].as_str() { if !matches!(k, Rk::Quiet | Rk::Lint(_)) { notify(Level::Error, e); } } }
         if let Some(s) = &mut self.scene { if let Some(d) = v["dirty"].as_bool() { s.dirty = d; } if let Some(b) = v["can_undo"].as_bool() { s.can_undo = b; } if let Some(b) = v["can_redo"].as_bool() { s.can_redo = b; } }
         if let (Some(u), Some(r)) = (v["undo_n"].as_u64(), v["redo_n"].as_u64()) { self.xf.x.hist.sync_scene(u as usize, r as usize); }
         match k {
@@ -478,7 +479,7 @@ impl Engine {
             Rk::RProps => self.remote_props = v["props"].as_array().map(|a| a.iter().map(|p| (p["n"].as_str().unwrap_or("").to_string(), p["s"].as_str().unwrap_or("").to_string())).collect()).unwrap_or_default(),
             Rk::Settings => if let Some(Dlg::Settings(rows)) = &mut self.dlg { for r in rows.iter_mut() { if let Some(s) = v["values"][&r.0].as_str() { r.1 = s.to_string(); } } },
             Rk::ClassInfo(c) => { if v["parent"].is_string() { let strs = |x: &Value| -> Vec<String> { x.as_array().map(|a| a.iter().filter_map(|y| y.as_str().map(String::from)).collect()).unwrap_or_default() }; let info = eide::ClassInfo { parent: v["parent"].as_str().unwrap_or("").into(), methods: v["methods"].as_array().map(|a| a.iter().map(|m| eide::Method { n: m["n"].as_str().unwrap_or("").into(), args: strs(&m["a"]), r: m["r"].as_str().unwrap_or("").into(), stat: m["s"].as_bool().unwrap_or(false), virt: m["v"].as_bool().unwrap_or(false) }).collect()).unwrap_or_default(), props: v["props"].as_array().map(|a| a.iter().map(|p| (p["n"].as_str().unwrap_or("").to_string(), p["t"].as_str().unwrap_or("").to_string())).collect()).unwrap_or_default(), signals: v["signals"].as_array().map(|a| a.iter().map(|g| (g["n"].as_str().unwrap_or("").to_string(), strs(&g["a"]))).collect()).unwrap_or_default(), consts: strs(&v["consts"]) }; self.db.info.insert(c, info); for f in self.open_files.iter_mut() { f.lint_hash = 0; } } }
-            Rk::Check(res) => { let root = self.project(); let ok = v["code"].as_i64().unwrap_or(0) == 0; let line = self.host.as_ref().and_then(|h| h.log.lock().ok().and_then(|l| l.iter().rev().take(8).find_map(|t| t.split("res://:").nth(1).and_then(|r| r.split(|c: char| !c.is_ascii_digit()).next().and_then(|n| n.parse::<u32>().ok()))))); for f in self.open_files.iter_mut() { let mine = root.as_ref().is_some_and(|r| res_path(r, &f.path) == res || res_path(r, &f.path.with_extension("gd")) == res); if !mine { continue; } if ok { f.check_msg = None; f.lint_hash = 0; } else { let msg = "Godot rejected the generated script (parse error)".to_string(); f.check_msg = Some(msg.clone()); f.diags.push(Diag::err(line.unwrap_or(1).saturating_sub(1), 0, msg)); } } }
+            Rk::Lint(target) => self.apply_engine_lint(target, &v),
             Rk::Quiet => {}
         }
     }
@@ -522,7 +523,7 @@ impl Engine {
             Act::OpenAt(p, l, c) => { self.run(Act::OpenFile(p.clone())); if let Some(f) = self.open_files.iter_mut().find(|f| f.path == p) { f.goto = Some((l as usize, c as usize)); } }
             Act::Debug(cmd) => { if let Some(d) = &self.dbg { d.send(cmd, vec![]); } self.paused = None; }
             Act::ShowProblems => { self.bottom = Bottom::Problems; self.show_bottom = true; if self.xf.station == forge::Station::Anvil { self.xf.station = forge::Station::Stage; } }
-            Act::CheckProject => { self.lint_project(); notify(Level::Info, format!("Checked: {} problems", self.project_diags.len())); }
+            Act::CheckProject => { self.project_lint_notify = true; if self.lint_project() { notify(Level::Info, "Checking the scripts with the engine"); } else { notify(Level::Info, format!("Checked: {} problems", self.project_diags.len())); } }
             Act::Toggle(p) => { if !self.expanded.remove(&p) { self.expanded.insert(p); } }
             Act::StartRename(p) => self.rename = Some(p),
             Act::Reparent(p, np) => { self.call("reparent", json!([p, np]), Rk::Mut); }

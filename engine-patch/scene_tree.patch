@@ -1,5 +1,5 @@
 diff --git a/scene/main/scene_tree.cpp b/scene/main/scene_tree.cpp
-index dd92f0f..c287524 100644
+index dd92f0f..576a7fc 100644
 --- a/scene/main/scene_tree.cpp
 +++ b/scene/main/scene_tree.cpp
 @@ -38,6 +38,7 @@ STATIC_ASSERT_INCOMPLETE_TYPE(class, RenderingServer);
@@ -10,7 +10,7 @@ index dd92f0f..c287524 100644
  #include "core/object/class_db.h"
  #include "core/object/worker_thread_pool.h"
  #include "core/os/os.h"
-@@ -883,6 +884,10 @@ void SceneTree::finalize() {
+@@ -883,6 +884,43 @@ void SceneTree::finalize() {
  	tweens.clear();
  }
  
@@ -18,27 +18,62 @@ index dd92f0f..c287524 100644
 +	ScriptServer::set_scripting_enabled(p_on);
 +}
 +
++Array SceneTree::kiln_validate_script(const String &p_source, const String &p_path) {
++	Array result;
++	for (int index = 0; index < ScriptServer::get_language_count(); index++) {
++		ScriptLanguage *language = ScriptServer::get_language(index);
++		if (language == nullptr || language->get_name() != "GDScript") {
++			continue;
++		}
++		List<ScriptLanguage::ScriptError> errors;
++		List<ScriptLanguage::Warning> warnings;
++		language->validate(p_source, p_path, nullptr, &errors, &warnings, nullptr);
++		for (const ScriptLanguage::ScriptError &error : errors) {
++			Dictionary entry;
++			entry["kind"] = "error";
++			entry["path"] = error.path;
++			entry["line"] = error.line;
++			entry["column"] = error.column;
++			entry["message"] = error.message;
++			result.push_back(entry);
++		}
++		for (const ScriptLanguage::Warning &warning : warnings) {
++			Dictionary entry;
++			entry["kind"] = "warning";
++			entry["line"] = warning.start_line;
++			entry["end_line"] = warning.end_line;
++			entry["code"] = warning.string_code;
++			entry["message"] = warning.message;
++			result.push_back(entry);
++		}
++		break;
++	}
++	return result;
++}
++
  void SceneTree::quit(int p_exit_code) {
  	_THREAD_SAFE_METHOD_
  
-@@ -1919,6 +1924,7 @@ void SceneTree::_bind_methods() {
+@@ -1919,6 +1957,8 @@ void SceneTree::_bind_methods() {
  	ClassDB::bind_method(D_METHOD("get_node_count"), &SceneTree::get_node_count);
  	ClassDB::bind_method(D_METHOD("get_frame"), &SceneTree::get_frame);
  	ClassDB::bind_method(D_METHOD("quit", "exit_code"), &SceneTree::quit, DEFVAL(EXIT_SUCCESS));
 +	ClassDB::bind_method(D_METHOD("kiln_set_scripting", "enabled"), &SceneTree::kiln_set_scripting);
++	ClassDB::bind_method(D_METHOD("kiln_validate_script", "source", "path"), &SceneTree::kiln_validate_script);
  
  	ClassDB::bind_method(D_METHOD("set_physics_interpolation_enabled", "enabled"), &SceneTree::set_physics_interpolation_enabled);
  	ClassDB::bind_method(D_METHOD("is_physics_interpolation_enabled"), &SceneTree::is_physics_interpolation_enabled);
 diff --git a/scene/main/scene_tree.h b/scene/main/scene_tree.h
-index b709829..44f6aac 100644
+index b709829..75fe390 100644
 --- a/scene/main/scene_tree.h
 +++ b/scene/main/scene_tree.h
-@@ -358,6 +358,8 @@ public:
+@@ -358,6 +358,9 @@ public:
  	void set_quit_on_go_back(bool p_enable);
  
  	void quit(int p_exit_code = EXIT_SUCCESS);
 +	void kiln_cancel_quit() { _quit = false; }
 +	void kiln_set_scripting(bool p_on);
++	Array kiln_validate_script(const String &p_source, const String &p_path);
  
  	_FORCE_INLINE_ double get_physics_process_time() const { return physics_process_time; }
  	_FORCE_INLINE_ double get_process_time() const { return process_time; }

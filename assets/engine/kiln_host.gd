@@ -63,7 +63,7 @@ func api(method: String, json: String) -> String:
 	var name := "_api_" + method
 	if not has_method(name):
 		return JSON.stringify({"ok": false, "err": "unknown call " + method})
-	if method != "cam3" and method != "stats" and method != "frame":
+	if method != "cam3" and method != "stats" and method != "frame" and method != "lint":
 		lines_dirty = true
 	return JSON.stringify(call(name, a))
 
@@ -1757,6 +1757,11 @@ func _api_class_doc(a):
 	info["instance"] = ClassDB.can_instantiate(c)
 	info["enums"] = Array(ClassDB.class_get_enum_list(c, true)).map(func(e): return str(e))
 	return info
+
+func _api_lint(a):
+	if not has_method("kiln_validate_script"):
+		return _err("This engine build cannot check scripts. Run the installer again.")
+	return _ok({"diags": kiln_validate_script(str(a[0]), str(a[1]))})
 
 func _api_check_script(a):
 	var gd := GDScript.new()

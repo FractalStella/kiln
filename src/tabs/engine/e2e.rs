@@ -1686,6 +1686,29 @@ fn e2e_project_lint_errors_on_a_real_project_are_printed() {
 }
 
 #[test] #[ignore]
+fn e2e_script_problems_come_from_godots_own_analyzer() {
+    if !need_engine() { return; }
+    let mut h = app(); let proj = new_game(&mut h, "2D project", "EngineLint");
+    let script: PathBuf = proj.join("lint_probe.gd");
+    std::fs::write(&script, "extends Node3D\n\nfunc helper(a: int, b: float = 1.0) -> float:\n\treturn a + b\n\nfunc narrowing(n: Node) -> void:\n\tn.layers = 1\n\nfunc problems() -> int:\n\tvar unused_variable: int = 3\n\thelper(1, 2, 3)\n\treturn 1\n\tprint(\"unreachable\")\n").unwrap();
+    h.state_mut().eng.scan_files(); h.state_mut().eng.run(Act::OpenFile(script.clone())); station(&mut h, CODE); wait_frames(&mut h, 3);
+    let messages = |h: &H| -> Vec<String> { h.state().eng.open_files.iter().find(|f| f.path == script).map(|f| f.diags.iter().map(|d| d.msg.clone()).collect()).unwrap_or_default() };
+    until(&mut h, 60, "the engine's answer", |h| messages(h).iter().any(|m| m.contains("(UNUSED_VARIABLE)")));
+    let shown = messages(&h);
+    assert!(shown.iter().any(|m| m == "The local variable \"unused_variable\" is declared but never used in the block. If this is intended, prefix it with an underscore: \"_unused_variable\". (UNUSED_VARIABLE)"), "{shown:?}");
+    assert!(shown.iter().any(|m| m == "Too many arguments for \"helper()\" call. Expected at most 2 but received 3."), "{shown:?}");
+    assert!(shown.iter().any(|m| m.contains("Unreachable code (statement after return) in function \"problems()\".") && m.ends_with("(UNREACHABLE_CODE)")), "{shown:?}");
+    assert!(!shown.iter().any(|m| m.contains("takes") || m.contains("UNSAFE_PROPERTY_ACCESS") || m.contains("has no member")), "Kiln's own wording or an ignored warning is shown: {shown:?}");
+    h.state_mut().eng.run(Act::CheckProject);
+    until(&mut h, 60, "the project check", |h| h.state().eng.project_lint_pending == 0 && h.state().eng.project_diags.iter().any(|(p, d)| *p == script && d.msg.contains("(UNUSED_VARIABLE)")));
+    let from_project: Vec<String> = h.state().eng.project_diags.iter().filter(|(p, _)| *p == script).map(|(_, d)| d.msg.clone()).collect();
+    assert!(from_project.iter().any(|m| m.contains("Too many arguments for \"helper()\" call")), "{from_project:?}");
+    std::fs::write(&script, "extends Node\nfunc ok() -> void:\n\tpass\n").unwrap();
+    { let eng = &mut h.state_mut().eng; if let Some(f) = eng.open_files.iter_mut().find(|f| f.path == script) { f.text = "extends Node\nfunc ok() -> void:\n\tpass\n".into(); f.lint_hash = 0; } }
+    until(&mut h, 60, "the diagnostics clear", |h| messages(h).is_empty());
+}
+
+#[test] #[ignore]
 fn e2e_play_is_blocked_with_a_fix_errors_popup_when_a_script_has_a_syntax_error() {
     if !need_engine() { return; }
     let mut h = app(); let proj = new_game(&mut h, "2D project", "BlockPlay");
@@ -1741,7 +1764,7 @@ fn e2e_home_lists_script_problems_and_opens_them() {
     station(&mut h, "Home"); wait_frames(&mut h, 2); h.run_steps(4);
     let shown = wait_for(&mut h, 10, |h| h.query_all_by_label_contains("broken.gd:").next().is_some());
     assert!(shown, "Home does not list the script problem: {:?}", labels(&h));
-    h.get_by_label_contains("broken.gd:").click(); h.run_steps(4); wait_frames(&mut h, 1);
+    h.query_all_by_label_contains("broken.gd:").next().expect("a listed problem").click(); h.run_steps(4); wait_frames(&mut h, 1);
     assert_eq!(h.state().eng.xf.station, forge::Station::Code, "clicking the problem did not open the Code station");
 }
 
