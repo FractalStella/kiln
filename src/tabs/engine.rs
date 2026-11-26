@@ -627,8 +627,8 @@ impl Engine {
         }
         self.heat_tick(&ctx);
         let content_on: bool = self.content_installed(); if !content_on && forge::is_content(self.xf.station) { self.xf.station = forge::Station::Forge; }
-        let page: bool = !matches!(self.xf.station, forge::Station::Stage | forge::Station::Code | forge::Station::Anvil);
-        if !page { self.xf.x.under = self.xf.station; }
+        let page: bool = !matches!(self.xf.station, forge::Station::Stage | forge::Station::Code | forge::Station::Anvil | forge::Station::Forge);
+        if !page && self.xf.station != forge::Station::Forge { self.xf.x.under = self.xf.station; }
         let shown: forge::Station = if page { self.xf.x.under } else { self.xf.station };
         self.run_commands();
         self.shortcuts(&ctx, &mut acts);
@@ -638,6 +638,7 @@ impl Engine {
             forge::Station::Stage => { let game_full: bool = false; if game_full { egui::CentralPanel::default().frame(theme::card()).show_inside(ui, |ui| { self.game_pane_ui(ui, &mut acts); }); } else { if !self.xf.maximized { self.draw_left(ui, &mut acts); self.draw_right(ui, &mut acts); if self.show_bottom { self.draw_bottom(ui, &mut acts); } } } if !game_full && self.center != 0 && !self.open_files.is_empty() { } if !game_full { self.draw_center(ui, &mut acts); } }
             forge::Station::Code => { self.code_files(ui, &mut acts); if self.show_bottom { self.draw_bottom(ui, &mut acts); } if self.center == 0 { self.center = if self.open_files.is_empty() { 0 } else { 1 }; } self.draw_center(ui, &mut acts); }
             forge::Station::Anvil => { self.anvil_page(ui, &mut acts); }
+            forge::Station::Forge => { self.station_page(ui, &ctx); }
             _ => {}
         }
         self.dock_overlay(ui);

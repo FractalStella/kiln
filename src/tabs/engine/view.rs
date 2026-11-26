@@ -57,7 +57,7 @@ impl Engine {
         let (resp, painter) = ui.allocate_painter(avail.size(), egui::Sense::click_and_drag());
         painter.rect_filled(resp.rect, 8.0, Color32::from_rgb(20, 18, 17));
         let Some(t) = self.tex.clone() else { painter.text(resp.rect.center(), egui::Align2::CENTER_CENTER, "Waiting for the first picture…", egui::FontId::proportional(14.0), theme::BONE3); return };
-        let (fw, fh) = (self.frame_size.0 as f32 / ppp, self.frame_size.1 as f32 / ppp); let sc = (resp.rect.width() / fw).min(resp.rect.height() / fh).min(1.0).max(0.01); let img = Rect::from_center_size(resp.rect.center(), vec2(fw * sc, fh * sc)); let k = sc / ppp; self.xf.x.view_rects = (resp.rect, img);
+        let (fw, fh) = (self.frame_size.0 as f32 / ppp, self.frame_size.1 as f32 / ppp); let sc = (resp.rect.width() / fw).min(resp.rect.height() / fh).max(0.01); let img = Rect::from_center_size(resp.rect.center(), vec2(fw * sc, fh * sc)); let k = sc / ppp; self.xf.x.view_rects = (resp.rect, img);
         painter.image(t.id(), img, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
         if self.playing { painter.text(resp.rect.right_top() + vec2(-8.0, 6.0), egui::Align2::RIGHT_TOP, format!("{} fps", self.fps.2), egui::FontId::monospace(11.0), theme::BONE3); }
         if resp.clicked() || resp.drag_started() { resp.request_focus(); }
