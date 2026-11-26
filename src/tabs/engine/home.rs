@@ -85,7 +85,9 @@ impl Engine {
         let kind: &'static str = super::start::project_kind(&project);
         let git = self.xf.x.git.get(&project).cloned();
         let engine_ready: bool = self.host.as_ref().is_some_and(|host| host.is_ready());
+        if self.xf.x.home_lint_at.map_or(true, |t| t.elapsed() > Duration::from_secs(4)) && engine_ready { self.xf.x.home_lint_at = Some(Instant::now()); self.lint_project(); }
         let script_problems: usize = self.project_diags.len();
+        let mut open_problem: Option<(PathBuf, u32)> = None;
         let played: bool = started_marker(&project, "played").exists();
         let hidden_steps: bool = started_marker(&project, "hide_start").exists();
         let steps: [(&str, bool); 4] = [("Add a scene", scenes > 0), ("Add a script", !scripts.is_empty()), ("Press Play", played), ("Export a build", heat.last_fire > 0)];
@@ -201,6 +203,22 @@ impl Engine {
                         ui.set_width(right_w);
                         ui.horizontal(|ui| { ui.set_min_height(28.0); heading(ui, "Project"); });
                         ui.add_space(4.0);
+                        { let errors: usize = self.project_diags.iter().filter(|(_, d)| !d.warn).count(); let warnings: usize = self.project_diags.len() - errors;
+                          card(ui, "Problems", &if self.project_diags.is_empty() { "none".to_string() } else { format!("{errors} error{}, {warnings} warning{}", if errors == 1 { "" } else { "s" }, if warnings == 1 { "" } else { "s" }) }, |ui| {
+                            if self.project_diags.is_empty() { ui.label(RichText::new("Your scripts look fine.").size(12.0).color(theme::BONE3)); }
+                            let mut rows: Vec<&(PathBuf, crate::ember::Diag)> = self.project_diags.iter().collect(); rows.sort_by_key(|(_, d)| d.warn);
+                            for (path, d) in rows.into_iter().take(6) {
+                                ui.horizontal(|ui| {
+                                    ui.label(RichText::new(if d.warn { "▲" } else { "●" }).size(10.0).color(if d.warn { WARN } else { Color32::from_rgb(230, 90, 80) }));
+                                    let name: String = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                                    let text: String = format!("{name}:{}  {}", d.line + 1, d.msg);
+                                    let shown: String = if text.chars().count() > 70 { format!("{}…", text.chars().take(69).collect::<String>()) } else { text };
+                                    if ui.add(egui::Label::new(RichText::new(shown).size(11.5).color(theme::BONE)).sense(egui::Sense::click())).on_hover_text(&d.msg).clicked() { open_problem = Some((path.clone(), d.line)); }
+                                });
+                            }
+                            if self.project_diags.len() > 6 { ui.label(RichText::new(format!("and {} more in the Problems panel", self.project_diags.len() - 6)).size(11.0).color(theme::BONE3)); }
+                          }); }
+                        ui.add_space(10.0);
                         card(ui, "Unbuilt changes", &format!("{} file{}", heat.hot.len(), if heat.hot.len() == 1 { "" } else { "s" }), |ui| {
                             forge::gauge(ui, heat.level(), ui.available_width().clamp(120.0, 600.0));
                             ui.label(RichText::new(if heat.last_fire == 0 { "Never exported".to_string() } else { format!("Last export {}", forge::ago(now, heat.last_fire)) }).size(11.5).color(theme::BONE3));
@@ -272,6 +290,7 @@ impl Engine {
         }
         if let Some(scene) = open_scene { self.xf.station = Station::Stage; self.open_scene(scene); }
         if let Some(script) = open_script { self.xf.station = Station::Code; self.run(Act::OpenFile(script)); }
+        if let Some((file, line)) = open_problem { self.xf.station = Station::Code; self.run(Act::OpenFile(file.clone())); let res: String = res_path(&project, &file); self.locate_and_open(&res, line as i64 + 1); }
         if new_scene { self.dlg = Some(Dlg::NewScene { dir: project.clone(), name: "new_scene".into(), root: if kind == "3D" { 1 } else { 0 } }); }
         if new_script { self.dlg = Some(Dlg::NewScript { dir: project.clone(), name: "new_script".into(), attach: None, kind: 0, template: 0 }); }
         if switch { self.xf.x.start_open = true; }

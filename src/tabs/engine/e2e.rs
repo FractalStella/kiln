@@ -1736,3 +1736,15 @@ fn e2e_animation_workspace_shows_the_scene_view_with_a_tall_timeline() {
     station(&mut h, "Ship"); wait_frames(&mut h, 1); assert_eq!(h.state().eng.xf.station, forge::Station::Fire);
     station(&mut h, "Settings"); wait_frames(&mut h, 1); assert_eq!(h.state().eng.xf.station, forge::Station::Systems);
 }
+
+#[test] #[ignore]
+fn e2e_home_lists_script_problems_and_opens_them() {
+    if !need_engine() { return; }
+    let mut h = app(); let proj = new_game(&mut h, "2D project", "HomeProblems");
+    std::fs::write(proj.join("broken.gd"), "extends Node\nfunc _ready():\n\tvar x = (1 + \n").unwrap();
+    station(&mut h, "Home"); wait_frames(&mut h, 2); h.run_steps(4);
+    let shown = wait_for(&mut h, 10, |h| h.query_all_by_label_contains("broken.gd:").next().is_some());
+    assert!(shown, "Home does not list the script problem: {:?}", labels(&h));
+    h.get_by_label_contains("broken.gd:").click(); h.run_steps(4); wait_frames(&mut h, 1);
+    assert_eq!(h.state().eng.xf.station, forge::Station::Code, "clicking the problem did not open the Code station");
+}
