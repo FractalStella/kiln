@@ -16,7 +16,7 @@ impl Db {
     pub fn method(&self, class: &str, name: &str) -> Option<(String, Method)> { for c in self.chain(class) { self.want(&c); if let Some(i) = self.info.get(&c) { if let Some(m) = i.methods.iter().find(|m| m.n == name) { return Some((c, m.clone())); } } } None }
     pub fn prop(&self, class: &str, name: &str) -> Option<(String, String)> { for c in self.chain(class) { self.want(&c); if let Some(i) = self.info.get(&c) { if let Some(p) = i.props.iter().find(|p| p.0 == name) { return Some((c, p.1.clone())); } } } None }
     pub fn has_member(&self, class: &str, name: &str) -> bool { for c in self.chain(class) { self.want(&c); if let Some(i) = self.info.get(&c) { if i.methods.iter().any(|m| m.n == name) || i.props.iter().any(|p| p.0 == name) || i.signals.iter().any(|s| s.0 == name) || i.consts.iter().any(|k| k == name) { return true; } } } false }
-    pub fn loaded(&self, class: &str) -> bool { self.chain(class).iter().all(|c| self.info.contains_key(c) || !self.parents.contains_key(c)) }
+    pub fn loaded(&self, class: &str) -> bool { self.chain(class).iter().all(|c| self.info.contains_key(c) || (!self.parents.contains_key(c) && !self.user_classes.contains_key(c))) }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -104,7 +104,7 @@ pub fn lint(src: &str, style: Style, db: &Db, extra: &[String]) -> Vec<Diag> {
     let funcs: HashMap<&str, &Func> = script.items.iter().filter_map(|i| if let Item::Func(f) = i { Some((f.name.as_str(), f)) } else { None }).collect();
     struct L<'a> { out: &'a mut Vec<Diag>, syms: &'a Syms, db: &'a Db, locals: Vec<(String, u32, u32, bool, bool)>, consts: &'a HashSet<&'a str>, funcs: &'a HashMap<&'a str, &'a Func>, extra: &'a HashSet<&'a str>, style: Style, scope_depth: Vec<usize> }
     impl L<'_> {
-        fn known(&self, n: &str) -> bool { self.locals.iter().any(|l| l.0 == n) || self.syms.members.iter().any(|m| m.name == n) || n.is_empty() || names::is_type(n) || BUILTIN_FUNCS.iter().any(|f| f.0 == n) || GLOBAL_CONSTS.contains(&n) || self.db.has_member(&self.syms.extends, n) || self.db.user_classes.contains_key(n) || self.db.autoloads.contains(n) || self.extra.contains(n) || !self.db.loaded(&self.syms.extends) || self.syms.class_name.as_deref() == Some(n) }
+        fn known(&self, n: &str) -> bool { self.locals.iter().any(|l| l.0 == n) || self.syms.members.iter().any(|m| m.name == n) || n.is_empty() || names::is_type(n) || BUILTIN_FUNCS.iter().any(|f| f.0 == n) || GLOBAL_CONSTS.contains(&n) || names::is_utility_function(n) || names::is_global_const(n) || self.db.has_member(&self.syms.extends, n) || self.db.user_classes.contains_key(n) || self.db.autoloads.contains(n) || self.extra.contains(n) || !self.db.loaded(&self.syms.extends) || self.syms.class_name.as_deref() == Some(n) }
         fn use_local(&mut self, n: &str) { if let Some(l) = self.locals.iter_mut().rev().find(|l| l.0 == n) { l.3 = true; } }
         fn expr(&mut self, e: &Expr) {
             match e {
@@ -139,7 +139,7 @@ pub fn lint(src: &str, style: Style, db: &Db, extra: &[String]) -> Vec<Diag> {
     let mut l = L { out: &mut out, syms: &syms, db, locals: vec![], consts: &consts, funcs: &funcs, extra: &known_extra, style, scope_depth: vec![] }; let _ = &l.scope_depth;
     fn visit(items: &[Item], l: &mut L) {
         for it in items { match it {
-            Item::Var(v) => { if let Some(i) = &v.init { l.expr(i); } }
+            Item::Var(v) => { if let Some(i) = &v.init { l.expr(i); } for a in &v.acc { if a.func.is_some() { continue; } l.locals.clear(); l.locals.push((a.param.clone().unwrap_or_else(|| "value".into()), v.line, 0, true, true)); l.stmts(&a.body); } }
             Item::Func(f) => {
                 l.locals.clear(); for p in &f.params { l.locals.push((p.name.clone(), f.line, 0, true, true)); if let Some(d) = &p.default { l.expr(d); } } l.stmts(&f.body);
                 if let Some(r) = &f.ret { if r != "void" && !returns(&f.body) { l.out.push(Diag { line: f.line, col: f.col, end: f.col + f.name.len() as u32, msg: format!("'{}' should return a {} on every path", f.name, r), warn: true }); } }

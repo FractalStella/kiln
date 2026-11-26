@@ -1715,7 +1715,7 @@ func _api_class_info(a):
 		methods.append({"n": m.name, "a": args, "r": r, "s": bool(m.flags & METHOD_FLAG_STATIC), "v": bool(m.flags & METHOD_FLAG_VIRTUAL)})
 	var props := []
 	for p in ClassDB.class_get_property_list(c, true):
-		if p.usage & PROPERTY_USAGE_EDITOR or p.usage & PROPERTY_USAGE_SCRIPT_VARIABLE:
+		if (p.usage & (PROPERTY_USAGE_GROUP | PROPERTY_USAGE_CATEGORY | PROPERTY_USAGE_SUBGROUP)) == 0 and str(p.name) != "" and not str(p.name).begins_with("_"):
 			props.append({"n": p.name, "t": p.class_name if p.class_name != "" else _tname(p.type)})
 	var sigs := []
 	for s in ClassDB.class_get_signal_list(c, true):

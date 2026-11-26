@@ -189,3 +189,54 @@ fn db() -> ide::Db { let mut d = ide::Db::new(); d.info.insert("Node2D".into(), 
     assert!(back.contains("anim.get(\"length\")") && !back.contains("anim.size()"), "the property turned into size():\n{cs}\n{back}");
     assert!(back.contains("size()"), "the real size() call was lost:\n{back}");
 }
+
+fn round_trip(gd: &str) -> (String, String) { let cs = convert(gd, Style::Gd, "P").expect("to C#-like"); let (back, _) = compile(&cs, Style::Cs).expect("back to GDScript"); (cs, back) }
+fn no_errors(src: &str) { let d = ide::lint(src, Style::Gd, &db(), &[]); let e: Vec<_> = d.iter().filter(|x| !x.warn).collect(); assert!(e.is_empty(), "false errors on valid GDScript: {e:?}\n{src}"); }
+
+#[test] fn engine_constants_keep_their_names_in_csharp_like() {
+    let gd = "extends Node\n\nfunc f():\n\tif Input.is_key_pressed(KEY_ESCAPE) or Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):\n\t\tvar a = PI * TAU\n\t\tif typeof(a) == TYPE_FLOAT and a < INF:\n\t\t\tprint(OK)\n";
+    let (cs, back) = round_trip(gd);
+    for c in ["KEY_ESCAPE", "MOUSE_BUTTON_LEFT", "PI", "TAU", "TYPE_FLOAT", "INF", "OK"] { assert!(back.contains(c), "{c} was changed:\n{cs}\n{back}"); }
+}
+
+#[test] fn properties_with_getters_and_setters_parse_lint_and_round_trip() {
+    let gd = "extends Node\n\nvar stage: int:\n\tget:\n\t\treturn _stage\n\tset(v):\n\t\t_stage = v\n\t\tprint(v)\nvar _stage := 0\nvar hp: int = 3:\n\tset(value):\n\t\thp = clampi(value, 0, 9)\nvar a: int:\n\tget = get_a, set = set_a\nvar p:\n\tget:\n\t\treturn 1\n\nfunc get_a() -> int:\n\treturn 1\n\nfunc set_a(v: int) -> void:\n\tpass\n";
+    no_errors(gd);
+    let (cs, back) = round_trip(gd);
+    assert!(cs.contains("get") && cs.contains("set"), "{cs}");
+    for c in ["var stage: int:", "get:", "return _stage", "set(v):", "_stage = v", "var hp: int = 3:", "set(value):", "hp = clampi(value, 0, 9)", "get = get_a, set = set_a"] { assert!(back.contains(c), "lost `{c}`:\n{cs}\n{back}"); }
+}
+
+#[test] fn gdscript_syntax_that_games_use_is_not_an_error() {
+    no_errors("extends Node\n\n@export_group(\"Speaker anchors\")\n# a note\n@export var a: int\n@export_subgroup(\"Inner\")\n@export var b := 2\n@warning_ignore_start(\"unused_variable\")\nfunc f(p := 10, q: int = 3) -> void:\n\t@warning_ignore(\"return_value_discarded\")\n\tg()\n\tvar x = 1; var y = 2\n\tprint(x, y); print(x)\n\nfunc g(): print(\"a\"); print(\"b\")\n");
+    no_errors("extends Node\n\nvar cb = func(x):\n\tprint(x)\n\treturn x\n\nfunc _ready():\n\tvar h = func():\n\t\tprint(1)\n\t\tprint(2)\n\th.call()\n\tconnect(\"x\", func(): a = 1; b = 2)\n\tvar l = func named(x): return x\n");
+}
+
+#[test] fn csharp_like_keywords_and_hints_survive_real_world_scripts() {
+    let gd = "extends Node3D\n\n@export_range(0.1, 3.0, 0.1, \"or_greater\") var sens := 1.0\nvar _m: Node\n\nfunc f(model: Node, out: Array):\n\tvar base = 3\n\t_m = model if model is Node3D else null\n\tg(base, out)\n\nfunc g(a, b):\n\tpass\n";
+    let (cs, back) = round_trip(gd);
+    for c in ["@export_range(0.1, 3.0, 0.1, \"or_greater\")", "g(base, out)", "var base = 3", "model if model is Node3D else null"] { assert!(back.contains(c), "lost `{c}`:\n{cs}\n{back}"); }
+}
+
+#[test] fn block_lambdas_inside_calls_keep_every_statement() {
+    let gd = "extends Node\n\nfunc _ready():\n\tvar items = [1, 2]\n\titems.map(func(x):\n\t\tif x > 1:\n\t\t\treturn x * 2\n\t\treturn x\n\t)\n\tvar f = func():\n\t\tvar z = 1\n\t\tfor i in range(z):\n\t\t\tprint(i)\n";
+    no_errors(gd);
+    let (cs, back) = round_trip(gd);
+    for c in ["if x > 1:", "return x * 2", "var z = 1", "for i in range(z):", "print(i)"] { assert!(back.contains(c), "lost `{c}`:\n{cs}\n{back}"); }
+}
+
+#[test] fn names_that_clash_with_types_or_lose_digits_survive_the_round_trip() {
+    let gd = "extends Node\n\n@onready var label: Label = $Label\n@onready var mesh: QuadMesh = $\"../Patrol\"\n\nfunc f(vp: Viewport, a: Animation):\n\tvp.msaa_3d = Viewport.MSAA_4X\n\tvar s = get_world_3d().direct_space_state\n\tif a.track_get_type(0) == Animation.TYPE_SCALE_3D:\n\t\tpass\n\tlabel.text = \"x\"\n\tmesh = null\n\tcolor = Color.BLACK\n\tInput.mouse_mode = Input.MOUSE_MODE_CAPTURED\n";
+    let (cs, back) = round_trip(gd);
+    for c in ["var label: Label", "var mesh: QuadMesh = get_node(\"../Patrol\")", "vp.msaa_3d = Viewport.MSAA_4X", "get_world_3d()", "Animation.TYPE_SCALE_3D", "label.text = \"x\"", "\tcolor = Color.BLACK", "Input.mouse_mode = Input.MOUSE_MODE_CAPTURED"] { assert!(back.contains(c), "lost `{c}`:\n{cs}\n{back}"); }
+}
+
+#[test] fn constants_written_in_pascal_case_by_older_conversions_still_translate() {
+    let cs = "using Godot;\n\npublic partial class P : Node\n{\n    public void F()\n    {\n        Input.MouseMode = Input.MouseModeCaptured;\n        var c = Color.Red;\n        var v = Vector2.Zero;\n        ProcessMode = Node.ProcessModeAlways;\n    }\n}\n";
+    let (gd, _) = compile(cs, Style::Cs).expect("compile");
+    for c in ["Input.mouse_mode = Input.MOUSE_MODE_CAPTURED", "Color.RED", "Vector2.ZERO", "Node.PROCESS_MODE_ALWAYS"] { assert!(gd.contains(c), "lost `{c}`:\n{gd}"); }
+}
+
+#[test] fn older_and_newer_gdscript_forms_are_not_errors() {
+    no_errors("extends \"res://base.gd\"\n\nfunc f(x):\n\tif x is not Node:\n\t\treturn 1\n\treturn 0\n");
+}

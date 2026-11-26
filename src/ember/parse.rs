@@ -2,14 +2,14 @@ use super::{ast::*, lex::*};
 
 type R<X> = Result<X, Diag>;
 
-pub struct P { toks: Vec<Tok>, i: usize, style: Style, last_line: u32 }
+pub struct P { toks: Vec<Tok>, i: usize, style: Style, last_line: u32, base_var: bool, no_null: bool }
 
-impl P { pub fn new_expr(src: &str, style: Style) -> Option<Expr> { let toks = lex(src, style).ok()?; let mut p = P { toks, i: 0, style, last_line: 0 }; let e = p.expr().ok()?; if matches!(p.t(), T::Eof | T::Nl) { Some(e) } else { None } } }
+impl P { pub fn new_expr(src: &str, style: Style) -> Option<Expr> { let toks = lex(src, style).ok()?; let mut p = P { toks, i: 0, style, last_line: 0, base_var: false, no_null: false }; let e = p.expr().ok()?; if matches!(p.t(), T::Eof | T::Nl) { Some(e) } else { None } } }
 
 const MODS: &[&str] = &["public", "private", "protected", "internal", "static", "override", "virtual", "partial", "readonly", "async", "new", "abstract", "sealed", "extern", "unsafe", "volatile", "const"];
 
 pub fn parse(src: &str, style: Style) -> Result<Script, Diag> {
-    let toks = lex(src, style)?; let mut p = P { toks, i: 0, style, last_line: 0 };
+    let toks = lex(src, style)?; let mut p = P { toks, i: 0, style, last_line: 0, base_var: false, no_null: false };
     match style { Style::Gd => p.gd_script(), Style::Cs => p.cs_script() }
 }
 
@@ -30,7 +30,7 @@ impl P {
     fn is_id(&self, s: &str) -> bool { matches!(self.t(), T::Id(o) if o == s) }
     fn is_id_at(&self, n: usize, s: &str) -> bool { matches!(self.at(n), T::Id(o) if o == s) }
     fn eat_id(&mut self, s: &str) -> bool { if self.is_id(s) { self.next(); true } else { false } }
-    fn ident(&mut self) -> R<(String, Pos)> { if let T::Id(s) = self.t().clone() { let k = self.next(); Ok((s, Pos { line: k.line, col: k.col })) } else { self.err("Expected a name") } }
+    fn ident(&mut self) -> R<(String, Pos)> { if let T::Id(s) = self.t().clone() { if s == "base" { self.base_var = true; } let k = self.next(); Ok((s, Pos { line: k.line, col: k.col })) } else { self.err("Expected a name") } }
     fn skip_nl(&mut self) { while matches!(self.t(), T::Nl) { self.next(); } }
     fn trail(&mut self) -> Option<String> { if let T::Comment(c) = self.t().clone() { if !self.tok().own { self.next(); return Some(c); } } None }
 
@@ -40,7 +40,7 @@ impl P {
         let close = if self.style == Style::Cs { Some(("<", ">")) } else { Some(("[", "]")) };
         if let Some((o, c)) = close { if self.is_op(o) && !(self.style == Style::Cs && self.is_op_at(1, "]")) { self.next(); let mut args = vec![]; loop { args.push(self.ty()?); if !self.eat_op(",") { break; } } if !self.eat_op(c) { return self.err(format!("Expected '{c}'")); } return Ok(format!("{n}[{}]", args.join(", "))); } }
         if self.style == Style::Cs && self.is_op("[") && self.is_op_at(1, "]") { self.next(); self.next(); return Ok(if n == "byte" { "PackedByteArray".into() } else { format!("Array[{n}]") }); }
-        if self.style == Style::Cs && self.is_op("?") && !matches!(self.at(1), T::Op(_)) { self.next(); }
+        if self.style == Style::Cs && !self.no_null && self.is_op("?") && !matches!(self.at(1), T::Op(_)) { self.next(); }
         Ok(n)
     }
 
@@ -61,7 +61,8 @@ impl P {
         while let Some((p, op, right)) = self.prec() {
             if p < min { break; }
             if op == "not in" { self.next(); self.next(); } else { self.next(); }
-            if op == "as" || op == "is" { let t = self.ty()?; l = if op == "as" { Expr::As(Box::new(l), t) } else { Expr::Is(Box::new(l), t) }; continue; }
+            if op == "is" && self.is_id("not") { self.next(); let t = self.ty()?; l = Expr::Unary("not".into(), Box::new(Expr::Is(Box::new(l), t))); continue; }
+            if op == "as" || op == "is" { self.no_null = true; let t = self.ty(); self.no_null = false; let t = t?; l = if op == "as" { Expr::As(Box::new(l), t) } else { Expr::Is(Box::new(l), t) }; continue; }
             let r = self.bin(if right { p } else { p + 1 })?; l = Expr::Binary(Box::new(l), op, Box::new(r));
         }
         Ok(l)
@@ -72,7 +73,7 @@ impl P {
         if self.is_op("-") || self.is_op("+") || self.is_op("~") { let o = if let T::Op(o) = self.next().t { o } else { String::new() }; let e = self.bin(11)?; return Ok(Expr::Unary(o, Box::new(e))); }
         self.postfix()
     }
-    fn args(&mut self, close: &str) -> R<Vec<Expr>> { let mut v = vec![]; while !self.is_op(close) { if matches!(self.t(), T::Eof) { return self.err(format!("Expected '{close}'")); } if let T::Comment(_) = self.t() { self.next(); continue; } if self.style == Style::Cs && (self.is_id("ref") || self.is_id("out")) { self.next(); } v.push(self.expr()?); if !self.eat_op(",") { break; } } self.expect_op(close)?; Ok(v) }
+    fn args(&mut self, close: &str) -> R<Vec<Expr>> { let mut v = vec![]; while !self.is_op(close) { if matches!(self.t(), T::Eof) { return self.err(format!("Expected '{close}'")); } if let T::Comment(_) = self.t() { self.next(); continue; } if self.style == Style::Cs && ((self.is_id("ref") || self.is_id("out")) && matches!(self.at(1), T::Id(_))) { self.next(); } v.push(self.expr()?); if !self.eat_op(",") { break; } } self.expect_op(close)?; Ok(v) }
     fn postfix(&mut self) -> R<Expr> {
         let mut e = self.primary()?;
         loop {
@@ -106,8 +107,10 @@ impl P {
                 if self.style == Style::Cs && matches!(self.at(1), T::Op(x) if x == "=>") { self.next(); self.next(); let b = self.cs_lambda_body()?; return Ok(Expr::Lambda(vec![Param { name: id, ty: None, default: None }], b)); }
                 match id.as_str() {
                     "true" | "True" => { self.next(); Ok(Expr::Bool(true)) } "false" | "False" => { self.next(); Ok(Expr::Bool(false)) } "null" | "null_" => { self.next(); Ok(Expr::Null) }
-                    "self" | "this" => { self.next(); Ok(Expr::SelfE) } "super" | "base" => { self.next(); Ok(Expr::Super) }
-                    "func" if self.style == Style::Gd => { self.next(); self.expect_op("(")?; let ps = self.params(")")?; if self.eat_op("->") { self.ty()?; } self.expect_op(":")?; let line = self.tok().line; let s = self.gd_simple()?; Ok(Expr::Lambda(ps, vec![Stmt { kind: s, line, trail: None }])) }
+                    "self" | "this" => { self.next(); Ok(Expr::SelfE) } "super" => { self.next(); Ok(Expr::Super) } "base" if !self.base_var => { self.next(); Ok(Expr::Super) }
+                    "func" if self.style == Style::Gd => { self.next(); if matches!(self.t(), T::Id(_)) { self.next(); } self.expect_op("(")?; let ps = self.params(")")?; if self.eat_op("->") { self.ty()?; } self.expect_op(":")?;
+                        if matches!(self.t(), T::Nl) || (matches!(self.t(), T::Comment(_)) && matches!(self.at(1), T::Nl)) { while matches!(self.t(), T::Comment(_)) { self.next(); } self.next(); while matches!(self.t(), T::Comment(_)) && matches!(self.at(1), T::Nl) { self.next(); self.next(); } if !matches!(self.t(), T::Indent) { return self.err("Expected an indented block"); } self.next(); let body = self.gd_stmts()?; return Ok(Expr::Lambda(ps, body)); }
+                        let mut body = vec![]; loop { let line = self.tok().line; let s = self.gd_simple()?; body.push(Stmt { kind: s, line, trail: None }); if self.is_op(";") && !matches!(self.at(1), T::Nl | T::Eof | T::Op(_)) { self.next(); } else { break; } } Ok(Expr::Lambda(ps, body)) }
                     "new" if self.style == Style::Cs => { self.next(); if self.is_op("(") { self.next(); let a = self.args(")")?; return Ok(Expr::Call(Box::new(Expr::Ident("new".into(), Pos::default())), a)); } let t = self.ty()?; if self.is_op("(") { self.next(); let a = self.args(")")?; if t == "Array" || t.starts_with("Array[") { return Ok(Expr::Array(vec![])); } if t.starts_with("Dictionary") { return Ok(Expr::Dict(vec![])); } return Ok(Expr::Call(Box::new(Expr::Ident(t, Pos { line: k.line, col: k.col })), a)); } if self.is_op("{") { self.next(); let v = self.args("}")?; return Ok(Expr::Array(v)); } self.err("Expected '(' after new") }
                     _ => { self.next(); Ok(Expr::Ident(id, Pos { line: k.line, col: k.col })) }
                 }
@@ -116,15 +119,15 @@ impl P {
         }
     }
     fn string(&mut self, s: String, line: u32) -> R<Expr> {
-        if self.style == Style::Cs && s.starts_with("$\"") { let body = &s[2..s.len() - 1]; let mut fmt = String::from("\""); let mut args = vec![]; let cs: Vec<char> = body.chars().collect(); let mut i = 0; while i < cs.len() { if cs[i] == '{' && i + 1 < cs.len() && cs[i + 1] == '{' { fmt.push('{'); i += 2; } else if cs[i] == '{' { let mut j = i + 1; while j < cs.len() && cs[j] != '}' { j += 1; } let inner: String = cs[i + 1..j].iter().collect(); let mut sub = P { toks: lex(&inner, Style::Cs)?, i: 0, style: Style::Cs, last_line: 0 }; let e = sub.expr().map_err(|d| Diag { line, col: d.col, ..d })?; args.push(e); fmt.push_str("%s"); i = j + 1; } else { if cs[i] == '%' { fmt.push_str("%%"); } else { fmt.push(cs[i]); } i += 1; } } fmt.push('"'); return Ok(if args.is_empty() { Expr::Str(fmt) } else { Expr::Binary(Box::new(Expr::Str(fmt)), "%".into(), Box::new(Expr::Array(args))) }); }
+        if self.style == Style::Cs && s.starts_with("$\"") { let body = &s[2..s.len() - 1]; let mut fmt = String::from("\""); let mut args = vec![]; let cs: Vec<char> = body.chars().collect(); let mut i = 0; while i < cs.len() { if cs[i] == '{' && i + 1 < cs.len() && cs[i + 1] == '{' { fmt.push('{'); i += 2; } else if cs[i] == '{' { let mut j = i + 1; while j < cs.len() && cs[j] != '}' { j += 1; } let inner: String = cs[i + 1..j].iter().collect(); let mut sub = P { toks: lex(&inner, Style::Cs)?, i: 0, style: Style::Cs, last_line: 0, base_var: false, no_null: false }; let e = sub.expr().map_err(|d| Diag { line, col: d.col, ..d })?; args.push(e); fmt.push_str("%s"); i = j + 1; } else { if cs[i] == '%' { fmt.push_str("%%"); } else { fmt.push(cs[i]); } i += 1; } } fmt.push('"'); return Ok(if args.is_empty() { Expr::Str(fmt) } else { Expr::Binary(Box::new(Expr::Str(fmt)), "%".into(), Box::new(Expr::Array(args))) }); }
         if self.style == Style::Cs && s.starts_with("@\"") { return Ok(Expr::Str(format!("r{}", &s[1..]))); }
         Ok(Expr::Str(s))
     }
     fn params(&mut self, close: &str) -> R<Vec<Param>> {
         let mut ps = vec![];
         while !self.is_op(close) { while let T::Comment(_) = self.t() { self.next(); } if self.is_op(close) { break; }
-            let (name, ty) = if self.style == Style::Gd { let (n, _) = self.ident()?; let ty = if self.eat_op(":") { Some(self.ty()?) } else { None }; (n, ty) } else { let save = self.i; let (a, _) = self.ident()?; if self.is_op(",") || self.is_op(")") || self.is_op("=") { (a, None) } else { self.i = save; let t = self.ty()?; let (n, _) = self.ident()?; (n, Some(t)) } };
-            let default = if self.eat_op("=") { Some(self.expr()?) } else if self.is_op(":") && self.is_op_at(1, "=") && self.style == Style::Gd { self.next(); self.next(); Some(self.expr()?) } else { None };
+            let (name, ty) = if self.style == Style::Gd { let (n, _) = self.ident()?; let ty = if self.is_op(":=") { self.next(); Some(":=".to_string()) } else if self.eat_op(":") { Some(self.ty()?) } else { None }; (n, ty) } else { let save = self.i; let (a, _) = self.ident()?; if self.is_op(",") || self.is_op(")") || self.is_op("=") { (a, None) } else { self.i = save; let t = self.ty()?; let (n, _) = self.ident()?; (n, Some(t)) } };
+            let default = if self.style == Style::Gd && ty.as_deref() == Some(":=") { Some(self.expr()?) } else if self.eat_op("=") { Some(self.expr()?) } else if self.is_op(":") && self.is_op_at(1, "=") && self.style == Style::Gd { self.next(); self.next(); Some(self.expr()?) } else { None };
             ps.push(Param { name, ty, default }); if !self.eat_op(",") { break; } }
         self.expect_op(close)?; Ok(ps)
     }
@@ -139,11 +142,11 @@ impl P {
             if matches!(self.t(), T::Eof) { break; } if inner && matches!(self.t(), T::Dedent) { self.next(); break; } if matches!(self.t(), T::Dedent) { self.next(); continue; }
             let line = self.tok().line; if any && line > self.last_line + 1 && !matches!(items.last(), Some(Item::Blank)) { items.push(Item::Blank); } any = true;
             if let T::Comment(c) = self.t().clone() { self.next(); items.push(Item::Comment(c)); continue; }
-            let mut annots = vec![]; while self.is_op("@") { annots.push(self.annot()?); while matches!(self.t(), T::Nl) { if matches!(self.at(1), T::Id(_) | T::Op(_)) { self.next(); } else { break; } } if annots.last().is_some_and(|a| a.name == "tool") { items.push(Item::Tool); annots.pop(); } else if annots.last().is_some_and(|a| a.name == "icon" || a.name == "static_unload" || a.name == "abstract") && !matches!(self.t(), T::Id(w) if matches!(w.as_str(), "var" | "func" | "class" | "static")) { items.push(Item::Annot(annots.pop().unwrap())); } }
+            let mut annots = vec![]; while self.is_op("@") { annots.push(self.annot()?); if annots.last().is_some_and(|a| matches!(a.name.as_str(), "export_group" | "export_subgroup" | "export_category" | "warning_ignore_start" | "warning_ignore_restore")) { items.push(Item::Annot(annots.pop().unwrap())); break; } while matches!(self.t(), T::Nl) { if matches!(self.at(1), T::Id(_) | T::Op(_)) { self.next(); } else { break; } } if annots.last().is_some_and(|a| a.name == "tool") { items.push(Item::Tool); annots.pop(); } else if annots.last().is_some_and(|a| a.name == "icon" || a.name == "static_unload" || a.name == "abstract") && !matches!(self.t(), T::Id(w) if matches!(w.as_str(), "var" | "func" | "class" | "static")) { items.push(Item::Annot(annots.pop().unwrap())); } }
             if annots.is_empty() && !matches!(self.t(), T::Id(_)) { if matches!(self.t(), T::Nl) { continue; } return self.err("Unexpected token"); }
             let T::Id(w) = self.t().clone() else { if annots.is_empty() { return self.err("Unexpected token") } else { return self.err("Expected a declaration after the annotation") } };
             match w.as_str() {
-                "extends" => { self.next(); let mut t = self.ty()?; if let T::Str(s) = self.t().clone() { t = s; self.next(); } items.push(Item::Extends(t)); self.gd_end()?; }
+                "extends" => { self.next(); let t = if let T::Str(s) = self.t().clone() { self.next(); s } else { self.ty()? }; items.push(Item::Extends(t)); self.gd_end()?; }
                 "class_name" => { self.next(); let (n, _) = self.ident()?; if self.eat_op(",") { self.next(); } items.push(Item::ClassName(n)); if self.is_id("extends") { self.next(); let t = self.ty()?; items.push(Item::Extends(t)); } self.gd_end()?; }
                 "signal" => { self.next(); let (name, p) = self.ident()?; let params = if self.eat_op("(") { self.params(")")? } else { vec![] }; items.push(Item::Signal(Sig { name, params, line: p.line, col: p.col })); self.gd_end()?; }
                 "enum" => { let l = self.tok().line; self.next(); let name = if let T::Id(n) = self.t().clone() { self.next(); Some(n) } else { None }; self.expect_op("{")?; let mut it = vec![]; loop { while matches!(self.t(), T::Comment(_)) { self.next(); } if self.is_op("}") { break; } let (n, _) = self.ident()?; let v = if self.eat_op("=") { Some(self.expr()?) } else { None }; it.push((n, v)); if !self.eat_op(",") { break; } } while matches!(self.t(), T::Comment(_)) { self.next(); } self.expect_op("}")?; items.push(Item::Enum(EnumDecl { name, items: it, line: l })); self.gd_end()?; }
@@ -158,14 +161,31 @@ impl P {
         }
         Ok(())
     }
-    fn gd_end(&mut self) -> R<()> { if let Some(c) = self.trail() { let _ = c; } if matches!(self.t(), T::Nl) { self.next(); Ok(()) } else if matches!(self.t(), T::Eof | T::Dedent) { Ok(()) } else { self.err("Unexpected token at the end of the line") } }
+    fn gd_end(&mut self) -> R<()> { if let Some(c) = self.trail() { let _ = c; } if self.is_op(";") { self.next(); if matches!(self.t(), T::Nl) { self.next(); } return Ok(()); } if self.i > 0 && matches!(self.toks[self.i - 1].t, T::Dedent) { return Ok(()); } if matches!(self.t(), T::Nl) { self.next(); Ok(()) } else if matches!(self.t(), T::Eof | T::Dedent) { Ok(()) } else { self.err("Unexpected token at the end of the line") } }
     fn gd_var(&mut self, annots: Vec<Annot>, is_static: bool) -> R<VarDecl> {
         let k = self.tok().clone(); let kind = if self.eat_id("const") { VarKind::Const } else if self.eat_id("var") { if is_static { VarKind::StaticVar } else { VarKind::Var } } else { return self.err("Expected 'var' or 'const'") };
-        let (name, p) = self.ident()?; let mut ty = None; let mut init = None;
-        if self.is_op(":=") { self.next(); init = Some(self.expr()?); ty = Some(":=".into()); } else { if self.eat_op(":") { ty = Some(self.ty()?); } if self.eat_op("=") { init = Some(self.expr()?); } }
+        let (name, p) = self.ident()?; let mut ty = None; let mut init = None; let mut acc = vec![]; let mut block = false;
+        if self.is_op(":=") { self.next(); init = Some(self.expr()?); ty = Some(":=".into()); } else { if self.is_op(":") && (matches!(self.at(1), T::Nl | T::Comment(_)) || matches!(self.at(1), T::Id(w) if w == "get" || w == "set")) { } else if self.eat_op(":") { ty = Some(self.ty()?); } if self.eat_op("=") { init = Some(self.expr()?); } }
+        if self.is_op(":") { self.next(); block = self.gd_accessors(&mut acc)?; }
         let onready = annots.iter().any(|a| a.name == "onready"); let annots = annots.into_iter().filter(|a| a.name != "onready").collect();
-        let trail = self.trail(); self.gd_end()?; let _ = k;
-        Ok(VarDecl { name, ty, init, kind, annots, onready, line: p.line, col: p.col, trail })
+        let trail = self.trail(); if !block { self.gd_end()?; } let _ = k;
+        Ok(VarDecl { name, ty, init, kind, annots, onready, line: p.line, col: p.col, trail, acc })
+    }
+    fn gd_accessors(&mut self, acc: &mut Vec<Accessor>) -> R<bool> {
+        let block = matches!(self.t(), T::Nl | T::Comment(_));
+        if block { while matches!(self.t(), T::Comment(_)) { self.next(); } if matches!(self.t(), T::Nl) { self.next(); } while matches!(self.t(), T::Nl | T::Comment(_)) { self.next(); } if !matches!(self.t(), T::Indent) { return self.err("Expected the get and set of the property"); } self.next(); }
+        loop {
+            while matches!(self.t(), T::Nl | T::Comment(_)) { self.next(); }
+            if block && matches!(self.t(), T::Dedent) { self.next(); break; }
+            if matches!(self.t(), T::Eof) { break; }
+            let kind = match self.t().clone() { T::Id(w) if w == "get" || w == "set" => { self.next(); w } _ => return self.err("Expected 'get' or 'set'") };
+            let mut param = None; if kind == "set" && self.eat_op("(") { let (n, _) = self.ident()?; param = Some(n); self.expect_op(")")?; }
+            if self.eat_op("=") { let (f, _) = self.ident()?; acc.push(Accessor { kind, param, body: vec![], func: Some(f) }); self.eat_op(","); if !block && matches!(self.t(), T::Nl | T::Eof) { if matches!(self.t(), T::Nl) { self.next(); } break; } if !block && !matches!(self.t(), T::Id(w) if w == "get" || w == "set") { break; } continue; }
+            if self.is_op("(") { self.next(); self.expect_op(")")?; }
+            self.expect_op(":")?; let body = self.gd_body()?; acc.push(Accessor { kind, param, body, func: None });
+            if !block { break; }
+        }
+        Ok(block)
     }
     fn gd_func(&mut self, is_static: bool, annots: Vec<Annot>) -> R<Func> {
         self.next(); let (name, p) = self.ident()?; self.expect_op("(")?; let params = self.params(")")?; let ret = if self.eat_op("->") { Some(self.ty()?) } else { None }; self.expect_op(":")?;
@@ -174,7 +194,7 @@ impl P {
     fn gd_body(&mut self) -> R<Vec<Stmt>> {
         if matches!(self.t(), T::Comment(_)) && !self.tok().own { self.next(); }
         if matches!(self.t(), T::Nl) { self.next(); while matches!(self.t(), T::Comment(_)) && matches!(self.at(1), T::Nl) { self.next(); self.next(); } if !matches!(self.t(), T::Indent) { return self.err("Expected an indented block"); } self.next(); return self.gd_stmts(); }
-        let line = self.tok().line; let k = self.gd_simple()?; let trail = self.trail(); self.gd_end()?; Ok(vec![Stmt { kind: k, line, trail }])
+        let mut v = vec![]; loop { let line = self.tok().line; let k = self.gd_simple()?; let trail = self.trail(); self.gd_end()?; v.push(Stmt { kind: k, line, trail }); if !(self.i > 0 && matches!(self.toks[self.i - 1].t, T::Op(ref o) if o == ";")) || matches!(self.t(), T::Nl | T::Eof | T::Dedent) { break; } } Ok(v)
     }
     fn gd_stmts(&mut self) -> R<Vec<Stmt>> {
         let mut v: Vec<Stmt> = vec![]; let mut any = false;
@@ -183,6 +203,7 @@ impl P {
             if matches!(self.t(), T::Eof) { break; } if matches!(self.t(), T::Dedent) { self.next(); break; }
             let line = self.tok().line; if any && line > self.last_line + 1 && !matches!(v.last().map(|s| &s.kind), Some(SK::Blank)) { v.push(Stmt { kind: SK::Blank, line, trail: None }); } any = true;
             if let T::Comment(c) = self.t().clone() { self.next(); v.push(Stmt { kind: SK::Comment(c), line, trail: None }); continue; }
+            if self.is_op("@") { let a = self.annot()?; v.push(Stmt { kind: SK::Annot(a), line, trail: None }); while matches!(self.t(), T::Nl) { self.next(); } continue; }
             let s = self.gd_stmt()?; v.push(s);
         }
         Ok(v)
@@ -209,7 +230,7 @@ impl P {
         if let T::Op(o) = self.t().clone() { if matches!(o.as_str(), "=" | "+=" | "-=" | "*=" | "/=" | "%=" | "**=" | "&=" | "|=" | "^=" | "<<=" | ">>=") { self.next(); let v = self.expr()?; return Ok(SK::Assign(e, o, v)); } }
         Ok(SK::Expr(e))
     }
-    fn gd_var_inline(&mut self) -> R<VarDecl> { let kind = if self.eat_id("const") { VarKind::Const } else { self.next(); VarKind::Var }; let (name, p) = self.ident()?; let mut ty = None; let mut init = None; if self.is_op(":=") { self.next(); init = Some(self.expr()?); ty = Some(":=".into()); } else { if self.eat_op(":") { ty = Some(self.ty()?); } if self.eat_op("=") { init = Some(self.expr()?); } } Ok(VarDecl { name, ty, init, kind, annots: vec![], onready: false, line: p.line, col: p.col, trail: None }) }
+    fn gd_var_inline(&mut self) -> R<VarDecl> { let kind = if self.eat_id("const") { VarKind::Const } else { self.next(); VarKind::Var }; let (name, p) = self.ident()?; let mut ty = None; let mut init = None; if self.is_op(":=") { self.next(); init = Some(self.expr()?); ty = Some(":=".into()); } else { if self.eat_op(":") { ty = Some(self.ty()?); } if self.eat_op("=") { init = Some(self.expr()?); } } Ok(VarDecl { name, ty, init, kind, annots: vec![], onready: false, line: p.line, col: p.col, trail: None, acc: vec![] }) }
 
     // ---------- C#-like style
     fn cs_script(&mut self) -> R<Script> {
@@ -249,6 +270,7 @@ impl P {
             let line = self.tok().line; if any && line > self.last_line + 1 && !matches!(items.last(), Some(Item::Blank)) { items.push(Item::Blank); } any = true;
             let mut annots = self.cs_attrs()?; let (is_static, is_const) = self.cs_mods();
             if annots.iter().any(|a| a.name == "tool") { annots.retain(|a| a.name != "tool"); items.push(Item::Tool); }
+            let lone: Vec<Annot> = annots.iter().filter(|a| matches!(a.name.as_str(), "export_group" | "export_subgroup" | "export_category" | "warning_ignore_start" | "warning_ignore_restore")).cloned().collect(); if !lone.is_empty() { annots.retain(|a| !lone.contains(a)); for a in lone { items.push(Item::Annot(a)); } if annots.is_empty() && !matches!(self.t(), T::Id(_)) { continue; } }
             if self.is_id("class") { let l = self.tok().line; self.next(); let (name, _) = self.ident()?; let extends = if self.eat_op(":") { Some(self.ty()?) } else { None }; self.expect_op("{")?; let mut sub = vec![]; self.cs_members(&mut sub, false)?; items.push(Item::Inner(Inner { name, extends, items: sub, line: l })); continue; }
             if self.is_id("enum") { let l = self.tok().line; self.next(); let name = if let T::Id(n) = self.t().clone() { self.next(); Some(n) } else { None }; self.expect_op("{")?; let mut it = vec![]; loop { while matches!(self.t(), T::Comment(_)) { self.next(); } if self.is_op("}") { break; } let (n, _) = self.ident()?; let v = if self.eat_op("=") { Some(self.expr()?) } else { None }; it.push((n, v)); if !self.eat_op(",") { break; } } self.expect_op("}")?; items.push(Item::Enum(EnumDecl { name, items: it, line: l })); continue; }
             if self.is_id("signal") { self.next(); let (name, p) = self.ident()?; let params = if self.eat_op("(") { self.params(")")? } else { vec![] }; self.eat_op(";"); items.push(Item::Signal(Sig { name, params, line: p.line, col: p.col })); continue; }
@@ -260,12 +282,27 @@ impl P {
                 self.next(); let params = self.params(")")?; let body = if self.is_op("{") { self.cs_block()? } else if self.eat_op("=>") { let l = self.tok().line; let e = self.expr()?; self.eat_op(";"); vec![Stmt { kind: if ret.is_some() { SK::Return(Some(e)) } else { SK::Expr(e) }, line: l, trail: None }] } else { self.eat_op(";"); vec![] };
                 items.push(Item::Func(Func { name, params, ret, body, is_static, annots, line: p.line, end_line: self.last_line, col: p.col })); continue;
             }
-            let mut init = None; if self.eat_op("=") { init = Some(self.expr()?); } if self.is_op("{") { return self.err("Properties with get/set are not supported: use a variable (and a method for logic)"); } self.eat_op(";");
+            let mut init = None; if self.eat_op("=") { init = Some(self.expr()?); } let mut acc = vec![]; if self.is_op("{") { self.cs_accessors(&mut acc)?; if self.eat_op("=") { init = Some(self.expr()?); } } self.eat_op(";");
             let onready = annots.iter().any(|a| a.name == "onready"); let annots = annots.into_iter().filter(|a| a.name != "onready").collect();
             let ty = ret.filter(|t| t != "var");
-            items.push(Item::Var(VarDecl { name, ty, init, kind: if is_const { VarKind::Const } else if is_static { VarKind::StaticVar } else { VarKind::Var }, annots, onready, line: p.line, col: p.col, trail: None }));
+            items.push(Item::Var(VarDecl { name, ty, init, kind: if is_const { VarKind::Const } else if is_static { VarKind::StaticVar } else { VarKind::Var }, annots, onready, line: p.line, col: p.col, trail: None, acc }));
         }
         let _ = top; Ok(())
+    }
+    fn cs_accessors(&mut self, acc: &mut Vec<Accessor>) -> R<()> {
+        self.expect_op("{")?;
+        loop {
+            while let T::Comment(_) = self.t() { self.next(); }
+            if self.eat_op("}") { break; } if matches!(self.t(), T::Eof) { return self.err("Expected '}'"); }
+            while self.is_id("public") || self.is_id("private") || self.is_id("protected") { self.next(); }
+            let kind = match self.t().clone() { T::Id(w) if w == "get" || w == "set" => { self.next(); w } _ => return self.err("Expected 'get' or 'set'") };
+            let mut param = None; if kind == "set" && self.eat_op("(") { let (n, _) = self.ident()?; param = Some(n).filter(|n| n != "value"); self.expect_op(")")?; }
+            if self.is_op("{") { let body = self.cs_block()?; acc.push(Accessor { kind, param, body, func: None }); }
+            else if self.eat_op("=>") { let l = self.tok().line; let e = self.expr()?; self.eat_op(";"); let st = if kind == "get" { SK::Return(Some(e)) } else { SK::Expr(e) }; acc.push(Accessor { kind, param, body: vec![Stmt { kind: st, line: l, trail: None }], func: None }); }
+            else if self.eat_op("=") { let (f, _) = self.ident()?; self.eat_op(";"); acc.push(Accessor { kind, param, body: vec![], func: Some(f) }); }
+            else { self.eat_op(";"); }
+        }
+        Ok(())
     }
     fn cs_block(&mut self) -> R<Vec<Stmt>> {
         self.expect_op("{")?; let mut v: Vec<Stmt> = vec![]; let mut any = false;
@@ -274,6 +311,7 @@ impl P {
             if self.eat_op(";") { continue; }
             let line = self.tok().line; if any && line > self.last_line + 1 && !matches!(v.last().map(|s| &s.kind), Some(SK::Blank)) { v.push(Stmt { kind: SK::Blank, line, trail: None }); } any = true;
             if let T::Comment(c) = self.t().clone() { let own = self.tok().own; self.next(); if own || v.is_empty() { v.push(Stmt { kind: SK::Comment(c), line, trail: None }); } else if let Some(l) = v.last_mut() { l.trail = Some(c); } continue; }
+            if self.is_op("[") { for a in self.cs_attrs()? { v.push(Stmt { kind: SK::Annot(a), line, trail: None }); } continue; }
             let s = self.cs_stmt()?; v.push(s);
         }
         Ok(v)
@@ -298,7 +336,7 @@ impl P {
     fn cs_simple(&mut self) -> R<SK> {
         if self.is_id("var") || self.is_id("const") || self.looks_like_decl() {
             let is_const = self.eat_id("const"); let ty = if self.is_id("var") { self.next(); None } else { Some(self.ty()?) }; let (name, p) = self.ident()?; let init = if self.eat_op("=") { Some(self.expr()?) } else { None }; self.expect_op(";")?;
-            return Ok(SK::Var(VarDecl { name, ty, init, kind: if is_const { VarKind::Const } else { VarKind::Var }, annots: vec![], onready: false, line: p.line, col: p.col, trail: None }));
+            return Ok(SK::Var(VarDecl { name, ty, init, kind: if is_const { VarKind::Const } else { VarKind::Var }, annots: vec![], onready: false, line: p.line, col: p.col, trail: None, acc: vec![] }));
         }
         if self.is_op("++") || self.is_op("--") { let o = if self.is_op("++") { "+=" } else { "-=" }; self.next(); let e = self.expr()?; self.expect_op(";")?; return Ok(SK::Assign(e, o.into(), Expr::Num("1".into()))); }
         let e = self.expr()?;

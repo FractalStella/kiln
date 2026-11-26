@@ -95,3 +95,61 @@ mod lint_probe {
         }
     }
 }
+
+#[cfg(test)]
+mod corpus_probe {
+    use super::*;
+    fn files(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) { for e in std::fs::read_dir(dir).into_iter().flatten().flatten() { let p = e.path(); if p.is_dir() { if p.file_name().is_some_and(|n| n == ".godot" || n == "addons") { continue; } files(&p, out); } else if p.extension().is_some_and(|x| x == "gd") { out.push(p); } } }
+    #[test] #[ignore]
+    fn probe_corpus_parse_and_round_trip() {
+        let Ok(dirs) = std::env::var("KILN_CORPUS") else { return };
+        let mut all = vec![]; for d in dirs.split(':') { files(std::path::Path::new(d), &mut all); } all.sort();
+        let (mut ok, mut bad) = (0, 0);
+        for p in all {
+            let out = p.with_extension("out"); if out.exists() { let o = std::fs::read_to_string(&out).unwrap_or_default(); if !o.starts_with("GDTEST_OK") { continue; } }
+            let Ok(src) = std::fs::read_to_string(&p) else { continue };
+            let (_, errs) = parse_lenient(&src, Style::Gd); let errs: Vec<_> = errs.into_iter().filter(|e| !e.warn).collect();
+            if !errs.is_empty() { bad += 1; println!("CORPUS PARSE {} :{} {}", p.display(), errs[0].line + 1, errs[0].msg); continue; }
+            let cs = match convert(&src, Style::Gd, "X") { Ok(c) => c, Err(d) => { bad += 1; println!("CORPUS TOCS {} :{} {}", p.display(), d.line + 1, d.msg); continue } };
+            let back = match convert(&cs, Style::Cs, "X") { Ok(c) => c, Err(d) => { bad += 1; println!("CORPUS TOGD {} :{} {}", p.display(), d.line + 1, d.msg); continue } };
+            let norm = |s: &str| -> String { s.lines().map(|l| l.split('#').next().unwrap_or("").chars().filter(|c| !c.is_whitespace() && *c != '(' && *c != ')').collect::<String>()).filter(|l| !l.is_empty()).collect::<Vec<_>>().join("\n") };
+            let (a, b) = (norm(&src), norm(&back));
+            if a != b { bad += 1; let la: Vec<&str> = a.lines().collect(); let lb: Vec<&str> = b.lines().collect(); let i = la.iter().zip(lb.iter()).position(|(x, y)| x != y).unwrap_or(la.len().min(lb.len())); println!("CORPUS DIFF {} orig `{}` back `{}`", p.display(), la.get(i).unwrap_or(&""), lb.get(i).unwrap_or(&"")); } else { ok += 1; }
+        }
+        println!("CORPUS DONE ok {ok} bad {bad}");
+    }
+}
+
+#[cfg(test)]
+mod snippet_probe {
+    use super::*;
+    #[test] #[ignore]
+    fn probe_snippet_round_trip() {
+        let Ok(p) = std::env::var("KILN_SNIPPET") else { return };
+        let src = std::fs::read_to_string(p).unwrap();
+        let cs = convert(&src, Style::Gd, "X"); println!("=== CS\n{}", match &cs { Ok(c) => c.clone(), Err(d) => format!("ERR {}:{}", d.line + 1, d.msg) });
+        if let Ok(c) = cs { let back = convert(&c, Style::Cs, "X"); println!("=== BACK\n{}", match back { Ok(c) => c, Err(d) => format!("ERR {}:{}", d.line + 1, d.msg) }); }
+    }
+}
+
+#[cfg(test)]
+mod rewrite_probe {
+    use super::*;
+    fn files(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) { for e in std::fs::read_dir(dir).into_iter().flatten().flatten() { let p = e.path(); if p.is_dir() { if p.file_name().is_some_and(|n| n.to_string_lossy().starts_with('.') || n == "addons") { continue; } files(&p, out); } else if p.extension().is_some_and(|x| x == "gd") { out.push(p); } } }
+    #[test] #[ignore]
+    fn probe_rewrite_every_script_through_csharp_like() {
+        let Ok(root) = std::env::var("KILN_REWRITE") else { return };
+        let root = std::path::PathBuf::from(root); let mut all = vec![]; files(&root, &mut all); all.sort();
+        let mut globals = vec![];
+        if let Ok(t) = std::fs::read_to_string(root.join("project.godot")) { let mut inside = false; for l in t.lines() { if l.starts_with('[') { inside = l.trim() == "[autoload]"; continue; } if inside { if let Some((n, _)) = l.split_once('=') { globals.push(n.trim().to_string()); } } } }
+        for p in &all { if let Ok(t) = std::fs::read_to_string(p) { for l in t.lines() { if let Some(r) = l.trim().strip_prefix("class_name ") { globals.push(r.split_whitespace().next().unwrap_or("").to_string()); } } } }
+        names::set_globals(globals); let mut pascal = vec![]; for p in &all { if let Ok(t) = std::fs::read_to_string(p) { pascal.extend(names::scan_pascal_members(&t)); } } names::set_pascal_members(pascal);
+        let (mut ok, mut failed) = (0, 0);
+        for p in all {
+            let Ok(src) = std::fs::read_to_string(&p) else { continue };
+            let cs = match convert(&src, Style::Gd, "X") { Ok(c) => c, Err(d) => { failed += 1; println!("REWRITE TOCS {} :{} {}", p.display(), d.line + 1, d.msg); continue } };
+            match compile(&cs, Style::Cs) { Ok((gd, _)) => { std::fs::write(&p, gd).unwrap(); ok += 1; } Err(d) => { failed += 1; println!("REWRITE TOGD {} :{} {}", p.display(), d.line + 1, d.msg); } }
+        }
+        println!("REWRITE DONE ok {ok} failed {failed}");
+    }
+}

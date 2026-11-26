@@ -1679,9 +1679,10 @@ fn e2e_project_lint_errors_on_a_real_project_are_printed() {
     let Ok(existing) = std::env::var("KILN_PIXEL_PROJECT") else { return };
     let mut h = app(); h.state_mut().eng.open_game(PathBuf::from(&existing)); h.run_steps(3);
     until(&mut h, 120, "host ready", |h| h.state().eng.host.as_ref().is_some_and(|x| x.is_ready())); wait_frames(&mut h, 3);
-    h.state_mut().eng.lint_project();
+    h.state_mut().eng.lint_project(); wait_frames(&mut h, 40); h.state_mut().eng.lint_project();
     let errs: Vec<String> = h.state().eng.project_diags.iter().filter(|(_, d)| !d.warn).map(|(p, d)| format!("{}:{} {}", p.display(), d.line + 1, d.msg)).collect();
     println!("LINTERRORS {} warnings {} {:?}", errs.len(), h.state().eng.project_diags.len() - errs.len(), errs.iter().take(3).collect::<Vec<_>>());
+    if let Ok(out) = std::env::var("KILN_LINT_OUT") { let all: Vec<String> = h.state().eng.project_diags.iter().map(|(p, d)| format!("{}\t{}\t{}\t{}", if d.warn { "W" } else { "E" }, p.display(), d.line + 1, d.msg)).collect(); std::fs::write(out, all.join("\n")).unwrap(); }
 }
 
 #[test] #[ignore]

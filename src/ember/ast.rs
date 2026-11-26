@@ -11,7 +11,10 @@ pub struct Annot { pub name: String, pub args: Vec<Expr> }
 pub enum VarKind { Var, Const, StaticVar }
 
 #[derive(Clone, Debug, PartialEq)]
-pub struct VarDecl { pub name: String, pub ty: Option<String>, pub init: Option<Expr>, pub kind: VarKind, pub annots: Vec<Annot>, pub onready: bool, pub line: u32, pub col: u32, pub trail: Option<String> }
+pub struct Accessor { pub kind: String, pub param: Option<String>, pub body: Vec<Stmt>, pub func: Option<String> }
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct VarDecl { pub name: String, pub ty: Option<String>, pub init: Option<Expr>, pub kind: VarKind, pub annots: Vec<Annot>, pub onready: bool, pub line: u32, pub col: u32, pub trail: Option<String>, pub acc: Vec<Accessor> }
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Param { pub name: String, pub ty: Option<String>, pub default: Option<Expr> }
@@ -36,7 +39,7 @@ pub struct Stmt { pub kind: SK, pub line: u32, pub trail: Option<String> }
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum SK {
-    Comment(String), Blank, Expr(Expr), Var(VarDecl), Assign(Expr, String, Expr),
+    Comment(String), Blank, Annot(Annot), Expr(Expr), Var(VarDecl), Assign(Expr, String, Expr),
     If(Vec<(Expr, Vec<Stmt>)>, Option<Vec<Stmt>>), While(Expr, Vec<Stmt>), For(String, Option<String>, Expr, Vec<Stmt>),
     Match(Expr, Vec<(Vec<Expr>, Vec<Stmt>)>), Return(Option<Expr>), Break, Continue, Pass, Assert(Vec<Expr>), Breakpoint,
 }

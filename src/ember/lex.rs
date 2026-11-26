@@ -8,24 +8,40 @@ pub struct Tok { pub t: T, pub line: u32, pub col: u32, pub end: u32, pub own: b
 
 const OPS: &[&str] = &["**=", "<<=", ">>=", "...", "**", "<<", ">>", "==", "!=", "<=", ">=", "&&", "||", "->", "=>", "+=", "-=", "*=", "/=", "%=", "&=", "|=", "^=", ":=", "++", "--", "??"];
 
+fn lambda_header_ends_here(toks: &[Tok]) -> bool {
+    if !matches!(toks.last().map(|t| &t.t), Some(T::Op(o)) if o == ":") { return false; }
+    let mut b = 0i32;
+    for k in (0..toks.len() - 1).rev() {
+        match &toks[k].t {
+            T::Op(o) if o == ")" => b += 1,
+            T::Op(o) if o == "(" => { b -= 1; if b == 0 { return match toks.get(k.wrapping_sub(1)).map(|t| &t.t) { Some(T::Id(w)) if w == "func" => true, Some(T::Id(_)) => matches!(toks.get(k.wrapping_sub(2)).map(|t| &t.t), Some(T::Id(w)) if w == "func"), _ => false }; } if b < 0 { return false; } }
+            T::Id(_) | T::Op(_) if b == 0 => { if let T::Op(o) = &toks[k].t { if !matches!(o.as_str(), "->" | "[" | "]" | "." | ",") { return false; } } }
+            _ => {}
+        }
+    }
+    false
+}
+
 pub fn lex(src: &str, style: Style) -> Result<Vec<Tok>, Diag> {
     let chars: Vec<char> = src.chars().collect(); let n = chars.len();
     let mut toks: Vec<Tok> = vec![]; let (mut i, mut line, mut col) = (0usize, 0u32, 0u32);
-    let mut depth = 0i32; let mut indents: Vec<u32> = vec![0]; let mut line_start = true;
+    let mut depth = 0i32; let mut indents: Vec<u32> = vec![0]; let mut line_start = true; let mut lam: Vec<(i32, u32)> = vec![];
     macro_rules! push { ($t:expr, $l:expr, $c:expr, $e:expr, $o:expr) => { toks.push(Tok { t: $t, line: $l, col: $c, end: $e, own: $o }) }; }
     while i < n {
-        if line_start && style == Style::Gd && depth == 0 {
+        if line_start && style == Style::Gd && (depth == 0 || lam.last().is_some_and(|l| l.0 == depth)) {
             let mut w = 0u32; let mut j = i;
             while j < n && (chars[j] == ' ' || chars[j] == '\t') { w += if chars[j] == '\t' { 4 } else { 1 }; j += 1; }
             if j >= n { break; }
             if chars[j] == '\n' || chars[j] == '\r' { i = j; line_start = false; continue; }
             if chars[j] == '#' { col = (j - i) as u32 + col; i = j; line_start = false; let start = i; let c0 = col; while i < n && chars[i] != '\n' { i += 1; } let text: String = chars[start + 1..i].iter().collect(); push!(T::Comment(text.trim_end().to_string()), line, c0, c0 + (i - start) as u32, true); col += (i - start) as u32; continue; }
+            if depth > 0 { if let Some(&(_, base)) = lam.last() { if w <= base { lam.pop(); while *indents.last().unwrap_or(&0) > base { indents.pop(); push!(T::Dedent, line, 0, 0, false); } col += (j - i) as u32; i = j; line_start = false; continue; } } }
             if w > *indents.last().unwrap_or(&0) { indents.push(w); push!(T::Indent, line, 0, 0, false); }
             else { while w < *indents.last().unwrap_or(&0) { indents.pop(); push!(T::Dedent, line, 0, 0, false); } if w != *indents.last().unwrap_or(&0) { return Err(Diag::err(line, 0, "Inconsistent indentation")); } }
             col += (j - i) as u32; i = j; line_start = false; continue;
         }
         let c = chars[i];
-        if c == '\n' { if style == Style::Gd && depth == 0 { if !matches!(toks.last().map(|t| &t.t), Some(T::Nl) | None) { push!(T::Nl, line, col, col + 1, false); } } i += 1; line += 1; col = 0; line_start = true; continue; }
+        if c == '\n' && style == Style::Gd && depth > 0 && lam.last().is_none_or(|l| l.0 != depth) && lambda_header_ends_here(&toks) { lam.push((depth, *indents.last().unwrap_or(&0))); push!(T::Nl, line, col, col + 1, false); i += 1; line += 1; col = 0; line_start = true; continue; }
+        if c == '\n' { if style == Style::Gd && (depth == 0 || lam.last().is_some_and(|l| l.0 == depth)) { if !matches!(toks.last().map(|t| &t.t), Some(T::Nl) | None) { push!(T::Nl, line, col, col + 1, false); } } i += 1; line += 1; col = 0; line_start = true; continue; }
         if c == '\r' { i += 1; continue; }
         if c == ' ' || c == '\t' { i += 1; col += 1; continue; }
         if c == '\\' && i + 1 < n && (chars[i + 1] == '\n' || chars[i + 1] == '\r') { i += 1; while i < n && chars[i] != '\n' { i += 1; } i += 1; line += 1; col = 0; continue; }
@@ -58,7 +74,7 @@ pub fn lex(src: &str, style: Style) -> Result<Vec<Tok>, Diag> {
         if c == '$' { let start = i; i += 1; if quote_at(i) { let q = chars[i]; i += 1; while i < n && chars[i] != q { i += 1; } i += 1; } else { while i < n && (chars[i].is_alphanumeric() || matches!(chars[i], '_' | '/' | '.' | '%' | ':')) { if chars[i] == '.' && !(i + 1 < n && chars[i + 1].is_alphabetic()) { break; } i += 1; } } let s: String = chars[start..i.min(n)].iter().collect(); let w = (i - start) as u32; push!(T::Op(s), l0, c0, c0 + w, false); col += w; continue; }
         let mut found = None; for op in OPS { let o: Vec<char> = op.chars().collect(); if i + o.len() <= n && chars[i..i + o.len()] == o[..] { found = Some(*op); break; } }
         let s = match found { Some(o) => o.to_string(), None => c.to_string() }; let w = s.chars().count() as u32;
-        match c { '(' | '[' | '{' => depth += 1, ')' | ']' | '}' => depth = (depth - 1).max(0), _ => {} }
+        match c { '(' | '[' | '{' => depth += 1, ')' | ']' | '}' => { depth = (depth - 1).max(0); while lam.last().is_some_and(|l| l.0 > depth) { let base = lam.pop().map(|l| l.1).unwrap_or(0); if !matches!(toks.last().map(|t| &t.t), Some(T::Nl) | None) { push!(T::Nl, line, col, col, false); } while *indents.last().unwrap_or(&0) > base { indents.pop(); push!(T::Dedent, line, 0, 0, false); } } } _ => {} }
         if !"()[]{}.,:;+-*/%=<>!&|^~?@#".contains(c) && found.is_none() { return Err(Diag::err(line, col, format!("Unexpected character '{c}'"))); }
         push!(T::Op(s), l0, c0, c0 + w, false); i += w as usize; col += w;
     }

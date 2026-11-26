@@ -3,6 +3,11 @@ use std::{collections::{HashMap, HashSet}, sync::OnceLock};
 
 static GLOBALS: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
 pub fn set_globals(names: Vec<String>) { if let Ok(mut g) = GLOBALS.lock() { *g = names; } }
+static PASCAL: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+pub fn set_pascal_members(names: Vec<String>) { if let Ok(mut g) = PASCAL.lock() { *g = names; } }
+fn is_pascal_member(n: &str) -> bool { PASCAL.lock().map(|g| g.iter().any(|x| x == n)).unwrap_or(false) }
+/// Names a script declares in PascalCase (enums, inner classes, preload aliases): they keep their spelling when the C#-like version is translated back.
+pub fn scan_pascal_members(src: &str) -> Vec<String> { let mut v = vec![]; for l in src.lines() { let l = l.trim_start(); for kw in ["enum ", "class ", "const "] { if let Some(r) = l.strip_prefix(kw) { let n: String = r.chars().take_while(|c| c.is_alphanumeric() || *c == '_').collect(); if n.chars().next().is_some_and(|c| c.is_uppercase()) && !is_screaming(&n) { v.push(n); } } } } v }
 fn is_global(n: &str) -> bool { GLOBALS.lock().map(|g| g.iter().any(|x| x == n)).unwrap_or(false) }
 
 pub fn to_snake(s: &str) -> String {
@@ -14,16 +19,33 @@ pub fn to_snake(s: &str) -> String {
     }
     o
 }
+pub fn is_screaming(s: &str) -> bool { s.chars().count() >= 2 && s.chars().any(|c| c.is_uppercase()) && s.chars().all(|c| c.is_uppercase() || c.is_ascii_digit() || c == '_') }
 pub fn to_upper_snake(s: &str) -> String { if s.chars().all(|c| c.is_uppercase() || c.is_ascii_digit() || c == '_') { s.to_string() } else { to_snake(s).to_uppercase() } }
 pub fn to_pascal(s: &str) -> String {
-    let lead: String = s.chars().take_while(|c| *c == '_').collect(); let rest = &s[lead.len()..];
+    let lead: String = s.chars().take_while(|c| *c == '_').collect(); let rest: Vec<char> = s[lead.len()..].chars().collect();
+    let screaming = rest.iter().all(|c| c.is_uppercase() || c.is_ascii_digit() || *c == '_');
     let mut o = lead; let mut up = true;
-    for ch in rest.chars() { if ch == '_' { up = true; continue; } if up { o.extend(ch.to_uppercase()); up = false; } else { o.push(ch.to_ascii_lowercase()); if false { o.push(ch); } } }
-    if rest.chars().all(|c| c.is_uppercase() || c.is_ascii_digit() || c == '_') { return o; }
-    let mut o2 = o.clone(); o2.clear(); let lead2: String = s.chars().take_while(|c| *c == '_').collect(); o2.push_str(&lead2); let mut up = true;
-    for ch in rest.chars() { if ch == '_' { up = true; continue; } if up { o2.extend(ch.to_uppercase()); up = false; } else { o2.push(ch); } }
-    o2
+    for (i, &ch) in rest.iter().enumerate() {
+        if ch == '_' { if i > 0 && rest.get(i + 1).is_some_and(|c| c.is_ascii_digit()) { o.push('_'); } up = true; continue; }
+        if up { o.extend(ch.to_uppercase()); up = false; } else if screaming { o.push(ch.to_ascii_lowercase()); } else { o.push(ch); }
+    }
+    o
 }
+static CONSTANTS: OnceLock<HashMap<String, HashMap<String, String>>> = OnceLock::new();
+static PARENTS: OnceLock<HashMap<String, String>> = OnceLock::new();
+fn squash(n: &str) -> String { n.chars().filter(|c| *c != '_').flat_map(|c| c.to_lowercase()).collect() }
+/// The real name of an engine constant (Input.MouseModeCaptured -> MOUSE_MODE_CAPTURED), looked up through the class and its parents.
+pub fn engine_const(class: &str, name: &str) -> Option<String> {
+    let table = CONSTANTS.get_or_init(|| include_str!("../../assets/engine/constants.txt").lines().filter_map(|l| l.split_once(':')).map(|(c, names)| (c.to_string(), names.split(' ').map(|n| (squash(n), n.to_string())).collect())).collect());
+    let parents = PARENTS.get_or_init(class_parents); let key = squash(name);
+    let mut c = class.to_string(); let mut guard = 0;
+    while !c.is_empty() && guard < 40 { if let Some(m) = table.get(&c) { if let Some(r) = m.get(&key) { return Some(r.clone()); } } c = parents.get(&c).cloned().unwrap_or_default(); guard += 1; }
+    None
+}
+static FUNCTIONS: OnceLock<HashSet<&'static str>> = OnceLock::new();
+pub fn is_utility_function(n: &str) -> bool { FUNCTIONS.get_or_init(|| include_str!("../../assets/engine/functions.txt").lines().collect()).contains(n) }
+pub fn is_global_const(n: &str) -> bool { engine_const("@Global", n).as_deref() == Some(n) }
+pub fn global_const(name: &str) -> Option<String> { engine_const("@Global", name) }
 
 static CLASSES: OnceLock<HashSet<String>> = OnceLock::new();
 fn classes() -> &'static HashSet<String> { CLASSES.get_or_init(|| include_str!("../../assets/engine/classes.txt").lines().filter_map(|l| l.split(':').next()).map(String::from).collect()) }
@@ -55,12 +77,13 @@ struct Rn { dir: Dir, d: Decl, locals: HashSet<String> }
 fn is_lower_api(n: &str) -> bool { n.chars().next().is_some_and(|c| c.is_lowercase() || c == '_') }
 
 impl Rn {
-    fn member_name(&self, n: &str) -> String { match self.dir { Dir::ToGd => if n.starts_with('_') && n.chars().nth(1).is_some_and(|c| c.is_uppercase()) || n.chars().next().is_some_and(|c| c.is_uppercase()) { to_snake(n) } else { n.to_string() }, Dir::ToCs => to_pascal(n) } }
+    fn member_name(&self, n: &str) -> String { match self.dir { Dir::ToGd => if n.starts_with('_') && n.chars().nth(1).is_some_and(|c| c.is_uppercase()) || n.chars().next().is_some_and(|c| c.is_uppercase()) { to_snake(n) } else { n.to_string() }, Dir::ToCs => self.pascal_or_keep(n) } }
+    fn pascal_or_keep(&self, n: &str) -> String { let p = to_pascal(n); if p != n && (is_type(&p) || self.d.enums.contains(&p) || self.d.classes.contains(&p)) { n.to_string() } else { p } }
     fn const_name(&self, n: &str) -> String { match self.dir { Dir::ToGd => to_upper_snake(n), Dir::ToCs => to_pascal(n) } }
     fn decl_name(&self, n: &str) -> String { if self.d.consts.contains(n) { self.const_name(n) } else if self.d.enums.contains(n) || self.d.enum_vals.contains(n) || self.d.classes.contains(n) { n.to_string() } else { self.member_name(n) } }
     fn items(&mut self, items: &mut Vec<Item>) {
         for it in items.iter_mut() { match it {
-            Item::Var(v) => { v.name = self.decl_name(&v.name); if let Some(e) = &mut v.init { self.expr(e, false); } for a in &mut v.annots { for e in &mut a.args { self.expr(e, false); } } }
+            Item::Var(v) => { v.name = self.decl_name(&v.name); if let Some(e) = &mut v.init { self.expr(e, false); } for a in &mut v.annots { for e in &mut a.args { self.expr(e, false); } } for a in &mut v.acc { if let Some(f) = &a.func { a.func = Some(self.decl_name(f)); continue; } let old = std::mem::take(&mut self.locals); self.locals.insert(a.param.clone().unwrap_or_else(|| "value".into())); collect_locals(&a.body, &mut self.locals); self.stmts(&mut a.body); self.locals = old; } }
             Item::Func(f) => { f.name = self.decl_name(&f.name); let old = std::mem::take(&mut self.locals); for p in &f.params { self.locals.insert(p.name.clone()); } collect_locals(&f.body, &mut self.locals); for p in &mut f.params { if let Some(e) = &mut p.default { self.expr(e, false); } } self.stmts(&mut f.body); self.locals = old; }
             Item::Signal(s) => { s.name = self.decl_name(&s.name); }
             Item::Inner(i) => { self.items(&mut i.items); }
@@ -88,16 +111,16 @@ impl Rn {
         if self.d.enums.contains(n) || self.d.enum_vals.contains(n) || self.d.classes.contains(n) { return n.to_string(); }
         if self.d.members.contains(n) { return self.member_name(n); }
         if is_type(n) || is_global(n) { return n.to_string(); }
-        match self.dir { Dir::ToGd => if n.chars().next().is_some_and(|c| c.is_uppercase()) { to_snake(n) } else { n.to_string() }, Dir::ToCs => if is_lower_api(n) && !is_builtin_fn(n) { to_pascal(n) } else { n.to_string() } }
+        match self.dir { Dir::ToGd => if n.chars().next().is_some_and(|c| c.is_uppercase()) && !is_screaming(n) { global_const(n).unwrap_or_else(|| to_snake(n)) } else { n.to_string() }, Dir::ToCs => if is_lower_api(n) && !is_builtin_fn(n) { self.pascal_or_keep(n) } else { n.to_string() } }
     }
     fn expr(&mut self, e: &mut Expr, callee: bool) {
         match e {
             Expr::Ident(n, _) => { *n = self.ident(n); }
             Expr::Member(b, n, _) => {
                 let base_type = matches!(&**b, Expr::Ident(t, _) if !self.locals.contains(t) && (is_type(t) || self.d.enums.contains(t) || self.d.classes.contains(t)));
-                if let Expr::Ident(t, _) = &**b { if base_type && self.dir == Dir::ToGd { if self.d.enums.contains(t) || self.d.classes.contains(t) { } else if t == "Mathf" && !callee { if let Some((_, g)) = MATHF_CONST.iter().find(|(a, _)| a == n) { *n = g.to_string(); } else { *n = to_upper_snake(n); } } else if t == "Key" { *n = format!("KEY_{}", to_upper_snake(n)); *b = Box::new(Expr::Ident(String::new(), Pos::default())); } else if t == "MouseButton" { *n = format!("MOUSE_BUTTON_{}", to_upper_snake(n)); *b = Box::new(Expr::Ident(String::new(), Pos::default())); } else if callee { *n = to_snake(n); } else { *n = to_upper_snake(n); } return; } if base_type && self.dir == Dir::ToCs { if self.d.enums.contains(t) || self.d.classes.contains(t) { } else if callee { *n = to_pascal(n); } else { *n = to_pascal(n); } return; } }
+                if let Expr::Ident(t, _) = &**b { if base_type && self.dir == Dir::ToGd { if self.d.enums.contains(t) || self.d.classes.contains(t) { } else if t == "Mathf" && !callee { if let Some((_, g)) = MATHF_CONST.iter().find(|(a, _)| a == n) { *n = g.to_string(); } else { *n = to_upper_snake(n); } } else if t == "Key" { *n = format!("KEY_{}", to_upper_snake(n)); *b = Box::new(Expr::Ident(String::new(), Pos::default())); } else if t == "MouseButton" { *n = format!("MOUSE_BUTTON_{}", to_upper_snake(n)); *b = Box::new(Expr::Ident(String::new(), Pos::default())); } else if callee { *n = to_snake(n); } else if is_screaming(n) { } else if let Some(c) = engine_const(t, n) { *n = c; } else if BUILTIN_TYPES.contains(&t.as_str()) { *n = to_upper_snake(n); } else { *n = to_snake(n); } return; } if base_type && self.dir == Dir::ToCs { if self.d.enums.contains(t) || self.d.classes.contains(t) { } else if callee { *n = to_pascal(n); } else { *n = to_pascal(n); } return; } }
                 self.expr(b, false);
-                match self.dir { Dir::ToGd => { if n.chars().next().is_some_and(|c| c.is_uppercase()) { *n = if self.d.consts.contains(n.as_str()) { to_upper_snake(n) } else if self.d.enums.contains(n.as_str()) || self.d.enum_vals.contains(n.as_str()) { n.clone() } else if matches!(**b, Expr::SelfE) && self.d.members.contains(n.as_str()) { to_snake(n) } else { to_snake(n) }; } } Dir::ToCs => { if is_lower_api(n) && !n.is_empty() { *n = to_pascal(n); } } }
+                match self.dir { Dir::ToGd => { if n.chars().next().is_some_and(|c| c.is_uppercase()) && !is_screaming(n) && !is_pascal_member(n) { *n = if self.d.consts.contains(n.as_str()) { to_upper_snake(n) } else if self.d.enums.contains(n.as_str()) || self.d.enum_vals.contains(n.as_str()) { n.clone() } else if matches!(**b, Expr::SelfE) && self.d.members.contains(n.as_str()) { to_snake(n) } else { to_snake(n) }; } } Dir::ToCs => { if is_lower_api(n) && !n.is_empty() { *n = to_pascal(n); } } }
             }
             Expr::Call(c, args) => {
                 if self.dir == Dir::ToGd {

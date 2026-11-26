@@ -1,8 +1,10 @@
 use super::ast::*;
 
+thread_local! { static DEPTH: std::cell::Cell<usize> = const { std::cell::Cell::new(0) }; }
+
 struct W { out: String, map: Vec<u32>, ind: usize, src: u32, tab: &'static str }
 impl W {
-    fn line(&mut self, s: &str, trail: &Option<String>, c: &str) { for _ in 0..self.ind { self.out.push_str(self.tab); } self.out.push_str(s); if let Some(t) = trail { self.out.push_str("  "); self.out.push_str(c); if c == "//" { self.out.push(' '); } self.out.push_str(t.trim_start()); } self.out.push('\n'); self.map.push(self.src); }
+    fn line(&mut self, s: &str, trail: &Option<String>, c: &str) { for _ in 0..self.ind { self.out.push_str(self.tab); } self.out.push_str(s); if let Some(t) = trail { self.out.push_str("  "); self.out.push_str(c); if c == "//" { self.out.push(' '); } self.out.push_str(t.trim_start()); } self.out.push('\n'); self.map.push(self.src); for _ in 0..s.matches('\n').count() { self.map.push(self.src); } }
 }
 
 fn prec(op: &str) -> u8 { match op { "or" => 1, "and" => 2, "==" | "!=" | "<" | ">" | "<=" | ">=" | "in" | "not in" => 4, "|" => 5, "^" => 6, "&" => 7, "<<" | ">>" => 8, "+" | "-" => 9, "*" | "/" | "%" => 10, "**" => 12, _ => 4 } }
@@ -13,7 +15,7 @@ pub struct Ctx { pub style: Style }
 fn ex(e: &Expr, min: u8, st: Style) -> String {
     let s = match e {
         Expr::Num(n) => n.clone(), Expr::Str(s) => s.clone(), Expr::Bool(b) => b.to_string(), Expr::Null => "null".into(), Expr::SelfE => if st == Style::Gd { "self".into() } else { "this".into() }, Expr::Super => if st == Style::Gd { "super".into() } else { "base".into() }, Expr::Wildcard => if st == Style::Gd { "_".into() } else { "default".into() },
-        Expr::Ident(n, _) => n.clone(), Expr::NodePath(p) => p.clone(), Expr::Unique(n) => format!("%{n}"),
+        Expr::Ident(n, _) => n.clone(), Expr::NodePath(p) => if st == Style::Cs && (p.starts_with("$\"") || p.starts_with("$'")) { format!("GetNode({})", &p[1..]) } else { p.clone() }, Expr::Unique(n) => format!("%{n}"),
         Expr::Member(b, n, _) => { if matches!(&**b, Expr::Ident(x, _) if x.is_empty()) { n.clone() } else { format!("{}.{}", ex(b, 20, st), n) } }
         Expr::Call(c, a) => format!("{}({})", ex(c, 20, st), a.iter().map(|x| ex(x, 0, st)).collect::<Vec<_>>().join(", ")),
         Expr::Index(a, i) => format!("{}[{}]", ex(a, 20, st), ex(i, 0, st)),
@@ -22,14 +24,18 @@ fn ex(e: &Expr, min: u8, st: Style) -> String {
         Expr::Ternary(c, a, b) => if st == Style::Gd { format!("{} if {} else {}", ex(a, 1, st), ex(c, 1, st), ex(b, 0, st)) } else { format!("{} ? {} : {}", ex(c, 1, st), ex(a, 1, st), ex(b, 0, st)) },
         Expr::Array(v) => format!("[{}]", v.iter().map(|x| ex(x, 0, st)).collect::<Vec<_>>().join(", ")),
         Expr::Dict(v) => if v.is_empty() { "{}".into() } else { format!("{{ {} }}", v.iter().map(|(k, x)| format!("{}: {}", ex(k, 0, st), ex(x, 0, st))).collect::<Vec<_>>().join(", ")) },
-        Expr::Lambda(ps, body) => { let pp: Vec<String> = ps.iter().map(|p| param(p, st)).collect(); if st == Style::Gd { let b: Vec<String> = body.iter().map(|s| inline_stmt(s, st)).collect(); format!("func({}): {}", pp.join(", "), b.join("; ")) } else if body.len() == 1 { if let SK::Return(Some(e)) = &body[0].kind { format!("({}) => {}", pp.join(", "), ex(e, 0, st)) } else { format!("({}) => {{ {} }}", pp.join(", "), inline_stmt(&body[0], st)) } } else { format!("({}) => {{ {} }}", pp.join(", "), body.iter().map(|s| inline_stmt(s, st)).collect::<Vec<_>>().join(" ")) } }
+        Expr::Lambda(ps, body) => { let pp: Vec<String> = ps.iter().map(|p| param(p, st)).collect(); let simple = body.iter().all(|s| matches!(s.kind, SK::Return(_) | SK::Expr(_) | SK::Assign(..) | SK::Pass | SK::Var(_)));
+            if st == Style::Gd { if simple { let b: Vec<String> = body.iter().map(|s| inline_stmt(s, st)).collect(); format!("func({}): {}", pp.join(", "), b.join("; ")) } else { let d = DEPTH.with(|c| c.get()); let mut t = W { out: String::new(), map: vec![], ind: d + 1, src: 0, tab: "\t" }; gd_stmts(&mut t, body); DEPTH.with(|c| c.set(d)); format!("func({}):\n{}", pp.join(", "), t.out.trim_end_matches('\n')) } }
+            else if simple && body.len() == 1 { if let SK::Return(Some(e)) = &body[0].kind { format!("({}) => {}", pp.join(", "), ex(e, 0, st)) } else { format!("({}) => {{ {}; }}", pp.join(", "), inline_stmt(&body[0], st)) } }
+            else if simple { format!("({}) => {{ {} }}", pp.join(", "), body.iter().map(|s| format!("{};", inline_stmt(s, st))).collect::<Vec<_>>().join(" ")) }
+            else { let d = DEPTH.with(|c| c.get()); let mut t = W { out: String::new(), map: vec![], ind: d + 1, src: 0, tab: "    " }; cs_stmts(&mut t, body); DEPTH.with(|c| c.set(d)); format!("({}) => {{\n{}\n{}}}", pp.join(", "), t.out.trim_end_matches('\n'), "    ".repeat(d)) } }
         Expr::As(a, t) => format!("{} as {}", ex(a, 4, st), t), Expr::Is(a, t) => format!("{} is {}", ex(a, 4, st), t), Expr::Await(a) => format!("await {}", ex(a, 3, st)),
     };
     if eprec(e) < min { format!("({s})") } else { s }
 }
 fn cty(t: &str) -> String { t.replace('[', "<").replace(']', ">") }
-fn param(p: &Param, st: Style) -> String { let d = p.default.as_ref().map(|d| format!(" = {}", ex(d, 0, st))).unwrap_or_default(); match (&p.ty, st) { (Some(t), Style::Gd) => format!("{}: {}{}", p.name, t, d), (Some(t), Style::Cs) => format!("{} {}{}", cty(t), p.name, d), (None, _) => format!("{}{}", p.name, d) } }
-fn inline_stmt(s: &Stmt, st: Style) -> String { match &s.kind { SK::Return(Some(e)) => format!("return {}", ex(e, 0, st)), SK::Return(None) => "return".into(), SK::Expr(e) => ex(e, 0, st), SK::Assign(a, o, b) => format!("{} {} {}", ex(a, 0, st), o, ex(b, 0, st)), SK::Pass => "pass".into(), _ => "pass".into() } }
+fn param(p: &Param, st: Style) -> String { let d = p.default.as_ref().map(|d| format!(" = {}", ex(d, 0, st))).unwrap_or_default(); match (&p.ty, st) { (Some(t), Style::Gd) if t == ":=" => format!("{} := {}", p.name, d.trim_start_matches(" = ")), (Some(t), Style::Cs) if t == ":=" => format!("{}{}", p.name, d), (Some(t), Style::Gd) => format!("{}: {}{}", p.name, t, d), (Some(t), Style::Cs) => format!("{} {}{}", cty(t), p.name, d), (None, _) => format!("{}{}", p.name, d) } }
+fn inline_stmt(s: &Stmt, st: Style) -> String { match &s.kind { SK::Return(Some(e)) => format!("return {}", ex(e, 0, st)), SK::Return(None) => "return".into(), SK::Expr(e) => ex(e, 0, st), SK::Assign(a, o, b) => format!("{} {} {}", ex(a, 0, st), o, ex(b, 0, st)), SK::Pass => "pass".into(), SK::Var(d) => if st == Style::Gd { gd_var(d) } else { format!("var {}{}", d.name, d.init.as_ref().map(|e| format!(" = {}", ex(e, 0, st))).unwrap_or_default()) }, _ => "pass".into() } }
 
 // ---------------- GDScript
 pub fn gd(s: &Script) -> (String, Vec<u32>) { let mut w = W { out: String::new(), map: vec![], ind: 0, src: 0, tab: "\t" }; gd_items(&mut w, &s.items); (w.out, w.map) }
@@ -44,13 +50,18 @@ fn gd_var(v: &VarDecl) -> String {
 fn gd_items(w: &mut W, items: &[Item]) {
     let mut first = true;
     for it in items {
+        DEPTH.with(|c| c.set(w.ind));
         match it {
             Item::Blank => { w.out.push('\n'); w.map.push(w.src); }
             Item::Comment(c) => w.line(&format!("#{c}"), &None, "#"),
             Item::CsName(_) => {}
             Item::Tool => w.line("@tool", &None, "#"), Item::Annot(a) => w.line(annots(std::slice::from_ref(a)).trim_end(), &None, "#"),
             Item::Extends(t) => w.line(&format!("extends {t}"), &None, "#"), Item::ClassName(n) => w.line(&format!("class_name {n}"), &None, "#"),
-            Item::Var(v) => { w.src = v.line; w.line(&gd_var(v), &v.trail, "#"); }
+            Item::Var(v) => { w.src = v.line; if v.acc.is_empty() { w.line(&gd_var(v), &v.trail, "#"); } else {
+                w.line(&format!("{}:", gd_var(v)), &v.trail, "#"); w.ind += 1;
+                let fns: Vec<String> = v.acc.iter().filter_map(|a| a.func.as_ref().map(|f| format!("{} = {f}", a.kind))).collect(); if !fns.is_empty() { w.line(&fns.join(", "), &None, "#"); }
+                for a in v.acc.iter().filter(|a| a.func.is_none()) { w.line(&if a.kind == "set" { format!("set({}):", a.param.clone().unwrap_or_else(|| "value".into())) } else { "get:".to_string() }, &None, "#"); w.ind += 1; gd_stmts(w, &a.body); w.ind -= 1; }
+                w.ind -= 1; } }
             Item::Signal(s) => { w.src = s.line; w.line(&if s.params.is_empty() { format!("signal {}", s.name) } else { format!("signal {}({})", s.name, s.params.iter().map(|p| param(p, Style::Gd)).collect::<Vec<_>>().join(", ")) }, &None, "#"); }
             Item::Enum(e) => { w.src = e.line; w.line(&format!("enum {}{{ {} }}", e.name.as_ref().map(|n| format!("{n} ")).unwrap_or_default(), e.items.iter().map(|(n, v)| v.as_ref().map(|x| format!("{n} = {}", ex(x, 0, Style::Gd))).unwrap_or_else(|| n.clone())).collect::<Vec<_>>().join(", ")), &None, "#"); }
             Item::Func(f) => { w.src = f.line; let head = format!("{}{}func {}({}){}:", annots(&f.annots), if f.is_static { "static " } else { "" }, f.name, f.params.iter().map(|p| param(p, Style::Gd)).collect::<Vec<_>>().join(", "), f.ret.as_ref().map(|r| format!(" -> {r}")).unwrap_or_default()); w.line(&head, &None, "#"); w.ind += 1; gd_stmts(w, &f.body); w.ind -= 1; }
@@ -62,6 +73,7 @@ fn gd_items(w: &mut W, items: &[Item]) {
 }
 fn gd_stmts(w: &mut W, body: &[Stmt]) { if body.iter().all(|s| matches!(s.kind, SK::Comment(_) | SK::Blank)) { for s in body { gd_stmt(w, s); } w.line("pass", &None, "#"); return; } for s in body { gd_stmt(w, s); } }
 fn gd_stmt(w: &mut W, s: &Stmt) {
+    DEPTH.with(|c| c.set(w.ind));
     w.src = s.line; let t = &s.trail;
     match &s.kind {
         SK::Blank => { w.out.push('\n'); w.map.push(s.line); } SK::Comment(c) => w.line(&format!("#{c}"), &None, "#"),
@@ -73,7 +85,7 @@ fn gd_stmt(w: &mut W, s: &Stmt) {
         SK::For(n, ty, it, b) => { w.line(&format!("for {}{} in {}:", n, ty.as_ref().filter(|x| *x != ":=").map(|x| format!(": {x}")).unwrap_or_default(), ex(it, 0, Style::Gd)), t, "#"); w.ind += 1; gd_stmts(w, b); w.ind -= 1; }
         SK::Match(e, arms) => { w.line(&format!("match {}:", ex(e, 0, Style::Gd)), t, "#"); w.ind += 1; for (p, b) in arms { w.line(&format!("{}:", p.iter().map(|x| ex(x, 0, Style::Gd)).collect::<Vec<_>>().join(", ")), &None, "#"); w.ind += 1; gd_stmts(w, b); w.ind -= 1; } w.ind -= 1; }
         SK::Return(e) => w.line(&e.as_ref().map(|x| format!("return {}", ex(x, 0, Style::Gd))).unwrap_or_else(|| "return".into()), t, "#"),
-        SK::Break => w.line("break", t, "#"), SK::Continue => w.line("continue", t, "#"), SK::Pass => w.line("pass", t, "#"), SK::Breakpoint => w.line("breakpoint", t, "#"),
+        SK::Annot(a) => w.line(annots(std::slice::from_ref(a)).trim_end(), &None, "#"), SK::Break => w.line("break", t, "#"), SK::Continue => w.line("continue", t, "#"), SK::Pass => w.line("pass", t, "#"), SK::Breakpoint => w.line("breakpoint", t, "#"),
         SK::Assert(a) => w.line(&format!("assert({})", a.iter().map(|x| ex(x, 0, Style::Gd)).collect::<Vec<_>>().join(", ")), t, "#"),
     }
 }
@@ -91,7 +103,7 @@ pub fn cs(s: &Script, class_hint: &str) -> (String, Vec<u32>) {
 fn cs_attrs(a: &[Annot], onready: bool) -> String {
     let mut parts = vec![]; for x in a { let n = &x.name; match n.as_str() {
         "export" => parts.push("Export".to_string()),
-        "export_range" => parts.push(format!("Export(PropertyHint.Range, \"{}\")", x.args.iter().map(|e| ex(e, 0, Style::Cs)).collect::<Vec<_>>().join(","))),
+        "export_range" => parts.push(format!("Export(PropertyHint.Range, \"{}\")", x.args.iter().map(|e| ex(e, 0, Style::Cs).trim_matches('"').to_string()).collect::<Vec<_>>().join(","))),
         "export_enum" => parts.push(format!("Export(PropertyHint.Enum, \"{}\")", x.args.iter().map(|e| ex(e, 0, Style::Cs).trim_matches('"').to_string()).collect::<Vec<_>>().join(","))),
         "export_file" => parts.push("Export(PropertyHint.File)".into()), "export_dir" => parts.push("Export(PropertyHint.Dir)".into()), "export_multiline" => parts.push("Export(PropertyHint.MultilineText)".into()),
         o => parts.push(format!("{}{}", super::names::to_pascal(o), if x.args.is_empty() { String::new() } else { format!("({})", x.args.iter().map(|e| ex(e, 0, Style::Cs)).collect::<Vec<_>>().join(", ")) })),
@@ -100,8 +112,12 @@ fn cs_attrs(a: &[Annot], onready: bool) -> String {
     if parts.is_empty() { String::new() } else { format!("[{}] ", parts.join(", ")) }
 }
 fn cs_items(w: &mut W, items: &[Item]) {
-    for it in items { match it {
-        Item::Blank => { w.out.push('\n'); w.map.push(w.src); } Item::Comment(c) => w.line(&format!("//{c}"), &None, "//"), Item::Annot(a) => w.line(&format!("[{}]", super::names::to_pascal(&a.name)), &None, "//"),
+    for it in items { DEPTH.with(|c| c.set(w.ind)); match it {
+        Item::Blank => { w.out.push('\n'); w.map.push(w.src); } Item::Comment(c) => w.line(&format!("//{c}"), &None, "//"), Item::Annot(a) => w.line(cs_attrs(std::slice::from_ref(a), false).trim(), &None, "//"),
+        Item::Var(v) if !v.acc.is_empty() => { w.src = v.line; let ty = v.ty.clone().filter(|t| t != ":=").map(|t| cty(&t)).unwrap_or_else(|| "var".into());
+            w.line(&format!("{}public {}{} {}", cs_attrs(&v.annots, v.onready), if v.kind == VarKind::StaticVar { "static " } else { "" }, ty, v.name), &v.trail, "//"); w.line("{", &None, "//"); w.ind += 1;
+            for a in &v.acc { if let Some(f) = &a.func { w.line(&format!("{} = {f};", a.kind), &None, "//"); continue; } w.line(&if a.kind == "set" { match &a.param { Some(p) => format!("set({p})"), None => "set".to_string() } } else { "get".to_string() }, &None, "//"); w.line("{", &None, "//"); w.ind += 1; cs_stmts(w, &a.body); w.ind -= 1; w.line("}", &None, "//"); }
+            w.ind -= 1; w.line(&match &v.init { Some(e) => format!("}} = {};", ex(e, 0, Style::Cs)), None => "}".to_string() }, &None, "//"); }
         Item::Var(v) => { w.src = v.line; let kw = match v.kind { VarKind::Const => "public const ", VarKind::StaticVar => "public static ", VarKind::Var => "public " }; let ty = v.ty.clone().filter(|t| t != ":=").map(|t| cty(&t)).unwrap_or_else(|| "var".into()); let init = v.init.as_ref().map(|e| format!(" = {}", ex(e, 0, Style::Cs))).unwrap_or_default(); w.line(&format!("{}{}{} {}{};", cs_attrs(&v.annots, v.onready), kw, ty, v.name, init), &v.trail, "//"); }
         Item::Signal(s) => { w.src = s.line; w.line(&format!("signal {}({});", s.name, s.params.iter().map(|p| param(p, Style::Cs)).collect::<Vec<_>>().join(", ")), &None, "//"); }
         Item::Enum(e) => { w.src = e.line; w.line(&format!("enum {} {{ {} }}", e.name.clone().unwrap_or_default(), e.items.iter().map(|(n, v)| v.as_ref().map(|x| format!("{n} = {}", ex(x, 0, Style::Cs))).unwrap_or_else(|| n.clone())).collect::<Vec<_>>().join(", ")), &None, "//"); }
@@ -112,6 +128,7 @@ fn cs_items(w: &mut W, items: &[Item]) {
 }
 fn cs_stmts(w: &mut W, body: &[Stmt]) { for s in body { cs_stmt(w, s); } }
 fn cs_stmt(w: &mut W, s: &Stmt) {
+    DEPTH.with(|c| c.set(w.ind));
     w.src = s.line; let t = &s.trail; let st = Style::Cs;
     match &s.kind {
         SK::Blank => { w.out.push('\n'); w.map.push(s.line); } SK::Comment(c) => w.line(&format!("//{c}"), &None, "//"),
@@ -126,7 +143,7 @@ fn cs_stmt(w: &mut W, s: &Stmt) {
         }
         SK::Match(e, arms) => { w.line(&format!("switch ({})", ex(e, 0, st)), t, "//"); w.line("{", &None, "//"); w.ind += 1; for (p, b) in arms { for (i, x) in p.iter().enumerate() { let last = i + 1 == p.len(); let _ = last; if matches!(x, Expr::Wildcard) { w.line("default:", &None, "//"); } else { w.line(&format!("case {}:", ex(x, 0, st)), &None, "//"); } } w.ind += 1; cs_stmts(w, b); if !matches!(b.last().map(|x| &x.kind), Some(SK::Return(_)) | Some(SK::Continue)) { w.line("break;", &None, "//"); } w.ind -= 1; } w.ind -= 1; w.line("}", &None, "//"); }
         SK::Return(e) => w.line(&e.as_ref().map(|x| format!("return {};", ex(x, 0, st))).unwrap_or_else(|| "return;".into()), t, "//"),
-        SK::Break => w.line("break;", t, "//"), SK::Continue => w.line("continue;", t, "//"), SK::Pass => w.line(";", t, "//"), SK::Breakpoint => w.line("breakpoint;", t, "//"),
+        SK::Annot(a) => w.line(cs_attrs(std::slice::from_ref(a), false).trim(), &None, "//"), SK::Break => w.line("break;", t, "//"), SK::Continue => w.line("continue;", t, "//"), SK::Pass => w.line(";", t, "//"), SK::Breakpoint => w.line("breakpoint;", t, "//"),
         SK::Assert(a) => w.line(&format!("assert({});", a.iter().map(|x| ex(x, 0, st)).collect::<Vec<_>>().join(", ")), t, "//"),
     }
 }
