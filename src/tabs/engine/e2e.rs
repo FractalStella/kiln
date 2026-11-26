@@ -460,7 +460,7 @@ fn e2e_edit_a_number_in_the_inspector_and_save() {
     let mut h = app(); let proj = new_game(&mut h, "2D project", "InspEdit");
     station(&mut h, STAGE); wait_frames(&mut h, 3);
     add_node_via_dialog(&mut h, "Sprite2D");
-    click(&mut h, "Sprite (Sprite)"); wait_frames(&mut h, 3);
+    click(&mut h, "Sprite2D (Sprite)"); wait_frames(&mut h, 3);
     println!("inspector controls: {:?}", labels(&h).into_iter().filter(|l| l.contains("position") || l.contains("rotation") || l.contains("scale")).collect::<Vec<_>>());
     click(&mut h, "position x"); h.run_steps(2);
     h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A); h.run_steps(1);
