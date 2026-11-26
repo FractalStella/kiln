@@ -15,6 +15,7 @@ pub fn glaze(id: &str) -> Color32 {
     Color32::from_rgb(c[0], c[1], c[2])
 }
 
+fn theme_ember() -> Color32 { crate::theme::EMBER_HI }
 pub fn mark(p: &Painter, id: &str, c: Pos2, s: f32, col: Color32) {
     let st = Stroke::new((2.0 * s).max(1.2), col); let at = |x: f32, y: f32| pos2(c.x + x * s, c.y + y * s);
     let l = |a: (f32, f32), b: (f32, f32)| { p.line_segment([at(a.0, a.1), at(b.0, b.1)], st); };
@@ -50,7 +51,7 @@ pub fn mark(p: &Painter, id: &str, c: Pos2, s: f32, col: Color32) {
         "database" => { boxed(-16.0, -13.0, 32.0, 26.0); l((-16.0, -4.0), (16.0, -4.0)); l((-16.0, 4.0), (16.0, 4.0)); l((-5.0, -13.0), (-5.0, 13.0)); l((6.0, -13.0), (6.0, 13.0)); }
         "board" => { for (x, h) in [(-16.0f32, 28.0), (-4.5, 18.0), (7.0, 23.0)] { boxed(x, -14.0, 9.0, h); } }
         "notes" => { boxed(-16.0, -14.0, 17.0, 21.0); boxed(0.0, -6.0, 16.0, 20.0); l((-11.0, -8.0), (-4.0, -8.0)); l((5.0, 1.0), (11.0, 1.0)); l((5.0, 7.0), (11.0, 7.0)); }
-        "engine" => { l((-16.0, -2.0), (16.0, -2.0)); l((-14.0, -2.0), (-10.0, 13.0)); l((-10.0, 13.0), (10.0, 13.0)); l((10.0, 13.0), (14.0, -2.0)); p.add(egui::Shape::convex_polygon(vec![at(0.0, -17.0), at(7.0, -9.0), at(4.0, -5.0), at(-4.0, -5.0), at(-7.0, -9.0)], col, Stroke::NONE)); }
+        "engine" => { fill(-15.0, -9.0, 24.0, 8.0); p.add(egui::Shape::convex_polygon(vec![at(9.0, -9.0), at(18.0, -8.0), at(9.0, -1.0)], col, Stroke::NONE)); fill(-6.0, -1.0, 10.0, 9.0); fill(-12.0, 8.0, 22.0, 6.0); p.add(egui::Shape::convex_polygon(vec![at(-10.0, -12.0), at(-6.0, -17.0), at(-3.0, -12.0)], theme_ember(), Stroke::NONE)); }
         "mind" => { dot(0.0, 0.0, 5.5); for q in [(-14.0, -11.0), (14.0, -9.0), (-11.0, 13.0), (13.0, 12.0)] { l((0.0, 0.0), q); ring(q.0, q.1, 3.4); } }
         _ => { boxed(-15.0, -9.0, 30.0, 23.0); l((-15.0, -9.0), (-10.0, -15.0)); l((-10.0, -15.0), (0.0, -15.0)); l((0.0, -15.0), (4.0, -9.0)); }
     }

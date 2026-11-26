@@ -547,7 +547,7 @@ impl Engine {
 
 impl Tab for Engine {
     fn id(&self) -> &'static str { "engine" }
-    fn title(&self) -> &'static str { "Crucible" }
+    fn title(&self) -> &'static str { "Forge" }
     fn commands(&self) -> Vec<(String, String)> { stage_cmds::list() }
     fn run_command(&mut self, id: &str) { self.xf.cmds.push(id.to_string()); }
     fn help(&self) -> &'static str { "Make a game: start or open a project, build scenes on the Stage, write scripts, play it and export it." }
@@ -576,11 +576,11 @@ impl Engine {
             let full_nav: bool = running && ready && !on_start;
             let compact: bool = row.width() < 1500.0;
             let left_w: f32 = if full_nav { if compact { 250.0 } else { 520.0 } } else { row.width() * 0.5 };
-            let right_w: f32 = if full_nav { 330.0 } else { 260.0 };
+            let right_w: f32 = if full_nav { 520.0 } else { 260.0 };
             ui.scope_builder(egui::UiBuilder::new().max_rect(egui::Rect::from_min_size(row.min, egui::vec2(left_w.min(row.width() * 0.4), row.height()))).layout(egui::Layout::left_to_right(egui::Align::Center)), |ui| {
                 ui.spacing_mut().item_spacing.x = 4.0;
                 let cur = self.proj.as_ref().and_then(|p| p.file_name()).map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "No project".into());
-                if home_button(ui, "Crucible", &format!("Back to your projects (now: {cur})")).clicked() { open_start = true; }
+                if home_button(ui, "Forge", &format!("Back to your projects (now: {cur})")).clicked() { open_start = true; }
                 if full_nav { ui.add_space(6.0); ui.scope(|ui| {
                     let v = ui.visuals_mut(); let none = egui::Stroke::NONE;
                     v.widgets.inactive.weak_bg_fill = Color32::TRANSPARENT; v.widgets.inactive.bg_fill = Color32::TRANSPARENT; v.widgets.inactive.bg_stroke = none;
@@ -593,10 +593,11 @@ impl Engine {
             ui.scope_builder(egui::UiBuilder::new().max_rect(egui::Rect::from_min_max(egui::pos2(row.right() - right_w, row.top()), row.right_bottom())).layout(egui::Layout::right_to_left(egui::Align::Center)), |ui| {
                 ui.spacing_mut().item_spacing.x = 6.0;
                 if running && !on_start { self.transport(ui, ready, &mut tr); }
+                if full_nav { ui.add_space(8.0); if top_button(ui, "Settings", ws_now == docking::WORKSPACE_PROJECT, "Project settings, input, autoloads and packages").clicked() { pick_workspace = Some(docking::WORKSPACE_PROJECT); } if top_button(ui, "Ship", ws_now == docking::WORKSPACE_SHIP, "Budget, profiles and builds").clicked() { pick_workspace = Some(docking::WORKSPACE_SHIP); } }
                 else if self.crash.count > 3 { if theme::primary_button(ui, "", "Try again", "The engine stopped several times in a row").clicked() { want_start = true; } }
             });
             if full_nav {
-                let story_on: bool = self.content_installed(); let items: Vec<(usize, &str, &str)> = docking::WORKSPACES.iter().enumerate().filter(|(i, _)| *i != docking::WORKSPACE_STORY || story_on).map(|(i, (n, t))| (i, *n, *t)).collect();
+                let story_on: bool = self.content_installed(); let items: Vec<(usize, &str, &str)> = docking::BAR_ORDER.iter().filter(|i| **i != docking::WORKSPACE_STORY || story_on).map(|i| (*i, docking::WORKSPACES[*i].0, docking::WORKSPACES[*i].1)).collect();
                 let natural: f32 = items.iter().map(|(_, t, _)| ui.painter().layout_no_wrap(t.to_string(), egui::FontId::new(12.5, theme::semibold()), theme::BONE).size().x + 22.0).sum::<f32>() + 4.0;
                 let room: f32 = (row.width() - left_w - right_w - 24.0).max(200.0);
                 let w: f32 = natural.min(room);
@@ -765,7 +766,7 @@ pub fn event_command_docs() -> Vec<crate::ember::docs::Entry> { hub::command_doc
 
 fn home_button(ui: &mut egui::Ui, label: &str, tip: &str) -> egui::Response {
     use egui::{pos2, vec2, Rect};
-    let font: egui::FontId = egui::FontId::new(13.5, theme::semibold());
+    let font: egui::FontId = egui::FontId::new(16.0, theme::logo_font());
     let galley = ui.painter().layout_no_wrap(label.to_string(), font.clone(), theme::BONE);
     let (rect, response) = ui.allocate_exact_size(vec2(14.0 + 18.0 + galley.size().x + 14.0, 28.0), egui::Sense::click());
     let fill: Color32 = if response.is_pointer_button_down_on() { theme::INK3 } else if response.hovered() { theme::INK3 } else { theme::INK2 };
@@ -777,6 +778,20 @@ fn home_button(ui: &mut egui::Ui, label: &str, tip: &str) -> egui::Response {
     ui.painter().add(egui::Shape::line(vec![c + vec2(-5.5, -2.0), c + vec2(-5.5, 7.0), c + vec2(5.5, 7.0), c + vec2(5.5, -2.0)], st));
     ui.painter().rect_stroke(Rect::from_center_size(c + vec2(0.0, 4.0), vec2(3.5, 6.0)), 1.0, egui::Stroke::new(1.2, theme::EMBER_HI), egui::StrokeKind::Middle);
     ui.painter().galley(pos2(rect.left() + 14.0 + 18.0, rect.center().y - galley.size().y * 0.5), galley, theme::BONE);
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, label));
+    response.on_hover_text(tip).on_hover_cursor(egui::CursorIcon::PointingHand)
+}
+
+fn top_button(ui: &mut egui::Ui, label: &str, on: bool, tip: &str) -> egui::Response {
+    use egui::{pos2, vec2, Rect};
+    let font: egui::FontId = egui::FontId::new(13.0, theme::semibold());
+    let galley = ui.painter().layout_no_wrap(label.to_string(), font, if on { theme::BONE } else { theme::BONE2 });
+    let (rect, response) = ui.allocate_exact_size(vec2(galley.size().x + 24.0, 28.0), egui::Sense::click());
+    let fill: Color32 = if on { theme::EMBER_DIM } else if response.hovered() { theme::INK3 } else { theme::INK2 };
+    ui.painter().rect_filled(rect, 8.0, fill);
+    ui.painter().rect_stroke(rect, 8.0, egui::Stroke::new(1.0, if on { theme::EMBER } else { theme::INK3 }), egui::StrokeKind::Inside);
+    let at: egui::Pos2 = pos2(rect.left() + 12.0, rect.center().y - galley.size().y * 0.5); let _ = Rect::NOTHING;
+    ui.painter().galley(at, galley, theme::BONE);
     response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, label));
     response.on_hover_text(tip).on_hover_cursor(egui::CursorIcon::PointingHand)
 }

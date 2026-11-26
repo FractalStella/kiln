@@ -221,19 +221,21 @@ pub const PRESETS: [(&str, &str); 4] = [
 ];
 
 /// One click sets the station, the bottom panel and the Library filter for a job (the plan in Redesign.md: workspaces per job).
-pub const WORKSPACES: [(&str, &str); 7] = [
+pub const WORKSPACES: [(&str, &str); 8] = [
     ("Home", "Project overview: scenes, changes, builds"), ("Scene", "Nodes, traits and the Library"),
-    ("Story", "Cast, moments and the story map"), ("Code", "Scripts, problems and the debugger"), ("Game", "Run the game and watch it"), ("Ship", "Budget, profiles and builds"), ("Settings", "Project settings, input, autoloads and packages"),
+    ("Story", "Cast, moments and the story map"), ("Code", "Scripts, problems and the debugger"), ("Game", "Run the game and watch it"), ("Ship", "Budget, profiles and builds"), ("Settings", "Project settings, input, autoloads and packages"), ("Animation", "Nodes, traits and the scene view with the timeline underneath"),
 ];
 pub const WORKSPACE_STORY: usize = 2;
 pub const WORKSPACE_PROJECT: usize = 6;
 pub const WORKSPACE_SHIP: usize = 5;
+pub const WORKSPACE_ANIM: usize = 7;
+pub const BAR_ORDER: [usize; 6] = [0, 1, WORKSPACE_ANIM, WORKSPACE_STORY, 3, 4];
 
 impl Engine {
     pub(super) fn workspace_now(&self) -> usize {
         match self.xf.station {
             forge::Station::Forge => 0,
-            forge::Station::Stage => 1,
+            forge::Station::Stage => if self.xf.x.anim_view { WORKSPACE_ANIM } else { 1 },
             forge::Station::Cast | forge::Station::Moments | forge::Station::Flow | forge::Station::Ledger => WORKSPACE_STORY,
             forge::Station::Code => 3,
             forge::Station::Anvil => 4,
@@ -243,7 +245,9 @@ impl Engine {
     }
 
     pub(super) fn apply_workspace(&mut self, index: usize) {
+        self.xf.x.anim_view = index == WORKSPACE_ANIM;
         match index {
+            WORKSPACE_ANIM => { self.xf.station = forge::Station::Stage; self.show_bottom = true; self.center = 0; self.bottom = Bottom::Anim; }
             0 => { self.xf.station = forge::Station::Forge; }
             1 => { self.xf.station = forge::Station::Stage; self.show_bottom = true; self.center = 0; self.bottom = Bottom::Library; }
             WORKSPACE_STORY => { if self.content_installed() { if !matches!(self.xf.station, forge::Station::Cast | forge::Station::Moments | forge::Station::Flow | forge::Station::Ledger) { self.xf.station = forge::Station::Moments; } } }
@@ -265,7 +269,7 @@ impl Engine {
                 let (default, low, high): (f32, f32, f32) = match side {
                     Side::Left => (dock.side_width().min((ui.max_rect().width() * 0.2).max(220.0)), 200.0, 760.0),
                     Side::Right => (dock.side_width().min((ui.max_rect().width() * 0.2).max(300.0)), 300.0, 760.0),
-                    Side::Bottom => ((ui.max_rect().height() * 0.30).clamp(230.0, 330.0), 120.0, 640.0),
+                    Side::Bottom => (if self.xf.x.anim_view { (ui.max_rect().height() * 0.46).clamp(300.0, 620.0) } else { (ui.max_rect().height() * 0.30).clamp(230.0, 330.0) }, 120.0, 640.0),
                 };
                 let stored: f32 = self.xf.x.layout.sizes[dock.index()];
                 let size: f32 = if stored > 0.0 { stored.clamp(low, high) } else { default };

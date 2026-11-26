@@ -1722,3 +1722,17 @@ fn e2e_ship_window_is_centred_and_not_full_width() {
     assert!(width <= 1320.0 && width >= 400.0, "the Ship window is {width:.0} px wide (close button at {close:?})");
     assert!((right - 1280.0).abs() < 700.0 && right < 2400.0, "the Ship window is not centred: right edge {right}");
 }
+
+#[test] #[ignore]
+fn e2e_animation_workspace_shows_the_scene_view_with_a_tall_timeline() {
+    if !need_engine() { return; }
+    let mut h = app(); h.set_size(egui::vec2(1600.0, 1000.0)); new_game(&mut h, "2D project", "AnimWs");
+    station(&mut h, "Animation"); wait_frames(&mut h, 2);
+    assert!(h.state().eng.xf.station == forge::Station::Stage && h.state().eng.bottom == Bottom::Anim && h.state().eng.show_bottom, "Animation did not set up the scene view with the timeline");
+    assert!(has(&h, "NODES"), "the node tree is missing in the Animation workspace");
+    station(&mut h, "Scene"); wait_frames(&mut h, 1);
+    assert!(h.state().eng.bottom == Bottom::Library && !h.state().eng.xf.x.anim_view, "Scene did not leave the Animation layout");
+    // Ship and Settings are buttons on the right of the bar, not part of the centre selector
+    station(&mut h, "Ship"); wait_frames(&mut h, 1); assert_eq!(h.state().eng.xf.station, forge::Station::Fire);
+    station(&mut h, "Settings"); wait_frames(&mut h, 1); assert_eq!(h.state().eng.xf.station, forge::Station::Systems);
+}
