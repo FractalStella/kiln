@@ -1,6 +1,10 @@
 use super::ast::*;
 use std::{collections::{HashMap, HashSet}, sync::OnceLock};
 
+static GLOBALS: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+pub fn set_globals(names: Vec<String>) { if let Ok(mut g) = GLOBALS.lock() { *g = names; } }
+fn is_global(n: &str) -> bool { GLOBALS.lock().map(|g| g.iter().any(|x| x == n)).unwrap_or(false) }
+
 pub fn to_snake(s: &str) -> String {
     let c: Vec<char> = s.chars().collect(); let mut o = String::new();
     for (i, &ch) in c.iter().enumerate() {
@@ -83,7 +87,7 @@ impl Rn {
         if self.d.consts.contains(n) { return self.const_name(n); }
         if self.d.enums.contains(n) || self.d.enum_vals.contains(n) || self.d.classes.contains(n) { return n.to_string(); }
         if self.d.members.contains(n) { return self.member_name(n); }
-        if is_type(n) { return n.to_string(); }
+        if is_type(n) || is_global(n) { return n.to_string(); }
         match self.dir { Dir::ToGd => if n.chars().next().is_some_and(|c| c.is_uppercase()) { to_snake(n) } else { n.to_string() }, Dir::ToCs => if is_lower_api(n) && !is_builtin_fn(n) { to_pascal(n) } else { n.to_string() } }
     }
     fn expr(&mut self, e: &mut Expr, callee: bool) {
@@ -114,6 +118,7 @@ impl Rn {
             Expr::Lambda(ps, b) => { let old = self.locals.clone(); for p in ps.iter() { self.locals.insert(p.name.clone()); } collect_locals(b, &mut self.locals); self.stmts(b); self.locals = old; }
             _ => {}
         }
+        if self.dir == Dir::ToCs { if let Expr::Member(b, n, _) = e { if n == "Length" && !callee && !matches!(&**b, Expr::Ident(t, _) if is_type(t)) { let base = b.clone(); *e = Expr::Call(Box::new(Expr::Member(base, "Get".into(), Pos::default())), vec![Expr::Str("\"length\"".into())]); } } }
         if self.dir == Dir::ToGd { if let Expr::Member(b, n, _) = e { if (n == "length" || n == "count") && !callee && !matches!(&**b, Expr::Ident(t, _) if is_type(t)) { let base = b.clone(); *e = Expr::Call(Box::new(Expr::Member(base, "size".into(), Pos::default())), vec![]); } } }
     }
 }

@@ -116,7 +116,7 @@ impl Engine {
         let mut files = vec![]; walk(&root, &mut files);
         for p in files { if let Ok(t) = std::fs::read_to_string(&p) { let mut name = None; let mut ext = String::new(); for l in t.lines().take(12) { let l = l.trim(); if let Some(n) = l.strip_prefix("class_name ") { name = Some(n.split_whitespace().next().unwrap_or("").trim_end_matches(',').to_string()); if let Some(i) = l.find(" extends ") { ext = l[i + 9..].trim().to_string(); } } else if let Some(e) = l.strip_prefix("extends ") { ext = e.trim().to_string(); } } if let Some(n) = name.filter(|n| !n.is_empty()) { classes.push(n.clone()); parents.insert(n, ext); } } }
         self.db.user_classes = parents; self.project_classes = classes;
-        let mut autoloads = HashSet::new(); if let Ok(t) = std::fs::read_to_string(root.join("project.godot")) { let mut inside = false; for l in t.lines() { if l.starts_with('[') { inside = l.trim() == "[autoload]"; } else if inside { if let Some((n, _)) = l.split_once('=') { autoloads.insert(n.trim().to_string()); } } } } self.db.autoloads = autoloads;
+        let mut autoloads = HashSet::new(); if let Ok(t) = std::fs::read_to_string(root.join("project.godot")) { let mut inside = false; for l in t.lines() { if l.starts_with('[') { inside = l.trim() == "[autoload]"; } else if inside { if let Some((n, _)) = l.split_once('=') { autoloads.insert(n.trim().to_string()); } } } } let mut known: Vec<String> = autoloads.iter().cloned().collect(); known.extend(self.project_classes.iter().cloned()); ember::names::set_globals(known); self.db.autoloads = autoloads;
     }
 
     pub(super) fn bp_target(&self, f: &OpenFile, src_line: u32) -> Option<(String, i64)> {

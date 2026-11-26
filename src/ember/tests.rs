@@ -173,3 +173,19 @@ fn db() -> ide::Db { let mut d = ide::Db::new(); d.info.insert("Node2D".into(), 
     let d = ide::lint(src, Style::Cs, &db(), &[]); assert!(d.iter().all(|x| x.warn || x.msg.is_empty()), "{d:?}");
     let (_, c) = ide::complete("public partial class A : Node2D\n{\n    public void Run()\n    {\n        Pos\n    }\n}\n", Style::Cs, 4, 11, &db(), &[]); assert!(c.iter().any(|i| i.label == "Position"), "Position missing");
 }
+
+#[test] fn autoload_names_survive_the_csharp_to_gdscript_translation() {
+    names::set_globals(vec!["ZzAuto".to_string()]);
+    let cs = "using Godot;\n\npublic partial class P : Node\n{\n    public void F()\n    {\n        ZzAuto.PlayReverbAt(\"x\", 1.0);\n    }\n}\n";
+    let (gd, _) = compile(cs, Style::Cs).expect("compile");
+    assert!(gd.contains("ZzAuto.play_reverb_at"), "the autoload name was changed:\n{gd}");
+    names::set_globals(vec![]);
+}
+
+#[test] fn gdscript_length_property_survives_the_round_trip_through_csharp_like() {
+    let gd = "extends Node\n\nfunc f(anim: Animation):\n\tvar t = anim.length\n\tvar n = [1, 2].size()\n";
+    let cs = convert(gd, Style::Gd, "P").expect("to C#-like");
+    let (back, _) = compile(&cs, Style::Cs).expect("compile the C#-like version");
+    assert!(back.contains("anim.get(\"length\")") && !back.contains("anim.size()"), "the property turned into size():\n{cs}\n{back}");
+    assert!(back.contains("size()"), "the real size() call was lost:\n{back}");
+}
