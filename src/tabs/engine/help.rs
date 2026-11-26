@@ -40,7 +40,7 @@ impl Engine {
                             crate::forge_ui::value(ui, &self.xf.x.settings.key_name(action), false);
                             ui.end_row();
                         }
-                        for (label, keys) in [("New scene", "Ctrl+N"), ("Content drawer (Library over the view)", "Ctrl+Space"), ("Maximise the view", "Shift+Space"), ("Search every command", "Ctrl+K"), ("Copy, paste, duplicate", "Ctrl+C, Ctrl+V, Ctrl+D"), ("Group", "Ctrl+G"), ("Play, play this scene, stop", "F5, F6, Esc")] {
+                        for (label, keys) in [("New scene", "Ctrl+N"), ("Content drawer (Library over the view)", "Ctrl+Space"), ("Maximise the view", "Shift+Space"), ("Search every command", "Ctrl+K"), ("Copy, paste, duplicate", "Ctrl+C, Ctrl+V, Ctrl+D"), ("Group", "Ctrl+G"), ("Play, play this scene, stop", "F5, F6, F8 or Esc"), ("Add a node under the selected one", "Ctrl+A"), ("Place a scene under the selected node", "Ctrl+Shift+A"), ("Cut, copy, paste", "Ctrl+X, Ctrl+C, Ctrl+V"), ("Rename the selected node", "F2"), ("Delete the selected node", "Delete"), ("Save, save as, save all", "Ctrl+S, Ctrl+Shift+S, Ctrl+Alt+S"), ("Undo, redo", "Ctrl+Z, Ctrl+Shift+Z or Ctrl+Y"), ("Open a scene, quick open", "Ctrl+O, Ctrl+Shift+O"), ("Close the scene tab, reopen it", "Ctrl+W, Ctrl+Shift+T"), ("Next and previous scene tab", "Ctrl+Tab, Ctrl+Shift+Tab"), ("Find, replace, find next, previous", "Ctrl+F, Ctrl+R, F3, Shift+F3"), ("Go to line, comment, delete line", "Ctrl+L, Ctrl+/, Ctrl+Shift+K"), ("Breakpoint, go to definition", "F9, F12"), ("Step over, step into, step out", "F10, F11, Shift+F11")] {
                             ui.label(label);
                             crate::forge_ui::value(ui, keys, false);
                             ui.end_row();

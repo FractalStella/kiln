@@ -170,7 +170,7 @@ impl Engine {
         if do_goline { acts.push(Act::Dlg(Dlg::GotoLine(String::new()))); } if do_outline { f.outline = !f.outline; }
         if let Some(p) = self.paused.clone() { egui::Frame::NONE.inner_margin(egui::Margin::symmetric(8, 2)).show(ui, |ui| { ui.horizontal(|ui| { ui.label(egui::RichText::new(format!("Paused{}", if p.error.is_empty() { String::new() } else { format!(": {}", p.error) })).color(theme::EMBER_HI)); if theme::primary_button(ui, "", "Continue", "F5").clicked() { acts.push(Act::Debug("continue")); } if theme::quiet_button(ui, "Step into", "F11").clicked() { acts.push(Act::Debug("step")); } if theme::quiet_button(ui, "Step over", "F10").clicked() { acts.push(Act::Debug("next")); } if theme::quiet_button(ui, "Step out", "Shift+F11").clicked() { acts.push(Act::Debug("out")); } }); }); }
         // find bar
-        let mut find_next: Option<bool> = None; let mut replace_one = false; let mut replace_all = false; let mut close_find = false;
+        let mut find_next: Option<bool> = ui.ctx().data_mut(|d| d.remove_temp::<bool>(egui::Id::new("kiln_find_step"))); let mut replace_one = false; let mut replace_all = false; let mut close_find = false;
         if let Some(fb) = &mut f.find { egui::Frame::NONE.inner_margin(egui::Margin::symmetric(8, 2)).show(ui, |ui| { ui.horizontal(|ui| {
             let r = ui.add(egui::TextEdit::singleline(&mut fb.q).hint_text("Find").desired_width(180.0)); if fb.focus { r.request_focus(); fb.focus = false; } if r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) { find_next = Some(!ui.input(|i| i.modifiers.shift)); r.request_focus(); }
             if fb.replace { ui.add(egui::TextEdit::singleline(&mut fb.repl).hint_text("Replace").desired_width(160.0)); }
@@ -249,6 +249,7 @@ impl Engine {
             EditorAct::References => { let (l, c) = line_col(&f.text, f.cursor); if let Some((w, _, _)) = ide::word_at(&f.text, l, c) { let range = ide::function_range(&f.text, style, l as u32).filter(|_| self.is_local(f, style, &w, l)); let mut rows: Vec<(PathBuf, u32, u32, String)> = vec![]; for (a, b, _) in ide::references(&f.text, style, &w, range) { rows.push((f.path.clone(), a, b, f.text.split('\n').nth(a as usize).unwrap_or("").trim().to_string())); } if range.is_none() { rows.extend(self.project_refs(&w, &f.path, style)); } acts.push(Act::Dlg(Dlg::Refs(format!("References to {w}"), rows))); } }
             EditorAct::Rename => { let (l, c) = line_col(&f.text, f.cursor); if let Some((w, _, _)) = ide::word_at(&f.text, l, c) { let local = self.is_local(f, style, &w, l); acts.push(Act::Dlg(Dlg::Rename { path: f.path.clone(), old: w.clone(), new: w, project: false, local_line: if local { Some(l as u32) } else { None } })); } }
             EditorAct::Find(replace) => { f.find = Some(FindBar { q: String::new(), repl: String::new(), replace, case: false, focus: true }); }
+            EditorAct::FindNext(forward) => { if f.find.is_none() { f.find = Some(FindBar { q: String::new(), repl: String::new(), replace: false, case: false, focus: true }); } else { ctx.data_mut(|d| d.insert_temp(egui::Id::new("kiln_find_step"), forward)); } }
             EditorAct::Format => { if let Ok(t) = ember::format(&f.text, style, &Self::class_hint(f)) { f.text = t; } }
             EditorAct::Save => self.save_open_file(f),
             EditorAct::GotoLine => acts.push(Act::Dlg(Dlg::GotoLine(String::new()))),
@@ -284,7 +285,7 @@ impl Engine {
         }
         let cmd = Modifiers::COMMAND;
         if kc(ctx, cmd, Key::S) { self.editor_action = Some(EditorAct::Save); return; }
-        if kc(ctx, cmd, Key::F) { self.editor_action = Some(EditorAct::Find(false)); return; } if kc(ctx, cmd, Key::H) { self.editor_action = Some(EditorAct::Find(true)); return; } if kc(ctx, cmd, Key::G) { self.editor_action = Some(EditorAct::GotoLine); return; }
+        if kc(ctx, cmd, Key::F) { self.editor_action = Some(EditorAct::Find(false)); return; } if kc(ctx, cmd, Key::H) { self.editor_action = Some(EditorAct::Find(true)); return; } if kc(ctx, cmd, Key::G) { self.editor_action = Some(EditorAct::GotoLine); return; } if kc(ctx, cmd, Key::L) { self.editor_action = Some(EditorAct::GotoLine); return; } if kc(ctx, cmd, Key::R) { self.editor_action = Some(EditorAct::Find(true)); return; } if kc(ctx, Modifiers::NONE, Key::F3) { self.editor_action = Some(EditorAct::FindNext(true)); return; } if kc(ctx, Modifiers::SHIFT, Key::F3) { self.editor_action = Some(EditorAct::FindNext(false)); return; }
         if !code { return; }
         if kc(ctx, Modifiers::NONE, Key::F12) { self.editor_action = Some(EditorAct::Definition); return; } if kc(ctx, Modifiers::SHIFT, Key::F12) { self.editor_action = Some(EditorAct::References); return; } if kc(ctx, Modifiers::NONE, Key::F2) { self.editor_action = Some(EditorAct::Rename); return; } if kc(ctx, Modifiers::NONE, Key::F9) { self.editor_action = Some(EditorAct::Breakpoint); return; }
         if kc(ctx, Modifiers::ALT | Modifiers::SHIFT, Key::F) { self.editor_action = Some(EditorAct::Format); return; }

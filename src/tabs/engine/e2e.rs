@@ -1769,3 +1769,22 @@ fn e2e_create_node_dialog_searches_the_class_tree_and_creates_the_node() {
     assert!(after.matches("\"c\"").count() > before && after.contains("Sprite2D"), "the node was not created: {after}");
     assert_eq!(h.state().eng.xf.x.recent_nodes.first().map(String::as_str), Some("Sprite2D"));
 }
+
+#[test] #[ignore]
+fn e2e_godot_editor_shortcuts_work() {
+    if !need_engine() { return; }
+    let mut h = app(); let proj = new_game(&mut h, "2D project", "Shortcuts");
+    for n in ["one", "two"] { std::fs::write(proj.join(format!("scenes/{n}.tscn")), "[gd_scene format=3]\n\n[node name=\"N\" type=\"Node2D\"]\n").unwrap(); }
+    station(&mut h, STAGE); wait_frames(&mut h, 2);
+    for n in ["one", "two"] { let res = format!("res://scenes/{n}.tscn"); h.state_mut().eng.open_scene(res.clone()); wait_for(&mut h, 10, |h| h.state().eng.scene.as_ref().is_some_and(|s| s.path == res)); }
+    h.run_steps(3);
+    let key = |h: &mut H, k: egui::Key, m: egui::Modifiers| { h.key_press_modifiers(m, k); h.run_steps(3); };
+    let ctrl = egui::Modifiers { command: true, ctrl: true, ..Default::default() }; let ctrl_shift = egui::Modifiers { command: true, ctrl: true, shift: true, ..Default::default() };
+    h.ctx.memory_mut(|m| if let Some(id) = m.focused() { m.surrender_focus(id); }); h.run_steps(2);
+    key(&mut h, egui::Key::A, ctrl); assert!(matches!(h.state().eng.dlg, Some(Dlg::AddNode { .. })), "Ctrl+A did not open the Create new node dialog");
+    key(&mut h, egui::Key::Escape, Default::default()); h.state_mut().eng.dlg = None; h.run_steps(2);
+    key(&mut h, egui::Key::A, ctrl_shift); assert!(matches!(h.state().eng.dlg, Some(Dlg::Instance { .. })), "Ctrl+Shift+A did not open the scene placer"); h.state_mut().eng.dlg = None; h.run_steps(2);
+    let before = h.state().eng.xf.tabs.len(); key(&mut h, egui::Key::W, ctrl); wait_frames(&mut h, 1);
+    assert_eq!(h.state().eng.xf.tabs.len(), before - 1, "Ctrl+W did not close the scene tab");
+    key(&mut h, egui::Key::T, ctrl_shift); wait_frames(&mut h, 1); assert_eq!(h.state().eng.xf.tabs.len(), before, "Ctrl+Shift+T did not bring the tab back");
+}

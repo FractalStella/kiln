@@ -96,7 +96,7 @@ enum Rk { Open(String), Tree, Props(String, Vec<String>), Info, Mut, Classes, Re
 #[derive(Clone, Copy, PartialEq, Eq)] pub(super) enum FKind { Gd, Kn, Plain }
 pub(super) struct Comp { pub items: Vec<eide::Item2>, pub sel: usize, pub start: usize, pub at: usize }
 #[derive(Clone)] pub(super) struct FindBar { pub q: String, pub repl: String, pub replace: bool, pub case: bool, pub focus: bool }
-#[derive(Clone, Copy)] pub(super) enum EditorAct { Definition, References, Rename, Find(bool), Format, Save, GotoLine, Breakpoint }
+#[derive(Clone, Copy)] pub(super) enum EditorAct { Definition, References, Rename, Find(bool), FindNext(bool), Format, Save, GotoLine, Breakpoint }
 pub(super) struct OpenFile { pub path: PathBuf, pub text: String, pub saved: String, pub kind: FKind, pub diags: Vec<Diag>, pub lint_hash: u64, pub lint_at: Instant, pub map: Vec<u32>, pub comp: Option<Comp>, pub goto: Option<(usize, usize)>, pub find: Option<FindBar>, pub outline: bool, pub cursor: usize, pub hover: (u64, usize, Option<String>), pub check_msg: Option<String> }
 #[derive(Clone, Copy, PartialEq)] enum Bottom { Library, States, Profiler, Output, Problems, Anim, Tiles, Frames, Audio, Debug, Git }
 #[derive(Clone, Copy, PartialEq)] enum InspTab { Props, Node }
@@ -703,6 +703,7 @@ impl Engine {
         if !game_focus && ctx.input(|i| i.key_pressed(egui::Key::Space) && i.modifiers.shift && !i.modifiers.command) { if self.playing && self.xf.x.game.maximized { self.xf.x.game.maximized = false; self.xf.x.game.focused_once = false; } else { self.xf.maximized = !self.xf.maximized; } }
         if !game_focus && ctx.input(|i| i.key_pressed(egui::Key::Space) && i.modifiers.command) { if self.xf.station == forge::Station::Stage && !self.playing { self.xf.x.drawer = !self.xf.x.drawer; self.xf.x.drawer_dragged = false; } else { self.show_bottom = !(self.show_bottom && self.bottom == Bottom::Library); self.bottom = Bottom::Library; } }
         if !self.playing && ctrl && !shift && ctx.input(|i| i.key_pressed(egui::Key::N)) { if let Some(project) = self.project() { let flat3d: bool = self.scene.as_ref().is_some_and(|s| s.is3d); self.dlg = Some(Dlg::NewScene { dir: project, name: "new_scene".into(), root: if flat3d { 1 } else { 0 } }); } }
+        if self.playing && ctx.input(|i| i.key_pressed(egui::Key::F8)) { acts.push(Act::Call("stop", Value::Null, Rk::Quiet)); self.game_host = None; self.playing = false; self.remote = Value::Null; return; }
         if self.playing { if ctx.input(|i| i.key_pressed(egui::Key::Escape)) { acts.push(Act::Call("stop", Value::Null, Rk::Quiet)); self.playing = false; self.remote = Value::Null; } return; }
         if ctx.input(|i| i.key_pressed(egui::Key::S)) && ctrl { if self.center == 0 { if self.scene.is_some() { self.call("save", json!([]), Rk::Saved(false)); } } else if self.center - 1 < self.open_files.len() { let mut f = self.open_files.remove(self.center - 1); self.save_open_file(&mut f); self.open_files.insert(self.center - 1, f); } }
         if ctx.input(|i| i.key_pressed(egui::Key::Z)) && ctrl && self.center == 0 { acts.push(if shift { Act::RedoAny } else { Act::UndoAny }); }
@@ -717,6 +718,18 @@ impl Engine {
         }
         if ctx.input(|i| i.key_pressed(egui::Key::Y)) && ctrl && self.center == 0 { acts.push(Act::Call("redo", Value::Null, Rk::Quiet)); }
         if ctx.input(|i| i.key_pressed(egui::Key::F5)) { self.play(None); }
+        let alt: bool = ctx.input(|i| i.modifiers.alt);
+        if self.scene.is_some() && self.center == 0 {
+            if ctrl && !shift && !alt && ctx.input(|i| i.key_pressed(egui::Key::A)) { acts.push(Act::Dlg(Dlg::AddNode { parent: if self.sel.is_empty() { ".".into() } else { self.sel.clone() }, q: String::new(), name: String::new() })); }
+            if ctrl && shift && ctx.input(|i| i.key_pressed(egui::Key::A)) { let list = self.project().map(|p| panels::scenes_in(&p)).unwrap_or_default(); acts.push(Act::Dlg(Dlg::Instance { parent: if self.sel.is_empty() { ".".into() } else { self.sel.clone() }, q: String::new(), list })); }
+            if ctx.input(|i| i.events.iter().any(|e| matches!(e, egui::Event::Cut))) { let targets: Vec<String> = if self.xf.multi.is_empty() { if self.sel.is_empty() || self.sel == "." { vec![] } else { vec![self.sel.clone()] } } else { self.xf.multi.clone() }; if !targets.is_empty() { acts.push(Act::Call("copy", json!([targets.clone()]), Rk::Quiet)); for t in &targets { acts.push(Act::Call("delete", json!([t]), Rk::Mut)); } acts.push(Act::Select(".".into())); } }
+        }
+        if ctrl && !shift && !alt && ctx.input(|i| i.key_pressed(egui::Key::W)) && self.center == 0 { if let Some(cur) = self.scene.as_ref().map(|s| s.path.clone()) { if let Some(i) = self.xf.tabs.iter().position(|t| *t == cur) { let t = self.xf.tabs.remove(i); self.xf.x.closed_scenes.push(t); if self.scene.as_ref().is_some_and(|s| s.dirty) { self.call("save", json!([]), Rk::Saved(false)); } if let Some(next) = self.xf.tabs.last().cloned() { acts.push(Act::OpenScene(next)); } } } }
+        if ctrl && shift && !alt && ctx.input(|i| i.key_pressed(egui::Key::T)) { if let Some(t) = self.xf.x.closed_scenes.pop() { acts.push(Act::OpenScene(t)); } }
+        if ctrl && !alt && ctx.input(|i| i.key_pressed(egui::Key::Tab)) && self.xf.tabs.len() > 1 { let cur = self.scene.as_ref().map(|s| s.path.clone()).unwrap_or_default(); let n = self.xf.tabs.len(); let at = self.xf.tabs.iter().position(|t| *t == cur).unwrap_or(0); let next = if shift { (at + n - 1) % n } else { (at + 1) % n }; if self.scene.as_ref().is_some_and(|s| s.dirty) { self.call("save", json!([]), Rk::Saved(false)); } acts.push(Act::OpenScene(self.xf.tabs[next].clone())); }
+        if ctrl && alt && ctx.input(|i| i.key_pressed(egui::Key::S)) { if self.scene.as_ref().is_some_and(|s| s.dirty) { self.call("save", json!([]), Rk::Saved(false)); } for i in 0..self.open_files.len() { if self.open_files[i].text != self.open_files[i].saved { let mut f = self.open_files.remove(i); self.save_open_file(&mut f); self.open_files.insert(i, f); } } }
+        if ctrl && !shift && !alt && ctx.input(|i| i.key_pressed(egui::Key::O)) { self.xf.lib_tab = 1; self.bottom = Bottom::Library; self.show_bottom = true; self.xf.x.drawer = true; }
+        if ctrl && shift && !alt && ctx.input(|i| i.key_pressed(egui::Key::O)) { self.xf.lib_tab = 1; self.xf.x.drawer = true; }
         if self.center == 0 && !self.playing && !ctx.text_edit_focused() && !self.sel.is_empty() && self.sel != "." && ctx.input(|i| i.key_pressed(egui::Key::F2)) { acts.push(Act::StartRename(self.sel.clone())); }
         if ctrl && shift && self.center == 0 && self.scene.is_some() && ctx.input(|i| i.key_pressed(egui::Key::S)) { let path = self.scene.as_ref().map(|s| s.path.clone()).unwrap_or_default(); self.ops_cmd(scene_ops::Cmd::Ask(scene_ops::Ask::Text { title: "Save scene as".into(), text: path, kind: scene_ops::Tk::SaveAs })); }
         if ctx.input(|i| i.key_pressed(egui::Key::F6)) { if let Some(s) = &self.scene { let p = s.path.clone(); self.play(Some(p)); } }
