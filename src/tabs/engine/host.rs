@@ -114,6 +114,8 @@ impl Host {
     pub fn mouse_rel(&mut self, x: f32, y: f32, buttons: i32, changed: i32, pressed: bool, wheel: f32, rx: f32, ry: f32) { self.send(format!("mouse {x} {y} {buttons} {changed} {} {wheel} {rx} {ry}\n", pressed as i32)); }
     pub fn key(&mut self, keycode: i64, unicode: u32, pressed: bool, mods: i32) { self.key_full(keycode, keycode, unicode, pressed, mods); }
     pub fn key_full(&mut self, keycode: i64, physical: i64, unicode: u32, pressed: bool, mods: i32) { self.send(format!("key {keycode} {unicode} {} {mods} {physical}\n", pressed as i32)); }
+    pub fn joy_button(&mut self, dev: i32, idx: i32, pressed: bool) { self.send(format!("joyb {dev} {idx} {}\n", pressed as i32)); }
+    pub fn joy_axis(&mut self, dev: i32, axis: i32, value: f32) { self.send(format!("joya {dev} {axis} {value}\n")); }
     pub fn cursor_shape(&self) -> u32 { self.cursor_shape.load(Ordering::Acquire) }
     pub fn cursor_image(&self) -> Option<(usize, usize, f32, f32, u32)> { self.cursor_img.lock().ok().and_then(|c| c.as_ref().map(|x| (x.w, x.h, x.hx, x.hy, x.rev))) }
     pub fn cursor_pixels(&self) -> Option<Vec<u8>> { self.cursor_img.lock().ok().and_then(|c| c.as_ref().map(|x| x.rgba.clone())) }

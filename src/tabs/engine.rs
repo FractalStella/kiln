@@ -349,8 +349,14 @@ impl Engine {
     }
 
     fn pump(&mut self, ctx: &egui::Context) {
-        if self.playing && self.xf.pad.is_none() { self.xf.pad = pad::spawn(ctx.clone()); }
-        if self.playing { let mut evs = vec![]; if let Some(rx) = &self.xf.pad { while let Ok(e) = rx.try_recv() { evs.push(e); } } for e in evs { match e { pad::PadEv::Button(d, b, p) => self.call("joy", json!(["btn", d, b, p]), Rk::Quiet), pad::PadEv::Axis(d, a, v) if d >= 0 => self.call("joy", json!(["axis", d, a, v]), Rk::Quiet), _ => {} } } }
+        if self.playing { pad::ensure(ctx); }
+        if pad::started() {
+            let evs = pad::drain();
+            if self.playing { for e in evs { match e {
+                pad::PadEv::Button(d, b, p) => { if let Some(g) = &mut self.game_host { g.joy_button(d, b, p); } else { self.call("joy", json!(["btn", d, b, p]), Rk::Quiet); } }
+                pad::PadEv::Axis(d, a, v) if d >= 0 => { if let Some(g) = &mut self.game_host { g.joy_axis(d, a, v); } else { self.call("joy", json!(["axis", d, a, v]), Rk::Quiet); } }
+                _ => {} } } }
+        }
         self.live_assets();
         if let Some(rx) = &self.starting { if let Ok(r) = rx.try_recv() { self.starting = None; match r { Ok(h) => { self.host = Some(h); self.status = "Starting…".into(); self.files_at = Instant::now() - Duration::from_secs(60); } Err(e) => { self.status = e.clone(); notify(Level::Error, e); } } } else { ctx.request_repaint_after(Duration::from_millis(200)); } }
         if self.playing && self.host.as_ref().is_some_and(|h| h.quit_events.load(std::sync::atomic::Ordering::Acquire) != self.xf.x.quit_seen) { self.xf.x.quit_seen = self.host.as_ref().map_or(0, |h| h.quit_events.load(std::sync::atomic::Ordering::Acquire)); self.playing = false; self.remote = Value::Null; self.paused = None; self.xf.x.game.tex = None; self.xf.x.game.blank_since = None; self.xf.x.game.dual_sent = false; }
@@ -621,18 +627,21 @@ impl Engine {
         }
         self.heat_tick(&ctx);
         let content_on: bool = self.content_installed(); if !content_on && forge::is_content(self.xf.station) { self.xf.station = forge::Station::Forge; }
-        if forge::is_content(self.xf.station) { let mut st = self.xf.station; egui::Panel::top("eng_story_tabs").frame(egui::Frame::NONE.fill(theme::INK0).inner_margin(egui::Margin::symmetric(12, 4))).show(ui, |ui| { ui.horizontal(|ui| { theme::segmented(ui, &mut st, &[(forge::Station::Cast, "Cast", "Characters, outfits, expressions, voices"), (forge::Station::Moments, "Moments", "Scenes, CGs and cutscenes"), (forge::Station::Flow, "Flow", "The story map"), (forge::Station::Ledger, "Ledger", "What the player can unlock")]); }); }); self.xf.station = st; }
+        let page: bool = !matches!(self.xf.station, forge::Station::Stage | forge::Station::Code | forge::Station::Anvil);
+        if !page { self.xf.x.under = self.xf.station; }
+        let shown: forge::Station = if page { self.xf.x.under } else { self.xf.station };
         self.run_commands();
         self.shortcuts(&ctx, &mut acts);
         self.xf.x.dock_area = ui.max_rect();
         crate::wallpaper::set_context(match self.xf.station { forge::Station::Forge => "engine_home", forge::Station::Systems => "engine_settings", forge::Station::Fire => "engine_ship", forge::Station::Code => "engine_code", forge::Station::Cast | forge::Station::Moments | forge::Station::Flow | forge::Station::Ledger => "engine_story", _ => "" });
-        match self.xf.station {
+        match shown {
             forge::Station::Stage => { let game_full: bool = false; if game_full { egui::CentralPanel::default().frame(theme::card()).show_inside(ui, |ui| { self.game_pane_ui(ui, &mut acts); }); } else { if !self.xf.maximized { self.draw_left(ui, &mut acts); self.draw_right(ui, &mut acts); if self.show_bottom { self.draw_bottom(ui, &mut acts); } } } if !game_full && self.center != 0 && !self.open_files.is_empty() { } if !game_full { self.draw_center(ui, &mut acts); } }
             forge::Station::Code => { self.code_files(ui, &mut acts); if self.show_bottom { self.draw_bottom(ui, &mut acts); } if self.center == 0 { self.center = if self.open_files.is_empty() { 0 } else { 1 }; } self.draw_center(ui, &mut acts); }
             forge::Station::Anvil => { self.anvil_page(ui, &mut acts); }
-            _ => { self.station_page(ui, &ctx); }
+            _ => {}
         }
         self.dock_overlay(ui);
+        if page { self.page_window(&ctx); }
         self.dialogs(&ctx, &mut acts);
         self.settings_window(&ctx);
         self.help_window(&ctx);

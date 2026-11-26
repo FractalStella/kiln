@@ -1,5 +1,7 @@
 use gilrs::{Axis, Button, EventType, Gilrs};
-use std::sync::mpsc;
+use std::collections::VecDeque;
+use std::sync::{atomic::{AtomicBool, Ordering}, Mutex};
+use std::time::{Duration, Instant};
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum PadEv { Button(i32, i32, bool), Axis(i32, i32, f32) }
@@ -17,21 +19,49 @@ pub fn translate(dev: i32, e: &EventType) -> Option<PadEv> {
     match e { EventType::ButtonPressed(b, _) => from_press(dev, *b, true), EventType::ButtonReleased(b, _) => from_press(dev, *b, false), EventType::ButtonChanged(b, v, _) => from_change(dev, *b, *v), EventType::AxisChanged(a, v, _) => from_axis(dev, *a, *v), _ => None }
 }
 
-pub fn spawn(ctx: eframe::egui::Context) -> Option<mpsc::Receiver<PadEv>> {
-    let (tx, rx) = mpsc::channel();
-    std::thread::Builder::new().name("kiln-gamepad".into()).spawn(move || {
+static QUEUE: Mutex<VecDeque<PadEv>> = Mutex::new(VecDeque::new());
+static LAST: Mutex<Option<(PadEv, Instant)>> = Mutex::new(None);
+static NAMES: Mutex<Vec<String>> = Mutex::new(Vec::new());
+static STARTED: AtomicBool = AtomicBool::new(false);
+static WORKS: AtomicBool = AtomicBool::new(false);
+
+pub fn press_of(e: &PadEv) -> bool { match e { PadEv::Button(_, _, down) => *down, PadEv::Axis(_, a, v) => *a >= 0 && v.abs() > 0.6 } }
+
+pub fn ensure(ctx: &eframe::egui::Context) {
+    if STARTED.swap(true, Ordering::AcqRel) { return; }
+    let ctx = ctx.clone();
+    let _ = std::thread::Builder::new().name("kiln-gamepad".into()).spawn(move || {
         let Ok(mut g) = Gilrs::new() else { return };
+        WORKS.store(true, Ordering::Release);
+        let names = |g: &Gilrs| -> Vec<String> { g.gamepads().map(|(_, p)| p.name().to_string()).collect() };
+        if let Ok(mut n) = NAMES.lock() { *n = names(&g); }
         loop {
-            while let Some(ev) = g.next_event_blocking(Some(std::time::Duration::from_millis(200))) { let dev = usize::from(ev.id) as i32; if let Some(p) = translate(dev, &ev.event) { if tx.send(p).is_err() { return; } ctx.request_repaint(); } }
-            if tx.send(PadEv::Axis(-1, -1, 0.0)).is_err() { return; }
+            while let Some(ev) = g.next_event_blocking(Some(std::time::Duration::from_millis(200))) {
+                if matches!(ev.event, EventType::Connected | EventType::Disconnected) { if let Ok(mut n) = NAMES.lock() { *n = names(&g); } ctx.request_repaint(); }
+                let dev = usize::from(ev.id) as i32;
+                if let Some(p) = translate(dev, &ev.event) {
+                    if press_of(&p) { if let Ok(mut l) = LAST.lock() { *l = Some((p.clone(), Instant::now())); } ctx.request_repaint(); }
+                    if let Ok(mut q) = QUEUE.lock() { if q.len() > 512 { q.pop_front(); } q.push_back(p); }
+                }
+            }
         }
-    }).ok()?;
-    Some(rx)
+    });
 }
+
+#[cfg(test)]
+pub fn inject(e: PadEv) { STARTED.store(true, Ordering::Release); if press_of(&e) { if let Ok(mut l) = LAST.lock() { *l = Some((e.clone(), Instant::now())); } } if let Ok(mut q) = QUEUE.lock() { q.push_back(e); } }
+
+pub fn drain() -> Vec<PadEv> { QUEUE.lock().map(|mut q| q.drain(..).collect()).unwrap_or_default() }
+pub fn take_press() -> Option<PadEv> { let mut l = LAST.lock().ok()?; match l.take() { Some((p, t)) if t.elapsed() < Duration::from_secs(3) => Some(p), _ => None } }
+pub fn forget_presses() { if let Ok(mut l) = LAST.lock() { *l = None; } }
+pub fn working() -> bool { WORKS.load(Ordering::Acquire) }
+pub fn started() -> bool { STARTED.load(Ordering::Acquire) }
+pub fn names() -> Vec<String> { NAMES.lock().map(|n| n.clone()).unwrap_or_default() }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test] #[ignore] fn lists_the_controllers_plugged_in_right_now() { let g = Gilrs::new().expect("gilrs could not start"); let names: Vec<String> = g.gamepads().map(|(_, p)| format!("{} ({:?})", p.name(), p.uuid())).collect(); println!("PADS {names:?}"); assert!(!names.is_empty(), "no controller was seen"); }
     #[test] fn maps_to_godot_indices() {
         assert_eq!(from_press(0, Button::South, true), Some(PadEv::Button(0, 0, true)));
         assert_eq!(from_press(1, Button::DPadLeft, false), Some(PadEv::Button(1, 13, false)));

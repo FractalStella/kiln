@@ -21,6 +21,7 @@
 #include "scene/resources/image_texture.h"
 
 #include <fcntl.h>
+#include <set>
 #include <poll.h>
 #include <sys/mman.h>
 #include <unistd.h>
@@ -168,6 +169,13 @@ static bool g_live = false;
 static int g_settle = 0;
 static uint64_t g_game_step = 16666;
 
+static std::set<int> g_pads;
+static void kiln_joy_connect(int p_dev) {
+	if (g_pads.insert(p_dev).second) {
+		Input::get_singleton()->joy_connection_changed(p_dev, true, "Kiln gamepad " + itos(p_dev));
+	}
+}
+
 static void handle_commands(std::string &p_buf, bool &r_quit) {
 	for (;;) {
 		size_t nl = p_buf.find('\n');
@@ -248,6 +256,12 @@ static void handle_commands(std::string &p_buf, bool &r_quit) {
 			if (gt) {
 				gt->set_pause(line == "gpause 1");
 			}
+		} else if (sscanf(line.c_str(), "joyb %d %d %d", &kc, &u, &p) == 3) {
+			kiln_joy_connect(kc);
+			Input::get_singleton()->joy_button(kc, (JoyButton)u, p != 0);
+		} else if (sscanf(line.c_str(), "joya %d %d %f", &kc, &u, &x) == 3) {
+			kiln_joy_connect(kc);
+			Input::get_singleton()->joy_axis(kc, (JoyAxis)u, x);
 		} else if (line == "live 1") {
 			g_live = true;
 		} else if (line == "live 0") {

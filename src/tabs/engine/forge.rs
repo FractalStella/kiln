@@ -196,6 +196,25 @@ impl Engine {
         self.xf.x.content_on
     }
 
+    pub(super) fn page_window(&mut self, ctx: &egui::Context) {
+        let st: Station = self.xf.station;
+        let title: &str = super::docking::WORKSPACES[self.workspace_now().min(6)].0;
+        let area: egui::Rect = ctx.content_rect();
+        let default: egui::Vec2 = self.xf.x.page_size.unwrap_or_else(|| vec2((area.width() * 0.78).clamp(520.0, 1500.0).min(area.width() - 24.0), (area.height() * 0.8).clamp(380.0, 1000.0).min(area.height() - 24.0)));
+        let mut open: bool = true;
+        let mut next: Station = st;
+        let resp = egui::Window::new(title).id(egui::Id::new("engine_page_window")).open(&mut open).collapsible(false).resizable(true).default_size(default).default_pos(area.center() - default * 0.5).constrain_to(area.shrink(6.0)).frame(egui::Frame::window(&ctx.global_style())).show(ctx, |ui| {
+            if is_content(st) {
+                theme::segmented(ui, &mut next, &[(Station::Cast, "Cast", "Characters, outfits, expressions, voices"), (Station::Moments, "Moments", "Scenes, CGs and cutscenes"), (Station::Flow, "Flow", "The story map"), (Station::Ledger, "Ledger", "What the player can unlock")]);
+                ui.add_space(4.0);
+            }
+            self.station_page(ui, ctx);
+        });
+        if let Some(r) = resp { self.xf.x.page_size = Some(r.response.rect.size()); }
+        if next != st { self.xf.station = next; }
+        if !open || (theme::esc_pressed(ctx) && !ctx.egui_wants_keyboard_input()) { self.xf.station = self.xf.x.under; }
+    }
+
     pub(super) fn station_page(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
         if self.xf.station == Station::Forge { self.project_home(ui, ctx); } else { self.hub_ui(ctx, Some(ui)); }
     }
@@ -218,7 +237,7 @@ impl Engine {
                     ui.add_space((ui.available_height() * 0.42).max(40.0));
                     ui.label(RichText::new("The game shows here while it runs.").size(14.0).color(theme::BONE3));
                     ui.add_space(10.0);
-                    if ui.add(egui::Button::new(RichText::new("Play the game  F5").size(14.0).color(Color32::WHITE)).fill(theme::EMBER).min_size(vec2(170.0, 34.0))).clicked() { start = true; }
+                    if ui.add(egui::Button::new(RichText::new("Play the game").size(14.0).color(Color32::WHITE)).fill(theme::EMBER).min_size(vec2(170.0, 34.0))).on_hover_text("Run the game (F5)").clicked() { start = true; }
                 });
                 if start { self.play(None); }
             }

@@ -115,7 +115,7 @@ impl Engine {
                         });
                     });
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
-                        if ui.add_enabled(engine_ready, egui::Button::new(RichText::new("Play  F5").size(14.0).strong().color(Color32::from_rgb(27, 15, 8))).fill(theme::EMBER).min_size(vec2(110.0, 36.0))).on_hover_text("Run the game").on_disabled_hover_text("The engine is still warming up").clicked() { play = true; }
+                        if ui.add_enabled(engine_ready, egui::Button::new(RichText::new("Play").size(14.0).strong().color(Color32::from_rgb(27, 15, 8))).fill(theme::EMBER).min_size(vec2(110.0, 36.0))).on_hover_text("Run the game (F5)").on_disabled_hover_text("The engine is still warming up").clicked() { play = true; }
                         if ui.add(egui::Button::new("Export...").min_size(vec2(0.0, 36.0))).on_hover_text("Build the game for a platform").clicked() { go = Some(Station::Fire); }
                         if ui.add(egui::Button::new("Switch project").min_size(vec2(0.0, 36.0))).on_hover_text("Open another project or create a new one").clicked() { switch = true; }
                     });

@@ -115,7 +115,7 @@ pub(super) fn scan_plugins(proj: &Path, text: &str) -> Vec<Plugin> {
 #[derive(Default)]
 pub(super) struct ProjSet {
     pub gfx: super::graphics::GfxUi,
-    pub loaded: bool, pub actions: Vec<Action>, pub autoloads: Vec<(String, String, bool)>, pub new_action: String, pub listen: Option<usize>, pub new_auto: (String, String), pub kind: usize, pub layers: Vec<String>, pub msg: String, pub text_seen: String,
+    pub listen_pad: Option<usize>, pub loaded: bool, pub actions: Vec<Action>, pub autoloads: Vec<(String, String, bool)>, pub new_action: String, pub listen: Option<usize>, pub new_auto: (String, String), pub kind: usize, pub layers: Vec<String>, pub msg: String, pub text_seen: String,
     pub sub: Sub, pub g: psettings::PSet, pub builtin: bool, pub afilter: String, pub groups: Vec<(String, String)>, pub new_group: (String, String), pub trans: Vec<String>, pub plugins: Vec<Plugin>, pick: Option<PickFor>, pub new_key: Option<i64>, pub focus_name: bool, pub new_trans: String,
 }
 
@@ -166,10 +166,28 @@ fn add_new_action(st: &mut ProjSet) -> bool {
     st.actions.push(Action { name: n, deadzone: 0.5, keys: st.new_key.take().into_iter().collect(), ..Default::default() }); st.new_action.clear(); st.focus_name = true; true
 }
 
+fn pad_status(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
+    use super::pad;
+    use crate::forge_ui::{callout, Tone};
+    pad::ensure(ui.ctx());
+    if !pad::working() && pad::started() { callout(ui, Tone::Gold, "Kiln could not open the controller system on this computer. On Linux it needs read access to /dev/input (your user is usually in the input group or has a seat rule)."); }
+    if let Some(i) = st.listen_pad {
+        callout(ui, Tone::Ember, "Press a button or push a stick on your controller to add it. Esc cancels.");
+        ui.ctx().request_repaint_after(std::time::Duration::from_millis(100));
+        if ui.input(|inp| inp.key_pressed(egui::Key::Escape)) { st.listen_pad = None; pad::forget_presses(); }
+        else if let Some(p) = pad::take_press() {
+            let ev = match p { pad::PadEv::Button(_, b, _) => Ev::JoyBtn(b as i64), pad::PadEv::Axis(_, a, v) => Ev::JoyAxis(a as i64, if v < 0.0 { -1 } else { 1 }) };
+            if let Some(a) = st.actions.get_mut(i) { if !a.ev.contains(&ev) { a.ev.push(ev); } }
+            let acts = st.actions.clone(); st.listen_pad = None; st.edit(proj, |t| write_actions(t, &acts));
+        }
+    }
+}
+
 fn input_ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
+    pad_status(ui, st, proj);
     info(ui, "An action is a name your game listens for, like jump. Give it keys, mouse buttons or pad buttons, then use it in scripts with Input.is_action_pressed(\"jump\"). Restart the engine after changing them.");
     if let Some(i) = st.listen { if let Some(k) = ui.input(|inp| inp.events.iter().find_map(|e| if let egui::Event::Key { key, pressed: true, .. } = e { super::view::godot_key_pub(*key) } else { None })) { if let Some(a) = st.actions.get_mut(i) { if !a.keys.contains(&k) { a.keys.push(k); } } let acts = st.actions.clone(); st.listen = None; st.edit(proj, |t| write_actions(t, &acts)); } }
-    theme::row(ui, |ui| { ui.add(egui::TextEdit::singleline(&mut st.afilter).hint_text("Filter actions").desired_width(160.0)); crate::forge_ui::toggle(ui, &mut st.builtin, "Show built-in ui_* actions", ""); });
+    theme::row(ui, |ui| { ui.add(egui::TextEdit::singleline(&mut st.afilter).hint_text("Filter actions").desired_width(160.0)); crate::forge_ui::toggle(ui, &mut st.builtin, "Show built-in ui_* actions", ""); { use crate::forge_ui::{chip, Tone}; let names = super::pad::names(); if !super::pad::working() { chip(ui, "no controller support", Tone::Rust); } else if names.is_empty() { chip(ui, "no controller found", Tone::Gold); } else { for n in names { chip(ui, &n, Tone::Moss); } } } });
     let f = st.afilter.trim().to_lowercase(); let mut del: Option<usize> = None; let mut changed = false;
     egui::ScrollArea::vertical().id_salt("ps_input").max_height((ui.available_height() - 80.0).max(120.0)).show(ui, |ui| {
         theme::grid("ps_input_grid").show(ui, |ui| {
@@ -188,7 +206,7 @@ fn input_ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
                 ui.horizontal(|ui| {
                     if st.listen == Some(i) { ui.label(RichText::new("press a key…").color(theme::EMBER_HI)); } else if theme::sbtn(ui, "+ key").clicked() { st.listen = Some(i); }
                     ui.menu_button("+ mouse", |ui| { for b in 1..=9usize { if ui.button(MOUSE[b]).clicked() { st.actions[i].ev.push(Ev::Mouse(b as i64)); changed = true; ui.close(); } } });
-                    ui.menu_button("+ pad", |ui| { for (b, n) in PAD.iter().enumerate() { if ui.button(*n).clicked() { st.actions[i].ev.push(Ev::JoyBtn(b as i64)); changed = true; ui.close(); } } ui.separator(); for (a, n) in AXES.iter().enumerate() { for sg in [-1i64, 1] { if ui.button(format!("{n} {}", if sg < 0 { "-" } else { "+" })).clicked() { st.actions[i].ev.push(Ev::JoyAxis(a as i64, sg)); changed = true; ui.close(); } } } });
+                    ui.menu_button("+ pad", |ui| { if ui.button("Listen: press a button").on_hover_text("Press a button or push a stick on your controller instead of picking from the list").clicked() { st.listen_pad = Some(i); super::pad::forget_presses(); ui.close(); } ui.separator(); for (b, n) in PAD.iter().enumerate() { if ui.button(*n).clicked() { st.actions[i].ev.push(Ev::JoyBtn(b as i64)); changed = true; ui.close(); } } ui.separator(); for (a, n) in AXES.iter().enumerate() { for sg in [-1i64, 1] { if ui.button(format!("{n} {}", if sg < 0 { "-" } else { "+" })).clicked() { st.actions[i].ev.push(Ev::JoyAxis(a as i64, sg)); changed = true; ui.close(); } } } });
                 });
                 let mut dz = st.actions[i].deadzone; if ui.add(egui::DragValue::new(&mut dz).range(0.0..=1.0).speed(0.01)).changed() { st.actions[i].deadzone = dz; }
                 if theme::sbtn(ui, if is_b { "Reset" } else { "Delete" }).on_hover_text(if is_b { "Remove the override and use the built-in keys again" } else { "Delete this action" }).clicked() { del = Some(i); }
@@ -367,6 +385,14 @@ mod e2e_keyboard {
         }
         let a = read_actions(&saved(&h)); assert_eq!(a.iter().map(|a| a.name.as_str()).collect::<Vec<_>>(), vec!["jump", "fire", "dash"]);
         assert!(h.state().0.new_action.is_empty());
+    }
+    #[test] fn e2e_input_map_listens_for_a_controller_button() {
+        let mut h = page(Sub::Input, "padlisten");
+        h.state_mut().0.actions.push(Action { name: "jump".into(), deadzone: 0.5, ..Default::default() }); h.state_mut().0.listen_pad = Some(0); h.run_steps(2);
+        assert!(h.query_all_by_label_contains("Press a button or push a stick").next().is_some(), "no hint while listening for a controller");
+        crate::tabs::engine::pad::inject(crate::tabs::engine::pad::PadEv::Button(0, 2, true)); h.run_steps(3);
+        assert_eq!(h.state().0.actions[0].ev, vec![Ev::JoyBtn(2)], "the pressed controller button was not added to the action"); assert!(h.state().0.listen_pad.is_none());
+        let text = std::fs::read_to_string(h.state().1.join("project.godot")).unwrap(); assert!(text.contains("InputEventJoypadButton") && text.contains("button_index\":2"), "{text}");
     }
     #[test] fn e2e_autoloads_name_path_enter_adds_and_refocuses() {
         let mut h = page(Sub::Autoloads, "auto"); last_field(&mut h);

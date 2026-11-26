@@ -860,6 +860,63 @@ fn e2e_one_undo_walks_back_through_scene_edits_scripts_and_files() {
 }
 
 #[test] #[ignore]
+fn e2e_the_scene_view_of_a_real_3d_game_fills_its_panel_and_shows_something() {
+    if !need_engine() { return; }
+    let src = PathBuf::from(std::env::var("KILN_REAL_GAME").unwrap_or_else(|_| format!("{}/Projects/OOTDream", std::env::var("HOME").unwrap_or_default())));
+    if !src.join("project.godot").is_file() { eprintln!("skipped: no {}", src.display()); return; }
+    let root = tmp("realview"); let dir = root.join("Game");
+    let ok = std::process::Command::new("sh").args(["-c", &format!("mkdir -p '{d}' && cd '{s}' && tar cf - --exclude=.godot --exclude=.git --exclude=builds . | (cd '{d}' && tar xf -)", d = dir.display(), s = src.display())]).status().unwrap().success(); assert!(ok);
+    let mut h = app(); h.set_size(egui::vec2(2543.0, 1030.0));
+    h.state_mut().eng.open_game(dir.clone()); h.run_steps(3);
+    until(&mut h, 300, "engine host ready", |h| h.state().eng.host.as_ref().is_some_and(|x| x.is_ready()));
+    station(&mut h, STAGE);
+    h.state_mut().eng.run(Act::OpenScene("res://scenes/gameplay/main.tscn".into()));
+    until(&mut h, 60, "the scene view got a picture", |h| h.state().eng.tex.is_some());
+    wait_frames(&mut h, 4);
+    let e = &h.state().eng; let (panel, img) = e.xf.x.view_rects;
+    println!("VIEW panel {:?} picture {:?} frame {:?} want {:?} sent {:?}", panel, img, e.frame_size, e.want, e.sent_size);
+    let px = h.state().eng.xf.x.view_px; assert!(px[0] as u32 + px[1] as u32 + px[2] as u32 > 12, "the middle of a 3D scene view is black ({px:?}): a CanvasLayer such as a fade overlay is covering it");
+    assert!(panel.width() > 500.0, "the scene view panel is too small: {panel:?}");
+    assert!((img.center().x - panel.center().x).abs() < 3.0 && (img.center().y - panel.center().y).abs() < 3.0, "the picture is not centred in its panel: panel {panel:?} picture {img:?}");
+    assert!(img.width() >= panel.width() * 0.9 || img.height() >= panel.height() * 0.9, "the picture does not fill the panel: panel {panel:?} picture {img:?}");
+}
+
+#[test] #[ignore]
+fn e2e_a_controller_press_reaches_the_running_game() {
+    if !need_engine() { return; }
+    let mut h = app(); let proj = new_game(&mut h, "2D project", "PadGame");
+    std::fs::write(proj.join("pad_probe.gd"), "extends Node\nfunc _input(e):\n\tif e is InputEventJoypadButton:\n\t\tprint(\"KPAD btn \", e.device, \" \", e.button_index, \" \", e.pressed)\n\tif e is InputEventJoypadMotion and abs(e.axis_value) > 0.5:\n\t\tprint(\"KPAD axis \", e.axis, \" \", snappedf(e.axis_value, 0.1))\n").unwrap();
+    let pg = std::fs::read_to_string(proj.join("project.godot")).unwrap(); std::fs::write(proj.join("project.godot"), if pg.contains("[autoload]") { pg.replace("[autoload]\n", "[autoload]\n\nPadProbe=\"*res://pad_probe.gd\"\n") } else { format!("{pg}\n[autoload]\n\nPadProbe=\"*res://pad_probe.gd\"\n") }).unwrap();
+    h.state_mut().eng.scan_files(); h.state_mut().eng.run(Act::Restart); wait_frames(&mut h, 2);
+    until(&mut h, 90, "engine host ready", |h| h.state().eng.host.as_ref().is_some_and(|x| x.is_ready()));
+    station(&mut h, STAGE); click(&mut h, "Play");
+    until(&mut h, 60, "playing", |h| h.state().eng.playing); until(&mut h, 60, "first game frame", |h| h.state().eng.xf.x.game.tex.is_some());
+    wait_frames(&mut h, 2);
+    pad::inject(pad::PadEv::Button(0, 0, true)); pad::inject(pad::PadEv::Button(0, 0, false)); pad::inject(pad::PadEv::Axis(0, 0, 0.9));
+    let seen = |h: &H, what: &str| -> bool { let hit = |l: &Vec<String>| l.iter().any(|s| s.contains(what)); h.state().eng.host.as_ref().is_some_and(|x| x.log.lock().map(|l| hit(&l.iter().cloned().collect())).unwrap_or(false)) || h.state().eng.game_host.as_ref().is_some_and(|x| x.log.lock().map(|l| hit(&l.iter().cloned().collect())).unwrap_or(false)) };
+    let t = Instant::now(); while !(seen(&h, "KPAD btn 0 0 true") && seen(&h, "KPAD axis 0")) && t.elapsed() < Duration::from_secs(15) { h.run_steps(2); std::thread::sleep(Duration::from_millis(50)); }
+    assert!(seen(&h, "KPAD btn 0 0 true"), "the game never got the A button press");
+    assert!(seen(&h, "KPAD btn 0 0 false"), "the game never got the A button release");
+    assert!(seen(&h, "KPAD axis 0"), "the game never got the stick push");
+}
+
+#[test] #[ignore]
+fn e2e_ship_settings_and_home_float_over_the_stage_instead_of_replacing_it() {
+    if !need_engine() { return; }
+    let mut h = app(); new_game(&mut h, "2D project", "FloatGame");
+    station(&mut h, STAGE); wait_frames(&mut h, 2);
+    assert!(has(&h, "PARTS"), "the Stage panels are missing before opening anything");
+    for (tip, want) in [("Ship", forge::Station::Fire), ("Settings", forge::Station::Systems), ("Home", forge::Station::Forge)] {
+        station(&mut h, tip); wait_frames(&mut h, 1);
+        assert_eq!(h.state().eng.xf.station, want, "{tip} did not open its page");
+        assert_eq!(h.state().eng.xf.x.under, forge::Station::Stage, "{tip} should keep the Stage underneath");
+        assert!(has(&h, "PARTS"), "{tip} replaced the Stage instead of floating over it");
+    }
+    h.event(egui::Event::Key { key: egui::Key::Escape, physical_key: Some(egui::Key::Escape), pressed: true, repeat: false, modifiers: egui::Modifiers::NONE }); h.run_steps(3);
+    assert_eq!(h.state().eng.xf.station, forge::Station::Stage, "Esc did not close the floating page");
+}
+
+#[test] #[ignore]
 fn e2e_docks_can_be_dragged_to_any_side_or_floated_and_never_overlap_text() {
     let dir = tmp("docks");
     for (rel, body) in [("scenes/main.tscn", "[gd_scene format=3]\n"), ("art/hero.png", "x"), ("notes.txt", "x"), ("project.godot", "")] { let path = dir.join(rel); std::fs::create_dir_all(path.parent().unwrap()).unwrap(); std::fs::write(path, body).unwrap(); }

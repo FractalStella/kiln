@@ -124,12 +124,17 @@ func _setup_cam():
 		sun3.visible = is3
 		_apply_cam3()
 	_apply_cam2()
+	_apply_canvas_cull()
 
 var mode2d := false
+
+func _apply_canvas_cull():
+	view.canvas_cull_mask = 0 if (scene is Node3D and not mode2d) else 0xFFFFFFFF
 
 func _api_view_mode(a):
 	mode2d = str(a[0]) == "2d"
 	view.disable_3d = mode2d and scene is Node3D
+	_apply_canvas_cull()
 	return _ok({"mode": "2d" if mode2d else "3d"})
 
 func _apply_cam2():
