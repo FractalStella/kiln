@@ -337,3 +337,28 @@ impl Engine {
         else { self.bp_edit = Some((res, gl, text)); }
     }
 }
+
+impl Engine {
+    pub(super) fn lint_project(&mut self) {
+        self.project_diags.clear();
+        let Some(root) = self.project() else { return };
+        fn walk(d: &Path, out: &mut Vec<PathBuf>) { for e in std::fs::read_dir(d).into_iter().flatten().flatten() { let p = e.path(); if p.file_name().is_some_and(|n| n.to_string_lossy().starts_with('.') || n == "addons") { continue; } if p.is_dir() { walk(&p, out); } else if p.extension().is_some_and(|x| x == "gd" || x == "kn") { out.push(p); } } }
+        let mut files: Vec<PathBuf> = vec![]; walk(&root, &mut files);
+        for p in files {
+            let text: String = self.open_files.iter().find(|f| f.path == p).map(|f| f.text.clone()).or_else(|| std::fs::read_to_string(&p).ok()).unwrap_or_default();
+            let style = if p.extension().is_some_and(|x| x == "kn") { ember::detect(&text) } else { ember::Style::Gd };
+            for d in eide::lint(&text, style, &self.db, &self.project_classes) { self.project_diags.push((p.clone(), d)); }
+        }
+    }
+
+    pub(super) fn project_error_count(&self) -> usize {
+        self.project_diags.iter().filter(|(_, d)| !d.warn).count()
+    }
+
+    pub(super) fn fix_errors_first(&mut self) {
+        let lines: Vec<String> = self.host.as_ref().map(|h| h.log.lock().map(|l| l.iter().rev().filter(|m| m.starts_with("SCRIPT ERROR") || m.starts_with("ERROR")).take(40).cloned().collect()).unwrap_or_default()).unwrap_or_default();
+        let count: usize = lines.len().clamp(1, 99);
+        let first: String = lines.first().cloned().unwrap_or_else(|| "A script could not be compiled. See Problems and Output.".into());
+        self.dlg = Some(Dlg::FixErrors { count, first });
+    }
+}

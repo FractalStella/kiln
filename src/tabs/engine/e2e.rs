@@ -1677,3 +1677,28 @@ fn e2e_inspector_widgets_never_run_past_the_window_edge() {
         }
     }
 }
+
+#[test] #[ignore]
+fn e2e_project_lint_errors_on_a_real_project_are_printed() {
+    if !need_engine() { return; }
+    let Ok(existing) = std::env::var("KILN_PIXEL_PROJECT") else { return };
+    let mut h = app(); h.state_mut().eng.open_game(PathBuf::from(&existing)); h.run_steps(3);
+    until(&mut h, 120, "host ready", |h| h.state().eng.host.as_ref().is_some_and(|x| x.is_ready())); wait_frames(&mut h, 3);
+    h.state_mut().eng.lint_project();
+    let errs: Vec<String> = h.state().eng.project_diags.iter().filter(|(_, d)| !d.warn).map(|(p, d)| format!("{}:{} {}", p.display(), d.line + 1, d.msg)).collect();
+    println!("LINTERRORS {} warnings {} {:?}", errs.len(), h.state().eng.project_diags.len() - errs.len(), errs.iter().take(3).collect::<Vec<_>>());
+}
+
+#[test] #[ignore]
+fn e2e_play_is_blocked_with_a_fix_errors_popup_when_a_script_has_a_syntax_error() {
+    if !need_engine() { return; }
+    let mut h = app(); let proj = new_game(&mut h, "2D project", "BlockPlay");
+    std::fs::write(proj.join("broken.gd"), "extends Node\nfunc _ready():\n\tvar x = (1 + \n").unwrap();
+    station(&mut h, PLAY); wait_frames(&mut h, 2);
+    click(&mut h, "Play"); wait_frames(&mut h, 2);
+    assert!(h.state().eng.game_host.is_none(), "the game started although a script is broken");
+    assert!(has(&h, "Fix errors first"), "no Fix errors first popup: {:?}", labels(&h));
+    std::fs::write(proj.join("broken.gd"), "extends Node\nfunc _ready():\n\tvar x = 1\n").unwrap();
+    click(&mut h, "Close"); wait_frames(&mut h, 1);
+    click(&mut h, "Play"); until(&mut h, 40, "game starts once fixed", |h| h.state().eng.game_host.is_some());
+}
