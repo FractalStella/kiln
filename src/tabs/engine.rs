@@ -547,7 +547,7 @@ impl Engine {
 
 impl Tab for Engine {
     fn id(&self) -> &'static str { "engine" }
-    fn title(&self) -> &'static str { "Engine" }
+    fn title(&self) -> &'static str { "Crucible" }
     fn commands(&self) -> Vec<(String, String)> { stage_cmds::list() }
     fn run_command(&mut self, id: &str) { self.xf.cmds.push(id.to_string()); }
     fn help(&self) -> &'static str { "Make a game: start or open a project, build scenes on the Stage, write scripts, play it and export it." }
@@ -580,8 +580,14 @@ impl Engine {
             ui.scope_builder(egui::UiBuilder::new().max_rect(egui::Rect::from_min_size(row.min, egui::vec2(left_w.min(row.width() * 0.4), row.height()))).layout(egui::Layout::left_to_right(egui::Align::Center)), |ui| {
                 ui.spacing_mut().item_spacing.x = 4.0;
                 let cur = self.proj.as_ref().and_then(|p| p.file_name()).map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "No project".into());
-                let _ = &cur; if theme::quiet_button(ui, "Kiln Engine", &format!("Home: overview of {cur}")).clicked() { if full_nav { pick_workspace = Some(0); } else { open_start = true; } }
-                if full_nav { ui.separator(); self.menubar(ui, &mut acts, &mut bar, compact); }
+                if home_button(ui, "Crucible", &format!("Back to your projects (now: {cur})")).clicked() { open_start = true; }
+                if full_nav { ui.add_space(6.0); ui.scope(|ui| {
+                    let v = ui.visuals_mut(); let none = egui::Stroke::NONE;
+                    v.widgets.inactive.weak_bg_fill = Color32::TRANSPARENT; v.widgets.inactive.bg_fill = Color32::TRANSPARENT; v.widgets.inactive.bg_stroke = none;
+                    v.widgets.hovered.weak_bg_fill = theme::INK3; v.widgets.hovered.bg_stroke = none; v.widgets.active.weak_bg_fill = theme::INK3; v.widgets.active.bg_stroke = none; v.widgets.open.weak_bg_fill = theme::INK3; v.widgets.open.bg_stroke = none;
+                    ui.spacing_mut().button_padding = egui::vec2(9.0, 5.0); ui.spacing_mut().item_spacing.x = 0.0;
+                    self.menubar(ui, &mut acts, &mut bar, compact);
+                }); }
                 else if !self.status.is_empty() { ui.label(egui::RichText::new(&self.status).color(theme::BONE3)); }
             });
             ui.scope_builder(egui::UiBuilder::new().max_rect(egui::Rect::from_min_max(egui::pos2(row.right() - right_w, row.top()), row.right_bottom())).layout(egui::Layout::right_to_left(egui::Align::Center)), |ui| {
@@ -756,3 +762,21 @@ pub struct KitSrc { pub name: &'static str, pub text: &'static str }
 pub fn kit_sources() -> Vec<KitSrc> { hub::KIT_FILES.iter().map(|f| KitSrc { name: f.name, text: f.text }).collect() }
 pub fn kit_autoload_for(file: &str) -> Option<String> { hub::KITS.iter().find_map(|k| k.4.filter(|a| a.1 == file).map(|a| a.0.to_string())) }
 pub fn event_command_docs() -> Vec<crate::ember::docs::Entry> { hub::command_docs() }
+
+fn home_button(ui: &mut egui::Ui, label: &str, tip: &str) -> egui::Response {
+    use egui::{pos2, vec2, Rect};
+    let font: egui::FontId = egui::FontId::new(13.5, theme::semibold());
+    let galley = ui.painter().layout_no_wrap(label.to_string(), font.clone(), theme::BONE);
+    let (rect, response) = ui.allocate_exact_size(vec2(14.0 + 18.0 + galley.size().x + 14.0, 28.0), egui::Sense::click());
+    let fill: Color32 = if response.is_pointer_button_down_on() { theme::INK3 } else if response.hovered() { theme::INK3 } else { theme::INK2 };
+    ui.painter().rect_filled(rect, 8.0, fill);
+    ui.painter().rect_stroke(rect, 8.0, egui::Stroke::new(1.0, if response.hovered() { theme::EMBER_DIM } else { theme::INK3 }), egui::StrokeKind::Inside);
+    let c: egui::Pos2 = pos2(rect.left() + 14.0 + 7.0, rect.center().y + 1.0); let st = egui::Stroke::new(1.6, theme::EMBER_HI);
+    let roof: Vec<egui::Pos2> = vec![c + vec2(-8.0, -1.0), c + vec2(0.0, -8.0), c + vec2(8.0, -1.0)];
+    ui.painter().add(egui::Shape::line(roof, st));
+    ui.painter().add(egui::Shape::line(vec![c + vec2(-5.5, -2.0), c + vec2(-5.5, 7.0), c + vec2(5.5, 7.0), c + vec2(5.5, -2.0)], st));
+    ui.painter().rect_stroke(Rect::from_center_size(c + vec2(0.0, 4.0), vec2(3.5, 6.0)), 1.0, egui::Stroke::new(1.2, theme::EMBER_HI), egui::StrokeKind::Middle);
+    ui.painter().galley(pos2(rect.left() + 14.0 + 18.0, rect.center().y - galley.size().y * 0.5), galley, theme::BONE);
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, label));
+    response.on_hover_text(tip).on_hover_cursor(egui::CursorIcon::PointingHand)
+}
