@@ -15,7 +15,7 @@ fn vec3(ui: &mut egui::Ui, label: &str, v: &mut [f32; 3], tip: &str) {
 impl BuildTab {
     pub(super) fn modifiers_panel(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene) {
         let Some(id) = self.sel.active().filter(|i| scene.obj(*i).is_some_and(|o| o.is_mesh())) else {
-            ui.add_space(16.0); ui.vertical_centered(|ui| { ui.label(RichText::new("No mesh selected").strong().color(crate::theme::BONE2)); ui.label(RichText::new("Click a mesh in the view or the outliner: its modifiers show here.").small().color(crate::theme::BONE3)); }); return };
+            ui.add_space(12.0); crate::forge_ui::empty(ui, "select", "No mesh selected", "Click a mesh in the view or the outliner: its modifiers show here."); return };
         let mut mods = scene.obj(id).map(|o| o.mods.clone()).unwrap_or_default(); let mut apply: Option<Option<usize>> = None; let mut act: Option<(usize, u8)> = None;
         ui.add_space(4.0);
         ui.horizontal(|ui| {
@@ -24,7 +24,7 @@ impl BuildTab {
                 .response.on_hover_text("Non-destructive: the mesh stays as you modelled it; the view and the export show the result");
             if !mods.is_empty() && ui.button("Apply all").on_hover_text("Bake every modifier shown in the view into the mesh and clear the stack").clicked() { apply = Some(None); }
         });
-        if mods.is_empty() { ui.label(RichText::new("A low-poly character usually starts with Mirror (model one half) and Subdivision Surface for a smoother look. Solidify gives cloth thickness.").small().color(crate::theme::BONE3)); }
+        if mods.is_empty() { crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "A low-poly character usually starts with Mirror (model one half) and Subdivision Surface for a smoother look. Solidify gives cloth thickness."); }
         let n = mods.len();
         for (i, m) in mods.iter_mut().enumerate() {
             ui.add_space(4.0);
@@ -68,7 +68,7 @@ impl BuildTab {
             ModKind::Array { count, rel, constant, merge } => { num(ui, "Count", count, 0.1, 1..=512, "", "How many copies, the original included"); vec3(ui, "Relative", rel, "Offset in multiples of the mesh's own size"); vec3(ui, "Constant", constant, "Extra offset in metres"); ui.checkbox(merge, "Merge touching copies"); }
             ModKind::Decimate { ratio, planar, angle } => { ui.horizontal(|ui| { crate::theme::segmented(ui, planar, &[(false, "Collapse", "Collapse edges until this share of the triangles is left"), (true, "Planar", "Merge faces that lie flat against each other")]); });
                 if *planar { num(ui, "Angle", angle, 0.2, 0.0..=90.0, "°", "Faces closer than this are merged") } else { ui.horizontal(|ui| { ui.add_sized([96.0, 18.0], egui::Label::new(RichText::new("Ratio").color(crate::theme::BONE2))); ui.add(crate::theme::slider(ratio, 0.01..=1.0)).on_hover_text("Share of triangles to keep"); }); } }
-            ModKind::Triangulate {} => { ui.label(RichText::new("Every face becomes triangles.").small().color(crate::theme::BONE3)); }
+            ModKind::Triangulate {} => { crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Every face becomes triangles."); }
             ModKind::Weld { dist } => num(ui, "Distance", dist, 0.0005, 0.0..=10.0, " m", "Vertices closer than this are merged"),
             ModKind::Smooth { factor, repeat } => { num(ui, "Factor", factor, 0.01, -2.0..=2.0, "", "How far each vertex moves towards its neighbours"); num(ui, "Repeat", repeat, 0.1, 0..=64, "", "How many passes"); }
             ModKind::SmoothByAngle { angle } => num(ui, "Angle", angle, 0.5, 0.0..=180.0, "°", "Faces meeting at a sharper angle keep a hard edge"),

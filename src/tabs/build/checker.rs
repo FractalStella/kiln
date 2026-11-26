@@ -77,7 +77,7 @@ impl BuildTab {
     pub(super) fn checker_window(&mut self, ctx: &egui::Context, scene: &mut BuildScene, cx: &mut TabCtx) {
         if !self.lv.check.open { return; } let mut open = true; let mut go: Option<Problem> = None; let mut rerun = false;
         egui::Window::new("Problems").open(&mut open).default_size([420.0, 320.0]).resizable(true).show(ctx, |ui| {
-            ui.horizontal(|ui| { if ui.button("Check again").clicked() { rerun = true; } if ui.checkbox(&mut self.lv.check.outdoor, "Outdoor level").on_hover_text("Open to the sky on purpose: skip the leak check").changed() { rerun = true; }
+            ui.horizontal(|ui| { if ui.button("Check again").clicked() { rerun = true; } if crate::forge_ui::toggle(ui, &mut self.lv.check.outdoor, "Outdoor level", "Open to the sky on purpose: skip the leak check") { rerun = true; }
                 let (e, wn) = (self.lv.check.items.iter().filter(|p| p.level == 2).count(), self.lv.check.items.iter().filter(|p| p.level == 1).count()); ui.label(format!("{e} errors, {wn} warnings")); });
             ui.separator();
             if self.lv.check.items.is_empty() { ui.label(egui::RichText::new("No problems found.").color(crate::theme::BONE2)); }

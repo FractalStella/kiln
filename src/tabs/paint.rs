@@ -280,7 +280,7 @@ impl Paint {
                 ui.label(egui::RichText::new("Size").color(crate::theme::BONE2)); ui.add(crate::theme::drag_value(&mut o.size).range(1..=MAX_BRUSH).suffix(" px")).on_hover_text("[ and ] change it");
                 crate::theme::segmented(ui, &mut o.round, &[(false, "Square", "Square tip"), (true, "Round", "Round tip")]);
             }
-            if matches!(t, Tool::Rect | Tool::Ellipse) { ui.checkbox(&mut o.fill_shape, "Filled"); }
+            if matches!(t, Tool::Rect | Tool::Ellipse) { crate::forge_ui::toggle(ui, &mut o.fill_shape, "Filled", ""); }
             if t == Tool::Fill { ui.label(egui::RichText::new("Tolerance").color(crate::theme::BONE2)); ui.add(crate::theme::drag_value(&mut o.tol).range(0.0..=100.0).speed(0.5).suffix(" %")); }
             if t == Tool::Dither {
                 egui::ComboBox::from_id_salt("dpat").selected_text(match o.dpat { Dpat::Checker => "Checker", Dpat::Bayer => "Bayer 4x4", Dpat::HLines => "Scanlines", Dpat::VLines => "Columns" }).show_ui(ui, |ui| {
@@ -288,7 +288,7 @@ impl Paint {
                 if o.dpat == Dpat::Bayer { ui.label(egui::RichText::new("Density").color(crate::theme::BONE2)); ui.add(crate::theme::slider(&mut o.density, 0.0..=1.0).step_by(0.0625)); }
             }
             if t == Tool::Spray { ui.label(egui::RichText::new("Density").color(crate::theme::BONE2)); ui.add(crate::theme::slider(&mut o.spray, 0.02..=1.0)); }
-            if t == Tool::Gradient { ui.checkbox(&mut o.gdither, "Ordered dither"); }
+            if t == Tool::Gradient { crate::forge_ui::toggle(ui, &mut o.gdither, "Ordered dither", ""); }
             if t == Tool::Select { if let Some(d) = doc.as_mut() {
                 if ui.button("Copy").on_hover_text("Ctrl+C").clicked() { self.copy_sel(d); } if ui.button("Cut").on_hover_text("Ctrl+X").clicked() { self.copy_sel(d); self.clear_sel(d); } if ui.button("Paste").on_hover_text("Ctrl+V").clicked() { self.paste(d); }
                 if ui.button("Clear").on_hover_text("Delete").clicked() { self.clear_sel(d); } if ui.button("All").on_hover_text("Select all (Ctrl+A)").clicked() { self.sel = Some(d.buf.full()); } if ui.button("None").on_hover_text("Deselect (Esc)").clicked() { self.sel = None; }
@@ -370,7 +370,7 @@ impl Paint {
                 ui.add_enabled_ui(d.buf.can_redo(), |ui| { if crate::theme::tool_button(ui, "redo", false, "Redo", "Ctrl+Shift+Z", "").clicked() { self.redo(d); } });
                 ui.separator();
                 crate::forge_ui::toggle(ui, &mut self.opts.grid, "Grid", "Pixel grid (H)");
-                if ui.checkbox(&mut self.opts.tile, "Tile 3×3").on_hover_text("See the texture repeated, to check seams (T)").changed() { self.fit_pending = true; }
+                if crate::forge_ui::toggle(ui, &mut self.opts.tile, "Tile 3×3", "See the texture repeated, to check seams (T)") { self.fit_pending = true; }
                 if crate::theme::tool_button(ui, "fit", false, "Fit in view", "", "").clicked() { self.fit_pending = true; }
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -487,13 +487,13 @@ impl Paint {
         ui.horizontal_wrapped(|ui| { ui.add(crate::theme::drag_value(&mut self.off_xy[0]).prefix("dX ")); ui.add(crate::theme::drag_value(&mut self.off_xy[1]).prefix("dY ")); });
         ui.horizontal_wrapped(|ui| { b!(ui, "Offset (wrap)", true, move |i| ops::offset_wrap(&i, off[0], off[1])); b!(ui, "Half", true, |i| ops::offset_wrap(&i, i.w >> 1, i.h >> 1)); });
         ui.horizontal_wrapped(|ui| { ui.add(crate::theme::drag_value(&mut self.seam_blend).range(0.02..=0.5).speed(0.01).prefix("Blend ")); b!(ui, "Make seamless", true, move |i| ops::make_seamless(&i, sb)); });
-        ui.weak("Adjust ops act on the selection if one exists.");
+        crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Adjust ops act on the selection if one exists.");
     }
 
     fn anim_panel(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx, doc: Option<&Doc>) {
         let Some(d) = doc else { ui.weak("No texture selected."); return };
         let mut qa = self.anims.get(&d.id).cloned().unwrap_or_default(); let before = qa.clone();
-        ui.weak("Pick an effect. It plays here and is saved with the project.");
+        crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Pick an effect. It plays here and is saved with the project.");
         let side = ui.available_width().min(220.0); let (rect, _) = ui.allocate_exact_size(vec2(side, side), Sense::hover());
         let ppp = ui.ctx().pixels_per_point(); let v = qa.eval(self.start.elapsed().as_secs_f64()); let (cols, rows) = qa.grid();
         let (a, sc) = (v.rotate as f64 * std::f64::consts::TAU, v.scale.max(1e-4)); let (cs, sn) = ((a.cos() as f32) / sc, (a.sin() as f32) / sc);
@@ -514,7 +514,7 @@ impl Paint {
         if k == Kind::Spin { ui.horizontal_wrapped(|ui| { ui.label("turn"); if ui.selectable_label(qa.spin >= 0, "clockwise").clicked() { qa.spin = 1; } if ui.selectable_label(qa.spin < 0, "counter").clicked() { qa.spin = -1; } }); }
         if k == Kind::Flipbook {
             ui.horizontal_wrapped(|ui| { ui.add(crate::theme::drag_value(&mut qa.cols).range(1..=16).prefix("cols ")); ui.add(crate::theme::drag_value(&mut qa.rows).range(1..=16).prefix("rows ")); ui.add(crate::theme::drag_value(&mut qa.fps).range(0.5..=60.0).prefix("fps ")); });
-            ui.weak("Draw frames left to right, top to bottom on one sheet, then match columns x rows.");
+            crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Draw frames left to right, top to bottom on one sheet, then match columns x rows.");
         }
         if qa != before { if qa.kind == Kind::None { self.anims.remove(&d.id); } else { self.anims.insert(d.id, qa.clone()); } }
         let name = cx.shared.texture(d.id).map_or(String::new(), |t| t.name.clone());

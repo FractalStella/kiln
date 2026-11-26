@@ -172,7 +172,7 @@ impl Engine {
         if let Some(fb) = &mut f.find { egui::Frame::NONE.inner_margin(egui::Margin::symmetric(8, 2)).show(ui, |ui| { ui.horizontal(|ui| {
             let r = ui.add(egui::TextEdit::singleline(&mut fb.q).hint_text("Find").desired_width(180.0)); if fb.focus { r.request_focus(); fb.focus = false; } if r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) { find_next = Some(!ui.input(|i| i.modifiers.shift)); r.request_focus(); }
             if fb.replace { ui.add(egui::TextEdit::singleline(&mut fb.repl).hint_text("Replace").desired_width(160.0)); }
-            ui.checkbox(&mut fb.case, "Aa"); if ui.button("↑").clicked() { find_next = Some(false); } if ui.button("↓").clicked() { find_next = Some(true); }
+            crate::forge_ui::toggle(ui, &mut fb.case, "Aa", ""); if ui.button("↑").clicked() { find_next = Some(false); } if ui.button("↓").clicked() { find_next = Some(true); }
             if ui.button(if fb.replace { "Hide replace" } else { "Replace…" }).clicked() { fb.replace = !fb.replace; } if fb.replace { if ui.button("Replace").clicked() { replace_one = true; } if ui.button("All").clicked() { replace_all = true; } }
             let n = if fb.q.is_empty() { 0 } else if fb.case { f.text.matches(&fb.q).count() } else { f.text.to_lowercase().matches(&fb.q.to_lowercase()).count() }; ui.label(egui::RichText::new(format!("{n} found")).color(theme::BONE3).size(11.5)); if ui.button("x").clicked() { close_find = true; }
         }); }); }

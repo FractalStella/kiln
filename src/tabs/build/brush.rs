@@ -27,7 +27,7 @@ impl BuildTab {
     }
     pub(super) fn brush_options(&mut self, ui: &mut egui::Ui, _scene: &mut BuildScene) {
         ui.horizontal(|ui| { for (k, l, tip) in sm::KINDS { if ui.selectable_label(self.brush.kind == k, l).on_hover_text(tip).clicked() { self.brush.kind = k; } }
-            ui.separator(); ui.label("Size"); ui.add(crate::theme::drag_value(&mut self.brush.radius).speed(0.005).range(0.01..=5.0).suffix(" m")); ui.label("Strength"); ui.add(crate::theme::slider(&mut self.brush.strength, 0.02..=1.0).show_value(false)); ui.checkbox(&mut self.brush.symmetry, "Mirror X").on_hover_text("Also sculpt the opposite side"); ui.label(egui::RichText::new("Shift = reverse · needs enough faces: Subdivide first").small()); });
+            ui.separator(); ui.label("Size"); ui.add(crate::theme::drag_value(&mut self.brush.radius).speed(0.005).range(0.01..=5.0).suffix(" m")); ui.label("Strength"); ui.add(crate::theme::slider(&mut self.brush.strength, 0.02..=1.0).show_value(false)); crate::forge_ui::toggle(ui, &mut self.brush.symmetry, "Mirror X", "Also sculpt the opposite side"); crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Shift = reverse · needs enough faces: Subdivide first"); });
     }
 }
 fn avg_scale(scene: &BuildScene, id: ObjId) -> f32 { scene.obj(id).map_or(1.0, |o| (o.scl[0] * o.scl[1] * o.scl[2]).abs().cbrt().max(1e-3)) }

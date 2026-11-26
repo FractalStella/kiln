@@ -78,7 +78,7 @@ impl Rig2d {
     }
     pub(super) fn shade_ui(&mut self, ui: &mut egui::Ui, id: Id) {
         let Some(mut s) = self.doc.as_ref().and_then(|d| d.layer(id)).map(|l| l.mesh.shade) else { return }; let old = s; let mut done = false;
-        ui.horizontal(|ui| { let r = ui.checkbox(&mut s.on, "Soft shading").on_hover_text("Smooth lighting across the deformed mesh, derived from a blurred height of the layer's alpha. Rendered by the preview and by every compositor export (PNG / GIF / video / sprite sheet); glTF ignores it."); done |= r.changed(); });
+        ui.horizontal(|ui| { let r = crate::forge_ui::toggle_resp(ui, &mut s.on, "Soft shading", "Smooth lighting across the deformed mesh, derived from a blurred height of the layer's alpha. Rendered by the preview and by every compositor export (PNG / GIF / video / sprite sheet); glTF ignores it."); done |= r.changed(); });
         if s.on {
             let tips = ["How much the light darkens / brightens the surface", "Light direction in degrees (0 = from the right, 90 = from above, 180 = from the left)", "Blur radius of the height field in texels: larger = softer, rounder shading"];
             let r = ui.add(crate::theme::slider(&mut s.strength, 0.0..=1.5).text("strength")).on_hover_text(tips[0]); done |= r.drag_stopped() || r.lost_focus();

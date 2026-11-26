@@ -218,7 +218,7 @@ impl Rig2d {
     pub(super) fn text_options_bar(&mut self, ui: &mut egui::Ui) {
         ui.horizontal_wrapped(|ui| { ui.strong("Text"); ui.label("click to place:");
             for p in PRESETS { if ui.selectable_label(self.text_preset == p, p).clicked() { self.text_preset = p.to_string(); } }
-            ui.weak("then type in the box. Select an existing text and click its words to edit them."); });
+            crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "then type in the box. Select an existing text and click its words to edit them."); });
     }
     pub(super) fn text_inspector(&mut self, ui: &mut egui::Ui, id: Id) {
         let Some(t0) = self.doc.as_ref().and_then(|d| d.ext.texts.get(&id)).cloned() else { return }; let mut t = t0.clone(); let mut done = false;

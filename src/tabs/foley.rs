@@ -143,7 +143,7 @@ impl Foley {
         ui.horizontal(|ui| { ui.label(egui::RichText::new(format!("Kept {:.2} s of {:.2} s", (s.len - s.trim[0] - s.trim[1]).max(0.0), s.len)).small().color(theme::BONE3));
             if (s.trim[0] > 0.0 || s.trim[1] > 0.0) && theme::quiet_button(ui, "Reset trim", "Keep the whole sound").clicked() { s.trim = [0.0, 0.0]; } });
         theme::section(ui, "Sound");
-        ui.horizontal(|ui| { lab(ui, "Gain"); ui.add_enabled(!s.normalise, theme::drag_value(&mut s.gain_db).range(-30.0..=24.0).speed(0.1).suffix(" dB")); ui.checkbox(&mut s.normalise, "Normalise").on_hover_text("Make the loudest peak just below full scale"); });
+        ui.horizontal(|ui| { lab(ui, "Gain"); ui.add_enabled(!s.normalise, theme::drag_value(&mut s.gain_db).range(-30.0..=24.0).speed(0.1).suffix(" dB")); crate::forge_ui::toggle(ui, &mut s.normalise, "Normalise", "Make the loudest peak just below full scale"); });
         ui.horizontal(|ui| { lab(ui, "Fade in"); ui.add(theme::drag_value(&mut s.fade[0]).range(0.0..=5.0).speed(0.005).suffix(" s")); ui.add_space(12.0); ui.label(egui::RichText::new("Fade out").color(theme::BONE2)); ui.add(theme::drag_value(&mut s.fade[1]).range(0.0..=5.0).speed(0.005).suffix(" s")); });
         theme::section(ui, "Organise");
         ui.horizontal(|ui| { lab(ui, "Kind"); egui::ComboBox::from_id_salt("foley_kind").width(120.0).selected_text(CATEGORIES[s.cat as usize % 9]).show_ui(ui, |ui| { for (i, c) in CATEGORIES.iter().enumerate() { ui.selectable_value(&mut s.cat, i as u8, *c); } }); });

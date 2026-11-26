@@ -223,7 +223,7 @@ impl Rig2d {
             Tool::Mask => { ui.horizontal_wrapped(|ui| {
                 ui.strong("Mask"); for (k, l) in [(MaskKind::Polygon, "Polygon"), (MaskKind::Freehand, "Freehand"), (MaskKind::Ellipse, "Ellipse"), (MaskKind::Brush, "Brush")] { ui.selectable_value(&mut self.ext_ui.mask_kind, k, l); }
                 ui.separator(); egui::ComboBox::from_id_salt("mask_op").selected_text(self.ext_ui.mask_op.label()).show_ui(ui, |ui| { for m in MaskMode::ALL { ui.selectable_value(&mut self.ext_ui.mask_op, m, m.label()); } });
-                ui.add(crate::theme::drag_value(&mut self.ext_ui.mask_feather).range(0.0..=300.0).prefix("feather ")); ui.checkbox(&mut self.ext_ui.mask_invert, "invert");
+                ui.add(crate::theme::drag_value(&mut self.ext_ui.mask_feather).range(0.0..=300.0).prefix("feather ")); crate::forge_ui::toggle(ui, &mut self.ext_ui.mask_invert, "invert", "");
                 if self.ext_ui.mask_kind == MaskKind::Brush { ui.add(crate::theme::drag_value(&mut self.ext_ui.brush_r).range(2.0..=400.0).prefix("brush radius ")); }
                 crate::forge_ui::toggle(ui, &mut self.ext_ui.follow_layer, "follow layer", "The mask moves with the selected layer; otherwise it stays fixed in the scene (groups always carry their masks)");
                 ui.weak(if self.ext_ui.mask_kind == MaskKind::Polygon { "click points, click the first one / double-click / Enter to close" } else { "drag in the view" });
@@ -231,7 +231,7 @@ impl Rig2d {
             Tool::Mesh => self.mesh_options(ui),
             Tool::Weights => self.weights_options(ui),
             Tool::Pivot => { ui.horizontal(|ui| { ui.strong("Pivot"); ui.separator();
-                match self.sel_node().filter(|i| self.doc.as_ref().is_some_and(|d| d.layer(*i).is_some())) { Some(id) => { ui.label("Snap to"); self.pivot_grid(ui, id); ui.weak("or click anywhere in the view. Tip: in the Select tool, Alt+drag the origin cross."); } None => { ui.weak("Select a layer, then click where it should rotate and scale from."); } } }); }
+                match self.sel_node().filter(|i| self.doc.as_ref().is_some_and(|d| d.layer(*i).is_some())) { Some(id) => { ui.label("Snap to"); self.pivot_grid(ui, id); crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "or click anywhere in the view. Tip: in the Select tool, Alt+drag the origin cross."); } None => { crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Select a layer, then click where it should rotate and scale from."); } } }); }
             Tool::Bone => { ui.horizontal(|ui| { ui.strong("Bone"); ui.separator(); ui.weak(if matches!(self.sel, Sel::Bone(_)) { "Drag to add a child of the selected bone; keep dragging for a chain. Esc ends the chain, Alt+drag draws an unparented bone." } else { "Drag to draw a root bone. The next bone auto-parents to it. Alt+drag draws unparented." }); }); }
             _ => {}
         }
@@ -261,7 +261,7 @@ impl Rig2d {
     fn liquid_inspector(&mut self, ui: &mut egui::Ui, id: Id) {
         let Some(mut lq) = self.doc.as_ref().and_then(|d| d.ext.liquids.get(&id)).cloned() else { return }; let before = lq.clone();
         let (mut done, mut moved) = (false, false);
-        ui.horizontal(|ui| { if ui.button("Edit path (L)").on_hover_text("Liquid tool: drag the path points in the view").clicked() { self.tool = Tool::Liquid; } if ui.checkbox(&mut self.ext_ui.liq_preview, "Preview").on_hover_text("Play the effect in Setup mode too (Animate / playback always shows it)").changed() { self.dirty = true; }
+        ui.horizontal(|ui| { if ui.button("Edit path (L)").on_hover_text("Liquid tool: drag the path points in the view").clicked() { self.tool = Tool::Liquid; } if crate::forge_ui::toggle(ui, &mut self.ext_ui.liq_preview, "Preview", "Play the effect in Setup mode too (Animate / playback always shows it)") { self.dirty = true; }
             if self.ext_ui.liq_preview { if ui.button(if self.ext_ui.liq_play { "Pause" } else { "Play" }).clicked() { self.ext_ui.liq_play = !self.ext_ui.liq_play; } } });
         if self.ext_ui.liq_preview { let r = ui.add(crate::theme::slider(&mut self.ext_ui.liq_t, 0.0..=liquid2::preview_len(&lq)).text("time s")); if r.changed() { self.ext_ui.liq_play = false; self.dirty = true; } }
         macro_rules! sl { ($f:expr, $r:expr, $t:expr) => {{ let r = ui.add(crate::theme::slider(&mut $f, $r).text($t)); moved |= r.changed(); done |= r.drag_stopped() || r.lost_focus(); }}; }
@@ -291,7 +291,7 @@ impl Rig2d {
         ui.horizontal(|ui| { let mut c = egui::Color32::from_rgb((f.tint[0] * 255.0) as u8, (f.tint[1] * 255.0) as u8, (f.tint[2] * 255.0) as u8); if ui.color_edit_button_srgba(&mut c).changed() { f.tint = [c.r() as f32 / 255.0, c.g() as f32 / 255.0, c.b() as f32 / 255.0]; done = true; } ui.label("tint"); });
         if f != before { if let Some(d) = self.doc.as_mut() { d.ext.fills.insert(id, f); } self.refill(id); }
         if done { self.commit(); }
-        ui.weak("Re-rendered on the GPU from the library texture; the result is saved with the layer.");
+        crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Re-rendered on the GPU from the library texture; the result is saved with the layer.");
     }
     pub(super) fn mask_section(&mut self, ui: &mut egui::Ui, id: Id, is_layer: bool) {
         let (n, clip) = { let d = self.doc.as_ref().unwrap(); (d.ext.masks_of(id).count(), d.layer(id).and_then(|l| l.clip)) };
@@ -311,17 +311,17 @@ impl Rig2d {
             if pick != cur { if let Some(l) = self.doc.as_mut().and_then(|d| d.layer_mut(id)) { l.clip = pick; } self.dirty = true; self.commit(); }
         }
         let list: Vec<MaskDef> = self.doc.as_ref().unwrap().ext.masks_of(id).cloned().collect();
-        if list.is_empty() { ui.label(egui::RichText::new("No masks. Masks are vector shapes that never change the pixels; a group's masks cut everything inside it.").small().color(theme::BONE3)); }
+        if list.is_empty() { crate::forge_ui::empty(ui, "plus", "No masks", "Masks are vector shapes that never change the pixels; a group's masks cut everything inside it."); }
         let nodes: Vec<(Id, String)> = { let d = self.doc.as_ref().unwrap(); d.nodes.iter().enumerate().filter(|(i, _)| d.is_live(*i)).map(|(i, n)| (i, n.name.clone())).collect() };
         let bones: Vec<(u32, String)> = self.doc.as_ref().unwrap().bones.iter().map(|b| (b.id, b.name.clone())).collect();
         let (mut del, mut changed, mut commit) = (None, false, false); let mut new_follow: Option<(u32, Follow)> = None;
         for mut m in list {
             let before = m.clone(); let sel = self.ext_ui.sel_mask == Some(m.id);
             crate::theme::group().fill(if sel { Color32::from_rgb(39, 31, 29) } else { Color32::TRANSPARENT }).show(ui, |ui| {
-                ui.horizontal(|ui| { if ui.checkbox(&mut m.enabled, "").changed() { commit = true; } if ui.selectable_label(sel, &m.name).clicked() { self.ext_ui.sel_mask = Some(m.id); } if crate::theme::icon_btn(ui, "close", "").on_hover_text("Delete this mask").clicked() { del = Some(m.id); } });
+                ui.horizontal(|ui| { if crate::forge_ui::toggle(ui, &mut m.enabled, "", "") { commit = true; } if ui.selectable_label(sel, &m.name).clicked() { self.ext_ui.sel_mask = Some(m.id); } if crate::theme::icon_btn(ui, "close", "").on_hover_text("Delete this mask").clicked() { del = Some(m.id); } });
                 ui.horizontal_wrapped(|ui| {
                     egui::ComboBox::from_id_salt(("mm", m.id)).selected_text(m.mode.label()).show_ui(ui, |ui| { for k in MaskMode::ALL { if ui.selectable_value(&mut m.mode, k, k.label()).changed() { commit = true; } } });
-                    if ui.checkbox(&mut m.invert, "invert").changed() { commit = true; }
+                    if crate::forge_ui::toggle(ui, &mut m.invert, "invert", "") { commit = true; }
                     let r = ui.add(crate::theme::drag_value(&mut m.feather).range(0.0..=400.0).prefix("feather ")); if r.drag_stopped() || r.lost_focus() { commit = true; }
                     if let Shape::Brush { radius, .. } = &mut m.shape { let r = ui.add(crate::theme::drag_value(radius).range(1.0..=500.0).prefix("radius ")); if r.drag_stopped() || r.lost_focus() { commit = true; } }
                 });

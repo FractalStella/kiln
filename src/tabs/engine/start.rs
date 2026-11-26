@@ -135,7 +135,7 @@ impl Engine {
             });
             ui.add_space(6.0);
             ui.label(RichText::new(format!("Creates {}", Path::new(&self.xf.x.wizard.folder).join(newgame::clean_name(&self.xf.x.wizard.name)).display())).size(11.5).color(theme::BONE3));
-            ui.checkbox(&mut self.xf.x.wizard.git, "Keep a history of changes (git)");
+            crate::forge_ui::toggle(ui, &mut self.xf.x.wizard.git, "Keep a history of changes (git)", "");
             if !self.xf.x.wizard.error.is_empty() {
                 ui.label(RichText::new(&self.xf.x.wizard.error).color(Color32::from_rgb(230, 110, 90)));
             }

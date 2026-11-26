@@ -169,7 +169,7 @@ fn add_new_action(st: &mut ProjSet) -> bool {
 fn input_ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
     info(ui, "An action is a name your game listens for, like jump. Give it keys, mouse buttons or pad buttons, then use it in scripts with Input.is_action_pressed(\"jump\"). Restart the engine after changing them.");
     if let Some(i) = st.listen { if let Some(k) = ui.input(|inp| inp.events.iter().find_map(|e| if let egui::Event::Key { key, pressed: true, .. } = e { super::view::godot_key_pub(*key) } else { None })) { if let Some(a) = st.actions.get_mut(i) { if !a.keys.contains(&k) { a.keys.push(k); } } let acts = st.actions.clone(); st.listen = None; st.edit(proj, |t| write_actions(t, &acts)); } }
-    theme::row(ui, |ui| { ui.add(egui::TextEdit::singleline(&mut st.afilter).hint_text("Filter actions").desired_width(160.0)); ui.checkbox(&mut st.builtin, "Show built-in ui_* actions"); });
+    theme::row(ui, |ui| { ui.add(egui::TextEdit::singleline(&mut st.afilter).hint_text("Filter actions").desired_width(160.0)); crate::forge_ui::toggle(ui, &mut st.builtin, "Show built-in ui_* actions", ""); });
     let f = st.afilter.trim().to_lowercase(); let mut del: Option<usize> = None; let mut changed = false;
     egui::ScrollArea::vertical().id_salt("ps_input").max_height((ui.available_height() - 80.0).max(120.0)).show(ui, |ui| {
         theme::grid("ps_input_grid").show(ui, |ui| {
@@ -228,7 +228,7 @@ fn autoload_ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
         for (i, (n, p, s)) in list.iter().enumerate() {
             name_cell(ui, n, theme::EMBER_HI);
             ui.add_sized([300.0, theme::ROW_H], egui::Label::new(RichText::new(p).size(11.5).color(theme::BONE2)).truncate());
-            let mut sg = *s; if ui.checkbox(&mut sg, "").changed() { new[i].2 = sg; dirty = true; }
+            let mut sg = *s; if crate::forge_ui::toggle(ui, &mut sg, "", "") { new[i].2 = sg; dirty = true; }
             if theme::sbtn(ui, "Change").clicked() { pick = Some(PickFor::AutoRow(i)); }
             if theme::sbtn_on(ui, i > 0, "Up").clicked() { new.swap(i, i - 1); dirty = true; }
             if theme::sbtn_on(ui, i + 1 < list.len(), "Down").clicked() { new.swap(i, i + 1); dirty = true; }
@@ -294,7 +294,7 @@ fn locale_ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
     if dirty { st.edit(proj, |t| write_list(t, TRANS_KEY, &l)); }
     theme::section(ui, "Pseudolocalization");
     let t = std::fs::read_to_string(proj.join("project.godot")).unwrap_or_default(); let key = "internationalization/pseudolocalization/use_pseudolocalization"; let mut on = pcfg::get(&t, key).as_deref() == Some("true");
-    if ui.checkbox(&mut on, "Use pseudolocalization").on_hover_text("Replaces letters with accented ones to reveal text that is not translated or does not fit").changed() { st.edit(proj, |t| if on { pcfg::set(t, key, "true") } else { pcfg::remove(t, key) }); }
+    if crate::forge_ui::toggle(ui, &mut on, "Use pseudolocalization", "Replaces letters with accented ones to reveal text that is not translated or does not fit") { st.edit(proj, |t| if on { pcfg::set(t, key, "true") } else { pcfg::remove(t, key) }); }
     info(ui, "More options (expansion ratio, prefix, suffix) are under General, Localization (Advanced).");
 }
 
@@ -305,7 +305,7 @@ fn plugins_ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
     for (i, p) in st.plugins.iter().enumerate() {
         crate::forge_ui::card(ui, "plug", if p.enabled { theme::MOSS } else { theme::BONE3 }, p.enabled, |ui| {
             theme::row(ui, |ui| {
-                let mut on = p.enabled; if ui.checkbox(&mut on, "").changed() { flip = Some(i); }
+                let mut on = p.enabled; if crate::forge_ui::toggle(ui, &mut on, "", "") { flip = Some(i); }
                 ui.label(RichText::new(&p.name).font(egui::FontId::new(13.5, theme::semibold())).color(theme::BONE));
                 if !p.version.is_empty() { crate::forge_ui::chip(ui, &p.version, crate::forge_ui::Tone::Plain); }
                 crate::forge_ui::tip(crate::forge_ui::chip(ui, if p.enabled { "On" } else { "Off" }, if p.enabled { crate::forge_ui::Tone::Moss } else { crate::forge_ui::Tone::Plain }), if p.enabled { "Switched on" } else { "Switched off" }, "Tick the box to change it. It is saved to project.godot.");

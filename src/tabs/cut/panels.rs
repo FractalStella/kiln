@@ -137,7 +137,7 @@ impl Cut {
                                 if let Some(k) = del { c.fx.remove(k); } if let Some(k) = up { c.fx.swap(k, k - 1); }
                                 ui.menu_button("+ Add effect", |ui| { for d in FX { if ui.button(d.name).on_hover_text(d.tip).clicked() { c.fx.push(Fx::new(d.id)); ui.close(); } } });
                                 theme::section(ui, "Transition in");
-                                let mut has = c.trans.is_some(); if ui.checkbox(&mut has, "Blend in from the clip before").changed() { c.trans = has.then(|| Trans { kind: "fade".into(), dur: 0.8f32.min(c.len * 0.5) }); }
+                                let mut has = c.trans.is_some(); if crate::forge_ui::toggle(ui, &mut has, "Blend in from the clip before", "") { c.trans = has.then(|| Trans { kind: "fade".into(), dur: 0.8f32.min(c.len * 0.5) }); }
                                 if let Some(t) = &mut c.trans { egui::ComboBox::from_id_salt("cut_tr").selected_text(trans_name(&t.kind)).show_ui(ui, |ui| { for (id, n) in TRANSITIONS { ui.selectable_value(&mut t.kind, id.to_string(), n); } }); num(ui, "Length", &mut t.dur, 0.1, 5.0, 0.02, " s"); }
                             }
                             2 => {
@@ -167,7 +167,7 @@ impl Cut {
                                 let mut del = None;
                                 for (k, mk) in c.masks.iter_mut().enumerate() { let on = self.mask_sel == Some(k);
                                     ui.horizontal(|ui| { if ui.selectable_label(on, format!("{} mask {}", SHAPES[mk.shape as usize % 3], k + 1)).clicked() { self.mask_sel = Some(k); self.tool = Tool::Mask; } ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| if crate::theme::icon_btn(ui, "close", "Remove").clicked() { del = Some(k); }); });
-                                    if on { num(ui, "Feather", &mut mk.feather, 0.0, 0.3, 0.001, ""); ui.checkbox(&mut mk.invert, "Invert (hide the inside)");
+                                    if on { num(ui, "Feather", &mut mk.feather, 0.0, 0.3, 0.001, ""); crate::forge_ui::toggle(ui, &mut mk.invert, "Invert (hide the inside)", "");
                                         ui.horizontal(|ui| { if ui.button("◆ Key shape here").on_hover_text("Animate the mask: keep its shape at the playhead").clicked() { let pts = mk.pts_at(local); if mk.keys.is_empty() { mk.keys.push(MaskKey { t: 0.0, pts: pts.clone() }); } if !mk.keys.iter().any(|q| (q.t - local).abs() <= snap) { mk.keys.push(MaskKey { t: local.max(0.0), pts }); mk.keys.sort_by(|a, b| a.t.total_cmp(&b.t)); } }
                                             if !mk.keys.is_empty() && ui.button("Clear keys").clicked() { mk.pts = mk.pts_at(local); mk.keys.clear(); } });
                                         if !mk.keys.is_empty() { ui.label(egui::RichText::new(format!("{} shape keyframes", mk.keys.len())).small().color(theme::GOLD)); } }
@@ -178,10 +178,10 @@ impl Cut {
                             _ => {
                                 theme::section(ui, "Timing"); num(ui, "Starts at", &mut c.start, 0.0, 36000.0, 0.05, " s"); let room = if m.still { 3600.0 } else { m.dur };
                                 if !m.still { num(ui, "Begins in the file at", &mut c.off, 0.0, (room - 0.1).max(0.0), 0.05, " s"); } let maxl = if m.still { 3600.0 } else { ((room - c.off) / c.speed()).max(0.1) }; num(ui, "Length", &mut c.len, 0.1, maxl, 0.05, " s");
-                                if !m.still { theme::section(ui, "Speed"); ui.horizontal(|ui| { for (v, l) in [(0.25, "¼x"), (0.5, "½x"), (1.0, "1x"), (2.0, "2x"), (4.0, "4x")] { if ui.selectable_label((c.speed - v).abs() < 0.001, l).clicked() { c.speed = v; } } }); num(ui, "Speed", &mut c.speed, 0.1, 16.0, 0.01, "x"); ui.checkbox(&mut c.reverse, "Play backwards"); }
+                                if !m.still { theme::section(ui, "Speed"); ui.horizontal(|ui| { for (v, l) in [(0.25, "¼x"), (0.5, "½x"), (1.0, "1x"), (2.0, "2x"), (4.0, "4x")] { if ui.selectable_label((c.speed - v).abs() < 0.001, l).clicked() { c.speed = v; } } }); num(ui, "Speed", &mut c.speed, 0.1, 16.0, 0.01, "x"); crate::forge_ui::toggle(ui, &mut c.reverse, "Play backwards", ""); }
                                 theme::section(ui, "Look and sound"); num(ui, "Fade in", &mut c.fin, 0.0, 10.0, 0.02, " s"); num(ui, "Fade out", &mut c.fout, 0.0, 10.0, 0.02, " s");
                                 if video { num(ui, "Opacity", &mut c.opacity, 0.0, 1.0, 0.005, ""); egui::ComboBox::from_id_salt("cut_layer").selected_text(format!("Track V{}", c.layer + 1)).show_ui(ui, |ui| { for l in 0..6u8 { ui.selectable_value(&mut c.layer, l, format!("V{}", l + 1)); } }); }
-                                if m.audio { num(ui, "Volume", &mut c.vol, 0.0, 4.0, 0.01, "x"); ui.checkbox(&mut c.mute, "Mute its sound"); }
+                                if m.audio { num(ui, "Volume", &mut c.vol, 0.0, 4.0, 0.01, "x"); crate::forge_ui::toggle(ui, &mut c.mute, "Mute its sound", ""); }
                             }
                         }
                     });

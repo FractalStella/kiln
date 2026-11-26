@@ -147,7 +147,7 @@ impl Brushes {
             let b = &mut self.set[self.info.cur]; let v = &mut b.vals;
             match s.k {
                 K::N(lo, hi, _, unit) => { let mut x = v.num(s.id); let mut sl = theme::slider(&mut x, lo..=hi).suffix(if unit.is_empty() { String::new() } else { format!(" {unit}") }); if hi - lo > 300.0 { sl = sl.logarithmic(lo >= 0.0); } if ui.add(sl).changed() { v.set(s.id, x); } }
-                K::B(_) => { let mut x = v.on(s.id); if ui.checkbox(&mut x, "").changed() { v.set(s.id, x as u8 as f32); } }
+                K::B(_) => { let mut x = v.on(s.id); if crate::forge_ui::toggle(ui, &mut x, "", "") { v.set(s.id, x as u8 as f32); } }
                 K::C(opts, _) => { let mut x = v.pick(s.id).min(opts.len() - 1); egui::ComboBox::from_id_salt(s.id).width(150.0).selected_text(opts[x]).show_ui(ui, |ui| { for (i, o) in opts.iter().enumerate() { ui.selectable_value(&mut x, i, *o); } }); if x != v.pick(s.id) { v.set(s.id, x as f32); } }
                 K::D(..) => {}
                 K::Img(slot) => {

@@ -35,7 +35,7 @@ impl Rig2d {
             for m in [Mode::Pour, Mode::Jet] { if ui.selectable_label(lq.v2.mode == m, m.label()).on_hover_text(if m == Mode::Pour { "A ribbon along the path that sags and drips" } else { "A stream shot from the first path point (source) to the last (target), with impact splash" }).clicked() { lq.v2.mode = m; moved = true; done = true; } }
             egui::ComboBox::from_id_salt("liq_preset").selected_text("preset…").show_ui(ui, |ui| { for n in liquid2::PRESETS { if ui.selectable_label(false, n).clicked() { liquid2::apply_preset(&mut lq, n); moved = true; done = true; } } });
         });
-        if lq.v2.mode == Mode::Jet { ui.weak("Drag the source (green) and target (red) handles on the canvas. Time scrubber: tick Preview below."); }
+        if lq.v2.mode == Mode::Jet { crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Drag the source (green) and target (red) handles on the canvas. Time scrubber: tick Preview below."); }
         ui.horizontal(|ui| {
             ui.label("Style");
             let cur = lq.v2.look.style; let col = lq.color;
@@ -124,7 +124,7 @@ impl Rig2d {
             }
             ui.separator(); ui.label(egui::RichText::new("Glow").strong());
             { let k = &mut lq.v2.look;
-              let r = ui.checkbox(&mut k.glow_follow, "glow follows liquid color"); if r.changed() { moved = true; done = true; }
+              let r = crate::forge_ui::toggle_resp(ui, &mut k.glow_follow, "glow follows liquid color", ""); if r.changed() { moved = true; done = true; }
               ui.add_enabled_ui(!k.glow_follow, |ui| { if col3(ui, &mut k.glow_col, "glow color") { moved = true; done = true; } });
               sl!(ui, k.glow, 0.0..=3.0, "glow strength"); sl!(ui, k.glow_radius, 2.0..=150.0, "glow radius px"); sl!(ui, k.glow_falloff, 0.1..=4.0, "glow falloff (higher = tighter)");
               ui.horizontal(|ui| { ui.label("glow blend"); for (b, n) in [(GlowBlend::Add, "additive"), (GlowBlend::Screen, "screen")] { if ui.selectable_label(k.glow_blend == b, n).clicked() { k.glow_blend = b; moved = true; done = true; } } });

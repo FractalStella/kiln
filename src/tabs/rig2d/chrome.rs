@@ -103,9 +103,9 @@ impl Rig2d {
                     crate::forge_ui::toggle(ui, &mut self.qa.ik, "IK drag", "Animate mode: dragging a bone bends its chain so the bone's tip follows the mouse (like Moho's bone tool / Spine IK). Alt+drag still moves a bone");
                     ui.add_enabled(self.qa.ik, egui::Checkbox::new(&mut self.qa.ik_full, "Whole chain")).on_hover_text("Off: the bone and its parent bend (arms, legs). On: every bone up to the root follows. A locked bone stops the chain");
                     ui.separator(); ui.label(RichText::new("Preview").small().color(theme::BONE3));
-                    if ui.checkbox(&mut self.fx_on, "Effects").on_hover_text("Layer effects and effect layers while playing or in Animate mode").changed() { self.dirty = true; }
-                    if ui.checkbox(&mut self.x.phys_on, "Bone physics").on_hover_text("Jiggle, gravity and wind in the preview. Exports always bake it in.").changed() { self.dirty = true; }
-                    if ui.checkbox(&mut self.onion, "Onion skin").on_hover_text("Ghost the previous (red) and next (blue) frames while posing in Animate mode").changed() { self.dirty = true; }
+                    if crate::forge_ui::toggle(ui, &mut self.fx_on, "Effects", "Layer effects and effect layers while playing or in Animate mode") { self.dirty = true; }
+                    if crate::forge_ui::toggle(ui, &mut self.x.phys_on, "Bone physics", "Jiggle, gravity and wind in the preview. Exports always bake it in.") { self.dirty = true; }
+                    if crate::forge_ui::toggle(ui, &mut self.onion, "Onion skin", "Ghost the previous (red) and next (blue) frames while posing in Animate mode") { self.dirty = true; }
                     if self.onion { ui.horizontal(|ui| {
                         if ui.add(crate::theme::drag_value(&mut self.onion_n).range(1..=4).prefix("±").suffix(" frames")).on_hover_text("How many frames to ghost on each side").changed() { self.dirty = true; }
                         if ui.add(crate::theme::slider(&mut self.onion_a, 0.1..=0.8).show_value(false)).on_hover_text("Ghost opacity").changed() { self.dirty = true; } }); }
@@ -124,7 +124,7 @@ impl Rig2d {
                 if itb(ui, compact, "open", "Open", false, "Open a layered file (.psd, .clip) or a PNG / JPG (Ctrl+O). You can also drop a file on the window.").clicked() { self.open_dialog(ui.ctx()); }
                 if !simple { let r = theme::tool_button(ui, "import", false, "Import options", "", "What to bring in the next time you open a file (masks, clipping groups, hidden layers, the paper layer), and the live source file the rig follows.");
                 egui::Popup::menu(&r).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| {
-                    ui.label(RichText::new("Applies the next time you open a file").small().color(theme::BONE3));
+                    crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Applies the next time you open a file");
                     crate::forge_ui::toggle(ui, &mut self.opts.masks, "Layer masks", "Apply the file's layer masks to the imported layers");
                     crate::forge_ui::toggle(ui, &mut self.opts.clip, "Clipping groups", "Keep clipping relationships (a layer drawn only where the one below is opaque)");
                     crate::forge_ui::toggle(ui, &mut self.opts.hidden, "Hidden layers", "Also import layers that are switched off in the file");
@@ -181,7 +181,7 @@ impl Rig2d {
                 else {
                     ui.horizontal(|ui| {
                         if ui.add(egui::Button::new(RichText::new("Open file…").strong().color(Color32::WHITE)).fill(theme::EMBER_DIM).stroke(Stroke::new(1.0, theme::EMBER)).min_size(vec2(130.0, 30.0))).on_hover_text("Choose a .psd, .clip, .png or .jpg (Ctrl+O)").clicked() { self.open_dialog(ui.ctx()); }
-                        ui.label(RichText::new("or drop a PSD, CLIP or PNG anywhere on this window").color(theme::BONE2));
+                        crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "or drop a PSD, CLIP or PNG anywhere on this window");
                     });
                 }
                 ui.add_space(12.0); ui.label(RichText::new("First steps").size(10.0).extra_letter_spacing(1.4).color(theme::BONE3));
@@ -192,7 +192,7 @@ impl Rig2d {
                     ui.horizontal_top(|ui| { ui.label(RichText::new(n).font(FontId::new(14.0, theme::semibold())).color(theme::EMBER_HI)); chrome_glyph(ui, g); ui.vertical(|ui| { ui.label(RichText::new(head).strong().color(theme::BONE)); ui.label(RichText::new(body).small().color(theme::BONE2)); }); });
                     ui.add_space(3.0);
                 }
-                ui.add_space(6.0); ui.label(RichText::new("Selecting: click, Shift/Ctrl+click for several, drag a box. Lock layers with the padlock; Del deletes.").small().color(theme::BONE3));
+                ui.add_space(6.0); crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Selecting: click, Shift/Ctrl+click for several, drag a box. Lock layers with the padlock; Del deletes.");
             });
         });
     }

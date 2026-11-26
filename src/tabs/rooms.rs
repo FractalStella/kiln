@@ -291,7 +291,7 @@ impl Rooms {
         }).collect();
     }
     fn catalogue(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
-        ui.label(egui::RichText::new("Click to add, or drag onto the plan or the 3D view").small().color(theme::BONE3));
+        crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Click to add, or drag onto the plan or the 3D view");
         let mut shelf = ""; let gap = 6.0; let tw = ((ui.available_width() - gap) / 2.0).floor(); let th = (tw * 0.75).round();
         let mut k = 0usize;
         while k < KINDS.len() {
@@ -315,7 +315,7 @@ impl Rooms {
                 if roots.is_empty() { ui.label(egui::RichText::new("The Model tab is empty").small().color(theme::BONE3)); }
                 else { let mut pick = None; if ui.small_button("Everything as one").clicked() { pick = Some(None); } for (id, n) in &roots { if ui.small_button(n).clicked() { pick = Some(Some((*id, n.clone()))); } }
                     if let Some(pk) = pick { let m = match &pk { None => mesh_from_scene(&sc, &cx.shared, None, "Model scene"), Some((id, n)) => mesh_from_scene(&sc, &cx.shared, Some(&[*id]), n) }; drop(sc); self.add_mesh(m); self.from_model = false; } } } }
-        if self.meshes.is_empty() && !self.from_model { ui.label(egui::RichText::new("Furniture of your own, from a file or from Model, shows up here").small().color(theme::BONE3)); }
+        if self.meshes.is_empty() && !self.from_model { crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Furniture of your own, from a file or from Model, shows up here"); }
         for i in 0..self.meshes.len() { let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 24.0), egui::Sense::click_and_drag()); let hot = resp.hovered() || self.carry_mesh == Some(i);
             if hot { ui.painter().rect_filled(r, 5.0, theme::INK2); } let c = self.meshes[i].cols.first().copied().unwrap_or([200, 200, 200]); ui.painter().rect_filled(Rect::from_center_size(pos2(r.left() + 12.0, r.center().y), vec2(12.0, 12.0)), 3.0, Color32::from_rgb(c[0], c[1], c[2]));
             ui.painter().text(pos2(r.left() + 26.0, r.center().y), egui::Align2::LEFT_CENTER, &self.meshes[i].name, egui::FontId::proportional(13.0), theme::BONE);
@@ -341,11 +341,11 @@ impl Rooms {
                 theme::section(ui, "Look");
                 if it.mesh.is_some() { row(ui, "Tint", |ui| { ui.color_edit_button_srgb(&mut it.color).on_hover_text("White keeps the mesh's own colours"); }); }
                 else { row(ui, "Colours", |ui| { ui.color_edit_button_srgb(&mut it.color).on_hover_text("Main colour"); ui.color_edit_button_srgb(&mut it.color2).on_hover_text("Second colour"); }); }
-                if it.mesh.is_none() && matches!(it.kind, 17 | 18) { ui.checkbox(&mut it.on, "Light on"); }
+                if it.mesh.is_none() && matches!(it.kind, 17 | 18) { crate::forge_ui::toggle(ui, &mut it.on, "Light on", ""); }
                 ui.add_space(12.0); if theme::quiet_button(ui, "‹  Room settings", "Size, floor and walls of the room (Esc, or click empty floor)").clicked() { self.sel = None; }
                 self.todo.extend(todo); }
             None => { ui.label(egui::RichText::new("Room").size(15.0).strong().color(theme::BONE));
-                ui.label(egui::RichText::new("Click a piece on the plan or in the 3D view to edit it").small().color(theme::BONE3));
+                crate::forge_ui::empty(ui, "select", "Nothing selected", "Click a piece on the plan or in the 3D view to edit it.");
                 let d = &mut self.doc;
                 theme::section(ui, "Size");
                 row(ui, "Floor", |ui| { ui.add(theme::drag_value(&mut d.w).range(2.0..=12.0).speed(0.02).suffix(" m")).on_hover_text("Width"); ui.label(egui::RichText::new("x").color(theme::BONE3)); ui.add(theme::drag_value(&mut d.d).range(2.0..=12.0).speed(0.02).suffix(" m")).on_hover_text("Depth"); });
@@ -414,7 +414,7 @@ impl Tab for Rooms {
             egui::Popup::menu(&r).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| { ui.set_min_width(300.0);
                 theme::section(ui, "Render the background");
                 ui.label(egui::RichText::new("Size").color(theme::BONE2)); theme::segmented(ui, &mut size, &[(0u8, "1280 x 720", "HD"), (1, "1920 x 1080", "Full HD"), (2, "2560 x 1440", "QHD")]);
-                ui.add_space(6.0); ui.checkbox(&mut guides_file, "Also save the perspective guides").on_hover_text("Writes NAME_guides.png next to it, a see-through layer for your painting program");
+                ui.add_space(6.0); crate::forge_ui::toggle(ui, &mut guides_file, "Also save the perspective guides", "Writes NAME_guides.png next to it, a see-through layer for your painting program");
                 ui.label(egui::RichText::new(&look).small().color(theme::BONE3));
                 ui.add_space(8.0); if theme::primary_button(ui, "export", "Save PNG…", "Choose where to save it").clicked() { todo.push("render"); ui.close(); } });
             theme::more_menu(ui, "More", |ui| { if ui.button(egui::RichText::new("Empty the room").color(theme::DANGER)).on_hover_text("Take every piece out (Ctrl+Z brings them back)").clicked() { todo.push("empty"); ui.close(); } });

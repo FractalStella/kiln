@@ -59,7 +59,7 @@ impl Rig2d {
         let Some(d) = &self.doc else { return }; if id >= d.nodes.len() || !d.is_switch(id) || d.ext.scene.cameras.contains_key(&id) { return; }
         if !chrome::sec(ui, "swapset", "Swap set", true) { return; }
         let (states, names): (Vec<Id>, Vec<String>) = { let d = self.doc.as_ref().unwrap(); let s = &d.ext.rigx.switches[&id]; (s.states.clone(), s.states.iter().map(|n| d.nodes.get(*n).map_or("?".into(), |x| x.name.clone())).collect()) };
-        if states.is_empty() { ui.weak("No options yet: drag layers onto this set in the layer list (or right-click > Move to group)."); }
+        if states.is_empty() { crate::forge_ui::empty(ui, "plus", "No options yet", "drag layers onto this set in the layer list (or right-click > Move to group)."); }
         let cur = self.switch_now(id); let mut pick: Option<usize> = None;
         egui::ComboBox::from_id_salt(("swopt", id)).selected_text(names.get(cur).cloned().unwrap_or_else(|| "(none)".into())).show_ui(ui, |ui| { for (i, n) in names.iter().enumerate() { if ui.selectable_label(i == cur, format!("{}  {n}", i + 1)).clicked() { pick = Some(i); } } });
         ui.horizontal_wrapped(|ui| { for (i, sid) in states.iter().enumerate() {
@@ -81,7 +81,7 @@ impl Rig2d {
             if ui.small_button("Bind options to bones").on_hover_text("Skin every option layer to the same bones (the ones ticked in a layer's Rig section, else all) so the set follows the skeleton whichever option is shown").clicked() { self.bind_switch_options(id); }
             if ui.small_button("To group").on_hover_text("Back to a plain group (shows every child)").clicked() { if let Some(d) = self.doc.as_mut() { d.unmake_switch(id); } bump_rev(); self.dirty = true; self.refresh_pose(); self.commit(); }
         });
-        ui.label(egui::RichText::new("Keys 1-9 pick an option (Animate: records a step key).").small().color(theme::BONE3));
+        crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Keys 1-9 pick an option (Animate: records a step key).");
     }
     fn bind_switch_options(&mut self, sw: Id) {
         let set: Vec<u32> = match &self.doc { Some(d) => d.bones.iter().map(|b| b.id).filter(|b| self.bind_set.is_empty() || self.bind_set.contains(b)).collect(), None => return };

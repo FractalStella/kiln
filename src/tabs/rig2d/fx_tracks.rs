@@ -96,7 +96,7 @@ pub fn dope_interact(app: &mut Rig2d, ui: &egui::Ui, resp: &egui::Response, keys
 pub fn toolbar(app: &mut Rig2d, ui: &mut egui::Ui) {
     let Some(id) = sel_node(app) else { return }; if stack_of(app, id).is_none() { return; }
     let mut cv = CURVES.with(|c| c.get());
-    if ui.checkbox(&mut cv, "Effect curves").on_hover_text("Curves view shows the keyed effect parameters (normalised to each slider's range) instead of bone / layer channels").changed() { CURVES.with(|c| c.set(cv)); }
+    if crate::forge_ui::toggle(ui, &mut cv, "Effect curves", "Curves view shows the keyed effect parameters (normalised to each slider's range) instead of bone / layer channels") { CURVES.with(|c| c.set(cv)); }
     let sel = FSEL.with(|s| s.borrow().clone());
     if !sel.is_empty() {
         ui.label(egui::RichText::new(format!("{} effect keys", sel.len())).color(theme::EMBER_HI));

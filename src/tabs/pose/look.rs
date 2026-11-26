@@ -108,7 +108,7 @@ pub fn ui(ui: &mut egui::Ui, p: &mut Prop, todo: &mut Vec<&'static str>) {
     ui.horizontal(|ui| { ui.add_sized([62.0, 20.0], egui::Label::new(egui::RichText::new("Skin tone").color(theme::BONE2))); ui.color_edit_button_srgb(&mut p.color); for (n, c) in [("Fair", [240u8, 212, 190]), ("Tan", [214, 168, 130]), ("Brown", [160, 110, 80]), ("Deep", [98, 64, 48])] { if ui.small_button(n).clicked() { p.color = c; } } });
     theme::section(ui, "Hair and eyes");
     let l = &mut p.look; let mut hc = l.hair; pick(ui, "look_hair", "Hair", &HAIR, &mut l.hair_style, Some(&mut hc)); l.hair = hc;
-    ui.horizontal(|ui| { ui.add_sized([62.0, 20.0], egui::Label::new(egui::RichText::new("Eyes").color(theme::BONE2))); ui.checkbox(&mut l.eyes_on, "draw eyes").on_hover_text("Adds eyeballs: leave off if the body already has eyes"); ui.color_edit_button_srgb(&mut l.eyes); });
+    ui.horizontal(|ui| { ui.add_sized([62.0, 20.0], egui::Label::new(egui::RichText::new("Eyes").color(theme::BONE2))); crate::forge_ui::toggle(ui, &mut l.eyes_on, "draw eyes", "Adds eyeballs: leave off if the body already has eyes"); ui.color_edit_button_srgb(&mut l.eyes); });
     theme::section(ui, "Clothes");
     let (mut a, mut b, mut c) = (l.top_col, l.bottom_col, l.shoes_col); pick(ui, "look_top", "Top", &TOPS, &mut l.top, Some(&mut a)); pick(ui, "look_bot", "Bottom", &BOTTOMS, &mut l.bottom, Some(&mut b)); pick(ui, "look_shoes", "Shoes", &SHOES, &mut l.shoes, Some(&mut c)); l.top_col = a; l.bottom_col = b; l.shoes_col = c;
     ui.add_space(4.0); ui.horizontal(|ui| { if ui.button("Random look").clicked() { todo.push("look_random"); } if ui.button("Clear look").clicked() { p.look = Look::default(); } });

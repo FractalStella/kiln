@@ -248,7 +248,7 @@ impl Library {
                 ui.separator();
                 if ui.button("Import a folder (with sub-folders)…").on_hover_text("Imports every supported file (images, audio, models, shaders, dialogues) in the folder and its sub-folders").clicked() { acts.push("import_dir"); ui.close(); }
                 if ui.button("Export the whole project…").clicked() { acts.push("exp_all"); ui.close(); }
-                ui.separator(); ui.checkbox(&mut animate, "Live animated thumbnails");
+                ui.separator(); crate::forge_ui::toggle(ui, &mut animate, "Live animated thumbnails", "");
                 ui.separator(); ui.menu_button("Make something new", |ui| { for (l, t) in [("Tile", "patterns"), ("Noise", "generate"), ("Pixels", "paint"), ("Model", "model"), ("Shader", "shaders"), ("Tracker", "music"), ("DAW", "daw"), ("Record voice", "studio")] { if ui.button(l).clicked() { nav(t); ui.close(); } } });
             });
             if crate::theme::quiet_button(ui, "Import…", "Add images, sounds, models, shaders or dialogues (or drop files on the window)").clicked() { acts.push("import"); }
@@ -368,7 +368,7 @@ impl Library {
         if kind != "none" && kind != "flipbook" { ui.horizontal_wrapped(|ui| { ui.label("speed"); changed |= ui.add(crate::theme::slider(&mut q.speed, 0.1..=4.0)).changed(); }); }
         if matches!(kind.as_str(), "water" | "pulse" | "flicker" | "blink" | "breathe") { ui.horizontal_wrapped(|ui| { ui.label("strength"); changed |= ui.add(crate::theme::slider(&mut q.strength, 0.05..=1.0)).changed(); }); }
         if kind == "scroll" { ui.horizontal_wrapped(|ui| { ui.label("direction x"); changed |= ui.add(crate::theme::drag_value(&mut q.dir_x).range(-1..=1)).changed(); ui.label("y"); changed |= ui.add(crate::theme::drag_value(&mut q.dir_y).range(-1..=1)).changed(); }); }
-        if kind == "spin" { let mut rev = q.spin < 0.0; if ui.checkbox(&mut rev, "counter-clockwise").changed() { q.spin = if rev { -1.0 } else { 1.0 }; changed = true; } }
+        if kind == "spin" { let mut rev = q.spin < 0.0; if crate::forge_ui::toggle(ui, &mut rev, "counter-clockwise", "") { q.spin = if rev { -1.0 } else { 1.0 }; changed = true; } }
         if kind == "flipbook" { ui.horizontal_wrapped(|ui| { ui.label("columns"); changed |= ui.add(crate::theme::drag_value(&mut q.cols).range(1..=16)).changed(); ui.label("rows"); changed |= ui.add(crate::theme::drag_value(&mut q.rows).range(1..=16)).changed(); });
             ui.horizontal_wrapped(|ui| { ui.label("fps"); changed |= ui.add(crate::theme::slider(&mut q.fps, 1.0..=30.0)).changed(); }); }
         if changed { let qq = if self.quick.kind == "none" { None } else { Some(self.quick.clone()) }; if let Some(g) = qq.as_ref().and_then(anim::build_quick) { self.anims.insert(id, Arc::new(g)); } else { self.anims.remove(&id); } self.acts.push(Act::Quick(vec![id], qq)); }
@@ -398,10 +398,10 @@ impl Library {
             ui.horizontal_wrapped(|ui| { for (l, p, tip) in &pre { let b = ui.button(l.as_str()); let b = if tip.is_empty() { b } else { b.on_hover_text(*tip) };
                 if b.clicked() { let keep = o.clone(); *o = p.clone(); o.fps = keep.fps; o.grid = keep.grid; o.frame_px = keep.frame_px; o.seconds = keep.seconds; o.res = keep.res; } } });
             egui::CollapsingHeader::new("Exactly what to write").default_open(one.is_none()).show(ui, |ui| {
-                crate::forge_ui::toggle(ui, &mut o.png, "Textures as PNG", ""); ui.checkbox(&mut o.materials, "Godot materials (.tres) for textures / models that use them");
-                ui.checkbox(&mut o.anim_shader, if unity { "Animated textures: .shader" } else { "Animated textures: .gdshader" }); ui.checkbox(&mut o.sheet, "Animated textures: baked sprite sheet"); ui.checkbox(&mut o.frames, "Animated textures: PNG frame sequence");
-                crate::forge_ui::toggle(ui, &mut o.gif, "Animated textures: GIF (transparent)", ""); ui.checkbox(&mut o.apng, "Animated textures: APNG (lossless, alpha)"); ui.checkbox(&mut o.mp4, "Animated textures: MP4 video"); ui.checkbox(&mut o.webm, "Animated textures: WebM video (alpha)");
-                if matches!(req.scope, Scope::All) { ui.checkbox(&mut o.level, "Build scene as a level folder (glb + environment + tscn)"); }
+                crate::forge_ui::toggle(ui, &mut o.png, "Textures as PNG", ""); crate::forge_ui::toggle(ui, &mut o.materials, "Godot materials (.tres) for textures / models that use them", "");
+                ui.checkbox(&mut o.anim_shader, if unity { "Animated textures: .shader" } else { "Animated textures: .gdshader" }); crate::forge_ui::toggle(ui, &mut o.sheet, "Animated textures: baked sprite sheet", ""); crate::forge_ui::toggle(ui, &mut o.frames, "Animated textures: PNG frame sequence", "");
+                crate::forge_ui::toggle(ui, &mut o.gif, "Animated textures: GIF (transparent)", ""); crate::forge_ui::toggle(ui, &mut o.apng, "Animated textures: APNG (lossless, alpha)", ""); crate::forge_ui::toggle(ui, &mut o.mp4, "Animated textures: MP4 video", ""); crate::forge_ui::toggle(ui, &mut o.webm, "Animated textures: WebM video (alpha)", "");
+                if matches!(req.scope, Scope::All) { crate::forge_ui::toggle(ui, &mut o.level, "Build scene as a level folder (glb + environment + tscn)", ""); }
             });
             if o.gif || o.apng || o.mp4 || o.webm { ui.horizontal(|ui| { ui.label("GIF / APNG / video fps"); ui.add(crate::theme::drag_value(&mut o.fps).range(1.0..=60.0)); }); }
             if o.sheet || o.frames || o.gif || o.apng || o.mp4 || o.webm { ui.horizontal(|ui| { if o.sheet || o.frames { ui.label("frames"); egui::ComboBox::from_id_salt("lib_grid").selected_text(format!("{0} x {0} = {1}", o.grid, o.grid * o.grid)).show_ui(ui, |ui| { for g in [2u32, 3, 4, 6, 8] { ui.selectable_value(&mut o.grid, g, format!("{g} x {g} = {}", g * g)); } }); }

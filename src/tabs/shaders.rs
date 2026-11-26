@@ -196,7 +196,7 @@ fn card(ui: &mut egui::Ui, ef: &Effect, d: &mut ShaderDef) {
     let st = egui::collapsing_header::CollapsingState::load_with_default_open(ui.ctx(), id, o.on);
     let mut toggled = false;
     st.show_header(ui, |ui| {
-        if !ef.always && ui.checkbox(&mut on, "").changed() { toggled = true; }
+        if !ef.always && crate::forge_ui::toggle(ui, &mut on, "", "") { toggled = true; }
         ui.label(RichText::new(ef.label).strong());
     }).body(|ui| {
         if !ef.desc.is_empty() { ui.weak(ef.desc); }
@@ -209,7 +209,7 @@ fn card(ui: &mut egui::Ui, ef: &Effect, d: &mut ShaderDef) {
                 match q.kind {
                     Kind::Float { min, max, step } => { let mut x = v.as_f64().unwrap_or(0.0); if ui.add(crate::theme::slider(&mut x, min..=max).step_by(step).max_decimals(3)).changed() { d.set(ef.key, q.key, json!(x)); } }
                     Kind::Int { min, max } => { let mut x = v.as_f64().unwrap_or(0.0).round() as i32; if ui.add(crate::theme::drag_value(&mut x).range(min..=max).speed(0.5)).changed() { d.set(ef.key, q.key, json!(x)); } }
-                    Kind::Bool => { let mut x = o.b(q.key); if ui.checkbox(&mut x, "").changed() { d.set(ef.key, q.key, json!(x)); } }
+                    Kind::Bool => { let mut x = o.b(q.key); if crate::forge_ui::toggle(ui, &mut x, "", "") { d.set(ef.key, q.key, json!(x)); } }
                     Kind::Color => { let c = hex_rgb(v.as_str().unwrap_or("")); let mut a = [(c[0] * 255.0).round() as u8, (c[1] * 255.0).round() as u8, (c[2] * 255.0).round() as u8];
                         if ui.color_edit_button_srgb(&mut a).changed() { d.set(ef.key, q.key, json!(rgb_hex(a))); } }
                     Kind::Choice(opts) => { let mut cur = o.s(q.key).to_string(); let before = cur.clone();

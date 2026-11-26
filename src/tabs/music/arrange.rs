@@ -9,7 +9,7 @@ pub struct ArrUi {
     ppb: f32, sx: f32, sy: f32, lane_h: f32, snap: f32, sel: Option<(usize, usize)>, pub(super) track: usize, drag: Option<ADrag>, region: Option<(usize, f32, f32)>,
     peaks: HashMap<u32, (Edit, Arc<Vec<(f32, f32)>>, f32, usize)>, pub(super) rec: Option<(Recorder, usize, f32, u64)>, q: String, folder: Option<String>,
 }
-impl Default for ArrUi { fn default() -> Self { ArrUi { ppb: 28.0, sx: 0.0, sy: 0.0, lane_h: 58.0, snap: 1.0, sel: None, track: 0, drag: None, region: None, peaks: HashMap::new(), rec: None, q: String::new(), folder: None } } }
+impl Default for ArrUi { fn default() -> Self { ArrUi { ppb: 28.0, sx: 0.0, sy: 0.0, lane_h: 62.0, snap: 1.0, sel: None, track: 0, drag: None, region: None, peaks: HashMap::new(), rec: None, q: String::new(), folder: None } } }
 const HEAD_W: f32 = 196.0; const RULER_H: f32 = 22.0; const PBLK: usize = 256;
 
 fn snapv(b: f32, s: f32) -> f32 { if s > 0.0 { (b / s).round() * s } else { b } }
@@ -95,7 +95,7 @@ impl Music {
     }
 
     pub(super) fn sound_browser(&mut self, ui: &mut egui::Ui, si: usize) {
-        ui.label(egui::RichText::new("Drag a sound onto an audio track. Double-click places it at the cursor.").small().weak());
+        crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Drag a sound onto an audio track. Double-click places it at the cursor.");
         ui.add(egui::TextEdit::singleline(&mut self.arr.q).hint_text("search").desired_width(f32::INFINITY));
         let folders = bank::bank().folders();
         egui::ComboBox::from_id_salt("arr_fold").width(ui.available_width() - 8.0).selected_text(self.arr.folder.clone().unwrap_or_else(|| "All folders".into())).show_ui(ui, |ui| {
@@ -106,7 +106,7 @@ impl Music {
             for (id, name, origin) in &list { let r = ui.dnd_drag_source(egui::Id::unique(("arr_dnd", *id)), *id, |ui| { ui.horizontal_wrapped(|ui| { let (rc, _) = ui.allocate_exact_size(vec2(8.0, 8.0), Sense::hover()); ui.painter().rect_filled(rc, 2.0, crate::sfx::ui::sound_color(*id)); ui.label(name); }); }).response;
                 let r = r.on_hover_text(format!("{name}{}", if origin.is_empty() { String::new() } else { format!("\nfrom {origin}") })); if r.double_clicked() { place = Some(*id); }
                 if ui.input(|i| i.pointer.any_released()) && r.hovered() && !r.dragged() { } }
-            if list.is_empty() { ui.weak("Empty: record in Record, add sounds in Foley, or bounce a song (song ▾ menu)."); }
+            if list.is_empty() { crate::forge_ui::empty(ui, "plus", "Nothing here yet", "record in Record, add sounds in Foley, or bounce a song (song ▾ menu)."); }
         });
         let _ = si; if let Some(id) = place { self.place_clips(&[id]); }
     }
@@ -159,8 +159,8 @@ impl Music {
         for (ti, _t) in tracks.iter().enumerate() {
             let y0 = lanes.top() + ti as f32 * self.arr.lane_h - self.arr.sy; if y0 + self.arr.lane_h < lanes.top() || y0 > lanes.bottom() { continue; }
             let hr = Rect::from_min_size(pos2(rect.left(), y0), vec2(HEAD_W - 4.0, self.arr.lane_h - 2.0));
-            let mut child = ui.new_child(egui::UiBuilder::new().max_rect(hr.shrink(3.0))); child.set_clip_rect(Rect::from_min_max(pos2(rect.left(), lanes.top()), pos2(lanes.left(), lanes.bottom())));
-            child.painter().rect_filled(hr, 3.0, if ti == self.arr.track { crate::theme::CARD_SEL } else { crate::theme::CARD }); child.painter().rect_filled(Rect::from_min_size(hr.min, vec2(4.0, hr.height())), 0.0, roll::TRACK_COLORS[ti % 8]);
+            let mut child = ui.new_child(egui::UiBuilder::new().max_rect(hr.shrink(3.0))); child.spacing_mut().item_spacing = vec2(4.0, 3.0); child.spacing_mut().interact_size.y = 24.0; child.set_clip_rect(Rect::from_min_max(pos2(rect.left(), lanes.top()), pos2(lanes.left(), lanes.bottom())));
+            child.painter().rect_filled(hr, 3.0, if ti == self.arr.track { crate::theme::CARD_SEL } else { crate::theme::CARD }); child.painter().rect_filled(Rect::from_min_size(hr.min, vec2(4.0, hr.height())), 0.0, roll::TRACK_COLORS[ti % 8]); child.painter().line_segment([hr.left_top() + vec2(6.0, 0.5), hr.right_top() + vec2(-3.0, 0.5)], egui::Stroke::new(1.0, Color32::from_white_alpha(18))); child.painter().line_segment([hr.left_bottom() + vec2(6.0, -0.5), hr.right_bottom() + vec2(-3.0, -0.5)], egui::Stroke::new(1.0, Color32::from_black_alpha(150)));
             let insts: Vec<(String, String)> = self.d.instruments.iter().map(|i| (i.id.clone(), i.name.clone())).collect(); let rec_on = self.arr.rec.as_ref().is_some_and(|r| r.1 == ti);
             let song = &mut self.d.songs[si]; let tm = &mut song.roll.as_mut().unwrap().tracks[ti];
             child.horizontal(|ui| { ui.add_space(4.0); let te = ui.add(egui::TextEdit::singleline(&mut tm.name).desired_width(78.0)); if te.lost_focus() { commit = true; } mute_solo(ui, &mut tm.mix, &mut commit);
@@ -280,8 +280,8 @@ impl Music {
             else if let Some(r) = song.roll.as_mut() { for (i, t) in r.tracks.iter_mut().enumerate() { strip(ui, i, &t.name.clone(), if t.audio { "audio track" } else { "instrument track" }, &mut t.mix, &mut commit); } }
             egui::Frame::new().fill(crate::theme::CARD_SEL).corner_radius(6.0).inner_margin(8.0).show(ui, |ui| { ui.set_width(210.0); ui.set_max_width(210.0); ui.vertical(|ui| { ui.spacing_mut().slider_width = 150.0; ui.strong("Master"); let m = &mut song.master; let mut f = Flags::default();
                 let r = ui.add(crate::theme::slider(&mut m.vol, 0.0..=1.0).vertical().show_value(false)); if r.drag_stopped() { f.commit = true; } ui.spacing_mut().slider_width = 70.0;
-                if ui.checkbox(&mut m.reverb.on, "Reverb").changed() { f.commit = true; } slider_row(ui, "amount", &mut m.reverb.mix, 0.0..=1.0, &mut f);
-                if ui.checkbox(&mut m.delay.on, "Delay").changed() { f.commit = true; } slider_row(ui, "time", &mut m.delay.time, 0.05..=1.0, &mut f); slider_row(ui, "feedback", &mut m.delay.fb, 0.0..=0.9, &mut f);
+                if crate::forge_ui::toggle(ui, &mut m.reverb.on, "Reverb", "") { f.commit = true; } slider_row(ui, "amount", &mut m.reverb.mix, 0.0..=1.0, &mut f);
+                if crate::forge_ui::toggle(ui, &mut m.delay.on, "Delay", "") { f.commit = true; } slider_row(ui, "time", &mut m.delay.time, 0.05..=1.0, &mut f); slider_row(ui, "feedback", &mut m.delay.fb, 0.0..=0.9, &mut f);
                 commit |= f.commit; }); });
         }); });
         if commit { self.commit(); }

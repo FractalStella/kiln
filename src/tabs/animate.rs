@@ -285,7 +285,7 @@ impl AnimateTab {
             ui.add_space(10.0); ui.spacing_mut().item_spacing.x = 2.0;
             for (m, icon, l, k) in [(GizmoMode::Translate, "move", "Move", "W"), (GizmoMode::Rotate, "rotate", "Rotate", "E"), (GizmoMode::Scale, "scale", "Scale", "R")] { if crate::theme::tool_button(ui, icon, this.gizmo_mode == m, l, k, "Gizmo for the selection. With auto-key on, every change is keyed").clicked() { this.gizmo_mode = m; } }
             ui.spacing_mut().item_spacing.x = 6.0; ui.add_space(6.0);
-            ui.menu_button(this.view.menu_label(), |ui| { ui.set_min_width(300.0); render::view_ui(ui, "animate", &mut this.view, render::ViewUi { game: true, xray: false, shading: false }); ui.separator(); ui.checkbox(&mut this.local, "Local gizmo axes"); ui.checkbox(&mut this.snap, "Snap"); }); if this.view.filter_animates() { ui.ctx().request_repaint(); }
+            ui.menu_button(this.view.menu_label(), |ui| { ui.set_min_width(300.0); render::view_ui(ui, "animate", &mut this.view, render::ViewUi { game: true, xray: false, shading: false }); ui.separator(); crate::forge_ui::toggle(ui, &mut this.local, "Local gizmo axes", ""); crate::forge_ui::toggle(ui, &mut this.snap, "Snap", ""); }); if this.view.filter_animates() { ui.ctx().request_repaint(); }
         }, |ui| {
             let mut g = me.borrow_mut(); let (this, real, cx) = &mut *g;
             let r = crate::theme::primary_button(ui, "export", "Export", "Export the model with its clips: glTF for any 3D app, or a ready-to-drag engine bundle");

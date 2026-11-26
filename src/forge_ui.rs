@@ -200,6 +200,19 @@ pub fn tab_chip(ui: &mut egui::Ui, selected: bool, text: &str, tip_body: &str) -
     if tip_body.is_empty() { resp } else { tip(resp, text, tip_body) }
 }
 
+/// A small tag in any colour (node types, labels), same shape as `chip`.
+pub fn chip_color(ui: &mut egui::Ui, text: &str, col: Color32) -> Response {
+    let g = ui.painter().layout_no_wrap(text.to_string(), FontId::new(11.5, theme::medium()), col); let (r, resp) = ui.allocate_exact_size(vec2(g.size().x + 14.0, 20.0), Sense::hover()); let p = ui.painter();
+    p.rect_filled(r, 10.0, a(col, 30)); p.rect_stroke(r, 10.0, Stroke::new(1.0, a(col, 110)), StrokeKind::Inside); p.galley(pos2(r.left() + 7.0, r.center().y - g.size().y * 0.5), g, col); resp
+}
+
+/// A bevelled box that groups a few controls (a list entry, an option). Free content, lit top edge.
+pub fn group<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
+    let r = egui::Frame::NONE.fill(INK2).corner_radius(9).stroke(Stroke::new(1.0, Color32::from_rgba_unmultiplied(255, 236, 220, 14))).inner_margin(egui::Margin::symmetric(9, 8)).outer_margin(egui::Margin { left: 0, right: 0, top: 0, bottom: 5 }).show(ui, |ui| { ui.set_width(ui.available_width()); add(ui) });
+    let rect = r.response.rect; ui.painter().line_segment([rect.left_top() + vec2(9.0, 0.5), rect.right_top() + vec2(-9.0, 0.5)], Stroke::new(1.0, Color32::from_white_alpha(16)));
+    r.inner
+}
+
 /// A recessed box for code and commands, the same one the Reference uses.
 pub fn code_box(ui: &mut egui::Ui, text: &str) {
     let r = egui::Frame::NONE.fill(INK0).corner_radius(8).stroke(Stroke::new(1.0, Color32::from_black_alpha(160))).inner_margin(egui::Margin::symmetric(12, 8)).show(ui, |ui| {
@@ -211,13 +224,16 @@ pub fn code_box(ui: &mut egui::Ui, text: &str) {
 }
 
 /// A switch in place of a checkbox. Returns true when it changed.
-pub fn toggle(ui: &mut egui::Ui, on: &mut bool, label: &str, tip_body: &str) -> bool {
+pub fn toggle(ui: &mut egui::Ui, on: &mut bool, label: &str, tip_body: &str) -> bool { toggle_resp(ui, on, label, tip_body).changed() }
+
+/// Same switch, returning the response (`changed()` is set when it flipped).
+pub fn toggle_resp(ui: &mut egui::Ui, on: &mut bool, label: &str, tip_body: &str) -> Response {
     let g = ui.painter().layout_no_wrap(label.to_string(), FontId::new(12.5, theme::medium()), BONE); let (r, resp) = ui.allocate_exact_size(vec2(40.0 + g.size().x + 8.0, 22.0), Sense::click());
     resp.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, true, *on, label)); let p = ui.painter(); let track = Rect::from_min_size(r.left_top() + vec2(0.0, 3.0), vec2(32.0, 16.0));
     p.rect_filled(track, 8.0, if *on { a(EMBER, 70) } else { INK0 }); p.rect_stroke(track, 8.0, Stroke::new(1.0, if *on { a(EMBER, 190) } else { LINE }), StrokeKind::Inside);
     let kx = if *on { track.right() - 8.0 } else { track.left() + 8.0 }; p.circle_filled(pos2(kx, track.center().y), 5.5, if *on { EMBER_HI } else { BONE3 });
     p.galley(pos2(r.left() + 40.0, r.center().y - g.size().y * 0.5), g, BONE);
-    let resp = if tip_body.is_empty() { resp } else { tip(resp, label, tip_body) }; if resp.clicked() { *on = !*on; true } else { false }
+    let mut resp = if tip_body.is_empty() { resp } else { tip(resp, label, tip_body) }; if resp.clicked() { *on = !*on; resp.mark_changed(); } resp
 }
 
 /// A pill choice among a few options, for settings with two to four values.

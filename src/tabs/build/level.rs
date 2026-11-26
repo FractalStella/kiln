@@ -151,10 +151,10 @@ impl BuildTab {
         ui.horizontal_wrapped(|ui| {
             for (k, l, tip) in [(PathKind::Corridor, "Corridor", "Floor, two walls and a ceiling along the line; open ends join rooms"), (PathKind::Wall, "Wall", "A wall along the line (split rooms, fences, mazes)"), (PathKind::Stairs, "Stairs", "Two clicks: bottom, then where it ends; climbs the rise below")] { if ui.selectable_label(p.kind == k, l).on_hover_text(tip).clicked() { p.kind = k; p.pts.clear(); } }
             ui.separator(); let dv = |ui: &mut egui::Ui, l: &str, v: &mut f32, lo: f32, hi: f32| { ui.label(l); ui.add(crate::theme::drag_value(v).speed(0.01).range(lo..=hi).suffix(" m")); };
-            match p.kind { PathKind::Corridor => { dv(ui, "Width", &mut p.w, 0.3, 50.0); dv(ui, "Height", &mut p.h, 0.5, 50.0); dv(ui, "Walls", &mut p.t, 0.02, 5.0); ui.checkbox(&mut p.ceiling, "Ceiling"); }
+            match p.kind { PathKind::Corridor => { dv(ui, "Width", &mut p.w, 0.3, 50.0); dv(ui, "Height", &mut p.h, 0.5, 50.0); dv(ui, "Walls", &mut p.t, 0.02, 5.0); crate::forge_ui::toggle(ui, &mut p.ceiling, "Ceiling", ""); }
                 PathKind::Wall => { dv(ui, "Height", &mut p.h, 0.1, 50.0); dv(ui, "Thickness", &mut p.t, 0.02, 5.0); }
                 PathKind::Stairs => { dv(ui, "Width", &mut p.w, 0.3, 50.0); dv(ui, "Rise", &mut p.rise, 0.1, 50.0); dv(ui, "Step", &mut p.step, 0.05, 2.0); ui.label(format!("{} steps", ((p.rise / p.step.max(0.05)).round() as usize).clamp(1, 200))); } }
-            ui.separator(); ui.checkbox(&mut p.free, "Any angle").on_hover_text("Off: segments go straight along the grid (hold Alt to bend freely)");
+            ui.separator(); crate::forge_ui::toggle(ui, &mut p.free, "Any angle", "Off: segments go straight along the grid (hold Alt to bend freely)");
             if p.pts.len() >= 2 && ui.button("Build").clicked() { self.path_go = true; }
         });
     }

@@ -146,7 +146,7 @@ impl Mind {
                 for (r, g, tip) in [(Route::Straight, "╱", "Straight"), (Route::Elbow, "⌐", "Elbow"), (Route::Curved, "∿", "Curved")] { if ui.add(egui::Button::new(g).selected(c.route == r)).on_hover_text(tip).clicked() { c.route = r; } }
                 ui.menu_button("Ends ▾", |ui| { ui.label("Start"); for (h, n) in HEADS { if ui.selectable_label(c.head_a == h, n).clicked() { c.head_a = h; } } ui.separator(); ui.label("End"); for (h, n) in HEADS { if ui.selectable_label(c.head_b == h, n).clicked() { c.head_b = h; } } });
                 let r = ui.add(egui::Button::new("").fill(draw::c32(c.color)).min_size(vec2(22.0, 22.0))).on_hover_text("Colour"); egui::Popup::menu(&r).show(|ui| if let Some(col) = swatches(ui, false) { c.color = col; });
-                ui.add(egui::DragValue::new(&mut c.width).range(1.0..=12.0).speed(0.1).suffix(" px")); ui.checkbox(&mut c.dash, "Dashed");
+                ui.add(egui::DragValue::new(&mut c.width).range(1.0..=12.0).speed(0.1).suffix(" px")); crate::forge_ui::toggle(ui, &mut c.dash, "Dashed", "");
                 if ui.button("Label").on_hover_text("Double-click the line too").clicked() { self.edit_conn = Some(cid); }
                 if ui.button(egui::RichText::new("Delete").color(theme::DANGER)).clicked() { self.todo.push("delete"); }
                 return; }
@@ -323,7 +323,7 @@ impl Tab for Mind {
         }, |ui| {
             let r = theme::primary_button(ui, "export", "Export", "PNG picture, SVG, or the mind map as a Markdown outline");
             egui::Popup::menu(&r).show(|ui| { ui.set_min_width(240.0); for (a, l) in [("png", "Whole board as PNG"), ("pngframe", "Selected frame as PNG"), ("svg", "Whole board as SVG"), ("md", "Mind map as a Markdown outline")] { if ui.button(l).clicked() { rt.push(a); ui.close(); } } });
-            theme::more_menu(ui, "More", |ui| { if ui.button("Import an outline…").clicked() { rt.push("import"); ui.close(); } if ui.button("Tidy the mind map").clicked() { rt.push("tidy"); ui.close(); } ui.checkbox(&mut self.minimap, "Minimap"); });
+            theme::more_menu(ui, "More", |ui| { if ui.button("Import an outline…").clicked() { rt.push("import"); ui.close(); } if ui.button("Tidy the mind map").clicked() { rt.push("tidy"); ui.close(); } crate::forge_ui::toggle(ui, &mut self.minimap, "Minimap", ""); });
         });
         self.todo.extend(rt);
         egui::CentralPanel::default().frame(egui::Frame::NONE).show(ui, |ui| { self.board(ui); self.rail(ui); if self.edit.is_none() && matches!(self.drag, Drag::None) { self.context_bar(ui); } });

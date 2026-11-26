@@ -672,7 +672,7 @@ impl Pose {
                 row(ui, "Name", |ui| { ui.add(egui::TextEdit::singleline(&mut s.name).desired_width(ui.available_width() - 8.0)); });
                 row(ui, "Set", |ui| { egui::ComboBox::from_id_salt("pose_set").width(130.0).selected_text(SETS[s.set as usize % 4]).show_ui(ui, |ui| { for (i, n) in SETS.iter().enumerate() { ui.selectable_value(&mut s.set, i as u8, *n); } }); });
                 row(ui, "Floor", |ui| { ui.color_edit_button_srgb(&mut s.floor); ui.label(egui::RichText::new("walls").color(theme::BONE2)); ui.color_edit_button_srgb(&mut s.walls); });
-                ui.horizontal(|ui| { ui.checkbox(&mut s.grid, "Grid"); ui.checkbox(&mut s.shadows, "Shadows"); });
+                ui.horizontal(|ui| { crate::forge_ui::toggle(ui, &mut s.grid, "Grid", ""); crate::forge_ui::toggle(ui, &mut s.shadows, "Shadows", ""); });
                 theme::section(ui, "Light");
                 row(ui, "Sun", |ui| { ui.add(theme::slider(&mut s.sun[0], -180.0..=180.0).show_value(false)).on_hover_text("Where the light comes from"); });
                 row(ui, "Height", |ui| { ui.add(theme::slider(&mut s.sun[1], 5.0..=89.0).show_value(false)).on_hover_text("How high the sun is"); });

@@ -28,7 +28,7 @@ impl Rig2d {
         ui.horizontal(|ui| {
             if let Some(l) = &cur {
                 if ui.button("Unlink mirror").on_hover_text("Stop mirroring these two bones").clicked() { if let Some(d) = self.doc.as_mut() { d.ext.scene.mirror.retain(|x| x != l); } changed = true; }
-                let mut h = l.horizontal; if ui.checkbox(&mut h, "horizontal axis").on_hover_text("Off: mirror across a vertical axis (rotation and x negated). On: horizontal axis (rotation and y negated)").changed() { if let Some(x) = self.doc.as_mut().and_then(|d| d.ext.scene.mirror.iter_mut().find(|x| *x == l)) { x.horizontal = h; } changed = true; }
+                let mut h = l.horizontal; if crate::forge_ui::toggle(ui, &mut h, "horizontal axis", "Off: mirror across a vertical axis (rotation and x negated). On: horizontal axis (rotation and y negated)") { if let Some(x) = self.doc.as_mut().and_then(|d| d.ext.scene.mirror.iter_mut().find(|x| *x == l)) { x.horizontal = h; } changed = true; }
             } else if ui.button("Mirror link").on_hover_text("Moving or rotating either bone (setup or animate, keys included) drives the other with mirrored values").clicked() {
                 if let Some(d) = self.doc.as_mut() { d.ext.scene.mirror.retain(|x| x.other(a).is_none() && x.other(b).is_none()); d.ext.scene.mirror.push(crate::rig::scene::MirrorLink { a, b, horizontal: false }); } changed = true;
             }
@@ -39,7 +39,7 @@ impl Rig2d {
         self.mirror_ui(ui);
         let Some(doc) = &self.doc else { return };
         let bones: Vec<(u32, String, Option<u32>, bool)> = doc.bones.iter().map(|b| (b.id, crate::rig::display_name(&b.name).to_string(), b.parent.filter(|p| doc.bones.iter().any(|x| x.id == *p)), b.phys.on)).collect();
-        if bones.is_empty() { ui.weak("Press B and drag in the view to draw bones."); return; }
+        if bones.is_empty() { crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Press B and drag in the view to draw bones."); return; }
         if bones.len() > 12 { ui.add(egui::TextEdit::singleline(&mut self.multi.bone_q).hint_text("filter bones").desired_width(f32::INFINITY)); }
         let q = self.multi.bone_q.trim().to_lowercase();
         let mut drop: Option<(u32, Option<u32>)> = None;
@@ -107,9 +107,9 @@ impl Rig2d {
         let Some(bone) = self.doc.as_ref().and_then(|d| d.bones.iter().find(|x| x.id == b)).cloned() else { return };
         if !chrome::sec(ui, "phys", if bone.phys.on { "Physics  ·  on" } else { "Physics  ·  off" }, bone.phys.on) { return; }
         let mut ph = bone.phys.clone(); let (mut changed, mut done) = (false, false);
-        ui.horizontal(|ui| { let r = ui.checkbox(&mut ph.on, "Simulate").on_hover_text("Jiggle, gravity and wind on this bone (previewed while playing / in Animate, baked into exports)"); changed |= r.changed(); done |= r.changed();
-            let r = ui.checkbox(&mut ph.pin, "Keep animated pose").on_hover_text("This bone stays exactly on its animated pose (it can still anchor a simulated chain below it)"); changed |= r.changed(); done |= r.changed(); });
-        ui.label(egui::RichText::new("Presets (this bone and its children):").small().color(theme::BONE3));
+        ui.horizontal(|ui| { let r = crate::forge_ui::toggle_resp(ui, &mut ph.on, "Simulate", "Jiggle, gravity and wind on this bone (previewed while playing / in Animate, baked into exports)"); changed |= r.changed(); done |= r.changed();
+            let r = crate::forge_ui::toggle_resp(ui, &mut ph.pin, "Keep animated pose", "This bone stays exactly on its animated pose (it can still anchor a simulated chain below it)"); changed |= r.changed(); done |= r.changed(); });
+        crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Presets (this bone and its children):");
         ui.horizontal_wrapped(|ui| { for (name, tip) in phys::PRESETS { if ui.button(*name).on_hover_text(format!("{tip} - applies to this bone and all its children")).clicked() { self.apply_phys_preset(b, name); } }
             if ui.button("Clear").on_hover_text("Switch physics off for this bone and its children").clicked() { self.apply_phys_preset(b, ""); } });
         if ph.on {
@@ -119,7 +119,7 @@ impl Rig2d {
                 sl!(ph.gravity, 0.0..=300.0, "gravity", "Pull strength; 0 = off"); sl!(ph.gravity_dir, -180.0..=180.0, "gravity dir °", "-90 = down");
                 sl!(ph.wind_mul, 0.0..=3.0, "global wind x", "How strongly the global wind (toolbar > Wind) pushes this bone: 1 = fully, 0 = not at all"); sl!(ph.wind, 0.0..=300.0, "own wind", "This bone's own wind force, added on top of the global wind; 0 = off"); sl!(ph.wind_dir, -180.0..=180.0, "wind dir °", "0 = to the right"); sl!(ph.wind_speed, 0.05..=4.0, "wind speed", "Gusts per second (snapped to whole cycles per loop in looping clips)"); sl!(ph.turbulence, 0.0..=1.0, "turbulence", "Irregularity of the gusts");
                 sl!(ph.chain, 0.0..=1.0, "follow-through", "0 = reacts to the parent's animated motion only, 1 = follows the parent's simulated motion (whip-like)");
-                let r = ui.checkbox(&mut ph.limit, "rotation limits"); changed |= r.changed(); done |= r.changed();
+                let r = crate::forge_ui::toggle_resp(ui, &mut ph.limit, "rotation limits", ""); changed |= r.changed(); done |= r.changed();
                 if ph.limit { sl!(ph.lim_min, -180.0..=0.0, "min °", "Most the bone may swing backwards from its pose"); sl!(ph.lim_max, 0.0..=180.0, "max °", "Most the bone may swing forwards"); }
             });
         }

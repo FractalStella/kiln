@@ -129,10 +129,10 @@ impl BuildTab {
         crate::theme::section(ui, "Gameplay");
         crate::forge_ui::toggle(ui, &mut self.lv.links_shown, "Show all entity links", "Lines from triggers and buttons to what they set off (the selected ones always show)");
         let mut nav = scene.nav.is_some(); let mut ch = false;
-        if ui.checkbox(&mut nav, "Navigation for AI").on_hover_text("Godot: a NavigationRegion3D baked from the level when it starts, for NavigationAgent3D enemies").changed() { scene.nav = if nav { Some(NavOpts::default()) } else { None }; ch = true; }
+        if crate::forge_ui::toggle(ui, &mut nav, "Navigation for AI", "Godot: a NavigationRegion3D baked from the level when it starts, for NavigationAgent3D enemies") { scene.nav = if nav { Some(NavOpts::default()) } else { None }; ch = true; }
         if let Some(n) = &mut scene.nav { egui::Grid::new("nav_opts").num_columns(2).show(ui, |ui| { for (l, v, hi) in [("Agent radius", &mut n.radius, 5.0), ("Agent height", &mut n.height, 10.0), ("Max slope (deg)", &mut n.slope, 89.0), ("Step up", &mut n.climb, 5.0)] { ui.label(l); if ui.add(crate::theme::drag_value(v).speed(0.01).range(0.0..=hi)).changed() { ch = true; } ui.end_row(); } });
             crate::forge_ui::toggle(ui, &mut self.lv.walkable, "Show walkable ground", "Green outlines on collider faces flat enough to walk on"); }
-        if ui.checkbox(&mut scene.bake_gi, "Baked lighting").on_hover_text("Godot: LightmapGI and lightmap UVs on import; select LightmapGI in Godot and press Bake Lightmaps. Unity: the level is marked static for Window > Rendering > Lighting > Generate").changed() { ch = true; }
+        if crate::forge_ui::toggle(ui, &mut scene.bake_gi, "Baked lighting", "Godot: LightmapGI and lightmap UVs on import; select LightmapGI in Godot and press Bake Lightmaps. Unity: the level is marked static for Window > Rendering > Lighting > Generate") { ch = true; }
         if ch { self.commit(scene, "level settings"); }
     }
     pub(super) fn draw_walkable(&mut self, scene: &BuildScene) {

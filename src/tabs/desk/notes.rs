@@ -100,7 +100,7 @@ impl Tab for Notes {
             egui::Panel::right("notes_right").default_size(220.0).size_range(170.0..=360.0).frame(theme::card()).show(ui, |ui| theme::fixed_panel(ui, |ui| { egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
                 let head = |ui: &mut egui::Ui, t: &str| { ui.add_space(8.0); ui.label(egui::RichText::new(t).font(egui::FontId::new(13.0, theme::semibold())).color(theme::BONE)); };
                 let n = &mut self.doc.notes[self.cur];
-                theme::section(ui, "Properties"); ui.label(egui::RichText::new("Folder").color(theme::BONE2)); ui.add(egui::TextEdit::singleline(&mut n.folder).hint_text("None").desired_width(f32::INFINITY)); ui.checkbox(&mut n.pinned, "Pinned to the top");
+                theme::section(ui, "Properties"); ui.label(egui::RichText::new("Folder").color(theme::BONE2)); ui.add(egui::TextEdit::singleline(&mut n.folder).hint_text("None").desired_width(f32::INFINITY)); crate::forge_ui::toggle(ui, &mut n.pinned, "Pinned to the top", "");
                 head(ui, "Links from this note"); if out.is_empty() { ui.label(egui::RichText::new("Write [[Another note]] to link to it.").small().color(theme::BONE3)); }
                 for l in &out { let exists = self.find(l).is_some(); if ui.link(egui::RichText::new(l).color(if exists { theme::EMBER_HI } else { theme::BONE2 })).on_hover_text(if exists { "Open" } else { "Not written yet: click to create it" }).clicked() { go = Some(l.clone()); } }
                 head(ui, "Mentioned in"); if back.is_empty() { ui.label(egui::RichText::new("No other note links here yet.").small().color(theme::BONE3)); }

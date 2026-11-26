@@ -55,7 +55,7 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut PluginUi, proj: &Path) -> bool {
     for p in scan(proj) {
         crate::forge_ui::card(ui, "plug", if p.enabled { theme::MOSS } else { theme::BONE3 }, p.enabled, |ui| {
             theme::row(ui, |ui| {
-                let mut on = p.enabled; if ui.checkbox(&mut on, "").changed() { st.msg = match set_enabled(proj, &p.id, on) { Ok(_) => { changed = true; if on { "Switched on: restart the engine so the autoload loads".into() } else { "Switched off".into() } } Err(e) => e }; }
+                let mut on = p.enabled; if crate::forge_ui::toggle(ui, &mut on, "", "") { st.msg = match set_enabled(proj, &p.id, on) { Ok(_) => { changed = true; if on { "Switched on: restart the engine so the autoload loads".into() } else { "Switched off".into() } } Err(e) => e }; }
                 ui.label(RichText::new(&p.name).font(egui::FontId::new(13.5, theme::semibold())).color(theme::BONE));
                 crate::forge_ui::tip(crate::forge_ui::chip(ui, if p.enabled { "On" } else { "Off" }, if p.enabled { crate::forge_ui::Tone::Moss } else { crate::forge_ui::Tone::Plain }), if p.enabled { "Switched on" } else { "Switched off" }, if p.enabled { "Its autoload runs in the game and it is part of exports." } else { "Not loaded, and left out of exports." });
             });

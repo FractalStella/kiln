@@ -101,7 +101,7 @@ impl Rig2d {
         ui.horizontal(|ui| {
             if ui.selectable_label(active, if active { "Active camera" } else { "Make active" }).on_hover_text("The active camera frames the Camera view and every export (sprite sheet, PNG frames, GIF, APNG, video, glTF camera)").clicked() { if let Some(d) = self.doc.as_mut() { d.ext.scene.active_cam = Some(id); } bump_rev(); self.dirty = true; self.commit(); }
             if ui.selectable_label(self.sc.cam_view, "Camera view").on_hover_text("Render the viewport through the active camera: exact framing, nothing outside the frame").clicked() { self.sc.cam_view = !self.sc.cam_view; self.dirty = true; }
-            let mut safe = cam.safe; if ui.checkbox(&mut safe, "Guides").on_hover_text("Safe-area guides: action safe 90%, title safe 80%, thirds, centre").changed() { self.cam_edit(id, |c| c.safe = safe); self.commit(); }
+            let mut safe = cam.safe; if crate::forge_ui::toggle(ui, &mut safe, "Guides", "Safe-area guides: action safe 90%, title safe 80%, thirds, centre") { self.cam_edit(id, |c| c.safe = safe); self.commit(); }
         });
         let cur = ASPECTS.iter().find(|a| a.1 == cam.w && a.2 == cam.h).map_or("Custom".to_string(), |a| a.0.to_string());
         ui.horizontal(|ui| { ui.label("Output size").on_hover_text("Pixel size of every exported frame (the render-scale option in Export multiplies it)");
@@ -132,26 +132,26 @@ impl Rig2d {
         if let Some(p) = pick { self.cam_edit(id, |c| c.follow.target = p); self.commit(); }
         if cam.follow.target.is_some() { let mut dmp = cam.follow.damping; let r = ui.add(crate::theme::slider(&mut dmp, 0.0..=2.0).text("damping s")).on_hover_text("0 = locked to the target, higher = the camera lags behind and eases into position");
             if r.changed() { self.cam_edit(id, |c| c.follow.damping = dmp); } if r.drag_stopped() || r.lost_focus() { self.commit(); } }
-        ui.label(egui::RichText::new("To ride a bone, use Rig > Pinned to bone below; to move with a group, drag the camera into it in the layer list.").small().color(theme::BONE3));
+        crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "To ride a bone, use Rig > Pinned to bone below; to move with a group, drag the camera into it in the layer list.");
     }
 
     pub(super) fn camera_panel(&mut self, ui: &mut egui::Ui) {
         if self.doc.is_none() { ui.weak("Open a file first."); return; }
         ui.set_min_width(300.0);
         ui.label(egui::RichText::new("Camera").size(10.0).extra_letter_spacing(1.4).color(theme::BONE3));
-        ui.label(egui::RichText::new("A camera frames the shot: exports and Camera view render through it (output size, pan / zoom / rotate over time).").small().color(theme::BONE2));
+        crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "A camera frames the shot: exports and Camera view render through it (output size, pan / zoom / rotate over time).");
         ui.horizontal_wrapped(|ui| { for (n, w, h) in ASPECTS { if ui.button(format!("+ {}", n.split_whitespace().next().unwrap_or(n))).on_hover_text(format!("Add a camera, {w}x{h} px")).clicked() { self.add_camera(w, h); } } });
         let cams = self.live_cameras();
-        if cams.is_empty() { ui.label(egui::RichText::new("No camera yet: add one above. Without a camera, exports use the auto bounds of the animation.").small().color(theme::BONE3)); return; }
+        if cams.is_empty() { crate::forge_ui::empty(ui, "plus", "No camera yet", "add one above. Without a camera, exports use the auto bounds of the animation."); return; }
         let act = self.doc.as_ref().and_then(|d| d.active_camera());
         ui.separator(); ui.label("Active camera").on_hover_text("Used by Camera view and by every export");
         for id in &cams { let (name, res) = { let d = self.doc.as_ref().unwrap(); (d.nodes[*id].name.clone(), d.ext.scene.cameras.get(id).map_or((0, 0), |c| (c.w, c.h))) };
             ui.horizontal(|ui| { if ui.radio(act == Some(*id), format!("{name}  {}x{}", res.0, res.1)).clicked() { if let Some(d) = self.doc.as_mut() { d.ext.scene.active_cam = Some(*id); } bump_rev(); self.dirty = true; self.commit(); }
                 if ui.small_button("Select").clicked() { self.sel_only(Sel::Node(*id)); } }); }
         ui.separator();
-        let mut view = self.sc.cam_view; if ui.checkbox(&mut view, "Camera view").on_hover_text("Show the viewport exactly as the active camera sees it (Esc leaves)").changed() { self.sc.cam_view = view; self.dirty = true; }
+        let mut view = self.sc.cam_view; if crate::forge_ui::toggle(ui, &mut view, "Camera view", "Show the viewport exactly as the active camera sees it (Esc leaves)") { self.sc.cam_view = view; self.dirty = true; }
         let mut ex = self.doc.as_ref().is_some_and(|d| d.ext.scene.cam_export);
-        if ui.checkbox(&mut ex, "Exports use the camera").on_hover_text("Sprite sheet, PNG frames, GIF, APNG and video render through the active camera at its resolution. Off: auto bounds like before. The .glb always includes the camera node.").changed() { if let Some(d) = self.doc.as_mut() { d.ext.scene.cam_export = ex; } bump_rev(); self.dirty = true; self.commit(); }
+        if crate::forge_ui::toggle(ui, &mut ex, "Exports use the camera", "Sprite sheet, PNG frames, GIF, APNG and video render through the active camera at its resolution. Off: auto bounds like before. The .glb always includes the camera node.") { if let Some(d) = self.doc.as_mut() { d.ext.scene.cam_export = ex; } bump_rev(); self.dirty = true; self.commit(); }
     }
 
     pub(super) fn scenario_scene(&mut self, bones: &[u32], layers: &[Id]) {

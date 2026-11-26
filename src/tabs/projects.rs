@@ -162,7 +162,7 @@ impl Tab for Projects {
                 if theme::quiet_button(ui, "Open", "Open the project in its tool").clicked() { acts.push(Act::Open); }
                 if p.is_git && theme::quiet_button(ui, "Git tools", "Stage files, diffs, stash, tags, merge, conflicts, pull requests").clicked() { self.tools.open = true; }
                 if p.is_git { ui.add_enabled_ui(!busy, |ui| {
-                    if p.remote.is_empty() { if theme::quiet_button(ui, "Publish to GitHub", "Create a GitHub repository and push").clicked() { acts.push(Act::Publish(self.private)); } ui.checkbox(&mut self.private, "private"); }
+                    if p.remote.is_empty() { if theme::quiet_button(ui, "Publish to GitHub", "Create a GitHub repository and push").clicked() { acts.push(Act::Publish(self.private)); } crate::forge_ui::toggle(ui, &mut self.private, "private", ""); }
                     else { if theme::quiet_button(ui, "Push", "Send your commits to origin").clicked() { acts.push(Act::Push); } if theme::quiet_button(ui, "Pull", "Fetch and fast-forward from origin").clicked() { acts.push(Act::Pull); } }
                 }); }
             }); });
@@ -212,7 +212,7 @@ impl Tab for Projects {
                 Page::Tasks => {
                     for (title, is_ms) in [("Tasks", false), ("Milestones", true)] {
                         let list = if is_ms { &mut pc.milestones } else { &mut pc.tasks }; let done = list.iter().filter(|t| t.done).count(); theme::section(ui, &format!("{title} ({done}/{})", list.len()));
-                        let mut del = None; for (i, t) in list.iter_mut().enumerate() { ui.horizontal(|ui| { ui.checkbox(&mut t.done, ""); ui.label(egui::RichText::new(&t.text).color(if t.done { theme::BONE3 } else { theme::BONE })); if ui.small_button("x").clicked() { del = Some(i); } }); } if let Some(i) = del { list.remove(i); }
+                        let mut del = None; for (i, t) in list.iter_mut().enumerate() { ui.horizontal(|ui| { crate::forge_ui::toggle(ui, &mut t.done, "", ""); ui.label(egui::RichText::new(&t.text).color(if t.done { theme::BONE3 } else { theme::BONE })); if ui.small_button("x").clicked() { del = Some(i); } }); } if let Some(i) = del { list.remove(i); }
                         let buf = if is_ms { &mut self.ms_in } else { &mut self.task_in }; let r = ui.add(egui::TextEdit::singleline(buf).hint_text(if is_ms { "Add a milestone (Enter)" } else { "Add a task (Enter)" }).desired_width(280.0));
                         if r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) && !buf.trim().is_empty() { list.push(net::Task { text: std::mem::take(buf).trim().to_string(), done: false }); r.request_focus(); }
                         ui.add_space(10.0);

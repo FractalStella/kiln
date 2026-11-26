@@ -73,11 +73,11 @@ impl Rig2d {
         ui.horizontal_wrapped(|ui| {
             if ui.button("+ Slider").on_hover_text("1D drive: one value between min and max").clicked() { self.new_drive(false); }
             if ui.button("+ 2D handle").on_hover_text("2D drive: an X / Y pad").clicked() { self.new_drive(true); }
-            ui.menu_button("Presets", |ui| { ui.label(egui::RichText::new("built for the selected layer / switch").small().color(theme::BONE3));
+            ui.menu_button("Presets", |ui| { crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "built for the selected layer / switch");
                 for k in ["Blink", "Mouth open", "Head turn 2D"] { if ui.button(k).clicked() { self.drive_preset(k); ui.close(); } } });
             crate::forge_ui::toggle(ui, &mut self.dr.overlay, "handles on canvas", "Draw every drive that has 'on canvas' ticked as a draggable control over the picture");
         });
-        if ids.is_empty() { ui.separator(); ui.weak("A drive moves many properties at once. Add a slider, press Start posing, pose the layers / bones, then Record binding."); }
+        if ids.is_empty() { ui.separator(); crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "A drive moves many properties at once. Add a slider, press Start posing, pose the layers / bones, then Record binding."); }
         for (n, id) in ids.iter().enumerate() { self.drive_row(ui, *id, n, ids.len()); }
         if let Some(id) = self.dr.sel { if ids.contains(&id) { ui.separator(); self.drive_detail(ui, id); } }
     }
@@ -124,8 +124,8 @@ impl Rig2d {
         let Some(d) = self.doc.as_ref().and_then(|d| d.ext.rigx.drive(id)).cloned() else { return }; let v = self.drive_value(id); let mut changed = false; let mut committed = false;
         let mut nd = d.clone();
         ui.horizontal(|ui| { let r = ui.add(egui::TextEdit::singleline(&mut nd.name).desired_width(140.0)); changed |= r.changed(); committed |= r.lost_focus();
-            let r = ui.checkbox(&mut nd.two_d, "2D"); if r.changed() { if nd.two_d && nd.ky.len() < 2 { nd.ky = nd.kx.clone(); nd.min[1] = nd.min[0]; nd.max[1] = nd.max[0]; nd.def[1] = nd.def[0]; } changed = true; committed = true; }
-            let r = ui.checkbox(&mut nd.on_canvas, "on canvas"); if r.changed() { changed = true; committed = true; if nd.on_canvas { self.dr.overlay = true; } } });
+            let r = crate::forge_ui::toggle_resp(ui, &mut nd.two_d, "2D", ""); if r.changed() { if nd.two_d && nd.ky.len() < 2 { nd.ky = nd.kx.clone(); nd.min[1] = nd.min[0]; nd.max[1] = nd.max[0]; nd.def[1] = nd.def[0]; } changed = true; committed = true; }
+            let r = crate::forge_ui::toggle_resp(ui, &mut nd.on_canvas, "on canvas", ""); if r.changed() { changed = true; committed = true; if nd.on_canvas { self.dr.overlay = true; } } });
         for ax in 0..(if nd.two_d { 2 } else { 1 }) { ui.horizontal(|ui| { ui.label(egui::RichText::new(if nd.two_d { if ax == 0 { "X" } else { "Y" } } else { "range" }).small());
             for (lbl, val) in [("min", &mut nd.min[ax]), ("default", &mut nd.def[ax]), ("max", &mut nd.max[ax])] { let r = ui.add(crate::theme::drag_value(val).speed(0.02).prefix(format!("{lbl} ")).max_decimals(3)); changed |= r.changed(); committed |= r.drag_stopped() || r.lost_focus(); } }); }
         if nd.on_canvas { ui.horizontal(|ui| { ui.label(egui::RichText::new("anchor").small());
@@ -136,7 +136,7 @@ impl Rig2d {
             if let Sel::Node(s) = self.sel { if ui.small_button("selected").on_hover_text("Anchor near the selected layer").clicked() { nd.anchor = Some(s); changed = true; committed = true; } }
             for (ax, l) in ["dx", "dy"].iter().enumerate() { let r = ui.add(crate::theme::drag_value(&mut nd.pos[ax]).speed(1.0).prefix(format!("{l} "))); changed |= r.changed(); committed |= r.drag_stopped() || r.lost_focus(); }
             let r = ui.add(crate::theme::drag_value(&mut nd.size).speed(1.0).range(20.0..=600.0).prefix("size ")); changed |= r.changed(); committed |= r.drag_stopped() || r.lost_focus(); });
-            ui.label(egui::RichText::new("Drag the title chip over the canvas to move the control; drag inside it to change the value.").small().color(theme::BONE3)); }
+            crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Drag the title chip over the canvas to move the control; drag inside it to change the value."); }
         ui.add_space(2.0); ui.label(egui::RichText::new("Key positions").strong().small());
         let mut goto: Option<[f32; 2]> = None; let mut rm: Option<(usize, usize)> = None;
         for ax in 0..(if nd.two_d { 2 } else { 1 }) { ui.horizontal_wrapped(|ui| { ui.label(egui::RichText::new(if nd.two_d { if ax == 0 { "X:" } else { "Y:" } } else { "at:" }).small());
@@ -156,10 +156,10 @@ impl Rig2d {
         });
         ui.separator(); ui.label(egui::RichText::new("Authoring").strong().small());
         let posing = self.dr.neutral.as_ref().is_some_and(|x| x.0 == id);
-        if !posing { ui.weak("1. Move the drive to a key position (or press Add key position).  2. Start posing.  3. Edit layers / bones / meshes in Setup.  4. Record.");
+        if !posing { crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "1. Move the drive to a key position (or press Add key position).  2. Start posing.  3. Edit layers / bones / meshes in Setup.  4. Record.");
             if ui.button("Start posing").on_hover_text("Captures the neutral pose and hides this drive's own effect so you edit the raw layers / bones").clicked() { self.start_posing(id); } }
         else {
-            ui.horizontal_wrapped(|ui| { ui.checkbox(&mut self.dr.only_sel, "selected only").on_hover_text("Record only the selected layer / bone instead of everything touched since posing started");
+            ui.horizontal_wrapped(|ui| { crate::forge_ui::toggle(ui, &mut self.dr.only_sel, "selected only", "Record only the selected layer / bone instead of everything touched since posing started");
                 if ui.button("Record binding").on_hover_text("Stores the deltas vs. the neutral pose at this key position, then puts the layers back to neutral").clicked() { let o = self.dr.only_sel; self.record_binding(id, o); } });
             ui.horizontal_wrapped(|ui| { if ui.button("Record binding for selected").clicked() { self.record_binding(id, true); } if ui.button("Record all touched").clicked() { self.record_binding(id, false); }
                 if ui.button("Cancel posing").on_hover_text("Throw the edits away and restore the neutral pose").clicked() { self.stop_posing(true); } if ui.button("Finish").on_hover_text("Stop posing (keeps the current base pose)").clicked() { self.stop_posing(false); } });
@@ -194,7 +194,7 @@ impl Rig2d {
         ui.menu_button("+ Add binding", |ui| {
             let mut add: Option<Prop> = None;
             match sel {
-                Sel::None => { ui.weak("Select a layer, group or bone first"); }
+                Sel::None => { crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Select a layer, group or bone first"); }
                 Sel::Bone(b) => { for c in &Chan::ALL[..5] { if ui.button(format!("bone {}", c.label())).clicked() { add = Some(Prop::Bone { id: b, ch: *c }); } } }
                 Sel::Node(n) => {
                     for c in Chan::ALL { if ui.button(c.label()).clicked() { add = Some(Prop::Node { id: n, ch: c }); } }

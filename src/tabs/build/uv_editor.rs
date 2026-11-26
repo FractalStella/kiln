@@ -56,7 +56,7 @@ impl BuildTab {
         if !open { self.uv.open = false; }
     }
     fn uv_ui(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, cx: &mut TabCtx) {
-        let Some(id) = self.sel.active().filter(|i| scene.obj(*i).is_some_and(|o| o.is_mesh() && !o.mesh.faces.is_empty())) else { ui.weak("Select a mesh to lay out its faces."); return };
+        let Some(id) = self.sel.active().filter(|i| scene.obj(*i).is_some_and(|o| o.is_mesh() && !o.mesh.faces.is_empty())) else { crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Select a mesh to lay out its faces."); return };
         let (faces, scl) = { let o = scene.obj(id).unwrap(); (shown(o, &self.sel), o.scl) };
         let mat = scene.obj(id).unwrap().mesh.faces.get(faces[0]).and_then(|f| f.m); let tex = mat.and_then(|m| scene.mat(m)).and_then(|m| m.tex).and_then(|t| cx.shared.texture(t)).map(|t| (t.id, t.rev, t.w, t.h, t.rgba.clone()));
         let size = tex.as_ref().map_or((64, 64), |t| (t.2, t.3));
@@ -69,7 +69,7 @@ impl BuildTab {
             if ui.button("Cylinder").on_hover_text("Wrap the texture round the Y axis, like a label on a can").clicked() { act = Some(7); }
             if ui.button("Sphere").on_hover_text("Wrap it round like a globe").clicked() { act = Some(8); }
             if ui.button("Back to automatic").on_hover_text("Box-projected from the geometry, as new shapes start").clicked() { act = Some(4); } });
-        ui.horizontal_wrapped(|ui| { ui.label("Selection"); for (k, l) in [(0u8, "Rotate 90"), (1, "Flip H"), (2, "Flip V"), (3, "Scale up"), (4, "Scale down"), (5, "Fit texture")] { if ui.add_enabled(!self.uv.sel.is_empty(), egui::Button::new(l)).on_disabled_hover_text("Select faces or points in the layout first").clicked() { xf = Some(k); } } ui.checkbox(&mut self.uv.pixel_snap, "Pixel snap").on_hover_text("Points land on texel corners, for crisp pixel art"); if ui.button("Save layout PNG…").clicked() { act = Some(5); } });
+        ui.horizontal_wrapped(|ui| { ui.label("Selection"); for (k, l) in [(0u8, "Rotate 90"), (1, "Flip H"), (2, "Flip V"), (3, "Scale up"), (4, "Scale down"), (5, "Fit texture")] { if ui.add_enabled(!self.uv.sel.is_empty(), egui::Button::new(l)).on_disabled_hover_text("Select faces or points in the layout first").clicked() { xf = Some(k); } } crate::forge_ui::toggle(ui, &mut self.uv.pixel_snap, "Pixel snap", "Points land on texel corners, for crisp pixel art"); if ui.button("Save layout PNG…").clicked() { act = Some(5); } });
         let right = self.cam.forward().cross(Vec3::Y).try_normalize().unwrap_or(Vec3::X); let up = right.cross(self.cam.forward()); let wmx = scene.world_of(id); let inv = wmx.inverse();
         if let Some(a) = act { self.uv.sel.clear(); let texel = scene.texel; let mut note = None;
             if a == 2 { let o = scene.obj_mut(id).unwrap(); let s = o.scl; let m = o.mesh_mut(); atlas::unwrap_atlas(&mut [(m, s)], size.0.max(16), 1.0); }

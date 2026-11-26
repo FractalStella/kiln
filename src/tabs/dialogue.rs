@@ -265,7 +265,7 @@ impl DialogueTab {
             crate::theme::more_menu(ui, "More", |ui| {
                 if ui.button("Import JSON…").on_hover_text("Adds the conversations of a Kiln dialogue JSON file").clicked() { act = Some("import"); ui.close(); }
                 if ui.button("Add the sample story").clicked() { act = Some("sample"); ui.close(); }
-                ui.separator(); let (mut l, mut r) = (!self.hide_left, !self.hide_right); if ui.checkbox(&mut l, "Show the story panel (left)").changed() { self.hide_left = !l; } if ui.checkbox(&mut r, "Show the inspector (right)").changed() { self.hide_right = !r; }
+                ui.separator(); let (mut l, mut r) = (!self.hide_left, !self.hide_right); if crate::forge_ui::toggle(ui, &mut l, "Show the story panel (left)", "") { self.hide_left = !l; } if crate::forge_ui::toggle(ui, &mut r, "Show the inspector (right)", "") { self.hide_right = !r; }
             });
         });
         if let Some(t) = add { self.add_node_toolbar(t); } let act = act.or(act_l);
@@ -289,7 +289,7 @@ impl DialogueTab {
             for g in &self.d.graphs { let r = ui.add(egui::Button::selectable(g.id == self.gid, &g.name).right_text("").min_size(vec2(ui.available_width(), 24.0))).on_hover_text("Right-click to rename or delete");
                 if r.clicked() { pick = Some(g.id.clone()); } if r.double_clicked() { rename = Some(g.id.clone()); }
                 r.context_menu(|ui| { if ui.button("Rename…").clicked() { rename = Some(g.id.clone()); ui.close(); } if ui.button(RichText::new("Delete conversation").color(RED)).clicked() { delete = Some(g.id.clone()); ui.close(); } }); }
-            if self.d.graphs.is_empty() { ui.label(RichText::new("No conversations yet. Press + above, or add the sample story from the ⋯ menu.").small().color(DIM)); if ui.button("Add the sample story").clicked() { self.load_sample(cx); } }
+            if self.d.graphs.is_empty() { crate::forge_ui::empty(ui, "dialogue", "No conversations yet", "Press + above to start one."); if crate::theme::primary_button(ui, "", "Add the sample story", "A small finished story to look at").clicked() { self.load_sample(cx); } }
             if let Some(id) = pick.or(rename.clone()).or(delete.clone()) { if id != self.gid { self.gid = id; self.sel.clear(); self.cv.fit_next = true; self.runner = None; self.stage = Stage::default(); } }
             if rename.is_some() { if let Some(gi) = self.gi() { self.prompt = Some(Prompt { kind: PromptKind::RenameGraph, title: "Rename conversation", text: self.d.graphs[gi].name.clone() }); } }
             if delete.is_some() { if let Some(gi) = self.gi() { self.d.graphs.remove(gi); self.fix_refs(); self.mark_struct(); self.commit_now(); } }
@@ -299,32 +299,39 @@ impl DialogueTab {
             for c in &self.d.characters { let on = c.id == self.charid && self.side == 1; let n = c.portraits.iter().filter(|p| p.tex.is_some()).count(); let r = ui.add(egui::Button::selectable(on, RichText::new(format!("    {}", c.name))).shortcut_text(if n > 0 { n.to_string() } else { String::new() }).min_size(vec2(ui.available_width(), 24.0))).on_hover_text("Name, colour, expressions and portraits (in the inspector)");
                 ui.painter().circle_filled(pos2(r.rect.min.x + 12.0, r.rect.center().y), 5.0, canvas::hex_color(&c.color).unwrap_or(BONE));
                 if r.clicked() { pick = Some(c.id.clone()); } }
-            if self.d.characters.is_empty() { ui.label(RichText::new("No characters yet").small().color(DIM)); }
+            if self.d.characters.is_empty() { crate::forge_ui::empty(ui, "select", "No characters yet", "Press + above to add one."); }
             if let Some(p) = pick { self.charid = p; self.side = 1; self.hide_right = false; }
             ui.add_space(6.0); ui.separator();
             egui::CollapsingHeader::new("Variables").default_open(true).show(ui, |ui| {
                 let mut del = None; let mut ch = false;
-                for (i, v) in self.d.variables.iter_mut().enumerate() { ui.horizontal_wrapped(|ui| {
-                    let r = ui.add(egui::TextEdit::singleline(&mut v.name).desired_width((ui.available_width() - 162.0).clamp(46.0, 140.0)).hint_text("name")); if r.changed() { v.name = v.name.chars().map(|c| if c.is_alphanumeric() || c == '_' { c } else { '_' }).collect(); ch = true; }
-                    egui::ComboBox::from_id_salt(("vty", i)).width(48.0).selected_text(&v.ty).show_ui(ui, |ui| { for t in ["int", "float", "bool", "string"] { if ui.selectable_value(&mut v.ty, t.to_string(), t).changed() { ch = true; } } });
-                    ch |= ui.add(egui::TextEdit::singleline(&mut v.default).desired_width(42.0).hint_text("default")).changed();
-                    if crate::theme::icon_btn(ui, "close", "Remove").clicked() { del = Some(i); }
+                for (i, v) in self.d.variables.iter_mut().enumerate() { crate::forge_ui::group(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        let r = ui.add(egui::TextEdit::singleline(&mut v.name).desired_width((ui.available_width() - 30.0).max(40.0)).hint_text("name")); if r.changed() { v.name = v.name.chars().map(|c| if c.is_alphanumeric() || c == '_' { c } else { '_' }).collect(); ch = true; }
+                        if crate::theme::icon_btn(ui, "close", "Remove this variable").clicked() { del = Some(i); }
+                    });
+                    ui.horizontal(|ui| {
+                        egui::ComboBox::from_id_salt(("vty", i)).width(70.0).selected_text(&v.ty).show_ui(ui, |ui| { for t in ["int", "float", "bool", "string"] { if ui.selectable_value(&mut v.ty, t.to_string(), t).changed() { ch = true; } } });
+                        ui.label(RichText::new("starts at").size(11.5).color(DIM));
+                        ch |= ui.add(egui::TextEdit::singleline(&mut v.default).desired_width((ui.available_width() - 8.0).max(40.0)).hint_text("default")).changed();
+                    });
                 }); }
                 if let Some(i) = del { self.d.variables.remove(i); ch = true; }
-                if ui.small_button("+ Variable").clicked() { let n = self.d.variables.len() + 1; self.d.variables.push(Var { name: format!("var{n}"), ..Default::default() }); ch = true; }
-                ui.label(RichText::new("Use in text as {name}; in conditions as gold >= 5 and not has_pass.").small().color(DIM));
+                if crate::theme::quiet_button(ui, "+ Variable", "Add a variable").clicked() { let n = self.d.variables.len() + 1; self.d.variables.push(Var { name: format!("var{n}"), ..Default::default() }); ch = true; }
+                crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Use in text as {name}; in conditions as gold >= 5 and not has_pass.");
                 if ch { self.dirty = true; }
             });
             egui::CollapsingHeader::new("Custom functions").default_open(false).show(ui, |ui| {
                 let mut del = None; let mut ch = false;
-                for (i, f) in self.d.functions.iter_mut().enumerate() { ui.horizontal_wrapped(|ui| {
-                    let r = ui.add(egui::TextEdit::singleline(&mut f.name).desired_width(100.0).hint_text("function_name")); if r.changed() { f.name = f.name.chars().map(|c| if c.is_alphanumeric() || c == '_' { c } else { '_' }).collect(); ch = true; }
-                    let mut a = f.args.join(", "); if ui.add(egui::TextEdit::singleline(&mut a).desired_width(90.0).hint_text("args, comma")).changed() { f.args = a.split(',').map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect(); ch = true; }
-                    if crate::theme::icon_btn(ui, "close", "Remove").clicked() { del = Some(i); }
+                for (i, f) in self.d.functions.iter_mut().enumerate() { crate::forge_ui::group(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        let r = ui.add(egui::TextEdit::singleline(&mut f.name).desired_width((ui.available_width() - 30.0).max(40.0)).hint_text("function_name")); if r.changed() { f.name = f.name.chars().map(|c| if c.is_alphanumeric() || c == '_' { c } else { '_' }).collect(); ch = true; }
+                        if crate::theme::icon_btn(ui, "close", "Remove this function").clicked() { del = Some(i); }
+                    });
+                    let mut a = f.args.join(", "); if ui.add(egui::TextEdit::singleline(&mut a).desired_width(f32::INFINITY).hint_text("arguments, separated by commas")).changed() { f.args = a.split(',').map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect(); ch = true; }
                 }); }
                 if let Some(i) = del { self.d.functions.remove(i); ch = true; }
-                if ui.small_button("+ Function").clicked() { self.d.functions.push(Func { name: "my_function".into(), args: vec!["arg".into()], description: String::new() }); ch = true; }
-                ui.label(RichText::new("Call nodes run these in your game: dlg.register_function(\"name\", callable) in Godot, d.RegisterFunction(\"name\", fn) in Unity. The signal function_called fires either way.").small().color(DIM));
+                if crate::theme::quiet_button(ui, "+ Function", "Add a custom function").clicked() { self.d.functions.push(Func { name: "my_function".into(), args: vec!["arg".into()], description: String::new() }); ch = true; }
+                crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Call nodes run these in your game: dlg.register_function(\"name\", callable) in Godot, d.RegisterFunction(\"name\", fn) in Unity. The signal function_called fires either way.");
                 if ch { self.dirty = true; }
             });
         });
@@ -391,7 +398,7 @@ impl DialogueTab {
     fn inspector(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
         let Some(gi) = self.gi() else { ui.label(RichText::new("Create a conversation to start.").color(DIM)); return };
         let Some(ni) = self.d.graphs[gi].nodes.iter().position(|n| n.id == self.sel) else {
-            ui.label(RichText::new("Click a node to edit it. Nodes: Line (speech), Choice (player options), If (branch), Set var, Call (custom function), Jump, Random, Wait, End, Note.").small().color(DIM)); return };
+            crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Click a node to edit it. Nodes: Line (speech), Choice (player options), If (branch), Set var, Call (custom function), Jump, Random, Wait, End, Note."); return };
         let names = self.d.var_names(); let tv = expr::Vars(self.d.variables.iter().map(|v| (v.name.clone(), v.default_value())).collect()); let chars: Vec<(String, String)> = self.d.characters.iter().map(|c| (c.id.clone(), c.name.clone())).collect();
         let graphs: Vec<(String, String)> = self.d.graphs.iter().map(|g| (g.id.clone(), g.name.clone())).collect(); let funcs = self.d.functions.clone();
         let speaker_ch = { let n = &self.d.graphs[gi].nodes[ni]; self.d.character(&n.speaker).cloned() };
@@ -400,7 +407,7 @@ impl DialogueTab {
         let face = face_tex.and_then(|t| self.images.tex(ctx, t));
         let mut delete = false; let mut ch = false; let mut structural = false;
         let n = &mut self.d.graphs[gi].nodes[ni]; let ty = n.ty; let c = ty.color();
-        ui.horizontal_wrapped(|ui| { ui.label(RichText::new(ty.label()).strong().color(Color32::from_rgb(c[0], c[1], c[2]))); ui.label(RichText::new(format!(" - {}", ty.desc())).small().color(DIM)); });
+        ui.horizontal_wrapped(|ui| { crate::forge_ui::chip_color(ui, ty.label(), Color32::from_rgb(c[0], c[1], c[2])); ui.label(RichText::new(ty.desc()).size(12.0).color(DIM)); });
         match ty {
             Ty::Line => {
                 ui.horizontal_wrapped(|ui| {
@@ -419,18 +426,18 @@ impl DialogueTab {
                 });
                 ch |= ui.add(egui::TextEdit::multiline(&mut n.text).desired_rows(5).desired_width(f32::INFINITY).hint_text("What they say...  {gold}  [b]bold[/b]  [shake]  [mood=sad]")).changed();
                 ui.horizontal_wrapped(|ui| { ui.label("tags"); ch |= ui.add(egui::TextEdit::singleline(&mut n.tags).desired_width(f32::INFINITY).hint_text("key=value, flag")).changed(); });
-                ui.label(RichText::new("Text: {variable} interpolation, BBCode ([b] [i] [color=red] [shake] [wave]) shows as rich text in the engine, other [tags] arrive in the tags dictionary.").small().color(DIM));
+                crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Text: {variable} interpolation, BBCode ([b] [i] [color=red] [shake] [wave]) shows as rich text in the engine, other [tags] arrive in the tags dictionary.");
             }
             Ty::Choice => {
                 let mut del = None;
-                for (i, o) in n.options.iter_mut().enumerate() { ui.group(|ui| {
+                for (i, o) in n.options.iter_mut().enumerate() { crate::forge_ui::group(ui, |ui| {
                     ui.horizontal(|ui| { ui.label(format!("#{}", i + 1)); ch |= ui.add(egui::TextEdit::singleline(&mut o.text).desired_width(ui.available_width() - 34.0)).changed(); if crate::theme::icon_btn(ui, "close", "Remove").clicked() { del = Some(i); } });
                     ch |= Self::expr_field(ui, &mut o.cond, &tv, "show only if... (optional)");
                 }); }
                 if let Some(i) = del { n.options.remove(i); structural = true; }
                 if ui.small_button("+ Option").clicked() { n.options.push(Opt { text: "New option".into(), ..Default::default() }); structural = true; }
             }
-            Ty::Condition => { ui.label("if"); ch |= Self::expr_field(ui, &mut n.expr, &tv, "expression"); ui.label(RichText::new("Godot Expression syntax: == != < > <= >= and or not + - * /. Variables by name.").small().color(DIM)); }
+            Ty::Condition => { ui.label("if"); ch |= Self::expr_field(ui, &mut n.expr, &tv, "expression"); crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Godot Expression syntax: == != < > <= >= and or not + - * /. Variables by name."); }
             Ty::Set => {
                 ui.horizontal_wrapped(|ui| { ui.label("variable"); ch |= ui.add(egui::TextEdit::singleline(&mut n.variable).desired_width(f32::INFINITY).hint_text("variable")).changed(); });
                 if !names.is_empty() { ui.horizontal_wrapped(|ui| { for v in &names { if ui.small_button(v).clicked() { n.variable = v.clone(); ch = true; } } }); }
@@ -445,7 +452,7 @@ impl DialogueTab {
                 let labels: Vec<String> = match funcs.iter().find(|f| f.name == n.func) { Some(f) if !f.args.is_empty() => f.args.clone(), _ => (0..n.args.len()).map(|i| format!("arg{i}")).collect() };
                 if n.args.len() < labels.len() { n.args.resize(labels.len(), String::new()); }
                 for (i, l) in labels.iter().enumerate() { ui.label(l); ch |= Self::expr_field(ui, &mut n.args[i], &tv, "e.g. \"sword\" or gold"); }
-                ui.label(RichText::new("Declare functions in the left panel. Register them in your game: dlg.register_function(name, callable) in Godot, d.RegisterFunction(name, fn) in Unity.").small().color(DIM));
+                crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Declare functions in the left panel. Register them in your game: dlg.register_function(name, callable) in Godot, d.RegisterFunction(name, fn) in Unity.");
             }
             Ty::Jump => {
                 let cur = graphs.iter().find(|g| g.0 == n.graph).map(|g| g.1.clone()).unwrap_or_else(|| "- conversation -".into());
@@ -463,7 +470,7 @@ impl DialogueTab {
             }
             Ty::Wait => { ui.horizontal_wrapped(|ui| { ui.label("seconds"); ch |= ui.add(crate::theme::drag_value(&mut n.seconds).speed(0.05).range(0.0..=3600.0)).changed(); }); }
             Ty::Comment => { ch |= ui.add(egui::TextEdit::multiline(&mut n.text).desired_rows(4).desired_width(f32::INFINITY)).changed(); }
-            Ty::End => { ui.label(RichText::new("Finishes the dialogue (dialogue_finished).").small().color(DIM)); }
+            Ty::End => { crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Finishes the dialogue (dialogue_finished)."); }
             Ty::Start => {}
         }
         if ty != Ty::Start && ui.button(RichText::new("Delete node (Del)").color(RED)).clicked() { delete = true; }
@@ -511,13 +518,13 @@ impl DialogueTab {
             ui.label(format!("{} conversations - {} nodes - {} characters - {} portraits", self.d.graphs.len(), nodes, self.d.characters.len(), ports));
             ui.horizontal(|ui| { ui.label("file name"); ui.text_edit_singleline(name); });
             if unity {
-                ui.label(RichText::new("Pick your Unity PROJECT folder (the one with Assets). KILN writes:").small().color(DIM));
+                crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Pick your Unity PROJECT folder (the one with Assets). KILN writes:");
                 ui.label(RichText::new("Assets/Kiln/   <- the player and dialogue box scripts\nAssets/KilnDialogue/Resources/KilnDialogue/<name>/   <- your story and portraits").monospace().small());
-                ui.label(RichText::new("Then add KilnDialogueBox to an empty object, type the story name, press Play. Or use the KilnDialogue component from your own UI.").small().color(DIM));
+                crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Then add KilnDialogueBox to an empty object, type the story name, press Play. Or use the KilnDialogue component from your own UI.");
             } else {
-            ui.label(RichText::new("Pick your Godot PROJECT folder (the one with project.godot). KILN writes:").small().color(DIM));
+            crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Pick your Godot PROJECT folder (the one with project.godot). KILN writes:");
             ui.label(RichText::new("addons/kiln_dialogue/   <- the parser addon\ndialogue/<name>.kdlg    <- your story\ndialogue/portraits/*.png").monospace().small());
-            ui.label(RichText::new("Then in Godot: Project Settings > Plugins > enable \"KILN Dialogue\". See addons/kiln_dialogue/README.md.").small().color(DIM));
+            crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Then in Godot: Project Settings > Plugins > enable \"KILN Dialogue\". See addons/kiln_dialogue/README.md.");
             }
             ui.horizontal(|ui| { if ui.add(egui::Button::new(if unity { "Choose Unity project folder…" } else { "Choose Godot project folder…" }).fill(ACTION_FILL)).clicked() { run = Some(1); } if ui.button("Save .zip…").clicked() { run = Some(2); } });
         });

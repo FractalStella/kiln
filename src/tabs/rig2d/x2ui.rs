@@ -203,7 +203,7 @@ impl Rig2d {
         let show = self.show_anim(); let mut del: Option<u32> = None; let mut conv: Option<(u32, Id, V2, V2)> = None; let mut want_sel: Option<Sel> = None;
         for b0 in mine {
             let mut b = b0.clone(); ui.separator();
-            ui.horizontal(|ui| { ui.label(egui::RichText::new(&b.name).strong().color(accent())); ui.checkbox(&mut b.enabled, "on"); if ui.small_button("delete").clicked() { del = Some(b.id); } });
+            ui.horizontal(|ui| { ui.label(egui::RichText::new(&b.name).strong().color(accent())); crate::forge_ui::toggle(ui, &mut b.enabled, "on", ""); if ui.small_button("delete").clicked() { del = Some(b.id); } });
             if b.attract {
                 let (mut moved, mut done) = (false, false);
                 if let Some(lv) = self.doc.as_ref().zip(self.pose.as_ref()).and_then(|(d, ps)| b.live_in(d, ps)) { ui.weak(if lv.w <= 0.0 { "Out of reach: move the object's tip toward the hole.".to_string() } else if Bend::depth(&lv) > 0.0 { format!("Inside: {:.0} px deep", Bend::depth(&lv)) } else { format!("Attracted {:.0}%", lv.w * 100.0) }); }
@@ -219,14 +219,14 @@ impl Rig2d {
                         if !doc.bones.is_empty() { egui::ComboBox::from_id_salt(("holeon_bone", b.id)).selected_text("bone…").width(110.0).height(300.0).show_ui(ui, |ui| { for bn in &doc.bones { if ui.selectable_label(ab == Some(bn.id), &bn.name).clicked() { pick = Some((None, Some(bn.id))); } } }); }
                         if (an.is_some() || ab.is_some()) && ui.small_button("detach").on_hover_text("Keep the hole where it is but stop it following anything").clicked() { pick = Some((None, None)); }
                         if let Some((n, bo)) = pick { b.reattach(Some(doc), pose, n, bo); moved = true; done = true; } });
-                    ui.weak("Attached to a bone, the hole follows it when the rig animates (a mouth, a hand...). Attached to a layer, it follows that layer."); }
+                    crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Attached to a bone, the hole follows it when the rig animates (a mouth, a hand...). Attached to a layer, it follows that layer."); }
                 if let (Some(lv), Some(p)) = (self.doc.as_ref().zip(self.pose.as_ref()).and_then(|(d, ps)| b.live_in(d, ps)), b.portal.as_ref()) { if ui.small_button("re-fit to the object").on_hover_text("Measure the object again (its visible pixels) and rebuild the hole at the same spot - use this if it bends from the wrong place").clicked() {
                     conv = Some((b.id, b.target, lv.c, [lv.c[0] + lv.n[1] * p.rx, lv.c[1] - lv.n[0] * p.rx])); } }
                 let ol = self.doc.as_ref().zip(self.pose.as_ref()).and_then(|(d, ps)| b.live_in(d, ps)).map_or(b.object_len(), |lv| lv.len).max(b.range * 0.5).max(10.0);
                 sa!(ui, b.range, 1.0..=ol * 2.0, "reach px", "How far from the hole the tip starts bending toward it");
                 sa!(ui, b.fit, 0.0..=1.0, "fit to the hole", "How much it narrows to the hole's width as it enters");
                 if let Some(mut p) = b.portal.take() {
-                    moved |= ui.checkbox(&mut p.hide, "hidden inside").changed();
+                    moved |= crate::forge_ui::toggle(ui, &mut p.hide, "hidden inside", "");
                     let rx0 = p.rx; sa!(ui, p.rx, 3.0..=600.0, "hole width", "Half width of the opening (also the pink rim handle)"); if p.rx != rx0 { p.ry = (p.ry * p.rx / rx0.max(1e-3)).max(2.0); }
                     let surf = p.body.or(p.anchor);
                     if surf.is_none() { let tgt = b.target; let others: Vec<(Id, String)> = self.doc.as_ref().map(|d| (0..d.nodes.len()).filter(|i| d.layer(*i).is_some() && d.is_live(*i) && !d.fx.is_effect(*i) && !bend::in_subtree(d, *i, tgt)).map(|i| (i, d.nodes[i].name.clone())).collect()).unwrap_or_default();
@@ -234,7 +234,7 @@ impl Rig2d {
                     let mut give = p.dimple; let r = ui.add_enabled(surf.is_some() || p.body.is_some(), crate::theme::slider(&mut give, 0.0..=120.0).text("surface give")).on_hover_text("How much the surface around the hole stretches and sinks as it goes in")
                         .on_disabled_hover_text("The hole is not on a layer: pick the surface layer above to let it stretch and sink");
                     if r.changed() { let f = if p.dimple.abs() > 1e-3 { give / p.dimple } else { 1.0 }; p.dimple = give; p.push = if p.push.abs() > 1e-3 { p.push * f } else { give * 0.7 }; if give > 0.0 { p.body = p.body.or(p.anchor); } moved = true; } done |= r.drag_stopped();
-                    egui::CollapsingHeader::new("Fine tuning").id_salt(("holefine", b.id)).show(ui, |ui| { sa!(ui, p.push_r, 10.0..=800.0, "give radius", ""); sa!(ui, p.ripple, 0.0..=40.0, "ripple", ""); sa!(ui, p.depth_scale, 10.0..=800.0, "full give at depth", ""); sa!(ui, b.thick, 2.0..=400.0, "object half thickness", "Used for the fit"); moved |= ui.checkbox(&mut b.flip, "other end is the tip").changed(); });
+                    egui::CollapsingHeader::new("Fine tuning").id_salt(("holefine", b.id)).show(ui, |ui| { sa!(ui, p.push_r, 10.0..=800.0, "give radius", ""); sa!(ui, p.ripple, 0.0..=40.0, "ripple", ""); sa!(ui, p.depth_scale, 10.0..=800.0, "full give at depth", ""); sa!(ui, b.thick, 2.0..=400.0, "object half thickness", "Used for the fit"); moved |= crate::forge_ui::toggle(ui, &mut b.flip, "other end is the tip", ""); });
                     b.portal = Some(p);
                 }
                 if b != b0 { if let Some(x) = self.doc.as_mut().and_then(|d| d.ext.bends.iter_mut().find(|x| x.id == b.id)) { *x = b.clone(); } bump_rev(); self.dirty = true; self.refresh_pose(); }
@@ -250,10 +250,10 @@ impl Rig2d {
             ui.horizontal(|ui| { let st = b.state(if show { cur.as_ref() } else { None }, self.t); let mut v = st.insertion - b.pulse_amp * (std::f32::consts::TAU * b.pulse_hz * self.t).sin();
                 let r = ui.add(crate::theme::slider(&mut v, 0.0..=max_ins).text("depth")).on_hover_text("How far it is pushed along the path (same as dragging its glowing tip on the canvas)"); if r.changed() { if show { key_ins = Some(v); } else { b.insertion = v; moved = true; } } if r.drag_stopped() { done = true; }
                 if ui.small_button(if keyed(cur.as_ref(), "insertion") { "◆" } else { "◇" }).on_hover_text("Key the depth at the playhead").clicked() { key_ins = Some(v); done = true; } });
-            ui.weak("Drag the glowing tip on the canvas to push it in, the pink handles to move / size the hole, the green dots to reshape the bend.");
+            crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Drag the glowing tip on the canvas to push it in, the pink handles to move / size the hole, the green dots to reshape the bend.");
             let mut rm_portal = false;
             if let Some(mut p) = b.portal.take() {
-                ui.horizontal(|ui| { moved |= ui.checkbox(&mut p.hide, "hidden inside the hole").changed();
+                ui.horizontal(|ui| { moved |= crate::forge_ui::toggle(ui, &mut p.hide, "hidden inside the hole", "");
                     let mut give = p.dimple; let r = ui.add(crate::theme::slider(&mut give, 0.0..=120.0).text("body give")).on_hover_text("How much the surface around the hole stretches and sinks as it goes in");
                     if r.changed() { let f = if p.dimple.abs() > 1e-3 { give / p.dimple } else { 1.0 }; p.dimple = give; p.push = if p.push.abs() > 1e-3 { p.push * f } else { give * 0.7 }; moved = true; } done |= r.drag_stopped(); });
                 egui::CollapsingHeader::new("Fine tuning").id_salt(("bendfine", b.id)).show(ui, |ui| {
@@ -272,7 +272,7 @@ impl Rig2d {
                 sl!(ui, b.bulge_w, 5.0..=300.0, "swelling width"); sl!(ui, b.bulge_pos, -200.0..=max_ins, "swelling position"); sl!(ui, b.bulge_speed, -600.0..=600.0, "swelling travel px/s");
                 sl!(ui, b.pulse_amp, 0.0..=120.0, "in-out pulse px"); sl!(ui, b.pulse_hz, 0.0..=6.0, "pulse Hz");
                 let ol3 = b.object_len() * 3.0; sl!(ui, b.length, 0.0..=ol3, "length on path (0 = own)"); sl!(ui, b.preserve, 0.0..=1.0, "keep volume"); sl!(ui, b.twist, -720.0..=720.0, "twist"); sl!(ui, b.squeeze, 0.0..=0.9, "squeeze at the rim"); sl!(ui, b.squeeze_w, 5.0..=300.0, "squeeze width");
-                ui.horizontal_wrapped(|ui| { moved |= ui.checkbox(&mut b.smooth, "smooth path").changed(); moved |= ui.checkbox(&mut b.flip, "other end first").changed();
+                ui.horizontal_wrapped(|ui| { moved |= crate::forge_ui::toggle(ui, &mut b.smooth, "smooth path", ""); moved |= crate::forge_ui::toggle(ui, &mut b.flip, "other end first", "");
                     if ui.button("key path").on_hover_text("Key all path points at the playhead (Animate mode)").clicked() { key_pts = true; done = true; }
                     if ui.button("+ point").clicked() { let n = b.path.len(); let l = b.path.last().copied().unwrap_or([0.0; 2]); let p = if n >= 2 { b.path[n - 2] } else { [l[0] - 50.0, l[1]] }; b.path.push([l[0] + (l[0] - p[0]), l[1] + (l[1] - p[1])]); moved = true; done = true; }
                     if b.path.len() > 2 && ui.button("- point").clicked() { b.path.pop(); moved = true; done = true; }

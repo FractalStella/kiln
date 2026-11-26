@@ -406,7 +406,7 @@ impl Tab for Present {
                 if ui.button("PowerPoint (.pptx)").on_hover_text("Opens in PowerPoint, Keynote, Google Slides, LibreOffice").clicked() { rt.push("pptx"); ui.close(); }
                 if ui.button("Pictures, one PNG per slide…").clicked() { rt.push("png"); ui.close(); }
                 if ui.button("Web page (.html)").on_hover_text("One file that plays in any browser").clicked() { rt.push("html"); ui.close(); } });
-            theme::more_menu(ui, "More", |ui| { for (a, l) in [("dupslide", "Duplicate slide"), ("up", "Move slide up"), ("down", "Move slide down"), ("delslide", "Delete slide")] { if ui.button(l).clicked() { rt.push(a); ui.close(); } } ui.separator(); ui.checkbox(&mut notes, "Show presenter notes"); });
+            theme::more_menu(ui, "More", |ui| { for (a, l) in [("dupslide", "Duplicate slide"), ("up", "Move slide up"), ("down", "Move slide down"), ("delslide", "Delete slide")] { if ui.button(l).clicked() { rt.push(a); ui.close(); } } ui.separator(); crate::forge_ui::toggle(ui, &mut notes, "Show presenter notes", ""); });
         });
         self.todo.extend(rt); self.notes = notes;
         egui::Panel::top("present_format").frame(egui::Frame::new().fill(theme::INK0).inner_margin(egui::Margin { left: 10, right: 10, top: 4, bottom: 4 })).show(ui, |ui| egui::ScrollArea::horizontal().id_salt("present_fmt").show(ui, |ui| ui.horizontal(|ui| self.format_bar(ui))));

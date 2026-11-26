@@ -127,7 +127,7 @@ impl Rig2d {
     pub(super) fn unlink_source(&mut self) { if let Some(d) = self.doc.as_mut() { d.ext.source = None; d.ext.src_keys.clear(); d.ext.src_skip.clear(); } self.qa.sync.watch = None; self.commit(); self.status = "Source file unlinked: the rig no longer follows it".into(); }
     pub(super) fn source_ui(&mut self, ui: &mut egui::Ui) {
         ui.label(egui::RichText::new("Live source file").small().color(crate::theme::BONE3));
-        let Some(doc) = &self.doc else { ui.label(egui::RichText::new("Open a .clip or .psd: Kiln follows it while you paint").small()); return };
+        let Some(doc) = &self.doc else { crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Open a .clip or .psd: Kiln follows it while you paint"); return };
         match doc.ext.source.clone() {
             Some(s) => {
                 let name = Path::new(&s.path).file_name().map_or(s.path.clone(), |n| n.to_string_lossy().to_string());

@@ -268,7 +268,7 @@ impl Jams {
                 ui.label(soft("Status")); egui::ComboBox::from_id_salt("jam_status").selected_text(STATUS[j.status as usize % 7]).width(160.0).show_ui(ui, |ui| { for (n, s) in STATUS.iter().enumerate() { ui.selectable_value(&mut j.status, n as u8, *s); } }); ui.end_row();
                 ui.label(soft("Priority")); ui.horizontal(|ui| { for (n, p) in PRIORITY.iter().enumerate() { ui.selectable_value(&mut j.priority, n as u8, *p); } }); ui.end_row();
                 ui.label(soft("Theme")); ui.horizontal(|ui| { if ui.add(egui::TextEdit::singleline(&mut j.theme).hint_text("Not announced yet").desired_width(190.0)).changed() { j.guessed = false; } if j.guessed && !j.theme.is_empty() { ui.label(egui::RichText::new("guess").small().color(theme::GOLD)).on_hover_text("Read from the rules text; edit it to confirm"); } }); ui.end_row();
-                ui.label(""); ui.checkbox(&mut j.theme_optional, "Optional theme").on_hover_text("The jam lets you ignore the theme"); ui.end_row();
+                ui.label(""); crate::forge_ui::toggle(ui, &mut j.theme_optional, "Optional theme", "The jam lets you ignore the theme"); ui.end_row();
                 ui.label(soft("NSFW")); ui.vertical(|ui| { ui.horizontal_wrapped(|ui| { for (n, s) in NSFW.iter().enumerate() { if ui.selectable_label(j.nsfw == n as u8, *s).clicked() { j.nsfw = n as u8; j.guessed = false; } } });
                     if j.guessed && j.nsfw != 0 { ui.label(egui::RichText::new("Guessed from the rules, check them").small().color(theme::GOLD)); }
                     if !j.nsfw_hint.is_empty() { ui.label(egui::RichText::new(format!("“{}”", j.nsfw_hint)).small().italics().color(theme::BONE3)); } }); ui.end_row();

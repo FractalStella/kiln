@@ -94,7 +94,7 @@ fn edit_stack(app: &mut Rig2d, ui: &mut egui::Ui, id: Id) -> bool {
     let mut hook = Hook { params: if show { anim.map(|a| a.params.clone()).unwrap_or_default() } else { HashMap::new() }, node: id, can: app.mode == Mode::Animate && anim.is_some(), pending: vec![], clears: vec![] };
     let mut edited = shown.clone(); let mut none = None;
     let (ch, rel) = fxui::stack_editor(ui, &mut edited, &format!("fx{id}"), &mut hook, &mut none);
-    if app.mode == Mode::Animate && anim.is_none() { ui.weak("Add an animation (+ in the timeline) to keyframe effect values."); }
+    if app.mode == Mode::Animate && anim.is_none() { crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Add an animation (+ in the timeline) to keyframe effect values."); }
     if !hook.clears.is_empty() {
         let (aid, cl) = (app.anim, std::mem::take(&mut hook.clears));
         if let Some(an) = app.doc.as_mut().and_then(|d| d.anims.iter_mut().find(|x| Some(x.id) == aid)) { for (uid, k) in &cl { an.params.remove(&FxStack::anim_name(&rigdoc::prefix(id), *uid, k)); } }
@@ -137,13 +137,13 @@ fn keys_strip(app: &mut Rig2d, ui: &mut egui::Ui, id: Id) {
 
 pub fn effect_inspector(app: &mut Rig2d, ui: &mut egui::Ui, id: Id) {
     ui.separator(); ui.label(egui::RichText::new("Effect layer").strong().color(accent()));
-    ui.label(egui::RichText::new("Applies the stack to everything composited below it (the whole scene). Opacity = Alpha above.").small().weak());
+    crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Applies the stack to everything composited below it (the whole scene). Opacity = Alpha above.");
     let (mut blend, mut mask, mut name_stack) = { let d = app.doc.as_ref().unwrap(); (d.layer(id).map_or(Blend::Normal, |l| l.blend), d.fx.effect_layers.get(&id).is_some_and(|e| e.alpha_mask), d.fx.effect_layers.get(&id).map(|e| e.stack.name.clone()).unwrap_or_default()) };
     let before = blend;
     egui::ComboBox::from_label("blend").selected_text(blend.label()).show_ui(ui, |ui| { for b in Blend::ALL { ui.selectable_value(&mut blend, b, b.label()); } });
     if blend != before { if let Some(l) = app.doc.as_mut().and_then(|d| d.layer_mut(id)) { l.blend = blend; } app.dirty = true; app.commit(); }
-    if ui.checkbox(&mut mask, "mask by alpha (only where pixels exist)").changed() { if let Some(e) = app.doc.as_mut().and_then(|d| d.fx.effect_layers.get_mut(&id)) { e.alpha_mask = mask; } app.dirty = true; app.commit(); }
-    let mut live = LIVE.with(|l| l.get()); if ui.checkbox(&mut live, "live preview (animate time-based effects while idle)").changed() { LIVE.with(|l| l.set(live)); app.dirty = true; }
+    if crate::forge_ui::toggle(ui, &mut mask, "mask by alpha (only where pixels exist)", "") { if let Some(e) = app.doc.as_mut().and_then(|d| d.fx.effect_layers.get_mut(&id)) { e.alpha_mask = mask; } app.dirty = true; app.commit(); }
+    let mut live = LIVE.with(|l| l.get()); if crate::forge_ui::toggle(ui, &mut live, "live preview (animate time-based effects while idle)", "") { LIVE.with(|l| l.set(live)); app.dirty = true; }
     ui.horizontal(|ui| { ui.label("name"); if ui.text_edit_singleline(&mut name_stack).changed() { if let Some(e) = app.doc.as_mut().and_then(|d| d.fx.effect_layers.get_mut(&id)) { e.stack.name = name_stack; } } });
     ui.horizontal(|ui| {
         let mut added = None;
@@ -154,7 +154,7 @@ pub fn effect_inspector(app: &mut Rig2d, ui: &mut egui::Ui, id: Id) {
     });
     edit_stack(app, ui, id);
     keys_strip(app, ui, id);
-    ui.weak("Light handles are drawn in the view: drag them (in Animate mode a handle that has keys writes a key).");
+    crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Light handles are drawn in the view: drag them (in Animate mode a handle that has keys writes a key).");
 }
 
 pub fn layer_shader_section(app: &mut Rig2d, ui: &mut egui::Ui, id: Id) {
@@ -165,8 +165,8 @@ pub fn layer_shader_section(app: &mut Rig2d, ui: &mut egui::Ui, id: Id) {
         if cur.is_some() {
             ui.menu_button("+ Add effect", |ui| { if let Some(s) = app.doc.as_mut().and_then(|d| d.fx.layer_stacks.get_mut(&id)) { if fxui::add_menu(ui, s).is_some() { app.dirty = true; } } });
             edit_stack(app, ui, id); keys_strip(app, ui, id);
-            ui.weak("Applied to this layer's pixels before compositing (clipped to the layer rectangle - for shadows / glows use an effect layer).");
-        } else { ui.horizontal_wrapped(|ui| { let mut tmp = FxStack::new("Layer effects"); let mut added = false; crate::theme::icon_menu(ui, "plus", "Add a shader effect to this layer (sweat, glow, outline, god rays...)", |ui| { added = fxui::add_menu(ui, &mut tmp).is_some(); }); ui.weak("Add an effect, or pick a saved stack above.");
+            crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Applied to this layer's pixels before compositing (clipped to the layer rectangle - for shadows / glows use an effect layer).");
+        } else { ui.horizontal_wrapped(|ui| { let mut tmp = FxStack::new("Layer effects"); let mut added = false; crate::theme::icon_menu(ui, "plus", "Add a shader effect to this layer (sweat, glow, outline, god rays...)", |ui| { added = fxui::add_menu(ui, &mut tmp).is_some(); }); crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Add an effect, or pick a saved stack above.");
             if added { if let Some(d) = app.doc.as_mut() { d.fx.layer_stacks.insert(id, tmp); } app.dirty = true; app.commit(); } }); }
     });
 }
@@ -178,10 +178,10 @@ pub fn shader_picker(ui: &mut egui::Ui, salt: impl std::hash::Hash + std::fmt::D
         if ui.selectable_label(current.is_none(), "(none)").clicked() { *current = None; changed = true; }
         if ui.selectable_label(false, "New empty stack").clicked() { *current = Some(FxStack::new("Stack")); changed = true; }
         let (_, stacks) = screenfx::published_stacks();
-        if !stacks.is_empty() { ui.label(egui::RichText::new("Screen FX stacks (Shaders tab)").small().weak()); }
+        if !stacks.is_empty() { crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Screen FX stacks (Shaders tab)"); }
         for s in stacks.iter() { if ui.selectable_label(false, &s.name).clicked() { *current = Some(s.clone()); changed = true; } }
         let (_, defs) = crate::tabs::shaders::published_shaders();
-        if !defs.is_empty() { ui.label(egui::RichText::new("3D shaders as 2D (tint, emission, tile/scroll, wave, snap, color depth, toon)").small().weak()); }
+        if !defs.is_empty() { crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "3D shaders as 2D (tint, emission, tile/scroll, wave, snap, color depth, toon)"); }
         for d in defs.iter() { if ui.selectable_label(false, &d.name).clicked() { *current = Some(screenfx::stack_from_shader_def(d)); changed = true; } }
     });
     changed

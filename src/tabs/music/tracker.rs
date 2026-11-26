@@ -207,7 +207,7 @@ pub fn order_panel(ui: &mut egui::Ui, st: &mut TrackerUi, song: &mut Song, out: 
     st.octave = oct; st.step = step as usize;
     if ui.button("+ Channel").clicked() && t.chan.len() < 16 { t.chan.push(Mix::default()); for p in t.patterns.iter_mut() { p.fit(t.chan.len()); } out.commit = true; out.mix = true; }
     ui.collapsing("Keys & effects", |ui| {
-        ui.label(egui::RichText::new("Type notes on the piano rows: Z S X D C V G B H N J M (this octave), Q 2 W 3 E R 5 T 6 Y 7 U I (next). 1 = note off. Arrows move, Tab = next channel, PageUp/Down = +-16 rows, Ctrl+Left/Right = previous / next pattern, Alt+Up/Down octave, Del clears, Enter plays from the cursor, Space plays/stops. In inst/vol/effect columns type hex digits.").small().weak());
+        crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Type notes on the piano rows: Z S X D C V G B H N J M (this octave), Q 2 W 3 E R 5 T 6 Y 7 U I (next). 1 = note off. Arrows move, Tab = next channel, PageUp/Down = +-16 rows, Ctrl+Left/Right = previous / next pattern, Alt+Up/Down octave, Del clears, Enter plays from the cursor, Space plays/stops. In inst/vol/effect columns type hex digits.");
         for (a, b) in FX_HELP { ui.label(egui::RichText::new(format!("{a}  {b}")).small()); }
     });
 }

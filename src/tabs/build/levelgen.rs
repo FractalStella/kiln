@@ -87,8 +87,8 @@ impl BuildTab {
                     GenKind::Arena => { dv(ui, "Cover blocks", &mut g.rooms, 0, 60); } }
                 ui.separator();
                 ui.horizontal(|ui| { ui.label("Cell"); ui.add(egui::DragValue::new(&mut g.cell).range(0.5..=10.0).speed(0.05).suffix(" m")); ui.label("Height"); ui.add(egui::DragValue::new(&mut g.height).range(1.0..=30.0).speed(0.05).suffix(" m")); });
-                ui.horizontal(|ui| { ui.label("Walls"); ui.add(egui::DragValue::new(&mut g.wall).range(0.05..=2.0).speed(0.01).suffix(" m")); ui.checkbox(&mut g.ceiling, "Ceiling"); });
-                ui.horizontal(|ui| { ui.checkbox(&mut g.lights, "A light per room"); ui.checkbox(&mut g.spawn, "Player spawn"); });
+                ui.horizontal(|ui| { ui.label("Walls"); ui.add(egui::DragValue::new(&mut g.wall).range(0.05..=2.0).speed(0.01).suffix(" m")); crate::forge_ui::toggle(ui, &mut g.ceiling, "Ceiling", ""); });
+                ui.horizontal(|ui| { crate::forge_ui::toggle(ui, &mut g.lights, "A light per room", ""); crate::forge_ui::toggle(ui, &mut g.spawn, "Player spawn", ""); });
                 ui.horizontal(|ui| { ui.label("Seed"); ui.add(egui::DragValue::new(&mut g.seed)); if ui.button("🎲 Reroll").on_hover_text("A new random layout").clicked() { g.edit = None; g.seed = g.seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407) >> 16; } });
                 ui.add_space(8.0); if crate::theme::primary_button(ui, "cube", "Build it", "Add floor, walls and ceiling as three editable meshes").clicked() { build = true; }
                 let ui = &mut cols[1]; let plan = g.plan().clone(); let side = ui.available_width().min(360.0); let k = side / plan.w.max(plan.h) as f32;
@@ -100,7 +100,7 @@ impl BuildTab {
                 p.rect_filled(r, 4.0, crate::theme::INK0);
                 for z in 0..plan.h { for x in 0..plan.w { if plan.f[z][x] { p.rect_filled(egui::Rect::from_min_size(r.min + egui::vec2(x as f32 * k, z as f32 * k), egui::vec2(k + 0.4, k + 0.4)), 0.0, crate::theme::BONE2); } } }
                 for q in &plan.rooms { let c = r.min + egui::vec2((q.0 as f32 + q.2 as f32 * 0.5) * k, (q.1 as f32 + q.3 as f32 * 0.5) * k); p.circle_filled(c, (k * 0.45).max(2.0), crate::theme::EMBER_HI); }
-                let n = plan.f.iter().flatten().filter(|b| **b).count(); ui.horizontal(|ui| { ui.label(egui::RichText::new("Paint on the map: left adds floor, right removes").small().color(crate::theme::BONE3)); if g.edit.is_some() && ui.small_button("Undo my edits").clicked() { g.edit = None; } if ui.small_button("Blank map").on_hover_text("Start from nothing and paint your own layout").clicked() { let mut e = plan.clone(); for row in e.f.iter_mut() { for c in row.iter_mut() { *c = false; } } e.rooms.clear(); g.edit = Some(e); } });
+                let n = plan.f.iter().flatten().filter(|b| **b).count(); ui.horizontal(|ui| { crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Paint on the map: left adds floor, right removes"); if g.edit.is_some() && ui.small_button("Undo my edits").clicked() { g.edit = None; } if ui.small_button("Blank map").on_hover_text("Start from nothing and paint your own layout").clicked() { let mut e = plan.clone(); for row in e.f.iter_mut() { for c in row.iter_mut() { *c = false; } } e.rooms.clear(); g.edit = Some(e); } });
                 ui.label(egui::RichText::new(format!("{:.0} × {:.0} m · {} floor cells · {} rooms", plan.w as f32 * g.cell, plan.h as f32 * g.cell, n, plan.rooms.len())).small().color(crate::theme::BONE3));
             });
         });

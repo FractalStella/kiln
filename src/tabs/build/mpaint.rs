@@ -78,7 +78,7 @@ impl BuildTab {
             }
             ui.horizontal(|ui| { if ui.selectable_label(self.tool == Tool::ModelPaint, "Paint tool [M]").clicked() { self.set_tool(Tool::ModelPaint); } crate::theme::color_rgb(ui, &mut self.paint_color); });
             ui.horizontal(|ui| { ui.label("brush px"); ui.add(crate::theme::drag_value(&mut self.mp.size).range(1.0..=32.0).speed(0.1)); ui.label("strength"); ui.add(crate::theme::slider(&mut self.mp.strength, 0.05..=1.0)); });
-            ui.horizontal_wrapped(|ui| { ui.checkbox(&mut self.mp.erase, "erase"); ui.checkbox(&mut self.mp.mirror, "mirror X"); ui.checkbox(&mut self.mp.round, "round"); ui.checkbox(&mut self.mp.fill, "fill face"); });
+            ui.horizontal_wrapped(|ui| { crate::forge_ui::toggle(ui, &mut self.mp.erase, "erase", ""); crate::forge_ui::toggle(ui, &mut self.mp.mirror, "mirror X", ""); crate::forge_ui::toggle(ui, &mut self.mp.round, "round", ""); crate::forge_ui::toggle(ui, &mut self.mp.fill, "fill face", ""); });
             ui.small("Alt+click picks a color. [ ] change brush size. Ctrl+Z undoes a stroke.");
             let tex = self.active_mat.and_then(|m| scene.mat(m)).and_then(|m| m.tex);
             if let Some(t) = tex { if ui.button("Fill texture with color").clicked() { if let Some(st) = cx.shared.texture(t).cloned() { let c = self.paint_color.map(|v| (v * 255.0).round() as u8); let mut px = (*st.rgba).clone(); for p in px.chunks_exact_mut(4) { p.copy_from_slice(&[c[0], c[1], c[2], 255]); } self.mp.undo.push(vec![(t, st.rgba.clone())]); cx.shared.update_texture(t, st.w, st.h, px); } }
@@ -89,7 +89,7 @@ impl BuildTab {
                         if f.m.and_then(|m| scene.mat(m)).and_then(|m| m.tex) != Some(t) || f.tx.auto { continue; }
                         let pts: Vec<egui::Pos2> = f.uv.iter().map(|u| pos2(r.min.x + u[0] * side, r.min.y + (1.0 - u[1]) * side)).collect(); pr.add(egui::Shape::closed_line(pts, stroke)); } } }
                     ui.small("Yellow outlines = where the selected faces live on the texture."); } }
-            else { ui.weak("The active material has no texture."); }
+            else { crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "The active material has no texture."); }
         });
     }
 }

@@ -247,7 +247,7 @@ fn param_row(ui: &mut egui::Ui, param: &Param, text: &str, updated: &mut String)
         match &param.kind {
             Kind::Bool => {
                 let mut on: bool = current == "true";
-                if ui.checkbox(&mut on, "").changed() {
+                if crate::forge_ui::toggle(ui, &mut on, "", "") {
                     *updated = write_value(updated, param.key, if on { "true" } else { "false" });
                 }
             }

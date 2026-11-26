@@ -375,7 +375,7 @@ impl Studio {
         let Some(take) = self.take else {
             let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 170.0), Sense::hover()); ui.painter().rect_filled(rect, 6.0, WELL);
             ui.painter().text(rect.center(), Align2::CENTER_CENTER, "The take's waveform appears here. Drag on it to pick a part and make a clip.", FontId::proportional(14.0), BONE3); return };
-        let Some(m) = self.mip(take) else { ui.weak("This take has no audio (missing source)"); return };
+        let Some(m) = self.mip(take) else { crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "This take has no audio (missing source)"); return };
         let regions: Vec<wave::Region> = self.clips_of(take).into_iter().map(|(id, a, b, name, star)| wave::Region { id, a, b, name: format!("{}{name}", if star { "★ " } else { "" }), sel: self.sel.contains(&id), color: crate::sfx::ui::sound_color(id) }).collect();
         let ph = self.playhead(); let h = (ui.available_height() - 80.0).clamp(150.0, 440.0); let out = wave::show(ui, &mut self.wave, &m, (take, m.pcm.data.len()), &regions, ph, h);
         if ph.is_some() { ui.ctx().request_repaint(); }
@@ -415,7 +415,7 @@ impl Studio {
             for (i, f) in chain.iter_mut().enumerate() {
                 egui::Frame::new().fill(if f.on { WELL } else { INK0 }).corner_radius(4.0).inner_margin(6.0).show(ui, |ui| { ui.set_width(ui.available_width());
                     let w = ui.available_width();
-                    ui.horizontal(|ui| { ui.checkbox(&mut f.on, "").on_hover_text("On / off");
+                    ui.horizontal(|ui| { crate::forge_ui::toggle(ui, &mut f.on, "", "On / off");
                         kit::label_w(ui, (w - 110.0).max(40.0), RichText::new(f.kind.label()).strong().color(if f.on { BONE } else { BONE3 })).on_hover_text(f.kind.help());
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { if crate::theme::icon_btn(ui, "close", "").on_hover_text("Remove").clicked() { act = Some((i, 0)); } if crate::theme::icon_btn(ui, "down", "").on_hover_text("Move down").clicked() { act = Some((i, 1)); } if crate::theme::icon_btn(ui, "up", "").on_hover_text("Move up").clicked() { act = Some((i, -1)); } }); });
                     if f.on { f.fix(); for (k, p) in f.kind.params().iter().enumerate() { ui.horizontal(|ui| { kit::label_w(ui, 86.0, RichText::new(p.name).small().color(BONE2));
@@ -424,7 +424,7 @@ impl Studio {
                             if ui.small_button("Learn from selection").clicked() { learn = Some(i); } if !f.profile.is_empty() && ui.small_button("Forget").clicked() { f.profile.clear(); } }); } }
                 });
             }
-            if chain.is_empty() { ui.weak("No processing - clips stay raw."); }
+            if chain.is_empty() { crate::forge_ui::empty(ui, "plus", "No processing - clips stay raw", ""); }
         });
         if let Some(i) = learn { if let (Some(t), Some((a, b))) = (self.take, self.wave.sel_sorted()) { if let Some(src) = bank().source(t) { chain[i].profile = fx::noise_profile(&slice(&src, a, b).data); } } else { self.status = "Select a stretch of pure room noise in the take first".into(); } }
         if let Some((i, d)) = act { if d == 0 { chain.remove(i); } else { let j = i as i32 + d; if j >= 0 && (j as usize) < chain.len() { chain.swap(i, j as usize); } } }
@@ -474,7 +474,7 @@ impl Studio {
             if ui.selectable_label(self.folder.is_none(), "All clips").clicked() { self.folder = None; }
             egui::ScrollArea::vertical().id_salt("st_fold").max_height(ui.available_height() - 40.0).show(ui, |ui| { for f in &folders { let depth = f.matches('/').count(); let leaf = f.rsplit('/').next().unwrap_or(f);
                 if ui.selectable_label(self.folder.as_deref() == Some(f), format!("{}{leaf}", "   ".repeat(depth))).on_hover_text(f).clicked() { self.folder = Some(f.clone()); } } });
-            ui.separator(); ui.checkbox(&mut self.all_sounds, "Show every bank sound").on_hover_text("Not only clips: takes, room tone, sounds from other modules");
+            ui.separator(); crate::forge_ui::toggle(ui, &mut self.all_sounds, "Show every bank sound", "Not only clips: takes, room tone, sounds from other modules");
         }));
         if self.show_fx { self.fx_panel(ui, "st_chain2"); }
         egui::CentralPanel::default().frame(egui::Frame::NONE.fill(PANEL_BG).inner_margin(egui::Margin::symmetric(12, 10))).show(ui, |ui| {

@@ -412,18 +412,25 @@ pub fn disclosure(ui: &mut egui::Ui, open: bool, text: egui::RichText) -> egui::
 }
 pub fn group() -> egui::Frame { egui::Frame::new().fill(INK2).corner_radius(6).inner_margin(egui::Margin { left: 12, right: 10, top: 8, bottom: 10 }) }
 pub fn section(ui: &mut egui::Ui, title: &str) {
-    ui.add_space(10.0);
-    ui.horizontal(|ui| {
+    if ui.layout().main_dir().is_horizontal() {
         ui.spacing_mut().item_spacing.x = 8.0;
         let (notch, _) = ui.allocate_exact_size(vec2(3.0, 12.0), egui::Sense::hover());
         ui.painter().rect_filled(notch, 1.5, EMBER);
-        let label = ui.add(egui::Label::new(egui::RichText::new(title.to_uppercase()).size(11.0).extra_letter_spacing(1.4).color(BONE2)).truncate());
-        let (x0, x1, y) = (label.rect.right() + 8.0, ui.max_rect().right(), label.rect.center().y);
-        if x1 > x0 + 6.0 {
-            ui.painter().line_segment([pos2(x0, y), pos2(x1, y)], Stroke::new(1.0, Color32::from_black_alpha(120)));
-            ui.painter().line_segment([pos2(x0, y + 1.0), pos2(x1, y + 1.0)], Stroke::new(1.0, Color32::from_white_alpha(10)));
-        }
-    });
+        ui.add(egui::Label::new(egui::RichText::new(title.to_uppercase()).size(11.0).extra_letter_spacing(1.4).color(BONE2)).truncate());
+        return;
+    }
+    ui.add_space(10.0);
+    let w = ui.available_width();
+    let galley = ui.painter().layout_no_wrap(title.to_uppercase(), FontId::new(11.0, semibold()), BONE2);
+    let (rect, _) = ui.allocate_exact_size(vec2(w, 24.0), egui::Sense::hover());
+    let p = ui.painter();
+    p.rect_filled(rect, 7.0, INK2);
+    p.line_segment([rect.left_top() + vec2(7.0, 0.5), rect.right_top() + vec2(-7.0, 0.5)], Stroke::new(1.0, Color32::from_white_alpha(18)));
+    p.line_segment([rect.left_bottom() + vec2(7.0, -0.5), rect.right_bottom() + vec2(-7.0, -0.5)], Stroke::new(1.0, Color32::from_black_alpha(140)));
+    p.rect_filled(Rect::from_min_size(rect.left_top() + vec2(8.0, 6.0), vec2(3.0, 12.0)), 1.5, EMBER);
+    let max_w = (w - 28.0).max(20.0);
+    let shown = if galley.size().x > max_w { elide(p, &title.to_uppercase(), &FontId::new(11.0, semibold()), max_w, false) } else { title.to_uppercase() };
+    p.text(rect.left_center() + vec2(18.0, 0.0), egui::Align2::LEFT_CENTER, shown, FontId::new(11.0, semibold()), BONE2);
     ui.add_space(4.0);
 }
 pub fn bar_row(ui: &mut egui::Ui, id: impl std::hash::Hash + std::fmt::Debug, left: impl FnOnce(&mut egui::Ui), right: impl FnOnce(&mut egui::Ui)) {

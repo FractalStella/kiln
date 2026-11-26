@@ -26,7 +26,7 @@ impl BuildTab {
         if ui.button("Sprite from image…").on_hover_text("A flat picture standing in the level (Godot Sprite3D): signs, grass cards, posters").clicked() { crate::tabs::fd::pick("sprite_img", || rfd::FileDialog::new().add_filter("Images", &["png", "jpg", "jpeg", "webp", "bmp"])); ui.close(); }
         ui.menu_button("Rig sprite", |ui| {
             let list = crate::rigasset::list();
-            if list.is_empty() { ui.label(egui::RichText::new("No Rig assets yet. In Rig: Export > Kiln asset saves one (every clip, ready to place here)").small().color(crate::theme::BONE3)); }
+            if list.is_empty() { crate::forge_ui::empty(ui, "plus", "No Rig assets yet", "In Rig: Export > Kiln asset saves one (every clip, ready to place here)"); }
             for a in list { ui.menu_button(&a.name, |ui| { for c in &a.clips { if ui.button(&c.name).on_hover_text(format!("{} frames at {:.0} fps{}", c.frames, c.fps, if c.looping { ", loops" } else { "" })).clicked() {
                 if let Some((w, h, px)) = crate::rigasset::frame(&a, c, 0) { let pl = self.place(self.view_center(), 0.0); self.set_tool(Tool::Select); add_sprite(scene, &mut self.sel, cx.shared, &a.name, w, h, px, Some((a.name.clone(), c.name.clone())), &pl); self.commit(scene, "add rig sprite"); }
                 else { self.toast("Could not read that Rig asset's sheet: save it again from Rig"); }
@@ -48,7 +48,7 @@ impl BuildTab {
             if let Some(name) = s.rig.clone() {
                 let asset = crate::rigasset::load(&name);
                 ui.label("Clip"); egui::ComboBox::from_id_salt("sp_clip").width(150.0).selected_text(&s.clip).show_ui(ui, |ui| { for c in asset.iter().flat_map(|a| a.clips.iter()) { ui.selectable_value(&mut s.clip, c.name.clone(), &c.name); } }); ui.end_row();
-                ui.label("Play"); ui.horizontal(|ui| { ui.checkbox(&mut s.autoplay, "on start").on_hover_text("Autoplay the clip when the level loads"); ui.add(crate::theme::drag_value(&mut s.speed).speed(0.05).range(0.0..=10.0).prefix("speed ").suffix("x")); }); ui.end_row();
+                ui.label("Play"); ui.horizontal(|ui| { crate::forge_ui::toggle(ui, &mut s.autoplay, "on start", "Autoplay the clip when the level loads"); ui.add(crate::theme::drag_value(&mut s.speed).speed(0.05).range(0.0..=10.0).prefix("speed ").suffix("x")); }); ui.end_row();
                 if asset.is_none() { ui.label(""); ui.label(egui::RichText::new("This Rig asset is missing: save it again from Rig").small().color(crate::theme::WARN)); ui.end_row(); }
             }
             ui.label("Pixel size").on_hover_text("Metres per image pixel (Godot pixel_size)"); if ui.add(crate::theme::drag_value(&mut s.pixel_size).speed(0.0002).range(0.0001..=1.0).max_decimals(4)).changed() { shape = true; }
@@ -57,7 +57,7 @@ impl BuildTab {
             ui.label("Edges"); egui::ComboBox::from_id_salt("sp_alpha").width(150.0).selected_text(["Soft (blend)", "Hard (cutout)", "Dithered"][s.alpha.min(2) as usize]).show_ui(ui, |ui| { for (i, t) in ["Soft (blend)", "Hard (cutout)", "Dithered"].iter().enumerate() { ui.selectable_value(&mut s.alpha, i as u8, *t); } }).response.on_hover_text("Hard edges sort correctly and cast shadows; soft edges blend"); ui.end_row();
             ui.label("Tint"); { let mut c = egui::Rgba::from_rgba_unmultiplied(s.tint[0], s.tint[1], s.tint[2], s.tint[3]); if egui::color_picker::color_edit_button_rgba(ui, &mut c, egui::color_picker::Alpha::OnlyBlend).changed() { s.tint = [c.r(), c.g(), c.b(), c.a()]; } } ui.end_row();
         });
-        ui.horizontal_wrapped(|ui| { ui.checkbox(&mut s.shaded, "Lit by lights"); ui.checkbox(&mut s.double_sided, "Both sides"); if ui.checkbox(&mut s.flip_h, "Flip").changed() { shape = true; } });
+        ui.horizontal_wrapped(|ui| { crate::forge_ui::toggle(ui, &mut s.shaded, "Lit by lights", ""); crate::forge_ui::toggle(ui, &mut s.double_sided, "Both sides", ""); if crate::forge_ui::toggle(ui, &mut s.flip_h, "Flip", "") { shape = true; } });
         if s.rig.is_some() && ui.button("Reload from Rig asset").on_hover_text("After saving the asset again in Rig: new size and still").clicked() { reload = true; }
         if reload { if let Some((a, c)) = s.rig.as_ref().and_then(|n| crate::rigasset::load(n)).and_then(|a| { let c = a.clip(&s.clip).or(a.clips.first())?.clone(); Some((a, c)) }) {
             if let Some((w, h, px)) = crate::rigasset::frame(&a, &c, 0) { if let Some(t) = scene.obj(id).and_then(|o| o.mesh.faces.first()).and_then(|f| f.m).and_then(|m| scene.mat(m)).and_then(|m| m.tex) { cx.shared.update_texture(t, w, h, px); cx.shared.sync_events(); } s.w = w; s.h = h; shape = true; } } }

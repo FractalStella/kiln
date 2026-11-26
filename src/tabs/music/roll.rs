@@ -27,7 +27,7 @@ pub fn toolbar(ui: &mut egui::Ui, st: &mut RollUi, song: &Song) {
         if crate::theme::icon_btn(ui, "minus", "Less").clicked() { st.ppb = (st.ppb / 1.25).max(8.0); } if crate::theme::icon_btn(ui, "plus", "Add").clicked() { st.ppb = (st.ppb * 1.25).min(240.0); } if ui.small_button("Fit").clicked() { st.fit = true; }
         ui.add_space(8.0); let ti = st.track.min(r.tracks.len().saturating_sub(1));
         if let Some(t) = r.tracks.get(ti) { let (rc, _) = ui.allocate_exact_size(vec2(12.0, 12.0), Sense::hover()); ui.painter().rect_filled(rc, 2.0, TRACK_COLORS[ti % 8]); ui.label(&t.name); }
-        ui.label(egui::RichText::new("click = note, drag edge = length, right-click = delete, Shift+drag ruler = loop, Ctrl+wheel = zoom").small().weak());
+        crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "click = note, drag edge = length, right-click = delete, Shift+drag ruler = loop, Ctrl+wheel = zoom");
     });
 }
 

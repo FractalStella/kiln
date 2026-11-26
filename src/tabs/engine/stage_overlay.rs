@@ -131,14 +131,14 @@ impl Engine {
         let mut remove: Option<usize> = None;
         let mut save_view: bool = false;
         menu_ui.menu_button("View  ▾", |ui| {
-            ui.checkbox(&mut self.xf.nav.grid, "Grid");
-            ui.checkbox(&mut self.xf.nav.inertia, "Smooth fly (inertia)");
-            ui.checkbox(&mut self.xf.nav.gizmos, "Gizmos (lights, cameras, shapes)");
-            ui.checkbox(&mut self.xf.stats, "Statistics (fps, draws, memory)");
-            ui.checkbox(&mut self.xf.x.pseudoloc, "Preview pseudo-language text");
+            crate::forge_ui::toggle(ui, &mut self.xf.nav.grid, "Grid", "");
+            crate::forge_ui::toggle(ui, &mut self.xf.nav.inertia, "Smooth fly (inertia)", "");
+            crate::forge_ui::toggle(ui, &mut self.xf.nav.gizmos, "Gizmos (lights, cameras, shapes)", "");
+            crate::forge_ui::toggle(ui, &mut self.xf.stats, "Statistics (fps, draws, memory)", "");
+            crate::forge_ui::toggle(ui, &mut self.xf.x.pseudoloc, "Preview pseudo-language text", "");
             if !is3d {
-                ui.checkbox(&mut self.xf.nav.rulers, "Rulers and guides");
-                ui.checkbox(&mut self.xf.x.poly.on, "Edit the points of shapes  P");
+                crate::forge_ui::toggle(ui, &mut self.xf.nav.rulers, "Rulers and guides", "");
+                crate::forge_ui::toggle(ui, &mut self.xf.x.poly.on, "Edit the points of shapes  P", "");
                 if ui.button("Clear guides").clicked() {
                     self.xf.nav.guides.clear();
                     ui.close();
@@ -152,8 +152,8 @@ impl Engine {
                 }
             }
             ui.separator();
-            ui.checkbox(&mut self.xf.nav.ortho, "Orthographic  5");
-            ui.checkbox(&mut self.xf.nav.scene_env, "Use this scene's own sky and light");
+            crate::forge_ui::toggle(ui, &mut self.xf.nav.ortho, "Orthographic  5", "");
+            crate::forge_ui::toggle(ui, &mut self.xf.nav.scene_env, "Use this scene's own sky and light", "");
             if self.xf.nav.look_through.is_empty() {
                 if ui.add_enabled(selected_is_camera, egui::Button::new("Look through the selected camera")).clicked() {
                     self.xf.nav.look_through = selected.clone();

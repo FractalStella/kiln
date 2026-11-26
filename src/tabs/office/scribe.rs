@@ -168,7 +168,7 @@ impl Tab for Scribe {
             theme::more_menu(ui, "More", |ui| {
                 if ui.button("Open a document (.docx, .md, .txt)…").on_hover_text("Replaces what is in Scribe now").clicked() { self.todo.push("open"); ui.close(); }
                 if ui.button("Find and replace   Ctrl+H").clicked() { self.todo.push("replace"); ui.close(); }
-                ui.separator(); ui.checkbox(&mut self.outline, "Show the outline");
+                ui.separator(); crate::forge_ui::toggle(ui, &mut self.outline, "Show the outline", "");
             });
             let r = theme::quiet_button(ui, "Page setup", "Paper size, orientation, margins, header, footer, page numbers");
             egui::Popup::menu(&r).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| { if Self::page_setup(ui, &mut self.ed.doc) { self.ed.rev += 1; } });

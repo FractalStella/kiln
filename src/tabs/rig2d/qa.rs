@@ -99,7 +99,7 @@ impl Rig2d {
         if ctx.input(|i| i.key_pressed(egui::Key::Escape)) { act = Some(0); }
         egui::Window::new("Open file").collapsible(false).resizable(false).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(ctx, |ui| {
             ui.label(if files.len() == 1 { format!("Open '{}'", name(&files[0])) } else { format!("Open {} files", files.len()) });
-            ui.label(egui::RichText::new("A rig is already open in Rig 2D. Kiln shows one rig at a time.").small().color(theme::BONE3));
+            crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "A rig is already open in Rig 2D. Kiln shows one rig at a time.");
             ui.add_space(4.0);
             ui.horizontal(|ui| {
                 if images && ui.button(if files.len() == 1 { "Add as a new layer" } else { "Add as new layers" }).on_hover_text("Keeps the current rig and adds the picture(s) on top").clicked() { act = Some(1); }

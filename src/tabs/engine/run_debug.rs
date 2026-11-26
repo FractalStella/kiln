@@ -66,14 +66,14 @@ impl Engine {
         let mut o = opts();
         let before = (o.collisions, o.paths, o.navigation, o.sync_scene, o.keep_server, o.break_on_errors, o.on_top, o.no_debugger);
         ui.separator();
-        ui.checkbox(&mut o.collisions, "Visible collision shapes").on_hover_text("Draw collision shapes in the running game (applies on the next Play)");
-        ui.checkbox(&mut o.paths, "Visible paths").on_hover_text("Draw Path and Curve nodes in the running game (applies on the next Play)");
-        ui.checkbox(&mut o.navigation, "Visible navigation").on_hover_text("Draw navigation meshes and regions (applies on the next Play)");
-        ui.checkbox(&mut o.sync_scene, "Synchronize scene changes").on_hover_text("Saving the open scene while the game runs restarts the game on it");
-        ui.checkbox(&mut o.keep_server, "Keep debug server open").on_hover_text("Extra instances connect to Kiln's debugger");
-        ui.checkbox(&mut o.break_on_errors, "Break on errors").on_hover_text("Stop at script errors; off keeps the game running past them");
-        ui.checkbox(&mut o.no_debugger, "Run without the debugger").on_hover_text("Scripts run about 10% faster. No live inspector, breakpoints, error pausing or profiler numbers (applies on the next Play)");
-        ui.checkbox(&mut o.on_top, "Keep Kiln on top");
+        crate::forge_ui::toggle(ui, &mut o.collisions, "Visible collision shapes", "Draw collision shapes in the running game (applies on the next Play)");
+        crate::forge_ui::toggle(ui, &mut o.paths, "Visible paths", "Draw Path and Curve nodes in the running game (applies on the next Play)");
+        crate::forge_ui::toggle(ui, &mut o.navigation, "Visible navigation", "Draw navigation meshes and regions (applies on the next Play)");
+        crate::forge_ui::toggle(ui, &mut o.sync_scene, "Synchronize scene changes", "Saving the open scene while the game runs restarts the game on it");
+        crate::forge_ui::toggle(ui, &mut o.keep_server, "Keep debug server open", "Extra instances connect to Kiln's debugger");
+        crate::forge_ui::toggle(ui, &mut o.break_on_errors, "Break on errors", "Stop at script errors; off keeps the game running past them");
+        crate::forge_ui::toggle(ui, &mut o.no_debugger, "Run without the debugger", "Scripts run about 10% faster. No live inspector, breakpoints, error pausing or profiler numbers (applies on the next Play)");
+        crate::forge_ui::toggle(ui, &mut o.on_top, "Keep Kiln on top", "");
         ui.separator();
         ui.menu_button("Run multiple instances", |ui| {
             for n in 0..=4u8 { if ui.selectable_label(o.instances == n, if n == 0 { "Just this one".to_string() } else { format!("{} extra", n) }).clicked() { o.instances = n; } }

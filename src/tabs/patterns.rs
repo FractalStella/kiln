@@ -361,9 +361,9 @@ impl PatternsTab {
             let t = d.tool; let sized = !matches!(t, Tool::Fill | Tool::Recolor | Tool::Picker | Tool::Stamp); let set_op = matches!(t, Tool::Pencil | Tool::Eraser | Tool::Line | Tool::Rect | Tool::Ellipse);
             ui.add_space(4.0); ui.separator();
             theme::section(ui, &format!("{} options", tool_info(t).1));
-            if sized { let mx = d.max_size(); ui.horizontal_wrapped(|ui| { ui.label("size"); ui.add(theme::drag_value(&mut d.size).range(1..=mx)).on_hover_text(format!("[ and ] change it while drawing (up to {mx} px for this cell)")); if t != Tool::Spray { ui.checkbox(&mut d.round, "round"); } }); }
-            if set_op { ui.checkbox(&mut d.aa, "anti-alias").on_hover_text("Smooth brush and shape edges. Off = hard pixels for pixel art"); }
-            if matches!(t, Tool::Rect | Tool::Ellipse) { ui.checkbox(&mut d.filled, "filled (or hold Shift)"); }
+            if sized { let mx = d.max_size(); ui.horizontal_wrapped(|ui| { ui.label("size"); ui.add(theme::drag_value(&mut d.size).range(1..=mx)).on_hover_text(format!("[ and ] change it while drawing (up to {mx} px for this cell)")); if t != Tool::Spray { crate::forge_ui::toggle(ui, &mut d.round, "round", ""); } }); }
+            if set_op { crate::forge_ui::toggle(ui, &mut d.aa, "anti-alias", "Smooth brush and shape edges. Off = hard pixels for pixel art"); }
+            if matches!(t, Tool::Rect | Tool::Ellipse) { crate::forge_ui::toggle(ui, &mut d.filled, "filled (or hold Shift)", ""); }
             match t {
                 Tool::Dither => { ui.add(theme::slider(&mut d.dens, 1..=15).text("density")); } Tool::Hatch => { ui.add(theme::slider(&mut d.gap, 2..=16).text("spacing")); } Tool::Soft => { ui.add(theme::slider(&mut d.flow, 0.05..=1.0).text("flow")); }
                 Tool::Stamp => {
@@ -372,7 +372,7 @@ impl PatternsTab {
                         ui.horizontal_wrapped(|ui| { ui.spacing_mut().item_spacing = egui::vec2(2.0, 2.0); for (i, tex) in d.st_icons.iter().enumerate() {
                             if ui.add(egui::Button::image(egui::Image::new(tex).fit_to_exact_size(egui::vec2(24.0, 24.0))).selected(d.hds == i)).on_hover_text(hd::HD[i].0).clicked() { d.hds = i; } } });
                         ui.label(egui::RichText::new(hd::HD[d.hds].0).strong());
-                        let mx = (d.n as i32).max(8); ui.horizontal_wrapped(|ui| { ui.label("size"); ui.add(theme::drag_value(&mut d.st_size).range(4..=mx).suffix(" px")).on_hover_text("[ and ] work too"); ui.checkbox(&mut d.st_flip, "mirror"); });
+                        let mx = (d.n as i32).max(8); ui.horizontal_wrapped(|ui| { ui.label("size"); ui.add(theme::drag_value(&mut d.st_size).range(4..=mx).suffix(" px")).on_hover_text("[ and ] work too"); crate::forge_ui::toggle(ui, &mut d.st_flip, "mirror", ""); });
                         ui.horizontal_wrapped(|ui| { ui.add(theme::slider(&mut d.st_angle, -180.0..=180.0).suffix(" deg").text("turn")); if ui.small_button("+90").clicked() { d.st_angle = (d.st_angle + 90.0 + 180.0).rem_euclid(360.0) - 180.0; } });
                         ui.add(theme::slider(&mut d.st_out, 0..=16).suffix(" px").text("outline")).on_hover_text("Ring around the shape in the other color");
                         ui.separator(); ui.label(egui::RichText::new("Drag to scatter").small().weak());
@@ -381,12 +381,12 @@ impl PatternsTab {
                         ui::hint(ui, "Left click: primary with secondary details / outline. Right click: the other way round.");
                     } else {
                         ui.horizontal_wrapped(|ui| { for (i, s) in defs::STAMPS.iter().enumerate() { if ui.selectable_label(d.stamp == i, s.0).clicked() { d.stamp = i; } } });
-                        ui.horizontal_wrapped(|ui| { if ui.button("Rotate").clicked() { d.srot = (d.srot + 1) % 4; } ui.checkbox(&mut d.sflip, "flip"); ui.label("scale"); ui.add(theme::drag_value(&mut d.sscale).range(1..=6).prefix("x")); });
+                        ui.horizontal_wrapped(|ui| { if ui.button("Rotate").clicked() { d.srot = (d.srot + 1) % 4; } crate::forge_ui::toggle(ui, &mut d.sflip, "flip", ""); ui.label("scale"); ui.add(theme::drag_value(&mut d.sscale).range(1..=6).prefix("x")); });
                         ui::hint(ui, &format!("rot {} deg - uses primary + secondary (accent) colors", d.srot * 90));
                     }
                 }
                 Tool::Pattern => { pattern_ui(ui, d); }
-                Tool::Fill => { ui.checkbox(&mut d.fill_pat, "fill with a pattern"); if d.fill_pat { pattern_ui(ui, d); } ui::hint(ui, "Fills the connected area of one color; continues across tile edges the way the tiles repeat."); }
+                Tool::Fill => { crate::forge_ui::toggle(ui, &mut d.fill_pat, "fill with a pattern", ""); if d.fill_pat { pattern_ui(ui, d); } ui::hint(ui, "Fills the connected area of one color; continues across tile edges the way the tiles repeat."); }
                 Tool::Recolor => ui::hint(ui, "Swaps every pixel of the clicked color for the primary (right mouse: secondary)."),
                 Tool::Picker => ui::hint(ui, "Left click: primary - right click: secondary. Hold Alt or I to pick with any tool."),
                 _ => {}

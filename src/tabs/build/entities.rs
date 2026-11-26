@@ -64,7 +64,7 @@ impl BuildTab {
         egui::Grid::new(("ent_fields", id)).num_columns(2).spacing([8.0, 4.0]).show(ui, |ui| {
             for fd in c.fields { ui.label(fd.label).on_hover_text(fd.tip); let mut v = o.props.get(fd.key).cloned().unwrap_or_else(|| fd.default.to_string());
                 match fd.kind {
-                    FK::Bool => { let mut b = v == "true"; if ui.checkbox(&mut b, "").changed() { v = b.to_string(); changed = true; done = true; } }
+                    FK::Bool => { let mut b = v == "true"; if crate::forge_ui::toggle(ui, &mut b, "", "") { v = b.to_string(); changed = true; done = true; } }
                     FK::Num => { let mut x: f32 = v.parse().unwrap_or(0.0); let r = ui.add(crate::theme::drag_value(&mut x).speed(0.05)); if r.changed() { v = format!("{}", (x * 1000.0).round() / 1000.0); changed = true; } if r.drag_stopped() || r.lost_focus() { done = true; } }
                     FK::Vec3 => { let mut a: Vec<f32> = v.split_whitespace().filter_map(|s| s.parse().ok()).collect(); a.resize(3, 0.0); let mut ch = false; let mut dn = false;
                         ui.horizontal(|ui| { for k in 0..3 { let r = ui.add(crate::theme::drag_value(&mut a[k]).speed(0.05)); ch |= r.changed(); dn |= r.drag_stopped() || r.lost_focus(); } });

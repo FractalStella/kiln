@@ -57,7 +57,7 @@ impl WorldTab {
                 ui.label(RichText::new(if unity { "Sky, fog and light settings for your own scene" } else { "A WorldEnvironment resource for your own scene" }).small().color(crate::theme::BONE3));
                 crate::theme::section(ui, "Options");
                 crate::forge_ui::toggle(ui, &mut scene.export_env, "Include environment in the bundle", "Bundles carry this sky, fog, ambient light and sun. Off: the level uses your scene's own");
-                if !unity { ui.checkbox(&mut this.show_tres, "Show the .tres text"); }
+                if !unity { crate::forge_ui::toggle(ui, &mut this.show_tres, "Show the .tres text", ""); }
                 if !this.msg.is_empty() { ui.add_space(4.0); ui.label(RichText::new(&this.msg).small().color(crate::theme::BONE2)); } });
         });
         act
@@ -66,7 +66,7 @@ impl WorldTab {
         let e = &mut scene.env; let mut ch = false;
         egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
             egui::CollapsingHeader::new(RichText::new("Fog").strong()).default_open(true).show(ui, |ui| {
-                ch |= ui.checkbox(&mut e.fog.on, "enabled").changed(); ch |= color_row(ui, "color", &mut e.fog.color);
+                ch |= crate::forge_ui::toggle(ui, &mut e.fog.on, "enabled", ""); ch |= color_row(ui, "color", &mut e.fog.color);
                 let unity = crate::unity::is_unity();
                 let mode_name = if !e.fog.exp { if unity { "Linear" } else { "Depth" } } else if e.fog.exp2 && unity { "Exponential squared" } else { "Exponential" };
                 ui.horizontal_wrapped(|ui| { ui.label("mode"); egui::ComboBox::from_id_salt("fogmode").selected_text(mode_name).show_ui(ui, |ui| {
@@ -91,7 +91,7 @@ impl WorldTab {
                     ui.horizontal_wrapped(|ui| { ch |= drag(ui, "emission energy", &mut e.vol.emission_energy, 0.02, 0.0..=1024.0); ch |= drag(ui, "anisotropy", &mut e.vol.anisotropy, 0.01, -0.9..=0.9); });
                     ui.horizontal_wrapped(|ui| { ch |= drag(ui, "ambient inject", &mut e.vol.ambient_inject, 0.01, 0.0..=16.0); ch |= drag(ui, "GI inject", &mut e.vol.gi_inject, 0.01, 0.0..=16.0); });
                     ui.horizontal_wrapped(|ui| { ch |= drag(ui, "detail spread", &mut e.vol.detail_spread, 0.02, 0.5..=6.0); ch |= drag(ui, "sky affect", &mut e.vol.sky_affect, 0.01, 0.0..=1.0); });
-                    ui.horizontal_wrapped(|ui| { ch |= ui.checkbox(&mut e.vol.temporal, "temporal reprojection").changed(); ch |= drag(ui, "amount", &mut e.vol.temporal_amount, 0.01, 0.5..=0.985); });
+                    ui.horizontal_wrapped(|ui| { ch |= crate::forge_ui::toggle(ui, &mut e.vol.temporal, "temporal reprojection", ""); ch |= drag(ui, "amount", &mut e.vol.temporal_amount, 0.01, 0.5..=0.985); });
                     ui.small("GI inject, detail spread and temporal reprojection have no visible effect in this preview, only in Godot.");
                 });
             });
@@ -101,14 +101,14 @@ impl WorldTab {
             });
             egui::CollapsingHeader::new(RichText::new("Ambient + Sun").strong()).default_open(true).show(ui, |ui| {
                 ui.horizontal_wrapped(|ui| { ch |= color_row(ui, "ambient", &mut e.ambient); ch |= drag(ui, "energy", &mut e.ambient_energy, 0.02, 0.0..=8.0); });
-                ch |= ui.checkbox(&mut e.sun.on, "sun light").changed();
+                ch |= crate::forge_ui::toggle(ui, &mut e.sun.on, "sun light", "");
                 ui.horizontal_wrapped(|ui| { ch |= color_row(ui, "sun", &mut e.sun.color); ch |= drag(ui, "energy", &mut e.sun.energy, 0.02, 0.0..=16.0); });
                 ui.horizontal_wrapped(|ui| { ch |= drag(ui, "yaw", &mut e.sun.yaw, 1.0, -720.0..=720.0); ch |= drag(ui, "pitch", &mut e.sun.pitch, 1.0, -89.0..=0.0); });
             });
             egui::CollapsingHeader::new(RichText::new("Post").strong()).default_open(true).show(ui, |ui| {
                 ui.horizontal_wrapped(|ui| { ui.label("tonemap"); egui::ComboBox::from_id_salt("tone").selected_text(e.tonemap.clone()).show_ui(ui, |ui| {
                     for t in ["linear", "reinhard", "filmic", "aces"] { if ui.selectable_label(e.tonemap == t, t).clicked() { e.tonemap = t.into(); ch = true; } } }); });
-                ui.horizontal_wrapped(|ui| { ch |= ui.checkbox(&mut e.glow, "glow").changed(); ch |= drag(ui, "intensity", &mut e.glow_intensity, 0.02, 0.0..=4.0); });
+                ui.horizontal_wrapped(|ui| { ch |= crate::forge_ui::toggle(ui, &mut e.glow, "glow", ""); ch |= drag(ui, "intensity", &mut e.glow_intensity, 0.02, 0.0..=4.0); });
                 ui.small("Preview glow is an approximation (highlight lift, no blur); the real bloom happens in Godot (Unity exports skip glow).");
             });
             ui.separator();

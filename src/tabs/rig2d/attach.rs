@@ -45,7 +45,7 @@ impl Rig2d {
         let state = if att.is_some() { 1 } else if bind.is_some() || inner_bound { 2 } else { 0 };
         let title = match state { 1 => format!("Rig  ·  pinned to {}", att.as_ref().map_or("?".into(), |a| self.bone_name(a.bone))), 2 => "Rig  ·  skinned".to_string(), _ => "Rig".to_string() };
         if !chrome::sec(ui, "rig", &title, state != 0) { return; }
-        if bones.is_empty() { ui.label(egui::RichText::new("Draw bones first (B, Setup mode): then pin or skin this to them.").small().color(theme::BONE3)); return; }
+        if bones.is_empty() { crate::forge_ui::empty(ui, "select", "Draw bones first (B, Setup mode)", "then pin or skin this to them."); return; }
         let mut pick = state;
         ui.horizontal(|ui| {
             ui.selectable_value(&mut pick, 0, "Free").on_hover_text("Follows only its parent group");
@@ -68,13 +68,13 @@ impl Rig2d {
             1 => { let a = att.unwrap(); let mut np: Option<u32> = None;
                 ui.horizontal(|ui| { ui.label("Bone"); egui::ComboBox::from_id_salt(("pin_bone", id)).selected_text(self.bone_name(a.bone)).show_ui(ui, |ui| { for (b, n) in &bones { if ui.selectable_label(a.bone == *b, n).clicked() { np = Some(*b); } } }); });
                 let mut fl = (a.rot, a.scale);
-                ui.horizontal(|ui| { ui.checkbox(&mut fl.0, "Follow rotation").on_hover_text("Off: follows the bone's position only and stays upright"); ui.checkbox(&mut fl.1, "Follow scale").on_hover_text("Off: keeps its size when the bone is scaled"); });
+                ui.horizontal(|ui| { crate::forge_ui::toggle(ui, &mut fl.0, "Follow rotation", "Off: follows the bone's position only and stays upright"); crate::forge_ui::toggle(ui, &mut fl.1, "Follow scale", "Off: keeps its size when the bone is scaled"); });
                 if np.is_some() || fl != (a.rot, a.scale) { self.attach_nodes(&[id], Some(Attach { bone: np.unwrap_or(a.bone), rot: fl.0, scale: fl.1 })); }
-                ui.label(egui::RichText::new("Moves rigidly with the bone; Transform values are relative to it.").small().color(theme::BONE3)); }
+                crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Moves rigidly with the bone; Transform values are relative to it."); }
             2 => {
                 let cur: Vec<u32> = if let Some(b) = &bind { b.clone() } else { let d = self.doc.as_ref().unwrap(); let mut v: Vec<u32> = self.layers_under(&[id]).iter().filter_map(|l| d.layer(*l).and_then(|x| x.bind.as_ref())).flat_map(|b| b.bones.clone()).collect(); v.sort(); v.dedup(); v };
                 let mut set = cur.clone();
-                ui.label(egui::RichText::new("Bones that bend it (untick to leave a bone out):").small().color(theme::BONE2));
+                crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Bones that bend it (untick to leave a bone out):");
                 ui.horizontal_wrapped(|ui| { for (b, n) in &bones { let mut on = set.contains(b); if ui.checkbox(&mut on, n).changed() { if on { set.push(*b); } else { set.retain(|x| x != b); } } } });
                 let mut smooth = 8.5 - self.sharp; let r = ui.add(crate::theme::slider(&mut smooth, 0.5..=8.0).text("Smoothness").show_value(false)).on_hover_text("How softly the weights blend between bones: right = soft rubbery bends, left = stiff segments");
                 self.sharp = 8.5 - smooth;
@@ -98,7 +98,7 @@ impl Rig2d {
         let pinned: Vec<(Id, String)> = doc.ext.scene.attach.iter().filter(|(i, a)| a.bone == b && **i < doc.nodes.len() && doc.is_live(**i)).map(|(i, _)| (*i, doc.nodes[*i].name.clone())).collect();
         let skinned: Vec<(Id, String)> = (0..doc.nodes.len()).filter(|i| doc.is_live(*i) && doc.layer(*i).is_some_and(|l| l.bind.as_ref().is_some_and(|bd| bd.bones.contains(&b)))).map(|i| (i, doc.nodes[i].name.clone())).collect();
         if !chrome::sec(ui, "blayers", &format!("Layers on this bone  ·  {}", pinned.len() + skinned.len()), false) { return; }
-        if pinned.is_empty() && skinned.is_empty() { ui.label(egui::RichText::new("None yet. Select layers and this bone together (Ctrl+click) to pin or skin them, or use a layer's Rig section.").small().color(theme::BONE3)); }
+        if pinned.is_empty() && skinned.is_empty() { crate::forge_ui::empty(ui, "plus", "None yet", "Select layers and this bone together (Ctrl+click) to pin or skin them, or use a layer's Rig section."); }
         for (list, pin) in [(pinned, true), (skinned, false)] { for (id, name) in list { ui.horizontal(|ui| {
             chrome::inline_glyph(ui, if pin { "anchor" } else { "bone" }, theme::BONE2);
             if ui.link(&name).on_hover_text(if pin { "Pinned (rigid). Click to select" } else { "Skinned (bends). Click to select" }).clicked() { self.sel_only(Sel::Node(id)); }

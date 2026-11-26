@@ -126,7 +126,7 @@ impl Rig2d {
                 if let Some(a) = self.doc.as_mut().and_then(|d| d.anims.iter_mut().find(|a| a.id == aid)) {
                     let r = ui.add(crate::theme::drag_value(&mut a.length).speed(0.05).range(0.1..=600.0).prefix("length ").suffix(" s")); changed |= r.changed(); done |= r.drag_stopped() || r.lost_focus();
                     let r = ui.add(crate::theme::drag_value(&mut a.fps).speed(0.5).range(1.0..=120.0).suffix(" fps")); changed |= r.changed(); done |= r.drag_stopped() || r.lost_focus();
-                    let r = ui.checkbox(&mut a.looping, "Loop").on_hover_text("Play the clip in a loop (exports and the preview)"); changed |= r.changed(); done |= r.changed();
+                    let r = crate::forge_ui::toggle_resp(ui, &mut a.looping, "Loop", "Play the clip in a loop (exports and the preview)"); changed |= r.changed(); done |= r.changed();
                 }
                 if changed { bump_rev(); self.dirty = true; } if done { self.commit(); } }
             if theme::tool_button(ui, "key", false, "Key the selection", "I", "Record position, rotation and scale of the selection at the playhead").clicked() { self.key_selected(); }
@@ -158,7 +158,7 @@ impl Rig2d {
     }
 
     fn dope(&mut self, ui: &mut egui::Ui) {
-        let Some(a) = self.cur_anim().cloned() else { let (_, p) = ui.allocate_painter(ui.available_size(), egui::Sense::hover()); p.text(p.clip_rect().left_center() + vec2(12.0, 0.0), egui::Align2::LEFT_CENTER, "No animation yet - switch to Animate (Tab) and move something, or press +.", egui::FontId::proportional(12.0), theme::BONE3); return };
+        let Some(a) = self.cur_anim().cloned() else { ui.add_space(6.0); crate::forge_ui::empty(ui, "dope", "No animation yet", "Switch to Animate (Tab) and move something, or press +."); return };
         struct Row { label: String, target: Target, ch: Option<Chan>, head: bool, fx: Option<String> }
         let mut rows: Vec<Row> = vec![];
         if self.x.tl_all { for tg in all_targets(&a) { rows.push(Row { label: self.target_name(tg), target: tg, ch: Some(Chan::X), head: true, fx: None });

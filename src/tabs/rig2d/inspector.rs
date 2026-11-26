@@ -54,13 +54,14 @@ impl Rig2d {
             ui.horizontal(|ui| { chrome::inline_glyph(ui, "layers", theme::EMBER_HI); chip(ui, "Document"); ui.label(RichText::new(format!("{w} x {h} px")).strong().color(theme::BONE)); });
             ui.label(RichText::new(format!("{layers} layers · {groups} groups · {nb} bones · {na} clips")).color(theme::BONE2));
         });
-        ui.label(RichText::new("Nothing selected. Click a layer or bone on the canvas or in the lists.").small().color(theme::BONE3)); ui.add_space(6.0);
+        crate::forge_ui::empty(ui, "select", "Nothing selected", "Click a layer or bone on the canvas or in the lists."); ui.add_space(6.0);
         ui.label(RichText::new("Shortcuts").size(10.0).extra_letter_spacing(1.4).color(theme::BONE3));
-        egui::Grid::new("insp_keys").num_columns(2).spacing([10.0, 3.0]).show(ui, |ui| {
+        ui.add_space(2.0);
+        {
             let tools: &[(&str, &str)] = if self.qa.simple { &[("Q B M O", "select, bone, mesh, pivot")] } else { &[("Q B M W O", "select, bone, mesh, weights, pivot"), ("L K J T", "liquid, mask, hole, text")] };
             for (k, t) in tools.iter().copied().chain([("1-9", "pick a swap-set option"), ("Tab", "Setup / Animate"), ("Space", "play / stop"), ("I / Shift+I", "key the selection / key all"), ("R", "set a bone's parent (click it)"), ("Drag bone", "rotate (Alt = move)"), ("Ctrl+G / D", "group / duplicate"), ("Del", "delete"), ("H", "hide helpers"), ("F", "fit to window"), ("Alt+drag origin", "move the pivot"), ("F1", "all shortcuts")]) {
-                ui.label(RichText::new(k).monospace().color(theme::EMBER_HI)); ui.label(RichText::new(t).small().color(theme::BONE2)); ui.end_row(); }
-        });
+                ui.horizontal_top(|ui| { crate::forge_ui::value(ui, k, true); ui.add(egui::Label::new(RichText::new(t).size(11.5).color(theme::BONE2)).wrap()); }); }
+        }
     }
 
     fn header_card(&mut self, ui: &mut egui::Ui, id: Id, kind: SelKind) {
@@ -123,7 +124,7 @@ impl Rig2d {
     fn transform_section(&mut self, ui: &mut egui::Ui, id: Id, pivot: bool) {
         if !chrome::sec(ui, "xf", "Transform", false) { return; }
         let t = Target::Node(id); for c in [Chan::X, Chan::Y, Chan::Rot, Chan::Sx, Chan::Sy] { self.chan_field(ui, t, c, if matches!(c, Chan::Sx | Chan::Sy) { 0.02 } else { 1.0 }); }
-        if self.doc.as_ref().is_some_and(|d| d.ext.scene.cameras.contains_key(&id)) { ui.label(RichText::new("Scale is 1 / zoom for a camera.").small().color(theme::BONE3)); }
+        if self.doc.as_ref().is_some_and(|d| d.ext.scene.cameras.contains_key(&id)) { crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Scale is 1 / zoom for a camera."); }
         ui.horizontal(|ui| {
             if pivot { ui.add_sized([78.0, 18.0], egui::Label::new(RichText::new("Pivot").small())).on_hover_text("The point it rotates and scales around. Or Alt+drag the origin cross on the canvas, or the Pivot tool (O)."); self.pivot_grid(ui, id); }
             if theme::tool_button(ui, "key", false, "Key all", "I", "Record position, rotation and scale at the playhead (switches to Animate)").clicked() { self.key_selected(); }
@@ -134,14 +135,14 @@ impl Rig2d {
         let n = n_fx0 + has_stack as usize;
         if !chrome::sec(ui, "lfx", &if n > 0 { format!("Effects  ·  {n}") } else { "Effects".to_string() }, n > 0) { return; }
         let mut shader_added = false;
-        ui.menu_button("+ Add effect", |ui| { for g in FX_GROUPS { ui.label(RichText::new(g).small().weak()); for d in FX.iter().filter(|d| d.group == g) { if ui.button(d.label).on_hover_text(d.desc).clicked() { let fid = self.doc.as_mut().map(|x| x.new_id()).unwrap_or(0); if let Some(l) = self.doc.as_mut().and_then(|d| d.layer_mut(id)) { l.fx.push(Fx::new(fid, d.id)); } bump_rev(); self.dirty = true; self.commit(); ui.close(); } } }  ui.separator(); ui.label(RichText::new("Shader effects (sweat, glow, rays...)").small().weak()); let mut tmp = self.doc.as_ref().and_then(|d| d.fx.layer_stacks.get(&id).cloned()).unwrap_or_else(|| crate::screenfx::FxStack::new("Layer effects")); if crate::screenfx::ui::add_menu(ui, &mut tmp).is_some() { if let Some(d) = self.doc.as_mut() { d.fx.layer_stacks.insert(id, tmp); } shader_added = true; } });
+        ui.menu_button("+ Add effect", |ui| { for g in FX_GROUPS { ui.label(RichText::new(g).small().weak()); for d in FX.iter().filter(|d| d.group == g) { if ui.button(d.label).on_hover_text(d.desc).clicked() { let fid = self.doc.as_mut().map(|x| x.new_id()).unwrap_or(0); if let Some(l) = self.doc.as_mut().and_then(|d| d.layer_mut(id)) { l.fx.push(Fx::new(fid, d.id)); } bump_rev(); self.dirty = true; self.commit(); ui.close(); } } }  ui.separator(); crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Shader effects (sweat, glow, rays...)"); let mut tmp = self.doc.as_ref().and_then(|d| d.fx.layer_stacks.get(&id).cloned()).unwrap_or_else(|| crate::screenfx::FxStack::new("Layer effects")); if crate::screenfx::ui::add_menu(ui, &mut tmp).is_some() { if let Some(d) = self.doc.as_mut() { d.fx.layer_stacks.insert(id, tmp); } shader_added = true; } });
         if shader_added { bump_rev(); self.dirty = true; self.commit(); }
-        if n_fx0 > 0 && !self.show_anim() { ui.label(RichText::new("Effects play while the animation plays (Space) or in Animate mode.").small().color(theme::BONE3)); }
+        if n_fx0 > 0 && !self.show_anim() { crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Effects play while the animation plays (Space) or in Animate mode."); }
         let mut remove: Option<usize> = None; let mut changed = false; let mut committed = false;
         for i in 0..n_fx0 {
             let Some(l) = self.doc.as_mut().and_then(|d| d.layer_mut(id)) else { break }; let fx = &mut l.fx[i]; let Some(def) = fx_def(&fx.ty) else { continue };
             crate::theme::group().show(ui, |ui| {
-                ui.horizontal(|ui| { let on = ui.checkbox(&mut fx.on, "").changed(); changed |= on; committed |= on; ui.label(RichText::new(def.label).strong().color(theme::EMBER_HI)).on_hover_text(def.desc);
+                ui.horizontal(|ui| { let on = crate::forge_ui::toggle_resp(ui, &mut fx.on, "", ""); changed |= on.changed(); committed |= on.changed(); ui.label(RichText::new(def.label).strong().color(theme::EMBER_HI)).on_hover_text(def.desc);
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { if theme::tool_button(ui, "delete", false, "Remove effect", "", "").clicked() { remove = Some(i); } }); });
                 for p in def.params {
                     let mut v = fx.param(p.key);

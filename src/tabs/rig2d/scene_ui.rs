@@ -54,7 +54,7 @@ impl Rig2d {
         if self.doc.is_none() { ui.weak("Open a file first."); return; }
         ui.set_min_width(330.0);
         ui.label(egui::RichText::new("Wind").size(10.0).extra_letter_spacing(1.4).color(theme::BONE3));
-        ui.label(egui::RichText::new("One global wind that pushes every bone with 'simulate' on (Bone inspector > Physics). A bone's own wind keeps working and adds on top.").small().color(theme::BONE2));
+        crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "One global wind that pushes every bone with 'simulate' on (Bone inspector > Physics). A bone's own wind keeps working and adds on top.");
         self.env_flag(ui, "Wind on", "Switch the global wind (and the global gravity below) off without losing the settings", |e| e.on, |e, v| e.on = v);
         self.env_slider(ui, "strength", "Wind force. 0 = calm. Same units as a bone's own wind force.", |n| format!("{n:.0}"));
         self.env_dial(ui, "dir", "Direction");
@@ -86,7 +86,7 @@ impl Rig2d {
             if self.cur_anim().is_some_and(|a| a.params.keys().any(|k| k.starts_with("env:"))) && ui.button("Clear wind keys").on_hover_text("Remove the wind / gravity keys of the current clip").clicked() {
                 if let Some(a) = self.anim_mut() { a.params.retain(|k, _| !k.starts_with("env:")); } bump_rev(); self.dirty = true; self.refresh_pose(); self.commit(); }
         });
-        if self.mode == Mode::Animate { ui.label(egui::RichText::new("Animate: moving a slider records a key at the playhead; keyed values show as rows in the timeline.").small().color(theme::BONE3)); }
-        else { ui.label(egui::RichText::new("Setup edits the base values. Switch to Animate (Tab) to key them over time.").small().color(theme::BONE3)); }
+        if self.mode == Mode::Animate { crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Animate: moving a slider records a key at the playhead; keyed values show as rows in the timeline."); }
+        else { crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Setup edits the base values. Switch to Animate (Tab) to key them over time."); }
     }
 }
