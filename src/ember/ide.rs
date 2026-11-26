@@ -72,17 +72,17 @@ impl Scope<'_> {
     pub fn ident_type(&self, n: &str) -> Option<String> {
         if n == "self" || n == "this" { return Some(self.syms.class_name.clone().unwrap_or_else(|| self.syms.extends.clone())); }
         if let Some(l) = self.find_local(n) { return l.ty.clone(); }
-        if let Some(m) = self.find_member(n) { return m.ty.clone(); }
+        if let Some(m) = self.find_member(n) { return if m.kind == SymKind::Func { Some("Callable".into()) } else { m.ty.clone() }; }
         let sn = base_name(self.style, n);
         if let Some((_, t)) = self.db.prop(&self.syms.extends, &sn) { return Some(t); }
-        if let Some((_, m)) = self.db.method(&self.syms.extends, &sn) { return Some(m.r); }
+        if self.db.method(&self.syms.extends, &sn).is_some() { return Some("Callable".into()); }
         if names::is_type(n) { return Some(format!("class:{n}")); }
         None
     }
     pub fn expr_type(&self, e: &Expr) -> Option<String> {
         match e {
             Expr::Ident(n, _) => self.ident_type(n), Expr::SelfE => self.ident_type("self"),
-            Expr::Member(b, n, _) => { let bt = self.expr_type(b)?; let sn = base_name(self.style, n); if let Some(c) = bt.strip_prefix("class:") { if self.db.has_member(c, &sn) || true { return None.or_else(|| self.db.method(c, &sn).map(|m| m.1.r).filter(|r| !r.is_empty())).or_else(|| self.db.prop(c, &sn).map(|p| p.1)); } } self.db.prop(&bt, &sn).map(|p| p.1).or_else(|| self.db.method(&bt, &sn).map(|m| m.1.r)).or_else(|| vec2_field(&bt, &sn)) }
+            Expr::Member(b, n, _) => { let bt = self.expr_type(b)?; let sn = base_name(self.style, n); if let Some(c) = bt.strip_prefix("class:") { if self.db.has_member(c, &sn) || true { return None.or_else(|| self.db.method(c, &sn).map(|_| "Callable".to_string())).or_else(|| self.db.prop(c, &sn).map(|p| p.1)); } } self.db.prop(&bt, &sn).map(|p| p.1).or_else(|| self.db.method(&bt, &sn).map(|_| "Callable".to_string())).or_else(|| vec2_field(&bt, &sn)) }
             Expr::Call(c, _) => match &**c { Expr::Ident(n, _) => { if let Some(m) = self.find_member(n) { return m.ty.clone(); } if names::is_type(n) { return Some(n.clone()); } if n == "get_node" || n == "get_node_or_null" { return Some("Node".into()); } self.db.method(&self.syms.extends, &base_name(self.style, n)).map(|m| m.1.r) } Expr::Member(b, n, _) => { let bt = self.expr_type(b)?; let sn = base_name(self.style, n); let c = bt.strip_prefix("class:").unwrap_or(&bt).to_string(); self.db.method(&c, &sn).map(|m| m.1.r).filter(|r| !r.is_empty()) } _ => None },
             Expr::As(_, t) => Some(t.clone()), Expr::NodePath(_) | Expr::Unique(_) => Some("Node".into()),
             Expr::Index(a, _) => { let t = self.expr_type(a)?; if let Some(x) = t.strip_prefix("Array[").and_then(|x| x.strip_suffix(']')) { return Some(x.to_string()); } if let Some(e) = packed_element(&t) { return Some(e.into()); } if t.starts_with("Vector") { Some("float".into()) } else { None } }
@@ -92,67 +92,7 @@ impl Scope<'_> {
 }
 fn vec2_field(t: &str, f: &str) -> Option<String> { match t { "Vector2" | "Vector3" | "Vector4" | "Color" | "Quaternion" if f.len() == 1 || matches!(f, "r" | "g" | "b" | "a") => Some("float".into()), "Vector2i" | "Vector3i" if f.len() == 1 => Some("int".into()), _ => None } }
 
-// ---------------- lint
-pub fn lint(src: &str, style: Style, db: &Db, extra: &[String]) -> Vec<Diag> {
-    let mut out = vec![];
-    let (mut script, syntax) = parse_lenient(src, style); out.extend(syntax.into_iter().take(6));
-    if style == Style::Cs { names::cs_to_gd(&mut script); }
-    let syms = symbols(&script); let known_extra: HashSet<&str> = extra.iter().map(|s| s.as_str()).collect();
-    let mut seen: HashMap<String, u32> = HashMap::new();
-    for m in &syms.members { if matches!(m.kind, SymKind::Var | SymKind::Const | SymKind::Func | SymKind::Signal) { if let Some(_l) = seen.insert(m.name.clone(), m.line) { out.push(Diag { line: m.line, col: m.col, end: m.col + m.name.len() as u32, msg: format!("'{}' is already declared in this script", m.name), warn: false }); } } }
-    let consts: HashSet<&str> = syms.members.iter().filter(|m| m.kind == SymKind::Const).map(|m| m.name.as_str()).collect();
-    let funcs: HashMap<&str, &Func> = script.items.iter().filter_map(|i| if let Item::Func(f) = i { Some((f.name.as_str(), f)) } else { None }).collect();
-    struct L<'a> { out: &'a mut Vec<Diag>, syms: &'a Syms, db: &'a Db, locals: Vec<(String, u32, u32, bool, bool)>, consts: &'a HashSet<&'a str>, funcs: &'a HashMap<&'a str, &'a Func>, extra: &'a HashSet<&'a str>, style: Style, scope_depth: Vec<usize> }
-    impl L<'_> {
-        fn known(&self, n: &str) -> bool { self.locals.iter().any(|l| l.0 == n) || self.syms.members.iter().any(|m| m.name == n) || n.is_empty() || names::is_type(n) || BUILTIN_FUNCS.iter().any(|f| f.0 == n) || GLOBAL_CONSTS.contains(&n) || names::is_utility_function(n) || names::is_global_const(n) || self.db.has_member(&self.syms.extends, n) || self.db.user_classes.contains_key(n) || self.db.autoloads.contains(n) || self.extra.contains(n) || !self.db.loaded(&self.syms.extends) || self.syms.class_name.as_deref() == Some(n) }
-        fn use_local(&mut self, n: &str) { if let Some(l) = self.locals.iter_mut().rev().find(|l| l.0 == n) { l.3 = true; } }
-        fn expr(&mut self, e: &Expr) {
-            match e {
-                Expr::Ident(n, p) => { self.use_local(n); if !self.known(n) { self.out.push(Diag { line: p.line, col: p.col, end: p.col + n.chars().count() as u32, msg: format!("Unknown identifier '{n}'"), warn: true }); } }
-                Expr::Member(b, _, _) => self.expr(b),
-                Expr::Call(c, a) => { if let Expr::Ident(n, p) = &**c { if let Some(f) = self.funcs.get(n.as_str()) { let req = f.params.iter().filter(|x| x.default.is_none()).count(); if a.len() < req || a.len() > f.params.len() { self.out.push(Diag { line: p.line, col: p.col, end: p.col + n.len() as u32, msg: format!("'{}' takes {} argument{} but {} given", n, if req == f.params.len() { req.to_string() } else { format!("{req} to {}", f.params.len()) }, if f.params.len() == 1 { "" } else { "s" }, a.len()), warn: false }); } } } self.expr(c); for x in a { self.expr(x); } }
-                Expr::Index(a, b) | Expr::Binary(a, _, b) => { self.expr(a); self.expr(b); } Expr::Unary(_, a) | Expr::As(a, _) | Expr::Is(a, _) | Expr::Await(a) => self.expr(a),
-                Expr::Ternary(a, b, c) => { self.expr(a); self.expr(b); self.expr(c); } Expr::Array(v) => for x in v { self.expr(x); }, Expr::Dict(v) => for (k, x) in v { self.expr(k); self.expr(x); },
-                Expr::Lambda(ps, b) => { let n0 = self.locals.len(); for p in ps { self.locals.push((p.name.clone(), 0, 0, true, true)); } self.stmts(b); self.locals.truncate(n0); }
-                _ => {}
-            }
-        }
-        fn pop_scope(&mut self, n0: usize) { while self.locals.len() > n0 { if let Some(l) = self.locals.pop() { if !l.3 && !l.0.starts_with('_') && l.2 > 0 { self.out.push(Diag { line: l.1, col: l.2 - 1, end: l.2 - 1 + l.0.chars().count() as u32, msg: format!("Unused {} '{}'", if l.4 { "parameter" } else { "variable" }, l.0), warn: true }); } } } }
-        fn stmts(&mut self, v: &[Stmt]) {
-            let n0 = self.locals.len(); let mut dead = false;
-            for s in v {
-                if dead && !matches!(s.kind, SK::Comment(_) | SK::Blank) { self.out.push(Diag { line: s.line, col: 0, end: 60, msg: "Unreachable code".into(), warn: true }); dead = false; }
-                match &s.kind {
-                    SK::Expr(e) => self.expr(e),
-                    SK::Var(d) => { if let Some(i) = &d.init { self.expr(i); } if self.syms.members.iter().any(|m| m.name == d.name) { self.out.push(Diag { line: d.line, col: d.col, end: d.col + d.name.len() as u32, msg: format!("'{}' shadows a member of the script", d.name), warn: true }); } self.locals.push((d.name.clone(), d.line, d.col + 1, d.kind == VarKind::Const, false)); }
-                    SK::Assign(a, _, b) => { if let Expr::Ident(n, p) = a { if self.consts.contains(n.as_str()) && !self.locals.iter().any(|l| &l.0 == n) { self.out.push(Diag { line: p.line, col: p.col, end: p.col + n.len() as u32, msg: format!("Cannot assign to the constant '{n}'"), warn: false }); } } self.expr(a); self.expr(b); }
-                    SK::If(arms, els) => { for (c, b) in arms { self.expr(c); let m = self.locals.len(); self.stmts(b); self.pop_scope(m); } if let Some(b) = els { let m = self.locals.len(); self.stmts(b); self.pop_scope(m); } }
-                    SK::While(c, b) => { self.expr(c); let m = self.locals.len(); self.stmts(b); self.pop_scope(m); }
-                    SK::For(n, _, it, b) => { self.expr(it); let m = self.locals.len(); self.locals.push((n.clone(), s.line, 0, true, false)); self.stmts(b); self.pop_scope(m); }
-                    SK::Match(e, arms) => { self.expr(e); for (p, b) in arms { let m = self.locals.len(); for x in p { if let Expr::Ident(n, _) = x { self.locals.push((n.clone(), s.line, 0, true, false)); } else { self.expr(x); } } self.stmts(b); self.pop_scope(m); } }
-                    SK::Return(e) => { if let Some(x) = e { self.expr(x); } dead = true; } SK::Break | SK::Continue => dead = true, SK::Assert(a) => for e in a { self.expr(e); }, _ => {}
-                }
-            }
-            self.pop_scope(n0);
-        }
-    }
-    let mut l = L { out: &mut out, syms: &syms, db, locals: vec![], consts: &consts, funcs: &funcs, extra: &known_extra, style, scope_depth: vec![] }; let _ = &l.scope_depth;
-    fn visit(items: &[Item], l: &mut L) {
-        for it in items { match it {
-            Item::Var(v) => { if let Some(i) = &v.init { l.expr(i); } for a in &v.acc { if a.func.is_some() { continue; } l.locals.clear(); l.locals.push((a.param.clone().unwrap_or_else(|| "value".into()), v.line, 0, true, true)); l.stmts(&a.body); } }
-            Item::Func(f) => {
-                l.locals.clear(); for p in &f.params { l.locals.push((p.name.clone(), f.line, 0, true, true)); if let Some(d) = &p.default { l.expr(d); } } l.stmts(&f.body);
-                if let Some(r) = &f.ret { if r != "void" && !returns(&f.body) { l.out.push(Diag { line: f.line, col: f.col, end: f.col + f.name.len() as u32, msg: format!("'{}' should return a {} on every path", f.name, r), warn: true }); } }
-                if l.style == Style::Gd && f.name.chars().any(|c| c.is_uppercase()) && !f.name.starts_with('_') { l.out.push(Diag { line: f.line, col: f.col, end: f.col + f.name.len() as u32, msg: format!("Function names should be snake_case: '{}'", names::to_snake(&f.name)), warn: true }); }
-            }
-            Item::Inner(i) => visit(&i.items, l), _ => {}
-        } }
-    }
-    visit(&script.items, &mut l); let _ = l;
-    out.extend(super::types::check(&script, style, &syms, db));
-    out.sort_by_key(|d| (d.line, d.col)); out
-}
-fn returns(b: &[Stmt]) -> bool { match b.iter().rev().find(|s| !matches!(s.kind, SK::Comment(_) | SK::Blank)).map(|s| &s.kind) { Some(SK::Return(_)) => true, Some(SK::If(arms, Some(e))) => arms.iter().all(|(_, b)| returns(b)) && returns(e), Some(SK::Match(_, arms)) => arms.iter().any(|(p, _)| p.iter().any(|x| matches!(x, Expr::Wildcard))) && arms.iter().all(|(_, b)| returns(b)), Some(SK::While(Expr::Bool(true), _)) => true, Some(SK::Expr(Expr::Call(c, _))) => matches!(&**c, Expr::Ident(n, _) if n == "push_error") && false, _ => false } }
+pub use super::lint::{lint, lint_with, LintOptions};
 
 // ---------------- completion
 #[derive(Clone, Debug)]

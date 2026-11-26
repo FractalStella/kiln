@@ -58,6 +58,7 @@ mod stage_menu;
 mod special_cards;
 mod console;
 mod known_messages;
+mod lint_settings;
 mod welcome;
 mod refs;
 mod settings;

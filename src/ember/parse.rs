@@ -22,7 +22,7 @@ impl P {
     fn at(&self, n: usize) -> &T { &self.toks[(self.i + n).min(self.toks.len() - 1)].t }
     fn tok(&self) -> &Tok { &self.toks[self.i] }
     fn next(&mut self) -> Tok { let t = self.toks[self.i].clone(); self.last_line = t.line; if self.i + 1 < self.toks.len() { self.i += 1; } t }
-    fn err<X>(&self, m: impl Into<String>) -> R<X> { let k = self.tok(); if self.i > 0 && k.line > self.toks[self.i - 1].line && !matches!(self.toks[self.i - 1].t, T::Nl | T::Indent | T::Dedent) { let p = &self.toks[self.i - 1]; return Err(Diag { line: p.line, col: p.end, end: p.end + 1, msg: m.into(), warn: false }); } Err(Diag { line: k.line, col: k.col, end: k.end.max(k.col + 1), msg: m.into(), warn: false }) }
+    fn err<X>(&self, m: impl Into<String>) -> R<X> { let k = self.tok(); if self.i > 0 && k.line > self.toks[self.i - 1].line && !matches!(self.toks[self.i - 1].t, T::Nl | T::Indent | T::Dedent) { let p = &self.toks[self.i - 1]; return Err(Diag { line: p.line, col: p.end, end: p.end + 1, msg: m.into(), warn: false, code: None }); } Err(Diag { line: k.line, col: k.col, end: k.end.max(k.col + 1), msg: m.into(), warn: false, code: None }) }
     fn is_op(&self, s: &str) -> bool { matches!(self.t(), T::Op(o) if o == s) }
     fn is_op_at(&self, n: usize, s: &str) -> bool { matches!(self.at(n), T::Op(o) if o == s) }
     fn eat_op(&mut self, s: &str) -> bool { if self.is_op(s) { self.next(); true } else { false } }
@@ -30,6 +30,27 @@ impl P {
     fn is_id(&self, s: &str) -> bool { matches!(self.t(), T::Id(o) if o == s) }
     fn is_id_at(&self, n: usize, s: &str) -> bool { matches!(self.at(n), T::Id(o) if o == s) }
     fn eat_id(&mut self, s: &str) -> bool { if self.is_id(s) { self.next(); true } else { false } }
+    fn eat_inferred(&mut self) -> bool { if self.is_op(":=") { self.next(); true } else if self.is_op(":") && self.is_op_at(1, "=") { self.next(); self.next(); true } else { false } }
+    fn is_rest_marker(&self) -> bool { self.is_op(".") && self.is_op_at(1, ".") }
+    fn pattern(&mut self) -> R<Expr> {
+        if self.is_id("_") { self.next(); return Ok(Expr::Wildcard); }
+        if self.is_id("var") { self.next(); let (name, position) = self.ident()?; return Ok(Expr::Bind(name, position)); }
+        if self.is_rest_marker() { self.next(); self.next(); return Ok(Expr::Rest); }
+        if self.is_op("[") {
+            self.next(); let mut items: Vec<Expr> = vec![];
+            while !self.is_op("]") { items.push(self.pattern()?); if !self.eat_op(",") { break; } }
+            self.expect_op("]")?; return Ok(Expr::Array(items));
+        }
+        if self.is_op("{") {
+            self.next(); let mut pairs: Vec<(Expr, Expr)> = vec![];
+            while !self.is_op("}") {
+                if self.is_rest_marker() { self.next(); self.next(); pairs.push((Expr::Rest, Expr::Rest)); } else { let key: Expr = self.expr()?; let value: Expr = if self.eat_op(":") { self.pattern()? } else { Expr::Wildcard }; pairs.push((key, value)); }
+                if !self.eat_op(",") { break; }
+            }
+            self.expect_op("}")?; return Ok(Expr::Dict(pairs));
+        }
+        self.expr()
+    }
     fn ident(&mut self) -> R<(String, Pos)> { if let T::Id(s) = self.t().clone() { if s == "base" { self.base_var = true; } let k = self.next(); Ok((s, Pos { line: k.line, col: k.col })) } else { self.err("Expected a name") } }
     fn skip_nl(&mut self) { while matches!(self.t(), T::Nl) { self.next(); } }
     fn trail(&mut self) -> Option<String> { if let T::Comment(c) = self.t().clone() { if !self.tok().own { self.next(); return Some(c); } } None }
@@ -70,6 +91,7 @@ impl P {
     fn unary(&mut self) -> R<Expr> {
         if self.is_id("not") && !self.is_id_at(1, "in") || self.is_op("!") { self.next(); let e = self.bin(4)?; return Ok(Expr::Unary("not".into(), Box::new(e))); }
         if self.is_id("await") { self.next(); let e = self.bin(3)?; return Ok(Expr::Await(Box::new(e))); }
+        if self.style == Style::Gd && (self.is_op("++") || self.is_op("--")) { let sign: String = if self.is_op("++") { "+".into() } else { "-".into() }; self.next(); let operand: Expr = self.bin(11)?; return Ok(Expr::Unary(sign.clone(), Box::new(Expr::Unary(sign, Box::new(operand))))); }
         if self.is_op("-") || self.is_op("+") || self.is_op("~") { let o = if let T::Op(o) = self.next().t { o } else { String::new() }; let e = self.bin(11)?; return Ok(Expr::Unary(o, Box::new(e))); }
         self.postfix()
     }
@@ -146,11 +168,12 @@ impl P {
             if annots.is_empty() && !matches!(self.t(), T::Id(_)) { if matches!(self.t(), T::Nl) { continue; } return self.err("Unexpected token"); }
             let T::Id(w) = self.t().clone() else { if annots.is_empty() { return self.err("Unexpected token") } else { return self.err("Expected a declaration after the annotation") } };
             match w.as_str() {
+                "pass" => { self.next(); self.gd_end()?; }
                 "extends" => { self.next(); let t = if let T::Str(s) = self.t().clone() { self.next(); s } else { self.ty()? }; items.push(Item::Extends(t)); self.gd_end()?; }
                 "class_name" => { self.next(); let (n, _) = self.ident()?; if self.eat_op(",") { self.next(); } items.push(Item::ClassName(n)); if self.is_id("extends") { self.next(); let t = self.ty()?; items.push(Item::Extends(t)); } self.gd_end()?; }
                 "signal" => { self.next(); let (name, p) = self.ident()?; let params = if self.eat_op("(") { self.params(")")? } else { vec![] }; items.push(Item::Signal(Sig { name, params, line: p.line, col: p.col })); self.gd_end()?; }
                 "enum" => { let l = self.tok().line; self.next(); let name = if let T::Id(n) = self.t().clone() { self.next(); Some(n) } else { None }; self.expect_op("{")?; let mut it = vec![]; loop { while matches!(self.t(), T::Comment(_)) { self.next(); } if self.is_op("}") { break; } let (n, _) = self.ident()?; let v = if self.eat_op("=") { Some(self.expr()?) } else { None }; it.push((n, v)); if !self.eat_op(",") { break; } } while matches!(self.t(), T::Comment(_)) { self.next(); } self.expect_op("}")?; items.push(Item::Enum(EnumDecl { name, items: it, line: l })); self.gd_end()?; }
-                "class" => { let l = self.tok().line; self.next(); let (name, _) = self.ident()?; let extends = if self.eat_id("extends") { Some(self.ty()?) } else { None }; self.expect_op(":")?; let mut sub = vec![]; if matches!(self.t(), T::Nl) { self.next(); } if matches!(self.t(), T::Indent) { self.next(); self.gd_items(&mut sub, true)?; } items.push(Item::Inner(Inner { name, extends, items: sub, line: l })); }
+                "class" => { let l = self.tok().line; self.next(); let (name, _) = self.ident()?; let extends = if self.eat_id("extends") { if let T::Str(path) = self.t().clone() { self.next(); Some(path) } else { Some(self.ty()?) } } else { None }; self.expect_op(":")?; let mut sub = vec![]; if self.is_id("pass") { self.next(); } if matches!(self.t(), T::Nl) { self.next(); } if matches!(self.t(), T::Indent) { self.next(); self.gd_items(&mut sub, true)?; } items.push(Item::Inner(Inner { name, extends, items: sub, line: l })); }
                 "var" | "const" | "static" => {
                     let is_static = w == "static"; if is_static { self.next(); if self.is_id("func") { let f = self.gd_func(true, annots)?; items.push(Item::Func(f)); continue; } }
                     let d = self.gd_var(annots, is_static)?; items.push(Item::Var(d));
@@ -165,7 +188,7 @@ impl P {
     fn gd_var(&mut self, annots: Vec<Annot>, is_static: bool) -> R<VarDecl> {
         let k = self.tok().clone(); let kind = if self.eat_id("const") { VarKind::Const } else if self.eat_id("var") { if is_static { VarKind::StaticVar } else { VarKind::Var } } else { return self.err("Expected 'var' or 'const'") };
         let (name, p) = self.ident()?; let mut ty = None; let mut init = None; let mut acc = vec![]; let mut block = false;
-        if self.is_op(":=") { self.next(); init = Some(self.expr()?); ty = Some(":=".into()); } else { if self.is_op(":") && (matches!(self.at(1), T::Nl | T::Comment(_)) || matches!(self.at(1), T::Id(w) if w == "get" || w == "set")) { } else if self.eat_op(":") { ty = Some(self.ty()?); } if self.eat_op("=") { init = Some(self.expr()?); } }
+        if self.eat_inferred() { init = Some(self.expr()?); ty = Some(":=".into()); } else { if self.is_op(":") && (matches!(self.at(1), T::Nl | T::Comment(_)) || matches!(self.at(1), T::Id(w) if w == "get" || w == "set")) { } else if self.eat_op(":") { ty = Some(self.ty()?); } if self.eat_op("=") { init = Some(self.expr()?); } }
         if self.is_op(":") { self.next(); block = self.gd_accessors(&mut acc)?; }
         let onready = annots.iter().any(|a| a.name == "onready"); let annots = annots.into_iter().filter(|a| a.name != "onready").collect();
         let trail = self.trail(); if !block { self.gd_end()?; } let _ = k;
@@ -188,8 +211,9 @@ impl P {
         Ok(block)
     }
     fn gd_func(&mut self, is_static: bool, annots: Vec<Annot>) -> R<Func> {
-        self.next(); let (name, p) = self.ident()?; self.expect_op("(")?; let params = self.params(")")?; let ret = if self.eat_op("->") { Some(self.ty()?) } else { None }; self.expect_op(":")?;
-        let body = self.gd_body()?; Ok(Func { name, params, ret, body, is_static, annots, line: p.line, end_line: self.last_line, col: p.col })
+        self.next(); let (name, p) = self.ident()?; self.expect_op("(")?; let params = self.params(")")?; let ret = if self.eat_op("->") { Some(self.ty()?) } else { None };
+        let body = if self.eat_op(":") { self.gd_body()? } else if annots.iter().any(|annotation| annotation.name == "abstract") { vec![] } else { return self.err("Expected ':'"); };
+        Ok(Func { name, params, ret, body, is_static, annots, line: p.line, end_line: self.last_line, col: p.col })
     }
     fn gd_body(&mut self) -> R<Vec<Stmt>> {
         if matches!(self.t(), T::Comment(_)) && !self.tok().own { self.next(); }
@@ -215,7 +239,7 @@ impl P {
             "if" => { self.next(); let c = self.expr()?; self.expect_op(":")?; let b = self.gd_body()?; let mut arms = vec![(c, b)]; let mut els = None; loop { while matches!(self.t(), T::Comment(_)) && matches!(self.at(1), T::Id(x) if x == "elif" || x == "else") { self.next(); self.skip_nl(); } if self.is_id("elif") { self.next(); let c = self.expr()?; self.expect_op(":")?; let b = self.gd_body()?; arms.push((c, b)); } else if self.is_id("else") { self.next(); self.expect_op(":")?; els = Some(self.gd_body()?); break; } else { break; } } SK::If(arms, els) }
             "while" => { self.next(); let c = self.expr()?; self.expect_op(":")?; SK::While(c, self.gd_body()?) }
             "for" => { self.next(); let (n, _) = self.ident()?; let ty = if self.eat_op(":") { Some(self.ty()?) } else { None }; if !self.eat_id("in") { return self.err("Expected 'in'"); } let it = self.expr()?; self.expect_op(":")?; SK::For(n, ty, it, self.gd_body()?) }
-            "match" => { self.next(); let e = self.expr()?; self.expect_op(":")?; if matches!(self.t(), T::Nl) { self.next(); } if !matches!(self.t(), T::Indent) { return self.err("Expected the match arms"); } self.next(); let mut arms = vec![]; loop { while matches!(self.t(), T::Nl | T::Comment(_)) { self.next(); } if matches!(self.t(), T::Dedent) { self.next(); break; } if matches!(self.t(), T::Eof) { break; } let mut pats = vec![]; loop { if self.is_id("_") { self.next(); pats.push(Expr::Wildcard); } else if self.is_id("var") { self.next(); let (n, p) = self.ident()?; pats.push(Expr::Ident(n, p)); } else { pats.push(self.expr()?); } if !self.eat_op(",") { break; } } self.expect_op(":")?; let b = self.gd_body()?; arms.push((pats, b)); } SK::Match(e, arms) }
+            "match" => { self.next(); let e = self.expr()?; self.expect_op(":")?; if matches!(self.t(), T::Nl) { self.next(); } if !matches!(self.t(), T::Indent) { return self.err("Expected the match arms"); } self.next(); let mut arms = vec![]; loop { while matches!(self.t(), T::Nl | T::Comment(_)) { self.next(); } while self.is_op("@") { let _ = self.annot()?; while matches!(self.t(), T::Nl | T::Comment(_)) { self.next(); } } if matches!(self.t(), T::Dedent) { self.next(); break; } if matches!(self.t(), T::Eof) { break; } let mut pats = vec![]; loop { pats.push(self.pattern()?); if !self.eat_op(",") { break; } } self.expect_op(":")?; let b = self.gd_body()?; arms.push((pats, b)); } SK::Match(e, arms) }
             "var" | "const" => { let d = self.gd_var(vec![], false)?; return Ok(Stmt { kind: SK::Var(d), line, trail: None }); }
             _ => { let k = self.gd_simple()?; let trail = self.trail(); self.gd_end()?; return Ok(Stmt { kind: k, line, trail }); }
         };
@@ -230,7 +254,7 @@ impl P {
         if let T::Op(o) = self.t().clone() { if matches!(o.as_str(), "=" | "+=" | "-=" | "*=" | "/=" | "%=" | "**=" | "&=" | "|=" | "^=" | "<<=" | ">>=") { self.next(); let v = self.expr()?; return Ok(SK::Assign(e, o, v)); } }
         Ok(SK::Expr(e))
     }
-    fn gd_var_inline(&mut self) -> R<VarDecl> { let kind = if self.eat_id("const") { VarKind::Const } else { self.next(); VarKind::Var }; let (name, p) = self.ident()?; let mut ty = None; let mut init = None; if self.is_op(":=") { self.next(); init = Some(self.expr()?); ty = Some(":=".into()); } else { if self.eat_op(":") { ty = Some(self.ty()?); } if self.eat_op("=") { init = Some(self.expr()?); } } Ok(VarDecl { name, ty, init, kind, annots: vec![], onready: false, line: p.line, col: p.col, trail: None, acc: vec![] }) }
+    fn gd_var_inline(&mut self) -> R<VarDecl> { let kind = if self.eat_id("const") { VarKind::Const } else { self.next(); VarKind::Var }; let (name, p) = self.ident()?; let mut ty = None; let mut init = None; if self.eat_inferred() { init = Some(self.expr()?); ty = Some(":=".into()); } else { if self.eat_op(":") { ty = Some(self.ty()?); } if self.eat_op("=") { init = Some(self.expr()?); } } Ok(VarDecl { name, ty, init, kind, annots: vec![], onready: false, line: p.line, col: p.col, trail: None, acc: vec![] }) }
 
     // ---------- C#-like style
     fn cs_script(&mut self) -> R<Script> {

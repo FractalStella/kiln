@@ -45,3 +45,5 @@ R10 closed 2026-11-23 (leftovers folded into R11). Working through R11 to R17 in
 **2026-11-26 (Output):** Godot's harmless exit-time leak reports are hidden in Output unless Editor settings > Output > Show known Godot messages is on. See [[Gotchas]] (Exit-time Godot reports) and [[Modules/Engine]].
 
 **2026-11-26 (kiln_fx.gd):** the generated rig script lints clean against real class data; see [[Gotchas]] (Generated kiln_fx.gd must lint clean).
+
+**2026-11-26 (lint parity):** Kiln's code checker now follows Godot's warning model and is measured against Godot's own GDScript tests; see [[Gotchas]] (Kiln lint follows Godot's warning model) and [[Gaps]] (Lint parity with Godot).

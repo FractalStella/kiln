@@ -148,7 +148,7 @@ fn db() -> ide::Db { let mut d = ide::Db::new(); d.info.insert("Node2D".into(), 
 #[test] fn lint_finds_problems() {
     let src = "extends Node2D\nconst MAX = 3\nfunc f(a, b = 1) -> int:\n\tvar unused = 1\n\tMAX = 4\n\treturn 1\n\tprint(\"dead\")\nfunc g():\n\tf()\n\tundefined_thing()\n\tvar x = f(1, 2, 3)\n\trotate(1.0)\n";
     let d = ide::lint(src, Style::Gd, &db(), &[]); let msgs: Vec<String> = d.iter().map(|x| format!("{}:{}", x.line, x.msg)).collect();
-    assert!(msgs.iter().any(|m| m.contains("Unused variable 'unused'")), "{msgs:?}"); assert!(msgs.iter().any(|m| m.contains("Cannot assign to the constant")), "{msgs:?}"); assert!(msgs.iter().any(|m| m.contains("Unreachable")), "{msgs:?}");
+    assert!(msgs.iter().any(|m| m.contains("The local variable \"unused\" is declared but never used")), "{msgs:?}"); assert!(msgs.iter().any(|m| m.contains("Cannot assign to the constant")), "{msgs:?}"); assert!(msgs.iter().any(|m| m.contains("Unreachable")), "{msgs:?}");
     assert!(msgs.iter().any(|m| m.contains("takes") && m.starts_with("8:")), "{msgs:?}"); assert!(msgs.iter().any(|m| m.contains("Unknown identifier 'undefined_thing'")), "{msgs:?}"); assert!(msgs.iter().any(|m| m.contains("takes") && m.starts_with("10:")), "{msgs:?}");
     assert!(!msgs.iter().any(|m| m.contains("rotate")), "{msgs:?}");
 }

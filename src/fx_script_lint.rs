@@ -1,25 +1,13 @@
-use crate::ember::{ide, Style};
-use serde_json::Value;
+use crate::ember::{
+    ide::{self, lint_with, LintOptions},
+    warnings::{Code, Level, Levels},
+    Style,
+};
 
 const CLASS_TABLE: &str = include_str!("../tests/data/fx_script_classes.json");
 
-fn names_of(entry: &Value, key: &str) -> Vec<String> {
-    entry[key].as_array().map(|items| items.iter().filter_map(|item| item.as_str().map(String::from)).collect()).unwrap_or_default()
-}
-
-fn pairs_of(entry: &Value, key: &str) -> Vec<(String, String)> {
-    entry[key].as_array().map(|items| items.iter().filter_map(|item| Some((item[0].as_str()?.to_string(), item[1].as_str()?.to_string()))).collect()).unwrap_or_default()
-}
-
 fn class_db() -> ide::Db {
-    let table: Value = serde_json::from_str(CLASS_TABLE).unwrap();
-    let mut db: ide::Db = ide::Db::new();
-    for (name, entry) in table.as_object().unwrap() {
-        let methods: Vec<ide::Method> = pairs_of(entry, "methods").into_iter().map(|(method_name, return_type)| ide::Method { n: method_name, r: return_type, ..Default::default() }).collect();
-        let signals: Vec<(String, Vec<String>)> = names_of(entry, "signals").into_iter().map(|signal_name| (signal_name, Vec::new())).collect();
-        db.info.insert(name.clone(), ide::ClassInfo { parent: entry["parent"].as_str().unwrap_or("").to_string(), methods, props: pairs_of(entry, "props"), signals, consts: names_of(entry, "consts") });
-    }
-    db
+    crate::ember::class_table::db_from_json(CLASS_TABLE)
 }
 
 #[test]
@@ -31,11 +19,25 @@ fn the_class_table_knows_where_members_live() {
     assert!(!db.has_member("Node", "layers") && !db.has_member("Node", "transform") && !db.has_member("Node", "bus"));
 }
 
+fn unsafe_access_findings(source: &str) -> Vec<String> {
+    let options: LintOptions = LintOptions { levels: Levels::all(Level::Warn), resource_path: None, style_hints: false };
+    lint_with(source, Style::Gd, &class_db(), &[], &options).into_iter().filter(|diagnostic| matches!(diagnostic.code, Some(Code::UnsafePropertyAccess | Code::UnsafeMethodAccess))).map(|diagnostic| format!("{}: {}", diagnostic.line, diagnostic.msg)).collect()
+}
+
 #[test]
-fn the_generated_fx_script_uses_only_members_its_types_have() {
-    let diagnostics: Vec<crate::ember::Diag> = ide::lint(crate::export::KILN_FX_SCRIPT, Style::Gd, &class_db(), &[]);
-    let member_warnings: Vec<String> = diagnostics.iter().filter(|diagnostic| diagnostic.msg.contains("has no member")).map(|diagnostic| format!("{}: {}", diagnostic.line, diagnostic.msg)).collect();
-    assert!(member_warnings.is_empty(), "{member_warnings:#?}");
-    let errors: Vec<String> = diagnostics.iter().filter(|diagnostic| !diagnostic.warn).map(|diagnostic| format!("{}: {}", diagnostic.line, diagnostic.msg)).collect();
+fn the_generated_fx_script_has_no_unsafe_member_access_even_with_those_warnings_on() {
+    let findings: Vec<String> = unsafe_access_findings(crate::export::KILN_FX_SCRIPT);
+    assert!(findings.is_empty(), "{findings:#?}");
+    let errors: Vec<String> = ide::lint(crate::export::KILN_FX_SCRIPT, Style::Gd, &class_db(), &[]).into_iter().filter(|diagnostic| !diagnostic.warn).map(|diagnostic| format!("{}: {}", diagnostic.line, diagnostic.msg)).collect();
     assert!(errors.is_empty(), "{errors:#?}");
+}
+
+#[test]
+fn unsafe_access_is_hidden_by_default_and_shown_when_enabled() {
+    let source: &str = "extends Node\nfunc f(n: Node):\n\tn.layers = 1\n\tn.get_instance()\n";
+    let enabled: Vec<String> = unsafe_access_findings(source);
+    assert_eq!(enabled.len(), 2, "{enabled:?}");
+    assert!(enabled[0].contains("The property \"layers\" is not present on the inferred type \"Node\""), "{enabled:?}");
+    assert!(enabled[1].contains("The method \"get_instance()\" is not present on the inferred type \"Node\""), "{enabled:?}");
+    assert!(ide::lint(source, Style::Gd, &class_db(), &[]).iter().all(|diagnostic| diagnostic.code.is_none()));
 }

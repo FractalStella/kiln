@@ -211,9 +211,9 @@ impl Engine {
                                 ui.horizontal(|ui| {
                                     ui.label(RichText::new(if d.warn { "▲" } else { "●" }).size(10.0).color(if d.warn { WARN } else { Color32::from_rgb(230, 90, 80) }));
                                     let name: String = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-                                    let text: String = format!("{name}:{}  {}", d.line + 1, d.msg);
+                                    let text: String = format!("{name}:{}  {}", d.line + 1, d.display());
                                     let shown: String = if text.chars().count() > 70 { format!("{}…", text.chars().take(69).collect::<String>()) } else { text };
-                                    if ui.add(egui::Label::new(RichText::new(shown).size(11.5).color(theme::BONE)).sense(egui::Sense::click())).on_hover_text(&d.msg).clicked() { open_problem = Some((path.clone(), d.line)); }
+                                    if ui.add(egui::Label::new(RichText::new(shown).size(11.5).color(theme::BONE)).sense(egui::Sense::click())).on_hover_text(d.display()).clicked() { open_problem = Some((path.clone(), d.line)); }
                                 });
                             }
                             if self.project_diags.len() > 6 { ui.label(RichText::new(format!("and {} more in the Problems panel", self.project_diags.len() - 6)).size(11.0).color(theme::BONE3)); }

@@ -11,6 +11,16 @@ The user wants FULL coverage. Rule: whenever something is skipped, deferred, stu
 ## Known Godot messages (Output)
 - [~] 2026-11-26 Hidden by default with a settings toggle: built and unit-tested (filter, labelled lines, setting persistence, reset); never seen in the real Output panel or settings window with a mouse. Left out: only the exit-time leak family is recognised (resources, RIDs, ObjectDB); other noisy engine lines are not classified; no count of hidden lines is shown; the cause (audio playing at exit) is not fixed in the engine, only hidden
 
+## Lint parity with Godot
+- [~] 2026-11-26 Kiln's checker follows Godot's warning model and is measured against Godot's own tests (see Brain/Gotchas.md). Valid Godot scripts where Kiln still reports an error: 23 of 337; warning differences: 2 of 18; Godot analyzer or parser errors that Kiln also reports on the same line: 6 of 66. Built and unit-tested; never used with a real mouse in the Problems panel or editor
+- [ ] 39 of Godot's 48 warning codes are not implemented (for example UNASSIGNED_VARIABLE, UNUSED_SIGNAL, UNUSED_PRIVATE_CLASS_VARIABLE, STANDALONE_EXPRESSION, INTEGER_DIVISION, NARROWING_CONVERSION, UNSAFE_CAST, UNSAFE_CALL_ARGUMENT, RETURN_VALUE_DISCARDED, MISSING_AWAIT); `@warning_ignore` with a name Kiln does not know is accepted silently where Godot reports an error
+- [ ] Shadowing: class-level members, script base classes and global classes (need other files) are not checked, so "global class defined in" and base-script messages are missing; `match` bind shadowing and lambda parameter positions are approximate (line of the statement)
+- [ ] Hard errors need a real analyzer: "Unknown identifier" and "should return a value on every path" stay warnings in Kiln (Godot: errors) because symbol knowledge is incomplete; type errors cover only simple cases
+- [ ] Syntax Kiln does not parse (23 valid Godot scripts): multi-line `@export_enum(` arguments, `func ()` lambdas written with a space in call arguments, raw / triple-quoted / `%"name"` strings, match guards (`when`) and multi-line patterns, `extends "path".Inner`, runs of `;`, backslash line continuation, variadic `...args`, unicode identifiers, `@warning_ignore` before `elif`
+- [ ] UNSAFE_METHOD_ACCESS on a Variant-typed base (Godot reports `x.free()`) is not produced; the type of an untyped variable is not tracked
+- [ ] Only `Style::Gd` is checked against Godot's tests; the C#-like Ember style shares the checker but has no conformance corpus
+- [x] 2026-11-26 Unsafe member access no longer shown by default (Godot ignores it by default); level, ignore and directory rules come from project.godot and `@warning_ignore`
+
 ## Generated scripts and lint
 - [x] 2026-11-26 kiln_fx.gd lint warnings ("Node has no member") fixed in the generator, with a regression test on real class data
 - [ ] kiln_fx.gd files already written into projects (for example YfeUsriMciaE rigs Ichigoko and MonsterCock) keep the old script and its 8 warnings until the rig is exported or imported again; there is no automatic refresh

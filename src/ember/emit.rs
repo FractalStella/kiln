@@ -14,7 +14,7 @@ pub struct Ctx { pub style: Style }
 
 fn ex(e: &Expr, min: u8, st: Style) -> String {
     let s = match e {
-        Expr::Num(n) => n.clone(), Expr::Str(s) => s.clone(), Expr::Bool(b) => b.to_string(), Expr::Null => "null".into(), Expr::SelfE => if st == Style::Gd { "self".into() } else { "this".into() }, Expr::Super => if st == Style::Gd { "super".into() } else { "base".into() }, Expr::Wildcard => if st == Style::Gd { "_".into() } else { "default".into() },
+        Expr::Num(n) => n.clone(), Expr::Str(s) => s.clone(), Expr::Bool(b) => b.to_string(), Expr::Null => "null".into(), Expr::SelfE => if st == Style::Gd { "self".into() } else { "this".into() }, Expr::Super => if st == Style::Gd { "super".into() } else { "base".into() }, Expr::Wildcard => if st == Style::Gd { "_".into() } else { "default".into() }, Expr::Bind(name, _) => format!("var {name}"), Expr::Rest => "..".into(),
         Expr::Ident(n, _) => n.clone(), Expr::NodePath(p) => if st == Style::Cs && (p.starts_with("$\"") || p.starts_with("$'")) { format!("GetNode({})", &p[1..]) } else { p.clone() }, Expr::Unique(n) => format!("%{n}"),
         Expr::Member(b, n, _) => { if matches!(&**b, Expr::Ident(x, _) if x.is_empty()) { n.clone() } else { format!("{}.{}", ex(b, 20, st), n) } }
         Expr::Call(c, a) => format!("{}({})", ex(c, 20, st), a.iter().map(|x| ex(x, 0, st)).collect::<Vec<_>>().join(", ")),

@@ -50,12 +50,16 @@ pub enum Expr {
     Ident(String, Pos), Member(Box<Expr>, String, Pos), Call(Box<Expr>, Vec<Expr>), Index(Box<Expr>, Box<Expr>),
     Unary(String, Box<Expr>), Binary(Box<Expr>, String, Box<Expr>), Ternary(Box<Expr>, Box<Expr>, Box<Expr>),
     Array(Vec<Expr>), Dict(Vec<(Expr, Expr)>), Lambda(Vec<Param>, Vec<Stmt>), As(Box<Expr>, String), Is(Box<Expr>, String), Await(Box<Expr>),
-    NodePath(String), Unique(String), Wildcard,
+    NodePath(String), Unique(String), Wildcard, Bind(String, Pos), Rest,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Script { pub items: Vec<Item> }
 
 #[derive(Clone, Debug, PartialEq)]
-pub struct Diag { pub line: u32, pub col: u32, pub end: u32, pub msg: String, pub warn: bool }
-impl Diag { pub fn err(line: u32, col: u32, msg: impl Into<String>) -> Diag { Diag { line, col, end: col + 1, msg: msg.into(), warn: false } } }
+pub struct Diag { pub line: u32, pub col: u32, pub end: u32, pub msg: String, pub warn: bool, pub code: Option<super::warnings::Code> }
+impl Diag {
+    pub fn err(line: u32, col: u32, msg: impl Into<String>) -> Diag { Diag { line, col, end: col + 1, msg: msg.into(), warn: false, code: None } }
+    pub fn display(&self) -> String { match self.code { Some(code) => format!("{} ({})", self.msg, code.name()), None => self.msg.clone() } }
+    pub fn coded(code: super::warnings::Code, line: u32, col: u32, end: u32, msg: impl Into<String>) -> Diag { Diag { line, col, end, msg: msg.into(), warn: true, code: Some(code) } }
+}

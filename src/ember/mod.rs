@@ -1,11 +1,14 @@
 pub mod ast;
+pub mod conversions;
 pub mod docs;
 pub mod emit;
 pub mod ide;
 pub mod lex;
+pub mod lint;
 pub mod names;
 pub mod parse;
 pub mod types;
+pub mod warnings;
 
 pub use ast::{Diag, Script, Style};
 
@@ -41,6 +44,10 @@ pub fn convert(src: &str, from: Style, class_hint: &str) -> Result<String, Diag>
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+pub(crate) mod class_table;
+#[cfg(test)]
+mod conformance;
 
 pub fn format(src: &str, style: Style, class_hint: &str) -> Result<String, Diag> {
     let s = parse::parse(src, style)?;
