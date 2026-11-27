@@ -32,6 +32,24 @@ impl Tab for Customize {
         }));
         egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::INK1).inner_margin(egui::Margin::same(16))).show_inside(ui, |ui| {
             egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+                crate::forge_ui::slab(ui, "Built-in backgrounds", "Pictures that come with Kiln. Pick one and it stays on; a picture you set for a screen below wins over it", "layers", |ui| {
+                    ui.horizontal_wrapped(|ui| {
+                        ui.spacing_mut().item_spacing = vec2(14.0, 14.0);
+                        let mut choices: Vec<(String, String)> = vec![(String::new(), "None".to_string())];
+                        choices.extend(wallpaper::BUILTIN.iter().map(|b| (b.0.to_string(), b.1.to_string())));
+                        for (id, name) in choices {
+                            let on: bool = cfg.builtin == id;
+                            let (rect, response) = ui.allocate_exact_size(vec2(240.0, 135.0), egui::Sense::click());
+                            ui.painter().rect_filled(rect, 4.0, theme::INK0);
+                            if id.is_empty() { ui.painter().text(rect.center(), egui::Align2::CENTER_CENTER, "Plain background", egui::FontId::proportional(13.0), theme::BONE3); }
+                            else if let Some(tex) = wallpaper::builtin_texture(ui.ctx(), &id) { let s = tex.size_vec2(); let k = (rect.width() / s.x).max(rect.height() / s.y); let uw = rect.width() / (s.x * k); let uh = rect.height() / (s.y * k); ui.painter().image(tex.id(), rect, egui::Rect::from_min_max(egui::pos2((1.0 - uw) * 0.5, (1.0 - uh) * 0.5), egui::pos2((1.0 + uw) * 0.5, (1.0 + uh) * 0.5)), Color32::WHITE); }
+                            ui.painter().rect_stroke(rect, 4.0, egui::Stroke::new(if on { 2.5 } else { 1.0 }, if on { theme::EMBER_HI } else { Color32::from_black_alpha(160) }), egui::StrokeKind::Inside);
+                            ui.painter().text(rect.left_bottom() + vec2(8.0, -8.0), egui::Align2::LEFT_BOTTOM, if on { format!("{name}  ✓") } else { name }, egui::FontId::proportional(12.5), Color32::WHITE);
+                            if response.on_hover_text("Click to use this one everywhere that has no picture of its own").clicked() { cfg.builtin = id; }
+                        }
+                    });
+                    crate::forge_ui::field(ui, "Strength", "How strongly the picture shows through the interface.", |ui| { ui.add(theme::slider(&mut cfg.opacity, 0.05..=1.0).show_value(false)); });
+                });
                 for (key, note) in wallpaper::SLOTS {
                     crate::forge_ui::slab(ui, note, if wallpaper::has(key) { "A picture is set" } else { "No picture yet" }, "layers", |ui| {
                         ui.horizontal(|ui| {
