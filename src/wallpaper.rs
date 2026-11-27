@@ -14,7 +14,7 @@ pub const SLOTS: [(&str, &str); 10] = [
     ("engine_story", "Engine story pages (Content package)"),
     ("loading", "Boot screen while a game loads"),
 ];
-pub const BUILTIN: [(&str, &str, &[u8]); 1] = [("forge_smith", "Forge smith", include_bytes!("../assets/backgrounds/forge_smith.jpg"))];
+pub const BUILTIN: [(&str, &str, &[u8]); 1] = [("forge_smith", "Ember by Fractal", include_bytes!("../assets/backgrounds/forge_smith.jpg"))];
 thread_local! { static BUILTIN_CACHE: RefCell<HashMap<String, Option<TextureHandle>>> = RefCell::new(HashMap::new()); }
 
 pub fn builtin_texture(ctx: &egui::Context, id: &str) -> Option<TextureHandle> {

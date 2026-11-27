@@ -2235,7 +2235,7 @@ dependencies = [
 
 [[package]]
 name = "kiln-rs"
-version = "0.25.3"
+version = "0.25.4"
 dependencies = [
  "ab_glyph",
  "anyhow",
