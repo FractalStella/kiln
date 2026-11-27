@@ -4,7 +4,7 @@ Goal: Kiln = free, closed-source, general-purpose game engine (Godot 4.7 inside,
 
 ## State
 - Branch: master only (the engine branch is gone). Release: **0.25.8**, pushed; website deployed.
-- Handover: `docs/HANDOVER_2026-11-27.md` (build, release routine, engine rebuild, what 0.25.x added, not done, things to watch). Read it first.
+- Handover: `docs/HANDOVER_2026-11-27.md` then `docs/HANDOVER_2026-11-27_B.md` (account switch, open questions) (build, release routine, engine rebuild, what 0.25.x added, not done, things to watch). Read it first.
 - 0.25.x was compiled and run windowless only; nothing used in the real GUI. QA is the owner's, from the board QA card.
 - Open work lives on the board `~/Documents/Kiln/KilnBoard.kboard` (about 41 open cards). Rule: owner mentions a change or bug → add a card, reply "done", do not fix unless told.
 - Open gaps: [[Gaps]]. Unit tests written but never run: `pot.rs`, `find_replace.rs`.
