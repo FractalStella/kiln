@@ -51,3 +51,5 @@ R10 closed 2026-11-23 (leftovers folded into R11). Working through R11 to R17 in
 **2026-11-26 (exact lint):** Kiln asks the engine to analyze scripts, so problems match Godot exactly (495 of 496 of Godot's own tests identical); the Rust checker is the fallback. Rebuild the engine and run ./install.sh after pulling. See [[Gotchas]] (Script problems come from Godot's own analyzer) and [[Gaps]].
 
 **2026-11-26 (lint, all gaps):** exact script problems, completion, hover and definition from the engine; worker + language server; see [[Gotchas]] (KilnLint, the worker and the editor features) and [[Gaps]] (Lint parity with Godot). Rebuild the engine and run ./install.sh after pulling.
+
+**2026-11-27 (end of the 0.25 sweep, 0.25.8):** handover in `docs/HANDOVER_2026-11-27.md`. Nothing from 0.25.x has been used in the real GUI; the owner QAs from the board QA card. Open work lives on the board (~/Documents/Kiln/KilnBoard.kboard). C# is tentative, do not start.
