@@ -164,6 +164,7 @@ impl Engine {
             crate::forge_ui::toggle(ui, &mut self.xf.nav.scene_env, "Use this scene's own sky and light", "");
             if crate::forge_ui::toggle(ui, &mut self.xf.nav.quad, "Four views: perspective plus top, front and right", "The main view stays the one you move around in. Top, front and right are small live views of the same scene beside it.") {
                 self.sent_size = (0, 0);
+                if !self.xf.nav.quad { self.xf.nav.quad_view = 0; }
             }
             crate::forge_ui::toggle(ui, &mut self.xf.nav.tool, "Run @tool scripts in the view", "Scripts marked @tool run here like in the Godot editor (Engine.is_editor_hint() is true). Other scripts stay switched off. Turn off if a tool script misbehaves.");
             ui.collapsing("Preview sun", |ui| {

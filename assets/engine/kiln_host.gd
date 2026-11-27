@@ -2,6 +2,8 @@ extends SceneTree
 
 var capture := "KilnView"
 var quad: bool = false
+var quad_view: int = 0
+var quad_persp: Array = [0.6, 0.5, 8.0, 0.0, 0.0, 0.0]
 var quadv: SubViewport
 var quad_views: Array = []
 var quad_cams: Array = []
@@ -233,15 +235,32 @@ func _set_quad(on: bool):
 func _update_quad_cams(t: Vector3, d: float):
 	if not quad or quad_cams.size() < 3:
 		return
+	var sides: Array = []
+	for v in 4:
+		if v != quad_view:
+			sides.append(v)
 	var dirs: Array = [Vector3.UP, Vector3.BACK, Vector3.RIGHT]
 	var ups: Array = [Vector3(0, 0, -1), Vector3.UP, Vector3.UP]
-	for i in 3:
-		var c: Camera3D = quad_cams[i]
-		c.size = maxf(d, 0.5) * 0.6
-		c.far = 6000.0
-		c.position = t + dirs[i] * 2000.0
-		c.look_at(t, ups[i])
+	for slot in 3:
+		var c: Camera3D = quad_cams[slot]
+		var v: int = sides[slot]
 		c.environment = cam3.environment
+		if v == 0:
+			var yaw: float = float(quad_persp[0])
+			var pitch: float = float(quad_persp[1])
+			var pd: float = float(quad_persp[2])
+			var pt := Vector3(float(quad_persp[3]), float(quad_persp[4]), float(quad_persp[5]))
+			var pdir := Vector3(sin(yaw) * cos(pitch), sin(pitch), cos(yaw) * cos(pitch))
+			c.projection = Camera3D.PROJECTION_PERSPECTIVE
+			c.far = 4000.0
+			c.position = pt + pdir * pd
+			c.look_at(pt, Vector3.UP)
+		else:
+			c.projection = Camera3D.PROJECTION_ORTHOGONAL
+			c.size = maxf(d, 0.5) * 0.6
+			c.far = 6000.0
+			c.position = t + dirs[v - 1] * 2000.0
+			c.look_at(t, ups[v - 1])
 
 func _apply_cam3():
 	cam_tick = Time.get_ticks_msec()
@@ -2063,6 +2082,10 @@ func _api_view3(a):
 		cam3.environment = null if scene_env else env_default
 	if d.has("tool"):
 		_set_tool_mode(bool(d["tool"]))
+	if d.has("quad_persp"):
+		quad_persp = d["quad_persp"]
+	if d.has("quad_view"):
+		quad_view = int(d["quad_view"])
 	if d.has("quad"):
 		_set_quad(bool(d["quad"]))
 	if d.has("sun") and sun3 != null:

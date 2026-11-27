@@ -24,6 +24,8 @@ pub struct HostView {
     pub sun: [f32; 3],
     pub quad: bool,
     pub tool: bool,
+    pub quad_view: u8,
+    pub persp_saved: [f32; 6],
 }
 
 pub struct Nav {
@@ -37,6 +39,9 @@ pub struct Nav {
     pub sun: [f32; 3],
     pub quad: bool,
     pub tool: bool,
+    pub quad_view: u8,
+    pub persp_saved: [f32; 6],
+    pub persp_ortho: bool,
     pub rulers: bool,
     pub look_through: String,
     pub bookmarks: Vec<(String, Cam3)>,
@@ -61,6 +66,9 @@ impl Default for Nav {
             sun: [-0.9, 0.6, 1.0],
             quad: false,
             tool: true,
+            quad_view: 0,
+            persp_saved: [0.6, 0.5, 8.0, 0.0, 0.0, 0.0],
+            persp_ortho: false,
             rulers: true,
             look_through: String::new(),
             bookmarks: Vec::new(),
@@ -86,6 +94,8 @@ impl Nav {
             sun: self.sun,
             quad: self.quad,
             tool: self.tool,
+            quad_view: self.quad_view,
+            persp_saved: self.persp_saved,
         }
     }
 

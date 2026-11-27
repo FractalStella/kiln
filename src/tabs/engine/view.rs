@@ -63,16 +63,24 @@ impl Engine {
         let (fw, fh) = (self.frame_size.0 as f32 / ppp, self.frame_size.1 as f32 / ppp); let sc = (resp.rect.width() / fw).min(resp.rect.height() / fh).max(0.01); let img = Rect::from_center_size(resp.rect.center(), vec2(fw * sc, fh * sc)); let k = sc / ppp; self.xf.x.view_rects = (resp.rect, img);
         let quad: bool = self.xf.nav.quad && scene3;
         painter.image(t.id(), img, Rect::from_min_max(pos2(0.0, 0.0), pos2(if quad { 2.0 / 3.0 } else { 1.0 }, 1.0)), Color32::WHITE);
+        let mut quad_pick: Option<u8> = None;
         if quad {
+            let names: [&str; 4] = ["Perspective", "Top", "Front", "Right"];
+            let active: u8 = self.xf.nav.quad_view.min(3);
+            painter.text(resp.rect.left_top() + vec2(10.0, 8.0), egui::Align2::LEFT_TOP, if active == 0 { "Perspective".to_string() } else { format!("{} (orthographic)", names[active as usize]) }, egui::FontId::proportional(12.0), theme::BONE2);
+            let sides: Vec<u8> = (0..4u8).filter(|v| *v != active).collect();
             let pane_w: f32 = (resp.rect.width() * 0.26).clamp(120.0, 300.0);
             let pane_h: f32 = pane_w * 0.62;
-            for (k, label) in ["Top", "Front", "Right"].iter().enumerate() {
+            for (k, view_id) in sides.iter().enumerate() {
                 let pane: Rect = Rect::from_min_size(pos2(resp.rect.right() - pane_w - 8.0, resp.rect.top() + 8.0 + k as f32 * (pane_h + 8.0)), vec2(pane_w, pane_h));
+                let hit = ui.interact(pane, resp.id.with(("quad_pane", k)), egui::Sense::click()).on_hover_text("Click to work in this view").on_hover_cursor(egui::CursorIcon::PointingHand);
                 painter.image(t.id(), pane, Rect::from_min_max(pos2(2.0 / 3.0, k as f32 / 3.0), pos2(1.0, (k as f32 + 1.0) / 3.0)), Color32::WHITE);
-                painter.rect_stroke(pane, 2.0, egui::Stroke::new(1.0, theme::LINE), egui::StrokeKind::Inside);
-                painter.text(pane.left_top() + vec2(6.0, 4.0), egui::Align2::LEFT_TOP, *label, egui::FontId::proportional(11.5), theme::BONE2);
+                painter.rect_stroke(pane, 2.0, egui::Stroke::new(if hit.hovered() { 2.0 } else { 1.0 }, if hit.hovered() { theme::EMBER_HI } else { theme::LINE }), egui::StrokeKind::Inside);
+                painter.text(pane.left_top() + vec2(6.0, 4.0), egui::Align2::LEFT_TOP, names[*view_id as usize], egui::FontId::proportional(11.5), theme::BONE2);
+                if hit.clicked() { quad_pick = Some(*view_id); }
             }
         }
+        if let Some(target) = quad_pick { self.pick_quad_view(target); }
         if self.playing { painter.text(resp.rect.right_top() + vec2(-8.0, 6.0), egui::Align2::RIGHT_TOP, format!("{} fps", self.fps.2), egui::FontId::monospace(11.0), theme::BONE3); }
         if resp.clicked() || resp.drag_started() { resp.request_focus(); }
         let to_view = |p: Pos2| ((p.x - img.left()) / k, (p.y - img.top()) / k);
@@ -205,4 +213,21 @@ fn tab_chip(ui: &mut egui::Ui, selected: bool, text: &str, close_hint: &str) -> 
     ui.painter().text(close_rect.center(), egui::Align2::CENTER_CENTER, "×", egui::FontId::proportional(14.0), if close_response.hovered() { theme::EMBER_HI } else { theme::BONE3 });
     let closed: bool = close_response.clicked() || response.middle_clicked();
     (response.clicked() && !closed, closed, response)
+}
+
+impl Engine {
+    pub(super) fn pick_quad_view(&mut self, target: u8) {
+        let previous: u8 = self.xf.nav.quad_view;
+        if target == previous { return; }
+        if previous == 0 { self.xf.nav.persp_saved = self.cam3; self.xf.nav.persp_ortho = self.xf.nav.ortho; }
+        let (distance, at): (f32, [f32; 3]) = (self.cam3[2], [self.cam3[3], self.cam3[4], self.cam3[5]]);
+        match target {
+            0 => { self.cam3 = self.xf.nav.persp_saved; self.xf.nav.ortho = self.xf.nav.persp_ortho; }
+            1 => { self.cam3 = [0.0, 1.5533, distance, at[0], at[1], at[2]]; self.xf.nav.ortho = true; }
+            2 => { self.cam3 = [0.0, 0.0, distance, at[0], at[1], at[2]]; self.xf.nav.ortho = true; }
+            _ => { self.cam3 = [std::f32::consts::FRAC_PI_2, 0.0, distance, at[0], at[1], at[2]]; self.xf.nav.ortho = true; }
+        }
+        self.xf.nav.quad_view = target;
+        self.send_cams();
+    }
 }

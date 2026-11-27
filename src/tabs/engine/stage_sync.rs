@@ -67,6 +67,8 @@ impl Engine {
                 "sun": wanted.sun,
                 "quad": wanted.quad,
                 "tool": wanted.tool,
+                "quad_view": wanted.quad_view,
+                "quad_persp": wanted.persp_saved,
             }]);
             self.xf.nav.sent = Some(wanted);
             self.call("view3", args, Rk::Quiet);
