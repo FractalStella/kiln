@@ -286,6 +286,16 @@ func _apply_cam3():
 
 var scene_packed: PackedScene = null
 
+func _apply_2d_override():
+	if scene is Node3D:
+		view.size_2d_override = Vector2i.ZERO
+		return
+	var pw: int = int(ProjectSettings.get_setting("display/window/size/viewport_width", 1152))
+	var ph: int = int(ProjectSettings.get_setting("display/window/size/viewport_height", 648))
+	view.size_2d_override = Vector2i(maxi(pw, 1), maxi(ph, 1))
+	view.size_2d_override_stretch = false
+
+
 func _api_open(a):
 	_clear_scene()
 	var ps = load(a[0])
@@ -298,8 +308,9 @@ func _api_open(a):
 		scene = _edit_instantiate(ps, PackedScene.GEN_EDIT_STATE_MAIN)
 	scene_path = a[0]
 	scene_packed = ps
+	_apply_2d_override()
 	view.add_child(scene)
-	capture = "KilnView"
+	capture = "KilnQuad" if quad else "KilnView"
 	_setup_cam()
 	return _ok({"root": str(scene.name), "is3d": scene is Node3D, "isui": scene is Control, "inherited": inherited})
 
