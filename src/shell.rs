@@ -768,7 +768,7 @@ impl eframe::App for Shell {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         crate::tabs::set_project_path(self.project_path.clone());
         let ctx = ui.ctx().clone(); let ctx = &ctx;
-        crate::wallpaper::draw_builtin_overlay(ctx, self.module.is_none_or(|m| matches!(m.group, "game" | "writing" | "planning" | "sound" | "kiln")));
+        { let (group, key): (&str, String) = match self.module { None => ("home", "home".to_string()), Some(m) => (m.group, if m.id == "engine" { crate::wallpaper::context() } else { m.id.to_string() }) }; crate::wallpaper::draw_builtin_overlay(ctx, group, &key); }
         self.manage_focus(ctx); self.prefs.ui_scale = ctx.zoom_factor();
         let now = Instant::now(); let dt = (now - self.last).as_secs_f32().min(0.1); self.last = now;
         self.ready = self.module.is_none() || self.tabs[self.cur].ready();

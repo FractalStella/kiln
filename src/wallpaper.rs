@@ -46,12 +46,17 @@ pub struct Config {
     pub builtin: String,
     #[serde(default = "faint")]
     pub builtin_opacity: f32,
+    #[serde(default = "art_off")]
+    pub builtin_off: Vec<String>,
+    #[serde(default)]
+    pub builtin_views: bool,
 }
+fn art_off() -> Vec<String> { vec!["art".into(), "3d".into(), "levels".into()] }
 fn faint() -> f32 { 0.12 }
 fn balanced() -> u8 { 1 }
 fn one() -> f32 { 1.0 }
 fn yes() -> bool { true }
-impl Default for Config { fn default() -> Self { Config { on: true, opacity: 0.35, zoom: 1.0, heat: true, hidden: vec![], view_quality: 1, builtin: String::new(), builtin_opacity: 0.12 } } }
+impl Default for Config { fn default() -> Self { Config { on: true, opacity: 0.35, zoom: 1.0, heat: true, hidden: vec![], view_quality: 1, builtin: String::new(), builtin_opacity: 0.12, builtin_off: art_off(), builtin_views: false } } }
 
 static CFG: Mutex<Option<Config>> = Mutex::new(None);
 thread_local! { static CACHE: RefCell<HashMap<String, (Option<SystemTime>, Option<TextureHandle>)>> = RefCell::new(HashMap::new()); }
@@ -134,10 +139,13 @@ fn subtract(piece: Rect, hole: Rect) -> Vec<Rect> {
 }
 
 /// The built-in background over the whole window, faded, except where something that must keep its true colours was drawn last frame (the scene view and the game).
-pub fn draw_builtin_overlay(ctx: &egui::Context, allowed: bool) {
-    let holes: Vec<Rect> = HOLES.lock().map(|mut h| std::mem::take(&mut *h)).unwrap_or_default();
+pub fn context() -> String { CONTEXT.lock().map(|c| c.clone()).unwrap_or_default() }
+
+pub fn draw_builtin_overlay(ctx: &egui::Context, group: &str, key: &str) {
+    let mut holes: Vec<Rect> = HOLES.lock().map(|mut h| std::mem::take(&mut *h)).unwrap_or_default();
     let cfg = config();
-    if !allowed || !cfg.on || cfg.builtin.is_empty() { return; }
+    if cfg.builtin_views { holes.clear(); }
+    if cfg.builtin_off.iter().any(|g| g == group) || cfg.hidden.iter().any(|h| h == key) || !cfg.on || cfg.builtin.is_empty() { return; }
     let Some(tex) = builtin_texture(ctx, &cfg.builtin) else { return };
     let full: Rect = ctx.content_rect();
     if full.width() < 40.0 || full.height() < 40.0 { return; }
