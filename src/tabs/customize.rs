@@ -16,7 +16,7 @@ impl Tab for Customize {
             use crate::forge_ui::{self as f, Tone};
             f::slab(ui, "Wallpaper", "A picture behind the screens", "layers", |ui| {
                 f::toggle(ui, &mut cfg.on, "Show wallpapers", "Turns every wallpaper on or off at once.");
-                f::field(ui, "Opacity", "How strongly the picture shows through the interface.", |ui| { ui.add(theme::slider(&mut cfg.opacity, 0.05..=1.0).show_value(false)); });
+                f::field(ui, "Opacity", "How strongly the picture shows through the interface.", |ui| { ui.add(theme::slider(&mut cfg.builtin_opacity, 0.02..=0.6).show_value(false)); });
             });
             f::slab(ui, "Speed", "How sharp the scene views are", "gauge", |ui| {
                 ui.label(RichText::new("Scene view").font(egui::FontId::new(12.5, theme::medium())).color(theme::BONE2));

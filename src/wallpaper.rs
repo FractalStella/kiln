@@ -44,11 +44,14 @@ pub struct Config {
     pub view_quality: u8,
     #[serde(default)]
     pub builtin: String,
+    #[serde(default = "faint")]
+    pub builtin_opacity: f32,
 }
+fn faint() -> f32 { 0.12 }
 fn balanced() -> u8 { 1 }
 fn one() -> f32 { 1.0 }
 fn yes() -> bool { true }
-impl Default for Config { fn default() -> Self { Config { on: true, opacity: 0.35, zoom: 1.0, heat: true, hidden: vec![], view_quality: 1, builtin: String::new() } } }
+impl Default for Config { fn default() -> Self { Config { on: true, opacity: 0.35, zoom: 1.0, heat: true, hidden: vec![], view_quality: 1, builtin: String::new(), builtin_opacity: 0.12 } } }
 
 static CFG: Mutex<Option<Config>> = Mutex::new(None);
 thread_local! { static CACHE: RefCell<HashMap<String, (Option<SystemTime>, Option<TextureHandle>)>> = RefCell::new(HashMap::new()); }
@@ -105,7 +108,8 @@ pub fn draw_on(painter: &egui::Painter, ctx: &egui::Context, rect: Rect, key: &s
     let size = tex.size_vec2(); let k: f32 = (rect.width() / size.x).max(rect.height() / size.y);
     let shown_size = size * k; let uv_w = rect.width() / shown_size.x; let uv_h = rect.height() / shown_size.y;
     let uv = Rect::from_min_max(pos2((1.0 - uv_w) * 0.5, (1.0 - uv_h) * 0.5), pos2((1.0 + uv_w) * 0.5, (1.0 + uv_h) * 0.5));
-    painter.image(tex.id(), rect, uv, Color32::WHITE.gamma_multiply(cfg.opacity.clamp(0.05, 1.0)));
+    let strength: f32 = if own.is_none() { cfg.builtin_opacity.clamp(0.02, 0.6) } else { cfg.opacity.clamp(0.05, 1.0) };
+    painter.image(tex.id(), rect, uv, Color32::WHITE.gamma_multiply(strength));
 }
 
 pub fn apply_look(ctx: &egui::Context) {
