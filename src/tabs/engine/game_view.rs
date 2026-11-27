@@ -222,6 +222,7 @@ impl Engine {
         let scale: f32 = (response.rect.width() / frame_w.max(1.0)).min(response.rect.height() / frame_h.max(1.0)).max(0.01);
         let image: Rect = Rect::from_center_size(response.rect.center(), vec2(frame_w * scale, frame_h * scale));
         let k: f32 = scale / ppp;
+        crate::wallpaper::exclude(response.rect);
         painter.image(texture.id(), image, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
         let to_view = |point: Pos2| -> (f32, f32) { ((point.x - image.left()) / k, (point.y - image.top()) / k) };
         let viewport: egui::ViewportId = ctx.viewport_id();

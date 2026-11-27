@@ -58,6 +58,7 @@ impl Engine {
         if self.fps.0.elapsed().as_secs_f32() >= 1.0 { self.fps = (Instant::now(), 0, self.fps.1); }
         let waiting: bool = self.xf.x.view_frame_for != open_path; let busy = self.playing || self.view_drag.is_some() || self.xf.nav.is_busy(); ctx.request_repaint_after(Duration::from_millis(if busy { (1000 / super::host::display_hz().max(30)) as u64 } else if waiting { 60 } else { 120 }));
         let (resp, painter) = ui.allocate_painter(avail.size(), egui::Sense::click_and_drag());
+        crate::wallpaper::exclude(resp.rect);
         painter.rect_filled(resp.rect, 8.0, Color32::from_rgb(20, 18, 17));
         let Some(t) = self.tex.clone() else { painter.text(resp.rect.center(), egui::Align2::CENTER_CENTER, "Waiting for the first picture…", egui::FontId::proportional(14.0), theme::BONE3); return };
         let (fw, fh) = (self.frame_size.0 as f32 / ppp, self.frame_size.1 as f32 / ppp); let sc = (resp.rect.width() / fw).min(resp.rect.height() / fh).max(0.01); let img = Rect::from_center_size(resp.rect.center(), vec2(fw * sc, fh * sc)); let k = sc / ppp; self.xf.x.view_rects = (resp.rect, img);

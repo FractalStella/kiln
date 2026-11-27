@@ -103,12 +103,12 @@ pub fn draw_on(painter: &egui::Painter, ctx: &egui::Context, rect: Rect, key: &s
     let shown = |k: &str| !cfg.hidden.iter().any(|h| h == k) && has(k);
     let hidden_here: bool = cfg.hidden.iter().any(|h| h == key);
     let own: Option<&str> = if shown(key) { Some(key) } else if !hidden_here && shown("all") { Some("all") } else { None };
-    let tex: Option<TextureHandle> = match own { Some(k) => texture(ctx, k), None => if !hidden_here && !cfg.builtin.is_empty() { builtin_texture(ctx, &cfg.builtin) } else { None } };
+    let tex: Option<TextureHandle> = match own { Some(k) => texture(ctx, k), None => None };
     let Some(tex) = tex else { return };
     let size = tex.size_vec2(); let k: f32 = (rect.width() / size.x).max(rect.height() / size.y);
     let shown_size = size * k; let uv_w = rect.width() / shown_size.x; let uv_h = rect.height() / shown_size.y;
     let uv = Rect::from_min_max(pos2((1.0 - uv_w) * 0.5, (1.0 - uv_h) * 0.5), pos2((1.0 + uv_w) * 0.5, (1.0 + uv_h) * 0.5));
-    let strength: f32 = if own.is_none() { cfg.builtin_opacity.clamp(0.02, 0.6) } else { cfg.opacity.clamp(0.05, 1.0) };
+    let strength: f32 = cfg.opacity.clamp(0.05, 1.0);
     painter.image(tex.id(), rect, uv, Color32::WHITE.gamma_multiply(strength));
 }
 
@@ -116,4 +116,41 @@ pub fn apply_look(ctx: &egui::Context) {
     let c = config();
     if (ctx.zoom_factor() - c.zoom).abs() > 0.001 { ctx.set_zoom_factor(c.zoom.clamp(0.7, 1.8)); }
     crate::theme::set_heat(c.heat);
+}
+
+static HOLES: Mutex<Vec<Rect>> = Mutex::new(Vec::new());
+
+pub fn exclude(rect: Rect) { if let Ok(mut h) = HOLES.lock() { if h.len() < 8 { h.push(rect); } } }
+
+fn subtract(piece: Rect, hole: Rect) -> Vec<Rect> {
+    let cut: Rect = piece.intersect(hole);
+    if cut.width() <= 0.0 || cut.height() <= 0.0 { return vec![piece]; }
+    let mut out: Vec<Rect> = Vec::new();
+    if cut.top() > piece.top() { out.push(Rect::from_min_max(piece.left_top(), pos2(piece.right(), cut.top()))); }
+    if cut.bottom() < piece.bottom() { out.push(Rect::from_min_max(pos2(piece.left(), cut.bottom()), piece.right_bottom())); }
+    if cut.left() > piece.left() { out.push(Rect::from_min_max(pos2(piece.left(), cut.top()), pos2(cut.left(), cut.bottom()))); }
+    if cut.right() < piece.right() { out.push(Rect::from_min_max(pos2(cut.right(), cut.top()), pos2(piece.right(), cut.bottom()))); }
+    out
+}
+
+/// The built-in background over the whole window, faded, except where something that must keep its true colours was drawn last frame (the scene view and the game).
+pub fn draw_builtin_overlay(ctx: &egui::Context, allowed: bool) {
+    let holes: Vec<Rect> = HOLES.lock().map(|mut h| std::mem::take(&mut *h)).unwrap_or_default();
+    let cfg = config();
+    if !allowed || !cfg.on || cfg.builtin.is_empty() { return; }
+    let Some(tex) = builtin_texture(ctx, &cfg.builtin) else { return };
+    let full: Rect = ctx.content_rect();
+    if full.width() < 40.0 || full.height() < 40.0 { return; }
+    let size = tex.size_vec2(); let k: f32 = (full.width() / size.x).max(full.height() / size.y);
+    let (uv_w, uv_h) = (full.width() / (size.x * k), full.height() / (size.y * k));
+    let (u0, v0) = ((1.0 - uv_w) * 0.5, (1.0 - uv_h) * 0.5);
+    let mut pieces: Vec<Rect> = vec![full];
+    for hole in holes { pieces = pieces.into_iter().flat_map(|p| subtract(p, hole)).collect(); }
+    let painter = ctx.layer_painter(egui::LayerId::new(egui::Order::Middle, egui::Id::new("kiln_builtin_background")));
+    let tint: Color32 = Color32::WHITE.gamma_multiply(cfg.builtin_opacity.clamp(0.02, 0.6));
+    for piece in pieces {
+        let to_u = |x: f32| u0 + (x - full.left()) / full.width() * uv_w;
+        let to_v = |y: f32| v0 + (y - full.top()) / full.height() * uv_h;
+        painter.image(tex.id(), piece, Rect::from_min_max(pos2(to_u(piece.left()), to_v(piece.top())), pos2(to_u(piece.right()), to_v(piece.bottom()))), tint);
+    }
 }
