@@ -63,7 +63,10 @@ impl Tab for Customize {
                 f::slab(ui, "Where to show it", "Switch the built-in background off on the screens you do not want it on", "fit", |ui| {
                     for (key, label, tip) in WHERE {
                         let mut shown: bool = !cfg.builtin_off.iter().any(|g| g == key);
-                        if f::toggle(ui, &mut shown, label, tip) { cfg.builtin_off.retain(|g| g != key); if !shown { cfg.builtin_off.push(key.to_string()); } }
+                        ui.horizontal(|ui| {
+                            if f::toggle(ui, &mut shown, label, tip) { cfg.builtin_off.retain(|g| g != key); if !shown { cfg.builtin_off.push(key.to_string()); } }
+                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| pick_builtin(ui, &mut cfg, key, shown));
+                        });
                     }
                     ui.add_space(4.0);
                     f::toggle(ui, &mut cfg.builtin_views, "Also over the scene view and the running game", "Off keeps the scene view and the game at their true colours. The 'Show here' switches below also hide the background on that Engine screen.");
@@ -85,6 +88,7 @@ impl Tab for Customize {
                             ui.vertical(|ui| {
                                 let mut shown = !cfg.hidden.iter().any(|h| h == key);
                                 if f::toggle(ui, &mut shown, "Show here", "Shows pictures on this screen. Off leaves the plain background, including the built-in one.") { cfg.hidden.retain(|h| h != key); if !shown { cfg.hidden.push(key.to_string()); } }
+                                if key.starts_with("engine_") { ui.horizontal(|ui| { ui.label(RichText::new("Built-in background here").size(11.5).color(theme::BONE3)); pick_builtin(ui, &mut cfg, key, true); }); }
                                 ui.add_space(4.0);
                                 if theme::primary_button(ui, "", "Choose a picture…", "PNG, JPG or WebP").clicked() { self.target = Some(key.to_string()); fd::pick("customize_pick", || rfd::FileDialog::new().add_filter("Pictures", &["png", "jpg", "jpeg", "webp"])); }
                                 if wallpaper::has(key) && theme::quiet_button(ui, "Remove", "Go back to no picture here").clicked() { wallpaper::remove(key); self.msg = "Picture removed".to_string(); }
@@ -97,4 +101,20 @@ impl Tab for Customize {
         });
         if cfg != before { wallpaper::set_config(cfg); wallpaper::apply_look(ui.ctx()); }
     }
+}
+
+fn builtin_name(id: &str) -> String { wallpaper::BUILTIN.iter().find(|b| b.0 == id).map(|b| b.1.to_string()).unwrap_or_else(|| id.to_string()) }
+
+fn pick_builtin(ui: &mut egui::Ui, cfg: &mut wallpaper::Config, key: &str, enabled: bool) {
+    let current: String = cfg.builtin_by.get(key).cloned().unwrap_or_default();
+    let shown: String = if current.is_empty() { format!("Default ({})", if cfg.builtin.is_empty() { "None".to_string() } else { builtin_name(&cfg.builtin) }) } else if current == "none" { "None".to_string() } else { builtin_name(&current) };
+    ui.add_enabled_ui(enabled, |ui| {
+        egui::ComboBox::from_id_salt(("builtin_for", key)).selected_text(shown).width(190.0).show_ui(ui, |ui| {
+            if ui.selectable_label(current.is_empty(), "Default").clicked() { cfg.builtin_by.remove(key); }
+            if ui.selectable_label(current == "none", "None").clicked() { cfg.builtin_by.insert(key.to_string(), "none".to_string()); }
+            for (id, name, _) in wallpaper::BUILTIN {
+                if ui.selectable_label(current == id, name).clicked() { cfg.builtin_by.insert(key.to_string(), id.to_string()); }
+            }
+        });
+    });
 }

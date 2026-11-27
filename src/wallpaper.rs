@@ -14,14 +14,16 @@ pub const SLOTS: [(&str, &str); 10] = [
     ("engine_story", "Engine story pages (Content package)"),
     ("loading", "Boot screen while a game loads"),
 ];
-pub const BUILTIN: [(&str, &str, &[u8]); 1] = [("forge_smith", "Ember by Fractal", include_bytes!("../assets/backgrounds/forge_smith.jpg"))];
+pub const BUILTIN: [(&str, &str, &[u8]); 3] = [("forge_smith", "Ember by Fractal", include_bytes!("../assets/backgrounds/forge_smith.jpg")), ("ember_glow", "Ember glow", &[]), ("deep_slate", "Deep slate", &[])];
+
+fn gradient_of(id: &str) -> Option<([u8; 3], [u8; 3])> { match id { "ember_glow" => Some(([150, 52, 22], [14, 6, 5])), "deep_slate" => Some(([58, 74, 96], [8, 10, 14])), _ => None } }
 thread_local! { static BUILTIN_CACHE: RefCell<HashMap<String, Option<TextureHandle>>> = RefCell::new(HashMap::new()); }
 
 pub fn builtin_texture(ctx: &egui::Context, id: &str) -> Option<TextureHandle> {
     BUILTIN_CACHE.with(|cache| {
         let mut cache = cache.borrow_mut();
         if let Some(tex) = cache.get(id) { return tex.clone(); }
-        let tex: Option<TextureHandle> = BUILTIN.iter().find(|b| b.0 == id).and_then(|b| image::load_from_memory(b.2).ok()).map(|img| { let rgba = img.to_rgba8(); ctx.load_texture(format!("builtin_{id}"), egui::ColorImage::from_rgba_unmultiplied([rgba.width() as usize, rgba.height() as usize], rgba.as_raw()), TextureOptions::LINEAR) });
+        let tex: Option<TextureHandle> = if let Some((top, bottom)) = gradient_of(id) { let (w, h): (usize, usize) = (8, 256); let mut px: Vec<u8> = Vec::with_capacity(w * h * 4); for y in 0..h { let t: f32 = y as f32 / (h - 1) as f32; for _ in 0..w { for c in 0..3 { px.push((top[c] as f32 * (1.0 - t) + bottom[c] as f32 * t) as u8); } px.push(255); } } Some(ctx.load_texture(format!("builtin_{id}"), egui::ColorImage::from_rgba_unmultiplied([w, h], &px), TextureOptions::LINEAR)) } else { BUILTIN.iter().find(|b| b.0 == id).and_then(|b| image::load_from_memory(b.2).ok()).map(|img| { let rgba = img.to_rgba8(); ctx.load_texture(format!("builtin_{id}"), egui::ColorImage::from_rgba_unmultiplied([rgba.width() as usize, rgba.height() as usize], rgba.as_raw()), TextureOptions::LINEAR) }) };
         cache.insert(id.to_string(), tex.clone()); tex
     })
 }
@@ -50,13 +52,15 @@ pub struct Config {
     pub builtin_off: Vec<String>,
     #[serde(default)]
     pub builtin_views: bool,
+    #[serde(default)]
+    pub builtin_by: std::collections::BTreeMap<String, String>,
 }
 fn art_off() -> Vec<String> { vec!["art".into(), "3d".into(), "levels".into()] }
 fn faint() -> f32 { 0.12 }
 fn balanced() -> u8 { 1 }
 fn one() -> f32 { 1.0 }
 fn yes() -> bool { true }
-impl Default for Config { fn default() -> Self { Config { on: true, opacity: 0.35, zoom: 1.0, heat: true, hidden: vec![], view_quality: 1, builtin: String::new(), builtin_opacity: 0.12, builtin_off: art_off(), builtin_views: false } } }
+impl Default for Config { fn default() -> Self { Config { on: true, opacity: 0.35, zoom: 1.0, heat: true, hidden: vec![], view_quality: 1, builtin: String::new(), builtin_opacity: 0.12, builtin_off: art_off(), builtin_views: false, builtin_by: Default::default() } } }
 
 static CFG: Mutex<Option<Config>> = Mutex::new(None);
 thread_local! { static CACHE: RefCell<HashMap<String, (Option<SystemTime>, Option<TextureHandle>)>> = RefCell::new(HashMap::new()); }
@@ -145,8 +149,9 @@ pub fn draw_builtin_overlay(ctx: &egui::Context, group: &str, key: &str) {
     let mut holes: Vec<Rect> = HOLES.lock().map(|mut h| std::mem::take(&mut *h)).unwrap_or_default();
     let cfg = config();
     if cfg.builtin_views { holes.clear(); }
-    if cfg.builtin_off.iter().any(|g| g == group) || cfg.hidden.iter().any(|h| h == key) || !cfg.on || cfg.builtin.is_empty() { return; }
-    let Some(tex) = builtin_texture(ctx, &cfg.builtin) else { return };
+    let pick: String = cfg.builtin_by.get(key).or_else(|| cfg.builtin_by.get(group)).cloned().unwrap_or_else(|| cfg.builtin.clone());
+    if cfg.builtin_off.iter().any(|g| g == group) || cfg.hidden.iter().any(|h| h == key) || !cfg.on || pick.is_empty() || pick == "none" { return; }
+    let Some(tex) = builtin_texture(ctx, &pick) else { return };
     let full: Rect = ctx.content_rect();
     if full.width() < 40.0 || full.height() < 40.0 { return; }
     let size = tex.size_vec2(); let k: f32 = (full.width() / size.x).max(full.height() / size.y);
