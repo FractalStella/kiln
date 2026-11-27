@@ -6,6 +6,13 @@
 #include <io.h>
 #include <windows.h>
 
+#include <chrono>
+#include <condition_variable>
+#include <cstring>
+#include <mutex>
+#include <string>
+#include <thread>
+
 void *kiln_map_shared_file(const char *p_path, size_t p_size) {
 	HANDLE file = CreateFileA(p_path, GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
 	if (file == INVALID_HANDLE_VALUE) {
@@ -27,42 +34,52 @@ void *kiln_map_shared_file(const char *p_path, size_t p_size) {
 	return view;
 }
 
+static std::mutex g_input_mutex;
+static std::condition_variable g_input_changed;
+static std::string g_input_pending;
+static bool g_input_closed = false;
+
+static void read_stdin_forever() {
+	HANDLE input = GetStdHandle(STD_INPUT_HANDLE);
+	char chunk[65536];
+	while (true) {
+		DWORD count = 0;
+		bool ok = input != INVALID_HANDLE_VALUE && input != nullptr && ReadFile(input, chunk, sizeof(chunk), &count, nullptr);
+		std::lock_guard<std::mutex> lock(g_input_mutex);
+		if (!ok || count == 0) {
+			g_input_closed = true;
+			g_input_changed.notify_all();
+			return;
+		}
+		g_input_pending.append(chunk, (size_t)count);
+		g_input_changed.notify_all();
+	}
+}
+
 void kiln_prepare_stdio() {
-	_setmode(_fileno(stdin), _O_BINARY);
 	_setmode(_fileno(stdout), _O_BINARY);
+	std::thread(read_stdin_forever).detach();
 }
 
 int kiln_stdin_wait(int p_wait_ms) {
-	HANDLE input = GetStdHandle(STD_INPUT_HANDLE);
-	if (input == INVALID_HANDLE_VALUE || input == nullptr) {
-		return -1;
+	std::unique_lock<std::mutex> lock(g_input_mutex);
+	if (g_input_pending.empty() && !g_input_closed && p_wait_ms > 0) {
+		g_input_changed.wait_for(lock, std::chrono::milliseconds(p_wait_ms));
 	}
-	if (GetFileType(input) != FILE_TYPE_PIPE) {
+	if (!g_input_pending.empty()) {
 		return 1;
 	}
-	int waited = 0;
-	while (true) {
-		DWORD available = 0;
-		if (!PeekNamedPipe(input, nullptr, 0, nullptr, &available, nullptr)) {
-			return -1;
-		}
-		if (available > 0) {
-			return 1;
-		}
-		if (waited >= p_wait_ms) {
-			return 0;
-		}
-		Sleep(1);
-		waited++;
-	}
+	return g_input_closed ? -1 : 0;
 }
 
 long kiln_stdin_read(char *p_buffer, size_t p_size) {
-	HANDLE input = GetStdHandle(STD_INPUT_HANDLE);
-	DWORD count = 0;
-	if (!ReadFile(input, p_buffer, (DWORD)p_size, &count, nullptr)) {
-		return -1;
+	std::lock_guard<std::mutex> lock(g_input_mutex);
+	if (g_input_pending.empty()) {
+		return g_input_closed ? -1 : 0;
 	}
+	size_t count = g_input_pending.size() < p_size ? g_input_pending.size() : p_size;
+	memcpy(p_buffer, g_input_pending.data(), count);
+	g_input_pending.erase(0, count);
 	return (long)count;
 }
 

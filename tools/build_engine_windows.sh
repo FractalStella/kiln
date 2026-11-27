@@ -14,10 +14,11 @@ rm -rf platform/windows/kiln
 for patch in windows scene_tree rd object; do git apply "$KILN/engine-patch/$patch.patch"; done
 mkdir -p platform/windows/kiln
 cp "$KILN"/engine-patch/kiln/* platform/windows/kiln/
-scons platform=windows target=editor module_mono_enabled=no debug_symbols=no ${SCONS_ARGS:-} -j"$(nproc 2>/dev/null || echo 4)"
+scons platform=windows target=editor module_mono_enabled=no debug_symbols=no d3d12=no ${SCONS_ARGS:-} -j"$(nproc 2>/dev/null || echo 4)"
 OUT="$KILN/dist/engine-pack-windows"
 rm -rf "$OUT"; mkdir -p "$OUT"
-cp bin/godot.windows.editor.x86_64.console.exe "$OUT/kiln-godot.exe"
+ENGINE_EXE="$(ls bin/godot.windows.editor.x86_64*.exe | grep -v console | head -1)"
+cp "$ENGINE_EXE" "$OUT/kiln-godot.exe"
 for f in LICENSE.txt COPYRIGHT.txt AUTHORS.md DONORS.md; do [ -f "$f" ] && cp "$f" "$OUT/godot-$f"; done
 mkdir -p "$KILN/dist"
 tar -C "$OUT" -czf "$KILN/dist/kiln-engine-windows-x86_64.tar.gz" $(ls "$OUT")
