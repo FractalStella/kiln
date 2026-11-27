@@ -8,7 +8,7 @@ Branch: `engine` (never merged to master; release NOT done, needs the user's go)
 1. 100% coverage of the ORIGINAL plan (Plans/Engine.md): stop leaving things aside, re-read the plan each step.
 2. It must be its OWN engine with Kiln UX (Cast, Moments, Flow, Ledger, Fire, Anvil; heat = state), NOT a Godot re-skin. No "Godot" wording in UI, no "Start engine" button (engine auto-starts).
 3. Latest Stage feedback (not done yet, see below): WASD to move in 3D, see the 2D layer of a 3D scene, the Files/Library panel is painful to scroll, UI looks ugly/like Godot, no fast "new scene" button.
-Also: no multi-agent runs, whole tasks not slices, track gaps in Plans/Gaps.md, push engine after each step, windowless tests only (1920px monitor if a window is ever needed), run ./install.sh after edits.
+Also: no multi-agent runs, whole tasks not slices, track gaps in Plans/Gaps.md, push master after each step, windowless tests only (1920px monitor if a window is ever needed), run ./install.sh after edits.
 
 ## Done and pushed (R8 to R17 first pass)
 See Brain/Log/2026-11.md. Highlights: Git tools, Hub tabs, kits (VN/i18n/gacha/online/achievements/touch/NPC/path), server (--serve), LSP (--lsp), Ember type checker, tiles/frames/audio panels, hot reload, gamepad, export presets, Studio edition (feature `studio`), project format 2, packaging.

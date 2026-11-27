@@ -1,7 +1,7 @@
-# Release checklist (engine branch to master)
+# Release checklist (everything is on master since 2026-11-27)
 Not done until the user says Release (master push + site deploy are outward-facing).
 - [x] Version bump (Cargo.toml 0.21.0 -> 0.22.0), `src/update.rs` picks it up (2026-11-26)
-- [ ] Merge `engine` into master; run `cargo test --release --lib` (known failing and not from this work: shaders golden_plain, texgen GPU tests need a device)
+- [x] 2026-11-27 engine merged into master and the branch deleted; run `cargo test --release --lib` (known failing and not from this work: shaders golden_plain, texgen GPU tests need a device)
 - [ ] `./install.sh`, `tools/package.sh` and `tools/package.sh studio`; check the archives start
 - [ ] Website (kiln-site): VERSION, CHANGES entry, EXTRA[engine] features, Engine page, screenshots; `./deploy.sh fractal`
 - [ ] GitHub release with the two Linux archives (Windows/macOS from CI once the engine patch series exists)
