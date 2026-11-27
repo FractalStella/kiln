@@ -4,6 +4,7 @@
 #include "core/input/input.h"
 #include "core/input/input_event.h"
 #include "core/io/file_access.h"
+#include "core/os/os.h"
 #include "core/io/resource_importer.h"
 #include "core/io/resource_loader.h"
 #include "scene/resources/compressed_texture.h"
@@ -14,17 +15,13 @@
 #include "main/main.h"
 #include "display_server_kiln.h"
 #include "modules/gdscript/gdscript.h"
-#include "os_linuxbsd.h"
+#include "kiln_platform.h"
 #include "scene/main/scene_tree.h"
 #include "scene/main/viewport.h"
 #include "scene/main/window.h"
 #include "scene/resources/image_texture.h"
 
-#include <fcntl.h>
 #include <set>
-#include <poll.h>
-#include <sys/mman.h>
-#include <unistd.h>
 #include <atomic>
 #include <cstdio>
 #include <cstring>
@@ -379,13 +376,10 @@ static void capture_all(ShmHeader *p_shm, ShmHeader *p_shm2) {
 	capture(p_shm, kiln_view());
 }
 
-int kiln_host_loop(OS_LinuxBSD &p_os, const char *p_shm_path) {
-	int fd = open(p_shm_path, O_RDWR | O_CREAT | O_TRUNC, 0600);
-	if (fd < 0 || ftruncate(fd, SHM_CAP) != 0) {
-		return EXIT_FAILURE;
-	}
-	void *map = mmap(nullptr, SHM_CAP, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
-	if (map == MAP_FAILED) {
+int kiln_host_loop(const char *p_shm_path) {
+	kiln_prepare_stdio();
+	void *map = kiln_map_shared_file(p_shm_path, SHM_CAP);
+	if (!map) {
 		return EXIT_FAILURE;
 	}
 	ShmHeader *shm = reinterpret_cast<ShmHeader *>(map);
@@ -395,12 +389,8 @@ int kiln_host_loop(OS_LinuxBSD &p_os, const char *p_shm_path) {
 	shm->seq.store(0);
 
 	std::string game_path = std::string(p_shm_path) + ".game";
-	int fd2 = open(game_path.c_str(), O_RDWR | O_CREAT | O_TRUNC, 0600);
-	if (fd2 < 0 || ftruncate(fd2, SHM_CAP) != 0) {
-		return EXIT_FAILURE;
-	}
-	void *map2 = mmap(nullptr, SHM_CAP, PROT_READ | PROT_WRITE, MAP_SHARED, fd2, 0);
-	if (map2 == MAP_FAILED) {
+	void *map2 = kiln_map_shared_file(game_path.c_str(), SHM_CAP);
+	if (!map2) {
 		return EXIT_FAILURE;
 	}
 	ShmHeader *shm2 = reinterpret_cast<ShmHeader *>(map2);
@@ -438,16 +428,17 @@ int kiln_host_loop(OS_LinuxBSD &p_os, const char *p_shm_path) {
 	std::string buf;
 	bool quit = false;
 	auto drain = [&]() {
-		struct pollfd pfd = { 0, POLLIN, 0 };
-		while (poll(&pfd, 1, 0) > 0) {
-			if (!(pfd.revents & POLLIN)) {
-				if (pfd.revents & (POLLHUP | POLLERR | POLLNVAL)) {
-					quit = true;
-				}
+		while (true) {
+			int state = kiln_stdin_wait(0);
+			if (state < 0) {
+				quit = true;
+				break;
+			}
+			if (state == 0) {
 				break;
 			}
 			char tmp[65536];
-			ssize_t n = read(0, tmp, sizeof(tmp));
+			long n = kiln_stdin_read(tmp, sizeof(tmp));
 			if (n <= 0) {
 				quit = true;
 				break;
@@ -462,9 +453,8 @@ int kiln_host_loop(OS_LinuxBSD &p_os, const char *p_shm_path) {
 		uint64_t now = OS::get_singleton()->get_ticks_usec();
 		bool busy = g_live || g_settle > 0;
 		if (now < next_frame) {
-			struct pollfd wake = { 0, POLLIN, 0 };
 			int wait_ms = (int)((next_frame - now) / 1000);
-			if (poll(&wake, 1, wait_ms) > 0) {
+			if (kiln_stdin_wait(wait_ms) != 0) {
 				drain();
 				handle_commands(buf, quit);
 				last_activity = now;

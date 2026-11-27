@@ -7,6 +7,8 @@
 #include "scene/resources/texture.h"
 #include "core/io/image.h"
 
+#include "kiln_platform.h"
+
 #include <cstdio>
 
 Vector<String> DisplayServerKiln::get_rendering_drivers_func() {
@@ -58,11 +60,11 @@ void DisplayServerKiln::cursor_set_custom_image(const Ref<Resource> &p_cursor, D
 	}
 	img->convert(Image::FORMAT_RGBA8);
 	Vector<uint8_t> data = img->get_data();
-	flockfile(stdout);
+	kiln_lock_stream(stdout);
 	fprintf(stdout, "\x01KILN CURSORIMG %d %d %d %d\n", img->get_width(), img->get_height(), (int)p_hotspot.x, (int)p_hotspot.y);
 	fwrite(data.ptr(), 1, (size_t)data.size(), stdout);
 	fflush(stdout);
-	funlockfile(stdout);
+	kiln_unlock_stream(stdout);
 }
 
 void DisplayServerKiln::mouse_set_mode(DisplayServerEnums::MouseMode p_mode) {

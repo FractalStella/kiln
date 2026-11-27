@@ -1,17 +1,17 @@
 diff --git a/platform/linuxbsd/SCsub b/platform/linuxbsd/SCsub
-index 87586c5..9e9f11d 100644
+index 87586c5..60c782e 100644
 --- a/platform/linuxbsd/SCsub
 +++ b/platform/linuxbsd/SCsub
 @@ -13,6 +13,7 @@ common_linuxbsd = [
      "freedesktop_at_spi_monitor.cpp",
  ]
  
-+common_linuxbsd += ["kiln/display_server_kiln.cpp", "kiln/kiln_host.cpp"]
++common_linuxbsd += ["kiln/display_server_kiln.cpp", "kiln/kiln_host.cpp", "kiln/kiln_platform.cpp"]
  if env["library_type"] == "executable":
      common_linuxbsd += ["godot_linuxbsd.cpp"]
  else:
 diff --git a/platform/linuxbsd/godot_linuxbsd.cpp b/platform/linuxbsd/godot_linuxbsd.cpp
-index d96c940..5cfe1ef 100644
+index d96c940..d3d2d28 100644
 --- a/platform/linuxbsd/godot_linuxbsd.cpp
 +++ b/platform/linuxbsd/godot_linuxbsd.cpp
 @@ -29,6 +29,9 @@
@@ -71,7 +71,7 @@ index d96c940..5cfe1ef 100644
  	if (Main::start() == EXIT_SUCCESS) {
 -		os.run();
 +		if (kiln_shm) {
-+			os.set_exit_code(kiln_host_loop(os, kiln_shm));
++			os.set_exit_code(kiln_host_loop(kiln_shm));
 +		} else {
 +			os.run();
 +		}

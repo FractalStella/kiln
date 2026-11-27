@@ -55,7 +55,7 @@ impl Engine {
         let (Some(bin), Some(project)) = (self.bin.clone(), self.project()) else { return };
         let port = self.dbg.as_ref().map(|d| d.port);
         for i in 0..o.instances as usize {
-            match Command::new(&bin).args(instance_args(&project, scene, &o, port, i)).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).spawn() {
+            match crate::engine_command::engine_command(&bin).args(instance_args(&project, scene, &o, port, i)).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).spawn() {
                 Ok(c) => { if let Ok(mut k) = KIDS.lock() { k.push(c); } }
                 Err(e) => { notify(Level::Error, format!("Could not start instance {}: {e}", i + 2)); break; }
             }

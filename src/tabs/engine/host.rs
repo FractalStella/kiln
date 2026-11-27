@@ -29,8 +29,8 @@ pub fn shm_path() -> PathBuf {
 
 pub fn import_project(bin: &Path, project: &Path, force: bool) -> Result<(), String> {
     if !force && project.join(".godot").join("global_script_class_cache.cfg").is_file() { return Ok(()); }
-    let mut st = Command::new(bin).args(["--headless", "--path"]).arg(project).arg("--import").stdout(Stdio::null()).stderr(Stdio::null()).status().map_err(|e| format!("Could not start the engine: {e}"))?;
-    if !st.success() { std::thread::sleep(std::time::Duration::from_millis(600)); st = Command::new(bin).args(["--headless", "--path"]).arg(project).arg("--import").stdout(Stdio::null()).stderr(Stdio::null()).status().map_err(|e| format!("Could not start the engine: {e}"))?; }
+    let mut st = crate::engine_command::engine_command(bin).args(["--headless", "--path"]).arg(project).arg("--import").stdout(Stdio::null()).stderr(Stdio::null()).status().map_err(|e| format!("Could not start the engine: {e}"))?;
+    if !st.success() { std::thread::sleep(std::time::Duration::from_millis(600)); st = crate::engine_command::engine_command(bin).args(["--headless", "--path"]).arg(project).arg("--import").stdout(Stdio::null()).stderr(Stdio::null()).status().map_err(|e| format!("Could not start the engine: {e}"))?; }
     if st.success() || project.join(".godot").join("global_script_class_cache.cfg").is_file() { let _ = std::fs::write(project.join(".godot").join("kiln_import_stamp"), b""); Ok(()) } else { Err("The first import of the project failed".into()) }
 }
 
@@ -59,7 +59,7 @@ impl Host {
     pub fn start_game(bin: &Path, project: &Path, scene: &str, size: (u32, u32), ctx: Option<eframe::egui::Context>, debug_port: Option<u16>, log: Arc<Mutex<Vec<String>>>) -> Result<Host, String> { Self::start_any(bin, project, None, Some((scene, size)), ctx, debug_port, Some(log)) }
     fn start_any(bin: &Path, project: &Path, script: Option<&Path>, game: Option<(&str, (u32, u32))>, ctx: Option<eframe::egui::Context>, debug_port: Option<u16>, shared_log: Option<Arc<Mutex<Vec<String>>>>) -> Result<Host, String> {
         let shm = if game.is_some() { let mut p = shm_path().into_os_string(); p.push("-game"); PathBuf::from(p) } else { shm_path() }; let _ = std::fs::remove_file(&shm);
-        let mut cmd = Command::new(bin); if let Some(p) = debug_port { cmd.args(["--remote-debug", &format!("tcp://127.0.0.1:{p}")]); } cmd.arg("--path").arg(project); if let Some(s) = script { cmd.arg("--script").arg(s); } if let Some((_, (w, h))) = game { cmd.args(["--resolution", &format!("{w}x{h}")]); cmd.env("KILN_GAME", "1"); }
+        let mut cmd = crate::engine_command::engine_command(bin); if let Some(p) = debug_port { cmd.args(["--remote-debug", &format!("tcp://127.0.0.1:{p}")]); } cmd.arg("--path").arg(project); if let Some(s) = script { cmd.arg("--script").arg(s); } if let Some((_, (w, h))) = game { cmd.args(["--resolution", &format!("{w}x{h}")]); cmd.env("KILN_GAME", "1"); }
         cmd.env("KILN_HZ", display_hz().to_string()); if let Some((_, (w, h))) = game { cmd.env("KILN_WIN", format!("{w}x{h}")); }
         let mut child = cmd.args(["--display-driver", "kiln", "--rendering-driver", "vulkan"]); if game.is_none() { child = child.args(["--max-fps", &display_hz().to_string()]); } let mut child = child.arg("--kiln-shm").arg(&shm); if let Some((scene, _)) = game { child = child.arg(scene); } let mut child = child
             .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(|e| format!("Could not start the engine: {e}"))?;

@@ -50,6 +50,8 @@ mod tests;
 pub(crate) mod class_table;
 #[cfg(test)]
 mod conformance;
+#[cfg(test)]
+mod csharp_check;
 
 pub fn format(src: &str, style: Style, class_hint: &str) -> Result<String, Diag> {
     let s = parse::parse(src, style)?;

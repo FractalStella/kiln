@@ -38,7 +38,7 @@ impl LintWorker {
     pub fn start(engine: &Path, project: &Path) -> Result<LintWorker, String> {
         let script: PathBuf = std::env::temp_dir().join(format!("kiln-lint-server-{}.gd", std::process::id()));
         std::fs::write(&script, SERVER_SCRIPT).map_err(|error| format!("Could not write the check script: {error}"))?;
-        let mut child: Child = Command::new(engine).args(["--headless", "--path"]).arg(project).arg("-s").arg(&script).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().map_err(|error| format!("Could not start the engine: {error}"))?;
+        let mut child: Child = crate::engine_command::engine_command(engine).args(["--headless", "--path"]).arg(project).arg("-s").arg(&script).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().map_err(|error| format!("Could not start the engine: {error}"))?;
         let stdin: ChildStdin = child.stdin.take().ok_or("The engine has no input")?;
         let stdout = child.stdout.take().ok_or("The engine has no output")?;
         let (sender, replies) = mpsc::channel::<Value>();

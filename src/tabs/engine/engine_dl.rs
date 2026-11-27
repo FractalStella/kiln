@@ -17,7 +17,7 @@ pub(super) fn set(s: Dl) { if let Ok(mut g) = STATE.lock() { *g = s; } }
 pub(super) fn progress() -> f32 { PROGRESS.load(Ordering::Relaxed) as f32 / 1000.0 }
 
 pub(super) fn asset_name() -> Option<&'static str> {
-    if cfg!(all(target_os = "linux", target_arch = "x86_64")) { Some("kiln-engine-linux-x86_64.tar.gz") } else { None }
+    if cfg!(all(target_os = "linux", target_arch = "x86_64")) { Some("kiln-engine-linux-x86_64.tar.gz") } else if cfg!(all(target_os = "windows", target_arch = "x86_64")) { Some("kiln-engine-windows-x86_64.tar.gz") } else { None }
 }
 
 fn releases_url() -> String { std::env::var("KILN_ENGINE_RELEASES_URL").unwrap_or_else(|_| RELEASES.to_string()) }
