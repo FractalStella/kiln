@@ -236,12 +236,19 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut PSet, proj: &Path) {
         ui.vertical(|ui| {
             egui::ScrollArea::vertical().id_salt("ps_rows").auto_shrink([false, false]).show(ui, |ui| {
                 let mut last = String::new(); let mut any = false;
+                let mut any = false; let mut groups: Vec<(String, Vec<usize>)> = vec![];
                 for i in shown {
                     let r = st.rows[i].clone(); let (c, s, g) = parts(&r.name);
                     if q.is_empty() && ((!st.cat.is_empty() && st.cat != c) || (!st.sub.is_empty() && st.sub != s)) { continue; }
-                    any = true;
                     let head = [if st.cat.is_empty() || !q.is_empty() { pretty(&c) } else { String::new() }, pretty(&s), g.split('/').filter(|x| !x.is_empty()).map(pretty).collect::<Vec<_>>().join(" / ")].into_iter().filter(|x| !x.is_empty() && x != "Pretty").collect::<Vec<_>>().join(" / ");
-                    if head != last { if !head.is_empty() { theme::section(ui, &head); } last = head; }
+                    if groups.last().map(|g| g.0 != head).unwrap_or(true) { groups.push((head, vec![])); }
+                    groups.last_mut().unwrap().1.push(i);
+                    any = true;
+                }
+                for (head, idxs) in groups {
+                    crate::forge_ui::slab(ui, &if head.is_empty() { "Settings".to_string() } else { head.clone() }, "", "setup", |ui| {
+                        for i in idxs {
+                            let r = st.rows[i].clone();
                     let mut ev = None;
                     ui.horizontal_top(|ui| {
                         ui.vertical(|ui| { ui.set_width(300.0); ui.horizontal(|ui| { ui.label(RichText::new(if r.changed() { "●" } else { " " }).color(theme::EMBER).size(11.0)).on_hover_text("Changed from the default"); let name = if adv && !r.basic { r.name.rsplit('/').next().unwrap_or(&r.name).replace('_', " ") } else { r.label.clone() }; ui.label(RichText::new(name).color(theme::BONE)).on_hover_text(&r.name); }); if !r.desc.is_empty() { ui.label(RichText::new(&r.desc).size(11.0).color(theme::BONE3)); } });
@@ -254,6 +261,8 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut PSet, proj: &Path) {
                         Some(Ev::Browse) => { st.pick = Some(r.name.clone()); fd::pick_many("ps_pick", dialog(proj, &r.kind)); }
                         None => {}
                     }
+                        }
+                    });
                 }
                 if !any { ui.label(RichText::new("No settings match").color(theme::BONE3)); }
             });

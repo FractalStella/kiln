@@ -86,13 +86,20 @@ mod assets;
 mod profiler;
 mod svgprev;
 mod presets_ed;
+mod pot;
+mod theme_ed;
+mod gm_paint;
+mod import_ed;
+mod find_replace;
+mod curve_ed;
+mod gradient_ed;
 use host::Host;
 use crate::ember::{self, ide as eide, Diag};
 
 const HOST_SCRIPT: &str = include_str!("../../assets/engine/kiln_host.gd");
 
 #[derive(Clone, Debug)]
-enum Rk { Open(String), Tree, Props(String, Vec<String>), Info, Mut, Classes, ResClasses(String), Anims, Groups, Methods, Saved(bool), Play, Picked, Focus, RTree, RProps, Quiet, Settings, ClassInfo(String), Lint(engine_lint::LintTarget), Complete(engine_complete::CompleteTarget), Hint(engine_complete::HintTarget), Lookup(engine_complete::LookupTarget), Boxed, TileInfo, FramesInfo, BusInfo, Stats, History, Material, Bones, Sm, Poly, Shape, GamePick, Watch(String), ClassDoc(String), ClassList }
+enum Rk { Gradient, Curve, GmInfo, Toast, ThemeEd, Open(String), Tree, Props(String, Vec<String>), Info, Mut, Classes, ResClasses(String), Anims, Groups, Methods, Saved(bool), Play, Picked, Focus, RTree, RProps, Quiet, Settings, ClassInfo(String), Lint(engine_lint::LintTarget), Complete(engine_complete::CompleteTarget), Hint(engine_complete::HintTarget), Lookup(engine_complete::LookupTarget), Boxed, TileInfo, FramesInfo, BusInfo, Stats, History, Material, Bones, Sm, Poly, Shape, GamePick, Watch(String), ClassDoc(String), ClassList }
 
 #[derive(Default)] struct Scene { path: String, tree: Value, dirty: bool, can_undo: bool, can_redo: bool, is3d: bool }
 #[derive(Clone, Default)] struct PropItem { n: String, t: i64, h: i64, hs: String, s: String, res: String, cat: String, group: String, d: String, rp: String }
@@ -105,7 +112,7 @@ pub(super) struct OpenFile { pub path: PathBuf, pub text: String, pub saved: Str
 #[derive(Clone, Copy, PartialEq)] enum Bottom { Library, States, Profiler, Output, Problems, Anim, Tiles, Frames, Audio, Debug, Git }
 #[derive(Clone, Copy, PartialEq)] enum InspTab { Props, Node }
 enum Dlg { FixErrors { count: usize, first: String }, ClearCache, AddNode { parent: String, q: String, name: String }, Instance { parent: String, q: String, list: Vec<String> }, NewScene { dir: PathBuf, name: String, root: usize }, NewScript { dir: PathBuf, name: String, attach: Option<(String, String)>, kind: u8, template: u8 }, NewFolder { dir: PathBuf, name: String }, RenameFile { path: PathBuf, name: String }, DeleteFile(PathBuf), Unsaved(String), Settings(Vec<(String, String)>), Refs(String, Vec<(PathBuf, u32, u32, String)>), Rename { path: PathBuf, old: String, new: String, project: bool, local_line: Option<u32> }, GotoLine(String), FindFiles { q: String, results: Vec<(PathBuf, u32, String)> } }
-enum Act { ShowProblems, IgnoreWarning(PathBuf, u32, String), UndoAny, RedoAny, RenameFile(PathBuf, PathBuf), DeleteFile(PathBuf), Created(Vec<PathBuf>), Part(parts_ui::PartCmd), Restart, ProjectPage(projset::Sub), CloseFile(PathBuf), MoveFile(String, String), EditAsset(PathBuf), Multi(String), Select(String), Call(&'static str, Value, Rk), OpenScene(String), SetMainScene(String), OpenFile(PathBuf), Toggle(String), StartRename(String), Reparent(String, String), SetProp(String, String), PushSub(String), PopSub(usize), Dlg(Dlg), RefreshFiles, Reimport, ToggleDir(PathBuf), FileSel(PathBuf), EndRename, Debug(&'static str), OpenAt(PathBuf, u32, u32), CheckProject, PlayPath(String), ClearCache, TogglePolyEdit, NewScript(Option<(String, String)>), FindUses(String), NewVariant(PathBuf), Ops(scene_ops::Cmd), ReplaceInFiles { picks: Vec<(PathBuf, u32)>, q: String, repl: String } }
+enum Act { FindReplace, ImportOpen(String), MeshLibrary, ThemeOpen(String), ShowProblems, IgnoreWarning(PathBuf, u32, String), UndoAny, RedoAny, RenameFile(PathBuf, PathBuf), DeleteFile(PathBuf), Created(Vec<PathBuf>), Part(parts_ui::PartCmd), Restart, ProjectPage(projset::Sub), CloseFile(PathBuf), MoveFile(String, String), EditAsset(PathBuf), Multi(String), Select(String), Call(&'static str, Value, Rk), OpenScene(String), SetMainScene(String), OpenFile(PathBuf), Toggle(String), StartRename(String), Reparent(String, String), SetProp(String, String), PushSub(String), PopSub(usize), Dlg(Dlg), RefreshFiles, Reimport, ToggleDir(PathBuf), FileSel(PathBuf), EndRename, Debug(&'static str), OpenAt(PathBuf, u32, u32), CheckProject, PlayPath(String), ClearCache, TogglePolyEdit, NewScript(Option<(String, String)>), FindUses(String), NewVariant(PathBuf), Ops(scene_ops::Cmd), ReplaceInFiles { picks: Vec<(PathBuf, u32)>, q: String, repl: String } }
 
 const SETTINGS: &[(&str, &str)] = &[("application/config/name", "Game name"), ("application/run/main_scene", "Main scene"), ("display/window/size/viewport_width", "Viewport width"), ("display/window/size/viewport_height", "Viewport height"), ("display/window/stretch/mode", "Stretch mode"), ("rendering/renderer/rendering_method", "Renderer")];
 
@@ -123,7 +130,7 @@ pub struct Engine {
     expanded: HashSet<String>, rename: Option<String>, classes: Vec<(String, i64)>, resclasses: HashMap<String, Vec<String>>, dlg: Option<Dlg>, insp_tab: InspTab, prop_filter: String,
     cam2: [f32; 3], cam3: [f32; 6], view_drag: Option<view::Drag>, buttons: i32, last_pos: Option<(f32, f32)>,
     files: Vec<(PathBuf, usize, bool)>, files_at: Instant, collapsed: HashSet<PathBuf>, file_sel: Option<PathBuf>,
-    open_files: Vec<OpenFile>, center: usize, bottom: Bottom, show_bottom: bool, pending_play: Option<Option<String>>, game_host: Option<Host>,
+    open_files: Vec<OpenFile>, center: usize, bottom: Bottom, show_bottom: bool, pending_play: Option<Option<String>>, play_from: Option<forge::Station>, was_playing: bool, game_host: Option<Host>,
     anims: Value, anim_cur: String, anim_time: f32, anim_play: bool, anim_sent: Instant, anim_for: String, anim_prop: String, anim_new: String, anim_target: String,
     emb: Vec<embed::Embedded>, emb_host: Option<embed::EmbedHost>, save_embedded_next: Option<usize>, hub: Option<hub::HubState>, pending_locate: Option<(String, i64)>, requested: HashSet<String>, remote_ids: std::collections::HashMap<String, u64>, bp_cond: std::collections::HashMap<(String, i64), String>, bp_edit: Option<(String, i64, String)>, db: eide::Db, project_classes: Vec<String>, exec: Option<(PathBuf, u32)>, pending_sel: Option<(usize, usize)>, comp_accept: bool, editor_action: Option<EditorAct>, project_diags: Vec<(PathBuf, Diag)>, project_lint_pending: usize, project_lint_notify: bool, git_msg: String, git_changes: Vec<(char, String)>, git_rows: Vec<panels_git::Row>, git_at: Instant, dbg_connected: bool, dbg: Option<dbg::Dbg>, paused: Option<Pause>, breakpoints: HashMap<PathBuf, std::collections::BTreeSet<u32>>, dbg_synced: bool, boot: bool, playing: bool, remote: Value, remote_sel: String, remote_props: Vec<(String, String)>, remote_at: Instant, connect_form: (String, String, String),
 }
@@ -159,7 +166,7 @@ fn make() -> Engine {
         pending: vec![], scene: None, sel: String::new(), props: vec![], props_for: (String::new(), vec![]), props_cls: String::new(), sub: vec![], info: Value::Null, info_inflight: false, need_refresh: false, groups: Value::Null,
         expanded: HashSet::new(), rename: None, classes: vec![], resclasses: HashMap::new(), dlg: None, insp_tab: InspTab::Props, prop_filter: String::new(),
         cam2: [1.0, 0.0, 0.0], cam3: [0.6, 0.5, 8.0, 0.0, 0.0, 0.0], view_drag: None, buttons: 0, last_pos: None,
-        files: vec![], files_at: now - Duration::from_secs(60), collapsed: HashSet::new(), file_sel: None, open_files: vec![], pending_play: None, game_host: None, center: 0, bottom: Bottom::Library, show_bottom: true,
+        files: vec![], files_at: now - Duration::from_secs(60), collapsed: HashSet::new(), file_sel: None, open_files: vec![], pending_play: None, play_from: None, was_playing: false, game_host: None, center: 0, bottom: Bottom::Library, show_bottom: true,
         anims: Value::Null, anim_cur: String::new(), anim_time: 0.0, anim_play: false, anim_sent: now, anim_for: String::new(), anim_prop: "position".into(), anim_new: String::new(), anim_target: String::new(), emb: vec![], emb_host: None, save_embedded_next: None,
         hub: None, pending_locate: None, requested: HashSet::new(), remote_ids: std::collections::HashMap::new(), bp_cond: std::collections::HashMap::new(), bp_edit: None, db: eide::Db::new(), project_classes: vec![], exec: None, pending_sel: None, comp_accept: false, editor_action: None, project_diags: vec![], project_lint_pending: 0, project_lint_notify: false, git_msg: String::new(), git_changes: vec![], git_rows: vec![], git_at: now - Duration::from_secs(60), dbg_connected: false, dbg: None, paused: None, breakpoints: HashMap::new(), dbg_synced: false, boot: booting, playing: false, remote: Value::Null, remote_sel: ".".into(), remote_props: vec![], remote_at: now, connect_form: (String::new(), String::new(), String::new()) }
 }
@@ -300,7 +307,7 @@ impl Engine {
         let _ = wants_debugger; let port: Option<u16> = if std::env::var("KILN_NO_DEBUGGER").is_ok() || run_debug::opts().no_debugger { None } else { self.dbg.as_ref().map(|d| d.port) };
         let shared = self.host.as_ref().map(|h| h.log.clone()).unwrap_or_default();
         match Host::start_game(&bin, &project, scene, want, crate::tabs::fd::ctx(), port, shared) {
-            Ok(mut h) => { h.gfps(host::display_hz()); self.xf.x.game.focus_sent = None; self.xf.x.game.rts = None; self.game_host = Some(h); self.game_release_all(); self.xf.x.game.focused_once = false; self.xf.x.game.last_pos = None; self.xf.x.game.tex = None; self.xf.x.game.sent = want; self.xf.x.game.blank_since = None; self.xf.x.game.frame = (0, 0); self.playing = true; self.remote_at = Instant::now() - Duration::from_secs(5); }
+            Ok(mut h) => { h.gfps(host::display_hz()); self.xf.x.game.focus_sent = None; self.xf.x.game.rts = None; self.game_host = Some(h); self.xf.x.game.speed_sent = usize::MAX; self.game_release_all(); self.xf.x.game.focused_once = false; self.xf.x.game.last_pos = None; self.xf.x.game.tex = None; self.xf.x.game.sent = want; self.xf.x.game.blank_since = None; self.xf.x.game.frame = (0, 0); self.playing = true; self.remote_at = Instant::now() - Duration::from_secs(5); }
             Err(e) => { notify(Level::Error, e); self.playing = false; }
         }
     }
@@ -318,6 +325,7 @@ impl Engine {
         if let (Some(bin), Some(project)) = (self.bin.clone(), self.project()) { if host::needs_import(&project) { notify(Level::Info, "Importing new pictures, sounds and models first…"); if let Err(e) = host::import_project(&bin, &project, true) { notify(Level::Error, e); return; } } }
         if trace { eprintln!("PLAYTRACE import {:?}", t_play.elapsed()); }
         self.show_output_on_play();
+        if self.xf.station != forge::Station::Anvil { self.play_from = Some(self.xf.station); }
         self.xf.station = forge::Station::Anvil;
         self.apply_run_opts();
         let spawn_scene = p.clone();
@@ -469,6 +477,11 @@ impl Engine {
             Rk::Mut => { if let Some(position) = self.xf.place_at.take() { if let Some(created) = v["path"].as_str() { let created: String = created.to_string(); self.call("set", json!([created, [], "position", position]), Rk::Mut); } } if let Some((card_id, card_name)) = self.xf.x.cast_bind.take() { if let Some(created) = v["path"].as_str() { let created: String = created.to_string(); self.call("meta", json!([created.clone(), "kiln_cast", card_id]), Rk::Quiet); self.call("rename", json!([created, card_name]), Rk::Mut); } } self.need_refresh = true; if let Some(p) = v["path"].as_str() { if self.rename.is_some() || v["path"].is_string() { let p = p.to_string(); self.select(p); } } }
             Rk::Classes => { self.xf.x.class_tree = v["tree"].as_array().map(|a| a.iter().map(|c| (c["c"].as_str().unwrap_or("").to_string(), c["p"].as_str().unwrap_or("").to_string(), c["i"].as_bool().unwrap_or(false))).collect()).unwrap_or_default(); self.classes = v["classes"].as_array().map(|a| a.iter().map(|c| (c["c"].as_str().unwrap_or("").to_string(), c["k"].as_i64().unwrap_or(0))).collect()).unwrap_or_default() }
             Rk::ResClasses(b) => { let l = v["classes"].as_array().map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect()).unwrap_or_default(); self.resclasses.insert(b, l); }
+            Rk::Curve => curve_ed::store(&v),
+            Rk::Gradient => gradient_ed::store(&v),
+            Rk::GmInfo => { let mut state = gm_paint::get(); if v["ok"] == Value::Bool(true) { state.info = v.clone(); if state.item == 0 && v["items"].as_array().is_some_and(|l| !l.is_empty()) { state.item = v["items"][0]["id"].as_i64().unwrap_or(0); } } gm_paint::set(state); }
+            Rk::Toast => { if v["ok"] == Value::Bool(true) { if let Some(m) = v["msg"].as_str() { notify(Level::Success, m); } } else { notify(Level::Error, v["err"].as_str().unwrap_or("That did not work").to_string()); } }
+            Rk::ThemeEd => { if v["ok"] == Value::Bool(true) { self.xf.x.theme_ed.types = v["types"].clone(); self.xf.x.theme_ed.err.clear(); } else { self.xf.x.theme_ed.err = v["err"].as_str().unwrap_or("Could not read the theme").to_string(); } }
             Rk::Anims => self.anims = v["anims"].clone(),
             Rk::Groups => { let methods = self.groups["methods"].clone(); self.groups = v; self.groups["methods"] = methods; }
             Rk::Methods => self.groups["methods"] = v["methods"].clone(),
@@ -524,6 +537,10 @@ impl Engine {
             Act::ProjectPage(sub) => { if self.hub.is_none() { self.open_hub(); } if let Some(h) = self.hub.as_mut() { h.tab = hub::HTab::Project; h.ps.sub = sub; } self.apply_workspace(docking::WORKSPACE_PROJECT); }
             Act::ClearCache => { if let Some(p) = self.project() { self.stop(); for sub in ["imported", "shader_cache"] { let _ = std::fs::remove_dir_all(p.join(".godot").join(sub)); } let _ = std::fs::remove_file(p.join(".godot").join("global_script_class_cache.cfg")); self.crash = Crash::default(); notify(Level::Info, "Project cache cleared. The engine restarts and rebuilds it."); } }
             Act::EditAsset(p) => { self.open_asset(p); }
+            Act::ThemeOpen(res) => self.open_theme_editor(res),
+            Act::FindReplace => { self.xf.x.find_replace.open = true; }
+            Act::ImportOpen(res) => self.open_import_editor(res),
+            Act::MeshLibrary => { if let Some(scene) = &self.scene { let out: String = format!("{}.meshlib", scene.path.trim_end_matches(".tscn").trim_end_matches(".scn")); self.call("export_meshlib", json!([out]), Rk::Toast); } }
             Act::OpenFile(p) => { if let Some(i) = self.open_files.iter().position(|f| f.path == p) { self.center = i + 1; } else if let Ok(t) = std::fs::read_to_string(&p) { let f = self.new_open_file(p, t); self.open_files.push(f); self.center = self.open_files.len(); } else { notify(Level::Warn, "That file is not text"); } }
             Act::IgnoreWarning(path, line, code) => self.ignore_warning(path, line, code),
             Act::OpenAt(p, l, c) => { self.run(Act::OpenFile(p.clone())); if let Some(f) = self.open_files.iter_mut().find(|f| f.path == p) { f.goto = Some((l as usize, c as usize)); } }
@@ -545,7 +562,7 @@ impl Engine {
             Act::RenameFile(from, to) => { if self.rename_with_refs(&from, &to) { self.record_step(history::Step::Renamed { from: from.clone(), to: to.clone() }, format!("Rename {} to {}", from.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(), to.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default())); } else { notify(Level::Error, "Could not rename"); } }
             Act::DeleteFile(path) => self.delete_to_trash(&path),
             Act::Created(paths) => self.record_created(&paths),
-            Act::CloseFile(p) => { if let Some(i) = self.open_files.iter().position(|f| f.path == p) { self.open_files.remove(i); self.center = 0; } }
+            Act::CloseFile(p) => { if let Some(i) = self.open_files.iter().position(|f| f.path == p) { self.open_files.remove(i); self.center_after_close(i); } }
             Act::MoveFile(from, to_dir) => self.move_file(&from, &to_dir),
             Act::ToggleDir(p) => { if !self.collapsed.remove(&p) { self.collapsed.insert(p); } self.scan_files(); }
             Act::FileSel(p) => self.file_sel = Some(p),
@@ -573,7 +590,13 @@ impl Engine {
         if let Some(i) = self.save_embedded_next.take() { self.save_embedded(i); }
         #[cfg(test)] if self.boot { self.boot = false; self.boot_for_shot(&ctx); }
         self.pump(&ctx);
+        self.theme_editor_window(&ctx);
+        self.import_editor_window(&ctx);
+        self.find_replace_window(&ctx);
+        if let Some(pr) = self.project() { let id = egui::Id::new(("version_checked", pr.clone())); if !ctx.data(|d| d.get_temp::<bool>(id).unwrap_or(false)) { ctx.data_mut(|d| d.insert_temp(id, true)); if let Some(msg) = pcfg::version_warning(&pr) { notify(Level::Warn, msg); } } }
         if self.pending_play.is_some() && self.host.as_ref().is_some_and(|h| h.is_ready()) && self.scene.is_some() { if let Some(p) = self.pending_play.take() { self.play(p); } }
+        if self.was_playing && !self.playing && self.pending_play.is_none() { if let Some(from) = self.play_from.take() { if self.xf.station == forge::Station::Anvil { self.xf.station = from; } } }
+        self.was_playing = self.playing;
         let (mut want_start, mut want_stop, mut want_pick, mut want_refresh) = (false, false, false, false);
         let mut acts: Vec<Act> = vec![];
         let running = self.host.is_some(); let ready = self.host.as_ref().is_some_and(|h| h.is_ready()); let starting = self.starting.is_some(); let has_bin = self.bin.is_some(); let playing = self.playing;
@@ -713,6 +736,8 @@ impl Engine {
         if !game_focus && ctx.input(|i| i.key_pressed(egui::Key::Space) && i.modifiers.shift && !i.modifiers.command) { if self.playing && self.xf.x.game.maximized { self.xf.x.game.maximized = false; self.xf.x.game.focused_once = false; } else { self.xf.maximized = !self.xf.maximized; } }
         if !game_focus && ctx.input(|i| i.key_pressed(egui::Key::Space) && i.modifiers.command) { if self.xf.station == forge::Station::Stage && !self.playing { self.xf.x.drawer = !self.xf.x.drawer; self.xf.x.drawer_dragged = false; } else { self.show_bottom = !(self.show_bottom && self.bottom == Bottom::Library); self.bottom = Bottom::Library; } }
         if !self.playing && ctrl && !shift && ctx.input(|i| i.key_pressed(egui::Key::N)) { if let Some(project) = self.project() { let flat3d: bool = self.scene.as_ref().is_some_and(|s| s.is3d); self.dlg = Some(Dlg::NewScene { dir: project, name: "new_scene".into(), root: if flat3d { 1 } else { 0 } }); } }
+        if ctx.input(|i| i.key_pressed(egui::Key::F11) && i.modifiers.ctrl && i.modifiers.shift) { self.xf.x.zen = !self.xf.x.zen; }
+        if self.xf.x.game.speed != self.xf.x.game.speed_sent { if let Some(h) = &mut self.game_host { h.gscale(game_view::SPEEDS[self.xf.x.game.speed.min(game_view::SPEEDS.len() - 1)].1); self.xf.x.game.speed_sent = self.xf.x.game.speed; } else { self.xf.x.game.speed_sent = self.xf.x.game.speed; } }
         if self.playing && ctx.input(|i| i.key_pressed(egui::Key::F8)) { acts.push(Act::Call("stop", Value::Null, Rk::Quiet)); self.game_host = None; self.playing = false; self.remote = Value::Null; return; }
         if self.playing { if ctx.input(|i| i.key_pressed(egui::Key::Escape)) { acts.push(Act::Call("stop", Value::Null, Rk::Quiet)); self.playing = false; self.remote = Value::Null; } return; }
         if ctx.input(|i| i.key_pressed(egui::Key::S)) && ctrl { if self.center == 0 { if self.scene.is_some() { self.call("save", json!([]), Rk::Saved(false)); } } else if self.center - 1 < self.open_files.len() { let mut f = self.open_files.remove(self.center - 1); self.save_open_file(&mut f); self.open_files.insert(self.center - 1, f); } }

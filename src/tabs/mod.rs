@@ -130,6 +130,7 @@ pub trait Tab: AsAnyMut {
     fn test_scenario(&mut self, _cx: &mut TabCtx) {}
     fn placeholder(&self) -> bool { false }
     fn hidden(&mut self, _ctx: &egui::Context) {}
+    fn background(&mut self, _ctx: &egui::Context) {}
 }
 
 #[cfg(test)] pub struct Placeholder { pub id: &'static str, pub title: &'static str }

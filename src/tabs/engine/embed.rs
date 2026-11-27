@@ -37,7 +37,7 @@ impl Engine {
         self.center = self.open_files.len() + self.emb.len(); true
     }
 
-    pub(super) fn close_embedded(&mut self, i: usize) { if i < self.emb.len() { self.save_embedded(i); self.emb.remove(i); self.center = 0; } }
+    pub(super) fn close_embedded(&mut self, i: usize) { if i < self.emb.len() { self.save_embedded(i); self.emb.remove(i); self.center = if self.xf.station == forge::Station::Code && !self.open_files.is_empty() { self.open_files.len() } else { 0 }; } }
 
     /// Writes the editor's result back to its file: a PNG for a sprite, the `.kdlg` for a dialogue, the module document for a document.
     pub(super) fn save_embedded(&mut self, i: usize) {

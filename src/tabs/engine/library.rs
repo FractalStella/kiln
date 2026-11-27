@@ -284,6 +284,20 @@ fn tree_row(ui: &mut egui::Ui, row: &TreeRow, target: &str, acts: &mut Vec<Act>,
     TreeHit::None
 }
 
+fn file_row(ui: &mut egui::Ui, path: &Path, depth: usize) -> bool {
+    let (rect, response): (Rect, egui::Response) = ui.allocate_exact_size(vec2(ui.available_width(), 22.0), egui::Sense::click());
+    let painter: egui::Painter = ui.painter().with_clip_rect(rect.intersect(ui.clip_rect()));
+    if response.hovered() {
+        painter.rect_filled(rect, 3.0, theme::INK2);
+    }
+    let x: f32 = rect.left() + 6.0 + depth as f32 * 14.0 + 16.0;
+    kind_glyphs::paint(&painter, pos2(x + 9.0, rect.center().y), glyph_for(file_class(path)), theme::BONE3);
+    let name: String = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    theme::text_fit(&painter, pos2(x + 23.0, rect.center().y), Align2::LEFT_CENTER, &name, FontId::proportional(12.0), theme::BONE2, rect.right() - x - 29.0, true);
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, format!("File {name}")));
+    response.clicked()
+}
+
 impl Engine {
     pub(super) fn move_file(&mut self, from_res: &str, to_dir: &str) {
         let Some(project) = self.project() else { return };
@@ -517,6 +531,19 @@ impl Engine {
         let rows: Vec<(String, usize, bool)> = self.library_dirs(project);
         let current: String = self.xf.x.lib_dir.clone();
         let mut go: Option<String> = None;
+        let mut files_in: std::collections::HashMap<String, Vec<PathBuf>> = std::collections::HashMap::new();
+        for (path, _, is_dir) in &self.files {
+            let short: String = res_path(project, path).trim_start_matches("res://").to_string();
+            let ext: String = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
+            if *is_dir || short.is_empty() || hidden_folder(&short) || matches!(ext.as_str(), "import" | "uid") {
+                continue;
+            }
+            files_in.entry(short.rsplit_once('/').map(|(dir, _)| dir.to_string()).unwrap_or_default()).or_default().push(path.clone());
+        }
+        for list in files_in.values_mut() {
+            list.sort();
+        }
+        let mut open_file: Option<PathBuf> = None;
         egui::ScrollArea::vertical().id_salt(ui.id().with("lib_tree_scroll")).auto_shrink([false, false]).show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 1.0;
             let root_tint: Color32 = self.fcol.color_of(project, project);
@@ -524,7 +551,13 @@ impl Engine {
             if !matches!(tree_row(ui, &root, "", acts, cmd), TreeHit::None) {
                 go = Some(String::new());
             }
+            for path in files_in.get("").into_iter().flatten() {
+                if file_row(ui, path, 0) {
+                    open_file = Some(path.clone());
+                }
+            }
             for (relative, depth, kids) in rows {
+                let kids: bool = kids || files_in.contains_key(&relative);
                 let name: &str = relative.rsplit('/').next().unwrap_or(&relative);
                 let open: bool = self.xf.x.lib_open.contains(&relative);
                 let tint: Color32 = self.fcol.color_of(project, &project.join(&relative));
@@ -544,8 +577,22 @@ impl Engine {
                     }
                     TreeHit::None => {}
                 }
+                if self.xf.x.lib_open.contains(&relative) {
+                    for path in files_in.get(&relative).into_iter().flatten() {
+                        if file_row(ui, path, depth + 1) {
+                            open_file = Some(path.clone());
+                        }
+                    }
+                }
             }
         });
+        if let Some(path) = open_file {
+            match file_class(&path) {
+                FileClass::Scene => acts.push(Act::OpenScene(res_path(project, &path))),
+                FileClass::Script | FileClass::Other => acts.push(Act::OpenFile(path)),
+                _ => {}
+            }
+        }
         if let Some(dir) = go {
             self.library_go(&dir);
         }
@@ -866,6 +913,19 @@ Double-click to open. Drop files on it to move them in.", entry.payload),
                                             }
                                         }
                                     }
+                                }
+                            }
+                            if let Some(path) = &entry.path {
+                                if PathBuf::from(format!("{}.import", path.display())).exists() && ui.button("Import settings…").clicked() {
+                                    acts.push(Act::ImportOpen(relative.clone()));
+                                    ui.close();
+                                }
+                            }
+                            if let Some(path) = &entry.path {
+                                let is_theme: bool = matches!(path.extension().and_then(|e| e.to_str()), Some("tres" | "theme")) && std::fs::read_to_string(path).map(|text| text.lines().next().is_some_and(|line| line.contains("type=\"Theme\""))).unwrap_or(false);
+                                if is_theme && ui.button("Edit as a Theme").clicked() {
+                                    acts.push(Act::ThemeOpen(relative.clone()));
+                                    ui.close();
                                 }
                             }
                             if entry.path.is_some() && entry.class != FileClass::Folder && ui.button("Find where it is used").clicked() {

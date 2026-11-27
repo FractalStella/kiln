@@ -95,27 +95,33 @@ pub(super) fn ui(ui: &mut egui::Ui, proj: &Path) -> Option<(String, String)> {
     let sel = ed.sel;
     if let Some(mut p) = ed.list.get(sel).cloned() {
         let ready = tdir.as_ref().is_some_and(|d| template_ready(d, &p.platform)); let before = p.clone();
-        theme::grid(("pe_grid", sel)).show(ui, |ui| {
-            theme::cell_label(ui, "Name"); let r = ui.add(egui::TextEdit::singleline(&mut ed.name_buf).desired_width(260.0));
-            if r.lost_focus() && ed.name_buf != p.name { match rename(&mut ed.list, sel, &ed.name_buf) { Ok(old) => { renamed = Some((old, ed.name_buf.trim().to_string())); p.name = ed.name_buf.trim().to_string(); changed = true; } Err(e) => { ed.msg = e; ed.name_buf = p.name.clone(); } } } ui.end_row();
-            theme::cell_label(ui, "Platform"); ui.label(RichText::new(&p.platform).color(theme::BONE)); ui.end_row();
-            theme::cell_label(ui, "Export template"); ui.label(RichText::new(if ready { "installed" } else { "missing" }).color(if ready { Color32::from_rgb(130, 196, 100) } else { Color32::from_rgb(232, 180, 80) })); ui.end_row();
-            theme::cell_label(ui, "Runnable"); crate::forge_ui::toggle(ui, &mut p.runnable, "", "Shown as a one-click run target"); ui.end_row();
-            theme::cell_label(ui, "Output file"); ui.add(egui::TextEdit::singleline(&mut p.path).desired_width(260.0)); ui.end_row();
-            theme::cell_label(ui, "Resources"); egui::ComboBox::from_id_salt("pe_filter").selected_text(FILTERS.iter().find(|f| f.0 == p.filter).map(|f| f.1).unwrap_or("Everything in the project")).width(260.0).show_ui(ui, |ui| { for (k, l) in FILTERS { ui.selectable_value(&mut p.filter, k.to_string(), l); } }); ui.end_row();
-            theme::cell_label(ui, "Also include"); ui.add(egui::TextEdit::singleline(&mut p.include).hint_text("*.json, data/*").desired_width(260.0)); ui.end_row();
-            theme::cell_label(ui, "Leave out"); ui.add(egui::TextEdit::singleline(&mut p.exclude).hint_text("builds/*, *.md").desired_width(260.0)); ui.end_row();
-            theme::cell_label(ui, "Feature tags"); ui.add(egui::TextEdit::singleline(&mut p.features).hint_text("demo, steam").desired_width(260.0)).on_hover_text("Custom tags scripts and settings can test for, separated by commas"); ui.end_row();
+        crate::forge_ui::slab(ui, "This preset", "Where it goes and what it is for", "export", |ui| {
+            crate::forge_ui::field(ui, "Name", "What this preset is called. Build profiles pick it by name.", |ui| {
+                let r = ui.add(egui::TextEdit::singleline(&mut ed.name_buf).desired_width(260.0));
+                if r.lost_focus() && ed.name_buf != p.name { match rename(&mut ed.list, sel, &ed.name_buf) { Ok(old) => { renamed = Some((old, ed.name_buf.trim().to_string())); p.name = ed.name_buf.trim().to_string(); changed = true; } Err(e) => { ed.msg = e; ed.name_buf = p.name.clone(); } } }
+            });
+            crate::forge_ui::field(ui, "Platform", "The system this preset exports for.", |ui| { ui.label(RichText::new(&p.platform).color(theme::BONE)); });
+            crate::forge_ui::field(ui, "Export template", "Godot's export template for this platform. Without it the export cannot run.", |ui| { ui.label(RichText::new(if ready { "installed" } else { "missing" }).color(if ready { Color32::from_rgb(130, 196, 100) } else { Color32::from_rgb(232, 180, 80) })); });
+            crate::forge_ui::field(ui, "Runnable", "Shown as a one-click run target.", |ui| { crate::forge_ui::toggle(ui, &mut p.runnable, "Show as a run target", "Shown as a one-click run target"); });
+            crate::forge_ui::field(ui, "Output file", "Where the exported game is written, for example ../exports/game.exe.", |ui| { ui.add(egui::TextEdit::singleline(&mut p.path).desired_width(340.0)); });
+        });
+        crate::forge_ui::slab(ui, "What goes in", "Which files are packed into the game", "folder", |ui| {
+            crate::forge_ui::field(ui, "Resources", "Everything in the project, or only what the chosen scenes use.", |ui| { egui::ComboBox::from_id_salt("pe_filter").selected_text(FILTERS.iter().find(|f| f.0 == p.filter).map(|f| f.1).unwrap_or("Everything in the project")).width(260.0).show_ui(ui, |ui| { for (k, l) in FILTERS { ui.selectable_value(&mut p.filter, k.to_string(), l); } }); });
+            crate::forge_ui::field(ui, "Also include", "Extra files that are not resources, such as *.json or data/*. Separate with commas.", |ui| { ui.add(egui::TextEdit::singleline(&mut p.include).hint_text("*.json, data/*").desired_width(340.0)); });
+            crate::forge_ui::field(ui, "Leave out", "Files to keep out of the game, such as builds/* or *.md. Separate with commas.", |ui| { ui.add(egui::TextEdit::singleline(&mut p.exclude).hint_text("builds/*, *.md").desired_width(340.0)); });
+            crate::forge_ui::field(ui, "Feature tags", "Custom tags scripts and settings can test for, separated by commas.", |ui| { ui.add(egui::TextEdit::singleline(&mut p.features).hint_text("demo, steam").desired_width(340.0)); });
+        });
+        crate::forge_ui::slab(ui, "Platform options", "Icon, version and the settings this platform needs", "setup", |ui| {
             for (key, label, kind) in schema(&p.platform) {
-                theme::cell_label(ui, label);
                 let cur = opt(&p, key).map(|v| v.to_string());
-                match kind {
-                    Opt::Bool => { let mut b = cur.as_deref() == Some("true"); if crate::forge_ui::toggle(ui, &mut b, "", "") { set_opt(&mut p, key, b.to_string()); } }
-                    Opt::Text => { let mut s = cur.as_deref().map(pcfg::unquote).unwrap_or_default(); let numeric = key.starts_with("version/code"); if ui.add(egui::TextEdit::singleline(&mut s).desired_width(260.0)).changed() { set_opt(&mut p, key, if numeric && s.parse::<i64>().is_ok() { s } else { pcfg::quote(&s) }); } }
-                    Opt::Icon => { ui.horizontal(|ui| { let mut s = cur.as_deref().map(pcfg::unquote).unwrap_or_default(); if ui.add(egui::TextEdit::singleline(&mut s).hint_text("res://icon.png").desired_width(200.0)).changed() { set_opt(&mut p, key, pcfg::quote(&s)); } if theme::sbtn(ui, "Browse").clicked() { ed.icon_for = Some(key.to_string()); let dir = proj.to_path_buf(); fd::pick_many("pe_icon", move || rfd::FileDialog::new().set_directory(&dir).add_filter("Pictures", &["png", "jpg", "jpeg", "webp", "svg", "ico", "icns"])); } }); }
-                    Opt::Choice(opts) => { let s = cur.as_deref().map(pcfg::unquote).unwrap_or_default(); egui::ComboBox::from_id_salt(("pe_opt", key)).selected_text(s.clone()).width(260.0).show_ui(ui, |ui| { for o in opts { if ui.selectable_label(s == *o, *o).clicked() { set_opt(&mut p, key, pcfg::quote(o)); } } }); }
-                }
-                ui.end_row();
+                crate::forge_ui::field(ui, label, "", |ui| {
+                    match kind {
+                        Opt::Bool => { let mut b = cur.as_deref() == Some("true"); if crate::forge_ui::toggle(ui, &mut b, "On", "") { set_opt(&mut p, key, b.to_string()); } }
+                        Opt::Text => { let mut s = cur.as_deref().map(pcfg::unquote).unwrap_or_default(); let numeric = key.starts_with("version/code"); if ui.add(egui::TextEdit::singleline(&mut s).desired_width(340.0)).changed() { set_opt(&mut p, key, if numeric && s.parse::<i64>().is_ok() { s } else { pcfg::quote(&s) }); } }
+                        Opt::Icon => { ui.horizontal(|ui| { let mut s = cur.as_deref().map(pcfg::unquote).unwrap_or_default(); if ui.add(egui::TextEdit::singleline(&mut s).hint_text("res://icon.png").desired_width(260.0)).changed() { set_opt(&mut p, key, pcfg::quote(&s)); } if theme::sbtn(ui, "Browse").clicked() { ed.icon_for = Some(key.to_string()); let dir = proj.to_path_buf(); fd::pick_many("pe_icon", move || rfd::FileDialog::new().set_directory(&dir).add_filter("Pictures", &["png", "jpg", "jpeg", "webp", "svg", "ico", "icns"])); } }); }
+                        Opt::Choice(opts) => { let s = cur.as_deref().map(pcfg::unquote).unwrap_or_default(); egui::ComboBox::from_id_salt(("pe_opt", key)).selected_text(s.clone()).width(260.0).show_ui(ui, |ui| { for o in opts { if ui.selectable_label(s == *o, *o).clicked() { set_opt(&mut p, key, pcfg::quote(o)); } } }); }
+                    }
+                });
             }
         });
         let _ = qv("");
@@ -155,3 +161,5 @@ mod tests {
     }
     #[test] fn template_status_looks_for_the_platform_files() { let d = tmp("tpl"); assert!(!template_ready(&d, "Linux")); std::fs::write(d.join("linux_release.x86_64"), b"x").unwrap(); assert!(template_ready(&d, "Linux")); assert!(!template_ready(&d, "Web")); }
 }
+
+fn form_label(ui: &mut egui::Ui, text: impl Into<egui::RichText>) -> egui::Response { ui.add(egui::Label::new(text.into().color(theme::BONE2)).wrap_mode(egui::TextWrapMode::Extend)) }

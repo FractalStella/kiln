@@ -22,6 +22,8 @@ pub const MODES: [(&str, &str); 5] = [
     ("Scale", "Drag sideways to resize the picked node"),
 ];
 
+pub const SPEEDS: [(&str, f32); 6] = [("0.25x", 0.25), ("0.5x", 0.5), ("1x", 1.0), ("2x", 2.0), ("4x", 4.0), ("8x", 8.0)];
+
 pub fn fit_size(aspect: usize, avail_px: (f32, f32)) -> (u32, u32) {
     let (ratio, fixed): (Option<(f32, f32)>, Option<(u32, u32)>) = (ASPECTS[aspect.min(ASPECTS.len() - 1)].1, ASPECTS[aspect.min(ASPECTS.len() - 1)].2);
     let (width, height): (f32, f32) = if let Some((fixed_w, fixed_h)) = fixed {
@@ -49,6 +51,8 @@ pub struct Game {
     pub rts: Option<(u8, u8)>,
     pub cursor_tex: Option<(u32, egui::TextureHandle)>,
     pub aspect: usize,
+    pub speed: usize,
+    pub speed_sent: usize,
     pub mode: u8,
     pub tex: Option<egui::TextureHandle>,
     pub frame: (usize, usize),
@@ -76,7 +80,7 @@ pub struct Game {
 
 impl Default for Game {
     fn default() -> Self {
-        Game { dock: true, popped: false, maximized: false, wm_seen: 0, focus_sent: None, mouse_inside: false, rts: None, cursor_tex: None, aspect: FIT_PROJECT, mode: 0, tex: None, frame: (0, 0), want: (0, 0), native: (0, 0), host_used: false, native_at: Instant::now(), want_since: Instant::now(), blank_since: None, sent: (0, 0), dual_sent: false, buttons: 0, last_pos: None, focused_once: false, drag: false, acc: (0.0, 0.0), down: vec![], mods_sent: 0, pane_seen: false, pane_vp: None, cursor_mode: 0, xbase: None, xundo: vec![] }
+        Game { dock: true, popped: false, maximized: false, wm_seen: 0, focus_sent: None, mouse_inside: false, rts: None, cursor_tex: None, aspect: FIT_PROJECT, speed: 2, speed_sent: 2, mode: 0, tex: None, frame: (0, 0), want: (0, 0), native: (0, 0), host_used: false, native_at: Instant::now(), want_since: Instant::now(), blank_since: None, sent: (0, 0), dual_sent: false, buttons: 0, last_pos: None, focused_once: false, drag: false, acc: (0.0, 0.0), down: vec![], mods_sent: 0, pane_seen: false, pane_vp: None, cursor_mode: 0, xbase: None, xundo: vec![] }
     }
 }
 
@@ -124,6 +128,11 @@ impl Engine {
                 }
             }
             ui.separator();
+            egui::ComboBox::from_id_salt("game_speed").selected_text(format!("Speed {}", SPEEDS[self.xf.x.game.speed.min(SPEEDS.len() - 1)].0)).show_ui(ui, |ui| {
+                for (index, entry) in SPEEDS.iter().enumerate() {
+                    ui.selectable_value(&mut self.xf.x.game.speed, index, entry.0);
+                }
+            }).response.on_hover_text("Run the game slower or faster. Slow motion helps to watch a bug happen; 1x is normal");
             egui::ComboBox::from_id_salt("game_aspect").selected_text(ASPECTS[self.xf.x.game.aspect].0).show_ui(ui, |ui| {
                 for (index, entry) in ASPECTS.iter().enumerate() {
                     ui.selectable_value(&mut self.xf.x.game.aspect, index, entry.0);
@@ -184,7 +193,8 @@ impl Engine {
                 self.xf.x.game.frame = (frame.w, frame.h);
                 if let Ok(path) = std::env::var("KILN_DUMP_GAME") { if let Ok(bytes) = crate::project::png(frame.w as u32, frame.h as u32, &frame.rgba, image::ExtendedColorType::Rgba8) { let _ = std::fs::write(path, bytes); } }
                 #[cfg(test)] LAST_FRAME.with(|l| *l.borrow_mut() = (frame.w, frame.h, frame.rgba.clone()));
-                let image: egui::ColorImage = egui::ColorImage::from_rgba_unmultiplied([frame.w, frame.h], &frame.rgba);
+                let mut opaque: Vec<u8> = frame.rgba.to_vec(); for px in opaque.chunks_exact_mut(4) { px[3] = 255; }
+                let image: egui::ColorImage = egui::ColorImage::from_rgba_unmultiplied([frame.w, frame.h], &opaque);
                 self.xf.x.game.blank_since = None;
                 match &mut self.xf.x.game.tex {
                     Some(texture) => texture.set(image, GAME_FILTER),

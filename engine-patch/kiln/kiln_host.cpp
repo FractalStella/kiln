@@ -1,3 +1,4 @@
+#include "core/config/engine.h"
 #include "kiln_host.h"
 #include <cstdlib>
 
@@ -248,6 +249,8 @@ static void handle_commands(std::string &p_buf, bool &r_quit) {
 		} else if (sscanf(line.c_str(), "gfps %d", &kc) == 1) {
 			g_game_step = 1000000 / CLAMP(kc, 15, 360);
 			DisplayServerKiln::kiln_refresh = (float)CLAMP(kc, 15, 360);
+		} else if (float scale = 0; sscanf(line.c_str(), "gscale %f", &scale) == 1) {
+			Engine::get_singleton()->set_time_scale(CLAMP(scale, 0.05f, 8.0f));
 		} else if (line == "gpause 1" || line == "gpause 0") {
 			SceneTree *gt = Object::cast_to<SceneTree>(OS::get_singleton()->get_main_loop());
 			if (gt) {

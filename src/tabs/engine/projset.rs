@@ -146,12 +146,12 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
     match st.sub {
         Sub::General => psettings::ui(ui, &mut st.g, proj),
         Sub::Graphics => super::graphics::ui(ui, &mut st.gfx, proj),
-        Sub::Input => input_ui(ui, st, proj),
-        Sub::Autoloads => autoload_ui(ui, st, proj),
-        Sub::Layers => layers_ui(ui, st, proj),
-        Sub::Groups => groups_ui(ui, st, proj),
-        Sub::Locale => locale_ui(ui, st, proj),
-        Sub::Plugins => plugins_ui(ui, st, proj),
+        Sub::Input => crate::forge_ui::slab(ui, "Input map", "The actions your game listens for and the keys, buttons and sticks that trigger them", "setup", |ui| input_ui(ui, st, proj)),
+        Sub::Autoloads => crate::forge_ui::slab(ui, "Autoloads", "Scripts and scenes that load before everything else and stay for the whole game", "setup", |ui| autoload_ui(ui, st, proj)),
+        Sub::Layers => crate::forge_ui::slab(ui, "Layer names", "Readable names for the physics, render and navigation layers", "setup", |ui| layers_ui(ui, st, proj)),
+        Sub::Groups => crate::forge_ui::slab(ui, "Global groups", "Groups every scene in the game can use", "setup", |ui| groups_ui(ui, st, proj)),
+        Sub::Locale => crate::forge_ui::slab(ui, "Translations", "Languages and the files that hold the words", "setup", |ui| locale_ui(ui, st, proj)),
+        Sub::Plugins => crate::forge_ui::slab(ui, "Plugins", "Add-ons switched on for this project", "setup", |ui| plugins_ui(ui, st, proj)),
     }
     if st.sub != Sub::General && !st.msg.is_empty() { ui.label(RichText::new(&st.msg).size(11.5).color(Color32::from_rgb(130, 196, 100))); }
 }
@@ -310,6 +310,14 @@ fn locale_ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
         if theme::sbtn(ui, "Browse").clicked() { st.pick = Some(PickFor::Trans); fd::pick_many("ps_pick2", pick_dialog(proj, &["csv", "po", "mo", "translation"])); }
     });
     if dirty { st.edit(proj, |t| write_list(t, TRANS_KEY, &l)); }
+    theme::row(ui, |ui| {
+        if theme::sbtn(ui, "Make a translation template (.pot)").on_hover_text("Collects every tr(\"...\") in scripts and every label, title, tooltip and placeholder text in scenes into translations/translations.pot, ready to hand to translators").clicked() {
+            let (text, count) = super::pot::generate(proj);
+            let dir = proj.join("translations");
+            let result = std::fs::create_dir_all(&dir).and_then(|_| std::fs::write(dir.join("translations.pot"), text));
+            match result { Ok(()) => st.msg = format!("Wrote translations/translations.pot with {count} text{}", if count == 1 { "" } else { "s" }), Err(e) => st.msg = format!("Could not write the template: {e}") }
+        }
+    });
     theme::section(ui, "Pseudolocalization");
     let t = std::fs::read_to_string(proj.join("project.godot")).unwrap_or_default(); let key = "internationalization/pseudolocalization/use_pseudolocalization"; let mut on = pcfg::get(&t, key).as_deref() == Some("true");
     if crate::forge_ui::toggle(ui, &mut on, "Use pseudolocalization", "Replaces letters with accented ones to reveal text that is not translated or does not fit") { st.edit(proj, |t| if on { pcfg::set(t, key, "true") } else { pcfg::remove(t, key) }); }

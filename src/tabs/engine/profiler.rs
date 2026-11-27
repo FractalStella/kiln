@@ -9,6 +9,8 @@ pub struct Sample {
     pub fps: f32,
     pub process_ms: f32,
     pub physics_ms: f32,
+    pub render_cpu_ms: f32,
+    pub render_gpu_ms: f32,
     pub draws: f32,
     pub objects: f32,
     pub nodes: f32,
@@ -23,7 +25,7 @@ pub struct Sample {
 pub fn sample_from(value: &Value) -> Sample {
     let number = |key: &str| value[key].as_f64().unwrap_or(0.0) as f32;
     let mut pipes = [0.0_f32; 5]; if let Some(list) = value["pipes"].as_array() { for (slot, v) in pipes.iter_mut().zip(list) { *slot = v.as_f64().unwrap_or(0.0) as f32; } }
-    Sample { pipes, pipes_new: 0.0, at: 0.0, fps: number("fps"), process_ms: number("time_process"), physics_ms: number("time_physics"), draws: number("draw"), objects: number("objects"), nodes: number("nodes"), memory_mb: number("mem") / 1048576.0, video_mb: number("vram") / 1048576.0, orphans: number("orphans") }
+    Sample { pipes, pipes_new: 0.0, at: 0.0, fps: number("fps"), render_cpu_ms: number("render_cpu"), render_gpu_ms: number("render_gpu"), process_ms: number("time_process"), physics_ms: number("time_physics"), draws: number("draw"), objects: number("objects"), nodes: number("nodes"), memory_mb: number("mem") / 1048576.0, video_mb: number("vram") / 1048576.0, orphans: number("orphans") }
 }
 
 pub fn nice_top(values: &[f32]) -> f32 {
@@ -193,7 +195,9 @@ impl Engine {
         let width: f32 = ((avail - 8.0 * (cols as f32 - 1.0)) / cols as f32 - 1.0).max(160.0);
         let size: egui::Vec2 = vec2(width, 108.0);
         let prof: &Prof = &self.xf.x.prof;
-        let series: [(&str, &str, &str, Vec<f32>, Color32); 8] = [
+        let series: [(&str, &str, &str, Vec<f32>, Color32); 10] = [
+            ("Render CPU", "Milliseconds the CPU spends preparing and sending the picture each frame (the Visual Profiler's CPU line). High values mean too many objects, lights or draw calls.", "ms", prof.series(|s| s.render_cpu_ms), Color32::from_rgb(240, 170, 90)),
+            ("Render GPU", "Milliseconds the graphics card spends drawing each frame. High values mean heavy shaders, shadows, effects or resolution.", "ms", prof.series(|s| s.render_gpu_ms), Color32::from_rgb(230, 120, 160)),
             ("Frame time", "Milliseconds the scripts and physics take each frame. Keep it under 16 ms for 60 frames a second.", "ms", prof.series(|s| s.process_ms + s.physics_ms), Color32::from_rgb(232, 150, 80)),
             ("Draw calls", "How many times the game asks the graphics card to draw something. Fewer is faster; merge meshes and share materials to lower it.", "", prof.series(|s| s.draws), Color32::from_rgb(110, 196, 196)),
             ("Nodes running", "How many nodes (nodes) exist in the running game.", "", prof.series(|s| s.nodes), Color32::from_rgb(160, 196, 116)),

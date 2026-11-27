@@ -758,7 +758,7 @@ fn e2e_plugin_rows_hub_profiler_and_asset_windows_never_overlap_text() {
     }
     for width in [420.0f32, 700.0, 1400.0] {
         let mut eng = make(); eng.playing = true; eng.bottom = Bottom::Profiler; eng.show_bottom = true;
-        for i in 0..90 { let t = i as f32 * 0.1; eng.xf.x.prof.push(super::profiler::Sample { fps: 58.0 - (i % 7) as f32, process_ms: 4.0 + (i % 5) as f32, physics_ms: 1.5, draws: 320.0, objects: 4000.0, nodes: 900.0, memory_mb: 310.0, video_mb: 120.0, orphans: 2.0, pipes: [2.0, 40.0, 12.0, 3.0, if i > 50 { 6.0 } else { 0.0 }], pipes_new: if i == 60 { 4.0 } else { 0.0 }, at: t }); }
+        for i in 0..90 { let t = i as f32 * 0.1; eng.xf.x.prof.push(super::profiler::Sample { render_cpu_ms: 0.0, render_gpu_ms: 0.0, fps: 58.0 - (i % 7) as f32, process_ms: 4.0 + (i % 5) as f32, physics_ms: 1.5, draws: 320.0, objects: 4000.0, nodes: 900.0, memory_mb: 310.0, video_mb: 120.0, orphans: 2.0, pipes: [2.0, 40.0, 12.0, 3.0, if i > 50 { 6.0 } else { 0.0 }], pipes_new: if i == 60 { 4.0 } else { 0.0 }, at: t }); }
         eng.xf.x.prof.stalls.push(super::profiler::Stall { at: 6.2, new: [0.0, 3.0, 1.0, 0.0, 2.0], frame_ms: 48.0 });
         eng.xf.x.prof.watches = vec!["get_node(\"/root/Main\").some_really_long_expression_name".into(), "Engine.get_frames_per_second()".into()];
         let mut h = Harness::builder().with_size(egui::vec2(width, 520.0)).with_context_setup(|ctx| theme::apply(ctx)).allow_missing_glyphs().with_accessibility_check(false).build_ui_state(|ui, w: &mut W| { egui::ScrollArea::vertical().show(ui, |ui| { w.eng.profiler_panel(ui); }); }, W { eng, plug: Default::default(), dir: a.clone() });

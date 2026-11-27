@@ -31,6 +31,14 @@ impl Engine {
                 cmds.save = true;
                 ui.close();
             }
+            if ui.add_enabled(has_scene, egui::Button::new("Export as MeshLibrary")).on_hover_text("Turns each MeshInstance3D child of this scene (with its collision) into a tile in a .meshlib file next to the scene, for GridMap").clicked() {
+                acts.push(Act::MeshLibrary);
+                ui.close();
+            }
+            if ui.button("Find and replace in the project…").on_hover_text("Search every script, scene and text file; replace across all of them").clicked() {
+                acts.push(Act::FindReplace);
+                ui.close();
+            }
             if ui.button("Switch project...").on_hover_text("Open, create or switch to another project").clicked() {
                 cmds.switch = true;
                 ui.close();

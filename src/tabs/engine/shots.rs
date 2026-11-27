@@ -226,7 +226,7 @@ fn other_panels_screenshots() {
     }
     let mut engine = engine_in(vec![a.clone()], Some(a.clone()), false);
     engine.playing = true; engine.bottom = Bottom::Profiler; engine.show_bottom = true;
-    for i in 0..90 { let t = i as f32 * 0.1; engine.xf.x.prof.push(super::profiler::Sample { fps: 58.0 - (i % 7) as f32, process_ms: 4.0 + (i % 5) as f32, physics_ms: 1.5, draws: 320.0 + i as f32, objects: 4000.0, nodes: 900.0, memory_mb: 310.0 + i as f32 * 0.4, video_mb: 120.0, orphans: 2.0, pipes: [2.0, 40.0, 12.0, 3.0, if i > 50 { 6.0 } else { 0.0 }], pipes_new: if i == 60 { 4.0 } else { 0.0 }, at: t }); }
+    for i in 0..90 { let t = i as f32 * 0.1; engine.xf.x.prof.push(super::profiler::Sample { render_cpu_ms: 0.0, render_gpu_ms: 0.0, fps: 58.0 - (i % 7) as f32, process_ms: 4.0 + (i % 5) as f32, physics_ms: 1.5, draws: 320.0 + i as f32, objects: 4000.0, nodes: 900.0, memory_mb: 310.0 + i as f32 * 0.4, video_mb: 120.0, orphans: 2.0, pipes: [2.0, 40.0, 12.0, 3.0, if i > 50 { 6.0 } else { 0.0 }], pipes_new: if i == 60 { 4.0 } else { 0.0 }, at: t }); }
     engine.xf.x.prof.stalls.push(super::profiler::Stall { at: 6.2, new: [0.0, 3.0, 1.0, 0.0, 2.0], frame_ms: 48.0 });
     engine.xf.x.prof.watches = vec!["position.x".into(), "velocity.length()".into()];
     png(&rs, &ctx, (1100, 560), &out.join("profiler.png"), |ui| { egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::INK1).inner_margin(egui::Margin::same(10))).show_inside(ui, |ui| { egui::ScrollArea::vertical().show(ui, |ui| { engine.profiler_panel(ui); ui.separator(); let mut acts = vec![]; engine.watches_panel(ui, &mut acts); }); }); });
@@ -324,7 +324,7 @@ fn site_screenshots() {
     png(&rs, &ctx, (1100, 760), &out.join("engine_plugins.png"), |ui| { let c = ui.ctx().clone(); eng3.hub_ui(&c, None); });
     let mut eng4 = engine_in(vec![a.clone()], Some(a.clone()), false);
     eng4.playing = true; eng4.bottom = Bottom::Profiler; eng4.show_bottom = true;
-    for i in 0..120 { let t = i as f32 * 0.1; eng4.xf.x.prof.push(super::profiler::Sample { fps: 59.0 - (i % 5) as f32 * 0.6, process_ms: 3.0 + ((i * 7) % 11) as f32 * 0.35, physics_ms: 1.2, draws: 300.0 + (i as f32 * 1.7), objects: 3800.0 + (i % 9) as f32 * 30.0, nodes: 820.0 + i as f32 * 2.0, memory_mb: 280.0 + i as f32 * 0.35, video_mb: 118.0, orphans: 0.0, pipes: [2.0, 40.0, 12.0, 3.0, if i > 70 { 5.0 } else { 0.0 }], pipes_new: if i == 80 { 3.0 } else { 0.0 }, at: t }); }
+    for i in 0..120 { let t = i as f32 * 0.1; eng4.xf.x.prof.push(super::profiler::Sample { render_cpu_ms: 0.0, render_gpu_ms: 0.0, fps: 59.0 - (i % 5) as f32 * 0.6, process_ms: 3.0 + ((i * 7) % 11) as f32 * 0.35, physics_ms: 1.2, draws: 300.0 + (i as f32 * 1.7), objects: 3800.0 + (i % 9) as f32 * 30.0, nodes: 820.0 + i as f32 * 2.0, memory_mb: 280.0 + i as f32 * 0.35, video_mb: 118.0, orphans: 0.0, pipes: [2.0, 40.0, 12.0, 3.0, if i > 70 { 5.0 } else { 0.0 }], pipes_new: if i == 80 { 3.0 } else { 0.0 }, at: t }); }
     eng4.xf.x.prof.stalls.push(super::profiler::Stall { at: 8.0, new: [0.0, 2.0, 1.0, 0.0, 2.0], frame_ms: 41.0 });
     png(&rs, &ctx, (1100, 600), &out.join("engine_profiler.png"), |ui| { egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::INK1).inner_margin(egui::Margin::same(14))).show_inside(ui, |ui| { eng4.profiler_panel(ui); }); });
     let _ = std::fs::remove_dir_all(&root);

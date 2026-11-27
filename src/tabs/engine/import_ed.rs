@@ -1,0 +1,109 @@
+use super::*;
+use eframe::egui::{vec2, Color32, RichText};
+
+#[derive(Default)]
+pub struct ImportEd {
+    pub open: bool,
+    pub res: String,
+    pub file: PathBuf,
+    pub text: String,
+    pub msg: String,
+}
+
+fn nice(key: &str) -> String {
+    let spaced: String = key.replace(['/', '_'], " ");
+    let mut letters = spaced.chars();
+    letters.next().map(|first| first.to_uppercase().collect::<String>() + letters.as_str()).unwrap_or_default()
+}
+
+impl Engine {
+    pub(super) fn open_import_editor(&mut self, res: String) {
+        let Some(project) = self.project() else { return };
+        let source: PathBuf = project.join(res.trim_start_matches("res://"));
+        let file: PathBuf = PathBuf::from(format!("{}.import", source.display()));
+        match std::fs::read_to_string(&file) {
+            Ok(text) => {
+                self.xf.x.import_ed = ImportEd { open: true, res, file, text, msg: String::new() };
+            }
+            Err(error) => notify(Level::Warn, format!("There is no import file for this ({error}). Godot makes it the first time the project is imported.")),
+        }
+    }
+
+    pub(super) fn import_editor_window(&mut self, ctx: &egui::Context) {
+        if !self.xf.x.import_ed.open {
+            return;
+        }
+        let mut open: bool = true;
+        let mut text: String = self.xf.x.import_ed.text.clone();
+        let res: String = self.xf.x.import_ed.res.clone();
+        let msg: String = self.xf.x.import_ed.msg.clone();
+        let mut apply: bool = false;
+        let importer: String = pcfg::get(&text, "remap/importer").map(|v| pcfg::unquote(&v)).unwrap_or_default();
+        egui::Window::new("Import settings").open(&mut open).default_size(vec2(520.0, 520.0)).show(ctx, |ui| {
+            ui.label(RichText::new(&res).size(11.5).color(theme::BONE3));
+            ui.label(RichText::new(format!("Importer: {importer}")).size(11.5).color(theme::BONE2));
+            let rows: Vec<(String, String)> = pcfg::section(&text, "params");
+            if rows.is_empty() {
+                ui.label("This file has no import settings.");
+            }
+            egui::ScrollArea::vertical().max_height(380.0).auto_shrink([false, true]).show(ui, |ui| {
+                for (key, value) in rows {
+                    ui.horizontal(|ui| {
+                        crate::forge_ui::left_label(ui, &nice(&key), 230.0, theme::ROW_H, theme::BONE2).on_hover_text(&key);
+                        let name: String = format!("params/{key}");
+                        if value == "true" || value == "false" {
+                            let mut on: bool = value == "true";
+                            if ui.checkbox(&mut on, "").changed() {
+                                text = pcfg::set(&text, &name, &on.to_string());
+                            }
+                        } else if let Ok(whole) = value.parse::<i64>() {
+                            let mut number: i64 = whole;
+                            if ui.add(egui::DragValue::new(&mut number).speed(0.5)).changed() {
+                                text = pcfg::set(&text, &name, &number.to_string());
+                            }
+                        } else if let Ok(real) = value.parse::<f64>() {
+                            let mut number: f64 = real;
+                            if ui.add(egui::DragValue::new(&mut number).speed(0.01)).changed() {
+                                text = pcfg::set(&text, &name, &pcfg::fnum(number));
+                            }
+                        } else if value.starts_with('"') && !value.contains('\n') {
+                            let mut edited: String = pcfg::unquote(&value);
+                            if ui.add(egui::TextEdit::singleline(&mut edited).desired_width(200.0)).changed() {
+                                text = pcfg::set(&text, &name, &pcfg::quote(&edited));
+                            }
+                        } else {
+                            ui.label(RichText::new(value.replace('\n', " ")).monospace().size(11.0).color(Color32::from_gray(160)));
+                        }
+                    });
+                }
+            });
+            ui.separator();
+            ui.horizontal(|ui| {
+                if theme::primary_button(ui, "", "Apply and reimport", "Writes the settings to the .import file and lets Godot import the file again").clicked() {
+                    apply = true;
+                }
+                if !msg.is_empty() {
+                    ui.label(RichText::new(&msg).size(11.5).color(theme::BONE2));
+                }
+            });
+        });
+        self.xf.x.import_ed.open = open;
+        self.xf.x.import_ed.text = text.clone();
+        if apply {
+            let file: PathBuf = self.xf.x.import_ed.file.clone();
+            match std::fs::write(&file, &text) {
+                Ok(()) => {
+                    self.xf.x.import_ed.msg = "Saved. Importing…".into();
+                    if let (Some(bin), Some(project)) = (self.bin.clone(), self.project()) {
+                        let name: String = res.rsplit('/').next().unwrap_or("file").to_string();
+                        std::thread::spawn(move || match host::import_project(&bin, &project, true) {
+                            Ok(()) => notify(Level::Success, format!("Imported {name} again")),
+                            Err(error) => notify(Level::Error, format!("Could not import {name}: {error}")),
+                        });
+                    }
+                }
+                Err(error) => self.xf.x.import_ed.msg = format!("Could not save: {error}"),
+            }
+        }
+    }
+}

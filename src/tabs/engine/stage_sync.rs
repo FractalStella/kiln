@@ -64,6 +64,9 @@ impl Engine {
                 "gizmos": wanted.gizmos,
                 "env": wanted.scene_env,
                 "look": wanted.look,
+                "sun": wanted.sun,
+                "quad": wanted.quad,
+                "tool": wanted.tool,
             }]);
             self.xf.nav.sent = Some(wanted);
             self.call("view3", args, Rk::Quiet);

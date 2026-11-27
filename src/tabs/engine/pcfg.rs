@@ -83,6 +83,22 @@ pub(super) fn vec_fmt(ty: &str, v: &[f64], int: bool) -> String { format!("{ty}(
 pub(super) fn color_parse(v: &str) -> [f32; 4] { let n = nums(v); if n.len() >= 3 { [n[0] as f32, n[1] as f32, n[2] as f32, n.get(3).copied().unwrap_or(1.0) as f32] } else { [1.0, 1.0, 1.0, 1.0] } }
 pub(super) fn color_fmt(c: [f32; 4]) -> String { format!("Color({}, {}, {}, {})", c[0], c[1], c[2], c[3]) }
 
+pub fn version_warning(project: &std::path::Path) -> Option<String> {
+    let text: String = std::fs::read_to_string(project.join("project.godot")).ok()?;
+    let config: u32 = text.lines().find_map(|line| line.trim().strip_prefix("config_version=")?.trim().parse().ok()).unwrap_or(5);
+    let made_with: Option<(u32, u32)> = text.lines().find(|line| line.trim_start().starts_with("config/features=")).and_then(|line| {
+        line.split('"').filter_map(|part| { let (major, minor) = part.split_once('.')?; Some((major.parse().ok()?, minor.parse().ok()?)) }).next()
+    });
+    if config > 5 {
+        return Some(format!("This project was made with a newer Godot (config_version {config}). Kiln runs Godot 4.7, so some of it may not load. Back it up before saving."));
+    }
+    match made_with {
+        Some((major, minor)) if (major, minor) > (4, 7) => Some(format!("This project was made with Godot {major}.{minor}, newer than Kiln's 4.7. Some of it may not load; back it up before saving.")),
+        Some((major, minor)) if (major, minor) < (4, 7) => Some(format!("This project was made with Godot {major}.{minor}. Kiln runs 4.7, so saving scenes can update their files (more changes in git). Commit or back up first.")),
+        _ => None,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

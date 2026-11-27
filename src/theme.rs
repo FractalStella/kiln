@@ -33,7 +33,7 @@ pub fn semibold() -> FontFamily { FontFamily::Name("semibold".into()) }
 pub fn medium() -> FontFamily { FontFamily::Name("medium".into()) }
 pub fn display() -> FontFamily { FontFamily::Name("display".into()) }
 pub fn card() -> egui::Frame {
-    egui::Frame::new().fill(INK1).inner_margin(egui::Margin::same(10)).outer_margin(egui::Margin::same(4)).corner_radius(CornerRadius::same(12))
+    egui::Frame::new().fill(INK1).inner_margin(egui::Margin::same(10)).outer_margin(egui::Margin::same(4)).corner_radius(CornerRadius::same(4))
         .stroke(Stroke::new(1.0, Color32::from_rgba_unmultiplied(255, 236, 220, 16))).shadow(Shadow { offset: [0, 4], blur: 14, spread: 0, color: Color32::from_black_alpha(70) })
 }
 pub fn bar_card() -> egui::Frame { card().inner_margin(egui::Margin::symmetric(10, 6)) }
@@ -75,12 +75,12 @@ pub fn apply(ctx: &egui::Context) {
     let v = &mut style.visuals; *v = egui::Visuals::dark();
     v.override_text_color = None; v.panel_fill = INK1; v.window_fill = INK2; v.extreme_bg_color = INK0; v.faint_bg_color = INK2; v.code_bg_color = INK0;
     v.window_stroke = Stroke::new(1.0, LINE); v.hyperlink_color = TEAL; v.warn_fg_color = WARN; v.error_fg_color = DANGER;
-    v.window_corner_radius = CornerRadius::same(14); v.menu_corner_radius = CornerRadius::same(10);
+    v.window_corner_radius = CornerRadius::same(4); v.menu_corner_radius = CornerRadius::same(3);
     v.window_shadow = Shadow { offset: [0, 12], blur: 32, spread: 0, color: Color32::from_black_alpha(120) }; v.popup_shadow = Shadow { offset: [0, 6], blur: 18, spread: 0, color: Color32::from_black_alpha(110) };
     v.selection.bg_fill = Color32::from_rgb(214, 86, 24); v.selection.stroke = Stroke::new(1.0, Color32::from_rgb(255, 240, 230));
     v.slider_trailing_fill = true; v.handle_shape = egui::style::HandleShape::Circle;
     v.weak_text_color = Some(BONE3); v.striped = false; v.text_cursor.stroke = Stroke::new(2.0, EMBER_HI);
-    let r = CornerRadius::same(8); let edge = |al: u8| Stroke::new(1.0, Color32::from_white_alpha(al));
+    let r = CornerRadius::same(3); let edge = |al: u8| Stroke::new(1.0, Color32::from_white_alpha(al));
     let w = &mut v.widgets;
     w.noninteractive.bg_fill = INK1; w.noninteractive.weak_bg_fill = INK1; w.noninteractive.bg_stroke = Stroke::new(1.0, LINE); w.noninteractive.fg_stroke = Stroke::new(1.0, BONE2); w.noninteractive.corner_radius = r;
     w.inactive.bg_fill = INK3; w.inactive.weak_bg_fill = INK3; w.inactive.bg_stroke = edge(14); w.inactive.fg_stroke = Stroke::new(1.0, BONE); w.inactive.corner_radius = r;
@@ -410,7 +410,7 @@ pub fn disclosure(ui: &mut egui::Ui, open: bool, text: egui::RichText) -> egui::
     ui.horizontal(|ui| { ui.spacing_mut().item_spacing.x = 4.0; let (r, a0) = ui.allocate_exact_size(vec2(16.0, 20.0), egui::Sense::click()); let b = ui.add(egui::Label::new(text).sense(egui::Sense::click()));
         let hot = a0.hovered() || b.hovered(); glyph(ui.painter(), if open { "down" } else { "right" }, r.center(), if hot { BONE } else { BONE2 }); a0.union(b) }).inner
 }
-pub fn group() -> egui::Frame { egui::Frame::new().fill(INK2).corner_radius(6).inner_margin(egui::Margin { left: 12, right: 10, top: 8, bottom: 10 }) }
+pub fn group() -> egui::Frame { egui::Frame::new().fill(INK2).corner_radius(3).inner_margin(egui::Margin { left: 12, right: 10, top: 8, bottom: 10 }) }
 pub fn section(ui: &mut egui::Ui, title: &str) {
     if ui.layout().main_dir().is_horizontal() {
         ui.spacing_mut().item_spacing.x = 8.0;

@@ -1,6 +1,10 @@
 extends SceneTree
 
 var capture := "KilnView"
+var quad: bool = false
+var quadv: SubViewport
+var quad_views: Array = []
+var quad_cams: Array = []
 var view: SubViewport
 var scene: Node
 var scene_path := ""
@@ -24,6 +28,7 @@ var lines_at: int = 0
 var ortho: bool = false
 var shade: int = 0
 var scene_env: bool = false
+var env_tick: int = 0
 var look_path: String = ""
 var sel_paths: Array = []
 var grid3: MeshInstance3D
@@ -41,12 +46,12 @@ func _initialize():
 	view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	view.handle_input_locally = true
 	view.process_mode = Node.PROCESS_MODE_DISABLED
-	view.msaa_3d = Viewport.MSAA_DISABLED
-	view.screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED
-	view.use_taa = false
-	view.use_debanding = false
-	view.mesh_lod_threshold = 3.0
-	view.positional_shadow_atlas_size = 1024
+	_apply_project_render_settings()
+	if OS.get_environment("KILN_GAME") == "" and OS.get_environment("KILN_NO_TOOL") == "" and has_method("kiln_set_editor_hint"):
+		tool_mode = true
+		kiln_set_editor_hint(true)
+	if has_method("kiln_load_uid_cache"):
+		kiln_load_uid_cache()
 	view.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
 	root.add_child(view)
 	_strip_autoloads()
@@ -55,6 +60,21 @@ func _initialize():
 	node_added.connect(_hide_editor_layer_from_game)
 	debug_navigation_hint = false
 	debug_paths_hint = false
+
+func _apply_project_render_settings():
+	var msaa_modes := [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X, Viewport.MSAA_8X]
+	view.msaa_3d = msaa_modes[clampi(int(ProjectSettings.get_setting("rendering/anti_aliasing/quality/msaa_3d", 0)), 0, 3)]
+	view.msaa_2d = msaa_modes[clampi(int(ProjectSettings.get_setting("rendering/anti_aliasing/quality/msaa_2d", 0)), 0, 3)]
+	view.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA if int(ProjectSettings.get_setting("rendering/anti_aliasing/quality/screen_space_aa", 0)) == 1 else Viewport.SCREEN_SPACE_AA_DISABLED
+	view.use_taa = bool(ProjectSettings.get_setting("rendering/anti_aliasing/quality/use_taa", false))
+	view.use_debanding = bool(ProjectSettings.get_setting("rendering/anti_aliasing/quality/use_debanding", false))
+	view.mesh_lod_threshold = float(ProjectSettings.get_setting("rendering/mesh_lod/lod_change/threshold_pixels", 1.0))
+	view.positional_shadow_atlas_size = int(ProjectSettings.get_setting("rendering/lights_and_shadows/positional_shadow/atlas_size", 4096))
+	view.canvas_item_default_texture_filter = clampi(int(ProjectSettings.get_setting("rendering/textures/canvas_textures/default_texture_filter", 1)), 0, 3) as Viewport.DefaultCanvasItemTextureFilter
+	view.canvas_item_default_texture_repeat = clampi(int(ProjectSettings.get_setting("rendering/textures/canvas_textures/default_texture_repeat", 0)), 0, 2) as Viewport.DefaultCanvasItemTextureRepeat
+	view.snap_2d_transforms_to_pixel = bool(ProjectSettings.get_setting("rendering/2d/snap/snap_2d_transforms_to_pixel", false))
+	view.snap_2d_vertices_to_pixel = bool(ProjectSettings.get_setting("rendering/2d/snap/snap_2d_vertices_to_pixel", false))
+	view.use_hdr_2d = bool(ProjectSettings.get_setting("rendering/viewport/hdr_2d", false))
 
 func api(method: String, json: String) -> String:
 	var a = null
@@ -145,6 +165,84 @@ func _apply_cam2():
 
 var cam_tick := 0
 
+func _apply_view_size():
+	if quad and quadv != null:
+		var third := Vector2i(maxi(size.x / 3, 64), maxi(size.y / 3, 64))
+		view.size = Vector2i(size.x - third.x, size.y)
+		quadv.size = size
+		for i in quad_views.size():
+			quad_views[i].size = third
+		var rects: Array = quadv.get_children().filter(func(n): return n is TextureRect)
+		if rects.size() == 4:
+			rects[0].position = Vector2.ZERO
+			rects[0].size = Vector2(view.size)
+			for i in 3:
+				rects[i + 1].position = Vector2(view.size.x, third.y * i)
+				rects[i + 1].size = Vector2(third)
+	else:
+		view.size = size
+
+func _ensure_quad():
+	if quadv != null:
+		return
+	quadv = SubViewport.new()
+	quadv.name = "KilnQuad"
+	quadv.disable_3d = true
+	quadv.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	quadv.size = size
+	root.add_child(quadv)
+	var main := TextureRect.new()
+	main.texture = view.get_texture()
+	main.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	main.stretch_mode = TextureRect.STRETCH_SCALE
+	quadv.add_child(main)
+	for i in 3:
+		var sv := SubViewport.new()
+		sv.name = "KilnQuad" + str(i)
+		sv.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+		sv.msaa_3d = view.msaa_3d
+		sv.process_mode = Node.PROCESS_MODE_DISABLED
+		root.add_child(sv)
+		var cam := Camera3D.new()
+		cam.projection = Camera3D.PROJECTION_ORTHOGONAL
+		cam.current = true
+		sv.add_child(cam)
+		quad_views.append(sv)
+		quad_cams.append(cam)
+		var tr := TextureRect.new()
+		tr.texture = sv.get_texture()
+		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		tr.stretch_mode = TextureRect.STRETCH_SCALE
+		quadv.add_child(tr)
+
+func _set_quad(on: bool):
+	if on == quad:
+		return
+	quad = on
+	if on:
+		_ensure_quad()
+	if quadv != null:
+		quadv.render_target_update_mode = SubViewport.UPDATE_ALWAYS if on else SubViewport.UPDATE_DISABLED
+		for sv in quad_views:
+			sv.render_target_update_mode = SubViewport.UPDATE_ALWAYS if on else SubViewport.UPDATE_DISABLED
+	capture = "KilnQuad" if on else "KilnView"
+	_apply_view_size()
+	if cam3 != null:
+		_apply_cam3()
+
+func _update_quad_cams(t: Vector3, d: float):
+	if not quad or quad_cams.size() < 3:
+		return
+	var dirs: Array = [Vector3.UP, Vector3.BACK, Vector3.RIGHT]
+	var ups: Array = [Vector3(0, 0, -1), Vector3.UP, Vector3.UP]
+	for i in 3:
+		var c: Camera3D = quad_cams[i]
+		c.size = maxf(d, 0.5) * 0.6
+		c.far = 6000.0
+		c.position = t + dirs[i] * 2000.0
+		c.look_at(t, ups[i])
+		c.environment = cam3.environment
+
 func _apply_cam3():
 	cam_tick = Time.get_ticks_msec()
 	if cam3 == null:
@@ -164,6 +262,7 @@ func _apply_cam3():
 		cam3.far = 4000.0
 		cam3.position = t + dir * d
 	cam3.look_at(t, Vector3.UP)
+	_update_quad_cams(t, d)
 	_update_grid(t, d)
 
 var scene_packed: PackedScene = null
@@ -213,6 +312,10 @@ func _tree(n: Node) -> Dictionary:
 		d["f"] = n.scene_file_path
 	if n.unique_name_in_owner:
 		d["u"] = true
+	if has_method("kiln_configuration_warnings"):
+		var warns: PackedStringArray = kiln_configuration_warnings(n)
+		if warns.size() > 0:
+			d["w"] = Array(warns)
 	var editable: bool = n != scene and n.scene_file_path != "" and scene.is_editable_instance(n)
 	if editable:
 		d["e"] = true
@@ -623,7 +726,7 @@ func _api_select(a):
 
 func _api_size(a):
 	size = Vector2i(int(a[0]), int(a[1]))
-	view.size = size
+	_apply_view_size()
 	if playing and not dual:
 		root.size = size
 	return _ok()
@@ -1908,8 +2011,26 @@ func _update_grid(t: Vector3, d: float):
 	grid3.scale = Vector3(maxf(spacing, 1.0), 1.0, maxf(spacing, 1.0))
 
 func _apply_shade():
-	var modes: Array = [Viewport.DEBUG_DRAW_DISABLED, Viewport.DEBUG_DRAW_UNSHADED, Viewport.DEBUG_DRAW_WIREFRAME, Viewport.DEBUG_DRAW_NORMAL_BUFFER, Viewport.DEBUG_DRAW_OVERDRAW]
-	view.debug_draw = modes[clampi(shade, 0, 4)]
+	var modes: Array = [Viewport.DEBUG_DRAW_DISABLED, Viewport.DEBUG_DRAW_UNSHADED, Viewport.DEBUG_DRAW_WIREFRAME, Viewport.DEBUG_DRAW_NORMAL_BUFFER, Viewport.DEBUG_DRAW_OVERDRAW,
+		Viewport.DEBUG_DRAW_LIGHTING, Viewport.DEBUG_DRAW_SHADOW_ATLAS, Viewport.DEBUG_DRAW_DIRECTIONAL_SHADOW_ATLAS, Viewport.DEBUG_DRAW_PSSM_SPLITS, Viewport.DEBUG_DRAW_SSAO, Viewport.DEBUG_DRAW_SSIL,
+		Viewport.DEBUG_DRAW_SCENE_LUMINANCE, Viewport.DEBUG_DRAW_DECAL_ATLAS, Viewport.DEBUG_DRAW_SDFGI, Viewport.DEBUG_DRAW_SDFGI_PROBES, Viewport.DEBUG_DRAW_GI_BUFFER, Viewport.DEBUG_DRAW_MOTION_VECTORS,
+		Viewport.DEBUG_DRAW_INTERNAL_BUFFER, Viewport.DEBUG_DRAW_DISABLE_LOD, Viewport.DEBUG_DRAW_CLUSTER_OMNI_LIGHTS, Viewport.DEBUG_DRAW_CLUSTER_SPOT_LIGHTS, Viewport.DEBUG_DRAW_OCCLUDERS]
+	view.debug_draw = modes[clampi(shade, 0, modes.size() - 1)]
+
+func _refresh_env():
+	if cam3 == null or scene == null or not (scene is Node3D):
+		return
+	var use_scene: bool = scene_env
+	if not use_scene:
+		for w in scene.find_children("*", "WorldEnvironment", true, false):
+			if w.environment != null:
+				use_scene = true
+				break
+	var has_sun: bool = scene.find_children("*", "DirectionalLight3D", true, false).size() > 0
+	var want: Environment = null if use_scene else env_default
+	if cam3.environment != want:
+		cam3.environment = want
+	sun3.visible = look_path == "" and not (use_scene and has_sun)
 
 func _look_through(path: String):
 	look_path = path
@@ -1940,6 +2061,14 @@ func _api_view3(a):
 	if d.has("env") and cam3 != null:
 		scene_env = bool(d["env"])
 		cam3.environment = null if scene_env else env_default
+	if d.has("tool"):
+		_set_tool_mode(bool(d["tool"]))
+	if d.has("quad"):
+		_set_quad(bool(d["quad"]))
+	if d.has("sun") and sun3 != null:
+		var sv: Array = d["sun"]
+		sun3.rotation = Vector3(float(sv[0]), float(sv[1]), 0.0)
+		sun3.light_energy = float(sv[2])
 	if d.has("look"):
 		_look_through(str(d["look"]))
 	if cam3 != null:
@@ -2189,6 +2318,10 @@ func _tick_gizmo2():
 func _process(_delta: float) -> bool:
 	if loading:
 		_poll_load()
+	_run_tool_scripts(_delta)
+	env_tick += 1
+	if env_tick % 20 == 0:
+		_refresh_env()
 	if view != null:
 		frame_ms = frame_ms * 0.9 + _delta * 1000.0 * 0.1
 		var lowered: float = 1.0
@@ -2264,12 +2397,57 @@ func _api_step(_a):
 	step_armed = false
 	return _ok()
 
+var render_measure: bool = false
+var tool_mode: bool = false
+var tool_nodes: Array = []
+var tool_tick: int = 0
+
+func _set_tool_mode(on: bool):
+	if on == tool_mode or not has_method("kiln_set_editor_hint"):
+		return
+	tool_mode = on
+	kiln_set_editor_hint(on)
+	tool_nodes.clear()
+
+func _scan_tool_nodes():
+	tool_nodes.clear()
+	if scene == null or not tool_mode:
+		return
+	var stack: Array = [scene]
+	while stack.size() > 0:
+		var n: Node = stack.pop_back()
+		var sc = n.get_script()
+		if sc != null and sc.has_method("is_tool") and sc.is_tool():
+			tool_nodes.append(n)
+		for c in n.get_children():
+			stack.append(c)
+
+func _run_tool_scripts(delta: float):
+	if not tool_mode or scene == null or playing:
+		return
+	tool_tick += 1
+	if tool_tick % 30 == 1:
+		_scan_tool_nodes()
+	for n in tool_nodes:
+		if is_instance_valid(n) and n.is_inside_tree():
+			if n.has_method("_process") and n.is_processing():
+				n._process(delta)
+			if n.has_method("_physics_process") and n.is_physics_processing():
+				n._physics_process(delta)
+
+
 func _api_stats(_a):
+	var rvp: RID = root.get_viewport_rid()
+	if not render_measure:
+		RenderingServer.viewport_set_measure_render_time(rvp, true)
+		render_measure = true
 	var draws: int = int(RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME))
 	var objects: int = int(RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_OBJECTS_IN_FRAME))
 	var nodes: int = int(Performance.get_monitor(Performance.OBJECT_NODE_COUNT))
 	return {
 		"fps": int(Engine.get_frames_per_second()),
+		"render_cpu": float(RenderingServer.viewport_get_measured_render_time_cpu(rvp)) + float(RenderingServer.get_frame_setup_time_cpu()),
+		"render_gpu": float(RenderingServer.viewport_get_measured_render_time_gpu(rvp)),
 		"draw": draws,
 		"objects": objects,
 		"mem": int(OS.get_static_memory_usage()),
@@ -2282,6 +2460,274 @@ func _api_stats(_a):
 		"active2d": int(Performance.get_monitor(Performance.PHYSICS_2D_ACTIVE_OBJECTS)),
 		"active3d": int(Performance.get_monitor(Performance.PHYSICS_3D_ACTIVE_OBJECTS)),
 	}
+
+var theme_cache: Dictionary = {}
+
+func _theme_open(path: String) -> Theme:
+	if theme_cache.has(path):
+		return theme_cache[path]
+	var res = ResourceLoader.load(path, "Theme", ResourceLoader.CACHE_MODE_IGNORE)
+	if res is Theme:
+		theme_cache[path] = res
+		return res
+	return null
+
+func _col_arr(c: Color) -> Array:
+	return [c.r, c.g, c.b, c.a]
+
+func _theme_box(b: StyleBox) -> Dictionary:
+	var d := {"class": b.get_class()}
+	if b is StyleBoxFlat:
+		d["bg"] = _col_arr(b.bg_color)
+		d["border_color"] = _col_arr(b.border_color)
+		d["border"] = [b.border_width_left, b.border_width_top, b.border_width_right, b.border_width_bottom]
+		d["radius"] = [b.corner_radius_top_left, b.corner_radius_top_right, b.corner_radius_bottom_right, b.corner_radius_bottom_left]
+		d["margin"] = [b.content_margin_left, b.content_margin_top, b.content_margin_right, b.content_margin_bottom]
+	return d
+
+func _api_theme_load(a):
+	var t: Theme = _theme_open(str(a[0]))
+	if t == null:
+		return _err("That file is not a Theme")
+	var types := {}
+	for ty in t.get_type_list():
+		var e := {"colors": {}, "constants": {}, "font_sizes": {}, "styleboxes": {}, "fonts": []}
+		for n in t.get_color_list(ty):
+			e["colors"][n] = _col_arr(t.get_color(n, ty))
+		for n in t.get_constant_list(ty):
+			e["constants"][n] = t.get_constant(n, ty)
+		for n in t.get_font_size_list(ty):
+			e["font_sizes"][n] = t.get_font_size(n, ty)
+		for n in t.get_stylebox_list(ty):
+			e["styleboxes"][n] = _theme_box(t.get_stylebox(n, ty))
+		for n in t.get_font_list(ty):
+			e["fonts"].append(n)
+		types[ty] = e
+	return _ok({"types": types, "default_font_size": t.default_font_size})
+
+func _theme_save(path: String, t: Theme):
+	var err: int = ResourceSaver.save(t, path)
+	if err != OK:
+		return _err("Could not save the theme (error " + str(err) + ")")
+	return _api_theme_load([path])
+
+func _api_theme_set(a):
+	# [path, type, kind, name, value]
+	var path: String = str(a[0])
+	var t: Theme = _theme_open(path)
+	if t == null:
+		return _err("That file is not a Theme")
+	var ty: String = str(a[1])
+	var kind: String = str(a[2])
+	var nm: String = str(a[3])
+	var v = a[4]
+	match kind:
+		"color":
+			t.set_color(nm, ty, Color(float(v[0]), float(v[1]), float(v[2]), float(v[3])))
+		"constant":
+			t.set_constant(nm, ty, int(v))
+		"font_size":
+			t.set_font_size(nm, ty, int(v))
+		"stylebox":
+			var b: StyleBox = t.get_stylebox(nm, ty) if t.has_stylebox(nm, ty) else StyleBoxFlat.new()
+			if b is StyleBoxFlat:
+				var d: Dictionary = v
+				if d.has("bg"):
+					b.bg_color = Color(float(d["bg"][0]), float(d["bg"][1]), float(d["bg"][2]), float(d["bg"][3]))
+				if d.has("border_color"):
+					b.border_color = Color(float(d["border_color"][0]), float(d["border_color"][1]), float(d["border_color"][2]), float(d["border_color"][3]))
+				if d.has("border"):
+					b.border_width_left = int(d["border"][0])
+					b.border_width_top = int(d["border"][1])
+					b.border_width_right = int(d["border"][2])
+					b.border_width_bottom = int(d["border"][3])
+				if d.has("radius"):
+					b.corner_radius_top_left = int(d["radius"][0])
+					b.corner_radius_top_right = int(d["radius"][1])
+					b.corner_radius_bottom_right = int(d["radius"][2])
+					b.corner_radius_bottom_left = int(d["radius"][3])
+				if d.has("margin"):
+					b.content_margin_left = float(d["margin"][0])
+					b.content_margin_top = float(d["margin"][1])
+					b.content_margin_right = float(d["margin"][2])
+					b.content_margin_bottom = float(d["margin"][3])
+			t.set_stylebox(nm, ty, b)
+		_:
+			return _err("Unknown kind")
+	return _theme_save(path, t)
+
+func _api_theme_add(a):
+	# [path, type, kind, name]
+	var path: String = str(a[0])
+	var t: Theme = _theme_open(path)
+	if t == null:
+		return _err("That file is not a Theme")
+	var ty: String = str(a[1])
+	var nm: String = str(a[3])
+	if nm.strip_edges() == "" or ty.strip_edges() == "":
+		return _err("Type a type and a name")
+	match str(a[2]):
+		"color":
+			t.set_color(nm, ty, Color(1, 1, 1, 1))
+		"constant":
+			t.set_constant(nm, ty, 0)
+		"font_size":
+			t.set_font_size(nm, ty, 16)
+		"stylebox":
+			t.set_stylebox(nm, ty, StyleBoxFlat.new())
+		_:
+			return _err("Unknown kind")
+	return _theme_save(path, t)
+
+func _api_theme_remove(a):
+	var path: String = str(a[0])
+	var t: Theme = _theme_open(path)
+	if t == null:
+		return _err("That file is not a Theme")
+	var ty: String = str(a[1])
+	var nm: String = str(a[3])
+	match str(a[2]):
+		"color":
+			t.clear_color(nm, ty)
+		"constant":
+			t.clear_constant(nm, ty)
+		"font_size":
+			t.clear_font_size(nm, ty)
+		"stylebox":
+			t.clear_stylebox(nm, ty)
+		_:
+			return _err("Unknown kind")
+	return _theme_save(path, t)
+
+func _api_theme_new(a):
+	var path: String = str(a[0])
+	var t := Theme.new()
+	for ty in ["Button", "Label", "Panel", "LineEdit"]:
+		t.set_color("font_color", ty, Color(0.9, 0.9, 0.9, 1)) if ty != "Panel" else null
+	t.set_stylebox("normal", "Button", StyleBoxFlat.new())
+	theme_cache[path] = t
+	return _theme_save(path, t)
+
+func _api_export_meshlib(a):
+	if scene == null:
+		return _err("Open a scene first")
+	var lib := MeshLibrary.new()
+	var id: int = 0
+	for c in scene.get_children():
+		if c is MeshInstance3D and c.mesh != null:
+			lib.create_item(id)
+			lib.set_item_name(id, str(c.name))
+			lib.set_item_mesh(id, c.mesh)
+			lib.set_item_mesh_transform(id, c.transform)
+			var shapes: Array = []
+			for body in c.get_children():
+				if body is StaticBody3D:
+					for cs in body.get_children():
+						if cs is CollisionShape3D and cs.shape != null:
+							shapes.append(cs.shape)
+							shapes.append(cs.transform)
+			if shapes.size() > 0:
+				lib.set_item_shapes(id, shapes)
+			id += 1
+	if id == 0:
+		return _err("This scene has no MeshInstance3D children to turn into tiles")
+	var err: int = ResourceSaver.save(lib, str(a[0]))
+	if err != OK:
+		return _err("Could not save the MeshLibrary (error " + str(err) + ")")
+	return _ok({"msg": "Wrote " + str(a[0]) + " with " + str(id) + " tile" + ("" if id == 1 else "s")})
+
+func _api_gm_info(a):
+	var n = _node(str(a[0]))
+	if not (n is GridMap):
+		return _err("Not a GridMap")
+	var items: Array = []
+	if n.mesh_library != null:
+		for id in n.mesh_library.get_item_list():
+			items.append({"id": id, "name": n.mesh_library.get_item_name(id)})
+	return _ok({"items": items, "used": n.get_used_cells().size(), "cell": [n.cell_size.x, n.cell_size.y, n.cell_size.z]})
+
+func _api_gm_paint(a):
+	# [path, screen x, screen y, item, erase, floor]
+	var n = _node(str(a[0]))
+	if not (n is GridMap) or cam3 == null:
+		return _err("Not a GridMap")
+	var sx: float = float(a[1])
+	var sy: float = float(a[2])
+	var ro: Vector3 = cam3.project_ray_origin(Vector2(sx, sy))
+	var rd: Vector3 = cam3.project_ray_normal(Vector2(sx, sy))
+	var plane_y: float = n.global_position.y + float(a[5]) * n.cell_size.y
+	if absf(rd.y) < 0.0001:
+		return _ok({"hit": false})
+	var t: float = (plane_y - ro.y) / rd.y
+	if t < 0.0:
+		return _ok({"hit": false})
+	var p: Vector3 = ro + rd * t
+	var cell: Vector3i = n.local_to_map(n.to_local(Vector3(p.x, plane_y + n.cell_size.y * 0.5, p.z)))
+	var old_item: int = n.get_cell_item(cell)
+	var old_orient: int = n.get_cell_item_orientation(cell)
+	var new_item: int = -1 if bool(a[4]) else int(a[3])
+	if old_item == new_item:
+		return _ok({"hit": true, "same": true})
+	n.set_cell_item(cell, new_item, 0)
+	_record({"k": "call", "obj": n, "label": "gridmap", "old_method": "set_cell_item", "old_args": [cell, old_item, old_orient], "new_method": "set_cell_item", "new_args": [cell, new_item, 0]})
+	return _ok({"hit": true, "cell": [cell.x, cell.y, cell.z]})
+
+func _api_curve(a):
+	# [sel, sub, op, idx, x, y]
+	var o = _target([a[0], a[1]])
+	if not (o is Curve):
+		return _err("Not a Curve")
+	var op: String = str(a[2])
+	if op == "set":
+		var i: int = o.set_point_offset(int(a[3]), float(a[4]))
+		o.set_point_value(i, float(a[5]))
+		dirty = true
+	elif op == "add":
+		o.add_point(Vector2(float(a[4]), float(a[5])))
+		dirty = true
+	elif op == "del":
+		o.remove_point(int(a[3]))
+		dirty = true
+	var pts: Array = []
+	for i in o.point_count:
+		var p: Vector2 = o.get_point_position(i)
+		pts.append([p.x, p.y])
+	var line: Array = []
+	for i in 65:
+		line.append(o.sample_baked(o.min_domain + (o.max_domain - o.min_domain) * float(i) / 64.0))
+	return _ok({"pts": pts, "line": line, "min": o.min_value, "max": o.max_value, "min_x": o.min_domain, "max_x": o.max_domain})
+
+func _api_gradient(a):
+	# [sel, sub, op, idx, offset, colour]
+	var o = _target([a[0], a[1]])
+	if not (o is Gradient):
+		return _err("Not a Gradient")
+	var op: String = str(a[2])
+	if op == "move":
+		var cur: Color = o.get_color(int(a[3]))
+		o.set_offset(int(a[3]), clampf(float(a[4]), 0.0, 1.0))
+		dirty = true
+	elif op == "add":
+		var off: float = float(a[4])
+		o.add_point(off, o.sample(off))
+		dirty = true
+	elif op == "del":
+		if o.get_point_count() > 1:
+			o.remove_point(int(a[3]))
+			dirty = true
+	elif op == "color":
+		var c: Array = a[5]
+		o.set_color(int(a[3]), Color(float(c[0]), float(c[1]), float(c[2]), float(c[3])))
+		dirty = true
+	var stops: Array = []
+	for i in o.get_point_count():
+		var col: Color = o.get_color(i)
+		stops.append({"o": o.get_offset(i), "c": [col.r, col.g, col.b, col.a]})
+	var line: Array = []
+	for i in 48:
+		var s: Color = o.sample(float(i) / 47.0)
+		line.append([s.r, s.g, s.b, s.a])
+	return _ok({"stops": stops, "line": line})
 
 func _api_play_eval(a):
 	var n: Node = _pnode(str(a[0]))

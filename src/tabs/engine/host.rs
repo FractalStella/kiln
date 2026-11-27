@@ -59,7 +59,7 @@ impl Host {
     pub fn start_game(bin: &Path, project: &Path, scene: &str, size: (u32, u32), ctx: Option<eframe::egui::Context>, debug_port: Option<u16>, log: Arc<Mutex<Vec<String>>>) -> Result<Host, String> { Self::start_any(bin, project, None, Some((scene, size)), ctx, debug_port, Some(log)) }
     fn start_any(bin: &Path, project: &Path, script: Option<&Path>, game: Option<(&str, (u32, u32))>, ctx: Option<eframe::egui::Context>, debug_port: Option<u16>, shared_log: Option<Arc<Mutex<Vec<String>>>>) -> Result<Host, String> {
         let shm = if game.is_some() { let mut p = shm_path().into_os_string(); p.push("-game"); PathBuf::from(p) } else { shm_path() }; let _ = std::fs::remove_file(&shm);
-        let mut cmd = crate::engine_command::engine_command(bin); if let Some(p) = debug_port { cmd.args(["--remote-debug", &format!("tcp://127.0.0.1:{p}")]); } cmd.arg("--path").arg(project); if let Some(s) = script { cmd.arg("--script").arg(s); } if let Some((_, (w, h))) = game { cmd.args(["--resolution", &format!("{w}x{h}")]); cmd.env("KILN_GAME", "1"); }
+        let mut cmd = crate::engine_command::engine_command(bin); if let Some(p) = debug_port { cmd.args(["--remote-debug", &format!("tcp://127.0.0.1:{p}")]); } cmd.arg("--path").arg(project); if game.is_some() { let o = super::run_debug::opts(); if o.movie { let mut file = std::path::PathBuf::from(if o.movie_path.trim().is_empty() { "movie.avi" } else { o.movie_path.trim() }); if file.is_relative() { file = project.join(file); } let fps: u32 = if o.movie_fps == 0 { 30 } else { o.movie_fps }; cmd.arg("--write-movie").arg(file).args(["--fixed-fps", &fps.to_string()]); if o.movie_seconds > 0 { cmd.args(["--quit-after", &(o.movie_seconds * fps).to_string()]); } } } if let Some(s) = script { cmd.arg("--script").arg(s); } if let Some((_, (w, h))) = game { cmd.args(["--resolution", &format!("{w}x{h}")]); cmd.env("KILN_GAME", "1"); }
         cmd.env("KILN_HZ", display_hz().to_string()); if let Some((_, (w, h))) = game { cmd.env("KILN_WIN", format!("{w}x{h}")); }
         let mut child = cmd.args(["--display-driver", "kiln", "--rendering-driver", "vulkan"]); if game.is_none() { child = child.args(["--max-fps", &display_hz().to_string()]); } let mut child = child.arg("--kiln-shm").arg(&shm); if let Some((scene, _)) = game { child = child.arg(scene); } let mut child = child
             .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(|e| format!("Could not start the engine: {e}"))?;
@@ -133,6 +133,7 @@ impl Host {
     pub fn mexit(&mut self) { self.send("mexit\n".to_string()); }
     pub fn gfocus(&mut self, on: bool) { self.send(format!("gfocus {}\n", on as i32)); }
     pub fn gfps(&mut self, hz: u32) { self.send(format!("gfps {hz}\n")); }
+    pub fn gscale(&mut self, scale: f32) { self.send(format!("gscale {scale}\n")); }
     pub fn gpause(&mut self, on: bool) { self.send(format!("gpause {}\n", on as i32)); }
     pub fn frame_game(&mut self) -> Option<Frame> {
         if self.file2.is_none() { self.file2 = File::open(&self.shm2).ok(); }

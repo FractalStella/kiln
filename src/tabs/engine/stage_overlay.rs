@@ -135,6 +135,7 @@ impl Engine {
             crate::forge_ui::toggle(ui, &mut self.xf.nav.inertia, "Smooth fly (inertia)", "");
             crate::forge_ui::toggle(ui, &mut self.xf.nav.gizmos, "Gizmos (lights, cameras, shapes)", "");
             crate::forge_ui::toggle(ui, &mut self.xf.stats, "Statistics (fps, draws, memory)", "");
+            crate::forge_ui::toggle(ui, &mut self.xf.x.zen, "Focus mode: hide the panels  Ctrl+Shift+F11", "");
             crate::forge_ui::toggle(ui, &mut self.xf.x.pseudoloc, "Preview pseudo-language text", "");
             if !is3d {
                 crate::forge_ui::toggle(ui, &mut self.xf.nav.rulers, "Rulers and guides", "");
@@ -146,14 +147,43 @@ impl Engine {
                 return;
             }
             ui.separator();
-            for (index, name) in nav::SHADING_NAMES.iter().enumerate() {
+            for (index, name) in nav::SHADING_NAMES.iter().enumerate().take(nav::BASIC_SHADING) {
                 if ui.radio(self.xf.nav.shade == index as u8, *name).clicked() {
                     self.xf.nav.shade = index as u8;
                 }
             }
+            ui.collapsing("More debug views", |ui| {
+                for (index, name) in nav::SHADING_NAMES.iter().enumerate().skip(nav::BASIC_SHADING) {
+                    if ui.radio(self.xf.nav.shade == index as u8, *name).clicked() {
+                        self.xf.nav.shade = index as u8;
+                    }
+                }
+            });
             ui.separator();
             crate::forge_ui::toggle(ui, &mut self.xf.nav.ortho, "Orthographic  5", "");
             crate::forge_ui::toggle(ui, &mut self.xf.nav.scene_env, "Use this scene's own sky and light", "");
+            if crate::forge_ui::toggle(ui, &mut self.xf.nav.quad, "Four views: perspective plus top, front and right", "The main view stays the one you move around in. Top, front and right are small live views of the same scene beside it.") {
+                self.sent_size = (0, 0);
+            }
+            crate::forge_ui::toggle(ui, &mut self.xf.nav.tool, "Run @tool scripts in the view", "Scripts marked @tool run here like in the Godot editor (Engine.is_editor_hint() is true). Other scripts stay switched off. Turn off if a tool script misbehaves.");
+            ui.collapsing("Preview sun", |ui| {
+                ui.label(egui::RichText::new("Only for looking around; the scene's own lights replace it.").size(11.0).color(theme::BONE3));
+                let mut pitch: f32 = self.xf.nav.sun[0].to_degrees();
+                let mut yaw: f32 = self.xf.nav.sun[1].to_degrees();
+                ui.add(egui::Slider::new(&mut pitch, -90.0..=90.0).text("Up and down").suffix("°"));
+                ui.add(egui::Slider::new(&mut yaw, -180.0..=180.0).text("Around").suffix("°"));
+                ui.add(egui::Slider::new(&mut self.xf.nav.sun[2], 0.0..=4.0).text("Brightness"));
+                self.xf.nav.sun[0] = pitch.to_radians();
+                self.xf.nav.sun[1] = yaw.to_radians();
+                if ui.button("Add a sun to the scene").clicked() {
+                    self.call("add", json!([".", "DirectionalLight3D", "Sun"]), Rk::Mut);
+                    ui.close();
+                }
+                if ui.button("Add an environment to the scene").clicked() {
+                    self.call("add", json!([".", "WorldEnvironment", "WorldEnvironment"]), Rk::Mut);
+                    ui.close();
+                }
+            });
             if self.xf.nav.look_through.is_empty() {
                 if ui.add_enabled(selected_is_camera, egui::Button::new("Look through the selected camera")).clicked() {
                     self.xf.nav.look_through = selected.clone();

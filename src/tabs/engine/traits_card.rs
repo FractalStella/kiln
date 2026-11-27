@@ -54,7 +54,7 @@ fn is_plain(item: &PropItem) -> bool {
 }
 
 pub(super) fn card(ui: &mut egui::Ui, title: &str, glyph: Glyph, add_rows: impl FnOnce(&mut egui::Ui)) {
-    egui::Frame::new().fill(theme::INK2).corner_radius(10.0).inner_margin(egui::Margin::same(10)).show(ui, |ui| {
+    egui::Frame::new().fill(theme::INK2).corner_radius(3.0).inner_margin(egui::Margin::same(8)).show(ui, |ui| {
         ui.set_width(ui.available_width());
         ui.horizontal(|ui| {
             let (rect, _) = ui.allocate_exact_size(vec2(18.0, 18.0), egui::Sense::hover());
@@ -70,6 +70,17 @@ pub(super) fn card(ui: &mut egui::Ui, title: &str, glyph: Glyph, add_rows: impl 
 impl Engine {
     fn trait_row(&self, ui: &mut egui::Ui, item: &PropItem, salt: &str, want_classes: &mut Option<String>, pk: &Pk, acts: &mut Vec<Act>) {
         let mut out: Out = Out::None;
+        let stacked: bool = matches!(item.t, 5 | 6 | 9 | 10 | 12) && item.s.contains('(');
+        if stacked {
+            ui.add_space(2.0);
+            ui.label(RichText::new(friendly(&item.n)).color(theme::BONE2).size(12.0));
+            out = prop_edit(ui, item, salt, &self.resclasses, want_classes, pk);
+            let changed: bool = !item.d.is_empty() && item.d != item.s && item.res.is_empty();
+            if changed && theme::sbtn(ui, "↺ default").on_hover_text("Back to the default").clicked() {
+                out = Out::Set(item.d.clone());
+            }
+            ui.add_space(2.0);
+        } else {
         theme::row(ui, |ui| {
             let label = ui.add_sized([(ui.available_width() * 0.28).clamp(64.0, 112.0), theme::ROW_H], egui::Label::new(RichText::new(friendly(&item.n)).color(theme::BONE2).size(12.0)).truncate().sense(egui::Sense::click()));
             if item.t == 24 { label.context_menu(|ui| self.res_slot_menu(ui, item, acts)); }
@@ -79,6 +90,7 @@ impl Engine {
                 out = Out::Set(item.d.clone());
             }
         });
+        }
         match out {
             Out::Set(text) => acts.push(Act::SetProp(item.n.clone(), text)),
             Out::Push => acts.push(Act::PushSub(item.n.clone())),
@@ -89,68 +101,90 @@ impl Engine {
     }
 
     pub(super) fn traits_body(&self, ui: &mut egui::Ui, acts: &mut Vec<Act>, filter: &str, salt: &str, want_classes: &mut Option<String>, pk: &Pk) {
-        let mut carded: Vec<&str> = PLACE.iter().chain(LOOK.iter()).chain(BEHAVE.iter()).copied().collect();
-        let matching: Vec<&Spec> = SPECS.iter().filter(|spec| super::kinds::is_a(&self.props_cls, spec.ancestor)).collect();
-        for spec in &matching {
-            carded.extend(spec.names.iter().copied());
-        }
-        carded.push("script");
         let filtering: bool = !filter.is_empty();
+        let open_by_default = |name: &str| matches!(name.to_lowercase().as_str(), "transform" | "visibility" | "process" | "collision" | "motion" | "light" | "shadow" | "lens" | "mesh" | "text");
+        let mut sections: Vec<(String, String, Vec<(String, Vec<&PropItem>)>)> = vec![];
+        let mut cat: String = String::new();
+        let mut group: String = String::new();
+        for item in &self.props {
+            if !item.cat.is_empty() {
+                cat = if meaningful(&item.cat) { super::kinds::pretty(&item.cat) } else { String::new() };
+                group.clear();
+                sections.push((cat.clone(), item.cat.trim().to_string(), vec![]));
+                continue;
+            }
+            if !item.group.is_empty() {
+                group = if meaningful(&item.group) { friendly(&item.group) } else { String::new() };
+                continue;
+            }
+            if item.n == "script" || (filtering && !item.n.to_lowercase().replace('_', " ").contains(&filter.replace('_', " "))) {
+                continue;
+            }
+            if sections.is_empty() {
+                sections.push((String::new(), String::new(), vec![]));
+            }
+            let groups = &mut sections.last_mut().unwrap().2;
+            if groups.last().map(|g| g.0 != group).unwrap_or(true) {
+                groups.push((group.clone(), vec![]));
+            }
+            groups.last_mut().unwrap().1.push(item);
+        }
         egui::ScrollArea::vertical().id_salt("eng_props").auto_shrink([false, false]).show(ui, |ui| {
             if !filtering {
                 self.script_card(ui, acts);
-                for (title, glyph, names) in [("Place", Glyph::Marker, &PLACE[..]), ("Look", Glyph::Sprite, &LOOK[..]), ("Behaviour", Glyph::Script, &BEHAVE[..])] {
-                    let rows: Vec<&PropItem> = names.iter().filter_map(|name| self.props.iter().find(|item| is_plain(item) && item.n == *name)).collect();
-                    if rows.is_empty() {
-                        continue;
-                    }
-                    card(ui, title, glyph, |ui| {
-                        for item in rows {
-                            self.trait_row(ui, item, salt, want_classes, pk, acts);
-                        }
-                    });
-                }
-                for spec in &matching {
-                    let rows: Vec<&PropItem> = spec.names.iter().filter_map(|name| self.props.iter().find(|item| is_plain(item) && item.n == *name)).collect();
-                    if rows.is_empty() {
-                        continue;
-                    }
-                    card(ui, spec.title, spec.glyph, |ui| {
-                        for item in rows {
-                            self.trait_row(ui, item, salt, want_classes, pk, acts);
-                        }
-                    });
-                }
                 self.special_cards(ui, acts);
             }
-            let mut skip_group: bool = false;
-            let mut cat_head: Option<String> = None;
-            let mut group_head: Option<String> = None;
-            egui::CollapsingHeader::new(RichText::new("All traits").color(theme::BONE2)).id_salt("all_traits").open(if filtering { Some(true) } else { None }).show(ui, |ui| {
-                for item in &self.props {
-                    if !item.cat.is_empty() {
-                        cat_head = meaningful(&item.cat).then(|| super::kinds::pretty(&item.cat));
-                        group_head = None;
-                        skip_group = false;
-                        continue;
-                    }
-                    if !item.group.is_empty() {
-                        group_head = meaningful(&item.group).then(|| friendly(&item.group));
-                        continue;
-                    }
-                    if skip_group || (filtering && !item.n.to_lowercase().contains(filter)) || (!filtering && carded.contains(&item.n.as_str())) {
-                        continue;
-                    }
-                    if let Some(head) = cat_head.take() {
-                        ui.add_space(4.0);
-                        ui.label(RichText::new(head).strong().color(theme::EMBER_HI));
-                    }
-                    if let Some(head) = group_head.take() {
-                        ui.label(RichText::new(head).color(theme::BONE2).size(11.5));
-                    }
-                    self.trait_row(ui, item, salt, want_classes, pk, acts);
+            for (head, raw_class, groups) in &sections {
+                if groups.iter().all(|g| g.1.is_empty()) {
+                    continue;
                 }
-            });
+                if !head.is_empty() {
+                    ui.add_space(4.0);
+                    egui::Frame::new().fill(theme::INK0).stroke(egui::Stroke::new(1.0, theme::LINE)).corner_radius(2.0).inner_margin(egui::Margin::symmetric(6, 5)).show(ui, |ui| {
+                        ui.set_width(ui.available_width());
+                        ui.horizontal(|ui| {
+                            let width: f32 = ui.painter().layout_no_wrap(head.clone(), egui::FontId::proportional(12.5), theme::BONE).size().x + 22.0;
+                            ui.add_space(((ui.available_width() - width) * 0.5).max(0.0));
+                            let (rect, _) = ui.allocate_exact_size(vec2(16.0, 16.0), egui::Sense::hover());
+                            kind_glyphs::paint(ui.painter(), rect.center(), super::kinds::glyph_of(raw_class), super::kinds::family_color(super::kinds::family(raw_class)));
+                            ui.label(RichText::new(head).strong().size(12.5).color(theme::BONE));
+                        });
+                    });
+                    ui.add_space(2.0);
+                }
+                for (name, rows) in groups {
+                    if rows.is_empty() {
+                        continue;
+                    }
+                    if name.is_empty() {
+                        for item in rows {
+                            self.trait_row(ui, item, salt, want_classes, pk, acts);
+                        }
+                    } else {
+                        egui::CollapsingHeader::new(RichText::new(name).strong().color(theme::BONE)).id_salt(("prop_group", salt, head, name)).default_open(open_by_default(name)).open(if filtering { Some(true) } else { None }).show(ui, |ui| {
+                            for item in rows {
+                                self.trait_row(ui, item, salt, want_classes, pk, acts);
+                            }
+                        });
+                    }
+                }
+            }
+            if !filtering && !self.sel.is_empty() {
+                ui.add_space(8.0);
+                let id: egui::Id = egui::Id::new(("add_metadata", salt));
+                let mut buffer: (String, String) = ui.data_mut(|data| data.get_temp(id)).unwrap_or_default();
+                ui.horizontal(|ui| {
+                    ui.add(egui::TextEdit::singleline(&mut buffer.0).hint_text("Metadata name").desired_width(110.0));
+                    ui.add(egui::TextEdit::singleline(&mut buffer.1).hint_text("value").desired_width(90.0));
+                    if ui.button("+ Add Metadata").clicked() && !buffer.0.trim().is_empty() {
+                        let text: String = buffer.1.trim().to_string();
+                        let value: Value = if text == "true" || text == "false" { json!(text == "true") } else if let Ok(whole) = text.parse::<i64>() { json!(whole) } else if let Ok(real) = text.parse::<f64>() { json!(real) } else { json!(text) };
+                        acts.push(Act::Call("meta", json!([self.sel.clone(), buffer.0.trim(), value]), Rk::Mut));
+                        buffer = (String::new(), String::new());
+                    }
+                });
+                ui.data_mut(|data| data.insert_temp(id, buffer));
+            }
         });
         let _ = Color32::WHITE;
     }

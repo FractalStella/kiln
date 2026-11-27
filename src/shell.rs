@@ -131,6 +131,7 @@ pub struct Shell {
     autosave_at: Instant, autosave_job: Option<AutosaveJob>, baseline: Option<u64>, baseline_frame: u64, tab_fp: Vec<u64>, dirty_shown: bool, dirty_at: Instant, title: String,
     crashed: Option<(usize, String)>,
     popped: Vec<Popped>,
+    quiet_save: bool, live_mtime: Option<std::time::SystemTime>, live_poll: Instant,
     inst_tabs: HashMap<&'static str, Vec<usize>>, inst_free: Vec<&'static Module>,
     sundo: HashMap<usize, ShellUndo>,
     dlg: Option<(Dlg, std::sync::mpsc::Receiver<Option<PathBuf>>)>, recover: Vec<PathBuf>, unsaved: Option<Act>, allow_close: bool, toasts: Vec<Toast>, last_focus: Option<egui::Id>, focus_by_key: bool, last_shown: Option<usize>,
@@ -170,7 +171,7 @@ impl Shell {
         let mut s = Self { gpu, rs, tabs, cur, shared: Shared::default(), project_path: None, module: None, docs: HashMap::new(), home: home::Home::default(), open: vec![], touched: false, content_rect: None, thumb_at: u64::MAX, thumb_last: Instant::now(), fetching: HashMap::new(), fetch_tried: false, auto_shot: auto_shot.map(|p| (p, 0)), scenario_done: false, last: Instant::now(), frame: 0, asset_sig: HashMap::new(), asset_rev: HashMap::new(),
             prefs_saved: { crate::unity::set_engine(prefs.engine); if prefs.ui_scale > 0.1 { cc.egui_ctx.set_zoom_factor(prefs.ui_scale); } prefs.clone() }, prefs, prefs_at: Instant::now(), prefs_warned: false, help: false, autosave_at: Instant::now(), autosave_job: None, baseline: None, baseline_frame: 0, tab_fp: vec![0; n_tabs()],
             dirty_shown: false, dirty_at: Instant::now(), title: String::new(), recover, unsaved: None, allow_close: false, toasts: vec![], last_focus: None, focus_by_key: false, last_shown: None,
-            show_prefs: false, about: None, palette: None, script, input_frame: 0, shot_frame, ready: false, data_dir, session, dlg: None, crashed: None, popped: vec![], inst_tabs: HashMap::new(), inst_free: vec![], sundo: HashMap::new() };
+            show_prefs: false, about: None, palette: None, script, input_frame: 0, shot_frame, ready: false, data_dir, session, dlg: None, crashed: None, popped: vec![], quiet_save: false, live_mtime: None, live_poll: Instant::now(), inst_tabs: HashMap::new(), inst_free: vec![], sundo: HashMap::new() };
         crate::tabs::fd::init(&cc.egui_ctx); crate::update::cleanup(); if s.data_dir.is_some() && !crate::update::is_dev_build() { crate::update::check(&cc.egui_ctx); }
         s.open = s.prefs.open_tabs.iter().filter_map(|t| suite::module(t)).filter(|m| suite::built(m.id)).collect();
         let start = module.as_deref().and_then(suite::module).or_else(|| tab.as_deref().and_then(|t| suite::MODULES.iter().find(|m| m.tabs.contains(&t)))).or_else(|| crate::dev_env("KILN_MODULE").ok().and_then(|m| suite::module(&m)));
@@ -256,6 +257,19 @@ impl Shell {
     fn dock(&mut self, id: &str, show: bool) {
         self.popped.retain(|p| p.m.id != id);
         if show && self.unsaved.is_none() { if let Some(m) = suite::module(id) { self.switch_to(Some(m)); } }
+    }
+    fn live_board(&mut self, ctx: &egui::Context) {
+        if !self.module.is_some_and(|m| m.id == "board") || self.unsaved.is_some() || !self.recover.is_empty() { return; }
+        let Some(path) = self.project_path.clone() else { return };
+        if path.extension().and_then(|e| e.to_str()) != Some("kboard") { return; }
+        let every = Duration::from_millis(700); ctx.request_repaint_after(every);
+        if self.live_poll.elapsed() < every { return; } self.live_poll = Instant::now();
+        let stat = |p: &Path| std::fs::metadata(p).and_then(|m| m.modified()).ok();
+        let now = stat(&path);
+        let Some(known) = self.live_mtime else { self.live_mtime = now; return };
+        let outside = now.is_some() && now != Some(known);
+        if self.dirty(false) { self.quiet_save = true; self.save_to(path.clone()); self.quiet_save = false; self.live_mtime = stat(&path); }
+        else if outside { self.quiet_save = true; self.open_project(&path, true); self.quiet_save = false; self.live_mtime = stat(&path); }
     }
     fn open_file(&mut self, p: PathBuf, ctx: &egui::Context) {
         if !suite::is_project(&p) { self.open_path(p); return; }
@@ -434,7 +448,7 @@ impl Shell {
         entries.push(("kiln.json".into(), serde_json::to_vec(&serde_json::json!({"version": crate::update::VERSION})).unwrap_or_default()));
         project::keep_backup(&path);
         match project::write_zip(&path, &entries) {
-            Ok(_) => { notify(Level::Success, format!("Saved {} ({:.0} ms)", path.file_name().map_or_else(String::new, |n| n.to_string_lossy().to_string()), t.elapsed().as_secs_f64() * 1000.0)); if let Some(m) = self.module { self.prefs.add_recent(m.id, &path); } self.project_path = Some(path); crate::tabs::set_project_path(self.project_path.clone()); self.mark_clean_soon(); self.thumb_at = self.frame + 2; self.poll_autosave(true); if self.dirty_modules().is_empty() { self.remove_own_autosave(); }
+            Ok(_) => { self.live_mtime = None; if !self.quiet_save { notify(Level::Success, format!("Saved {} ({:.0} ms)", path.file_name().map_or_else(String::new, |n| n.to_string_lossy().to_string()), t.elapsed().as_secs_f64() * 1000.0)); } if let Some(m) = self.module { self.prefs.add_recent(m.id, &path); } self.project_path = Some(path); crate::tabs::set_project_path(self.project_path.clone()); self.mark_clean_soon(); self.thumb_at = self.frame + 2; self.poll_autosave(true); if self.dirty_modules().is_empty() { self.remove_own_autosave(); }
                 for i in self.scope() { let mut cx = cx!(self, 0.0); let tab = &mut self.tabs[i]; if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| tab.after_save(&mut cx))).is_err() { notify(Level::Error, format!("{}: post-save step failed (internal error) - the project itself was saved", tab.title())); } }
                 true }
             Err(e) => { notify(Level::Error, format!("Save failed: {e}")); false }
@@ -450,10 +464,10 @@ impl Shell {
         if crate::sfx::bank().rev == 0 && all.contains_key("sounds.json") { crate::sfx::bank().load_entries(&all); }
         self.load_shared(&all, false);
         self.load_tabs(&scope, &all);
-        notify(Level::Info, format!("Opened {} ({:.0} ms)", p.file_name().map_or_else(String::new, |n| n.to_string_lossy().to_string()), t.elapsed().as_secs_f64() * 1000.0));
+        if !self.quiet_save { notify(Level::Info, format!("Opened {} ({:.0} ms)", p.file_name().map_or_else(String::new, |n| n.to_string_lossy().to_string()), t.elapsed().as_secs_f64() * 1000.0)); }
         let damage = project::take_damage();
         if !damage.is_empty() { notify(Level::Error, crate::pl(format!("{} is damaged: {} node(s) could not be read and were left out. To keep the original safe, Save will ask for a new file name", p.file_name().map_or_else(String::new, |n| n.to_string_lossy().to_string()), damage.len()))); self.project_path = None; if let Some(m) = self.module { self.prefs.add_recent(m.id, p); } return true; }
-        self.project_path = Some(p.to_path_buf()); if let Some(m) = self.module { self.prefs.add_recent(m.id, p); } self.mark_clean_soon(); self.thumb_at = self.frame + 24; true
+        self.live_mtime = None; self.project_path = Some(p.to_path_buf()); if let Some(m) = self.module { self.prefs.add_recent(m.id, p); } self.mark_clean_soon(); self.thumb_at = self.frame + 24; true
     }
     fn load_shared(&mut self, all: &HashMap<String, Vec<u8>>, replace: bool) {
         let Some(m) = all.get("shared.json").and_then(|b| serde_json::from_slice::<serde_json::Value>(b).ok()) else { return };
@@ -759,6 +773,8 @@ impl eframe::App for Shell {
         self.ready = self.module.is_none() || self.tabs[self.cur].ready();
         let shown: Option<usize> = self.module.filter(|m| !self.is_popped(m.id)).map(|_| self.cur);
         if shown != self.last_shown { if let Some(p) = self.last_shown { if let Some(t) = self.tabs.get_mut(p) { t.hidden(ctx); } } self.last_shown = shown; }
+        for (i, t) in self.tabs.iter_mut().enumerate() { if Some(i) != shown { t.background(ctx); } }
+        self.live_board(ctx);
         let modal = self.unsaved.is_some() || !self.recover.is_empty();
         let dropped: Vec<PathBuf> = ctx.input(|i| i.raw.dropped_files.iter().map(|f| f.path().to_path_buf()).collect());
         if !modal { for p in dropped { self.open_file(p, ctx); } }
@@ -965,17 +981,18 @@ impl Shell {
     }
     fn popped_ui(&mut self, ui: &mut egui::Ui, m: &'static Module, dt: f32) -> bool {
         let ctx = ui.ctx().clone(); let Some(k) = self.popped.iter().position(|p| p.m.id == m.id) else { return true };
-        if ctx.input(|i| i.viewport().close_requested()) { return true; }
+        if ctx.input(|i| i.viewport().close_requested()) { ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose); self.request(Act::CloseTab(m.id), &ctx); return false; }
         if let Some(r) = ctx.input(|i| i.viewport().inner_rect) { if r.width() >= 320.0 && r.height() >= 240.0 { self.prefs.popped_size.insert(m.id.to_string(), [r.width().round(), r.height().round()]); } }
         { let p = &mut self.popped[k]; release_focus(&ctx, &mut p.last_focus, &mut p.focus_by_key); }
         let busy = self.unsaved.is_some() || !self.recover.is_empty();
-        let mut dock = false;
+        let mut dock = false; let mut close = false;
         self.with_module(m, |s| {
             if !s.touched && s.baseline.is_some() && ctx.input(|i| !i.raw.dropped_files.is_empty() || i.events.iter().any(|e| matches!(e, egui::Event::Key { pressed: true, .. } | egui::Event::Text(_) | egui::Event::Paste(_) | egui::Event::PointerButton { pressed: true, .. }))) { s.touched = true; }
             let has_file = !m.ext.is_empty();
             let game_keys = tabs::raw_keys_focused(&ctx);
             let (kss, ks, kf1) = if game_keys { (false, false, false) } else { (has_file && take_key(&ctx, egui::Modifiers::COMMAND | egui::Modifiers::SHIFT, egui::Key::S), has_file && take_key(&ctx, egui::Modifiers::COMMAND, egui::Key::S), take_key(&ctx, egui::Modifiers::NONE, egui::Key::F1)) };
             if !busy && has_file { if kss { s.save_project(&ctx, true); } else if ks { s.save_project(&ctx, false); } }
+            if !game_keys && take_key(&ctx, egui::Modifiers::COMMAND, egui::Key::W) { close = true; }
             if kf1 { s.help = !s.help; }
             if !game_keys && take_key(&ctx, egui::Modifiers::COMMAND | egui::Modifiers::SHIFT, egui::Key::P) { dock = true; }
             let dirty = s.popped[k].dirty_shown;
@@ -989,7 +1006,8 @@ impl Shell {
                     if idx.len() > 1 { ui.add_space(10.0); let titles: Vec<String> = idx.iter().map(|i| nice_title(s.tabs[*i].title())).collect(); let items: Vec<(usize, &str, &str)> = idx.iter().zip(titles.iter()).map(|(i, t)| (*i, t.as_str(), tab_blurb(s.tabs[*i].id()))).collect();
                         let mut cur = s.cur; if theme::segmented(ui, &mut cur, &items) { s.cur = cur; } }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { ui.spacing_mut().item_spacing.x = 4.0;
-                        if theme::quiet_button(ui, "Dock back", "Put this module back into the main window (closing this window does the same)").clicked() { dock = true; }
+                        if theme::quiet_button(ui, "Dock back", "Put this module back into the main window").clicked() { dock = true; }
+                        if theme::quiet_button(ui, "Close", "Close this module (Ctrl+W); you are asked to save first if it has unsaved changes").clicked() { close = true; }
                         if has_file {
                             ui.add_space(6.0);
                             if ui.add_enabled(!busy, egui::Button::new(egui::RichText::new("Save").strong()).corner_radius(8.0).min_size(vec2(0.0, 28.0))).on_hover_text("Save this module's file (Ctrl+S here)").clicked() { s.save_project(&ctx, false); }
@@ -1016,6 +1034,7 @@ impl Shell {
             if s.baseline.is_none() && s.frame >= s.baseline_frame { s.baseline = Some(s.current_fp(true)); }
             if s.popped[k].dirty_at.elapsed() > Duration::from_millis(700) { s.popped[k].dirty_at = Instant::now(); s.popped[k].dirty_shown = s.dirty(false); }
         });
+        if close { self.request(Act::CloseTab(m.id), &ctx); return false; }
         self.toasts(&ctx);
         dock
     }

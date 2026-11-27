@@ -166,6 +166,15 @@ impl Engine {
         if class == "WorldEnvironment" {
             self.sky_card(ui, acts);
         }
+        if class == "Gradient" {
+            self.gradient_card(ui, acts);
+        }
+        if class == "Curve" {
+            self.curve_card(ui, acts);
+        }
+        if class == "GridMap" {
+            self.gridmap_card(ui, acts);
+        }
         if kinds::is_a(class, "Control") {
             self.layout_card(ui, acts);
         }

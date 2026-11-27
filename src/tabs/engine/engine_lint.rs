@@ -167,11 +167,14 @@ impl Engine {
 
     pub(super) fn ignore_warning(&mut self, path: PathBuf, line: u32, code: String) {
         self.run(Act::OpenFile(path.clone()));
-        let Some(file) = self.open_files.iter_mut().find(|file| file.path == path) else { return };
-        let edited: String = ember::warning_ignore_edit::add_warning_ignore(&file.text, line as usize, &code);
-        if edited != file.text {
-            file.text = edited;
-            file.lint_hash = 0;
+        let Some(index) = self.open_files.iter().position(|file| file.path == path) else { return };
+        let edited: String = ember::warning_ignore_edit::add_warning_ignore(&self.open_files[index].text, line as usize, &code);
+        if edited != self.open_files[index].text {
+            self.open_files[index].text = edited;
+            self.open_files[index].lint_hash = 0;
+            let mut file = self.open_files.remove(index);
+            self.save_open_file(&mut file);
+            self.open_files.insert(index, file);
         }
     }
 }

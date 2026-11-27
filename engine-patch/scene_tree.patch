@@ -1,8 +1,14 @@
 diff --git a/scene/main/scene_tree.cpp b/scene/main/scene_tree.cpp
-index dd92f0f..576a7fc 100644
+index dd92f0f..4c41f66 100644
 --- a/scene/main/scene_tree.cpp
 +++ b/scene/main/scene_tree.cpp
-@@ -38,6 +38,7 @@ STATIC_ASSERT_INCOMPLETE_TYPE(class, RenderingServer);
+@@ -35,9 +35,13 @@ STATIC_ASSERT_INCOMPLETE_TYPE(class, RenderingServer);
+ #include "core/config/engine.h"
+ #include "core/config/project_settings.h"
+ #include "core/input/input.h"
++#include "core/io/resource_loader.h"
++#include "core/io/resource_saver.h"
++#include "core/io/resource_uid.h"
  #include "core/io/image_loader.h"
  #include "core/io/resource_loader.h"
  #include "core/object/callable_mp.h"
@@ -10,12 +16,39 @@ index dd92f0f..576a7fc 100644
  #include "core/object/class_db.h"
  #include "core/object/worker_thread_pool.h"
  #include "core/os/os.h"
-@@ -883,6 +884,43 @@ void SceneTree::finalize() {
+@@ -883,6 +887,70 @@ void SceneTree::finalize() {
  	tweens.clear();
  }
  
 +void SceneTree::kiln_set_scripting(bool p_on) {
 +	ScriptServer::set_scripting_enabled(p_on);
++}
++
++static ResourceUID::ID kiln_resource_id_for_path(const String &p_path, bool p_generate) {
++	if (!p_path.is_resource_file() || p_path.begins_with(ProjectSettings::get_singleton()->get_project_data_path())) {
++		return ResourceUID::INVALID_ID;
++	}
++	ResourceUID::ID id = ResourceLoader::get_resource_uid(p_path);
++	if (id != ResourceUID::INVALID_ID) {
++		return id;
++	}
++	if (p_generate) {
++		return ResourceUID::get_singleton()->create_id_for_path(p_path);
++	}
++	return ResourceUID::INVALID_ID;
++}
++
++void SceneTree::kiln_set_editor_hint(bool p_on) {
++	Engine::get_singleton()->set_editor_hint(p_on);
++}
++
++int SceneTree::kiln_load_uid_cache() {
++	ResourceSaver::set_get_resource_id_for_path(kiln_resource_id_for_path);
++	return (int)ResourceUID::get_singleton()->load_from_cache(false);
++}
++
++PackedStringArray SceneTree::kiln_configuration_warnings(Node *p_node) {
++	return p_node ? p_node->get_configuration_warnings() : PackedStringArray();
 +}
 +
 +Array SceneTree::kiln_validate_script(const String &p_source, const String &p_path) {
@@ -54,26 +87,32 @@ index dd92f0f..576a7fc 100644
  void SceneTree::quit(int p_exit_code) {
  	_THREAD_SAFE_METHOD_
  
-@@ -1919,6 +1957,8 @@ void SceneTree::_bind_methods() {
+@@ -1919,6 +1987,11 @@ void SceneTree::_bind_methods() {
  	ClassDB::bind_method(D_METHOD("get_node_count"), &SceneTree::get_node_count);
  	ClassDB::bind_method(D_METHOD("get_frame"), &SceneTree::get_frame);
  	ClassDB::bind_method(D_METHOD("quit", "exit_code"), &SceneTree::quit, DEFVAL(EXIT_SUCCESS));
 +	ClassDB::bind_method(D_METHOD("kiln_set_scripting", "enabled"), &SceneTree::kiln_set_scripting);
 +	ClassDB::bind_method(D_METHOD("kiln_validate_script", "source", "path"), &SceneTree::kiln_validate_script);
++	ClassDB::bind_method(D_METHOD("kiln_configuration_warnings", "node"), &SceneTree::kiln_configuration_warnings);
++	ClassDB::bind_method(D_METHOD("kiln_load_uid_cache"), &SceneTree::kiln_load_uid_cache);
++	ClassDB::bind_method(D_METHOD("kiln_set_editor_hint", "enabled"), &SceneTree::kiln_set_editor_hint);
  
  	ClassDB::bind_method(D_METHOD("set_physics_interpolation_enabled", "enabled"), &SceneTree::set_physics_interpolation_enabled);
  	ClassDB::bind_method(D_METHOD("is_physics_interpolation_enabled"), &SceneTree::is_physics_interpolation_enabled);
 diff --git a/scene/main/scene_tree.h b/scene/main/scene_tree.h
-index b709829..75fe390 100644
+index b709829..2fb5dc0 100644
 --- a/scene/main/scene_tree.h
 +++ b/scene/main/scene_tree.h
-@@ -358,6 +358,9 @@ public:
+@@ -358,6 +358,12 @@ public:
  	void set_quit_on_go_back(bool p_enable);
  
  	void quit(int p_exit_code = EXIT_SUCCESS);
 +	void kiln_cancel_quit() { _quit = false; }
 +	void kiln_set_scripting(bool p_on);
 +	Array kiln_validate_script(const String &p_source, const String &p_path);
++	PackedStringArray kiln_configuration_warnings(Node *p_node);
++	int kiln_load_uid_cache();
++	void kiln_set_editor_hint(bool p_on);
  
  	_FORCE_INLINE_ double get_physics_process_time() const { return physics_process_time; }
  	_FORCE_INLINE_ double get_process_time() const { return process_time; }

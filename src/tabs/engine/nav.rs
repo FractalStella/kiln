@@ -21,6 +21,9 @@ pub struct HostView {
     pub gizmos: bool,
     pub scene_env: bool,
     pub look: String,
+    pub sun: [f32; 3],
+    pub quad: bool,
+    pub tool: bool,
 }
 
 pub struct Nav {
@@ -31,6 +34,9 @@ pub struct Nav {
     pub grid: bool,
     pub gizmos: bool,
     pub scene_env: bool,
+    pub sun: [f32; 3],
+    pub quad: bool,
+    pub tool: bool,
     pub rulers: bool,
     pub look_through: String,
     pub bookmarks: Vec<(String, Cam3)>,
@@ -52,6 +58,9 @@ impl Default for Nav {
             grid: true,
             gizmos: true,
             scene_env: false,
+            sun: [-0.9, 0.6, 1.0],
+            quad: false,
+            tool: true,
             rulers: true,
             look_through: String::new(),
             bookmarks: Vec::new(),
@@ -74,6 +83,9 @@ impl Nav {
             gizmos: self.gizmos,
             scene_env: self.scene_env,
             look: self.look_through.clone(),
+            sun: self.sun,
+            quad: self.quad,
+            tool: self.tool,
         }
     }
 
@@ -92,7 +104,8 @@ impl Nav {
     }
 }
 
-pub const SHADING_NAMES: [&str; 5] = ["Shaded", "Unlit", "Wireframe", "Normals", "Overdraw"];
+pub const SHADING_NAMES: [&str; 22] = ["Shaded", "Unlit", "Wireframe", "Normals", "Overdraw", "Lighting only", "Shadow atlas", "Directional shadow atlas", "Shadow cascade splits", "Ambient occlusion (SSAO)", "Indirect light (SSIL)", "Scene luminance", "Decal atlas", "Global illumination (SDFGI)", "SDFGI probes", "GI buffer", "Motion vectors", "Internal buffer", "Disable mesh LOD", "Omni light clusters", "Spot light clusters", "Occluders"];
+pub const BASIC_SHADING: usize = 5;
 
 pub fn direction(c: &Cam3) -> Vec3 {
     let (yaw, pitch) = (c[0], c[1]);

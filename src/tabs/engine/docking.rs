@@ -259,7 +259,7 @@ impl Engine {
     }
 
     pub(super) fn dock_panel(&mut self, ui: &mut egui::Ui, dock: Dock, body: impl FnOnce(&mut Engine, &mut egui::Ui)) {
-        let mode: Mode = self.xf.x.layout.mode(dock);
+        let mode: Mode = if self.xf.x.zen { Mode::Hidden } else { self.xf.x.layout.mode(dock) };
         let side: Side = self.xf.x.layout.side(dock);
         let salt: u32 = self.xf.x.layout.salt;
         match mode {
@@ -269,7 +269,7 @@ impl Engine {
                 let (default, low, high): (f32, f32, f32) = match side {
                     Side::Left => (dock.side_width().min((ui.max_rect().width() * 0.2).max(220.0)), 200.0, 760.0),
                     Side::Right => (dock.side_width().min((ui.max_rect().width() * 0.2).max(300.0)), 300.0, 760.0),
-                    Side::Bottom => (if self.xf.x.anim_view { (ui.max_rect().height() * 0.46).clamp(300.0, 620.0) } else { (ui.max_rect().height() * 0.30).clamp(230.0, 330.0) }, 120.0, 640.0),
+                    Side::Bottom => (if self.xf.x.anim_view { (ui.max_rect().height() * 0.46).clamp(300.0, 620.0) } else { (ui.max_rect().height() * 0.42).clamp(300.0, 520.0) }, 120.0, 640.0),
                 };
                 let stored: f32 = self.xf.x.layout.sizes[dock.index()];
                 let size: f32 = if stored > 0.0 { stored.clamp(low, high) } else { default };

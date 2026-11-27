@@ -1,7 +1,7 @@
 use crate::{tabs::{fd, notify, office::{csv::write_csv, md}, Level, Tab, TabCtx}, theme};
 use eframe::egui::{self, pos2, vec2, Color32, Rect, Stroke};
 use serde::{Deserialize, Serialize};
-use std::{collections::{HashMap, HashSet}, sync::Arc};
+use std::{collections::{HashMap, HashSet}, sync::Arc, time::{Duration, Instant, SystemTime}};
 
 #[derive(Serialize, Deserialize, Clone, PartialEq, Default, Debug)] #[serde(default)]
 struct Comment { date: String, text: String }
@@ -19,10 +19,10 @@ struct Column { name: String, cards: Vec<Card>, color: [u8; 3],  wip: u32,  stat
 impl Default for Column { fn default() -> Self { Column { name: "New column".into(), cards: vec![], color: [130, 120, 112], wip: 0, state: 1, folded: false } } }
 
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug)] #[serde(default)]
-struct Bd { name: String,  key: String, icon: String, color: [u8; 3], columns: Vec<Column>, labels: Vec<(String, [u8; 3])>, next_id: u32 }
+struct Bd { name: String,  key: String, icon: String, color: [u8; 3], columns: Vec<Column>, labels: Vec<(String, [u8; 3])>, next_id: u32, link: String }
 impl Default for Bd { fn default() -> Self { Bd { name: "Board".into(), key: "KLN".into(), icon: "📋".into(), color: [232, 132, 72],
     columns: [("Backlog", 0, [130, 120, 112]), ("To do", 1, [92, 160, 232]), ("Doing", 2, [232, 180, 80]), ("Review", 2, [168, 120, 220]), ("Done", 3, [130, 196, 100])].iter().map(|(n, s, c)| Column { name: n.to_string(), state: *s, color: *c, ..Column::default() }).collect(),
-    labels: vec![("Art".into(), [214, 96, 150]), ("Code".into(), [92, 160, 232]), ("Audio".into(), [150, 204, 110]), ("Writing".into(), [232, 180, 80]), ("Bug".into(), [232, 92, 80])], next_id: 0 } } }
+    labels: vec![("Art".into(), [214, 96, 150]), ("Code".into(), [92, 160, 232]), ("Audio".into(), [150, 204, 110]), ("Writing".into(), [232, 180, 80]), ("Bug".into(), [232, 92, 80])], next_id: 0, link: String::new() } } }
 
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug)] #[serde(default)]
 struct Doc { v: u32, boards: Vec<Bd>, next_img: u32 }
@@ -40,6 +40,7 @@ const PALETTE: [[u8; 3]; 12] = [[214, 96, 150], [92, 160, 232], [150, 204, 110],
 const ICONS: &[&str] = &["📋", "🎨", "🎮", "🐞", "🔥", "⭐", "💡", "📌", "🚀", "🎵", "🎬", "📝", "🔧", "🔑", "🗺", "🏠", "🌲", "🎯", "📦", "💬", "🔒", "⚡", "❤", "🎭", "🖌", "🎹", "🎤", "📷", "🔬", "📅", "🏁", "🛠", "🗡", "🛡", "👾", "🌙", "☀", "🍀", "💎", "🐉", "👑", "🎲", "💭", "📚", "✨", "🎁", "🔔", "🏷", "⚙", "✏", "🔍", "📈", "🏰", "🌋", "🕯", "🪵", "🎪", "👻", "💀", "🌸", "🍺", "☕", "🐱", "🐺"];
 const MONTHS: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
+struct Live { mtime: Option<SystemTime>, bytes: Vec<u8> }
 struct Img { png: Arc<Vec<u8>>, rgba: Arc<Vec<u8>>, w: u32, h: u32, tex: Option<egui::TextureHandle> }
 #[derive(Clone, Copy, PartialEq)] enum View { Board, List, Calendar, Archive }
 #[derive(Clone, PartialEq, Default)] struct Quick { overdue: bool, soon: bool, high: bool, blocked: bool, hide_done: bool, who: String,  kinds: u8 }
@@ -56,6 +57,7 @@ pub struct Board {
     filter: String, quick: Quick, view: View, group: u8, show: Show, sort: (usize, bool), month: (i32, u32), folded_lanes: HashSet<String>,
     new_check: String, new_label: String, new_sub: String, new_comment: String, quick_add: Option<(usize, usize, Option<String>, String)>, edit_md: bool,
     bulk_who: String, bulk_due: String, imgs: HashMap<u32, Img>, pic: Option<u32>, settings: Option<usize>, confirm_del: Option<usize>, todo: Vec<&'static str>,
+    live: HashMap<String, Live>, live_poll: Option<Instant>, live_target: Option<usize>,
 }
 pub fn new() -> Box<dyn Tab> { Box::new(Board::fresh()) }
 
@@ -186,7 +188,7 @@ impl Board {
         Board { doc: Doc::default(), seen: Doc::default(), rev: 0, open: vec![0], active: 0, split: None, pb: 0, picked: vec![], drag: None, filter: String::new(), quick: Quick::default(), view: View::Board, group: 0,
             show: Show { key: true, labels: true, dates: true, who: true, points: true, checks: true, pics: true }, sort: (0, false), month: (y, m), folded_lanes: HashSet::new(),
             new_check: String::new(), new_label: String::new(), new_sub: String::new(), new_comment: String::new(), quick_add: None, edit_md: false, bulk_who: String::new(), bulk_due: String::new(),
-            imgs: HashMap::new(), pic: None, settings: None, confirm_del: None, todo: vec![] }
+            imgs: HashMap::new(), pic: None, settings: None, confirm_del: None, todo: vec![], live: HashMap::new(), live_poll: None, live_target: None }
     }
     fn bd(&self) -> &Bd { &self.doc.boards[self.active.min(self.doc.boards.len() - 1)] }
     fn focus(&self) -> Option<(usize, u32)> { self.picked.last().map(|id| (self.pb, *id)) }
@@ -252,7 +254,7 @@ impl Board {
         if !out.is_empty() { self.picked = out; }
     }
     fn new_board(&mut self, from: Option<usize>) {
-        let mut bd = match from { Some(k) => { let mut x = self.doc.boards[k].clone(); x.name = format!("{} copy", x.name); for col in &mut x.columns { for c in &mut col.cards { c.images.clear(); } } x } None => Bd { name: format!("Board {}", self.doc.boards.len() + 1), ..Bd::default() } };
+        let mut bd = match from { Some(k) => { let mut x = self.doc.boards[k].clone(); x.name = format!("{} copy", x.name); x.link.clear(); for col in &mut x.columns { for c in &mut col.cards { c.images.clear(); } } x } None => Bd { name: format!("Board {}", self.doc.boards.len() + 1), ..Bd::default() } };
         if from.is_none() { let n = self.doc.boards.len(); bd.color = PALETTE[(n * 5 + 7) % PALETTE.len()]; bd.icon = ICONS[(n * 7) % ICONS.len()].to_string(); bd.key = format!("B{}", n + 1); }
         self.doc.boards.push(bd); let k = self.doc.boards.len() - 1; self.open.push(k); self.active = k; if from.is_none() { self.settings = Some(k); }
     }
@@ -291,10 +293,41 @@ impl Board {
             self.doc.boards.push(bd); let k = self.doc.boards.len() - 1; self.open.push(k); self.active = k; }
         n
     }
-    fn board_entries(&self, ks: &[usize]) -> Vec<(String, Vec<u8>)> {
-        let doc = Doc { v: 2, boards: ks.iter().filter_map(|k| self.doc.boards.get(*k).cloned()).collect(), next_img: self.doc.next_img };
+    fn board_entries(&self, ks: &[usize]) -> Vec<(String, Vec<u8>)> { self.entries_of(ks, false) }
+    fn entries_of(&self, ks: &[usize], keep_link: bool) -> Vec<(String, Vec<u8>)> {
+        let mut doc = Doc { v: 2, boards: ks.iter().filter_map(|k| self.doc.boards.get(*k).cloned()).collect(), next_img: self.doc.next_img };
+        if !keep_link { for bd in &mut doc.boards { bd.link.clear(); } }
         let mut v = vec![("boards.json".to_string(), serde_json::to_vec(&doc).unwrap_or_default())];
         for bd in &doc.boards { for col in &bd.columns { for c in &col.cards { for id in &c.images { if let Some(m) = self.imgs.get(id) { v.push((format!("img/{id}.png"), (*m.png).clone())); } } } } } v
+    }
+    fn live_json(&self, k: usize) -> Vec<u8> { serde_json::to_vec(&self.doc.boards[k]).unwrap_or_default() }
+    fn live_load(&mut self, k: usize, e: &HashMap<String, Vec<u8>>) -> bool {
+        let get = |n: &str| e.get(n).or_else(|| e.get(&format!("board/{n}")));
+        let Some(mut doc) = get("boards.json").and_then(|b| crate::project::parse::<Doc>(b)) else { return false };
+        repair(&mut doc); let Some(mut bd) = doc.boards.into_iter().next() else { return false };
+        let old: Vec<u32> = self.doc.boards[k].columns.iter().flat_map(|c| c.cards.iter()).flat_map(|c| c.images.iter().copied()).collect(); for i in old { self.imgs.remove(&i); }
+        for col in &mut bd.columns { for c in &mut col.cards { c.images = c.images.iter().filter_map(|im| { let png = get(&format!("img/{im}.png"))?; let (w, h, px) = crate::project::decode_rgba(png)?; self.doc.next_img += 1; self.imgs.insert(self.doc.next_img, Img { png: Arc::new(png.clone()), rgba: Arc::new(px), w, h, tex: None }); Some(self.doc.next_img) }).collect(); } }
+        bd.link = self.doc.boards[k].link.clone(); self.doc.boards[k] = bd; true
+    }
+    fn live_sync(&mut self, ctx: &egui::Context) {
+        if self.doc.boards.iter().all(|b| b.link.is_empty()) { return; }
+        let every = Duration::from_millis(700); ctx.request_repaint_after(every);
+        if self.live_poll.is_some_and(|t| t.elapsed() < every) { return; } self.live_poll = Some(Instant::now());
+        for k in 0..self.doc.boards.len() {
+            let link = self.doc.boards[k].link.clone(); if link.is_empty() { continue; }
+            let path = std::path::PathBuf::from(&link); let mtime = std::fs::metadata(&path).and_then(|m| m.modified()).ok(); let known = self.live.get(&link).map(|l| l.mtime);
+            if mtime.is_some() && known != Some(mtime) {
+                let Ok(e) = crate::project::read_zip(&path) else { continue };
+                if self.live_load(k, &e) { if known.is_some() { notify(Level::Info, format!("Board {} updated from {}", self.doc.boards[k].name, path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default())); } }
+                else { notify(Level::Warn, format!("Couldn't read the board in {}; fix the file or change the board here to overwrite it", path.display())); }
+                let bytes = self.live_json(k); self.live.insert(link, Live { mtime, bytes }); continue;
+            }
+            let bytes = self.live_json(k);
+            if known.is_none() || self.live.get(&link).is_some_and(|l| l.bytes != bytes) {
+                let entries: Vec<(String, Vec<u8>)> = self.entries_of(&[k], false).into_iter().map(|(n, v)| (format!("board/{n}"), v)).collect();
+                match crate::project::write_zip(&path, &entries) { Ok(()) => { let m2 = std::fs::metadata(&path).and_then(|m| m.modified()).ok(); self.live.insert(link, Live { mtime: m2, bytes }); } Err(e) => { notify(Level::Warn, format!("Couldn't write {}: {e}", path.display())); self.live.insert(link, Live { mtime: known.flatten(), bytes }); } }
+            }
+        }
     }
     fn csv(&self, b: usize) -> String {
         let bd = &self.doc.boards[b];
@@ -318,6 +351,9 @@ impl Board {
             "import" => fd::pick_many("board_import", || rfd::FileDialog::new().set_title("Open boards from another file").add_filter("Kiln board", &["kboard", "kiln"])),
             "exportboard" => { let e: Vec<(String, Vec<u8>)> = self.board_entries(&[b]).into_iter().map(|(k, v)| (format!("board/{k}"), v)).collect(); let name = format!("{}.kboard", self.doc.boards[b].name);
                 fd::save(move || rfd::FileDialog::new().set_title("Save this board as its own file").add_filter("Kiln board", &["kboard"]).set_file_name(name), move |p| crate::project::write_zip(p, &e).map(|_| format!("Saved {}", p.display())).map_err(|e| e.to_string())); }
+            "livesave" => { self.live_target = Some(b); let name = format!("{}.kboard", self.doc.boards[b].name); fd::ask_save("board_live_new", move || rfd::FileDialog::new().set_title("Keep this board in a file that stays live").add_filter("Kiln board", &["kboard"]).set_file_name(name)); }
+            "liveopen" => fd::pick("board_live_open", || rfd::FileDialog::new().set_title("Open a board file and keep it live").add_filter("Kiln board", &["kboard"])),
+            "liveoff" => { let l = std::mem::take(&mut self.doc.boards[b].link); self.live.remove(&l); }
             "selall" => { let f = &self.flt(); let bd = &self.doc.boards[b]; let bl = &blocked_set(bd); self.picked = bd.columns.iter().flat_map(|col| col.cards.iter().filter(move |c| shows(f, bd, col, c, bl)).map(|c| c.id)).collect(); self.pb = b; }
             "csv" => { let bytes = self.csv(b).into_bytes(); let name = format!("{}.csv", self.doc.boards[b].name); fd::save_bytes(move || rfd::FileDialog::new().set_title("Export this board's cards as CSV").add_filter("CSV", &["csv"]).set_file_name(name), bytes); }
             "nextboard" => { if let Some(k) = self.open.iter().position(|x| *x == self.active) { self.active = self.open[(k + 1) % self.open.len()]; } }
@@ -514,7 +550,8 @@ impl Board {
             ui.add_space(6.0); ui.label(head("LABELS")); ui.horizontal_wrapped(|ui| { for (n, (name, col)) in labels.iter().enumerate() { let on = c.labels.contains(&n); if ui.add(egui::Button::new(egui::RichText::new(name).color(if on { Color32::WHITE } else { rgb(*col) })).fill(if on { rgb(*col).gamma_multiply(0.6) } else { theme::INK2 }).corner_radius(10.0)).clicked() { if on { c.labels.retain(|x| *x != n); } else { c.labels.push(n); } } }
                 let e = ui.add(egui::TextEdit::singleline(&mut self.new_label).hint_text("+ label").desired_width(80.0)); if e.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) { add_label = true; } });
             ui.add_space(6.0); ui.horizontal(|ui| { ui.label(head("DESCRIPTION")); ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { ui.selectable_value(&mut self.edit_md, false, "Preview"); ui.selectable_value(&mut self.edit_md, true, "Edit"); }); });
-            if self.edit_md || c.text.trim().is_empty() { ui.add(egui::TextEdit::multiline(&mut c.text).hint_text("Markdown: **bold**, - lists, # headings").desired_width(f32::INFINITY).desired_rows(5)); }
+            let desc_id = egui::Id::new(("board_desc", b, id)); let desc_focus = ui.ctx().memory(|m| m.has_focus(desc_id));
+            if self.edit_md || desc_focus || c.text.trim().is_empty() { ui.add(egui::TextEdit::multiline(&mut c.text).id(desc_id).hint_text("Markdown: **bold**, - lists, # headings").desired_width(f32::INFINITY).desired_rows(5)); }
             else { egui::Frame::new().fill(theme::INK0).corner_radius(6.0).inner_margin(egui::Margin::same(8)).show(ui, |ui| { ui.set_width(ui.available_width()); md::show(ui, &md::parse(&c.text), &md::Look { size: 13.0, ink: theme::BONE, soft: theme::LINE, accent: theme::EMBER_HI, panel: theme::INK3 }); }); ui.spacing_mut().item_spacing = vec2(7.0, 6.0); }
             ui.add_space(6.0); let done_kids = children.iter().filter(|x| x.2).count(); ui.label(head(&if children.is_empty() { "SUB-TASKS".to_string() } else { format!("SUB-TASKS  {done_kids}/{}", children.len()) }));
             for (cid, t, done, kind) in &children { ui.horizontal(|ui| { let (r, _) = ui.allocate_exact_size(vec2(15.0, 15.0), egui::Sense::hover()); paint_kind(ui.painter(), r, *kind); let txt = egui::RichText::new(format!("{}-{cid}  {t}", self.doc.boards[b].key)); if ui.add(egui::Button::new(if *done { txt.strikethrough().color(theme::BONE3) } else { txt }).frame(false)).on_hover_text("Open").clicked() { acts.push(Act::Open(b, *cid)); } }); }
@@ -572,6 +609,7 @@ impl Board {
                 ui.label("Key"); ui.horizontal(|ui| { let mut kk = bd.key.clone(); ui.add(egui::TextEdit::singleline(&mut kk).desired_width(70.0)); bd.key = kk.chars().filter(|c| c.is_ascii_alphanumeric()).take(6).collect::<String>().to_uppercase(); if bd.key.is_empty() { bd.key = "K".into(); } ui.label(egui::RichText::new(format!("cards read {}-1, {}-2 …", bd.key, bd.key)).small().color(theme::BONE3)); }); ui.end_row();
                 ui.label("Icon"); ui.menu_button(egui::RichText::new(if bd.icon.is_empty() { "None" } else { bd.icon.as_str() }).size(16.0), |ui| { icon_grid(ui, &mut bd.icon, true); }); ui.end_row();
                 ui.label("Colour"); ui.horizontal_wrapped(|ui| { swatches(ui, &mut bd.color); }); ui.end_row();
+                if !bd.link.is_empty() { ui.label("Live file"); ui.add_sized(vec2(220.0, 0.0), egui::Label::new(egui::RichText::new(bd.link.as_str()).small().color(theme::BONE3)).wrap()); ui.end_row(); }
             });
             ui.separator(); ui.label(egui::RichText::new("LABELS").font(egui::FontId::new(11.0, theme::semibold())).color(theme::BONE3));
             for (n, (name, col)) in bd.labels.iter_mut().enumerate() { ui.horizontal(|ui| { let (r, resp) = ui.allocate_exact_size(vec2(16.0, 16.0), egui::Sense::click()); ui.painter().rect_filled(r, 4.0, rgb(*col)); if resp.on_hover_text("Click for the next colour").clicked() { let p = PALETTE.iter().position(|x| x == col).map_or(0, |p| (p + 1) % PALETTE.len()); *col = PALETTE[p]; }
@@ -636,11 +674,15 @@ impl Tab for Board {
         self.doc.boards.push(art); self.open = vec![0, 1]; self.pb = 0; self.picked = vec![3];
     }
     fn title(&self) -> &'static str { "BOARD" }
+    fn background(&mut self, ctx: &egui::Context) { self.live_sync(ctx); }
     fn ui(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
         let ctx = ui.ctx().clone();
         for (kind, payload) in crate::tabs::mailbox::take("board") { if kind != "card" { continue; } let Ok(v) = serde_json::from_str::<serde_json::Value>(&payload) else { continue };
             let b = self.active.min(self.doc.boards.len() - 1); let label = v["label"].as_str().unwrap_or("").to_string(); let id = self.new_card(b, 0, v["title"].as_str().unwrap_or("Card"), 0, None);
             let bd = &mut self.doc.boards[b]; let l = bd.labels.iter().position(|l| !label.is_empty() && l.0 == label); if let Some(c) = card_mut(bd, id) { c.text = v["text"].as_str().unwrap_or("").to_string(); c.labels = l.into_iter().collect(); c.priority = match v["priority"].as_u64().unwrap_or(1) { 0 => 1, 1 => 2, _ => 3 }; if label == "Bug" { c.kind = 1; } if let Some(d) = v["due"].as_str().filter(|d| super::is_date(d)) { c.due = d.to_string(); } if let Some(k) = v["kind"].as_u64() { c.kind = (k as u8).min(KINDS.len() as u8 - 1); } c.log = vec![(today_s(), format!("Sent from {}", v["from"].as_str().unwrap_or("Playtest")))]; } }
+        if let Some(p) = fd::take("board_live_new") { let p = if p.extension().is_some() { p } else { p.with_extension("kboard") }; let k = self.live_target.take().unwrap_or(self.active).min(self.doc.boards.len() - 1);
+            let link = p.to_string_lossy().to_string(); let mtime = std::fs::metadata(&p).and_then(|m| m.modified()).ok(); self.live.insert(link.clone(), Live { mtime, bytes: vec![] }); self.doc.boards[k].link = link; }
+        if let Some(p) = fd::take("board_live_open") { match crate::project::read_zip(&p) { Ok(e) => { let n = self.import(&e); if n == 0 { notify(Level::Warn, format!("No boards in {}", p.display())); } else { let k = self.doc.boards.len() - n; let link = p.to_string_lossy().to_string(); self.doc.boards[k].link = link.clone(); self.active = k; let mtime = std::fs::metadata(&p).and_then(|m| m.modified()).ok(); let bytes = self.live_json(k); self.live.insert(link, Live { mtime, bytes }); notify(Level::Success, format!("{} is live: changes here and in the file keep each other up to date", p.display())); } } Err(e) => notify(Level::Warn, format!("Couldn't open {}: {e}", p.display())) } }
         if let Some(ps) = fd::take_many("board_imgs") { for p in ps { match std::fs::read(&p).ok().and_then(|b| crate::project::decode_rgba(&b)) { Some((w, h, px)) => self.add_image(w, h, px), None => notify(Level::Warn, format!("Couldn't read {}", p.display())) } } }
         if let Some(ps) = fd::take_many("board_import") { for p in ps { match crate::project::read_zip(&p) { Ok(e) => { let n = self.import(&e); if n == 0 { notify(Level::Warn, format!("No boards in {}", p.display())); } else { notify(Level::Success, format!("Opened {n} board{} from {}", if n == 1 { "" } else { "s" }, p.display())); } } Err(e) => notify(Level::Error, format!("Couldn't open {}: {e}", p.display())) } } }
         let ids: Vec<u32> = self.imgs.keys().copied().collect(); for id in ids { self.tex(&ctx, id); }
@@ -658,6 +700,7 @@ impl Tab for Board {
         let f = self.flt();
         if let Some(id) = self.pic { let mut open = true; if let Some(t) = self.imgs.get(&id).and_then(|m| m.tex.clone()) { egui::Window::new("Picture").open(&mut open).collapsible(false).resizable(true).default_size(vec2(720.0, 520.0)).show(&ctx, |ui| { ui.add(egui::Image::new(&t).shrink_to_fit()); }); } else { open = false; } if !open { self.pic = None; } }
         self.settings_window(&ctx);
+        self.live_sync(&ctx);
         egui::Panel::top("board_tabs").frame(egui::Frame::new().fill(theme::INK0).inner_margin(egui::Margin { left: 10, right: 10, top: 6, bottom: 0 })).show(ui, |ui| self.tab_strip(ui, &mut acts));
         let bd = &self.doc.boards[self.active.min(nb - 1)]; let mut owners: Vec<String> = bd.columns.iter().flat_map(|c| c.cards.iter()).map(|c| c.who.trim().to_string()).filter(|w| !w.is_empty()).collect::<HashSet<_>>().into_iter().collect(); owners.sort();
         let can_split = self.open.len() > 1; let mut split_click = false; let view = self.view; let mut new_card = false; let mut more: Option<&'static str> = None;
@@ -680,7 +723,8 @@ impl Tab for Board {
             if theme::primary_button(ui, "plus", "New card", "A new card in the picked card's column, or the first column (N)").clicked() { new_card = true; }
             theme::more_menu(ui, "Board", |ui| { let mut item = |ui: &mut egui::Ui, t: &str, id: &'static str| { if ui.button(t).clicked() { more = Some(id); ui.close(); } };
                 item(ui, "Board settings…", "settings"); item(ui, "New board", "board"); item(ui, "Duplicate board", "dupboard");
-                ui.separator(); item(ui, "Export cards as CSV…", "csv"); item(ui, "Save this board as a file…", "exportboard"); item(ui, "Open boards from a file…", "import"); });
+                ui.separator(); item(ui, "Export cards as CSV…", "csv"); item(ui, "Save this board as a file…", "exportboard"); item(ui, "Open boards from a file…", "import");
+                ui.separator(); item(ui, "Keep this board in a live file…", "livesave"); item(ui, "Open a live board file…", "liveopen"); if !self.doc.boards[self.active.min(self.doc.boards.len() - 1)].link.is_empty() { item(ui, "Stop keeping this board in a file", "liveoff"); } });
             let r = theme::quiet_button(ui, "Display", "Swimlanes and what the cards show");
             egui::Popup::menu(&r).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| { ui.set_min_width(200.0);
                 if view == View::Board { theme::section(ui, "Swimlanes"); egui::ComboBox::from_id_salt("board_group").selected_text(GROUPS[self.group as usize % GROUPS.len()]).width(170.0).show_ui(ui, |ui| { for (k, g) in GROUPS.iter().enumerate() { ui.selectable_value(&mut self.group, k as u8, *g); } }); }
@@ -717,7 +761,7 @@ impl Tab for Board {
     }
     fn help(&self) -> &'static str { "Boards: each tab is a board in this file. + makes one, × closes the tab (Boards ▾ reopens it), double-click a tab for its settings (name, key, icon, colour, labels, columns)\nSplit shows two open boards side by side; drag cards between them. Ctrl+Tab goes to the next board\nDrag a card to another column, or up and down; drag a picked card to move every picked card\nClick a card to edit it on the right: type, status, priority, owner, start and due dates, estimate, parent (epic), cover, labels, description (Markdown), sub-tasks, checklist, links (blocks / blocked by), pictures, comments, activity\nCtrl+click picks more cards, Shift+click a run, Ctrl+A every card showing; then change them together on the right\nRight-click a card for status, priority, type, label, move to board, duplicate (Ctrl+D), copy key, archive, delete (Del)\nN new card, / filter, Esc clear the pick\nColumn ⋯ menu: state (done columns finish cards), colour, WIP limit, sort, fold, move, delete\nSwimlanes group the board by owner, priority, type, epic or label; dropping into a lane sets that value\nQuick filters: overdue, due soon, high+, blocked, hide done, owner, types\nList sorts by any heading; Calendar shows cards by due date (drop on a day to set it); Archive holds archived cards\nPictures: paste with Ctrl+V or Add… in the card; click one to view it, right-click to remove" }
     fn save_entries(&self, _cx: &mut TabCtx) -> Vec<(String, Vec<u8>)> {
-        if self.doc == Doc::default() { return vec![]; } let all: Vec<usize> = (0..self.doc.boards.len()).collect(); let mut v = self.board_entries(&all);
+        if self.doc == Doc::default() { return vec![]; } let all: Vec<usize> = (0..self.doc.boards.len()).collect(); let mut v = self.entries_of(&all, true);
         v.push(("view.json".into(), serde_json::to_vec(&Open { open: self.open.clone(), active: self.active, split: self.split }).unwrap_or_default())); v
     }
     fn load_entries(&mut self, e: &HashMap<String, Vec<u8>>, _cx: &mut TabCtx) {
@@ -736,8 +780,8 @@ impl Tab for Board {
         if self.picked.len() != 1 || !matches!(ext.as_str(), "png" | "jpg" | "jpeg" | "webp") { return false; }
         match std::fs::read(p).ok().and_then(|b| crate::project::decode_rgba(&b)) { Some((w, h, px)) => { self.add_image(w, h, px); true } None => false }
     }
-    fn commands(&self) -> Vec<(String, String)> { [("New card", "card"), ("New column", "column"), ("New board", "board"), ("Board settings", "settings"), ("Export cards as CSV", "csv"), ("Open boards from a file", "import"), ("Save this board as a file", "exportboard")].iter().map(|(l, i)| (l.to_string(), i.to_string())).collect() }
-    fn run_command(&mut self, id: &str) { if let Some(t) = ["card", "column", "board", "settings", "csv", "import", "exportboard"].iter().find(|t| **t == id) { self.todo.push(t); } }
+    fn commands(&self) -> Vec<(String, String)> { [("New card", "card"), ("New column", "column"), ("New board", "board"), ("Board settings", "settings"), ("Export cards as CSV", "csv"), ("Open boards from a file", "import"), ("Save this board as a file", "exportboard"), ("Keep this board in a live file", "livesave"), ("Open a live board file", "liveopen")].iter().map(|(l, i)| (l.to_string(), i.to_string())).collect() }
+    fn run_command(&mut self, id: &str) { if let Some(t) = ["card", "column", "board", "settings", "csv", "import", "exportboard", "livesave", "liveopen"].iter().find(|t| **t == id) { self.todo.push(t); } }
 }
 
 #[cfg(test)]

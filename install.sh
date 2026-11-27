@@ -7,6 +7,9 @@
 #   KILN_VERIFY_LINT=1 ./install.sh   also checks the installed engine against Godot's own GDScript tests (needs a Godot source checkout, KILN_GODOT_SRC)
 set -eo pipefail
 SRC="$(cd "$(dirname "$0")" && pwd)"
+# Builds run at the lowest priority and on half the cores, so a game running at the same time does not lag
+JOBS="${KILN_BUILD_JOBS:-$(( ($(nproc) + 1) / 2 ))}"
+LOW="nice -n 19 ionice -c3"
 source "$HOME/.cargo/env" 2>/dev/null || true
 SHARE="$HOME/.local/share/kiln-native"
 # Kiln keeps prefs.json, recent files, module files and crash-recovery autosaves in this folder too: only program files are replaced
@@ -15,7 +18,7 @@ if [ "$1" = "--split" ]; then
   # The split build: the engine as a shared library, and Fonts, Scribe, Present, Database, Board, Notes, Mind, Pixel and Cut as
   # module files loaded into the window. Only the modules on your wall are installed; the others download when you add them.
   # About 80 MB before any module, against 43 MB for the all-in-one program, because a shared engine keeps all of its code.
-  (cd "$SRC" && RUSTFLAGS="-C prefer-dynamic -C link-args=-Wl,-rpath,\$ORIGIN" cargo build --profile dyn --workspace --target-dir target/dyn 2>&1 | grep -E "^(error|warning)|Finished" | tail -3)
+  (cd "$SRC" && RUSTFLAGS="-C prefer-dynamic -C link-args=-Wl,-rpath,\$ORIGIN" $LOW cargo build -j $JOBS --profile dyn --workspace --target-dir target/dyn 2>&1 | grep -E "^(error|warning)|Finished" | tail -3)
   D="$SRC/target/dyn/dyn"
   install -m755 "$D/kiln-rs" "$SHARE/kiln"; install -m644 "$D/libkiln_rs.so" "$SHARE/"
   install -m644 "$(find "$(rustc --print sysroot)" -name 'libstd-*.so' | head -1)" "$SHARE/"
@@ -24,13 +27,13 @@ if [ "$1" = "--split" ]; then
   for m in $WALL; do [ -f "$D/libkiln_$m.so" ] && install -m644 "$D/libkiln_$m.so" "$SHARE/plugins/"; done
 elif [ "$1" = "--kiln" ]; then
   # Kiln edition: every creative module, no game engine (Engine tab shows "not built")
-  (cd "$SRC" && cargo build --release --no-default-features --features kiln 2>&1 | grep -E "^(error|warning)|Finished" | tail -3)
+  (cd "$SRC" && $LOW cargo build -j $JOBS --release --no-default-features --features kiln 2>&1 | grep -E "^(error|warning)|Finished" | tail -3)
   install -m755 "$SRC/target/release/kiln-rs" "$SHARE/kiln"
   rm -f "$SHARE"/libkiln_rs.so "$SHARE"/libstd-*.so
   rm -rf "$SHARE/engine"; SKIP_ENGINE=1
 else
   FEAT=""; [ "$1" = "--accessible" ] && FEAT="--features accesskit" # --studio is the same as the default
-  (cd "$SRC" && cargo build --release $FEAT 2>&1 | grep -E "^(error|warning)|Finished" | tail -3)
+  (cd "$SRC" && $LOW cargo build -j $JOBS --release $FEAT 2>&1 | grep -E "^(error|warning)|Finished" | tail -3)
   install -m755 "$SRC/target/release/kiln-rs" "$SHARE/kiln"
   rm -f "$SHARE"/libkiln_rs.so "$SHARE"/libstd-*.so
 fi

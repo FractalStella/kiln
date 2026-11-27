@@ -12,6 +12,10 @@ pub(super) struct RunOpts {
     pub break_on_errors: bool,
     pub no_debugger: bool,
     pub on_top: bool,
+    pub movie: bool,
+    pub movie_path: String,
+    pub movie_fps: u32,
+    pub movie_seconds: u32,
     pub instances: u8,
     pub args: String,
     pub tags: String,
@@ -74,6 +78,14 @@ impl Engine {
         crate::forge_ui::toggle(ui, &mut o.break_on_errors, "Break on errors", "Stop at script errors; off keeps the game running past them");
         crate::forge_ui::toggle(ui, &mut o.no_debugger, "Run without the debugger", "Scripts run about 10% faster. No live inspector, breakpoints, error pausing or profiler numbers (applies on the next Play)");
         crate::forge_ui::toggle(ui, &mut o.on_top, "Keep Kiln on top", "");
+        crate::forge_ui::toggle(ui, &mut o.movie, "Record a movie on the next Play", "Godot's Movie Maker: the game runs at a fixed frame rate and every frame is saved to a video file (.avi or .png frames). The game does not run in real time while recording.");
+        if o.movie {
+            if o.movie_fps == 0 { o.movie_fps = 30; }
+            if o.movie_path.is_empty() { o.movie_path = "movie.avi".into(); }
+            ui.horizontal(|ui| { ui.label("File"); ui.add(egui::TextEdit::singleline(&mut o.movie_path).desired_width(170.0).hint_text("movie.avi")); });
+            ui.horizontal(|ui| { ui.label("Frames per second"); ui.add(egui::DragValue::new(&mut o.movie_fps).range(10..=120)); });
+            ui.horizontal(|ui| { ui.label("Stop after (seconds, 0 = when I stop)"); ui.add(egui::DragValue::new(&mut o.movie_seconds).range(0..=3600)); });
+        }
         ui.separator();
         ui.menu_button("Run multiple instances", |ui| {
             for n in 0..=4u8 { if ui.selectable_label(o.instances == n, if n == 0 { "Just this one".to_string() } else { format!("{} extra", n) }).clicked() { o.instances = n; } }

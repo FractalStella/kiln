@@ -346,6 +346,7 @@ impl Engine {
                     crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Build profiles decide what goes into a release: which content tags to leave out, the censor mode, the languages and the tier. Pick or add a profile on the left.");
                     if embedded { self.budget_card(ui, &proj); }
                     let presets = crate::tabs::projects::core::godot_presets(&proj); let busy = hs.job.is_some(); let mut fire_idx: Option<usize> = None; let tags_all: Vec<String> = { let mut t: Vec<String> = hs.moments.iter().flat_map(|m| m["tags"].as_array().cloned().unwrap_or_default()).filter_map(|x| x.as_str().map(String::from)).collect(); t.sort(); t.dedup(); t };
+                    crate::forge_ui::slab(ui, "Build profiles", "What goes into each release, and where it is sent", "export", |ui| {
                     theme::row(ui, |ui| {
                         ui.vertical(|ui| { ui.set_width(170.0); for (i, p) in hs.fire.clone().iter().enumerate() { if ui.selectable_label(hs.fire_sel == i, p["name"].as_str().unwrap_or("profile")).clicked() { hs.fire_sel = i; } } if ui.button("+ Profile").clicked() { hs.fire.push(json!({"name": format!("profile{}", hs.fire.len() + 1), "preset": "", "exclude_tags": [], "censor": "none", "languages": ["en"], "tier": ""})); hs.fire_sel = hs.fire.len() - 1; hs.dirty = true; } });
                         ui.separator();
@@ -373,8 +374,9 @@ impl Engine {
                         }); }
                         if del && sel < hs.fire.len() { hs.fire.remove(sel); hs.dirty = true; }
                     });
-                    egui::CollapsingHeader::new("Web export: page, website, hosting").default_open(false).show(ui, |ui| { super::web::ui(ui, &mut self.xf.web, &proj, ctx); });
-                    ui.collapsing("Export presets", |ui| { if let Some((old, new)) = super::presets_ed::ui(ui, &proj) { for p in hs.fire.iter_mut() { if p["preset"].as_str() == Some(old.as_str()) { p["preset"] = json!(new); } } hs.dirty = true; } });
+                    });
+                    { let id = ui.id().with("fold_web"); let mut open: bool = ui.data_mut(|d| d.get_temp::<bool>(id)).unwrap_or(false); crate::forge_ui::slab_fold(ui, &mut open, "Web hosting", "Page, website and hosting files", "globe", |ui| { super::web::ui(ui, &mut self.xf.web, &proj, ctx); }); ui.data_mut(|d| d.insert_temp(id, open)); }
+                    { let id = ui.id().with("fold_presets"); let mut open: bool = ui.data_mut(|d| d.get_temp::<bool>(id)).unwrap_or(false); crate::forge_ui::slab_fold(ui, &mut open, "Export presets", "One for each platform you ship to", "export", |ui| { if let Some((old, new)) = super::presets_ed::ui(ui, &proj) { for p in hs.fire.iter_mut() { if p["preset"].as_str() == Some(old.as_str()) { p["preset"] = json!(new); } } hs.dirty = true; } }); ui.data_mut(|d| d.insert_temp(id, open)); }
                     if let Some(i) = fire_idx { self.save_hub_data(&proj, &hs); let (tx, rx) = mpsc::channel(); hs.job = Some(rx); hs.log.clear(); let profile = hs.fire[i].clone(); let moments = hs.moments.clone(); let proj2 = proj.clone(); let ctx2 = ctx.clone(); std::thread::spawn(move || { let log = |l: String| { let _ = tx.send(l); ctx2.request_repaint(); }; match fire_profile(&proj2, &profile, &moments, &log) { Ok(out) => log(format!("DONE {}", out.display())), Err(e) => log(format!("FAILED {e}")) } }); }
                     if hs.log.last().is_some_and(|l| l.starts_with("DONE") || l.starts_with("FAILED")) { hs.job = None; }
                     egui::ScrollArea::vertical().id_salt("hub_fire_log").max_height(160.0).stick_to_bottom(true).show(ui, |ui| { for l in &hs.log { ui.label(RichText::new(l).monospace().size(11.0).color(if l.starts_with("FAILED") { Color32::from_rgb(230, 100, 90) } else { theme::BONE2 })); } });
