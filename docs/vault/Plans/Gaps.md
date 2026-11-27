@@ -22,6 +22,12 @@ The user wants FULL coverage. Rule: whenever something is skipped, deferred, stu
 - [ ] The home page check still re-sends the whole project whenever one file changes (a changed file can change a dependent's problems)
 - [x] 2026-11-26 Unsafe member access no longer shown by default (Godot ignores it by default); level, ignore and directory rules come from the project
 
+## End-to-end suite status (2026-11-26, laptop)
+- [ ] `e2e_content_package_cast_moments_ledger` fails on the commit before the lint work as well (checked with the old installed engine): after installing the Content package the Cast station shows no "+ Character" button; needs a look at what the Content package install does now
+- [ ] `web::tests::e2e_web_export_makes_a_page_a_site_and_a_zip` needs Godot's Web export templates (`~/.local/share/godot/export_templates/4.7.stable/web_nothreads_*.zip`), which this laptop does not have
+- [ ] `e2e_one_undo_walks_back_through_scene_edits_scripts_and_files` (engine still "Starting…" when the test clicked) and `e2e_play_and_stop_many_times_leaves_no_engine_processes_behind` (2 child processes counted after the cycles) failed once in the long full run and passed alone twice in a row; they are timing-sensitive (engine start time, child processes not yet reaped)
+- 2026-11-26 last full run with the final engine: 127 passed, 4 failed (the four above); unit suite 830 passed
+
 ## Generated scripts and lint
 - [x] 2026-11-26 kiln_fx.gd lint warnings ("Node has no member") fixed in the generator, with a regression test on real class data
 - [ ] kiln_fx.gd files already written into projects (for example YfeUsriMciaE rigs Ichigoko and MonsterCock) keep the old script and its 8 warnings until the rig is exported or imported again; there is no automatic refresh
