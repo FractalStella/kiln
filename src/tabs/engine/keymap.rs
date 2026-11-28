@@ -135,6 +135,7 @@ impl Engine {
                     self.dlg = Some(Dlg::NewScene { dir: project, name: "new_scene".into(), root: if flat3d { 1 } else { 0 } });
                 }
             }
+            "close_scene" if self.center == 0 && dirty && self.xf.x.ep.prefs.confirm_discard => self.ops_cmd(scene_ops::Cmd::Close),
             "close_scene" if self.center == 0 => {
                 if let Some(index) = self.xf.tabs.iter().position(|tab| *tab == current) {
                     let closed: String = self.xf.tabs.remove(index);
@@ -156,9 +157,6 @@ impl Engine {
                 let count: usize = self.xf.tabs.len();
                 let at: usize = self.xf.tabs.iter().position(|tab| *tab == current).unwrap_or(0);
                 let next: usize = if id == "prev_tab" { (at + count - 1) % count } else { (at + 1) % count };
-                if dirty {
-                    self.call("save", json!([]), Rk::Saved(false));
-                }
                 acts.push(Act::OpenScene(self.xf.tabs[next].clone()));
             }
             "duplicate" if in_scene => {

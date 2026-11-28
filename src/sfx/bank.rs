@@ -58,7 +58,7 @@ impl Bank {
         self.reset(); let Some(m) = all.get("sounds.json").and_then(|b| crate::project::parse::<serde_json::Value>(b)) else { return };
         for s in m["sounds"].as_array().cloned().unwrap_or_default() {
             let (id, key, ext) = (s["id"].as_u64().unwrap_or(0) as u32, s["key"].as_str().unwrap_or("").to_string(), s["ext"].as_str().unwrap_or("wav").to_string());
-            let Some(b) = all.get(&format!("sounds/{key}.{ext}")) else { continue }; self.src.entry(key.clone()).or_insert_with(|| Arc::new(b.clone()));
+            let Some(b) = all.get(&format!("sounds/{key}.{ext}")) else { crate::project::note_damage(format!("sounds/{key}.{ext}")); continue }; self.src.entry(key.clone()).or_insert_with(|| Arc::new(b.clone()));
             let st = |k: &str| s[k].as_str().unwrap_or("").to_string();
             self.sounds.push(Sound { id, name: s["name"].as_str().unwrap_or("sound").into(), ext, key, edit: serde_json::from_value(s["edit"].clone()).unwrap_or_default(), folder: st("folder"),
                 tags: s["tags"].as_array().map(|a| a.iter().filter_map(|t| t.as_str().map(String::from)).collect()).unwrap_or_default(), origin: st("origin"), note: st("note"), star: s["star"].as_bool().unwrap_or(false) }); }

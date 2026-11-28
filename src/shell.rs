@@ -135,6 +135,7 @@ pub struct Shell {
     inst_tabs: HashMap<&'static str, Vec<usize>>, inst_free: Vec<&'static Module>,
     sundo: HashMap<usize, ShellUndo>,
     saving_work: Option<(Act, Instant)>,
+    unsavable: Vec<String>,
     dlg: Option<(Dlg, std::sync::mpsc::Receiver<Option<PathBuf>>)>, recover: Vec<PathBuf>, unsaved: Option<Act>, allow_close: bool, toasts: Vec<Toast>, last_focus: Option<egui::Id>, focus_by_key: bool, last_shown: Option<usize>,
     script: Option<Script>, input_frame: u64, shot_frame: u64, ready: bool,
 }
@@ -171,7 +172,7 @@ impl Shell {
         let (session, recover) = match data_dir.as_deref() { Some(d) => Session::start(d), None => (None, vec![]) };
         let mut s = Self { gpu, rs, tabs, cur, shared: Shared::default(), project_path: None, module: None, docs: HashMap::new(), home: home::Home::default(), open: vec![], touched: false, content_rect: None, thumb_at: u64::MAX, thumb_last: Instant::now(), fetching: HashMap::new(), fetch_tried: false, auto_shot: auto_shot.map(|p| (p, 0)), scenario_done: false, last: Instant::now(), frame: 0, asset_sig: HashMap::new(), asset_rev: HashMap::new(),
             prefs_saved: { crate::unity::set_engine(prefs.engine); if prefs.ui_scale > 0.1 { cc.egui_ctx.set_zoom_factor(prefs.ui_scale); } prefs.clone() }, prefs, prefs_at: Instant::now(), prefs_warned: false, help: false, autosave_at: Instant::now(), autosave_job: None, baseline: None, baseline_frame: 0, tab_fp: vec![0; n_tabs()],
-            saving_work: None, dirty_shown: false, dirty_at: Instant::now(), title: String::new(), recover, unsaved: None, allow_close: false, toasts: vec![], last_focus: None, focus_by_key: false, last_shown: None,
+            saving_work: None, unsavable: vec![], dirty_shown: false, dirty_at: Instant::now(), title: String::new(), recover, unsaved: None, allow_close: false, toasts: vec![], last_focus: None, focus_by_key: false, last_shown: None,
             show_prefs: false, about: None, palette: None, script, input_frame: 0, shot_frame, ready: false, data_dir, session, dlg: None, crashed: None, popped: vec![], quiet_save: false, live_mtime: None, live_poll: Instant::now(), inst_tabs: HashMap::new(), inst_free: vec![], sundo: HashMap::new() };
         crate::tabs::fd::init(&cc.egui_ctx); crate::update::cleanup(); if s.data_dir.is_some() && !crate::update::is_dev_build() { crate::update::check(&cc.egui_ctx); }
         s.open = s.prefs.open_tabs.iter().filter_map(|t| suite::module(t)).filter(|m| suite::built(m.id)).collect();
@@ -310,9 +311,10 @@ impl Shell {
 
     fn collect_entries(&mut self) -> (Vec<(String, Vec<u8>)>, PendingPng) { let scope = self.scope(); self.collect_for(&scope) }
     fn collect_for(&mut self, scope: &[usize]) -> (Vec<(String, Vec<u8>)>, PendingPng) {
+        self.unsavable.clear();
         let mut entries: Vec<(String, Vec<u8>)> = vec![];
         for &i in scope { let mut cx = cx!(self, 0.0); let id = self.tabs[i].id(); let tab = &mut self.tabs[i];
-            match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| tab.save_entries(&mut cx))) { Ok(list) => for (n, b) in list { entries.push((format!("{id}/{n}"), b)); }, Err(_) => notify(Level::Error, format!("{} could not be saved (internal error) - the other workspaces were", tab.title())) } }
+            match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| tab.save_entries(&mut cx))) { Ok(list) => for (n, b) in list { entries.push((format!("{id}/{n}"), b)); }, Err(_) => self.unsavable.push(tab.title().to_string()) } }
         let meta: Vec<serde_json::Value> = self.shared.textures.iter().map(|t| serde_json::json!({"id": t.id, "name": t.name, "w": t.w, "h": t.h})).collect();
         entries.push(("shared.json".into(), serde_json::to_vec(&serde_json::json!({"textures": meta, "next_id": self.shared.next_id})).unwrap_or_default()));
         entries.extend(crate::sfx::bank().save_entries());
@@ -351,7 +353,7 @@ impl Shell {
         if force { self.poll_autosave(true); }
         if self.autosave_job.is_some() || (!force && self.dirty_modules().is_empty()) { return; }
         let all: Vec<usize> = (0..self.tabs.len()).filter(|i| !self.tabs[*i].placeholder()).collect();
-        let (mut entries, texs) = self.collect_for(&all); let (tx, rx) = mpsc::channel();
+        let (mut entries, texs) = self.collect_for(&all); if !self.unsavable.is_empty() { notify(Level::Error, format!("Autosave skipped: {} hit an internal error. The last autosave is kept", self.unsavable.join(", "))); return; } let (tx, rx) = mpsc::channel();
         let handle = std::thread::Builder::new().name("kiln-autosave".into()).spawn(move || { entries.extend(encode_shared(texs)); let _ = tx.send(project::write_zip(&path, &entries).map_err(|e| e.to_string())); }).ok();
         if handle.is_none() { notify(Level::Error, "Autosave failed: could not start the worker thread"); return; }
         self.autosave_job = Some(AutosaveJob { rx, handle });
@@ -455,6 +457,7 @@ impl Shell {
     }
     fn save_to(&mut self, path: PathBuf) -> bool {
         let t = Instant::now(); let (mut entries, texs) = self.collect_entries(); entries.extend(encode_shared(texs));
+        if !self.unsavable.is_empty() { notify(Level::Error, format!("Not saved: {} hit an internal error. The file on disk was left as it was", self.unsavable.join(", "))); return false; }
         entries.push(("kiln.json".into(), serde_json::to_vec(&serde_json::json!({"version": crate::update::VERSION})).unwrap_or_default()));
         project::keep_backup(&path);
         match project::write_zip(&path, &entries) {
@@ -985,6 +988,7 @@ impl Shell {
         if self.session.is_some() && (self.baseline.is_some() || !self.popped.is_empty()) && self.autosave_at.elapsed() >= AUTOSAVE_EVERY { self.autosave(); self.autosave_at = Instant::now(); }
     }
     fn popped_windows(&mut self, ctx: &egui::Context, dt: f32) {
+        #[cfg(test)] if crate::dev_env("KILN_MONKEY_NO_WINDOWS").is_ok() { self.popped.clear(); }
         let list: Vec<(&'static Module, [f32; 2])> = self.popped.iter().map(|p| (p.m, p.size)).collect();
         for (m, size) in list {
             let b = egui::ViewportBuilder::default().with_title(format!("{} \u{2014} Kiln", m.title)).with_inner_size(size).with_min_inner_size([480.0, 320.0]);
@@ -1137,14 +1141,14 @@ mod audit {
     #[test] #[ignore] fn monkey() {
         let frames: u64 = crate::dev_env("KILN_MONKEY_FRAMES").ok().and_then(|v| v.parse().ok()).unwrap_or(1500); let seed0: u64 = crate::dev_env("KILN_MONKEY_SEED").ok().and_then(|v| v.parse().ok()).unwrap_or(1); let only = crate::dev_env("KILN_SHOT_TABS").ok();
         let (ctx, rs, mut app, mut frame) = setup(); let mut seen = std::collections::HashSet::new(); let mut total = 0; let sizes = [(1600.0f32, 900.0f32), (1280.0, 720.0), (800.0, 500.0), (320.0, 240.0)];
-        for t in 0..app.tabs.len() { let id = app.tabs[t].id(); if only.as_ref().is_some_and(|o| !o.split(',').any(|x| x == id)) { continue; } println!("MONKEY {id}"); app.cur = t;
+        let mut when = 100.0f64; for t in 0..app.tabs.len() { let id = app.tabs[t].id(); if only.as_ref().is_some_and(|o| !o.split(',').any(|x| x == id)) { continue; } println!("MONKEY {id}"); app.cur = t;
             { let g = app.gpu.clone(); let mut cx = TabCtx { gpu: &g, rs: &rs, shared: &mut app.shared, dt: 0.016 }; let tb = &mut app.tabs[t]; let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| tb.test_scenario(&mut cx))); }
             if id == "rig2d" {
                 let dir = std::env::temp_dir().join(format!("kiln_monkey_{}", std::process::id())); let _ = std::fs::create_dir_all(&dir);
                 let mut idle = |app: &mut Shell, n: usize| { for k in 0..n { let input = egui::RawInput { screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1600.0, 900.0))), time: Some(k as f64 * 0.03), ..Default::default() }; let _ = crate::theme::run_headless(&ctx, input, |ui| app.ui(ui, &mut frame)); std::thread::sleep(std::time::Duration::from_millis(5)); } };
                 for n in 0..3u8 { let p = dir.join(format!("layer{n}.png")); let px: Vec<u8> = (0..128 * 128).flat_map(|i: u32| [(i % 251) as u8, n * 90, 120, if (i % 128) > 20 && (i / 128) > 20 { 255 } else { 0 }]).collect(); image::save_buffer(&p, &px, 128, 128, image::ExtendedColorType::Rgba8).unwrap(); app.open_path(p); idle(&mut app, 80); }
                 let _ = std::fs::remove_dir_all(&dir); println!("rig open: {}", app.tabs[t].ready()); }
-            let mut rng = Rng(seed0.wrapping_mul(0x9E3779B97F4A7C15) ^ (t as u64 + 1)); let (mut pos, mut down) = (egui::pos2(800.0, 450.0), false); let mut when = 0.0f64; let mut queue: std::collections::VecDeque<Vec<egui::Event>> = Default::default(); let mut last = String::new();
+            let mut rng = Rng(seed0.wrapping_mul(0x9E3779B97F4A7C15) ^ (t as u64 + 1)); let (mut pos, mut down) = (egui::pos2(800.0, 450.0), false); let mut queue: std::collections::VecDeque<Vec<egui::Event>> = Default::default(); let mut last = String::new();
             for f in 0..frames { let size = sizes[((f / 400) % 4) as usize]; let mut ev = vec![]; let mods = egui::Modifiers { shift: rng.r(6) == 0, ctrl: rng.r(8) == 0, command: false, alt: rng.r(12) == 0, mac_cmd: false };
                 if let Some(q) = queue.pop_front() { ev = q; } else { match rng.r(16) {
                     12..=15 => { let rects: Vec<(egui::Rect, egui::Id)> = ctx.viewport(|v| v.prev_pass.widgets.layers().flat_map(|(_, w)| w.iter()).filter(|w| w.sense.senses_click() || w.sense.senses_drag()).map(|w| (w.interact_rect, w.id)).collect()); if !rects.is_empty() { let (r, wid) = rects[rng.r(rects.len() as u64) as usize]; last = ctx.viewport(|v| v.prev_pass.widgets.info(wid).map(|i| format!("{:?}", i.label))).unwrap_or_default(); pos = r.center(); let button = if rng.r(9) == 0 { egui::PointerButton::Secondary } else { egui::PointerButton::Primary }; ev.push(egui::Event::PointerMoved(pos)); ev.push(egui::Event::PointerButton { pos, button, pressed: true, modifiers: mods }); if rng.r(3) == 0 { let to = pos + egui::vec2(rng.f(200.0) - 100.0, rng.f(200.0) - 100.0); queue.push_back(vec![egui::Event::PointerMoved(pos + (to - pos) * 0.5)]); queue.push_back(vec![egui::Event::PointerMoved(to)]); queue.push_back(vec![egui::Event::PointerButton { pos: to, button, pressed: false, modifiers: mods }]); pos = to; } else { queue.push_back(vec![egui::Event::PointerButton { pos, button, pressed: false, modifiers: mods }]); } down = false; } }

@@ -83,6 +83,7 @@ mod settings;
 mod docking;
 mod menubar;
 mod scene_ops;
+mod recovery;
 mod project_menu;
 mod run_debug;
 mod editor_prefs;
@@ -146,7 +147,7 @@ pub struct Engine {
     expanded: HashSet<String>, rename: Option<String>, classes: Vec<(String, i64)>, resclasses: HashMap<String, Vec<String>>, dlg: Option<Dlg>, insp_tab: InspTab, prop_filter: String,
     cam2: [f32; 3], cam3: [f32; 6], view_drag: Option<view::Drag>, buttons: i32, last_pos: Option<(f32, f32)>,
     files: Vec<(PathBuf, usize, bool)>, files_at: Instant, collapsed: HashSet<PathBuf>, file_sel: Option<PathBuf>,
-    open_files: Vec<OpenFile>, center: usize, bottom: Bottom, show_bottom: bool, pending_play: Option<Option<String>>, play_import: Option<(mpsc::Receiver<Result<(), String>>, Option<String>)>, just_imported: bool, play_from: Option<forge::Station>, was_playing: bool, game_host: Option<Host>,
+    open_files: Vec<OpenFile>, center: usize, bottom: Bottom, show_bottom: bool, pending_play: Option<Option<String>>, play_import: Option<(mpsc::Receiver<Result<(Vec<String>, std::time::SystemTime), String>>, Option<String>)>, recovery_seen: String, recovery_at: Instant, recovery_offer: Option<String>, just_imported: bool, play_from: Option<forge::Station>, was_playing: bool, game_host: Option<Host>,
     anims: Value, anim_cur: String, anim_time: f32, anim_play: bool, anim_sent: Instant, anim_for: String, anim_prop: String, anim_new: String, anim_target: String,
     emb: Vec<embed::Embedded>, emb_host: Option<embed::EmbedHost>, save_embedded_next: Option<usize>, hub: Option<hub::HubState>, pending_locate: Option<(String, i64)>, requested: HashSet<String>, remote_ids: std::collections::HashMap<String, u64>, bp_cond: std::collections::HashMap<(String, i64), String>, bp_edit: Option<(String, i64, String)>, db: eide::Db, project_classes: Vec<String>, exec: Option<(PathBuf, u32)>, pending_sel: Option<(usize, usize)>, comp_accept: bool, editor_action: Option<EditorAct>, project_diags: Vec<(PathBuf, Diag)>, project_lint_pending: usize, project_lint_notify: bool, git_msg: String, git_changes: Vec<(char, String)>, git_rows: Vec<panels_git::Row>, git_at: Instant, dbg_connected: bool, dbg: Option<dbg::Dbg>, paused: Option<Pause>, breakpoints: HashMap<PathBuf, std::collections::BTreeSet<u32>>, dbg_synced: bool, boot: bool, playing: bool, remote: Value, remote_sel: String, remote_props: Vec<(String, String)>, remote_at: Instant, connect_form: (String, String, String),
 }
@@ -182,7 +183,7 @@ fn make() -> Engine {
         pending: vec![], scene: None, sel: String::new(), props: vec![], props_for: (String::new(), vec![]), props_cls: String::new(), sub: vec![], info: Value::Null, info_inflight: false, need_refresh: false, groups: Value::Null,
         expanded: HashSet::new(), rename: None, classes: vec![], resclasses: HashMap::new(), dlg: None, insp_tab: InspTab::Props, prop_filter: String::new(),
         cam2: [1.0, 0.0, 0.0], cam3: [0.6, 0.5, 8.0, 0.0, 0.0, 0.0], view_drag: None, buttons: 0, last_pos: None,
-        files: vec![], files_at: now - Duration::from_secs(60), collapsed: HashSet::new(), file_sel: None, open_files: vec![], pending_play: None, play_import: None, just_imported: false, play_from: None, was_playing: false, game_host: None, center: 0, bottom: Bottom::Library, show_bottom: true,
+        files: vec![], files_at: now - Duration::from_secs(60), collapsed: HashSet::new(), file_sel: None, open_files: vec![], pending_play: None, play_import: None, just_imported: false, recovery_seen: String::new(), recovery_at: now, recovery_offer: None, play_from: None, was_playing: false, game_host: None, center: 0, bottom: Bottom::Library, show_bottom: true,
         anims: Value::Null, anim_cur: String::new(), anim_time: 0.0, anim_play: false, anim_sent: now, anim_for: String::new(), anim_prop: "position".into(), anim_new: String::new(), anim_target: String::new(), emb: vec![], emb_host: None, save_embedded_next: None,
         hub: None, pending_locate: None, requested: HashSet::new(), remote_ids: std::collections::HashMap::new(), bp_cond: std::collections::HashMap::new(), bp_edit: None, db: eide::Db::new(), project_classes: vec![], exec: None, pending_sel: None, comp_accept: false, editor_action: None, project_diags: vec![], project_lint_pending: 0, project_lint_notify: false, git_msg: String::new(), git_changes: vec![], git_rows: vec![], git_at: now - Duration::from_secs(60), dbg_connected: false, dbg: None, paused: None, breakpoints: HashMap::new(), dbg_synced: false, boot: booting, playing: false, remote: Value::Null, remote_sel: ".".into(), remote_props: vec![], remote_at: now, connect_form: (String::new(), String::new(), String::new()) }
 }
@@ -334,13 +335,16 @@ impl Engine {
         let t_play = Instant::now(); let trace = std::env::var("KILN_TRACE_PLAY").is_ok();
         if !self.compile_all() { self.fix_errors_first(); return; }
         if trace { eprintln!("PLAYTRACE compile {:?}", t_play.elapsed()); }
-        if !self.check_scripts() { self.fix_errors_first(); return; }
         if trace { eprintln!("PLAYTRACE check {:?}", t_play.elapsed()); }
         if inproc() && self.xf.x.game.host_used && self.host.is_some() { self.pending_play = Some(path); self.xf.x.game.host_used = false; notify(Level::Info, "Starting a fresh engine so the game runs like a new Godot launch…"); self.crash = Crash::default(); self.stop(); return; }
         self.xf.x.game.host_used = true;
         for i in 0..self.open_files.len() { if self.open_files[i].text != self.open_files[i].saved { let mut f = self.open_files.remove(i); self.save_open_file(&mut f); self.open_files.insert(i, f); } }
         let Some(p) = path.or_else(|| self.main_scene()) else { self.xf.x.main_prompt = true; return };
-        if let (Some(bin), Some(project)) = (self.bin.clone(), self.project()) { if !just_imported && host::needs_import(&project) { notify(Level::Info, "Importing new pictures, sounds and models. The game starts when that is done"); self.status = "Importing before Play…".into(); let (tx, rx) = mpsc::channel(); let c = crate::tabs::fd::ctx(); std::thread::spawn(move || { let _ = tx.send(host::import_project(&bin, &project, true)); if let Some(c) = c { c.request_repaint(); } }); self.play_import = Some((rx, Some(p.clone()))); return; } }
+        if !just_imported { self.save_changed_scripts(); if let (Some(bin), Some(project)) = (self.bin.clone(), self.project()) { let import = host::needs_import(&project); let scripts = self.scripts_to_check(); if import || !scripts.is_empty() {
+            if import { notify(Level::Info, "Importing new pictures, sounds and models. The game starts when that is done"); }
+            self.status = "Getting ready to play…".into(); let (tx, rx) = mpsc::channel(); let c = crate::tabs::fd::ctx(); let started = std::time::SystemTime::now();
+            std::thread::spawn(move || { let imported = if import { host::import_project(&bin, &project, true) } else { Ok(()) }; let _ = tx.send(imported.map(|()| (ide_ui::check_script_files(&bin, &project, &scripts), started))); if let Some(c) = c { c.request_repaint(); } });
+            self.play_import = Some((rx, Some(p.clone()))); return; } } }
         if trace { eprintln!("PLAYTRACE import {:?}", t_play.elapsed()); }
         if self.xf.x.ep.prefs.clear_output_on_play { if let Some(h) = &self.host { if let Ok(mut log) = h.log.lock() { log.clear(); } } }
         self.show_output_on_play();
@@ -520,7 +524,7 @@ impl Engine {
             Rk::LinkInfo => { self.xf.x.anim.link_info = v; }
             Rk::Groups => { let methods = self.groups["methods"].clone(); self.groups = v; self.groups["methods"] = methods; }
             Rk::Methods => self.groups["methods"] = v["methods"].clone(),
-            Rk::Saved(then_play) => if v["ok"] == Value::Bool(true) { self.xf.x.self_write_at = Instant::now(); notify(Level::Success, "Scene saved"); if then_play || (self.playing && run_debug::opts().sync_scene && self.game_host.is_none()) { let p = self.scene.as_ref().map(|s| s.path.clone()); self.play(p); } },
+            Rk::Saved(then_play) => if v["ok"] == Value::Bool(true) { self.xf.x.self_write_at = Instant::now(); notify(Level::Success, "Scene saved"); self.forget_recovery(); if then_play || (self.playing && run_debug::opts().sync_scene && self.game_host.is_none()) { let p = self.scene.as_ref().map(|s| s.path.clone()); self.play(p); } },
             Rk::Play => if v["ok"] == Value::Bool(true) { if let Some(project) = self.project() { let marker = home::started_marker(&project, "played"); if !marker.exists() { let _ = std::fs::create_dir_all(project.join("kiln")); let _ = std::fs::write(marker, ""); } } self.game_release_all(); self.xf.x.game.focused_once = false; self.xf.x.game.last_pos = None; self.playing = true; self.remote_at = Instant::now() - Duration::from_secs(5); } else { let why: String = v["err"].as_str().unwrap_or("The game could not start").to_string(); self.status = why.clone(); self.bottom = Bottom::Output; notify(Level::Error, why); },
             Rk::Picked => { let p = v["path"].as_str().unwrap_or("").to_string(); if !p.is_empty() { let mut cur = p.clone(); loop { if let Some(i) = cur.rfind('/') { cur.truncate(i); self.expanded.insert(cur.clone()); } else { break; } } self.expanded.insert(".".into()); self.select(p); } else { self.select(".".into()); } }
             Rk::Focus => { if let Some(c) = v["cam3"].as_object() { for (i, key) in ["yaw", "pitch", "dist", "tx", "ty", "tz"].iter().enumerate() { if let Some(x) = c.get(*key).and_then(|x| x.as_f64()) { self.cam3[i] = x as f32; } } } if let Some(c) = v["cam2"].as_object() { for (i, key) in ["zoom", "ox", "oy"].iter().enumerate() { if let Some(x) = c.get(*key).and_then(|x| x.as_f64()) { self.cam2[i] = x as f32; } } } }
@@ -636,7 +640,8 @@ impl Engine {
         self.visual_shader_window(&ctx);
         self.asset_library_window(&ctx);
         if let Some(pr) = self.project() { let id = egui::Id::new(("version_checked", pr.clone())); if !ctx.data(|d| d.get_temp::<bool>(id).unwrap_or(false)) { ctx.data_mut(|d| d.insert_temp(id, true)); if let Some(msg) = pcfg::version_warning(&pr) { notify(Level::Warn, msg); } if host::asked_renderer(&pr) == "gl_compatibility" { notify(Level::Info, "This game uses the Compatibility renderer. Kiln draws it with the Mobile renderer, so check the look in an exported build too."); } } }
-        if let Some((rx, path)) = &self.play_import { match rx.try_recv() { Ok(Ok(())) => { let path = path.clone(); self.play_import = None; self.just_imported = true; self.status = "Running".into(); self.play(path); } Ok(Err(e)) => { self.play_import = None; self.status = "Running".into(); notify(Level::Error, e); } Err(mpsc::TryRecvError::Empty) => ctx.request_repaint_after(Duration::from_millis(200)), Err(mpsc::TryRecvError::Disconnected) => { self.play_import = None; notify(Level::Error, "The import stopped before it finished"); } } }
+        if let Some((rx, path)) = &self.play_import { match rx.try_recv() { Ok(Ok((errors, started))) => { let path = path.clone(); self.play_import = None; self.status = "Running".into(); if errors.is_empty() { self.xf.x.scripts_checked = started; self.just_imported = true; self.play(path); } else { self.report_script_errors(errors); self.fix_errors_first(); } } Ok(Err(e)) => { self.play_import = None; self.status = "Running".into(); notify(Level::Error, e); } Err(mpsc::TryRecvError::Empty) => ctx.request_repaint_after(Duration::from_millis(200)), Err(mpsc::TryRecvError::Disconnected) => { self.play_import = None; notify(Level::Error, "Getting ready to play stopped before it finished"); } } }
+        self.recovery_tick(&ctx);
         if self.pending_play.is_some() && self.host.as_ref().is_some_and(|h| h.is_ready()) && self.scene.is_some() { if let Some(p) = self.pending_play.take() { self.play(p); } }
         if self.was_playing && !self.playing && self.pending_play.is_none() { if let Some(from) = self.play_from.take() { if self.xf.station == forge::Station::Anvil { self.xf.station = from; } } }
         self.was_playing = self.playing;

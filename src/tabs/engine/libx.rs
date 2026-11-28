@@ -148,13 +148,13 @@ impl Engine {
     pub(super) fn library_history_buttons(&mut self, ui: &mut egui::Ui, project: &Path) {
         let can_back: bool = !self.xf.x.lib.back.is_empty();
         let can_forward: bool = !self.xf.x.lib.forward.is_empty();
-        if ui.add_enabled(can_back, egui::Button::new("‹").small()).on_hover_text("Back to the folder before").clicked() {
+        if ui.add_enabled(can_back, egui::Button::new("‹").min_size(egui::vec2(30.0, 22.0))).on_hover_text("Back to the folder before").clicked() {
             if let Some(dir) = self.xf.x.lib.back.pop() {
                 let here: String = std::mem::replace(&mut self.xf.x.lib_dir, dir);
                 self.xf.x.lib.forward.push(here);
             }
         }
-        if ui.add_enabled(can_forward, egui::Button::new("›").small()).on_hover_text("Forward again").clicked() {
+        if ui.add_enabled(can_forward, egui::Button::new("›").min_size(egui::vec2(30.0, 22.0))).on_hover_text("Forward again").clicked() {
             if let Some(dir) = self.xf.x.lib.forward.pop() {
                 let here: String = std::mem::replace(&mut self.xf.x.lib_dir, dir);
                 self.xf.x.lib.back.push(here);

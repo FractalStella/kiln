@@ -32,6 +32,24 @@ pub(super) fn highlight(text: &str, style: Style, plain: bool, font: FontId) -> 
 
 fn zig(p: &egui::Painter, a: egui::Pos2, b: egui::Pos2, c: Color32) { let mut pts = vec![]; let mut x = a.x; let mut up = false; while x < b.x { pts.push(pos2(x, a.y + if up { 0.0 } else { 2.0 })); x += 2.0; up = !up; } pts.push(pos2(b.x, a.y)); if pts.len() > 1 { p.add(egui::Shape::line(pts, Stroke::new(1.0, c))); } }
 
+pub(super) fn check_script_files(bin: &Path, root: &Path, files: &[PathBuf]) -> Vec<String> {
+    let mut lines: Vec<String> = vec![];
+    for batch in files.chunks(8) {
+        let outputs: Vec<String> = std::thread::scope(|scope| {
+            let jobs: Vec<_> = batch.iter().map(|file| scope.spawn(move || {
+                let rel = format!("res://{}", file.strip_prefix(root).unwrap_or(file).to_string_lossy().replace('\\', "/"));
+                std::process::Command::new(bin).args(["--headless", "--path"]).arg(root).args(["--check-only", "--script", &rel]).output().map(|out| String::from_utf8_lossy(&out.stdout).to_string() + &String::from_utf8_lossy(&out.stderr)).unwrap_or_default()
+            })).collect();
+            jobs.into_iter().map(|j| j.join().unwrap_or_default()).collect()
+        });
+        for text in outputs {
+            let mut keep = false;
+            for l in text.lines() { if (l.starts_with("SCRIPT ERROR") && ["Expected", "Unexpected", "Unterminated", "Mixed use of tabs", "ndent", "Missing", "Unknown character", "Invalid"].iter().any(|k| l.contains(k)) && !l.contains("not declared")) { keep = true; lines.push(l.to_string()); } else if keep && l.trim_start().starts_with("at:") { lines.push(l.to_string()); keep = false; } else { keep = false; } }
+        }
+    }
+    lines
+}
+
 fn keep_outside_copy(project: Option<&Path>, target: &Path, last_saved: &str, next: &str) -> std::io::Result<Option<PathBuf>> {
     let Ok(disk) = std::fs::read_to_string(target) else { return Ok(None) };
     if disk == last_saved || disk == next { return Ok(None); }
@@ -93,31 +111,19 @@ impl Engine {
         for i in 0..self.open_files.len() { if self.open_files[i].text != self.open_files[i].saved { let mut f = self.open_files.remove(i); self.save_open_file(&mut f); self.open_files.insert(i, f); } }
     }
 
-    pub(super) fn check_scripts(&mut self) -> bool {
-        let (Some(root), Some(bin)) = (self.project(), self.bin.clone()) else { return true };
-        self.save_changed_scripts();
+    pub(super) fn scripts_to_check(&self) -> Vec<PathBuf> {
+        let Some(root) = self.project() else { return vec![] };
         let since: std::time::SystemTime = self.xf.x.scripts_checked;
         fn walk(d: &Path, out: &mut Vec<PathBuf>) { for e in std::fs::read_dir(d).into_iter().flatten().flatten() { let p = e.path(); if p.file_name().is_some_and(|n| n.to_string_lossy().starts_with('.')) { continue; } if p.is_dir() { walk(&p, out); } else if p.extension().is_some_and(|x| x == "gd") { out.push(p); } } }
         let mut files = vec![]; walk(&root, &mut files);
         files.retain(|p| std::fs::metadata(p).and_then(|m| m.modified()).is_ok_and(|t| t > since));
-        files.truncate(12);
-        let mut lines: Vec<String> = vec![];
-        let outputs: Vec<String> = std::thread::scope(|scope| {
-            let jobs: Vec<_> = files.iter().map(|file| { let (bin, root) = (&bin, &root); scope.spawn(move || {
-                let rel = format!("res://{}", file.strip_prefix(root).unwrap_or(file).to_string_lossy().replace('\\', "/"));
-                std::process::Command::new(bin).args(["--headless", "--path"]).arg(root).args(["--check-only", "--script", &rel]).output().map(|out| String::from_utf8_lossy(&out.stdout).to_string() + &String::from_utf8_lossy(&out.stderr)).unwrap_or_default()
-            }) }).collect();
-            jobs.into_iter().map(|j| j.join().unwrap_or_default()).collect()
-        });
-        for text in outputs {
-            let mut keep = false;
-            for l in text.lines() { if (l.starts_with("SCRIPT ERROR") && ["Expected", "Unexpected", "Unterminated", "Mixed use of tabs", "ndent", "Missing", "Unknown character", "Invalid"].iter().any(|k| l.contains(k)) && !l.contains("not declared")) { keep = true; lines.push(l.to_string()); } else if keep && l.trim_start().starts_with("at:") { lines.push(l.to_string()); keep = false; } else { keep = false; } }
-        }
-        if lines.is_empty() { self.xf.x.scripts_checked = std::time::SystemTime::now(); return true; }
+        files
+    }
+
+    pub(super) fn report_script_errors(&mut self, lines: Vec<String>) {
         if let Some(h) = &self.host { if let Ok(mut log) = h.log.lock() { log.extend(lines.iter().cloned()); } }
         notify(Level::Error, lines.first().cloned().unwrap_or_else(|| "A script has an error".into()));
         self.bottom = Bottom::Output; self.show_bottom = true;
-        false
     }
 
     pub(super) fn compile_all(&mut self) -> bool {

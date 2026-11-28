@@ -19,3 +19,4 @@ Goal: Kiln = free, closed-source, general-purpose game engine (Godot 4.7 inside,
 ## History
 Full older Now notes (2026-11-23 to 2026-11-27: engine branch R1-R9, direction change, overnight, lint parity): `Log/NowArchive-2026-11.md`. Per-change log: `Log/2026-11.md`.
 - 2026-11-28: lost-work and Play fixes are installed, not released; owner QA needed (see Plans/Gaps.md, Solidness pass).
+- 2026-11-28: 0.26.1 released (full audit; Linux and Windows, Windows built by hand while GitHub Actions budget is out).

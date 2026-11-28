@@ -246,8 +246,8 @@ impl Engine {
     fn ops_confirm(&mut self, kind: Ck, _acts: &mut Vec<Act>) {
         match kind {
             Ck::Delete(p) => { self.call("delete", json!([p]), Rk::Mut); self.sel = ".".into(); self.need_refresh = true; }
-            Ck::Close => self.close_scene(),
-            Ck::Reload => self.reload_scene(),
+            Ck::Close => { self.forget_recovery(); self.close_scene() }
+            Ck::Reload => { self.forget_recovery(); self.reload_scene() }
         }
     }
 

@@ -134,6 +134,8 @@ impl Tab for Database {
             egui::Frame::new().fill(theme::INK2).corner_radius(5.0).inner_margin(egui::Margin::symmetric(8, 4)).show(ui, |ui| { ui.label(egui::RichText::new(format!("{}{}", col_name(c), r + 1)).monospace().color(theme::BONE)); });
             let focus = std::mem::take(&mut self.focus); let filter = &mut self.filter; let todo = &mut self.todo; let sel = &mut self.sel; let next_focus = &mut self.focus;
             let s = &mut self.book.sheets[self.sheet];
+            let (Some(last_row), Some(last_col)) = (s.rows.len().checked_sub(1), s.cols.len().checked_sub(1)) else { return };
+            let (r, c, nr) = (r.min(last_row), c.min(last_col), last_row + 1);
             ui.add(egui::TextEdit::singleline(&mut s.cols[c]).hint_text(format!("Column {} name", col_name(c))).desired_width(130.0)).on_hover_text("Name of the selected column (the header)");
             ui.label(egui::RichText::new("fx").italics().color(theme::BONE3));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {

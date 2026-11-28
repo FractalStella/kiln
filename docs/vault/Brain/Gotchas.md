@@ -101,3 +101,5 @@ Windows engine (2026-11-27): shared host code lives in `engine-patch/kiln/` and 
 - egui 0.37 panics in debug when a test drops a FullOutput with texture updates. Draw test frames with theme::run_headless; screenshot helpers must apply the updates, then call textures_delta.clear().
 - The engine keeps no .kiln project data, so the shell cannot see its changes by fingerprint: it asks Tab::unsaved_work and saves with save_work (scene saving is async, so closing waits for it).
 - Never write open scripts with fs::write; go through save_open_file, which saves atomically and copies outside edits to .kiln/conflicts.
+- Windows builds on Linux: tools/build_windows.sh and tools/build_engine_windows.sh with MINGW_PREFIX set, SCONS_ARGS="use_mingw=yes use_llvm=yes accesskit=no" (llvm-mingw; xatlas needs stdlib.h, the script adds it).
+- Engine scene recovery copies live in <project>/.kiln/recovery; one is offered when it is newer than the saved scene.

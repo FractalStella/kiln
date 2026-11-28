@@ -113,19 +113,26 @@ impl Brushes {
         if restart || self.pics.is_none() { self.pics = Some(Pics { tip: b.tip_picture(), grain: b.mask(1), dual: b.mask(2) }); }
         let pics = self.pics.take().unwrap();
         let dt = ctx.input(|i| i.stable_dt).min(0.05);
-        for (app, _) in APPS {
-            let pv = self.prev.entry(app).or_insert_with(Preview::new);
-            if pv.dirty { pv.plan = engine::plan(app, &b, CW as f32, CH as f32, scale, &look); pv.bufs = [Buf::new(CW, CH), Buf::new(CW, CH)]; pv.done = [0, 0]; pv.t = 0.0; pv.dirty = false; }
-            let finished = pv.done[0] >= pv.plan[0].len() && pv.done[1] >= pv.plan[1].len(); if finished && pv.tex.is_some() { continue; }
-            pv.t = if self.playing { pv.t + dt / DRAW_TIME } else { 1.0 };
-            let mut changed = false;
-            for s in 0..2 { let n = pv.plan[s].len(); let to = ((pv.t.min(1.0) * n as f32).ceil() as usize).min(n); if to > pv.done[s] { engine::paint(app, &b, &pics, &mut pv.bufs[s], &pv.plan[s][pv.done[s]..to]); pv.done[s] = to; changed = true; } }
-            if changed || pv.tex.is_none() {
-                let done = [pv.done[0] >= pv.plan[0].len(), pv.done[1] >= pv.plan[1].len()]; let px = engine::compose(app, &b, &pv.bufs, &look, done, scale);
-                let img = egui::ColorImage::from_rgba_unmultiplied([CW, CH], &px);
-                match &mut pv.tex { Some(t) => t.set(img, egui::TextureOptions::LINEAR), None => pv.tex = Some(ctx.load_texture(format!("brush_prev_{app}"), img, egui::TextureOptions::LINEAR)) }
-                ctx.request_repaint();
-            }
+        for (app, _) in APPS { self.prev.entry(app).or_insert_with(Preview::new); }
+        let playing = self.playing;
+        let drawn: Vec<(u8, Option<Vec<u8>>)> = std::thread::scope(|scope| {
+            let jobs: Vec<_> = self.prev.iter_mut().map(|(app, pv)| { let app = *app; let (b, look, pics) = (&b, &look, &pics); scope.spawn(move || {
+                if pv.dirty { pv.plan = engine::plan(app, b, CW as f32, CH as f32, scale, look); pv.bufs = [Buf::new(CW, CH), Buf::new(CW, CH)]; pv.done = [0, 0]; pv.t = 0.0; pv.dirty = false; }
+                let finished = pv.done[0] >= pv.plan[0].len() && pv.done[1] >= pv.plan[1].len(); if finished && pv.tex.is_some() { return (app, None); }
+                pv.t = if playing { pv.t + dt / DRAW_TIME } else { 1.0 };
+                let mut changed = false;
+                for s in 0..2 { let n = pv.plan[s].len(); let to = ((pv.t.min(1.0) * n as f32).ceil() as usize).min(n); if to > pv.done[s] { engine::paint(app, b, pics, &mut pv.bufs[s], &pv.plan[s][pv.done[s]..to]); pv.done[s] = to; changed = true; } }
+                if !changed && pv.tex.is_some() { return (app, None); }
+                let done = [pv.done[0] >= pv.plan[0].len(), pv.done[1] >= pv.plan[1].len()];
+                (app, Some(engine::compose(app, b, &pv.bufs, look, done, scale)))
+            }) }).collect();
+            jobs.into_iter().filter_map(|j| j.join().ok()).collect()
+        });
+        for (app, px) in drawn {
+            let (Some(px), Some(pv)) = (px, self.prev.get_mut(&app)) else { continue };
+            let img = egui::ColorImage::from_rgba_unmultiplied([CW, CH], &px);
+            match &mut pv.tex { Some(t) => t.set(img, egui::TextureOptions::LINEAR), None => pv.tex = Some(ctx.load_texture(format!("brush_prev_{app}"), img, egui::TextureOptions::LINEAR)) }
+            ctx.request_repaint();
         }
         self.pics = Some(pics);
     }

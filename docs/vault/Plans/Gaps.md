@@ -263,8 +263,16 @@ Every item above is assigned to R8–R17 in [[Engine]] ("Roadmap 2"). Items belo
 - [ ] ember::csharp_check a_call_on_a_project_class_survives_the_round_trip... failed once in a full run, then passed alone 3 times and in the next full run: flaky.
 ## 2026-11-28 Solidness pass (partial: engine saving and Play only, from reading code)
 - [ ] Not tried in the window: close warning with unsaved scene or script (Save, Don't save, Cancel), × on a script tab, Ctrl+S, Play after adding assets.
-- [ ] Engine crash loses unsaved scene edits (board card).
-- [ ] Ctrl+W and scene tab switching save without asking (board card).
-- [ ] Play's script check still runs on the UI thread, first 12 changed files only (board card).
+- [x] Engine crash loses unsaved scene edits (board card).
+- [x] Ctrl+W and scene tab switching save without asking (board card).
+- [x] Play's script check still runs on the UI thread, first 12 changed files only (board card).
 - [ ] Embedded editors ("saves first" tabs) are not part of the close warning check.
 - [ ] Not audited: other modules, undo, import settings, export.
+## 2026-11-28 Full audit
+- [ ] Windows 0.26.1 built on Linux with llvm-mingw (no D3D12, no screen reader support in the engine). Never run on real Windows; only the engine was started headless in Wine (--version).
+- [ ] Scene recovery tested on the real engine without a window; the Restore popup was not tried by hand.
+- [ ] Five engine UI checks fail on 0.26.0 code too (and passed it once): content_package, double_click_a_picture, class_reference_search, inspector_widgets_never_run_past, middle_click_closes (board card).
+- [ ] Web export check fails with an export configuration error (board card).
+- [ ] 7 buttons without accessible names (studio, brushes), 2 px right panel overflow in Model and Level (board card).
+- [ ] Engine logs "Parse Error: ." when opening a freshly made scene, also before this change (board card).
+- [ ] Stress test covers every tool except the engine; it needs KILN_MONKEY_NO_WINDOWS=1 because test windows cannot be created.

@@ -1364,6 +1364,32 @@ func _apply(e: Dictionary, backwards: bool):
 			var args: Array = e["old_args"] if backwards else e["new_args"]
 			e["obj"].callv(method, args)
 
+func _api_recovery_save(a):
+	if scene == null or not dirty:
+		return _ok()
+	var path := str(a[0])
+	var folder := path.get_base_dir()
+	DirAccess.make_dir_recursive_absolute(folder)
+	if not FileAccess.file_exists(folder.path_join(".gdignore")):
+		var mark := FileAccess.open(folder.path_join(".gdignore"), FileAccess.WRITE)
+		if mark != null:
+			mark.close()
+	var ps := PackedScene.new()
+	var e := ps.pack(scene)
+	if e == OK:
+		e = ResourceSaver.save(ps, path)
+	if e != OK:
+		return _err("Could not keep a recovery copy: " + error_string(e))
+	return _ok()
+
+func _api_recovery_open(a):
+	var out = _api_open([str(a[1]), "fresh"])
+	if scene == null or scene_path != str(a[1]):
+		return out
+	scene_path = str(a[0])
+	dirty = true
+	return _ok({"root": str(scene.name), "is3d": scene is Node3D, "isui": scene is Control, "inherited": scene_packed.get_state().get_base_scene_state() != null})
+
 func _api_save(a):
 	if scene == null:
 		return _err("No scene open")
