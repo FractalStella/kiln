@@ -101,7 +101,7 @@ impl Engine {
         let mut want_folder: bool = false;
         let enter: bool = theme::enter_ctx(ctx);
         if theme::esc_pressed(ctx) { open = false; }
-        egui::Window::new("New project").open(&mut open).collapsible(false).resizable(false).anchor(Align2::CENTER_CENTER, [0.0, 0.0]).default_width(560.0).show(ctx, |ui| {
+        egui::Window::new("New project").open(&mut open).collapsible(false).resizable(false).anchor(Align2::CENTER_CENTER, [0.0, 0.0]).default_width(560.0).show(ctx, |ui| { theme::dialog_look(ui);
             theme::row(ui, |ui| {
                 ui.add_sized([80.0, theme::ROW_H], egui::Label::new("Name"));
                 let name_box = ui.add(egui::TextEdit::singleline(&mut self.xf.x.wizard.name).desired_width(f32::INFINITY));

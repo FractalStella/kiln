@@ -7,6 +7,8 @@ pub struct Gm {
     pub on: bool,
     pub item: i64,
     pub floor: i64,
+    pub turns: i64,
+    pub boxed: bool,
     pub info: Value,
     pub info_for: String,
 }
@@ -53,6 +55,13 @@ impl Engine {
                     if ui.small_button("▲").clicked() { state.floor += 1; }
                     if ui.small_button("▼").clicked() { state.floor -= 1; }
                 });
+                ui.horizontal_wrapped(|ui| {
+                    ui.label("Turn");
+                    for (turns, name) in [(0i64, "0°"), (1, "90°"), (2, "180°"), (3, "270°")] {
+                        ui.selectable_value(&mut state.turns, turns, name);
+                    }
+                });
+                ui.checkbox(&mut state.boxed, "Fill a box: drag from one corner to the other");
                 let cells: i64 = state.info["used"].as_i64().unwrap_or(0);
                 ui.label(RichText::new(format!("{cells} cell{} filled", if cells == 1 { "" } else { "s" })).size(11.0).color(Color32::from_gray(150)));
             }

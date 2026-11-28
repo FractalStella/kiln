@@ -1,7 +1,7 @@
 use super::kind_glyphs;
 use super::kinds::{self, Glyph};
 use super::*;
-use eframe::egui::{pos2, vec2, Align2, Color32, FontId, Rect, RichText, Stroke, StrokeKind, TextureId};
+use eframe::egui::{pos2, vec2, Align2, Color32, FontId, Pos2, Rect, RichText, Stroke, StrokeKind, TextureId};
 use std::collections::BTreeMap;
 
 pub(super) const CHIPS: [(&str, &str); 10] = [
@@ -34,7 +34,7 @@ fn file_class(path: &Path) -> FileClass {
         "png" | "jpg" | "jpeg" | "webp" | "svg" | "bmp" | "tga" | "exr" | "hdr" => FileClass::Picture,
         "glb" | "gltf" | "fbx" | "obj" | "dae" | "vrm" => FileClass::Model,
         "ogg" | "wav" | "mp3" => FileClass::Sound,
-        "gd" | "kn" | "cs" | "gdshader" | "gdshaderinc" | "shader" => FileClass::Script,
+        "gd" | "kn" | "gdshader" | "gdshaderinc" | "shader" => FileClass::Script,
         _ => FileClass::Other,
     }
 }
@@ -111,7 +111,7 @@ pub(super) enum ThumbState { Pending(std::sync::Arc<std::sync::Mutex<Option<Opti
 fn thumb_pool() -> &'static rayon::ThreadPool { static POOL: std::sync::OnceLock<rayon::ThreadPool> = std::sync::OnceLock::new(); POOL.get_or_init(|| rayon::ThreadPoolBuilder::new().num_threads(2).thread_name(|i| format!("kiln-thumbs-{i}")).build().expect("thumbnail pool")) }
 
 fn thumb(ctx: &egui::Context, project: &Path, relative: &str, budget: &mut u32) -> Option<TextureId> {
-    let id: egui::Id = egui::Id::new(("lib_thumb", relative));
+    let id: egui::Id = egui::Id::new(("lib_thumb", relative, super::libx::modified(&project.join(relative.trim_start_matches("res://")))));
     match ctx.data(|data| data.get_temp::<ThumbState>(id)) {
         Some(ThumbState::Ready(handle)) => return handle.map(|loaded| loaded.id()),
         Some(ThumbState::Pending(slot)) => {
@@ -488,12 +488,29 @@ impl Engine {
             let hot: bool = self.xf.heat.hot.iter().any(|entry| entry.0 == short);
             let title: String = path.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
             let sub: String = if browse { class_label(class).to_string() } else { short.rsplit_once('/').map(|(folder, _)| folder.to_string()).unwrap_or_default() };
-            let thumb: Option<String> = if class == FileClass::Picture { Some(relative.clone()) } else { None };
+            let thumb: Option<String> = match class {
+                FileClass::Picture => Some(relative.clone()),
+                FileClass::Scene => super::libx::scene_thumb(project, &relative),
+                _ if super::libx::can_preview(path) => {
+                    let made: Option<String> = super::libx::scene_thumb(project, &relative);
+                    let stale: bool = made.as_ref().is_none_or(|file| super::libx::modified(&project.join(file.trim_start_matches("res://"))) < super::libx::modified(path));
+                    if stale && !self.xf.x.lib.wanted.contains(&relative) {
+                        self.xf.x.lib.wanted.push(relative.clone());
+                    }
+                    made
+                }
+                _ => None,
+            };
             files.push(Entry { payload: relative.clone(), title, sub, glyph: glyph_for(class), thumb, path: Some(path.clone()), class, hot });
         }
         for (name, count) in folders {
             let path: PathBuf = project.join(&prefix).join(&name);
             entries.push(Entry { payload: format!("res://{prefix}{name}"), title: name, sub: if count == 1 { "1 file".into() } else { format!("{count} files") }, glyph: Glyph::Folder, thumb: None, path: Some(path), class: FileClass::Folder, hot: false });
+        }
+        match self.xf.x.lib.sort {
+            1 => files.sort_by_key(|entry| (class_label(entry.class), entry.title.to_lowercase())),
+            2 => files.sort_by_cached_key(|entry| std::cmp::Reverse(entry.path.as_deref().map(super::libx::modified))),
+            _ => files.sort_by_cached_key(|entry| entry.title.to_lowercase()),
         }
         entries.extend(files);
         entries
@@ -598,13 +615,17 @@ impl Engine {
         }
     }
 
-    fn library_go(&mut self, dir: &str) {
+    pub(super) fn library_go(&mut self, dir: &str) {
         let mut at: &str = dir;
         while let Some((parent, _)) = at.rsplit_once('/') {
             self.xf.x.lib_open.insert(parent.to_string());
             at = parent;
         }
-        self.xf.x.lib_dir = dir.to_string();
+        if self.xf.x.lib_dir != dir {
+            let here: String = std::mem::replace(&mut self.xf.x.lib_dir, dir.to_string());
+            self.xf.x.lib.back.push(here);
+            self.xf.x.lib.forward.clear();
+        }
     }
 
     fn library_crumbs(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>, entry_count: usize, browse: bool) {
@@ -665,9 +686,12 @@ impl Engine {
                 }
             }
             ui.separator();
-            ui.menu_button("+ New", |ui| { new_scene_menu(ui, &here, acts); ui.separator(); if ui.button("Script...").on_hover_text("Write a new script in Ember or GDScript").clicked() { acts.push(Act::NewScript(None)); ui.close(); } });
+            ui.menu_button("+ New", |ui| { new_scene_menu(ui, &here, acts); ui.separator(); if ui.button("Script...").on_hover_text("Write a new script in Ember or GDScript").clicked() { acts.push(Act::NewScript(None)); ui.close(); } if ui.button("Shader (code)").on_hover_text("A text shader with a live preview").clicked() { if let Some(file) = self.new_text_shader(&here) { acts.push(Act::OpenFile(file)); } ui.close(); } if ui.button("Visual shader (nodes)").on_hover_text("Build a shader by wiring nodes").clicked() { self.new_visual_shader(&here); ui.close(); } });
             if theme::quiet_button(ui, "Import", "Import new pictures and sounds").clicked() {
                 acts.push(Act::Reimport);
+            }
+            if theme::quiet_button(ui, "Asset library", "Browse community add-ons and install them into this project").clicked() {
+                self.xf.x.assets.open = true;
             }
             if theme::quiet_button(ui, "Rescan", "Look at the folder again").clicked() {
                 acts.push(Act::RefreshFiles);
@@ -684,9 +708,11 @@ impl Engine {
         });
         self.xf.lib_q = query;
         let entries: Vec<Entry> = self.library_entries(&project);
+        self.request_thumbnails();
         let content_chip: bool = matches!(self.xf.lib_tab, 6 | 7);
         let browse: bool = self.xf.lib_tab == 0 && self.xf.lib_q.trim().is_empty();
         if !content_chip {
+            ui.horizontal_wrapped(|ui| self.library_history_buttons(ui, &project));
             self.library_crumbs(ui, acts, entries.len(), browse);
         }
         if !content_chip && self.xf.x.lib_tree && ui.available_width() >= 430.0 {
@@ -784,11 +810,13 @@ impl Engine {
                             let sub_font: FontId = FontId::proportional(10.5);
                             let sub_text: String = theme::elide(&painter, &entry.sub, &sub_font, (rect.width() * 0.4).min(240.0), false);
                             let sub_width: f32 = painter.layout_no_wrap(sub_text.clone(), sub_font.clone(), theme::BONE3).size().x;
-                            painter.text(rect.right_center() + vec2(-8.0, 0.0), Align2::RIGHT_CENTER, sub_text, sub_font, theme::BONE3);
-                            theme::text_fit(&painter, rect.left_center() + vec2(if is_folder && self.fcol.icon_of(entry.path.as_deref().unwrap_or(Path::new(""))) != "Folder" { 50.0 } else { 36.0 }, 0.0), Align2::LEFT_CENTER, &entry.title, FontId::proportional(12.5), theme::BONE, rect.width() - 50.0 - sub_width - 22.0, true);
+                            let dot_room: f32 = if entry.hot { 14.0 } else { 0.0 };
+                            painter.text(rect.right_center() + vec2(-8.0 - dot_room, 0.0), Align2::RIGHT_CENTER, sub_text, sub_font, theme::BONE3);
+                            theme::text_fit(&painter, rect.left_center() + vec2(if is_folder && self.fcol.icon_of(entry.path.as_deref().unwrap_or(Path::new(""))) != "Folder" { 50.0 } else { 36.0 }, 0.0), Align2::LEFT_CENTER, &entry.title, FontId::proportional(12.5), theme::BONE, rect.width() - 50.0 - sub_width - dot_room - 22.0, true);
                         }
                         if entry.hot {
-                            painter.circle_filled(rect.right_top() + vec2(-8.0, 8.0), 3.5, theme::EMBER);
+                            let dot: Pos2 = if grid { rect.right_top() + vec2(-8.0, 8.0) } else { rect.right_center() + vec2(-9.0, 0.0) };
+                            painter.circle_filled(dot, 3.5, theme::EMBER);
                         }
                         response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, if is_folder { format!("Folder {}", entry.title) } else { entry.title.clone() }));
                         if response.drag_started() {
@@ -923,6 +951,10 @@ Double-click to open. Drop files on it to move them in.", entry.payload),
                             }
                             if let Some(path) = &entry.path {
                                 let is_theme: bool = matches!(path.extension().and_then(|e| e.to_str()), Some("tres" | "theme")) && std::fs::read_to_string(path).map(|text| text.lines().next().is_some_and(|line| line.contains("type=\"Theme\""))).unwrap_or(false);
+                                if super::vshader::is_visual_shader(path) && ui.button("Edit the shader graph").clicked() {
+                                    self.open_visual_shader(relative.clone());
+                                    ui.close();
+                                }
                                 if is_theme && ui.button("Edit as a Theme").clicked() {
                                     acts.push(Act::ThemeOpen(relative.clone()));
                                     ui.close();
@@ -936,6 +968,37 @@ Double-click to open. Drop files on it to move them in.", entry.payload),
                                 if ui.button("Copy the res:// path").clicked() {
                                     ui.ctx().copy_text(relative.clone());
                                     ui.close();
+                                }
+                                if entry.class == FileClass::Sound {
+                                    if ui.button("Listen").clicked() {
+                                        acts.push(Act::Call("audio_preview", json!([relative]), Rk::Toast));
+                                        ui.close();
+                                    }
+                                    if ui.button("Stop listening").clicked() {
+                                        acts.push(Act::Call("audio_preview", json!([""]), Rk::Quiet));
+                                        ui.close();
+                                    }
+                                }
+                                let favorite: bool = self.xf.x.lib.favorites.contains(&relative);
+                                if ui.button(if favorite { "Remove from favorites" } else { "Add to favorites" }).clicked() {
+                                    self.toggle_favorite(&project, &relative);
+                                    ui.close();
+                                }
+                                if entry.class != FileClass::Folder {
+                                    if let Some(uid) = super::libx::uid_of(path) {
+                                        if ui.button("Copy UID").on_hover_text(&uid).clicked() {
+                                            ui.ctx().copy_text(uid);
+                                            ui.close();
+                                        }
+                                    }
+                                    if ui.button("Duplicate").clicked() {
+                                        self.duplicate_file(path);
+                                        ui.close();
+                                    }
+                                    if ui.button("Open in another program").clicked() {
+                                        super::panels::open_path(path);
+                                        ui.close();
+                                    }
                                 }
                                 if ui.button("Rename...").clicked() {
                                     acts.push(Act::Dlg(Dlg::RenameFile { path: path.clone(), name: entry.title.clone() }));

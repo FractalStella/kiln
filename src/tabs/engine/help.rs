@@ -19,7 +19,7 @@ impl Engine {
             return;
         }
         let mut open: bool = true;
-        egui::Window::new("Stage help").open(&mut open).default_width(560.0).default_height(520.0).show(ctx, |ui| {
+        egui::Window::new("Stage help").open(&mut open).default_width(560.0).default_height(520.0).show(ctx, |ui| { theme::dialog_look(ui);
             theme::segmented(ui, &mut self.xf.x.help_tab, &[(0u8, "Controls", "Mouse and keys of the Stage"), (1, "Nodes", "Every node you can add, with a line about each"), (2, "Guide", "A short guide to the Stage")]);
             ui.add_space(6.0);
             match self.xf.x.help_tab {

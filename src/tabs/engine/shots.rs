@@ -8,7 +8,7 @@ fn png(rs: &egui_wgpu::RenderState, ctx: &egui::Context, size: (u32, u32), path:
     let mut output: Option<egui::FullOutput> = None;
     for frame in 0..8 {
         let input = egui::RawInput { screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(width as f32, height as f32))), time: Some(frame as f64 * 0.033), ..Default::default() };
-        let result: egui::FullOutput = ctx.run_ui(input, |ui| draw(ui));
+        let mut result: egui::FullOutput = ctx.run_ui(input, |ui| draw(ui));
         if frame < 7 {
             let mut renderer = rs.renderer.write();
             for (id, deltas) in &result.textures_delta.set {
@@ -16,10 +16,20 @@ fn png(rs: &egui_wgpu::RenderState, ctx: &egui::Context, size: (u32, u32), path:
                     renderer.update_texture(&rs.device, &rs.queue, *id, delta);
                 }
             }
+            result.textures_delta.clear();
         }
         output = Some(result);
     }
-    let output: egui::FullOutput = output.unwrap();
+    let mut output: egui::FullOutput = output.unwrap();
+    {
+        let mut renderer = rs.renderer.write();
+        for (id, deltas) in &output.textures_delta.set {
+            for delta in deltas.iter() {
+                renderer.update_texture(&rs.device, &rs.queue, *id, delta);
+            }
+        }
+    }
+    output.textures_delta.clear();
     let primitives = ctx.tessellate(output.shapes, 1.0);
     let descriptor = egui_wgpu::ScreenDescriptor { size_in_pixels: [width, height], pixels_per_point: 1.0 };
     let format = wgpu::TextureFormat::Bgra8Unorm;
@@ -28,11 +38,6 @@ fn png(rs: &egui_wgpu::RenderState, ctx: &egui::Context, size: (u32, u32), path:
     let mut encoder = rs.device.create_command_encoder(&Default::default());
     {
         let mut renderer = rs.renderer.write();
-        for (id, deltas) in &output.textures_delta.set {
-            for delta in deltas.iter() {
-                renderer.update_texture(&rs.device, &rs.queue, *id, delta);
-            }
-        }
         renderer.update_buffers(&rs.device, &rs.queue, &mut encoder, &primitives, &descriptor);
         let pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor { label: None, color_attachments: &[Some(wgpu::RenderPassColorAttachment { view: &view, depth_slice: None, resolve_target: None, ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::BLACK), store: wgpu::StoreOp::Store } })], depth_stencil_attachment: None, timestamp_writes: None, occlusion_query_set: None, multiview_mask: None });
         renderer.render(&mut pass.forget_lifetime(), &primitives, &descriptor);

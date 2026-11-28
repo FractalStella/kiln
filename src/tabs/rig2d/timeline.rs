@@ -288,7 +288,7 @@ mod clip_order_tests {
         let mut rows: Vec<egui::Rect> = vec![]; let mut got = None; let mut t = 0.0;
         let mut frame = |ev: Vec<egui::Event>, rows: &mut Vec<egui::Rect>, got: &mut Option<(u32, usize)>| { t += 0.1;
             let input = egui::RawInput { screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(800.0, 600.0))), time: Some(t), events: ev, ..Default::default() };
-            let _ = ctx.run_ui(input, |ui| { egui::ComboBox::from_id_salt("anim").width(120.0).selected_text("one").close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show_ui(ui, |ui| { let (_, d) = clip_list(ui, &anims, Some(1)); if d.is_some() { *got = d; }
+            let _ = crate::theme::run_headless(&ctx, input, |ui| { egui::ComboBox::from_id_salt("anim").width(120.0).selected_text("one").close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show_ui(ui, |ui| { let (_, d) = clip_list(ui, &anims, Some(1)); if d.is_some() { *got = d; }
                 rows.clear(); rows.push(ui.min_rect()); }); }); };
         let mv = |p: egui::Pos2| egui::Event::PointerMoved(p);
         let btn = |p: egui::Pos2, pressed| egui::Event::PointerButton { pos: p, button: egui::PointerButton::Primary, pressed, modifiers: Default::default() };

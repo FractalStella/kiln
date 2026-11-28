@@ -78,3 +78,13 @@ Host changes of the same night: READY 2 protocol version, input via `Input.parse
 
 ## Engine download (2026-11-26)
 `src/tabs/engine/engine_dl.rs`: when `<data>/engine/kiln-godot(.exe)` is missing, the Engine tab shows a page that looks up the newest non-draft release of FractalStella/kiln-releases having the asset `kiln-engine-linux-x86_64.tar.gz`, shows its size, downloads it with progress, checks the sha256 digest GitHub reports, unpacks only flat files into `engine/` (path tricks are skipped, the engine must be in the archive) and sets the executable bit. `KILN_ENGINE_RELEASES_URL` points the lookup elsewhere (the unit test serves a local release page). Windows and macOS show "not built for this computer yet" because the display server patch (engine-patch/) is Linux-only. Make the asset with `tools/package_engine.sh`.
+
+## Added 2026-11-27 (whole-board sweep), by file in src/tabs/engine
+- arrange.rs: Arrange menu, ruler, plane handles. inspector_bar.rs, wiring.rs: inspector toolbar, signal method stubs.
+- code_extras.rs: folding, bookmarks, carets, script list, minimap. keymap.rs, main_screen.rs: rebindable shortcuts, 2D/3D/Script/Game switcher.
+- libx.rs: favorites, history, sort, duplicate, thumbnails. asset_lib.rs: community add-on browser. git_dock.rs: per-file git panel.
+- projset_more.rs: shader globals, overrides, translation remaps. vshader.rs: visual shader graph and shader previews.
+- tile_ed.rs: tile tools, tile set setup, 3D drag handles, bake cards. anim_ed.rs: tracks, libraries, onion skin, blend spaces and trees.
+- debug_more.rs: network, video memory, audio meters, clicked control. live_sync.rs: pushes edits into the running game.
+- addons.rs: add-on custom types, autoloads, editor scripts.
+- Saving (2026-11-28): Ctrl+S saves the scene and every changed script; closing Kiln warns about unsaved engine work; Play imports in the background.

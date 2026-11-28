@@ -54,6 +54,27 @@ pub fn needs_import(project: &Path) -> bool {
     walk(project, stamp)
 }
 
+pub static AUDIO_PEAKS: Mutex<Vec<(String, f32, f32)>> = Mutex::new(Vec::new());
+
+pub(super) fn asked_renderer(project: &Path) -> String {
+    let text: String = std::fs::read_to_string(project.join("project.godot")).unwrap_or_default();
+    super::pcfg::get(&text, "rendering/renderer/rendering_method").map(|v| super::pcfg::unquote(&v)).unwrap_or_else(|| "forward_plus".into())
+}
+
+pub(super) fn renderer_for(project: &Path) -> Option<&'static str> {
+    matches!(asked_renderer(project).as_str(), "mobile" | "gl_compatibility").then_some("mobile")
+}
+
+fn parse_peaks(text: &str) -> Vec<(String, f32, f32)> {
+    text.split('|')
+        .filter_map(|entry| {
+            let (name, levels) = entry.split_once('=')?;
+            let (left, right) = levels.split_once(',')?;
+            Some((name.to_string(), left.parse().unwrap_or(-200.0), right.parse().unwrap_or(-200.0)))
+        })
+        .collect()
+}
+
 impl Host {
     pub fn start(bin: &Path, project: &Path, script: &Path, ctx: Option<eframe::egui::Context>, debug_port: Option<u16>) -> Result<Host, String> { Self::start_any(bin, project, Some(script), None, ctx, debug_port, None) }
     pub fn start_game(bin: &Path, project: &Path, scene: &str, size: (u32, u32), ctx: Option<eframe::egui::Context>, debug_port: Option<u16>, log: Arc<Mutex<Vec<String>>>) -> Result<Host, String> { Self::start_any(bin, project, None, Some((scene, size)), ctx, debug_port, Some(log)) }
@@ -61,7 +82,7 @@ impl Host {
         let shm = if game.is_some() { let mut p = shm_path().into_os_string(); p.push("-game"); PathBuf::from(p) } else { shm_path() }; let _ = std::fs::remove_file(&shm);
         let mut cmd = crate::engine_command::engine_command(bin); if let Some(p) = debug_port { cmd.args(["--remote-debug", &format!("tcp://127.0.0.1:{p}")]); } cmd.arg("--path").arg(project); if game.is_some() { let o = super::run_debug::opts(); if o.movie { let mut file = std::path::PathBuf::from(if o.movie_path.trim().is_empty() { "movie.avi" } else { o.movie_path.trim() }); if file.is_relative() { file = project.join(file); } let fps: u32 = if o.movie_fps == 0 { 30 } else { o.movie_fps }; cmd.arg("--write-movie").arg(file).args(["--fixed-fps", &fps.to_string()]); if o.movie_seconds > 0 { cmd.args(["--quit-after", &(o.movie_seconds * fps).to_string()]); } } } if let Some(s) = script { cmd.arg("--script").arg(s); } if let Some((_, (w, h))) = game { cmd.args(["--resolution", &format!("{w}x{h}")]); cmd.env("KILN_GAME", "1"); }
         cmd.env("KILN_HZ", display_hz().to_string()); if let Some((_, (w, h))) = game { cmd.env("KILN_WIN", format!("{w}x{h}")); }
-        let mut child = cmd.args(["--display-driver", "kiln", "--rendering-driver", "vulkan"]); if game.is_none() { child = child.args(["--max-fps", &display_hz().to_string()]); } let mut child = child.arg("--kiln-shm").arg(&shm); if let Some((scene, _)) = game { child = child.arg(scene); } let mut child = child
+        if let Some(method) = renderer_for(project) { cmd.args(["--rendering-method", method]); } let mut child = cmd.args(["--display-driver", "kiln", "--rendering-driver", "vulkan"]); if game.is_none() { child = child.args(["--max-fps", &display_hz().to_string()]); } let mut child = child.arg("--kiln-shm").arg(&shm); if let Some((scene, _)) = game { child = child.arg(scene); let own: String = super::run_debug::opts().args; if !own.trim().is_empty() { child = child.arg("--").args(own.split_whitespace()); } } let mut child = child
             .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(|e| format!("Could not start the engine: {e}"))?;
         let stdin = child.stdin.take().ok_or("no stdin")?; let out = child.stdout.take().ok_or("no stdout")?; let err = child.stderr.take().ok_or("no stderr")?;
         let waiting: Arc<Mutex<VecDeque<mpsc::Sender<String>>>> = Arc::default(); let ready = Arc::new(AtomicBool::new(false)); let proto = Arc::new(std::sync::atomic::AtomicU32::new(0)); let p2 = proto.clone(); let game_quit = Arc::new(AtomicBool::new(false)); let gq2 = game_quit.clone(); let quit_events = Arc::new(std::sync::atomic::AtomicU32::new(0)); let qe2 = quit_events.clone(); let mouse_mode = Arc::new(std::sync::atomic::AtomicU32::new(0)); let mm2 = mouse_mode.clone(); let window_mode = Arc::new(std::sync::atomic::AtomicU32::new(0)); let wm2 = window_mode.clone(); let cursor_shape = Arc::new(std::sync::atomic::AtomicU32::new(0)); let cs2 = cursor_shape.clone(); let cursor_img: Arc<Mutex<Option<CursorImg>>> = Arc::default(); let ci2 = cursor_img.clone(); let log: Arc<Mutex<Vec<String>>> = shared_log.unwrap_or_default();
@@ -73,6 +94,7 @@ impl Host {
                 let t = String::from_utf8_lossy(&line).trim_end().to_string();
                 if let Some(rest) = t.strip_prefix("\u{1}KILN ") {
                     if rest == "GAMEQUIT" { gq2.store(true, Ordering::Release); qe2.fetch_add(1, Ordering::AcqRel); } else if let Some(v) = rest.strip_prefix("READY") { p2.store(v.trim().parse().unwrap_or(1), Ordering::Release); r2.store(true, Ordering::Release); }
+                    else if let Some(v) = rest.strip_prefix("AUDIO ") { if let Ok(mut peaks) = AUDIO_PEAKS.lock() { *peaks = parse_peaks(v); } }
                     else if let Some(v) = rest.strip_prefix("CURSORIMG ") {
                         let nums: Vec<i64> = v.split_whitespace().filter_map(|x| x.parse().ok()).collect();
                         if nums.len() == 4 && nums[0] > 0 && nums[1] > 0 && nums[0] * nums[1] <= 256 * 256 {
@@ -133,6 +155,7 @@ impl Host {
     pub fn mexit(&mut self) { self.send("mexit\n".to_string()); }
     pub fn gfocus(&mut self, on: bool) { self.send(format!("gfocus {}\n", on as i32)); }
     pub fn gfps(&mut self, hz: u32) { self.send(format!("gfps {hz}\n")); }
+    pub fn gaudio(&mut self) { self.send("gaudio\n".to_string()); }
     pub fn gscale(&mut self, scale: f32) { self.send(format!("gscale {scale}\n")); }
     pub fn gpause(&mut self, on: bool) { self.send(format!("gpause {}\n", on as i32)); }
     pub fn frame_game(&mut self) -> Option<Frame> {

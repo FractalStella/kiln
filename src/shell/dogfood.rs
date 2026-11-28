@@ -98,7 +98,7 @@ impl Rig {
         for f in 0..n {
             let input = egui::RawInput { screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1600.0, 900.0))), time: Some(f as f64 * 0.033), ..Default::default() };
             let mut cx = TabCtx { gpu: &g, rs: &self.rs, shared: &mut self.app.shared, dt: 0.016 }; let tab = &mut self.app.tabs[i];
-            let _ = self.ctx.run_ui(input, |ui| { tab.ui(ui, &mut cx); });
+            let _ = crate::theme::run_headless(&self.ctx, input, |ui| { tab.ui(ui, &mut cx); });
         }
     }
     fn export(&mut self, id: &str, cmd: &str, dir: &Path) { std::fs::create_dir_all(dir).unwrap(); *tabs::fd::TEST_OUT.lock().unwrap() = Some(dir.to_path_buf()); let i = self.idx(id); self.app.tabs[i].run_command(cmd); self.frames(id, 4); *tabs::fd::TEST_OUT.lock().unwrap() = None; }
@@ -386,11 +386,10 @@ fn e2e_home_wall_is_usable_when_full_sparse_and_empty() {
         Harness::builder().with_size(egui::vec2(w, h)).with_context_setup(|ctx| theme::apply(ctx)).allow_missing_glyphs().with_accessibility_check(false).build_ui_state(move |ui, r: &mut Rig| { let mut frame = eframe::Frame::_new_kittest(); eframe::App::ui(&mut r.app, ui, &mut frame); }, r) };
     let all: Vec<String> = suite::MODULES.iter().filter(|m| suite::built(m.id)).map(|m| m.id.to_string()).collect();
     let mut h = build(all.clone(), 1440.0, 820.0); h.run_steps(4);
-    assert!(h.query_all_by_label_contains("Art").next().is_some(), "full wall: no Art category chip");
-    h.query_all_by_label_contains("Art  ").next().expect("Art chip").click(); h.run_steps(4); assert!(h.state().app.home.cat > 0, "clicking the Art chip did not filter");
-    assert!(h.query_all_by_label_contains("Rig ").next().is_some(), "Art chip hid the Art modules");
-    assert!(h.query_all_by_label_contains("Model ").next().is_none(), "Art chip still shows 3D modules");
-    h.query_all_by_label_contains("All  ").next().expect("All chip").click(); h.run_steps(4); assert_eq!(h.state().app.home.cat, 0);
+    assert!(h.query_all_by_label("Pinned Pixel").next().is_some(), "full wall: no pinned row");
+    assert!(h.query_all_by_label_contains("Rig ").next().is_some() && h.query_all_by_label_contains("Model ").next().is_some(), "full wall: the drawer is missing modules");
+    h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::Num2); h.run_steps(4); assert_eq!(h.state().app.module.map(|m| m.id), Some("pixel"), "Ctrl+2 did not open the second pin");
+    h.state_mut().app.switch_to(None); h.run_steps(4);
     h.state_mut().app.home.find = "sound".into(); h.run_steps(4);
     assert!(h.query_all_by_label_contains("Audio").next().is_some() || h.query_all_by_label_contains("Foley").next().is_some(), "search 'sound' found no sound module");
     assert!(h.query_all_by_label_contains("Rig ").next().is_none(), "search 'sound' did not dim/hide unrelated modules");
@@ -398,13 +397,11 @@ fn e2e_home_wall_is_usable_when_full_sparse_and_empty() {
     let mut h = build(all.clone(), 480.0, 600.0); h.run_steps(4); assert!(h.query_all_by_label_contains("What are you making").next().is_some(), "narrow window broke the Home");
     let mut h = build(vec!["pixel".into()], 1440.0, 820.0); h.run_steps(4);
     assert!(h.query_all_by_label_contains("Pixel ").next().is_some(), "one-brick wall: the brick is missing");
-    assert!(h.query_all_by_label_contains("Art  ").next().is_none(), "one-brick wall should not show category chips");
+    assert!(h.query_all_by_label("Pinned Pixel").next().is_none(), "one-brick wall should not show a pinned row");
     h.query_all_by_label("Add module").next().expect("one-brick wall: no Add module brick").click(); h.run_steps(4); assert!(h.state().app.home.adding, "Add module did not open the picker");
     let mut h = build(vec![], 1440.0, 820.0); h.run_steps(4);
     assert!(h.query_all_by_label_contains("Nothing on the wall yet").next().is_some(), "empty wall: no empty state");
     h.query_all_by_label("Add modules").next().expect("empty wall: no Add modules button").click(); h.run_steps(4); assert!(h.state().app.home.adding, "Add modules did not open the picker");
-    let mut h = build(vec!["pixel".into(), "texture".into()], 1440.0, 820.0); h.state_mut().app.home.cat = 5; h.run_steps(4);
-    assert_eq!(h.state().app.home.cat, 0, "a category with no bricks must fall back to All");
 }
 
 #[test] #[ignore]
@@ -412,7 +409,7 @@ fn e2e_no_text_overlaps_on_home_and_every_module() {
     let mut r = rig(); let mut report: Vec<String> = Vec::new(); let mut frame = eframe::Frame::_new_kittest();
     let mut draw = |r: &mut Rig, frame: &mut eframe::Frame, w: f32, h: f32| -> Vec<String> {
         let mut out = None;
-        for f in 0..8 { let _ = tabs::take_notes(); r.app.toasts.clear(); let input = egui::RawInput { screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(w, h))), time: Some(f as f64 * 0.033), ..Default::default() }; out = Some(r.ctx.run_ui(input, |ui| eframe::App::ui(&mut r.app, ui, frame))); }
+        for f in 0..8 { let _ = tabs::take_notes(); r.app.toasts.clear(); let input = egui::RawInput { screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(w, h))), time: Some(f as f64 * 0.033), ..Default::default() }; out = Some(crate::theme::run_headless(&r.ctx, input, |ui| eframe::App::ui(&mut r.app, ui, frame))); }
         theme::text_overlaps(&out.unwrap())
     };
     let only = std::env::var("KILN_OVERLAP_TABS").ok();
@@ -438,8 +435,9 @@ fn shoot_png(r: &mut Rig, frame: &mut eframe::Frame, w: u32, h: u32, dir: &str, 
         for f in 0..8 {
             let _ = tabs::take_notes(); r.app.toasts.clear();
             let input = egui::RawInput { screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(w as f32, h as f32))), time: Some(f as f64 * 0.033), ..Default::default() };
-            let result = r.ctx.run_ui(input, |ui| eframe::App::ui(&mut r.app, ui, frame));
+            let mut result = r.ctx.run_ui(input, |ui| eframe::App::ui(&mut r.app, ui, frame));
             { let mut rend = r.rs.renderer.write(); for (tid, deltas) in &result.textures_delta.set { for d in deltas.iter() { rend.update_texture(&r.rs.device, &r.rs.queue, *tid, d); } } }
+            result.textures_delta.clear();
             out = Some(result);
         }
         let output = out.unwrap(); let primitives = r.ctx.tessellate(output.shapes, 1.0);

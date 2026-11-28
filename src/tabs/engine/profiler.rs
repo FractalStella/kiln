@@ -177,6 +177,9 @@ impl Engine {
     }
 
     pub(super) fn profiler_panel(&mut self, ui: &mut egui::Ui) {
+        if self.debug_pages(ui) {
+            return;
+        }
         ui.horizontal_wrapped(|ui| {
             use crate::forge_ui::{chip, tip, Tone};
             let paused: bool = self.xf.x.prof.paused;

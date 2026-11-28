@@ -40,7 +40,7 @@ pub(super) fn class_icon(class: &str) -> &'static str {
 
 pub(super) fn file_icon(path: &Path) -> &'static str {
     match path.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase().as_str() {
-        "tscn" | "scn" | "glb" | "gltf" | "fbx" | "obj" => "PackedScene", "gd" => "GDScript", "cs" => "CSharpScript", "kn" => "GDScript", "tres" | "res" => "Object",
+        "tscn" | "scn" | "glb" | "gltf" | "fbx" | "obj" => "PackedScene", "gd" => "GDScript", "kn" => "GDScript", "tres" | "res" => "Object",
         "png" | "jpg" | "jpeg" | "webp" | "svg" | "bmp" | "tga" | "exr" | "hdr" => "ImageTexture", "gdshader" | "gdshaderinc" | "shader" => "Shader",
         "ogg" => "AudioStreamOggVorbis", "wav" => "AudioStreamWAV", "mp3" => "AudioStreamMP3", "ttf" | "otf" | "woff" | "woff2" => "Font",
         "json" | "txt" | "md" | "csv" | "cfg" | "ini" | "godot" | "import" | "kdlg" | "vdf" => "TextFile", "zip" => "File", _ => "File",
@@ -121,7 +121,7 @@ impl FolderColors {
 mod tests {
     use super::*;
     #[test] fn atlas_matches_names() { let img = image::load_from_memory(ATLAS).unwrap(); assert_eq!(img.width() as usize, COLS * 32); assert!(NAMES.lines().count() <= COLS * (img.height() as usize / 32)); for n in ["Node", "Node2D", "Node3D", "Control", "PackedScene", "GDScript", "Object", "File", "TextFile", "ImageTexture", "Folder", "GuiTreeArrowDown", "GuiTreeArrowRight", "GuiVisibilityVisible", "GuiVisibilityHidden", "Script"] { assert!(has(n), "{n}"); } }
-    #[test] fn every_mapped_file_icon_exists() { for e in ["tscn", "gd", "cs", "tres", "png", "gdshader", "ogg", "wav", "mp3", "ttf", "json", "zip", "xyz"] { let n = file_icon(Path::new(&format!("a.{e}"))); assert!(has(n), "{n}"); } }
+    #[test] fn every_mapped_file_icon_exists() { for e in ["tscn", "gd", "kn", "tres", "png", "gdshader", "ogg", "wav", "mp3", "ttf", "json", "zip", "xyz"] { let n = file_icon(Path::new(&format!("a.{e}"))); assert!(has(n), "{n}"); } }
     #[test] fn folder_colors_keep_other_sections() {
         let t = "[editor_metadata]\n\nexecutable_path=\"x\"\n\n[folder_colors]\n\n\"res://art/\"=\"red\"\n"; let mut m = parse_folder_colors(t); assert_eq!(m["res://art/"], "red"); m.insert("res://art/sub/".into(), "blue".into());
         let w = write_folder_colors(t, &m); assert!(w.contains("[editor_metadata]") && w.contains("executable_path") && w.contains("\"res://art/sub/\"=\"blue\"")); assert_eq!(parse_folder_colors(&w).len(), 2);

@@ -16,11 +16,27 @@ impl Engine {
     pub(super) fn view_context(&mut self, response: &egui::Response, acts: &mut Vec<Act>, is3d: bool, at: Option<(f32, f32)>) {
         if response.secondary_clicked() {
             self.xf.x.menu_at = at;
+            self.xf.x.arrange.under_mouse.clear();
+            if let Some((vx, vy)) = at {
+                self.call("pick_all", json!([vx, vy]), Rk::PickList);
+            }
         }
         let spot: Option<(f32, f32)> = self.xf.x.menu_at;
         let parent: String = if self.sel.is_empty() { ".".into() } else { self.sel.clone() };
         let has_selection: bool = !self.sel.is_empty() && self.sel != ".";
+        let under: Vec<String> = self.xf.x.arrange.under_mouse.clone();
         response.context_menu(|ui| {
+            if !under.is_empty() {
+                ui.menu_button("Select under the mouse", |ui| {
+                    for path in &under {
+                        if ui.button(if path == "." { "The scene root" } else { path.as_str() }).clicked() {
+                            acts.push(Act::Select(path.clone()));
+                            ui.close();
+                        }
+                    }
+                });
+                ui.separator();
+            }
             ui.label(egui::RichText::new("Add here").color(theme::BONE3).size(11.0));
             let order: [kinds::Group; 5] = if is3d {
                 [kinds::Group::World, kinds::Group::Shapes, kinds::Group::Screen, kinds::Group::Logic, kinds::Group::Flat]

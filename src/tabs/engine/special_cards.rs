@@ -158,6 +158,46 @@ impl Engine {
         });
     }
 
+    fn particles_card(&self, ui: &mut egui::Ui, acts: &mut Vec<Act>, class: &str) {
+        let flat: bool = class.ends_with("2D");
+        let graphics: bool = class.starts_with("GPU");
+        card(ui, "Particles", Glyph::Sphere, |ui| {
+            ui.horizontal_wrapped(|ui| {
+                if ui.button("Restart").on_hover_text("Play the effect again from the start").clicked() {
+                    acts.push(Act::Call("particles", json!([self.sel.clone(), "restart", "", 0]), Rk::Quiet));
+                }
+                if graphics && ui.button("Convert to CPU particles").on_hover_text("Run on the processor, for older graphics cards and the web").clicked() {
+                    acts.push(Act::Call("particles", json!([self.sel.clone(), "to_cpu", "", 0]), Rk::Mut));
+                }
+                if !flat {
+                    ui.menu_button("Emit from a mesh ▾", |ui| {
+                        let mut meshes: Vec<String> = vec![];
+                        fn walk(node: &Value, out: &mut Vec<String>) {
+                            if node["c"].as_str() == Some("MeshInstance3D") {
+                                out.extend(node["p"].as_str().map(String::from));
+                            }
+                            for child in node["k"].as_array().into_iter().flatten() {
+                                walk(child, out);
+                            }
+                        }
+                        if let Some(scene) = &self.scene {
+                            walk(&scene.tree, &mut meshes);
+                        }
+                        if meshes.is_empty() {
+                            ui.label("Add a mesh to the scene first");
+                        }
+                        for path in meshes {
+                            if ui.button(&path).on_hover_text("2048 points spread over its surface").clicked() {
+                                acts.push(Act::Call("particles", json!([self.sel.clone(), "from_mesh", path, 2048]), Rk::Mut));
+                                ui.close();
+                            }
+                        }
+                    });
+                }
+            });
+        });
+    }
+
     pub(super) fn special_cards(&self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
         let class: &str = &self.props_cls;
         if kinds::is_a(class, "GeometryInstance3D") {
@@ -166,6 +206,10 @@ impl Engine {
         if class == "WorldEnvironment" {
             self.sky_card(ui, acts);
         }
+        if kinds::is_a(class, "GPUParticles3D") || kinds::is_a(class, "GPUParticles2D") || kinds::is_a(class, "CPUParticles3D") || kinds::is_a(class, "CPUParticles2D") {
+            self.particles_card(ui, acts, class);
+        }
+        self.bake_cards(ui, acts, class);
         if class == "Gradient" {
             self.gradient_card(ui, acts);
         }
@@ -188,7 +232,7 @@ impl Engine {
                 }
             });
         }
-        if kinds::is_a(class, "Polygon2D") || kinds::is_a(class, "CollisionPolygon2D") || kinds::is_a(class, "Line2D") || class == "CollisionShape2D" {
+        if kinds::is_a(class, "Polygon2D") || kinds::is_a(class, "CollisionPolygon2D") || kinds::is_a(class, "Line2D") || class == "CollisionShape2D" || class == "Path2D" {
             card(ui, "Outline", Glyph::Shape, |ui| {
                 if ui.selectable_label(self.xf.x.poly.on, if self.xf.x.poly.on { "Editing points" } else { "Edit the points" }).on_hover_text("Drag points, click an edge to add one, Alt+click a point to remove it  P").clicked() {
                     acts.push(Act::TogglePolyEdit);

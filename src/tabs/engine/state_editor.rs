@@ -35,6 +35,9 @@ pub fn edge_point(center: Pos2, toward: Pos2) -> Pos2 {
 
 impl Engine {
     pub(super) fn states_panel(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
+        if self.tree_panel(ui, acts) {
+            return;
+        }
         let data: Value = self.xf.x.sm.clone();
         if self.sel_class() != "AnimationTree" || data["has"].as_bool() != Some(true) {
             crate::forge_ui::empty(ui, "switch", "No state machine selected", "Select an AnimationTree whose root is a state machine to edit its states here.");
@@ -59,7 +62,7 @@ impl Engine {
                 let picked: String = std::mem::take(&mut self.xf.x.states.sel);
                 acts.push(Act::Call("sm_remove", json!([sel.clone(), picked]), Rk::Quiet));
             }
-            crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Drag to move. Shift+drag from one state onto another to link them. Click an arrow's dot to unlink.");
+            crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Drag to move. Shift+drag from one state onto another to link them. Click an arrow's dot for its settings, right-click to unlink.");
         });
         let area: Rect = ui.available_rect_before_wrap();
         let (response, painter): (egui::Response, egui::Painter) = ui.allocate_painter(area.size(), egui::Sense::click_and_drag());
@@ -88,7 +91,10 @@ impl Engine {
                 let dot: Rect = Rect::from_center_size(middle, vec2(12.0, 12.0));
                 let hit: egui::Response = ui.interact(dot, egui::Id::new(("sm_link", from, to)), egui::Sense::click());
                 painter.circle_filled(middle, 4.0, if hit.hovered() { theme::EMBER_HI } else { theme::EMBER });
-                if hit.on_hover_text("Unlink these two states").clicked() {
+                if hit.on_hover_text("Click for this link's settings. Right-click to unlink.").clicked() {
+                    acts.push(Act::PickLink(Some((from.to_string(), to.to_string()))));
+                }
+                if ui.input(|i| i.pointer.secondary_clicked() && i.pointer.latest_pos().is_some_and(|p| dot.contains(p))) {
                     unlink = Some((from.to_string(), to.to_string()));
                 }
             }

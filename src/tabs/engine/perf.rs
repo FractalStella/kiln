@@ -37,7 +37,7 @@ fn perf_report() {
         engine.xf.station = station; let mut worst = 0.0f64; let mut total = 0.0f64; let frames = 60;
         for frame in 0..frames {
             let input = egui::RawInput { screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1400.0, 900.0))), time: Some(frame as f64 * 0.016), ..Default::default() };
-            let t = Clock::now(); let _ = ctx.run_ui(input, |ui| { let mut cx = TabCtx { gpu: &gpu, rs: &rs, shared: &mut shared, dt: 0.016 }; engine.ui(ui, &mut cx); }); let d = ms(t);
+            let t = Clock::now(); let _ = crate::theme::run_headless(&ctx, input, |ui| { let mut cx = TabCtx { gpu: &gpu, rs: &rs, shared: &mut shared, dt: 0.016 }; engine.ui(ui, &mut cx); }); let d = ms(t);
             if frame > 2 { total += d; worst = worst.max(d); }
         }
         println!("frame {label:6}        avg {:6.2} ms   worst {:6.2} ms", total / (frames - 3) as f64, worst);

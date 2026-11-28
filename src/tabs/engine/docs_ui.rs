@@ -137,7 +137,7 @@ impl Engine {
         if self.xf.x.ep.doc_query != self.xf.x.ep.doc_for_query { self.xf.x.ep.doc_for_query = self.xf.x.ep.doc_query.clone(); self.xf.docs.query = self.xf.x.ep.doc_query.clone(); if let Some(d) = docs::get() { if let Some(h) = d.search(&self.xf.docs.query, 1).into_iter().next() { self.xf.docs.go(h.target); } } }
         let mut open = true; let mut nav: Option<Target> = None; let mut step = 0;
         let d = docs::get();
-        egui::Window::new("Reference").open(&mut open).default_width(1000.0).default_height(640.0).resizable(true).show(ctx, |ui| {
+        egui::Window::new("Reference").open(&mut open).default_width(1000.0).default_height(640.0).resizable(true).show(ctx, |ui| { theme::dialog_look(ui);
             let Some(d) = d else { ui.label(RichText::new("Loading the reference…").color(theme::BONE3)); ctx.request_repaint_after(std::time::Duration::from_millis(100)); return };
             let st = &mut self.xf.docs;
             ui.horizontal(|ui| {

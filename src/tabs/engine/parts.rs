@@ -163,7 +163,7 @@ pub(super) fn drop_resources_in(doc: &mut Doc, excluded_paths: &BTreeSet<String>
 pub(super) struct Dep { pub res: String, pub kind: &'static str }
 
 pub(super) fn kind_of(res: &str) -> &'static str {
-    match res.rsplit('.').next().unwrap_or("").to_lowercase().as_str() { "tscn" | "scn" => "scene", "gd" | "kn" | "cs" => "script", "gdshader" | "gdshaderinc" | "shader" => "shader", "tres" | "res" => "resource", "png" | "jpg" | "jpeg" | "webp" | "svg" | "bmp" | "tga" | "exr" | "hdr" => "picture", "glb" | "gltf" | "fbx" | "obj" | "dae" | "vrm" => "model", "ogg" | "wav" | "mp3" => "sound", "json" | "kdlg" | "cfg" | "txt" | "csv" => "data", _ => "other" }
+    match res.rsplit('.').next().unwrap_or("").to_lowercase().as_str() { "tscn" | "scn" => "scene", "gd" | "kn" => "script", "gdshader" | "gdshaderinc" | "shader" => "shader", "tres" | "res" => "resource", "png" | "jpg" | "jpeg" | "webp" | "svg" | "bmp" | "tga" | "exr" | "hdr" => "picture", "glb" | "gltf" | "fbx" | "obj" | "dae" | "vrm" => "model", "ogg" | "wav" | "mp3" => "sound", "json" | "kdlg" | "cfg" | "txt" | "csv" => "data", _ => "other" }
 }
 
 fn is_text(res: &str) -> bool { matches!(kind_of(res), "scene" | "script" | "shader" | "resource") || matches!(res.rsplit('.').next().unwrap_or(""), "json" | "kdlg" | "cfg" | "txt" | "csv") }

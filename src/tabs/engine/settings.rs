@@ -169,16 +169,18 @@ impl Engine {
         let mut feature_change: Vec<(String, bool)> = Vec::new();
         let mut rebind: Option<String> = self.xf.x.rebinding.clone();
         let was_rebinding: bool = rebind.is_some();
+        let held: egui::Modifiers = ctx.input(|input| input.modifiers);
         let captured: Option<egui::Key> = if rebind.is_some() { ctx.input(|input| input.events.iter().find_map(|event| if let egui::Event::Key { key, pressed: true, .. } = event { Some(*key) } else { None })) } else { None };
         if let (Some(action), Some(key)) = (rebind.clone(), captured) {
             if key == egui::Key::Escape {
                 rebind = None;
             } else {
-                self.xf.x.settings.keys.insert(action, key.name().to_string());
+                let text: String = if action.starts_with("cmd:") { super::keymap::describe(held, key) } else { key.name().to_string() };
+                self.xf.x.settings.keys.insert(action, text);
                 rebind = None;
             }
         }
-        egui::Window::new("Stage settings").open(&mut open).default_width(480.0).collapsible(false).show(ctx, |ui| {
+        egui::Window::new("Stage settings").open(&mut open).default_width(480.0).collapsible(false).show(ctx, |ui| { theme::dialog_look(ui);
             theme::segmented(ui, &mut self.xf.x.settings_tab, &[(0u8, "Navigation", "How the camera moves in the Stage"), (1, "Keys", "Rebind the tool keys"), (2, "Engine features", "Switch engine features on or off"), (3, "Import defaults", "What new pictures and models start with")]);
             ui.add_space(6.0);
             match self.xf.x.settings_tab {
@@ -197,6 +199,11 @@ impl Engine {
                     f::toggle(ui, &mut self.xf.x.settings.max_on_play, "Maximise the game view when playing starts", "Press Play and the game view fills the editor. Press Stop to get the layout back.");
                 }
                 1 => {
+                    egui::ScrollArea::vertical().id_salt("stage_keys").max_height(440.0).show(ui, |ui| {
+                    theme::section(ui, "Commands");
+                    self.command_keys_page(ui, &mut rebind);
+                    ui.add_space(8.0);
+                    theme::section(ui, "View and tools");
                     theme::grid("keys_grid").num_columns(3).show(ui, |ui| {
                         for (action, label, _) in ACTIONS {
                             ui.label(label);
@@ -210,6 +217,7 @@ impl Engine {
                             }
                             ui.end_row();
                         }
+                    });
                     });
                 }
                 3 => self.import_defaults_page(ui),

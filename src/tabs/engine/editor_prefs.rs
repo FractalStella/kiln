@@ -28,6 +28,10 @@ pub struct EditorPrefs {
     pub tooltip_delay: f32,
     pub confirm_discard: bool,
     pub show_known_godot_messages: bool,
+    pub wrap_lines: bool,
+    pub external_on_open: bool,
+    pub clear_output_on_play: bool,
+    pub restore_scenes: bool,
 }
 
 impl Default for EditorPrefs {
@@ -55,6 +59,10 @@ impl Default for EditorPrefs {
             tooltip_delay: 0.35,
             confirm_discard: true,
             show_known_godot_messages: false,
+            wrap_lines: false,
+            external_on_open: false,
+            clear_output_on_play: true,
+            restore_scenes: true,
         }
     }
 }
@@ -95,11 +103,15 @@ fn prefs_file() -> Option<PathBuf> {
     crate::shell::data_dir(false).map(|dir| dir.join("editor_prefs.json"))
 }
 
-const CATS: [&str; 7] = ["Interface", "Text editor", "2D and 3D", "File system", "Autosave", "Output", "Shortcuts"];
-const SHORTCUTS_CATEGORY: usize = 6;
+const CATS: [&str; 8] = ["Interface", "Text editor", "2D and 3D", "File system", "Autosave", "Output", "Run", "Shortcuts"];
+const SHORTCUTS_CATEGORY: usize = 7;
 const ACCENTS: [(&str, Color32); 4] = [("Ember", Color32::from_rgb(214, 106, 48)), ("Moss", Color32::from_rgb(110, 160, 84)), ("Sky", Color32::from_rgb(86, 148, 214)), ("Violet", Color32::from_rgb(150, 110, 210))];
 
-const ITEMS: [(usize, &str, &str, &str); 22] = [
+const ITEMS: [(usize, &str, &str, &str); 26] = [
+    (1, "wrap_lines", "Wrap long lines", "Long lines continue underneath instead of scrolling sideways"),
+    (1, "external_on_open", "Open scripts in the external editor", "Double-clicking a script starts the external editor command"),
+    (6, "clear_output_on_play", "Clear the output on Play", "Start every run with an empty Output panel"),
+    (6, "restore_scenes", "Reopen scene tabs", "Open the scenes you had open when the project was last used"),
     (0, "ui_scale", "Interface scale", "Makes every panel bigger or smaller"),
     (0, "compact", "Compact density", "Tighter spacing between controls"),
     (0, "accent", "Accent colour", "Selection and highlight colour"),
@@ -148,6 +160,10 @@ pub(super) fn reset_item(prefs: &mut EditorPrefs, defaults: &EditorPrefs, id: &s
         "new_file_dir" => prefs.new_file_dir = defaults.new_file_dir.clone(),
         "autosave_minutes" => prefs.autosave_minutes = defaults.autosave_minutes,
         "show_known_godot_messages" => prefs.show_known_godot_messages = defaults.show_known_godot_messages,
+        "wrap_lines" => prefs.wrap_lines = defaults.wrap_lines,
+        "external_on_open" => prefs.external_on_open = defaults.external_on_open,
+        "clear_output_on_play" => prefs.clear_output_on_play = defaults.clear_output_on_play,
+        "restore_scenes" => prefs.restore_scenes = defaults.restore_scenes,
         _ => {}
     }
 }
@@ -185,6 +201,10 @@ fn control(prefs: &mut EditorPrefs, ui: &mut egui::Ui, id: &str) {
         "new_file_dir" => drop(ui.add(egui::TextEdit::singleline(&mut prefs.new_file_dir).desired_width(220.0))),
         "autosave_minutes" => drop(ui.add(egui::DragValue::new(&mut prefs.autosave_minutes).range(0..=240))),
         "show_known_godot_messages" => drop(ui.checkbox(&mut prefs.show_known_godot_messages, "")),
+        "wrap_lines" => drop(ui.checkbox(&mut prefs.wrap_lines, "")),
+        "external_on_open" => drop(ui.checkbox(&mut prefs.external_on_open, "")),
+        "clear_output_on_play" => drop(ui.checkbox(&mut prefs.clear_output_on_play, "")),
+        "restore_scenes" => drop(ui.checkbox(&mut prefs.restore_scenes, "")),
         _ => {}
     }
 }
@@ -452,7 +472,7 @@ impl Engine {
         let mut open: bool = true;
         let before: EditorPrefs = self.xf.x.ep.prefs.clone();
         let mut stage_keys: bool = false;
-        egui::Window::new("Editor settings").open(&mut open).default_width(560.0).default_height(420.0).show(ctx, |ui| {
+        egui::Window::new("Editor settings").open(&mut open).default_width(560.0).default_height(420.0).show(ctx, |ui| { theme::dialog_look(ui);
             ui.add(egui::TextEdit::singleline(&mut self.xf.x.ep.query).hint_text("Search settings").desired_width(f32::INFINITY));
             ui.separator();
             let query: String = self.xf.x.ep.query.trim().to_lowercase();
@@ -469,15 +489,20 @@ impl Engine {
                 ui.vertical(|ui| {
                     let cat: usize = self.xf.x.ep.cat;
                     let mut shown: usize = 0;
-                    egui::Grid::new("ep_grid").num_columns(2).spacing([14.0, 8.0]).show(ui, |ui| {
-                        for (item_cat, id, label, tip) in ITEMS {
-                            let hit: bool = if query.is_empty() { item_cat == cat } else { label.to_lowercase().contains(&query) || tip.to_lowercase().contains(&query) || CATS[item_cat].to_lowercase().contains(&query) };
-                            if hit {
-                                shown += 1;
-                                ui.label(label).on_hover_text(tip);
-                                control(&mut self.xf.x.ep.prefs, ui, id);
-                                ui.end_row();
+                    egui::ScrollArea::vertical().id_salt("ep_rows").max_height((ui.available_height() - 36.0).max(160.0)).show(ui, |ui| {
+                        for (page, name) in CATS.iter().enumerate() {
+                            let rows: Vec<&(usize, &str, &str, &str)> = ITEMS.iter().filter(|(item_cat, _, label, tip)| {
+                                *item_cat == page && if query.is_empty() { page == cat } else { label.to_lowercase().contains(&query) || tip.to_lowercase().contains(&query) || name.to_lowercase().contains(&query) }
+                            }).collect();
+                            if rows.is_empty() {
+                                continue;
                             }
+                            shown += rows.len();
+                            crate::forge_ui::slab(ui, name, "", "setup", |ui| {
+                                for (_, id, label, tip) in rows {
+                                    crate::forge_ui::field(ui, label, tip, |ui| control(&mut self.xf.x.ep.prefs, ui, id));
+                                }
+                            });
                         }
                     });
                     if query.is_empty() && cat != SHORTCUTS_CATEGORY && theme::sbtn(ui, "Reset this page to defaults").clicked() {
@@ -545,7 +570,7 @@ impl Engine {
         let found: Vec<String> = search_classes(&self.xf.x.ep.classes, &self.xf.x.ep.doc_query, 150).into_iter().map(String::from).collect();
         let doc: Option<Value> = self.xf.x.ep.docs.get(&current).cloned();
         let (at, trail_len) = (self.xf.x.ep.at, self.xf.x.ep.trail.len());
-        egui::Window::new("Class reference").open(&mut open).default_width(760.0).default_height(520.0).show(ctx, |ui| {
+        egui::Window::new("Class reference").open(&mut open).default_width(760.0).default_height(520.0).show(ctx, |ui| { theme::dialog_look(ui);
             ui.horizontal(|ui| {
                 if ui.add_enabled(at > 0, egui::Button::new("Back")).clicked() {
                     step = -1;
@@ -599,7 +624,7 @@ impl Engine {
             let project: String = self.project().map(|path| path.display().to_string()).unwrap_or_default();
             let mut text: String = report_text(env!("CARGO_PKG_VERSION"), &project, &self.status, self.host.as_ref().is_some_and(|host| host.is_ready()));
             let mut open: bool = true;
-            egui::Window::new("Report a problem").open(&mut open).default_width(480.0).show(ctx, |ui| {
+            egui::Window::new("Report a problem").open(&mut open).default_width(480.0).show(ctx, |ui| { theme::dialog_look(ui);
                 crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Nothing is sent. Copy this and paste it wherever you report problems.");
                 ui.add(egui::TextEdit::multiline(&mut text).desired_rows(12).desired_width(f32::INFINITY).font(egui::TextStyle::Monospace));
                 if ui.button("Copy to clipboard").clicked() {
@@ -612,7 +637,7 @@ impl Engine {
         }
         if self.xf.x.ep.about_open {
             let mut open: bool = true;
-            egui::Window::new("About Kiln").open(&mut open).collapsible(false).show(ctx, |ui| {
+            egui::Window::new("About Kiln").open(&mut open).collapsible(false).show(ctx, |ui| { theme::dialog_look(ui);
                 ui.label(RichText::new(format!("Kiln {}", env!("CARGO_PKG_VERSION"))).strong().size(16.0).color(theme::EMBER_HI));
                 ui.label(format!("{} {}", std::env::consts::OS, std::env::consts::ARCH));
                 ui.label(RichText::new(format!("Engine: {}", self.status)).color(theme::BONE3));
@@ -766,7 +791,7 @@ mod tests {
     #[test]
     fn every_setting_can_be_reset_and_new_ones_persist() {
         let defaults: EditorPrefs = EditorPrefs::default();
-        let mut prefs: EditorPrefs = EditorPrefs { ui_scale: 2.0, compact: true, accent: 2, tooltip_delay: 1.5, code_font: 20.0, tab_size: 2, line_numbers: false, minimap: true, auto_indent: false, trim_whitespace: true, autosave_minutes: 9, external_editor: "x".into(), grid_size: 4.0, snap_step: 3.0, look_sensitivity: 2.0, invert_x: true, invert_y: true, freelook_keys: 1, show_hidden: true, new_file_dir: "a".into(), confirm_discard: false, show_known_godot_messages: true };
+        let mut prefs: EditorPrefs = EditorPrefs { ui_scale: 2.0, compact: true, accent: 2, tooltip_delay: 1.5, code_font: 20.0, tab_size: 2, line_numbers: false, minimap: true, auto_indent: false, trim_whitespace: true, autosave_minutes: 9, external_editor: "x".into(), grid_size: 4.0, snap_step: 3.0, look_sensitivity: 2.0, invert_x: true, invert_y: true, freelook_keys: 1, show_hidden: true, new_file_dir: "a".into(), confirm_discard: false, show_known_godot_messages: true, wrap_lines: true, external_on_open: true, clear_output_on_play: false, restore_scenes: false };
         for (_, id, _, _) in ITEMS {
             reset_item(&mut prefs, &defaults, id);
         }

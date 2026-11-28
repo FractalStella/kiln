@@ -54,7 +54,6 @@ The user wants FULL coverage. Rule: whenever something is skipped, deferred, stu
 
 ## R2 Engine host: left out
 - [~] 2026-11-23 .github/workflows/release.yml builds the app on Linux/Windows/macOS (never run); engine job is a placeholder until the Godot patch is committed as a patch series. Left: Windows/macOS engine builds
-- [ ] C# (.NET) build (module_mono_enabled=no); web export of C# is not in Godot yet
 - [~] 2026-11-23 install.sh copies Godot's LICENSE/COPYRIGHT/AUTHORS next to the engine. Left: engine not bundled in public downloads (170 MB), About screen credit list
 - [~] 2026-11-23 Dialogs start inside the project; the Files panel rescans so assets appear. Left: one-click send, importers
 - [x] 2026-11-23 A game that calls change_scene no longer escapes the Play view (Play uses the real root scene, autoloads reload per Play)
@@ -97,7 +96,6 @@ The user wants FULL coverage. Rule: whenever something is skipped, deferred, stu
 - [~] 2026-11-25 Debugger: conditional breakpoints work (right-click the gutter dot, amber when conditional; evaluated by the game at the stop; test e2e_conditional_breakpoint_stops_only_when_the_condition_is_true). Still missing: data/function breakpoints, hover values while paused (hover a variable in the editor; not covered by a test), watches while the game runs (evaluate while paused exists: type an expression in the Debugger), editing variables, expanding objects/arrays in the Variables list, break on errors toggle (breaks on all errors), pause button while running, hot reload of scripts while playing, step into engine code, multi-thread, remote debugging of exported builds, a profiler, performance monitors
 - [x] 2026-11-23 Per-file staging, diff, discard, branches, merge: Projects > Git tools (R9)
 - [~] 2026-11-23 `kiln-rs --lsp` stdio language server (diagnostics, completion, hover, definition, signature help, document symbols; tested with a scripted session; completion knows engine classes only by inheritance, not members, because the engine is not attached). Left: DAP server, test runner, task runner, code metrics, snippets manager, extensions, live share, AI assistant
-- [ ] Ember for C# runtime users: Kiln compiles to GDScript only; real C# (.NET) projects are not supported
 
 ## R5 General kits: left out
 - [ ] Never used by hand: the Kits & Hub window (every tab), installing kits into a real project, Fire on a real export preset, KilnUI with a real mouse/keyboard/gamepad, gallery, KilnPlayer movement and warps (the runtime logic has 23 in-engine checks; UI/screens were screenshot-checked only for Events)
@@ -245,3 +243,28 @@ Every item above is assigned to R8–R17 in [[Engine]] ("Roadmap 2"). Items belo
 - [ ] The full list lives on the owner's board (~/Documents/Kiln/KilnBoard.kboard, 40 open cards, each with CHECKED/WORKED notes). Not built yet: Visual Shader editor, Network Profiler, EditorPlugin support, AnimationTree blend spaces, TileSet atlas editor, per-file import presets, code folding and multiple carets, Editor Settings window, C# (tentative, owner unsure).
 - [ ] Everything built in this sweep was compiled and, where possible, run headlessly (tools/engine_harness.py); none of it was used in the real GUI. Unit tests written but not run: pot.rs, find_replace.rs.
 - [x] 2026-11-27 Interactive side views: clicking a small view swaps it in as the main view (view.rs pick_quad_view, host quad_view/quad_persp). Not seen in the GUI.
+
+## 2026-11-27 Whole-board sweep (all cards, not released yet)
+- [ ] None of the new screens has been used in the real window. QA is the owner's, from the board's Review column.
+- [ ] Add-ons (KLN-50): docks, inspector extensions, importers, gizmos and main screens cannot run (no full editor). Only custom types, autoloads and editor scripts. Editor script changes are not undoable.
+- [ ] Compatibility renderer is drawn with the Mobile renderer (no OpenGL in Kiln's display). An exported build can look different.
+- [ ] Lightmap bake only tested up to its "needs a second UV set" error. No successful bake seen.
+- [ ] GDExtension tested with a tiny test extension only, no third-party one (physics, Steam, audio).
+- [ ] Export presets: file round trip tested byte for byte; a real export per platform was not run.
+- [ ] Editor view parity (tools/view_parity.py) covers UI, shapes, materials, sky, glow, shadows. Not pixel-filtered sprites or LOD.
+- [ ] Not tried with a running game: free camera, 2D/3D pick override, network, video memory, audio meters, clicked control pages.
+- [ ] Not tried in the window: asset library download and install (API format checked, install paths unit-tested).
+- [ ] Tile set changes on a .tres tile set saved as its own file are not undoable. Remote live sync does not push duplicate or sub-resource edits.
+- [ ] Surface snap uses mesh faces only (not CSG or terrain) and can be slow on very dense meshes.
+- [x] Launch page redesign (KLN-1): design H3 built 2026-11-28.
+- [ ] KLN-1: H3 checked 2026-11-28 by headless screenshot (docs/designs/h3-built.png), click test and overlap check. Still untried in a real window: drag to pin, right-click pin/unpin.
+- [x] KLN-91 2026-11-28: the 31 old test failures were the egui TexturesDelta check (tests dropped texture updates) and a brush seed overflow. Text overlap and view key tests run again.
+- [x] KLN-91 2026-11-28: with free graphics memory all 853 tests pass. The other ignored tests were not run (home click test and text overlap check were: both pass).
+- [ ] ember::csharp_check a_call_on_a_project_class_survives_the_round_trip... failed once in a full run, then passed alone 3 times and in the next full run: flaky.
+## 2026-11-28 Solidness pass (partial: engine saving and Play only, from reading code)
+- [ ] Not tried in the window: close warning with unsaved scene or script (Save, Don't save, Cancel), × on a script tab, Ctrl+S, Play after adding assets.
+- [ ] Engine crash loses unsaved scene edits (board card).
+- [ ] Ctrl+W and scene tab switching save without asking (board card).
+- [ ] Play's script check still runs on the UI thread, first 12 changed files only (board card).
+- [ ] Embedded editors ("saves first" tabs) are not part of the close warning check.
+- [ ] Not audited: other modules, undo, import settings, export.

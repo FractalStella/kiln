@@ -64,11 +64,24 @@ pub(super) fn report(project: &Path) -> Report {
 fn mb(b: u64) -> String { if b >= 1_000_000 { format!("{:.1} MB", b as f64 / 1e6) } else { format!("{:.0} KB", (b as f64 / 1e3).max(0.0)) } }
 
 pub(super) fn ui(ui: &mut egui::Ui, r: &Report) {
-    ui.label(RichText::new(format!("Your game files: {} go into the export, {} stay out (editor notes, copies, translator files, disabled plugins).", mb(r.kept), mb(r.left))).size(12.0).color(theme::BONE));
-    let on: Vec<&str> = r.plugins.iter().filter(|p| p.1).map(|p| p.0.as_str()).collect();
-    ui.label(RichText::new(if on.is_empty() { "No plugins are switched on, so none of their code is in the game.".to_string() } else { format!("Plugins in the game: {}", on.join(", ")) }).size(11.5).color(theme::BONE2));
-    if !r.folders.is_empty() { ui.label(RichText::new(r.folders.iter().take(6).map(|(f, b)| format!("{f} {}", mb(*b))).collect::<Vec<_>>().join("   ")).size(11.0).color(theme::BONE3)); }
-    if !r.biggest_left.is_empty() { ui.label(RichText::new(format!("Left out: {}", r.biggest_left.iter().map(|(f, b)| format!("{f} ({})", mb(*b))).collect::<Vec<_>>().join(", "))).size(11.0).color(theme::BONE3)); }
+    use crate::forge_ui::{field, slab};
+    slab(ui, "Lean report", "What goes into the exported game and what stays out", "setup", |ui| {
+        let line = |ui: &mut egui::Ui, label: &str, tip: &str, text: String| {
+            field(ui, label, tip, |ui| {
+                ui.add(egui::Label::new(RichText::new(text).size(12.0).color(theme::BONE)).wrap());
+            });
+        };
+        line(ui, "In the game", "The size of your files that are exported", mb(r.kept));
+        line(ui, "Left out", "Editor notes, copies, translator files and switched-off plugins", mb(r.left));
+        let on: Vec<&str> = r.plugins.iter().filter(|p| p.1).map(|p| p.0.as_str()).collect();
+        line(ui, "Plugins included", "Only switched-on plugins add code", if on.is_empty() { "none".to_string() } else { on.join(", ") });
+        if !r.folders.is_empty() {
+            line(ui, "Biggest folders", "Where the exported size comes from", r.folders.iter().take(6).map(|(f, b)| format!("{f} {}", mb(*b))).collect::<Vec<_>>().join(",  "));
+        }
+        if !r.biggest_left.is_empty() {
+            line(ui, "Biggest left out", "The largest files that are not exported", r.biggest_left.iter().map(|(f, b)| format!("{f} ({})", mb(*b))).collect::<Vec<_>>().join(",  "));
+        }
+    });
 }
 
 #[cfg(test)]

@@ -80,7 +80,7 @@ fn class_row(ui: &mut egui::Ui, class: &str, instantiable: bool, depth: usize, h
     (response, arrow_hit)
 }
 
-pub(super) fn window(ctx: &egui::Context, parent: &str, query: &mut String, selected: &mut String, tree: &[(String, String, bool)], recent: &[String], acts: &mut Vec<Act>) -> (bool, Option<String>) {
+pub(super) fn window(ctx: &egui::Context, parent: &str, query: &mut String, selected: &mut String, tree: &[(String, String, bool)], recent: &[String], customs: &[super::addons::CustomType], acts: &mut Vec<Act>) -> (bool, Option<String>) {
     let mut close: bool = false; let mut created: Option<String> = None;
     let open_id: egui::Id = egui::Id::new("create_node_open");
     let mut open: std::collections::HashSet<String> = ctx.data_mut(|d| d.get_temp::<std::collections::HashSet<String>>(open_id)).unwrap_or_else(|| ["Node".to_string()].into_iter().collect());
@@ -88,7 +88,7 @@ pub(super) fn window(ctx: &egui::Context, parent: &str, query: &mut String, sele
     for entry in tree { if !entry.1.is_empty() { children.entry(entry.1.as_str()).or_default().push(entry); } }
     for list in children.values_mut() { list.sort_by(|a, b| a.0.cmp(&b.0)); }
     let info = |class: &str| tree.iter().find(|e| e.0 == class).map(|e| e.2).unwrap_or(true);
-    egui::Window::new("Create new node").collapsible(false).resizable(true).anchor(Align2::CENTER_CENTER, [0.0, 0.0]).default_size(vec2(780.0, 560.0)).show(ctx, |ui| {
+    egui::Window::new("Create new node").collapsible(false).resizable(true).anchor(Align2::CENTER_CENTER, [0.0, 0.0]).default_size(vec2(780.0, 560.0)).show(ctx, |ui| { theme::dialog_look(ui);
         ui.label(RichText::new(format!("Adds a node under {}", if parent == "." { "the root".to_string() } else { parent.to_string() })).color(theme::BONE3).size(11.5));
         ui.add_space(4.0);
         let height: f32 = (ui.available_height() - 150.0).max(220.0);
@@ -99,6 +99,11 @@ pub(super) fn window(ctx: &egui::Context, parent: &str, query: &mut String, sele
                 if recent.is_empty() { ui.label(RichText::new("Nothing yet").size(11.5).color(theme::BONE3)); }
                 for class in recent.iter().take(8) { let (resp, _) = class_row(ui, class, true, 0, false, false, selected == class); if resp.clicked() { *selected = class.clone(); } if resp.double_clicked() { created = Some(class.clone()); } }
                 ui.add_space(8.0);
+                if !customs.is_empty() {
+                    theme::section(ui, "From add-ons");
+                    for custom in customs { if ui.button(&custom.name).on_hover_text(format!("{} with {}", custom.base, custom.script)).clicked() { acts.push(Act::Call("add_custom", json!([parent, custom.base, custom.script, custom.name]), Rk::Mut)); close = true; } }
+                    ui.add_space(8.0);
+                }
                 theme::section(ui, "Favorites");
                 for class in FAVOURITES { if !tree.iter().any(|e| e.0 == class) { continue; } let (resp, _) = class_row(ui, class, true, 0, false, false, selected == class); if resp.clicked() { *selected = class.to_string(); } if resp.double_clicked() { created = Some(class.to_string()); } }
             });

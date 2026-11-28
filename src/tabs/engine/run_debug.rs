@@ -73,7 +73,7 @@ impl Engine {
         crate::forge_ui::toggle(ui, &mut o.collisions, "Visible collision shapes", "Draw collision shapes in the running game (applies on the next Play)");
         crate::forge_ui::toggle(ui, &mut o.paths, "Visible paths", "Draw Path and Curve nodes in the running game (applies on the next Play)");
         crate::forge_ui::toggle(ui, &mut o.navigation, "Visible navigation", "Draw navigation meshes and regions (applies on the next Play)");
-        crate::forge_ui::toggle(ui, &mut o.sync_scene, "Synchronize scene changes", "Saving the open scene while the game runs restarts the game on it");
+        crate::forge_ui::toggle(ui, &mut o.sync_scene, "Synchronize scene changes", "Edits to nodes and properties show in the running game straight away");
         crate::forge_ui::toggle(ui, &mut o.keep_server, "Keep debug server open", "Extra instances connect to Kiln's debugger");
         crate::forge_ui::toggle(ui, &mut o.break_on_errors, "Break on errors", "Stop at script errors; off keeps the game running past them");
         crate::forge_ui::toggle(ui, &mut o.no_debugger, "Run without the debugger", "Scripts run about 10% faster. No live inspector, breakpoints, error pausing or profiler numbers (applies on the next Play)");

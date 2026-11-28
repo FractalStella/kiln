@@ -7,6 +7,17 @@ var quad_persp: Array = [0.6, 0.5, 8.0, 0.0, 0.0, 0.0]
 var quadv: SubViewport
 var quad_views: Array = []
 var quad_cams: Array = []
+var two: bool = false
+var two_view: int = 1
+var side_shade: Array = [0, 0, 0, 0]
+var side_helpers: Array = [true, true, true, true]
+var cinematic: bool = false
+var cinematic_saved: Array = []
+var pip_path: String = ""
+var pip_view: SubViewport
+var pip_cam: Camera3D
+var pip_rect: TextureRect
+var pip_frame: ColorRect
 var view: SubViewport
 var scene: Node
 var scene_path := ""
@@ -54,6 +65,8 @@ func _initialize():
 		kiln_set_editor_hint(true)
 	if has_method("kiln_load_uid_cache"):
 		kiln_load_uid_cache()
+	if has_method("kiln_keep_missing_classes"):
+		call("kiln_keep_missing_classes")
 	view.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
 	root.add_child(view)
 	_strip_autoloads()
@@ -114,7 +127,62 @@ func _own_tree(n: Node):
 		for c in n.get_children():
 			_own_tree(c)
 
+var scene_stash := {}
+var stash_order := []
+const STASH_LIMIT := 12
+
+func _drop_stash(path: String):
+	if not scene_stash.has(path):
+		return
+	var kept: Dictionary = scene_stash[path]
+	if is_instance_valid(kept["scene"]):
+		kept["scene"].free()
+	scene_stash.erase(path)
+	stash_order.erase(path)
+
+func _stash_current():
+	if scene == null or scene_path == "" or dirty or (undo_stack.is_empty() and redo_stack.is_empty()):
+		return
+	_drop_stash(scene_path)
+	view.remove_child(scene)
+	scene_stash[scene_path] = {"scene": scene, "packed": scene_packed, "undo": undo_stack.duplicate(), "redo": redo_stack.duplicate(), "time": FileAccess.get_modified_time(scene_path)}
+	stash_order.append(scene_path)
+	scene = null
+	while stash_order.size() > STASH_LIMIT:
+		_drop_stash(stash_order[0])
+
+func _take_stash(path: String) -> bool:
+	if not scene_stash.has(path):
+		return false
+	var kept: Dictionary = scene_stash[path]
+	if FileAccess.get_modified_time(path) != kept["time"] or not is_instance_valid(kept["scene"]):
+		_drop_stash(path)
+		return false
+	scene = kept["scene"]
+	scene_packed = kept["packed"]
+	undo_stack.assign(kept["undo"])
+	redo_stack.assign(kept["redo"])
+	scene_stash.erase(path)
+	stash_order.erase(path)
+	return true
+
+func _record_call(label: String, target: Object, old_method: String, old_args: Array, new_method: String, new_args: Array):
+	_record({"k": "call", "obj": target, "label": label, "old_method": old_method, "old_args": old_args, "new_method": new_method, "new_args": new_args})
+
+func _anim_restore(an: Animation, snapshot: Animation):
+	while an.get_track_count() > 0:
+		an.remove_track(0)
+	for i in snapshot.get_track_count():
+		snapshot.copy_track(i, an)
+	an.length = snapshot.length
+	an.loop_mode = snapshot.loop_mode
+	an.step = snapshot.step
+
+func _record_anim(an: Animation, before: Animation):
+	_record_call("animation", self, "_anim_restore", [an, before], "_anim_restore", [an, an.duplicate(true)])
+
 func _clear_scene():
+	_free_pristine()
 	if scene != null:
 		view.remove_child(scene)
 		scene.queue_free()
@@ -167,22 +235,57 @@ func _apply_cam2():
 
 var cam_tick := 0
 
+func _composite() -> bool:
+	return quad or two or pip_path != "" or onion_on
+
 func _apply_view_size():
-	if quad and quadv != null:
-		var third := Vector2i(maxi(size.x / 3, 64), maxi(size.y / 3, 64))
+	if not _composite() or quadv == null:
+		view.size = size
+		return
+	var rects: Array = quadv.get_children().filter(func(n): return n is TextureRect and n != pip_rect and not n.has_meta("kiln_ghost"))
+	if rects.size() != 4:
+		view.size = size
+		return
+	quadv.size = size
+	var third := Vector2i(maxi(size.x / 3, 64), maxi(size.y / 3, 64))
+	if quad:
 		view.size = Vector2i(size.x - third.x, size.y)
-		quadv.size = size
-		for i in quad_views.size():
-			quad_views[i].size = third
-		var rects: Array = quadv.get_children().filter(func(n): return n is TextureRect)
-		if rects.size() == 4:
-			rects[0].position = Vector2.ZERO
-			rects[0].size = Vector2(view.size)
-			for i in 3:
-				rects[i + 1].position = Vector2(view.size.x, third.y * i)
-				rects[i + 1].size = Vector2(third)
+	elif two:
+		view.size = Vector2i(maxi(size.x / 2, 64), size.y)
 	else:
 		view.size = size
+	rects[0].position = Vector2.ZERO
+	rects[0].size = Vector2(view.size)
+	for i in 3:
+		var used: bool = quad or (two and i == 0)
+		rects[i + 1].visible = used
+		quad_views[i].render_target_update_mode = SubViewport.UPDATE_ALWAYS if used else SubViewport.UPDATE_DISABLED
+		if quad:
+			quad_views[i].size = third
+			rects[i + 1].position = Vector2(view.size.x, third.y * i)
+			rects[i + 1].size = Vector2(third)
+		elif used:
+			quad_views[i].size = Vector2i(maxi(size.x - view.size.x, 64), size.y)
+			rects[i + 1].position = Vector2(view.size.x, 0)
+			rects[i + 1].size = Vector2(quad_views[i].size)
+	_place_pip()
+
+func _place_pip():
+	if pip_rect == null:
+		return
+	var shown: bool = pip_path != "" and pip_view != null
+	pip_rect.visible = shown
+	pip_frame.visible = shown
+	if not shown:
+		return
+	var wide: int = clampi(int(view.size.x * 0.26), 96, 520)
+	var tall: int = maxi(wide * 9 / 16, 54)
+	pip_view.size = Vector2i(wide, tall)
+	var at := Vector2(view.size.x - wide - 14, view.size.y - tall - 14)
+	pip_rect.position = at
+	pip_rect.size = Vector2(wide, tall)
+	pip_frame.position = at - Vector2(2, 2)
+	pip_frame.size = Vector2(wide + 4, tall + 4)
 
 func _ensure_quad():
 	if quadv != null:
@@ -216,35 +319,59 @@ func _ensure_quad():
 		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		tr.stretch_mode = TextureRect.STRETCH_SCALE
 		quadv.add_child(tr)
+	pip_frame = ColorRect.new()
+	pip_frame.color = Color(0.91, 0.52, 0.28)
+	pip_frame.visible = false
+	quadv.add_child(pip_frame)
+	pip_view = SubViewport.new()
+	pip_view.name = "KilnPip"
+	pip_view.msaa_3d = view.msaa_3d
+	pip_view.process_mode = Node.PROCESS_MODE_DISABLED
+	pip_view.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	root.add_child(pip_view)
+	pip_cam = Camera3D.new()
+	pip_cam.current = true
+	pip_view.add_child(pip_cam)
+	pip_rect = TextureRect.new()
+	pip_rect.texture = pip_view.get_texture()
+	pip_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	pip_rect.stretch_mode = TextureRect.STRETCH_SCALE
+	pip_rect.visible = false
+	quadv.add_child(pip_rect)
 
-func _set_quad(on: bool):
-	if on == quad:
-		return
-	quad = on
+func _set_composite():
+	var on: bool = _composite()
 	if on:
 		_ensure_quad()
 	if quadv != null:
 		quadv.render_target_update_mode = SubViewport.UPDATE_ALWAYS if on else SubViewport.UPDATE_DISABLED
-		for sv in quad_views:
-			sv.render_target_update_mode = SubViewport.UPDATE_ALWAYS if on else SubViewport.UPDATE_DISABLED
+		pip_view.render_target_update_mode = SubViewport.UPDATE_ALWAYS if pip_path != "" else SubViewport.UPDATE_DISABLED
+		if not on:
+			for sv in quad_views:
+				sv.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	capture = "KilnQuad" if on else "KilnView"
 	_apply_view_size()
 	if cam3 != null:
 		_apply_cam3()
 
 func _update_quad_cams(t: Vector3, d: float):
-	if not quad or quad_cams.size() < 3:
+	if not (quad or two) or quad_cams.size() < 3:
 		return
 	var sides: Array = []
-	for v in 4:
-		if v != quad_view:
-			sides.append(v)
+	if quad:
+		for v in 4:
+			if v != quad_view:
+				sides.append(v)
+	else:
+		sides.append(two_view if two_view != quad_view else (quad_view + 1) % 4)
 	var dirs: Array = [Vector3.UP, Vector3.BACK, Vector3.RIGHT]
 	var ups: Array = [Vector3(0, 0, -1), Vector3.UP, Vector3.UP]
-	for slot in 3:
+	for slot in sides.size():
 		var c: Camera3D = quad_cams[slot]
 		var v: int = sides[slot]
 		c.environment = cam3.environment
+		quad_views[slot].debug_draw = _debug_draw_for(int(side_shade[v]))
+		c.cull_mask = 0xFFFFF if bool(side_helpers[v]) else 0xFFFFF & ~(1 << 19)
 		if v == 0:
 			var yaw: float = float(quad_persp[0])
 			var pitch: float = float(quad_persp[1])
@@ -261,6 +388,70 @@ func _update_quad_cams(t: Vector3, d: float):
 			c.far = 6000.0
 			c.position = t + dirs[v - 1] * 2000.0
 			c.look_at(t, ups[v - 1])
+
+func _copy_camera(from: Camera3D, to: Camera3D, fallback: Environment):
+	to.global_transform = from.global_transform
+	to.projection = from.projection
+	to.fov = from.fov
+	to.size = from.size
+	to.near = from.near
+	to.far = from.far
+	to.keep_aspect = from.keep_aspect
+	to.h_offset = from.h_offset
+	to.v_offset = from.v_offset
+	to.frustum_offset = from.frustum_offset
+	to.cull_mask = from.cull_mask & ~(1 << 19)
+	to.environment = from.environment if from.environment != null else fallback
+	to.attributes = from.attributes
+
+func _game_camera() -> Camera3D:
+	if scene == null or not (scene is Node3D):
+		return null
+	var first: Camera3D = null
+	for n in _all_nodes():
+		if n is Camera3D:
+			if first == null:
+				first = n
+			if n.get("current") == true:
+				return n
+	return first
+
+func _tick_cameras():
+	if cam3 == null or scene == null:
+		return
+	if pip_path != "" and pip_cam != null:
+		var chosen = _node(pip_path)
+		if chosen is Camera3D:
+			_copy_camera(chosen, pip_cam, cam3.environment)
+	if not cinematic:
+		return
+	var shot: Camera3D = _game_camera()
+	if shot == null:
+		return
+	if cinematic_saved.is_empty():
+		cinematic_saved = [cam3.fov, cam3.near, cam3.keep_aspect, cam3.cull_mask, cam3.environment]
+	_copy_camera(shot, cam3, cinematic_saved[4])
+	for helper in [grid3, outline3, helpers3]:
+		if helper != null:
+			helper.visible = false
+
+func _leave_cinematic():
+	if cinematic_saved.is_empty() or cam3 == null:
+		return
+	cam3.fov = cinematic_saved[0]
+	cam3.near = cinematic_saved[1]
+	cam3.keep_aspect = cinematic_saved[2]
+	cam3.cull_mask = cinematic_saved[3]
+	cam3.environment = cinematic_saved[4]
+	cam3.attributes = null
+	cam3.h_offset = 0.0
+	cam3.v_offset = 0.0
+	cam3.frustum_offset = Vector2.ZERO
+	cinematic_saved = []
+	for helper in [outline3, helpers3]:
+		if helper != null:
+			helper.visible = true
+	_apply_cam3()
 
 func _apply_cam3():
 	cam_tick = Time.get_ticks_msec()
@@ -297,7 +488,19 @@ func _apply_2d_override():
 
 
 func _api_open(a):
+	var fresh: bool = a.size() > 1 and str(a[1]) == "fresh"
+	if scene != null and scene_path != str(a[0]):
+		_stash_current()
 	_clear_scene()
+	if fresh:
+		_drop_stash(str(a[0]))
+	if _take_stash(str(a[0])):
+		scene_path = a[0]
+		_apply_2d_override()
+		view.add_child(scene)
+		capture = "KilnQuad" if _composite() else "KilnView"
+		_setup_cam()
+		return _ok({"root": str(scene.name), "is3d": scene is Node3D, "isui": scene is Control, "inherited": scene_packed.get_state().get_base_scene_state() != null})
 	var ps = load(a[0])
 	if ps == null or not (ps is PackedScene):
 		return _err("Could not load " + str(a[0]))
@@ -310,7 +513,7 @@ func _api_open(a):
 	scene_packed = ps
 	_apply_2d_override()
 	view.add_child(scene)
-	capture = "KilnQuad" if quad else "KilnView"
+	capture = "KilnQuad" if _composite() else "KilnView"
 	_setup_cam()
 	return _ok({"root": str(scene.name), "is3d": scene is Node3D, "isui": scene is Control, "inherited": inherited})
 
@@ -338,14 +541,32 @@ func _tree(n: Node) -> Dictionary:
 		d["v"] = n.visible
 	if n.has_meta("_edit_lock_"):
 		d["l"] = true
+	if n.has_meta("_edit_group_"):
+		d["g"] = true
+	var wired: PackedStringArray = []
+	for sig in n.get_signal_list():
+		for link in n.get_signal_connection_list(sig.name):
+			if int(link.flags) & CONNECT_PERSIST and not wired.has(str(sig.name)):
+				wired.append(str(sig.name))
+	if wired.size() > 0:
+		d["sg"] = ", ".join(wired)
+	var member := []
+	for group in n.get_groups():
+		if not str(group).begins_with("_"):
+			member.append(str(group))
+	if member.size() > 0:
+		d["gr"] = ", ".join(PackedStringArray(member))
+	if n != scene and n.scene_file_path != "" and n.get_scene_instance_load_placeholder():
+		d["ph"] = true
 	if n != scene and n.scene_file_path != "":
 		d["f"] = n.scene_file_path
 	if n.unique_name_in_owner:
 		d["u"] = true
+	var notes: Array = _renderer_notes(n)
 	if has_method("kiln_configuration_warnings"):
-		var warns: PackedStringArray = kiln_configuration_warnings(n)
-		if warns.size() > 0:
-			d["w"] = Array(warns)
+		notes.append_array(Array(kiln_configuration_warnings(n)))
+	if notes.size() > 0:
+		d["w"] = notes
 	var editable: bool = n != scene and n.scene_file_path != "" and scene.is_editable_instance(n)
 	if editable:
 		d["e"] = true
@@ -423,6 +644,45 @@ func _target(a) -> Object:
 			return null
 	return o
 
+var pristine := {}
+
+func _free_pristine():
+	for key in pristine:
+		if is_instance_valid(pristine[key]):
+			pristine[key].free()
+	pristine.clear()
+
+func _default_of(o: Object, name: String) -> Array:
+	if o is Node and o != scene and o.scene_file_path != "":
+		var key: String = o.scene_file_path + "|" + str(FileAccess.get_modified_time(o.scene_file_path))
+		if not pristine.has(key):
+			var ps = load(o.scene_file_path)
+			if ps is PackedScene:
+				pristine[key] = _edit_instantiate(ps)
+		if pristine.has(key) and name in pristine[key]:
+			return [true, pristine[key].get(name)]
+	var sc = o.get_script()
+	if sc != null:
+		for p in sc.get_script_property_list():
+			if p.name == name:
+				return [true, sc.get_property_default_value(name)]
+	for p in ClassDB.class_get_property_list(o.get_class()):
+		if p.name == name:
+			return [true, ClassDB.class_get_property_default_value(o.get_class(), name)]
+	return [false, null]
+
+func _differs(now, base) -> bool:
+	if typeof(now) != typeof(base):
+		var numbers := [TYPE_INT, TYPE_FLOAT]
+		if typeof(now) in numbers and typeof(base) in numbers:
+			return not is_equal_approx(float(now), float(base))
+		if typeof(now) == TYPE_OBJECT and typeof(base) == TYPE_NIL:
+			return now != null
+		return true
+	if typeof(now) == TYPE_FLOAT:
+		return not is_equal_approx(now, base)
+	return now != base
+
 func _api_props(a):
 	var o := _target(a)
 	if o == null:
@@ -443,10 +703,12 @@ func _api_props(a):
 		if p.type == TYPE_OBJECT and v is Resource:
 			item["res"] = v.get_class()
 			item["rp"] = v.resource_path
-		elif p.type != TYPE_OBJECT:
-			var dflt = ClassDB.class_get_property_default_value(o.get_class(), p.name)
-			if dflt != null:
-				item["d"] = _show(dflt, p.type)
+		var back: Array = _default_of(o, p.name)
+		if back[0] and p.name != "script" and _differs(v, back[1]):
+			var shown: String = _show(back[1], p.type)
+			if not shown.begins_with("[") or back[1] is Array:
+				item["d"] = shown
+				item["r"] = true
 		out.append(item)
 	return _ok({"props": out, "cls": o.get_class()})
 
@@ -533,6 +795,375 @@ func _api_newres(a):
 	o.set(a[2], r)
 	_record({"k": "prop", "obj": o, "name": a[2], "old": old, "new": r})
 	return _ok()
+
+func _api_particles(a):
+	var n = _node(a[0])
+	if n == null or not (n is GPUParticles3D or n is GPUParticles2D or n is CPUParticles3D or n is CPUParticles2D):
+		return _err("Pick a particles node")
+	var action: String = a[1]
+	if action == "restart":
+		n.restart()
+		return _ok()
+	if action == "to_cpu":
+		if n == scene or not (n is GPUParticles3D or n is GPUParticles2D):
+			return _err("Pick a graphics card particles node below the root")
+		var made: Node = CPUParticles3D.new() if n is GPUParticles3D else CPUParticles2D.new()
+		for p in made.get_property_list():
+			if not (p.usage & PROPERTY_USAGE_STORAGE) or p.name in ["name", "owner", "scene_file_path", "script"]:
+				continue
+			if p.name in n and typeof(n.get(p.name)) == p.type:
+				made.set(p.name, n.get(p.name))
+		made.convert_from_particles(n)
+		for group in n.get_groups():
+			if not str(group).begins_with("_"):
+				made.add_to_group(group, true)
+		_ct_swap(n, made)
+		_record({"k": "call", "obj": self, "old_method": "_ct_swap", "old_args": [made, n], "new_method": "_ct_swap", "new_args": [n, made]})
+		return _ok({"path": _path(made)})
+	var source = _node(a[2])
+	if source == null or not (source is MeshInstance3D) or source.mesh == null or not (n is Node3D):
+		return _err("Pick a mesh node with a mesh")
+	var points: PackedVector3Array = _surface_points(source.mesh, n.global_transform.affine_inverse() * source.global_transform, int(a[3]))
+	if points.is_empty():
+		return _err("That mesh has no faces")
+	if n is CPUParticles3D:
+		var old_shape = n.emission_shape
+		var old_points = n.emission_points
+		n.emission_shape = CPUParticles3D.EMISSION_SHAPE_POINTS
+		n.emission_points = points
+		_record({"k": "multi", "entries": [{"k": "prop", "obj": n, "name": "emission_shape", "old": old_shape, "new": n.emission_shape, "nomerge": true}, {"k": "prop", "obj": n, "name": "emission_points", "old": old_points, "new": points, "nomerge": true}]})
+		return _ok()
+	var before = n.process_material
+	if before != null and not (before is ParticleProcessMaterial):
+		return _err("This effect uses its own particle shader")
+	var material: ParticleProcessMaterial = before.duplicate() if before != null else ParticleProcessMaterial.new()
+	var width: int = mini(points.size(), 2048)
+	var image := Image.create(width, int(ceil(points.size() / float(width))), false, Image.FORMAT_RGBF)
+	for i in points.size():
+		image.set_pixel(i % width, i / width, Color(points[i].x, points[i].y, points[i].z))
+	material.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_POINTS
+	material.emission_point_texture = ImageTexture.create_from_image(image)
+	material.emission_point_count = points.size()
+	n.process_material = material
+	_record({"k": "prop", "obj": n, "name": "process_material", "old": before, "new": material, "nomerge": true})
+	return _ok()
+
+func _surface_points(mesh: Mesh, into: Transform3D, count: int) -> PackedVector3Array:
+	var faces: PackedVector3Array = mesh.get_faces()
+	var totals := PackedFloat32Array()
+	var total := 0.0
+	for i in range(0, faces.size() - 2, 3):
+		total += (faces[i + 1] - faces[i]).cross(faces[i + 2] - faces[i]).length() * 0.5
+		totals.append(total)
+	var out := PackedVector3Array()
+	if total <= 0.0:
+		return out
+	var random := RandomNumberGenerator.new()
+	random.seed = 1
+	for _i in clampi(count, 1, 65536):
+		var face: int = mini(totals.bsearch(random.randf() * total), totals.size() - 1)
+		var u := sqrt(random.randf())
+		var v := random.randf()
+		var point: Vector3 = faces[face * 3] * (1.0 - u) + faces[face * 3 + 1] * (u * (1.0 - v)) + faces[face * 3 + 2] * (u * v)
+		out.append(into * point)
+	return out
+
+func _renderer_notes(n: Node) -> Array:
+	var method: String = str(ProjectSettings.get_setting_with_override("rendering/renderer/rendering_method"))
+	var out := []
+	if method == "forward_plus" or not (n is WorldEnvironment) or n.environment == null:
+		return out
+	var missing := ["ssr_enabled", "ssil_enabled", "sdfgi_enabled", "volumetric_fog_enabled"]
+	if method == "mobile":
+		missing.append("ssao_enabled")
+	for key in missing:
+		if key in n.environment and bool(n.environment.get(key)):
+			out.append(key.trim_suffix("_enabled").to_upper().replace("_", " ") + " is not available with this project's renderer, so the game will not show it.")
+	return out
+
+func _api_add_custom(a):
+	var parent = _node(a[0])
+	var script = load(a[2])
+	if parent == null or not (script is Script) or not ClassDB.class_exists(a[1]) or not ClassDB.can_instantiate(a[1]):
+		return _err("Could not make that add-on node")
+	var made = ClassDB.instantiate(a[1])
+	if not (made is Node):
+		return _err(str(a[1]) + " is not a node type")
+	made.name = str(a[3])
+	made.set_script(script)
+	parent.add_child(made, true)
+	made.owner = scene
+	_record({"k": "tree", "node": made, "parent": parent, "idx": made.get_index(), "present": true, "owned": []})
+	return _ok({"path": _path(made)})
+
+func _api_editor_script(a):
+	if scene == null:
+		return _err("Open a scene first")
+	var script := GDScript.new()
+	script.source_code = str(a[0])
+	if script.reload() != OK:
+		return _err("The script does not compile here. Only get_scene() and the edited scene root are available.")
+	var runner = script.new()
+	if not runner.has_method("_run"):
+		return _err("An editor script needs a _run() function")
+	runner.set("_kiln_scene", scene)
+	runner.call("_run")
+	_own_new_nodes(scene)
+	dirty = true
+	return _ok({"msg": "Editor script ran. Its changes cannot be undone: reload the saved scene to go back."})
+
+func _own_new_nodes(n: Node):
+	for child in n.get_children():
+		if child.owner == null:
+			child.owner = scene
+		if child.scene_file_path == "":
+			_own_new_nodes(child)
+
+var audio_preview: AudioStreamPlayer
+
+func _api_audio_preview(a):
+	if audio_preview == null:
+		audio_preview = AudioStreamPlayer.new()
+		audio_preview.process_mode = Node.PROCESS_MODE_ALWAYS
+		root.add_child(audio_preview)
+	audio_preview.stop()
+	if str(a[0]) == "":
+		return _ok()
+	var stream = load(str(a[0])) if str(a[0]).begins_with("res://") else null
+	if not (stream is AudioStream):
+		return _err("Save the sound as a file first, then it can be heard here")
+	audio_preview.stream = stream
+	audio_preview.play()
+	return _ok({"length": stream.get_length()})
+
+func _api_renderer(_a):
+	return _ok({"method": RenderingServer.get_current_rendering_method(), "driver": RenderingServer.get_current_rendering_driver_name(), "asked": str(ProjectSettings.get_setting_with_override("rendering/renderer/rendering_method"))})
+
+func _api_evaluate(a):
+	var expression := Expression.new()
+	if expression.parse(str(a[0])) != OK:
+		return _err(expression.get_error_text())
+	var result = expression.execute([], null, false, true)
+	if expression.has_execute_failed():
+		return _err(expression.get_error_text())
+	return _ok({"result": var_to_str(result)})
+
+var vs_res: VisualShader = null
+var vs_path := ""
+var vs_undo := []
+
+func _vs_types(mode: int) -> Array:
+	match mode:
+		Shader.MODE_PARTICLES:
+			return [VisualShader.TYPE_START, VisualShader.TYPE_PROCESS, VisualShader.TYPE_COLLIDE]
+		Shader.MODE_SKY:
+			return [VisualShader.TYPE_SKY]
+		Shader.MODE_FOG:
+			return [VisualShader.TYPE_FOG]
+	return [VisualShader.TYPE_VERTEX, VisualShader.TYPE_FRAGMENT, VisualShader.TYPE_LIGHT]
+
+func _vs_graph(kind: int) -> Dictionary:
+	if vs_res == null:
+		return _err("No visual shader open")
+	var types: Array = _vs_types(vs_res.get_mode())
+	if not types.has(kind):
+		kind = types[1] if types.size() > 1 and types[1] == VisualShader.TYPE_FRAGMENT else types[0]
+	var nodes := []
+	for id in vs_res.get_node_list(kind):
+		var node = vs_res.get_node(kind, id)
+		var at: Vector2 = vs_res.get_node_position(kind, id)
+		var info: Dictionary = call("kiln_shader_node_info", node)
+		var inputs := []
+		var number := 0
+		for port in info.get("inputs", []):
+			var value = node.get_input_port_default_value(number)
+			inputs.append({"name": port["name"], "type": port["type"], "value": var_to_str(value) if value != null else ""})
+			number += 1
+		var props := []
+		for key in info.get("props", []):
+			for p in node.get_property_list():
+				if str(p.name) == str(key):
+					props.append({"n": key, "t": p.type, "h": p.hint, "hs": p.hint_string, "s": _show(node.get(key), p.type)})
+		nodes.append({"id": id, "x": at.x, "y": at.y, "class": node.get_class(), "caption": info.get("caption", node.get_class()), "inputs": inputs, "outputs": info.get("outputs", []), "props": props})
+	vs_res.call("_update_shader")
+	return _ok({"path": vs_path, "mode": vs_res.get_mode(), "type": kind, "types": types, "nodes": nodes, "links": vs_res.get_node_connections(kind), "code": vs_res.code, "can_undo": vs_undo.size() > 0})
+
+func _vs_keep():
+	vs_undo.append(vs_res.duplicate(true))
+	if vs_undo.size() > 60:
+		vs_undo.pop_front()
+
+func _api_vs_open(a):
+	var path: String = a[0]
+	if ResourceLoader.exists(path):
+		var found = ResourceLoader.load(path, "", ResourceLoader.CACHE_MODE_REPLACE)
+		if not (found is VisualShader):
+			return _err("That file is not a visual shader")
+		vs_res = found
+	else:
+		vs_res = VisualShader.new()
+		var error: int = ResourceSaver.save(vs_res, path)
+		if error != OK:
+			return _err("Could not save: " + error_string(error))
+		vs_res = ResourceLoader.load(path, "", ResourceLoader.CACHE_MODE_REPLACE)
+	vs_path = path
+	vs_undo = []
+	return _vs_graph(VisualShader.TYPE_FRAGMENT)
+
+func _api_vs_classes(_a):
+	var out := []
+	for name in ClassDB.get_inheriters_from_class("VisualShaderNode"):
+		if ClassDB.can_instantiate(name) and not str(name).contains("Comment") and name != "VisualShaderNodeOutput":
+			out.append(name)
+	out.sort()
+	return _ok({"classes": out})
+
+func _api_vs_edit(a):
+	if vs_res == null:
+		return _err("No visual shader open")
+	var action: String = a[0]
+	var kind: int = a[1]
+	match action:
+		"show":
+			pass
+		"undo":
+			if vs_undo.is_empty():
+				return _err("Nothing to undo")
+			var back: VisualShader = vs_undo.pop_back()
+			back.take_over_path(vs_path)
+			vs_res = back
+		"mode":
+			_vs_keep()
+			vs_res.set_mode(int(a[2]))
+		"add":
+			var made = ClassDB.instantiate(str(a[2]))
+			if made == null:
+				return _err("Cannot make " + str(a[2]))
+			_vs_keep()
+			vs_res.add_node(kind, made, Vector2(a[3], a[4]), vs_res.get_valid_node_id(kind))
+		"remove":
+			if int(a[2]) < 2:
+				return _err("The output node stays")
+			_vs_keep()
+			vs_res.remove_node(kind, int(a[2]))
+		"move":
+			vs_res.set_node_position(kind, int(a[2]), Vector2(a[3], a[4]))
+		"connect":
+			var from := int(a[2])
+			var from_port := int(a[3])
+			var to := int(a[4])
+			var to_port := int(a[5])
+			_vs_keep()
+			for link in vs_res.get_node_connections(kind):
+				if int(link["to_node"]) == to and int(link["to_port"]) == to_port:
+					vs_res.disconnect_nodes(kind, int(link["from_node"]), int(link["from_port"]), to, to_port)
+			if not vs_res.can_connect_nodes(kind, from, from_port, to, to_port):
+				vs_res = vs_undo.pop_back()
+				vs_res.take_over_path(vs_path)
+				return _err("Those two sockets cannot be joined")
+			vs_res.connect_nodes(kind, from, from_port, to, to_port)
+		"disconnect":
+			_vs_keep()
+			vs_res.disconnect_nodes(kind, int(a[2]), int(a[3]), int(a[4]), int(a[5]))
+		"default":
+			var node = vs_res.get_node(kind, int(a[2]))
+			var value = str_to_var(str(a[4]))
+			if node == null or value == null:
+				return _err("Could not read that value")
+			_vs_keep()
+			node.set_input_port_default_value(int(a[3]), value)
+		"prop":
+			var target = vs_res.get_node(kind, int(a[2]))
+			if target == null:
+				return _err("No such node")
+			var parsed = _parse(target, str(a[3]), str(a[4]))
+			_vs_keep()
+			target.set(str(a[3]), parsed)
+		"save":
+			var error: int = ResourceSaver.save(vs_res, vs_path)
+			if error != OK:
+				return _err("Could not save: " + error_string(error))
+	return _vs_graph(kind)
+
+func _api_shader_preview(a):
+	var made: Shader = null
+	if str(a[0]) == "" and vs_res != null:
+		vs_res.call("_update_shader")
+		made = Shader.new()
+		made.code = vs_res.code
+	else:
+		made = Shader.new()
+		made.code = str(a[0])
+	if made.code.strip_edges() == "" or DisplayServer.get_name() == "headless":
+		return _err("Nothing to preview")
+	if not thumb_job.is_empty():
+		return _ok({"busy": true})
+	var surface := ShaderMaterial.new()
+	surface.shader = made
+	var stage := SubViewport.new()
+	stage.size = Vector2i(256, 256)
+	stage.own_world_3d = true
+	stage.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	root.add_child(stage)
+	var mode: int = made.get_mode()
+	if mode == Shader.MODE_CANVAS_ITEM:
+		var picture := TextureRect.new()
+		var checker := Image.create(8, 8, false, Image.FORMAT_RGB8)
+		for x in 8:
+			for y in 8:
+				checker.set_pixel(x, y, Color(0.8, 0.8, 0.8) if (x + y) % 2 == 0 else Color(0.35, 0.35, 0.35))
+		picture.texture = ImageTexture.create_from_image(checker)
+		picture.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		picture.size = Vector2(256, 256)
+		picture.material = surface
+		stage.add_child(picture)
+	else:
+		var camera := Camera3D.new()
+		var look := Environment.new()
+		look.background_mode = Environment.BG_COLOR
+		look.background_color = Color(0.125, 0.112, 0.106)
+		look.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+		look.ambient_light_color = Color(0.5, 0.48, 0.46)
+		if mode == Shader.MODE_SKY:
+			var sky := Sky.new()
+			sky.sky_material = surface
+			look.background_mode = Environment.BG_SKY
+			look.sky = sky
+		camera.environment = look
+		camera.position = Vector3(0.0, 0.0, 1.9)
+		camera.current = true
+		stage.add_child(camera)
+		if mode == Shader.MODE_SPATIAL:
+			var ball := MeshInstance3D.new()
+			var sphere := SphereMesh.new()
+			sphere.radius = 0.62
+			sphere.height = 1.24
+			ball.mesh = sphere
+			ball.material_override = surface
+			stage.add_child(ball)
+		var light := DirectionalLight3D.new()
+		light.rotation = Vector3(-0.8, 0.6, 0.0)
+		stage.add_child(light)
+	thumb_job = {"path": "res://__shader_preview", "stage": stage, "wait": 3}
+	return _ok({"file": _thumb_file("res://__shader_preview")})
+
+func _api_new_res_file(a):
+	if not ClassDB.class_exists(a[0]) or not ClassDB.can_instantiate(a[0]):
+		return _err("Cannot make " + str(a[0]))
+	var made = ClassDB.instantiate(a[0])
+	if not (made is Resource):
+		return _err(str(a[0]) + " is not a resource")
+	var stem: String = "res://new_" + str(a[0]).to_snake_case()
+	var path: String = stem + ".tres"
+	var count := 2
+	while FileAccess.file_exists(path):
+		path = stem + str(count) + ".tres"
+		count += 1
+	var error: int = ResourceSaver.save(made, path)
+	if error != OK:
+		return _err("Could not save: " + error_string(error))
+	return _ok({"path": path})
 
 func _api_resclasses(a):
 	var out := []
@@ -748,7 +1379,23 @@ func _api_save(a):
 		return _err("Could not save: " + error_string(e))
 	scene_path = path
 	dirty = false
+	_write_thumb(path)
 	return _ok()
+
+func _write_thumb(path: String):
+	if DisplayServer.get_name() == "headless" or view == null or not path.begins_with("res://"):
+		return
+	var image: Image = view.get_texture().get_image()
+	if image == null or image.is_empty():
+		return
+	image.convert(Image.FORMAT_RGB8)
+	var width := 256
+	image.resize(width, maxi(1, image.get_height() * width / image.get_width()))
+	DirAccess.make_dir_recursive_absolute("res://.kiln/thumbs")
+	var mark := FileAccess.open("res://.kiln/.gdignore", FileAccess.WRITE)
+	if mark != null:
+		mark.close()
+	image.save_png("res://.kiln/thumbs/" + path.trim_prefix("res://").replace("/", "__") + ".png")
 
 func _api_select(a):
 	sel_paths = a[0] if a[0] is Array else [a[0]]
@@ -927,7 +1574,7 @@ func _api_pick(a):
 				if not cam3.is_position_behind(n.global_position):
 					if cam3.unproject_position(n.global_position).distance_to(Vector2(sx, sy)) < 14.0:
 						pt_best = _path(n)
-		return {"path": best if best != "" else pt_best}
+		return {"path": _grouped(best if best != "" else pt_best)}
 	var inv2: Transform2D = view.canvas_transform.affine_inverse()
 	var p: Vector2 = inv2 * Vector2(sx, sy)
 	var zoom: float = cam2["zoom"]
@@ -949,7 +1596,133 @@ func _api_pick(a):
 				hit2 = true
 			if hit2:
 				found = _path(n)
-	return {"path": found}
+	return {"path": _grouped(found)}
+
+func _grouped(path: String) -> String:
+	if path == "":
+		return path
+	var cur: Node = _node(path)
+	var out: String = path
+	while cur != null and cur != scene:
+		if cur.has_meta("_edit_group_"):
+			out = _path(cur)
+		cur = cur.get_parent()
+	return out
+
+func _api_pick_all(a):
+	if scene == null:
+		return _ok({"paths": []})
+	var at := Vector2(a[0], a[1])
+	var found := []
+	var flat: bool = not (scene is Node3D and cam3 != null and not mode2d)
+	for n in _all_nodes():
+		if n == scene or n.owner != scene:
+			continue
+		if not flat and n is Node3D and n.is_visible_in_tree():
+			var hit := false
+			if n is VisualInstance3D and not (n is Light3D):
+				var inv: Transform3D = n.global_transform.affine_inverse()
+				hit = n.get_aabb().intersects_ray(inv * cam3.project_ray_origin(at), inv.basis * cam3.project_ray_normal(at)) != null
+			elif not cam3.is_position_behind(n.global_position):
+				hit = cam3.unproject_position(n.global_position).distance_to(at) < 14.0
+			if hit:
+				found.append(_path(n))
+		elif flat and n is CanvasItem and n.is_visible_in_tree():
+			var p: Vector2 = view.canvas_transform.affine_inverse() * at
+			var hit2 := false
+			if n is Control:
+				hit2 = n.get_global_rect().has_point(p)
+			elif n is Node2D:
+				if n.has_method("get_rect"):
+					hit2 = n.get_rect().has_point(n.get_global_transform().affine_inverse() * p)
+				if not hit2:
+					hit2 = n.global_position.distance_to(p) < 14.0 / float(cam2["zoom"])
+			if hit2:
+				found.push_front(_path(n))
+	return _ok({"paths": found})
+
+func _api_edit_group(a):
+	for path in a[0]:
+		var n = _node(path)
+		if n == null or n == scene:
+			continue
+		if bool(a[1]) == n.has_meta("_edit_group_"):
+			continue
+		if bool(a[1]):
+			n.set_meta("_edit_group_", true)
+			_record_call("grouping", n, "remove_meta", ["_edit_group_"], "set_meta", ["_edit_group_", true])
+		else:
+			n.remove_meta("_edit_group_")
+			_record_call("grouping", n, "set_meta", ["_edit_group_", true], "remove_meta", ["_edit_group_"])
+	return _ok()
+
+func _api_floor(a):
+	var entries := []
+	var all := _all_nodes()
+	for path in a[0]:
+		var n = _node(path)
+		if n == null or n == scene or not (n is Node3D):
+			continue
+		var box: AABB = _world_aabb(n)
+		if box.size == Vector3.ZERO:
+			box = AABB(n.global_position, Vector3.ZERO)
+		var middle: Vector3 = box.get_center()
+		var bottom: float = box.position.y
+		var target := 0.0
+		var found := false
+		for other in all:
+			if not (other is VisualInstance3D) or other is Light3D or other == n or n.is_ancestor_of(other) or other.is_ancestor_of(n):
+				continue
+			var under: AABB = other.global_transform * other.get_aabb()
+			if middle.x < under.position.x or middle.x > under.end.x or middle.z < under.position.z or middle.z > under.end.z:
+				continue
+			if under.end.y <= bottom + 0.001 and (not found or under.end.y > target):
+				target = under.end.y
+				found = true
+		var old: Transform3D = n.transform
+		n.global_position.y += target - bottom
+		entries.append({"k": "prop", "obj": n, "name": "transform", "old": old, "new": n.transform, "nomerge": true})
+	if entries.is_empty():
+		return _err("Pick a 3D node first")
+	_record({"k": "multi", "entries": entries})
+	return _ok()
+
+func _api_transform_by(a):
+	var entries := []
+	var by := Vector3(a[1][0], a[1][1], a[1][2])
+	var turn := Vector3(a[2][0], a[2][1], a[2][2])
+	var size := Vector3(a[3][0], a[3][1], a[3][2])
+	for path in a[0]:
+		var n = _node(path)
+		if n == null or n == scene:
+			continue
+		if n is Node3D:
+			var old: Transform3D = n.transform
+			n.position += by
+			n.rotation_degrees += turn
+			n.scale *= size
+			entries.append({"k": "prop", "obj": n, "name": "transform", "old": old, "new": n.transform, "nomerge": true})
+		elif n is Node2D or n is Control:
+			var before := {"position": n.position, "rotation": n.rotation, "scale": n.scale}
+			n.position += Vector2(by.x, by.y)
+			n.rotation_degrees += turn.z
+			n.scale *= Vector2(size.x, size.y)
+			for key in before:
+				if n.get(key) != before[key]:
+					entries.append({"k": "prop", "obj": n, "name": key, "old": before[key], "new": n.get(key), "nomerge": true})
+	if entries.is_empty():
+		return _err("Nothing to move")
+	_record({"k": "multi", "entries": entries})
+	return _ok()
+
+func _api_placeholder(a):
+	var n = _node(a[0])
+	if n == null or n == scene or n.scene_file_path == "":
+		return _err("Not an instanced scene")
+	var on: bool = a[1]
+	n.set_scene_instance_load_placeholder(on)
+	_record({"k": "call", "obj": n, "old_method": "set_scene_instance_load_placeholder", "old_args": [not on], "new_method": "set_scene_instance_load_placeholder", "new_args": [on]})
+	return _ok()
 
 var xsnap := {"on": false, "move": 8.0, "rot": 15.0, "scale": 0.1, "local": false}
 
@@ -962,6 +1735,7 @@ func _api_snap(a):
 var xlist := []
 
 func _api_xbegin(a):
+	surface_faces.clear()
 	xlist = []
 	var paths = a[0] if a[0] is Array else [a[0]]
 	for pth in paths:
@@ -996,9 +1770,53 @@ func _api_xend(_a):
 	xnode = null
 	return _ok()
 
+var surface_faces := {}
+
+func _surface_hit(from: Vector3, dir: Vector3, moving: Array) -> Variant:
+	var best: Variant = null
+	var nearest := 1e20
+	for n in _all_nodes():
+		if not (n is MeshInstance3D) or n.mesh == null or not n.is_visible_in_tree():
+			continue
+		var part_of_drag := false
+		for e in moving:
+			if e["node"] == n or e["node"].is_ancestor_of(n):
+				part_of_drag = true
+		if part_of_drag:
+			continue
+		var inv: Transform3D = n.global_transform.affine_inverse()
+		var local_from: Vector3 = inv * from
+		var local_dir: Vector3 = inv.basis * dir
+		if n.get_aabb().intersects_ray(local_from, local_dir) == null:
+			continue
+		if not surface_faces.has(n.mesh):
+			surface_faces[n.mesh] = n.mesh.get_faces()
+		var faces: PackedVector3Array = surface_faces[n.mesh]
+		for i in range(0, faces.size() - 2, 3):
+			var hit = Geometry3D.ray_intersects_triangle(local_from, local_dir, faces[i], faces[i + 1], faces[i + 2])
+			if hit != null:
+				var world: Vector3 = n.global_transform * hit
+				var away: float = from.distance_to(world)
+				if away < nearest:
+					nearest = away
+					best = world
+	return best
+
 func _api_xdrag(a):
 	if xlist.is_empty():
 		return _err("No drag")
+	if str(a[0]) == "surface":
+		if cam3 == null or not (xlist[0]["node"] is Node3D):
+			return _err("Surface snap works on 3D nodes")
+		var at := Vector2(a[1], a[2])
+		var hit = _surface_hit(cam3.project_ray_origin(at), cam3.project_ray_normal(at), xlist)
+		if hit == null:
+			return _ok()
+		var lead: Vector3 = xlist[0]["state"]["g"].origin
+		for e in xlist:
+			if e["node"] is Node3D:
+				e["node"].global_position = hit + (e["state"]["g"].origin - lead)
+		return _ok()
 	for e in xlist:
 		_xdrag_one(e["node"], e["state"], a)
 	return _ok()
@@ -1011,7 +1829,16 @@ func _xdrag_one(n, xstate: Dictionary, a):
 		var g: Transform3D = xstate["g"]
 		var dir: Vector3 = g.basis * axis if bool(xsnap["local"]) else axis
 		dir = dir.normalized()
-		if mode == "move":
+		if mode == "plane":
+			var first := Vector3.ZERO
+			first[(int(a[1]) + 1) % 3] = 1.0
+			var second := Vector3.ZERO
+			second[(int(a[1]) + 2) % 3] = 1.0
+			if bool(xsnap["local"]):
+				first = g.basis * first
+				second = g.basis * second
+			n.global_position = g.origin + first.normalized() * _snapf(float(a[2]), float(xsnap["move"])) + second.normalized() * _snapf(float(a[3]), float(xsnap["move"]))
+		elif mode == "move":
 			var amt := _snapf(float(a[2]), float(xsnap["move"]))
 			n.global_position = g.origin + dir * amt
 			if bool(xsnap.get("vertex", false)):
@@ -1037,6 +1864,8 @@ func _xdrag_one(n, xstate: Dictionary, a):
 		var st := float(xsnap["move"])
 		n.position = Vector2(_snapf(p.x, st), _snapf(p.y, st))
 		_guide_snap(n, z)
+		if bool(xsnap.get("smart", false)):
+			_smart_snap(n, z)
 	elif mode == "rect":
 		_rect_drag(n, xstate, int(a[1]), Vector2(a[2], a[3]) / z)
 	elif mode == "rotate":
@@ -1046,6 +1875,122 @@ func _xdrag_one(n, xstate: Dictionary, a):
 		var r := sc * Vector2(float(a[1]), float(a[2]))
 		var ss := float(xsnap["scale"])
 		n.scale = Vector2(_snapf(r.x, ss), _snapf(r.y, ss))
+
+func _snap_rect(n: CanvasItem) -> Rect2:
+	var local := Rect2()
+	if n is Control:
+		local = Rect2(Vector2.ZERO, n.size)
+	elif n.has_method("get_rect"):
+		local = n.get_rect()
+	return n.get_global_transform() * local
+
+func _smart_lines(box: Rect2) -> Array:
+	return [[box.position.x, box.get_center().x, box.end.x], [box.position.y, box.get_center().y, box.end.y]]
+
+func _smart_snap(n, zoom: float):
+	if not (n is CanvasItem):
+		return
+	var reach: float = 8.0 / maxf(zoom, 0.02)
+	var mine: Array = _smart_lines(_snap_rect(n))
+	var best := [reach, reach]
+	var shift := Vector2.ZERO
+	var targets := []
+	var wide: float = float(ProjectSettings.get_setting("display/window/size/viewport_width", 1152))
+	var tall: float = float(ProjectSettings.get_setting("display/window/size/viewport_height", 648))
+	targets.append(_smart_lines(Rect2(0.0, 0.0, wide, tall)))
+	for other in _all_nodes():
+		if other == scene or not (other is Node2D or other is Control) or not other.is_visible_in_tree() or n.is_ancestor_of(other):
+			continue
+		var moving := false
+		for e in xlist:
+			if e["node"] == other:
+				moving = true
+		if not moving and other != n:
+			targets.append(_smart_lines(_snap_rect(other)))
+	for lines in targets:
+		for axis in 2:
+			for have in mine[axis]:
+				for want in lines[axis]:
+					var gap: float = want - have
+					if absf(gap) < best[axis]:
+						best[axis] = absf(gap)
+						shift[axis] = gap
+	if shift != Vector2.ZERO:
+		n.global_position += shift
+
+func _api_set_pivot(a):
+	var n = _node(a[0])
+	if n == null or n == scene or not (n is Node2D or n is Control):
+		return _err("Pick a 2D node first")
+	var at: Vector2 = view.canvas_transform.affine_inverse() * Vector2(a[1], a[2])
+	var entries := []
+	var change := func(target: Object, key: String, value):
+		var old = target.get(key)
+		if old != value:
+			target.set(key, value)
+			entries.append({"k": "prop", "obj": target, "name": key, "old": old, "new": value, "nomerge": true})
+	if n is Control:
+		var corner: Vector2 = n.get_global_transform() * Vector2.ZERO
+		var inside: Vector2 = n.get_global_transform().affine_inverse() * at
+		change.call(n, "pivot_offset", inside)
+		if n.get_global_transform() * Vector2.ZERO != corner:
+			change.call(n, "global_position", n.global_position + corner - n.get_global_transform() * Vector2.ZERO)
+	else:
+		var local: Vector2 = n.get_global_transform().affine_inverse() * at
+		var children := []
+		for child in n.get_children():
+			if child is Node2D and child.owner == scene:
+				children.append([child, child.global_position])
+		change.call(n, "global_position", at)
+		if "offset" in n:
+			change.call(n, "offset", n.offset - local)
+		for pair in children:
+			change.call(pair[0], "global_position", pair[1])
+	if entries.is_empty():
+		return _ok()
+	_record({"k": "multi", "entries": entries})
+	return _ok()
+
+func _api_make_bones(a):
+	var chosen := []
+	for path in a[0]:
+		var n = _node(path)
+		if n != null and n != scene and n is Node2D and not (n is Bone2D) and not (n is Skeleton2D):
+			chosen.append(n)
+	if chosen.is_empty():
+		return _err("Select one or more 2D nodes first, from the start of the limb to the end")
+	var first: Node2D = chosen[0]
+	var holder: Node = first.get_parent()
+	var skeleton: Node = holder
+	while skeleton != null and not (skeleton is Skeleton2D) and not (skeleton is Bone2D):
+		skeleton = skeleton.get_parent()
+	if skeleton == null:
+		skeleton = Skeleton2D.new()
+		skeleton.name = "Skeleton2D"
+		holder.add_child(skeleton, true)
+		skeleton.owner = scene
+		_record({"k": "tree", "node": skeleton, "parent": holder, "idx": skeleton.get_index(), "present": true, "owned": []})
+	else:
+		skeleton = holder if holder is Bone2D or holder is Skeleton2D else skeleton
+	var under: Node = skeleton
+	var made := []
+	for n in chosen:
+		var bone := Bone2D.new()
+		bone.name = str(n.name) + "Bone"
+		under.add_child(bone, true)
+		bone.owner = scene
+		bone.global_position = n.global_position
+		bone.rest = bone.transform
+		_record({"k": "tree", "node": bone, "parent": under, "idx": bone.get_index(), "present": true, "owned": []})
+		var keep: Transform2D = n.global_transform
+		var removed := _rm(n)
+		bone.add_child(n, true)
+		_own_tree(n)
+		n.global_transform = keep
+		_record({"k": "reparent", "node": n, "old_parent": removed["parent"], "old_idx": removed["idx"], "new_parent": bone, "new_idx": n.get_index()})
+		under = bone
+		made.append(_path(bone))
+	return _ok({"paths": made})
 
 var clip := []
 
@@ -1121,11 +2066,280 @@ func _api_tile_info(a):
 	var ts: TileSet = n.tile_set
 	if ts == null:
 		return _ok({"kind": "tilemap", "has_set": false})
-	var src: TileSetAtlasSource = ts.get_source(ts.get_source_id(0)) if ts.get_source_count() > 0 else null
-	if src == null or src.texture == null:
-		return _ok({"kind": "tilemap", "has_set": false})
-	var sz := src.get_atlas_grid_size()
-	return _ok({"kind": "tilemap", "has_set": true, "texture": src.texture.resource_path, "tile": [ts.tile_size.x, ts.tile_size.y], "grid": [sz.x, sz.y], "cells": n.get_used_cells().size()})
+	var wanted: int = int(a[1]) if a.size() > 1 else -1
+	var sources := []
+	var chosen: TileSetAtlasSource = null
+	var chosen_id := -1
+	for i in ts.get_source_count():
+		var id: int = ts.get_source_id(i)
+		var found = ts.get_source(id)
+		if found is TileSetAtlasSource and found.texture != null:
+			sources.append({"id": id, "kind": "atlas", "name": found.texture.resource_path.get_file()})
+			if chosen == null or id == wanted:
+				chosen = found
+				chosen_id = id
+		elif found is TileSetScenesCollectionSource:
+			var scenes := []
+			for j in found.get_scene_tiles_count():
+				var tile_id: int = found.get_scene_tile_id(j)
+				var packed = found.get_scene_tile_scene(tile_id)
+				scenes.append({"id": tile_id, "path": packed.resource_path if packed != null else ""})
+			sources.append({"id": id, "kind": "scenes", "name": "Scenes " + str(id), "scenes": scenes})
+	var sets := []
+	for t in ts.get_terrain_sets_count():
+		var terrains := []
+		for k in ts.get_terrains_count(t):
+			var color: Color = ts.get_terrain_color(t, k)
+			terrains.append({"name": ts.get_terrain_name(t, k), "color": [color.r, color.g, color.b]})
+		sets.append({"mode": ts.get_terrain_set_mode(t), "terrains": terrains})
+	var base := {"kind": "tilemap", "has_set": chosen != null or sources.size() > 0, "sources": sources, "source": chosen_id, "tile": [ts.tile_size.x, ts.tile_size.y], "cells": n.get_used_cells().size(), "physics": ts.get_physics_layers_count(), "navigation": ts.get_navigation_layers_count(), "occlusion": ts.get_occlusion_layers_count(), "terrain_sets": sets, "patterns": ts.get_patterns_count(), "texture": "", "grid": [1, 1]}
+	if chosen != null:
+		var sz := chosen.get_atlas_grid_size()
+		base["texture"] = chosen.texture.resource_path
+		base["grid"] = [sz.x, sz.y]
+		if a.size() > 2 and a[2] is Array:
+			var coords := Vector2i(int(a[2][0]), int(a[2][1]))
+			if chosen.has_tile(coords):
+				base["data"] = _tile_data_info(ts, chosen.get_tile_data(coords, 0), coords)
+	return _ok(base)
+
+const PEERING := [11, 12, 15, 8, -1, 0, 7, 4, 3]
+
+func _tile_data_info(ts: TileSet, data: TileData, coords: Vector2i) -> Dictionary:
+	var shapes := []
+	for layer in ts.get_physics_layers_count():
+		for i in data.get_collision_polygons_count(layer):
+			var points := []
+			for p in data.get_collision_polygon_points(layer, i):
+				points.append([p.x, p.y])
+			shapes.append({"layer": layer, "points": points})
+	var nav := []
+	for layer in ts.get_navigation_layers_count():
+		nav.append(data.get_navigation_polygon(layer) != null)
+	var occ := []
+	for layer in ts.get_occlusion_layers_count():
+		occ.append(data.get_occluder_polygons_count(layer) > 0)
+	var bits := []
+	for neighbour in PEERING:
+		if neighbour < 0:
+			bits.append(data.terrain)
+		elif data.terrain_set >= 0 and data.is_valid_terrain_peering_bit(neighbour):
+			bits.append(data.get_terrain_peering_bit(neighbour))
+		else:
+			bits.append(-2)
+	return {"coords": [coords.x, coords.y], "shapes": shapes, "navigation": nav, "occlusion": occ, "terrain_set": data.terrain_set, "terrain": data.terrain, "bits": bits, "probability": data.probability}
+
+func _square(ts: TileSet) -> PackedVector2Array:
+	var half: Vector2 = Vector2(ts.tile_size) * 0.5
+	return PackedVector2Array([Vector2(-half.x, -half.y), Vector2(half.x, -half.y), Vector2(half.x, half.y), Vector2(-half.x, half.y)])
+
+func _api_tileset_edit(a):
+	var n = _node(a[0])
+	if not (n is TileMapLayer) or n.tile_set == null:
+		return _err("Pick a tile layer with a tile set")
+	var before: TileSet = n.tile_set
+	var own: bool = before.resource_path == "" or before.resource_path.contains("::")
+	var ts: TileSet = before.duplicate(true) if own else before
+	var action: String = a[1]
+	var source_id: int = int(a[2])
+	var source = ts.get_source(source_id) if ts.has_source(source_id) else null
+	var coords := Vector2i(int(a[3][0]), int(a[3][1]))
+	var data: TileData = null
+	if source is TileSetAtlasSource and source.has_tile(coords):
+		data = source.get_tile_data(coords, 0)
+	var value = a[4]
+	match action:
+		"add_physics":
+			ts.add_physics_layer()
+		"add_navigation":
+			ts.add_navigation_layer()
+		"add_occlusion":
+			ts.add_occlusion_layer()
+		"add_terrain_set":
+			ts.add_terrain_set()
+			ts.add_terrain(ts.get_terrain_sets_count() - 1)
+			ts.set_terrain_name(ts.get_terrain_sets_count() - 1, 0, "Ground")
+		"add_terrain":
+			ts.add_terrain(int(value))
+			ts.set_terrain_name(int(value), ts.get_terrains_count(int(value)) - 1, "Terrain " + str(ts.get_terrains_count(int(value))))
+		"terrain_name":
+			ts.set_terrain_name(int(value[0]), int(value[1]), str(value[2]))
+		"terrain_color":
+			ts.set_terrain_color(int(value[0]), int(value[1]), Color(value[2], value[3], value[4]))
+		"terrain_mode":
+			ts.set_terrain_set_mode(int(value[0]), int(value[1]))
+		"add_atlas":
+			var texture = load(str(value))
+			if not (texture is Texture2D):
+				return _err("Could not load that picture")
+			var atlas := TileSetAtlasSource.new()
+			atlas.texture = texture
+			atlas.texture_region_size = ts.tile_size
+			ts.add_source(atlas)
+			var grid: Vector2i = atlas.get_atlas_grid_size()
+			for y in grid.y:
+				for x in grid.x:
+					atlas.create_tile(Vector2i(x, y))
+		"add_scene":
+			var packed = load(str(value))
+			if not (packed is PackedScene):
+				return _err("Pick a scene")
+			var collection: TileSetScenesCollectionSource = null
+			for i in ts.get_source_count():
+				if ts.get_source(ts.get_source_id(i)) is TileSetScenesCollectionSource:
+					collection = ts.get_source(ts.get_source_id(i))
+			if collection == null:
+				collection = TileSetScenesCollectionSource.new()
+				ts.add_source(collection)
+			collection.create_scene_tile(packed)
+		"remove_source":
+			if ts.has_source(source_id):
+				ts.remove_source(source_id)
+		_:
+			if data == null:
+				return _err("Pick a tile first")
+			match action:
+				"collision":
+					var layer: int = int(value[0])
+					var points := PackedVector2Array()
+					if str(value[1]) == "full":
+						points = _square(ts)
+					elif str(value[1]) == "half":
+						var half: Vector2 = Vector2(ts.tile_size) * 0.5
+						points = PackedVector2Array([Vector2(-half.x, 0), Vector2(half.x, 0), Vector2(half.x, half.y), Vector2(-half.x, half.y)])
+					elif str(value[1]) == "slope":
+						var corner: Vector2 = Vector2(ts.tile_size) * 0.5
+						points = PackedVector2Array([Vector2(-corner.x, corner.y), Vector2(corner.x, -corner.y), Vector2(corner.x, corner.y)])
+					elif str(value[1]) == "points":
+						for p in value[2]:
+							points.append(Vector2(p[0], p[1]))
+					data.set_collision_polygons_count(layer, 1 if points.size() > 2 else 0)
+					if points.size() > 2:
+						data.set_collision_polygon_points(layer, 0, points)
+				"navigation":
+					var polygon: NavigationPolygon = null
+					if bool(value[1]):
+						polygon = NavigationPolygon.new()
+						polygon.vertices = _square(ts)
+						polygon.add_polygon(PackedInt32Array([0, 1, 2, 3]))
+					data.set_navigation_polygon(int(value[0]), polygon)
+				"occlusion":
+					data.set_occluder_polygons_count(int(value[0]), 1 if bool(value[1]) else 0)
+					if bool(value[1]):
+						var occluder := OccluderPolygon2D.new()
+						occluder.polygon = _square(ts)
+						data.set_occluder_polygon(int(value[0]), 0, occluder)
+				"terrain":
+					data.terrain_set = int(value[0])
+					if int(value[0]) >= 0:
+						data.terrain = int(value[1])
+				"bit":
+					var neighbour: int = PEERING[int(value[0])]
+					if neighbour < 0:
+						data.terrain = int(value[1])
+					elif data.terrain_set >= 0 and data.is_valid_terrain_peering_bit(neighbour):
+						data.set_terrain_peering_bit(neighbour, int(value[1]))
+				"probability":
+					data.probability = float(value)
+				_:
+					return _err("Unknown tile set change")
+	if own:
+		n.tile_set = ts
+		_record({"k": "prop", "obj": n, "name": "tile_set", "old": before, "new": ts, "nomerge": true})
+	else:
+		ResourceSaver.save(ts, ts.resource_path)
+		dirty = true
+	return _ok()
+
+func _line_cells(from: Vector2i, to: Vector2i) -> Array:
+	var out := []
+	var steps: int = maxi(absi(to.x - from.x), absi(to.y - from.y))
+	for i in steps + 1:
+		var t: float = 0.0 if steps == 0 else float(i) / float(steps)
+		out.append(Vector2i(roundi(lerpf(from.x, to.x, t)), roundi(lerpf(from.y, to.y, t))))
+	return out
+
+func _flood_cells(n: TileMapLayer, start: Vector2i) -> Array:
+	var wanted := [n.get_cell_source_id(start), n.get_cell_atlas_coords(start)]
+	var bounds: Rect2i = n.get_used_rect().grow(1)
+	if not bounds.has_point(start):
+		bounds = bounds.expand(start).grow(1)
+	var seen := {start: true}
+	var open := [start]
+	var out := []
+	while not open.is_empty() and out.size() < 20000:
+		var cell: Vector2i = open.pop_back()
+		out.append(cell)
+		for step in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+			var next: Vector2i = cell + step
+			if not seen.has(next) and bounds.has_point(next) and n.get_cell_source_id(next) == wanted[0] and n.get_cell_atlas_coords(next) == wanted[1]:
+				seen[next] = true
+				open.append(next)
+	return out
+
+func _api_tile_shape(a):
+	var n = _node(a[0])
+	if not (n is TileMapLayer) or n.tile_set == null:
+		return _err("No tile set")
+	var tool: String = a[1]
+	var from := _cell_at(n, float(a[2]), float(a[3]))
+	var to := _cell_at(n, float(a[4]), float(a[5]))
+	var atlas := Vector2i(int(a[6]), int(a[7]))
+	var erase: bool = a[8]
+	var source: int = int(a[9]) if int(a[9]) >= 0 else n.tile_set.get_source_id(0)
+	var scene_tile: int = int(a[10])
+	if tool == "pick":
+		var found_source: int = n.get_cell_source_id(to)
+		if found_source < 0:
+			return _ok({"empty": true})
+		var coords: Vector2i = n.get_cell_atlas_coords(to)
+		return _ok({"source": found_source, "atlas": [coords.x, coords.y], "scene_tile": n.get_cell_alternative_tile(to)})
+	var before: PackedByteArray = n.tile_map_data
+	var low := Vector2i(mini(from.x, to.x), mini(from.y, to.y))
+	var high := Vector2i(maxi(from.x, to.x), maxi(from.y, to.y))
+	if tool == "copy":
+		var cells: Array[Vector2i] = []
+		for y in range(low.y, high.y + 1):
+			for x in range(low.x, high.x + 1):
+				cells.append(Vector2i(x, y))
+		var pattern: TileMapPattern = n.get_pattern(cells)
+		if pattern.is_empty():
+			return _err("There are no tiles in that box")
+		n.tile_set.add_pattern(pattern)
+		dirty = true
+		return _ok({"pattern": n.tile_set.get_patterns_count() - 1})
+	if tool == "stamp":
+		var index: int = int(a[11])
+		if index < 0 or index >= n.tile_set.get_patterns_count():
+			return _err("Pick a pattern")
+		n.set_pattern(to, n.tile_set.get_pattern(index))
+	else:
+		var list := []
+		if tool == "line":
+			list = _line_cells(from, to)
+		elif tool == "rect":
+			for y in range(low.y, high.y + 1):
+				for x in range(low.x, high.x + 1):
+					list.append(Vector2i(x, y))
+		elif tool == "fill":
+			list = _flood_cells(n, to)
+		elif tool == "terrain":
+			list = _line_cells(from, to)
+		if tool == "terrain":
+			var typed: Array[Vector2i] = []
+			typed.assign(list)
+			n.set_cells_terrain_connect(typed, int(a[11]) >> 8, -1 if erase else int(a[11]) & 255)
+		else:
+			for cell in list:
+				if erase:
+					n.erase_cell(cell)
+				elif scene_tile >= 0:
+					n.set_cell(cell, source, Vector2i.ZERO, scene_tile)
+				else:
+					n.set_cell(cell, source, atlas, 0)
+	if n.tile_map_data != before:
+		_record({"k": "prop", "obj": n, "name": "tile_map_data", "old": before, "new": n.tile_map_data, "nomerge": true})
+	return _ok()
 
 func _api_tileset_make(a):
 	var n = _node(a[0])
@@ -1169,7 +2383,7 @@ func _api_tile_paint(a):
 		return _err("No tile set")
 	var c := _cell_at(n, float(a[1]), float(a[2]))
 	var auto: bool = a.size() > 6 and bool(a[6])
-	var src: int = n.tile_set.get_source_id(0)
+	var src: int = int(a[7]) if a.size() > 7 and int(a[7]) >= 0 else n.tile_set.get_source_id(0)
 	if bool(a[5]):
 		n.erase_cell(c)
 	else:
@@ -1434,7 +2648,8 @@ func _api_groups(a):
 		for c in n.get_signal_connection_list(s.name):
 			if c.flags & CONNECT_PERSIST:
 				var t = c.callable.get_object()
-				conns.append({"to": _path(t) if t is Node and scene.is_ancestor_of(t) or t == scene else "?", "m": str(c.callable.get_method())})
+				var sc = t.get_script() if t != null else null
+				conns.append({"to": _path(t) if t is Node and scene.is_ancestor_of(t) or t == scene else "?", "m": str(c.callable.get_method()), "f": int(c.flags), "sc": sc.resource_path if sc != null else ""})
 		sigs.append({"n": s.name, "c": conns})
 	return {"groups": g, "signals": sigs}
 
@@ -1442,11 +2657,15 @@ func _api_group_set(a):
 	var n = _node(a[0])
 	if n == null:
 		return _err("No node")
+	var member: bool = n.is_in_group(a[1])
+	if bool(a[2]) == member:
+		return _ok()
 	if a[2]:
 		n.add_to_group(a[1], true)
+		_record_call("groups", n, "remove_from_group", [a[1]], "add_to_group", [a[1], true])
 	else:
 		n.remove_from_group(a[1])
-	dirty = true
+		_record_call("groups", n, "add_to_group", [a[1], true], "remove_from_group", [a[1]])
 	return _ok()
 
 func _api_connect(a):
@@ -1457,11 +2676,23 @@ func _api_connect(a):
 	var c := Callable(t, a[3])
 	if a[4]:
 		if not n.is_connected(a[1], c):
-			n.connect(a[1], c, CONNECT_PERSIST)
+			var flags: int = CONNECT_PERSIST | (int(a[5]) if a.size() > 5 else 0)
+			n.connect(a[1], c, flags)
+			_record_call("signals", n, "disconnect", [a[1], c], "connect", [a[1], c, flags])
 	elif n.is_connected(a[1], c):
+		var had := CONNECT_PERSIST
+		for link in n.get_signal_connection_list(a[1]):
+			if link.callable == c:
+				had = int(link.flags)
 		n.disconnect(a[1], c)
-	dirty = true
-	return _ok()
+		_record_call("signals", n, "connect", [a[1], c, had], "disconnect", [a[1], c])
+	var args := []
+	for s in n.get_signal_list():
+		if str(s.name) == str(a[1]):
+			for arg in s.args:
+				args.append(str(arg.name))
+	var sc = t.get_script()
+	return _ok({"sc": sc.resource_path if sc != null else "", "args": ", ".join(PackedStringArray(args))})
 
 func _player(path: String) -> AnimationPlayer:
 	var n = _node(path)
@@ -1481,12 +2712,365 @@ func _api_anims(a):
 			var trs := []
 			for k in an.track_get_key_count(i):
 				keys.append(an.track_get_key_time(i, k))
-				var kv = an.track_get_key_value(i, k)
+				var kind: int = an.track_get_type(i)
+				var kv = null if kind == Animation.TYPE_AUDIO else an.track_get_key_value(i, k)
 				vals.append(float(kv) if typeof(kv) == TYPE_FLOAT or typeof(kv) == TYPE_INT else null)
 				trs.append(an.track_get_key_transition(i, k))
-			tracks.append({"p": str(an.track_get_path(i)), "t": an.track_get_type(i), "k": keys, "kv": vals, "kt": trs})
-		out.append({"n": str(nm), "len": an.length, "loop": an.loop_mode != Animation.LOOP_NONE, "tracks": tracks})
-	return _ok({"anims": out})
+			var texts := []
+			var handles := []
+			for k in an.track_get_key_count(i):
+				texts.append(_key_text(an, i, k))
+				if an.track_get_type(i) == Animation.TYPE_BEZIER:
+					vals[k] = an.bezier_track_get_key_value(i, k)
+					var left: Vector2 = an.bezier_track_get_key_in_handle(i, k)
+					var right: Vector2 = an.bezier_track_get_key_out_handle(i, k)
+					handles.append([left.x, left.y, right.x, right.y])
+			var kind_now: int = an.track_get_type(i)
+			var track := {"p": str(an.track_get_path(i)), "t": kind_now, "k": keys, "kv": vals, "kt": trs, "s": texts, "h": handles, "on": an.track_is_enabled(i), "interp": an.track_get_interpolation_type(i)}
+			if kind_now == Animation.TYPE_VALUE:
+				track["update"] = an.value_track_get_update_mode(i)
+			tracks.append(track)
+		out.append({"n": str(nm), "len": an.length, "loop": an.loop_mode != Animation.LOOP_NONE, "loop_mode": an.loop_mode, "step": an.step, "tracks": tracks})
+	var libraries := []
+	for library_name in p.get_animation_library_list():
+		var library: AnimationLibrary = p.get_animation_library(library_name)
+		var names := []
+		for item in library.get_animation_list():
+			names.append(str(item))
+		libraries.append({"name": str(library_name), "path": library.resource_path, "anims": names})
+	return _ok({"anims": out, "libraries": libraries, "autoplay": p.autoplay, "root_motion": str(p.root_motion_track)})
+
+func _key_text(an: Animation, track: int, key: int) -> String:
+	match an.track_get_type(track):
+		Animation.TYPE_METHOD:
+			return str(an.method_track_get_name(track, key)) + " " + var_to_str(an.method_track_get_params(track, key)).replace("\n", " ")
+		Animation.TYPE_BEZIER:
+			return str(an.bezier_track_get_key_value(track, key))
+		Animation.TYPE_AUDIO:
+			var stream = an.audio_track_get_key_stream(track, key)
+			return stream.resource_path if stream != null else ""
+		Animation.TYPE_ANIMATION:
+			return str(an.animation_track_get_key_animation(track, key))
+	return var_to_str(an.track_get_key_value(track, key)).replace("\n", " ")
+
+func _anim_of(a: Array) -> Animation:
+	var p := _player(a[0])
+	return p.get_animation(a[1]) if p != null and p.has_animation(a[1]) else null
+
+func _api_anim_add_track(a):
+	var an := _anim_of(a)
+	var p := _player(a[0])
+	var target = _node(a[3])
+	if an == null or target == null:
+		return _err("Pick an animation and a node")
+	var kind: int = int(a[2])
+	var base: String = str(p.get_node(p.root_node).get_path_to(target))
+	var extra: String = str(a[4]).strip_edges()
+	var path: String = base
+	if kind == Animation.TYPE_VALUE or kind == Animation.TYPE_BEZIER or kind == Animation.TYPE_BLEND_SHAPE:
+		if extra == "":
+			return _err("Type the property or blend shape name")
+		path = base + ":" + extra
+	elif extra != "" and (kind == Animation.TYPE_POSITION_3D or kind == Animation.TYPE_ROTATION_3D or kind == Animation.TYPE_SCALE_3D):
+		path = base + ":" + extra
+	if kind in [Animation.TYPE_POSITION_3D, Animation.TYPE_ROTATION_3D, Animation.TYPE_SCALE_3D] and not (target is Node3D):
+		return _err("That track type needs a 3D node")
+	if kind == Animation.TYPE_BLEND_SHAPE and not (target is MeshInstance3D):
+		return _err("Blend shape tracks need a mesh node")
+	if kind == Animation.TYPE_AUDIO and not (target is AudioStreamPlayer or target is AudioStreamPlayer2D or target is AudioStreamPlayer3D):
+		return _err("Audio tracks need a sound player node")
+	if kind == Animation.TYPE_ANIMATION and not (target is AnimationPlayer):
+		return _err("Animation tracks need another animator node")
+	if an.find_track(NodePath(path), kind) >= 0:
+		return _err("That track is already there")
+	var index: int = an.add_track(kind)
+	an.track_set_path(index, NodePath(path))
+	_record({"k": "call", "obj": self, "label": "track", "old_method": "_anim_drop_track", "old_args": [an, path, kind], "new_method": "_anim_add_back", "new_args": [an, path, kind]})
+	return _ok()
+
+func _anim_drop_track(an: Animation, path: String, kind: int):
+	var index: int = an.find_track(NodePath(path), kind)
+	if index >= 0:
+		an.remove_track(index)
+
+func _anim_add_back(an: Animation, path: String, kind: int):
+	an.track_set_path(an.add_track(kind), NodePath(path))
+
+func _api_anim_track(a):
+	var an := _anim_of(a)
+	var index: int = int(a[2])
+	if an == null or index < 0 or index >= an.get_track_count():
+		return _err("No such track")
+	var action: String = a[3]
+	var before: Animation = an.duplicate(true)
+	if action == "remove":
+		an.remove_track(index)
+	elif action == "enabled":
+		an.track_set_enabled(index, bool(a[4]))
+	elif action == "interp":
+		an.track_set_interpolation_type(index, int(a[4]))
+	elif action == "update":
+		an.value_track_set_update_mode(index, int(a[4]))
+	elif action == "up" and index > 0:
+		an.track_move_up(index)
+	elif action == "down" and index + 1 < an.get_track_count():
+		an.track_move_down(index)
+	_record_anim(an, before)
+	return _ok()
+
+func _api_anim_insert(a):
+	var existing := _anim_of(a)
+	var before: Animation = existing.duplicate(true) if existing != null else null
+	var reply = _anim_insert_raw(a)
+	if before != null and not (reply is Dictionary and reply.get("ok") == false):
+		_record_anim(existing, before)
+	return reply
+
+func _anim_insert_raw(a):
+	var an := _anim_of(a)
+	var p := _player(a[0])
+	var index: int = int(a[2])
+	if an == null or index < 0 or index >= an.get_track_count():
+		return _err("No such track")
+	var time: float = float(a[3])
+	var text: String = str(a[4]).strip_edges()
+	var path: NodePath = an.track_get_path(index)
+	var target = p.get_node(p.root_node).get_node_or_null(NodePath(str(path.get_concatenated_names())))
+	var property: String = str(path.get_concatenated_subnames())
+	var kind: int = an.track_get_type(index)
+	if kind != Animation.TYPE_AUDIO and kind != Animation.TYPE_METHOD and kind != Animation.TYPE_ANIMATION and target == null:
+		return _err("The node of this track is gone")
+	match kind:
+		Animation.TYPE_VALUE:
+			an.track_insert_key(index, time, str_to_var(text) if text != "" else target.get_indexed(NodePath(property)))
+		Animation.TYPE_BEZIER:
+			var number: float = float(text) if text != "" else float(target.get_indexed(NodePath(property)))
+			an.bezier_track_insert_key(index, time, number, Vector2(-0.15, 0), Vector2(0.15, 0))
+		Animation.TYPE_POSITION_3D:
+			an.position_track_insert_key(index, time, str_to_var(text) if text != "" else (target.get_bone_pose_position(target.find_bone(property)) if property != "" and target is Skeleton3D else target.position))
+		Animation.TYPE_ROTATION_3D:
+			an.rotation_track_insert_key(index, time, str_to_var(text) if text != "" else (target.get_bone_pose_rotation(target.find_bone(property)) if property != "" and target is Skeleton3D else target.quaternion))
+		Animation.TYPE_SCALE_3D:
+			an.scale_track_insert_key(index, time, str_to_var(text) if text != "" else (target.get_bone_pose_scale(target.find_bone(property)) if property != "" and target is Skeleton3D else target.scale))
+		Animation.TYPE_BLEND_SHAPE:
+			an.blend_shape_track_insert_key(index, time, float(text) if text != "" else float(target.get("blend_shapes/" + property)))
+		Animation.TYPE_METHOD:
+			if text == "":
+				return _err("Type the method name, with any values after it")
+			var name: String = text.get_slice(" ", 0)
+			var rest: String = text.substr(name.length()).strip_edges()
+			var args = str_to_var(rest) if rest.begins_with("[") else []
+			an.track_insert_key(index, time, {"method": StringName(name), "args": args if args is Array else []})
+		Animation.TYPE_AUDIO:
+			var stream = load(text) if text.begins_with("res://") else null
+			if not (stream is AudioStream):
+				return _err("Pick a sound file")
+			an.audio_track_insert_key(index, time, stream)
+		Animation.TYPE_ANIMATION:
+			if text == "":
+				return _err("Type the name of the animation to play")
+			an.animation_track_insert_key(index, time, StringName(text))
+	dirty = true
+	return _ok()
+
+func _api_anim_key_value(a):
+	var an := _anim_of(a)
+	var index: int = int(a[2])
+	var key: int = int(a[3])
+	if an == null or index >= an.get_track_count() or key >= an.track_get_key_count(index):
+		return _err("No such key")
+	var time: float = an.track_get_key_time(index, key)
+	var transition: float = an.track_get_key_transition(index, key)
+	var kind: int = an.track_get_type(index)
+	if kind == Animation.TYPE_BEZIER:
+		var kept: Animation = an.duplicate(true)
+		an.bezier_track_set_key_value(index, key, float(a[4]))
+		_record_anim(an, kept)
+		return _ok()
+	if kind == Animation.TYPE_METHOD or kind == Animation.TYPE_AUDIO or kind == Animation.TYPE_ANIMATION:
+		var whole: Animation = an.duplicate(true)
+		an.track_remove_key(index, key)
+		var reply = _anim_insert_raw([a[0], a[1], index, time, a[4]])
+		if reply is Dictionary and reply.get("ok") == false:
+			_anim_restore(an, whole)
+		else:
+			_record_anim(an, whole)
+		return reply
+	var value = str_to_var(str(a[4]))
+	if value == null:
+		return _err("Could not read that value")
+	var old = an.track_get_key_value(index, key)
+	an.track_set_key_value(index, key, value)
+	an.track_set_key_transition(index, key, transition)
+	_record({"k": "call", "obj": an, "label": "keys", "old_method": "track_set_key_value", "old_args": [index, key, old], "new_method": "track_set_key_value", "new_args": [index, key, value]})
+	return _ok()
+
+func _api_anim_handle(a):
+	var an := _anim_of(a)
+	var index: int = int(a[2])
+	var key: int = int(a[3])
+	if an == null or index >= an.get_track_count() or an.track_get_type(index) != Animation.TYPE_BEZIER:
+		return _err("Not a bezier track")
+	var handle := Vector2(a[5], a[6])
+	var before: Animation = an.duplicate(true)
+	if str(a[4]) == "in":
+		an.bezier_track_set_key_in_handle(index, key, Vector2(minf(handle.x, 0.0), handle.y))
+	else:
+		an.bezier_track_set_key_out_handle(index, key, Vector2(maxf(handle.x, 0.0), handle.y))
+	_record_anim(an, before)
+	return _ok()
+
+func _api_anim_settings(a):
+	var p := _player(a[0])
+	if p == null:
+		return _err("Not an AnimationPlayer")
+	var key: String = a[2]
+	if key == "autoplay":
+		p.autoplay = str(a[3])
+	elif key == "root_motion":
+		p.root_motion_track = NodePath(str(a[3]))
+	else:
+		var an := _anim_of(a)
+		if an == null:
+			return _err("No animation")
+		var before: Animation = an.duplicate(true)
+		if key == "loop":
+			an.loop_mode = int(a[3])
+		elif key == "step":
+			an.step = float(a[3])
+		_record_anim(an, before)
+	dirty = true
+	return _ok()
+
+func _own_library(library: AnimationLibrary):
+	if library.resource_path != "" and not library.resource_path.contains("::"):
+		ResourceSaver.save(library, library.resource_path)
+
+func _api_anim_library(a):
+	var p := _player(a[0])
+	if p == null:
+		return _err("Not an AnimationPlayer")
+	var action: String = a[1]
+	var library_name := StringName(str(a[2]))
+	var item := StringName(str(a[3]))
+	var value: String = str(a[4])
+	if action == "add":
+		if p.has_animation_library(library_name):
+			return _err("A library with that name is already here")
+		p.add_animation_library(library_name, AnimationLibrary.new())
+	elif action == "load":
+		var found = load(value)
+		if not (found is AnimationLibrary):
+			return _err("That file is not an animation library")
+		if p.has_animation_library(library_name):
+			return _err("A library with that name is already here")
+		p.add_animation_library(library_name, found)
+	else:
+		if not p.has_animation_library(library_name):
+			return _err("No such library")
+		var library: AnimationLibrary = p.get_animation_library(library_name)
+		if action == "remove":
+			p.remove_animation_library(library_name)
+		elif action == "save":
+			var error: int = ResourceSaver.save(library, value)
+			if error != OK:
+				return _err("Could not save: " + error_string(error))
+			library.take_over_path(value)
+		elif action == "rename_library":
+			p.rename_animation_library(library_name, StringName(value))
+		elif action == "delete" and library.has_animation(item):
+			library.remove_animation(item)
+			_own_library(library)
+		elif action == "rename" and library.has_animation(item) and value != "" and not library.has_animation(value):
+			library.rename_animation(item, StringName(value))
+			_own_library(library)
+		elif action == "duplicate" and library.has_animation(item):
+			var copy := str(item) + "_copy"
+			while library.has_animation(copy):
+				copy += "_copy"
+			library.add_animation(StringName(copy), library.get_animation(item).duplicate(true))
+			_own_library(library)
+		elif action == "move" and library.has_animation(item) and p.has_animation_library(StringName(value)):
+			var target: AnimationLibrary = p.get_animation_library(StringName(value))
+			if target.has_animation(item):
+				return _err("That library already has an animation with this name")
+			target.add_animation(item, library.get_animation(item))
+			library.remove_animation(item)
+			_own_library(library)
+			_own_library(target)
+		else:
+			return _err("Could not do that")
+	dirty = true
+	return _ok()
+
+var ghost_rects := []
+var ghost_job := {}
+
+func _clear_ghosts():
+	for rect in ghost_rects:
+		if is_instance_valid(rect):
+			rect.queue_free()
+	ghost_rects = []
+	ghost_job = {}
+	if onion_on:
+		onion_on = false
+		_set_composite()
+
+var onion_on := false
+
+func _api_onion(a):
+	var p := _player(a[0])
+	_clear_ghosts()
+	if p == null or not bool(a[2]) or not p.has_animation(a[1]) or DisplayServer.get_name() == "headless":
+		return _ok()
+	onion_on = true
+	_set_composite()
+	var now: float = float(a[3])
+	var step: float = maxf(float(a[4]), 0.01)
+	var count: int = clampi(int(a[5]), 1, 4)
+	var times := []
+	for i in range(count, 0, -1):
+		if now - step * i >= 0.0:
+			times.append([now - step * i, Color(1.0, 0.45, 0.35, 0.34 / float(i))])
+		if now + step * i <= p.get_animation(a[1]).length:
+			times.append([now + step * i, Color(0.35, 0.65, 1.0, 0.28 / float(i))])
+	ghost_job = {"player": a[0], "anim": a[1], "now": now, "times": times, "wait": 0, "pending": null, "pictures": []}
+	return _ok()
+
+func _tick_ghosts():
+	if ghost_job.is_empty():
+		return
+	if ghost_job["wait"] > 0:
+		ghost_job["wait"] -= 1
+		return
+	var p := _player(ghost_job["player"])
+	if p == null:
+		ghost_job = {}
+		return
+	if ghost_job["pending"] != null:
+		var image: Image = view.get_texture().get_image()
+		if image != null and not image.is_empty():
+			ghost_job["pictures"].append([image, ghost_job["pending"]])
+		ghost_job["pending"] = null
+	if not ghost_job["times"].is_empty():
+		var next: Array = ghost_job["times"].pop_front()
+		p.seek(next[0], true)
+		ghost_job["pending"] = next[1]
+		ghost_job["wait"] = 2
+		lines_dirty = true
+		return
+	p.seek(ghost_job["now"], true)
+	for entry in ghost_job["pictures"]:
+		var rect := TextureRect.new()
+		rect.texture = ImageTexture.create_from_image(entry[0])
+		rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		rect.stretch_mode = TextureRect.STRETCH_SCALE
+		rect.modulate = entry[1]
+		rect.size = Vector2(view.size)
+		rect.set_meta("kiln_ghost", true)
+		quadv.add_child(rect)
+		ghost_rects.append(rect)
+	ghost_job = {}
 
 func _api_anim_new(a):
 	var p := _player(a[0])
@@ -1520,12 +3104,13 @@ func _api_anim_key(a):
 		return _err("Pick an animation and a node")
 	var an: Animation = p.get_animation(a[1])
 	var np := NodePath(str(p.get_node(p.root_node).get_path_to(tgt)) + ":" + a[3])
+	var before: Animation = an.duplicate(true)
 	var ti := an.find_track(np, Animation.TYPE_VALUE)
 	if ti < 0:
 		ti = an.add_track(Animation.TYPE_VALUE)
 		an.track_set_path(ti, np)
 	an.track_insert_key(ti, float(a[4]), tgt.get(a[3]))
-	dirty = true
+	_record_anim(an, before)
 	return _ok()
 
 func _api_anim_len(a):
@@ -1533,8 +3118,9 @@ func _api_anim_len(a):
 	if p == null or not p.has_animation(a[1]):
 		return _err("No animation")
 	var an: Animation = p.get_animation(a[1])
+	var before: Animation = an.duplicate(true)
 	an.length = float(a[2])
-	dirty = true
+	_record_anim(an, before)
 	return _ok()
 
 var playing := false
@@ -1668,7 +3254,7 @@ func _poll_load() -> void:
 		ps = ResourceLoader.load_threaded_get(load_path)
 	if ps == null or not (ps is PackedScene):
 		printerr("ERROR: Could not load " + load_path + " (a script or asset in this scene has a problem).")
-		capture = "KilnView"
+		capture = "KilnQuad" if _composite() else "KilnView"
 		print("\u0001KILN GAMEQUIT")
 		return
 	_free_autoloads()
@@ -1715,7 +3301,7 @@ func _api_stop(_a):
 			playing = false
 		_free_autoloads()
 		_restore_edit_groups()
-	capture = "KilnView"
+	capture = "KilnQuad" if _composite() else "KilnView"
 	return _ok()
 
 func _api_play_tree(_a):
@@ -2041,11 +3627,14 @@ func _update_grid(t: Vector3, d: float):
 	grid3.scale = Vector3(maxf(spacing, 1.0), 1.0, maxf(spacing, 1.0))
 
 func _apply_shade():
+	view.debug_draw = _debug_draw_for(shade)
+
+func _debug_draw_for(which: int) -> int:
 	var modes: Array = [Viewport.DEBUG_DRAW_DISABLED, Viewport.DEBUG_DRAW_UNSHADED, Viewport.DEBUG_DRAW_WIREFRAME, Viewport.DEBUG_DRAW_NORMAL_BUFFER, Viewport.DEBUG_DRAW_OVERDRAW,
 		Viewport.DEBUG_DRAW_LIGHTING, Viewport.DEBUG_DRAW_SHADOW_ATLAS, Viewport.DEBUG_DRAW_DIRECTIONAL_SHADOW_ATLAS, Viewport.DEBUG_DRAW_PSSM_SPLITS, Viewport.DEBUG_DRAW_SSAO, Viewport.DEBUG_DRAW_SSIL,
 		Viewport.DEBUG_DRAW_SCENE_LUMINANCE, Viewport.DEBUG_DRAW_DECAL_ATLAS, Viewport.DEBUG_DRAW_SDFGI, Viewport.DEBUG_DRAW_SDFGI_PROBES, Viewport.DEBUG_DRAW_GI_BUFFER, Viewport.DEBUG_DRAW_MOTION_VECTORS,
 		Viewport.DEBUG_DRAW_INTERNAL_BUFFER, Viewport.DEBUG_DRAW_DISABLE_LOD, Viewport.DEBUG_DRAW_CLUSTER_OMNI_LIGHTS, Viewport.DEBUG_DRAW_CLUSTER_SPOT_LIGHTS, Viewport.DEBUG_DRAW_OCCLUDERS]
-	view.debug_draw = modes[clampi(shade, 0, modes.size() - 1)]
+	return modes[clampi(which, 0, modes.size() - 1)]
 
 func _refresh_env():
 	if cam3 == null or scene == null or not (scene is Node3D):
@@ -2097,8 +3686,23 @@ func _api_view3(a):
 		quad_persp = d["quad_persp"]
 	if d.has("quad_view"):
 		quad_view = int(d["quad_view"])
+	if d.has("side_shade"):
+		side_shade = d["side_shade"]
+	if d.has("side_helpers"):
+		side_helpers = d["side_helpers"]
+	if d.has("two_view"):
+		two_view = int(d["two_view"])
 	if d.has("quad"):
-		_set_quad(bool(d["quad"]))
+		var was: Array = [quad, two, pip_path]
+		quad = bool(d["quad"])
+		two = bool(d.get("two", false)) and not quad
+		pip_path = str(d.get("pip", ""))
+		if was != [quad, two, pip_path]:
+			_set_composite()
+	if d.has("cinematic"):
+		cinematic = bool(d["cinematic"])
+		if not cinematic:
+			_leave_cinematic()
 	if d.has("sun") and sun3 != null:
 		var sv: Array = d["sun"]
 		sun3.rotation = Vector3(float(sv[0]), float(sv[1]), 0.0)
@@ -2243,6 +3847,37 @@ func _shape_lines(n: CollisionShape3D, vs: PackedVector3Array, cs: PackedColorAr
 	for i in range(0, pts.size() - 1, 2):
 		_line(vs, cs, xf * pts[i], xf * pts[i + 1], col)
 
+func _bone_lines(n: Skeleton3D, vs: PackedVector3Array, cs: PackedColorArray):
+	var col := Color(1.0, 0.55, 0.15, 0.95)
+	var base: Transform3D = n.global_transform
+	for i in n.get_bone_count():
+		var parent: int = n.get_bone_parent(i)
+		if parent < 0:
+			continue
+		var tail: Vector3 = base * n.get_bone_global_pose(i).origin
+		var head: Vector3 = base * n.get_bone_global_pose(parent).origin
+		var along: Vector3 = tail - head
+		var length: float = along.length()
+		if length < 0.0001:
+			continue
+		var side: Vector3 = along.cross(Vector3.UP if absf(along.normalized().y) < 0.9 else Vector3.RIGHT).normalized() * length * 0.08
+		var other: Vector3 = along.cross(side).normalized() * length * 0.08
+		var waist: Vector3 = head + along * 0.18
+		for edge in [side, -side, other, -other]:
+			_line(vs, cs, head, waist + edge, col)
+			_line(vs, cs, waist + edge, tail, col)
+
+func _volume_lines(n: Node3D, vs: PackedVector3Array, cs: PackedColorArray):
+	var xf: Transform3D = n.global_transform
+	if n is ReflectionProbe or n is VoxelGI or n is Decal or n is FogVolume:
+		var extent: Vector3 = n.size
+		_box_lines(vs, cs, xf, AABB(-extent * 0.5, extent), Color(0.55, 0.8, 1.0, 0.9))
+	elif n is GPUParticles3D or n is CPUParticles3D:
+		var bounds: AABB = n.visibility_aabb if n is GPUParticles3D else n.get_aabb()
+		_box_lines(vs, cs, xf, bounds, Color(0.8, 0.65, 1.0, 0.8))
+	elif n is VisibleOnScreenNotifier3D:
+		_box_lines(vs, cs, xf, n.aabb, Color(0.8, 0.8, 0.3, 0.9))
+
 func _tick_lines3():
 	var ov: PackedVector3Array = PackedVector3Array()
 	var oc: PackedColorArray = PackedColorArray()
@@ -2260,6 +3895,10 @@ func _tick_lines3():
 		for n in _all_nodes():
 			if n is Node3D and n.is_visible_in_tree():
 				_gizmo_node(n, selected.has(n), hv, hc)
+				if n is Skeleton3D:
+					_bone_lines(n, ov, oc)
+				elif selected.has(n):
+					_volume_lines(n, hv, hc)
 	_set_lines(outline_mesh, ov, oc)
 	_set_lines(helpers_mesh, hv, hc)
 
@@ -2282,7 +3921,25 @@ class Gizmo2D extends Node2D:
 		for n in host._all_nodes():
 			if not (n is CanvasItem) or not n.is_visible_in_tree():
 				continue
-			if n is CollisionShape2D and n.shape != null:
+			if n is Bone2D:
+				draw_set_transform_matrix(Transform2D.IDENTITY)
+				var tips := []
+				for child in n.get_children():
+					if child is Bone2D:
+						tips.append(child.global_position)
+				if tips.is_empty():
+					tips.append(n.global_position + Vector2.from_angle(n.global_rotation + n.get_bone_angle()) * n.get_length())
+				for tip in tips:
+					var along: Vector2 = tip - n.global_position
+					if along.length() > 0.5:
+						var side: Vector2 = along.orthogonal() * 0.12
+						var waist: Vector2 = n.global_position + along * 0.18
+						var shape := PackedVector2Array([n.global_position, waist + side, tip, waist - side])
+						draw_colored_polygon(shape, Color(1.0, 0.55, 0.15, 0.35))
+						shape.append(n.global_position)
+						draw_polyline(shape, Color(1.0, 0.55, 0.15, 0.95), lw)
+				draw_circle(n.global_position, 3.5 / maxf(zoom, 0.02), Color(1.0, 0.55, 0.15, 1.0))
+			elif n is CollisionShape2D and n.shape != null:
 				draw_set_transform_matrix(n.get_global_transform())
 				var s: Shape2D = n.shape
 				if s is RectangleShape2D:
@@ -2349,7 +4006,106 @@ func _tick_gizmo2():
 		gizmo2 = g
 	gizmo2.queue_redraw()
 
+var thumb_queue := []
+var thumb_job := {}
+var thumb_done := {}
+
+func _thumb_file(path: String) -> String:
+	return "res://.kiln/thumbs/" + path.trim_prefix("res://").replace("/", "__") + ".png"
+
+func _api_make_thumbs(a):
+	for path in a[0]:
+		if not thumb_done.has(path) and not thumb_queue.has(path) and thumb_job.get("path", "") != path:
+			thumb_queue.append(path)
+	return _ok({"left": thumb_queue.size()})
+
+func _save_thumb(path: String, image: Image):
+	if image == null or image.is_empty():
+		return
+	if image.is_compressed() and image.decompress() != OK:
+		return
+	image.convert(Image.FORMAT_RGB8)
+	if image.get_width() > 256:
+		image.resize(256, maxi(1, image.get_height() * 256 / image.get_width()))
+	DirAccess.make_dir_recursive_absolute("res://.kiln/thumbs")
+	if not FileAccess.file_exists("res://.kiln/.gdignore"):
+		var mark := FileAccess.open("res://.kiln/.gdignore", FileAccess.WRITE)
+		if mark != null:
+			mark.close()
+	image.save_png(_thumb_file(path))
+
+func _tick_thumbs():
+	if not thumb_job.is_empty():
+		thumb_job["wait"] -= 1
+		if thumb_job["wait"] <= 0:
+			var stage: SubViewport = thumb_job["stage"]
+			_save_thumb(thumb_job["path"], stage.get_texture().get_image())
+			stage.queue_free()
+			thumb_job = {}
+		return
+	if thumb_queue.is_empty() or DisplayServer.get_name() == "headless":
+		return
+	var path: String = thumb_queue.pop_front()
+	thumb_done[path] = true
+	if not ResourceLoader.exists(path):
+		return
+	var found = load(path)
+	if found is Texture2D:
+		_save_thumb(path, found.get_image())
+		return
+	var shown: Node3D = null
+	if found is Mesh:
+		shown = MeshInstance3D.new()
+		shown.mesh = found
+	elif found is Material:
+		shown = MeshInstance3D.new()
+		var ball := SphereMesh.new()
+		ball.radius = 0.5
+		ball.height = 1.0
+		shown.mesh = ball
+		shown.material_override = found
+	elif found is PackedScene:
+		var made: Node = _edit_instantiate(found)
+		if made is Node3D:
+			shown = made
+		elif made != null:
+			made.free()
+	if shown == null:
+		return
+	var stage := SubViewport.new()
+	stage.size = Vector2i(256, 256)
+	stage.own_world_3d = true
+	stage.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	stage.process_mode = Node.PROCESS_MODE_DISABLED
+	root.add_child(stage)
+	stage.add_child(shown)
+	var box: AABB = _world_aabb(shown)
+	if box.size == Vector3.ZERO:
+		stage.queue_free()
+		return
+	var camera := Camera3D.new()
+	var look := Environment.new()
+	look.background_mode = Environment.BG_COLOR
+	look.background_color = Color(0.125, 0.112, 0.106)
+	look.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	look.ambient_light_color = Color(0.55, 0.53, 0.5)
+	camera.environment = look
+	camera.fov = 40.0
+	stage.add_child(camera)
+	var reach: float = maxf(box.size.length() * 0.5, 0.05) / sin(deg_to_rad(20.0))
+	camera.near = reach * 0.01
+	camera.far = reach * 10.0
+	camera.position = box.get_center() + Vector3(0.7, 0.55, 1.0).normalized() * reach
+	camera.look_at(box.get_center(), Vector3.UP)
+	camera.current = true
+	var light := DirectionalLight3D.new()
+	light.rotation = Vector3(-0.8, 0.6, 0.0)
+	stage.add_child(light)
+	thumb_job = {"path": path, "stage": stage, "wait": 3}
+
 func _process(_delta: float) -> bool:
+	_tick_ghosts()
+	_tick_thumbs()
 	if loading:
 		_poll_load()
 	_run_tool_scripts(_delta)
@@ -2376,6 +4132,7 @@ func _process(_delta: float) -> bool:
 			step_armed = true
 	if scene == null or view == null:
 		return false
+	_tick_cameras()
 	var now: int = Time.get_ticks_msec()
 	var moving: bool = (now - cam_tick) < 300
 	if lines_dirty or (not moving and now - lines_at > 700):
@@ -2700,11 +4457,243 @@ func _api_gm_paint(a):
 	var old_item: int = n.get_cell_item(cell)
 	var old_orient: int = n.get_cell_item_orientation(cell)
 	var new_item: int = -1 if bool(a[4]) else int(a[3])
-	if old_item == new_item:
-		return _ok({"hit": true, "same": true})
-	n.set_cell_item(cell, new_item, 0)
-	_record({"k": "call", "obj": n, "label": "gridmap", "old_method": "set_cell_item", "old_args": [cell, old_item, old_orient], "new_method": "set_cell_item", "new_args": [cell, new_item, 0]})
+	var turns: int = int(a[6]) if a.size() > 6 else 0
+	var orient: int = n.get_orthogonal_index_from_basis(Basis(Vector3.UP, PI * 0.5 * turns))
+	if old_item == new_item and (new_item < 0 or old_orient == orient):
+		return _ok({"hit": true, "same": true, "cell": [cell.x, cell.y, cell.z]})
+	n.set_cell_item(cell, new_item, orient)
+	_record({"k": "call", "obj": n, "label": "gridmap", "old_method": "set_cell_item", "old_args": [cell, old_item, old_orient], "new_method": "set_cell_item", "new_args": [cell, new_item, orient]})
 	return _ok({"hit": true, "cell": [cell.x, cell.y, cell.z]})
+
+func _gm_cell(n: GridMap, at: Vector2, floor_level: int) -> Variant:
+	var ro: Vector3 = cam3.project_ray_origin(at)
+	var rd: Vector3 = cam3.project_ray_normal(at)
+	var plane_y: float = n.global_position.y + float(floor_level) * n.cell_size.y
+	if absf(rd.y) < 0.0001 or (plane_y - ro.y) / rd.y < 0.0:
+		return null
+	var p: Vector3 = ro + rd * ((plane_y - ro.y) / rd.y)
+	return n.local_to_map(n.to_local(Vector3(p.x, plane_y + n.cell_size.y * 0.5, p.z)))
+
+func _api_gm_box(a):
+	var n = _node(str(a[0]))
+	if not (n is GridMap) or cam3 == null:
+		return _err("Not a GridMap")
+	var from = _gm_cell(n, Vector2(a[1], a[2]), int(a[6]))
+	var to = _gm_cell(n, Vector2(a[3], a[4]), int(a[6]))
+	if from == null or to == null:
+		return _err("That is above the floor level")
+	var item: int = -1 if bool(a[5]) else int(a[7])
+	var orient: int = n.get_orthogonal_index_from_basis(Basis(Vector3.UP, PI * 0.5 * int(a[8])))
+	var entries := []
+	var count := 0
+	for x in range(mini(from.x, to.x), maxi(from.x, to.x) + 1):
+		for z in range(mini(from.z, to.z), maxi(from.z, to.z) + 1):
+			var cell := Vector3i(x, from.y, z)
+			count += 1
+			if count > 20000:
+				break
+			var old_item: int = n.get_cell_item(cell)
+			var old_orient: int = n.get_cell_item_orientation(cell)
+			n.set_cell_item(cell, item, orient)
+			entries.append({"k": "call", "obj": n, "label": "gridmap", "old_method": "set_cell_item", "old_args": [cell, old_item, old_orient], "new_method": "set_cell_item", "new_args": [cell, item, orient]})
+	_record({"k": "multi", "entries": entries})
+	return _ok()
+
+func _api_bake(a):
+	var n = _node(a[0])
+	if n == null or scene_path == "":
+		return _err("Save the scene first")
+	var stem: String = scene_path.get_basename() + "_" + str(n.name).to_snake_case()
+	if n is OccluderInstance3D:
+		var result: int = call("kiln_bake_occluder", n, scene, stem + ".occluder.tres")
+		if result != 0:
+			return _err(["", "No scene root", "No meshes to bake from", "Could not save the occluder", "No meshes to bake from", "Occlusion needs a scene saved in the project", "The bake mask hides every mesh"][clampi(result, 0, 6)])
+		dirty = true
+		return _ok({"msg": "Occluder baked"})
+	if n is LightmapGI:
+		var outcome: int = call("kiln_bake_lightmap", n, scene, stem + ".lmbake")
+		if outcome != 0:
+			return _err("The lightmap bake stopped with code " + str(outcome) + ". Meshes need a second UV set (import with static lightmaps) and Light baking set to Static.")
+		dirty = true
+		return _ok({"msg": "Lightmap baked"})
+	if n is VoxelGI:
+		n.bake(scene)
+		dirty = true
+		return _ok({"msg": "Voxel lighting baked"})
+	if n is CSGShape3D:
+		if not n.is_root_shape():
+			return _err("Pick the top node of the CSG shape")
+		var mesh: ArrayMesh = n.bake_static_mesh()
+		if mesh == null or mesh.get_surface_count() == 0:
+			return _err("That CSG shape is empty")
+		var made := MeshInstance3D.new()
+		made.name = str(n.name) + "Mesh"
+		made.mesh = mesh
+		var parent: Node = n.get_parent() if n != scene else n
+		parent.add_child(made, true)
+		made.owner = scene
+		made.transform = n.transform if n != scene else Transform3D.IDENTITY
+		_record({"k": "tree", "node": made, "parent": parent, "idx": made.get_index(), "present": true, "owned": []})
+		return _ok({"msg": "Made " + str(made.name) + " from the CSG shape"})
+	return _err("Nothing to bake on this node")
+
+var handle_old = null
+
+func _handle_list(n: Node) -> Array:
+	var out := []
+	if n is Path3D and n.curve != null:
+		for i in n.curve.point_count:
+			out.append({"id": "point:" + str(i), "at": n.global_transform * n.curve.get_point_position(i), "tip": "Point " + str(i + 1)})
+	var shape: Object = n
+	if n is CollisionShape3D:
+		shape = n.shape
+	if shape == null or not (n is Node3D):
+		return out
+	var base: Transform3D = n.global_transform
+	if shape is CSGBox3D or shape is BoxShape3D:
+		for axis in 3:
+			var local := Vector3.ZERO
+			local[axis] = shape.size[axis] * 0.5
+			out.append({"id": "size:" + str(axis), "at": base * local, "tip": ["Width", "Height", "Depth"][axis]})
+	elif shape is CSGSphere3D or shape is SphereShape3D or shape is OmniLight3D:
+		var reach: float = shape.omni_range if shape is OmniLight3D else shape.radius
+		out.append({"id": "radius", "at": base * Vector3(reach, 0, 0), "tip": "Radius"})
+	elif shape is CSGCylinder3D or shape is CylinderShape3D or shape is CapsuleShape3D:
+		out.append({"id": "radius", "at": base * Vector3(shape.radius, 0, 0), "tip": "Radius"})
+		out.append({"id": "height", "at": base * Vector3(0, shape.height * 0.5, 0), "tip": "Height"})
+	elif shape is SpotLight3D:
+		out.append({"id": "reach", "at": base * Vector3(0, 0, -shape.spot_range), "tip": "Range"})
+	return out
+
+func _api_handles(a):
+	var n = _node(a[0])
+	if n == null or cam3 == null or not (n is Node3D):
+		return _ok({"handles": [], "path": a[0]})
+	var out := []
+	for handle in _handle_list(n):
+		var world: Vector3 = handle["at"]
+		if not cam3.is_position_behind(world):
+			var screen: Vector2 = cam3.unproject_position(world)
+			out.append({"id": handle["id"], "tip": handle["tip"], "x": screen.x, "y": screen.y, "w": [world.x, world.y, world.z]})
+	return _ok({"handles": out, "path": a[0], "curve": n is Path3D})
+
+func _handle_target(n: Node) -> Object:
+	if n is Path3D:
+		return n.curve
+	if n is CollisionShape3D:
+		return n.shape
+	return n
+
+func _along_axis(origin: Vector3, direction: Vector3, at: Vector2) -> float:
+	var from: Vector3 = cam3.project_ray_origin(at)
+	var ray: Vector3 = cam3.project_ray_normal(at)
+	var between: Vector3 = origin - from
+	var b: float = direction.dot(ray)
+	var denom: float = 1.0 - b * b
+	if absf(denom) < 0.00001:
+		return 0.0
+	return (b * ray.dot(between) - direction.dot(between)) / denom
+
+func _api_handle_begin(a):
+	var n = _node(a[0])
+	var target: Object = _handle_target(n) if n != null else null
+	handle_old = null
+	if target == null:
+		return _ok()
+	var which: String = a[1]
+	if target is Curve3D:
+		handle_old = {"key": "point", "value": target.get_point_position(int(which.get_slice(":", 1)))}
+	elif which.begins_with("size"):
+		handle_old = {"key": "size", "value": target.size}
+	elif which == "radius":
+		var key: String = "omni_range" if target is OmniLight3D else "radius"
+		handle_old = {"key": key, "value": target.get(key)}
+	elif which == "height":
+		handle_old = {"key": "height", "value": target.height}
+	elif which == "reach":
+		handle_old = {"key": "spot_range", "value": target.spot_range}
+	return _ok()
+
+func _api_handle_drag(a):
+	var n = _node(a[0])
+	var target: Object = _handle_target(n) if n != null else null
+	if target == null or cam3 == null:
+		return _err("No handle")
+	var which: String = a[1]
+	var at := Vector2(a[2], a[3])
+	var base: Transform3D = n.global_transform
+	if target is Curve3D:
+		var index: int = int(which.get_slice(":", 1))
+		var now: Vector3 = base * target.get_point_position(index)
+		var plane := Plane(cam3.global_transform.basis.z.normalized(), now)
+		var hit = plane.intersects_ray(cam3.project_ray_origin(at), cam3.project_ray_normal(at))
+		if hit != null:
+			target.set_point_position(index, base.affine_inverse() * hit)
+	else:
+		var axis := Vector3.RIGHT
+		if which.begins_with("size"):
+			axis = Vector3.ZERO
+			axis[int(which.get_slice(":", 1))] = 1.0
+		elif which == "height":
+			axis = Vector3.UP
+		elif which == "reach":
+			axis = Vector3.FORWARD
+		var direction: Vector3 = (base.basis * axis).normalized()
+		var stretch: float = maxf((base.basis * axis).length(), 0.0001)
+		var length: float = maxf(_snapf(_along_axis(base.origin, direction, at) / stretch, float(xsnap["move"]) if bool(xsnap["on"]) else 0.0), 0.01)
+		if which.begins_with("size"):
+			var size_now: Vector3 = target.size
+			size_now[int(which.get_slice(":", 1))] = length * 2.0
+			target.size = size_now
+		elif which == "radius":
+			target.set("omni_range" if target is OmniLight3D else "radius", length)
+		elif which == "height":
+			target.height = length * 2.0
+		elif which == "reach":
+			target.spot_range = length
+	lines_dirty = true
+	return _ok()
+
+func _api_handle_end(a):
+	var n = _node(a[0])
+	var target: Object = _handle_target(n) if n != null else null
+	if target == null or handle_old == null:
+		return _ok()
+	var which: String = a[1]
+	if target is Curve3D:
+		var index: int = int(which.get_slice(":", 1))
+		_record({"k": "call", "obj": target, "label": "path point", "old_method": "set_point_position", "old_args": [index, handle_old["value"]], "new_method": "set_point_position", "new_args": [index, target.get_point_position(index)]})
+	else:
+		_record({"k": "prop", "obj": target, "name": handle_old["key"], "old": handle_old["value"], "new": target.get(handle_old["key"]), "nomerge": true})
+	handle_old = null
+	return _ok()
+
+func _api_path_point(a):
+	var n = _node(a[0])
+	if not (n is Path3D) or cam3 == null:
+		return _err("Pick a path")
+	if n.curve == null:
+		n.curve = Curve3D.new()
+	var curve: Curve3D = n.curve
+	if str(a[1]) == "remove":
+		var index: int = int(a[2])
+		if index < 0 or index >= curve.point_count:
+			return _err("No such point")
+		var kept := [curve.get_point_position(index), curve.get_point_in(index), curve.get_point_out(index)]
+		curve.remove_point(index)
+		_record({"k": "call", "obj": curve, "label": "path point", "old_method": "add_point", "old_args": [kept[0], kept[1], kept[2], index], "new_method": "remove_point", "new_args": [index]})
+	else:
+		var at := Vector2(a[2], a[3])
+		var level: float = n.global_position.y if curve.point_count == 0 else (n.global_transform * curve.get_point_position(curve.point_count - 1)).y
+		var hit = Plane(Vector3.UP, level).intersects_ray(cam3.project_ray_origin(at), cam3.project_ray_normal(at))
+		if hit == null:
+			return _err("Click on the floor of the path")
+		var local: Vector3 = n.global_transform.affine_inverse() * hit
+		var count: int = curve.point_count
+		curve.add_point(local)
+		_record({"k": "call", "obj": curve, "label": "path point", "old_method": "remove_point", "old_args": [count], "new_method": "add_point", "new_args": [local, Vector3.ZERO, Vector3.ZERO, count]})
+	lines_dirty = true
+	return _ok()
 
 func _api_curve(a):
 	# [sel, sub, op, idx, x, y]
@@ -2860,11 +4849,14 @@ func _api_lock(a):
 	var n = _node(a[0])
 	if n == null or n == scene:
 		return _err("Pick a part")
+	if bool(a[1]) == n.has_meta("_edit_lock_"):
+		return _ok()
 	if bool(a[1]):
 		n.set_meta("_edit_lock_", true)
+		_record_call("lock", n, "remove_meta", ["_edit_lock_"], "set_meta", ["_edit_lock_", true])
 	else:
 		n.remove_meta("_edit_lock_")
-	dirty = true
+		_record_call("lock", n, "set_meta", ["_edit_lock_", true], "remove_meta", ["_edit_lock_"])
 	return _ok()
 
 func _aabb_points(bb: AABB) -> Array:
@@ -2984,6 +4976,31 @@ func _default_resources(n: Node):
 		var rc: String = want[prop]
 		if n.get(prop) == null and ClassDB.class_exists(rc) and ClassDB.can_instantiate(rc):
 			n.set(prop, ClassDB.instantiate(rc))
+
+func _load_translations():
+	var listed = ProjectSettings.get_setting("internationalization/locale/translations", PackedStringArray())
+	for path in listed:
+		var found = load(path) if ResourceLoader.exists(path) else null
+		if found is Translation:
+			TranslationServer.remove_translation(found)
+			TranslationServer.add_translation(found)
+
+func _api_locales(_a):
+	_load_translations()
+	return _ok({"locales": Array(TranslationServer.get_loaded_locales()), "now": TranslationServer.get_locale()})
+
+var preview_locale_before := ""
+
+func _api_preview_locale(a):
+	_load_translations()
+	if preview_locale_before == "":
+		preview_locale_before = TranslationServer.get_locale()
+	var wanted: String = str(a[0])
+	TranslationServer.set_locale(wanted if wanted != "" else preview_locale_before)
+	if scene != null:
+		scene.propagate_notification(MainLoop.NOTIFICATION_TRANSLATION_CHANGED)
+	lines_dirty = true
+	return _ok()
 
 func _api_pseudoloc(a):
 	TranslationServer.pseudolocalization_enabled = bool(a[0])
@@ -3187,7 +5204,9 @@ func _api_sm_connect(a):
 	var sm = _sm(str(a[0]))
 	if sm == null or sm.has_transition(str(a[1]), str(a[2])):
 		return _err("Already connected")
-	sm.add_transition(str(a[1]), str(a[2]), AnimationNodeStateMachineTransition.new())
+	var link := AnimationNodeStateMachineTransition.new()
+	sm.add_transition(str(a[1]), str(a[2]), link)
+	_record_call("states", sm, "remove_transition", [str(a[1]), str(a[2])], "add_transition", [str(a[1]), str(a[2]), link])
 	return _ok()
 
 func _api_sm_disconnect(a):
@@ -3196,15 +5215,177 @@ func _api_sm_disconnect(a):
 		return _err("No state machine")
 	for i in sm.get_transition_count():
 		if str(sm.get_transition_from(i)) == str(a[1]) and str(sm.get_transition_to(i)) == str(a[2]):
+			var link = sm.get_transition(i)
 			sm.remove_transition_by_index(i)
+			_record_call("states", sm, "add_transition", [str(a[1]), str(a[2]), link], "remove_transition", [str(a[1]), str(a[2])])
 			return _ok()
+	return _err("No such link")
+
+func _tree_root(path: String) -> AnimationNode:
+	var n = _node(path)
+	return n.tree_root if n is AnimationTree else null
+
+func _tree_anims(path: String) -> Array:
+	var out := []
+	var tree = _node(path)
+	if tree is AnimationTree:
+		var player = tree.get_node_or_null(tree.anim_player)
+		if player is AnimationPlayer:
+			for name in player.get_animation_list():
+				out.append(str(name))
+	return out
+
+func _api_tree_info(a):
+	var tree = _node(str(a[0]))
+	if not (tree is AnimationTree):
+		return _ok({"kind": ""})
+	var root_node: AnimationNode = tree.tree_root
+	var base := {"kind": root_node.get_class() if root_node != null else "none", "anims": _tree_anims(str(a[0])), "root_motion": str(tree.root_motion_track), "active": tree.active}
+	if root_node is AnimationNodeBlendSpace1D or root_node is AnimationNodeBlendSpace2D:
+		var flat: bool = root_node is AnimationNodeBlendSpace2D
+		var points := []
+		for i in root_node.get_blend_point_count():
+			var at = root_node.get_blend_point_position(i)
+			var inner = root_node.get_blend_point_node(i)
+			points.append({"x": at.x if flat else at, "y": at.y if flat else 0.0, "anim": str(inner.animation) if inner is AnimationNodeAnimation else inner.get_class()})
+		var low = root_node.min_space
+		var high = root_node.max_space
+		var now = tree.get("parameters/blend_position")
+		base["points"] = points
+		base["min"] = [low.x, low.y] if flat else [low, 0.0]
+		base["max"] = [high.x, high.y] if flat else [high, 0.0]
+		base["blend"] = [now.x, now.y] if flat and now != null else [now if now != null else 0.0, 0.0]
+	elif root_node is AnimationNodeBlendTree:
+		var nodes := []
+		var links := []
+		for name in root_node.get_node_list():
+			var inner = root_node.get_node(name)
+			var at: Vector2 = root_node.get_node_position(name)
+			var inputs := []
+			for i in inner.get_input_count():
+				inputs.append(inner.get_input_name(i))
+			var entry := {"name": str(name), "class": inner.get_class(), "x": at.x, "y": at.y, "inputs": inputs}
+			if inner is AnimationNodeAnimation:
+				entry["anim"] = str(inner.animation)
+			var amounts := []
+			for p in tree.get_property_list():
+				if str(p.name).begins_with("parameters/" + str(name) + "/") and p.type == TYPE_FLOAT:
+					amounts.append({"key": str(p.name), "value": float(tree.get(p.name))})
+			entry["amounts"] = amounts
+			nodes.append(entry)
+		if root_node.has_method("get_node_connections"):
+			for link in root_node.call("get_node_connections"):
+				links.append(link)
+		else:
+			var stored = root_node.get("node_connections")
+			if stored is Array:
+				for i in range(0, stored.size() - 2, 3):
+					links.append({"input_node": str(stored[i]), "input_index": int(stored[i + 1]), "output_node": str(stored[i + 2])})
+		base["nodes"] = nodes
+		base["links"] = links
+	return _ok(base)
+
+func _api_tree_edit(a):
+	var tree = _node(str(a[0]))
+	if not (tree is AnimationTree):
+		return _err("Pick an animation tree")
+	var action: String = a[1]
+	if action == "root":
+		var made = ClassDB.instantiate(str(a[2]))
+		if not (made is AnimationRootNode):
+			return _err("Cannot make that")
+		var before = tree.tree_root
+		tree.tree_root = made
+		_record({"k": "prop", "obj": tree, "name": "tree_root", "old": before, "new": made, "nomerge": true})
+		return _ok()
+	var original: AnimationNode = tree.tree_root
+	var root_node: AnimationNode = original
+	var structural: bool = action != "blend" and action != "amount" and original != null and (original.resource_path == "" or original.resource_path.contains("::"))
+	if structural:
+		root_node = original.duplicate(true)
+	if root_node is AnimationNodeBlendSpace1D or root_node is AnimationNodeBlendSpace2D:
+		var flat: bool = root_node is AnimationNodeBlendSpace2D
+		match action:
+			"point_add":
+				var clip := AnimationNodeAnimation.new()
+				clip.animation = StringName(str(a[2]))
+				if flat:
+					root_node.add_blend_point(clip, Vector2(a[3], a[4]))
+				else:
+					root_node.add_blend_point(clip, float(a[3]))
+			"point_move":
+				root_node.set_blend_point_position(int(a[2]), Vector2(a[3], a[4]) if flat else float(a[3]))
+			"point_remove":
+				root_node.remove_blend_point(int(a[2]))
+			"blend":
+				tree.set("parameters/blend_position", Vector2(a[2], a[3]) if flat else float(a[2]))
+			"limits":
+				root_node.min_space = Vector2(a[2], a[3]) if flat else float(a[2])
+				root_node.max_space = Vector2(a[4], a[5]) if flat else float(a[4])
+			_:
+				return _err("Unknown change")
+	elif root_node is AnimationNodeBlendTree:
+		match action:
+			"node_add":
+				var inner = ClassDB.instantiate(str(a[2]))
+				if not (inner is AnimationNode):
+					return _err("Cannot make that node")
+				var title: String = str(a[2]).trim_prefix("AnimationNode")
+				var count := 1
+				var unique: String = title
+				while root_node.has_node(unique):
+					count += 1
+					unique = title + str(count)
+				root_node.add_node(unique, inner, Vector2(a[3], a[4]))
+			"node_remove":
+				if str(a[2]) == "output":
+					return _err("The output stays")
+				root_node.remove_node(StringName(str(a[2])))
+			"node_move":
+				root_node.set_node_position(StringName(str(a[2])), Vector2(a[3], a[4]))
+			"node_anim":
+				var picked = root_node.get_node(StringName(str(a[2])))
+				if picked is AnimationNodeAnimation:
+					picked.animation = StringName(str(a[3]))
+			"connect":
+				root_node.disconnect_node(StringName(str(a[2])), int(a[3]))
+				root_node.connect_node(StringName(str(a[2])), int(a[3]), StringName(str(a[4])))
+			"disconnect":
+				root_node.disconnect_node(StringName(str(a[2])), int(a[3]))
+			"amount":
+				tree.set(str(a[2]), float(a[3]))
+			_:
+				return _err("Unknown change")
+	else:
+		return _err("This tree has no editable root")
+	if structural:
+		tree.tree_root = root_node
+		_record({"k": "prop", "obj": tree, "name": "tree_root", "old": original, "new": root_node, "nomerge": true})
+	dirty = true
+	return _ok()
+
+func _api_sm_transition(a):
+	var sm = _sm(str(a[0]))
+	if sm == null:
+		return _err("No state machine")
+	for i in sm.get_transition_count():
+		if str(sm.get_transition_from(i)) == str(a[1]) and str(sm.get_transition_to(i)) == str(a[2]):
+			var link: AnimationNodeStateMachineTransition = sm.get_transition(i)
+			if a.size() > 3:
+				var key: String = a[3]
+				link.set(key, StringName(str(a[4])) if key == "advance_condition" else a[4])
+				dirty = true
+			return _ok({"xfade_time": link.xfade_time, "switch_mode": link.switch_mode, "advance_mode": link.advance_mode, "advance_condition": str(link.advance_condition), "advance_expression": link.advance_expression, "priority": link.priority})
 	return _err("No such link")
 
 func _api_sm_move(a):
 	var sm = _sm(str(a[0]))
 	if sm == null or not sm.has_node(str(a[1])):
 		return _err("No such state")
-	sm.set_node_position(str(a[1]), Vector2(float(a[2]), float(a[3])))
+	var before: Vector2 = sm.get_node_position(str(a[1]))
+	var after := Vector2(float(a[2]), float(a[3]))
+	sm.set_node_position(str(a[1]), after)
+	_record_call("states", sm, "set_node_position", [str(a[1]), before], "set_node_position", [str(a[1]), after])
 	return _ok()
 
 func _api_bones(a):
@@ -3270,6 +5451,11 @@ func _api_poly_get(a):
 	elif n is Line2D:
 		pts = n.points
 		kind = "line"
+	elif n is Path2D:
+		if n.curve != null:
+			for i in n.curve.point_count:
+				pts.append(n.curve.get_point_position(i))
+		kind = "line"
 	if kind == "":
 		return _ok({"kind": ""})
 	var t: Transform2D = n.get_global_transform_with_canvas()
@@ -3283,6 +5469,26 @@ func _api_poly_set(a):
 	var pts: PackedVector2Array = PackedVector2Array()
 	for p in a[1]:
 		pts.append(Vector2(float(p[0]), float(p[1])))
+	if n is Path2D:
+		var old_curve = n.curve
+		var made: Curve2D = old_curve.duplicate() if old_curve != null else Curve2D.new()
+		if made.point_count == pts.size():
+			for i in pts.size():
+				made.set_point_position(i, pts[i])
+		else:
+			made.clear_points()
+			for i in pts.size():
+				var keep_in := Vector2.ZERO
+				var keep_out := Vector2.ZERO
+				if old_curve != null:
+					for k in old_curve.point_count:
+						if old_curve.get_point_position(k).is_equal_approx(pts[i]):
+							keep_in = old_curve.get_point_in(k)
+							keep_out = old_curve.get_point_out(k)
+				made.add_point(pts[i], keep_in, keep_out)
+		n.curve = made
+		_record({"k": "prop", "obj": n, "name": "curve", "old": old_curve, "new": made, "nomerge": true})
+		return _ok()
 	var prop: String = "polygon" if (n is Polygon2D or n is CollisionPolygon2D) else "points"
 	if not (n is Polygon2D or n is CollisionPolygon2D or n is Line2D):
 		return _err("Pick a polygon or line")

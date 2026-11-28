@@ -115,6 +115,7 @@ pub(super) fn scan_plugins(proj: &Path, text: &str) -> Vec<Plugin> {
 #[derive(Default)]
 pub(super) struct ProjSet {
     pub gfx: super::graphics::GfxUi,
+    pub more: super::projset_more::More,
     pub listen_pad: Option<usize>, pub loaded: bool, pub actions: Vec<Action>, pub autoloads: Vec<(String, String, bool)>, pub new_action: String, pub listen: Option<usize>, pub new_auto: (String, String), pub kind: usize, pub layers: Vec<String>, pub msg: String, pub text_seen: String,
     pub sub: Sub, pub g: psettings::PSet, pub builtin: bool, pub afilter: String, pub groups: Vec<(String, String)>, pub new_group: (String, String), pub trans: Vec<String>, pub plugins: Vec<Plugin>, pick: Option<PickFor>, pub new_key: Option<i64>, pub focus_name: bool, pub new_trans: String,
 }
@@ -144,10 +145,17 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
     ui.horizontal(|ui| { theme::segmented(ui, &mut st.sub, &[(Sub::General, "General", "Name, icon, splash, window, physics, rendering and every other setting"), (Sub::Graphics, "Graphics", "Quality presets: Low to Ultra, Mobile, Web, Pixel art"), (Sub::Input, "Input Map", "Actions and the keys, buttons and sticks that trigger them"), (Sub::Autoloads, "Autoloads", "Scripts and scenes loaded at start"), (Sub::Layers, "Layer names", "Names for physics, render, navigation and avoidance layers"), (Sub::Groups, "Groups", "Global groups"), (Sub::Locale, "Localization", "Translations and pseudolocalization"), (Sub::Plugins, "Plugins", "Plugins found in addons")]); });
     ui.add_space(4.0);
     match st.sub {
-        Sub::General => psettings::ui(ui, &mut st.g, proj),
+        Sub::General => {
+            let known: Vec<(String, String)> = st.g.rows.iter().map(|r| (r.name.clone(), r.val.clone())).collect();
+            if let Some(change) = super::projset_more::overrides_ui(ui, &mut st.more, proj, &known) { st.edit(proj, |t| change(t)); }
+            psettings::ui(ui, &mut st.g, proj);
+        }
         Sub::Graphics => super::graphics::ui(ui, &mut st.gfx, proj),
         Sub::Input => crate::forge_ui::slab(ui, "Input map", "The actions your game listens for and the keys, buttons and sticks that trigger them", "setup", |ui| input_ui(ui, st, proj)),
-        Sub::Autoloads => crate::forge_ui::slab(ui, "Autoloads", "Scripts and scenes that load before everything else and stay for the whole game", "setup", |ui| autoload_ui(ui, st, proj)),
+        Sub::Autoloads => {
+            crate::forge_ui::slab(ui, "Autoloads", "Scripts and scenes that load before everything else and stay for the whole game", "setup", |ui| autoload_ui(ui, st, proj));
+            egui::CollapsingHeader::new("Shader globals: values every shader in the game can read").id_salt("ps_shader_globals").show(ui, |ui| { if let Some(change) = super::projset_more::globals_ui(ui, &mut st.more, proj) { st.edit(proj, |t| change(t)); } });
+        }
         Sub::Layers => crate::forge_ui::slab(ui, "Layer names", "Readable names for the physics, render and navigation layers", "setup", |ui| layers_ui(ui, st, proj)),
         Sub::Groups => crate::forge_ui::slab(ui, "Global groups", "Groups every scene in the game can use", "setup", |ui| groups_ui(ui, st, proj)),
         Sub::Locale => crate::forge_ui::slab(ui, "Translations", "Languages and the files that hold the words", "setup", |ui| locale_ui(ui, st, proj)),
@@ -267,7 +275,7 @@ fn autoload_ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
             if !st.new_auto.0.trim().is_empty() && path.len() > 6 && path.starts_with("res://") { new.push((st.new_auto.0.trim().to_string(), path, true)); st.new_auto = Default::default(); dirty = true; theme::focus(ui.ctx(), nid); }
         }
     });
-    if let Some(pf) = pick { st.pick = Some(pf); fd::pick_many("ps_pick2", pick_dialog(proj, &["gd", "tscn", "scn", "cs", "kn"])); }
+    if let Some(pf) = pick { st.pick = Some(pf); fd::pick_many("ps_pick2", pick_dialog(proj, &["gd", "tscn", "scn", "kn"])); }
     if dirty { st.edit(proj, |t| write_autoloads3(t, &new)); }
 }
 
@@ -318,6 +326,7 @@ fn locale_ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
             match result { Ok(()) => st.msg = format!("Wrote translations/translations.pot with {count} text{}", if count == 1 { "" } else { "s" }), Err(e) => st.msg = format!("Could not write the template: {e}") }
         }
     });
+    egui::CollapsingHeader::new("Remaps: swap a file in another language").id_salt("ps_remaps").show(ui, |ui| { if let Some(change) = super::projset_more::remaps_ui(ui, &mut st.more, proj) { st.edit(proj, |t| change(t)); } });
     theme::section(ui, "Pseudolocalization");
     let t = std::fs::read_to_string(proj.join("project.godot")).unwrap_or_default(); let key = "internationalization/pseudolocalization/use_pseudolocalization"; let mut on = pcfg::get(&t, key).as_deref() == Some("true");
     if crate::forge_ui::toggle(ui, &mut on, "Use pseudolocalization", "Replaces letters with accented ones to reveal text that is not translated or does not fit") { st.edit(proj, |t| if on { pcfg::set(t, key, "true") } else { pcfg::remove(t, key) }); }
@@ -338,9 +347,13 @@ fn plugins_ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
             });
             if !p.desc.is_empty() { ui.add(egui::Label::new(RichText::new(&p.desc).size(11.5).color(theme::BONE2)).wrap()); }
             if !p.author.is_empty() { ui.label(RichText::new(format!("by {}", p.author)).size(10.5).color(theme::BONE3)); }
+            let report: super::addons::Report = super::addons::report_for(proj, &p.dir);
+            let works: Vec<String> = report.types.iter().map(|t| format!("node type {}", t.name)).chain(report.autoloads.iter().map(|a| format!("autoload {}", a.0))).collect();
+            if !works.is_empty() { ui.add(egui::Label::new(RichText::new(format!("Works here: {}. Its game scripts run too.", works.join(", "))).size(11.5).color(Color32::from_rgb(130, 196, 100))).wrap()); }
+            if !report.missing.is_empty() { ui.add(egui::Label::new(RichText::new(format!("Not available in Kiln: {}. Kiln has no full editor for add-on screens.", report.missing.join(", "))).size(11.5).color(theme::EMBER_HI)).wrap()); }
         });
     }
-    if let Some(i) = flip { let path = format!("res://addons/{}/plugin.cfg", st.plugins[i].dir); let mut on = read_list(&std::fs::read_to_string(proj.join("project.godot")).unwrap_or_default(), PLUGIN_KEY); if st.plugins[i].enabled { on.retain(|x| *x != path); } else { on.push(path); } st.edit(proj, |t| write_list(t, PLUGIN_KEY, &on)); }
+    if let Some(i) = flip { let path = format!("res://addons/{}/plugin.cfg", st.plugins[i].dir); let mut on = read_list(&std::fs::read_to_string(proj.join("project.godot")).unwrap_or_default(), PLUGIN_KEY); let enabling: bool = !st.plugins[i].enabled; let report: super::addons::Report = super::addons::report_for(proj, &st.plugins[i].dir); if st.plugins[i].enabled { on.retain(|x| *x != path); } else { on.push(path); } st.edit(proj, |t| super::addons::apply_autoloads(&write_list(t, PLUGIN_KEY, &on), &report, enabling)); }
 }
 
 #[cfg(test)]

@@ -3,12 +3,12 @@
 Goal: Kiln = free, closed-source, general-purpose game engine (Godot 4.7 inside, our patches in `engine-patch/`), blank by default. Plan: [[Engine]], [[Instructions]], [[EngineAudit]]. Language + IDE: [[Ember]].
 
 ## State
-- Branch: master only (the engine branch is gone). Release: **0.25.8**, pushed; website deployed.
-- Handover: `docs/HANDOVER_2026-11-27.md` then `docs/HANDOVER_2026-11-27_B.md` (account switch, open questions) (build, release routine, engine rebuild, what 0.25.x added, not done, things to watch). Read it first.
-- 0.25.x was compiled and run windowless only; nothing used in the real GUI. QA is the owner's, from the board QA card.
-- Open work lives on the board `~/Documents/Kiln/KilnBoard.kboard` (about 41 open cards). Rule: owner mentions a change or bug → add a card, reply "done", do not fix unless told.
-- Open gaps: [[Gaps]]. Unit tests written but never run: `pot.rs`, `find_replace.rs`.
-- C# is tentative: do not start.
+- Branch: master only. Released: **0.25.8**. A large unreleased sweep sits in the working tree (all board cards, 2026-11-27): installed locally, **not committed, pushed or deployed** until the owner says.
+- Engine patch now also has `engine-patch/editor_guard.patch`. godot-src is already patched and built.
+- Open: KLN-1 (launch page H3 is built, waits for owner QA in Review), KLN-91 (fixed, in Review). Everything else is in the board's Review column for QA.
+- What is untested or partial: end of [[Gaps]].
+- Earlier handovers: `docs/HANDOVER_2026-11-27.md`, then `docs/HANDOVER_2026-11-27_B.md`.
+- Rule: owner mentions a change or bug → add a card, reply "done", do not fix unless told.
 
 ## Standing rules
 - Never launch the GUI. No multi-agent runs. Low-CPU builds. Concise answers. Keep Kiln's own warm look; no text overlap.
@@ -18,3 +18,4 @@ Goal: Kiln = free, closed-source, general-purpose game engine (Godot 4.7 inside,
 
 ## History
 Full older Now notes (2026-11-23 to 2026-11-27: engine branch R1-R9, direction change, overnight, lint parity): `Log/NowArchive-2026-11.md`. Per-change log: `Log/2026-11.md`.
+- 2026-11-28: lost-work and Play fixes are installed, not released; owner QA needed (see Plans/Gaps.md, Solidness pass).

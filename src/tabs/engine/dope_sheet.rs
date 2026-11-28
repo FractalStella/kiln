@@ -131,7 +131,7 @@ impl Engine {
         egui::ScrollArea::vertical().id_salt("eng_tracks").auto_shrink([false, false]).show(ui, |ui| {
             for (track_index, track) in tracks.iter().enumerate() {
                 ui.horizontal(|ui| {
-                    ui.add_sized([label_width, row_height], egui::Label::new(RichText::new(pretty_track(track["p"].as_str().unwrap_or(""))).size(11.5).color(theme::BONE2)).truncate());
+                    self.track_label(ui, acts, track, track_index, vec2(label_width, row_height), player, name, pretty_track(track["p"].as_str().unwrap_or("")));
                     let (rect, response): (Rect, egui::Response) = ui.allocate_exact_size(vec2(timeline_width, row_height), egui::Sense::click_and_drag());
                     let painter: egui::Painter = ui.painter().with_clip_rect(rect);
                     painter.rect_filled(rect, 3.0, theme::INK1);
@@ -170,6 +170,15 @@ impl Engine {
                         let chosen: bool = self.xf.x.dope.sel == Some((track_index, key_index));
                         let color: Color32 = if chosen { theme::EMBER_HI } else { theme::EMBER };
                         painter.add(egui::Shape::convex_polygon(vec![pos2(x, y - 5.5), pos2(x + 5.5, y), pos2(x, y + 5.5), pos2(x - 5.5, y)], color, Stroke::new(1.0, theme::INK0)));
+                    }
+                    if self.xf.x.dope.curves && numeric && track["t"].as_i64() == Some(6) {
+                        let numbers: Vec<f32> = values.iter().map(|value| value.unwrap_or(0.0)).collect();
+                        let (low, high): (f32, f32) = numbers.iter().fold((f32::MAX, f32::MIN), |acc, value| (acc.0.min(*value), acc.1.max(*value)));
+                        let scale: f32 = if (high - low).abs() < 1e-6 { 1.0 } else { high - low };
+                        let per_value: f32 = (rect.height() - 10.0) / scale;
+                        let left: f32 = rect.left();
+                        let bottom: f32 = rect.bottom();
+                        self.bezier_handles(ui, acts, track, track_index, &|time: f32, value: f32| pos2(left + (time - start) * pixels_per_second, bottom - 5.0 - (value - low) * per_value), (pixels_per_second, per_value), player, name);
                     }
                     let playhead_x: f32 = to_x(playhead, rect.left());
                     painter.line_segment([pos2(playhead_x, rect.top()), pos2(playhead_x, rect.bottom())], Stroke::new(1.2, theme::BONE));
@@ -239,6 +248,10 @@ impl Engine {
             }
         }
         let refresh: bool = commit_move.is_some() || delete_key.is_some() || ease_key.is_some();
+        let grid: f32 = anim.and_then(|value| value["step"].as_f64()).unwrap_or(0.1) as f32;
+        let snapping: bool = self.xf.x.anim.snap;
+        let commit_move = commit_move.map(|(track, key, time)| (track, key, super::anim_ed::snapped(time, grid, snapping)));
+        let seek = seek.map(|time| super::anim_ed::snapped(time, grid, snapping));
         if let Some((track, key, time)) = commit_move {
             acts.push(Act::Call("anim_key_move", json!([player, name, track, key, time]), Rk::Quiet));
         }

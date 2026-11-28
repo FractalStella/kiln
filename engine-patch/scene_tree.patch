@@ -1,8 +1,20 @@
 diff --git a/scene/main/scene_tree.cpp b/scene/main/scene_tree.cpp
-index dd92f0f..4c41f66 100644
+index dd92f0f..29a2287 100644
 --- a/scene/main/scene_tree.cpp
 +++ b/scene/main/scene_tree.cpp
-@@ -35,9 +35,13 @@ STATIC_ASSERT_INCOMPLETE_TYPE(class, RenderingServer);
+@@ -30,14 +30,25 @@
+ 
+ #include "scene_tree.h"
+ 
++#include "modules/modules_enabled.gen.h"
++#include "scene/3d/lightmap_gi.h"
++#include "scene/3d/occluder_instance_3d.h"
++#ifdef MODULE_VISUAL_SHADER_ENABLED
++#include "modules/visual_shader/visual_shader.h"
++#endif
++
+ STATIC_ASSERT_INCOMPLETE_TYPE(class, RenderingServer);
+ 
  #include "core/config/engine.h"
  #include "core/config/project_settings.h"
  #include "core/input/input.h"
@@ -16,7 +28,7 @@ index dd92f0f..4c41f66 100644
  #include "core/object/class_db.h"
  #include "core/object/worker_thread_pool.h"
  #include "core/os/os.h"
-@@ -883,6 +887,70 @@ void SceneTree::finalize() {
+@@ -883,6 +894,119 @@ void SceneTree::finalize() {
  	tweens.clear();
  }
  
@@ -28,7 +40,7 @@ index dd92f0f..4c41f66 100644
 +	if (!p_path.is_resource_file() || p_path.begins_with(ProjectSettings::get_singleton()->get_project_data_path())) {
 +		return ResourceUID::INVALID_ID;
 +	}
-+	ResourceUID::ID id = ResourceLoader::get_resource_uid(p_path);
++	ResourceUID::ID id = FileAccess::exists(p_path) ? ResourceLoader::get_resource_uid(p_path) : ResourceUID::INVALID_ID;
 +	if (id != ResourceUID::INVALID_ID) {
 +		return id;
 +	}
@@ -84,10 +96,59 @@ index dd92f0f..4c41f66 100644
 +	return result;
 +}
 +
++Dictionary SceneTree::kiln_shader_node_info(Object *p_node) {
++	Dictionary result;
++#ifdef MODULE_VISUAL_SHADER_ENABLED
++	VisualShaderNode *node = Object::cast_to<VisualShaderNode>(p_node);
++	ERR_FAIL_NULL_V(node, result);
++	result["caption"] = node->get_caption();
++	Array inputs;
++	for (int i = 0; i < node->get_input_port_count(); i++) {
++		Dictionary port;
++		port["name"] = node->get_input_port_name(i);
++		port["type"] = int(node->get_input_port_type(i));
++		inputs.push_back(port);
++	}
++	Array outputs;
++	for (int i = 0; i < node->get_output_port_count(); i++) {
++		Dictionary port;
++		port["name"] = node->get_output_port_name(i);
++		port["type"] = int(node->get_output_port_type(i));
++		outputs.push_back(port);
++	}
++	Array editable;
++	for (const StringName &name : node->get_editable_properties()) {
++		editable.push_back(String(name));
++	}
++	result["inputs"] = inputs;
++	result["outputs"] = outputs;
++	result["props"] = editable;
++#endif
++	return result;
++}
++
++int SceneTree::kiln_bake_lightmap(Node *p_lightmap, Node *p_from, const String &p_path) {
++	LightmapGI *lightmap = Object::cast_to<LightmapGI>(p_lightmap);
++	ERR_FAIL_NULL_V(lightmap, -1);
++	ERR_FAIL_NULL_V(p_from, -1);
++	return int(lightmap->bake(p_from, p_path));
++}
++
++int SceneTree::kiln_bake_occluder(Node *p_occluder, Node *p_from, const String &p_path) {
++	OccluderInstance3D *occluder = Object::cast_to<OccluderInstance3D>(p_occluder);
++	ERR_FAIL_NULL_V(occluder, -1);
++	ERR_FAIL_NULL_V(p_from, -1);
++	return int(occluder->bake_scene(p_from, p_path));
++}
++
++void SceneTree::kiln_keep_missing_classes() {
++	ResourceLoader::set_create_missing_resources_if_class_unavailable(true);
++}
++
  void SceneTree::quit(int p_exit_code) {
  	_THREAD_SAFE_METHOD_
  
-@@ -1919,6 +1987,11 @@ void SceneTree::_bind_methods() {
+@@ -1919,6 +2043,15 @@ void SceneTree::_bind_methods() {
  	ClassDB::bind_method(D_METHOD("get_node_count"), &SceneTree::get_node_count);
  	ClassDB::bind_method(D_METHOD("get_frame"), &SceneTree::get_frame);
  	ClassDB::bind_method(D_METHOD("quit", "exit_code"), &SceneTree::quit, DEFVAL(EXIT_SUCCESS));
@@ -96,14 +157,18 @@ index dd92f0f..4c41f66 100644
 +	ClassDB::bind_method(D_METHOD("kiln_configuration_warnings", "node"), &SceneTree::kiln_configuration_warnings);
 +	ClassDB::bind_method(D_METHOD("kiln_load_uid_cache"), &SceneTree::kiln_load_uid_cache);
 +	ClassDB::bind_method(D_METHOD("kiln_set_editor_hint", "enabled"), &SceneTree::kiln_set_editor_hint);
++	ClassDB::bind_method(D_METHOD("kiln_shader_node_info", "node"), &SceneTree::kiln_shader_node_info);
++	ClassDB::bind_method(D_METHOD("kiln_bake_lightmap", "lightmap", "from", "path"), &SceneTree::kiln_bake_lightmap);
++	ClassDB::bind_method(D_METHOD("kiln_bake_occluder", "occluder", "from", "path"), &SceneTree::kiln_bake_occluder);
++	ClassDB::bind_method(D_METHOD("kiln_keep_missing_classes"), &SceneTree::kiln_keep_missing_classes);
  
  	ClassDB::bind_method(D_METHOD("set_physics_interpolation_enabled", "enabled"), &SceneTree::set_physics_interpolation_enabled);
  	ClassDB::bind_method(D_METHOD("is_physics_interpolation_enabled"), &SceneTree::is_physics_interpolation_enabled);
 diff --git a/scene/main/scene_tree.h b/scene/main/scene_tree.h
-index b709829..2fb5dc0 100644
+index b709829..12a6cd5 100644
 --- a/scene/main/scene_tree.h
 +++ b/scene/main/scene_tree.h
-@@ -358,6 +358,12 @@ public:
+@@ -358,6 +358,16 @@ public:
  	void set_quit_on_go_back(bool p_enable);
  
  	void quit(int p_exit_code = EXIT_SUCCESS);
@@ -113,6 +178,10 @@ index b709829..2fb5dc0 100644
 +	PackedStringArray kiln_configuration_warnings(Node *p_node);
 +	int kiln_load_uid_cache();
 +	void kiln_set_editor_hint(bool p_on);
++	Dictionary kiln_shader_node_info(Object *p_node);
++	int kiln_bake_lightmap(Node *p_lightmap, Node *p_from, const String &p_path);
++	int kiln_bake_occluder(Node *p_occluder, Node *p_from, const String &p_path);
++	void kiln_keep_missing_classes();
  
  	_FORCE_INLINE_ double get_physics_process_time() const { return physics_process_time; }
  	_FORCE_INLINE_ double get_process_time() const { return process_time; }

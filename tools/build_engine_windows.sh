@@ -11,7 +11,7 @@ GODOT_SRC="${GODOT_SRC:-$KILN/../kiln-godot-windows-src}"
 cd "$GODOT_SRC"
 git checkout -- core scene servers platform
 rm -rf platform/windows/kiln
-for patch in windows scene_tree rd object; do git apply "$KILN/engine-patch/$patch.patch"; done
+for patch in windows scene_tree rd object editor_guard; do git apply "$KILN/engine-patch/$patch.patch"; done
 mkdir -p platform/windows/kiln
 cp "$KILN"/engine-patch/kiln/* platform/windows/kiln/
 scons platform=windows target=editor module_mono_enabled=no debug_symbols=no d3d12=no ${SCONS_ARGS:-} -j"$(nproc 2>/dev/null || echo 4)"

@@ -23,7 +23,7 @@ pub fn builtin_texture(ctx: &egui::Context, id: &str) -> Option<TextureHandle> {
     BUILTIN_CACHE.with(|cache| {
         let mut cache = cache.borrow_mut();
         if let Some(tex) = cache.get(id) { return tex.clone(); }
-        let tex: Option<TextureHandle> = if let Some((top, bottom)) = gradient_of(id) { let (w, h): (usize, usize) = (8, 256); let mut px: Vec<u8> = Vec::with_capacity(w * h * 4); for y in 0..h { let t: f32 = y as f32 / (h - 1) as f32; for _ in 0..w { for c in 0..3 { px.push((top[c] as f32 * (1.0 - t) + bottom[c] as f32 * t) as u8); } px.push(255); } } Some(ctx.load_texture(format!("builtin_{id}"), egui::ColorImage::from_rgba_unmultiplied([w, h], &px), TextureOptions::LINEAR)) } else { BUILTIN.iter().find(|b| b.0 == id).and_then(|b| image::load_from_memory(b.2).ok()).map(|img| { let rgba = img.to_rgba8(); ctx.load_texture(format!("builtin_{id}"), egui::ColorImage::from_rgba_unmultiplied([rgba.width() as usize, rgba.height() as usize], rgba.as_raw()), TextureOptions::LINEAR) }) };
+        let tex: Option<TextureHandle> = if let Some((top, bottom)) = gradient_of(id) { let (w, h): (usize, usize) = (8, 256); let mut px: Vec<u8> = Vec::with_capacity(w * h * 4); for y in 0..h { let t: f32 = y as f32 / (h - 1) as f32; for _ in 0..w { for c in 0..3 { px.push((top[c] as f32 * (1.0 - t) + bottom[c] as f32 * t) as u8); } px.push(255); } } Some(ctx.load_texture(format!("builtin_{id}"), egui::ColorImage::from_rgba_unmultiplied([w, h], &px), TextureOptions::LINEAR)) } else { BUILTIN.iter().find(|b| b.0 == id).and_then(|b| image::load_from_memory(b.2).ok()).map(|img| { let rgba = fit_to_gpu(ctx, img).to_rgba8(); ctx.load_texture(format!("builtin_{id}"), egui::ColorImage::from_rgba_unmultiplied([rgba.width() as usize, rgba.height() as usize], rgba.as_raw()), TextureOptions::LINEAR) }) };
         cache.insert(id.to_string(), tex.clone()); tex
     })
 }
@@ -99,7 +99,7 @@ pub fn texture(ctx: &egui::Context, key: &str) -> Option<TextureHandle> {
     CACHE.with(|cache| {
         let mut cache = cache.borrow_mut();
         if let Some((seen, tex)) = cache.get(key) { if *seen == stamp { return tex.clone(); } }
-        let tex: Option<TextureHandle> = if stamp.is_some() { image::open(&path).ok().map(|img| { let rgba = img.to_rgba8(); ctx.load_texture(format!("wallpaper_{key}"), egui::ColorImage::from_rgba_unmultiplied([rgba.width() as usize, rgba.height() as usize], rgba.as_raw()), TextureOptions::LINEAR) }) } else { None };
+        let tex: Option<TextureHandle> = if stamp.is_some() { image::open(&path).ok().map(|img| { let rgba = fit_to_gpu(ctx, img).to_rgba8(); ctx.load_texture(format!("wallpaper_{key}"), egui::ColorImage::from_rgba_unmultiplied([rgba.width() as usize, rgba.height() as usize], rgba.as_raw()), TextureOptions::LINEAR) }) } else { None };
         cache.insert(key.to_string(), (stamp, tex.clone())); tex
     })
 }
@@ -166,4 +166,9 @@ pub fn draw_builtin_overlay(ctx: &egui::Context, group: &str, key: &str) {
         let to_v = |y: f32| v0 + (y - full.top()) / full.height() * uv_h;
         painter.image(tex.id(), piece, Rect::from_min_max(pos2(to_u(piece.left()), to_v(piece.top())), pos2(to_u(piece.right()), to_v(piece.bottom()))), tint);
     }
+}
+
+fn fit_to_gpu(ctx: &egui::Context, img: image::DynamicImage) -> image::DynamicImage {
+    let max = ctx.input(|i| i.max_texture_side).min(u32::MAX as usize) as u32;
+    if img.width() > max || img.height() > max { img.thumbnail(max, max) } else { img }
 }

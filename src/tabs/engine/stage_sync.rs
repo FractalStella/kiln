@@ -55,7 +55,10 @@ impl Engine {
         }
         let move_mode: u8 = crate::wallpaper::config().view_quality;
         if self.xf.x.move_mode_sent != Some(move_mode) { self.xf.x.move_mode_sent = Some(move_mode); self.call("view3", json!([{"move_mode": move_mode}]), Rk::Quiet); }
-        let wanted: nav::HostView = self.xf.nav.wanted();
+        let mut wanted: nav::HostView = self.xf.nav.wanted();
+        if self.xf.nav.preview && !self.xf.nav.cinematic && self.xf.nav.look_through.is_empty() && !self.playing && !self.xf.mode2d && self.sel_class() == "Camera3D" {
+            wanted.pip = self.sel.clone();
+        }
         if self.xf.nav.sent.as_ref() != Some(&wanted) {
             let args: Value = json!([{
                 "ortho": wanted.ortho,
@@ -69,6 +72,12 @@ impl Engine {
                 "tool": wanted.tool,
                 "quad_view": wanted.quad_view,
                 "quad_persp": wanted.persp_saved,
+                "two": wanted.two,
+                "two_view": wanted.two_view,
+                "side_shade": wanted.side_shade,
+                "side_helpers": wanted.side_helpers,
+                "cinematic": wanted.cinematic,
+                "pip": wanted.pip,
             }]);
             self.xf.nav.sent = Some(wanted);
             self.call("view3", args, Rk::Quiet);

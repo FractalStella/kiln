@@ -30,6 +30,11 @@ Grep-only archive. When Kiln went comment-free (2026-11-23), the code comments t
 - a bug
 
 ## src/home.rs
+- Layout is design H3 (KLN-1, owner picked it 2026-11-28): pinned row, one row of recent files, then every module in packed columns.
+- Searching fades the rest instead of hiding it, so nothing on the page moves while typing. Enter opens the lit one.
+- `pins: None` means the owner never changed them (defaults shown); `Some` is their own list, even when empty.
+- The pinned row only appears with more than six modules on the wall, or once pins were set by hand.
+- Pin keys are Ctrl+1 to Ctrl+6 because plain digits belong to the search box.
 - The saved preview of a file, loaded once and again whenever it is re-captured.
 
 ## src/import/clip.rs

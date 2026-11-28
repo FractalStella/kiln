@@ -56,6 +56,32 @@ pub fn safe_stem(name: &str) -> String {
     stem.trim_matches('_').to_string()
 }
 
+pub fn uid_text(id: u64) -> String {
+    const DIGITS: &[u8] = b"abcdefghijklmnopqrstuvwxy012345678";
+    let mut left: u64 = id & 0x7FFF_FFFF_FFFF_FFFF;
+    let mut reversed: Vec<char> = vec![];
+    loop {
+        reversed.push(DIGITS[(left % DIGITS.len() as u64) as usize] as char);
+        left /= DIGITS.len() as u64;
+        if left == 0 {
+            break;
+        }
+    }
+    format!("uid://{}", reversed.into_iter().rev().collect::<String>())
+}
+
+pub fn ensure_uid(path: &Path) {
+    if !path.extension().is_some_and(|extension| extension == "gd" || extension == "gdshader") {
+        return;
+    }
+    let sidecar: PathBuf = PathBuf::from(format!("{}.uid", path.display()));
+    let mut bytes: [u8; 8] = [0; 8];
+    if sidecar.exists() || getrandom::fill(&mut bytes).is_err() {
+        return;
+    }
+    let _ = std::fs::write(sidecar, format!("{}\n", uid_text(u64::from_le_bytes(bytes))));
+}
+
 pub fn create_script(dir: &Path, name: &str, kind: u8, template: u8, base: &str) -> Result<(PathBuf, PathBuf), String> {
     let stem: String = safe_stem(name);
     if stem.is_empty() {
@@ -70,6 +96,7 @@ pub fn create_script(dir: &Path, name: &str, kind: u8, template: u8, base: &str)
     let text: String = script_text(base, template, kind, &crate::ember::names::to_pascal(&stem));
     std::fs::write(&source, &text).map_err(|error| error.to_string())?;
     if kind == 0 {
+        ensure_uid(&source);
         return Ok((source.clone(), source));
     }
     let runtime: PathBuf = write_runtime(&source, &text)?;
@@ -82,6 +109,7 @@ fn write_runtime(source: &Path, text: &str) -> Result<PathBuf, String> {
     let file: String = source.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
     let runtime: PathBuf = source.with_extension("gd");
     std::fs::write(&runtime, format!("{}\n# kiln-generated-from: {file}\n", generated.trim_end())).map_err(|error| error.to_string())?;
+    ensure_uid(&runtime);
     Ok(runtime)
 }
 
@@ -135,7 +163,7 @@ pub fn language_label(path: &Path) -> &'static str {
 
 pub(super) fn new_script_window(ctx: &egui::Context, dir: &Path, name: &mut String, attach: &Option<(String, String)>, kind: &mut u8, template: &mut u8, project: &Path, acts: &mut Vec<Act>) -> bool {
     let mut close: bool = false;
-    egui::Window::new("Add a script").collapsible(false).anchor(Align2::CENTER_CENTER, [0.0, 0.0]).default_width(460.0).show(ctx, |ui| {
+    egui::Window::new("Add a script").collapsible(false).anchor(Align2::CENTER_CENTER, [0.0, 0.0]).default_width(460.0).show(ctx, |ui| { theme::dialog_look(ui);
         ui.label(RichText::new("Name").color(theme::BONE3).size(11.5));
         let name_box = ui.add(egui::TextEdit::singleline(name).hint_text("mover").desired_width(f32::INFINITY));
         theme::autofocus(&name_box);

@@ -32,6 +32,17 @@ pub(super) fn highlight(text: &str, style: Style, plain: bool, font: FontId) -> 
 
 fn zig(p: &egui::Painter, a: egui::Pos2, b: egui::Pos2, c: Color32) { let mut pts = vec![]; let mut x = a.x; let mut up = false; while x < b.x { pts.push(pos2(x, a.y + if up { 0.0 } else { 2.0 })); x += 2.0; up = !up; } pts.push(pos2(b.x, a.y)); if pts.len() > 1 { p.add(egui::Shape::line(pts, Stroke::new(1.0, c))); } }
 
+fn keep_outside_copy(project: Option<&Path>, target: &Path, last_saved: &str, next: &str) -> std::io::Result<Option<PathBuf>> {
+    let Ok(disk) = std::fs::read_to_string(target) else { return Ok(None) };
+    if disk == last_saved || disk == next { return Ok(None); }
+    let Some(root) = project.map(Path::to_path_buf).or_else(|| target.parent().map(Path::to_path_buf)) else { return Ok(None) };
+    let folder = root.join(".kiln").join("conflicts"); std::fs::create_dir_all(&folder)?;
+    let ignore = folder.join(".gdignore"); if !ignore.exists() { std::fs::write(ignore, "")?; }
+    let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis());
+    let copy = folder.join(format!("{stamp}-{}", target.file_name().map_or_else(|| "file".into(), |n| n.to_string_lossy().into_owned())));
+    std::fs::write(&copy, disk)?; Ok(Some(copy))
+}
+
 impl Engine {
     pub(super) fn new_open_file(&self, path: PathBuf, text: String) -> OpenFile {
         OpenFile { kind: kind_of_path(&path), saved: text.clone(), text, path, diags: vec![], lint_hash: 0, lint_at: Instant::now() - Duration::from_secs(5), map: vec![], comp: None, goto: None, find: None, outline: false, cursor: 0, hover: (0, 0, None), check_msg: None }
@@ -44,7 +55,10 @@ impl Engine {
     /// Writes the file; for Ember scripts also writes the generated GDScript next to it.
     pub(super) fn save_open_file(&mut self, f: &mut OpenFile) {
         let before: String = f.saved.clone();
-        if let Err(e) = std::fs::write(&f.path, &f.text) { notify(Level::Error, format!("Could not save: {e}")); return; }
+        if self.xf.x.ep.prefs.trim_whitespace && f.kind != FKind::Plain { f.text = super::code_extras::trim_lines(&f.text); }
+        let target = std::fs::canonicalize(&f.path).unwrap_or_else(|_| f.path.clone());
+        match keep_outside_copy(self.project().as_deref(), &target, &before, &f.text) { Ok(None) => {} Ok(Some(copy)) => notify(Level::Warn, format!("This file was changed outside Kiln. That version is kept in {}", copy.display())), Err(e) => { notify(Level::Error, format!("Not saved: the file changed outside Kiln and a copy of it could not be made: {e}")); return; } }
+        if let Err(e) = crate::project::write_bytes_atomic(&target, f.text.as_bytes()) { notify(Level::Error, format!("Could not save: {e}")); return; }
         f.saved = f.text.clone();
         let (path, after): (PathBuf, String) = (f.path.clone(), f.text.clone()); self.record_text(&path, &before, &after);
         if f.kind == FKind::Kn { match self.compile_kn(&f.path, &f.text) { Ok((gd, map)) => { f.map = map; f.check_msg = None; let _ = gd; } Err(d) => { f.diags = vec![d.clone()]; notify(Level::Error, format!("Line {}: {}", d.line + 1, d.msg)); } } }
@@ -75,15 +89,19 @@ impl Engine {
         Ok((gd, map))
     }
 
+    pub(super) fn save_changed_scripts(&mut self) {
+        for i in 0..self.open_files.len() { if self.open_files[i].text != self.open_files[i].saved { let mut f = self.open_files.remove(i); self.save_open_file(&mut f); self.open_files.insert(i, f); } }
+    }
+
     pub(super) fn check_scripts(&mut self) -> bool {
         let (Some(root), Some(bin)) = (self.project(), self.bin.clone()) else { return true };
+        self.save_changed_scripts();
         let since: std::time::SystemTime = self.xf.x.scripts_checked;
         fn walk(d: &Path, out: &mut Vec<PathBuf>) { for e in std::fs::read_dir(d).into_iter().flatten().flatten() { let p = e.path(); if p.file_name().is_some_and(|n| n.to_string_lossy().starts_with('.')) { continue; } if p.is_dir() { walk(&p, out); } else if p.extension().is_some_and(|x| x == "gd") { out.push(p); } } }
         let mut files = vec![]; walk(&root, &mut files);
         files.retain(|p| std::fs::metadata(p).and_then(|m| m.modified()).is_ok_and(|t| t > since));
         files.truncate(12);
         let mut lines: Vec<String> = vec![];
-        for file in &files { let text = self.open_files.iter().find(|f| &f.path == file).map(|f| f.text.clone()); if let Some(t) = text { let _ = std::fs::write(file, t); } }
         let outputs: Vec<String> = std::thread::scope(|scope| {
             let jobs: Vec<_> = files.iter().map(|file| { let (bin, root) = (&bin, &root); scope.spawn(move || {
                 let rel = format!("res://{}", file.strip_prefix(root).unwrap_or(file).to_string_lossy().replace('\\', "/"));
@@ -146,6 +164,7 @@ impl Engine {
 
     fn edit_file(&mut self, ui: &mut egui::Ui, f: &mut OpenFile, acts: &mut Vec<Act>) {
         let ctx = ui.ctx().clone(); let style = Self::style_of(f); let code = Self::is_code(f); let res = self.res_of(&f.path);
+        let shader: bool = f.path.extension().is_some_and(|e| e == "gdshader" || e == "gdshaderinc");
         if code && hash_of(&f.text) != f.lint_hash && f.lint_at.elapsed() > Duration::from_millis(250) { f.lint_hash = hash_of(&f.text); f.lint_at = Instant::now(); let engine_sent: bool = self.request_engine_lint(&f.path, f.kind, &f.text, false); if !(engine_sent && self.engine_lint_trusted()) { let lint_options = super::lint_settings::options_for(self.project().as_deref(), &f.path); f.diags = ide::lint_with(&f.text, style, &self.db, &self.project_classes, &lint_options); } if let Some(m) = &f.check_msg { if f.diags.iter().all(|d| d.warn) { f.diags.push(Diag::err(0, 0, m.clone())); } } ctx.request_repaint_after(Duration::from_millis(300)); }
         else if code && hash_of(&f.text) != f.lint_hash { ctx.request_repaint_after(Duration::from_millis(280)); }
         let (cl, cc) = line_col(&f.text, f.cursor); let errs = f.diags.iter().filter(|d| !d.warn).count(); let warns = f.diags.len() - errs;
@@ -156,7 +175,9 @@ impl Engine {
             let badge = match f.kind { FKind::Gd => "GDScript".to_string(), FKind::Kn => format!("Ember · {}", if style == Style::Cs { "C#-like" } else { "GDScript-like" }), FKind::Plain => "text".into() }; ui.label(egui::RichText::new(badge).color(theme::EMBER_HI).size(11.5));
             if theme::quiet_button(ui, "Save", "Ctrl+S").clicked() { do_save = true; }
             if code { if theme::quiet_button(ui, "Format", "Re-lay the code out (Shift+Alt+F)").clicked() { do_format = true; } if theme::quiet_button(ui, match f.kind { FKind::Kn => if style == Style::Cs { "To GDScript-like" } else { "To C#-like" }, _ => "To Ember C#-like" }, "Rewrite this script in the other style").clicked() { do_convert = true; } }
+            if shader && f.path.extension().is_some_and(|e| e == "gdshader") && ui.selectable_label(self.xf.x.preview.code_open, "Preview").on_hover_text("Draw the shader beside the code as you type").clicked() { self.xf.x.preview.code_open = !self.xf.x.preview.code_open; self.xf.x.preview.asked_at = None; }
             if theme::quiet_button(ui, "Find", "Ctrl+F").clicked() { do_find = true; } if theme::quiet_button(ui, "Go to line", "Ctrl+G").clicked() { do_goline = true; } if theme::quiet_button(ui, "Outline", "Show the symbols of this script").clicked() { do_outline = true; }
+            if code { let chosen: (usize, usize) = egui::text_edit::TextEditState::load(&ctx, egui::Id::new(("ide_edit", &f.path))).and_then(|st| st.cursor.char_range()).map(|r| { let (a, b) = (r.primary.index.0, r.secondary.index.0); (a.min(b), a.max(b)) }).unwrap_or((f.cursor, f.cursor)); self.code_more_menu(ui, f, chosen, acts); }
             if f.kind == FKind::Gd || f.kind == FKind::Kn { let _ = paused; }
             ui.label(egui::RichText::new(format!("Ln {}, Col {}   {} error{}  {} warning{}", cl + 1, cc + 1, errs, if errs == 1 { "" } else { "s" }, warns, if warns == 1 { "" } else { "s" })).color(if errs > 0 { Color32::from_rgb(230, 110, 100) } else { theme::BONE3 }).size(11.5));
         }); });
@@ -193,36 +214,55 @@ impl Engine {
         }
         // editor
         let id = egui::Id::new(("ide_edit", &f.path)); let focused = ctx.memory(|m| m.has_focus(id));
+        let prefs: super::editor_prefs::EditorPrefs = self.xf.x.ep.prefs.clone();
+        let before_text: Option<String> = (self.xf.x.code.folds.get(&f.path).is_some_and(|s| !s.is_empty()) || self.xf.x.code.bookmarks.get(&f.path).is_some_and(|s| !s.is_empty())).then(|| f.text.clone());
+        if focused && code { self.multi_caret_keys(&ctx, f, id); }
         if focused { self.editor_keys(&ctx, f, id, style, code, acts); }
+        let before_cursor: usize = f.cursor;
+        let folds: std::collections::BTreeSet<usize> = self.xf.x.code.folds.get(&f.path).cloned().unwrap_or_default();
+        let hidden: std::collections::BTreeSet<usize> = if folds.is_empty() { Default::default() } else { super::code_extras::hidden_lines(&f.text, &folds) };
+        let marks: std::collections::BTreeSet<usize> = self.xf.x.code.bookmarks.get(&f.path).cloned().unwrap_or_default();
         let font = FontId::monospace(ui.ctx().data(|d| d.get_temp::<f32>(egui::Id::new("ep_code_font"))).unwrap_or(13.5)); let plain = !code; let fcl = font.clone();
-        let mut layouter = |ui: &egui::Ui, buf: &dyn egui::TextBuffer, wrap: f32| { let mut job = highlight(buf.as_str(), style, plain, fcl.clone()); job.wrap.max_width = wrap; ui.ctx().fonts_mut(|fo| fo.layout_job(job)) };
+        let folded = folds.clone();
+        let mut layouter = |ui: &egui::Ui, buf: &dyn egui::TextBuffer, wrap: f32| { let mut job = highlight(buf.as_str(), if shader { Style::Cs } else { style }, plain && !shader, fcl.clone()); if !folded.is_empty() { super::code_extras::hide_lines(&mut job, &super::code_extras::hidden_lines(buf.as_str(), &folded)); } job.wrap.max_width = wrap; ui.ctx().fonts_mut(|fo| fo.layout_job(job)) };
         let mut gutter_click: Option<u32> = None; let mut gutter_rclick: Option<u32> = None; let mut def_req: Option<usize> = None; let outline_w = if f.outline { 200.0 } else { 0.0 };
         let syms = if f.outline && code { let (mut s, _) = ember::parse_lenient(&f.text, style); if style == Style::Cs { ember::names::cs_to_gd(&mut s); } Some(ide::symbols(&s)) } else { None };
         let avail = ui.available_size_before_wrap(); let mut jump: Option<u32> = None;
+        let list_w: f32 = if self.xf.x.code.scripts_open && code { 192.0 } else { 0.0 } + if shader && self.xf.x.preview.code_open { 244.0 } else { 0.0 };
+        let map_w: f32 = if prefs.minimap && code { 70.0 } else { 0.0 };
+        let mut fold_click: Option<u32> = None;
         ui.horizontal_top(|ui| {
-            egui::ScrollArea::both().id_salt(("ide_scroll", &f.path)).auto_shrink([false, false]).max_width((avail.x - outline_w).max(100.0)).show(ui, |ui| { ui.horizontal_top(|ui| {
+            if self.xf.x.code.scripts_open && code { let current: PathBuf = f.path.clone(); self.script_list(ui, &current, (avail.y - 12.0).max(80.0), acts); }
+            let sideways: bool = !prefs.wrap_lines;
+            egui::ScrollArea::new([sideways, true]).id_salt(("ide_scroll", &f.path)).auto_shrink([false, false]).max_width((avail.x - outline_w - list_w - map_w).max(100.0)).show(ui, |ui| { ui.horizontal_top(|ui| {
                 let gx = ui.cursor().left(); ui.add_space(60.0);
-                let mut te = egui::TextEdit::multiline(&mut f.text).id(id).font(egui::TextStyle::Monospace).layouter(&mut layouter).desired_width(f32::INFINITY).desired_rows(((avail.y - 60.0) / 17.0).max(8.0) as usize).lock_focus(true).frame(egui::Frame::NONE);
+                let mut te = egui::TextEdit::multiline(&mut f.text).id(id).font(egui::TextStyle::Monospace).layouter(&mut layouter).desired_width(if sideways { f32::INFINITY } else { ui.available_width() }).desired_rows(((avail.y - 60.0) / 17.0).max(8.0) as usize).lock_focus(true).frame(egui::Frame::NONE);
                 if let Some((a, b)) = self.pending_sel.take() { let mut st = egui::text_edit::TextEditState::load(&ctx, id).unwrap_or_default(); st.cursor.set_char_range(Some(CCursorRange::two(CCursor::new(a), CCursor::new(b)))); st.store(&ctx, id); ctx.memory_mut(|m| m.request_focus(id)); te = te.id(id); }
                 let out = te.show(ui); let top = out.galley_pos; let galley = out.galley.clone(); let painter = ui.painter();
                 if let Some(r) = out.cursor_range { f.cursor = r.primary.index.0; }
                 if let Some((l, c)) = f.goto.take() { let idx = char_idx(&f.text, l, c); let rc = galley.pos_from_cursor(CCursor::new(idx)); let target = Rect::from_min_size(top + rc.min.to_vec2(), vec2(10.0, 24.0)); ui.scroll_to_rect(target.expand2(vec2(0.0, 60.0)), Some(egui::Align::Center)); let mut st = egui::text_edit::TextEditState::load(&ctx, id).unwrap_or_default(); if self.pending_sel.is_none() { st.cursor.set_char_range(Some(CCursorRange::one(CCursor::new(idx)))); st.store(&ctx, id); f.cursor = idx; } }
                 // gutter
                 let mut line = 0u32; let bps = self.breakpoints.get(&f.path).cloned().unwrap_or_default(); let exec = self.exec.as_ref().filter(|e| e.0 == f.path).map(|e| e.1);
-                let gutter = Rect::from_min_max(pos2(gx, out.response.rect.top()), pos2(gx + 56.0, out.response.rect.bottom()));
+                let gutter = Rect::from_min_max(pos2(gx, out.response.rect.top()), pos2(gx + 60.0, out.response.rect.bottom()));
                 let (cur_line, _) = line_col(&f.text, f.cursor);
+                let source_lines: Vec<&str> = f.text.split('\n').collect(); let mut line_start: bool = true;
                 for row in &galley.rows { let y = top.y + row.pos.y; let r = Rect::from_min_size(pos2(gx, y), vec2(56.0, row.height()));
+                    if hidden.contains(&(line as usize)) { if row.ends_with_newline { line += 1; line_start = true; } continue; }
+                    if line_start { let at = line as usize; if marks.contains(&at) { painter.rect_filled(Rect::from_min_size(pos2(gx, y + 2.0), vec2(3.0, (row.height() - 4.0).max(2.0))), 1.0, Color32::from_rgb(96, 170, 240)); } if code && (folds.contains(&at) || (ui.rect_contains_pointer(gutter) && super::code_extras::block_end(&source_lines, at).is_some())) { let mark = if folds.contains(&at) { "▸" } else { "▾" }; painter.text(pos2(gx + 57.0, y + row.height() * 0.5), egui::Align2::CENTER_CENTER, mark, FontId::monospace(10.0), if folds.contains(&at) { theme::EMBER_HI } else { theme::BONE3 }); } }
+                    let numbered: bool = line_start && prefs.line_numbers; line_start = row.ends_with_newline;
                     if line as usize == cur_line && focused { painter.rect_filled(Rect::from_min_size(pos2(gx + 56.0, y), vec2(2000.0, row.height())), 0.0, Color32::from_white_alpha(8)); }
                     if exec == Some(line) { painter.rect_filled(Rect::from_min_size(pos2(gx, y), vec2(2400.0, row.height())), 0.0, theme::EMBER.gamma_multiply(0.22)); }
                     let mid = pos2(gx + 9.0, y + row.height() * 0.5);
                     if bps.contains(&line) { let conditional: bool = self.bp_target(f, line).is_some_and(|(res, gl)| self.bp_cond.get(&(res, gl)).is_some_and(|c| !c.trim().is_empty())); painter.circle_filled(mid, 5.0, if conditional { Color32::from_rgb(235, 165, 50) } else { Color32::from_rgb(225, 70, 60) }); }
                     if exec == Some(line) { painter.add(egui::Shape::convex_polygon(vec![mid + vec2(-3.0, -4.5), mid + vec2(4.5, 0.0), mid + vec2(-3.0, 4.5)], if bps.contains(&line) { Color32::WHITE } else { theme::EMBER_HI }, Stroke::NONE)); }
                     if let Some(d) = f.diags.iter().filter(|d| d.line == line).max_by_key(|d| !d.warn) { painter.circle_filled(pos2(gx + 22.0, y + row.height() * 0.5), 3.0, if d.warn { Color32::from_rgb(232, 180, 80) } else { Color32::from_rgb(230, 90, 80) }); }
-                    painter.text(pos2(gx + 52.0, y + row.height() * 0.5), egui::Align2::RIGHT_CENTER, (line + 1).to_string(), FontId::monospace(11.5), if line as usize == cur_line { theme::BONE } else { theme::BONE3 });
+                    if numbered { painter.text(pos2(gx + 50.0, y + row.height() * 0.5), egui::Align2::RIGHT_CENTER, (line + 1).to_string(), FontId::monospace(11.5), if line as usize == cur_line { theme::BONE } else { theme::BONE3 }); }
                     let _ = r; if row.ends_with_newline || true { if row.ends_with_newline { line += 1; } } }
-                let gr = ui.interact(gutter, id.with("gutter"), egui::Sense::click()); if gr.secondary_clicked() { if let Some(p) = gr.interact_pointer_pos() { let mut l = 0u32; for row in &galley.rows { let y = top.y + row.pos.y; if p.y >= y && p.y < y + row.height() { gutter_rclick = Some(l); break; } if row.ends_with_newline { l += 1; } } } } if gr.clicked() { if let Some(p) = gr.interact_pointer_pos() { let mut l = 0u32; for row in &galley.rows { let y = top.y + row.pos.y; if p.y >= y && p.y < y + row.height() { gutter_click = Some(l); break; } if row.ends_with_newline { l += 1; } } } }
+                let gr = ui.interact(gutter, id.with("gutter"), egui::Sense::click()); if gr.secondary_clicked() { if let Some(p) = gr.interact_pointer_pos() { let mut l = 0u32; for row in &galley.rows { let y = top.y + row.pos.y; if p.y >= y && p.y < y + row.height() { gutter_rclick = Some(l); break; } if row.ends_with_newline { l += 1; } } } } if gr.clicked() { if let Some(p) = gr.interact_pointer_pos() { let mut l = 0u32; for row in &galley.rows { let y = top.y + row.pos.y; if p.y >= y && p.y < y + row.height() && !hidden.contains(&(l as usize)) { if p.x > gx + 52.0 && super::code_extras::block_end(&source_lines, l as usize).is_some() { fold_click = Some(l); } else { gutter_click = Some(l); } break; } if row.ends_with_newline { l += 1; } } } }
                 // squiggles
-                for d in &f.diags { let a = char_idx(&f.text, d.line as usize, d.col as usize); let b = char_idx(&f.text, d.line as usize, d.end.max(d.col + 1) as usize); let (ra, rb) = (galley.pos_from_cursor(CCursor::new(a)), galley.pos_from_cursor(CCursor::new(b))); if (ra.min.y - rb.min.y).abs() < 1.0 { zig(painter, top + vec2(ra.min.x, ra.max.y - 1.0), top + vec2(rb.min.x.max(ra.min.x + 6.0), ra.max.y - 1.0), if d.warn { Color32::from_rgb(232, 180, 80) } else { Color32::from_rgb(230, 90, 80) }); } }
+                if !self.xf.x.code.carets.is_empty() && self.xf.x.code.carets_for == f.path { for caret in &self.xf.x.code.carets { let rc = galley.pos_from_cursor(CCursor::new(*caret)); painter.line_segment([top + rc.left_top().to_vec2(), top + rc.left_bottom().to_vec2()], Stroke::new(1.5, theme::EMBER_HI)); } }
+                if out.response.clicked() { if ui.input(|i| i.modifiers.alt) { if self.xf.x.code.carets_for != f.path { self.xf.x.code.carets.clear(); self.xf.x.code.carets_for = f.path.clone(); } if before_cursor != f.cursor { self.xf.x.code.carets.push(before_cursor); } } else { self.xf.x.code.carets.clear(); } }
+                for d in f.diags.iter().filter(|d| !hidden.contains(&(d.line as usize))) { let a = char_idx(&f.text, d.line as usize, d.col as usize); let b = char_idx(&f.text, d.line as usize, d.end.max(d.col + 1) as usize); let (ra, rb) = (galley.pos_from_cursor(CCursor::new(a)), galley.pos_from_cursor(CCursor::new(b))); if (ra.min.y - rb.min.y).abs() < 1.0 { zig(painter, top + vec2(ra.min.x, ra.max.y - 1.0), top + vec2(rb.min.x.max(ra.min.x + 6.0), ra.max.y - 1.0), if d.warn { Color32::from_rgb(232, 180, 80) } else { Color32::from_rgb(230, 90, 80) }); } }
                 if focused && code { if let Some((a, b)) = super::brackets::matching(&f.text, style, f.cursor) { for at in [a, b] { let (start, end) = (galley.pos_from_cursor(CCursor::new(at)), galley.pos_from_cursor(CCursor::new(at + 1))); let cell = Rect::from_min_max(top + start.min.to_vec2(), pos2(top.x + end.min.x.max(start.min.x + 6.0), top.y + start.max.y)); painter.rect_filled(cell, 2.0, theme::EMBER.gamma_multiply(0.28)); painter.rect_stroke(cell, 2.0, Stroke::new(1.0, theme::EMBER.gamma_multiply(0.7)), egui::StrokeKind::Inside); } } }
                 // hover and ctrl+click
                 if out.response.hovered() { if let Some(pp) = ui.input(|i| i.pointer.hover_pos()) { let c = galley.cursor_from_pos(pp - top); let idx = c.index.0; let (hl, hc) = line_col(&f.text, idx); let mut tip: Vec<String> = f.diags.iter().filter(|d| d.line as usize == hl && (d.col as usize) <= hc && hc <= d.end.max(d.col + 1) as usize).map(|d| d.display()).collect(); if let Some(p) = &self.paused { let chars: Vec<char> = f.text.chars().collect(); let is_word = |c: char| c.is_alphanumeric() || c == '_'; let mut a = idx.min(chars.len()); let mut b = a; while a > 0 && is_word(chars[a - 1]) { a -= 1; } while b < chars.len() && is_word(chars[b]) { b += 1; } let word: String = chars[a..b].iter().collect(); if !word.is_empty() { if let Some(v) = p.vars.iter().find(|v| v.0 == word || v.0.ends_with(&format!("/{word}"))) { tip.insert(0, format!("{word} = {}", v.2)); } } } if code { if f.hover.0 != hash_of(&f.text) || f.hover.1 != idx { let sig = ide::hover(&f.text, style, hl, hc, &self.db); let hit = ide::doc_hit(&f.text, style, hl, hc, &self.db); let summary = hit.as_ref().and_then(ide::doc_summary); let more = match (&hit, &summary) { (Some(ide::DocHit::Ref(_)), _) => Some("Ctrl+click or F1 for the full reference"), (Some(ide::DocHit::Local(_)), Some(_)) => Some("Ctrl+click to jump to it"), _ => None }; let text = match (sig, summary) { (Some(a), Some(b)) => Some(format!("{a}\n\u{1}\n{b}{}", more.map(|m| format!("\n\u{1}\n{m}")).unwrap_or_default())), (Some(a), None) => Some(a), (None, Some(b)) => Some(format!("\u{2}{b}{}", more.map(|m| format!("\n\u{1}\n{m}")).unwrap_or_default())), (None, None) => None }; f.hover = (hash_of(&f.text), idx, text); } if let Some(h) = &f.hover.2 { tip.push(h.clone()); } if self.request_engine_lookup(&f.path, f.kind, &f.text, idx, super::engine_complete::LookupPurpose::Hover) { if let Some(info) = self.engine_hover_info(&f.path, hash_of(&f.text), idx) { tip.push(info); } } } if !tip.is_empty() { egui::Tooltip::always_open(ctx.clone(), ui.layer_id(), id.with("tip"), egui::PopupAnchor::Pointer).show(|ui| { ui.set_max_width(420.0); for t in &tip { let mut parts = t.split("\n\u{1}\n"); let first = parts.next().unwrap_or(""); if !first.starts_with('\u{2}') { ui.label(egui::RichText::new(first).monospace().size(12.0)); } else { ui.label(egui::RichText::new(first.trim_start_matches('\u{2}')).size(12.0)); } for (i, extra) in parts.enumerate() { ui.label(egui::RichText::new(extra).size(if i == 0 { 12.0 } else { 11.0 }).color(if i == 0 { theme::BONE } else { theme::BONE3 })); } } }); } if code && ui.input(|i| i.modifiers.command && i.pointer.primary_clicked()) { def_req = Some(idx); } } }
@@ -233,9 +273,14 @@ impl Engine {
                     egui::Area::new(id.with("comp")).order(egui::Order::Foreground).fixed_pos(at).show(&ctx, |ui| { egui::Frame::popup(ui.style()).show(ui, |ui| { ui.set_min_width(280.0); let from = cp.sel.saturating_sub(5); for (k, it) in cp.items.iter().enumerate().skip(from).take(10) { let col = match it.kind { 'f' | 'm' => Color32::from_rgb(235, 220, 170), 'p' | 'v' => theme::BONE, 's' => Color32::from_rgb(190, 150, 230), 't' => Color32::from_rgb(110, 175, 240), 'k' => Color32::from_rgb(240, 140, 90), _ => theme::BONE2 }; let r = ui.selectable_label(k == cp.sel, egui::RichText::new(format!("{}  {}", it.kind, it.label)).monospace().color(col)); if r.clicked() { chosen = Some(k); } } if let Some(it) = cp.items.get(cp.sel) { ui.separator(); ui.label(egui::RichText::new(&it.detail).size(11.5).color(theme::BONE3)); } }); });
                     if let Some(k) = chosen { cp.sel = k; self.comp_accept = true; } }
             }); });
+            if shader && self.xf.x.preview.code_open { let text: String = f.text.clone(); self.shader_side_panel(ui, &text, (avail.y - 12.0).max(80.0)); }
+            if map_w > 0.0 { let (here, _) = line_col(&f.text, f.cursor); if let Some(target) = Engine::minimap(ui, &f.text, here, (avail.y - 12.0).max(80.0)) { jump = Some(target as u32); } }
             if let Some(s) = &syms { egui::Frame::NONE.show(ui, |ui| { ui.set_width(outline_w); ui.vertical(|ui| { theme::section(ui, "Outline"); egui::ScrollArea::vertical().id_salt("ide_outline").auto_shrink([false, false]).show(ui, |ui| { for m in &s.members { let (g, c) = match m.kind { ide::SymKind::Func => ("ƒ", Color32::from_rgb(235, 220, 170)), ide::SymKind::Signal => ("⚡", Color32::from_rgb(190, 150, 230)), ide::SymKind::Class | ide::SymKind::Enum => ("◇", Color32::from_rgb(110, 175, 240)), ide::SymKind::Const | ide::SymKind::EnumVal => ("c", theme::BONE2), _ => ("v", theme::BONE) }; if ui.add(egui::Label::new(egui::RichText::new(format!("{g}  {}", m.name)).color(c).size(12.0)).sense(egui::Sense::click())).clicked() { jump = Some(m.line); } } }); }); }); }
         });
         if let Some(l) = jump { f.goto = Some((l as usize, 0)); }
+        if let Some(l) = fold_click { let set = self.xf.x.code.folds.entry(f.path.clone()).or_default(); if !set.remove(&(l as usize)) { set.insert(l as usize); let (cl, _) = line_col(&f.text, f.cursor); let lines: Vec<&str> = f.text.split('\n').collect(); if super::code_extras::block_end(&lines, l as usize).is_some_and(|end| cl > l as usize && cl <= end) { f.goto = Some((l as usize, 0)); } } ctx.request_repaint(); }
+        else if !folds.is_empty() { let (cl, _) = line_col(&f.text, f.cursor); if hidden.contains(&cl) { let text = f.text.clone(); self.unfold_at(&f.path, &text, cl); ctx.request_repaint(); } }
+        if let Some(old) = before_text { if old != f.text { for map in [&mut self.xf.x.code.folds, &mut self.xf.x.code.bookmarks] { if let Some(set) = map.get_mut(&f.path) { super::code_extras::shift_marks(&old, &f.text, set); } } } }
         if let Some(l) = gutter_click { self.toggle_breakpoint(f, l); }
         if let Some(l) = gutter_rclick {
             if !self.breakpoints.get(&f.path).is_some_and(|set| set.contains(&l)) { self.toggle_breakpoint(f, l); }
@@ -284,6 +329,10 @@ impl Engine {
             if kc(ctx, Modifiers::NONE, Key::Enter) || kc(ctx, Modifiers::NONE, Key::Tab) { self.comp_accept = true; return; }
         }
         let cmd = Modifiers::COMMAND;
+        let (here, _) = line_col(&f.text, f.cursor);
+        if kc(ctx, Modifiers::COMMAND | Modifiers::ALT, Key::B) { self.toggle_bookmark(&f.path, here); return; }
+        if kc(ctx, Modifiers::COMMAND | Modifiers::SHIFT, Key::B) { if let Some(target) = self.next_bookmark(&f.path, here, false) { f.goto = Some((target, 0)); } return; }
+        if kc(ctx, cmd, Key::B) { if let Some(target) = self.next_bookmark(&f.path, here, true) { f.goto = Some((target, 0)); } return; }
         if kc(ctx, cmd, Key::S) { self.editor_action = Some(EditorAct::Save); return; }
         if kc(ctx, cmd, Key::F) { self.editor_action = Some(EditorAct::Find(false)); return; } if kc(ctx, cmd, Key::H) { self.editor_action = Some(EditorAct::Find(true)); return; } if kc(ctx, cmd, Key::G) { self.editor_action = Some(EditorAct::GotoLine); return; } if kc(ctx, cmd, Key::L) { self.editor_action = Some(EditorAct::GotoLine); return; } if kc(ctx, cmd, Key::R) { self.editor_action = Some(EditorAct::Find(true)); return; } if kc(ctx, Modifiers::NONE, Key::F3) { self.editor_action = Some(EditorAct::FindNext(true)); return; } if kc(ctx, Modifiers::SHIFT, Key::F3) { self.editor_action = Some(EditorAct::FindNext(false)); return; }
         if !code { return; }
@@ -296,10 +345,11 @@ impl Engine {
         if kc(ctx, cmd, Key::D) { let (s0, e0) = line_range(&f.text, lb); let first = line_range(&f.text, la).0; let block: String = f.text.chars().skip(first).take(e0 - first).collect(); splice(&mut f.text, e0, e0, &format!("\n{block}")); let shift = e0 - first + 1; set_cursor(ctx, &mut st, a + shift, b + shift); let _ = s0; return; }
         if kc(ctx, Modifiers::COMMAND | Modifiers::SHIFT, Key::K) { let first = line_range(&f.text, la).0; let (_, e0) = line_range(&f.text, lb); let end = (e0 + 1).min(f.text.chars().count()); let start = if end == f.text.chars().count() && first > 0 { first - 1 } else { first }; splice(&mut f.text, start, end, ""); set_cursor(ctx, &mut st, start, start); return; }
         if kc(ctx, Modifiers::ALT, Key::ArrowUp) || kc(ctx, Modifiers::ALT, Key::ArrowDown) { let up = ctx.input(|i| i.key_down(Key::ArrowUp)); let mut lines: Vec<String> = f.text.split('\n').map(String::from).collect(); if up && la > 0 { let l = lines.remove(la - 1); lines.insert(lb, l); let sh = lines[lb].chars().count() + 1; f.text = lines.join("\n"); set_cursor(ctx, &mut st, a.saturating_sub(sh), b.saturating_sub(sh)); } else if !up && lb + 1 < lines.len() { let l = lines.remove(lb + 1); lines.insert(la, l); let sh = lines[la].chars().count() + 1; f.text = lines.join("\n"); set_cursor(ctx, &mut st, a + sh, b + sh); } return; }
-        let unit = if style == Style::Gd { "\t" } else { "    " };
+        let spaces: String = " ".repeat(self.xf.x.ep.prefs.tab_size.max(1) as usize);
+        let unit: &str = if style == Style::Gd { "\t" } else { &spaces };
         if kc(ctx, Modifiers::SHIFT, Key::Tab) { let mut lines: Vec<String> = f.text.split('\n').map(String::from).collect(); for l in la..=lb { if let Some(x) = lines.get_mut(l) { if x.starts_with('\t') { x.remove(0); } else { let n = x.chars().take(4).take_while(|c| *c == ' ').count(); x.drain(..n); } } } f.text = lines.join("\n"); return; }
         if kc(ctx, Modifiers::NONE, Key::Tab) { if la != lb { let mut lines: Vec<String> = f.text.split('\n').map(String::from).collect(); for l in la..=lb { if let Some(x) = lines.get_mut(l) { if !x.is_empty() { x.insert_str(0, unit); } } } f.text = lines.join("\n"); } else { splice(&mut f.text, a, b, unit); let n = a + unit.chars().count(); set_cursor(ctx, &mut st, n, n); } return; }
-        if kc(ctx, Modifiers::NONE, Key::Enter) { let (l, c) = line_col(&f.text, a); let line = f.text.split('\n').nth(l).unwrap_or("").to_string(); let before: String = line.chars().take(c).collect(); let indent: String = line.chars().take_while(|ch| *ch == ' ' || *ch == '\t').collect(); let trimmed = before.trim_end(); let opens = if style == Style::Gd { trimmed.ends_with(':') } else { trimmed.ends_with('{') }; let after: String = line.chars().skip(c).collect(); let mut ins = format!("\n{indent}{}", if opens { unit } else { "" }); let n_cursor = ins.chars().count(); if style == Style::Cs && opens && after.trim_start().starts_with('}') { ins.push_str(&format!("\n{indent}")); } splice(&mut f.text, a, b, &ins); let pos = a + n_cursor; set_cursor(ctx, &mut st, pos, pos); }
+        if self.xf.x.ep.prefs.auto_indent && kc(ctx, Modifiers::NONE, Key::Enter) { let (l, c) = line_col(&f.text, a); let line = f.text.split('\n').nth(l).unwrap_or("").to_string(); let before: String = line.chars().take(c).collect(); let indent: String = line.chars().take_while(|ch| *ch == ' ' || *ch == '\t').collect(); let trimmed = before.trim_end(); let opens = if style == Style::Gd { trimmed.ends_with(':') } else { trimmed.ends_with('{') }; let after: String = line.chars().skip(c).collect(); let mut ins = format!("\n{indent}{}", if opens { unit } else { "" }); let n_cursor = ins.chars().count(); if style == Style::Cs && opens && after.trim_start().starts_with('}') { ins.push_str(&format!("\n{indent}")); } splice(&mut f.text, a, b, &ins); let pos = a + n_cursor; set_cursor(ctx, &mut st, pos, pos); }
         if code && a == b {
             let typed: Option<String> = ctx.input(|i| i.events.iter().find_map(|e| if let egui::Event::Text(t) = e { Some(t.clone()) } else { None }));
             if let Some(t) = typed.filter(|t| t.chars().count() == 1) {
@@ -325,7 +375,7 @@ impl Engine {
     pub(super) fn bp_condition_window(&mut self, ctx: &egui::Context) {
         let Some((res, gl, mut text)) = self.bp_edit.clone() else { return };
         let mut close: bool = false; let mut save: bool = false;
-        egui::Window::new("Breakpoint condition").collapsible(false).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(ctx, |ui| {
+        egui::Window::new("Breakpoint condition").collapsible(false).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(ctx, |ui| { theme::dialog_look(ui);
             ui.label(format!("{res}  line {gl}"));
             crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "The game only stops here when this is true. Leave it empty to stop every time.");
             let edit = ui.add(egui::TextEdit::singleline(&mut text).hint_text("health < 3").desired_width(320.0)); if edit.gained_focus() || ui.memory(|m| m.focused().is_none()) { edit.request_focus(); }
@@ -371,5 +421,18 @@ impl Engine {
         let count: usize = lines.len().clamp(1, 99);
         let first: String = lines.first().cloned().unwrap_or_else(|| "A script could not be compiled. See Problems and Output.".into());
         self.dlg = Some(Dlg::FixErrors { count, first });
+    }
+}
+
+#[cfg(test)]
+mod save_safety_tests {
+    #[test] fn an_outside_edit_is_copied_before_it_is_overwritten() {
+        let dir = std::env::temp_dir().join(format!("kiln-conflict-{}", std::process::id())); let _ = std::fs::remove_dir_all(&dir); std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("a.gd"); std::fs::write(&file, "old").unwrap();
+        assert!(super::keep_outside_copy(Some(&dir), &file, "old", "mine").unwrap().is_none());
+        std::fs::write(&file, "outside").unwrap();
+        let copy = super::keep_outside_copy(Some(&dir), &file, "old", "mine").unwrap().expect("no copy");
+        assert_eq!(std::fs::read_to_string(copy).unwrap(), "outside");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

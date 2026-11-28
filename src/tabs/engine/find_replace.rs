@@ -80,7 +80,7 @@ impl Engine {
         let mut open: bool = true;
         let (mut search, mut do_replace): (bool, bool) = (false, false);
         let mut goto: Option<(PathBuf, usize)> = None;
-        egui::Window::new("Find and replace in the project").open(&mut open).default_size(vec2(620.0, 460.0)).show(ctx, |ui| {
+        egui::Window::new("Find and replace in the project").open(&mut open).default_size(vec2(620.0, 460.0)).show(ctx, |ui| { theme::dialog_look(ui);
             ui.horizontal(|ui| {
                 crate::forge_ui::left_label(ui, "Find", 70.0, theme::ROW_H, theme::BONE2);
                 let r = ui.add(egui::TextEdit::singleline(&mut state.find).desired_width(300.0));

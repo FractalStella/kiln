@@ -1,0 +1,456 @@
+use super::*;
+use eframe::egui::{pos2, vec2, Align2, Color32, FontId, Pos2, Rect, RichText, Sense, Stroke, StrokeKind, Vec2};
+
+const TYPE_NAMES: [&str; 10] = ["Vertex", "Fragment", "Light", "Start", "Process", "Collide", "Start (custom)", "Process (custom)", "Sky", "Fog"];
+const MODE_NAMES: [&str; 5] = ["3D material", "2D item", "Particles", "Sky", "Fog"];
+const PORT_COLORS: [(u8, u8, u8); 9] = [(170, 170, 170), (90, 200, 170), (90, 170, 200), (210, 150, 230), (240, 200, 90), (230, 120, 90), (120, 200, 90), (230, 110, 160), (235, 235, 235)];
+const INPUT_NAMES: [&str; 22] = ["vertex", "normal", "tangent", "binormal", "uv", "uv2", "color", "alpha", "time", "screen_uv", "fragcoord", "view", "point_coord", "model_matrix", "view_matrix", "camera_position_world", "node_position_world", "front_facing", "light", "light_color", "attenuation", "texture"];
+const NODE_WIDTH: f32 = 170.0;
+const ROW: f32 = 17.0;
+const HEAD: f32 = 22.0;
+
+#[derive(Default)]
+pub struct VsEd {
+    pub open: bool,
+    pub graph: Value,
+    pub kind: i64,
+    pub classes: Vec<String>,
+    pub selected: Option<i64>,
+    pub pan: Vec2,
+    pub dragging: Option<(i64, Vec2)>,
+    pub wire: Option<(i64, i64, i64)>,
+    pub add_at: Pos2,
+    pub search: String,
+    pub show_code: bool,
+    pub preview_wanted: bool,
+}
+
+#[derive(Default)]
+pub struct ShaderPreview {
+    pub file: String,
+    pub texture: Option<(std::time::SystemTime, egui::TextureHandle)>,
+    pub asked_hash: u64,
+    pub asked_at: Option<Instant>,
+    pub code_open: bool,
+}
+
+fn port_color(kind: i64) -> Color32 {
+    let (r, g, b) = PORT_COLORS[(kind.max(0) as usize).min(PORT_COLORS.len() - 1)];
+    Color32::from_rgb(r, g, b)
+}
+
+pub(super) fn short_class(class: &str) -> String {
+    class.trim_start_matches("VisualShaderNode").to_string()
+}
+
+pub(super) fn is_visual_shader(path: &Path) -> bool {
+    path.extension().is_some_and(|e| e == "tres" || e == "res") && std::fs::read_to_string(path).is_ok_and(|text| text.lines().next().is_some_and(|line| line.contains("type=\"VisualShader\"")))
+}
+
+fn node_size(node: &Value) -> Vec2 {
+    let rows: usize = node["inputs"].as_array().map_or(0, |a| a.len()) + node["outputs"].as_array().map_or(0, |a| a.len());
+    vec2(NODE_WIDTH, HEAD + rows.max(1) as f32 * ROW + 6.0)
+}
+
+fn port_at(origin: Pos2, node: &Value, output: bool, port: usize) -> Pos2 {
+    let outputs: usize = node["outputs"].as_array().map_or(0, |a| a.len());
+    let row: usize = if output { port } else { outputs + port };
+    pos2(if output { origin.x + NODE_WIDTH } else { origin.x }, origin.y + HEAD + row as f32 * ROW + ROW * 0.5)
+}
+
+fn wire_points(from: Pos2, to: Pos2) -> Vec<Pos2> {
+    let reach: f32 = ((to.x - from.x).abs() * 0.5).max(30.0);
+    let (a, b): (Pos2, Pos2) = (from + vec2(reach, 0.0), to - vec2(reach, 0.0));
+    (0..=20)
+        .map(|step| {
+            let t: f32 = step as f32 / 20.0;
+            let u: f32 = 1.0 - t;
+            pos2(u * u * u * from.x + 3.0 * u * u * t * a.x + 3.0 * u * t * t * b.x + t * t * t * to.x, u * u * u * from.y + 3.0 * u * u * t * a.y + 3.0 * u * t * t * b.y + t * t * t * to.y)
+        })
+        .collect()
+}
+
+impl Engine {
+    pub(super) fn open_visual_shader(&mut self, res: String) {
+        if self.xf.x.vs.classes.is_empty() {
+            self.call("vs_classes", Value::Null, Rk::VsClasses);
+        }
+        self.xf.x.vs.pan = vec2(40.0, 40.0);
+        self.xf.x.vs.selected = None;
+        self.call("vs_open", json!([res]), Rk::Vs);
+    }
+
+    pub(super) fn new_visual_shader(&mut self, folder: &Path) {
+        let Some(project) = self.project() else { return };
+        let target: PathBuf = (1..500)
+            .map(|n| folder.join(if n == 1 { "new_visual_shader.tres".to_string() } else { format!("new_visual_shader{n}.tres") }))
+            .find(|path| !path.exists())
+            .unwrap_or_else(|| folder.join("new_visual_shader_more.tres"));
+        self.open_visual_shader(res_path(&project, &target));
+    }
+
+    pub(super) fn new_text_shader(&mut self, folder: &Path) -> Option<PathBuf> {
+        let target: PathBuf = (1..500)
+            .map(|n| folder.join(if n == 1 { "new_shader.gdshader".to_string() } else { format!("new_shader{n}.gdshader") }))
+            .find(|path| !path.exists())?;
+        let text: &str = "shader_type spatial;\n\nuniform vec4 tint : source_color = vec4(0.9, 0.5, 0.25, 1.0);\n\nvoid fragment() {\n\tALBEDO = tint.rgb;\n}\n";
+        if let Err(error) = std::fs::write(&target, text) {
+            notify(Level::Error, format!("Could not make the shader: {error}"));
+            return None;
+        }
+        super::scripts::ensure_uid(&target);
+        self.record_created(&[target.clone()]);
+        self.scan_files();
+        Some(target)
+    }
+
+    pub(super) fn take_graph(&mut self, reply: Value) {
+        if reply["ok"] != Value::Bool(true) {
+            notify(Level::Error, reply["err"].as_str().unwrap_or("The shader graph could not change").to_string());
+            return;
+        }
+        self.xf.x.vs.kind = reply["type"].as_i64().unwrap_or(1);
+        if !self.xf.x.vs.open {
+            self.xf.x.vs.open = true;
+            self.scan_files();
+        }
+        self.xf.x.vs.graph = reply;
+        self.xf.x.vs.preview_wanted = true;
+    }
+
+    fn graph_edit(&mut self, action: &str, extra: Vec<Value>) {
+        let mut args: Vec<Value> = vec![json!(action), json!(self.xf.x.vs.kind)];
+        args.extend(extra);
+        self.call("vs_edit", Value::Array(args), Rk::Vs);
+    }
+
+    pub(super) fn shader_preview_picture(&mut self, ui: &mut egui::Ui, side: f32) {
+        let Some(project) = self.project() else { return };
+        let file: PathBuf = project.join(self.xf.x.preview.file.trim_start_matches("res://"));
+        if !self.xf.x.preview.file.is_empty() {
+            let changed: std::time::SystemTime = super::libx::modified(&file);
+            if self.xf.x.preview.texture.as_ref().is_none_or(|(at, _)| *at != changed) {
+                if let Ok(picture) = image::open(&file) {
+                    let rgba = picture.to_rgba8();
+                    let handle = ui.ctx().load_texture("shader_preview", egui::ColorImage::from_rgba_unmultiplied([rgba.width() as usize, rgba.height() as usize], rgba.as_raw()), egui::TextureOptions::LINEAR);
+                    self.xf.x.preview.texture = Some((changed, handle));
+                }
+            }
+        }
+        let (rect, _) = ui.allocate_exact_size(vec2(side, side), Sense::hover());
+        ui.painter().rect_filled(rect, 4.0, theme::INK0);
+        match &self.xf.x.preview.texture {
+            Some((_, handle)) => {
+                ui.painter().image(handle.id(), rect, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
+            }
+            None => {
+                ui.painter().text(rect.center(), Align2::CENTER_CENTER, "Drawing…", FontId::proportional(12.0), theme::BONE3);
+            }
+        }
+        ui.ctx().request_repaint_after(Duration::from_millis(300));
+    }
+
+    pub(super) fn ask_preview(&mut self, code: &str, force: bool) {
+        let hash: u64 = ide_ui::hash_of(code);
+        let waited: bool = self.xf.x.preview.asked_at.is_none_or(|at| at.elapsed() > Duration::from_millis(450));
+        if waited && (force || hash != self.xf.x.preview.asked_hash) {
+            self.xf.x.preview.asked_hash = hash;
+            self.xf.x.preview.asked_at = Some(Instant::now());
+            self.call("shader_preview", json!([code]), Rk::ShaderPreview);
+        }
+    }
+
+    pub(super) fn shader_side_panel(&mut self, ui: &mut egui::Ui, code: &str, height: f32) {
+        egui::Frame::NONE.fill(theme::INK1).inner_margin(egui::Margin::same(6)).show(ui, |ui| {
+            ui.set_width(232.0);
+            ui.set_height(height);
+            ui.vertical(|ui| {
+                theme::section(ui, "Preview");
+                let stale: bool = self.xf.x.preview.asked_at.is_none_or(|at| at.elapsed() > Duration::from_secs(2));
+                self.ask_preview(code, stale);
+                self.shader_preview_picture(ui, 220.0);
+                let errors: Vec<String> = self.visible_log().into_iter().rev().filter(|line| line.contains("SHADER ERROR")).take(3).collect();
+                for line in errors {
+                    ui.add(egui::Label::new(RichText::new(line).size(11.0).color(Color32::from_rgb(230, 110, 100))).wrap());
+                }
+            });
+        });
+    }
+
+    pub(super) fn visual_shader_window(&mut self, ctx: &egui::Context) {
+        if !self.xf.x.vs.open {
+            return;
+        }
+        let graph: Value = self.xf.x.vs.graph.clone();
+        let title: String = format!("Visual shader: {}", graph["path"].as_str().unwrap_or("").trim_start_matches("res://"));
+        let mut open: bool = true;
+        let mut edits: Vec<(&'static str, Vec<Value>)> = vec![];
+        egui::Window::new(title).id(egui::Id::new("visual_shader_window")).open(&mut open).default_size(vec2(980.0, 620.0)).show(ctx, |ui| { theme::dialog_look(ui);
+            let mode: usize = graph["mode"].as_u64().unwrap_or(0) as usize;
+            ui.horizontal_wrapped(|ui| {
+                egui::ComboBox::from_id_salt("vs_mode").selected_text(MODE_NAMES.get(mode).copied().unwrap_or("Shader")).show_ui(ui, |ui| {
+                    for (index, name) in MODE_NAMES.iter().enumerate() {
+                        if ui.selectable_label(mode == index, *name).clicked() && mode != index {
+                            edits.push(("mode", vec![json!(index)]));
+                        }
+                    }
+                });
+                ui.separator();
+                for kind in graph["types"].as_array().into_iter().flatten().filter_map(|v| v.as_i64()) {
+                    if ui.selectable_label(self.xf.x.vs.kind == kind, TYPE_NAMES.get(kind as usize).copied().unwrap_or("Part")).clicked() {
+                        self.xf.x.vs.kind = kind;
+                        self.xf.x.vs.selected = None;
+                        edits.push(("show", vec![]));
+                    }
+                }
+                ui.separator();
+                if ui.add_enabled(graph["can_undo"].as_bool() == Some(true), egui::Button::new("Undo")).clicked() {
+                    edits.push(("undo", vec![]));
+                }
+                if ui.button("Save").clicked() {
+                    edits.push(("save", vec![]));
+                    notify(Level::Success, "Shader saved");
+                }
+                ui.checkbox(&mut self.xf.x.vs.show_code, "Show the code");
+                ui.label(RichText::new("Right-click the board to add a node. Drag from socket to socket. Right-click a wire's input to cut it.").size(11.0).color(theme::BONE3));
+            });
+            let height: f32 = (ui.available_height() - 4.0).max(260.0);
+            ui.horizontal_top(|ui| {
+                let side: f32 = 250.0;
+                let board_width: f32 = (ui.available_width() - side - 8.0).max(200.0);
+                if self.xf.x.vs.show_code {
+                    egui::ScrollArea::both().id_salt("vs_code").max_width(board_width).max_height(height).auto_shrink([false, false]).show(ui, |ui| {
+                        ui.add(egui::Label::new(RichText::new(graph["code"].as_str().unwrap_or("")).monospace().size(12.0)).extend());
+                    });
+                } else {
+                    self.shader_board(ui, &graph, vec2(board_width, height), &mut edits);
+                }
+                ui.vertical(|ui| {
+                    ui.set_width(side);
+                    ui.set_height(height);
+                    self.shader_preview_picture(ui, 200.0);
+                    egui::ScrollArea::vertical().id_salt("vs_side").auto_shrink([false, false]).show(ui, |ui| self.shader_node_form(ui, &graph, &mut edits));
+                });
+            });
+        });
+        if self.xf.x.vs.preview_wanted && self.xf.x.preview.asked_at.is_none_or(|at| at.elapsed() > Duration::from_millis(450)) {
+            self.xf.x.vs.preview_wanted = false;
+            self.xf.x.preview.asked_at = Some(Instant::now());
+            self.call("shader_preview", json!([""]), Rk::ShaderPreview);
+        }
+        for (action, extra) in edits {
+            self.graph_edit(action, extra);
+        }
+        if !open {
+            self.xf.x.vs.open = false;
+            self.graph_edit("save", vec![]);
+        }
+    }
+
+    fn shader_board(&mut self, ui: &mut egui::Ui, graph: &Value, size: Vec2, edits: &mut Vec<(&'static str, Vec<Value>)>) {
+        let (board, response) = ui.allocate_exact_size(size, Sense::click_and_drag());
+        let painter: egui::Painter = ui.painter().with_clip_rect(board);
+        painter.rect_filled(board, 4.0, theme::INK0);
+        let pan: Vec2 = self.xf.x.vs.pan;
+        let nodes: Vec<Value> = graph["nodes"].as_array().cloned().unwrap_or_default();
+        let place = |node: &Value, dragging: &Option<(i64, Vec2)>| -> Pos2 {
+            let id: i64 = node["id"].as_i64().unwrap_or(0);
+            let base: Vec2 = match dragging {
+                Some((moving, at)) if *moving == id => *at,
+                _ => vec2(node["x"].as_f64().unwrap_or(0.0) as f32, node["y"].as_f64().unwrap_or(0.0) as f32),
+            };
+            board.min + pan + base
+        };
+        let find = |id: i64| nodes.iter().find(|node| node["id"].as_i64() == Some(id));
+        for link in graph["links"].as_array().into_iter().flatten() {
+            let value = |key: &str| link[key].as_i64().unwrap_or(0);
+            let (Some(from), Some(to)) = (find(value("from_node")), find(value("to_node"))) else { continue };
+            let a: Pos2 = port_at(place(from, &self.xf.x.vs.dragging), from, true, value("from_port") as usize);
+            let b: Pos2 = port_at(place(to, &self.xf.x.vs.dragging), to, false, value("to_port") as usize);
+            let kind: i64 = from["outputs"][value("from_port") as usize]["type"].as_i64().unwrap_or(0);
+            painter.add(egui::Shape::line(wire_points(a, b), Stroke::new(2.0, port_color(kind))));
+        }
+        let pointer: Option<Pos2> = ui.input(|i| i.pointer.latest_pos());
+        let mut dropped_on: Option<(i64, i64, bool)> = None;
+        let mut over_node: bool = false;
+        for node in &nodes {
+            let id: i64 = node["id"].as_i64().unwrap_or(0);
+            let origin: Pos2 = place(node, &self.xf.x.vs.dragging);
+            let rect: Rect = Rect::from_min_size(origin, node_size(node));
+            if !board.intersects(rect) {
+                continue;
+            }
+            let body = ui.interact(rect.intersect(board), response.id.with(("vs_node", id)), Sense::click_and_drag());
+            over_node |= body.hovered();
+            if body.clicked() || body.drag_started() {
+                self.xf.x.vs.selected = Some(id);
+            }
+            if body.drag_started() {
+                self.xf.x.vs.dragging = Some((id, origin - board.min - pan));
+            }
+            if body.dragged() {
+                if let Some((moving, at)) = self.xf.x.vs.dragging.as_mut() {
+                    if *moving == id {
+                        *at += body.drag_delta();
+                    }
+                }
+            }
+            if body.drag_stopped() {
+                if let Some((moving, at)) = self.xf.x.vs.dragging {
+                    edits.push(("move", vec![json!(moving), json!(at.x), json!(at.y)]));
+                }
+            }
+            body.context_menu(|ui| {
+                if id > 1 && ui.button("Delete this node").clicked() {
+                    edits.push(("remove", vec![json!(id)]));
+                    ui.close();
+                }
+            });
+            let chosen: bool = self.xf.x.vs.selected == Some(id);
+            painter.rect_filled(rect, 5.0, theme::INK2);
+            painter.rect_stroke(rect, 5.0, Stroke::new(if chosen { 1.8 } else { 1.0 }, if chosen { theme::EMBER_HI } else { theme::LINE }), StrokeKind::Inside);
+            painter.rect_filled(Rect::from_min_size(origin, vec2(NODE_WIDTH, HEAD)), 5.0, theme::INK3);
+            theme::text_fit(&painter, origin + vec2(8.0, HEAD * 0.5), Align2::LEFT_CENTER, node["caption"].as_str().unwrap_or(""), FontId::proportional(12.0), theme::BONE, NODE_WIDTH - 16.0, true);
+            for output in [true, false] {
+                let list: Vec<Value> = node[if output { "outputs" } else { "inputs" }].as_array().cloned().unwrap_or_default();
+                for (number, port) in list.iter().enumerate() {
+                    let at: Pos2 = port_at(origin, node, output, number);
+                    let name: String = port["name"].as_str().filter(|s| !s.is_empty()).unwrap_or(if output { "out" } else { "in" }).to_string();
+                    let (anchor, shift): (Align2, f32) = if output { (Align2::RIGHT_CENTER, -9.0) } else { (Align2::LEFT_CENTER, 9.0) };
+                    theme::text_fit(&painter, at + vec2(shift, 0.0), anchor, &name, FontId::proportional(11.0), theme::BONE2, NODE_WIDTH - 22.0, false);
+                    painter.circle_filled(at, 4.5, port_color(port["type"].as_i64().unwrap_or(0)));
+                    let spot = ui.interact(Rect::from_center_size(at, vec2(14.0, 14.0)), response.id.with(("vs_port", id, number, output)), Sense::click_and_drag());
+                    over_node |= spot.hovered();
+                    if spot.drag_started() {
+                        self.xf.x.vs.wire = Some((id, number as i64, output as i64));
+                    }
+                    if spot.secondary_clicked() && !output {
+                        for link in graph["links"].as_array().into_iter().flatten() {
+                            if link["to_node"].as_i64() == Some(id) && link["to_port"].as_i64() == Some(number as i64) {
+                                edits.push(("disconnect", vec![link["from_node"].clone(), link["from_port"].clone(), link["to_node"].clone(), link["to_port"].clone()]));
+                            }
+                        }
+                    }
+                    if pointer.is_some_and(|p| p.distance(at) < 9.0) {
+                        dropped_on = Some((id, number as i64, output));
+                    }
+                }
+            }
+        }
+        if let Some((node, port, output)) = self.xf.x.vs.wire {
+            if let (Some(found), Some(to)) = (find(node), pointer) {
+                let start: Pos2 = port_at(place(found, &None), found, output == 1, port as usize);
+                let (a, b) = if output == 1 { (start, to) } else { (to, start) };
+                painter.add(egui::Shape::line(wire_points(a, b), Stroke::new(1.5, theme::EMBER_HI)));
+            }
+            if ui.input(|i| i.pointer.any_released()) {
+                if let Some((other, other_port, other_output)) = dropped_on {
+                    if other_output != (output == 1) && other != node {
+                        let (from, from_port, to, to_port) = if output == 1 { (node, port, other, other_port) } else { (other, other_port, node, port) };
+                        edits.push(("connect", vec![json!(from), json!(from_port), json!(to), json!(to_port)]));
+                    }
+                }
+                self.xf.x.vs.wire = None;
+            }
+        }
+        if ui.input(|i| i.pointer.any_released()) && self.xf.x.vs.dragging.is_some() && !ui.input(|i| i.pointer.any_down()) {
+            let held: bool = edits.iter().any(|edit| edit.0 == "move");
+            if held {
+                self.xf.x.vs.dragging = None;
+            }
+        }
+        if response.dragged() && !over_node && self.xf.x.vs.wire.is_none() {
+            self.xf.x.vs.pan += response.drag_delta();
+        }
+        if response.hovered() && !over_node {
+            let scroll: Vec2 = ui.input(|i| i.smooth_scroll_delta);
+            self.xf.x.vs.pan += scroll;
+        }
+        if response.secondary_clicked() {
+            if let Some(at) = response.interact_pointer_pos() {
+                self.xf.x.vs.add_at = pos2(at.x - board.min.x - pan.x, at.y - board.min.y - pan.y);
+            }
+        }
+        if let Some(chosen) = self.xf.x.vs.selected {
+            if response.hovered() && chosen > 1 && ui.input(|i| i.key_pressed(egui::Key::Delete)) && ui.memory(|m| m.focused().is_none()) {
+                edits.push(("remove", vec![json!(chosen)]));
+                self.xf.x.vs.selected = None;
+            }
+        }
+        let at: Pos2 = self.xf.x.vs.add_at;
+        response.context_menu(|ui| {
+            ui.set_min_width(240.0);
+            let search = ui.add(egui::TextEdit::singleline(&mut self.xf.x.vs.search).hint_text("Search nodes: add, texture, input…").desired_width(f32::INFINITY));
+            theme::autofocus(&search);
+            let wanted: String = self.xf.x.vs.search.to_lowercase();
+            egui::ScrollArea::vertical().max_height(300.0).show(ui, |ui| {
+                for class in self.xf.x.vs.classes.iter().filter(|class| short_class(class).to_lowercase().contains(&wanted)) {
+                    if ui.button(short_class(class)).clicked() {
+                        edits.push(("add", vec![json!(class), json!(at.x), json!(at.y)]));
+                        ui.close();
+                    }
+                }
+            });
+        });
+    }
+
+    fn shader_node_form(&mut self, ui: &mut egui::Ui, graph: &Value, edits: &mut Vec<(&'static str, Vec<Value>)>) {
+        let Some(chosen) = self.xf.x.vs.selected else {
+            ui.label(RichText::new("Click a node to change its values.").size(11.5).color(theme::BONE3));
+            return;
+        };
+        let Some(node) = graph["nodes"].as_array().into_iter().flatten().find(|node| node["id"].as_i64() == Some(chosen)) else { return };
+        theme::section(ui, node["caption"].as_str().unwrap_or("Node"));
+        let mut field = |ui: &mut egui::Ui, key: String, label: String, current: &str| -> Option<String> {
+            ui.label(RichText::new(label).size(11.5).color(theme::BONE2));
+            let id: egui::Id = egui::Id::new(("vs_field", chosen, key));
+            let mut buffer: String = ui.data_mut(|d| d.get_temp::<String>(id)).unwrap_or_else(|| current.to_string());
+            let shown = ui.add(egui::TextEdit::singleline(&mut buffer).id(id).desired_width(f32::INFINITY));
+            if !shown.has_focus() && !shown.lost_focus() {
+                buffer = current.to_string();
+            }
+            ui.data_mut(|d| d.insert_temp(id, buffer.clone()));
+            (shown.lost_focus() && buffer != current).then_some(buffer)
+        };
+        for prop in node["props"].as_array().into_iter().flatten() {
+            let name: String = prop["n"].as_str().unwrap_or("").to_string();
+            let current: String = prop["s"].as_str().unwrap_or("").to_string();
+            let hint: String = prop["hs"].as_str().unwrap_or("").to_string();
+            let label: String = name.replace('_', " ");
+            if prop["t"].as_i64() == Some(2) && prop["h"].as_i64() == Some(2) && !hint.is_empty() {
+                let options: Vec<&str> = hint.split(',').map(|part| part.split(':').next().unwrap_or(part)).collect();
+                let now: usize = current.parse().unwrap_or(0);
+                ui.label(RichText::new(label).size(11.5).color(theme::BONE2));
+                egui::ComboBox::from_id_salt(("vs_enum", chosen, &name)).selected_text(options.get(now).copied().unwrap_or("?")).show_ui(ui, |ui| {
+                    for (index, option) in options.iter().enumerate() {
+                        if ui.selectable_label(index == now, *option).clicked() {
+                            edits.push(("prop", vec![json!(chosen), json!(name), json!(index.to_string())]));
+                        }
+                    }
+                });
+            } else if name == "input_name" {
+                ui.label(RichText::new(label).size(11.5).color(theme::BONE2));
+                egui::ComboBox::from_id_salt(("vs_input", chosen)).selected_text(current.clone()).show_ui(ui, |ui| {
+                    for option in INPUT_NAMES {
+                        if ui.selectable_label(option == current, option).clicked() {
+                            edits.push(("prop", vec![json!(chosen), json!(name), json!(option)]));
+                        }
+                    }
+                });
+            } else if let Some(changed) = field(ui, name.clone(), label, &current) {
+                edits.push(("prop", vec![json!(chosen), json!(name), json!(changed)]));
+            }
+        }
+        let wired: Vec<i64> = graph["links"].as_array().into_iter().flatten().filter(|link| link["to_node"].as_i64() == Some(chosen)).filter_map(|link| link["to_port"].as_i64()).collect();
+        for (number, port) in node["inputs"].as_array().into_iter().flatten().enumerate() {
+            let current: String = port["value"].as_str().unwrap_or("").to_string();
+            if current.is_empty() || wired.contains(&(number as i64)) {
+                continue;
+            }
+            let label: String = format!("{} (when nothing is wired in)", port["name"].as_str().unwrap_or("in"));
+            if let Some(changed) = field(ui, format!("port{number}"), label, &current) {
+                edits.push(("default", vec![json!(chosen), json!(number), json!(changed)]));
+            }
+        }
+    }
+}

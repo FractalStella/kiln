@@ -137,8 +137,12 @@ impl Engine {
             crate::forge_ui::toggle(ui, &mut self.xf.stats, "Statistics (fps, draws, memory)", "");
             crate::forge_ui::toggle(ui, &mut self.xf.x.zen, "Focus mode: hide the panels  Ctrl+Shift+F11", "");
             crate::forge_ui::toggle(ui, &mut self.xf.x.pseudoloc, "Preview pseudo-language text", "");
+            self.language_menu(ui);
             if !is3d {
                 crate::forge_ui::toggle(ui, &mut self.xf.nav.rulers, "Rulers and guides", "");
+                crate::forge_ui::toggle(ui, &mut self.xf.nav.show_origin, "Show the origin", "");
+                crate::forge_ui::toggle(ui, &mut self.xf.nav.gizmos, "Helpers (shapes, bones, cameras, lights)", "");
+                crate::forge_ui::toggle(ui, &mut self.xf.nav.show_frame, "Show the screen edge", "The area the game window shows at the start");
                 crate::forge_ui::toggle(ui, &mut self.xf.x.poly.on, "Edit the points of shapes  P", "");
                 if ui.button("Clear guides").clicked() {
                     self.xf.nav.guides.clear();
@@ -162,10 +166,22 @@ impl Engine {
             ui.separator();
             crate::forge_ui::toggle(ui, &mut self.xf.nav.ortho, "Orthographic  5", "");
             crate::forge_ui::toggle(ui, &mut self.xf.nav.scene_env, "Use this scene's own sky and light", "");
-            if crate::forge_ui::toggle(ui, &mut self.xf.nav.quad, "Four views: perspective plus top, front and right", "The main view stays the one you move around in. Top, front and right are small live views of the same scene beside it.") {
-                self.sent_size = (0, 0);
-                if !self.xf.nav.quad { self.xf.nav.quad_view = 0; }
-            }
+            ui.horizontal(|ui| {
+                ui.label("Layout");
+                let now: u8 = if self.xf.nav.quad { 4 } else if self.xf.nav.two { 2 } else { 1 };
+                for (count, name) in [(1u8, "One"), (2, "Two"), (4, "Four")] {
+                    if ui.selectable_label(now == count, name).clicked() && now != count {
+                        self.xf.nav.quad = count == 4;
+                        self.xf.nav.two = count == 2;
+                        if count == 1 {
+                            self.xf.nav.quad_view = 0;
+                        }
+                        self.sent_size = (0, 0);
+                    }
+                }
+            });
+            crate::forge_ui::toggle(ui, &mut self.xf.nav.cinematic, "Cinematic preview", "Show what the scene's current camera sees, with no editor lines");
+            crate::forge_ui::toggle(ui, &mut self.xf.nav.preview, "Preview the selected camera", "A small picture in the corner while a camera is selected");
             crate::forge_ui::toggle(ui, &mut self.xf.nav.tool, "Run @tool scripts in the view", "Scripts marked @tool run here like in the Godot editor (Engine.is_editor_hint() is true). Other scripts stay switched off. Turn off if a tool script misbehaves.");
             ui.collapsing("Preview sun", |ui| {
                 ui.label(egui::RichText::new("Only for looking around; the scene's own lights replace it.").size(11.0).color(theme::BONE3));
@@ -223,6 +239,76 @@ impl Engine {
         }
     }
 
+    fn projection_button(&mut self, ui: &mut egui::Ui, at: Pos2) {
+        const WAYS: [(&str, [f32; 2]); 6] = [("Top", [0.0, 1.5533]), ("Bottom", [0.0, -1.5533]), ("Front", [0.0, 0.0]), ("Rear", [std::f32::consts::PI, 0.0]), ("Right", [std::f32::consts::FRAC_PI_2, 0.0]), ("Left", [-std::f32::consts::FRAC_PI_2, 0.0])];
+        let facing: Option<&str> = WAYS.iter().find(|way| (self.cam3[0] - way.1[0]).abs() < 0.01 && (self.cam3[1] - way.1[1]).abs() < 0.01).map(|way| way.0);
+        let title: String = if self.xf.nav.cinematic { "Cinematic".to_string() } else { match (facing, self.xf.nav.ortho) { (Some(name), true) => name.to_string(), (Some(name), false) => format!("{name} · perspective"), (None, true) => "Orthographic".to_string(), (None, false) => "Perspective".to_string() } };
+        let mut child: egui::Ui = ui.new_child(egui::UiBuilder::new().max_rect(Rect::from_min_size(at, vec2(190.0, 28.0))));
+        let mut moved: bool = false;
+        child.menu_button(format!("{title}  ▾"), |ui| {
+            for (name, ortho) in [("Perspective", false), ("Orthographic", true)] {
+                if ui.radio(self.xf.nav.ortho == ortho, name).clicked() {
+                    self.xf.nav.ortho = ortho;
+                    ui.close();
+                }
+            }
+            ui.separator();
+            for (name, angles) in WAYS {
+                if ui.button(name).clicked() {
+                    self.cam3[0] = angles[0];
+                    self.cam3[1] = angles[1];
+                    self.xf.nav.ortho = true;
+                    moved = true;
+                    ui.close();
+                }
+            }
+            ui.separator();
+            ui.menu_button("Display", |ui| {
+                for (index, name) in nav::SHADING_NAMES.iter().enumerate().take(nav::BASIC_SHADING) {
+                    if ui.radio(self.xf.nav.shade == index as u8, *name).clicked() {
+                        self.xf.nav.shade = index as u8;
+                        ui.close();
+                    }
+                }
+            });
+            ui.checkbox(&mut self.xf.nav.gizmos, "Gizmos");
+            ui.checkbox(&mut self.xf.nav.grid, "Grid");
+            ui.checkbox(&mut self.xf.stats, "Frame rate and statistics");
+            ui.checkbox(&mut self.xf.nav.cinematic, "Cinematic preview");
+        });
+        if moved {
+            self.send_cams();
+        }
+    }
+
+    fn language_menu(&mut self, ui: &mut egui::Ui) {
+        let shown: String = if self.xf.x.preview_locale.is_empty() { "Preview language: off".to_string() } else { format!("Preview language: {}", self.xf.x.preview_locale) };
+        let locales: Vec<String> = self.xf.x.locales.clone();
+        let mut chosen: Option<String> = None;
+        let opened = ui.menu_button(shown, |ui| {
+            if ui.selectable_label(self.xf.x.preview_locale.is_empty(), "Off").clicked() {
+                chosen = Some(String::new());
+                ui.close();
+            }
+            for locale in &locales {
+                if ui.selectable_label(self.xf.x.preview_locale == *locale, locale).clicked() {
+                    chosen = Some(locale.clone());
+                    ui.close();
+                }
+            }
+            if locales.is_empty() {
+                ui.label("Add translation files under Project settings, Translations");
+            }
+        });
+        if opened.response.clicked() {
+            self.call("locales", Value::Null, Rk::Locales);
+        }
+        if let Some(locale) = chosen {
+            self.call("preview_locale", json!([locale]), Rk::Quiet);
+            self.xf.x.preview_locale = locale;
+        }
+    }
+
     pub(super) fn view_overlay(&mut self, ui: &mut egui::Ui, ctx: &egui::Context, resp: &egui::Response, scene3: bool, is3d: bool) {
         let area: Rect = resp.rect;
         let painter: egui::Painter = ui.painter().clone();
@@ -233,6 +319,10 @@ impl Engine {
             self.mode_pill(ui, area);
         }
         self.view_menu(ui, area, is3d);
+        if is3d {
+            self.projection_button(ui, palette_origin + vec2(52.0, 0.0));
+        }
+        self.arrange_menu(ui, area, is3d);
         if is3d {
             let cube_area: Rect = Rect::from_min_size(area.right_top() + vec2(-112.0, 52.0), vec2(104.0, 130.0));
             match viewcube::draw(ui, cube_area, &self.cam3, self.xf.nav.ortho) {

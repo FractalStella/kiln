@@ -469,6 +469,7 @@ pub fn heat_lines(ui: &egui::Ui, rect: Rect, strength: f32) {
     if !mesh.is_empty() { ui.painter().with_clip_rect(rect.intersect(ui.clip_rect())).add(Shape::Mesh(mesh)); }
 }
 static HEAT_CACHE: std::sync::Mutex<Vec<([u32; 7], i64, std::sync::Arc<egui::Mesh>)>> = std::sync::Mutex::new(Vec::new());
+pub fn dialog_look(ui: &mut egui::Ui) { window_heat(ui); spacing_rules(ui.style_mut()); ui.add_space(2.0); }
 pub fn window_heat(ui: &egui::Ui) { let r = ui.max_rect().expand(ui.spacing().window_margin.leftf()); heat_lines(ui, r, 0.35); }
 pub fn loading(ui: &mut egui::Ui, rect: Rect, text: &str) {
     heat_lines(ui, rect, 1.0); let c = rect.center();
@@ -658,11 +659,14 @@ pub fn text_cropped(out: &egui::FullOutput) -> Vec<String> {
 }
 
 #[cfg(test)]
+pub fn run_headless(ctx: &egui::Context, input: egui::RawInput, f: impl FnMut(&mut egui::Ui)) -> egui::FullOutput { let mut out = ctx.run_ui(input, f); out.textures_delta.clear(); out }
+
+#[cfg(test)]
 mod overlap_tests {
     use super::*;
     fn frame(f: impl Fn(&Painter)) -> egui::FullOutput {
         let ctx = egui::Context::default(); let input = egui::RawInput { screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(400.0, 200.0))), ..Default::default() };
-        let mut out = ctx.run_ui(input.clone(), |ui| { f(ui.painter()); }); out = ctx.run_ui(input, |ui| { f(ui.painter()); }); out
+        let mut out = crate::theme::run_headless(&ctx, input.clone(), |ui| { f(ui.painter()); }); out = crate::theme::run_headless(&ctx, input, |ui| { f(ui.painter()); }); out
     }
     #[test] fn the_detector_sees_overflowing_text_and_the_elider_prevents_it() {
         let long = "a_really_long_scene_file_name_that_cannot_fit_in_one_tile.tscn"; let font = FontId::proportional(11.5);
@@ -674,7 +678,7 @@ mod overlap_tests {
     #[test] fn elide_keeps_the_extension_in_the_middle_and_fits() {
         let ctx = egui::Context::default(); let input = egui::RawInput { screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(400.0, 200.0))), ..Default::default() };
         let font = FontId::proportional(12.0);
-        let _ = ctx.run_ui(input.clone(), |_| {}); let _ = ctx.run_ui(input, |ui| {
+        let _ = crate::theme::run_headless(&ctx, input.clone(), |_| {}); let _ = crate::theme::run_headless(&ctx, input, |ui| {
             let p = ui.painter(); let long = "painting_with_a_long_name.tscn";
             let s = elide(p, long, &font, 80.0, true); assert!(s.ends_with(".tscn") && s.contains('…') && s.len() < long.len(), "{s}");
             assert!(p.layout_no_wrap(s, font.clone(), Color32::WHITE).size().x <= 80.5);

@@ -141,7 +141,7 @@ fn e2e_code_station_new_script() {
     let n0 = std::fs::read_dir(&proj).unwrap().count();
     let any_create = fresh(&h, &before).into_iter().find(|l| l.starts_with("Create") || l == "OK" || l == "Add");
     if let Some(l) = any_create { click(&mut h, &l); wait_frames(&mut h, 2); }
-    let found = walk(&proj).iter().any(|p| p.extension().is_some_and(|e| e == "gd" || e == "em" || e == "cs"));
+    let found = walk(&proj).iter().any(|p| p.extension().is_some_and(|e| e == "gd" || e == "em"));
     println!("script files after: {found}, entries {n0}");
     assert!(found, "no script file was created from the Code station; dialog labels were {:?}", fresh(&h, &before));
 }

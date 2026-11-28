@@ -123,6 +123,8 @@ pub trait Tab: AsAnyMut {
     fn after_save(&mut self, _cx: &mut TabCtx) {}
     fn reset(&mut self, _cx: &mut TabCtx) -> bool { false }
     fn revision(&self) -> Option<u64> { None }
+    fn unsaved_work(&self) -> bool { false }
+    fn save_work(&mut self) {}
     fn commands(&self) -> Vec<(String, String)> { vec![] }
     fn run_command(&mut self, _id: &str) {}
     fn assets(&self) -> Vec<library::Provided> { vec![] }
@@ -171,7 +173,7 @@ mod panel_check {
                     if stage == "sample" { let mut cx = super::TabCtx { gpu: &gpu, rs: &rs, shared: &mut shared, dt: 0.016 }; if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| tab.test_scenario(&mut cx))).is_err() { println!("{title}: sample content panicked, skipped"); continue; } }
                     let ctx = egui::Context::default(); crate::theme::PANEL_OVERFLOW.lock().unwrap_or_else(|e| e.into_inner()).clear();
                     for f in 0..6 { let input = egui::RawInput { screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(sw, sh))), time: Some(f as f64 * 0.016), ..Default::default() };
-                        let out = ctx.run_ui(input, |ui| { let mut cx = super::TabCtx { gpu: &gpu, rs: &rs, shared: &mut shared, dt: 0.016 }; tab.ui(ui, &mut cx); }); if f == 5 { for c in &out.shapes { if let egui::Shape::Text(t) = &c.shape { let over = t.visual_bounding_rect().max.x - c.clip_rect.max.x; if over > 1.0 { println!("CUT {sw} {title} [{stage}] x{:.0} y{:.0} {over:.0}px: {:?}", c.clip_rect.min.x, t.pos.y, t.galley.text().chars().take(40).collect::<String>()); } } } } }
+                        let out = crate::theme::run_headless(&ctx, input, |ui| { let mut cx = super::TabCtx { gpu: &gpu, rs: &rs, shared: &mut shared, dt: 0.016 }; tab.ui(ui, &mut cx); }); if f == 5 { for c in &out.shapes { if let egui::Shape::Text(t) = &c.shape { let over = t.visual_bounding_rect().max.x - c.clip_rect.max.x; if over > 1.0 { println!("CUT {sw} {title} [{stage}] x{:.0} y{:.0} {over:.0}px: {:?}", c.clip_rect.min.x, t.pos.y, t.galley.text().chars().take(40).collect::<String>()); } } } } }
                     let mut seen: Vec<(i32, i32)> = crate::theme::PANEL_OVERFLOW.lock().unwrap_or_else(|e| e.into_inner()).iter().map(|(x, o)| (*x as i32, *o as i32)).collect(); seen.sort(); seen.dedup();
                     for (x, o) in seen { println!("OVERFLOW {sw} engine {engine} {title} [{stage}] {} panel: {o}px too wide", if (x as f32) < sw / 2.0 { "left" } else { "right" }); }
                 } }

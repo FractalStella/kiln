@@ -48,7 +48,7 @@ fn dynf(app: u8, d: Dyn, pt: &Pt, r: f32, idx: usize, fade: f32) -> f32 {
 pub fn plan(app: u8, b: &Brush, w: f32, h: f32, scale: f32, look: &Look) -> [Vec<Dab>; 2] {
     let mut out: [Vec<Dab>; 2] = [vec![], vec![]];
     for st in 0..2u8 {
-        let pts = path(st, w, h); let mut rng = Rng(0x2545_F491 ^ (st as u32 + 1) * 0x9E37_79B9);
+        let pts = path(st, w, h); let mut rng = Rng(0x2545_F491 ^ (st as u32 + 1).wrapping_mul(0x9E37_79B9));
         let mut len = vec![0.0f32; pts.len()]; for i in 1..pts.len() { len[i] = len[i - 1] + ((pts[i].x - pts[i - 1].x).powi(2) + (pts[i].y - pts[i - 1].y).powi(2)).sqrt(); }
         let total = *len.last().unwrap_or(&1.0);
         let size = b.num(app, "size") * scale; let spacing_pct = match (app, b.pick(app, "gap_mode")) { (CSP, 0) => 4.0, (CSP, 1) => 10.0, (CSP, 2) => 25.0, _ => b.num(app, "spacing") };

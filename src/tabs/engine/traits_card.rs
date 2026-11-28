@@ -71,25 +71,49 @@ impl Engine {
     fn trait_row(&self, ui: &mut egui::Ui, item: &PropItem, salt: &str, want_classes: &mut Option<String>, pk: &Pk, acts: &mut Vec<Act>) {
         let mut out: Out = Out::None;
         let stacked: bool = matches!(item.t, 5 | 6 | 9 | 10 | 12) && item.s.contains('(');
+        let changed: bool = item.r;
+        let mut revert: bool = false;
         if stacked {
             ui.add_space(2.0);
-            ui.label(RichText::new(friendly(&item.n)).color(theme::BONE2).size(12.0));
+            ui.horizontal(|ui| {
+                ui.label(RichText::new(friendly(&item.n)).color(theme::BONE2).size(12.0));
+                if item.n == "scale" {
+                    let id: egui::Id = egui::Id::new("scale_link");
+                    let mut linked: bool = ui.data(|data| data.get_temp::<bool>(id)).unwrap_or(false);
+                    if ui.selectable_label(linked, RichText::new(if linked { "Linked" } else { "Link" }).size(11.0)).on_hover_text("Change all sizes together, keeping their ratio").clicked() {
+                        linked = !linked;
+                        ui.data_mut(|data| data.insert_temp(id, linked));
+                    }
+                }
+                if changed && theme::sbtn(ui, "↺").on_hover_text("Back to the default").clicked() {
+                    revert = true;
+                }
+            });
             out = prop_edit(ui, item, salt, &self.resclasses, want_classes, pk);
-            let changed: bool = !item.d.is_empty() && item.d != item.s && item.res.is_empty();
-            if changed && theme::sbtn(ui, "↺ default").on_hover_text("Back to the default").clicked() {
-                out = Out::Set(item.d.clone());
-            }
             ui.add_space(2.0);
         } else {
-        theme::row(ui, |ui| {
-            let label = ui.add_sized([(ui.available_width() * 0.28).clamp(64.0, 112.0), theme::ROW_H], egui::Label::new(RichText::new(friendly(&item.n)).color(theme::BONE2).size(12.0)).truncate().sense(egui::Sense::click()));
-            if item.t == 24 { label.context_menu(|ui| self.res_slot_menu(ui, item, acts)); }
-            out = prop_edit(ui, item, salt, &self.resclasses, want_classes, pk);
-            let changed: bool = !item.d.is_empty() && item.d != item.s && item.res.is_empty();
-            if changed && theme::sbtn(ui, "↺").on_hover_text("Back to the default").clicked() {
-                out = Out::Set(item.d.clone());
-            }
-        });
+            theme::row(ui, |ui| {
+                let label = ui.add_sized([(ui.available_width() * 0.28).clamp(64.0, 112.0), theme::ROW_H], egui::Label::new(RichText::new(friendly(&item.n)).color(theme::BONE2).size(12.0)).truncate().sense(egui::Sense::click()));
+                if item.t == 24 { label.context_menu(|ui| self.res_slot_menu(ui, item, acts)); }
+                if changed && theme::sbtn(ui, "↺").on_hover_text("Back to the default").clicked() {
+                    revert = true;
+                }
+                if item.t == 24 && item.res.starts_with("AudioStream") && item.rp.starts_with("res://") {
+                    if ui.small_button("▶").on_hover_text("Listen").clicked() {
+                        acts.push(Act::Call("audio_preview", json!([item.rp]), Rk::Toast));
+                    }
+                    if ui.small_button("■").on_hover_text("Stop").clicked() {
+                        acts.push(Act::Call("audio_preview", json!([""]), Rk::Quiet));
+                    }
+                }
+                if item.t == 24 && item.h != 34 {
+                    ui.menu_button("▾", |ui| self.res_slot_menu(ui, item, acts)).response.on_hover_text("New, load, edit, copy or clear this resource");
+                }
+                out = prop_edit(ui, item, salt, &self.resclasses, want_classes, pk);
+            });
+        }
+        if revert {
+            out = if item.d.is_empty() && item.t == 24 { Out::Clear } else { Out::Set(item.d.clone()) };
         }
         match out {
             Out::Set(text) => acts.push(Act::SetProp(item.n.clone(), text)),
@@ -102,6 +126,7 @@ impl Engine {
 
     pub(super) fn traits_body(&self, ui: &mut egui::Ui, acts: &mut Vec<Act>, filter: &str, salt: &str, want_classes: &mut Option<String>, pk: &Pk) {
         let filtering: bool = !filter.is_empty();
+        let fold: Option<bool> = ui.data_mut(|data| data.remove_temp::<bool>(egui::Id::new("props_fold_all")));
         let open_by_default = |name: &str| matches!(name.to_lowercase().as_str(), "transform" | "visibility" | "process" | "collision" | "motion" | "light" | "shadow" | "lens" | "mesh" | "text");
         let mut sections: Vec<(String, String, Vec<(String, Vec<&PropItem>)>)> = vec![];
         let mut cat: String = String::new();
@@ -161,7 +186,7 @@ impl Engine {
                             self.trait_row(ui, item, salt, want_classes, pk, acts);
                         }
                     } else {
-                        egui::CollapsingHeader::new(RichText::new(name).strong().color(theme::BONE)).id_salt(("prop_group", salt, head, name)).default_open(open_by_default(name)).open(if filtering { Some(true) } else { None }).show(ui, |ui| {
+                        egui::CollapsingHeader::new(RichText::new(name).strong().color(theme::BONE)).id_salt(("prop_group", salt, head, name)).default_open(open_by_default(name)).open(if filtering { Some(true) } else { fold }).show(ui, |ui| {
                             for item in rows {
                                 self.trait_row(ui, item, salt, want_classes, pk, acts);
                             }

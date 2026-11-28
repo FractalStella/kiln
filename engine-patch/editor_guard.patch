@@ -1,0 +1,99 @@
+diff --git a/scene/2d/skeleton_2d.cpp b/scene/2d/skeleton_2d.cpp
+index 57bf619..7a6cef3 100644
+--- a/scene/2d/skeleton_2d.cpp
++++ b/scene/2d/skeleton_2d.cpp
+@@ -206,7 +206,7 @@ void Bone2D::_notification(int p_what) {
+ 			}
+ 			RenderingServer::get_singleton()->canvas_item_clear(editor_gizmo_rid);
+ 
+-			if (!_editor_show_bone_gizmo) {
++			if (!_editor_show_bone_gizmo || !EditorSettings::get_singleton()) {
+ 				return;
+ 			}
+ 
+diff --git a/scene/3d/occluder_instance_3d.cpp b/scene/3d/occluder_instance_3d.cpp
+index f64748d..c0672eb 100644
+--- a/scene/3d/occluder_instance_3d.cpp
++++ b/scene/3d/occluder_instance_3d.cpp
+@@ -459,7 +459,7 @@ void OccluderInstance3D::set_occluder(const Ref<Occluder3D> &p_occluder) {
+ 
+ #ifdef TOOLS_ENABLED
+ 	// PolygonOccluder3D is edited via an editor plugin, this ensures the plugin is shown/hidden when necessary
+-	if (Engine::get_singleton()->is_editor_hint()) {
++	if (Engine::get_singleton()->is_editor_hint() && EditorNode::get_singleton()) {
+ 		callable_mp(EditorNode::get_singleton(), &EditorNode::edit_current).call_deferred();
+ 	}
+ #endif
+diff --git a/scene/animation/animation_mixer.cpp b/scene/animation/animation_mixer.cpp
+index 29655d4..a219fa7 100644
+--- a/scene/animation/animation_mixer.cpp
++++ b/scene/animation/animation_mixer.cpp
+@@ -2323,7 +2323,7 @@ Ref<AnimatedValuesBackup> AnimationMixer::apply_reset(bool p_user_initiated) {
+ 	ERR_FAIL_COND_V(reset_anim.is_null(), Ref<AnimatedValuesBackup>());
+ 
+ 	Ref<AnimatedValuesBackup> backup_current = make_backup();
+-	if (p_user_initiated) {
++	if (p_user_initiated && EditorUndoRedoManager::get_singleton()) {
+ 		EditorUndoRedoManager *ur = EditorUndoRedoManager::get_singleton();
+ 		ur->create_action(TTR("Animation Apply Reset"));
+ 		ur->add_do_method(this, "_reset");
+diff --git a/scene/gui/line_edit.cpp b/scene/gui/line_edit.cpp
+index b6209ab..c37aa67 100644
+--- a/scene/gui/line_edit.cpp
++++ b/scene/gui/line_edit.cpp
+@@ -1227,7 +1227,7 @@ void LineEdit::_notification(int p_what) {
+ 	switch (p_what) {
+ #ifdef TOOLS_ENABLED
+ 		case NOTIFICATION_ENTER_TREE: {
+-			if (Engine::get_singleton()->is_editor_hint() && !is_part_of_edited_scene()) {
++			if (Engine::get_singleton()->is_editor_hint() && EditorSettings::get_singleton() && !is_part_of_edited_scene()) {
+ 				set_caret_blink_enabled(EDITOR_GET("text_editor/appearance/caret/caret_blink"));
+ 				set_caret_blink_interval(EDITOR_GET("text_editor/appearance/caret/caret_blink_interval"));
+ 
+diff --git a/scene/property_utils.cpp b/scene/property_utils.cpp
+index 849be77..c3d30c7 100644
+--- a/scene/property_utils.cpp
++++ b/scene/property_utils.cpp
+@@ -245,7 +245,7 @@ Vector<SceneState::PackState> PropertyUtils::get_node_states_stack(const Node *p
+ 	{
+ 		const Node *owner = p_owner;
+ #ifdef TOOLS_ENABLED
+-		if (!p_owner && Engine::get_singleton()->is_editor_hint()) {
++		if (!p_owner && Engine::get_singleton()->is_editor_hint() && EditorNode::get_singleton()) {
+ 			owner = EditorNode::get_singleton()->get_edited_scene();
+ 		}
+ #endif
+diff --git a/scene/resources/packed_scene.cpp b/scene/resources/packed_scene.cpp
+index 49a7248..fec52e9 100644
+--- a/scene/resources/packed_scene.cpp
++++ b/scene/resources/packed_scene.cpp
+@@ -482,7 +482,7 @@ Node *SceneState::instantiate(GenEditState p_edit_state) const {
+ 						}
+ 
+ 						bool set_valid = true;
+-						if (ResourceLoader::is_creating_missing_resources_if_class_unavailable_enabled() && value.get_type() == Variant::OBJECT) {
++						if (ResourceLoader::is_creating_missing_resources_if_class_unavailable_enabled() && missing_node == nullptr && value.get_type() == Variant::OBJECT) {
+ 							Ref<MissingResource> mr = value;
+ 							if (mr.is_valid()) {
+ 								missing_resource_properties[snames[nprops[j].name]] = mr;
+diff --git a/scene/resources/shader.cpp b/scene/resources/shader.cpp
+index 2b8c130..d643df8 100644
+--- a/scene/resources/shader.cpp
++++ b/scene/resources/shader.cpp
+@@ -42,6 +42,7 @@
+ 
+ #ifdef TOOLS_ENABLED
+ #include "editor/doc/editor_help.h"
++#include "editor/editor_node.h"
+ 
+ #include "modules/modules_enabled.gen.h" // For regex.
+ #ifdef MODULE_REGEX_ENABLED
+@@ -206,7 +207,7 @@ void Shader::get_shader_uniform_list(List<PropertyInfo> *p_params, bool p_get_gr
+ 		}
+ 	}
+ #ifdef TOOLS_ENABLED
+-	if (generate_doc && class_doc.properties.size() > 0) {
++	if (generate_doc && class_doc.properties.size() > 0 && EditorNode::get_singleton()) {
+ 		EditorHelp::add_doc(class_doc);
+ 	}
+ #endif

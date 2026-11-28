@@ -44,6 +44,10 @@ pub fn fit_size(aspect: usize, avail_px: (f32, f32)) -> (u32, u32) {
 pub struct Game {
     pub dock: bool,
     pub popped: bool,
+    pub on_top: bool,
+    pub free_camera: bool,
+    pub camera_sent: bool,
+    pub select_kind: u8,
     pub maximized: bool,
     pub wm_seen: u32,
     pub focus_sent: Option<bool>,
@@ -80,7 +84,7 @@ pub struct Game {
 
 impl Default for Game {
     fn default() -> Self {
-        Game { dock: true, popped: false, maximized: false, wm_seen: 0, focus_sent: None, mouse_inside: false, rts: None, cursor_tex: None, aspect: FIT_PROJECT, speed: 2, speed_sent: 2, mode: 0, tex: None, frame: (0, 0), want: (0, 0), native: (0, 0), host_used: false, native_at: Instant::now(), want_since: Instant::now(), blank_since: None, sent: (0, 0), dual_sent: false, buttons: 0, last_pos: None, focused_once: false, drag: false, acc: (0.0, 0.0), down: vec![], mods_sent: 0, pane_seen: false, pane_vp: None, cursor_mode: 0, xbase: None, xundo: vec![] }
+        Game { dock: true, popped: false, on_top: false, free_camera: false, camera_sent: false, select_kind: 0, maximized: false, wm_seen: 0, focus_sent: None, mouse_inside: false, rts: None, cursor_tex: None, aspect: FIT_PROJECT, speed: 2, speed_sent: 2, mode: 0, tex: None, frame: (0, 0), want: (0, 0), native: (0, 0), host_used: false, native_at: Instant::now(), want_since: Instant::now(), blank_since: None, sent: (0, 0), dual_sent: false, buttons: 0, last_pos: None, focused_once: false, drag: false, acc: (0.0, 0.0), down: vec![], mods_sent: 0, pane_seen: false, pane_vp: None, cursor_mode: 0, xbase: None, xundo: vec![] }
     }
 }
 
@@ -104,7 +108,8 @@ impl Engine {
             return;
         }
         let id: egui::ViewportId = egui::ViewportId::from_hash_of("kiln_game_window");
-        let builder: egui::ViewportBuilder = egui::ViewportBuilder::default().with_title("Kiln game").with_inner_size([960.0, 560.0]);
+        let level: egui::WindowLevel = if self.xf.x.game.on_top { egui::WindowLevel::AlwaysOnTop } else { egui::WindowLevel::Normal };
+        let builder: egui::ViewportBuilder = egui::ViewportBuilder::default().with_title("Kiln game").with_inner_size([960.0, 560.0]).with_window_level(level);
         ctx.show_viewport_immediate(id, builder, |ctx, _class| {
             egui::CentralPanel::default().show(ctx, |ui| self.game_pane_ui(ui, acts));
             if ctx.input(|input| input.viewport().close_requested()) {
@@ -128,6 +133,28 @@ impl Engine {
                 }
             }
             ui.separator();
+            if self.game_host.is_some() {
+                if ui.selectable_label(self.xf.x.game.free_camera, "Free camera").on_hover_text("Fly a separate camera in the running game without moving the game's own: middle drag, wheel, and right mouse with W A S D in 3D").clicked() {
+                    self.xf.x.game.free_camera = !self.xf.x.game.free_camera;
+                }
+                if self.xf.x.game.free_camera && ui.button("Reset camera").clicked() {
+                    if let Some(d) = &self.dbg {
+                        d.send("scene:runtime_node_select_reset_camera_2d", vec![]);
+                        d.send("scene:runtime_node_select_reset_camera_3d", vec![]);
+                    }
+                }
+                if self.xf.x.game.mode >= 1 {
+                    let names: [&str; 3] = ["Pick: match the scene", "Pick 2D", "Pick 3D"];
+                    egui::ComboBox::from_id_salt("game_pick_kind").selected_text(names[(self.xf.x.game.select_kind as usize).min(2)]).show_ui(ui, |ui| {
+                        for (index, name) in names.iter().enumerate() {
+                            if ui.selectable_value(&mut self.xf.x.game.select_kind, index as u8, *name).clicked() {
+                                self.xf.x.game.rts = None;
+                            }
+                        }
+                    });
+                }
+                ui.separator();
+            }
             egui::ComboBox::from_id_salt("game_speed").selected_text(format!("Speed {}", SPEEDS[self.xf.x.game.speed.min(SPEEDS.len() - 1)].0)).show_ui(ui, |ui| {
                 for (index, entry) in SPEEDS.iter().enumerate() {
                     ui.selectable_value(&mut self.xf.x.game.speed, index, entry.0);
@@ -145,6 +172,9 @@ impl Engine {
             if ui.selectable_value(&mut self.xf.x.game.maximized, true, "Maximise").on_hover_text("Give the game the whole window. Restore leaves, and so does Shift+Space while the game does not have the keyboard").clicked() {
                 self.xf.x.game.focused_once = false;
             }
+            if self.xf.x.game.popped {
+                ui.checkbox(&mut self.xf.x.game.on_top, "Always on top");
+            }
             if ui.selectable_label(self.xf.x.game.popped, "Pop out").on_hover_text("Show the game in its own window").clicked() {
                 self.xf.x.game.popped = !self.xf.x.game.popped;
                 self.xf.x.game.focused_once = false;
@@ -157,8 +187,28 @@ impl Engine {
         });
     }
 
+    fn sync_free_camera(&mut self) {
+        let connected: bool = self.game_host.is_some() && self.dbg.as_ref().is_some_and(|d| d.is_connected());
+        if !connected {
+            self.xf.x.game.camera_sent = false;
+            return;
+        }
+        if self.xf.x.game.camera_sent == self.xf.x.game.free_camera {
+            return;
+        }
+        self.xf.x.game.camera_sent = self.xf.x.game.free_camera;
+        let on: bool = self.xf.x.game.free_camera;
+        if let Some(d) = &self.dbg {
+            if on && self.xf.x.game.rts.is_none() {
+                d.send("scene:runtime_node_select_setup", vec![super::dbg::Var::Dict(vec![(super::dbg::Var::Str("debugger/max_node_selection".into()), super::dbg::Var::Int(1))])]);
+            }
+            d.send("scene:override_cameras", vec![super::dbg::Var::Bool(on), super::dbg::Var::Bool(false)]);
+        }
+    }
+
     pub(super) fn game_pane_ui(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
         self.game_toolbar(ui, acts);
+        self.sync_free_camera();
         let ctx: egui::Context = ui.ctx().clone();
         let ppp: f32 = ctx.pixels_per_point();
         let avail: Rect = ui.available_rect_before_wrap();
@@ -661,7 +711,7 @@ impl Engine {
     pub(super) fn sync_runtime_select(&mut self, on: bool) {
         let Some(d) = &self.dbg else { return };
         if !d.is_connected() { return; }
-        let kind: u8 = if self.scene.as_ref().is_some_and(|s| s.is3d) { 2 } else { 1 };
+        let kind: u8 = match self.xf.x.game.select_kind { 1 => 1, 2 => 2, _ => if self.scene.as_ref().is_some_and(|s| s.is3d) { 2 } else { 1 } };
         let want: Option<(u8, u8)> = if on { Some((1, kind)) } else { Some((0, 0)) };
         if self.xf.x.game.rts == want { return; }
         let first: bool = self.xf.x.game.rts.is_none();

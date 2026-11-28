@@ -1,6 +1,6 @@
 use super::*;
 
-pub(super) fn list() -> Vec<(String, String)> {
+pub(super) fn list(settings: &super::settings::Settings) -> Vec<(String, String)> {
     let entries: [(&str, &str); 27] = [
         ("Stage: add a node", "add_part"),
         ("Stage: new scene", "new_scene"),
@@ -30,7 +30,30 @@ pub(super) fn list() -> Vec<(String, String)> {
         ("Stage: add a script to the selected node", "script_part"),
         ("Stage: show the profiler", "profiler"),
     ];
-    entries.iter().map(|(label, id)| (label.to_string(), id.to_string())).collect()
+    let mut out: Vec<(String, String)> = entries.iter().map(|(label, id)| (label.to_string(), id.to_string())).collect();
+    out.extend(super::keymap::COMMANDS.iter().map(|(id, label, _)| (format!("{label}   {}", super::keymap::binding(settings, id)), format!("key:{id}"))));
+    let more: [(&str, &str); 18] = [
+        ("Panel: Library", "panel:library"),
+        ("Asset library", "assets"),
+        ("Panel: Output", "panel:output"),
+        ("Panel: Problems", "panel:problems"),
+        ("Panel: Debugger", "panel:debug"),
+        ("Panel: Animation", "panel:anim"),
+        ("Panel: Tiles", "panel:tiles"),
+        ("Panel: Frames", "panel:frames"),
+        ("Panel: Audio mixer", "panel:audio"),
+        ("Panel: Version control", "panel:git"),
+        ("Panel: Profiler", "profiler"),
+        ("View: one view", "views:1"),
+        ("View: cinematic preview", "views:cinematic"),
+        ("View: camera preview", "views:preview"),
+        ("View: smart snap (2D)", "views:smart"),
+        ("View: surface snap (3D)", "views:surface"),
+        ("Arrange: transform the selection", "views:transform"),
+        ("Arrange: snap settings", "views:snap"),
+    ];
+    out.extend(more.iter().map(|(label, id)| (label.to_string(), id.to_string())));
+    out
 }
 
 fn station_named(name: &str) -> forge::Station {
@@ -57,7 +80,7 @@ impl Engine {
         if let Some(g) = &mut self.game_host { g.gpause(false); self.xf.x.step_until = Some(Instant::now() + Duration::from_millis(20)); } else { self.call("step", Value::Null, Rk::Quiet); }
     }
 
-    pub(super) fn run_commands(&mut self) {
+    pub(super) fn run_commands(&mut self, acts: &mut Vec<Act>) {
         let commands: Vec<String> = std::mem::take(&mut self.xf.cmds);
         for id in commands {
             let is3d: bool = self.scene.as_ref().is_some_and(|scene| scene.is3d);
@@ -100,7 +123,21 @@ impl Engine {
                 "help" => self.xf.x.help_open = true,
                 "poly" => { self.xf.x.poly.on = !self.xf.x.poly.on; self.xf.x.poly.for_sel.clear(); }
                 "pseudoloc" => self.xf.x.pseudoloc = !self.xf.x.pseudoloc,
+                "assets" => self.xf.x.assets.open = true,
+                "views:1" => { self.xf.nav.quad = false; self.xf.nav.two = false; self.xf.nav.quad_view = 0; self.sent_size = (0, 0); }
+                "views:cinematic" => self.xf.nav.cinematic = !self.xf.nav.cinematic,
+                "views:preview" => self.xf.nav.preview = !self.xf.nav.preview,
+                "views:smart" => self.xf.x.arrange.smart = !self.xf.x.arrange.smart,
+                "views:surface" => self.xf.x.arrange.surface = !self.xf.x.arrange.surface,
+                "views:transform" => self.xf.x.arrange.transform = Some([0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0]),
+                "views:snap" => self.xf.x.arrange.snap_open = true,
                 other => {
+                    if let Some(command) = other.strip_prefix("key:") { self.engine_command(command, acts); }
+                    if let Some(panel) = other.strip_prefix("panel:") {
+                        self.xf.station = forge::Station::Stage;
+                        self.show_bottom = true;
+                        self.bottom = match panel { "output" => Bottom::Output, "problems" => Bottom::Problems, "debug" => Bottom::Debug, "anim" => Bottom::Anim, "tiles" => Bottom::Tiles, "frames" => Bottom::Frames, "audio" => Bottom::Audio, "git" => Bottom::Git, _ => Bottom::Library };
+                    }
                     if let Some(name) = other.strip_prefix("go:") {
                         self.xf.station = station_named(name);
                     }

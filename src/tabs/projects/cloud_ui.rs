@@ -132,14 +132,14 @@ mod tests {
         let first: Repo = projects.cloud[0].clone();
         for with_header in [true, false] {
             projects.sel_cloud = Some(first.full.clone());
-            for _ in 0..2 { let _ = context.run_ui(egui::RawInput::default(), |ui| { assert!(projects.cloud_section(ui, with_header).is_none()); projects.cloud_detail(ui, &first); }); }
+            for _ in 0..2 { let _ = crate::theme::run_headless(&context, egui::RawInput::default(), |ui| { assert!(projects.cloud_section(ui, with_header).is_none()); projects.cloud_detail(ui, &first); }); }
         }
         projects.cfg.token.clear();
-        for with_header in [true, false] { let _ = context.run_ui(egui::RawInput::default(), |ui| { assert!(projects.cloud_section(ui, with_header).is_none()); }); }
+        for with_header in [true, false] { let _ = crate::theme::run_headless(&context, egui::RawInput::default(), |ui| { assert!(projects.cloud_section(ui, with_header).is_none()); }); }
         projects.cfg.token = "token".into(); projects.repos = None;
-        for with_header in [true, false] { let _ = context.run_ui(egui::RawInput::default(), |ui| { assert!(projects.cloud_section(ui, with_header).is_none()); }); }
+        for with_header in [true, false] { let _ = crate::theme::run_headless(&context, egui::RawInput::default(), |ui| { assert!(projects.cloud_section(ui, with_header).is_none()); }); }
         projects.repos = Some(Err("GitHub rejected the token".into()));
-        for with_header in [true, false] { let _ = context.run_ui(egui::RawInput::default(), |ui| { assert!(projects.cloud_section(ui, with_header).is_none()); }); }
+        for with_header in [true, false] { let _ = crate::theme::run_headless(&context, egui::RawInput::default(), |ui| { assert!(projects.cloud_section(ui, with_header).is_none()); }); }
         let _ = std::fs::remove_dir_all(&folder);
     }
 
@@ -151,9 +151,9 @@ mod tests {
         projects.search = "nothing-like-this".into();
         assert!(projects.cloud_matches().is_empty());
         let context: egui::Context = egui::Context::default();
-        let _ = context.run_ui(egui::RawInput::default(), |ui| { assert!(projects.cloud_section(ui, false).is_none()); });
+        let _ = crate::theme::run_headless(&context, egui::RawInput::default(), |ui| { assert!(projects.cloud_section(ui, false).is_none()); });
         projects.search.clear(); projects.repos = Some(Ok(vec![])); projects.update_cloud();
-        let _ = context.run_ui(egui::RawInput::default(), |ui| { assert!(projects.cloud_section(ui, false).is_none()); });
+        let _ = crate::theme::run_headless(&context, egui::RawInput::default(), |ui| { assert!(projects.cloud_section(ui, false).is_none()); });
         let _ = std::fs::remove_dir_all(&folder);
     }
 
@@ -184,7 +184,7 @@ mod tests {
         let mut projects: Projects = signed_in_projects(&folder);
         let hidden: Repo = sample_repo("Me/.github", false);
         let context: egui::Context = egui::Context::default();
-        let _ = context.run_ui(egui::RawInput::default(), |ui| { projects.cloud_detail(ui, &hidden); });
+        let _ = crate::theme::run_headless(&context, egui::RawInput::default(), |ui| { projects.cloud_detail(ui, &hidden); });
         assert!(projects.job.is_none());
         let _ = std::fs::remove_dir_all(&folder);
     }

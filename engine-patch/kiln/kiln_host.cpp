@@ -21,6 +21,7 @@
 #include "scene/main/viewport.h"
 #include "scene/main/window.h"
 #include "scene/resources/image_texture.h"
+#include "servers/audio/audio_server.h"
 
 #include <set>
 #include <atomic>
@@ -249,6 +250,16 @@ static void handle_commands(std::string &p_buf, bool &r_quit) {
 		} else if (sscanf(line.c_str(), "gfps %d", &kc) == 1) {
 			g_game_step = 1000000 / CLAMP(kc, 15, 360);
 			DisplayServerKiln::kiln_refresh = (float)CLAMP(kc, 15, 360);
+		} else if (line == "gaudio") {
+			AudioServer *audio = AudioServer::get_singleton();
+			if (audio) {
+				String report;
+				for (int i = 0; i < audio->get_bus_count(); i++) {
+					report += audio->get_bus_name(i).replace("|", " ").replace("=", " ") + "=" + rtos(audio->get_bus_peak_volume_left_db(i, 0)) + "," + rtos(audio->get_bus_peak_volume_right_db(i, 0)) + "|";
+				}
+				fprintf(stdout, "\x01KILN AUDIO %s\n", report.utf8().get_data());
+				fflush(stdout);
+			}
 		} else if (float scale = 0; sscanf(line.c_str(), "gscale %f", &scale) == 1) {
 			Engine::get_singleton()->set_time_scale(CLAMP(scale, 0.05f, 8.0f));
 		} else if (line == "gpause 1" || line == "gpause 0") {

@@ -252,7 +252,7 @@ fn ctrl_shift_z_is_redo_only_and_a_shortcut_is_taken_once() {
     let mut seen = (false, false, false);
     let mut raw = egui::RawInput::default();
     raw.events = vec![Event::Key { key: Key::Z, physical_key: Some(Key::Z), pressed: true, repeat: false, modifiers: Modifiers::COMMAND | Modifiers::SHIFT }];
-    let _ = ctx.run_ui(raw, |ui| { let c = ui.ctx().clone(); seen.0 = take_key(&c, Modifiers::COMMAND, Key::Z); seen.1 = take_key(&c, Modifiers::COMMAND | Modifiers::SHIFT, Key::Z); seen.2 = take_key(&c, Modifiers::COMMAND | Modifiers::SHIFT, Key::Z); });
+    let _ = crate::theme::run_headless(&ctx, raw, |ui| { let c = ui.ctx().clone(); seen.0 = take_key(&c, Modifiers::COMMAND, Key::Z); seen.1 = take_key(&c, Modifiers::COMMAND | Modifiers::SHIFT, Key::Z); seen.2 = take_key(&c, Modifiers::COMMAND | Modifiers::SHIFT, Key::Z); });
     assert_eq!(seen, (false, true, false), "Ctrl+Shift+Z must be redo only, and a shortcut is taken once");
 }
 

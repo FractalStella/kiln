@@ -50,7 +50,8 @@ pub(super) struct PluginUi { pub new_id: String, pub new_name: String, pub msg: 
 
 pub(super) fn ui(ui: &mut egui::Ui, st: &mut PluginUi, proj: &Path) -> bool {
     let mut changed = false;
-    ui.add_space(8.0); theme::section(ui, "Your plugins");
+    ui.add_space(8.0);
+    crate::forge_ui::slab(ui, "Your plugins", "Folders in addons/ that Kiln can switch on and off", "setup", |ui| {
     crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "A plugin is a folder in addons/ with a kiln_plugin.json and a script. Switch it on to register its autoload; switched-off plugins stay out of exports. Plugins can add event commands with KilnEvents.register_command.");
     for p in scan(proj) {
         crate::forge_ui::card(ui, "plug", if p.enabled { theme::MOSS } else { theme::BONE3 }, p.enabled, |ui| {
@@ -69,6 +70,7 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut PluginUi, proj: &Path) -> bool {
         if crate::forge_ui::tip(ui.button("+ New plugin"), "Make a plugin", "Creates addons/<id>/ with a manifest and a starter script that adds an event command. Switch it on when you are ready.").clicked() { st.msg = match scaffold(proj, st.new_id.trim(), &st.new_name) { Ok(_) => { let m = format!("Created addons/{}: edit its script, then switch it on", st.new_id.trim()); st.new_id.clear(); st.new_name.clear(); changed = true; m } Err(e) => e }; }
     });
     if !st.msg.is_empty() { ui.label(RichText::new(&st.msg).size(11.5).color(theme::BONE2)); }
+    });
     changed
 }
 

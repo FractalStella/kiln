@@ -12,7 +12,7 @@ pub(super) enum Tk { SaveAs, Dup(String), Rename(String), SaveBranch(String), Sa
 #[derive(Clone)]
 pub(super) enum Ck { Delete(String), Close, Reload }
 #[derive(Clone)]
-pub(super) enum Pk { Merge(String), LoadRes { path: String, sub: Vec<String>, prop: String }, EditRes, Quick, ChangeType(String) }
+pub(super) enum Pk { NewResFile, Merge(String), LoadRes { path: String, sub: Vec<String>, prop: String }, EditRes, Quick, ChangeType(String) }
 
 #[derive(Clone)]
 pub(super) enum Cmd {
@@ -22,7 +22,7 @@ pub(super) enum Cmd {
     Reload,
     Reopen,
     Open(String),
-    Quick(bool),
+    Quick(u8),
     EditRes(String),
     CloseRes,
     SaveRes,
@@ -39,6 +39,7 @@ pub(super) struct Ops {
     closed: Vec<String>,
     last: String,
     res_edit: Option<String>,
+    kept_tabs: Option<String>,
 }
 
 impl Ops {
@@ -66,7 +67,7 @@ fn fuzzy(q: &str, item: &str) -> Option<i32> {
     Some(score + (hay.len() as i32) / 8)
 }
 
-fn project_files(root: &Path, exts: &[&str]) -> Vec<String> {
+pub(super) fn project_files(root: &Path, exts: &[&str]) -> Vec<String> {
     fn walk(d: &Path, root: &Path, exts: &[&str], out: &mut Vec<String>) {
         for e in std::fs::read_dir(d).into_iter().flatten().flatten() {
             let p = e.path();
@@ -77,7 +78,7 @@ fn project_files(root: &Path, exts: &[&str]) -> Vec<String> {
     let mut v = vec![]; walk(root, root, exts, &mut v); v.sort(); v
 }
 
-fn project_groups(root: &Path) -> Vec<String> {
+pub(super) fn project_groups(root: &Path) -> Vec<String> {
     let mut found: std::collections::BTreeSet<String> = Default::default();
     for scene in project_files(root, &["tscn"]) {
         let text = std::fs::read_to_string(root.join(scene.trim_start_matches("res://"))).unwrap_or_default();
@@ -118,10 +119,11 @@ impl Engine {
                 while let Some(p) = self.xf.x.ops.closed.pop() { if p != current && disk_path(&proj, &p).is_file() { self.open_scene(p); break; } }
             }
             Cmd::Open(p) => self.open_scene(p),
-            Cmd::Quick(scripts_only) => {
+            Cmd::Quick(which) => {
                 let proj = self.project().unwrap_or_default();
-                let items = if scripts_only { project_files(&proj, &["gd", "kn"]) } else { project_files(&proj, &["tscn", "scn", "gd", "kn", "tres"]) };
-                self.xf.x.ops.ask = Some(Ask::Pick { title: if scripts_only { "Quick open script".into() } else { "Quick open".into() }, items, q: String::new(), kind: Pk::Quick });
+                let kinds: &[&str] = match which { 1 => &["gd", "kn"], 2 => &["tscn", "scn", "gd", "kn", "tres", "res", "gdshader", "png", "jpg", "jpeg", "webp", "svg", "wav", "ogg", "mp3", "glb", "gltf", "json", "md", "txt", "cfg", "ttf", "otf"], _ => &["tscn", "scn", "gd", "kn", "tres"] };
+                let title: &str = match which { 1 => "Quick open script", 2 => "Quick open any file", _ => "Quick open" };
+                self.xf.x.ops.ask = Some(Ask::Pick { title: title.into(), items: project_files(&proj, kinds), q: String::new(), kind: Pk::Quick });
             }
             Cmd::EditRes(p) => {
                 self.call("res_edit", json!([p.clone()]), Rk::Quiet);
@@ -142,7 +144,7 @@ impl Engine {
     }
 
     pub(super) fn reload_scene(&mut self) {
-        if let Some(p) = self.scene.as_ref().map(|s| s.path.clone()) { self.call("open", json!([p.clone()]), Rk::Open(p)); }
+        if let Some(p) = self.scene.as_ref().map(|s| s.path.clone()) { self.call("open", json!([p.clone(), "fresh"]), Rk::Open(p)); }
     }
 
     fn ops_track(&mut self) {
@@ -152,7 +154,10 @@ impl Engine {
         if o.proj != proj {
             o.proj = proj.clone(); o.closed.clear(); o.last.clear();
             o.recent = std::fs::read_to_string(recent_file(&proj)).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
+            o.kept_tabs = None;
         }
+        self.keep_scene_tabs(&proj);
+        let o = &mut self.xf.x.ops;
         if cur == o.last { return; }
         if !o.last.is_empty() { let l = o.last.clone(); o.closed.retain(|c| *c != l); o.closed.push(l); }
         if !cur.is_empty() {
@@ -163,18 +168,38 @@ impl Engine {
         o.last = cur;
     }
 
+    fn keep_scene_tabs(&mut self, project: &Path) {
+        let file: PathBuf = project.join(".kiln").join("open_scenes.txt");
+        let Some(kept) = self.xf.x.ops.kept_tabs.clone() else {
+            let stored: String = std::fs::read_to_string(&file).unwrap_or_default();
+            if self.xf.x.ep.prefs.restore_scenes {
+                for scene in stored.lines().filter(|line| project.join(line.trim_start_matches("res://")).is_file()) {
+                    if !self.xf.tabs.iter().any(|tab| tab == scene) {
+                        self.xf.tabs.push(scene.to_string());
+                    }
+                }
+            }
+            self.xf.x.ops.kept_tabs = Some(stored);
+            return;
+        };
+        let now: String = self.xf.tabs.join("\n");
+        if now != kept && !now.is_empty() {
+            if let Some(folder) = file.parent() {
+                let _ = std::fs::create_dir_all(folder);
+            }
+            let _ = std::fs::write(&file, &now);
+            self.xf.x.ops.kept_tabs = Some(now);
+        }
+    }
+
     pub(super) fn ops_frame(&mut self, ctx: &egui::Context, acts: &mut Vec<Act>) {
         self.ops_track();
         let Some(proj) = self.project() else { return };
         if !self.playing {
-            let (quick, quick_script, cut) = ctx.input(|i| (i.key_pressed(Key::O) && i.modifiers.command && i.modifiers.shift, i.key_pressed(Key::O) && i.modifiers.alt && !i.modifiers.command, i.events.iter().any(|e| matches!(e, egui::Event::Cut))));
-            if quick { self.ops_cmd(Cmd::Quick(false)); }
-            if quick_script { self.ops_cmd(Cmd::Quick(true)); }
-            if cut && self.center == 0 && self.scene.is_some() && ctx.memory(|m| m.focused().is_none()) && !self.sel.is_empty() && self.sel != "." && !self.sel.starts_with("@res:") { let p = self.sel.clone(); self.ops_cmd(Cmd::Cut(p)); }
         }
         if self.xf.x.ops.res_edit.is_some() && !self.sel.starts_with("@res:") { self.xf.x.ops.res_edit = None; }
         if let Some(p) = self.xf.x.ops.res_edit.clone() {
-            egui::Window::new(format!("Editing {}", p.rsplit('/').next().unwrap_or(&p))).id(egui::Id::new("ops_res_edit")).anchor(egui::Align2::RIGHT_TOP, [-12.0, 48.0]).collapsible(false).resizable(false).show(ctx, |ui| {
+            egui::Window::new(format!("Editing {}", p.rsplit('/').next().unwrap_or(&p))).id(egui::Id::new("ops_res_edit")).anchor(egui::Align2::RIGHT_TOP, [-12.0, 48.0]).collapsible(false).resizable(false).show(ctx, |ui| { theme::dialog_look(ui);
                 ui.label(egui::RichText::new(&p).color(theme::BONE3).size(11.0));
                 ui.horizontal(|ui| { if theme::primary_button(ui, "", "Save resource", "").clicked() { acts.push(Act::Ops(Cmd::SaveRes)); } if ui.button("Close resource").clicked() { acts.push(Act::Ops(Cmd::CloseRes)); } });
             });
@@ -184,7 +209,7 @@ impl Engine {
         let mut done: bool = false; let mut keep: bool = true;
         match &mut ask {
             Ask::Text { title, text, kind } => {
-                egui::Window::new(title.clone()).collapsible(false).anchor(anchor, [0.0, 0.0]).show(ctx, |ui| {
+                egui::Window::new(title.clone()).collapsible(false).anchor(anchor, [0.0, 0.0]).show(ctx, |ui| { theme::dialog_look(ui);
                     let r = ui.add(egui::TextEdit::singleline(text).desired_width(340.0));
                     if !r.has_focus() && !r.lost_focus() { r.request_focus(); }
                     let enter = r.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
@@ -194,14 +219,14 @@ impl Engine {
                 });
             }
             Ask::Confirm { msg, .. } => {
-                egui::Window::new("Are you sure?").collapsible(false).anchor(anchor, [0.0, 0.0]).show(ctx, |ui| {
+                egui::Window::new("Are you sure?").collapsible(false).anchor(anchor, [0.0, 0.0]).show(ctx, |ui| { theme::dialog_look(ui);
                     ui.label(msg.as_str());
                     ui.horizontal(|ui| { if theme::primary_button(ui, "", "Yes", "Enter").clicked() || theme::enter_ctx(ctx) { done = true; } if ui.button("Cancel").clicked() || theme::esc_pressed(ctx) { keep = false; } });
                 });
             }
             Ask::Pick { title, items, q, kind } => {
                 let mut chosen: Option<String> = None;
-                egui::Window::new(title.clone()).collapsible(false).anchor(egui::Align2::CENTER_TOP, [0.0, 90.0]).default_width(480.0).show(ctx, |ui| {
+                egui::Window::new(title.clone()).collapsible(false).anchor(egui::Align2::CENTER_TOP, [0.0, 90.0]).default_width(480.0).show(ctx, |ui| { theme::dialog_look(ui);
                     let r = ui.add(egui::TextEdit::singleline(q).hint_text("Type to filter").desired_width(f32::INFINITY));
                     if !r.has_focus() { r.request_focus(); }
                     let mut hits: Vec<(i32, &String)> = items.iter().filter_map(|i| fuzzy(q, i).map(|s| (s, i))).collect();
@@ -230,6 +255,7 @@ impl Engine {
         match kind {
             Pk::Quick => if item.ends_with(".tscn") || item.ends_with(".scn") { self.open_scene(item); } else if item.ends_with(".tres") { self.ops_cmd(Cmd::EditRes(item)); } else { acts.push(Act::OpenFile(disk_path(proj, &item))); },
             Pk::EditRes => self.ops_cmd(Cmd::EditRes(item)),
+            Pk::NewResFile => self.call("new_res_file", json!([item]), Rk::NewResFile),
             Pk::Merge(parent) => self.call("merge", json!([parent, item]), Rk::Mut),
             Pk::LoadRes { path, sub, prop } => self.call("set", json!([path, sub, prop, item]), Rk::Mut),
             Pk::ChangeType(path) => self.call("change_type", json!([path, item]), Rk::Mut),
@@ -298,8 +324,8 @@ impl Engine {
             for r in &recent { if ui.button(proj_name(r)).clicked() { acts.push(Act::Ops(Cmd::Open(r.clone()))); ui.close(); } }
         });
         ui.separator();
-        run(ui, acts, "Quick open…  Ctrl+Shift+O", true, Cmd::Quick(false));
-        run(ui, acts, "Quick open script…  Alt+O", true, Cmd::Quick(true));
+        run(ui, acts, "Quick open…  Ctrl+Shift+O", true, Cmd::Quick(0));
+        run(ui, acts, "Quick open script…  Ctrl+Alt+O", true, Cmd::Quick(1));
         let proj = self.project().unwrap_or_default();
         if ui.button("Edit resource file…").clicked() { acts.push(Act::Ops(Cmd::Ask(Ask::Pick { title: "Edit resource".into(), items: project_files(&proj, &["tres", "res"]), q: String::new(), kind: Pk::EditRes }))); ui.close(); }
         ui.separator();
@@ -331,6 +357,8 @@ impl Engine {
             if !root && n["i"].as_bool() == Some(true) {
                 let mut editable: bool = n["e"].as_bool() == Some(true);
                 if ui.checkbox(&mut editable, "Editable children").clicked() { acts.push(Act::Call("editable", json!([path, editable]), Rk::Mut)); ui.close(); }
+                let mut held: bool = n["ph"].as_bool() == Some(true);
+                if ui.checkbox(&mut held, "Load as placeholder").on_hover_text("The game loads this one only when a script asks for it").clicked() { acts.push(Act::Call("placeholder", json!([path, held]), Rk::Mut)); ui.close(); }
                 if ui.button("Make local").on_hover_text("Turn this instance into ordinary nodes of this scene").clicked() { acts.push(Act::Call("make_local", json!([path]), Rk::Mut)); ui.close(); }
             }
             let mut unique: bool = n["u"].as_bool() == Some(true);
@@ -370,6 +398,15 @@ impl Engine {
         let proj = self.project().unwrap_or_default();
         let at = |sel: &str, sub: &[String], prop: &str| json!([sel, sub, prop]);
         let has: bool = !item.res.is_empty();
+        let base: String = item.hs.split(',').next().unwrap_or("").to_string();
+        if item.h == 17 && !base.is_empty() {
+            ui.menu_button("New", |ui| match self.resclasses.get(&base) {
+                Some(list) => { egui::ScrollArea::vertical().max_height(260.0).show(ui, |ui| { for class in list { if ui.button(class).clicked() { acts.push(Act::Call("newres", json!([self.sel.clone(), self.sub.clone(), item.n.clone(), class]), Rk::Mut)); ui.close(); } } }); }
+                None => { ui.label("Loading…"); acts.push(Act::Call("resclasses", json!([base.clone()]), Rk::ResClasses(base.clone()))); }
+            });
+        }
+        if ui.button("Quick load…").on_hover_text("Search the files that fit this slot").clicked() { let fits: Vec<&str> = super::panels::class_exts(&item.hs); let wanted: &[&str] = if fits.is_empty() { &ASSET_EXT } else { &fits }; acts.push(Act::Ops(Cmd::Ask(Ask::Pick { title: "Quick load".into(), items: project_files(&proj, wanted), q: String::new(), kind: Pk::LoadRes { path: self.sel.clone(), sub: self.sub.clone(), prop: item.n.clone() } }))); ui.close(); }
+        if has && ui.button("Edit").on_hover_text("Open this resource in the inspector").clicked() { acts.push(Act::PushSub(item.n.clone())); ui.close(); }
         if has && ui.button("Copy").clicked() { acts.push(Act::Call("res_copy", at(&self.sel, &self.sub, &item.n), Rk::Quiet)); ui.close(); }
         if ui.button("Paste").clicked() { acts.push(Act::Call("res_paste", at(&self.sel, &self.sub, &item.n), Rk::Mut)); ui.close(); }
         if has && ui.button("Make unique").on_hover_text("Give this slot its own copy of the resource").clicked() { acts.push(Act::Call("res_unique", at(&self.sel, &self.sub, &item.n), Rk::Mut)); ui.close(); }

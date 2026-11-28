@@ -64,7 +64,7 @@ mod tests {
         if let Some(modifiers) = held {
             raw.events.insert(0, Event::ModifiersChanged(modifiers));
         }
-        let _ = ctx.run_ui(raw, |ui| {
+        let _ = crate::theme::run_headless(&ctx, raw, |ui| {
             let response: egui::Response = ui.allocate_response(vec2(800.0, 600.0), egui::Sense::click_and_drag());
             engine.view_keys(ui.ctx(), &response, true);
         });

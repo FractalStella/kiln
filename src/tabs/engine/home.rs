@@ -25,7 +25,7 @@ pub(super) fn started_marker(project: &Path, name: &str) -> PathBuf {
 fn script_files(files: &[(PathBuf, usize, bool)]) -> Vec<(std::time::SystemTime, PathBuf)> {
     let mut found: Vec<(std::time::SystemTime, PathBuf)> = files
         .iter()
-        .filter(|(path, _, is_dir)| !*is_dir && matches!(path.extension().and_then(|e| e.to_str()), Some("gd" | "kn" | "cs")) && !path.components().any(|part| part.as_os_str() == "addons"))
+        .filter(|(path, _, is_dir)| !*is_dir && matches!(path.extension().and_then(|e| e.to_str()), Some("gd" | "kn")) && !path.components().any(|part| part.as_os_str() == "addons"))
         .filter_map(|(path, _, _)| std::fs::metadata(path).and_then(|meta| meta.modified()).ok().map(|time| (time, path.clone())))
         .collect();
     found.sort_by(|a, b| b.0.cmp(&a.0));
