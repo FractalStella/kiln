@@ -104,9 +104,11 @@ impl Engine {
             theme::heat_lines(ui, ui.max_rect(), 0.5);
             egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
                 ui.horizontal_wrapped(|ui| {
+                    let beside: f32 = (ui.available_width() - 380.0).max(220.0).min(ui.available_width());
                     ui.vertical(|ui| {
-                        ui.label(RichText::new(&name).size(28.0).strong().color(theme::BONE));
-                        ui.label(RichText::new(project.to_string_lossy()).monospace().size(11.0).color(theme::BONE3));
+                        ui.set_max_width(beside);
+                        ui.add(egui::Label::new(RichText::new(&name).size(28.0).strong().color(theme::BONE)).truncate());
+                        ui.add(egui::Label::new(RichText::new(project.to_string_lossy()).monospace().size(11.0).color(theme::BONE3)).truncate());
                         ui.add_space(4.0);
                         ui.horizontal_wrapped(|ui| {
                             ui.spacing_mut().item_spacing.x = 8.0;

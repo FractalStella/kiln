@@ -34,12 +34,13 @@ pub fn over(under: [u8; 4], colour: [u8; 3], alpha: f32, keep_alpha: bool) -> [u
 }
 pub fn erased(under: [u8; 4], amount: f32) -> [u8; 4] { let a = (under[3] as f32 * (1.0 - amount.clamp(0.0, 1.0))).round() as u8; if a == 0 { [0; 4] } else { [under[0], under[1], under[2], a] } }
 
-pub struct Stroke { base: HashMap<(i32, i32), [u8; 4]>, mask: HashMap<(i32, i32), f32>, pub erase: bool, pub colour: [u8; 3], pub keep_alpha: bool, last: (f32, f32), pub pen: (f32, f32), left: f32 }
+pub struct Stroke { base: HashMap<(i32, i32), [u8; 4]>, mask: HashMap<(i32, i32), f32>, pub erase: bool, pub colour: [u8; 3], pub keep_alpha: bool, last: (f32, f32), pub pen: (f32, f32), left: f32, force: f32 }
 
 impl Stroke {
-    pub fn new(at: (f32, f32), colour: [u8; 3], erase: bool, keep_alpha: bool) -> Stroke { Stroke { base: HashMap::new(), mask: HashMap::new(), erase, colour, keep_alpha, last: at, pen: at, left: 0.0 } }
+    pub fn new(at: (f32, f32), colour: [u8; 3], erase: bool, keep_alpha: bool) -> Stroke { Stroke { base: HashMap::new(), mask: HashMap::new(), erase, colour, keep_alpha, last: at, pen: at, left: 0.0, force: 1.0 } }
     pub fn dab(&mut self, b: &mut PixBuf, brush: &Soft, at: (f32, f32), pressure: f32, clip: Option<Rect>) {
         let force = pressure.clamp(0.0, 1.0);
+        self.force = force;
         let radius = (brush.size * if brush.pressure_size { 0.2 + 0.8 * force } else { 1.0 } * 0.5).max(0.4);
         let strength = brush.opacity.clamp(0.0, 1.0) * if brush.pressure_opacity { 0.15 + 0.85 * force } else { 1.0 };
         let r = radius.ceil() as i32 + 1; let (cx, cy) = (at.0.floor() as i32, at.1.floor() as i32);
@@ -63,10 +64,12 @@ impl Stroke {
         let to = (self.pen.0 + (to.0 - self.pen.0) * follow, self.pen.1 + (to.1 - self.pen.1) * follow);
         self.pen = to;
         let (dx, dy) = (to.0 - self.last.0, to.1 - self.last.1); let length = (dx * dx + dy * dy).sqrt();
-        let step = (brush.size * brush.spacing.clamp(0.01, 1.0)).max(0.5);
-        let mut at = step - self.left;
-        while at <= length { let t = at / length.max(1e-6); self.dab(b, brush, (self.last.0 + dx * t, self.last.1 + dy * t), pressure, clip); at += step; }
-        self.left = length - (at - step); self.last = to;
+        let (from, goal) = (self.force, pressure.clamp(0.0, 1.0));
+        let across = brush.size * if brush.pressure_size { 0.2 + 0.8 * from.min(goal) } else { 1.0 };
+        let step = (across * brush.spacing.clamp(0.01, 1.0)).max(0.5);
+        let mut at = (step - self.left).max(0.0);
+        while at <= length { let t = at / length.max(1e-6); self.dab(b, brush, (self.last.0 + dx * t, self.last.1 + dy * t), from + (goal - from) * t, clip); at += step; }
+        self.left = length - (at - step); self.last = to; self.force = goal;
     }
 }
 
@@ -103,6 +106,15 @@ mod tests {
         for x in 10..54 { assert!(b.get(x, 31)[3] >= 120, "gap at {x}: {}", b.get(x, 31)[3]); }
         let a = alphas(&b); assert!(a.iter().all(|v| *v <= 128), "going back and forth in one stroke must not pass the opacity"); assert!(a.iter().any(|v| *v > 8 && *v < 100), "edges are anti-aliased");
         assert!(b.end() && b.undo()); assert!(alphas(&b).iter().all(|v| *v == 0));
+    }
+    #[test] fn easing_off_the_pen_thins_the_line_smoothly_with_no_blob_at_the_end() {
+        let brush = Soft { size: 20.0, hardness: 1.0, steady: 0.0, ..Soft::default() };
+        let mut b = buf(); b.begin(); let mut s = Stroke::new((6.0, 32.0), [255, 0, 0], false, false); s.dab(&mut b, &brush, (6.0, 32.0), 1.0, None);
+        s.move_to(&mut b, &brush, (30.0, 32.0), 1.0, None); s.move_to(&mut b, &brush, (54.0, 32.0), 0.1, None); s.move_to(&mut b, &brush, (54.0, 32.0), 0.1, None);
+        let thick = |x: i32| (0..64).filter(|y| b.get(x, *y)[3] > 128).count() as i32;
+        let widths: Vec<i32> = (36..=54).map(thick).collect();
+        assert!(widths.windows(2).all(|w| w[1] <= w[0] && w[0] - w[1] <= 3), "steps or a blob: {widths:?}");
+        assert!(widths[widths.len() - 1] < widths[0], "{widths:?}");
     }
     #[test] fn flow_builds_up_pressure_thins_and_erasing_and_alpha_lock_work() {
         let soft = Soft { size: 20.0, hardness: 0.0, flow: 0.1, steady: 0.0, pressure_size: false, ..Soft::default() };

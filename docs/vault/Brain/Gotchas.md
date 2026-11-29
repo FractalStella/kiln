@@ -173,3 +173,5 @@ Windows engine (2026-11-27): shared host code lives in `engine-patch/kiln/` and 
 - Run shell checks (monkey above all) sealed: no WAYLAND_DISPLAY/DISPLAY/DBUS and a throwaway HOME. With the real desktop the monkey stalled in Board and could reach the clipboard.
 
 - Never call ctx/ui methods inside a ctx.input_mut / input / memory / data closure: the context lock is not re-entrant and Kiln freezes. Return a value and act after the closure.
+
+- Tests: tools/test.sh (auto picks quick or full; full adds the engine tests). It uses the quick build profile and runs each window and engine test in its own sealed process, four at a time. Logs: target/test-logs. The sealed runtime folder links the sound sockets, or engine tests fail with ERR_CANT_OPEN.

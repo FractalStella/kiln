@@ -36,6 +36,27 @@ enum Dialog {
 #[serde(default)]
 struct Saved { opts: Opts, c1: [u8; 3], c2: [u8; 3], recent: Vec<[u8; 3]>, palette: Vec<[u8; 3]>, cur: Option<u32>, tool: Tool }
 fn default_palette() -> Vec<[u8; 3]> { ops::palette_presets()[0].1.iter().filter_map(|h| ops::hex2rgb(h)).collect() }
+fn pen_force(held: Option<f32>, phase: egui::TouchPhase, force: Option<f32>) -> Option<f32> {
+    match phase {
+        egui::TouchPhase::Start => force,
+        egui::TouchPhase::Move => force.or(held),
+        egui::TouchPhase::End | egui::TouchPhase::Cancel => held,
+    }
+}
+
+#[cfg(test)]
+mod pen_tests {
+    use super::*;
+    #[test] fn lifting_the_pen_keeps_its_last_pressure_until_the_stroke_is_finished() {
+        let down = pen_force(None, egui::TouchPhase::Start, Some(0.4));
+        let moved = pen_force(down, egui::TouchPhase::Move, Some(0.2));
+        assert_eq!(pen_force(moved, egui::TouchPhase::End, Some(0.0)), Some(0.2));
+        assert_eq!(pen_force(moved, egui::TouchPhase::End, None), Some(0.2));
+        assert_eq!(pen_force(moved, egui::TouchPhase::Move, None), Some(0.2));
+        assert_eq!(pen_force(moved, egui::TouchPhase::Start, None), None);
+    }
+}
+
 impl Default for Saved { fn default() -> Self { Self { opts: Opts::default(), c1: [0xe8, 0xde, 0xc4], c2: [0x25, 0x1f, 0x19], recent: vec![], palette: default_palette(), cur: None, tool: Tool::Brush } } }
 
 pub struct Paint {
@@ -620,14 +641,14 @@ impl Paint {
                 if button == egui::PointerButton::Middle || (space && button == egui::PointerButton::Primary) { self.drag = Some(Drag::Pan { start: pos, pan0: self.pan }); }
                 else if button == egui::PointerButton::Primary || button == egui::PointerButton::Secondary { if self.adj != [0.0; 4] { self.adj = [0.0; 4]; } self.begin_draw(d, x, y, if button == egui::PointerButton::Secondary { 2 } else { 1 }, modifiers.alt, modifiers.command); }
             }
-            egui::Event::PointerButton { pressed: false, .. } => { self.end_draw(d); self.fine = None; self.shift_held = false; }
+            egui::Event::PointerButton { pressed: false, .. } => { self.end_draw(d); self.fine = None; self.shift_held = false; self.pressure = None; }
             egui::Event::PointerMoved(pos) => {
                 let (x, y) = self.to_texel(pos); self.mouse = Some((x, y)); self.fine = Some(self.to_texel_f(pos));
                 let shift = ctx.input(|i| i.modifiers.shift);
                 match &self.drag { Some(Drag::Pan { start, pan0 }) => self.pan = *pan0 + (pos - *start), Some(Drag::Pick(b)) => { let b = *b; self.pick_at(d, x, y, b); } Some(Drag::Draw(_)) => self.move_draw(d, x, y, shift), None => {} }
             }
-            egui::Event::PointerGone => { self.mouse = None; }
-            egui::Event::Touch { phase, force, .. } => { self.pressure = if matches!(phase, egui::TouchPhase::End | egui::TouchPhase::Cancel) { None } else { force }; }
+            egui::Event::PointerGone => { self.mouse = None; self.pressure = None; }
+            egui::Event::Touch { phase, force, .. } => { self.pressure = pen_force(self.pressure, phase, force); }
             _ => {}
         } }
         if !resp.hovered() && self.drag.is_none() { self.mouse = None; }

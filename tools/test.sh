@@ -1,0 +1,90 @@
+#!/usr/bin/env bash
+set -uo pipefail
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+cd "$ROOT"
+
+if [ "${1:-}" = "--one" ]; then
+  name="$2"; slot="$SLOT"
+  home="$ROOT/target/testhome/slot$slot"; tmp="/tmp/kiln-test-$RUN_ID/slot$slot"; run="$tmp/run"
+  mkdir -p "$home" "$tmp" "$run"; chmod 700 "$run"
+  for s in pulse pipewire-0; do [ -e "$REAL_RUNTIME/$s" ] && ln -sfn "$REAL_RUNTIME/$s" "$run/$s"; done
+  log="$LOGS/${name//:/_}.log"; start=$SECONDS
+  env -u WAYLAND_DISPLAY -u DISPLAY -u DBUS_SESSION_BUS_ADDRESS -u HYPRLAND_INSTANCE_SIGNATURE \
+    HOME="$home" TMPDIR="$tmp" XDG_RUNTIME_DIR="$run" KILN_AUDIO=off KILN_GODOT="$ENGINE_BIN" \
+    timeout --kill-after=10 "$LIMIT" "$TEST_BIN" "$name" --exact --ignored --nocapture --test-threads=1 > "$log" 2>&1 </dev/null
+  code=$?
+  if [ $code -eq 0 ] && grep -q "test result: ok. 1 passed" "$log" && ! grep -qE '^(CRASH|HOSTILE CRASH|HOSTILE PANIC|OVERFLOW|SMALL [a-z])' "$log"; then word=pass
+  elif [ $code -eq 124 ] || [ $code -eq 137 ]; then word=TIMEOUT
+  else word=FAIL; fi
+  printf '%-8s %4ss  %s\n' "$word" "$((SECONDS - start))" "$name" | tee -a "$RESULTS"
+  exit 0
+fi
+
+mode="${1:-auto}"
+case "$mode" in auto|quick|full) ;; *) echo "usage: tools/test.sh [auto|quick|full]"; exit 2 ;; esac
+if [ "$mode" = auto ]; then
+  if git status --porcelain | grep -qE ' (src/tabs/engine|assets/engine|engine-patch)'; then mode=full; else mode=quick; fi
+fi
+
+export CARGO_HOME="${CARGO_HOME:-$HOME/.cargo}"
+source "$CARGO_HOME/env" 2>/dev/null || true
+export LOGS="$ROOT/target/test-logs" RUN_ID=$$ REAL_RUNTIME="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
+export ENGINE_BIN="${KILN_GODOT:-$ROOT/../godot-src/bin/godot.linuxbsd.editor.x86_64}"
+export RESULTS="$LOGS/results.txt"
+rm -rf "$LOGS"; mkdir -p "$LOGS"
+began=$SECONDS
+
+echo "building tests"
+if ! cargo test --profile quick --lib --no-run > "$LOGS/build.log" 2>&1; then grep -A12 '^error' "$LOGS/build.log"; exit 1; fi
+export TEST_BIN="$ROOT/$(grep -oE 'target/quick/deps/kiln_rs-[a-f0-9]+' "$LOGS/build.log" | tail -1)"
+echo "built in $((SECONDS - began))s"
+
+echo "unit tests"
+env -u WAYLAND_DISPLAY -u DISPLAY -u DBUS_SESSION_BUS_ADDRESS KILN_AUDIO=off timeout 300 "$TEST_BIN" --test-threads=4 > "$LOGS/unit.log" 2>&1
+unit=$?
+grep -E '^test result' "$LOGS/unit.log"
+[ $unit -eq 0 ] || grep -E 'FAILED$|panicked at' "$LOGS/unit.log" | head -20
+
+window=(
+  shell::dogfood::nothing_follows_you_into_another_project
+  shell::dogfood::reopening_and_recovering_stay_inside_the_project
+  shell::dogfood::projects_keep_their_own_files_and_tabs
+  shell::audit::opening_a_second_file_keeps_its_own_pictures
+  shell::audit::project_round_trip
+  shell::audit::every_example_opens_with_its_work
+  shell::audit::small_click_targets
+  shell::audit::hostile_files
+  shell::audit::monkey
+  tabs::panel_check::panel_overflow
+)
+listed="$("$TEST_BIN" --ignored --list 2>/dev/null | sed -n 's/: test$//p')"
+for name in "${window[@]}"; do grep -qxF "$name" <<< "$listed" || { echo "missing test: $name"; exit 1; }; done
+
+echo "window checks"
+printf '%s\n' "${window[@]}" | LIMIT=300 xargs -P "${KILN_TEST_JOBS:-4}" --process-slot-var=SLOT -I{} "$0" --one {}
+
+if [ "$mode" = full ]; then
+  [ -x "$ENGINE_BIN" ] || { echo "no engine at $ENGINE_BIN"; exit 1; }
+  echo "engine tests"
+  grep 'e2e_' <<< "$listed" | LIMIT=300 xargs -P "${KILN_TEST_JOBS:-4}" --process-slot-var=SLOT -I{} "$0" --one {}
+fi
+
+bad="$(grep -E '^(FAIL|TIMEOUT)' "$RESULTS" | awk '{print $3}')"
+still=()
+flaky=()
+if [ -n "$bad" ]; then
+  echo "retrying failures one at a time"
+  for name in $bad; do
+    SLOT=retry LIMIT=300 "$0" --one "$name" > /dev/null
+    if tail -1 "$RESULTS" | grep -q '^pass'; then flaky+=("$name"); else still+=("$name"); fi
+  done
+fi
+
+rm -rf "/tmp/kiln-test-$RUN_ID"
+echo
+echo "finished $mode run in $((SECONDS - began))s"
+[ ${#flaky[@]} -gt 0 ] && printf 'passed only on retry: %s\n' "${flaky[@]}"
+[ ${#still[@]} -gt 0 ] && printf 'FAILED: %s\n' "${still[@]}"
+[ $unit -eq 0 ] && [ ${#still[@]} -eq 0 ] && { echo "all passed"; exit 0; }
+exit 1

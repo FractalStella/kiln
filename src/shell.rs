@@ -922,10 +922,10 @@ impl Shell {
         let (down, up, enter, esc) = ctx.input_mut(|i| (i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowDown), i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowUp), i.consume_key(egui::Modifiers::NONE, egui::Key::Enter), i.consume_key(egui::Modifiers::NONE, egui::Key::Escape)));
         if down { pal.sel = (pal.sel + 1).min(list.len().saturating_sub(1)); } if up { pal.sel = pal.sel.saturating_sub(1); } pal.sel = pal.sel.min(list.len().saturating_sub(1));
         let mut run = if enter { list.get(pal.sel).map(|c| c.2) } else { None };
-        let win = egui::Window::new("palette").title_bar(false).resizable(false).collapsible(false).fixed_size(vec2(480.0, 360.0)).anchor(egui::Align2::CENTER_TOP, vec2(0.0, 90.0)).show(ctx, |ui| { theme::window_heat(ui);
+        let room = ctx.content_rect().size(); let size = vec2((room.x - 40.0).clamp(160.0, 480.0), (room.y - 130.0).clamp(90.0, 360.0)); let win = egui::Window::new("palette").title_bar(false).resizable(false).collapsible(false).fixed_size(size).anchor(egui::Align2::CENTER_TOP, vec2(0.0, (room.y * 0.1).min(90.0))).show(ctx, |ui| { theme::window_heat(ui);
             let r = ui.add(egui::TextEdit::singleline(&mut pal.query).hint_text("Go to a workspace, open a recent file, or run a command…").desired_width(f32::INFINITY)); r.request_focus(); if r.changed() { pal.sel = 0; }
             ui.separator();
-            egui::ScrollArea::vertical().max_height(290.0).show(ui, |ui| { if list.is_empty() { ui.weak("Nothing matches"); }
+            egui::ScrollArea::vertical().max_height((size.y - 70.0).max(24.0)).show(ui, |ui| { if list.is_empty() { ui.weak("Nothing matches"); }
                 for (i, c) in list.iter().enumerate() { ui.horizontal(|ui| { let w = ui.available_width(); let resp = ui.add_sized([w - 80.0, 26.0], egui::Button::selectable(i == pal.sel, c.0.as_str())); if i == pal.sel { resp.scroll_to_me(None); } if resp.clicked() { run = Some(c.2); } ui.weak(c.1); }); } });
         });
         let esc = esc || win.is_some_and(|w| ctx.input(|i| i.pointer.any_pressed() && i.pointer.interact_pos().is_some_and(|p| !w.response.rect.contains(p))));
@@ -1120,7 +1120,11 @@ pub fn install_panic_hook(dir: Option<PathBuf>) {
         default(info);
     }));
 }
-#[cfg(test)] pub fn audit_hook() { std::panic::set_hook(Box::new(|info| { if let Ok(mut g) = LAST_PANIC.lock() { *g = Some(info.to_string()); } })); }
+#[cfg(test)] pub fn audit_hook() { std::panic::set_hook(Box::new(|info| {
+    let trace = std::backtrace::Backtrace::force_capture().to_string();
+    let ours: Vec<&str> = trace.lines().filter(|l| l.contains("src/") && !l.contains(".cargo") && !l.contains("/rustc/")).map(str::trim).take(6).collect();
+    if let Ok(mut g) = LAST_PANIC.lock() { let first = info.to_string().replace('\n', " "); *g = Some(format!("{first} {}", ours.join(" <- "))); }
+})); }
 fn crash_card(ui: &mut egui::Ui, title: &str, msg: &str) -> u8 {
     let mut out = 0; theme::heat_lines(ui, ui.max_rect(), 0.8);
     ui.vertical_centered(|ui| { ui.add_space(ui.available_height() * 0.25);

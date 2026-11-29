@@ -366,3 +366,10 @@ Every item above is assigned to R8–R17 in [[Engine]] ("Roadmap 2"). Items belo
 ## 0.29.0
 - [ ] Not tried by hand before release. The Windows build was compiled but not run (not even under Wine) for this release.
 - [x] Pressing / on a Board froze Kiln.
+
+## Pen and tests (2026-11-29)
+- [ ] Paint pen pressure fix not tried with a real pen. Covered by tests of the event order and of a stroke that eases off.
+- [ ] The monkey test is not repeatable for a given seed (it depends on timing and what ran before).
+- [ ] tools/test.sh is Linux only; its full run was done once with all passing.
+- [x] Pen, Ctrl+K and project path fixes released in 0.29.1.
+- [ ] 0.29.1: Windows build compiled but not run.
