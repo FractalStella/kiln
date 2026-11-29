@@ -166,6 +166,13 @@ mod tests {
         for name in files { let mut header = tar::Header::new_gnu(); header.set_size(1); header.set_mode(0o755); header.set_cksum(); builder.append_data(&mut header, name, &b"x"[..]).unwrap(); }
         builder.into_inner().unwrap().finish().unwrap();
     }
+    #[test] #[ignore] fn the_real_package_installs() {
+        let archive = PathBuf::from(std::env::var("KILN_CSHARP_PACK").expect("KILN_CSHARP_PACK")); let d = std::env::temp_dir().join(format!("kiln-csreal-{}", std::process::id())); let _ = std::fs::remove_dir_all(&d); std::fs::create_dir_all(&d).unwrap();
+        let setup = Setup::at(&d); install_pack(&setup, &archive).unwrap(); let have = setup.parts(); assert!(have[2].1 && have[3].1, "{have:?}");
+        #[cfg(unix)] { use std::os::unix::fs::PermissionsExt; assert!(std::fs::metadata(setup.engine_binary()).unwrap().permissions().mode() & 0o111 != 0, "the engine is not runnable"); }
+        assert!(setup.root.join("templates").join("linux_release.x86_64").is_file());
+        let _ = std::fs::remove_dir_all(d);
+    }
     #[test] fn a_pack_installs_removes_and_wrong_files_change_nothing() {
         let d = std::env::temp_dir().join(format!("kiln-cspack-{}", std::process::id())); let _ = std::fs::remove_dir_all(&d); std::fs::create_dir_all(&d).unwrap();
         let setup = Setup::at(&d);
