@@ -1,5 +1,6 @@
 # Now (2026-11-29)
 
+- 2026-11-29 0.29.2 released: pen fix in Fonts and Brushes pad, Ctrl+K crash.
 - 2026-11-29 0.29.1 released: Paint pen dot fix, Ctrl+K small-window crash, long project path overlap, tools/test.sh.
 - 2026-11-29 0.29.0 released (redesign, per-project work, freeze fix). Next: make the tests much faster (owner asked).
 Goal: Kiln = free, closed-source, general-purpose game engine (Godot 4.7 inside, our patches in `engine-patch/`), blank by default. Plan: [[Engine]], [[Instructions]], [[EngineAudit]]. Language + IDE: [[Ember]].

@@ -373,3 +373,10 @@ Every item above is assigned to R8–R17 in [[Engine]] ("Roadmap 2"). Items belo
 - [ ] tools/test.sh is Linux only; its full run was done once with all passing.
 - [x] Pen, Ctrl+K and project path fixes released in 0.29.1.
 - [ ] 0.29.1: Windows build compiled but not run.
+
+## 0.29.2
+- [ ] The Ctrl+K crash was seen twice in random runs and could not be reproduced on demand; the fix removes the too-short scrollbar the error pointed to.
+- [ ] Other lists that shrink to their results could hit the same egui crash; only the command search was seen doing it.
+- [ ] Pen changes in Fonts and the Brushes pad not tried with a real pen.
+- [ ] 0.29.2: Windows build compiled but not run.
+- [ ] Unit tests stalled once at the 3D drag tests (each opens a graphics device) and were cut off after 5 minutes; 3 later runs passed in 5 s. Cause unknown.

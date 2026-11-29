@@ -47,7 +47,7 @@ struct SetInfo { name: String, cur: usize, main: [u8; 3], second: [u8; 3], bg: u
 impl Default for SetInfo { fn default() -> Self { SetInfo { name: "My brushes".into(), cur: 0, main: [36, 40, 70], second: [214, 90, 60], bg: 0 } } }
 
 #[derive(Default)]
-struct Pad { app: usize, strokes: Vec<Vec<engine::Pt>>, texture: Option<egui::TextureHandle>, stamp: Option<(Brush, Look, u8, usize)> }
+struct Pad { app: usize, strokes: Vec<Vec<engine::Pt>>, texture: Option<egui::TextureHandle>, stamp: Option<(Brush, Look, u8, usize)>, pen: Option<f32> }
 pub struct Brushes {
     set: Vec<Brush>, info: SetInfo, seen: (Vec<Brush>, SetInfo), rev: u64,
     prev: HashMap<u8, Preview>, prev_key: Option<(Brush, Look)>, filter: u8, only_changed: bool, search: String, playing: bool,
@@ -73,7 +73,9 @@ impl Brushes {
         });
         let wide = ui.available_width(); let size = vec2(wide.min(CW as f32 * 1.5), wide.min(CW as f32 * 1.5) * CH as f32 / CW as f32);
         let (r, resp) = ui.allocate_exact_size(size, egui::Sense::drag());
-        let force = ui.input(|i| i.events.iter().rev().find_map(|e| if let egui::Event::Touch { force, .. } = e { *force } else { None }));
+        let held: Option<f32> = self.pad.pen;
+        let (force, down) = ui.input(|i| (i.events.iter().fold(held, |held, e| if let egui::Event::Touch { phase, force, .. } = e { crate::tabs::pen_force(held, *phase, *force) } else { held }), i.pointer.any_down()));
+        self.pad.pen = if down { force } else { None };
         if (resp.drag_started() || resp.dragged()) && let Some(at) = resp.interact_pointer_pos() {
             let point = pos2((at.x - r.left()) / r.width() * CW as f32, (at.y - r.top()) / r.height() * CH as f32);
             if resp.drag_started() { self.pad.strokes.push(vec![]); }

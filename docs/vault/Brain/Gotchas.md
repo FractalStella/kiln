@@ -174,4 +174,5 @@ Windows engine (2026-11-27): shared host code lives in `engine-patch/kiln/` and 
 
 - Never call ctx/ui methods inside a ctx.input_mut / input / memory / data closure: the context lock is not re-entrant and Kiln freezes. Return a value and act after the closure.
 
+- egui panics (clamp min > max) when a scroll area with a visible bar is under 12 px tall and the bar is used. Keep auto_shrink off on lists that can empty out, and hide the bar when there is no room.
 - Tests: tools/test.sh (auto picks quick or full; full adds the engine tests). It uses the quick build profile and runs each window and engine test in its own sealed process, four at a time. Logs: target/test-logs. The sealed runtime folder links the sound sockets, or engine tests fail with ERR_CANT_OPEN.

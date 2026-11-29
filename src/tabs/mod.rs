@@ -8,6 +8,27 @@ pub mod office; pub mod desk; pub mod particles; pub mod brushes; pub mod refboa
 #[cfg(not(feature = "plugins"))] #[path = "font.rs"] pub mod font;
 pub mod animate; pub mod fd; pub mod build; pub mod dialogue; pub mod generate; pub mod library; pub mod music; pub mod nodes; pub mod paint; pub mod patterns; mod patterns_hd; pub mod rig2d; pub mod shaders; pub mod studio; pub mod world;
 
+pub fn pen_force(held: Option<f32>, phase: egui::TouchPhase, force: Option<f32>) -> Option<f32> {
+    match phase {
+        egui::TouchPhase::Start => force,
+        egui::TouchPhase::Move => force.or(held),
+        egui::TouchPhase::End | egui::TouchPhase::Cancel => held,
+    }
+}
+
+#[cfg(test)]
+mod pen_tests {
+    use super::*;
+    #[test] fn lifting_the_pen_keeps_its_last_pressure_until_the_stroke_is_finished() {
+        let down = pen_force(None, egui::TouchPhase::Start, Some(0.4));
+        let moved = pen_force(down, egui::TouchPhase::Move, Some(0.2));
+        assert_eq!(pen_force(moved, egui::TouchPhase::End, Some(0.0)), Some(0.2));
+        assert_eq!(pen_force(moved, egui::TouchPhase::End, None), Some(0.2));
+        assert_eq!(pen_force(moved, egui::TouchPhase::Move, None), Some(0.2));
+        assert_eq!(pen_force(moved, egui::TouchPhase::Start, None), None);
+    }
+}
+
 #[derive(Clone)]
 pub struct SharedTex { pub id: u32, pub name: String, pub w: u32, pub h: u32, pub rgba: Arc<Vec<u8>>, pub rev: u32 }
 #[derive(Clone, Debug, PartialEq, Eq)]

@@ -743,7 +743,7 @@ impl FontTab {
         let to_canvas = |q: Pos2| pos2((q.x - rect.left()) / k, (q.y - rect.top()) / k);
         let (pp, ps, down, moves, latest) = ctx.input(|i| (i.pointer.button_pressed(egui::PointerButton::Primary), i.pointer.button_pressed(egui::PointerButton::Secondary), i.pointer.primary_down() || i.pointer.secondary_down(),
             i.events.iter().filter_map(|e| match e { egui::Event::PointerMoved(q) => Some(*q), _ => None }).collect::<Vec<Pos2>>(), i.pointer.latest_pos()));
-        for e in ctx.input(|i| i.events.clone()) { if let egui::Event::Touch { phase, force, .. } = e { self.pressure = if matches!(phase, egui::TouchPhase::End | egui::TouchPhase::Cancel) { None } else { force }; } }
+        for e in ctx.input(|i| i.events.clone()) { if let egui::Event::Touch { phase, force, .. } = e { self.pressure = crate::tabs::pen_force(self.pressure, phase, force); } }
         let active = self.pen.is_some() || self.moving.is_some();
         if (pp || ps) && resp.hovered() && !active { if let Some(q) = latest { self.press(to_canvas(q), ps); } }
         else if active && down {
@@ -752,6 +752,7 @@ impl FontTab {
             if self.steady > 0.0 && self.pen.is_some() { ctx.request_repaint(); }
         }
         if active && !down { self.release(); }
+        if !down { self.pressure = None; }
         if resp.hovered() || active {
             if let Some(q) = latest { if rect.contains(q) {
                 match self.tool { Tool::Fill | Tool::Move => ctx.set_cursor_icon(if self.tool == Tool::Move { egui::CursorIcon::Move } else { egui::CursorIcon::Crosshair }),

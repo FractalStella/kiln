@@ -925,7 +925,7 @@ impl Shell {
         let room = ctx.content_rect().size(); let size = vec2((room.x - 40.0).clamp(160.0, 480.0), (room.y - 130.0).clamp(90.0, 360.0)); let win = egui::Window::new("palette").title_bar(false).resizable(false).collapsible(false).fixed_size(size).anchor(egui::Align2::CENTER_TOP, vec2(0.0, (room.y * 0.1).min(90.0))).show(ctx, |ui| { theme::window_heat(ui);
             let r = ui.add(egui::TextEdit::singleline(&mut pal.query).hint_text("Go to a workspace, open a recent file, or run a command…").desired_width(f32::INFINITY)); r.request_focus(); if r.changed() { pal.sel = 0; }
             ui.separator();
-            egui::ScrollArea::vertical().max_height((size.y - 70.0).max(24.0)).show(ui, |ui| { if list.is_empty() { ui.weak("Nothing matches"); }
+            let tall: f32 = (size.y - 70.0).max(24.0).min(ui.ctx().content_rect().bottom() - ui.cursor().top() - 6.0).min(ui.available_height()).max(0.0); let bar = if tall < 40.0 { egui::scroll_area::ScrollBarVisibility::AlwaysHidden } else { egui::scroll_area::ScrollBarVisibility::VisibleWhenNeeded }; egui::ScrollArea::vertical().max_height(tall).min_scrolled_height(tall).auto_shrink([false, false]).scroll_bar_visibility(bar).show(ui, |ui| { if list.is_empty() { ui.weak("Nothing matches"); }
                 for (i, c) in list.iter().enumerate() { ui.horizontal(|ui| { let w = ui.available_width(); let resp = ui.add_sized([w - 80.0, 26.0], egui::Button::selectable(i == pal.sel, c.0.as_str())); if i == pal.sel { resp.scroll_to_me(None); } if resp.clicked() { run = Some(c.2); } ui.weak(c.1); }); } });
         });
         let esc = esc || win.is_some_and(|w| ctx.input(|i| i.pointer.any_pressed() && i.pointer.interact_pos().is_some_and(|p| !w.response.rect.contains(p))));
@@ -1438,6 +1438,42 @@ mod audit {
         assert_eq!(numbers.len(), app.shared.textures.len(), "two pictures share a number");
         assert_eq!(app.project_path.as_deref(), Some(second.as_path()));
         let _ = std::fs::remove_dir_all(dir);
+    }
+    #[test] #[ignore] fn command_search_opens_in_any_window_size() {
+        let (ctx, _rs, mut app, mut frame) = setup(); let m = suite::module("paint").unwrap(); app.switch_to(Some(m));
+        let mut when = 1.0f64; let mut crashed: Vec<String> = vec![];
+        for width in [160.0f32, 240.0, 320.0, 520.0, 1280.0] { for step in 0..60 {
+            let height = 60.0 + step as f32 * 8.0;
+            for round in 0..4 {
+                when += 0.05;
+                let events = if round == 0 { vec![egui::Event::Key { key: egui::Key::K, physical_key: None, pressed: true, repeat: false, modifiers: egui::Modifiers::COMMAND }] } else { vec![] };
+                let input = egui::RawInput { screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(width, height))), time: Some(when), events, ..Default::default() };
+                let ran = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| { let _ = crate::theme::run_headless(&ctx, input, |ui| app.ui(ui, &mut frame)); }));
+                if ran.is_err() { crashed.push(format!("{width}x{height}: {}", LAST_PANIC.lock().ok().and_then(|mut g| g.take()).unwrap_or_default())); break; }
+            }
+            if crashed.is_empty() {
+                assert!(app.palette.is_some(), "the search did not open at {width}x{height}");
+                let area = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(width, height));
+                let edge = (width + (width - 40.0).clamp(160.0, 480.0).min(width)) * 0.5;
+                'grab: for back in [2.0f32, 6.0, 10.0, 14.0, 20.0] { for spot in 0..24 {
+                    let from = egui::pos2(edge - back, height * spot as f32 / 24.0 + 2.0); let to = from + egui::vec2(0.0, 25.0);
+                    let button = |pos: egui::Pos2, pressed: bool| egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE };
+                    let typed = vec![egui::Event::Text("zzzzqqqq".into()), egui::Event::PointerMoved(from + egui::vec2(0.0, 1.0))];
+                    for events in [vec![egui::Event::PointerMoved(from)], vec![button(from, true)], typed, vec![egui::Event::PointerMoved(to)], vec![], vec![button(to, false)], std::iter::repeat_n(egui::Event::Key { key: egui::Key::Backspace, physical_key: None, pressed: true, repeat: false, modifiers: egui::Modifiers::NONE }, 8).collect(), vec![]] {
+                        if app.palette.is_none() { break 'grab; }
+                        when += 0.05;
+                        let held = events.iter().any(|e| matches!(e, egui::Event::PointerMoved(at) if *at == to));
+                        let screen = if held { egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(width, (from.y - 20.0).max(40.0))) } else { area };
+                        let input = egui::RawInput { screen_rect: Some(screen), time: Some(when), events, ..Default::default() };
+                        let ran = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| { let _ = crate::theme::run_headless(&ctx, input, |ui| app.ui(ui, &mut frame)); }));
+                        if ran.is_err() { crashed.push(format!("{width}x{height} dragging at {from:?}: {}", LAST_PANIC.lock().ok().and_then(|mut g| g.take()).unwrap_or_default())); break 'grab; }
+                    }
+                } }
+            }
+            if !crashed.is_empty() { break; }
+            app.palette = None;
+        } if !crashed.is_empty() { break; } }
+        assert!(crashed.is_empty(), "{}", crashed.join("\n"));
     }
     #[test] #[ignore] fn small_click_targets() {
         let (ctx, rs, mut app, mut frame) = setup(); ctx.enable_accesskit(); let mut report: std::collections::BTreeMap<String, std::collections::BTreeSet<String>> = Default::default();

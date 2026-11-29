@@ -55,6 +55,7 @@ window=(
   shell::audit::every_example_opens_with_its_work
   shell::audit::small_click_targets
   shell::audit::hostile_files
+  shell::audit::command_search_opens_in_any_window_size
   shell::audit::monkey
   tabs::panel_check::panel_overflow
 )
@@ -86,5 +87,6 @@ echo
 echo "finished $mode run in $((SECONDS - began))s"
 [ ${#flaky[@]} -gt 0 ] && printf 'passed only on retry: %s\n' "${flaky[@]}"
 [ ${#still[@]} -gt 0 ] && printf 'FAILED: %s\n' "${still[@]}"
+[ $unit -ne 0 ] && echo "FAILED: unit tests (exit $unit, 124 means they ran out of time; see $LOGS/unit.log)"
 [ $unit -eq 0 ] && [ ${#still[@]} -eq 0 ] && { echo "all passed"; exit 0; }
 exit 1
