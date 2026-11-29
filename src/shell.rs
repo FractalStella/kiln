@@ -407,6 +407,7 @@ impl Shell {
             Act::Close => { self.allow_close = true; ctx.send_viewport_cmd(egui::ViewportCommand::Close); }
             Act::Project(to) => self.switch_project(to, ctx),
             Act::CloseTab(id) => {
+                crate::wallpaper::module_closed(id);
                 let k = self.open.iter().position(|o| o.id == id);
                 if self.module.is_some_and(|m| m.id == id) { let next = k.and_then(|k| if k > 0 { self.open.get(k - 1) } else { self.open.get(k + 1) }).copied(); self.switch_to(next); }
                 self.open.retain(|o| o.id != id); self.docs.remove(id); self.popped.retain(|p| p.m.id != id);

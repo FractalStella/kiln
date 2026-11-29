@@ -114,15 +114,15 @@ impl Tab for Customize {
                 pattern_slab(ui, &mut cfg);
                 f::slab(ui, "Background", "A picture that comes with Kiln, faded behind everything", "layers", |ui| {
                     f::toggle(ui, &mut cfg.on, "Show backgrounds", "One switch for the built-in background and any pictures you set below.");
-                    if f::toggle(ui, &mut cfg.builtin_random, "Random from the ones you choose", "Kiln picks one of your chosen pictures each time it starts.") && cfg.builtin_random && wallpaper::usable_pool(&cfg.builtin_pool).is_empty() {
+                    if f::toggle(ui, &mut cfg.builtin_random, "Random from the ones you choose", "Each module gets one of your chosen pictures when you open it, and keeps it until you close it.") && cfg.builtin_random && wallpaper::usable_pool(&cfg.builtin_pool).is_empty() {
                         cfg.builtin_pool = wallpaper::BUILTIN.iter().map(|b| b.0.to_string()).collect();
                     }
                     if cfg.builtin_random {
                         ui.horizontal_wrapped(|ui| {
                             let pool = wallpaper::usable_pool(&cfg.builtin_pool);
                             if pool.is_empty() { ui.label(RichText::new("Click pictures below to choose them").color(theme::WARN)); return; }
-                            ui.label(RichText::new(format!("{} chosen. Showing now: {}", pool.len(), builtin_name(&wallpaper::current_builtin(&cfg)))).color(theme::BONE2));
-                            if ui.add_enabled(pool.len() > 1, egui::Button::new("Pick another now")).clicked() { wallpaper::draw_another(&cfg); }
+                            ui.label(RichText::new(format!("{} chosen. Showing now: {}", pool.len(), builtin_name(&wallpaper::current_builtin(&cfg, "customize")))).color(theme::BONE2));
+                            if ui.add_enabled(pool.len() > 1, egui::Button::new("Pick new ones now")).clicked() { wallpaper::draw_another(&cfg, "customize"); }
                         });
                     }
                     ui.add_space(4.0);

@@ -158,7 +158,25 @@ fn subtract(piece: Rect, hole: Rect) -> Vec<Rect> {
 /// The built-in background over the whole window, faded, except where something that must keep its true colours was drawn last frame (the scene view and the game).
 pub fn context() -> String { CONTEXT.lock().map(|c| c.clone()).unwrap_or_default() }
 
-static DRAWN: Mutex<Option<String>> = Mutex::new(None);
+#[derive(Default)]
+pub struct Draws { by_module: HashMap<String, String>, last: Option<String> }
+
+impl Draws {
+    pub fn for_module(&mut self, pool: &[String], module: &str, roll: u64) -> Option<String> {
+        let pool = usable_pool(pool);
+        if let Some(kept) = self.by_module.get(module).filter(|d| pool.contains(d)) { return Some(kept.clone()); }
+        let next = draw_from(&pool, self.last.as_deref(), roll)?;
+        self.by_module.insert(module.to_string(), next.clone()); self.last = Some(next.clone()); Some(next)
+    }
+    pub fn closed(&mut self, module: &str) { self.by_module.remove(module); }
+    pub fn again(&mut self, pool: &[String], module: &str, roll: u64) {
+        let now = self.by_module.get(module).cloned();
+        self.by_module.clear(); self.last = now; self.for_module(pool, module, roll);
+    }
+}
+
+static DRAWN: Mutex<Option<Draws>> = Mutex::new(None);
+fn draws<R>(use_them: impl FnOnce(&mut Draws) -> R) -> Option<R> { DRAWN.lock().ok().map(|mut d| use_them(d.get_or_insert_with(Draws::default))) }
 
 pub fn chance() -> u64 {
     use std::hash::{BuildHasher, Hasher};
@@ -173,18 +191,14 @@ pub fn draw_from(pool: &[String], avoid: Option<&str>, roll: u64) -> Option<Stri
     (!from.is_empty()).then(|| from[(roll % from.len() as u64) as usize].clone())
 }
 
-pub fn current_builtin(cfg: &Config) -> String {
+pub fn current_builtin(cfg: &Config, module: &str) -> String {
     if !cfg.builtin_random { return cfg.builtin.clone(); }
-    let pool = usable_pool(&cfg.builtin_pool);
-    let Ok(mut drawn) = DRAWN.lock() else { return cfg.builtin.clone() };
-    if drawn.as_ref().is_none_or(|d| !pool.contains(d)) { *drawn = draw_from(&pool, None, chance()); }
-    drawn.clone().unwrap_or_default()
+    draws(|d| d.for_module(&cfg.builtin_pool, module, chance())).flatten().unwrap_or_default()
 }
 
-pub fn draw_another(cfg: &Config) {
-    let now = current_builtin(cfg);
-    if let (Some(next), Ok(mut drawn)) = (draw_from(&cfg.builtin_pool, Some(&now), chance()), DRAWN.lock()) { *drawn = Some(next); }
-}
+pub fn module_closed(module: &str) { draws(|d| d.closed(module)); }
+
+pub fn draw_another(cfg: &Config, module: &str) { draws(|d| d.again(&cfg.builtin_pool, module, chance())); }
 
 pub fn take_holes() -> Vec<Rect> { HOLES.lock().map(|mut h| std::mem::take(&mut *h)).unwrap_or_default() }
 
@@ -204,7 +218,7 @@ pub fn draw_builtin_overlay(ctx: &egui::Context, group: &str, module: &str, key:
     let mut holes: Vec<Rect> = seen_holes.to_vec();
     let cfg = config();
     if cfg.builtin_views { holes.clear(); }
-    let pick: String = cfg.builtin_by.get(key).or_else(|| cfg.builtin_by.get(group)).cloned().unwrap_or_else(|| current_builtin(&cfg));
+    let pick: String = cfg.builtin_by.get(key).or_else(|| cfg.builtin_by.get(group)).cloned().unwrap_or_else(|| current_builtin(&cfg, module));
     if cfg.builtin_off.iter().any(|g| g == group || g == module) || cfg.hidden.iter().any(|h| h == key) || !cfg.on || pick.is_empty() || pick == "none" { return; }
     let Some(tex) = builtin_texture(ctx, &pick) else { return };
     let full: Rect = ctx.content_rect();
@@ -237,9 +251,13 @@ mod builtin_tests {
         let mut seen = std::collections::BTreeSet::new(); for roll in 0..20 { seen.insert(draw_from(&pool, None, roll).unwrap()); } assert_eq!(seen.len(), 2);
         for roll in 0..20 { assert_eq!(draw_from(&pool, Some("ember_glow"), roll).as_deref(), Some("ember_pauline"), "another means a different one"); }
         assert_eq!(draw_from(&pool[..1], Some("ember_glow"), 3).as_deref(), Some("ember_glow")); assert_eq!(draw_from(&[], None, 1), None);
-        let mut cfg = Config { builtin: "deep_slate".into(), ..Config::default() }; assert_eq!(current_builtin(&cfg), "deep_slate");
-        cfg.builtin_random = true; cfg.builtin_pool = pool.clone(); let first = current_builtin(&cfg); assert!(pool.contains(&first)); assert_eq!(current_builtin(&cfg), first, "it stays put until asked");
-        draw_another(&cfg); assert_ne!(current_builtin(&cfg), first);
+        let all: Vec<String> = BUILTIN.iter().map(|b| b.0.to_string()).collect(); let mut draws = Draws::default();
+        let paint = draws.for_module(&all, "paint", 1).unwrap(); assert_eq!(draws.for_module(&all, "paint", 7), Some(paint.clone()), "an open module keeps its picture");
+        for roll in 0..12 { draws.closed("story"); let before = draws.last.clone().unwrap(); let next = draws.for_module(&all, "story", roll).unwrap(); assert_ne!(next, before, "a newly opened module differs from the last one drawn"); }
+        let mut seen = std::collections::BTreeSet::new(); for roll in 0..40 { draws.closed("paint"); seen.insert(draws.for_module(&all, "paint", roll).unwrap()); } assert!(seen.len() > 2, "opening it again draws again: {seen:?}");
+        let now = draws.for_module(&all, "customize", 3).unwrap(); draws.again(&all, "customize", 5); assert_ne!(draws.for_module(&all, "customize", 0).unwrap(), now);
+        let only = vec!["deep_slate".to_string()]; assert_eq!(draws.for_module(&only, "paint", 2).as_deref(), Some("deep_slate"), "a picture that was unticked is dropped");
+        let cfg = Config { builtin: "deep_slate".into(), ..Config::default() }; assert_eq!(current_builtin(&cfg, "paint"), "deep_slate");
     }
     #[test] fn every_builtin_picture_decodes_at_full_size() {
         for (id, name, bytes) in BUILTIN {
