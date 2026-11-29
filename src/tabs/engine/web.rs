@@ -323,6 +323,7 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut WebUi, proj: &Path, ctx: &egui::Con
 }
 
 pub(super) fn build_web(project: &Path, log: &(dyn Fn(String) + Sync)) -> Result<PathBuf, String> {
+    crate::csharp::check_export(project, "Web", false)?;
     let presets = crate::tabs::projects::core::godot_presets(project);
     let preset = match presets.iter().find(|p| p.platform == "Web") { Some(p) => p.clone(), None => { super::export::add_preset(project, "Web")?; log("Added a Web export preset".into()); crate::tabs::projects::core::godot_presets(project).into_iter().find(|p| p.platform == "Web").ok_or("Could not add a Web preset")? } };
     super::export::build(project, &preset, &serde_json::json!({}), log)

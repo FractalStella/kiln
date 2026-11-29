@@ -10,7 +10,28 @@ impl Default for Item { fn default() -> Self { Item { id: 0, x: 0.0, y: 0.0, sca
 struct Doc { items: Vec<Item>, next: u32, picks: Vec<[u8; 3]> }
 struct Pic { rgba: Arc<Vec<u8>>, png: Arc<Vec<u8>>, tex: Option<egui::TextureHandle>, grey: Option<egui::TextureHandle> }
 
-pub struct RefBoard { doc: Doc, seen: Doc, rev: u64, pics: HashMap<u32, Pic>, pan: Vec2, zoom: f32, sel: Option<u32>, drag: Option<(u32, bool, Pos2)>, on_top: bool, editing: Option<u32>, todo: Vec<&'static str> }
+pub struct RefBoard { doc: Doc, seen: Doc, rev: u64, pics: HashMap<u32, Pic>, pan: Vec2, zoom: f32, sel: Option<u32>, drag: Option<(u32, bool, Pos2)>, on_top: bool, editing: Option<u32>, todo: Vec<&'static str>, loading: Vec<std::sync::mpsc::Receiver<Result<Fetched, String>>> }
+type Fetched = (u32, u32, Vec<u8>, Vec<u8>);
+#[derive(Debug, PartialEq)]
+enum Link { Web(String), File(std::path::PathBuf), Data(String) }
+
+fn picture_link(text: &str) -> Option<Link> {
+    let mut t = text.trim();
+    if t.contains("<img") && let Some(at) = t.find("<img") && let Some(src) = t[at..].split_once("src=\"").and_then(|x| x.1.split_once('"')) { t = src.0; }
+    let first = t.lines().find(|l| !l.trim().is_empty() && !l.starts_with('#'))?.trim();
+    if first.starts_with("data:image/") { return first.split_once("base64,").map(|x| Link::Data(x.1.to_string())); }
+    if first.starts_with("http://") || first.starts_with("https://") { return (!first.contains(char::is_whitespace)).then(|| Link::Web(first.replace("&amp;", "&"))); }
+    let path = match first.strip_prefix("file://") {
+        Some(rest) => { let bytes = rest.as_bytes(); let mut out = vec![]; let mut i = 0; while i < bytes.len() { if bytes[i] == b'%' && let Some(v) = rest.get(i + 1..i + 3).and_then(|h| u8::from_str_radix(h, 16).ok()) { out.push(v); i += 3; } else { out.push(bytes[i]); i += 1; } } std::path::PathBuf::from(String::from_utf8_lossy(&out).into_owned()) }
+        None => std::path::PathBuf::from(first),
+    };
+    (path.is_absolute() && path.is_file()).then_some(Link::File(path))
+}
+
+fn decoded(bytes: Vec<u8>) -> Result<Fetched, String> {
+    let Some((w, h, px)) = crate::project::decode_rgba(&bytes) else { return Err("That link is not a picture Kiln can read. On a web page, use Copy Image rather than Copy Link".into()) };
+    let png = crate::project::png(w, h, &px, image::ExtendedColorType::Rgba8).map_err(|e| e.to_string())?; Ok((w, h, px, png))
+}
 pub fn new() -> Box<dyn Tab> { Box::new(RefBoard::fresh()) }
 
 impl Item {
@@ -18,7 +39,7 @@ impl Item {
     fn rect(&self) -> Rect { Rect::from_min_size(pos2(self.x, self.y), self.size()) }
 }
 impl RefBoard {
-    fn fresh() -> RefBoard { RefBoard { doc: Doc::default(), seen: Doc::default(), rev: 0, pics: HashMap::new(), pan: vec2(40.0, 40.0), zoom: 1.0, sel: None, drag: None, on_top: false, editing: None, todo: vec![] } }
+    fn fresh() -> RefBoard { RefBoard { doc: Doc::default(), seen: Doc::default(), rev: 0, pics: HashMap::new(), pan: vec2(40.0, 40.0), zoom: 1.0, sel: None, drag: None, on_top: false, editing: None, todo: vec![], loading: vec![] } }
     fn to_screen(&self, org: Pos2, p: Pos2) -> Pos2 { org + self.pan + p.to_vec2() * self.zoom }
     fn to_board(&self, org: Pos2, p: Pos2) -> Pos2 { ((p - org - self.pan) / self.zoom).to_pos2() }
     fn add_picture(&mut self, w: u32, h: u32, rgba: Vec<u8>, png: Vec<u8>) {
@@ -35,8 +56,32 @@ impl RefBoard {
     fn paste(&mut self) {
         match arboard::Clipboard::new().and_then(|mut c| c.get_image()) {
             Ok(img) => { let (w, h) = (img.width as u32, img.height as u32); let px = img.bytes.into_owned(); let png = crate::project::png(w, h, &px, image::ExtendedColorType::Rgba8).unwrap_or_default(); self.add_picture(w, h, px, png); }
-            Err(_) => notify(Level::Info, "There is no picture on the clipboard. Copy an image first (a screenshot, or Copy Image in a browser)"),
+            Err(_) => match arboard::Clipboard::new().and_then(|mut c| c.get_text()) {
+                Ok(text) if !text.trim().is_empty() => self.paste_text(&text),
+                _ => notify(Level::Info, "There is nothing to paste. Copy an image, a picture link or some text first"),
+            },
         }
+    }
+    fn note(&mut self, text: &str, at: Pos2) -> u32 { self.doc.next += 1; let id = self.doc.next; self.doc.items.push(Item { id, x: at.x - 110.0, y: at.y - 45.0, text: text.to_string(), ..Item::default() }); self.sel = Some(id); id }
+    fn paste_text(&mut self, text: &str) {
+        let (tx, rx) = std::sync::mpsc::channel(); let wake = fd::ctx();
+        match picture_link(text) {
+            Some(Link::File(path)) => { self.add_file(&path); }
+            Some(Link::Data(data)) => { match decoded(crate::tabs::dialogue::unb64(data.trim())) { Ok((w, h, px, png)) => self.add_picture(w, h, px, png), Err(e) => notify(Level::Warn, e) } }
+            Some(Link::Web(url)) => {
+                notify(Level::Info, "Fetching the picture…");
+                std::thread::spawn(move || {
+                    let got = ureq::get(&url).header("User-Agent", "Mozilla/5.0 Kiln").call().and_then(|mut r| r.body_mut().with_config().limit(40 << 20).read_to_vec()).map_err(|e| format!("Could not fetch that link: {e}")).and_then(decoded);
+                    let _ = tx.send(got); if let Some(c) = wake { c.request_repaint(); }
+                });
+                self.loading.push(rx);
+            }
+            None => { let at = pos2(0.0, self.doc.items.iter().map(|i| i.rect().bottom()).fold(0.0f32, f32::max) + 70.0); self.note(text.trim(), at); }
+        }
+    }
+    fn receive(&mut self) {
+        let mut done = vec![]; self.loading.retain(|rx| match rx.try_recv() { Ok(r) => { done.push(r); false } Err(std::sync::mpsc::TryRecvError::Empty) => true, Err(_) => false });
+        for result in done { match result { Ok((w, h, px, png)) => self.add_picture(w, h, px, png), Err(e) => notify(Level::Warn, e) } }
     }
     fn sample(&self, it: &Item, at: Pos2) -> Option<[u8; 3]> {
         let pic = self.pics.get(&it.id)?; let r = it.rect(); if !r.contains(at) { return None; }
@@ -69,7 +114,7 @@ impl RefBoard {
     fn run(&mut self, what: &str, ctx: &egui::Context, view: Rect) {
         let sel = self.sel.and_then(|id| self.doc.items.iter().position(|i| i.id == id));
         match what {
-            "import" => fd::pick_many("ref_import", || rfd::FileDialog::new().set_title("Add pictures to the board").add_filter("Pictures", &["png", "jpg", "jpeg", "webp", "gif", "bmp"])),
+            "import" => fd::pick_many("ref_import", || rfd::FileDialog::new().set_title("Add pictures to the board").add_filter("Pictures", &crate::imgfmt::EXTS)),
             "paste" => self.paste(),
             "note" => { self.doc.next += 1; let id = self.doc.next; let c = self.to_board(view.min, view.center()); self.doc.items.push(Item { id, x: c.x - 110.0, y: c.y - 45.0, text: "Note".into(), ..Item::default() }); self.sel = Some(id); self.editing = Some(id); }
             "fit" => { let all = self.doc.items.iter().map(|i| i.rect()).reduce(|a, b| a.union(b)); if let Some(b) = all { self.zoom = ((view.width() - 60.0) / b.width()).min((view.height() - 60.0) / b.height()).clamp(0.05, 4.0); self.pan = view.size() * 0.5 - b.center().to_vec2() * self.zoom; } }
@@ -93,8 +138,9 @@ impl Tab for RefBoard {
     fn ui(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
         let ctx = ui.ctx().clone();
         if let Some(paths) = fd::take_many("ref_import") { for p in paths { self.add_file(&p); } }
+        self.receive(); if !self.loading.is_empty() { ctx.request_repaint_after(std::time::Duration::from_millis(200)); }
         egui::CentralPanel::default().frame(egui::Frame::new().fill(theme::INK0)).show(ui, |ui| {
-            let (rect, bg) = ui.allocate_exact_size(ui.available_size(), egui::Sense::click_and_drag()); let p = ui.painter_at(rect); let org = rect.min;
+            let (rect, bg) = ui.allocate_exact_size(ui.available_size(), egui::Sense::click_and_drag()); crate::wallpaper::exclude(rect); let p = ui.painter_at(rect); let org = rect.min;
             let step = 40.0 * self.zoom; if step > 8.0 { let off = vec2(self.pan.x.rem_euclid(step), self.pan.y.rem_euclid(step)); let mut y = rect.top() + off.y; while y < rect.bottom() { let mut x = rect.left() + off.x; while x < rect.right() { p.circle_filled(pos2(x, y), 1.0, theme::INK3); x += step; } y += step; } }
             if self.doc.items.is_empty() { p.text(rect.center(), egui::Align2::CENTER_CENTER, "Drop pictures here, paste one with Ctrl+V, or use Add pictures.\nScroll to zoom, drag the empty board to move around, right-click for everything else.", egui::FontId::proportional(14.0), theme::BONE3); }
             let (pointer, picking) = ctx.input(|i| (i.pointer.hover_pos(), i.key_down(egui::Key::I) && ctx.memory(|m| m.focused().is_none())));
@@ -167,7 +213,7 @@ impl Tab for RefBoard {
         if self.doc != self.seen { self.rev += 1; self.seen = self.doc.clone(); }
     }
     fn help(&self) -> &'static str { "Drop pictures on the board, paste with Ctrl+V, or Add pictures\nDrag a picture to move it, its orange corner to scale it; drag the empty board to move around; scroll to zoom\nH flip, R quarter turn, G greyscale, Del remove, F fit everything in view\nHold I over a picture to read its colour; click to copy the hex code\nDouble-click a note to type in it, Esc to finish\nKeep Kiln on top lets the board float over the program you are drawing in" }
-    fn open_path_active(&mut self, p: &std::path::Path, _cx: &mut TabCtx) -> bool { if p.extension().and_then(|e| e.to_str()).is_some_and(|e| matches!(e.to_ascii_lowercase().as_str(), "png" | "jpg" | "jpeg" | "webp" | "gif" | "bmp")) { self.add_file(p); self.rev += 1; true } else { false } }
+    fn open_path_active(&mut self, p: &std::path::Path, _cx: &mut TabCtx) -> bool { if p.extension().and_then(|e| e.to_str()).is_some_and(|e| crate::imgfmt::is_ext(e)) { self.add_file(p); self.rev += 1; true } else { false } }
     fn save_entries(&self, _cx: &mut TabCtx) -> Vec<(String, Vec<u8>)> {
         if self.doc == Doc::default() { return vec![]; }
         let mut out = vec![("board.json".to_string(), serde_json::to_vec(&self.doc).unwrap_or_default())];
@@ -195,6 +241,14 @@ fn hearth_ink() -> Color32 { crate::hearth::INK }
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test] fn pasted_text_is_recognised() {
+        assert_eq!(picture_link(" https://a.test/x.png?w=1&amp;h=2 \n"), Some(Link::Web("https://a.test/x.png?w=1&h=2".into())));
+        assert_eq!(picture_link("<meta><img alt=\"a\" src=\"https://a.test/y.jpg\">"), Some(Link::Web("https://a.test/y.jpg".into())));
+        assert_eq!(picture_link("data:image/png;base64,AAAA"), Some(Link::Data("AAAA".into())));
+        let f = std::env::temp_dir().join(format!("kiln ref {}.png", std::process::id())); std::fs::write(&f, b"x").unwrap(); assert_eq!(picture_link(&format!("file://{}", f.display().to_string().replace(' ', "%20"))), Some(Link::File(f.clone()))); let _ = std::fs::remove_file(f);
+        assert_eq!(picture_link("just a thought"), None); assert_eq!(picture_link("https://a.test has the rules"), None);
+        let mut b = RefBoard::fresh(); b.paste_text("remember the red scarf"); assert_eq!(b.doc.items[0].text, "remember the red scarf");
+    }
     #[test] fn pictures_are_placed_turned_and_sampled() {
         let mut b = RefBoard::fresh(); let mut px = vec![0u8; 4 * 2 * 1]; px[0..4].copy_from_slice(&[255, 0, 0, 255]); px[4..8].copy_from_slice(&[0, 0, 255, 255]);
         b.add_picture(2, 1, px, vec![]); let it = b.doc.items[0].clone(); let r = it.rect(); assert_eq!(it.scale, 1.0);

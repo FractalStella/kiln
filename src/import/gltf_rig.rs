@@ -43,7 +43,7 @@ pub fn read_bytes(bytes: &[u8], base: Option<&Path>, stem: &str) -> Result<GltfR
             let pbr = p.material().pbr_metallic_roughness(); let color = pbr.base_color_factor();
             let image = pbr.base_color_texture().and_then(|t| { let ii = t.texture().source().index(); img_cache.entry(ii).or_insert_with(|| {
                 let im = doc.images().nth(ii)?; let data = match im.source() { gltf::image::Source::View { view, .. } => bufs.get(view.buffer().index()).and_then(|b| b.get(view.offset()..view.offset() + view.length())).map(|s| s.to_vec()), gltf::image::Source::Uri { uri, .. } => crate::tabs::build::import::load_uri(uri, base).ok() }?;
-                let r = image::load_from_memory(&data).ok()?.to_rgba8(); Some((r.width(), r.height(), r.into_raw())) }).clone() });
+                let r = crate::imgfmt::load(&data).ok()?.to_rgba8(); Some((r.width(), r.height(), r.into_raw())) }).clone() });
             let (joints, weights): (Vec<[u16; 4]>, Vec<[f32; 4]>) = match (r.read_joints(0), r.read_weights(0)) { (Some(j), Some(w)) => (j.into_u16().collect(), w.into_f32().collect()), _ => (vec![], vec![]) };
             let name = match (node.name(), mesh.primitives().len()) { (Some(nm), 1) => nm.to_string(), (Some(nm), _) => format!("{nm} {pi}"), (None, _) => format!("{stem} layer {}", prims.len() + 1) };
             prims.push(Prim { node: ni, name, pos, uv, tris, image, color, joints, weights, skin: node.skin().map(|s| s.index()) }); } }

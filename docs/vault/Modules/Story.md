@@ -17,3 +17,5 @@ Node canvas, node text editor on selection, characters list; play-through previe
 ## Status
 - 2026-11-17: redesigned. The 3-row wrapped toolbar is gone: one top bar with Export (primary) right-most, Play test beside it. Character editing moved from the left list into the right inspector (Character tab); play test is the inspector's third tab (top-bar Play test switches to it and starts). Picking a node switches the inspector back to Node. Conversations rename/delete moved to right-click (double-click renames).
 - 2026-11-17 (later): ink export (unit-tested; inklecate not installed, so not compiled). Hand-test: Export → Ink script on the sample story, open it in Inky.
+
+- 2026-11-28: script_lines() is what Scenes uses.

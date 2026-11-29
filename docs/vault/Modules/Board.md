@@ -15,3 +15,5 @@ Board tabs, columns, card detail on the right.
 ## Status
 - 2026-11-27: live board files. Board menu: Keep this board in a live file / Open a live board file / Stop. `Bd.link` is the .kboard path; `live_sync` (every 0.7 s, also from `Tab::background` while the tab is hidden) reloads the board when the file's mtime changes (file wins) and writes the file when the board changes. Lets an outside tool (Claude) read and move cards. Both changing within 0.7 s loses the local edit. Untested in the GUI.
 - 2026-11-17: top bar rebuilt: it wrapped and overlapped at 1280 (Split over the quick filters). Quick filters, owner and types moved into one Filter popover; swimlanes into Display.
+
+- 2026-11-28: Roadmap view; waits-for shown in all views; owners come from Team.

@@ -31,7 +31,10 @@ pub const BBCODE: &[&str] = &["b", "i", "u", "s", "code", "color", "bgcolor", "f
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Default)]
 #[serde(default)]
-pub struct Opt { pub text: String, pub cond: String, pub next: String }
+pub struct Opt { pub text: String, pub cond: String, pub next: String, pub once: bool }
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Default)]
+#[serde(default)]
+pub struct Group { pub name: String, pub members: Vec<String> }
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(default)]
 pub struct Out { pub weight: f64, pub next: String }
@@ -47,9 +50,10 @@ pub struct Node {
     pub variable: String, pub op: String, pub value: String,
     #[serde(rename = "fn")] pub func: String, pub args: Vec<String>,
     pub graph: String, pub node: String, pub outs: Vec<Out>, pub seconds: f64,
+    pub bends: BTreeMap<String, Vec<[f32; 2]>>,
 }
 impl Default for Node {
-    fn default() -> Self { Node { id: String::new(), ty: Ty::Start, x: 0.0, y: 0.0, next: String::new(), speaker: String::new(), expression: "neutral".into(), text: String::new(), side: "left".into(), tags: String::new(), options: vec![], expr: String::new(), t: String::new(), f: String::new(), variable: String::new(), op: "=".into(), value: String::new(), func: String::new(), args: vec![], graph: String::new(), node: String::new(), outs: vec![], seconds: 1.0 } }
+    fn default() -> Self { Node { id: String::new(), ty: Ty::Start, x: 0.0, y: 0.0, next: String::new(), speaker: String::new(), expression: "neutral".into(), text: String::new(), side: "left".into(), tags: String::new(), options: vec![], expr: String::new(), t: String::new(), f: String::new(), variable: String::new(), op: "=".into(), value: String::new(), func: String::new(), args: vec![], graph: String::new(), node: String::new(), outs: vec![], seconds: 1.0, bends: BTreeMap::new() } }
 }
 impl Node {
     pub fn new(ty: Ty, x: f32, y: f32) -> Node {
@@ -96,15 +100,17 @@ fn num_json(f: f64) -> Value { if f.fract() == 0.0 && f.abs() < 9e15 { json!(f a
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Default)]
 #[serde(default)]
-pub struct Graph { pub id: String, pub name: String, pub start: String, pub nodes: Vec<Node> }
+pub struct Graph { pub id: String, pub name: String, pub start: String, pub nodes: Vec<Node>, pub groups: Vec<Group> }
 impl Graph {
-    pub fn new(name: &str) -> Graph { let s = Node::new(Ty::Start, 40.0, 60.0); Graph { id: uid("g"), name: name.into(), start: s.id.clone(), nodes: vec![s] } }
+    pub fn new(name: &str) -> Graph { let s = Node::new(Ty::Start, 40.0, 60.0); Graph { id: uid("g"), name: name.into(), start: s.id.clone(), nodes: vec![s], groups: vec![] } }
     pub fn node(&self, id: &str) -> Option<&Node> { self.nodes.iter().find(|n| n.id == id) }
     pub fn node_mut(&mut self, id: &str) -> Option<&mut Node> { self.nodes.iter_mut().find(|n| n.id == id) }
     pub fn remove_node(&mut self, id: &str) {
         if self.node(id).is_none_or(|n| n.ty == Ty::Start) { return; }
         for m in &mut self.nodes { for i in 0..m.port_count() { let p = m.port_id(i); if m.port_target(&p) == id { m.set_port(&p, ""); } } }
         self.nodes.retain(|n| n.id != id);
+        for g in &mut self.groups { g.members.retain(|x| x != id); }
+        self.groups.retain(|g| !g.members.is_empty());
     }
 }
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
@@ -156,7 +162,7 @@ fn node_kdlg(n: &Node) -> Value {
     match n.ty {
         Ty::Start => { m.insert("next".into(), json!(n.next)); }
         Ty::Line => { for (k, v) in [("speaker", &n.speaker), ("expression", &n.expression), ("text", &n.text), ("side", &n.side), ("tags", &n.tags), ("next", &n.next)] { m.insert(k.into(), json!(v)); } }
-        Ty::Choice => { m.insert("options".into(), Value::Array(n.options.iter().map(|o| json!({"text": o.text, "cond": o.cond, "next": o.next})).collect())); }
+        Ty::Choice => { m.insert("options".into(), Value::Array(n.options.iter().map(|o| json!({"text": o.text, "cond": o.cond, "next": o.next, "once": o.once})).collect())); }
         Ty::Condition => { m.insert("expr".into(), json!(n.expr)); m.insert("t".into(), json!(n.t)); m.insert("f".into(), json!(n.f)); }
         Ty::Set => { m.insert("next".into(), json!(n.next)); m.insert("variable".into(), json!(n.variable)); m.insert("op".into(), json!(n.op)); m.insert("value".into(), json!(n.value)); }
         Ty::Call => { m.insert("next".into(), json!(n.next)); m.insert("fn".into(), json!(n.func)); m.insert("args".into(), json!(n.args)); }
@@ -224,7 +230,7 @@ pub fn make_sample(d: &mut Dialogue, add_image: &mut dyn FnMut(&str, Vec<u8>) ->
     let line = |sp: &str, ex: &str, tx: &str| { let (sp, ex, tx) = (sp.to_string(), ex.to_string(), tx.to_string()); move |n: &mut Node| { n.speaker = sp; n.expression = ex; n.text = tx; } };
     let s = g.nodes[0].id.clone();
     let l1 = add(&mut g, Ty::Line, 300.0, 40.0, line(&bid, "angry", "Halt! None pass the gate without a [b]pass[/b]."));
-    let ch = add(&mut g, Ty::Choice, 600.0, 40.0, |n| n.options = [("Show the pass", "has_pass"), ("Bribe him ({gold} gold)", "gold >= 5"), ("Sweet-talk him", ""), ("Leave", "")].iter().map(|(t, c)| Opt { text: t.to_string(), cond: c.to_string(), next: String::new() }).collect());
+    let ch = add(&mut g, Ty::Choice, 600.0, 40.0, |n| n.options = [("Show the pass", "has_pass"), ("Bribe him ({gold} gold)", "gold >= 5"), ("Sweet-talk him", ""), ("Leave", "")].iter().map(|(t, c)| Opt { text: t.to_string(), cond: c.to_string(), next: String::new(), once: false }).collect());
     let show_l = add(&mut g, Ty::Line, 920.0, -60.0, line(&bid, "happy", "Ah, a proper pass. Welcome to the city!"));
     let bribe = add(&mut g, Ty::Set, 920.0, 90.0, |n| { n.variable = "gold".into(); n.op = "-=".into(); n.value = "5".into(); });
     let snd = add(&mut g, Ty::Call, 1160.0, 90.0, |n| { n.func = "play_sound".into(); n.args = vec!["\"coins\"".into()]; });

@@ -6,6 +6,7 @@ const AUD: Color32 = Color32::from_rgb(64, 128, 96);
 const TTL: Color32 = Color32::from_rgb(150, 110, 56);
 
 fn num(ui: &mut egui::Ui, l: &str, v: &mut f32, lo: f32, hi: f32, sp: f32, suf: &str) { ui.horizontal(|ui| { ui.label(egui::RichText::new(l).color(theme::BONE2)); ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { ui.add(theme::drag_value(v).range(lo..=hi).speed(sp).suffix(suf).max_decimals(2)); }); }); }
+fn resp_wheel_zoom(ui: &egui::Ui, rect: Rect) -> f32 { ui.input(|i| if i.pointer.hover_pos().is_some_and(|q| rect.contains(q)) { i.zoom_delta() } else { 1.0 }) }
 fn head(ui: &mut egui::Ui, t: &str) { ui.add(egui::Label::new(egui::RichText::new(t).font(egui::FontId::new(15.0, theme::semibold())).color(theme::BONE)).truncate()); ui.add_space(4.0); }
 
 impl Cut {
@@ -22,11 +23,16 @@ impl Cut {
                 if ui.add_enabled(!matches!(self.sel, Sel::None), egui::Button::new("Delete").min_size(vec2(0.0, 26.0))).on_hover_text("Delete - remove the selected clip or title").clicked() { self.todo.push("delete"); }
                 if ui.add_enabled(self.sel_active().is_some(), egui::Button::new("◆ Keyframe").min_size(vec2(0.0, 26.0))).on_hover_text("K - keep the selected clip's position, size and turn at the playhead (animate between keyframes)").clicked() { if let Some((i, s)) = self.sel_active() { let sn = self.snap(); self.doc.clips[i].add_key(self.head - s, sn); self.insp = 2; } }
                 if ui.add(egui::Button::new("Close gaps").min_size(vec2(0.0, 26.0))).on_hover_text("Move the V1 clips together so nothing black shows between them").clicked() { self.todo.push("pack"); }
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { ui.spacing_mut().slider_width = 120.0; ui.add(theme::slider(&mut self.pps, 8.0..=240.0).show_value(false)).on_hover_text("Zoom the timeline"); ui.label(egui::RichText::new("Zoom").color(theme::BONE3)); });
+                ui.separator();
+                if ui.add_enabled(!self.undo.is_empty(), egui::Button::new("Undo").min_size(vec2(0.0, 26.0))).on_hover_text("Ctrl+Z").clicked() { self.todo.push("undo"); }
+                if ui.add_enabled(!self.redo.is_empty(), egui::Button::new("Redo").min_size(vec2(0.0, 26.0))).on_hover_text("Ctrl+Shift+Z").clicked() { self.todo.push("redo"); }
+                ui.toggle_value(&mut self.snapping, "Snap").on_hover_text("N - edges stick to other edges and the playhead");
+                ui.label(egui::RichText::new(clock(self.head)).monospace().size(14.0).color(theme::EMBER_HI)).on_hover_text("Where the playhead is");
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { if ui.button("Fit").on_hover_text("Show the whole timeline").clicked() { self.pps = ((ui.ctx().content_rect().width() - 160.0) / (self.doc.end() + 2.0)).clamp(8.0, 240.0); } ui.spacing_mut().slider_width = 100.0; ui.add(theme::slider(&mut self.pps, 8.0..=240.0).show_value(false)).on_hover_text("Zoom the timeline (+ and -, or Ctrl+wheel)"); ui.label(egui::RichText::new("Zoom").color(theme::BONE3)); });
             });
             ui.add_space(4.0);
             let nl = self.doc.layers() + 1;
-            let rows: Vec<(String, u8, u8)> = (0..nl).rev().map(|l| (format!("V{}", l + 1), 0u8, l as u8)).chain([("Sound 1".to_string(), 1, 0), ("Sound 2".to_string(), 2, 0), ("Titles".to_string(), 3, 0)]).collect();
+            let rows: Vec<(String, u8, u8)> = std::iter::once(("FX".to_string(), 4u8, 0u8)).chain((0..nl).rev().map(|l| (format!("V{}", l + 1), 0u8, l as u8))).chain([("Sound 1".to_string(), 1, 0), ("Sound 2".to_string(), 2, 0), ("Titles".to_string(), 3, 0)]).collect();
             egui::ScrollArea::both().auto_shrink([false, false]).show(ui, |ui| {
                 let (lab, ruler) = (64.0, 20.0); let row = ((ui.available_height() - ruler - 8.0) / rows.len() as f32).clamp(28.0, 56.0);
                 let width = (lab + (self.doc.end() + 20.0) * self.pps).max(ui.available_width());
@@ -35,7 +41,7 @@ impl Cut {
                 let step = [0.5, 1.0, 2.0, 5.0, 10.0, 30.0, 60.0].into_iter().find(|s| s * pps >= 56.0).unwrap_or(120.0); let mut t = 0.0;
                 while x0 + t * pps < rect.right() { let x = x0 + t * pps; p.line_segment([pos2(x, rect.top()), pos2(x, rect.top() + ruler)], Stroke::new(1.0, theme::LINE)); p.text(pos2(x + 4.0, rect.top() + 2.0), egui::Align2::LEFT_TOP, clock(t), egui::FontId::proportional(10.5), theme::BONE3); t += step; }
                 let row_y = |k: usize| rect.top() + ruler + 4.0 + k as f32 * row;
-                let row_of = |track: u8, layer: u8| rows.iter().position(|r| r.1 == track && (track != 0 || r.2 == layer)).unwrap_or(0);
+                let row_of = |track: u8, layer: u8| rows.iter().position(|r| r.1 == track && (track != 0 || r.2 == layer)).unwrap_or(1);
                 for (k, (n, _, _)) in rows.iter().enumerate() { let r = Rect::from_min_size(pos2(rect.left(), row_y(k)), vec2(rect.width(), row - 3.0)); p.rect_filled(r, 3.0, theme::INK2); p.text(pos2(rect.left() + 6.0, r.center().y), egui::Align2::LEFT_CENTER, n, egui::FontId::proportional(11.5), theme::BONE3); }
                 if (bg.clicked() || bg.dragged()) && let Some(q) = bg.interact_pointer_pos() { if q.y < rect.top() + ruler + 4.0 || bg.clicked() { self.head = ((q.x - x0) / pps).max(0.0); if bg.clicked() && q.y > rect.top() + ruler { self.sel = Sel::None; } } }
                 let (mut pick, mut moved, mut dropped): (Option<Sel>, Option<(Sel, f32, Option<u8>)>, Option<(usize, String)>) = (None, None, None);
@@ -56,14 +62,52 @@ impl Cut {
                     if let Some(it) = resp.dnd_release_payload::<Item>() { dropped = Some((i, it.0.clone())); }
                     if resp.clicked() { pick = Some(Sel::Clip(i)); }
                     if resp.dragged() { pick = Some(Sel::Clip(i)); let layer = if c.track == 0 { ui.ctx().pointer_interact_pos().and_then(|q| { let k = ((q.y - row_y(0)) / row).floor(); (k >= 0.0 && (k as usize) < nl).then(|| rows[k as usize].2) }) } else { None }; moved = Some((Sel::Clip(i), resp.drag_delta().x / pps, layer)); }
+                    let near_edge = resp.hover_pos().is_some_and(|q| (q.x - r.left()).abs() < 7.0 || (q.x - r.right()).abs() < 7.0) && r.width() > 18.0;
+                    if near_edge || self.trimming.is_some_and(|t| t.0 == i) { ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeHorizontal); }
+                    if resp.drag_started() && let Some(q) = ui.input(|x| x.pointer.press_origin()) && r.width() > 18.0 { if (q.x - r.left()).abs() < 7.0 { self.trimming = Some((i, true)); } else if (q.x - r.right()).abs() < 7.0 { self.trimming = Some((i, false)); } }
+                    resp.context_menu(|ui| { pick = Some(Sel::Clip(i)); for (what, label, keys) in [("split", "Split at the playhead", "S"), ("duplicate", "Duplicate", "Ctrl+D"), ("delete", "Delete", "Del"), ("ripple", "Delete and close the gap", "Shift+Del")] { if ui.add(egui::Button::new(label).shortcut_text(keys)).clicked() { self.todo.push(what); ui.close(); } } });
                 }
+                if let Some((i, left)) = self.trimming {
+                    if let (Some(q), true) = (ui.ctx().pointer_interact_pos(), ui.input(|x| x.pointer.primary_down())) && i < self.doc.clips.len() {
+                        let mut at = ((q.x - x0) / pps).max(0.0); if self.snapping { at = editing::snapped(&self.doc, Sel::Clip(i), self.head, at, 0.0, 8.0 / pps); }
+                        let media = self.doc.media.get(self.doc.clips[i].media).cloned().unwrap_or_default(); editing::trim(&mut self.doc.clips[i], &media, left, at); moved = None;
+                    } else { self.trimming = None; }
+                }
+                for (i, a) in self.doc.adjust.iter().enumerate() {
+                    let r = Rect::from_min_size(pos2(x0 + a.start * pps, row_y(0)), vec2((a.len * pps).max(8.0), row - 3.0)); let resp = ui.interact(r, ui.scope_id().with(("cut_adjust", i)), egui::Sense::click_and_drag());
+                    p.rect_filled(r, 4.0, Color32::from_rgb(118, 82, 150).gamma_multiply(if a.fx.on { 1.0 } else { 0.4 })); if self.sel == Sel::Adjust(i) { p.rect_stroke(r, 4.0, Stroke::new(1.5, theme::EMBER_HI), egui::StrokeKind::Inside); }
+                    p.with_clip_rect(r.shrink(3.0)).text(r.left_center() + vec2(6.0, 0.0), egui::Align2::LEFT_CENTER, fx_def(&a.fx.kind).map_or("Effect", |d| d.name), egui::FontId::proportional(11.5), theme::BONE);
+                    if resp.clicked() { pick = Some(Sel::Adjust(i)); } if resp.dragged() { pick = Some(Sel::Adjust(i)); moved = Some((Sel::Adjust(i), resp.drag_delta().x / pps, None)); }
+                    resp.context_menu(|ui| { pick = Some(Sel::Adjust(i)); for (what, label) in [("duplicate", "Duplicate"), ("delete", "Delete")] { if ui.button(label).clicked() { self.todo.push(what); ui.close(); } } });
+                }
+                let fx_lane = Rect::from_min_size(pos2(x0, row_y(0)), vec2(rect.right() - x0, row - 3.0));
+                if self.doc.adjust.is_empty() { p.text(fx_lane.left_center() + vec2(8.0, 0.0), egui::Align2::LEFT_CENTER, "Drag an effect here to apply it to everything for a stretch of time", egui::FontId::proportional(11.0), theme::BONE3); }
+                let lane = ui.interact(fx_lane, ui.scope_id().with("cut_fx_lane"), egui::Sense::hover());
+                if lane.dnd_hover_payload::<Item>().is_some() { p.rect_stroke(fx_lane, 4.0, Stroke::new(2.0, theme::EMBER_HI), egui::StrokeKind::Inside); }
+                let mut lane_drop = lane.dnd_release_payload::<Item>().zip(ui.ctx().pointer_interact_pos()).map(|(it, q)| (it.0.clone(), (q.x - x0) / pps));
+                let wheel = resp_wheel_zoom(ui, rect); if wheel != 1.0 { self.pps = (self.pps * wheel).clamp(8.0, 240.0); }
+                if let Some((item, at)) = lane_drop.take() { match item.strip_prefix("fx:") { Some(effect) => self.add_adjust(effect, at), None => notify(Level::Info, "Only effects go on the FX row".to_string()) } }
                 for (i, t) in self.doc.titles.iter().enumerate() { let r = Rect::from_min_size(pos2(x0 + t.start * pps, row_y(rows.len() - 1)), vec2((t.len * pps).max(4.0), row - 3.0)); let resp = ui.interact(r, ui.scope_id().with(("cut_title", i)), egui::Sense::click_and_drag());
                     p.rect_filled(r, 4.0, TTL); if self.sel == Sel::Title(i) { p.rect_stroke(r, 4.0, Stroke::new(1.5, theme::EMBER_HI), egui::StrokeKind::Inside); } p.with_clip_rect(r.shrink(3.0)).text(r.left_center() + vec2(6.0, 0.0), egui::Align2::LEFT_CENTER, &t.text, egui::FontId::proportional(11.5), theme::BONE);
                     if resp.clicked() { pick = Some(Sel::Title(i)); } if resp.dragged() { pick = Some(Sel::Title(i)); moved = Some((Sel::Title(i), resp.drag_delta().x / pps, None)); } }
                 if let Some(s) = pick { self.sel = s; }
-                match moved { Some((Sel::Clip(i), d, l)) => { let c = &mut self.doc.clips[i]; c.start = (c.start + d).max(0.0); if let Some(l) = l { c.layer = l; } } Some((Sel::Title(i), d, _)) => self.doc.titles[i].start = (self.doc.titles[i].start + d).max(0.0), _ => {} }
+                if !ui.input(|x| x.pointer.any_down()) { self.grabbed = None; }
+                if let Some((what, d, layer)) = moved && self.trimming.is_none() {
+                    let now = match what { Sel::Clip(i) => self.doc.clips.get(i).map(|c| (c.start, c.len)), Sel::Title(i) => self.doc.titles.get(i).map(|t| (t.start, t.len)), Sel::Adjust(i) => self.doc.adjust.get(i).map(|a| (a.start, a.len)), Sel::None => None };
+                    if let Some((start, len)) = now {
+                        let free = (self.grabbed.filter(|g| g.0 == what).map_or(start, |g| g.1) + d).max(0.0); self.grabbed = Some((what, free));
+                        let to = if self.snapping { editing::snapped(&self.doc, what, self.head, free, len, 8.0 / pps) } else { free };
+                        match what { Sel::Clip(i) => { let c = &mut self.doc.clips[i]; c.start = to; if let Some(l) = layer { c.layer = l; } } Sel::Title(i) => self.doc.titles[i].start = to, Sel::Adjust(i) => self.doc.adjust[i].start = to, Sel::None => {} }
+                    }
+                }
                 if let Some((i, it)) = dropped { self.drop_item(i, &it); }
-                let hx = x0 + self.head * pps; p.line_segment([pos2(hx, rect.top()), pos2(hx, rect.bottom())], Stroke::new(1.5, theme::EMBER_HI));
+                let hx = x0 + self.head * pps;
+                let strip = ui.interact(Rect::from_min_max(pos2(x0, rect.top()), pos2(rect.right(), rect.top() + ruler + 2.0)), ui.scope_id().with("cut_ruler"), egui::Sense::click_and_drag());
+                let grab = ui.interact(Rect::from_min_max(pos2(hx - 6.0, rect.top()), pos2(hx + 6.0, rect.bottom())), ui.scope_id().with("cut_playhead"), egui::Sense::click_and_drag());
+                if grab.hovered() || grab.dragged() || strip.hovered() { ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeHorizontal); }
+                for r in [&strip, &grab] { if (r.dragged() || r.clicked()) && let Some(q) = r.interact_pointer_pos() { self.head = ((q.x - x0) / pps).max(0.0); } }
+                p.line_segment([pos2(hx, rect.top()), pos2(hx, rect.bottom())], Stroke::new(if grab.hovered() || grab.dragged() { 3.0 } else { 2.0 }, theme::EMBER_HI));
+                p.add(egui::Shape::convex_polygon(vec![pos2(hx - 7.0, rect.top()), pos2(hx + 7.0, rect.top()), pos2(hx, rect.top() + 11.0)], theme::EMBER_HI, Stroke::NONE));
             });
         });
     }
@@ -75,10 +119,15 @@ impl Cut {
             ui.add_space(6.0);
             let target = self.sel_active().map(|s| s.0);
             let mut apply: Option<String> = None;
+            if self.bin_tab != 0 { self.thumbs.tick(ui.ctx()); }
+            let thumbs = std::mem::take(&mut self.thumbs); let mut adjust: Option<String> = None;
             let mut row = |ui: &mut egui::Ui, id: String, label: &str, tip: &str, col: Color32| {
+                let hot_id = egui::Id::unique(("cut_item_hot", id.as_str())); let hot: bool = ui.data(|d| d.get_temp(hot_id)).unwrap_or(false);
                 let r = ui.dnd_drag_source(egui::Id::unique(("cut_item", id.as_str())), Item(id.clone()), |ui| {
-                    egui::Frame::new().fill(theme::INK2).corner_radius(6.0).inner_margin(egui::Margin::symmetric(8, 5)).show(ui, |ui| { ui.set_width(ui.available_width()); ui.horizontal(|ui| { let (d, _) = ui.allocate_exact_size(vec2(10.0, 10.0), egui::Sense::hover()); ui.painter().circle_filled(d.center(), 4.0, col); ui.label(egui::RichText::new(label).color(theme::BONE)); }); });
+                    egui::Frame::new().fill(theme::INK2).corner_radius(6.0).inner_margin(egui::Margin::symmetric(6, 4)).show(ui, |ui| { ui.set_width(ui.available_width()); ui.horizontal(|ui| { let (d, _) = ui.allocate_exact_size(vec2(68.0, 38.0), egui::Sense::hover()); thumbs.paint(ui, d, &id, hot); ui.painter().rect_stroke(d, 3.0, Stroke::new(1.5, col), egui::StrokeKind::Outside); ui.add(egui::Label::new(egui::RichText::new(label).color(theme::BONE)).truncate()); }); });
                 }).response.on_hover_text(format!("{tip}\nDrag onto a clip, or double-click to use it on the selected clip"));
+                ui.data_mut(|d| d.insert_temp(hot_id, r.contains_pointer()));
+                if let Some(effect) = id.strip_prefix("fx:") { r.context_menu(|ui| { if ui.button("Add to the FX row at the playhead").clicked() { adjust = Some(effect.to_string()); ui.close(); } }); }
                 if r.double_clicked() { apply = Some(id); } ui.add_space(2.0);
             };
             egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| match self.bin_tab {
@@ -108,6 +157,8 @@ impl Cut {
                     if let Some(i) = add { self.add_clip(i); }
                 }
             });
+            drop(row); self.thumbs = thumbs;
+            if let Some(effect) = adjust { let at = self.head; self.add_adjust(&effect, at); }
             if let Some(id) = apply { match target { Some(i) => self.drop_item(i, &id), None => notify(Level::Info, "Select a video clip first (or drag the effect onto it)".to_string()) } }
         }));
     }
@@ -186,6 +237,12 @@ impl Cut {
                         }
                     });
                 }
+                Sel::Adjust(i) if i < self.doc.adjust.len() => { let a = &mut self.doc.adjust[i]; head(ui, fx_def(&a.fx.kind).map_or("Effect", |d| d.name));
+                    ui.label(egui::RichText::new("On the FX row: it changes everything underneath while it lasts").small().color(theme::BONE3));
+                    ui.checkbox(&mut a.fx.on, "On");
+                    egui::ComboBox::from_id_salt("cut_adjust_kind").selected_text(fx_def(&a.fx.kind).map_or("Effect", |d| d.name)).show_ui(ui, |ui| { for d in FX { if ui.selectable_label(a.fx.kind == d.id, d.name).clicked() && a.fx.kind != d.id { a.fx = Fx::new(d.id); } } });
+                    if let Some(d) = fx_def(&a.fx.kind) { if a.fx.v.len() < d.params.len() { a.fx.v = (0..d.params.len()).map(|j| a.fx.val(j)).collect(); } for (j, (pn, lo, hi, _)) in d.params.iter().enumerate() { num(ui, pn, &mut a.fx.v[j], *lo, *hi, (hi - lo) / 200.0, ""); } }
+                    theme::section(ui, "Timing"); num(ui, "Starts at", &mut a.start, 0.0, 36000.0, 0.05, " s"); num(ui, "Length", &mut a.len, 0.1, 36000.0, 0.05, " s"); }
                 Sel::Title(i) if i < self.doc.titles.len() => { let t = &mut self.doc.titles[i]; head(ui, "Title"); ui.add(egui::TextEdit::multiline(&mut t.text).desired_rows(2).desired_width(f32::INFINITY));
                     theme::section(ui, "Timing"); num(ui, "Starts at", &mut t.start, 0.0, 36000.0, 0.05, " s"); num(ui, "Length", &mut t.len, 0.2, 600.0, 0.05, " s");
                     theme::section(ui, "Look"); num(ui, "Text size", &mut t.size, 12.0, 300.0, 0.5, ""); num(ui, "Height on screen", &mut t.y, 0.0, 1.0, 0.005, ""); }
@@ -198,7 +255,7 @@ impl Cut {
         egui::CentralPanel::default().frame(egui::Frame::new().fill(theme::INK0)).show(ui, |ui| {
             let full = ui.max_rect(); let (bar_h, tools_h) = (40.0, 34.0);
             let all = Rect::from_min_max(pos2(full.min.x, full.min.y + tools_h), pos2(full.max.x, full.max.y - bar_h)).shrink(12.0);
-            let ar = self.doc.w as f32 / self.doc.h.max(1) as f32; let w = all.width().min(all.height() * ar); let r = Rect::from_center_size(all.center(), vec2(w, w / ar));
+            let ar = self.doc.w as f32 / self.doc.h.max(1) as f32; let w = all.width().min(all.height() * ar); let r = Rect::from_center_size(all.center(), vec2(w, w / ar)); crate::wallpaper::exclude(r);
             ui.painter().rect_filled(r, 2.0, Color32::BLACK);
             match &self.frame { Some(t) => { let s = t.size_vec2(); let k = (r.width() / s.x).min(r.height() / s.y); ui.painter().image(t.id(), Rect::from_center_size(r.center(), s * k), Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE); }
                 None => { ui.painter().text(r.center(), egui::Align2::CENTER_CENTER, if self.doc.clips.is_empty() { "Add media, then put clips on the timeline" } else { "Nothing on the video tracks here" }, egui::FontId::proportional(13.0), theme::BONE3); } }
@@ -214,12 +271,13 @@ impl Cut {
             self.viewer_tools(ui, r);
             let tr = Rect::from_min_max(pos2(full.min.x + 12.0, full.max.y - bar_h), full.max - vec2(12.0, 4.0)); let fps = self.doc.fps.max(1) as f32; let end = self.doc.end();
             ui.scope_builder(egui::UiBuilder::new().max_rect(tr).layout(egui::Layout::left_to_right(egui::Align::Center)), |ui| {
-                let cw = 4.0 * 36.0 + 190.0; ui.add_space(((ui.available_width() - cw) / 2.0).max(0.0));
+                let cw = 5.0 * 36.0 + 200.0; ui.add_space(((ui.available_width() - cw) / 2.0).max(0.0));
                 let b = |ui: &mut egui::Ui, t: &str, tip: &str| ui.add(egui::Button::new(t).min_size(vec2(32.0, 28.0))).on_hover_text(tip).clicked();
-                if b(ui, "|◀", "Home - to the start") { self.head = 0.0; } if b(ui, "◀", "Left arrow - one frame back") { self.head = (self.head - 1.0 / fps).max(0.0); }
+                if b(ui, "|◀", "Home - to the start") { self.head = 0.0; } if b(ui, "‹", "Left arrow - one frame back") { self.head = (self.head - 1.0 / fps).max(0.0); }
+                let playing = self.playing.is_some(); if ui.add(egui::Button::new(egui::RichText::new(if playing { "⏸" } else { "▶" }).size(15.0).color(Color32::WHITE)).fill(theme::EMBER).min_size(vec2(40.0, 30.0))).on_hover_text(if playing { "Pause (Space)" } else { "Play (Space)" }).clicked() { self.toggle_play(ui.ctx()); }
                 let (lr, _) = ui.allocate_exact_size(vec2(180.0, 30.0), egui::Sense::hover()); ui.painter().rect_filled(lr, 6.0, theme::INK1); ui.painter().rect_stroke(lr, 6.0, Stroke::new(1.0, theme::LINE), egui::StrokeKind::Inside);
                 ui.painter().text(lr.center(), egui::Align2::CENTER_CENTER, format!("{}  /  {}", clock(self.head), clock(end)), egui::FontId::monospace(14.0), theme::GOLD);
-                if b(ui, "▶", "Right arrow - one frame on") { self.head += 1.0 / fps; } if b(ui, "▶|", "End - to the end") { self.head = end; }
+                if b(ui, "›", "Right arrow - one frame on") { self.head += 1.0 / fps; } if b(ui, "▶|", "End - to the end") { self.head = end; }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { if ui.available_width() < 130.0 { return; } if ui.add(egui::Button::new(egui::RichText::new(format!("{}x{} · {} fps", self.doc.w, self.doc.h, self.doc.fps)).small().color(theme::BONE3)).frame(false)).on_hover_text("Video size and frame rate (set in Export)").clicked() { self.export_open = true; } });
             });
         });

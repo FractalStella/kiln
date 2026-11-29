@@ -162,7 +162,7 @@ impl ShadersTab {
             for (v, l, tip) in [(&mut self.fog, "Fog", "Distance fog in the preview"), (&mut self.vcdemo, "Vertex colors", "Demo vertex colors on the shape"), (&mut self.spin, "Spin", "Turn the shape")] { if ui.add(egui::Button::selectable(*v, l).min_size(vec2(0.0, 24.0))).on_hover_text(tip).clicked() { *v = !*v; } }
         });
         ui.add_space(4.0);
-        let rect = ui.available_rect_before_wrap();
+        let rect = ui.available_rect_before_wrap(); crate::wallpaper::exclude(rect);
         let resp = ui.allocate_rect(rect, egui::Sense::click_and_drag());
         let Some(ci) = self.cur else {
             ui.painter().rect_filled(rect, 0.0, theme::INK0);

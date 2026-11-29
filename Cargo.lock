@@ -2235,7 +2235,7 @@ dependencies = [
 
 [[package]]
 name = "kiln-rs"
-version = "0.26.1"
+version = "0.27.0"
 dependencies = [
  "ab_glyph",
  "anyhow",
@@ -2268,6 +2268,7 @@ dependencies = [
  "symphonia",
  "tar",
  "tiny_http",
+ "ttf-parser",
  "ureq",
  "weezl 0.2.1",
  "winresource",

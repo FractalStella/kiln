@@ -25,7 +25,7 @@ pub(super) fn started_marker(project: &Path, name: &str) -> PathBuf {
 fn script_files(files: &[(PathBuf, usize, bool)]) -> Vec<(std::time::SystemTime, PathBuf)> {
     let mut found: Vec<(std::time::SystemTime, PathBuf)> = files
         .iter()
-        .filter(|(path, _, is_dir)| !*is_dir && matches!(path.extension().and_then(|e| e.to_str()), Some("gd" | "kn")) && !path.components().any(|part| part.as_os_str() == "addons"))
+        .filter(|(path, _, is_dir)| !*is_dir && matches!(path.extension().and_then(|e| e.to_str()), Some("gd" | "kn" | "cs")) && !path.components().any(|part| part.as_os_str() == "addons"))
         .filter_map(|(path, _, _)| std::fs::metadata(path).and_then(|meta| meta.modified()).ok().map(|time| (time, path.clone())))
         .collect();
     found.sort_by(|a, b| b.0.cmp(&a.0));
@@ -119,7 +119,7 @@ impl Engine {
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if ui.add_enabled(engine_ready, egui::Button::new(RichText::new("Play").size(14.0).strong().color(Color32::from_rgb(27, 15, 8))).fill(theme::EMBER).min_size(vec2(110.0, 36.0)).corner_radius(8.0)).on_hover_text("Run the game (F5)").on_disabled_hover_text("The engine is still warming up").clicked() { play = true; }
                         if ui.add(egui::Button::new(RichText::new("Export...").size(14.0)).min_size(vec2(90.0, 36.0)).corner_radius(8.0)).on_hover_text("Build the game for a platform").clicked() { go = Some(Station::Fire); }
-                        if ui.add(egui::Button::new(RichText::new("Switch project").size(14.0)).min_size(vec2(120.0, 36.0)).corner_radius(8.0)).on_hover_text("Open another project or create a new one").clicked() { switch = true; }
+                        if ui.add(egui::Button::new(RichText::new(if crate::workspace::hosted() { "Games" } else { "Switch project" }).size(14.0)).min_size(vec2(120.0, 36.0)).corner_radius(8.0)).on_hover_text("Open another project or create a new one").clicked() { switch = true; }
                     });
                 });
                 ui.add_space(16.0);

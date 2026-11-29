@@ -88,3 +88,5 @@ Host changes of the same night: READY 2 protocol version, input via `Input.parse
 - debug_more.rs: network, video memory, audio meters, clicked control. live_sync.rs: pushes edits into the running game.
 - addons.rs: add-on custom types, autoloads, editor scripts.
 - Saving (2026-11-28): Ctrl+S saves the scene and every changed script; closing Kiln warns about unsaved engine work; Play imports in the background.
+
+- 0.27.0: which game is open follows the Kiln project (gate.rs). No project: Forge points to the Kiln home.

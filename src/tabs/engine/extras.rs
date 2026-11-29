@@ -81,6 +81,7 @@ pub struct Extras {
     pub lib: super::libx::LibState,
     pub gitv: super::git_dock::GitView,
     pub code: super::code_extras::CodeState,
+    pub cs: super::csharp_ui::CsState,
     pub locales: Vec<String>,
     pub preview_locale: String,
     pub vs: super::vshader::VsEd,
@@ -110,6 +111,7 @@ pub struct Extras {
     pub prefs_hash: u64,
     pub prefs_at: Instant,
     pub start_open: bool,
+    pub gate: super::gate::Gate,
     pub content_at: Instant,
     pub content_on: bool,
     pub code_q: String,
@@ -127,6 +129,7 @@ pub struct Extras {
 impl Default for Extras {
     fn default() -> Self {
         Extras {
+            cs: Default::default(),
             complete: Default::default(),
             lint: Default::default(),
             ops: Default::default(),
@@ -235,6 +238,7 @@ impl Default for Extras {
             prefs_hash: 0,
             prefs_at: Instant::now(),
             start_open: true,
+            gate: Default::default(),
             content_at: Instant::now() - Duration::from_secs(60),
             content_on: false,
             code_q: String::new(),

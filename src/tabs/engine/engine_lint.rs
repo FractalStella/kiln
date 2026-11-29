@@ -34,6 +34,7 @@ fn kind_of_extension(path: &Path) -> FKind {
     match path.extension().and_then(|extension| extension.to_str()) {
         Some("gd") => FKind::Gd,
         Some("kn") => FKind::Kn,
+        Some("cs") => FKind::Cs,
         _ => FKind::Plain,
     }
 }
@@ -72,7 +73,7 @@ impl Engine {
                     }
                 }
             }
-            FKind::Plain => return false,
+            FKind::Cs | FKind::Plain => return false,
         };
         let target: LintTarget = LintTarget { path: file_path.to_path_buf(), hash: hash_of(text), text: text.to_string(), own_res: own_res.clone(), map, project };
         self.call("lint", json!([source, own_res]), Rk::Lint(target));

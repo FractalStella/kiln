@@ -16,3 +16,5 @@ Filter sidebar left, thumbnail grid, preview/details right; primary Export selec
 
 ## Status
 - 2026-11-17: redesigned. Export moved out of the sidebar/details into one primary button + one sheet (the per-asset format buttons are now the sheet's Format row); search/sort/size into the top bar; import/make-new into the bar and ⋯. Esc deselects. Hand-test: export one animated texture as GIF via Export this…, export selected, export all with level, import folder, drag cards onto a folder.
+
+- 2026-11-28: Previews and colours per kind (library/insight.rs).

@@ -19,3 +19,5 @@ Search + tag filter on top, sound list, waveform + trim editor; primary Export.
 
 ## Status
 - 2026-11-17: redesigned (search-first bar, kind chips, waveform thumbnails, one Export sheet). Hand-test: Record from the mic, WAV export.
+
+- 2026-11-28: Now a tab inside Audio.

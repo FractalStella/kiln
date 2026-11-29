@@ -8,8 +8,8 @@ use std::{collections::HashMap, path::Path, sync::Arc};
 pub struct Sound { pub file: String,  pub at: f32, pub volume: f32 }
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
 #[serde(default)]
-pub struct Step { pub clip: String, pub looping: bool,  pub auto: bool, pub speaker: String, pub text: String, pub sounds: Vec<Sound> }
-impl Default for Step { fn default() -> Self { Step { clip: String::new(), looping: true, auto: false, speaker: String::new(), text: String::new(), sounds: vec![] } } }
+pub struct Step { pub clip: String, pub looping: bool,  pub auto: bool, pub speaker: String, pub text: String, pub sounds: Vec<Sound>, pub bg: String, pub art: String }
+impl Default for Step { fn default() -> Self { Step { clip: String::new(), looping: true, auto: false, speaker: String::new(), text: String::new(), sounds: vec![], bg: String::new(), art: String::new() } } }
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
 #[serde(default)]
 pub struct Scene { pub name: String, pub bg: String, pub bg_col: [f32; 3], pub rig: String,  pub x: f32, pub y: f32, pub scale: f32, pub flip: bool, pub music: String,  pub end: u8, pub thumb: String, pub steps: Vec<Step> }
@@ -39,6 +39,15 @@ impl Scenes {
     fn add_scene(&mut self) { let n = self.g.scenes.len() + 1; let mut s = Scene { name: format!("Scene {n}"), ..Default::default() };
         if let Some(a) = rigasset::list().into_iter().next() { s.rig = a.name.clone(); s.steps = a.clips.iter().map(|c| Step { clip: c.name.clone(), looping: c.looping, ..Default::default() }).collect(); if s.steps.is_empty() { s.steps.push(Step::default()); } }
         self.g.scenes.push(s); self.sel = Sel::Scene(n - 1); }
+    fn add_lines(&mut self, lines: Vec<(String, String)>) -> bool {
+        let Some(i) = self.scene_i() else { notify(Level::Info, "Pick a scene first"); return false };
+        let k = self.step_i(); let Some(scene) = self.g.scenes.get_mut(i) else { return false };
+        let clip = scene.steps.get(k).map(|s| s.clip.clone()).unwrap_or_default();
+        if scene.steps.len() == 1 && scene.steps[0].text.is_empty() && scene.steps[0].speaker.is_empty() { scene.steps.clear(); }
+        let at = if matches!(self.sel, Sel::Step(..)) { (k + 1).min(scene.steps.len()) } else { scene.steps.len() };
+        for (n, (speaker, text)) in lines.into_iter().enumerate() { scene.steps.insert(at + n, Step { clip: clip.clone(), speaker, text, ..Default::default() }); }
+        self.sel = Sel::Step(i, at); true
+    }
     fn sheet(&mut self, ctx: &egui::Context, name: &str) -> Option<&Sheet> {
         if !self.sheets.contains_key(name) { let s = rigasset::load(name).map(|asset| { let clips = asset.clips.iter().filter_map(|c| rigasset::sheet(&asset, c).map(|(w, h, px)| (c.name.clone(), ctx.load_texture(format!("sc_{name}_{}", c.name), egui::ColorImage::from_rgba_unmultiplied([w as usize, h as usize], &px), egui::TextureOptions::LINEAR)))).collect(); Sheet { asset, clips } }); self.sheets.insert(name.to_string(), s); }
         self.sheets.get(name).and_then(|s| s.as_ref())
@@ -53,7 +62,7 @@ impl Scenes {
         if k + 1 < n { self.goto_step(si, k + 1, now); } else if self.g.scenes[si].end == 1 && si + 1 < self.g.scenes.len() { self.goto_step(si + 1, 0, now); } else { self.sel = Sel::Menu; crate::sfx::play::stop(); } }
     fn pick(&mut self, key: &str, what: &str, sel: Sel, idx: usize) {
         self.pick_for = Some((what.to_string(), sel, idx));
-        if what.contains("music") || what.contains("sound") { fd::pick(key, || rfd::FileDialog::new().add_filter("Sound", &["wav", "ogg", "mp3"])); } else { fd::pick(key, || rfd::FileDialog::new().add_filter("Pictures", &["png", "jpg", "jpeg", "webp"])); }
+        if what.contains("music") || what.contains("sound") { fd::pick(key, || rfd::FileDialog::new().add_filter("Sound", &["wav", "ogg", "mp3"])); } else { fd::pick(key, || rfd::FileDialog::new().add_filter("Pictures", &crate::imgfmt::EXTS)); }
     }
     fn picked(&mut self, p: &Path) {
         let Some((what, sel, idx)) = self.pick_for.take() else { return }; let s = p.to_string_lossy().to_string();
@@ -62,6 +71,8 @@ impl Scenes {
             ("bg", Sel::Scene(i) | Sel::Step(i, _)) => if let Some(x) = self.g.scenes.get_mut(i) { x.bg = s; },
             ("thumb", Sel::Scene(i) | Sel::Step(i, _)) => if let Some(x) = self.g.scenes.get_mut(i) { x.thumb = s; },
             ("music", Sel::Scene(i) | Sel::Step(i, _)) => if let Some(x) = self.g.scenes.get_mut(i) { x.music = s; },
+            ("step_bg", Sel::Step(i, k)) => if let Some(st) = self.g.scenes.get_mut(i).and_then(|x| x.steps.get_mut(k)) { st.bg = s; },
+            ("step_art", Sel::Step(i, k)) => if let Some(st) = self.g.scenes.get_mut(i).and_then(|x| x.steps.get_mut(k)) { st.art = s; },
             ("sound", Sel::Step(i, k)) => if let Some(st) = self.g.scenes.get_mut(i).and_then(|x| x.steps.get_mut(k)) { if idx < st.sounds.len() { st.sounds[idx].file = s; } else { st.sounds.push(Sound { file: s, at: 0.0, volume: 1.0 }); } },
             _ => {}
         }
@@ -72,14 +83,14 @@ impl Scenes {
         let mut files: Vec<(String, Vec<u8>)> = vec![]; let mut copied: HashMap<String, String> = HashMap::new();
         let mut copy = |path: &str, dir: &str, files: &mut Vec<(String, Vec<u8>)>| -> Result<String, String> {
             if path.is_empty() { return Ok(String::new()); } if let Some(r) = copied.get(path) { return Ok(r.clone()); }
-            let b = std::fs::read(path).map_err(|e| format!("{path}: {e}"))?; let mut name = file_name(path); let mut k = 2; while copied.values().any(|v| v.ends_with(&format!("/{dir}/{name}"))) { name = format!("{k}_{}", file_name(path)); k += 1; }
+            let mut b = std::fs::read(path).map_err(|e| format!("{path}: {e}"))?; let mut name = file_name(path); if dir == "images" { let web = crate::imgfmt::web_bytes(b.clone()); if web != b { b = web; name = format!("{}.png", name.rsplit_once('.').map_or(name.as_str(), |n| n.0)); } } let mut k = 2; while copied.values().any(|v| v.ends_with(&format!("/{dir}/{name}"))) { name = format!("{k}_{}", file_name(path)); k += 1; }
             files.push((format!("{pre}{dir}/{name}"), b)); let r = format!("{base}{dir}/{name}"); copied.insert(path.to_string(), r.clone()); Ok(r) };
         let mut rigs: HashMap<String, String> = HashMap::new(); let mut scenes = vec![];
         for s in &self.g.scenes {
             let frames = if s.rig.is_empty() { String::new() } else if let Some(r) = rigs.get(&s.rig) { r.clone() } else {
                 let a = rigasset::load(&s.rig).ok_or_else(|| format!("the Rig asset '{}' is missing: save it again from Rig (Export > Kiln asset)", s.rig))?; let d = format!("rigs/{}", crate::export::slug(&a.name));
                 let (fs, res) = rigasset::sprite_frames(&a, &format!("{pre}{d}"), &format!("{base}{d}")).map_err(|e| e.to_string())?; files.extend(fs); rigs.insert(s.rig.clone(), res.clone()); res };
-            let steps: Vec<serde_json::Value> = s.steps.iter().map(|st| Ok(serde_json::json!({"clip": st.clip, "loop": st.looping, "auto": st.auto, "speaker": st.speaker, "text": st.text,
+            let steps: Vec<serde_json::Value> = s.steps.iter().map(|st| Ok(serde_json::json!({"clip": st.clip, "loop": st.looping, "auto": st.auto, "speaker": st.speaker, "text": st.text, "bg": copy(&st.bg, "images", &mut files)?, "art": copy(&st.art, "images", &mut files)?,
                 "sounds": st.sounds.iter().filter(|x| !x.file.is_empty()).map(|x| Ok(serde_json::json!({"file": copy(&x.file, "sounds", &mut files)?, "at": x.at, "volume_db": 20.0 * x.volume.max(0.001).log10()}))).collect::<Result<Vec<_>, String>>()?}))).collect::<Result<Vec<_>, String>>()?;
             scenes.push(serde_json::json!({"name": s.name, "bg": copy(&s.bg, "images", &mut files)?, "bg_col": s.bg_col, "thumb": copy(&s.thumb, "images", &mut files)?, "frames": frames, "x": s.x, "y": s.y, "scale": s.scale, "flip": s.flip, "music": copy(&s.music, "music", &mut files)?, "end": if s.end == 1 { "next" } else { "menu" }, "steps": steps}));
         }
@@ -161,7 +172,7 @@ impl Scenes {
     }
     fn step_inspector(&mut self, ui: &mut egui::Ui, i: usize, k: usize) {
         let clips: Vec<(String, bool)> = rigasset::load(&self.g.scenes[i].rig).map(|a| a.clips.iter().map(|c| (c.name.clone(), c.looping)).collect()).unwrap_or_default();
-        let Some(st) = self.g.scenes[i].steps.get_mut(k) else { return }; let mut pick_snd = None; let mut drop_snd = None;
+        let Some(st) = self.g.scenes[i].steps.get_mut(k) else { return }; let mut pick_snd = None; let mut drop_snd = None; let mut pick_pic: Option<&str> = None;
         ui.separator(); ui.label(egui::RichText::new(format!("Step {}", k + 1)).font(egui::FontId::new(16.0, theme::semibold())).color(theme::BONE));
         egui::Grid::new("sc_step").num_columns(2).spacing([8.0, 5.0]).show(ui, |ui| {
             ui.label("Clip"); egui::ComboBox::from_id_salt("sc_clip").width(160.0).selected_text(if st.clip.is_empty() { "(keep the last one)" } else { &st.clip }).show_ui(ui, |ui| { ui.selectable_value(&mut st.clip, String::new(), "(keep the last one)"); for (c, l) in &clips { if ui.selectable_label(st.clip == *c, c).clicked() { st.clip = c.clone(); st.looping = *l; } } }); ui.end_row();
@@ -169,6 +180,11 @@ impl Scenes {
             ui.label("Speaker"); ui.text_edit_singleline(&mut st.speaker); ui.end_row();
             ui.label("Line"); ui.add(egui::TextEdit::multiline(&mut st.text).desired_rows(3).hint_text("Dialogue shown in the box (empty = no box)")); ui.end_row();
         });
+        theme::section(ui, "Pictures");
+        ui.label(egui::RichText::new("Add one to change what is on screen from this step on. You can also drop a picture on the stage.").small().color(theme::BONE3));
+        for (what, label, tip, path) in [("step_bg", "Background", "Replaces the scene's background from this step on", &mut st.bg), ("step_art", "Image", "An extra picture in front of the background from this step on (a character, an item, a panel)", &mut st.art)] {
+            ui.horizontal(|ui| { ui.label(label).on_hover_text(tip); if ui.button(if path.is_empty() { "Add picture…".to_string() } else { file_name(path) }).on_hover_text(tip).clicked() { pick_pic = Some(what); } if !path.is_empty() && crate::theme::icon_btn(ui, "close", "Remove").clicked() { path.clear(); } });
+        }
         theme::section(ui, "Sounds");
         for (n, s) in st.sounds.iter_mut().enumerate() { ui.horizontal(|ui| {
             if ui.button(if s.file.is_empty() { "File…".to_string() } else { file_name(&s.file) }).clicked() { pick_snd = Some(n); }
@@ -176,6 +192,7 @@ impl Scenes {
             ui.add(theme::drag_value(&mut s.volume).speed(0.01).range(0.0..=2.0).prefix("vol ")); if crate::theme::icon_btn(ui, "close", "Remove").clicked() { drop_snd = Some(n); } }); }
         let add = ui.button("+ Sound").on_hover_text("Play a sound a number of seconds into this step (footstep, voice line, effect)").clicked();
         if let Some(n) = drop_snd { st.sounds.remove(n); }
+        if let Some(w) = pick_pic { self.pick("sc_pick", w, Sel::Step(i, k), 0); return; }
         if let Some(n) = pick_snd { self.pick("sc_pick", "sound", Sel::Step(i, k), n); } else if add { let n = st.sounds.len(); self.pick("sc_pick", "sound", Sel::Step(i, k), n); }
     }
     fn steps_strip(&mut self, ui: &mut egui::Ui, now: f64) {
@@ -193,6 +210,7 @@ impl Scenes {
                 resp.context_menu(|ui| { if ui.button("Duplicate").clicked() { act = Some((1, k)); ui.close(); } if ui.button("Move left").clicked() { act = Some((2, k)); ui.close(); } if ui.button("Move right").clicked() { act = Some((3, k)); ui.close(); } if ui.button("Delete").clicked() { act = Some((4, k)); ui.close(); } });
             }
             if ui.add(egui::Button::new("+ Step").min_size(vec2(70.0, 78.0))).on_hover_text("Add a step after the selected one").clicked() { act = Some((5, cur)); }
+            if ui.add(egui::Button::new("From Story…").min_size(vec2(92.0, 78.0))).on_hover_text("Write the dialogue in Story, then bring its lines in here: one step for each line (a .kstory or .ink file)").clicked() { fd::pick("sc_story", || rfd::FileDialog::new().set_title("A conversation written in Story").add_filter("Story or ink", &["kstory", "ink"])); }
         }); });
         let steps = &mut self.g.scenes[i].steps;
         match act { Some((0, k)) => self.goto_step(i, k, now), Some((1, k)) => { let c = steps[k].clone(); steps.insert(k + 1, c); self.sel = Sel::Step(i, k + 1); }
@@ -201,7 +219,7 @@ impl Scenes {
             Some((5, k)) => { let clip = steps.get(k).map(|s| s.clip.clone()).unwrap_or_default(); let at = if on_step { k + 1 } else { steps.len() }; steps.insert(at.min(steps.len()), Step { clip, ..Default::default() }); let to = at.min(steps.len() - 1); self.goto_step(i, to, now); } _ => {} }
     }
     fn stage(&mut self, ui: &mut egui::Ui, now: f64) {
-        let (resp, painter) = ui.allocate_painter(ui.available_size(), Sense::click_and_drag()); let area = resp.rect; painter.rect_filled(area, 0.0, theme::INK0);
+        let (resp, painter) = ui.allocate_painter(ui.available_size(), Sense::click_and_drag()); crate::wallpaper::exclude(resp.rect); let area = resp.rect; painter.rect_filled(area, 0.0, theme::INK0);
         if self.g.scenes.is_empty() && self.sel == Sel::Menu {
             if let Some(b) = theme::empty_state(ui, area, "Assemble a scene viewer", "Save a character from Rig (Export > Kiln asset), then add a scene: each step plays one of its clips, with optional dialogue and sounds. Next / Back step through, the menu lists the scenes.", &["Add a scene"]) { if b == 0 { self.add_scene(); } }
             return; }
@@ -222,7 +240,9 @@ impl Scenes {
             }
             Sel::Scene(i) | Sel::Step(i, _) => {
                 let Some(s) = self.g.scenes.get(i).cloned() else { return }; let k = self.step_i().min(s.steps.len().saturating_sub(1)); let st = s.steps.get(k).cloned().unwrap_or_default();
-                p.rect_filled(scr, 0.0, c3(s.bg_col)); if let Some(t) = self.img(ui.ctx(), &s.bg) { cover(&p, &t, scr); }
+                let upto = &s.steps[..(k + 1).min(s.steps.len())];
+                let ground = upto.iter().rev().map(|x| &x.bg).find(|x| !x.is_empty()).unwrap_or(&s.bg).clone(); let art = upto.iter().rev().map(|x| x.art.clone()).find(|x| !x.is_empty());
+                p.rect_filled(scr, 0.0, c3(s.bg_col)); if let Some(t) = self.img(ui.ctx(), &ground) { cover(&p, &t, scr); }
                 let clip = s.steps[..=k.min(s.steps.len().saturating_sub(1))].iter().rev().find(|x| !x.clip.is_empty()).map(|x| x.clip.clone()).unwrap_or_default();
                 let el = (now - self.t0).max(0.0) as f32; let mut ended = false; let mut char_rect = None;
                 if !s.rig.is_empty() { if let Some(sh) = self.sheet(ui.ctx(), &s.rig) { if let (Some(c), Some(tex)) = (sh.asset.clip(&clip).or(sh.asset.clips.first()), sh.asset.clip(&clip).or(sh.asset.clips.first()).and_then(|c| sh.clips.get(&c.name))) {
@@ -232,6 +252,7 @@ impl Scenes {
                     let mut uv = Rect::from_min_size(pos2(u, v), vec2(1.0 / cols as f32, 1.0 / rows as f32)); if s.flip { uv = Rect::from_min_max(pos2(uv.max.x, uv.min.y), pos2(uv.min.x, uv.max.y)); }
                     p.image(tex.id(), r, uv, Color32::WHITE); char_rect = Some(r); } }
                     else { p.text(scr.center(), egui::Align2::CENTER_CENTER, format!("Rig asset '{}' not found", s.rig), fnt(28.0), theme::WARN); } }
+                if let Some(t) = art.and_then(|a| self.img(ui.ctx(), &a)) { let sz = t.size_vec2() * s.scale * z; let r = Rect::from_center_size(pos2(scr.min.x + s.x * w * z, scr.min.y + s.y * h * z), sz); p.image(t.id(), r, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE); char_rect = char_rect.or(Some(r)); }
                 if !st.text.is_empty() {
                     let bx = Rect::from_min_max(pos2(scr.min.x + 60.0 * z, scr.max.y - 270.0 * z), pos2(scr.max.x - 60.0 * z, scr.max.y - 120.0 * z)); p.rect_filled(bx, 14.0 * z, c4(self.g.box_col));
                     let shown = if self.g.typewriter > 0.0 { (el * self.g.typewriter) as usize } else { usize::MAX }; let line: String = st.text.chars().take(shown).collect();
@@ -249,7 +270,7 @@ impl Scenes {
                     if ended && st.auto && !st.looping { self.next(now); }
                 }
                 if !self.play { if let (Some(r), true) = (char_rect, resp.dragged()) { if resp.interact_pointer_pos().is_some_and(|q| r.expand(40.0).contains(q)) { let d = resp.drag_delta() / z; if let Some(sc) = self.g.scenes.get_mut(i) { sc.x += d.x / w; sc.y += d.y / h; } } } }
-                match clicked { Some("next") => { if matches!(self.sel, Sel::Scene(_)) { self.goto_step(i, 0, now); } self.next(now); } Some("back") => { if k > 0 { self.goto_step(i, k - 1, now); } } Some("menu") => { self.sel = Sel::Menu; crate::sfx::play::stop(); } _ => {} }
+                match clicked { Some("next") => { if matches!(self.sel, Sel::Scene(_)) { self.goto_step(i, 0, now); } self.next(now); } Some("back") => { if k > 0 { self.goto_step(i, k - 1, now); } else if i > 0 && self.g.scenes[i - 1].end == 1 { let last = self.g.scenes[i - 1].steps.len().saturating_sub(1); self.goto_step(i - 1, last, now); } else { self.sel = Sel::Menu; crate::sfx::play::stop(); } } Some("menu") => { self.sel = Sel::Menu; crate::sfx::play::stop(); } _ => {} }
             }
         }
         ui.ctx().request_repaint();
@@ -263,12 +284,24 @@ impl Tab for Scenes {
             self.add_scene(); if let Some(s) = self.g.scenes.last_mut() { s.name = name.into(); s.bg_col = col; s.steps = lines.iter().map(|(who, t)| Step { speaker: (*who).into(), text: (*t).into(), ..Default::default() }).collect(); } }
         self.sel = Sel::Step(0, 0);
     }
+    fn open_path_active(&mut self, p: &Path, cx: &mut TabCtx) -> bool {
+        if !p.extension().and_then(|e| e.to_str()).is_some_and(|e| crate::imgfmt::is_ext(e)) { return self.open_path(p, cx); }
+        if self.g.scenes.is_empty() { self.add_scene(); }
+        let path = p.to_string_lossy().to_string();
+        match self.sel {
+            Sel::Menu => self.g.menu_bg = path,
+            Sel::Scene(i) => if let Some(s) = self.g.scenes.get_mut(i) { s.bg = path; },
+            Sel::Step(i, k) => if let Some(st) = self.g.scenes.get_mut(i).and_then(|s| s.steps.get_mut(k)) { st.bg = path; },
+        }
+        true
+    }
     fn id(&self) -> &'static str { "scenes" }
     fn title(&self) -> &'static str { "SCENES" }
     fn help(&self) -> &'static str { "1. In Rig, save your character with Export > Kiln asset (every clip is baked).\n2. Add a scene: pick the character, a background, music. Each step under the stage plays a clip, can show a dialogue line (speaker + text) and play sounds a number of seconds in.\n3. Play mode tries it: the stage's Next / Back / Menu buttons work, sounds play, steps with 'Go on when it ends' move on by themselves. In Edit mode drag the character to place it.\n4. Export Godot project: an empty folder becomes a runnable Godot 4 project (menu.tscn is the main scene); a folder that already has project.godot gets a kiln_scenes subfolder." }
     fn ui(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
         let now = ui.input(|i| i.time);
         if let Some(p) = fd::take("sc_pick") { self.picked(&p); }
+        if let Some(p) = fd::take("sc_story") { match crate::tabs::dialogue::script_lines(&p) { Ok(lines) => { let n = lines.len(); if self.add_lines(lines) { notify(Level::Success, format!("Added {n} line{} from the story", if n == 1 { "" } else { "s" })); } } Err(e) => notify(Level::Warn, e) } }
         if let Some(d) = fd::take("sc_export") { self.export_to(&d); }
         if !ui.ctx().text_edit_focused() && ui.input(|i| i.modifiers.command && i.key_pressed(egui::Key::Z)) { if let Some(g) = self.undo.pop() { self.g = g; self.last = self.g.clone(); } }
         theme::top_bar(ui, "scenes", |ui| {
@@ -379,6 +412,7 @@ var token := 0
 var actor: AnimatedSprite2D
 var bg_col: ColorRect
 var bg: TextureRect
+var art: Sprite2D
 var box: PanelContainer
 var speaker: Label
 var line: Label
@@ -392,6 +426,7 @@ func _ready() -> void:
 	bg_col = ColorRect.new(); bg_col.set_anchors_preset(Control.PRESET_FULL_RECT); bg_col.mouse_filter = Control.MOUSE_FILTER_IGNORE; add_child(bg_col)
 	bg = TextureRect.new(); bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE; bg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED; bg.set_anchors_preset(Control.PRESET_FULL_RECT); bg.mouse_filter = Control.MOUSE_FILTER_IGNORE; add_child(bg)
 	actor = AnimatedSprite2D.new(); add_child(actor)
+	art = Sprite2D.new(); add_child(art)
 	actor.animation_finished.connect(_clip_done)
 	box = PanelContainer.new(); var sb := StyleBoxFlat.new(); sb.bg_color = KilnScenes.col(d["box_col"]); sb.set_corner_radius_all(14); sb.set_content_margin_all(24); box.add_theme_stylebox_override("panel", sb)
 	box.anchor_left = 0; box.anchor_right = 1; box.anchor_top = 1; box.anchor_bottom = 1; box.offset_left = 60; box.offset_right = -60; box.offset_top = -270; box.offset_bottom = -120; add_child(box)
@@ -422,6 +457,8 @@ func _load_scene() -> void:
 func _place() -> void:
 	var s := _scene(); var r := get_viewport_rect().size
 	actor.position = Vector2(r.x * float(s["x"]), r.y * float(s["y"]))
+	art.position = actor.position
+	art.scale = Vector2.ONE * float(s["scale"])
 
 func _show() -> void:
 	token += 1
@@ -435,6 +472,13 @@ func _show() -> void:
 	if actor.sprite_frames and clip != "" and actor.sprite_frames.has_animation(clip):
 		actor.sprite_frames.set_animation_loop(clip, st["loop"])
 		if st["clip"] != "" or actor.animation != clip: actor.play(clip)
+	var ground: String = _scene()["bg"]
+	var pic := ""
+	for k in range(0, step + 1):
+		if steps[k].get("bg", "") != "": ground = steps[k]["bg"]
+		if steps[k].get("art", "") != "": pic = steps[k]["art"]
+	bg.texture = load(ground) if ground != "" else null
+	art.texture = load(pic) if pic != "" else null
 	box.visible = st["text"] != ""
 	speaker.text = st["speaker"]; speaker.visible = st["speaker"] != ""
 	line.text = st["text"]
@@ -447,7 +491,6 @@ func _show() -> void:
 		line.visible_ratio = 1.0
 	for snd in st["sounds"]:
 		_sound_later(snd, token)
-	back_b.disabled = step == 0
 	var last := step >= steps.size() - 1
 	next_b.text = d["next"] if not last else ("Next scene" if _scene()["end"] == "next" and si + 1 < d["scenes"].size() else "Finish")
 
@@ -468,7 +511,12 @@ func next() -> void:
 		to_menu()
 
 func back() -> void:
-	if step > 0: step -= 1; _show()
+	if step > 0:
+		step -= 1; _show()
+	elif si > 0 and d["scenes"][si - 1]["end"] == "next":
+		si -= 1; _load_scene(); step = maxi(0, _scene()["steps"].size() - 1); _show()
+	else:
+		to_menu()
 
 func to_menu() -> void:
 	get_tree().change_scene_to_file(d["menu_scene"])

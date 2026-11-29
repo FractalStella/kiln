@@ -7,6 +7,7 @@ use eframe::egui::{vec2, Align2, Color32, FontId, Rect, RichText, Stroke, Stroke
 
 pub struct Wizard {
     pub open: bool,
+    pub chosen: bool,
     pub template: usize,
     pub name: String,
     pub folder: String,
@@ -17,12 +18,13 @@ pub struct Wizard {
 impl Default for Wizard {
     fn default() -> Self {
         let home: PathBuf = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")).map(PathBuf::from).unwrap_or_else(|| PathBuf::from("."));
-        Wizard { open: false, template: 0, name: "My game".into(), folder: home.join("Projects").to_string_lossy().into_owned(), git: true, error: String::new() }
+        Wizard { open: false, chosen: false, template: 0, name: "My game".into(), folder: home.join("Projects").to_string_lossy().into_owned(), git: true, error: String::new() }
     }
 }
 
 impl Engine {
     pub(super) fn open_game(&mut self, path: PathBuf) {
+        self.xf.x.gate.picked = true;
         if !self.projects.contains(&path) {
             self.projects.insert(0, path.clone());
         }
@@ -45,7 +47,7 @@ impl Engine {
         std::fs::metadata(path.join("project.godot")).and_then(|meta| meta.modified()).map(forge::secs).unwrap_or(0)
     }
 
-    fn template_tile(ui: &mut egui::Ui, index: usize, selected: bool, width: f32) -> bool {
+    pub(super) fn template_tile(ui: &mut egui::Ui, index: usize, selected: bool, width: f32) -> bool {
         let template: &newgame::Template = &TEMPLATES[index];
         let (rect, response): (Rect, egui::Response) = ui.allocate_exact_size(vec2(width, 88.0), egui::Sense::click());
         response.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::RadioButton, true, selected, template.title));
@@ -87,7 +89,7 @@ impl Engine {
         kind
     }
 
-    fn wizard_window(&mut self, ctx: &egui::Context) -> Option<PathBuf> {
+    pub(super) fn wizard_window(&mut self, ctx: &egui::Context) -> Option<PathBuf> {
         if !self.xf.x.wizard.open {
             return None;
         }
@@ -115,6 +117,9 @@ impl Engine {
                 }
             });
             ui.add_space(6.0);
+            if self.xf.x.wizard.chosen {
+                ui.horizontal(|ui| { ui.label(RichText::new(TEMPLATES[self.xf.x.wizard.template.min(TEMPLATES.len() - 1)].title).strong().color(theme::BONE)); if ui.add(egui::Label::new(RichText::new("Pick a different one").color(theme::EMBER_HI).underline()).sense(egui::Sense::click())).on_hover_cursor(egui::CursorIcon::PointingHand).clicked() { self.xf.x.wizard.chosen = false; } });
+            } else {
             let width: f32 = (ui.available_width() - 20.0) / 3.0;
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 10.0;
@@ -124,6 +129,7 @@ impl Engine {
                     }
                 }
             });
+            }
             let index: usize = self.xf.x.wizard.template.min(TEMPLATES.len() - 1);
             let template: &newgame::Template = &TEMPLATES[index];
             ui.add_space(8.0);
@@ -340,8 +346,11 @@ impl Engine {
             self.save_hidden();
             self.xf.x.start_sel = None;
         }
+        let from_card = chosen_template.is_some() && !want_new;
         if want_new { chosen_template = Some(self.xf.x.wizard.template.min(TEMPLATES.len() - 1)); }
         if let Some(index) = chosen_template {
+            self.xf.x.wizard.chosen = from_card;
+            if let Some(folder) = crate::workspace::current_folder() { self.xf.x.wizard.folder = folder.to_string_lossy().into_owned(); }
             self.xf.x.wizard.template = index;
             self.xf.x.wizard.open = true;
             self.xf.x.wizard.error.clear();

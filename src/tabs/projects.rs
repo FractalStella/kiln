@@ -3,6 +3,7 @@ use eframe::egui::{self, pos2, vec2, Color32, Rect, Stroke};
 use std::{path::{Path, PathBuf}, sync::mpsc};
 pub(crate) mod core;
 pub mod net;
+mod commit;
 pub mod vcs;
 pub mod remote;
 mod tools;
@@ -18,14 +19,14 @@ struct CloneForm { url: String, name: String }
 enum Msg { Line(String), Done(Result<String, String>) }
 enum After { None, Refresh, Login(String), Cloned(PathBuf), Built(String, PathBuf) }
 struct Job { rx: mpsc::Receiver<Msg>, after: After }
-enum Act { Open, Commit, Suggest, Pull, Push, Publish(bool), Init, Checkout(String), NewBranch, Build(usize), Itch(usize), Zip(usize), SteamPrep, SteamUp, Copy(String), Url(String) }
+enum Act { Open, Reread, Suggest, Pull, Push, Publish(bool), Init, Checkout(String), NewBranch, Build(usize), Itch(usize), Zip(usize), SteamPrep, SteamUp, Copy(String), Url(String) }
 
 pub struct Projects {
     root: PathBuf, list: Vec<Project>, rx: Option<mpsc::Receiver<Vec<Project>>>, sel: Option<PathBuf>, search: String, filter: Filter, page: Page,
     changes: Vec<(char, String)>, rows: Vec<Row>, msg: String, new: Option<NewForm>, presets: Vec<core::Preset>, shown: Option<(PathBuf, Page)>,
     cfg: net::Cfg, job: Option<Job>, log: Vec<String>, clone: Option<CloneForm>, repos: Option<Result<Vec<net::Repo>, String>>, repos_rx: Option<mpsc::Receiver<Result<Vec<net::Repo>, String>>>,
     account: Option<String>, key_edit: Option<String>, branches: Vec<(String, bool)>, branch_in: String, issues: Option<Result<Vec<net::Issue>, String>>, issues_rx: Option<mpsc::Receiver<Result<Vec<net::Issue>, String>>>,
-    task_in: String, ms_in: String, steam_user: String, private: bool, changelog: (String, Vec<String>), tools: tools::GitTools,
+    task_in: String, ms_in: String, steam_user: String, private: bool, changelog: (String, Vec<String>), tools: tools::GitTools, commit: commit::Commit,
     cloud: Vec<net::Repo>, sel_cloud: Option<String>,
 }
 
@@ -34,7 +35,7 @@ fn default_root() -> PathBuf { std::env::var_os("HOME").or_else(|| std::env::var
 fn with_root(root: PathBuf) -> Projects {
     Projects { root, list: vec![], rx: None, sel: None, search: String::new(), filter: Filter::All, page: Page::Changes, changes: vec![], rows: vec![], msg: String::new(), new: None, presets: vec![], shown: None,
         cfg: net::load(), job: None, log: vec![], clone: None, repos: None, repos_rx: None, account: None, key_edit: None, branches: vec![], branch_in: String::new(), issues: None, issues_rx: None,
-        task_in: String::new(), ms_in: String::new(), steam_user: String::new(), private: true, changelog: (String::new(), vec![]), tools: Default::default(),
+        task_in: String::new(), ms_in: String::new(), steam_user: String::new(), private: true, changelog: (String::new(), vec![]), tools: Default::default(), commit: Default::default(),
         cloud: vec![], sel_cloud: None }
 }
 
@@ -52,7 +53,7 @@ pub fn godot_projects() -> Vec<PathBuf> {
 fn open_url(u: &str) { let _ = if cfg!(windows) { std::process::Command::new("cmd").args(["/C", "start", "", u]).spawn() } else if cfg!(target_os = "macos") { std::process::Command::new("open").arg(u).spawn() } else { std::process::Command::new("xdg-open").arg(u).spawn() }; }
 
 impl Projects {
-    fn refresh(&mut self) { let (tx, rx) = mpsc::channel(); let root = self.root.clone(); let ctx = fd::ctx(); self.rx = Some(rx); self.shown = None; std::thread::spawn(move || { let _ = tx.send(core::scan(&root)); if let Some(c) = ctx { c.request_repaint(); } }); }
+    fn refresh(&mut self) { let (tx, rx) = mpsc::channel(); let root = self.root.clone(); let ctx = fd::ctx(); self.rx = Some(rx); self.shown = None; std::thread::spawn(move || { let mut list = core::scan(&root); for folder in crate::workspace::folders() { if !list.iter().any(|p| p.path == folder) && folder.is_dir() { list.insert(0, core::in_workspace(&folder)); } } let _ = tx.send(list); if let Some(c) = ctx { c.request_repaint(); } }); }
     fn set_root(&mut self, p: PathBuf) { if let Some(s) = net::dir() { let _ = std::fs::create_dir_all(&s); let _ = std::fs::write(s.join("root.txt"), p.to_string_lossy().as_bytes()); } self.root = p; self.refresh(); }
     fn current(&self) -> Option<&Project> { self.sel.as_ref().and_then(|s| self.list.iter().find(|p| &p.path == s)) }
     fn key(p: &Path) -> String { p.to_string_lossy().into_owned() }
@@ -62,7 +63,7 @@ impl Projects {
         if self.shown.as_ref() == Some(&(p.path.clone(), self.page)) { return; }
         self.shown = Some((p.path.clone(), self.page));
         match self.page {
-            Page::Changes => { self.changes = core::changes(&p.path); self.msg = core::suggest_message(&p.path); }
+            Page::Changes => self.commit.open(&p.path),
             Page::History => self.rows = core::graph(&p.path, 300),
             Page::Branches => self.branches = net::branches(&p.path),
             Page::Release => { self.presets = core::godot_presets(&p.path); self.changelog = net::changelog(&p.path); }
@@ -193,18 +194,21 @@ impl Tab for Projects {
             match self.page {
                 Page::Changes => {
                     if !p.is_git { ui.label("Not a git repository yet."); if ui.button("Start tracking with git").clicked() { acts.push(Act::Init); } return; }
-                    theme::section(ui, &format!("{} changed files", self.changes.len()));
-                    for (c, f) in self.changes.iter().take(300) { ui.horizontal(|ui| { let col = match c { 'A' => Color32::from_rgb(130, 196, 100), 'D' => RED, _ => Color32::from_rgb(232, 180, 80) }; ui.label(egui::RichText::new(c.to_string()).monospace().color(col)); ui.label(egui::RichText::new(f).color(theme::BONE2)); }); }
-                    if self.changes.is_empty() { ui.label(egui::RichText::new("Everything is committed.").color(theme::BONE3)); }
-                    ui.add_space(8.0);
-                    ui.add(egui::TextEdit::multiline(&mut self.msg).desired_rows(2).desired_width(f32::INFINITY).hint_text("Commit message"));
-                    ui.horizontal(|ui| { if theme::quiet_button(ui, "Suggest message", "Write a message from the changes").clicked() { acts.push(Act::Suggest); } ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { ui.add_enabled_ui(!self.changes.is_empty() && !self.msg.trim().is_empty(), |ui| { if theme::primary_button(ui, "", "Commit all", "Stage everything and commit").clicked() { acts.push(Act::Commit); } }); }); });
+                    let mut suggest = false;
+                    if self.commit.ui(ui, &mut suggest) { acts.push(Act::Reread); }
+                    if suggest { acts.push(Act::Suggest); }
                 }
                 Page::History => {
                     if self.rows.is_empty() { crate::forge_ui::empty(ui, "plus", "No commits yet", ""); return; }
                     let lw = 14.0; let rh = 24.0; let gw = self.rows.iter().map(|r| r.below.iter().chain(&r.above).chain(&r.parents).copied().max().unwrap_or(0).max(r.col)).max().unwrap_or(0) as f32 * lw + 26.0;
+                    ui.label(egui::RichText::new("Right-click a commit to revert it or reset to it").small().color(theme::BONE3));
+                    let mut undo = None; let team = crate::team::load();
                     for r in &self.rows {
-                        let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), rh), egui::Sense::hover()); if !ui.is_rect_visible(rect) { continue; } let pa = ui.painter(); let x = |c: usize| rect.left() + 10.0 + c as f32 * lw; let (top, mid, bot) = (rect.top(), rect.center().y, rect.bottom());
+                        let (rect, hit) = ui.allocate_exact_size(vec2(ui.available_width(), rh), egui::Sense::click()); if !ui.is_rect_visible(rect) { continue; } if hit.hovered() { ui.painter().rect_filled(rect, 4.0, theme::INK2); }
+                        hit.context_menu(|ui| { if ui.button("Revert this commit…").on_hover_text("A new commit that undoes it (git revert)").clicked() { undo = Some(commit::Danger::Revert { hash: r.hash.clone(), subject: r.subject.clone() }); ui.close(); }
+                            if ui.button(egui::RichText::new("Reset hard to here…").color(theme::DANGER)).on_hover_text("Move the branch back to this commit (git reset --hard)").clicked() { undo = Some(commit::Danger::ResetTo { hash: r.hash.clone(), subject: r.subject.clone() }); ui.close(); }
+                            if ui.button("Copy hash").clicked() { ui.ctx().copy_text(r.hash.clone()); ui.close(); } });
+                        let pa = ui.painter(); let x = |c: usize| rect.left() + 10.0 + c as f32 * lw; let (top, mid, bot) = (rect.top(), rect.center().y, rect.bottom());
                         for &c in &r.above { if c != r.col && !r.merges.contains(&c) && r.below.contains(&c) { pa.line_segment([pos2(x(c), top), pos2(x(c), bot)], Stroke::new(1.5, lane_col(c))); } }
                         if r.above.contains(&r.col) { pa.line_segment([pos2(x(r.col), top), pos2(x(r.col), mid)], Stroke::new(1.5, lane_col(r.col))); }
                         for &m in &r.merges { pa.line_segment([pos2(x(m), top), pos2(x(r.col), mid)], Stroke::new(1.5, lane_col(m))); }
@@ -213,8 +217,9 @@ impl Tab for Projects {
                         let mut tx = rect.left() + gw;
                         for n in &r.refs { let g = pa.layout_no_wrap(n.clone(), egui::FontId::proportional(11.0), theme::BONE); let br = Rect::from_min_size(pos2(tx, mid - 9.0), g.size() + vec2(10.0, 4.0)); pa.rect_filled(br, 3.0, theme::EMBER_DIM); pa.galley(br.min + vec2(5.0, 2.0), g, theme::BONE); tx = br.right() + 5.0; }
                         pa.text(pos2(tx, mid), egui::Align2::LEFT_CENTER, &r.subject, egui::FontId::proportional(13.0), theme::BONE);
-                        pa.text(pos2(rect.right() - 6.0, mid), egui::Align2::RIGHT_CENTER, format!("{} · {} · {}", r.author, r.when, r.hash), egui::FontId::monospace(11.0), theme::BONE3);
+                        pa.text(pos2(rect.right() - 6.0, mid), egui::Align2::RIGHT_CENTER, format!("{} · {} · {}", team.who(&r.author).map_or(r.author.as_str(), |m| m.name.as_str()), r.when, r.hash), egui::FontId::monospace(11.0), theme::BONE3);
                     }
+                    if let Some(danger) = undo { self.commit.open(&p.path); self.commit.ask(danger); }
                 }
                 Page::Branches => {
                     theme::section(ui, "Branches");
@@ -254,13 +259,14 @@ impl Tab for Projects {
             }
         }); });
         self.page = page;
+        if self.commit.confirm_window(ui.ctx()) { self.refresh_selected(); }
         if serde_json::to_string(&pc).unwrap_or_default() != before { self.cfg.projects.insert(key, pc.clone()); net::save(&self.cfg); }
         let tok = self.cfg.token.clone(); let path = p.path.clone();
         for a in acts { match a {
             Act::Open => self.open(&p),
-            Act::Suggest => self.msg = core::suggest_message(&path),
+            Act::Suggest => self.commit.summary = core::suggest_message(&path),
+            Act::Reread => { if let Some(entry) = self.list.iter_mut().find(|x| x.path == path) { core::fill_git(entry); } }
             Act::Init => { match core::init_repo(&path) { Ok(_) => self.refresh_selected(), Err(e) => notify(Level::Error, e) } }
-            Act::Commit => match core::commit_all(&path, self.msg.trim()) { Ok(h) => { notify(Level::Success, format!("Committed {h}")); self.refresh_selected(); } Err(e) => notify(Level::Error, e) },
             Act::Pull => { let (pa, tk) = (path.clone(), tok.clone()); self.spawn("Pulling…", After::Refresh, move |_| net::pull(&pa, &tk)); }
             Act::Push => { let (pa, tk) = (path.clone(), tok.clone()); self.spawn("Pushing…", After::Refresh, move |_| net::push(&pa, &tk)); }
             Act::Publish(private) => { if tok.is_empty() { notify(Level::Warn, "Sign in to GitHub first (More)"); self.account = Some(String::new()); } else { let (pa, tk) = (path.clone(), tok.clone()); self.spawn("Creating the GitHub repository…", After::Refresh, move |_| net::create_repo(&tk, &pa, private).map(|u| format!("Published to {u}"))); } }

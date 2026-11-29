@@ -112,7 +112,7 @@ impl Obj {
     }
     pub fn facing(&self, toward: Pos2) -> Side { let l = self.local(toward); if l.x.abs() / self.w.max(1.0) > l.y.abs() / self.h.max(1.0) { if l.x > 0.0 { Side::Right } else { Side::Left } } else if l.y > 0.0 { Side::Bottom } else { Side::Top } }
 }
-pub fn seg_dist(p: Pos2, a: Pos2, b: Pos2) -> f32 { let ab = b - a; let t = ((p - a).dot(ab) / ab.length_sq().max(1e-6)).clamp(0.0, 1.0); p.distance(a + ab * t) }
+pub fn seg_dist(p: Pos2, a: Pos2, b: Pos2) -> f32 { crate::geom::segment_distance([p.x, p.y], [a.x, a.y], [b.x, b.y]) }
 pub fn poly_dist(p: Pos2, pts: &[Pos2]) -> f32 { pts.windows(2).map(|w| seg_dist(p, w[0], w[1])).fold(f32::MAX, f32::min) }
 pub fn along(pts: &[Pos2], t: f32) -> (Pos2, Vec2) {
     let total: f32 = pts.windows(2).map(|w| w[0].distance(w[1])).sum(); let mut left = total * t;

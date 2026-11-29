@@ -1,13 +1,13 @@
 use super::*;
 
-pub fn is_image(p: &std::path::Path) -> bool { p.extension().and_then(|e| e.to_str()).is_some_and(|e| ["png", "jpg", "jpeg", "webp"].contains(&e.to_lowercase().as_str())) }
+pub fn is_image(p: &std::path::Path) -> bool { crate::imgfmt::is_image(p) }
 
 pub fn bone_color(id: u32) -> Color32 { let h = (id as f32 * 0.618_034 + 0.47).fract(); egui::ecolor::Hsva::new(h, 0.62, 0.96, 1.0).into() }
 
 impl Rig2d {
     pub(super) fn import_images_dialog(&mut self, ctx: &egui::Context) {
         if self.doc.is_none() { self.open_dialog(ctx); return; }
-        if self.multi.img_rx.is_none() { self.multi.img_rx = Some(super::super::dialog_thread(ctx, || rfd::FileDialog::new().add_filter("Images", &["png", "jpg", "jpeg", "webp"]).pick_files())); }
+        if self.multi.img_rx.is_none() { self.multi.img_rx = Some(super::super::dialog_thread(ctx, || rfd::FileDialog::new().add_filter("Images", &crate::imgfmt::EXTS).pick_files())); }
     }
     pub(super) fn poll_images(&mut self) {
         let Some(rx) = &self.multi.img_rx else { return };
@@ -18,7 +18,7 @@ impl Rig2d {
         let max = self.gpu.device.limits().max_texture_dimension_2d;
         let mut imgs = vec![]; let mut bad = vec![];
         for p in paths { let nm = p.file_stem().map_or("image".to_string(), |s| s.to_string_lossy().into_owned());
-            match image::open(p) { Ok(i) => { let i = i.to_rgba8(); if i.width() == 0 || i.height() == 0 || i.width() > max || i.height() > max { bad.push(format!("{nm} (too large)")); } else { imgs.push((nm, i)); } } Err(e) => bad.push(format!("{nm} ({e})")) } }
+            match crate::imgfmt::open(p) { Ok(i) => { let i = i.to_rgba8(); if i.width() == 0 || i.height() == 0 || i.width() > max || i.height() > max { bad.push(format!("{nm} (too large)")); } else { imgs.push((nm, i)); } } Err(e) => bad.push(format!("{nm} ({e})")) } }
         if imgs.is_empty() { if !bad.is_empty() { self.status = format!("Could not import: {}", bad.join(", ")); } return; }
         let (dw, dh) = (doc.width as f32, doc.height as f32);
         let (mut parent, mut after) = match self.sel { Sel::Node(i) if i < doc.nodes.len() => if matches!(doc.nodes[i].kind, Kind::Group { .. }) { (Some(i), None) } else { (doc.nodes[i].parent, Some(i)) }, _ => (None, None) };

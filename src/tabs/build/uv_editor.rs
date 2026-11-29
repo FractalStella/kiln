@@ -41,7 +41,7 @@ fn welded(m: &emesh::EMesh, faces: &[usize], c: Corner) -> Vec<Corner> {
     let (v, uv) = (m.faces[c.0].v[c.1], m.faces[c.0].uv[c.1]); let mut out = vec![];
     for &i in faces { let f = &m.faces[i]; for k in 0..f.v.len() { if f.v[k] == v && (f.uv[k][0] - uv[0]).abs() < 1e-5 && (f.uv[k][1] - uv[1]).abs() < 1e-5 { out.push((i, k)); } } } out
 }
-fn point_in(p: Pos2, poly: &[Pos2]) -> bool { let mut c = false; let n = poly.len(); for i in 0..n { let (a, b) = (poly[i], poly[(i + n - 1) % n]); if (a.y > p.y) != (b.y > p.y) && p.x < (b.x - a.x) * (p.y - a.y) / (b.y - a.y) + a.x { c = !c; } } c }
+fn point_in(p: Pos2, poly: &[Pos2]) -> bool { crate::geom::inside_polygon([p.x, p.y], poly.iter().map(|q| [q.x, q.y])) }
 pub fn layout_png(m: &emesh::EMesh, faces: &[usize], w: u32, h: u32) -> Vec<u8> {
     let mut px = vec![0u8; (w * h * 4) as usize];
     for &i in faces { let f = &m.faces[i]; let l = f.v.len(); for k in 0..l { let (a, b) = (f.uv[k], f.uv[(k + 1) % l]); let (x0, y0, x1, y1) = (a[0] * w as f32, a[1] * h as f32, b[0] * w as f32, b[1] * h as f32); let n = (x1 - x0).abs().max((y1 - y0).abs()).ceil().max(1.0) as u32;

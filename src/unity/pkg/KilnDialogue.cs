@@ -35,7 +35,7 @@ namespace KilnTools
         public RunState State { get; private set; }
         public readonly Dictionary<string, object> Variables = new Dictionary<string, object>();
 
-        Dictionary<string, object> data, graph; string baseDir = "", nodeId = ""; readonly List<Dictionary<string, object>> visible = new List<Dictionary<string, object>>();
+        Dictionary<string, object> data, graph; string baseDir = "", nodeId = ""; readonly List<Dictionary<string, object>> visible = new List<Dictionary<string, object>>(); readonly HashSet<string> taken = new HashSet<string>(); readonly List<string> visibleKeys = new List<string>();
         readonly Dictionary<string, Action<object[]>> functions = new Dictionary<string, Action<object[]>>(); readonly Dictionary<string, string> types = new Dictionary<string, string>(); readonly Dictionary<string, Texture2D> texCache = new Dictionary<string, Texture2D>(); int waitToken;
         static readonly string[] Bbcode = { "b", "i", "u", "s", "code", "color", "bgcolor", "fgcolor", "font_size", "outline_size", "outline_color", "center", "left", "right", "url", "img", "wave", "shake", "rainbow", "fade", "tornado", "pulse", "fill", "indent", "lb", "rb", "table", "cell", "ul", "ol" };
 
@@ -58,7 +58,7 @@ namespace KilnTools
 
         public void ResetVariables()
         {
-            Variables.Clear(); types.Clear();
+            Variables.Clear(); types.Clear(); taken.Clear();
             foreach (var v in List(data, "variables")) { var n = Str(v, "name"); types[n] = Str(v, "type", "string"); object d; v.TryGetValue("default", out d); Variables[n] = Coerce(n, d); }
         }
         public void SetVariable(string name, object value) { Variables[name] = Coerce(name, value); VariableChanged?.Invoke(name, Variables[name]); }
@@ -72,7 +72,7 @@ namespace KilnTools
             graph = g; nodeId = startNode != "" ? startNode : Str(g, "start"); DialogueStarted?.Invoke(Str(g, "name")); Run();
         }
         public void Advance() { if (State != RunState.Line && State != RunState.Wait) return; waitToken++; nodeId = Str(Current(), "next"); Run(); }
-        public void Choose(int index) { if (State != RunState.Choice || index < 0 || index >= visible.Count) return; nodeId = Str(visible[index], "next"); Run(); }
+        public void Choose(int index) { if (State != RunState.Choice || index < 0 || index >= visible.Count) return; object once; if (visible[index].TryGetValue("once", out once) && once is bool && (bool)once) taken.Add(visibleKeys[index]); nodeId = Str(visible[index], "next"); Run(); }
         public void Stop() { Finish(); }
 
         public object Evaluate(string expression)
@@ -126,8 +126,8 @@ namespace KilnTools
         }
         void ShowChoices(Dictionary<string, object> n)
         {
-            visible.Clear(); var shown = new List<Option>();
-            foreach (var o in List(n, "options")) { var c = Str(o, "cond"); if (c != "" && !KilnExpr.Truthy(Evaluate(c))) continue; visible.Add(o); shown.Add(new Option { text = Interpolate(Str(o, "text")), index = shown.Count }); }
+            visible.Clear(); visibleKeys.Clear(); var shown = new List<Option>(); var at = -1;
+            foreach (var o in List(n, "options")) { at++; var key = nodeId + "#" + at; object oo; if (o.TryGetValue("once", out oo) && oo is bool && (bool)oo && taken.Contains(key)) continue; var c = Str(o, "cond"); if (c != "" && !KilnExpr.Truthy(Evaluate(c))) continue; visible.Add(o); visibleKeys.Add(key); shown.Add(new Option { text = Interpolate(Str(o, "text")), index = shown.Count }); }
             if (shown.Count == 0) { Finish(); return; }
             State = RunState.Choice; ChoicesShown?.Invoke(shown);
         }

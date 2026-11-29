@@ -103,3 +103,34 @@ Windows engine (2026-11-27): shared host code lives in `engine-patch/kiln/` and 
 - Never write open scripts with fs::write; go through save_open_file, which saves atomically and copies outside edits to .kiln/conflicts.
 - Windows builds on Linux: tools/build_windows.sh and tools/build_engine_windows.sh with MINGW_PREFIX set, SCONS_ARGS="use_mingw=yes use_llvm=yes accesskit=no" (llvm-mingw; xatlas needs stdlib.h, the script adds it).
 - Engine scene recovery copies live in <project>/.kiln/recovery; one is offered when it is newer than the saved scene.
+
+- Auto egui ids change when widgets above are added: a text box that must keep focus needs an explicit id (Board quick add lost typing).
+- f32::clamp panics when a narrow panel makes min > max: use .min(hi).max(lo) for layout values.
+- Godot prints a false 'Parse Error: .' when saving a text scene to a new path; recovery save mutes printing.
+
+## QA sweep (2026-11-28)
+- Mind: before the board is first drawn there is no screen size; centre() must return zero, or NaN positions get saved and the file reads as damaged.
+- Database: the cell editor appears in the same frame as the first key, so it must take that frame's text events or the letter is typed twice.
+- Tests that listen for injected controller input share one queue; they take the INPUT lock. e2e_input_three_actions_by_keyboard_only has still failed once under load.
+- Ember's project name lists are global, so csharp_check tests retry when another test swaps them.
+- Animate: while the end bar is dragged the timeline scale must stay fixed, or the clip shrinks under the pointer.
+- ink import: Kiln's own export writes a closing "+ -> END", conversation names in comments, Random as a shuffle and "x = x + 5" for "+="; the reader undoes each.
+- A Cut FX-row effect is applied with split + overlay enable=between(...), because not every ffmpeg filter has timeline support (crop does not).
+- projects::release::build_dir must never be relative: the engine resolves a relative export path against the game folder.
+- Engine-view checks need real export templates under the fake HOME (link ~/.local/share/godot/export_templates).
+- The Inspector's picture card replaces the Texture row for ordinary pictures; showing both pushed Transform off a 900 px window.
+- A stroked egui Frame adds its border to set_width: subtract 2 px (the shared empty-state box overflowed every narrow panel).
+- Paint layers live beside the shared texture. If another module changes the texture, saved layers no longer match it and are dropped (the flat picture wins).
+
+## Patterns, examples, C# (0.27.0)
+- A new drawing canvas must call `wallpaper::exclude(rect)` or the module pattern is painted over it. At most 16 holes per frame.
+- Example files are generated, not hand made: `KILN_EXAMPLE=<module> KILN_EXAMPLE_OUT=<dir> <test binary> shell::audit::write_example --exact --ignored`, one module per run, then copy into assets/examples. Never ship dev_env paths or names in them.
+- Erasing examples only deletes files whose bytes still match the shipped ones.
+- C# engine: build in ../godot-mono-src (a copy of godot-src with the same patches; recopy after engine-patch changes) with `module_mono_enabled=yes`, then glue with `--headless --rendering-driver dummy --generate-mono-glue modules/mono/glue`, then modules/mono/build_scripts/build_assemblies.py with `--push-nupkgs-local`. Export template: same tree, `target=template_release`. Then tools/package_csharp.sh.
+- Kiln runs C# games through a generated launcher script (csharp/engine/kiln-godot-cs) that sets DOTNET_ROOT and KILN_NUPKGS. The project's nuget.config reads %KILN_NUPKGS%.
+- Godot refuses to export a C# game without a .sln file.
+- Roslyn ignores a didChange without a range: send the whole old range.
+- Engine swap (GDScript to C# engine) waits until the scene is saved and nothing is in flight; never stop the host before that.
+- .NET leaves VBCSCompiler running unless UseSharedCompilation=false is set; Setup::env sets it.
+- While the owner is gaming: one heavy build at idle priority (`chrt -i 0 nice -n 19`), few jobs. Two builds at once made the game lag.
+- `workspace::hosted()` is false in tests, so engine tests still use Forge's old start page (start.rs). Set HOSTED_IN_TEST to test the real flow. start_page can be removed once those tests move to the gate.

@@ -1,6 +1,6 @@
 [package]
 name = "kiln-rs"
-version = "0.26.1"
+version = "0.27.0"
 edition = "2024"
 
 [lib]
@@ -50,6 +50,7 @@ dev = []
 
 [dependencies]
 ab_glyph = "0.2"
+ttf-parser = "0.25.1"
 anyhow = "1.0.104"
 bytemuck = "1.25.2"
 color_quant = "2.0.0"
@@ -64,7 +65,7 @@ gilrs = "0.11"
 git2 = { version = "0.20", default-features = false, features = ["vendored-libgit2", "https", "ssh", "vendored-openssl"] }
 glam = "0.34.1"
 gltf = { version = "1.4.1", default-features = false, features = ["utils", "KHR_lights_punctual", "KHR_materials_unlit", "KHR_materials_emissive_strength", "extras", "names"] }
-image = { version = "0.25.10", default-features = false, features = ["png", "jpeg", "webp"] }
+image = { version = "0.25.10", default-features = false, features = ["png", "jpeg", "webp", "bmp", "tga", "ico", "pnm", "tiff"] }
 rayon = "1.12.0"
 rfd = "0.17.2"
 rtrb = "0.4.1"

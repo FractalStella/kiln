@@ -15,3 +15,5 @@ Big preview centre, emitter stack left, emitter properties right, presets galler
 ## Status
 - 2026-11-17: redesigned. "Start from…" menu became a thumbnail gallery; playback/background moved from the top bar to a transport bar under the preview; Export is the ember primary with all export options; emitters can be reordered and preset layers added to the current effect (new).
 - Hand-test: gallery click / right-click add, emitter right-click menu (move up/down), Export popup (Godot folder, sheet, GIF), own picture from ⋯ and from Look > Picture…, zoom reset.
+
+- 2026-11-28: Make one from scratch guide.

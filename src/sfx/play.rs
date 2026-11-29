@@ -9,6 +9,11 @@ static OUT: OnceLock<Option<Out>> = OnceLock::new();
 static STOP: AtomicBool = AtomicBool::new(false);
 static POS: AtomicU64 = AtomicU64::new(0);
 
+fn build<T: cpal::SizedSample + cpal::FromSample<f32>>(dev: &cpal::Device, sc: cpal::StreamConfig, mut mix: impl FnMut(&mut [f32]) + Send + 'static) -> Option<cpal::Stream> {
+    let mut scratch: Vec<f32> = Vec::with_capacity(1 << 14);
+    dev.build_output_stream(sc, move |data: &mut [T], _: &cpal::OutputCallbackInfo| { scratch.resize(data.len(), 0.0); mix(&mut scratch); for (o, s) in data.iter_mut().zip(&scratch) { *o = T::from_sample(*s); } }, |e| eprintln!("sfx stream error: {e}"), None).ok()
+}
+
 fn out() -> Option<&'static Out> {
     OUT.get_or_init(|| {
         if std::env::var("KILN_AUDIO").is_ok_and(|v| v == "off") { return None; }
@@ -17,10 +22,9 @@ fn out() -> Option<&'static Out> {
             let mut rx = prx; let host = cpal::default_host();
             let Some(dev) = host.default_output_device() else { let _ = rtx.send(None); return };
             let Ok(cfg) = dev.default_output_config() else { let _ = rtx.send(None); return };
-            if cfg.sample_format() != cpal::SampleFormat::F32 { let _ = rtx.send(None); return; }
-            let sc: cpal::StreamConfig = cfg.into(); let (ch, sr) = (sc.channels as usize, sc.sample_rate as f32);
+            let format = cfg.sample_format(); let sc: cpal::StreamConfig = cfg.into(); let (ch, sr) = (sc.channels as usize, sc.sample_rate as f32);
             let mut voices: Vec<Voice> = Vec::with_capacity(32);
-            let stream = dev.build_output_stream(sc, move |data: &mut [f32], _| {
+            let mix = move |data: &mut [f32]| {
                 while let Ok(v) = rx.pop() { if voices.len() < 32 { voices.push(v); } }
                 if STOP.swap(false, Ordering::Relaxed) { voices.clear(); }
                 for f in data.chunks_mut(ch) { let mut s = 0f32;
@@ -28,8 +32,12 @@ fn out() -> Option<&'static Out> {
                     let s = s.clamp(-1.0, 1.0); for o in f.iter_mut() { *o = s; } }
                 if let Some(v) = voices.iter().rev().find(|v| v.tag != 0) { POS.store(v.tag << 40 | (v.pos as u64 & 0xff_ffff_ffff), Ordering::Relaxed); }
                 voices.retain(|v| (v.pos as usize) + 1 < v.pcm.data.len());
-            }, |e| eprintln!("sfx stream error: {e}"), None);
-            match stream { Ok(s) if s.play().is_ok() => { let _ = rtx.send(Some(sr)); loop { std::thread::park(); } } _ => { let _ = rtx.send(None); } }
+            };
+            let stream = match format {
+                cpal::SampleFormat::F32 => build::<f32>(&dev, sc, mix), cpal::SampleFormat::F64 => build::<f64>(&dev, sc, mix), cpal::SampleFormat::I16 => build::<i16>(&dev, sc, mix),
+                cpal::SampleFormat::U16 => build::<u16>(&dev, sc, mix), cpal::SampleFormat::I32 => build::<i32>(&dev, sc, mix), _ => None,
+            };
+            match stream { Some(s) if s.play().is_ok() => { let _ = rtx.send(Some(sr)); loop { std::thread::park(); } } _ => { let _ = rtx.send(None); } }
         }).ok()?;
         let rate = rrx.recv_timeout(std::time::Duration::from_secs(5)).ok().flatten()?;
         Some(Out { tx: Mutex::new(ptx), rate })

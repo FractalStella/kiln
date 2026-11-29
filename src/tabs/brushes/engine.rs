@@ -46,9 +46,15 @@ fn dynf(app: u8, d: Dyn, pt: &Pt, r: f32, idx: usize, fade: f32) -> f32 {
 }
 
 pub fn plan(app: u8, b: &Brush, w: f32, h: f32, scale: f32, look: &Look) -> [Vec<Dab>; 2] {
-    let mut out: [Vec<Dab>; 2] = [vec![], vec![]];
-    for st in 0..2u8 {
-        let pts = path(st, w, h); let mut rng = Rng(0x2545_F491 ^ (st as u32 + 1).wrapping_mul(0x9E37_79B9));
+    let mut made = plan_strokes(app, b, w, h, scale, look, &[path(0, w, h), path(1, w, h)]).into_iter();
+    [made.next().unwrap_or_default(), made.next().unwrap_or_default()]
+}
+
+pub fn plan_strokes(app: u8, b: &Brush, w: f32, h: f32, scale: f32, look: &Look, strokes: &[Vec<Pt>]) -> Vec<Vec<Dab>> {
+    let mut all: Vec<Vec<Dab>> = vec![];
+    for (number, pts) in strokes.iter().enumerate() {
+        let st = (number % 2) as u8; let mut out = [vec![], vec![]]; if pts.is_empty() { all.push(vec![]); continue; }
+        let mut rng = Rng(0x2545_F491 ^ (number as u32 + 1).wrapping_mul(0x9E37_79B9));
         let mut len = vec![0.0f32; pts.len()]; for i in 1..pts.len() { len[i] = len[i - 1] + ((pts[i].x - pts[i - 1].x).powi(2) + (pts[i].y - pts[i - 1].y).powi(2)).sqrt(); }
         let total = *len.last().unwrap_or(&1.0);
         let size = b.num(app, "size") * scale; let spacing_pct = match (app, b.pick(app, "gap_mode")) { (CSP, 0) => 4.0, (CSP, 1) => 10.0, (CSP, 2) => 25.0, _ => b.num(app, "spacing") };
@@ -116,8 +122,9 @@ pub fn plan(app: u8, b: &Brush, w: f32, h: f32, scale: f32, look: &Look) -> [Vec
                 for _ in 0..b.num(app, "dual_count").max(1.0) as i32 { let o = (rng.f() * 2.0 - 1.0) * sc; out[st as usize].push(Dab { x: pt.x, y: pt.y + o, r: ds * 0.5, alpha: 1.0, angle: rng.f() * std::f32::consts::TAU, round: 1.0, fx: b.on(app, "dual_flip") && rng.f() < 0.5, fy: false, col: [0.0; 3], g: (0.0, 0.0), depth: 0.0, stroke: st, dual: true }); }
                 at += step; }
         }
+        all.push(std::mem::take(&mut out[st as usize]));
     }
-    out
+    all
 }
 
 pub struct Buf { pub w: usize, pub h: usize, pub a: Vec<f32>, pub c: Vec<[f32; 3]>, pub dual: Vec<f32> }
@@ -175,7 +182,7 @@ fn blend(mode: usize, s: f32, d: f32) -> f32 {
         9 => if d < 0.5 { 2.0 * s * d } else { 1.0 - 2.0 * (1.0 - s) * (1.0 - d) }, 10 => (1.0 - 2.0 * s) * d * d + 2.0 * s * d, 11 => if s < 0.5 { 2.0 * s * d } else { 1.0 - 2.0 * (1.0 - s) * (1.0 - d) }, 12 => (s - d).abs(), _ => s }
 }
 
-pub fn compose(app: u8, b: &Brush, bufs: &[Buf; 2], look: &Look, done: [bool; 2], scale: f32) -> Vec<u8> {
+pub fn compose(app: u8, b: &Brush, bufs: &[Buf], look: &Look, done: &[bool], scale: f32) -> Vec<u8> {
     let (w, h) = (bufs[0].w, bufs[0].h); let mut out = vec![0u8; w * h * 4];
     let op = b.num(app, "opacity") / 100.0; let mode = if app == PC { b.pick(app, "pc_render") } else { 0 }; let blend_mode = b.pick(app, "blend");
     let dual_on = b.on(app, "dual_on"); let dmode = b.pick(app, "dual_blend"); let noise = app == PS && b.on(app, "noise");
@@ -197,7 +204,7 @@ pub fn compose(app: u8, b: &Brush, bufs: &[Buf; 2], look: &Look, done: [bool; 2]
         }
         done_a.push((a, dark));
     }
-    for y in 0..h { let si = (y * 2 / h).min(1); let buf = &bufs[si]; let (a, dark) = &done_a[si]; for x in 0..w { let i = y * w + x; let o = i * 4;
+    for y in 0..h { let si = (y * bufs.len() / h).min(bufs.len() - 1); let buf = &bufs[si]; let (a, dark) = &done_a[si]; for x in 0..w { let i = y * w + x; let o = i * 4;
         let mut al = a[i]; if noise && al > 0.02 && al < 0.98 { let n = (((x * 7919 + y * 104_729) ^ (x * y)) % 97) as f32 / 97.0; al *= 0.6 + 0.8 * n; }
         al = if mode == 3 { al * op } else { al.min(op) }.clamp(0.0, 1.0);
         let col = if buf.a[i] > 0.0 { [0, 1, 2].map(|k| (buf.c[i][k] / buf.a[i] * (1.0 - dark[i])).clamp(0.0, 1.0)) } else { [0.0; 3] };
@@ -213,12 +220,19 @@ pub fn render(app: u8, b: &Brush, w: usize, h: usize, look: &Look) -> Vec<u8> {
     let scale = (h as f32 * 0.16 / b.num(app, "size").max(1.0)).min(1.0); let pics = Pics { tip: b.mask(0), grain: b.mask(1), dual: b.mask(2) };
     let plan = plan(app, b, w as f32, h as f32, scale, look); let mut bufs = [Buf::new(w, h), Buf::new(w, h)];
     for (k, buf) in bufs.iter_mut().enumerate() { paint(app, b, &pics, buf, &plan[k]); }
-    compose(app, b, &bufs, look, [true, true], scale)
+    compose(app, b, &bufs, look, &[true, true], scale)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test] fn a_hand_drawn_stroke_paints_where_it_was_drawn() {
+        let look = Look { main: [0.0, 0.0, 0.0], second: [1.0, 0.0, 0.0], bg: 0 }; let b = super::super::model::preset("Inking pen");
+        let stroke: Vec<Pt> = (0..40).map(|i| Pt { x: 20.0 + i as f32 * 2.0, y: 20.0, p: 0.8, tilt: 0.0, az: 0.0, speed: 0.4 }).collect();
+        let dabs = plan_strokes(CSP, &b, 160.0, 80.0, 0.4, &look, &[stroke]); assert_eq!(dabs.len(), 1); assert!(!dabs[0].is_empty());
+        let pics = Pics { tip: b.mask(0), grain: b.mask(1), dual: b.mask(2) }; let mut buf = Buf::new(160, 80); paint(CSP, &b, &pics, &mut buf, &dabs[0]);
+        let px = compose(CSP, &b, std::slice::from_ref(&buf), &look, &[true], 0.4); let dark = |x: usize, y: usize| px[(y * 160 + x) * 4] < 150; assert!(dark(60, 20) && !dark(60, 60));
+    }
     #[test] fn every_preset_paints_in_every_app() {
         let look = Look { main: [0.1, 0.1, 0.3], second: [0.9, 0.3, 0.2], bg: 0 };
         for n in super::super::model::PRESETS { let b = super::super::model::preset(n); for app in [CSP, PS, PC] { let px = render(app, &b, 160, 80, &look); assert_eq!(px.len(), 160 * 80 * 4); assert!(px.chunks_exact(4).any(|c| c[0] < 200), "{n} drew nothing in app {app}"); } }

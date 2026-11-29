@@ -33,7 +33,7 @@ impl BuildTab {
     }
     fn viewport_pane(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, cx: &mut TabCtx) {
         let ctx = ui.ctx().clone(); let ppp = ctx.pixels_per_point();
-        let (rect, resp) = ui.allocate_exact_size(ui.available_size(), egui::Sense::click_and_drag());
+        let (rect, resp) = ui.allocate_exact_size(ui.available_size(), egui::Sense::click_and_drag()); crate::wallpaper::exclude(rect);
         self.vp_rect = rect; let hovered = resp.hovered(); let (w, h) = (rect.width().max(1.0), rect.height().max(1.0));
         let ptr = ctx.input(|i| i.pointer.latest_pos()); let mods = ctx.input(|i| i.modifiers);
         let (pressed, down, released) = ctx.input(|i| (i.pointer.button_pressed(PointerButton::Primary), i.pointer.primary_down(), i.pointer.button_released(PointerButton::Primary)));
@@ -575,11 +575,12 @@ impl BuildTab {
     }
     fn begin_modal(&mut self, scene: &BuildScene, rect: Rect, p: egui::Pos2) {
         self.modal_num.clear(); self.modal_lock = None; self.modal_m0 = Vec2::new(p.x - rect.min.x, p.y - rect.min.y);
+        self.gizmo_mode = self.modal_kind;
         match self.modal_kind {
             GizmoMode::Translate => self.begin_free_move(scene, rect, p),
             kind => { let Some((org, _)) = self.gizmo_frame(scene) else { return }; let size = Vec2::new(rect.width(), rect.height()); let f = self.cam.forward(); let r = f.cross(Vec3::Y).try_normalize().unwrap_or(Vec3::X); let u = r.cross(f);
-                let basis = if kind == GizmoMode::Rotate { [r, u, f] } else { [Vec3::X, Vec3::Y, Vec3::Z] }; let keep = self.gizmo_mode; self.gizmo_mode = kind; let cam = self.cam.clone(); let v = gizmo::GView { cam: &cam, size, origin: org, basis }; let ray = self.ray(rect, p);
-                self.begin_gizmo(scene, if kind == GizmoMode::Rotate { gizmo::Handle::Ring(2) } else { gizmo::Handle::Uniform }, &v, ray, self.modal_m0); self.gizmo_mode = keep; }
+                let basis = if kind == GizmoMode::Rotate { [r, u, f] } else { [Vec3::X, Vec3::Y, Vec3::Z] }; self.gizmo_mode = kind; let cam = self.cam.clone(); let v = gizmo::GView { cam: &cam, size, origin: org, basis }; let ray = self.ray(rect, p);
+                self.begin_gizmo(scene, if kind == GizmoMode::Rotate { gizmo::Handle::Ring(2) } else { gizmo::Handle::Uniform }, &v, ray, self.modal_m0); }
         }
         self.grab = self.gdrag.is_some();
     }

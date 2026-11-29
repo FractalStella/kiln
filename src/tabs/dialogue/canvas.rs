@@ -26,6 +26,27 @@ pub fn node_h(n: &Node) -> f32 { HDR + PAD + text_h(n) + n.port_count() as f32 *
 pub fn port_pos(n: &Node, i: usize) -> Pos2 { pos2(n.x + node_w(n.ty), n.y + HDR + PAD + text_h(n) + i as f32 * ROW + ROW / 2.0) }
 pub fn in_pos(n: &Node) -> Pos2 { pos2(n.x, n.y + HDR / 2.0) }
 fn rgb(c: [u8; 3]) -> Color32 { Color32::from_rgb(c[0], c[1], c[2]) }
+
+fn glyph(t: Ty) -> &'static str { match t { Ty::Start => "▶", Ty::Line => "💬", Ty::Choice => "⑂", Ty::Condition => "?", Ty::Set => "=", Ty::Call => "ƒ", Ty::Jump => "↪", Ty::Random => "⚄", Ty::Wait => "⏱", Ty::End => "■", Ty::Comment => "✎" } }
+
+pub fn type_row(ui: &mut egui::Ui, t: Ty) -> bool {
+    let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width().max(300.0), 40.0), Sense::click()); let p = ui.painter();
+    if resp.hovered() { p.rect_filled(r, 6.0, crate::theme::INK3); }
+    let tile = Rect::from_min_size(r.min + vec2(5.0, 5.0), vec2(30.0, 30.0)); p.rect_filled(tile, 6.0, rgb(t.color())); p.text(tile.center(), Align2::CENTER_CENTER, glyph(t), FontId::proportional(15.0), Color32::WHITE);
+    crate::theme::text_fit(p, pos2(tile.right() + 10.0, r.top() + 12.0), Align2::LEFT_CENTER, t.label(), FontId::new(13.5, crate::theme::semibold()), crate::theme::BONE, r.right() - tile.right() - 14.0, false);
+    crate::theme::text_fit(p, pos2(tile.right() + 10.0, r.top() + 29.0), Align2::LEFT_CENTER, t.desc(), FontId::proportional(11.0), crate::theme::BONE3, r.right() - tile.right() - 14.0, false);
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, t.label()));
+    resp.on_hover_text(t.desc()).clicked()
+}
+
+pub fn group_rect(g: &Graph, group: &Group) -> Option<Rect> {
+    g.nodes.iter().filter(|n| group.members.contains(&n.id)).map(|n| Rect::from_min_size(pos2(n.x, n.y), vec2(node_w(n.ty), node_h(n)))).reduce(|a, b| a.union(b)).map(|r| Rect::from_min_max(r.min - vec2(18.0, 42.0), r.max + vec2(18.0, 18.0)))
+}
+fn title_of(r: Rect) -> Rect { Rect::from_min_size(r.min, vec2(r.width(), 24.0)) }
+
+fn anchor_at(g: &Graph, wp: Pos2, reach: f32) -> Option<(String, String, usize)> {
+    g.nodes.iter().find_map(|n| n.bends.iter().find_map(|(port, list)| list.iter().position(|q| pos2(q[0], q[1]).distance(wp) <= reach).map(|k| (n.id.clone(), port.clone(), k))))
+}
 pub fn hex_color(s: &str) -> Option<Color32> {
     let t = s.trim().trim_start_matches('#');
     if t.len() == 6 || t.len() == 8 { let p = |i: usize| u8::from_str_radix(&t[i..i + 2], 16).ok(); return Some(Color32::from_rgb(p(0)?, p(2)?, p(4)?)); }
@@ -34,8 +55,10 @@ pub fn hex_color(s: &str) -> Option<Color32> {
 fn trunc(s: &str, k: usize) -> String { let t: String = s.split_whitespace().collect::<Vec<_>>().join(" "); if t.chars().count() > k { let mut o: String = t.chars().take(k - 1).collect(); o.push('…'); o } else { t } }
 
 #[derive(Default, Clone)]
-pub enum Drag { #[default] None, Pan, Node { id: String, off: Vec2, moved: bool }, Wire { node: String, port: usize } }
+pub enum Drag { #[default] None, Pan, Node { id: String, off: Vec2, moved: bool }, Wire { node: String, port: usize }, Marquee { from: Pos2 }, Bend { node: String, port: String, at: usize }, Frame { members: Vec<String>, last: Pos2 } }
 pub struct Menu { pub pos: Pos2, pub world: Pos2, pub from: Option<(String, usize)> }
+#[derive(Clone, PartialEq, Debug)]
+pub enum Inline { Node(String), Option(String, usize), Group(usize) }
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Hit { None, Node(usize), Close(usize), Port(usize, usize) }
 
@@ -79,21 +102,59 @@ impl DialogueTab {
         g.nodes.iter().position(|n| n.id != exclude && n.ty.has_input() && (in_pos(n) - wp).length() <= pr)
     }
     fn wire_pts(a: Pos2, b: Pos2, z: f32) -> [Pos2; 4] { let dx = (40.0f32).max((b.x - a.x).abs() * 0.5) * z; [a, a + vec2(dx, 0.0), b - vec2(dx, 0.0), b] }
-    fn cut_wire_at(&mut self, gi: usize, p: Pos2, origin: Pos2, z: f32) -> bool {
-        let g = &self.d.graphs[gi]; let mut best: Option<(f32, usize, usize)> = None;
+    fn wire_curves(n: &Node, k: usize, to: &Node, origin: Pos2, z: f32) -> Vec<[Pos2; 4]> {
+        let screen = |q: Pos2| origin + q.to_vec2() * z; let mut stops = vec![screen(port_pos(n, k))];
+        if let Some(list) = n.bends.get(&n.port_id(k)) { stops.extend(list.iter().map(|q| screen(pos2(q[0], q[1])))); }
+        stops.push(screen(in_pos(to))); let last = stops.len() - 2;
+        (0..=last).map(|i| { let (a, b) = (stops[i], stops[i + 1]); if last == 0 { return Self::wire_pts(a, b, z); } let pull = ((b.x - a.x).abs() * 0.35).max(12.0 * z); [a, if i == 0 { a + vec2(pull, 0.0) } else { a + (b - a) * 0.33 }, if i == last { b - vec2(pull, 0.0) } else { b - (b - a) * 0.33 }, b] }).collect()
+    }
+    fn wire_at(&self, g: &Graph, p: Pos2, origin: Pos2, z: f32) -> Option<(usize, usize, usize)> {
+        let mut best: Option<(f32, usize, usize, usize)> = None;
         for (ni, n) in g.nodes.iter().enumerate() { for (k, t) in n.targets() {
             let Some(ti) = self.find(g, t) else { continue };
-            let pts = Self::wire_pts(origin + port_pos(n, k).to_vec2() * z, origin + in_pos(&g.nodes[ti]).to_vec2() * z, z);
-            let bez = egui::epaint::CubicBezierShape::from_points_stroke(pts, false, Color32::TRANSPARENT, Stroke::NONE);
-            let mut prev = pts[0];
-            for s in 1..=24 { let q = bez.sample(s as f32 / 24.0); let d = dist_seg(p, prev, q); if d < 7.0 && best.is_none_or(|b| d < b.0) { best = Some((d, ni, k)); } prev = q; }
+            for (stretch, pts) in Self::wire_curves(n, k, &g.nodes[ti], origin, z).into_iter().enumerate() {
+                let bez = egui::epaint::CubicBezierShape::from_points_stroke(pts, false, Color32::TRANSPARENT, Stroke::NONE); let mut prev = pts[0];
+                for s in 1..=24 { let q = bez.sample(s as f32 / 24.0); let d = dist_seg(p, prev, q); if d < 7.0 && best.is_none_or(|b| d < b.0) { best = Some((d, ni, k, stretch)); } prev = q; }
+            }
         } }
-        if let Some((_, ni, k)) = best { let g = &mut self.d.graphs[gi]; let port = g.nodes[ni].port_id(k); g.nodes[ni].set_port(&port, ""); true } else { false }
+        best.map(|b| (b.1, b.2, b.3))
+    }
+    pub(super) fn picked(&self, id: &str) -> bool { self.sel == id || self.more.contains(id) }
+    pub(super) fn picked_ids(&self) -> Vec<String> { let mut v: Vec<String> = self.more.iter().cloned().collect(); if !self.sel.is_empty() && !self.more.contains(&self.sel) { v.push(self.sel.clone()); } v }
+    pub(super) fn toggle_pick(&mut self, id: &str) {
+        if self.sel.is_empty() { self.sel = id.to_string(); }
+        else if self.sel == id { self.more.remove(id); self.sel = self.more.iter().next().cloned().unwrap_or_default(); let next = self.sel.clone(); self.more.remove(&next); }
+        else if !self.more.remove(id) { self.more.insert(id.to_string()); }
+    }
+    pub(super) fn delete_picked(&mut self) { for id in self.picked_ids() { self.remove_node(&id); } self.more.clear(); }
+    pub(super) fn duplicate_picked(&mut self) {
+        let Some(gi) = self.d.graphs.iter().position(|g| g.id == self.gid) else { return };
+        let ids = self.picked_ids(); let mut renamed: HashMap<String, String> = HashMap::new(); let mut copies = vec![];
+        for n in self.d.graphs[gi].nodes.iter().filter(|n| ids.contains(&n.id) && n.ty != Ty::Start) { let mut c = n.clone(); c.id = uid("n"); c.x += 40.0; c.y += 40.0; for list in c.bends.values_mut() { for q in list { q[0] += 40.0; q[1] += 40.0; } } renamed.insert(n.id.clone(), c.id.clone()); copies.push(c); }
+        for c in &mut copies { for i in 0..c.port_count() { let port = c.port_id(i); if let Some(new) = renamed.get(c.port_target(&port)) { let new = new.clone(); c.set_port(&port, &new); } } }
+        if copies.is_empty() { return; }
+        self.more = copies.iter().skip(1).map(|c| c.id.clone()).collect(); self.sel = copies[0].id.clone(); self.d.graphs[gi].nodes.extend(copies); self.mark_struct();
+    }
+    pub(super) fn group_picked(&mut self) {
+        let Some(gi) = self.d.graphs.iter().position(|g| g.id == self.gid) else { return };
+        let members = self.picked_ids(); if members.is_empty() { return; }
+        let g = &mut self.d.graphs[gi]; for old in &mut g.groups { old.members.retain(|m| !members.contains(m)); } g.groups.retain(|x| !x.members.is_empty());
+        g.groups.push(Group { name: format!("Group {}", g.groups.len() + 1), members }); let at = g.groups.len() - 1; self.inline = Some(Inline::Group(at)); self.mark_struct();
+    }
+
+    fn cut_wire_at(&mut self, gi: usize, p: Pos2, origin: Pos2, z: f32) -> bool {
+        let found = self.wire_at(&self.d.graphs[gi], p, origin, z);
+        if let Some((ni, k, _)) = found { let g = &mut self.d.graphs[gi]; let port = g.nodes[ni].port_id(k); g.nodes[ni].set_port(&port, ""); g.nodes[ni].bends.remove(&port); true } else { false }
     }
     pub(super) fn add_node_at(&mut self, ty: Ty, world: Pos2, from: Option<(String, usize)>) -> Option<String> {
         let gi = self.d.graphs.iter().position(|g| g.id == self.gid)?;
-        let n = Node::new(ty, world.x.round(), world.y.round()); let id = n.id.clone();
-        let g = &mut self.d.graphs[gi]; g.nodes.push(n);
+        let mut n = Node::new(ty, world.x.round(), world.y.round()); let id = n.id.clone();
+        let g = &mut self.d.graphs[gi];
+        if ty == Ty::Line && let Some((fid, _)) = &from {
+            let mut seen = 0; let mut at = g.node(fid);
+            while let Some(f) = at { if f.ty == Ty::Line { n.speaker = f.speaker.clone(); n.expression = f.expression.clone(); n.side = f.side.clone(); break; } seen += 1; if seen > 6 { break; } let id = f.id.clone(); at = g.nodes.iter().find(|x| x.targets().any(|(_, t)| t == id)); }
+        }
+        g.nodes.push(n);
         if let Some((fid, k)) = from { if let Some(f) = g.node_mut(&fid) { let port = f.port_id(k); f.set_port(&port, &id); } }
         self.sel = id.clone(); self.mark_struct(); Some(id)
     }
@@ -101,6 +162,7 @@ impl DialogueTab {
     pub(super) fn canvas(&mut self, ui: &mut egui::Ui, images: &mut Images) {
         let (resp, painter) = ui.allocate_painter(ui.available_size(), Sense::click_and_drag());
         let rect = resp.rect; painter.rect_filled(rect, 0.0, BG); self.cv.size = rect.size();
+        #[cfg(test)] ui.data_mut(|d| d.insert_temp(egui::Id::new("story_canvas_for_tests"), rect));
         let ctx = ui.ctx().clone();
         let Some(gi) = self.d.graphs.iter().position(|g| g.id == self.gid) else {
             painter.text(rect.center(), Align2::CENTER_CENTER, "No conversation yet - create one on the left or load the sample story.", FontId::proportional(14.0), DIM); return;
@@ -121,9 +183,16 @@ impl DialogueTab {
                 let h = self.hit(&self.d.graphs[gi], p, origin, z); self.cv.menu = None;
                 match h {
                     Hit::Port(i, k) => { self.cv.drag = Drag::Wire { node: self.d.graphs[gi].nodes[i].id.clone(), port: k }; }
-                    Hit::Node(i) => { let n = &self.d.graphs[gi].nodes[i]; self.sel = n.id.clone(); self.cv.drag = Drag::Node { id: n.id.clone(), off: pos2(n.x, n.y) - s2w(p), moved: false }; }
+                    Hit::Node(i) => { let n = self.d.graphs[gi].nodes[i].clone(); if !self.picked(&n.id) { if ctx.input(|i| i.modifiers.shift) { self.toggle_pick(&n.id); } else { self.sel = n.id.clone(); self.more.clear(); } } self.cv.drag = Drag::Node { id: n.id.clone(), off: pos2(n.x, n.y) - s2w(p), moved: false }; }
                     Hit::Close(_) => {}
-                    Hit::None => self.cv.drag = Drag::Pan,
+                    Hit::None => {
+                        let g = &self.d.graphs[gi];
+                        self.cv.drag = if ctx.input(|i| i.modifiers.shift) { Drag::Marquee { from: s2w(p) } }
+                            else if let Some((node, port, at)) = anchor_at(g, s2w(p), 9.0 / z.min(1.0)) { Drag::Bend { node, port, at } }
+                            else if let Some(group) = g.groups.iter().find(|x| group_rect(g, x).is_some_and(|r| title_of(r).contains(s2w(p)))) { Drag::Frame { members: group.members.clone(), last: s2w(p) } }
+                            else if let Some((ni, k, stretch)) = self.wire_at(g, p, origin, z) { let w = s2w(p); let n = &mut self.d.graphs[gi].nodes[ni]; let port = n.port_id(k); let list = n.bends.entry(port.clone()).or_default(); let at = stretch.min(list.len()); list.insert(at, [w.x.round(), w.y.round()]); self.dirty = true; Drag::Bend { node: n.id.clone(), port, at } }
+                            else { Drag::Pan };
+                    }
                 }
             }
         } else if resp.drag_started_by(PointerButton::Middle) { self.cv.drag = Drag::Pan; }
@@ -131,14 +200,23 @@ impl DialogueTab {
             match self.cv.drag.clone() {
                 Drag::Pan => self.cv.pan += resp.drag_delta(),
                 Drag::Node { id, off, .. } => if let Some(p) = ptr {
-                    let w = s2w(p) + off; let g = &mut self.d.graphs[gi];
-                    if let Some(n) = g.node_mut(&id) { let (nx, ny) = (w.x.round(), w.y.round()); if (nx, ny) != (n.x, n.y) { n.x = nx; n.y = ny; self.dirty = true; if let Drag::Node { moved, .. } = &mut self.cv.drag { *moved = true; } } }
+                    let w = s2w(p) + off; let together = if self.picked(&id) { self.picked_ids() } else { vec![id.clone()] }; let g = &mut self.d.graphs[gi];
+                    let (nx, ny) = (w.x.round(), w.y.round()); let step = g.node(&id).map_or(vec2(0.0, 0.0), |n| vec2(nx - n.x, ny - n.y));
+                    if step != vec2(0.0, 0.0) { shift_nodes(g, &together, step); self.dirty = true; if let Drag::Node { moved, .. } = &mut self.cv.drag { *moved = true; } }
                 },
+                Drag::Frame { members, last } => if let Some(p) = ptr { let now = s2w(p); let step = vec2((now.x - last.x).round(), (now.y - last.y).round()); if step != vec2(0.0, 0.0) { shift_nodes(&mut self.d.graphs[gi], &members, step); self.dirty = true; self.cv.drag = Drag::Frame { members, last: last + step }; } },
+                Drag::Bend { node, port, at } => if let Some(p) = ptr { let w = s2w(p); if let Some(q) = self.d.graphs[gi].node_mut(&node).and_then(|n| n.bends.get_mut(&port)).and_then(|l| l.get_mut(at)) { *q = [w.x.round(), w.y.round()]; self.dirty = true; } },
+                Drag::Marquee { .. } => ctx.request_repaint(),
                 _ => {}
             }
             if matches!(self.cv.drag, Drag::Wire { .. } | Drag::Node { .. }) { ctx.request_repaint(); }
         }
         if resp.drag_stopped() {
+            if let (Drag::Marquee { from }, Some(p)) = (self.cv.drag.clone(), ptr) {
+                let area = Rect::from_two_pos(from, s2w(p));
+                for n in self.d.graphs[gi].nodes.clone() { if area.intersects(Rect::from_min_size(pos2(n.x, n.y), vec2(node_w(n.ty), node_h(&n)))) && !self.picked(&n.id) { self.toggle_pick(&n.id); } }
+                self.cv.drag = Drag::None;
+            }
             if let (Drag::Wire { node, port }, Some(p)) = (std::mem::take(&mut self.cv.drag), ptr) {
                 let g = &self.d.graphs[gi];
                 match self.hit(g, p, origin, z) {
@@ -154,8 +232,8 @@ impl DialogueTab {
                 self.cv.menu = None;
                 match self.hit(&self.d.graphs[gi], p, origin, z) {
                     Hit::Close(i) => { let id = self.d.graphs[gi].nodes[i].id.clone(); self.remove_node(&id); }
-                    Hit::Node(i) => self.sel = self.d.graphs[gi].nodes[i].id.clone(),
-                    Hit::None => self.sel.clear(),
+                    Hit::Node(i) => { let id = self.d.graphs[gi].nodes[i].id.clone(); if ctx.input(|i| i.modifiers.shift || i.modifiers.command) { self.toggle_pick(&id); } else { self.sel = id; self.more.clear(); } }
+                    Hit::None => if !ctx.input(|i| i.modifiers.shift) { self.sel.clear(); self.more.clear(); },
                     Hit::Port(..) => {}
                 }
             }
@@ -164,14 +242,43 @@ impl DialogueTab {
             if let Some(p) = resp.interact_pointer_pos() {
                 match self.hit(&self.d.graphs[gi], p, origin, z) {
                     Hit::Port(i, k) => { let g = &mut self.d.graphs[gi]; let n = &mut g.nodes[i]; let pid = n.port_id(k); if !n.port_target(&pid).is_empty() { n.set_port(&pid, ""); self.dirty = true; } }
-                    Hit::None => self.cv.menu = Some(Menu { pos: p, world: s2w(p), from: None }),
-                    Hit::Node(i) => self.sel = self.d.graphs[gi].nodes[i].id.clone(),
+                    Hit::None => {
+                        if let Some((node, port, at)) = anchor_at(&self.d.graphs[gi], s2w(p), 9.0 / z.min(1.0)) { if let Some(n) = self.d.graphs[gi].node_mut(&node) { if let Some(list) = n.bends.get_mut(&port) { list.remove(at); if list.is_empty() { n.bends.remove(&port); } } self.dirty = true; } }
+                        else if let Some(k) = (0..self.d.graphs[gi].groups.len()).find(|k| group_rect(&self.d.graphs[gi], &self.d.graphs[gi].groups[*k]).is_some_and(|r| title_of(r).contains(s2w(p)))) { self.d.graphs[gi].groups.remove(k); self.mark_struct(); self.status = "Group removed; its nodes stay".into(); }
+                        else { self.cv.menu = Some(Menu { pos: p, world: s2w(p), from: None }); }
+                    }
+                    Hit::Node(i) => { let id = self.d.graphs[gi].nodes[i].id.clone(); if !self.picked(&id) { self.sel = id; self.more.clear(); } }
                     Hit::Close(_) => {}
                 }
             }
         }
-        if resp.double_clicked() { if let Some(p) = resp.interact_pointer_pos() { if matches!(self.hit(&self.d.graphs[gi], p, origin, z), Hit::None) && self.cut_wire_at(gi, p, origin, z) { self.dirty = true; } } }
-        if !ctx.text_edit_focused() && !self.sel.is_empty() && ctx.input(|i| i.key_pressed(egui::Key::Delete) || i.key_pressed(egui::Key::Backspace)) { let id = self.sel.clone(); self.remove_node(&id); }
+        if resp.double_clicked() && let Some(p) = resp.interact_pointer_pos() {
+            match self.hit(&self.d.graphs[gi], p, origin, z) {
+                Hit::Node(i) => {
+                    let n = &self.d.graphs[gi].nodes[i]; let wp = s2w(p);
+                    let target = match n.ty {
+                        Ty::Line | Ty::Comment => Some(Inline::Node(n.id.clone())),
+                        Ty::Choice => (0..n.options.len()).find(|k| (port_pos(n, *k).y - wp.y).abs() <= ROW / 2.0).map(|k| Inline::Option(n.id.clone(), k)),
+                        _ => None,
+                    };
+                    if target.is_some() {
+                        if z < 0.75 { let centre = pos2(n.x + node_w(n.ty) / 2.0, n.y + node_h(n) / 2.0); self.cv.zoom = 1.0; self.cv.pan = rect.size() * 0.5 - centre.to_vec2(); }
+                        self.sel = n.id.clone(); self.more.clear(); self.inline = target;
+                    }
+                }
+                Hit::None => {
+                    let g = &self.d.graphs[gi];
+                    if let Some(k) = (0..g.groups.len()).find(|k| group_rect(g, &g.groups[*k]).is_some_and(|r| title_of(r).contains(s2w(p)))) { self.inline = Some(Inline::Group(k)); }
+                    else if self.cut_wire_at(gi, p, origin, z) { self.dirty = true; }
+                }
+                _ => {}
+            }
+        }
+        if !ctx.text_edit_focused() && self.inline.is_none() {
+            if !self.sel.is_empty() && ctx.input(|i| i.key_pressed(egui::Key::Delete) || i.key_pressed(egui::Key::Backspace)) { self.delete_picked(); }
+            if ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::D)) { self.duplicate_picked(); }
+            if ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::G)) { self.group_picked(); }
+        }
 
         let Some(gi) = self.d.graphs.iter().position(|g| g.id == self.gid) else { return };
         let g = &self.d.graphs[gi]; let painter = painter.with_clip_rect(rect);
@@ -183,14 +290,21 @@ impl DialogueTab {
             while y < rect.max.y { let mut x = x0; while x < rect.max.x { painter.rect_filled(Rect::from_min_size(pos2(x, y), vec2(2.0, 2.0)), 0.0, dot); x += step; } y += step; }
         }
         let view = rect.expand(80.0);
+        for group in &g.groups {
+            let Some(r) = group_rect(g, group) else { continue }; let r = Rect::from_min_max(w2s(r.min), w2s(r.max)); if !r.intersects(view) { continue; }
+            painter.rect_filled(r, 10.0 * z, Color32::from_rgba_unmultiplied(255, 138, 42, 14)); painter.rect_stroke(r, 10.0 * z, Stroke::new(1.5, Color32::from_rgba_unmultiplied(255, 138, 42, 120)), egui::StrokeKind::Inside);
+            painter.with_clip_rect(r.intersect(rect)).text(r.min + vec2(12.0, 6.0) * z, Align2::LEFT_TOP, &group.name, FontId::new((14.0 * z).max(8.0), crate::theme::semibold()), EMBER);
+        }
         let mut wires = 0;
         for n in &g.nodes {
             for (k, t) in n.targets() {
                 let Some(ti) = self.find(g, t) else { continue };
-                let (a, b) = (w2s(port_pos(n, k)), w2s(in_pos(&g.nodes[ti])));
-                if !Rect::from_two_pos(a, b).expand(60.0 * z).intersects(view) { continue; }
+                let curves = Self::wire_curves(n, k, &g.nodes[ti], origin, z);
+                if !curves.iter().fold(Rect::NOTHING, |r, c| r.union(Rect::from_two_pos(c[0], c[3]))).expand(60.0 * z).intersects(view) { continue; }
                 let hot = n.id == self.sel || g.nodes[ti].id == self.sel;
-                painter.add(egui::epaint::CubicBezierShape::from_points_stroke(Self::wire_pts(a, b, z), false, Color32::TRANSPARENT, Stroke::new((if hot { 3.0 } else { 2.2 }) * z.max(0.6), if hot { MOSS } else { Color32::from_rgb(178, 168, 158) })));
+                let stroke = Stroke::new((if hot { 3.0 } else { 2.2 }) * z.max(0.6), if hot { MOSS } else { Color32::from_rgb(178, 168, 158) });
+                let joints = curves.len().saturating_sub(1);
+                for (stretch, pts) in curves.iter().enumerate() { painter.add(egui::epaint::CubicBezierShape::from_points_stroke(*pts, false, Color32::TRANSPARENT, stroke)); if stretch < joints { painter.circle(pts[3], 5.0 * z.max(0.7), BG, Stroke::new(2.0, stroke.color)); } }
                 wires += 1;
             }
         }
@@ -198,10 +312,16 @@ impl DialogueTab {
         for (i, n) in g.nodes.iter().enumerate() {
             if n.id == self.sel { sel_idx = Some(i); continue; }
             let r = Rect::from_min_size(w2s(pos2(n.x, n.y)), vec2(node_w(n.ty), node_h(n)) * z);
-            if r.expand(8.0).intersects(rect) { draw_node(&painter, &ctx, images, &self.d, n, r, z, false); drawn += 1; }
+            if r.expand(8.0).intersects(rect) { draw_node(&painter, &ctx, images, &self.d, n, r, z, self.more.contains(&n.id)); drawn += 1; }
         }
         if let Some(i) = sel_idx { let n = &g.nodes[i]; let r = Rect::from_min_size(w2s(pos2(n.x, n.y)), vec2(node_w(n.ty), node_h(n)) * z); draw_node(&painter, &ctx, images, &self.d, n, r, z, true); drawn += 1; }
         self.cv.drawn = (drawn, wires);
+        if let Some(playing) = self.runner.as_ref().filter(|r| self.side == 2 && r.graph == g.id).and_then(|r| g.node(&r.node)) {
+            let r = Rect::from_min_size(w2s(pos2(playing.x, playing.y)), vec2(node_w(playing.ty), node_h(playing)) * z);
+            painter.rect_stroke(r.expand(6.0), 8.0, Stroke::new(3.5, EMBER), egui::StrokeKind::Outside);
+            let tag = Rect::from_min_size(r.min - vec2(6.0, 30.0), vec2(86.0, 20.0)); painter.rect_filled(tag, 6.0, EMBER); painter.text(tag.center(), Align2::CENTER_CENTER, "▶ playing", FontId::proportional(12.0), Color32::BLACK);
+        }
+        if let (Drag::Marquee { from }, Some(p)) = (&self.cv.drag, ptr) { let area = Rect::from_two_pos(w2s(*from), p); painter.rect_filled(area, 2.0, Color32::from_rgba_unmultiplied(255, 138, 42, 24)); painter.rect_stroke(area, 2.0, Stroke::new(1.0, EMBER), egui::StrokeKind::Inside); }
         if let Some(p) = ptr { if rect.contains(p) { if let Hit::Port(i, k) = self.hit(g, p, origin, z) { painter.circle_filled(w2s(port_pos(&g.nodes[i], k)), 9.0 * z.max(0.6), Color32::from_rgba_unmultiplied(255, 138, 42, 110)); } } }
         if let (Drag::Wire { node, port }, Some(p)) = (&self.cv.drag, ptr) {
             if let Some(n) = g.node(node) { painter.add(egui::epaint::CubicBezierShape::from_points_stroke(Self::wire_pts(w2s(port_pos(n, *port)), p, z), false, Color32::TRANSPARENT, Stroke::new(2.2 * z.max(0.6), EMBER))); }
@@ -210,16 +330,50 @@ impl DialogueTab {
             let (pos, world, from) = (m.pos, m.world, m.from.clone()); let mut pick = None; let mut close = false;
             let area = egui::Area::new(egui::Id::NULL.with("dlg_add_menu")).order(egui::Order::Foreground).fixed_pos(pos).show(&ctx, |ui| {
                 egui::Frame::popup(ui.style()).show(ui, |ui| { ui.set_min_width(250.0); ui.label(egui::RichText::new("Add node").small().color(DIM));
-                    for t in ADD_ORDER { if ui.button(format!("{}  -  {}", t.label(), t.desc())).clicked() { pick = Some(t); } } });
+                    for t in ADD_ORDER { if type_row(ui, t) { pick = Some(t); } } });
             });
             if ctx.input(|i| i.pointer.any_pressed()) && !area.response.contains_pointer() { close = true; }
             if ctx.input(|i| i.key_pressed(egui::Key::Escape)) { close = true; }
             if let Some(t) = pick { self.add_node_at(t, world - vec2(20.0, 10.0), from); self.cv.menu = None; } else if close { self.cv.menu = None; }
         }
+        self.inline_editor(ui, rect, origin, z);
     }
 }
 
-fn dist_seg(p: Pos2, a: Pos2, b: Pos2) -> f32 { let ab = b - a; let l2 = ab.length_sq(); let t = if l2 <= 1e-6 { 0.0 } else { ((p - a).dot(ab) / l2).clamp(0.0, 1.0) }; (p - (a + ab * t)).length() }
+fn shift_nodes(g: &mut Graph, ids: &[String], by: Vec2) {
+    for n in &mut g.nodes {
+        if !ids.contains(&n.id) { continue; }
+        n.x += by.x; n.y += by.y;
+        let inside: Vec<String> = (0..n.port_count()).map(|i| n.port_id(i)).filter(|p| ids.iter().any(|x| x == n.port_target(p))).collect();
+        for port in inside { if let Some(list) = n.bends.get_mut(&port) { for q in list { q[0] += by.x; q[1] += by.y; } } }
+    }
+}
+
+impl DialogueTab {
+    fn inline_editor(&mut self, ui: &mut egui::Ui, view: Rect, origin: Pos2, z: f32) {
+        let Some(target) = self.inline.clone() else { return };
+        let Some(gi) = self.d.graphs.iter().position(|g| g.id == self.gid) else { self.inline = None; return };
+        let screen = |a: Pos2, size: Vec2| Rect::from_min_size(origin + a.to_vec2() * z, size * z);
+        let frame = match &target { Inline::Group(k) => self.d.graphs[gi].groups.get(*k).and_then(|x| group_rect(&self.d.graphs[gi], x)), _ => None };
+        let g = &mut self.d.graphs[gi];
+        let found: Option<(Rect, &mut String, bool, f32)> = match &target {
+            Inline::Node(id) => g.node_mut(id).map(|n| { let (top, high) = if n.ty == Ty::Comment { (HDR + PAD, node_h(n) - HDR - PAD - 4.0) } else { (HDR + PAD + 44.0, 52.0) }; (screen(pos2(n.x + 6.0, n.y + top), vec2(node_w(n.ty) - 12.0, high.max(34.0))), &mut n.text, true, 11.5) }),
+            Inline::Option(id, k) => g.node_mut(id).and_then(|n| { let y = port_pos(n, *k).y; let (x, w) = (n.x, node_w(n.ty)); n.options.get_mut(*k).map(|o| (screen(pos2(x + 6.0, y - ROW / 2.0), vec2(w - 20.0, ROW)), &mut o.text, false, 11.0)) }),
+            Inline::Group(k) => frame.and_then(|r| g.groups.get_mut(*k).map(|x| (screen(r.min + vec2(8.0, 2.0), vec2((r.width() - 16.0).min(240.0), 22.0)), &mut x.name, false, 13.0))),
+        };
+        let Some((area, text, lines, size)) = found else { self.inline = None; return };
+        if !view.intersects(area) { self.inline = None; return; }
+        let id = egui::Id::new(("story_inline", format!("{target:?}")));
+        let editor = if lines { egui::TextEdit::multiline(text) } else { egui::TextEdit::singleline(text) };
+        let fresh = !ui.memory(|m| m.data.get_temp::<bool>(id).unwrap_or(false));
+        let out = ui.put(area, editor.id(id).font(FontId::proportional((size * z).max(9.0))).desired_width(area.width()).desired_rows(1).background_color(Color32::from_rgb(24, 19, 18)));
+        if fresh { out.request_focus(); ui.memory_mut(|m| m.data.insert_temp(id, true)); }
+        if out.changed() { self.dirty = true; self.cv.rev += 1; }
+        if (!fresh && out.lost_focus()) || ui.input(|i| i.key_pressed(egui::Key::Escape)) { ui.memory_mut(|m| m.data.remove::<bool>(id)); self.inline = None; }
+    }
+}
+
+fn dist_seg(p: Pos2, a: Pos2, b: Pos2) -> f32 { crate::geom::segment_distance([p.x, p.y], [a.x, a.y], [b.x, b.y]) }
 
 #[allow(clippy::too_many_arguments)]
 fn draw_node(painter: &egui::Painter, ctx: &egui::Context, images: &mut Images, d: &Dialogue, n: &Node, r: Rect, z: f32, sel: bool) {
@@ -266,5 +420,45 @@ fn draw_node(painter: &egui::Painter, ctx: &egui::Context, images: &mut Images, 
         if i > 0 || text_h(n) > 0.0 { txt.line_segment([pos2(r.min.x + 6.0 * z, y - ROW / 2.0 * z), pos2(r.max.x - 6.0 * z, y - ROW / 2.0 * z)], Stroke::new(1.0, Color32::from_rgb(67, 53, 50))); }
         let label = match n.ty { Ty::Condition => if i == 0 { "true".to_string() } else { "false".to_string() }, Ty::Choice => { let o = &n.options[i]; if o.text.is_empty() { "(empty)".into() } else { trunc(&o.text, 30) } } Ty::Random => format!("w {}", num_text(n.outs[i].weight)), _ => "next".into() };
         txt.text(pos2(r.min.x + 10.0 * z, y), Align2::LEFT_CENTER, label, f(11.0), BONE);
+    }
+}
+
+#[cfg(test)]
+mod by_hand {
+    use super::*;
+    use egui_kittest::Harness;
+    type H = Harness<'static, DialogueTab>;
+    fn at(h: &H, world: Pos2) -> Pos2 { let rect: Rect = h.ctx.data(|d| d.get_temp(egui::Id::new("story_canvas_for_tests"))).unwrap(); let cv = &h.state().cv; rect.min + cv.pan + world.to_vec2() * cv.zoom }
+    fn button(h: &mut H, p: Pos2, down: bool, modifiers: egui::Modifiers) { h.event(egui::Event::ModifiersChanged(modifiers)); h.event(egui::Event::PointerMoved(p)); h.event(egui::Event::PointerButton { pos: p, button: PointerButton::Primary, pressed: down, modifiers }); h.run_steps(2); }
+    fn drag(h: &mut H, from: Pos2, to: Pos2, modifiers: egui::Modifiers) { let (a, b) = (at(h, from), at(h, to)); button(h, a, true, modifiers); for k in 1..=4 { h.event(egui::Event::PointerMoved(a + (b - a) * (k as f32 / 4.0))); h.run_steps(1); } button(h, b, false, modifiers); h.event(egui::Event::ModifiersChanged(Default::default())); h.run_steps(2); }
+    fn setup() -> (H, String, String) {
+        let mut t = DialogueTab::new(); let mut g = Graph::new("g");
+        let mut a = Node::new(Ty::Line, 320.0, 60.0); a.text = "Hello".into(); a.speaker = "mira".into(); let mut b = Node::new(Ty::Line, 700.0, 60.0); b.text = "Bye".into();
+        let (ai, bi) = (a.id.clone(), b.id.clone()); a.next = bi.clone(); g.nodes.push(a); g.nodes.push(b); t.gid = g.id.clone(); t.d.graphs.push(g); t.cv.fit_next = false; t.cv.pan = vec2(10.0, 40.0);
+        let mut h: H = Harness::builder().with_size(vec2(1200.0, 700.0)).with_step_dt(0.02).with_context_setup(|c| crate::theme::apply(c)).build_ui_state(|ui, t: &mut DialogueTab| { let mut images = std::mem::take(&mut t.images); t.canvas(ui, &mut images); t.images = images; }, t); h.run_steps(4);
+        (h, ai, bi)
+    }
+    fn node<'a>(h: &'a H, id: &str) -> &'a Node { h.state().d.graphs[0].node(id).unwrap() }
+    #[test] fn box_select_group_move_and_anchor_a_wire() {
+        let (mut h, a, b) = setup();
+        drag(&mut h, pos2(300.0, 20.0), pos2(960.0, 320.0), egui::Modifiers::SHIFT); assert_eq!(h.state().picked_ids().len(), 2, "the box picks both lines");
+        h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::G); h.run_steps(3); assert_eq!(h.state().d.graphs[0].groups[0].members.len(), 2);
+        h.key_press(egui::Key::Escape); h.run_steps(3);
+        drag(&mut h, pos2(330.0, 72.0), pos2(330.0, 132.0), Default::default()); assert_eq!((node(&h, &a).y, node(&h, &b).y), (120.0, 120.0), "picked nodes move together");
+        let from = port_pos(node(&h, &a), 0); let to = in_pos(node(&h, &b)); let middle = from + (to - from) * 0.5;
+        drag(&mut h, middle, middle + vec2(0.0, 190.0), Default::default());
+        assert_eq!(node(&h, &a).bends["next"].len(), 1, "dragging a wire adds an anchor"); assert!((node(&h, &a).bends["next"][0][1] - (middle.y + 190.0)).abs() < 3.0); assert_eq!(node(&h, &a).next, b);
+    }
+    #[test] fn double_click_types_straight_into_the_node() {
+        let (mut h, a, _) = setup();
+        let p = at(&h, pos2(380.0, 60.0 + HDR + PAD + 60.0));
+        for _ in 0..2 { button(&mut h, p, true, Default::default()); button(&mut h, p, false, Default::default()); }
+        h.run_steps(3); assert_eq!(h.state().inline, Some(Inline::Node(a.clone())));
+        h.event(egui::Event::Text(" there".into())); h.run_steps(3); assert!(node(&h, &a).text.contains(" there"), "{:?}", node(&h, &a).text);
+        h.key_press(egui::Key::Backspace); h.run_steps(3); assert_eq!(h.state().d.graphs[0].nodes.len(), 3, "Backspace while typing must not delete the node");
+        h.key_press(egui::Key::Escape); h.run_steps(3); assert_eq!(h.state().inline, None);
+    }
+    #[test] fn a_line_drawn_from_a_line_keeps_the_speaker() {
+        let (mut h, a, _) = setup(); let id = h.state_mut().add_node_at(Ty::Line, pos2(400.0, 400.0), Some((a.clone(), 0))).unwrap(); assert_eq!(node(&h, &id).speaker, "mira");
     }
 }

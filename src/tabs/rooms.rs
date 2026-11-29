@@ -3,6 +3,8 @@ use eframe::egui::{self, pos2, vec2, Color32, Rect};
 use glam::{Vec2, Vec3};
 use serde::{Deserialize, Serialize};
 use std::{collections::HashMap, sync::Arc};
+mod plan;
+fn shot_mode() -> u8 { 1 }
 
 const PATTERNS: [&str; 5] = ["Plain", "Planks", "Tiles", "Stripes", "Checker"];
 const CAMS: [&str; 6] = ["Front", "Corner left", "Corner right", "Low", "High", "Free"];
@@ -23,8 +25,8 @@ struct Item { kind: u8, x: f32, z: f32, rot: f32, scale: f32,  lift: f32,  tall:
 impl Default for Item { fn default() -> Self { Item { kind: 0, x: 2.0, z: 2.0, rot: 0.0, scale: 1.0, lift: 0.0, tall: 1.0, color: [200, 200, 200], color2: [120, 90, 60], on: true, mesh: None } } }
 impl Default for Surface { fn default() -> Self { Surface { color: [180, 170, 150], pattern: 0 } } }
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug)] #[serde(default)]
-struct Doc { w: f32, d: f32, h: f32, floor: Surface, walls: Surface, ceiling: bool, items: Vec<Item>, cam: u8, fov: f32, light: u8, size: u8,  orbit: [f32; 3],  #[serde(default)] lift: f32, snap: bool,  style: u8,  guides: bool, guides_file: bool }
-impl Default for Doc { fn default() -> Self { Doc { w: 5.0, d: 4.0, h: 2.7, floor: Surface { color: [150, 108, 74], pattern: 1 }, walls: Surface { color: [214, 200, 178], pattern: 0 }, ceiling: true, items: starter(), cam: 1, fov: 60.0, light: 1, size: 1, orbit: [-30.0, 28.0, 1.25], lift: 0.0, snap: true, style: 0, guides: false, guides_file: true } } }
+struct Doc { #[serde(default)] plan: plan::Plan, #[serde(default = "shot_mode")] mode: u8, w: f32, d: f32, h: f32, floor: Surface, walls: Surface, ceiling: bool, items: Vec<Item>, cam: u8, fov: f32, light: u8, size: u8,  orbit: [f32; 3],  #[serde(default)] lift: f32, snap: bool,  style: u8,  guides: bool, guides_file: bool }
+impl Default for Doc { fn default() -> Self { Doc { plan: Default::default(), mode: 0, w: 5.0, d: 4.0, h: 2.7, floor: Surface { color: [150, 108, 74], pattern: 1 }, walls: Surface { color: [214, 200, 178], pattern: 0 }, ceiling: true, items: starter(), cam: 1, fov: 60.0, light: 1, size: 1, orbit: [-30.0, 28.0, 1.25], lift: 0.0, snap: true, style: 0, guides: false, guides_file: true } } }
 fn starter() -> Vec<Item> {
     let it = |kind: u8, x: f32, z: f32, rot: f32| { let k = KINDS[kind as usize]; Item { kind, x, z, rot, color: k.3, color2: k.4, ..Item::default() } };
     vec![it(0, 1.4, 3.1, 0.0), it(1, 2.65, 3.6, 0.0), it(13, 3.7, 4.0, 0.0), it(6, 1.9, 2.0, 0.0), it(8, 4.6, 2.4, -90.0), it(17, 4.4, 3.6, 0.0), it(15, 1.4, 4.0, 0.0), it(7, 0.35, 0.9, 0.0)]
@@ -239,9 +241,10 @@ pub(crate) fn lines_png(lines: Vec<([f32; 2], [f32; 2], [u8; 4])>, w: usize, h: 
     px
 }
 
-pub struct Rooms {  split: f32, doc: Doc, seen: Doc, meshes: Vec<Arc<Mesh>>, carry_mesh: Option<usize>, from_model: bool, rev: u64, sel: Option<usize>, tex: Option<(egui::TextureHandle, (u64, usize, Option<usize>))>, ids: Vec<u32>, drag: Option<Drag>, carry: Option<u8>, undo: Vec<Doc>, redo: Vec<Doc>, last: Doc, view: u8, todo: Vec<&'static str>,  thumbs: Vec<egui::TextureHandle> }
+pub struct Rooms { pu: plan::PlanUi, split: f32, doc: Doc, seen: Doc, meshes: Vec<Arc<Mesh>>, carry_mesh: Option<usize>, from_model: bool, rev: u64, sel: Option<usize>, tex: Option<(egui::TextureHandle, (u64, usize, Option<usize>))>, ids: Vec<u32>, drag: Option<Drag>, carry: Option<u8>, undo: Vec<Doc>, redo: Vec<Doc>, last: Doc, view: u8, todo: Vec<&'static str>,  thumbs: Vec<egui::TextureHandle> }
 #[derive(Clone, Copy, PartialEq)] enum Drag { Item(usize, f32, f32), Turn(usize), Orbit }
 pub fn new() -> Box<dyn Tab> { Box::new(Rooms::fresh()) }
+fn mode_switch(ui: &mut egui::Ui, mode: &mut u8) { theme::segmented(ui, mode, &[(0u8, "Floor plan", "Draw many rooms, block them out and plan the level"), (1, "Background shot", "Furnish one room and render it as a background picture")]); }
 fn footprint(doc: &Doc, meshes: &[Arc<Mesh>], it: &Item) -> [Vec2; 4] {
     let (lo, hi, k) = match it.mesh.and_then(|i| meshes.get(i)) { Some(m) => (Vec2::new(-m.hi[0], m.lo[2]), Vec2::new(-m.lo[0], m.hi[2]), it.scale.clamp(0.05, 20.0)),
         None => { let ps = parts(it.kind); let (lo, hi) = ps.iter().fold((Vec2::splat(f32::MAX), Vec2::splat(f32::MIN)), |a, p| (a.0.min(Vec2::new(p.lo.x, p.lo.z)), a.1.max(Vec2::new(p.hi.x, p.hi.z)))); (lo, hi, it.scale.clamp(0.3, 3.0)) } };
@@ -250,7 +253,7 @@ fn footprint(doc: &Doc, meshes: &[Arc<Mesh>], it: &Item) -> [Vec2; 4] {
 }
 fn inside(pt: Vec2, poly: &[Vec2; 4]) -> bool { (0..4).all(|i| { let (a, b) = (poly[i], poly[(i + 1) % 4]); (b - a).perp_dot(pt - a) >= 0.0 }) || (0..4).all(|i| { let (a, b) = (poly[i], poly[(i + 1) % 4]); (b - a).perp_dot(pt - a) <= 0.0 }) }
 impl Rooms {
-    fn fresh() -> Rooms { Rooms { split: 0.4, meshes: vec![], carry_mesh: None, from_model: false, doc: Doc::default(), seen: Doc::default(), rev: 0, sel: None, tex: None, ids: vec![], drag: None, carry: None, undo: vec![], redo: vec![], last: Doc::default(), view: 1, todo: vec![], thumbs: vec![] } }
+    fn fresh() -> Rooms { Rooms { pu: Default::default(), split: 0.4, meshes: vec![], carry_mesh: None, from_model: false, doc: Doc::default(), seen: Doc::default(), rev: 0, sel: None, tex: None, ids: vec![], drag: None, carry: None, undo: vec![], redo: vec![], last: Doc::default(), view: 1, todo: vec![], thumbs: vec![] } }
     fn snap(doc: &Doc, it: &mut Item) {
         if !is_wall(it) { it.x = it.x.clamp(0.1, doc.w - 0.1); it.z = it.z.clamp(0.1, doc.d - 0.1); return; }
         let (dl, dr, db) = (it.x, doc.w - it.x, doc.d - it.z);
@@ -358,6 +361,7 @@ impl Rooms {
         }
     }
     fn plan(&mut self, ui: &mut egui::Ui, rect: Rect) {
+        crate::wallpaper::exclude(rect);
         let p = ui.painter_at(rect); p.rect_filled(rect, 6.0, theme::INK1); let (w, d) = (self.doc.w, self.doc.d);
         let k = ((rect.width() - 40.0) / w).min((rect.height() - 40.0) / d); let org = pos2(rect.center().x - w * k * 0.5, rect.center().y - d * k * 0.5);
         let to = |q: Vec2| pos2(org.x + q.x * k, org.y + (d - q.y) * k); let from = |q: egui::Pos2| Vec2::new((q.x - org.x) / k, d - (q.y - org.y) / k);
@@ -389,6 +393,27 @@ impl Rooms {
         if resp.drag_stopped() { self.drag = None; }
         p.text(rect.left_top() + vec2(10.0, 8.0), egui::Align2::LEFT_TOP, format!("Floor plan  ·  {:.1} x {:.1} m", w, d), egui::FontId::new(12.0, theme::semibold()), theme::BONE2);
     }
+    fn finish(&mut self, ctx: &egui::Context) {
+        for t in std::mem::take(&mut self.todo) { self.run(t); }
+        if !ctx.input(|i| i.pointer.any_down()) && self.doc != self.last { self.undo.push(std::mem::replace(&mut self.last, self.doc.clone())); if self.undo.len() > 100 { self.undo.remove(0); } self.redo.clear(); }
+        if self.doc != self.seen { self.rev += 1; self.seen = self.doc.clone(); }
+    }
+    fn plan_screen(&mut self, ui: &mut egui::Ui) {
+        let ctx = ui.ctx().clone(); let mut mode = self.doc.mode; let (can_undo, can_redo) = (!self.undo.is_empty(), !self.redo.is_empty()); let mut todo: Vec<&'static str> = vec![];
+        theme::top_bar(ui, "rooms_plan", |ui| {
+            mode_switch(ui, &mut mode); ui.separator();
+            theme::segmented(ui, &mut self.pu.three_d, &[(false, "Plan", "Draw and arrange from above"), (true, "3D blockout", "Walls, doors, windows and boxes with prototype textures")]);
+            ui.separator(); ui.label(egui::RichText::new("Snap").color(theme::BONE2)); theme::segmented(ui, &mut self.pu.snap, &[(0.05f32, "5 cm", "Fine"), (0.25, "25 cm", "Usual"), (1.0, "1 m", "Blockout grid")]);
+        }, |ui| {
+            if ui.add_enabled(can_redo, egui::Button::new("Redo")).on_hover_text("Ctrl+Shift+Z").clicked() { todo.push("redo"); }
+            if ui.add_enabled(can_undo, egui::Button::new("Undo")).on_hover_text("Ctrl+Z").clicked() { todo.push("undo"); }
+        });
+        self.plan_mode(ui);
+        if ctx.memory(|m| m.focused().is_none()) { ctx.input_mut(|i| { use egui::{Key, Modifiers}; if i.consume_key(Modifiers::COMMAND | Modifiers::SHIFT, Key::Z) { todo.push("redo"); } else if i.consume_key(Modifiers::COMMAND, Key::Z) { todo.push("undo"); } }); }
+        self.todo.extend(todo);
+        if mode != 0 { self.doc.mode = mode; self.last.mode = mode; }
+        self.finish(&ctx);
+    }
 }
 impl Tab for Rooms {
     fn id(&self) -> &'static str { "rooms" }
@@ -396,10 +421,13 @@ impl Tab for Rooms {
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
         if let Some(p) = fd::take("rooms_mesh") { match mesh_from_file(&p) { Ok(m) => self.add_mesh(m), Err(e) => notify(Level::Error, format!("Couldn't read {}: {e}", p.display())) } }
         let ctx = ui.ctx().clone(); self.sel = self.sel.filter(|k| *k < self.doc.items.len());
+        if self.doc.mode == 0 { self.plan_screen(ui); return; }
         let ctx2 = ctx.clone(); self.make_thumbs(&ctx2);
         let (mut view, mut cam, mut fov, mut light, mut style, mut guides) = (self.view, self.doc.cam, self.doc.fov, self.doc.light, self.doc.style, self.doc.guides);
         let (mut size, mut guides_file) = (self.doc.size, self.doc.guides_file); let (can_undo, can_redo) = (!self.undo.is_empty(), !self.redo.is_empty()); let mut todo: Vec<&'static str> = vec![]; let look = format!("{} · {} light, as in the view", ["Shaded", "Line art"][style as usize % 2], LIGHTS[light as usize % 3]);
+        let mut mode = self.doc.mode;
         theme::top_bar(ui, "rooms", |ui| {
+            mode_switch(ui, &mut mode); ui.separator();
             theme::segmented(ui, &mut view, &[(0u8, "Plan", "The floor plan only"), (1, "Plan + 3D", "The plan and the finished picture side by side"), (2, "3D", "The finished picture only")]);
             ui.separator();
             let r = theme::quiet_button(ui, &format!("Camera: {}  ▾", CAMS[cam as usize % CAMS.len()]), "Where the picture is taken from, and the lens");
@@ -439,6 +467,7 @@ impl Tab for Rooms {
                 let busy = self.drag.is_some() || ctx.input(|i| i.pointer.any_down()); let ppp = ctx.pixels_per_point(); let pw = (((vw * ppp) as usize) / if busy { 2 } else { 1 }).clamp(64, 1400); let ph = (pw as f32 / aspect) as usize;
                 let key = (self.rev, pw, self.sel); if self.tex.as_ref().is_none_or(|t| t.1 != key) { let (px, ids) = render_sel(&self.doc, &self.meshes, pw, ph, self.sel.map_or(0, |k| k as u32 + 1)); self.ids = ids; let img = egui::ColorImage::from_rgba_unmultiplied([pw, ph], &px);
                     match &mut self.tex { Some(t) => { t.0.set(img, egui::TextureOptions::LINEAR); t.1 = key; } None => self.tex = Some((ctx.load_texture("rooms_view", img, egui::TextureOptions::LINEAR), key)) } }
+                crate::wallpaper::exclude(rect);
                 if let Some(t) = &self.tex { ui.painter().image(t.0.id(), rect, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE); }
                 if self.doc.guides { let gp = ui.painter_at(rect); for (a, b, c) in guide_lines(&self.doc, rect.width(), rect.height()) { gp.line_segment([rect.min + vec2(a[0], a[1]), rect.min + vec2(b[0], b[1])], egui::Stroke::new(1.0, Color32::from_rgba_unmultiplied(c[0], c[1], c[2], c[3]))); } }
                 let resp = ui.interact(rect, ui.scope_id().with("rooms_view"), egui::Sense::click_and_drag());
@@ -467,11 +496,20 @@ impl Tab for Rooms {
             if i.key_pressed(Key::Delete) { self.todo.push("delete"); } if i.key_pressed(Key::Escape) { self.sel = None; } if i.modifiers.shift && i.key_pressed(Key::R) { self.todo.push("turnback"); } else if i.key_pressed(Key::R) { self.todo.push("turn"); }
             if let Some(k) = self.sel { let step = if i.modifiers.shift { 0.25 } else { 0.05 }; let (dx, dz) = (i.key_pressed(Key::ArrowRight) as i32 - i.key_pressed(Key::ArrowLeft) as i32, i.key_pressed(Key::ArrowUp) as i32 - i.key_pressed(Key::ArrowDown) as i32);
                 if dx != 0 || dz != 0 { let doc = self.doc.clone(); let it = &mut self.doc.items[k]; it.x += dx as f32 * step; it.z += dz as f32 * step; Rooms::snap(&doc, it); } } }); }
-        for t in std::mem::take(&mut self.todo) { self.run(t); }
-        if !ctx.input(|i| i.pointer.any_down()) && self.doc != self.last { self.undo.push(std::mem::replace(&mut self.last, self.doc.clone())); if self.undo.len() > 100 { self.undo.remove(0); } self.redo.clear(); }
-        if self.doc != self.seen { self.rev += 1; self.seen = self.doc.clone(); }
+        if mode != self.doc.mode { self.doc.mode = mode; self.last.mode = mode; }
+        self.finish(&ctx);
     }
-    fn help(&self) -> &'static str { "3D view: drag turns and tilts, Shift / middle / right drag or Q / E raise and lower the camera, wheel goes nearer; drag the bar between plan and 3D to resize them\nThe floor plan and the finished picture; Plan, Plan + 3D and 3D (top left) switch between them\nAdd furniture: click its picture in the catalogue on the left, or drag it onto the plan or the view; windows, doors, paintings and shelves go on the nearest wall\nDrag a piece to move it (snaps to 5 cm); on the plan, drag its orange handle to turn it (15° steps, Shift for 1°)\nR / Shift+R turn 90°, arrow keys nudge (Shift for bigger steps), Ctrl+D duplicate, Del delete, Ctrl+Z / Ctrl+Shift+Z undo / redo\nIn the view, drag empty space to turn round the room and scroll to come closer (the Free camera); the presets frame the usual shots\nRender (top right) picks the size and saves the background as PNG\nWith nothing picked (Esc, or click empty floor) the right panel edits the room itself" }
+    fn help(&self) -> &'static str { "Floor plan: draw square rooms (R) or any shape (P), add doors (D) and windows (W) on walls, labelled blockout boxes (B) and connections (L). Give rooms a purpose, what the player finds and what is locked; the level check says what cannot be reached. 3D blockout shows it with prototype textures, and it saves as SVG or OBJ\nBackground shot: 3D view: drag turns and tilts, Shift / middle / right drag or Q / E raise and lower the camera, wheel goes nearer; drag the bar between plan and 3D to resize them\nThe floor plan and the finished picture; Plan, Plan + 3D and 3D (top left) switch between them\nAdd furniture: click its picture in the catalogue on the left, or drag it onto the plan or the view; windows, doors, paintings and shelves go on the nearest wall\nDrag a piece to move it (snaps to 5 cm); on the plan, drag its orange handle to turn it (15° steps, Shift for 1°)\nR / Shift+R turn 90°, arrow keys nudge (Shift for bigger steps), Ctrl+D duplicate, Del delete, Ctrl+Z / Ctrl+Shift+Z undo / redo\nIn the view, drag empty space to turn round the room and scroll to come closer (the Free camera); the presets frame the usual shots\nRender (top right) picks the size and saves the background as PNG\nWith nothing picked (Esc, or click empty floor) the right panel edits the room itself" }
+    #[cfg(test)] fn make_example(&mut self, _cx: &mut TabCtx) {
+        let square = |x: f32, y: f32, w: f32, h: f32| vec![[x, y], [x + w, y], [x + w, y + h], [x, y + h]];
+        let plan = &mut self.doc.plan;
+        let start = plan.add_area(square(0.0, 0.0, 5.0, 4.0)); let hall = plan.add_area(square(5.0, 0.0, 6.0, 4.0)); let treasure = plan.add_area(square(5.0, 4.0, 6.0, 4.0));
+        for (id, name, purpose) in [(start, "Entrance", 1u8), (hall, "Guard hall", 3), (treasure, "Treasure room", 6)] { if let Some(a) = plan.areas.iter_mut().find(|a| Some(a.id) == id) { a.name = name.into(); a.purpose = purpose; } }
+        for at in [glam::vec2(5.0, 2.0), glam::vec2(8.0, 4.0)] { plan.add_opening(at, false, 0.5); }
+        plan.add_opening(glam::vec2(2.5, 0.0), true, 0.5);
+        plan.add_block(glam::vec2(7.2, 1.2), glam::vec2(1.2, 1.2)); plan.add_block(glam::vec2(9.2, 6.2), glam::vec2(1.0, 0.8));
+        self.doc.mode = 0;
+    }
     fn save_entries(&self, _cx: &mut TabCtx) -> Vec<(String, Vec<u8>)> { if self.doc == Doc::default() && self.meshes.is_empty() { vec![] } else { let mut v = vec![("room.json".to_string(), serde_json::to_vec(&self.doc).unwrap_or_default())]; for (i, m) in self.meshes.iter().enumerate() { v.push((format!("mesh/{i}.json"), serde_json::to_vec(&**m).unwrap_or_default())); } v } }
     fn load_entries(&mut self, e: &HashMap<String, Vec<u8>>, _cx: &mut TabCtx) { let rev = self.rev + 1; *self = Rooms { rev, ..Rooms::fresh() }; self.doc = e.get("room.json").and_then(|b| crate::project::parse(b)).unwrap_or_default();
         let mut i = 0; while let Some(m) = e.get(&format!("mesh/{i}.json")).and_then(|b| crate::project::parse::<Mesh>(b)) { self.meshes.push(Arc::new(m)); i += 1; } self.seen = self.doc.clone(); self.last = self.doc.clone(); }

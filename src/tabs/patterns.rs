@@ -464,7 +464,7 @@ impl PatternsTab {
     }
     fn canvas(&mut self, ui: &mut egui::Ui, size: egui::Vec2) {
         use egui::{pos2, vec2, Color32, Rect};
-        let (rect, resp) = ui.allocate_exact_size(size, egui::Sense::click_and_drag()); let painter = ui.painter_at(rect);
+        let (rect, resp) = ui.allocate_exact_size(size, egui::Sense::click_and_drag()); let painter = ui.painter_at(rect); crate::wallpaper::exclude(rect);
         let d = &mut self.d; let n = d.n as i32; let nf = n as f32;
         let min_z = (6.0 / nf).max(0.05);
         if d.fit { d.zoom = (rect.width().min(rect.height()) / (nf * 2.5)).clamp(min_z, 48.0); d.pan = egui::Vec2::ZERO; d.fit = false; }

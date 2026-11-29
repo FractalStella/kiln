@@ -15,7 +15,7 @@ impl GView<'_> {
     fn p(&self, w: Vec3) -> Vec2 { self.cam.project(w, self.size).0 }
 }
 pub fn axis_color(i: usize) -> Color32 { [Color32::from_rgb(235, 78, 66), Color32::from_rgb(110, 205, 80), Color32::from_rgb(80, 140, 245)][i] }
-fn dist_seg(p: Vec2, a: Vec2, b: Vec2) -> f32 { let ab = b - a; let t = ((p - a).dot(ab) / ab.length_squared().max(1e-6)).clamp(0.0, 1.0); (a + ab * t - p).length() }
+fn dist_seg(p: Vec2, a: Vec2, b: Vec2) -> f32 { crate::geom::segment_distance(p.to_array(), a.to_array(), b.to_array()) }
 fn plane_axes(n: usize) -> (usize, usize) { match n { 0 => (1, 2), 1 => (2, 0), _ => (0, 1) } }
 fn in_quad(p: Vec2, q: [Vec2; 4]) -> bool {
     let mut s = 0.0; for i in 0..4 { let (a, b) = (q[i], q[(i + 1) % 4]); let c = (b - a).perp_dot(p - a); if c.abs() > 1e-6 { if s != 0.0 && c.signum() != s { return false; } s = c.signum(); } } true

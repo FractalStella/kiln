@@ -1377,7 +1377,10 @@ func _api_recovery_save(a):
 	var ps := PackedScene.new()
 	var e := ps.pack(scene)
 	if e == OK:
+		var printing := Engine.print_error_messages
+		Engine.print_error_messages = false
 		e = ResourceSaver.save(ps, path)
+		Engine.print_error_messages = printing
 	if e != OK:
 		return _err("Could not keep a recovery copy: " + error_string(e))
 	return _ok()
@@ -3354,6 +3357,10 @@ func _api_play_props(a):
 			out.append({"n": p.name, "t": p.type, "s": _show(n.get(p.name), p.type)})
 	return _ok({"props": out})
 
+func _api_frame_rate(a):
+	Engine.max_fps = clampi(int(a[0]), 1, 1000)
+	return _ok()
+
 func _api_ping(_a):
 	return _ok({"scene": scene_path, "dirty": dirty})
 
@@ -4018,8 +4025,11 @@ class Gizmo2D extends Node2D:
 				draw_set_transform_matrix(Transform2D.IDENTITY)
 				var vw: float = float(ProjectSettings.get_setting("display/window/size/viewport_width", 1152))
 				var vh: float = float(ProjectSettings.get_setting("display/window/size/viewport_height", 648))
-				var half_size: Vector2 = Vector2(vw, vh) * 0.5 / n.zoom
-				var c: Vector2 = n.get_screen_center_position()
+				var zoom_now := Vector2(maxf(absf(n.zoom.x), 0.01), maxf(absf(n.zoom.y), 0.01))
+				var half_size: Vector2 = Vector2(vw, vh) * 0.5 / zoom_now
+				var c: Vector2 = n.global_position + n.offset
+				if n.anchor_mode == Camera2D.ANCHOR_MODE_FIXED_TOP_LEFT:
+					c += half_size
 				draw_rect(Rect2(c - half_size, half_size * 2.0), Color(0.85, 0.85, 0.9, 0.9), false, lw)
 		draw_set_transform_matrix(Transform2D.IDENTITY)
 

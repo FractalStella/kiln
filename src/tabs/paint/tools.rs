@@ -4,12 +4,13 @@ use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Debug)]
-pub enum Tool { Pencil, Eraser, Fill, Dither, Spray, Line, Rect, Ellipse, Gradient, Pick, Select }
-pub const TOOLS: [(Tool, &str, char); 11] = [
-    (Tool::Pencil, "Pencil", 'B'), (Tool::Eraser, "Eraser", 'E'), (Tool::Fill, "Fill", 'G'), (Tool::Dither, "Dither", 'D'), (Tool::Spray, "Spray", 'S'), (Tool::Line, "Line", 'L'),
+pub enum Tool { Brush, Pencil, Eraser, Fill, Dither, Spray, Line, Rect, Ellipse, Gradient, Pick, Select }
+pub const TOOLS: [(Tool, &str, char); 12] = [
+    (Tool::Brush, "Brush", 'P'), (Tool::Pencil, "Pixel pencil", 'B'), (Tool::Eraser, "Eraser", 'E'), (Tool::Fill, "Fill", 'G'), (Tool::Dither, "Dither", 'D'), (Tool::Spray, "Spray", 'S'), (Tool::Line, "Line", 'L'),
     (Tool::Rect, "Rect", 'R'), (Tool::Ellipse, "Ellipse", 'O'), (Tool::Gradient, "Gradient", 'J'), (Tool::Pick, "Picker", 'I'), (Tool::Select, "Select", 'M'),
 ];
 pub fn hint(t: Tool) -> &'static str { match t {
+    Tool::Brush => "Smooth brush: pressure, steadying, Shift+click for a straight line",
     Tool::Pencil => "LMB primary - RMB secondary - hold Alt or I = pick", Tool::Eraser => "Paints transparent", Tool::Fill => "Flood fill, tolerance in options", Tool::Dither => "Mixes primary/secondary with a pattern",
     Tool::Spray => "Random scatter", Tool::Line => "Shift = 45 degree snap", Tool::Rect => "Shift = square", Tool::Ellipse => "Shift = circle", Tool::Gradient => "Drag primary to secondary (dither optional)",
     Tool::Pick => "LMB = primary, RMB = secondary - hold Alt or I to pick with any tool", Tool::Select => "Drag to select - drag inside to move (Ctrl = copy) - Ctrl+C/X/V - Del clears" } }
@@ -20,8 +21,8 @@ pub enum Dpat { Checker, Bayer, HLines, VLines }
 
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(default)]
-pub struct Opts { pub size: i32, pub round: bool, pub fill_shape: bool, pub tol: f32, pub dpat: Dpat, pub density: f32, pub spray: f32, pub sym_x: bool, pub sym_y: bool, pub wrap: bool, pub grid: bool, pub tile: bool, pub gdither: bool }
-impl Default for Opts { fn default() -> Self { Self { size: 1, round: false, fill_shape: false, tol: 0.0, dpat: Dpat::Checker, density: 0.5, spray: 0.35, sym_x: false, sym_y: false, wrap: false, grid: true, tile: false, gdither: true } } }
+pub struct Opts { pub brush: super::soft::Soft, pub smooth: bool, pub size: i32, pub round: bool, pub fill_shape: bool, pub tol: f32, pub dpat: Dpat, pub density: f32, pub spray: f32, pub sym_x: bool, pub sym_y: bool, pub wrap: bool, pub grid: bool, pub tile: bool, pub gdither: bool }
+impl Default for Opts { fn default() -> Self { Self { brush: Default::default(), smooth: true, size: 1, round: false, fill_shape: false, tol: 0.0, dpat: Dpat::Checker, density: 0.5, spray: 0.35, sym_x: false, sym_y: false, wrap: false, grid: true, tile: false, gdither: true } } }
 
 pub struct Ctx<'a> { pub o: &'a Opts, pub sel: Option<Rect>, pub rng: &'a mut u32 }
 impl Ctx<'_> { fn rand(&mut self) -> f32 { let mut x = *self.rng; x ^= x << 13; x ^= x >> 17; x ^= x << 5; *self.rng = x; (x >> 8) as f32 / (1 << 24) as f32 } }

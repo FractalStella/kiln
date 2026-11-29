@@ -22,3 +22,5 @@ over the canvas; primary Export PNG.
 ## Status
 - 2026-11-17 (2): right panel removed (owner: "move away from right panel UX"). Texture list became the top-left picker + New; colour became a popover; palette moved under the canvas; Adjust / Animate became floating cards; empty state has its own New texture / Import buttons.
 - Hand-test: picker popover (open, double-click rename, right-click menu, New/Import cards), colour popover (secondary, hex), palette bar Shift+click remove, Adjust live preview + Apply in the card, Animate preview in the card, 1280x720 top bar fit.
+
+- 2026-11-28: Smooth brush (paint/soft.rs) and layers (paint/layers.rs).

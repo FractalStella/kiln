@@ -309,7 +309,7 @@ fn e2e_content_package_cast_moments_ledger() {
     click(&mut h, "Select all"); wait_frames(&mut h, 1); click(&mut h, "Install / update selected"); wait_frames(&mut h, 4);
     wait_frames(&mut h, 2); click(&mut h, "Story");
     until(&mut h, 10, "content stations appear after the package install", |h| has(h, CAST) && has(h, MOMENTS) && has(h, LEDGER));
-    station(&mut h, CAST); wait_frames(&mut h, 2);
+    click_last(&mut h, CAST); wait_frames(&mut h, 2);
     let b = labels(&h); println!("CAST labels: {:?}", b.iter().filter(|l| !l.contains("Panels") && !l.contains("Resize")).collect::<Vec<_>>());
     click(&mut h, "+ Character"); wait_frames(&mut h, 1); click_last(&mut h, "Save changes"); wait_frames(&mut h, 2);
     let cast = std::fs::read_to_string(proj.join("kiln/cast.json")).unwrap_or_default();
@@ -464,7 +464,7 @@ fn e2e_edit_a_number_in_the_inspector_and_save() {
     add_node_via_dialog(&mut h, "Sprite2D");
     click(&mut h, "Sprite2D (Sprite)"); wait_frames(&mut h, 3);
     println!("inspector controls: {:?}", labels(&h).into_iter().filter(|l| l.contains("position") || l.contains("rotation") || l.contains("scale")).collect::<Vec<_>>());
-    click(&mut h, "position x"); h.run_steps(2);
+    h.query_all_by_label("position x").next().expect("the inspector has no position x").scroll_to_me(); h.run_steps(6); click(&mut h, "position x"); h.run_steps(2);
     h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A); h.run_steps(1);
     h.event(egui::Event::Text("120".into())); h.run_steps(2); h.key_press(egui::Key::Enter); h.run_steps(4); wait_frames(&mut h, 2);
     menu_item(&mut h, "File", "Save"); wait_frames(&mut h, 3);
@@ -1006,6 +1006,7 @@ fn e2e_editor_prefs_class_reference_search() {
     if !need_engine() { return; }
     let mut h = app(); new_game(&mut h, "2D project", "RefGame");
     station(&mut h, STAGE);
+    h.state_mut().eng.show_bottom = false; h.run_steps(3);
     click(&mut h, "Help"); click(&mut h, "Reference: Ember, Kiln and Godot... F1");
     until(&mut h, 30, "the Reference window", |h| h.state().eng.xf.x.ep.doc_open && h.query_all_by_label_contains("Reference").next().is_some());
     let docs = crate::ember::docs::blocking();
@@ -1835,4 +1836,101 @@ fn e2e_node_tree_rows_with_long_names_never_overlap_their_icons() {
     station(&mut h, STAGE); wait_frames(&mut h, 2);
     h.state_mut().eng.open_scene("res://scenes/long.tscn".into()); until(&mut h, 20, "scene", |h| h.state().eng.scene.as_ref().is_some_and(|s| s.path.ends_with("long.tscn"))); wait_frames(&mut h, 2);
     for (w, hh) in [(1280.0f32, 720.0f32), (1920.0, 1080.0), (2560.0, 1440.0)] { h.set_size(egui::vec2(w, hh)); h.run_steps(5); let bad = theme::text_overlaps(h.output()); assert!(bad.is_empty(), "text overlaps in the node tree at {w}: {bad:?}"); }
+}
+
+#[test] #[ignore]
+fn e2e_csharp_script_completes_adds_usings_flags_mistakes_and_plays() {
+    if !need_engine() || std::env::var_os("KILN_CSHARP_DATA").is_none() { return; }
+    let mut h = app(); let root = new_game(&mut h, "2D project", "SharpGame");
+    let script = super::csharp_ui::add_script(&root, &root.join("scripts"), "Greeter", 1, "Node").expect("add script");
+    { let eng = &mut h.state_mut().eng; eng.xf.x.cs.looked = None; eng.run(Act::OpenFile(script.clone())); }
+    until(&mut h, 120, "the C# engine takes over", |h| h.state().eng.bin.as_ref().is_some_and(|b| b.ends_with("kiln-godot-cs")) && h.state().eng.host.as_ref().is_some_and(|x| x.is_ready()));
+    until(&mut h, 150, "the C# checker is ready", |h| h.state().eng.cs_status() == "C#: ready");
+    click(&mut h, "Code");
+    { let eng = &mut h.state_mut().eng; let i = eng.open_files.iter().position(|f| f.path == script).unwrap(); eng.center = i + 1; }
+    until(&mut h, 20, "the C# file is on screen with its tools", |h| has(h, "Quick fix"));
+    fn file<'a>(h: &'a H) -> &'a OpenFile { h.state().eng.open_files.iter().find(|f| f.path.ends_with("scripts/Greeter.cs")).expect("script is open") }
+    fn type_at(h: &mut H, before: &str, insert: &str) {
+        let eng = &mut h.state_mut().eng; let i = eng.open_files.iter().position(|f| f.path.ends_with("scripts/Greeter.cs")).unwrap();
+        let mut f = eng.open_files.remove(i); let at = f.text.find(before).unwrap(); let chars = f.text[..at].chars().count(); super::ide_ui::splice(&mut f.text, chars, chars, insert); f.cursor = chars + insert.chars().count();
+        eng.cs_ask_completion(&mut f); eng.open_files.insert(i, f);
+    }
+    fn accept(h: &mut H, label: &str) {
+        let name = label.to_string();
+        until(h, 60, &format!("completion offers {label}"), move |h| file(h).comp.as_ref().is_some_and(|c| c.items.iter().any(|i| i.label == name)));
+        let eng = &mut h.state_mut().eng; let i = eng.open_files.iter().position(|f| f.path.ends_with("scripts/Greeter.cs")).unwrap();
+        let k = eng.open_files[i].comp.as_ref().unwrap().items.iter().position(|it| it.label == label).unwrap(); eng.open_files[i].comp.as_mut().unwrap().sel = k;
+        let mut f = eng.open_files.remove(i); let ctx = egui::Context::default(); eng.accept_completion(&ctx, &mut f, egui::Id::new("t")); eng.open_files.insert(i, f);
+    }
+    { let eng = &mut h.state_mut().eng; let i = eng.open_files.iter().position(|f| f.path == script).unwrap(); let f = &mut eng.open_files[i]; f.text = f.text.replace("    public override void _Ready()\n    {\n    }", "    public override void _Ready()\n    {\n        GD.Print(\"hello from csharp\");\n        \n    }"); }
+    wait_frames(&mut h, 5);
+    type_at(&mut h, "\n    }", "GetTr"); accept(&mut h, "GetTree");
+    assert!(file(&h).text.contains("        GetTree"), "{}", file(&h).text);
+    { let eng = &mut h.state_mut().eng; let f = eng.open_files.iter_mut().find(|f| f.path == script).unwrap(); f.text = f.text.replace("        GetTree()", "        var words = new StringBuilde();\n        GetTree()").replace("        GetTree\n", "        var words = new StringBuilde\n"); if !f.text.contains("StringBuilde") { f.text = f.text.replace("        GetTree", "        var words = new StringBuilde"); } }
+    wait_frames(&mut h, 3);
+    type_at(&mut h, "\n    }", ""); 
+    { let eng = &mut h.state_mut().eng; let i = eng.open_files.iter().position(|f| f.path == script).unwrap(); let mut f = eng.open_files.remove(i); let at = f.text.find("new StringBuilde").unwrap() + "new StringBuilde".len(); f.cursor = f.text[..at].chars().count(); eng.cs_ask_completion(&mut f); eng.open_files.insert(i, f); }
+    accept(&mut h, "StringBuilder");
+    until(&mut h, 60, "accepting an unimported type adds its using line", |h| file(h).text.contains("using System.Text;"));
+    let rewrite = |h: &mut H, body: &str| {
+        let eng = &mut h.state_mut().eng; let f = eng.open_files.iter_mut().find(|f| f.path == script).unwrap();
+        let mut lines: Vec<String> = f.text.lines().map(String::from).collect();
+        let from = lines.iter().position(|l| l.contains("hello from csharp")).unwrap() + 1; let to = from + lines[from..].iter().position(|l| l == "    }").unwrap();
+        lines.splice(from..to, body.lines().map(String::from)); f.text = lines.join("\n") + "\n"; f.comp = None;
+    };
+    rewrite(&mut h, "        var words = new StringBuilder();\n        words.Appendd(\"x\");\n        GetTree().Quit();");
+    let end = Instant::now() + Duration::from_secs(60);
+    while !file(&h).diags.iter().any(|d| d.msg.starts_with("CS1061") && !d.warn) { assert!(Instant::now() < end, "no CS1061: {:?}\n{}", file(&h).diags.iter().map(|d| (d.line, d.msg.clone())).collect::<Vec<_>>(), file(&h).text); h.run_steps(2); std::thread::sleep(Duration::from_millis(40)); }
+    rewrite(&mut h, "        var words = new StringBuilder();\n        words.Append(\"x\");");
+    until(&mut h, 60, "fixing it clears the errors", |h| !file(h).diags.iter().any(|d| !d.warn));
+    { let eng = &mut h.state_mut().eng; let i = eng.open_files.iter().position(|f| f.path == script).unwrap(); let mut f = eng.open_files.remove(i); eng.save_open_file(&mut f); eng.open_files.insert(i, f); }
+    std::fs::write(root.join("greet.tscn"), "[gd_scene load_steps=2 format=3]\n\n[ext_resource type=\"Script\" path=\"res://scripts/Greeter.cs\" id=\"1\"]\n\n[node name=\"Greeter\" type=\"Node\"]\nscript = ExtResource(\"1\")\n").unwrap();
+    h.state_mut().eng.play(Some("res://greet.tscn".into()));
+    until(&mut h, 180, "the game prints from C#", |h| h.state().eng.visible_log().iter().any(|l| l.contains("hello from csharp")));
+    h.state_mut().eng.stop(); wait_frames(&mut h, 3);
+}
+
+#[test] #[ignore]
+fn e2e_csharp_game_exports_for_linux_and_the_export_runs() {
+    let Some(setup) = std::env::var_os("KILN_CSHARP_DATA").and_then(|_| crate::csharp::setup()) else { return };
+    let templates = crate::csharp::export_template_dir().expect("home");
+    crate::csharp::install::install_template(&setup, Some(templates.clone())).unwrap(); assert!(templates.join("linux_release.x86_64").is_file(), "no C# export template in the package");
+    let root = tmp("csexport"); std::fs::create_dir_all(root.join("scripts")).unwrap();
+    std::fs::write(root.join("project.godot"), "config_version=5\n\n[application]\n\nconfig/name=\"Export Me\"\nrun/main_scene=\"res://main.tscn\"\n").unwrap();
+    super::csharp_ui::add_script(&root, &root.join("scripts"), "Main", 1, "Node").unwrap();
+    let script = root.join("scripts/Main.cs"); let text = std::fs::read_to_string(&script).unwrap().replace("    public override void _Ready()\n    {\n", "    public override void _Ready()\n    {\n        GD.Print(\"exported csharp runs\");\n        GetTree().Quit();\n"); std::fs::write(&script, text).unwrap();
+    std::fs::write(root.join("main.tscn"), "[gd_scene load_steps=2 format=3]\n\n[ext_resource type=\"Script\" path=\"res://scripts/Main.cs\" id=\"1\"]\n\n[node name=\"Main\" type=\"Node\"]\nscript = ExtResource(\"1\")\n").unwrap();
+    let built = crate::csharp::build(&setup, &root); assert!(built.ok, "{}", built.log);
+    super::export::add_preset(&root, "Linux").unwrap();
+    let preset = crate::tabs::projects::core::godot_presets(&root).into_iter().find(|p| p.platform == "Linux").unwrap();
+    let lines = std::sync::Mutex::new(Vec::<String>::new());
+    let out = super::export::build(&root, &preset, &serde_json::json!({}), &|l| lines.lock().unwrap().push(l)).unwrap_or_else(|e| panic!("{e}\n{}", lines.lock().unwrap().join("\n")));
+    let game = std::fs::read_dir(&out).unwrap().flatten().map(|e| e.path()).find(|p| p.extension().is_some_and(|x| x == "x86_64")).unwrap_or_else(|| panic!("no game in {}", out.display()));
+    let run = std::process::Command::new(&game).current_dir(&out).args(["--headless", "--quit-after", "600"]).env_remove("DOTNET_ROOT").output().unwrap();
+    let printed = format!("{}{}", String::from_utf8_lossy(&run.stdout), String::from_utf8_lossy(&run.stderr));
+    assert!(printed.contains("exported csharp runs"), "{printed}\n{}", lines.lock().unwrap().join("\n"));
+    let web = super::web::build_web(&root, &|_| {}).unwrap_err(); assert!(web.contains("cannot be exported to the web"), "{web}");
+}
+
+#[test] #[ignore]
+fn e2e_forge_follows_the_kiln_project_instead_of_listing_projects() {
+    if !need_engine() { return; }
+    struct Hosted; impl Drop for Hosted { fn drop(&mut self) { crate::workspace::HOSTED_IN_TEST.store(false, std::sync::atomic::Ordering::Relaxed); crate::workspace::announce(&Default::default()); } }
+    let folder = tmp("kproj").join("Moss Tower"); std::fs::create_dir_all(&folder).unwrap();
+    let inside = crate::workspace::Workspace { current: Some(folder.clone()), ..Default::default() };
+    crate::workspace::HOSTED_IN_TEST.store(true, std::sync::atomic::Ordering::Relaxed); let _guard = Hosted;
+    crate::workspace::announce(&inside);
+    let mut h = app(); h.run_steps(5);
+    assert!(h.query_all_by_label_contains("This project has no game yet").next().is_some(), "{:?}", labels(&h));
+    for gone in ["+ New project", "Scan for projects", "Open folder..."] { assert!(!has(&h, gone), "Forge still lists projects: {gone}"); }
+    click(&mut h, "2D project"); assert!(has(&h, "Create and open"), "{:?}", labels(&h)); h.run_steps(2); click(&mut h, "Create and open");
+    until(&mut h, 20, "the game is made inside the project", |h| h.state().eng.proj.as_ref().is_some_and(|p| p.starts_with(&folder) && p.join("project.godot").is_file()));
+    until(&mut h, 90, "engine host ready", |h| h.state().eng.host.as_ref().is_some_and(|x| x.is_ready()));
+    let game = h.state().eng.proj.clone().unwrap(); assert!(!game.join(".git").exists());
+    crate::workspace::announce(&Default::default()); h.run_steps(5);
+    assert!(h.state().eng.proj.is_none() && h.state().eng.host.is_none());
+    assert!(h.query_all_by_label_contains("Open a project first").next().is_some() && has(&h, "Import a Godot project…"), "{:?}", labels(&h));
+    crate::workspace::announce(&inside); h.run_steps(5);
+    assert_eq!(h.state().eng.proj.as_ref(), Some(&game), "coming back opens the project's game by itself");
+    assert!(!h.state().eng.xf.x.start_open);
 }

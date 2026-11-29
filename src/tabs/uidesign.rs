@@ -276,7 +276,7 @@ impl UiDesign {
         });
         ui.add_space(6.0);
         ui.horizontal_wrapped(|ui| { if ui.button("Duplicate").on_hover_text("Ctrl+D").clicked() { act = Some(1); } if ui.button("Delete").on_hover_text("Del").clicked() { act = Some(2); } if ui.button("Up").on_hover_text("Earlier in its parent (drawn below, first in a column)").clicked() { act = Some(3); } if ui.button("Down").clicked() { act = Some(4); } });
-        if pick_img { self.img_for = Some(id); fd::pick("ui_img", || rfd::FileDialog::new().add_filter("Images", &["png", "jpg", "jpeg", "webp", "bmp"])); }
+        if pick_img { self.img_for = Some(id); fd::pick("ui_img", || rfd::FileDialog::new().add_filter("Images", &crate::imgfmt::EXTS)); }
         match act { Some(1) => self.duplicate(id), Some(2) => self.delete(id), Some(k @ (3 | 4)) => self.reorder(id, k == 3), _ => {} }
     }
     fn reorder(&mut self, id: u32, up: bool) { let Some(s) = self.screen() else { return }; let Some(i) = s.nodes.iter().position(|n| n.id == id) else { return }; let p = s.nodes[i].parent;
@@ -342,7 +342,7 @@ impl UiDesign {
             return };
         let sizes: Vec<[f32; 2]> = if self.show_sizes { self.doc.sizes.clone() } else { vec![] };
         let (area, strip) = if sizes.is_empty() { (full, None) } else { let sh = (full.height() * 0.36).clamp(130.0, 420.0); (Rect::from_min_max(full.min, pos2(full.max.x, full.max.y - sh)), Some(Rect::from_min_max(pos2(full.min.x, full.max.y - sh), full.max))) };
-        let resp = ui.allocate_rect(area, Sense::click_and_drag()); let painter = ui.painter_at(area);
+        let resp = ui.allocate_rect(area, Sense::click_and_drag()); let painter = ui.painter_at(area); crate::wallpaper::exclude(area);
         painter.rect_filled(area, 0.0, theme::INK0);
         if let Some(st) = strip { self.size_strip(ui, &s, st, &sizes); }
         let (w, h) = (self.doc.w, self.doc.h); let z = ((area.width() - 40.0) / w).min((area.height() - 40.0) / h).max(0.02);
@@ -417,7 +417,7 @@ fn anchor_picker(ui: &mut egui::Ui, a: &mut u8) -> bool {
                 let b = r.shrink(6.0); let col = if on { theme::EMBER } else if resp.hovered() { vis.strong_text_color() } else { theme::BONE3 };
                 p.rect_stroke(b, 1.0, Stroke::new(1.0, theme::BONE3.gamma_multiply(0.6)), egui::StrokeKind::Inside);
                 let (ax, ay) = anchor_pairs(k); let t = 4.0;
-                let band = |a: [f32; 2], lo: f32, len: f32| if a[0] == a[1] { let c = (lo + a[0] * len).clamp(lo + t / 2.0, lo + len - t / 2.0); (c - t / 2.0, c + t / 2.0) } else { (lo, lo + len) };
+                let band = |a: [f32; 2], lo: f32, len: f32| if a[0] == a[1] { let c = (lo + a[0] * len).min(lo + len - t / 2.0).max(lo + t / 2.0); (c - t / 2.0, c + t / 2.0) } else { (lo, lo + len) };
                 let (x0, x1) = band(ax, b.min.x, b.width()); let (y0, y1) = band(ay, b.min.y, b.height());
                 p.rect_filled(Rect::from_min_max(pos2(x0, y0), pos2(x1, y1)), 1.0, col);
                 if resp.clicked() && !on { *a = k; changed = true; } } }); }
@@ -441,6 +441,10 @@ impl Tab for UiDesign {
         vec![crate::tabs::library::Provided { source: "ui".into(), kind: crate::tabs::library::AssetKind::Other, name: "UI screens".into(), detail: crate::pl(format!("{n} screen(s)")), files: std::sync::Arc::new(move || files.clone()) }]
     }
     fn test_scenario(&mut self, _cx: &mut TabCtx) { self.template("title"); self.template("options"); self.scr = 0; }
+    fn open_path_active(&mut self, p: &std::path::Path, cx: &mut TabCtx) -> bool {
+        if p.extension().and_then(|e| e.to_str()).is_some_and(|e| crate::imgfmt::is_ext(e)) { if let Some(img) = self.add_image_file(p) { let id = self.add(K::Image); if let Some(n) = self.node(id) { n.image = Some(img); } return true; } }
+        self.open_path(p, cx)
+    }
     fn id(&self) -> &'static str { "uidesign" }
     fn title(&self) -> &'static str { "UI" }
     fn help(&self) -> &'static str { "Screens left: add one or start from a template (title / pause / options). Add controls with the buttons under Add: they go inside the selected Panel / Column / Row / Centre.\nCanvas: click to select, drag to move, drag the orange corner to resize (Alt = no 8 px snap). Arrow keys nudge, Del deletes, Ctrl+D duplicates, Ctrl+Z undoes.\nStick to (right): click a dot of the little grid to keep the control at that point of its parent, or a band to stretch it (Fill, full width top / middle / bottom, full height left / centre / right). On the canvas the selected control shows its parent outlined, the anchor dot, a dashed line and the offset in px.\nSizes (top bar): shows the screen at other window sizes under the canvas (pick them with Which); click a control there to select it.\nColumn / Row line their contents up like Godot's VBox / HBox: put menu buttons in a Column.\nButtons: When pressed = go to another screen, open a scene, quit, or send a signal. Preview tries them.\nExport (follows the engine in the header): Godot = one .tscn + .gd per screen (and the pictures) into a folder of your project; Unity = UI Toolkit .uxml per screen + .uss + a KilnUI component (add it to an empty GameObject, see README.txt)." }

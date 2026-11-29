@@ -4,7 +4,7 @@ use rayon::prelude::*;
 use std::{collections::HashMap, io::{Read, Write}, path::Path, sync::Arc};
 
 pub fn png(w: u32, h: u32, px: &[u8], color: image::ExtendedColorType) -> Result<Vec<u8>> { use image::ImageEncoder; let mut o = Vec::new(); image::codecs::png::PngEncoder::new_with_quality(&mut o, image::codecs::png::CompressionType::Fast, image::codecs::png::FilterType::Sub).write_image(px, w, h, color)?; Ok(o) }
-pub fn decode_rgba(b: &[u8]) -> Option<(u32, u32, Vec<u8>)> { let r = image::load_from_memory(b).ok()?.to_rgba8(); Some((r.width(), r.height(), r.into_raw())) }
+pub fn decode_rgba(b: &[u8]) -> Option<(u32, u32, Vec<u8>)> { let r = crate::imgfmt::load(b).ok()?.to_rgba8(); Some((r.width(), r.height(), r.into_raw())) }
 
 pub fn entries(g: &Gpu, doc: &Doc) -> Vec<(String, Vec<u8>)> {
     let mut masks: Vec<Arc<GpuMask>> = vec![]; let json = doc.project_json(&mut masks);
@@ -17,7 +17,7 @@ pub fn entries(g: &Gpu, doc: &Doc) -> Vec<(String, Vec<u8>)> {
 }
 pub fn from_entries(g: &Gpu, e: &HashMap<String, Vec<u8>>) -> Result<Doc> {
     let json = std::str::from_utf8(e.get("doc.json").ok_or_else(|| anyhow::anyhow!("no doc.json"))?)?;
-    let dec: HashMap<&String, (u32, u32, Vec<u8>)> = e.par_iter().filter(|(n, _)| n.ends_with(".png")).filter_map(|(n, b)| { let im = image::load_from_memory(b).ok()?; if n.starts_with("mask/") { let l = im.to_luma8(); Some((n, (l.width(), l.height(), l.into_raw()))) } else { let r = im.to_rgba8(); Some((n, (r.width(), r.height(), r.into_raw()))) } }).collect();
+    let dec: HashMap<&String, (u32, u32, Vec<u8>)> = e.par_iter().filter(|(n, _)| n.ends_with(".png")).filter_map(|(n, b)| { let im = crate::imgfmt::load(b).ok()?; if n.starts_with("mask/") { let l = im.to_luma8(); Some((n, (l.width(), l.height(), l.into_raw()))) } else { let r = im.to_rgba8(); Some((n, (r.width(), r.height(), r.into_raw()))) } }).collect();
     Doc::from_project(g, json, &|id| dec.get(&format!("layer/{id}.png")).cloned(), &|i| dec.get(&format!("mask/{i}.png")).map(|(w, h, a)| LoadedMask { w: *w, h: *h, a: a.clone() }))
 }
 

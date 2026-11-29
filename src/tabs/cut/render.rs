@@ -126,6 +126,10 @@ impl Doc {
         }
         if !any { cur = "base".into(); }
         let mut last = cur;
+        for (k, a) in self.adjust.iter().enumerate().filter(|(_, a)| a.fx.on && a.len > 0.0) {
+            let Some(effect) = fx_filter(&a.fx, px, cw, ch) else { continue };
+            f.push(format!("[{last}]split[ja{k}][jb{k}];[jb{k}]{effect},scale={cw}:{ch}[jf{k}];[ja{k}][jf{k}]overlay=0:0:eof_action=pass:enable='between(t,{:.3},{:.3})'[j{k}]", a.start, a.start + a.len)); last = format!("j{k}");
+        }
         if o.titles { for (k, ti) in self.titles.iter().enumerate().filter(|(_, t)| !t.text.trim().is_empty()) {
             let text = ti.text.replace('\\', "\\\\").replace('\'', "\u{2019}").replace(':', "\\:").replace('%', "\\%").replace('\n', " ");
             f.push(format!("[{last}]drawtext=text='{text}':fontcolor=white:fontsize={:.0}:borderw=3:bordercolor=black@0.7:x=(w-text_w)/2:y=(h-text_h)*{:.3}:enable='between(t,{:.3},{:.3})'[t{k}]", ti.size * ch as f32 / 1080.0, ti.y.clamp(0.0, 1.0), ti.start, ti.start + ti.len)); last = format!("t{k}"); } }
@@ -152,6 +156,14 @@ impl Doc {
         let h = ((w as f32 * self.h as f32 / self.w.max(1) as f32 / 2.0).round() as u32 * 2).max(2);
         let g = self.graph(&Opts { w, h, at: Some(t), audio: false, titles: false, raw, dir: dir.into() })?;
         let mut args: Vec<String> = ["-v", "error"].map(String::from).to_vec(); args.extend(g.inputs); args.extend(["-filter_complex", &g.filter, "-map", "[vout]", "-frames:v", "1", "-f", "image2pipe", "-vcodec", "png", "-"].map(String::from)); Ok((args, g.masks))
+    }
+    pub fn play_plan(&self, from: f32, w: u32, h: u32, dir: &str) -> Result<(Vec<String>, Option<Vec<String>>, Vec<MaskJob>), String> {
+        let base = |g: &Graph| { let mut a: Vec<String> = ["-v", "error"].map(String::from).to_vec(); a.extend(g.inputs.clone()); a.extend(["-filter_complex".into(), g.filter.clone()]); a };
+        let g = self.graph(&Opts { w, h, at: None, audio: false, titles: false, raw: None, dir: dir.into() })?;
+        let mut video = base(&g); video.extend(["-map".into(), "[vout]".into(), "-ss".into(), f3(from), "-t".into(), f3((g.dur - from).max(0.05)), "-r".into(), self.fps.max(1).to_string(), "-f".into(), "rawvideo".into(), "-pix_fmt".into(), "rgba".into(), "-".into()]);
+        let a = self.graph(&Opts { w: 64, h: 36, at: None, audio: true, titles: false, raw: None, dir: dir.into() })?;
+        let sound = a.audio.then(|| { let mut s = base(&a); s.extend(["-map".into(), "[aout]".into(), "-ss".into(), f3(from), "-ac".into(), "1".into(), "-ar".into(), "48000".into(), "-f".into(), "f32le".into(), "-".into(), "-map".into(), "[vout]".into(), "-t".into(), "0.04".into(), "-f".into(), "null".into(), "-".into()]); s });
+        Ok((video, sound, g.masks))
     }
     pub fn write_masks(&self, jobs: &[MaskJob]) -> Result<(), String> {
         for j in jobs { let Some(c) = self.clips.get(j.clip) else { continue }; if let Some(d) = std::path::Path::new(&j.path).parent() { std::fs::create_dir_all(d).map_err(|e| format!("Could not make a folder for masks: {e}"))?; }
@@ -204,6 +216,11 @@ mod tests {
         assert!(pf.contains("xfade=transition=wipeleft:duration=1.000:offset=0.000") && pf.contains("trim=start=4.483") && pf.contains("s=640x360"), "{pf}");
         assert!(Doc::default().ffmpeg_args("x").is_err());
     }
+    #[test] fn the_effects_track_applies_only_during_its_own_time() {
+        let mut d = doc(); d.adjust = vec![Adjust { start: 2.0, len: 1.5, fx: Fx::new("bw") }, Adjust { start: 6.0, len: 1.0, fx: Fx { on: false, ..Fx::new("blur") } }];
+        let (a, _) = d.export_plan("out.mp4", "/tmp/m").unwrap(); let f = &a[a.iter().position(|x| x == "-filter_complex").unwrap() + 1];
+        assert!(f.contains("hue=s=0.0000,scale=1920:1080[jf0]") && f.contains("enable='between(t,2.000,3.500)'[j0]") && !f.contains("[j1]"), "{f}");
+    }
     #[test] fn keyframes_and_masks() {
         let k = [Key { t: 0.0, xf: Xf { s: 1.0, ..Xf::default() }, ease: 3 }, Key { t: 2.0, xf: Xf { s: 3.0, ..Xf::default() }, ease: 0 }];
         let c = Clip { keys: k.to_vec(), ..Clip::default() }; assert!((c.xf_at(1.0).s - 2.0).abs() < 1e-4 && (c.xf_at(5.0).s - 3.0).abs() < 1e-4 && c.xf_at(-1.0).s == 1.0);
@@ -221,6 +238,7 @@ mod tests {
         let mut d = doc(); d.media[0].path = p("a.mp4"); d.media[1].path = p("b.png"); d.media[1].vw = 160; d.media[1].vh = 120; d.media[2].path = p("a.mp4"); d.w = 320; d.h = 180;
         d.clips[1].reverse = true; d.clips[0].fx = FX.iter().map(|x| Fx::new(x.id)).collect(); d.clips[0].keys = vec![Key::default(), Key { t: 4.0, xf: Xf { r: 30.0, crop: [0.1, 0.0, 0.2, 0.0], ..Xf::default() }, ease: 1 }];
         d.clips[2].masks[0].keys = vec![MaskKey { t: 0.0, pts: vec![[0.0, 0.0], [0.5, 0.5]] }, MaskKey { t: 3.0, pts: vec![[0.5, 0.5], [1.0, 1.0]] }];
+        d.adjust = FX.iter().enumerate().map(|(k, x)| Adjust { start: k as f32 * 0.4, len: 0.4, fx: Fx::new(x.id) }).collect();
         let (a, m) = d.export_plan(&p("out.mp4"), &p("masks")).unwrap(); d.write_masks(&m).unwrap(); assert!(ok(&a), "export failed");
         for t in [0.5, 3.0, 4.5, 9.0] { let (a, m) = d.preview_plan(t, 160, Some((2, 1)), &p("pm")).unwrap(); d.write_masks(&m).unwrap(); let o = std::process::Command::new("ffmpeg").args(&a).output().unwrap(); assert!(o.status.success() && o.stdout.starts_with(b"\x89PNG"), "preview at {t}: {}", String::from_utf8_lossy(&o.stderr)); }
         let _ = std::fs::remove_dir_all(&dir);

@@ -18,7 +18,7 @@ pub fn new(gpu: &Gpu, rs: &egui_wgpu::RenderState) -> Box<dyn Tab> {
 }
 
 struct GDrag { d: gizmo::Drag, objs: Vec<(ObjId, Mat4, Mat4)> }
-enum TlDrag { Scrub, Keys { last: f32 }, Box { start: egui::Pos2, add: bool } }
+enum TlDrag { Scrub, Keys { last: f32 }, Length { pps: f32 }, Box { start: egui::Pos2, add: bool } }
 
 pub struct AnimateTab {
     gpu: Gpu, rs: egui_wgpu::RenderState, handle: Arc<RwLock<BuildScene>>,
@@ -158,7 +158,7 @@ impl AnimateTab {
         Some((org, basis))
     }
     fn viewport(&mut self, ui: &mut egui::Ui, real: &mut BuildScene, cx: &mut TabCtx) {
-        let ctx = ui.ctx().clone(); let (rect, resp) = ui.allocate_exact_size(ui.available_size(), egui::Sense::click_and_drag());
+        let ctx = ui.ctx().clone(); let (rect, resp) = ui.allocate_exact_size(ui.available_size(), egui::Sense::click_and_drag()); crate::wallpaper::exclude(rect);
         let (w, h) = (rect.width().max(1.0), rect.height().max(1.0)); let size = Vec2::new(w, h);
         preview::navigate(ui, &resp, &mut self.cam, real, cx.dt);
         let ptr = ctx.input(|i| i.pointer.latest_pos()); let local = |p: egui::Pos2| Vec2::new(p.x - rect.min.x, p.y - rect.min.y);
@@ -357,7 +357,7 @@ impl AnimateTab {
         let Some(a) = self.anim(real).cloned() else { if crate::theme::empty_state(ui, rect, "No clip yet", "A clip is one animation: walk, jump, open. Make one, then pose objects to key them.", &["New clip"]) == Some(0) { let n = format!("clip{}", real.anims.len() + 1); self.new_anim(real, &n); } return };
         let mut ids: Vec<ObjId> = a.tracks.keys().copied().chain(self.sel.objs.iter().copied()).filter(|i| real.obj(*i).is_some()).collect(); ids.sort_by_key(|i| real.idx(*i)); ids.dedup();
         let mut rows: Vec<(ObjId, Option<Chan>)> = vec![]; for id in ids { rows.push((id, None)); if let Some(t) = a.tracks.get(&id) { for c in t.chans() { rows.push((id, Some(c))); } } }
-        let pps = ((rect.width() - LW - 40.0) / a.length.max(0.1) * self.tl_zoom).max(10.0); let x0 = rect.left() + LW + 12.0;
+        let pps = match &self.tl_drag { Some(TlDrag::Length { pps }) => *pps, _ => ((rect.width() - LW - 40.0) / a.length.max(0.1) * self.tl_zoom).max(10.0) }; let x0 = rect.left() + LW + 12.0;
         if resp.hovered() { let (sc, ctrl, sx) = ctx.input(|i| (i.smooth_scroll_delta.y, i.modifiers.command, i.smooth_scroll_delta.x));
             if ctrl && sc != 0.0 { self.tl_zoom = (self.tl_zoom * (sc * 0.004).exp()).clamp(1.0, 40.0); } else if sx != 0.0 || sc != 0.0 { self.tl_scroll -= (sx + if self.tl_zoom > 1.0 { sc } else { 0.0 }) / pps; } }
         self.tl_scroll = self.tl_scroll.clamp(0.0, (a.length - (rect.width() - LW - 40.0) / pps).max(0.0));
@@ -387,6 +387,13 @@ impl AnimateTab {
           let o = crate::sfx::ui::lane(ui, lane, &t2x, &|x| x2t(x).clamp(0.0, len), a.length, a.fps, &mut evs, &mut self.sfx_lane);
           if o.changed { if let Some(m) = self.anim_mut(real) { m.sfx = evs; } } if o.commit { self.commit(real); } }
         let ptr = ctx.input(|i| i.pointer.latest_pos()); let mods = ctx.input(|i| i.modifiers);
+        let end_x = t2x(a.length); let over_end = ptr.is_some_and(|p| (p.x - end_x).abs() <= 7.0 && p.y >= rect.top() && p.y < rect.bottom() - lane_h && p.x > rect.left() + LW);
+        if end_x > rect.left() + LW && end_x <= rect.right() + 4.0 {
+            let hot = (over_end && resp.hovered()) || matches!(self.tl_drag, Some(TlDrag::Length { .. }));
+            painter.line_segment([pos2(end_x, rect.top()), pos2(end_x, rect.bottom() - lane_h)], Stroke::new(if hot { 3.0 } else { 2.0 }, Color32::from_rgb(255, 106, 26)));
+            painter.rect_filled(Rect::from_center_size(pos2(end_x, rect.top() + TOP - 6.0), vec2(10.0, 12.0)), 2.0, Color32::from_rgb(255, 106, 26));
+            if hot { ctx.set_cursor_icon(egui::CursorIcon::ResizeHorizontal); painter.text(pos2(end_x - 8.0, rect.top() + TOP + 4.0), egui::Align2::RIGHT_TOP, format!("ends at {:.2} s", a.length), egui::FontId::monospace(11.0), Color32::WHITE); }
+        }
         let hit_key = |p: egui::Pos2| key_px.iter().filter(|(kp, _, _)| (kp.x - p.x).abs() < 7.0 && (kp.y - p.y).abs() < RH / 2.0).min_by(|a, b| (a.0.x - p.x).abs().partial_cmp(&(b.0.x - p.x).abs()).unwrap()).map(|(_, ri, k)| (*ri, k.clone()));
         let select_key = |this: &mut Self, ri: usize, k: &KeyId, extend: bool| {
             if !extend && !this.selkeys.contains(k) { this.selkeys.clear(); } this.selkeys.insert(k.clone());
@@ -394,7 +401,8 @@ impl AnimateTab {
         };
         let pressed = resp.hovered() && ctx.input(|i| i.pointer.button_pressed(egui::PointerButton::Primary));
         if pressed { if let Some(p) = ptr { self.playing = false;
-            if p.y < rect.top() + TOP || (p.x < rect.left() + LW) {
+            if over_end && hit_key(p).is_none() { self.tl_drag = Some(TlDrag::Length { pps }); }
+            else if p.y < rect.top() + TOP || (p.x < rect.left() + LW) {
                 if p.x < rect.left() + LW && p.y >= rect.top() + TOP { if let Some((id, _)) = rows.get(((p.y - rect.top() - TOP) / RH) as usize) { let id = *id; let mut v = self.sel.objs.clone(); if mods.shift || mods.command { if let Some(k) = v.iter().position(|x| *x == id) { v.remove(k); } else { v.push(id); } } else { v = vec![id]; } self.sel.set_objs(v, real); } }
                 else { self.tl_drag = Some(TlDrag::Scrub); self.time = a.snap(x2t(p.x)); }
             } else if let Some((ri, k)) = hit_key(p) { select_key(self, ri, &k, mods.shift || mods.command); self.tl_drag = Some(TlDrag::Keys { last: x2t(p.x) }); }
@@ -402,6 +410,7 @@ impl AnimateTab {
             else { self.selkeys.clear(); self.tl_drag = Some(TlDrag::Scrub); self.time = a.snap(x2t(p.x)); } } }
         if let (Some(d), Some(p)) = (&mut self.tl_drag, ptr) { if ctx.input(|i| i.pointer.primary_down()) { match d {
             TlDrag::Scrub => { self.time = a.snap(x2t(p.x)); }
+            TlDrag::Length { .. } => { let frame = 1.0 / a.fps.max(1.0); let wanted = ((x2t(p.x) * a.fps).round() / a.fps).clamp(frame, 600.0); if (wanted - a.length).abs() > 1e-5 { if let Some(an) = self.anim_mut(real) { an.length = wanted; } self.time = self.time.min(wanted); self.touch(real); self.pending_commit = true; } ctx.request_repaint(); }
             TlDrag::Keys { last } => { let dt = ((x2t(p.x) - *last) * a.fps).round() / a.fps; if dt.abs() > 1e-5 { *last += dt; let sel = self.selkeys.clone(); if let Some(an) = self.anim_mut(real) { let ns = an.move_keys(&sel, dt); self.selkeys = ns; } self.touch(real); self.pending_commit = true; } }
             TlDrag::Box { start, .. } => { let r = Rect::from_two_pos(*start, p); painter.rect(r, 0.0, Color32::from_rgba_unmultiplied(255, 106, 26, 30), Stroke::new(1.0, Color32::from_rgb(255, 106, 26)), egui::StrokeKind::Inside); }
         } } }

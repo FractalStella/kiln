@@ -249,20 +249,21 @@ impl FontTab {
         let layout = sheet::paginate(&list, self.doc.paper, sheet::BOXES[(self.doc.box_size as usize).min(2)].1, self.doc.next_batch);
         self.doc.next_batch = (self.doc.next_batch + 1) & 7; self.doc.layouts.retain(|l| l.batch != layout.batch); self.doc.layouts.push(layout.clone());
         let (name, guides, faint) = (self.doc.name.clone(), self.guides(), self.faint); let labels: HashMap<char, String> = self.doc.ligs.iter().map(|l| (l.cp, l.seq.clone())).collect();
-        fd::save_into(|| rfd::FileDialog::new().set_title("Folder for the template pages"), move |dir| {
+        fd::save_into(|| rfd::FileDialog::new().set_title("Where should the template folder go?"), move |chosen| {
+            let dir = chosen.join(format!("{}-template", slug(&name))); std::fs::create_dir_all(&dir).map_err(|e| format!("Could not make {}: {e}", dir.display()))?;
             let g = sheet::grid(layout.paper, layout.cell);
             for p in 0..layout.pages.len() {
                 let png = crate::project::png(g.w, g.h, &sheet::render(&layout, p, &name, &guides, faint, &labels), image::ExtendedColorType::Rgb8).map_err(|e| e.to_string())?;
                 let f = dir.join(format!("{}-template-{:02}.png", slug(&name), p + 1)); std::fs::write(&f, png).map_err(|e| format!("Could not write {}: {e}", f.display()))?;
             }
-            Ok(format!("Saved {} template {} to {}. Print at 100% (no scaling), or draw over them in any paint program", layout.pages.len(), if layout.pages.len() == 1 { "page" } else { "pages" }, dir.display()))
+            Ok(format!("Saved {} template {} in one folder: {}. Print at 100% (no scaling), or draw over them in any paint program", layout.pages.len(), if layout.pages.len() == 1 { "page" } else { "pages" }, dir.display()))
         });
     }
     fn import_pages(&mut self, mut paths: Vec<std::path::PathBuf>) {
         paths.sort(); let (mut total, mut touched): (usize, Vec<char>) = (0, vec![]); let mut edit: Edit = vec![];
         for (i, p) in paths.iter().enumerate() {
             let name = p.file_name().map_or(String::new(), |n| n.to_string_lossy().to_string());
-            let img = match image::open(p) { Ok(i) => i.to_rgba8(), Err(e) => { notify(Level::Error, format!("Could not open {name}: {e}")); continue } };
+            let img = match crate::imgfmt::open(p) { Ok(i) => i.to_rgba8(), Err(e) => { notify(Level::Error, format!("Could not open {name}: {e}")); continue } };
             let stem = p.file_stem().map_or(String::new(), |n| n.to_string_lossy().to_string()); let digits: String = stem.chars().rev().take_while(|c| c.is_ascii_digit()).collect::<String>().chars().rev().collect();
             let hint = digits.parse::<usize>().ok().filter(|n| *n >= 1).map_or(i, |n| n - 1);
             match sheet::read(&img, &self.doc.layouts, hint, self.threshold) {
@@ -294,7 +295,7 @@ impl FontTab {
     fn run(&mut self, what: &str) {
         match what {
             "ttf" => self.export_font(), "template" => self.export_template(),
-            "import" => fd::pick_many("font_pages", || rfd::FileDialog::new().set_title("Filled-in template pages (scans, photos or edited PNGs)").add_filter("Images", &["png", "jpg", "jpeg", "webp"])),
+            "import" => fd::pick_many("font_pages", || rfd::FileDialog::new().set_title("Filled-in template pages (scans, photos or edited PNGs)").add_filter("Images", &crate::imgfmt::EXTS)),
             "fallback" => fd::pick("font_fallback", || rfd::FileDialog::new().set_title("Fallback font").add_filter("Fonts", &["ttf", "otf", "ttc"])),
             "accents" => { let n = self.build_accents(); if n == 0 { notify(Level::Warn, "Nothing to build. Draw the base letters and the accent marks first (turn on the \"Accent marks\" set), and turn on a set with accented letters"); } else { notify(Level::Success, format!("Built {n} accented {}. Each one can be touched up like any other character", if n == 1 { "letter" } else { "letters" })); } }
             "undo" => self.step(true), "redo" => self.step(false),
@@ -662,7 +663,7 @@ impl FontTab {
                     ui.add_space(6.0);
                     crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "No printer? Open the PNGs in any paint program and draw on top.");
                     ui.add_space(12.0);
-                    if ui.add(egui::Button::new(egui::RichText::new("Save template pages…").strong()).min_size(vec2(0.0, 30.0))).on_hover_text("PNG pages at 300 dpi").clicked() { want = Some("template"); }
+                    if ui.add(egui::Button::new(egui::RichText::new("Save template pages…").strong()).min_size(vec2(0.0, 30.0))).on_hover_text("PNG pages at 300 dpi, kept together in one new folder").clicked() { want = Some("template"); }
                 });
                 step(ui, 3, "Bring them back", &mut |ui| {
                     crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Scan or photograph the filled pages (flat, in good light), then import them. Dropping the files on the window works too.");
@@ -797,7 +798,7 @@ impl Tab for FontTab {
     }
     fn help(&self) -> &'static str { "Characters: every character of the font; click one to draw it. Tick what the font covers on the left\nDraw: B pen, C calligraphy nib, N brush, E eraser, G fill, V move\nRight mouse button - erase (with Fill: remove a blob)\n[ ] - stroke size\nLeft / Right - previous / next character      Shift+arrows - nudge the drawing\nCtrl+Z / Ctrl+Shift+Z - undo / redo      Ctrl+C / Ctrl+V - copy / paste a drawing      Del - clear\nPrint & scan: save the template pages, print at 100% or draw over the PNGs, then import the scans, photos or edited files (or drop them on the window)\nAccents: draw letters and accent marks once, then Build accented letters (Characters view, left)\nLigatures: add letters that join (fi, ->) in the Characters view and draw them; they switch in automatically where the font is used\nFont info (top bar): spacing and guide lines. Export font: designer, smoothing, and filling undrawn characters from a fallback font" }
     fn open_path_active(&mut self, p: &std::path::Path, _cx: &mut TabCtx) -> bool {
-        let img = p.extension().and_then(|e| e.to_str()).is_some_and(|e| matches!(e.to_ascii_lowercase().as_str(), "png" | "jpg" | "jpeg" | "webp"));
+        let img = p.extension().and_then(|e| e.to_str()).is_some_and(|e| crate::imgfmt::is_ext(e));
         if !img { return false; }
         if self.doc.layouts.is_empty() { notify(Level::Warn, "Export a template from this project first; pictures dropped here are read as filled-in template pages"); return true; }
         self.import_pages(vec![p.to_path_buf()]); true
@@ -814,7 +815,7 @@ impl Tab for FontTab {
         if let Some(d) = entries.get("font.json").and_then(|b| serde_json::from_slice::<Doc>(b).ok()) { self.doc = d; }
         for (name, bytes) in entries {
             let Some(c) = name.strip_prefix("g/").and_then(|n| n.strip_suffix(".png")).and_then(|h| u32::from_str_radix(h, 16).ok()).and_then(char::from_u32) else { continue };
-            let Ok(img) = image::load_from_memory(bytes) else { continue }; let mut g = img.to_luma8();
+            let Ok(img) = crate::imgfmt::load(bytes) else { continue }; let mut g = img.to_luma8();
             if g.dimensions() != (CELL as u32, CELL as u32) { g = image::imageops::resize(&g, CELL as u32, CELL as u32, image::imageops::FilterType::Triangle); }
             self.masks.insert(c, g.into_raw()); self.rev += 1; self.grev.insert(c, self.rev);
         }
@@ -863,7 +864,7 @@ mod tests {
     #[test] fn save_and_load_round_trip() {
         let mut f = FontTab::default(); f.set_mask('é', Some(letter_o())); f.doc.name = "Round Trip".into(); f.doc.adj.insert('é', [5, -3]); f.doc.sets.push("west".into());
         let doc = serde_json::to_vec(&f.doc).unwrap(); let png = crate::project::png(CELL as u32, CELL as u32, &f.masks[&'é'], image::ExtendedColorType::L8).unwrap();
-        let back: Doc = serde_json::from_slice(&doc).unwrap(); assert_eq!(back, f.doc); assert_eq!(image::load_from_memory(&png).unwrap().to_luma8().into_raw(), f.masks[&'é']);
+        let back: Doc = serde_json::from_slice(&doc).unwrap(); assert_eq!(back, f.doc); assert_eq!(crate::imgfmt::load(&png).unwrap().to_luma8().into_raw(), f.masks[&'é']);
     }
     #[test] fn fill_needs_a_closed_outline_and_undo_restores() {
         let mut f = FontTab::default(); f.sel = 'o'; f.set_mask('o', Some(letter_o())); f.tool = Tool::Fill;

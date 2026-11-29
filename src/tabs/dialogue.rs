@@ -6,6 +6,7 @@ pub(crate) mod addon;
 mod canvas;
 pub(crate) mod expr;
 mod ink;
+mod ink_read;
 pub(crate) mod model;
 mod runner;
 use model::*;
@@ -37,7 +38,7 @@ fn b64(data: &[u8]) -> String {
     for c in data.chunks(3) { let n = (c[0] as u32) << 16 | (*c.get(1).unwrap_or(&0) as u32) << 8 | *c.get(2).unwrap_or(&0) as u32; for i in 0..4 { if i <= c.len() { o.push(T[(n >> (18 - 6 * i) & 63) as usize] as char); } else { o.push('='); } } }
     o
 }
-fn unb64(s: &str) -> Vec<u8> {
+pub(crate) fn unb64(s: &str) -> Vec<u8> {
     let (mut o, mut acc, mut bits) = (vec![], 0u32, 0);
     for ch in s.bytes() { let v = match ch { b'A'..=b'Z' => ch - b'A', b'a'..=b'z' => ch - b'a' + 26, b'0'..=b'9' => ch - b'0' + 52, b'+' => 62, b'/' => 63, _ => continue } as u32; acc = acc << 6 | v; bits += 6; if bits >= 8 { bits -= 8; o.push((acc >> bits) as u8); acc &= (1 << bits) - 1; } }
     o
@@ -45,11 +46,48 @@ fn unb64(s: &str) -> Vec<u8> {
 fn color_hex(c: [u8; 3]) -> String { format!("#{:02x}{:02x}{:02x}", c[0], c[1], c[2]) }
 fn parse_hex(s: &str) -> [u8; 3] { canvas::hex_color(s).map(|c| [c.r(), c.g(), c.b()]).unwrap_or([232, 64, 12]) }
 
-#[derive(Default)]
+#[derive(Default, Clone)]
 struct Stage { who: String, color: Option<Color32>, face: Option<u32>, full: String, shown: f32, choices: Vec<String>, wait: Option<f32>, active: bool }
 enum PromptKind { NewGraph, RenameGraph, NewChar }
 struct Prompt { kind: PromptKind, title: &'static str, text: String }
 struct PickTex { name: String, sel: Option<usize> }
+
+pub fn script_lines(path: &std::path::Path) -> Result<Vec<(String, String)>, String> {
+    let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
+    let story: model::Dialogue = match ext.as_str() {
+        "ink" => { let text = std::fs::read_to_string(path).map_err(|e| e.to_string())?; ink_read::from_ink(&text, &model::Dialogue::default()).map_err(|e| e.join("; "))? }
+        _ => {
+            let entries = crate::project::read_zip(path).map_err(|e| e.to_string())?;
+            let bytes = entries.iter().find(|(n, _)| n.as_str() == "doc.json" || n.ends_with("/doc.json") && n.contains("dialogue")).map(|e| e.1).ok_or("That file has no Story dialogue in it")?;
+            let value: serde_json::Value = serde_json::from_slice(bytes).map_err(|e| e.to_string())?;
+            serde_json::from_value(value["dialogue"].clone()).map_err(|e| format!("That file has no Story dialogue in it ({e})"))?
+        }
+    };
+    let lines = walk_lines(&story); if lines.is_empty() { return Err("No spoken lines were found in the first conversation".into()); }
+    Ok(lines)
+}
+fn walk_lines(story: &model::Dialogue) -> Vec<(String, String)> {
+    let Some(graph) = story.graphs.first() else { return vec![] };
+    let Some(mut at) = graph.nodes.iter().find(|n| n.ty == model::Ty::Start) else { return vec![] };
+    let mut seen = std::collections::HashSet::new(); let mut out = vec![];
+    while seen.insert(at.id.clone()) && out.len() < 500 {
+        if at.ty == model::Ty::Line && !at.text.trim().is_empty() { out.push((story.character(&at.speaker).map_or_else(|| at.speaker.clone(), |c| c.name.clone()), at.text.clone())); }
+        let Some(next) = at.targets().next().map(|t| t.1.to_string()) else { break };
+        let Some(node) = graph.nodes.iter().find(|n| n.id == next) else { break }; at = node;
+    }
+    out
+}
+
+#[cfg(test)]
+mod shared_script_tests {
+    #[test] fn scenes_reads_the_lines_of_a_story_in_order() {
+        let path = std::env::temp_dir().join(format!("kiln-script-{}.ink", std::process::id()));
+        std::fs::write(&path, "-> start\n== start ==\nMira: Hello there.\nMira: The ferry leaves soon.\n-> END\n").unwrap();
+        let lines = super::script_lines(&path).unwrap(); let _ = std::fs::remove_file(&path);
+        assert_eq!(lines.iter().map(|l| l.1.as_str()).collect::<Vec<_>>(), ["Hello there.", "The ferry leaves soon."]); assert_eq!(lines[0].0, "Mira");
+        assert!(super::script_lines(std::path::Path::new("/nowhere.kstory")).is_err());
+    }
+}
 
 pub struct DialogueTab {
     d: Dialogue, images: Images, gid: String, sel: String, charid: String, cv: canvas::Cv,
@@ -57,13 +95,14 @@ pub struct DialogueTab {
     runner: Option<Runner>, stage: Stage, rlog: Vec<String>, seed: u64,
     status: String, export: Option<String>, prompt: Option<Prompt>, pick: Option<PickTex>, canvas_ms: f32, test_result: String, want_size: Option<egui::Vec2>, hide_left: bool, hide_right: bool, ev_cursor: u64,
      side: u8,  last_sel: String,
+    more: std::collections::BTreeSet<String>, inline: Option<canvas::Inline>, past: Vec<(Runner, Stage, usize)>, follow: bool, followed: String, ink_text: Option<(String, Vec<String>)>,
 }
 
 impl DialogueTab {
     fn new() -> Self {
         let d = Dialogue::default(); let snap = serde_json::to_string(&d).unwrap_or_default();
         DialogueTab { d, images: Images::default(), gid: String::new(), sel: String::new(), charid: String::new(), cv: canvas::Cv::default(), undo: vec![snap], redo: vec![], dirty: false,
-            runner: None, stage: Stage::default(), rlog: vec![], seed: 0x2545F4914F6CDD1D, status: String::new(), export: None, prompt: None, pick: None, canvas_ms: 0.0, test_result: String::new(), want_size: None, hide_left: false, hide_right: false, ev_cursor: 0, side: 0, last_sel: String::new() }
+            runner: None, stage: Stage::default(), rlog: vec![], seed: 0x2545F4914F6CDD1D, status: String::new(), export: None, prompt: None, pick: None, canvas_ms: 0.0, test_result: String::new(), want_size: None, hide_left: false, hide_right: false, ev_cursor: 0, side: 0, last_sel: String::new(), more: Default::default(), inline: None, past: vec![], follow: true, followed: String::new(), ink_text: None }
     }
     fn mark_struct(&mut self) { self.cv.rev += 1; self.dirty = true; }
     fn gi(&self) -> Option<usize> { self.d.graphs.iter().position(|g| g.id == self.gid) }
@@ -105,7 +144,7 @@ impl DialogueTab {
     fn import_images(&mut self, ch_id: &str, paths: Vec<std::path::PathBuf>, cx: &mut TabCtx) -> usize {
         let mut n = 0;
         for p in paths {
-            let Ok(img) = image::open(&p) else { self.status = format!("Could not read {}", p.display()); continue }; let rgba = img.to_rgba8(); let (w, h) = (rgba.width(), rgba.height());
+            let Ok(img) = crate::imgfmt::open(&p) else { self.status = format!("Could not read {}", p.display()); continue }; let rgba = img.to_rgba8(); let (w, h) = (rgba.width(), rgba.height());
             let base = p.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_else(|| "portrait".into());
             let Some(ci) = self.d.characters.iter().position(|c| c.id == ch_id) else { break }; let cname = self.d.characters[ci].name.to_lowercase();
             let nm = format!("{cname}_{base}").to_lowercase(); let sid = cx.shared.add_texture(&nm, w, h, rgba.clone().into_raw()); let tex = self.images.add(&nm, w, h, rgba.into_raw()); self.images.link(tex, sid, 1);
@@ -134,7 +173,7 @@ impl DialogueTab {
     fn start_test(&mut self, from_sel: bool) {
         let Some(gi) = self.gi() else { self.status = "Pick a conversation first".into(); return };
         self.seed = self.seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
-        self.stage = Stage::default(); self.rlog.clear(); let mut r = Runner::new(&self.d, self.seed >> 1);
+        self.past.clear(); self.followed.clear(); self.stage = Stage::default(); self.rlog.clear(); let mut r = Runner::new(&self.d, self.seed >> 1);
         let g = &self.d.graphs[gi]; let n = if from_sel { g.node(&self.sel).filter(|n| n.ty != Ty::Comment) } else { None };
         self.rlog.push(format!("> {}{}", g.name, n.map(|n| format!(" @ {}", n.ty.label())).unwrap_or_default()));
         r.start(&self.d, &self.gid.clone(), n.map(|n| n.id.as_str()).unwrap_or("")); self.runner = Some(r); self.pump();
@@ -161,11 +200,14 @@ impl DialogueTab {
         if self.rlog.len() > 60 { let k = self.rlog.len() - 60; self.rlog.drain(..k); }
     }
     fn finish_typing(&mut self) -> bool { let v = runner::visible_len(&self.stage.full) as f32; if self.stage.shown < v { self.stage.shown = 1e9; true } else { false } }
-    fn advance(&mut self) { if self.finish_typing() { return; } if let Some(mut r) = self.runner.take() { r.advance(&self.d); self.runner = Some(r); self.pump(); } }
-    fn choose(&mut self, i: usize) { if let Some(mut r) = self.runner.take() { r.choose(&self.d, i); self.runner = Some(r); self.pump(); } }
+    fn remember_step(&mut self) { if let Some(r) = &self.runner { self.past.push((r.clone(), self.stage.clone(), self.rlog.len())); if self.past.len() > 300 { self.past.remove(0); } } }
+    fn step_back(&mut self) { if let Some((r, mut stage, log)) = self.past.pop() { stage.shown = 1e9; self.runner = Some(r); self.stage = stage; self.rlog.truncate(log); } }
+    fn advance(&mut self) { if self.finish_typing() { return; } self.remember_step(); if let Some(mut r) = self.runner.take() { r.advance(&self.d); self.runner = Some(r); self.pump(); } }
+    fn choose(&mut self, i: usize) { self.remember_step(); if let Some(mut r) = self.runner.take() { r.choose(&self.d, i); self.runner = Some(r); self.pump(); } }
     fn tick_stage(&mut self, dt: f32, ctx: &egui::Context) {
         let v = runner::visible_len(&self.stage.full) as f32;
         if self.stage.shown < v { self.stage.shown += dt * 55.0; ctx.request_repaint(); }
+        else if self.stage.choices.is_empty() && self.runner.as_ref().is_some_and(|r| r.choice_follows(&self.d)) && let Some(mut r) = self.runner.take() { r.advance(&self.d); self.runner = Some(r); self.pump(); }
         if let Some(w) = &mut self.stage.wait { *w -= dt; ctx.request_repaint(); if *w <= 0.0 { self.stage.wait = None; if let Some(mut r) = self.runner.take() { r.advance(&self.d); self.runner = Some(r); self.pump(); } } }
     }
 
@@ -222,7 +264,7 @@ impl DialogueTab {
             let mut ch = Character { id, name: name.clone(), color: c["color"].as_str().unwrap_or("#e8400c").to_string(), portraits: vec![] };
             if let Some(o) = c["portraits"].as_object() { for (pname, path) in o {
                 let file = dir.join(path.as_str().unwrap_or(""));
-                let tex = image::open(&file).ok().map(|im| { let r = im.to_rgba8(); let (w, h) = (r.width(), r.height()); let nm = format!("{}_{}", name, pname).to_lowercase(); let sid = shared.add_texture(&nm, w, h, r.clone().into_raw()); let iid = self.images.add(&nm, w, h, r.into_raw()); self.images.link(iid, sid, 1); iid });
+                let tex = crate::imgfmt::open(&file).ok().map(|im| { let r = im.to_rgba8(); let (w, h) = (r.width(), r.height()); let nm = format!("{}_{}", name, pname).to_lowercase(); let sid = shared.add_texture(&nm, w, h, r.clone().into_raw()); let iid = self.images.add(&nm, w, h, r.into_raw()); self.images.link(iid, sid, 1); iid });
                 ch.portraits.push(Portrait { name: pname.clone(), tex });
             } }
             if ch.portraits.is_empty() { ch.portraits.push(Portrait::default()); }
@@ -234,7 +276,7 @@ impl DialogueTab {
         for g in &gv { let old = g["id"].as_str().unwrap_or("").to_string(); let id = if old.is_empty() || self.d.graphs.iter().any(|x| x.id == old) { model::uid("g") } else { old.clone() }; gmap.insert(old, id); }
         let mut n_nodes = 0;
         for g in gv {
-            let old = g["id"].as_str().unwrap_or("").to_string(); let mut gr = Graph { id: gmap[&old].clone(), name: g["name"].as_str().unwrap_or("Imported").to_string(), start: g["start"].as_str().unwrap_or("").to_string(), nodes: vec![] };
+            let old = g["id"].as_str().unwrap_or("").to_string(); let mut gr = Graph { id: gmap[&old].clone(), name: g["name"].as_str().unwrap_or("Imported").to_string(), start: g["start"].as_str().unwrap_or("").to_string(), nodes: vec![], groups: serde_json::from_value(g["groups"].clone()).unwrap_or_default() };
             if let Some(o) = g["nodes"].as_object() { for (nid, nv) in o { let mut n: Node = serde_json::from_value(nv.clone()).map_err(|e| format!("node {nid}: {e}"))?; if n.id.is_empty() { n.id = nid.clone(); }
                 if let Some(c) = cmap.get(&n.speaker) { n.speaker = c.clone(); } if n.ty == Ty::Jump { if let Some(g2) = gmap.get(&n.graph) { n.graph = g2.clone(); } } gr.nodes.push(n); } }
             if gr.node(&gr.start).is_none() { if let Some(s) = gr.nodes.iter().find(|n| n.ty == Ty::Start) { gr.start = s.id.clone(); } else { let s = Node::new(Ty::Start, 0.0, 0.0); gr.start = s.id.clone(); gr.nodes.insert(0, s); } }
@@ -245,10 +287,10 @@ impl DialogueTab {
     }
 
     fn top_bar(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
-        let (mut add, mut act, mut act_l): (Option<Ty>, Option<&str>, Option<&str>) = (None, None, None); let unity = crate::unity::is_unity(); let (can_undo, can_redo) = (self.undo.len() > 1, !self.redo.is_empty()); let playing = self.side == 2;
+        let (mut add, mut act, mut act_l): (Option<Ty>, Option<&str>, Option<&str>) = (None, None, None); let unity = crate::unity::is_unity(); let (can_undo, can_redo) = (self.undo.len() > 1, !self.redo.is_empty()); let playing = self.side == 2; let ink_open = self.ink_text.is_some();
         crate::theme::top_bar(ui, "dialogue", |ui| {
             let r = crate::theme::icon_text_button(ui, "plus", "Add node", false, "Add a node in the middle of the view (or right-click the canvas)");
-            egui::Popup::menu(&r).show(|ui| { ui.set_min_width(250.0); for t in ADD_ORDER { if ui.add(egui::Button::new(RichText::new(t.label()).strong())).on_hover_text(t.desc()).clicked() { add = Some(t); ui.close(); } ui.label(RichText::new(t.desc()).small().color(crate::theme::BONE3)); ui.add_space(2.0); } });
+            egui::Popup::menu(&r).show(|ui| { ui.set_min_width(250.0); for t in ADD_ORDER { if canvas::type_row(ui, t) { add = Some(t); ui.close(); } } });
             ui.add_space(6.0);
             if ui.add_enabled(can_undo, egui::Button::new("Undo").frame_when_inactive(false).min_size(vec2(0.0, 28.0))).on_hover_text("Ctrl+Z").clicked() { act_l = Some("undo"); }
             if ui.add_enabled(can_redo, egui::Button::new("Redo").frame_when_inactive(false).min_size(vec2(0.0, 28.0))).on_hover_text("Ctrl+Y").clicked() { act_l = Some("redo"); }
@@ -261,6 +303,7 @@ impl DialogueTab {
                 if ui.button(if unity { "Unity project (story + player scripts)…" } else { "Godot project (story + addon)…" }).on_hover_text("Writes everything your game needs into the project folder, or a .zip").clicked() { act = Some("export"); ui.close(); }
                 if ui.button("JSON file (all conversations)…").on_hover_text("Kiln's own format, for other tools or a backup").clicked() { act = Some("json"); ui.close(); }
                 if ui.button("Ink script (.ink)…").on_hover_text("inkle's ink: one knot per conversation, for Inky, Unity/Godot ink runtimes").clicked() { act = Some("ink"); ui.close(); } });
+            if ui.add(egui::Button::new("Ink text").selected(ink_open).min_size(vec2(0.0, 28.0))).on_hover_text("Write the whole story as ink, and bring it back into the graph").clicked() { act = Some("inktext"); }
             if crate::theme::icon_text_button(ui, "play", "Play test", playing, "Play the conversation from its start, as the player sees it").clicked() { act = Some("play"); }
             crate::theme::more_menu(ui, "More", |ui| {
                 if ui.button("Import JSON…").on_hover_text("Adds the conversations of a Kiln dialogue JSON file").clicked() { act = Some("import"); ui.close(); }
@@ -276,6 +319,7 @@ impl DialogueTab {
             Some("ink") => { let b = ink::to_ink(&self.d, "story", "").into_bytes(); super::fd::save_bytes(|| rfd::FileDialog::new().add_filter("ink script", &["ink"]).set_file_name("story.ink"), b); }
             Some("import") => super::fd::pick("dlg_json", || rfd::FileDialog::new().add_filter("KILN dialogue graphs", &["json"])),
             Some("sample") => self.load_sample(cx),
+            Some("inktext") => { if self.ink_text.take().is_none() { self.ink_text = Some((ink::to_ink(&self.d, "story", &self.gid), vec![])); } }
             Some("play") => { if self.side == 2 { self.side = 0; } else { self.side = 2; self.hide_right = false; if !self.stage.active { self.start_test(false); } } }
             _ => {}
         }
@@ -361,7 +405,7 @@ impl DialogueTab {
         if let Some(i) = remove_portrait { let ps = &mut self.d.characters[ci].portraits; if ps.len() > 1 { ps.remove(i); ch = true; } }
         ui.horizontal_wrapped(|ui| {
             if ui.button("+ From texture…").clicked() { self.pick = Some(PickTex { name: "happy".into(), sel: None }); }
-            if ui.button("Import image…").clicked() { super::fd::pick_many("dlg_portraits", || rfd::FileDialog::new().add_filter("images", &["png", "jpg", "jpeg", "webp"])); }
+            if ui.button("Import image…").clicked() { super::fd::pick_many("dlg_portraits", || rfd::FileDialog::new().add_filter("images", &crate::imgfmt::EXTS)); }
             if let Some(ps) = super::fd::take_many("dlg_portraits") { let n = self.import_images(&cid, ps, cx); self.status = crate::pl(format!("Imported {n} portrait(s)")); }
             if ui.button("Placeholder").clicked() { self.placeholder(&cid, cx); }
             if ui.button(RichText::new("Delete char").color(RED)).clicked() { remove_char = true; }
@@ -397,6 +441,15 @@ impl DialogueTab {
 
     fn inspector(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
         let Some(gi) = self.gi() else { ui.label(RichText::new("Create a conversation to start.").color(DIM)); return };
+        let picked = self.picked_ids();
+        if picked.len() > 1 {
+            ui.label(RichText::new(format!("{} nodes picked", picked.len())).strong());
+            ui.label(RichText::new("Drag any of them to move them all. Shift+click adds or removes one, Shift+drag draws a box.").small().color(DIM));
+            if ui.button("Group them (Ctrl+G)").on_hover_text("A named frame you can drag as one").clicked() { self.group_picked(); }
+            if ui.button("Duplicate (Ctrl+D)").clicked() { self.duplicate_picked(); }
+            if ui.button(RichText::new("Delete them (Del)").color(RED)).clicked() { self.delete_picked(); }
+            return;
+        }
         let Some(ni) = self.d.graphs[gi].nodes.iter().position(|n| n.id == self.sel) else {
             crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Click a node to edit it. Nodes: Line (speech), Choice (player options), If (branch), Set var, Call (custom function), Jump, Random, Wait, End, Note."); return };
         let names = self.d.var_names(); let tv = expr::Vars(self.d.variables.iter().map(|v| (v.name.clone(), v.default_value())).collect()); let chars: Vec<(String, String)> = self.d.characters.iter().map(|c| (c.id.clone(), c.name.clone())).collect();
@@ -405,7 +458,7 @@ impl DialogueTab {
         let jump_nodes: Vec<(String, String)> = { let n = &self.d.graphs[gi].nodes[ni]; self.d.graphs.iter().find(|g| g.id == n.graph).map(|g| g.nodes.iter().filter(|x| x.ty == Ty::Line || x.ty == Ty::Choice).map(|x| (x.id.clone(), format!("{}: {}", x.ty.label(), x.text.chars().chain(x.options.first().map(|o| o.text.as_str()).unwrap_or("").chars()).take(24).collect::<String>()))).collect()).unwrap_or_default() };
         let face_tex = { let n = &self.d.graphs[gi].nodes[ni]; self.portrait_tex(speaker_ch.as_ref(), &n.expression) };
         let face = face_tex.and_then(|t| self.images.tex(ctx, t));
-        let mut delete = false; let mut ch = false; let mut structural = false;
+        let mut delete = false; let mut ch = false; let mut structural = false; let mut add_choices = false;
         let n = &mut self.d.graphs[gi].nodes[ni]; let ty = n.ty; let c = ty.color();
         ui.horizontal_wrapped(|ui| { crate::forge_ui::chip_color(ui, ty.label(), Color32::from_rgb(c[0], c[1], c[2])); ui.label(RichText::new(ty.desc()).size(12.0).color(DIM)); });
         match ty {
@@ -426,6 +479,7 @@ impl DialogueTab {
                 });
                 ch |= ui.add(egui::TextEdit::multiline(&mut n.text).desired_rows(5).desired_width(f32::INFINITY).hint_text("What they say...  {gold}  [b]bold[/b]  [shake]  [mood=sad]")).changed();
                 ui.horizontal_wrapped(|ui| { ui.label("tags"); ch |= ui.add(egui::TextEdit::singleline(&mut n.tags).desired_width(f32::INFINITY).hint_text("key=value, flag")).changed(); });
+                if n.next.is_empty() && ui.button("+ Choices after this line").on_hover_text("The player reads this line and picks an answer under it").clicked() { add_choices = true; }
                 crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Text: {variable} interpolation, BBCode ([b] [i] [color=red] [shake] [wave]) shows as rich text in the engine, other [tags] arrive in the tags dictionary.");
             }
             Ty::Choice => {
@@ -433,6 +487,7 @@ impl DialogueTab {
                 for (i, o) in n.options.iter_mut().enumerate() { crate::forge_ui::group(ui, |ui| {
                     ui.horizontal(|ui| { ui.label(format!("#{}", i + 1)); ch |= ui.add(egui::TextEdit::singleline(&mut o.text).desired_width(ui.available_width() - 34.0)).changed(); if crate::theme::icon_btn(ui, "close", "Remove").clicked() { del = Some(i); } });
                     ch |= Self::expr_field(ui, &mut o.cond, &tv, "show only if... (optional)");
+                    ch |= ui.checkbox(&mut o.once, "Hide once picked").on_hover_text("Like ink's * choice: gone for the rest of the play-through. Unticked is ink's + choice").changed();
                 }); }
                 if let Some(i) = del { n.options.remove(i); structural = true; }
                 if ui.small_button("+ Option").clicked() { n.options.push(Opt { text: "New option".into(), ..Default::default() }); structural = true; }
@@ -475,6 +530,7 @@ impl DialogueTab {
         }
         if ty != Ty::Start && ui.button(RichText::new("Delete node (Del)").color(RED)).clicked() { delete = true; }
         if delete { let id = n.id.clone(); self.remove_node(&id); } else if structural { self.mark_struct(); } else if ch { self.dirty = true; }
+        if add_choices && let Some(line) = self.d.graphs[gi].node(&self.sel).cloned() { self.add_node_at(Ty::Choice, pos2(line.x + 290.0, line.y), Some((line.id, 0))); }
     }
 
     fn playtest(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
@@ -501,13 +557,33 @@ impl DialogueTab {
             let can = self.runner.as_ref().is_some_and(|r| r.state == State::Line || r.state == State::Wait);
             if ui.add_enabled(can, egui::Button::new("Continue")).clicked() { act = Some(1); }
             if ui.button("Reset vars").clicked() { act = Some(4); }
+            if ui.add_enabled(!self.past.is_empty(), egui::Button::new("◀ Back")).on_hover_text("Undo the last step, variables included").clicked() { act = Some(5); }
         });
-        ui.label(RichText::new("variables").small().color(DIM));
-        let vars = match &self.runner { Some(r) => r.vars.0.iter().map(|(k, v)| (k.clone(), v.display())).collect::<Vec<_>>(), None => self.d.variables.iter().map(|v| (v.name.clone(), v.default_value().display())).collect() };
-        ui.horizontal_wrapped(|ui| { for (k, v) in &vars { egui::Frame::new().stroke(egui::Stroke::new(1.0, FRAME)).inner_margin(egui::Margin::symmetric(5, 1)).show(ui, |ui| { ui.label(RichText::new(k).small()); ui.label(RichText::new(v).small().strong().color(crate::theme::EMBER_HI)); }); } if vars.is_empty() { ui.label(RichText::new("none").color(DIM)); } });
+        ui.checkbox(&mut self.follow, "Follow along on the canvas").on_hover_text("The node being played is outlined; the view follows it, even into other conversations");
+        ui.label(RichText::new("variables (change them while you play)").small().color(DIM));
+        if self.runner.is_none() { self.runner = Some(Runner::new(&self.d, self.seed >> 1)); }
+        let mut changed = vec![];
+        if let Some(r) = &mut self.runner {
+            if r.vars.0.is_empty() { ui.label(RichText::new("none").color(DIM)); }
+            egui::Grid::new("story_play_vars").num_columns(2).spacing(vec2(10.0, 4.0)).show(ui, |ui| {
+                for (name, value) in r.vars.0.iter_mut() {
+                    ui.label(RichText::new(name.as_str()).small());
+                    let edited = match value {
+                        expr::V::Bool(b) => ui.checkbox(b, if *b { "true" } else { "false" }).changed(),
+                        expr::V::Int(n) => ui.add(egui::DragValue::new(n).speed(0.2)).changed(),
+                        expr::V::Float(n) => ui.add(egui::DragValue::new(n).speed(0.05)).changed(),
+                        expr::V::Str(text) => ui.add(egui::TextEdit::singleline(text).desired_width(140.0)).changed(),
+                        expr::V::Null => { ui.label("null"); false }
+                    };
+                    if edited { changed.push(format!("{name} set to {} by hand", value.display())); }
+                    ui.end_row();
+                }
+            });
+        }
+        self.rlog.extend(changed);
         ui.label(RichText::new("log").small().color(DIM));
         egui::ScrollArea::vertical().id_salt("dlg_log").max_height(120.0).show(ui, |ui| { for l in self.rlog.iter().rev() { ui.label(RichText::new(l).monospace().small().color(DIM)); } });
-        match act { Some(1) => self.advance(), Some(2) => self.start_test(false), Some(3) => self.start_test(true), Some(4) => { self.runner = None; self.stage = Stage::default(); let r = Runner::new(&self.d, self.seed >> 1); self.runner = Some(r); self.pump(); self.rlog.push("- variables reset -".into()); } _ => {} }
+        match act { Some(1) => self.advance(), Some(2) => self.start_test(false), Some(3) => self.start_test(true), Some(4) => { self.runner = None; self.stage = Stage::default(); let r = Runner::new(&self.d, self.seed >> 1); self.runner = Some(r); self.pump(); self.rlog.push("- variables reset -".into()); } Some(5) => self.step_back(), _ => {} }
         if let Some(i) = choose { self.choose(i); }
     }
 
@@ -536,6 +612,32 @@ impl DialogueTab {
                 super::fd::save(|| rfd::FileDialog::new().add_filter("zip", &["zip"]).set_file_name("kiln_dialogue.zip"), move |p| addon::write_zip(p, &files).map(|_| format!("Zipped dialogue + addon ({} files) to {}", files.len(), p.display())).map_err(|e| format!("Zip failed: {e}"))); }
             _ => {}
         }
+    }
+
+    fn apply_ink(&mut self, source: &str) -> Result<(), Vec<String>> {
+        let mut new = ink_read::from_ink(source, &self.d)?;
+        for g in &mut new.graphs { let kept = self.d.graphs.iter().find(|o| o.name == g.name).is_some_and(|old| ink_read::keep_places(g, old)); if !kept { model::auto_layout(g, &|n| canvas::node_h(n)); } }
+        let old_name = self.gi().map(|gi| self.d.graphs[gi].name.clone());
+        self.d = new; self.gid = old_name.and_then(|n| self.d.graphs.iter().find(|g| g.name == n).map(|g| g.id.clone())).or_else(|| self.d.graphs.first().map(|g| g.id.clone())).unwrap_or_default();
+        self.sel.clear(); self.more.clear(); self.inline = None; self.runner = None; self.past.clear(); self.stage = Stage::default(); self.cv.fit_next = true; self.fix_refs(); self.mark_struct(); self.commit_now(); Ok(())
+    }
+
+    fn ink_editor(&mut self, ui: &mut egui::Ui) {
+        let Some((mut text, mut errors)) = self.ink_text.take() else { return };
+        let (mut apply, mut close, mut reread) = (false, false, false);
+        egui::Frame::new().fill(crate::theme::INK0).inner_margin(egui::Margin::same(10)).show(ui, |ui| {
+            ui.horizontal_wrapped(|ui| {
+                if ui.add(egui::Button::new(RichText::new("Apply to the graph").strong()).fill(ACTION_FILL)).on_hover_text("Ctrl+Enter. The conversations become what this text says").clicked() || ui.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::Enter)) { apply = true; }
+                if ui.button("Re-read from the graph").on_hover_text("Throw away edits here and write the ink out again").clicked() { reread = true; }
+                if ui.button("Close").clicked() { close = true; }
+                ui.label(RichText::new("Knots, stitches, * and + choices, gathers, VAR, ~ lines and if/else blocks are understood").small().color(DIM));
+            });
+            if !errors.is_empty() { ui.label(RichText::new("Nothing was changed. Fix these first:").color(RED)); egui::ScrollArea::vertical().id_salt("ink_errors").max_height(110.0).show(ui, |ui| { for e in &errors { ui.label(RichText::new(e).small().color(RED)); } }); }
+            egui::ScrollArea::vertical().id_salt("ink_text").auto_shrink([false, false]).show(ui, |ui| { ui.add(egui::TextEdit::multiline(&mut text).id(egui::Id::new("story_ink_text")).font(egui::FontId::monospace(13.0)).desired_width(f32::INFINITY).desired_rows(30).lock_focus(true)); });
+        });
+        if apply { match self.apply_ink(&text) { Ok(()) => { errors.clear(); self.status = "The graph now matches the ink".into(); } Err(e) => errors = e } }
+        if reread { text = ink::to_ink(&self.d, "story", &self.gid); errors.clear(); }
+        if !close { self.ink_text = Some((text, errors)); }
     }
 
     fn prompt_window(&mut self, ctx: &egui::Context) {
@@ -583,6 +685,14 @@ impl Tab for DialogueTab {
         }
         self.sync_shared(cx);
         self.tick_stage(cx.dt, &ctx);
+        if self.side == 2 && self.follow && let Some((graph, node)) = self.runner.as_ref().filter(|r| r.state != State::Idle).map(|r| (r.graph.clone(), r.node.clone())) && self.followed != node {
+            self.followed = node.clone();
+            if graph != self.gid { self.gid = graph; self.sel.clear(); self.more.clear(); self.cv.fit_next = false; }
+            if let Some(n) = self.gi().and_then(|gi| self.d.graphs[gi].node(&node)) {
+                let size = vec2(canvas::node_w(n.ty), canvas::node_h(n)); let at = n.x * self.cv.zoom + self.cv.pan.x; let top = n.y * self.cv.zoom + self.cv.pan.y;
+                if at < 0.0 || top < 0.0 || at + size.x * self.cv.zoom > self.cv.size.x || top + size.y * self.cv.zoom > self.cv.size.y { self.cv.pan = self.cv.size * 0.5 - (vec2(n.x, n.y) + size * 0.5) * self.cv.zoom; }
+            }
+        }
         if let Some(sz) = self.want_size.take() { ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(sz + vec2(104.0, 0.0))); }
         if let Some(p) = super::fd::take("dlg_json") { self.status = match std::fs::read(&p).map_err(|e| e.to_string()).and_then(|b| self.import_json(&b)) { Ok(s) => s, Err(e) => format!("Import failed: {e}") }; }
         if self.sel != self.last_sel { if !self.sel.is_empty() && self.side != 2 { self.side = 0; } self.last_sel = self.sel.clone(); }
@@ -606,20 +716,25 @@ impl Tab for DialogueTab {
                 ui.label(RichText::new(if self.status.is_empty() { info } else { format!("{}   |   {}", self.status, info) }).small().color(DIM));
                 if !self.test_result.is_empty() { ui.label(RichText::new(&self.test_result).small().color(crate::theme::MOSS)); }
             });
-            egui::CentralPanel::default().frame(egui::Frame::NONE).show(ui, |ui| { let t = std::time::Instant::now(); let mut imgs = std::mem::take(&mut self.images); self.canvas(ui, &mut imgs); self.images = imgs; self.canvas_ms = self.canvas_ms * 0.9 + t.elapsed().as_secs_f32() * 1000.0 * 0.1; });
+            egui::CentralPanel::default().frame(egui::Frame::NONE).show(ui, |ui| { if self.ink_text.is_some() { self.ink_editor(ui); return; } let t = std::time::Instant::now(); let mut imgs = std::mem::take(&mut self.images); self.canvas(ui, &mut imgs); self.images = imgs; self.canvas_ms = self.canvas_ms * 0.9 + t.elapsed().as_secs_f32() * 1000.0 * 0.1; });
         });
         self.export_window(&ctx); self.prompt_window(&ctx);
         self.flush_undo(&ctx); flush_status(&mut self.status);
     }
     fn help(&self) -> &'static str { "Left: conversations, characters and variables. Right: the selected node or character, or Play test. Export (top right): Godot or Unity project, JSON or an ink script\nAdd node (top left) or right-click canvas - add a node      Drag from a port - connect\nDrag a node - move it      Double-click a wire - cut it\nScroll - zoom      Drag empty canvas / middle drag - pan\nDelete - remove selected node      Ctrl+Z / Ctrl+Y - undo / redo\nDrop a .kdlg file - import a story      Drop images (this tab active) - new portraits for the selected character\nPAINT button under a portrait - edit it in the Paint tab" }
     fn open_path_active(&mut self, p: &Path, cx: &mut TabCtx) -> bool {
-        if p.extension().and_then(|e| e.to_str()).is_some_and(|e| matches!(e.to_ascii_lowercase().as_str(), "png" | "jpg" | "jpeg")) {
+        if p.extension().and_then(|e| e.to_str()).is_some_and(|e| crate::imgfmt::is_ext(e)) {
             if self.charid.is_empty() || !self.d.characters.iter().any(|c| c.id == self.charid) { let n = self.d.characters.len(); let c = Character::new(&format!("Character {}", n + 1), CHAR_COLORS[n % CHAR_COLORS.len()]); self.charid = c.id.clone(); self.d.characters.push(c); }
             let id = self.charid.clone(); let n = self.import_images(&id, vec![p.to_path_buf()], cx); self.status = if n > 0 { format!("Added portrait from {}", p.display()) } else { format!("Could not read {}", p.display()) }; return true;
         }
         self.open_path(p, cx)
     }
     fn open_path(&mut self, p: &Path, cx: &mut TabCtx) -> bool {
+        if p.extension().is_some_and(|e| e.eq_ignore_ascii_case("ink")) {
+            let Ok(source) = std::fs::read_to_string(p) else { self.status = "Could not read that ink file".into(); return true };
+            match self.apply_ink(&source) { Ok(()) => { self.ink_text = None; self.status = "Opened the ink file as conversations".into(); } Err(errors) => { self.side = 0; self.ink_text = Some((source, errors)); } }
+            return true;
+        }
         if p.extension().is_some_and(|e| e == "kdlg") { self.status = match self.import_kdlg(p, cx) { Ok(s) => s, Err(e) => format!("Import failed: {e}") }; return true; }
         if p.extension().is_some_and(|e| e == "json") { if let Ok(b) = std::fs::read(p) { if serde_json::from_slice::<serde_json::Value>(&b).is_ok_and(|v| v["format"] == "kiln_dialogue_graphs") { self.status = match self.import_json(&b) { Ok(s) => s, Err(e) => e }; return true; } } }
         false
@@ -644,13 +759,13 @@ impl Tab for DialogueTab {
                 let link = im["shared"].as_u64().map(|s| s as u32).and_then(|s| cx.shared.texture(s).map(|t| (s, t.rev)));
                 images.list.push(Img { id, name: im["name"].as_str().unwrap_or("portrait").into(), w, h, rgba: std::sync::Arc::new(px), tex: None, shared: link.map(|l| l.0), rev: link.map_or(0, |l| l.1) }); images.next = images.next.max(id); }
         }
-        self.d = d; self.images = images; self.gid = v["gid"].as_str().unwrap_or("").into(); self.charid = v["charid"].as_str().unwrap_or("").into(); self.sel.clear();
+        self.more.clear(); self.inline = None; self.past.clear(); self.ink_text = None; self.runner = None; self.d = d; self.images = images; self.gid = v["gid"].as_str().unwrap_or("").into(); self.charid = v["charid"].as_str().unwrap_or("").into(); self.sel.clear();
         self.undo = vec![serde_json::to_string(&self.d).unwrap_or_default()]; self.redo.clear(); self.dirty = false; self.cv.fit_next = true; self.fix_refs();
         self.ev_cursor = cx.shared.cursor();
     }
     fn reset(&mut self, cx: &mut TabCtx) -> bool {
         let d = Dialogue::default(); self.undo = vec![serde_json::to_string(&d).unwrap_or_default()]; self.redo.clear(); self.d = d; self.images = Images::default(); self.gid.clear(); self.sel.clear(); self.charid.clear();
-        self.cv = canvas::Cv::default(); self.dirty = false; self.runner = None; self.stage = Stage::default(); self.rlog.clear(); self.export = None; self.prompt = None; self.pick = None; self.test_result.clear(); self.status.clear();
+        self.cv = canvas::Cv::default(); self.dirty = false; self.more.clear(); self.inline = None; self.past.clear(); self.ink_text = None; self.runner = None; self.stage = Stage::default(); self.rlog.clear(); self.export = None; self.prompt = None; self.pick = None; self.test_result.clear(); self.status.clear();
         self.ev_cursor = cx.shared.cursor(); true
     }
     fn revision(&self) -> Option<u64> {
@@ -659,6 +774,7 @@ impl Tab for DialogueTab {
         Some(h)
     }
     fn test_scenario(&mut self, cx: &mut TabCtx) { self.scenario(cx); }
+    fn load_example(&mut self, cx: &mut TabCtx) { self.load_sample(cx); }
 }
 
 impl DialogueTab {

@@ -276,3 +276,45 @@ Every item above is assigned to R8–R17 in [[Engine]] ("Roadmap 2"). Items belo
 - [ ] 7 buttons without accessible names (studio, brushes), 2 px right panel overflow in Model and Level (board card).
 - [ ] Engine logs "Parse Error: ." when opening a freshly made scene, also before this change (board card).
 - [ ] Stress test covers every tool except the engine; it needs KILN_MONKEY_NO_WINDOWS=1 because test windows cannot be created.
+
+## 2026-11-28 QA sweep, batch 1
+- No QA fix was tried by hand in the window.
+- Cut playback: ffmpeg run not exercised end to end; heavy timelines may stutter.
+- KLN-176: cause on the tester's PC not reproduced.
+- KLN-110/123: cause found by reading code, not reproduced.
+- Flaky: e2e_input_three_actions_by_keyboard_only in parallel runs.
+- Drag and drop: not tried by hand (no GUI). Popped windows show a message instead of the chooser.
+- QA batch 2 not tried in the window: presenter window on a second screen, transitions, tab overflow menu, Add a module cards, sprite card, jam calendar.
+- Levels saved before the fix keep mirrored boxes.
+- KLN-220 unclear: which pattern disappears inside modules?
+- Database, Story and Projects changes not tried by hand in the window (Database grid and Story canvas have simulated-input tests). Godot/Unity once-only runtime not run in a game. Unity script not compiled.
+- KLN-141/144/116 done for Story only.
+- Known flaky: ember csharp_check round trip shares global name lists with parallel tests (failed once in about five parallel runs).
+- Sound FX, Playtest fields, Brushes pad, Ref link paste, Animate end bar: not tried in the window.
+- Projects UI (menus, windows, home strip) not seen on screen. Rig/engine instances in a project session reopen as one tab each.
+
+## QA sweep, second half (2026-11-28)
+- [ ] Nothing from the sweep was tried by hand in a real window; checks are unit tests, simulated input, headless layout checks and the windowless engine.
+- [ ] Windows setup mode: logic tested on Linux; never run on a real Windows PC.
+- [ ] Photo and Vector clipboard, recording in the Audio editor, and Scribe's font list and ruler were not exercised on a real screen.
+- [ ] No spelling dictionary is installed on this laptop; Hunspell loading is tested with a made-up dictionary only.
+- [ ] Vector: no boolean shape operations, gradients or text on a path. Paint: no lasso, transform or text. Audio Edit: mono, one track.
+- [ ] Four older panel overflows remain in sample content (Story left, Jams right, Scenes both).
+- [ ] e2e_input_three_actions_by_keyboard_only failed once in a full run, then passed 6 times.
+- [ ] KLN-220 and KLN-221 are unclear and were not done. KLN-222/224 (C#) wait for the owner: [[CSharpResearch]]. KLN-225 is marked tentative.
+- [ ] Full windowless engine run (2026-11-28): 129 pass; e2e_2d_gizmos_for_lights_rays_paths_and_notifiers and e2e_play_and_stop_many_times failed in the long run and passed 3/3 alone. Cause not found.
+
+## 0.27.0: patterns, examples, C#
+- [ ] Patterns inside modules not seen by eye; strength and canvas holes are untested by a person.
+- [ ] No example for Forge, Team, Jams, Projects or Settings: they have no file type of their own. Forge has starter templates.
+- [ ] First-start examples question not tried by hand.
+- [ ] C#: nothing tried by hand. Linux only; no Windows C# engine.
+- [ ] C#: no breakpoints or step debugging.
+- [ ] C#: exports are Linux release only (no debug export, no Windows export, never web).
+- [ ] C#: new [Export] fields show in the Inspector only after Play builds the scripts and the scene is reopened.
+- [ ] C#: the editor's find-in-project, outline and minimap symbols are not C#-aware; typing speed with a big project untested.
+- [ ] C#: the "Download C#" button needs kiln-csharp-linux-x86_64.tar.gz on the releases page (not uploaded until the owner agrees); "Install from a file" works.
+- [ ] C#: first export downloads Microsoft's runtime packs (about 55 MB) from nuget.org.
+- [ ] Windows setup program never run on a Windows PC by us (a friend tested the Windows build).
+- [ ] Forge/projects: not tried by hand. Forge's old start page (search, git pull/push per game, play from list) is gone from the app; git stays in the Projects module.
+- [ ] Forge/projects: old start-page code remains for tests; move those tests to the gate and delete it.

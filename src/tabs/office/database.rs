@@ -1,12 +1,15 @@
 use super::csv::{parse_csv, write_csv};
+use super::formula::{self, Area};
 use crate::{tabs::{fd, notify, Level, Tab, TabCtx}, theme};
 use eframe::egui::{self, vec2};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
+#[path = "database_charts.rs"] mod charts;
+
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug)] #[serde(default)]
-pub struct Sheet { name: String, cols: Vec<String>, rows: Vec<Vec<String>> }
-impl Default for Sheet { fn default() -> Self { Sheet { name: "Sheet 1".into(), cols: vec![String::new(); 6], rows: vec![vec![String::new(); 6]; 30] } } }
+pub struct Sheet { name: String, cols: Vec<String>, rows: Vec<Vec<String>>, charts: Vec<charts::Chart> }
+impl Default for Sheet { fn default() -> Self { Sheet { name: "Sheet 1".into(), cols: vec![String::new(); 6], rows: vec![vec![String::new(); 6]; 30], charts: vec![] } } }
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug)] #[serde(default)]
 struct Book { sheets: Vec<Sheet> }
 impl Default for Book { fn default() -> Self { Book { sheets: vec![Sheet::default()] } } }
@@ -14,72 +17,79 @@ impl Default for Book { fn default() -> Self { Book { sheets: vec![Sheet::defaul
 pub fn col_name(mut i: usize) -> String { let mut s = String::new(); loop { s.insert(0, (b'A' + (i % 26) as u8) as char); if i < 26 { break; } i = i / 26 - 1; } s }
 impl Sheet {
     fn cell(&self, r: usize, c: usize) -> &str { self.rows.get(r).and_then(|x| x.get(c)).map_or("", |s| s.as_str()) }
-    pub fn shown(&self, r: usize, c: usize) -> String { let raw = self.cell(r, c); match raw.strip_prefix('=') { Some(f) => match (Calc { s: f.as_bytes(), i: 0, sh: self, depth: 0 }).all() { Ok(v) => fmt(v), Err(e) => format!("#{e}") }, None => raw.to_string() } }
-    fn number(&self, r: usize, c: usize, depth: u8) -> Result<Option<f64>, &'static str> {
-        let raw = self.cell(r, c).trim(); if raw.is_empty() { return Ok(None); }
-        match raw.strip_prefix('=') { Some(f) => { if depth > 24 { return Err("LOOP"); } (Calc { s: f.as_bytes(), i: 0, sh: self, depth: depth + 1 }).all().map(Some) } None => Ok(raw.replace(',', ".").parse::<f64>().ok()) }
-    }
+    pub fn shown(&self, r: usize, c: usize) -> String { formula::Book::new(&self.rows).shown(r, c) }
     fn fix(&mut self) { let n = self.cols.len().max(1); self.cols.resize(n, String::new()); for r in &mut self.rows { r.resize(n, String::new()); } }
+    fn all_shown(&self) -> Vec<Vec<String>> { let book = formula::Book::new(&self.rows); (0..self.rows.len()).map(|r| (0..self.cols.len()).map(|c| book.shown(r, c)).collect()).collect() }
+    fn grow(&mut self, rows: usize, cols: usize) { while self.cols.len() < cols.min(200) { self.cols.push(String::new()); } self.fix(); while self.rows.len() < rows.min(100_000) { self.rows.push(vec![String::new(); self.cols.len()]); } }
+    fn clear(&mut self, a: Area) { for r in a.0.0..=a.1.0 { for c in a.0.1..=a.1.1 { if let Some(cell) = self.rows.get_mut(r).and_then(|x| x.get_mut(c)) { cell.clear(); } } } }
+    fn copy_text(&self, a: Area) -> String { (a.0.0..=a.1.0).map(|r| (a.0.1..=a.1.1).map(|c| self.cell(r, c).replace(['\t', '\n'], " ")).collect::<Vec<_>>().join("\t")).collect::<Vec<_>>().join("\n") }
+    fn paste(&mut self, at: (usize, usize), text: &str) -> Area {
+        let lines: Vec<Vec<&str>> = text.trim_end_matches(['\n', '\r']).split('\n').map(|l| l.trim_end_matches('\r').split('\t').collect()).collect();
+        let wide = lines.iter().map(Vec::len).max().unwrap_or(1); self.grow(at.0 + lines.len(), at.1 + wide);
+        for (i, line) in lines.iter().enumerate() { for (k, v) in line.iter().enumerate() { if let Some(cell) = self.rows.get_mut(at.0 + i).and_then(|x| x.get_mut(at.1 + k)) { *cell = v.to_string(); } } }
+        (at, ((at.0 + lines.len() - 1).min(self.rows.len() - 1), (at.1 + wide - 1).min(self.cols.len() - 1)))
+    }
+    fn fill(&mut self, from: Area, to: (usize, usize)) -> Area {
+        let down = to.0.saturating_sub(from.1.0) >= to.1.saturating_sub(from.1.1);
+        if down && to.0 > from.1.0 {
+            for c in from.0.1..=from.1.1 { let source: Vec<String> = (from.0.0..=from.1.0).map(|r| self.cell(r, c).to_string()).collect(); for (k, v) in formula::extend(&source, to.0 - from.1.0, true).into_iter().enumerate() { if let Some(cell) = self.rows.get_mut(from.1.0 + 1 + k).and_then(|x| x.get_mut(c)) { *cell = v; } } }
+            (from.0, (to.0.min(self.rows.len() - 1), from.1.1))
+        } else if !down && to.1 > from.1.1 {
+            for r in from.0.0..=from.1.0 { let source: Vec<String> = (from.0.1..=from.1.1).map(|c| self.cell(r, c).to_string()).collect(); for (k, v) in formula::extend(&source, to.1 - from.1.1, false).into_iter().enumerate() { if let Some(cell) = self.rows.get_mut(r).and_then(|x| x.get_mut(from.1.1 + 1 + k)) { *cell = v; } } }
+            (from.0, (from.1.0, to.1.min(self.cols.len() - 1)))
+        } else { from }
+    }
 }
-pub fn fmt(v: f64) -> String { if !v.is_finite() { "#DIV".into() } else if v.fract() == 0.0 && v.abs() < 1e15 { format!("{}", v as i64) } else { let s = format!("{v:.6}"); s.trim_end_matches('0').trim_end_matches('.').to_string() } }
+pub fn fmt(v: f64) -> String { formula::plain(v) }
 
-struct Calc<'a> { s: &'a [u8], i: usize, sh: &'a Sheet, depth: u8 }
-impl Calc<'_> {
-    fn ws(&mut self) { while self.s.get(self.i).is_some_and(|b| b.is_ascii_whitespace()) { self.i += 1; } }
-    fn eat(&mut self, b: u8) -> bool { self.ws(); if self.s.get(self.i) == Some(&b) { self.i += 1; true } else { false } }
-    fn all(&mut self) -> Result<f64, &'static str> { let v = self.sum()?; self.ws(); if self.i < self.s.len() { Err("SYNTAX") } else { Ok(v) } }
-    fn sum(&mut self) -> Result<f64, &'static str> { let mut v = self.product()?; loop { if self.eat(b'+') { v += self.product()?; } else if self.eat(b'-') { v -= self.product()?; } else { return Ok(v); } } }
-    fn product(&mut self) -> Result<f64, &'static str> { let mut v = self.atom()?; loop { if self.eat(b'*') { v *= self.atom()?; } else if self.eat(b'/') { v /= self.atom()?; } else { return Ok(v); } } }
-    fn word(&mut self) -> String { let a = self.i; while self.s.get(self.i).is_some_and(|b| b.is_ascii_alphanumeric()) { self.i += 1; } String::from_utf8_lossy(&self.s[a..self.i]).to_ascii_uppercase() }
-    fn cell_ref(w: &str) -> Option<(usize, usize)> {
-        let letters = w.bytes().take_while(|b| b.is_ascii_alphabetic()).count(); if letters == 0 || letters > 3 || letters == w.len() { return None; }
-        let col = w[..letters].bytes().fold(0usize, |a, b| a * 26 + (b - b'A') as usize + 1) - 1; let row: usize = w[letters..].parse().ok()?; if row == 0 { None } else { Some((row - 1, col)) }
-    }
-    fn atom(&mut self) -> Result<f64, &'static str> {
-        self.ws();
-        if self.eat(b'(') { let v = self.sum()?; return if self.eat(b')') { Ok(v) } else { Err("SYNTAX") }; }
-        if self.eat(b'-') { return Ok(-self.atom()?); }
-        let Some(b) = self.s.get(self.i).copied() else { return Err("SYNTAX") };
-        if b.is_ascii_digit() || b == b'.' { let a = self.i; while self.s.get(self.i).is_some_and(|b| b.is_ascii_digit() || *b == b'.') { self.i += 1; } return std::str::from_utf8(&self.s[a..self.i]).ok().and_then(|t| t.parse().ok()).ok_or("SYNTAX"); }
-        let w = self.word(); if w.is_empty() { return Err("SYNTAX"); }
-        if self.eat(b'(') {
-            let mut vals: Vec<f64> = vec![];
-            loop {
-                self.ws(); let save = self.i; let first = self.word();
-                match (Self::cell_ref(&first), self.eat(b':')) {
-                    (Some(a), true) => { let b = Self::cell_ref(&self.word()).ok_or("REF")?; for r in a.0.min(b.0)..=a.0.max(b.0).min(self.sh.rows.len().saturating_sub(1)) { for c in a.1.min(b.1)..=a.1.max(b.1) { if let Some(v) = self.sh.number(r, c, self.depth)? { vals.push(v); } } } }
-                    _ => { self.i = save; vals.push(self.sum()?); }
-                }
-                if self.eat(b',') || self.eat(b';') { continue; } if self.eat(b')') { break; } return Err("SYNTAX");
-            }
-            let n = vals.len() as f64;
-            return match w.as_str() { "SUM" => Ok(vals.iter().sum()), "AVG" | "AVERAGE" => if vals.is_empty() { Err("EMPTY") } else { Ok(vals.iter().sum::<f64>() / n) }, "MIN" => vals.iter().copied().reduce(f64::min).ok_or("EMPTY"), "MAX" => vals.iter().copied().reduce(f64::max).ok_or("EMPTY"), "COUNT" => Ok(n), _ => Err("NAME") };
-        }
-        let (r, c) = Self::cell_ref(&w).ok_or("NAME")?; match self.sh.number(r, c, self.depth)? { Some(v) => Ok(v), None => if self.sh.cell(r, c).trim().is_empty() { Ok(0.0) } else { Err("TEXT") } }
-    }
-}
+fn area(a: (usize, usize), b: (usize, usize)) -> Area { ((a.0.min(b.0), a.1.min(b.1)), (a.0.max(b.0), a.1.max(b.1))) }
+fn inside(a: Area, r: usize, c: usize) -> bool { r >= a.0.0 && r <= a.1.0 && c >= a.0.1 && c <= a.1.1 }
 
 fn sheet_from_csv(name: &str, text: &str) -> Sheet {
     let first = text.lines().next().unwrap_or(""); let count = |c: char| first.matches(c).count(); let sep = if count('\t') > count(',') && count('\t') >= count(';') { '\t' } else if count(';') > count(',') { ';' } else { ',' };
-    let mut rows = parse_csv(text, sep); let cols = if rows.is_empty() { vec![String::new(); 4] } else { rows.remove(0) }; let mut s = Sheet { name: name.to_string(), cols, rows };
+    let mut rows = parse_csv(text, sep); let cols = if rows.is_empty() { vec![String::new(); 4] } else { rows.remove(0) }; let mut s = Sheet { name: name.to_string(), cols, rows, charts: vec![] };
     let w = s.rows.iter().map(|r| r.len()).max().unwrap_or(0).max(s.cols.len()); s.cols.resize(w, String::new()); s.fix(); s
 }
 
-pub struct Database { book: Book, seen: Book, rev: u64, sheet: usize, sel: (usize, usize), filter: String, focus: bool, todo: Vec<&'static str> }
+#[derive(Clone, Copy, PartialEq)] enum Drag { Select, Fill(Area), Point((usize, usize)) }
+struct Edit { cell: (usize, usize), text: String, point: Option<(usize, usize)>, caret_to_end: bool, bar: bool }
+
+pub struct Database { book: Book, seen: Book, rev: u64, sheet: usize, sel: (usize, usize), anchor: (usize, usize), edit: Option<Edit>, drag: Option<Drag>, undo: Vec<Book>, redo: Vec<Book>, filter: String, todo: Vec<&'static str>, reveal: bool }
 pub fn new() -> Box<dyn Tab> { Box::new(Database::fresh()) }
 impl Database {
-    fn fresh() -> Database { Database { book: Book::default(), seen: Book::default(), rev: 0, sheet: 0, sel: (0, 0), filter: String::new(), focus: false, todo: vec![] } }
+    fn fresh() -> Database { Database { book: Book::default(), seen: Book::default(), rev: 0, sheet: 0, sel: (0, 0), anchor: (0, 0), edit: None, drag: None, undo: vec![], redo: vec![], filter: String::new(), todo: vec![], reveal: false } }
+    fn selection(&self) -> Area { area(self.anchor, self.sel) }
+    fn go(&mut self, to: (usize, usize), extend: bool) { self.sel = to; if !extend { self.anchor = to; } self.reveal = true; }
+    fn begin(&mut self, text: Option<String>, bar: bool) {
+        let cell = self.sel; let current = self.sh().cell(cell.0, cell.1).to_string();
+        self.edit = Some(Edit { cell, text: text.unwrap_or(current), point: None, caret_to_end: true, bar }); self.anchor = cell;
+    }
+    fn commit(&mut self) { if let Some(e) = self.edit.take() { let s = self.sh(); s.grow(e.cell.0 + 1, e.cell.1 + 1); s.rows[e.cell.0][e.cell.1] = e.text; } }
+    fn commit_and_move(&mut self, dr: i32, dc: i32) {
+        let from = self.edit.as_ref().map_or(self.sel, |e| e.cell); self.commit();
+        let (rows, cols) = { let s = self.sh(); (s.rows.len(), s.cols.len()) };
+        if dr > 0 && from.0 + 1 >= rows { self.sh().grow(rows + 1, cols); }
+        let rows = self.sh().rows.len();
+        self.go(((from.0 as i32 + dr).clamp(0, rows as i32 - 1) as usize, (from.1 as i32 + dc).clamp(0, cols as i32 - 1) as usize), false);
+    }
     fn sh(&mut self) -> &mut Sheet { let i = self.sheet.min(self.book.sheets.len() - 1); &mut self.book.sheets[i] }
     fn add_csv(&mut self, p: &std::path::Path) -> bool {
         match std::fs::read(p) {
             Ok(b) => { let s = sheet_from_csv(&p.file_stem().map_or_else(|| "Sheet".to_string(), |s| s.to_string_lossy().to_string()), &String::from_utf8_lossy(&b));
-                if self.book == Book::default() { self.book.sheets[0] = s; self.sheet = 0; } else { self.book.sheets.push(s); self.sheet = self.book.sheets.len() - 1; } self.sel = (0, 0); true }
+                if self.book == Book::default() { self.book.sheets[0] = s; self.sheet = 0; } else { self.book.sheets.push(s); self.sheet = self.book.sheets.len() - 1; } self.sel = (0, 0); self.anchor = (0, 0); self.edit = None; true }
             Err(e) => { notify(Level::Error, format!("Could not read {}: {e}", p.display())); false }
         }
     }
     fn run(&mut self, what: &str) {
-        let (r, c) = self.sel;
+        let (r, c) = self.sel; let picked = self.selection();
         match what {
+            "undo" => { if let Some(back) = self.undo.pop() { self.redo.push(std::mem::replace(&mut self.book, back.clone())); self.seen = back; self.rev += 1; } }
+            "redo" => { if let Some(next) = self.redo.pop() { self.undo.push(std::mem::replace(&mut self.book, next.clone())); self.seen = next; self.rev += 1; } }
+            "clear" => self.sh().clear(picked),
+            "filldown" => { if picked.1.0 > picked.0.0 { self.sh().fill((picked.0, (picked.0.0, picked.1.1)), (picked.1.0, picked.1.1)); } else if r > 0 { self.sh().fill(((r - 1, picked.0.1), (r - 1, picked.1.1)), (r, picked.1.1)); } }
+            "fillright" => { if picked.1.1 > picked.0.1 { self.sh().fill((picked.0, (picked.1.0, picked.0.1)), (picked.0.0, picked.1.1)); } }
+            "selall" => { let (rows, cols) = { let s = self.sh(); (s.rows.len(), s.cols.len()) }; self.anchor = (0, 0); self.sel = (rows - 1, cols - 1); }
+            "chart" | "line" | "pie" => { let kind = match what { "line" => 1, "pie" => 2, _ => 0 }; let mut a = picked; if a.0 == a.1 { let s = self.sh(); let last = (0..s.rows.len()).rev().find(|r| s.rows[*r].iter().any(|v| !v.is_empty())).unwrap_or(0); let right = (0..s.cols.len()).rev().find(|c| s.rows.iter().any(|row| !row[*c].is_empty())).unwrap_or(0); a = ((0, 0), (last, right)); } self.sh().charts.push(charts::Chart { kind, area: a, title: String::new() }); }
             "row" => { let s = self.sh(); let n = s.cols.len(); let at = (r + 1).min(s.rows.len()); s.rows.insert(at, vec![String::new(); n]); self.sel.0 = at; }
             "col" => { let s = self.sh(); let at = (c + 1).min(s.cols.len()); s.cols.insert(at, String::new()); for row in &mut s.rows { row.insert(at.min(row.len()), String::new()); } self.sel.1 = at; }
             "delrow" => { let s = self.sh(); if s.rows.len() > 1 && r < s.rows.len() { s.rows.remove(r); } }
@@ -87,28 +97,54 @@ impl Database {
             "az" | "za" => { let s = self.sh(); let key = |row: &Vec<String>| row.get(c).cloned().unwrap_or_default();
                 s.rows.sort_by(|a, b| { let (x, y) = (key(a), key(b)); let o = match (x.trim().parse::<f64>(), y.trim().parse::<f64>()) { (Ok(p), Ok(q)) => p.total_cmp(&q), _ => x.to_lowercase().cmp(&y.to_lowercase()) };
                     match (x.trim().is_empty(), y.trim().is_empty()) { (true, false) => std::cmp::Ordering::Greater, (false, true) => std::cmp::Ordering::Less, _ => if what == "za" { o.reverse() } else { o } } }); }
-            "sheet" => { let n = self.book.sheets.len() + 1; self.book.sheets.push(Sheet { name: format!("Sheet {n}"), ..Sheet::default() }); self.sheet = n - 1; self.sel = (0, 0); }
+            "sheet" => { let n = self.book.sheets.len() + 1; self.book.sheets.push(Sheet { name: format!("Sheet {n}"), ..Sheet::default() }); self.sheet = n - 1; self.sel = (0, 0); self.anchor = (0, 0); }
             "delsheet" => { if self.book.sheets.len() > 1 { let i = self.sheet.min(self.book.sheets.len() - 1); self.book.sheets.remove(i); self.sheet = i.saturating_sub(1); self.sel = (0, 0); } }
             "import" => fd::pick("db_csv", || rfd::FileDialog::new().set_title("Open a CSV file as a new sheet").add_filter("Tables", &["csv", "tsv", "txt"])),
             "export" => { let s = self.sh().clone(); let mut rows = vec![s.cols.clone()]; rows.extend((0..s.rows.len()).map(|r| (0..s.cols.len()).map(|c| s.shown(r, c)).collect::<Vec<_>>())); while rows.len() > 1 && rows.last().is_some_and(|r| r.iter().all(|c| c.is_empty())) { rows.pop(); }
                 let name = format!("{}.csv", s.name); fd::save_bytes(move || rfd::FileDialog::new().set_title("Export this sheet as CSV").add_filter("CSV", &["csv"]).set_file_name(name), write_csv(&rows).into_bytes()); }
             _ => {}
         }
+        if matches!(what, "delrow" | "delcol" | "delsheet" | "row" | "col" | "az" | "za") { self.anchor = self.sel; }
+    }
+    fn remember(&mut self) { if self.edit.is_none() && self.drag.is_none() && self.book != self.seen { self.undo.push(std::mem::replace(&mut self.seen, self.book.clone())); if self.undo.len() > 100 { self.undo.remove(0); } self.redo.clear(); self.rev += 1; } }
+
+    fn keys(&mut self, ctx: &egui::Context) {
+        if self.edit.is_some() || ctx.memory(|m| m.focused().is_some()) { return; }
+        let picked = self.selection(); let (rows, cols) = { let s = self.sh(); (s.rows.len(), s.cols.len()) };
+        let mut typed = None; let mut events = vec![];
+        ctx.input(|i| for e in &i.events { match e { egui::Event::Text(t) if !i.modifiers.command => typed.get_or_insert_with(String::new).push_str(t), egui::Event::Copy | egui::Event::Cut | egui::Event::Paste(_) => events.push(e.clone()), _ => {} } });
+        for e in events { match e {
+            egui::Event::Copy => { let t = self.sh().copy_text(picked); ctx.copy_text(t); }
+            egui::Event::Cut => { let t = self.sh().copy_text(picked); ctx.copy_text(t); self.sh().clear(picked); }
+            egui::Event::Paste(t) => { let a = self.sh().paste(picked.0, &t); self.anchor = a.0; self.sel = a.1; }
+            _ => {} } }
+        let (m, pressed) = ctx.input(|i| (i.modifiers, [egui::Key::ArrowUp, egui::Key::ArrowDown, egui::Key::ArrowLeft, egui::Key::ArrowRight, egui::Key::Enter, egui::Key::Tab, egui::Key::F2, egui::Key::Delete, egui::Key::Backspace, egui::Key::Home, egui::Key::End].into_iter().filter(|k| i.key_pressed(*k)).collect::<Vec<_>>()));
+        if m.command { ctx.input(|i| { for (key, what) in [(egui::Key::Z, if m.shift { "redo" } else { "undo" }), (egui::Key::Y, "redo"), (egui::Key::D, "filldown"), (egui::Key::R, "fillright"), (egui::Key::A, "selall")] { if i.key_pressed(key) { self.todo.push(what); } } if i.key_pressed(egui::Key::Semicolon) { typed = Some(formula::show(&formula::Val::Num({ let (y, mo, d) = crate::tabs::desk::today(); crate::tabs::desk::days(&format!("{y:04}-{mo:02}-{d:02}")).unwrap_or(0) as f64 }, formula::Unit::Date))); } }); }
+        for key in pressed {
+            use egui::Key::*;
+            let (r, c) = self.sel;
+            let jump = |s: &Sheet, mut r: usize, mut c: usize, dr: i32, dc: i32| { let full = |r: usize, c: usize| !s.cell(r, c).is_empty(); let step = |r: usize, c: usize| { let (a, b) = (r as i32 + dr, c as i32 + dc); (a >= 0 && b >= 0 && (a as usize) < s.rows.len() && (b as usize) < s.cols.len()).then_some((a as usize, b as usize)) }; let start = step(r, c).is_some_and(|(a, b)| full(r, c) && full(a, b)); while let Some((a, b)) = step(r, c) { if start && !full(a, b) { break; } r = a; c = b; if !start && full(a, b) { break; } } (r, c) };
+            let arrow = match key { ArrowUp => Some((-1, 0)), ArrowDown => Some((1, 0)), ArrowLeft => Some((0, -1)), ArrowRight => Some((0, 1)), _ => None };
+            if let Some((dr, dc)) = arrow { let to = if m.command { jump(self.sh(), r, c, dr, dc) } else { ((r as i32 + dr).clamp(0, rows as i32 - 1) as usize, (c as i32 + dc).clamp(0, cols as i32 - 1) as usize) }; self.go(to, m.shift); continue; }
+            match key {
+                Enter => self.commit_and_move(if m.shift { -1 } else { 1 }, 0),
+                Tab => self.commit_and_move(0, if m.shift { -1 } else { 1 }),
+                F2 => self.begin(None, false),
+                Delete | Backspace => self.todo.push("clear"),
+                Home => self.go(if m.command { (0, 0) } else { (r, 0) }, m.shift),
+                End => self.go(if m.command { (rows - 1, cols - 1) } else { (r, cols - 1) }, m.shift),
+                _ => {}
+            }
+        }
+        if let Some(t) = typed.filter(|t| !t.is_empty()) { ctx.input_mut(|i| i.events.retain(|e| !matches!(e, egui::Event::Text(_)))); self.begin(Some(t), false); }
     }
 }
-impl Tab for Database {
-    fn id(&self) -> &'static str { "database" }
-    fn test_scenario(&mut self, _cx: &mut TabCtx) {
-        let row = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
-        self.book.sheets = vec![Sheet { name: "Shop items".into(), cols: row(&["Item", "Kind", "Price", "Stock", "Value", "Unlocks"]), rows: vec![row(&["Silk ribbon", "Gift", "40", "6", "=C1*D1", "Mira, chapter 2"]), row(&["Old photograph", "Key item", "0", "1", "=C2*D2", "Hal's story"]),
-            row(&["Red dress", "Outfit", "220", "1", "=C3*D3", "Gallery 4"]), row(&["Ferry ticket", "Key item", "15", "10", "=C4*D4", "Ending B"]), row(&["Whisky, 12 yr", "Gift", "65", "4", "=C5*D5", "Theo"]), row(&["Rain coat", "Outfit", "90", "2", "=C6*D6", "Gallery 2"]),
-            row(&["Total", "", "", "=SUM(D1:D6)", "=SUM(E1:E6)", ""])] }];
-    }
-    fn title(&self) -> &'static str { "DATABASE" }
-    fn ui(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
+impl Database {
+    fn view(&mut self, ui: &mut egui::Ui) {
         if let Some(p) = fd::take("db_csv") { self.add_csv(&p); }
         if self.book.sheets.is_empty() { self.book.sheets.push(Sheet::default()); } self.sheet = self.sheet.min(self.book.sheets.len() - 1); self.sh().fix();
         let (nr, nc) = { let s = self.sh(); (s.rows.len(), s.cols.len()) }; self.sel = (self.sel.0.min(nr.saturating_sub(1)), self.sel.1.min(nc - 1)); let (r, c) = self.sel;
+        self.anchor = (self.anchor.0.min(nr.saturating_sub(1)), self.anchor.1.min(nc - 1));
         let multi = self.book.sheets.len() > 1; let mut pick_sheet = None; let mut new_sheet = false; let mut del_sheet = false;
         theme::top_bar(ui, "database", |ui| {
             for i in 0..self.book.sheets.len() { let on = i == self.sheet;
@@ -123,72 +159,157 @@ impl Tab for Database {
             if theme::primary_button(ui, "export", "Export CSV", "This sheet as a CSV file, with formulas turned into their results").clicked() { self.todo.push("export"); }
             if theme::quiet_button(ui, "Import CSV…", "Adds a CSV file as a new sheet. Dropping a .csv on the window works too").clicked() { self.todo.push("import"); }
             theme::more_menu(ui, "More", |ui| {
+                for (what, label) in [("undo", "Undo   Ctrl+Z"), ("redo", "Redo   Ctrl+Y"), ("filldown", "Fill down   Ctrl+D"), ("fillright", "Fill right   Ctrl+R")] { if ui.button(label).clicked() { self.todo.push(what); ui.close(); } }
+                ui.separator();
                 let mut item = |ui: &mut egui::Ui, on: bool, t: &str, id: &'static str| { if ui.add_enabled(on, egui::Button::new(t)).clicked() { self.todo.push(id); ui.close(); } };
                 item(ui, true, "Add a row under the selected one", "row"); item(ui, true, "Add a column right of the selected one", "col");
                 item(ui, nr > 1, "Delete the selected row", "delrow"); item(ui, nc > 1, "Delete the selected column", "delcol");
                 ui.separator(); item(ui, true, "New sheet", "sheet"); item(ui, multi, "Delete this sheet", "delsheet");
             });
         });
-        if let Some(i) = pick_sheet { if i != self.sheet { self.sheet = i; self.sel = (0, 0); } } if new_sheet { self.todo.push("sheet"); } if del_sheet { self.todo.push("delsheet"); }
-        egui::Panel::top("db_formula").frame(egui::Frame::new().fill(theme::INK0).inner_margin(egui::Margin { left: 10, right: 10, top: 6, bottom: 4 })).show(ui, |ui| { ui.horizontal(|ui| {
-            egui::Frame::new().fill(theme::INK2).corner_radius(5.0).inner_margin(egui::Margin::symmetric(8, 4)).show(ui, |ui| { ui.label(egui::RichText::new(format!("{}{}", col_name(c), r + 1)).monospace().color(theme::BONE)); });
-            let focus = std::mem::take(&mut self.focus); let filter = &mut self.filter; let todo = &mut self.todo; let sel = &mut self.sel; let next_focus = &mut self.focus;
-            let s = &mut self.book.sheets[self.sheet];
-            let (Some(last_row), Some(last_col)) = (s.rows.len().checked_sub(1), s.cols.len().checked_sub(1)) else { return };
-            let (r, c, nr) = (r.min(last_row), c.min(last_col), last_row + 1);
-            ui.add(egui::TextEdit::singleline(&mut s.cols[c]).hint_text(format!("Column {} name", col_name(c))).desired_width(130.0)).on_hover_text("Name of the selected column (the header)");
-            ui.label(egui::RichText::new("fx").italics().color(theme::BONE3));
+        if let Some(i) = pick_sheet { if i != self.sheet { self.commit(); self.sheet = i; self.sel = (0, 0); self.anchor = (0, 0); } } if new_sheet { self.todo.push("sheet"); } if del_sheet { self.todo.push("delsheet"); }
+        let editing = self.edit.is_some();
+        if editing {
+            let (esc, enter, back, tab, untab) = ui.ctx().input_mut(|i| (i.consume_key(egui::Modifiers::NONE, egui::Key::Escape), i.consume_key(egui::Modifiers::NONE, egui::Key::Enter), i.consume_key(egui::Modifiers::SHIFT, egui::Key::Enter), i.consume_key(egui::Modifiers::NONE, egui::Key::Tab), i.consume_key(egui::Modifiers::SHIFT, egui::Key::Tab)));
+            let ctx = ui.ctx().clone(); let drop_focus = || { if let Some(f) = ctx.memory(|m| m.focused()) { ctx.memory_mut(|m| m.surrender_focus(f)); } };
+            if esc { self.edit = None; drop_focus(); } else if enter || back { self.commit_and_move(if back { -1 } else { 1 }, 0); drop_focus(); } else if tab || untab { self.commit_and_move(0, if untab { -1 } else { 1 }); drop_focus(); }
+        } else { let ctx = ui.ctx().clone(); self.keys(&ctx); }
+        for t in std::mem::take(&mut self.todo) { self.run(t); }
+        self.sheet = self.sheet.min(self.book.sheets.len() - 1); self.sh().fix();
+        let (nr, nc) = { let s = self.sh(); (s.rows.len(), s.cols.len()) };
+        self.sel = (self.sel.0.min(nr - 1), self.sel.1.min(nc - 1)); self.anchor = (self.anchor.0.min(nr - 1), self.anchor.1.min(nc - 1)); let (r, c) = self.sel;
+        let bar_rect = egui::Panel::top("db_formula").frame(egui::Frame::new().fill(theme::INK0).inner_margin(egui::Margin { left: 10, right: 10, top: 6, bottom: 4 })).show(ui, |ui| { ui.horizontal(|ui| {
+            let picked = self.selection(); let label = if picked.0 == picked.1 { formula::name_of(r, c) } else { format!("{}:{}", formula::name_of(picked.0.0, picked.0.1), formula::name_of(picked.1.0, picked.1.1)) };
+            egui::Frame::new().fill(theme::INK2).corner_radius(5.0).inner_margin(egui::Margin::symmetric(8, 4)).show(ui, |ui| { ui.label(egui::RichText::new(label).monospace().color(theme::BONE)); });
+            let i = self.sheet;
+            ui.add(egui::TextEdit::singleline(&mut self.book.sheets[i].cols[c]).hint_text(format!("Column {} name", col_name(c))).desired_width(120.0)).on_hover_text("Name of the selected column (the header)");
+            ui.menu_button("fx", |ui| { ui.set_min_width(260.0); egui::ScrollArea::vertical().max_height(300.0).show(ui, |ui| { for (name, example) in formula::FUNCTIONS { if ui.button(format!("{name}    {example}")).clicked() { self.begin(Some(format!("={name}(")), true); ui.close(); } } }); }).response.on_hover_text("Functions");
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.add(egui::TextEdit::singleline(filter).hint_text("Filter rows").desired_width(140.0)).on_hover_text("Shows only the rows that contain this text");
-                ui.menu_button("Sort ▾", |ui| { if ui.button(format!("Sort by {} A→Z, 1→9", col_name(c))).clicked() { todo.push("az"); ui.close(); } if ui.button(format!("Sort by {} Z→A, 9→1", col_name(c))).clicked() { todo.push("za"); ui.close(); } }).response.on_hover_text("Sort the rows by the selected column");
-                let cell = &mut s.rows[r][c]; let e = ui.add(egui::TextEdit::singleline(cell).hint_text("Value, or a formula such as =SUM(A1:A9) or =B2*1.2").desired_width(ui.available_width()).font(egui::FontId::monospace(13.0)));
-                if focus { e.request_focus(); }
-                if e.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) { if r + 1 >= nr { todo.push("row"); } else { sel.0 = r + 1; } *next_focus = true; }
+                ui.add(egui::TextEdit::singleline(&mut self.filter).hint_text("Filter rows").desired_width(110.0)).on_hover_text("Shows only the rows that contain this text");
+                ui.menu_button("Sort ▾", |ui| { if ui.button(format!("Sort by {} A→Z, 1→9", col_name(c))).clicked() { self.todo.push("az"); ui.close(); } if ui.button(format!("Sort by {} Z→A, 9→1", col_name(c))).clicked() { self.todo.push("za"); ui.close(); } }).response.on_hover_text("Sort the rows by the selected column");
+                ui.menu_button("Chart ▾", |ui| { for (what, label) in [("chart", "Bar chart"), ("line", "Line chart"), ("pie", "Pie chart")] { if ui.button(label).clicked() { self.todo.push(what); ui.close(); } } }).response.on_hover_text("Chart the selected cells: names in the first column, headings in the first row");
+                if picked.0 != picked.1 { let s = &self.book.sheets[i]; let book = formula::Book::new(&s.rows); let numbers: Vec<(f64, formula::Unit)> = (picked.0.0..=picked.1.0).flat_map(|r| (picked.0.1..=picked.1.1).map(move |c| (r, c))).filter_map(|(r, c)| match book.value(r, c) { Ok(formula::Val::Num(n, u)) => Some((n, u)), _ => None }).collect();
+                    if !numbers.is_empty() && numbers.iter().all(|x| x.1 == numbers[0].1) && numbers[0].1 != formula::Unit::Date { let sum: f64 = numbers.iter().map(|x| x.0).sum(); ui.label(egui::RichText::new(format!("Sum {}  ·  Average {}  ·  {}", formula::show(&formula::Val::Num(sum, numbers[0].1)), formula::show(&formula::Val::Num(sum / numbers.len() as f64, numbers[0].1)), numbers.len())).small().color(theme::BONE2)); } }
+                let id = egui::Id::new("db_bar");
+                let mut text = match &self.edit { Some(e) => e.text.clone(), None => self.book.sheets[i].cell(r, c).to_string() };
+                let out = ui.add(egui::TextEdit::singleline(&mut text).id(id).lock_focus(true).hint_text("Value, or a formula such as =SUM(A1:A9) or =B2*1.2").desired_width(ui.available_width().max(120.0)).font(egui::FontId::monospace(13.0)));
+                if (out.gained_focus() || out.changed()) && self.edit.is_none() { self.begin(Some(text.clone()), true); if let Some(e) = &mut self.edit { e.caret_to_end = false; } }
+                if let Some(e) = &mut self.edit { if out.has_focus() { e.bar = true; } if out.changed() { e.text = text; e.point = None; } }
             });
-        }); });
-        egui::CentralPanel::default().frame(egui::Frame::new().fill(theme::INK0).inner_margin(egui::Margin::same(6))).show(ui, |ui| {
-            if ui.ctx().memory(|m| m.focused().is_none()) { let (dx, dy) = ui.input(|i| (i.key_pressed(egui::Key::ArrowRight) as i32 - i.key_pressed(egui::Key::ArrowLeft) as i32, i.key_pressed(egui::Key::ArrowDown) as i32 - i.key_pressed(egui::Key::ArrowUp) as i32));
-                self.sel = ((r as i32 + dy).clamp(0, nr as i32 - 1) as usize, (c as i32 + dx).clamp(0, nc as i32 - 1) as usize); if ui.input(|i| i.key_pressed(egui::Key::Enter) || i.key_pressed(egui::Key::F2)) { self.focus = true; } }
-            let s = self.sh().clone(); let f = self.filter.trim().to_lowercase();
-            let rows: Vec<usize> = (0..nr).filter(|r| f.is_empty() || (0..nc).any(|c| s.shown(*r, c).to_lowercase().contains(&f))).collect();
-            let (cw, ch, nw) = (126.0, 24.0, 46.0); ui.spacing_mut().item_spacing = vec2(1.0, 1.0); let font = egui::FontId::proportional(13.0); let mut pick = None; let todo = &mut self.todo; let sel = self.sel;
+        }).response.rect }).inner;
+        let shown_charts = !self.book.sheets[self.sheet].charts.is_empty();
+        let mut chart_rect = egui::Rect::NOTHING;
+        if shown_charts {
+            let i = self.sheet;
+            chart_rect = egui::Panel::bottom("db_charts").default_size(250.0).size_range(140.0..=520.0).resizable(true).frame(theme::card()).show(ui, |ui| { let sheet = &mut self.book.sheets[i]; charts::show(ui, sheet); ui.min_rect() }).response.rect;
+        }
+        let grid_rect = egui::CentralPanel::default().frame(egui::Frame::new().fill(theme::INK0).inner_margin(egui::Margin::same(6))).show(ui, |ui| {
+            let s = self.sh().clone(); let book = formula::Book::new(&s.rows); let f = self.filter.trim().to_lowercase();
+            let rows: Vec<usize> = (0..nr).filter(|r| f.is_empty() || (0..nc).any(|c| book.shown(*r, c).to_lowercase().contains(&f))).collect();
+            let (cw, ch, nw) = (126.0, 24.0, 46.0); ui.spacing_mut().item_spacing = vec2(1.0, 1.0); let font = egui::FontId::proportional(13.0);
+            let (pressed, down, shift, pointer) = ui.input(|i| (i.pointer.primary_pressed(), i.pointer.primary_down(), i.modifiers.shift, i.pointer.interact_pos()));
+            let selection = self.selection(); let sel = self.sel;
+            let mut cells: Vec<((usize, usize), egui::Rect)> = vec![]; let mut press = None; let mut twice = None; let mut menu_at = None;
+            let todo = &mut self.todo;
             let row_menu = |ui: &mut egui::Ui, todo: &mut Vec<&'static str>| { if ui.button("Insert row below").clicked() { todo.push("row"); ui.close(); } if ui.add_enabled(nr > 1, egui::Button::new("Delete row")).clicked() { todo.push("delrow"); ui.close(); } };
             let col_menu = |ui: &mut egui::Ui, todo: &mut Vec<&'static str>| { if ui.button("Sort A→Z, 1→9").clicked() { todo.push("az"); ui.close(); } if ui.button("Sort Z→A, 9→1").clicked() { todo.push("za"); ui.close(); } ui.separator();
                 if ui.button("Insert column right").clicked() { todo.push("col"); ui.close(); } if ui.add_enabled(nc > 1, egui::Button::new("Delete column")).clicked() { todo.push("delcol"); ui.close(); } };
-            egui::ScrollArea::both().auto_shrink([false, false]).show_rows(ui, ch, rows.len() + 2, |ui, range| {
+            let mut head_pick: Option<Area> = None; let mut add: Option<(&'static str, (usize, usize))> = None;
+            let last_view = egui::Id::new("db_rows_in_view"); let mut area_scroll = egui::ScrollArea::both().auto_shrink([false, false]).id_salt(("db_grid", self.sheet)).scroll_source(egui::scroll_area::ScrollSource { drag: egui::scroll_area::DragScroll::Never, ..Default::default() });
+            if std::mem::take(&mut self.reveal) && let Some(at) = rows.iter().position(|x| *x == sel.0) && let Some((from, to)) = ui.data(|d| d.get_temp::<(usize, usize)>(last_view)) && (at + 1 <= from || at + 3 >= to) {
+                let page = to.saturating_sub(from); let first = if at + 1 <= from { at } else { (at + 4).saturating_sub(page) };
+                area_scroll = area_scroll.vertical_scroll_offset(first as f32 * (ch + 1.0));
+            }
+            area_scroll.show_rows(ui, ch, rows.len() + 2, |ui, range| {
+                ui.data_mut(|d| d.insert_temp(last_view, (range.start, range.end)));
                 for i in range { ui.horizontal(|ui| {
                     let (nrect, nresp) = ui.allocate_exact_size(vec2(nw, ch), egui::Sense::click());
-                    if i == 0 { for c in 0..nc { let (rect, resp) = ui.allocate_exact_size(vec2(cw, ch), egui::Sense::click()); ui.painter().rect_filled(rect, 0.0, theme::INK2);
-                        ui.painter().with_clip_rect(rect).text(rect.left_center() + vec2(6.0, 0.0), egui::Align2::LEFT_CENTER, if s.cols[c].is_empty() { col_name(c) } else { format!("{}  {}", col_name(c), s.cols[c]) }, egui::FontId::new(12.5, theme::semibold()), if c == sel.1 { theme::EMBER_HI } else { theme::BONE2 });
-                        if resp.clicked() || resp.secondary_clicked() { pick = Some((sel.0, c, false)); } resp.context_menu(|ui| col_menu(ui, todo)); }
+                    if i == 0 { for c in 0..nc { let (rect, resp) = ui.allocate_exact_size(vec2(cw, ch), egui::Sense::click()); let on = c >= selection.0.1 && c <= selection.1.1; ui.painter().rect_filled(rect, 0.0, theme::INK2);
+                        ui.painter().with_clip_rect(rect.intersect(ui.clip_rect())).text(rect.left_center() + vec2(6.0, 0.0), egui::Align2::LEFT_CENTER, if s.cols[c].is_empty() { col_name(c) } else { format!("{}  {}", col_name(c), s.cols[c]) }, egui::FontId::new(12.5, theme::semibold()), if on { theme::EMBER_HI } else { theme::BONE2 });
+                        if resp.clicked() { head_pick = Some(((0, if shift { sel.1 } else { c }), (nr - 1, c))); } if resp.secondary_clicked() { head_pick = Some(((sel.0, c), (sel.0, c))); } resp.context_menu(|ui| col_menu(ui, todo)); }
                         let (rect, resp) = ui.allocate_exact_size(vec2(ch + 6.0, ch), egui::Sense::click()); ui.painter().rect_filled(rect, 0.0, if resp.hovered() { theme::INK3 } else { theme::INK1 }); ui.painter().text(rect.center(), egui::Align2::CENTER_CENTER, "+", egui::FontId::proportional(15.0), theme::BONE2);
-                        if resp.on_hover_text("Add a column at the end").clicked() { pick = Some((sel.0, nc - 1, false)); todo.push("col"); }
+                        if resp.on_hover_text("Add a column at the end").clicked() { add = Some(("col", (sel.0, nc - 1))); }
                         return; }
                     if i == rows.len() + 1 { let w = nc as f32 * (cw + 1.0) - 1.0; let (rect, resp) = ui.allocate_exact_size(vec2(w, ch), egui::Sense::click()); if resp.hovered() { ui.painter().rect_filled(rect, 0.0, theme::INK1); }
                         ui.painter().text(rect.left_center() + vec2(6.0, 0.0), egui::Align2::LEFT_CENTER, "+  New row", egui::FontId::proportional(13.0), if resp.hovered() { theme::BONE } else { theme::BONE3 });
-                        if resp.clicked() { pick = Some((nr - 1, sel.1, false)); todo.push("row"); } return; }
-                    let r = rows[i - 1]; ui.painter().text(nrect.right_center() - vec2(8.0, 0.0), egui::Align2::RIGHT_CENTER, r + 1, egui::FontId::proportional(11.5), if r == sel.0 { theme::EMBER_HI } else { theme::BONE3 });
-                    if nresp.clicked() || nresp.secondary_clicked() { pick = Some((r, sel.1, false)); } nresp.context_menu(|ui| row_menu(ui, todo));
+                        if resp.clicked() { add = Some(("row", (nr - 1, sel.1))); } return; }
+                    let r = rows[i - 1]; ui.painter().text(nrect.right_center() - vec2(8.0, 0.0), egui::Align2::RIGHT_CENTER, r + 1, egui::FontId::proportional(11.5), if r >= selection.0.0 && r <= selection.1.0 { theme::EMBER_HI } else { theme::BONE3 });
+                    if nresp.clicked() { head_pick = Some(((if shift { sel.0 } else { r }, 0), (r, nc - 1))); } if nresp.secondary_clicked() { head_pick = Some(((r, sel.1), (r, sel.1))); } nresp.context_menu(|ui| row_menu(ui, todo));
                     for c in 0..nc {
-                        let (rect, resp) = ui.allocate_exact_size(vec2(cw, ch), egui::Sense::click()); let on = (r, c) == sel; let text = s.shown(r, c);
-                        ui.painter().rect_filled(rect, 0.0, if on { theme::CARD_SEL } else if resp.hovered() { theme::CARD_HOVER } else { theme::INK1 });
-                        let number = text.parse::<f64>().is_ok(); let col = if text.starts_with('#') && s.cell(r, c).starts_with('=') { theme::EMBER_HI } else { theme::BONE };
-                        let p = ui.painter().with_clip_rect(rect.shrink2(vec2(4.0, 0.0))); if number { p.text(rect.right_center() - vec2(6.0, 0.0), egui::Align2::RIGHT_CENTER, text, font.clone(), col); } else { p.text(rect.left_center() + vec2(6.0, 0.0), egui::Align2::LEFT_CENTER, text, font.clone(), col); }
-                        if on { ui.painter().rect_stroke(rect, 0.0, egui::Stroke::new(1.5, theme::EMBER_HI), egui::StrokeKind::Inside); }
-                        if resp.clicked() || resp.double_clicked() { pick = Some((r, c, true)); } if resp.secondary_clicked() { pick = Some((r, c, false)); }
-                        resp.context_menu(|ui| { row_menu(ui, todo); ui.separator(); col_menu(ui, todo); });
+                        let (rect, resp) = ui.allocate_exact_size(vec2(cw, ch), egui::Sense::click()); cells.push(((r, c), rect));
+                        if !ui.is_rect_visible(rect) { continue; }
+                        let text = book.shown(r, c);
+                        ui.painter().rect_filled(rect, 0.0, if inside(selection, r, c) { theme::CARD_SEL } else if resp.hovered() { theme::CARD_HOVER } else { theme::INK1 });
+                        let number = matches!(book.value(r, c), Ok(formula::Val::Num(..))); let col = if text.starts_with('#') && s.cell(r, c).starts_with('=') { theme::EMBER_HI } else { theme::BONE };
+                        let p = ui.painter().with_clip_rect(rect.shrink2(vec2(4.0, 0.0)).intersect(ui.clip_rect())); if number { p.text(rect.right_center() - vec2(6.0, 0.0), egui::Align2::RIGHT_CENTER, text, font.clone(), col); } else { p.text(rect.left_center() + vec2(6.0, 0.0), egui::Align2::LEFT_CENTER, text, font.clone(), col); }
+                        if (r, c) == sel { ui.painter().rect_stroke(rect, 0.0, egui::Stroke::new(1.5, theme::EMBER_HI), egui::StrokeKind::Inside); }
+                        if pressed && resp.is_pointer_button_down_on() { press = Some((r, c)); }
+                        if resp.double_clicked() { twice = Some((r, c)); } if resp.secondary_clicked() { menu_at = Some((r, c)); }
+                        resp.context_menu(|ui| { for (what, label) in [("clear", "Clear"), ("filldown", "Fill down"), ("fillright", "Fill right"), ("chart", "Chart these cells")] { if ui.button(label).clicked() { todo.push(what); ui.close(); } } ui.separator(); row_menu(ui, todo); ui.separator(); col_menu(ui, todo); });
                     }
                 }); }
             });
-            if let Some((r, c, edit)) = pick { self.sel = (r, c); self.focus = edit; }
-        });
+            #[cfg(test)] ui.data_mut(|d| d.insert_temp(egui::Id::new("db_cells_for_tests"), cells.clone()));
+            if let Some((a, b)) = head_pick { self.commit(); self.anchor = a; self.sel = b; }
+            if let Some((what, at)) = add { self.commit(); self.sel = at; self.anchor = at; self.todo.push(what); }
+            if let Some(at) = menu_at && !inside(selection, at.0, at.1) { self.commit(); self.go(at, false); self.reveal = false; }
+            let clip = ui.clip_rect();
+            let hover = pointer.and_then(|q| cells.iter().find(|x| x.1.contains(q) && clip.contains(q)).map(|x| x.0));
+            let outline = |cells: &[((usize, usize), egui::Rect)], a: Area| cells.iter().filter(|x| inside(a, x.0.0, x.0.1)).map(|x| x.1).reduce(|a, b| a.union(b));
+            let selected_rect = outline(&cells, self.selection());
+            let knob = selected_rect.filter(|_| self.edit.is_none()).map(|r| egui::Rect::from_center_size(r.right_bottom() - vec2(1.0, 1.0), vec2(8.0, 8.0)));
+            let on_knob = knob.zip(pointer).is_some_and(|(k, q)| k.expand(3.0).contains(q) && clip.contains(q));
+            if on_knob || matches!(self.drag, Some(Drag::Fill(_))) { ui.ctx().set_cursor_icon(egui::CursorIcon::Crosshair); }
+            if pressed && on_knob { self.drag = Some(Drag::Fill(self.selection())); }
+            else if let Some(at) = press {
+                let pointing = self.edit.as_ref().is_some_and(|e| e.cell != at && (e.point.is_some() || formula::wants_reference(&e.text)));
+                if pointing { if let Some(e) = &mut self.edit { let from = e.point.map_or(e.text.len(), |_| e.text.rfind(['=', '+', '-', '*', '/', '^', '&', '(', ',', ';', '<', '>']).map_or(e.text.len(), |k| k + 1)); e.text.truncate(from); e.text.push_str(&formula::name_of(at.0, at.1)); e.point = Some(at); e.caret_to_end = true; } self.drag = Some(Drag::Point(at)); }
+                else if self.edit.as_ref().is_none_or(|e| e.cell != at) { self.commit(); if let Some(f) = ui.ctx().memory(|m| m.focused()) { ui.ctx().memory_mut(|m| m.surrender_focus(f)); } if shift { self.sel = at; } else { self.sel = at; self.anchor = at; } self.drag = Some(Drag::Select); }
+            }
+            if let Some(at) = hover && down { match self.drag {
+                Some(Drag::Select) => self.sel = at,
+                Some(Drag::Point(from)) if at != from => if let Some(e) = &mut self.edit { let cut = e.text.rfind(['=', '+', '-', '*', '/', '^', '&', '(', ',', ';', '<', '>']).map_or(e.text.len(), |k| k + 1); e.text.truncate(cut); let a = area(from, at); e.text.push_str(&format!("{}:{}", formula::name_of(a.0.0, a.0.1), formula::name_of(a.1.0, a.1.1))); e.caret_to_end = true; },
+                _ => {}
+            } }
+            if let Some(Drag::Fill(from)) = self.drag && let Some(at) = hover && let Some(rect) = outline(&cells, (from.0, (at.0.max(from.1.0), at.1.max(from.1.1)))) { ui.painter().with_clip_rect(clip).rect_stroke(rect, 0.0, egui::Stroke::new(1.5, theme::GOLD), egui::StrokeKind::Inside); }
+            if !down { if let Some(Drag::Fill(from)) = self.drag && let Some(at) = hover { let done = self.sh().fill(from, at); self.anchor = done.0; self.sel = done.1; } self.drag = None; }
+            if let Some(at) = twice && self.edit.is_none() { self.sel = at; self.begin(None, false); }
+            let painter = ui.painter().with_clip_rect(clip);
+            let source = match &self.edit { Some(e) => e.text.clone(), None => self.book.sheets[self.sheet].cell(self.sel.0, self.sel.1).to_string() };
+            for (k, a) in formula::references(&source).into_iter().enumerate().take(24) {
+                let colour = [theme::TEAL, theme::GOLD, egui::Color32::from_rgb(168, 120, 220), theme::MOSS, egui::Color32::from_rgb(92, 160, 232), egui::Color32::from_rgb(214, 96, 150)][k % 6];
+                if let Some(rect) = outline(&cells, a) { painter.rect_filled(rect, 0.0, colour.gamma_multiply(0.12)); painter.rect_stroke(rect, 0.0, egui::Stroke::new(1.5, colour), egui::StrokeKind::Inside); }
+            }
+            if let Some(rect) = selected_rect && self.selection().0 != self.selection().1 { painter.rect_stroke(rect, 0.0, egui::Stroke::new(1.0, theme::EMBER_HI), egui::StrokeKind::Inside); }
+            if let Some(k) = knob { painter.rect_filled(k, 1.0, theme::EMBER_HI); }
+            if let Some(e) = &mut self.edit && !e.bar && let Some((_, rect)) = cells.iter().find(|x| x.0 == e.cell) {
+                let id = egui::Id::new("db_cell_edit");
+                if !ui.memory(|m| m.has_focus(id)) { ui.memory_mut(|m| m.request_focus(id)); }
+                if std::mem::take(&mut e.caret_to_end) { let mut state = egui::text_edit::TextEditState::load(ui.ctx(), id).unwrap_or_default(); let end = egui::text::CCursor::new(egui::text::CharIndex(e.text.chars().count())); state.cursor.set_char_range(Some(egui::text::CCursorRange::one(end))); state.store(ui.ctx(), id); }
+                let wide = rect.width().max(ui.painter().layout_no_wrap(e.text.clone(), egui::FontId::monospace(13.0), theme::BONE).size().x + 18.0);
+                if ui.put(egui::Rect::from_min_size(rect.min, vec2(wide, rect.height())), egui::TextEdit::singleline(&mut e.text).id(id).lock_focus(true).font(egui::FontId::monospace(13.0)).background_color(theme::INK0).margin(egui::Margin::symmetric(6, 3))).changed() { e.point = None; }
+            }
+            ui.max_rect()
+        }).inner;
+        if self.edit.is_some() && ui.input(|i| i.pointer.primary_pressed() && i.pointer.interact_pos().is_some_and(|q| !grid_rect.contains(q) && !bar_rect.expand(8.0).contains(q) && !chart_rect.contains(q))) && !egui::Popup::is_any_open(ui.ctx()) { self.commit(); }
         for t in std::mem::take(&mut self.todo) { self.run(t); }
-        if self.book != self.seen { self.rev += 1; self.seen = self.book.clone(); }
+        self.remember();
     }
-    fn help(&self) -> &'static str { "Sheets are the tabs in the top bar (+ adds one; right-click a tab to rename or delete it)\nClick a cell and type in the formula bar (fx); Enter goes to the next row. Right-click a cell, row number or column header for insert, delete and sort\nArrow keys move between cells when no text field is active; Enter or F2 starts typing\nFormulas start with = and use cell names: =A1+B2*2, =SUM(A1:A9), =AVG(B1:B5), also MIN, MAX, COUNT\nSort (formula bar) orders the rows by the selected column; Filter hides rows that do not contain the text\nExport CSV (top right) writes the current sheet; Import CSV adds a sheet (dropping a .csv works too)" }
+}
+impl Tab for Database {
+    fn id(&self) -> &'static str { "database" }
+    fn test_scenario(&mut self, _cx: &mut TabCtx) {
+        let row = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        self.book.sheets = vec![Sheet { name: "Shop items".into(), cols: row(&["Item", "Kind", "Price", "Stock", "Value", "Unlocks"]), rows: vec![row(&["Silk ribbon", "Gift", "40", "6", "=C1*D1", "Mira, chapter 2"]), row(&["Old photograph", "Key item", "0", "1", "=C2*D2", "Hal's story"]),
+            row(&["Red dress", "Outfit", "220", "1", "=C3*D3", "Gallery 4"]), row(&["Ferry ticket", "Key item", "15", "10", "=C4*D4", "Ending B"]), row(&["Whisky, 12 yr", "Gift", "65", "4", "=C5*D5", "Theo"]), row(&["Rain coat", "Outfit", "90", "2", "=C6*D6", "Gallery 2"]),
+            row(&["Total", "", "", "=SUM(D1:D6)", "=SUM(E1:E6)", ""])], charts: vec![] }];
+    }
+    fn title(&self) -> &'static str { "DATABASE" }
+    fn ui(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) { self.view(ui); }
+    fn help(&self) -> &'static str { "Click a cell and type: Enter moves down, Tab moves right, Esc cancels, F2 edits what is there. Shift+arrows or dragging selects a range; Ctrl+C / X / V copy and paste tables, also to and from other spreadsheets\nWhile typing a formula (=...), click or drag over cells to write them in. The cells a formula uses are outlined in colour\nDrag the small square at the corner of the selection to carry numbers, dates, names, \"Level 1\" or formulas on. Ctrl+D fills down, Ctrl+R right, $A$1 keeps a reference still\nMoney ($ € £ ¥), percentages and dates are recognised and keep their unit; adding two currencies shows #UNIT\nFunctions: SUM AVERAGE MIN MAX COUNT COUNTA MEDIAN IF AND OR NOT ROUND ABS INT SQRT MOD POWER SUMIF COUNTIF AVERAGEIF VLOOKUP CONCAT LEN UPPER LOWER TRIM LEFT RIGHT TODAY\nChart: select the cells (names in the first column, headings in the first row) and press Chart\nCtrl+Z / Y undo and redo; Ctrl+; types today's date; Ctrl+arrows jump to the end of a block" }
     fn open_path(&mut self, p: &std::path::Path, _cx: &mut TabCtx) -> bool { if p.extension().and_then(|e| e.to_str()).is_some_and(|e| matches!(e.to_ascii_lowercase().as_str(), "csv" | "tsv")) { self.add_csv(p) } else { false } }
     fn save_entries(&self, _cx: &mut TabCtx) -> Vec<(String, Vec<u8>)> { if self.book == Book::default() { vec![] } else { vec![("book.json".to_string(), serde_json::to_vec(&self.book).unwrap_or_default())] } }
-    fn load_entries(&mut self, e: &HashMap<String, Vec<u8>>, _cx: &mut TabCtx) { self.book = e.get("book.json").and_then(|b| crate::project::parse(b)).unwrap_or_default(); self.seen = self.book.clone(); self.rev += 1; self.sheet = 0; self.sel = (0, 0); }
+    fn load_entries(&mut self, e: &HashMap<String, Vec<u8>>, _cx: &mut TabCtx) { self.book = e.get("book.json").and_then(|b| crate::project::parse(b)).unwrap_or_default(); self.seen = self.book.clone(); self.undo.clear(); self.redo.clear(); self.edit = None; self.rev += 1; self.sheet = 0; self.sel = (0, 0); }
     fn reset(&mut self, _cx: &mut TabCtx) -> bool { let rev = self.rev + 1; *self = Database { rev, ..Database::fresh() }; true }
     fn revision(&self) -> Option<u64> { Some(self.rev) }
     fn commands(&self) -> Vec<(String, String)> { [("Add a row", "row"), ("Add a column", "col"), ("Import a CSV file", "import"), ("Export this sheet as CSV", "export"), ("New sheet", "sheet")].iter().map(|(l, i)| (l.to_string(), i.to_string())).collect() }
@@ -207,4 +328,38 @@ mod tests {
         let mut d = Database::fresh(); d.book.sheets[0] = sheet_from_csv("t", "n\n10\n9\n\nb\n100\n"); d.sel = (0, 0); d.run("az"); assert_eq!(d.book.sheets[0].rows.iter().map(|r| r[0].as_str()).collect::<Vec<_>>(), vec!["9", "10", "100", "b", ""]);
         d.run("col"); d.run("row"); assert_eq!((d.book.sheets[0].cols.len(), d.book.sheets[0].rows.len(), d.sel), (2, 6, (1, 1))); d.run("delcol"); d.run("delrow"); assert_eq!((d.book.sheets[0].cols.len(), d.book.sheets[0].rows.len()), (1, 5));
     }
+    #[test] fn typing_filling_pasting_and_undo() {
+        let mut d = Database::fresh(); d.begin(Some("1".into()), false); d.commit_and_move(1, 0); assert_eq!(d.sel, (1, 0)); d.remember(); d.begin(Some("2".into()), false); d.commit_and_move(1, 0); d.remember();
+        d.sh().fill(((0, 0), (1, 0)), (4, 0)); d.remember(); assert_eq!((0..5).map(|r| d.book.sheets[0].shown(r, 0)).collect::<Vec<_>>(), ["1", "2", "3", "4", "5"]);
+        let text = d.sh().copy_text(((0, 0), (1, 0))); assert_eq!(text, "1\n2"); let pasted = d.sh().paste((29, 5), "a\tb\r\nc\td\n"); assert_eq!(pasted, ((29, 5), (30, 6))); assert_eq!((d.book.sheets[0].rows.len(), d.book.sheets[0].cols.len()), (31, 7)); d.remember();
+        d.run("undo"); assert_eq!(d.book.sheets[0].rows.len(), 30); d.run("redo"); assert_eq!(d.book.sheets[0].cell(30, 6), "d");
+        d.sel = (29, 0); d.anchor = d.sel; d.sh().grow(30, 7); let rows = d.sh().rows.len(); d.sel = (rows - 1, 0); d.begin(Some("last".into()), false); d.commit_and_move(1, 0); assert_eq!((d.sh().rows.len(), d.sel.0), (rows + 1, rows), "Enter on the last row adds one");
+        d.anchor = (0, 0); d.sel = (4, 0); d.run("chart"); assert_eq!(d.book.sheets[0].charts[0].area, ((0, 0), (4, 0)));
+    }
+
+    mod by_hand {
+        use super::*;
+        use egui_kittest::Harness;
+        type H = Harness<'static, Database>;
+        fn at(h: &H, r: usize, c: usize) -> egui::Pos2 { let cells: Vec<((usize, usize), egui::Rect)> = h.ctx.data(|d| d.get_temp(egui::Id::new("db_cells_for_tests"))).unwrap(); cells.iter().find(|x| x.0 == (r, c)).unwrap().1.center() }
+        fn press(h: &mut H, p: egui::Pos2, down: bool) { h.event(egui::Event::PointerMoved(p)); h.event(egui::Event::PointerButton { pos: p, button: egui::PointerButton::Primary, pressed: down, modifiers: Default::default() }); h.run_steps(2); }
+        fn click(h: &mut H, r: usize, c: usize) { let p = at(h, r, c); press(h, p, true); press(h, p, false); h.run_steps(2); }
+        fn typed(h: &mut H, t: &str) { h.event(egui::Event::Text(t.to_string())); h.run_steps(3); }
+        fn key(h: &mut H, k: egui::Key) { h.key_press(k); h.run_steps(3); }
+        fn cell(h: &H, r: usize, c: usize) -> String { h.state().book.sheets[0].cell(r, c).to_string() }
+        #[test] fn type_point_drag_a_range_fill_and_undo() {
+            let mut h: H = Harness::builder().with_size(egui::vec2(1100.0, 700.0)).with_context_setup(|c| theme::apply(c)).build_ui_state(|ui, d: &mut Database| d.view(ui), Database::fresh()); h.run_steps(4);
+            click(&mut h, 0, 0); typed(&mut h, "4"); key(&mut h, egui::Key::Enter); typed(&mut h, "6"); key(&mut h, egui::Key::Enter);
+            assert_eq!((cell(&h, 0, 0), cell(&h, 1, 0), h.state().sel), ("4".into(), "6".into(), (2, 0)));
+            typed(&mut h, "="); click(&mut h, 0, 0); typed(&mut h, "+"); click(&mut h, 1, 0); key(&mut h, egui::Key::Enter);
+            assert_eq!((cell(&h, 2, 0), h.state().book.sheets[0].shown(2, 0)), ("=A1+A2".into(), "10".into()));
+            click(&mut h, 0, 2); typed(&mut h, "=SUM("); let (from, to) = (at(&h, 0, 0), at(&h, 2, 0)); press(&mut h, from, true); h.event(egui::Event::PointerMoved(to)); h.run_steps(3); press(&mut h, to, false); typed(&mut h, ")"); key(&mut h, egui::Key::Enter);
+            assert_eq!((cell(&h, 0, 2), h.state().book.sheets[0].shown(0, 2)), ("=SUM(A1:A3)".into(), "20".into()));
+            click(&mut h, 0, 0); let (from, to) = (at(&h, 0, 0), at(&h, 1, 0)); press(&mut h, from, true); h.event(egui::Event::PointerMoved(to)); h.run_steps(3); press(&mut h, to, false); assert_eq!(h.state().selection(), ((0, 0), (1, 0)));
+            click(&mut h, 5, 3); typed(&mut h, "x"); click(&mut h, 6, 3); assert_eq!(cell(&h, 5, 3), "x", "clicking away keeps what was typed");
+            typed(&mut h, "y"); key(&mut h, egui::Key::Escape); assert_eq!(cell(&h, 6, 3), "");
+            h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::Z); h.run_steps(3); assert_eq!(cell(&h, 5, 3), "");
+        }
+    }
 }
+

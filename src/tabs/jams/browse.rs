@@ -13,15 +13,15 @@ struct Cache { list: Vec<Listed>, listed_at: i64, info: HashMap<String, Info> }
 pub(super) struct Pick { pub l: Listed, pub info: Option<Info>, pub banner: Option<(u32, u32, Arc<Vec<u8>>, Arc<Vec<u8>>)> }
 
 const WHEN: [&str; 4] = ["Open to join", "Running now", "Starting this week", "Starting later"];
-const LEN: [&str; 5] = ["Any length", "Up to 3 days", "Up to a week", "Up to 2 weeks", "Longer"];
+const LOOK: [&str; 2] = ["List", "Calendar"];
 const NSFW_F: [&str; 4] = ["Any", "NSFW allowed", "No NSFW", "Not checked / not mentioned"];
-const SORT: [&str; 5] = ["Starting soonest", "Ending soonest", "Most joined", "Shortest", "Longest"];
+const SORT: [&str; 6] = ["Starting soonest", "Ending soonest", "Most joined", "Shortest", "Longest", "Already started"];
 
 pub(super) struct Browse {
-    cache: Cache, loaded: bool, thumbs: HashMap<String, Img>, q: String, when: u8, len: u8, nsfw: u8, ranked: bool, no_ai: bool, hide_mine: bool, sort: u8, pub sel: Option<String>,
+    cache: Cache, loaded: bool, thumbs: HashMap<String, Img>, q: String, when: u8, min_days: f32, max_days: f32, look: u8, nsfw: u8, ranked: bool, no_ai: bool, hide_mine: bool, sort: u8, pub sel: Option<String>,
     list_rx: Option<mpsc::Receiver<Result<Vec<Listed>, String>>>, check_rx: Option<mpsc::Receiver<(String, Result<Page, String>)>>, stop: Arc<AtomicBool>, checking: (usize, usize), queue_one: Vec<String>,
 }
-impl Default for Browse { fn default() -> Self { Browse { cache: Cache::default(), loaded: false, thumbs: HashMap::new(), q: String::new(), when: 0, len: 0, nsfw: 0, ranked: false, no_ai: false, hide_mine: false, sort: 0, sel: None, list_rx: None, check_rx: None, stop: Arc::new(AtomicBool::new(false)), checking: (0, 0), queue_one: vec![] } } }
+impl Default for Browse { fn default() -> Self { Browse { cache: Cache::default(), loaded: false, thumbs: HashMap::new(), q: String::new(), when: 0, min_days: 0.0, max_days: 0.0, look: 0, nsfw: 0, ranked: false, no_ai: false, hide_mine: false, sort: 0, sel: None, list_rx: None, check_rx: None, stop: Arc::new(AtomicBool::new(false)), checking: (0, 0), queue_one: vec![] } } }
 
 fn parse_list(html: &str) -> Result<Vec<Listed>, String> {
     let k = html.find("FilteredJamCalendar(").ok_or("itch.io changed its jams page: no calendar found")? + "FilteredJamCalendar(".len();
@@ -33,6 +33,7 @@ fn parse_list(html: &str) -> Result<Vec<Listed>, String> {
 fn hue_col(h: f32) -> Color32 { egui::ecolor::Hsva::new((h / 360.0).rem_euclid(1.0), 0.55, 0.85, 1.0).into() }
 fn length(l: &Listed) -> i64 { if l.start > 0 && l.end > l.start { l.end - l.start } else { 0 } }
 fn length_text(s: i64) -> String { if s == 0 { "?".into() } else if s <= 4 * 86400 { format!("{}h", (s + 1800) / 3600) } else { format!("{} days", (s + 43200) / 86400) } }
+fn fits_length(secs: i64, min_days: f32, max_days: f32) -> bool { (min_days <= 0.0 || secs as f32 >= min_days.round() * 86400.0) && (max_days <= 0.0 || (secs > 0 && secs as f32 <= max_days.round() * 86400.0 + 3600.0)) }
 fn nsfw_badge(l: &Listed, info: Option<&Info>) -> (String, Color32, u8) {
     let col = |v: u8| match v { 1 => theme::MOSS, 2 => theme::GOLD, 3 => theme::DANGER, _ => theme::BONE3 };
     match info.filter(|i| i.checked > 0) {
@@ -81,13 +82,46 @@ impl Browse {
         let q = self.q.trim().to_lowercase();
         let mut v: Vec<usize> = (0..self.cache.list.len()).filter(|k| { let l = &self.cache.list[*k]; let info = self.cache.info.get(&l.url); if l.end <= t { return false; }
             let when = match self.when { 1 => l.start <= t, 2 => l.start > t && l.start <= t + 7 * 86400, 3 => l.start > t + 7 * 86400, _ => true };
-            let len = length(l); let len_ok = match self.len { 1 => len <= 3 * 86400, 2 => len <= 7 * 86400, 3 => len <= 14 * 86400, 4 => len > 14 * 86400, _ => true };
+            let len_ok = fits_length(length(l), self.min_days, self.max_days);
+            let started_ok = match self.sort { 0 => l.start > t, 5 => l.start <= t, _ => true };
             let nv = nsfw_badge(l, info).2; let n_ok = match self.nsfw { 1 => nv == 1, 2 => nv == 3, 3 => nv == 0, _ => true };
             let text = q.is_empty() || l.title.to_lowercase().contains(&q) || l.short.to_lowercase().contains(&q) || info.is_some_and(|i| i.theme.to_lowercase().contains(&q) || i.host.to_lowercase().contains(&q));
-            when && len_ok && n_ok && text && (!self.ranked || l.ranked) && (!self.no_ai || l.no_ai) && (!self.hide_mine || !mine.contains(&l.url)) }).collect();
+            when && started_ok && len_ok && n_ok && text && (!self.ranked || l.ranked) && (!self.no_ai || l.no_ai) && (!self.hide_mine || !mine.contains(&l.url)) }).collect();
         let l = &self.cache.list;
-        match self.sort { 1 => v.sort_by_key(|k| l[*k].end), 2 => v.sort_by_key(|k| std::cmp::Reverse(l[*k].joined)), 3 => v.sort_by_key(|k| length(&l[*k])), 4 => v.sort_by_key(|k| std::cmp::Reverse(length(&l[*k]))), _ => v.sort_by_key(|k| (l[*k].start.max(t), l[*k].end)) }
+        match self.sort { 1 => v.sort_by_key(|k| l[*k].end), 2 => v.sort_by_key(|k| std::cmp::Reverse(l[*k].joined)), 3 => v.sort_by_key(|k| length(&l[*k])), 4 => v.sort_by_key(|k| std::cmp::Reverse(length(&l[*k]))), 5 => v.sort_by_key(|k| (std::cmp::Reverse(l[*k].start), l[*k].end)), _ => v.sort_by_key(|k| (l[*k].start, l[*k].end)) }
         v
+    }
+
+    fn calendar(&mut self, ui: &mut egui::Ui, rows: &[usize], now_at: i64, mine: &[String]) {
+        const DAY: f32 = 30.0; const LANE: f32 = 26.0; const HEAD: f32 = 36.0; const BACK: i64 = 7; const AHEAD: i64 = 75;
+        let today = (now_at + super::offset()).div_euclid(86400); let first = today - BACK;
+        let at = |s: i64| ((s + super::offset()) as f64 / 86400.0 - first as f64) as f32 * DAY;
+        let mut order: Vec<usize> = rows.iter().copied().filter(|k| self.cache.list[*k].end > 0).take(400).collect(); order.sort_by_key(|k| (self.cache.list[*k].start, self.cache.list[*k].end));
+        let mut lanes: Vec<f32> = vec![]; let width = (BACK + AHEAD) as f32 * DAY;
+        let placed: Vec<(usize, usize, f32, f32)> = order.into_iter().map(|k| { let l = &self.cache.list[k]; let a = at(l.start).clamp(0.0, width - 20.0); let z = at(l.end).clamp(a + 18.0, width);
+            let lane = lanes.iter().position(|used| *used + 4.0 <= a).unwrap_or_else(|| { lanes.push(0.0); lanes.len() - 1 }); lanes[lane] = z.max(a + 90.0); (k, lane, a, z) }).collect();
+        egui::ScrollArea::both().id_salt("br_calendar").auto_shrink([false, false]).show_viewport(ui, |ui, seen| {
+            let size = vec2(width, HEAD + lanes.len().max(1) as f32 * LANE + 8.0); let (r, _) = ui.allocate_exact_size(size, egui::Sense::hover()); let p = ui.painter_at(ui.clip_rect());
+            let head_y = r.min.y + seen.min.y.max(0.0);
+            for d in 0..(BACK + AHEAD) { let x = r.min.x + d as f32 * DAY; let day = first + d; let (_, m, dd) = crate::tabs::desk::civil(day); let weekend = (day + 3).rem_euclid(7) >= 5;
+                if weekend { p.rect_filled(Rect::from_min_size(pos2(x, r.min.y), vec2(DAY, size.y)), 0.0, theme::INK1); }
+                p.line_segment([pos2(x, r.min.y), pos2(x, r.max.y)], Stroke::new(1.0, theme::LINE.gamma_multiply(0.5)));
+                let _ = (m, dd); }
+            for (k, lane, a, z) in &placed {
+                let l = &self.cache.list[*k]; let bar = Rect::from_min_max(pos2(r.min.x + a, r.min.y + HEAD + *lane as f32 * LANE), pos2(r.min.x + z, r.min.y + HEAD + *lane as f32 * LANE + LANE - 5.0));
+                if !ui.is_rect_visible(bar.expand2(vec2(100.0, 0.0))) { continue; }
+                let resp = ui.interact(bar, ui.scope_id().with(("br_bar", l.id)), egui::Sense::click()); let on = self.sel.as_deref() == Some(&l.url); let col = hue_col(l.hue);
+                p.rect_filled(bar, 5.0, col.gamma_multiply(if resp.hovered() || on { 0.75 } else { 0.45 })); if on || mine.contains(&l.url) { p.rect_stroke(bar, 5.0, Stroke::new(1.5, theme::EMBER_HI), egui::StrokeKind::Inside); }
+                let label_from = bar.left().max(ui.clip_rect().left()) + 6.0;
+                p.with_clip_rect(bar.intersect(ui.clip_rect())).text(pos2(label_from, bar.center().y), egui::Align2::LEFT_CENTER, &l.title, egui::FontId::proportional(11.5), Color32::WHITE);
+                if resp.on_hover_text(format!("{}\nStarts {}\nSubmissions close {}\n{} · {} joined", l.title, nice(l.start), nice(l.end), length_text(length(l)), l.joined)).on_hover_cursor(egui::CursorIcon::PointingHand).clicked() { self.sel = Some(l.url.clone()); }
+            }
+            let nx = r.min.x + at(now_at); p.line_segment([pos2(nx, r.min.y), pos2(nx, r.max.y)], Stroke::new(2.0, theme::EMBER));
+            p.rect_filled(Rect::from_min_size(pos2(r.min.x, head_y), vec2(width, HEAD - 6.0)), 0.0, theme::INK0);
+            for d in 0..(BACK + AHEAD) { let x = r.min.x + d as f32 * DAY + DAY * 0.5; let day = first + d; let (_, m, dd) = crate::tabs::desk::civil(day);
+                if dd == 1 || d == 0 { p.text(pos2(x - DAY * 0.4, head_y + 2.0), egui::Align2::LEFT_TOP, ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][(m as usize).clamp(1, 12) - 1], egui::FontId::new(11.0, theme::semibold()), theme::BONE2); }
+                p.text(pos2(x, head_y + 16.0), egui::Align2::CENTER_TOP, dd.to_string(), egui::FontId::proportional(11.0), if day == today { theme::EMBER_HI } else { theme::BONE3 }); }
+        });
     }
 
     pub(super) fn ui(&mut self, ui: &mut egui::Ui, mine: &[String]) -> Option<Pick> {
@@ -98,7 +132,7 @@ impl Browse {
         egui::Panel::top("browse_top").frame(theme::bar_card()).show(ui, |ui| { ui.horizontal_wrapped(|ui| {
             ui.add(egui::TextEdit::singleline(&mut self.q).hint_text("Search titles, themes, hosts").desired_width(220.0));
             let combo = |ui: &mut egui::Ui, id: &str, v: &mut u8, opts: &[&str], w: f32| { egui::ComboBox::from_id_salt(id).selected_text(opts[*v as usize % opts.len()]).width(w).show_ui(ui, |ui| { for (n, o) in opts.iter().enumerate() { ui.selectable_value(v, n as u8, *o); } }); };
-            combo(ui, "br_when", &mut self.when, &WHEN, 140.0); combo(ui, "br_len", &mut self.len, &LEN, 110.0); combo(ui, "br_nsfw", &mut self.nsfw, &NSFW_F, 150.0); combo(ui, "br_sort", &mut self.sort, &SORT, 130.0);
+            combo(ui, "br_when", &mut self.when, &WHEN, 140.0); ui.add(egui::DragValue::new(&mut self.min_days).range(0.0..=365.0).speed(0.2).max_decimals(0).prefix("min ").suffix(" d")).on_hover_text("Shortest jam to show, in days (0 = no limit)"); ui.add(egui::DragValue::new(&mut self.max_days).range(0.0..=365.0).speed(0.2).max_decimals(0).prefix("max ").suffix(" d")).on_hover_text("Longest jam to show, in days (0 = no limit)"); combo(ui, "br_nsfw", &mut self.nsfw, &NSFW_F, 150.0); combo(ui, "br_sort", &mut self.sort, &SORT, 130.0); theme::segmented(ui, &mut self.look, &[(0u8, LOOK[0], "One row per jam"), (1, LOOK[1], "Jams as bars over the coming weeks, like the itch.io calendar")]);
             ui.toggle_value(&mut self.ranked, "Ranked").on_hover_text("Entries are rated and ranked"); ui.toggle_value(&mut self.no_ai, "No AI").on_hover_text("The host bans generative AI"); ui.toggle_value(&mut self.hide_mine, "Hide mine").on_hover_text("Hide jams already in My jams");
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if ui.add_enabled(self.list_rx.is_none(), egui::Button::new(if self.list_rx.is_some() { "Loading…" } else { "Reload" })).on_hover_text(if self.cache.listed_at > 0 { format!("List read {}", nice(self.cache.listed_at)) } else { String::new() }).clicked() { self.reload(); }
@@ -135,6 +169,7 @@ impl Browse {
         } }
         egui::CentralPanel::default().frame(egui::Frame::new().fill(theme::INK0).inner_margin(egui::Margin::same(12))).show(ui, |ui| {
             if self.cache.list.is_empty() { ui.add_space(60.0); ui.vertical_centered(|ui| { if self.list_rx.is_some() { ui.spinner(); ui.label("Reading the jam calendar from itch.io…"); } else { crate::forge_ui::empty(ui, "plus", "No jams loaded", "Press Reload."); } }); return; }
+            if self.look == 1 { ui.label(egui::RichText::new(format!("{} jams  ·  orange line = now  ·  click a bar for details", rows.len())).small().color(theme::BONE3)); ui.add_space(4.0); self.calendar(ui, &rows, t, mine); return; }
             ui.label(egui::RichText::new(format!("{} jams  ·  bar = the next 4 weeks, orange line = now", rows.len())).small().color(theme::BONE3)); ui.add_space(4.0);
             let rh = 70.0; let span_w = 200.0f32; let horizon = 28 * 86400;
             egui::ScrollArea::vertical().auto_shrink([false, false]).show_rows(ui, rh, rows.len(), |ui, range| {
@@ -173,6 +208,7 @@ impl Browse {
 
 #[cfg(test)]
 mod tests {
+    #[test] fn length_limits() { assert!(super::fits_length(3 * 86400, 0.0, 0.0) && super::fits_length(3 * 86400, 2.0, 3.0)); assert!(!super::fits_length(3 * 86400, 4.0, 0.0) && !super::fits_length(9 * 86400, 0.0, 7.0) && !super::fits_length(0, 0.0, 7.0)); }
     #[test] fn reads_the_calendar() {
         let html = r#"<script>R.Jam.FilteredJamCalendar({"jams":[{"url":"\/jam\/1-bit-jam-15","ranked":true,"joined":238,"title":"1-BIT JAM 15","voting_end_date":"2026-11-06 18:45:00","id":410770,"start_date":"2026-10-26 18:45:00","end_date":"2026-11-02 18:45:00","featured":1,"hue":176,"short_text":"Two colors"},{"url":"\/jam\/x","title":"Lewd Jam","id":2,"no_ai":true,"start_date":"2026-11-20 00:00:00","end_date":"2026-11-23 00:00:00","joined":5}],"search_url":"\/jams\/search"}, ...)</script>"#;
         let v = super::parse_list(html).unwrap(); assert_eq!(v.len(), 2); assert_eq!((v[0].url.as_str(), v[0].joined, v[0].ranked, v[0].featured), ("https://itch.io/jam/1-bit-jam-15", 238, true, true)); assert!(v[1].no_ai);

@@ -13,6 +13,7 @@ struct Card {
     checks: Vec<(bool, String)>,  images: Vec<u32>,  parent: u32,
      blocks: Vec<u32>, comments: Vec<Comment>,  log: Vec<(String, String)>,
     cover: Option<[u8; 3]>, archived: bool, created: String,
+    files: Vec<String>,
 }
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug)] #[serde(default)]
 struct Column { name: String, cards: Vec<Card>, color: [u8; 3],  wip: u32,  state: u8, folded: bool }
@@ -42,10 +43,13 @@ const MONTHS: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Au
 
 struct Live { mtime: Option<SystemTime>, bytes: Vec<u8> }
 struct Img { png: Arc<Vec<u8>>, rgba: Arc<Vec<u8>>, w: u32, h: u32, tex: Option<egui::TextureHandle> }
-#[derive(Clone, Copy, PartialEq)] enum View { Board, List, Calendar, Archive }
+#[derive(Clone, Copy, PartialEq)] enum View { Board, List, Calendar, Roadmap, Archive }
+#[path = "board_roadmap.rs"] mod roadmap;
 #[derive(Clone, PartialEq, Default)] struct Quick { overdue: bool, soon: bool, high: bool, blocked: bool, hide_done: bool, who: String,  kinds: u8 }
 #[derive(Clone, Copy)] struct Show { key: bool, labels: bool, dates: bool, who: bool, points: bool, checks: bool, pics: bool }
 struct Zone { b: usize, col: usize, lane: Option<String>, day: Option<String>, rect: Rect, cards: Vec<(f32, u32)> }
+#[derive(Clone, Copy)]
+struct CheckDrag(usize);
 enum Act { Pick(usize, u32, egui::Modifiers, Vec<u32>), PickIfNot(usize, u32), Drag(usize, u32), Open(usize, u32), Move { b: usize, ids: Vec<u32>, to: usize, col: usize, before: Option<u32>, lane: Option<String> },
     New { b: usize, col: usize, title: String, parent: u32, lane: Option<String> }, Each(Edit), Link(usize, u32, u32, bool), ColOp(usize, usize, ColOp), Cmd(&'static str), Due(usize, Vec<u32>, String) }
 #[derive(Clone)] enum Edit { Prio(u8), Kind(u8), Archive(bool), Who(String), Due(String), Points(u32), Parent(u32), Label(usize, bool) }
@@ -55,7 +59,7 @@ pub struct Board {
     doc: Doc, seen: Doc, rev: u64, open: Vec<usize>, active: usize, split: Option<usize>,
      pb: usize,  picked: Vec<u32>, drag: Option<(usize, u32)>,
     filter: String, quick: Quick, view: View, group: u8, show: Show, sort: (usize, bool), month: (i32, u32), folded_lanes: HashSet<String>,
-    new_check: String, new_label: String, new_sub: String, new_comment: String, quick_add: Option<(usize, usize, Option<String>, String)>, edit_md: bool,
+    roadmap: roadmap::Roadmap, new_check: String, new_label: String, new_sub: String, new_comment: String, quick_add: Option<(usize, usize, Option<String>, String)>, edit_md: bool,
     bulk_who: String, bulk_due: String, imgs: HashMap<u32, Img>, pic: Option<u32>, settings: Option<usize>, confirm_del: Option<usize>, todo: Vec<&'static str>,
     live: HashMap<String, Live>, live_poll: Option<Instant>, live_target: Option<usize>,
 }
@@ -63,6 +67,19 @@ pub fn new() -> Box<dyn Tab> { Box::new(Board::fresh()) }
 
 fn rgb(c: [u8; 3]) -> Color32 { Color32::from_rgb(c[0], c[1], c[2]) }
 fn key(bd: &Bd, id: u32) -> String { format!("{}-{id}", bd.key) }
+fn describe_link(link: &str) -> (String, String, Option<&'static crate::suite::Module>) {
+    if let Some(id) = link.strip_prefix("module:") { let m = crate::suite::module(id); return (format!("Open {}", m.map_or(id, |m| m.title)), "Opens the module".into(), m); }
+    let path = std::path::Path::new(link); let m = crate::suite::module_for(path); let name = path.file_name().map_or_else(|| link.to_string(), |n| n.to_string_lossy().to_string());
+    (match m { Some(m) => format!("{}  ·  {name}", m.title), None => name }, if path.exists() { link.to_string() } else { format!("{link}\n(not found)") }, m)
+}
+fn calendar_days(start: &str, due: &str) -> Vec<String> {
+    match (super::is_date(start).then(|| days(start)).flatten(), super::is_date(due).then(|| days(due)).flatten()) {
+        (Some(a), Some(z)) if a <= z => (a.max(z - 61)..=z).map(ymd).collect(),
+        (_, Some(_)) => vec![due.to_string()],
+        (Some(_), None) => vec![start.to_string()],
+        _ => vec![],
+    }
+}
 fn today_s() -> String { let (y, m, d) = super::today(); format!("{y:04}-{m:02}-{d:02}") }
 use super::days;
 fn ymd(n: i64) -> String { let (y, m, d) = super::civil(n); format!("{y:04}-{m:02}-{d:02}") }
@@ -126,7 +143,7 @@ fn prio_icon(ui: &mut egui::Ui, prio: u8) -> egui::Response { let (r, resp) = ui
 fn avatar(ui: &mut egui::Ui, name: &str) -> egui::Response {
     let (r, resp) = ui.allocate_exact_size(vec2(18.0, 18.0), egui::Sense::hover()); let h = name.bytes().fold(7u32, |a, b| a.wrapping_mul(31).wrapping_add(b as u32));
     let ini: String = name.split_whitespace().filter_map(|w| w.chars().next()).take(2).collect::<String>().to_uppercase();
-    ui.painter().circle_filled(r.center(), 9.0, rgb(PALETTE[h as usize % PALETTE.len()]).gamma_multiply(0.85)); ui.painter().text(r.center(), egui::Align2::CENTER_CENTER, ini, egui::FontId::new(8.5, theme::semibold()), Color32::WHITE); resp.on_hover_text(name)
+    let colour = crate::team::load().who(name).map_or(PALETTE[h as usize % PALETTE.len()], |m| m.colour); ui.painter().circle_filled(r.center(), 9.0, rgb(colour).gamma_multiply(0.85)); ui.painter().text(r.center(), egui::Align2::CENTER_CENTER, ini, egui::FontId::new(8.5, theme::semibold()), Color32::WHITE); resp.on_hover_text(name)
 }
 fn swatches(ui: &mut egui::Ui, cur: &mut [u8; 3]) -> bool {
     let mut changed = false;
@@ -150,15 +167,18 @@ fn card_ui(ui: &mut egui::Ui, s: &Show, imgs: &HashMap<u32, Img>, bd: &Bd, c: &C
         .inner_margin(egui::Margin { left: 9, right: 9, top: if c.cover.is_some() { 10 } else { 7 }, bottom: 7 }).show(ui, |ui| {
         ui.set_width(ui.available_width()); ui.spacing_mut().item_spacing = vec2(5.0, 4.0);
         ui.horizontal(|ui| { kind_badge(ui, c); if s.key { ui.label(egui::RichText::new(key(bd, c.id)).small().color(theme::BONE3)); }
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { prio_icon(ui, c.priority); if blocked { ui.label(egui::RichText::new("⛔").small().color(theme::DANGER)).on_hover_text("Blocked by an open card"); } }); });
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { prio_icon(ui, c.priority); if blocked { ui.label(egui::RichText::new("⛔").small().color(theme::DANGER)).on_hover_text(format!("Waits for {}", roadmap::waits_for(bd, c.id).unwrap_or_default())); } }); });
         if s.pics { if let Some(t) = c.images.first().and_then(|id| imgs.get(id)).and_then(|m| m.tex.as_ref()) { let sz = t.size_vec2(); let w = ui.available_width(); let h = (w * sz.y / sz.x.max(1.0)).min(110.0); ui.add(egui::Image::new(t).fit_to_exact_size(vec2(w, h)).maintain_aspect_ratio(true).corner_radius(4.0)); } }
         let title = egui::RichText::new(if c.title.is_empty() { "Untitled" } else { &c.title }).color(if done { theme::BONE3 } else { theme::BONE }); ui.label(if done { title.strikethrough() } else { title });
+        if blocked && let Some(waits) = roadmap::waits_for(bd, c.id) { ui.label(egui::RichText::new(format!("Waits for {waits}")).size(11.0).color(theme::DANGER)); }
+        if !done && !c.blocks.is_empty() { ui.label(egui::RichText::new(format!("Blocks {}", c.blocks.iter().map(|x| key(bd, *x)).collect::<Vec<_>>().join(", "))).size(11.0).color(theme::BONE3)); }
         if s.labels && !c.labels.is_empty() { ui.horizontal_wrapped(|ui| { ui.spacing_mut().item_spacing = vec2(4.0, 3.0); for l in &c.labels { if let Some((n, col)) = bd.labels.get(*l) { egui::Frame::new().fill(rgb(*col).gamma_multiply(0.22)).corner_radius(8.0).inner_margin(egui::Margin::symmetric(6, 0)).show(ui, |ui| { ui.label(egui::RichText::new(n).size(10.5).color(rgb(*col))); }); } } }); }
         let done_checks = c.checks.iter().filter(|k| k.0).count(); let mut bits: Vec<(String, Color32, &str)> = vec![];
         if s.dates && !c.due.is_empty() { let late = !done && super::is_date(&c.due) && c.due.as_str() < today; let near = !done && !late && super::is_date(&c.due) && c.due <= shift(today, 2); bits.push((short_date(&c.due, today), if late { theme::EMBER_HI } else if near { theme::GOLD } else { theme::BONE3 }, if late { "Overdue" } else { "Due" })); }
         if s.checks && !c.checks.is_empty() { bits.push((format!("☑ {done_checks}/{}", c.checks.len()), if done_checks == c.checks.len() { theme::MOSS } else { theme::BONE3 }, "Checklist")); }
         if kids.0 > 0 { bits.push((format!("↳ {}/{}", kids.1, kids.0), if kids.1 == kids.0 { theme::MOSS } else { theme::BONE3 }, "Sub-tasks done")); }
         if !c.comments.is_empty() { bits.push((format!("💬 {}", c.comments.len()), theme::BONE3, "Comments")); }
+        if !c.files.is_empty() { bits.push((format!("📎 {}", c.files.len()), theme::BONE3, "Linked files")); }
         if s.pics && c.images.len() > 1 { bits.push((format!("🖼 {}", c.images.len()), theme::BONE3, "Pictures")); }
         if s.points && c.points > 0 { bits.push((format!("{} pt", c.points), theme::TEAL, "Estimate")); }
         if !bits.is_empty() || s.who && !c.who.is_empty() { ui.horizontal(|ui| { ui.spacing_mut().item_spacing.x = 8.0; for (t, col, tip) in bits { ui.label(egui::RichText::new(t).size(11.0).color(col)).on_hover_text(tip); }
@@ -188,7 +208,7 @@ impl Board {
         Board { doc: Doc::default(), seen: Doc::default(), rev: 0, open: vec![0], active: 0, split: None, pb: 0, picked: vec![], drag: None, filter: String::new(), quick: Quick::default(), view: View::Board, group: 0,
             show: Show { key: true, labels: true, dates: true, who: true, points: true, checks: true, pics: true }, sort: (0, false), month: (y, m), folded_lanes: HashSet::new(),
             new_check: String::new(), new_label: String::new(), new_sub: String::new(), new_comment: String::new(), quick_add: None, edit_md: false, bulk_who: String::new(), bulk_due: String::new(),
-            imgs: HashMap::new(), pic: None, settings: None, confirm_del: None, todo: vec![], live: HashMap::new(), live_poll: None, live_target: None }
+            roadmap: Default::default(), imgs: HashMap::new(), pic: None, settings: None, confirm_del: None, todo: vec![], live: HashMap::new(), live_poll: None, live_target: None }
     }
     fn bd(&self) -> &Bd { &self.doc.boards[self.active.min(self.doc.boards.len() - 1)] }
     fn focus(&self) -> Option<(usize, u32)> { self.picked.last().map(|id| (self.pb, *id)) }
@@ -347,7 +367,7 @@ impl Board {
             "delete" => { let ids = self.picked_ids(); self.delete_cards(self.pb, &ids); }
             "dup" => self.duplicate(),
             "paste" => match arboard::Clipboard::new().and_then(|mut c| c.get_image()) { Ok(i) => { let (w, h) = (i.width as u32, i.height as u32); self.add_image(w, h, i.bytes.into_owned()); } Err(_) => notify(Level::Info, "There is no picture on the clipboard") },
-            "image" => fd::pick_many("board_imgs", || rfd::FileDialog::new().set_title("Pictures for this card").add_filter("Pictures", &["png", "jpg", "jpeg", "webp"])),
+            "image" => fd::pick_many("board_imgs", || rfd::FileDialog::new().set_title("Pictures for this card").add_filter("Pictures", &crate::imgfmt::EXTS)),
             "import" => fd::pick_many("board_import", || rfd::FileDialog::new().set_title("Open boards from another file").add_filter("Kiln board", &["kboard", "kiln"])),
             "exportboard" => { let e: Vec<(String, Vec<u8>)> = self.board_entries(&[b]).into_iter().map(|(k, v)| (format!("board/{k}"), v)).collect(); let name = format!("{}.kboard", self.doc.boards[b].name);
                 fd::save(move || rfd::FileDialog::new().set_title("Save this board as its own file").add_filter("Kiln board", &["kboard"]).set_file_name(name), move |p| crate::project::write_zip(p, &e).map(|_| format!("Saved {}", p.display())).map_err(|e| e.to_string())); }
@@ -425,16 +445,21 @@ impl Board {
                         let out = egui::Frame::new().fill(if col.state >= 3 { theme::INK1.gamma_multiply(0.9) } else { theme::INK1 }).corner_radius(8.0).inner_margin(egui::Margin::same(7)).show(ui, |ui| { ui.vertical(|ui| {
                             ui.set_width(if col.folded { fw - 14.0 } else { w - 14.0 }); if g == 0 { ui.set_min_height((full_h - 70.0).max(160.0)); } else { ui.set_min_height(54.0); }
                             if col.folded { let (r, _) = ui.allocate_exact_size(vec2(fw - 14.0, 120.0), egui::Sense::hover()); let gal = ui.painter().layout_no_wrap(col.name.clone(), egui::FontId::new(13.0, theme::semibold()), theme::BONE2); ui.painter().add(egui::epaint::TextShape::new(pos2(r.center().x + 7.0, r.min.y + 4.0), gal, theme::BONE2).with_angle(std::f32::consts::FRAC_PI_2)); return; }
-                            for c in col.cards.iter().filter(|c| shows(f, bd, col, c, &bl) && (g == 0 || lane_val(c, g) == *lv)) {
+                            let mut cards = |ui: &mut egui::Ui| { for c in col.cards.iter().filter(|c| shows(f, bd, col, c, &bl) && (g == 0 || lane_val(c, g) == *lv)) {
                                 let picked = self.pb == b && self.picked.contains(&c.id);
+                                let hid = egui::Id::unique(("bcard_h", pane, b, c.id));
+                                if let Some(h) = ui.data(|d| d.get_temp::<f32>(hid)) { let guess = Rect::from_min_size(ui.cursor().min, vec2(ui.available_width(), h)); if !ui.clip_rect().expand(240.0).intersects(guess) { let (r, _) = ui.allocate_exact_size(guess.size(), egui::Sense::hover()); ys.push((r.center().y, c.id)); order.push(c.id); continue; } }
                                 let r = card_ui(ui, &self.show, &self.imgs, bd, c, col.state >= 3, picked, bl.contains(&c.id), kids.get(&c.id).copied().unwrap_or_default(), &f.today, egui::Id::unique(("bcard", pane, b, c.id)));
+                                ui.data_mut(|d| d.insert_temp(hid, r.rect.height()));
                                 ys.push((r.rect.center().y, c.id)); order.push(c.id);
                                 if r.clicked() { acts.push(Act::Pick(b, c.id, ui.input(|i| i.modifiers), vec![])); } if r.drag_started() { acts.push(Act::Drag(b, c.id)); } if r.secondary_clicked() { acts.push(Act::PickIfNot(b, c.id)); }
                                 r.context_menu(|ui| card_menu(ui, &self.doc.boards, b, acts));
-                            }
+                            } };
+                            if g == 0 { egui::ScrollArea::vertical().id_salt(("board_col", pane, b, ci)).max_height((full_h - 108.0).max(140.0)).min_scrolled_height(140.0).auto_shrink([false, true]).show(ui, |ui| cards(ui)); } else { cards(ui); }
                             let lane = (g != 0).then(|| lv.clone());
                             match &mut self.quick_add { Some((qb, qc, ql, text)) if *qb == b && *qc == ci && *ql == lane => {
-                                    let e = ui.add(egui::TextEdit::multiline(text).hint_text("Title, then Enter").desired_rows(2).desired_width(f32::INFINITY)); e.request_focus();
+                                    let qid = egui::Id::unique(("bquick", pane, b, ci, lane.clone())); let fresh = !ui.memory(|m| m.has_focus(qid)) && !ui.input(|i| i.pointer.any_down() || i.pointer.any_released()); if fresh { ui.memory_mut(|m| m.request_focus(qid)); }
+                                    let e = ui.add(egui::TextEdit::multiline(text).id(qid).hint_text("Title, then Enter").desired_rows(2).desired_width(f32::INFINITY));
                                     let (enter, esc) = ui.input(|i| (i.key_pressed(egui::Key::Enter) && !i.modifiers.shift, i.key_pressed(egui::Key::Escape)));
                                     if enter { let t = text.trim().to_string(); text.clear(); if !t.is_empty() { acts.push(Act::New { b, col: ci, title: t, parent: 0, lane: lane.clone() }); } } if esc || e.lost_focus() && !enter { self.quick_add = None; } }
                                 _ => if ui.add(egui::Button::new(egui::RichText::new("+ Add card").color(theme::BONE3)).frame(false)).clicked() { self.quick_add = Some((b, ci, lane, String::new())); } }
@@ -453,7 +478,7 @@ impl Board {
         rows.sort_by(|a, b2| { let o = skey(a, self.sort.0).cmp(&skey(b2, self.sort.0)); if self.sort.1 { o.reverse() } else { o } });
         let order: Vec<u32> = rows.iter().map(|r| r.1.id).collect(); let mut sort = self.sort;
         egui::ScrollArea::both().id_salt(("board_list", pane, b)).auto_shrink([false, false]).show(ui, |ui| { egui::Grid::new(("board_list_grid", pane, b)).striped(true).min_col_width(40.0).spacing(vec2(16.0, 7.0)).show(ui, |ui| {
-            for (k, h) in ["Key", "Type", "Title", "Status", "Priority", "Owner", "Est.", "Start", "Due", "Labels", "Progress"].iter().enumerate() {
+            for (k, h) in ["Key", "Type", "Title", "Status", "Priority", "Owner", "Est.", "Start", "Due", "Labels", "Progress", "Waits for"].iter().enumerate() {
                 if k > 8 { ui.label(egui::RichText::new(*h).color(theme::BONE2)); continue; }
                 if ui.selectable_label(sort.0 == k, egui::RichText::new(format!("{h}{}", if sort.0 == k { if sort.1 { " ↓" } else { " ↑" } } else { "" })).color(theme::BONE2)).clicked() { sort = (k, sort.0 == k && !sort.1); } }
             ui.end_row();
@@ -468,6 +493,7 @@ impl Board {
                 ui.label(egui::RichText::new(short_date(&c.due, &f.today)).color(if col.state < 3 && super::is_date(&c.due) && c.due < f.today { theme::EMBER_HI } else { theme::BONE2 }));
                 ui.horizontal(|ui| { ui.spacing_mut().item_spacing.x = 4.0; for l in &c.labels { if let Some((n, lc)) = bd.labels.get(*l) { ui.label(egui::RichText::new(n).small().color(rgb(*lc))); } } });
                 if c.checks.is_empty() { ui.label(""); } else { let d = c.checks.iter().filter(|k| k.0).count(); ui.add(egui::ProgressBar::new(d as f32 / c.checks.len() as f32).desired_width(70.0).desired_height(6.0)); }
+                ui.label(egui::RichText::new(roadmap::waits_for(bd, c.id).unwrap_or_default()).color(theme::DANGER));
                 ui.end_row(); }
         }); });
         self.sort = sort;
@@ -476,10 +502,11 @@ impl Board {
         let (y, m) = self.month;
         ui.horizontal(|ui| { if ui.button("‹").clicked() { self.month = if m == 1 { (y - 1, 12) } else { (y, m - 1) }; } ui.label(egui::RichText::new(format!("{} {y}", MONTHS[(m as usize).clamp(1, 12) - 1])).font(egui::FontId::new(15.0, theme::semibold())));
             if ui.button("›").clicked() { self.month = if m == 12 { (y + 1, 1) } else { (y, m + 1) }; } if ui.button("Today").clicked() { let (ty, tm, _) = super::today(); self.month = (ty, tm); }
-            ui.label(egui::RichText::new("Drag a card onto a day to set its due date").small().color(theme::BONE3)); });
+            ui.label(egui::RichText::new("Cards show from their start date to their due date. Drag one onto a day to set its due date").small().color(theme::BONE3)); });
         let first = days(&format!("{y:04}-{m:02}-01")).unwrap_or(0); let start = first - (first + 3).rem_euclid(7);
         let bd = &self.doc.boards[b]; let bl = blocked_set(bd); let mut by_day: HashMap<&str, Vec<(&Column, &Card)>> = HashMap::new();
-        for col in &bd.columns { for c in &col.cards { if super::is_date(&c.due) && shows(f, bd, col, c, &bl) { by_day.entry(c.due.as_str()).or_default().push((col, c)); } } }
+        let spans: Vec<(String, usize, usize)> = bd.columns.iter().enumerate().flat_map(|(ci, col)| col.cards.iter().enumerate().filter(|(_, c)| shows(f, bd, col, c, &bl)).flat_map(move |(i, c)| calendar_days(&c.start, &c.due).into_iter().map(move |d| (d, ci, i)))).collect();
+        for (d, ci, i) in &spans { by_day.entry(d.as_str()).or_default().push((&bd.columns[*ci], &bd.columns[*ci].cards[*i])); }
         let cw = ((ui.available_width() - 6.0 * 4.0) / 7.0).floor().max(90.0); let ch = ((ui.available_height() - 30.0 - 5.0 * 4.0) / 6.0).floor().max(86.0);
         let mut order = vec![];
         egui::ScrollArea::both().id_salt(("board_cal", pane, b)).auto_shrink([false, false]).show(ui, |ui| { ui.spacing_mut().item_spacing = vec2(4.0, 4.0);
@@ -492,10 +519,10 @@ impl Board {
                 for (k, (col, c)) in list.iter().enumerate().take(fit) {
                     let rr = Rect::from_min_size(pos2(r.min.x + 4.0, r.min.y + 23.0 + k as f32 * 19.0), vec2(cw - 8.0, 17.0));
                     if k + 1 == fit && list.len() > fit { ui.painter().text(rr.left_center() + vec2(4.0, 0.0), egui::Align2::LEFT_CENTER, format!("+{} more", list.len() - k), egui::FontId::proportional(11.0), theme::BONE3); break; }
-                    let resp = ui.interact(rr, egui::Id::unique(("bcal", pane, b, c.id)), egui::Sense::click_and_drag()); let picked = self.pb == b && self.picked.contains(&c.id);
+                    let resp = ui.interact(rr, egui::Id::unique(("bcal", pane, b, c.id, wk * 7 + d)), egui::Sense::click_and_drag()); let picked = self.pb == b && self.picked.contains(&c.id);
                     let p = ui.painter(); p.rect_filled(rr, 4.0, if picked { theme::CARD_SEL } else if resp.hovered() { theme::INK3 } else { theme::INK2 }); p.rect_filled(Rect::from_min_size(rr.min, vec2(3.0, rr.height())), 1.5, rgb(col.color));
                     paint_kind(p, Rect::from_center_size(rr.left_center() + vec2(12.0, 0.0), vec2(12.0, 12.0)), c.kind);
-                    let maxc = ((cw - 34.0) / 6.3) as usize; let t: String = if c.title.chars().count() > maxc { c.title.chars().take(maxc.saturating_sub(1)).collect::<String>() + "…" } else { c.title.clone() };
+                    let starts = c.start == date && c.start != c.due; let named = if starts { format!("Starts: {}", c.title) } else { c.title.clone() }; let maxc = ((cw - 34.0) / 6.3) as usize; let t: String = if named.chars().count() > maxc { named.chars().take(maxc.saturating_sub(1)).collect::<String>() + "…" } else { named };
                     p.text(rr.left_center() + vec2(22.0, 0.0), egui::Align2::LEFT_CENTER, t, egui::FontId::proportional(11.5), if col.state >= 3 { theme::BONE3 } else { theme::BONE });
                     order.push(c.id); let resp = resp.on_hover_text(format!("{}  {}\n{}", key(bd, c.id), c.title, col.name));
                     if resp.clicked() { acts.push(Act::Pick(b, c.id, ui.input(|i| i.modifiers), vec![])); } if resp.drag_started() { acts.push(Act::Drag(b, c.id)); } if resp.secondary_clicked() { acts.push(Act::PickIfNot(b, c.id)); }
@@ -522,7 +549,7 @@ impl Board {
         let others: Vec<(u32, String, u8)> = bd.columns.iter().flat_map(|c| c.cards.iter()).filter(|c| c.id != id && !c.archived).map(|c| (c.id, format!("{}  {}", key(bd, c.id), c.title), c.kind)).collect();
         let children: Vec<(u32, String, bool, u8)> = bd.columns.iter().flat_map(|col| col.cards.iter().filter(|c| c.parent == id).map(move |c| (c.id, c.title.clone(), col.state >= 3, c.kind))).collect();
         let blocked_by: Vec<(u32, String)> = bd.columns.iter().flat_map(|c| c.cards.iter()).filter(|c| c.blocks.contains(&id)).map(|c| (c.id, format!("{}  {}", key(bd, c.id), c.title))).collect();
-        let mut owners: Vec<String> = bd.columns.iter().flat_map(|c| c.cards.iter()).map(|c| c.who.trim().to_string()).filter(|w| !w.is_empty()).collect::<HashSet<_>>().into_iter().collect(); owners.sort();
+        let mut owners: Vec<String> = bd.columns.iter().flat_map(|c| c.cards.iter()).map(|c| c.who.trim().to_string()).filter(|w| !w.is_empty()).chain(crate::team::load().names()).collect::<HashSet<_>>().into_iter().collect(); owners.sort();
         let name_of = |x: u32| others.iter().find(|o| o.0 == x).map_or_else(|| format!("#{x}"), |o| o.1.clone());
         let mut add_label = false;
         egui::Panel::right("board_card").default_size(350.0).size_range(290.0..=560.0).frame(theme::card()).show(ui, |ui| theme::fixed_panel(ui, |ui| { egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
@@ -533,7 +560,7 @@ impl Board {
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { if crate::theme::icon_btn(ui, "close", "").on_hover_text("Close (Esc)").clicked() { acts.push(Act::Cmd("close")); }
                     ui.menu_button(if c.icon.is_empty() { "☺".to_string() } else { c.icon.clone() }, |ui| { ui.label(egui::RichText::new("Card icon (shown instead of the type badge)").small().color(theme::BONE3)); icon_grid(ui, &mut c.icon, true); }).response.on_hover_text("Icon"); });
             });
-            ui.add(egui::TextEdit::multiline(&mut c.title).hint_text("Card title").desired_rows(1).desired_width(f32::INFINITY).font(egui::FontId::new(16.0, theme::semibold())));
+            ui.add(egui::TextEdit::multiline(&mut c.title).id(egui::Id::new(("board_title", b, id))).hint_text("Card title").desired_rows(1).desired_width(f32::INFINITY).font(egui::FontId::new(16.0, theme::semibold())));
             ui.add_space(4.0);
             egui::Grid::new("board_props").num_columns(2).spacing(vec2(10.0, 6.0)).show(ui, |ui| {
                 ui.label(soft("Status")); let mut to = ci; egui::ComboBox::from_id_salt("board_status").selected_text(&col_names[ci]).width(170.0).show_ui(ui, |ui| { for (n, name) in col_names.iter().enumerate() { ui.selectable_value(&mut to, n, name); } }); if to != ci { acts.push(Act::Move { b, ids: vec![id], to: b, col: to, before: None, lane: None }); } ui.end_row();
@@ -548,31 +575,54 @@ impl Board {
                 ui.label(soft("Cover")); ui.horizontal_wrapped(|ui| { ui.spacing_mut().item_spacing.x = 3.0; let mut cv = c.cover.unwrap_or([0, 0, 0]); if swatches(ui, &mut cv) { c.cover = Some(cv); } if c.cover.is_some() && crate::theme::icon_btn(ui, "close", "").on_hover_text("No cover").clicked() { c.cover = None; } }); ui.end_row();
             });
             ui.add_space(6.0); ui.label(head("LABELS")); ui.horizontal_wrapped(|ui| { for (n, (name, col)) in labels.iter().enumerate() { let on = c.labels.contains(&n); if ui.add(egui::Button::new(egui::RichText::new(name).color(if on { Color32::WHITE } else { rgb(*col) })).fill(if on { rgb(*col).gamma_multiply(0.6) } else { theme::INK2 }).corner_radius(10.0)).clicked() { if on { c.labels.retain(|x| *x != n); } else { c.labels.push(n); } } }
-                let e = ui.add(egui::TextEdit::singleline(&mut self.new_label).hint_text("+ label").desired_width(80.0)); if e.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) { add_label = true; } });
+                let e = ui.add(egui::TextEdit::singleline(&mut self.new_label).id(egui::Id::new("board_new_label")).hint_text("+ label").desired_width(80.0)); if e.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) { add_label = true; } });
             ui.add_space(6.0); ui.horizontal(|ui| { ui.label(head("DESCRIPTION")); ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { ui.selectable_value(&mut self.edit_md, false, "Preview"); ui.selectable_value(&mut self.edit_md, true, "Edit"); }); });
             let desc_id = egui::Id::new(("board_desc", b, id)); let desc_focus = ui.ctx().memory(|m| m.has_focus(desc_id));
             if self.edit_md || desc_focus || c.text.trim().is_empty() { ui.add(egui::TextEdit::multiline(&mut c.text).id(desc_id).hint_text("Markdown: **bold**, - lists, # headings").desired_width(f32::INFINITY).desired_rows(5)); }
             else { egui::Frame::new().fill(theme::INK0).corner_radius(6.0).inner_margin(egui::Margin::same(8)).show(ui, |ui| { ui.set_width(ui.available_width()); md::show(ui, &md::parse(&c.text), &md::Look { size: 13.0, ink: theme::BONE, soft: theme::LINE, accent: theme::EMBER_HI, panel: theme::INK3 }); }); ui.spacing_mut().item_spacing = vec2(7.0, 6.0); }
             ui.add_space(6.0); let done_kids = children.iter().filter(|x| x.2).count(); ui.label(head(&if children.is_empty() { "SUB-TASKS".to_string() } else { format!("SUB-TASKS  {done_kids}/{}", children.len()) }));
             for (cid, t, done, kind) in &children { ui.horizontal(|ui| { let (r, _) = ui.allocate_exact_size(vec2(15.0, 15.0), egui::Sense::hover()); paint_kind(ui.painter(), r, *kind); let txt = egui::RichText::new(format!("{}-{cid}  {t}", self.doc.boards[b].key)); if ui.add(egui::Button::new(if *done { txt.strikethrough().color(theme::BONE3) } else { txt }).frame(false)).on_hover_text("Open").clicked() { acts.push(Act::Open(b, *cid)); } }); }
-            let e = ui.add(egui::TextEdit::singleline(&mut self.new_sub).hint_text("Add a sub-task, then Enter").desired_width(f32::INFINITY)); if e.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) && !self.new_sub.trim().is_empty() { acts.push(Act::New { b, col: ci, title: std::mem::take(&mut self.new_sub).trim().to_string(), parent: id, lane: None }); e.request_focus(); }
+            let e = ui.add(egui::TextEdit::singleline(&mut self.new_sub).id(egui::Id::new("board_new_sub")).hint_text("Add a sub-task, then Enter").desired_width(f32::INFINITY)); if e.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) && !self.new_sub.trim().is_empty() { acts.push(Act::New { b, col: ci, title: std::mem::take(&mut self.new_sub).trim().to_string(), parent: id, lane: None }); e.request_focus(); }
             let c = &mut self.doc.boards[b].columns[ci].cards[i];
             ui.add_space(6.0); let dn = c.checks.iter().filter(|k| k.0).count(); ui.label(head("CHECKLIST")); if !c.checks.is_empty() { ui.add(egui::ProgressBar::new(dn as f32 / c.checks.len() as f32).desired_height(5.0).fill(theme::MOSS)); }
-            let mut drop = None; for (n, (done, text)) in c.checks.iter_mut().enumerate() { ui.horizontal(|ui| { ui.checkbox(done, ""); if crate::theme::icon_btn(ui, "close", "Remove").clicked() { drop = Some(n); } ui.add(egui::TextEdit::singleline(text).desired_width(f32::INFINITY)); }); } if let Some(n) = drop { c.checks.remove(n); }
-            let e = ui.add(egui::TextEdit::singleline(&mut self.new_check).hint_text("Add a step, then Enter").desired_width(f32::INFINITY)); if e.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) && !self.new_check.trim().is_empty() { c.checks.push((false, std::mem::take(&mut self.new_check))); e.request_focus(); }
+            let mut drop = None; let mut shuffle: Option<(usize, usize)> = None; for (n, (done, text)) in c.checks.iter_mut().enumerate() { let row = ui.horizontal(|ui| { let grip = ui.add(egui::Label::new(egui::RichText::new("≡").size(15.0).color(theme::BONE3)).selectable(false).sense(egui::Sense::drag())).on_hover_text("Drag to reorder"); if grip.hovered() || grip.dragged() { ui.ctx().set_cursor_icon(if grip.dragged() { egui::CursorIcon::Grabbing } else { egui::CursorIcon::Grab }); } grip.dnd_set_drag_payload(CheckDrag(n)); ui.checkbox(done, ""); if crate::theme::icon_btn(ui, "close", "Remove").clicked() { drop = Some(n); } ui.add(egui::TextEdit::singleline(text).id(egui::Id::new(("board_check", b, id, n))).desired_width(f32::INFINITY)); }).response;
+                if row.dnd_hover_payload::<CheckDrag>().is_some() { ui.painter().rect_stroke(row.rect, 4.0, Stroke::new(1.0, theme::EMBER_HI), egui::StrokeKind::Outside); } if let Some(from) = row.dnd_release_payload::<CheckDrag>() { shuffle = Some((from.0, n)); } }
+            if let Some((from, to)) = shuffle && from != to && from < c.checks.len() { let x = c.checks.remove(from); c.checks.insert(to.min(c.checks.len()), x); }
+            if let Some(n) = drop { c.checks.remove(n); }
+            let e = ui.add(egui::TextEdit::singleline(&mut self.new_check).id(egui::Id::new("board_new_check")).hint_text("Add a step, then Enter").desired_width(f32::INFINITY)); if e.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) && !self.new_check.trim().is_empty() { c.checks.push((false, std::mem::take(&mut self.new_check))); e.request_focus(); }
             ui.add_space(6.0); ui.label(head("LINKS"));
             let mut unblock = None; for x in c.blocks.clone() { ui.horizontal(|ui| { ui.label(egui::RichText::new("blocks").small().color(theme::EMBER_HI)); if ui.add(egui::Button::new(name_of(x)).frame(false)).clicked() { acts.push(Act::Open(b, x)); } if crate::theme::icon_btn(ui, "close", "Remove").clicked() { unblock = Some(x); } }); } if let Some(x) = unblock { c.blocks.retain(|y| *y != x); }
             for (x, n) in &blocked_by { ui.horizontal(|ui| { ui.label(egui::RichText::new("blocked by").small().color(theme::DANGER)); if ui.add(egui::Button::new(n).frame(false)).clicked() { acts.push(Act::Open(b, *x)); } if crate::theme::icon_btn(ui, "close", "Remove").clicked() { acts.push(Act::Link(b, *x, id, false)); } }); }
             ui.horizontal(|ui| { let pick = |ui: &mut egui::Ui| -> Option<u32> { let mut r = None; egui::ScrollArea::vertical().max_height(300.0).show(ui, |ui| { for o in &others { if ui.button(&o.1).clicked() { r = Some(o.0); ui.close(); } } }); r };
                 if let Some(x) = ui.menu_button("+ Blocks…", pick).inner.flatten() { if !c.blocks.contains(&x) { c.blocks.push(x); } }
                 if let Some(x) = ui.menu_button("+ Blocked by…", pick).inner.flatten() { acts.push(Act::Link(b, x, id, true)); } });
+            ui.add_space(6.0); ui.label(head("WORK FILES"));
+            let mut unlink = None;
+            for (n, link) in c.files.iter().enumerate() { ui.horizontal(|ui| {
+                let (label, tip, module) = describe_link(link);
+                if ui.add(egui::Button::new(label).truncate()).on_hover_text(tip).clicked() { match (module, link.strip_prefix("module:")) { (Some(m), Some(_)) => crate::tabs::request_tab(m.tabs[0]), _ => crate::tabs::request_open_file(std::path::Path::new(link)) } }
+                if crate::theme::icon_btn(ui, "close", "Remove the link (the file stays)").clicked() { unlink = Some(n); }
+            }); }
+            if let Some(n) = unlink { c.files.remove(n); }
+            let mut add = None;
+            ui.menu_button("+ Link a file or module…", |ui| {
+                ui.set_min_width(240.0);
+                if let Some(folder) = crate::workspace::current_folder() {
+                    let found = crate::workspace::files(&folder);
+                    if !found.is_empty() { ui.menu_button("From this project", |ui| { egui::ScrollArea::vertical().max_height(320.0).show(ui, |ui| { for (_, path, m) in found.iter().take(150) { if ui.button(format!("{}  ·  {}", m.title, path.strip_prefix(&folder).unwrap_or(path).display())).clicked() { add = Some(path.display().to_string()); ui.close(); } } }); }); }
+                }
+                if ui.button("Choose a file…").clicked() { fd::pick("board_work_file", || rfd::FileDialog::new().set_title("Link a file to this task")); ui.close(); }
+                ui.menu_button("A module to do it in", |ui| { egui::ScrollArea::vertical().max_height(320.0).show(ui, |ui| { for m in crate::suite::MODULES.iter().filter(|m| crate::suite::built(m.id)) { if ui.button(format!("{}  ·  {}", m.title, m.tagline)).clicked() { add = Some(format!("module:{}", m.id)); ui.close(); } } }); });
+            });
+            if let Some(path) = fd::take("board_work_file") { add = Some(path.display().to_string()); }
+            if let Some(link) = add && !c.files.contains(&link) { c.files.push(link); }
             ui.add_space(6.0); ui.horizontal(|ui| { ui.label(head("PICTURES")); if ui.small_button("Add…").clicked() { self.todo.push("image"); } if ui.small_button("Paste").on_hover_text("A picture from the clipboard (Ctrl+V)").clicked() { self.todo.push("paste"); } });
             let imgs = c.images.clone(); let mut gone = None; ui.horizontal_wrapped(|ui| { for im in imgs { if let Some(t) = self.imgs.get(&im).and_then(|m| m.tex.clone()) { let sz = t.size_vec2(); let h = 80.0; let r = ui.add(egui::Image::new(&t).fit_to_exact_size(vec2(h * sz.x / sz.y.max(1.0), h).min(vec2(ui.available_width(), h))).corner_radius(4.0).sense(egui::Sense::click())).on_hover_text("Click to view, right-click to remove"); if r.clicked() { self.pic = Some(im); } if r.secondary_clicked() { gone = Some(im); } } } });
             if let Some(im) = gone { c.images.retain(|x| *x != im); self.imgs.remove(&im); }
             ui.add_space(6.0); ui.label(head(&format!("COMMENTS  {}", c.comments.len()))); let mut del = None;
             for (n, cm) in c.comments.iter().enumerate() { egui::Frame::new().fill(theme::INK2).corner_radius(6.0).inner_margin(egui::Margin::symmetric(8, 5)).show(ui, |ui| { ui.set_width(ui.available_width()); ui.horizontal(|ui| { ui.label(egui::RichText::new(short_date(&cm.date, today)).small().color(theme::BONE3)); ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { if crate::theme::icon_btn(ui, "close", "Remove").clicked() { del = Some(n); } }); }); ui.label(&cm.text); }); }
             if let Some(n) = del { c.comments.remove(n); }
-            ui.add(egui::TextEdit::multiline(&mut self.new_comment).hint_text("Write a comment (Ctrl+Enter)").desired_rows(2).desired_width(f32::INFINITY));
+            ui.add(egui::TextEdit::multiline(&mut self.new_comment).id(egui::Id::new("board_new_comment")).hint_text("Write a comment (Ctrl+Enter)").desired_rows(2).desired_width(f32::INFINITY));
             if (ui.button("Comment").clicked() || ui.input(|i| i.modifiers.command && i.key_pressed(egui::Key::Enter))) && !self.new_comment.trim().is_empty() { c.comments.push(Comment { date: today.to_string(), text: std::mem::take(&mut self.new_comment).trim().to_string() }); }
             ui.add_space(4.0); egui::CollapsingHeader::new(head(&format!("ACTIVITY  {}", c.log.len()))).id_salt("board_activity").show(ui, |ui| { if !c.created.is_empty() { ui.label(egui::RichText::new(format!("Created {}", short_date(&c.created, today))).small().color(theme::BONE3)); } for (d, t) in c.log.iter().rev() { ui.horizontal(|ui| { ui.label(egui::RichText::new(short_date(d, today)).small().color(theme::BONE3)); ui.label(egui::RichText::new(t).small()); }); } });
             ui.add_space(8.0); ui.horizontal(|ui| { if ui.button("Duplicate").clicked() { acts.push(Act::Cmd("dup")); } if ui.button("Archive").clicked() { acts.push(Act::Each(Edit::Archive(true))); } if ui.button(egui::RichText::new("Delete").color(theme::DANGER)).clicked() { acts.push(Act::Cmd("delete")); } });
@@ -702,10 +752,10 @@ impl Tab for Board {
         self.settings_window(&ctx);
         self.live_sync(&ctx);
         egui::Panel::top("board_tabs").frame(egui::Frame::new().fill(theme::INK0).inner_margin(egui::Margin { left: 10, right: 10, top: 6, bottom: 0 })).show(ui, |ui| self.tab_strip(ui, &mut acts));
-        let bd = &self.doc.boards[self.active.min(nb - 1)]; let mut owners: Vec<String> = bd.columns.iter().flat_map(|c| c.cards.iter()).map(|c| c.who.trim().to_string()).filter(|w| !w.is_empty()).collect::<HashSet<_>>().into_iter().collect(); owners.sort();
+        let bd = &self.doc.boards[self.active.min(nb - 1)]; let mut owners: Vec<String> = bd.columns.iter().flat_map(|c| c.cards.iter()).map(|c| c.who.trim().to_string()).filter(|w| !w.is_empty()).chain(crate::team::load().names()).collect::<HashSet<_>>().into_iter().collect(); owners.sort();
         let can_split = self.open.len() > 1; let mut split_click = false; let view = self.view; let mut new_card = false; let mut more: Option<&'static str> = None;
         theme::top_bar(ui, "board", |ui| {
-            theme::segmented(ui, &mut self.view, &[(View::Board, "Board", "Columns of cards"), (View::List, "List", "Every card in one table"), (View::Calendar, "Calendar", "Cards on their due dates"), (View::Archive, "Archive", "Archived cards")]);
+            theme::segmented(ui, &mut self.view, &[(View::Board, "Board", "Columns of cards"), (View::List, "List", "Every card in one table"), (View::Calendar, "Calendar", "Cards on their due dates"), (View::Roadmap, "Roadmap", "Dated cards as bars over time, with what waits for what; drag to change dates"), (View::Archive, "Archive", "Archived cards")]);
             ui.add_space(4.0);
             ui.add(egui::TextEdit::singleline(&mut self.filter).id(egui::Id::unique("board_filter")).hint_text("Search  (/)").desired_width(170.0)).on_hover_text("Text, key (KLN-12), owner or label");
             let q = &mut self.quick; let n = [q.overdue, q.soon, q.high, q.blocked, q.hide_done].iter().filter(|x| **x).count() + (!q.who.is_empty()) as usize + (q.kinds != 0) as usize;
@@ -741,7 +791,7 @@ impl Tab for Board {
             for (k, &b) in panes.iter().enumerate() { let r = Rect::from_min_size(pos2(full.min.x + k as f32 * (w + gap), full.min.y), vec2(w, full.height()));
                 ui.scope_builder(egui::UiBuilder::new().max_rect(r).layout(egui::Layout::top_down(egui::Align::Min)), |ui| { ui.set_clip_rect(r.expand(2.0).intersect(ui.clip_rect()));
                     if panes.len() > 1 { let bd = &self.doc.boards[b]; ui.horizontal(|ui| { ui.label(egui::RichText::new(format!("{} {}", bd.icon, bd.name)).font(egui::FontId::new(13.0, theme::semibold())).color(rgb(bd.color))); if k == 1 && crate::theme::icon_btn(ui, "close", "").on_hover_text("Close the right side").clicked() { self.split = None; } }); }
-                    match self.view { View::Board => self.board_view(ui, b, k, &f, &mut acts, &mut zones), View::List => self.list_view(ui, b, k, &f, &mut acts), View::Calendar => self.calendar_view(ui, b, k, &f, &mut acts, &mut zones), View::Archive => self.archive_view(ui, b, k, &mut acts) }
+                    match self.view { View::Board => self.board_view(ui, b, k, &f, &mut acts, &mut zones), View::List => self.list_view(ui, b, k, &f, &mut acts), View::Calendar => self.calendar_view(ui, b, k, &f, &mut acts, &mut zones), View::Archive => self.archive_view(ui, b, k, &mut acts), View::Roadmap => self.roadmap_view(ui, b, k, &f, &mut acts) }
                 });
                 if k == 0 && panes.len() > 1 { ui.painter().line_segment([pos2(r.max.x + gap / 2.0, r.min.y), pos2(r.max.x + gap / 2.0, r.max.y)], Stroke::new(1.0, theme::INK3)); }
             }
@@ -777,8 +827,10 @@ impl Tab for Board {
     fn open_path_active(&mut self, p: &std::path::Path, _cx: &mut TabCtx) -> bool {
         let ext = p.extension().and_then(|e| e.to_str()).map(|e| e.to_ascii_lowercase()).unwrap_or_default();
         if matches!(ext.as_str(), "csv" | "tsv") { let sep = if ext == "tsv" { '\t' } else { ',' }; let name = p.file_stem().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| "Imported".into()); return match std::fs::read_to_string(p) { Ok(t) => self.import_csv(&t, sep, &name), Err(_) => false }; }
-        if self.picked.len() != 1 || !matches!(ext.as_str(), "png" | "jpg" | "jpeg" | "webp") { return false; }
-        match std::fs::read(p).ok().and_then(|b| crate::project::decode_rgba(&b)) { Some((w, h, px)) => { self.add_image(w, h, px); true } None => false }
+        if !crate::imgfmt::is_ext(&ext) { return false; }
+        let Some((w, h, px)) = std::fs::read(p).ok().and_then(|b| crate::project::decode_rgba(&b)) else { notify(Level::Warn, format!("Couldn't read {}", p.display())); return true };
+        if self.picked.len() != 1 { let b = self.active.min(self.doc.boards.len() - 1); let name = p.file_stem().map_or_else(|| "Picture".to_string(), |n| n.to_string_lossy().to_string()); let id = self.new_card(b, 0, &name, 0, None); self.pb = b; self.picked = vec![id]; }
+        self.add_image(w, h, px); true
     }
     fn commands(&self) -> Vec<(String, String)> { [("New card", "card"), ("New column", "column"), ("New board", "board"), ("Board settings", "settings"), ("Export cards as CSV", "csv"), ("Open boards from a file", "import"), ("Save this board as a file", "exportboard"), ("Keep this board in a live file", "livesave"), ("Open a live board file", "liveopen")].iter().map(|(l, i)| (l.to_string(), i.to_string())).collect() }
     fn run_command(&mut self, id: &str) { if let Some(t) = ["card", "column", "board", "settings", "csv", "import", "exportboard", "livesave", "liveopen"].iter().find(|t| **t == id) { self.todo.push(t); } }

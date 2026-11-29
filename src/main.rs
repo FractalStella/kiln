@@ -4,6 +4,7 @@ use kiln_rs::{import, model, shell, shot, plugins};
 
 fn main() -> anyhow::Result<()> {
     let args: Vec<String> = std::env::args().collect();
+    if cfg!(windows) && let Ok(exe) = std::env::current_exe() && kiln_rs::winsetup::handle(kiln_rs::winsetup::asked(&exe, &args), kiln_rs::update::VERSION) { return Ok(()); }
     if cfg!(feature = "dev") && args.len() >= 4 && args[1] == "--shot" { return shot(&args[2], &args[3]); }
     if cfg!(feature = "dev") && args.len() >= 3 && args[1] == "--probe" {
         let t = std::time::Instant::now();

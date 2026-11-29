@@ -30,7 +30,7 @@ struct Img { png: Arc<Vec<u8>>, rgba: Arc<Vec<u8>>, w: u32, h: u32, tex: Option<
 #[derive(Default, Debug)]
 struct Page { url: String, title: String, host: String, start: i64, end: i64, voting: i64, joined: u32, rules: String, theme: Option<String>, theme_optional: bool, nsfw: Option<(u8, String)>, banner: Option<(u32, u32, Vec<u8>, Vec<u8>)> }
 
-pub struct Jams {  page: u8, browse: browse::Browse, doc: Doc, seen: Doc, rev: u64,  dirty_at: Option<std::time::Instant>, sel: Option<u32>, link: String, show: Show, sort: u8, imgs: HashMap<u32, Img>, busy: Vec<(u32, mpsc::Receiver<Result<Page, String>>)>,
+pub struct Jams {  page: u8, browse: browse::Browse, doc: Doc, seen: Doc, rev: u64,  dirty_at: Option<std::time::Instant>, sel: Option<u32>, link: String, show: Show, sort: u8, imgs: HashMap<u32, Img>, busy: Vec<(u32, mpsc::Receiver<Result<Page, String>>)>, adding: Option<(String, mpsc::Receiver<Result<Page, String>>)>,
      buf: [String; 4], buf_for: Option<u32>, new_check: String, confirm: bool, todo: Vec<&'static str> }
 pub fn new() -> Box<dyn Tab> { let mut j = Jams::fresh(); j.load(); Box::new(j) }
 fn store() -> Option<std::path::PathBuf> { crate::shell::data_dir(cfg!(test) || crate::dev_env("KILN_INPUT").is_ok() || crate::dev_env("KILN_SCENARIO").is_ok()).map(|d| d.join("jams")) }
@@ -138,7 +138,7 @@ fn fetch(url: &str) -> Result<Page, String> {
     let mut p = parse_page(url, &html);
     if let Some(img) = meta(&html, "og:image").filter(|u| u.starts_with("https://")) {
         if let Ok(b) = get(&img) {
-            if let Ok(im) = image::load_from_memory(&b) { let im = if im.width() > 640 { im.thumbnail(640, 640 * im.height() / im.width().max(1)) } else { im }; let r = im.to_rgba8(); let (w, h) = (r.width(), r.height()); let px = r.into_raw();
+            if let Ok(im) = crate::imgfmt::load(&b) { let im = if im.width() > 640 { im.thumbnail(640, 640 * im.height() / im.width().max(1)) } else { im }; let r = im.to_rgba8(); let (w, h) = (r.width(), r.height()); let px = r.into_raw();
                 let png = crate::project::png(w, h, &px, image::ExtendedColorType::Rgba8).unwrap_or_default(); p.banner = Some((w, h, px, png)); } } }
     Ok(p)
 }
@@ -146,7 +146,7 @@ fn open_url(u: &str) { #[cfg(target_os = "windows")] let r = std::process::Comma
 fn ics_time(t: i64) -> String { let (y, m, d) = civil(t.div_euclid(86400)); let s = t.rem_euclid(86400); format!("{y:04}{m:02}{d:02}T{:02}{:02}{:02}Z", s / 3600, s / 60 % 60, s % 60) }
 
 impl Jams {
-    fn fresh() -> Jams { Jams { page: 0, browse: browse::Browse::default(), doc: Doc::default(), seen: Doc::default(), rev: 0, dirty_at: None, sel: None, link: String::new(), show: Show::Active, sort: 0, imgs: HashMap::new(), busy: vec![], buf: Default::default(), buf_for: None, new_check: String::new(), confirm: false, todo: vec![] } }
+    fn fresh() -> Jams { Jams { page: 0, browse: browse::Browse::default(), doc: Doc::default(), seen: Doc::default(), rev: 0, dirty_at: None, sel: None, link: String::new(), show: Show::Active, sort: 0, imgs: HashMap::new(), busy: vec![], adding: None, buf: Default::default(), buf_for: None, new_check: String::new(), confirm: false, todo: vec![] } }
     fn load(&mut self) {
         let Some(dir) = store() else { return }; let Some(doc) = std::fs::read(dir.join("jams.json")).ok().and_then(|b| crate::project::parse::<Doc>(&b)) else { return };
         for j in &doc.jams { if j.banner == 0 { continue; } if let Some(png) = std::fs::read(dir.join(format!("img/{}.png", j.banner))).ok() { if let Some((w, h, px)) = crate::project::decode_rgba(&png) { self.imgs.insert(j.banner, Img { png: Arc::new(png), rgba: Arc::new(px), w, h, tex: None }); } } }
@@ -175,13 +175,22 @@ impl Jams {
     fn add(&mut self, link: &str) {
         let Some(url) = jam_url(link) else { notify(Level::Warn, "Paste an itch.io jam link, like https://itch.io/jam/some-jam"); return };
         if let Some(j) = self.doc.jams.iter().find(|j| j.url == url) { self.sel = Some(j.id); notify(Level::Info, "That jam is already here"); return; }
-        self.doc.next += 1; let id = self.doc.next; self.doc.jams.push(Jam { id, url: url.clone(), title: url.trim_start_matches("https://itch.io/jam/").replace('-', " "), ..Jam::default() }); self.sel = Some(id); self.refresh(id);
+        if self.adding.is_some() { notify(Level::Info, "Still reading the last link: one moment"); self.link = link.to_string(); return; }
+        let (tx, rx) = mpsc::channel(); let ctx = crate::tabs::fd::ctx(); let ask = url.clone(); std::thread::spawn(move || { let _ = tx.send(fetch(&ask)); if let Some(c) = ctx { c.request_repaint(); } }); self.adding = Some((url, rx));
+        notify(Level::Info, "Reading the jam page…");
+    }
+    fn finish_adding(&mut self, url: String, page: Result<Page, String>, link: String) {
+        match page {
+            Err(e) => { self.link = link; notify(Level::Error, format!("No jam was added. {e}")); }
+            Ok(p) => { self.doc.next += 1; let id = self.doc.next; self.doc.jams.push(Jam { id, url: url.clone(), title: url.trim_start_matches("https://itch.io/jam/").replace('-', " "), ..Jam::default() }); self.sel = Some(id); let (tx, rx) = mpsc::channel(); let _ = tx.send(Ok(p)); self.busy.push((id, rx)); }
+        }
     }
     fn refresh(&mut self, id: u32) {
         let Some(url) = self.doc.jams.iter().find(|j| j.id == id).map(|j| j.url.clone()).filter(|u| !u.is_empty()) else { return }; if self.busy.iter().any(|b| b.0 == id) { return; }
         let (tx, rx) = mpsc::channel(); let ctx = crate::tabs::fd::ctx(); std::thread::spawn(move || { let _ = tx.send(fetch(&url)); if let Some(c) = ctx { c.request_repaint(); } }); self.busy.push((id, rx));
     }
     fn receive(&mut self) {
+        if let Some((url, rx)) = &self.adding { match rx.try_recv() { Ok(page) => { let url = url.clone(); self.adding = None; self.finish_adding(url.clone(), page, url); } Err(mpsc::TryRecvError::Disconnected) => self.adding = None, Err(mpsc::TryRecvError::Empty) => {} } }
         let mut done = vec![]; self.busy.retain(|(id, rx)| match rx.try_recv() { Ok(r) => { done.push((*id, r)); false } Err(mpsc::TryRecvError::Empty) => true, Err(_) => false });
         for (id, r) in done { match r {
             Err(e) => notify(Level::Error, e),
@@ -259,7 +268,8 @@ impl Jams {
             let j = &mut self.doc.jams[k]; let soft = |s: &str| egui::RichText::new(s).color(theme::BONE2); let head = |s: &str| egui::RichText::new(s).font(egui::FontId::new(11.0, theme::semibold())).color(theme::BONE3);
             if let Some(tex) = self.imgs.get(&j.banner).and_then(|m| m.tex.clone()) { let w = ui.available_width(); let sz = tex.size_vec2(); ui.add(egui::Image::new(&tex).fit_to_exact_size(vec2(w, (w * sz.y / sz.x.max(1.0)).min(170.0))).maintain_aspect_ratio(true).corner_radius(6.0)); }
             ui.horizontal(|ui| { ui.add(egui::TextEdit::singleline(&mut j.title).desired_width(ui.available_width() - 28.0).font(egui::FontId::new(16.0, theme::semibold()))); if crate::theme::icon_btn(ui, "close", "").on_hover_text("Close (Esc)").clicked() { act = Some("close"); } });
-            ui.horizontal(|ui| { if !j.url.is_empty() { if ui.button("Open on itch.io").clicked() { open_url(&j.url); } if ui.add_enabled(!loading, egui::Button::new(if loading { "Reading…" } else { "Refresh" })).on_hover_text("Read the jam page again (dates and rules change)").clicked() { act = Some("refresh"); } }
+            ui.horizontal_wrapped(|ui| { if !j.url.is_empty() { if ui.button("Open on itch.io").clicked() { open_url(&j.url); } if ui.add_enabled(!loading, egui::Button::new(if loading { "Reading…" } else { "Refresh" })).on_hover_text("Read the jam page again (dates and rules change)").clicked() { act = Some("refresh"); } }
+                if ui.button("Make it a project").on_hover_text("A project folder for this jam's game, with its boards, art, sound and story together. If it already has one, this opens it").clicked() { mailbox::post("workspace", "jam", serde_json::json!({ "name": j.title, "url": j.url }).to_string()); }
                 if j.end > 0 && ui.button("Deadline to Board").on_hover_text("Send a \"Submit\" card with this deadline to the Board").clicked() { act = Some("board"); } });
             if !j.host.is_empty() || j.fetched > 0 { ui.label(egui::RichText::new(format!("{}{}", if j.host.is_empty() { String::new() } else { format!("Hosted by {}  ·  ", j.host) }, if j.fetched > 0 { format!("read {}", nice(j.fetched)) } else { String::new() })).small().color(theme::BONE3)); }
             let (ph, pc, _) = phase(j, t); ui.label(egui::RichText::new(ph).font(egui::FontId::new(15.0, theme::semibold())).color(pc));
@@ -396,5 +406,13 @@ mod tests {
     #[test] fn focus_picks_priority_then_deadline() {
         let t = 1_000_000; let j = |id, pr, end| Jam { id, priority: pr, start: t - 10, end, status: 1, ..Jam::default() };
         let v = vec![j(1, 2, t + 100), j(2, 3, t + 900), j(3, 3, t + 500), Jam { submitted: t, ..j(4, 4, t + 50) }]; assert_eq!(focus(&v, t).map(|x| x.id), Some(3));
+    }
+}
+
+#[cfg(test)]
+mod adding_tests {
+    use super::*;
+    #[test] fn an_unreachable_link_creates_no_jam() {
+        let mut j = Jams::fresh(); j.finish_adding("https://itch.io/jam/x".into(), Err("offline".into()), "https://itch.io/jam/x".into()); assert!(j.doc.jams.is_empty()); assert_eq!(j.link, "https://itch.io/jam/x");
     }
 }

@@ -39,6 +39,7 @@ var _base_dir: String = ""
 var _graph: Dictionary = {}
 var _node_id: String = ""
 var _visible_options: Array = []
+var _taken: Dictionary = {}
 var _functions: Dictionary = {}
 var _var_types: Dictionary = {}
 var _tex_cache: Dictionary = {}
@@ -96,6 +97,7 @@ func get_graph_names() -> PackedStringArray:
 
 ## Reset variables to the defaults stored in the file.
 func reset_variables() -> void:
+	_taken.clear()
 	variables.clear()
 	_var_types.clear()
 	for v in _data.get("variables", []):
@@ -150,6 +152,8 @@ func choose(index: int) -> void:
 	if state != State.CHOICE or index < 0 or index >= _visible_options.size():
 		return
 	var option: Dictionary = _visible_options[index]
+	if bool(option.get("once", false)):
+		_taken[str(option.get("_key", ""))] = true
 	_node_id = str(option.get("next", ""))
 	_run()
 
@@ -294,8 +298,13 @@ func _show_line(n: Dictionary) -> void:
 func _show_choices(n: Dictionary) -> void:
 	_visible_options.clear()
 	var shown: Array = []
+	var at := -1
 	for o in n.get("options", []):
+		at += 1
 		var od: Dictionary = o
+		od["_key"] = "%s#%d" % [str(n.get("id", "")), at]
+		if bool(od.get("once", false)) and _taken.has(od["_key"]):
+			continue
 		var cond := str(od.get("cond", ""))
 		if cond != "" and not _truthy(evaluate(cond)):
 			continue

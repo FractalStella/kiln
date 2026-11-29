@@ -12,7 +12,7 @@ impl W {
         let mut o = String::new();
         for r in &p.runs {
             let s = &r.style; let mut pr = String::new();
-            if let Some(f) = s.font { let n = esc(f.office_name()); pr += &format!("<w:rFonts w:ascii=\"{n}\" w:hAnsi=\"{n}\" w:cs=\"{n}\"/>"); }
+            if let Some(n) = s.face.clone().or_else(|| s.font.map(|f| f.office_name().to_string())) { let n = esc(&n); pr += &format!("<w:rFonts w:ascii=\"{n}\" w:hAnsi=\"{n}\" w:cs=\"{n}\"/>"); }
             if s.bold { pr += "<w:b/>"; } if s.italic { pr += "<w:i/>"; } if s.strike { pr += "<w:strike/>"; }
             if let Some(c) = s.color { pr += &format!("<w:color w:val=\"{}\"/>", hex(c)); } else if s.link.is_some() { pr += "<w:color w:val=\"1F5FBF\"/>"; }
             if let Some(z) = s.size { pr += &format!("<w:sz w:val=\"{}\"/>", (z * 2.0).round() as i32); }
@@ -144,7 +144,7 @@ fn read_para(p: &str, nums: &std::collections::HashMap<String, ListKind>) -> Par
         if let Some(v) = elements(rpr, "w:vertAlign").first().and_then(|t| attr(t, "w:val")) { s.script = if v == "superscript" { 1 } else if v == "subscript" { -1 } else { 0 }; }
         if let Some(z) = elements(rpr, "w:sz").first().and_then(|t| attr(t, "w:val")).and_then(|v| v.parse::<f32>().ok()) { s.size = Some(z / 2.0); }
         if let Some(c) = elements(rpr, "w:color").first().and_then(|t| attr(t, "w:val")).filter(|c| c.len() == 6) { if let Ok(v) = u32::from_str_radix(&c, 16) { s.color = Some([(v >> 16) as u8, (v >> 8) as u8, v as u8]); } }
-        if let Some(f) = elements(rpr, "w:rFonts").first().and_then(|t| attr(t, "w:ascii")) { let f = Font::from_name(&f); if f != Font::Sans { s.font = Some(f); } }
+        if let Some(f) = elements(rpr, "w:rFonts").first().and_then(|t| attr(t, "w:ascii")) { let known = Font::from_name(&f); if known != Font::Sans { s.font = Some(known); } if f != "Inter" && f != known.office_name() { s.face = Some(f); } }
         if link.is_some() { s.link = link; }
         let mut text = String::new();
         let mut k = 0; let rb = r.as_bytes();

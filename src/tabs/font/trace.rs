@@ -48,11 +48,7 @@ pub fn relax(p: &[P]) -> Vec<P> {
     (0..n).map(|i| { let (a, b, c) = (p[(i + n - 1) % n], p[i], p[(i + 1) % n]); [a[0] * 0.25 + b[0] * 0.5 + c[0] * 0.25, a[1] * 0.25 + b[1] * 0.5 + c[1] * 0.25] }).collect()
 }
 
-fn seg_dist(p: P, a: P, b: P) -> f32 {
-    let (dx, dy) = (b[0] - a[0], b[1] - a[1]); let l2 = dx * dx + dy * dy;
-    let t = if l2 < 1e-9 { 0.0 } else { (((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l2).clamp(0.0, 1.0) };
-    let (x, y) = (a[0] + dx * t - p[0], a[1] + dy * t - p[1]); (x * x + y * y).sqrt()
-}
+fn seg_dist(p: P, a: P, b: P) -> f32 { crate::geom::segment_distance(p, a, b) }
 
 pub fn simplify(p: &[P], tol: f32) -> Vec<P> {
     let n = p.len(); if n < 4 { return p.to_vec(); }

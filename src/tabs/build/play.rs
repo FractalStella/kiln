@@ -119,7 +119,7 @@ impl BuildTab {
     }
     pub(super) fn play_frame(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, cx: &mut TabCtx) {
         let ctx = ui.ctx().clone(); let ppp = ctx.pixels_per_point();
-        let (rect, resp) = ui.allocate_exact_size(ui.available_size(), egui::Sense::click_and_drag()); self.vp_rect = rect;
+        let (rect, resp) = ui.allocate_exact_size(ui.available_size(), egui::Sense::click_and_drag()); crate::wallpaper::exclude(rect); self.vp_rect = rect;
         let (esc, keys, raw, mods) = ctx.input(|i| (i.key_pressed(Key::Escape), (i.key_down(Key::W) || i.key_down(Key::ArrowUp), i.key_down(Key::S) || i.key_down(Key::ArrowDown), i.key_down(Key::A) || i.key_down(Key::ArrowLeft), i.key_down(Key::D) || i.key_down(Key::ArrowRight), i.key_pressed(Key::Space), i.key_down(Key::Space), i.key_down(Key::C) || i.key_down(Key::Q), i.key_pressed(Key::F), i.key_pressed(Key::R)),
             i.raw.events.iter().filter_map(|e| if let egui::Event::MouseMoved(d) = e { Some(*d) } else { None }).fold(Vec2::ZERO, |a, d| a + Vec2::new(d.x, d.y)), i.modifiers));
         if esc || mods.ctrl || mods.command || mods.alt { self.stop_play(&ctx); return; }

@@ -30,7 +30,7 @@ pub(super) fn optimise(project: &Path, folder: &Path, out_dir: &Path, opts: Opts
         let rel = file.strip_prefix(folder).unwrap_or(&file).to_path_buf();
         let Ok(bytes) = std::fs::metadata(&file).map(|m| m.len()) else { continue };
         let result = (|| -> Result<u64, String> {
-            let mut img = image::open(&file).map_err(|e| e.to_string())?;
+            let mut img = crate::imgfmt::open(&file).map_err(|e| e.to_string())?;
             let (w, h) = img.dimensions();
             if opts.max_edge > 0 && w.max(h) > opts.max_edge { img = img.resize(opts.max_edge, opts.max_edge, image::imageops::FilterType::Lanczos3); }
             let ext = file.extension().and_then(|e| e.to_str()).unwrap_or("png").to_lowercase();
@@ -61,7 +61,7 @@ pub(super) fn thumbnails(project: &Path, width: u32, height: u32, force: bool) -
         let source = m["pages"].as_array().and_then(|a| a.first()).and_then(|v| v.as_str()).or_else(|| m["path"].as_str()).unwrap_or("").to_string();
         if source.is_empty() || !is_picture(Path::new(&source)) { continue; }
         let path = from_res(project, &source);
-        match image::open(&path) {
+        match crate::imgfmt::open(&path) {
             Ok(img) => {
                 let thumb = img.resize_to_fill(width, height, image::imageops::FilterType::Lanczos3);
                 let _ = std::fs::create_dir_all(&out_dir);
@@ -94,7 +94,7 @@ pub(super) fn shelf_pack(sizes: &[(String, u32, u32)], page: u32, pad: u32) -> R
 pub(super) fn pack_atlas(project: &Path, folder: &Path, name: &str, page: u32) -> Result<(usize, usize), String> {
     let files = pictures_in(project, folder); if files.is_empty() { return Err("no pictures in that folder".into()); }
     let mut images: Vec<(String, DynamicImage)> = vec![];
-    for f in &files { let stem = f.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default(); images.push((stem, image::open(f).map_err(|e| format!("{}: {e}", f.display()))?)); }
+    for f in &files { let stem = f.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default(); images.push((stem, crate::imgfmt::open(f).map_err(|e| format!("{}: {e}", f.display()))?)); }
     let sizes: Vec<(String, u32, u32)> = images.iter().map(|(n, i)| (n.clone(), i.width(), i.height())).collect();
     let placed = shelf_pack(&sizes, page, 2)?; let pages = placed.iter().map(|p| p.page).max().unwrap_or(0) + 1;
     let out_dir = project.join("atlas"); std::fs::create_dir_all(&out_dir).map_err(|e| e.to_string())?;

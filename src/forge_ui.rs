@@ -170,7 +170,7 @@ pub fn card<R>(ui: &mut egui::Ui, icon_id: &str, icon_col: Color32, lit: bool, a
 pub fn empty(ui: &mut egui::Ui, icon_id: &str, title: &str, body: &str) {
     let w = ui.available_width().min(420.0);
     egui::Frame::NONE.fill(INK0).corner_radius(10).stroke(Stroke::new(1.0, Color32::from_black_alpha(140))).inner_margin(egui::Margin::symmetric(14, 12)).show(ui, |ui| {
-        ui.set_width((w - 28.0).max(80.0));
+        ui.set_width((w - 30.0).max(80.0));
         ui.horizontal_top(|ui| {
             let (r, _) = ui.allocate_exact_size(vec2(34.0, 34.0), Sense::hover()); well(ui.painter(), r, icon_id, BONE3);
             ui.vertical(|ui| { ui.spacing_mut().item_spacing.y = 2.0; ui.label(RichText::new(title).font(FontId::new(13.5, theme::semibold())).color(BONE)); if !body.is_empty() { ui.add(egui::Label::new(RichText::new(body).size(12.0).color(BONE2)).wrap()); } });
@@ -229,7 +229,7 @@ pub fn toggle(ui: &mut egui::Ui, on: &mut bool, label: &str, tip_body: &str) -> 
 /// Same switch, returning the response (`changed()` is set when it flipped).
 pub fn toggle_resp(ui: &mut egui::Ui, on: &mut bool, label: &str, tip_body: &str) -> Response {
     let g = ui.painter().layout_no_wrap(label.to_string(), FontId::new(12.5, theme::medium()), BONE); let (r, resp) = ui.allocate_exact_size(vec2(40.0 + g.size().x + 8.0, 22.0), Sense::click());
-    resp.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, true, *on, label)); let p = ui.painter(); let track = Rect::from_min_size(r.left_top() + vec2(0.0, 3.0), vec2(32.0, 16.0));
+    let name = if !label.is_empty() { label } else if !tip_body.is_empty() { tip_body } else { "On / off" }; resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, *on, name)); let p = ui.painter(); let track = Rect::from_min_size(r.left_top() + vec2(0.0, 3.0), vec2(32.0, 16.0));
     p.rect_filled(track, 8.0, if *on { a(EMBER, 70) } else { INK0 }); p.rect_stroke(track, 8.0, Stroke::new(1.0, if *on { a(EMBER, 190) } else { LINE }), StrokeKind::Inside);
     let kx = if *on { track.right() - 8.0 } else { track.left() + 8.0 }; p.circle_filled(pos2(kx, track.center().y), 5.5, if *on { EMBER_HI } else { BONE3 });
     p.galley(pos2(r.left() + 40.0, r.center().y - g.size().y * 0.5), g, BONE);

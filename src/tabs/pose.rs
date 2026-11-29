@@ -3,6 +3,7 @@ use eframe::egui::{self, pos2, vec2, Color32, PointerButton, Rect};
 use glam::{EulerRot, Mat3, Mat4, Quat, Vec2, Vec3};
 use serde::{Deserialize, Serialize};
 use std::{collections::HashMap, sync::{Arc, OnceLock}};
+use rayon::prelude::*;
 mod look;
 mod glbfig;
 mod clips;
@@ -468,6 +469,8 @@ fn render(sc: &Scene, meshes: &[Arc<Mesh>], w: usize, h: usize, sel: Option<usiz
         let k = 0.5 + 0.55 * lam * sh + 0.12 * sky; t.c.map(|c| (c * g * k).min(1.0))
     };
     let near = 0.03;
+    struct Flat<'a> { t: &'a T, s: [Vec2; 3], iz: [f32; 3], b: [Vec3; 3], sid: u32, area: f32, x: (usize, usize), y: (usize, usize) }
+    let mut flat: Vec<Flat> = Vec::with_capacity(tris.len());
     for t in &tris {
         if t.env > 0 && (cam.eye - t.v[0]).dot(t.n[0]) < 0.0 { continue; }
         let vs: Vec<(Vec3, usize)> = (0..3).map(|i| (cam.view(t.v[i]), i)).collect();
@@ -481,32 +484,45 @@ fn render(sc: &Scene, meshes: &[Arc<Mesh>], w: usize, h: usize, sel: Option<usiz
             let area = (s[1] - s[0]).perp_dot(s[2] - s[0]); if area.abs() < 1e-7 { continue; }
             let (x0, x1) = (s.iter().map(|q| q.x).fold(f32::MAX, f32::min).floor().max(0.0) as usize, (s.iter().map(|q| q.x).fold(f32::MIN, f32::max).ceil().max(0.0) as usize).min(w));
             let (y0, y1) = (s.iter().map(|q| q.y).fold(f32::MAX, f32::min).floor().max(0.0) as usize, (s.iter().map(|q| q.y).fold(f32::MIN, f32::max).ceil().max(0.0) as usize).min(h));
-            for y in y0..y1 { for x in x0..x1 { let q = Vec2::new(x as f32 + 0.5, y as f32 + 0.5);
-                let w0 = (s[2] - s[1]).perp_dot(q - s[1]) / area; let w1 = (s[0] - s[2]).perp_dot(q - s[2]) / area; let w2 = 1.0 - w0 - w1; if w0 < 0.0 || w1 < 0.0 || w2 < 0.0 { continue; }
-                let z = 1.0 / (w0 * iz[0] + w1 * iz[1] + w2 * iz[2]); let i = y * w + x; if z >= zbuf[i] { continue; } zbuf[i] = z;
-                let b = (tri[0].1 * (w0 * iz[0]) + tri[1].1 * (w1 * iz[1]) + tri[2].1 * (w2 * iz[2])) * z;
-                let wp = t.v[0] * b.x + t.v[1] * b.y + t.v[2] * b.z; let mut n = (t.n[0] * b.x + t.n[1] * b.y + t.n[2] * b.z).normalize_or_zero(); if n.dot(cam.eye - wp) < 0.0 && t.env == 0 { n = -n; }
-                out[i] = shade(wp, n, t, z); ids[i] = t.id; surf[i] = sid; nbuf[i] = n; } }
+            if x0 < x1 && y0 < y1 { flat.push(Flat { t, s, iz, b: [tri[0].1, tri[1].1, tri[2].1], sid, area, x: (x0, x1), y: (y0, y1) }); }
         }
     }
+    const BAND: usize = 24;
+    zbuf.par_chunks_mut(w * BAND).zip(out.par_chunks_mut(w * BAND)).zip(ids.par_chunks_mut(w * BAND)).zip(surf.par_chunks_mut(w * BAND)).zip(nbuf.par_chunks_mut(w * BAND)).enumerate().for_each(|(band, ((((zbuf, out), ids), surf), nbuf))| {
+        let top = band * BAND; let end = top + zbuf.len() / w;
+        for f in &flat { let (y0, y1) = (f.y.0.max(top), f.y.1.min(end)); if y0 >= y1 { continue; } let (s, t, iz, area) = (f.s, f.t, f.iz, f.area);
+            for y in y0..y1 { for x in f.x.0..f.x.1 { let q = Vec2::new(x as f32 + 0.5, y as f32 + 0.5);
+                let w0 = (s[2] - s[1]).perp_dot(q - s[1]) / area; let w1 = (s[0] - s[2]).perp_dot(q - s[2]) / area; let w2 = 1.0 - w0 - w1; if w0 < 0.0 || w1 < 0.0 || w2 < 0.0 { continue; }
+                let z = 1.0 / (w0 * iz[0] + w1 * iz[1] + w2 * iz[2]); let i = (y - top) * w + x; if z >= zbuf[i] { continue; } zbuf[i] = z;
+                let b = (f.b[0] * (w0 * iz[0]) + f.b[1] * (w1 * iz[1]) + f.b[2] * (w2 * iz[2])) * z;
+                let wp = t.v[0] * b.x + t.v[1] * b.y + t.v[2] * b.z; let mut n = (t.n[0] * b.x + t.n[1] * b.y + t.n[2] * b.z).normalize_or_zero(); if n.dot(cam.eye - wp) < 0.0 && t.env == 0 { n = -n; }
+                out[i] = shade(wp, n, t, z); ids[i] = t.id; surf[i] = f.sid; nbuf[i] = n; } }
+        }
+    });
     let mut px = vec![0u8; w * h * 4]; let r = if line { ((w as f32 / 1100.0).round() as i32).max(1) } else { 1 }; let sel_k = sel.map(|s| s as u32 + 1);
-    for y in 0..h { for x in 0..w { let i = y * w + x; let z = zbuf[i]; let mut edge = 0.0f32;
+    px.par_chunks_mut(w * 4).enumerate().for_each(|(y, row)| { for x in 0..w { let i = y * w + x; let z = zbuf[i]; let mut edge = 0.0f32;
         let nb = |dx: i32, dy: i32| { let (nx, ny) = (x as i32 + dx, y as i32 + dy); (nx >= 0 && ny >= 0 && nx < w as i32 && ny < h as i32).then(|| ny as usize * w + nx as usize) };
         if line { 'n: for dy in -r..=r { for dx in -r..=r { if let Some(j) = nb(dx, dy) { if surf[i] == 0 && surf[j] == 0 { continue; } if surf[i] != surf[j] || (zbuf[j] - z).abs() > 0.03 * z.min(zbuf[j]) || nbuf[i].dot(nbuf[j]) < 0.8 { edge = 1.0; break 'n; } } } } }
         else { for (dx, dy) in [(1, 0), (0, 1)] { if let Some(j) = nb(dx, dy) { if (ids[i] >> 5) != (ids[j] >> 5) && (ids[i] != 0 || ids[j] != 0) { edge = 0.45; } else if ids[i] != ids[j] && (zbuf[j] - z).abs() > 0.01 * z.min(zbuf[j]) { edge = edge.max(0.25); } } } }
-        if let Some(sk) = sel_k { if [(1, 0), (-1, 0), (0, 1), (0, -1)].iter().any(|&(dx, dy)| nb(dx, dy).is_some_and(|j| ((ids[i] >> 5) == sk) != ((ids[j] >> 5) == sk))) { px[i * 4..i * 4 + 4].copy_from_slice(&[255, 166, 92, 255]); continue; } }
-        let c = out[i]; px[i * 4..i * 4 + 4].copy_from_slice(&[0, 1, 2, 3].map(|k| if k == 3 { 255 } else { ((c[k] * (1.0 - edge)).clamp(0.0, 1.0) * 255.0) as u8 })); } }
+        if let Some(sk) = sel_k { if [(1, 0), (-1, 0), (0, 1), (0, -1)].iter().any(|&(dx, dy)| nb(dx, dy).is_some_and(|j| ((ids[i] >> 5) == sk) != ((ids[j] >> 5) == sk))) { row[x * 4..x * 4 + 4].copy_from_slice(&[255, 166, 92, 255]); continue; } }
+        let c = out[i]; row[x * 4..x * 4 + 4].copy_from_slice(&[0, 1, 2, 3].map(|k| if k == 3 { 255 } else { ((c[k] * (1.0 - edge)).clamp(0.0, 1.0) * 255.0) as u8 })); } });
     (px, ids)
 }
 
+#[derive(Clone, Copy, PartialEq)] enum Pad { Plane(usize), Free, View, Uniform }
+fn snap(v: f32, step: f32) -> f32 { (v / step).round() * step }
+fn plane_hit(eye: Vec3, ray: Vec3, at: Vec3, normal: Vec3) -> Option<Vec3> { let d = ray.dot(normal); if d.abs() < 0.05 { return None; } let t = (at - eye).dot(normal) / d; (t > 0.0).then(|| eye + ray * t) }
+fn scale_by(centre: egui::Pos2, from: egui::Pos2, to: egui::Pos2) -> f32 { (1.0 + (to.distance(centre) - from.distance(centre)) / 90.0).clamp(0.05, 20.0) }
+fn inside_quad(q: egui::Pos2, pts: &[egui::Pos2]) -> bool { let side = |i: usize| { let (a, b) = (pts[i], pts[(i + 1) % pts.len()]); (b.x - a.x) * (q.y - a.y) - (b.y - a.y) * (q.x - a.x) }; (0..pts.len()).all(|i| side(i) >= 0.0) || (0..pts.len()).all(|i| side(i) <= 0.0) }
 #[derive(Clone, Copy, PartialEq)] enum Carry { Prop(u8), Mesh(usize), Figure(u8), Custom(usize) }
-#[derive(Clone, Copy, PartialEq)] enum Drag { GMove(usize, Vec3), GTurn(usize, Option<usize>, Vec3, f32), Move(usize, Vec2), Lift(usize), Turn(usize), Joint(usize, usize), Twist(usize, usize), Reach(usize, usize, Vec3), Orbit(Vec3), Pan }
-pub struct Pose {  gizmo: u8, figures: Vec<(u64, Arc<Rig>)>, pending: Option<std::sync::mpsc::Receiver<Result<(Rig, u64), String>>>, doc: Doc, seen: Doc, last: Doc, undo: Vec<Doc>, redo: Vec<Doc>, rev: u64, meshes: Vec<Arc<Mesh>>, sel: Option<usize>, joint: Option<usize>, drag: Option<Drag>, flying: bool, speed: f32,
+#[derive(Clone, Copy, PartialEq)] enum Drag { GMove(usize, Vec3), GTurn(usize, Option<usize>, Vec3, f32), Move(usize, Vec2), Lift(usize), Turn(usize), Joint(usize, usize), Twist(usize, usize), Reach(usize, usize, Vec3), Orbit(Vec3), Pan, GPlane(usize, Vec3), GScale(usize, Option<usize>) }
+#[derive(Clone, Copy, Default)] struct Grabbed { pos: [f32; 3], size: [f32; 3], height: f32, turned: f32, applied: f32, centre: Vec3 }
+pub struct Pose { grabbed: Grabbed, gizmo: u8, figures: Vec<(u64, Arc<Rig>)>, pending: Option<std::sync::mpsc::Receiver<Result<(Rig, u64), String>>>, doc: Doc, seen: Doc, last: Doc, undo: Vec<Doc>, redo: Vec<Doc>, rev: u64, meshes: Vec<Arc<Mesh>>, sel: Option<usize>, joint: Option<usize>, drag: Option<Drag>, flying: bool, speed: f32,
     carry: Option<Carry>, from_model: bool, tex: Option<(egui::TextureHandle, (u64, usize, Option<usize>, Option<usize>))>, ids: Vec<u32>, todo: Vec<&'static str>, preset_i: Option<usize>, last_body: (Body, f32, Option<usize>),  insp: u8 }
 pub fn new() -> Box<dyn Tab> { Box::new(Pose::fresh()) }
 fn still(d: &Doc) -> Doc { let mut d = d.clone(); for s in &mut d.scenes { s.view = View::default(); } d }
 impl Pose {
-    fn fresh() -> Pose { Pose { gizmo: 0, figures: vec![], pending: None, doc: Doc::default(), seen: Doc::default(), last: Doc::default(), undo: vec![], redo: vec![], rev: 0, meshes: vec![], sel: None, joint: None, drag: None, flying: false, speed: 2.0, carry: None, from_model: false, tex: None, ids: vec![], todo: vec![], preset_i: None, last_body: (Body::default(), 1.75, None), insp: 0 } }
+    fn fresh() -> Pose { Pose { grabbed: Grabbed::default(), gizmo: 0, figures: vec![], pending: None, doc: Doc::default(), seen: Doc::default(), last: Doc::default(), undo: vec![], redo: vec![], rev: 0, meshes: vec![], sel: None, joint: None, drag: None, flying: false, speed: 2.0, carry: None, from_model: false, tex: None, ids: vec![], todo: vec![], preset_i: None, last_body: (Body::default(), 1.75, None), insp: 0 } }
     fn cur(&self) -> usize { self.doc.cur.min(self.doc.scenes.len().saturating_sub(1)) }
     fn sc(&self) -> &Scene { &self.doc.scenes[self.cur()] }
     fn sc_mut(&mut self) -> &mut Scene { let c = self.cur(); &mut self.doc.scenes[c] }
@@ -704,7 +720,7 @@ impl Tab for Pose {
                 ui.separator(); if ui.button("Duplicate this scene").clicked() { todo_l.push("dupscene"); ui.close(); }
                 if ui.add_enabled(nsc > 1, egui::Button::new(egui::RichText::new("Delete this scene").color(theme::DANGER))).clicked() { todo_l.push("delscene"); ui.close(); } });
             ui.separator();
-            theme::segmented(ui, &mut gizmo, &[(0u8, "Move", "Arrows to slide along an axis (W)"), (1, "Turn", "Rings to turn round an axis; with a joint picked they turn the joint (E)"), (2, "No gizmo", "Hide the arrows and rings")]);
+            theme::segmented(ui, &mut gizmo, &[(0u8, "Move", "Arrows to slide along an axis (W)"), (1, "Turn", "Rings to turn round an axis; with a joint picked they turn the joint (E)"), (3, "Size", "Squares to stretch along an axis, the middle one for all of it (S)"), (2, "No gizmo", "Hide the arrows and rings")]);
             ui.separator();
             theme::segmented(ui, &mut style, &[(0u8, "Shaded", "Light and shadow"), (1, "Line art", "White with black outlines, ready to colour")]);
             ui.toggle_value(&mut guides, "Guides").on_hover_text("Perspective lines through the vanishing points, to line up a drawing");
@@ -735,6 +751,7 @@ impl Tab for Pose {
             let key = (self.rev, pw, self.sel, self.joint);
             if self.tex.as_ref().is_none_or(|t| t.1 != key) { let sel_id = match (self.sel, self.joint) { (Some(p), Some(j)) => ((p as u32 + 1) << 5) | (j as u32 + 1), _ => 0 }; let (px, ids) = render(self.sc(), &self.meshes, pw, ph, self.sel, sel_id); self.ids = ids;
                 let img = egui::ColorImage::from_rgba_unmultiplied([pw, ph], &px); match &mut self.tex { Some(t) => { t.0.set(img, egui::TextureOptions::LINEAR); t.1 = key; } None => self.tex = Some((ctx.load_texture("pose_view", img, egui::TextureOptions::LINEAR), key)) } }
+            crate::wallpaper::exclude(rect);
             if let Some(t) = &self.tex { ui.painter().image(t.0.id(), rect, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE); }
             let cam = cam_of(&self.sc().view); let painter = ui.painter_at(rect);
             if self.sc().guides { for (a, b, c) in rooms::guides_cam(&cam, rect.width(), rect.height()) { painter.line_segment([rect.min + vec2(a[0], a[1]), rect.min + vec2(b[0], b[1])], egui::Stroke::new(1.0, Color32::from_rgba_unmultiplied(c[0], c[1], c[2], c[3]))); } }
@@ -743,21 +760,48 @@ impl Tab for Pose {
             if let Some(p) = self.sel.and_then(|k| self.sc().props.get(k)).filter(|p| is_mann(p)) { let w = fk(p);
                 for j in 0..17 { let at = if j == 4 { w[4].transform_point3(Vec3::new(0.0, 0.1, 0.0)) } else { joint_pos(&w, j) }; if let Some(q) = to_screen(at) { dots.push((j, q)); } }
                 for (j, q) in &dots { let on = self.joint == Some(*j); painter.circle(*q, if on { 6.0 } else if ENDS.contains(j) { 5.0 } else { 4.0 }, if on { theme::EMBER_HI } else if ENDS.contains(j) { Color32::from_rgb(120, 190, 230) } else { theme::BONE }, egui::Stroke::new(1.5, theme::INK0)); } }
-            let gframe = |s: &Pose| -> Option<(usize, Option<usize>, Vec3, [Vec3; 3])> { let si = s.sel?; let p = s.sc().props.get(si)?; if s.gizmo > 1 { return None; }
+            let gframe = |s: &Pose| -> Option<(usize, Option<usize>, Vec3, [Vec3; 3])> { let si = s.sel?; let p = s.sc().props.get(si)?; if s.gizmo == 2 { return None; }
                 if s.gizmo == 1 && is_mann(p) { if let Some(j) = s.joint.filter(|j| *j > 0) { let w = fk(p); let r = w[j].to_scale_rotation_translation().1; return Some((si, Some(j), joint_pos(&w, j), [r * Vec3::X, r * Vec3::Y, r * Vec3::Z])); } }
                 Some((si, None, Vec3::from(p.pos) + Vec3::Y * 0.02, [Vec3::X, Vec3::Y, Vec3::Z])) };
             let gf = gframe(self); let hover_q = ctx.input(|i| i.pointer.hover_pos()); let mut handles: Vec<(Vec3, Vec<egui::Pos2>)> = vec![];
             if let Some((_, _, o, axes)) = gf { let len = (o - cam.eye).length() * 0.16;
                 for a in axes { let pts: Vec<egui::Pos2> = if self.gizmo == 0 { [o, o + a * len].iter().filter_map(|q| to_screen(*q)).collect() } else { let u = nz(a.cross(if a.y.abs() > 0.9 { Vec3::X } else { Vec3::Y }), Vec3::X); let v = a.cross(u); (0..=48).filter_map(|k| { let t = k as f32 / 48.0 * std::f32::consts::TAU; to_screen(o + (u * t.cos() + v * t.sin()) * len * 0.85) }).collect() };
                     if pts.len() >= 2 { handles.push((a, pts)); } } }
+            let mut pads: Vec<(Pad, Vec<egui::Pos2>)> = vec![];
+            if let Some((_, _, o, axes)) = gf { let len = (o - cam.eye).length() * 0.16;
+                match self.gizmo {
+                    0 => { for k in 0..3 { let (a, b) = (axes[(k + 1) % 3], axes[(k + 2) % 3]); let q: Vec<egui::Pos2> = [(0.28, 0.28), (0.52, 0.28), (0.52, 0.52), (0.28, 0.52)].iter().filter_map(|(u, v)| to_screen(o + (a * *u + b * *v) * len)).collect(); if q.len() == 4 { pads.push((Pad::Plane(k), q)); } }
+                        if let Some(c) = to_screen(o) { pads.push((Pad::Free, vec![c])); } }
+                    1 => { let face = (cam.eye - o).normalize_or_zero(); let u = nz(face.cross(if face.y.abs() > 0.9 { Vec3::X } else { Vec3::Y }), Vec3::X); let v = face.cross(u);
+                        let q: Vec<egui::Pos2> = (0..=64).filter_map(|k| { let t = k as f32 / 64.0 * std::f32::consts::TAU; to_screen(o + (u * t.cos() + v * t.sin()) * len * 1.08) }).collect(); if q.len() > 2 { pads.push((Pad::View, q)); } }
+                    _ => { if let Some(c) = to_screen(o) { pads.push((Pad::Uniform, vec![c])); } }
+                } }
             let near = |q: egui::Pos2, pts: &[egui::Pos2]| pts.windows(2).map(|w| { let (a, b) = (w[0], w[1]); let ab = b - a; let t = ((q - a).dot(ab) / ab.length_sq().max(1e-6)).clamp(0.0, 1.0); (a + ab * t - q).length() }).fold(f32::MAX, f32::min);
             let ghit = |q: egui::Pos2| handles.iter().enumerate().map(|(k, h)| (k, near(q, &h.1))).filter(|x| x.1 < 8.0).min_by(|a, b| a.1.total_cmp(&b.1)).map(|x| x.0);
-            let hot = hover_q.and_then(ghit); let active = match self.drag { Some(Drag::GMove(_, a)) | Some(Drag::GTurn(_, _, a, _)) => Some(a), _ => None };
+            let pad_hit = |q: egui::Pos2| -> Option<usize> { pads.iter().position(|(k, pts)| match k { Pad::Plane(_) => inside_quad(q, pts), Pad::Free | Pad::Uniform => pts[0].distance(q) < 9.0, Pad::View => near(q, pts) < 6.0 }) };
+            let hot_pad = hover_q.and_then(pad_hit); let hot = hover_q.filter(|_| hot_pad.is_none()).and_then(ghit); let active = match self.drag { Some(Drag::GMove(_, a)) | Some(Drag::GTurn(_, _, a, _)) => Some(a), _ => None };
+            let axis_colour = [Color32::from_rgb(235, 80, 70), Color32::from_rgb(90, 200, 120), Color32::from_rgb(80, 140, 240)];
+            for (n, (kind, pts)) in pads.iter().enumerate() { let on = hot_pad == Some(n);
+                match kind {
+                    Pad::Plane(k) => { let c = if on { theme::EMBER_HI } else { axis_colour[*k] }; painter.add(egui::Shape::convex_polygon(pts.clone(), c.gamma_multiply(if on { 0.8 } else { 0.35 }), egui::Stroke::new(1.5, c))); }
+                    Pad::Free => { painter.circle(pts[0], if on { 8.0 } else { 6.5 }, if on { theme::EMBER_HI } else { theme::BONE }, egui::Stroke::new(1.5, theme::INK0)); }
+                    Pad::View => { painter.add(egui::Shape::line(pts.clone(), egui::Stroke::new(if on { 3.0 } else { 1.5 }, if on { theme::EMBER_HI } else { Color32::from_white_alpha(150) }))); }
+                    Pad::Uniform => { let r = Rect::from_center_size(pts[0], egui::Vec2::splat(if on { 14.0 } else { 11.0 })); painter.rect(r, 2.0, if on { theme::EMBER_HI } else { theme::BONE }, egui::Stroke::new(1.5, theme::INK0), egui::StrokeKind::Outside); }
+                } }
             for (k, (a, pts)) in handles.iter().enumerate() { let base = [Color32::from_rgb(235, 80, 70), Color32::from_rgb(90, 200, 120), Color32::from_rgb(80, 140, 240)][k.min(2)];
                 let on = hot == Some(k) || active == Some(*a); let c = if on { theme::EMBER_HI } else { base }; let st = egui::Stroke::new(if on { 3.5 } else { 2.5 }, c);
                 painter.add(egui::Shape::line(pts.clone(), egui::Stroke::new(st.width + 2.0, Color32::from_black_alpha(110)))); painter.add(egui::Shape::line(pts.clone(), st));
-                if self.gizmo == 0 { if let Some(tipq) = pts.last() { painter.circle(*tipq, if on { 7.0 } else { 5.5 }, c, egui::Stroke::new(1.5, theme::INK0)); } } }
+                if self.gizmo == 0 { if let Some(tipq) = pts.last() { painter.circle(*tipq, if on { 7.0 } else { 5.5 }, c, egui::Stroke::new(1.5, theme::INK0)); } }
+                if self.gizmo == 3 { if let Some(tipq) = pts.last() { painter.rect(Rect::from_center_size(*tipq, egui::Vec2::splat(if on { 13.0 } else { 10.0 })), 1.0, c, egui::Stroke::new(1.5, theme::INK0), egui::StrokeKind::Outside); } } }
             let resp = ui.interact(rect, ui.scope_id().with("pose_view"), egui::Sense::click_and_drag());
+            if let Some(q) = hover_q {
+                let readout = match self.drag {
+                    Some(Drag::GMove(pi, _) | Drag::GPlane(pi, _)) => self.sc().props.get(pi).map(|p| { let m = [0, 1, 2].map(|k| p.pos[k] - self.grabbed.pos[k]); format!("moved x {:.2}  y {:.2}  z {:.2} m", m[0], m[1], m[2]) }),
+                    Some(Drag::GTurn(..)) => Some(format!("turned {:.0}°", self.grabbed.applied.to_degrees())),
+                    Some(Drag::GScale(pi, _)) => self.sc().props.get(pi).map(|p| if is_mann(p) { format!("height {:.2} m", p.height) } else { format!("size {:.2} × {:.2} × {:.2}", p.size[0], p.size[1], p.size[2]) }),
+                    _ => None };
+                if let Some(text) = readout { let g = painter.layout_no_wrap(format!("{text}   (Ctrl snaps)"), egui::FontId::proportional(12.5), theme::BONE); let at = pos2((q.x + 16.0).min(rect.right() - g.size().x - 8.0), (q.y + 18.0).min(rect.bottom() - g.size().y - 8.0)); painter.rect_filled(Rect::from_min_size(at, g.size()).expand(5.0), 4.0, Color32::from_black_alpha(190)); painter.galley(at, g, theme::BONE); }
+            }
             let (sel0, ids) = (self.sel, std::mem::take(&mut self.ids));
             let pick = |q: egui::Pos2| -> Option<(usize, Option<usize>)> {
                 if let Some((j, _)) = dots.iter().filter(|(_, d)| d.distance(q) < 9.0).min_by(|a, b| a.1.distance(q).total_cmp(&b.1.distance(q))) { return sel0.map(|s| (s, Some(*j))); }
@@ -776,8 +820,12 @@ impl Tab for Pose {
                 let v = &mut self.sc_mut().view; v.yaw += d.x * 0.25; v.pitch = (v.pitch - d.y * 0.25).clamp(-89.0, 89.0); v.pos = (Vec3::from(v.pos) + mv).into(); ctx.set_cursor_icon(egui::CursorIcon::Crosshair); ctx.request_repaint(); } }
             if let Some(q) = resp.interact_pointer_pos().or(resp.hover_pos()) {
                 if resp.drag_started_by(PointerButton::Primary) { let q0 = ctx.input(|i| i.pointer.press_origin()).unwrap_or(q);
-                    let gh = ghit(q0).and_then(|k| Some((handles.get(k)?.0, gf?)));
-                    self.drag = if let Some((axis, (si, j, o, _))) = gh { Some(if self.gizmo == 0 { Drag::GMove(si, axis) } else { let c = to_screen(o).unwrap_or(q0); Drag::GTurn(si, j, axis, (q0.y - c.y).atan2(q0.x - c.x)) }) }
+                    let pad = pad_hit(q0).and_then(|n| Some((pads.get(n)?.0, gf?)));
+                    let gh = ghit(q0).filter(|_| pad.is_none()).and_then(|k| Some((k, handles.get(k)?.0, gf?)));
+                    if let Some((si, _, o, _)) = gf && let Some(p) = self.sc().props.get(si) { self.grabbed = Grabbed { pos: p.pos, size: p.size, height: p.height, turned: 0.0, applied: 0.0, centre: o }; }
+                    let turn_from = |o: Vec3| { let c = to_screen(o).unwrap_or(q0); (q0.y - c.y).atan2(q0.x - c.x) };
+                    self.drag = if let Some((kind, (si, j, o, axes))) = pad { Some(match kind { Pad::Plane(k) => Drag::GPlane(si, axes[k]), Pad::Free => Drag::GPlane(si, cam.fwd), Pad::View => Drag::GTurn(si, j, (cam.eye - o).normalize_or_zero(), turn_from(o)), Pad::Uniform => Drag::GScale(si, None) }) }
+                    else if let Some((k, axis, (si, j, o, _))) = gh { Some(match self.gizmo { 0 => Drag::GMove(si, axis), 3 => Drag::GScale(si, Some(k)), _ => Drag::GTurn(si, j, axis, turn_from(o)) }) }
                     else if mods.alt { Some(Drag::Orbit(self.focus())) } else { match pick(q0) {
                         Some((pi, Some(j))) if j > 0 && self.sc().props.get(pi).is_some_and(is_mann) => { self.sel = Some(pi); self.joint = Some(j); let w = fk(&self.sc().props[pi]);
                             Some(if mods.command { Drag::Twist(pi, j) } else if ENDS.contains(&j) && !mods.shift { Drag::Reach(pi, j, joint_pos(&w, j)) } else { Drag::Joint(pi, j) }) }
@@ -788,10 +836,16 @@ impl Tab for Pose {
                 if resp.clicked() { match pick(q) { Some((pi, j)) => { self.sel = Some(pi); self.joint = if self.sc().props.get(pi).is_some_and(is_mann) { j } else { None }; } None => { self.sel = None; self.joint = None; } } }
                 let d = resp.drag_delta();
                 if resp.dragged() && d != egui::Vec2::ZERO { match self.drag {
-                    Some(Drag::GMove(pi, axis)) => { if let Some((_, _, o, _)) = gf { let len = (o - cam.eye).length() * 0.16; if let (Some(a), Some(b)) = (to_screen(o), to_screen(o + axis * len)) { let dir = b - a; let l = dir.length();
-                        if l > 2.0 { let amt = d.dot(dir / l) * len / l; let p = &mut self.sc_mut().props[pi]; for k in 0..3 { p.pos[k] += axis[k] * amt; } } } } }
+                    Some(Drag::GMove(pi, axis)) => { let o = self.grabbed.centre; let len = (o - cam.eye).length() * 0.16; if let (Some(a), Some(b)) = (to_screen(o), to_screen(o + axis * len)) { let dir = b - a; let l = dir.length();
+                        if l > 2.0 { let from = ctx.input(|i| i.pointer.press_origin()).unwrap_or(q); let mut amt = (q - from).dot(dir / l) * len / l; if mods.command { amt = snap(amt, 0.1); } let start = self.grabbed.pos; let p = &mut self.sc_mut().props[pi]; for k in 0..3 { p.pos[k] = start[k] + axis[k] * amt; } } } }
+                    Some(Drag::GPlane(pi, normal)) => { let o = self.grabbed.centre; let from = ctx.input(|i| i.pointer.press_origin()).unwrap_or(q);
+                        let hit = |at: egui::Pos2| plane_hit(cam.eye, cam.ray((at.x - rect.left()) / rect.width(), (at.y - rect.top()) / rect.height(), aspect), o, normal);
+                        if let (Some(a), Some(b)) = (hit(from), hit(q)) { let start = self.grabbed.pos; let p = &mut self.sc_mut().props[pi]; for k in 0..3 { let moved = (b - a)[k]; p.pos[k] = start[k] + if mods.command { snap(moved, 0.1) } else { moved }; } } }
+                    Some(Drag::GScale(pi, axis)) => { let from = ctx.input(|i| i.pointer.press_origin()).unwrap_or(q); let o = self.grabbed.centre;
+                        if let Some(c) = to_screen(o) { let mut k = scale_by(c, from, q); if mods.command { k = snap(k, 0.1).max(0.1); } let g = self.grabbed; let p = &mut self.sc_mut().props[pi];
+                            if is_mann(p) { p.height = (g.height * k).clamp(0.5, 2.5); } else { for a in 0..3 { if axis.is_none_or(|x| x == a) { p.size[a] = (g.size[a] * k).clamp(0.05, 20.0); } } } } }
                     Some(Drag::GTurn(pi, j, axis, last)) => { if let Some((_, _, o, _)) = gf { if let Some(c) = to_screen(o) { let ang = (q.y - c.y).atan2(q.x - c.x); let mut da = ang - last; if da > std::f32::consts::PI { da -= std::f32::consts::TAU; } if da < -std::f32::consts::PI { da += std::f32::consts::TAU; }
-                        let world = if axis.dot(cam.eye - o) > 0.0 { -da } else { da }; let dq = Quat::from_axis_angle(axis, world); let p = &mut self.sc_mut().props[pi];
+                        self.grabbed.turned += if axis.dot(cam.eye - o) > 0.0 { -da } else { da }; let want = if mods.command { snap(self.grabbed.turned, 15f32.to_radians()) } else { self.grabbed.turned }; let world = want - self.grabbed.applied; self.grabbed.applied = want; let dq = Quat::from_axis_angle(axis, world); let p = &mut self.sc_mut().props[pi];
                         match j { Some(j) => { let w = fk(p); let pw = parent_rot(p, &w, j); let nq = (pw.inverse() * dq * pw) * jq(p, j); set_jq(p, j, nq); }
                             None => { let (a, b, cc) = (dq * prop_rot(p)).to_euler(EulerRot::YXZ); p.rot = [a.to_degrees().rem_euclid(360.0), b.to_degrees(), cc.to_degrees()]; } }
                         self.drag = Some(Drag::GTurn(pi, j, axis, ang)); } } }
@@ -817,7 +871,7 @@ impl Tab for Pose {
             if i.consume_key(Modifiers::COMMAND | Modifiers::SHIFT, Key::Z) || i.consume_key(Modifiers::COMMAND, Key::Y) { self.todo.push("redo"); } else if i.consume_key(Modifiers::COMMAND, Key::Z) { self.todo.push("undo"); }
             if i.consume_key(Modifiers::SHIFT, Key::D) || i.consume_key(Modifiers::COMMAND, Key::D) { self.todo.push("dup"); }
             if i.key_pressed(Key::Delete) || i.key_pressed(Key::X) { self.todo.push("delete"); } if i.modifiers.shift && i.key_pressed(Key::R) { self.todo.push("turnback"); } else if i.key_pressed(Key::R) { self.todo.push("turn"); }
-            if i.key_pressed(Key::W) { self.gizmo = 0; } if i.key_pressed(Key::E) { self.gizmo = 1; }
+            if i.key_pressed(Key::W) { self.gizmo = 0; } if i.key_pressed(Key::E) { self.gizmo = 1; } if i.key_pressed(Key::S) && !i.modifiers.command { self.gizmo = 3; }
             if i.key_pressed(Key::M) { self.todo.push("mirror"); } if i.key_pressed(Key::F) { self.todo.push("frame"); } if i.key_pressed(Key::Home) { self.todo.push("home"); }
             if i.key_pressed(Key::Escape) { if self.joint.is_some_and(|j| j > 0) { self.joint = None; } else { self.sel = None; self.joint = None; } } }); }
         for t in std::mem::take(&mut self.todo) { self.run(t); }
@@ -825,6 +879,12 @@ impl Tab for Pose {
         if self.doc != self.seen { self.rev += 1; self.seen = self.doc.clone(); }
     }
     fn help(&self) -> &'static str { "Scenes (left) each keep a set, props and camera: Posing corner (grid floor and two white walls), Grid floor, White void, Room\nMove: hold the right button to look round and fly with WASD (Q / E down and up, Shift faster, scroll to change speed); drag empty space to orbit, middle-drag to pan, scroll to move in; F frames the picked thing, Home resets the camera\nPose the mannequin: drag a body part to swing it from its joint; drag a hand or foot to reach with the whole arm or leg (Shift swings just that part); Ctrl+drag twists; the dots pick joints, even hidden ones; exact angles on the right\nMove props: drag to slide on the floor, Shift+drag to raise, Ctrl+drag to turn; R / Shift+R turn 15°; Shift+D duplicate, Del delete, M mirror a pose\nPresets: stand, walk, run, sit (feet stay on the floor, so it sits on a chair), kneel, lie down and more\nShaded or Line art (white with black outlines), perspective Guides, Render saves the scene as PNG" }
+    #[cfg(test)] fn make_example(&mut self, _cx: &mut TabCtx) {
+        let mut left = mannequin(-0.55, 0.0); apply_preset(&mut left, 1); left.pos[1] -= lowest(&left); left.rot[0] = 35.0;
+        let mut right = mannequin(0.65, -0.2); right.rot[0] = -30.0; right.color = [150, 180, 205];
+        let table = Prop { kind: 1, pos: [0.1, 0.35, 0.55], size: [0.9, 0.7, 0.5], color: [176, 128, 88], ..Prop::default() };
+        let s = self.sc_mut(); s.name = "Two friends talking".into(); s.props = vec![left, right, table]; self.sel = None; self.rev += 1;
+    }
     fn save_entries(&self, _cx: &mut TabCtx) -> Vec<(String, Vec<u8>)> { if self.doc == Doc::default() && self.meshes.is_empty() && self.figures.is_empty() { vec![] } else { let mut v = vec![("pose.json".to_string(), serde_json::to_vec(&self.doc).unwrap_or_default())]; for (i, m) in self.meshes.iter().enumerate() { v.push((format!("mesh/{i}.json"), serde_json::to_vec(&**m).unwrap_or_default())); }
         for (i, (_, m)) in self.figures.iter().enumerate() { v.push((format!("figure/{i}.json"), serde_json::to_vec(&**m).unwrap_or_default())); } v } }
     fn load_entries(&mut self, e: &HashMap<String, Vec<u8>>, _cx: &mut TabCtx) { let rev = self.rev + 1; *self = Pose { rev, ..Pose::fresh() }; self.doc = e.get("pose.json").and_then(|b| crate::project::parse(b)).unwrap_or_default(); if self.doc.scenes.is_empty() { self.doc = Doc::default(); }
@@ -857,4 +917,15 @@ mod tests {
             let mut r = p.clone(); let target = joint_pos(&w, 2) + Vec3::new(0.1, 0.1, 0.35); reach(&mut r, 7, target); assert!((joint_pos(&fk(&r), 7) - target).length() < 0.03);
             let sc = Scene { props: vec![p], ..Scene::new(0) }; let (_, ids) = render(&sc, &[], 200, 260, None, 0); assert!(ids.iter().any(|i| *i >> 5 == 1)); }
     }
+}
+
+#[cfg(test)]
+mod speed_tests {
+    use super::*;
+    #[test] fn gizmo_maths_snaps_hits_and_scales() {
+        assert_eq!(snap(0.26, 0.1), 0.3); assert!(plane_hit(Vec3::new(0.0, 2.0, 0.0), Vec3::NEG_Y, Vec3::ZERO, Vec3::Y).is_some_and(|p| p.length() < 1e-4)); assert!(plane_hit(Vec3::Y, Vec3::X, Vec3::ZERO, Vec3::Y).is_none(), "edge-on planes are ignored");
+        let c = pos2(0.0, 0.0); assert!(scale_by(c, pos2(10.0, 0.0), pos2(100.0, 0.0)) > 1.9); assert_eq!(scale_by(c, pos2(500.0, 0.0), c), 0.05);
+        let quad = [pos2(0.0, 0.0), pos2(10.0, 0.0), pos2(10.0, 10.0), pos2(0.0, 10.0)]; assert!(inside_quad(pos2(5.0, 5.0), &quad) && !inside_quad(pos2(15.0, 5.0), &quad));
+    }
+    #[test] #[ignore] fn how_long_a_view_takes() { let sc = Scene::new(0); let t = std::time::Instant::now(); for _ in 0..20 { let _ = render(&sc, &[], 1200, 900, Some(0), 0); } println!("pose view: {:.1} ms", t.elapsed().as_secs_f64() * 1000.0 / 20.0); }
 }

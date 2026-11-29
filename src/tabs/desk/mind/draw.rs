@@ -38,6 +38,12 @@ pub fn layout(p: &Painter, o: &Obj, zoom: f32) -> Option<(Arc<egui::Galley>, f32
     while lo < hi { let m = (lo + hi) / 2; let g = lay(FIT[m]); if g.size().y <= ih && g.size().x <= iw + 1.0 { hi = m; } else { lo = m + 1; } }
     Some((lay(FIT[lo]), FIT[lo]))
 }
+pub fn needed_height(p: &Painter, o: &Obj) -> Option<f32> {
+    if o.text.is_empty() || !matches!(o.kind, Kind::Sticky | Kind::Shape | Kind::Node | Kind::Text) { return None; }
+    let (_, sz) = text_box(o); let size = if o.font > 0.0 { o.font } else { FIT[FIT.len() - 1] };
+    let need = p.layout_job(job(&o.text, size, o.bold, ink(o), sz.x.max(4.0), o.align)).size().y;
+    (need > sz.y + 0.5).then(|| o.h + (need - sz.y) / (sz.y / o.h.max(1.0)).clamp(0.3, 1.0) + 1.0)
+}
 pub fn text_pos(o: &Obj, v: &View, g: &egui::Galley) -> Pos2 {
     let (c, sz) = text_box(o); let top = if o.kind == Kind::Text { -sz.y * 0.5 * v.zoom } else { -g.size().y * 0.5 };
     let x = [-sz.x * 0.5, 0.0, sz.x * 0.5][(o.align as usize).min(2)] * v.zoom; v.s(o.center()) + egui::emath::Rot2::from_angle(o.rot) * (c * v.zoom + vec2(x, top))

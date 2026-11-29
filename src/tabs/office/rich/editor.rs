@@ -21,7 +21,7 @@ pub struct Editor {
     pub want_focus: bool, pub want_link: bool,
     undo: Vec<(Doc, Pos, Pos)>, redo: Vec<(Doc, Pos, Pos)>, last_kind: u8, last_time: f64,
     want_x: Option<f32>, reveal: bool, reveal_top: bool, view_h: f32, blink: f64,
-    pub flow: Option<Flow>, tex: HashMap<usize, egui::TextureHandle>, clip: Option<(String, Vec<Block>)>, preedit: String,
+    pub marks: Vec<(Pid, usize, usize)>, pub flow: Option<Flow>, tex: HashMap<usize, egui::TextureHandle>, clip: Option<(String, Vec<Block>)>, preedit: String,
     drag_sel: bool, resize: Option<(usize, f32, f32)>,
 }
 
@@ -31,7 +31,7 @@ impl Editor {
     pub fn new(doc: Doc) -> Editor {
         let c = doc.start();
         Editor { doc, caret: c, anchor: c, atom: None, typing: None, zoom: 1.0, find: Find::default(), rev: 0, want_focus: false, want_link: false, undo: vec![], redo: vec![], last_kind: 0, last_time: 0.0,
-            want_x: None, reveal: false, reveal_top: false, view_h: 600.0, blink: 0.0, flow: None, tex: HashMap::new(), clip: None, preedit: String::new(), drag_sel: false, resize: None }
+            want_x: None, reveal: false, reveal_top: false, view_h: 600.0, blink: 0.0, marks: vec![], flow: None, tex: HashMap::new(), clip: None, preedit: String::new(), drag_sel: false, resize: None }
     }
     pub fn set_doc(&mut self, mut d: Doc) { d.normalize(); self.doc = d; self.undo.clear(); self.redo.clear(); let c = self.doc.start(); self.caret = c; self.anchor = c; self.atom = None; self.typing = None; self.rev += 1; self.flow = None; }
     pub fn sel(&self) -> (Pos, Pos) { if self.anchor <= self.caret { (self.anchor, self.caret) } else { (self.caret, self.anchor) } }
@@ -92,7 +92,8 @@ impl Editor {
     fn del_sel_pos(&mut self) -> Pos { if self.has_sel() { let (a, b) = self.sel(); self.checkpoint(0, self.last_time + 10.0); let c = self.doc.delete(a, b); self.doc.normalize(); self.caret = c; self.anchor = c; c } else { self.caret } }
     pub fn insert_table(&mut self, rows: usize, cols: usize) { let mut t = Table::new(rows, cols); t.header = rows > 1; self.insert_block(Block::Table(t)); }
     pub fn insert_image(&mut self, data: Vec<u8>) -> bool {
-        let Ok(img) = image::load_from_memory(&data) else { return false };
+        let data = crate::imgfmt::web_bytes(data);
+        let Ok(img) = crate::imgfmt::load(&data) else { return false };
         let cw = self.doc.page.content_w(); let (w, h) = (img.width() as f32 * 0.75, img.height() as f32 * 0.75); let k = (cw / w).min(1.0);
         self.insert_block(Block::Image(Image { data: Arc::new(data), w: w * k, h: h * k, align: Align::Center, alt: String::new() })); true
     }
@@ -119,6 +120,14 @@ impl Editor {
         if t == " " { self.autoformat(); }
         self.changed();
     }
+    pub fn select(&mut self, at: Pid, from: usize, to: usize) { self.atom = None; self.anchor = self.doc.clamp(Pos { p: at, off: from }); self.caret = self.doc.clamp(Pos { p: at, off: to }); self.typing = None; self.reveal = true; self.want_focus = true; }
+    pub fn replace_range(&mut self, at: Pid, from: usize, to: usize, text: &str) {
+        self.select(at, from, to); self.last_kind = 0;
+        if text.is_empty() { let (a, b) = self.sel(); self.checkpoint(0, self.last_time + 10.0); let c = self.doc.delete(a, b); self.caret = c; self.anchor = c; self.changed(); } else { self.type_text(text, self.last_time + 10.0); }
+        self.last_kind = 0;
+    }
+    pub fn insert_text(&mut self, text: &str) { self.last_kind = 0; self.type_text(text, self.last_time + 10.0); self.last_kind = 0; self.want_focus = true; }
+    pub fn cut_selection(&mut self, ctx: &egui::Context) { if !self.has_sel() { return; } self.copy(ctx); let (a, b) = self.sel(); if a.p == b.p { self.replace_range(a.p, a.off, b.off, ""); } else { self.checkpoint(0, self.last_time + 10.0); let c = self.doc.delete(a, b); self.caret = c; self.anchor = c; self.changed(); } }
     fn autoformat(&mut self) {
         let Some(p) = self.doc.para(self.caret.p) else { return }; if self.caret.p.cell.is_some() || p.list.is_some() || p.kind != Kind::Body { return; }
         let t = p.text(); let head: String = t.chars().take(self.caret.off).collect();
@@ -267,7 +276,7 @@ impl Editor {
     fn texture(&mut self, ctx: &egui::Context, data: &Arc<Vec<u8>>) -> Option<egui::TextureId> {
         let k = Arc::as_ptr(data) as usize;
         if !self.tex.contains_key(&k) {
-            let img = image::load_from_memory(data).ok()?.to_rgba8(); let (w, h) = img.dimensions();
+            let img = crate::imgfmt::load(data).ok()?.to_rgba8(); let (w, h) = img.dimensions();
             let t = ctx.load_texture(format!("scribe-img-{k}"), egui::ColorImage::from_rgba_unmultiplied([w as usize, h as usize], &img), egui::TextureOptions::LINEAR);
             self.tex.insert(k, t);
         }
@@ -347,6 +356,7 @@ impl Editor {
             let mut sel = vec![];
             if self.has_sel() { let (a, b) = self.sel(); flow.span_rects(&self.doc.spans(a, b), &mut sel); }
             let mut found = vec![]; let m = self.matches(); if !m.is_empty() { flow.span_rects(&m, &mut found); }
+            let mut marked = vec![]; if !self.marks.is_empty() { flow.span_rects(&self.marks, &mut marked); }
             for (pi, pr) in flow.pages.iter().enumerate() {
                 if !pr.expand(20.0).intersects(clip) { continue; }
                 painter.rect_filled(pr.translate(vec2(0.0, 3.0)).expand(1.0), 2.0, Color32::from_black_alpha(90));
@@ -366,6 +376,7 @@ impl Editor {
                     }
                 }
                 for fr in flow.frags.iter().filter(|f| f.page == pi) { painter.with_clip_rect(fr.clip.intersect(clip)).galley(fr.origin, fr.galley.clone(), layout::INK); }
+                for (_, r) in marked.iter().filter(|r| r.0 == pi) { let mut x = r.left(); let mut up = true; let mut wave = vec![pos2(x, r.bottom() - 1.0)]; while x < r.right() { x = (x + 2.5).min(r.right()); wave.push(pos2(x, r.bottom() + if up { 1.0 } else { -1.0 })); up = !up; } painter.add(egui::Shape::line(wave, Stroke::new(1.0, Color32::from_rgb(214, 60, 50)))); }
             }
             if let Some(b) = self.atom && let Some((_, r, _)) = flow.atoms.iter().find(|a| a.0 == b) {
                 painter.rect_stroke(r.expand(2.0), 2.0, Stroke::new(2.0, EMBER), egui::StrokeKind::Outside);
@@ -387,5 +398,16 @@ impl Editor {
             if (self.rev, self.caret, self.anchor) != before { self.blink = now; }
             self.flow = Some(flow);
         });
+    }
+}
+
+#[cfg(test)]
+mod range_tests {
+    use super::*;
+    #[test] fn a_proofreading_fix_replaces_only_its_words_and_can_be_undone() {
+        let mut d = Doc::default(); d.blocks = super::super::convert::from_text("We saw the the ferry."); let mut ed = Editor::new(d);
+        ed.replace_range(Pid::top(0), 7, 14, "the"); assert_eq!(ed.doc.all_text(), "We saw the ferry.");
+        ed.undo(); assert_eq!(ed.doc.all_text(), "We saw the the ferry.");
+        ed.replace_range(Pid::top(0), 0, 3, ""); assert_eq!(ed.doc.all_text(), "saw the the ferry.");
     }
 }

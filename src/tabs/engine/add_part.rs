@@ -88,11 +88,13 @@ pub(super) fn window(ctx: &egui::Context, parent: &str, query: &mut String, sele
     for entry in tree { if !entry.1.is_empty() { children.entry(entry.1.as_str()).or_default().push(entry); } }
     for list in children.values_mut() { list.sort_by(|a, b| a.0.cmp(&b.0)); }
     let info = |class: &str| tree.iter().find(|e| e.0 == class).map(|e| e.2).unwrap_or(true);
-    egui::Window::new("Create new node").collapsible(false).resizable(true).anchor(Align2::CENTER_CENTER, [0.0, 0.0]).default_size(vec2(780.0, 560.0)).show(ctx, |ui| { theme::dialog_look(ui);
+    egui::Window::new("Create new node").collapsible(false).resizable(false).anchor(Align2::CENTER_CENTER, [0.0, 0.0]).show(ctx, |ui| { theme::dialog_look(ui);
+        let screen = ctx.content_rect().size(); ui.set_width((screen.x - 60.0).min(760.0));
         ui.label(RichText::new(format!("Adds a node under {}", if parent == "." { "the root".to_string() } else { parent.to_string() })).color(theme::BONE3).size(11.5));
         ui.add_space(4.0);
-        let height: f32 = (ui.available_height() - 150.0).max(220.0);
+        let height: f32 = (screen.y - 300.0).min(410.0).max(180.0);
         ui.horizontal_top(|ui| {
+            ui.set_height(height);
             ui.allocate_ui_with_layout(vec2(190.0, height), egui::Layout::top_down(egui::Align::Min), |ui| {
                 ui.set_width(190.0);
                 theme::section(ui, "Recent");

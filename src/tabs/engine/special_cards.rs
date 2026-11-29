@@ -200,6 +200,9 @@ impl Engine {
 
     pub(super) fn special_cards(&self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
         let class: &str = &self.props_cls;
+        if kinds::is_a(class, "Sprite2D") || kinds::is_a(class, "Sprite3D") || kinds::is_a(class, "TextureRect") {
+            self.sprite_card(ui, acts);
+        }
         if kinds::is_a(class, "GeometryInstance3D") {
             self.material_card(ui, acts);
         }

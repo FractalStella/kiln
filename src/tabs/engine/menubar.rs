@@ -39,7 +39,7 @@ impl Engine {
                 acts.push(Act::FindReplace);
                 ui.close();
             }
-            if ui.button("Switch project...").on_hover_text("Open, create or switch to another project").clicked() {
+            if ui.button(if crate::workspace::hosted() { "Games in this project..." } else { "Switch project..." }).on_hover_text(if crate::workspace::hosted() { "Switch Kiln projects from the Project menu on the Kiln home" } else { "Open, create or switch to another project" }).clicked() {
                 cmds.switch = true;
                 ui.close();
             }

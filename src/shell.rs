@@ -24,7 +24,8 @@ pub(crate) fn make_tab_id(id: &str, g: &Gpu, rs: &egui_wgpu::RenderState) -> Box
         "paint" if on("paint") => paint::new(g, rs), "generate" if on("texture") => generate::new(g, rs), "patterns" if on("texture") => patterns::new(g, rs), "shaders" if on("texture") => shaders::new(g, rs), "nodes" if on("texture") => nodes::new(g, rs),
         "dialogue" if on("story") => dialogue::new(g, rs), "studio" if on("audio") => studio::new(g, rs), "music" if on("audio") => music::new(g, rs), "daw" if on("audio") => music::new_daw(g, rs),
         "library" if on("assets") => library::new(g, rs),
-        "particles" => particles::new(), "brushes" => brushes::new(), "ref" => refboard::new(), "customize" => customize::new(), "tiles" => tiles::new(), "rooms" => rooms::new(), "pose" => pose::new(), "foley" => foley::new(), "playtest" => playtest::new(), "jams" => jams::new(), "projects" => projects::new(), "engine" => { #[cfg(feature = "m-engine")] { engine::new() } #[cfg(not(feature = "m-engine"))] { unbuilt() } }, "uidesign" => uidesign::new(), "scenes" => scenes::new(),
+        "particles" => particles::new(), "brushes" => brushes::new(), "ref" => refboard::new(), "customize" => customize::new(), "tiles" => tiles::new(), "rooms" => rooms::new(), "pose" => pose::new(), "foley" => foley::new(), "playtest" => playtest::new(), "jams" => jams::new(), "projects" => projects::new(), "engine" => { #[cfg(feature = "m-engine")] { engine::new() } #[cfg(not(feature = "m-engine"))] { unbuilt() } }, "uidesign" => uidesign::new(), "scenes" => scenes::new(), "team" => crate::tabs::teamtab::new(), "photo" => crate::tabs::photo::new(), "texmix" => crate::tabs::texmix::new(), "vector" => crate::tabs::vector::new(), "wavedit" => crate::tabs::wavedit::new(),
+        "soundfx" => { #[cfg(feature = "m-audio")] { crate::tabs::soundfx::new() } #[cfg(not(feature = "m-audio"))] { unbuilt() } }
         #[cfg(not(feature = "plugins"))] "font" => font::new(g, rs),
         #[cfg(not(feature = "plugins"))] "scribe" => office::scribe::new(),
         #[cfg(not(feature = "plugins"))] "present" => office::present::new(),
@@ -43,7 +44,7 @@ impl Tab for Unbuilt { fn id(&self) -> &'static str { self.0 } fn title(&self) -
 #[derive(Serialize, Deserialize, Default, Clone, Debug, PartialEq)] #[serde(default)]
 pub struct Prefs {  pub open_tabs: Vec<String>,  pub still: bool,  pub no_heat: bool, pub size: Option<[f32; 2]>, pub pos: Option<[f32; 2]>, pub maximized: bool, pub monitor: Option<[f32; 2]>, pub tab: Option<String>, pub last_project: Option<String>, pub recent: Vec<String>,  pub engine: u8,  pub ui_scale: f32, pub rail_small: bool,
      pub wall: Vec<String>,  pub recent_by: BTreeMap<String, Vec<String>>,  pub last_by: BTreeMap<String, String>,
-     pub popped: Vec<String>,  pub popped_size: BTreeMap<String, [f32; 2]>,  pub collections: Vec<String>,  pub collection: usize,  pub pins: Option<Vec<String>> }
+     pub examples_asked: bool,  pub popped: Vec<String>,  pub popped_size: BTreeMap<String, [f32; 2]>,  pub collections: Vec<String>,  pub collection: usize,  pub pins: Option<Vec<String>> }
 impl Prefs {
     pub fn load(dir: &Path) -> Prefs { std::fs::read(dir.join("prefs.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default() }
     pub fn save(&self, dir: &Path) -> anyhow::Result<()> { project::write_bytes_atomic(&dir.join("prefs.json"), &serde_json::to_vec_pretty(self)?) }
@@ -77,7 +78,7 @@ fn encode_shared(texs: PendingPng) -> Vec<(String, Vec<u8>)> {
 }
 
 #[derive(Clone, Debug)]
-enum Act { New, Open(PathBuf), Recover(PathBuf), Close,  CloseTab(&'static str) }
+enum Act { New, Example, Project(Option<PathBuf>), Open(PathBuf), Recover(PathBuf), Close,  CloseTab(&'static str) }
 enum Dlg { Open,  SaveAs(Option<Act>, Option<&'static Module>) }
 
 struct Toast { level: Level, msg: String, until: Instant }
@@ -118,8 +119,22 @@ fn lock_held(p: &Path) -> bool { match std::fs::OpenOptions::new().write(true).o
 struct Popped { m: &'static Module, crashed: Option<String>, dirty_shown: bool, dirty_at: Instant, last_focus: Option<egui::Id>, focus_by_key: bool, size: [f32; 2] }
 fn pop_vid(id: &str) -> egui::ViewportId { egui::ViewportId::from_hash_of(("kiln_pop", id)) }
 #[derive(Default)]
-struct ModDoc { path: Option<PathBuf>, baseline: Option<u64>, baseline_frame: u64, cur: usize,  touched: bool }
+struct ModDoc { path: Option<PathBuf>, baseline: Option<u64>, baseline_frame: u64, cur: usize,  touched: bool, unsaved: bool }
 
+#[path = "shell/projects_ui.rs"] mod projects_ui;
+
+
+fn drop_targets(ext: &str) -> &'static [&'static str] {
+    match ext {
+        e if crate::imgfmt::is_ext(e) => &["paint", "photo", "pixel", "ref", "notes", "mind", "cut"],
+        "psd" | "psb" | "clip" => &["paint", "rig"],
+        "wav" | "mp3" | "ogg" | "flac" | "m4a" => &["audio", "cut"],
+        "mp4" | "mov" | "mkv" | "webm" | "avi" => &["cut"],
+        "md" | "markdown" | "txt" => &["notes", "scribe", "mind"],
+        "glb" | "gltf" | "fbx" | "vrm" | "obj" => &["model", "rig"],
+        _ => &[],
+    }
+}
 pub struct Shell {
     gpu: Gpu, rs: egui_wgpu::RenderState, tabs: Vec<Box<dyn Tab>>, cur: usize, shared: Shared, project_path: Option<PathBuf>,
     module: Option<&'static Module>, docs: HashMap<&'static str, ModDoc>, home: home::Home,
@@ -136,14 +151,14 @@ pub struct Shell {
     sundo: HashMap<usize, ShellUndo>,
     saving_work: Option<(Act, Instant)>,
     unsavable: Vec<String>,
-    dlg: Option<(Dlg, std::sync::mpsc::Receiver<Option<PathBuf>>)>, recover: Vec<PathBuf>, unsaved: Option<Act>, allow_close: bool, toasts: Vec<Toast>, last_focus: Option<egui::Id>, focus_by_key: bool, last_shown: Option<usize>,
+    dlg: Option<(Dlg, std::sync::mpsc::Receiver<Option<PathBuf>>)>, ws: crate::workspace::Workspace, ws_files: Option<(Instant, PathBuf, Vec<(std::time::SystemTime, PathBuf, &'static Module)>)>, projects_ui: projects_ui::ProjectUi, drop_choice: Option<PathBuf>, recover: Vec<PathBuf>, unsaved: Option<Act>, allow_close: bool, toasts: Vec<Toast>, last_focus: Option<egui::Id>, focus_by_key: bool, last_shown: Option<usize>,
     script: Option<Script>, input_frame: u64, shot_frame: u64, ready: bool,
 }
 
 macro_rules! cx { ($s:ident, $dt:expr) => { TabCtx { gpu: &$s.gpu, rs: &$s.rs, shared: &mut $s.shared, dt: $dt } }; }
 
 fn tab_blurb(id: &str) -> &'static str { match id {
-    "model" => "3D modelling: meshes, edit modes, UVs, bones, painting", "particles" => "2D particle effects", "brushes" => "Brush maker for Clip Studio, Photoshop and Procreate", "ref" => "Reference pictures on a board", "tiles" => "2D tile maps", "pose" => "Posing stage with a mannequin", "rooms" => "Room backgrounds for visual novels", "foley" => "A library of short sounds", "playtest" => "Tester feedback and bugs", "uidesign" => "Game menus and HUDs, exported as Godot Control scenes", "scenes" => "Click-through scene viewers: menu, Rig characters, clips, dialogue, sounds", "level" => "Brush level editor: blocks, rooms, face textures, colliders, fog, lights",
+    "model" => "3D modelling: meshes, edit modes, UVs, bones, painting", "team" => "Your teammates", "photo" => "Edit pictures and screenshots", "texmix" => "Build your own textures from layers", "vector" => "SVG drawing", "wavedit" => "Edit sounds like in Audacity", "soundfx" => "Retro game sound maker", "particles" => "2D particle effects", "brushes" => "Brush maker for Clip Studio, Photoshop and Procreate", "ref" => "Reference pictures on a board", "tiles" => "2D tile maps", "pose" => "Posing stage with a mannequin", "rooms" => "Room backgrounds for visual novels", "foley" => "A library of short sounds", "playtest" => "Tester feedback and bugs", "uidesign" => "Game menus and HUDs, exported as Godot Control scenes", "scenes" => "Click-through scene viewers: menu, Rig characters, clips, dialogue, sounds", "level" => "Brush level editor: blocks, rooms, face textures, colliders, fog, lights",
     "world" => "3D world / terrain layout", "animate" => "Animate 3D models (keyframes on 3D bones). 2D characters are animated in Rig 2D",
     "rig2d" => "2D character rigging and animation (PSD / CLIP layers, bones, meshes, timeline), Moho / Spine style",
     "paint" => "Paint textures", "generate" => "Generate textures procedurally", "patterns" => "Tileable patterns", "shaders" => "Shaders and screen effects", "nodes" => "Animation node graphs",
@@ -165,6 +180,8 @@ impl Shell {
         let mut prefs = data_dir.as_deref().map(Prefs::load).unwrap_or_default();
         if let Some(d) = &data_dir { migrate_separate_programs(d, &mut prefs); }
         for list in [&mut prefs.wall, &mut prefs.open_tabs] { if let Some(k) = list.iter().position(|w| w == "build") { list.splice(k..=k, ["model".to_string(), "level".to_string()]); } }
+        for list in [&mut prefs.wall, &mut prefs.open_tabs] { let mut seen = std::collections::HashSet::new(); for id in list.iter_mut() { if id == "foley" { *id = "audio".to_string(); } } list.retain(|id| seen.insert(id.clone())); }
+        if let Some(r) = prefs.recent_by.remove("foley") { prefs.recent_by.entry("audio".into()).or_default().extend(r); }
         if let Some(r) = prefs.recent_by.remove("build") { prefs.recent_by.entry("level".into()).or_insert(r); } if let Some(l) = prefs.last_by.remove("build") { prefs.last_by.entry("level".into()).or_insert(l); }
         let cur = tab.clone().and_then(|t| tabs.iter().position(|x| x.id() == t)).unwrap_or(0);
         let script = match crate::dev_env("KILN_INPUT") { Ok(p) => match Script::load(&p) { Ok(s) => Some(s), Err(e) => { eprintln!("KILN_INPUT: {e}"); std::process::exit(3) } }, Err(_) => None };
@@ -173,7 +190,7 @@ impl Shell {
         let mut s = Self { gpu, rs, tabs, cur, shared: Shared::default(), project_path: None, module: None, docs: HashMap::new(), home: home::Home::default(), open: vec![], touched: false, content_rect: None, thumb_at: u64::MAX, thumb_last: Instant::now(), fetching: HashMap::new(), fetch_tried: false, auto_shot: auto_shot.map(|p| (p, 0)), scenario_done: false, last: Instant::now(), frame: 0, asset_sig: HashMap::new(), asset_rev: HashMap::new(),
             prefs_saved: { crate::unity::set_engine(prefs.engine); if prefs.ui_scale > 0.1 { cc.egui_ctx.set_zoom_factor(prefs.ui_scale); } prefs.clone() }, prefs, prefs_at: Instant::now(), prefs_warned: false, help: false, autosave_at: Instant::now(), autosave_job: None, baseline: None, baseline_frame: 0, tab_fp: vec![0; n_tabs()],
             saving_work: None, unsavable: vec![], dirty_shown: false, dirty_at: Instant::now(), title: String::new(), recover, unsaved: None, allow_close: false, toasts: vec![], last_focus: None, focus_by_key: false, last_shown: None,
-            show_prefs: false, about: None, palette: None, script, input_frame: 0, shot_frame, ready: false, data_dir, session, dlg: None, crashed: None, popped: vec![], quiet_save: false, live_mtime: None, live_poll: Instant::now(), inst_tabs: HashMap::new(), inst_free: vec![], sundo: HashMap::new() };
+            show_prefs: false, about: None, palette: None, script, input_frame: 0, shot_frame, ready: false, ws: data_dir.as_deref().map(crate::workspace::Workspace::load).unwrap_or_default(), data_dir, session, dlg: None, projects_ui: Default::default(), ws_files: None, drop_choice: None, crashed: None, popped: vec![], quiet_save: false, live_mtime: None, live_poll: Instant::now(), inst_tabs: HashMap::new(), inst_free: vec![], sundo: HashMap::new() };
         crate::tabs::fd::init(&cc.egui_ctx); crate::update::cleanup(); if s.data_dir.is_some() && !crate::update::is_dev_build() { crate::update::check(&cc.egui_ctx); }
         s.open = s.prefs.open_tabs.iter().filter_map(|t| suite::module(t)).filter(|m| suite::built(m.id)).collect();
         let start = module.as_deref().and_then(suite::module).or_else(|| tab.as_deref().and_then(|t| suite::MODULES.iter().find(|m| m.tabs.contains(&t)))).or_else(|| crate::dev_env("KILN_MODULE").ok().and_then(|m| suite::module(&m)));
@@ -216,7 +233,7 @@ impl Shell {
     fn ensure_built(&mut self, m: &Module) { for i in self.tabs_of(m) { if self.tabs[i].placeholder() { self.tabs[i] = make_tab(i, &self.gpu, &self.rs); } } }
     fn switch_to(&mut self, m: Option<&'static Module>) {
         if self.module.map(|x| x.id) == m.map(|x| x.id) { return; }
-        if let Some(old) = self.module { self.docs.insert(old.id, ModDoc { path: self.project_path.take(), baseline: self.baseline, baseline_frame: self.baseline_frame, cur: self.cur, touched: self.touched }); }
+        if let Some(old) = self.module { let unsaved = self.dirty(true); self.docs.insert(old.id, ModDoc { path: self.project_path.take(), baseline: self.baseline, baseline_frame: self.baseline_frame, cur: self.cur, touched: self.touched, unsaved }); }
         self.module = m; suite::set_current(m); self.crashed = None; self.palette = None; self.dirty_shown = false;
         let Some(m) = m else { self.project_path = None; self.baseline = None; self.baseline_frame = u64::MAX; return };
         if !suite::is_instance(m.id) && !self.prefs.wall.iter().any(|w| w == m.id) { self.prefs.wall.push(m.id.to_string()); }
@@ -225,10 +242,10 @@ impl Shell {
         match self.docs.remove(m.id) {
             Some(d) => { self.project_path = d.path; self.baseline = d.baseline; self.baseline_frame = d.baseline_frame; self.cur = d.cur; self.touched = d.touched; }
             None => { self.project_path = None; self.cur = self.tabs_of(m).first().copied().unwrap_or(0); self.mark_clean_soon();
-                if let Some(p) = self.prefs.last_by.get(m.id).map(PathBuf::from).filter(|p| p.exists() && self.data_dir.is_some()) { self.open_project(&p, false); } }
+                if let Some(p) = self.file_to_resume(m).filter(|_| self.data_dir.is_some()) { self.open_project(&p, false); } }
         }
     }
-    fn stash(&mut self) -> ModDoc { ModDoc { path: self.project_path.take(), baseline: self.baseline, baseline_frame: self.baseline_frame, cur: self.cur, touched: self.touched } }
+    fn stash(&mut self) -> ModDoc { let unsaved = self.dirty_shown; ModDoc { path: self.project_path.take(), baseline: self.baseline, baseline_frame: self.baseline_frame, cur: self.cur, touched: self.touched, unsaved } }
     fn unstash(&mut self, d: ModDoc) { self.project_path = d.path; self.baseline = d.baseline; self.baseline_frame = d.baseline_frame; self.cur = d.cur; self.touched = d.touched; }
     fn with_module<R>(&mut self, m: &'static Module, f: impl FnOnce(&mut Self) -> R) -> R {
         if self.module.is_some_and(|x| x.id == m.id) { return f(self); }
@@ -333,8 +350,8 @@ impl Shell {
     fn tab_work(&self, m: &'static Module) -> bool { self.tabs_of(m).iter().any(|i| self.tabs[*i].unsaved_work()) }
     fn finish_saving_work(&mut self, ctx: &egui::Context) {
         let Some((act, since)) = self.saving_work.clone() else { return };
-        let left = suite::MODULES.iter().filter(|m| match act { Act::CloseTab(id) => m.id == id, Act::Close | Act::Recover(_) => true, _ => self.module.is_some_and(|c| c.id == m.id) }).any(|m| self.tab_work(m));
-        if !left { self.saving_work = None; if !matches!(act, Act::Close | Act::Recover(_)) || self.dirty_modules().is_empty() { self.perform(act, ctx); } }
+        let left = suite::MODULES.iter().filter(|m| match act { Act::CloseTab(id) => m.id == id, Act::Close | Act::Recover(_) | Act::Project(_) => true, _ => self.module.is_some_and(|c| c.id == m.id) }).any(|m| self.tab_work(m));
+        if !left { self.saving_work = None; if !matches!(act, Act::Close | Act::Recover(_) | Act::Project(_)) || self.dirty_modules().is_empty() { self.perform(act, ctx); } }
         else if since.elapsed().as_secs() >= 10 { self.saving_work = None; notify(Level::Error, "Could not save everything, so nothing was closed"); }
         else { ctx.request_repaint_after(std::time::Duration::from_millis(100)); }
     }
@@ -372,12 +389,13 @@ impl Shell {
 
     fn request(&mut self, a: Act, ctx: &egui::Context) {
         if self.unsaved.is_some() { return; }
-        let dirty = match a { Act::Close | Act::Recover(_) => !self.dirty_modules().is_empty(), Act::CloseTab(id) => self.module_dirty(id), _ => self.dirty(true) };
+        let dirty = match a { Act::Close | Act::Recover(_) | Act::Project(_) => !self.dirty_modules().is_empty(), Act::CloseTab(id) => self.module_dirty(id), _ => self.dirty(true) };
         if dirty { self.unsaved = Some(a); } else { self.perform(a, ctx); }
     }
     fn perform(&mut self, a: Act, ctx: &egui::Context) {
         match a {
             Act::New => { self.poll_autosave(true); self.reset_scope(); self.project_path = None; if let Some(m) = self.module { self.prefs.last_by.remove(m.id); } self.mark_clean_soon(); }
+            Act::Example => { self.open_example(); }
             Act::Open(p) => { self.poll_autosave(true); if self.open_project(&p, true) { self.remove_own_autosave(); } }
             Act::Recover(p) => {
                 self.poll_autosave(true);
@@ -387,12 +405,53 @@ impl Shell {
                 }
             }
             Act::Close => { self.allow_close = true; ctx.send_viewport_cmd(egui::ViewportCommand::Close); }
+            Act::Project(to) => self.switch_project(to, ctx),
             Act::CloseTab(id) => {
                 let k = self.open.iter().position(|o| o.id == id);
                 if self.module.is_some_and(|m| m.id == id) { let next = k.and_then(|k| if k > 0 { self.open.get(k - 1) } else { self.open.get(k + 1) }).copied(); self.switch_to(next); }
                 self.open.retain(|o| o.id != id); self.docs.remove(id); self.popped.retain(|p| p.m.id != id);
                 if let Some(m) = suite::module(id) { let idx = self.tabs_of(m); self.reset_tabs(&idx); if suite::is_instance(id) && !self.inst_free.iter().any(|x| x.id == id) { self.inst_free.push(m); } }
             }
+        }
+    }
+    fn example_ids(&self) -> Vec<&'static str> {
+        match &self.data_dir { Some(d) => crate::examples::present_cached(&crate::examples::dir(d)), None => crate::examples::ALL.iter().map(|e| e.0).collect() }
+    }
+    fn open_example(&mut self) {
+        let Some(m) = self.module else { return };
+        self.poll_autosave(true);
+        let file = self.data_dir.as_ref().and_then(|d| crate::examples::file_in(&crate::examples::dir(d), m.id));
+        match file {
+            Some(file) => {
+                let recent = self.prefs.recent_by.get(m.id).cloned();
+                self.quiet_save = true; let opened = self.open_project(&file, true); self.quiet_save = false;
+                if !opened { return; }
+                match recent { Some(r) => { self.prefs.recent_by.insert(m.id.to_string(), r); } None => { self.prefs.recent_by.remove(m.id); } }
+                self.prefs.last_by.remove(m.id);
+                self.thumb_at = u64::MAX;
+            }
+            None => { self.reset_scope(); self.prefs.last_by.remove(m.id); let i = self.cur; let mut cx = cx!(self, 0.0); self.tabs[i].load_example(&mut cx); }
+        }
+        self.project_path = None; self.mark_clean_soon(); notify(Level::Info, "This is an example: change anything you like, and save it only if you want to keep it");
+    }
+    fn examples_window(&mut self, ctx: &egui::Context) {
+        let Some(data) = self.data_dir.clone() else { return };
+        if self.prefs.examples_asked || self.unsaved.is_some() || !self.recover.is_empty() || self.script.is_some() || self.auto_shot.is_some() { return; }
+        let dir = crate::examples::dir(&data); let mut choice = None;
+        egui::Modal::new(egui::Id::unique("kiln_first_examples")).show(ctx, |ui| { theme::window_heat(ui);
+            ui.set_max_width(440.0); ui.heading("Include example files?");
+            ui.add(egui::Label::new(format!("Kiln can put one small example for each module that saves its own files in {}. They take about {:.1} MB.", dir.display(), crate::examples::total_bytes() as f32 / 1e6)).wrap());
+            ui.add(egui::Label::new(egui::RichText::new("Open one from a module's menu with Open an example. You can erase them all at any time in Settings, under Storage, and put them back there too.").color(theme::BONE2)).wrap());
+            ui.add_space(8.0);
+            ui.horizontal(|ui| {
+                if ui.button(egui::RichText::new("Include the examples").strong()).clicked() { choice = Some(true); }
+                if ui.button("No thanks").clicked() { choice = Some(false); }
+            });
+        });
+        match choice {
+            Some(true) => { self.prefs.examples_asked = true; if let Err(e) = crate::examples::write_all(&dir) { notify(Level::Error, e); } }
+            Some(false) => { self.prefs.examples_asked = true; }
+            None => {}
         }
     }
     fn reset_scope(&mut self) { let scope = self.scope(); self.reset_tabs(&scope); }
@@ -407,8 +466,41 @@ impl Shell {
         self.shared.reset(); crate::sfx::bank().reset(); crate::sfx::bank().load_entries(&all); self.load_shared(&all, true);
         for m in &owners { self.ensure_built(m); let idx = self.tabs_of(m); self.reset_tabs(&idx); self.load_tabs(&idx, &all);
             if !suite::is_instance(m.id) && !self.prefs.wall.iter().any(|w| w == m.id) { self.prefs.wall.push(m.id.to_string()); } if !self.open.iter().any(|o| o.id == m.id) { self.open.push(m); }
-            self.docs.insert(m.id, ModDoc { path: None, baseline: Some(0), baseline_frame: u64::MAX, cur: idx.first().copied().unwrap_or(0), touched: true }); }
+            self.docs.insert(m.id, ModDoc { path: None, baseline: Some(0), baseline_frame: u64::MAX, cur: idx.first().copied().unwrap_or(0), touched: true, unsaved: true }); }
         self.switch_to(back); true
+    }
+
+    fn drop_file(&mut self, p: PathBuf, ctx: &egui::Context) {
+        if suite::is_project(&p) { return self.open_file(p, ctx); }
+        if self.module.is_some() {
+            let i = self.cur; if self.tabs[i].takes_drop(&p) { return; }
+            let taken = { let mut cx = cx!(self, 0.0); self.tabs[i].open_path_active(&p, &mut cx) }; if taken { return; }
+            for k in self.scope() { if k == i { continue; } let mut cx = cx!(self, 0.0); if self.tabs[k].open_path(&p, &mut cx) { self.cur = k; return; } }
+        }
+        let ext = p.extension().and_then(|e| e.to_str()).map(|e| e.to_ascii_lowercase()).unwrap_or_default();
+        let here = self.module.map(|m| m.id);
+        if drop_targets(&ext).iter().any(|id| Some(*id) != here && suite::module(id).is_some_and(|m| suite::built(m.id))) { self.drop_choice = Some(p); } else { self.open_file(p, ctx); }
+    }
+    fn drop_popped(&mut self, m: &'static Module, p: PathBuf) {
+        let i = self.cur; if self.tabs[i].takes_drop(&p) { return; }
+        if { let mut cx = cx!(self, 0.0); self.tabs[i].open_path_active(&p, &mut cx) } { return; }
+        for k in self.scope() { if k == i { continue; } let mut cx = cx!(self, 0.0); if self.tabs[k].open_path(&p, &mut cx) { self.cur = k; return; } }
+        notify(Level::Warn, format!("{} can't use that file. Drop it on the main window to pick another module", m.title));
+    }
+    fn drop_window(&mut self, ctx: &egui::Context) {
+        let Some(path) = self.drop_choice.clone() else { return };
+        let ext = path.extension().and_then(|e| e.to_str()).map(|e| e.to_ascii_lowercase()).unwrap_or_default();
+        let (mut picked, mut close) = (None, false);
+        let m = egui::Modal::new(egui::Id::new("drop_choice")).show(ctx, |ui| { ui.set_width(360.0);
+            ui.heading("Open it where?"); ui.add(egui::Label::new(egui::RichText::new(path.file_name().map_or_else(String::new, |n| n.to_string_lossy().to_string())).color(theme::BONE2)).truncate()); ui.add_space(8.0);
+            for id in drop_targets(&ext) { let Some(module) = suite::module(id).filter(|m| suite::built(m.id)) else { continue }; if Some(module.id) == self.module.map(|m| m.id) { continue; }
+                if ui.add(egui::Button::new(format!("{}  ·  {}", module.title, module.tagline)).min_size(egui::vec2(ui.available_width(), 30.0))).clicked() { picked = Some(module); } }
+            ui.add_space(6.0); if ui.button("Cancel").clicked() { close = true; } });
+        if let Some(module) = picked {
+            self.drop_choice = None; self.switch_to(Some(module)); self.ensure_built(module);
+            for i in self.tabs_of(module) { let mut cx = cx!(self, 0.0); if self.tabs[i].open_path_active(&path, &mut cx) { self.cur = i; return; } }
+            notify(Level::Warn, format!("{} could not open that file", module.title));
+        } else if close || m.should_close() { self.drop_choice = None; }
     }
 
     pub fn open_path(&mut self, p: PathBuf) {
@@ -423,12 +515,17 @@ impl Shell {
             for i in self.tabs_of(m) { let mut cx = cx!(self, 0.0); if self.tabs[i].open_path(&p, &mut cx) { self.switch_to(Some(m)); self.cur = i; return; } } }
         notify(Level::Warn, format!("No workspace can open {}", p.file_name().map_or_else(|| p.display().to_string(), |n| n.to_string_lossy().to_string())));
     }
-    fn dialog_dir(&self) -> Option<PathBuf> { self.project_path.as_ref().and_then(|p| p.parent().map(|d| d.to_path_buf())).or_else(|| self.module.and_then(|m| self.prefs.recent(m.id).first().and_then(|r| r.parent().map(|d| d.to_path_buf())))).filter(|d| d.is_dir()) }
+    fn dialog_dir(&self) -> Option<PathBuf> {
+        if let Some(beside) = self.project_path.as_ref().and_then(|p| p.parent()).filter(|d| d.is_dir()) { return Some(beside.to_path_buf()); }
+        let dir = self.ws.save_dir(self.module.map_or("Files", |m| m.title));
+        if self.data_dir.is_some() { let _ = std::fs::create_dir_all(&dir); }
+        dir.is_dir().then_some(dir)
+    }
     fn open_dialog(&mut self, ctx: &egui::Context) {
         if self.dlg.is_some() { return; } let start = self.dialog_dir();
         let rx = crate::tabs::dialog_thread(ctx, move || {
-            let all = [crate::suite::ext(), "kiln", "md", "csv", "clip", "psd", "psb", "png", "jpg", "jpeg", "glb", "gltf", "vrm", "fbx", "json", "kdlg", "gdshader", "mid", "midi", "sf2", "wav", "ogg", "mp3", "flac"];
-            let mine = [crate::suite::ext(), "kiln"]; let mut d = rfd::FileDialog::new().add_filter(format!("{} file", crate::suite::window_title()), &mine[..if mine[0] == "kiln" { 1 } else { 2 }]).add_filter("All supported", &all).add_filter("Layered images (.clip .psd .psb)", &["clip", "psd", "psb"]).add_filter("Images", &["png", "jpg", "jpeg"])
+            let all = [crate::suite::ext(), "kiln", "md", "csv", "clip", "psd", "psb", "png", "jpg", "jpeg", "webp", "gif", "bmp", "tga", "tif", "tiff", "ico", "pnm", "ppm", "pgm", "glb", "gltf", "vrm", "fbx", "json", "kdlg", "gdshader", "mid", "midi", "sf2", "wav", "ogg", "mp3", "flac"];
+            let mine = [crate::suite::ext(), "kiln"]; let mut d = rfd::FileDialog::new().add_filter(format!("{} file", crate::suite::window_title()), &mine[..if mine[0] == "kiln" { 1 } else { 2 }]).add_filter("All supported", &all).add_filter("Layered images (.clip .psd .psb)", &["clip", "psd", "psb"]).add_filter("Images", &crate::imgfmt::EXTS)
                 .add_filter("3D models and rigs (.glb .gltf .vrm .fbx)", &["glb", "gltf", "vrm", "fbx"]).add_filter("Audio, MIDI, SoundFonts, songs (.kmus.json)", &["wav", "ogg", "mp3", "flac", "mid", "midi", "sf2", "json"]).add_filter("Dialogue (.kdlg)", &["kdlg", "json"])
                 .add_filter("Godot shaders", &["gdshader"]);
             if let Some(dir) = start { d = d.set_directory(dir); } d.pick_file() });
@@ -449,7 +546,7 @@ impl Shell {
             Dlg::Open => self.open_file(p, ctx),
             Dlg::SaveAs(after, target) => { let p = if crate::suite::is_project(&p) { p } else { p.with_extension(crate::suite::ext()) };
                 let ok = match target { Some(m) => self.with_module(m, |s| s.save_to(p)), None => self.save_to(p) };
-                if ok { match after { Some(a @ (Act::Close | Act::Recover(_))) => self.request(a, ctx), Some(a) => self.perform(a, ctx), None => {} } } }
+                if ok { match after { Some(a @ (Act::Close | Act::Recover(_) | Act::Project(_))) => self.request(a, ctx), Some(a) => self.perform(a, ctx), None => {} } } }
         }
     }
     fn save_project(&mut self, ctx: &egui::Context, as_new: bool) -> bool {
@@ -547,10 +644,10 @@ impl Shell {
             let m = egui::Modal::new(egui::Id::unique("kiln_unsaved")).show(ctx, |ui| { theme::window_heat(ui);
                 ui.set_max_width(420.0); ui.heading("Save changes?");
                 let name = self.project_path.as_ref().and_then(|p| p.file_name()).map_or("The untitled file".to_string(), |n| format!("\"{}\"", n.to_string_lossy()));
-                let what = match act { Act::Close => "before closing", Act::CloseTab(_) => "before closing its tab", Act::New => "before starting a new one", Act::Open(_) => "before opening another file", Act::Recover(_) => "before recovering the autosave" };
-                let others: Vec<String> = self.docs.iter().filter(|(_, d)| d.baseline.is_some()).filter_map(|(id, _)| suite::module(id)).filter(|m| matches!(act, Act::Close | Act::Recover(_)) && self.module.map(|x| x.id) != Some(m.id)).map(|m| m.title.to_string()).collect();
+                let what = match act { Act::Close => "before closing", Act::CloseTab(_) => "before closing its tab", Act::New => "before starting a new one", Act::Example => "before opening the example", Act::Open(_) => "before opening another file", Act::Project(_) => "before switching projects", Act::Recover(_) => "before recovering the autosave" };
+                let others: Vec<String> = self.docs.iter().filter(|(_, d)| d.baseline.is_some()).filter_map(|(id, _)| suite::module(id)).filter(|m| matches!(act, Act::Close | Act::Recover(_) | Act::Project(_)) && self.module.map(|x| x.id) != Some(m.id)).map(|m| m.title.to_string()).collect();
                 let here = match act { Act::CloseTab(id) => { let n = if self.module.is_some_and(|m| m.id == id) { name.clone() } else { self.docs.get(id).and_then(|d| d.path.as_ref()).and_then(|p| p.file_name()).map_or("The untitled file".to_string(), |n| format!("\"{}\"", n.to_string_lossy())) }; format!("{n} in Kiln {}", suite::module(id).map_or(id, |m| m.title)) } _ => self.module.map_or(String::new(), |m| format!("{} in Kiln {}", name, m.title)) };
-                if matches!(act, Act::Close | Act::Recover(_)) && self.module.is_none_or(|_| !others.is_empty()) { ui.label(format!("Some modules have changes that are not saved. Save them {what}? Each one asks for a name if it has none.")); }
+                if matches!(act, Act::Close | Act::Recover(_) | Act::Project(_)) && self.module.is_none_or(|_| !others.is_empty()) { ui.label(format!("Some modules have changes that are not saved. Save them {what}? Each one asks for a name if it has none.")); }
                 else { ui.label(format!("{here} has changes that are not saved. Save them {what}?")); }
                 ui.add_space(8.0);
                 ui.horizontal(|ui| { if ui.button(egui::RichText::new("Save").strong()).clicked() { choice = Some(0); } if ui.button(egui::RichText::new("Don't save").color(theme::DANGER)).clicked() { choice = Some(1); } if ui.button("Cancel").clicked() { choice = Some(2); } });
@@ -558,10 +655,10 @@ impl Shell {
             if choice.is_none() && m.should_close() { choice = Some(2); }
             match choice {
                 Some(0) => {
-                    let todo = match act { Act::Close | Act::Recover(_) => self.dirty_modules(), Act::CloseTab(id) => suite::module(id).into_iter().collect(), _ => self.module.into_iter().collect() };
+                    let todo = match act { Act::Close | Act::Recover(_) | Act::Project(_) => self.dirty_modules(), Act::CloseTab(id) => suite::module(id).into_iter().collect(), _ => self.module.into_iter().collect() };
                     let mut waiting = false; let mut working = false;
                     for m in todo { self.switch_to(Some(m)); if self.tab_work(m) { for i in self.tabs_of(m) { self.tabs[i].save_work(); } working = true; continue; } if self.project_path.is_some() { self.save_project(ctx, false); } else { self.unsaved = None; self.begin_save_dialog(ctx, Some(act.clone())); waiting = true; break; } }
-                    if working && !waiting { self.unsaved = None; self.saving_work = Some((act, Instant::now())); } else if !waiting { self.unsaved = None; if self.dirty_modules().is_empty() || !matches!(act, Act::Close | Act::Recover(_)) { self.perform(act, ctx); } }
+                    if working && !waiting { self.unsaved = None; self.saving_work = Some((act, Instant::now())); } else if !waiting { self.unsaved = None; if self.dirty_modules().is_empty() || !matches!(act, Act::Close | Act::Recover(_) | Act::Project(_)) { self.perform(act, ctx); } }
                 }
                 Some(1) => { self.unsaved = None; self.perform(act, ctx); }
                 Some(2) => { if let Act::Recover(p) = act { self.recover.insert(0, p); } self.unsaved = None; }
@@ -638,8 +735,16 @@ impl Shell {
             tab_shape(&p, wall, on, r.hovered(), theme::EMBER); theme::kiln_mark(&p, egui::pos2(wall.left() + 20.0, wall.center().y), 0.5, 0.0);
             p.text(egui::pos2(wall.left() + 36.0, wall.center().y), egui::Align2::LEFT_CENTER, "Kiln", font.clone(), if on { theme::BONE } else { theme::BONE2 });
             if r.on_hover_text("Home: your modules and recent files (Alt+Left)").clicked() && !busy { go = Some(None); }
-            let n = self.open.len().max(1) as f32; let max_w = ((tabs_end - x) / n - 4.0).clamp(70.0, 180.0); let clip = p.with_clip_rect(egui::Rect::from_min_max(full.min, egui::pos2(tabs_end, full.max.y)));
-            for m in self.open.clone() {
+            let fit = (((tabs_end - x) / 112.0).floor() as usize).max(1);
+            let mut visible = self.open.clone(); let mut spilled: Vec<&'static Module> = vec![];
+            if visible.len() > fit {
+                let keep = (((tabs_end - x - 58.0) / 112.0).floor() as usize).max(1);
+                spilled = visible.split_off(keep.min(visible.len()));
+                if let Some(k) = module.and_then(|c| spilled.iter().position(|o| o.id == c.id)) { let current = spilled.remove(k); if let Some(last) = visible.pop() { spilled.insert(0, last); } visible.push(current); }
+            }
+            let end = if spilled.is_empty() { tabs_end } else { tabs_end - 58.0 };
+            let n = visible.len().max(1) as f32; let max_w = ((end - x) / n - 4.0).clamp(70.0, 180.0); let clip = p.with_clip_rect(egui::Rect::from_min_max(full.min, egui::pos2(tabs_end, full.max.y)));
+            for m in visible {
                 let g = clip.layout_no_wrap(m.title.to_string(), font.clone(), theme::BONE); let w = (g.size().x + 84.0).min(max_w); let r = egui::Rect::from_min_max(egui::pos2(x, top), egui::pos2(x + w, bot)); x += w + 4.0;
                 if r.left() > tabs_end { break; }
                 let resp = ui.interact(r, ui.scope_id().with(("tab", m.id)), egui::Sense::click()); let on = module.is_some_and(|c| c.id == m.id); let glaze = hearth::glaze(m.id);
@@ -647,7 +752,7 @@ impl Shell {
                 hearth::glazed_brick(&clip, egui::Rect::from_center_size(egui::pos2(r.left() + 18.0, r.center().y), vec2(15.0, 10.0)), glaze, 0.8);
                 clip.with_clip_rect(egui::Rect::from_min_max(r.min, egui::pos2(r.right() - 46.0, r.max.y)).intersect(clip.clip_rect())).galley(egui::pos2(r.left() + 33.0, r.center().y - g.size().y * 0.5), g, if on { theme::BONE } else { theme::BONE2 });
                 let popped = self.popped.iter().find(|p| p.m.id == m.id).map(|p| p.dirty_shown);
-                let unsaved = if let Some(d) = popped { d } else if on { self.dirty_shown } else { self.docs.get(m.id).is_some_and(|d| d.touched) };
+                let unsaved = if let Some(d) = popped { d } else if on { self.dirty_shown } else { self.docs.get(m.id).is_some_and(|d| d.unsaved) };
                 let pr = egui::Rect::from_center_size(egui::pos2(r.right() - 34.0, r.center().y), vec2(18.0, 18.0));
                 let pb = ui.interact(pr, ui.scope_id().with(("tab_pop", m.id)), egui::Sense::click()).on_hover_text(if popped.is_some() { "In its own window: click to bring it forward" } else { "Pop out to its own window (Ctrl+Shift+P)" });
                 if pb.hovered() { clip.rect_filled(pr, 5.0, egui::Color32::from_white_alpha(22)); }
@@ -663,6 +768,14 @@ impl Shell {
                     ui.separator(); if ui.add(egui::Button::new("Close").shortcut_text("Ctrl+W")).clicked() { close = Some(m.id); ui.close(); } });
                 if xb.clicked() || resp.middle_clicked() { close = Some(m.id); } else if resp.clicked() && !busy { go = Some(Some(m)); }
             }
+            if !spilled.is_empty() {
+                let more = egui::Rect::from_min_max(egui::pos2(x, top + 5.0), egui::pos2(x + 52.0, bot - 3.0));
+                let dirty = spilled.iter().any(|m| self.docs.get(m.id).is_some_and(|d| d.unsaved));
+                ui.scope_builder(egui::UiBuilder::new().max_rect(more), |ui| { ui.menu_button(format!("+{}{}", spilled.len(), if dirty { " •" } else { "" }), |ui| {
+                    ui.set_min_width(190.0);
+                    for m in &spilled { let mark = if self.docs.get(m.id).is_some_and(|d| d.unsaved) { "  •" } else { "" }; ui.horizontal(|ui| { if ui.add(egui::Button::new(format!("{}{mark}", m.title)).min_size(vec2(150.0, 24.0))).on_hover_text(m.blurb).clicked() && !busy { go = Some(Some(*m)); ui.close(); } if theme::icon_btn(ui, "close", "").on_hover_text("Close").clicked() { close = Some(m.id); ui.close(); } }); }
+                }).response.on_hover_text("More open modules"); });
+            }
             if let Some(sr) = seg { let mut cur = self.cur; let items: Vec<(usize, &str, &str)> = idx.iter().zip(titles.iter()).map(|(i, t)| (*i, t.as_str(), tab_blurb(self.tabs[*i].id()))).collect();
                 ui.scope_builder(egui::UiBuilder::new().max_rect(sr), |ui| { if theme::segmented(ui, &mut cur, &items) { self.cur = cur; } }); }
             ui.scope_builder(egui::UiBuilder::new().max_rect(egui::Rect::from_min_max(egui::pos2(full.right() - right_w, top), egui::pos2(full.right() - 10.0, bot))).layout(egui::Layout::right_to_left(egui::Align::Center)), |ui| {
@@ -671,6 +784,11 @@ impl Shell {
                 if ui.add(egui::Button::new(egui::RichText::new("Search   Ctrl K").color(theme::BONE2)).fill(theme::INK1).corner_radius(8.0).min_size(vec2(0.0, 28.0))).on_hover_text("Jump to a module, a workspace or a command (Ctrl+K)").clicked() { self.palette = Some(Palette::default()); }
                 update_ui(ui);
                 if module.is_some() {
+                    if let Some(p) = self.ws.active().cloned() {
+                        let mut ask = None;
+                        ui.menu_button(egui::RichText::new(format!("● {}", p.about.name.chars().take(16).collect::<String>())).color(crate::workspace::rgb(p.about.colour)), |ui| { ask = crate::workspace::menu(ui, &self.ws); }).response.on_hover_text("The project you are working in");
+                        if let Some(a) = ask { self.project_ask(a, &ctx); }
+                    }
                     ui.add_space(8.0);
                     if !has_file { ui.label(egui::RichText::new("Saved automatically").small().color(theme::BONE3)).on_hover_text("This module keeps its data in Kiln's data folder; there is no file to save"); }
                     else {
@@ -695,6 +813,7 @@ impl Shell {
         let row = |ui: &mut egui::Ui, l: &str, k: &str| ui.add(egui::Button::new(l).shortcut_text(k)).clicked();
         if row(ui, &format!("New {}", m.map_or("project", |m| m.title)), "Ctrl+N") { self.request(Act::New, ctx); ui.close(); }
         if row(ui, "Open…", "Ctrl+O") { self.open_dialog(ctx); ui.close(); }
+        if m.is_some_and(|m| self.example_ids().contains(&suite::base_id(m.id))) && ui.button("Open an example").on_hover_text("A filled-in file that shows what this module can do").clicked() { self.request(Act::Example, ctx); ui.close(); }
         let recent = m.map(|m| self.prefs.recent(m.id)).unwrap_or_default();
         ui.add_enabled_ui(!recent.is_empty(), |ui| { ui.menu_button("Open recent", |ui| {
             let mut pick = None;
@@ -733,7 +852,7 @@ impl Shell {
             egui::Grid::new("prefs").num_columns(2).spacing([16.0, 8.0]).show(ui, |ui| {
                 ui.label("Interface size"); let mut z = ctx.zoom_factor(); if ui.add(crate::theme::slider(&mut z, 0.7..=2.0).step_by(0.05).custom_formatter(|v, _| format!("{:.0}%", v * 100.0))).changed() { ctx.set_zoom_factor(z); } ui.end_row();
                 ui.label("Home"); let mut on = !self.prefs.still; if ui.checkbox(&mut on, "Rising sparks").on_hover_text("A few sparks drifting up from the bottom of the home screen").changed() { self.prefs.still = !on; } ui.end_row();
-                ui.label("Background"); let mut on = !self.prefs.no_heat; if ui.checkbox(&mut on, "Moving heat lines").on_hover_text("Faint ember lines drifting up behind the panels, like heat over a forge").changed() { self.prefs.no_heat = !on; } ui.end_row();
+                ui.label("Background"); let mut on = !self.prefs.no_heat; if ui.checkbox(&mut on, "Background pattern").on_hover_text("The faint lines behind Home and over the modules. Pick which one in Settings, under Look").changed() { self.prefs.no_heat = !on; } ui.end_row();
                 ui.label("Export for"); ui.horizontal(|ui| { for (k, l) in crate::unity::ENGINES { ui.selectable_value(&mut self.prefs.engine, k, l); } }); ui.end_row();
             });
             ui.small("Ctrl + and Ctrl - also change the interface size. Saved on this computer.");
@@ -782,7 +901,9 @@ impl eframe::App for Shell {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         crate::tabs::set_project_path(self.project_path.clone());
         let ctx = ui.ctx().clone(); let ctx = &ctx;
-        { let (group, key): (&str, String) = match self.module { None => ("home", "home".to_string()), Some(m) => (m.group, if m.id == "engine" { crate::wallpaper::context() } else { m.id.to_string() }) }; crate::wallpaper::draw_builtin_overlay(ctx, group, &key); }
+        { let (group, key): (&str, String) = match self.module { None => ("home", "home".to_string()), Some(m) => (m.group, if m.id == "engine" { crate::wallpaper::context() } else { m.id.to_string() }) }; let module = self.module.map_or("home", |m| m.id); let holes = crate::wallpaper::take_holes(); crate::wallpaper::draw_builtin_overlay(ctx, group, module, &key, &holes);
+          let cfg = crate::wallpaper::config(); crate::backdrop::choose(&crate::wallpaper::pattern_for(&cfg, module), cfg.pattern_strength);
+          if let Some(area) = self.content_rect { crate::wallpaper::draw_pattern_overlay(ctx, module, area, &holes); } }
         self.manage_focus(ctx); self.prefs.ui_scale = ctx.zoom_factor();
         let now = Instant::now(); let dt = (now - self.last).as_secs_f32().min(0.1); self.last = now;
         self.ready = self.module.is_none() || self.tabs[self.cur].ready();
@@ -792,7 +913,8 @@ impl eframe::App for Shell {
         self.live_board(ctx);
         let modal = self.unsaved.is_some() || !self.recover.is_empty();
         let dropped: Vec<PathBuf> = ctx.input(|i| i.raw.dropped_files.iter().map(|f| f.path().to_path_buf()).collect());
-        if !modal { for p in dropped { self.open_file(p, ctx); } }
+        if !modal { for p in dropped { self.drop_file(p, ctx); } }
+        self.drop_window(ctx);
         let game_keys = tabs::raw_keys_focused(ctx);
         let has_files = self.module.is_some_and(|m| !m.ext.is_empty());
         let (mut kn, mut ko, mut kss, mut ks, mut kf1) = (false, false, false, false, false);
@@ -828,14 +950,17 @@ impl eframe::App for Shell {
             let downloading: Vec<&'static Module> = self.fetching.keys().filter_map(|id| suite::module(id)).collect(); self.home.downloading = downloading;
             let mut recent: Vec<(std::time::SystemTime, PathBuf, &'static Module)> = wall.iter().flat_map(|m| self.prefs.recent(m.id).into_iter().map(move |f| (mtime(&f), f, *m))).collect();
             recent.sort_by(|a, b| b.0.cmp(&a.0)); recent.truncate(12);
+            if let Some(folder) = self.ws.current.clone() { recent = self.project_files(&folder); }
+            self.home.workspace = self.ws.clone();
             let mut names: Vec<String> = self.prefs.collections.clone(); if let Some(g) = crate::tabs::fd::game_project().map(|g| g.display().to_string()) { if !names.contains(&g) { names.insert(0, g); } }
             self.home.collections = names.clone(); self.home.collection = self.prefs.collection;
             if self.home.shelf_mode { if let Some(folder) = names.get(self.prefs.collection.min(names.len().saturating_sub(1))) { recent = self.shelf_docs(std::path::Path::new(folder)); } else { recent.clear(); } }
             if let Some(mut v) = crate::tabs::fd::take_many("collection_add") { if let Some(p) = v.pop() { let s = p.display().to_string(); if !self.prefs.collections.contains(&s) { self.prefs.collections.push(s); } self.prefs.collection = self.prefs.collections.len().saturating_sub(1) + usize::from(crate::tabs::fd::game_project().is_some()); self.home.shelf_mode = true; } }
             self.home.embers = !self.prefs.still; self.home.pins = self.prefs.pins.clone(); self.home.thumbs = self.data_dir.as_ref().map(|d| d.join("thumbs")).or_else(|| crate::dev_env("KILN_SHOT_THUMBS").ok().map(PathBuf::from));
-            let mut acts = vec![]; egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::INK0)).show(ui, |ui| { acts = self.home.ui(ui, &wall, &recent); });
+            let mut acts = vec![]; egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::INK0)).show(ui, |ui| { self.home.examples = self.example_ids(); acts = self.home.ui(ui, &wall, &recent); });
             for a in acts { match a {
                 home::Act::Open(m) => self.switch_to(Some(m)),
+                home::Act::Example(m) => { self.switch_to(Some(m)); self.request(Act::Example, ctx); }
                 home::Act::SetPins(v) => self.prefs.pins = Some(v),
                 home::Act::AddCollection => crate::tabs::fd::pick_folder("collection_add", || rfd::FileDialog::new().set_title("Folder to gather Kiln documents from")),
                 home::Act::PickCollection(i) => self.prefs.collection = i,
@@ -844,9 +969,10 @@ impl eframe::App for Shell {
                 home::Act::Add(m) => { if suite::built(m.id) { if !self.prefs.wall.iter().any(|w| w == m.id) { self.prefs.wall.push(m.id.to_string()); } } else { self.fetch_module(m, ctx); } }
                 home::Act::Remove(m) => { self.prefs.wall.retain(|w| w != m.id); }
                 home::Act::OpenDialog => self.open_dialog(ctx),
+                home::Act::Project(ask) => self.project_ask(ask, ctx),
             } }
             self.popped_windows(ctx, dt);
-            self.palette_window(ctx); self.prefs_window(ctx); self.about_window(ctx); self.help_window(ctx); self.session_windows(ctx); self.toasts(ctx); self.remember_window(ctx);
+            self.palette_window(ctx); self.prefs_window(ctx); self.about_window(ctx); self.help_window(ctx); self.session_windows(ctx); self.examples_window(ctx); self.project_windows(ctx); self.toasts(ctx); self.remember_window(ctx);
             self.autosave_tick(); self.poll_dialog(ctx); if self.data_dir.is_some() { self.update_title(ctx); }
             if self.auto_shot.is_some() { ctx.request_repaint(); }
             return;
@@ -856,7 +982,7 @@ impl eframe::App for Shell {
         self.shared.sync_events();
         let cur = self.cur; let away = self.is_popped(_module.id); let mut cx = cx!(self, dt);
         let crashed = self.crashed.as_ref().filter(|c| c.0 == cur).map(|c| c.1.clone()); let (mut crash_now, mut card) = (false, 0u8);
-        egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::INK0)).show(ui, |ui| { self.content_rect = Some(ui.max_rect()); theme::heat_lines(ui, ui.max_rect(), 0.6); match &crashed {
+        egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::INK0)).show(ui, |ui| { self.content_rect = Some(ui.max_rect()); match &crashed {
             _ if away => card = popped_card(ui, _module.title),
             Some(msg) => card = crash_card(ui, self.tabs[cur].title(), msg),
             None => { let tab = &mut self.tabs[cur]; tabs::set_current_tab(tab.id()); crash_now = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| tab.ui(ui, &mut cx))).is_err(); }
@@ -874,7 +1000,7 @@ impl eframe::App for Shell {
         if let Some(t) = tabs::take_tab_request() { let owner = if self.module.is_some_and(|m| m.tabs.contains(&t.as_str())) { self.module } else { suite::MODULES.iter().find(|m| suite::built(m.id) && m.tabs.contains(&t.as_str())) };
             if let Some(m) = owner { self.switch_to(Some(m)); if let Some(i) = self.tabs.iter().position(|x| x.id() == t) { self.cur = i; } } }
         self.popped_windows(ctx, dt);
-        self.palette_window(ctx); self.prefs_window(ctx); self.about_window(ctx); self.help_window(ctx); self.session_windows(ctx); self.toasts(ctx); self.remember_window(ctx);
+        self.palette_window(ctx); self.prefs_window(ctx); self.about_window(ctx); self.help_window(ctx); self.session_windows(ctx); self.examples_window(ctx); self.project_windows(ctx); self.toasts(ctx); self.remember_window(ctx);
         if self.module.is_some() && self.baseline.is_none() && self.frame >= self.baseline_frame { self.baseline = Some(self.current_fp(true)); self.autosave_at = Instant::now(); }
         self.autosave_tick();
         self.poll_dialog(ctx);
@@ -1005,6 +1131,7 @@ impl Shell {
         let mut dock = false; let mut close = false;
         self.with_module(m, |s| {
             if !s.touched && s.baseline.is_some() && ctx.input(|i| !i.raw.dropped_files.is_empty() || i.events.iter().any(|e| matches!(e, egui::Event::Key { pressed: true, .. } | egui::Event::Text(_) | egui::Event::Paste(_) | egui::Event::PointerButton { pressed: true, .. }))) { s.touched = true; }
+            if !busy { for p in ctx.input(|i| i.raw.dropped_files.iter().map(|f| f.path().to_path_buf()).collect::<Vec<_>>()) { s.drop_popped(m, p); } }
             let has_file = !m.ext.is_empty();
             let game_keys = tabs::raw_keys_focused(&ctx);
             let (kss, ks, kf1) = if game_keys { (false, false, false) } else { (has_file && take_key(&ctx, egui::Modifiers::COMMAND | egui::Modifiers::SHIFT, egui::Key::S), has_file && take_key(&ctx, egui::Modifiers::COMMAND, egui::Key::S), take_key(&ctx, egui::Modifiers::NONE, egui::Key::F1)) };
@@ -1135,6 +1262,36 @@ mod audit {
         let (device, queue) = crate::screenfx::tests::pollster_block(adapter.request_device(&wgpu::DeviceDescriptor { required_features: adapter.features() & wgpu::Features::TEXTURE_ADAPTER_SPECIFIC_FORMAT_FEATURES, required_limits: adapter.limits(), ..Default::default() })).expect("device");
         let f = wgpu::TextureFormat::Bgra8Unorm; let rs = egui_wgpu::RenderState { instance: instance.clone(), adapter: adapter.clone(), available_adapters: vec![adapter].into(), device: device.clone(), queue, target_format: f, renderer: Arc::new(egui::mutex::RwLock::new(egui_wgpu::Renderer::new(&device, f, Default::default()))) };
         let ctx = egui::Context::default(); let mut cc = eframe::CreationContext::_new_kittest(ctx.clone()); cc.wgpu_render_state = Some(rs.clone()); crate::shell::audit_hook(); let app = Shell::new(&cc, None, None, None, None, None); (ctx, rs, app, eframe::Frame::_new_kittest())
+    }
+    #[test] #[ignore] fn write_example() {
+        let id = std::env::var("KILN_EXAMPLE").expect("KILN_EXAMPLE"); let out = std::path::PathBuf::from(std::env::var("KILN_EXAMPLE_OUT").expect("KILN_EXAMPLE_OUT"));
+        let m = suite::module(&id).expect("module"); let (ctx, _rs, mut app, mut frame) = setup();
+        let mut input = egui::RawInput::default(); input.screen_rect = Some(egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(1600.0, 900.0)));
+        app.switch_to(Some(m)); app.reset_scope(); app.shared.reset(); app.project_path = None;
+        for _ in 0..3 { let _ = ctx.run_ui(input.clone(), |ui| app.ui(ui, &mut frame)); }
+        { let i = app.cur; let mut cx = cx!(app, 0.016); app.tabs[i].make_example(&mut cx); }
+        for _ in 0..6 { let _ = ctx.run_ui(input.clone(), |ui| app.ui(ui, &mut frame)); }
+        app.quiet_save = true; std::fs::create_dir_all(&out).unwrap();
+        let file = out.join(format!("{id}.{}", m.ext)); assert!(app.save_to(file.clone()), "{id} did not save");
+        let entries = crate::project::read_zip(&file).unwrap(); let own: Vec<&String> = entries.keys().filter(|k| k.contains('/') && !k.starts_with("shared/")).collect();
+        println!("{id}: {} bytes, parts {:?}", std::fs::metadata(&file).unwrap().len(), own);
+        assert!(!own.is_empty(), "{id}: the example holds nothing of its own");
+    }
+    #[test] #[ignore] fn every_example_opens_with_its_work() {
+        let (ctx, _rs, mut app, mut frame) = setup(); let dir = std::env::temp_dir().join(format!("kiln-open-examples-{}", std::process::id()));
+        crate::examples::write_all(&dir).unwrap();
+        let mut input = egui::RawInput::default(); input.screen_rect = Some(egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(1600.0, 900.0)));
+        let mut bad = vec![];
+        for (id, _, _) in crate::examples::ALL {
+            let m = suite::module(id).unwrap(); app.switch_to(Some(m)); app.shared.reset();
+            for _ in 0..2 { let _ = ctx.run_ui(input.clone(), |ui| app.ui(ui, &mut frame)); }
+            let file = crate::examples::file_in(&dir, id).unwrap(); let _ = crate::project::take_damage();
+            if !app.open_project(&file, true) { bad.push(format!("{id}: did not open")); continue; }
+            for _ in 0..4 { let _ = ctx.run_ui(input.clone(), |ui| app.ui(ui, &mut frame)); }
+            if app.project_path.is_none() { bad.push(format!("{id}: damaged")); }
+            let (entries, _) = app.collect_entries(); if !entries.iter().any(|(k, _)| k.contains('/') && !k.starts_with("shared/") && !k.starts_with("sounds/")) { bad.push(format!("{id}: came back empty")); }
+        }
+        let _ = std::fs::remove_dir_all(dir); assert!(bad.is_empty(), "{bad:?}");
     }
     struct Rng(u64); impl Rng { fn n(&mut self) -> u64 { self.0 ^= self.0 << 13; self.0 ^= self.0 >> 7; self.0 ^= self.0 << 17; self.0 } fn r(&mut self, k: u64) -> u64 { self.n() % k.max(1) } fn f(&mut self, k: f32) -> f32 { (self.n() % 100000) as f32 / 100000.0 * k } }
     const KEYS: &[egui::Key] = { use egui::Key::*; &[A, B, C, D, E, F, G, H, I, J, K, L, M, N, O, P, Q, R, S, T, U, V, W, X, Y, Z, Num0, Num1, Num2, Num3, Num4, Num7, Escape, Enter, Tab, Space, Delete, Backspace, ArrowUp, ArrowDown, ArrowLeft, ArrowRight, Home, End, PageUp, PageDown, F1, F2, Slash, Equals, Minus, Plus] };

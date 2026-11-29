@@ -3,7 +3,7 @@ use egui::{pos2, vec2, Color32, Pos2, Rect as ERect, Sense, Stroke as EStroke};
 use serde::{Deserialize, Serialize};
 use std::{cell::Cell, collections::HashMap, time::{Duration, Instant}};
 
-mod anim; mod buf; mod canvas; mod ops; mod tools;
+mod anim; mod buf; mod canvas; mod ops; mod tools; mod soft; mod layers; mod layer_panel;
 use anim::{Kind, QuickAnim};
 use buf::{PixBuf, Rect};
 use canvas::{DrawCb, GpuDoc, Pipes, U};
@@ -16,10 +16,10 @@ const PUBLISH_DELAY: Duration = Duration::from_millis(120);
 const MAX_BRUSH: i32 = 128;
 const SPRING: Duration = Duration::from_millis(250);
 
-struct Doc { id: u32, buf: PixBuf, gpu: GpuDoc, rev: u32, push_at: Cell<Option<Instant>> }
+struct Doc { id: u32, buf: PixBuf, gpu: GpuDoc, rev: u32, push_at: Cell<Option<Instant>>, stack: layers::Stack, view: Option<PixBuf> }
 
 struct Mv { sx: i32, sy: i32, copy: bool, fl: Img }
-struct Draw { tool: Tool, x0: i32, y0: i32, lx: i32, ly: i32, a: [u8; 4], o: [u8; 4], new_sel: bool, mv: Option<Mv> }
+struct Draw { soft: Vec<((f32, f32), (f32, f32), soft::Stroke)>, from: (f32, f32), raw: (f32, f32), tool: Tool, x0: i32, y0: i32, lx: i32, ly: i32, a: [u8; 4], o: [u8; 4], new_sel: bool, mv: Option<Mv> }
 enum Drag { Pan { start: Pos2, pan0: egui::Vec2 }, Pick(u8), Draw(Draw) }
 
 #[derive(Clone, Copy, PartialEq)] enum Fill { Clear, Primary, Secondary, Noise }
@@ -36,7 +36,7 @@ enum Dialog {
 #[serde(default)]
 struct Saved { opts: Opts, c1: [u8; 3], c2: [u8; 3], recent: Vec<[u8; 3]>, palette: Vec<[u8; 3]>, cur: Option<u32>, tool: Tool }
 fn default_palette() -> Vec<[u8; 3]> { ops::palette_presets()[0].1.iter().filter_map(|h| ops::hex2rgb(h)).collect() }
-impl Default for Saved { fn default() -> Self { Self { opts: Opts::default(), c1: [0xe8, 0xde, 0xc4], c2: [0x25, 0x1f, 0x19], recent: vec![], palette: default_palette(), cur: None, tool: Tool::Pencil } } }
+impl Default for Saved { fn default() -> Self { Self { opts: Opts::default(), c1: [0xe8, 0xde, 0xc4], c2: [0x25, 0x1f, 0x19], recent: vec![], palette: default_palette(), cur: None, tool: Tool::Brush } } }
 
 pub struct Paint {
     gpu: Gpu, srgb_target: bool,
@@ -50,11 +50,13 @@ pub struct Paint {
     spring: Option<(Tool, Instant, bool)>,
     dock: u8,
     edit2: bool,
+    shift_held: bool, fine: Option<(f32, f32)>, line_from: Option<(f32, f32)>, kept: HashMap<u32, (serde_json::Value, Vec<Vec<u8>>)>, layers_open: bool,
 }
 
 fn tool_icon(p: &egui::Painter, t: Tool, c: Pos2, col: Color32) {
     let s = EStroke::new(1.6, col); let sq = |x: f32, y: f32, w: f32| ERect::from_min_size(c + vec2(x, y), vec2(w, w));
     match t {
+        Tool::Brush => { p.line_segment([c + vec2(-1.0, 1.0), c + vec2(6.0, -6.0)], EStroke::new(2.2, col)); p.circle_filled(c + vec2(-3.5, 3.5), 3.2, col); }
         Tool::Pencil => crate::theme::glyph(p, "pen", c, col), Tool::Eraser => crate::theme::glyph(p, "eraser", c, col), Tool::Fill => crate::theme::glyph(p, "bucket", c, col),
         Tool::Dither => { for (i, j) in [(0, 0), (2, 0), (1, 1), (0, 2), (2, 2)] { p.rect_filled(sq(-6.0 + i as f32 * 4.0, -6.0 + j as f32 * 4.0, 4.0), 0.0, col); } p.rect_stroke(sq(-6.0, -6.0, 12.0), 0.0, EStroke::new(1.0, col), egui::StrokeKind::Middle); }
         Tool::Spray => { for (x, y) in [(-5.0, -3.0), (-1.0, -6.0), (3.0, -4.0), (-3.0, 1.0), (1.0, -1.0), (5.0, 1.0), (-5.0, 5.0), (0.0, 4.0), (4.0, 6.0)] { p.circle_filled(c + vec2(x, y), 1.1, col); } }
@@ -75,7 +77,14 @@ fn tool_btn(ui: &mut egui::Ui, t: Tool, selected: bool, title: &str, key: char) 
 
 fn c32(c: [u8; 3]) -> Color32 { Color32::from_rgb(c[0], c[1], c[2]) }
 fn rgba(c: [u8; 3]) -> [u8; 4] { [c[0], c[1], c[2], 255] }
-fn is_img_ext(p: &std::path::Path) -> bool { p.extension().and_then(|e| e.to_str()).is_some_and(|e| matches!(e.to_ascii_lowercase().as_str(), "png" | "jpg" | "jpeg")) }
+type Copy2 = ((f32, f32), (f32, f32));
+fn copies(o: &Opts, w: f32, h: f32) -> Vec<Copy2> {
+    let mut flips = vec![(1.0, 1.0)]; if o.sym_x { flips.push((-1.0, 1.0)); } if o.sym_y { flips.push((1.0, -1.0)); } if o.sym_x && o.sym_y { flips.push((-1.0, -1.0)); }
+    let mut shifts: Vec<(f32, f32)> = vec![(0.0, 0.0)]; if o.wrap { for x in [-w, 0.0, w] { for y in [-h, 0.0, h] { if (x, y) != (0.0, 0.0) { shifts.push((x, y)); } } } }
+    let mut all = vec![]; for f in &flips { for s in &shifts { all.push((*f, *s)); } } all
+}
+fn mirrored(p: (f32, f32), flip: (f32, f32), shift: (f32, f32), w: f32, h: f32) -> (f32, f32) { ((if flip.0 < 0.0 { w - p.0 } else { p.0 }) + shift.0, (if flip.1 < 0.0 { h - p.1 } else { p.1 }) + shift.1) }
+fn is_img_ext(p: &std::path::Path) -> bool { p.extension().and_then(|e| e.to_str()).is_some_and(|e| crate::imgfmt::is_ext(e)) }
 
 impl Paint {
     fn new(gpu: &Gpu, rs: &egui_wgpu::RenderState) -> Self {
@@ -84,38 +93,42 @@ impl Paint {
         Self { gpu: gpu.clone(), srgb_target: rs.target_format.is_srgb(), docs: HashMap::new(), cur: None, tool: s.tool, opts: s.opts, c1: s.c1, c2: s.c2, recent: vec![], palette: s.palette,
             hex1: ops::rgb2hex(s.c1), hex2: ops::rgb2hex(s.c2), zoom: 8.0, pan: vec2(0.0, 0.0), fit_pending: true, canvas_rect: ERect::from_min_size(Pos2::ZERO, vec2(800.0, 600.0)),
             drag: None, sel: None, clip: None, mouse: None, rng: 0x9e3779b9, adj: [0.0; 4], extract_n: 16, quant_cols: 16, levels: 4, noise_amt: 8.0, off_xy: [0, 0], seam_blend: 0.3,
-            anims: HashMap::new(), dialog: None, thumbs: HashMap::new(), status: String::new(), start: Instant::now(), ev_cursor: 0, pressure: None, pen_pressure: true, spring: None, dock: 0, edit2: false }
+            anims: HashMap::new(), dialog: None, thumbs: HashMap::new(), status: String::new(), start: Instant::now(), ev_cursor: 0, pressure: None, pen_pressure: true, spring: None, dock: 0, edit2: false, shift_held: false, fine: None, line_from: None, kept: HashMap::new(), layers_open: true }
     }
 
     fn load_doc(&self, cx: &TabCtx, id: u32) -> Option<Doc> {
         let t = cx.shared.texture(id)?;
-        Some(Doc { id, buf: PixBuf::new(t.w as i32, t.h as i32, t.rgba.to_vec()), gpu: GpuDoc::new(&self.gpu.device, t.w as i32, t.h as i32), rev: t.rev, push_at: Cell::new(None) })
+        let (w, h) = (t.w as i32, t.h as i32);
+        let (stack, buf) = self.kept.get(&id).and_then(|(meta, pictures)| layers::Stack::load(meta, pictures, &t.rgba, w, h)).unwrap_or_else(|| (layers::Stack::default(), PixBuf::new(w, h, t.rgba.to_vec())));
+        Some(Doc { id, buf, gpu: GpuDoc::new(&self.gpu.device, w, h), rev: t.rev, push_at: Cell::new(None), stack, view: None })
     }
     fn publish(doc: &mut Doc, cx: &mut TabCtx) {
-        cx.shared.update_texture(doc.id, doc.buf.w as u32, doc.buf.h as u32, doc.buf.px.clone());
+        doc.stack.same_size(doc.buf.w, doc.buf.h);
+        cx.shared.update_texture(doc.id, doc.buf.w as u32, doc.buf.h as u32, doc.stack.flat(&doc.buf));
         doc.rev = cx.shared.texture(doc.id).map_or(doc.rev, |t| t.rev); doc.push_at.set(None);
     }
     fn sync(&mut self, cx: &mut TabCtx) -> Option<Doc> {
         let ids: Vec<u32> = cx.shared.textures.iter().map(|t| t.id).collect();
+        for (id, d) in &self.docs { if cx.shared.texture(*id).is_some_and(|t| t.rev != d.rev) && d.push_at.get().is_none() { match d.stack.save(&d.buf) { Some(made) => { self.kept.insert(*id, made); } None => { self.kept.remove(id); } } } }
         self.docs.retain(|id, d| ids.contains(id) && (d.push_at.get().is_some() || cx.shared.texture(*id).is_some_and(|t| t.rev == d.rev)));
         self.anims.retain(|id, _| ids.contains(id));
         if self.cur.is_none_or(|c| !ids.contains(&c)) { self.cur = ids.first().copied(); self.reset_view_state(); }
         let id = self.cur?;
-        if !self.docs.contains_key(&id) { let d = self.load_doc(cx, id)?; self.docs.insert(id, d); self.fit_pending = true; }
+        if !self.docs.contains_key(&id) { let d = self.load_doc(cx, id)?; self.kept.remove(&id); self.docs.insert(id, d); self.fit_pending = true; }
         let dragging = self.drag.is_some();
         for d in self.docs.values_mut() { if let Some(t) = d.push_at.get() { if !dragging && t.elapsed() >= PUBLISH_DELAY { Self::publish(d, cx); } } }
         self.docs.remove(&id)
     }
     fn consume_shared_events(&mut self, cx: &mut TabCtx) {
         for ev in cx.shared.poll(&mut self.ev_cursor) { match ev {
-            SharedEvent::Removed(id) => { self.docs.remove(&id); self.anims.remove(&id); self.thumbs.remove(&id); if self.cur == Some(id) { self.cur = None; self.reset_view_state(); } if matches!(self.dialog, Some(Dialog::Rename { id: i, .. } | Dialog::Delete { id: i }) if i == id) { self.dialog = None; } }
-            SharedEvent::Reset => { self.docs.clear(); self.anims.clear(); self.thumbs.clear(); self.cur = None; self.reset_view_state(); }
+            SharedEvent::Removed(id) => { self.docs.remove(&id); self.kept.remove(&id); self.anims.remove(&id); self.thumbs.remove(&id); if self.cur == Some(id) { self.cur = None; self.reset_view_state(); } if matches!(self.dialog, Some(Dialog::Rename { id: i, .. } | Dialog::Delete { id: i }) if i == id) { self.dialog = None; } }
+            SharedEvent::Reset => { self.docs.clear(); self.kept.clear(); self.anims.clear(); self.thumbs.clear(); self.cur = None; self.reset_view_state(); }
             SharedEvent::Renamed(_) | SharedEvent::Added(_) | SharedEvent::Updated(_) => {}
         } }
         if let Some(id) = cx.shared.take_focus() { if cx.shared.texture(id).is_some() { self.select_tex(id); } }
     }
     fn reset_view_state(&mut self) { self.sel = None; self.adj = [0.0; 4]; self.drag = None; self.fit_pending = true; }
-    fn select_tex(&mut self, id: u32) { if self.cur != Some(id) { self.cur = Some(id); self.reset_view_state(); } }
+    fn select_tex(&mut self, id: u32) { if self.cur != Some(id) { self.line_from = None; self.cur = Some(id); self.reset_view_state(); } }
     fn add_tex(&mut self, cx: &mut TabCtx, name: &str, w: i32, h: i32, px: Vec<u8>) -> u32 { let id = cx.shared.add_texture(name, w as u32, h as u32, px); self.select_tex(id); id }
     fn mark_changed(doc: &Doc) { doc.push_at.set(Some(Instant::now())); }
 
@@ -138,6 +151,7 @@ impl Paint {
         self.pan = vec2((r.width() - w * self.zoom) / 2.0, (r.height() - h * self.zoom) / 2.0);
     }
     fn to_texel(&self, p: Pos2) -> (i32, i32) { let o = self.canvas_rect.min + self.pan; (((p.x - o.x) / self.zoom).floor() as i32, ((p.y - o.y) / self.zoom).floor() as i32) }
+    fn to_texel_f(&self, p: Pos2) -> (f32, f32) { let o = self.canvas_rect.min + self.pan; ((p.x - o.x) / self.zoom, (p.y - o.y) / self.zoom) }
     fn zoom_at(&mut self, p: Pos2, f: f32) {
         let nz = (self.zoom * f).clamp(0.02, 128.0); let m = p - self.canvas_rect.min; self.pan = m - (m - self.pan) * (nz / self.zoom); self.zoom = nz;
     }
@@ -151,7 +165,8 @@ impl Paint {
         if alt || self.tool == Tool::Pick { self.pick_at(doc, x, y, button); self.drag = Some(Drag::Pick(button)); if let Some(s) = &mut self.spring { s.2 = true; } return; }
         let (a, o) = if button == 2 { (rgba(self.c2), rgba(self.c1)) } else { (rgba(self.c1), rgba(self.c2)) };
         let tool = self.tool; doc.buf.begin(); self.push_recent(if button == 2 { self.c2 } else { self.c1 });
-        let mut d = Draw { tool, x0: x, y0: y, lx: x, ly: y, a, o, new_sel: false, mv: None };
+        let at = self.fine.unwrap_or((x as f32 + 0.5, y as f32 + 0.5));
+        let mut d = Draw { soft: vec![], from: at, raw: at, tool, x0: x, y0: y, lx: x, ly: y, a, o, new_sel: false, mv: None };
         let (sel, mut rng) = (self.sel, self.rng); let eo = self.eff_opts();
         {
             let mut c = Ctx { o: &eo, sel, rng: &mut rng };
@@ -160,6 +175,17 @@ impl Paint {
                     if let Some(s) = sel.filter(|s| s.contains(x, y)) { d.mv = Some(Mv { sx: s.x, sy: s.y, copy: ctrl, fl: doc.buf.crop(s) }); } else { self.sel = None; d.new_sel = true; }
                 }
                 Tool::Fill => { flood(&mut doc.buf, &c, x, y, a); }
+                t if self.is_soft(t) => {
+                    let (w, h) = (doc.buf.w as f32, doc.buf.h as f32); let keep = doc.stack.list[doc.stack.active].keep_alpha;
+                    for (flip, shift) in copies(&eo, w, h) {
+                        let start = if self.shift_held { self.line_from.unwrap_or(at) } else { at };
+                        let mut stroke = soft::Stroke::new(mirrored(start, flip, shift, w, h), [a[0], a[1], a[2]], t == Tool::Eraser, keep);
+                        let first = soft::Soft { steady: 0.0, ..eo.brush };
+                        stroke.dab(&mut doc.buf, &eo.brush, mirrored(start, flip, shift, w, h), self.force(), sel);
+                        if start != at { stroke.move_to(&mut doc.buf, &first, mirrored(at, flip, shift, w, h), self.force(), sel); }
+                        d.soft.push((flip, shift, stroke));
+                    }
+                }
                 t if is_brush(t) => brush_at(&mut doc.buf, &mut c, t, x, y, a, o),
                 _ => {}
             }
@@ -169,12 +195,25 @@ impl Paint {
     }
     fn move_draw(&mut self, doc: &mut Doc, x: i32, y: i32, shift: bool) {
         let (sel, mut rng) = (self.sel, self.rng); let wrap = self.opts.wrap; let eo = self.eff_opts();
+        let force = self.force(); let fine = self.fine.unwrap_or((x as f32 + 0.5, y as f32 + 0.5));
         let Some(Drag::Draw(d)) = &mut self.drag else { self.rng = rng; return };
+        d.raw = fine;
+        if !d.soft.is_empty() {
+            let (w, h) = (doc.buf.w as f32, doc.buf.h as f32);
+            for (flip, shifted, stroke) in &mut d.soft { stroke.move_to(&mut doc.buf, &eo.brush, mirrored(fine, *flip, *shifted, w, h), force, sel); }
+            self.rng = rng; return;
+        }
         let mut new_sel = None;
         {
             let mut c = Ctx { o: &eo, sel, rng: &mut rng };
             match d.tool {
                 t if is_brush(t) => { brush_line(&mut doc.buf, &mut c, t, (d.lx, d.ly), (x, y), d.a, d.o); d.lx = x; d.ly = y; }
+                Tool::Line | Tool::Rect | Tool::Ellipse if eo.smooth && !eo.wrap && !eo.sym_x && !eo.sym_y => {
+                    doc.buf.revert(); let mut to = fine;
+                    if shift { let (ex, ey) = ops::constrain(d.tool == Tool::Line, d.x0, d.y0, x, y); to = (ex as f32 + 0.5, ey as f32 + 0.5); }
+                    let what = match d.tool { Tool::Line => soft::Outline::Line, Tool::Rect => soft::Outline::Rect, _ => soft::Outline::Ellipse };
+                    soft::smooth_shape(&mut doc.buf, what, d.from, to, eo.size as f32, eo.fill_shape && d.tool != Tool::Line, [d.a[0], d.a[1], d.a[2]], sel);
+                }
                 Tool::Line | Tool::Rect | Tool::Ellipse => { doc.buf.revert(); shape(&mut doc.buf, &mut c, d.tool, d.x0, d.y0, x, y, d.a, shift); }
                 Tool::Gradient => { doc.buf.revert(); gradient(&mut doc.buf, &c, d.x0, d.y0, x, y, d.a, d.o); }
                 Tool::Select => {
@@ -197,9 +236,14 @@ impl Paint {
     fn end_draw(&mut self, doc: &mut Doc) {
         let Some(d) = self.drag.take() else { return };
         match d {
-            Drag::Draw(d) => {
+            Drag::Draw(mut d) => {
+                if !d.soft.is_empty() {
+                    let (w, h) = (doc.buf.w as f32, doc.buf.h as f32); let last = soft::Soft { steady: 0.0, ..self.eff_opts().brush }; let (force, sel) = (self.force(), self.sel);
+                    for (flip, shift, stroke) in &mut d.soft { stroke.move_to(&mut doc.buf, &last, mirrored(d.raw, *flip, *shift, w, h), force, sel); }
+                    self.line_from = Some(d.raw);
+                }
                 if d.tool == Tool::Select && d.new_sel && self.sel.is_some_and(|s| s.w * s.h <= 1) { self.sel = None; }
-                if doc.buf.end() { Self::mark_changed(doc); }
+                if doc.buf.end() { doc.stack.wrote(); Self::mark_changed(doc); }
             }
             _ => {}
         }
@@ -212,26 +256,28 @@ impl Paint {
         let p = doc.buf.get(x, y); let c = [p[0], p[1], p[2]]; self.set_color(button, c); self.push_recent(c);
     }
 
-    fn undo(&mut self, doc: &mut Doc) { if doc.buf.undo() { self.after_history(doc); } }
-    fn redo(&mut self, doc: &mut Doc) { if doc.buf.redo() { self.after_history(doc); } }
+    fn undo(&mut self, doc: &mut Doc) { if doc.stack.undo(&mut doc.buf) { self.after_history(doc); } }
+    fn redo(&mut self, doc: &mut Doc) { if doc.stack.redo(&mut doc.buf) { self.after_history(doc); } }
+    fn is_soft(&self, t: Tool) -> bool { t == Tool::Brush || (t == Tool::Eraser && self.opts.smooth) }
+    fn force(&self) -> f32 { if self.pen_pressure { self.pressure.unwrap_or(1.0) } else { 1.0 } }
     fn after_history(&mut self, doc: &Doc) { self.sel = self.sel.map(|s| s.clip(doc.buf.w, doc.buf.h)).filter(|s| !s.is_empty()); Self::mark_changed(doc); }
     fn filter(&mut self, doc: &mut Doc, whole: bool, f: impl FnOnce(Img) -> Img) {
         let r = if whole { doc.buf.full() } else { self.sel.unwrap_or(doc.buf.full()) }; let out = f(doc.buf.crop(r));
-        if out.w == r.w && out.h == r.h { doc.buf.begin(); doc.buf.write_img(r.x, r.y, &out); doc.buf.end(); }
-        else { doc.buf.replace_all(out.w, out.h, out.d); self.sel = None; self.fit_pending = true; }
+        if out.w == r.w && out.h == r.h { doc.buf.begin(); doc.buf.write_img(r.x, r.y, &out); if doc.buf.end() { doc.stack.wrote(); } }
+        else { doc.buf.replace_all(out.w, out.h, out.d); doc.stack.wrote(); self.sel = None; self.fit_pending = true; }
         Self::mark_changed(doc);
     }
     fn copy_sel(&mut self, doc: &Doc) { match self.sel { Some(s) => { self.clip = Some(doc.buf.crop(s)); self.status = "Copied".into(); } None => self.status = "Nothing selected".into() } }
-    fn clear_sel(&mut self, doc: &mut Doc) { if let Some(s) = self.sel { doc.buf.begin(); clear_rect(&mut doc.buf, s); if doc.buf.end() { Self::mark_changed(doc); } } }
+    fn clear_sel(&mut self, doc: &mut Doc) { if let Some(s) = self.sel { doc.buf.begin(); clear_rect(&mut doc.buf, s); if doc.buf.end() { doc.stack.wrote(); Self::mark_changed(doc); } } }
     fn paste(&mut self, doc: &mut Doc) {
         let Some(c) = self.clip.clone() else { self.status = "Clipboard empty".into(); return };
-        let (x, y) = self.sel.map_or((0, 0), |s| (s.x, s.y)); doc.buf.begin(); blit(&mut doc.buf, &c, x, y, true, self.opts.wrap); doc.buf.end(); Self::mark_changed(doc);
+        let (x, y) = self.sel.map_or((0, 0), |s| (s.x, s.y)); doc.buf.begin(); blit(&mut doc.buf, &c, x, y, true, self.opts.wrap); if doc.buf.end() { doc.stack.wrote(); } Self::mark_changed(doc);
         self.sel = Some(Rect::new(x, y, c.w, c.h).clip(doc.buf.w, doc.buf.h));
     }
     fn apply_adj(&mut self, doc: &mut Doc) { let a = self.adj; if a == [0.0; 4] { return; } self.filter(doc, false, |mut i| { ops::hsbc(&mut i, a[0], a[1], a[2], a[3]); i }); self.adj = [0.0; 4]; }
     fn export_png(&mut self, doc: &Doc, name: &str) {
         let n = format!("{name}.png");
-        match crate::project::png(doc.buf.w as u32, doc.buf.h as u32, &doc.buf.px, image::ExtendedColorType::Rgba8).map(|b| super::fd::save_bytes(move || rfd::FileDialog::new().add_filter("PNG", &["png"]).set_file_name(&n), b)) { Ok(_) => {}, Err(e) => self.status = format!("Export failed: {e}") }
+        match crate::project::png(doc.buf.w as u32, doc.buf.h as u32, &doc.stack.flat(&doc.buf), image::ExtendedColorType::Rgba8).map(|b| super::fd::save_bytes(move || rfd::FileDialog::new().add_filter("PNG", &["png"]).set_file_name(&n), b)) { Ok(_) => {}, Err(e) => self.status = format!("Export failed: {e}") }
     }
     fn start_import(&mut self, p: &std::path::Path) {
         let Ok(b) = std::fs::read(p) else { self.status = format!("Could not read {}", p.display()); return };
@@ -255,6 +301,7 @@ impl Paint {
             let resp = resp.on_hover_text("Colours: primary (left mouse) and secondary (right mouse). Click to pick colours");
             egui::Popup::menu(&resp).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).align(egui::RectAlign::RIGHT_START).show(|ui| self.colour_popover(ui));
             if ui.add(egui::Button::new(egui::RichText::new("Swap").small().color(crate::theme::BONE2)).frame(false)).on_hover_text("Swap primary and secondary (X)").clicked() { self.swap_colors(); }
+            ui.add_space(6.0); if ui.selectable_label(self.layers_open, egui::RichText::new("Layers").size(10.5)).on_hover_text("Show or hide the layers panel").clicked() { self.layers_open = !self.layers_open; }
         });
     }
     fn colour_popover(&mut self, ui: &mut egui::Ui) {
@@ -276,7 +323,14 @@ impl Paint {
             let t = self.tool; let name = TOOLS.iter().find(|x| x.0 == t).map_or("", |x| x.1);
             ui.label(egui::RichText::new(name).font(egui::FontId::new(13.5, crate::theme::semibold())).color(crate::theme::BONE)).on_hover_text(hint(t));
             let o = &mut self.opts;
-            if matches!(t, Tool::Pencil | Tool::Eraser | Tool::Dither | Tool::Spray | Tool::Line | Tool::Rect | Tool::Ellipse) {
+            if matches!(t, Tool::Eraser | Tool::Line | Tool::Rect | Tool::Ellipse) { crate::forge_ui::toggle(ui, &mut o.smooth, "Smooth edges", "Anti-aliased edges. Off gives hard pixels"); }
+            if t == Tool::Brush || (t == Tool::Eraser && o.smooth) {
+                let b = &mut o.brush;
+                if t == Tool::Brush { ui.menu_button("Brushes ▾", |ui| { for (name, tip, preset) in soft::PRESETS { if ui.button(name).on_hover_text(tip).clicked() { *b = preset; ui.close(); } } }); }
+                ui.label(egui::RichText::new("Size").color(crate::theme::BONE2)); ui.add(crate::theme::drag_value(&mut b.size).range(1.0..=500.0).speed(0.4).max_decimals(1).suffix(" px")).on_hover_text("[ and ] change it");
+                for (label, tip, value) in [("Hard", "How crisp the edge is", &mut b.hardness), ("Opacity", "The darkest one stroke can get (number keys)", &mut b.opacity), ("Flow", "How fast colour builds up", &mut b.flow), ("Steady", "Smooths out a shaky hand", &mut b.steady)] { let mut percent = *value * 100.0; ui.label(egui::RichText::new(label).color(crate::theme::BONE2)); if ui.add(crate::theme::drag_value(&mut percent).range(if label == "Flow" || label == "Opacity" { 1.0..=100.0 } else { 0.0..=95.0 + if label == "Hard" { 5.0 } else { 0.0 } }).speed(0.5).max_decimals(0).suffix("%")).on_hover_text(tip).changed() { *value = percent / 100.0; } }
+                ui.menu_button("Pen ▾", |ui| { ui.checkbox(&mut b.pressure_size, "Pressure changes size"); ui.checkbox(&mut b.pressure_opacity, "Pressure changes strength"); });
+            } else if matches!(t, Tool::Pencil | Tool::Eraser | Tool::Dither | Tool::Spray | Tool::Line | Tool::Rect | Tool::Ellipse) {
                 ui.label(egui::RichText::new("Size").color(crate::theme::BONE2)); ui.add(crate::theme::drag_value(&mut o.size).range(1..=MAX_BRUSH).suffix(" px")).on_hover_text("[ and ] change it");
                 crate::theme::segmented(ui, &mut o.round, &[(false, "Square", "Square tip"), (true, "Round", "Round tip")]);
             }
@@ -348,7 +402,7 @@ impl Paint {
         let Some((a, id)) = act else { return };
         match a {
             "new" => self.new_dialog(cx),
-            "import" => super::fd::pick("paint_img", || rfd::FileDialog::new().add_filter("Images", &["png", "jpg", "jpeg", "webp"])),
+            "import" => super::fd::pick("paint_img", || rfd::FileDialog::new().add_filter("Images", &crate::imgfmt::EXTS)),
             "open" => self.select_tex(id),
             "rename" => { let name = cx.shared.texture(id).map_or(String::new(), |t| t.name.clone()); self.dialog = Some(Dialog::Rename { id, name }); }
             "dup" => { let src = match doc.as_ref().filter(|d| d.id == id) { Some(d) => Some((d.buf.w, d.buf.h, d.buf.px.clone())), None => cx.shared.texture(id).map(|t| (t.w as i32, t.h as i32, t.rgba.to_vec())) };
@@ -366,8 +420,8 @@ impl Paint {
             if crate::theme::quiet_button(ui, "+ New", "A new blank texture").clicked() { self.new_dialog(cx); }
             if let Some(d) = doc.as_mut() {
                 ui.separator();
-                ui.add_enabled_ui(d.buf.can_undo(), |ui| { if crate::theme::tool_button(ui, "undo", false, "Undo", "Ctrl+Z", "").clicked() { self.undo(d); } });
-                ui.add_enabled_ui(d.buf.can_redo(), |ui| { if crate::theme::tool_button(ui, "redo", false, "Redo", "Ctrl+Shift+Z", "").clicked() { self.redo(d); } });
+                ui.add_enabled_ui(d.stack.can_undo(&d.buf), |ui| { if crate::theme::tool_button(ui, "undo", false, "Undo", "Ctrl+Z", "").clicked() { self.undo(d); } });
+                ui.add_enabled_ui(d.stack.can_redo(&d.buf), |ui| { if crate::theme::tool_button(ui, "redo", false, "Redo", "Ctrl+Shift+Z", "").clicked() { self.redo(d); } });
                 ui.separator();
                 crate::forge_ui::toggle(ui, &mut self.opts.grid, "Grid", "Pixel grid (H)");
                 if crate::forge_ui::toggle(ui, &mut self.opts.tile, "Tile 3×3", "See the texture repeated, to check seams (T)") { self.fit_pending = true; }
@@ -400,10 +454,10 @@ impl Paint {
                 });
                 match (act, id) {
                     (Some("new"), _) => self.new_dialog(cx),
-                    (Some("import"), _) => super::fd::pick("paint_img", || rfd::FileDialog::new().add_filter("Images", &["png", "jpg", "jpeg", "webp"])),
+                    (Some("import"), _) => super::fd::pick("paint_img", || rfd::FileDialog::new().add_filter("Images", &crate::imgfmt::EXTS)),
                     (Some("rename"), Some(id)) => self.dialog = Some(Dialog::Rename { id, name: name.clone() }),
                     (Some("resize"), Some(_)) => if let Some(d) = doc.as_ref() { self.dialog = Some(Dialog::Resize { w: d.buf.w, h: d.buf.h, mode: ResizeMode::Scale }); },
-                    (Some("dup"), Some(_)) => if let Some(d) = doc.as_ref() { let (w, h, px) = (d.buf.w, d.buf.h, d.buf.px.clone()); self.add_tex(cx, &format!("{name}_copy"), w, h, px); },
+                    (Some("dup"), Some(_)) => if let Some(d) = doc.as_ref() { let (w, h, px) = (d.buf.w, d.buf.h, d.stack.flat(&d.buf)); self.add_tex(cx, &format!("{name}_copy"), w, h, px); },
                     (Some("delete"), Some(id)) => self.dialog = Some(Dialog::Delete { id }),
                     (Some("generate"), Some(id)) => { mailbox::post("generate", "texture", id.to_string()); request_tab("generate"); }
                     (Some("nodes"), Some(id)) => if let Some(g) = g { mailbox::post("nodes", "graph", serde_json::json!({"texture": id, "graph": g}).to_string()); request_tab("nodes"); },
@@ -536,7 +590,10 @@ impl Paint {
                 if m { match key { K::Z => { if modifiers.shift { self.redo(doc) } else { self.undo(doc) } } K::Y => self.redo(doc), K::A => self.sel = Some(doc.buf.full()),
                     K::C if !copied => self.copy_sel(doc), K::X if !copied => { self.copy_sel(doc); self.clear_sel(doc); } _ => {} } continue; }
                 if let Some((t, ..)) = TOOLS.iter().find(|(_, _, c)| key.name().eq_ignore_ascii_case(&c.to_string())) { self.tool = *t; self.spring = None; continue; }
-                match key { K::X => self.swap_colors(), K::OpenBracket => self.opts.size = (self.opts.size - (self.opts.size / 8).max(1)).max(1), K::CloseBracket => self.opts.size = (self.opts.size + (self.opts.size / 8).max(1)).min(MAX_BRUSH),
+                match key { K::X => self.swap_colors(),
+                    K::Num1 | K::Num2 | K::Num3 | K::Num4 | K::Num5 | K::Num6 | K::Num7 | K::Num8 | K::Num9 | K::Num0 if self.is_soft(self.tool) => { let n = [K::Num1, K::Num2, K::Num3, K::Num4, K::Num5, K::Num6, K::Num7, K::Num8, K::Num9].iter().position(|k| k == key).map_or(10, |i| i + 1); self.opts.brush.opacity = n as f32 / 10.0; }
+                    K::OpenBracket if self.is_soft(self.tool) => self.opts.brush.size = (self.opts.brush.size - (self.opts.brush.size / 8.0).max(1.0)).max(1.0), K::CloseBracket if self.is_soft(self.tool) => self.opts.brush.size = (self.opts.brush.size + (self.opts.brush.size / 8.0).max(1.0)).min(500.0),
+                    K::OpenBracket => self.opts.size = (self.opts.size - (self.opts.size / 8).max(1)).max(1), K::CloseBracket => self.opts.size = (self.opts.size + (self.opts.size / 8).max(1)).min(MAX_BRUSH),
                     K::H => self.opts.grid = !self.opts.grid, K::T => { self.opts.tile = !self.opts.tile; self.fit_pending = true; } K::Delete | K::Backspace => self.clear_sel(doc), K::Escape => { self.sel = None; self.adj = [0.0; 4]; } _ => {} }
             }
             _ => {}
@@ -545,7 +602,7 @@ impl Paint {
     }
 
     fn canvas_ui(&mut self, ui: &mut egui::Ui, doc: &mut Option<Doc>) -> Option<usize> {
-        let rect = ui.available_rect_before_wrap(); self.canvas_rect = rect;
+        let rect = ui.available_rect_before_wrap(); self.canvas_rect = rect; crate::wallpaper::exclude(rect);
         let resp = ui.allocate_rect(rect, Sense::click_and_drag());
         let painter = ui.painter_at(rect); painter.rect_filled(rect, 0.0, Color32::from_rgb(13, 11, 10));
         let Some(d) = doc.as_mut() else { return crate::theme::empty_state(ui, rect, "Start a texture", "A blank texture to paint, or a picture to touch up. Your textures live in the picker at the top left.", &["New texture…", "Import image…"]) };
@@ -559,13 +616,13 @@ impl Paint {
         let events = ctx.input(|i| i.events.clone());
         for e in events { match e {
             egui::Event::PointerButton { pos, button, pressed: true, modifiers, .. } if rect.contains(pos) && own(pos) && self.drag.is_none() => {
-                let (x, y) = self.to_texel(pos);
+                let (x, y) = self.to_texel(pos); self.fine = Some(self.to_texel_f(pos)); self.shift_held = modifiers.shift;
                 if button == egui::PointerButton::Middle || (space && button == egui::PointerButton::Primary) { self.drag = Some(Drag::Pan { start: pos, pan0: self.pan }); }
                 else if button == egui::PointerButton::Primary || button == egui::PointerButton::Secondary { if self.adj != [0.0; 4] { self.adj = [0.0; 4]; } self.begin_draw(d, x, y, if button == egui::PointerButton::Secondary { 2 } else { 1 }, modifiers.alt, modifiers.command); }
             }
-            egui::Event::PointerButton { pressed: false, .. } => self.end_draw(d),
+            egui::Event::PointerButton { pressed: false, .. } => { self.end_draw(d); self.fine = None; self.shift_held = false; }
             egui::Event::PointerMoved(pos) => {
-                let (x, y) = self.to_texel(pos); self.mouse = Some((x, y));
+                let (x, y) = self.to_texel(pos); self.mouse = Some((x, y)); self.fine = Some(self.to_texel_f(pos));
                 let shift = ctx.input(|i| i.modifiers.shift);
                 match &self.drag { Some(Drag::Pan { start, pan0 }) => self.pan = *pan0 + (pos - *start), Some(Drag::Pick(b)) => { let b = *b; self.pick_at(d, x, y, b); } Some(Drag::Draw(_)) => self.move_draw(d, x, y, shift), None => {} }
             }
@@ -576,7 +633,18 @@ impl Paint {
         if !resp.hovered() && self.drag.is_none() { self.mouse = None; }
         self.handle_keys(ui, d);
         if resp.hovered() { ctx.set_cursor_icon(if space { egui::CursorIcon::Grab } else if self.tool == Tool::Pick { egui::CursorIcon::Copy } else { egui::CursorIcon::Crosshair }); }
-        d.gpu.sync(&self.gpu.device, &self.gpu.queue, &mut d.buf);
+        d.stack.same_size(d.buf.w, d.buf.h);
+        if d.stack.simple() {
+            if d.view.take().is_some() { d.buf.dirty = Some(d.buf.full()); }
+            d.gpu.sync(&self.gpu.device, &self.gpu.queue, &mut d.buf);
+        } else {
+            let fresh = d.view.as_ref().is_none_or(|v| (v.w, v.h) != (d.buf.w, d.buf.h));
+            if fresh { d.view = Some(PixBuf::new(d.buf.w, d.buf.h, vec![0; d.buf.px.len()])); d.buf.dirty = Some(d.buf.full()); }
+            if let Some(view) = &mut d.view {
+                if let Some(area) = d.buf.dirty.take() { d.buf.resized = false; d.stack.compose_into(&d.buf, &mut view.px, area); view.mark(area); }
+                d.gpu.sync(&self.gpu.device, &self.gpu.queue, view);
+            }
+        }
         let ppp = ctx.pixels_per_point(); let o = rect.min + self.pan; let sel = self.sel.unwrap_or(d.buf.full());
         let mut flags = if self.srgb_target { canvas::F_SRGB } else { 0 }; if self.opts.tile { flags |= canvas::F_TILE; } if self.opts.grid { flags |= canvas::F_GRID; } if self.adj != [0.0; 4] { flags |= canvas::F_ADJ; }
         let u = U { canvas_origin: [o.x * ppp, o.y * ppp], zoom: self.zoom * ppp, ppp, tex_size: [d.buf.w as f32, d.buf.h as f32], flags, mode: 0, adj: self.adj, sel: [sel.x as f32, sel.y as f32, sel.w as f32, sel.h as f32],
@@ -593,9 +661,11 @@ impl Paint {
             painter.extend(egui::Shape::dashed_line(&pts, EStroke::new(1.0, Color32::BLACK), 5.0, 4.0)); painter.extend(egui::Shape::dashed_line_with_offset(&pts, EStroke::new(1.0, Color32::WHITE), &[5.0], &[4.0], 4.5));
         }
         if let (Some((mx, my)), None) = (self.mouse, &self.drag) { if resp.hovered() && !space {
+            if self.is_soft(self.tool) { if let Some(at) = ctx.input(|i| i.pointer.hover_pos()) { let r = self.opts.brush.size * 0.5 * self.zoom; painter.circle_stroke(at, r + 1.0, EStroke::new(1.0, Color32::BLACK)); painter.circle_stroke(at, r, EStroke::new(1.0, Color32::WHITE)); } } else {
             let sz = if is_brush(self.tool) { if self.tool == Tool::Spray { (self.opts.size * 3).max(3) } else { self.opts.size } } else { 1 }; let off = -((sz - 1) / 2);
             let r = ERect::from_min_max(tp((mx + off) as f32, (my + off) as f32), tp((mx + off + sz) as f32, (my + off + sz) as f32));
             painter.rect_stroke(r, 0.0, EStroke::new(1.0, Color32::WHITE), egui::StrokeKind::Inside); painter.rect_stroke(r.expand(1.0), 0.0, EStroke::new(1.0, Color32::BLACK), egui::StrokeKind::Outside);
+            }
         } }
         if let (Some((mx, my)), true) = (self.mouse, resp.hovered() && (ctx.input(|i| i.modifiers.alt) || self.tool == Tool::Pick)) { if let Some((sx, sy)) = self.sample_xy(d, mx, my) {
             crate::texgen::ui::loupe(&painter, ERect::from_min_max(tp(mx as f32, my as f32), tp(mx as f32 + 1.0, my as f32 + 1.0)), rect, self.c1, d.buf.get(sx, sy));
@@ -629,7 +699,9 @@ impl Paint {
                 win("Resize texture").show(ctx, |ui| {
                     size_ui(ui, &mut w, &mut h); ui.horizontal(|ui| { ui.selectable_value(&mut mode, ResizeMode::Scale, "Scale (nearest)"); ui.selectable_value(&mut mode, ResizeMode::Crop, "Crop / pad (top-left)"); });
                     ui.horizontal(|ui| { if ui.button("Cancel").clicked() { keep = false; } if ui.button("Resize").clicked() { keep = false;
-                        if let Some(d) = doc.as_mut() { let src = d.buf.crop(d.buf.full()); let out = if mode == ResizeMode::Scale { ops::resize_nearest(&src, w, h) } else { ops::crop_pad(&src, w, h) }; d.buf.replace_all(out.w, out.h, out.d); self.sel = None; self.fit_pending = true; Self::mark_changed(d); } } });
+                        if let Some(d) = doc.as_mut() { let resize = |src: &Img| if mode == ResizeMode::Scale { ops::resize_nearest(src, w, h) } else { ops::crop_pad(src, w, h) };
+                            for l in &mut d.stack.list { if let Some(b) = &mut l.buf { let out = resize(&b.crop(b.full())); b.replace_all(out.w, out.h, out.d); } }
+                            let out = resize(&d.buf.crop(d.buf.full())); d.buf.replace_all(out.w, out.h, out.d); d.stack.wrote(); self.sel = None; self.fit_pending = true; Self::mark_changed(d); } } });
                 });
                 if keep { next = Some(Dialog::Resize { w, h, mode }); }
             }
@@ -655,7 +727,7 @@ impl Paint {
                     size_ui(ui, &mut w, &mut h); if ui.button("Source size").clicked() { w = img.w.clamp(8, 4096); h = img.h.clamp(8, 4096); }
                     ui.horizontal(|ui| { if ui.button("Cancel").clicked() { keep = false; } if ui.button("Import").clicked() { keep = false;
                         let (w, h) = (w.clamp(8, 4096), h.clamp(8, 4096)); let out = if (w, h) == (img.w, img.h) { img.clone() } else { ops::resize_nearest(&img, w, h) };
-                        match (into, doc.as_mut()) { (true, Some(d)) => { d.buf.replace_all(w, h, out.d); self.sel = None; self.fit_pending = true; Self::mark_changed(d); }
+                        match (into, doc.as_mut()) { (true, Some(d)) => { if (w, h) == (d.buf.w, d.buf.h) { d.stack.add(&mut d.buf, Some(out.d), Some(name.trim().to_string())); } else { d.buf.replace_all(w, h, out.d); d.stack.wrote(); d.stack.same_size(w, h); } self.sel = None; self.fit_pending = true; Self::mark_changed(d); }
                             _ => { let id = self.add_tex(cx, name.trim(), w, h, out.d); self.docs.remove(&id); *doc = None; } } } });
                 });
                 if keep { next = Some(Dialog::Import { name, img, into, w, h }); }
@@ -709,6 +781,25 @@ impl Paint {
 mod tests {
     use super::*;
     #[test] fn saved_state_roundtrips() { let s = Saved::default(); let j = serde_json::to_vec(&s).unwrap(); let b: Saved = serde_json::from_slice(&j).unwrap(); assert_eq!(b.palette.len(), 16); assert_eq!(b.c1, s.c1); assert!(serde_json::from_slice::<Saved>(b"{}").is_ok()); }
+    #[test] #[ignore] fn brush_and_layers_work_through_the_real_tab() {
+        let (gpu, rs) = crate::shell::dogfood::headless_rs(); let mut shared = Shared::default();
+        let mut paint = Paint::new(&gpu, &rs); let mut cx = TabCtx { gpu: &gpu, rs: &rs, shared: &mut shared, dt: 0.016 };
+        let id = paint.add_tex(&mut cx, "t", 64, 64, vec![0; 64 * 64 * 4]);
+        let mut doc = paint.load_doc(&cx, id).unwrap();
+        paint.tool = Tool::Brush; paint.opts.brush = soft::Soft { size: 9.0, steady: 0.6, ..soft::Soft::default() }; paint.set_color(1, [200, 20, 20]);
+        paint.begin_draw(&mut doc, 8, 20, 1, false, false); paint.move_draw(&mut doc, 50, 20, false); paint.end_draw(&mut doc);
+        assert!(doc.buf.get(50, 20)[3] > 200, "the steadied brush still reaches where you let go");
+        assert!(doc.buf.px.chunks(4).any(|p| p[3] > 10 && p[3] < 240), "smooth edge");
+        paint.opts.sym_x = true; paint.begin_draw(&mut doc, 10, 40, 1, false, false); paint.end_draw(&mut doc); paint.opts.sym_x = false;
+        assert!(doc.buf.get(10, 40)[3] > 0 && doc.buf.get(53, 40)[3] > 0, "mirrored");
+        doc.stack.add(&mut doc.buf, None, None); paint.set_color(1, [20, 200, 20]); paint.begin_draw(&mut doc, 30, 20, 1, false, false); paint.end_draw(&mut doc);
+        Paint::publish(&mut doc, &mut cx); let flat = cx.shared.texture(id).unwrap().rgba.to_vec(); assert_eq!(&flat[(20 * 64 + 30) * 4..(20 * 64 + 30) * 4 + 3], &[20, 200, 20]);
+        paint.docs.insert(id, doc); let saved: HashMap<String, Vec<u8>> = paint.save_entries(&mut cx).into_iter().collect();
+        assert!(saved.contains_key(&format!("layers/{id}.json")) && saved.contains_key(&format!("layers/{id}_1.png")));
+        let mut again = Paint::new(&gpu, &rs); again.load_entries(&saved, &mut cx); let mut back = again.load_doc(&cx, id).unwrap(); assert_eq!(back.stack.list.len(), 2);
+        back.stack.remove(&mut back.buf); assert_eq!(&back.stack.flat(&back.buf)[(20 * 64 + 30) * 4..(20 * 64 + 30) * 4 + 3], &[200, 20, 20]);
+        let mut doc = paint.docs.remove(&id).unwrap(); paint.undo(&mut doc); assert_eq!(doc.buf.get(30, 20)[3], 0);
+    }
     #[test] fn palette_parsing() { assert_eq!(parse_palette("GIMP Palette\n255 0 0 red\n#00ff00\n0000ff\n").len(), 3); }
 }
 
@@ -725,7 +816,7 @@ fn parse_palette(t: &str) -> Vec<[u8; 3]> {
 
 impl Tab for Paint {
     fn id(&self) -> &'static str { "paint" }
-    fn help(&self) -> &'static str { "B pencil, E eraser, G fill, D dither, S spray, L line, R rect, O ellipse, J gradient, I picker, M select\nLeft/Right mouse - draw primary / secondary color\nAlt+click or hold I - pick color (tap I = Picker tool)      X - swap colors\n[ ] - brush size      H - grid      T - tile preview\nSpace+drag / middle drag - pan      Wheel / pinch - zoom\nCtrl+Z / Ctrl+Y (Shift+Z) - undo / redo\nCtrl+A/C/X/V - select all / copy / cut / paste      Delete - clear selection\nShift while dragging a shape - constrain\nDrop an image - import as a texture (or into the current one)" }
+    fn help(&self) -> &'static str { "P smooth brush (Shift+click draws a straight line from the last stroke, number keys set opacity), layers on the right\nB pencil, E eraser, G fill, D dither, S spray, L line, R rect, O ellipse, J gradient, I picker, M select\nLeft/Right mouse - draw primary / secondary color\nAlt+click or hold I - pick color (tap I = Picker tool)      X - swap colors\n[ ] - brush size      H - grid      T - tile preview\nSpace+drag / middle drag - pan      Wheel / pinch - zoom\nCtrl+Z / Ctrl+Y (Shift+Z) - undo / redo\nCtrl+A/C/X/V - select all / copy / cut / paste      Delete - clear selection\nShift while dragging a shape - constrain\nDrop an image - import as a texture (or into the current one)" }
     fn title(&self) -> &'static str { "PAINT" }
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
         let ctx = ui.ctx().clone();
@@ -736,22 +827,33 @@ impl Tab for Paint {
         egui::Panel::bottom("paint_status").frame(crate::theme::bar_card()).show(ui, |ui| self.palette_bar(ui, cx, doc.as_ref()));
         egui::Panel::left("paint_tools").exact_size(46.0).resizable(false).frame(crate::theme::card().inner_margin(egui::Margin::symmetric(4, 8))).show(ui, |ui| self.tool_column(ui));
         egui::Panel::top("paint_opts").frame(crate::theme::bar_card().fill(crate::theme::INK0)).show(ui, |ui| self.tool_options(ui, &mut doc));
+        if self.layers_open && let Some(d) = doc.as_mut() { egui::Panel::right("paint_layers").default_size(230.0).size_range(200.0..=340.0).frame(crate::theme::card()).show(ui, |ui| crate::theme::fixed_panel(ui, |ui| self.layer_panel(ui, d))); }
         let empty = egui::CentralPanel::default().frame(egui::Frame::NONE).show(ui, |ui| self.canvas_ui(ui, &mut doc)).inner;
-        match empty { Some(0) => self.new_dialog(cx), Some(_) => super::fd::pick("paint_img", || rfd::FileDialog::new().add_filter("Images", &["png", "jpg", "jpeg", "webp"])), None => {} }
+        match empty { Some(0) => self.new_dialog(cx), Some(_) => super::fd::pick("paint_img", || rfd::FileDialog::new().add_filter("Images", &crate::imgfmt::EXTS)), None => {} }
         self.float_card(&ctx, cx, &mut doc);
         self.dialogs(&ctx, cx, &mut doc);
         if let Some(d) = doc { self.docs.insert(d.id, d); }
     }
     fn open_path(&mut self, p: &std::path::Path, _cx: &mut TabCtx) -> bool { if is_img_ext(p) { self.start_import(p); true } else { false } }
     fn save_entries(&self, cx: &mut TabCtx) -> Vec<(String, Vec<u8>)> {
-        for d in self.docs.values() { if d.push_at.get().is_some() { cx.shared.update_texture(d.id, d.buf.w as u32, d.buf.h as u32, d.buf.px.clone()); d.push_at.set(None); } }
+        for d in self.docs.values() { if d.push_at.get().is_some() { cx.shared.update_texture(d.id, d.buf.w as u32, d.buf.h as u32, d.stack.flat(&d.buf)); d.push_at.set(None); } }
         let saved = Saved { opts: self.opts.clone(), c1: self.c1, c2: self.c2, recent: self.recent.clone(), palette: self.palette.clone(), cur: self.cur, tool: self.tool };
         let mut anims: Vec<serde_json::Value> = self.anims.iter().filter_map(|(id, a)| Some(serde_json::json!({"tex": id, "name": cx.shared.texture(*id)?.name, "quick": a, "graph": a.graph_json()}))).collect();
         anims.sort_by_key(|v| v["tex"].as_u64());
-        vec![("state.json".into(), serde_json::to_vec_pretty(&saved).unwrap_or_default()), ("anims.json".into(), serde_json::to_vec_pretty(&serde_json::json!({"version": 1, "animations": anims})).unwrap_or_default())]
+        let mut out = vec![("state.json".into(), serde_json::to_vec_pretty(&saved).unwrap_or_default()), ("anims.json".into(), serde_json::to_vec_pretty(&serde_json::json!({"version": 1, "animations": anims})).unwrap_or_default())];
+        let mut all: std::collections::BTreeMap<u32, (serde_json::Value, Vec<Vec<u8>>)> = self.kept.iter().map(|(id, v)| (*id, v.clone())).collect();
+        for (id, d) in &self.docs { match d.stack.save(&d.buf) { Some(made) => { all.insert(*id, made); } None => { all.remove(id); } } }
+        for (id, (meta, pictures)) in all { out.push((format!("layers/{id}.json"), serde_json::to_vec(&meta).unwrap_or_default())); for (k, png) in pictures.into_iter().enumerate() { out.push((format!("layers/{id}_{k}.png"), png)); } }
+        out
     }
     fn load_entries(&mut self, e: &HashMap<String, Vec<u8>>, _cx: &mut TabCtx) {
-        self.docs.clear(); self.thumbs.clear(); self.anims.clear(); self.reset_view_state();
+        self.docs.clear(); self.thumbs.clear(); self.anims.clear(); self.kept.clear(); self.reset_view_state();
+        for (name, bytes) in e {
+            let Some(id) = name.strip_prefix("layers/").and_then(|n| n.strip_suffix(".json")).and_then(|n| n.parse::<u32>().ok()) else { continue };
+            let Some(meta) = crate::project::parse::<serde_json::Value>(bytes) else { continue };
+            let pictures: Vec<Vec<u8>> = (0..).map_while(|k| e.get(&format!("layers/{id}_{k}.png")).cloned()).collect();
+            self.kept.insert(id, (meta, pictures));
+        }
         if let Some(s) = e.get("state.json").and_then(|b| crate::project::parse::<Saved>(b)) {
             self.opts = s.opts; self.set_color(1, s.c1); self.set_color(2, s.c2); self.recent = s.recent; self.palette = s.palette; self.cur = s.cur; self.tool = s.tool;
         }

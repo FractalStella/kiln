@@ -130,7 +130,7 @@ impl Engine {
         if !self.xf.x.preview.file.is_empty() {
             let changed: std::time::SystemTime = super::libx::modified(&file);
             if self.xf.x.preview.texture.as_ref().is_none_or(|(at, _)| *at != changed) {
-                if let Ok(picture) = image::open(&file) {
+                if let Ok(picture) = crate::imgfmt::open(&file) {
                     let rgba = picture.to_rgba8();
                     let handle = ui.ctx().load_texture("shader_preview", egui::ColorImage::from_rgba_unmultiplied([rgba.width() as usize, rgba.height() as usize], rgba.as_raw()), egui::TextureOptions::LINEAR);
                     self.xf.x.preview.texture = Some((changed, handle));

@@ -65,6 +65,7 @@ pub fn apply(ctx: &egui::Context) {
         (TextStyle::Small, FontId::new(11.5, FontFamily::Proportional)), (TextStyle::Monospace, FontId::new(12.0, FontFamily::Monospace)),
     ].into();
     spacing_rules(&mut style);
+    hit_rules(&mut style);
     style.spacing.slider_width = 120.0; style.spacing.slider_rail_height = 4.0; style.interaction.tooltip_delay = 0.35; style.spacing.indent = 16.0; style.spacing.scroll.bar_width = 10.0; style.spacing.scroll.floating = false; style.spacing.scroll.handle_min_length = 28.0;
     style.spacing.scroll.bar_inner_margin = 3.0; style.spacing.scroll.bar_outer_margin = 1.0; style.spacing.scroll.foreground_color = false;
     style.spacing.scroll.dormant_background_opacity = 0.5; style.spacing.scroll.active_background_opacity = 0.8; style.spacing.scroll.interact_background_opacity = 1.0;
@@ -179,7 +180,7 @@ pub fn collider_toggle(ui: &mut egui::Ui, role: u8, tip: &str) -> egui::Response
 }
 pub fn fixed_panel<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
     let rect = ui.max_rect(); let mut child = ui.new_child(egui::UiBuilder::new().max_rect(rect).layout(*ui.layout())); child.set_clip_rect(rect.intersect(ui.clip_rect()));
-    let sw = (rect.width() - 150.0).clamp(50.0, child.spacing().slider_width); child.spacing_mut().slider_width = sw;
+    let sw = (rect.width() - 150.0).min(child.spacing().slider_width).max(50.0); child.spacing_mut().slider_width = sw;
     let r = add(&mut child);
     #[cfg(test)] { let over = child.min_rect().width() - rect.width(); if over > 1.0 { if let Ok(mut l) = PANEL_OVERFLOW.lock() { l.push((rect.left(), over)); } } }
     ui.advance_cursor_after_rect(rect); r
@@ -460,15 +461,9 @@ pub fn set_heat(on: bool) { HEAT_ON.store(on, std::sync::atomic::Ordering::Relax
 pub fn heat_on() -> bool { HEAT_ON.load(std::sync::atomic::Ordering::Relaxed) }
 pub fn heat_lines(ui: &egui::Ui, rect: Rect, strength: f32) {
     if !heat_on() || rect.width() < 40.0 || rect.height() < 40.0 || strength <= 0.0 { return; }
-    let ctx = ui.ctx(); let (t, focused, screen) = ctx.input(|i| (i.time, i.focused, i.content_rect()));
-    if focused { ctx.request_repaint_after(std::time::Duration::from_millis(40)); }
-    let tick = (t * 25.0).floor() as i64; let key = [rect.min.x, rect.min.y, rect.max.x, rect.max.y, strength, screen.width(), screen.height()].map(f32::to_bits);
-    let hit = HEAT_CACHE.lock().ok().and_then(|c| c.iter().find(|e| e.0 == key && e.1 == tick).map(|e| e.2.clone()));
-    let mesh = hit.unwrap_or_else(|| { let mut m = egui::Mesh::default(); heat_mesh(&mut m, rect, screen, tick as f32 / 25.0, strength); let m = std::sync::Arc::new(m);
-        if let Ok(mut c) = HEAT_CACHE.lock() { c.retain(|e| e.0 != key); c.push((key, tick, m.clone())); if c.len() > 12 { c.remove(0); } } m });
-    if !mesh.is_empty() { ui.painter().with_clip_rect(rect.intersect(ui.clip_rect())).add(Shape::Mesh(mesh)); }
+    let (pattern, scale) = crate::backdrop::chosen();
+    crate::backdrop::paint(&ui.painter().with_clip_rect(rect.intersect(ui.clip_rect())), ui.ctx(), rect, &pattern, strength * scale);
 }
-static HEAT_CACHE: std::sync::Mutex<Vec<([u32; 7], i64, std::sync::Arc<egui::Mesh>)>> = std::sync::Mutex::new(Vec::new());
 pub fn dialog_look(ui: &mut egui::Ui) { window_heat(ui); spacing_rules(ui.style_mut()); ui.add_space(2.0); }
 pub fn window_heat(ui: &egui::Ui) { let r = ui.max_rect().expand(ui.spacing().window_margin.leftf()); heat_lines(ui, r, 0.35); }
 pub fn loading(ui: &mut egui::Ui, rect: Rect, text: &str) {
@@ -481,46 +476,6 @@ pub fn brick_motif(p: &Painter, rect: Rect, col: Color32) {
     for (row, xs) in [(0.0f32, [0.0f32, 1.0, 2.0]), (1.0, [-0.5, 0.5, 1.5])] { for k in xs { let x = rect.min.x + k * (bw + 1.0); let y = rect.min.y + row * (bh + 1.0);
         clip.rect_filled(Rect::from_min_size(pos2(x, y), vec2(bw, bh)), 1.0, if row == 0.0 { col } else { a(col, (col.a() as f32 * 0.7) as u8) }); } }
 }
-fn heat_mesh(mesh: &mut egui::Mesh, rect: Rect, screen: Rect, t: f32, strength: f32) {
-    let cell = 24.0f32; let x0 = ((rect.min.x - screen.min.x) / cell).floor() * cell + screen.min.x; let y0 = ((rect.min.y - screen.min.y) / cell).floor() * cell + screen.min.y;
-    let cols = ((rect.max.x - x0) / cell).ceil() as usize; let rows = ((rect.max.y - y0) / cell).ceil() as usize;
-    let (tt, rise) = (t * 0.075, t * 7.0);
-    let (sw, sh) = (screen.width(), screen.height());
-    let field = |x: f32, y: f32| { let (x, y) = (x - screen.min.x, y - screen.min.y + rise); (x * 0.0105 + tt).sin() + (y * 0.0085 - tt * 0.7).sin() + ((x + y) * 0.006 + tt * 0.4).sin() + ((x - sw * 0.5).hypot(y - sh * 1.1) * 0.011 - tt * 0.5).sin() * 1.4 };
-    let g: Vec<f32> = (0..=rows).flat_map(|j| (0..=cols).map(move |i| (i, j))).map(|(i, j)| field(x0 + i as f32 * cell, y0 + j as f32 * cell)).collect();
-    let at = |i: usize, j: usize| g[j * (cols + 1) + i];
-    let h = sh.max(1.0);
-    let alpha = |y: f32, bright: bool| { let u = ((y - screen.min.y) / h).clamp(0.0, 1.0); let k = (u / 0.85).clamp(0.0, 1.0); let k = k * k * (3.0 - 2.0 * k); ((if bright { 88.0 } else { 44.0 }) * (0.4 + 0.6 * k) * strength).min(255.0) as u8 };
-    let mut seg = |a: Pos2, b: Pos2, bright: bool| {
-        let d = b - a; let l = d.length(); if l < 0.01 { return; } let n = vec2(-d.y, d.x) / l; let w = if bright { 0.75 } else { 0.5 }; let f = w + 0.9;
-        let (ca, cb) = (alpha(a.y, bright), alpha(b.y, bright)); if ca == 0 && cb == 0 { return; }
-        let col = |al: u8| Color32::from_rgba_unmultiplied(255, 122, 46, al); let z = Color32::TRANSPARENT; let base = mesh.vertices.len() as u32;
-        for (p, c) in [(a + n * f, z), (a + n * w, col(ca)), (a - n * w, col(ca)), (a - n * f, z), (b + n * f, z), (b + n * w, col(cb)), (b - n * w, col(cb)), (b - n * f, z)] { mesh.colored_vertex(p, c); }
-        for k in 0..3u32 { mesh.add_triangle(base + k, base + k + 1, base + k + 4); mesh.add_triangle(base + k + 1, base + k + 5, base + k + 4); }
-    };
-    let levels = 9;
-    for l in 0..levels {
-        let iso = -3.2 + 6.4 * l as f32 / (levels - 1) as f32; let bright = l % 4 == 1;
-        for j in 0..rows { for i in 0..cols {
-            let (x, y) = (x0 + i as f32 * cell, y0 + j as f32 * cell); let (a, b, c, d) = (at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1));
-            let idx = ((a > iso) as u8) << 3 | ((b > iso) as u8) << 2 | ((c > iso) as u8) << 1 | (d > iso) as u8; if idx == 0 || idx == 15 { continue; }
-            let lerp = |x1: f32, y1: f32, x2: f32, y2: f32, v1: f32, v2: f32| { let k = (iso - v1) / if (v2 - v1).abs() < 1e-9 { 1e-9 } else { v2 - v1 }; pos2(x1 + (x2 - x1) * k, y1 + (y2 - y1) * k) };
-            let tp = lerp(x, y, x + cell, y, a, b); let rt = lerp(x + cell, y, x + cell, y + cell, b, c); let bt = lerp(x, y + cell, x + cell, y + cell, d, c); let lf = lerp(x, y, x, y + cell, a, d);
-            match idx { 1 | 14 => seg(lf, bt, bright), 2 | 13 => seg(bt, rt, bright), 3 | 12 => seg(lf, rt, bright), 4 | 11 => seg(tp, rt, bright), 5 => { seg(tp, lf, bright); seg(bt, rt, bright); }
-                10 => { seg(tp, rt, bright); seg(lf, bt, bright); } 6 | 9 => seg(tp, bt, bright), _ => seg(tp, lf, bright) }
-        } }
-    }
-}
-
-#[cfg(test)]
-mod heat_tests {
-    #[test] fn heat_mesh_is_cheap() {
-        let screen = super::Rect::from_min_size(super::pos2(0.0, 0.0), super::vec2(1920.0, 1080.0)); let t0 = std::time::Instant::now(); let mut n = 0;
-        for k in 0..50 { let mut m = super::egui::Mesh::default(); super::heat_mesh(&mut m, screen, screen, k as f32 * 0.04, 1.0); n += m.vertices.len(); }
-        let ms = t0.elapsed().as_secs_f64() * 1000.0 / 50.0; eprintln!("heat_mesh 1920x1080: {ms:.3} ms, {} vertices", n / 50); assert!(n > 0); assert!(ms < 8.0, "{ms} ms");
-    }
-}
-
 pub fn scrollbar(ui: &mut egui::Ui, id: &str, rect: Rect, vertical: bool, pos: &mut f32, view: f32, total: f32) -> bool {
     let max = (total - view).max(0.0); let before = *pos; *pos = pos.clamp(0.0, max);
     let p = ui.painter().with_clip_rect(rect.expand(1.0)); let a = 12.0_f32.min(if vertical { rect.height() } else { rect.width() } / 4.0);
@@ -691,6 +646,7 @@ mod overlap_tests {
 pub const GAP: f32 = 8.0;
 pub const ROW_H: f32 = 28.0;
 pub const LABEL_W: f32 = 150.0;
+pub fn hit_rules(style: &mut egui::Style) { style.interaction.interact_radius = 8.0; style.interaction.resize_grab_radius_side = 8.0; style.interaction.resize_grab_radius_corner = 14.0; style.spacing.icon_width = 18.0; style.spacing.icon_width_inner = 10.0; style.spacing.scroll.handle_min_length = 24.0; }
 pub fn spacing_rules(style: &mut egui::Style) { style.spacing.item_spacing = vec2(GAP, GAP); style.spacing.button_padding = vec2(12.0, 5.0); style.spacing.interact_size = vec2(32.0, ROW_H); style.spacing.combo_height = 320.0; }
 pub fn row<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
     ui.horizontal(|ui| { ui.spacing_mut().item_spacing.x = GAP; ui.spacing_mut().button_padding = vec2(12.0, 5.0); ui.set_min_height(ROW_H); add(ui) }).inner

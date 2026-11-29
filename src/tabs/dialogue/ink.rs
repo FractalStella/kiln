@@ -76,7 +76,7 @@ pub fn to_ink(d: &Dialogue, name: &str, first: &str) -> String {
     let ext: HashSet<(String, String)> = d.graphs.iter().flat_map(|g| g.nodes.iter()).filter(|n| n.ty == Ty::Jump && !n.node.is_empty()).filter_map(|n| d.graph(&n.graph).map(|t| (t.id.clone(), n.node.clone()))).collect();
     for g in &d.graphs { let hs = heads(g, &ext); for h in hs.iter().skip(1) { let n = g.node(h).unwrap(); let base = match n.ty { Ty::Line if !n.text.trim().is_empty() => ident(&runner_words(&n.text)), t => t.name().to_string() }; let s = uniq(base, &mut used); nm.stitch.insert((g.id.clone(), h.clone()), s); } heads_of.insert(g.id.clone(), hs); }
 
-    let mut o = format!("// {name}: exported from Kiln Story\n// Choices are sticky (+) because Kiln options stay available when a conversation loops back.\n// Lines read \"Name: text\"; expression, side and line tags travel as ink tags (#expression:angry).\n// Kiln BBCode ([b], [shake]...) is kept in the text for your game to read.\n\n");
+    let mut o = format!("// {name}: exported from Kiln Story\n// + choices stay when a conversation loops back; * choices disappear once picked.\n// Lines read \"Name: text\"; expression, side and line tags travel as ink tags (#expression:angry).\n// Kiln BBCode ([b], [shake]...) is kept in the text for your game to read.\n\n");
     for v in &d.variables { let val = match v.default_value() { V::Str(s) => lit(&V::Str(s)), x => lit(&x) }; o += &format!("VAR {} = {}\n", v.name, val); }
     for v in &extra { o += &format!("VAR {v} = 0 // used in the story but not declared in Kiln\n"); }
     let pnames = |f: &(String, usize, Vec<String>)| -> Vec<String> { (0..f.1).map(|i| format!("p_{}", f.2.get(i).map(|a| ident(a)).unwrap_or_else(|| format!("arg{i}")))).collect() };
@@ -156,7 +156,7 @@ fn chain(d: &Dialogue, g: &Graph, head: &str, nm: &Names, vars: &HashSet<String>
                 for op in &n.options {
                     let cond = if op.cond.trim().is_empty() { String::new() } else { format!("{{{}}} ", expr_ink(&op.cond, &mut notes)) };
                     let t = if op.text.trim().is_empty() { "…".to_string() } else { text(&op.text, vars, true) };
-                    *o += &format!("+ {cond}[{t}] -> {}\n", target(d, g, &op.next, nm));
+                    *o += &format!("{} {cond}[{t}] -> {}\n", if op.once { "*" } else { "+" }, target(d, g, &op.next, nm));
                 }
                 *o += "+ -> END // fallback: Kiln ends the conversation when no option is available\n"; None
             }

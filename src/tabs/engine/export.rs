@@ -19,13 +19,14 @@ pub(super) fn export_args(debug: bool, pack: &str) -> &'static str { if !pack.is
 pub(super) fn build(path: &Path, p: &crate::tabs::projects::core::Preset, profile: &Value, log: &(dyn Fn(String) + Sync)) -> Result<PathBuf, String> {
     use crate::tabs::projects::release as rel;
     let _ = super::lean::apply(path);
-    let is_web = p.platform == "Web"; if is_web { super::web::prepare(path)?; let _ = super::lean::apply(path); }
+    let is_web = p.platform == "Web"; if is_web { crate::csharp::check_export(path, &p.platform, false)?; super::web::prepare(path)?; let _ = super::lean::apply(path); }
     let debug = profile["debug"].as_bool().unwrap_or(false); let pack = match profile["pack"].as_str().unwrap_or("") { "pck" => "pck", "zip" => "zip", _ => "" };
+    crate::csharp::check_export(path, &p.platform, debug)?;
     if !debug && pack.is_empty() { let out = rel::godot_build(path, p, log)?; if is_web { super::web::finish(path, &out, log)?; } return Ok(out); }
     let out = rel::build_dir(path, p); let _ = std::fs::remove_dir_all(&out); std::fs::create_dir_all(&out).map_err(|e| e.to_string())?;
     let name = rel::project_name(path); let target = if !pack.is_empty() { out.join(format!("{name}.{pack}")) } else if p.platform == "Web" { out.join("index.html") } else { out.join(format!("{name}{}", rel::ext(&p.platform))) };
     log(format!("Building {} ({}) -> {}", p.name, if !pack.is_empty() { pack.to_uppercase() + " only" } else { "debug".into() }, target.display()));
-    crate::tabs::projects::net::run(std::process::Command::new(crate::tabs::projects::core::godot_tool()).args(["--headless", "--path"]).arg(path).args([export_args(debug, pack), p.name.as_str()]).arg(&target), log)?;
+    crate::tabs::projects::net::run(std::process::Command::new(crate::tabs::projects::core::godot_tool_for(path)).args(["--headless", "--path"]).arg(path).args([export_args(debug, pack), p.name.as_str()]).arg(&target), log)?;
     if !target.exists() { return Err("Godot finished but made no file. Check the export templates are installed".into()); }
     if is_web && pack.is_empty() { super::web::finish(path, &out, log)?; }
     Ok(out)

@@ -169,7 +169,7 @@ fn to_res(proj: &Path, p: &Path) -> String { if p.starts_with(proj) { super::res
 fn preview(ctx: &egui::Context, proj: &Path, res: &str) -> Option<(egui::TextureId, egui::Vec2)> {
     let id = egui::Id::new(("ps_preview", res)); if let Some(t) = ctx.data(|d| d.get_temp::<Option<egui::TextureHandle>>(id)) { return t.map(|h| (h.id(), h.size_vec2())); }
     let path = proj.join(res.trim_start_matches("res://"));
-    let tex = if res.to_lowercase().ends_with(".svg") { std::fs::read_to_string(&path).ok().and_then(|t| super::svgprev::rasterize(&t, 320, 180)).map(|(w, h, px)| ctx.load_texture(format!("ps:{res}"), egui::ColorImage::from_rgba_unmultiplied([w, h], &px), egui::TextureOptions::LINEAR)) } else { image::open(&path).ok().map(|im| { let im = im.thumbnail(320, 180).to_rgba8(); ctx.load_texture(format!("ps:{res}"), egui::ColorImage::from_rgba_unmultiplied([im.width() as usize, im.height() as usize], im.as_raw()), egui::TextureOptions::LINEAR) }) };
+    let tex = if res.to_lowercase().ends_with(".svg") { std::fs::read_to_string(&path).ok().and_then(|t| super::svgprev::rasterize(&t, 320, 180)).map(|(w, h, px)| ctx.load_texture(format!("ps:{res}"), egui::ColorImage::from_rgba_unmultiplied([w, h], &px), egui::TextureOptions::LINEAR)) } else { crate::imgfmt::open(&path).ok().map(|im| { let im = im.thumbnail(320, 180).to_rgba8(); ctx.load_texture(format!("ps:{res}"), egui::ColorImage::from_rgba_unmultiplied([im.width() as usize, im.height() as usize], im.as_raw()), egui::TextureOptions::LINEAR) }) };
     let out = tex.as_ref().map(|t| (t.id(), t.size_vec2())); ctx.data_mut(|d| d.insert_temp(id, tex)); out
 }
 

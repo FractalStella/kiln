@@ -2,7 +2,7 @@ use crate::gpu::Gpu;
 use eframe::{egui, egui_wgpu};
 use std::{any::Any, collections::HashMap, path::Path, sync::{Arc, Mutex}};
 
-pub mod office; pub mod desk; pub mod particles; pub mod brushes; pub mod refboard; pub mod customize; pub mod tiles; pub mod rooms; pub mod pose; pub mod foley; pub mod playtest; pub mod jams; pub mod projects; #[cfg(feature = "m-engine")] pub mod engine; pub mod uidesign; pub mod scenes;
+pub mod office; pub mod desk; pub mod particles; pub mod brushes; pub mod refboard; pub mod customize; pub mod tiles; pub mod rooms; pub mod pose; pub mod foley; pub mod playtest; pub mod jams; pub mod projects; #[cfg(feature = "m-engine")] pub mod engine; pub mod wavedit; pub mod vector; pub mod texmix; pub mod photo; pub mod teamtab; pub mod uidesign; pub mod scenes; #[cfg(feature = "m-audio")] pub mod soundfx;
 #[cfg(not(feature = "plugins"))] pub mod pixel;
 #[cfg(not(feature = "plugins"))] pub mod cut;
 #[cfg(not(feature = "plugins"))] #[path = "font.rs"] pub mod font;
@@ -132,6 +132,9 @@ pub trait Tab: AsAnyMut {
     fn test_scenario(&mut self, _cx: &mut TabCtx) {}
     fn placeholder(&self) -> bool { false }
     fn hidden(&mut self, _ctx: &egui::Context) {}
+    fn takes_drop(&self, _p: &Path) -> bool { false }
+    fn load_example(&mut self, cx: &mut TabCtx) { self.test_scenario(cx); }
+    #[cfg(test)] fn make_example(&mut self, cx: &mut TabCtx) { self.load_example(cx); }
     fn background(&mut self, _ctx: &egui::Context) {}
 }
 
@@ -259,7 +262,7 @@ mod godot_export_check {
         let md = s.mat(mp).unwrap().clone(); put("library/textures/b.png", &crate::tabs::library::export::png_bytes(4, 4, &px)); put("library/shaders/b.gdshader", anim::build_quick(&anim::QuickOpts { kind: "scroll".into(), ..Default::default() }).unwrap().godot_shader("b").unwrap().as_bytes());
         put("library/materials/plain.tres", crate::tabs::library::export::material_tres(&md, "res://library", Some("textures/b.png"), None).as_bytes()); put("library/materials/anim.tres", crate::tabs::library::export::material_tres(&md, "res://library", Some("textures/b.png"), Some(("shaders/b.gdshader", 2, 2))).as_bytes());
         let mut d = crate::tabs::dialogue::model::Dialogue::default(); let mut nid = 0; crate::tabs::dialogue::model::make_sample(&mut d, &mut |_, _| { nid += 1; nid }); for (n, f) in crate::tabs::dialogue::addon::build_files(&d, "story", &|_| None) { put(&n, &f); }
-        { use crate::tabs::dialogue::model::*; let mut g = Graph { id: "g1".into(), name: "Mix".into(), start: "s".into(), nodes: vec![] };
+        { use crate::tabs::dialogue::model::*; let mut g = Graph { id: "g1".into(), name: "Mix".into(), start: "s".into(), nodes: vec![], groups: vec![] };
           let mut st = Node::new(Ty::Start, 0.0, 0.0); st.id = "s".into(); st.next = "a".into(); let mut a = Node::new(Ty::Set, 0.0, 0.0); a.id = "a".into(); a.variable = "who".into(); a.op = "+=".into(); a.value = "gold".into(); a.next = "l".into();
           let mut l = Node::new(Ty::Line, 0.0, 0.0); l.id = "l".into(); l.text = "Hi {who}".into(); g.nodes = vec![st, a, l];
           let mix = Dialogue { graphs: vec![g], variables: vec![Var { name: "gold".into(), ty: "int".into(), default: "3".into() }, Var { name: "who".into(), ty: "string".into(), default: "Bob".into() }], ..Default::default() };
@@ -274,4 +277,4 @@ mod godot_export_check {
         put("audio/loop.wav", &crate::tabs::music::export::encode_wav(&[vec![0.25; 200], vec![-0.25; 200]], 44100, Some((10, 149)), 16));
     }
 }
-pub fn origin_label(id: &str) -> String { match id { "build" | "model" => "Model", "level" => "Level", "world" => "World", "animate" => "Animate", "rig2d" => "Rig 2D", "paint" => "Paint", "generate" => "Generate", "patterns" => "Patterns", "shaders" => "Shaders", "nodes" => "Anim nodes", "dialogue" => "Dialogue", "studio" => "Studio", "music" => "Tracker", "daw" => "DAW", "scribe" => "Scribe", "present" => "Present", "database" => "Database", "particles" => "Particles", "brushes" => "Brushes", "ref" => "Ref", "tiles" => "Tiles", "rooms" => "Rooms", "foley" => "Foley", "playtest" => "Playtest", "jams" => "Jams", "projects" => "Projects", "engine" => "Engine", "uidesign" => "UI", "scenes" => "Scenes", "board" => "Board", "notes" => "Notes", "mind" => "Mind", "pixel" => "Pixel", "cut" => "Cut", "library" => "Library", "sound fx" => "Sound FX", o => o }.to_string() }
+pub fn origin_label(id: &str) -> String { match id { "build" | "model" => "Model", "level" => "Level", "world" => "World", "animate" => "Animate", "rig2d" => "Rig", "paint" => "Paint", "generate" | "patterns" | "shaders" | "nodes" => "Texture", "dialogue" => "Story", "studio" | "music" | "daw" | "tracker" | "sound bank" => "Audio", "soundfx" | "sfx" => "Sound FX", "fonts" | "font" => "Fonts", "scribe" => "Scribe", "present" => "Present", "database" => "Database", "particles" => "Particles", "brushes" => "Brushes", "ref" => "Ref", "tiles" => "Tiles", "rooms" => "Rooms", "foley" => "Audio", "playtest" => "Playtest", "jams" => "Jams", "projects" => "Projects", "engine" => "Forge", "uidesign" => "UI", "pixel_art" => "Pixel", "import" => "Imported", "scenes" => "Scenes", "board" => "Board", "notes" => "Notes", "mind" => "Mind", "pixel" => "Pixel", "cut" => "Cut", "library" => "Assets", "sound fx" => "Sound FX", o => o }.to_string() }

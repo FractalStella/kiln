@@ -46,11 +46,13 @@ impl Preview { fn new() -> Preview { Preview { plan: [vec![], vec![]], bufs: [Bu
 struct SetInfo { name: String, cur: usize, main: [u8; 3], second: [u8; 3], bg: u8 }
 impl Default for SetInfo { fn default() -> Self { SetInfo { name: "My brushes".into(), cur: 0, main: [36, 40, 70], second: [214, 90, 60], bg: 0 } } }
 
+#[derive(Default)]
+struct Pad { app: usize, strokes: Vec<Vec<engine::Pt>>, texture: Option<egui::TextureHandle>, stamp: Option<(Brush, Look, u8, usize)> }
 pub struct Brushes {
     set: Vec<Brush>, info: SetInfo, seen: (Vec<Brush>, SetInfo), rev: u64,
     prev: HashMap<u8, Preview>, prev_key: Option<(Brush, Look)>, filter: u8, only_changed: bool, search: String, playing: bool,
     pic_tex: HashMap<(u8, String, usize), egui::TextureHandle>, saved: Option<Vec<(std::path::PathBuf, Brush)>>, todo: Vec<String>, pending_pic: u8, show_apps: [bool; 3], pics: Option<Pics>,
-    section: usize,
+    section: usize, pad: Pad,
 }
 pub fn new() -> Box<dyn Tab> { Box::new(Brushes::fresh()) }
 
@@ -59,7 +61,42 @@ fn lib_dir() -> Option<std::path::PathBuf> { crate::shell::data_dir(cfg!(test)).
 impl Brushes {
     fn fresh() -> Brushes {
         Brushes { set: vec![model::preset("Inking pen")], info: SetInfo::default(), seen: (vec![], SetInfo::default()), rev: 0, prev: HashMap::new(), prev_key: None, filter: ALL, only_changed: false, search: String::new(), playing: true,
-            pic_tex: HashMap::new(), saved: None, todo: vec![], pending_pic: 0, show_apps: [true; 3], pics: None, section: 0 }
+            pic_tex: HashMap::new(), saved: None, todo: vec![], pending_pic: 0, show_apps: [true; 3], pics: None, section: 0, pad: Pad::default() }
+    }
+    fn draw_pad(&mut self, ui: &mut egui::Ui, b: &Brush, scale: f32) {
+        let app = APPS[self.pad.app.min(APPS.len() - 1)].0;
+        ui.horizontal_wrapped(|ui| {
+            ui.label(egui::RichText::new("Try it yourself").font(egui::FontId::new(14.0, theme::semibold())).color(theme::BONE));
+            for (k, (_, name)) in APPS.iter().enumerate() { if ui.selectable_label(self.pad.app == k, *name).on_hover_text("Paint the way this app would").clicked() { self.pad.app = k; } }
+            if ui.add_enabled(!self.pad.strokes.is_empty(), egui::Button::new("Undo stroke")).clicked() { self.pad.strokes.pop(); self.pad.stamp = None; }
+            if ui.add_enabled(!self.pad.strokes.is_empty(), egui::Button::new("Clear")).clicked() { self.pad.strokes.clear(); self.pad.stamp = None; }
+        });
+        let wide = ui.available_width(); let size = vec2(wide.min(CW as f32 * 1.5), wide.min(CW as f32 * 1.5) * CH as f32 / CW as f32);
+        let (r, resp) = ui.allocate_exact_size(size, egui::Sense::drag());
+        let force = ui.input(|i| i.events.iter().rev().find_map(|e| if let egui::Event::Touch { force, .. } = e { *force } else { None }));
+        if (resp.drag_started() || resp.dragged()) && let Some(at) = resp.interact_pointer_pos() {
+            let point = pos2((at.x - r.left()) / r.width() * CW as f32, (at.y - r.top()) / r.height() * CH as f32);
+            if resp.drag_started() { self.pad.strokes.push(vec![]); }
+            if let Some(stroke) = self.pad.strokes.last_mut() && stroke.last().is_none_or(|q| pos2(q.x, q.y).distance(point) > 1.0) {
+                let far = stroke.last().map_or(0.0, |q| pos2(q.x, q.y).distance(point));
+                stroke.push(engine::Pt { x: point.x, y: point.y, p: force.unwrap_or(0.75), tilt: 0.0, az: 0.0, speed: (far / 24.0).clamp(0.05, 1.0) }); self.pad.stamp = None;
+            }
+        }
+        if resp.hovered() { ui.ctx().set_cursor_icon(egui::CursorIcon::Crosshair); }
+        let key = (b.clone(), self.look(), app, self.pad.strokes.len());
+        if self.pad.stamp.as_ref() != Some(&key) {
+            let look = self.look(); let pics = Pics { tip: b.tip_picture(), grain: b.mask(1), dual: b.mask(2) }; let mut buf = Buf::new(CW, CH);
+            for dabs in engine::plan_strokes(app, b, CW as f32, CH as f32, scale, &look, &self.pad.strokes) { engine::paint(app, b, &pics, &mut buf, &dabs); }
+            let px = engine::compose(app, b, std::slice::from_ref(&buf), &look, &[resp.dragged() == false], scale);
+            let img = egui::ColorImage::from_rgba_unmultiplied([CW, CH], &px);
+            match &mut self.pad.texture { Some(t) => t.set(img, egui::TextureOptions::LINEAR), None => self.pad.texture = Some(ui.ctx().load_texture("brush_pad", img, egui::TextureOptions::LINEAR)) }
+            self.pad.stamp = Some(key);
+        }
+        crate::wallpaper::exclude(r);
+        if let Some(t) = &self.pad.texture { ui.painter().image(t.id(), r, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE); }
+        if self.pad.strokes.is_empty() { ui.painter().text(r.center(), egui::Align2::CENTER_CENTER, "Draw here with the mouse or a pen", egui::FontId::proportional(13.0), Color32::from_rgb(140, 128, 120)); }
+        ui.painter().rect_stroke(r, 4.0, egui::Stroke::new(1.0, theme::LINE), egui::StrokeKind::Outside);
+        ui.add_space(10.0);
     }
     fn cur(&mut self) -> &mut Brush { self.info.cur = self.info.cur.min(self.set.len() - 1); &mut self.set[self.info.cur] }
     fn look(&self) -> Look { let f = |c: [u8; 3]| c.map(|v| v as f32 / 255.0); Look { main: f(self.info.main), second: f(self.info.second), bg: self.info.bg } }
@@ -98,7 +135,7 @@ impl Brushes {
             "import_kbrush" => fd::pick_many("brush_kb", || rfd::FileDialog::new().set_title("Add Kiln brushes").add_filter("Kiln brush", &["kbrush"])),
             "export_kbrush" => { let bytes = b.to_zip(); fd::save_bytes(move || rfd::FileDialog::new().set_title("Save the brush").add_filter("Kiln brush", &["kbrush"]).set_file_name(format!("{stem}.kbrush")), bytes); }
             s if s.starts_with("preset:") => { let mut p = model::preset(&s[7..]); p.author = b.author.clone(); self.set.push(p); self.info.cur = self.set.len() - 1; }
-            s if s.starts_with("pic:") => { self.pending_pic = s[4..].parse().unwrap_or(0); fd::pick("brush_pic", || rfd::FileDialog::new().set_title("A picture for the brush (white or transparent = empty)").add_filter("Pictures", &["png", "jpg", "jpeg", "webp"])); }
+            s if s.starts_with("pic:") => { self.pending_pic = s[4..].parse().unwrap_or(0); fd::pick("brush_pic", || rfd::FileDialog::new().set_title("A picture for the brush (white or transparent = empty)").add_filter("Pictures", &crate::imgfmt::EXTS)); }
             _ => {}
         }
     }
@@ -124,7 +161,7 @@ impl Brushes {
                 for s in 0..2 { let n = pv.plan[s].len(); let to = ((pv.t.min(1.0) * n as f32).ceil() as usize).min(n); if to > pv.done[s] { engine::paint(app, b, pics, &mut pv.bufs[s], &pv.plan[s][pv.done[s]..to]); pv.done[s] = to; changed = true; } }
                 if !changed && pv.tex.is_some() { return (app, None); }
                 let done = [pv.done[0] >= pv.plan[0].len(), pv.done[1] >= pv.plan[1].len()];
-                (app, Some(engine::compose(app, b, &pv.bufs, look, done, scale)))
+                (app, Some(engine::compose(app, b, &pv.bufs, look, &done, scale)))
             }) }).collect();
             jobs.into_iter().filter_map(|j| j.join().ok()).collect()
         });
@@ -154,7 +191,7 @@ impl Brushes {
             let b = &mut self.set[self.info.cur]; let v = &mut b.vals;
             match s.k {
                 K::N(lo, hi, _, unit) => { let mut x = v.num(s.id); let mut sl = theme::slider(&mut x, lo..=hi).suffix(if unit.is_empty() { String::new() } else { format!(" {unit}") }); if hi - lo > 300.0 { sl = sl.logarithmic(lo >= 0.0); } if ui.add(sl).changed() { v.set(s.id, x); } }
-                K::B(_) => { let mut x = v.on(s.id); if crate::forge_ui::toggle(ui, &mut x, "", "") { v.set(s.id, x as u8 as f32); } }
+                K::B(_) => { let mut x = v.on(s.id); if crate::forge_ui::toggle(ui, &mut x, "", s.label) { v.set(s.id, x as u8 as f32); } }
                 K::C(opts, _) => { let mut x = v.pick(s.id).min(opts.len() - 1); egui::ComboBox::from_id_salt(s.id).width(150.0).selected_text(opts[x]).show_ui(ui, |ui| { for (i, o) in opts.iter().enumerate() { ui.selectable_value(&mut x, i, *o); } }); if x != v.pick(s.id) { v.set(s.id, x as f32); } }
                 K::D(..) => {}
                 K::Img(slot) => {
@@ -298,6 +335,7 @@ impl Tab for Brushes {
             let b = self.set[self.info.cur].clone(); let n_shown = self.show_apps.iter().filter(|x| **x).count().max(1);
             let scale = (CH as f32 * 0.16 / b.num(PS, "size").max(1.0)).min(1.0);
             egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+                self.draw_pad(ui, &b, scale);
                 let w = ui.available_width(); let h_img = (w * CH as f32 / CW as f32).min(((ui.available_height() - 36.0 * (3 - n_shown) as f32) / n_shown as f32 - 40.0).max(120.0)); let w_img = h_img * CW as f32 / CH as f32;
                 for (k, (app, name)) in APPS.iter().copied().enumerate() {
                     let ignored = TABLE.iter().filter(|s| s.apps & app == 0 && b.vals.changed(s)).count();
@@ -306,7 +344,7 @@ impl Tab for Brushes {
                         if ignored > 0 { ui.label(egui::RichText::new(format!("· {ignored} of your changes don't exist here")).small().color(theme::WARN)).on_hover_text(TABLE.iter().filter(|s| s.apps & app == 0 && b.vals.changed(s)).map(|s| s.label).collect::<Vec<_>>().join("\n")); }
                         if scale < 0.999 { ui.label(egui::RichText::new(format!("· shown at {:.0}%", scale * 100.0)).small().color(theme::BONE3)); } });
                     if !self.show_apps[k] { ui.add_space(8.0); continue; }
-                    let (row, _) = ui.allocate_exact_size(vec2(w, h_img), egui::Sense::hover()); let r = Rect::from_center_size(row.center(), vec2(w_img.min(w), h_img));
+                    let (row, _) = ui.allocate_exact_size(vec2(w, h_img), egui::Sense::hover()); let r = Rect::from_center_size(row.center(), vec2(w_img.min(w), h_img)); crate::wallpaper::exclude(r);
                     if let Some(t) = self.prev.get(&app).and_then(|p| p.tex.as_ref()) { ui.painter().image(t.id(), r, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE); }
                     let lab = |y: f32, t: &str| { ui.painter().text(pos2(r.left() + 6.0, r.top() + r.height() * y), egui::Align2::LEFT_TOP, t, egui::FontId::new(10.5, theme::medium()), Color32::from_rgba_unmultiplied(120, 110, 104, 200)); };
                     lab(0.02, "PRESSURE"); lab(0.52, "TILT");

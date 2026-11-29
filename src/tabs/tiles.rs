@@ -369,7 +369,7 @@ impl Tiles {
     fn run(&mut self, what: &str) {
         let name = "map".to_string();
         match what {
-            "sheet" => fd::pick("tiles_sheet", || rfd::FileDialog::new().set_title("A tileset picture").add_filter("Pictures", &["png", "webp"])),
+            "sheet" => fd::pick("tiles_sheet", || rfd::FileDialog::new().set_title("A tileset picture").add_filter("Pictures", &crate::imgfmt::EXTS)),
             "undo" => if let Some(st) = self.undo.pop() { let c = self.restore(st); self.redo.push(c); },
             "redo" => if let Some(st) = self.redo.pop() { let c = self.restore(st); self.undo.push(c); },
             "newset" => self.open_new_set(),
@@ -455,7 +455,7 @@ impl Tab for Tiles {
         if draw { egui::Panel::bottom("tiles_ink").frame(theme::bar_card()).show(ui, |ui| self.ink_bar(ui)); }
         else { egui::Panel::right("tiles_layers").default_size((w * 0.17).clamp(200.0, 260.0)).size_range(170.0..=320.0).frame(theme::card()).show(ui, |ui| theme::fixed_panel(ui, |ui| self.layers_panel(ui))); }
         egui::CentralPanel::default().frame(egui::Frame::new().fill(theme::INK0)).show(ui, |ui| {
-            let (rect, resp) = ui.allocate_exact_size(ui.available_size(), egui::Sense::click_and_drag());
+            let (rect, resp) = ui.allocate_exact_size(ui.available_size(), egui::Sense::click_and_drag()); crate::wallpaper::exclude(rect);
             if self.map.sets.is_empty() { match theme::empty_state(ui, rect, "Start a tileset", "Draw your own tiles here, or bring in a PNG sheet of equal-sized tiles. Then paint the map with them.", &["New tileset…", "Import a PNG sheet…"]) { Some(0) => self.open_new_set(), Some(_) => self.todo.push("sheet"), None => {} } return; }
             if draw && self.view == View::Tile { self.tile_editor(ui, &ctx, rect, &resp); return; }
             let p = ui.painter_at(rect); let t = self.map.tile() as f32; let z = self.zoom; let org = rect.min + self.pan;
@@ -491,7 +491,7 @@ impl Tab for Tiles {
         if self.map != self.seen || self.ps.is_some() { self.rev += 1; self.seen = self.map.clone(); }
     }
     fn help(&self) -> &'static str { "Add a tileset (draw a new one, or import a PNG sheet), click a tile or drag over several, then paint on the map\nDraw tiles: B pencil, E eraser, G fill, L line, R box, I picker; Tile view (with Same tile / Neighbours around it) or On the map\nB brush, E eraser, G fill, R box, I picker; the right mouse button erases with any tool\nScroll zooms, middle mouse drag moves the map; Ctrl+Z / Ctrl+Shift+Z undo / redo\nTilesets on the left, layers on the right: the top of the list is drawn on top\nMark solid tiles: those tiles collide in Godot\nExport: Godot scene with TileMapLayer nodes and a TileSet, a PNG of the map, JSON, or CSV per layer" }
-    fn open_path_active(&mut self, p: &std::path::Path, _cx: &mut TabCtx) -> bool { if p.extension().and_then(|e| e.to_str()).is_some_and(|e| matches!(e.to_ascii_lowercase().as_str(), "png" | "webp")) { self.add_sheet(p); self.rev += 1; true } else { false } }
+    fn open_path_active(&mut self, p: &std::path::Path, _cx: &mut TabCtx) -> bool { if p.extension().and_then(|e| e.to_str()).is_some_and(|e| crate::imgfmt::is_ext(e)) { self.add_sheet(p); self.rev += 1; true } else { false } }
     fn save_entries(&self, _cx: &mut TabCtx) -> Vec<(String, Vec<u8>)> { if self.map == Map::default() { return vec![]; } let mut v = vec![("map.json".to_string(), serde_json::to_vec(&self.map).unwrap_or_default())]; for (i, s) in self.sheets.iter().enumerate() { v.push((format!("set/{i}.png"), s.png.to_vec())); } v }
     fn load_entries(&mut self, e: &HashMap<String, Vec<u8>>, _cx: &mut TabCtx) {
         let rev = self.rev + 1; *self = Tiles { rev, ..Tiles::fresh() }; self.map = e.get("map.json").and_then(|b| crate::project::parse(b)).unwrap_or_default();

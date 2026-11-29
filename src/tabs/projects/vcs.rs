@@ -54,6 +54,22 @@ pub fn revert(p: &Path, hash: &str) -> Result<(), String> {
     if repo.index().map_err(e)?.has_conflicts() { return Err("The revert has conflicts: resolve them, then commit".into()); } Ok(())
 }
 
+pub fn reset_hard(p: &Path, rev: &str) -> Result<(), String> {
+    let repo = open(p)?; let target = repo.revparse_single(rev).map_err(e)?.peel(git2::ObjectType::Commit).map_err(e)?;
+    repo.reset(&target, git2::ResetType::Hard, None).map_err(e)?; repo.cleanup_state().map_err(e)
+}
+
+pub fn revert_commit(p: &Path, rev: &str) -> Result<String, String> {
+    if !file_states(p).is_empty() { return Err("Commit, stash or discard your changes first".into()); }
+    let repo = open(p)?; let target = repo.revparse_single(rev).map_err(e)?.peel_to_commit().map_err(e)?;
+    if target.parent_count() > 1 { return Err("That is a merge commit: revert it with git on the command line".into()); }
+    repo.revert(&target, None).map_err(e)?;
+    if repo.index().map_err(e)?.has_conflicts() { repo.cleanup_state().map_err(e)?; reset_hard(p, "HEAD")?; return Err("Later commits changed the same lines, so this one cannot be reverted by itself. Nothing was changed".into()); }
+    let subject = target.message().and_then(|m| m.lines().next()).unwrap_or("commit").to_string();
+    let made = commit_staged(p, &format!("Revert \"{subject}\"\n\nThis reverts commit {}.", target.id()), false);
+    repo.cleanup_state().map_err(e)?; made
+}
+
 pub fn stash_save(p: &Path, msg: &str) -> Result<(), String> { let mut repo = open(p)?; let sig = repo.signature().map_err(e)?; repo.stash_save(&sig, msg, Some(git2::StashFlags::INCLUDE_UNTRACKED)).map(|_| ()).map_err(e) }
 pub fn stash_list(p: &Path) -> Vec<String> { let Ok(mut repo) = Repository::open(p) else { return vec![] }; let mut v = vec![]; let _ = repo.stash_foreach(|i, m, _| { v.push(format!("{i}: {m}")); true }); v }
 pub fn stash_pop(p: &Path, index: usize) -> Result<(), String> { let mut repo = open(p)?; repo.stash_pop(index, None).map_err(e) }

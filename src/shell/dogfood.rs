@@ -173,7 +173,7 @@ fn dogfood_keeper() {
     let mut l2 = mk("Gather them before the slag does, then feed them back to the fire.", &sid, 480.0);
     let mut ch = Node::new(Ty::Choice, 700.0, 60.0); let end = Node::new(Ty::End, 920.0, 60.0);
     let mut l3 = mk("Cold waste that woke up angry. Do not let it touch you.", &sid, 700.0); l3.y = 220.0;
-    l3.next = ch.id.clone(); ch.options = vec![Opt { text: "I will.".into(), cond: String::new(), next: end.id.clone() }, Opt { text: "What is slag?".into(), cond: String::new(), next: l3.id.clone() }];
+    l3.next = ch.id.clone(); ch.options = vec![Opt { text: "I will.".into(), cond: String::new(), next: end.id.clone(), once: false }, Opt { text: "What is slag?".into(), cond: String::new(), next: l3.id.clone(), once: false }];
     l1.next = l2.id.clone(); l2.next = ch.id.clone(); let start = g.start.clone(); if let Some(s) = g.node_mut(&start) { s.next = l1.id.clone(); }
     g.nodes.extend([l1, l2, ch, l3, end]); let gid = g.id.clone(); d.graphs.push(g);
     let meta = serde_json::json!({"dialogue": d, "images": [], "next_img": 0, "gid": gid, "charid": sid});
@@ -470,4 +470,29 @@ fn screenshot_every_module() {
         { let g = r.app.gpu.clone(); let mut cx = TabCtx { gpu: &g, rs: &r.rs, shared: &mut r.app.shared, dt: 0.016 }; let t = &mut r.app.tabs[i]; let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| t.test_scenario(&mut cx))); }
         shoot_png(&mut r, &mut frame, w, h, &dir, &id);
     }
+}
+
+#[test] #[ignore]
+fn projects_keep_their_own_files_and_tabs() {
+    let root = std::env::temp_dir().join(format!("kiln-switch-{}", std::process::id())); let _ = std::fs::remove_dir_all(&root); std::fs::create_dir_all(&root).unwrap();
+    let mut r = rig(); r.app.data_dir = Some(root.join("data")); r.app.ws = Default::default(); r.app.ws.save_root = Some(root.join("files"));
+    let ctx = r.ctx.clone(); let mind = suite::module("mind").unwrap(); let pixel = suite::module("pixel").unwrap();
+    let one = r.app.ws.create("One", &root.join("files"), true).unwrap(); let two = r.app.ws.create("Two", &root.join("files"), false).unwrap();
+    r.app.request(Act::Project(Some(one.clone())), &ctx); assert_eq!(r.app.ws.current.as_ref(), Some(&one));
+    r.app.switch_to(Some(mind)); assert_eq!(r.app.dialog_dir(), Some(one.clone()), "new files are offered the project folder");
+    let design = r.app.tabs[r.app.cur].id(); assert_eq!(design, "mind");
+    let i = r.app.cur; let md = root.join("plan.md"); std::fs::write(&md, "# Plan\n- ferry\n- storm\n").unwrap();
+    { let g = r.app.gpu.clone(); let mut cx = TabCtx { gpu: &g, rs: &r.rs, shared: &mut r.app.shared, dt: 0.016 }; assert!(r.app.tabs[i].open_path(&md, &mut cx)); }
+    assert!(r.app.save_to(one.join("plan.kmind"))); let saved = r.save("mind"); assert!(!saved.is_empty());
+    assert!(!String::from_utf8_lossy(&saved.iter().find(|e| e.0 == "mind.json").unwrap().1).contains("null"), "importing before the first draw must not place things nowhere");
+    r.app.request(Act::Project(Some(two.clone())), &ctx); assert_eq!(r.app.ws.current.as_ref(), Some(&two)); assert!(r.app.open.is_empty(), "the other project starts with nothing open");
+    r.app.switch_to(Some(mind)); assert!(r.app.project_path.is_none() && r.save("mind").is_empty(), "project two must not see project one's mind map");
+    r.app.switch_to(Some(pixel)); assert_eq!(r.app.dialog_dir(), Some(two.clone()));
+    r.app.request(Act::Project(Some(one.clone())), &ctx);
+
+    assert_eq!(r.app.open.iter().map(|m| m.id).collect::<Vec<_>>(), vec!["mind"], "project one comes back as it was left");
+    r.app.switch_to(Some(mind)); assert_eq!(r.app.project_path.as_deref(), Some(one.join("plan.kmind").as_path())); assert_eq!(r.save("mind"), saved);
+    r.app.request(Act::Project(None), &ctx); r.app.switch_to(Some(mind)); assert!(r.app.project_path.is_none(), "outside a project the project's file is not reopened");
+    assert_eq!(r.app.dialog_dir(), Some(root.join("files").join("Mind")));
+    let _ = std::fs::remove_dir_all(root);
 }

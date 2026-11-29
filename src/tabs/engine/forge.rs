@@ -95,7 +95,7 @@ pub(super) fn ago(now: u64, t: u64) -> String { let d = now.saturating_sub(t); m
 // ---------------------------------------------------------------- Ledger wall
 fn thumb(ctx: &egui::Context, proj: &Path, rel: &str) -> Option<egui::TextureId> {
     let id = egui::Id::new(("wall_thumb", rel)); if let Some(t) = ctx.data(|d| d.get_temp::<Option<egui::TextureHandle>>(id)) { return t.map(|h| h.id()); }
-    let path = proj.join(rel.trim_start_matches("res://")); let tex = image::open(&path).ok().map(|im| { let im = im.thumbnail(220, 150).to_rgba8(); ctx.load_texture(format!("wall:{rel}"), egui::ColorImage::from_rgba_unmultiplied([im.width() as usize, im.height() as usize], im.as_raw()), egui::TextureOptions::LINEAR) });
+    let path = proj.join(rel.trim_start_matches("res://")); let tex = crate::imgfmt::open(&path).ok().map(|im| { let im = im.thumbnail(220, 150).to_rgba8(); ctx.load_texture(format!("wall:{rel}"), egui::ColorImage::from_rgba_unmultiplied([im.width() as usize, im.height() as usize], im.as_raw()), egui::TextureOptions::LINEAR) });
     let out = tex.as_ref().map(|t| t.id()); ctx.data_mut(|d| d.insert_temp(id, tex)); out
 }
 

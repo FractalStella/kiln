@@ -403,7 +403,7 @@ impl Rig2d {
 
     fn canvas(&mut self, ui: &mut egui::Ui) {
         if self.doc.is_none() { self.empty_state(ui); return; }
-        let (resp, painter) = ui.allocate_painter(ui.available_size(), egui::Sense::click_and_drag());
+        let (resp, painter) = ui.allocate_painter(ui.available_size(), egui::Sense::click_and_drag()); crate::wallpaper::exclude(resp.rect);
         let rect = resp.rect; if resp.hovered() { self.multi.scene_hover = true; }
         if self.camera_view_active() { self.camera_view_canvas(ui, &resp, &painter); return; }
         let Some(doc) = &self.doc else { return };
@@ -605,7 +605,7 @@ impl Rig2d {
 
 fn heat(w: f32) -> Color32 { let w = w.clamp(0.0, 1.0); let (r, g, b) = if w < 0.5 { (0.0, w * 2.0, 1.0 - w * 2.0) } else { ((w - 0.5) * 2.0, 1.0 - (w - 0.5) * 2.0, 0.0) }; Color32::from_rgb((r * 255.0) as u8, (g * 255.0) as u8, (b * 255.0) as u8) }
 fn wrap_deg(a: f32) -> f32 { ((a + 540.0) % 360.0) - 180.0 }
-fn seg_dist(p: Pos2, a: Pos2, b: Pos2) -> f32 { let d = b - a; let l2 = d.length_sq().max(1e-9); let t = (((p - a).x * d.x + (p - a).y * d.y) / l2).clamp(0.0, 1.0); (a + d * t - p).length() }
+fn seg_dist(p: Pos2, a: Pos2, b: Pos2) -> f32 { crate::geom::segment_distance([p.x, p.y], [a.x, a.y], [b.x, b.y]) }
 
 pub struct RigSnap { gpu: Gpu, json: String, layers: Vec<(Id, GpuTex)>, masks: Vec<GpuTex>, doc: Mutex<Option<(Doc, Compositor)>> }
 fn clone_tex(t: &GpuTex) -> GpuTex { GpuTex { tex: t.tex.clone(), view: t.view.clone(), w: t.w, h: t.h } }
@@ -673,6 +673,25 @@ impl Tab for Rig2d {
                 files: Arc::new(move || s.with(|_, d, c| { let an = find(d); let sc = an.as_ref().map_or(scale, |a| export::fit_scale(d, a, scale, 1, 512.0)); export::anim_image(c, d, an.as_ref(), sc, Format::Gif).map(|(n, b, _)| vec![(n, b)]) }).unwrap_or_default()) });
         }
         v
+    }
+    #[cfg(test)]
+    fn make_example(&mut self, _cx: &mut TabCtx) {
+        let layer = |name: &str, x: i32, y: i32, w: u32, h: u32, colour: [u8; 3], round: bool| {
+            let mut rgba = vec![0u8; (w * h * 4) as usize];
+            for j in 0..h { for i in 0..w {
+                let (u, v) = ((i as f32 + 0.5) / w as f32 * 2.0 - 1.0, (j as f32 + 0.5) / h as f32 * 2.0 - 1.0);
+                let reach = if round { u * u + v * v } else { u.abs().powi(6) + v.abs().powi(6) };
+                if reach <= 1.0 { let k = if reach > 0.82 { 0.55 } else { 1.0 - v * 0.12 }; let o = ((j * w + i) * 4) as usize; for c in 0..3 { rgba[o + c] = (colour[c] as f32 * k).clamp(0.0, 255.0) as u8; } rgba[o + 3] = 255; }
+            } }
+            crate::model::ImpNode::Layer { name: name.into(), opacity: 1.0, hidden: false, blend: crate::model::Blend::Normal, x, y, w, h, rgba, masks: vec![], clip_base: None }
+        };
+        let nodes = vec![
+            layer("Legs", 190, 470, 130, 210, [74, 86, 120], false), layer("Body", 156, 270, 200, 240, [214, 106, 52], false),
+            layer("Arm", 100, 290, 70, 190, [190, 90, 44], false), layer("Head", 166, 90, 180, 190, [238, 196, 160], true),
+        ];
+        let imp = crate::model::ImpDoc { rig: None, width: 512, height: 720, nodes, notes: vec![] };
+        let doc = Doc::from_import(&self.gpu, imp); self.undo.clear(); self.undo.push(doc.snapshot()); self.doc = Some(doc); self.sel = Sel::None; self.dirty = true; self.fit_next = true; self.mode = Mode::Setup;
+        self.scenario();
     }
     fn test_scenario(&mut self, cx: &mut TabCtx) {
         if crate::dev_env("KILN_EXT").is_ok() { let px: Vec<u8> = (0..64 * 64).flat_map(|i| { let on = ((i % 64) / 16 + (i / 64) / 16) % 2 == 0; if on { [230, 80, 60, 255] } else { [250, 220, 90, 255] } }).collect(); cx.shared.add_texture("scenario_checker", 64, 64, px); self.ext_ui.shared = cx.shared.textures.clone(); }

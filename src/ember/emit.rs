@@ -143,7 +143,7 @@ fn cs_stmt(w: &mut W, s: &Stmt) {
         }
         SK::Match(e, arms) => { w.line(&format!("switch ({})", ex(e, 0, st)), t, "//"); w.line("{", &None, "//"); w.ind += 1; for (p, b) in arms { for (i, x) in p.iter().enumerate() { let last = i + 1 == p.len(); let _ = last; if matches!(x, Expr::Wildcard) { w.line("default:", &None, "//"); } else { w.line(&format!("case {}:", ex(x, 0, st)), &None, "//"); } } w.ind += 1; cs_stmts(w, b); if !matches!(b.last().map(|x| &x.kind), Some(SK::Return(_)) | Some(SK::Continue)) { w.line("break;", &None, "//"); } w.ind -= 1; } w.ind -= 1; w.line("}", &None, "//"); }
         SK::Return(e) => w.line(&e.as_ref().map(|x| format!("return {};", ex(x, 0, st))).unwrap_or_else(|| "return;".into()), t, "//"),
-        SK::Annot(a) => w.line(cs_attrs(std::slice::from_ref(a), false).trim(), &None, "//"), SK::Break => w.line("break;", t, "//"), SK::Continue => w.line("continue;", t, "//"), SK::Pass => w.line(";", t, "//"), SK::Breakpoint => w.line("breakpoint;", t, "//"),
+        SK::Annot(a) => w.line(cs_attrs(std::slice::from_ref(a), false).trim(), &None, "//"), SK::Break => w.line("break;", t, "//"), SK::Continue => w.line("continue;", t, "//"), SK::Pass => if let Some(note) = t { w.line(&format!("// {}", note.trim_start().trim_start_matches('#').trim_start()), &None, "//") }, SK::Breakpoint => w.line("breakpoint;", t, "//"),
         SK::Assert(a) => w.line(&format!("assert({});", a.iter().map(|x| ex(x, 0, st)).collect::<Vec<_>>().join(", ")), t, "//"),
     }
 }

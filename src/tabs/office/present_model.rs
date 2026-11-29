@@ -36,7 +36,7 @@ impl Kind {
     pub fn name(self) -> &'static str { match self { Kind::Text => "Text box", Kind::Image => "Picture", k => SHAPES.iter().find(|s| s.0 == k).map_or("Shape", |s| s.1) } }
 }
 pub const BUILDS: [&str; 4] = ["None", "Appear", "Fade in", "Fly in"];
-pub const TRANSITIONS: [&str; 3] = ["None", "Fade", "Push"];
+pub const TRANSITIONS: [&str; 7] = ["None", "Fade", "Push", "Wipe", "Zoom", "Rise", "Through black"];
 
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug)] #[serde(default)]
 pub struct Obj {
@@ -96,11 +96,7 @@ impl Obj {
         }
     }
 }
-pub fn seg_dist(p: P, a: P, b: P) -> f32 {
-    let (dx, dy) = (b[0] - a[0], b[1] - a[1]); let l2 = dx * dx + dy * dy;
-    let t = if l2 < 1e-6 { 0.0 } else { (((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l2).clamp(0.0, 1.0) };
-    ((p[0] - a[0] - t * dx).powi(2) + (p[1] - a[1] - t * dy).powi(2)).sqrt()
-}
+pub fn seg_dist(p: P, a: P, b: P) -> f32 { crate::geom::segment_distance(p, a, b) }
 pub fn union(it: impl Iterator<Item = B>) -> Option<B> { it.fold(None, |acc: Option<B>, b| Some(match acc { None => b, Some(a) => [a[0].min(b[0]), a[1].min(b[1]), a[2].max(b[2]), a[3].max(b[3])] })) }
 pub fn hit_top(objs: &[Obj], p: P, tol: f32) -> Option<usize> { objs.iter().rposition(|o| o.hit(p, tol)) }
 pub fn marquee(objs: &[Obj], r: B) -> Vec<u64> {

@@ -18,8 +18,8 @@ impl Default for Session { fn default() -> Self { Session { name: "Session 1".in
 
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug)] #[serde(default)]
 struct Prefs { device: Option<String>, chan: usize, gain_db: f32, countdown: u32, preroll: f32, text: f32, hold: bool, auto_clip: bool, auto_next: bool, big: bool, contrast: bool, bits: u32, csv: bool,
-    lat_ms: f32 }
-impl Default for Prefs { fn default() -> Self { Prefs { device: None, chan: 0, gain_db: 0.0, countdown: 0, preroll: 0.5, text: 30.0, hold: false, auto_clip: true, auto_next: false, big: true, contrast: false, bits: 24, csv: true, lat_ms: 0.0 } } }
+    lat_ms: f32, mic_off: bool }
+impl Default for Prefs { fn default() -> Self { Prefs { device: None, chan: 0, gain_db: 0.0, countdown: 0, preroll: 0.5, text: 30.0, hold: false, auto_clip: true, auto_next: false, big: true, contrast: false, bits: 24, csv: true, lat_ms: 0.0, mic_off: false } } }
 fn prefs_path() -> Option<std::path::PathBuf> { let test = std::env::var("KILN_AUDIO").is_ok_and(|v| v == "off") || crate::dev_env("KILN_INPUT").is_ok() || crate::dev_env("KILN_SCENARIO").is_ok(); crate::shell::data_dir(test).map(|d| d.join("studio.json")) }
 
 pub fn mic_prefs() -> (Option<String>, usize, f32, f32) { let p: Prefs = prefs_path().and_then(|p| std::fs::read(p).ok()).and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default(); (p.device, p.chan, p.gain_db, p.lat_ms) }
@@ -103,7 +103,7 @@ impl Studio {
         let n = regions.len(); for (a, b) in regions { self.make_clip(take, a, b); } self.status = format!("Cut {n} clip{} at the pauses", if n == 1 { "" } else { "s" });
     }
     fn arm(&mut self, what: RecFor) {
-        if self.rec.is_none() { self.open_mic(); } if self.rec.is_none() { self.status = format!("Could not open the microphone: {}", self.rec_err.clone().unwrap_or_default()); return; }
+        if self.rec.is_none() { self.prefs.mic_off = false; self.open_mic(); } if self.rec.is_none() { self.status = format!("Could not open the microphone: {}", self.rec_err.clone().unwrap_or_default()); return; }
         crate::sfx::play::stop(); self.rec_for = Some(what);
         let cd = if what == RecFor::RoomTone { 0 } else { self.prefs.countdown }; if cd > 0 { self.count_until = Some(Instant::now() + Duration::from_secs(cd as u64)); } else { self.begin(); }
     }
@@ -227,6 +227,7 @@ impl Studio {
             }
         }, |ui| { if rec_view { kit::lcd(ui, &format!("{}:{:04.1}", (secs / 60.0) as u32, secs % 60.0), &sub, 118.0).on_hover_text("Length of the take (counts up while recording)"); } }, |ui| {
             if theme::primary_button(ui, "export", "Export", "Save clips as WAV files (and a lines.csv for the script)").clicked() { self.export_open = true; }
+            if rec_view { let on = self.rec.is_some(); if ui.add_enabled(!self.recording(), egui::Button::new(if on { "Mic on" } else { "Mic off" }).selected(on)).on_hover_text(if on { "The microphone is open and the meter listens. Click to stop. It also closes when you leave this module" } else { "Click to open the microphone" }).clicked() { if on { self.rec = None; self.prefs.mic_off = true; } else { self.prefs.mic_off = false; self.rec_err = None; self.open_mic(); } } }
             theme::more_menu(ui, "More: microphone, recording and display settings", |ui| self.more_items(ui));
             if self.view != View::Bank && theme::icon_text_button(ui, "effect", "Effects", self.show_fx, "Show / hide the processing chain: noise reduction, EQ, de-ess, loudness ...").clicked() { self.show_fx = !self.show_fx; }
         });
@@ -237,8 +238,8 @@ impl Studio {
     fn more_items(&mut self, ui: &mut egui::Ui) {
         theme::section(ui, "Microphone");
         if ui.button("Look for new microphones").on_hover_text("After plugging one in").clicked() { self.inputs = rec::list_inputs(); }
-        if self.rec.is_some() { if ui.add_enabled(!self.recording(), egui::Button::new("Release the microphone")).on_hover_text("Close the input device (it reopens when you record)").clicked() { self.rec = None; } }
-        else if ui.button("Open the microphone").clicked() { self.open_mic(); }
+        if self.rec.is_some() { if ui.add_enabled(!self.recording(), egui::Button::new("Turn the microphone off")).on_hover_text("Close the input device until you turn it on or record").clicked() { self.rec = None; self.prefs.mic_off = true; } }
+        else if ui.button("Turn the microphone on").clicked() { self.prefs.mic_off = false; self.open_mic(); }
         if ui.add_enabled(!self.recording(), egui::Button::new("Record room tone (5 s)")).on_hover_text("Stay silent for 5 seconds: Kiln learns your room's noise and the noise reduction removes exactly that").clicked() { self.arm(RecFor::RoomTone); ui.close(); }
         theme::section(ui, "Recording");
         ui.horizontal(|ui| { ui.label("Countdown before recording"); ui.add(crate::theme::slider(&mut self.prefs.countdown, 0..=5).suffix(" s")); });
@@ -595,6 +596,10 @@ impl Studio {
 }
 
 impl Tab for Studio {
+    fn hidden(&mut self, _ctx: &egui::Context) {
+        if self.rec.as_ref().is_some_and(|r| r.recording()) { self.finish(true); }
+        self.count_until = None; self.rec_for = None; self.rec = None; crate::sfx::play::stop(); self.play_tag += 1;
+    }
     fn id(&self) -> &'static str { "studio" }
     fn title(&self) -> &'static str { "RECORD" }
     fn help(&self) -> &'static str { "R - record / stop (or hold R in push-to-talk mode)      Esc - throw away the running take\nSpace - play selection / picked clip / take      B - bypass FX (hear the raw take)\nDrag on the waveform - select, Enter - make a clip from it, A - auto-split the take at pauses\nUp / Down (P / N) - previous / next script line      S - star the current take      Delete - delete selected clips\nWheel - zoom the waveform, Shift+wheel - scroll\nDrop an audio file here to use it as a take, a .txt file to load it as the script" }
@@ -603,7 +608,7 @@ impl Tab for Studio {
         for (k, v) in mailbox::take("studio") { if k == "view" && v.contains("bank") { self.view = View::Bank; if let Some(id) = v.strip_prefix("bank:").and_then(|x| x.parse().ok()) { self.bank_ed.sel = Some(id); } } }
         if let Some(p) = fd::take("st_script") { match std::fs::read_to_string(&p) { Ok(t) => self.set_script(&t), Err(e) => self.status = format!("Could not read the script: {e}") } }
         if let Some(d) = fd::take("st_export") { self.export_to(d); }
-        if self.rec.is_none() && self.rec_err.is_none() && self.view == View::Record { self.open_mic(); }
+        if self.rec.is_none() && self.rec_err.is_none() && self.view == View::Record && !self.prefs.mic_off { self.open_mic(); }
         if let Some(r) = &self.rec { let (pk, rms) = r.level(); self.meter.peak = pk.max(self.meter.peak * 0.85); self.meter.rms = rms;
             if pk >= self.meter.hold || self.meter.hold_at.elapsed() > Duration::from_millis(1500) { self.meter.hold = pk.max(self.meter.peak); self.meter.hold_at = Instant::now(); }
             if let Some(e) = r.take_error() { self.status = format!("Input device problem: {e}"); }

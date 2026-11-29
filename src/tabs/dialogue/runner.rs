@@ -81,16 +81,18 @@ pub enum Event {
     Line { speaker: Option<Character>, expression: String, text: String, tags: Vec<(String, TagVal)> },
     Choices(Vec<String>), Call(String, Vec<V>), Wait(f64), Vars, Finished,
 }
+#[derive(Clone)]
 pub struct Runner {
+    pub taken: std::collections::HashSet<String>,
     pub vars: Vars, pub state: State, pub graph: String, pub node: String,
     visible: Vec<usize>, pub events: Vec<Event>, pub log: Vec<String>, rng: u64,
 }
 fn splitmix(mut z: u64) -> u64 { z = z.wrapping_add(0x9E37_79B9_7F4A_7C15); z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9); z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB); z ^ (z >> 31) }
 impl Runner {
-    pub fn new(d: &Dialogue, seed: u64) -> Runner { let mut r = Runner { vars: Vars::default(), state: State::Idle, graph: String::new(), node: String::new(), visible: vec![], events: vec![], log: vec![], rng: splitmix(seed) | 1 }; r.reset(d); r }
+    pub fn new(d: &Dialogue, seed: u64) -> Runner { let mut r = Runner { taken: Default::default(), vars: Vars::default(), state: State::Idle, graph: String::new(), node: String::new(), visible: vec![], events: vec![], log: vec![], rng: splitmix(seed) | 1 }; r.reset(d); r }
     fn rand(&mut self) -> f64 { self.rng ^= self.rng << 13; self.rng ^= self.rng >> 7; self.rng ^= self.rng << 17; (self.rng >> 11) as f64 / (1u64 << 53) as f64 }
     pub fn reset(&mut self, d: &Dialogue) {
-        self.vars.clear(); for v in &d.variables { self.vars.set(&v.name, v.default_value()); }
+        self.taken.clear(); self.vars.clear(); for v in &d.variables { self.vars.set(&v.name, v.default_value()); }
         self.state = State::Idle; self.graph.clear(); self.node.clear(); self.log.push("- reset -".into()); self.events.push(Event::Vars);
     }
     fn ev(&mut self, e: &str) -> Option<V> { match expr::eval(e, &self.vars) { Ok(v) => Some(v), Err(m) => { self.log.push(format!("! expression \"{e}\": {m}")); None } } }
@@ -105,8 +107,9 @@ impl Runner {
     pub fn choose(&mut self, d: &Dialogue, i: usize) {
         if self.state != State::Choice { return; }
         let Some(&oi) = self.visible.get(i) else { return };
-        let next = d.graph(&self.graph).and_then(|g| g.node(&self.node)).and_then(|n| n.options.get(oi)).map(|o| o.next.clone()).unwrap_or_default(); self.node = next; self.run(d);
+        let option = d.graph(&self.graph).and_then(|g| g.node(&self.node)).and_then(|n| n.options.get(oi)).cloned().unwrap_or_default(); if option.once { self.taken.insert(format!("{}#{oi}", self.node)); } self.node = option.next; self.run(d);
     }
+    pub fn choice_follows(&self, d: &Dialogue) -> bool { self.state == State::Line && d.graph(&self.graph).and_then(|g| g.node(&self.node).and_then(|n| g.node(&n.next))).is_some_and(|n| n.ty == Ty::Choice) }
     pub fn finish(&mut self) { self.state = State::Idle; self.events.push(Event::Finished); self.log.push("- end -".into()); }
     fn coerce(&self, d: &Dialogue, name: &str, v: V) -> V {
         let Some(var) = d.variables.iter().find(|x| x.name == name) else { return v };
@@ -132,7 +135,7 @@ impl Runner {
                 }
                 Ty::Choice => {
                     let mut vis = vec![]; let opts = n.options.clone();
-                    for (i, o) in opts.iter().enumerate() { if o.cond.is_empty() || self.ev(&o.cond).is_some_and(|v| v.truthy()) { vis.push(i); } }
+                    for (i, o) in opts.iter().enumerate() { if o.once && self.taken.contains(&format!("{}#{i}", n.id)) { continue; } if o.cond.is_empty() || self.ev(&o.cond).is_some_and(|v| v.truthy()) { vis.push(i); } }
                     self.visible = vis; self.state = State::Choice;
                     if self.visible.is_empty() { self.log.push("(choice had no visible options)".into()); return self.finish(); }
                     let shown = self.visible.iter().map(|&i| interpolate(&opts[i].text, &self.vars)).collect(); self.events.push(Event::Choices(shown)); return;
@@ -170,6 +173,14 @@ mod tests {
     use super::*;
     fn sample() -> Dialogue { let mut d = Dialogue::default(); let mut n = 0; make_sample(&mut d, &mut |_, _| { n += 1; n }); d }
     fn line_text(r: &mut Runner) -> String { let mut t = String::new(); for e in r.events.drain(..) { if let Event::Line { text, .. } = e { t = text; } } t }
+    #[test] fn once_only_options_disappear_after_being_picked() {
+        let mut d = Dialogue::default(); let mut g = Graph::new("g"); let mut line = Node::new(Ty::Line, 0.0, 0.0); line.text = "Well?".into(); let mut c = Node::new(Ty::Choice, 0.0, 0.0);
+        c.options[0].once = true; c.options[0].next = line.id.clone(); c.options[1].next = line.id.clone(); line.next = c.id.clone(); g.nodes[0].next = line.id.clone(); g.nodes.push(line); g.nodes.push(c); d.graphs.push(g);
+        let mut r = Runner::new(&d, 3); r.start(&d, "g", ""); assert!(r.choice_follows(&d)); r.advance(&d);
+        let shown = |r: &mut Runner| r.events.drain(..).rev().find_map(|e| if let Event::Choices(c) = e { Some(c) } else { None }).unwrap();
+        assert_eq!(shown(&mut r), ["Option 1", "Option 2"]); r.choose(&d, 0); r.advance(&d); assert_eq!(shown(&mut r), ["Option 2"]); r.choose(&d, 0); r.advance(&d); assert_eq!(shown(&mut r), ["Option 2"]);
+        r.reset(&d); r.start(&d, "g", ""); r.advance(&d); assert_eq!(shown(&mut r).len(), 2);
+    }
     #[test] fn interpolation() { let v = Vars(vec![("gold".into(), V::Int(7)), ("f".into(), V::Float(2.0))]); assert_eq!(interpolate("You have {gold} gold, {f}{nope}!", &v), "You have 7 gold, 2.0!"); assert_eq!(interpolate("{ gold } {1x}", &v), "{ gold } {1x}"); }
     #[test] fn tags() {
         let (t, tags) = parse_tags("Hi [b]there[/b] [mood=sad]friend[shake]", "x=1, flag"); assert_eq!(t, "Hi [b]there[/b] friend[shake]");

@@ -61,7 +61,7 @@ pub fn ensure_fonts(ctx: &egui::Context) -> bool {
     ok
 }
 thread_local! { static SERIF_OK: std::cell::Cell<bool> = const { std::cell::Cell::new(false) }; }
-pub fn begin_frame(ctx: &egui::Context) { let ok = ensure_fonts(ctx); SERIF_OK.with(|c| c.set(ok)); }
+pub fn begin_frame(ctx: &egui::Context) { let ok = ensure_fonts(ctx); SERIF_OK.with(|c| c.set(ok)); super::faces::begin_frame(ctx); }
 pub fn family(font: Font, bold: bool) -> FontFamily {
     match font {
         Font::Sans => if bold { FontFamily::Name("semibold".into()) } else { FontFamily::Proportional },
@@ -76,17 +76,17 @@ pub fn face_name(font: Font, bold: bool) -> &'static str {
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub struct Look { pub size: f32, pub font: Font, pub bold: bool, pub italic: bool, pub color: Color32, pub underline: bool, pub strike: bool, pub script: i8, pub highlight: Option<Color32>, pub link: Option<String> }
+pub struct Look { pub face: Option<String>, pub size: f32, pub font: Font, pub bold: bool, pub italic: bool, pub color: Color32, pub underline: bool, pub strike: bool, pub script: i8, pub highlight: Option<Color32>, pub link: Option<String> }
 pub fn look(p: &Para, st: &Style) -> Look {
     let b = base(p.kind); let link = st.link.clone().filter(|l| !l.is_empty());
     let color = if p.checked && p.list == Some(ListKind::Check) { SOFT } else { st.color.map(rgb).unwrap_or(if link.is_some() { LINK } else { b.color }) };
-    Look { size: st.size.unwrap_or(b.size).clamp(4.0, 200.0), font: st.font.unwrap_or(b.font), bold: st.bold || b.bold, italic: st.italic || b.italic, color, underline: st.underline || link.is_some(),
+    Look { face: st.face.clone().filter(|f| !f.is_empty()), size: st.size.unwrap_or(b.size).clamp(4.0, 200.0), font: st.font.unwrap_or(b.font), bold: st.bold || b.bold, italic: st.italic || b.italic, color, underline: st.underline || link.is_some(),
         strike: st.strike || (p.checked && p.list == Some(ListKind::Check)), script: st.script, highlight: st.highlight.map(rgb), link }
 }
 fn format(p: &Para, st: &Style, s: f32) -> TextFormat {
     let l = look(p, st); let px = l.size * s * if l.script != 0 { 0.62 } else { 1.0 };
     let line = (l.size * s * 1.2 * para_spacing(p)).max(1.0);
-    TextFormat { font_id: FontId::new(px, family(l.font, l.bold)), color: l.color, italics: l.italic, background: l.highlight.unwrap_or(Color32::TRANSPARENT),
+    TextFormat { font_id: FontId::new(px, l.face.as_deref().and_then(|f| super::faces::family(f, l.bold)).unwrap_or_else(|| family(l.font, l.bold))), color: l.color, italics: l.italic, background: l.highlight.unwrap_or(Color32::TRANSPARENT),
         underline: if l.underline { Stroke::new((l.size * s / 15.0).max(1.0), l.color) } else { Stroke::NONE }, strikethrough: if l.strike { Stroke::new((l.size * s / 15.0).max(1.0), l.color) } else { Stroke::NONE },
         valign: match l.script { 1 => egui::Align::TOP, -1 => egui::Align::BOTTOM, _ => egui::Align::Center }, line_height: if l.script == 0 { Some(line) } else { None }, ..Default::default() }
 }

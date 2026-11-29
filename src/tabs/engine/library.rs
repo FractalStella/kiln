@@ -34,7 +34,7 @@ fn file_class(path: &Path) -> FileClass {
         "png" | "jpg" | "jpeg" | "webp" | "svg" | "bmp" | "tga" | "exr" | "hdr" => FileClass::Picture,
         "glb" | "gltf" | "fbx" | "obj" | "dae" | "vrm" => FileClass::Model,
         "ogg" | "wav" | "mp3" => FileClass::Sound,
-        "gd" | "kn" | "gdshader" | "gdshaderinc" | "shader" => FileClass::Script,
+        "gd" | "kn" | "cs" | "gdshader" | "gdshaderinc" | "shader" => FileClass::Script,
         _ => FileClass::Other,
     }
 }
@@ -129,7 +129,7 @@ fn thumb(ctx: &egui::Context, project: &Path, relative: &str, budget: &mut u32) 
     let slot: std::sync::Arc<std::sync::Mutex<Option<Option<egui::ColorImage>>>> = std::sync::Arc::new(std::sync::Mutex::new(None));
     let (job, context, path): (_, egui::Context, PathBuf) = (slot.clone(), ctx.clone(), project.join(relative.trim_start_matches("res://")));
     thumb_pool().spawn(move || {
-        let image: Option<egui::ColorImage> = image::open(&path).ok().map(|picture| { let small = picture.thumbnail(256, 256).to_rgba8(); egui::ColorImage::from_rgba_unmultiplied([small.width() as usize, small.height() as usize], small.as_raw()) });
+        let image: Option<egui::ColorImage> = crate::imgfmt::open(&path).ok().map(|picture| { let small = picture.thumbnail(256, 256).to_rgba8(); egui::ColorImage::from_rgba_unmultiplied([small.width() as usize, small.height() as usize], small.as_raw()) });
         if let Ok(mut guard) = job.lock() { *guard = Some(image); }
         context.request_repaint();
     });
@@ -722,7 +722,6 @@ impl Engine {
             });
             self.apply_folder_cmd(tree_cmd);
         }
-        self.take_dropped_files(ui, acts);
         let show_import: bool = self.file_sel.as_ref().is_some_and(|picked| !super::assets::params_for(picked).is_empty());
         if show_import {
             egui::Panel::right(ui.id().with("lib_import")).default_size(250.0).size_range(200.0..=380.0).frame(theme::card()).show_inside(ui, |ui| {

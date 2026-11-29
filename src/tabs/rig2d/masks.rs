@@ -72,11 +72,7 @@ pub fn simplify(pts: &[V2], eps: f32) -> Vec<V2> {
     if best <= eps { return vec![a, b]; }
     let mut l1 = simplify(&pts[..=bi], eps); let r = simplify(&pts[bi..], eps); l1.pop(); l1.extend(r); l1
 }
-pub fn point_in_poly(pts: &[V2], p: V2) -> bool {
-    let mut inside = false; let n = pts.len();
-    for i in 0..n { let (a, b) = (pts[i], pts[(i + 1) % n]); if (a[1] > p[1]) != (b[1] > p[1]) && p[0] < (b[0] - a[0]) * (p[1] - a[1]) / (b[1] - a[1]) + a[0] { inside = !inside; } }
-    inside
-}
+pub fn point_in_poly(pts: &[V2], p: V2) -> bool { crate::geom::inside_polygon(p, pts.iter().copied()) }
 
 #[cfg(test)]
 mod tests {

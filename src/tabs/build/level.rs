@@ -98,7 +98,7 @@ impl Default for PathTool { fn default() -> Self { PathTool { kind: PathKind::Co
 
 pub fn path_pieces(p: &PathTool, pts: &[Vec3]) -> Vec<Mat4> {
     let mut out = vec![]; if pts.len() < 2 { return out; }
-    let bx = |a: Vec3, b: Vec3, width: f32, y0: f32, y1: f32| -> Option<Mat4> { let d = Vec3::new(b.x - a.x, 0.0, b.z - a.z); let l = d.length(); if l < 1e-4 { return None; } let d = d / l; let s = Vec3::Y.cross(d); let c = (a + b) * 0.5;
+    let bx = |a: Vec3, b: Vec3, width: f32, y0: f32, y1: f32| -> Option<Mat4> { let d = Vec3::new(b.x - a.x, 0.0, b.z - a.z); let l = d.length(); if l < 1e-4 { return None; } let d = d / l; let s = d.cross(Vec3::Y); let c = (a + b) * 0.5;
         Some(Mat4::from_cols((d * l).extend(0.0), (Vec3::Y * (y1 - y0)).extend(0.0), (s * width).extend(0.0), Vec3::new(c.x, (y0 + y1) * 0.5, c.z).extend(1.0))) };
     let n = pts.len(); let y0 = pts[0].y;
     let dir = |i: usize| { let d = pts[i + 1] - pts[i]; Vec3::new(d.x, 0.0, d.z).normalize_or_zero() };

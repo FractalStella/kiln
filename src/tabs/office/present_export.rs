@@ -96,7 +96,7 @@ fn composite(cv: &mut Canvas, o: &Obj, s: f32, org: P, lw: usize, lh: usize, lay
         cv.over(x, y, c);
     } }
 }
-fn decode(bytes: &[u8]) -> Option<image::RgbaImage> { image::load_from_memory(bytes).ok().map(|i| i.to_rgba8()) }
+fn decode(bytes: &[u8]) -> Option<image::RgbaImage> { crate::imgfmt::load(bytes).ok().map(|i| i.to_rgba8()) }
 fn draw_image(cv: &mut Canvas, o: &Obj, s: f32, img: &image::RgbaImage) {
     let (pw, ph) = ((o.w * s).round().max(1.0) as u32, (o.h * s).round().max(1.0) as u32); if pw > 8000 || ph > 8000 { return; }
     let r = image::imageops::resize(img, pw, ph, image::imageops::FilterType::Triangle);
@@ -275,7 +275,7 @@ pub fn pptx(deck: &Deck, media: &Media) -> Vec<u8> {
                 xfrm(o), if o.kind.is_line() { "<a:noFill/>".into() } else { solid(o.fill.rgba(th)) }, if o.kind.holds_text() { tx_body(o, th) } else { String::new() });
         }
         x += "</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr>";
-        x += match s.trans { 1 => "<p:transition spd=\"med\"><p:fade/></p:transition>", 2 => "<p:transition spd=\"med\"><p:push dir=\"l\"/></p:transition>", _ => "" };
+        x += &match s.trans { 1 => Some("<p:fade/>"), 2 => Some("<p:push dir=\"l\"/>"), 3 => Some("<p:wipe dir=\"l\"/>"), 4 => Some("<p:zoom dir=\"in\"/>"), 5 => Some("<p:cover dir=\"u\"/>"), 6 => Some("<p:fade thruBlk=\"1\"/>"), _ => None }.map_or_else(String::new, |t| format!("<p:transition spd=\"med\">{t}</p:transition>"));
         files.push((format!("ppt/slides/slide{}.xml", i + 1), (x + "</p:sld>").into_bytes()));
         files.push((format!("ppt/slides/_rels/slide{}.xml.rels", i + 1), rels(&rl)));
     }
@@ -344,8 +344,8 @@ const steps=s=>Math.max(0,...[...s.querySelectorAll('[data-s]')].map(e=>+e.datas
 function builds(){{S[i].querySelectorAll('[data-s]').forEach(e=>e.classList.toggle('in',+e.dataset.s<=shown));}}\n\
 function show(n,anim,all){{const old=S[i];i=Math.max(0,Math.min(S.length-1,n));const s=S[i];shown=all?steps(s):0;S.forEach(e=>{{if(e!==s&&e!==old)e.classList.remove('on')}});builds();\n\
  s.getAnimations().forEach(a=>a.cancel());s.classList.add('on');const t=+s.dataset.t;\n\
- if(anim&&old!==s&&t){{const k=t==1?[{{opacity:0}},{{opacity:1}}]:[{{transform:'translateX(100%)'}},{{transform:'none'}}];s.animate(k,{{duration:500,easing:'ease-out'}});\n\
-  if(t==2)old.animate([{{transform:'none'}},{{transform:'translateX(-100%)'}}],{{duration:500,easing:'ease-out'}});setTimeout(()=>{{if(S[i]!==old)old.classList.remove('on')}},500);}}else if(old!==s)old.classList.remove('on');}}\n\
+ if(anim&&old!==s&&t){{const K={{1:[{{opacity:0}},{{opacity:1}}],2:[{{translate:'100% 0'}},{{translate:'0 0'}}],3:[{{clipPath:'inset(0 0 0 100%)'}},{{clipPath:'inset(0 0 0 0)'}}],4:[{{scale:.8,opacity:0}},{{scale:1,opacity:1}}],5:[{{translate:'0 100%'}},{{translate:'0 0'}}],6:[{{opacity:0}},{{opacity:0,offset:.5}},{{opacity:1}}]}};s.animate(K[t]||K[1],{{duration:500,easing:'ease-out'}});\n\
+  if(t==2)old.animate([{{translate:'0 0'}},{{translate:'-100% 0'}}],{{duration:500,easing:'ease-out'}});if(t==6)old.animate([{{opacity:1}},{{opacity:0,offset:.5}},{{opacity:0}}],{{duration:500}});setTimeout(()=>{{if(S[i]!==old)old.classList.remove('on')}},500);}}else if(old!==s)old.classList.remove('on');}}\n\
 function next(){{if(shown<steps(S[i])){{shown++;builds();}}else if(i<S.length-1)show(i+1,true,false);}}\n\
 function prev(){{if(i>0)show(i-1,false,true);}}show(0,false,false);\n\
 addEventListener('keydown',e=>{{if(['ArrowRight','ArrowDown','PageDown',' ','Enter'].includes(e.key))next();if(['ArrowLeft','ArrowUp','PageUp','Backspace'].includes(e.key))prev();if(e.key==='f')document.documentElement.requestFullscreen()}});addEventListener('click',next);\n\

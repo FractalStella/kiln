@@ -77,9 +77,9 @@ impl Engine {
             ui.add_space(2.0);
             ui.horizontal(|ui| {
                 ui.label(RichText::new(friendly(&item.n)).color(theme::BONE2).size(12.0));
-                if item.n == "scale" {
-                    let id: egui::Id = egui::Id::new("scale_link");
-                    let mut linked: bool = ui.data(|data| data.get_temp::<bool>(id)).unwrap_or(false);
+                if item.n == "scale" || item.n == "zoom" {
+                    let id: egui::Id = egui::Id::new(if item.n == "zoom" { "zoom_link" } else { "scale_link" });
+                    let mut linked: bool = ui.data(|data| data.get_temp::<bool>(id)).unwrap_or(item.n == "zoom");
                     if ui.selectable_label(linked, RichText::new(if linked { "Linked" } else { "Link" }).size(11.0)).on_hover_text("Change all sizes together, keeping their ratio").clicked() {
                         linked = !linked;
                         ui.data_mut(|data| data.insert_temp(id, linked));
@@ -142,7 +142,7 @@ impl Engine {
                 group = if meaningful(&item.group) { friendly(&item.group) } else { String::new() };
                 continue;
             }
-            if item.n == "script" || (filtering && !item.n.to_lowercase().replace('_', " ").contains(&filter.replace('_', " "))) {
+            if item.n == "script" || (!filtering && item.n == "texture" && self.card_shows_texture()) || (filtering && !item.n.to_lowercase().replace('_', " ").contains(&filter.replace('_', " "))) {
                 continue;
             }
             if sections.is_empty() {
@@ -198,7 +198,7 @@ impl Engine {
                 ui.add_space(8.0);
                 let id: egui::Id = egui::Id::new(("add_metadata", salt));
                 let mut buffer: (String, String) = ui.data_mut(|data| data.get_temp(id)).unwrap_or_default();
-                ui.horizontal(|ui| {
+                ui.horizontal_wrapped(|ui| {
                     ui.add(egui::TextEdit::singleline(&mut buffer.0).hint_text("Metadata name").desired_width(110.0));
                     ui.add(egui::TextEdit::singleline(&mut buffer.1).hint_text("value").desired_width(90.0));
                     if ui.button("+ Add Metadata").clicked() && !buffer.0.trim().is_empty() {

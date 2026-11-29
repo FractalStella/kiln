@@ -116,12 +116,14 @@ impl Clip {
     }
 }
 #[derive(Serialize, Deserialize, Clone, PartialEq, Default, Debug)] #[serde(default)]
+pub struct Adjust { pub start: f32, pub len: f32, pub fx: Fx }
+#[derive(Serialize, Deserialize, Clone, PartialEq, Default, Debug)] #[serde(default)]
 pub struct Title { pub text: String, pub start: f32, pub len: f32, pub size: f32,  pub y: f32 }
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug)] #[serde(default)]
-pub struct Doc { pub media: Vec<Media>, pub clips: Vec<Clip>, pub titles: Vec<Title>, pub w: u32, pub h: u32, pub fps: u32 }
-impl Default for Doc { fn default() -> Self { Doc { media: vec![], clips: vec![], titles: vec![], w: 1920, h: 1080, fps: 30 } } }
+pub struct Doc { pub media: Vec<Media>, pub clips: Vec<Clip>, pub titles: Vec<Title>, pub adjust: Vec<Adjust>, pub w: u32, pub h: u32, pub fps: u32 }
+impl Default for Doc { fn default() -> Self { Doc { media: vec![], clips: vec![], titles: vec![], adjust: vec![], w: 1920, h: 1080, fps: 30 } } }
 impl Doc {
-    pub fn end(&self) -> f32 { self.clips.iter().map(|c| c.start + c.len).chain(self.titles.iter().map(|t| t.start + t.len)).fold(0.0, f32::max) }
+    pub fn end(&self) -> f32 { self.clips.iter().map(|c| c.start + c.len).chain(self.titles.iter().map(|t| t.start + t.len)).chain(self.adjust.iter().map(|a| a.start + a.len)).fold(0.0, f32::max) }
     pub fn layers(&self) -> usize { self.clips.iter().filter(|c| c.track == 0).map(|c| c.layer as usize + 1).max().unwrap_or(1) }
     pub fn layer_order(&self, layer: u8) -> Vec<(usize, f32)> { let mut v: Vec<usize> = (0..self.clips.len()).filter(|i| self.clips[*i].track == 0 && self.clips[*i].layer == layer).collect(); v.sort_by(|a, b| self.clips[*a].start.total_cmp(&self.clips[*b].start)); let mut t = 0.0f32; v.into_iter().map(|i| { let s = self.clips[i].start.max(t); t = s + self.clips[i].len; (i, s) }).collect() }
     pub fn video_order(&self) -> Vec<(usize, f32)> { self.layer_order(0) }

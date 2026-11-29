@@ -49,6 +49,8 @@ fn block(b: md::Block) -> Block {
         md::Block::Heading(l, t) => para(Kind::heading(l), &t), md::Block::Para(t) => para(Kind::Body, &t), md::Block::Quote(t) => para(Kind::Quote, &t),
         md::Block::Bullet(l, t) => Para { list: Some(ListKind::Bullet), level: l, ..para(Kind::Body, &t) }, md::Block::Numbered(l, _, t) => Para { list: Some(ListKind::Number), level: l, ..para(Kind::Body, &t) },
         md::Block::Code(t) => { let mut p = Para::new(Kind::Code, &t); p.normalize(); p }, md::Block::Rule => return Block::Rule,
+        md::Block::Task(l, done, t) => Para { list: Some(ListKind::Check), checked: done, level: l, ..para(Kind::Body, &t) }, md::Block::Image(alt, src) => para(Kind::Body, &format!("![{alt}]({src})")),
+        md::Block::Table(rows) => { let mut tb = Table { rows: rows.iter().map(|r| r.iter().map(|c| para(Kind::Body, c)).collect()).collect(), widths: vec![], header: true }; tb.widths = vec![1.0; tb.cols()]; return Block::Table(tb); },
     })
 }
 pub fn from_text(t: &str) -> Vec<Block> { t.replace("\r\n", "\n").split('\n').map(|l| Block::Para(Para::new(Kind::Body, l))).collect() }
@@ -92,7 +94,7 @@ pub fn runs_html(p: &Para) -> String {
     p.runs.iter().map(|r| {
         let s = &r.style; let mut t = esc(&r.text).replace('\n', "<br>");
         let mut css = vec![];
-        if let Some(f) = s.font { css.push(format!("font-family:'{}'", f.office_name())); } if let Some(z) = s.size { css.push(format!("font-size:{z}pt")); }
+        if let Some(f) = s.face.clone().or_else(|| s.font.map(|f| f.office_name().to_string())) { css.push(format!("font-family:'{}'", f.replace(['\'', '"', '<', ';'], ""))); } if let Some(z) = s.size { css.push(format!("font-size:{z}pt")); }
         if let Some(c) = s.color { css.push(format!("color:{}", hex(c))); } if let Some(c) = s.highlight { css.push(format!("background:{}", hex(c))); }
         if !css.is_empty() { t = format!("<span style=\"{}\">{t}</span>", css.join(";")); }
         if s.script == 1 { t = format!("<sup>{t}</sup>"); } if s.script == -1 { t = format!("<sub>{t}</sub>"); }

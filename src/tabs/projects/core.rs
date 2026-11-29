@@ -43,6 +43,11 @@ fn as_project(p: &Path) -> Option<Project> {
     Some(Project { path: p.to_path_buf(), kind, detail, is_git, ..Default::default() })
 }
 
+pub fn in_workspace(p: &Path) -> Project {
+    let mut project = as_project(p).unwrap_or_else(|| { let (kind, detail) = detect(p); Project { path: p.to_path_buf(), kind, detail, is_git: false, ..Default::default() } });
+    fill_git(&mut project); project
+}
+
 fn visible_dirs(p: &Path) -> Vec<PathBuf> {
     let mut v: Vec<PathBuf> = std::fs::read_dir(p).into_iter().flatten().flatten().map(|e| e.path()).filter(|d| d.is_dir() && !d.file_name().is_some_and(|n| n.to_string_lossy().starts_with('.'))).collect();
     v.sort(); v
@@ -165,6 +170,11 @@ pub fn godot_tool() -> std::path::PathBuf {
     if let Some(p) = std::env::var_os("KILN_GODOT").map(std::path::PathBuf::from).filter(|p| p.is_file()) { return p; }
     if let Some(p) = crate::shell::data_dir(false).map(|d| d.join("engine").join(if cfg!(windows) { "kiln-godot.exe" } else { "kiln-godot" })).filter(|p| p.is_file()) { return p; }
     std::path::PathBuf::from("godot")
+}
+
+pub fn godot_tool_for(project: &Path) -> std::path::PathBuf {
+    if crate::csharp::is_csharp_project(project) && let Some(launcher) = crate::csharp::setup().filter(|s| s.ready()).and_then(|s| s.write_launcher().ok()) { return launcher; }
+    godot_tool()
 }
 
 pub fn godot_presets(path: &Path) -> Vec<Preset> {

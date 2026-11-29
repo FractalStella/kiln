@@ -6,6 +6,7 @@ use std::{collections::HashSet, sync::{atomic::{AtomicUsize, Ordering}, mpsc, Mu
 pub(crate) mod export;
 pub(crate) mod items;
 mod thumbs;
+mod insight;
 use export::*;
 pub use items::{provide, provided_snapshot, Kind as AssetKind, Provided};
 use items::*;
@@ -41,6 +42,7 @@ pub struct Library {
     quick: QuickOpts, quick_for: Option<u32>, rename_buf: (Option<Key>, String),
     acts: Vec<Act>, exp: Option<ExportReq>, want_send: bool, pending_exp: Option<(Scope, ExportOpts)>, job: Option<Running>, import: Option<ImportJob>, confirm: Option<Vec<Key>>, status: String, last_ms: f32,
     meta: HashMap<String, Meta>, folders: Vec<String>, new_folder: String, tag_buf: String, cat_buf: String, ren_folder: Option<(String, String)>,
+    seen: insight::Seen,
 }
 
 impl Library {
@@ -50,7 +52,7 @@ impl Library {
             sel: HashSet::new(), focus: None, anchor: None, tile: 112.0, animate: true, reps: 1.0, files: vec![], next_file: 1, anims: HashMap::new(), sig: 0, dirty: true, last_refresh: Instant::now() - Duration::from_secs(5), refreshed: false, time: 0.0,
             src: HashMap::new(), src_budget: 0, live_drawn: 0, frame: 0, quick: QuickOpts { kind: "scroll".into(), ..Default::default() }, quick_for: None, rename_buf: (None, String::new()),
             acts: vec![], exp: None, want_send: false, pending_exp: None, job: None, import: None, confirm: None, status: String::new(), last_ms: 0.0,
-            meta: HashMap::new(), folders: vec![], new_folder: String::new(), tag_buf: String::new(), cat_buf: String::new(), ren_folder: None }
+            meta: HashMap::new(), folders: vec![], new_folder: String::new(), tag_buf: String::new(), cat_buf: String::new(), ren_folder: None, seen: Default::default() }
     }
 
     fn anim_desc(g: &Graph) -> String { match &g.quick { Some(q) => q.kind.clone(), None => format!("node graph ({} nodes)", g.nodes.len()) } }
@@ -125,7 +127,7 @@ impl Library {
             fn walk(p: &std::path::Path, out: &mut Vec<std::path::PathBuf>, depth: u32, from_dir: bool) {
                 if p.is_dir() { if depth < 12 { if let Ok(rd) = std::fs::read_dir(p) { let mut v: Vec<_> = rd.flatten().map(|e| e.path()).collect(); v.sort(); for c in v { walk(&c, out, depth + 1, true); } } } }
                 else if p.is_file() { let ext = p.extension().and_then(|e| e.to_str()).unwrap_or("").to_lowercase();
-                    if !from_dir || matches!(ext.as_str(), "png" | "jpg" | "jpeg") || matches!(classify(&ext), Some(Kind::Audio | Kind::Model | Kind::Shader | Kind::Dialogue)) { out.push(p.to_path_buf()); } }
+                    if !from_dir || crate::imgfmt::is_ext(&ext) || matches!(classify(&ext), Some(Kind::Audio | Kind::Model | Kind::Shader | Kind::Dialogue)) { out.push(p.to_path_buf()); } }
             }
             let mut all = vec![]; for p in &paths { walk(p, &mut all, 0, false); }
             tot.store(all.len(), Ordering::Relaxed);
@@ -214,7 +216,7 @@ impl Library {
         egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
             let total = self.items.len();
             crate::theme::section(ui, "Library");
-            let mut set_kind = |s: &mut Self, k: Option<Kind>, label: String| { if ui.selectable_label(s.filter.kind == k, label).clicked() { s.filter.kind = k; s.refilter(); } };
+            let mut set_kind = |s: &mut Self, k: Option<Kind>, label: String| { ui.horizontal(|ui| { let (dot, _) = ui.allocate_exact_size(vec2(8.0, 18.0), Sense::hover()); ui.painter().circle_filled(dot.center(), 4.0, k.map_or(crate::theme::BONE3, insight::colour_of)); if ui.selectable_label(s.filter.kind == k, label).clicked() { s.filter.kind = k; s.refilter(); } }); };
             set_kind(self, None, format!("Everything  ({total})"));
             for k in Kind::ALL { let n = self.counts[k.idx()]; if n > 0 || self.filter.kind == Some(k) { set_kind(self, Some(k), format!("{}  ({n})", k.label())); } }
             if ui.checkbox(&mut self.filter.anim_only, format!("Animated only ({})", self.anim_count)).changed() { self.refilter(); }
@@ -249,7 +251,7 @@ impl Library {
                 if ui.button("Import a folder (with sub-folders)…").on_hover_text("Imports every supported file (images, audio, models, shaders, dialogues) in the folder and its sub-folders").clicked() { acts.push("import_dir"); ui.close(); }
                 if ui.button("Export the whole project…").clicked() { acts.push("exp_all"); ui.close(); }
                 ui.separator(); crate::forge_ui::toggle(ui, &mut animate, "Live animated thumbnails", "");
-                ui.separator(); ui.menu_button("Make something new", |ui| { for (l, t) in [("Tile", "patterns"), ("Noise", "generate"), ("Pixels", "paint"), ("Model", "model"), ("Shader", "shaders"), ("Tracker", "music"), ("DAW", "daw"), ("Record voice", "studio")] { if ui.button(l).clicked() { nav(t); ui.close(); } } });
+                ui.separator(); ui.menu_button("Make something new", |ui| { for (t, l, tip) in insight::MADE_HERE { if ui.button(l).on_hover_text(tip).clicked() { nav(t); ui.close(); } } });
             });
             if crate::theme::quiet_button(ui, "Import…", "Add images, sounds, models, shaders or dialogues (or drop files on the window)").clicked() { acts.push("import"); }
         });
@@ -288,6 +290,7 @@ impl Library {
         let tr = Rect::from_min_size(rect.min + vec2(5.0, 5.0), vec2(self.tile, self.tile));
         self.paint_thumb(&p, tr, idx, shared);
         let it = &self.items[idx];
+        let tint = insight::colour_of(it.kind); p.rect_filled(Rect::from_min_size(pos2(rect.left(), rect.top() + 6.0), vec2(3.0, rect.height() - 12.0)), 1.5, tint); let badge = Rect::from_min_size(pos2(tr.left() + 2.0, tr.bottom() - 15.0), vec2(30.0, 13.0)); p.rect_filled(badge, 3.0, Color32::from_black_alpha(170)); p.rect_filled(Rect::from_min_size(badge.min, vec2(3.0, badge.height())), 1.0, tint);
         let tag = it.kind.tag(); p.text(tr.left_bottom() + vec2(3.0, -2.0), Align2::LEFT_BOTTOM, tag, FontId::proportional(9.0), Color32::from_rgba_unmultiplied(255, 220, 140, 220));
         if animated { p.text(tr.right_top() + vec2(-3.0, 2.0), Align2::RIGHT_TOP, "ANIM", FontId::proportional(9.0), accent()); }
         p.text(pos2(rect.min.x + 6.0, tr.bottom() + 4.0), Align2::LEFT_TOP, &it.name, FontId::proportional(12.0), Color32::from_rgb(235, 225, 205));
@@ -301,8 +304,7 @@ impl Library {
             let on_chk = resp.interact_pointer_pos().is_some_and(|q| chk.contains(q)); let m = ui.input(|i| i.modifiers);
             if on_chk { if !self.sel.remove(&key) { self.sel.insert(key); } self.focus = Some(key); self.anchor = Some(vi); } else { self.select_click(vi, key, m); }
         }
-        if resp.double_clicked() { nav(match kind { Kind::Tex => "nodes", Kind::Material | Kind::Model => "model", Kind::Shader => "shaders", Kind::Audio => "music", Kind::Dialogue => "dialogue", Kind::Other => "library" }); }
-        let _ = kind;
+        if resp.double_clicked() { let origin = self.items[idx].origin.clone(); nav(insight::made_in(&origin, kind).map(|m| m.0).unwrap_or(if kind == Kind::Tex { "paint" } else { "library" })); }
     }
 
     fn details(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
@@ -329,18 +331,15 @@ impl Library {
                 _ => { let idx = self.index[&it.key]; let p = ui.painter_at(r); self.paint_thumb(&p, r, idx, cx.shared); }
             }
             if it.tex.is_some() { ui.horizontal(|ui| { ui.label(RichText::new("Tiled").color(crate::theme::BONE3)); ui.add(crate::theme::slider(&mut self.reps, 1.0..=6.0).step_by(1.0)).on_hover_text("Repeat it to check that it tiles"); }); }
+            self.insight_panel(ui, &it, cx.shared);
             crate::theme::section(ui, "Info");
             egui::Grid::new("lib_info").num_columns(2).spacing([8.0, 2.0]).show(ui, |ui| { for (k, v) in &it.info { ui.label(RichText::new(k).color(Color32::GRAY)); ui.add(egui::Label::new(v).wrap()); ui.end_row(); } });
             crate::theme::section(ui, "Open in");
             ui.horizontal_wrapped(|ui| {
-                match it.key {
-                    Key::Tex(_) => {
-                        if ui.button("Nodes (animate)").clicked() { nav("nodes"); } if ui.button("Paint").clicked() { nav("paint"); } if ui.button("Build").on_hover_text("Use it on a model").clicked() { nav("build"); }
-                    }
-                    Key::File(_) => { ui.label(RichText::new("An imported file").color(crate::theme::BONE3)); }
-                    Key::Model(_) | Key::Mat(_) => { if ui.button("Model").clicked() { nav("model"); } }
-                    Key::Prov(_) => { if let Some(p) = &it.prov { if ui.button(p.source.as_str()).clicked() { nav(match p.source.as_str() { "tracker" | "sound fx" => "music", "sound bank" | "import" => "studio", s => s }); } } }
-                }
+                let home = insight::made_in(&it.origin, it.kind).or_else(|| it.prov.as_ref().and_then(|p| insight::made_in(&p.source, it.kind)));
+                if let Some((tab, title)) = home && ui.button(RichText::new(format!("{title}  (made here)")).color(accent())).clicked() { nav(tab); }
+                if matches!(it.key, Key::Tex(_)) { for (tab, title, tip) in [("paint", "Paint", "Paint on it"), ("pixel", "Pixel", "Edit it pixel by pixel"), ("nodes", "Texture", "Animate it with nodes"), ("model", "Model", "Use it on a model")] { if home.map(|h| h.0) != Some(tab) && ui.button(title).on_hover_text(tip).clicked() { nav(tab); } } }
+                if home.is_none() && !matches!(it.key, Key::Tex(_)) { ui.label(RichText::new("An imported file").color(crate::theme::BONE3)); }
             });
             ui.horizontal_wrapped(|ui| {
                 if matches!(it.key, Key::Tex(_)) && ui.button("Duplicate").clicked() { self.acts.push(Act::Duplicate(vec![it.key])); }
@@ -471,7 +470,7 @@ impl Library {
         let sec = |ui: &mut egui::Ui, title: &str, list: &[(String, usize)], cur: &mut Option<String>| -> bool { if list.is_empty() { return false; } let mut ch = false;
             egui::CollapsingHeader::new(RichText::new(title).strong()).default_open(true).show(ui, |ui| { ui.horizontal_wrapped(|ui| { for (k, n) in list { let on = cur.as_deref() == Some(k.as_str()); if ui.selectable_label(on, format!("{} ({n})", crate::tabs::origin_label(k))).clicked() { *cur = if on { None } else { Some(k.clone()) }; ch = true; } } }); }); ch };
         let mut c = self.filter.category.clone(); let mut o = self.filter.origin.clone(); let mut t = self.filter.tag.clone();
-        let ch = sec(ui, "Categories", &cats, &mut c) | sec(ui, "Created in", &origins, &mut o) | sec(ui, "Tags", &tags, &mut t);
+        let ch = sec(ui, "Made in", &origins, &mut o) | sec(ui, "Categories", &cats, &mut c) | sec(ui, "Tags", &tags, &mut t);
         if ch { self.filter.category = c; self.filter.origin = o; self.filter.tag = t; self.refilter(); }
     }
     fn organise_panel(&mut self, ui: &mut egui::Ui, it: &Item) {
@@ -492,8 +491,8 @@ impl Library {
             if let Some(t) = rm { self.edit_meta(&keys, move |m| m.tags.retain(|x| *x != t)); } });
         ui.horizontal_wrapped(|ui| { let r = ui.add(egui::TextEdit::singleline(&mut self.tag_buf).hint_text("add tag").desired_width(ui.available_width() - 40.0));
             if (ui.button("Add").clicked() || (r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)))) && !self.tag_buf.trim().is_empty() { let t = self.tag_buf.trim().to_string(); self.tag_buf.clear(); self.edit_meta(&keys, move |m| if !m.tags.contains(&t) { m.tags.push(t.clone()); }); } });
-        ui.horizontal_wrapped(|ui| { ui.label("created in"); ui.label(RichText::new(if it.origin.is_empty() { "unknown".to_string() } else { it.origin.clone() }).color(Color32::from_rgb(120, 220, 200)));
-            ui.menu_button("change", |ui| { for o in ["rig2d", "model", "level", "world", "animate", "paint", "generate", "patterns", "shaders", "nodes", "dialogue", "studio", "tracker", "daw", "import"] { if ui.button(o).clicked() { let o = o.to_string(); self.edit_meta(&keys, move |m| m.origin = o.clone()); ui.close(); } } }); });
+        ui.horizontal_wrapped(|ui| { ui.label("made in"); ui.label(RichText::new(if it.origin.is_empty() { "unknown".to_string() } else { crate::tabs::origin_label(&it.origin) }).color(Color32::from_rgb(120, 220, 200)));
+            ui.menu_button("change", |ui| { for o in ["paint", "pixel", "generate", "model", "level", "rig2d", "daw", "soundfx", "foley", "particles", "fonts", "dialogue", "import"] { if ui.button(crate::tabs::origin_label(o)).clicked() { let o = o.to_string(); self.edit_meta(&keys, move |m| m.origin = o.clone()); ui.close(); } } }); });
     }
 }
 
@@ -566,6 +565,15 @@ impl Tab for Library {
     fn revision(&self) -> Option<u64> { let mut h = self.next_file as u64; for f in &self.files { h = h.wrapping_mul(1099511628211) ^ (f.id as u64) ^ ((f.bytes.len() as u64) << 20); for c in f.name.bytes() { h = h.wrapping_mul(31) ^ c as u64; } }
         let mut ks: Vec<(&String, &Meta)> = self.meta.iter().collect(); ks.sort_by(|a, b| a.0.cmp(b.0)); for (k, m) in ks { for c in k.bytes().chain(m.folder.bytes()).chain(m.category.bytes()).chain(m.origin.bytes()).chain(m.tags.join(",").into_bytes()) { h = h.wrapping_mul(31) ^ c as u64; } }
         for f in &self.folders { for c in f.bytes() { h = h.wrapping_mul(37) ^ c as u64; } } Some(h) }
+    #[cfg(test)] fn make_example(&mut self, cx: &mut TabCtx) {
+        for (name, base, line) in [("brick", [168u8, 82, 52], [92u8, 66, 54]), ("stone", [128, 124, 118], [78, 74, 70]), ("planks", [164, 120, 76], [96, 68, 44])] {
+            let px: Vec<u8> = (0..64u32 * 64).flat_map(|i| { let (x, y) = (i % 64, i / 64); let row = y / 16; let seam = y % 16 == 0 || (x + row * 16) % 32 == 0; let c = if seam { line } else { base }; let shade = ((x * 7 + y * 13) % 9) as u8; [c[0].saturating_add(shade), c[1].saturating_add(shade), c[2].saturating_add(shade), 255] }).collect();
+            cx.shared.add_texture(name, 64, 64, px);
+        }
+        let id = self.next_file; self.next_file += 1;
+        self.files.push(FileAsset { id, name: "read me".into(), ext: "txt".into(), bytes: Arc::new(b"This is the Assets example. The three textures are made by Kiln, free to use in anything.".to_vec()) });
+        self.dirty = true; self.refresh(cx);
+    }
     fn test_scenario(&mut self, cx: &mut TabCtx) {
         let kinds = ["scroll", "water", "pulse", "flicker", "flipbook", "spin", "blink", "breathe"];
         for i in 0..72u32 {

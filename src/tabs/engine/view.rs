@@ -15,7 +15,7 @@ fn godot_key(k: egui::Key) -> Option<i64> {
         A => 65, B => 66, C => 67, D => 68, E => 69, F => 70, G => 71, H => 72, I => 73, J => 74, K => 75, L => 76, M => 77, N => 78, O => 79, P => 80, Q => 81, R => 82, S => 83, T => 84, U => 85, V => 86, W => 87, X => 88, Y => 89, Z => 90, _ => return None })
 }
 
-fn seg_dist(p: Pos2, a: Pos2, b: Pos2) -> f32 { let ab = b - a; let t = if ab.length_sq() < 1e-6 { 0.0 } else { ((p - a).dot(ab) / ab.length_sq()).clamp(0.0, 1.0) }; (p - (a + ab * t)).length() }
+fn seg_dist(p: Pos2, a: Pos2, b: Pos2) -> f32 { crate::geom::segment_distance([p.x, p.y], [a.x, a.y], [b.x, b.y]) }
 
 impl Engine {
     pub(super) fn draw_center(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
@@ -257,6 +257,8 @@ fn tab_chip(ui: &mut egui::Ui, selected: bool, text: &str, close_hint: &str) -> 
     }
     ui.painter().text(close_rect.center(), egui::Align2::CENTER_CENTER, "×", egui::FontId::proportional(14.0), if close_response.hovered() { theme::EMBER_HI } else { theme::BONE3 });
     let closed: bool = close_response.clicked() || response.middle_clicked();
+    response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, selected, text));
+    close_response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("Close {text}")));
     (response.clicked() && !closed, closed, response)
 }
 

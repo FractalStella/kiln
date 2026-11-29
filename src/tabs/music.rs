@@ -2,7 +2,7 @@ use super::*;
 use eframe::egui::{pos2, vec2, Align2, Color32, FontId, Rect, Sense};
 use std::{sync::{atomic::{AtomicU32, Ordering}, mpsc, Arc}, time::{Duration, Instant}};
 
-mod arrange; pub(crate) mod compile; mod dsp; mod engine; pub(crate) mod export; mod model; mod roll; mod sf2; mod sfx; mod tracker; mod webfmt;
+mod arrange; pub(crate) mod compile; mod dsp; mod engine; pub(crate) mod export; mod model; mod roll; mod sf2; pub(crate) mod sfx; mod tracker; mod webfmt;
 use compile::*; use dsp::*; use engine::*; use export::*; use model::*; use sfx::SfxParams;
 
 pub fn new(_gpu: &Gpu, _rs: &egui_wgpu::RenderState) -> Box<dyn Tab> { Box::new(MusicTab { flavor: Flavor::Tracker, core: core() }) }
@@ -25,6 +25,11 @@ impl Tab for MusicTab {
     fn save_entries(&self, cx: &mut TabCtx) -> Vec<(String, Vec<u8>)> { if self.flavor == Flavor::Tracker { self.core.borrow().save_entries(cx) } else { vec![] } }
     fn load_entries(&mut self, e: &std::collections::HashMap<String, Vec<u8>>, cx: &mut TabCtx) { if self.flavor == Flavor::Tracker { self.core.borrow_mut().load_entries(e, cx); } }
     fn reset(&mut self, cx: &mut TabCtx) -> bool { if self.flavor == Flavor::Tracker { self.core.borrow_mut().reset(cx) } else { true } }
+    fn hidden(&mut self, _ctx: &egui::Context) {
+        let mut m = self.core.borrow_mut(); let si = m.song_id.as_ref().and_then(|id| m.d.songs.iter().position(|s| &s.id == id));
+        if let (Some(si), Some(ti)) = (si, m.arr.rec.as_ref().map(|r| r.1)) { m.toggle_track_rec(si, ti); }
+        if m.playing() { m.stop(); }
+    }
     fn revision(&self) -> Option<u64> { if self.flavor == Flavor::Tracker { self.core.borrow().revision() } else { Some(0) } }
     fn assets(&self) -> Vec<library::Provided> { if self.flavor == Flavor::Tracker { self.core.borrow().assets() } else { vec![] } }
     fn test_scenario(&mut self, cx: &mut TabCtx) { if self.flavor == Flavor::Tracker { self.core.borrow_mut().test_scenario(cx); } }

@@ -388,6 +388,7 @@ mod e2e_keyboard {
     use egui_kittest::{kittest::Queryable, Harness};
     use egui::accesskit::Role;
     type H<'a> = Harness<'a, (ProjSet, PathBuf)>;
+    static INPUT: std::sync::Mutex<()> = std::sync::Mutex::new(());
     fn page(sub: Sub, name: &str) -> H<'static> {
         let d = std::env::temp_dir().join(format!("kiln-kbd-{name}-{}", std::process::id())); let _ = std::fs::remove_dir_all(&d); std::fs::create_dir_all(&d).unwrap(); std::fs::write(d.join("project.godot"), "config_version=5\n").unwrap();
         let mut st = ProjSet::default(); st.sub = sub;
@@ -399,6 +400,7 @@ mod e2e_keyboard {
     fn saved(h: &H) -> String { std::fs::read_to_string(h.state().1.join("project.godot")).unwrap() }
 
     #[test] fn e2e_input_three_actions_by_keyboard_only() {
+        let _turn = INPUT.lock().unwrap_or_else(|e| e.into_inner());
         let mut h = page(Sub::Input, "input"); last_field(&mut h);
         for (name, k, code) in [("jump", egui::Key::Space, 32i64), ("fire", egui::Key::F, 70), ("dash", egui::Key::Q, 81)] {
             text(&mut h, name); key(&mut h, egui::Key::Tab); key(&mut h, k); key(&mut h, egui::Key::Enter);
@@ -408,6 +410,7 @@ mod e2e_keyboard {
         assert!(h.state().0.new_action.is_empty());
     }
     #[test] fn e2e_input_map_listens_for_a_controller_button() {
+        let _turn = INPUT.lock().unwrap_or_else(|e| e.into_inner());
         let mut h = page(Sub::Input, "padlisten");
         h.state_mut().0.actions.push(Action { name: "jump".into(), deadzone: 0.5, ..Default::default() }); h.state_mut().0.listen_pad = Some(0); h.run_steps(2);
         assert!(h.query_all_by_label_contains("Press a button or push a stick").next().is_some(), "no hint while listening for a controller");

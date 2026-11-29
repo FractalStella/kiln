@@ -30,6 +30,7 @@ pub struct Style {
     #[serde(skip_serializing_if = "no")] pub strike: bool,
     #[serde(skip_serializing_if = "zero8")] pub script: i8,
     #[serde(skip_serializing_if = "Option::is_none")] pub font: Option<Font>,
+    #[serde(skip_serializing_if = "Option::is_none")] pub face: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")] pub size: Option<f32>,
     #[serde(skip_serializing_if = "Option::is_none")] pub color: Option<[u8; 3]>,
     #[serde(skip_serializing_if = "Option::is_none")] pub highlight: Option<[u8; 3]>,

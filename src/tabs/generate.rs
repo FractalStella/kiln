@@ -160,6 +160,7 @@ pub(super) fn view_bar(ui: &mut egui::Ui, left: impl FnOnce(&mut egui::Ui), info
 pub(super) fn stage(ui: &mut egui::Ui, cube: bool, flat: impl FnOnce(&mut egui::Ui, f32), col: impl FnOnce(&mut egui::Ui, f32)) {
     let av = ui.available_size(); let cw = if cube { (av.x * 0.32).clamp(180.0, 340.0) } else { 0.0 }; let gap = if cube { 16.0 } else { 0.0 };
     let side = ((av.x - cw - gap).min(av.y) - 8.0).max(48.0);
+    crate::wallpaper::exclude(egui::Rect::from_center_size(ui.available_rect_before_wrap().center() - egui::vec2((cw + gap) * 0.5, 0.0), egui::vec2(side, side)));
     ui.horizontal_top(|ui| {
         ui.add_space(((av.x - side - cw - gap) / 2.0).max(0.0));
         ui.vertical(|ui| { ui.add_space(((av.y - side) / 2.0 - 4.0).max(0.0)); flat(ui, side); });

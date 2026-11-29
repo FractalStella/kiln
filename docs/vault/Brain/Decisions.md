@@ -12,3 +12,5 @@
 
 - 2026-11-23 (evening, owner): the Engine is a general-purpose, blank-by-default engine like Godot and Unity. Genre templates, pre-built systems and the Cast/Moments/Flow/Ledger workflow are not the product; they stay only as optional packages. Rejected: genre templates on the start page, a story-pipeline home page, calling the module Godot-in-Kiln. Why: owner wants to build anything and called the premade-systems approach RPG Maker style. See [[Instructions]].
 - 2026-11-28 (owner): scripts are GDScript and Ember only. No C#/.NET engine, now or later. Ember's C#-like writing style stays, it is part of Ember.
+- 2026-11-28 (later the same day): C# returns as an optional extra download for Forge, replacing the earlier "no C#". No web export for C# games for now. Games target net10.0 because .NET 8 is out of support; the engine's own libraries stay net8.0 with roll-forward.
+- 2026-11-28: Kiln projects are the only project list. Forge opens the active project's game and has no project manager of its own.

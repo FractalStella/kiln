@@ -172,7 +172,7 @@ impl Tab for WorldTab {
         { let w = (ui.available_width() * 0.25).clamp(280.0, 380.0); egui::Panel::right("world_side").default_size(w).size_range(240.0..=440.0).frame(crate::theme::card()).show(ui, |ui| crate::theme::fixed_panel(ui, |ui| self.env_panel(ui, scene, cx))); }
         if self.show_tres && !crate::unity::is_unity() { let mut open = true; egui::Window::new("Environment .tres").open(&mut open).default_size(vec2(420.0, 360.0)).show(&ctx, |ui| { let mut t = glb::env_tres(&scene.env); egui::ScrollArea::vertical().show(ui, |ui| ui.add(egui::TextEdit::multiline(&mut t).code_editor().desired_width(f32::INFINITY).interactive(false))); }); self.show_tres = open; }
         egui::CentralPanel::default().frame(egui::Frame::NONE).show(ui, |ui| {
-            let (rect, resp) = ui.allocate_exact_size(ui.available_size(), egui::Sense::click_and_drag());
+            let (rect, resp) = ui.allocate_exact_size(ui.available_size(), egui::Sense::click_and_drag()); crate::wallpaper::exclude(rect);
             preview::navigate(ui, &resp, &mut self.cam, scene, cx.dt); if self.cam.through.is_none() && resp.dragged() { self.through = None; }
             if let Some(id) = self.through { if let (Some(o), true) = (scene.obj(id), true) { let fov = o.cam.as_ref().map(|c| c.fov).unwrap_or(50.0); self.cam.look_through(scene.world_of(id), fov); } else { self.through = None; } }
             preview::paint(ui, rect, &self.gpu, &self.rs, scene, cx.shared, &self.cam, &self.view, &self.sel, &self.transient);

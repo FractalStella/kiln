@@ -82,7 +82,7 @@ pub fn import_into(scene: &mut BuildScene, shared: &mut Shared, bytes: &[u8], ba
     let imgs: Vec<(usize, Result<(u32, u32, Vec<u8>)>)> = used_img.par_iter().map(|&i| {
         let im = doc.images().nth(i).unwrap();
         let data = match im.source() { gltf::image::Source::View { view, .. } => bufs.get(view.buffer().index()).and_then(|b| b.get(view.offset()..view.offset() + view.length())).map(|s| s.to_vec()).ok_or_else(|| anyhow!("bad image view")), gltf::image::Source::Uri { uri, .. } => load_uri(uri, base) };
-        (i, data.and_then(|d| { let r = image::load_from_memory(&d)?.to_rgba8(); Ok((r.width(), r.height(), r.into_raw())) })) }).collect();
+        (i, data.and_then(|d| { let r = crate::imgfmt::load(&d)?.to_rgba8(); Ok((r.width(), r.height(), r.into_raw())) })) }).collect();
     let mut tex_of: HashMap<usize, u32> = HashMap::new();
     for (i, r) in imgs { match r { Ok((w, h, px)) => { let name = doc.images().nth(i).and_then(|m| m.name().map(|s| s.to_string())).unwrap_or_else(|| format!("{stem}_tex{i}")); tex_of.insert(i, shared.add_texture(&name, w, h, px)); rep.textures += 1; } Err(e) => rep.warnings.push(format!("image {i}: {e}")) } }
     let mut mat_map: HashMap<usize, MatId> = HashMap::new();

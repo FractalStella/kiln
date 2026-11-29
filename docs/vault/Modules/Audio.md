@@ -39,3 +39,5 @@ OWNER: 'pretty much unusable'. Mode switch Record / Compose (tracker) / Arrange+
   transport; Export sheets replace the old Export tabs; songs moved into the song ▾ menu; tracker mixer got its own view.
 - Hand-test: live mic (Record view meter, record / stop / Esc, countdown, push-to-talk, room tone), Arrange's new transport record
   button (records onto the selected track, latency compensation), audio device sheet Apply, export folder / zip dialogs.
+
+- 2026-11-28: Edit tab (src/tabs/wavedit.rs, Audacity keys). Foley is now the Sounds tab here.

@@ -34,7 +34,7 @@ pub fn provided_gen() -> u64 { PGEN.load(Ordering::Relaxed) }
 
 pub fn classify(ext: &str) -> Option<Kind> {
     match ext.to_ascii_lowercase().as_str() {
-        "png" | "jpg" | "jpeg" => None,
+        e if crate::imgfmt::is_ext(e) => None,
         "wav" | "ogg" | "mp3" | "flac" | "mid" | "midi" | "sf2" => Some(Kind::Audio),
         "glb" | "gltf" | "obj" | "fbx" => Some(Kind::Model),
         "gdshader" | "shader" | "gdshaderinc" | "tres" | "material" => Some(Kind::Shader),

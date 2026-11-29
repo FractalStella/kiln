@@ -102,11 +102,23 @@ pub fn apply_scale(scene: &mut BuildScene, sel: &Sel) -> R {
         if neg { let a: Vec<usize> = (0..m.faces.len()).collect(); flip_faces(m, &a); } o.scl = [1.0; 3]; o.morphs.clear(); } }
     scene.touch(); Ok("apply scale")
 }
-pub fn origin_to_center(scene: &mut BuildScene, sel: &Sel) -> R {
-    for &id in &sel.objs { let w = scene.world_of(id); let parent_inv = scene.obj(id).and_then(|o| o.parent).map(|p| scene.world_of(p).inverse()).unwrap_or(Mat4::IDENTITY);
-        if let Some(o) = scene.obj_mut(id) { if !o.is_mesh() || o.mesh.verts.is_empty() { continue; } let b = o.mesh.bounds(); let c = (b.min + b.max) * 0.5; let wc = parent_inv * w * c.extend(1.0); let m = o.mesh_mut(); for p in m.verts.iter_mut() { *p = [p[0] - c.x, p[1] - c.y, p[2] - c.z]; }
-            o.pos = [wc.x, wc.y, wc.z]; o.morphs.clear(); } }
-    scene.touch(); Ok("origin")
+#[derive(Clone, Copy, PartialEq, Debug)] pub enum Anchor { Centre, Bottom, Top, Corner, Selection, World }
+pub fn set_anchor(scene: &mut BuildScene, sel: &Sel, at: Anchor) -> R {
+    let mut done = 0;
+    for &id in &sel.objs { let w = scene.world_of(id);
+        let Some(o) = scene.obj(id) else { continue }; if !o.is_mesh() || o.mesh.verts.is_empty() { continue; }
+        let b = o.mesh.bounds(); let mid = (b.min + b.max) * 0.5;
+        let c = match at { Anchor::Centre => mid, Anchor::Bottom => glam::Vec3::new(mid.x, b.min.y, mid.z), Anchor::Top => glam::Vec3::new(mid.x, b.max.y, mid.z), Anchor::Corner => b.min,
+            Anchor::World => w.inverse().transform_point3(glam::Vec3::ZERO),
+            Anchor::Selection => { if sel.active() != Some(id) { continue; } let v = sel.sel_verts(&o.mesh); if v.is_empty() { return Err("Pick points, edges or faces first".into()); } v.iter().map(|i| glam::Vec3::from(o.mesh.verts[*i as usize])).sum::<glam::Vec3>() / v.len() as f32 } };
+        if !c.is_finite() { continue; }
+        let parent_inv = o.parent.map(|p| scene.world_of(p).inverse()).unwrap_or(Mat4::IDENTITY); let wc = parent_inv * w * c.extend(1.0);
+        let kids: Vec<ObjId> = scene.objects.iter().filter(|k| k.parent == Some(id)).map(|k| k.id).collect();
+        for kid in kids { if let Some(k) = scene.obj_mut(kid) { k.pos = [k.pos[0] - c.x, k.pos[1] - c.y, k.pos[2] - c.z]; } }
+        if let Some(o) = scene.obj_mut(id) { let m = o.mesh_mut(); for p in m.verts.iter_mut() { *p = [p[0] - c.x, p[1] - c.y, p[2] - c.z]; } o.pos = [wc.x, wc.y, wc.z]; o.morphs.clear(); done += 1; }
+    }
+    if done == 0 { return Err("Select a mesh first".into()); }
+    scene.touch(); Ok("anchor point")
 }
 pub fn snap_to_grid(scene: &mut BuildScene, sel: &mut Sel) -> R {
     let g = scene.grid; let r = |v: f32| (v / g).round() * g;
@@ -382,5 +394,20 @@ mod individual_tests {
     #[test] fn extrude_individual_pulls_each_face_on_its_own() {
         let mut s = BuildScene::default(); let id = s.add_mesh_object("Box", super::super::emesh::make_box(1.0, 1.0, 1.0)); let mut sel = Sel::default(); sel.set_objs(vec![id], &s); set_mode(&s, &mut sel, Mode::Face).unwrap(); sel.faces = [0usize, 1].into_iter().collect();
         let (v0, f0) = { let m = &s.obj(id).unwrap().mesh; (m.verts.len(), m.faces.len()) }; extrude_individual(&mut s, &mut sel, 0.3).unwrap(); let m = &s.obj(id).unwrap().mesh; assert_eq!(m.verts.len(), v0 + 8, "each face gets its own four new points"); assert_eq!(m.faces.len(), f0 + 8, "and four wall faces each");
+    }
+}
+
+#[cfg(test)]
+mod anchor_tests {
+    use super::*;
+    #[test] fn moving_the_anchor_leaves_the_shape_and_its_children_where_they_are() {
+        let mut scene = BuildScene::default(); let mut sel = Sel::default();
+        let id = scene.add_mesh_object("Box", super::super::shapes::build("ramp", &super::super::shapes::params("ramp").iter().map(|p| p.2).collect::<Vec<_>>()).unwrap()); { let o = scene.obj_mut(id).unwrap(); o.pos = [3.0, 1.0, 0.0]; o.rot = [0.0, 90.0, 0.0]; o.scl = [1.0, 2.0, 1.0]; }
+        let kid = scene.add_object("Mark", ObjKind::Empty); { let k = scene.obj_mut(kid).unwrap(); k.parent = Some(id); k.pos = [1.0, 0.0, 0.0]; }
+        let points = |s: &BuildScene| -> Vec<glam::Vec3> { let w = s.world_of(id); let mut v: Vec<_> = s.obj(id).unwrap().mesh.verts.iter().map(|p| w.transform_point3(glam::Vec3::from(*p))).collect(); v.push(s.world_of(kid).transform_point3(glam::Vec3::ZERO)); v };
+        sel.set_objs(vec![id], &scene); let before = points(&scene);
+        for at in [Anchor::Bottom, Anchor::Corner, Anchor::World, Anchor::Top, Anchor::Centre] { set_anchor(&mut scene, &sel, at).unwrap(); for (a, b) in before.iter().zip(points(&scene)) { assert!(a.distance(b) < 1e-3, "{at:?} moved {a} to {b}"); } }
+        set_anchor(&mut scene, &sel, Anchor::Bottom).unwrap(); assert!(scene.obj(id).unwrap().mesh.bounds().min.y.abs() < 1e-4);
+        assert!(set_anchor(&mut scene, &sel, Anchor::Selection).is_err());
     }
 }

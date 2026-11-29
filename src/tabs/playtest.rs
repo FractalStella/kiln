@@ -8,20 +8,29 @@ const SEVERITY: [&str; 4] = ["Low", "Normal", "High", "Blocker"];
 const STATUS: [&str; 4] = ["New", "Confirmed", "Fixed", "Won't fix"];
 
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug)] #[serde(default)]
-struct Report { id: u32, title: String, kind: u8, severity: u8, status: u8, build: String, tester: String, steps: String, notes: String, shots: Vec<u32>, date: String, sent: bool, tags: Vec<String> }
-impl Default for Report { fn default() -> Self { Report { id: 0, title: String::new(), kind: 0, severity: 1, status: 0, build: String::new(), tester: String::new(), steps: String::new(), notes: String::new(), shots: vec![], date: String::new(), sent: false, tags: vec![] } } }
+struct Report { id: u32, title: String, kind: u8, severity: u8, status: u8, build: String, tester: String, steps: String, notes: String, shots: Vec<u32>, date: String, sent: bool, tags: Vec<String>, expected: String, system: String, step_shots: Vec<u32>, expected_shots: Vec<u32> }
+impl Default for Report { fn default() -> Self { Report { id: 0, title: String::new(), kind: 0, severity: 1, status: 0, build: String::new(), tester: String::new(), steps: String::new(), notes: String::new(), shots: vec![], date: String::new(), sent: false, tags: vec![], expected: String::new(), system: String::new(), step_shots: vec![], expected_shots: vec![] } } }
+impl Report {
+    fn pictures(&self, slot: u8) -> &Vec<u32> { match slot { 1 => &self.step_shots, 2 => &self.expected_shots, _ => &self.shots } }
+    fn pictures_mut(&mut self, slot: u8) -> &mut Vec<u32> { match slot { 1 => &mut self.step_shots, 2 => &mut self.expected_shots, _ => &mut self.shots } }
+    fn all_pictures(&self) -> impl Iterator<Item = u32> + '_ { (0..3).flat_map(|k| self.pictures(k).iter().copied()) }
+}
+fn this_computer() -> String {
+    let name = std::fs::read_to_string("/etc/os-release").ok().and_then(|t| t.lines().find_map(|l| l.strip_prefix("PRETTY_NAME=")).map(|v| v.trim_matches('"').to_string())).unwrap_or_else(|| std::env::consts::OS.to_string());
+    format!("OS: {name} ({})\nCPU threads: {}\nGraphics: \nScreen: \nController or keyboard: ", std::env::consts::ARCH, std::thread::available_parallelism().map_or(0, |n| n.get()))
+}
 #[derive(Serialize, Deserialize, Clone, PartialEq, Default, Debug)] #[serde(default)]
 struct Doc { reports: Vec<Report>, next: u32, next_shot: u32 }
 struct Shot { png: Arc<Vec<u8>>, rgba: Arc<Vec<u8>>, w: u32, h: u32, tex: Option<egui::TextureHandle> }
 
 pub struct Playtest { doc: Doc, seen: Doc, rev: u64, shots: HashMap<u32, Shot>, sel: Option<u32>, filter: String, kind_f: Option<u8>, status_f: Option<u8>, view: Option<u32>, todo: Vec<&'static str>,  open_f: u8,
-     quick: String, quick_shots: Vec<(u32, u32, Vec<u8>)>, focus_quick: bool, flash: Option<(u32, f64)>,  board: bool }
+     quick: String, quick_shots: Vec<(u32, u32, Vec<u8>)>, focus_quick: bool, flash: Option<(u32, f64)>, into: u8 }
 pub fn new() -> Box<dyn Tab> { Box::new(Playtest::fresh()) }
 fn today() -> String { let (y, m, d) = crate::tabs::desk::today(); format!("{y:04}-{m:02}-{d:02}") }
 fn sev_col(s: u8) -> Color32 { [theme::BONE3, theme::BONE2, theme::WARN, theme::DANGER][(s as usize).min(3)] }
 
 impl Playtest {
-    fn fresh() -> Playtest { Playtest { doc: Doc::default(), seen: Doc::default(), rev: 0, shots: HashMap::new(), sel: None, filter: String::new(), kind_f: None, status_f: None, view: None, todo: vec![], open_f: 0, quick: String::new(), quick_shots: vec![], focus_quick: false, flash: None, board: false } }
+    fn fresh() -> Playtest { Playtest { doc: Doc::default(), seen: Doc::default(), rev: 0, shots: HashMap::new(), sel: None, filter: String::new(), kind_f: None, status_f: None, view: None, todo: vec![], open_f: 0, quick: String::new(), quick_shots: vec![], focus_quick: false, flash: None, into: 0 } }
     fn cur(&mut self) -> Option<&mut Report> { let id = self.sel?; self.doc.reports.iter_mut().find(|r| r.id == id) }
     fn shown(&self) -> Vec<usize> {
         let f = self.filter.trim().to_lowercase();
@@ -31,7 +40,7 @@ impl Playtest {
     fn add_shot(&mut self, w: u32, h: u32, rgba: Vec<u8>) {
         let Some(id) = self.sel else { notify(Level::Info, "Pick or add a report first, then add its screenshot"); return };
         self.doc.next_shot += 1; let n = self.doc.next_shot; let png = crate::project::png(w, h, &rgba, image::ExtendedColorType::Rgba8).unwrap_or_default();
-        self.shots.insert(n, Shot { png: Arc::new(png), rgba: Arc::new(rgba), w, h, tex: None }); if let Some(r) = self.doc.reports.iter_mut().find(|r| r.id == id) { r.shots.push(n); }
+        self.shots.insert(n, Shot { png: Arc::new(png), rgba: Arc::new(rgba), w, h, tex: None }); let slot = self.into; if let Some(r) = self.doc.reports.iter_mut().find(|r| r.id == id) { r.pictures_mut(slot).push(n); }
     }
     fn quick_add(&mut self) -> Option<u32> {
         let r = quick_parse(&self.quick, self.doc.reports.iter().max_by_key(|r| r.id)); if r.title.is_empty() && self.quick_shots.is_empty() { return None; }
@@ -44,21 +53,21 @@ impl Playtest {
     fn markdown(&self) -> String {
         let mut o = String::from("# Playtest reports\n\n");
         for r in &self.doc.reports { o += &format!("## {} {}\n\n- Kind: {}\n- Severity: {}\n- Status: {}\n- Build: {}\n- Tester: {}\n- Date: {}\n\n", if r.title.is_empty() { "Untitled" } else { &r.title }, "", KINDS[r.kind as usize % 4], SEVERITY[r.severity as usize % 4], STATUS[r.status as usize % 4], r.build, r.tester, r.date);
-            if !r.steps.trim().is_empty() { o += &format!("Steps to reproduce:\n\n{}\n\n", r.steps.trim()); } if !r.notes.trim().is_empty() { o += &format!("{}\n\n", r.notes.trim()); } }
+            if !r.steps.trim().is_empty() { o += &format!("Steps to reproduce:\n\n{}\n\n", r.steps.trim()); } if !r.expected.trim().is_empty() { o += &format!("Expected:\n\n{}\n\n", r.expected.trim()); } if !r.system.trim().is_empty() { o += &format!("System:\n\n{}\n\n", r.system.trim()); } if !r.notes.trim().is_empty() { o += &format!("{}\n\n", r.notes.trim()); } }
         o
     }
-    fn csv(&self) -> String { let mut rows = vec![["Title", "Kind", "Severity", "Status", "Build", "Tester", "Date", "Steps", "Notes", "Screenshots"].iter().map(|s| s.to_string()).collect::<Vec<_>>()];
-        for r in &self.doc.reports { rows.push(vec![r.title.clone(), KINDS[r.kind as usize % 4].into(), SEVERITY[r.severity as usize % 4].into(), STATUS[r.status as usize % 4].into(), r.build.clone(), r.tester.clone(), r.date.clone(), r.steps.clone(), r.notes.clone(), r.shots.len().to_string()]); } write_csv(&rows) }
+    fn csv(&self) -> String { let mut rows = vec![["Title", "Kind", "Severity", "Status", "Build", "Tester", "Date", "Steps", "Notes", "Screenshots", "Expected", "System"].iter().map(|s| s.to_string()).collect::<Vec<_>>()];
+        for r in &self.doc.reports { rows.push(vec![r.title.clone(), KINDS[r.kind as usize % 4].into(), SEVERITY[r.severity as usize % 4].into(), STATUS[r.status as usize % 4].into(), r.build.clone(), r.tester.clone(), r.date.clone(), r.steps.clone(), r.notes.clone(), r.all_pictures().count().to_string(), r.expected.clone(), r.system.clone()]); } write_csv(&rows) }
     fn send(&mut self, k: usize) {
-        let r = &self.doc.reports[k]; let text = format!("{}\n\n**Severity:** {}  **Build:** {}  **Tester:** {}\n\n{}{}", KINDS[r.kind as usize % 4], SEVERITY[r.severity as usize % 4], r.build, r.tester, if r.steps.trim().is_empty() { String::new() } else { format!("Steps:\n{}\n\n", r.steps.trim()) }, r.notes.trim());
+        let r = &self.doc.reports[k]; let text = format!("{}\n\n**Severity:** {}  **Build:** {}  **Tester:** {}\n\n{}{}", KINDS[r.kind as usize % 4], SEVERITY[r.severity as usize % 4], r.build, r.tester, [("Steps", &r.steps), ("Expected", &r.expected), ("System", &r.system)].iter().filter(|x| !x.1.trim().is_empty()).map(|x| format!("{}:\n{}\n\n", x.0, x.1.trim())).collect::<String>(), r.notes.trim());
         let label = if r.kind == 0 || r.kind == 3 { "Bug" } else { "" }; mailbox::post("board", "card", serde_json::json!({ "title": if r.title.is_empty() { "Playtest report" } else { r.title.as_str() }, "text": text, "label": label, "priority": if r.severity >= 2 { 2 } else { 1 } }).to_string());
         self.doc.reports[k].sent = true;
     }
     fn run(&mut self, what: &str) {
         match what {
             "new" => { self.doc.next += 1; let id = self.doc.next; self.doc.reports.insert(0, Report { id, title: "New report".into(), date: today(), ..Report::default() }); self.sel = Some(id); }
-            "delete" => { if let Some(id) = self.sel.take() { if let Some(k) = self.doc.reports.iter().position(|r| r.id == id) { let r = self.doc.reports.remove(k); for s in r.shots { self.shots.remove(&s); } } } }
-            "shot" => fd::pick_many("pt_shots", || rfd::FileDialog::new().set_title("Screenshots for this report").add_filter("Pictures", &["png", "jpg", "jpeg", "webp"])),
+            "delete" => { if let Some(id) = self.sel.take() { if let Some(k) = self.doc.reports.iter().position(|r| r.id == id) { let r = self.doc.reports.remove(k); for s in r.all_pictures() { self.shots.remove(&s); } } } }
+            "shot" => fd::pick_many("pt_shots", || rfd::FileDialog::new().set_title("Screenshots for this report").add_filter("Pictures", &crate::imgfmt::EXTS)),
             "paste" => match arboard::Clipboard::new().and_then(|mut c| c.get_image()) { Ok(i) => { let (w, h) = (i.width as u32, i.height as u32); self.add_shot(w, h, i.bytes.into_owned()); } Err(_) => notify(Level::Info, "There is no picture on the clipboard") },
             "send" => { if let Some(id) = self.sel { if let Some(k) = self.doc.reports.iter().position(|r| r.id == id) { self.send(k); notify(Level::Success, "Sent to the Board as a card (open Kiln Board to see it)"); } } }
             "sendall" => { let ks: Vec<usize> = (0..self.doc.reports.len()).filter(|k| !self.doc.reports[*k].sent && self.doc.reports[*k].status < 2).collect(); let n = ks.len(); for k in ks { self.send(k); } notify(Level::Success, format!("Sent {n} open {} to the Board", if n == 1 { "report" } else { "reports" })); }
@@ -84,14 +93,14 @@ impl Playtest {
         });
     }
     fn detail(&mut self, ui: &mut egui::Ui) {
-            let Some(id) = self.sel.filter(|id| self.doc.reports.iter().any(|r| r.id == *id)) else { ui.centered_and_justified(|ui| { ui.label(egui::RichText::new(if self.board { "Click a card to open it." } else { "Pick a report on the left, or add one." }).color(theme::BONE3)); }); return };
-            let shots = self.doc.reports.iter().find(|r| r.id == id).map(|r| r.shots.clone()).unwrap_or_default(); let c = ui.ctx().clone(); let texs: HashMap<u32, egui::TextureHandle> = shots.iter().filter_map(|s| self.tex(&c, *s).map(|t| (*s, t))).collect();
+            let Some(id) = self.sel.filter(|id| self.doc.reports.iter().any(|r| r.id == *id)) else { ui.centered_and_justified(|ui| { ui.label(egui::RichText::new("Pick a report on the left, or add one.").color(theme::BONE3)); }); return };
+            let shots: Vec<u32> = self.doc.reports.iter().find(|r| r.id == id).map(|r| r.all_pictures().collect()).unwrap_or_default(); let c = ui.ctx().clone(); let texs: HashMap<u32, egui::TextureHandle> = shots.iter().filter_map(|s| self.tex(&c, *s).map(|t| (*s, t))).collect();
             egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
                 let Some(r) = self.cur() else { return }; let lab = |ui: &mut egui::Ui, t: &str| { ui.label(egui::RichText::new(t).color(theme::BONE2)); };
                 ui.add(egui::TextEdit::singleline(&mut r.title).hint_text("What happened, in a few words").desired_width(f32::INFINITY).font(egui::FontId::new(18.0, theme::semibold())));
                 ui.add_space(8.0);
                 let side = if ui.available_width() > 640.0 { 230.0 } else { 0.0 }; let main_w = ui.available_width() - if side > 0.0 { side + 20.0 } else { 0.0 };
-                let mut act: Option<&'static str> = None; let mut drop = None; let mut view = None;
+                let mut act: Option<&'static str> = None; let mut drop = None; let mut view = None; let mut wanted: Option<(u8, &'static str)> = None;
                 let props = |ui: &mut egui::Ui, r: &mut Report, act: &mut Option<&'static str>| {
                     egui::Grid::new("pt_props").num_columns(2).spacing([10.0, 8.0]).show(ui, |ui| {
                         lab(ui, "Status"); egui::ComboBox::from_id_salt("pt_st").width(130.0).selected_text(STATUS[r.status as usize % 4]).show_ui(ui, |ui| { for (i, k) in STATUS.iter().enumerate() { ui.selectable_value(&mut r.status, i as u8, *k); } }); ui.end_row();
@@ -109,51 +118,27 @@ impl Playtest {
                 ui.horizontal_top(|ui| {
                     ui.vertical(|ui| { ui.set_width(main_w);
                         if side == 0.0 { props(ui, r, &mut act); ui.add_space(10.0); }
-                        lab(ui, "Steps to reproduce"); ui.add(egui::TextEdit::multiline(&mut r.steps).hint_text("1. Start a new game\n2. ...").desired_rows(5).desired_width(f32::INFINITY));
-                        ui.add_space(8.0); lab(ui, "Notes"); ui.add(egui::TextEdit::multiline(&mut r.notes).hint_text("What the tester said, what you think it is").desired_rows(5).desired_width(f32::INFINITY));
-                        ui.add_space(10.0);
-                        ui.horizontal(|ui| { lab(ui, "Screenshots"); if ui.small_button("Add…").clicked() { act = Some("shot"); } if ui.small_button("Paste").on_hover_text("A picture from the clipboard (Ctrl+V)").clicked() { act = Some("paste"); } });
-                        if shots.is_empty() { ui.label(egui::RichText::new("Drop pictures on the window, or paste one with Ctrl+V").small().color(theme::BONE3)); }
-                        ui.horizontal_wrapped(|ui| { for s in &shots { if let Some(t) = texs.get(s) { let sz = t.size_vec2(); let h = 120.0; let rr = ui.add(egui::Image::new(t).fit_to_exact_size(vec2(sz.x / sz.y * h, h)).sense(egui::Sense::click())).on_hover_text("Click to view large; right-click to remove"); if rr.clicked() { view = Some(*s); } rr.context_menu(|ui| { if ui.button("Remove screenshot").clicked() { drop = Some(*s); ui.close(); } }); } } });
+                        let mut section = |ui: &mut egui::Ui, slot: u8, title: &str, hint: &str, rows: usize, text: &mut String, pictures: &[u32], act: &mut Option<(u8, &'static str)>| {
+                            ui.horizontal(|ui| { lab(ui, title); if slot != 0 || !title.starts_with("Notes") { ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { if ui.small_button("Paste picture").on_hover_text("A picture from the clipboard").clicked() { *act = Some((slot, "paste")); } if ui.small_button("Add picture…").clicked() { *act = Some((slot, "shot")); } }); } });
+                            ui.add(egui::TextEdit::multiline(text).id(egui::Id::new(("pt_field", id, title))).hint_text(hint).desired_rows(rows).desired_width(f32::INFINITY));
+                            if !pictures.is_empty() { ui.horizontal_wrapped(|ui| { for s in pictures { if let Some(t) = texs.get(s) { let sz = t.size_vec2(); let h = 110.0; let rr = ui.add(egui::Image::new(t).fit_to_exact_size(vec2(sz.x / sz.y * h, h)).sense(egui::Sense::click())).on_hover_text("Click to view large; right-click to remove"); if rr.clicked() { view = Some(*s); } rr.context_menu(|ui| { if ui.button("Remove picture").clicked() { drop = Some(*s); ui.close(); } }); } } }); }
+                            ui.add_space(8.0);
+                        };
+                        let (steps_pics, expected_pics, other_pics) = (r.step_shots.clone(), r.expected_shots.clone(), r.shots.clone()); let mut want: Option<(u8, &'static str)> = None;
+                        section(ui, 1, "Steps to reproduce", "1. Start a new game\n2. ...", 5, &mut r.steps, &steps_pics, &mut want);
+                        section(ui, 2, "Expected outcome", "What should have happened", 2, &mut r.expected, &expected_pics, &mut want);
+                        section(ui, 0, "What happened, and notes", "What the tester saw and said, what you think it is. Pictures dropped on the window land here", 4, &mut r.notes, &other_pics, &mut want);
+                        ui.horizontal(|ui| { lab(ui, "System"); ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { if ui.small_button("Fill from this computer").on_hover_text("Adds this computer's system as a starting point; edit it to match the tester's").clicked() { if !r.system.is_empty() { r.system.push('\n'); } r.system.push_str(&this_computer()); } }); });
+                        ui.add(egui::TextEdit::multiline(&mut r.system).hint_text("OS, graphics card, screen size, controller, settings that matter").desired_rows(3).desired_width(f32::INFINITY));
+                        if let Some(w) = want { wanted = Some(w); }
                     });
                     if side > 0.0 { ui.add_space(20.0); ui.vertical(|ui| { ui.set_width(side); egui::Frame::new().fill(theme::INK1).corner_radius(8.0).inner_margin(egui::Margin::same(12)).show(ui, |ui| { ui.set_width(side - 24.0); props(ui, r, &mut act); }); }); }
                 });
                 if let Some(a) = act { self.todo.push(a); } if view.is_some() { self.view = view; }
-                if let Some(s) = drop { if let Some(r) = self.cur() { r.shots.retain(|x| *x != s); } self.shots.remove(&s); }
+                if let Some((slot, a)) = wanted { self.into = slot; self.todo.push(a); }
+                if let Some(s) = drop { if let Some(r) = self.cur() { for k in 0..3 { r.pictures_mut(k).retain(|x| *x != s); } } self.shots.remove(&s); }
             });
             }
-    fn board_ui(&mut self, ui: &mut egui::Ui) {
-        let keep = self.open_f; self.open_f = 2; let st = self.status_f.take(); let shown = self.shown(); self.open_f = keep; self.status_f = st;
-        let gap = 10.0; let colw = ((ui.available_width() - gap * 3.0) / 4.0).max(180.0); let mut moved: Option<(u32, u8)> = None; let mut pick = None; let now = ui.input(|i| i.time);
-        egui::ScrollArea::horizontal().id_salt("pt_board").auto_shrink([false, false]).show(ui, |ui| { ui.horizontal_top(|ui| { ui.spacing_mut().item_spacing.x = gap;
-            for col in 0..4u8 { ui.vertical(|ui| { ui.set_width(colw);
-                let ids: Vec<usize> = shown.iter().copied().filter(|k| self.doc.reports[*k].status == col).collect();
-                ui.horizontal(|ui| { ui.label(egui::RichText::new(STATUS[col as usize]).font(egui::FontId::new(14.0, theme::semibold())).color(if col >= 2 { theme::BONE2 } else { theme::BONE })); ui.label(egui::RichText::new(ids.len().to_string()).color(theme::BONE3)); });
-                ui.add_space(4.0);
-                let frame = egui::Frame::new().fill(theme::INK1).corner_radius(8.0).inner_margin(egui::Margin::same(8));
-                let (_, dropped) = ui.dnd_drop_zone::<u32, ()>(frame, |ui| { ui.set_min_size(vec2(colw - 16.0, (ui.available_height() - 16.0).max(240.0)));
-                    egui::ScrollArea::vertical().id_salt(("pt_col", col)).auto_shrink([false, false]).show(ui, |ui| {
-                        if ids.is_empty() { ui.label(egui::RichText::new("Drop a card here").small().color(theme::BONE3)); }
-                        for k in ids { let r = &self.doc.reports[k]; let (rid, on) = (r.id, self.sel == Some(r.id));
-                            let title = if r.title.is_empty() { "Untitled".to_string() } else { r.title.clone() };
-                            let meta = format!("{} · {}{}{}", KINDS[r.kind as usize % 4], SEVERITY[r.severity as usize % 4], if r.tester.is_empty() { String::new() } else { format!(" · @{}", r.tester) }, if r.shots.is_empty() { String::new() } else { format!(" · {} shot{}", r.shots.len(), if r.shots.len() == 1 { "" } else { "s" }) });
-                            let tags = r.tags.iter().map(|t| format!("#{t}")).collect::<Vec<_>>().join(" "); let sev = sev_col(r.severity); let glow = self.flash.filter(|(f, _)| *f == rid).map(|(_, t)| (1.0 - (now - t) / 1.2).clamp(0.0, 1.0) as f32).unwrap_or(0.0);
-                            let resp = ui.dnd_drag_source(egui::Id::new(("pt_card", rid)), rid, |ui| {
-                                egui::Frame::new().fill(if on { theme::CARD_SEL } else { theme::INK2 }).corner_radius(6.0).inner_margin(egui::Margin { left: 14, right: 10, top: 8, bottom: 8 }).show(ui, |ui| { ui.set_width(colw - 40.0);
-                                    let top = ui.min_rect().min; ui.painter().rect_filled(Rect::from_min_size(top + vec2(-8.0, 2.0), vec2(3.0, 34.0)), 1.5, sev);
-                                    ui.add(egui::Label::new(egui::RichText::new(&title).font(egui::FontId::new(14.0, theme::semibold())).color(if col >= 2 { theme::BONE3 } else { theme::BONE })).wrap());
-                                    ui.label(egui::RichText::new(meta).small().color(theme::BONE3));
-                                    if !tags.is_empty() { ui.label(egui::RichText::new(tags).small().color(theme::BONE2)); } }) }).response;
-                            if glow > 0.0 { ui.painter().rect_stroke(resp.rect, 6.0, egui::Stroke::new(1.5, theme::EMBER.gamma_multiply(glow)), egui::StrokeKind::Inside); ui.ctx().request_repaint(); }
-                            let resp = ui.interact(resp.rect, egui::Id::new(("pt_cardc", rid)), egui::Sense::click()); if resp.clicked() { pick = Some(rid); }
-                            ui.add_space(6.0); }
-                    }); });
-                if let Some(id) = dropped { moved = Some((*id, col)); }
-            }); }
-        }); });
-        if let Some((id, col)) = moved { if let Some(r) = self.doc.reports.iter_mut().find(|r| r.id == id) { r.status = col; } }
-        if let Some(id) = pick { self.sel = Some(id); }
-    }
     fn tex(&mut self, ctx: &egui::Context, id: u32) -> Option<egui::TextureHandle> { let s = self.shots.get_mut(&id)?; Some(s.tex.get_or_insert_with(|| ctx.load_texture(format!("pt_{id}"), egui::ColorImage::from_rgba_unmultiplied([s.w as usize, s.h as usize], &s.rgba), egui::TextureOptions::LINEAR)).clone()) }
 }
 fn quick_parse(line: &str, last: Option<&Report>) -> Report {
@@ -176,20 +161,19 @@ impl Tab for Playtest {
         let r = |id: u32, t: &str, kind: u8, sev: u8, st: u8, tester: &str, steps: &str| Report { id, title: t.into(), kind, severity: sev, status: st, build: "0.4.2".into(), tester: tester.into(), steps: steps.into(), date: "2026-11-12".into(), ..Report::default() };
         self.doc.reports = vec![r(1, "Choice timer keeps running in the menu", 0, 2, 0, "Rae", "1. Reach the storm choice\n2. Open the menu\n3. The timer runs out behind it"), r(2, "Mira's blink loops twice on chapter start", 0, 1, 1, "Rae", "Load chapter 3 from the gallery"),
             r(3, "Text box covers the bar sign", 1, 0, 0, "Dee", "Bar scene, evening"), r(4, "Want a skip-seen-text option", 2, 1, 0, "Dee", ""), r(5, "Footsteps too loud on carpet", 1, 1, 2, "Kit", "Bedroom, walk to the window")];
-        self.doc.next = 6; self.sel = Some(1); if crate::dev_env("KILN_SHOT_STEP").is_ok_and(|s| s == "board") { self.board = true; }
+        self.doc.next = 6; self.sel = Some(1);
     }
     fn title(&self) -> &'static str { "PLAYTEST" }
     fn ui(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
         let ctx = ui.ctx().clone();
-        if let Some(ps) = fd::take_many("pt_shots") { for p in ps { self.add_shot_file(&p); } }
+        if let Some(ps) = fd::take_many("pt_shots") { for p in ps { self.add_shot_file(&p); } self.into = 0; }
         let open = self.doc.reports.iter().filter(|r| r.status < 2).count(); let all = self.doc.reports.len();
         theme::top_bar(ui, "playtest", |ui| {
             let (o, c, a) = (format!("Open {open}"), format!("Closed {}", all - open), format!("All {all}"));
-            theme::segmented(ui, &mut self.board, &[(false, "List", "Reports in a list with the full form beside it"), (true, "Board", "Kanban: a column per status; drag cards between columns")]); ui.add_space(4.0);
-            if !self.board { theme::segmented(ui, &mut self.open_f, &[(0, o.as_str(), "New and confirmed reports"), (1, c.as_str(), "Fixed and won't-fix reports"), (2, a.as_str(), "Every report")]); }
+            { theme::segmented(ui, &mut self.open_f, &[(0, o.as_str(), "New and confirmed reports"), (1, c.as_str(), "Fixed and won't-fix reports"), (2, a.as_str(), "Every report")]); }
             ui.add_space(4.0); ui.add(egui::TextEdit::singleline(&mut self.filter).hint_text("Search reports").desired_width(170.0));
             egui::ComboBox::from_id_salt("pt_kind").width(96.0).selected_text(self.kind_f.map_or("Any kind", |k| KINDS[k as usize])).show_ui(ui, |ui| { ui.selectable_value(&mut self.kind_f, None, "Any kind"); for (i, k) in KINDS.iter().enumerate() { ui.selectable_value(&mut self.kind_f, Some(i as u8), *k); } });
-            if !self.board { egui::ComboBox::from_id_salt("pt_status").width(104.0).selected_text(self.status_f.map_or("Any status", |k| STATUS[k as usize])).show_ui(ui, |ui| { ui.selectable_value(&mut self.status_f, None, "Any status"); for (i, k) in STATUS.iter().enumerate() { ui.selectable_value(&mut self.status_f, Some(i as u8), *k); } }); }
+            { egui::ComboBox::from_id_salt("pt_status").width(104.0).selected_text(self.status_f.map_or("Any status", |k| STATUS[k as usize])).show_ui(ui, |ui| { ui.selectable_value(&mut self.status_f, None, "Any status"); for (i, k) in STATUS.iter().enumerate() { ui.selectable_value(&mut self.status_f, Some(i as u8), *k); } }); }
         }, |ui| {
             if theme::primary_button(ui, "plus", "New report", "A new report with the full form. For speed, type in \"Report a bug…\" (N) and press Enter").clicked() { self.todo.push("new"); }
             theme::more_menu(ui, "More", |ui| { if ui.button("Send open reports to Board").on_hover_text("Every report that is New or Confirmed and not sent yet becomes a card").clicked() { self.todo.push("sendall"); ui.close(); } });
@@ -203,10 +187,7 @@ impl Tab for Playtest {
         let pasted: Vec<(u32, u32, Vec<u8>)> = ctx.input(|i| i.events.iter().filter_map(|e| if let egui::Event::PasteImage(im) = e { Some((im.size[0] as u32, im.size[1] as u32, im.pixels.iter().flat_map(|c| c.to_srgba_unmultiplied()).collect())) } else { None }).collect());
         let nothing_focused = ctx.memory(|m| m.focused().is_none());
         for (w, h, px) in pasted { if quick_on || (nothing_focused && self.sel.is_none()) { self.quick_shots.push((w, h, px)); self.focus_quick = true; } else if nothing_focused { self.add_shot(w, h, px); } }
-        if self.board {
-            if self.sel.is_some_and(|id| self.doc.reports.iter().any(|r| r.id == id)) { egui::Panel::right("pt_detail").default_size(470.0).size_range(360.0..=760.0).frame(theme::card()).show(ui, |ui| { ui.horizontal(|ui| { ui.label(egui::RichText::new("Report").color(theme::BONE2)); ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { if theme::icon_btn(ui, "close", "Close the report").clicked() { self.sel = None; } }); }); if self.sel.is_some() { self.detail(ui); } }); }
-            egui::CentralPanel::default().frame(egui::Frame::new().fill(theme::INK0).inner_margin(egui::Margin::same(12))).show(ui, |ui| { ui.horizontal(|ui| { ui.set_max_width(520.0); self.quick_ui(ui, quick_id); }); ui.add_space(8.0); self.board_ui(ui); });
-        } else {
+        {
         egui::Panel::left("pt_list").default_size(340.0).size_range(260.0..=520.0).frame(theme::card()).show(ui, |ui| theme::fixed_panel(ui, |ui| {
                 self.quick_ui(ui, quick_id);
                 ui.add_space(4.0);
@@ -228,11 +209,11 @@ impl Tab for Playtest {
         if self.doc != self.seen { self.rev += 1; self.seen = self.doc.clone(); }
     }
     fn help(&self) -> &'static str { "Report a bug… (top of the list, N or Ctrl+Shift+B): type and press Enter; !high #ui @tester v0.4.2 set severity, tags/kind, tester, build; paste a picture to attach it\nNew report (top right) opens the full form; Open / Closed / All switch the list like GitHub issues; fill in what happened, how to make it happen again, and how bad it is\nScreenshots: Add, drop pictures on the window, or paste with Ctrl+V\nSend to Board turns a report into a card; Send open reports sends every new or confirmed one\nExport writes all reports as Markdown or CSV" }
-    fn open_path_active(&mut self, p: &std::path::Path, _cx: &mut TabCtx) -> bool { if self.sel.is_some() && p.extension().and_then(|e| e.to_str()).is_some_and(|e| matches!(e.to_ascii_lowercase().as_str(), "png" | "jpg" | "jpeg" | "webp")) { let ok = self.add_shot_file(p); if ok { self.rev += 1; } ok } else { false } }
+    fn open_path_active(&mut self, p: &std::path::Path, _cx: &mut TabCtx) -> bool { if !p.extension().and_then(|e| e.to_str()).is_some_and(|e| crate::imgfmt::is_ext(e)) { return false; } if self.sel.is_none() { notify(Level::Info, "Open a bug report first, then drop the screenshot on it"); return true; } let ok = self.add_shot_file(p); if ok { self.rev += 1; } ok }
     fn save_entries(&self, _cx: &mut TabCtx) -> Vec<(String, Vec<u8>)> { if self.doc == Doc::default() { return vec![]; } let mut out = vec![("reports.json".to_string(), serde_json::to_vec(&self.doc).unwrap_or_default())]; for (id, s) in &self.shots { out.push((format!("shot/{id}.png"), s.png.to_vec())); } out }
     fn load_entries(&mut self, e: &HashMap<String, Vec<u8>>, _cx: &mut TabCtx) {
         let rev = self.rev + 1; *self = Playtest { rev, ..Playtest::fresh() }; self.doc = e.get("reports.json").and_then(|b| crate::project::parse(b)).unwrap_or_default();
-        for r in &self.doc.reports { for s in &r.shots { if let Some((w, h, px)) = e.get(&format!("shot/{s}.png")).and_then(|b| crate::project::decode_rgba(b)) { self.shots.insert(*s, Shot { png: Arc::new(e[&format!("shot/{s}.png")].clone()), rgba: Arc::new(px), w, h, tex: None }); } } }
+        for r in &self.doc.reports { for s in &r.all_pictures().collect::<Vec<_>>() { if let Some((w, h, px)) = e.get(&format!("shot/{s}.png")).and_then(|b| crate::project::decode_rgba(b)) { self.shots.insert(*s, Shot { png: Arc::new(e[&format!("shot/{s}.png")].clone()), rgba: Arc::new(px), w, h, tex: None }); } } }
         self.seen = self.doc.clone();
     }
     fn reset(&mut self, _cx: &mut TabCtx) -> bool { let rev = self.rev + 1; *self = Playtest { rev, ..Playtest::fresh() }; true }
@@ -250,6 +231,11 @@ mod tests {
         p.quick_shots.push((1, 1, vec![1, 2, 3, 255])); p.quick = "Second one #idea".into(); p.quick_add(); let r = &p.doc.reports[0];
         assert_eq!((r.kind, r.severity, r.tester.as_str(), r.build.as_str(), r.shots.len()), (2, 2, "Rae", "0.4.2", 1)); assert!(p.sel.is_none() && p.quick.is_empty() && p.quick_shots.is_empty());
         p.quick = "   ".into(); assert!(p.quick_add().is_none()); assert_eq!(quick_parse("!b crash", None).severity, 3);
+    }
+    #[test] fn pictures_go_with_their_section_and_fields_export() {
+        let mut p = Playtest::fresh(); p.run("new"); p.sel = Some(p.doc.reports[0].id); p.into = 2; p.add_shot(1, 1, vec![1, 1, 1, 255]); p.into = 0; p.add_shot(1, 1, vec![2, 2, 2, 255]);
+        { let r = p.cur().unwrap(); r.expected = "Door opens".into(); r.system = this_computer(); assert_eq!((r.expected_shots.len(), r.shots.len(), r.all_pictures().count()), (1, 1, 2)); }
+        assert!(p.markdown().contains("Expected:\n\nDoor opens") && p.markdown().contains("System:\n\nOS: ")); assert!(p.csv().lines().next().unwrap().ends_with("Expected,System")); p.run("delete"); assert!(p.shots.is_empty());
     }
     #[test] fn reports_filter_export_and_reach_the_board() {
         let mut p = Playtest::fresh(); p.run("new"); p.run("new"); let a = p.doc.reports[0].id; p.sel = Some(a);

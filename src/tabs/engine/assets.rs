@@ -425,18 +425,12 @@ impl Engine {
         }
     }
 
-    pub(super) fn take_dropped_files(&mut self, ui: &egui::Ui, acts: &mut Vec<Act>) {
-        let dropped: Vec<PathBuf> = ui.ctx().input(|input| input.raw.dropped_files.iter().map(|file| file.path().to_path_buf()).collect());
-        if dropped.is_empty() || !ui.rect_contains_pointer(ui.max_rect()) {
-            return;
-        }
-        let Some(project) = self.project() else { return };
-        let made: Vec<PathBuf> = copy_into_project(&dropped, &if self.xf.x.lib_dir.is_empty() { project.join("assets") } else { project.join(&self.xf.x.lib_dir) });
-        if !made.is_empty() {
-            notify(Level::Success, format!("Added {} file(s) to {}", made.len(), if self.xf.x.lib_dir.is_empty() { "assets/".to_string() } else { format!("{}/", self.xf.x.lib_dir) }));
-            acts.push(Act::Reimport);
-            acts.push(Act::RefreshFiles);
-        }
+    pub(crate) fn import_dropped(&mut self, file: &Path) -> bool {
+        let Some(project) = self.project() else { return false };
+        let folder = self.xf.x.lib_dir.clone();
+        if copy_into_project(&[file.to_path_buf()], &if folder.is_empty() { project.join("assets") } else { project.join(&folder) }).is_empty() { return false; }
+        notify(Level::Success, format!("Added to {}", if folder.is_empty() { "assets/".to_string() } else { format!("{folder}/") }));
+        self.run(Act::Reimport); self.run(Act::RefreshFiles); true
     }
 }
 

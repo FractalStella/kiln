@@ -13,7 +13,7 @@ enum Drag { None, Move { from: P, orig: Vec<Obj> }, Resize { h: usize, orig: Obj
 pub struct Present {
     deck: Deck, seen: Deck, media: Media, rev: u64, cur: usize, sel: Vec<u64>, edit: Option<u64>, drag: Drag, guides: Vec<Guide>, marquee: Option<B>,
     undo: Vec<Deck>, redo: Vec<Deck>, clip: Vec<Obj>, tool: Option<Kind>, tex: HashMap<String, egui::TextureHandle>, todo: Vec<&'static str>,
-    play: bool, step: u32, t0: f64, prev: Option<usize>, notes: bool,
+    play: bool, step: u32, t0: f64, prev: Option<usize>, notes: bool, presenter: bool, remote: (bool, bool, bool), started: f64,
 }
 pub fn new() -> Box<dyn Tab> { Box::new(Present::fresh()) }
 impl Present {
@@ -113,16 +113,17 @@ fn paint_slide(p: &egui::Painter, ctx: &egui::Context, deck: &Deck, i: usize, v:
 }
 
 impl Present {
-    fn fresh() -> Present { Present { deck: Deck::default(), seen: Deck::default(), media: Media::new(), rev: 0, cur: 0, sel: vec![], edit: None, drag: Drag::None, guides: vec![], marquee: None, undo: vec![], redo: vec![], clip: vec![], tool: None, tex: HashMap::new(), todo: vec![], play: false, step: 0, t0: 0.0, prev: None, notes: true } }
+    fn fresh() -> Present { Present { deck: Deck::default(), seen: Deck::default(), media: Media::new(), rev: 0, cur: 0, sel: vec![], edit: None, drag: Drag::None, guides: vec![], marquee: None, undo: vec![], redo: vec![], clip: vec![], tool: None, tex: HashMap::new(), todo: vec![], play: false, step: 0, t0: 0.0, prev: None, notes: true, presenter: true, remote: (false, false, false), started: 0.0 } }
     fn slide(&mut self) -> &mut Slide { self.cur = self.cur.min(self.deck.slides.len().saturating_sub(1)); &mut self.deck.slides[self.cur] }
     fn objs(&self) -> &[Obj] { self.deck.slides.get(self.cur).map_or(&[], |s| &s.objs) }
     fn one(&self) -> Option<&Obj> { if self.sel.len() == 1 { self.objs().iter().find(|o| o.id == self.sel[0]) } else { None } }
     fn each_sel(&mut self, f: impl Fn(&mut Obj)) { let sel = self.sel.clone(); for o in self.slide().objs.iter_mut().filter(|o| sel.contains(&o.id)) { f(o); } }
     fn textures(&mut self, ctx: &egui::Context) {
-        for k in self.deck.uses_media() { if self.tex.contains_key(&k) { continue; } if let Some(b) = self.media.get(&k) && let Ok(img) = image::load_from_memory(b) { let img = img.to_rgba8(); let (w, h) = img.dimensions();
+        for k in self.deck.uses_media() { if self.tex.contains_key(&k) { continue; } if let Some(b) = self.media.get(&k) && let Ok(img) = crate::imgfmt::load(b) { let img = img.to_rgba8(); let (w, h) = img.dimensions();
             self.tex.insert(k.clone(), ctx.load_texture(format!("present-{k}"), egui::ColorImage::from_rgba_unmultiplied([w as usize, h as usize], &img), egui::TextureOptions::LINEAR)); } }
     }
     fn add_image(&mut self, bytes: Vec<u8>, ext: &str, at: Option<P>) {
+        let bytes = crate::imgfmt::web_bytes(bytes); let ext = if bytes.starts_with(b"\x89PNG") { "png" } else { ext };
         let Ok((w, h)) = image::ImageReader::new(std::io::Cursor::new(&bytes)).with_guessed_format().map_err(|_| ()).and_then(|r| r.into_dimensions().map_err(|_| ())) else { notify(Level::Warn, "That picture could not be read".to_string()); return };
         let key = key_for(&bytes, ext); self.media.insert(key.clone(), bytes);
         let k = (1200.0 / w as f32).min(700.0 / h as f32).min(1.0); let (ow, oh) = (w as f32 * k, h as f32 * k); let c = at.unwrap_or([SW / 2.0, SH / 2.0]);
@@ -144,14 +145,14 @@ impl Present {
     fn run(&mut self, what: &str, ctx: &egui::Context) {
         let name = "slides";
         match what {
-            "play" => { self.play = true; self.step = 0; self.prev = None; self.t0 = ctx.input(|i| i.time); self.edit = None; ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(true)); }
+            "play" | "playhere" => { if what == "play" { self.cur = 0; } self.play = true; self.step = 0; self.prev = None; self.remote = (false, false, false); self.t0 = ctx.input(|i| i.time); self.started = self.t0; self.edit = None; ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(true)); }
             "stop" => { self.play = false; ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(false)); }
             "pdf" => { let b = export::pdf(&self.deck, &self.media, 1920); fd::save_bytes(move || rfd::FileDialog::new().set_title("Export PDF").add_filter("PDF", &["pdf"]).set_file_name(format!("{name}.pdf")), b); }
             "pptx" => { let b = export::pptx(&self.deck, &self.media); fd::save_bytes(move || rfd::FileDialog::new().set_title("Export PowerPoint").add_filter("PowerPoint", &["pptx"]).set_file_name(format!("{name}.pptx")), b); }
             "html" => { let b = export::html(&self.deck, &self.media).into_bytes(); fd::save_bytes(move || rfd::FileDialog::new().set_title("Export a web page").add_filter("Web page", &["html"]).set_file_name(format!("{name}.html")), b); }
             "png" => fd::pick_folder("present_png", || rfd::FileDialog::new().set_title("Folder for the slide pictures")),
-            "image" => fd::pick("present_img", || rfd::FileDialog::new().set_title("Insert a picture").add_filter("Pictures", &["png", "jpg", "jpeg", "webp"])),
-            "bgimage" => fd::pick("present_bg", || rfd::FileDialog::new().set_title("Background picture for every slide").add_filter("Pictures", &["png", "jpg", "jpeg", "webp"])),
+            "image" => fd::pick("present_img", || rfd::FileDialog::new().set_title("Insert a picture").add_filter("Pictures", &crate::imgfmt::EXTS)),
+            "bgimage" => fd::pick("present_bg", || rfd::FileDialog::new().set_title("Background picture for every slide").add_filter("Pictures", &crate::imgfmt::EXTS)),
             "undo" => if let Some(d) = self.undo.pop() { self.redo.push(std::mem::replace(&mut self.deck, d.clone())); self.seen = d; self.sel.clear(); self.edit = None; },
             "redo" => if let Some(d) = self.redo.pop() { self.undo.push(std::mem::replace(&mut self.deck, d.clone())); self.seen = d; self.sel.clear(); self.edit = None; },
             "new" => { let s = self.deck.slide_from_layout(1); self.cur = (self.cur + 1).min(self.deck.slides.len()); self.deck.slides.insert(self.cur, s); self.sel.clear(); }
@@ -183,7 +184,7 @@ impl Present {
             let r = ui.add(egui::Button::new("Background").fill(c32(bg.rgba(th)).gamma_multiply(0.5))).on_hover_text("This slide's background colour");
             egui::Popup::menu(&r).show(|ui| { if let Some(c) = Self::col_menu(ui, th, bg, false) { self.slide().bg = Some(c); } if ui.button("Use the deck's background").clicked() { self.slide().bg = None; } });
             let tr = self.deck.slides[self.cur].trans;
-            ui.menu_button(format!("Transition: {} ▾", TRANSITIONS[tr as usize % 3]), |ui| { for (i, n) in TRANSITIONS.iter().enumerate() { if ui.selectable_label(tr as usize == i, *n).clicked() { self.slide().trans = i as u8; ui.close(); } } }).response.on_hover_text("How this slide comes in when you play");
+            ui.menu_button(format!("Transition: {} ▾", TRANSITIONS[(tr as usize).min(TRANSITIONS.len() - 1)]), |ui| { for (i, n) in TRANSITIONS.iter().enumerate() { if ui.selectable_label(tr as usize == i, *n).clicked() { self.slide().trans = i as u8; ui.close(); } } }).response.on_hover_text("How this slide comes in when you play");
             ui.separator();
             ui.label(egui::RichText::new("Deck").color(theme::BONE3));
             ui.menu_button(format!("Theme: {} ▾", th.name), |ui| { for (i, t) in THEMES.iter().enumerate() { ui.horizontal(|ui| { for c in t.c { let (r, _) = ui.allocate_exact_size(vec2(12.0, 18.0), egui::Sense::hover()); ui.painter().rect_filled(r, 2.0, Color32::from_rgb(c[0], c[1], c[2])); } if ui.selectable_label(self.deck.theme as usize == i, t.name).clicked() { self.deck.theme = i as u8; ui.close(); } }); } });
@@ -226,17 +227,19 @@ impl Present {
     }
 
     fn canvas(&mut self, ui: &mut egui::Ui) {
-        let ctx = ui.ctx().clone(); let full = ui.max_rect(); theme::heat_lines(ui, full, 0.35);
+        let ctx = ui.ctx().clone(); let full = ui.max_rect();
         let r = fit(full.shrink(28.0)); let th = theme(self.deck.theme); let k = r.width() / SW;
         let resp = ui.interact(full, egui::Id::unique("present_canvas"), egui::Sense::click_and_drag());
+        if (resp.clicked() || resp.drag_started()) && let Some(f) = ctx.memory(|m| m.focused()) { ctx.memory_mut(|m| m.surrender_focus(f)); }
         let to_slide = |q: Pos2| -> P { [(q.x - r.left()) / k, (q.y - r.top()) / k] };
         let sp = |q: P| pos2(r.left() + q[0] * k, r.top() + q[1] * k);
         let p = ui.painter().clone();
         p.rect_filled(r.translate(vec2(0.0, 6.0)).expand(2.0), 4.0, Color32::from_black_alpha(90));
+        crate::wallpaper::exclude(r);
         let v = View { r, th, tex: &self.tex, hide: self.edit, hints: true, build: None, alpha: 1.0 }; paint_slide(&p, &ctx, &self.deck, self.cur, &v);
         let drops: Vec<std::path::PathBuf> = ctx.input(|i| i.raw.dropped_files.iter().map(|f| f.path().to_path_buf()).collect());
         let at = ctx.input(|i| i.pointer.hover_pos()).filter(|q| r.contains(*q)).map(to_slide);
-        for d in drops { let ext = d.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase(); if matches!(ext.as_str(), "png" | "jpg" | "jpeg" | "webp" | "gif" | "bmp") && let Ok(b) = std::fs::read(&d) { self.add_image(b, &ext, at); } }
+        for d in drops { let ext = d.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase(); if crate::imgfmt::is_ext(&ext) && let Ok(b) = std::fs::read(&d) { self.add_image(b, &ext, at); } }
         let pointer = resp.interact_pointer_pos().or(ctx.input(|i| i.pointer.hover_pos())); let mods = ctx.input(|i| i.modifiers);
         let tol = 6.0 / k;
         let one = self.one().cloned();
@@ -252,7 +255,7 @@ impl Present {
                 else if let (Some(o), Some(kb)) = (&one, knob) && kb.distance(q) < 10.0 { self.drag = Drag::Rotate { orig: o.clone() }; }
                 else if let (Some(o), Some(h)) = (&one, handles.iter().find(|h| h.1.distance(q) < 8.0)) { self.drag = Drag::Resize { h: h.0, orig: o.clone() }; }
                 else if let (Some(o), Some(e)) = (&one, ends.and_then(|e| e.iter().position(|x| x.distance(q) < 9.0))) { self.drag = Drag::End { which: e as u8, orig: o.clone() }; }
-                else if let Some(i) = hit_top(self.objs(), s, tol) { let id = self.objs()[i].id;
+                else if r.contains(q) && let Some(i) = hit_top(self.objs(), s, tol) { let id = self.objs()[i].id;
                     if mods.shift { if self.sel.contains(&id) { let g = with_groups(self.objs(), &[id]); self.sel.retain(|x| !g.contains(x)); } else { let g = with_groups(self.objs(), &[id]); self.sel.extend(g); } }
                     else if !self.sel.contains(&id) { self.sel = with_groups(self.objs(), &[id]); }
                     let sel = self.sel.clone(); self.drag = Drag::Move { from: s, orig: self.objs().iter().filter(|o| sel.contains(&o.id)).cloned().collect() }; }
@@ -314,7 +317,7 @@ impl Present {
                     let (row, resp) = ui.allocate_exact_size(vec2(ui.available_width(), tw * SH / SW + 10.0), egui::Sense::click_and_drag());
                     let tr = Rect::from_min_size(row.min + vec2(22.0, 4.0), vec2(tw, tw * SH / SW));
                     ui.painter().text(pos2(row.left() + 10.0, tr.top()), egui::Align2::CENTER_TOP, format!("{}", i + 1), egui::FontId::proportional(11.0), if i == self.cur { theme::EMBER_HI } else { theme::BONE3 });
-                    let v = View { r: tr, th, tex: &self.tex, hide: None, hints: false, build: None, alpha: 1.0 }; paint_slide(ui.painter(), &ctx, &self.deck, i, &v);
+                    if ui.is_rect_visible(row) { let v = View { r: tr, th, tex: &self.tex, hide: None, hints: false, build: None, alpha: 1.0 }; paint_slide(ui.painter(), &ctx, &self.deck, i, &v); }
                     ui.painter().rect_stroke(tr, 3.0, Stroke::new(if i == self.cur { 2.0 } else { 1.0 }, if i == self.cur { theme::EMBER } else { theme::LINE }), egui::StrokeKind::Outside);
                     if resp.clicked() { self.cur = i; self.sel.clear(); self.edit = None; }
                     if resp.dragged() && let Some(q) = ctx.pointer_interact_pos() { let h = tw * SH / SW + 10.0; let to = ((q.y - (row.top() - i as f32 * h)) / h).floor().clamp(0.0, (self.deck.slides.len() - 1) as f32) as usize; ui.painter().hline(row.x_range(), if to > i { row.bottom() + (to - i - 1) as f32 * h + h } else { row.top() - (i - to) as f32 * h }, Stroke::new(2.0, theme::EMBER)); if resp.drag_stopped() || ctx.input(|i| i.pointer.any_released()) { from_to = Some((i, to)); } }
@@ -328,6 +331,7 @@ impl Present {
     }
 
     fn keys(&mut self, ctx: &egui::Context) {
+        if self.edit.is_none() && !ctx.text_edit_focused() && ctx.input(|i| i.key_pressed(egui::Key::Escape)) { self.sel.clear(); self.tool = None; }
         if self.edit.is_some() || ctx.memory(|m| m.focused().is_some()) { return; }
         let evs = ctx.input(|i| i.events.clone());
         for e in evs { match e { egui::Event::Copy => self.copy_sel(), egui::Event::Cut => { self.copy_sel(); self.delete_sel(); } egui::Event::Paste(t) => { if !self.clip.is_empty() { self.paste(); } else if !t.trim().is_empty() { let id = self.deck.fresh(); let mut o = Obj::text_box(id, [460.0, 440.0, 1000.0, 200.0], t.trim(), 40.0); o.ph = 0; self.slide().objs.push(o); self.sel = vec![id]; } } _ => {} } }
@@ -342,7 +346,7 @@ impl Present {
         if m.command && k(egui::Key::I) { let b = !self.one().is_some_and(|o| o.italic); self.each_sel(|q| q.italic = b); }
         if k(egui::Key::Escape) { self.sel.clear(); self.tool = None; }
         if k(egui::Key::Enter) && let Some(o) = self.one() && o.kind.holds_text() { self.edit = Some(o.id); }
-        if k(egui::Key::F5) { self.todo.push("play"); }
+        if k(egui::Key::F5) { self.todo.push(if m.shift { "playhere" } else { "play" }); }
         if !m.command { if k(egui::Key::T) { self.tool = Some(Kind::Text); } if k(egui::Key::R) { self.tool = Some(Kind::Rect); } if k(egui::Key::O) { self.tool = Some(Kind::Ellipse); } if k(egui::Key::L) { self.tool = Some(Kind::Line); } }
         let step = if m.shift { 10.0 } else { 1.0 }; let mut d = [0.0f32, 0.0];
         if k(egui::Key::ArrowLeft) { d[0] -= step; } if k(egui::Key::ArrowRight) { d[0] += step; } if k(egui::Key::ArrowUp) { d[1] -= step; } if k(egui::Key::ArrowDown) { d[1] += step; }
@@ -353,20 +357,65 @@ impl Present {
         let now = ctx.input(|i| i.time); let t = (now - self.t0) as f32;
         let steps = |d: &Deck, i: usize| d.slides.get(i).map_or(0, |s| s.objs.iter().filter(|o| o.build > 0).map(|o| o.step).max().unwrap_or(0));
         let (fwd, back, esc) = ctx.input(|i| (i.key_pressed(egui::Key::ArrowRight) || i.key_pressed(egui::Key::Space) || i.key_pressed(egui::Key::PageDown) || i.key_pressed(egui::Key::Enter) || i.pointer.primary_clicked(), i.key_pressed(egui::Key::ArrowLeft) || i.key_pressed(egui::Key::PageUp), i.key_pressed(egui::Key::Escape)));
+        let (more_fwd, more_back, more_esc) = std::mem::take(&mut self.remote);
+        let (fwd, back, esc) = (fwd || more_fwd, back || more_back, esc || more_esc);
         if esc { self.todo.push("stop"); return; }
         if fwd { if self.step < steps(&self.deck, self.cur) { self.step += 1; self.t0 = now; } else if self.cur + 1 < self.deck.slides.len() { self.prev = Some(self.cur); self.cur += 1; self.step = 0; self.t0 = now; } else { self.todo.push("stop"); return; } }
         if back { if self.step > 0 { self.step -= 1; } else if self.cur > 0 { self.cur -= 1; self.step = steps(&self.deck, self.cur); self.prev = None; } self.t0 = now - 10.0; }
         let screen = ctx.content_rect(); let th = theme(self.deck.theme);
         egui::Area::new(egui::Id::unique("present_play")).order(egui::Order::Foreground).fixed_pos(screen.min).show(ctx, |ui| {
-            let (rr, _) = ui.allocate_exact_size(screen.size(), egui::Sense::click()); let p = ui.painter(); p.rect_filled(rr, 0.0, Color32::BLACK);
+            let (rr, _) = ui.allocate_exact_size(screen.size(), egui::Sense::click()); crate::wallpaper::exclude(rr); let p = ui.painter(); p.rect_filled(rr, 0.0, Color32::BLACK);
             let r = fit(rr); let trans = self.deck.slides.get(self.cur).map_or(0, |s| s.trans); let u = (t / 0.5).clamp(0.0, 1.0); let e = 1.0 - (1.0 - u).powi(3);
-            if let Some(pv) = self.prev.filter(|_| u < 1.0 && trans > 0) { let off = if trans == 2 { vec2(-e * r.width(), 0.0) } else { vec2(0.0, 0.0) };
-                paint_slide(p, ctx, &self.deck, pv, &View { r: r.translate(off), th, tex: &self.tex, hide: None, hints: false, build: Some((u32::MAX, 10.0)), alpha: 1.0 }); }
-            let (off, alpha) = match trans { 1 if self.prev.is_some() => (vec2(0.0, 0.0), e), 2 if self.prev.is_some() => (vec2((1.0 - e) * r.width(), 0.0), 1.0), _ => (vec2(0.0, 0.0), 1.0) };
-            paint_slide(p, ctx, &self.deck, self.cur, &View { r: r.translate(off), th, tex: &self.tex, hide: None, hints: false, build: Some((self.step, t)), alpha });
+            let moving = self.prev.filter(|_| u < 1.0 && trans > 0);
+            if let Some(pv) = moving.filter(|_| trans != 6 || u < 0.5) { let off = if trans == 2 { vec2(-e * r.width(), 0.0) } else { vec2(0.0, 0.0) };
+                paint_slide(&p.with_clip_rect(r), ctx, &self.deck, pv, &View { r: r.translate(off), th, tex: &self.tex, hide: None, hints: false, build: Some((u32::MAX, 10.0)), alpha: if trans == 6 { 1.0 - u * 2.0 } else { 1.0 } }); }
+            let (mut area, mut clip, mut alpha) = (r, r, 1.0);
+            if moving.is_some() { match trans {
+                1 => alpha = e,
+                2 => area = r.translate(vec2((1.0 - e) * r.width(), 0.0)),
+                3 => clip = Rect::from_min_max(pos2(r.right() - e * r.width(), r.top()), r.max),
+                4 => { area = Rect::from_center_size(r.center(), r.size() * (0.8 + 0.2 * e)); alpha = e; }
+                5 => area = r.translate(vec2(0.0, (1.0 - e) * r.height())),
+                _ => alpha = (u * 2.0 - 1.0).max(0.0),
+            } }
+            if alpha > 0.0 { paint_slide(&p.with_clip_rect(clip), ctx, &self.deck, self.cur, &View { r: area, th, tex: &self.tex, hide: None, hints: false, build: Some((self.step, t)), alpha }); }
             p.text(rr.right_bottom() - vec2(16.0, 12.0), egui::Align2::RIGHT_BOTTOM, format!("{} / {}", self.cur + 1, self.deck.slides.len()), egui::FontId::proportional(12.0), Color32::from_white_alpha(70));
         });
         if t < 0.6 { ctx.request_repaint(); }
+        if self.presenter { self.presenter_window(ctx, now); }
+    }
+
+    fn presenter_window(&mut self, ctx: &egui::Context, now: f64) {
+        let b = egui::ViewportBuilder::default().with_title("Presenter view — Kiln").with_inner_size([960.0, 600.0]);
+        let id = egui::ViewportId::from_hash_of("kiln_presenter");
+        let mut keys = (false, false, false); let mut shut = false;
+        ctx.show_viewport_immediate(id, b, |ui, _| {
+            let vctx = ui.ctx().clone();
+            keys = vctx.input(|i| (i.key_pressed(egui::Key::ArrowRight) || i.key_pressed(egui::Key::Space) || i.key_pressed(egui::Key::PageDown), i.key_pressed(egui::Key::ArrowLeft) || i.key_pressed(egui::Key::PageUp), i.key_pressed(egui::Key::Escape)));
+            shut = vctx.input(|i| i.viewport().close_requested());
+            let th = theme(self.deck.theme);
+            egui::CentralPanel::default().frame(egui::Frame::new().fill(theme::INK0).inner_margin(egui::Margin::same(14))).show(ui, |ui| {
+                let secs = (now - self.started).max(0.0) as u64;
+                ui.horizontal(|ui| { ui.label(egui::RichText::new(format!("{:02}:{:02}", secs / 60, secs % 60)).font(egui::FontId::monospace(28.0)).color(theme::GOLD));
+                    ui.label(egui::RichText::new(format!("Slide {} of {}", self.cur + 1, self.deck.slides.len())).color(theme::BONE2));
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { if ui.button("Next ▶").clicked() { keys.0 = true; } if ui.button("◀ Back").clicked() { keys.1 = true; } if ui.button("End show").clicked() { keys.2 = true; } }); });
+                ui.add_space(8.0);
+                let w = ui.available_width(); let main = (w * 0.64 - 6.0).max(80.0); let side = (w - main - 12.0).max(60.0);
+                ui.horizontal_top(|ui| {
+                    let (a, _) = ui.allocate_exact_size(vec2(main, main * SH / SW), egui::Sense::hover());
+                    paint_slide(&ui.painter().with_clip_rect(a), &vctx, &self.deck, self.cur, &View { r: a, th, tex: &self.tex, hide: None, hints: false, build: Some((self.step, 10.0)), alpha: 1.0 });
+                    ui.add_space(12.0);
+                    ui.vertical(|ui| { ui.label(egui::RichText::new(if self.cur + 1 < self.deck.slides.len() { "Next" } else { "Last slide" }).color(theme::BONE3));
+                        let (n, _) = ui.allocate_exact_size(vec2(side, side * SH / SW), egui::Sense::hover());
+                        if self.cur + 1 < self.deck.slides.len() { paint_slide(&ui.painter().with_clip_rect(n), &vctx, &self.deck, self.cur + 1, &View { r: n, th, tex: &self.tex, hide: None, hints: false, build: Some((u32::MAX, 10.0)), alpha: 1.0 }); } });
+                });
+                ui.add_space(10.0);
+                egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| { let notes = self.deck.slides.get(self.cur).map_or("", |s| s.notes.as_str()); ui.label(egui::RichText::new(if notes.is_empty() { "No notes for this slide" } else { notes }).size(17.0).color(theme::BONE)); });
+            });
+            vctx.request_repaint_after(std::time::Duration::from_millis(500));
+        });
+        if shut { self.presenter = false; }
+        if keys != (false, false, false) { self.remote = keys; ctx.request_repaint(); }
     }
 }
 
@@ -375,6 +424,7 @@ impl Tab for Present {
         let ext = p.extension().and_then(|e| e.to_str()).map(|e| e.to_ascii_lowercase()).unwrap_or_default(); if !matches!(ext.as_str(), "md" | "markdown" | "txt") { return false; }
         let Ok(text) = std::fs::read_to_string(p) else { return false }; self.import_markdown(&text)
     }
+    fn takes_drop(&self, p: &std::path::Path) -> bool { p.extension().and_then(|e| e.to_str()).is_some_and(|e| crate::imgfmt::is_ext(e)) }
     fn id(&self) -> &'static str { "present" }
     fn title(&self) -> &'static str { "PRESENT" }
     fn ui(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
@@ -399,14 +449,14 @@ impl Tab for Present {
             if tb(ui, false, "▣  Picture…", "Or drop a picture file on the slide") { self.todo.push("image"); }
             ui.label(egui::RichText::new(format!("Slide {} of {}", self.cur + 1, self.deck.slides.len())).color(theme::BONE3));
         }, |ui| {
-            if theme::primary_button(ui, "play", "Play", "Present fullscreen (F5); click / → next, ← back, Esc ends").clicked() { rt.push("play"); }
+            if theme::primary_button(ui, "play", "Play", "Present from the first slide (F5; Shift+F5 from this one). Click or → next, ← back, Esc ends").clicked() { rt.push("play"); }
             let r = theme::quiet_button(ui, "Export", "PDF, PowerPoint, pictures or a web page");
             egui::Popup::menu(&r).show(|ui| { ui.set_min_width(240.0);
                 if ui.button("PDF (.pdf)").clicked() { rt.push("pdf"); ui.close(); }
                 if ui.button("PowerPoint (.pptx)").on_hover_text("Opens in PowerPoint, Keynote, Google Slides, LibreOffice").clicked() { rt.push("pptx"); ui.close(); }
                 if ui.button("Pictures, one PNG per slide…").clicked() { rt.push("png"); ui.close(); }
                 if ui.button("Web page (.html)").on_hover_text("One file that plays in any browser").clicked() { rt.push("html"); ui.close(); } });
-            theme::more_menu(ui, "More", |ui| { for (a, l) in [("dupslide", "Duplicate slide"), ("up", "Move slide up"), ("down", "Move slide down"), ("delslide", "Delete slide")] { if ui.button(l).clicked() { rt.push(a); ui.close(); } } ui.separator(); crate::forge_ui::toggle(ui, &mut notes, "Show presenter notes", ""); });
+            theme::more_menu(ui, "More", |ui| { if ui.button("Play from this slide").clicked() { rt.push("playhere"); ui.close(); } crate::forge_ui::toggle(ui, &mut self.presenter, "Presenter window while playing", "A second window with the notes, the next slide and a clock: drag it to your screen"); ui.separator(); for (a, l) in [("dupslide", "Duplicate slide"), ("up", "Move slide up"), ("down", "Move slide down"), ("delslide", "Delete slide")] { if ui.button(l).clicked() { rt.push(a); ui.close(); } } ui.separator(); crate::forge_ui::toggle(ui, &mut notes, "Show presenter notes", ""); });
         });
         self.todo.extend(rt); self.notes = notes;
         egui::Panel::top("present_format").frame(egui::Frame::new().fill(theme::INK0).inner_margin(egui::Margin { left: 10, right: 10, top: 4, bottom: 4 })).show(ui, |ui| egui::ScrollArea::horizontal().id_salt("present_fmt").show(ui, |ui| ui.horizontal(|ui| self.format_bar(ui))));

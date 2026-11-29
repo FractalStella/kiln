@@ -10,6 +10,8 @@ pub const LANGUAGES: [(u8, &str, &str); 3] = [
     (0, "GDScript", "The engine's native scripting language."),
 ];
 
+pub const SHARP: u8 = 3;
+
 pub const TEMPLATES: [(&str, &str); 5] = [
     ("Empty", "Just the class"),
     ("Every frame", "Runs when the node is ready and on every frame"),
@@ -148,6 +150,7 @@ pub fn script_entries(files: &[(PathBuf, usize, bool)]) -> Vec<ScriptEntry> {
             let extension: &str = path.extension().and_then(|e| e.to_str())?;
             match extension {
                 "kn" => Some(ScriptEntry { path: path.clone(), ember: true }),
+                "cs" if !path.components().any(|part| part.as_os_str() == ".godot") => Some(ScriptEntry { path: path.clone(), ember: false }),
                 "gd" if !path.with_extension("kn").exists() => Some(ScriptEntry { path: path.clone(), ember: false }),
                 _ => None,
             }
@@ -158,7 +161,7 @@ pub fn script_entries(files: &[(PathBuf, usize, bool)]) -> Vec<ScriptEntry> {
 }
 
 pub fn language_label(path: &Path) -> &'static str {
-    if path.extension().is_some_and(|extension| extension == "kn") { "Ember" } else { "GDScript" }
+    match path.extension().and_then(|extension| extension.to_str()) { Some("kn") => "Ember", Some("cs") => "C#", _ => "GDScript" }
 }
 
 pub(super) fn new_script_window(ctx: &egui::Context, dir: &Path, name: &mut String, attach: &Option<(String, String)>, kind: &mut u8, template: &mut u8, project: &Path, acts: &mut Vec<Act>) -> bool {
@@ -169,19 +172,26 @@ pub(super) fn new_script_window(ctx: &egui::Context, dir: &Path, name: &mut Stri
         theme::autofocus(&name_box);
         ui.add_space(theme::GAP);
         ui.label(RichText::new("Language").color(theme::BONE3).size(11.5));
-        let items: Vec<crate::forge_ui::Brick> = LANGUAGES.iter().map(|(_, label, blurb)| crate::forge_ui::Brick { title: label, tagline: "", icon: "text", glaze: theme::EMBER, tip_title: label, tip_body: blurb }).collect();
-        let current: Option<usize> = LANGUAGES.iter().position(|(value, _, _)| value == kind);
-        if let Some(i) = crate::forge_ui::bricks(ui, 190.0, &items, current) { *kind = LANGUAGES[i].0; }
-        if let Some(i) = current { ui.label(RichText::new(LANGUAGES[i].2).color(theme::BONE3).size(11.5)); }
+        let sharp_ready = crate::csharp::setup().is_some_and(|s| s.ready());
+        let mut languages: Vec<(u8, &str, &str)> = LANGUAGES.to_vec();
+        if sharp_ready { languages.push((SHARP, "C#", "Real C#, with completion and error checking as you type. Desktop only: C# games cannot be exported to the web.")); }
+        else if *kind == SHARP { *kind = LANGUAGES[0].0; }
+        let items: Vec<crate::forge_ui::Brick> = languages.iter().map(|(_, label, blurb)| crate::forge_ui::Brick { title: label, tagline: "", icon: "text", glaze: theme::EMBER, tip_title: label, tip_body: blurb }).collect();
+        let current: Option<usize> = languages.iter().position(|(value, _, _)| value == kind);
+        if let Some(i) = crate::forge_ui::bricks(ui, 190.0, &items, current) { *kind = languages[i].0; }
+        if *kind == SHARP && !matches!(*template, 0 | 1 | 3) { *template = 1; }
+        if let Some(i) = current { ui.label(RichText::new(languages[i].2).color(theme::BONE3).size(11.5)); }
         ui.add_space(6.0);
         ui.label(RichText::new("Start from").color(theme::BONE3).size(11.5));
         egui::ComboBox::from_id_salt("script_template").selected_text(TEMPLATES[(*template as usize).min(TEMPLATES.len() - 1)].0).show_ui(ui, |ui| {
             for (index, (label, blurb)) in TEMPLATES.iter().enumerate() {
+                if *kind == SHARP && !matches!(index, 0 | 1 | 3) { continue; }
                 ui.selectable_value(template, index as u8, *label).on_hover_text(*blurb);
             }
         });
         let stem: String = safe_stem(name);
-        let extension: &str = if *kind == 0 { "gd" } else { "kn" };
+        let extension: &str = if *kind == SHARP { "cs" } else if *kind == 0 { "gd" } else { "kn" };
+        let stem: String = if *kind == SHARP && !stem.is_empty() { crate::csharp::identifier(name) } else { stem };
         let relative: String = dir.strip_prefix(project).unwrap_or(dir).join(format!("{stem}.{extension}")).to_string_lossy().into_owned();
         let clash: bool = !stem.is_empty() && (dir.join(format!("{stem}.{extension}")).exists() || dir.join(format!("{stem}.gd")).exists());
         ui.add_space(4.0);
@@ -199,7 +209,8 @@ pub(super) fn new_script_window(ctx: &egui::Context, dir: &Path, name: &mut Stri
             ui.add_enabled_ui(!stem.is_empty() && !clash, |ui| {
                 if theme::primary_button(ui, "", "Create", "Create the file and open it (Enter)").clicked() || enter {
                     let base: String = attach.as_ref().map(|entry| entry.1.clone()).unwrap_or_else(|| "Node".into());
-                    match create_script(dir, name, *kind, *template, &base) {
+                    let made = if *kind == SHARP { super::csharp_ui::add_script(project, dir, name, *template, &base).map(|source| (source.clone(), source)) } else { create_script(dir, name, *kind, *template, &base) };
+                    match made {
                         Ok((source, runtime)) => {
                             if let Some((part, _)) = attach {
                                 acts.push(Act::Select(part.clone()));

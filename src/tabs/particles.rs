@@ -33,6 +33,15 @@ pub fn preset(name: &str) -> Vec<Emitter> {
 }
 const PRESETS: [&str; 8] = ["Fire", "Smoke", "Sparks", "Magic", "Hit", "Rain", "Snow", "Hearts"];
 
+const GUIDE: [(&str, &str); 5] = [
+    ("Look", "What one particle is. Pick a shape for it, or your own picture. Turn Glow on for light such as fire and magic, off for smoke or rain."),
+    ("Where they start", "The area new particles appear in. Point makes a fountain, Circle a puff, Line with a wide width makes rain or snow."),
+    ("How many", "Per second gives a steady stream. Burst throws a handful at once, good for hits and explosions. Life is how long each one lasts."),
+    ("Movement", "Speed and Direction set how they leave. Spread widens the fan (360° goes every way). Gravity pulls them: positive falls, negative rises."),
+    ("Over its life", "Set the size at birth and at death, then three colours: start, middle, end. Fading the last one to see-through makes them vanish softly."),
+];
+pub fn blank_emitter() -> Emitter { Emitter { name: "My particles".into(), shape: 0, area: [12.0, 12.0], rate: 12.0, burst: 0, life: [1.5, 1.5], speed: [70.0, 70.0], angle: 90.0, spread: 30.0, gravity: [0.0, 0.0], drag: 0.0, size: [10.0, 10.0], colors: [[255, 255, 255, 255], [255, 255, 255, 255], [255, 255, 255, 0]], spin: [0.0, 0.0], look: 0, additive: false, offset: [0.0, 0.0], on: true } }
+
 #[derive(Clone, Copy)] struct P { pos: Vec2, vel: Vec2, age: f32, life: f32, rot: f32, spin: f32, em: usize }
 #[derive(Clone)]
 pub struct Sim { ps: Vec<P>, acc: Vec<f32>, t: f32, seed: u32 }
@@ -99,10 +108,10 @@ pub fn godot_scene(fx: &Effect, name: &str) -> String {
     s + &subs + "\n" + &nodes
 }
 
-pub struct Particles { fx: Effect, seen: Effect, rev: u64, sim: Sim, cur: usize, playing: bool, speed: f32, zoom: f32, looks: Vec<Vec<u8>>, texs: HashMap<u8, egui::TextureHandle>, custom: Option<(u32, u32, Vec<u8>)>, custom_png: Vec<u8>, frames: u32, todo: Vec<&'static str>,  thumbs: Vec<egui::TextureHandle> }
+pub struct Particles { replaced: Option<Effect>, guide: Option<usize>, guide_shown: Option<usize>, fx: Effect, seen: Effect, rev: u64, sim: Sim, cur: usize, playing: bool, speed: f32, zoom: f32, looks: Vec<Vec<u8>>, texs: HashMap<u8, egui::TextureHandle>, custom: Option<(u32, u32, Vec<u8>)>, custom_png: Vec<u8>, frames: u32, todo: Vec<&'static str>,  thumbs: Vec<egui::TextureHandle> }
 pub fn new() -> Box<dyn Tab> { Box::new(Particles::fresh()) }
 impl Particles {
-    fn fresh() -> Particles { Particles { fx: Effect::default(), seen: Effect::default(), rev: 0, sim: Sim::new(), cur: 0, playing: true, speed: 1.0, zoom: 1.5, looks: (0..5).map(look_texture).collect(), texs: HashMap::new(), custom: None, custom_png: vec![], frames: 24, todo: vec![], thumbs: vec![] } }
+    fn fresh() -> Particles { Particles { replaced: None, guide: None, guide_shown: None, fx: Effect::default(), seen: Effect::default(), rev: 0, sim: Sim::new(), cur: 0, playing: true, speed: 1.0, zoom: 1.5, looks: (0..5).map(look_texture).collect(), texs: HashMap::new(), custom: None, custom_png: vec![], frames: 24, todo: vec![], thumbs: vec![] } }
     fn tex(&mut self, ctx: &egui::Context, look: u8) -> egui::TextureId {
         if look == 5 { if let Some((w, h, px)) = &self.custom { let (w, h, px) = (*w, *h, px.clone()); return self.texs.entry(5).or_insert_with(|| ctx.load_texture("fx_custom", egui::ColorImage::from_rgba_unmultiplied([w as usize, h as usize], &px), egui::TextureOptions::LINEAR)).id(); } }
         let l = look.min(4); let px = self.looks[l as usize].clone(); self.texs.entry(l).or_insert_with(|| ctx.load_texture(format!("fx_{l}"), egui::ColorImage::from_rgba_unmultiplied([TEX, TEX], &px), egui::TextureOptions::LINEAR)).id()
@@ -120,6 +129,7 @@ impl Particles {
     }
     fn file_name(&self) -> String { let n: String = self.fx.name.chars().filter(|c| c.is_alphanumeric() || *c == '_').collect(); if n.is_empty() { "effect".into() } else { n.to_lowercase() } }
     fn run(&mut self, what: &str) {
+        if what == "scratch" { self.replaced = Some(self.fx.clone()); self.fx.emitters = vec![blank_emitter()]; self.fx.name = "My effect".into(); self.cur = 0; self.sim = Sim::new(); self.playing = true; self.guide = Some(0); self.guide_shown = None; return; }
         match what {
             "godot" => { let (scene, name) = (godot_scene(&self.fx, &self.file_name()), self.file_name()); let pngs: Vec<(String, Vec<u8>)> = self.fx.emitters.iter().enumerate().filter(|(_, e)| e.on).map(|(i, e)| (format!("{name}_{i}.png"), if e.look == 5 && !self.custom_png.is_empty() { self.custom_png.clone() } else { crate::project::png(TEX as u32, TEX as u32, &self.looks[(e.look as usize).min(4)], image::ExtendedColorType::Rgba8).unwrap_or_default() })).collect();
                 fd::save_into(|| rfd::FileDialog::new().set_title("Folder in your Godot project for the effect"), move |dir| { let scene: String = scene.replace(&format!("res://{name}_"), &format!("{}{name}_", fd::res_prefix(dir))); std::fs::write(dir.join(format!("{name}.tscn")), &scene).map_err(|e| e.to_string())?; for (n, b) in &pngs { std::fs::write(dir.join(n), b).map_err(|e| e.to_string())?; } Ok(format!("Saved {name}.tscn and its textures. If the folder is not the Godot project root, fix the res:// paths in the scene")) }); }
@@ -127,7 +137,7 @@ impl Particles {
                 for (k, f) in frames.iter().enumerate() { let (cx, cy) = ((k % cols) * 256, (k / cols) * 256); for y in 0..256 { let a = ((cy + y) * w + cx) * 4; sheet[a..a + 1024].copy_from_slice(&f[y * 1024..(y + 1) * 1024]); } }
                 match crate::project::png(w as u32, h as u32, &sheet, image::ExtendedColorType::Rgba8) { Ok(b) => { let name = format!("{}_sheet_{cols}x{rows}.png", self.file_name()); fd::save_bytes(move || rfd::FileDialog::new().set_title("Save the sprite sheet").add_filter("PNG", &["png"]).set_file_name(name), b); } Err(e) => notify(Level::Error, e.to_string()) } }
             "gif" => { let frames = self.render_loop(256); let clip = animenc::Clip::fixed_fps(256, 256, frames, self.frames as f32 / self.fx.duration.max(0.1)); match animenc::gif_opts(&clip, false) { Ok(b) => { let name = format!("{}.gif", self.file_name()); fd::save_bytes(move || rfd::FileDialog::new().set_title("Save the GIF").add_filter("GIF", &["gif"]).set_file_name(name), b); } Err(e) => notify(Level::Error, e.to_string()) } }
-            "picture" => fd::pick("fx_pic", || rfd::FileDialog::new().set_title("A picture to use as the particle").add_filter("Pictures", &["png", "webp"])),
+            "picture" => fd::pick("fx_pic", || rfd::FileDialog::new().set_title("A picture to use as the particle").add_filter("Pictures", &crate::imgfmt::EXTS)),
             "add" => { self.fx.emitters.push(Emitter { name: format!("Emitter {}", self.fx.emitters.len() + 1), ..Emitter::default() }); self.cur = self.fx.emitters.len() - 1; }
             "dup" => { if let Some(e) = self.fx.emitters.get(self.cur).cloned() { self.fx.emitters.insert(self.cur + 1, Emitter { name: format!("{} copy", e.name), ..e }); self.cur += 1; } }
             "del" => { if self.fx.emitters.len() > 1 { self.fx.emitters.remove(self.cur); self.cur = self.cur.saturating_sub(1); } }
@@ -192,6 +202,9 @@ impl Tab for Particles {
             if let Some((i, up)) = mv { let j = if up { i + 1 } else { i - 1 }; self.fx.emitters.swap(i, j); self.cur = j; }
             ui.horizontal(|ui| { if theme::quiet_button(ui, "Duplicate", "A copy of the selected emitter").clicked() { self.todo.push("dup"); } ui.add_enabled_ui(n > 1, |ui| { if theme::quiet_button(ui, "Delete", "Remove the selected emitter").clicked() { self.todo.push("del"); } }); });
             ui.add_space(6.0); ui.separator();
+            if ui.add_sized([ui.available_width(), 30.0], egui::Button::new(egui::RichText::new("Make one from scratch").strong())).on_hover_text("Start with plain white dots and be walked through the five things that make an effect. The effect you had can be brought back").clicked() { self.todo.push("scratch"); }
+            if self.replaced.is_some() && theme::quiet_button(ui, "Bring back my last effect", "Put back what you had before starting over or picking a preset").clicked() && let Some(old) = self.replaced.take() { self.replaced = Some(std::mem::replace(&mut self.fx, old)); self.cur = 0; self.sim = Sim::new(); self.guide = None; }
+            ui.add_space(4.0);
             theme::section(ui, "Presets");
             ui.label(egui::RichText::new("Click to start from one. Right-click to add its layers").small().color(theme::BONE3)); ui.add_space(2.0);
             self.preset_thumbs(&ctx);
@@ -206,26 +219,28 @@ impl Tab for Particles {
                     if r.clicked() { pick = Some((i, false)); }
                     r.context_menu(|ui| { if ui.button(format!("Start from {name}")).clicked() { pick = Some((i, false)); ui.close(); } if ui.button("Add its layers to this effect").clicked() { pick = Some((i, true)); ui.close(); } });
                     if i % 2 == 1 { ui.end_row(); } } });
-                if let Some((i, add)) = pick { let n = PRESETS[i]; if add { self.fx.emitters.extend(preset(n)); self.cur = self.fx.emitters.len() - 1; } else { self.fx.emitters = preset(n); self.fx.name = n.to_string(); self.cur = 0; } self.sim = Sim::new(); }
+                if let Some((i, add)) = pick { let n = PRESETS[i]; if add { self.fx.emitters.extend(preset(n)); self.cur = self.fx.emitters.len() - 1; } else { self.replaced = Some(self.fx.clone()); self.fx.emitters = preset(n); self.fx.name = n.to_string(); self.cur = 0; } self.sim = Sim::new(); }
             });
         }));
         egui::Panel::right("fx_props").default_size((w * 0.23).clamp(270.0, 340.0)).size_range(250.0..=420.0).frame(theme::card()).show(ui, |ui| theme::fixed_panel(ui, |ui| { egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-            let Some(e) = self.fx.emitters.get_mut(self.cur) else { return }; let mut pick = false;
+            let Some(e) = self.fx.emitters.get_mut(self.cur) else { return }; let mut pick = false; let mut marks: Vec<Rect> = vec![];
             fn row(ui: &mut egui::Ui, l: &str, f: impl FnOnce(&mut egui::Ui)) { ui.horizontal(|ui| { ui.add_sized([86.0, 20.0], egui::Label::new(egui::RichText::new(l).color(theme::BONE2))); f(ui); }); }
             fn pair(ui: &mut egui::Ui, v: &mut [f32; 2], lo: f32, hi: f32, sp: f32, suf: &str) { ui.add(theme::drag_value(&mut v[0]).range(lo..=hi).speed(sp).suffix(suf)); ui.label("to"); ui.add(theme::drag_value(&mut v[1]).range(lo..=hi).speed(sp).suffix(suf)); }
             ui.add(egui::TextEdit::singleline(&mut e.name).desired_width(f32::INFINITY).font(egui::FontId::new(15.0, theme::semibold()))).on_hover_text("Emitter name");
-            theme::section(ui, "Look"); ui.horizontal_wrapped(|ui| { for (i, l) in LOOKS.iter().enumerate() { if i == 5 { if ui.selectable_label(e.look == 5, "Picture…").on_hover_text("Use your own PNG").clicked() { pick = true; } } else { ui.selectable_value(&mut e.look, i as u8, *l); } } });
+            marks.push(ui.scope(|ui| theme::section(ui, "Look")).response.rect); ui.horizontal_wrapped(|ui| { for (i, l) in LOOKS.iter().enumerate() { if i == 5 { if ui.selectable_label(e.look == 5, "Picture…").on_hover_text("Use your own PNG").clicked() { pick = true; } } else { ui.selectable_value(&mut e.look, i as u8, *l); } } });
             crate::forge_ui::toggle(ui, &mut e.additive, "Glow (additive blending)", "Overlapping particles brighten each other: fire, magic, sparks. Off for smoke, rain, snow");
-            theme::section(ui, "Where they start"); row(ui, "Shape", |ui| { egui::ComboBox::from_id_salt("fx_shape").width(110.0).selected_text(SHAPES[e.shape as usize % 5]).show_ui(ui, |ui| { for (i, s) in SHAPES.iter().enumerate() { ui.selectable_value(&mut e.shape, i as u8, *s); } }); });
+            marks.push(ui.scope(|ui| theme::section(ui, "Where they start")).response.rect); row(ui, "Shape", |ui| { egui::ComboBox::from_id_salt("fx_shape").width(110.0).selected_text(SHAPES[e.shape as usize % 5]).show_ui(ui, |ui| { for (i, s) in SHAPES.iter().enumerate() { ui.selectable_value(&mut e.shape, i as u8, *s); } }); });
             if e.shape == 1 || e.shape == 2 { row(ui, "Radius", |ui| { ui.add(theme::drag_value(&mut e.area[0]).range(0.0..=600.0)); }); } if e.shape == 3 { row(ui, "Half size", |ui| { ui.add(theme::drag_value(&mut e.area[0]).range(0.0..=600.0)); ui.label("x"); ui.add(theme::drag_value(&mut e.area[1]).range(0.0..=600.0)); }); } if e.shape == 4 { row(ui, "Width", |ui| { ui.add(theme::drag_value(&mut e.area[0]).range(0.0..=1200.0)); }); }
             row(ui, "Offset", |ui| { ui.add(theme::drag_value(&mut e.offset[0]).range(-600.0..=600.0)); ui.add(theme::drag_value(&mut e.offset[1]).range(-600.0..=600.0)); });
-            theme::section(ui, "How many"); row(ui, "Per second", |ui| { ui.add(theme::drag_value(&mut e.rate).range(0.0..=2000.0).speed(0.5)); }); row(ui, "Burst", |ui| { ui.add(theme::drag_value(&mut e.burst).range(0..=1000)).on_hover_text("This many at once, each time the loop starts"); }); row(ui, "Life", |ui| pair(ui, &mut e.life, 0.02, 30.0, 0.01, " s"));
-            theme::section(ui, "Movement"); row(ui, "Speed", |ui| pair(ui, &mut e.speed, 0.0, 3000.0, 1.0, "")); row(ui, "Direction", |ui| { ui.add(theme::drag_value(&mut e.angle).range(-360.0..=360.0).suffix("°")).on_hover_text("90 is straight up, 0 is right"); ui.label("spread"); ui.add(theme::drag_value(&mut e.spread).range(0.0..=360.0).suffix("°")); });
+            marks.push(ui.scope(|ui| theme::section(ui, "How many")).response.rect); row(ui, "Per second", |ui| { ui.add(theme::drag_value(&mut e.rate).range(0.0..=2000.0).speed(0.5)); }); row(ui, "Burst", |ui| { ui.add(theme::drag_value(&mut e.burst).range(0..=1000)).on_hover_text("This many at once, each time the loop starts"); }); row(ui, "Life", |ui| pair(ui, &mut e.life, 0.02, 30.0, 0.01, " s"));
+            marks.push(ui.scope(|ui| theme::section(ui, "Movement")).response.rect); row(ui, "Speed", |ui| pair(ui, &mut e.speed, 0.0, 3000.0, 1.0, "")); row(ui, "Direction", |ui| { ui.add(theme::drag_value(&mut e.angle).range(-360.0..=360.0).suffix("°")).on_hover_text("90 is straight up, 0 is right"); ui.label("spread"); ui.add(theme::drag_value(&mut e.spread).range(0.0..=360.0).suffix("°")); });
             row(ui, "Gravity", |ui| { ui.add(theme::drag_value(&mut e.gravity[0]).range(-3000.0..=3000.0)); ui.add(theme::drag_value(&mut e.gravity[1]).range(-3000.0..=3000.0)).on_hover_text("Positive pulls down"); }); row(ui, "Drag", |ui| { ui.add(theme::drag_value(&mut e.drag).range(0.0..=20.0).speed(0.02)); }); row(ui, "Spin", |ui| pair(ui, &mut e.spin, -1440.0, 1440.0, 1.0, "°/s"));
-            theme::section(ui, "Over its life"); row(ui, "Size", |ui| pair(ui, &mut e.size, 0.0, 600.0, 0.2, ""));
+            marks.push(ui.scope(|ui| theme::section(ui, "Over its life")).response.rect); row(ui, "Size", |ui| pair(ui, &mut e.size, 0.0, 600.0, 0.2, ""));
             row(ui, "Colour", |ui| { for c in e.colors.iter_mut() { ui.color_edit_button_srgba_unmultiplied(c); } });
             ui.label(egui::RichText::new("Start, middle and end of life; alpha fades it in and out").small().color(theme::BONE3));
             if pick { self.todo.push("picture"); }
+            if let Some(step) = self.guide && self.guide_shown != Some(step) { self.guide_shown = Some(step); if let Some(r) = marks.get(step) { ui.scroll_to_rect(*r, Some(egui::Align::TOP)); } }
+            if let Some(step) = self.guide && let Some(r) = marks.get(step) { ui.painter().rect_stroke(r.expand2(vec2(4.0, 2.0)), 4.0, egui::Stroke::new(2.0, theme::EMBER_HI), egui::StrokeKind::Outside); }
         }); }));
         egui::Panel::bottom("fx_transport").frame(theme::bar_card()).show(ui, |ui| { theme::bar_row(ui, "fx_transport", |ui| {
             if ui.add(egui::Button::new(if self.playing { "Pause" } else { "Play" }).min_size(egui::vec2(64.0, 26.0))).on_hover_text("Space").clicked() { self.playing = !self.playing; }
@@ -238,7 +253,7 @@ impl Tab for Particles {
             ui.label(egui::RichText::new(format!("{} particles", self.sim.ps.len())).color(theme::BONE3));
         }); });
         egui::CentralPanel::default().frame(egui::Frame::new().fill(match self.fx.bg { 1 => Color32::from_rgb(214, 208, 200), _ => Color32::from_rgb(16, 13, 12) })).show(ui, |ui| {
-            let (rect, resp) = ui.allocate_exact_size(ui.available_size(), egui::Sense::click_and_drag()); let p = ui.painter_at(rect);
+            let (rect, resp) = ui.allocate_exact_size(ui.available_size(), egui::Sense::click_and_drag()); crate::wallpaper::exclude(rect); let p = ui.painter_at(rect);
             if self.fx.bg == 2 { let s = 16.0; let mut y = rect.top(); let mut r = 0; while y < rect.bottom() { let mut x = rect.left() + if r % 2 == 0 { 0.0 } else { s }; while x < rect.right() { p.rect_filled(Rect::from_min_size(pos2(x, y), vec2(s, s)), 0.0, Color32::from_gray(60)); x += s * 2.0; } y += s; r += 1; } }
             if resp.hovered() { let sc = ctx.input(|i| i.smooth_scroll_delta.y); if sc != 0.0 { self.zoom = (self.zoom * (1.0 + sc * 0.002)).clamp(0.2, 5.0); } }
             let dt = ctx.input(|i| i.stable_dt).min(0.05); if self.playing { self.sim.step(&self.fx, dt * self.speed); ctx.request_repaint(); }
@@ -254,6 +269,17 @@ impl Tab for Particles {
                 m.add_triangle(base, base + 1, base + 2); m.add_triangle(base, base + 2, base + 3); }
             for (_, m) in meshes { p.add(m); }
             if ctx.memory(|m| m.focused().is_none()) && ctx.input(|i| i.key_pressed(egui::Key::Space)) { self.playing = !self.playing; }
+            if let Some(step) = self.guide {
+                let (title, text) = GUIDE[step.min(4)];
+                let card = Rect::from_min_size(rect.min + vec2(12.0, 12.0), vec2((rect.width() - 24.0).min(430.0), 150.0));
+                ui.scope_builder(egui::UiBuilder::new().max_rect(card), |ui| { theme::card().show(ui, |ui| {
+                    ui.set_width(card.width() - 24.0);
+                    ui.label(egui::RichText::new(format!("Step {} of 5 · {title}", step + 1)).strong().color(theme::EMBER_HI));
+                    ui.add(egui::Label::new(egui::RichText::new(text).color(theme::BONE2)).wrap());
+                    ui.label(egui::RichText::new("Change the settings outlined on the right and watch the preview").small().color(theme::BONE3));
+                    ui.horizontal(|ui| { if ui.add_enabled(step > 0, egui::Button::new("Back")).clicked() { self.guide = Some(step - 1); } if ui.button(if step == 4 { "Done" } else { "Next" }).clicked() { self.guide = (step < 4).then_some(step + 1); self.guide_shown = None; } if step < 4 && ui.button("Close guide").clicked() { self.guide = None; } });
+                }); });
+            }
         });
         for t in std::mem::take(&mut self.todo) { self.run(t); }
         if self.fx != self.seen { self.rev += 1; self.seen = self.fx.clone(); }
@@ -271,6 +297,7 @@ impl Tab for Particles {
 mod tests {
     use super::*;
     #[test] fn presets_simulate_render_and_export() {
+        { let fx = Effect { emitters: vec![blank_emitter()], ..Effect::default() }; let mut s = Sim::new(); for _ in 0..6 { s.step(&fx, 1.0 / 30.0); } assert!(!s.ps.is_empty(), "the from-scratch effect shows particles at once"); }
         for n in PRESETS { let fx = Effect { emitters: preset(n), ..Effect::default() }; let mut s = Sim::new(); for _ in 0..6 { s.step(&fx, 1.0 / 30.0); } assert!(!s.ps.is_empty(), "{n} made no particles"); }
         let fx = Effect { emitters: preset("Sparks"), ..Effect::default() }; let mut s = Sim::new(); s.step(&fx, 0.01); assert_eq!(s.ps.len(), 40); for _ in 0..30 { s.step(&fx, 0.05); } assert!(s.ps.len() < 40);
         let looks: Vec<Vec<u8>> = (0..5).map(look_texture).collect(); let fx = Effect::default(); let mut s = Sim::new(); for _ in 0..30 { s.step(&fx, 1.0 / 30.0); }

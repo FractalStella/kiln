@@ -160,6 +160,7 @@ impl Engine {
         }
         let prefix: String = file.text.chars().skip(target.start).take(target.cursor.saturating_sub(target.start)).collect();
         let items: Vec<eide::Item2> = engine_items(&reply["result"]["items"], &prefix);
+        if items.is_empty() { self.rust_completion(&target); return; }
         let exact: bool = items.len() == 1 && items[0].insert.trim_end_matches('(') == prefix;
         file.comp = if !items.is_empty() && (target.manual || target.dot || !prefix.is_empty()) && !(exact && !target.manual) { Some(Comp { items, sel: 0, start: target.start, at: target.cursor }) } else { None };
     }
@@ -294,6 +295,7 @@ impl Engine {
     }
 
     pub(super) fn go_to_definition(&mut self, file: &mut OpenFile, idx: usize, style: Style, tell_when_missing: bool) {
+        if file.kind == FKind::Cs { self.cs_definition(file, idx, tell_when_missing); return; }
         if self.request_engine_lookup(&file.path, file.kind, &file.text, idx, LookupPurpose::Definition) {
             return;
         }

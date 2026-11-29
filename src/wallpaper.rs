@@ -14,7 +14,7 @@ pub const SLOTS: [(&str, &str); 10] = [
     ("engine_story", "Engine story pages (Content package)"),
     ("loading", "Boot screen while a game loads"),
 ];
-pub const BUILTIN: [(&str, &str, &[u8]); 3] = [("forge_smith", "Ember by Fractal", include_bytes!("../assets/backgrounds/forge_smith.jpg")), ("ember_glow", "Ember glow", &[]), ("deep_slate", "Deep slate", &[])];
+pub const BUILTIN: [(&str, &str, &[u8]); 4] = [("forge_smith", "Ember by Fractal", include_bytes!("../assets/backgrounds/forge_smith.jpg")), ("ember_pauline", "Ember by MissPauline", include_bytes!("../assets/backgrounds/ember_pauline.jpg")), ("ember_glow", "Ember glow", &[]), ("deep_slate", "Deep slate", &[])];
 
 fn gradient_of(id: &str) -> Option<([u8; 3], [u8; 3])> { match id { "ember_glow" => Some(([150, 52, 22], [14, 6, 5])), "deep_slate" => Some(([58, 74, 96], [8, 10, 14])), _ => None } }
 thread_local! { static BUILTIN_CACHE: RefCell<HashMap<String, Option<TextureHandle>>> = RefCell::new(HashMap::new()); }
@@ -23,7 +23,7 @@ pub fn builtin_texture(ctx: &egui::Context, id: &str) -> Option<TextureHandle> {
     BUILTIN_CACHE.with(|cache| {
         let mut cache = cache.borrow_mut();
         if let Some(tex) = cache.get(id) { return tex.clone(); }
-        let tex: Option<TextureHandle> = if let Some((top, bottom)) = gradient_of(id) { let (w, h): (usize, usize) = (8, 256); let mut px: Vec<u8> = Vec::with_capacity(w * h * 4); for y in 0..h { let t: f32 = y as f32 / (h - 1) as f32; for _ in 0..w { for c in 0..3 { px.push((top[c] as f32 * (1.0 - t) + bottom[c] as f32 * t) as u8); } px.push(255); } } Some(ctx.load_texture(format!("builtin_{id}"), egui::ColorImage::from_rgba_unmultiplied([w, h], &px), TextureOptions::LINEAR)) } else { BUILTIN.iter().find(|b| b.0 == id).and_then(|b| image::load_from_memory(b.2).ok()).map(|img| { let rgba = fit_to_gpu(ctx, img).to_rgba8(); ctx.load_texture(format!("builtin_{id}"), egui::ColorImage::from_rgba_unmultiplied([rgba.width() as usize, rgba.height() as usize], rgba.as_raw()), TextureOptions::LINEAR) }) };
+        let tex: Option<TextureHandle> = if let Some((top, bottom)) = gradient_of(id) { let (w, h): (usize, usize) = (8, 256); let mut px: Vec<u8> = Vec::with_capacity(w * h * 4); for y in 0..h { let t: f32 = y as f32 / (h - 1) as f32; for _ in 0..w { for c in 0..3 { px.push((top[c] as f32 * (1.0 - t) + bottom[c] as f32 * t) as u8); } px.push(255); } } Some(ctx.load_texture(format!("builtin_{id}"), egui::ColorImage::from_rgba_unmultiplied([w, h], &px), TextureOptions::LINEAR)) } else { BUILTIN.iter().find(|b| b.0 == id).and_then(|b| crate::imgfmt::load(b.2).ok()).map(|img| { let rgba = fit_to_gpu(ctx, img).to_rgba8(); ctx.load_texture(format!("builtin_{id}"), egui::ColorImage::from_rgba_unmultiplied([rgba.width() as usize, rgba.height() as usize], rgba.as_raw()), TextureOptions::LINEAR) }) };
         cache.insert(id.to_string(), tex.clone()); tex
     })
 }
@@ -40,6 +40,14 @@ pub struct Config {
     pub zoom: f32,
     #[serde(default = "yes")]
     pub heat: bool,
+    #[serde(default = "first_pattern")]
+    pub pattern: String,
+    #[serde(default = "one")]
+    pub pattern_strength: f32,
+    #[serde(default = "yes")]
+    pub pattern_inside: bool,
+    #[serde(default)]
+    pub pattern_by: std::collections::BTreeMap<String, String>,
     #[serde(default)]
     pub hidden: Vec<String>,
     #[serde(default = "balanced")]
@@ -59,8 +67,9 @@ fn art_off() -> Vec<String> { vec!["art".into(), "3d".into(), "levels".into()] }
 fn faint() -> f32 { 0.12 }
 fn balanced() -> u8 { 1 }
 fn one() -> f32 { 1.0 }
+fn first_pattern() -> String { "contours".into() }
 fn yes() -> bool { true }
-impl Default for Config { fn default() -> Self { Config { on: true, opacity: 0.35, zoom: 1.0, heat: true, hidden: vec![], view_quality: 1, builtin: String::new(), builtin_opacity: 0.12, builtin_off: art_off(), builtin_views: false, builtin_by: Default::default() } } }
+impl Default for Config { fn default() -> Self { Config { on: true, opacity: 0.35, zoom: 1.0, heat: true, hidden: vec![], view_quality: 1, builtin: String::new(), builtin_opacity: 0.12, builtin_off: art_off(), builtin_views: false, builtin_by: Default::default(), pattern: first_pattern(), pattern_strength: 1.0, pattern_inside: true, pattern_by: Default::default() } } }
 
 static CFG: Mutex<Option<Config>> = Mutex::new(None);
 thread_local! { static CACHE: RefCell<HashMap<String, (Option<SystemTime>, Option<TextureHandle>)>> = RefCell::new(HashMap::new()); }
@@ -85,7 +94,7 @@ pub fn path_of(key: &str) -> Option<PathBuf> { dir().map(|d| d.join(format!("{ke
 pub fn has(key: &str) -> bool { path_of(key).is_some_and(|p| p.is_file()) }
 
 pub fn set(key: &str, src: &Path) -> Result<(), String> {
-    let img = image::open(src).map_err(|_| "That file is not a picture Kiln can read".to_string())?;
+    let img = crate::imgfmt::open(src).map_err(|_| "That file is not a picture Kiln can read".to_string())?;
     let img = if img.width() > 2560 { img.resize(2560, (2560.0 * img.height() as f32 / img.width() as f32) as u32, image::imageops::FilterType::Lanczos3) } else { img };
     let to = path_of(key).ok_or("No data folder")?;
     if let Some(d) = to.parent() { let _ = std::fs::create_dir_all(d); }
@@ -99,7 +108,7 @@ pub fn texture(ctx: &egui::Context, key: &str) -> Option<TextureHandle> {
     CACHE.with(|cache| {
         let mut cache = cache.borrow_mut();
         if let Some((seen, tex)) = cache.get(key) { if *seen == stamp { return tex.clone(); } }
-        let tex: Option<TextureHandle> = if stamp.is_some() { image::open(&path).ok().map(|img| { let rgba = fit_to_gpu(ctx, img).to_rgba8(); ctx.load_texture(format!("wallpaper_{key}"), egui::ColorImage::from_rgba_unmultiplied([rgba.width() as usize, rgba.height() as usize], rgba.as_raw()), TextureOptions::LINEAR) }) } else { None };
+        let tex: Option<TextureHandle> = if stamp.is_some() { crate::imgfmt::open(&path).ok().map(|img| { let rgba = fit_to_gpu(ctx, img).to_rgba8(); ctx.load_texture(format!("wallpaper_{key}"), egui::ColorImage::from_rgba_unmultiplied([rgba.width() as usize, rgba.height() as usize], rgba.as_raw()), TextureOptions::LINEAR) }) } else { None };
         cache.insert(key.to_string(), (stamp, tex.clone())); tex
     })
 }
@@ -129,7 +138,7 @@ pub fn apply_look(ctx: &egui::Context) {
 
 static HOLES: Mutex<Vec<Rect>> = Mutex::new(Vec::new());
 
-pub fn exclude(rect: Rect) { if let Ok(mut h) = HOLES.lock() { if h.len() < 8 { h.push(rect); } } }
+pub fn exclude(rect: Rect) { if let Ok(mut h) = HOLES.lock() { if h.len() < 16 { h.push(rect); } } }
 
 fn subtract(piece: Rect, hole: Rect) -> Vec<Rect> {
     let cut: Rect = piece.intersect(hole);
@@ -145,12 +154,26 @@ fn subtract(piece: Rect, hole: Rect) -> Vec<Rect> {
 /// The built-in background over the whole window, faded, except where something that must keep its true colours was drawn last frame (the scene view and the game).
 pub fn context() -> String { CONTEXT.lock().map(|c| c.clone()).unwrap_or_default() }
 
-pub fn draw_builtin_overlay(ctx: &egui::Context, group: &str, key: &str) {
-    let mut holes: Vec<Rect> = HOLES.lock().map(|mut h| std::mem::take(&mut *h)).unwrap_or_default();
+pub fn take_holes() -> Vec<Rect> { HOLES.lock().map(|mut h| std::mem::take(&mut *h)).unwrap_or_default() }
+
+pub fn pattern_for(cfg: &Config, module: &str) -> String { cfg.pattern_by.get(module).cloned().unwrap_or_else(|| cfg.pattern.clone()) }
+
+pub fn draw_pattern_overlay(ctx: &egui::Context, module: &str, area: Rect, holes: &[Rect]) {
+    let cfg = config();
+    if !cfg.heat || !crate::theme::heat_on() || !cfg.pattern_inside || module == "home" || area.width() < 40.0 || area.height() < 40.0 { return; }
+    let pattern = pattern_for(&cfg, module);
+    let mut pieces = vec![area];
+    for hole in holes { pieces = pieces.into_iter().flat_map(|p| subtract(p, *hole)).collect(); }
+    let painter = ctx.layer_painter(egui::LayerId::new(egui::Order::Middle, egui::Id::new("kiln_pattern_overlay")));
+    for piece in pieces { crate::backdrop::paint(&painter.with_clip_rect(piece), ctx, area, &pattern, 0.32 * cfg.pattern_strength.clamp(0.1, 2.5)); }
+}
+
+pub fn draw_builtin_overlay(ctx: &egui::Context, group: &str, module: &str, key: &str, seen_holes: &[Rect]) {
+    let mut holes: Vec<Rect> = seen_holes.to_vec();
     let cfg = config();
     if cfg.builtin_views { holes.clear(); }
     let pick: String = cfg.builtin_by.get(key).or_else(|| cfg.builtin_by.get(group)).cloned().unwrap_or_else(|| cfg.builtin.clone());
-    if cfg.builtin_off.iter().any(|g| g == group) || cfg.hidden.iter().any(|h| h == key) || !cfg.on || pick.is_empty() || pick == "none" { return; }
+    if cfg.builtin_off.iter().any(|g| g == group || g == module) || cfg.hidden.iter().any(|h| h == key) || !cfg.on || pick.is_empty() || pick == "none" { return; }
     let Some(tex) = builtin_texture(ctx, &pick) else { return };
     let full: Rect = ctx.content_rect();
     if full.width() < 40.0 || full.height() < 40.0 { return; }
@@ -171,4 +194,16 @@ pub fn draw_builtin_overlay(ctx: &egui::Context, group: &str, key: &str) {
 fn fit_to_gpu(ctx: &egui::Context, img: image::DynamicImage) -> image::DynamicImage {
     let max = ctx.input(|i| i.max_texture_side).min(u32::MAX as usize) as u32;
     if img.width() > max || img.height() > max { img.thumbnail(max, max) } else { img }
+}
+
+#[cfg(test)]
+mod builtin_tests {
+    use super::*;
+    #[test] fn every_builtin_picture_decodes_at_full_size() {
+        for (id, name, bytes) in BUILTIN {
+            if bytes.is_empty() { assert!(gradient_of(id).is_some(), "{name}"); continue; }
+            let picture = image::load_from_memory(bytes).unwrap_or_else(|e| panic!("{name}: {e}")); assert_eq!((picture.width(), picture.height()), (2560, 1440), "{name}");
+        }
+        assert!(BUILTIN.iter().any(|b| b.1 == "Ember by MissPauline"));
+    }
 }

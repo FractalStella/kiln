@@ -160,7 +160,7 @@ impl BuildTab {
         if !level && ui.add(egui::Button::new("Bone").shortcut_text("J")).on_hover_text("Drag in the view to draw a bone chain").clicked() { self.set_tool(Tool::Bone); ui.close(); }
         ui.separator();
         ui.menu_button("Reference image", |ui| { crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "An image behind your model to trace, never exported");
-            for (key, l) in [("ref_0", "Front…"), ("ref_1", "Side…"), ("ref_2", "Top…")] { if ui.button(l).clicked() { crate::tabs::fd::pick(key, || rfd::FileDialog::new().add_filter("Images", &["png", "jpg", "jpeg", "webp", "bmp"])); ui.close(); } } });
+            for (key, l) in [("ref_0", "Front…"), ("ref_1", "Side…"), ("ref_2", "Top…")] { if ui.button(l).clicked() { crate::tabs::fd::pick(key, || rfd::FileDialog::new().add_filter("Images", &crate::imgfmt::EXTS)); ui.close(); } } });
         crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Or drag one in from the Shapes shelf under the view");
     }
     fn add_prim(&mut self, scene: &mut BuildScene, cx: &mut TabCtx, key: &str) { let pl = self.place(self.view_center(), 0.0); self.set_tool(Tool::Select); let m = self.active_mat; if ops::add_primitive(scene, &mut self.sel, cx.shared, key, &pl, m).is_some() { self.commit(scene, "add shape"); } }
@@ -190,7 +190,10 @@ impl BuildTab {
         row(ui, meshes > 0, "Modifiers…", "", "Mirror, Subdivision Surface, Solidify, Bevel, Array, Decimate…: the Modifiers tab on the right", "Select a mesh", ObjOp::Modifiers);
         let with_mods = self.sel.objs.iter().any(|i| scene.obj(*i).is_some_and(|o| !o.mods.is_empty()));
         row(ui, with_mods, "Apply modifiers", "", "Bake the modifiers shown in the view into the mesh (Convert to mesh)", "The selection has no modifiers", ObjOp::ApplyMods);
-        row(ui, meshes > 0, "Origin to centre", "", "", "Select a mesh", ObjOp::Origin);
+        let picked = self.sel.sub_count() > 0; let mut anchor = None;
+        ui.add_enabled_ui(meshes > 0, |ui| ui.menu_button("Anchor point", |ui| { use ops::Anchor as A;
+            for (a, label, tip, on) in [(A::Bottom, "Bottom centre", "Stands on the floor: handy for props, doors and characters", true), (A::Centre, "Centre", "The middle of the shape", true), (A::Top, "Top centre", "For things that hang", true), (A::Corner, "Lowest corner", "Lines up cleanly on the grid", true), (A::Selection, "Selected points", "The middle of the points, edges or faces picked in edit mode: put a hinge on an edge", picked), (A::World, "World origin", "The middle of the scene", true)] {
+                if ui.add_enabled(on, egui::Button::new(label)).on_hover_text(tip).on_disabled_hover_text("Pick points, edges or faces first").clicked() { anchor = Some(ObjOp::Anchor(a)); ui.close(); } } }).response.on_hover_text("The point an object turns, scales and snaps around. The shape itself does not move"));
         ui.separator();
         row(ui, meshes > 1, "Merge shapes", "", "Fuses them into one shell, removing what ends up inside. The last clicked acts on the others, then gets hidden", "Select two or more meshes", ObjOp::Union);
         row(ui, meshes > 1, "Keep overlap", "", "Keeps only where they overlap. The last clicked acts on the others, then gets hidden", "Select two or more meshes", ObjOp::Intersect);
@@ -198,14 +201,14 @@ impl BuildTab {
             row(ui, meshes > 0, "Hollow", "Ctrl+Shift+H", "Turns a solid brush into a room with walls (thickness in the Clip options)", "Select a solid brush", ObjOp::Hollow); }
         ui.separator();
         row(ui, n > 0, "Hide", "H", "", one, ObjOp::Hide); row(ui, n > 0 || self.iso.is_some(), if self.iso.is_some() { "Exit isolate" } else { "Isolate" }, "/", "", one, ObjOp::Isolate);
-        out
+        anchor.or(out)
     }
     pub(super) fn obj_op(&mut self, scene: &mut BuildScene, op: ObjOp) {
         match op {
             ObjOp::Duplicate => self.run(scene, |s, sel| ops::duplicate(s, sel)), ObjOp::Delete => self.run(scene, |s, sel| ops::delete_selection(s, sel)), ObjOp::Rename => self.begin_rename(scene),
             ObjOp::Join => self.run(scene, |s, sel| ops::join(s, sel)), ObjOp::Parent => self.run(scene, |s, sel| ops::parent_to_active(s, sel)), ObjOp::Unparent => self.run(scene, |s, sel| ops::clear_parent(s, sel)), ObjOp::Children => ops::select_children(scene, &mut self.sel),
             ObjOp::Flat | ObjOp::Smooth => { let on = op == ObjOp::Smooth; for id in self.sel.objs.clone() { if let Some(o) = scene.obj_mut(id).filter(|o| o.is_mesh()) { o.smooth = on; o.rev = super::model::next_gen(); } } scene.touch(); self.commit(scene, if on { "shade smooth" } else { "shade flat" }); }
-            ObjOp::ApplyScale => { let s = self.sel.clone(); self.run(scene, |sc, _| ops::apply_scale(sc, &s)); } ObjOp::Origin => { let s = self.sel.clone(); self.run(scene, |sc, _| ops::origin_to_center(sc, &s)); }
+            ObjOp::ApplyScale => { let s = self.sel.clone(); self.run(scene, |sc, _| ops::apply_scale(sc, &s)); } ObjOp::Anchor(a) => { let s = self.sel.clone(); self.run(scene, |sc, _| ops::set_anchor(sc, &s, a)); }
             ObjOp::Union => self.run(scene, |s, sel| ops::boolean(s, sel, super::csg::BoolOp::Union)), ObjOp::Subtract => self.run(scene, |s, sel| ops::boolean(s, sel, super::csg::BoolOp::Subtract)), ObjOp::Hollow => self.hollow(scene), ObjOp::Intersect => self.run(scene, |s, sel| ops::boolean(s, sel, super::csg::BoolOp::Intersect)),
             ObjOp::Modifiers => { self.side = SideTab::Mods; self.hide_side = false; }
             ObjOp::ApplyMods => { for id in self.sel.objs.clone() { if let Some(o) = scene.obj_mut(id).filter(|o| !o.mods.is_empty()) { let _ = modifiers::apply(o, None); } } scene.touch(); self.sel.clear_sub(); self.sel.touch(); self.commit(scene, "apply modifiers"); }
@@ -338,7 +341,7 @@ impl BuildTab {
     fn references_ui(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, cx: &mut TabCtx) {
         crate::theme::section(ui, "Reference images");
         crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "An image behind your model to trace, never exported. Look at it with the Front, Side or Top view.");
-        ui.horizontal_wrapped(|ui| { ui.label("Add"); for (key, l) in [("ref_0", "Front…"), ("ref_1", "Side…"), ("ref_2", "Top…")] { if ui.button(l).clicked() { crate::tabs::fd::pick(key, || rfd::FileDialog::new().add_filter("Images", &["png", "jpg", "jpeg", "webp", "bmp"])); } } });
+        ui.horizontal_wrapped(|ui| { ui.label("Add"); for (key, l) in [("ref_0", "Front…"), ("ref_1", "Side…"), ("ref_2", "Top…")] { if ui.button(l).clicked() { crate::tabs::fd::pick(key, || rfd::FileDialog::new().add_filter("Images", &crate::imgfmt::EXTS)); } } });
         let any = scene.objects.iter().any(|o| o.reference); ui.add_enabled_ui(any, |ui| { ui.horizontal_wrapped(|ui| { ui.label("Opacity"); let r = ui.add(crate::theme::slider(&mut self.ref_opacity, 0.05..=1.0).show_value(false)); if r.drag_stopped() || (r.changed() && !r.dragged()) { ops::set_reference_opacity(scene, cx.shared, self.ref_opacity); } });
             let hidden = scene.objects.iter().filter(|o| o.reference).all(|o| !o.visible); if ui.button(if hidden { "Show all" } else { "Hide all" }).clicked() { for o in scene.objects.iter_mut().filter(|o| o.reference) { o.visible = hidden; } scene.touch(); self.commit(scene, "references"); } }); if any { crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "To move or size one, unlock it in the outliner."); }
     }
@@ -607,7 +610,7 @@ impl BuildTab {
 }
 
 enum DropMat { Existing(MatId), Texture(u32, String) }
-#[derive(Clone, Copy, PartialEq)] pub(super) enum ObjOp { Duplicate, Delete, Rename, Join, Parent, Unparent, Children, Flat, Smooth, ApplyScale, Modifiers, ApplyMods, Origin, Union, Intersect, Subtract, Hollow, Hide, Isolate }
+#[derive(Clone, Copy, PartialEq)] pub(super) enum ObjOp { Duplicate, Delete, Rename, Join, Parent, Unparent, Children, Flat, Smooth, ApplyScale, Modifiers, ApplyMods, Anchor(ops::Anchor), Union, Intersect, Subtract, Hollow, Hide, Isolate }
 #[derive(Clone, Copy, PartialEq)] pub(super) enum MeshOp { ExtrudeEach, MergeCenter, Collapse, ByDistance, MergeTool, Fill, Bridge, Dissolve, Delete, Duplicate, Smooth, SnapGrid, Triangulate, TrisToQuads, Flip, Recalc, Holes }
 impl Tab for BuildTab {
     fn id(&self) -> &'static str { match self.kind { Kind::Model => "model", Kind::Level => "level" } }
@@ -649,6 +652,11 @@ impl Tab for BuildTab {
         for (l, id) in [("Four views", "quad"), ("Frame selection", "frame"), ("History", "history"), ("UV editor", "uv"), ("Isolate selection", "isolate"), ("Undo", "undo"), ("Redo", "redo"), ("Rename", "rename"), ("Toggle wireframe", "wire"), ("Toggle snap", "snap"), ("Recalculate normals", "recalc"), ("Fill", "fill"), ("Bridge edge loops", "bridge"), ("Dissolve", "dissolve")] { v.push((l.to_string(), id.to_string())); } v
     }
     fn run_command(&mut self, id: &str) { self.pending = Some(id.to_string()); }
+    #[cfg(test)]
+    fn make_example(&mut self, cx: &mut TabCtx) {
+        if self.kind == Kind::Level { self.scenario(cx); return; }
+        let handle = self.handle.clone(); let mut g = handle.write().unwrap_or_else(|e| e.into_inner()); crate::tabs::world::preview::demo_scene(&mut g, cx.shared); g.touch();
+    }
     fn test_scenario(&mut self, cx: &mut TabCtx) {
         if self.kind == Kind::Level && let Ok(step) = crate::dev_env("KILN_SHOT_STEP") {
             let handle = self.handle.clone(); let mut g = handle.write().unwrap_or_else(|e| e.into_inner()); let scene: &mut BuildScene = &mut g; self.ensure_defaults(scene, cx);
