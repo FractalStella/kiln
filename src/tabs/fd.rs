@@ -12,6 +12,7 @@ static GAME: Mutex<Option<PathBuf>> = Mutex::new(None);
 pub fn game_project() -> Option<PathBuf> { GAME.lock().ok().and_then(|g| g.clone()).filter(|p| p.is_dir()) }
 pub fn set_game_project(p: Option<PathBuf>) { if let Ok(mut g) = GAME.lock() { *g = p; } }
 
+pub mod layout;
 pub mod place;
 
 pub struct Dialog { title: String, name: String, filters: Vec<(String, Vec<String>)>, directory: Option<PathBuf>, anywhere: bool, module: String }
@@ -19,7 +20,7 @@ pub struct Dialog { title: String, name: String, filters: Vec<(String, Vec<Strin
 impl Default for Dialog { fn default() -> Self { Dialog::new() } }
 
 impl Dialog {
-    pub fn new() -> Dialog { Dialog { title: String::new(), name: String::new(), filters: vec![], directory: None, anywhere: false, module: crate::suite::current().map_or_else(String::new, |m| m.title.to_string()) } }
+    pub fn new() -> Dialog { Dialog { title: String::new(), name: String::new(), filters: vec![], directory: None, anywhere: false, module: crate::suite::current().map_or_else(String::new, |m| crate::suite::base_id(m.id).to_string()) } }
     pub fn set_title(mut self, title: impl Into<String>) -> Self { self.title = title.into(); self }
     pub fn set_file_name(mut self, name: impl Into<String>) -> Self { self.name = name.into(); self }
     pub fn set_directory(mut self, dir: impl AsRef<Path>) -> Self { self.directory = Some(dir.as_ref().to_path_buf()); self }
@@ -46,8 +47,7 @@ impl Dialog {
         let system = |d: &Dialog, at: Option<PathBuf>| { let d2 = d.native(at); if folder_only { d2.pick_folder() } else { d2.save_file() } };
         let Some(project) = self.project().filter(|_| !place::is_screen_thread()) else { let at = self.start_folder(); return system(&self, at) };
         let extensions: Vec<String> = self.filters.first().map(|f| f.1.clone()).unwrap_or_default();
-        let module_file = crate::suite::MODULES.iter().any(|m| !m.ext.is_empty() && extensions.first().is_some_and(|e| e == m.ext));
-        let ask = place::describe(&project, &self.title, &self.name, extensions, folder_only, self.directory.as_deref(), &self.module, module_file);
+        let ask = place::describe(&project, &self.title, &self.name, extensions, folder_only, self.directory.as_deref(), &self.module);
         match place::request(ask).recv() {
             Ok(place::Answer::Path(path)) => Some(path),
             Ok(place::Answer::Elsewhere) => system(&self, Some(project)),

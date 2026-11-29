@@ -77,7 +77,7 @@ impl Tab for SoundFx {
             ui.add_space(8.0);
             let mut params = self.current().params.clone();
             ui.horizontal(|ui| { ui.label(egui::RichText::new("Wave").color(theme::BONE2)); for (k, name) in sfx::WAVES.iter().enumerate() { if ui.selectable_label(params.wave.round() as usize == k, *name).clicked() { params.wave = k as f32; } } });
-            ui.label(egui::RichText::new("Tick a lock to keep a slider still while you roll new sounds. Double-click a slider's name to reset it").small().color(theme::BONE3));
+            ui.label(egui::RichText::new("Locked sliders stay put. Double-click a name to reset.").small().color(theme::BONE3));
             let columns = ((ui.available_width() / 370.0).floor() as usize).clamp(1, 3);
             ui.spacing_mut().item_spacing.x = 24.0; ui.columns(columns, |cols| {
                 for (g, (title, keys)) in GROUPS.iter().enumerate() {

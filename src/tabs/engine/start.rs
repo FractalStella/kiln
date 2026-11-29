@@ -177,7 +177,6 @@ impl Engine {
             ui.add_space((ui.available_height() * 0.18).max(30.0));
             ui.label(RichText::new("Make your first game").size(28.0).strong().color(theme::BONE));
             ui.add_space(6.0);
-            ui.label(RichText::new("Pick a starting point. You can change everything later.").size(14.0).color(theme::BONE2));
             ui.add_space(22.0);
             let total: f32 = ui.available_width().min(720.0);
             let width: f32 = (total - 20.0) / 3.0;

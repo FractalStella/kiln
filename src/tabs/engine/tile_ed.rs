@@ -303,7 +303,7 @@ impl Engine {
                     }
                     ui.data_mut(|d| d.insert_temp(id, name));
                 }
-                if ui.small_button("+ terrain").clicked() {
+                if crate::theme::small(ui, "+ terrain").clicked() {
                     self.tile_change(acts, "add_terrain", json!(set_at));
                 }
             });
@@ -345,7 +345,7 @@ impl Engine {
             ui.horizontal_wrapped(|ui| {
                 ui.label(format!("Collision {}", layer + 1));
                 for (label, shape) in [("None", "none"), ("Full", "full"), ("Bottom half", "half"), ("Slope", "slope")] {
-                    if ui.small_button(label).clicked() {
+                    if crate::theme::small(ui, label).clicked() {
                         self.tile_change(acts, "collision", json!([layer, shape]));
                     }
                 }

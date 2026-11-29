@@ -373,7 +373,7 @@ impl PatternsTab {
                             if ui.add(egui::Button::image(egui::Image::new(tex).fit_to_exact_size(egui::vec2(24.0, 24.0))).selected(d.hds == i)).on_hover_text(hd::HD[i].0).clicked() { d.hds = i; } } });
                         ui.label(egui::RichText::new(hd::HD[d.hds].0).strong());
                         let mx = (d.n as i32).max(8); ui.horizontal_wrapped(|ui| { ui.label("size"); ui.add(theme::drag_value(&mut d.st_size).range(4..=mx).suffix(" px")).on_hover_text("[ and ] work too"); crate::forge_ui::toggle(ui, &mut d.st_flip, "mirror", ""); });
-                        ui.horizontal_wrapped(|ui| { ui.add(theme::slider(&mut d.st_angle, -180.0..=180.0).suffix(" deg").text("turn")); if ui.small_button("+90").clicked() { d.st_angle = (d.st_angle + 90.0 + 180.0).rem_euclid(360.0) - 180.0; } });
+                        ui.horizontal_wrapped(|ui| { ui.add(theme::slider(&mut d.st_angle, -180.0..=180.0).suffix(" deg").text("turn")); if crate::theme::small(ui, "+90").clicked() { d.st_angle = (d.st_angle + 90.0 + 180.0).rem_euclid(360.0) - 180.0; } });
                         ui.add(theme::slider(&mut d.st_out, 0..=16).suffix(" px").text("outline")).on_hover_text("Ring around the shape in the other color");
                         ui.separator(); ui.label(egui::RichText::new("Drag to scatter").small().weak());
                         ui.add(theme::slider(&mut d.st_space, 0.0..=3.0).text("spacing")).on_hover_text("0 = one stamp per click. Otherwise one stamp every (spacing x size) px along the drag");
@@ -609,7 +609,7 @@ impl PatternsTab {
             let po = PrevOpts { reps: self.g.tiles, layout: self.g.layout, rot: self.g.rot, guides: true, t: at };
             match &self.g.res {
                 Some(t) => stage(ui, self.cube_on, |ui, side| { pv.show(ui, rs, lab, t, &po, graph, side); }, |ui, cw| cube.column(ui, rs, lab, t, graph, at, o, cw)),
-                None => { let r = ui.max_rect(); theme::empty_state(ui, r, "Choose a source texture", "Filters work on a texture of the project: pick one under Source, on the right.", &[]); }
+                None => { let r = ui.max_rect(); theme::empty_state(ui, r, "Choose a source texture", "Pick one under Source, on the right.", &[]); }
             }
         });
     }

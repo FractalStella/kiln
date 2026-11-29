@@ -144,7 +144,7 @@ impl Rig2d {
         }
         if matches!(g.edge, Edge::Hard | Edge::Matte) { let mut v = g.cut as f32 / 255.0 * 100.0; ui.horizontal(|ui| { ui.label("Cut at").on_hover_text("Pixels less opaque than this become transparent"); if ui.add(crate::theme::slider(&mut v, 1.0..=99.0).suffix("% opacity")).changed() { g.cut = (v / 100.0 * 255.0).round() as u8; } }); }
         if matches!(g.edge, Edge::Matte | Edge::Solid) { ui.horizontal(|ui| { ui.label(if g.edge == Edge::Solid { "Background" } else { "Matte colour" }); colour(ui, &mut g.matte);
-            for (n, c) in [("White", [255u8, 255, 255]), ("Black", [0, 0, 0]), ("Discord dark", [49, 51, 56])] { if ui.small_button(n).clicked() { g.matte = c; } } }); }
+            for (n, c) in [("White", [255u8, 255, 255]), ("Black", [0, 0, 0]), ("Discord dark", [49, 51, 56])] { if crate::theme::small(ui, n).clicked() { g.matte = c; } } }); }
         head(ui, "COLOURS");
         ui.horizontal(|ui| { let mut n = g.colours as f32; if ui.add(crate::theme::slider(&mut n, 8.0..=256.0).logarithmic(true).integer().suffix(" colours")).on_hover_text("Fewer colours = smaller file").changed() { g.colours = n.round() as u16; } });
         crate::forge_ui::toggle(ui, &mut g.dither, "Dither colours", "A fine dot pattern hides colour banding in gradients, but makes the file bigger");
@@ -175,7 +175,7 @@ impl Rig2d {
         head(ui, "VIDEO");
         let v = &mut self.ex.s.vid;
         if f != Format::Mov { ui.horizontal(|ui| { ui.label("Quality"); for (q, t, d) in [(0u8, "Small file", "Lower quality, much smaller"), (1, "Balanced", "Good for sharing"), (2, "Best", "Near lossless, big files")] { ui.selectable_value(&mut v.quality, q, t).on_hover_text(d); } }); }
-        if f == Format::Mp4 { ui.horizontal(|ui| { ui.label("Background"); colour(ui, &mut v.bg); for (n, c) in [("Black", [0u8, 0, 0]), ("White", [255, 255, 255]), ("Green screen", [0, 177, 64])] { if ui.small_button(n).clicked() { v.bg = c; } } }); }
+        if f == Format::Mp4 { ui.horizontal(|ui| { ui.label("Background"); colour(ui, &mut v.bg); for (n, c) in [("Black", [0u8, 0, 0]), ("White", [255, 255, 255]), ("Green screen", [0, 177, 64])] { if crate::theme::small(ui, n).clicked() { v.bg = c; } } }); }
         if f == Format::Webm { tip(ui, "Keeps transparency. Some players (and Discord) show the transparent parts black."); }
     }
 

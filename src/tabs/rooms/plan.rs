@@ -246,7 +246,7 @@ impl Rooms {
         let name_of = |id: u32| names.iter().find(|n| n.0 == id).map_or_else(|| "?".to_string(), |n| n.1.clone());
         let Some(pick) = self.pu.pick else {
             ui.label(egui::RichText::new("Nothing picked").size(15.0).color(theme::BONE));
-            ui.add(egui::Label::new(egui::RichText::new("Pick a room, door or box to change it. Give rooms a purpose, say what the player finds there, and put locks on doors: the level check then tells you if the player can really get through.").color(theme::BONE2)).wrap());
+            ui.add(egui::Label::new(egui::RichText::new("Select a room, door or box. The level check uses room contents and door locks.").color(theme::BONE2)).wrap());
             theme::section(ui, "Save");
             if ui.button("Floor plan as SVG…").on_hover_text("A drawing with names and sizes, for sharing").clicked() { self.save_text("floorplan.svg", "svg", self.doc.plan.svg()); }
             if ui.button("Blockout as OBJ…").on_hover_text("Walls, floors and boxes as a 3D model; open it in Model or Level").clicked() { self.save_text("blockout.obj", "obj", self.doc.plan.obj()); }
@@ -267,12 +267,12 @@ impl Rooms {
                 field(ui, "The player finds here", &mut a.gives, "red key, lever (separate with commas)");
                 ui.label(egui::RichText::new("What happens").color(theme::BONE2)); ui.add(egui::TextEdit::multiline(&mut a.notes).desired_rows(3).desired_width(f32::INFINITY).hint_text("Enemies, dialogue, the idea of the room"));
                 ui.label(egui::RichText::new("To build").color(theme::BONE2));
-                let mut drop = None; for (k, b) in a.beats.iter_mut().enumerate() { ui.horizontal(|ui| { ui.checkbox(&mut b.0, ""); ui.add(egui::Label::new(&b.1).truncate()); if ui.small_button("✖").on_hover_text("Remove").clicked() { drop = Some(k); } }); }
+                let mut drop = None; for (k, b) in a.beats.iter_mut().enumerate() { ui.horizontal(|ui| { ui.checkbox(&mut b.0, ""); ui.add(egui::Label::new(&b.1).truncate()); if crate::theme::small(ui, "✖").on_hover_text("Remove").clicked() { drop = Some(k); } }); }
                 if let Some(k) = drop { a.beats.remove(k); }
                 if ui.add(egui::TextEdit::singleline(beat).desired_width(f32::INFINITY).hint_text("Add a step, then Enter")).lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) && !beat.trim().is_empty() { a.beats.push((false, beat.trim().to_string())); beat.clear(); }
                 theme::section(ui, "Shape");
                 ui.label(egui::RichText::new("Drag corners and walls on the plan").small().color(theme::BONE3));
-                ui.horizontal_wrapped(|ui| { for i in 0..a.points.len() { let (p, q) = (v(a.points[i]), v(a.points[(i + 1) % a.points.len()])); if ui.small_button(format!("Split wall {} ({:.2} m)", i + 1, p.distance(q))).on_hover_text("Adds a corner in the middle of this wall, to bend it into a new shape").clicked() { corner = Some(i); } } });
+                ui.horizontal_wrapped(|ui| { for i in 0..a.points.len() { let (p, q) = (v(a.points[i]), v(a.points[(i + 1) % a.points.len()])); if crate::theme::small(ui, format!("Split wall {} ({:.2} m)", i + 1, p.distance(q))).on_hover_text("Adds a corner in the middle of this wall, to bend it into a new shape").clicked() { corner = Some(i); } } });
                 if a.points.len() == 4 && ui.button("Furnish and photograph this room").on_hover_text("Opens it in Background shot with this size; furniture you already placed there stays").clicked() { let lo = a.points.iter().map(|p| v(*p)).fold(Vec2::splat(f32::MAX), Vec2::min); let hi = a.points.iter().map(|p| v(*p)).fold(Vec2::splat(f32::MIN), Vec2::max); furnish = Some((hi - lo, a.height)); }
             }
             Pick::Opening(id) => { let other = self.doc.plan.openings.iter().find(|o| o.id == id).and_then(|o| self.doc.plan.other_side(o)); let Some(o) = self.doc.plan.openings.iter_mut().find(|o| o.id == id) else { self.pu.pick = None; return };
@@ -393,7 +393,6 @@ impl Rooms {
             let card = Rect::from_center_size(rect.center(), vec2(380.0f32.min(rect.width() - 20.0), 190.0));
             ui.scope_builder(egui::UiBuilder::new().max_rect(card), |ui| { theme::card().show(ui, |ui| { ui.set_width(card.width() - 24.0); ui.vertical_centered(|ui| {
                 ui.label(egui::RichText::new("Start your floor plan").size(17.0).strong());
-                ui.add(egui::Label::new(egui::RichText::new("Pick how to begin. You can mix these at any time.").color(theme::BONE2)).wrap());
                 if ui.add_sized([240.0, 28.0], egui::Button::new("Draw a square room (drag)")).clicked() { self.pu.tool = Tool::Rect; }
                 if ui.add_sized([240.0, 28.0], egui::Button::new("Draw any shape (corner by corner)")).clicked() { self.pu.tool = Tool::Shape; }
                 if ui.add_sized([240.0, 28.0], egui::Button::new("Show me an example level")).clicked() { self.doc.plan = example(); }

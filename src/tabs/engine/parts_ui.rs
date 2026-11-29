@@ -84,7 +84,7 @@ impl Engine {
             if dlg.stale { dlg.recompute(&project); }
             let mut open = true; let mut done = false; let mut saved: Option<Part> = None;
             egui::Window::new("Save as a reusable asset").open(&mut open).collapsible(false).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).default_width(640.0).show(ctx, |ui| { theme::dialog_look(ui);
-                crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Keep what is generic, leave out what belongs to this one game. You can drag the asset into any other game later and send improvements back.");
+                crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Untick anything that only belongs to this game.");
                 if let Some(c) = dlg.candidate.clone() { theme::row(ui, |ui| { if ui.radio(dlg.update_of.is_some(), format!("Update \"{}\" (v{} to v{})", c.name, c.version, c.version + 1)).clicked() { dlg.update_of = Some(c.id.clone()); } if ui.radio(dlg.update_of.is_none(), "Save as a new asset").clicked() { dlg.update_of = None; } }); }
                 theme::row(ui, |ui| { label(ui, "Name"); ui.add(egui::TextEdit::singleline(&mut dlg.name).desired_width(220.0)); label(ui, "Tags"); ui.add(egui::TextEdit::singleline(&mut dlg.tags).desired_width(180.0).hint_text("player, 3d, movement")); });
                 theme::row(ui, |ui| { label(ui, "What it does"); ui.add(egui::TextEdit::singleline(&mut dlg.description).desired_width(460.0)); });

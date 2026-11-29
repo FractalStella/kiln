@@ -114,7 +114,7 @@ fn row(ui: &mut egui::Ui, label: &str, add: impl FnOnce(&mut egui::Ui)) { theme:
 
 pub(super) fn gacha_ui(ui: &mut egui::Ui, st: &mut Studio, proj: &Path) {
     let mut save = false;
-    crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Banners with soft and hard pity, 50/50 featured items, a spark counter, daily login rewards and stamina. The same numbers drive the KilnGacha autoload at run time.");
+    crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "The KilnGacha autoload uses these numbers in the game.");
     theme::row(ui, |ui| {
         ui.vertical(|ui| { ui.set_width(160.0);
             let n = st.gacha["banners"].as_array().map(|a| a.len()).unwrap_or(0);
@@ -132,7 +132,7 @@ pub(super) fn gacha_ui(ui: &mut egui::Ui, st: &mut Studio, proj: &Path) {
               theme::section(ui, "Odds"); crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Chance of each rarity on a normal pull, in percent. They should add up to 100."); 
               let keys: Vec<String> = b["rates"].as_object().map(|o| o.keys().cloned().collect()).unwrap_or_default();
               for k in keys { row(ui, &format!("Rate of {k}-star (%)"), |ui| { let mut v = b["rates"][&k].as_f64().unwrap_or(0.0) * 100.0; if ui.add(egui::DragValue::new(&mut v).range(0.0..=100.0).speed(0.05).fixed_decimals(2)).changed() { b["rates"][&k] = json!(v / 100.0); ch = true; } }); }
-              theme::section(ui, "Pity (guarantees)"); crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Pity makes sure a player gets a top item after enough pulls without one. Soft pity raises the chance a little each pull before that."); 
+              theme::section(ui, "Pity (guarantees)"); crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Pity guarantees a top item. Soft pity raises the odds before that."); 
               for (k, l, hi) in [("hard", "Hard pity (pulls)", 1000), ("soft_start", "Soft pity starts at", 1000), ("guarantee_mid_in", "Guaranteed 4-star every", 100)] { row(ui, l, |ui| { let mut v = b["pity"][k].as_i64().unwrap_or(0); if ui.add(egui::DragValue::new(&mut v).range(0..=hi)).changed() { b["pity"][k] = json!(v); ch = true; } }); }
               row(ui, "Soft pity step (%)", |ui| { let mut v = b["pity"]["soft_step"].as_f64().unwrap_or(0.06) * 100.0; if ui.add(egui::DragValue::new(&mut v).range(0.0..=100.0).speed(0.1).fixed_decimals(1)).changed() { b["pity"]["soft_step"] = json!(v / 100.0); ch = true; } });
               row(ui, "Featured win chance (%)", |ui| { let mut v = b["featured_rate"].as_f64().unwrap_or(0.5) * 100.0; if ui.add(egui::DragValue::new(&mut v).range(0.0..=100.0)).changed() { b["featured_rate"] = json!(v / 100.0); ch = true; } });
@@ -147,7 +147,7 @@ pub(super) fn gacha_ui(ui: &mut egui::Ui, st: &mut Studio, proj: &Path) {
                 ui.label(RichText::new(format!("Top rarity: {:.3}% ({} pulls on average, worst streak {}).  Mid: {:.2}%.  Featured wins: {:.1}% of top pulls ({} lost 50/50s).", s.top as f64 / n * 100.0, s.avg_gap.round(), s.max_gap, s.mid as f64 / n * 100.0, if s.top > 0 { s.featured as f64 / s.top as f64 * 100.0 } else { 0.0 }, s.lost_5050)).size(12.0).color(theme::BONE));
                 ui.label(RichText::new(s.counts.iter().map(|(k, c)| format!("{k}-star {:.2}%", *c as f64 / n * 100.0)).collect::<Vec<_>>().join("   ")).size(11.5).color(theme::BONE3)); }
             if del { if let Some(a) = st.gacha["banners"].as_array_mut() { a.remove(sel); } st.gsel = 0; st.sim = None; ch = true; }
-            if ch { save = true; } }); } else { ui.vertical(|ui| { crate::forge_ui::callout(ui, crate::forge_ui::Tone::Gold, "No banners yet. A banner is one pool players can pull from. It starts with common odds that you can change."); if theme::primary_button(ui, "plus", "Make my first banner", "Adds a banner with common odds").clicked() { st.gadd = true; } }); }
+            if ch { save = true; } }); } else { ui.vertical(|ui| { crate::forge_ui::callout(ui, crate::forge_ui::Tone::Gold, "No banners yet."); if theme::primary_button(ui, "plus", "Make my first banner", "Adds a banner with common odds").clicked() { st.gadd = true; } }); }
     });
     if save { let _ = std::fs::create_dir_all(proj.join("kiln")); let _ = std::fs::write(proj.join("kiln").join("gacha.json"), serde_json::to_string_pretty(&st.gacha).unwrap_or_default() + "\n"); }
 }
@@ -167,13 +167,13 @@ pub(super) fn online_ui(ui: &mut egui::Ui, st: &mut Studio, proj: &Path, ctx: &e
     theme::section(ui, "In the game");
     crate::forge_ui::code_box(ui, "KilnOnline.register(name, password) / login(...)   KilnOnline.upload_slot(n) / download_slot(n) / sync_slot(n)\nKilnOnline.create_room(name, size) / join_room(id) / send(room, data) / watch_room(id) and the room_message signal");
     theme::section(ui, "Putting it online");
-    ui.add(egui::Label::new(RichText::new("1. Copy the kiln-rs program to a server and run it with --serve behind a reverse proxy that adds https.\n2. Point the address above at that https address before building.\n3. Back up the folder you gave --data: it holds accounts (argon2 hashed) and saves.").size(11.5).color(theme::BONE2)).wrap());
+    ui.add(egui::Label::new(RichText::new("1. Run kiln-rs --serve on a server, behind an https proxy.\n2. Put that address above before building.\n3. Back up the --data folder.").size(11.5).color(theme::BONE2)).wrap());
     if save { let _ = std::fs::create_dir_all(proj.join("kiln")); let _ = std::fs::write(proj.join("kiln").join("online.json"), serde_json::to_string_pretty(&st.online).unwrap_or_default() + "\n"); }
 }
 
 pub(super) fn goals_ui(ui: &mut egui::Ui, st: &mut Studio, proj: &Path) {
     let mut save = false; let mut del: Option<usize> = None;
-    crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Goals unlock by themselves while the game runs (KilnAchievements checks every second) and show a toast. Progress is kept in the save file.");
+    crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Progress is kept in the save file.");
     egui::ScrollArea::vertical().id_salt("goals_rows").max_height(340.0).show(ui, |ui| { for i in 0..st.goals.len() { ui.group(|ui| {
         let g = &mut st.goals[i];
         for (k, l, w) in [("id", "Id", 120.0), ("name", "Name", 200.0), ("desc", "Description", 320.0)] { row(ui, l, |ui| { let mut s = g[k].as_str().unwrap_or("").to_string(); if ui.add(egui::TextEdit::singleline(&mut s).desired_width(w)).changed() { g[k] = json!(s); save = true; } }); }
@@ -188,7 +188,7 @@ pub(super) fn goals_ui(ui: &mut egui::Ui, st: &mut Studio, proj: &Path) {
 }
 
 pub(super) fn text_ui(ui: &mut egui::Ui, st: &mut Studio, proj: &Path) {
-    crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Every line of dialogue and every choice in the project's events is found automatically. Translations live in kiln/i18n/<language>.json and KilnI18n swaps them at run time.");
+    crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Translations are saved in kiln/i18n/<language>.json.");
     theme::row(ui, |ui| {
         if theme::quiet_button(ui, "Rescan events", "Find new and changed lines").clicked() { st.source = extract_texts(proj); }
         ui.label(RichText::new(format!("{} lines", st.source.len())).color(theme::BONE2).size(12.0));

@@ -36,7 +36,7 @@ impl Engine {
     }
 
     pub(super) fn arrange_menu(&mut self, ui: &mut egui::Ui, area: Rect, is3d: bool) {
-        let button: Rect = Rect::from_min_size(pos2(area.center().x + 118.0, area.top() + 9.0), vec2(96.0, 30.0));
+        let button: Rect = Rect::from_min_size(pos2(area.center().x + 118.0, area.top() + if !is3d && self.xf.nav.rulers { super::grid2d::RULER_HEIGHT + 6.0 } else { 9.0 }), vec2(96.0, 30.0));
         let mut menu_ui: egui::Ui = ui.new_child(egui::UiBuilder::new().max_rect(button));
         let targets: Vec<String> = self.arrange_targets();
         let any: bool = !targets.is_empty();

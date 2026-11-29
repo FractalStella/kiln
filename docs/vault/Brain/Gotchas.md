@@ -149,3 +149,27 @@ Windows engine (2026-11-27): shared host code lives in `engine-patch/kiln/` and 
 - save_file and export_folder block the calling thread while the window is open: call them from a worker thread. On the screen thread they fall back to the system dialog.
 
 - Forge builds: <project>/builds/<preset>. Kiln only empties folders carrying .kiln-build.
+- New export or file type: add it to layout::candidates (and a test), or it opens on the documents or project folder.
+- Kiln adds .gdignore only to a source/ or docs/ folder it has just created inside a Godot game.
+- The last chosen folder per project, module and file type is kept in save_folders.json (as a kind, so editing project folders still applies).
+
+## Engine panels (2026-11-29 redesign)
+- Asking the host for node-type data must use sel_class() from the scene tree; props_cls is still the previously selected node's class at that moment.
+- A button one or two pixels wider than its slot widens the whole egui scroll page, and everything drawn after it runs past the panel edge. The inspector value area allocates exactly its width and the reset button has small padding.
+- Shortcuts run before the panels are drawn, so a panel that owns Delete sets xf.x.dope.owns_delete and keymap takes it on the next frame.
+- anim_for is the animator the timeline shows. It is no longer the selection: use anim_for in every animation call, and set xf.x.anim_stale to reload.
+
+## Shared textures are numbered per session (2026-11-29)
+- Every module file stores all shared textures by number, counted from 1 in the session that made them. load_shared skips a number it already holds, so opening a second file could show the first file's pictures and save them over it. open_project now checks textures_clash: with no other module open the file's textures replace the session's; otherwise project_path is cleared so Save asks for a new name.
+- theme::small must not wrap the button in ui.scope: a scope takes the rest of the row, so horizontal_wrapped rows stop wrapping.
+- Window-less module checks: shell::shots::ui_shots (KILN_SHOT_SAMPLE for filled), shell::audit::{monkey, hostile_files, project_round_trip, small_click_targets, opening_a_second_file_keeps_its_own_pictures}, tabs::panel_check::panel_overflow. The monkey needs about 25 minutes for 18 modules at 1600 frames; use KILN_SHOT_TABS to split it.
+
+- A saved shared texture number appears in many module formats. If a module starts saving one, add it to shell/renumber.rs, or opening a clashing file breaks that reference.
+- The engine can freeze during its own start, before kiln_host.gd runs, and never exits. watch_boot restarts it after 60 s of silence.
+
+- Pictures, sounds, animation graphs, the 3D scenes, shaders and effect stacks are process-wide. A project switch must call start_clean. A new global store of project work has to be emptied there; nothing_follows_you_into_another_project checks it.
+- Tab indices past n_tabs() belong to second copies of a module; make_tab(i) panics for them.
+
+- Run shell checks (monkey above all) sealed: no WAYLAND_DISPLAY/DISPLAY/DBUS and a throwaway HOME. With the real desktop the monkey stalled in Board and could reach the clipboard.
+
+- Never call ctx/ui methods inside a ctx.input_mut / input / memory / data closure: the context lock is not re-entrant and Kiln freezes. Return a value and act after the closure.

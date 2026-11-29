@@ -177,7 +177,7 @@ impl Tab for WorldTab {
             if let Some(id) = self.through { if let (Some(o), true) = (scene.obj(id), true) { let fov = o.cam.as_ref().map(|c| c.fov).unwrap_or(50.0); self.cam.look_through(scene.world_of(id), fov); } else { self.through = None; } }
             preview::paint(ui, rect, &self.gpu, &self.rs, scene, cx.shared, &self.cam, &self.view, &self.sel, &self.transient);
             self.select(ui, rect, &resp, scene);
-            if scene.objects.is_empty() { if crate::theme::empty_state(ui, rect, "No level yet", "World lights and fogs the level you build in Level.", &["Open Level"]) == Some(0) { crate::tabs::request_tab("level"); } }
+            if scene.objects.is_empty() { if crate::theme::empty_state(ui, rect, "No level yet", "Build one in Level first.", &["Open Level"]) == Some(0) { crate::tabs::request_tab("level"); } }
             let e = &scene.env;
             let fog = if !e.fog.on { "fog off".to_string() } else if e.fog.exp { format!("fog exp {:.3}", e.fog.density) } else { format!("fog {:.1}-{:.1}", e.fog.near, e.fog.far) };
             let hud = format!("game lighting  |  {fog}  |  {}{}  |  {} tris", e.tonemap, if e.glow { " + glow" } else { "" }, scene.tri_count());

@@ -147,8 +147,8 @@ impl Foley {
         ui.horizontal(|ui| { lab(ui, "Fade in"); ui.add(theme::drag_value(&mut s.fade[0]).range(0.0..=5.0).speed(0.005).suffix(" s")); ui.add_space(12.0); ui.label(egui::RichText::new("Fade out").color(theme::BONE2)); ui.add(theme::drag_value(&mut s.fade[1]).range(0.0..=5.0).speed(0.005).suffix(" s")); });
         theme::section(ui, "Organise");
         ui.horizontal(|ui| { lab(ui, "Kind"); egui::ComboBox::from_id_salt("foley_kind").width(120.0).selected_text(CATEGORIES[s.cat as usize % 9]).show_ui(ui, |ui| { for (i, c) in CATEGORIES.iter().enumerate() { ui.selectable_value(&mut s.cat, i as u8, *c); } }); });
-        ui.horizontal(|ui| { lab(ui, "Rating"); for i in 1..=5u8 { if ui.add(egui::Button::new(egui::RichText::new(if s.rating >= i { "★" } else { "☆" }).size(16.0).color(if s.rating >= i { theme::GOLD } else { theme::BONE3 })).frame(false)).clicked() { s.rating = if s.rating == i { 0 } else { i }; } } });
-        ui.horizontal_wrapped(|ui| { lab(ui, "Tags"); let mut drop = None; for (i, t) in s.tags.iter().enumerate() { if ui.add(egui::Button::new(format!("{t}  ×")).small()).on_hover_text("Remove").clicked() { drop = Some(i); } } if let Some(i) = drop { s.tags.remove(i); }
+        ui.horizontal(|ui| { lab(ui, "Rating"); for i in 1..=5u8 { if ui.add(egui::Button::new(egui::RichText::new(if s.rating >= i { "★" } else { "☆" }).size(16.0).color(if s.rating >= i { theme::GOLD } else { theme::BONE3 })).frame(false).min_size(egui::vec2(22.0, 22.0))).clicked() { s.rating = if s.rating == i { 0 } else { i }; } } });
+        ui.horizontal_wrapped(|ui| { lab(ui, "Tags"); let mut drop = None; for (i, t) in s.tags.iter().enumerate() { if crate::theme::small(ui, format!("{t}  ×")).on_hover_text("Remove").clicked() { drop = Some(i); } } if let Some(i) = drop { s.tags.remove(i); }
             let e = ui.add(egui::TextEdit::singleline(&mut self.new_tag).hint_text("add a tag, Enter").desired_width(120.0)); if e.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) { let t = self.new_tag.trim().to_lowercase(); if !t.is_empty() && !s.tags.contains(&t) { s.tags.push(t); } self.new_tag.clear(); e.request_focus(); } });
         ui.horizontal(|ui| { lab(ui, "Notes"); ui.add(egui::TextEdit::multiline(&mut s.notes).desired_rows(2).desired_width(f32::INFINITY)); });
     }
@@ -183,7 +183,7 @@ impl Tab for Foley {
         self.top_bar(ui);
         if self.doc.sounds.is_empty() {
             egui::CentralPanel::default().frame(egui::Frame::new().fill(theme::INK0)).show(ui, |ui| { let r = ui.max_rect();
-                match theme::empty_state(ui, r, "Your sound library", "Add sound files (or drop them on the window) or record one. Then tag, trim and export them.", &["Add sounds…", "Record"]) { Some(0) => self.todo.push("import"), Some(_) => self.todo.push("record"), None => {} } });
+                match theme::empty_state(ui, r, "Your sound library", "Add or drop sound files, or record one.", &["Add sounds…", "Record"]) { Some(0) => self.todo.push("import"), Some(_) => self.todo.push("record"), None => {} } });
         } else {
             self.filter_row(ui);
             let w = kit::side_w(ui, 0.42, 300.0, 560.0); let max = (ui.available_width() * 0.6).max(300.0);

@@ -13,8 +13,9 @@ pub struct Ask {
     pub extensions: Vec<String>,
     pub folder_only: bool,
     pub folder: String,
-    pub suggestions: Vec<String>,
-    key: (PathBuf, String, bool),
+    pub suggestions: Vec<(String, String)>,
+    key: String,
+    kinds: Vec<(&'static str, String)>,
 }
 
 struct Waiting { ask: Ask, reply: mpsc::Sender<Answer> }
@@ -22,7 +23,20 @@ struct Form { name: String, folder: String, focus: bool }
 
 static QUEUE: Mutex<VecDeque<Waiting>> = Mutex::new(VecDeque::new());
 static FORM: Mutex<Option<Form>> = Mutex::new(None);
-static LAST: Mutex<Option<HashMap<(PathBuf, String, bool), String>>> = Mutex::new(None);
+static LAST: Mutex<Option<HashMap<String, String>>> = Mutex::new(None);
+
+fn memory_file() -> Option<PathBuf> { crate::shell::data_dir(cfg!(test)).map(|d| d.join("save_folders.json")) }
+fn remembered(key: &str) -> Option<String> {
+    let mut last = LAST.lock().ok()?;
+    last.get_or_insert_with(|| memory_file().and_then(|f| std::fs::read(f).ok()).and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()).get(key).cloned()
+}
+fn remember(key: String, value: String) {
+    let _ = remembered(&key);
+    if let Ok(mut last) = LAST.lock() {
+        let all = last.get_or_insert_with(HashMap::new); all.insert(key, value);
+        if let Some(file) = memory_file() && let Ok(bytes) = serde_json::to_vec(all) { let _ = crate::project::write_bytes_atomic(&file, &bytes); }
+    }
+}
 static SCREEN_THREAD: Mutex<Option<ThreadId>> = Mutex::new(None);
 
 pub fn on_screen_thread() { if let Ok(mut t) = SCREEN_THREAD.lock() { *t = Some(std::thread::current().id()); } }
@@ -34,10 +48,7 @@ pub fn slug(title: &str) -> String {
     let out = out.trim_end_matches('_').to_string(); if out.is_empty() { "files".into() } else { out }
 }
 
-pub fn asset_base(project: &Path) -> PathBuf {
-    let games = workspace::games_in(project);
-    if games.len() == 1 { games[0].clone() } else { project.to_path_buf() }
-}
+pub use super::layout::asset_base;
 
 pub fn relative(project: &Path, folder: &Path) -> Option<String> {
     let rest = folder.strip_prefix(project).ok()?;
@@ -78,18 +89,25 @@ pub fn numbered(path: &Path) -> PathBuf {
     (2..10_000).map(|n| path.with_file_name(format!("{stem}_{n}{rest}"))).find(|p| !p.exists()).unwrap_or_else(|| path.to_path_buf())
 }
 
-pub fn describe(project: &Path, title: &str, name: &str, extensions: Vec<String>, folder_only: bool, wanted: Option<&Path>, module: &str, module_file: bool) -> Ask {
-    let base = asset_base(project);
-    let module = slug(module);
-    let assets = relative(project, &base.join("assets").join(&module)).unwrap_or_else(|| format!("assets/{module}"));
-    let key = (project.to_path_buf(), module, folder_only);
-    let remembered = LAST.lock().ok().and_then(|l| l.as_ref().and_then(|m| m.get(&key).cloned()));
-    let asked = wanted.and_then(|w| relative(project, w));
-    let folder = match (asked, module_file) { (Some(f), _) => f, (None, true) => String::new(), (None, false) => remembered.unwrap_or_else(|| assets.clone()) };
-    let mut suggestions = vec![assets, String::new()];
-    if let Some(game) = relative(project, &base) && !suggestions.contains(&game) { suggestions.push(game); }
-    if !suggestions.contains(&folder) { suggestions.insert(0, folder.clone()); }
-    Ask { project: project.to_path_buf(), title: title.to_string(), name: name.to_string(), extensions, folder_only, folder, suggestions, key }
+pub fn describe(project: &Path, title: &str, name: &str, extensions: Vec<String>, folder_only: bool, wanted: Option<&Path>, module: &str) -> Ask {
+    let extension = extensions.first().filter(|e| *e != "*").cloned().or_else(|| name.rsplit_once('.').map(|p| p.1.to_string())).unwrap_or_default().to_lowercase();
+    let extension = if folder_only { String::new() } else { extension };
+    let own = super::layout::overrides(project);
+    let kinds: Vec<(&'static str, String)> = super::layout::candidates(module, &extension, title, folder_only).into_iter().map(|key| (key, super::layout::folder(project, key, &own))).collect();
+    let module_file = !extension.is_empty() && crate::suite::MODULES.iter().any(|m| m.ext == extension);
+    let key = format!("{}|{}|{}", project.display(), slug(module), if folder_only { "folder" } else { extension.as_str() });
+    let last = remembered(&key).and_then(|saved| match saved.split_once(':') {
+        Some(("kind", k)) => kinds.iter().find(|c| c.0 == k).map(|c| c.1.clone()),
+        Some(("path", p)) => Some(p.to_string()),
+        _ => None,
+    });
+    let asked = wanted.and_then(|w| relative(project, w)).filter(|w| !(module_file && w.is_empty()));
+    let fallback = kinds.first().map_or_else(|| super::layout::folder(project, "docs", &own).replace("docs", ""), |k| k.1.clone());
+    let folder = asked.or(last).unwrap_or(fallback);
+    let mut suggestions: Vec<(String, String)> = kinds.iter().filter_map(|(k, f)| super::layout::kind(k).map(|found| (found.label.to_string(), f.clone()))).collect();
+    suggestions.push(("Project folder".to_string(), String::new()));
+    if !suggestions.iter().any(|s| s.1 == folder) { suggestions.insert(0, (folder.clone(), folder.clone())); }
+    Ask { project: project.to_path_buf(), title: title.to_string(), name: name.to_string(), extensions, folder_only, folder, suggestions, key, kinds }
 }
 
 pub fn request(ask: Ask) -> mpsc::Receiver<Answer> {
@@ -101,7 +119,10 @@ pub fn request(ask: Ask) -> mpsc::Receiver<Answer> {
 
 fn finish(answer: Answer, folder: &str) {
     let Some(done) = QUEUE.lock().ok().and_then(|mut q| q.pop_front()) else { return };
-    if matches!(answer, Answer::Path(_)) && let Ok(mut l) = LAST.lock() { l.get_or_insert_with(HashMap::new).insert(done.ask.key.clone(), folder.to_string()); }
+    if matches!(answer, Answer::Path(_)) {
+        let value = done.ask.kinds.iter().find(|k| k.1 == folder).map_or_else(|| format!("path:{folder}"), |k| format!("kind:{}", k.0));
+        remember(done.ask.key.clone(), value);
+    }
     let _ = done.reply.send(answer);
     if let Ok(mut f) = FORM.lock() { *f = None; }
 }
@@ -130,7 +151,8 @@ pub fn window(ctx: &egui::Context) {
         form.focus = false;
         ui.label(RichText::new("Folder in the project").small().color(theme::BONE3));
         ui.add(egui::TextEdit::singleline(&mut form.folder).id(egui::Id::new("kiln_save_folder")).hint_text("the project folder itself").desired_width(f32::INFINITY));
-        ui.horizontal_wrapped(|ui| { for s in &ask.suggestions { let label = if s.is_empty() { "Project folder" } else { s.as_str() }; if ui.selectable_label(form.folder == *s, label).clicked() { form.folder = s.clone(); } } });
+        ui.horizontal_wrapped(|ui| { for (label, at) in &ask.suggestions { let shown = if at.is_empty() { "the project folder itself" } else { at.as_str() }; if ui.selectable_label(form.folder == *at, label.as_str()).on_hover_text(shown).clicked() { form.folder = at.clone(); } } });
+        ui.label(RichText::new("Set where each kind of file goes in Project settings, under Folders.").small().color(theme::BONE3));
         ui.add_space(8.0);
         let made = target(&ask, &form.folder, &form.name);
         let (exists, full) = match &made {
@@ -159,7 +181,9 @@ pub fn window(ctx: &egui::Context) {
     let folder = form.folder.clone();
     drop(slot);
     if let Some(a) = answer {
+        let hide = match &a { Answer::Path(path) => super::layout::newly_made_outside_the_game(&ask.project, if ask.folder_only { path } else { path.parent().unwrap_or(path) }), _ => None };
         if let Answer::Path(path) = &a && let Some(parent) = if ask.folder_only { Some(path.as_path()) } else { path.parent() } && let Err(e) = std::fs::create_dir_all(parent) { crate::tabs::notify(crate::tabs::Level::Error, format!("Could not make {}: {e}", parent.display())); return; }
+        if let Some(top) = hide { let _ = std::fs::write(top.join(".gdignore"), ""); }
         finish(a, &folder);
     }
 }
@@ -169,25 +193,26 @@ mod tests {
     use super::*;
     fn temp(name: &str) -> PathBuf { let d = std::env::temp_dir().join(format!("kiln-place-{name}-{}", std::process::id())); let _ = std::fs::remove_dir_all(&d); std::fs::create_dir_all(&d).unwrap(); d }
 
-    #[test] fn exports_default_into_the_projects_assets() {
+    #[test] fn exports_go_by_kind_and_module_files_to_source() {
         let project = temp("plain");
-        let ask = describe(&project, "Export", "art.png", vec!["png".into()], false, None, "Sound FX", false);
-        assert_eq!(ask.folder, "assets/sound_fx");
-        assert_eq!(target(&ask, &ask.folder, "art.png").unwrap(), project.join("assets/sound_fx/art.png"));
-        assert_eq!(describe(&project, "", "x.kpaint", vec!["kpaint".into()], false, None, "Paint", true).folder, "", "a module's own file goes in the project folder");
+        let ask = describe(&project, "Export", "art.png", vec!["png".into()], false, None, "paint");
+        assert_eq!(ask.folder, "assets/sprites"); assert!(ask.suggestions.iter().any(|s| s == &("UI".to_string(), "assets/ui".to_string())));
+        assert_eq!(target(&ask, &ask.folder, "art.png").unwrap(), project.join("assets/sprites/art.png"));
+        assert_eq!(describe(&project, "", "x.kpaint", vec!["kpaint".into()], false, Some(&project), "paint").folder, "source/art");
+        std::fs::create_dir_all(project.join("art/mine")).unwrap();
+        assert_eq!(describe(&project, "", "x.kpaint", vec!["kpaint".into()], false, Some(&project.join("art/mine")), "paint").folder, "art/mine", "Save As beside the open file stays beside it");
         let _ = std::fs::remove_dir_all(project);
     }
     #[test] fn a_project_with_a_game_keeps_assets_where_the_game_can_see_them() {
         let project = temp("game"); std::fs::create_dir_all(project.join("MyGame")).unwrap(); std::fs::write(project.join("MyGame/project.godot"), "config_version=5\n").unwrap();
-        let ask = describe(&project, "", "a.png", vec![], false, None, "Paint", false);
-        assert_eq!(ask.folder, "MyGame/assets/paint"); assert!(ask.suggestions.contains(&"MyGame".to_string()));
-        assert_eq!(super::super::res_prefix(&project.join("MyGame/assets/paint")), "res://assets/paint/");
-        assert_eq!(describe(&project, "", "", vec![], true, Some(&project.join("MyGame")), "Scenes", false).folder, "MyGame");
-        assert_eq!(describe(&project, "", "", vec![], true, Some(Path::new("/somewhere/else")), "Scenes", false).folder, "MyGame/assets/scenes", "a folder outside the project is ignored");
+        assert_eq!(describe(&project, "", "a.png", vec![], false, None, "paint").folder, "MyGame/assets/sprites");
+        assert_eq!(super::super::res_prefix(&project.join("MyGame/assets/sprites")), "res://assets/sprites/");
+        assert_eq!(describe(&project, "", "", vec![], true, Some(&project.join("MyGame")), "scenes").folder, "MyGame");
+        assert_eq!(describe(&project, "", "", vec![], true, Some(Path::new("/somewhere/else")), "particles").folder, "MyGame/assets/effects", "a folder outside the project is ignored");
         let _ = std::fs::remove_dir_all(project);
     }
     #[test] fn names_and_folders_stay_inside_the_project() {
-        let project = temp("safe"); let ask = describe(&project, "", "", vec!["png".into(), "jpg".into()], false, None, "Paint", false);
+        let project = temp("safe"); let ask = describe(&project, "", "", vec!["png".into(), "jpg".into()], false, None, "paint");
         for bad in ["../out", "a/../../out", "/etc", "C:/Windows"] { assert!(inside(&project, bad).is_err(), "{bad}"); }
         for bad in ["", "..", "a/b", "a\\b"] { assert!(target(&ask, "art", bad).is_err(), "{bad:?}"); }
         assert_eq!(target(&ask, "art//x/", "photo.JPG").unwrap(), project.join("art/x/photo.JPG"));
@@ -218,7 +243,7 @@ mod window_test {
         let first = ask(); shown(&mut h); h.run_steps(3);
         assert!(h.query_all_by_label_contains("/assets/").next().is_some(), "the full place is shown");
         h.get_by_label("Save").click(); h.run_steps(4);
-        let path = first.join().unwrap().expect("saved"); assert!(path.starts_with(project.join("assets")) && path.ends_with("art.png"), "{}", path.display()); assert!(path.parent().unwrap().is_dir());
+        let path = first.join().unwrap().expect("saved"); assert!(path == project.join("assets/sprites/art.png"), "{}", path.display()); assert!(path.parent().unwrap().is_dir());
         std::fs::write(&path, "first").unwrap();
         let second = ask(); shown(&mut h); h.run_steps(3);
         assert!(h.query_all_by_label("Save").next().is_none(), "a plain Save is not offered over a file"); h.get_by_label("Keep both").click(); h.run_steps(4);

@@ -119,7 +119,7 @@ impl Engine {
         ui.horizontal(|ui| {
             ui.label(RichText::new(format!("In {}/s", bytes_text(down))).color(Color32::from_rgb(90, 170, 230)));
             ui.label(RichText::new(format!("Out {}/s", bytes_text(up))).color(theme::EMBER_HI));
-            if ui.small_button("Clear").clicked() {
+            if crate::theme::small(ui, "Clear").clicked() {
                 self.xf.x.netdbg.bandwidth.clear();
                 self.xf.x.netdbg.rpc.clear();
             }

@@ -202,7 +202,7 @@ impl Tab for Particles {
             if let Some((i, up)) = mv { let j = if up { i + 1 } else { i - 1 }; self.fx.emitters.swap(i, j); self.cur = j; }
             ui.horizontal(|ui| { if theme::quiet_button(ui, "Duplicate", "A copy of the selected emitter").clicked() { self.todo.push("dup"); } ui.add_enabled_ui(n > 1, |ui| { if theme::quiet_button(ui, "Delete", "Remove the selected emitter").clicked() { self.todo.push("del"); } }); });
             ui.add_space(6.0); ui.separator();
-            if ui.add_sized([ui.available_width(), 30.0], egui::Button::new(egui::RichText::new("Make one from scratch").strong())).on_hover_text("Start with plain white dots and be walked through the five things that make an effect. The effect you had can be brought back").clicked() { self.todo.push("scratch"); }
+            if ui.add_sized([ui.available_width(), 30.0], egui::Button::new(egui::RichText::new("Make one from scratch").strong())).on_hover_text("Five guided steps from plain dots. Your current effect can be restored").clicked() { self.todo.push("scratch"); }
             if self.replaced.is_some() && theme::quiet_button(ui, "Bring back my last effect", "Put back what you had before starting over or picking a preset").clicked() && let Some(old) = self.replaced.take() { self.replaced = Some(std::mem::replace(&mut self.fx, old)); self.cur = 0; self.sim = Sim::new(); self.guide = None; }
             ui.add_space(4.0);
             theme::section(ui, "Presets");

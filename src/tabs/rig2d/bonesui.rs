@@ -100,7 +100,7 @@ impl Rig2d {
         let mut pick: Option<Option<u32>> = None;
         ui.horizontal(|ui| { ui.add_sized([78.0, 18.0], egui::Label::new(egui::RichText::new("Parent").small())); egui::ComboBox::from_id_salt(("bone_parent", b)).selected_text(cur).show_ui(ui, |ui| { if ui.selectable_label(bone.parent.is_none(), "(none)").clicked() { pick = Some(None); } for (id, n) in &cands { if ui.selectable_label(bone.parent == Some(*id), n).clicked() { pick = Some(Some(*id)); } } }); });
         if let Some(np) = pick { self.reparent_bone(b, np); }
-        ui.horizontal(|ui| { ui.add_space(82.0); if ui.small_button("Pick on canvas  (R)").on_hover_text("Then click the new parent bone; click empty space for no parent. You can also drag a bone onto another in the bone list").clicked() { self.begin_reparent(); } });
+        ui.horizontal(|ui| { ui.add_space(82.0); if crate::theme::small(ui, "Pick on canvas  (R)").on_hover_text("Then click the new parent bone; click empty space for no parent. You can also drag a bone onto another in the bone list").clicked() { self.begin_reparent(); } });
         ui.horizontal(|ui| { if theme::icon_text_button(ui, "bone", "Draw child bone", false, "Bone tool: drag from this bone's tip to add a child (keep dragging for a chain)").clicked() { self.set_tool(Tool::Bone); } });
     }
     pub(super) fn bone_physics(&mut self, ui: &mut egui::Ui, b: u32) {

@@ -189,7 +189,7 @@ impl Rig2d {
           let zr = Rect::from_min_max(pos2(rect.min.x + 2.0, hb.min.y - 26.0), pos2(x0 - 4.0, hb.min.y - 2.0));
           if zr.width() > 50.0 { ui.scope_builder(egui::UiBuilder::new().max_rect(zr).layout(egui::Layout::left_to_right(egui::Align::Center)), |ui| { ui.set_clip_rect(zr.intersect(ui.clip_rect())); ui.spacing_mut().item_spacing.x = 2.0; ui.spacing_mut().button_padding = vec2(4.0, 0.0);
             let mid = self.x.tpan + span / pps * 0.5; let mut z = None;
-            if crate::theme::icon_btn(ui, "minus", "").on_hover_text("Zoom out (wheel)").clicked() { z = Some(self.x.tzoom / 1.4); } if crate::theme::icon_btn(ui, "plus", "").on_hover_text("Zoom in (wheel)").clicked() { z = Some(self.x.tzoom * 1.4); } if zr.width() > 86.0 && ui.small_button("Fit").on_hover_text("Whole clip (double-click the ruler)").clicked() { z = Some(1.0); }
+            if crate::theme::icon_btn(ui, "minus", "").on_hover_text("Zoom out (wheel)").clicked() { z = Some(self.x.tzoom / 1.4); } if crate::theme::icon_btn(ui, "plus", "").on_hover_text("Zoom in (wheel)").clicked() { z = Some(self.x.tzoom * 1.4); } if zr.width() > 86.0 && crate::theme::small(ui, "Fit").on_hover_text("Whole clip (double-click the ruler)").clicked() { z = Some(1.0); }
             if let Some(z) = z { self.x.tzoom = z.clamp(0.2, 80.0); let np = fit * self.x.tzoom; self.x.tpan = (mid - span / np * 0.5).max(0.0); } }); } }
         let kp = painter.with_clip_rect(Rect::from_min_max(pos2(x0 - 6.0, rect.min.y), rect.max).intersect(painter.clip_rect()));
         let first = self.x.tl_scroll.round() as usize;

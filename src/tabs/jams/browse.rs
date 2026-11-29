@@ -138,7 +138,7 @@ impl Browse {
                 if ui.add_enabled(self.list_rx.is_none(), egui::Button::new(if self.list_rx.is_some() { "Loading…" } else { "Reload" })).on_hover_text(if self.cache.listed_at > 0 { format!("List read {}", nice(self.cache.listed_at)) } else { String::new() }).clicked() { self.reload(); }
                 if self.check_rx.is_some() { if ui.button("Stop").clicked() { self.stop.store(true, Ordering::Relaxed); self.queue_one.clear(); } ui.add(egui::ProgressBar::new(self.checking.0 as f32 / self.checking.1.max(1) as f32).desired_width(110.0).text(format!("Checking {}/{}", self.checking.0, self.checking.1))); }
                 else { let todo: Vec<String> = rows.iter().map(|k| self.cache.list[*k].url.clone()).filter(|u| !self.cache.info.contains_key(u)).take(40).collect();
-                    if ui.add_enabled(!todo.is_empty(), egui::Button::new(format!("Check shown ({})", todo.len()))).on_hover_text("Read the pages of the jams showing (up to 40) for NSFW rules, theme, host and banner. Takes a couple of seconds per jam; answers are kept").clicked() { self.check(todo); } }
+                    if ui.add_enabled(!todo.is_empty(), egui::Button::new(format!("Check shown ({})", todo.len()))).on_hover_text("Reads rules, theme, host and banner for up to 40 jams. A few seconds each.").clicked() { self.check(todo); } }
             });
         }); });
         if let Some(u) = self.sel.clone() { if let Some(l) = self.cache.list.iter().find(|l| l.url == u).cloned() {
@@ -163,7 +163,7 @@ impl Browse {
                     ui.label(egui::RichText::new(th).color(theme::TEAL)); }
                 ui.horizontal_wrapped(|ui| { if l.ranked { ui.label(egui::RichText::new("Ranked").small().color(theme::GOLD)); } if l.no_ai { ui.label(egui::RichText::new("No generative AI").small().color(theme::BONE2)); } if l.featured { ui.label(egui::RichText::new("Featured").small().color(theme::EMBER_HI)); } });
                 ui.label(egui::RichText::new("NSFW and theme are read from the rules text; check the page before you submit").small().color(theme::BONE3));
-                if let Some(i) = &info { if ui.small_button("Read the page again").clicked() { self.cache.info.remove(&u); }
+                if let Some(i) = &info { if crate::theme::small(ui, "Read the page again").clicked() { self.cache.info.remove(&u); }
                     if !i.rules.is_empty() { egui::CollapsingHeader::new(head("RULES FROM THE JAM PAGE")).id_salt("br_rules").default_open(true).show(ui, |ui| { egui::Frame::new().fill(theme::INK0).corner_radius(6.0).inner_margin(egui::Margin::same(8)).show(ui, |ui| { ui.set_width(ui.available_width()); ui.label(egui::RichText::new(&i.rules).size(12.0).color(theme::BONE2)); }); }); } }
             }); }));
         } }

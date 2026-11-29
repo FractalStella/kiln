@@ -625,7 +625,7 @@ impl Engine {
             let mut text: String = report_text(env!("CARGO_PKG_VERSION"), &project, &self.status, self.host.as_ref().is_some_and(|host| host.is_ready()));
             let mut open: bool = true;
             egui::Window::new("Report a problem").open(&mut open).default_width(480.0).show(ctx, |ui| { theme::dialog_look(ui);
-                crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Nothing is sent. Copy this and paste it wherever you report problems.");
+                crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Nothing is sent. Copy it into your report.");
                 ui.add(egui::TextEdit::multiline(&mut text).desired_rows(12).desired_width(f32::INFINITY).font(egui::TextStyle::Monospace));
                 if ui.button("Copy to clipboard").clicked() {
                     ctx.copy_text(text.clone());

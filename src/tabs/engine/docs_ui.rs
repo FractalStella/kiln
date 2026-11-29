@@ -50,7 +50,7 @@ fn render(ui: &mut egui::Ui, blocks: &[Block], nav: &mut Option<Target>) {
 fn code_box(ui: &mut egui::Ui, code: &str) {
     let r = egui::Frame::NONE.fill(theme::INK0).corner_radius(8).stroke(egui::Stroke::new(1.0, Color32::from_black_alpha(160))).inner_margin(egui::Margin::symmetric(12, 8)).show(ui, |ui| {
         ui.set_width(ui.available_width());
-        if crate::forge_ui::tip(ui.small_button("Copy"), "Copy this code", "Puts the whole example on the clipboard.").clicked() { ui.ctx().copy_text(code.to_string()); }
+        if crate::forge_ui::tip(crate::theme::small(ui, "Copy"), "Copy this code", "Puts the whole example on the clipboard.").clicked() { ui.ctx().copy_text(code.to_string()); }
         egui::ScrollArea::horizontal().id_salt(("code", code.len(), code.chars().take(12).collect::<String>())).show(ui, |ui| { ui.add(egui::Label::new(RichText::new(code).monospace().size(12.0).color(theme::BONE)).extend().selectable(true)); });
     });
     let rect = r.response.rect; ui.painter().line_segment([rect.left_bottom() + egui::vec2(8.0, -0.5), rect.right_bottom() + egui::vec2(-8.0, -0.5)], egui::Stroke::new(1.0, Color32::from_white_alpha(14)));
@@ -95,7 +95,7 @@ fn member_detail(ui: &mut egui::Ui, owner: &docs::ClassDoc, m: &docs::Member, na
         ui.horizontal(|ui| {
             f::chip(ui, match m.kind { Kind::Method => "method", Kind::Property => "property", Kind::Signal => "signal", Kind::Constant => "constant", Kind::Constructor => "constructor", Kind::Operator => "operator" }, Tone::Teal);
             if !m.q.is_empty() { f::tip(f::chip(ui, &m.q, Tone::Gold), &m.q, "A qualifier from the class reference: const methods do not change the object, static ones belong to the class, vararg takes any number of arguments."); }
-            f::tip(ui.label(RichText::new(&owner.name).size(11.5).color(theme::BONE3)), "Defined in", "The class this member comes from. Inherited members show their parent class.");
+            f::tip(ui.label(RichText::new(&owner.name).size(11.5).color(theme::BONE3)), "Defined in", "Class it comes from");
         });
         ui.add_space(4.0);
         ui.label(RichText::new(m.signature()).monospace().size(14.0).strong().color(theme::BONE));
@@ -116,7 +116,7 @@ fn entry_page(ui: &mut egui::Ui, e: &docs::Entry, nav: &mut Option<Target>) {
 fn home(ui: &mut egui::Ui, d: &Docs, nav: &mut Option<Target>) {
     use crate::forge_ui::{self as f, Tone};
     ui.label(RichText::new("Reference").font(egui::FontId::new(26.0, theme::display())).color(theme::BONE));
-    ui.label(RichText::new("Everything a Kiln program can use: the Ember language, the plugins' functions, the event commands and the Godot class reference. Press F1 on a word in the code editor, or Ctrl+click a function, to land here.").size(12.5).color(theme::BONE2));
+    ui.label(RichText::new("F1 on a word in the code editor opens its page.").size(12.5).color(theme::BONE2));
     ui.add_space(10.0);
     let icons: [(&str, &str); 6] = [("Guide", "book"), ("Language", "text"), ("Annotations", "plug"), ("Types", "cube"), ("C# style", "frame"), ("Event commands", "play")];
     for (g, ic) in icons { let list: Vec<&docs::Entry> = d.entries.iter().filter(|e| e.group == g).collect(); if list.is_empty() { continue; }

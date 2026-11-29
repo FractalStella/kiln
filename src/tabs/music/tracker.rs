@@ -184,14 +184,14 @@ pub fn order_panel(ui: &mut egui::Ui, st: &mut TrackerUi, song: &mut Song, out: 
     });
     let nch = t.chan.len(); let rows = st.pat(t).map_or(64, |p| p.rows); let blank = |r: usize| Pattern::blank(r, nch);
     ui.horizontal_wrapped(|ui| {
-        if ui.small_button("+ New").clicked() { t.patterns.push(blank(rows)); t.order.insert(st.ord + 1, t.patterns.len() - 1); st.ord += 1; out.commit = true; }
-        if ui.small_button("Clone").clicked() { if let Some(p) = st.pat(t).cloned() { t.patterns.push(p); t.order.insert(st.ord + 1, t.patterns.len() - 1); st.ord += 1; out.commit = true; } }
-        if ui.small_button("Repeat").clicked() { let v = t.order[st.ord]; t.order.insert(st.ord + 1, v); st.ord += 1; out.commit = true; }
-        if ui.small_button("Remove").clicked() && t.order.len() > 1 { t.order.remove(st.ord); st.ord = st.ord.min(t.order.len() - 1); out.commit = true; }
-        if ui.small_button("Pat -").clicked() { t.order[st.ord] = t.order[st.ord].saturating_sub(1); out.commit = true; }
-        if ui.small_button("Pat +").clicked() { if t.order[st.ord] + 1 >= t.patterns.len() { t.patterns.push(blank(rows)); } t.order[st.ord] += 1; out.commit = true; }
-        if ui.small_button("Move up").clicked() && st.ord > 0 { t.order.swap(st.ord - 1, st.ord); st.ord -= 1; out.commit = true; }
-        if ui.small_button("Move down").clicked() && st.ord + 1 < t.order.len() { t.order.swap(st.ord + 1, st.ord); st.ord += 1; out.commit = true; }
+        if crate::theme::small(ui, "+ New").clicked() { t.patterns.push(blank(rows)); t.order.insert(st.ord + 1, t.patterns.len() - 1); st.ord += 1; out.commit = true; }
+        if crate::theme::small(ui, "Clone").clicked() { if let Some(p) = st.pat(t).cloned() { t.patterns.push(p); t.order.insert(st.ord + 1, t.patterns.len() - 1); st.ord += 1; out.commit = true; } }
+        if crate::theme::small(ui, "Repeat").clicked() { let v = t.order[st.ord]; t.order.insert(st.ord + 1, v); st.ord += 1; out.commit = true; }
+        if crate::theme::small(ui, "Remove").clicked() && t.order.len() > 1 { t.order.remove(st.ord); st.ord = st.ord.min(t.order.len() - 1); out.commit = true; }
+        if crate::theme::small(ui, "Pat -").clicked() { t.order[st.ord] = t.order[st.ord].saturating_sub(1); out.commit = true; }
+        if crate::theme::small(ui, "Pat +").clicked() { if t.order[st.ord] + 1 >= t.patterns.len() { t.patterns.push(blank(rows)); } t.order[st.ord] += 1; out.commit = true; }
+        if crate::theme::small(ui, "Move up").clicked() && st.ord > 0 { t.order.swap(st.ord - 1, st.ord); st.ord -= 1; out.commit = true; }
+        if crate::theme::small(ui, "Move down").clicked() && st.ord + 1 < t.order.len() { t.order.swap(st.ord + 1, st.ord); st.ord += 1; out.commit = true; }
     });
     ui.separator();
     let mut r = rows as u32; let mut rpb = t.rpb; let mut oct = st.octave; let mut step = st.step as u32;
@@ -207,7 +207,7 @@ pub fn order_panel(ui: &mut egui::Ui, st: &mut TrackerUi, song: &mut Song, out: 
     st.octave = oct; st.step = step as usize;
     if ui.button("+ Channel").clicked() && t.chan.len() < 16 { t.chan.push(Mix::default()); for p in t.patterns.iter_mut() { p.fit(t.chan.len()); } out.commit = true; out.mix = true; }
     ui.collapsing("Keys & effects", |ui| {
-        crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Type notes on the piano rows: Z S X D C V G B H N J M (this octave), Q 2 W 3 E R 5 T 6 Y 7 U I (next). 1 = note off. Arrows move, Tab = next channel, PageUp/Down = +-16 rows, Ctrl+Left/Right = previous / next pattern, Alt+Up/Down octave, Del clears, Enter plays from the cursor, Space plays/stops. In inst/vol/effect columns type hex digits.");
+        crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Notes: Z to M, and Q to I one octave up. 1 = note off. Tab = next channel. Space plays.");
         for (a, b) in FX_HELP { ui.label(egui::RichText::new(format!("{a}  {b}")).small()); }
     });
 }

@@ -590,7 +590,7 @@ impl Pose {
         if let Some(i) = pick { self.sel = Some(i); self.joint = if self.sc().props.get(i).is_some_and(is_mann) { Some(0) } else { None }; }
         let row = |ui: &mut egui::Ui, name: &str, c: [u8; 3], hot: bool| -> egui::Response { let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 24.0), egui::Sense::click_and_drag());
             if hot || resp.hovered() { ui.painter().rect_filled(r, 5.0, theme::INK2); } ui.painter().rect_filled(Rect::from_center_size(pos2(r.left() + 12.0, r.center().y), vec2(12.0, 12.0)), 3.0, Color32::from_rgb(c[0], c[1], c[2]));
-            ui.painter().text(pos2(r.left() + 26.0, r.center().y), egui::Align2::LEFT_CENTER, name, egui::FontId::proportional(13.0), theme::BONE); resp.on_hover_cursor(egui::CursorIcon::Grab) };
+            let font = egui::FontId::proportional(13.0); let shown = theme::elide(ui.painter(), name, &font, r.width() - 30.0, false); ui.painter().text(pos2(r.left() + 26.0, r.center().y), egui::Align2::LEFT_CENTER, shown, font, theme::BONE); resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, name)); resp.on_hover_text(name).on_hover_cursor(egui::CursorIcon::Grab) };
         theme::section(ui, "Add a figure"); ui.label(egui::RichText::new("Click to add, or drag into the view").small().color(theme::BONE3));
         for (f, name) in FIGS.iter().enumerate() { let c = if f == 0 { [214, 184, 146] } else { SKIN }; let resp = row(ui, name, c, self.carry == Some(Carry::Figure(f as u8)));
             if resp.drag_started() { self.carry = Some(Carry::Figure(f as u8)); } if resp.clicked() { let at = self.spot(); self.add(Carry::Figure(f as u8), at); } }
@@ -608,7 +608,7 @@ impl Pose {
         if self.from_model { if let Ok(sc) = crate::tabs::build::scene_handle().read() {
             let roots: Vec<(u32, String)> = sc.objects.iter().filter(|o| o.parent.is_none() && (o.is_mesh() || sc.objects.iter().any(|c| c.parent == Some(o.id)))).map(|o| (o.id, o.name.clone())).collect();
             if roots.is_empty() { ui.label(egui::RichText::new("The Model tab is empty").small().color(theme::BONE3)); }
-            else { let mut pick = None; if ui.small_button("Everything as one").clicked() { pick = Some(None); } for (id, n) in &roots { if ui.small_button(n).clicked() { pick = Some(Some((*id, n.clone()))); } }
+            else { let mut pick = None; if crate::theme::small(ui, "Everything as one").clicked() { pick = Some(None); } for (id, n) in &roots { if crate::theme::small(ui, n).clicked() { pick = Some(Some((*id, n.clone()))); } }
                 if let Some(pk) = pick { let m = match &pk { None => rooms::mesh_from_scene(&sc, cx.shared, None, "Model scene"), Some((id, n)) => rooms::mesh_from_scene(&sc, cx.shared, Some(&[*id]), n) }; drop(sc); self.add_mesh(m); self.from_model = false; } } } }
         for i in 0..self.meshes.len() { let c = self.meshes[i].cols.first().copied().unwrap_or([200; 3]); let name = self.meshes[i].name.clone(); let resp = row(ui, &name, c, self.carry == Some(Carry::Mesh(i)));
             if resp.drag_started() { self.carry = Some(Carry::Mesh(i)); } if resp.clicked() { let at = self.spot(); self.add(Carry::Mesh(i), at); } }
@@ -632,14 +632,14 @@ impl Pose {
                     theme::section(ui, "Pose library");
                     { let mut st = clips::STATE.lock().ok().and_then(|mut g| g.take()).unwrap_or_default(); if !st.loaded { let (a, b) = clips::load_all(); st.poses = a; st.clips = b; st.loaded = true; }
                       ui.horizontal(|ui| { ui.add(egui::TextEdit::singleline(&mut st.name).hint_text("name this pose").desired_width(ui.available_width() - 60.0)); if ui.button("Save").on_hover_text("Keep this pose for any figure").clicked() && !st.name.trim().is_empty() { let mut v = p.pose.clone(); v.resize(17, [0.0; 3]); st.poses.insert(st.name.trim().to_string(), v); st.msg = match clips::save_all(&st.poses, &st.clips) { Ok(_) => format!("Saved pose {}", st.name.trim()), Err(e) => e }; } });
-                      ui.horizontal(|ui| { if ui.small_button("Copy pose").on_hover_text("Take this figure's pose to paste on another").clicked() { let mut v = p.pose.clone(); v.resize(17, [0.0; 3]); st.copied = Some(v); } if ui.add_enabled(st.copied.is_some(), egui::Button::new("Paste pose").small()).clicked() { if let Some(v) = &st.copied { p.pose = v.clone(); } } });
-                      let names: Vec<String> = st.poses.keys().cloned().collect(); let mut del: Option<String> = None; ui.horizontal_wrapped(|ui| { for n in &names { if ui.small_button(n).on_hover_text("Apply this pose").clicked() { if let Some(v) = st.poses.get(n) { p.pose = v.clone(); } } if ui.small_button("×").on_hover_text("Delete").clicked() { del = Some(n.clone()); } } });
+                      ui.horizontal(|ui| { if crate::theme::small(ui, "Copy pose").on_hover_text("Take this figure's pose to paste on another").clicked() { let mut v = p.pose.clone(); v.resize(17, [0.0; 3]); st.copied = Some(v); } if ui.add_enabled(st.copied.is_some(), egui::Button::new("Paste pose").small()).clicked() { if let Some(v) = &st.copied { p.pose = v.clone(); } } });
+                      let names: Vec<String> = st.poses.keys().cloned().collect(); let mut del: Option<String> = None; ui.horizontal_wrapped(|ui| { for n in &names { if crate::theme::small(ui, n).on_hover_text("Apply this pose").clicked() { if let Some(v) = st.poses.get(n) { p.pose = v.clone(); } } if crate::theme::small(ui, "×").on_hover_text("Delete").clicked() { del = Some(n.clone()); } } });
                       if let Some(n) = del { st.poses.remove(&n); let _ = clips::save_all(&st.poses, &st.clips); }
                       theme::section(ui, "Animation");
                       ui.horizontal(|ui| { ui.add(theme::drag_value(&mut st.t).range(0.0..=600.0).speed(0.05).suffix(" s")); if ui.button("Key this pose").on_hover_text("Add a keyframe at this time").clicked() { let mut v = p.pose.clone(); v.resize(17, [0.0; 3]); st.keys.retain(|k| (k.0 - st.t).abs() > 1e-4); st.keys.push((st.t, v)); st.keys = clips::clean(&st.keys); st.t += 0.5; } });
-                      let mut kdel: Option<usize> = None; for (i, (t, pose)) in st.keys.clone().iter().enumerate() { ui.horizontal(|ui| { ui.label(egui::RichText::new(format!("{t:.2} s")).monospace().size(12.0)); if ui.small_button("Go").on_hover_text("Show this key").clicked() { p.pose = pose.clone(); } if ui.small_button("×").clicked() { kdel = Some(i); } }); } if let Some(i) = kdel { st.keys.remove(i); }
+                      let mut kdel: Option<usize> = None; for (i, (t, pose)) in st.keys.clone().iter().enumerate() { ui.horizontal(|ui| { ui.label(egui::RichText::new(format!("{t:.2} s")).monospace().size(12.0)); if crate::theme::small(ui, "Go").on_hover_text("Show this key").clicked() { p.pose = pose.clone(); } if crate::theme::small(ui, "×").clicked() { kdel = Some(i); } }); } if let Some(i) = kdel { st.keys.remove(i); }
                       ui.horizontal(|ui| { ui.add(egui::TextEdit::singleline(&mut st.clip_name).hint_text("clip name").desired_width(ui.available_width() - 100.0)); if ui.button("Save clip").clicked() && !st.clip_name.trim().is_empty() && !st.keys.is_empty() { st.clips.insert(st.clip_name.trim().to_string(), st.keys.clone()); st.msg = match clips::save_all(&st.poses, &st.clips) { Ok(_) => format!("Saved clip {}", st.clip_name.trim()), Err(e) => e }; } });
-                      let cn: Vec<String> = st.clips.keys().cloned().collect(); ui.horizontal_wrapped(|ui| { for n in &cn { if ui.small_button(n).on_hover_text("Load this clip").clicked() { if let Some(k) = st.clips.get(n) { st.keys = k.clone(); st.clip_name = n.clone(); } } } });
+                      let cn: Vec<String> = st.clips.keys().cloned().collect(); ui.horizontal_wrapped(|ui| { for n in &cn { if crate::theme::small(ui, n).on_hover_text("Load this clip").clicked() { if let Some(k) = st.clips.get(n) { st.keys = k.clone(); st.clip_name = n.clone(); } } } });
                       ui.horizontal(|ui| { if ui.add_enabled(!st.keys.is_empty(), egui::Button::new("Export animation (.glb)")).clicked() { todo.push("clip_glb"); } if ui.add_enabled(!st.keys.is_empty(), egui::Button::new("(.vrm)")).clicked() { todo.push("clip_vrm"); } });
                       if !st.msg.is_empty() { ui.label(egui::RichText::new(&st.msg).small().color(theme::BONE3)); }
                       if let Ok(mut g) = clips::STATE.lock() { *g = Some(st); } }
@@ -647,24 +647,24 @@ impl Pose {
                     row(ui, "Joint", |ui| { egui::ComboBox::from_id_salt("pose_joint").width(ui.available_width() - 8.0).selected_text(joint.map_or("Click a body part", |j| JN[j])).show_ui(ui, |ui| { for (j, n) in JN.iter().enumerate() { if ui.selectable_label(joint == Some(j), *n).clicked() { pick_joint = Some(j); } } }); });
                     if let Some(j) = joint { p.pose.resize(17, [0.0; 3]);
                         for (a, l, tip) in [(0, "Bend", "Forward and back"), (1, "Twist", "Round its own length"), (2, "Side", "Left and right")] { row(ui, l, |ui| { ui.add(theme::slider(&mut p.pose[j][a], -180.0..=180.0).suffix("°")).on_hover_text(tip); }); }
-                        if ui.small_button("Straighten this joint").clicked() { p.pose[j] = [0.0; 3]; } }
+                        if crate::theme::small(ui, "Straighten this joint").clicked() { p.pose[j] = [0.0; 3]; } }
                     else { ui.label(egui::RichText::new("Click a body part (or a dot) in the view to pick a joint").small().color(theme::BONE3)); }
-                    ui.add_space(4.0); ui.label(egui::RichText::new("Drag a part to swing it; drag a hand or foot to reach with the whole limb (Shift swings just that part); Ctrl+drag twists").small().color(theme::BONE3));
+                    ui.add_space(4.0); ui.label(egui::RichText::new("Drag to swing. Drag a hand or foot to reach. Ctrl+drag twists.").small().color(theme::BONE3));
                 }
                 if mann && insp == 1 {
                     let mut refig = None; theme::section(ui, "Figure");
                     row(ui, "Figure", |ui| { egui::ComboBox::from_id_salt("pose_fig").width(140.0).selected_text(FIGS[p.figure as usize % FIGS.len()]).show_ui(ui, |ui| { for (i, n) in FIGS.iter().enumerate() { if ui.selectable_label(p.figure as usize == i, *n).clicked() { refig = Some(i as u8); } } }); });
                     if let Some(f) = refig { let lo = lowest(p); let keep = (p.pose.clone(), p.body.clone(), p.build); p.figure = f; p.height = natural(p); p.color = if f == 0 { [214, 184, 146] } else { SKIN }; (p.pose, p.body, p.build) = keep; let lo2 = lowest(p); p.pos[1] += lo - lo2; }
                     row(ui, "Height", |ui| { ui.add(theme::drag_value(&mut p.height).range(0.5..=2.5).speed(0.01).suffix(" m")); }); row(ui, "Build", |ui| { ui.add(theme::slider(&mut p.build, 0.7..=1.4).show_value(false)).on_hover_text("Slim to broad"); });
-                    theme::section(ui, "Body type"); let mut bp = None; ui.horizontal_wrapped(|ui| { for (i, n) in BODIES.iter().enumerate() { if ui.small_button(*n).clicked() { bp = Some(i); } } }); if let Some(i) = bp { p.body = body_preset(i); }
+                    theme::section(ui, "Body type"); let mut bp = None; ui.horizontal_wrapped(|ui| { for (i, n) in BODIES.iter().enumerate() { if crate::theme::small(ui, *n).clicked() { bp = Some(i); } } }); if let Some(i) = bp { p.body = body_preset(i); }
                     theme::section(ui, "Proportions"); let b = &mut p.body;
                     for (l, v, r) in [("Head", &mut b.head, 0.6..=1.6), ("Neck", &mut b.neck, 0.5..=2.0), ("Shoulders", &mut b.shoulders, 0.6..=1.6), ("Chest", &mut b.chest, 0.6..=1.8), ("Bust", &mut b.bust, 0.0..=3.0), ("Waist", &mut b.waist, 0.5..=1.8), ("Belly", &mut b.belly, 0.6..=2.2),
                         ("Hips", &mut b.hips, 0.6..=1.8), ("Buttocks", &mut b.glutes, 0.0..=3.0), ("Groin", &mut b.groin, 0.0..=3.0), ("Arm length", &mut b.arms, 0.7..=1.4), ("Upper arms", &mut b.upper_arms, 0.6..=2.0), ("Hands", &mut b.hands, 0.6..=1.6),
                         ("Leg length", &mut b.legs, 0.7..=1.4), ("Thighs", &mut b.thighs, 0.6..=2.0), ("Calves", &mut b.calves, 0.6..=2.0), ("Feet", &mut b.feet, 0.6..=1.6)] {
                         ui.horizontal(|ui| { ui.add_sized([74.0, 18.0], egui::Label::new(egui::RichText::new(l).color(theme::BONE2))); ui.add(theme::slider(v, r).max_decimals(2)); }); }
-                    if ui.small_button("Average body").clicked() { *b = Body::default(); }
+                    if crate::theme::small(ui, "Average body").clicked() { *b = Body::default(); }
                 }
-                if mann && insp == 2 && p.figure > 0 { look::ui(ui, p, &mut todo); } else if mann && insp == 2 { ui.label(egui::RichText::new("The wooden mannequin has no clothes or hair: pick Woman, Man or a stylised figure in the Body tab.").small().color(theme::BONE3)); }
+                if mann && insp == 2 && p.figure > 0 { look::ui(ui, p, &mut todo); } else if mann && insp == 2 { ui.label(egui::RichText::new("The mannequin has no clothes or hair.").small().color(theme::BONE3)); }
                 if insp == 3 {
                     theme::section(ui, "Place");
                     row(ui, "Position", |ui| { for a in 0..3 { dv(ui, &mut p.pos[a], 0.01, ""); } });
@@ -694,7 +694,6 @@ impl Pose {
                 row(ui, "Height", |ui| { ui.add(theme::slider(&mut s.sun[1], 5.0..=89.0).show_value(false)).on_hover_text("How high the sun is"); });
                 theme::section(ui, "Camera");
                 row(ui, "Lens", |ui| { ui.add(theme::slider(&mut s.view.fov, 15.0..=100.0).suffix("°")).on_hover_text("Narrow (long lens, flat) to wide (strong perspective)"); });
-                ui.label(egui::RichText::new("Drag empty space to orbit, middle-drag to pan, scroll to move in; hold the right button and use WASD to fly").small().color(theme::BONE3));
             }
         }
     }

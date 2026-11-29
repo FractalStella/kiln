@@ -316,9 +316,9 @@ impl Rooms {
         if self.from_model { let sc = crate::tabs::build::scene_handle(); let sc = sc.read().ok();
             if let Some(sc) = sc { let roots: Vec<(u32, String)> = sc.objects.iter().filter(|o| o.parent.is_none() && (o.is_mesh() || sc.objects.iter().any(|c| c.parent == Some(o.id)))).map(|o| (o.id, o.name.clone())).collect();
                 if roots.is_empty() { ui.label(egui::RichText::new("The Model tab is empty").small().color(theme::BONE3)); }
-                else { let mut pick = None; if ui.small_button("Everything as one").clicked() { pick = Some(None); } for (id, n) in &roots { if ui.small_button(n).clicked() { pick = Some(Some((*id, n.clone()))); } }
+                else { let mut pick = None; if crate::theme::small(ui, "Everything as one").clicked() { pick = Some(None); } for (id, n) in &roots { if crate::theme::small(ui, n).clicked() { pick = Some(Some((*id, n.clone()))); } }
                     if let Some(pk) = pick { let m = match &pk { None => mesh_from_scene(&sc, &cx.shared, None, "Model scene"), Some((id, n)) => mesh_from_scene(&sc, &cx.shared, Some(&[*id]), n) }; drop(sc); self.add_mesh(m); self.from_model = false; } } } }
-        if self.meshes.is_empty() && !self.from_model { crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Furniture of your own, from a file or from Model, shows up here"); }
+        if self.meshes.is_empty() && !self.from_model { crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Your own furniture appears here"); }
         for i in 0..self.meshes.len() { let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 24.0), egui::Sense::click_and_drag()); let hot = resp.hovered() || self.carry_mesh == Some(i);
             if hot { ui.painter().rect_filled(r, 5.0, theme::INK2); } let c = self.meshes[i].cols.first().copied().unwrap_or([200, 200, 200]); ui.painter().rect_filled(Rect::from_center_size(pos2(r.left() + 12.0, r.center().y), vec2(12.0, 12.0)), 3.0, Color32::from_rgb(c[0], c[1], c[2]));
             ui.painter().text(pos2(r.left() + 26.0, r.center().y), egui::Align2::LEFT_CENTER, &self.meshes[i].name, egui::FontId::proportional(13.0), theme::BONE);
@@ -336,11 +336,11 @@ impl Rooms {
                 theme::section(ui, "Place");
                 row(ui, "Position", |ui| { ui.add(theme::drag_value(&mut it.x).range(0.0..=w).speed(0.01).suffix(" m")); ui.add(theme::drag_value(&mut it.z).range(0.0..=d).speed(0.01).suffix(" m")); });
                 if !wall { row(ui, "Turn", |ui| { if ui.button("⟲").on_hover_text("90° left (Shift+R)").clicked() { it.rot = (it.rot - 90.0).rem_euclid(360.0); } ui.add(theme::drag_value(&mut it.rot).range(0.0..=360.0).speed(1.0).suffix("°")); if ui.button("⟳").on_hover_text("90° right (R)").clicked() { it.rot = (it.rot + 90.0).rem_euclid(360.0); } }); }
-                let hmax = self.doc.h; row(ui, "Raise", |ui| { ui.add(theme::drag_value(&mut it.lift).range(-hmax..=hmax).speed(0.01).suffix(" m")).on_hover_text("Lift it off the floor (a shelf, a painting, a lamp on a table); negative lowers it"); if ui.small_button("Floor").clicked() { it.lift = 0.0; } });
+                let hmax = self.doc.h; row(ui, "Raise", |ui| { ui.add(theme::drag_value(&mut it.lift).range(-hmax..=hmax).speed(0.01).suffix(" m")).on_hover_text("Lift it off the floor (a shelf, a painting, a lamp on a table); negative lowers it"); if crate::theme::small(ui, "Floor").clicked() { it.lift = 0.0; } });
                 theme::section(ui, "Size");
                 if it.mesh.is_some() { row(ui, "Size", |ui| { ui.add(theme::drag_value(&mut it.scale).range(0.05..=20.0).speed(0.005)).on_hover_text("1 = its size when imported"); }); }
                 else { row(ui, "Size", |ui| { ui.add(theme::slider(&mut it.scale, 0.5..=2.0).show_value(false)); }); }
-                row(ui, "Height", |ui| { ui.add(theme::slider(&mut it.tall, 0.3..=3.0).custom_formatter(|v, _| format!("{:.0}%", v * 100.0))).on_hover_text("Stretch it taller or shorter (100% = as designed)"); if ui.small_button("Reset").clicked() { it.tall = 1.0; } });
+                row(ui, "Height", |ui| { ui.add(theme::slider(&mut it.tall, 0.3..=3.0).custom_formatter(|v, _| format!("{:.0}%", v * 100.0))).on_hover_text("Stretch it taller or shorter (100% = as designed)"); if crate::theme::small(ui, "Reset").clicked() { it.tall = 1.0; } });
                 theme::section(ui, "Look");
                 if it.mesh.is_some() { row(ui, "Tint", |ui| { ui.color_edit_button_srgb(&mut it.color).on_hover_text("White keeps the mesh's own colours"); }); }
                 else { row(ui, "Colours", |ui| { ui.color_edit_button_srgb(&mut it.color).on_hover_text("Main colour"); ui.color_edit_button_srgb(&mut it.color2).on_hover_text("Second colour"); }); }

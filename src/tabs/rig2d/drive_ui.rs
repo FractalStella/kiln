@@ -77,7 +77,7 @@ impl Rig2d {
                 for k in ["Blink", "Mouth open", "Head turn 2D"] { if ui.button(k).clicked() { self.drive_preset(k); ui.close(); } } });
             crate::forge_ui::toggle(ui, &mut self.dr.overlay, "handles on canvas", "Draw every drive that has 'on canvas' ticked as a draggable control over the picture");
         });
-        if ids.is_empty() { ui.separator(); crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "A drive moves many properties at once. Add a slider, press Start posing, pose the layers / bones, then Record binding."); }
+        if ids.is_empty() { ui.separator(); crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Add a slider, press Start posing, pose, then Record binding."); }
         for (n, id) in ids.iter().enumerate() { self.drive_row(ui, *id, n, ids.len()); }
         if let Some(id) = self.dr.sel { if ids.contains(&id) { ui.separator(); self.drive_detail(ui, id); } }
     }
@@ -89,8 +89,8 @@ impl Rig2d {
                 if ui.selectable_label(selected, egui::RichText::new(&d.name).strong()).clicked() { self.dr.sel = Some(id); }
                 if self.dr.neutral.as_ref().is_some_and(|x| x.0 == id) { ui.label(egui::RichText::new("Posing").small().color(theme::EMBER_HI)); }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui.small_button("Del").clicked() { self.delete_drive(id); return; }
-                    if ui.small_button("Dup").clicked() { self.dup_drive(id); }
+                    if crate::theme::small(ui, "Del").clicked() { self.delete_drive(id); return; }
+                    if crate::theme::small(ui, "Dup").clicked() { self.dup_drive(id); }
                     if crate::theme::icon_btn_if(ui, n + 1 < count, "down", "").on_hover_text("Move down").clicked() { self.move_drive(id, 1); }
                     if crate::theme::icon_btn_if(ui, n > 0, "up", "").on_hover_text("Move up").clicked() { self.move_drive(id, -1); }
                 });
@@ -100,11 +100,11 @@ impl Rig2d {
                 ui.horizontal(|ui| {
                     let (nv, rel) = xy_pad(ui, &d, v, 96.0); if let Some(nv) = nv { self.set_drive_value(id, nv); self.dr.sel = Some(id); } if rel { self.commit(); }
                     ui.vertical(|ui| { for ax in 0..2 { let mut x = v[ax]; let r = ui.add(crate::theme::drag_value(&mut x).speed(0.01).range(d.min[ax].min(d.max[ax])..=d.min[ax].max(d.max[ax])).prefix(if ax == 0 { "X " } else { "Y " }).max_decimals(3)); if r.changed() { self.set_drive_axis(id, ax, x); } if r.drag_stopped() || r.lost_focus() { self.commit(); } }
-                        if ui.small_button("Center").clicked() { self.set_drive_value(id, d.def); self.commit(); } if keyed { ui.label(egui::RichText::new("keyed").small().color(theme::EMBER_HI)); } });
+                        if crate::theme::small(ui, "Center").clicked() { self.set_drive_value(id, d.def); self.commit(); } if keyed { ui.label(egui::RichText::new("keyed").small().color(theme::EMBER_HI)); } });
                 });
             } else {
                 ui.horizontal(|ui| { let mut x = v[0]; let r = ui.add(crate::theme::slider(&mut x, d.min[0].min(d.max[0])..=d.min[0].max(d.max[0])).max_decimals(3)); if r.changed() { self.set_drive_axis(id, 0, x); } if r.drag_stopped() || r.lost_focus() { self.commit(); }
-                    if ui.small_button("0").on_hover_text("Reset to default").clicked() { self.set_drive_value(id, d.def); self.commit(); } if keyed { ui.label(egui::RichText::new("keyed").small().color(theme::EMBER_HI)); } });
+                    if crate::theme::small(ui, "0").on_hover_text("Reset to default").clicked() { self.set_drive_value(id, d.def); self.commit(); } if keyed { ui.label(egui::RichText::new("keyed").small().color(theme::EMBER_HI)); } });
             }
         });
     }
@@ -133,7 +133,7 @@ impl Rig2d {
             egui::ComboBox::from_id_salt(("danc", id)).selected_text(cur).width(120.0).show_ui(ui, |ui| { if ui.selectable_label(nd.anchor.is_none(), "(none: absolute)").clicked() { nd.anchor = None; changed = true; committed = true; }
                 let list: Vec<(usize, String)> = self.doc.as_ref().unwrap().nodes.iter().enumerate().filter(|(i, _)| self.doc.as_ref().unwrap().roots.contains(i) || self.doc.as_ref().unwrap().nodes[*i].parent.is_some()).map(|(i, n)| (i, n.name.clone())).collect();
                 for (i, n) in list { if ui.selectable_label(nd.anchor == Some(i), &n).clicked() { nd.anchor = Some(i); changed = true; committed = true; } } });
-            if let Sel::Node(s) = self.sel { if ui.small_button("selected").on_hover_text("Anchor near the selected layer").clicked() { nd.anchor = Some(s); changed = true; committed = true; } }
+            if let Sel::Node(s) = self.sel { if crate::theme::small(ui, "selected").on_hover_text("Anchor near the selected layer").clicked() { nd.anchor = Some(s); changed = true; committed = true; } }
             for (ax, l) in ["dx", "dy"].iter().enumerate() { let r = ui.add(crate::theme::drag_value(&mut nd.pos[ax]).speed(1.0).prefix(format!("{l} "))); changed |= r.changed(); committed |= r.drag_stopped() || r.lost_focus(); }
             let r = ui.add(crate::theme::drag_value(&mut nd.size).speed(1.0).range(20.0..=600.0).prefix("size ")); changed |= r.changed(); committed |= r.drag_stopped() || r.lost_focus(); });
             crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Drag the title chip over the canvas to move the control; drag inside it to change the value."); }
@@ -171,17 +171,17 @@ impl Rig2d {
             let label = b.prop.label(self.doc.as_ref().unwrap());
             egui::CollapsingHeader::new(egui::RichText::new(format!("{label}  ({} keyform{})", b.pts.len(), if b.pts.len() == 1 { "" } else { "s" })).small()).id_salt((id, bi)).show(ui, |ui| {
                 ui.horizontal(|ui| { let before = b.interp; egui::ComboBox::from_id_salt(("bint", id, bi)).selected_text(if b.interp == Interp::Linear { "linear" } else { "bezier" }).width(70.0).show_ui(ui, |ui| { ui.selectable_value(&mut b.interp, Interp::Linear, "linear"); ui.selectable_value(&mut b.interp, Interp::Bezier, "bezier (ease)"); });
-                    if before != b.interp { changed = true; committed = true; } if ui.small_button("Remove binding").clicked() { kill = Some(bi); } });
+                    if before != b.interp { changed = true; committed = true; } if crate::theme::small(ui, "Remove binding").clicked() { kill = Some(bi); } });
                 let (ci, cj) = ncell; let mut rm_pt: Option<(usize, usize)> = None;
                 for p in b.pts.iter_mut() {
                     ui.horizontal(|ui| {
                         let pos = if two { format!("({:.2}, {:.2})", kxs.get(p.i).copied().unwrap_or(0.0), kys.get(p.j).copied().unwrap_or(0.0)) } else { format!("at {:.2}", kxs.get(p.i).copied().unwrap_or(0.0)) };
                         ui.label(egui::RichText::new(pos).small().color(if p.i == ci && p.j == cj { theme::EMBER_HI } else { theme::BONE2 }));
                         if p.v.len() == 1 { let r = ui.add(crate::theme::drag_value(&mut p.v[0]).speed(if b.prop.discrete() { 1.0 } else { 0.05 }).max_decimals(3)); changed |= r.changed(); committed |= r.drag_stopped() || r.lost_focus(); }
-                        else { ui.label(egui::RichText::new(format!("{} offsets", p.v.len() / 2)).small()); if ui.small_button("x0.5").clicked() { p.v.iter_mut().for_each(|x| *x *= 0.5); changed = true; committed = true; } if ui.small_button("x2").clicked() { p.v.iter_mut().for_each(|x| *x *= 2.0); changed = true; committed = true; } }
+                        else { ui.label(egui::RichText::new(format!("{} offsets", p.v.len() / 2)).small()); if crate::theme::small(ui, "x0.5").clicked() { p.v.iter_mut().for_each(|x| *x *= 0.5); changed = true; committed = true; } if crate::theme::small(ui, "x2").clicked() { p.v.iter_mut().for_each(|x| *x *= 2.0); changed = true; committed = true; } }
                         if crate::theme::icon_btn(ui, "close", "").on_hover_text("Delete this keyform").clicked() { rm_pt = Some((p.i, p.j)); } }); }
                 if let Some((i, j)) = rm_pt { b.del_pt(i, j); changed = true; committed = true; }
-                if ui.small_button("+ keyform at current position").clicked() { let init = match &b.prop { Prop::Switch(_) | Prop::Visible(_) => vec![1.0], Prop::Ffd(n) => { let nv = self.doc.as_ref().and_then(|d| d.layer(*n)).map_or(0, |l| l.mesh.n_verts()); vec![0.0; nv * 2] } _ => vec![0.0] }; if b.pt(ci, cj).is_none() { b.set_pt(ci, cj, init); changed = true; committed = true; } }
+                if crate::theme::small(ui, "+ keyform at current position").clicked() { let init = match &b.prop { Prop::Switch(_) | Prop::Visible(_) => vec![1.0], Prop::Ffd(n) => { let nv = self.doc.as_ref().and_then(|d| d.layer(*n)).map_or(0, |l| l.mesh.n_verts()); vec![0.0; nv * 2] } _ => vec![0.0] }; if b.pt(ci, cj).is_none() { b.set_pt(ci, cj, init); changed = true; committed = true; } }
             });
         }
         if let Some(bi) = kill { nd.binds.remove(bi); changed = true; committed = true; }

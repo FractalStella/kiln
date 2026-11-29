@@ -126,7 +126,7 @@ impl Engine {
                 (Some(_), Dl::Idle) => { check(ui.ctx()); ui.label(RichText::new("Looking for the engine...").color(theme::BONE3)); }
                 (Some(_), Dl::Checking) => { ui.label(RichText::new("Looking for the engine...").color(theme::BONE3)); ui.ctx().request_repaint_after(Duration::from_millis(200)); }
                 (Some(_), Dl::Found { ver, size }) => {
-                    f::callout(ui, Tone::Teal, "The engine is a separate download so Kiln itself stays small. It is installed once and Kiln finds it by itself.");
+                    f::callout(ui, Tone::Teal, "A separate download, installed once.");
                     ui.add_space(6.0);
                     if let Some(dest) = dest { if theme::primary_button(ui, "", &format!("Download the engine ({})", mb(size)), &format!("Version {ver}, from the Kiln releases page")).clicked() { download(ui.ctx(), dest); } }
                 }

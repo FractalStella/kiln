@@ -172,19 +172,23 @@ impl Tab for Projects {
             }
         }
         self.load_detail();
-        let Some(p) = self.current().cloned() else { ui.centered_and_justified(|ui| { ui.label(egui::RichText::new(if self.rx.is_some() { "Scanning…" } else { "No projects found. Make one with New project, clone one in More, or change the projects folder." }).color(theme::BONE3)); }); self.windows(ui); return; };
+        let Some(p) = self.current().cloned() else { let r = ui.max_rect(); if self.rx.is_some() { ui.centered_and_justified(|ui| { ui.label(egui::RichText::new("Scanning…").color(theme::BONE3)); }); } else if theme::empty_state(ui, r, "No projects found", "Clone one or change the folder in the menu.", &["New project"]).is_some() { self.new = Some(NewForm { name: String::new(), template: 0 }); } self.windows(ui); return; };
         let key = Self::key(&p.path); let mut pc = self.pcfg(&p.path); let before = serde_json::to_string(&pc).unwrap_or_default();
         let mut page = self.page; let mut acts: Vec<Act> = vec![]; let busy = self.job.is_some();
         egui::Frame::NONE.inner_margin(14.0).show(ui, |ui| { egui::ScrollArea::vertical().id_salt("proj_detail").auto_shrink([false, false]).show(ui, |ui| {
-            ui.horizontal(|ui| { ui.heading(p.name()); ui.label(egui::RichText::new(p.label()).color(kind_col(p.kind))); ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            ui.horizontal(|ui| { ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if theme::quiet_button(ui, "Open", "Open the project in its tool").clicked() { acts.push(Act::Open); }
                 if p.is_git && theme::quiet_button(ui, "Git tools", "Stage files, diffs, stash, tags, merge, conflicts, pull requests").clicked() { self.tools.open = true; }
                 if p.is_git { ui.add_enabled_ui(!busy, |ui| {
                     if p.remote.is_empty() { if theme::quiet_button(ui, "Publish to GitHub", "Create a GitHub repository and push").clicked() { acts.push(Act::Publish(self.private)); } crate::forge_ui::toggle(ui, &mut self.private, "private", ""); }
                     else { if theme::quiet_button(ui, "Push", "Send your commits to origin").clicked() { acts.push(Act::Push); } if theme::quiet_button(ui, "Pull", "Fetch and fast-forward from origin").clicked() { acts.push(Act::Pull); } }
                 }); }
+                ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                    ui.allocate_ui(egui::vec2((ui.available_width() - 90.0).max(60.0), 26.0), |ui| { ui.add(egui::Label::new(egui::RichText::new(p.name()).heading()).truncate()); });
+                    ui.add(egui::Label::new(egui::RichText::new(p.label()).color(kind_col(p.kind))).truncate());
+                });
             }); });
-            ui.label(egui::RichText::new(p.path.to_string_lossy()).color(theme::BONE3).size(11.5));
+            ui.add(egui::Label::new(egui::RichText::new(p.path.to_string_lossy()).color(theme::BONE3).size(11.5)).truncate());
             if p.is_git { ui.label(egui::RichText::new(format!("{}  ·  {}{}", if p.branch.is_empty() { "—" } else { &p.branch }, p.status(), if p.remote.is_empty() { String::new() } else { format!("  ·  {}", p.remote) })).color(theme::BONE2)); }
             ui.add_space(6.0);
             let mut tabs = vec![(Page::Changes, "Changes", "Edited files and commit"), (Page::History, "History", "The commit graph"), (Page::Branches, "Branches", "Switch or start a branch")];
@@ -234,7 +238,7 @@ impl Tab for Projects {
                 Page::Tasks => {
                     for (title, is_ms) in [("Tasks", false), ("Milestones", true)] {
                         let list = if is_ms { &mut pc.milestones } else { &mut pc.tasks }; let done = list.iter().filter(|t| t.done).count(); theme::section(ui, &format!("{title} ({done}/{})", list.len()));
-                        let mut del = None; for (i, t) in list.iter_mut().enumerate() { ui.horizontal(|ui| { crate::forge_ui::toggle(ui, &mut t.done, "", ""); ui.label(egui::RichText::new(&t.text).color(if t.done { theme::BONE3 } else { theme::BONE })); if ui.small_button("x").clicked() { del = Some(i); } }); } if let Some(i) = del { list.remove(i); }
+                        let mut del = None; for (i, t) in list.iter_mut().enumerate() { ui.horizontal(|ui| { crate::forge_ui::toggle(ui, &mut t.done, "", ""); ui.label(egui::RichText::new(&t.text).color(if t.done { theme::BONE3 } else { theme::BONE })); if crate::theme::small(ui, "x").clicked() { del = Some(i); } }); } if let Some(i) = del { list.remove(i); }
                         let buf = if is_ms { &mut self.ms_in } else { &mut self.task_in }; let r = ui.add(egui::TextEdit::singleline(buf).hint_text(if is_ms { "Add a milestone (Enter)" } else { "Add a task (Enter)" }).desired_width(280.0));
                         if r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) && !buf.trim().is_empty() { list.push(net::Task { text: std::mem::take(buf).trim().to_string(), done: false }); r.request_focus(); }
                         ui.add_space(10.0);
@@ -324,7 +328,7 @@ impl Projects {
             let (mut go, mut cancel) = (false, false);
             egui::Window::new("GitHub").collapsible(false).resizable(false).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(&ctx, |ui| {
                 if !self.cfg.login.is_empty() { ui.label(format!("Signed in as {}", self.cfg.login)); }
-                crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Paste a personal access token (GitHub > Settings > Developer settings > Tokens). It needs the repo scope. Kiln keeps it in its data folder.");
+                crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "GitHub > Settings > Developer settings > Tokens, with repo scope.");
                 ui.add(egui::TextEdit::singleline(t).password(true).hint_text("ghp_…").desired_width(320.0));
                 ui.horizontal(|ui| { ui.add_enabled_ui(!t.trim().is_empty(), |ui| { if theme::primary_button(ui, "", "Sign in", "Check the token and remember it").clicked() { go = true; } }); if !self.cfg.token.is_empty() && ui.button("Sign out").clicked() { self.cfg.token.clear(); self.cfg.login.clear(); net::save(&self.cfg); self.repos_rx = None; self.repos = None; self.cloud.clear(); self.sel_cloud = None; cancel = true; } if ui.button("Close").clicked() { cancel = true; } });
                 if ui.link("Open the token page").clicked() { open_url("https://github.com/settings/tokens/new?scopes=repo&description=Kiln"); }

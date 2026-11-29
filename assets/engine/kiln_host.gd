@@ -2438,8 +2438,20 @@ func _api_frames_info(a):
 		return _ok({"kind": "frames", "has": false})
 	var anims := []
 	for an in sf.get_animation_names():
-		anims.append({"n": str(an), "frames": sf.get_frame_count(an), "fps": sf.get_animation_speed(an), "loop": sf.get_animation_loop(an)})
+		var cells := []
+		for i in mini(sf.get_frame_count(an), 120):
+			cells.append(_frame_cell(sf.get_frame_texture(an, i)))
+		anims.append({"n": str(an), "frames": sf.get_frame_count(an), "fps": sf.get_animation_speed(an), "loop": sf.get_animation_loop(an), "cells": cells})
 	return _ok({"kind": "frames", "has": true, "anims": anims, "current": str(n.animation)})
+
+func _frame_cell(tex) -> Array:
+	if tex is AtlasTexture and tex.atlas != null:
+		var whole: Vector2 = tex.atlas.get_size()
+		return [tex.atlas.resource_path, whole.x, whole.y, tex.region.position.x, tex.region.position.y, tex.region.size.x, tex.region.size.y]
+	if tex is Texture2D:
+		var size: Vector2 = tex.get_size()
+		return [tex.resource_path, size.x, size.y, 0.0, 0.0, size.x, size.y]
+	return []
 
 func _api_frames_make(a):
 	var n = _node(a[0])
@@ -2483,6 +2495,18 @@ func _api_frames_set(a):
 	var name := str(a[1])
 	if not sf.has_animation(name):
 		return _err("No such animation")
+	if str(a[2]) == "frame_dup" or str(a[2]) == "frame_del":
+		var at: int = int(a[3])
+		if at < 0 or at >= sf.get_frame_count(name):
+			return _err("No such frame")
+		var next: SpriteFrames = sf.duplicate()
+		if str(a[2]) == "frame_dup":
+			next.add_frame(name, sf.get_frame_texture(name, at), sf.get_frame_duration(name, at), at + 1)
+		else:
+			next.remove_frame(name, at)
+		n.sprite_frames = next
+		_record({"k": "prop", "obj": n, "name": "sprite_frames", "old": sf, "new": next, "nomerge": true})
+		return _ok()
 	match str(a[2]):
 		"fps":
 			sf.set_animation_speed(name, float(a[3]))
@@ -3434,6 +3458,19 @@ func _api_add_image(a):
 	else:
 		n = Sprite2D.new()
 		n.texture = tex
+	n.name = str(a[1]).get_file().get_basename()
+	parent.add_child(n, true)
+	n.owner = scene
+	_record({"k": "tree", "node": n, "parent": parent, "idx": n.get_index(), "present": true, "owned": []})
+	return _ok({"path": _path(n)})
+
+func _api_add_sound(a):
+	var parent = _node(a[0])
+	var stream = load(a[1])
+	if parent == null or stream == null or not (stream is AudioStream):
+		return _err("Could not load " + str(a[1]) + " (use Import in Files first for new sounds)")
+	var n := AudioStreamPlayer.new()
+	n.stream = stream
 	n.name = str(a[1]).get_file().get_basename()
 	parent.add_child(n, true)
 	n.owner = scene
@@ -5205,7 +5242,13 @@ func _api_sm(a):
 		states.append({"n": str(nm), "x": pos.x, "y": pos.y, "a": str(node.animation) if node is AnimationNodeAnimation else ""})
 	var trans: Array = []
 	for i in sm.get_transition_count():
-		trans.append([str(sm.get_transition_from(i)), str(sm.get_transition_to(i))])
+		var link: AnimationNodeStateMachineTransition = sm.get_transition(i)
+		var rule: String = str(link.advance_condition)
+		if rule == "":
+			rule = link.advance_expression
+		if rule == "" and link.switch_mode == AnimationNodeStateMachineTransition.SWITCH_MODE_AT_END:
+			rule = "at the end"
+		trans.append([str(sm.get_transition_from(i)), str(sm.get_transition_to(i)), rule])
 	var anims: Array = []
 	var tree: AnimationTree = _node(str(a[0]))
 	var pl = tree.get_node_or_null(tree.anim_player)

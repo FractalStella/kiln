@@ -78,7 +78,7 @@ impl Default for Config { fn default() -> Self { Config { on: true, opacity: 0.3
 static CFG: Mutex<Option<Config>> = Mutex::new(None);
 thread_local! { static CACHE: RefCell<HashMap<String, (Option<SystemTime>, Option<TextureHandle>)>> = RefCell::new(HashMap::new()); }
 
-fn dir() -> Option<PathBuf> { crate::shell::data_dir(false).map(|d| d.join("wallpaper")) }
+fn dir() -> Option<PathBuf> { crate::shell::data_dir(cfg!(test)).map(|d| d.join("wallpaper")) }
 
 pub fn config() -> Config {
     let mut guard = CFG.lock().unwrap_or_else(|e| e.into_inner());

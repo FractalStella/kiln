@@ -52,8 +52,8 @@ impl Engine {
                 ui.horizontal(|ui| {
                     ui.label("Floor level");
                     ui.add(egui::DragValue::new(&mut state.floor).speed(0.2));
-                    if ui.small_button("▲").clicked() { state.floor += 1; }
-                    if ui.small_button("▼").clicked() { state.floor -= 1; }
+                    if crate::theme::small(ui, "▲").clicked() { state.floor += 1; }
+                    if crate::theme::small(ui, "▼").clicked() { state.floor -= 1; }
                 });
                 ui.horizontal_wrapped(|ui| {
                     ui.label("Turn");

@@ -165,6 +165,7 @@ impl Engine {
                 }
             }
             "group" if in_scene && !targets.is_empty() => acts.push(Act::Call("group", json!([targets]), Rk::Mut)),
+            "delete" if std::mem::take(&mut self.xf.x.dope.owns_delete) => {}
             "delete" if in_scene && !targets.is_empty() => {
                 for target in &targets {
                     acts.push(Act::Call("delete", json!([target]), Rk::Mut));

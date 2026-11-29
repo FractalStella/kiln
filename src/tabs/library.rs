@@ -294,7 +294,7 @@ impl Library {
         let tag = it.kind.tag(); p.text(tr.left_bottom() + vec2(3.0, -2.0), Align2::LEFT_BOTTOM, tag, FontId::proportional(9.0), Color32::from_rgba_unmultiplied(255, 220, 140, 220));
         if animated { p.text(tr.right_top() + vec2(-3.0, 2.0), Align2::RIGHT_TOP, "ANIM", FontId::proportional(9.0), accent()); }
         p.text(pos2(rect.min.x + 6.0, tr.bottom() + 4.0), Align2::LEFT_TOP, &it.name, FontId::proportional(12.0), Color32::from_rgb(235, 225, 205));
-        p.text(pos2(rect.min.x + 6.0, tr.bottom() + 19.0), Align2::LEFT_TOP, &it.sub, FontId::proportional(10.0), Color32::GRAY);
+        p.text(pos2(rect.min.x + 6.0, tr.bottom() + 19.0), Align2::LEFT_TOP, crate::theme::elide(&p, &it.sub, &FontId::proportional(10.0), rect.width() - 12.0, false), FontId::proportional(10.0), Color32::GRAY);
         if !it.origin.is_empty() { p.text(tr.right_bottom() + vec2(-3.0, -2.0), Align2::RIGHT_BOTTOM, crate::tabs::origin_label(&it.origin), FontId::proportional(9.0), Color32::from_rgba_unmultiplied(120, 220, 200, 220)); }
         if !it.tags.is_empty() { p.text(tr.right_top() + vec2(-3.0, if animated { 13.0 } else { 2.0 }), Align2::RIGHT_TOP, format!("#{}", it.tags.join(" #")), FontId::proportional(9.0), GOLD); }
         let chk = Rect::from_min_size(tr.min + vec2(2.0, 2.0), vec2(16.0, 16.0));
@@ -311,7 +311,7 @@ impl Library {
         let nsel = self.sel.len();
         let Some(it) = self.focus.and_then(|k| self.item(k)).cloned() else {
             ui.add_space(6.0); ui.label(RichText::new("Details").size(15.0).strong().color(crate::theme::BONE));
-            ui.label(RichText::new("Click an asset to see it here. Ctrl-click, Shift-click or tick the corner box to select several, then Export them together (top right).").color(crate::theme::BONE3)); return; };
+            ui.label(RichText::new("Click an asset. Ctrl or Shift click picks several.").color(crate::theme::BONE3)); return; };
         egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
             ui.add_space(4.0);
             ui.label(RichText::new(it.kind.label().to_uppercase()).size(10.0).extra_letter_spacing(1.2).color(accent()));
@@ -487,7 +487,7 @@ impl Library {
             crate::theme::icon_menu(ui, "down", "", |ui| { if cats.is_empty() { ui.weak("no categories yet"); } for c in &cats { if ui.button(c.as_str()).clicked() { pick = Some(c.clone()); ui.close(); } } if ui.button("(none)").clicked() { pick = Some(String::new()); ui.close(); } });
             if r.lost_focus() { pick = Some(self.cat_buf.trim().to_string()); }
             if let Some(c) = pick { self.cat_buf = c.clone(); self.edit_meta(&keys, move |m| m.category = c.clone()); } });
-        ui.horizontal_wrapped(|ui| { ui.label("tags"); let mut rm = None; for t in &it.tags { if ui.small_button(format!("#{t} ✕")).on_hover_text("remove tag").clicked() { rm = Some(t.clone()); } }
+        ui.horizontal_wrapped(|ui| { ui.label("tags"); let mut rm = None; for t in &it.tags { if crate::theme::small(ui, format!("#{t} ✕")).on_hover_text("remove tag").clicked() { rm = Some(t.clone()); } }
             if let Some(t) = rm { self.edit_meta(&keys, move |m| m.tags.retain(|x| *x != t)); } });
         ui.horizontal_wrapped(|ui| { let r = ui.add(egui::TextEdit::singleline(&mut self.tag_buf).hint_text("add tag").desired_width(ui.available_width() - 40.0));
             if (ui.button("Add").clicked() || (r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)))) && !self.tag_buf.trim().is_empty() { let t = self.tag_buf.trim().to_string(); self.tag_buf.clear(); self.edit_meta(&keys, move |m| if !m.tags.contains(&t) { m.tags.push(t.clone()); }); } });

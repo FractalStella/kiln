@@ -197,13 +197,13 @@ impl Rig2d {
             if !has_layers { return; }
             ui.separator(); ui.horizontal(|ui| { ui.label(egui::RichText::new("Hole").strong().color(accent()));
                 if ui.button("Make a hole (J)").on_hover_text("Pick the Hole tool, then drag where the opening is: this object bends into it").clicked() { self.tool = Tool::Hole; }
-                if ui.small_button("bend path only").on_hover_text("A path this object follows, without an opening").clicked() { self.bend_template(id, false); } });
+                if crate::theme::small(ui, "bend path only").on_hover_text("A path this object follows, without an opening").clicked() { self.bend_template(id, false); } });
             return;
         }
         let show = self.show_anim(); let mut del: Option<u32> = None; let mut conv: Option<(u32, Id, V2, V2)> = None; let mut want_sel: Option<Sel> = None;
         for b0 in mine {
             let mut b = b0.clone(); ui.separator();
-            ui.horizontal(|ui| { ui.label(egui::RichText::new(&b.name).strong().color(accent())); crate::forge_ui::toggle(ui, &mut b.enabled, "on", ""); if ui.small_button("delete").clicked() { del = Some(b.id); } });
+            ui.horizontal(|ui| { ui.label(egui::RichText::new(&b.name).strong().color(accent())); crate::forge_ui::toggle(ui, &mut b.enabled, "on", ""); if crate::theme::small(ui, "delete").clicked() { del = Some(b.id); } });
             if b.attract {
                 let (mut moved, mut done) = (false, false);
                 if let Some(lv) = self.doc.as_ref().zip(self.pose.as_ref()).and_then(|(d, ps)| b.live_in(d, ps)) { ui.weak(if lv.w <= 0.0 { "Out of reach: move the object's tip toward the hole.".to_string() } else if Bend::depth(&lv) > 0.0 { format!("Inside: {:.0} px deep", Bend::depth(&lv)) } else { format!("Attracted {:.0}%", lv.w * 100.0) }); }
@@ -212,15 +212,15 @@ impl Rig2d {
                     let (an, ab) = (p.and_then(|p| p.anchor), p.and_then(|p| p.anchor_bone)); let tgt = b.target;
                     let layer_name = |i: usize| doc.nodes.get(i).map_or("?".to_string(), |n| n.name.clone());
                     let cur = match (ab, an) { (Some(bn), _) => format!("bone  {}", doc.bones.iter().find(|x| x.id == bn).map_or("?", |x| x.name.as_str())), (None, Some(i)) => format!("layer  {}", layer_name(i)), _ => "nothing (fixed in the scene)".to_string() };
-                    ui.horizontal(|ui| { ui.label(egui::RichText::new("Attached to").strong()); ui.label(egui::RichText::new(&cur).color(if an.is_some() || ab.is_some() { accent() } else { Color32::from_gray(150) })); if let (None, Some(i)) = (ab, an) { if ui.small_button("select").on_hover_text("Select the layer the hole is on").clicked() { want_sel = Some(Sel::Node(i)); } } if let Some(bn) = ab { if ui.small_button("select").on_hover_text("Select the bone the hole is on").clicked() { want_sel = Some(Sel::Bone(bn)); } } });
+                    ui.horizontal(|ui| { ui.label(egui::RichText::new("Attached to").strong()); ui.label(egui::RichText::new(&cur).color(if an.is_some() || ab.is_some() { accent() } else { Color32::from_gray(150) })); if let (None, Some(i)) = (ab, an) { if crate::theme::small(ui, "select").on_hover_text("Select the layer the hole is on").clicked() { want_sel = Some(Sel::Node(i)); } } if let Some(bn) = ab { if crate::theme::small(ui, "select").on_hover_text("Select the bone the hole is on").clicked() { want_sel = Some(Sel::Bone(bn)); } } });
                     let layers: Vec<(usize, String)> = (0..doc.nodes.len()).filter(|i| doc.is_live(*i) && !doc.fx.is_effect(*i) && !bend::in_subtree(doc, *i, tgt)).map(|i| (i, doc.nodes[i].name.clone())).collect();
                     ui.horizontal(|ui| { let mut pick: Option<(Option<usize>, Option<u32>)> = None;
                         egui::ComboBox::from_id_salt(("holeon_layer", b.id)).selected_text("layer…").width(110.0).height(300.0).show_ui(ui, |ui| { for (i, n) in &layers { if ui.selectable_label(ab.is_none() && an == Some(*i), n).clicked() { pick = Some((Some(*i), None)); } } });
                         if !doc.bones.is_empty() { egui::ComboBox::from_id_salt(("holeon_bone", b.id)).selected_text("bone…").width(110.0).height(300.0).show_ui(ui, |ui| { for bn in &doc.bones { if ui.selectable_label(ab == Some(bn.id), &bn.name).clicked() { pick = Some((None, Some(bn.id))); } } }); }
-                        if (an.is_some() || ab.is_some()) && ui.small_button("detach").on_hover_text("Keep the hole where it is but stop it following anything").clicked() { pick = Some((None, None)); }
+                        if (an.is_some() || ab.is_some()) && crate::theme::small(ui, "detach").on_hover_text("Keep the hole where it is but stop it following anything").clicked() { pick = Some((None, None)); }
                         if let Some((n, bo)) = pick { b.reattach(Some(doc), pose, n, bo); moved = true; done = true; } });
-                    crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Attached to a bone, the hole follows it when the rig animates (a mouth, a hand...). Attached to a layer, it follows that layer."); }
-                if let (Some(lv), Some(p)) = (self.doc.as_ref().zip(self.pose.as_ref()).and_then(|(d, ps)| b.live_in(d, ps)), b.portal.as_ref()) { if ui.small_button("re-fit to the object").on_hover_text("Measure the object again (its visible pixels) and rebuild the hole at the same spot - use this if it bends from the wrong place").clicked() {
+                    crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "The hole follows the bone or layer it is attached to."); }
+                if let (Some(lv), Some(p)) = (self.doc.as_ref().zip(self.pose.as_ref()).and_then(|(d, ps)| b.live_in(d, ps)), b.portal.as_ref()) { if crate::theme::small(ui, "re-fit to the object").on_hover_text("Measure the object again (its visible pixels) and rebuild the hole at the same spot - use this if it bends from the wrong place").clicked() {
                     conv = Some((b.id, b.target, lv.c, [lv.c[0] + lv.n[1] * p.rx, lv.c[1] - lv.n[0] * p.rx])); } }
                 let ol = self.doc.as_ref().zip(self.pose.as_ref()).and_then(|(d, ps)| b.live_in(d, ps)).map_or(b.object_len(), |lv| lv.len).max(b.range * 0.5).max(10.0);
                 sa!(ui, b.range, 1.0..=ol * 2.0, "reach px", "How far from the hole the tip starts bending toward it");
@@ -249,8 +249,8 @@ impl Rig2d {
             let cur = self.cur_anim().cloned(); let mut key_ins = None; let mut key_swell = None; let mut key_pts = false;
             ui.horizontal(|ui| { let st = b.state(if show { cur.as_ref() } else { None }, self.t); let mut v = st.insertion - b.pulse_amp * (std::f32::consts::TAU * b.pulse_hz * self.t).sin();
                 let r = ui.add(crate::theme::slider(&mut v, 0.0..=max_ins).text("depth")).on_hover_text("How far it is pushed along the path (same as dragging its glowing tip on the canvas)"); if r.changed() { if show { key_ins = Some(v); } else { b.insertion = v; moved = true; } } if r.drag_stopped() { done = true; }
-                if ui.small_button(if keyed(cur.as_ref(), "insertion") { "◆" } else { "◇" }).on_hover_text("Key the depth at the playhead").clicked() { key_ins = Some(v); done = true; } });
-            crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Drag the glowing tip on the canvas to push it in, the pink handles to move / size the hole, the green dots to reshape the bend.");
+                if crate::theme::small(ui, if keyed(cur.as_ref(), "insertion") { "◆" } else { "◇" }).on_hover_text("Key the depth at the playhead").clicked() { key_ins = Some(v); done = true; } });
+            crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Tip pushes in. Pink moves the hole. Green bends.");
             let mut rm_portal = false;
             if let Some(mut p) = b.portal.take() {
                 ui.horizontal(|ui| { moved |= crate::forge_ui::toggle(ui, &mut p.hide, "hidden inside the hole", "");
@@ -262,13 +262,13 @@ impl Rig2d {
                     ui.horizontal(|ui| { ui.label("surface"); egui::ComboBox::from_id_salt(("bodyl", b.id)).selected_text(p.body.and_then(|x| others.iter().find(|o| o.0 == x)).map_or("none".to_string(), |o| o.1.clone())).show_ui(ui, |ui| {
                         if ui.selectable_label(p.body.is_none(), "none").clicked() { p.body = None; moved = true; done = true; } for (i, n) in &others { if ui.selectable_label(p.body == Some(*i), n).clicked() { p.body = Some(*i); moved = true; done = true; } } }); });
                     sl!(ui, p.push_r, 10.0..=800.0, "give radius"); sl!(ui, p.ripple, 0.0..=40.0, "ripple"); sl!(ui, p.ripple_freq, 0.01..=0.6, "ripple frequency"); sl!(ui, p.depth_scale, 10.0..=800.0, "full give at depth");
-                    if ui.small_button("remove the hole (keep the bend)").clicked() { rm_portal = true; }
+                    if crate::theme::small(ui, "remove the hole (keep the bend)").clicked() { rm_portal = true; }
                 });
                 b.portal = Some(p);
             } else if ui.button("+ hole at the end of the path").clicked() { let curve = Curve::new(&b.path, b.smooth); let (pc, tg) = curve.at(b.object_len() * 1.2); b.portal = Some(Portal { c: pc, rot: (tg[0]).atan2(-tg[1]).to_degrees(), ..Default::default() }); moved = true; done = true; }
             egui::CollapsingHeader::new("Shape & motion").id_salt(("bendshape", b.id)).show(ui, |ui| {
                 ui.horizontal(|ui| { let mut v = b.bulge; let r = ui.add(crate::theme::slider(&mut v, -0.8..=2.0).text("swelling")); if r.changed() { if show { key_swell = Some(v); } else { b.bulge = v; moved = true; } } if r.drag_stopped() { done = true; }
-                    if ui.small_button(if keyed(cur.as_ref(), "swell") { "◆" } else { "◇" }).clicked() { key_swell = Some(v); done = true; } });
+                    if crate::theme::small(ui, if keyed(cur.as_ref(), "swell") { "◆" } else { "◇" }).clicked() { key_swell = Some(v); done = true; } });
                 sl!(ui, b.bulge_w, 5.0..=300.0, "swelling width"); sl!(ui, b.bulge_pos, -200.0..=max_ins, "swelling position"); sl!(ui, b.bulge_speed, -600.0..=600.0, "swelling travel px/s");
                 sl!(ui, b.pulse_amp, 0.0..=120.0, "in-out pulse px"); sl!(ui, b.pulse_hz, 0.0..=6.0, "pulse Hz");
                 let ol3 = b.object_len() * 3.0; sl!(ui, b.length, 0.0..=ol3, "length on path (0 = own)"); sl!(ui, b.preserve, 0.0..=1.0, "keep volume"); sl!(ui, b.twist, -720.0..=720.0, "twist"); sl!(ui, b.squeeze, 0.0..=0.9, "squeeze at the rim"); sl!(ui, b.squeeze_w, 5.0..=300.0, "squeeze width");

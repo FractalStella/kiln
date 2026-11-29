@@ -345,7 +345,6 @@ impl Music {
                 if let Some(ty) = add { let mut i = default_inst(ty, None); if ty == InstType::Sfx { i.p.sfx = self.d.sfx.first().map(|s| s.id.clone()); } self.add_inst(i); }
                 if sf { self.pick_sf2(); } if sm { self.pick_sample(); }
             }); });
-        crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Click to hear it, double-click to edit");
         let mut pick = None; let mut dbl = false; let mut act = None;
         egui::ScrollArea::vertical().id_salt("insts").max_height((ui.available_height() - 150.0).max(120.0)).show(ui, |ui| {
             for (k, i) in self.d.instruments.iter().enumerate() { let r = ui.add(egui::Button::selectable(self.inst_id.as_deref() == Some(&i.id), format!("{:02X}  {}  {}", k + 1, i.ty.tag(), i.name)).min_size(vec2(ui.available_width(), 24.0)));
@@ -363,7 +362,6 @@ impl Music {
         ui.add_space(6.0); crate::theme::section(ui, "Sound files");
         let mut rm = None; egui::ScrollArea::vertical().id_salt("assets").max_height(90.0).show(ui, |ui| {
             for a in &self.d.assets { ui.horizontal(|ui| { ui.label(egui::RichText::new(a.kind.clone()).small().weak()); ui.add(egui::Label::new(&a.name).truncate()).on_hover_text(&a.name); ui.weak(if a.size > 1 << 20 { format!("{:.1} MB", a.size as f32 / 1048576.0) } else { format!("{} KB", a.size / 1024) }); if crate::theme::icon_btn(ui, "close", "").on_hover_text("remove").clicked() { rm = Some(a.hash.clone()); } }); }
-            if self.d.assets.is_empty() { crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "SoundFonts and samples you add are kept inside the project file."); }
         });
         if let Some(h) = rm { self.confirm = Some(Confirm::Asset(h)); }
     }
@@ -419,8 +417,8 @@ impl Music {
 
     fn song_view(&mut self, ui: &mut egui::Ui) {
         let Some(si) = self.song_idx() else {
-            let r = ui.max_rect(); let body = if self.flavor == Flavor::Tracker { "A tracker: rows x channels, typed from the keyboard. Instruments are shared with Arrange." } else { "Tracks on a timeline: instrument tracks (piano roll) and audio tracks (recordings, sound-bank clips). Instruments are shared with Compose." };
-            match crate::theme::empty_state(ui, r, "Make some music", body, &["New song", "Load the demo songs"]) { Some(0) => { let m = self.mode(); self.new_song(m); } Some(_) => self.load_demos(), None => {} }
+            let r = ui.max_rect();
+            match crate::theme::empty_state(ui, r, "No song yet", "", &["New song", "Load the demo songs"]) { Some(0) => { let m = self.mode(); self.new_song(m); } Some(_) => self.load_demos(), None => {} }
             return;
         };
         let mode = self.d.songs[si].mode;
@@ -474,7 +472,7 @@ impl Music {
                         else { crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Noise pitch changes the playback speed of the noise buffer: low notes = rumble, high notes = hiss."); }
                     }
                     InstType::Drums => { ui.label(egui::RichText::new("Drum map (GM layout)").strong()); crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Each note triggers a synthesized drum. Use these notes in the tracker / piano roll.");
-                        ui.horizontal_wrapped(|ui| { for (m, n) in [(36, "Kick"), (38, "Snare"), (37, "Rim"), (39, "Clap"), (42, "Closed hat"), (46, "Open hat"), (41, "Low tom"), (45, "Mid tom"), (48, "High tom"), (49, "Crash"), (51, "Ride"), (56, "Cowbell")] { if ui.small_button(format!("{n} ({})", note_name(m))).clicked() { aud = Some(m); } } }); }
+                        ui.horizontal_wrapped(|ui| { for (m, n) in [(36, "Kick"), (38, "Snare"), (37, "Rim"), (39, "Clap"), (42, "Closed hat"), (46, "Open hat"), (41, "Low tom"), (45, "Mid tom"), (48, "High tom"), (49, "Crash"), (51, "Ride"), (56, "Cowbell")] { if crate::theme::small(ui, format!("{n} ({})", note_name(m))).clicked() { aud = Some(m); } } }); }
                     InstType::Sf2 => {
                         ui.label(egui::RichText::new("SoundFont presets").strong());
                         match &sf { Some(Ok(sf)) => {
@@ -482,7 +480,7 @@ impl Music {
                             ui.text_edit_singleline(&mut filter); let q = filter.to_lowercase(); let idx: Vec<usize> = (0..sf.presets.len()).filter(|k| q.is_empty() || sf.presets[*k].name.to_lowercase().contains(&q)).collect();
                             egui::ScrollArea::vertical().id_salt("presets").max_height(340.0).show_rows(ui, 20.0, idx.len(), |ui, rng| { for k in rng { let pi = idx[k]; let pr = &sf.presets[pi]; if ui.selectable_label(p.preset == pi, format!("{:03}:{:03}  {}", pr.bank, pr.preset, pr.name)).clicked() { p.preset = pi; p.pname = pr.name.clone(); p.gm_program = pr.preset as u8; f.commit = true; f.changed = true; aud = Some(60); } } });
                         } Some(Err(e)) => { ui.colored_label(DANGER, format!("! {e}")); } None => { ui.label("No file"); } }
-                        if ui.small_button("Re-link file…").clicked() { relink = true; }
+                        if crate::theme::small(ui, "Re-link file…").clicked() { relink = true; }
                     }
                     InstType::Sample => {
                         ui.label(egui::RichText::new("Sample").strong()); ui.label(egui::RichText::new(&p.file).small().weak());
@@ -498,22 +496,22 @@ impl Music {
                             if wresp.drag_stopped() { f.commit = true; }
                             if wresp.hovered() { ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeHorizontal); }
                             ui.horizontal(|ui| {
-                                if ui.small_button("Whole sample").on_hover_text("loop start 0, end = sample length").clicked() { p.loop_start = 0.0; p.loop_end = dur; f.commit = true; }
-                                if ui.small_button("Snap to zero crossings").on_hover_text("move both markers to the nearest rising zero crossing (click-free loops)").clicked() { if let Some((_, Ok((pcm, rate)))) = &wave { p.loop_start = snap_zero(pcm, *rate, p.loop_start); p.loop_end = snap_zero(pcm, *rate, p.loop_end).max(p.loop_start + 0.001); f.commit = true; } }
+                                if crate::theme::small(ui, "Whole sample").on_hover_text("loop start 0, end = sample length").clicked() { p.loop_start = 0.0; p.loop_end = dur; f.commit = true; }
+                                if crate::theme::small(ui, "Snap to zero crossings").on_hover_text("move both markers to the nearest rising zero crossing (click-free loops)").clicked() { if let Some((_, Ok((pcm, rate)))) = &wave { p.loop_start = snap_zero(pcm, *rate, p.loop_start); p.loop_end = snap_zero(pcm, *rate, p.loop_end).max(p.loop_start + 0.001); f.commit = true; } }
                             });
                             crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Drag the green markers on the waveform to set the loop.");
                         }
                         ui.horizontal(|ui| { ui.label("root note"); egui::ComboBox::from_id_salt("root").selected_text(note_name(p.root)).show_ui(ui, |ui| { for m in 36..=108 { if ui.selectable_value(&mut p.root, m, note_name(m)).changed() { f.commit = true; } } }); });
                         if crate::forge_ui::toggle(ui, &mut p.looping, "Loop sustain", "") { f.commit = true; }
                         slider_row(ui, "loop start", &mut p.loop_start, 0.0..=dur.max(0.01), &mut f); slider_row(ui, "loop end", &mut p.loop_end, 0.0..=dur.max(0.01), &mut f); slider_row(ui, "attack", &mut p.a, 0.0..=1.0, &mut f); slider_row(ui, "release", &mut p.r, 0.0..=2.0, &mut f);
-                        if ui.small_button("Re-link file…").clicked() { relink = true; }
+                        if crate::theme::small(ui, "Re-link file…").clicked() { relink = true; }
                     }
                     InstType::Sfx => {
                         ui.label(egui::RichText::new("Generated sound").strong());
                         ui.horizontal(|ui| { ui.label("sound"); let cur = sfx_names.iter().find(|s| Some(&s.0) == p.sfx.as_ref()).map_or("(none)".to_string(), |s| s.1.clone()); egui::ComboBox::from_id_salt("sfxsel").selected_text(cur).show_ui(ui, |ui| { for (id, n) in &sfx_names { if ui.selectable_label(p.sfx.as_ref() == Some(id), n).clicked() { p.sfx = Some(id.clone()); f.commit = true; } } }); });
                         ui.horizontal(|ui| { ui.label("root note"); egui::ComboBox::from_id_salt("root2").selected_text(note_name(p.root)).show_ui(ui, |ui| { for m in 36..=108 { if ui.selectable_value(&mut p.root, m, note_name(m)).changed() { f.commit = true; } } }); });
                         crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "The Sound FX generator output is pitched across the keyboard like a sample. Edit the sound in Sound FX and every song updates.");
-                        if ui.small_button("Open in Sound FX").clicked() { open_sfx = p.sfx.clone(); }
+                        if crate::theme::small(ui, "Open in Sound FX").clicked() { open_sfx = p.sfx.clone(); }
                     }
                 }
             });
@@ -554,8 +552,8 @@ impl Music {
             ui.columns(4, |cols| {
                 let p = &mut self.sfx_params;
                 { let ui = &mut cols[0]; ui.label(egui::RichText::new("Generate").strong()); crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Each click rolls a new variation of that sound type.");
-                  ui.horizontal_wrapped(|ui| { for (k, l) in sfx::PRESET_LABELS { if ui.small_button(*l).clicked() { let seed = (rand_u32() % 99999) as i64; set_p = Some(sfx::preset(k, seed)); } } });
-                  ui.horizontal(|ui| { if ui.add(egui::Button::new(egui::RichText::new("Randomize").strong())).clicked() { set_p = Some(sfx::preset("random", (rand_u32() % 99999) as i64)); } if ui.small_button("Mutate").clicked() { set_p = Some(sfx::mutate(p, 0.12, rand_u32() as i64)); } });
+                  ui.horizontal_wrapped(|ui| { for (k, l) in sfx::PRESET_LABELS { if crate::theme::small(ui, *l).clicked() { let seed = (rand_u32() % 99999) as i64; set_p = Some(sfx::preset(k, seed)); } } });
+                  ui.horizontal(|ui| { if ui.add(egui::Button::new(egui::RichText::new("Randomize").strong())).clicked() { set_p = Some(sfx::preset("random", (rand_u32() % 99999) as i64)); } if crate::theme::small(ui, "Mutate").clicked() { set_p = Some(sfx::mutate(p, 0.12, rand_u32() as i64)); } });
                   crate::forge_ui::toggle(ui, &mut self.sfx_auto, "Auto-play when changing", "");
                   ui.add_space(4.0); ui.label(egui::RichText::new("Wave").strong()); ui.horizontal(|ui| { for (k, w) in sfx::WAVES.iter().enumerate() { if ui.selectable_label(p.wave.round() as usize == k, *w).clicked() { p.wave = k as f32; changed = true; } } });
                   sfx_group(ui, "Envelope", &["attack", "sustain", "punch", "decay"], p, &mut changed); }
@@ -567,10 +565,10 @@ impl Music {
                 egui::ScrollArea::vertical().id_salt("sfxlib").max_height(240.0).show(ui, |ui| { for s in &self.d.sfx { if ui.selectable_label(self.sfx_id.as_ref() == Some(&s.id), &s.name).clicked() { self.sfx_id = Some(s.id.clone()); set_p = Some(s.params.clone()); } } });
                 ui.horizontal(|ui| { ui.text_edit_singleline(&mut self.sfx_name).on_hover_text("name for Save / Rename"); });
                 ui.horizontal_wrapped(|ui| {
-                    if ui.small_button("+ Save as new").clicked() { let n = if self.sfx_name.trim().is_empty() { format!("sound {}", self.d.sfx.len() + 1) } else { self.sfx_name.trim().to_string() }; let s = SfxEntry { id: uid("s"), name: n, params: p.clone() }; self.sfx_id = Some(s.id.clone()); self.d.sfx.push(s); commit = true; }
-                    if ui.small_button("Update").clicked() { if let Some(s) = self.d.sfx.iter_mut().find(|x| Some(&x.id) == self.sfx_id.as_ref()) { s.params = p.clone(); commit = true; self.status = format!("Updated \"{}\"", s.name); } }
-                    if ui.small_button("Rename").clicked() && !self.sfx_name.trim().is_empty() { if let Some(s) = self.d.sfx.iter_mut().find(|x| Some(&x.id) == self.sfx_id.as_ref()) { s.name = self.sfx_name.trim().to_string(); commit = true; } }
-                    if ui.small_button("Delete").clicked() { if let Some(id) = &self.sfx_id { self.confirm = Some(Confirm::Sfx(id.clone())); } }
+                    if crate::theme::small(ui, "+ Save as new").clicked() { let n = if self.sfx_name.trim().is_empty() { format!("sound {}", self.d.sfx.len() + 1) } else { self.sfx_name.trim().to_string() }; let s = SfxEntry { id: uid("s"), name: n, params: p.clone() }; self.sfx_id = Some(s.id.clone()); self.d.sfx.push(s); commit = true; }
+                    if crate::theme::small(ui, "Update").clicked() { if let Some(s) = self.d.sfx.iter_mut().find(|x| Some(&x.id) == self.sfx_id.as_ref()) { s.params = p.clone(); commit = true; self.status = format!("Updated \"{}\"", s.name); } }
+                    if crate::theme::small(ui, "Rename").clicked() && !self.sfx_name.trim().is_empty() { if let Some(s) = self.d.sfx.iter_mut().find(|x| Some(&x.id) == self.sfx_id.as_ref()) { s.name = self.sfx_name.trim().to_string(); commit = true; } }
+                    if crate::theme::small(ui, "Delete").clicked() { if let Some(id) = &self.sfx_id { self.confirm = Some(Confirm::Sfx(id.clone())); } }
                 });
                 ui.separator();
                 if ui.button("Use as instrument").clicked() {
@@ -613,7 +611,7 @@ impl Music {
             ui.add_space(8.0); crate::theme::section(ui, "Single files");
             ui.horizontal(|ui| { if ui.button("Selected instrument (.kinst.json)…").clicked() { inst_file = true; } if ui.button("Selected sound FX (.ksfx.json)…").clicked() { sfx_file = true; } });
             if let Some(j) = &self.job { ui.add_space(6.0); let p = self.progress.load(Ordering::Relaxed) as f32 / 1000.0; ui.add(egui::ProgressBar::new(p).text(format!("{}  {:.0}%", j.label, p * 100.0))); ui.ctx().request_repaint_after(Duration::from_millis(50)); }
-            ui.add_space(6.0); crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "In Godot a WAV imports as AudioStreamWAV and its loop points set the loop mode. SoundFonts and samples are rendered into the WAV: you do not ship the .sf2.");
+            ui.add_space(6.0); crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Loop points carry into Godot. SoundFonts and samples are baked into the WAV.");
             ui.add_space(8.0); ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { if crate::theme::quiet_button(ui, "Close", "").clicked() { close = true; } });
         });
         if m.should_close() || close { self.export_open = false; }
@@ -633,7 +631,7 @@ impl Music {
             ui.label(egui::RichText::new("Audio output").size(18.0).strong()); ui.add_space(6.0);
             if self.devices.is_empty() { self.devices = engine::list_devices(); }
             let cur = self.audio.device.as_ref().and_then(|d| self.devices.iter().find(|x| &x.0 == d)).map_or("System default".to_string(), |x| x.1.clone());
-            ui.horizontal(|ui| { ui.label("Device"); egui::ComboBox::from_id_salt("audev").selected_text(cur).width(260.0).show_ui(ui, |ui| { ui.selectable_value(&mut self.audio.device, None, "System default"); for (id, n) in self.devices.clone() { ui.selectable_value(&mut self.audio.device, Some(id), n); } }); if ui.small_button("Rescan").clicked() { self.devices = engine::list_devices(); } });
+            ui.horizontal(|ui| { ui.label("Device"); egui::ComboBox::from_id_salt("audev").selected_text(cur).width(260.0).show_ui(ui, |ui| { ui.selectable_value(&mut self.audio.device, None, "System default"); for (id, n) in self.devices.clone() { ui.selectable_value(&mut self.audio.device, Some(id), n); } }); if crate::theme::small(ui, "Rescan").clicked() { self.devices = engine::list_devices(); } });
             ui.horizontal(|ui| { ui.label("Buffer"); egui::ComboBox::from_id_salt("aubuf").selected_text(if self.audio.buffer == 0 { "driver default".to_string() } else { format!("{} frames", self.audio.buffer) }).show_ui(ui, |ui| { for b in [0u32, 64, 128, 256, 512, 1024, 2048] { ui.selectable_value(&mut self.audio.buffer, b, if b == 0 { "driver default".to_string() } else { format!("{b} frames") }); } });
                 if self.audio.buffer > 0 { ui.weak(format!("~{:.1} ms latency", self.audio.buffer as f32 / self.eng.as_ref().map_or(44100, |e| e.sample_rate) as f32 * 1000.0)); } });
             ui.label(egui::RichText::new(self.eng.as_ref().map_or("not started", |e| e.note.as_str())).small().weak());
@@ -671,7 +669,7 @@ fn slider_row(ui: &mut egui::Ui, label: &str, v: &mut f32, r: std::ops::RangeInc
     ui.horizontal(|ui| { ui.add_sized([62.0, 18.0], egui::Label::new(egui::RichText::new(label).small())); let resp = ui.add(crate::theme::slider(v, r).show_value(true)); if resp.changed() { f.changed = true; } if resp.drag_stopped() || (resp.changed() && !resp.dragged()) { f.commit = true; } });
 }
 fn mute_solo(ui: &mut egui::Ui, m: &mut Mix, commit: &mut bool) {
-    if ui.add(egui::Button::new("M").selected(m.mute).small()).on_hover_text("mute").clicked() { m.mute = !m.mute; *commit = true; } if ui.add(egui::Button::new("S").selected(m.solo).small()).on_hover_text("solo").clicked() { m.solo = !m.solo; *commit = true; }
+    if ui.add(egui::Button::new("M").selected(m.mute).min_size(egui::vec2(24.0, 20.0))).on_hover_text("mute").clicked() { m.mute = !m.mute; *commit = true; } if ui.add(egui::Button::new("S").selected(m.solo).min_size(egui::vec2(24.0, 20.0))).on_hover_text("solo").clicked() { m.solo = !m.solo; *commit = true; }
 }
 fn mix_sliders(ui: &mut egui::Ui, m: &mut Mix, commit: &mut bool) {
     let mut f = Flags::default(); slider_row(ui, "vol", &mut m.vol, 0.0..=1.0, &mut f); slider_row(ui, "pan", &mut m.pan, -1.0..=1.0, &mut f); slider_row(ui, "reverb", &mut m.send, 0.0..=1.0, &mut f); slider_row(ui, "delay", &mut m.dsend, 0.0..=1.0, &mut f); *commit |= f.commit;

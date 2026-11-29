@@ -15,7 +15,7 @@ impl ParamAnim for NoAnim {}
 fn key_ui(ui: &mut egui::Ui, anim: &mut dyn ParamAnim, uid: u32, key: &str, v: f32, rel: &mut bool, slider: Option<&egui::Response>) {
     if !anim.can_key() { return; }
     let on = anim.animated(uid, key);
-    let b = ui.small_button(if on { "*key" } else { "key" }).on_hover_text("Set a keyframe for this value at the current time (right-click: remove keys)");
+    let b = crate::theme::small(ui, if on { "*key" } else { "key" }).on_hover_text("Set a keyframe for this value at the current time (right-click: remove keys)");
     if b.clicked() { anim.key(uid, key, v); *rel = true; }
     let mut menu = |ui: &mut egui::Ui| {
         if ui.button("Key this parameter").clicked() { anim.key(uid, key, v); *rel = true; ui.close(); }
@@ -84,7 +84,7 @@ pub fn stack_editor(ui: &mut egui::Ui, stack: &mut FxStack, salt: &str, anim: &m
                     row(ui, "time offset (s)", "toffset", &mut off, 0.0, 60.0, &mut changed, &mut released);
                     row(ui, "loop length (s, 0 = off)", "tloop", &mut lp, 0.0, 60.0, &mut changed, &mut released);
                     it.tspeed = sp; it.toffset = off; it.tloop = lp;
-                    ui.label(RichText::new("Loop length makes the effect repeat seamlessly (the end crossfades into the start) - set it to the clip length for looping exports.").small().weak());
+                    ui.label(RichText::new("For looping exports, set Loop length to the clip length.").small().weak());
                 });
                 if t.uses_light {
                     let mut l = it.light_pos();

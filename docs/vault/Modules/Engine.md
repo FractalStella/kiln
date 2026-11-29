@@ -90,3 +90,6 @@ Host changes of the same night: READY 2 protocol version, input via `Input.parse
 - Saving (2026-11-28): Ctrl+S saves the scene and every changed script; closing Kiln warns about unsaved engine work; Play imports in the background.
 
 - 0.27.0: which game is open follows the Kiln project (gate.rs). No project: Forge points to the Kiln home.
+
+## Panels (2026-11-29)
+- inspector_pages.rs (page rail), dock_tabs.rs (six bottom tabs), console.rs (messages), problems.rs, library.rs + library_bar.rs, anim_panel.rs (toolbar, list, tracks, curves, picked key, easy start), frame_strip.rs, state_editor.rs.

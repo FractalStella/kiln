@@ -104,7 +104,7 @@ impl Dock {
     fn side_width(self) -> f32 {
         match self {
             Dock::Parts => 290.0,
-            Dock::Traits => 340.0,
+            Dock::Traits => 380.0,
             Dock::Shelf => 440.0,
         }
     }
@@ -268,13 +268,14 @@ impl Engine {
                 let id: egui::Id = egui::Id::new((dock.id(), salt, side.name()));
                 let (default, low, high): (f32, f32, f32) = match side {
                     Side::Left => (dock.side_width().min((ui.max_rect().width() * 0.2).max(220.0)), 200.0, 760.0),
-                    Side::Right => (dock.side_width().min((ui.max_rect().width() * 0.2).max(300.0)), 300.0, 760.0),
+                    Side::Right => (dock.side_width().min((ui.max_rect().width() * 0.235).max(300.0)), 300.0, 760.0),
                     Side::Bottom => (if self.xf.x.anim_view { (ui.max_rect().height() * 0.46).clamp(300.0, 620.0) } else { (ui.max_rect().height() * 0.42).clamp(300.0, 520.0) }, 120.0, 640.0),
                 };
                 let stored: f32 = self.xf.x.layout.sizes[dock.index()];
                 let size: f32 = if stored > 0.0 { stored.clamp(low, high) } else { default };
                 let panel = match side { Side::Left => egui::Panel::left(id), Side::Right => egui::Panel::right(id), Side::Bottom => egui::Panel::bottom(id) }.resizable(false).exact_size(size);
-                let shown = panel.frame(theme::card()).show(ui, |ui| theme::fixed_panel(ui, |ui| { self.dock_grip(ui, dock); body(self, ui) }));
+                let frame = if dock == Dock::Traits { theme::card().fill(theme::DEEP).inner_margin(egui::Margin { left: 0, right: 0, top: 6, bottom: 0 }) } else { theme::card() };
+                let shown = panel.frame(frame).show(ui, |ui| theme::fixed_panel(ui, |ui| { self.dock_grip(ui, dock); body(self, ui) }));
                 let card: Rect = shown.response.rect.shrink(4.0);
                 let strip: Rect = match side {
                     Side::Left => Rect::from_min_max(pos2(card.right() - 3.0, card.top()), pos2(card.right() + 5.0, card.bottom())),
@@ -508,7 +509,7 @@ pub(super) fn layout_menu(ui: &mut egui::Ui, layout: &Layout, layouts: &std::col
                         command = Some(format!("load:{name}"));
                         ui.close();
                     }
-                    if ui.small_button("x").on_hover_text("Forget this layout").clicked() {
+                    if crate::theme::small(ui, "x").on_hover_text("Forget this layout").clicked() {
                         command = Some(format!("delete:{name}"));
                     }
                 });

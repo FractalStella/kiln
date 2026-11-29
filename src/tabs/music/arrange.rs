@@ -88,14 +88,13 @@ impl Music {
             if ui.add_enabled(has || self.arr.region.is_some(), egui::Button::new("Delete")).on_hover_text("Delete").clicked() { commit |= self.delete_sel(si); }
             if let Some((tr, ci)) = self.arr.sel { if let Some(c) = self.d.songs[si].roll.as_mut().and_then(|r| r.tracks.get_mut(tr)).and_then(|t| t.clips.get_mut(ci)) {
                 ui.separator(); ui.label("clip gain"); let mut db = crate::sfx::fx::a2db(c.gain).max(-40.0); let r = ui.add(crate::theme::drag_value(&mut db).range(-40.0..=12.0).suffix(" dB").speed(0.2)); if r.changed() { c.gain = crate::sfx::fx::db2a(db); } if r.drag_stopped() || r.lost_focus() { commit = true; }
-                let sid = c.sound; if ui.small_button("Edit in Record").on_hover_text("Open the sound bank editor on this sound (processing, trim)").clicked() { request_tab("studio"); mailbox::post("studio", "view", format!("bank:{sid}")); } } }
+                let sid = c.sound; if crate::theme::small(ui, "Edit in Record").on_hover_text("Open the sound bank editor on this sound (processing, trim)").clicked() { request_tab("studio"); mailbox::post("studio", "view", format!("bank:{sid}")); } } }
         });
         ui.add_space(2.0); commit |= self.timeline(ui, si);
         if commit { self.commit(); }
     }
 
     pub(super) fn sound_browser(&mut self, ui: &mut egui::Ui, si: usize) {
-        crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Drag a sound onto an audio track. Double-click places it at the cursor.");
         ui.add(egui::TextEdit::singleline(&mut self.arr.q).hint_text("search").desired_width(f32::INFINITY));
         let folders = bank::bank().folders();
         egui::ComboBox::from_id_salt("arr_fold").width(ui.available_width() - 8.0).selected_text(self.arr.folder.clone().unwrap_or_else(|| "All folders".into())).show_ui(ui, |ui| {
@@ -106,7 +105,7 @@ impl Music {
             for (id, name, origin) in &list { let r = ui.dnd_drag_source(egui::Id::unique(("arr_dnd", *id)), *id, |ui| { ui.horizontal_wrapped(|ui| { let (rc, _) = ui.allocate_exact_size(vec2(8.0, 8.0), Sense::hover()); ui.painter().rect_filled(rc, 2.0, crate::sfx::ui::sound_color(*id)); ui.label(name); }); }).response;
                 let r = r.on_hover_text(format!("{name}{}", if origin.is_empty() { String::new() } else { format!("\nfrom {origin}") })); if r.double_clicked() { place = Some(*id); }
                 if ui.input(|i| i.pointer.any_released()) && r.hovered() && !r.dragged() { } }
-            if list.is_empty() { crate::forge_ui::empty(ui, "plus", "Nothing here yet", "record in Record, add sounds in Foley, or bounce a song (song ▾ menu)."); }
+            if list.is_empty() { crate::forge_ui::empty(ui, "plus", "Nothing here yet", "Record or add sounds first."); }
         });
         let _ = si; if let Some(id) = place { self.place_clips(&[id]); }
     }

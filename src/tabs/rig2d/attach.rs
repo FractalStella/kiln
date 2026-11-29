@@ -102,7 +102,7 @@ impl Rig2d {
         for (list, pin) in [(pinned, true), (skinned, false)] { for (id, name) in list { ui.horizontal(|ui| {
             chrome::inline_glyph(ui, if pin { "anchor" } else { "bone" }, theme::BONE2);
             if ui.link(&name).on_hover_text(if pin { "Pinned (rigid). Click to select" } else { "Skinned (bends). Click to select" }).clicked() { self.sel_only(Sel::Node(id)); }
-            if pin && ui.small_button("Unpin").on_hover_text("Detach (keeps its position on screen)").clicked() { self.attach_nodes(&[id], None); }
+            if pin && crate::theme::small(ui, "Unpin").on_hover_text("Detach (keeps its position on screen)").clicked() { self.attach_nodes(&[id], None); }
         }); } }
     }
 

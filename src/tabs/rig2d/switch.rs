@@ -48,8 +48,8 @@ impl Rig2d {
         let Some(d) = &self.doc else { return }; if id >= d.nodes.len() { return; } let Some(p) = d.nodes[id].parent.filter(|p| d.is_switch(*p)) else { return };
         let name = d.nodes[p].name.clone(); let shown = self.switch_now(p) == d.ext.rigx.switches.get(&p).and_then(|s| s.states.iter().position(|x| *x == id)).unwrap_or(usize::MAX);
         ui.horizontal(|ui| { theme::switch_icon(ui, theme::TEAL); ui.label(egui::RichText::new(format!("Option of '{name}'{}", if shown { " (shown)" } else { "" })).small().color(theme::BONE2));
-            if !shown && ui.small_button("Show").on_hover_text("Make this the shown option (Animate: a step key)").clicked() { self.set_switch_node(p, id); }
-            if ui.small_button("Select set").clicked() { self.sel_only(Sel::Node(p)); } });
+            if !shown && crate::theme::small(ui, "Show").on_hover_text("Make this the shown option (Animate: a step key)").clicked() { self.set_switch_node(p, id); }
+            if crate::theme::small(ui, "Select set").clicked() { self.sel_only(Sel::Node(p)); } });
     }
     pub(super) fn make_swap_set(&mut self, id: Id) {
         if self.doc.as_ref().is_some_and(|d| d.ext.scene.cameras.contains_key(&id) || d.is_switch(id) || !matches!(d.nodes.get(id).map(|n| &n.kind), Some(Kind::Group { .. }))) { return; }
@@ -76,10 +76,10 @@ impl Rig2d {
             if let Some(&sid) = states.get(cur) { let mut nm = names[cur].clone(); let r = ui.add(egui::TextEdit::singleline(&mut nm).desired_width(110.0).hint_text("option name")); if r.changed() { if let Some(d) = self.doc.as_mut() { d.nodes[sid].name = nm; } } if r.lost_focus() { self.commit(); } }
         });
         ui.horizontal_wrapped(|ui| {
-            if ui.small_button("Key switch").on_hover_text("Record the shown option as a stepped key at the playhead").clicked() { if self.mode != Mode::Animate { self.set_mode(Mode::Animate); } self.set_switch(id, cur); self.status = format!("switch key at {:.2}s", self.t); }
-            if ui.small_button("Refresh options").on_hover_text("Re-read the set's children: new layers become options, removed ones disappear (keys follow their option)").clicked() { if let Some(d) = self.doc.as_mut() { d.sync_switches(); } bump_rev(); self.dirty = true; self.refresh_pose(); self.commit(); }
-            if ui.small_button("Bind options to bones").on_hover_text("Skin every option layer to the same bones (the ones ticked in a layer's Rig section, else all) so the set follows the skeleton whichever option is shown").clicked() { self.bind_switch_options(id); }
-            if ui.small_button("To group").on_hover_text("Back to a plain group (shows every child)").clicked() { if let Some(d) = self.doc.as_mut() { d.unmake_switch(id); } bump_rev(); self.dirty = true; self.refresh_pose(); self.commit(); }
+            if crate::theme::small(ui, "Key switch").on_hover_text("Record the shown option as a stepped key at the playhead").clicked() { if self.mode != Mode::Animate { self.set_mode(Mode::Animate); } self.set_switch(id, cur); self.status = format!("switch key at {:.2}s", self.t); }
+            if crate::theme::small(ui, "Refresh options").on_hover_text("Re-read the set's children: new layers become options, removed ones disappear (keys follow their option)").clicked() { if let Some(d) = self.doc.as_mut() { d.sync_switches(); } bump_rev(); self.dirty = true; self.refresh_pose(); self.commit(); }
+            if crate::theme::small(ui, "Bind options to bones").on_hover_text("Skin every option layer to the same bones (the ones ticked in a layer's Rig section, else all) so the set follows the skeleton whichever option is shown").clicked() { self.bind_switch_options(id); }
+            if crate::theme::small(ui, "To group").on_hover_text("Back to a plain group (shows every child)").clicked() { if let Some(d) = self.doc.as_mut() { d.unmake_switch(id); } bump_rev(); self.dirty = true; self.refresh_pose(); self.commit(); }
         });
         crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Keys 1-9 pick an option (Animate: records a step key).");
     }

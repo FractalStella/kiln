@@ -175,7 +175,7 @@ impl Rig2d {
         ui.scope_builder(egui::UiBuilder::new().max_rect(Rect::from_min_size(egui::pos2(rect.center().x - w * 0.5, top), vec2(w, h))), |ui| {
             egui::Frame::new().fill(theme::INK1).stroke(Stroke::new(1.0, theme::LINE)).inner_margin(20.0).show(ui, |ui| {
                 ui.set_width(ui.available_width());
-                ui.horizontal(|ui| { let (r, _) = ui.allocate_exact_size(vec2(4.0, 30.0), Sense::hover()); ui.painter().rect_filled(r, 0.0, theme::EMBER); ui.vertical(|ui| { ui.label(RichText::new("Rig 2D").font(FontId::new(22.0, theme::semibold())).color(theme::BONE)); crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Cut a layered drawing into parts, rig it with bones, animate it, export it."); }); });
+                ui.horizontal(|ui| { let (r, _) = ui.allocate_exact_size(vec2(4.0, 30.0), Sense::hover()); ui.painter().rect_filled(r, 0.0, theme::EMBER); ui.vertical(|ui| { ui.label(RichText::new("Rig 2D").font(FontId::new(22.0, theme::semibold())).color(theme::BONE)); }); });
                 ui.add_space(10.0);
                 if let Some(p) = loading { ui.horizontal(|ui| { ui.spinner(); ui.label(format!("Loading {} …", p.file_name().unwrap_or_default().to_string_lossy())); }); }
                 else {
@@ -185,14 +185,13 @@ impl Rig2d {
                     });
                 }
                 ui.add_space(12.0); ui.label(RichText::new("First steps").size(10.0).extra_letter_spacing(1.4).color(theme::BONE3));
-                for (n, g, head, body) in [("1", "open", "Open a layered file", "Every layer of a PSD or CLIP becomes a movable part. A single PNG works too."),
-                    ("2", "bone", "Draw bones (B) in Setup", "Drag in the view to draw a skeleton, then pin or skin layers in the inspector (Rig)."),
-                    ("3", "animate", "Switch to Animate (Tab)", "Move, rotate or scale parts and keys are recorded on the timeline. I keys the selection."),
-                    ("4", "export", "Export", "Godot .glb model, sprite sheet + .tres, GIF, APNG or video: the orange Export button, top right.")] {
+                for (n, g, head, body) in [("1", "open", "Open a layered file", "PSD, CLIP or PNG. Each layer becomes a part."),
+                    ("2", "bone", "Draw bones (B) in Setup", "Then pin or skin layers to them."),
+                    ("3", "animate", "Switch to Animate (Tab)", "Move parts to record keys."),
+                    ("4", "export", "Export", "Godot model, sprite sheet, GIF, APNG or video.")] {
                     ui.horizontal_top(|ui| { ui.label(RichText::new(n).font(FontId::new(14.0, theme::semibold())).color(theme::EMBER_HI)); chrome_glyph(ui, g); ui.vertical(|ui| { ui.label(RichText::new(head).strong().color(theme::BONE)); ui.label(RichText::new(body).small().color(theme::BONE2)); }); });
                     ui.add_space(3.0);
                 }
-                ui.add_space(6.0); crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Selecting: click, Shift/Ctrl+click for several, drag a box. Lock layers with the padlock; Del deletes.");
             });
         });
     }

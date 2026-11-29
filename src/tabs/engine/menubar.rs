@@ -48,7 +48,7 @@ impl Engine {
         ui.menu_button("Edit", |ui| {
             let undo_ok: bool = self.can_undo_any(); let redo_ok: bool = self.can_redo_any();
             let (undo_name, redo_name) = (self.undo_label(), self.redo_label());
-            if ui.add_enabled(undo_ok, egui::Button::new(if undo_name.is_empty() { "Undo".to_string() } else { format!("Undo {undo_name}") }).shortcut_text("Ctrl+Z")).on_hover_text("Undoes the last thing you did, whether it was a scene edit, a saved script or a file you moved, renamed or deleted").clicked() {
+            if ui.add_enabled(undo_ok, egui::Button::new(if undo_name.is_empty() { "Undo".to_string() } else { format!("Undo {undo_name}") }).shortcut_text("Ctrl+Z")).on_hover_text("Undo, including file moves and deletes").clicked() {
                 acts.push(Act::UndoAny);
                 ui.close();
             }

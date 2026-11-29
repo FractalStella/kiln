@@ -333,3 +333,36 @@ Every item above is assigned to R8–R17 in [[Engine]] ("Roadmap 2"). Items belo
 - [ ] Opening and importing files still starts where the system decides.
 
 - [ ] Random background: built-in pictures only, not your own pictures.
+- [x] The last folder used per module is now remembered after Kiln closes.
+- [ ] Folder layout and the Folders list in Project settings not seen or tried by hand; the settings list has no layout check.
+- [ ] Kind guesses come from the module and file type; no way yet to add a kind of your own (type a folder instead).
+- [x] Forge: the View button no longer covers the 2D ruler label.
+
+## Panel redesign (2026-11-29)
+- [ ] Nothing in the redesign has been tried by hand: dragging keys and curve dots, bezier handles, the frame strip menus, drag and drop onto the new tree rows and Library, the narrow-window picked-key window.
+- [ ] States map does not light the state that is playing.
+- [ ] Output message times show when a line was last printed, so a folded repeat shows its latest time.
+- [ ] Library "Add to scene" is not offered for sounds or scripts.
+- [ ] Node tree rows have no screen-reader name.
+
+## Texture numbers (2026-11-29)
+- [x] Several modules open: the opened file's clashing pictures now get new numbers before any module loads it (shell/renumber.rs).
+- [ ] Renumbering is tested on hand-built data for each save format, not tried by hand. A module that later saves a texture number in a new place must be added there.
+
+## Overnight audit (2026-11-29)
+- [ ] Not tried by hand: every change from the audit. Checked by screenshots, random input and automated checks only.
+- [ ] panel_overflow still reports Story (left, 6 px) and Jams (right, 4 px) with sample content; nothing visibly cut in screenshots.
+- [ ] hostile_files prints many SILENT lines because the test keeps one session; damaged sound-bank entries inside a project may not warn. Check with a fresh session per case.
+- [ ] Not audited by hand-like flows: dragging in Cut, Paint strokes, Model editing, rig setup.
+- [x] Engine stuck on "Starting…": Kiln now restarts an engine that is silent for 60 s without being ready (3 tries, then Try again).
+- [ ] Why the engine sometimes freezes during its own start is unknown. Not reproduced in 800 plain starts (four at once for 600 of them). In the one capture the main thread was running, with only the version line printed.
+- [ ] A slow but healthy first start that prints nothing for 60 s would be restarted. Not seen; raise boot_limit in engine.rs if it happens.
+
+## Work stays in its project (2026-11-29)
+- [ ] Not tried by hand: switching, reopening and recovery are covered by shell tests.
+- [ ] Second copies of a module are not restored as copies after a switch (unchanged).
+- [ ] Autosaves made before this change have no project recorded and recover into the open project.
+
+## 0.29.0
+- [ ] Not tried by hand before release. The Windows build was compiled but not run (not even under Wine) for this release.
+- [x] Pressing / on a Board froze Kiln.

@@ -80,7 +80,7 @@ impl Editor {
             ui.label(egui::RichText::new("Sounds here can be placed on Rig 2D and Animate timelines and export with them to Godot.").small().weak());
             egui::ScrollArea::vertical().show(ui, |ui| { for (id, n) in &list { let r = ui.add(egui::Button::selectable(self.sel == Some(*id), egui::RichText::new(n)).min_size(vec2(ui.available_width(), 22.0)));
                 if r.clicked() { self.sel = Some(*id); self.split = false; } if r.double_clicked() { play::sound(*id, 1.0, 0.0); } } });
-            if list.is_empty() { ui.add_space(20.0); ui.label(egui::RichText::new("No sounds yet. Import a recording - one long take with many sounds can be split into separate sounds here.").weak()); }
+            if list.is_empty() { ui.add_space(20.0); ui.label(egui::RichText::new("No sounds yet. A long recording can be split into several.").weak()); }
         }));
         let Some(id) = self.sel else { ui.centered_and_justified(|ui| ui.label(egui::RichText::new("Import sounds to edit them").color(theme::BONE3))); return };
         let (name, edit, src) = { let mut b = bank(); let s = b.get(id).map(|s| (s.name.clone(), s.edit.clone())); let src = b.source(id); match (s, src) { (Some((n, e)), Some(p)) => (n, e, p), _ => { ui.label("This sound's audio could not be decoded."); return } } };

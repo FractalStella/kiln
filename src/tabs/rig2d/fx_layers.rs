@@ -128,7 +128,7 @@ fn keys_strip(app: &mut Rig2d, ui: &mut egui::Ui, id: Id) {
             for k in &a.params[n] { let c = pos2(x(k.t), r.rect.center().y); p.add(egui::Shape::convex_polygon(vec![c + vec2(0.0, -5.0), c + vec2(5.0, 0.0), c + vec2(0.0, 5.0), c + vec2(-5.0, 0.0)], Color32::from_rgb(79, 209, 192), Stroke::new(1.0, Color32::BLACK))); }
             p.line_segment([pos2(x(app.t), r.rect.min.y), pos2(x(app.t), r.rect.max.y)], Stroke::new(1.5, Color32::from_rgb(255, 106, 26)));
             if r.clicked() { if let Some(m) = r.interact_pointer_pos() { let near = a.params[n].iter().min_by(|p, q| (x(p.t) - m.x).abs().partial_cmp(&(x(q.t) - m.x).abs()).unwrap()); if let Some(k) = near { if (x(k.t) - m.x).abs() < 9.0 { jump = Some(k.t); } } } }
-            if ui.small_button("clear").on_hover_text("remove all keys of this value").clicked() { clear = Some(n.clone()); }
+            if crate::theme::small(ui, "clear").on_hover_text("remove all keys of this value").clicked() { clear = Some(n.clone()); }
         });
     }
     if let Some(t) = jump { app.t = t; app.dirty = true; app.refresh_pose(); }
@@ -165,7 +165,7 @@ pub fn layer_shader_section(app: &mut Rig2d, ui: &mut egui::Ui, id: Id) {
         if cur.is_some() {
             ui.menu_button("+ Add effect", |ui| { if let Some(s) = app.doc.as_mut().and_then(|d| d.fx.layer_stacks.get_mut(&id)) { if fxui::add_menu(ui, s).is_some() { app.dirty = true; } } });
             edit_stack(app, ui, id); keys_strip(app, ui, id);
-            crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Applied to this layer's pixels before compositing (clipped to the layer rectangle - for shadows / glows use an effect layer).");
+            crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Clipped to this layer. For glows or shadows use an effect layer.");
         } else { ui.horizontal_wrapped(|ui| { let mut tmp = FxStack::new("Layer effects"); let mut added = false; crate::theme::icon_menu(ui, "plus", "Add a shader effect to this layer (sweat, glow, outline, god rays...)", |ui| { added = fxui::add_menu(ui, &mut tmp).is_some(); }); crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Add an effect, or pick a saved stack above.");
             if added { if let Some(d) = app.doc.as_mut() { d.fx.layer_stacks.insert(id, tmp); } app.dirty = true; app.commit(); } }); }
     });
@@ -191,7 +191,7 @@ pub fn glb_warning(app: &Rig2d, ui: &mut egui::Ui) -> Option<u8> {
     let d = app.doc.as_ref()?; if !d.fx.any_effect(d) { return None; }
     let mut run = None;
     ui.label(egui::RichText::new("Screen effects are exported as a live Godot shader inside the .glb (drag the .tscn saved next to it into your scene). Or bake the animation:").small().color(Color32::from_rgb(255, 190, 90)));
-    ui.horizontal(|ui| { if ui.small_button("Bake to sprite sheet").clicked() { run = Some(1); } if ui.small_button("Bake to GIF").clicked() { run = Some(3); } });
+    ui.horizontal(|ui| { if crate::theme::small(ui, "Bake to sprite sheet").clicked() { run = Some(1); } if crate::theme::small(ui, "Bake to GIF").clicked() { run = Some(3); } });
     run
 }
 

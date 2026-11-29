@@ -202,7 +202,7 @@ impl Brushes {
                 }
             }
             if let (true, K::Img(slot)) = (import, s.k) { self.todo.push(format!("pic:{slot}")); }
-            if changed && !matches!(s.k, K::Img(_)) && ui.small_button("↺").on_hover_text("Back to default").clicked() { self.set[self.info.cur].vals.reset(s.id); }
+            if changed && !matches!(s.k, K::Img(_)) && crate::theme::small(ui, "↺").on_hover_text("Back to default").clicked() { self.set[self.info.cur].vals.reset(s.id); }
         });
         if let K::D(..) = s.k { self.dyn_row(ui, s); }
     }

@@ -19,7 +19,7 @@ impl Rig2d {
             let w = (ui.available_width() - if self.mode == Mode::Animate { 46.0 } else { 6.0 }).max(80.0); ui.spacing_mut().slider_width = w - 64.0;
             let r = ui.add(crate::theme::slider(&mut pct, 0.0..=100.0).custom_formatter(move |n, _| if mixed { "mixed".into() } else { format!("{n:.0}%") }).custom_parser(|s| s.trim().trim_end_matches('%').parse::<f64>().ok()));
             ch = r.changed(); done = r.drag_stopped() || r.lost_focus();
-            if self.mode == Mode::Animate && ui.small_button("Key").on_hover_text("Record an opacity key at the playhead").clicked() { ch = true; done = true; }
+            if self.mode == Mode::Animate && crate::theme::small(ui, "Key").on_hover_text("Record an opacity key at the playhead").clicked() { ch = true; done = true; }
         });
         if ch { self.set_opacity(nodes, pct); } if done { self.commit(); }
     }

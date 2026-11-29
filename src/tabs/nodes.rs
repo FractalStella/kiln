@@ -172,7 +172,7 @@ impl Tab for NodesTab {
             if let Some(s) = &src { let side = ui.available_width(); self.pv.show(ui, &self.rs, &self.lab, s, &PrevOpts { reps: 3, t: self.t, guides: false, ..Default::default() }, graph.as_ref(), side); } else { ui::hint(ui, "No texture yet."); }
             ui.horizontal_wrapped(|ui| { if ui.button(if self.playing { "Pause" } else { "Play" }).clicked() { self.playing = !self.playing; } if ui.button("Restart").clicked() { self.t = 0.0; } ui.label(egui::RichText::new("speed").color(theme::BONE3)); ui.add(theme::drag_value(&mut self.speed).range(0.0..=8.0).speed(0.05).suffix("×")); ui.label(egui::RichText::new(format!("{:.1} s", self.t)).color(theme::BONE3)); });
             if let Some(g) = &graph { ui.add_space(4.0); ui::section(ui, "Output values", false, |ui| { let o = g.eval(self.t).as_array(); egui::Grid::new("nd_vals").num_columns(2).show(ui, |ui| { for (i, n) in OUT_PORTS.iter().enumerate() { ui.weak(*n); ui.label(format!("{:.3}", o[i])); ui.end_row(); } }); }); }
-            ui.add_space(8.0); ui::hint(ui, "Wire value nodes into Output. Time drives everything; waves turn it into motion. Drag from an orange dot to a green dot; click a green dot to disconnect.");
+            ui.add_space(8.0); ui::hint(ui, "Drag from an orange dot to a green dot. Click a green dot to disconnect.");
         }); }));
         egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::PANEL_BG)).show(ui, |ui| {
             if let Some(g) = &mut graph { if !ui.ctx().egui_wants_keyboard_input() && ui.input(|i| i.key_pressed(egui::Key::Delete) || i.key_pressed(egui::Key::Backspace)) { if let Some(s) = self.sel_node { if s != OUT_ID { g.remove(s); self.sel_node = None; self.set_graph(Some(g.clone())); } } } }
@@ -181,7 +181,7 @@ impl Tab for NodesTab {
                     egui::Frame::NONE.inner_margin(egui::Margin::symmetric(10, 4)).show(ui, |ui| ui.horizontal(|ui| { if ui.add(egui::Button::new("Fit view").min_size(vec2(0.0, 24.0))).on_hover_text("Show the whole graph").clicked() { self.scene = Rect::ZERO; }
                         crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "drag a header to move · Del removes · drag the background to pan · Ctrl+scroll zooms"); }));
                     let mut g2 = g.clone(); if self.editor(ui, &mut g2) { self.set_graph(Some(g2)); } }
-                None => { let r = ui.max_rect(); if self.sel_tex.is_some() { match theme::empty_state(ui, r, "Animate this texture", "Start from a preset (more under Presets above) or an empty graph you wire yourself.", &["Scroll", "Water", "Empty graph"]) { Some(i) => { let k = ["scroll", "water", "empty"][i]; let g = Graph::preset(k); self.set_graph(Some(g)); self.scene = Rect::ZERO; } None => {} } }
+                None => { let r = ui.max_rect(); if self.sel_tex.is_some() { match theme::empty_state(ui, r, "Animate this texture", "Start from a preset or an empty graph.", &["Scroll", "Water", "Empty graph"]) { Some(i) => { let k = ["scroll", "water", "empty"][i]; let g = Graph::preset(k); self.set_graph(Some(g)); self.scene = Rect::ZERO; } None => {} } }
                     else { match theme::empty_state(ui, r, "No texture to animate", "Make a texture first, then animate it here.", &["Generate one", "Draw a pattern", "Paint one"]) { Some(0) => crate::tabs::request_tab("generate"), Some(1) => crate::tabs::request_tab("patterns"), Some(2) => crate::tabs::request_tab("paint"), _ => {} } } }
             }
         });

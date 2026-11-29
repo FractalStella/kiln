@@ -15,7 +15,16 @@ impl Default for States {
     }
 }
 
-const BOX: egui::Vec2 = egui::Vec2::new(116.0, 32.0);
+const BOX: egui::Vec2 = egui::Vec2::new(150.0, 48.0);
+
+pub fn free_spot(taken: &[(f32, f32)], width: f32) -> (f32, f32) {
+    let columns = (((width - BOX.x - 40.0) / (BOX.x + 40.0)).floor().max(0.0) as usize) + 1;
+    for slot in 0..400 {
+        let spot = (40.0 + (slot % columns) as f32 * (BOX.x + 40.0), 30.0 + (slot / columns) as f32 * (BOX.y + 34.0));
+        if taken.iter().all(|other| (other.0 - spot.0).abs() >= BOX.x + 12.0 || (other.1 - spot.1).abs() >= BOX.y + 12.0) { return spot; }
+    }
+    (40.0, 30.0)
+}
 
 pub fn arrow_head(from: Pos2, to: Pos2) -> [Pos2; 3] {
     let direction: egui::Vec2 = (to - from).normalized();
@@ -40,12 +49,12 @@ impl Engine {
         }
         let data: Value = self.xf.x.sm.clone();
         if self.sel_class() != "AnimationTree" || data["has"].as_bool() != Some(true) {
-            crate::forge_ui::empty(ui, "switch", "No state machine selected", "Select an AnimationTree whose root is a state machine to edit its states here.");
+            crate::forge_ui::empty(ui, "switch", "No state machine selected", "Select an AnimationTree that uses a state machine.");
             return;
         }
         let sel: String = self.sel.clone();
         let anims: Vec<String> = data["anims"].as_array().map(|list| list.iter().filter_map(|name| name.as_str().map(String::from)).collect()).unwrap_or_default();
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             ui.add(egui::TextEdit::singleline(&mut self.xf.x.states.new_name).hint_text("state name").desired_width(120.0));
             egui::ComboBox::from_id_salt("sm_anim").selected_text(if self.xf.x.states.new_anim.is_empty() { "animation" } else { self.xf.x.states.new_anim.as_str() }).show_ui(ui, |ui| {
                 for name in &anims {
@@ -55,18 +64,26 @@ impl Engine {
             if ui.button("+ State").clicked() && !self.xf.x.states.new_name.trim().is_empty() {
                 let name: String = self.xf.x.states.new_name.trim().to_string();
                 let animation: String = self.xf.x.states.new_anim.clone();
-                acts.push(Act::Call("sm_add", json!([sel.clone(), name, animation, 40.0, 40.0]), Rk::Quiet));
+                let taken: Vec<(f32, f32)> = data["states"].as_array().into_iter().flatten().map(|state| (state["x"].as_f64().unwrap_or(0.0) as f32, state["y"].as_f64().unwrap_or(0.0) as f32)).collect();
+                let spot = free_spot(&taken, ui.max_rect().width().max(400.0));
+                acts.push(Act::Call("sm_add", json!([sel.clone(), name, animation, spot.0, spot.1]), Rk::Quiet));
                 self.xf.x.states.new_name.clear();
             }
             if ui.add_enabled(!self.xf.x.states.sel.is_empty(), egui::Button::new("Remove picked")).clicked() {
                 let picked: String = std::mem::take(&mut self.xf.x.states.sel);
                 acts.push(Act::Call("sm_remove", json!([sel.clone(), picked]), Rk::Quiet));
             }
-            crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Drag to move. Shift+drag from one state onto another to link them. Click an arrow's dot for its settings, right-click to unlink.");
+            crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Shift+drag between two states to link them.");
         });
         let area: Rect = ui.available_rect_before_wrap();
         let (response, painter): (egui::Response, egui::Painter) = ui.allocate_painter(area.size(), egui::Sense::click_and_drag());
         painter.rect_filled(response.rect, 6.0, theme::INK0);
+        let mut dot_y: f32 = response.rect.top() + 12.0;
+        while dot_y < response.rect.bottom() {
+            let mut dot_x: f32 = response.rect.left() + 12.0;
+            while dot_x < response.rect.right() { painter.circle_filled(pos2(dot_x, dot_y), 0.9, theme::LINE); dot_x += 24.0; }
+            dot_y += 24.0;
+        }
         let origin: Pos2 = response.rect.left_top() + vec2(20.0, 20.0);
         let mut positions: Vec<(String, Pos2, String)> = Vec::new();
         for state in data["states"].as_array().cloned().unwrap_or_default() {
@@ -81,13 +98,21 @@ impl Engine {
         }
         let centre_of = |name: &str| -> Option<Pos2> { positions.iter().find(|entry| entry.0 == name).map(|entry| entry.1 + BOX * 0.5) };
         let mut unlink: Option<(String, String)> = None;
+        let mut rules: Vec<(Pos2, String, f32)> = Vec::new();
         for pair in data["trans"].as_array().cloned().unwrap_or_default() {
             let (from, to): (&str, &str) = (pair[0].as_str().unwrap_or(""), pair[1].as_str().unwrap_or(""));
             if let (Some(a), Some(b)) = (centre_of(from), centre_of(to)) {
-                let (start, end): (Pos2, Pos2) = (edge_point(a, b), edge_point(b, a));
-                painter.line_segment([start, end], Stroke::new(1.6, theme::EMBER_DIM));
-                painter.add(egui::Shape::convex_polygon(arrow_head(start, end).to_vec(), theme::EMBER_DIM, Stroke::NONE));
+                let both_ways: bool = data["trans"].as_array().is_some_and(|list| list.iter().any(|other| other[0].as_str() == Some(to) && other[1].as_str() == Some(from)));
+                let along: egui::Vec2 = (b - a).normalized();
+                let aside: egui::Vec2 = if both_ways { vec2(-along.y, along.x) * 11.0 } else { egui::Vec2::ZERO };
+                let (start, end): (Pos2, Pos2) = (edge_point(a, b) + aside, edge_point(b, a) + aside);
+                painter.line_segment([start, end], Stroke::new(1.6, theme::BONE3));
+                painter.add(egui::Shape::convex_polygon(arrow_head(start, end).to_vec(), theme::BONE2, Stroke::NONE));
                 let middle: Pos2 = pos2((start.x + end.x) * 0.5, (start.y + end.y) * 0.5);
+                if let Some(rule) = pair[2].as_str().filter(|rule| !rule.is_empty()) {
+                    let outward: egui::Vec2 = if both_ways { aside.normalized() } else { let side = vec2(-along.y, along.x); if side.y > 0.0 { -side } else { side } };
+                    rules.push((middle + outward * 13.0, rule.to_string(), ((end - start).length() - 8.0).max(60.0)));
+                }
                 let dot: Rect = Rect::from_center_size(middle, vec2(12.0, 12.0));
                 let hit: egui::Response = ui.interact(dot, egui::Id::new(("sm_link", from, to)), egui::Sense::click());
                 painter.circle_filled(middle, 4.0, if hit.hovered() { theme::EMBER_HI } else { theme::EMBER });
@@ -107,10 +132,17 @@ impl Engine {
         for (name, at, animation) in &positions {
             let rect: Rect = Rect::from_min_size(*at, BOX);
             let picked: bool = self.xf.x.states.sel == *name;
-            painter.rect_filled(rect, 8.0, if picked { theme::INK3 } else { theme::INK2 });
-            painter.rect_stroke(rect, 8.0, Stroke::new(if picked { 1.6 } else { 1.0 }, if picked { theme::EMBER } else { theme::INK3 }), StrokeKind::Inside);
-            painter.text(rect.center() + vec2(0.0, -6.0), Align2::CENTER_CENTER, name, FontId::proportional(12.5), theme::BONE);
-            painter.text(rect.center() + vec2(0.0, 8.0), Align2::CENTER_CENTER, if animation.is_empty() { "no animation" } else { animation.as_str() }, FontId::proportional(9.5), theme::BONE3);
+            painter.rect_filled(rect, 9.0, if picked { theme::CARD_SEL } else { theme::CARD });
+            painter.rect_stroke(rect, 9.0, Stroke::new(if picked { 2.0 } else { 1.0 }, if picked { theme::EMBER } else { theme::FRAME }), StrokeKind::Inside);
+            theme::text_fit(&painter, rect.center() + vec2(0.0, -8.0), Align2::CENTER_CENTER, name, FontId::new(13.0, theme::semibold()), theme::BONE, BOX.x - 14.0, true);
+            theme::text_fit(&painter, rect.center() + vec2(0.0, 10.0), Align2::CENTER_CENTER, if animation.is_empty() { "no animation" } else { animation.as_str() }, FontId::proportional(10.5), theme::BONE2, BOX.x - 14.0, true);
+        }
+        for (at, rule, room) in &rules {
+            let font = FontId::proportional(11.0);
+            let shown = theme::elide(&painter, rule, &font, *room, false);
+            let size = painter.layout_no_wrap(shown.clone(), font.clone(), theme::EMBER_HI).size();
+            painter.rect_filled(Rect::from_center_size(*at, size + vec2(8.0, 2.0)), 4.0, theme::INK0);
+            painter.text(*at, Align2::CENTER_CENTER, shown, font, theme::EMBER_HI);
         }
         let under = |point: Pos2| -> Option<String> { positions.iter().find(|entry| Rect::from_min_size(entry.1, BOX).contains(point)).map(|entry| entry.0.clone()) };
         if response.drag_started() {
@@ -165,10 +197,20 @@ mod tests {
     fn edges_sit_on_the_box_outline() {
         let centre: Pos2 = pos2(100.0, 100.0);
         let right: Pos2 = edge_point(centre, pos2(300.0, 100.0));
-        assert!((right.x - 158.0).abs() < 0.01 && (right.y - 100.0).abs() < 0.01);
+        assert!((right.x - 175.0).abs() < 0.01 && (right.y - 100.0).abs() < 0.01);
         let below: Pos2 = edge_point(centre, pos2(100.0, 300.0));
-        assert!((below.y - 116.0).abs() < 0.01);
+        assert!((below.y - 124.0).abs() < 0.01);
         assert_eq!(edge_point(centre, centre), centre);
+    }
+
+    #[test]
+    fn new_states_never_land_on_old_ones() {
+        let mut taken = vec![(200.0, 100.0), (900.0, 100.0)];
+        for _ in 0..8 {
+            let spot = free_spot(&taken, 700.0);
+            assert!(taken.iter().all(|o: &(f32, f32)| (o.0 - spot.0).abs() >= BOX.x || (o.1 - spot.1).abs() >= BOX.y), "{spot:?}");
+            taken.push(spot);
+        }
     }
 
     #[test]

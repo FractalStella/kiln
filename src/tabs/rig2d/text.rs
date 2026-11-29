@@ -224,7 +224,7 @@ impl Rig2d {
         let Some(t0) = self.doc.as_ref().and_then(|d| d.ext.texts.get(&id)).cloned() else { return }; let mut t = t0.clone(); let mut done = false;
         if !chrome::sec(ui, "text", "Text & bubble", true) { return; }
         let r = ui.add(egui::TextEdit::multiline(&mut t.text).desired_rows(2).desired_width(f32::INFINITY)); done |= r.lost_focus();
-        ui.horizontal_wrapped(|ui| { ui.label("style"); for p in PRESETS { if ui.small_button(p).on_hover_text("Apply this look (keeps your words and tail)").clicked() { let keep = (t.text.clone(), t.tail); t = preset(p); t.text = keep.0; t.tail = keep.1; done = true; } } });
+        ui.horizontal_wrapped(|ui| { ui.label("style"); for p in PRESETS { if crate::theme::small(ui, p).on_hover_text("Apply this look (keeps your words and tail)").clicked() { let keep = (t.text.clone(), t.tail); t = preset(p); t.text = keep.0; t.tail = keep.1; done = true; } } });
         egui::ComboBox::from_label("bubble").selected_text(t.bubble.label()).show_ui(ui, |ui| { for b in Bubble::ALL { if ui.selectable_value(&mut t.bubble, b, b.label()).clicked() { done = true; } } });
         let mut q = self.font_query.clone();
         ui.horizontal(|ui| { ui.label("font"); egui::ComboBox::from_id_salt(("tfont", id)).selected_text(font_name(&t.font)).width(170.0).height(320.0).show_ui(ui, |ui| {

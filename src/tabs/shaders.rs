@@ -130,7 +130,7 @@ impl ShadersTab {
                 if ui.add(egui::Button::new("Hide").small()).on_hover_text("Hide the code (the Code button brings it back)").clicked() { self.show_code = false; self.editing = false; }
                 if ui.add_enabled(is_custom, egui::Button::new("Reset to generated").small()).on_hover_text("Drop your edits and use the code the effects make").clicked() { reset = true; }
                 if ui.add(egui::Button::new(if self.editing { "Done editing" } else { "Edit as code" }).small().selected(self.editing)).clicked() { toggle = true; }
-                if ui.small_button("Copy").clicked() { copy = true; }
+                if crate::theme::small(ui, "Copy").clicked() { copy = true; }
             });
         });
         if is_custom { ui.label(RichText::new("Custom code: the preview shows the effects, not your edits, and the effect cards no longer change the exported code.").color(Color32::BLACK).background_color(Color32::from_rgb(0xe8, 0x7a, 0x1c))); }
@@ -166,7 +166,7 @@ impl ShadersTab {
         let resp = ui.allocate_rect(rect, egui::Sense::click_and_drag());
         let Some(ci) = self.cur else {
             ui.painter().rect_filled(rect, 0.0, theme::INK0);
-            if theme::empty_state(ui, rect, "No shader yet", "Start from a preset: PSX, water, lava, toon...", &["New shader"]).is_some() { self.create("psx", "PSX Unlit"); }
+            if theme::empty_state(ui, rect, "No shader yet", "", &["New shader"]).is_some() { self.create("psx", "PSX Unlit"); }
             return };
         if resp.dragged() { let dl = resp.drag_delta(); self.yaw -= dl.x * 0.01; self.pitch = (self.pitch + dl.y * 0.01).clamp(-1.4, 1.4); }
         if resp.hovered() { let s = ui.input(|i| i.smooth_scroll_delta.y); if s != 0.0 { self.dist = (self.dist * (-s * 0.003).exp()).clamp(1.5, 14.0); } }
@@ -199,7 +199,6 @@ fn card(ui: &mut egui::Ui, ef: &Effect, d: &mut ShaderDef) {
         if !ef.always && crate::forge_ui::toggle(ui, &mut on, "", "") { toggled = true; }
         ui.label(RichText::new(ef.label).strong());
     }).body(|ui| {
-        if !ef.desc.is_empty() { ui.weak(ef.desc); }
         let lw = 92.0; ui.spacing_mut().slider_width = (ui.available_width() - lw - 72.0).clamp(50.0, 180.0);
         for q in &ef.params {
             if !o.shows(q.when) { continue; }

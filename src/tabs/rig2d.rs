@@ -320,6 +320,7 @@ impl Rig2d {
 impl Rig2d {
     fn scenario(&mut self) {
         let Some(doc) = &self.doc else { return }; let ids: Vec<Id> = doc.nodes.iter().enumerate().filter(|(_, n)| matches!(n.kind, Kind::Layer(_))).map(|(i, _)| i).collect();
+        if ids.len() < 2 { return; }
         self.refresh_pose();
         self.create_bone([0.0, -700.0], [0.0, -100.0], None); let root = if let Sel::Bone(b) = self.sel { b } else { return };
         self.create_bone([0.0, -100.0], [0.0, 500.0], Some(root));

@@ -105,7 +105,7 @@ pub fn ui(ui: &mut egui::Ui, p: &mut Prop, todo: &mut Vec<&'static str>) {
         ui.horizontal(|ui| { ui.add_sized([62.0, 20.0], egui::Label::new(egui::RichText::new(label).color(theme::BONE2))); egui::ComboBox::from_id_salt(id).width(110.0).selected_text(names[*v as usize % names.len()]).show_ui(ui, |ui| { for (i, n) in names.iter().enumerate() { ui.selectable_value(v, i as u8, *n); } }); if let Some(c) = col { ui.color_edit_button_srgb(c); } });
     }
     theme::section(ui, "Skin");
-    ui.horizontal(|ui| { ui.add_sized([62.0, 20.0], egui::Label::new(egui::RichText::new("Skin tone").color(theme::BONE2))); ui.color_edit_button_srgb(&mut p.color); for (n, c) in [("Fair", [240u8, 212, 190]), ("Tan", [214, 168, 130]), ("Brown", [160, 110, 80]), ("Deep", [98, 64, 48])] { if ui.small_button(n).clicked() { p.color = c; } } });
+    ui.horizontal(|ui| { ui.add_sized([62.0, 20.0], egui::Label::new(egui::RichText::new("Skin tone").color(theme::BONE2))); ui.color_edit_button_srgb(&mut p.color); for (n, c) in [("Fair", [240u8, 212, 190]), ("Tan", [214, 168, 130]), ("Brown", [160, 110, 80]), ("Deep", [98, 64, 48])] { if crate::theme::small(ui, n).clicked() { p.color = c; } } });
     theme::section(ui, "Hair and eyes");
     let l = &mut p.look; let mut hc = l.hair; pick(ui, "look_hair", "Hair", &HAIR, &mut l.hair_style, Some(&mut hc)); l.hair = hc;
     ui.horizontal(|ui| { ui.add_sized([62.0, 20.0], egui::Label::new(egui::RichText::new("Eyes").color(theme::BONE2))); crate::forge_ui::toggle(ui, &mut l.eyes_on, "draw eyes", "Adds eyeballs: leave off if the body already has eyes"); ui.color_edit_button_srgb(&mut l.eyes); });
@@ -115,5 +115,5 @@ pub fn ui(ui: &mut egui::Ui, p: &mut Prop, todo: &mut Vec<&'static str>) {
     theme::section(ui, "Character");
     ui.horizontal_wrapped(|ui| { if ui.button("Save character…").on_hover_text("The figure, body and look as a .kchar file").clicked() { todo.push("char_save"); } if ui.button("Load character…").clicked() { todo.push("char_load"); } });
     ui.horizontal_wrapped(|ui| { if theme::primary_button(ui, "", "Export GLB…", "A skinned glTF with the skeleton, body, clothes and hair: use it in Model, Animate or an engine").clicked() { todo.push("char_glb"); } if ui.button("Export VRM…").on_hover_text("VRM 1.0 humanoid (T-pose)").clicked() { todo.push("char_vrm"); } });
-    ui.label(egui::RichText::new("Body shape is in the Body tab; clothes follow it. Exports use a T-pose so the skeleton works anywhere.").small().color(theme::BONE3));
+    ui.label(egui::RichText::new("Exports use a T-pose.").small().color(theme::BONE3));
 }

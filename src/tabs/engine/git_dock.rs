@@ -96,7 +96,7 @@ impl Engine {
                         ui.close();
                     }
                 });
-                if ui.small_button("Stage all").clicked() {
+                if crate::theme::small(ui, "Stage all").clicked() {
                     if let Err(error) = vcs::stage_all(&project) {
                         notify(Level::Error, error);
                     }
@@ -159,7 +159,7 @@ impl Engine {
                             reload = true;
                         }
                     }
-                    if ui.small_button("Open").clicked() {
+                    if crate::theme::small(ui, "Open").clicked() {
                         let file: PathBuf = project.join(&self.xf.x.gitv.file);
                         if file.is_file() {
                             acts.push(Act::OpenFile(file));

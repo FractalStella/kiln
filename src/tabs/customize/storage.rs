@@ -67,7 +67,7 @@ impl Storage {
                 ui.label(RichText::new("Example files").strong().color(theme::BONE));
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { ui.label(RichText::new(if have == 0 { "none on this computer".to_string() } else { format!("{have} of {all}") }).color(theme::EMBER_HI)); });
             });
-            ui.add(egui::Label::new(RichText::new("One small example per module, in Documents/Kiln/Examples. With none here, Open an example is hidden.").small().color(theme::BONE3)).wrap());
+            ui.add(egui::Label::new(RichText::new("One per module, in Documents/Kiln/Examples.").small().color(theme::BONE3)).wrap());
             ui.horizontal_wrapped(|ui| {
                 if have > 0 && ui.button("Erase all examples…").clicked() { self.erase_examples = true; }
                 if have < all && ui.button("Put the examples back").clicked() {
@@ -84,7 +84,7 @@ impl Storage {
         let (mut go, mut close) = (false, false);
         let window = egui::Modal::new(egui::Id::new("storage_erase_examples")).show(ctx, |ui| {
             ui.set_width(420.0); ui.heading("Erase all examples?");
-            ui.add(egui::Label::new("The example files are deleted from Documents/Kiln/Examples. An example you changed and saved there is yours, so it stays. Your other files are not touched, and you can put the examples back here.").wrap());
+            ui.add(egui::Label::new("Deletes the unchanged examples. Ones you edited stay, and you can restore them here.").wrap());
             ui.horizontal(|ui| { if ui.button(RichText::new("Erase them").color(theme::DANGER)).clicked() { go = true; } if ui.button("Keep them").clicked() { close = true; } });
         });
         if go {
@@ -168,7 +168,7 @@ impl Storage {
                         if ui.button("Open folder").on_hover_text(first.display().to_string()).clicked() { let at = if first.is_dir() { first.clone() } else { first.parent().map(Path::to_path_buf).unwrap_or_default() }; ui.ctx().open_url(egui::OpenUrl::new_tab(format!("file://{}", at.display()))); }
                     }); }
                     if self.open.contains(&shelf.title) { for item in shelf.items.iter().take(200) { ui.horizontal(|ui| {
-                        if shelf.removable && ui.small_button("Remove…").clicked() { self.asked = Some(item.clone()); }
+                        if shelf.removable && crate::theme::small(ui, "Remove…").clicked() { self.asked = Some(item.clone()); }
                         ui.label(RichText::new(human(item.bytes)).monospace().color(theme::BONE3));
                         ui.add(egui::Label::new(RichText::new(&item.name).color(theme::BONE2)).truncate());
                     }); } }

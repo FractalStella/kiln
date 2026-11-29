@@ -78,79 +78,162 @@ fn collapse_groups(groups: Vec<Vec<String>>) -> Vec<(Vec<String>, usize)> {
     out
 }
 
+fn plain_message(line: &str) -> &str {
+    if line.starts_with("Godot Engine v") { return "The engine started"; }
+    let mut text = line.trim();
+    for prefix in ["SCRIPT ERROR: ", "USER SCRIPT ERROR: ", "USER ERROR: ", "USER WARNING: ", "ERROR: ", "WARNING: "] {
+        if let Some(rest) = text.strip_prefix(prefix) { text = rest.trim_start(); }
+    }
+    text
+}
+
+fn level_mark(painter: &egui::Painter, level: Level, c: egui::Pos2) {
+    let colour = level_colour(level);
+    let stroke = egui::Stroke::new(1.3, colour);
+    match level {
+        Level::Info => { painter.circle_stroke(c, 5.5, stroke); painter.line_segment([c + egui::vec2(0.0, -0.5), c + egui::vec2(0.0, 2.8)], stroke); painter.circle_filled(c + egui::vec2(0.0, -2.8), 0.9, colour); }
+        Level::Warn => { painter.add(egui::Shape::closed_line(vec![c + egui::vec2(0.0, -6.0), c + egui::vec2(6.5, 5.0), c + egui::vec2(-6.5, 5.0)], stroke)); painter.line_segment([c + egui::vec2(0.0, -2.0), c + egui::vec2(0.0, 1.4)], stroke); painter.circle_filled(c + egui::vec2(0.0, 3.2), 0.8, colour); }
+        Level::Error => { painter.circle_stroke(c, 5.8, stroke); for (x, y) in [(1.0, 1.0), (1.0, -1.0)] { painter.line_segment([c + egui::vec2(-2.4 * x, -2.4 * y), c + egui::vec2(2.4 * x, 2.4 * y)], stroke); } }
+    }
+}
+
+fn level_colour(level: Level) -> Color32 {
+    match level { Level::Info => theme::BONE3, Level::Warn => theme::GOLD, Level::Error => theme::RUST }
+}
+
+fn count_pill(ui: &mut egui::Ui, on: &mut bool, level: Level, count: usize, name: &str) {
+    let font = egui::FontId::new(12.0, theme::semibold());
+    let text = count.to_string();
+    let width = ui.painter().layout_no_wrap(text.clone(), font.clone(), theme::BONE).size().x + 36.0;
+    let (rect, response) = ui.allocate_exact_size(egui::vec2(width, 25.0), egui::Sense::click());
+    let selected = *on;
+    response.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, true, selected, format!("{name} {count}")));
+    let edge = if selected && level != Level::Info && count > 0 { level_colour(level).gamma_multiply(0.7) } else { theme::LINE };
+    ui.painter().rect(rect, 12.5, if selected { theme::INK2 } else { Color32::TRANSPARENT }, egui::Stroke::new(1.0, edge), egui::StrokeKind::Inside);
+    level_mark(ui.painter(), level, egui::pos2(rect.left() + 15.0, rect.center().y));
+    ui.painter().text(egui::pos2(rect.left() + 26.0, rect.center().y), egui::Align2::LEFT_CENTER, text, font, if selected { theme::BONE } else { theme::BONE3 });
+    if response.on_hover_text(format!("{} {}", if selected { "Hide" } else { "Show" }, name.to_lowercase())).clicked() { *on = !*on; }
+}
+
 impl Engine {
     pub(super) fn output_panel(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
+        self.output_view(ui, acts, false);
+    }
+
+    pub(super) fn output_view(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>, tabbed: bool) {
         let all: Vec<String> = self.visible_log();
         let groups: Vec<Vec<String>> = group(&all);
         let mut counts: [usize; 3] = [0, 0, 0];
         for g in &groups {
-            match level_of(&g[0]) {
-                Level::Info => counts[0] += 1,
-                Level::Warn => counts[1] += 1,
-                Level::Error => counts[2] += 1,
-            }
+            counts[level_of(&g[0]) as usize] += 1;
         }
-        ui.horizontal_wrapped(|ui| {
-            use crate::forge_ui::{filter_chip, Tone};
-            filter_chip(ui, &mut self.xf.x.out_info, &format!("Messages {}", counts[0]), Tone::Plain, "Show or hide ordinary messages and print() output.");
-            filter_chip(ui, &mut self.xf.x.out_warn, &format!("Warnings {}", counts[1]), Tone::Gold, "Show or hide warnings.");
-            filter_chip(ui, &mut self.xf.x.out_err, &format!("Errors {}", counts[2]), Tone::Rust, "Show or hide errors.");
-            filter_chip(ui, &mut self.xf.x.out_collapse, "Fold repeats", Tone::Teal, "Lines that repeat are shown once with a count.");
+        let one_row = ui.available_width() >= if tabbed { 760.0 } else { 440.0 };
+        let toolbar = |this: &mut Engine, ui: &mut egui::Ui| {
             if theme::quiet_button(ui, "Clear", "Empty this list").clicked() {
-                if let Some(host) = &self.host {
+                if let Some(host) = &this.host {
                     if let Ok(mut log) = host.log.lock() {
                         log.clear();
                     }
                 }
             }
-        });
+            ui.menu_button("⋯", |ui| {
+                ui.checkbox(&mut this.xf.x.out_collapse, "Fold repeats");
+                if ui.button("Copy everything").clicked() { ui.ctx().copy_text(this.visible_log().join("\n")); ui.close(); }
+            }).response.on_hover_text("Fold repeats, copy everything");
+            let room = (ui.available_width() - 190.0).clamp(90.0, 230.0);
+            ui.add(egui::TextEdit::singleline(&mut this.xf.x.out_find).hint_text("Search messages").desired_width(room));
+            count_pill(ui, &mut this.xf.x.out_err, Level::Error, counts[2], "Errors");
+            count_pill(ui, &mut this.xf.x.out_warn, Level::Warn, counts[1], "Warnings");
+            count_pill(ui, &mut this.xf.x.out_info, Level::Info, counts[0], "Messages");
+        };
+        if one_row {
+            ui.horizontal(|ui| {
+                if tabbed { self.sub_tabs(ui); }
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| toolbar(self, ui));
+            });
+        } else {
+            if tabbed { self.sub_tabs(ui); }
+            ui.horizontal(|ui| { ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| toolbar(self, ui)); });
+        }
+        ui.add_space(4.0);
+        let needle = self.xf.x.out_find.trim().to_lowercase();
         let shown: Vec<Vec<String>> = groups
             .into_iter()
-            .map(|g| g.into_iter().map(|line| if line.starts_with("Godot Engine v") { "The engine started".to_string() } else { line }).collect::<Vec<String>>())
             .filter(|g| match level_of(&g[0]) {
                 Level::Info => self.xf.x.out_info,
                 Level::Warn => self.xf.x.out_warn,
                 Level::Error => self.xf.x.out_err,
             })
+            .filter(|g| needle.is_empty() || g.iter().any(|line| line.to_lowercase().contains(&needle)))
             .collect();
         let rows: Vec<(Vec<String>, usize)> = if self.xf.x.out_collapse { collapse_groups(shown) } else { shown.into_iter().map(|g| (g, 1)).collect() };
         let project: PathBuf = self.project().unwrap_or_default();
-        if rows.is_empty() { crate::forge_ui::empty(ui, "text", "No messages", "Print lines, warnings and errors from the engine and your game show up here."); return; }
-        egui::Frame::NONE.fill(theme::INK0).corner_radius(8).stroke(egui::Stroke::new(1.0, Color32::from_black_alpha(140))).inner_margin(egui::Margin::same(6)).show(ui, |ui| { ui.set_min_height((ui.available_height() - 12.0).max(40.0)); egui::ScrollArea::vertical().id_salt("eng_out").stick_to_bottom(true).auto_shrink([false, false]).show(ui, |ui| {
-            ui.spacing_mut().item_spacing.y = 1.0;
-            for (lines, count) in &rows {
+        if rows.is_empty() { crate::forge_ui::empty(ui, "text", if needle.is_empty() { "No messages" } else { "Nothing matches" }, if needle.is_empty() { "" } else { "Check the search box and the three counters." }); return; }
+        let opened_id = ui.id().with("out_open");
+        let mut opened: Option<String> = ui.data(|d| d.get_temp(opened_id));
+        egui::Frame::NONE.fill(theme::INK0).corner_radius(6).show(ui, |ui| { egui::ScrollArea::vertical().id_salt("eng_out").stick_to_bottom(true).auto_shrink([false, false]).show(ui, |ui| {
+            ui.spacing_mut().item_spacing.y = 0.0;
+            let mono = egui::FontId::monospace(11.5);
+            for (index, (lines, count)) in rows.iter().enumerate() {
                 let level: Level = level_of(&lines[0]);
-                let color: Color32 = match level {
-                    Level::Error => Color32::from_rgb(230, 100, 90),
-                    Level::Warn => Color32::from_rgb(232, 180, 80),
-                    Level::Info => theme::BONE2,
-                };
                 let source: Option<(String, u32)> = group_source(lines);
-                let mut open: bool = false;
-                for (index, line) in lines.iter().enumerate() {
-                    let text: String = if index == 0 && *count > 1 { format!("{line}   x{count}") } else if index == 0 { line.clone() } else { format!("    {}", line.trim_start()) };
-                    let shade: Color32 = if index == 0 { color } else { color.gamma_multiply(0.78) };
-                    let mut label: egui::Label = egui::Label::new(RichText::new(text).monospace().size(11.5).color(shade));
-                    if source.is_some() {
-                        label = label.sense(egui::Sense::click());
-                    }
-                    let response: egui::Response = ui.add(label);
-                    if let Some((path, number)) = &source {
-                        let response: egui::Response = response.on_hover_text(format!("Click to open {path} at line {number}")).on_hover_cursor(egui::CursorIcon::PointingHand);
-                        if response.clicked() {
-                            open = true;
-                        }
-                    }
+                let expanded = opened.as_ref() == Some(&lines[0]);
+                let (rect, row) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 25.0), egui::Sense::click());
+                let text = plain_message(&lines[0]).to_string();
+                row.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, &text));
+                let shade = match level { Level::Error => Some(theme::a(theme::RUST, 26)), Level::Warn => Some(theme::a(theme::GOLD, 16)), Level::Info => None };
+                if ui.is_rect_visible(rect) {
+                    let painter = ui.painter();
+                    if let Some(shade) = shade { painter.rect_filled(rect, 0.0, shade); }
+                    if row.hovered() { painter.rect_filled(rect, 0.0, theme::a(Color32::WHITE, 8)); }
+                    painter.hline(rect.x_range(), rect.bottom() - 0.5, egui::Stroke::new(1.0, theme::a(theme::LINE, 120)));
+                    let time = super::host::stamp_of(&lines[0]).map(|seconds| format!("{seconds:.1}s")).unwrap_or_default();
+                    painter.text(egui::pos2(rect.left() + 8.0, rect.center().y), egui::Align2::LEFT_CENTER, time, egui::FontId::monospace(10.5), theme::BONE3);
+                    level_mark(painter, level, egui::pos2(rect.left() + 66.0, rect.center().y));
                 }
-                if open {
-                    if let Some((path, number)) = source {
-                        let file: PathBuf = project.join(path.trim_start_matches("res://"));
-                        acts.push(Act::OpenAt(file, number.saturating_sub(1), 0));
-                    }
+                let mut right = rect.right() - 8.0;
+                if let Some((path, number)) = &source {
+                    let name = path.rsplit('/').next().unwrap_or(path);
+                    let label = theme::elide(ui.painter(), &format!("{name} : {number}"), &mono, (rect.width() * 0.3).max(70.0), true);
+                    let width = ui.painter().layout_no_wrap(label.clone(), mono.clone(), theme::TEAL).size().x;
+                    let spot = egui::Rect::from_min_max(egui::pos2(right - width, rect.top()), egui::pos2(right, rect.bottom()));
+                    let link = ui.interact(spot, ui.id().with(("out_link", index)), egui::Sense::click()).on_hover_text(format!("Open {path} at line {number}")).on_hover_cursor(egui::CursorIcon::PointingHand);
+                    let used = ui.painter().text(egui::pos2(right, rect.center().y), egui::Align2::RIGHT_CENTER, label, mono.clone(), if link.hovered() { theme::BONE } else { theme::TEAL });
+                    ui.painter().hline(used.x_range(), used.bottom() - 0.5, egui::Stroke::new(1.0, theme::a(theme::TEAL, 110)));
+                    if link.clicked() { acts.push(Act::OpenAt(project.join(path.trim_start_matches("res://")), number.saturating_sub(1), 0)); }
+                    right -= width + 14.0;
+                }
+                if *count > 1 {
+                    let used = ui.painter().text(egui::pos2(right, rect.center().y), egui::Align2::RIGHT_CENTER, format!("×{count}"), mono.clone(), theme::EMBER_HI);
+                    right = used.left() - 12.0;
+                }
+                let room = (right - (rect.left() + 82.0)).max(20.0);
+                let short = theme::elide(ui.painter(), &text, &mono, room, false);
+                ui.painter().text(egui::pos2(rect.left() + 82.0, rect.center().y), egui::Align2::LEFT_CENTER, short, mono.clone(), if level == Level::Info { theme::BONE2 } else { theme::BONE });
+                let row = row.on_hover_text(if lines[0].starts_with("Godot Engine v") { "The engine started".to_string() } else { lines.join("\n") });
+                row.context_menu(|ui| { if ui.button("Copy this message").clicked() { ui.ctx().copy_text(lines.join("\n")); ui.close(); } });
+                if row.clicked() { opened = if expanded { None } else { Some(lines[0].clone()) }; }
+                if expanded {
+                    egui::Frame::NONE.inner_margin(egui::Margin { left: 82, right: 8, top: 3, bottom: 6 }).show(ui, |ui| {
+                        for line in lines { ui.add(egui::Label::new(RichText::new(if line.starts_with("Godot Engine v") { "The engine started" } else { line.trim_start() }).font(mono.clone()).color(theme::BONE2)).wrap().selectable(true)); }
+                    });
                 }
             }
         }); });
+        ui.data_mut(|d| match opened { Some(text) => { d.insert_temp(opened_id, text); } None => { d.remove::<String>(opened_id); } });
     }
+}
+
+pub(super) fn runtime_errors(lines: &[String]) -> Vec<(String, u32, String)> {
+    let mut found: Vec<(String, u32, String)> = Vec::new();
+    for entry in group(lines) {
+        if level_of(&entry[0]) != Level::Error { continue; }
+        let Some((path, line)) = group_source(&entry) else { continue };
+        if !path.ends_with(".gd") && !path.ends_with(".em") { continue; }
+        let text = plain_message(&entry[0]).to_string();
+        if !found.iter().any(|(p, l, t)| *p == path && *l == line && *t == text) { found.push((path, line, text)); }
+    }
+    found
 }
 
 #[cfg(test)]

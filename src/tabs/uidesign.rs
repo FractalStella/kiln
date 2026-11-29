@@ -225,7 +225,7 @@ impl UiDesign {
         let rows: Vec<(u32, String, usize, K, bool)> = order(s).into_iter().map(|(i, d)| { let n = &s.nodes[i]; (n.id, n.name.clone(), d, n.kind, n.visible) }).collect();
         let mut pick = None; let mut eye = None;
         egui::ScrollArea::vertical().id_salt("ui_layers").auto_shrink([false, false]).show(ui, |ui| { for (id, name, d, k, vis) in rows { ui.horizontal(|ui| { ui.add_space(d as f32 * 12.0);
-            if ui.small_button(if vis { "◉" } else { "○" }).on_hover_text("Show / hide").clicked() { eye = Some(id); }
+            if crate::theme::small(ui, if vis { "◉" } else { "○" }).on_hover_text("Show / hide").clicked() { eye = Some(id); }
             if ui.selectable_label(self.sel == Some(id), format!("{name}  ·  {}", k.label())).clicked() { pick = Some(id); } }); } });
         if let Some(i) = pick { self.sel = Some(i); } if let Some(i) = eye { if let Some(n) = self.node(i) { n.visible = !n.visible; } }
     }
@@ -233,7 +233,7 @@ impl UiDesign {
         let Some(id) = self.sel else { crate::forge_ui::empty(ui, "select", "Select a control on the screen or in Layers to edit it", "");
             theme::section(ui, "Screen size"); let (mut w, mut h) = (self.doc.w, self.doc.h);
             ui.horizontal(|ui| { ui.add(theme::drag_value(&mut w).range(160.0..=7680.0)); ui.label("x"); ui.add(theme::drag_value(&mut h).range(160.0..=7680.0)); }); self.doc.w = w; self.doc.h = h;
-            ui.horizontal_wrapped(|ui| { for (l, a, b) in [("1080p", 1920.0, 1080.0), ("720p", 1280.0, 720.0), ("Phone", 1080.0, 1920.0), ("Pixel", 640.0, 360.0)] { if ui.small_button(l).clicked() { self.doc.w = a; self.doc.h = b; } } }); return };
+            ui.horizontal_wrapped(|ui| { for (l, a, b) in [("1080p", 1920.0, 1080.0), ("720p", 1280.0, 720.0), ("Phone", 1080.0, 1920.0), ("Pixel", 640.0, 360.0)] { if crate::theme::small(ui, l).clicked() { self.doc.w = a; self.doc.h = b; } } }); return };
         let screens: Vec<(u32, String)> = self.doc.screens.iter().map(|s| (s.id, s.name.clone())).collect();
         let parents: Vec<(u32, String)> = self.doc.screens.get(self.scr).map(|s| s.nodes.iter().filter(|n| n.kind.holds() && n.id != id).map(|n| (n.id, n.name.clone())).collect()).unwrap_or_default();
         let in_box = { let s = &self.doc.screens[self.scr]; s.nodes.iter().find(|n| n.id == id).and_then(|n| n.parent).and_then(|p| s.nodes.iter().find(|m| m.id == p)).is_some_and(|p| p.kind.container()) };
@@ -338,7 +338,7 @@ impl UiDesign {
         let full = ui.available_rect_before_wrap();
         let Some(s) = self.doc.screens.get(self.scr).cloned() else {
             let _ = ui.allocate_rect(full, Sense::hover()); ui.painter().rect_filled(full, 0.0, theme::INK0);
-            if let Some(b) = theme::empty_state(ui, full, "Design a game menu", "Start from a template (title, pause, options) or add an empty screen. Export writes Godot Control scenes (or Unity UI Toolkit files) with working buttons.", &["Title menu", "Empty screen"]) { if b == 0 { self.template("title"); } else { self.add_screen("Main menu"); } }
+            if let Some(b) = theme::empty_state(ui, full, "Design a game menu", "", &["Title menu", "Empty screen"]) { if b == 0 { self.template("title"); } else { self.add_screen("Main menu"); } }
             return };
         let sizes: Vec<[f32; 2]> = if self.show_sizes { self.doc.sizes.clone() } else { vec![] };
         let (area, strip) = if sizes.is_empty() { (full, None) } else { let sh = (full.height() * 0.36).clamp(130.0, 420.0); (Rect::from_min_max(full.min, pos2(full.max.x, full.max.y - sh)), Some(Rect::from_min_max(pos2(full.min.x, full.max.y - sh), full.max))) };

@@ -22,7 +22,6 @@ impl Engine {
         let recent: Vec<PathBuf> = self.recent_scenes();
         egui::Frame::NONE.inner_margin(egui::Margin::same(28)).show(ui, |ui| {
             ui.label(RichText::new(format!("Welcome to {name}")).size(26.0).strong().color(theme::BONE));
-            ui.label(RichText::new("Open a scene or create a new one.").color(theme::BONE3));
             ui.add_space(18.0);
             ui.label(RichText::new("Start a scene").strong().color(theme::EMBER_HI));
             ui.add_space(6.0);
@@ -44,7 +43,7 @@ impl Engine {
             ui.label(RichText::new("Recent scenes").strong().color(theme::EMBER_HI));
             ui.add_space(4.0);
             if recent.is_empty() {
-                crate::forge_ui::empty(ui, "nodes", "No scenes", "Create one above.");
+                crate::forge_ui::empty(ui, "nodes", "No scenes", "");
             }
             for path in recent {
                 let relative: String = res_path(&project, &path);

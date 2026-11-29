@@ -122,7 +122,7 @@ impl Engine {
     }
 
     fn view_menu(&mut self, ui: &mut egui::Ui, area: Rect, is3d: bool) {
-        let button: Rect = Rect::from_min_size(pos2(area.center().x + 28.0, area.top() + 9.0), vec2(84.0, 30.0));
+        let button: Rect = Rect::from_min_size(pos2(area.center().x + 28.0, area.top() + if !is3d && self.xf.nav.rulers { super::grid2d::RULER_HEIGHT + 6.0 } else { 9.0 }), vec2(84.0, 30.0));
         let mut menu_ui: egui::Ui = ui.new_child(egui::UiBuilder::new().max_rect(button));
         let selected_is_camera: bool = is3d && self.sel_class() == "Camera3D";
         let selected: String = self.sel.clone();
@@ -220,7 +220,7 @@ impl Engine {
                         recall = Some(*cam);
                         ui.close();
                     }
-                    if ui.small_button("x").on_hover_text("Forget this view").clicked() {
+                    if crate::theme::small(ui, "x").on_hover_text("Forget this view").clicked() {
                         remove = Some(index);
                     }
                 });

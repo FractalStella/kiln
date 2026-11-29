@@ -30,7 +30,7 @@ impl Rig2d {
             ui.add_sized([108.0, 18.0], egui::Label::new(egui::RichText::new(label).color(if keyed { theme::EMBER_HI } else { theme::BONE }).small())).on_hover_text(tip);
             ui.spacing_mut().slider_width = 110.0;
             let r = ui.add(crate::theme::slider(&mut v, lo..=hi).custom_formatter(move |n, _| fmt(n)).custom_parser(|s| s.trim().trim_end_matches(['%', '°']).parse::<f64>().ok())).on_hover_text(tip); ch = r.changed(); done = r.drag_stopped() || r.lost_focus();
-            if anim && ui.small_button("Key").on_hover_text("Record a key for this value at the playhead (shows as a row in the timeline)").clicked() { ch = true; done = true; }
+            if anim && crate::theme::small(ui, "Key").on_hover_text("Record a key for this value at the playhead (shows as a row in the timeline)").clicked() { ch = true; done = true; }
         });
         if ch { self.set_env(key, v); } if done { self.commit(); }
     }
@@ -41,7 +41,7 @@ impl Rig2d {
             ui.add_sized([108.0, 18.0], egui::Label::new(egui::RichText::new(label).color(if keyed { theme::EMBER_HI } else { theme::BONE }).small()));
             let r = dial(ui, &mut v, 54.0); ch |= r.changed(); done |= r.drag_stopped() || r.clicked();
             ui.vertical(|ui| { let r = ui.add(crate::theme::drag_value(&mut v).speed(1.0).range(-180.0..=180.0).suffix("°")); ch |= r.changed(); done |= r.drag_stopped() || r.lost_focus();
-                if anim && ui.small_button("Key").on_hover_text("Record a key for this angle at the playhead").clicked() { ch = true; done = true; } });
+                if anim && crate::theme::small(ui, "Key").on_hover_text("Record a key for this angle at the playhead").clicked() { ch = true; done = true; } });
         });
         if ch { self.set_env(key, v); } if done { self.commit(); }
     }
@@ -54,7 +54,7 @@ impl Rig2d {
         if self.doc.is_none() { ui.weak("Open a file first."); return; }
         ui.set_min_width(330.0);
         ui.label(egui::RichText::new("Wind").size(10.0).extra_letter_spacing(1.4).color(theme::BONE3));
-        crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "One global wind that pushes every bone with 'simulate' on (Bone inspector > Physics). A bone's own wind keeps working and adds on top.");
+        crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Pushes every bone with Simulate on. Bone wind adds to it.");
         self.env_flag(ui, "Wind on", "Switch the global wind (and the global gravity below) off without losing the settings", |e| e.on, |e, v| e.on = v);
         self.env_slider(ui, "strength", "Wind force. 0 = calm. Same units as a bone's own wind force.", |n| format!("{n:.0}"));
         self.env_dial(ui, "dir", "Direction");
@@ -67,7 +67,7 @@ impl Rig2d {
         ui.horizontal(|ui| { ui.add_sized([108.0, 18.0], egui::Label::new(egui::RichText::new("Seed").small())).on_hover_text("Different seeds give a different but repeatable gust pattern");
             let r = ui.add(crate::theme::drag_value(&mut seed).speed(0.1).range(0.0..=1000.0).max_decimals(1));
             if r.changed() { if let Some(d) = self.doc.as_mut() { d.ext.scene.env.seed = seed; } bump_rev(); self.dirty = true; self.refresh_pose(); } if r.drag_stopped() || r.lost_focus() { self.commit(); }
-            if ui.small_button("Random").clicked() { let n = (self.t * 977.0 + seed * 13.0 + 7.0) % 97.0; if let Some(d) = self.doc.as_mut() { d.ext.scene.env.seed = (n * 10.0).round() / 10.0; } bump_rev(); self.dirty = true; self.refresh_pose(); self.commit(); } });
+            if crate::theme::small(ui, "Random").clicked() { let n = (self.t * 977.0 + seed * 13.0 + 7.0) % 97.0; if let Some(d) = self.doc.as_mut() { d.ext.scene.env.seed = (n * 10.0).round() / 10.0; } bump_rev(); self.dirty = true; self.refresh_pose(); self.commit(); } });
         ui.separator();
         ui.label(egui::RichText::new("Gravity").size(10.0).extra_letter_spacing(1.4).color(theme::BONE3));
         self.env_flag(ui, "Global gravity on", "Adds a pull in the chosen direction to every simulated bone", |e| e.gravity_on, |e, v| e.gravity_on = v);

@@ -9,6 +9,7 @@ pub mod workspace;
 pub mod team;
 pub mod imgfmt;
 pub mod geom;
+pub mod loader;
 pub mod backdrop;
 pub mod csharp;
 pub mod examples;

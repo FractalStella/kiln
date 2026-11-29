@@ -35,7 +35,7 @@ impl Default for WebOpts {
 pub(super) const INTENTS: &[(&str, &str, &str)] = &[
     ("game", "A game page", "One page with the game filling the window. The simplest thing to upload anywhere."),
     ("framed", "A page with a frame", "The game in a framed box on a background you choose, with a title and your links."),
-    ("landing", "A full website", "A landing page: title, play button, description, features, screenshots and links. Upload the folder and you are online."),
+    ("landing", "A full website", "Landing page with play button, description, screenshots and links."),
     ("itch", "itch.io", "A zip with the game page at the root, ready for an HTML5 upload."),
     ("embed", "Embed in my own site", "The game page plus a snippet to paste into your own page."),
 ];
@@ -254,7 +254,7 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut WebUi, proj: &Path, ctx: &egui::Con
     f::slab(ui, "Size and scaling", "How the game fits whatever window it is opened in", "fit", |ui| {
         if site { f::callout(ui, Tone::Teal, "On a website the game fills its box and the box scales with the page."); }
         else {
-            let fits: [(&str, &str, &str, &str, &str); 5] = [("contain", "Fit the window", "Keeps the game's shape", "fit", "The whole game is always visible and keeps its shape. The page background shows at the sides."), ("fill", "Fill the window", "Every pixel is used", "scale", "Stretches to every pixel. Your game's stretch settings decide how much of the world is shown on wide screens."), ("integer", "Pixel perfect", "Whole-number zoom", "pixels", "Zooms in whole steps so pixel art is never blurry. Falls back to fitting when the window is smaller than the game."), ("fixed", "Fixed size", "Centred, never bigger", "frame", "Never bigger than the game size, centred. Shrinks on small screens."), ("responsive", "Width of the page", "For scrolling pages", "layers2", "Height follows the width. Use it when the game sits inside a page that scrolls.")];
+            let fits: [(&str, &str, &str, &str, &str); 5] = [("contain", "Fit the window", "Keeps the game's shape", "fit", "The whole game is always visible and keeps its shape. The page background shows at the sides."), ("fill", "Fill the window", "Every pixel is used", "scale", "Stretches to every pixel. Your game's stretch settings decide how much of the world is shown on wide screens."), ("integer", "Pixel perfect", "Whole-number zoom", "pixels", "Whole-number zoom for sharp pixel art."), ("fixed", "Fixed size", "Centred, never bigger", "frame", "Never bigger than the game size, centred. Shrinks on small screens."), ("responsive", "Width of the page", "For scrolling pages", "layers2", "Height follows the width. Use it when the game sits inside a page that scrolls.")];
             let items: Vec<Brick> = fits.iter().map(|x| Brick { title: x.1, tagline: x.2, icon: x.3, glaze: theme::TEAL, tip_title: x.1, tip_body: x.4 }).collect();
             if let Some(i) = f::bricks(ui, 230.0, &items, fits.iter().position(|x| x.0 == o.fit)) { o.fit = fits[i].0.to_string(); }
             ui.add_space(4.0);

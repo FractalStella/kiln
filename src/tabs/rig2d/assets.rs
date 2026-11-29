@@ -85,10 +85,10 @@ impl Rig2d {
                         if r.response.clicked() || r.inner.clicked() { self.ext_ui.asset_sel = Some(t.id); }
                         ui.vertical(|ui| { ui.label(egui::RichText::new(&t.name).strong()); ui.weak(format!("{}x{}", t.w, t.h));
                             ui.horizontal_wrapped(|ui| {
-                                if ui.small_button("Add as layer").on_hover_text("New sprite layer at the texture's resolution").clicked() { act = Some((0, t.clone())); }
+                                if crate::theme::small(ui, "Add as layer").on_hover_text("New sprite layer at the texture's resolution").clicked() { act = Some((0, t.clone())); }
                                 if ui.add_enabled(sel_layer.is_some(), egui::Button::new("Fill selected").small()).on_hover_text("Tile it over the selected layer's silhouette (a clipped fill layer with scale / rotation / offset)").clicked() { act = Some((1, t.clone())); }
                                 if ui.add_enabled(sel_layer.is_some(), egui::Button::new("Use as texture").small()).on_hover_text("Replace the selected layer's pixels with this texture").clicked() { act = Some((2, t.clone())); }
-                                if ui.small_button("Tiled background").on_hover_text("A full-document tiled layer at the bottom").clicked() { act = Some((3, t.clone())); }
+                                if crate::theme::small(ui, "Tiled background").on_hover_text("A full-document tiled layer at the bottom").clicked() { act = Some((3, t.clone())); }
                             }); });
                     }); });
                 }

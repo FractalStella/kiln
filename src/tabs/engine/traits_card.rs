@@ -68,48 +68,63 @@ pub(super) fn card(ui: &mut egui::Ui, title: &str, glyph: Glyph, add_rows: impl 
 }
 
 impl Engine {
-    fn trait_row(&self, ui: &mut egui::Ui, item: &PropItem, salt: &str, want_classes: &mut Option<String>, pk: &Pk, acts: &mut Vec<Act>) {
+    pub(super) fn trait_row(&self, ui: &mut egui::Ui, item: &PropItem, salt: &str, want_classes: &mut Option<String>, pk: &Pk, acts: &mut Vec<Act>) {
         let mut out: Out = Out::None;
         let stacked: bool = matches!(item.t, 5 | 6 | 9 | 10 | 12) && item.s.contains('(');
         let changed: bool = item.r;
         let mut revert: bool = false;
-        if stacked {
-            ui.add_space(2.0);
-            ui.horizontal(|ui| {
-                ui.label(RichText::new(friendly(&item.n)).color(theme::BONE2).size(12.0));
-                if item.n == "scale" || item.n == "zoom" {
+        let pinned: bool = ui.data(|d| d.get_temp::<Vec<String>>(egui::Id::new("insp_pins"))).is_some_and(|p| p.contains(&item.n));
+        let edge: f32 = ui.clip_rect().right() - 6.0;
+        let whole: f32 = ui.available_width().min(edge - ui.cursor().left()).max(60.0);
+        let label_width: f32 = (whole * 0.36).clamp(80.0, 128.0);
+        let axes: usize = if matches!(item.t, 5 | 6) { 2 } else { 3 };
+        let too_wide: bool = stacked && (axes > 2 || whole - label_width < 150.0);
+        let linkable: bool = stacked && (item.n == "scale" || item.n == "zoom");
+        let mut name_column = |ui: &mut egui::Ui, width: f32, acts: &mut Vec<Act>| {
+            ui.allocate_ui_with_layout(vec2(width, theme::ROW_H), egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                ui.set_min_width(width);
+                let room = if linkable { width - 22.0 } else { width };
+                let ink = if changed { theme::EMBER_HI } else { theme::BONE2 };
+                let label = ui.allocate_ui_with_layout(vec2(room, theme::ROW_H), egui::Layout::left_to_right(egui::Align::Center), |ui| { ui.set_min_width(room); ui.add(egui::Label::new(RichText::new(friendly(&item.n)).color(ink).size(12.0)).truncate().sense(egui::Sense::click())) }).inner;
+                label.context_menu(|ui| {
+                    if ui.button(if pinned { "Unpin from Main" } else { "Pin to Main" }).clicked() { ui.data_mut(|d| d.insert_temp(egui::Id::new("insp_pin_ask"), item.n.clone())); ui.close(); }
+                    if item.t == 24 { ui.separator(); self.res_slot_menu(ui, item, acts); }
+                });
+                if linkable {
                     let id: egui::Id = egui::Id::new(if item.n == "zoom" { "zoom_link" } else { "scale_link" });
                     let mut linked: bool = ui.data(|data| data.get_temp::<bool>(id)).unwrap_or(item.n == "zoom");
-                    if ui.selectable_label(linked, RichText::new(if linked { "Linked" } else { "Link" }).size(11.0)).on_hover_text("Change all sizes together, keeping their ratio").clicked() {
-                        linked = !linked;
-                        ui.data_mut(|data| data.insert_temp(id, linked));
-                    }
-                }
-                if changed && theme::sbtn(ui, "↺").on_hover_text("Back to the default").clicked() {
-                    revert = true;
+                    if ui.selectable_label(linked, RichText::new("⇔").size(11.0)).on_hover_text(if linked { "Linked: all sizes change together. Click to unlink" } else { "Link: change all sizes together, keeping their ratio" }).clicked() { linked = !linked; ui.data_mut(|data| data.insert_temp(id, linked)); }
                 }
             });
+        };
+        let reset_slot = |ui: &mut egui::Ui| -> bool { changed && ui.scope(|ui| { ui.spacing_mut().button_padding.x = 3.0; ui.spacing_mut().interact_size.x = 22.0; ui.add(egui::Button::new("↺").min_size(vec2(24.0, 24.0))).on_hover_text("Back to the default").clicked() }).inner };
+        if too_wide {
+            ui.horizontal(|ui| { name_column(ui, label_width, acts); if reset_slot(ui) { revert = true; } });
             out = prop_edit(ui, item, salt, &self.resclasses, want_classes, pk);
-            ui.add_space(2.0);
+            ui.add_space(3.0);
         } else {
             theme::row(ui, |ui| {
-                let label = ui.add_sized([(ui.available_width() * 0.28).clamp(64.0, 112.0), theme::ROW_H], egui::Label::new(RichText::new(friendly(&item.n)).color(theme::BONE2).size(12.0)).truncate().sense(egui::Sense::click()));
-                if item.t == 24 { label.context_menu(|ui| self.res_slot_menu(ui, item, acts)); }
-                if changed && theme::sbtn(ui, "↺").on_hover_text("Back to the default").clicked() {
-                    revert = true;
-                }
-                if item.t == 24 && item.res.starts_with("AudioStream") && item.rp.starts_with("res://") {
-                    if ui.small_button("▶").on_hover_text("Listen").clicked() {
-                        acts.push(Act::Call("audio_preview", json!([item.rp]), Rk::Toast));
+                name_column(ui, label_width, acts);
+                let value_width = (ui.available_width().min(edge - ui.cursor().left()) - if changed { 34.0 } else { 2.0 }).max(40.0);
+                let area = egui::Rect::from_min_size(ui.cursor().min, vec2(value_width, theme::ROW_H));
+                let mut child = ui.new_child(egui::UiBuilder::new().max_rect(area).layout(egui::Layout::left_to_right(egui::Align::Center)));
+                {
+                    let ui = &mut child;
+                    ui.set_clip_rect(ui.clip_rect().intersect(egui::Rect::from_x_y_ranges(area.left() - 1.0..=area.right() + 1.0, ui.clip_rect().y_range())));
+                    ui.spacing_mut().item_spacing.x = 4.0;
+                    ui.spacing_mut().button_padding.x = 6.0;
+                    ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Truncate);
+                    ui.set_max_width(value_width);
+                    if item.t == 24 && item.res.starts_with("AudioStream") && item.rp.starts_with("res://") {
+                        if crate::theme::small(ui, "▶").on_hover_text("Listen").clicked() { acts.push(Act::Call("audio_preview", json!([item.rp]), Rk::Toast)); }
+                        if crate::theme::small(ui, "■").on_hover_text("Stop").clicked() { acts.push(Act::Call("audio_preview", json!([""]), Rk::Quiet)); }
                     }
-                    if ui.small_button("■").on_hover_text("Stop").clicked() {
-                        acts.push(Act::Call("audio_preview", json!([""]), Rk::Quiet));
-                    }
+                    if item.t == 24 && item.h != 34 { ui.menu_button("▾", |ui| self.res_slot_menu(ui, item, acts)).response.on_hover_text("New, load, edit, copy or clear this resource"); }
+                    out = prop_edit(ui, item, salt, &self.resclasses, want_classes, pk);
                 }
-                if item.t == 24 && item.h != 34 {
-                    ui.menu_button("▾", |ui| self.res_slot_menu(ui, item, acts)).response.on_hover_text("New, load, edit, copy or clear this resource");
-                }
-                out = prop_edit(ui, item, salt, &self.resclasses, want_classes, pk);
+                let tall = child.min_rect().height().max(theme::ROW_H);
+                ui.allocate_rect(egui::Rect::from_min_size(area.min, vec2(value_width, tall)), egui::Sense::hover());
+                if reset_slot(ui) { revert = true; }
             });
         }
         if revert {
@@ -124,14 +139,12 @@ impl Engine {
         }
     }
 
-    pub(super) fn traits_body(&self, ui: &mut egui::Ui, acts: &mut Vec<Act>, filter: &str, salt: &str, want_classes: &mut Option<String>, pk: &Pk) {
+    pub(super) fn property_sections<'a>(&self, props: &'a [PropItem], filter: &str) -> Vec<super::inspector_pages::Section<'a>> {
         let filtering: bool = !filter.is_empty();
-        let fold: Option<bool> = ui.data_mut(|data| data.remove_temp::<bool>(egui::Id::new("props_fold_all")));
-        let open_by_default = |name: &str| matches!(name.to_lowercase().as_str(), "transform" | "visibility" | "process" | "collision" | "motion" | "light" | "shadow" | "lens" | "mesh" | "text");
         let mut sections: Vec<(String, String, Vec<(String, Vec<&PropItem>)>)> = vec![];
         let mut cat: String = String::new();
         let mut group: String = String::new();
-        for item in &self.props {
+        for item in props {
             if !item.cat.is_empty() {
                 cat = if meaningful(&item.cat) { super::kinds::pretty(&item.cat) } else { String::new() };
                 group.clear();
@@ -154,63 +167,6 @@ impl Engine {
             }
             groups.last_mut().unwrap().1.push(item);
         }
-        egui::ScrollArea::vertical().id_salt("eng_props").auto_shrink([false, false]).show(ui, |ui| {
-            if !filtering {
-                self.script_card(ui, acts);
-                self.special_cards(ui, acts);
-            }
-            for (head, raw_class, groups) in &sections {
-                if groups.iter().all(|g| g.1.is_empty()) {
-                    continue;
-                }
-                if !head.is_empty() {
-                    ui.add_space(4.0);
-                    egui::Frame::new().fill(theme::INK0).stroke(egui::Stroke::new(1.0, theme::LINE)).corner_radius(2.0).inner_margin(egui::Margin::symmetric(6, 5)).show(ui, |ui| {
-                        ui.set_width(ui.available_width());
-                        ui.horizontal(|ui| {
-                            let width: f32 = ui.painter().layout_no_wrap(head.clone(), egui::FontId::proportional(12.5), theme::BONE).size().x + 22.0;
-                            ui.add_space(((ui.available_width() - width) * 0.5).max(0.0));
-                            let (rect, _) = ui.allocate_exact_size(vec2(16.0, 16.0), egui::Sense::hover());
-                            kind_glyphs::paint(ui.painter(), rect.center(), super::kinds::glyph_of(raw_class), super::kinds::family_color(super::kinds::family(raw_class)));
-                            ui.label(RichText::new(head).strong().size(12.5).color(theme::BONE));
-                        });
-                    });
-                    ui.add_space(2.0);
-                }
-                for (name, rows) in groups {
-                    if rows.is_empty() {
-                        continue;
-                    }
-                    if name.is_empty() {
-                        for item in rows {
-                            self.trait_row(ui, item, salt, want_classes, pk, acts);
-                        }
-                    } else {
-                        egui::CollapsingHeader::new(RichText::new(name).strong().color(theme::BONE)).id_salt(("prop_group", salt, head, name)).default_open(open_by_default(name)).open(if filtering { Some(true) } else { fold }).show(ui, |ui| {
-                            for item in rows {
-                                self.trait_row(ui, item, salt, want_classes, pk, acts);
-                            }
-                        });
-                    }
-                }
-            }
-            if !filtering && !self.sel.is_empty() {
-                ui.add_space(8.0);
-                let id: egui::Id = egui::Id::new(("add_metadata", salt));
-                let mut buffer: (String, String) = ui.data_mut(|data| data.get_temp(id)).unwrap_or_default();
-                ui.horizontal_wrapped(|ui| {
-                    ui.add(egui::TextEdit::singleline(&mut buffer.0).hint_text("Metadata name").desired_width(110.0));
-                    ui.add(egui::TextEdit::singleline(&mut buffer.1).hint_text("value").desired_width(90.0));
-                    if ui.button("+ Add Metadata").clicked() && !buffer.0.trim().is_empty() {
-                        let text: String = buffer.1.trim().to_string();
-                        let value: Value = if text == "true" || text == "false" { json!(text == "true") } else if let Ok(whole) = text.parse::<i64>() { json!(whole) } else if let Ok(real) = text.parse::<f64>() { json!(real) } else { json!(text) };
-                        acts.push(Act::Call("meta", json!([self.sel.clone(), buffer.0.trim(), value]), Rk::Mut));
-                        buffer = (String::new(), String::new());
-                    }
-                });
-                ui.data_mut(|data| data.insert_temp(id, buffer));
-            }
-        });
-        let _ = Color32::WHITE;
+        sections
     }
 }

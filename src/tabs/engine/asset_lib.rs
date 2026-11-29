@@ -201,7 +201,7 @@ impl Engine {
         let mut wanted_download: Option<(String, String)> = None;
         let mut do_install: bool = false;
         egui::Window::new("Asset library").open(&mut open).default_size(vec2(780.0, 540.0)).show(ctx, |ui| { theme::dialog_look(ui);
-            ui.label(RichText::new("Community add-ons and demos. Each has its own licence; read the code of an add-on before you trust it.").size(11.5).color(theme::BONE3));
+            ui.label(RichText::new("Community add-ons. Check the licence and code before you trust one.").size(11.5).color(theme::BONE3));
             ui.horizontal_wrapped(|ui| {
                 let field = ui.add(egui::TextEdit::singleline(&mut self.xf.x.assets.query).hint_text("Search add-ons").desired_width(240.0));
                 if (field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter))) || ui.button("Search").clicked() {

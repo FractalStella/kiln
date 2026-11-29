@@ -173,6 +173,7 @@ impl Tab for TexMix {
         }); }));
         egui::Panel::right("texmix_props").default_size((w * 0.23).clamp(260.0, 330.0)).size_range(240.0..=420.0).frame(theme::card()).show(ui, |ui| theme::fixed_panel(ui, |ui| { egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
             let Some(l) = self.mix.layers.get_mut(self.sel) else { ui.label("Add a layer to begin"); return };
+            ui.spacing_mut().slider_width = (ui.available_width() - 158.0).clamp(60.0, 170.0);
             theme::section(ui, "Pattern");
             egui::ComboBox::from_id_salt("texmix_kind").width(200.0).selected_text(KINDS[l.kind as usize % KINDS.len()].0).show_ui(ui, |ui| { for (k, (n, tip)) in KINDS.iter().enumerate() { ui.selectable_value(&mut l.kind, k as u8, *n).on_hover_text(*tip); } });
             ui.add(egui::Label::new(RichText::new(KINDS[l.kind as usize % KINDS.len()].1).small().color(theme::BONE3)).wrap());

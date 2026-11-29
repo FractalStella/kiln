@@ -12,7 +12,6 @@ pub const TRACK_KINDS: [(i64, &str, &str); 9] = [
     (7, "Sound", ""),
     (8, "Play another animation", ""),
 ];
-const LOOPS: [&str; 3] = ["Once", "Loop", "Ping-pong"];
 const INTERPOLATIONS: [&str; 3] = ["Nearest", "Linear", "Cubic"];
 const UPDATES: [&str; 3] = ["Continuous", "Discrete", "Capture"];
 
@@ -51,7 +50,7 @@ pub(super) fn snapped(time: f32, step: f32, on: bool) -> f32 {
     }
 }
 
-fn walk_nodes(node: &Value, out: &mut Vec<String>) {
+pub(super) fn walk_nodes(node: &Value, out: &mut Vec<String>) {
     if let Some(path) = node["p"].as_str() {
         out.push(path.to_string());
     }
@@ -62,132 +61,21 @@ fn walk_nodes(node: &Value, out: &mut Vec<String>) {
 
 impl Engine {
     pub(super) fn anim_reload(&self, acts: &mut Vec<Act>) {
-        acts.push(Act::Call("anims", json!([self.sel.clone()]), Rk::Anims));
+        acts.push(Act::Call("anims", json!([self.anim_for.clone()]), Rk::Anims));
     }
 
-    pub(super) fn anim_extra_bar(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>, animation: Option<&Value>, name: &str) {
-        let player: String = self.sel.clone();
-        let loop_mode: usize = animation.and_then(|a| a["loop_mode"].as_u64()).unwrap_or(0) as usize;
-        let step: f64 = animation.and_then(|a| a["step"].as_f64()).unwrap_or(0.1);
-        ui.horizontal_wrapped(|ui| {
-            egui::ComboBox::from_id_salt("anim_loop").selected_text(LOOPS[loop_mode.min(2)]).width(90.0).show_ui(ui, |ui| {
-                for (index, label) in LOOPS.iter().enumerate() {
-                    if ui.selectable_label(loop_mode == index, *label).clicked() {
-                        acts.push(Act::Call("anim_settings", json!([player, name, "loop", index]), Rk::Quiet));
-                        self.anim_reload(acts);
-                    }
-                }
-            });
-            ui.checkbox(&mut self.xf.x.anim.snap, "Snap");
-            let mut wanted: f64 = step;
-            let drag = ui.add(egui::DragValue::new(&mut wanted).range(0.001..=10.0).speed(0.005).suffix(" s"));
-            if (drag.drag_stopped() || drag.lost_focus()) && (wanted - step).abs() > 1e-6 {
-                acts.push(Act::Call("anim_settings", json!([player, name, "step", wanted]), Rk::Quiet));
-                self.anim_reload(acts);
-            }
-            let mut starts: bool = self.xf.x.anim.autoplay == name;
-            if ui.checkbox(&mut starts, "Plays on start").changed() {
-                let value: &str = if starts { name } else { "" };
-                acts.push(Act::Call("anim_settings", json!([player, name, "autoplay", value]), Rk::Quiet));
-                self.anim_reload(acts);
-            }
-            ui.separator();
-            ui.checkbox(&mut self.xf.x.anim.onion, "Onion skin").on_hover_text("Faint pictures of the frames before (red) and after (blue)");
-            if self.xf.x.anim.onion {
-                if self.xf.x.anim.onion_count < 1 {
-                    self.xf.x.anim.onion_count = 2;
-                }
-                ui.add(egui::DragValue::new(&mut self.xf.x.anim.onion_count).range(1..=4).suffix(" frames"));
-            }
-            ui.separator();
-            let tracks: Vec<String> = animation.and_then(|a| a["tracks"].as_array()).map(|list| list.iter().filter_map(|t| t["p"].as_str().map(String::from)).collect()).unwrap_or_default();
-            let root: String = self.xf.x.anim.root_motion.clone();
-            egui::ComboBox::from_id_salt("anim_root_motion").selected_text(if root.is_empty() { "Root motion: off".to_string() } else { format!("Root motion: {root}") }).width(150.0).show_ui(ui, |ui| {
-                if ui.selectable_label(root.is_empty(), "Off").clicked() {
-                    acts.push(Act::Call("anim_settings", json!([player, name, "root_motion", ""]), Rk::Quiet));
-                    self.anim_reload(acts);
-                }
-                for track in &tracks {
-                    if ui.selectable_label(root == *track, track).clicked() {
-                        acts.push(Act::Call("anim_settings", json!([player, name, "root_motion", track]), Rk::Quiet));
-                        self.anim_reload(acts);
-                    }
-                }
-            });
-            if ui.button("Libraries…").clicked() {
-                self.xf.x.anim.libraries_open = true;
-            }
-        });
-        ui.horizontal_wrapped(|ui| {
-            let current: i64 = self.xf.x.anim.kind;
-            let kind: (i64, &str, &str) = TRACK_KINDS.iter().find(|entry| entry.0 == current).copied().unwrap_or(TRACK_KINDS[0]);
-            egui::ComboBox::from_id_salt("anim_track_kind").selected_text(kind.1).width(130.0).show_ui(ui, |ui| {
-                for (value, label, _) in TRACK_KINDS {
-                    ui.selectable_value(&mut self.xf.x.anim.kind, value, label);
-                }
-            });
-            let mut nodes: Vec<String> = vec![];
-            if let Some(scene) = &self.scene {
-                walk_nodes(&scene.tree, &mut nodes);
-            }
-            if self.xf.x.anim.node.is_empty() {
-                self.xf.x.anim.node = if self.anim_target.is_empty() { ".".into() } else { self.anim_target.clone() };
-            }
-            egui::ComboBox::from_id_salt("anim_track_node").selected_text(if self.xf.x.anim.node == "." { "scene root".to_string() } else { self.xf.x.anim.node.clone() }).width(130.0).show_ui(ui, |ui| {
-                for path in &nodes {
-                    ui.selectable_value(&mut self.xf.x.anim.node, path.clone(), if path == "." { "scene root" } else { path.as_str() });
-                }
-            });
-            if !kind.2.is_empty() {
-                ui.add(egui::TextEdit::singleline(&mut self.xf.x.anim.extra).hint_text(kind.2).desired_width(170.0));
-            }
-            if ui.button("Add track").clicked() {
-                acts.push(Act::Call("anim_add_track", json!([player, name, self.xf.x.anim.kind, self.xf.x.anim.node, self.xf.x.anim.extra]), Rk::Toast));
-                self.anim_reload(acts);
-            }
-        });
+    pub(super) fn anim_extras(&mut self, ctx: &egui::Context, acts: &mut Vec<Act>, player: &str, name: &str, step: f64) {
         let wanted: String = if self.xf.x.anim.onion && !self.anim_play { format!("{player}|{name}|{:.3}|{}", self.anim_time, self.xf.x.anim.onion_count) } else { String::new() };
         if wanted != self.xf.x.anim.onion_sent {
             self.xf.x.anim.onion_sent = wanted.clone();
             acts.push(Act::Call("onion", json!([player, name, !wanted.is_empty(), self.anim_time, step.max(0.05), self.xf.x.anim.onion_count]), Rk::Quiet));
         }
-        self.selected_key_bar(ui, acts, animation, name);
-        self.library_window(ui.ctx(), acts);
+        self.library_window(ctx, acts);
     }
 
-    fn selected_key_bar(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>, animation: Option<&Value>, name: &str) {
-        let Some((track_at, key_at)) = self.xf.x.dope.sel else { return };
-        let Some(track) = animation.and_then(|a| a["tracks"].get(track_at)) else { return };
-        let Some(text) = track["s"][key_at].as_str() else { return };
-        let identity: String = format!("{name}|{track_at}|{key_at}|{text}");
-        if self.xf.x.anim.key_for != identity {
-            self.xf.x.anim.key_for = identity;
-            self.xf.x.anim.key_text = text.to_string();
-        }
-        let player: String = self.sel.clone();
-        ui.horizontal(|ui| {
-            ui.label(RichText::new("Picked key").color(theme::BONE3));
-            let field = ui.add(egui::TextEdit::singleline(&mut self.xf.x.anim.key_text).desired_width((ui.available_width() - 90.0).clamp(120.0, 420.0)));
-            if ui.button("Set value").clicked() || (field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter))) {
-                acts.push(Act::Call("anim_key_value", json!([player, name, track_at, key_at, self.xf.x.anim.key_text]), Rk::Toast));
-                self.anim_reload(acts);
-            }
-        });
-    }
-
-    pub(super) fn track_label(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>, track: &Value, index: usize, size: egui::Vec2, player: &str, name: &str, shown: String) {
+    pub(super) fn track_menu(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>, track: &Value, index: usize, player: &str, name: &str) {
         let kind: i64 = track["t"].as_i64().unwrap_or(0);
         let on: bool = track["on"].as_bool() != Some(false);
-        ui.allocate_ui_with_layout(size, egui::Layout::left_to_right(egui::Align::Center), |ui| {
-            ui.set_width(size.x);
-            if ui.add_sized([20.0, 18.0], egui::Button::new(RichText::new("◆").size(10.0).color(theme::EMBER))).on_hover_text("Add a key at the playhead. For sounds, methods and animations, type the value in the box above the timeline first.").clicked() {
-                let value: String = self.xf.x.anim.insert_text.clone();
-                acts.push(Act::Call("anim_insert", json!([player, name, index, self.anim_time, value]), Rk::Toast));
-                self.anim_reload(acts);
-            }
-            let label = ui.add_sized([(size.x - 28.0).max(40.0), size.y], egui::Label::new(RichText::new(shown).size(11.5).color(if on { theme::BONE2 } else { theme::BONE3 })).truncate().sense(Sense::click()));
-            let type_name: &str = TRACK_KINDS.iter().find(|entry| entry.0 == kind).map(|entry| entry.1).unwrap_or("Track");
-            label.on_hover_text(format!("{type_name}. Right-click for options.")).context_menu(|ui| {
                 let mut send = |acts: &mut Vec<Act>, action: &str, value: Value| {
                     acts.push(Act::Call("anim_track", json!([player, name, index, action, value]), Rk::Quiet));
                 };
@@ -227,8 +115,6 @@ impl Engine {
                     self.anim_reload(acts);
                     ui.close();
                 }
-            });
-        });
     }
 
     pub(super) fn bezier_handles(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>, track: &Value, index: usize, to_screen: &dyn Fn(f32, f32) -> Pos2, pixels: (f32, f32), player: &str, name: &str) {
@@ -259,7 +145,7 @@ impl Engine {
         if !self.xf.x.anim.libraries_open {
             return;
         }
-        let player: String = self.sel.clone();
+        let player: String = self.anim_for.clone();
         let project: PathBuf = self.project().unwrap_or_default();
         let libraries: Vec<Value> = self.xf.x.anim.libraries.as_array().cloned().unwrap_or_default();
         let names: Vec<String> = libraries.iter().filter_map(|l| l["name"].as_str().map(String::from)).collect();
@@ -275,11 +161,11 @@ impl Engine {
                         if !file.is_empty() && !file.contains("::") {
                             ui.label(RichText::new(file).size(11.0).color(theme::BONE3));
                         }
-                        if ui.small_button("Save to a file").on_hover_text("Writes res://<name>_library.res").clicked() {
+                        if crate::theme::small(ui, "Save to a file").on_hover_text("Writes res://<name>_library.res").clicked() {
                             let stem: &str = if title.is_empty() { "animation" } else { &title };
                             calls.push(json!([player, "save", title, "", format!("res://{stem}_library.tres")]));
                         }
-                        if ui.small_button("Remove").clicked() {
+                        if crate::theme::small(ui, "Remove").clicked() {
                             calls.push(json!([player, "remove", title, "", ""]));
                         }
                     });
@@ -299,11 +185,11 @@ impl Engine {
                                 }
                             } else {
                                 ui.label(item);
-                                if ui.small_button("Rename").clicked() {
+                                if crate::theme::small(ui, "Rename").clicked() {
                                     self.xf.x.anim.rename = Some((title.clone(), item.to_string(), item.to_string()));
                                 }
                             }
-                            if ui.small_button("Duplicate").clicked() {
+                            if crate::theme::small(ui, "Duplicate").clicked() {
                                 calls.push(json!([player, "duplicate", title, item, ""]));
                             }
                             if names.len() > 1 {
@@ -316,7 +202,7 @@ impl Engine {
                                     }
                                 });
                             }
-                            if ui.small_button("Delete").clicked() {
+                            if crate::theme::small(ui, "Delete").clicked() {
                                 calls.push(json!([player, "delete", title, item, ""]));
                             }
                         });
@@ -462,7 +348,7 @@ impl Engine {
                     }
                 }
             });
-            ui.label(RichText::new("Drag from the dot on a node's right edge to an input. Right-click an input to cut it, or a title to delete the node.").size(11.0).color(theme::BONE3));
+            ui.label(RichText::new("Drag from a dot to an input. Right-click to cut or delete.").size(11.0).color(theme::BONE3));
         });
         let (board, response) = ui.allocate_exact_size(vec2(ui.available_width(), ui.available_height().max(150.0)), Sense::click_and_drag());
         let painter: egui::Painter = ui.painter().with_clip_rect(board);

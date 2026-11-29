@@ -280,14 +280,14 @@ fn param_row(ui: &mut egui::Ui, param: &Param, text: &str, updated: &mut String)
 impl Engine {
     pub(super) fn import_card(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
         let Some(path) = self.file_sel.clone() else {
-            crate::forge_ui::empty(ui, "select", "Nothing selected", "Select a picture, model or sound to edit its import settings.");
+            crate::forge_ui::empty(ui, "select", "Nothing selected", "Select a picture, model or sound.");
             return;
         };
         let params: &'static [Param] = params_for(&path);
         let name: String = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
         ui.label(RichText::new(&name).strong().color(theme::BONE));
         if params.is_empty() {
-            crate::forge_ui::empty(ui, "setup", "No import settings", "This file type has no import settings.");
+            crate::forge_ui::empty(ui, "setup", "No import settings", "");
             return;
         }
         let side: PathBuf = sidecar(&path);

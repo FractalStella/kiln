@@ -7,7 +7,7 @@ pub const MARK: &str = "project.kproject";
 pub const COLOURS: [[u8; 3]; 8] = [[232, 132, 72], [92, 160, 232], [130, 196, 100], [214, 96, 150], [236, 186, 72], [72, 170, 180], [168, 120, 220], [220, 100, 80]];
 
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug, Default)] #[serde(default)]
-pub struct About { pub name: String, pub colour: [u8; 3], pub notes: String, pub jam: String }
+pub struct About { pub name: String, pub colour: [u8; 3], pub notes: String, pub jam: String, #[serde(skip_serializing_if = "BTreeMap::is_empty")] pub folders: BTreeMap<String, String> }
 
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug, Default)] #[serde(default)]
 pub struct Project { #[serde(flatten)] pub about: About, pub folder: PathBuf, pub pinned: bool }
@@ -29,6 +29,7 @@ impl Workspace {
     pub fn save(&self, data: &Path) -> Result<(), String> { crate::project::write_bytes_atomic(&data.join("workspace.json"), &serde_json::to_vec_pretty(self).map_err(|e| e.to_string())?).map_err(|e| e.to_string()) }
     pub fn root(&self) -> PathBuf { self.save_root.clone().unwrap_or_else(|| { let docs = home().join("Documents"); if docs.is_dir() { docs.join("Kiln") } else { home().join("Kiln") } }) }
     pub fn active(&self) -> Option<&Project> { let f = self.current.as_ref()?; self.projects.iter().find(|p| &p.folder == f) }
+    pub fn owner(&self, file: &Path) -> Option<&Path> { self.projects.iter().map(|p| p.folder.as_path()).filter(|f| file.starts_with(f)).max_by_key(|f| f.as_os_str().len()) }
     pub fn find_mut(&mut self, folder: &Path) -> Option<&mut Project> { self.projects.iter_mut().find(|p| p.folder == folder) }
     pub fn save_dir(&self, module_title: &str) -> PathBuf { match self.active() { Some(p) => p.folder.clone(), None => self.root().join(safe_name(module_title)) } }
 

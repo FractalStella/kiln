@@ -456,7 +456,7 @@ impl Tab for Tiles {
         else { egui::Panel::right("tiles_layers").default_size((w * 0.17).clamp(200.0, 260.0)).size_range(170.0..=320.0).frame(theme::card()).show(ui, |ui| theme::fixed_panel(ui, |ui| self.layers_panel(ui))); }
         egui::CentralPanel::default().frame(egui::Frame::new().fill(theme::INK0)).show(ui, |ui| {
             let (rect, resp) = ui.allocate_exact_size(ui.available_size(), egui::Sense::click_and_drag()); crate::wallpaper::exclude(rect);
-            if self.map.sets.is_empty() { match theme::empty_state(ui, rect, "Start a tileset", "Draw your own tiles here, or bring in a PNG sheet of equal-sized tiles. Then paint the map with them.", &["New tileset…", "Import a PNG sheet…"]) { Some(0) => self.open_new_set(), Some(_) => self.todo.push("sheet"), None => {} } return; }
+            if self.map.sets.is_empty() { match theme::empty_state(ui, rect, "Start a tileset", "Draw tiles or import a PNG sheet.", &["New tileset…", "Import a PNG sheet…"]) { Some(0) => self.open_new_set(), Some(_) => self.todo.push("sheet"), None => {} } return; }
             if draw && self.view == View::Tile { self.tile_editor(ui, &ctx, rect, &resp); return; }
             let p = ui.painter_at(rect); let t = self.map.tile() as f32; let z = self.zoom; let org = rect.min + self.pan;
             if resp.hovered() { let (sc, at) = ctx.input(|i| (i.smooth_scroll_delta.y, i.pointer.hover_pos())); if sc != 0.0 { if let Some(at) = at { let nz = (z * (1.0 + sc * 0.002)).clamp(0.25, 40.0); let w = (at - org) / z; self.pan = at - rect.min - w * nz; self.zoom = nz; } } }

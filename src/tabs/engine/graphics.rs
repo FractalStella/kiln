@@ -97,14 +97,14 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut GfxUi, proj: &Path) {
     let cur = read_current(proj); let detected = detect(proj);
     f::slab(ui, "Graphics", "How good the game looks, and how hard it works the graphics card", "gauge", |ui| {
         ui.horizontal(|ui| {
-            match detected { Some((i, s)) => { f::chip(ui, &format!("Looks like {}", PRESETS[i].0), Tone::Moss); f::tip(ui.label(RichText::new(format!("{:.0}% of its settings match", s * 100.0)).size(11.5).color(theme::BONE3)), "Current preset", "Kiln compares your project.godot with every preset and names the closest one when at least 85% of that preset's settings match."); }
+            match detected { Some((i, s)) => { f::chip(ui, &format!("Looks like {}", PRESETS[i].0), Tone::Moss); f::tip(ui.label(RichText::new(format!("{:.0}% of its settings match", s * 100.0)).size(11.5).color(theme::BONE3)), "Current preset", "A preset is named when 85% of its settings match."); }
                 None => { f::chip(ui, "Custom mix", Tone::Plain); ui.label(RichText::new("This project uses its own combination of settings").size(11.5).color(theme::BONE3)); } }
         });
         ui.add_space(6.0);
         let items: Vec<Brick> = PRESETS.iter().enumerate().map(|(i, (name, who, desc))| Brick { title: name, tagline: who, icon: LOOK[i].0, glaze: LOOK[i].1, tip_title: name, tip_body: desc }).collect();
         if let Some(i) = f::bricks(ui, 230.0, &items, st.pick) { st.pick = Some(i); }
     });
-    let Some(p) = st.pick else { f::callout(ui, Tone::Plain, "Pick a preset to see exactly what it changes before anything is written."); if !st.msg.is_empty() { f::callout(ui, Tone::Moss, &st.msg); } return };
+    let Some(p) = st.pick else { f::callout(ui, Tone::Plain, "Picking a preset shows its changes first."); if !st.msg.is_empty() { f::callout(ui, Tone::Moss, &st.msg); } return };
     let changing = ROWS.iter().filter(|(full, _, _, v)| !v[p].is_empty() && !cur.get(*full).is_some_and(|c| same(c, v[p]))).count();
     f::slab(ui, &format!("{}: what changes", PRESETS[p].0), PRESETS[p].2, LOOK[p].0, |ui| {
         ui.horizontal(|ui| {

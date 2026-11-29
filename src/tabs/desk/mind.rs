@@ -118,7 +118,7 @@ impl Mind {
             let c = self.canvas.center(); if crate::theme::icon_btn(ui, "minus", "").on_hover_text("Zoom out").clicked() { self.zoom_at(c, 1.0 / 1.25); }
             if ui.button(format!("{:.0}%", self.zoom * 100.0)).on_hover_text("Back to 100%").clicked() { let f = 1.0 / self.zoom; self.zoom_at(c, f); }
             if crate::theme::icon_btn(ui, "plus", "").on_hover_text("Zoom in").clicked() { self.zoom_at(c, 1.25); }
-            if ui.small_button("⛶").on_hover_text("Fit everything (Shift+1)").clicked() { self.todo.push("fit"); }
+            if crate::theme::small(ui, "⛶").on_hover_text("Fit everything (Shift+1)").clicked() { self.todo.push("fit"); }
             if ui.add(egui::Button::new("▦").selected(self.minimap)).on_hover_text("Minimap").clicked() { self.minimap = !self.minimap; }
             let frames: Vec<(u32, String)> = self.doc.objs.iter().filter(|o| o.kind == Kind::Frame).map(|o| (o.id, if o.text.is_empty() { "Frame".into() } else { o.text.clone() })).collect();
             if !frames.is_empty() { ui.menu_button("☰", |ui| { for (id, n) in frames { if ui.button(n).clicked() { self.sel = vec![id]; self.todo.push("fitsel"); ui.close(); } } }).response.on_hover_text("Go to a frame"); }
@@ -158,9 +158,9 @@ impl Mind {
             if first.kind == Kind::Shape { ui.menu_button("Shape ▾", |ui| { for (f, n) in FORMS { if ui.selectable_label(first.form == f, n).clicked() { each(&mut self.doc, &|o| o.form = f); } } });
                 let r = ui.add(egui::Button::new("Border")).on_hover_text("Outline colour"); egui::Popup::menu(&r).show(|ui| if let Some(c) = swatches(ui, true) { each(&mut self.doc, &|o| o.stroke = c); }); }
             if first.has_text() {
-                if ui.small_button("A−").on_hover_text("Smaller text").clicked() { each(&mut self.doc, &|o| o.font = (if o.font <= 0.0 { 20.0 } else { o.font } / 1.15).max(6.0)); }
-                if ui.small_button("A+").on_hover_text("Bigger text").clicked() { each(&mut self.doc, &|o| o.font = (if o.font <= 0.0 { 20.0 } else { o.font } * 1.15).min(300.0)); }
-                if first.kind == Kind::Sticky && first.font > 0.0 && ui.small_button("Auto").on_hover_text("Fit the text to the note").clicked() { each(&mut self.doc, &|o| o.font = 0.0); }
+                if crate::theme::small(ui, "A−").on_hover_text("Smaller text").clicked() { each(&mut self.doc, &|o| o.font = (if o.font <= 0.0 { 20.0 } else { o.font } / 1.15).max(6.0)); }
+                if crate::theme::small(ui, "A+").on_hover_text("Bigger text").clicked() { each(&mut self.doc, &|o| o.font = (if o.font <= 0.0 { 20.0 } else { o.font } * 1.15).min(300.0)); }
+                if first.kind == Kind::Sticky && first.font > 0.0 && crate::theme::small(ui, "Auto").on_hover_text("Fit the text to the note").clicked() { each(&mut self.doc, &|o| o.font = 0.0); }
                 if ui.add(egui::Button::new(egui::RichText::new("B").strong()).selected(first.bold)).on_hover_text("Bold (Ctrl+B)").clicked() { let b = !first.bold; each(&mut self.doc, &|o| o.bold = b); }
                 for (a, g) in [(0u8, "⬅"), (1, "↔"), (2, "➡")] { if ui.add(egui::Button::new(g).selected(first.align == a)).clicked() { each(&mut self.doc, &|o| o.align = a); } }
             }

@@ -93,7 +93,7 @@ impl Playtest {
         });
     }
     fn detail(&mut self, ui: &mut egui::Ui) {
-            let Some(id) = self.sel.filter(|id| self.doc.reports.iter().any(|r| r.id == *id)) else { ui.centered_and_justified(|ui| { ui.label(egui::RichText::new("Pick a report on the left, or add one.").color(theme::BONE3)); }); return };
+            let Some(id) = self.sel.filter(|id| self.doc.reports.iter().any(|r| r.id == *id)) else { let r = ui.max_rect(); if self.doc.reports.is_empty() { if theme::empty_state(ui, r, "No reports yet", "Type in \"Report a bug…\" and press Enter.", &["New report"]).is_some() { self.todo.push("new"); } } else { ui.centered_and_justified(|ui| { ui.label(egui::RichText::new("Pick a report").color(theme::BONE3)); }); } return };
             let shots: Vec<u32> = self.doc.reports.iter().find(|r| r.id == id).map(|r| r.all_pictures().collect()).unwrap_or_default(); let c = ui.ctx().clone(); let texs: HashMap<u32, egui::TextureHandle> = shots.iter().filter_map(|s| self.tex(&c, *s).map(|t| (*s, t))).collect();
             egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
                 let Some(r) = self.cur() else { return }; let lab = |ui: &mut egui::Ui, t: &str| { ui.label(egui::RichText::new(t).color(theme::BONE2)); };
@@ -119,7 +119,7 @@ impl Playtest {
                     ui.vertical(|ui| { ui.set_width(main_w);
                         if side == 0.0 { props(ui, r, &mut act); ui.add_space(10.0); }
                         let mut section = |ui: &mut egui::Ui, slot: u8, title: &str, hint: &str, rows: usize, text: &mut String, pictures: &[u32], act: &mut Option<(u8, &'static str)>| {
-                            ui.horizontal(|ui| { lab(ui, title); if slot != 0 || !title.starts_with("Notes") { ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { if ui.small_button("Paste picture").on_hover_text("A picture from the clipboard").clicked() { *act = Some((slot, "paste")); } if ui.small_button("Add picture…").clicked() { *act = Some((slot, "shot")); } }); } });
+                            ui.horizontal(|ui| { lab(ui, title); if slot != 0 || !title.starts_with("Notes") { ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { if crate::theme::small(ui, "Paste picture").on_hover_text("A picture from the clipboard").clicked() { *act = Some((slot, "paste")); } if crate::theme::small(ui, "Add picture…").clicked() { *act = Some((slot, "shot")); } }); } });
                             ui.add(egui::TextEdit::multiline(text).id(egui::Id::new(("pt_field", id, title))).hint_text(hint).desired_rows(rows).desired_width(f32::INFINITY));
                             if !pictures.is_empty() { ui.horizontal_wrapped(|ui| { for s in pictures { if let Some(t) = texs.get(s) { let sz = t.size_vec2(); let h = 110.0; let rr = ui.add(egui::Image::new(t).fit_to_exact_size(vec2(sz.x / sz.y * h, h)).sense(egui::Sense::click())).on_hover_text("Click to view large; right-click to remove"); if rr.clicked() { view = Some(*s); } rr.context_menu(|ui| { if ui.button("Remove picture").clicked() { drop = Some(*s); ui.close(); } }); } } }); }
                             ui.add_space(8.0);
@@ -127,9 +127,9 @@ impl Playtest {
                         let (steps_pics, expected_pics, other_pics) = (r.step_shots.clone(), r.expected_shots.clone(), r.shots.clone()); let mut want: Option<(u8, &'static str)> = None;
                         section(ui, 1, "Steps to reproduce", "1. Start a new game\n2. ...", 5, &mut r.steps, &steps_pics, &mut want);
                         section(ui, 2, "Expected outcome", "What should have happened", 2, &mut r.expected, &expected_pics, &mut want);
-                        section(ui, 0, "What happened, and notes", "What the tester saw and said, what you think it is. Pictures dropped on the window land here", 4, &mut r.notes, &other_pics, &mut want);
-                        ui.horizontal(|ui| { lab(ui, "System"); ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { if ui.small_button("Fill from this computer").on_hover_text("Adds this computer's system as a starting point; edit it to match the tester's").clicked() { if !r.system.is_empty() { r.system.push('\n'); } r.system.push_str(&this_computer()); } }); });
-                        ui.add(egui::TextEdit::multiline(&mut r.system).hint_text("OS, graphics card, screen size, controller, settings that matter").desired_rows(3).desired_width(f32::INFINITY));
+                        section(ui, 0, "What happened, and notes", "What the tester saw. Drop pictures here", 4, &mut r.notes, &other_pics, &mut want);
+                        ui.horizontal(|ui| { lab(ui, "System"); ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { if crate::theme::small(ui, "Fill from this computer").on_hover_text("Adds this computer's system as a starting point; edit it to match the tester's").clicked() { if !r.system.is_empty() { r.system.push('\n'); } r.system.push_str(&this_computer()); } }); });
+                        ui.add(egui::TextEdit::multiline(&mut r.system).hint_text("OS, graphics card, screen size").desired_rows(3).desired_width(f32::INFINITY));
                         if let Some(w) = want { wanted = Some(w); }
                     });
                     if side > 0.0 { ui.add_space(20.0); ui.vertical(|ui| { ui.set_width(side); egui::Frame::new().fill(theme::INK1).corner_radius(8.0).inner_margin(egui::Margin::same(12)).show(ui, |ui| { ui.set_width(side - 24.0); props(ui, r, &mut act); }); }); }
@@ -192,13 +192,13 @@ impl Tab for Playtest {
                 self.quick_ui(ui, quick_id);
                 ui.add_space(4.0);
                 egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-                    let shown = self.shown(); if shown.is_empty() { ui.label(egui::RichText::new(if self.doc.reports.is_empty() { "No reports yet. Type one in \"Report a bug…\" above and press Enter." } else { "No report matches the filters." }).color(theme::BONE3)); }
+                    let shown = self.shown(); if shown.is_empty() { ui.label(egui::RichText::new(if self.doc.reports.is_empty() { "No reports yet" } else { "No report matches the filters." }).color(theme::BONE3)); }
                     for k in shown { let r = &self.doc.reports[k]; let on = self.sel == Some(r.id);
                         let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 52.0), egui::Sense::click()); let p = ui.painter();
                         let glow = self.flash.filter(|(f, _)| *f == r.id).map(|(_, t)| (1.0 - (ui.input(|i| i.time) - t) / 1.2).clamp(0.0, 1.0) as f32).unwrap_or(0.0); if glow > 0.0 { ui.ctx().request_repaint(); }
                         p.rect_filled(rect, 6.0, if on { theme::CARD_SEL } else if resp.hovered() { theme::INK2 } else { theme::INK1 }); if glow > 0.0 { p.rect_stroke(rect, 6.0, egui::Stroke::new(1.5, theme::EMBER.gamma_multiply(glow)), egui::StrokeKind::Inside); } p.rect_filled(Rect::from_min_size(rect.min + vec2(0.0, 8.0), vec2(3.0, rect.height() - 16.0)), 1.5, sev_col(r.severity));
-                        let clip = p.with_clip_rect(rect.shrink(4.0)); clip.text(rect.min + vec2(14.0, 16.0), egui::Align2::LEFT_CENTER, if r.title.is_empty() { "Untitled" } else { &r.title }, egui::FontId::new(14.0, theme::semibold()), if r.status >= 2 { theme::BONE3 } else { theme::BONE });
-                        clip.text(rect.min + vec2(14.0, 36.0), egui::Align2::LEFT_CENTER, format!("{} · {} · {}{}{}", KINDS[r.kind as usize % 4], STATUS[r.status as usize % 4], r.date, if r.shots.is_empty() { String::new() } else { format!(" · {} shot{}", r.shots.len(), if r.shots.len() == 1 { "" } else { "s" }) }, if r.sent { " · on Board" } else { "" }) + &r.tags.iter().map(|t| format!(" #{t}")).collect::<String>(), egui::FontId::proportional(12.0), theme::BONE3);
+                        let clip = p.with_clip_rect(rect.shrink(4.0)); clip.text(rect.min + vec2(14.0, 16.0), egui::Align2::LEFT_CENTER, theme::elide(&clip, if r.title.is_empty() { "Untitled" } else { &r.title }, &egui::FontId::new(14.0, theme::semibold()), rect.width() - 24.0, false), egui::FontId::new(14.0, theme::semibold()), if r.status >= 2 { theme::BONE3 } else { theme::BONE });
+                        clip.text(rect.min + vec2(14.0, 36.0), egui::Align2::LEFT_CENTER, theme::elide(&clip, &(format!("{} · {} · {}{}{}", KINDS[r.kind as usize % 4], STATUS[r.status as usize % 4], r.date, if r.shots.is_empty() { String::new() } else { format!(" · {} shot{}", r.shots.len(), if r.shots.len() == 1 { "" } else { "s" }) }, if r.sent { " · on Board" } else { "" }) + &r.tags.iter().map(|t| format!(" #{t}")).collect::<String>()), &egui::FontId::proportional(12.0), rect.width() - 24.0, false), egui::FontId::proportional(12.0), theme::BONE3);
                         if resp.clicked() { self.sel = Some(r.id); } ui.add_space(4.0); }
                 });
             }));

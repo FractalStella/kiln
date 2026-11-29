@@ -190,7 +190,7 @@ impl Rig2d {
             ui.label("Strength"); ui.add(crate::theme::slider(&mut self.wp_strength, 0.02..=1.0));
             if self.wp_mode == 0 { ui.label("Up to").on_hover_text("Add stops at this weight. 100% = this bone takes the area over; 50% = it shares the area half and half with the bones already there (paint each bone up to 50% for an even blend)");
                 let mut pc = self.qa.wp_cap * 100.0; if ui.add(crate::theme::slider(&mut pc, 5.0..=100.0).suffix("%")).changed() { self.qa.wp_cap = pc / 100.0; }
-                for v in [50.0f32, 100.0] { if ui.small_button(format!("{v:.0}%")).clicked() { self.qa.wp_cap = v / 100.0; } } }
+                for v in [50.0f32, 100.0] { if crate::theme::small(ui, format!("{v:.0}%")).clicked() { self.qa.wp_cap = v / 100.0; } } }
             if self.mode == Mode::Setup { ui.label("Test bend").on_hover_text("Temporarily rotate the paint bone to see the deformation live while painting"); if ui.add(crate::theme::slider(&mut self.x.wp_bend, -90.0..=90.0).suffix("°")).changed() { self.dirty = true; } }
         });
     }

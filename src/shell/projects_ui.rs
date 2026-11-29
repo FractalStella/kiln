@@ -31,11 +31,20 @@ impl Shell {
         let open = self.open.iter().map(|m| { let path = if self.module.is_some_and(|c| c.id == m.id) { self.project_path.clone() } else { self.docs.get(m.id).and_then(|d| d.path.clone()) }; (suite::base_id(m.id).to_string(), path) }).collect();
         Session { open, active: self.module.map(|m| suite::base_id(m.id).to_string()) }
     }
+    fn start_clean(&mut self) {
+        self.docs.clear(); self.popped.clear(); self.sundo.clear();
+        for i in 0..self.tabs.len() {
+            let id = self.tabs[i].id();
+            self.tabs[i] = if i < n_tabs() { Box::new(Unbuilt(id)) } else { make_tab_id(id, &self.gpu, &self.rs) };
+            self.tab_fp[i] = 0;
+        }
+        self.shared.reset(); crate::sfx::bank().reset(); crate::texgen::anim::store_replace(vec![]);
+        crate::tabs::build::forget_scenes(); crate::tabs::shaders::publish_shaders(&[]); crate::screenfx::publish_stacks(&[]);
+        self.asset_sig.clear(); self.asset_rev.clear(); self.shared.sync_events();
+    }
     pub(super) fn switch_project(&mut self, to: Option<PathBuf>, ctx: &egui::Context) {
-        let leaving = self.session_now(); self.ws.set_session(leaving);
-        for id in self.open.iter().map(|m| m.id).collect::<Vec<_>>() { self.perform(Act::CloseTab(id), ctx); }
-        self.switch_to(None);
-        self.ws.current = to.filter(|f| f.is_dir() && self.ws.projects.iter().any(|p| &p.folder == f));
+        self.enter_project(to, ctx);
+        self.poll_autosave(true); self.remove_own_autosave();
         let back = self.ws.session(self.ws.current.as_deref());
         for (id, path) in &back.open {
             let Some(m) = suite::module(id).filter(|m| suite::built(m.id)) else { continue };
@@ -46,12 +55,35 @@ impl Shell {
         self.save_workspace();
         match self.ws.active() { Some(p) => notify(Level::Info, format!("Working in {}", p.about.name)), None => notify(Level::Info, "Working outside a project") }
     }
+    fn last_key(&self, module: &str) -> String { self.ws.current.as_ref().map_or_else(|| module.to_string(), |f| format!("{module}@{}", f.display())) }
+    pub(super) fn remember_file(&mut self, module: &str, p: &std::path::Path) {
+        self.prefs.add_recent(module, p);
+        let key = self.last_key(module);
+        if key != module && self.ws.owner(p) == self.ws.current.as_deref() { self.prefs.last_by.insert(key, p.display().to_string()); }
+    }
+    pub(super) fn forget_last_file(&mut self, module: &str) {
+        let key = self.last_key(module);
+        self.prefs.last_by.remove(&key);
+        let here = self.ws.current.as_deref();
+        if self.prefs.last_by.get(module).is_some_and(|p| self.ws.owner(std::path::Path::new(p)) == here) { self.prefs.last_by.remove(module); }
+    }
     pub(super) fn file_to_resume(&self, m: &'static Module) -> Option<PathBuf> {
-        let last = self.prefs.last_by.get(m.id).map(PathBuf::from).filter(|p| p.is_file());
-        match self.ws.active() {
-            Some(project) => last.filter(|p| p.starts_with(&project.folder)),
-            None => last.filter(|p| !self.ws.projects.iter().any(|x| p.starts_with(&x.folder))),
-        }
+        let here: Option<&std::path::Path> = self.ws.current.as_deref();
+        [self.last_key(m.id), m.id.to_string()].iter().filter_map(|key| self.prefs.last_by.get(key)).map(PathBuf::from).find(|p| p.is_file() && self.ws.owner(p) == here)
+    }
+    pub(super) fn autosave_project(&self) -> Vec<u8> { serde_json::to_vec(&serde_json::json!({"folder": self.ws.current})).unwrap_or_default() }
+    pub(super) fn autosaved_in(&self, entries: &std::collections::HashMap<String, Vec<u8>>) -> Option<Option<PathBuf>> {
+        let tag: serde_json::Value = serde_json::from_slice(entries.get(AUTOSAVE_PROJECT)?).ok()?;
+        let folder: Option<PathBuf> = tag["folder"].as_str().map(PathBuf::from);
+        Some(folder.filter(|f| f.is_dir() && self.ws.projects.iter().any(|p| &p.folder == f)))
+    }
+    pub(super) fn project_name(&self, folder: Option<&std::path::Path>) -> Option<String> { let f = folder?; self.ws.projects.iter().find(|p| p.folder == f).map(|p| p.about.name.clone()) }
+    pub(super) fn enter_project(&mut self, to: Option<PathBuf>, ctx: &egui::Context) {
+        let leaving = self.session_now(); self.ws.set_session(leaving);
+        for id in self.open.iter().map(|m| m.id).collect::<Vec<_>>() { self.perform(Act::CloseTab(id), ctx); }
+        self.switch_to(None);
+        self.start_clean();
+        self.ws.current = to.filter(|f| f.is_dir() && self.ws.projects.iter().any(|p| &p.folder == f));
     }
     pub(super) fn project_windows(&mut self, ctx: &egui::Context) {
         if self.frame < 3 { workspace::announce(&self.ws); }
@@ -79,7 +111,7 @@ impl Shell {
             let (mut make, mut close) = (false, false);
             let window = egui::Modal::new(egui::Id::new("kiln_new_project")).show(ctx, |ui| { theme::window_heat(ui);
                 ui.set_width(440.0); ui.heading("New project");
-                ui.label(egui::RichText::new("A folder for everything that belongs together: boards, maps, art, sound, story and the game itself.").color(theme::BONE2));
+                ui.label(egui::RichText::new("One folder for a game and all its files.").color(theme::BONE2));
                 ui.add_space(6.0);
                 let field = ui.add(egui::TextEdit::singleline(&mut name).id(egui::Id::new("new_project_name")).hint_text("Name").desired_width(f32::INFINITY)); theme::autofocus(&field);
                 ui.horizontal(|ui| { if ui.button("In…").clicked() { let start = parent.clone(); crate::tabs::fd::pick_folder("workspace_parent", move || crate::tabs::fd::Dialog::new().outside_projects().set_directory(start)); } ui.add(egui::Label::new(egui::RichText::new(parent.join(workspace::safe_name(&name)).display().to_string()).small().color(theme::BONE3)).truncate()); });
@@ -102,6 +134,24 @@ impl Shell {
                     ui.label("Jam"); ui.add(egui::TextEdit::singleline(&mut about.jam).hint_text("itch.io jam link, if this is a jam game").desired_width(320.0)); ui.end_row();
                     ui.label("Notes"); ui.add(egui::TextEdit::multiline(&mut about.notes).desired_rows(3).desired_width(320.0)); ui.end_row();
                     ui.label("Pinned"); ui.checkbox(&mut pinned, ""); ui.end_row();
+                });
+                egui::CollapsingHeader::new("Folders: where each kind of file is saved").id_salt("project_folders").show(ui, |ui| {
+                    ui.add(egui::Label::new(egui::RichText::new("Empty uses the folder shown. Saved files are not moved.").small().color(theme::BONE3)).wrap());
+                    egui::ScrollArea::vertical().max_height((ui.ctx().content_rect().height() - 460.0).clamp(140.0, 360.0)).show(ui, |ui| {
+                        egui::Grid::new("project_folder_grid").num_columns(2).spacing(egui::vec2(10.0, 4.0)).show(ui, |ui| {
+                            for k in &crate::tabs::fd::layout::KINDS {
+                                ui.label(k.label);
+                                let mut value = about.folders.get(k.key).cloned().unwrap_or_default();
+                                let usable = value.trim().is_empty() || crate::tabs::fd::place::inside(&folder, value.trim().trim_matches('/')).is_ok();
+                                let field = egui::TextEdit::singleline(&mut value).id(egui::Id::new(("project_folder", k.key))).hint_text(crate::tabs::fd::layout::default_folder(&folder, k.key)).desired_width(250.0);
+                                let field = ui.add(if usable { field } else { field.text_color(theme::WARN) });
+                                if !usable { field.on_hover_text("This has to be a folder inside the project. It is ignored until then"); }
+                                if value.trim().is_empty() { about.folders.remove(k.key); } else { about.folders.insert(k.key.to_string(), value); }
+                                ui.end_row();
+                            }
+                        });
+                    });
+                    if !about.folders.is_empty() && ui.button("Use the usual folders again").clicked() { about.folders.clear(); }
                 });
                 ui.add(egui::Label::new(egui::RichText::new(folder.display().to_string()).small().color(theme::BONE3)).truncate());
                 ui.add_space(8.0);

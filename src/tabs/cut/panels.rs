@@ -136,7 +136,7 @@ impl Cut {
                     theme::section(ui, "Masks"); for s in ["rectangle", "ellipse", "freehand"] { row(ui, format!("mask:{s}"), &format!("{} mask", s[..1].to_uppercase() + &s[1..]), "Show only part of the clip; edit its shape on the viewer", Color32::from_rgb(220, 160, 60)); } }
                 2 => { for (id, n) in TRANSITIONS { row(ui, format!("tr:{id}"), n, "Blends in from the clip before it on the same track", Color32::from_rgb(90, 150, 210)); } }
                 3 => { for (id, n, tip) in ANIMS { row(ui, format!("anim:{id}"), n, tip, theme::GOLD); }
-                    ui.add_space(6.0); ui.label(egui::RichText::new("Or select a clip and press K at different times to keyframe its position, size and turn yourself.").small().color(theme::BONE3)); }
+                    ui.add_space(6.0); ui.label(egui::RichText::new("K keyframes position, size and rotation.").small().color(theme::BONE3)); }
                 _ => {
                     if self.doc.media.is_empty() { ui.label(egui::RichText::new("Your video, audio and pictures appear here.").color(theme::BONE2)); ui.add_space(6.0); if ui.add(egui::Button::new("Add media…").min_size(vec2(0.0, 28.0))).clicked() { self.todo.push("import"); } return; }
                     ui.label(egui::RichText::new("Double-click or + puts a file at the end of the timeline.").small().color(theme::BONE3)); ui.add_space(4.0);
@@ -229,7 +229,7 @@ impl Cut {
                             _ => {
                                 theme::section(ui, "Timing"); num(ui, "Starts at", &mut c.start, 0.0, 36000.0, 0.05, " s"); let room = if m.still { 3600.0 } else { m.dur };
                                 if !m.still { num(ui, "Begins in the file at", &mut c.off, 0.0, (room - 0.1).max(0.0), 0.05, " s"); } let maxl = if m.still { 3600.0 } else { ((room - c.off) / c.speed()).max(0.1) }; num(ui, "Length", &mut c.len, 0.1, maxl, 0.05, " s");
-                                if !m.still { theme::section(ui, "Speed"); ui.horizontal(|ui| { for (v, l) in [(0.25, "¼x"), (0.5, "½x"), (1.0, "1x"), (2.0, "2x"), (4.0, "4x")] { if ui.selectable_label((c.speed - v).abs() < 0.001, l).clicked() { c.speed = v; } } }); num(ui, "Speed", &mut c.speed, 0.1, 16.0, 0.01, "x"); crate::forge_ui::toggle(ui, &mut c.reverse, "Play backwards", ""); }
+                                if !m.still { theme::section(ui, "Speed"); ui.horizontal_wrapped(|ui| { ui.spacing_mut().item_spacing.x = 3.0; for (v, l) in [(0.25, "¼x"), (0.5, "½x"), (1.0, "1x"), (2.0, "2x"), (4.0, "4x")] { if ui.selectable_label((c.speed - v).abs() < 0.001, l).clicked() { c.speed = v; } } }); num(ui, "Speed", &mut c.speed, 0.1, 16.0, 0.01, "x"); crate::forge_ui::toggle(ui, &mut c.reverse, "Play backwards", ""); }
                                 theme::section(ui, "Look and sound"); num(ui, "Fade in", &mut c.fin, 0.0, 10.0, 0.02, " s"); num(ui, "Fade out", &mut c.fout, 0.0, 10.0, 0.02, " s");
                                 if video { num(ui, "Opacity", &mut c.opacity, 0.0, 1.0, 0.005, ""); egui::ComboBox::from_id_salt("cut_layer").selected_text(format!("Track V{}", c.layer + 1)).show_ui(ui, |ui| { for l in 0..6u8 { ui.selectable_value(&mut c.layer, l, format!("V{}", l + 1)); } }); }
                                 if m.audio { num(ui, "Volume", &mut c.vol, 0.0, 4.0, 0.01, "x"); crate::forge_ui::toggle(ui, &mut c.mute, "Mute its sound", ""); }

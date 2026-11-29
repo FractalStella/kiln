@@ -206,7 +206,7 @@ impl AnimateTab {
         if let (Some((org, basis)), Some(po)) = (self.posed.as_ref().and_then(|p| self.gizmo_frame(p)), self.posed.as_ref()) { let _ = po;
             let v = gizmo::GView { cam: &self.cam, size, origin: org, basis }; gizmo::draw(&painter, rect, self.gizmo_mode, &v, self.gizmo_hover, self.gdrag.as_ref().map(|g| g.d.handle)); }
         if let (Some(a), Some(b)) = (self.marq, ptr) { multisel::draw_marquee(&painter, a, b); }
-        let a = self.anim(real); let hud = match a { Some(a) => format!("{}  |  {:.2}s / {:.2}s  frame {}  |  {}{}", a.name, self.time, a.length, (self.time * a.fps).round() as i32, if self.playing { "playing" } else { "paused" }, if self.auto_key { "  |  auto-key" } else { "" }), None => "no clip - press + in the timeline".into() };
+        let a = self.anim(real); let hud = match a { Some(a) => format!("{}  |  {:.2}s / {:.2}s  frame {}  |  {}{}", a.name, self.time, a.length, (self.time * a.fps).round() as i32, if self.playing { "playing" } else { "paused" }, if self.auto_key { "  |  auto-key" } else { "" }), None => String::new() };
         painter.text(rect.left_top() + vec2(10.0, 8.0), egui::Align2::LEFT_TOP, hud, egui::FontId::monospace(12.0), Color32::from_rgb(255, 200, 120));
         { let hint = "LMB select / gizmo   RMB orbit   MMB pan   wheel zoom   W/E/R mode   I key   Space play"; let g = painter.layout_no_wrap(hint.into(), egui::FontId::proportional(10.5), Color32::from_gray(150));
           if g.size().x + 20.0 < rect.width() { painter.galley(rect.left_bottom() + vec2(10.0, -8.0 - g.size().y), g, Color32::from_gray(150)); } }
@@ -235,7 +235,7 @@ impl AnimateTab {
     }
 
     fn inspector(&mut self, ui: &mut egui::Ui, real: &mut BuildScene) {
-        let Some(id) = self.sel.active() else { ui.add_space(16.0); ui.vertical_centered(|ui| { ui.label(egui::RichText::new("Nothing selected").strong().color(crate::theme::BONE2)); ui.label(egui::RichText::new("Click an object in the view or the outliner to pose and key it.").small().color(crate::theme::BONE3)); }); return };
+        let Some(id) = self.sel.active() else { ui.add_space(16.0); ui.vertical_centered(|ui| { ui.label(egui::RichText::new("Nothing selected").strong().color(crate::theme::BONE2)); }); return };
         let Some(po) = self.posed.as_ref().and_then(|p| p.obj(id)).cloned() else { return };
         crate::theme::section(ui, "Pose");
         ui.label(egui::RichText::new(format!("{}  ({})", po.name, po.kind.label())).strong());
@@ -354,7 +354,7 @@ impl AnimateTab {
         const LW: f32 = 190.0; const RH: f32 = 20.0; const TOP: f32 = 24.0;
         let avail = ui.available_size(); let (rect, resp) = ui.allocate_exact_size(avail, egui::Sense::click_and_drag()); let painter = ui.painter_at(rect); let ctx = ui.ctx().clone();
         painter.rect_filled(rect, 0.0, Color32::from_rgb(20, 16, 15));
-        let Some(a) = self.anim(real).cloned() else { if crate::theme::empty_state(ui, rect, "No clip yet", "A clip is one animation: walk, jump, open. Make one, then pose objects to key them.", &["New clip"]) == Some(0) { let n = format!("clip{}", real.anims.len() + 1); self.new_anim(real, &n); } return };
+        let Some(a) = self.anim(real).cloned() else { if crate::theme::empty_state(ui, rect, "No clip yet", "", &["New clip"]) == Some(0) { let n = format!("clip{}", real.anims.len() + 1); self.new_anim(real, &n); } return };
         let mut ids: Vec<ObjId> = a.tracks.keys().copied().chain(self.sel.objs.iter().copied()).filter(|i| real.obj(*i).is_some()).collect(); ids.sort_by_key(|i| real.idx(*i)); ids.dedup();
         let mut rows: Vec<(ObjId, Option<Chan>)> = vec![]; for id in ids { rows.push((id, None)); if let Some(t) = a.tracks.get(&id) { for c in t.chans() { rows.push((id, Some(c))); } } }
         let pps = match &self.tl_drag { Some(TlDrag::Length { pps }) => *pps, _ => ((rect.width() - LW - 40.0) / a.length.max(0.1) * self.tl_zoom).max(10.0) }; let x0 = rect.left() + LW + 12.0;
@@ -497,6 +497,11 @@ impl Tab for AnimateTab {
         self.posed = None; self.undo.clear(); self.selkeys.clear(); self.sel = Sel::default(); self.picker.invalidate();
     }
     fn test_scenario(&mut self, cx: &mut TabCtx) { self.scenario(cx); }
+    fn load_example(&mut self, cx: &mut TabCtx) {
+        let empty: bool = { let scene = self.handle.read().unwrap_or_else(|e| e.into_inner()); scene.objects.is_empty() && scene.anims.is_empty() };
+        if !empty { crate::tabs::notify(crate::tabs::Level::Warn, "The Animate example needs an empty scene. Start a new file in Model first"); return; }
+        self.scenario(cx);
+    }
 }
 
 impl AnimateTab {

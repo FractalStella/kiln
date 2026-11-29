@@ -179,7 +179,7 @@ impl Engine {
     pub(super) fn undo_any(&mut self) {
         let scene_can = self.scene.as_ref().is_some_and(|s| s.can_undo);
         match self.xf.x.hist.pick_undo(scene_can) {
-            Pick::Scene => { self.xf.x.hist.marks.pop(); self.call("undo", Value::Null, Rk::Quiet); self.anim_for.clear(); }
+            Pick::Scene => { self.xf.x.hist.marks.pop(); self.call("undo", Value::Null, Rk::Quiet); self.xf.x.anim_stale = true; }
             Pick::Other => {
                 let Some(mut d) = self.xf.x.hist.done.pop() else { return };
                 self.xf.x.hist.quiet = true; let ok = self.apply_step(&mut d.step, true); self.xf.x.hist.quiet = false;
@@ -192,7 +192,7 @@ impl Engine {
     pub(super) fn redo_any(&mut self) {
         let scene_can = self.scene.as_ref().is_some_and(|s| s.can_redo);
         match self.xf.x.hist.pick_redo(scene_can) {
-            Pick::Scene => { self.xf.x.hist.redo_marks.pop(); self.call("redo", Value::Null, Rk::Quiet); self.anim_for.clear(); }
+            Pick::Scene => { self.xf.x.hist.redo_marks.pop(); self.call("redo", Value::Null, Rk::Quiet); self.xf.x.anim_stale = true; }
             Pick::Other => {
                 let Some(mut d) = self.xf.x.hist.undone.pop() else { return };
                 self.xf.x.hist.quiet = true; let ok = self.apply_step(&mut d.step, false); self.xf.x.hist.quiet = false;

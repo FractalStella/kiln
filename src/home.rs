@@ -182,7 +182,7 @@ impl Home {
                 let (rr, _) = ui.allocate_exact_size(vec2(aw.min(560.0), 150.0), egui::Sense::hover()); float_card(&q, rr);
                 let mut inner = ui.new_child(egui::UiBuilder::new().max_rect(rr.shrink(22.0)));
                 inner.label(egui::RichText::new(if missing.is_empty() { "No modules are installed" } else { "Nothing on the wall yet" }).font(egui::FontId::new(18.0, theme::logo_font())).color(theme::BONE));
-                inner.add_space(4.0); inner.label(egui::RichText::new(if missing.is_empty() { "Install a Kiln module and it shows up here." } else { "Each module is a tool of its own. Set the ones you use into your wall and they stay there." }).size(13.0).color(theme::BONE2)); inner.add_space(12.0);
+                inner.add_space(4.0); if missing.is_empty() { inner.label(egui::RichText::new("Install a Kiln module and it shows up here.").size(13.0).color(theme::BONE2)); } inner.add_space(12.0);
                 if !missing.is_empty() && theme::primary_button(&mut inner, "", "Add modules", "").on_hover_text(format!("{} {} you can add", missing.len(), if missing.len() == 1 { "module" } else { "modules" })).clicked() { self.adding = true; }
             }
             if hole && !wall.is_empty() && f.is_empty() {
@@ -210,12 +210,12 @@ impl Home {
                 ui.horizontal(|ui| { theme::segmented(ui, &mut self.shelf_mode, &[(false, "Recent", "Files you saved or opened in any module"), (true, "Shelf", "Every Kiln document inside a folder or game project, from all modules")]);
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { if ui.add(egui::Button::new(egui::RichText::new("Open…").small()).frame(false)).on_hover_text("Open any Kiln file (Ctrl+O)").clicked() { acts.push(Act::OpenDialog); } }); });
                 if self.shelf_mode { ui.horizontal(|ui| {
-                    if self.collections.is_empty() { ui.label(egui::RichText::new("Add a folder (or open a game in the Engine) to gather its documents from every module here.").size(12.0).color(theme::BONE3)); }
-                    else { let cur = self.collection.min(self.collections.len() - 1); egui::ComboBox::from_id_salt("home_collection").selected_text(self.collections[cur].clone()).width(260.0).show_ui(ui, |ui| { for (i, n) in self.collections.iter().enumerate() { if ui.selectable_label(i == cur, n).clicked() { acts.push(Act::PickCollection(i)); } } }); if ui.small_button("Remove").on_hover_text("Forget this collection (the files stay)").clicked() { acts.push(Act::RemoveCollection(cur)); } }
-                    if ui.small_button("Add folder…").on_hover_text("A collection is just a folder: every Kiln document inside it shows up here").clicked() { acts.push(Act::AddCollection); } }); }
+                    if self.collections.is_empty() { ui.label(egui::RichText::new("Add a folder to see its files here.").size(12.0).color(theme::BONE3)); }
+                    else { let cur = self.collection.min(self.collections.len() - 1); egui::ComboBox::from_id_salt("home_collection").selected_text(self.collections[cur].clone()).width(260.0).show_ui(ui, |ui| { for (i, n) in self.collections.iter().enumerate() { if ui.selectable_label(i == cur, n).clicked() { acts.push(Act::PickCollection(i)); } } }); if crate::theme::small(ui, "Remove").on_hover_text("Forget this collection (the files stay)").clicked() { acts.push(Act::RemoveCollection(cur)); } }
+                    if crate::theme::small(ui, "Add folder…").on_hover_text("Pick a folder of Kiln files").clicked() { acts.push(Act::AddCollection); } }); }
                 ui.add_space(4.0);
                 let rows: Vec<&(SystemTime, PathBuf, &'static suite::Module)> = recent.iter().filter(|x| f.is_empty() || file_name(&x.1).to_lowercase().contains(&f) || x.2.title.to_lowercase().contains(&f)).collect();
-                if rows.is_empty() { ui.add_space(6.0); ui.label(egui::RichText::new(if recent.is_empty() { if self.shelf_mode { "Nothing from the Kiln modules in this collection yet." } else { "Files you save or open in any module show up here." } } else { "No recent file matches." }).color(theme::BONE3)); }
+                if rows.is_empty() { ui.add_space(6.0); ui.label(egui::RichText::new(if !recent.is_empty() { "No recent file matches." } else if self.shelf_mode { "No Kiln files in this collection yet." } else { "No recent files" }).color(theme::BONE3)); }
                 egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
                     for (t, file, m) in rows {
                         let preview = self.preview(&ctx, file);
@@ -272,7 +272,7 @@ impl Home {
                     ui.add_space(4.0); ui.label(egui::RichText::new(*label).font(egui::FontId::new(11.5, theme::logo_font())).color(theme::BONE3)); ui.add_space(3.0);
                     for row in here.chunks(cols) { ui.horizontal_top(|ui| { ui.spacing_mut().item_spacing.x = 10.0; for m in row { self.add_card(ui, m, cw, acts); } }); ui.add_space(8.0); }
                 }
-                if shown == 0 { ui.add_space(8.0); ui.label(egui::RichText::new("No module matches that. Try a word for what you want to make.").color(theme::BONE3)); }
+                if shown == 0 { ui.add_space(8.0); ui.label(egui::RichText::new("No module matches that.").color(theme::BONE3)); }
             });
         });
         self.adding = open && !missing.is_empty();

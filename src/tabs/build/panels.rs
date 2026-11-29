@@ -340,7 +340,7 @@ impl BuildTab {
     }
     fn references_ui(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, cx: &mut TabCtx) {
         crate::theme::section(ui, "Reference images");
-        crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "An image behind your model to trace, never exported. Look at it with the Front, Side or Top view.");
+        crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "For tracing in Front, Side or Top view. Never exported.");
         ui.horizontal_wrapped(|ui| { ui.label("Add"); for (key, l) in [("ref_0", "Front…"), ("ref_1", "Side…"), ("ref_2", "Top…")] { if ui.button(l).clicked() { crate::tabs::fd::pick(key, || crate::tabs::fd::Dialog::new().add_filter("Images", &crate::imgfmt::EXTS)); } } });
         let any = scene.objects.iter().any(|o| o.reference); ui.add_enabled_ui(any, |ui| { ui.horizontal_wrapped(|ui| { ui.label("Opacity"); let r = ui.add(crate::theme::slider(&mut self.ref_opacity, 0.05..=1.0).show_value(false)); if r.drag_stopped() || (r.changed() && !r.dragged()) { ops::set_reference_opacity(scene, cx.shared, self.ref_opacity); } });
             let hidden = scene.objects.iter().filter(|o| o.reference).all(|o| !o.visible); if ui.button(if hidden { "Show all" } else { "Hide all" }).clicked() { for o in scene.objects.iter_mut().filter(|o| o.reference) { o.visible = hidden; } scene.touch(); self.commit(scene, "references"); } }); if any { crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "To move or size one, unlock it in the outliner."); }
@@ -512,7 +512,7 @@ impl BuildTab {
         if o.kind != ObjKind::Light { ui.separator(); ui.small("custom properties -> glTF extras"); let keys: Vec<String> = o.props.keys().cloned().collect(); let mut del = None;
             for k in keys { ui.horizontal_wrapped(|ui| { ui.label(&k); let cur = o.props.get(&k).cloned().unwrap_or_default(); if let Some(n) = buffered_text(ui, egui::Id::unique(("obj_prop", id, &k)), &cur) { o.props.insert(k.clone(), n); changed = true; done = true; structural = true; } if crate::theme::icon_btn(ui, "close", "Remove").clicked() { del = Some(k.clone()); } }); }
             if let Some(k) = del { o.props.remove(&k); changed = true; done = true; structural = true; }
-            ui.horizontal_wrapped(|ui| { ui.add(egui::TextEdit::singleline(&mut self.new_prop.0).hint_text("key").desired_width(70.0)); ui.add(egui::TextEdit::singleline(&mut self.new_prop.1).hint_text("value").desired_width(70.0)); if ui.small_button("+ property").clicked() && !self.new_prop.0.is_empty() { o.props.insert(self.new_prop.0.clone(), self.new_prop.1.clone()); self.new_prop = Default::default(); changed = true; done = true; structural = true; } }); }
+            ui.horizontal_wrapped(|ui| { ui.add(egui::TextEdit::singleline(&mut self.new_prop.0).hint_text("key").desired_width(70.0)); ui.add(egui::TextEdit::singleline(&mut self.new_prop.1).hint_text("value").desired_width(70.0)); if crate::theme::small(ui, "+ property").clicked() && !self.new_prop.0.is_empty() { o.props.insert(self.new_prop.0.clone(), self.new_prop.1.clone()); self.new_prop = Default::default(); changed = true; done = true; structural = true; } }); }
         if changed { if let Some(t) = scene.obj_mut(id) { let rev = t.rev; let mesh = t.mesh.clone(); let morphs = std::mem::take(&mut t.morphs); let skin = t.skin.take(); let mods = std::mem::take(&mut t.mods); *t = o; t.mesh = mesh; t.rev = rev; t.morphs = morphs; t.skin = skin; t.mods = mods; } if structural { scene.touch(); } else { scene.touch_xf(); } }
         if done && changed { self.commit(scene, "inspector"); }
     }
@@ -539,7 +539,7 @@ impl BuildTab {
         let Some((id, faces)) = ops::target_faces(scene, &self.sel) else { crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Select faces (3) or an object to edit mapping."); return };
         let Some(f0) = faces.first().and_then(|f| scene.obj(id).and_then(|o| o.mesh.faces.get(*f)).cloned()) else { ui.weak("No faces selected."); return };
         let mut tx = f0.tx; let mname = f0.m.and_then(|m| scene.mat(m)).map(|m| m.name.clone()).unwrap_or("-".into());
-        ui.horizontal_wrapped(|ui| { ui.label("texture"); ui.label(mname); if ui.small_button("Assign active").clicked() { if let Some(m) = self.active_mat { let s = self.sel.clone(); self.run(scene, |sc, _| ops::assign_material(sc, &s, m)); } } });
+        ui.horizontal_wrapped(|ui| { ui.label("texture"); ui.label(mname); if crate::theme::small(ui, "Assign active").clicked() { if let Some(m) = self.active_mat { let s = self.sel.clone(); self.run(scene, |sc, _| ops::assign_material(sc, &s, m)); } } });
         ui.small(crate::pl(format!("{} face(s), box-projected, {} px/unit", faces.len(), scene.texel)));
         let mut ch = false; let mut done = false;
         for (l, a, b, sp) in [("offset", 0, 1, 1.0), ("scale", 2, 3, 0.05)] { ui.horizontal_wrapped(|ui| { ui.label(l); for k in [a, b] { let v = match k { 0 => &mut tx.ox, 1 => &mut tx.oy, 2 => &mut tx.sx, _ => &mut tx.sy }; let r = ui.add(crate::theme::drag_value(v).speed(sp)); if r.changed() { ch = true; } if r.drag_stopped() || r.lost_focus() { done = true; } } }); }
@@ -595,7 +595,7 @@ impl BuildTab {
         });
     }
     fn env_panel(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene) {
-        crate::theme::section(ui, "Environment"); ui.label(egui::RichText::new(if self.kind == Kind::Level { "Sun, fog and ambient light. The World tab has every setting with a game-lit preview." } else { "Sun, fog and ambient light for previews and renders." }).small().color(crate::theme::BONE3)); ui.scope(|ui| {
+        crate::theme::section(ui, "Environment"); ui.label(egui::RichText::new(if self.kind == Kind::Level { "The World tab has every setting." } else { "Sun, fog and ambient light for previews and renders." }).small().color(crate::theme::BONE3)); ui.scope(|ui| {
             let before = scene.env.clone(); let e = &mut scene.env;
             ui.horizontal_wrapped(|ui| { crate::forge_ui::toggle(ui, &mut e.sun.on, "sun", ""); crate::theme::color_rgb(ui, &mut e.sun.color); ui.label("energy"); ui.add(crate::theme::drag_value(&mut e.sun.energy).speed(0.05)); });
             ui.horizontal_wrapped(|ui| { ui.label("yaw"); ui.add(crate::theme::drag_value(&mut e.sun.yaw)); ui.label("pitch"); ui.add(crate::theme::drag_value(&mut e.sun.pitch)); });

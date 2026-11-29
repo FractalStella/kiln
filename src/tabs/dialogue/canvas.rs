@@ -165,7 +165,7 @@ impl DialogueTab {
         #[cfg(test)] ui.data_mut(|d| d.insert_temp(egui::Id::new("story_canvas_for_tests"), rect));
         let ctx = ui.ctx().clone();
         let Some(gi) = self.d.graphs.iter().position(|g| g.id == self.gid) else {
-            painter.text(rect.center(), Align2::CENTER_CENTER, "No conversation yet - create one on the left or load the sample story.", FontId::proportional(14.0), DIM); return;
+            if crate::theme::empty_state(ui, rect, "No conversation yet", "", &["New conversation"]).is_some() { self.prompt = Some(super::Prompt { kind: super::PromptKind::NewGraph, title: "New conversation", text: format!("Conversation {}", self.d.graphs.len() + 1) }); } return;
         };
         if self.cv.fit_next { self.fit(gi, rect.size()); self.cv.fit_next = false; }
         { let g = &self.d.graphs[gi]; let st = (self.gid.clone(), g.nodes.len(), self.cv.rev); if self.cv.idx_stamp != st { self.cv.idx = g.nodes.iter().enumerate().map(|(i, n)| (n.id.clone(), i)).collect(); self.cv.idx_stamp = st; } }

@@ -55,7 +55,7 @@ pub(super) const KITS: &[(&str, &str, &str, &[&str], Option<(&str, &str)>)] = &[
     ("relations", "Relationships", "Points per character with named levels, gifts that depend on tastes, once-a-day talking and the relation event command.", &["save"], Some(("KilnRelations", "relations.gd"))),
     ("jiggle", "Secondary motion", "Hair, tails, ears and soft parts that lag, bounce and settle: a wobble node for sprites and meshes, and one call to set up Godot's spring bones on a skeleton. Presets for hair, tail, ear, chest, skirt, cloth and jelly.", &[], None),
     ("cutscene", "Cutscenes", "A timeline of camera and property moves, animations and poses, voice, music, subtitles and event commands, played from an event. Skippable, with the skipped end state applied.", &["save"], Some(("KilnCutscene", "cutscene.gd"))),
-    ("report", "Crash reports", "Every script, engine and shader error in a shipped game is saved with its call stack, recent log and the player's system, ready to send to your server. Nothing is sent unless you call it.", &[], Some(("KilnReport", "report.gd"))),
+    ("report", "Crash reports", "Saves error reports from your shipped game. Nothing is sent unless you call it.", &[], Some(("KilnReport", "report.gd"))),
     ("graphics", "Graphics quality", "Lets players pick Low, Medium, High or Ultra in the game (the presets from Project > Graphics), remembers the choice, and warms up materials during a loading screen so the first fight does not hitch.", &["save"], Some(("KilnGraphics", "graphics.gd"))),
     ("censor", "Censor regions", "Mosaic, bars, blur or light over marked regions of a scene or CG, driven by the build's censor mode.", &["hub"], None),
     ("scene_player", "Scene player", "Plays scene moments with layered animation, timed lines and voice, for adult or story scenes.", &["save", "ui", "hub", "vn", "censor"], None),
@@ -290,7 +290,7 @@ impl Engine {
             ui.separator(); if !embedded { ui.set_min_size(egui::vec2(840.0, 480.0)); }
             match hs.tab {
                 HTab::Kits => {
-                    crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Everything here is a plugin and a new project starts with none, so a game exports with only what you switch on. Selected plugins are copied into addons/kiln_kit and registered as autoloads; they stay plain script files.");
+                    crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Only plugins you switch on are exported. They are copied into addons/kiln_kit.");
                     let mut install = false; let mut plug_changed = false; let mut remove: Option<&'static str> = None;
                     theme::row(ui, |ui| { if theme::primary_button(ui, "", "Install / update selected", "Copies the files and registers the autoloads").clicked() { install = true; } if theme::quiet_button(ui, "Select all", "").clicked() { hs.sel_kits = KITS.iter().map(|k| k.0).collect(); } });
                     egui::ScrollArea::vertical().id_salt("hub_kits").max_height(ui.available_height().max(240.0) - 8.0).auto_shrink([false, true]).show(ui, |ui| { kit_cards(ui, &proj, &mut hs.sel_kits, &mut remove); if super::plugins::ui(ui, &mut self.xf.plug, &proj) { plug_changed = true; } });
@@ -299,11 +299,11 @@ impl Engine {
                     if let Some(k) = remove { let _ = remove_kit(&proj, k); notify(Level::Info, "Removed. Other kits that depend on it may stop working."); }
                 }
                 HTab::Cast => {
-                    crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Characters that events and dialogue can use. Each one has an id, a display name, a name colour and a portrait picture for every mood. Pick one on the left to edit it.");
+                    crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Pick a character on the left.");
                     theme::row(ui, |ui| {
                         ui.vertical(|ui| { ui.set_width(180.0); for (i, c) in hs.cast.clone().iter().enumerate() { if ui.selectable_label(hs.cast_sel == i, c["name"].as_str().filter(|s| !s.is_empty()).or(c["id"].as_str()).unwrap_or("(new)")).clicked() { hs.cast_sel = i; } } if ui.button("+ Character").clicked() { hs.cast.push(json!({"id": format!("char{}", hs.cast.len() + 1), "name": "New character", "color": "#ff7a2e", "portraits": {"default": ""}})); hs.cast_sel = hs.cast.len() - 1; hs.dirty = true; } });
                         ui.separator();
-                        if hs.cast.is_empty() { ui.vertical(|ui| { crate::forge_ui::callout(ui, crate::forge_ui::Tone::Gold, "No characters yet. Press + Character to add one: events and dialogue refer to a character by its id."); }); }
+                        if hs.cast.is_empty() { ui.vertical(|ui| { crate::forge_ui::callout(ui, crate::forge_ui::Tone::Gold, "No characters yet."); }); }
                         let sel = hs.cast_sel.min(hs.cast.len().saturating_sub(1)); let files = hs.files.clone(); let mut del = false;
                         if let Some(c) = hs.cast.get_mut(sel) { ui.vertical(|ui| { let mut ch = false; for (k, l) in [("id", "Id (used in events)"), ("name", "Name shown"), ("voice", "Voice bank folder"), ("notes", "Notes")] { theme::row(ui, |ui| { crate::forge_ui::left_label(ui, l, 150.0, theme::ROW_H, theme::BONE2); let mut s = show_val(&c[k]); if ui.add(egui::TextEdit::singleline(&mut s).desired_width(260.0)).changed() { c[k] = json!(s); ch = true; } }); }
                             theme::row(ui, |ui| { crate::forge_ui::left_label(ui, "Name colour", 150.0, theme::ROW_H, theme::BONE2); let hex = show_val(&c["color"]); let col = Color32::from_hex(&hex).unwrap_or(theme::EMBER); let mut rgba = col.to_array(); let mut f = [rgba[0] as f32 / 255.0, rgba[1] as f32 / 255.0, rgba[2] as f32 / 255.0]; if ui.color_edit_button_rgb(&mut f).changed() { rgba = [(f[0] * 255.0) as u8, (f[1] * 255.0) as u8, (f[2] * 255.0) as u8, 255]; c["color"] = json!(format!("#{:02x}{:02x}{:02x}", rgba[0], rgba[1], rgba[2])); ch = true; } });
@@ -316,7 +316,7 @@ impl Engine {
                     });
                 }
                 HTab::Moments => {
-                    crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Things players can unlock and replay later: pictures, scenes, event replays. An Unlock command in an event uses the moment's id. Pick one on the left to edit it.");
+                    crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Pick a moment on the left. Events unlock it by its id.");
                     egui::CollapsingHeader::new("Pictures: optimise, thumbnails, atlas").default_open(false).show(ui, |ui| { super::pictures::ui(ui, &mut self.xf.pics, &proj); });
                     theme::row(ui, |ui| {
                         ui.vertical(|ui| { ui.set_width(200.0); egui::ScrollArea::vertical().id_salt("hub_moms").min_scrolled_height(300.0).max_height(420.0).show(ui, |ui| { for (i, m) in hs.moments.clone().iter().enumerate() { if ui.selectable_label(hs.mom_sel == i, format!("{}  {}", m["id"].as_str().unwrap_or(""), m["title"].as_str().unwrap_or(""))).clicked() { hs.mom_sel = i; } } }); if ui.button("+ Moment").clicked() { hs.moments.push(json!({"id": format!("moment_{}", hs.moments.len() + 1), "title": "New moment", "kind": "events", "path": "", "tags": [], "rarity": "common"})); hs.mom_sel = hs.moments.len() - 1; hs.dirty = true; } });
@@ -338,12 +338,12 @@ impl Engine {
                 HTab::Ledger => {
                     if embedded { if hs.ledger.is_empty() && !hs.moments.is_empty() { let (r, p) = build_ledger(&proj, &hs.moments); hs.ledger = r; hs.ledger_problems = p; } if let Some(i) = super::forge::wall(ui, &hs, &proj, &heat) { hs.tab = HTab::Moments; hs.mom_sel = hs.moments.iter().position(|m| m["id"].as_str() == hs.ledger.get(i).map(|r| r.0.as_str())).unwrap_or(0); } ui.add_space(6.0); egui::CollapsingHeader::new("The list and its problems").default_open(false).show(ui, |ui| { ui.label(RichText::new(format!("{} problem(s)", hs.ledger_problems.len())).color(theme::BONE3)); for p in &hs.ledger_problems { ui.label(RichText::new(format!("▲ {p}")).color(Color32::from_rgb(232, 180, 80)).size(12.0)); } }); } else {
                     theme::row(ui, |ui| { if theme::quiet_button(ui, "Refresh", "Scan events for Unlock commands").clicked() || hs.ledger.is_empty() && !hs.moments.is_empty() { let (r, p) = build_ledger(&proj, &hs.moments); hs.ledger = r; hs.ledger_problems = p; } if theme::quiet_button(ui, "Write kiln/ledger.json", "Save the generated ledger").clicked() { let arr: Vec<Value> = hs.ledger.iter().map(|(id, t, tags, src)| json!({"id": id, "title": t, "tags": tags, "sources": src})).collect(); write_json(&proj.join("kiln").join("ledger.json"), &json!(arr)); notify(Level::Success, "Wrote kiln/ledger.json"); } });
-                    crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "The ledger is built from the project's events: every Unlock command is a source. The gallery, content filters and unlock rules read the same data at run time.");
+                    crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Built from every Unlock command in your events.");
                     if !hs.ledger_problems.is_empty() { theme::section(ui, &format!("{} problem{}", hs.ledger_problems.len(), if hs.ledger_problems.len() == 1 { "" } else { "s" })); for p in &hs.ledger_problems { ui.label(RichText::new(format!("▲ {p}")).color(Color32::from_rgb(232, 180, 80)).size(12.0)); } }
                     theme::section(ui, "Moments"); egui::ScrollArea::vertical().id_salt("hub_ledger").max_height(300.0).show(ui, |ui| { for (id, t, tags, src) in &hs.ledger { theme::row(ui, |ui| { ui.add_sized([140.0, theme::ROW_H], egui::Label::new(RichText::new(id).monospace().color(theme::EMBER_HI).size(11.5))); ui.add_sized([150.0, theme::ROW_H], egui::Label::new(RichText::new(t).size(12.0))); ui.add_sized([150.0, theme::ROW_H], egui::Label::new(RichText::new(tags.join(", ")).color(theme::BONE3).size(11.0))); ui.label(RichText::new(if src.is_empty() { "never unlocked".to_string() } else { src.join(", ") }).color(if src.is_empty() { Color32::from_rgb(232, 180, 80) } else { theme::BONE2 }).size(11.0)); }); } });
                 } }
                 HTab::Fire => {
-                    crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Build profiles decide what goes into a release: which content tags to leave out, the censor mode, the languages and the tier. Pick or add a profile on the left.");
+                    crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Pick or add a profile on the left.");
                     if embedded { self.budget_card(ui, &proj); }
                     let presets = crate::tabs::projects::core::godot_presets(&proj); let busy = hs.job.is_some(); let mut fire_idx: Option<usize> = None; let tags_all: Vec<String> = { let mut t: Vec<String> = hs.moments.iter().flat_map(|m| m["tags"].as_array().cloned().unwrap_or_default()).filter_map(|x| x.as_str().map(String::from)).collect(); t.sort(); t.dedup(); t };
                     crate::forge_ui::slab(ui, "Build profiles", "What goes into each release, and where it is sent", "export", |ui| {
@@ -368,7 +368,7 @@ impl Engine {
                         if hs.fire.is_empty() { ui.vertical(|ui| {
                             ui.add_space(6.0);
                             ui.label(RichText::new("No build profile yet").size(15.0).color(theme::BONE));
-                            crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "A profile exports the game for one platform. Add a profile, pick an export preset for it (open Export presets below to make one), then press Fire.");
+                            crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Add a profile, give it an export preset, then press Fire.");
                             ui.add_space(6.0);
                             if theme::primary_button(ui, "", "Add a profile", "Make the first build profile").clicked() { hs.fire.push(json!({"name": "profile1", "preset": "", "exclude_tags": [], "censor": "none", "languages": ["en"], "tier": ""})); hs.fire_sel = 0; hs.dirty = true; }
                         }); }
@@ -387,7 +387,7 @@ impl Engine {
                 HTab::Goals => { if !hs.st.loaded { hs.st.load(&proj); } super::studio::goals_ui(ui, &mut hs.st, &proj); }
                 HTab::Project => { super::projset::ui(ui, &mut hs.ps, &proj); }
                 HTab::Events => {
-                    crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Event files are lists of commands (say, choices, conditions, warps...) that run in the game. Pick one on the left to edit it, or make a new one.");
+                    crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Pick an event on the left, or make one.");
                     { let have = installed_kits(&proj); ui.data_mut(|d| d.insert_temp(egui::Id::new("kits_have"), have)); }
                     if embedded { if self.xf.flow.as_ref().is_none_or(|f| f.2.elapsed() > Duration::from_secs(4)) { let (n, e) = super::forge::build_flow(&proj); self.xf.flow = Some((n, e, Instant::now())); } if let Some((n, e, _)) = self.xf.flow.clone() { egui::CollapsingHeader::new("Story map").default_open(true).show(ui, |ui| { egui::ScrollArea::both().id_salt("flow_scroll").max_height(280.0).show(ui, |ui| { super::forge::flow_ui(ui, &n, &e, &mut self.xf.flow_open, ui.id().with("flow_hover")); }); }); } if embedded { { let p2 = proj.clone(); if let Some((rows, probs)) = super::bg::cached(&format!("flags:{}", proj.display()), self.xf.x.watch_rev, Duration::from_secs(3), ctx, move || { let rows = super::flags::scan(&p2); let probs = super::flags::problems(&rows); (rows, probs) }) { if self.xf.flags.as_ref().is_none_or(|f| f.0 != rows) { self.xf.flags = Some((rows, probs, Instant::now())); } } } if let Some((rows, probs, _)) = self.xf.flags.clone() { egui::CollapsingHeader::new(format!("Variables and search ({} names, {} problems)", rows.len(), probs.len())).default_open(false).show(ui, |ui| { super::flags::ui(ui, &rows, &probs, &mut self.xf.flag_q, &mut self.xf.flag_hits, &proj); }); } } if let Some(f) = self.xf.flow_open.take() { if hs.ev_dirty { if let Some(old) = &hs.ev_sel { write_json(old, &hs.ev); } } hs.ev = std::fs::read_to_string(&f).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or(Value::Null); if hs.ev.get("pages").is_none() && hs.ev.get("commands").is_none() { hs.ev = json!({"pages": [{"trigger": "action", "conditions": null, "commands": []}]}); } hs.ev_sel = Some(f); hs.page = 0; hs.ev_dirty = false; } }
                     theme::row(ui, |ui| {

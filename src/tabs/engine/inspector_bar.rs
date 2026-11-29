@@ -2,85 +2,73 @@ use super::*;
 
 impl Engine {
     pub(super) fn inspector_bar(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
-        if self.scene.is_none() {
-            return;
-        }
+        if self.scene.is_none() { return; }
         let project: PathBuf = self.project().unwrap_or_default();
         let classes: Option<Vec<String>> = self.resclasses.get("Resource").cloned();
         let history: Vec<String> = self.xf.x.sel_hist.iter().rev().cloned().collect();
         let mut nodes: Vec<(String, String, usize)> = vec![];
         fn walk(node: &Value, depth: usize, out: &mut Vec<(String, String, usize)>) {
-            if let Some(path) = node["p"].as_str() {
-                out.push((path.to_string(), node["c"].as_str().unwrap_or("Node").to_string(), depth));
-            }
-            for child in node["k"].as_array().into_iter().flatten() {
-                walk(child, depth + 1, out);
-            }
+            if let Some(path) = node["p"].as_str() { out.push((path.to_string(), node["c"].as_str().unwrap_or("Node").to_string(), depth)); }
+            for child in node["k"].as_array().into_iter().flatten() { walk(child, depth + 1, out); }
         }
-        if let Some(scene) = &self.scene {
-            walk(&scene.tree, 0, &mut nodes);
-        }
+        if let Some(scene) = &self.scene { walk(&scene.tree, 0, &mut nodes); }
         let selected: String = self.sel.clone();
-        ui.horizontal_wrapped(|ui| {
-            let new_button = ui.button("New").on_hover_text("Make a new resource file");
-            if new_button.clicked() {
-                match &classes {
-                    Some(list) => acts.push(Act::Ops(scene_ops::Cmd::Ask(scene_ops::Ask::Pick { title: "New resource".into(), items: list.clone(), q: String::new(), kind: scene_ops::Pk::NewResFile }))),
-                    None => {
-                        acts.push(Act::Call("resclasses", json!(["Resource"]), Rk::ResClasses("Resource".into())));
-                        notify(Level::Info, "Reading the resource types: press New again");
-                    }
-                }
-            }
-            if ui.button("Open").on_hover_text("Edit a resource file in the inspector").clicked() {
-                acts.push(Act::Ops(scene_ops::Cmd::Ask(scene_ops::Ask::Pick { title: "Edit resource".into(), items: scene_ops::project_files(&project, &["tres", "res"]), q: String::new(), kind: scene_ops::Pk::EditRes })));
-            }
-            let editing_resource: bool = selected.starts_with("@res:");
-            if ui.button("Save").on_hover_text(if editing_resource { "Save this resource" } else { "Save the scene" }).clicked() {
-                let method: &'static str = if editing_resource { "res_save_edit" } else { "save" };
-                let after: Rk = if editing_resource { Rk::Toast } else { Rk::Saved(false) };
-                acts.push(Act::Call(method, json!([]), after));
-            }
-            ui.menu_button("History", |ui| {
-                if history.is_empty() {
-                    ui.label("Nothing selected yet");
-                }
-                let mut seen: HashSet<&str> = HashSet::new();
-                for path in &history {
-                    if seen.insert(path.as_str()) && ui.button(if path == "." { "The scene root" } else { path.as_str() }).clicked() {
-                        acts.push(Act::Select(path.clone()));
+        let root_name = self.scene.as_ref().and_then(|s| s.tree["n"].as_str()).filter(|n| !n.is_empty()).unwrap_or("root").to_string();
+        let name = if selected.is_empty() { "No node".to_string() } else if selected == "." { root_name } else { selected.rsplit('/').next().unwrap_or(".").to_string() };
+        let kind = if selected.is_empty() { String::new() } else if self.sub.is_empty() { super::kinds::label(&self.props_cls).to_string() } else { "resource".to_string() };
+        let attach_to = self.selected_part_attach();
+        let scene3: bool = self.scene.as_ref().is_some_and(|sc| sc.is3d);
+        ui.horizontal(|ui| {
+            let x = &mut self.xf.x;
+            let (can_back, can_forward): (bool, bool) = (x.sel_pos > 0, x.sel_pos + 1 < x.sel_hist.len());
+            if ui.add_enabled(can_back, egui::Button::new("‹").min_size(egui::vec2(24.0, 26.0))).on_hover_text("Back to the node you had selected before").clicked() { x.sel_pos -= 1; x.sel_nav = true; acts.push(Act::Select(x.sel_hist[x.sel_pos].clone())); }
+            if ui.add_enabled(can_forward, egui::Button::new("›").min_size(egui::vec2(24.0, 26.0))).on_hover_text("Forward again").clicked() { x.sel_pos += 1; x.sel_nav = true; acts.push(Act::Select(x.sel_hist[x.sel_pos].clone())); }
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let mut want_all = false;
+                ui.menu_button("⋯", |ui| {
+                    ui.menu_button("+ Add", |ui| {
+                        if ui.button("Script...").on_hover_text("Write a script and attach it to this node").clicked() { acts.push(Act::NewScript(Some(attach_to.clone()))); ui.close(); }
+                        ui.menu_button("Child node", |ui| { want_all = super::add_part::menu(ui, &attach_to.0, scene3, acts); });
+                    });
+                    ui.separator();
+                    if ui.button("New resource…").on_hover_text("Make a new resource file").clicked() {
+                        match &classes {
+                            Some(list) => acts.push(Act::Ops(scene_ops::Cmd::Ask(scene_ops::Ask::Pick { title: "New resource".into(), items: list.clone(), q: String::new(), kind: scene_ops::Pk::NewResFile }))),
+                            None => { acts.push(Act::Call("resclasses", json!(["Resource"]), Rk::ResClasses("Resource".into()))); notify(Level::Info, "Reading the resource types: choose New resource again"); }
+                        }
                         ui.close();
                     }
-                }
-            });
-            ui.menu_button("Node ▾", |ui| {
-                egui::ScrollArea::vertical().max_height(320.0).show(ui, |ui| {
-                    for (path, class, depth) in &nodes {
-                        ui.horizontal(|ui| {
-                            ui.add_space(*depth as f32 * 10.0);
-                            let (spot, _) = ui.allocate_exact_size(egui::vec2(16.0, 16.0), egui::Sense::hover());
-                            kind_glyphs::paint(ui.painter(), spot.center(), kinds::glyph_of(class), kinds::family_color(kinds::family(class)));
-                            let name: &str = if path == "." { "Scene root" } else { path.rsplit('/').next().unwrap_or(path) };
-                            if ui.selectable_label(*path == selected, name).clicked() {
-                                acts.push(Act::Select(path.clone()));
-                                ui.close();
+                    if ui.button("Open resource…").on_hover_text("Edit a resource file in the inspector").clicked() { acts.push(Act::Ops(scene_ops::Cmd::Ask(scene_ops::Ask::Pick { title: "Edit resource".into(), items: scene_ops::project_files(&project, &["tres", "res"]), q: String::new(), kind: scene_ops::Pk::EditRes }))); ui.close(); }
+                    let editing_resource: bool = selected.starts_with("@res:");
+                    if ui.button("Save").on_hover_text(if editing_resource { "Save this resource" } else { "Save the scene" }).clicked() {
+                        acts.push(Act::Call(if editing_resource { "res_save_edit" } else { "save" }, json!([]), if editing_resource { Rk::Toast } else { Rk::Saved(false) })); ui.close();
+                    }
+                    ui.menu_button("History", |ui| {
+                        if history.is_empty() { ui.label("Nothing selected yet"); }
+                        let mut seen: HashSet<&str> = HashSet::new();
+                        for path in &history { if seen.insert(path.as_str()) && ui.button(if path == "." { "The scene root" } else { path.as_str() }).clicked() { acts.push(Act::Select(path.clone())); ui.close(); } }
+                    });
+                }).response.on_hover_text("Add, resources, save and history");
+                if want_all { acts.push(Act::Dlg(Dlg::AddNode { parent: attach_to.0.clone(), q: String::new(), name: String::new() })); }
+                let title = if kind.is_empty() { name.clone() } else { format!("{name}  ·  {kind}") };
+                ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                    ui.set_max_width(ui.available_width());
+                    ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Truncate);
+                    ui.menu_button(egui::RichText::new(title).color(theme::BONE), |ui| {
+                        egui::ScrollArea::vertical().max_height(320.0).show(ui, |ui| {
+                            for (path, class, depth) in &nodes {
+                                ui.horizontal(|ui| {
+                                    ui.add_space(*depth as f32 * 10.0);
+                                    let (spot, _) = ui.allocate_exact_size(egui::vec2(16.0, 16.0), egui::Sense::hover());
+                                    kind_glyphs::paint(ui.painter(), spot.center(), kinds::glyph_of(class), kinds::family_color(kinds::family(class)));
+                                    let shown: &str = if path == "." { "Scene root" } else { path.rsplit('/').next().unwrap_or(path) };
+                                    if ui.selectable_label(*path == selected, shown).clicked() { acts.push(Act::Select(path.clone())); ui.close(); }
+                                });
                             }
                         });
-                    }
+                    }).response.on_hover_text("Jump to a node in this scene");
                 });
-            })
-            .response
-            .on_hover_text("Jump to a node in this scene");
-            ui.menu_button("⋯", |ui| {
-                for (label, open) in [("Open all sections", true), ("Close all sections", false)] {
-                    if ui.button(label).clicked() {
-                        ui.data_mut(|data| data.insert_temp(egui::Id::new("props_fold_all"), open));
-                        ui.close();
-                    }
-                }
-            })
-            .response
-            .on_hover_text("Property list options");
+            });
         });
     }
 }

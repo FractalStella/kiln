@@ -18,6 +18,7 @@ impl Kind {
 }
 static KEYS: Mutex<Vec<ObjId>> = Mutex::new(Vec::new());
 pub fn scene_handle() -> Arc<RwLock<BuildScene>> { SCENE.get_or_init(|| Arc::new(RwLock::new(BuildScene::default()))).clone() }
+pub fn forget_scenes() { for handle in [scene_handle(), level_handle()] { *handle.write().unwrap_or_else(|e| e.into_inner()) = BuildScene::default(); } take_key_requests(); }
 pub fn take_key_requests() -> Vec<ObjId> { std::mem::take(&mut *KEYS.lock().unwrap_or_else(|e| e.into_inner())) }
 
 enum DragKind {

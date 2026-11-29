@@ -128,7 +128,7 @@ impl Default for PicState { fn default() -> Self { PicState { folder: "cg".into(
 
 pub(super) fn ui(ui: &mut egui::Ui, st: &mut PicState, proj: &Path) {
     use crate::forge_ui::{self as f, Tone};
-    f::callout(ui, Tone::Teal, "Batch tools for games with hundreds of pictures. Your original pictures are never changed: each tool writes new files or edits import settings.");
+    f::callout(ui, Tone::Teal, "Your original pictures are never changed.");
     f::slab(ui, "Folder to work on", "Tools 1, 3 and 4 below work on this folder", "layers", |ui| {
         f::field(ui, "Folder", "A folder inside your project, for example cg or art/sprites. No res:// needed.", |ui| { ui.add(egui::TextEdit::singleline(&mut st.folder).desired_width(220.0).hint_text("for example cg")); });
         let exists = proj.join(st.folder.trim()).is_dir();
@@ -150,7 +150,7 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut PicState, proj: &Path) {
         });
     });
     f::slab(ui, "2. Thumbnails for the gallery", "Gives every gallery picture that has no thumbnail a small one", "grid", |ui| {
-        ui.add(egui::Label::new(RichText::new("Looks at your gallery moments (Moments tab), makes a 320 by 200 picture for each one without a thumbnail and sets it on the moment. Does not use the folder above.").size(11.5).color(theme::BONE2)).wrap());
+        ui.add(egui::Label::new(RichText::new("Makes a 320×200 thumbnail for each moment without one. Ignores the folder above.").size(11.5).color(theme::BONE2)).wrap());
         if theme::primary_button(ui, "", "Make thumbnails", "Writes kiln/thumbs/<id>.png and sets it on each moment").clicked() { let (n, notes) = thumbnails(proj, 320, 200, false); st.msg = format!("{n} thumbnail(s) made{}", notes.first().map(|x| format!(" ({x})")).unwrap_or_default()); }
     });
     f::slab(ui, "3. Pack into one atlas", "Joins the folder's small pictures into a few big sheets so the game draws them faster", "box", |ui| {

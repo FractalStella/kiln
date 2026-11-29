@@ -76,7 +76,7 @@ impl Guide {
                     Some(path) => {
                         if ui.button("◀ Something else").clicked() { self.chosen = None; }
                         ui.label(RichText::new(path.title).size(16.0).strong().color(theme::BONE));
-                        ui.label(RichText::new("Go in this order. You can skip a step or come back to it.").small().color(theme::BONE3));
+                        ui.label(RichText::new("You can skip steps.").small().color(theme::BONE3));
                         for (k, step) in path.steps.iter().enumerate() {
                             let Some(module) = suite::module(step.module) else { continue };
                             theme::card().show(ui, |ui| {

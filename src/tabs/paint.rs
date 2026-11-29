@@ -301,7 +301,7 @@ impl Paint {
             let resp = resp.on_hover_text("Colours: primary (left mouse) and secondary (right mouse). Click to pick colours");
             egui::Popup::menu(&resp).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).align(egui::RectAlign::RIGHT_START).show(|ui| self.colour_popover(ui));
             if ui.add(egui::Button::new(egui::RichText::new("Swap").small().color(crate::theme::BONE2)).frame(false)).on_hover_text("Swap primary and secondary (X)").clicked() { self.swap_colors(); }
-            ui.add_space(6.0); if ui.selectable_label(self.layers_open, egui::RichText::new("Layers").size(10.5)).on_hover_text("Show or hide the layers panel").clicked() { self.layers_open = !self.layers_open; }
+            ui.add_space(6.0); let (spot, toggle) = ui.allocate_exact_size(egui::vec2(28.0, 28.0), egui::Sense::click()); let lit = self.layers_open; toggle.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, true, lit, "Layers")); if lit || toggle.hovered() { ui.painter().rect_filled(spot, 5.0, if lit { crate::theme::CARD_SEL } else { crate::theme::INK3 }); } crate::forge_ui::icon(ui.painter(), "layers2", spot.center(), if lit { crate::theme::EMBER_HI } else { crate::theme::BONE2 }); if toggle.on_hover_text("Show or hide the layers panel").clicked() { self.layers_open = !self.layers_open; }
         });
     }
     fn colour_popover(&mut self, ui: &mut egui::Ui) {
@@ -605,7 +605,7 @@ impl Paint {
         let rect = ui.available_rect_before_wrap(); self.canvas_rect = rect; crate::wallpaper::exclude(rect);
         let resp = ui.allocate_rect(rect, Sense::click_and_drag());
         let painter = ui.painter_at(rect); painter.rect_filled(rect, 0.0, Color32::from_rgb(13, 11, 10));
-        let Some(d) = doc.as_mut() else { return crate::theme::empty_state(ui, rect, "Start a texture", "A blank texture to paint, or a picture to touch up. Your textures live in the picker at the top left.", &["New texture…", "Import image…"]) };
+        let Some(d) = doc.as_mut() else { return crate::theme::empty_state(ui, rect, "Start a texture", "", &["New texture…", "Import image…"]) };
         if self.fit_pending { self.fit(d); self.fit_pending = false; }
         let ctx = ui.ctx().clone(); let own = |p: Pos2| ctx.layer_id_at(p).is_none_or(|l| l == ui.layer_id());
         if resp.hovered() {
@@ -680,7 +680,7 @@ impl Paint {
         let win = |t: &str| egui::Window::new(t.to_string()).collapsible(false).resizable(false).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]);
         let size_ui = |ui: &mut egui::Ui, w: &mut i32, h: &mut i32| {
             ui.horizontal(|ui| { ui.label("Width"); ui.add(crate::theme::drag_value(w).range(8..=4096)); ui.label("Height"); ui.add(crate::theme::drag_value(h).range(8..=4096)); });
-            ui.horizontal(|ui| { for n in [16, 32, 64, 128, 256, 512, 1024, 2048, 4096] { if ui.small_button(format!("{n}")).clicked() { *w = n; *h = n; } } });
+            ui.horizontal(|ui| { for n in [16, 32, 64, 128, 256, 512, 1024, 2048, 4096] { if crate::theme::small(ui, format!("{n}")).clicked() { *w = n; *h = n; } } });
         };
         match dlg {
             Dialog::New { mut name, mut w, mut h, mut fill } => {

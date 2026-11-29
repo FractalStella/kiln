@@ -111,7 +111,7 @@ impl Rig2d {
         let t = Target::Node(id); let zoom = 1.0 / self.cur_val(t, Chan::Sx).abs().max(1e-4); let mut z = zoom; let (mut ch, mut done) = (false, false);
         ui.horizontal(|ui| { ui.add_sized([78.0, 18.0], egui::Label::new(egui::RichText::new("Zoom").small())).on_hover_text("1 = the frame shows Output-size world pixels, 2 = half the area. Zoom is the camera node's scale inverted: it keys as the ScaleX / ScaleY rows.");
             let r = ui.add(crate::theme::drag_value(&mut z).speed(0.01).range(0.05..=20.0).max_decimals(3).prefix("x ")); ch = r.changed(); done = r.drag_stopped() || r.lost_focus();
-            if self.mode == Mode::Animate && ui.small_button("Key").on_hover_text("Record position, rotation and zoom at the playhead").clicked() { ch = true; done = true; z = zoom; self.key_selected(); } });
+            if self.mode == Mode::Animate && crate::theme::small(ui, "Key").on_hover_text("Record position, rotation and zoom at the playhead").clicked() { ch = true; done = true; z = zoom; self.key_selected(); } });
         if ch && (z - zoom).abs() > 1e-6 { let s = 1.0 / z.max(1e-4); if self.set_chan(t, Chan::Sx, s) { self.set_chan(t, Chan::Sy, s); } } if done { self.commit(); }
         ui.separator(); ui.label(egui::RichText::new("Shake / handheld").strong().small());
         let (mut sh, mut sr, mut sf, mut ss) = (cam.shake, cam.shake_rot, cam.shake_freq, cam.shake_seed); let mut ch = false; let mut done = false;
@@ -132,14 +132,14 @@ impl Rig2d {
         if let Some(p) = pick { self.cam_edit(id, |c| c.follow.target = p); self.commit(); }
         if cam.follow.target.is_some() { let mut dmp = cam.follow.damping; let r = ui.add(crate::theme::slider(&mut dmp, 0.0..=2.0).text("damping s")).on_hover_text("0 = locked to the target, higher = the camera lags behind and eases into position");
             if r.changed() { self.cam_edit(id, |c| c.follow.damping = dmp); } if r.drag_stopped() || r.lost_focus() { self.commit(); } }
-        crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "To ride a bone, use Rig > Pinned to bone below; to move with a group, drag the camera into it in the layer list.");
+        crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Pin it to a bone below, or drag it into a group.");
     }
 
     pub(super) fn camera_panel(&mut self, ui: &mut egui::Ui) {
         if self.doc.is_none() { ui.weak("Open a file first."); return; }
         ui.set_min_width(300.0);
         ui.label(egui::RichText::new("Camera").size(10.0).extra_letter_spacing(1.4).color(theme::BONE3));
-        crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "A camera frames the shot: exports and Camera view render through it (output size, pan / zoom / rotate over time).");
+        crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Exports and Camera view use this framing.");
         ui.horizontal_wrapped(|ui| { for (n, w, h) in ASPECTS { if ui.button(format!("+ {}", n.split_whitespace().next().unwrap_or(n))).on_hover_text(format!("Add a camera, {w}x{h} px")).clicked() { self.add_camera(w, h); } } });
         let cams = self.live_cameras();
         if cams.is_empty() { crate::forge_ui::empty(ui, "plus", "No camera yet", "add one above. Without a camera, exports use the auto bounds of the animation."); return; }
@@ -147,7 +147,7 @@ impl Rig2d {
         ui.separator(); ui.label("Active camera").on_hover_text("Used by Camera view and by every export");
         for id in &cams { let (name, res) = { let d = self.doc.as_ref().unwrap(); (d.nodes[*id].name.clone(), d.ext.scene.cameras.get(id).map_or((0, 0), |c| (c.w, c.h))) };
             ui.horizontal(|ui| { if ui.radio(act == Some(*id), format!("{name}  {}x{}", res.0, res.1)).clicked() { if let Some(d) = self.doc.as_mut() { d.ext.scene.active_cam = Some(*id); } bump_rev(); self.dirty = true; self.commit(); }
-                if ui.small_button("Select").clicked() { self.sel_only(Sel::Node(*id)); } }); }
+                if crate::theme::small(ui, "Select").clicked() { self.sel_only(Sel::Node(*id)); } }); }
         ui.separator();
         let mut view = self.sc.cam_view; if crate::forge_ui::toggle(ui, &mut view, "Camera view", "Show the viewport exactly as the active camera sees it (Esc leaves)") { self.sc.cam_view = view; self.dirty = true; }
         let mut ex = self.doc.as_ref().is_some_and(|d| d.ext.scene.cam_export);

@@ -61,7 +61,7 @@ impl Proofing {
             }
         }
         if self.loading.is_some() { ui.label(RichText::new("Loading the dictionary…").color(theme::BONE3)); }
-        else if self.dictionary.is_empty() { ui.add(egui::Label::new(RichText::new("Grammar is checked now. For spelling too, add a dictionary, or install one on this computer (on CachyOS: hunspell-en_us or hunspell-en_gb)").small().color(theme::BONE2)).wrap()); }
+        else if self.dictionary.is_empty() { ui.add(egui::Label::new(RichText::new("For spelling, add a dictionary or install hunspell-en_us.").small().color(theme::BONE2)).wrap()); }
         else { ui.label(RichText::new(format!("Spelling and grammar · {} words", self.dictionary.len())).small().color(theme::BONE3)); }
         if !self.problem.is_empty() { ui.colored_label(theme::DANGER, &self.problem); }
         ui.separator();

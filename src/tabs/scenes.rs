@@ -120,14 +120,16 @@ impl Scenes {
         theme::section(ui, "Scenes");
         let mut mv = None; let mut go = None;
         for (i, s) in self.g.scenes.iter().enumerate() { ui.horizontal(|ui| {
-            if ui.selectable_label(self.scene_i() == Some(i), format!("{}  ·  {} steps", s.name, s.steps.len())).clicked() { go = Some(i); }
-            if crate::theme::icon_btn(ui, "up", "").on_hover_text("Earlier in the menu").clicked() && i > 0 { mv = Some((i, i - 1)); } if crate::theme::icon_btn(ui, "down", "Move down").clicked() && i + 1 < self.g.scenes.len() { mv = Some((i, i + 1)); } }); }
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if crate::theme::icon_btn(ui, "down", "Move down").clicked() && i + 1 < self.g.scenes.len() { mv = Some((i, i + 1)); } if crate::theme::icon_btn(ui, "up", "").on_hover_text("Earlier in the menu").clicked() && i > 0 { mv = Some((i, i - 1)); }
+                ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| { if ui.add(egui::Button::selectable(self.scene_i() == Some(i), format!("{}  ·  {} steps", s.name, s.steps.len())).truncate()).clicked() { go = Some(i); } });
+            }); }); }
         if let Some(i) = go { self.sel = Sel::Scene(i); } if let Some((a, b)) = mv { self.g.scenes.swap(a, b); self.sel = Sel::Scene(b); }
         if ui.button("+ Scene").on_hover_text("A new scene with the first Rig asset and one step per clip").clicked() { self.add_scene(); }
         theme::section(ui, "Rig assets");
-        let list = rigasset::list(); if list.is_empty() { ui.label(egui::RichText::new("None yet. In Rig: Export > Kiln asset saves a character with all its clips.").small().color(theme::BONE3)); }
+        let list = rigasset::list(); if list.is_empty() { ui.label(egui::RichText::new("None yet").small().color(theme::BONE3)); }
         for a in list { ui.label(egui::RichText::new(format!("{}  ·  {} clips", a.name, a.clips.len())).small().color(theme::BONE2)); }
-        if ui.small_button("Reload assets").on_hover_text("After saving a Rig asset again").clicked() { self.sheets.clear(); }
+        if crate::theme::small(ui, "Reload assets").on_hover_text("After saving a Rig asset again").clicked() { self.sheets.clear(); }
     }
     fn inspector(&mut self, ui: &mut egui::Ui) {
         match self.sel {
@@ -176,7 +178,7 @@ impl Scenes {
         ui.separator(); ui.label(egui::RichText::new(format!("Step {}", k + 1)).font(egui::FontId::new(16.0, theme::semibold())).color(theme::BONE));
         egui::Grid::new("sc_step").num_columns(2).spacing([8.0, 5.0]).show(ui, |ui| {
             ui.label("Clip"); egui::ComboBox::from_id_salt("sc_clip").width(160.0).selected_text(if st.clip.is_empty() { "(keep the last one)" } else { &st.clip }).show_ui(ui, |ui| { ui.selectable_value(&mut st.clip, String::new(), "(keep the last one)"); for (c, l) in &clips { if ui.selectable_label(st.clip == *c, c).clicked() { st.clip = c.clone(); st.looping = *l; } } }); ui.end_row();
-            ui.label("Play"); ui.horizontal(|ui| { crate::forge_ui::toggle(ui, &mut st.looping, "Loop", ""); ui.add_enabled(!st.looping, egui::Checkbox::new(&mut st.auto, "Go on when it ends")).on_hover_text("Moves to the next step by itself once the clip has played"); }); ui.end_row();
+            ui.label("Play"); ui.vertical(|ui| { crate::forge_ui::toggle(ui, &mut st.looping, "Loop", ""); ui.add_enabled(!st.looping, egui::Checkbox::new(&mut st.auto, "Go on when it ends")).on_hover_text("Moves to the next step by itself once the clip has played"); }); ui.end_row();
             ui.label("Speaker"); ui.text_edit_singleline(&mut st.speaker); ui.end_row();
             ui.label("Line"); ui.add(egui::TextEdit::multiline(&mut st.text).desired_rows(3).hint_text("Dialogue shown in the box (empty = no box)")); ui.end_row();
         });
@@ -196,7 +198,7 @@ impl Scenes {
         if let Some(n) = pick_snd { self.pick("sc_pick", "sound", Sel::Step(i, k), n); } else if add { let n = st.sounds.len(); self.pick("sc_pick", "sound", Sel::Step(i, k), n); }
     }
     fn steps_strip(&mut self, ui: &mut egui::Ui, now: f64) {
-        let Some(i) = self.scene_i() else { crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "The menu lists your scenes. Pick or add a scene on the left to lay out its steps."); return };
+        let Some(i) = self.scene_i() else { return };
         let mut act: Option<(u8, usize)> = None; let cur = self.step_i(); let on_step = matches!(self.sel, Sel::Step(..));
         egui::ScrollArea::horizontal().auto_shrink([false, true]).show(ui, |ui| { ui.horizontal(|ui| {
             for (k, st) in self.g.scenes[i].steps.iter().enumerate() {
@@ -221,7 +223,7 @@ impl Scenes {
     fn stage(&mut self, ui: &mut egui::Ui, now: f64) {
         let (resp, painter) = ui.allocate_painter(ui.available_size(), Sense::click_and_drag()); crate::wallpaper::exclude(resp.rect); let area = resp.rect; painter.rect_filled(area, 0.0, theme::INK0);
         if self.g.scenes.is_empty() && self.sel == Sel::Menu {
-            if let Some(b) = theme::empty_state(ui, area, "Assemble a scene viewer", "Save a character from Rig (Export > Kiln asset), then add a scene: each step plays one of its clips, with optional dialogue and sounds. Next / Back step through, the menu lists the scenes.", &["Add a scene"]) { if b == 0 { self.add_scene(); } }
+            if let Some(b) = theme::empty_state(ui, area, "Assemble a scene viewer", "First save a character from Rig with Export > Kiln asset.", &["Add a scene"]) { if b == 0 { self.add_scene(); } }
             return; }
         let (w, h) = (self.g.w as f32, self.g.h as f32); let z = ((area.width() - 24.0) / w).min((area.height() - 24.0) / h).max(0.02);
         let scr = Rect::from_center_size(area.center(), vec2(w, h) * z); let p = painter.with_clip_rect(scr); let fnt = |s: f32| egui::FontId::proportional((s * z).max(5.0)); let accent = c3(self.g.accent); let txt = c3(self.g.text_col);

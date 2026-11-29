@@ -333,7 +333,7 @@ impl DialogueTab {
             for g in &self.d.graphs { let r = ui.add(egui::Button::selectable(g.id == self.gid, &g.name).right_text("").min_size(vec2(ui.available_width(), 24.0))).on_hover_text("Right-click to rename or delete");
                 if r.clicked() { pick = Some(g.id.clone()); } if r.double_clicked() { rename = Some(g.id.clone()); }
                 r.context_menu(|ui| { if ui.button("Rename…").clicked() { rename = Some(g.id.clone()); ui.close(); } if ui.button(RichText::new("Delete conversation").color(RED)).clicked() { delete = Some(g.id.clone()); ui.close(); } }); }
-            if self.d.graphs.is_empty() { crate::forge_ui::empty(ui, "dialogue", "No conversations yet", "Press + above to start one."); if crate::theme::primary_button(ui, "", "Add the sample story", "A small finished story to look at").clicked() { self.load_sample(cx); } }
+            if self.d.graphs.is_empty() { crate::forge_ui::empty(ui, "dialogue", "No conversations yet", ""); if crate::theme::primary_button(ui, "", "Add the sample story", "A small finished story to look at").clicked() { self.load_sample(cx); } }
             if let Some(id) = pick.or(rename.clone()).or(delete.clone()) { if id != self.gid { self.gid = id; self.sel.clear(); self.cv.fit_next = true; self.runner = None; self.stage = Stage::default(); } }
             if rename.is_some() { if let Some(gi) = self.gi() { self.prompt = Some(Prompt { kind: PromptKind::RenameGraph, title: "Rename conversation", text: self.d.graphs[gi].name.clone() }); } }
             if delete.is_some() { if let Some(gi) = self.gi() { self.d.graphs.remove(gi); self.fix_refs(); self.mark_struct(); self.commit_now(); } }
@@ -343,32 +343,32 @@ impl DialogueTab {
             for c in &self.d.characters { let on = c.id == self.charid && self.side == 1; let n = c.portraits.iter().filter(|p| p.tex.is_some()).count(); let r = ui.add(egui::Button::selectable(on, RichText::new(format!("    {}", c.name))).shortcut_text(if n > 0 { n.to_string() } else { String::new() }).min_size(vec2(ui.available_width(), 24.0))).on_hover_text("Name, colour, expressions and portraits (in the inspector)");
                 ui.painter().circle_filled(pos2(r.rect.min.x + 12.0, r.rect.center().y), 5.0, canvas::hex_color(&c.color).unwrap_or(BONE));
                 if r.clicked() { pick = Some(c.id.clone()); } }
-            if self.d.characters.is_empty() { crate::forge_ui::empty(ui, "select", "No characters yet", "Press + above to add one."); }
+            if self.d.characters.is_empty() { crate::forge_ui::empty(ui, "select", "No characters yet", ""); }
             if let Some(p) = pick { self.charid = p; self.side = 1; self.hide_right = false; }
             ui.add_space(6.0); ui.separator();
             egui::CollapsingHeader::new("Variables").default_open(true).show(ui, |ui| {
                 let mut del = None; let mut ch = false;
                 for (i, v) in self.d.variables.iter_mut().enumerate() { crate::forge_ui::group(ui, |ui| {
                     ui.horizontal(|ui| {
-                        let r = ui.add(egui::TextEdit::singleline(&mut v.name).desired_width((ui.available_width() - 30.0).max(40.0)).hint_text("name")); if r.changed() { v.name = v.name.chars().map(|c| if c.is_alphanumeric() || c == '_' { c } else { '_' }).collect(); ch = true; }
+                        let r = ui.add(egui::TextEdit::singleline(&mut v.name).desired_width((ui.available_width() - 42.0).max(40.0)).hint_text("name")); if r.changed() { v.name = v.name.chars().map(|c| if c.is_alphanumeric() || c == '_' { c } else { '_' }).collect(); ch = true; }
                         if crate::theme::icon_btn(ui, "close", "Remove this variable").clicked() { del = Some(i); }
                     });
                     ui.horizontal(|ui| {
                         egui::ComboBox::from_id_salt(("vty", i)).width(70.0).selected_text(&v.ty).show_ui(ui, |ui| { for t in ["int", "float", "bool", "string"] { if ui.selectable_value(&mut v.ty, t.to_string(), t).changed() { ch = true; } } });
                         ui.label(RichText::new("starts at").size(11.5).color(DIM));
-                        ch |= ui.add(egui::TextEdit::singleline(&mut v.default).desired_width((ui.available_width() - 8.0).max(40.0)).hint_text("default")).changed();
+                        ch |= ui.add(egui::TextEdit::singleline(&mut v.default).desired_width((ui.available_width() - 18.0).max(36.0)).hint_text("default")).changed();
                     });
                 }); }
                 if let Some(i) = del { self.d.variables.remove(i); ch = true; }
                 if crate::theme::quiet_button(ui, "+ Variable", "Add a variable").clicked() { let n = self.d.variables.len() + 1; self.d.variables.push(Var { name: format!("var{n}"), ..Default::default() }); ch = true; }
-                crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Use in text as {name}; in conditions as gold >= 5 and not has_pass.");
+                if !self.d.variables.is_empty() { ui.add(egui::Label::new(RichText::new("In text: {name}. In conditions: gold >= 5").size(11.0).color(DIM)).wrap()); }
                 if ch { self.dirty = true; }
             });
             egui::CollapsingHeader::new("Custom functions").default_open(false).show(ui, |ui| {
                 let mut del = None; let mut ch = false;
                 for (i, f) in self.d.functions.iter_mut().enumerate() { crate::forge_ui::group(ui, |ui| {
                     ui.horizontal(|ui| {
-                        let r = ui.add(egui::TextEdit::singleline(&mut f.name).desired_width((ui.available_width() - 30.0).max(40.0)).hint_text("function_name")); if r.changed() { f.name = f.name.chars().map(|c| if c.is_alphanumeric() || c == '_' { c } else { '_' }).collect(); ch = true; }
+                        let r = ui.add(egui::TextEdit::singleline(&mut f.name).desired_width((ui.available_width() - 42.0).max(40.0)).hint_text("function_name")); if r.changed() { f.name = f.name.chars().map(|c| if c.is_alphanumeric() || c == '_' { c } else { '_' }).collect(); ch = true; }
                         if crate::theme::icon_btn(ui, "close", "Remove this function").clicked() { del = Some(i); }
                     });
                     let mut a = f.args.join(", "); if ui.add(egui::TextEdit::singleline(&mut a).desired_width(f32::INFINITY).hint_text("arguments, separated by commas")).changed() { f.args = a.split(',').map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect(); ch = true; }
@@ -440,7 +440,7 @@ impl DialogueTab {
     }
 
     fn inspector(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
-        let Some(gi) = self.gi() else { ui.label(RichText::new("Create a conversation to start.").color(DIM)); return };
+        let Some(gi) = self.gi() else { return };
         let picked = self.picked_ids();
         if picked.len() > 1 {
             ui.label(RichText::new(format!("{} nodes picked", picked.len())).strong());
@@ -490,12 +490,12 @@ impl DialogueTab {
                     ch |= ui.checkbox(&mut o.once, "Hide once picked").on_hover_text("Like ink's * choice: gone for the rest of the play-through. Unticked is ink's + choice").changed();
                 }); }
                 if let Some(i) = del { n.options.remove(i); structural = true; }
-                if ui.small_button("+ Option").clicked() { n.options.push(Opt { text: "New option".into(), ..Default::default() }); structural = true; }
+                if crate::theme::small(ui, "+ Option").clicked() { n.options.push(Opt { text: "New option".into(), ..Default::default() }); structural = true; }
             }
             Ty::Condition => { ui.label("if"); ch |= Self::expr_field(ui, &mut n.expr, &tv, "expression"); crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Godot Expression syntax: == != < > <= >= and or not + - * /. Variables by name."); }
             Ty::Set => {
                 ui.horizontal_wrapped(|ui| { ui.label("variable"); ch |= ui.add(egui::TextEdit::singleline(&mut n.variable).desired_width(f32::INFINITY).hint_text("variable")).changed(); });
-                if !names.is_empty() { ui.horizontal_wrapped(|ui| { for v in &names { if ui.small_button(v).clicked() { n.variable = v.clone(); ch = true; } } }); }
+                if !names.is_empty() { ui.horizontal_wrapped(|ui| { for v in &names { if crate::theme::small(ui, v).clicked() { n.variable = v.clone(); ch = true; } } }); }
                 ui.horizontal_wrapped(|ui| { ui.label("operator"); egui::ComboBox::from_id_salt("insp_op").selected_text(&n.op).show_ui(ui, |ui| { for o in ["=", "+=", "-="] { if ui.selectable_value(&mut n.op, o.to_string(), o).changed() { ch = true; } } }); });
                 ui.label("value"); ch |= Self::expr_field(ui, &mut n.value, &tv, "expression");
                 if !n.variable.is_empty() && !names.contains(&n.variable) { ui.label(RichText::new("! not declared in Variables (it will still be created at runtime).").small().color(RED)); }
@@ -521,7 +521,7 @@ impl DialogueTab {
                 let mut del = None;
                 for (i, o) in n.outs.iter_mut().enumerate() { ui.horizontal_wrapped(|ui| { ui.label(format!("branch {}", i + 1)); ch |= ui.add(crate::theme::drag_value(&mut o.weight).speed(0.1).range(0.0..=1000.0).prefix("w ")).changed(); if crate::theme::icon_btn(ui, "close", "Remove").clicked() { del = Some(i); } }); }
                 if let Some(i) = del { n.outs.remove(i); structural = true; }
-                if ui.small_button("+ Branch").clicked() { n.outs.push(Out::default()); structural = true; }
+                if crate::theme::small(ui, "+ Branch").clicked() { n.outs.push(Out::default()); structural = true; }
             }
             Ty::Wait => { ui.horizontal_wrapped(|ui| { ui.label("seconds"); ch |= ui.add(crate::theme::drag_value(&mut n.seconds).speed(0.05).range(0.0..=3600.0)).changed(); }); }
             Ty::Comment => { ch |= ui.add(egui::TextEdit::multiline(&mut n.text).desired_rows(4).desired_width(f32::INFINITY)).changed(); }

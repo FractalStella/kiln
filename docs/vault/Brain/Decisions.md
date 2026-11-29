@@ -15,3 +15,6 @@
 - 2026-11-28 (later the same day): C# returns as an optional extra download for Forge, replacing the earlier "no C#". No web export for C# games for now. Windows and Linux both supported. Games target net10.0 because .NET 8 is out of support; the engine's own libraries stay net8.0 with roll-forward.
 - 2026-11-28: Kiln projects are the only project list. Forge opens the active project's game and has no project manager of its own.
 - 2026-11-29: in a project, files save inside it by default. Module files go in the project folder; exports in assets/<module> (inside the game if the project has exactly one). Nothing is replaced without asking.
+- 2026-11-29: project folders are by file kind, never by the program that made the file. The editor files go to source/, writing and planning to docs/. This replaces assets/<module>.
+- 2026-11-29 (owner, approved mockups): inspector pages use engine class names as titles; bottom dock has six tabs (Files, Animate, Tiles, Audio, Output, Changes). No explanatory subtitle under headings.
+- 2026-11-29 (owner): on-screen writing is minimal. Delete lines that restate a heading or sell a feature; keep needed instructions as one short sentence.

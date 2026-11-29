@@ -244,7 +244,7 @@ impl Engine {
         }
         if class == "AnimationTree" {
             card(ui, "States", Glyph::Animator, |ui| {
-                crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Open the States tab at the bottom to edit the state machine.");
+                if theme::quiet_button(ui, "Edit states", "Open the state map below").clicked() { ui.data_mut(|d| d.insert_temp(egui::Id::new("open_states"), true)); }
             });
         }
     }

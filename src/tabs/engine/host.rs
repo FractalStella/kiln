@@ -75,6 +75,14 @@ fn parse_peaks(text: &str) -> Vec<(String, f32, f32)> {
         .collect()
 }
 
+static STAMPS: std::sync::LazyLock<Mutex<(std::time::Instant, std::collections::HashMap<String, f32>)>> = std::sync::LazyLock::new(|| Mutex::new((std::time::Instant::now(), std::collections::HashMap::new())));
+
+pub fn stamp_restart() { if let Ok(mut stamps) = STAMPS.lock() { stamps.0 = std::time::Instant::now(); stamps.1.clear(); } }
+
+pub fn stamp(line: &str) { if let Ok(mut stamps) = STAMPS.lock() { if stamps.1.len() > 2000 { stamps.1.clear(); } let at = stamps.0.elapsed().as_secs_f32(); stamps.1.insert(line.to_string(), at); } }
+
+pub fn stamp_of(line: &str) -> Option<f32> { STAMPS.lock().ok().and_then(|stamps| stamps.1.get(line).copied()) }
+
 impl Host {
     pub fn start(bin: &Path, project: &Path, script: &Path, ctx: Option<eframe::egui::Context>, debug_port: Option<u16>) -> Result<Host, String> { Self::start_any(bin, project, Some(script), None, ctx, debug_port, None) }
     pub fn start_game(bin: &Path, project: &Path, scene: &str, size: (u32, u32), ctx: Option<eframe::egui::Context>, debug_port: Option<u16>, log: Arc<Mutex<Vec<String>>>) -> Result<Host, String> { Self::start_any(bin, project, None, Some((scene, size)), ctx, debug_port, Some(log)) }
@@ -85,6 +93,7 @@ impl Host {
         if let Some(method) = renderer_for(project) { cmd.args(["--rendering-method", method]); } let mut child = cmd.args(["--display-driver", "kiln", "--rendering-driver", "vulkan"]); if game.is_none() { child = child.args(["--max-fps", &display_hz().to_string()]); } let mut child = child.arg("--kiln-shm").arg(&shm); if let Some((scene, _)) = game { child = child.arg(scene); let own: String = super::run_debug::opts().args; if !own.trim().is_empty() { child = child.arg("--").args(own.split_whitespace()); } } let mut child = child
             .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(|e| format!("Could not start the engine: {e}"))?;
         let stdin = child.stdin.take().ok_or("no stdin")?; let out = child.stdout.take().ok_or("no stdout")?; let err = child.stderr.take().ok_or("no stderr")?;
+        if shared_log.is_none() { stamp_restart(); }
         let waiting: Arc<Mutex<VecDeque<mpsc::Sender<String>>>> = Arc::default(); let ready = Arc::new(AtomicBool::new(false)); let proto = Arc::new(std::sync::atomic::AtomicU32::new(0)); let p2 = proto.clone(); let game_quit = Arc::new(AtomicBool::new(false)); let gq2 = game_quit.clone(); let quit_events = Arc::new(std::sync::atomic::AtomicU32::new(0)); let qe2 = quit_events.clone(); let mouse_mode = Arc::new(std::sync::atomic::AtomicU32::new(0)); let mm2 = mouse_mode.clone(); let window_mode = Arc::new(std::sync::atomic::AtomicU32::new(0)); let wm2 = window_mode.clone(); let cursor_shape = Arc::new(std::sync::atomic::AtomicU32::new(0)); let cs2 = cursor_shape.clone(); let cursor_img: Arc<Mutex<Option<CursorImg>>> = Arc::default(); let ci2 = cursor_img.clone(); let log: Arc<Mutex<Vec<String>>> = shared_log.unwrap_or_default();
         let (w2, r2, l2, c2) = (waiting.clone(), ready.clone(), log.clone(), ctx.clone());
         std::thread::spawn(move || {
@@ -107,11 +116,11 @@ impl Host {
                     else if let Some(v) = rest.strip_prefix("WINDOWMODE ") { wm2.store(v.trim().parse().unwrap_or(0), Ordering::Release); if let Some(c) = &c2 { c.request_repaint(); } }
                     else if let Some(v) = rest.strip_prefix("MOUSE ") { mm2.store(v.trim().parse().unwrap_or(0), Ordering::Release); }
                     else if let Some(n) = rest.strip_prefix("R ").and_then(|n| n.parse::<usize>().ok()) { let mut buf = vec![0u8; n]; if rd.read_exact(&mut buf).is_err() { break; } if let Some(tx) = w2.lock().ok().and_then(|mut q| q.pop_front()) { let _ = tx.send(String::from_utf8_lossy(&buf).into_owned()); } }
-                } else if let Ok(mut l) = l2.lock() { if l.len() > 600 { l.drain(..200); } l.push(t); }
+                } else if let Ok(mut l) = l2.lock() { if l.len() > 600 { l.drain(..200); } stamp(&t); l.push(t); }
                 if let Some(c) = &c2 { c.request_repaint(); }
             }
         });
-        let l3 = log.clone(); std::thread::spawn(move || { for t in BufReader::new(err).lines().map_while(Result::ok) { if let Ok(mut l) = l3.lock() { if l.len() > 600 { l.drain(..200); } l.push(t); } } });
+        let l3 = log.clone(); std::thread::spawn(move || { for t in BufReader::new(err).lines().map_while(Result::ok) { if let Ok(mut l) = l3.lock() { if l.len() > 600 { l.drain(..200); } stamp(&t); l.push(t); } } });
         let shm2: PathBuf = PathBuf::from(format!("{}.game", shm.display())); Ok(Host { child, stdin, waiting, ready, proto, game_quit, quit_events, mouse_mode, window_mode, cursor_shape, cursor_img, log, shm, file: None, seq: 0, project: project.to_path_buf(), live: false, shm2, file2: None, seq2: 0, is_game: game.is_some() })
     }
     pub fn pid(&self) -> u32 { self.child.id() }

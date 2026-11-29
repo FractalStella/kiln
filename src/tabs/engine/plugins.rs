@@ -52,7 +52,7 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut PluginUi, proj: &Path) -> bool {
     let mut changed = false;
     ui.add_space(8.0);
     crate::forge_ui::slab(ui, "Your plugins", "Folders in addons/ that Kiln can switch on and off", "setup", |ui| {
-    crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "A plugin is a folder in addons/ with a kiln_plugin.json and a script. Switch it on to register its autoload; switched-off plugins stay out of exports. Plugins can add event commands with KilnEvents.register_command.");
+    crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Plugins live in addons/. Switched-off ones are left out of exports.");
     for p in scan(proj) {
         crate::forge_ui::card(ui, "plug", if p.enabled { theme::MOSS } else { theme::BONE3 }, p.enabled, |ui| {
             theme::row(ui, |ui| {

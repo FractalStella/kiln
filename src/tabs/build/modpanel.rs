@@ -24,7 +24,6 @@ impl BuildTab {
                 .response.on_hover_text("Non-destructive: the mesh stays as you modelled it; the view and the export show the result");
             if !mods.is_empty() && ui.button("Apply all").on_hover_text("Bake every modifier shown in the view into the mesh and clear the stack").clicked() { apply = Some(None); }
         });
-        if mods.is_empty() { crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "A low-poly character usually starts with Mirror (model one half) and Subdivision Surface for a smoother look. Solidify gives cloth thickness."); }
         let n = mods.len();
         for (i, m) in mods.iter_mut().enumerate() {
             ui.add_space(4.0);

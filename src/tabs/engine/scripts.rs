@@ -254,8 +254,7 @@ impl Engine {
         let (part, class): (String, String) = self.selected_part_attach();
         card(ui, "Script", Glyph::Script, |ui| {
             if item.rp.is_empty() {
-                crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Attach a script to define the behaviour of this node.");
-                theme::row(ui, |ui| {
+                ui.horizontal_wrapped(|ui| {
                     if theme::primary_button(ui, "", "+ New script", "Create a script and attach it to this node").clicked() {
                         acts.push(Act::NewScript(Some((part.clone(), class.clone()))));
                     }
@@ -270,8 +269,8 @@ impl Engine {
                 ui.label(RichText::new(file).strong().color(theme::BONE));
                 ui.label(RichText::new(language_label(&source)).size(11.0).color(theme::EMBER_HI));
             });
-            ui.label(RichText::new(item.rp.clone()).size(10.5).color(theme::BONE3));
-            theme::row(ui, |ui| {
+            ui.add(egui::Label::new(RichText::new(item.rp.clone()).size(10.5).color(theme::BONE3)).truncate());
+            ui.horizontal_wrapped(|ui| {
                 if theme::primary_button(ui, "", "Edit", "Open the script in the editor").clicked() {
                     acts.push(Act::OpenFile(source.clone()));
                 }
@@ -308,7 +307,6 @@ impl Engine {
         crate::wallpaper::draw_here(ui, ui.max_rect());
         egui::Frame::NONE.inner_margin(egui::Margin::same(28)).show(ui, |ui| {
             ui.label(RichText::new("Scripts").size(26.0).strong().color(theme::BONE));
-            ui.label(RichText::new("Scripts define the behaviour of nodes. Ember compiles for every export platform.").color(theme::BONE2));
             ui.add_space(14.0);
             for (kind, label, blurb) in LANGUAGES {
                 let (rect, response): (Rect, egui::Response) = ui.allocate_exact_size(vec2(ui.available_width().min(560.0), 62.0), egui::Sense::click());
@@ -324,7 +322,7 @@ impl Engine {
                 ui.add_space(6.0);
             }
             ui.add_space(10.0);
-            crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "To attach a script to a node, select the node on the Stage and use Script in Traits. A new or an existing script can be attached.");
+            crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Select a node, then use Script in Traits.");
             if theme::primary_button(ui, "", "Go to the Stage", "Back to the Stage").clicked() {
                 self.xf.station = forge::Station::Stage;
             }
@@ -352,7 +350,7 @@ impl Engine {
                 let needle: String = self.xf.x.code_q.to_lowercase();
                 if entries.is_empty() {
                     ui.add_space(10.0);
-                    crate::forge_ui::empty(ui, "text", "No scripts yet", "Create one with + New, or attach one from the Traits of a node on the Stage.");
+                    crate::forge_ui::empty(ui, "text", "No scripts yet", "");
                 }
                 egui::ScrollArea::vertical().id_salt("code_files_scroll").auto_shrink([false, false]).show(ui, |ui| {
                     for entry in entries.iter().filter(|entry| needle.is_empty() || entry.path.to_string_lossy().to_lowercase().contains(&needle)) {

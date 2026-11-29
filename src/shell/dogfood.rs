@@ -496,3 +496,85 @@ fn projects_keep_their_own_files_and_tabs() {
     assert_eq!(r.app.dialog_dir(), Some(root.join("files").join("Mind")));
     let _ = std::fs::remove_dir_all(root);
 }
+
+#[test] #[ignore]
+fn nothing_follows_you_into_another_project() {
+    let root = std::env::temp_dir().join(format!("kiln-leak-{}", std::process::id())); let _ = std::fs::remove_dir_all(&root); std::fs::create_dir_all(&root).unwrap();
+    let mut r = rig(); r.app.data_dir = Some(root.join("data")); r.app.ws = Default::default(); r.app.ws.save_root = Some(root.join("files"));
+    let ctx = r.ctx.clone();
+    let one = r.app.ws.create("One", &root.join("files"), false).unwrap(); let two = r.app.ws.create("Two", &root.join("files"), false).unwrap();
+    let modules: Vec<&'static suite::Module> = suite::MODULES.iter().filter(|m| suite::built(m.id) && !m.tabs.is_empty() && !["forge", "engine", "projects", "team", "jams", "customize"].contains(&m.id)).collect();
+    let look = |r: &mut Rig, m: &'static suite::Module| -> std::collections::BTreeMap<String, usize> {
+        r.app.switch_to(Some(m)); let (entries, textures) = r.app.collect_entries();
+        let mut found: std::collections::BTreeMap<String, usize> = entries.into_iter().map(|(name, bytes)| { let size = if name.ends_with(".kbrush") { 0 } else { bytes.len() }; (name, size) }).collect();
+        found.insert("(pictures)".into(), textures.len()); found
+    };
+    r.app.request(Act::Project(Some(two.clone())), &ctx);
+    let mut fresh = std::collections::BTreeMap::new();
+    for m in &modules { fresh.insert(m.id, look(&mut r, m)); r.app.perform(Act::CloseTab(m.id), &ctx); }
+    r.app.request(Act::Project(Some(one.clone())), &ctx);
+    for m in &modules {
+        r.app.switch_to(Some(m)); let i = r.app.cur;
+        let g = r.app.gpu.clone(); let mut cx = TabCtx { gpu: &g, rs: &r.rs, shared: &mut r.app.shared, dt: 0.016 }; let tab = &mut r.app.tabs[i];
+        let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| tab.test_scenario(&mut cx)));
+        r.app.shared.sync_events(); r.app.touched = false;
+    }
+    r.app.baseline = None; r.app.docs.clear();
+    r.app.switch_project(Some(two.clone()), &ctx);
+    let mut leaks = vec![];
+    for m in &modules {
+        let now = look(&mut r, m); let was = &fresh[m.id];
+        let differs: Vec<String> = now.keys().chain(was.keys()).collect::<std::collections::BTreeSet<_>>().into_iter().filter(|k| now.get(*k) != was.get(*k)).map(|k| format!("{k} {:?}->{:?}", was.get(k), now.get(k))).collect();
+        if !differs.is_empty() { leaks.push(format!("{}: {}", m.id, differs.iter().take(6).cloned().collect::<Vec<_>>().join(", "))); }
+        r.app.perform(Act::CloseTab(m.id), &ctx);
+    }
+    let _ = std::fs::remove_dir_all(root);
+    assert!(leaks.is_empty(), "project One showed up in project Two:\n{}", leaks.join("\n"));
+}
+
+#[test] #[ignore]
+fn reopening_and_recovering_stay_inside_the_project() {
+    let root = std::env::temp_dir().join(format!("kiln-resume-{}", std::process::id())); let _ = std::fs::remove_dir_all(&root); std::fs::create_dir_all(&root).unwrap();
+    let mut r = rig(); r.app.data_dir = Some(root.join("data")); r.app.ws = Default::default(); r.app.ws.save_root = Some(root.join("files")); r.app.prefs.last_by.clear(); r.app.prefs.recent_by.clear();
+    let ctx = r.ctx.clone(); let paint = suite::module("paint").unwrap();
+    let outer = r.app.ws.create("Outer", &root.join("files"), false).unwrap();
+    let one = r.app.ws.create("One", &root.join("files"), false).unwrap(); let two = r.app.ws.create("Two", &root.join("files"), false).unwrap();
+    let inner = r.app.ws.create("Inner", &outer, false).unwrap();
+    let draw = |r: &mut Rig, name: &str, shade: u8| { r.app.shared.add_texture(name, 4, 4, vec![shade; 64]); r.app.shared.sync_events(); };
+    let names = |r: &Rig| -> Vec<String> { r.app.shared.textures.iter().map(|t| t.name.clone()).collect() };
+    for (folder, name, shade) in [(&one, "from_one", 40u8), (&two, "from_two", 90), (&inner, "from_inner", 140)] {
+        r.app.request(Act::Project(Some(folder.clone())), &ctx); r.app.switch_to(Some(paint)); draw(&mut r, name, shade);
+        assert!(r.app.save_to(folder.join(format!("{name}.kpaint"))));
+        r.app.perform(Act::CloseTab("paint"), &ctx);
+    }
+    for (folder, name) in [(&one, "from_one"), (&two, "from_two"), (&one, "from_one"), (&inner, "from_inner")] {
+        r.app.request(Act::Project(Some(folder.clone())), &ctx); r.app.switch_to(Some(paint));
+        assert_eq!(r.app.project_path, Some(folder.join(format!("{name}.kpaint"))), "paint reopens this project's own file");
+        assert_eq!(names(&r), vec![name.to_string()]);
+        r.app.perform(Act::CloseTab("paint"), &ctx);
+    }
+    r.app.request(Act::Project(Some(outer.clone())), &ctx); r.app.switch_to(Some(paint));
+    assert_eq!(r.app.project_path, None, "a project inside this one keeps its files to itself"); assert!(names(&r).is_empty());
+    r.app.perform(Act::CloseTab("paint"), &ctx);
+    r.app.request(Act::Project(Some(two.clone())), &ctx); r.app.switch_to(Some(paint)); r.app.perform(Act::New, &ctx); r.app.perform(Act::CloseTab("paint"), &ctx);
+    r.app.switch_to(Some(paint)); assert_eq!(r.app.project_path, None, "New is not undone by closing the module");
+    r.app.perform(Act::CloseTab("paint"), &ctx);
+
+    r.app.request(Act::Project(Some(one.clone())), &ctx); r.app.switch_to(Some(paint));
+    r.app.new_instance(paint); r.app.switch_to(Some(paint));
+    r.app.request(Act::Project(Some(two.clone())), &ctx); r.app.request(Act::Project(Some(one.clone())), &ctx);
+    r.app.switch_to(Some(paint)); r.app.new_instance(paint);
+    let copy = r.app.module.unwrap().id; assert!(suite::is_instance(copy));
+    r.app.perform(Act::CloseTab(copy), &ctx); r.app.new_instance(paint); r.app.perform(Act::CloseTab(copy), &ctx);
+    r.app.switch_to(Some(paint)); draw(&mut r, "unsaved_in_one", 200);
+    r.app.new_instance(paint); let kept = r.app.module.unwrap().id;
+    let (mut entries, textures) = r.app.autosave_entries(); entries.extend(encode_shared(textures));
+    assert!(entries.iter().any(|e| e.0.starts_with(&format!("copy/{kept}/paint/"))), "a second copy is autosaved under its own name");
+    let crash = root.join("crash.kiln"); crate::project::write_zip(&crash, &entries).unwrap();
+    r.app.request(Act::Project(Some(two.clone())), &ctx);
+    assert!(r.app.recover_all(&crash, &ctx));
+    assert_eq!(r.app.ws.current.as_ref(), Some(&one), "recovered work goes back to the project it came from");
+    assert!(r.app.open.iter().any(|m| suite::is_instance(m.id)), "the second copy comes back");
+    r.app.switch_to(Some(paint)); assert!(names(&r).contains(&"unsaved_in_one".to_string())); assert!(!names(&r).contains(&"from_two".to_string()));
+    let _ = std::fs::remove_dir_all(root);
+}

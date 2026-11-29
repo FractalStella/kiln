@@ -134,7 +134,7 @@ impl Tab for Notes {
             }
             egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
                 let shown = self.shown(); let f = self.search.trim().to_lowercase(); let filtering = !f.is_empty() || self.tag.is_some();
-                if self.doc.notes.is_empty() && self.doc.folders.is_empty() { crate::forge_ui::empty(ui, "plus", "No notes yet", "Press New note, or import a folder of Markdown files from the ⋯ menu."); }
+                if self.doc.notes.is_empty() && self.doc.folders.is_empty() { crate::forge_ui::empty(ui, "plus", "No notes yet", ""); }
                 let mut moved: Option<(usize, String)> = None; let mut gone: Option<String> = None;
                 let pinned: Vec<usize> = shown.iter().copied().filter(|i| self.doc.notes[*i].pinned).collect();
                 if !pinned.is_empty() { ui.label(egui::RichText::new("Pinned").small().color(theme::BONE3)); for i in &pinned { self.row(ui, *i, &f); } ui.add_space(5.0); }
@@ -153,7 +153,7 @@ impl Tab for Notes {
             });
         }));
         if self.doc.notes.is_empty() {
-            egui::CentralPanel::default().frame(egui::Frame::new().fill(theme::INK0)).show(ui, |ui| { let r = ui.max_rect(); match theme::empty_state(ui, r, "No notes yet", "Notes link to each other with [[Note name]], like Obsidian.", &["New note", "Import a folder…"]) { Some(0) => self.todo.push("new"), Some(_) => self.todo.push("import"), None => {} } });
+            egui::CentralPanel::default().frame(egui::Frame::new().fill(theme::INK0)).show(ui, |ui| { let r = ui.max_rect(); match theme::empty_state(ui, r, "No notes yet", "Link notes with [[Note name]].", &["New note", "Import a folder…"]) { Some(0) => self.todo.push("new"), Some(_) => self.todo.push("import"), None => {} } });
         } else {
             let (out, back) = (links(&self.doc.notes[self.cur].text), self.backlinks(self.cur)); let my_tags = tags(&self.doc.notes[self.cur].text);
             egui::Panel::right("notes_right").default_size(220.0).size_range(170.0..=360.0).frame(theme::card()).show(ui, |ui| theme::fixed_panel(ui, |ui| { egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {

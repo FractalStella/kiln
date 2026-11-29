@@ -172,7 +172,7 @@ mod panel_check {
         let rs = egui_wgpu::RenderState { instance: instance.clone(), adapter: adapter.clone(), available_adapters: vec![adapter].into(), device: device.clone(), queue, target_format: format, renderer: std::sync::Arc::new(egui::mutex::RwLock::new(egui_wgpu::Renderer::new(&device, format, Default::default()))) };
         for (engine, (sw, sh)) in [(0u8, (1600.0f32, 900.0f32)), (1, (1600.0, 900.0)), (0, (1280.0, 720.0))] { crate::unity::set_engine(engine);
             for i in 0..crate::shell::n_tabs() { let mut tab = crate::shell::make_tab(i, &gpu, &rs); let mut shared = super::Shared::default(); let title = tab.title();
-                for stage in ["empty", "sample"] { if stage == "sample" && (engine != 0 || sw < 1600.0) { continue; }
+                for stage in ["empty", "sample"] { if stage == "sample" && engine != 0 { continue; }
                     if stage == "sample" { let mut cx = super::TabCtx { gpu: &gpu, rs: &rs, shared: &mut shared, dt: 0.016 }; if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| tab.test_scenario(&mut cx))).is_err() { println!("{title}: sample content panicked, skipped"); continue; } }
                     let ctx = egui::Context::default(); crate::theme::PANEL_OVERFLOW.lock().unwrap_or_else(|e| e.into_inner()).clear();
                     for f in 0..6 { let input = egui::RawInput { screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(sw, sh))), time: Some(f as f64 * 0.016), ..Default::default() };

@@ -124,7 +124,7 @@ impl Scribe {
                 ui.add_space(8.0); ui.add(egui::TextEdit::singleline(&mut ed.find.with).hint_text("Replace with").desired_width(160.0));
                 if ui.button("Replace").clicked() { ed.replace_one(); }
                 if ui.button("Replace all").clicked() { let k = ed.replace_all(); notify(Level::Info, format!("Replaced {k}")); }
-            } else if ui.small_button("Replace…").clicked() { ed.find.replace = true; }
+            } else if crate::theme::small(ui, "Replace…").clicked() { ed.find.replace = true; }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { if crate::theme::icon_btn(ui, "close", "").on_hover_text("Close (Esc)").clicked() || ui.input(|i| i.key_pressed(egui::Key::Escape)) { ed.find.open = false; ed.want_focus = true; } });
         }); });
     }

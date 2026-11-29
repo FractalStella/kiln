@@ -32,7 +32,7 @@ fn pattern_name(id: &str) -> &'static str { crate::backdrop::PATTERNS.iter().fin
 
 fn pattern_slab(ui: &mut egui::Ui, cfg: &mut wallpaper::Config) {
     use crate::forge_ui as f;
-    f::slab(ui, "Pattern", "The warm lines behind Home and over every module", "flame", |ui| {
+    f::slab(ui, "Pattern", "", "flame", |ui| {
         f::toggle(ui, &mut cfg.heat, "Show the pattern", "One switch for the pattern everywhere. Drawing areas such as canvases and 3D views always stay clean.");
         if !cfg.heat { return; }
         f::toggle(ui, &mut cfg.pattern_inside, "Also inside modules", "Draws the pattern faintly over each module. Off keeps it on Home, loading and welcome screens only.");
@@ -98,21 +98,20 @@ impl Tab for Customize {
         if self.page == Page::Storage { egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::INK1).inner_margin(egui::Margin::same(16))).show_inside(ui, |ui| self.storage.ui(ui)); return; }
         let mut cfg = wallpaper::config(); let before = cfg.clone();
         egui::Panel::left("customize_look").default_size(300.0).size_range(260.0..=380.0).frame(theme::card()).show_inside(ui, |ui| theme::fixed_panel(ui, |ui| {
-            f::slab(ui, "Speed", "How sharp the scene views are", "gauge", |ui| {
+            f::slab(ui, "Speed", "", "gauge", |ui| {
                 ui.label(RichText::new("Scene view").font(egui::FontId::new(12.5, theme::medium())).color(theme::BONE2));
                 theme::segmented(ui, &mut cfg.view_quality, &[(0u8, "Fast", "Fewest pixels and softer while you move: best on slow computers"), (1u8, "Balanced", "Full detail, softer only while moving if your computer cannot keep up"), (2u8, "Sharp", "Every pixel, always, even while moving")]);
             });
-            f::slab(ui, "Kiln look", "Size and effects", "flame", |ui| {
+            f::slab(ui, "Kiln look", "", "flame", |ui| {
                 f::field(ui, "Interface size", "Makes everything in Kiln bigger or smaller.", |ui| { ui.add(theme::slider(&mut cfg.zoom, 0.8..=1.6).show_value(false)); });
                 if theme::quiet_button(ui, "Reset the look", "Back to the default size, effects and backgrounds").clicked() { let keep = cfg.hidden.clone(); cfg = wallpaper::Config::default(); cfg.hidden = keep; }
             });
-            f::callout(ui, Tone::Teal, "Pictures sit on top of the pattern. Your own pictures live in your data folder, so updates never overwrite them.");
             if !self.msg.is_empty() { f::callout(ui, Tone::Moss, &self.msg.clone()); }
         }));
         egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::INK1).inner_margin(egui::Margin::same(16))).show_inside(ui, |ui| {
             egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
                 pattern_slab(ui, &mut cfg);
-                f::slab(ui, "Background", "A picture that comes with Kiln, faded behind everything", "layers", |ui| {
+                f::slab(ui, "Background", "", "layers", |ui| {
                     f::toggle(ui, &mut cfg.on, "Show backgrounds", "One switch for the built-in background and any pictures you set below.");
                     if f::toggle(ui, &mut cfg.builtin_random, "Random from the ones you choose", "Each module gets one of your chosen pictures when you open it, and keeps it until you close it.") && cfg.builtin_random && wallpaper::usable_pool(&cfg.builtin_pool).is_empty() {
                         cfg.builtin_pool = wallpaper::BUILTIN.iter().map(|b| b.0.to_string()).collect();
@@ -147,7 +146,7 @@ impl Tab for Customize {
                     });
                     f::field(ui, "Strength", "How strongly the built-in picture shows. Low keeps text easy to read.", |ui| { ui.add(theme::slider(&mut cfg.builtin_opacity, 0.02..=0.6).show_value(false)); });
                 });
-                f::slab(ui, "Where to show it", "Switch the built-in background off on the screens you do not want it on", "fit", |ui| {
+                f::slab(ui, "Where to show it", "", "fit", |ui| {
                     for (key, label, tip) in WHERE {
                         let modules = modules_in(key); let ids: Vec<&str> = modules.iter().map(|m| m.0).collect();
                         let mut all: bool = !cfg.builtin_off.iter().any(|g| g == key || ids.iter().any(|i| i == g));
