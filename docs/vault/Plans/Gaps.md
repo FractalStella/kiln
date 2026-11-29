@@ -308,9 +308,10 @@ Every item above is assigned to R8–R17 in [[Engine]] ("Roadmap 2"). Items belo
 - [ ] Patterns inside modules not seen by eye; strength and canvas holes are untested by a person.
 - [ ] No example for Forge, Team, Jams, Projects or Settings: they have no file type of their own. Forge has starter templates.
 - [ ] First-start examples question not tried by hand.
-- [ ] C#: nothing tried by hand. Linux only; no Windows C# engine.
+- [x] C#: Windows C# engine (0.27.1). Passes under Wine.
+- [ ] C#: nothing tried by hand; never run on a real Windows PC (Wine only). The in-app download of the SDK and checker was not run on Windows.
 - [ ] C#: no breakpoints or step debugging.
-- [ ] C#: exports are Linux release only (no debug export, no Windows export, never web).
+- [ ] C#: exports are release only (no debug export, never web, no macOS).
 - [ ] C#: new [Export] fields show in the Inspector only after Play builds the scripts and the scene is reopened.
 - [ ] C#: the editor's find-in-project, outline and minimap symbols are not C#-aware; typing speed with a big project untested.
 - [ ] C#: the "Download C#" button needs kiln-csharp-linux-x86_64.tar.gz on the releases page (not uploaded until the owner agrees); "Install from a file" works.

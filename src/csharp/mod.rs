@@ -4,6 +4,8 @@ pub mod server;
 use std::path::{Path, PathBuf};
 
 pub const SDK_VERSION: &str = "4.7.0";
+pub const ENGINE_BINARY: &str = if cfg!(windows) { "kiln-godot-mono.exe" } else { "kiln-godot-mono" };
+pub const RUNTIME_ID: &str = if cfg!(windows) { "win-x64" } else { "linux-x64" };
 pub const FRAMEWORK: &str = "net10.0";
 
 #[derive(Clone, Debug, PartialEq)]
@@ -12,12 +14,12 @@ pub struct Setup { pub root: PathBuf, pub dotnet: PathBuf }
 impl Setup {
     pub fn at(data: &Path) -> Setup { Setup { root: data.join("csharp"), dotnet: data.join("dotnet") } }
     pub fn engine_dir(&self) -> PathBuf { self.root.join("engine") }
-    pub fn engine_binary(&self) -> PathBuf { self.engine_dir().join("kiln-godot-mono") }
+    pub fn engine_binary(&self) -> PathBuf { self.engine_dir().join(ENGINE_BINARY) }
     pub fn launcher(&self) -> PathBuf { self.engine_dir().join("kiln-godot-cs") }
     pub fn nupkgs(&self) -> PathBuf { self.root.join("nupkgs") }
     pub fn packages(&self) -> PathBuf { self.root.join("packages") }
     pub fn dotnet_binary(&self) -> PathBuf { self.dotnet.join(if cfg!(windows) { "dotnet.exe" } else { "dotnet" }) }
-    pub fn language_server(&self) -> PathBuf { self.root.join("roslyn").join("tools").join("net10.0").join("linux-x64").join("Microsoft.CodeAnalysis.LanguageServer.dll") }
+    pub fn language_server(&self) -> PathBuf { self.root.join("roslyn").join("tools").join("net10.0").join(RUNTIME_ID).join("Microsoft.CodeAnalysis.LanguageServer.dll") }
 
     pub fn parts(&self) -> [(&'static str, bool); 4] {
         [("The .NET SDK that compiles your scripts", self.dotnet_binary().is_file()),
@@ -30,14 +32,22 @@ impl Setup {
 
     pub fn env(&self) -> Vec<(&'static str, String)> {
         let sep = if cfg!(windows) { ';' } else { ':' };
-        let path = format!("{}{sep}{}", self.dotnet.display(), std::env::var("PATH").unwrap_or_default());
-        vec![("DOTNET_ROOT", self.dotnet.display().to_string()), ("PATH", path), ("KILN_NUPKGS", self.nupkgs().display().to_string()), ("NUGET_PACKAGES", self.packages().display().to_string()),
+        let before = std::env::var("PATH").unwrap_or_default();
+        let path = if before.starts_with(&format!("{}{sep}", self.dotnet.display())) { before } else { format!("{}{sep}{before}", self.dotnet.display()) };
+        vec![("DOTNET_ROOT", self.dotnet.display().to_string()), ("DOTNET_ROOT_X64", self.dotnet.display().to_string()), ("PATH", path), ("KILN_NUPKGS", self.nupkgs().display().to_string()), ("NUGET_PACKAGES", self.packages().display().to_string()),
              ("UseSharedCompilation", "false".into()), ("MSBUILDDISABLENODEREUSE", "1".into()), ("DOTNET_CLI_USE_MSBUILD_SERVER", "0".into()),
              ("DOTNET_CLI_TELEMETRY_OPTOUT", "1".into()), ("DOTNET_NOLOGO", "1".into()), ("DOTNET_SKIP_FIRST_TIME_EXPERIENCE", "1".into()), ("DOTNET_CLI_WORKLOAD_UPDATE_NOTIFY_DISABLE", "true".into())]
     }
 
     pub fn command(&self) -> std::process::Command { let mut c = std::process::Command::new(self.dotnet_binary()); c.envs(self.env()); c }
 
+    #[cfg(windows)]
+    pub fn write_launcher(&self) -> std::io::Result<PathBuf> {
+        for (key, value) in self.env() { if std::env::var(key).ok().as_deref() != Some(value.as_str()) { unsafe { std::env::set_var(key, value) } } }
+        Ok(self.engine_binary())
+    }
+
+    #[cfg(not(windows))]
     pub fn write_launcher(&self) -> std::io::Result<PathBuf> {
         let quote = |s: &str| format!("'{}'", s.replace('\'', "'\\''"));
         let mut text = String::from("#!/bin/sh\n");
@@ -129,21 +139,26 @@ pub fn script_text(class: &str, base: &str, template: u8) -> String {
 }
 
 pub fn export_template_dir() -> Option<PathBuf> {
-    let base = std::env::var_os("XDG_DATA_HOME").map(PathBuf::from).or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/share")))?;
-    Some(base.join("godot").join("export_templates").join("4.7.stable.mono"))
+    let base = if cfg!(windows) { PathBuf::from(std::env::var_os("APPDATA")?).join("Godot") }
+        else { std::env::var_os("XDG_DATA_HOME").map(PathBuf::from).or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/share")))?.join("godot") };
+    Some(base.join("export_templates").join("4.7.stable.mono"))
+}
+
+pub fn template_file(platform: &str) -> Option<&'static str> {
+    match platform { "Linux" | "Linux/X11" => Some("linux_release.x86_64"), "Windows Desktop" => Some("windows_release_x86_64.exe"), _ => None }
 }
 
 pub fn export_block(platform: &str, debug: bool, has_template: bool) -> Option<&'static str> {
     if platform == "Web" { return Some("C# games cannot be exported to the web: the engine has no way to run C# in a browser. GDScript and Ember games can."); }
-    if !matches!(platform, "Linux" | "Linux/X11") { return Some("Exporting a C# game is set up for Linux only so far."); }
+    if template_file(platform).is_none() { return Some("C# games can be exported for Windows and Linux only."); }
     if debug { return Some("Debug exports of C# games are not set up yet. Export a release build."); }
-    if !has_template { return Some("The template for exporting C# games is not installed. It comes with the C# download."); }
+    if !has_template { return Some("The template for exporting C# games to this system is not installed. It comes with the C# download."); }
     None
 }
 
 pub fn check_export(project: &Path, platform: &str, debug: bool) -> Result<(), String> {
     if !is_csharp_project(project) { return Ok(()); }
-    let has_template = export_template_dir().is_some_and(|d| d.join("linux_release.x86_64").is_file());
+    let has_template = template_file(platform).is_some_and(|file| export_template_dir().is_some_and(|d| d.join(file).is_file()));
     if let Some(reason) = export_block(platform, debug, has_template) { return Err(reason.to_string()); }
     ensure_solution(project)
 }
@@ -213,7 +228,8 @@ mod tests {
         drop(live); let _ = std::fs::remove_dir_all(root);
     }
     #[test] fn csharp_exports_say_why_they_cannot_be_made() {
-        assert!(export_block("Web", false, true).unwrap().contains("web")); assert!(export_block("Windows Desktop", false, true).is_some()); assert!(export_block("Linux", true, true).is_some()); assert!(export_block("Linux", false, false).is_some()); assert_eq!(export_block("Linux", false, true), None);
+        assert!(export_block("Web", false, true).unwrap().contains("web")); assert!(export_block("macOS", false, true).is_some()); assert!(export_block("Linux", true, true).is_some()); assert!(export_block("Windows Desktop", false, false).is_some()); assert_eq!(export_block("Linux", false, true), None); assert_eq!(export_block("Windows Desktop", false, true), None);
+        assert_eq!((template_file("Windows Desktop"), template_file("Web")), (Some("windows_release_x86_64.exe"), None));
     }
     #[test] fn build_output_becomes_problems() {
         let p = parse_build_line("/g/scripts/Player.cs(12,9): error CS0103: The name 'Mo' does not exist in the current context [/g/Game.csproj]").unwrap();

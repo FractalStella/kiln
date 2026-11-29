@@ -2,16 +2,16 @@ use super::Setup;
 use sha2::{Digest, Sha256, Sha512};
 use std::{io::Read, path::{Component, Path, PathBuf}, sync::{atomic::{AtomicU32, Ordering}, Mutex}};
 
-pub const PACK_NAME: &str = "kiln-csharp-linux-x86_64.tar.gz";
-const SDK_URL: &str = "https://builds.dotnet.microsoft.com/dotnet/Sdk/10.0.404/dotnet-sdk-10.0.404-linux-x64.tar.gz";
-const SDK_SHA512: &str = "577d0eb17fec33d029104c5c63a1ab0accc3e28776274abef2218dbac5af18d2109b5406d26b31d76f5c245215e3ba0926a94c20246c672c41847c9e1eb1dc50";
-const ROSLYN_URL: &str = "https://api.nuget.org/v3-flatcontainer/roslyn-language-server.linux-x64/5.11.0/roslyn-language-server.linux-x64.5.11.0.nupkg";
-const ROSLYN_SHA256: &str = "9680fd63baf9512bf8ff937260fda3e8c402903310baa11bb5f24d6afdf6eac6";
-pub const SDK_MB: u32 = 243;
+pub const PACK_NAME: &str = if cfg!(windows) { "kiln-csharp-windows-x86_64.tar.gz" } else { "kiln-csharp-linux-x86_64.tar.gz" };
+const SDK_URL: &str = if cfg!(windows) { "https://builds.dotnet.microsoft.com/dotnet/Sdk/10.0.404/dotnet-sdk-10.0.404-win-x64.zip" } else { "https://builds.dotnet.microsoft.com/dotnet/Sdk/10.0.404/dotnet-sdk-10.0.404-linux-x64.tar.gz" };
+const SDK_SHA512: &str = if cfg!(windows) { "330ddd2665b43cd2e428216a0d8ea1ac7bb19b5434fdc530e62010dc3b52823a620bf95489d628e1ed6f5122401793ee4887cca4a019122361a1231497f632ee" } else { "577d0eb17fec33d029104c5c63a1ab0accc3e28776274abef2218dbac5af18d2109b5406d26b31d76f5c245215e3ba0926a94c20246c672c41847c9e1eb1dc50" };
+const ROSLYN_URL: &str = if cfg!(windows) { "https://api.nuget.org/v3-flatcontainer/roslyn-language-server.win-x64/5.11.0/roslyn-language-server.win-x64.5.11.0.nupkg" } else { "https://api.nuget.org/v3-flatcontainer/roslyn-language-server.linux-x64/5.11.0/roslyn-language-server.linux-x64.5.11.0.nupkg" };
+const ROSLYN_SHA256: &str = if cfg!(windows) { "c06d68dda27dfb5ec314b49e59c3daf5140ee6b7f168199a86e99238e5d899d4" } else { "9680fd63baf9512bf8ff937260fda3e8c402903310baa11bb5f24d6afdf6eac6" };
+pub const SDK_MB: u32 = if cfg!(windows) { 304 } else { 243 };
 pub const ROSLYN_MB: u32 = 69;
 const RELEASES: &str = "https://api.github.com/repos/FractalStella/kiln-releases/releases?per_page=12";
 
-pub fn supported() -> bool { cfg!(all(target_os = "linux", target_arch = "x86_64")) }
+pub fn supported() -> bool { cfg!(all(any(target_os = "linux", target_os = "windows"), target_arch = "x86_64")) }
 
 #[derive(Clone, PartialEq, Debug)]
 pub enum Job { Idle, Working(String), Done, Failed(String) }
@@ -83,7 +83,7 @@ pub fn install_pack(setup: &Setup, archive: &Path) -> Result<(), String> {
     let stage = setup.root.join("pack.new"); let _ = std::fs::remove_dir_all(&stage);
     let result = (|| {
         unpack_tar_gz(archive, &stage)?;
-        if !stage.join("engine").join("kiln-godot-mono").is_file() || !stage.join("engine").join("GodotSharp").is_dir() || !stage.join("nupkgs").is_dir() { return Err("This file is not a Kiln C# package".to_string()); }
+        if !stage.join("engine").join(super::ENGINE_BINARY).is_file() || !stage.join("engine").join("GodotSharp").is_dir() || !stage.join("nupkgs").is_dir() { return Err("This file is not a Kiln C# package".to_string()); }
         for part in ["engine", "nupkgs", "templates"] {
             let from = stage.join(part); if !from.is_dir() { continue; }
             let to = setup.root.join(part); let _ = std::fs::remove_dir_all(&to); std::fs::rename(&from, &to).map_err(|e| e.to_string())?;
@@ -97,12 +97,14 @@ pub fn install_pack(setup: &Setup, archive: &Path) -> Result<(), String> {
 }
 
 pub fn install_template(setup: &Setup, into: Option<PathBuf>) -> Result<(), String> {
-    let (from, Some(dir)) = (setup.root.join("templates").join("linux_release.x86_64"), into) else { return Ok(()) };
-    let to = dir.join("linux_release.x86_64");
-    if !from.is_file() || to.exists() { return Ok(()); }
-    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    std::fs::copy(&from, &to).map_err(|e| format!("Could not install the export template: {e}"))?;
-    let version = dir.join("version.txt"); if !version.exists() { std::fs::write(version, "4.7.stable.mono\n").map_err(|e| e.to_string())?; }
+    let Some(dir) = into else { return Ok(()) };
+    let Ok(shipped) = std::fs::read_dir(setup.root.join("templates")) else { return Ok(()) };
+    for entry in shipped.flatten().filter(|e| e.path().is_file()) {
+        let to = dir.join(entry.file_name()); if to.exists() { continue; }
+        std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+        std::fs::copy(entry.path(), &to).map_err(|e| format!("Could not install the export template: {e}"))?;
+    }
+    let version = dir.join("version.txt"); if dir.is_dir() && !version.exists() { std::fs::write(version, "4.7.stable.mono\n").map_err(|e| e.to_string())?; }
     Ok(())
 }
 
@@ -117,7 +119,7 @@ fn find_pack() -> Result<(String, Option<String>), String> {
 }
 
 pub fn run(setup: &Setup, local_pack: Option<&Path>) -> Result<(), String> {
-    if !supported() { return Err("C# support is only made for 64-bit Linux so far".into()); }
+    if !supported() { return Err("C# support is made for 64-bit Windows and Linux".into()); }
     let work = setup.root.join("download"); std::fs::create_dir_all(&work).map_err(|e| e.to_string())?;
     let step = |text: &str| { PERCENT.store(0, Ordering::Relaxed); set(Job::Working(text.to_string())); };
     if !setup.engine_binary().is_file() || !setup.parts()[3].1 {
@@ -134,7 +136,7 @@ pub fn run(setup: &Setup, local_pack: Option<&Path>) -> Result<(), String> {
     if !setup.dotnet_binary().is_file() {
         let file = work.join("dotnet-sdk.tar.gz"); step("Downloading the .NET SDK from Microsoft"); fetch(SDK_URL, &file)?;
         if file_digest::<Sha512>(&file)? != SDK_SHA512 { return Err("The .NET SDK download is damaged (its checksum does not match)".into()); }
-        step("Unpacking the .NET SDK"); staged(&setup.dotnet, |to| unpack_tar_gz(&file, to))?;
+        step("Unpacking the .NET SDK"); staged(&setup.dotnet, |to| if cfg!(windows) { unpack_zip(&file, to) } else { unpack_tar_gz(&file, to) })?;
     }
     if !setup.language_server().is_file() {
         let file = work.join("roslyn.nupkg"); step("Downloading the C# checker from nuget.org"); fetch(ROSLYN_URL, &file)?;
@@ -170,14 +172,14 @@ mod tests {
         let archive = PathBuf::from(std::env::var("KILN_CSHARP_PACK").expect("KILN_CSHARP_PACK")); let d = std::env::temp_dir().join(format!("kiln-csreal-{}", std::process::id())); let _ = std::fs::remove_dir_all(&d); std::fs::create_dir_all(&d).unwrap();
         let setup = Setup::at(&d); install_pack(&setup, &archive).unwrap(); let have = setup.parts(); assert!(have[2].1 && have[3].1, "{have:?}");
         #[cfg(unix)] { use std::os::unix::fs::PermissionsExt; assert!(std::fs::metadata(setup.engine_binary()).unwrap().permissions().mode() & 0o111 != 0, "the engine is not runnable"); }
-        assert!(setup.root.join("templates").join("linux_release.x86_64").is_file());
+        for file in ["linux_release.x86_64", "windows_release_x86_64.exe"] { assert!(setup.root.join("templates").join(file).is_file(), "{file}"); }
         let _ = std::fs::remove_dir_all(d);
     }
     #[test] fn a_pack_installs_removes_and_wrong_files_change_nothing() {
         let d = std::env::temp_dir().join(format!("kiln-cspack-{}", std::process::id())); let _ = std::fs::remove_dir_all(&d); std::fs::create_dir_all(&d).unwrap();
         let setup = Setup::at(&d);
         pack(&d.join("wrong.tar.gz"), &["readme.txt"]); assert!(install_pack(&setup, &d.join("wrong.tar.gz")).is_err()); assert!(!setup.engine_dir().exists() && !setup.root.join("pack.new").exists());
-        pack(&d.join("good.tar.gz"), &["engine/kiln-godot-mono", "engine/GodotSharp/Api/a.dll", "nupkgs/Godot.NET.Sdk.4.7.0.nupkg"]);
+        let program = format!("engine/{}", crate::csharp::ENGINE_BINARY); pack(&d.join("good.tar.gz"), &[program.as_str(), "engine/GodotSharp/Api/a.dll", "nupkgs/Godot.NET.Sdk.4.7.0.nupkg"]);
         install_pack(&setup, &d.join("good.tar.gz")).unwrap();
         let have = setup.parts(); assert!(have[2].1 && have[3].1 && !have[0].1 && !setup.ready());
         remove(&setup).unwrap(); assert!(!setup.root.exists() && d.join("good.tar.gz").exists());

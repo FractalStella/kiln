@@ -116,7 +116,7 @@ impl Storage {
                 Job::Failed(why) => { ui.add(egui::Label::new(RichText::new(why).color(theme::WARN)).wrap()); }
                 _ => {}
             }
-            if !install::supported() { ui.add(egui::Label::new(RichText::new("C# support is only made for 64-bit Linux so far.").color(theme::BONE3)).wrap()); return; }
+            if !install::supported() { ui.add(egui::Label::new(RichText::new("C# support is made for 64-bit Windows and Linux.").color(theme::BONE3)).wrap()); return; }
             ui.horizontal_wrapped(|ui| {
                 if !setup.ready() && !working {
                     if ui.button("Download C#").on_hover_text(format!("The C# engine from Kiln's download page, the .NET SDK ({} MB, from Microsoft) and the C# checker ({} MB, from nuget.org)", install::SDK_MB, install::ROSLYN_MB)).clicked() { let wake = ui.ctx().clone(); install::start(setup.clone(), None, move || wake.request_repaint()); self.csharp_busy = true; }

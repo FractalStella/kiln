@@ -1844,7 +1844,7 @@ fn e2e_csharp_script_completes_adds_usings_flags_mistakes_and_plays() {
     let mut h = app(); let root = new_game(&mut h, "2D project", "SharpGame");
     let script = super::csharp_ui::add_script(&root, &root.join("scripts"), "Greeter", 1, "Node").expect("add script");
     { let eng = &mut h.state_mut().eng; eng.xf.x.cs.looked = None; eng.run(Act::OpenFile(script.clone())); }
-    until(&mut h, 120, "the C# engine takes over", |h| h.state().eng.bin.as_ref().is_some_and(|b| b.ends_with("kiln-godot-cs")) && h.state().eng.host.as_ref().is_some_and(|x| x.is_ready()));
+    until(&mut h, 120, "the C# engine takes over", |h| h.state().eng.bin.as_ref().is_some_and(|b| b.ends_with(if cfg!(windows) { crate::csharp::ENGINE_BINARY } else { "kiln-godot-cs" })) && h.state().eng.host.as_ref().is_some_and(|x| x.is_ready()));
     until(&mut h, 150, "the C# checker is ready", |h| h.state().eng.cs_status() == "C#: ready");
     click(&mut h, "Code");
     { let eng = &mut h.state_mut().eng; let i = eng.open_files.iter().position(|f| f.path == script).unwrap(); eng.center = i + 1; }
@@ -1894,18 +1894,20 @@ fn e2e_csharp_script_completes_adds_usings_flags_mistakes_and_plays() {
 fn e2e_csharp_game_exports_for_linux_and_the_export_runs() {
     let Some(setup) = std::env::var_os("KILN_CSHARP_DATA").and_then(|_| crate::csharp::setup()) else { return };
     let templates = crate::csharp::export_template_dir().expect("home");
-    crate::csharp::install::install_template(&setup, Some(templates.clone())).unwrap(); assert!(templates.join("linux_release.x86_64").is_file(), "no C# export template in the package");
+    let platform = std::env::var("KILN_CSHARP_EXPORT_TO").ok().filter(|v| !v.is_empty()).unwrap_or_else(|| if cfg!(windows) { "Windows Desktop".into() } else { "Linux".into() });
+    crate::csharp::install::install_template(&setup, Some(templates.clone())).unwrap(); assert!(templates.join(crate::csharp::template_file(&platform).unwrap()).is_file(), "no C# export template in the package");
     let root = tmp("csexport"); std::fs::create_dir_all(root.join("scripts")).unwrap();
     std::fs::write(root.join("project.godot"), "config_version=5\n\n[application]\n\nconfig/name=\"Export Me\"\nrun/main_scene=\"res://main.tscn\"\n").unwrap();
     super::csharp_ui::add_script(&root, &root.join("scripts"), "Main", 1, "Node").unwrap();
     let script = root.join("scripts/Main.cs"); let text = std::fs::read_to_string(&script).unwrap().replace("    public override void _Ready()\n    {\n", "    public override void _Ready()\n    {\n        GD.Print(\"exported csharp runs\");\n        GetTree().Quit();\n"); std::fs::write(&script, text).unwrap();
     std::fs::write(root.join("main.tscn"), "[gd_scene load_steps=2 format=3]\n\n[ext_resource type=\"Script\" path=\"res://scripts/Main.cs\" id=\"1\"]\n\n[node name=\"Main\" type=\"Node\"]\nscript = ExtResource(\"1\")\n").unwrap();
     let built = crate::csharp::build(&setup, &root); assert!(built.ok, "{}", built.log);
-    super::export::add_preset(&root, "Linux").unwrap();
-    let preset = crate::tabs::projects::core::godot_presets(&root).into_iter().find(|p| p.platform == "Linux").unwrap();
+    super::export::add_preset(&root, &platform).unwrap();
+    let preset = crate::tabs::projects::core::godot_presets(&root).into_iter().find(|p| p.platform == platform).unwrap();
     let lines = std::sync::Mutex::new(Vec::<String>::new());
     let out = super::export::build(&root, &preset, &serde_json::json!({}), &|l| lines.lock().unwrap().push(l)).unwrap_or_else(|e| panic!("{e}\n{}", lines.lock().unwrap().join("\n")));
-    let game = std::fs::read_dir(&out).unwrap().flatten().map(|e| e.path()).find(|p| p.extension().is_some_and(|x| x == "x86_64")).unwrap_or_else(|| panic!("no game in {}", out.display()));
+    let game = std::fs::read_dir(&out).unwrap().flatten().map(|e| e.path()).find(|p| p.extension().is_some_and(|x| x == if platform == "Windows Desktop" { "exe" } else { "x86_64" }) && !p.to_string_lossy().ends_with(".console.exe")).unwrap_or_else(|| panic!("no game in {}", out.display()));
+    if platform != (if cfg!(windows) { "Windows Desktop" } else { "Linux" }) { println!("CROSS EXPORT MADE {}", game.display()); return; }
     let run = std::process::Command::new(&game).current_dir(&out).args(["--headless", "--quit-after", "600"]).env_remove("DOTNET_ROOT").output().unwrap();
     let printed = format!("{}{}", String::from_utf8_lossy(&run.stdout), String::from_utf8_lossy(&run.stderr));
     assert!(printed.contains("exported csharp runs"), "{printed}\n{}", lines.lock().unwrap().join("\n"));
