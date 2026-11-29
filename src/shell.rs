@@ -516,7 +516,8 @@ impl Shell {
         notify(Level::Warn, format!("No workspace can open {}", p.file_name().map_or_else(|| p.display().to_string(), |n| n.to_string_lossy().to_string())));
     }
     fn dialog_dir(&self) -> Option<PathBuf> {
-        if let Some(beside) = self.project_path.as_ref().and_then(|p| p.parent()).filter(|d| d.is_dir()) { return Some(beside.to_path_buf()); }
+        let inside = self.ws.active().map(|p| p.folder.clone());
+        if let Some(beside) = self.project_path.as_ref().and_then(|p| p.parent()).filter(|d| d.is_dir() && inside.as_ref().is_none_or(|f| d.starts_with(f))) { return Some(beside.to_path_buf()); }
         let dir = self.ws.save_dir(self.module.map_or("Files", |m| m.title));
         if self.data_dir.is_some() { let _ = std::fs::create_dir_all(&dir); }
         dir.is_dir().then_some(dir)
@@ -525,7 +526,7 @@ impl Shell {
         if self.dlg.is_some() { return; } let start = self.dialog_dir();
         let rx = crate::tabs::dialog_thread(ctx, move || {
             let all = [crate::suite::ext(), "kiln", "md", "csv", "clip", "psd", "psb", "png", "jpg", "jpeg", "webp", "gif", "bmp", "tga", "tif", "tiff", "ico", "pnm", "ppm", "pgm", "glb", "gltf", "vrm", "fbx", "json", "kdlg", "gdshader", "mid", "midi", "sf2", "wav", "ogg", "mp3", "flac"];
-            let mine = [crate::suite::ext(), "kiln"]; let mut d = rfd::FileDialog::new().add_filter(format!("{} file", crate::suite::window_title()), &mine[..if mine[0] == "kiln" { 1 } else { 2 }]).add_filter("All supported", &all).add_filter("Layered images (.clip .psd .psb)", &["clip", "psd", "psb"]).add_filter("Images", &crate::imgfmt::EXTS)
+            let mine = [crate::suite::ext(), "kiln"]; let mut d = crate::tabs::fd::Dialog::new().add_filter(format!("{} file", crate::suite::window_title()), &mine[..if mine[0] == "kiln" { 1 } else { 2 }]).add_filter("All supported", &all).add_filter("Layered images (.clip .psd .psb)", &["clip", "psd", "psb"]).add_filter("Images", &crate::imgfmt::EXTS)
                 .add_filter("3D models and rigs (.glb .gltf .vrm .fbx)", &["glb", "gltf", "vrm", "fbx"]).add_filter("Audio, MIDI, SoundFonts, songs (.kmus.json)", &["wav", "ogg", "mp3", "flac", "mid", "midi", "sf2", "json"]).add_filter("Dialogue (.kdlg)", &["kdlg", "json"])
                 .add_filter("Godot shaders", &["gdshader"]);
             if let Some(dir) = start { d = d.set_directory(dir); } d.pick_file() });
@@ -534,7 +535,7 @@ impl Shell {
     fn begin_save_dialog(&mut self, ctx: &egui::Context, after: Option<Act>) {
         if self.dlg.is_some() { return; } let start = self.dialog_dir();
         let name = self.project_path.as_ref().and_then(|p| p.file_name()).map_or(format!("untitled.{}", crate::suite::ext()), |n| n.to_string_lossy().to_string());
-        let rx = crate::tabs::dialog_thread(ctx, move || { let mut d = rfd::FileDialog::new().add_filter(format!("{} file", crate::suite::window_title()), &[crate::suite::ext()]).set_file_name(name); if let Some(dir) = start { d = d.set_directory(dir); } d.save_file() });
+        let rx = crate::tabs::dialog_thread(ctx, move || { let mut d = crate::tabs::fd::Dialog::new().add_filter(format!("{} file", crate::suite::window_title()), &[crate::suite::ext()]).set_file_name(name); if let Some(dir) = start { d = d.set_directory(dir); } d.save_file() });
         self.dlg = Some((Dlg::SaveAs(after, self.module), rx));
     }
     fn poll_dialog(&mut self, ctx: &egui::Context) {
@@ -962,7 +963,7 @@ impl eframe::App for Shell {
                 home::Act::Open(m) => self.switch_to(Some(m)),
                 home::Act::Example(m) => { self.switch_to(Some(m)); self.request(Act::Example, ctx); }
                 home::Act::SetPins(v) => self.prefs.pins = Some(v),
-                home::Act::AddCollection => crate::tabs::fd::pick_folder("collection_add", || rfd::FileDialog::new().set_title("Folder to gather Kiln documents from")),
+                home::Act::AddCollection => crate::tabs::fd::pick_folder("collection_add", || crate::tabs::fd::Dialog::new().outside_projects().set_title("Folder to gather Kiln documents from")),
                 home::Act::PickCollection(i) => self.prefs.collection = i,
                 home::Act::RemoveCollection(i) => { let g = crate::tabs::fd::game_project().map(|g| g.display().to_string()); let offset = usize::from(g.as_ref().is_some_and(|g| !self.prefs.collections.contains(g))); if i >= offset { let k = i - offset; if k < self.prefs.collections.len() { self.prefs.collections.remove(k); } } self.prefs.collection = 0; }
                 home::Act::OpenFile(m, p) => { self.switch_to(Some(m)); if self.project_path.as_deref() != Some(p.as_path()) { self.request(Act::Open(p), ctx); } }
@@ -972,7 +973,7 @@ impl eframe::App for Shell {
                 home::Act::Project(ask) => self.project_ask(ask, ctx),
             } }
             self.popped_windows(ctx, dt);
-            self.palette_window(ctx); self.prefs_window(ctx); self.about_window(ctx); self.help_window(ctx); self.session_windows(ctx); self.examples_window(ctx); self.project_windows(ctx); self.toasts(ctx); self.remember_window(ctx);
+            self.palette_window(ctx); self.prefs_window(ctx); self.about_window(ctx); self.help_window(ctx); self.session_windows(ctx); self.examples_window(ctx); crate::tabs::fd::place::window(ctx); self.project_windows(ctx); self.toasts(ctx); self.remember_window(ctx);
             self.autosave_tick(); self.poll_dialog(ctx); if self.data_dir.is_some() { self.update_title(ctx); }
             if self.auto_shot.is_some() { ctx.request_repaint(); }
             return;
@@ -1000,7 +1001,7 @@ impl eframe::App for Shell {
         if let Some(t) = tabs::take_tab_request() { let owner = if self.module.is_some_and(|m| m.tabs.contains(&t.as_str())) { self.module } else { suite::MODULES.iter().find(|m| suite::built(m.id) && m.tabs.contains(&t.as_str())) };
             if let Some(m) = owner { self.switch_to(Some(m)); if let Some(i) = self.tabs.iter().position(|x| x.id() == t) { self.cur = i; } } }
         self.popped_windows(ctx, dt);
-        self.palette_window(ctx); self.prefs_window(ctx); self.about_window(ctx); self.help_window(ctx); self.session_windows(ctx); self.examples_window(ctx); self.project_windows(ctx); self.toasts(ctx); self.remember_window(ctx);
+        self.palette_window(ctx); self.prefs_window(ctx); self.about_window(ctx); self.help_window(ctx); self.session_windows(ctx); self.examples_window(ctx); crate::tabs::fd::place::window(ctx); self.project_windows(ctx); self.toasts(ctx); self.remember_window(ctx);
         if self.module.is_some() && self.baseline.is_none() && self.frame >= self.baseline_frame { self.baseline = Some(self.current_fp(true)); self.autosave_at = Instant::now(); }
         self.autosave_tick();
         self.poll_dialog(ctx);

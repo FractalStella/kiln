@@ -120,7 +120,7 @@ impl Storage {
             ui.horizontal_wrapped(|ui| {
                 if !setup.ready() && !working {
                     if ui.button("Download C#").on_hover_text(format!("The C# engine from Kiln's download page, the .NET SDK ({} MB, from Microsoft) and the C# checker ({} MB, from nuget.org)", install::SDK_MB, install::ROSLYN_MB)).clicked() { let wake = ui.ctx().clone(); install::start(setup.clone(), None, move || wake.request_repaint()); self.csharp_busy = true; }
-                    if ui.button("Install from a file…").on_hover_text("Use a Kiln C# package you already have").clicked() { fd::pick("csharp_pack", || rfd::FileDialog::new().add_filter("Kiln C# package", &["gz"])); }
+                    if ui.button("Install from a file…").on_hover_text("Use a Kiln C# package you already have").clicked() { fd::pick("csharp_pack", || crate::tabs::fd::Dialog::new().add_filter("Kiln C# package", &["gz"])); }
                 }
                 if have > 0 && !working && ui.button("Remove C#…").clicked() { self.remove_csharp = true; }
             });

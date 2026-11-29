@@ -134,7 +134,7 @@ impl ProjSet {
 
 fn info(ui: &mut egui::Ui, s: &str) { crate::forge_ui::callout(ui, if s.starts_with("No ") { crate::forge_ui::Tone::Gold } else { crate::forge_ui::Tone::Teal }, s); }
 fn pick_res(proj: &Path, p: &Path) -> String { if p.starts_with(proj) { super::res_path(proj, p) } else { p.display().to_string() } }
-fn pick_dialog(proj: &Path, exts: &'static [&'static str]) -> impl FnOnce() -> rfd::FileDialog + Send + 'static { let p = proj.to_path_buf(); move || rfd::FileDialog::new().set_directory(&p).add_filter("Files", exts) }
+fn pick_dialog(proj: &Path, exts: &'static [&'static str]) -> impl FnOnce() -> crate::tabs::fd::Dialog + Send + 'static { let p = proj.to_path_buf(); move || crate::tabs::fd::Dialog::new().set_directory(&p).add_filter("Files", exts) }
 
 pub(super) fn ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
     if !st.loaded { st.load(proj); }

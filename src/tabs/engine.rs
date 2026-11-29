@@ -704,7 +704,7 @@ impl Engine {
         if let Some(chosen) = layout_cmd { self.apply_layout_cmd(&chosen); }
         if want_pause { self.toggle_pause(); } if want_step { self.step_game(); } if go_fire { self.xf.station = forge::Station::Fire; }
         if let Some(p) = sel_proj { if self.proj.as_ref() != Some(&p) { if running { self.stop(); } self.crash = Crash::default(); self.proj = Some(p); } }
-        if want_pick { fd::pick_folder("engine_pick", || rfd::FileDialog::new()); }
+        if want_pick { fd::pick_folder("engine_pick", || crate::tabs::fd::Dialog::new().outside_projects()); }
         if let Some(mut v) = fd::take_many("engine_pick") { if let Some(p) = v.pop() { if p.join("project.godot").exists() { if !self.projects.contains(&p) { self.projects.push(p.clone()); } if running { self.stop(); } self.crash = Crash::default(); self.proj = Some(p); self.xf.x.start_open = false; self.xf.station = forge::Station::Forge; } else { notify(Level::Warn, "That folder is not a Kiln game yet. Start a new game instead."); } } }
         if want_refresh { self.projects = super::projects::godot_projects(); if self.proj.is_none() { self.proj = self.projects.first().cloned(); } }
         if want_hub { if self.hub.is_some() { self.hub = None; } else { self.open_hub(); } }

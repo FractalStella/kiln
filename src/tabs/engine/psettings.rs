@@ -200,9 +200,9 @@ fn editor(st: &mut PSet, ui: &mut egui::Ui, r: &Row, proj: &Path) -> Option<Ev> 
     ev
 }
 
-fn dialog(proj: &Path, kind: &Kind) -> impl FnOnce() -> rfd::FileDialog + Send + 'static {
+fn dialog(proj: &Path, kind: &Kind) -> impl FnOnce() -> crate::tabs::fd::Dialog + Send + 'static {
     let (dir, kind, proj) = (proj.to_path_buf(), kind.clone(), proj.to_path_buf());
-    move || { let d = rfd::FileDialog::new().set_directory(&proj); let _ = &dir; match kind { Kind::Image => d.add_filter("Pictures", &["png", "jpg", "jpeg", "webp", "svg", "bmp", "tga"]), Kind::File(e) if !e.is_empty() => { let v: Vec<&str> = e.split(',').collect(); d.add_filter("Files", &v) } _ => d } }
+    move || { let d = crate::tabs::fd::Dialog::new().set_directory(&proj); let _ = &dir; match kind { Kind::Image => d.add_filter("Pictures", &["png", "jpg", "jpeg", "webp", "svg", "bmp", "tga"]), Kind::File(e) if !e.is_empty() => { let v: Vec<&str> = e.split(',').collect(); d.add_filter("Files", &v) } _ => d } }
 }
 
 pub(super) fn ui(ui: &mut egui::Ui, st: &mut PSet, proj: &Path) {

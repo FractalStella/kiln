@@ -114,20 +114,35 @@ impl Tab for Customize {
                 pattern_slab(ui, &mut cfg);
                 f::slab(ui, "Background", "A picture that comes with Kiln, faded behind everything", "layers", |ui| {
                     f::toggle(ui, &mut cfg.on, "Show backgrounds", "One switch for the built-in background and any pictures you set below.");
+                    if f::toggle(ui, &mut cfg.builtin_random, "Random from the ones you choose", "Kiln picks one of your chosen pictures each time it starts.") && cfg.builtin_random && wallpaper::usable_pool(&cfg.builtin_pool).is_empty() {
+                        cfg.builtin_pool = wallpaper::BUILTIN.iter().map(|b| b.0.to_string()).collect();
+                    }
+                    if cfg.builtin_random {
+                        ui.horizontal_wrapped(|ui| {
+                            let pool = wallpaper::usable_pool(&cfg.builtin_pool);
+                            if pool.is_empty() { ui.label(RichText::new("Click pictures below to choose them").color(theme::WARN)); return; }
+                            ui.label(RichText::new(format!("{} chosen. Showing now: {}", pool.len(), builtin_name(&wallpaper::current_builtin(&cfg)))).color(theme::BONE2));
+                            if ui.add_enabled(pool.len() > 1, egui::Button::new("Pick another now")).clicked() { wallpaper::draw_another(&cfg); }
+                        });
+                    }
                     ui.add_space(4.0);
                     ui.horizontal_wrapped(|ui| {
                         ui.spacing_mut().item_spacing = vec2(14.0, 14.0);
                         let mut choices: Vec<(String, String)> = vec![(String::new(), "None".to_string())];
                         choices.extend(wallpaper::BUILTIN.iter().map(|b| (b.0.to_string(), b.1.to_string())));
+                        if cfg.builtin_random { choices.retain(|c| !c.0.is_empty()); }
                         for (id, name) in choices {
-                            let on: bool = cfg.builtin == id;
+                            let on: bool = if cfg.builtin_random { cfg.builtin_pool.contains(&id) } else { cfg.builtin == id };
                             let (rect, response) = ui.allocate_exact_size(vec2(240.0, 135.0), egui::Sense::click());
                             ui.painter().rect_filled(rect, 4.0, theme::INK0);
                             if id.is_empty() { ui.painter().text(rect.center(), egui::Align2::CENTER_CENTER, "Plain background", egui::FontId::proportional(13.0), theme::BONE3); }
                             else if let Some(tex) = wallpaper::builtin_texture(ui.ctx(), &id) { let s = tex.size_vec2(); let k = (rect.width() / s.x).max(rect.height() / s.y); let uw = rect.width() / (s.x * k); let uh = rect.height() / (s.y * k); ui.painter().with_clip_rect(rect).image(tex.id(), rect, egui::Rect::from_min_max(egui::pos2((1.0 - uw) * 0.5, (1.0 - uh) * 0.5), egui::pos2((1.0 + uw) * 0.5, (1.0 + uh) * 0.5)), Color32::WHITE); }
                             ui.painter().rect_stroke(rect, 4.0, egui::Stroke::new(if on { 2.5 } else { 1.0 }, if on { theme::EMBER_HI } else { Color32::from_black_alpha(160) }), egui::StrokeKind::Inside);
                             ui.painter().text(rect.left_bottom() + vec2(8.0, -8.0), egui::Align2::LEFT_BOTTOM, if on { format!("{name}  ✓") } else { name }, egui::FontId::proportional(12.5), Color32::WHITE);
-                            if response.on_hover_text("Click to use this one").clicked() { cfg.builtin = id; }
+                            response.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, true, on, wallpaper::BUILTIN.iter().find(|b| b.0 == id).map_or("None", |b| b.1)));
+                            if response.on_hover_text(if cfg.builtin_random { "Click to add it to the random ones, or take it out" } else { "Click to use this one" }).clicked() {
+                                if cfg.builtin_random { if on { cfg.builtin_pool.retain(|p| *p != id); } else { cfg.builtin_pool.push(id); } } else { cfg.builtin = id; }
+                            }
                         }
                     });
                     f::field(ui, "Strength", "How strongly the built-in picture shows. Low keeps text easy to read.", |ui| { ui.add(theme::slider(&mut cfg.builtin_opacity, 0.02..=0.6).show_value(false)); });
@@ -174,7 +189,7 @@ impl Tab for Customize {
                                 if f::toggle(ui, &mut shown, "Show here", "Shows pictures on this screen. Off leaves the plain background, including the built-in one.") { cfg.hidden.retain(|h| h != key); if !shown { cfg.hidden.push(key.to_string()); } }
                                 if key.starts_with("engine_") { ui.horizontal(|ui| { ui.label(RichText::new("Built-in background here").size(11.5).color(theme::BONE3)); pick_builtin(ui, &mut cfg, key, true); }); }
                                 ui.add_space(4.0);
-                                if theme::primary_button(ui, "", "Choose a picture…", "PNG, JPG or WebP").clicked() { self.target = Some(key.to_string()); fd::pick("customize_pick", || rfd::FileDialog::new().add_filter("Pictures", &crate::imgfmt::EXTS)); }
+                                if theme::primary_button(ui, "", "Choose a picture…", "PNG, JPG or WebP").clicked() { self.target = Some(key.to_string()); fd::pick("customize_pick", || crate::tabs::fd::Dialog::new().add_filter("Pictures", &crate::imgfmt::EXTS)); }
                                 if wallpaper::has(key) && theme::quiet_button(ui, "Remove", "Go back to no picture here").clicked() { wallpaper::remove(key); self.msg = "Picture removed".to_string(); }
                             });
                         });
@@ -191,7 +206,7 @@ fn builtin_name(id: &str) -> String { wallpaper::BUILTIN.iter().find(|b| b.0 == 
 
 fn pick_builtin(ui: &mut egui::Ui, cfg: &mut wallpaper::Config, key: &str, enabled: bool) {
     let current: String = cfg.builtin_by.get(key).cloned().unwrap_or_default();
-    let shown: String = if current.is_empty() { format!("Default ({})", if cfg.builtin.is_empty() { "None".to_string() } else { builtin_name(&cfg.builtin) }) } else if current == "none" { "None".to_string() } else { builtin_name(&current) };
+    let shown: String = if current.is_empty() { format!("Default ({})", if cfg.builtin_random { "random".to_string() } else if cfg.builtin.is_empty() { "None".to_string() } else { builtin_name(&cfg.builtin) }) } else if current == "none" { "None".to_string() } else { builtin_name(&current) };
     ui.add_enabled_ui(enabled, |ui| {
         egui::ComboBox::from_id_salt(("builtin_for", key)).selected_text(shown).width(190.0).show_ui(ui, |ui| {
             if ui.selectable_label(current.is_empty(), "Default").clicked() { cfg.builtin_by.remove(key); }

@@ -300,10 +300,10 @@ impl AnimateTab {
         for a in &real.anims { ui.label(egui::RichText::new(format!("{}   {:.2} s{}", a.name, a.length, if a.looped { "   loops" } else { "" })).color(crate::theme::BONE2)); }
         crate::theme::section(ui, "Export as");
         if ui.add(egui::Button::new(egui::RichText::new("glTF (.glb)…").strong()).min_size(vec2(ui.available_width(), 26.0))).on_hover_text("A standard .glb for any 3D app (Blender, Unity, Unreal, three.js): the model with its bones, shape keys and every clip").clicked() {
-            match build::glb::export_glb_plain(real, cx.shared) { Ok(b) => { let note = build::glb::export_note(real); if !note.is_empty() { notify(Level::Warn, note.trim_start_matches(" - ").to_string()); } let n = format!("{}.glb", build::glb::slug(&real.name)); crate::tabs::fd::save_bytes(move || rfd::FileDialog::new().add_filter("glTF binary", &["glb"]).set_file_name(&n), b); } Err(e) => self.toast(format!("Export failed: {e}")) } ui.close(); }
+            match build::glb::export_glb_plain(real, cx.shared) { Ok(b) => { let note = build::glb::export_note(real); if !note.is_empty() { notify(Level::Warn, note.trim_start_matches(" - ").to_string()); } let n = format!("{}.glb", build::glb::slug(&real.name)); crate::tabs::fd::save_bytes(move || crate::tabs::fd::Dialog::new().add_filter("glTF binary", &["glb"]).set_file_name(&n), b); } Err(e) => self.toast(format!("Export failed: {e}")) } ui.close(); }
         ui.label(egui::RichText::new("For any 3D app: Blender, Unreal, three.js").small().color(crate::theme::BONE3)); ui.add_space(4.0);
         if ui.add(egui::Button::new(egui::RichText::new(format!("{engine} bundle…")).strong()).min_size(vec2(ui.available_width(), 26.0))).on_hover_text("Pick a folder inside your project: the model, its clips (looping clips get -loop), textures and a ready-to-drag scene").clicked() {
-            crate::tabs::fd::pick_folder("anim_bundle", move || rfd::FileDialog::new().set_title(format!("Export the {engine} bundle into this folder (inside your {engine} project)"))); ui.close(); }
+            crate::tabs::fd::export_folder("anim_bundle", move || crate::tabs::fd::Dialog::new().set_title(format!("Export the {engine} bundle into this folder (inside your {engine} project)"))); ui.close(); }
         ui.label(egui::RichText::new(format!("Ready to drag into {engine}, with an AnimationPlayer")).small().color(crate::theme::BONE3));
         if !self.export_msg.is_empty() { ui.add_space(4.0); ui.label(egui::RichText::new(&self.export_msg).small().color(crate::theme::BONE2)); }
     }

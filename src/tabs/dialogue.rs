@@ -315,9 +315,9 @@ impl DialogueTab {
         match act {
             Some("undo") => self.do_undo(), Some("redo") => self.do_redo(), Some("tidy") => self.auto_layout(), Some("fit") => self.cv.fit_next = true,
             Some("export") => self.export = Some(addon::slug("story")),
-            Some("json") => { let b = serde_json::to_vec_pretty(&self.json_doc()).unwrap_or_default(); super::fd::save_bytes(|| rfd::FileDialog::new().add_filter("KILN dialogue graphs", &["json"]).set_file_name("dialogue.json"), b); }
-            Some("ink") => { let b = ink::to_ink(&self.d, "story", "").into_bytes(); super::fd::save_bytes(|| rfd::FileDialog::new().add_filter("ink script", &["ink"]).set_file_name("story.ink"), b); }
-            Some("import") => super::fd::pick("dlg_json", || rfd::FileDialog::new().add_filter("KILN dialogue graphs", &["json"])),
+            Some("json") => { let b = serde_json::to_vec_pretty(&self.json_doc()).unwrap_or_default(); super::fd::save_bytes(|| crate::tabs::fd::Dialog::new().add_filter("KILN dialogue graphs", &["json"]).set_file_name("dialogue.json"), b); }
+            Some("ink") => { let b = ink::to_ink(&self.d, "story", "").into_bytes(); super::fd::save_bytes(|| crate::tabs::fd::Dialog::new().add_filter("ink script", &["ink"]).set_file_name("story.ink"), b); }
+            Some("import") => super::fd::pick("dlg_json", || crate::tabs::fd::Dialog::new().add_filter("KILN dialogue graphs", &["json"])),
             Some("sample") => self.load_sample(cx),
             Some("inktext") => { if self.ink_text.take().is_none() { self.ink_text = Some((ink::to_ink(&self.d, "story", &self.gid), vec![])); } }
             Some("play") => { if self.side == 2 { self.side = 0; } else { self.side = 2; self.hide_right = false; if !self.stage.active { self.start_test(false); } } }
@@ -405,7 +405,7 @@ impl DialogueTab {
         if let Some(i) = remove_portrait { let ps = &mut self.d.characters[ci].portraits; if ps.len() > 1 { ps.remove(i); ch = true; } }
         ui.horizontal_wrapped(|ui| {
             if ui.button("+ From texture…").clicked() { self.pick = Some(PickTex { name: "happy".into(), sel: None }); }
-            if ui.button("Import image…").clicked() { super::fd::pick_many("dlg_portraits", || rfd::FileDialog::new().add_filter("images", &crate::imgfmt::EXTS)); }
+            if ui.button("Import image…").clicked() { super::fd::pick_many("dlg_portraits", || crate::tabs::fd::Dialog::new().add_filter("images", &crate::imgfmt::EXTS)); }
             if let Some(ps) = super::fd::take_many("dlg_portraits") { let n = self.import_images(&cid, ps, cx); self.status = crate::pl(format!("Imported {n} portrait(s)")); }
             if ui.button("Placeholder").clicked() { self.placeholder(&cid, cx); }
             if ui.button(RichText::new("Delete char").color(RED)).clicked() { remove_char = true; }
@@ -607,9 +607,9 @@ impl DialogueTab {
         let nm = addon::slug(name); if !open { self.export = None; }
         match run {
             Some(1) => { let files = self.files(&nm); self.export = None;
-                super::fd::save_into(|| rfd::FileDialog::new().set_title(format!("{} project folder", crate::unity::name())), move |dir| addon::write_dir(dir, &files).map(|_| format!("Wrote {} files into {}", files.len(), dir.display())).map_err(|e| format!("Export failed: {e}"))); }
+                super::fd::save_into(|| crate::tabs::fd::Dialog::new().set_title(format!("{} project folder", crate::unity::name())), move |dir| addon::write_dir(dir, &files).map(|_| format!("Wrote {} files into {}", files.len(), dir.display())).map_err(|e| format!("Export failed: {e}"))); }
             Some(2) => { let files = self.files(&nm); self.export = None;
-                super::fd::save(|| rfd::FileDialog::new().add_filter("zip", &["zip"]).set_file_name("kiln_dialogue.zip"), move |p| addon::write_zip(p, &files).map(|_| format!("Zipped dialogue + addon ({} files) to {}", files.len(), p.display())).map_err(|e| format!("Zip failed: {e}"))); }
+                super::fd::save(|| crate::tabs::fd::Dialog::new().add_filter("zip", &["zip"]).set_file_name("kiln_dialogue.zip"), move |p| addon::write_zip(p, &files).map(|_| format!("Zipped dialogue + addon ({} files) to {}", files.len(), p.display())).map_err(|e| format!("Zip failed: {e}"))); }
             _ => {}
         }
     }

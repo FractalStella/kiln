@@ -11,12 +11,12 @@ impl Shell {
         match ask {
             Ask::Switch(to) => if to != self.ws.current { self.request(Act::Project(to), ctx); },
             Ask::New => self.projects_ui.new = Some((String::new(), self.ws.root().join("Projects"), true)),
-            Ask::AddFolder => crate::tabs::fd::pick_folder("workspace_add", || rfd::FileDialog::new().set_title("A folder to use as a project")),
-            Ask::ImportGodot => crate::tabs::fd::pick_folder("workspace_godot", || rfd::FileDialog::new().set_title("The folder of your Godot project")),
+            Ask::AddFolder => crate::tabs::fd::pick_folder("workspace_add", || crate::tabs::fd::Dialog::new().outside_projects().set_title("A folder to use as a project")),
+            Ask::ImportGodot => crate::tabs::fd::pick_folder("workspace_godot", || crate::tabs::fd::Dialog::new().outside_projects().set_title("The folder of your Godot project")),
             Ask::Import(game) => self.import_godot(&game, ctx),
             Ask::Settings(folder) => self.projects_ui.settings = Some(folder),
             Ask::Pin(folder) => { if let Some(p) = self.ws.find_mut(&folder) { p.pinned = !p.pinned; } self.save_workspace(); }
-            Ask::SaveRoot => { let start = self.ws.root(); crate::tabs::fd::pick_folder("workspace_root", move || rfd::FileDialog::new().set_title("Where Kiln should keep your files").set_directory(start)); }
+            Ask::SaveRoot => { let start = self.ws.root(); crate::tabs::fd::pick_folder("workspace_root", move || crate::tabs::fd::Dialog::new().outside_projects().set_title("Where Kiln should keep your files").set_directory(start)); }
         }
     }
     fn import_godot(&mut self, picked: &std::path::Path, ctx: &egui::Context) {
@@ -82,7 +82,7 @@ impl Shell {
                 ui.label(egui::RichText::new("A folder for everything that belongs together: boards, maps, art, sound, story and the game itself.").color(theme::BONE2));
                 ui.add_space(6.0);
                 let field = ui.add(egui::TextEdit::singleline(&mut name).id(egui::Id::new("new_project_name")).hint_text("Name").desired_width(f32::INFINITY)); theme::autofocus(&field);
-                ui.horizontal(|ui| { if ui.button("In…").clicked() { let start = parent.clone(); crate::tabs::fd::pick_folder("workspace_parent", move || rfd::FileDialog::new().set_directory(start)); } ui.add(egui::Label::new(egui::RichText::new(parent.join(workspace::safe_name(&name)).display().to_string()).small().color(theme::BONE3)).truncate()); });
+                ui.horizontal(|ui| { if ui.button("In…").clicked() { let start = parent.clone(); crate::tabs::fd::pick_folder("workspace_parent", move || crate::tabs::fd::Dialog::new().outside_projects().set_directory(start)); } ui.add(egui::Label::new(egui::RichText::new(parent.join(workspace::safe_name(&name)).display().to_string()).small().color(theme::BONE3)).truncate()); });
                 ui.checkbox(&mut git, "Keep a history of changes (git)").on_hover_text("Every module's files are committed together. Use the Projects module to commit and push");
                 ui.add_space(8.0);
                 ui.horizontal(|ui| { if ui.add_enabled(!name.trim().is_empty(), egui::Button::new(egui::RichText::new("Create and open").strong())).clicked() || (!name.trim().is_empty() && theme::enter_ctx(ui.ctx())) { make = true; } if ui.button("Cancel").clicked() { close = true; } });

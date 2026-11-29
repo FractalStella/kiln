@@ -134,7 +134,7 @@ impl Tab for Projects {
         if want_account { self.account = Some(String::new()); }
         if want_key { self.key_edit = Some(self.cfg.itch_key.clone()); }
         if want_refresh { self.refresh(); self.load_repos(); }
-        if want_folder { let s = self.root.clone(); fd::pick_folder("projects_root", move || rfd::FileDialog::new().set_directory(s)); }
+        if want_folder { let s = self.root.clone(); fd::pick_folder("projects_root", move || crate::tabs::fd::Dialog::new().outside_projects().set_directory(s)); }
         if let Some(mut v) = fd::take_many("projects_root") { if let Some(p) = v.pop() { self.set_root(p); } }
         let q = self.search.to_lowercase(); let f = self.filter;
         let shown: Vec<usize> = self.list.iter().enumerate().filter(|(_, p)| (match f { Filter::All => true, Filter::Godot => p.kind == Kind::Godot, Filter::Web => p.kind == Kind::Web, Filter::Software => p.kind == Kind::Software, Filter::Other => matches!(p.kind, Kind::Other | Kind::Blender), Filter::Cloud => false }) && (q.is_empty() || p.name().to_lowercase().contains(&q))).map(|(i, _)| i).collect();

@@ -362,7 +362,7 @@ impl Tab for Jams {
             for row in rows.chunks(per) { ui.horizontal_top(|ui| { for &k in row { self.card(ui, k, t); } }); }
         }); });
         for a in std::mem::take(&mut self.todo) { match a {
-            "ics" => { let b = self.ics().into_bytes(); fd::save_bytes(|| rfd::FileDialog::new().set_title("Save the jam calendar").add_filter("Calendar", &["ics"]).set_file_name("jams.ics"), b); }
+            "ics" => { let b = self.ics().into_bytes(); fd::save_bytes(|| crate::tabs::fd::Dialog::new().set_title("Save the jam calendar").add_filter("Calendar", &["ics"]).set_file_name("jams.ics"), b); }
             "refreshall" => { let ids: Vec<u32> = self.doc.jams.iter().filter(|j| !j.url.is_empty()).map(|j| j.id).collect(); for id in ids { self.refresh(id); } }
             _ => {} } }
         self.autosave(&ctx);

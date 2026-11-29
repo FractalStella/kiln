@@ -147,12 +147,12 @@ impl Present {
         match what {
             "play" | "playhere" => { if what == "play" { self.cur = 0; } self.play = true; self.step = 0; self.prev = None; self.remote = (false, false, false); self.t0 = ctx.input(|i| i.time); self.started = self.t0; self.edit = None; ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(true)); }
             "stop" => { self.play = false; ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(false)); }
-            "pdf" => { let b = export::pdf(&self.deck, &self.media, 1920); fd::save_bytes(move || rfd::FileDialog::new().set_title("Export PDF").add_filter("PDF", &["pdf"]).set_file_name(format!("{name}.pdf")), b); }
-            "pptx" => { let b = export::pptx(&self.deck, &self.media); fd::save_bytes(move || rfd::FileDialog::new().set_title("Export PowerPoint").add_filter("PowerPoint", &["pptx"]).set_file_name(format!("{name}.pptx")), b); }
-            "html" => { let b = export::html(&self.deck, &self.media).into_bytes(); fd::save_bytes(move || rfd::FileDialog::new().set_title("Export a web page").add_filter("Web page", &["html"]).set_file_name(format!("{name}.html")), b); }
-            "png" => fd::pick_folder("present_png", || rfd::FileDialog::new().set_title("Folder for the slide pictures")),
-            "image" => fd::pick("present_img", || rfd::FileDialog::new().set_title("Insert a picture").add_filter("Pictures", &crate::imgfmt::EXTS)),
-            "bgimage" => fd::pick("present_bg", || rfd::FileDialog::new().set_title("Background picture for every slide").add_filter("Pictures", &crate::imgfmt::EXTS)),
+            "pdf" => { let b = export::pdf(&self.deck, &self.media, 1920); fd::save_bytes(move || crate::tabs::fd::Dialog::new().set_title("Export PDF").add_filter("PDF", &["pdf"]).set_file_name(format!("{name}.pdf")), b); }
+            "pptx" => { let b = export::pptx(&self.deck, &self.media); fd::save_bytes(move || crate::tabs::fd::Dialog::new().set_title("Export PowerPoint").add_filter("PowerPoint", &["pptx"]).set_file_name(format!("{name}.pptx")), b); }
+            "html" => { let b = export::html(&self.deck, &self.media).into_bytes(); fd::save_bytes(move || crate::tabs::fd::Dialog::new().set_title("Export a web page").add_filter("Web page", &["html"]).set_file_name(format!("{name}.html")), b); }
+            "png" => fd::export_folder("present_png", || crate::tabs::fd::Dialog::new().set_title("Folder for the slide pictures")),
+            "image" => fd::pick("present_img", || crate::tabs::fd::Dialog::new().set_title("Insert a picture").add_filter("Pictures", &crate::imgfmt::EXTS)),
+            "bgimage" => fd::pick("present_bg", || crate::tabs::fd::Dialog::new().set_title("Background picture for every slide").add_filter("Pictures", &crate::imgfmt::EXTS)),
             "undo" => if let Some(d) = self.undo.pop() { self.redo.push(std::mem::replace(&mut self.deck, d.clone())); self.seen = d; self.sel.clear(); self.edit = None; },
             "redo" => if let Some(d) = self.redo.pop() { self.undo.push(std::mem::replace(&mut self.deck, d.clone())); self.seen = d; self.sel.clear(); self.edit = None; },
             "new" => { let s = self.deck.slide_from_layout(1); self.cur = (self.cur + 1).min(self.deck.slides.len()); self.deck.slides.insert(self.cur, s); self.sel.clear(); }

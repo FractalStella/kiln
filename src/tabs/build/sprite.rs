@@ -23,7 +23,7 @@ fn reshape(o: &mut Object) { let Some(s) = o.sprite.clone() else { return }; let
 
 impl BuildTab {
     pub(super) fn sprite_menu(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, cx: &mut TabCtx) {
-        if ui.button("Sprite from image…").on_hover_text("A flat picture standing in the level (Godot Sprite3D): signs, grass cards, posters").clicked() { crate::tabs::fd::pick("sprite_img", || rfd::FileDialog::new().add_filter("Images", &crate::imgfmt::EXTS)); ui.close(); }
+        if ui.button("Sprite from image…").on_hover_text("A flat picture standing in the level (Godot Sprite3D): signs, grass cards, posters").clicked() { crate::tabs::fd::pick("sprite_img", || crate::tabs::fd::Dialog::new().add_filter("Images", &crate::imgfmt::EXTS)); ui.close(); }
         ui.menu_button("Rig sprite", |ui| {
             let list = crate::rigasset::list();
             if list.is_empty() { crate::forge_ui::empty(ui, "plus", "No Rig assets yet", "In Rig: Export > Kiln asset saves one (every clip, ready to place here)"); }

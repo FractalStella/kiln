@@ -7,7 +7,7 @@ pub fn bone_color(id: u32) -> Color32 { let h = (id as f32 * 0.618_034 + 0.47).f
 impl Rig2d {
     pub(super) fn import_images_dialog(&mut self, ctx: &egui::Context) {
         if self.doc.is_none() { self.open_dialog(ctx); return; }
-        if self.multi.img_rx.is_none() { self.multi.img_rx = Some(super::super::dialog_thread(ctx, || rfd::FileDialog::new().add_filter("Images", &crate::imgfmt::EXTS).pick_files())); }
+        if self.multi.img_rx.is_none() { self.multi.img_rx = Some(super::super::dialog_thread(ctx, || crate::tabs::fd::Dialog::new().add_filter("Images", &crate::imgfmt::EXTS).pick_files())); }
     }
     pub(super) fn poll_images(&mut self) {
         let Some(rx) = &self.multi.img_rx else { return };

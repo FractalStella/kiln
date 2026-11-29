@@ -286,10 +286,10 @@ impl Tab for Vector {
         });
         if tool != self.tool { if self.tool == Tool::Pen { self.finish_pen(false); } self.tool = tool; }
         self.snap = snapping; self.grid = grid; if fit { self.fit = true; } if back { self.history(true); } if forward { self.history(false); }
-        if open { fd::pick("vector_open", || rfd::FileDialog::new().set_title("Open an SVG drawing").add_filter("SVG", &["svg"])); }
+        if open { fd::pick("vector_open", || crate::tabs::fd::Dialog::new().set_title("Open an SVG drawing").add_filter("SVG", &["svg"])); }
         match export {
-            Some(0) => { let text = svg::write(&self.art); fd::save_bytes(move || rfd::FileDialog::new().set_title("Save the drawing").add_filter("SVG", &["svg"]).set_file_name("drawing.svg"), text.into_bytes()); }
-            Some(k @ 1..=3) => match self.export_png([1.0, 2.0, 4.0][k as usize - 1]) { Ok(b) => fd::save_bytes(move || rfd::FileDialog::new().set_title("Save the picture").add_filter("PNG", &["png"]).set_file_name("drawing.png"), b), Err(e) => notify(Level::Error, e) },
+            Some(0) => { let text = svg::write(&self.art); fd::save_bytes(move || crate::tabs::fd::Dialog::new().set_title("Save the drawing").add_filter("SVG", &["svg"]).set_file_name("drawing.svg"), text.into_bytes()); }
+            Some(k @ 1..=3) => match self.export_png([1.0, 2.0, 4.0][k as usize - 1]) { Ok(b) => fd::save_bytes(move || crate::tabs::fd::Dialog::new().set_title("Save the picture").add_filter("PNG", &["png"]).set_file_name("drawing.png"), b), Err(e) => notify(Level::Error, e) },
             Some(4) => match self.export_png(1.0).ok().and_then(|b| crate::project::decode_rgba(&b)) { Some((w, h, px)) => { cx.shared.add_texture("drawing", w, h, px); notify(Level::Success, "Added to Assets"); } None => notify(Level::Error, "Could not draw the picture") },
             _ => {}
         }

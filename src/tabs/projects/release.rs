@@ -16,9 +16,35 @@ pub fn project_name(path: &Path) -> String {
 
 pub fn build_dir(path: &Path, p: &Preset) -> PathBuf { net::dir().unwrap_or_else(|| std::env::temp_dir().join("kiln-projects")).join("builds").join(path.file_name().unwrap_or_default()).join(slug(&p.name)) }
 
+const BUILD_MARK: &str = ".kiln-build";
+
+pub fn project_build_dir(project: &Path, p: &Preset) -> PathBuf {
+    let mut out = project.join("builds").join(slug(&p.name));
+    let theirs = |d: &Path| d.exists() && !d.join(BUILD_MARK).is_file() && std::fs::read_dir(d).map_or(true, |mut r| r.next().is_some());
+    let base = out.clone(); let mut n = 2;
+    while theirs(&out) { out = base.with_file_name(format!("{}-kiln{}", slug(&p.name), if n == 2 { String::new() } else { format!("-{n}") })); n += 1; }
+    out
+}
+
+pub fn clean_build_dir(out: &Path, inside_project: Option<&Path>) -> Result<(), String> {
+    let _ = std::fs::remove_dir_all(out); std::fs::create_dir_all(out).map_err(|e| format!("Could not make {}: {e}", out.display()))?;
+    if let Some(project) = inside_project {
+        std::fs::write(out.join(BUILD_MARK), "Kiln empties this folder before each build.\n").map_err(|e| e.to_string())?;
+        let builds = project.join("builds");
+        for (name, text) in [(".gdignore", ""), (".gitignore", "*\n")] { let file = builds.join(name); if !file.exists() { let _ = std::fs::write(file, text); } }
+    }
+    Ok(())
+}
+
+pub fn new_build_dir(path: &Path, p: &Preset) -> Result<PathBuf, String> {
+    let project = crate::workspace::current_folder().filter(|f| path.starts_with(f));
+    let out = project.as_deref().map_or_else(|| build_dir(path, p), |f| project_build_dir(f, p));
+    clean_build_dir(&out, project.as_deref())?; Ok(out)
+}
+
 pub fn godot_build(path: &Path, p: &Preset, log: Log) -> Result<PathBuf, String> {
     crate::csharp::check_export(path, &p.platform, false)?;
-    let out = build_dir(path, p); let _ = std::fs::remove_dir_all(&out); std::fs::create_dir_all(&out).map_err(|e| e.to_string())?;
+    let out = new_build_dir(path, p)?;
     let target = if p.platform == "Web" { out.join("index.html") } else { out.join(format!("{}{}", project_name(path), ext(&p.platform))) };
     log(format!("Building {} -> {}", p.name, target.display()));
     net::run(Command::new(super::core::godot_tool_for(path)).args(["--headless", "--path"]).arg(path).args(["--export-release", &p.name]).arg(&target), log)?;
@@ -71,3 +97,21 @@ pub fn steam_files(dir: &Path, app: &str, depot: &str, desc: &str) -> Result<Pat
     Ok(app_vdf)
 }
 pub fn steam_push(vdf: &Path, user: &str, log: Log) -> Result<(), String> { if user.trim().is_empty() { return Err("Enter your Steam build account name".into()); } net::run(Command::new("steamcmd").args(["+login", user.trim(), "+run_app_build"]).arg(vdf).arg("+quit"), log) }
+
+#[cfg(test)]
+mod build_place_tests {
+    use super::*;
+    #[test] fn builds_land_in_the_project_and_never_wipe_someone_elses_folder() {
+        let project = std::env::temp_dir().join(format!("kiln-builds-{}", std::process::id())); let _ = std::fs::remove_dir_all(&project); std::fs::create_dir_all(&project).unwrap();
+        let preset = Preset { name: "Linux".into(), platform: "Linux".into() };
+        let out = project_build_dir(&project, &preset); assert_eq!(out, project.join("builds/linux"));
+        clean_build_dir(&out, Some(&project)).unwrap(); std::fs::write(out.join("game"), "x").unwrap();
+        assert!(project.join("builds/.gdignore").is_file() && project.join("builds/.gitignore").is_file());
+        assert_eq!(project_build_dir(&project, &preset), out, "Kiln's own build folder is reused");
+        clean_build_dir(&out, Some(&project)).unwrap(); assert!(!out.join("game").exists());
+        std::fs::remove_file(out.join(BUILD_MARK)).unwrap(); std::fs::write(out.join("mine.txt"), "keep").unwrap();
+        let other = project_build_dir(&project, &preset); assert_eq!(other, project.join("builds/linux-kiln")); clean_build_dir(&other, Some(&project)).unwrap();
+        assert_eq!(std::fs::read_to_string(out.join("mine.txt")).unwrap(), "keep");
+        let _ = std::fs::remove_dir_all(project);
+    }
+}

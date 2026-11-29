@@ -74,8 +74,8 @@ impl Notes {
         match what {
             "new" => { let mut k = 1; let name = loop { let t = if k == 1 { "New note".to_string() } else { format!("New note {k}") }; if self.find(&t).is_none() { break t; } k += 1; }; self.open(&name); }
             "delete" => { if self.cur < self.doc.notes.len() { self.doc.notes.remove(self.cur); self.cur = self.cur.saturating_sub(1); } }
-            "import" => fd::pick_folder("notes_dir", || rfd::FileDialog::new().set_title("Folder of Markdown notes to add (an Obsidian vault works)")),
-            "export" => { let notes = self.doc.notes.clone(); fd::save_into(|| rfd::FileDialog::new().set_title("Folder to write the notes into, one .md each"), move |dir| {
+            "import" => fd::pick_folder("notes_dir", || crate::tabs::fd::Dialog::new().set_title("Folder of Markdown notes to add (an Obsidian vault works)")),
+            "export" => { let notes = self.doc.notes.clone(); fd::save_into(|| crate::tabs::fd::Dialog::new().set_title("Folder to write the notes into, one .md each"), move |dir| {
                 for n in &notes { let name: String = n.title.chars().map(|c| if c.is_alphanumeric() || matches!(c, ' ' | '-' | '_') { c } else { '_' }).collect(); let d = if n.folder.trim().is_empty() { dir.to_path_buf() } else { dir.join(n.folder.trim()) };
                     std::fs::create_dir_all(&d).map_err(|e| e.to_string())?; std::fs::write(d.join(format!("{}.md", if name.trim().is_empty() { "note" } else { name.trim() })), &n.text).map_err(|e| e.to_string())?; }
                 Ok(format!("Wrote {} notes to {}", notes.len(), dir.display())) }); }

@@ -177,7 +177,7 @@ impl Library {
     }
 
     fn start_export(&mut self, scope: Scope, opts: ExportOpts, _cx: &TabCtx) {
-        self.pending_exp = Some((scope, opts)); super::fd::pick_folder("lib_export", || rfd::FileDialog::new().set_title("Export into folder"));
+        self.pending_exp = Some((scope, opts)); super::fd::export_folder("lib_export", || crate::tabs::fd::Dialog::new().set_title("Export into folder"));
     }
     fn poll_dialogs(&mut self, cx: &mut TabCtx) {
         if let Some(dir) = super::fd::take("lib_export") { if let Some((s, o)) = self.pending_exp.take() { self.export_into(s, o, dir, cx); } }
@@ -263,8 +263,8 @@ impl Library {
             "all" => { for &i in &self.view { self.sel.insert(self.items[i].key); } }
             "none" => self.sel.clear(),
             "delete" => self.confirm = Some(deletable.clone()),
-            "import" => super::fd::pick_many("lib_import", || rfd::FileDialog::new().set_title("Import assets")),
-            "import_dir" => super::fd::pick_folder("lib_import", || rfd::FileDialog::new().set_title("Import every supported file in this folder")),
+            "import" => super::fd::pick_many("lib_import", || crate::tabs::fd::Dialog::new().set_title("Import assets")),
+            "import_dir" => super::fd::pick_folder("lib_import", || crate::tabs::fd::Dialog::new().set_title("Import every supported file in this folder")),
             _ => {} } }
     }
 

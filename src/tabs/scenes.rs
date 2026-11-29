@@ -62,7 +62,7 @@ impl Scenes {
         if k + 1 < n { self.goto_step(si, k + 1, now); } else if self.g.scenes[si].end == 1 && si + 1 < self.g.scenes.len() { self.goto_step(si + 1, 0, now); } else { self.sel = Sel::Menu; crate::sfx::play::stop(); } }
     fn pick(&mut self, key: &str, what: &str, sel: Sel, idx: usize) {
         self.pick_for = Some((what.to_string(), sel, idx));
-        if what.contains("music") || what.contains("sound") { fd::pick(key, || rfd::FileDialog::new().add_filter("Sound", &["wav", "ogg", "mp3"])); } else { fd::pick(key, || rfd::FileDialog::new().add_filter("Pictures", &crate::imgfmt::EXTS)); }
+        if what.contains("music") || what.contains("sound") { fd::pick(key, || crate::tabs::fd::Dialog::new().add_filter("Sound", &["wav", "ogg", "mp3"])); } else { fd::pick(key, || crate::tabs::fd::Dialog::new().add_filter("Pictures", &crate::imgfmt::EXTS)); }
     }
     fn picked(&mut self, p: &Path) {
         let Some((what, sel, idx)) = self.pick_for.take() else { return }; let s = p.to_string_lossy().to_string();
@@ -210,7 +210,7 @@ impl Scenes {
                 resp.context_menu(|ui| { if ui.button("Duplicate").clicked() { act = Some((1, k)); ui.close(); } if ui.button("Move left").clicked() { act = Some((2, k)); ui.close(); } if ui.button("Move right").clicked() { act = Some((3, k)); ui.close(); } if ui.button("Delete").clicked() { act = Some((4, k)); ui.close(); } });
             }
             if ui.add(egui::Button::new("+ Step").min_size(vec2(70.0, 78.0))).on_hover_text("Add a step after the selected one").clicked() { act = Some((5, cur)); }
-            if ui.add(egui::Button::new("From Story…").min_size(vec2(92.0, 78.0))).on_hover_text("Write the dialogue in Story, then bring its lines in here: one step for each line (a .kstory or .ink file)").clicked() { fd::pick("sc_story", || rfd::FileDialog::new().set_title("A conversation written in Story").add_filter("Story or ink", &["kstory", "ink"])); }
+            if ui.add(egui::Button::new("From Story…").min_size(vec2(92.0, 78.0))).on_hover_text("Write the dialogue in Story, then bring its lines in here: one step for each line (a .kstory or .ink file)").clicked() { fd::pick("sc_story", || crate::tabs::fd::Dialog::new().set_title("A conversation written in Story").add_filter("Story or ink", &["kstory", "ink"])); }
         }); });
         let steps = &mut self.g.scenes[i].steps;
         match act { Some((0, k)) => self.goto_step(i, k, now), Some((1, k)) => { let c = steps[k].clone(); steps.insert(k + 1, c); self.sel = Sel::Step(i, k + 1); }
@@ -309,7 +309,7 @@ impl Tab for Scenes {
             if theme::segmented(ui, &mut self.play, &[(false, "Edit", "Lay out scenes; drag the character to place it"), (true, "Play", "Try it like a player: buttons work, sounds play")]) { self.t0 = now; self.fired.clear(); if !self.play { crate::sfx::play::stop(); } }
             if ui.button("⟲ Step").on_hover_text("Restart the current step (clip, typewriter, sounds)").clicked() { self.t0 = now; self.fired.clear(); crate::sfx::play::stop(); }
         }, |ui| {
-            if theme::primary_button(ui, "export", "Export Godot project", "An empty folder becomes a runnable Godot 4 project; a folder with project.godot gets a kiln_scenes subfolder").clicked() { if self.g.scenes.is_empty() { notify(Level::Info, "Add a scene first"); } else { fd::pick_folder("sc_export", || rfd::FileDialog::new().set_title("Export the scene viewer into this folder")); } }
+            if theme::primary_button(ui, "export", "Export Godot project", "An empty folder becomes a runnable Godot 4 project; a folder with project.godot gets a kiln_scenes subfolder").clicked() { if self.g.scenes.is_empty() { notify(Level::Info, "Add a scene first"); } else { fd::export_folder("sc_export", || { let d = crate::tabs::fd::Dialog::new().set_title("Export the scene viewer into this folder"); match crate::workspace::current_folder() { Some(p) => { let base = crate::tabs::fd::place::asset_base(&p); d.set_directory(if base.join("project.godot").is_file() { base } else { p.join("scenes_game") }) } None => d } }); } }
         });
         egui::Panel::left("sc_left").default_size(240.0).min_size(200.0).max_size(320.0).frame(theme::card()).show(ui, |ui| theme::fixed_panel(ui, |ui| { egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| self.left(ui)); }));
         egui::Panel::right("sc_right").default_size(300.0).min_size(250.0).max_size(380.0).frame(theme::card()).show(ui, |ui| theme::fixed_panel(ui, |ui| { egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| self.inspector(ui)); }));

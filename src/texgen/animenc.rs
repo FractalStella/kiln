@@ -233,7 +233,7 @@ pub fn texture_anim(gpu: &Gpu, w: u32, h: u32, rgba: &[u8], g: &Graph, fpx: u32,
 
 pub fn save_texture_anim(gpu: &Gpu, src: &LabTex, g: &Graph, name: &str, fpx: u32, fps: f32, secs: f32, f: Format) -> Option<String> {
     match texture_anim_tex(gpu, src, g, fpx, fps, secs, f) {
-        Ok(b) => { let (n, label, ext) = (format!("{name}.{}", f.ext()), f.label().to_string(), f.ext().to_string()); crate::tabs::fd::save_bytes(move || rfd::FileDialog::new().add_filter(label, &[ext.as_str()]).set_file_name(&n), b); None }
+        Ok(b) => { let (n, label, ext) = (format!("{name}.{}", f.ext()), f.label().to_string(), f.ext().to_string()); crate::tabs::fd::save_bytes(move || crate::tabs::fd::Dialog::new().add_filter(label, &[ext.as_str()]).set_file_name(&n), b); None }
         Err(e) => Some(format!("{} export failed: {e}", f.label())),
     }
 }

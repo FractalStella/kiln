@@ -14,3 +14,4 @@
 - 2026-11-28 (owner): scripts are GDScript and Ember only. No C#/.NET engine, now or later. Ember's C#-like writing style stays, it is part of Ember.
 - 2026-11-28 (later the same day): C# returns as an optional extra download for Forge, replacing the earlier "no C#". No web export for C# games for now. Windows and Linux both supported. Games target net10.0 because .NET 8 is out of support; the engine's own libraries stay net8.0 with roll-forward.
 - 2026-11-28: Kiln projects are the only project list. Forge opens the active project's game and has no project manager of its own.
+- 2026-11-29: in a project, files save inside it by default. Module files go in the project folder; exports in assets/<module> (inside the game if the project has exactly one). Nothing is replaced without asking.

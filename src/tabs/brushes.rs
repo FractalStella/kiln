@@ -110,14 +110,14 @@ impl Brushes {
         let b = self.cur().clone(); let stem = b.file_stem(); let set_name = if self.info.name.trim().is_empty() { "Brushes".to_string() } else { self.info.name.trim().to_string() };
         match what {
             "sut" => match sut::write(&b) { Ok(bytes) => { let note = sut::picture_note(&b); let tip = b.tip_picture().png(true); let grain = b.mask(1).png(true); let dual = b.mask(2).png(true); let st = stem.clone();
-                fd::save(move || rfd::FileDialog::new().set_title("Export for Clip Studio Paint").add_filter("Clip Studio sub tool", &["sut"]).set_file_name(format!("{st}.sut")), move |p| {
+                fd::save(move || crate::tabs::fd::Dialog::new().set_title("Export for Clip Studio Paint").add_filter("Clip Studio sub tool", &["sut"]).set_file_name(format!("{st}.sut")), move |p| {
                     std::fs::write(p, &bytes).map_err(|e| e.to_string())?;
                     if let Some(n) = note { let base = p.with_extension(""); let _ = std::fs::write(base.with_extension("tip.png"), &tip); let _ = std::fs::write(base.with_extension("grain.png"), &grain); let _ = std::fs::write(base.with_extension("dual.png"), &dual); let _ = std::fs::write(base.with_extension("README.txt"), n); return Ok("Saved the .sut. Its pictures are beside it as PNGs (see README: Clip Studio can't take them inside a .sut)".into()); }
                     Ok("Saved the .sut. In Clip Studio: Sub tool menu > Import sub tool".into()) }); } Err(e) => notify(Level::Error, format!("Could not make the .sut: {e}")) },
-            "abr" => { let bytes = abr::write(std::slice::from_ref(&b)); fd::save_bytes(move || rfd::FileDialog::new().set_title("Export for Photoshop").add_filter("Photoshop brush", &["abr"]).set_file_name(format!("{stem}.abr")), bytes); }
-            "brush" => { let bytes = procreate::brush(&b); fd::save_bytes(move || rfd::FileDialog::new().set_title("Export for Procreate").add_filter("Procreate brush", &["brush"]).set_file_name(format!("{stem}.brush")), bytes); }
-            "pack_abr" => { let bytes = abr::write(&self.set); fd::save_bytes(move || rfd::FileDialog::new().set_title("Export the set for Photoshop").add_filter("Photoshop brushes", &["abr"]).set_file_name(format!("{set_name}.abr")), bytes); }
-            "pack_brushset" => { let bytes = procreate::brushset(&set_name, &self.set); fd::save_bytes(move || rfd::FileDialog::new().set_title("Export the set for Procreate").add_filter("Procreate brush set", &["brushset"]).set_file_name(format!("{set_name}.brushset")), bytes); }
+            "abr" => { let bytes = abr::write(std::slice::from_ref(&b)); fd::save_bytes(move || crate::tabs::fd::Dialog::new().set_title("Export for Photoshop").add_filter("Photoshop brush", &["abr"]).set_file_name(format!("{stem}.abr")), bytes); }
+            "brush" => { let bytes = procreate::brush(&b); fd::save_bytes(move || crate::tabs::fd::Dialog::new().set_title("Export for Procreate").add_filter("Procreate brush", &["brush"]).set_file_name(format!("{stem}.brush")), bytes); }
+            "pack_abr" => { let bytes = abr::write(&self.set); fd::save_bytes(move || crate::tabs::fd::Dialog::new().set_title("Export the set for Photoshop").add_filter("Photoshop brushes", &["abr"]).set_file_name(format!("{set_name}.abr")), bytes); }
+            "pack_brushset" => { let bytes = procreate::brushset(&set_name, &self.set); fd::save_bytes(move || crate::tabs::fd::Dialog::new().set_title("Export the set for Procreate").add_filter("Procreate brush set", &["brushset"]).set_file_name(format!("{set_name}.brushset")), bytes); }
             "pack_sut" | "pack_all" => {
                 let mut z = zip::ZipWriter::new(std::io::Cursor::new(Vec::new())); let o = zip::write::SimpleFileOptions::default(); let mut notes = String::new(); let all = what == "pack_all";
                 let dir = if all { "Clip Studio Paint/" } else { "" };
@@ -126,16 +126,16 @@ impl Brushes {
                 if !notes.is_empty() { let _ = z.start_file(format!("{dir}README.txt"), o); let _ = z.write_all(notes.as_bytes()); }
                 if all { let _ = z.start_file(format!("Photoshop/{set_name}.abr"), o); let _ = z.write_all(&abr::write(&self.set)); let _ = z.start_file(format!("Procreate/{set_name}.brushset"), o); let _ = z.write_all(&procreate::brushset(&set_name, &self.set)); }
                 let bytes = z.finish().map(|c| c.into_inner()).unwrap_or_default(); let name = if all { format!("{set_name} (all apps).zip") } else { format!("{set_name} (Clip Studio).zip") };
-                fd::save_bytes(move || rfd::FileDialog::new().set_title("Export the set").add_filter("Zip", &["zip"]).set_file_name(name), bytes); }
+                fd::save_bytes(move || crate::tabs::fd::Dialog::new().set_title("Export the set").add_filter("Zip", &["zip"]).set_file_name(name), bytes); }
             "save_lib" => { let Some(d) = lib_dir() else { return }; let _ = std::fs::create_dir_all(&d); let p = d.join(format!("{}.kbrush", b.uuid)); match std::fs::write(&p, b.to_zip()) { Ok(_) => { self.saved = None; notify(Level::Success, format!("Saved \"{}\" to My brushes", b.name)); } Err(e) => notify(Level::Error, e.to_string()) } }
             "new" => { self.set.push(Brush::default()); self.info.cur = self.set.len() - 1; }
             "dup" => { let mut c = b.clone(); c.uuid = model::new_uuid(); c.name = format!("{} copy", c.name); self.set.insert(self.info.cur + 1, c); self.info.cur += 1; }
             "del" => { if self.set.len() > 1 { self.set.remove(self.info.cur); self.info.cur = self.info.cur.saturating_sub(1); } }
             "replay" => { for p in self.prev.values_mut() { p.dirty = true; } self.prev_key = None; }
-            "import_kbrush" => fd::pick_many("brush_kb", || rfd::FileDialog::new().set_title("Add Kiln brushes").add_filter("Kiln brush", &["kbrush"])),
-            "export_kbrush" => { let bytes = b.to_zip(); fd::save_bytes(move || rfd::FileDialog::new().set_title("Save the brush").add_filter("Kiln brush", &["kbrush"]).set_file_name(format!("{stem}.kbrush")), bytes); }
+            "import_kbrush" => fd::pick_many("brush_kb", || crate::tabs::fd::Dialog::new().set_title("Add Kiln brushes").add_filter("Kiln brush", &["kbrush"])),
+            "export_kbrush" => { let bytes = b.to_zip(); fd::save_bytes(move || crate::tabs::fd::Dialog::new().set_title("Save the brush").add_filter("Kiln brush", &["kbrush"]).set_file_name(format!("{stem}.kbrush")), bytes); }
             s if s.starts_with("preset:") => { let mut p = model::preset(&s[7..]); p.author = b.author.clone(); self.set.push(p); self.info.cur = self.set.len() - 1; }
-            s if s.starts_with("pic:") => { self.pending_pic = s[4..].parse().unwrap_or(0); fd::pick("brush_pic", || rfd::FileDialog::new().set_title("A picture for the brush (white or transparent = empty)").add_filter("Pictures", &crate::imgfmt::EXTS)); }
+            s if s.starts_with("pic:") => { self.pending_pic = s[4..].parse().unwrap_or(0); fd::pick("brush_pic", || crate::tabs::fd::Dialog::new().set_title("A picture for the brush (white or transparent = empty)").add_filter("Pictures", &crate::imgfmt::EXTS)); }
             _ => {}
         }
     }

@@ -319,3 +319,17 @@ Every item above is assigned to R8–R17 in [[Engine]] ("Roadmap 2"). Items belo
 - [ ] Windows setup program never run on a Windows PC by us (a friend tested the Windows build).
 - [ ] Forge/projects: not tried by hand. Forge's old start page (search, git pull/push per game, play from list) is gone from the app; git stays in the Projects module.
 - [ ] Forge/projects: old start-page code remains for tests; move those tests to the gate and delete it.
+
+## Saving into projects (0.28.0)
+
+- [ ] Not tried by hand in any module; checked by tests of the shared save window.
+
+- [ ] The save window opens in the main window, also for a popped-out module.
+
+- [ ] The last folder used per module is forgotten when Kiln closes.
+
+- [ ] Kiln libraries (sound bank, studio takes, saved parts, rig assets, pose figures, brushes) still live in the Kiln data folder, shared between projects.
+
+- [ ] Opening and importing files still starts where the system decides.
+
+- [ ] Random background: built-in pictures only, not your own pictures.

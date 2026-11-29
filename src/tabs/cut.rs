@@ -37,7 +37,7 @@ impl Cut {
         let keys = c.keys.iter().filter(|k| k.t >= at).map(|k| Key { t: k.t - at, ..k.clone() }).collect(); self.doc.clips[i].keys.retain(|k| k.t <= at); self.doc.clips[i].fout = 0.0; self.doc.clips.insert(i + 1, Clip { start: self.head, off, len: c.len - at, keys, fin: 0.0, trans: None, ..c }); self.sel = Sel::Clip(i + 1); }
     fn run(&mut self, what: &str) {
         match what {
-            "import" => fd::pick_many("cut_media", || rfd::FileDialog::new().set_title("Add video, audio or pictures").add_filter("Media", &["mp4", "mov", "mkv", "webm", "avi", "wav", "mp3", "ogg", "flac", "m4a", "png", "jpg", "jpeg", "webp"])),
+            "import" => fd::pick_many("cut_media", || crate::tabs::fd::Dialog::new().set_title("Add video, audio or pictures").add_filter("Media", &["mp4", "mov", "mkv", "webm", "avi", "wav", "mp3", "ogg", "flac", "m4a", "png", "jpg", "jpeg", "webp"])),
             "split" => self.split(),
             "delete" => { match self.sel { Sel::Clip(i) if i < self.doc.clips.len() => { self.doc.clips.remove(i); } Sel::Title(i) if i < self.doc.titles.len() => { self.doc.titles.remove(i); } Sel::Adjust(i) if i < self.doc.adjust.len() => { self.doc.adjust.remove(i); } _ => {} } self.sel = Sel::None; }
             "ripple" => self.ripple_delete(),
@@ -46,7 +46,7 @@ impl Cut {
             "redo" => self.history(false),
             "title" => { self.doc.titles.push(Title { text: "Title".into(), start: self.head, len: 3.0, size: 72.0, y: 0.82 }); self.sel = Sel::Title(self.doc.titles.len() - 1); }
             "pack" => { let order = self.doc.video_order(); let mut t = 0.0; for (i, _) in order { self.doc.clips[i].start = t; t += self.doc.clips[i].len; } }
-            "export" => { let doc = self.doc.clone(); fd::save(|| rfd::FileDialog::new().set_title("Export video").add_filter("MP4 video", &["mp4"]).set_file_name("video.mp4"), move |path| {
+            "export" => { let doc = self.doc.clone(); fd::save(|| crate::tabs::fd::Dialog::new().set_title("Export video").add_filter("MP4 video", &["mp4"]).set_file_name("video.mp4"), move |path| {
                 let dir = render::mask_dir("export"); let (args, masks) = doc.export_plan(&path.display().to_string(), &dir)?; doc.write_masks(&masks)?; let o = crate::ffmpeg::command("ffmpeg").args(&args).output().map_err(|_| "ffmpeg was not found. Install it to export video".to_string())?;
                 let _ = std::fs::remove_dir_all(&dir); if o.status.success() { Ok(format!("Exported {}", path.display())) } else { let e = String::from_utf8_lossy(&o.stderr); Err(format!("ffmpeg could not make the video: {}", e.lines().rev().take(3).collect::<Vec<_>>().join(" | "))) } }); notify(Level::Info, "Exporting runs in the background once you pick a file; a message appears when it is done"); }
             _ => {}

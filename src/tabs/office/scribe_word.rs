@@ -49,7 +49,7 @@ impl Proofing {
                 egui::ComboBox::from_id_salt("scribe_dictionary").selected_text(self.chosen.as_ref().map_or_else(|| "Dictionary".to_string(), &name)).show_ui(ui, |ui| { for p in &self.found { if ui.selectable_label(self.chosen.as_ref() == Some(p), name(p)).clicked() { pick = Some(p.clone()); } } });
                 if let Some(p) = pick { self.load(p, ui.ctx()); }
             }
-            if ui.button("Add a dictionary…").on_hover_text("A Hunspell .dic file (keep its .aff next to it) or a plain list with one word per line").clicked() { fd::pick("scribe_dictionary", || rfd::FileDialog::new().set_title("Add a dictionary").add_filter("Dictionaries", &["dic", "txt"])); }
+            if ui.button("Add a dictionary…").on_hover_text("A Hunspell .dic file (keep its .aff next to it) or a plain list with one word per line").clicked() { fd::pick("scribe_dictionary", || crate::tabs::fd::Dialog::new().set_title("Add a dictionary").add_filter("Dictionaries", &["dic", "txt"])); }
         });
         if let Some(path) = fd::take("scribe_dictionary") {
             match proof::Dictionary::load(&path) {
@@ -98,7 +98,7 @@ pub(super) fn font_menu(ui: &mut egui::Ui, ed: &mut Editor, st: &Style, filter: 
         ui.set_min_width(250.0);
         theme::section(ui, "Built in");
         for fo in [Font::Sans, Font::Serif, Font::Display, Font::Mono] { if ui.selectable_label(st.face.is_none() && cur == fo, fo.label()).clicked() { ed.style(move |s| { s.face = None; s.font = if fo == Font::Sans { None } else { Some(fo) }; }); ui.close(); } }
-        if ui.button("Add a font file…").on_hover_text("TrueType or OpenType (.ttf, .otf). Kiln keeps its own copy").clicked() { fd::pick("scribe_face", || rfd::FileDialog::new().set_title("Add a font").add_filter("Fonts", &["ttf", "otf"])); ui.close(); }
+        if ui.button("Add a font file…").on_hover_text("TrueType or OpenType (.ttf, .otf). Kiln keeps its own copy").clicked() { fd::pick("scribe_face", || crate::tabs::fd::Dialog::new().set_title("Add a font").add_filter("Fonts", &["ttf", "otf"])); ui.close(); }
         theme::section(ui, "On this computer");
         match faces::all(ui.ctx()) {
             None => { ui.label(RichText::new("Looking for fonts…").color(theme::BONE3)); }

@@ -137,3 +137,15 @@ Windows engine (2026-11-27): shared host code lives in `engine-patch/kiln/` and 
 - C# on Windows has no launcher script: `write_launcher` sets DOTNET_ROOT, PATH, KILN_NUPKGS and NUGET_PACKAGES on Kiln's own process (a .cmd wrapper would leave the engine running when killed).
 - Windows engine build: same scons line as the Windows engine plus module_mono_enabled=yes, in ../godot-mono-windows-src; GodotSharp and the nupkgs are copied from the Linux build (they are portable). Packs: tools/package_csharp.sh linux|windows.
 - Testing Windows C# on Linux: cross-compile the test binary (target x86_64-pc-windows-gnullvm) and run it with wine in a throwaway WINEPREFIX. Do not set WINEDLLOVERRIDES mscoree off: .NET then fails to load System.Runtime.dll.
+
+## Saving into projects
+
+- Never use rfd::FileDialog directly: use tabs::fd::Dialog (same builder). Only it knows the project rule. winsetup.rs message boxes are the exception.
+
+- Folder choices that create files use fd::export_folder; choosing an input folder uses fd::pick_folder. Pickers about places add .outside_projects().
+
+- Linux file portals often ignore set_directory, which is why the project case uses a Kiln window.
+
+- save_file and export_folder block the calling thread while the window is open: call them from a worker thread. On the screen thread they fall back to the system dialog.
+
+- Forge builds: <project>/builds/<preset>. Kiln only empties folders carrying .kiln-build.

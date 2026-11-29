@@ -367,15 +367,15 @@ impl Board {
             "delete" => { let ids = self.picked_ids(); self.delete_cards(self.pb, &ids); }
             "dup" => self.duplicate(),
             "paste" => match arboard::Clipboard::new().and_then(|mut c| c.get_image()) { Ok(i) => { let (w, h) = (i.width as u32, i.height as u32); self.add_image(w, h, i.bytes.into_owned()); } Err(_) => notify(Level::Info, "There is no picture on the clipboard") },
-            "image" => fd::pick_many("board_imgs", || rfd::FileDialog::new().set_title("Pictures for this card").add_filter("Pictures", &crate::imgfmt::EXTS)),
-            "import" => fd::pick_many("board_import", || rfd::FileDialog::new().set_title("Open boards from another file").add_filter("Kiln board", &["kboard", "kiln"])),
+            "image" => fd::pick_many("board_imgs", || crate::tabs::fd::Dialog::new().set_title("Pictures for this card").add_filter("Pictures", &crate::imgfmt::EXTS)),
+            "import" => fd::pick_many("board_import", || crate::tabs::fd::Dialog::new().set_title("Open boards from another file").add_filter("Kiln board", &["kboard", "kiln"])),
             "exportboard" => { let e: Vec<(String, Vec<u8>)> = self.board_entries(&[b]).into_iter().map(|(k, v)| (format!("board/{k}"), v)).collect(); let name = format!("{}.kboard", self.doc.boards[b].name);
-                fd::save(move || rfd::FileDialog::new().set_title("Save this board as its own file").add_filter("Kiln board", &["kboard"]).set_file_name(name), move |p| crate::project::write_zip(p, &e).map(|_| format!("Saved {}", p.display())).map_err(|e| e.to_string())); }
-            "livesave" => { self.live_target = Some(b); let name = format!("{}.kboard", self.doc.boards[b].name); fd::ask_save("board_live_new", move || rfd::FileDialog::new().set_title("Keep this board in a file that stays live").add_filter("Kiln board", &["kboard"]).set_file_name(name)); }
-            "liveopen" => fd::pick("board_live_open", || rfd::FileDialog::new().set_title("Open a board file and keep it live").add_filter("Kiln board", &["kboard"])),
+                fd::save(move || crate::tabs::fd::Dialog::new().set_title("Save this board as its own file").add_filter("Kiln board", &["kboard"]).set_file_name(name), move |p| crate::project::write_zip(p, &e).map(|_| format!("Saved {}", p.display())).map_err(|e| e.to_string())); }
+            "livesave" => { self.live_target = Some(b); let name = format!("{}.kboard", self.doc.boards[b].name); fd::ask_save("board_live_new", move || crate::tabs::fd::Dialog::new().set_title("Keep this board in a file that stays live").add_filter("Kiln board", &["kboard"]).set_file_name(name)); }
+            "liveopen" => fd::pick("board_live_open", || crate::tabs::fd::Dialog::new().set_title("Open a board file and keep it live").add_filter("Kiln board", &["kboard"])),
             "liveoff" => { let l = std::mem::take(&mut self.doc.boards[b].link); self.live.remove(&l); }
             "selall" => { let f = &self.flt(); let bd = &self.doc.boards[b]; let bl = &blocked_set(bd); self.picked = bd.columns.iter().flat_map(|col| col.cards.iter().filter(move |c| shows(f, bd, col, c, bl)).map(|c| c.id)).collect(); self.pb = b; }
-            "csv" => { let bytes = self.csv(b).into_bytes(); let name = format!("{}.csv", self.doc.boards[b].name); fd::save_bytes(move || rfd::FileDialog::new().set_title("Export this board's cards as CSV").add_filter("CSV", &["csv"]).set_file_name(name), bytes); }
+            "csv" => { let bytes = self.csv(b).into_bytes(); let name = format!("{}.csv", self.doc.boards[b].name); fd::save_bytes(move || crate::tabs::fd::Dialog::new().set_title("Export this board's cards as CSV").add_filter("CSV", &["csv"]).set_file_name(name), bytes); }
             "nextboard" => { if let Some(k) = self.open.iter().position(|x| *x == self.active) { self.active = self.open[(k + 1) % self.open.len()]; } }
             _ => {}
         }
@@ -611,7 +611,7 @@ impl Board {
                     let found = crate::workspace::files(&folder);
                     if !found.is_empty() { ui.menu_button("From this project", |ui| { egui::ScrollArea::vertical().max_height(320.0).show(ui, |ui| { for (_, path, m) in found.iter().take(150) { if ui.button(format!("{}  ·  {}", m.title, path.strip_prefix(&folder).unwrap_or(path).display())).clicked() { add = Some(path.display().to_string()); ui.close(); } } }); }); }
                 }
-                if ui.button("Choose a file…").clicked() { fd::pick("board_work_file", || rfd::FileDialog::new().set_title("Link a file to this task")); ui.close(); }
+                if ui.button("Choose a file…").clicked() { fd::pick("board_work_file", || crate::tabs::fd::Dialog::new().set_title("Link a file to this task")); ui.close(); }
                 ui.menu_button("A module to do it in", |ui| { egui::ScrollArea::vertical().max_height(320.0).show(ui, |ui| { for m in crate::suite::MODULES.iter().filter(|m| crate::suite::built(m.id)) { if ui.button(format!("{}  ·  {}", m.title, m.tagline)).clicked() { add = Some(format!("module:{}", m.id)); ui.close(); } } }); });
             });
             if let Some(path) = fd::take("board_work_file") { add = Some(path.display().to_string()); }

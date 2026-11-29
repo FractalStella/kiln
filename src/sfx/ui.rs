@@ -6,7 +6,7 @@ use std::{path::PathBuf, sync::mpsc::Receiver};
 pub const LANE_H: f32 = 26.0;
 pub fn sound_color(id: u32) -> Color32 { egui::ecolor::Hsva::new((id as f32 * 0.618_034 + 0.12).fract(), 0.55, 0.92, 1.0).into() }
 type FileRx = Receiver<Option<Vec<PathBuf>>>;
-fn pick_audio(ctx: &egui::Context) -> FileRx { crate::tabs::dialog_thread(ctx, || rfd::FileDialog::new().add_filter("Audio", &["wav", "ogg", "mp3", "flac"]).pick_files()) }
+fn pick_audio(ctx: &egui::Context) -> FileRx { crate::tabs::dialog_thread(ctx, || crate::tabs::fd::Dialog::new().add_filter("Audio", &["wav", "ogg", "mp3", "flac"]).pick_files()) }
 pub fn is_audio(p: &std::path::Path) -> bool { p.extension().and_then(|e| e.to_str()).is_some_and(|e| ["wav", "ogg", "mp3", "flac"].contains(&e.to_lowercase().as_str())) }
 pub fn import(paths: &[PathBuf]) -> (Vec<u32>, String) {
     let mut b = bank(); let (mut ids, mut bad) = (vec![], vec![]);
@@ -115,7 +115,7 @@ impl Editor {
         });
         ui.horizontal(|ui| {
             if ui.button("Duplicate").clicked() { let nid = bank().derive(id, &format!("{name} copy"), e.clone()); self.sel = nid; }
-            if ui.button("Export WAV…").clicked() { if let Some(pc) = bank().rendered(id) { let n = format!("{}.wav", super::slugify(&name)); crate::tabs::fd::save_bytes(move || rfd::FileDialog::new().set_file_name(&n).add_filter("WAV", &["wav"]), super::bank::wav(&pc)); } }
+            if ui.button("Export WAV…").clicked() { if let Some(pc) = bank().rendered(id) { let n = format!("{}.wav", super::slugify(&name)); crate::tabs::fd::save_bytes(move || crate::tabs::fd::Dialog::new().set_file_name(&n).add_filter("WAV", &["wav"]), super::bank::wav(&pc)); } }
             if ui.button(egui::RichText::new("Delete").color(theme::DANGER)).clicked() { bank().remove(id); self.sel = None; return; }
             ui.separator(); ui.toggle_value(&mut self.split, "Split into sounds…").on_hover_text("Cut a long recording into separate sounds (by silence, or into equal slices)");
         });

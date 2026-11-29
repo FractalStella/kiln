@@ -276,7 +276,7 @@ impl UiDesign {
         });
         ui.add_space(6.0);
         ui.horizontal_wrapped(|ui| { if ui.button("Duplicate").on_hover_text("Ctrl+D").clicked() { act = Some(1); } if ui.button("Delete").on_hover_text("Del").clicked() { act = Some(2); } if ui.button("Up").on_hover_text("Earlier in its parent (drawn below, first in a column)").clicked() { act = Some(3); } if ui.button("Down").clicked() { act = Some(4); } });
-        if pick_img { self.img_for = Some(id); fd::pick("ui_img", || rfd::FileDialog::new().add_filter("Images", &crate::imgfmt::EXTS)); }
+        if pick_img { self.img_for = Some(id); fd::pick("ui_img", || crate::tabs::fd::Dialog::new().add_filter("Images", &crate::imgfmt::EXTS)); }
         match act { Some(1) => self.duplicate(id), Some(2) => self.delete(id), Some(k @ (3 | 4)) => self.reorder(id, k == 3), _ => {} }
     }
     fn reorder(&mut self, id: u32, up: bool) { let Some(s) = self.screen() else { return }; let Some(i) = s.nodes.iter().position(|n| n.id == id) else { return }; let p = s.nodes[i].parent;
@@ -467,7 +467,7 @@ impl Tab for UiDesign {
         }, |ui| {
             let unity = crate::unity::is_unity(); let engine = crate::unity::name();
             let tip = if unity { "Pick a folder inside your Unity project's Assets: UI Toolkit screens (.uxml + .uss) and a KilnUI component that shows them and wires the buttons" } else { "Pick a folder inside your Godot project: every screen becomes a .tscn with a script that wires its buttons" };
-            if theme::primary_button(ui, "export", &format!("Export to {engine}"), tip).clicked() { if no_screens { notify(Level::Info, "Add a screen first"); } else { fd::pick_folder("ui_export", move || rfd::FileDialog::new().set_title(format!("Export the menus into this folder of your {engine} project"))); } }
+            if theme::primary_button(ui, "export", &format!("Export to {engine}"), tip).clicked() { if no_screens { notify(Level::Info, "Add a screen first"); } else { fd::export_folder("ui_export", move || crate::tabs::fd::Dialog::new().set_title(format!("Export the menus into this folder of your {engine} project"))); } }
         });
         egui::Panel::left("ui_left").default_size(250.0).min_size(210.0).max_size(340.0).frame(theme::card()).show(ui, |ui| theme::fixed_panel(ui, |ui| self.left(ui)));
         egui::Panel::right("ui_right").default_size(290.0).min_size(240.0).max_size(360.0).frame(theme::card()).show(ui, |ui| theme::fixed_panel(ui, |ui| { egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| self.inspector(ui)); }));

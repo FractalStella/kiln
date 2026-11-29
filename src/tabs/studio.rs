@@ -271,7 +271,7 @@ impl Studio {
             ui.label(RichText::new("No script yet").size(15.0).color(BONE)); ui.add_space(2.0);
             ui.label(RichText::new("Paste the lines to record: each take is then named after its line and character. You can also just press record (free takes).").color(BONE2)); ui.add_space(8.0);
             if ui.add(egui::Button::new(RichText::new("Paste a script").strong()).min_size(vec2(0.0, 30.0))).clicked() { self.script_edit = Some(String::new()); }
-            if theme::quiet_button(ui, "Load a .txt file…", "A text file: one line per take, 'NAME: text' sets the character").clicked() { fd::pick("st_script", || rfd::FileDialog::new().add_filter("Script", &["txt", "md", "csv", "tsv"])); }
+            if theme::quiet_button(ui, "Load a .txt file…", "A text file: one line per take, 'NAME: text' sets the character").clicked() { fd::pick("st_script", || crate::tabs::fd::Dialog::new().add_filter("Script", &["txt", "md", "csv", "tsv"])); }
             return;
         }
         let done = self.s.lines.iter().filter(|l| !l.takes.is_empty()).count(); ui.add(egui::ProgressBar::new(done as f32 / self.s.lines.len() as f32).desired_height(6.0)); ui.label(RichText::new(format!("{done} of {} lines recorded", self.s.lines.len())).small().color(BONE3));
@@ -294,7 +294,7 @@ impl Studio {
         });
         ui.horizontal(|ui| {
             if theme::quiet_button(ui, "Edit script", "Change, add or remove lines (takes stay with their line)").clicked() { self.script_edit = Some(edit_text(&self.s)); }
-            if theme::quiet_button(ui, "Load…", "Load a .txt script").clicked() { fd::pick("st_script", || rfd::FileDialog::new().add_filter("Script", &["txt", "md", "csv", "tsv"])); }
+            if theme::quiet_button(ui, "Load…", "Load a .txt script").clicked() { fd::pick("st_script", || crate::tabs::fd::Dialog::new().add_filter("Script", &["txt", "md", "csv", "tsv"])); }
             if theme::quiet_button(ui, "+ Line", "Add one line at the end").clicked() { self.s.lines.push(Line { id: self.s.next_id, text: "New line".into(), ..Default::default() }); self.s.next_id += 1; self.s.cur = self.s.lines.len() - 1; }
         });
         if let Some(i) = pick { self.s.cur = i; if let Some(t) = self.s.lines[i].takes.last() { self.take = Some(*t); } }
@@ -559,7 +559,7 @@ impl Studio {
                 if theme::quiet_button(ui, "Cancel", "").clicked() { close = true; } }); });
         });
         if m.should_close() { close = true; }
-        if go { self.export_ids = match self.export_scope { 0 => self.sel.iter().copied().collect(), 1 => session, _ => every }; fd::pick_folder("st_export", || rfd::FileDialog::new().set_title("Export clips to this folder")); close = true; }
+        if go { self.export_ids = match self.export_scope { 0 => self.sel.iter().copied().collect(), 1 => session, _ => every }; fd::export_folder("st_export", || crate::tabs::fd::Dialog::new().set_title("Export clips to this folder")); close = true; }
         if close { self.export_open = false; }
     }
 

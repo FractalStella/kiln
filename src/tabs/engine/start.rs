@@ -160,7 +160,7 @@ impl Engine {
             });
         });
         if want_folder {
-            fd::pick_folder("newgame_folder", || rfd::FileDialog::new());
+            fd::pick_folder("newgame_folder", || crate::tabs::fd::Dialog::new().outside_projects());
         }
         if !open {
             self.xf.x.wizard.open = false;
@@ -360,7 +360,7 @@ impl Engine {
             open_path = Some(path);
         }
         if want_pick {
-            fd::pick_folder("engine_pick", || rfd::FileDialog::new());
+            fd::pick_folder("engine_pick", || crate::tabs::fd::Dialog::new().outside_projects());
         }
         if want_refresh {
             let mut found: Vec<PathBuf> = crate::tabs::projects::godot_projects();

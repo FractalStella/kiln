@@ -239,7 +239,7 @@ impl FontTab {
     }
     fn export_font(&mut self) {
         match self.build_font() {
-            Ok(bytes) => { let name = format!("{}.ttf", slug(&self.doc.name)); fd::save_bytes(move || rfd::FileDialog::new().set_title("Export font").add_filter("TrueType font", &["ttf"]).set_file_name(name), bytes); }
+            Ok(bytes) => { let name = format!("{}.ttf", slug(&self.doc.name)); fd::save_bytes(move || crate::tabs::fd::Dialog::new().set_title("Export font").add_filter("TrueType font", &["ttf"]).set_file_name(name), bytes); }
             Err(e) => notify(Level::Warn, e),
         }
     }
@@ -249,7 +249,7 @@ impl FontTab {
         let layout = sheet::paginate(&list, self.doc.paper, sheet::BOXES[(self.doc.box_size as usize).min(2)].1, self.doc.next_batch);
         self.doc.next_batch = (self.doc.next_batch + 1) & 7; self.doc.layouts.retain(|l| l.batch != layout.batch); self.doc.layouts.push(layout.clone());
         let (name, guides, faint) = (self.doc.name.clone(), self.guides(), self.faint); let labels: HashMap<char, String> = self.doc.ligs.iter().map(|l| (l.cp, l.seq.clone())).collect();
-        fd::save_into(|| rfd::FileDialog::new().set_title("Where should the template folder go?"), move |chosen| {
+        fd::save_into(|| crate::tabs::fd::Dialog::new().set_title("Where should the template folder go?"), move |chosen| {
             let dir = chosen.join(format!("{}-template", slug(&name))); std::fs::create_dir_all(&dir).map_err(|e| format!("Could not make {}: {e}", dir.display()))?;
             let g = sheet::grid(layout.paper, layout.cell);
             for p in 0..layout.pages.len() {
@@ -295,8 +295,8 @@ impl FontTab {
     fn run(&mut self, what: &str) {
         match what {
             "ttf" => self.export_font(), "template" => self.export_template(),
-            "import" => fd::pick_many("font_pages", || rfd::FileDialog::new().set_title("Filled-in template pages (scans, photos or edited PNGs)").add_filter("Images", &crate::imgfmt::EXTS)),
-            "fallback" => fd::pick("font_fallback", || rfd::FileDialog::new().set_title("Fallback font").add_filter("Fonts", &["ttf", "otf", "ttc"])),
+            "import" => fd::pick_many("font_pages", || crate::tabs::fd::Dialog::new().set_title("Filled-in template pages (scans, photos or edited PNGs)").add_filter("Images", &crate::imgfmt::EXTS)),
+            "fallback" => fd::pick("font_fallback", || crate::tabs::fd::Dialog::new().set_title("Fallback font").add_filter("Fonts", &["ttf", "otf", "ttc"])),
             "accents" => { let n = self.build_accents(); if n == 0 { notify(Level::Warn, "Nothing to build. Draw the base letters and the accent marks first (turn on the \"Accent marks\" set), and turn on a set with accented letters"); } else { notify(Level::Success, format!("Built {n} accented {}. Each one can be touched up like any other character", if n == 1 { "letter" } else { "letters" })); } }
             "undo" => self.step(true), "redo" => self.step(false),
             "clear" => { if self.masks.contains_key(&self.sel) { self.checkpoint(&[self.sel]); self.set_mask(self.sel, None); } }

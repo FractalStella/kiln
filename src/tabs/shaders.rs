@@ -68,15 +68,15 @@ impl ShadersTab {
     }
     fn download(&mut self) {
         let Some(i) = self.cur else { return };
-        if let Some(p) = crate::unity::pipeline() { let n = safe_name(&self.shaders[i].name); let name = format!("{n}.shader"); let code = crate::unity::shader::spatial(&self.code(), &n, p).into_bytes(); super::fd::save_bytes(move || rfd::FileDialog::new().set_file_name(&name).add_filter("Unity shader", &["shader"]), code); return; }
+        if let Some(p) = crate::unity::pipeline() { let n = safe_name(&self.shaders[i].name); let name = format!("{n}.shader"); let code = crate::unity::shader::spatial(&self.code(), &n, p).into_bytes(); super::fd::save_bytes(move || crate::tabs::fd::Dialog::new().set_file_name(&name).add_filter("Unity shader", &["shader"]), code); return; }
         let name = format!("{}.gdshader", safe_name(&self.shaders[i].name));
-        let code = self.code().into_bytes(); super::fd::save_bytes(move || rfd::FileDialog::new().set_file_name(&name).add_filter("Godot shader", &["gdshader"]), code);
+        let code = self.code().into_bytes(); super::fd::save_bytes(move || crate::tabs::fd::Dialog::new().set_file_name(&name).add_filter("Godot shader", &["gdshader"]), code);
     }
     fn export_all(&mut self) {
         if let Some(p) = crate::unity::pipeline() { let files: Vec<(String, String)> = self.shaders.iter().map(|s| { let n = safe_name(&s.name); (format!("{n}.shader"), crate::unity::shader::spatial(&generate_godot_shader(s), &n, p)) }).collect();
-            super::fd::save_into(|| rfd::FileDialog::new().set_title("Save every shader into this folder"), move |dir| { let n = files.iter().filter(|(f, c)| std::fs::write(dir.join(f), c).is_ok()).count(); Ok(format!("Wrote {n} .shader files to {}", dir.display())) }); return; }
+            super::fd::save_into(|| crate::tabs::fd::Dialog::new().set_title("Save every shader into this folder"), move |dir| { let n = files.iter().filter(|(f, c)| std::fs::write(dir.join(f), c).is_ok()).count(); Ok(format!("Wrote {n} .shader files to {}", dir.display())) }); return; }
         let files: Vec<(String, String)> = self.shaders.iter().map(|s| (format!("{}.gdshader", safe_name(&s.name)), generate_godot_shader(s))).collect();
-        super::fd::save_into(|| rfd::FileDialog::new().set_title("Save every shader into this folder"), move |dir| { let n = files.iter().filter(|(f, c)| std::fs::write(dir.join(f), c).is_ok()).count(); Ok(format!("Wrote {n} .gdshader files to {}", dir.display())) });
+        super::fd::save_into(|| crate::tabs::fd::Dialog::new().set_title("Save every shader into this folder"), move |dir| { let n = files.iter().filter(|(f, c)| std::fs::write(dir.join(f), c).is_ok()).count(); Ok(format!("Wrote {n} .gdshader files to {}", dir.display())) });
     }
 
     fn list_panel(&mut self, ui: &mut egui::Ui) {

@@ -143,7 +143,7 @@ impl Rig2d {
             None => { if ui.button("Link source file…").on_hover_text("Pick the .clip / .psd this rig was made from: its layers update whenever you save it").clicked() { self.pick_source(ui.ctx()); } }
         }
     }
-    fn pick_source(&mut self, ctx: &egui::Context) { if self.qa.sync.pick_rx.is_none() { self.qa.sync.pick_rx = Some(super::super::dialog_thread(ctx, || rfd::FileDialog::new().add_filter("Layered images", &["clip", "psd", "psb"]).pick_file())); } }
+    fn pick_source(&mut self, ctx: &egui::Context) { if self.qa.sync.pick_rx.is_none() { self.qa.sync.pick_rx = Some(super::super::dialog_thread(ctx, || crate::tabs::fd::Dialog::new().add_filter("Layered images", &["clip", "psd", "psb"]).pick_file())); } }
 
     fn apply_sync(&mut self, imp: ImpDoc, m: u64) {
         let fresh = Doc::from_import(&self.gpu, imp);

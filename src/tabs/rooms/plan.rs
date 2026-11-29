@@ -303,7 +303,7 @@ impl Rooms {
     }
     fn save_text(&mut self, name: &str, ext: &'static str, text: String) {
         let name = name.to_string();
-        fd::save_bytes(move || rfd::FileDialog::new().add_filter(ext.to_uppercase(), &[ext]).set_file_name(name), text.into_bytes());
+        fd::save_bytes(move || crate::tabs::fd::Dialog::new().add_filter(ext.to_uppercase(), &[ext]).set_file_name(name), text.into_bytes());
     }
     fn plan_orbit(&mut self, ui: &mut egui::Ui) {
         let (rect, resp) = ui.allocate_exact_size(ui.available_size(), egui::Sense::click_and_drag()); crate::wallpaper::exclude(rect);

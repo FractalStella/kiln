@@ -71,18 +71,18 @@ impl Mind {
             "tidy" => { let root = self.sel.first().map(|i| self.doc.root_of(*i)); self.doc.tidy(root); }
             "fit" => { let r = self.doc.all_bounds(); self.fit(r); }
             "fitsel" => { let r = self.doc.bounds(&self.sel); self.fit(r); }
-            "import" => fd::pick("mind_outline", || rfd::FileDialog::new().set_title("Import an outline (Markdown list or indented text)").add_filter("Text", &["md", "txt"])),
-            "picture" => fd::pick("mind_pic", || rfd::FileDialog::new().set_title("Add a picture").add_filter("Pictures", &crate::imgfmt::EXTS)),
-            "md" => { let t = self.doc.outline().into_bytes(); fd::save_bytes(|| rfd::FileDialog::new().set_title("Export the mind map as a Markdown outline").add_filter("Markdown", &["md"]).set_file_name("mind.md"), t); }
+            "import" => fd::pick("mind_outline", || crate::tabs::fd::Dialog::new().set_title("Import an outline (Markdown list or indented text)").add_filter("Text", &["md", "txt"])),
+            "picture" => fd::pick("mind_pic", || crate::tabs::fd::Dialog::new().set_title("Add a picture").add_filter("Pictures", &crate::imgfmt::EXTS)),
+            "md" => { let t = self.doc.outline().into_bytes(); fd::save_bytes(|| crate::tabs::fd::Dialog::new().set_title("Export the mind map as a Markdown outline").add_filter("Markdown", &["md"]).set_file_name("mind.md"), t); }
             "svg" | "png" | "pngframe" => {
                 let only: Option<HashSet<u32>> = match what { "pngframe" => { let f = self.sel.iter().copied().find(|i| self.doc.get(*i).is_some_and(|o| o.kind == Kind::Frame)); match f { Some(f) => { let mut s: HashSet<u32> = self.doc.members(f).into_iter().collect(); s.insert(f); Some(s) } None => { notify(Level::Info, "Select a frame first".to_string()); return; } } } _ => None };
                 let ids: Vec<u32> = only.as_ref().map_or_else(|| self.doc.objs.iter().map(|o| o.id).collect(), |s| s.iter().copied().collect());
                 let Some(area) = (if only.is_some() { self.doc.bounds(&ids) } else { self.doc.all_bounds() }).map(|r| r.expand(40.0)) else { notify(Level::Info, "The board is empty".to_string()); return };
                 let p = ctx.layer_painter(egui::LayerId::background());
-                if what == "svg" { let imgs = self.imgs.clone(); let s = draw::svg(&self.doc, &p, area, only.as_ref(), Some(FRAME_FILL), &|id| imgs.get(&id).cloned()).into_bytes(); fd::save_bytes(|| rfd::FileDialog::new().set_title("Export SVG").add_filter("SVG", &["svg"]).set_file_name("board.svg"), s); return; }
+                if what == "svg" { let imgs = self.imgs.clone(); let s = draw::svg(&self.doc, &p, area, only.as_ref(), Some(FRAME_FILL), &|id| imgs.get(&id).cloned()).into_bytes(); fd::save_bytes(|| crate::tabs::fd::Dialog::new().set_title("Export SVG").add_filter("SVG", &["svg"]).set_file_name("board.svg"), s); return; }
                 let max = render::max_side(cx.rs) as f32; let k = (max / area.width().max(area.height())).min(2.0); let (w, h) = ((area.width() * k).ceil() as u32, (area.height() * k).ceil() as u32);
                 let v = View { org: pos2(0.0, 0.0) - area.min.to_vec2() * k, zoom: k }; let mut sh = vec![egui::Shape::rect_filled(Rect::from_min_size(Pos2::ZERO, vec2(w as f32, h as f32)), 0.0, theme::INK0)]; sh.extend(self.shapes(&p, &v, only.as_ref(), None));
-                match render::rgba(ctx, cx.rs, sh, w, h, false).and_then(|px| crate::project::png(w, h, &px, image::ExtendedColorType::Rgba8).ok()) { Some(b) => fd::save_bytes(|| rfd::FileDialog::new().set_title("Export PNG").add_filter("PNG", &["png"]).set_file_name("board.png"), b), None => notify(Level::Error, "Could not draw the picture".to_string()) }
+                match render::rgba(ctx, cx.rs, sh, w, h, false).and_then(|px| crate::project::png(w, h, &px, image::ExtendedColorType::Rgba8).ok()) { Some(b) => fd::save_bytes(|| crate::tabs::fd::Dialog::new().set_title("Export PNG").add_filter("PNG", &["png"]).set_file_name("board.png"), b), None => notify(Level::Error, "Could not draw the picture".to_string()) }
             }
             _ => { if let Some(t) = what.strip_prefix("tpl:") { let d = templates::build(t); let c = self.centre(); self.paste_doc(&d, Some(c)); } }
         }

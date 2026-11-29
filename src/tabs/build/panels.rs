@@ -73,7 +73,7 @@ impl BuildTab {
             let label = if level { format!("Export to {engine}") } else { "Export".to_string() };
             let r = crate::theme::primary_button(ui, "export", &label, if level { "Export the level: a ready-to-drag engine bundle or a plain glTF" } else { "Export the model: glTF for any 3D app, or a ready-to-drag engine bundle" });
             egui::Popup::menu(&r).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| { ui.set_min_width(280.0); this.export_menu(ui, scene, cx); });
-            if crate::theme::quiet_button(ui, "Import…", "Import a .glb, .gltf, .vrm or .fbx (or drop one on the window): meshes, hierarchy, materials + textures, cameras, lights, bones, shape keys, animations").clicked() { crate::tabs::fd::pick("build_import", || rfd::FileDialog::new().add_filter("3D models (glTF, VRM, FBX)", &["glb", "gltf", "vrm", "fbx"])); }
+            if crate::theme::quiet_button(ui, "Import…", "Import a .glb, .gltf, .vrm or .fbx (or drop one on the window): meshes, hierarchy, materials + textures, cameras, lights, bones, shape keys, animations").clicked() { crate::tabs::fd::pick("build_import", || crate::tabs::fd::Dialog::new().add_filter("3D models (glTF, VRM, FBX)", &["glb", "gltf", "vrm", "fbx"])); }
             crate::theme::more_menu(ui, "More", |ui| {
                 if ui.add_enabled(this.undo_idx > 0, egui::Button::new("Undo").shortcut_text("Ctrl+Z")).clicked() { this.do_undo(scene); }
                 if ui.add_enabled(this.undo_idx + 1 < this.undo.len(), egui::Button::new("Redo").shortcut_text("Ctrl+Shift+Z")).clicked() { this.do_redo(scene); }
@@ -104,8 +104,8 @@ impl BuildTab {
         let gltf = |ui: &mut egui::Ui| { let r = ui.add(egui::Button::new(egui::RichText::new("glTF (.glb)…").strong()).min_size(vec2(ui.available_width(), 26.0))).on_hover_text("A standard .glb for any 3D app (Blender, Unity, Unreal, three.js): meshes, materials, hierarchy, lights, cameras, bones and clips, without Godot naming hints or Kiln extras");
             crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "For any 3D app: Blender, Unreal, three.js"); r.clicked() };
         let (b, g) = if level { let b = bundle(ui); ui.add_space(4.0); (b, gltf(ui)) } else { let g = gltf(ui); ui.add_space(4.0); (bundle(ui), g) };
-        if g { match glb::export_glb_plain(scene, cx.shared) { Ok(bytes) => { let note = glb::export_note(scene); if !note.is_empty() { notify(Level::Warn, note.trim_start_matches(" - ").to_string()); } let n = format!("{}.glb", glb::slug(&scene.name)); crate::tabs::fd::save_bytes(move || rfd::FileDialog::new().add_filter("glTF binary", &["glb"]).set_file_name(&n), bytes); } Err(e) => self.toast(format!("Export failed: {e}")) } ui.close(); }
-        if b { crate::tabs::fd::pick_folder("build_bundle", move || rfd::FileDialog::new().set_title(format!("Export the {engine} bundle into this folder (inside your {engine} project)"))); ui.close(); }
+        if g { match glb::export_glb_plain(scene, cx.shared) { Ok(bytes) => { let note = glb::export_note(scene); if !note.is_empty() { notify(Level::Warn, note.trim_start_matches(" - ").to_string()); } let n = format!("{}.glb", glb::slug(&scene.name)); crate::tabs::fd::save_bytes(move || crate::tabs::fd::Dialog::new().add_filter("glTF binary", &["glb"]).set_file_name(&n), bytes); } Err(e) => self.toast(format!("Export failed: {e}")) } ui.close(); }
+        if b { crate::tabs::fd::export_folder("build_bundle", move || crate::tabs::fd::Dialog::new().set_title(format!("Export the {engine} bundle into this folder (inside your {engine} project)"))); ui.close(); }
         crate::theme::section(ui, "Bundle options");
         ui.checkbox(&mut scene.export_env, "Include environment").on_hover_text(if scene.objects.iter().any(|o| o.fog.is_some()) && !crate::unity::is_unity() { "Include the sky, fog, ambient light and sun in the bundle. Off: fog walls need volumetric fog turned on in your own environment" } else { "Include the sky, fog, ambient light and sun in the bundle. Off: the level uses your scene's own" });
         let sync_tip = scene.godot_dir.as_ref().map_or(String::new(), |d| format!("Saving the project re-exports the bundle to {}", d.display()));
@@ -160,7 +160,7 @@ impl BuildTab {
         if !level && ui.add(egui::Button::new("Bone").shortcut_text("J")).on_hover_text("Drag in the view to draw a bone chain").clicked() { self.set_tool(Tool::Bone); ui.close(); }
         ui.separator();
         ui.menu_button("Reference image", |ui| { crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "An image behind your model to trace, never exported");
-            for (key, l) in [("ref_0", "Front…"), ("ref_1", "Side…"), ("ref_2", "Top…")] { if ui.button(l).clicked() { crate::tabs::fd::pick(key, || rfd::FileDialog::new().add_filter("Images", &crate::imgfmt::EXTS)); ui.close(); } } });
+            for (key, l) in [("ref_0", "Front…"), ("ref_1", "Side…"), ("ref_2", "Top…")] { if ui.button(l).clicked() { crate::tabs::fd::pick(key, || crate::tabs::fd::Dialog::new().add_filter("Images", &crate::imgfmt::EXTS)); ui.close(); } } });
         crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Or drag one in from the Shapes shelf under the view");
     }
     fn add_prim(&mut self, scene: &mut BuildScene, cx: &mut TabCtx, key: &str) { let pl = self.place(self.view_center(), 0.0); self.set_tool(Tool::Select); let m = self.active_mat; if ops::add_primitive(scene, &mut self.sel, cx.shared, key, &pl, m).is_some() { self.commit(scene, "add shape"); } }
@@ -341,7 +341,7 @@ impl BuildTab {
     fn references_ui(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, cx: &mut TabCtx) {
         crate::theme::section(ui, "Reference images");
         crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "An image behind your model to trace, never exported. Look at it with the Front, Side or Top view.");
-        ui.horizontal_wrapped(|ui| { ui.label("Add"); for (key, l) in [("ref_0", "Front…"), ("ref_1", "Side…"), ("ref_2", "Top…")] { if ui.button(l).clicked() { crate::tabs::fd::pick(key, || rfd::FileDialog::new().add_filter("Images", &crate::imgfmt::EXTS)); } } });
+        ui.horizontal_wrapped(|ui| { ui.label("Add"); for (key, l) in [("ref_0", "Front…"), ("ref_1", "Side…"), ("ref_2", "Top…")] { if ui.button(l).clicked() { crate::tabs::fd::pick(key, || crate::tabs::fd::Dialog::new().add_filter("Images", &crate::imgfmt::EXTS)); } } });
         let any = scene.objects.iter().any(|o| o.reference); ui.add_enabled_ui(any, |ui| { ui.horizontal_wrapped(|ui| { ui.label("Opacity"); let r = ui.add(crate::theme::slider(&mut self.ref_opacity, 0.05..=1.0).show_value(false)); if r.drag_stopped() || (r.changed() && !r.dragged()) { ops::set_reference_opacity(scene, cx.shared, self.ref_opacity); } });
             let hidden = scene.objects.iter().filter(|o| o.reference).all(|o| !o.visible); if ui.button(if hidden { "Show all" } else { "Hide all" }).clicked() { for o in scene.objects.iter_mut().filter(|o| o.reference) { o.visible = hidden; } scene.touch(); self.commit(scene, "references"); } }); if any { crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "To move or size one, unlock it in the outliner."); }
     }

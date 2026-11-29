@@ -365,7 +365,7 @@ impl Rig2d {
         let t0 = std::time::Instant::now(); let list = Tab::assets(self); println!("library assets: {} offered in {:.1} ms (cheap poll)", list.len(), t0.elapsed().as_secs_f32() * 1000.0);
         for a in &list { let t0 = std::time::Instant::now(); let f = (a.files)(); println!("  asset '{}' [{}] -> {} file(s): {} in {:.0} ms", a.name, a.detail, f.len(), f.iter().map(|(n, b)| format!("{n}({}KB)", b.len() / 1024)).collect::<Vec<_>>().join(", "), t0.elapsed().as_secs_f32() * 1000.0); }
     }
-    fn open_dialog(&mut self, ctx: &egui::Context) { if self.pick_rx.is_none() { self.pick_rx = Some(super::dialog_thread(ctx, || rfd::FileDialog::new().add_filter("Layered images and rigs", &["clip", "psd", "psb", "png", "jpg", "glb", "gltf"]).pick_file())); } }
+    fn open_dialog(&mut self, ctx: &egui::Context) { if self.pick_rx.is_none() { self.pick_rx = Some(super::dialog_thread(ctx, || crate::tabs::fd::Dialog::new().add_filter("Layered images and rigs", &["clip", "psd", "psb", "png", "jpg", "glb", "gltf"]).pick_file())); } }
     fn set_tool(&mut self, t: Tool) { if t == Tool::Bone && self.mode == Mode::Animate { self.set_mode(Mode::Setup); self.nudge("Switched to Setup: bones are drawn in Setup (Tab goes back to Animate)", Some(Mode::Animate)); } self.tool = t; }
     fn set_mode(&mut self, m: Mode) {
         self.mode = m; if m == Mode::Animate { self.ensure_anim(); self.tool = Tool::Select; } else { self.playing = false; if self.tool == Tool::Bone { self.tool = Tool::Select; } }
@@ -579,13 +579,13 @@ impl Rig2d {
         if let (0, Some(pipe)) = (kind, crate::unity::pipeline()) {
             match export::glb_plain(&self.gpu, doc, self.ppu, self.cutout) { Ok((name, bytes, note)) => { let stem = name.trim_end_matches(".glb").to_string(); let mut files = vec![(name.clone(), bytes), (format!("{stem}.kiln.json"), export::unity_model_doc(doc, &name, pipe))]; files.extend(export::sfx_files(doc));
                     if self.export_rx.is_none() { if let Some(ctx) = self.ectx.clone() { let (forced, rec) = (self.ex.forced.take(), self.ex.rec.clone()); self.status = "Choose the folder to save the Unity export into…".into(); self.export_rx = Some(super::dialog_thread(&ctx, move || {
-                        let dir = match forced { Some(d) => d, None => rfd::FileDialog::new().set_title("Save the Unity export into this folder (inside your project's Assets)").pick_folder()? }; if let Ok(mut r) = rec.lock() { *r = Some((0, dir.clone())); }
+                        let dir = match forced { Some(d) => d, None => crate::tabs::fd::Dialog::new().set_title("Save the Unity export into this folder (inside your project's Assets)").export_folder()? }; if let Ok(mut r) = rec.lock() { *r = Some((0, dir.clone())); }
                         Some(match crate::unity::write_export(&dir, &files) { Ok(m) => format!("{m} - {note}"), Err(e) => format!("Export failed: {e}") }) })); } } }
                 Err(e) => self.status = format!("Export failed: {e}") } self.dirty = true; return; }
         if kind == 0 {
             match export::glb(&self.gpu, doc, self.ppu, self.cutout) { Ok((name, bytes, note)) => { let mut files = vec![(name.clone(), bytes)]; let fx = export::glb_needs_script(&files[0].1); if fx { files.push(("kiln_fx.gd".to_string(), export::KILN_FX_SCRIPT.as_bytes().to_vec())); } files.extend(export::sfx_files(doc));
                     if self.export_rx.is_none() { if let Some(ctx) = self.ectx.clone() { let (forced, rec) = (self.ex.forced.take(), self.ex.rec.clone()); self.status = "Choose the folder to save the Godot export into…".into(); self.export_rx = Some(super::dialog_thread(&ctx, move || {
-                        let dir = match forced { Some(d) => d, None => rfd::FileDialog::new().set_title("Save the Godot export into this folder").pick_folder()? }; if let Ok(mut r) = rec.lock() { *r = Some((0, dir.clone())); }
+                        let dir = match forced { Some(d) => d, None => crate::tabs::fd::Dialog::new().set_title("Save the Godot export into this folder").export_folder()? }; if let Ok(mut r) = rec.lock() { *r = Some((0, dir.clone())); }
                         files.push((format!("{}.tscn", name.trim_end_matches(".glb")), export::godot_scene(&name, &export::res_path(&dir), fx).into_bytes()));
                         { let res = export::res_path(&dir); let script = format!("{}/kiln_rig_import.gd", res.trim_end_matches('/')).replace("res:/kiln", "res://kiln"); files.push(("kiln_rig_import.gd".to_string(), export::RIG_IMPORT_SCRIPT.as_bytes().to_vec()));
                           let imp = dir.join(format!("{name}.import")); let cur = std::fs::read_to_string(&imp).ok(); if let Some(t) = export::rig_import_file(cur.as_deref(), &script) { files.push((format!("{name}.import"), t.into_bytes())); } }
@@ -597,7 +597,7 @@ impl Rig2d {
             let ext = name.rsplit('.').next().unwrap_or("").to_string();
             let rec = self.ex.rec.clone();
             if let Some(p) = self.ex.forced.take() { match std::fs::write(&p, &bytes) { Ok(_) => { if let Ok(mut r) = rec.lock() { *r = Some((kind, p.clone())); } crate::tabs::notify(crate::tabs::Level::Success, format!("Exported {} - {note}", p.display())); } Err(e) => crate::tabs::notify(crate::tabs::Level::Error, format!("Write failed: {e}")) } }
-            else { super::fd::save(move || rfd::FileDialog::new().set_file_name(&name).add_filter(ext.to_uppercase(), &[ext.as_str()]), move |p| std::fs::write(p, &bytes).map(|_| { if let Ok(mut r) = rec.lock() { *r = Some((kind, p.to_path_buf())); } format!("Exported {} - {note}", p.display()) }).map_err(|e| format!("Write failed: {e}"))); } }
+            else { super::fd::save(move || crate::tabs::fd::Dialog::new().set_file_name(&name).add_filter(ext.to_uppercase(), &[ext.as_str()]), move |p| std::fs::write(p, &bytes).map(|_| { if let Ok(mut r) = rec.lock() { *r = Some((kind, p.to_path_buf())); } format!("Exported {} - {note}", p.display()) }).map_err(|e| format!("Write failed: {e}"))); } }
             Err(e) => self.status = format!("Export failed: {e}") }
         self.dirty = true;
     }

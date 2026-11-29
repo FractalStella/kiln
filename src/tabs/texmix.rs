@@ -128,7 +128,7 @@ impl TexMix {
     fn file(&self, what: &str) -> String { let n: String = self.name.chars().filter(|c| c.is_alphanumeric() || *c == '_' || *c == '-').collect(); format!("{}{what}.png", if n.is_empty() { "texture".to_string() } else { n }) }
     fn save_png(&self, normals: bool) {
         let base = render(&self.mix, self.size); let px = if normals { normal_map(&base, self.size, self.mix.bump) } else { base };
-        match crate::project::png(self.size as u32, self.size as u32, &px, image::ExtendedColorType::Rgba8) { Ok(b) => { let name = self.file(if normals { "_normal" } else { "" }); fd::save_bytes(move || rfd::FileDialog::new().set_title("Save the texture").add_filter("PNG", &["png"]).set_file_name(name), b) } Err(e) => notify(Level::Error, e.to_string()) }
+        match crate::project::png(self.size as u32, self.size as u32, &px, image::ExtendedColorType::Rgba8) { Ok(b) => { let name = self.file(if normals { "_normal" } else { "" }); fd::save_bytes(move || crate::tabs::fd::Dialog::new().set_title("Save the texture").add_filter("PNG", &["png"]).set_file_name(name), b) } Err(e) => notify(Level::Error, e.to_string()) }
     }
 }
 impl Tab for TexMix {

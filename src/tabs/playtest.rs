@@ -67,12 +67,12 @@ impl Playtest {
         match what {
             "new" => { self.doc.next += 1; let id = self.doc.next; self.doc.reports.insert(0, Report { id, title: "New report".into(), date: today(), ..Report::default() }); self.sel = Some(id); }
             "delete" => { if let Some(id) = self.sel.take() { if let Some(k) = self.doc.reports.iter().position(|r| r.id == id) { let r = self.doc.reports.remove(k); for s in r.all_pictures() { self.shots.remove(&s); } } } }
-            "shot" => fd::pick_many("pt_shots", || rfd::FileDialog::new().set_title("Screenshots for this report").add_filter("Pictures", &crate::imgfmt::EXTS)),
+            "shot" => fd::pick_many("pt_shots", || crate::tabs::fd::Dialog::new().set_title("Screenshots for this report").add_filter("Pictures", &crate::imgfmt::EXTS)),
             "paste" => match arboard::Clipboard::new().and_then(|mut c| c.get_image()) { Ok(i) => { let (w, h) = (i.width as u32, i.height as u32); self.add_shot(w, h, i.bytes.into_owned()); } Err(_) => notify(Level::Info, "There is no picture on the clipboard") },
             "send" => { if let Some(id) = self.sel { if let Some(k) = self.doc.reports.iter().position(|r| r.id == id) { self.send(k); notify(Level::Success, "Sent to the Board as a card (open Kiln Board to see it)"); } } }
             "sendall" => { let ks: Vec<usize> = (0..self.doc.reports.len()).filter(|k| !self.doc.reports[*k].sent && self.doc.reports[*k].status < 2).collect(); let n = ks.len(); for k in ks { self.send(k); } notify(Level::Success, format!("Sent {n} open {} to the Board", if n == 1 { "report" } else { "reports" })); }
-            "md" => { let b = self.markdown().into_bytes(); fd::save_bytes(|| rfd::FileDialog::new().set_title("Export reports as Markdown").add_filter("Markdown", &["md"]).set_file_name("playtest.md"), b); }
-            "csv" => { let b = self.csv().into_bytes(); fd::save_bytes(|| rfd::FileDialog::new().set_title("Export reports as CSV").add_filter("CSV", &["csv"]).set_file_name("playtest.csv"), b); }
+            "md" => { let b = self.markdown().into_bytes(); fd::save_bytes(|| crate::tabs::fd::Dialog::new().set_title("Export reports as Markdown").add_filter("Markdown", &["md"]).set_file_name("playtest.md"), b); }
+            "csv" => { let b = self.csv().into_bytes(); fd::save_bytes(|| crate::tabs::fd::Dialog::new().set_title("Export reports as CSV").add_filter("CSV", &["csv"]).set_file_name("playtest.csv"), b); }
             _ => {}
         }
     }

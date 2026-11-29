@@ -542,7 +542,7 @@ impl Pose {
     fn run(&mut self, what: &str) {
         match what {
             "render" => { let (w, h) = SIZES[self.doc.size as usize % SIZES.len()]; let sc = self.sc().clone(); let meshes = self.meshes.clone(); let name = format!("{}.png", sc.name);
-                fd::save(move || rfd::FileDialog::new().set_title("Save the picture").add_filter("PNG", &["png"]).set_file_name(name), move |path| {
+                fd::save(move || crate::tabs::fd::Dialog::new().set_title("Save the picture").add_filter("PNG", &["png"]).set_file_name(name), move |path| {
                     let (px, _) = render(&sc, &meshes, w as usize * 2, h as usize * 2, None, 0); let big = image::RgbaImage::from_raw(w * 2, h * 2, px).ok_or("render failed")?; let small = image::imageops::resize(&big, w, h, image::imageops::FilterType::Triangle);
                     std::fs::write(path, crate::project::png(w, h, small.as_raw(), image::ExtendedColorType::Rgba8).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
                     let extra = if sc.guides && sc.guides_file { let g = rooms::lines_png(rooms::guides_cam(&cam_of(&sc.view), w as f32, h as f32), w as usize, h as usize); let gp = path.with_file_name(format!("{}_guides.png", path.file_stem().map_or_else(|| "pose".into(), |s| s.to_string_lossy().to_string())));
@@ -555,15 +555,15 @@ impl Pose {
             "char_save" | "char_glb" | "char_vrm" => if let Some(k) = self.sel { if let Some(p) = self.sc().props.get(k).cloned() {
                 if p.figure == 9 || body_of(&p).is_none() { notify(Level::Warn, "Pick Woman, Man or a stylised figure first"); } else {
                     let (vrm, save) = (what == "char_vrm", what == "char_save"); let nm = format!("character.{}", if save { "kchar" } else if vrm { "vrm" } else { "glb" });
-                    fd::save(move || { let d = rfd::FileDialog::new().set_title(if save { "Save the character" } else { "Export the character" }).set_file_name(nm); if save { d.add_filter("Kiln character", &["kchar"]) } else if vrm { d.add_filter("VRM", &["vrm"]) } else { d.add_filter("glTF", &["glb"]) } },
+                    fd::save(move || { let d = crate::tabs::fd::Dialog::new().set_title(if save { "Save the character" } else { "Export the character" }).set_file_name(nm); if save { d.add_filter("Kiln character", &["kchar"]) } else if vrm { d.add_filter("VRM", &["vrm"]) } else { d.add_filter("glTF", &["glb"]) } },
                         move |path| { if save { let c = serde_json::json!({"kiln_character": 1, "figure": p.figure, "height": p.height, "build": p.build, "color": p.color, "body": p.body, "look": p.look}); std::fs::write(path, serde_json::to_string_pretty(&c).unwrap_or_default()).map(|_| format!("Saved {}", path.display())).map_err(|e| e.to_string()) }
                             else { let name = path.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default(); let bytes = glbfig::build(&p, vrm, &name)?; std::fs::write(path, bytes).map(|_| format!("Exported {}", path.display())).map_err(|e| e.to_string()) } }); } } },
             "clip_glb" | "clip_vrm" => if let Some(k) = self.sel { if let Some(p) = self.sc().props.get(k).cloned() {
                 if p.figure == 9 || body_of(&p).is_none() { notify(Level::Warn, "Pick Woman, Man or a stylised figure first"); } else {
                     let vrm = what == "clip_vrm"; let (cname, keys) = clips::STATE.lock().ok().and_then(|g| g.as_ref().map(|s| (if s.clip_name.is_empty() { "clip".to_string() } else { s.clip_name.clone() }, s.keys.clone()))).unwrap_or_default();
                     let nm = format!("{cname}.{}", if vrm { "vrm" } else { "glb" });
-                    fd::save(move || { let d = rfd::FileDialog::new().set_title("Export the animation").set_file_name(nm); if vrm { d.add_filter("VRM", &["vrm"]) } else { d.add_filter("glTF", &["glb"]) } }, move |path| { let name = path.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default(); let bytes = glbfig::build_clip(&p, vrm, &name, &cname, &keys)?; std::fs::write(path, bytes).map(|_| format!("Exported {}", path.display())).map_err(|e| e.to_string()) }); } } },
-            "char_load" => fd::pick("pose_char", || rfd::FileDialog::new().set_title("A saved character").add_filter("Kiln character", &["kchar"])),
+                    fd::save(move || { let d = crate::tabs::fd::Dialog::new().set_title("Export the animation").set_file_name(nm); if vrm { d.add_filter("VRM", &["vrm"]) } else { d.add_filter("glTF", &["glb"]) } }, move |path| { let name = path.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default(); let bytes = glbfig::build_clip(&p, vrm, &name, &cname, &keys)?; std::fs::write(path, bytes).map(|_| format!("Exported {}", path.display())).map_err(|e| e.to_string()) }); } } },
+            "char_load" => fd::pick("pose_char", || crate::tabs::fd::Dialog::new().set_title("A saved character").add_filter("Kiln character", &["kchar"])),
             "mirror" => if let Some(k) = self.sel { if let Some(p) = self.sc_mut().props.get_mut(k) { if is_mann(p) { mirror(p); } } },
             "floor" => if let Some(k) = self.sel { if let Some(p) = self.sc_mut().props.get_mut(k) { let lo = lowest(p); p.pos[1] -= if is_mann(p) { lo } else { p.pos[1] }; } },
             "frame" => { let f = self.focus(); let tall = self.sel.and_then(|i| self.sc().props.get(i)).map_or(1.8, |p| if is_mann(p) { if self.joint.is_some_and(|j| j > 0) { 0.8 } else { p.height } } else { p.size[1].max(p.size[0]) }); let s = self.sc_mut(); let c = cam_of(&s.view); let at = f; s.view.pos = (at - c.fwd * (tall * 1.9 + 0.4)).into(); }
@@ -598,12 +598,12 @@ impl Pose {
             if resp.drag_started() { self.carry = Some(Carry::Custom(k)); } if resp.clicked() { let at = self.spot(); self.add(Carry::Custom(k), at); } }
         if self.pending.is_some() { ui.horizontal(|ui| { ui.spinner(); ui.label(egui::RichText::new("Reading the figure…").small().color(theme::BONE3)); }); }
         else if ui.button("Import figure…").on_hover_text("Your own character to pose: .glb, .gltf, .obj, or .fbx / .blend / .dae (read through Blender if it's installed). It should stand in a T- or A-pose").clicked() {
-            fd::pick("pose_fig", || rfd::FileDialog::new().set_title("A character to pose (standing in a T- or A-pose)").add_filter("Characters", &["glb", "gltf", "vrm", "obj", "fbx", "blend", "dae"])); }
+            fd::pick("pose_fig", || crate::tabs::fd::Dialog::new().set_title("A character to pose (standing in a T- or A-pose)").add_filter("Characters", &["glb", "gltf", "vrm", "obj", "fbx", "blend", "dae"])); }
         theme::section(ui, "Add a prop");
         for (k, name) in PROPS.iter().enumerate().skip(1) { let c = [205, 205, 205]; let resp = row(ui, name, c, self.carry == Some(Carry::Prop(k as u8)));
             if resp.drag_started() { self.carry = Some(Carry::Prop(k as u8)); } if resp.clicked() { let at = self.spot(); self.add(Carry::Prop(k as u8), at); } }
         theme::section(ui, "Your meshes"); ui.horizontal_wrapped(|ui| {
-            if ui.button("Import…").on_hover_text("A .glb, .gltf or .obj file").clicked() { fd::pick("pose_mesh", || rfd::FileDialog::new().set_title("A mesh for the scene").add_filter("Meshes", &["glb", "gltf", "obj"])); }
+            if ui.button("Import…").on_hover_text("A .glb, .gltf or .obj file").clicked() { fd::pick("pose_mesh", || crate::tabs::fd::Dialog::new().set_title("A mesh for the scene").add_filter("Meshes", &["glb", "gltf", "obj"])); }
             if ui.selectable_label(self.from_model, "From Model").on_hover_text("Bring in what's in the Model tab").clicked() { self.from_model = !self.from_model; } });
         if self.from_model { if let Ok(sc) = crate::tabs::build::scene_handle().read() {
             let roots: Vec<(u32, String)> = sc.objects.iter().filter(|o| o.parent.is_none() && (o.is_mesh() || sc.objects.iter().any(|c| c.parent == Some(o.id)))).map(|o| (o.id, o.name.clone())).collect();

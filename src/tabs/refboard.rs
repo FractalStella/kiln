@@ -114,7 +114,7 @@ impl RefBoard {
     fn run(&mut self, what: &str, ctx: &egui::Context, view: Rect) {
         let sel = self.sel.and_then(|id| self.doc.items.iter().position(|i| i.id == id));
         match what {
-            "import" => fd::pick_many("ref_import", || rfd::FileDialog::new().set_title("Add pictures to the board").add_filter("Pictures", &crate::imgfmt::EXTS)),
+            "import" => fd::pick_many("ref_import", || crate::tabs::fd::Dialog::new().set_title("Add pictures to the board").add_filter("Pictures", &crate::imgfmt::EXTS)),
             "paste" => self.paste(),
             "note" => { self.doc.next += 1; let id = self.doc.next; let c = self.to_board(view.min, view.center()); self.doc.items.push(Item { id, x: c.x - 110.0, y: c.y - 45.0, text: "Note".into(), ..Item::default() }); self.sel = Some(id); self.editing = Some(id); }
             "fit" => { let all = self.doc.items.iter().map(|i| i.rect()).reduce(|a, b| a.union(b)); if let Some(b) = all { self.zoom = ((view.width() - 60.0) / b.width()).min((view.height() - 60.0) / b.height()).clamp(0.05, 4.0); self.pan = view.size() * 0.5 - b.center().to_vec2() * self.zoom; } }

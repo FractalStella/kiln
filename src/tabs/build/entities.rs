@@ -72,7 +72,7 @@ impl BuildTab {
                     FK::Target => { ui.horizontal(|ui| { if let Some(n) = super::panels::buffered_text_pub(ui, egui::Id::unique(("ent_t", id, fd.key)), &v) { v = n; changed = true; done = true; }
                         crate::theme::icon_menu(ui, "plus", "", |ui| { if names.is_empty() { ui.weak("No other entities yet"); } for n in &names { if ui.button(n).clicked() { let mut l: Vec<String> = v.split(',').map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect(); if !l.contains(n) { l.push(n.clone()); } v = l.join(", "); changed = true; done = true; ui.close(); } } }).response.on_hover_text("Add an entity by name"); }); }
                     FK::File => { ui.horizontal(|ui| { let short = std::path::Path::new(&v).file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_else(|| "none".into()); ui.label(short).on_hover_text(&v);
-                        if ui.small_button("Pick…").clicked() { crate::tabs::fd::pick("ent_sound", || rfd::FileDialog::new().add_filter("Sound", &["wav", "ogg", "mp3"])); self.lv.ent_file = Some((id, fd.key)); } }); }
+                        if ui.small_button("Pick…").clicked() { crate::tabs::fd::pick("ent_sound", || crate::tabs::fd::Dialog::new().add_filter("Sound", &["wav", "ogg", "mp3"])); self.lv.ent_file = Some((id, fd.key)); } }); }
                     FK::Text => { if let Some(n) = super::panels::buffered_text_pub(ui, egui::Id::unique(("ent_x", id, fd.key)), &v) { v = n; changed = true; done = true; } }
                 }
                 if o.props.get(fd.key) != Some(&v) && changed { o.props.insert(fd.key.into(), v); }

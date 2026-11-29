@@ -22,12 +22,12 @@ impl Scribe {
     fn run(&mut self, what: &str) {
         let d = &self.ed.doc;
         match what {
-            "docx" => { let (n, b) = (self.file_name("docx"), docx::write(d)); fd::save_bytes(move || rfd::FileDialog::new().set_title("Export Word document").add_filter("Word document", &["docx"]).set_file_name(n), b); }
-            "html" => { let (n, b) = (self.file_name("html"), convert::to_html(d).into_bytes()); fd::save_bytes(move || rfd::FileDialog::new().set_title("Export a web page (open it and print to PDF)").add_filter("Web page", &["html"]).set_file_name(n), b); }
-            "md" => { let (n, b) = (self.file_name("md"), convert::to_markdown(d).into_bytes()); fd::save_bytes(move || rfd::FileDialog::new().set_title("Export Markdown").add_filter("Markdown", &["md"]).set_file_name(n), b); }
-            "txt" => { let (n, b) = (self.file_name("txt"), d.all_text().into_bytes()); fd::save_bytes(move || rfd::FileDialog::new().set_title("Export plain text").add_filter("Text", &["txt"]).set_file_name(n), b); }
-            "open" => fd::pick("scribe_open", || rfd::FileDialog::new().set_title("Open a document").add_filter("Documents", &["docx", "md", "markdown", "txt"])),
-            "image" => fd::pick("scribe_img", || rfd::FileDialog::new().set_title("Insert a picture").add_filter("Pictures", &crate::imgfmt::EXTS)),
+            "docx" => { let (n, b) = (self.file_name("docx"), docx::write(d)); fd::save_bytes(move || crate::tabs::fd::Dialog::new().set_title("Export Word document").add_filter("Word document", &["docx"]).set_file_name(n), b); }
+            "html" => { let (n, b) = (self.file_name("html"), convert::to_html(d).into_bytes()); fd::save_bytes(move || crate::tabs::fd::Dialog::new().set_title("Export a web page (open it and print to PDF)").add_filter("Web page", &["html"]).set_file_name(n), b); }
+            "md" => { let (n, b) = (self.file_name("md"), convert::to_markdown(d).into_bytes()); fd::save_bytes(move || crate::tabs::fd::Dialog::new().set_title("Export Markdown").add_filter("Markdown", &["md"]).set_file_name(n), b); }
+            "txt" => { let (n, b) = (self.file_name("txt"), d.all_text().into_bytes()); fd::save_bytes(move || crate::tabs::fd::Dialog::new().set_title("Export plain text").add_filter("Text", &["txt"]).set_file_name(n), b); }
+            "open" => fd::pick("scribe_open", || crate::tabs::fd::Dialog::new().set_title("Open a document").add_filter("Documents", &["docx", "md", "markdown", "txt"])),
+            "image" => fd::pick("scribe_img", || crate::tabs::fd::Dialog::new().set_title("Insert a picture").add_filter("Pictures", &crate::imgfmt::EXTS)),
             "undo" => self.ed.undo(), "redo" => self.ed.redo(),
             "find" => { self.ed.find.open = true; self.ed.find.replace = false; self.ed.find.focus = true; }
             "replace" => { self.ed.find.open = true; self.ed.find.replace = true; self.ed.find.focus = true; }

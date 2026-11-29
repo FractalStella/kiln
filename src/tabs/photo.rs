@@ -62,7 +62,7 @@ impl PhotoTab {
     }
     fn export(&mut self, ext: &'static str) {
         if self.doc.is_empty() { return; }
-        match self.encoded(ext) { Ok(bytes) => { let name = format!("{}.{ext}", self.doc.layers.first().map_or("picture", |l| l.name.as_str())); fd::save_bytes(move || rfd::FileDialog::new().set_title("Export the picture").add_filter(ext.to_uppercase(), &[ext]).set_file_name(name), bytes) } Err(e) => notify(Level::Error, e) }
+        match self.encoded(ext) { Ok(bytes) => { let name = format!("{}.{ext}", self.doc.layers.first().map_or("picture", |l| l.name.as_str())); fd::save_bytes(move || crate::tabs::fd::Dialog::new().set_title("Export the picture").add_filter(ext.to_uppercase(), &[ext]).set_file_name(name), bytes) } Err(e) => notify(Level::Error, e) }
     }
     fn bake(&mut self, draw: impl FnOnce(&mut RgbaImage)) { let mut layer = RgbaImage::new(self.doc.w.max(1), self.doc.h.max(1)); draw(&mut layer); self.sel = self.doc.add(Layer::new("Drawing", layer, 0, 0)); }
     fn finish_mark(&mut self, from: egui::Vec2, to: egui::Vec2) {
@@ -234,7 +234,7 @@ impl PhotoTab {
 
     fn run(&mut self, what: &str) {
         match what {
-            "open" => fd::pick_many("photo_open", || rfd::FileDialog::new().set_title("Open pictures").add_filter("Pictures", &crate::imgfmt::EXTS)),
+            "open" => fd::pick_many("photo_open", || crate::tabs::fd::Dialog::new().set_title("Open pictures").add_filter("Pictures", &crate::imgfmt::EXTS)),
             "paste" => self.paste(), "copy" => self.copy_out(), "png" => self.export("png"), "jpg" => self.export("jpg"), "webp" => self.export("webp"),
             "undo" => self.history(true), "redo" => self.history(false),
             _ => {}

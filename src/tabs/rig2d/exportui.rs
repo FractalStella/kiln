@@ -210,7 +210,7 @@ impl Rig2d {
             let (forced, rec) = (self.ex.forced.take(), self.ex.rec.clone()); let prog = Arc::new(export::Progress::default()); let picking = Arc::new(AtomicBool::new(true)); let (tx, rx) = mpsc::channel(); let (pk2, ctx) = (picking.clone(), self.ectx.clone());
             self.ex.job = Some(Job { label: name(kind), prog, picking, rx }); self.ex.open = true; if cfg!(test) { self.ex.job = None; return; }
             std::thread::spawn(move || { let r = (|| -> Result<String, String> {
-                let Some(path) = forced.or_else(|| rfd::FileDialog::new().set_title("Export").set_file_name(&file).add_filter("PSD", &["psd"]).save_file()) else { return Err(String::new()) };
+                let Some(path) = forced.or_else(|| crate::tabs::fd::Dialog::new().set_title("Export").set_file_name(&file).add_filter("PSD", &["psd"]).save_file()) else { return Err(String::new()) };
                 pk2.store(false, Relaxed); if let Some(c) = &ctx { c.request_repaint(); }
                 let (bytes, note) = snap.with(|g, d, _| export::psd_layers(g, d)).map_err(|e| e.to_string())?;
                 std::fs::write(&path, &bytes).map_err(|e| format!("Write failed: {e}"))?; if let Ok(mut r) = rec.lock() { *r = Some((9, path.clone())); } Ok(format!("Exported {}{}", path.display(), if note.is_empty() { String::new() } else { format!(" - {note}") })) })();
@@ -225,7 +225,7 @@ impl Rig2d {
         if cfg!(test) { self.ex.job = None; return; }
         std::thread::spawn(move || {
             let r = (|| -> Result<String, String> {
-                let Some(path) = forced.or_else(|| rfd::FileDialog::new().set_title("Export").set_file_name(&file).add_filter(ext.to_uppercase(), &[ext]).save_file()) else { return Err(String::new()) };
+                let Some(path) = forced.or_else(|| crate::tabs::fd::Dialog::new().set_title("Export").set_file_name(&file).add_filter(ext.to_uppercase(), &[ext]).save_file()) else { return Err(String::new()) };
                 pk2.store(false, Relaxed); if let Some(c) = &ctx { c.request_repaint(); }
                 let (_, bytes, note) = snap.with(|g, d, c| { let an = d.anims.iter().find(|x| x.id == aid).cloned();
                     match kind { 1 | 2 => export::sheet_p(g, c, d, an.as_ref(), scale, kind == 2, Some(&p2)), k => export::anim_image_with(c, d, an.as_ref(), scale, fmt_of(k).unwrap_or(Format::Gif), &o, Some(&p2)) } }).map_err(|e| e.to_string())?;

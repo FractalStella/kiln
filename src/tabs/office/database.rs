@@ -99,9 +99,9 @@ impl Database {
                     match (x.trim().is_empty(), y.trim().is_empty()) { (true, false) => std::cmp::Ordering::Greater, (false, true) => std::cmp::Ordering::Less, _ => if what == "za" { o.reverse() } else { o } } }); }
             "sheet" => { let n = self.book.sheets.len() + 1; self.book.sheets.push(Sheet { name: format!("Sheet {n}"), ..Sheet::default() }); self.sheet = n - 1; self.sel = (0, 0); self.anchor = (0, 0); }
             "delsheet" => { if self.book.sheets.len() > 1 { let i = self.sheet.min(self.book.sheets.len() - 1); self.book.sheets.remove(i); self.sheet = i.saturating_sub(1); self.sel = (0, 0); } }
-            "import" => fd::pick("db_csv", || rfd::FileDialog::new().set_title("Open a CSV file as a new sheet").add_filter("Tables", &["csv", "tsv", "txt"])),
+            "import" => fd::pick("db_csv", || crate::tabs::fd::Dialog::new().set_title("Open a CSV file as a new sheet").add_filter("Tables", &["csv", "tsv", "txt"])),
             "export" => { let s = self.sh().clone(); let mut rows = vec![s.cols.clone()]; rows.extend((0..s.rows.len()).map(|r| (0..s.cols.len()).map(|c| s.shown(r, c)).collect::<Vec<_>>())); while rows.len() > 1 && rows.last().is_some_and(|r| r.iter().all(|c| c.is_empty())) { rows.pop(); }
-                let name = format!("{}.csv", s.name); fd::save_bytes(move || rfd::FileDialog::new().set_title("Export this sheet as CSV").add_filter("CSV", &["csv"]).set_file_name(name), write_csv(&rows).into_bytes()); }
+                let name = format!("{}.csv", s.name); fd::save_bytes(move || crate::tabs::fd::Dialog::new().set_title("Export this sheet as CSV").add_filter("CSV", &["csv"]).set_file_name(name), write_csv(&rows).into_bytes()); }
             _ => {}
         }
         if matches!(what, "delrow" | "delcol" | "delsheet" | "row" | "col" | "az" | "za") { self.anchor = self.sel; }

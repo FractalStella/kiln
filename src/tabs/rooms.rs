@@ -268,7 +268,7 @@ impl Rooms {
     fn run(&mut self, what: &str) {
         match what {
             "render" => { let (w, h) = SIZES[self.doc.size as usize % 3]; let doc = self.doc.clone(); let meshes = self.meshes.clone();
-                fd::save(|| rfd::FileDialog::new().set_title("Save the background").add_filter("PNG", &["png"]).set_file_name("room.png"), move |path| {
+                fd::save(|| crate::tabs::fd::Dialog::new().set_title("Save the background").add_filter("PNG", &["png"]).set_file_name("room.png"), move |path| {
                     let (px, _) = render(&doc, &meshes, w as usize * 2, h as usize * 2); let big = image::RgbaImage::from_raw(w * 2, h * 2, px).ok_or("render failed")?; let small = image::imageops::resize(&big, w, h, image::imageops::FilterType::Triangle);
                     let b = crate::project::png(w, h, small.as_raw(), image::ExtendedColorType::Rgba8).map_err(|e| e.to_string())?; std::fs::write(path, b).map_err(|e| e.to_string())?;
                     let extra = if doc.guides_file { let g = guide_png(&doc, w as usize, h as usize); let gp = path.with_file_name(format!("{}_guides.png", path.file_stem().map_or_else(|| "room".into(), |s| s.to_string_lossy().to_string()))); std::fs::write(&gp, crate::project::png(w, h, &g, image::ExtendedColorType::Rgba8).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?; format!(" and the guides to {}", gp.display()) } else { String::new() };
@@ -311,7 +311,7 @@ impl Rooms {
         }
         theme::section(ui, "Your meshes");
         ui.horizontal_wrapped(|ui| {
-            if ui.button("Import…").on_hover_text("A .glb, .gltf or .obj file").clicked() { fd::pick("rooms_mesh", || rfd::FileDialog::new().set_title("A mesh for the room").add_filter("Meshes", &["glb", "gltf", "obj"])); }
+            if ui.button("Import…").on_hover_text("A .glb, .gltf or .obj file").clicked() { fd::pick("rooms_mesh", || crate::tabs::fd::Dialog::new().set_title("A mesh for the room").add_filter("Meshes", &["glb", "gltf", "obj"])); }
             if ui.selectable_label(self.from_model, "From Model").on_hover_text("Bring in what's in the Model tab").clicked() { self.from_model = !self.from_model; } });
         if self.from_model { let sc = crate::tabs::build::scene_handle(); let sc = sc.read().ok();
             if let Some(sc) = sc { let roots: Vec<(u32, String)> = sc.objects.iter().filter(|o| o.parent.is_none() && (o.is_mesh() || sc.objects.iter().any(|c| c.parent == Some(o.id)))).map(|o| (o.id, o.name.clone())).collect();

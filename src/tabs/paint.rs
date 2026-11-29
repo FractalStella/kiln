@@ -277,7 +277,7 @@ impl Paint {
     fn apply_adj(&mut self, doc: &mut Doc) { let a = self.adj; if a == [0.0; 4] { return; } self.filter(doc, false, |mut i| { ops::hsbc(&mut i, a[0], a[1], a[2], a[3]); i }); self.adj = [0.0; 4]; }
     fn export_png(&mut self, doc: &Doc, name: &str) {
         let n = format!("{name}.png");
-        match crate::project::png(doc.buf.w as u32, doc.buf.h as u32, &doc.stack.flat(&doc.buf), image::ExtendedColorType::Rgba8).map(|b| super::fd::save_bytes(move || rfd::FileDialog::new().add_filter("PNG", &["png"]).set_file_name(&n), b)) { Ok(_) => {}, Err(e) => self.status = format!("Export failed: {e}") }
+        match crate::project::png(doc.buf.w as u32, doc.buf.h as u32, &doc.stack.flat(&doc.buf), image::ExtendedColorType::Rgba8).map(|b| super::fd::save_bytes(move || crate::tabs::fd::Dialog::new().add_filter("PNG", &["png"]).set_file_name(&n), b)) { Ok(_) => {}, Err(e) => self.status = format!("Export failed: {e}") }
     }
     fn start_import(&mut self, p: &std::path::Path) {
         let Ok(b) = std::fs::read(p) else { self.status = format!("Could not read {}", p.display()); return };
@@ -402,7 +402,7 @@ impl Paint {
         let Some((a, id)) = act else { return };
         match a {
             "new" => self.new_dialog(cx),
-            "import" => super::fd::pick("paint_img", || rfd::FileDialog::new().add_filter("Images", &crate::imgfmt::EXTS)),
+            "import" => super::fd::pick("paint_img", || crate::tabs::fd::Dialog::new().add_filter("Images", &crate::imgfmt::EXTS)),
             "open" => self.select_tex(id),
             "rename" => { let name = cx.shared.texture(id).map_or(String::new(), |t| t.name.clone()); self.dialog = Some(Dialog::Rename { id, name }); }
             "dup" => { let src = match doc.as_ref().filter(|d| d.id == id) { Some(d) => Some((d.buf.w, d.buf.h, d.buf.px.clone())), None => cx.shared.texture(id).map(|t| (t.w as i32, t.h as i32, t.rgba.to_vec())) };
@@ -454,7 +454,7 @@ impl Paint {
                 });
                 match (act, id) {
                     (Some("new"), _) => self.new_dialog(cx),
-                    (Some("import"), _) => super::fd::pick("paint_img", || rfd::FileDialog::new().add_filter("Images", &crate::imgfmt::EXTS)),
+                    (Some("import"), _) => super::fd::pick("paint_img", || crate::tabs::fd::Dialog::new().add_filter("Images", &crate::imgfmt::EXTS)),
                     (Some("rename"), Some(id)) => self.dialog = Some(Dialog::Rename { id, name: name.clone() }),
                     (Some("resize"), Some(_)) => if let Some(d) = doc.as_ref() { self.dialog = Some(Dialog::Resize { w: d.buf.w, h: d.buf.h, mode: ResizeMode::Scale }); },
                     (Some("dup"), Some(_)) => if let Some(d) = doc.as_ref() { let (w, h, px) = (d.buf.w, d.buf.h, d.stack.flat(&d.buf)); self.add_tex(cx, &format!("{name}_copy"), w, h, px); },
@@ -488,8 +488,8 @@ impl Paint {
             if crate::theme::icon_btn(ui, "plus", "").on_hover_text("Add the primary colour to the palette").clicked() && !self.palette.contains(&self.c1) { self.palette.push(self.c1); }
             egui::ComboBox::from_id_salt("palpreset").selected_text("Presets").width(78.0).show_ui(ui, |ui| { for (name, cols) in ops::palette_presets() { if ui.selectable_label(false, name).clicked() { self.palette = cols.iter().filter_map(|h| ops::hex2rgb(h)).collect(); } } });
             crate::theme::more_menu(ui, "Palette", |ui| {
-                if ui.button("Import palette…").clicked() { super::fd::pick("paint_pal", || rfd::FileDialog::new().add_filter("Palette", &["hex", "gpl", "txt", "pal"])); ui.close(); }
-                if ui.button("Export palette…").clicked() { let t: String = self.palette.iter().map(|c| format!("{}\n", &ops::rgb2hex(*c)[1..])).collect(); super::fd::save_bytes(|| rfd::FileDialog::new().set_file_name("palette.hex"), t.into_bytes()); ui.close(); }
+                if ui.button("Import palette…").clicked() { super::fd::pick("paint_pal", || crate::tabs::fd::Dialog::new().add_filter("Palette", &["hex", "gpl", "txt", "pal"])); ui.close(); }
+                if ui.button("Export palette…").clicked() { let t: String = self.palette.iter().map(|c| format!("{}\n", &ops::rgb2hex(*c)[1..])).collect(); super::fd::save_bytes(|| crate::tabs::fd::Dialog::new().set_file_name("palette.hex"), t.into_bytes()); ui.close(); }
                 if ui.button("Clear palette").clicked() { self.palette.clear(); ui.close(); }
                 ui.separator();
                 ui.horizontal(|ui| { ui.add(crate::theme::drag_value(&mut self.extract_n).range(2..=64).prefix("Colours ")); if ui.add_enabled(doc.is_some(), egui::Button::new("Extract from texture")).clicked() { if let Some(d) = doc { let p = ops::extract_palette(&d.buf.crop(d.buf.full()), self.extract_n as usize); if !p.is_empty() { self.palette = p; } } ui.close(); } });
@@ -829,7 +829,7 @@ impl Tab for Paint {
         egui::Panel::top("paint_opts").frame(crate::theme::bar_card().fill(crate::theme::INK0)).show(ui, |ui| self.tool_options(ui, &mut doc));
         if self.layers_open && let Some(d) = doc.as_mut() { egui::Panel::right("paint_layers").default_size(230.0).size_range(200.0..=340.0).frame(crate::theme::card()).show(ui, |ui| crate::theme::fixed_panel(ui, |ui| self.layer_panel(ui, d))); }
         let empty = egui::CentralPanel::default().frame(egui::Frame::NONE).show(ui, |ui| self.canvas_ui(ui, &mut doc)).inner;
-        match empty { Some(0) => self.new_dialog(cx), Some(_) => super::fd::pick("paint_img", || rfd::FileDialog::new().add_filter("Images", &crate::imgfmt::EXTS)), None => {} }
+        match empty { Some(0) => self.new_dialog(cx), Some(_) => super::fd::pick("paint_img", || crate::tabs::fd::Dialog::new().add_filter("Images", &crate::imgfmt::EXTS)), None => {} }
         self.float_card(&ctx, cx, &mut doc);
         self.dialogs(&ctx, cx, &mut doc);
         if let Some(d) = doc { self.docs.insert(d.id, d); }

@@ -43,7 +43,7 @@ impl Foley {
     fn play(&mut self, id: u32) { let (Some(s), Some(c)) = (self.doc.sounds.iter().find(|s| s.id == id), self.clips.get(&id)) else { return }; sfx::play::stop(); self.play_tag += 1; self.play_id = Some(id); sfx::play::pcm(Arc::new(processed(s, &c.pcm)), 1.0, 1.0, self.play_tag); }
     fn run(&mut self, what: &str) {
         match what {
-            "import" => fd::pick_many("foley_import", || rfd::FileDialog::new().set_title("Add sounds").add_filter("Sound", &["wav", "ogg", "mp3", "flac"])),
+            "import" => fd::pick_many("foley_import", || crate::tabs::fd::Dialog::new().set_title("Add sounds").add_filter("Sound", &["wav", "ogg", "mp3", "flac"])),
             "record" => match self.rec.take() {
                 Some(r) => { let data = r.stop(); if data.len() < 400 { notify(Level::Warn, "Nothing was recorded"); return; } let pcm = Pcm { data, rate: r.rate as f32 }; let n = self.doc.sounds.len() + 1; let _ = self.add(&format!("Recording {n}"), "wav", sfx::bank::wav(&pcm)); }
                 None => match Recorder::open(None, 0, 0.0, 0.0) { Ok(r) => { r.start(); self.rec = Some(r); } Err(e) => notify(Level::Warn, format!("Could not open the microphone: {e}")) },
@@ -54,7 +54,7 @@ impl Foley {
             "bank" => { let ids = self.chosen(); let mut n = 0; for id in &ids { if let (Some(s), Some(c)) = (self.doc.sounds.iter().find(|s| s.id == *id), self.clips.get(id)) { sfx::bank().add_pcm(&s.name, &processed(s, &c.pcm)); n += 1; } }
                 if n > 0 { notify(Level::Success, format!("Added {n} {} to the project's sound bank", if n == 1 { "sound" } else { "sounds" })); } }
             "export" => { let list: Vec<(String, Vec<u8>)> = self.chosen().iter().filter_map(|id| { let s = self.doc.sounds.iter().find(|s| s.id == *id)?; let c = self.clips.get(id)?; Some((s.name.clone(), sfx::bank::wav(&processed(s, &c.pcm)))) }).collect();
-                if list.is_empty() { return; } fd::save_into(|| rfd::FileDialog::new().set_title("Folder for the WAV files"), move |dir| { for (n, b) in &list { let safe: String = n.chars().map(|c| if c.is_alphanumeric() || matches!(c, ' ' | '-' | '_') { c } else { '_' }).collect(); std::fs::write(dir.join(format!("{}.wav", safe.trim())), b).map_err(|e| e.to_string())?; } Ok(format!("Exported {} sounds to {}", list.len(), dir.display())) }); }
+                if list.is_empty() { return; } fd::save_into(|| crate::tabs::fd::Dialog::new().set_title("Folder for the WAV files"), move |dir| { for (n, b) in &list { let safe: String = n.chars().map(|c| if c.is_alphanumeric() || matches!(c, ' ' | '-' | '_') { c } else { '_' }).collect(); std::fs::write(dir.join(format!("{}.wav", safe.trim())), b).map_err(|e| e.to_string())?; } Ok(format!("Exported {} sounds to {}", list.len(), dir.display())) }); }
             _ => {}
         }
     }

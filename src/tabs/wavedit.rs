@@ -100,8 +100,8 @@ impl WaveEdit {
     }
     fn run(&mut self, what: &str) {
         match what {
-            "open" => fd::pick("wave_open", || rfd::FileDialog::new().set_title("Open audio").add_filter("Sound", &["wav", "ogg", "mp3", "flac"])),
-            "export" => if !self.audio.is_empty() { let (a, b) = self.target(); let bytes = sfx::bank::wav(&Pcm { data: self.audio[a..b].to_vec(), rate: self.rate as f32 }); let name = format!("{}.wav", self.name); fd::save_bytes(move || rfd::FileDialog::new().set_title("Export as WAV").add_filter("WAV", &["wav"]).set_file_name(name), bytes); },
+            "open" => fd::pick("wave_open", || crate::tabs::fd::Dialog::new().set_title("Open audio").add_filter("Sound", &["wav", "ogg", "mp3", "flac"])),
+            "export" => if !self.audio.is_empty() { let (a, b) = self.target(); let bytes = sfx::bank::wav(&Pcm { data: self.audio[a..b].to_vec(), rate: self.rate as f32 }); let name = format!("{}.wav", self.name); fd::save_bytes(move || crate::tabs::fd::Dialog::new().set_title("Export as WAV").add_filter("WAV", &["wav"]).set_file_name(name), bytes); },
             "bank" => if !self.audio.is_empty() { let (a, b) = self.target(); sfx::bank().add_pcm(&self.name, &Pcm { data: self.audio[a..b].to_vec(), rate: self.rate as f32 }); notify(Level::Success, "Added to the project's sound bank"); },
             "record" => self.record(), "play" => if self.playing.is_some() { self.stop() } else { self.play(false) }, "loop" => if self.playing.is_some() { self.stop() } else { self.play(true) }, "stop" => self.stop(), "pause" => self.pause(),
             "start" => { self.stop(); self.from = 0; self.to = 0; self.scroll = 0.0; } "end" => { self.stop(); self.from = self.audio.len(); self.to = self.from; }
