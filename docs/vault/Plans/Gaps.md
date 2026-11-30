@@ -257,7 +257,7 @@ Every item above is assigned to R8–R17 in [[Engine]] ("Roadmap 2"). Items belo
 
 - [ ] Not tried by hand in any module; checked by tests of the shared save window.
 
-- [ ] The save window opens in the main window, also for a popped-out module.
+- [~] The save window opens in the main window, also for a popped-out module. (2026-11-30: now opens in the popped-out window; compiles, not tried by hand)
 
 
 - [ ] Kiln libraries (sound bank, studio takes, saved parts, rig assets, pose figures, brushes) still live in the Kiln data folder, shared between projects.

@@ -24,6 +24,7 @@ pub struct Ask {
     pub folder_only: bool,
     pub game: bool,
     pub library: bool,
+    pub module: String,
     pub folder: String,
     pub suggestions: Vec<(String, String)>,
     key: String,
@@ -186,6 +187,7 @@ pub fn describe(
     }
     let library = !module_file && module != "assets" && crate::suite::built("assets");
     Ask {
+        module: module.to_string(),
         library,
         game: !workspace::games_in(project).is_empty(),
         project: project.to_path_buf(),
@@ -227,8 +229,13 @@ pub fn pending() -> Option<Ask> {
     QUEUE.lock().ok().and_then(|q| q.front().map(|w| w.ask.clone()))
 }
 
+#[cfg(test)]
 pub fn window(ctx: &egui::Context) {
-    let Some(ask) = pending() else { return };
+    window_for(ctx, |_| true);
+}
+
+pub fn window_for(ctx: &egui::Context, here: impl Fn(&str) -> bool) {
+    let Some(ask) = pending().filter(|a| here(&a.module)) else { return };
     let Ok(mut slot) = FORM.lock() else { return };
     let form = slot.get_or_insert_with(|| Form { name: ask.name.clone(), folder: ask.folder.clone(), focus: true });
     let project = ask.project.file_name().map_or_else(|| ask.project.display().to_string(), |n| n.to_string_lossy().into_owned());

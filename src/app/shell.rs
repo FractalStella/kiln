@@ -952,7 +952,7 @@ impl eframe::App for Shell {
             self.help_window(ctx);
             self.session_windows(ctx);
             self.examples_window(ctx);
-            crate::tabs::fd::place::window(ctx);
+            crate::tabs::fd::place::window_for(ctx, |asked| !self.popped.iter().any(|p| suite::base_id(p.m.id) == asked));
             self.library_inbox(ctx);
             crate::blender::ui::window(ctx);
             self.project_windows(ctx);
@@ -1084,7 +1084,7 @@ impl eframe::App for Shell {
         self.help_window(ctx);
         self.session_windows(ctx);
         self.examples_window(ctx);
-        crate::tabs::fd::place::window(ctx);
+        crate::tabs::fd::place::window_for(ctx, |asked| !self.popped.iter().any(|p| suite::base_id(p.m.id) == asked));
         self.library_inbox(ctx);
         crate::blender::ui::window(ctx);
         self.project_windows(ctx);
