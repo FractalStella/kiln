@@ -2149,6 +2149,7 @@ dependencies = [
  "rfd",
  "rtrb",
  "rusqlite",
+ "rustls",
  "serde",
  "serde_json",
  "sha2",
