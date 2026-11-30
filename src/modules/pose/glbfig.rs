@@ -354,3 +354,24 @@ mod debug_counts;
 #[cfg(test)]
 #[path = "../../../tests/unit/modules/pose/glbfig/clip_sample.rs"]
 mod clip_sample;
+
+pub fn godot_companions(glb: &std::path::Path) -> Result<bool, String> {
+    let Some(root) = glb.ancestors().skip(1).find(|a| a.join("project.godot").is_file()) else { return Ok(false) };
+    let import = std::path::PathBuf::from(format!("{}.import", glb.display()));
+    if import.exists() {
+        return Ok(false);
+    }
+    let stem = glb.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
+    let map = glb.with_file_name(format!("{stem}_bonemap.tres"));
+    let inside = map.strip_prefix(root).map_err(|e| e.to_string())?.to_string_lossy().replace('\\', "/");
+    let bones: String = BONES.iter().map(|b| format!("bone_map/{b} = &\"{b}\"\n")).collect();
+    let tres = format!(
+        "[gd_resource type=\"BoneMap\" load_steps=2 format=3]\n\n[sub_resource type=\"SkeletonProfileHumanoid\" id=\"profile\"]\n\n[resource]\nprofile = SubResource(\"profile\")\n{bones}"
+    );
+    std::fs::write(&map, tres).map_err(|e| e.to_string())?;
+    let settings = format!(
+        "[remap]\n\nimporter=\"scene\"\ntype=\"PackedScene\"\n\n[params]\n\n_subresources={{\n\"nodes\": {{\n\"PATH:Skeleton3D\": {{\n\"retarget/bone_map\": Resource(\"res://{inside}\")\n}}\n}}\n}}\n"
+    );
+    std::fs::write(import, settings).map_err(|e| e.to_string())?;
+    Ok(true)
+}

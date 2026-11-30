@@ -235,9 +235,13 @@ impl Pose {
                                     } else {
                                         let name = path.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
                                         let bytes = glbfig::build(&p, vrm, &name)?;
-                                        std::fs::write(path, bytes)
-                                            .map(|_| format!("Exported {}", path.display()))
-                                            .map_err(|e| e.to_string())
+                                        std::fs::write(path, bytes).map_err(|e| e.to_string())?;
+                                        let retarget = !vrm && glbfig::godot_companions(path)?;
+                                        Ok(if retarget {
+                                            format!("Exported {} with humanoid retargeting set up for the engine", path.display())
+                                        } else {
+                                            format!("Exported {}", path.display())
+                                        })
                                     }
                                 },
                             );

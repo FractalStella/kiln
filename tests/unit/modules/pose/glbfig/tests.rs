@@ -29,3 +29,30 @@ fn exports_a_valid_skinned_glb_and_vrm() {
         assert!(txt.contains("VRMC_vrm") && txt.contains("\"leftUpperArm\"") && txt.contains("\"rightFoot\""));
     }
 }
+
+#[test]
+#[ignore]
+fn e2e_an_exported_character_is_retargeted_by_the_engine() {
+    let Some(engine) = crate::lint_worker::engine_binary() else { return };
+    let p = crate::modules::pose::Prop { kind: 0, figure: 1, ..Default::default() };
+    if crate::modules::pose::body_of(&p).is_none() {
+        return;
+    }
+    let root = std::env::temp_dir().join(format!("kiln-retarget-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(&root).unwrap();
+    std::fs::write(root.join("project.godot"), "config_version=5\n").unwrap();
+    let glb = root.join("hero.glb");
+    std::fs::write(&glb, super::build(&p, false, "Hero").unwrap()).unwrap();
+    assert!(super::godot_companions(&glb).unwrap());
+    crate::tabs::engine::host::import_project(&engine, &root, true).unwrap();
+    std::fs::write(
+        root.join("look.gd"),
+        "extends SceneTree\nfunc _initialize():\n\tvar n = load(\"res://hero.glb\").instantiate()\n\tfor s in n.find_children(\"*\", \"Skeleton3D\", true, false):\n\t\tprint(\"SKELETON \", n.get_path_to(s))\n\tquit()\n",
+    )
+    .unwrap();
+    let out = crate::engine_command::engine_command(&engine).args(["--headless", "--path"]).arg(&root).args(["--script", "res://look.gd"]).output().unwrap();
+    let text = String::from_utf8_lossy(&out.stdout).into_owned();
+    assert!(text.contains("SKELETON") && text.contains("GeneralSkeleton"), "{text}");
+    let _ = std::fs::remove_dir_all(root);
+}
