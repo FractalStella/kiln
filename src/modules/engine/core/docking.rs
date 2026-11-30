@@ -157,6 +157,8 @@ pub struct Layout {
     pub shelf_side: Side,
     pub sizes: [f32; 3],
     pub salt: u32,
+    pub tabbed: [bool; 3],
+    pub front: [usize; 3],
 }
 
 impl Default for Layout {
@@ -170,6 +172,8 @@ impl Default for Layout {
             shelf_side: Side::Bottom,
             sizes: [0.0; 3],
             salt: 0,
+            tabbed: [false; 3],
+            front: [0; 3],
         }
     }
 }
@@ -199,6 +203,23 @@ impl Layout {
         }
     }
 
+    pub fn group(&self, side: Side, present: &[Dock]) -> Vec<Dock> {
+        present.iter().copied().filter(|d| self.mode(*d) == Mode::Docked && self.side(*d) == side).collect()
+    }
+
+    pub fn tabs_for(&self, dock: Dock, present: &[Dock]) -> Option<(Vec<Dock>, Dock)> {
+        let side = self.side(dock);
+        if self.mode(dock) != Mode::Docked || !self.tabbed[side as usize] {
+            return None;
+        }
+        let group = self.group(side, present);
+        if group.len() < 2 {
+            return None;
+        }
+        let front = group.iter().copied().find(|d| d.index() == self.front[side as usize]).unwrap_or(group[0]);
+        Some((group, front))
+    }
+
     pub fn set_side(&mut self, dock: Dock, side: Side) {
         match dock {
             Dock::Parts => self.parts_side = side,
@@ -208,7 +229,7 @@ impl Layout {
     }
 
     pub fn to_json(&self) -> Value {
-        json!({"parts": self.parts.name(), "traits": self.traits.name(), "shelf": self.shelf.name(), "sides": {"parts": self.parts_side.name(), "traits": self.traits_side.name(), "shelf": self.shelf_side.name()}, "sizes": self.sizes, "salt": self.salt})
+        json!({"parts": self.parts.name(), "traits": self.traits.name(), "shelf": self.shelf.name(), "sides": {"parts": self.parts_side.name(), "traits": self.traits_side.name(), "shelf": self.shelf_side.name()}, "sizes": self.sizes, "salt": self.salt, "tabbed": self.tabbed, "front": self.front})
     }
 
     pub fn from_json(value: &Value) -> Layout {
@@ -224,6 +245,8 @@ impl Layout {
                 [read(0), read(1), read(2)]
             },
             salt: value["salt"].as_u64().unwrap_or(0) as u32,
+            tabbed: std::array::from_fn(|i| value["tabbed"][i].as_bool().unwrap_or(false)),
+            front: std::array::from_fn(|i| value["front"][i].as_u64().unwrap_or(0) as usize),
         }
     }
 }
@@ -323,6 +346,11 @@ impl Engine {
         let mode: Mode = if self.xf.x.zen { Mode::Hidden } else { self.xf.x.layout.mode(dock) };
         let side: Side = self.xf.x.layout.side(dock);
         let salt: u32 = self.xf.x.layout.salt;
+        let present: &[Dock] = if self.xf.station == forge::Station::Code { &[Dock::Parts, Dock::Shelf] } else { &Dock::ALL };
+        let tabs = self.xf.x.layout.tabs_for(dock, present);
+        if mode == Mode::Docked && tabs.as_ref().is_some_and(|t| t.1 != dock) {
+            return;
+        }
         match mode {
             Mode::Hidden => {}
             Mode::Docked => {
@@ -357,6 +385,15 @@ impl Engine {
                 let shown = panel.frame(frame).show(ui, |ui| {
                     theme::fixed_panel(ui, |ui| {
                         self.dock_grip(ui, dock);
+                        if let Some((group, front)) = &tabs {
+                            ui.horizontal_wrapped(|ui| {
+                                for other in group {
+                                    if ui.selectable_label(other == front, self.dock_title(*other)).clicked() {
+                                        self.xf.x.layout.front[side as usize] = other.index();
+                                    }
+                                }
+                            });
+                        }
                         body(self, ui)
                     })
                 });
@@ -393,7 +430,7 @@ impl Engine {
             Mode::Floating => {
                 let mut open: bool = true;
                 let area: Rect = ui.max_rect();
-                let mut window = egui::Window::new(dock.title())
+                let mut window = egui::Window::new(self.dock_title(dock))
                     .id(egui::Id::new(("float", dock.id(), salt)))
                     .open(&mut open)
                     .default_size(dock.float_size())
@@ -414,6 +451,37 @@ impl Engine {
                 }
             }
         }
+    }
+
+    fn dock_title(&self, dock: Dock) -> &'static str {
+        if dock == Dock::Parts && self.xf.station == forge::Station::Code { "Scripts" } else { dock.title() }
+    }
+
+    fn dock_keys(&mut self, ui: &egui::Ui, dock: Dock, grip: &egui::Response) {
+        if !grip.has_focus() {
+            return;
+        }
+        ui.memory_mut(|m| {
+            m.set_focus_lock_filter(
+                grip.id,
+                egui::EventFilter { horizontal_arrows: true, vertical_arrows: true, ..Default::default() },
+            )
+        });
+        let pressed = |key: egui::Key| ui.input(|i| i.key_pressed(key));
+        for (key, side) in [(egui::Key::ArrowLeft, Side::Left), (egui::Key::ArrowRight, Side::Right), (egui::Key::ArrowDown, Side::Bottom)] {
+            if pressed(key) {
+                self.drop_dock(dock, Zone::Dock(side), egui::Pos2::ZERO);
+            }
+        }
+        if pressed(egui::Key::ArrowUp) {
+            self.xf.x.layout.set(dock, Mode::Floating);
+        }
+        if pressed(egui::Key::T) {
+            let side = self.xf.x.layout.side(dock) as usize;
+            self.xf.x.layout.tabbed[side] ^= true;
+            self.xf.x.layout.front[side] = dock.index();
+        }
+        ui.painter().rect_stroke(grip.rect, 4.0, egui::Stroke::new(1.5, theme::EMBER_HI), egui::StrokeKind::Inside);
     }
 
     fn dock_grip(&mut self, ui: &mut egui::Ui, dock: Dock) {
@@ -438,8 +506,9 @@ impl Engine {
             }
         }
         response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, format!("Move the {} panel", dock.title())));
+        self.dock_keys(ui, dock, &response);
         let response: egui::Response = response
-            .on_hover_text("Drag to move this panel to the left, right or bottom, or out into its own window. Right-click for a menu.")
+            .on_hover_text("Drag to move this panel to the left, right or bottom, or out into its own window. Right-click for a menu. With the keyboard: arrows move it, up floats it, T shares the side as tabs.")
             .on_hover_cursor(if dragging { egui::CursorIcon::Grabbing } else { egui::CursorIcon::Grab });
         if response.drag_started() {
             self.xf.x.dock_drag = Some(dock);
@@ -465,6 +534,17 @@ impl Engine {
                     self.drop_dock(dock, Zone::Dock(target), egui::Pos2::ZERO);
                     ui.close();
                 }
+            }
+            let slot = side as usize;
+            if mode == Mode::Docked
+                && ui
+                    .selectable_label(self.xf.x.layout.tabbed[slot], "Share this side as tabs")
+                    .on_hover_text("Panels docked on the same side show one at a time, with tabs to switch")
+                    .clicked()
+            {
+                self.xf.x.layout.tabbed[slot] ^= true;
+                self.xf.x.layout.front[slot] = dock.index();
+                ui.close();
             }
             if ui.selectable_label(mode == Mode::Floating, "Float in a window").clicked() {
                 self.xf.x.layout.set(dock, Mode::Floating);
@@ -671,3 +751,7 @@ pub(super) fn layout_menu(ui: &mut egui::Ui, layout: &Layout, layouts: &std::col
 #[cfg(test)]
 #[path = "../../../../tests/unit/modules/engine/docking/tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "../../../../tests/unit/modules/engine/core/docking_tabs_tests.rs"]
+mod tabs_tests;

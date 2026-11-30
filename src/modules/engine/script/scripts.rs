@@ -443,8 +443,7 @@ impl Engine {
         let selected: Option<PathBuf> = self.open_files.get(self.center.saturating_sub(1)).map(|file| file.path.clone());
         let (part, class): (String, String) = self.selected_part_attach();
         let has_part: bool = !self.sel.is_empty() && self.scene.is_some();
-        egui::Panel::left("code_files").default_size(270.0).size_range(200.0..=480.0).frame(theme::card()).show(ui, |ui| {
-            theme::fixed_panel(ui, |ui| {
+        self.dock_panel(ui, super::docking::Dock::Parts, |this, ui| {
                 ui.horizontal(|ui| {
                     theme::section(ui, "Scripts");
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -453,8 +452,8 @@ impl Engine {
                         }
                     });
                 });
-                ui.add(egui::TextEdit::singleline(&mut self.xf.x.code_q).hint_text("Find a script").desired_width(f32::INFINITY));
-                let needle: String = self.xf.x.code_q.to_lowercase();
+                ui.add(egui::TextEdit::singleline(&mut this.xf.x.code_q).hint_text("Find a script").desired_width(f32::INFINITY));
+                let needle: String = this.xf.x.code_q.to_lowercase();
                 if entries.is_empty() {
                     ui.add_space(10.0);
                     crate::forge_ui::empty(ui, "text", "No scripts yet", "");
@@ -513,7 +512,7 @@ impl Engine {
                         }
                         painter.text(rect.right_center() + vec2(-8.0, 0.0), Align2::RIGHT_CENTER, badge, badge_font, theme::BONE3);
                         if response.clicked() || response.secondary_clicked() {
-                            self.files_pick(&entry.path);
+                            this.files_pick(&entry.path);
                         }
                         if response.clicked() {
                             acts.push(Act::OpenFile(entry.path.clone()));
@@ -557,7 +556,6 @@ impl Engine {
                     }
                 });
                 let _ = (&part, &class);
-            });
         });
     }
 }
