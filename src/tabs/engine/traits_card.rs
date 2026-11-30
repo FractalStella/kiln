@@ -107,13 +107,12 @@ impl Engine {
     pub(super) fn property_sections<'a>(&self, props: &'a [PropItem], filter: &str) -> Vec<super::inspector_pages::Section<'a>> {
         let filtering: bool = !filter.is_empty();
         let mut sections: Vec<(String, String, Vec<(String, Vec<&PropItem>)>)> = vec![];
-        let mut cat: String = String::new();
         let mut group: String = String::new();
         for item in props {
             if !item.cat.is_empty() {
-                cat = if meaningful(&item.cat) { super::kinds::pretty(&item.cat) } else { String::new() };
+                let cat = if meaningful(&item.cat) { super::kinds::pretty(&item.cat) } else { String::new() };
                 group.clear();
-                sections.push((cat.clone(), item.cat.trim().to_string(), vec![]));
+                sections.push((cat, item.cat.trim().to_string(), vec![]));
                 continue;
             }
             if !item.group.is_empty() {

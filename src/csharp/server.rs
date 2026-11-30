@@ -1,6 +1,6 @@
 use super::Setup;
 use serde_json::{json, Value};
-use std::{collections::HashMap, io::{BufRead, BufReader, Read, Write}, path::{Path, PathBuf}, process::{Child, Stdio}, sync::mpsc, time::{Duration, Instant}};
+use std::{collections::HashMap, io::{BufRead, BufReader, Write}, path::{Path, PathBuf}, process::{Child, Stdio}, sync::mpsc, time::{Duration, Instant}};
 
 pub const QUIET_CODES: [&str; 2] = ["CA1050", "IDE0130"];
 

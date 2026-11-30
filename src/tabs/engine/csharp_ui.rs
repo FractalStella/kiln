@@ -6,7 +6,7 @@ use eframe::egui::RichText;
 use std::sync::{Arc, Mutex};
 
 #[derive(Default)]
-pub(super) struct CsState {
+pub(crate) struct CsState {
     pub looked: Option<(Option<PathBuf>, Instant)>,
     pub is_cs: bool,
     pub ready: bool,

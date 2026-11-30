@@ -1,4 +1,4 @@
-pub(super) struct Base {
+pub(crate) struct Base {
     pub path: String,
     pub position: [f64; 2],
     pub rotation: f64,

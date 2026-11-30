@@ -46,7 +46,7 @@ pub(super) fn scaffold(project: &Path, id: &str, name: &str) -> Result<String, S
 }
 
 #[derive(Clone, Debug, Default)]
-pub(super) struct PluginUi { pub new_id: String, pub new_name: String, pub msg: String }
+pub(crate) struct PluginUi { pub new_id: String, pub new_name: String, pub msg: String }
 
 pub(super) fn ui(ui: &mut egui::Ui, st: &mut PluginUi, proj: &Path) -> bool {
     let mut changed = false;

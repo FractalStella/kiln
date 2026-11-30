@@ -14,7 +14,7 @@ struct PullDlg { slug: String, part: Part, items: Vec<parts::PullItem>, theirs: 
 struct PushDlg { slug: String, part: Part, items: Vec<parts::PushItem>, skip: BTreeSet<String>, note: String, error: String }
 
 #[derive(Default)]
-pub(super) struct PartsUi { save: Option<Box<SaveDlg>>, pull: Option<Box<PullDlg>>, push: Option<Box<PushDlg>> }
+pub(crate) struct PartsUi { save: Option<Box<SaveDlg>>, pull: Option<Box<PullDlg>>, push: Option<Box<PushDlg>> }
 
 fn amber() -> Color32 { Color32::from_rgb(230, 170, 90) }
 fn label(ui: &mut egui::Ui, text: &str) { ui.label(RichText::new(text).size(11.5).color(theme::BONE2)); }

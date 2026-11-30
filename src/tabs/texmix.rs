@@ -144,7 +144,7 @@ impl Tab for TexMix {
     fn title(&self) -> &'static str { "BUILD" }
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
         let ctx = ui.ctx().clone(); self.sel = self.sel.min(self.mix.layers.len().saturating_sub(1));
-        let (mut save, mut normals_out, mut library, mut back, mut forward) = (false, false, false, false, false); let (_can_undo, _can_redo) = (!self.undo.is_empty(), !self.redo.is_empty());
+        let (mut save, mut normals_out, mut library, mut back, mut forward) = (false, false, false, false, false);
         let (name, size, tiles, normals) = (&mut self.name, &mut self.size, &mut self.tiles, &mut self.normals);
         theme::top_bar(ui, "texmix", |ui| {
             ui.add(egui::TextEdit::singleline(name).desired_width(150.0).hint_text("name"));

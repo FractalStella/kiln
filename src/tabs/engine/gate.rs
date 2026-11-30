@@ -4,7 +4,7 @@ use crate::workspace;
 use eframe::egui::RichText;
 
 #[derive(Default)]
-pub(super) struct Gate { seen: Option<Option<PathBuf>>, pub picked: bool, games: Option<(PathBuf, Instant, Vec<PathBuf>)> }
+pub(crate) struct Gate { seen: Option<Option<PathBuf>>, pub picked: bool, games: Option<(PathBuf, Instant, Vec<PathBuf>)> }
 
 #[derive(Debug, PartialEq)]
 pub(super) enum Follow { Keep, Open(PathBuf), Close }

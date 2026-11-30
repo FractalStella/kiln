@@ -733,7 +733,7 @@ mod overlap_tests {
     use super::*;
     fn frame(f: impl Fn(&Painter)) -> egui::FullOutput {
         let ctx = egui::Context::default(); let input = egui::RawInput { screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(400.0, 200.0))), ..Default::default() };
-        let mut out = crate::theme::run_headless(&ctx, input.clone(), |ui| { f(ui.painter()); }); out = crate::theme::run_headless(&ctx, input, |ui| { f(ui.painter()); }); out
+        let _ = crate::theme::run_headless(&ctx, input.clone(), |ui| { f(ui.painter()); }); crate::theme::run_headless(&ctx, input, |ui| { f(ui.painter()); })
     }
     #[test] fn the_detector_sees_overflowing_text_and_the_elider_prevents_it() {
         let long = "a_really_long_scene_file_name_that_cannot_fit_in_one_tile.tscn"; let font = FontId::proportional(11.5);

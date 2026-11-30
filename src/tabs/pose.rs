@@ -712,7 +712,7 @@ impl Tab for Pose {
         let ctx = ui.ctx().clone(); if self.doc.scenes.is_empty() { self.doc.scenes.push(Scene::new(0)); } self.fix_sel();
         let names: Vec<String> = self.doc.scenes.iter().map(|s| s.name.clone()).collect(); let cur = self.cur(); let nsc = names.len();
         let (mut gizmo, mut style, mut guides, mut size, mut guides_file, mut speed) = (self.gizmo, self.sc().style, self.sc().guides, self.doc.size, self.sc().guides_file, self.speed);
-        let (_can_undo, _can_redo) = (!self.undo.is_empty(), !self.redo.is_empty()); let mut todo: Vec<&'static str> = vec![]; let mut todo_l: Vec<&'static str> = vec![]; let mut go = None; let guides_on = guides;
+        let mut todo: Vec<&'static str> = vec![]; let mut todo_l: Vec<&'static str> = vec![]; let mut go = None; let guides_on = guides;
         theme::top_bar(ui, "pose", |ui| {
             let r = theme::quiet_button(ui, &format!("{}  ▾", names[cur]), "Scenes in this file: each keeps its own set, figures, props and camera");
             egui::Popup::menu(&r).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| { ui.set_min_width(220.0);

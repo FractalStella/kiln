@@ -1,7 +1,7 @@
 # Now (2026-11-30) - the handoff. Read this, then [[Tokens]]. Keep it under 40 lines; overwrite.
 
 ## State
-- Released: 0.29.2 = last commit 274a0c0. **Everything since is uncommitted** (about 290 files). Never git checkout/reset/stash/clean here.
+- Released: 0.29.2 = commit 274a0c0. Later work is now in local commits (checkpoint 00b8f8e onward), not pushed. Never git checkout/reset/stash/clean here without asking.
 - Installed binary: built before the user's 2026-11-30 day requests. Not in it: key map, export/colour cards, lost-work fix, Animate merge, other later work.
 - Source compiles (`tools/check.sh`). **No tests run** for any 2026-11-30 work. Tests run only before a publish.
 - Built, compiled only: Model parity list ([[ModelParity]]); Animate is now part of Model (Model | Animate switch, .kanim opens in Model; [[ModuleMerge]]).
@@ -15,13 +15,13 @@
 - No agents. Do not install yet (owner said "not yet").
 
 ## Next (ask the owner which)
-1. Hand-test the merges and Model > Object > "Bake normal map (Blender)…" (owner). 2. Rest of [[Housekeeping]] §6: done 1 (junk deleted, test sandbox NOT fixed), 4, 5, parts of 7 (cargo fix), 8, 9, 10. Open: 3, 6, 7 rest, 11+ (2, 17, 30 need the owner). 3. Open gaps ([[GapTriage]] class B).
+1. Hand-test the merges and Model > Object > "Bake normal map (Blender)…" (owner). 2. Rest of [[Housekeeping]] §6: done 1 (junk deleted, test sandbox NOT fixed), 3-10 (only deprecation warnings left, both editions). Open: 11+ (2, 17, 30 need the owner). 3. Open gaps ([[GapTriage]] class B).
 - Blender: `src/blender.rs` (find, choose, run), `build/normalbake.rs`, `tools/blender/kiln_bake_normal.py`. Real headless bake passed here (5.3.0). "Get Blender" opens the web page: no in-app download (blender.org refused fetches, no pinned hash).
 - Fixed: Kiln edition (no engine) did not compile (`svgprev.rs` moved to `src/`).
 - Pre-cleanup source copy: `~/.cache/kiln-snapshots/pre-cleanup-2026-11-30.tgz`.
 
 ## Waiting for the owner
-- Local checkpoint commit (recommended) · delete old worktree build folders (check unsaved work first) · move bpy scripts (build/formats.rs, pose.rs) to separate GPL .py files · add libgit2 notice (check OpenSSL, libssh2, SQLite) · open or closed source before helpers join (EULA.md is a closed draft) · libmypaint test for Paint (advised; Krita as back end: no, [[Backends]]).
+- Delete old worktree build folders (check unsaved work first) · move bpy scripts (build/formats.rs, pose.rs) to separate GPL .py files · add libgit2 notice (check OpenSSL, libssh2, SQLite) · open or closed source before helpers join (EULA.md is a closed draft) · libmypaint test for Paint (advised; Krita as back end: no, [[Backends]]).
 
 ## Behaviour changes to mention at release (old tests may fail on them)
 Sound FX tile gone (Audio tab; edits change the sound at once, rolling copies a sound an instrument uses) · World tab gone (Level > Scene > Environment, Game look button, env-only export in Export) · Pose and Rooms tiles are Model tabs (New in Model clears all three) ·

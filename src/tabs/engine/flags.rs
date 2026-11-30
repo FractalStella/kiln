@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 #[derive(Clone, Default, PartialEq, Debug)]
-pub(super) struct FlagRow { pub name: String, pub kind: &'static str, pub sets: Vec<String>, pub reads: Vec<String>, pub provided: bool }
+pub(crate) struct FlagRow { pub name: String, pub kind: &'static str, pub sets: Vec<String>, pub reads: Vec<String>, pub provided: bool }
 
 const WORDS: [&str; 6] = ["true", "false", "and", "or", "not", "null"];
 const PROVIDED: [&str; 3] = ["gold", "battle_result", "game_over"];

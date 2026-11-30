@@ -32,7 +32,7 @@ pub(super) enum Cmd {
 }
 
 #[derive(Default)]
-pub(super) struct Ops {
+pub(crate) struct Ops {
     ask: Option<Ask>,
     proj: PathBuf,
     recent: Vec<String>,

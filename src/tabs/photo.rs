@@ -287,7 +287,7 @@ impl Tab for PhotoTab {
             if del && self.doc.layers.len() > 1 && self.sel < self.doc.layers.len() { self.doc.layers.remove(self.sel); self.sel = self.sel.saturating_sub(1); }
             if copy { self.todo.push("copy"); }
         }
-        let (_can_undo, _can_redo, has) = (!self.undo.is_empty(), !self.redo.is_empty(), !self.doc.is_empty()); let mut todo = vec![]; let mut right = vec![]; let (mut tool, mut fit) = (self.tool, false); let size = format!("{} × {} px", self.doc.w, self.doc.h); let mut quality = self.quality; let mut library = false;
+        let has = !self.doc.is_empty(); let mut todo = vec![]; let mut right = vec![]; let (mut tool, mut fit) = (self.tool, false); let size = format!("{} × {} px", self.doc.w, self.doc.h); let mut quality = self.quality; let mut library = false;
         theme::top_bar(ui, "photo", |ui| {
             if ui.button("Open…").clicked() { todo.push("open"); }
             if ui.button("Paste").on_hover_text("Ctrl+V: a screenshot or copied picture becomes a layer").clicked() { todo.push("paste"); }

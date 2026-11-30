@@ -1,6 +1,6 @@
 use crate::{ember::{self, ide, Style}, lsp_engine::EngineBridge};
 use serde_json::{json, Value};
-use std::{collections::HashMap, io::{BufRead, Read, Write}};
+use std::{collections::HashMap, io::{BufRead, Write}};
 
 fn style_of(uri: &str, text: &str) -> Style { if uri.ends_with(".kn") || uri.ends_with(".cs") { ember::detect(text) } else { Style::Gd } }
 

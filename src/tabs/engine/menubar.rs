@@ -21,8 +21,8 @@ impl Engine {
 
     fn menus(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>, cmds: &mut BarCmds) {
         let project: PathBuf = self.project().unwrap_or_default();
-        let (dirty, _can_undo, _can_redo, has_scene) = self.scene.as_ref().map_or((false, false, false, false), |scene| (scene.dirty, scene.can_undo, scene.can_redo, true));
-        let _history: Vec<String> = self.xf.x.history.clone();
+        let (dirty, has_scene) = self.scene.as_ref().map_or((false, false), |scene| (scene.dirty, true));
+        
         let layout_now: docking::Layout = self.xf.x.layout.clone();
         let layouts_now: std::collections::BTreeMap<String, docking::Layout> = self.xf.x.layouts.clone();
         ui.menu_button("File", |ui| {

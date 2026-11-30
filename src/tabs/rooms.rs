@@ -399,7 +399,7 @@ impl Rooms {
         if self.doc != self.seen { self.rev += 1; self.seen = self.doc.clone(); }
     }
     fn plan_screen(&mut self, ui: &mut egui::Ui) {
-        let ctx = ui.ctx().clone(); let mut mode = self.doc.mode; let (_can_undo, _can_redo) = (!self.undo.is_empty(), !self.redo.is_empty()); let mut todo: Vec<&'static str> = vec![];
+        let ctx = ui.ctx().clone(); let mut mode = self.doc.mode; let mut todo: Vec<&'static str> = vec![];
         theme::top_bar(ui, "rooms_plan", |ui| {
             mode_switch(ui, &mut mode); ui.separator();
             theme::segmented(ui, &mut self.pu.three_d, &[(false, "Plan", "Draw and arrange from above"), (true, "3D blockout", "Walls, doors, windows and boxes with prototype textures")]);
@@ -429,7 +429,7 @@ impl Tab for Rooms {
         if self.doc.mode == 0 { self.plan_screen(ui); return; }
         let ctx2 = ctx.clone(); self.make_thumbs(&ctx2);
         let (mut view, mut cam, mut fov, mut light, mut style, mut guides) = (self.view, self.doc.cam, self.doc.fov, self.doc.light, self.doc.style, self.doc.guides);
-        let (mut size, mut guides_file) = (self.doc.size, self.doc.guides_file); let (_can_undo, _can_redo) = (!self.undo.is_empty(), !self.redo.is_empty()); let mut todo: Vec<&'static str> = vec![]; let look = format!("{} · {} light, as in the view", ["Shaded", "Line art"][style as usize % 2], LIGHTS[light as usize % 3]);
+        let (mut size, mut guides_file) = (self.doc.size, self.doc.guides_file); let mut todo: Vec<&'static str> = vec![]; let look = format!("{} · {} light, as in the view", ["Shaded", "Line art"][style as usize % 2], LIGHTS[light as usize % 3]);
         let mut mode = self.doc.mode;
         theme::top_bar(ui, "rooms", |ui| {
             mode_switch(ui, &mut mode); ui.separator();

@@ -289,7 +289,7 @@ impl DialogueTab {
     }
 
     fn top_bar(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
-        let (mut add, mut act, mut act_l): (Option<Ty>, Option<&str>, Option<&str>) = (None, None, None); let unity = crate::unity::is_unity(); let (_can_undo, _can_redo) = (self.undo.len() > 1, !self.redo.is_empty()); let playing = self.side == 2; let ink_open = self.ink_text.is_some();
+        let (mut add, mut act, mut act_l): (Option<Ty>, Option<&str>, Option<&str>) = (None, None, None); let unity = crate::unity::is_unity(); let playing = self.side == 2; let ink_open = self.ink_text.is_some();
         crate::theme::top_bar(ui, "dialogue", |ui| {
             let r = crate::theme::icon_text_button(ui, "plus", "Add node", false, "Add a node in the middle of the view (or right-click the canvas)");
             egui::Popup::menu(&r).show(|ui| { ui.set_min_width(250.0); for t in ADD_ORDER { if canvas::type_row(ui, t) { add = Some(t); ui.close(); } } });

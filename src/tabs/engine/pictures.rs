@@ -123,7 +123,7 @@ pub(super) fn batch_import_value(project: &Path, folder: &Path, key: &str, value
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub(super) struct PicState { pub folder: String, pub max_edge: String, pub quality: String, pub to_jpeg: bool, pub atlas: String, pub msg: String, pub key: String, pub value: String }
+pub(crate) struct PicState { pub folder: String, pub max_edge: String, pub quality: String, pub to_jpeg: bool, pub atlas: String, pub msg: String, pub key: String, pub value: String }
 impl Default for PicState { fn default() -> Self { PicState { folder: "cg".into(), max_edge: "2048".into(), quality: "88".into(), to_jpeg: false, atlas: "sprites".into(), msg: String::new(), key: "compress/mode".into(), value: "2".into() } } }
 
 pub(super) fn ui(ui: &mut egui::Ui, st: &mut PicState, proj: &Path) {

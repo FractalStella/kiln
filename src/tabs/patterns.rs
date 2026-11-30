@@ -771,7 +771,7 @@ fn palette_menus(ui: &mut egui::Ui, d: &mut Design) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    #[test] #[ignore] fn generate_settings_can_be_undone() {
+    #[cfg(feature = "m-engine")] #[test] #[ignore] fn generate_settings_can_be_undone() {
         let (gpu, rs) = crate::shell::dogfood::headless_rs(); let mut p = PatternsTab::new(&gpu, &rs); p.mode = Mode::Generate; p.gen_remember();
         let first = p.gen_look(); p.g.sel = 3; p.g.tiles = 4; p.gen_remember(); let second = p.gen_look(); assert_ne!(first, second);
         assert!(p.undo_step(false)); assert_eq!((p.gen_look(), p.g.tiles), (first, 2)); assert!(p.undo_step(true)); assert_eq!(p.gen_look(), second);

@@ -14,7 +14,7 @@ pub(super) struct LintTarget {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
-pub(super) enum EngineLintMode {
+pub(crate) enum EngineLintMode {
     #[default]
     Unknown,
     Works,
@@ -22,7 +22,7 @@ pub(super) enum EngineLintMode {
 }
 
 #[derive(Default)]
-pub(super) struct LintState {
+pub(crate) struct LintState {
     pub mode: EngineLintMode,
     pub settings_sent: bool,
     pub settings_stamp: Option<SystemTime>,

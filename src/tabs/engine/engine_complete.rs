@@ -40,7 +40,7 @@ pub(super) struct LookupTarget {
 }
 
 #[derive(Default)]
-pub(super) struct CompleteState {
+pub(crate) struct CompleteState {
     pub complete_missing: bool,
     pub hint_missing: bool,
     pub lookup_missing: bool,

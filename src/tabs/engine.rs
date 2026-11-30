@@ -138,7 +138,7 @@ pub(super) struct Comp { pub items: Vec<eide::Item2>, pub sel: usize, pub start:
 #[derive(Clone)] pub(super) struct FindBar { pub q: String, pub repl: String, pub replace: bool, pub case: bool, pub focus: bool }
 #[derive(Clone, Copy)] pub(super) enum EditorAct { Definition, Docs, References, Rename, Find(bool), FindNext(bool), Format, Save, GotoLine, Breakpoint }
 pub(super) struct OpenFile { pub path: PathBuf, pub text: String, pub saved: String, pub kind: FKind, pub diags: Vec<Diag>, pub lint_hash: u64, pub lint_at: Instant, pub map: Vec<u32>, pub comp: Option<Comp>, pub goto: Option<(usize, usize)>, pub find: Option<FindBar>, pub outline: bool, pub cursor: usize, pub hover: (u64, usize, Option<String>), pub check_msg: Option<String> }
-#[derive(Clone, Copy, PartialEq)] enum Bottom { Library, States, Profiler, Output, Problems, Anim, Tiles, Frames, Audio, Debug, Git }
+#[derive(Clone, Copy, PartialEq)] pub(crate) enum Bottom { Library, States, Profiler, Output, Problems, Anim, Tiles, Frames, Audio, Debug, Git }
 #[derive(Clone, Copy, PartialEq)] enum InspTab { Props, Node }
 enum Dlg { FixErrors { count: usize, first: String }, ClearCache, AddNode { parent: String, q: String, name: String }, Instance { parent: String, q: String, list: Vec<String> }, NewScene { dir: PathBuf, name: String, root: usize }, NewScript { dir: PathBuf, name: String, attach: Option<(String, String)>, kind: u8, template: u8 }, NewFolder { dir: PathBuf, name: String }, RenameFile { path: PathBuf, name: String }, DeleteFile(PathBuf), Unsaved(String), Settings(Vec<(String, String)>), Refs(String, Vec<(PathBuf, u32, u32, String)>), Rename { path: PathBuf, old: String, new: String, project: bool, local_line: Option<u32> }, GotoLine(String), FindFiles { q: String, results: Vec<(PathBuf, u32, String)> } }
 enum Act { PickLink(Option<(String, String)>), PathAdding(bool), ShowWiring, FindReplace, ImportOpen(String), MeshLibrary, ThemeOpen(String), ShowProblems, IgnoreWarning(PathBuf, u32, String), UndoAny, RedoAny, RenameFile(PathBuf, PathBuf), DeleteFile(PathBuf), Created(Vec<PathBuf>), Part(parts_ui::PartCmd), Restart, ProjectPage(projset::Sub), CloseFile(PathBuf), MoveFile(String, String), EditAsset(PathBuf), Multi(String), Select(String), Call(&'static str, Value, Rk), OpenScene(String), SetMainScene(String), OpenFile(PathBuf), Toggle(String), StartRename(String), Reparent(String, String), SetProp(String, String), PushSub(String), PopSub(usize), Dlg(Dlg), RefreshFiles, Reimport, ToggleDir(PathBuf), FileSel(PathBuf), EndRename, Debug(&'static str), OpenAt(PathBuf, u32, u32), CheckProject, PlayPath(String), ClearCache, TogglePolyEdit, NewScript(Option<(String, String)>), FindUses(String), NewVariant(PathBuf), Ops(scene_ops::Cmd), ReplaceInFiles { picks: Vec<(PathBuf, u32)>, q: String, repl: String } }
@@ -705,8 +705,8 @@ impl Engine {
         let (mut want_start, mut want_stop, want_pick, want_refresh) = (false, false, false, false);
         let mut acts: Vec<Act> = vec![];
         let running = self.host.is_some(); let ready = self.host.as_ref().is_some_and(|h| h.is_ready()); let starting = self.starting.is_some(); let has_bin = self.bin.is_some(); let _playing = self.playing;
-        let (dirty, _can_undo, _can_redo, has_scene) = self.scene.as_ref().map_or((false, false, false, false), |s| (s.dirty, s.can_undo, s.can_redo, true));
-        let on_start: bool = self.xf.x.start_open || self.proj.is_none(); let mut open_start: bool = false; let _layout_now: docking::Layout = self.xf.x.layout.clone(); let _layouts_now: std::collections::BTreeMap<String, docking::Layout> = self.xf.x.layouts.clone(); let ws_now: usize = self.workspace_now(); let mut pick_workspace: Option<usize> = None; let mut layout_cmd: Option<String> = None; let _history_names: Vec<String> = self.xf.x.history.clone(); let mut want_pause: bool = false; let mut want_step: bool = false; let go_fire: bool = false; let _paused_now: bool = self.xf.paused_game; let _heat_level: f32 = self.xf.heat.level(); let want_hub = false; let mut stop_play = false; let mut play_main = false; let mut play_scene = false; let mut do_save = false; let sel_proj: Option<PathBuf> = None;
+        let (dirty, has_scene) = self.scene.as_ref().map_or((false, false), |s| (s.dirty, true));
+        let on_start: bool = self.xf.x.start_open || self.proj.is_none(); let mut open_start: bool = false; let ws_now: usize = self.workspace_now(); let mut pick_workspace: Option<usize> = None; let mut layout_cmd: Option<String> = None; let mut want_pause: bool = false; let mut want_step: bool = false; let mut stop_play = false; let mut play_main = false; let mut play_scene = false; let mut do_save = false; 
         let mut bar: menubar::BarCmds = menubar::BarCmds::default(); let mut tr: menubar::Transport = menubar::Transport::default();
         egui::Panel::top("eng_bar").frame(theme::bar_card()).show(ui, |ui| {
             theme::heat_lines(ui, ui.max_rect().expand2(egui::vec2(10.0, 6.0)), 0.4);
@@ -749,12 +749,12 @@ impl Engine {
         if open_start { self.xf.x.start_open = true; }
         if let Some(w) = pick_workspace { self.apply_workspace(w); }
         if let Some(chosen) = layout_cmd { self.apply_layout_cmd(&chosen); }
-        if want_pause { self.toggle_pause(); } if want_step { self.step_game(); } if go_fire { self.xf.station = forge::Station::Fire; }
-        if let Some(p) = sel_proj { if self.proj.as_ref() != Some(&p) { if running { self.stop(); } self.crash = Crash::default(); self.proj = Some(p); self.purge_old_trash(); } }
+        if want_pause { self.toggle_pause(); } if want_step { self.step_game(); } 
+        
         if want_pick { fd::pick_folder("engine_pick", || crate::tabs::fd::Dialog::new().outside_projects()); }
         if let Some(mut v) = fd::take_many("engine_pick") { if let Some(p) = v.pop() { if p.join("project.godot").exists() { if !self.projects.contains(&p) { self.projects.push(p.clone()); } if running { self.stop(); } self.crash = Crash::default(); self.proj = Some(p); self.purge_old_trash(); self.xf.x.start_open = false; self.xf.station = forge::Station::Forge; } else { notify(Level::Warn, "That folder is not a Kiln game yet. Start a new game instead."); } } }
         if want_refresh { self.projects = super::projects::godot_projects(); if self.proj.is_none() { self.proj = self.projects.first().cloned(); } }
-        if want_hub { if self.hub.is_some() { self.hub = None; } else { self.open_hub(); } }
+        
         if has_bin && self.proj.is_some() && !running && !starting && self.crash.retry_at.is_none() && self.crash.count == 0 { want_start = true; }
         if want_start { self.crash = Crash::default(); self.start(&ctx); }
         if want_stop { self.crash = Crash::default(); self.stop(); }

@@ -60,7 +60,7 @@ pub fn format(src: &str, style: Style, class_hint: &str) -> Result<String, Diag>
 
 /// (class name, file name, source) of the Kiln plugin scripts, for the API reference.
 pub fn docs_sources() -> Vec<(String, String, &'static str)> {
-    let mut out = vec![];
+    #[cfg_attr(not(feature = "m-engine"), allow(unused_mut))] let mut out = vec![];
     #[cfg(feature = "m-engine")]
     for f in crate::tabs::engine::kit_sources() { let auto = crate::tabs::engine::kit_autoload_for(f.name); out.push((auto.unwrap_or_default(), f.name.to_string(), f.text)); }
     out

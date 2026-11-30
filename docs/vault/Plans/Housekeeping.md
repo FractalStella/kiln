@@ -300,6 +300,8 @@ Measure with `cargo build --timings` before and after (when no one else is build
 
 ## 6. Work plan
 
+**2026-11-30: steps 3, 6, 7 done** (both editions compile, no tests run). Step 6: `as_any_mut_` and `MAX_PRIMS` kept (live code uses them).
+
 Safest and most valuable first. One commit per step. "Compile" means `cargo check --all-targets`, also with `--no-default-features --features kiln`. Line numbers saved are estimates.
 
 | # | Step | Lines removed | Risk | Verify |

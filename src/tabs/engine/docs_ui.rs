@@ -5,7 +5,7 @@ use eframe::egui::{Color32, RichText};
 const GROUPS: &[&str] = &["Guide", "Language", "Annotations", "Types", "C# style", "Event commands"];
 
 #[derive(Default)]
-pub(super) struct DocsUi { pub query: String, pub cur: Option<Target>, back: Vec<Target>, fwd: Vec<Target>, filter: String, top: bool }
+pub(crate) struct DocsUi { pub query: String, pub cur: Option<Target>, back: Vec<Target>, fwd: Vec<Target>, filter: String, top: bool }
 
 impl DocsUi {
     pub fn go(&mut self, t: Target) { if self.cur.as_ref() == Some(&t) { return; } if let Some(c) = self.cur.take() { self.back.push(c); } self.fwd.clear(); self.cur = Some(t); self.top = true; self.filter.clear(); }

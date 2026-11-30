@@ -196,9 +196,9 @@ pub fn make_shell(w: f32, h: f32, d: f32, t: f32, roof: bool) -> EMesh {
     let t = t.min(w.min(h).min(d) * 0.3).max(0.01); let mut m = make_box(w, h, d);
     if roof { let inner = make_box(w - 2.0 * t, h - 2.0 * t, d - 2.0 * t); append_mesh(&mut m, &inner, &|p| p, true); return m; }
     let ih = h - t + 0.5; let inner = make_box(w - 2.0 * t, ih, d - 2.0 * t); let dy = -h * 0.5 + t + ih * 0.5;
-    let mut o = m.clone(); let cut = Mat4::from_translation(Vec3::new(0.0, dy, 0.0));
+    let o = m.clone(); let cut = Mat4::from_translation(Vec3::new(0.0, dy, 0.0));
     let mut c = EMesh::default(); append_mesh(&mut c, &inner, &|p| p, false);
-    super::csg::boolean(&o, &c, cut, super::csg::BoolOp::Subtract).unwrap_or_else(|_| { o = make_box(w, h, d); o })
+    super::csg::boolean(&o, &c, cut, super::csg::BoolOp::Subtract).unwrap_or_else(|_| make_box(w, h, d))
 }
 pub fn make_plane(w: f32, d: f32, sx: u32, sz: u32) -> EMesh {
     let mut verts = vec![]; let mut faces = vec![];

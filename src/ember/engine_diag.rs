@@ -1,5 +1,6 @@
 use super::{names::to_snake, Diag};
-use serde_json::{json, Value};
+use serde_json::{Value};
+#[cfg(test)] use serde_json::json;
 
 fn line_length(text: &str) -> u32 {
     text.chars().count() as u32

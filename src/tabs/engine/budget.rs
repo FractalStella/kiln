@@ -3,7 +3,7 @@ use eframe::egui::{vec2, RichText};
 
 /// What the game weighs, by kind of file, and what to look at first. Shown above the build profiles so size surprises come before shipping, not after.
 #[derive(Clone, Default, Debug)]
-pub(super) struct Budget { pub kinds: Vec<(&'static str, u64)>, pub total: u64, pub biggest: Vec<(String, u64)>, pub warnings: Vec<String> }
+pub(crate) struct Budget { pub kinds: Vec<(&'static str, u64)>, pub total: u64, pub biggest: Vec<(String, u64)>, pub warnings: Vec<String> }
 
 const KINDS: [(&str, &[&str]); 7] = [("Pictures", &["png", "jpg", "jpeg", "webp", "svg", "hdr", "exr"]), ("Sounds", &["wav", "ogg", "mp3", "flac"]), ("Models", &["glb", "gltf", "obj", "fbx", "bin"]), ("Fonts", &["ttf", "otf", "woff", "woff2"]), ("Scenes and resources", &["tscn", "scn", "tres", "res", "gdshader", "material"]), ("Scripts and data", &["gd", "kn", "json", "cfg", "csv", "kdlg", "txt", "md"]), ("Other", &[])];
 

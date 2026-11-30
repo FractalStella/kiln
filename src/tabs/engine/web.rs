@@ -9,11 +9,11 @@ const SITE: &str = include_str!("../../../assets/web/site.html");
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Default)]
 #[serde(default)]
-pub(super) struct Link { pub label: String, pub url: String }
+pub(crate) struct Link { pub label: String, pub url: String }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
-pub(super) struct WebOpts {
+pub(crate) struct WebOpts {
     pub template: String, pub title: String, pub tagline: String, pub description: String, pub lang: String,
     pub width: u32, pub height: u32, pub fit: String, pub sharpness: String,
     pub bg_mode: String, pub bg: String, pub bg2: String, pub bg_image: String, pub accent: String, pub theme: String, pub radius: u32,
@@ -215,7 +215,7 @@ fn mime(path: &Path) -> &'static str {
     match path.extension().and_then(|e| e.to_str()).unwrap_or("").to_lowercase().as_str() { "html" | "htm" => "text/html; charset=utf-8", "js" => "text/javascript; charset=utf-8", "wasm" => "application/wasm", "json" | "map" => "application/json", "css" => "text/css", "png" => "image/png", "jpg" | "jpeg" => "image/jpeg", "webp" => "image/webp", "svg" => "image/svg+xml", "ico" => "image/x-icon", "ogg" => "audio/ogg", "mp3" => "audio/mpeg", "wav" => "audio/wav", "txt" => "text/plain; charset=utf-8", _ => "application/octet-stream" }
 }
 
-pub(super) struct Preview { pub port: u16, server: Arc<tiny_http::Server>, thread: Option<std::thread::JoinHandle<()>> }
+pub(crate) struct Preview { pub port: u16, server: Arc<tiny_http::Server>, thread: Option<std::thread::JoinHandle<()>> }
 impl Preview { pub fn stop(mut self) { self.server.unblock(); if let Some(t) = self.thread.take() { let _ = t.join(); } } }
 
 pub(super) fn serve(dir: PathBuf, isolate: bool) -> Result<Preview, String> {
@@ -235,7 +235,7 @@ pub(super) fn serve(dir: PathBuf, isolate: bool) -> Result<Preview, String> {
 }
 
 #[derive(Default)]
-pub(super) struct WebUi { pub opts: Option<WebOpts>, pub root: PathBuf, pub msg: String, pub log: Vec<String>, pub job: Option<std::sync::mpsc::Receiver<String>>, pub preview: Option<Preview>, pub out: Option<PathBuf>, pub new_link: (String, String), pub new_feature: String, pub new_shot: String, pub folds: Option<[bool; 4]> }
+pub(crate) struct WebUi { pub opts: Option<WebOpts>, pub root: PathBuf, pub msg: String, pub log: Vec<String>, pub job: Option<std::sync::mpsc::Receiver<String>>, pub preview: Option<Preview>, pub out: Option<PathBuf>, pub new_link: (String, String), pub new_feature: String, pub new_shot: String, pub folds: Option<[bool; 4]> }
 
 fn text_row(ui: &mut egui::Ui, label: &str, tip: &str, value: &mut String, width: f32, hint: &str) -> bool { crate::forge_ui::field(ui, label, tip, |ui| ui.add(egui::TextEdit::singleline(value).desired_width(width).hint_text(hint)).changed()) }
 fn color_row(ui: &mut egui::Ui, label: &str, tip: &str, value: &mut String) -> bool { crate::forge_ui::field(ui, label, tip, |ui| { let mut c = false; let mut rgb = { let h = color(value, "#808080"); let n = |i: usize| u8::from_str_radix(&h[i..i + 2], 16).unwrap_or(128); [n(1), n(3), n(5)] }; if ui.color_edit_button_srgb(&mut rgb).changed() { *value = format!("#{:02x}{:02x}{:02x}", rgb[0], rgb[1], rgb[2]); c = true; } if ui.add(egui::TextEdit::singleline(value).desired_width(84.0)).changed() { c = true; } c }) }

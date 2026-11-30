@@ -1,7 +1,7 @@
 use super::*;
 use std::time::Instant;
 
-pub(super) enum Step {
+pub(crate) enum Step {
     Text { path: PathBuf, before: String, after: String },
     Moved { name: String, from_dir: String, to_dir: String },
     MovedMany(Vec<(String, String, String)>),
@@ -10,13 +10,13 @@ pub(super) enum Step {
     Deleted { path: PathBuf, held: PathBuf },
 }
 
-pub(super) struct Done { pub step: Step, pub label: String, pub at: Instant }
+pub(crate) struct Done { pub step: Step, pub label: String, pub at: Instant }
 
 #[derive(Default)]
-pub(super) struct Hist { pub done: Vec<Done>, pub undone: Vec<Done>, pub marks: Vec<Instant>, pub redo_marks: Vec<Instant>, pub quiet: bool }
+pub(crate) struct Hist { pub done: Vec<Done>, pub undone: Vec<Done>, pub marks: Vec<Instant>, pub redo_marks: Vec<Instant>, pub quiet: bool }
 
 #[derive(Debug, PartialEq, Clone, Copy)]
-pub(super) enum Pick { Scene, Other, Nothing }
+pub(crate) enum Pick { Scene, Other, Nothing }
 
 impl Hist {
     pub fn push(&mut self, step: Step, label: String) -> bool {

@@ -3,7 +3,7 @@ use super::hub;
 use eframe::egui::{pos2, vec2, Color32, Rect, RichText, Stroke};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(super) enum Station { Forge, Cast, Moments, Flow, Ledger, Fire, Stage, Code, Systems, Anvil }
+pub(crate) enum Station { Forge, Cast, Moments, Flow, Ledger, Fire, Stage, Code, Systems, Anvil }
 
 pub(super) const STATIONS: &[(Station, &str, &str)] = &[
     (Station::Forge, "Home", "Project overview: scenes, changes, builds"),
@@ -25,7 +25,7 @@ pub(super) fn station_of_path(rel: &str) -> Station {
 }
 
 #[derive(Default, Clone)]
-pub(super) struct Heat { pub last_fire: u64, pub hot: Vec<(String, Station, u64)>, pub total: usize, pub at: Option<Instant> }
+pub(crate) struct Heat { pub last_fire: u64, pub hot: Vec<(String, Station, u64)>, pub total: usize, pub at: Option<Instant> }
 
 impl Heat {
     pub fn count(&self, s: Station) -> usize { self.hot.iter().filter(|h| h.1 == s).count() }
@@ -127,9 +127,9 @@ pub(super) fn wall(ui: &mut egui::Ui, hs: &hub::HubState, proj: &Path, heat: &He
 
 // ---------------------------------------------------------------- Flow map
 #[derive(Clone, Debug, PartialEq)]
-pub(super) struct FlowNode { pub kind: u8, pub name: String, pub file: Option<PathBuf> }
+pub(crate) struct FlowNode { pub kind: u8, pub name: String, pub file: Option<PathBuf> }
 #[derive(Clone, Debug, PartialEq)]
-pub(super) struct FlowEdge { pub from: usize, pub to: usize, pub why: &'static str }
+pub(crate) struct FlowEdge { pub from: usize, pub to: usize, pub why: &'static str }
 
 fn commands_of(v: &Value, out: &mut Vec<Value>) { match v { Value::Object(o) => { if o.contains_key("c") { out.push(v.clone()); } for x in o.values() { commands_of(x, out); } } Value::Array(a) => for x in a { commands_of(x, out); }, _ => {} } }
 

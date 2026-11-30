@@ -90,7 +90,7 @@ pub(super) fn glob_match(pattern: &str, text: &str) -> bool {
 }
 
 #[derive(Clone)]
-pub(super) struct Entry {
+pub(crate) struct Entry {
     payload: String,
     title: String,
     sub: String,

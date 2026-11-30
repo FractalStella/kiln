@@ -5,7 +5,7 @@ use std::sync::{mpsc, Arc};
 use std::time::SystemTime;
 
 #[derive(Debug, Default, PartialEq)]
-pub(super) struct Batch { pub added: Vec<PathBuf>, pub removed: Vec<PathBuf>, pub modified: Vec<PathBuf> }
+pub(crate) struct Batch { pub added: Vec<PathBuf>, pub removed: Vec<PathBuf>, pub modified: Vec<PathBuf> }
 impl Batch { pub fn structural(&self) -> bool { !self.added.is_empty() || !self.removed.is_empty() } }
 
 type Snap = HashMap<PathBuf, (SystemTime, u64, bool)>;
@@ -30,7 +30,7 @@ pub(super) fn diff(old: &Snap, new: &Snap) -> Batch {
     b.added.sort(); b.removed.sort(); b.modified.sort(); b
 }
 
-pub(super) struct Watch { rx: mpsc::Receiver<Batch>, stop: Arc<AtomicBool>, focused: Arc<AtomicBool>, pub root: PathBuf }
+pub(crate) struct Watch { rx: mpsc::Receiver<Batch>, stop: Arc<AtomicBool>, focused: Arc<AtomicBool>, pub root: PathBuf }
 
 impl Watch {
     pub fn start(root: PathBuf, ctx: egui::Context) -> Watch {

@@ -1,5 +1,6 @@
 use crate::{tabs::{fd, notify, Level, Tab, TabCtx}, theme};
-use eframe::egui::{self, pos2, vec2, Color32, Pos2, Rect, RichText, Shape as Draw, Stroke, StrokeKind, Vec2};
+use eframe::egui::{self, vec2, Color32, Pos2, Rect, RichText, Shape as Draw, Stroke, StrokeKind, Vec2};
+#[cfg(test)] use eframe::egui::pos2;
 use std::collections::HashMap;
 
 pub mod model;
@@ -275,7 +276,7 @@ impl Tab for Vector {
             let step = if shift { 10.0 } else { 1.0 }; let nudge = vec2((arrows[1] as i32 - arrows[0] as i32) as f32, (arrows[3] as i32 - arrows[2] as i32) as f32) * step;
             if nudge != Vec2::ZERO { for s in self.art.shapes.iter_mut().filter(|s| self.sel.contains(&s.id)) { s.map(move |p| p + nudge); } }
         }
-        let (_can_undo, _can_redo) = (!self.undo.is_empty(), !self.redo.is_empty()); let mut tool = self.tool; let (mut open, mut fit, back, forward) = (false, false, false, false); let mut export: Option<u8> = None; let (mut snapping, mut grid) = (self.snap, self.grid);
+        let mut tool = self.tool; let (mut open, mut fit, back, forward) = (false, false, false, false); let mut export: Option<u8> = None; let (mut snapping, mut grid) = (self.snap, self.grid);
         theme::top_bar(ui, "vector", |ui| {
             theme::segmented(ui, &mut tool, &[(Tool::Select, "Select", "V"), (Tool::Points, "Points", "A"), (Tool::Pen, "Pen", "P"), (Tool::Rect, "Box", "M"), (Tool::Ellipse, "Oval", "L"), (Tool::Polygon, "Polygon", "Y"), (Tool::Line, "Line", "-"), (Tool::Text, "Text", "T")]);
             ui.separator(); ui.checkbox(&mut snapping, "Snap"); if snapping { ui.add(theme::drag_value(&mut grid).range(1.0..=256.0).suffix(" px")); }

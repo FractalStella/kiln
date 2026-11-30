@@ -778,7 +778,7 @@ impl Paint {
 mod tests {
     use super::*;
     #[test] fn saved_state_roundtrips() { let s = Saved::default(); let j = serde_json::to_vec(&s).unwrap(); let b: Saved = serde_json::from_slice(&j).unwrap(); assert_eq!(b.palette.len(), 16); assert_eq!(b.c1, s.c1); assert!(serde_json::from_slice::<Saved>(b"{}").is_ok()); }
-    #[test] #[ignore] fn brush_and_layers_work_through_the_real_tab() {
+    #[cfg(feature = "m-engine")] #[test] #[ignore] fn brush_and_layers_work_through_the_real_tab() {
         let (gpu, rs) = crate::shell::dogfood::headless_rs(); let mut shared = Shared::default();
         let mut paint = Paint::new(&gpu, &rs); let mut cx = TabCtx { gpu: &gpu, rs: &rs, shared: &mut shared, dt: 0.016 };
         let id = paint.add_tex(&mut cx, "t", 64, 64, vec![0; 64 * 64 * 4]);
