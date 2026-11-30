@@ -633,11 +633,16 @@ impl P {
                         }
                         self.expect_op(":")?;
                         if matches!(self.t(), T::Nl) || (matches!(self.t(), T::Comment(_)) && matches!(self.at(1), T::Nl)) {
-                            while matches!(self.t(), T::Comment(_)) {
+                            let mut body: Vec<Stmt> = vec![];
+                            while let T::Comment(c) = self.t().clone() {
+                                body.push(Stmt { kind: SK::Comment(c), line: self.tok().line, trail: None });
                                 self.next();
                             }
                             self.next();
-                            while matches!(self.t(), T::Comment(_)) && matches!(self.at(1), T::Nl) {
+                            while let T::Comment(c) = self.t().clone()
+                                && matches!(self.at(1), T::Nl)
+                            {
+                                body.push(Stmt { kind: SK::Comment(c), line: self.tok().line, trail: None });
                                 self.next();
                                 self.next();
                             }
@@ -645,7 +650,7 @@ impl P {
                                 return self.err("Expected an indented block");
                             }
                             self.next();
-                            let body = self.gd_stmts()?;
+                            body.append(&mut self.gd_stmts()?);
                             return Ok(Expr::Lambda(ps, body));
                         }
                         let mut body = vec![];

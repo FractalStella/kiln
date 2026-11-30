@@ -241,6 +241,25 @@ fn enum_values(all: &[Token], open: usize, close: usize, found: &mut Syms) {
     }
 }
 
+fn later_names(all: &[Token], from: usize, to: usize, kind: SymKind, header: &[Token], found: &mut Syms) {
+    let mut k = from;
+    while k < to {
+        match all[k].text.as_str() {
+            "{" | "(" | "[" => k = closing(all, k),
+            "," => {
+                if let (Some(name), Some(after)) = (all.get(k + 1), all.get(k + 2))
+                    && is_name(&name.text)
+                    && matches!(after.text.as_str(), "=" | ";")
+                {
+                    add(found, name, kind, detail_of(header));
+                }
+            }
+            _ => {}
+        }
+        k += 1;
+    }
+}
+
 fn members(all: &[Token], from: usize, to: usize, found: &mut Syms) {
     let mut start = from;
     let mut i = from;
@@ -360,7 +379,13 @@ fn members(all: &[Token], from: usize, to: usize, found: &mut Syms) {
                     end = statement_end(all, end + 1);
                 }
             }
-            "=>" | "=" => end = statement_end(all, i),
+            "=" => {
+                end = statement_end(all, i);
+                if call.is_none() && header.len() >= 2 {
+                    later_names(all, i + 1, end, if has("const") { SymKind::Const } else { SymKind::Var }, header, found);
+                }
+            }
+            "=>" => end = statement_end(all, i),
             _ => {}
         }
         i = end.max(i) + 1;
