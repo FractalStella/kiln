@@ -26,7 +26,7 @@
   1. DONE 2026-11-30 (compiles, not run): Save to assets library in the export window (`fd/inbox.rs`); first save already needs no dialog. Hand test in [[Gaps]].
   2. DONE 2026-11-30 (compiles, tests written, not run): lossless C#-style conversion ([[Modules/Ember]]).
   3. STARTED: renders approved; GUI on DP-2 approved ([[Decisions]]). Done: centred button labels, one pop-up width, even wrapped tab rows, 2 cut-off labels. Open: [[Gaps]] "Redesign audit", then [[Redesign]], then [[Dogfood]].
-- Owner 2026-11-30: "finish all the gaps". Next: [[GapTriage]] class B, checking the code first (several are already built). Done so far: second copies restored, Fire/Anvil wording.
+- Owner 2026-11-30: "finish all the gaps". Next: [[GapTriage]] class B, checking the code first (several are already built). Done so far: second copies restored, Fire/Anvil wording, save window in popped-out modules, greyed-button reasons, Vector/Particles button grids, Story value, Rig drop hint. Left in class B: mostly medium and large.
 - Render screens: test binary, `app::shell::shots::ui_shots` with `KILN_SHOTS=dir KILN_SHOT_SAMPLE=1 KILN_SHOT_TABS=a,b`, throwaway HOME, no WAYLAND_DISPLAY/DISPLAY.
 - Never give `add_sized` a width smaller than the label: it wraps letter by letter or clips both sides.
 - Card #225 (user-made modules by scripting) stays tentative: do not build. F7/F8 stay as they are (owner).
