@@ -6,7 +6,6 @@ The user wants FULL coverage. Rule: whenever something is skipped, deferred, stu
 
 ## Untested by hand (built and compiled, never used with a real mouse/keyboard)
 - [ ] 2026-11-30 Blender: setup window, dimmed menu items, download, cancel, checksum failure, unpack and first start of 5.2.5, Remove in Settings > Storage; never run on Windows
-- [ ] 2026-11-30 Blender scripts for Windows releases and self-updates: `blender/` folder is not delivered by the Windows installer, the self-updater or the CI release
 - [ ] 2026-11-30 refactor: Undo/Redo in UI, Vector, Scenes (undo only), Pose, Texture mix, Mind, Present, Database, Cut, Rooms (Rooms: switching view mode adds no undo step)
 - [ ] 2026-11-30 refactor: zoom at the cursor in Vector, Photo, Paint, Tiles, Ref, Mind; pictures still show in modules that load images
 - [ ] 2026-11-30 refactor: no tests run (new ones: History, zoom_about, tab table)
@@ -142,7 +141,6 @@ Every item above is assigned to R8–R17 in [[Engine]] ("Roadmap 2"). Items belo
 - [ ] 2026-11-24 ClunkAudit (Plans/ClunkAudit.md): engine/Kiln version lock, visible failure toasts, command latency (one call = one frame), async frame readback, idle redraw flag, constant 16 ms repaint, request ids in the host protocol; hand-test pass still not done. Game pane out-of-date hint added but not seen by hand.
 - [ ] 2026-11-24 Redesign (Plans/Redesign.md): not started by owner request. Edition flags renamed (2026-11-25: feature `kiln`, `install.sh --kiln`, `tools/package.sh kiln`; default install is Kiln Studio). Dogfood game (Plans/Dogfood.md) not started: needs ydotool.
 - [~] 2026-11-24 Night dogfood + E2E (owner asleep): Plans/Dogfood.md (26 hiccups, 23 fixed). Still open: (1) [done] Fonts offers its font to the Library (checked 2026-11-25, dogfood asserts it); (2) close-template reuse links on Linux/macOS only, Windows still downloads 1 GB; (3) [done] accessibility audit of every tab reports 0 unnamed widgets (2026-11-25); (4) modules not exercised by code or E2E: Animate, Rig, Pose, Cut, Scenes, Fonts, Rooms, Playtest, Board, Notes, Mind, Database, Scribe, Present, Jams, Projects; (5) ClunkAudit still open: P1-6 resize stretch, P1-7 idle flag, P1-9 request ids (needs a kiln_host.cpp change and a godot-src rebuild), P1-5b/c buffer reuse and shared image; P0-2 failure toasts are done; (6) the big UI redesign (Plans/Redesign.md) is the owner's call; (7) Game pane is small beside the Scene view while playing (Maximise on play is off by default); (8) [done] the station Save is now "Save changes".
-- [ ] 2026-11-24 Home wall: arrow-key navigation between bricks (Tab reaches each brick through its accessible label; arrows do not move), drag to reorder bricks or groups, per-module pin/favourite. Not hand-tested with a real mouse (screenshots and kittest only).
 - [ ] 2026-11-24 Docks: panels cannot be stacked as tabs inside one dock (two docks dropped on the same side sit side by side), no split-resize between docks beyond the panel edges, the Code station only has the Library dock, dock handles are mouse only (Layout menu has Side buttons as the keyboard route). Not hand-tested with a real mouse (kittest drag only).
 - [ ] 2026-11-24 Library: dragging a folder onto another folder now moves it with every reference fixed (test e2e_a_whole_folder_can_be_moved_into_another_and_references_follow). Edit > Undo last file move puts the last dragged file or folder back. Left: multi-select move, (folder colours and icons follow a moved folder), the Project root has no colour/icon (only sub folders), Godot ignores `[kiln_folder_icons]` (icons are Kiln only).
 - [ ] 2026-11-24 Text overlap detector: popups, menus, tooltips and floating windows share one shape list with the page, so states with them open are not checked; the Engine Stage is only checked through the dock test (no engine process in the Shell-wide test); graph editors (Nodes) can overlap nodes when the user drags them on top of each other.
@@ -214,7 +212,6 @@ Every item above is assigned to R8–R17 in [[Engine]] ("Roadmap 2"). Items belo
 - [ ] ember::csharp_check a_call_on_a_project_class_survives_the_round_trip... failed once in a full run, then passed alone 3 times and in the next full run: flaky.
 ## 2026-11-28 Solidness pass (partial: engine saving and Play only, from reading code)
 - [ ] Not tried in the window: close warning with unsaved scene or script (Save, Don't save, Cancel), × on a script tab, Ctrl+S, Play after adding assets.
-- [ ] Embedded editors ("saves first" tabs) are not part of the close warning check.
 ## 2026-11-28 Full audit
 - [ ] Scene recovery tested on the real engine without a window; the Restore popup was not tried by hand.
 - [ ] Engine logs "Parse Error: ." when opening a freshly made scene, also before this change (board card).
@@ -268,14 +265,11 @@ Every item above is assigned to R8–R17 in [[Engine]] ("Roadmap 2"). Items belo
 
 - [ ] Kiln libraries (sound bank, studio takes, saved parts, rig assets, pose figures, brushes) still live in the Kiln data folder, shared between projects.
 
-- [ ] Opening and importing files still starts where the system decides.
 
 - [ ] Folder layout and the Folders list in Project settings not seen or tried by hand; the settings list has no layout check.
-- [ ] Kind guesses come from the module and file type; no way yet to add a kind of your own (type a folder instead).
 
 ## Panel redesign (2026-11-29)
 - [ ] Nothing in the redesign has been tried by hand: dragging keys and curve dots, bezier handles, the frame strip menus, drag and drop onto the new tree rows and Library, the narrow-window picked-key window.
-- [ ] Output message times show when a line was last printed, so a folded repeat shows its latest time.
 
 ## Texture numbers (2026-11-29)
 - [ ] Renumbering is tested on hand-built data for each save format, not tried by hand. A module that later saves a texture number in a new place must be added there.
@@ -347,7 +341,12 @@ Every item above is assigned to R8–R17 in [[Engine]] ("Roadmap 2"). Items belo
 - [ ] Bake window not hand-tried or screenshot-checked; Cancel untested.
 - [ ] Bake untested on Windows, on GPU (script uses CPU), and on Blender 5.2 LTS. No version check.
 - [ ] No in-app Blender download with hash check; the button opens the official page.
-- [ ] Packaged releases may not include tools/blender (install.sh / install.ps1 copy it).
 - [ ] Old bpy converter scripts are still inside the binary (owner decision pending).
 - [ ] Cleanup: full test suite not run after dead-code removal and cargo fix; the test that creates `./\\` junk is not fixed.
 - [ ] Housekeeping pass 2 (2026-11-30) is compile-checked only: no tests run, including the new tests/unit/util/tests.rs. (Split-build module crates all compile again.)
+
+## Gap pass (2026-11-30, compile only)
+- [ ] Blender scripts zip: updater and Windows setup download never run; each kiln-releases release must carry kiln-blender-scripts.zip ([[Release]]). The Linux release zip comes from tools/build_windows.sh.
+- [ ] Not tried by hand, no tests run: own file kinds, open/import starting in the project, arrow keys on the Home wall.
+- [ ] C# debug export: still needs debug export templates built into the C# download (tools/package_csharp.sh ships release only).
+- [ ] Pose does not export on save (Rig and Cut do).

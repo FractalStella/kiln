@@ -11,8 +11,8 @@
 - Unreviewed: four stopped agent runs may have left half-done work in `src/lang/ember/`, `src/modules/pose*`, `src/formats/import/`, `src/modules/cut*`, `assets/kit/`, `src/modules/engine*`, `src/services/csharp/`. Review before ticking any of those gaps.
 - Board: Review 4 (#282 #302 #307 #322), Doing #295 (needs real Windows), Backlog #225 (tentative, do not build). Overnight Model work has **no cards yet**.
 
-## Fix before the next release (owner, 2026-11-30)
-- The Blender scripts (`tools/blender/`) must reach users: Windows installer, Windows and Linux self-updaters (`src/platform/update.rs`, `winsetup.rs`) and the CI release (`.github/workflows/release.yml`) do not deliver or refresh them. Already done: `install.sh`, `tools/package.sh`; `tools/build_windows.sh` only makes `dist/kiln-blender-scripts.zip`. Do not embed the scripts in the program (GPL).
+## Release note
+- Blender scripts delivery is built (not run): attach `dist/kiln-blender-scripts.zip` to every kiln-releases release ([[Release]]).
 
 ## Decided by the owner
 - Blender: **hybrid**, built 2026-11-30: GPL scripts in `tools/blender/`, setup window with in-app download (5.2.5 pinned, `src/blender/get.rs`), dimmed features. Compiles only. [[BlenderBackend]].
@@ -22,6 +22,7 @@
 - No agents. Do not install yet (owner said "not yet").
 
 ## Next
+- Gap pass 1 done 2026-11-30 (4 commits). [[GapTriage]] is **stale**: check the code before building a class B item. Already there: embedded close warning, Output times, Rig and Cut export on save.
 **Owner 2026-11-30: finish all the gaps before adding new features** ([[Gaps]], buildable ones: [[GapTriage]] class B). Also open: hand tests of the merges, the Blender bake and the cleanup (owner). Tests were not run (owner: "not yet"). [[Housekeeping]] §6 is done (parts of 21, 27, 28 left on purpose).
 - Not verified: downloading, unpacking and running 5.2.5 inside Kiln (the permission check stopped a manual run; URL, size, checksum, archive layout checked). Scripts ran with system 5.3.0: USD, Alembic, .blend figure OK; Blender 5+ has no .dae.
 - Fixed: Kiln edition (no engine) did not compile (`svgprev.rs` moved to `src/`).

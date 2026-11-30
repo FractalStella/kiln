@@ -180,3 +180,11 @@
 ## AimCheck2 G fixes and "In this project" row (2026-11-29)
 
 - [x] G10: export windows still differ. UI and Level say "Export to Forge". Closed 2026-11-30: Done today. Export windows use `theme::export_window` (theme.rs:391). No "Export to Forge" text is left in src. Music, Rig and Assets keep their own windows.
+
+- [x] 2026-11-30 Blender scripts for Windows releases and self-updates: `blender/` folder is not delivered by the Windows installer, the self-updater or the CI release -> closed 2026-11-30: kiln-blender-scripts.zip is fetched by the updater and Windows setup; CI attaches it
+- [x] 2026-11-24 Home wall: arrow-key navigation between bricks (Tab reaches each brick through its accessible label; arrows do not move), drag to reorder bricks or groups, per-module pin/favourite. Not hand-tested with a real mouse (screenshots and kittest only). -> closed 2026-11-30: Down from search enters the wall, arrows move
+- [x] Embedded editors ("saves first" tabs) are not part of the close warning check. -> closed 2026-11-30: already in the code (Engine::unsaved_work counts embedded editors)
+- [x] Opening and importing files still starts where the system decides. -> closed 2026-11-30: open and import now start in the project
+- [x] Kind guesses come from the module and file type; no way yet to add a kind of your own (type a folder instead). -> closed 2026-11-30: own kinds can be added in Project settings > Folders
+- [x] Output message times show when a line was last printed, so a folded repeat shows its latest time. -> closed 2026-11-30: already in the code (a folded row shows its first time)
+- [x] Packaged releases may not include tools/blender (install.sh / install.ps1 copy it). -> closed 2026-11-30: see the release zip
