@@ -5079,3 +5079,46 @@ fn e2e_csharp_attaching_a_script_and_adding_an_export_shows_in_the_inspector() {
         }
     }
 }
+
+#[test]
+#[ignore]
+fn e2e_editable_children_and_make_local_survive_saving_the_scene() {
+    if !need_engine() {
+        return;
+    }
+    let mut h = app();
+    let proj = new_game(&mut h, "2D project", "LocalGame");
+    std::fs::write(proj.join("part.tscn"), "[gd_scene format=3]\n\n[node name=\"Part\" type=\"Node2D\"]\n\n[node name=\"Arm\" type=\"Node2D\" parent=\".\"]\nposition = Vector2(5, 6)\n").unwrap();
+    std::fs::write(
+        proj.join("whole.tscn"),
+        "[gd_scene format=3]\n\n[ext_resource type=\"PackedScene\" path=\"res://part.tscn\" id=\"1\"]\n\n[node name=\"Whole\" type=\"Node2D\"]\n\n[node name=\"Part\" parent=\".\" instance=ExtResource(\"1\")]\n",
+    )
+    .unwrap();
+    station(&mut h, STAGE);
+    until(&mut h, 60, "host ready", |h| h.state().eng.host.as_ref().is_some_and(|x| x.is_ready()));
+    wait_frames(&mut h, 2);
+    h.state_mut().eng.call("open", json!(["res://whole.tscn"]), Rk::Open("res://whole.tscn".to_string()));
+    wait_frames(&mut h, 3);
+    let read = || std::fs::read_to_string(proj.join("whole.tscn")).unwrap();
+    let save = |h: &mut H| h.state_mut().eng.call("save", json!([]), Rk::Saved(false));
+    h.state_mut().eng.call("editable", json!(["Part", true]), Rk::Mut);
+    h.state_mut().eng.call("set", json!(["Part/Arm", [], "position", "Vector2(70, 80)"]), Rk::Mut);
+    save(&mut h);
+    until(&mut h, 30, "the changed child is saved with the instance kept", |_| {
+        let t = read();
+        t.contains("[editable path=\"Part\"]") && t.contains("Vector2(70, 80)") && t.contains("instance=ExtResource")
+    });
+    h.state_mut().eng.call("make_local", json!(["Part"]), Rk::Mut);
+    save(&mut h);
+    until(&mut h, 30, "the part is now the scene's own nodes", |_| {
+        let t = read();
+        !t.contains("instance=ExtResource")
+            && !t.contains("[editable")
+            && t.contains("name=\"Arm\" type=\"Node2D\"")
+            && t.contains("Vector2(70, 80)")
+    });
+    h.state_mut().eng.call("undo", json!([]), Rk::Mut);
+    save(&mut h);
+    until(&mut h, 30, "undo brings the instance back", |_| read().contains("instance=ExtResource"));
+    assert!(std::fs::read_to_string(proj.join("part.tscn")).unwrap().contains("Vector2(5, 6)"), "the part file was changed");
+}
