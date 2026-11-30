@@ -21,7 +21,7 @@ impl BuildTab {
             ui,
             &mut on,
             &[
-                (false, "Edit", "Shape, paint and rig. The model shows its rest pose"),
+                (false, "Shape", "Shape, paint and rig. The model shows its rest pose"),
                 (true, "Animate", "Pose and keyframe: timeline, graph editor, clips and sounds"),
             ],
         ) && on != self.animating

@@ -227,5 +227,5 @@ Every item above is assigned to R8–R17 in [[Engine]] ("Roadmap 2"). Items belo
 - [ ] With no project open, exports use the system dialog, which has no library button.
 
 ## Redesign audit (2026-11-30, offscreen renders at 1440 and 1280)
-- [ ] Redesign audit not looked at yet (off-screen renders): engine screens with a project open, windows and popups, empty states at 1280, after-change renders of most modules.
+- [ ] Redesign audit: engine screens with a project open, and windows and popups, still not looked at. (All 42 module screens were rendered at 1280x720 and checked 2026-11-30: no overlapping text; the doubled "Edit" switch in Model was fixed.)
 

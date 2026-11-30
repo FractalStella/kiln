@@ -49,7 +49,7 @@
 - GPU brushes: **later** (owner, 2026-11-30: finish all open gaps before adding new things). Plan when its turn comes: own wgpu brush, one-brush test first, nothing imported ([[Backends]] "GPU brush engines"). Old worktree leftovers: `~/.cache/kiln-snapshots/worktrees-2026-11-30/`.
 
 ## Behaviour changes to mention at release (old tests may fail on them)
-C#-style Ember: a script's own constants keep their exact names (`MaxHp` no longer compiles to `MAX_HP`; GDScript that used `MAX_HP` for such a file must be updated) · Model switches are now Build/Pose/Rooms and Edit/Animate ·
+C#-style Ember: a script's own constants keep their exact names (`MaxHp` no longer compiles to `MAX_HP`; GDScript that used `MAX_HP` for such a file must be updated) · Model switches are now Build/Pose/Rooms and Shape/Animate ·
 New background "Ember by SweaterWeather" · Sound FX tile gone (Audio tab; edits change the sound at once, rolling copies a sound an instrument uses) · World tab gone (Level > Scene > Environment, Game look button, env-only export in Export) · Pose and Rooms tiles are Model tabs (New in Model clears all three) ·
 Sculpt: Shift smooths, Ctrl reverses · `,` orientation pie · X in edge mode deletes edges and their faces · multi-face Inset is a region · M in Model moves to collection (M in Animate adds a marker) · Ctrl+Tab mode pie · I in Animate opens the insert-key menu · Sound FX export is one menu.
 
