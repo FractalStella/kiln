@@ -24,3 +24,14 @@
 - 2026-11-30 Blender: hybrid. Kiln keeps live editing; Blender is an optional separate program for heavy jobs (render, bake, retopology), offered with a download button. Never linked into Kiln. See Plans/BlenderBackend.md. Not built yet.
 - 2026-11-30 Modules: Animate, Sound FX, World tab, Pose and Rooms may be merged; Story stays its own module. No agents for this work.
 - 2026-11-30 (owner): Kiln is closed source. Blender scripts are the only GPL part, as separate files. Blender can be downloaded from inside Kiln.
+
+## Owner decisions, 2026-11-30 (gap questions)
+- Old Python ProjMan: retire it.
+- Direction: Kiln is a one-studio tool. Plugins, better export than Godot, and modules that export directly and automatically into the game, so no time goes into sorting files and exporting.
+- Redesign (Plans/Redesign.md) and the dogfood game: finish them.
+- Godot add-on parts Kiln does not support: remove them.
+- Saving: a new asset saves into the project. Every export button also offers "Save to assets library". Project first, library second. As few file dialogs as possible.
+- Built-in samples: keep the exact-match "untouched" rule.
+- C# download: upload it to the releases if missing.
+- C#-style conversion: make it lossless.
+- Redesign everything, current panels included: positions, docks, the small rounded boxes (often misaligned, hard to read). Audit, then fix.
