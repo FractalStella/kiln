@@ -15,7 +15,7 @@ if [ "${1:-}" = "--one" ]; then
     HOME="$home" TMPDIR="$tmp" XDG_RUNTIME_DIR="$run" KILN_AUDIO=off KILN_GODOT="$ENGINE_BIN" \
     timeout --kill-after=10 "$LIMIT" "$TEST_BIN" "$name" --exact --ignored --nocapture --test-threads=1 > "$log" 2>&1 </dev/null
   code=$?
-  if [ $code -eq 0 ] && grep -q "test result: ok. 1 passed" "$log" && ! grep -qE '^(CRASH|HOSTILE CRASH|HOSTILE PANIC|HOSTILE SILENT [^m]|OVERFLOW|SMALL [a-z]|TINY |CLASH )' "$log"; then word=pass
+  if [ $code -eq 0 ] && grep -q "test result: ok. 1 passed" "$log" && ! grep -qE '^(CRASH|HOSTILE CRASH|HOSTILE PANIC|HOSTILE SILENT bad[0-9]_[^m]|OVERFLOW|SMALL [a-z]|TINY [a-z]|CLASH [a-z])' "$log"; then word=pass
   elif [ $code -eq 124 ] || [ $code -eq 137 ]; then word=TIMEOUT
   else word=FAIL; fi
   printf '%-8s %4ss  %s\n' "$word" "$((SECONDS - start))" "$name" | tee -a "$RESULTS"

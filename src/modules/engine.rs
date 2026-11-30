@@ -62,6 +62,8 @@ mod home;
 pub mod host;
 #[path = "engine/core/hub.rs"]
 mod hub;
+#[path = "engine/core/hub_history.rs"]
+mod hub_history;
 #[path = "engine/core/icons.rs"]
 mod icons;
 #[path = "engine/script/ide_ui.rs"]

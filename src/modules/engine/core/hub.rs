@@ -801,6 +801,9 @@ fn cmd_list(ui: &mut egui::Ui, list: &mut Vec<Value>, files: &[String], depth: u
                     if theme::sbtn(ui, "⧉").on_hover_text("Duplicate").clicked() {
                         dup = Some(i);
                     }
+                    if theme::sbtn(ui, "Copy").on_hover_text("Copy, to paste here or in another event").clicked() {
+                        ui.data_mut(|d| d.insert_temp(clipboard_id(), list[i].clone()));
+                    }
                     if i + 1 < n && theme::sbtn(ui, "↓").clicked() {
                         mv = Some((i, 1));
                     }
@@ -870,6 +873,14 @@ fn cmd_list(ui: &mut egui::Ui, list: &mut Vec<Value>, files: &[String], depth: u
     }
     ui.menu_button(if depth == 0 { "+ Add command" } else { "+ Add" }, |ui| {
         egui::ScrollArea::vertical().max_height(320.0).min_scrolled_height(240.0).show(ui, |ui| {
+            if let Some(copied) = ui.data(|d| d.get_temp::<Value>(clipboard_id())) {
+                let name = CMDS.iter().find(|c| copied["c"] == c.0).map_or("command", |c| c.1);
+                if ui.button(format!("Paste: {name}")).clicked() {
+                    list.push(copied);
+                    ui.close();
+                }
+                ui.separator();
+            }
             let have: Vec<String> = ui.data(|d| d.get_temp(egui::Id::new("kits_have"))).unwrap_or_default();
             for (id, label, _) in CMDS {
                 if command_kit(id).is_some_and(|k| !have.iter().any(|h| h == k)) {
@@ -898,6 +909,9 @@ fn cmd_list(ui: &mut egui::Ui, list: &mut Vec<Value>, files: &[String], depth: u
             }
         });
     });
+}
+fn clipboard_id() -> egui::Id {
+    egui::Id::new("kiln_copied_command")
 }
 fn sub_list(ui: &mut egui::Ui, parent: &mut Value, key: &str, files: &[String], depth: usize) {
     let mut v: Vec<Value> = parent[key].as_array().cloned().unwrap_or_default();
@@ -934,6 +948,7 @@ pub(super) struct HubState {
     pub ev_sel: Option<PathBuf>,
     pub ev: Value,
     pub ev_dirty: bool,
+    pub history: super::hub_history::EventHistory,
     pub page: usize,
     pub new_ev: String,
     pub ledger: Vec<(String, String, Vec<String>, Vec<String>)>,
@@ -1111,6 +1126,7 @@ impl Engine {
             ev_sel: None,
             ev: Value::Null,
             ev_dirty: false,
+            history: Default::default(),
             page: 0,
             new_ev: String::new(),
             ledger: vec![],
@@ -2067,6 +2083,21 @@ impl Engine {
                                 .max_height(470.0)
                                 .show(ui, |ui| {
                                     ui.vertical(|ui| {
+                                        hs.history.follow(hs.ev_sel.as_deref());
+                                        theme::row(ui, |ui| {
+                                            let undo = ui
+                                                .add_enabled(hs.history.can_undo(), egui::Button::new("Undo"))
+                                                .on_disabled_hover_text("No change to this event yet");
+                                            if undo.clicked() && hs.history.undo(&mut hs.ev) {
+                                                hs.ev_dirty = true;
+                                            }
+                                            let redo = ui
+                                                .add_enabled(hs.history.can_redo(), egui::Button::new("Redo"))
+                                                .on_disabled_hover_text("Nothing was undone");
+                                            if redo.clicked() && hs.history.redo(&mut hs.ev) {
+                                                hs.ev_dirty = true;
+                                            }
+                                        });
                                         let is_pages = hs.ev.get("pages").is_some();
                                         let before = hs.ev.clone();
                                         if is_pages {
@@ -2127,6 +2158,7 @@ impl Engine {
                                             cmd_list(ui, &mut cmds, &files, 0);
                                             hs.ev["commands"] = json!(cmds);
                                         }
+                                        hs.history.note(&before, &hs.ev, std::time::Instant::now());
                                         if hs.ev != before {
                                             hs.ev_dirty = true;
                                         }
@@ -2208,6 +2240,7 @@ fn unreachable_hub() -> HubState {
         ev_sel: None,
         ev: Value::Null,
         ev_dirty: false,
+        history: Default::default(),
         page: 0,
         new_ev: String::new(),
         ledger: vec![],
