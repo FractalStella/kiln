@@ -53,7 +53,7 @@ pub const ACTIONS: [(&str, &str, &str); 17] = [
     ("pause", "Pause the game", "F7"),
     ("step", "Step one frame", "F8"),
     ("vertex", "Snap to corners (hold)", "V"),
-    ("fire", "Fire (build)", "F9"),
+    ("fire", "Build the game", "F9"),
 ];
 
 #[derive(Clone, PartialEq, Debug)]

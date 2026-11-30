@@ -1162,7 +1162,7 @@ impl Engine {
                             (HTab::Cast, "Cast", "Characters"),
                             (HTab::Moments, "Moments", "CGs, scenes and replays"),
                             (HTab::Ledger, "Ledger", "What unlocks what"),
-                            (HTab::Fire, "Fire", "Build profiles"),
+                            (HTab::Fire, "Build", "Build profiles"),
                             (HTab::Events, "Events", "Event command lists"),
                             (HTab::Gacha, "Gacha", "Banners, pity and odds"),
                             (HTab::Online, "Online", "Server, accounts, cloud saves"),
@@ -1831,7 +1831,7 @@ impl Engine {
                                             if theme::primary_button(
                                                 ui,
                                                 "",
-                                                "Fire",
+                                                "Build",
                                                 "Stage a copy of the project for this profile and export it with Godot",
                                             )
                                             .clicked()
@@ -1852,7 +1852,7 @@ impl Engine {
                                 ui.vertical(|ui| {
                             ui.add_space(6.0);
                             ui.label(RichText::new("No build profile yet").size(15.0).color(theme::BONE));
-                            crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Add a profile, give it an export preset, then press Fire.");
+                            crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Add a profile, give it an export preset, then press Build.");
                             ui.add_space(6.0);
                             if theme::primary_button(ui, "", "Add a profile", "Make the first build profile").clicked() { hs.fire.push(json!({"name": "profile1", "preset": "", "exclude_tags": [], "censor": "none", "languages": ["en"], "tier": ""})); hs.fire_sel = 0; hs.dirty = true; }
                         });
@@ -2394,7 +2394,7 @@ fn ship(project: &Path, stage: &Path, out: &Path, profile: &Value, log: &(dyn Fn
         let bslug: String = base.chars().map(|c| if c.is_alphanumeric() { c.to_ascii_lowercase() } else { '-' }).collect();
         let bstage = stage.parent().map(|p| p.join(&bslug)).unwrap_or_default();
         if !bstage.is_dir() {
-            return Err(format!("Fire the profile \"{base}\" first: the patch is the difference from it"));
+            return Err(format!("Build the profile \"{base}\" first: the patch is the difference from it"));
         }
         let files = patch_files(&bstage, stage);
         let pd = parent.join(format!("{slug}-{version}{tag}-patch"));

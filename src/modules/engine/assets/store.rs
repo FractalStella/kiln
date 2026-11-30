@@ -71,11 +71,11 @@ pub(super) fn steam_upload(project: &Path, app: &str, user: &str, log: &(dyn Fn(
         .ok()
         .and_then(|t| serde_json::from_str::<Vec<Value>>(&t).ok())
         .unwrap_or_default();
-    let out = hist.iter().rev().find_map(|h| h["out"].as_str().map(PathBuf::from)).ok_or("Fire a profile first")?;
+    let out = hist.iter().rev().find_map(|h| h["out"].as_str().map(PathBuf::from)).ok_or("Build a profile first")?;
     let sd = out.parent().map(|p| p.join("steam")).ok_or("No build folder")?;
     let vdf = sd.join(format!("app_build_{}.vdf", app.trim()));
     if !vdf.exists() {
-        return Err("Fire the profile with the Steam app id filled in first (it writes the build files)".into());
+        return Err("Build the profile with the Steam app id filled in first (it writes the build files)".into());
     }
     let exe = crate::tabs::projects::remote::steamcmd(log)?;
     log(format!("Uploading with steamcmd as {user}… (the first time Steam may ask for a Guard code in a terminal)"));

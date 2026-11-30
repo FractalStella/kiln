@@ -114,9 +114,14 @@ impl Shell {
         self.poll_autosave(true);
         self.remove_own_autosave();
         let back = self.ws.session(self.ws.current.as_deref());
+        let mut seen = std::collections::HashSet::new();
         for (id, path) in &back.open {
             let Some(m) = suite::module(id).filter(|m| suite::built(m.id)) else { continue };
-            self.switch_to(Some(m));
+            if seen.insert(m.id) {
+                self.switch_to(Some(m));
+            } else {
+                self.new_instance(m);
+            }
             if let Some(p) = path.as_ref().filter(|p| p.is_file())
                 && self.project_path.as_ref() != Some(p)
             {

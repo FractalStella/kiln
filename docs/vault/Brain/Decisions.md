@@ -37,3 +37,4 @@
 - Redesign everything, current panels included: positions, docks, the small rounded boxes (often misaligned, hard to read). Audit, then fix.
 - Card #225 stays tentative.
 - F7/F8 keys: keep as they are (told of the F8 Stop/Step default overlap).
+- 2026-11-30 owner: offscreen screenshot renders are allowed for the redesign audit; driving the real GUI on DP-2 is allowed for the Dogfood part of order 3.
