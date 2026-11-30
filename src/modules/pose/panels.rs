@@ -83,8 +83,19 @@ impl Pose {
             }
         }
         if self.pending.is_some() { ui.horizontal(|ui| { ui.spinner(); ui.label(egui::RichText::new("Reading the figure…").small().color(theme::BONE3)); }); }
-        else if ui.button("Import figure…").on_hover_text("Your own character to pose: .glb, .gltf, .obj, or .fbx / .blend / .dae (read through Blender if it's installed). It should stand in a T- or A-pose").clicked() {
-            fd::pick("pose_fig", || crate::tabs::fd::Dialog::new().for_module(Some("pose")).set_title("A character to pose (standing in a T- or A-pose)").add_filter("Characters", &["glb", "gltf", "vrm", "obj", "fbx", "blend", "dae"])); }
+        else if ui.button("Import figure…").on_hover_text("Your own character to pose: .glb, .gltf, .obj, or .fbx / .blend (.blend is read through Blender). It should stand in a T- or A-pose").clicked() {
+            fd::pick("pose_fig", || crate::tabs::fd::Dialog::new().for_module(Some("pose")).set_title("A character to pose (standing in a T- or A-pose)").add_filter("Characters", &["glb", "gltf", "vrm", "obj", "fbx", "blend"])); }
+        if !crate::blender::ready() {
+            ui.add(
+                egui::Label::new(
+                    egui::RichText::new(".blend figures need Blender. .glb, .gltf and .obj work without it.").small().color(theme::BONE3),
+                )
+                .wrap(),
+            );
+            if ui.small_button("Set up Blender…").clicked() {
+                crate::blender::ui::ask("Opening a .blend figure");
+            }
+        }
         theme::section(ui, "Add a prop");
         for (k, name) in PROPS.iter().enumerate().skip(1) {
             let c = [205, 205, 205];

@@ -564,7 +564,12 @@ impl BuildTab {
         if !level {
             ui.menu_button("Other formats…", |ui| {
                 for (key, label, tip) in OTHER_FORMATS {
-                    if ui.button(label).on_hover_text(tip).clicked() {
+                    let clicked = if matches!(key, "obj" | "stl" | "ply") {
+                        ui.button(label).on_hover_text(tip).clicked()
+                    } else {
+                        crate::blender::ui::button(ui, label, tip, "Exporting this format")
+                    };
+                    if clicked {
                         self.ask_format_export(key);
                         ui.close();
                     }
@@ -930,6 +935,14 @@ impl BuildTab {
         let has_parent = self.sel.objs.iter().any(|i| scene.obj(*i).is_some_and(|o| o.parent.is_some()));
         let has_kids = scene.objects.iter().any(|o| o.parent.is_some_and(|p| self.sel.objs.contains(&p)));
         let mut out = None;
+        if self.kind == Kind::Model {
+            let tip = "Copies the detail of one model onto a simpler one as a picture. Uses the free program Blender";
+            if crate::blender::ui::button(ui, "Bake normal map…", tip, "Baking a normal map") {
+                out = Some(ObjOp::BakeNormal);
+                ui.close();
+            }
+            ui.separator();
+        }
         let mut row = |ui: &mut egui::Ui, on: bool, l: &str, k: &str, tip: &str, off: &str, op: ObjOp| {
             let r = ui.add_enabled(on, egui::Button::new(l).shortcut_text(k));
             let r = if tip.is_empty() { r } else { r.on_hover_text(tip) };
@@ -939,18 +952,6 @@ impl BuildTab {
             }
         };
         let one = "Select an object first";
-        if self.kind == Kind::Model {
-            row(
-                ui,
-                true,
-                "Bake normal map (Blender)…",
-                "",
-                "Copies the detail of one model onto a simpler one as a picture. Uses the free program Blender",
-                "",
-                ObjOp::BakeNormal,
-            );
-            ui.separator();
-        }
         row(ui, n > 0, "Duplicate", "Shift+D", "", one, ObjOp::Duplicate);
         row(ui, n > 0, "Rename", "F2", "", one, ObjOp::Rename);
         row(ui, n > 0, "Delete", "X", "", one, ObjOp::Delete);
@@ -1387,6 +1388,9 @@ impl BuildTab {
     pub(super) fn import_path(&mut self, scene: &mut BuildScene, cx: &mut TabCtx, p: &std::path::Path) -> Result<String, String> {
         let is_fbx = p.extension().is_some_and(|e| e.eq_ignore_ascii_case("fbx"));
         let other = p.extension().map(|e| e.to_string_lossy().to_lowercase()).is_some_and(|e| formats::CONVERTED.contains(&e.as_str()));
+        if other && !cfg!(test) && !crate::blender::ui::require("Opening this kind of model") {
+            return Err(format!("{}. Open the file again once it is ready", crate::blender::MISSING));
+        }
         if (is_fbx || other) && !cfg!(test) {
             if self.converting.is_some() {
                 return Err("Still reading the last file. Try again when it is done".into());

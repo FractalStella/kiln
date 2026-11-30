@@ -23,7 +23,6 @@ pub struct State {
     size: u32,
     cage: f32,
     reach: f32,
-    found: Option<Option<String>>,
     job: Option<Job>,
     share: f32,
     status: String,
@@ -31,7 +30,7 @@ pub struct State {
 
 impl Default for State {
     fn default() -> Self {
-        State { open: false, size: 1024, cage: 0.05, reach: 0.0, found: None, job: None, share: 0.0, status: String::new() }
+        State { open: false, size: 1024, cage: 0.05, reach: 0.0, job: None, share: 0.0, status: String::new() }
     }
 }
 
@@ -114,8 +113,10 @@ pub(super) fn apply_normal_map(scene: &mut BuildScene, low: ObjId, texture: u32)
 
 impl BuildTab {
     pub(super) fn open_normal_bake(&mut self) {
+        if !crate::blender::ui::require("Baking a normal map") {
+            return;
+        }
         self.nbake.open = true;
-        self.nbake.found = None;
     }
 
     fn bake_pair(&self, scene: &BuildScene) -> Option<(ObjId, Vec<ObjId>)> {
@@ -188,44 +189,24 @@ impl BuildTab {
     }
 
     pub(super) fn normal_bake_ui(&mut self, ctx: &egui::Context, scene: &mut BuildScene, shared: &mut Shared) {
-        if let Some(picked) = crate::tabs::fd::take("model_blender") {
-            self.nbake.found = None;
-            self.nbake.status = match crate::blender::choose(&picked) {
-                Ok(v) => format!("Using {v}"),
-                Err(e) => e,
-            };
-        }
         self.poll_normal_bake(ctx, scene, shared);
         if !self.nbake.open {
             return;
         }
-        let found = self.nbake.found.get_or_insert_with(|| crate::blender::find().and_then(|p| crate::blender::version(&p))).clone();
+        let found = crate::blender::ready_version();
         let pair = self.bake_pair(scene);
         let names = pair.as_ref().map(|(low, high)| (scene.obj(*low).map(|o| o.name.clone()).unwrap_or_default(), high.len()));
         let mut open = true;
         let mut start = false;
         egui::Window::new("Bake normal map").open(&mut open).collapsible(false).resizable(false).default_width(340.0).show(ctx, |ui| {
             ui.set_max_width(340.0);
-            match &found {
-                None => {
-                    ui.add(egui::Label::new(crate::blender::MISSING).wrap());
-                    ui.horizontal(|ui| {
-                        if ui.button("Get Blender").on_hover_text("Opens the official download page in your browser").clicked() {
-                            let _ = crate::open_target::open_target(crate::blender::DOWNLOAD_PAGE);
-                        }
-                        if ui.button("Check again").clicked() {
-                            self.nbake.found = None;
-                        }
-                    });
+            if found.is_none() {
+                ui.add(egui::Label::new(crate::blender::MISSING).wrap());
+                if ui.button("Set up Blender…").clicked() {
+                    crate::blender::ui::ask("Baking a normal map");
                 }
-                Some(version) => {
-                    ui.label(version);
-                }
+                ui.separator();
             }
-            if ui.button("Choose Blender…").on_hover_text("Pick the blender program on this computer").clicked() {
-                crate::tabs::fd::pick("model_blender", || crate::tabs::fd::Dialog::new().set_title("Pick the Blender program"));
-            }
-            ui.separator();
             match &names {
                 Some((low, high)) => {
                     ui.add(egui::Label::new(format!("Detail from {high} selected model(s) onto \"{low}\"")).wrap());

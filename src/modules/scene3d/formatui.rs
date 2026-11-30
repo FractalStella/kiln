@@ -1,10 +1,9 @@
 use super::*;
 
-pub(super) const OTHER_FORMATS: [(&str, &str, &str); 6] = [
+pub(super) const OTHER_FORMATS: [(&str, &str, &str); 5] = [
     ("obj", "OBJ with materials…", "Points, faces and UVs, with a material file and the pictures"),
     ("stl", "STL for 3D printing…", "Triangles only, Z up"),
     ("ply", "PLY with vertex colours…", "Points, faces and painted colours, Z up"),
-    ("dae", "Collada (.dae)…", "Written through the free program Blender"),
     ("usdc", "USD (.usdc)…", "Written through the free program Blender"),
     ("abc", "Alembic (.abc)…", "Written through the free program Blender"),
 ];
@@ -42,6 +41,9 @@ impl BuildTab {
     pub(super) fn ask_format_export(&mut self, kind: &'static str) {
         if self.formats.job.is_some() {
             self.toast("Still writing the last export");
+            return;
+        }
+        if !matches!(kind, "obj" | "stl" | "ply") && !crate::blender::ui::require("Exporting this format") {
             return;
         }
         self.formats.want = Some(kind);

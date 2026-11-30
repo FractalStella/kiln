@@ -206,6 +206,40 @@ impl Storage {
         }
     }
 
+    fn blender_card(&mut self, ui: &mut egui::Ui) {
+        use crate::blender::{self, get};
+        let ours = get::installed().is_some();
+        theme::card().show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.label(RichText::new("Blender").strong().color(theme::BONE));
+            let about = "An optional free program, not part of Kiln. USD and Alembic files, .blend figures and normal map baking need it.";
+            ui.add(egui::Label::new(RichText::new(about).color(theme::BONE2)).wrap());
+            match blender::ready_version() {
+                Some(version) if ours => ui.label(format!("{version}, downloaded by Kiln")),
+                Some(version) => ui.label(format!("{version}, your own copy")),
+                None => ui.label(RichText::new("Not set up").color(theme::BONE3)),
+            };
+            ui.horizontal(|ui| {
+                if ui.button("Set up Blender…").clicked() {
+                    blender::ui::ask("Using Blender features");
+                }
+                if ours {
+                    let armed = ui.data(|d| d.get_temp::<bool>(ui.id().with("remove_blender"))).unwrap_or(false);
+                    let label = if armed { "Click again to remove" } else { "Remove downloaded Blender…" };
+                    if ui.button(RichText::new(label).color(theme::DANGER)).clicked() {
+                        ui.data_mut(|d| d.insert_temp(ui.id().with("remove_blender"), !armed));
+                        if armed {
+                            match get::remove() {
+                                Ok(()) => notify(Level::Success, "The downloaded Blender was removed"),
+                                Err(e) => notify(Level::Warn, e),
+                            }
+                        }
+                    }
+                }
+            });
+        });
+    }
+
     fn csharp_card(&mut self, ui: &mut egui::Ui) {
         use crate::csharp::install::{self, Job};
         let Some(data) = crate::shell::data_dir(cfg!(test)) else { return };
@@ -302,6 +336,7 @@ impl Storage {
             ui.add_space(8.0);
             self.examples_card(ui);
             self.csharp_card(ui);
+            self.blender_card(ui);
             for shelf in &self.shelves {
                 theme::card().show(ui, |ui| {
                     ui.set_width(ui.available_width().min(760.0));

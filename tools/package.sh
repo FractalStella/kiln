@@ -13,13 +13,14 @@ if [ "$ED" != kiln ]; then
   install -m755 "$GODOT" "$OUT/engine/kiln-godot"; G="$(dirname "$(dirname "$GODOT")")"
   for f in LICENSE.txt COPYRIGHT.txt AUTHORS.md DONORS.md; do [ -f "$G/$f" ] && install -m644 "$G/$f" "$OUT/engine/godot-$f"; done
 else rmdir "$OUT/engine"; fi
+mkdir -p "$OUT/blender"; cp tools/blender/* "$OUT/blender/"
 install -m644 EULA.md "$OUT/EULA.md"; install -m644 assets/kiln.svg "$OUT/kiln.svg"
 cat > "$OUT/install.sh" <<'INST'
 #!/usr/bin/env bash
 set -e
 D="$(cd "$(dirname "$0")" && pwd)"; S="$HOME/.local/share/kiln-native"
 mkdir -p "$S" "$HOME/.local/bin" "$HOME/.local/share/applications" "$HOME/.local/share/icons/hicolor/scalable/apps"
-install -m755 "$D/kiln" "$S/kiln"; [ -d "$D/engine" ] && { mkdir -p "$S/engine"; cp -r "$D/engine/." "$S/engine/"; }
+install -m755 "$D/kiln" "$S/kiln"; mkdir -p "$S/blender"; cp "$D"/blender/* "$S/blender/"; [ -d "$D/engine" ] && { mkdir -p "$S/engine"; cp -r "$D/engine/." "$S/engine/"; }
 cp "$D/kiln.svg" "$HOME/.local/share/icons/hicolor/scalable/apps/kiln.svg"; cp "$D/EULA.md" "$S/"
 printf '#!/usr/bin/env bash\nexec "%s/kiln" "$@"\n' "$S" > "$HOME/.local/bin/kiln-native"; chmod +x "$HOME/.local/bin/kiln-native"
 printf '[Desktop Entry]\nType=Application\nName=KILN\nComment=Game engine and asset workshop\nExec=%s/.local/bin/kiln-native %%f\nIcon=kiln\nCategories=Graphics;Development;\n' "$HOME" > "$HOME/.local/share/applications/kiln-native.desktop"

@@ -1,5 +1,4 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Worker script that Kiln runs inside Blender as a separate program.
 import os
 import sys
 

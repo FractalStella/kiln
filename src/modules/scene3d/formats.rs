@@ -679,24 +679,21 @@ pub fn ply_in(bytes: &[u8]) -> Result<EMesh, String> {
 
 pub const CONVERTED: [&str; 6] = ["dae", "usd", "usda", "usdc", "usdz", "abc"];
 
-const TO_GLB: &str = "import bpy, sys\nsrc, out = sys.argv[sys.argv.index('--') + 1:][:2]\next = src.lower().rsplit('.', 1)[-1]\nbpy.ops.wm.read_factory_settings(use_empty=True)\nif ext == 'dae': bpy.ops.wm.collada_import(filepath=src)\nelif ext == 'abc': bpy.ops.wm.alembic_import(filepath=src)\nelif ext == 'blend': bpy.ops.wm.open_mainfile(filepath=src)\nelse: bpy.ops.wm.usd_import(filepath=src)\nbpy.ops.export_scene.gltf(filepath=out, export_format='GLB')\n";
-const FROM_GLB: &str = "import bpy, sys\nsrc, out = sys.argv[sys.argv.index('--') + 1:][:2]\next = out.lower().rsplit('.', 1)[-1]\nbpy.ops.wm.read_factory_settings(use_empty=True)\nbpy.ops.import_scene.gltf(filepath=src)\nif ext == 'dae': bpy.ops.wm.collada_export(filepath=out)\nelif ext == 'abc': bpy.ops.wm.alembic_export(filepath=out)\nelse: bpy.ops.wm.usd_export(filepath=out)\n";
-
-fn run_converter(script: &str, from: &std::path::Path, to: &std::path::Path) -> Result<(), String> {
-    let mut command = crate::engine_command::engine_command(crate::blender::program());
-    command.arg("-b").args(["--python-exit-code", "1", "--python-expr", script, "--"]).arg(from).arg(to);
-    let ran = command.output().map_err(|_| "This format is read and written through the free program Blender, which is not installed. Use glTF (.glb) instead, or install it".to_string())?;
+fn run_converter(from: &std::path::Path, to: &std::path::Path) -> Result<(), String> {
+    let program = crate::blender::find().ok_or(crate::blender::MISSING)?;
+    let script = crate::blender::script("kiln_convert.py").ok_or("Kiln's Blender script is missing. Install Kiln again")?;
+    let mut command = crate::engine_command::engine_command(program);
+    command.args(["-b", "--factory-startup", "--python-exit-code", "1", "--python"]).arg(script).arg("--").arg(from).arg(to);
+    let ran = command.output().map_err(|e| format!("Blender did not start: {e}"))?;
     if to.is_file() {
         return Ok(());
     }
-    let said = String::from_utf8_lossy(&ran.stderr);
-    let last = said.lines().rev().find(|l| !l.trim().is_empty()).unwrap_or("no message");
-    Err(format!("The converter could not do it: {last}"))
+    Err(format!("Blender could not convert it: {}", crate::blender::why(&ran)))
 }
 
 pub fn convert_in(source: &std::path::Path) -> Result<Vec<u8>, String> {
     let out = std::env::temp_dir().join(format!("kiln_convert_in_{}_{}.glb", std::process::id(), super::model::next_gen()));
-    let done = run_converter(TO_GLB, source, &out).and_then(|()| std::fs::read(&out).map_err(|e| e.to_string()));
+    let done = run_converter(source, &out).and_then(|()| std::fs::read(&out).map_err(|e| e.to_string()));
     let _ = std::fs::remove_file(&out);
     done
 }
@@ -705,7 +702,7 @@ pub fn convert_out(glb: &[u8], to: &std::path::Path) -> Result<(), String> {
     let from = std::env::temp_dir().join(format!("kiln_convert_out_{}_{}.glb", std::process::id(), super::model::next_gen()));
     std::fs::write(&from, glb).map_err(|e| e.to_string())?;
     let _ = std::fs::remove_file(to);
-    let done = run_converter(FROM_GLB, &from, to);
+    let done = run_converter(&from, to);
     let _ = std::fs::remove_file(&from);
     done
 }

@@ -141,7 +141,9 @@ impl Tab for Pose {
         if crate::theme::rename_key(ui.ctx()) {
             crate::theme::focus_field(ui.ctx(), "pose_name");
         }
-        if let Some(p) = fd::take("pose_fig") {
+        if let Some(p) = fd::take("pose_fig")
+            && (!figure_needs_blender(&p) || crate::blender::ui::require("Opening this figure"))
+        {
             let (tx, rx) = std::sync::mpsc::channel();
             self.pending = Some(rx);
             let ctx2 = ui.ctx().clone();

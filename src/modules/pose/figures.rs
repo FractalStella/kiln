@@ -891,6 +891,14 @@ pub(super) fn skin(p: &Prop, h: &Human) -> (Vec<Vec3>, Vec<Vec3>) {
     (v, n)
 }
 
+pub(super) fn figure_needs_blender(p: &std::path::Path) -> bool {
+    match p.extension().map(|e| e.to_string_lossy().to_lowercase()).as_deref() {
+        Some("blend" | "dae") => true,
+        Some("fbx") => crate::import::convert::engine_bin().is_none(),
+        _ => false,
+    }
+}
+
 pub(super) fn import_figure(p: &std::path::Path) -> Result<(Rig, u64), String> {
     let ext = p.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
     let mut tmp = None;
@@ -901,21 +909,14 @@ pub(super) fn import_figure(p: &std::path::Path) -> Result<(Rig, u64), String> {
         out
     } else if matches!(ext.as_str(), "fbx" | "blend" | "dae") {
         let out = std::env::temp_dir().join(format!("kiln_figure_{}.glb", std::process::id()));
-        let py = "import bpy, sys\na = sys.argv[sys.argv.index('--') + 1:]\nsrc, out = a[0], a[1]\next = src.lower().rsplit('.', 1)[-1]\nif ext == 'fbx': bpy.ops.wm.read_factory_settings(use_empty=True); bpy.ops.import_scene.fbx(filepath=src)\nelif ext == 'dae': bpy.ops.wm.read_factory_settings(use_empty=True); bpy.ops.wm.collada_import(filepath=src)\nfor ob in bpy.data.objects:\n    if ob.type == 'ARMATURE': ob.data.pose_position = 'REST'\nbpy.ops.export_scene.gltf(filepath=out, export_format='GLB', export_apply=True, export_animations=False, export_skins=True)\n";
-        let mut cmd = crate::engine_command::engine_command(crate::blender::program());
-        cmd.arg("-b");
-        if ext == "blend" {
-            cmd.arg(p);
-        }
-        cmd.args(["--python-expr", py, "--"]).arg(p).arg(&out);
-        let st =
-            cmd.output().map_err(|_| "Reading .fbx, .blend and .dae needs Blender installed (or export the model as .glb)".to_string())?;
+        let program = crate::blender::find().ok_or(crate::blender::MISSING)?;
+        let script = crate::blender::script("kiln_figure.py").ok_or("Kiln's Blender script is missing. Install Kiln again")?;
+        let mut cmd = crate::engine_command::engine_command(program);
+        cmd.args(["-b", "--factory-startup", "--disable-autoexec", "--python-exit-code", "1", "--python"]);
+        cmd.arg(script).arg("--").arg(p).arg(&out);
+        let ran = cmd.output().map_err(|e| format!("Blender did not start: {e}"))?;
         if !out.exists() {
-            return Err(format!(
-                "Blender couldn't convert {}: {}",
-                p.display(),
-                String::from_utf8_lossy(&st.stderr).lines().last().unwrap_or("")
-            ));
+            return Err(format!("Blender couldn't convert {}: {}", p.display(), crate::blender::why(&ran)));
         }
         tmp = Some(out.clone());
         out

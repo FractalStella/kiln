@@ -1,9 +1,57 @@
+pub mod get;
+pub mod ui;
+
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, mpsc};
 
 pub const DOWNLOAD_PAGE: &str = "https://www.blender.org/download/";
-pub const MISSING: &str = "Blender is not set up. It is a free, separate program: get it, or point Kiln at your copy";
+pub const MISSING: &str = "Blender is not set up. It is a free, separate program";
+
+type Seen = Option<(std::time::Instant, bool)>;
+static SEEN: std::sync::Mutex<Seen> = std::sync::Mutex::new(None);
+type Named = Option<(PathBuf, Option<String>)>;
+static NAMED: std::sync::Mutex<Named> = std::sync::Mutex::new(None);
+
+pub fn ready() -> bool {
+    let Ok(mut seen) = SEEN.lock() else { return find().is_some() };
+    match *seen {
+        Some((at, found)) if at.elapsed() < std::time::Duration::from_secs(2) => found,
+        _ => {
+            let found = find().is_some();
+            *seen = Some((std::time::Instant::now(), found));
+            found
+        }
+    }
+}
+
+pub fn ready_version() -> Option<String> {
+    if !ready() {
+        return None;
+    }
+    let program = find()?;
+    let mut named = NAMED.lock().ok()?;
+    if named.as_ref().is_none_or(|(p, _)| *p != program) {
+        let said = version(&program);
+        *named = Some((program, said));
+    }
+    named.as_ref().and_then(|(_, v)| v.clone())
+}
+
+pub fn refresh() {
+    if let Ok(mut seen) = SEEN.lock() {
+        *seen = None;
+    }
+    if let Ok(mut named) = NAMED.lock() {
+        *named = None;
+    }
+}
+
+fn forget_choice() {
+    if let Some(file) = saved_file() {
+        let _ = std::fs::remove_file(file);
+    }
+}
 
 fn saved_file() -> Option<PathBuf> {
     crate::shell::data_dir(cfg!(test)).map(|d| d.join("blender_path.txt"))
@@ -30,11 +78,12 @@ pub fn choose(path: &Path) -> Result<String, String> {
         std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     }
     std::fs::write(file, program.to_string_lossy().as_bytes()).map_err(|e| e.to_string())?;
+    refresh();
     Ok(version)
 }
 
 pub fn find() -> Option<PathBuf> {
-    if let Some(p) = saved() {
+    if let Some(p) = saved().or_else(get::installed) {
         return Some(p);
     }
     let name = if cfg!(windows) { "blender.exe" } else { "blender" };
@@ -70,6 +119,15 @@ pub fn script(name: &str) -> Option<PathBuf> {
 pub fn progress_line(line: &str) -> Option<(f32, String)> {
     let (share, text) = line.strip_prefix("KILN_PROGRESS ")?.split_once(' ')?;
     Some((share.parse::<f32>().ok()?.clamp(0.0, 1.0), text.to_string()))
+}
+
+pub fn why(ran: &std::process::Output) -> String {
+    let said = String::from_utf8_lossy(&ran.stdout);
+    if let Some(told) = said.lines().find_map(|l| l.strip_prefix("KILN_ERROR ")) {
+        return told.to_string();
+    }
+    let errors = String::from_utf8_lossy(&ran.stderr);
+    errors.lines().rev().find(|l| !l.trim().is_empty()).unwrap_or("no message").to_string()
 }
 
 pub enum Event {

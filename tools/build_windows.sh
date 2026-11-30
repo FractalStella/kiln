@@ -7,4 +7,5 @@ PATH="$TC/bin:$PATH" CARGO_TARGET_X86_64_PC_WINDOWS_GNULLVM_LINKER=x86_64-w64-mi
 mkdir -p dist
 cp target/x86_64-pc-windows-gnullvm/release/kiln-rs.exe dist/kiln-windows-x86_64.exe
 cp dist/kiln-windows-x86_64.exe dist/kiln-setup-windows-x86_64.exe
+rm -f dist/kiln-blender-scripts.zip; (cd tools && zip -qr ../dist/kiln-blender-scripts.zip blender)
 ls -la dist/kiln-windows-x86_64.exe dist/kiln-setup-windows-x86_64.exe

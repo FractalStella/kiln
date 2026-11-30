@@ -13,7 +13,7 @@ source "$HOME/.cargo/env" 2>/dev/null || true
 SHARE="$HOME/.local/share/kiln-native"
 # Kiln keeps prefs.json, recent files and crash-recovery autosaves in this folder too: only program files are replaced
 mkdir -p "$SHARE" "$HOME/.local/bin" "$HOME/.local/share/applications"
-mkdir -p "$SHARE/blender"; cp "$SRC"/tools/blender/*.py "$SHARE/blender/"
+mkdir -p "$SHARE/blender"; cp "$SRC"/tools/blender/* "$SHARE/blender/"
 if [ "$1" = "--kiln" ]; then
   # Kiln edition: every creative module, no game engine (Engine tab shows "not built")
   (cd "$SRC" && $LOW cargo build -j $JOBS --release --no-default-features --features kiln 2>&1 | grep -E "^(error|warning)|Finished" | tail -3)

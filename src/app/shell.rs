@@ -953,6 +953,7 @@ impl eframe::App for Shell {
             self.session_windows(ctx);
             self.examples_window(ctx);
             crate::tabs::fd::place::window(ctx);
+            crate::blender::ui::window(ctx);
             self.project_windows(ctx);
             self.switching_screen(ctx);
             self.toasts(ctx);
@@ -1083,6 +1084,7 @@ impl eframe::App for Shell {
         self.session_windows(ctx);
         self.examples_window(ctx);
         crate::tabs::fd::place::window(ctx);
+        crate::blender::ui::window(ctx);
         self.project_windows(ctx);
         self.switching_screen(ctx);
         self.toasts(ctx);
