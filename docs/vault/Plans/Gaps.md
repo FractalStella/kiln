@@ -197,7 +197,6 @@ Every item above is assigned to R8–R17 in [[Engine]] ("Roadmap 2"). Items belo
 - [ ] Not tried with a running game: free camera, 2D/3D pick override, network, video memory, audio meters, clicked control pages.
 - [ ] Not tried in the window: asset library download and install (API format checked, install paths unit-tested).
 - [ ] Remote live sync does not push duplicate or sub-resource edits. (Undo for a tile set saved as its own .tres is built and engine-tested 2026-11-30.)
-- [ ] Surface snap uses mesh faces only (not CSG or terrain) and can be slow on very dense meshes.
 - [ ] KLN-1: H3 checked 2026-11-28 by headless screenshot (docs/designs/h3-built.png), click test and overlap check. Still untried in a real window: drag to pin, right-click pin/unpin.
 ## 2026-11-28 Solidness pass (partial: engine saving and Play only, from reading code)
 - [ ] Not tried in the window: close warning with unsaved scene or script (Save, Don't save, Cancel), × on a script tab, Ctrl+S, Play after adding assets.

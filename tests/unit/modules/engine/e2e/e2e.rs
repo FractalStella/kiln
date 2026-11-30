@@ -4979,3 +4979,37 @@ fn e2e_changes_to_a_tile_set_file_can_be_undone() {
     h.state_mut().eng.call("redo", json!([]), Rk::Mut);
     until(&mut h, 30, "redone", |_| read().contains("physics_layer_0"));
 }
+
+#[test]
+#[ignore]
+fn e2e_surface_snap_lands_on_a_csg_shape() {
+    if !need_engine() {
+        return;
+    }
+    let mut h = app();
+    let proj = new_game(&mut h, "3D project", "SurfaceGame");
+    std::fs::write(
+        proj.join("snap.tscn"),
+        "[gd_scene format=3]\n\n[node name=\"Snap\" type=\"Node3D\"]\n\n[node name=\"Ground\" type=\"CSGBox3D\" parent=\".\"]\nsize = Vector3(400, 1, 400)\n\n[node name=\"Mark\" type=\"Marker3D\" parent=\".\"]\ntransform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3, 40, 3)\n",
+    )
+    .unwrap();
+    station(&mut h, STAGE);
+    until(&mut h, 60, "host ready", |h| h.state().eng.host.as_ref().is_some_and(|x| x.is_ready()));
+    wait_frames(&mut h, 2);
+    h.state_mut().eng.call("open", json!(["res://snap.tscn"]), Rk::Open("res://snap.tscn".to_string()));
+    wait_frames(&mut h, 4);
+    let read = || std::fs::read_to_string(proj.join("snap.tscn")).unwrap();
+    let height = |text: &str| -> Option<f32> {
+        let line = text.split("name=\"Mark\"").nth(1)?.lines().find(|l| l.starts_with("transform"))?;
+        let numbers: Vec<f32> = line.split(['(', ')']).nth(1)?.split(',').filter_map(|n| n.trim().parse().ok()).collect();
+        numbers.get(10).copied()
+    };
+    for y in [150.0, 220.0, 300.0, 380.0] {
+        h.state_mut().eng.call("xbegin", json!([["Mark"]]), Rk::Quiet);
+        h.state_mut().eng.call("xdrag", json!(["surface", 200.0, y]), Rk::Quiet);
+        h.state_mut().eng.call("xend", json!([]), Rk::Quiet);
+        wait_frames(&mut h, 1);
+    }
+    h.state_mut().eng.call("save", json!([]), Rk::Saved(false));
+    until(&mut h, 30, "the mark on top of the box", |_| height(&read()).is_some_and(|y| (y - 0.5).abs() < 0.05));
+}

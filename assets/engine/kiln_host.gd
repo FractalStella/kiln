@@ -1804,11 +1804,30 @@ func _api_xend(_a):
 
 var surface_faces := {}
 
+func _surface_meshes(n: Node) -> Array:
+	if n is MeshInstance3D and n.mesh != null:
+		return [[Transform3D.IDENTITY, n.mesh]]
+	if n is CSGShape3D and n.is_root_shape():
+		var made: Array = n.get_meshes()
+		return [[made[0], made[1]]] if made.size() > 1 and made[1] != null else []
+	if n is GridMap:
+		var cells: Array = n.get_meshes()
+		var found := []
+		for i in range(0, cells.size() - 1, 2):
+			found.append([cells[i], cells[i + 1]])
+		return found
+	if n is MultiMeshInstance3D and n.multimesh != null and n.multimesh.mesh != null:
+		var copies := []
+		for i in n.multimesh.instance_count:
+			copies.append([n.multimesh.get_instance_transform(i), n.multimesh.mesh])
+		return copies
+	return []
+
 func _surface_hit(from: Vector3, dir: Vector3, moving: Array) -> Variant:
 	var best: Variant = null
 	var nearest := 1e20
 	for n in _all_nodes():
-		if not (n is MeshInstance3D) or n.mesh == null or not n.is_visible_in_tree():
+		if not (n is Node3D) or not n.is_visible_in_tree():
 			continue
 		var part_of_drag := false
 		for e in moving:
@@ -1816,22 +1835,27 @@ func _surface_hit(from: Vector3, dir: Vector3, moving: Array) -> Variant:
 				part_of_drag = true
 		if part_of_drag:
 			continue
-		var inv: Transform3D = n.global_transform.affine_inverse()
-		var local_from: Vector3 = inv * from
-		var local_dir: Vector3 = inv.basis * dir
-		if n.get_aabb().intersects_ray(local_from, local_dir) == null:
-			continue
-		if not surface_faces.has(n.mesh):
-			surface_faces[n.mesh] = n.mesh.get_faces()
-		var faces: PackedVector3Array = surface_faces[n.mesh]
-		for i in range(0, faces.size() - 2, 3):
-			var hit = Geometry3D.ray_intersects_triangle(local_from, local_dir, faces[i], faces[i + 1], faces[i + 2])
-			if hit != null:
-				var world: Vector3 = n.global_transform * hit
-				var away: float = from.distance_to(world)
-				if away < nearest:
-					nearest = away
-					best = world
+		for part in _surface_meshes(n):
+			var mesh: Mesh = part[1]
+			var place: Transform3D = n.global_transform * part[0]
+			var inv: Transform3D = place.affine_inverse()
+			var local_from: Vector3 = inv * from
+			var local_dir: Vector3 = inv.basis * dir
+			if mesh.get_aabb().intersects_ray(local_from, local_dir) == null:
+				continue
+			if not surface_faces.has(mesh):
+				surface_faces[mesh] = mesh.generate_triangle_mesh()
+			var tree: TriangleMesh = surface_faces[mesh]
+			if tree == null:
+				continue
+			var hit: Dictionary = tree.intersect_ray(local_from, local_dir)
+			if hit.is_empty():
+				continue
+			var world: Vector3 = place * (hit["position"] as Vector3)
+			var away: float = from.distance_to(world)
+			if away < nearest:
+				nearest = away
+				best = world
 	return best
 
 func _api_xdrag(a):
