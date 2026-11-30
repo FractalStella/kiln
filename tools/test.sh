@@ -14,7 +14,7 @@ if [ "${1:-}" = "--one" ]; then
     HOME="$home" TMPDIR="$tmp" XDG_RUNTIME_DIR="$run" KILN_AUDIO=off KILN_GODOT="$ENGINE_BIN" \
     timeout --kill-after=10 "$LIMIT" "$TEST_BIN" "$name" --exact --ignored --nocapture --test-threads=1 > "$log" 2>&1 </dev/null
   code=$?
-  if [ $code -eq 0 ] && grep -q "test result: ok. 1 passed" "$log" && ! grep -qE '^(CRASH|HOSTILE CRASH|HOSTILE PANIC|OVERFLOW|SMALL [a-z])' "$log"; then word=pass
+  if [ $code -eq 0 ] && grep -q "test result: ok. 1 passed" "$log" && ! grep -qE '^(CRASH|HOSTILE CRASH|HOSTILE PANIC|HOSTILE SILENT [^m]|OVERFLOW|SMALL [a-z]|TINY |CLASH )' "$log"; then word=pass
   elif [ $code -eq 124 ] || [ $code -eq 137 ]; then word=TIMEOUT
   else word=FAIL; fi
   printf '%-8s %4ss  %s\n' "$word" "$((SECONDS - start))" "$name" | tee -a "$RESULTS"
@@ -59,6 +59,7 @@ window=(
   modules::studio::tests::takes_clips_deletes_and_the_script_can_be_undone
   modules::patterns::tests::generate_settings_can_be_undone
   app::shell::audit::small_click_targets
+  app::shell::audit::top_bar_and_text_size_hold_on_every_screen
   app::shell::audit::hostile_files
   app::shell::audit::command_search_opens_in_any_window_size
   app::shell::audit::monkey

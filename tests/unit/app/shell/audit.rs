@@ -468,6 +468,10 @@ fn hostile_files() {
     for (n, b) in cases {
         let p = dir.join(&n);
         std::fs::write(&p, &b).unwrap();
+        app.project_path = None;
+        app.reset_scope();
+        app.shared.reset();
+        *crate::sfx::bank() = Default::default();
         let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             if n.ends_with(".kiln") {
                 app.open_project(&p, true);
@@ -780,4 +784,63 @@ fn project_round_trip() {
     }
     println!("ROUNDTRIP DONE");
     let _ = std::fs::remove_dir_all(&dir);
+}
+#[test]
+#[ignore]
+fn top_bar_and_text_size_hold_on_every_screen() {
+    let (ctx, rs, mut app, mut frame) = setup();
+    let mut small = std::collections::BTreeSet::new();
+    let mut clash = std::collections::BTreeSet::new();
+    let mut when = 0.0;
+    for t in 0..app.tabs.len() {
+        let id = app.tabs[t].id();
+        if id == "engine" {
+            continue;
+        }
+        if let Some(m) = suite::MODULES.iter().find(|m| m.tabs.contains(&id)) {
+            app.switch_to(Some(m));
+        }
+        app.cur = t;
+        for stage in 0..2 {
+            if stage == 1 {
+                let g = app.gpu.clone();
+                let mut cx = TabCtx { gpu: &g, rs: &rs, shared: &mut app.shared, dt: 0.016 };
+                let tab = &mut app.tabs[t];
+                let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| tab.test_scenario(&mut cx)));
+            }
+            for width in [900.0, 1100.0, 1366.0, 1920.0] {
+                let mut out = None;
+                for _ in 0..4 {
+                    when += 0.4;
+                    app.cur = t;
+                    let input = egui::RawInput {
+                        screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(width, 800.0))),
+                        time: Some(when),
+                        ..Default::default()
+                    };
+                    out = Some(crate::theme::run_headless(&ctx, input, |ui| app.ui(ui, &mut frame)));
+                }
+                let Some(out) = out else { continue };
+                if !["mind", "present", "scenes", "uidesign"].contains(&id) {
+                    for line in crate::theme::small_text(&out, 9.95) {
+                        small.insert(format!("{id} {width}: {line}"));
+                    }
+                }
+                let top = egui::FullOutput {
+                    shapes: out.shapes.iter().filter(|c| c.shape.visual_bounding_rect().max.y < 78.0).cloned().collect(),
+                    ..Default::default()
+                };
+                for line in crate::theme::text_overlaps(&top) {
+                    clash.insert(format!("{id} {width}: {line}"));
+                }
+            }
+        }
+    }
+    for line in small.iter().take(60) {
+        println!("TINY {line}");
+    }
+    for line in clash.iter().take(60) {
+        println!("CLASH {line}");
+    }
+    assert!(small.is_empty() && clash.is_empty(), "{} small texts, {} top bar overlaps", small.len(), clash.len());
 }

@@ -262,7 +262,6 @@ Every item above is assigned to R8–R17 in [[Engine]] ("Roadmap 2"). Items belo
 
 ## Overnight audit (2026-11-29)
 - [ ] Not tried by hand: every change from the audit. Checked by screenshots, random input and automated checks only.
-- [ ] hostile_files prints many SILENT lines because the test keeps one session; damaged sound-bank entries inside a project may not warn. Check with a fresh session per case.
 - [ ] Not audited by hand-like flows: dragging in Cut, Paint strokes, Model editing, rig setup.
 - [ ] Why the engine sometimes freezes during its own start is unknown. Not reproduced in 800 plain starts (four at once for 600 of them). In the one capture the main thread was running, with only the version line printed.
 - [ ] A slow but healthy first start that prints nothing for 60 s would be restarted. Not seen; raise boot_limit in engine.rs if it happens.
@@ -299,7 +298,6 @@ Every item above is assigned to R8–R17 in [[Engine]] ("Roadmap 2"). Items belo
 ## AimCheck F1 to F21 (2026-11-29)
 - [ ] Nothing tried by hand. Linux full run and Wine run pass. Headless screenshots looked at: arrange mode, Preferences, Rename window.
 - [ ] F4: Windows tests run under Wine only. Never on a real Windows PC; the window was never opened there.
-- [ ] F17: only fixed font sizes under 10 raised. Computed sizes not checked.
 - [ ] F18: only some long hints trimmed.
 - [ ] F7: sign-in button not tried against real GitHub.
 - [ ] F20: Windows DPAPI never run on real Windows. Without a password store (and on macOS) the key stays in the plain file.
@@ -311,7 +309,6 @@ Every item above is assigned to R8–R17 in [[Engine]] ("Roadmap 2"). Items belo
 
 ## AimCheck2 G fixes and "In this project" row (2026-11-29)
 - [ ] Nothing tried by hand. Linux full run (1015) and Wine run (1014) pass. Headless screenshots checked: Home, top bar at 900/1100/1366, Paint, Model, Level, Assets, Particles, Scenes, Scribe, Rig, Sound FX, Notes, Audio editor, Settings.
-- [ ] No automatic top bar overlap test was added.
 - [ ] G14: module Undo buttons not moved; the File menu Undo/Redo sends the keys and was not tried in the real window.
 - [ ] G15: background FBX and video reading not tried with real files. G16, G17 not tried on real Windows or with a locked keyring.
 - [ ] G19: Rig toolbar still has its own style.

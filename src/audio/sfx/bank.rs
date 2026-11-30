@@ -236,6 +236,10 @@ impl Bank {
                 crate::project::note_damage(format!("sounds/{key}.{ext}"));
                 continue;
             };
+            if key.len() > 16 && key.bytes().all(|c| c.is_ascii_hexdigit()) && key_of(b) != key {
+                crate::project::note_damage(format!("sounds/{key}.{ext}"));
+                continue;
+            }
             self.src.entry(key.clone()).or_insert_with(|| Arc::new(b.clone()));
             let st = |k: &str| s[k].as_str().unwrap_or("").to_string();
             self.sounds.push(Sound {
