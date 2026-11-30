@@ -1261,7 +1261,8 @@ impl Tiles {
                 ui.horizontal(|ui| {
                     let on = self.map.layers[i].visible;
                     if ui
-                        .add(
+                        .add_sized(
+                            [22.0, 26.0],
                             egui::Button::new(egui::RichText::new(if on { "●" } else { "○" }).color(if on {
                                 theme::EMBER_HI
                             } else {

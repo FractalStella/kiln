@@ -186,14 +186,17 @@ pub fn primary_button(ui: &mut egui::Ui, glyph_id: &str, text: &str, tip: &str) 
 }
 
 pub fn quiet_button(ui: &mut egui::Ui, text: &str, tip: &str) -> egui::Response {
-    let r = ui.add(egui::Button::new(egui::RichText::new(text).color(BONE)).frame_when_inactive(false).min_size(vec2(0.0, 28.0)));
+    let r = ui.add_sized(
+        [0.0, 28.0],
+        egui::Button::new(egui::RichText::new(text).color(BONE)).frame_when_inactive(false).min_size(vec2(0.0, 28.0)),
+    );
     if tip.is_empty() { r } else { r.on_hover_text(tip) }
 }
 
 pub fn small(ui: &mut egui::Ui, text: impl Into<egui::WidgetText>) -> egui::Response {
     let padding = ui.spacing().button_padding;
     ui.spacing_mut().button_padding = vec2(6.0, 2.0);
-    let response = ui.add(egui::Button::new(text).min_size(vec2(20.0, 20.0)));
+    let response = ui.add_sized([20.0, 20.0], egui::Button::new(text).min_size(vec2(20.0, 20.0)));
     ui.spacing_mut().button_padding = padding;
     response
 }
@@ -212,6 +215,28 @@ pub fn segmented_rows(widths: &[f32], room: f32) -> Vec<(usize, f32, usize)> {
     out
 }
 
+fn even_rows(widths: &mut [f32], wrapped: &[(usize, f32, usize)], room: f32) -> Vec<(usize, f32, usize)> {
+    let rows = wrapped.last().map_or(1, |p| p.2 + 1);
+    let per = widths.len().div_ceil(rows);
+    let balanced = widths.chunks(per).all(|row| row.iter().sum::<f32>() <= room + 0.5);
+    let row_of: Vec<usize> = if balanced { (0..widths.len()).map(|i| i / per).collect() } else { wrapped.iter().map(|p| p.2).collect() };
+    let mut out = vec![];
+    let mut x = 0.0;
+    for index in 0..widths.len() {
+        let row = row_of[index];
+        if index == 0 || row_of[index - 1] != row {
+            x = 0.0;
+            let mine: Vec<usize> = (index..widths.len()).take_while(|i| row_of[*i] == row).collect();
+            let extra = (room - mine.iter().map(|i| widths[*i]).sum::<f32>()).max(0.0) / mine.len() as f32;
+            for i in mine {
+                widths[i] += extra;
+            }
+        }
+        out.push((index, x, row));
+        x += widths[index];
+    }
+    out
+}
 pub fn segmented<T: PartialEq + Copy>(ui: &mut egui::Ui, value: &mut T, items: &[(T, &str, &str)]) -> bool {
     let font = FontId::new(12.5, semibold());
     let natural: Vec<f32> =
@@ -227,8 +252,11 @@ pub fn segmented<T: PartialEq + Copy>(ui: &mut egui::Ui, value: &mut T, items: &
             },
         )
         .collect();
-    let ws: Vec<f32> = shown.iter().map(|t| ui.painter().layout_no_wrap(t.clone(), font.clone(), BONE).size().x + 22.0).collect();
-    let places = segmented_rows(&ws, if avail > 60.0 { room } else { f32::INFINITY });
+    let mut ws: Vec<f32> = shown.iter().map(|t| ui.painter().layout_no_wrap(t.clone(), font.clone(), BONE).size().x + 22.0).collect();
+    let mut places = segmented_rows(&ws, if avail > 60.0 { room } else { f32::INFINITY });
+    if places.last().is_some_and(|p| p.2 > 0) {
+        places = even_rows(&mut ws, &places, room);
+    }
     let rows = places.last().map_or(1, |p| p.2 + 1);
     let wide = places.iter().map(|(i, x, _)| x + ws[*i]).fold(0.0f32, f32::max);
     let (rect, _) = ui.allocate_exact_size(vec2(wide + 4.0, rows as f32 * 24.0 + 4.0), egui::Sense::hover());

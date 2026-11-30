@@ -631,7 +631,8 @@ impl Engine {
                     ui.label(RichText::new("The game shows here while it runs.").size(14.0).color(theme::BONE3));
                     ui.add_space(10.0);
                     if ui
-                        .add(
+                        .add_sized(
+                            [170.0, 34.0],
                             egui::Button::new(RichText::new("Play the game").size(14.0).color(Color32::WHITE))
                                 .fill(theme::EMBER)
                                 .min_size(vec2(170.0, 34.0)),

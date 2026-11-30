@@ -277,7 +277,8 @@ impl Rig2d {
                     } else {
                         ui.horizontal(|ui| {
                             if ui
-                                .add(
+                                .add_sized(
+                                    [130.0, 30.0],
                                     egui::Button::new(RichText::new("Open file…").strong().color(Color32::WHITE))
                                         .fill(theme::EMBER_DIM)
                                         .stroke(Stroke::new(1.0, theme::EMBER))

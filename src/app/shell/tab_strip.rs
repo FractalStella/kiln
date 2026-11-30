@@ -32,7 +32,8 @@ impl Shell {
                             self.help = !self.help;
                         }
                         if ui
-                            .add(
+                            .add_sized(
+                                [0.0, 28.0],
                                 egui::Button::new(egui::RichText::new("Search   Ctrl K").color(theme::BONE2))
                                     .fill(theme::INK1)
                                     .corner_radius(8.0)
@@ -91,7 +92,8 @@ impl Shell {
                                     false,
                                 );
                                 let r = ui
-                                    .add(
+                                    .add_sized(
+                                        [0.0, 28.0],
                                         egui::Button::new(egui::RichText::new(shown).color(if dirty { theme::BONE } else { theme::BONE2 }))
                                             .frame(false)
                                             .min_size(vec2(0.0, 28.0)),
@@ -508,7 +510,10 @@ impl Shell {
                                 let mark = if self.docs.get(m.id).is_some_and(|d| d.unsaved) { "  •" } else { "" };
                                 ui.horizontal(|ui| {
                                     if ui
-                                        .add(egui::Button::new(format!("{}{mark}", m.title)).min_size(vec2(150.0, 24.0)))
+                                        .add_sized(
+                                            [150.0, 24.0],
+                                            egui::Button::new(format!("{}{mark}", m.title)).min_size(vec2(150.0, 24.0)),
+                                        )
                                         .on_hover_text(m.blurb)
                                         .clicked()
                                         && !busy

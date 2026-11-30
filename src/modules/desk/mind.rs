@@ -347,7 +347,10 @@ impl Mind {
                 ui.spacing_mut().item_spacing.y = 2.0;
                 fn b(ui: &mut egui::Ui, cur: &mut Tool, t: Tool, g: &str, tip: &str) {
                     if ui
-                        .add(egui::Button::new(egui::RichText::new(g).size(17.0)).selected(*cur == t).min_size(vec2(38.0, 34.0)))
+                        .add_sized(
+                            [38.0, 34.0],
+                            egui::Button::new(egui::RichText::new(g).size(17.0)).selected(*cur == t).min_size(vec2(38.0, 34.0)),
+                        )
                         .on_hover_text(tip)
                         .clicked()
                     {
@@ -361,7 +364,10 @@ impl Mind {
                 let shape_on = matches!(tool, Tool::Shape(_));
                 let f = if let Tool::Shape(f) = tool { f } else { Form::Rect };
                 let r = ui
-                    .add(egui::Button::new(egui::RichText::new("◆").size(17.0)).selected(shape_on).min_size(vec2(38.0, 34.0)))
+                    .add_sized(
+                        [38.0, 34.0],
+                        egui::Button::new(egui::RichText::new("◆").size(17.0)).selected(shape_on).min_size(vec2(38.0, 34.0)),
+                    )
                     .on_hover_text("Shapes (S)");
                 if r.clicked() {
                     tool = Tool::Shape(f);
@@ -394,14 +400,15 @@ impl Mind {
                 b(ui, &mut tool, Tool::Frame, "⬚", "Frame (F): a named area that carries what is in it");
                 b(ui, &mut tool, Tool::Stamp, STAMPS[self.stamp], "Stamp: click to place; right-click to choose");
                 let r = ui
-                    .add(egui::Button::new(egui::RichText::new("▣").size(17.0)).min_size(vec2(38.0, 34.0)))
+                    .add_sized([38.0, 34.0], egui::Button::new(egui::RichText::new("▣").size(17.0)).min_size(vec2(38.0, 34.0)))
                     .on_hover_text("Picture (or drop / paste one)");
                 if r.clicked() {
                     self.todo.push("picture");
                 }
                 ui.separator();
-                let r =
-                    ui.add(egui::Button::new(egui::RichText::new("⊞").size(17.0)).min_size(vec2(38.0, 34.0))).on_hover_text("Templates");
+                let r = ui
+                    .add_sized([38.0, 34.0], egui::Button::new(egui::RichText::new("⊞").size(17.0)).min_size(vec2(38.0, 34.0)))
+                    .on_hover_text("Templates");
                 egui::Popup::menu(&r).align(egui::RectAlign::RIGHT_START).show(|ui| {
                     ui.set_min_width(220.0);
                     for (id, n, tip) in templates::ALL {
@@ -414,12 +421,17 @@ impl Mind {
                 if matches!(tool, Tool::Sticky | Tool::Pen | Tool::Marker | Tool::Stamp) {
                     ui.separator();
                     let col = if tool == Tool::Sticky { self.sticky_col } else { self.pen_col };
-                    let r = ui.add(egui::Button::new("").fill(draw::c32(col)).min_size(vec2(38.0, 22.0))).on_hover_text("Colour");
+                    let r = ui
+                        .add_sized([38.0, 22.0], egui::Button::new("").fill(draw::c32(col)).min_size(vec2(38.0, 22.0)))
+                        .on_hover_text("Colour");
                     egui::Popup::menu(&r).align(egui::RectAlign::RIGHT_START).show(|ui| {
                         ui.horizontal_wrapped(|ui| {
                             ui.set_max_width(180.0);
                             for (n, c) in PALETTE.iter().skip(1) {
-                                if ui.add(egui::Button::new("").fill(draw::c32(*c)).min_size(vec2(24.0, 24.0))).on_hover_text(*n).clicked()
+                                if ui
+                                    .add_sized([24.0, 24.0], egui::Button::new("").fill(draw::c32(*c)).min_size(vec2(24.0, 24.0)))
+                                    .on_hover_text(*n)
+                                    .clicked()
                                 {
                                     if tool == Tool::Sticky {
                                         self.sticky_col = *c;
@@ -547,7 +559,8 @@ impl Mind {
                                 ui.set_max_width(190.0);
                                 for (n, c) in PALETTE.iter().skip(if none { 0 } else { 1 }) {
                                     if ui
-                                        .add(
+                                        .add_sized(
+                                            [24.0, 24.0],
                                             egui::Button::new(if *c == NONE { "∅" } else { "" })
                                                 .fill(draw::c32(*c))
                                                 .min_size(vec2(24.0, 24.0)),
@@ -585,8 +598,9 @@ impl Mind {
                                     }
                                 }
                             });
-                            let r =
-                                ui.add(egui::Button::new("").fill(draw::c32(c.color)).min_size(vec2(22.0, 22.0))).on_hover_text("Colour");
+                            let r = ui
+                                .add_sized([22.0, 22.0], egui::Button::new("").fill(draw::c32(c.color)).min_size(vec2(22.0, 22.0)))
+                                .on_hover_text("Colour");
                             egui::Popup::menu(&r).show(|ui| {
                                 if let Some(col) = swatches(ui, false) {
                                     c.color = col;
@@ -611,7 +625,8 @@ impl Mind {
                         };
                         if first.kind != Kind::Image {
                             let r = ui
-                                .add(
+                                .add_sized(
+                                    [22.0, 22.0],
                                     egui::Button::new("")
                                         .fill(draw::c32(if first.kind == Kind::Pen { first.stroke } else { first.fill }))
                                         .min_size(vec2(22.0, 22.0)),

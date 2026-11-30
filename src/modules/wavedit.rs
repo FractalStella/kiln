@@ -877,7 +877,11 @@ impl Tab for WaveEdit {
             let name = &mut self.name;
             ui.horizontal_wrapped(|ui| {
                 let mut button = |ui: &mut egui::Ui, what: &'static str, label: &str, tip: &str, on: bool| {
-                    if ui.add(egui::Button::new(label).selected(on).min_size(vec2(54.0, 30.0))).on_hover_text(tip).clicked() {
+                    if ui
+                        .add_sized([54.0, 30.0], egui::Button::new(label).selected(on).min_size(vec2(54.0, 30.0)))
+                        .on_hover_text(tip)
+                        .clicked()
+                    {
                         act.push(what);
                     }
                 };

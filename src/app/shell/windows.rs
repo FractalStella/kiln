@@ -237,7 +237,8 @@ impl Shell {
             .order(egui::Order::Foreground)
             .interactable(true)
             .show(ctx, |ui| {
-                ui.set_max_width(420.0);
+                let width = (ui.ctx().content_rect().width() - 32.0).clamp(220.0, 340.0);
+                ui.set_width(width);
                 for (i, t) in self.toasts.iter().enumerate() {
                     let (accent, label) = match t.level {
                         Level::Error => (theme::DANGER, "Error"),
@@ -252,7 +253,8 @@ impl Shell {
                         .shadow(egui::epaint::Shadow { offset: [0, 4], blur: 14, spread: 0, color: egui::Color32::from_black_alpha(90) })
                         .inner_margin(egui::Margin { left: 14, right: 12, top: 9, bottom: 9 })
                         .show(ui, |ui| {
-                            ui.horizontal(|ui| {
+                            ui.set_width(width - 28.0);
+                            ui.horizontal_top(|ui| {
                                 if !label.is_empty() {
                                     ui.label(egui::RichText::new(label).strong().color(accent));
                                 }

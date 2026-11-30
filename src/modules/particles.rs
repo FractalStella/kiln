@@ -960,7 +960,8 @@ impl Tab for Particles {
                         ui.horizontal(|ui| {
                             let on = self.fx.emitters[i].on;
                             if ui
-                                .add(
+                                .add_sized(
+                                    [22.0, 26.0],
                                     egui::Button::new(egui::RichText::new(if on { "●" } else { "○" }).color(if on {
                                         theme::EMBER_HI
                                     } else {
@@ -1279,14 +1280,17 @@ impl Tab for Particles {
                 "fx_transport",
                 |ui| {
                     if ui
-                        .add(egui::Button::new(if self.playing { "Pause" } else { "Play" }).min_size(egui::vec2(64.0, 26.0)))
+                        .add_sized(
+                            [64.0, 26.0],
+                            egui::Button::new(if self.playing { "Pause" } else { "Play" }).min_size(egui::vec2(64.0, 26.0)),
+                        )
                         .on_hover_text("Space")
                         .clicked()
                     {
                         self.playing = !self.playing;
                     }
                     if ui
-                        .add(egui::Button::new("Restart").min_size(egui::vec2(0.0, 26.0)))
+                        .add_sized([0.0, 26.0], egui::Button::new("Restart").min_size(egui::vec2(0.0, 26.0)))
                         .on_hover_text("Start the loop again (bursts fire)")
                         .clicked()
                     {

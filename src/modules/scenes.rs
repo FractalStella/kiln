@@ -847,14 +847,14 @@ impl Scenes {
                     });
                 }
                 if ui
-                    .add(egui::Button::new("+ Step").min_size(vec2(70.0, 78.0)))
+                    .add_sized([70.0, 78.0], egui::Button::new("+ Step").min_size(vec2(70.0, 78.0)))
                     .on_hover_text("Add a step after the selected one")
                     .clicked()
                 {
                     act = Some((5, cur));
                 }
                 if ui
-                    .add(egui::Button::new("From Story…").min_size(vec2(92.0, 78.0)))
+                    .add_sized([92.0, 78.0], egui::Button::new("From Story…").min_size(vec2(92.0, 78.0)))
                     .on_hover_text(
                         "Write the dialogue in Story, then bring its lines in here: one step for each line (a .kstory or .ink file)",
                     )

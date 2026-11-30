@@ -1289,19 +1289,26 @@ fn crash_card(ui: &mut egui::Ui, title: &str, msg: &str) -> u8 {
         ui.horizontal(|ui| {
             ui.add_space((ui.available_width() - 420.0).max(0.0) / 2.0);
             if ui
-                .add(egui::Button::new(egui::RichText::new("Try again").strong()).fill(theme::ACTION_FILL).min_size(vec2(110.0, 30.0)))
+                .add_sized(
+                    [110.0, 30.0],
+                    egui::Button::new(egui::RichText::new("Try again").strong()).fill(theme::ACTION_FILL).min_size(vec2(110.0, 30.0)),
+                )
                 .clicked()
             {
                 out = 1;
             }
             if ui
-                .add(egui::Button::new("Reset this workspace").min_size(vec2(160.0, 30.0)))
+                .add_sized([160.0, 30.0], egui::Button::new("Reset this workspace").min_size(vec2(160.0, 30.0)))
                 .on_hover_text("Start this workspace fresh (its unsaved changes are lost; the recovery file keeps them)")
                 .clicked()
             {
                 out = 2;
             }
-            if ui.add(egui::Button::new("Copy details").min_size(vec2(110.0, 30.0))).on_hover_text("For a bug report").clicked() {
+            if ui
+                .add_sized([110.0, 30.0], egui::Button::new("Copy details").min_size(vec2(110.0, 30.0)))
+                .on_hover_text("For a bug report")
+                .clicked()
+            {
                 ui.ctx().copy_text(msg.to_string());
                 notify(Level::Info, "Crash details copied");
             }
@@ -1326,12 +1333,19 @@ fn popped_card(ui: &mut egui::Ui, title: &str) -> u8 {
         ui.horizontal(|ui| {
             ui.add_space((ui.available_width() - 250.0).max(0.0) / 2.0);
             if ui
-                .add(egui::Button::new(egui::RichText::new("Focus window").strong()).fill(theme::ACTION_FILL).min_size(vec2(120.0, 30.0)))
+                .add_sized(
+                    [120.0, 30.0],
+                    egui::Button::new(egui::RichText::new("Focus window").strong()).fill(theme::ACTION_FILL).min_size(vec2(120.0, 30.0)),
+                )
                 .clicked()
             {
                 out = 1;
             }
-            if ui.add(egui::Button::new("Dock back").min_size(vec2(120.0, 30.0))).on_hover_text("Show it in this window again").clicked() {
+            if ui
+                .add_sized([120.0, 30.0], egui::Button::new("Dock back").min_size(vec2(120.0, 30.0)))
+                .on_hover_text("Show it in this window again")
+                .clicked()
+            {
                 out = 2;
             }
         });

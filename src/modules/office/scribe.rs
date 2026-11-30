@@ -158,7 +158,9 @@ impl Scribe {
         let st = ed.cur_style();
         let pa = ed.cur_para();
         let ib = |ui: &mut egui::Ui, t: RichText, on: bool, tip: &str| {
-            ui.add(egui::Button::new(t).selected(on).frame_when_inactive(on).min_size(vec2(28.0, 26.0))).on_hover_text(tip).clicked()
+            ui.add_sized([28.0, 26.0], egui::Button::new(t).selected(on).frame_when_inactive(on).min_size(vec2(28.0, 26.0)))
+                .on_hover_text(tip)
+                .clicked()
         };
         let sep = |ui: &mut egui::Ui| {
             ui.add_space(4.0);
@@ -249,7 +251,8 @@ impl Scribe {
         }
         let col = st.color.map_or(theme::BONE, rich::layout::rgb);
         let r = ui
-            .add(
+            .add_sized(
+                [28.0, 26.0],
                 egui::Button::new(RichText::new("A").font(f(14.0)).color(col).underline())
                     .min_size(vec2(28.0, 26.0))
                     .frame_when_inactive(false),
@@ -263,7 +266,7 @@ impl Scribe {
                     ui.close();
                 }
                 for c in COLOURS {
-                    if ui.add(egui::Button::new("").fill(rich::layout::rgb(c)).min_size(vec2(22.0, 22.0))).clicked() {
+                    if ui.add_sized([22.0, 22.0], egui::Button::new("").fill(rich::layout::rgb(c)).min_size(vec2(22.0, 22.0))).clicked() {
                         ed.style(move |s| s.color = Some(c));
                         ui.close();
                     }
@@ -271,7 +274,8 @@ impl Scribe {
             });
         });
         let r = ui
-            .add(
+            .add_sized(
+                [28.0, 26.0],
                 egui::Button::new(
                     RichText::new("▮").size(15.0).color(st.highlight.map_or(Color32::from_rgb(255, 230, 90), rich::layout::rgb)),
                 )
@@ -287,7 +291,7 @@ impl Scribe {
                     ui.close();
                 }
                 for c in MARKS {
-                    if ui.add(egui::Button::new("").fill(rich::layout::rgb(c)).min_size(vec2(22.0, 22.0))).clicked() {
+                    if ui.add_sized([22.0, 22.0], egui::Button::new("").fill(rich::layout::rgb(c)).min_size(vec2(22.0, 22.0))).clicked() {
                         ed.style(move |s| s.highlight = Some(c));
                         ui.close();
                     }
@@ -309,7 +313,7 @@ impl Scribe {
             }
         }
         let r = ui
-            .add(egui::Button::new(RichText::new("↕").size(14.0)).min_size(vec2(28.0, 26.0)).frame_when_inactive(false))
+            .add_sized([28.0, 26.0], egui::Button::new(RichText::new("↕").size(14.0)).min_size(vec2(28.0, 26.0)).frame_when_inactive(false))
             .on_hover_text("Line and paragraph spacing");
         egui::Popup::menu(&r).show(|ui| {
             for (v, l) in [(1.0, "Single"), (1.15, "1.15"), (1.5, "1.5"), (2.0, "Double")] {

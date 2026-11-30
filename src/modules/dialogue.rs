@@ -843,14 +843,14 @@ impl DialogueTab {
                     }
                 });
                 if ui
-                    .add(egui::Button::new("Ink text").selected(ink_open).min_size(vec2(0.0, 28.0)))
+                    .add_sized([0.0, 28.0], egui::Button::new("Ink text").selected(ink_open).min_size(vec2(0.0, 28.0)))
                     .on_hover_text("Write the whole story as ink, and bring it back into the graph")
                     .clicked()
                 {
                     act = Some("inktext");
                 }
                 if ui
-                    .add(egui::Button::new("Characters").selected(self.side == 1).min_size(vec2(0.0, 28.0)))
+                    .add_sized([0.0, 28.0], egui::Button::new("Characters").selected(self.side == 1).min_size(vec2(0.0, 28.0)))
                     .on_hover_text("Names, colours and portraits")
                     .clicked()
                 {

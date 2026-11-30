@@ -41,7 +41,7 @@ pub fn cell_label(ui: &mut egui::Ui, text: impl Into<egui::RichText>) -> egui::R
 }
 
 pub fn sbtn(ui: &mut egui::Ui, text: impl Into<egui::WidgetText>) -> egui::Response {
-    ui.add(egui::Button::new(text).min_size(vec2(0.0, 24.0)))
+    ui.add_sized([0.0, 24.0], egui::Button::new(text).min_size(vec2(0.0, 24.0)))
 }
 
 pub fn sbtn_on(ui: &mut egui::Ui, on: bool, text: impl Into<egui::WidgetText>) -> egui::Response {
