@@ -60,6 +60,7 @@ window=(
   modules::studio::tests::takes_clips_deletes_and_the_script_can_be_undone
   modules::patterns::tests::generate_settings_can_be_undone
   app::shell::audit::small_click_targets
+  app::shell::audit::text_inside_open_menus_and_popups_never_overlaps
   app::shell::audit::lists_that_shrink_to_nothing_never_crash
   app::shell::audit::dragging_around_in_cut_paint_model_and_rig_never_crashes
   modules::projects::buttons::every_projects_button_can_be_clicked_without_a_crash

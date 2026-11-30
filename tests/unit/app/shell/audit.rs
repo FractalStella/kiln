@@ -1109,3 +1109,129 @@ fn dragging_around_in_cut_paint_model_and_rig_never_crashes() {
     assert!(crashes.is_empty(), "{}", crashes.join("\n"));
     assert!(paint_changed, "the simulated drags never painted anything");
 }
+fn shape_texts(shape: &egui::epaint::Shape, out: &mut Vec<(String, egui::Rect)>) {
+    match shape {
+        egui::epaint::Shape::Vec(v) => v.iter().for_each(|s| shape_texts(s, out)),
+        egui::epaint::Shape::Text(t) => out.push((t.galley.text().to_string(), t.visual_bounding_rect())),
+        _ => {}
+    }
+}
+#[test]
+#[ignore]
+fn text_inside_open_menus_and_popups_never_overlaps() {
+    let (ctx, rs, mut app, mut frame) = setup();
+    ctx.enable_accesskit();
+    let size = egui::vec2(1280.0, 760.0);
+    let mut when = 0.0;
+    let mut bad = std::collections::BTreeSet::new();
+    let mut opened = 0usize;
+    for t in 0..app.tabs.len() {
+        let id = app.tabs[t].id();
+        if id == "engine" {
+            continue;
+        }
+        if let Some(m) = suite::MODULES.iter().find(|m| m.tabs.contains(&id)) {
+            app.switch_to(Some(m));
+        }
+        {
+            let gpu = app.gpu.clone();
+            let mut cx = TabCtx { gpu: &gpu, rs: &rs, shared: &mut app.shared, dt: 0.016 };
+            let tab = &mut app.tabs[t];
+            let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| tab.test_scenario(&mut cx)));
+        }
+        let mut step = |app: &mut Shell, events: Vec<egui::Event>| {
+            when += 0.25;
+            app.cur = t;
+            app.unsaved = None;
+            app.toasts.clear();
+            let _ = crate::tabs::take_notes();
+            let input = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
+                time: Some(when),
+                events,
+                ..Default::default()
+            };
+            let mut out = ctx.run_ui(input, |ui| app.ui(ui, &mut frame));
+            out.textures_delta.clear();
+            out
+        };
+        let escape =
+            || egui::Event::Key { key: egui::Key::Escape, physical_key: None, pressed: true, repeat: false, modifiers: Default::default() };
+        let menus = |ctx: &egui::Context| -> Vec<(egui::LayerId, egui::Rect)> {
+            ctx.memory(|m| {
+                m.areas()
+                    .visible_layer_ids()
+                    .into_iter()
+                    .filter(|l| l.order == egui::Order::Foreground)
+                    .filter_map(|l| m.area_rect(l.id).map(|r| (l, r)))
+                    .collect()
+            })
+        };
+        let mut tried = std::collections::BTreeSet::new();
+        for _ in 0..24 {
+            app.dlg = None;
+            step(&mut app, vec![escape()]);
+            step(&mut app, vec![]);
+            let base = step(&mut app, vec![]);
+            let before: Vec<egui::LayerId> = menus(&ctx).into_iter().map(|m| m.0).collect();
+            let Some(update) = base.platform_output.accesskit_update else { break };
+            let next = update.nodes.iter().find_map(|(_, node)| {
+                let label = node.label()?.to_string();
+                let b = node.bounds()?;
+                let at = egui::pos2(((b.x0 + b.x1) / 2.0) as f32, ((b.y0 + b.y1) / 2.0) as f32);
+                let opens = matches!(node.role(), egui::accesskit::Role::Button | egui::accesskit::Role::ComboBox);
+                (opens && !label.is_empty() && at.y > 44.0 && at.y < 190.0 && !label.starts_with("Close") && !tried.contains(&label))
+                    .then_some((label, at))
+            });
+            let Some((label, at)) = next else { break };
+            tried.insert(label.clone());
+            let press = |pressed| egui::Event::PointerButton {
+                pos: at,
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers: Default::default(),
+            };
+            let run = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                step(&mut app, vec![egui::Event::PointerMoved(at), press(true)]);
+                step(&mut app, vec![press(false)]);
+                step(&mut app, vec![]);
+                step(&mut app, vec![egui::Event::PointerMoved(egui::pos2(1270.0, 750.0))]);
+                step(&mut app, vec![])
+            }));
+            let Ok(after) = run else { continue };
+            if app.crashed.take().is_some() {
+                app.tabs[t] = make_tab(t, &app.gpu, &rs);
+                continue;
+            }
+            for (_, area) in menus(&ctx).into_iter().filter(|m| !before.contains(&m.0) && m.1.width() > 80.0 && m.1.height() > 40.0) {
+                let inside = area.expand(2.0);
+                let frame_at = after.shapes.iter().rposition(|c| {
+                    matches!(&c.shape, egui::epaint::Shape::Rect(r) if [0.0f32, 7.0].iter().any(|inset| { let want = area.shrink(*inset); (r.rect.min - want.min).length() < 3.0 && (r.rect.max - want.max).length() < 3.0 }))
+                });
+                let Some(start) = frame_at else { continue };
+                let own: Vec<egui::epaint::ClippedShape> = after.shapes[start..]
+                    .iter()
+                    .filter(|c| {
+                        let mut texts = vec![];
+                        shape_texts(&c.shape, &mut texts);
+                        !texts.is_empty() && inside.contains_rect(c.clip_rect.intersect(texts[0].1)) && inside.contains(texts[0].1.min)
+                    })
+                    .cloned()
+                    .collect();
+                if own.len() < 2 {
+                    continue;
+                }
+                opened += 1;
+                for line in crate::theme::text_overlaps(&egui::FullOutput { shapes: own, ..Default::default() }) {
+                    bad.insert(format!("{id} after {label:?}: {line}"));
+                }
+            }
+        }
+    }
+    println!("POPUPS checked {opened}");
+    for line in bad.iter().take(30) {
+        println!("POPUP-OVERLAP {line}");
+    }
+    assert!(opened > 20, "only {opened} menus or popups opened");
+    assert!(bad.is_empty(), "{} overlaps in popups", bad.len());
+}
