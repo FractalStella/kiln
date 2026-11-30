@@ -6,6 +6,67 @@ struct Paint {
     stroke: Option<[u8; 3]>,
     sw: f32,
     op: f32,
+    fade: Option<usize>,
+}
+
+#[derive(Default)]
+struct Fading {
+    id: String,
+    round: bool,
+    line: [f32; 4],
+    stops: Vec<(f32, [u8; 3], f32)>,
+}
+
+impl Fading {
+    fn at(&self, t: f32) -> ([u8; 3], f32) {
+        let t = t.clamp(0.0, 1.0);
+        let Some(first) = self.stops.first() else { return ([0, 0, 0], 1.0) };
+        let mut low = first;
+        for stop in &self.stops {
+            if stop.0 >= t {
+                let share = if stop.0 > low.0 { ((t - low.0) / (stop.0 - low.0)).clamp(0.0, 1.0) } else { 1.0 };
+                let mix = |a: f32, b: f32| a + (b - a) * share;
+                let colour = std::array::from_fn(|i| mix(low.1[i] as f32, stop.1[i] as f32).round() as u8);
+                return (colour, mix(low.2, stop.2));
+            }
+            low = stop;
+        }
+        (low.1, low.2)
+    }
+}
+
+fn read_fades(svg: &str) -> Vec<Fading> {
+    let mut found: Vec<Fading> = vec![];
+    let mut open = false;
+    for piece in svg.split('<').skip(1) {
+        let tag = piece.split('>').next().unwrap_or("").trim_end_matches('/');
+        let (name, rest) = tag.find(char::is_whitespace).map_or((tag, ""), |i| (&tag[..i], &tag[i..]));
+        let at = attrs(rest);
+        let get = |k: &str| at.iter().find(|(n, _)| n == k).map(|(_, v)| v.as_str());
+        match name {
+            "linearGradient" | "radialGradient" => {
+                let number = |k: &str, usual: f32| get(k).and_then(num1).unwrap_or(usual);
+                found.push(Fading {
+                    id: get("id").unwrap_or("").to_string(),
+                    round: name == "radialGradient",
+                    line: [number("x1", 0.0), number("y1", 0.0), number("x2", 1.0), number("y2", 0.0)],
+                    stops: vec![],
+                });
+                open = true;
+            }
+            "stop" if open => {
+                if let Some(last) = found.last_mut() {
+                    let offset = get("offset").and_then(num1).unwrap_or(0.0);
+                    let colour = get("stop-color").and_then(color).flatten().unwrap_or([0, 0, 0]);
+                    let alpha = get("stop-opacity").and_then(num1).unwrap_or(1.0);
+                    last.stops.push((offset, colour, alpha));
+                }
+            }
+            "/linearGradient" | "/radialGradient" => open = false,
+            _ => {}
+        }
+    }
+    found
 }
 
 fn mul(a: &M, b: &M) -> M {
@@ -345,6 +406,9 @@ struct Canvas {
 }
 impl Canvas {
     fn fill(&mut self, polys: &[Vec<Pt>], rgb: [u8; 3], alpha: f32, evenodd: bool) {
+        self.fill_with(polys, |_, _| (rgb, 1.0), alpha, evenodd);
+    }
+    fn fill_with(&mut self, polys: &[Vec<Pt>], shade: impl Fn(f32, f32) -> ([u8; 3], f32), alpha: f32, evenodd: bool) {
         let mut cov = vec![0.0f32; self.w * self.h];
         const SS: usize = 4;
         for row in 0..self.h {
@@ -388,7 +452,11 @@ impl Canvas {
             }
         }
         for (i, c) in cov.iter().enumerate() {
-            let a = (c.min(1.0)) * alpha;
+            if *c <= 0.0 {
+                continue;
+            }
+            let (rgb, own) = shade((i % self.w) as f32 + 0.5, (i / self.w) as f32 + 0.5);
+            let a = (c.min(1.0)) * alpha * own;
             if a <= 0.0 {
                 continue;
             }
@@ -454,7 +522,8 @@ fn attrs(tag: &str) -> Vec<(String, String)> {
 pub fn rasterize(svg: &str, max_w: u32, max_h: u32) -> Option<(usize, usize, Vec<u8>)> {
     let mut rest = svg;
     let mut stack: Vec<(M, Paint)> = vec![];
-    let base = Paint { fill: Some([0, 0, 0]), stroke: None, sw: 1.0, op: 1.0 };
+    let base = Paint { fill: Some([0, 0, 0]), stroke: None, sw: 1.0, op: 1.0, fade: None };
+    let fades = read_fades(svg);
     let mut shapes: Vec<(Vec<(Vec<Pt>, bool)>, Paint, bool, M)> = vec![];
     let mut vb: Option<[f32; 4]> = None;
     let (mut w, mut h): (Option<f32>, Option<f32>) = (None, None);
@@ -539,6 +608,13 @@ pub fn rasterize(svg: &str, max_w: u32, max_h: u32) -> Option<(usize, usize, Vec
         let prop = |k: &str| css.iter().find(|(n, _)| n == k).map(|(_, v)| v.as_str()).or_else(|| get(k));
         if let Some(c) = prop("fill").and_then(color) {
             paint.fill = c;
+            paint.fade = None;
+        }
+        if let Some(id) = prop("fill").and_then(|v| v.trim().strip_prefix("url(#")).and_then(|v| v.strip_suffix(')'))
+            && let Some(i) = fades.iter().position(|f| f.id == id)
+        {
+            paint.fade = Some(i);
+            paint.fill = Some(fades[i].at(0.0).0);
         }
         if let Some(c) = prop("stroke").and_then(color) {
             paint.stroke = c;
@@ -628,7 +704,26 @@ pub fn rasterize(svg: &str, max_w: u32, max_h: u32) -> Option<(usize, usize, Vec
         let map = |pts: &Vec<Pt>| pts.iter().map(|p| apply(&fit, *p)).collect::<Vec<Pt>>();
         if let Some(c) = paint.fill {
             let polys: Vec<Vec<Pt>> = subs.iter().filter(|s| s.0.len() >= 3).map(|s| map(&s.0)).collect();
-            cv.fill(&polys, c, paint.op, eo);
+            match paint.fade.map(|i| &fades[i]) {
+                None => cv.fill(&polys, c, paint.op, eo),
+                Some(fade) if fade.round => {
+                    let all = polys.iter().flatten();
+                    let (low, high) = all.fold(((f32::MAX, f32::MAX), (f32::MIN, f32::MIN)), |(a, b), p| {
+                        ((a.0.min(p.0), a.1.min(p.1)), (b.0.max(p.0), b.1.max(p.1)))
+                    });
+                    let middle = ((low.0 + high.0) / 2.0, (low.1 + high.1) / 2.0);
+                    let half = (((high.0 - low.0) / 2.0).max(0.5), ((high.1 - low.1) / 2.0).max(0.5));
+                    cv.fill_with(&polys, |x, y| fade.at(((x - middle.0) / half.0).hypot((y - middle.1) / half.1)), paint.op, eo);
+                }
+                Some(fade) => {
+                    let place = mul(&fit, &m);
+                    let from = apply(&place, (fade.line[0], fade.line[1]));
+                    let to = apply(&place, (fade.line[2], fade.line[3]));
+                    let d = (to.0 - from.0, to.1 - from.1);
+                    let long = (d.0 * d.0 + d.1 * d.1).max(1e-6);
+                    cv.fill_with(&polys, |x, y| fade.at(((x - from.0) * d.0 + (y - from.1) * d.1) / long), paint.op, eo);
+                }
+            }
         }
         if let Some(c) = paint.stroke {
             let wpx = paint.sw * (m[0] * m[3] - m[1] * m[2]).abs().sqrt() * scale;

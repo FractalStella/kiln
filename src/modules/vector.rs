@@ -7,6 +7,8 @@ use eframe::egui::pos2;
 use eframe::egui::{self, Color32, Pos2, Rect, RichText, Shape as Draw, Stroke, StrokeKind, Vec2, vec2};
 use std::collections::HashMap;
 
+pub mod geom;
+pub mod letters;
 pub mod model;
 pub mod svg;
 use model::*;
@@ -216,7 +218,7 @@ impl Vector {
     }
     fn export_png(&self, scale: f32) -> Result<Vec<u8>, String> {
         let (w, h) = ((self.art.w * scale).round().clamp(1.0, 8192.0) as u32, (self.art.h * scale).round().clamp(1.0, 8192.0) as u32);
-        let mut sized = svg::write(&self.art);
+        let mut sized = svg::write(&self.art.with_text_as_outlines());
         sized = sized.replacen(
             &format!("width=\"{}\" height=\"{}\"", fmt(self.art.w), fmt(self.art.h)),
             &format!("width=\"{w}\" height=\"{h}\""),
@@ -252,6 +254,20 @@ impl Vector {
         for s in self.art.shapes.iter().filter(|s| s.shown) {
             if let Some(t) = &s.text {
                 let colour = s.fill.or(s.stroke).map_or(Color32::BLACK, rgba);
+                let font = egui::FontId::new((t.size * self.zoom).clamp(1.0, 600.0), theme::medium());
+                let wide = |c: char| ctx.fonts_mut(|f| f.glyph_width(&font, c)) / self.zoom.max(0.001);
+                if t.path != 0
+                    && let Some(letters) = self.art.letters_on_path(t, wide)
+                {
+                    for (letter, at, turn) in letters {
+                        let g = ctx.fonts_mut(|f| f.layout_no_wrap(letter.to_string(), font.clone(), colour));
+                        let lift = Vec2::angled(turn + std::f32::consts::FRAC_PI_2) * (g.size().y * 0.8);
+                        let mut drawn = egui::epaint::TextShape::new(to(at) - lift, g, colour);
+                        drawn.angle = turn;
+                        p.add(drawn);
+                    }
+                    continue;
+                }
                 for (k, line) in t.words.lines().enumerate() {
                     let g = ctx.fonts_mut(|f| {
                         f.layout_no_wrap(
@@ -265,22 +281,24 @@ impl Vector {
                 }
                 continue;
             }
+            if let Some(c) = s.fill {
+                let rings: Vec<Vec<Vec2>> = s.subs.iter().map(|sub| flatten(sub, 24)).filter(|r| r.len() > 2).collect();
+                let b = s.bounds();
+                let finest = if s.fade.is_some_and(|f| f.radial) { (b.width().max(b.height()) / 24.0).max(1.0) } else { 0.0 };
+                let mut mesh = egui::Mesh::default();
+                for triangle in geom::triangles(&rings, finest) {
+                    let first = mesh.vertices.len() as u32;
+                    for q in triangle {
+                        let here = s.fade.map_or(c, |f| f.colour(c, f.share(b, q)));
+                        mesh.colored_vertex(to(q), rgba(here));
+                    }
+                    mesh.add_triangle(first, first + 1, first + 2);
+                }
+                p.add(mesh);
+            }
             for sub in &s.subs {
                 let pts: Vec<Vec2> = flatten(sub, 24);
                 let on: Vec<Pos2> = pts.iter().map(|q| to(*q)).collect();
-                if let Some(c) = s.fill
-                    && pts.len() > 2
-                {
-                    let mut mesh = egui::Mesh::default();
-                    for q in &on {
-                        mesh.colored_vertex(*q, rgba(c));
-                    }
-                    let flat: Vec<glam::Vec2> = pts.iter().map(|q| glam::Vec2::new(q.x, q.y)).collect();
-                    for t in crate::tabs::build::shapes::triangulate(&flat) {
-                        mesh.add_triangle(t[0] as u32, t[1] as u32, t[2] as u32);
-                    }
-                    p.add(mesh);
-                }
                 if let Some(c) = s.stroke
                     && on.len() > 1
                 {
@@ -465,7 +483,7 @@ impl Vector {
                     let mut shape = self.styled("Text", vec![], false);
                     shape.fill = Some(self.fill.or(self.stroke).unwrap_or([20, 20, 20, 255]));
                     shape.stroke = None;
-                    shape.text = Some(Words { at: a(snap(q)), words: "Text".into(), size: 32.0 });
+                    shape.text = Some(Words { at: a(snap(q)), words: "Text".into(), size: 32.0, ..Default::default() });
                     let id = self.art.add(shape);
                     self.sel = vec![id];
                     self.tool = Tool::Select;
@@ -786,6 +804,59 @@ impl Vector {
             ui.add(theme::slider(&mut self.sides, 3..=24).text("Sides"));
             ui.add(theme::slider(&mut self.star, 0.1..=1.0).text("Star depth")).on_hover_text("1 is a plain polygon; lower makes a star");
         }
+        if self.sel.len() >= 2 {
+            theme::section(ui, "Combine shapes");
+            let mut chosen = None;
+            ui.horizontal_wrapped(|ui| {
+                for (op, label, tip) in [
+                    (geom::Op::Combine, "Combine", "One shape covering them all"),
+                    (geom::Op::Cut, "Cut out", "The lowest shape minus the others"),
+                    (geom::Op::Overlap, "Overlap", "Only where they all overlap"),
+                    (geom::Op::Exclude, "Exclude", "Everything but the overlap"),
+                ] {
+                    if ui.button(label).on_hover_text(tip).clicked() {
+                        chosen = Some(op);
+                    }
+                }
+            });
+            if let Some(op) = chosen {
+                self.remember();
+                match self.art.merge(&self.sel, op) {
+                    Ok(id) => self.sel = vec![id],
+                    Err(why) => notify(Level::Warn, why),
+                }
+            }
+        }
+        let guides: Vec<(u32, String)> = self.art.shapes.iter().filter(|s| s.text.is_none()).map(|s| (s.id, s.name.clone())).collect();
+        if !self.sel.is_empty() {
+            let mut fade = one.as_ref().and_then(|s| s.fade);
+            let before = fade;
+            let mut on = fade.is_some();
+            if ui.checkbox(&mut on, "Gradient fill").changed() {
+                fade = on.then_some(Fade { to: [60, 40, 90, 255], angle: 90.0, radial: false });
+            }
+            if let Some(f) = &mut fade {
+                ui.horizontal(|ui| {
+                    ui.label("Fades to");
+                    let mut colour = rgba(f.to);
+                    if ui.color_edit_button_srgba(&mut colour).changed() {
+                        f.to = colour.to_srgba_unmultiplied();
+                    }
+                    ui.checkbox(&mut f.radial, "Round");
+                });
+                if !f.radial {
+                    ui.add(theme::slider(&mut f.angle, 0.0..=360.0).text("Angle"));
+                }
+            }
+            if fade != before {
+                for s in self.art.shapes.iter_mut().filter(|s| self.sel.contains(&s.id)) {
+                    s.fade = fade;
+                    if fade.is_some() && s.fill.is_none() {
+                        s.fill = Some([232, 140, 70, 255]);
+                    }
+                }
+            }
+        }
         if self.sel.len() == 1
             && let Some(s) = self.art.shapes.iter_mut().find(|s| s.id == self.sel[0])
         {
@@ -793,6 +864,16 @@ impl Vector {
             if let Some(t) = &mut s.text {
                 ui.add(egui::TextEdit::multiline(&mut t.words).desired_rows(2).desired_width(f32::INFINITY));
                 ui.add(theme::slider(&mut t.size, 4.0..=300.0).logarithmic(true).text("Size"));
+                let named = guides.iter().find(|g| g.0 == t.path).map_or("Straight line", |g| g.1.as_str()).to_string();
+                egui::ComboBox::from_label("Follows").selected_text(named).show_ui(ui, |ui| {
+                    ui.selectable_value(&mut t.path, 0, "Straight line");
+                    for (id, name) in &guides {
+                        ui.selectable_value(&mut t.path, *id, format!("{name} {id}"));
+                    }
+                });
+                if t.path != 0 {
+                    ui.add(theme::slider(&mut t.start, 0.0..=2000.0).text("Start along it"));
+                }
             }
         }
         if !self.sel.is_empty() {

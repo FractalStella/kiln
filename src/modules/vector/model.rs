@@ -44,6 +44,36 @@ pub struct Shape {
     pub locked: bool,
     pub group: u32,
     pub text: Option<Words>,
+    pub fade: Option<Fade>,
+}
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Debug, Default)]
+#[serde(default)]
+pub struct Fade {
+    pub to: [u8; 4],
+    pub angle: f32,
+    pub radial: bool,
+}
+
+impl Fade {
+    pub fn ends(&self, b: Rect) -> (Vec2, Vec2) {
+        let c = b.center().to_vec2();
+        let along = Vec2::angled(self.angle.to_radians());
+        let reach = (along.x.abs() * b.width() + along.y.abs() * b.height()) * 0.5;
+        (c - along * reach, c + along * reach)
+    }
+    pub fn share(&self, b: Rect, q: Vec2) -> f32 {
+        if self.radial {
+            let half = vec2(b.width().max(1e-3), b.height().max(1e-3)) * 0.5;
+            let d = (q - b.center().to_vec2()) / half;
+            return d.length().clamp(0.0, 1.0);
+        }
+        let (from, to) = self.ends(b);
+        let d = to - from;
+        ((q - from).dot(d) / d.length_sq().max(1e-6)).clamp(0.0, 1.0)
+    }
+    pub fn colour(&self, first: [u8; 4], share: f32) -> [u8; 4] {
+        std::array::from_fn(|i| (first[i] as f32 + (self.to[i] as f32 - first[i] as f32) * share).round() as u8)
+    }
 }
 impl Default for Shape {
     fn default() -> Self {
@@ -58,6 +88,7 @@ impl Default for Shape {
             locked: false,
             group: 0,
             text: None,
+            fade: None,
         }
     }
 }
@@ -73,6 +104,8 @@ pub struct Words {
     pub at: P,
     pub words: String,
     pub size: f32,
+    pub path: u32,
+    pub start: f32,
 }
 
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
@@ -240,6 +273,72 @@ pub fn polygon(r: Rect, sides: u32, inner: f32) -> Sub {
 }
 
 impl Art {
+    pub fn with_text_as_outlines(&self) -> Art {
+        let mut copy = self.clone();
+        for shape in &mut copy.shapes {
+            let Some(words) = shape.text.clone() else { continue };
+            let curved = (words.path != 0).then(|| self.letters_on_path(&words, |c| super::letters::width(c, words.size))).flatten();
+            let placed: Vec<(char, Vec2, f32)> = curved.unwrap_or_else(|| {
+                let mut out = vec![];
+                for (row, line) in words.words.lines().enumerate() {
+                    let mut x = words.at[0];
+                    for c in line.chars() {
+                        out.push((c, vec2(x, words.at[1] + row as f32 * words.size * 1.2), 0.0));
+                        x += super::letters::width(c, words.size);
+                    }
+                }
+                out
+            });
+            shape.subs = placed.into_iter().flat_map(|(c, at, turn)| super::letters::outline(c, words.size, at, turn)).collect();
+            shape.fill = shape.fill.or(shape.stroke);
+            shape.text = None;
+        }
+        copy.shapes.retain(|s| !s.subs.is_empty());
+        copy
+    }
+    pub fn letters_on_path(&self, words: &Words, wide: impl Fn(char) -> f32) -> Option<Vec<(char, Vec2, f32)>> {
+        let guide = self.shapes.iter().find(|s| s.id == words.path && s.text.is_none())?;
+        let sub = guide.subs.first()?;
+        let mut line = flatten(sub, 48);
+        if sub.closed && !line.is_empty() {
+            line.push(line[0]);
+        }
+        let mut at = words.start;
+        let mut out = vec![];
+        for letter in words.words.chars().filter(|c| *c != '\n') {
+            let half = wide(letter) * 0.5;
+            if let Some((point, turn)) = super::geom::along(&line, at + half) {
+                out.push((letter, point - Vec2::angled(turn) * half, turn));
+            }
+            at += half * 2.0;
+        }
+        Some(out)
+    }
+    pub fn merge(&mut self, ids: &[u32], op: super::geom::Op) -> Result<u32, String> {
+        let picked: Vec<usize> =
+            (0..self.shapes.len()).filter(|i| ids.contains(&self.shapes[*i].id) && self.shapes[*i].text.is_none()).collect();
+        if picked.len() < 2 {
+            return Err("Select two or more shapes (not text)".into());
+        }
+        let rings = |s: &Shape| -> Vec<Vec<Vec2>> { s.subs.iter().map(|sub| flatten(sub, 24)).filter(|r| r.len() > 2).collect() };
+        let mut result = rings(&self.shapes[picked[0]]);
+        for &i in &picked[1..] {
+            result = super::geom::boolean(&result, &rings(&self.shapes[i]), op);
+        }
+        if result.is_empty() {
+            return Err("Nothing would be left, so nothing was changed".into());
+        }
+        let mut made = self.shapes[picked[0]].clone();
+        made.subs = result.into_iter().map(|r| Sub { anchors: r.into_iter().map(Anchor::corner).collect(), closed: true }).collect();
+        let place = picked[0];
+        for &i in picked.iter().rev() {
+            self.shapes.remove(i);
+        }
+        self.next += 1;
+        made.id = self.next;
+        self.shapes.insert(place.min(self.shapes.len()), made);
+        Ok(self.next)
+    }
     pub fn add(&mut self, mut shape: Shape) -> u32 {
         self.next += 1;
         shape.id = self.next;

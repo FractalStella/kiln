@@ -16,7 +16,7 @@ fn what_is_saved_reads_back_the_same() {
     });
     art.add(Shape {
         name: "words".into(),
-        text: Some(Words { at: [20.0, 80.0], words: "A & B\nC".into(), size: 14.0 }),
+        text: Some(Words { at: [20.0, 80.0], words: "A & B\nC".into(), size: 14.0, ..Default::default() }),
         ..Shape::default()
     });
     let back = read(&write(&art)).unwrap();
@@ -51,4 +51,42 @@ fn other_programs_paths_shapes_and_groups_import() {
     assert!(read("hello").is_err());
     assert!(parse_data("M0 0 L junk").is_empty());
     assert!(parse_data("garbage").is_empty());
+}
+
+#[test]
+fn gradients_text_on_a_path_and_combined_shapes_are_written_out() {
+    use crate::tabs::vector::geom::Op;
+    let mut art = Art::default();
+    let square = |x: f32| rect(egui::Rect::from_min_size(egui::pos2(x, 10.0), egui::vec2(40.0, 40.0)));
+    let a = art.add(Shape {
+        subs: vec![square(10.0)],
+        fade: Some(Fade { to: [0, 0, 255, 255], angle: 0.0, radial: false }),
+        ..Shape::default()
+    });
+    let b = art.add(Shape { subs: vec![square(30.0)], ..Shape::default() });
+    let one = art.merge(&[a, b], Op::Combine).unwrap();
+    assert_eq!(art.shapes.len(), 1);
+    assert!((art.shapes[0].bounds().width() - 60.0).abs() < 0.01);
+    art.add(Shape { text: Some(Words { words: "Hi".into(), size: 10.0, path: one, ..Default::default() }), ..Shape::default() });
+    let out = write(&art);
+    assert!(out.contains("linearGradient") && out.contains("url(#fade") && out.matches("rotate(").count() == 2, "{out}");
+    let (_, _, pixels) = crate::svgprev::rasterize(&out, 512, 512).unwrap();
+    let at = |x: usize, y: usize| &pixels[(y * 512 + x) * 4..(y * 512 + x) * 4 + 3];
+    assert!(at(15, 30)[0] > at(65, 30)[0] && at(15, 30)[2] < at(65, 30)[2], "{:?} {:?}", at(15, 30), at(65, 30));
+}
+
+#[test]
+fn text_reaches_the_png_as_outlines() {
+    let mut art = Art { w: 100.0, h: 40.0, ..Art::default() };
+    art.add(Shape {
+        text: Some(Words { at: [5.0, 30.0], words: "HI".into(), size: 28.0, ..Default::default() }),
+        fill: Some([0, 0, 0, 255]),
+        stroke: None,
+        ..Shape::default()
+    });
+    let drawn = art.with_text_as_outlines();
+    assert!(drawn.shapes[0].text.is_none() && drawn.shapes[0].subs.len() >= 2);
+    let (_, _, pixels) = crate::svgprev::rasterize(&write(&drawn), 100, 40).unwrap();
+    let dark = pixels.chunks(4).filter(|p| p[3] > 200).count();
+    assert!(dark > 80 && dark < 900, "{dark}");
 }

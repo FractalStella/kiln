@@ -49,8 +49,47 @@ pub fn write(art: &Art) -> String {
             ),
         };
         let mut style = paint("fill", s.fill) + &paint("stroke", s.stroke);
+        if let (Some(fade), Some(first)) = (s.fade, s.fill) {
+            let b = s.bounds();
+            let stops: String = [(0, first), (1, fade.to)]
+                .iter()
+                .map(|(at, c)| format!("<stop offset=\"{at}\" stop-color=\"{}\" stop-opacity=\"{}\"/>", colour(*c), n(c[3] as f32 / 255.0)))
+                .collect();
+            let def = if fade.radial {
+                format!("<radialGradient id=\"fade{}\">{stops}</radialGradient>", s.id)
+            } else {
+                let (from, to) = fade.ends(b);
+                format!(
+                    "<linearGradient id=\"fade{}\" gradientUnits=\"userSpaceOnUse\" x1=\"{}\" y1=\"{}\" x2=\"{}\" y2=\"{}\">{stops}</linearGradient>",
+                    s.id,
+                    n(from.x),
+                    n(from.y),
+                    n(to.x),
+                    n(to.y)
+                )
+            };
+            out += &format!("  <defs>{def}</defs>\n");
+            style = format!(" fill=\"url(#fade{})\"", s.id) + &paint("stroke", s.stroke);
+        }
+        if s.subs.len() > 1 {
+            style += " fill-rule=\"evenodd\"";
+        }
         if s.stroke.is_some() {
             style += &format!(" stroke-width=\"{}\" stroke-linejoin=\"round\" stroke-linecap=\"round\"", n(s.width));
+        }
+        let curved = s.text.as_ref().filter(|t| t.path != 0).and_then(|t| art.letters_on_path(t, |_| t.size * 0.55).map(|l| (t, l)));
+        if let Some((t, letters)) = curved {
+            for (letter, at, turn) in letters {
+                out += &format!(
+                    "  <text x=\"{0}\" y=\"{1}\" transform=\"rotate({2} {0} {1})\" font-family=\"Inter, sans-serif\" font-size=\"{3}\"{style}>{4}</text>\n",
+                    n(at.x),
+                    n(at.y),
+                    n(turn.to_degrees()),
+                    n(t.size),
+                    escape(&letter.to_string())
+                );
+            }
+            continue;
         }
         match &s.text {
             Some(t) => {
@@ -593,6 +632,7 @@ pub fn read(text: &str) -> Result<Art, String> {
                     at: a(apply(&look.m, vec2(get("x"), get("y")))),
                     words: plain,
                     size: look.size * (look.m[0].hypot(look.m[1])),
+                    ..Default::default()
                 });
                 vec![]
             }
