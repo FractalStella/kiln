@@ -1,6 +1,7 @@
-use super::{names::to_snake, Diag};
-use serde_json::{Value};
-#[cfg(test)] use serde_json::json;
+use super::{Diag, names::to_snake};
+use serde_json::Value;
+#[cfg(test)]
+use serde_json::json;
 
 fn line_length(text: &str) -> u32 {
     text.chars().count() as u32
@@ -81,7 +82,8 @@ fn exact_span(entry: &Value, lines: &[&str], line: u32, message: &str, is_error:
             (start, end.max(start + 1))
         }
         None if is_error => whole_line(lines, line),
-        None => match quoted_name(message).and_then(|name| find_word(text, name).map(|start| (start, start + name.chars().count() as u32))) {
+        None => match quoted_name(message).and_then(|name| find_word(text, name).map(|start| (start, start + name.chars().count() as u32)))
+        {
             Some(span) => span,
             None => whole_line(lines, line),
         },
@@ -109,7 +111,11 @@ pub fn diagnostics_from_engine(entries: &Value, display_text: &str, own_res: &st
             Some(map) => map.get(generated_line as usize).copied().unwrap_or(generated_line),
             None => generated_line,
         };
-        let (col, end): (u32, u32) = if line_map.is_some() { mapped_span(&lines, line, message) } else { exact_span(entry, &lines, generated_line, message, is_error) };
+        let (col, end): (u32, u32) = if line_map.is_some() {
+            mapped_span(&lines, line, message)
+        } else {
+            exact_span(entry, &lines, generated_line, message, is_error)
+        };
         let diagnostic: Diag = if is_error {
             Diag { line, col, end, msg: message.to_string(), warn: false, code: None }
         } else {
@@ -117,7 +123,10 @@ pub fn diagnostics_from_engine(entries: &Value, display_text: &str, own_res: &st
             let text: String = if code.is_empty() { message.to_string() } else { format!("{message} ({code})") };
             Diag { line, col, end, msg: text, warn: true, code: None }
         };
-        if !diagnostics.iter().any(|existing| existing.line == diagnostic.line && existing.col == diagnostic.col && existing.msg == diagnostic.msg) {
+        if !diagnostics
+            .iter()
+            .any(|existing| existing.line == diagnostic.line && existing.col == diagnostic.col && existing.msg == diagnostic.msg)
+        {
             diagnostics.push(diagnostic);
         }
     }
@@ -162,7 +171,9 @@ pub fn lookup_summary(result: &Value) -> Option<String> {
         }
         _ => {
             let path: &str = result["path"].as_str().unwrap_or("");
-            if path.is_empty() { return None; }
+            if path.is_empty() {
+                return None;
+            }
             format!("defined in {path}:{}", result["location"].as_i64().unwrap_or(0))
         }
     };

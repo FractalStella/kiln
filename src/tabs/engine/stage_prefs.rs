@@ -8,7 +8,8 @@ fn file(project: &Path) -> PathBuf {
 
 impl Engine {
     fn prefs_json(&self) -> Value {
-        let layouts: serde_json::Map<String, Value> = self.xf.x.layouts.iter().map(|(name, layout)| (name.clone(), layout.to_json())).collect();
+        let layouts: serde_json::Map<String, Value> =
+            self.xf.x.layouts.iter().map(|(name, layout)| (name.clone(), layout.to_json())).collect();
         let bookmarks: Vec<Value> = self.xf.nav.bookmarks.iter().map(|(name, cam)| json!({"n": name, "c": cam})).collect();
         let guides: Vec<Value> = self.xf.nav.guides.iter().map(|guide| json!({"v": guide.vertical, "a": guide.at})).collect();
         json!({"layout": self.xf.x.layout.to_json(), "layouts": layouts, "bookmarks": bookmarks, "guides": guides})
@@ -16,7 +17,10 @@ impl Engine {
 
     fn apply_prefs(&mut self, value: &Value) {
         self.xf.x.layout = Layout::from_json(&value["layout"]);
-        self.xf.x.layouts = value["layouts"].as_object().map(|map| map.iter().map(|(name, layout)| (name.clone(), Layout::from_json(layout))).collect()).unwrap_or_default();
+        self.xf.x.layouts = value["layouts"]
+            .as_object()
+            .map(|map| map.iter().map(|(name, layout)| (name.clone(), Layout::from_json(layout))).collect())
+            .unwrap_or_default();
         self.xf.nav.bookmarks = value["bookmarks"]
             .as_array()
             .map(|list| {
@@ -29,7 +33,14 @@ impl Engine {
                     .collect()
             })
             .unwrap_or_default();
-        self.xf.nav.guides = value["guides"].as_array().map(|list| list.iter().filter_map(|entry| Some(nav::Guide { vertical: entry["v"].as_bool()?, at: entry["a"].as_f64()? as f32 })).collect()).unwrap_or_default();
+        self.xf.nav.guides = value["guides"]
+            .as_array()
+            .map(|list| {
+                list.iter()
+                    .filter_map(|entry| Some(nav::Guide { vertical: entry["v"].as_bool()?, at: entry["a"].as_f64()? as f32 }))
+                    .collect()
+            })
+            .unwrap_or_default();
     }
 
     fn hash_of(value: &Value) -> u64 {
@@ -41,7 +52,8 @@ impl Engine {
     pub(super) fn sync_prefs(&mut self) {
         let Some(project) = self.project() else { return };
         if self.xf.x.prefs_for.as_ref() != Some(&project) {
-            let loaded: Value = std::fs::read_to_string(file(&project)).ok().and_then(|text| serde_json::from_str(&text).ok()).unwrap_or(Value::Null);
+            let loaded: Value =
+                std::fs::read_to_string(file(&project)).ok().and_then(|text| serde_json::from_str(&text).ok()).unwrap_or(Value::Null);
             self.apply_prefs(&loaded);
             self.xf.x.prefs_hash = Self::hash_of(&self.prefs_json());
             self.xf.x.prefs_for = Some(project);

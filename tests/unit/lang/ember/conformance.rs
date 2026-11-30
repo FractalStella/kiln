@@ -1,9 +1,9 @@
 use super::{
+    Style,
     class_table::db_from_json,
     ide::Db,
-    lint::{lint_with, LintOptions},
+    lint::{LintOptions, lint_with},
     warnings::{Code, Level, Levels},
-    Style,
 };
 use std::path::{Path, PathBuf};
 
@@ -34,7 +34,12 @@ fn expected_findings(expected_output: &str) -> Vec<Finding> {
 
 fn kiln_findings(source: &str, db: &Db) -> Vec<Finding> {
     let options: LintOptions = LintOptions { levels: Levels::all(Level::Warn), resource_path: None, style_hints: false };
-    let mut findings: Vec<Finding> = lint_with(source, Style::Gd, db, &[], &options).into_iter().filter_map(|diagnostic| diagnostic.code.map(|code| Finding { line: diagnostic.line + 1, code: code.name().to_string(), message: diagnostic.msg })).collect();
+    let mut findings: Vec<Finding> = lint_with(source, Style::Gd, db, &[], &options)
+        .into_iter()
+        .filter_map(|diagnostic| {
+            diagnostic.code.map(|code| Finding { line: diagnostic.line + 1, code: code.name().to_string(), message: diagnostic.msg })
+        })
+        .collect();
     findings.sort();
     findings.dedup();
     findings
@@ -49,7 +54,9 @@ fn differences(expected: &[Finding], actual: &[Finding]) -> Vec<String> {
     for want in expected {
         match actual.iter().find(|have| have.line == want.line && have.code == want.code) {
             None => problems.push(format!("missing: {}", describe(want))),
-            Some(have) if have.message != want.message => problems.push(format!("wording: expected [{}] got [{}]", describe(want), describe(have))),
+            Some(have) if have.message != want.message => {
+                problems.push(format!("wording: expected [{}] got [{}]", describe(want), describe(have)))
+            }
             Some(_) => {}
         }
     }
@@ -66,7 +73,12 @@ fn fixture_folder() -> PathBuf {
 }
 
 fn compare_folder(folder: &Path, db: &Db) -> Vec<(String, Vec<String>)> {
-    let mut scripts: Vec<PathBuf> = std::fs::read_dir(folder).unwrap().flatten().map(|entry| entry.path()).filter(|path| path.extension().is_some_and(|extension| extension == "gd")).collect();
+    let mut scripts: Vec<PathBuf> = std::fs::read_dir(folder)
+        .unwrap()
+        .flatten()
+        .map(|entry| entry.path())
+        .filter(|path| path.extension().is_some_and(|extension| extension == "gd"))
+        .collect();
     scripts.sort();
     let mut results: Vec<(String, Vec<String>)> = Vec::new();
     for script in scripts {
@@ -101,11 +113,21 @@ fn kiln_reports_what_godot_reports_on_godots_own_warning_scripts() {
 
 #[test]
 fn the_comparison_notices_missing_extra_and_reworded_findings() {
-    let expected: Vec<Finding> = vec![Finding { line: 2, code: "UNUSED_VARIABLE".into(), message: "a".into() }, Finding { line: 4, code: "UNREACHABLE_CODE".into(), message: "b".into() }];
-    let actual: Vec<Finding> = vec![Finding { line: 2, code: "UNUSED_VARIABLE".into(), message: "changed".into() }, Finding { line: 9, code: "UNUSED_VARIABLE".into(), message: "c".into() }];
+    let expected: Vec<Finding> = vec![
+        Finding { line: 2, code: "UNUSED_VARIABLE".into(), message: "a".into() },
+        Finding { line: 4, code: "UNREACHABLE_CODE".into(), message: "b".into() },
+    ];
+    let actual: Vec<Finding> = vec![
+        Finding { line: 2, code: "UNUSED_VARIABLE".into(), message: "changed".into() },
+        Finding { line: 9, code: "UNUSED_VARIABLE".into(), message: "c".into() },
+    ];
     let problems: Vec<String> = differences(&expected, &actual);
     assert_eq!(problems.len(), 3, "{problems:?}");
-    assert!(problems.iter().any(|problem| problem.starts_with("wording")) && problems.iter().any(|problem| problem.starts_with("missing")) && problems.iter().any(|problem| problem.starts_with("extra")));
+    assert!(
+        problems.iter().any(|problem| problem.starts_with("wording"))
+            && problems.iter().any(|problem| problem.starts_with("missing"))
+            && problems.iter().any(|problem| problem.starts_with("extra"))
+    );
     assert!(differences(&expected, &expected).is_empty());
 }
 
@@ -131,22 +153,37 @@ fn collect_scripts(folder: &Path, found: &mut Vec<PathBuf>) {
 
 fn error_lines(source: &str, db: &Db) -> Vec<(u32, String)> {
     let options: LintOptions = LintOptions { levels: Levels::all(Level::Warn), resource_path: None, style_hints: false };
-    lint_with(source, Style::Gd, db, &[], &options).into_iter().filter(|diagnostic| !diagnostic.warn && diagnostic.code.is_none()).map(|diagnostic| (diagnostic.line + 1, diagnostic.msg)).collect()
+    lint_with(source, Style::Gd, db, &[], &options)
+        .into_iter()
+        .filter(|diagnostic| !diagnostic.warn && diagnostic.code.is_none())
+        .map(|diagnostic| (diagnostic.line + 1, diagnostic.msg))
+        .collect()
 }
 
 fn expected_error_lines(expected_output: &str) -> Vec<u32> {
-    expected_output.lines().filter_map(|line| line.strip_prefix(">> ERROR at line ").or_else(|| line.strip_prefix("~~ ERROR at line ")).and_then(|rest| rest.split(':').next()).and_then(|number| number.parse::<u32>().ok())).collect()
+    expected_output
+        .lines()
+        .filter_map(|line| {
+            line.strip_prefix(">> ERROR at line ")
+                .or_else(|| line.strip_prefix("~~ ERROR at line "))
+                .and_then(|rest| rest.split(':').next())
+                .and_then(|number| number.parse::<u32>().ok())
+        })
+        .collect()
 }
 
 #[test]
 #[ignore]
 fn kiln_against_the_whole_godot_gdscript_test_suite() {
-    let root: PathBuf = std::env::var("KILN_GODOT_SRC").map(PathBuf::from).unwrap_or_else(|_| PathBuf::from(std::env::var("HOME").unwrap_or_default()).join("Projects/kiln-godot-src"));
+    let root: PathBuf = std::env::var("KILN_GODOT_SRC")
+        .map(PathBuf::from)
+        .unwrap_or_else(|_| PathBuf::from(std::env::var("HOME").unwrap_or_default()).join("Projects/kiln-godot-src"));
     let db: Db = db_from_json(CLASS_TABLE);
     let mut scripts: Vec<PathBuf> = Vec::new();
     collect_scripts(&root.join("modules/gdscript/tests/scripts"), &mut scripts);
     scripts.sort();
-    let (mut valid_scripts, mut false_error_scripts, mut warning_scripts, mut warning_differences): (usize, usize, usize, usize) = (0, 0, 0, 0);
+    let (mut valid_scripts, mut false_error_scripts, mut warning_scripts, mut warning_differences): (usize, usize, usize, usize) =
+        (0, 0, 0, 0);
     let (mut error_scripts, mut errors_found): (usize, usize) = (0, 0);
     let mut false_errors: Vec<String> = Vec::new();
     let mut warning_problems: Vec<String> = Vec::new();

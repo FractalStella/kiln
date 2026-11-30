@@ -1,4 +1,8 @@
-use std::{path::{Path, PathBuf}, sync::Mutex, time::Instant};
+use std::{
+    path::{Path, PathBuf},
+    sync::Mutex,
+    time::Instant,
+};
 
 pub const ALL: [(&str, &str, &[u8]); 29] = [
     ("animate", "kanim", include_bytes!("../../assets/examples/animate.kanim")),
@@ -32,25 +36,46 @@ pub const ALL: [(&str, &str, &[u8]); 29] = [
     ("vector", "kvector", include_bytes!("../../assets/examples/vector.kvector")),
 ];
 
-fn entry(module: &str) -> Option<&'static (&'static str, &'static str, &'static [u8])> { let base = crate::suite::base_id(module); ALL.iter().find(|e| e.0 == base) }
+fn entry(module: &str) -> Option<&'static (&'static str, &'static str, &'static [u8])> {
+    let base = crate::suite::base_id(module);
+    ALL.iter().find(|e| e.0 == base)
+}
 
-pub fn total_bytes() -> u64 { ALL.iter().map(|e| e.2.len() as u64).sum() }
+pub fn total_bytes() -> u64 {
+    ALL.iter().map(|e| e.2.len() as u64).sum()
+}
 
-pub fn dir(data: &Path) -> PathBuf { crate::workspace::Workspace::load(data).root().join("Examples") }
+pub fn dir(data: &Path) -> PathBuf {
+    crate::workspace::Workspace::load(data).root().join("Examples")
+}
 
 pub fn file_in(dir: &Path, module: &str) -> Option<PathBuf> {
-    let e = entry(module)?; let title = crate::suite::module(e.0)?.title;
+    let e = entry(module)?;
+    let title = crate::suite::module(e.0)?.title;
     Some(dir.join(format!("{title} example.{}", e.1)))
 }
 
-pub fn present(dir: &Path) -> Vec<&'static str> { ALL.iter().filter(|e| file_in(dir, e.0).is_some_and(|p| p.is_file())).map(|e| e.0).collect() }
+pub fn present(dir: &Path) -> Vec<&'static str> {
+    ALL.iter().filter(|e| file_in(dir, e.0).is_some_and(|p| p.is_file())).map(|e| e.0).collect()
+}
 
 static SEEN: Mutex<Option<(PathBuf, Instant, Vec<&'static str>)>> = Mutex::new(None);
-pub fn forget() { if let Ok(mut s) = SEEN.lock() { *s = None; } }
+pub fn forget() {
+    if let Ok(mut s) = SEEN.lock() {
+        *s = None;
+    }
+}
 pub fn present_cached(dir: &Path) -> Vec<&'static str> {
     if let Ok(mut s) = SEEN.lock() {
-        if let Some((d, at, list)) = s.as_ref() && d == dir && at.elapsed().as_secs() < 2 { return list.clone(); }
-        let list = present(dir); *s = Some((dir.to_path_buf(), Instant::now(), list.clone())); return list;
+        if let Some((d, at, list)) = s.as_ref()
+            && d == dir
+            && at.elapsed().as_secs() < 2
+        {
+            return list.clone();
+        }
+        let list = present(dir);
+        *s = Some((dir.to_path_buf(), Instant::now(), list.clone()));
+        return list;
     }
     present(dir)
 }
@@ -60,14 +85,22 @@ pub fn write_all(dir: &Path) -> Result<usize, String> {
     let mut made = 0;
     for e in ALL.iter() {
         let Some(path) = file_in(dir, e.0) else { continue };
-        if path.exists() { continue; }
-        crate::project::write_bytes_atomic(&path, e.2).map_err(|err| format!("Could not write {}: {err}", path.display()))?; made += 1;
+        if path.exists() {
+            continue;
+        }
+        crate::project::write_bytes_atomic(&path, e.2).map_err(|err| format!("Could not write {}: {err}", path.display()))?;
+        made += 1;
     }
-    forget(); Ok(made)
+    forget();
+    Ok(made)
 }
 
 #[derive(Default, Debug, PartialEq)]
-pub struct Erased { pub files: usize, pub bytes: u64, pub kept: Vec<String> }
+pub struct Erased {
+    pub files: usize,
+    pub bytes: u64,
+    pub kept: Vec<String>,
+}
 
 pub fn erase_all(dir: &Path) -> Erased {
     let mut out = Erased::default();
@@ -76,11 +109,16 @@ pub fn erase_all(dir: &Path) -> Erased {
         let Ok(found) = std::fs::read(&path) else { continue };
         let name = path.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned());
         if found == e.2 && std::fs::remove_file(&path).is_ok() {
-            out.files += 1; out.bytes += found.len() as u64;
+            out.files += 1;
+            out.bytes += found.len() as u64;
             let _ = std::fs::remove_file(path.with_extension(format!("{}.bak", e.1)));
-        } else { out.kept.push(name); }
+        } else {
+            out.kept.push(name);
+        }
     }
-    let _ = std::fs::remove_dir(dir); forget(); out
+    let _ = std::fs::remove_dir(dir);
+    forget();
+    out
 }
 
 #[cfg(test)]

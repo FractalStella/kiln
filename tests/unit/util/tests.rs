@@ -32,7 +32,8 @@ fn save_file_replaces_in_place_and_leaves_no_temp_file() {
     save_file(&file, "two").unwrap();
     assert_eq!(std::fs::read_to_string(&file).unwrap(), "two");
     assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1);
-    #[cfg(unix)] {
+    #[cfg(unix)]
+    {
         use std::os::unix::fs::PermissionsExt;
         std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o755)).unwrap();
         let link = dir.join("link.tscn");

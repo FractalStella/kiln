@@ -1,6 +1,7 @@
 use std::path::{Path, PathBuf};
 
-const TEXT_EXTENSIONS: [&str; 14] = ["tscn", "tres", "gd", "kn", "cfg", "godot", "json", "kdlg", "import", "gdshader", "gdshaderinc", "md", "txt", "csv"];
+const TEXT_EXTENSIONS: [&str; 14] =
+    ["tscn", "tres", "gd", "kn", "cfg", "godot", "json", "kdlg", "import", "gdshader", "gdshaderinc", "md", "txt", "csv"];
 
 fn walk(dir: &Path, out: &mut Vec<PathBuf>) {
     for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {

@@ -31,7 +31,11 @@ pub(super) fn list(settings: &super::settings::Settings) -> Vec<(String, String)
         ("Stage: show the profiler", "profiler"),
     ];
     let mut out: Vec<(String, String)> = entries.iter().map(|(label, id)| (label.to_string(), id.to_string())).collect();
-    out.extend(super::keymap::COMMANDS.iter().map(|(id, label, _)| (format!("{label}   {}", super::keymap::binding(settings, id)), format!("key:{id}"))));
+    out.extend(
+        super::keymap::COMMANDS
+            .iter()
+            .map(|(id, label, _)| (format!("{label}   {}", super::keymap::binding(settings, id)), format!("key:{id}"))),
+    );
     let more: [(&str, &str); 18] = [
         ("Panel: Library", "panel:library"),
         ("Asset library", "assets"),
@@ -72,12 +76,21 @@ impl Engine {
     pub(super) fn toggle_pause(&mut self) {
         let next: bool = !self.xf.paused_game;
         self.xf.paused_game = next;
-        if let Some(g) = &mut self.game_host { g.gpause(next); } else { self.call("pause", json!([next]), Rk::Quiet); }
+        if let Some(g) = &mut self.game_host {
+            g.gpause(next);
+        } else {
+            self.call("pause", json!([next]), Rk::Quiet);
+        }
     }
 
     pub(super) fn step_game(&mut self) {
         self.xf.paused_game = true;
-        if let Some(g) = &mut self.game_host { g.gpause(false); self.xf.x.step_until = Some(Instant::now() + Duration::from_millis(20)); } else { self.call("step", Value::Null, Rk::Quiet); }
+        if let Some(g) = &mut self.game_host {
+            g.gpause(false);
+            self.xf.x.step_until = Some(Instant::now() + Duration::from_millis(20));
+        } else {
+            self.call("step", Value::Null, Rk::Quiet);
+        }
     }
 
     pub(super) fn run_commands(&mut self, acts: &mut Vec<Act>) {
@@ -117,14 +130,29 @@ impl Engine {
                 "stats" => self.xf.stats = !self.xf.stats,
                 "clear_cache" => self.dlg = Some(Dlg::ClearCache),
                 "new_script" => self.open_new_script(None),
-                "script_part" => { let attach = self.selected_part_attach(); self.open_new_script(Some(attach)); }
-                "profiler" => { self.xf.station = forge::Station::Stage; self.show_bottom = true; self.bottom = Bottom::Profiler; }
+                "script_part" => {
+                    let attach = self.selected_part_attach();
+                    self.open_new_script(Some(attach));
+                }
+                "profiler" => {
+                    self.xf.station = forge::Station::Stage;
+                    self.show_bottom = true;
+                    self.bottom = Bottom::Profiler;
+                }
                 "settings" => self.xf.x.settings_open = true,
                 "help" => self.xf.x.help_open = true,
-                "poly" => { self.xf.x.poly.on = !self.xf.x.poly.on; self.xf.x.poly.for_sel.clear(); }
+                "poly" => {
+                    self.xf.x.poly.on = !self.xf.x.poly.on;
+                    self.xf.x.poly.for_sel.clear();
+                }
                 "pseudoloc" => self.xf.x.pseudoloc = !self.xf.x.pseudoloc,
                 "assets" => self.xf.x.assets.open = true,
-                "views:1" => { self.xf.nav.quad = false; self.xf.nav.two = false; self.xf.nav.quad_view = 0; self.sent_size = (0, 0); }
+                "views:1" => {
+                    self.xf.nav.quad = false;
+                    self.xf.nav.two = false;
+                    self.xf.nav.quad_view = 0;
+                    self.sent_size = (0, 0);
+                }
                 "views:cinematic" => self.xf.nav.cinematic = !self.xf.nav.cinematic,
                 "views:preview" => self.xf.nav.preview = !self.xf.nav.preview,
                 "views:smart" => self.xf.x.arrange.smart = !self.xf.x.arrange.smart,
@@ -132,11 +160,23 @@ impl Engine {
                 "views:transform" => self.xf.x.arrange.transform = Some([0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0]),
                 "views:snap" => self.xf.x.arrange.snap_open = true,
                 other => {
-                    if let Some(command) = other.strip_prefix("key:") { self.engine_command(command, acts); }
+                    if let Some(command) = other.strip_prefix("key:") {
+                        self.engine_command(command, acts);
+                    }
                     if let Some(panel) = other.strip_prefix("panel:") {
                         self.xf.station = forge::Station::Stage;
                         self.show_bottom = true;
-                        self.bottom = match panel { "output" => Bottom::Output, "problems" => Bottom::Problems, "debug" => Bottom::Debug, "anim" => Bottom::Anim, "tiles" => Bottom::Tiles, "frames" => Bottom::Frames, "audio" => Bottom::Audio, "git" => Bottom::Git, _ => Bottom::Library };
+                        self.bottom = match panel {
+                            "output" => Bottom::Output,
+                            "problems" => Bottom::Problems,
+                            "debug" => Bottom::Debug,
+                            "anim" => Bottom::Anim,
+                            "tiles" => Bottom::Tiles,
+                            "frames" => Bottom::Frames,
+                            "audio" => Bottom::Audio,
+                            "git" => Bottom::Git,
+                            _ => Bottom::Library,
+                        };
                     }
                     if let Some(name) = other.strip_prefix("go:") {
                         self.xf.station = station_named(name);

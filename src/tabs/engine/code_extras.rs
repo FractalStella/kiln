@@ -1,6 +1,6 @@
 use super::*;
 use eframe::egui::text::{LayoutJob, LayoutSection, TextFormat};
-use eframe::egui::{pos2, vec2, Color32, FontId, Rect, RichText};
+use eframe::egui::{Color32, FontId, Rect, RichText, pos2, vec2};
 use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Clone, Default)]
@@ -56,7 +56,13 @@ pub(super) fn mark_above(marks: &[Mark], line: usize) -> Option<String> {
     marks.iter().filter(|mark| mark.line <= line).max_by_key(|mark| mark.line).map(|mark| mark.name.clone())
 }
 
-pub(super) fn minimap_marks(ui: &egui::Ui, path: &Path, text: &str, style: crate::ember::Style, real_cs: bool) -> std::sync::Arc<Vec<Mark>> {
+pub(super) fn minimap_marks(
+    ui: &egui::Ui,
+    path: &Path,
+    text: &str,
+    style: crate::ember::Style,
+    real_cs: bool,
+) -> std::sync::Arc<Vec<Mark>> {
     let id: egui::Id = egui::Id::new(("minimap_marks", path));
     let key: u64 = super::ide_ui::hash_of(text);
     if let Some((had, marks)) = ui.data(|data| data.get_temp::<(u64, std::sync::Arc<Vec<Mark>>)>(id)) {
@@ -114,7 +120,8 @@ pub(super) fn hide_lines(job: &mut LayoutJob, hidden: &BTreeSet<usize>) {
         }
         start += part.len() + 1;
     }
-    let tiny: TextFormat = TextFormat { font_id: FontId::monospace(0.5), color: Color32::TRANSPARENT, line_height: Some(0.01), ..Default::default() };
+    let tiny: TextFormat =
+        TextFormat { font_id: FontId::monospace(0.5), color: Color32::TRANSPARENT, line_height: Some(0.01), ..Default::default() };
     let mut sections: Vec<LayoutSection> = vec![];
     for section in std::mem::take(&mut job.sections) {
         let (from, to): (usize, usize) = (section.byte_range.start.0, section.byte_range.end.0);
@@ -234,7 +241,8 @@ pub(super) fn convert_indent(text: &str, to_tabs: bool, width: usize) -> String 
         .map(|line| {
             let lead: usize = line.chars().take_while(|c| *c == ' ' || *c == '\t').count();
             let columns: usize = line.chars().take(lead).map(|c| if c == '\t' { width } else { 1 }).sum();
-            let indent: String = if to_tabs { format!("{}{}", "\t".repeat(columns / width), " ".repeat(columns % width)) } else { " ".repeat(columns) };
+            let indent: String =
+                if to_tabs { format!("{}{}", "\t".repeat(columns / width), " ".repeat(columns % width)) } else { " ".repeat(columns) };
             format!("{indent}{}", &line[lead..])
         })
         .collect::<Vec<String>>()
@@ -254,7 +262,8 @@ pub(super) fn external_command(template: &str, file: &Path, line: usize) -> Opti
         parts.push("{file}".into());
     }
     let program: String = parts.remove(0);
-    let args: Vec<String> = parts.iter().map(|part| part.replace("{file}", &file.display().to_string()).replace("{line}", &(line + 1).to_string())).collect();
+    let args: Vec<String> =
+        parts.iter().map(|part| part.replace("{file}", &file.display().to_string()).replace("{line}", &(line + 1).to_string())).collect();
     Some((program, args))
 }
 
@@ -295,7 +304,11 @@ impl Engine {
 
     pub(super) fn fold_all(&mut self, path: &Path, text: &str, fold: bool) {
         let lines: Vec<&str> = text.split('\n').collect();
-        let all: BTreeSet<usize> = if fold { (0..lines.len()).filter(|at| indent_of(lines[*at]) == 0 && block_end(&lines, *at).is_some()).collect() } else { BTreeSet::new() };
+        let all: BTreeSet<usize> = if fold {
+            (0..lines.len()).filter(|at| indent_of(lines[*at]) == 0 && block_end(&lines, *at).is_some()).collect()
+        } else {
+            BTreeSet::new()
+        };
         self.xf.x.code.folds.insert(path.to_path_buf(), all);
     }
 
@@ -316,7 +329,8 @@ impl Engine {
             if ctx.input_mut(|input| input.consume_key(Modifiers::COMMAND | Modifiers::ALT, key)) {
                 let mut all: Vec<usize> = self.xf.x.code.carets.clone();
                 all.push(f.cursor);
-                let edge: usize = if step < 0 { all.iter().copied().min().unwrap_or(f.cursor) } else { all.iter().copied().max().unwrap_or(f.cursor) };
+                let edge: usize =
+                    if step < 0 { all.iter().copied().min().unwrap_or(f.cursor) } else { all.iter().copied().max().unwrap_or(f.cursor) };
                 let (line, _) = ide_ui::line_col(&f.text, edge);
                 let (_, column) = ide_ui::line_col(&f.text, f.cursor);
                 let target: isize = line as isize + step;
@@ -419,11 +433,21 @@ impl Engine {
             }
             ui.separator();
             let selected: String = f.text.chars().skip(selection.0).take(selection.1 - selection.0).collect();
-            if ui.add_enabled(!selected.trim().is_empty(), egui::Button::new("Work out the selection")).on_disabled_hover_text("Select some text first").on_hover_text("Replace a sum such as 60 * 60 * 24 with its result").clicked() {
+            if ui
+                .add_enabled(!selected.trim().is_empty(), egui::Button::new("Work out the selection"))
+                .on_disabled_hover_text("Select some text first")
+                .on_hover_text("Replace a sum such as 60 * 60 * 24 with its result")
+                .clicked()
+            {
                 acts.push(Act::Call("evaluate", json!([selected]), Rk::Evaluated(f.path.clone(), selection.0, selection.1)));
                 ui.close();
             }
-            if ui.add_enabled(!self.xf.x.ep.prefs.external_editor.trim().is_empty(), egui::Button::new("Open in the external editor")).on_disabled_hover_text("Set an external editor in Preferences first").on_hover_text("Set the command in Editor settings, Text editor").clicked() {
+            if ui
+                .add_enabled(!self.xf.x.ep.prefs.external_editor.trim().is_empty(), egui::Button::new("Open in the external editor"))
+                .on_disabled_hover_text("Set an external editor in Preferences first")
+                .on_hover_text("Set the command in Editor settings, Text editor")
+                .clicked()
+            {
                 self.open_external(&f.path, line);
                 ui.close();
             }
@@ -435,13 +459,21 @@ impl Engine {
             }
             if ui.button("Online class reference").clicked() {
                 let word: String = ide_word(&f.text, f.cursor);
-                let page: String = if word.starts_with(|c: char| c.is_ascii_uppercase()) { format!("classes/class_{}.html", word.to_lowercase()) } else { "index.html".into() };
+                let page: String = if word.starts_with(|c: char| c.is_ascii_uppercase()) {
+                    format!("classes/class_{}.html", word.to_lowercase())
+                } else {
+                    "index.html".into()
+                };
                 super::panels::open_path(Path::new(&format!("https://docs.godotengine.org/en/stable/{page}")));
                 ui.close();
             }
             ui.separator();
             ui.checkbox(&mut self.xf.x.code.scripts_open, "Script list");
-            ui.label(RichText::new("Alt+click adds a caret. Ctrl+Alt+Up or Down adds one above or below. Esc keeps one.").size(11.0).color(theme::BONE3));
+            ui.label(
+                RichText::new("Alt+click adds a caret. Ctrl+Alt+Up or Down adds one above or below. Esc keeps one.")
+                    .size(11.0)
+                    .color(theme::BONE3),
+            );
         });
     }
 
@@ -452,7 +484,9 @@ impl Engine {
             ui.set_width(180.0);
             ui.set_height(height);
             ui.vertical(|ui| {
-                ui.add(egui::TextEdit::singleline(&mut self.xf.x.code.scripts_filter).hint_text("Find a script").desired_width(f32::INFINITY));
+                ui.add(
+                    egui::TextEdit::singleline(&mut self.xf.x.code.scripts_filter).hint_text("Find a script").desired_width(f32::INFINITY),
+                );
                 let wanted: String = self.xf.x.code.scripts_filter.to_lowercase();
                 egui::ScrollArea::vertical().id_salt("ide_scripts").auto_shrink([false, false]).show(ui, |ui| {
                     for entry in &entries {
@@ -461,7 +495,11 @@ impl Engine {
                             continue;
                         }
                         let name: String = entry.path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-                        if ui.add(egui::Button::selectable(entry.path == current, RichText::new(name).size(12.0)).truncate()).on_hover_text(relative).clicked() {
+                        if ui
+                            .add(egui::Button::selectable(entry.path == current, RichText::new(name).size(12.0)).truncate())
+                            .on_hover_text(relative)
+                            .clicked()
+                        {
                             acts.push(Act::OpenFile(entry.path.clone()));
                         }
                     }
@@ -484,7 +522,11 @@ impl Engine {
             let lead: f32 = indent_of(line) as f32 * 0.8;
             let length: f32 = line.trim().chars().count() as f32 * 0.8;
             if length > 0.0 {
-                painter.rect_filled(Rect::from_min_size(pos2(rect.left() + 3.0 + lead, y), vec2(length.min(58.0 - lead).max(1.0), (step * 0.7).max(0.6))), 0.0, theme::BONE3.gamma_multiply(0.7));
+                painter.rect_filled(
+                    Rect::from_min_size(pos2(rect.left() + 3.0 + lead, y), vec2(length.min(58.0 - lead).max(1.0), (step * 0.7).max(0.6))),
+                    0.0,
+                    theme::BONE3.gamma_multiply(0.7),
+                );
             }
         }
         for mark in marks {
@@ -501,7 +543,11 @@ impl Engine {
                 response.clone().on_hover_text_at_pointer(name);
             }
         }
-        painter.rect_filled(Rect::from_min_size(pos2(rect.left(), rect.top() + current as f32 * step), vec2(rect.width(), step.max(2.0))), 0.0, theme::EMBER.gamma_multiply(0.7));
+        painter.rect_filled(
+            Rect::from_min_size(pos2(rect.left(), rect.top() + current as f32 * step), vec2(rect.width(), step.max(2.0))),
+            0.0,
+            theme::EMBER.gamma_multiply(0.7),
+        );
         let at = response.interact_pointer_pos()?;
         Some((((at.y - rect.top()) / step).max(0.0) as usize).min(lines.len().saturating_sub(1)))
     }

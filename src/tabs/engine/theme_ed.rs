@@ -1,5 +1,5 @@
 use super::*;
-use eframe::egui::{vec2, RichText};
+use eframe::egui::{RichText, vec2};
 
 #[derive(Default)]
 pub struct ThemeEd {
@@ -12,7 +12,12 @@ pub struct ThemeEd {
     pub err: String,
 }
 
-const KINDS: [(&str, &str, &str); 4] = [("color", "colors", "Colours"), ("constant", "constants", "Numbers"), ("font_size", "font_sizes", "Text sizes"), ("stylebox", "styleboxes", "Boxes (backgrounds and borders)")];
+const KINDS: [(&str, &str, &str); 4] = [
+    ("color", "colors", "Colours"),
+    ("constant", "constants", "Numbers"),
+    ("font_size", "font_sizes", "Text sizes"),
+    ("stylebox", "styleboxes", "Boxes (backgrounds and borders)"),
+];
 
 fn colour(value: &Value) -> [f32; 4] {
     let get = |index: usize| value[index].as_f64().unwrap_or(1.0) as f32;

@@ -97,7 +97,10 @@ fn files(dir: &Path, out: &mut Vec<PathBuf>) {
 }
 
 fn quote(text: &str) -> String {
-    let mut lines: Vec<String> = text.split_inclusive('\n').map(|part| format!("\"{}\"", part.replace('\\', "\\\\").replace('"', "\\\"").replace('\n', "\\n"))).collect();
+    let mut lines: Vec<String> = text
+        .split_inclusive('\n')
+        .map(|part| format!("\"{}\"", part.replace('\\', "\\\\").replace('"', "\\\"").replace('\n', "\\n")))
+        .collect();
     if lines.is_empty() {
         lines.push("\"\"".to_string());
     }
@@ -108,7 +111,9 @@ fn quote(text: &str) -> String {
 }
 
 pub fn render(entries: &BTreeMap<String, Vec<String>>, name: &str) -> String {
-    let mut out: String = format!("# Translation template for {name}\nmsgid \"\"\nmsgstr \"\"\n\"Project-Id-Version: {name}\\n\"\n\"MIME-Version: 1.0\\n\"\n\"Content-Type: text/plain; charset=UTF-8\\n\"\n\"Content-Transfer-Encoding: 8bit\\n\"\n");
+    let mut out: String = format!(
+        "# Translation template for {name}\nmsgid \"\"\nmsgstr \"\"\n\"Project-Id-Version: {name}\\n\"\n\"MIME-Version: 1.0\\n\"\n\"Content-Type: text/plain; charset=UTF-8\\n\"\n\"Content-Transfer-Encoding: 8bit\\n\"\n"
+    );
     for (text, places) in entries {
         out.push('\n');
         for place in places {

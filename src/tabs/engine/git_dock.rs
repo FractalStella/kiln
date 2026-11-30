@@ -33,7 +33,11 @@ fn blame_text(project: &Path, file: &str) -> Result<String, String> {
         let who: String = match blame.get_line(number + 1) {
             Some(hunk) if !hunk.final_commit_id().is_zero() => {
                 let id: String = hunk.final_commit_id().to_string();
-                let author: String = repository.find_commit(hunk.final_commit_id()).ok().and_then(|commit| commit.author().name().map(String::from)).unwrap_or_default();
+                let author: String = repository
+                    .find_commit(hunk.final_commit_id())
+                    .ok()
+                    .and_then(|commit| commit.author().name().map(String::from))
+                    .unwrap_or_default();
                 format!("{} {:<12.12}", &id[..7], author)
             }
             _ => format!("{:<20}", "not committed"),
@@ -50,15 +54,26 @@ impl Engine {
             view.text.clear();
             return;
         }
-        let result: Result<String, String> = if view.blame { blame_text(project, &view.file) } else { vcs::diff(project, &view.file, view.staged) };
+        let result: Result<String, String> =
+            if view.blame { blame_text(project, &view.file) } else { vcs::diff(project, &view.file, view.staged) };
         view.text = result.unwrap_or_else(|error| error);
     }
 
     fn git_reload(&mut self, project: &Path) {
         self.xf.x.gitv.states_at = Some(Instant::now());
-        let slot: std::sync::Arc<std::sync::Mutex<Option<(Vec<vcs::FileState>, Vec<(String, bool)>)>>> = Default::default(); self.xf.x.gitv.reading = Some(slot.clone());
-        let folder = project.to_path_buf(); let ctx = crate::tabs::fd::ctx();
-        std::thread::spawn(move || { let found = (vcs::file_states(&folder), net::branches(&folder)); if let Ok(mut s) = slot.lock() { *s = Some(found); } if let Some(c) = ctx { c.request_repaint(); } });
+        let slot: std::sync::Arc<std::sync::Mutex<Option<(Vec<vcs::FileState>, Vec<(String, bool)>)>>> = Default::default();
+        self.xf.x.gitv.reading = Some(slot.clone());
+        let folder = project.to_path_buf();
+        let ctx = crate::tabs::fd::ctx();
+        std::thread::spawn(move || {
+            let found = (vcs::file_states(&folder), net::branches(&folder));
+            if let Ok(mut s) = slot.lock() {
+                *s = Some(found);
+            }
+            if let Some(c) = ctx {
+                c.request_repaint();
+            }
+        });
         self.git_at = Instant::now() - Duration::from_secs(10);
         self.git_show(project);
     }
@@ -69,14 +84,19 @@ impl Engine {
             self.git_reload(&project);
         }
         let arrived = self.xf.x.gitv.reading.as_ref().and_then(|r| r.lock().ok().and_then(|mut s| s.take()));
-        if let Some((states, branches)) = arrived { self.xf.x.gitv.states = states; self.xf.x.gitv.branches = branches; self.xf.x.gitv.reading = None; }
+        if let Some((states, branches)) = arrived {
+            self.xf.x.gitv.states = states;
+            self.xf.x.gitv.branches = branches;
+            self.xf.x.gitv.reading = None;
+        }
         let states: Vec<vcs::FileState> = self.xf.x.gitv.states.clone();
         let branches: Vec<(String, bool)> = self.xf.x.gitv.branches.clone();
         let mut reload: bool = false;
         ui.columns(3, |columns| {
             let left: &mut egui::Ui = &mut columns[0];
             left.horizontal(|ui| {
-                let current: String = branches.iter().find(|branch| branch.1).map(|branch| branch.0.clone()).unwrap_or_else(|| "no branch".into());
+                let current: String =
+                    branches.iter().find(|branch| branch.1).map(|branch| branch.0.clone()).unwrap_or_else(|| "no branch".into());
                 ui.menu_button(format!("⎇ {current} ▾"), |ui| {
                     for (name, is_current) in &branches {
                         if ui.selectable_label(*is_current, name).clicked() && !is_current {
@@ -109,31 +129,40 @@ impl Engine {
                     reload = true;
                 }
             });
-            egui::ScrollArea::vertical().id_salt("eng_git_changes").max_height((left.available_height() - 62.0).max(40.0)).auto_shrink([false, false]).show(left, |ui| {
-                if states.is_empty() {
-                    ui.label(RichText::new("Nothing has changed").color(theme::BONE3));
-                }
-                for state in &states {
-                    ui.horizontal(|ui| {
-                        let mut staged: bool = state.staged.is_some() && state.unstaged.is_none();
-                        if ui.checkbox(&mut staged, "").on_hover_text("Include in the next commit").changed() {
-                            let result: Result<(), String> = if staged { vcs::stage(&project, &state.path) } else { vcs::unstage(&project, &state.path) };
-                            if let Err(error) = result {
-                                notify(Level::Error, error);
+            egui::ScrollArea::vertical()
+                .id_salt("eng_git_changes")
+                .max_height((left.available_height() - 62.0).max(40.0))
+                .auto_shrink([false, false])
+                .show(left, |ui| {
+                    if states.is_empty() {
+                        ui.label(RichText::new("Nothing has changed").color(theme::BONE3));
+                    }
+                    for state in &states {
+                        ui.horizontal(|ui| {
+                            let mut staged: bool = state.staged.is_some() && state.unstaged.is_none();
+                            if ui.checkbox(&mut staged, "").on_hover_text("Include in the next commit").changed() {
+                                let result: Result<(), String> =
+                                    if staged { vcs::stage(&project, &state.path) } else { vcs::unstage(&project, &state.path) };
+                                if let Err(error) = result {
+                                    notify(Level::Error, error);
+                                }
+                                reload = true;
                             }
-                            reload = true;
-                        }
-                        let letter: char = state.unstaged.or(state.staged).unwrap_or('M');
-                        ui.label(RichText::new(letter.to_string()).monospace().color(state_color(letter)));
-                        let picked: bool = self.xf.x.gitv.file == state.path;
-                        if ui.selectable_label(picked, RichText::new(&state.path).size(12.0)).on_hover_text("Show what changed. Double-click opens the file.").clicked() {
-                            self.xf.x.gitv.file = state.path.clone();
-                            self.xf.x.gitv.staged = state.unstaged.is_none();
-                            reload = true;
-                        }
-                    });
-                }
-            });
+                            let letter: char = state.unstaged.or(state.staged).unwrap_or('M');
+                            ui.label(RichText::new(letter.to_string()).monospace().color(state_color(letter)));
+                            let picked: bool = self.xf.x.gitv.file == state.path;
+                            if ui
+                                .selectable_label(picked, RichText::new(&state.path).size(12.0))
+                                .on_hover_text("Show what changed. Double-click opens the file.")
+                                .clicked()
+                            {
+                                self.xf.x.gitv.file = state.path.clone();
+                                self.xf.x.gitv.staged = state.unstaged.is_none();
+                                reload = true;
+                            }
+                        });
+                    }
+                });
             left.add(egui::TextEdit::singleline(&mut self.git_msg).hint_text("Commit message").desired_width(f32::INFINITY));
             left.horizontal(|ui| {
                 if theme::quiet_button(ui, "Suggest", "Write a message from the changes").clicked() {
@@ -143,7 +172,11 @@ impl Engine {
                 ui.add_enabled_ui(!self.git_msg.trim().is_empty() && !states.is_empty(), |ui| {
                     let label: &str = if has_staged { "Commit ticked" } else { "Commit all" };
                     if theme::primary_button(ui, "", label, "Commit the ticked files, or everything when none is ticked").clicked() {
-                        let result: Result<String, String> = if has_staged { vcs::commit_staged(&project, self.git_msg.trim(), false) } else { core::commit_all(&project, self.git_msg.trim()) };
+                        let result: Result<String, String> = if has_staged {
+                            vcs::commit_staged(&project, self.git_msg.trim(), false)
+                        } else {
+                            core::commit_all(&project, self.git_msg.trim())
+                        };
                         match result {
                             Ok(hash) => {
                                 notify(Level::Success, format!("Committed {hash}"));
@@ -157,7 +190,10 @@ impl Engine {
             });
             let middle: &mut egui::Ui = &mut columns[1];
             middle.horizontal(|ui| {
-                ui.label(RichText::new(if self.xf.x.gitv.file.is_empty() { "Pick a file".to_string() } else { self.xf.x.gitv.file.clone() }).color(theme::BONE2));
+                ui.label(
+                    RichText::new(if self.xf.x.gitv.file.is_empty() { "Pick a file".to_string() } else { self.xf.x.gitv.file.clone() })
+                        .color(theme::BONE2),
+                );
                 if !self.xf.x.gitv.file.is_empty() {
                     for (label, blame) in [("Changes", false), ("Who wrote it", true)] {
                         if ui.selectable_label(self.xf.x.gitv.blame == blame, label).clicked() {

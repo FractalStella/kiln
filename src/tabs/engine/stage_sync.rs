@@ -6,7 +6,18 @@ impl Engine {
         if !ready {
             return;
         }
-        if !self.xf.x.proto_warned { self.xf.x.proto_warned = true; let got: u32 = self.host.as_ref().map_or(0, |host| host.proto()); if got < super::host::HOST_PROTO { let msg: String = format!("The engine program is out of date (speaks version {got}, Kiln needs {}). Run ./install.sh to rebuild and reinstall it, or the game view will stay empty.", super::host::HOST_PROTO); self.status = msg.clone(); notify(Level::Error, msg); } }
+        if !self.xf.x.proto_warned {
+            self.xf.x.proto_warned = true;
+            let got: u32 = self.host.as_ref().map_or(0, |host| host.proto());
+            if got < super::host::HOST_PROTO {
+                let msg: String = format!(
+                    "The engine program is out of date (speaks version {got}, Kiln needs {}). Run ./install.sh to rebuild and reinstall it, or the game view will stay empty.",
+                    super::host::HOST_PROTO
+                );
+                self.status = msg.clone();
+                notify(Level::Error, msg);
+            }
+        }
         if !self.xf.x.settings_applied {
             self.xf.x.settings_applied = true;
             self.xf.x.settings = super::settings::load();
@@ -38,7 +49,9 @@ impl Engine {
         if let Some(host) = self.host.as_mut() {
             host.set_live(playing);
         }
-        if self.scene.as_ref().is_some_and(|scene| scene.can_undo || scene.can_redo) && self.xf.x.history_at.elapsed() > Duration::from_millis(1000) {
+        if self.scene.as_ref().is_some_and(|scene| scene.can_undo || scene.can_redo)
+            && self.xf.x.history_at.elapsed() > Duration::from_millis(1000)
+        {
             self.xf.x.history_at = Instant::now();
             self.call("history", Value::Null, Rk::History);
         }
@@ -54,9 +67,18 @@ impl Engine {
             self.call("snap", json!([{"gx": across, "gy": down}]), Rk::Quiet);
         }
         let move_mode: u8 = crate::wallpaper::config().view_quality;
-        if self.xf.x.move_mode_sent != Some(move_mode) { self.xf.x.move_mode_sent = Some(move_mode); self.call("view3", json!([{"move_mode": move_mode}]), Rk::Quiet); }
+        if self.xf.x.move_mode_sent != Some(move_mode) {
+            self.xf.x.move_mode_sent = Some(move_mode);
+            self.call("view3", json!([{"move_mode": move_mode}]), Rk::Quiet);
+        }
         let mut wanted: nav::HostView = self.xf.nav.wanted();
-        if self.xf.nav.preview && !self.xf.nav.cinematic && self.xf.nav.look_through.is_empty() && !self.playing && !self.xf.mode2d && self.sel_class() == "Camera3D" {
+        if self.xf.nav.preview
+            && !self.xf.nav.cinematic
+            && self.xf.nav.look_through.is_empty()
+            && !self.playing
+            && !self.xf.mode2d
+            && self.sel_class() == "Camera3D"
+        {
             wanted.pip = self.sel.clone();
         }
         if self.xf.nav.sent.as_ref() != Some(&wanted) {

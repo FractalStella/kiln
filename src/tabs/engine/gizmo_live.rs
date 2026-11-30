@@ -1,6 +1,6 @@
 use super::nav::{self, Cam3, FIELD_OF_VIEW_DEGREES};
 use glam::Vec3;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 const NEAR: f32 = 0.05;
 const ORTHO_BACKOFF: f32 = 2000.0;
@@ -78,7 +78,8 @@ fn gizmo_2d(info: &Value, zoom: f32, offset: (f32, f32)) -> Option<Value> {
     if world.len() != 6 {
         return None;
     }
-    let view: [f32; 6] = [world[0] * zoom, world[1] * zoom, world[2] * zoom, world[3] * zoom, world[4] * zoom + offset.0, world[5] * zoom + offset.1];
+    let view: [f32; 6] =
+        [world[0] * zoom, world[1] * zoom, world[2] * zoom, world[3] * zoom, world[4] * zoom + offset.0, world[5] * zoom + offset.1];
     Some(json!({"k": "2d", "gt": view, "r": info["r"].clone(), "ctl": info["ctl"].clone()}))
 }
 

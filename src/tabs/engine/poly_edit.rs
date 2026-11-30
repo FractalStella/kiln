@@ -1,6 +1,6 @@
 use super::nav::{self, Affine};
 use super::*;
-use eframe::egui::{vec2, Color32, Painter, Rect, Stroke};
+use eframe::egui::{Color32, Painter, Rect, Stroke, vec2};
 
 pub struct Poly {
     pub on: bool,
@@ -15,7 +15,16 @@ pub struct Poly {
 
 impl Default for Poly {
     fn default() -> Self {
-        Poly { on: false, data: Value::Null, shape: Value::Null, points: Vec::new(), grab: None, handle: None, for_sel: String::new(), fetch_at: Instant::now() }
+        Poly {
+            on: false,
+            data: Value::Null,
+            shape: Value::Null,
+            points: Vec::new(),
+            grab: None,
+            handle: None,
+            for_sel: String::new(),
+            fetch_at: Instant::now(),
+        }
     }
 }
 
@@ -25,7 +34,9 @@ fn readings(value: &Value) -> Vec<f32> {
 
 impl Engine {
     pub(super) fn poly_active(&self) -> bool {
-        self.xf.x.poly.on && (self.xf.x.poly.data["kind"].as_str().is_some_and(|kind| !kind.is_empty()) || self.xf.x.poly.shape["kind"].as_str().is_some_and(|kind| !kind.is_empty()))
+        self.xf.x.poly.on
+            && (self.xf.x.poly.data["kind"].as_str().is_some_and(|kind| !kind.is_empty())
+                || self.xf.x.poly.shape["kind"].as_str().is_some_and(|kind| !kind.is_empty()))
     }
 
     pub(super) fn poly_sync(&mut self) {
@@ -34,7 +45,11 @@ impl Engine {
             return;
         }
         let selection_changed: bool = self.xf.x.poly.for_sel != self.sel;
-        if selection_changed || (self.xf.x.poly.fetch_at.elapsed() > Duration::from_millis(400) && self.xf.x.poly.grab.is_none() && self.xf.x.poly.handle.is_none()) {
+        if selection_changed
+            || (self.xf.x.poly.fetch_at.elapsed() > Duration::from_millis(400)
+                && self.xf.x.poly.grab.is_none()
+                && self.xf.x.poly.handle.is_none())
+        {
             self.xf.x.poly.for_sel = self.sel.clone();
             self.xf.x.poly.fetch_at = Instant::now();
             let selected: String = self.sel.clone();
@@ -45,7 +60,12 @@ impl Engine {
 
     pub(super) fn poly_store(&mut self, data: Value) {
         if self.xf.x.poly.grab.is_none() {
-            self.xf.x.poly.points = data["pts"].as_array().map(|list| list.iter().map(|pair| (pair[0].as_f64().unwrap_or(0.0) as f32, pair[1].as_f64().unwrap_or(0.0) as f32)).collect()).unwrap_or_default();
+            self.xf.x.poly.points = data["pts"]
+                .as_array()
+                .map(|list| {
+                    list.iter().map(|pair| (pair[0].as_f64().unwrap_or(0.0) as f32, pair[1].as_f64().unwrap_or(0.0) as f32)).collect()
+                })
+                .unwrap_or_default();
         }
         self.xf.x.poly.data = data;
     }
@@ -77,10 +97,17 @@ impl Engine {
         }
         let line: Color32 = Color32::from_rgb(120, 220, 255);
         if let Some(affine) = self.poly_affine() {
-            let screen: Vec<egui::Pos2> = self.xf.x.poly.points.iter().map(|(x, y)| {
-                let (vx, vy): (f32, f32) = affine.apply(*x, *y);
-                to_screen(vx, vy)
-            }).collect();
+            let screen: Vec<egui::Pos2> = self
+                .xf
+                .x
+                .poly
+                .points
+                .iter()
+                .map(|(x, y)| {
+                    let (vx, vy): (f32, f32) = affine.apply(*x, *y);
+                    to_screen(vx, vy)
+                })
+                .collect();
             let closed: bool = self.xf.x.poly.data["kind"].as_str() == Some("polygon");
             for index in 0..screen.len().saturating_sub(1) {
                 painter.line_segment([screen[index], screen[index + 1]], Stroke::new(1.5, line));
@@ -90,8 +117,17 @@ impl Engine {
             }
             for (index, point) in screen.iter().enumerate() {
                 let active: bool = self.xf.x.poly.grab == Some(index);
-                painter.rect_filled(Rect::from_center_size(*point, vec2(9.0, 9.0)), 2.0, if active { theme::EMBER_HI } else { Color32::WHITE });
-                painter.rect_stroke(Rect::from_center_size(*point, vec2(9.0, 9.0)), 2.0, Stroke::new(1.0, theme::INK0), egui::StrokeKind::Inside);
+                painter.rect_filled(
+                    Rect::from_center_size(*point, vec2(9.0, 9.0)),
+                    2.0,
+                    if active { theme::EMBER_HI } else { Color32::WHITE },
+                );
+                painter.rect_stroke(
+                    Rect::from_center_size(*point, vec2(9.0, 9.0)),
+                    2.0,
+                    Stroke::new(1.0, theme::INK0),
+                    egui::StrokeKind::Inside,
+                );
             }
         }
         if let Some(affine) = self.shape_affine() {

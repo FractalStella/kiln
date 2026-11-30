@@ -1,53 +1,144 @@
 use crate::{tabs::fd::layout, workspace};
 use serde::{Deserialize, Serialize};
-use std::{collections::{BTreeMap, BTreeSet}, path::{Path, PathBuf}};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    path::{Path, PathBuf},
+};
 
-pub struct ForgeFile { pub kind: &'static str, pub name: String, pub bytes: Vec<u8>, later: Option<Box<dyn FnOnce() -> Vec<u8> + Send>> }
+pub struct ForgeFile {
+    pub kind: &'static str,
+    pub name: String,
+    pub bytes: Vec<u8>,
+    later: Option<Box<dyn FnOnce() -> Vec<u8> + Send>>,
+}
 impl ForgeFile {
-    pub fn new(kind: &'static str, name: impl Into<String>, bytes: Vec<u8>) -> ForgeFile { ForgeFile { kind, name: name.into(), bytes, later: None } }
-    pub fn later(kind: &'static str, name: impl Into<String>, make: impl FnOnce() -> Vec<u8> + Send + 'static) -> ForgeFile { ForgeFile { kind, name: name.into(), bytes: vec![], later: Some(Box::new(make)) } }
-    pub fn make(&mut self) { if let Some(make) = self.later.take() { self.bytes = make(); } }
+    pub fn new(kind: &'static str, name: impl Into<String>, bytes: Vec<u8>) -> ForgeFile {
+        ForgeFile { kind, name: name.into(), bytes, later: None }
+    }
+    pub fn later(kind: &'static str, name: impl Into<String>, make: impl FnOnce() -> Vec<u8> + Send + 'static) -> ForgeFile {
+        ForgeFile { kind, name: name.into(), bytes: vec![], later: Some(Box::new(make)) }
+    }
+    pub fn make(&mut self) {
+        if let Some(make) = self.later.take() {
+            self.bytes = make();
+        }
+    }
 }
 
 pub fn picture(shared: &crate::tabs::Shared, id: Option<u32>, stem: &str) -> Option<ForgeFile> {
-    let texture = shared.texture(id?)?; let (w, h, pixels) = (texture.w, texture.h, texture.rgba.clone());
+    let texture = shared.texture(id?)?;
+    let (w, h, pixels) = (texture.w, texture.h, texture.rgba.clone());
     let name: String = texture.name.chars().map(|c| if c.is_alphanumeric() || matches!(c, ' ' | '-' | '_') { c } else { '_' }).collect();
-    Some(ForgeFile::later("textures", format!("{stem} {}.png", name.trim()), move || crate::project::png(w, h, &pixels, image::ExtendedColorType::Rgba8).unwrap_or_default()))
+    Some(ForgeFile::later("textures", format!("{stem} {}.png", name.trim()), move || {
+        crate::project::png(w, h, &pixels, image::ExtendedColorType::Rgba8).unwrap_or_default()
+    }))
 }
 
-pub struct Job { pub project: PathBuf, pub game: PathBuf, pub source: PathBuf, pub files: Vec<ForgeFile>, pub commit_outputs: bool, pub tell: bool }
-pub struct Done { pub tell: bool, pub name: String, pub result: Result<Report, String> }
+pub struct Job {
+    pub project: PathBuf,
+    pub game: PathBuf,
+    pub source: PathBuf,
+    pub files: Vec<ForgeFile>,
+    pub commit_outputs: bool,
+    pub tell: bool,
+}
+pub struct Done {
+    pub tell: bool,
+    pub name: String,
+    pub result: Result<Report, String>,
+}
 static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 static QUEUE: std::sync::Mutex<Option<std::sync::mpsc::Sender<Job>>> = std::sync::Mutex::new(None);
 static FINISHED: std::sync::Mutex<Vec<Done>> = std::sync::Mutex::new(Vec::new());
 static WAITING: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
-fn locked() -> std::sync::MutexGuard<'static, ()> { LOCK.lock().unwrap_or_else(|e| e.into_inner()) }
-pub fn waiting() -> usize { WAITING.load(std::sync::atomic::Ordering::SeqCst) }
-pub fn finished() -> Vec<Done> { FINISHED.lock().map(|mut f| std::mem::take(&mut *f)).unwrap_or_default() }
+fn locked() -> std::sync::MutexGuard<'static, ()> {
+    LOCK.lock().unwrap_or_else(|e| e.into_inner())
+}
+pub fn waiting() -> usize {
+    WAITING.load(std::sync::atomic::Ordering::SeqCst)
+}
+pub fn finished() -> Vec<Done> {
+    FINISHED.lock().map(|mut f| std::mem::take(&mut *f)).unwrap_or_default()
+}
 fn run(mut job: Job) {
     let name = job.source.file_stem().map_or_else(String::new, |n| n.to_string_lossy().into_owned());
-    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| { for file in &mut job.files { file.make(); } job.files.retain(|f| !f.bytes.is_empty()); apply(&job.project, &job.game, &job.source, &job.files, job.commit_outputs) })).unwrap_or_else(|_| Err("making the files hit an internal error".into()));
-    if let Ok(mut f) = FINISHED.lock() { f.push(Done { tell: job.tell, name, result }); }
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        for file in &mut job.files {
+            file.make();
+        }
+        job.files.retain(|f| !f.bytes.is_empty());
+        apply(&job.project, &job.game, &job.source, &job.files, job.commit_outputs)
+    }))
+    .unwrap_or_else(|_| Err("making the files hit an internal error".into()));
+    if let Ok(mut f) = FINISHED.lock() {
+        f.push(Done { tell: job.tell, name, result });
+    }
 }
 pub fn queue(job: Job) {
-    if cfg!(test) { run(job); return; }
+    if cfg!(test) {
+        run(job);
+        return;
+    }
     WAITING.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
     let Ok(mut slot) = QUEUE.lock() else { return };
-    let sender = slot.get_or_insert_with(|| { let (tx, rx) = std::sync::mpsc::channel::<Job>(); std::thread::spawn(move || for job in rx { run(job); WAITING.fetch_sub(1, std::sync::atomic::Ordering::SeqCst); if let Some(c) = crate::tabs::fd::ctx() { c.request_repaint(); } }); tx });
+    let sender = slot.get_or_insert_with(|| {
+        let (tx, rx) = std::sync::mpsc::channel::<Job>();
+        std::thread::spawn(move || {
+            for job in rx {
+                run(job);
+                WAITING.fetch_sub(1, std::sync::atomic::Ordering::SeqCst);
+                if let Some(c) = crate::tabs::fd::ctx() {
+                    c.request_repaint();
+                }
+            }
+        });
+        tx
+    });
     let _ = sender.send(job);
 }
 pub fn in_background(work: impl FnOnce() + Send + 'static) {
-    struct Counted; impl Drop for Counted { fn drop(&mut self) { WAITING.fetch_sub(1, std::sync::atomic::Ordering::SeqCst); if let Some(c) = crate::tabs::fd::ctx() { c.request_repaint(); } } }
-    WAITING.fetch_add(1, std::sync::atomic::Ordering::SeqCst); let counted = Counted;
-    std::thread::spawn(move || { let _counted = counted; let _one_at_a_time = locked(); work(); });
+    struct Counted;
+    impl Drop for Counted {
+        fn drop(&mut self) {
+            WAITING.fetch_sub(1, std::sync::atomic::Ordering::SeqCst);
+            if let Some(c) = crate::tabs::fd::ctx() {
+                c.request_repaint();
+            }
+        }
+    }
+    WAITING.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    let counted = Counted;
+    std::thread::spawn(move || {
+        let _counted = counted;
+        let _one_at_a_time = locked();
+        work();
+    });
 }
 pub type Pending<T> = std::sync::mpsc::Receiver<T>;
-pub fn start<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> Pending<T> { let (tx, rx) = std::sync::mpsc::channel(); in_background(move || { let _ = tx.send(work()); }); rx }
-pub fn done<T>(slot: &mut Option<Pending<T>>) -> Option<Option<T>> {
-    let got = match slot.as_ref()?.try_recv() { Ok(value) => Some(value), Err(std::sync::mpsc::TryRecvError::Disconnected) => None, Err(std::sync::mpsc::TryRecvError::Empty) => return None };
-    *slot = None; Some(got)
+pub fn start<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> Pending<T> {
+    let (tx, rx) = std::sync::mpsc::channel();
+    in_background(move || {
+        let _ = tx.send(work());
+    });
+    rx
 }
-pub fn wait() { for _ in 0..600 { if waiting() == 0 { return; } std::thread::sleep(std::time::Duration::from_millis(50)); } }
+pub fn done<T>(slot: &mut Option<Pending<T>>) -> Option<Option<T>> {
+    let got = match slot.as_ref()?.try_recv() {
+        Ok(value) => Some(value),
+        Err(std::sync::mpsc::TryRecvError::Disconnected) => None,
+        Err(std::sync::mpsc::TryRecvError::Empty) => return None,
+    };
+    *slot = None;
+    Some(got)
+}
+pub fn wait() {
+    for _ in 0..600 {
+        if waiting() == 0 {
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+}
 
 const LIST: &str = "kiln/exports.json";
 const STATE: &str = ".kiln/export_state.json";
@@ -57,42 +148,97 @@ const BEGIN: &str = "# Kiln generated files: begin (made again from the kiln fol
 const END: &str = "# Kiln generated files: end";
 
 #[derive(Serialize, Deserialize, Default, Clone, PartialEq, Debug)]
-pub struct List { pub sources: BTreeMap<String, BTreeSet<String>> }
+pub struct List {
+    pub sources: BTreeMap<String, BTreeSet<String>>,
+}
 #[derive(Serialize, Deserialize, Default, Clone, PartialEq)]
-struct Ids { sidecars: BTreeMap<String, String>, scenes: BTreeMap<String, String> }
+struct Ids {
+    sidecars: BTreeMap<String, String>,
+    scenes: BTreeMap<String, String>,
+}
 #[derive(Serialize, Deserialize, Default, Clone)]
-struct Made { source: u64, outputs: BTreeMap<String, u64> }
+struct Made {
+    source: u64,
+    outputs: BTreeMap<String, u64>,
+}
 #[derive(Serialize, Deserialize, Default, Clone)]
-struct State { made: BTreeMap<String, Made> }
+struct State {
+    made: BTreeMap<String, Made>,
+}
 
 #[derive(Default, Debug, PartialEq)]
-pub struct Report { pub written: Vec<String>, pub kept: Vec<String> }
+pub struct Report {
+    pub written: Vec<String>,
+    pub kept: Vec<String>,
+}
 
-pub fn hash(bytes: &[u8]) -> u64 { bytes.iter().fold(0xcbf2_9ce4_8422_2325u64, |h, b| (h ^ *b as u64).wrapping_mul(0x100_0000_01b3)) }
-fn read<T: Default + serde::de::DeserializeOwned>(file: &Path) -> T { std::fs::read(file).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default() }
-fn write<T: Serialize>(file: &Path, value: &T) -> Result<(), String> { if let Some(d) = file.parent() { std::fs::create_dir_all(d).map_err(|e| e.to_string())?; } crate::project::write_bytes_atomic(file, &serde_json::to_vec_pretty(value).map_err(|e| e.to_string())?).map_err(|e| e.to_string()) }
-pub fn list(project: &Path) -> List { read(&project.join(LIST)) }
-fn slashed(path: &Path) -> String { path.to_string_lossy().replace('\\', "/") }
+pub fn hash(bytes: &[u8]) -> u64 {
+    bytes.iter().fold(0xcbf2_9ce4_8422_2325u64, |h, b| (h ^ *b as u64).wrapping_mul(0x100_0000_01b3))
+}
+fn read<T: Default + serde::de::DeserializeOwned>(file: &Path) -> T {
+    std::fs::read(file).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+}
+fn write<T: Serialize>(file: &Path, value: &T) -> Result<(), String> {
+    if let Some(d) = file.parent() {
+        std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
+    }
+    crate::project::write_bytes_atomic(file, &serde_json::to_vec_pretty(value).map_err(|e| e.to_string())?).map_err(|e| e.to_string())
+}
+pub fn list(project: &Path) -> List {
+    read(&project.join(LIST))
+}
+fn slashed(path: &Path) -> String {
+    path.to_string_lossy().replace('\\', "/")
+}
 
 pub fn target(project: &Path, game: &Path, file: &ForgeFile) -> Option<PathBuf> {
-    if file.name.split(['/', '\\']).any(|part| part == "..") || Path::new(&file.name).is_absolute() { return None; }
-    if file.kind.is_empty() { return Some(game.join(&file.name)); }
+    if file.name.split(['/', '\\']).any(|part| part == "..") || Path::new(&file.name).is_absolute() {
+        return None;
+    }
+    if file.kind.is_empty() {
+        return Some(game.join(&file.name));
+    }
     let own = layout::overrides(project);
-    let chosen = own.get(file.kind).map(|v| v.trim().trim_matches('/')).filter(|v| !v.is_empty()).and_then(|v| crate::tabs::fd::place::inside(project, v).ok());
+    let chosen = own
+        .get(file.kind)
+        .map(|v| v.trim().trim_matches('/'))
+        .filter(|v| !v.is_empty())
+        .and_then(|v| crate::tabs::fd::place::inside(project, v).ok());
     Some(chosen.unwrap_or_else(|| game.join(layout::kind(file.kind).map_or("assets", |k| k.folder))).join(&file.name))
 }
 
 pub fn res_dir(project: &Path, game: &Path, kind: &'static str) -> String {
     let folder = target(project, game, &ForgeFile::new(kind, "", vec![]));
     let inside = folder.and_then(|f| f.strip_prefix(game).ok().map(slashed)).unwrap_or_default();
-    let inside = inside.trim_matches('/'); if inside.is_empty() { "res:".to_string() } else { format!("res://{inside}") }
+    let inside = inside.trim_matches('/');
+    if inside.is_empty() { "res:".to_string() } else { format!("res://{inside}") }
 }
-pub fn game_folder() -> Option<(PathBuf, PathBuf)> { let project = workspace::current_folder()?; let game = workspace::games_in(&project).into_iter().next()?; Some((project, game)) }
-fn godots_own(rel: &str) -> bool { rel.ends_with(".import") || rel.ends_with(".uid") }
+pub fn game_folder() -> Option<(PathBuf, PathBuf)> {
+    let project = workspace::current_folder()?;
+    let game = workspace::games_in(&project).into_iter().next()?;
+    Some((project, game))
+}
+fn godots_own(rel: &str) -> bool {
+    rel.ends_with(".import") || rel.ends_with(".uid")
+}
 
-fn uid_in(text: &str) -> Option<&str> { let from = text.find("uid://")?; let rest = &text[from..]; let end = rest.find(|c: char| c == '"' || c.is_whitespace()).unwrap_or(rest.len()); Some(&rest[..end]) }
-fn has_header_uid(rel: &str) -> bool { rel.ends_with(".tscn") || rel.ends_with(".tres") }
-fn header_uid(bytes: &[u8]) -> Option<String> { let text = std::str::from_utf8(bytes).ok()?; let first = text.lines().next()?; if !first.starts_with("[gd_") { return None; } uid_in(first).map(str::to_string) }
+fn uid_in(text: &str) -> Option<&str> {
+    let from = text.find("uid://")?;
+    let rest = &text[from..];
+    let end = rest.find(|c: char| c == '"' || c.is_whitespace()).unwrap_or(rest.len());
+    Some(&rest[..end])
+}
+fn has_header_uid(rel: &str) -> bool {
+    rel.ends_with(".tscn") || rel.ends_with(".tres")
+}
+fn header_uid(bytes: &[u8]) -> Option<String> {
+    let text = std::str::from_utf8(bytes).ok()?;
+    let first = text.lines().next()?;
+    if !first.starts_with("[gd_") {
+        return None;
+    }
+    uid_in(first).map(str::to_string)
+}
 pub fn without_header_uid(bytes: &[u8]) -> Vec<u8> {
     let (Some(uid), Ok(text)) = (header_uid(bytes), std::str::from_utf8(bytes)) else { return bytes.to_vec() };
     text.replacen(&format!(" uid=\"{uid}\""), "", 1).into_bytes()
@@ -103,54 +249,127 @@ pub fn with_header_uid(bytes: &[u8], uid: &str) -> Vec<u8> {
     let Some(end) = plain.lines().next().filter(|l| l.starts_with("[gd_")).and_then(|l| l.rfind(']')) else { return bytes.to_vec() };
     format!("{} uid=\"{uid}\"{}", &plain[..end], &plain[end..]).into_bytes()
 }
-fn fingerprint(rel: &str, bytes: &[u8]) -> u64 { if has_header_uid(rel) { hash(&without_header_uid(bytes)) } else { hash(bytes) } }
+fn fingerprint(rel: &str, bytes: &[u8]) -> u64 {
+    if has_header_uid(rel) { hash(&without_header_uid(bytes)) } else { hash(bytes) }
+}
 
-pub fn keep_godot_ids(project: &Path) -> Result<Vec<String>, String> { let _one_at_a_time = locked(); keep_ids(project) }
+pub fn keep_godot_ids(project: &Path) -> Result<Vec<String>, String> {
+    let _one_at_a_time = locked();
+    keep_ids(project)
+}
 fn keep_ids(project: &Path) -> Result<Vec<String>, String> {
-    if settings(project).1 { return Ok(vec![]); }
-    let listed = list(project); if listed.sources.is_empty() { return Ok(vec![]); }
-    let mut ids: Ids = read(&project.join(IDS)); let before = ids.clone(); let mut restored = vec![];
+    if settings(project).1 {
+        return Ok(vec![]);
+    }
+    let listed = list(project);
+    if listed.sources.is_empty() {
+        return Ok(vec![]);
+    }
+    let mut ids: Ids = read(&project.join(IDS));
+    let before = ids.clone();
+    let mut restored = vec![];
     for rel in listed.sources.values().flatten() {
         let output = project.join(rel);
         for ending in SIDECARS {
-            let name = format!("{rel}{ending}"); let file = project.join(&name);
+            let name = format!("{rel}{ending}");
+            let file = project.join(&name);
             match (ids.sidecars.get(&name).cloned(), std::fs::read_to_string(&file).ok()) {
-                (None, Some(now)) => { ids.sidecars.insert(name, now); }
-                (Some(saved), Some(now)) if saved != now => {
-                    if uid_in(&saved).is_some() && uid_in(&saved) != uid_in(&now) { crate::project::write_bytes_atomic(&file, saved.as_bytes()).map_err(|e| e.to_string())?; restored.push(name); }
-                    else { ids.sidecars.insert(name, now); }
+                (None, Some(now)) => {
+                    ids.sidecars.insert(name, now);
                 }
-                (Some(saved), None) if output.is_file() => { crate::project::write_bytes_atomic(&file, saved.as_bytes()).map_err(|e| e.to_string())?; restored.push(name); }
+                (Some(saved), Some(now)) if saved != now => {
+                    if uid_in(&saved).is_some() && uid_in(&saved) != uid_in(&now) {
+                        crate::project::write_bytes_atomic(&file, saved.as_bytes()).map_err(|e| e.to_string())?;
+                        restored.push(name);
+                    } else {
+                        ids.sidecars.insert(name, now);
+                    }
+                }
+                (Some(saved), None) if output.is_file() => {
+                    crate::project::write_bytes_atomic(&file, saved.as_bytes()).map_err(|e| e.to_string())?;
+                    restored.push(name);
+                }
                 _ => {}
             }
         }
-        if has_header_uid(rel) && let Ok(bytes) = std::fs::read(&output) {
+        if has_header_uid(rel)
+            && let Ok(bytes) = std::fs::read(&output)
+        {
             match (ids.scenes.get(rel).cloned(), header_uid(&bytes)) {
-                (None, Some(now)) => { ids.scenes.insert(rel.clone(), now); }
-                (Some(saved), now) if now.as_deref() != Some(saved.as_str()) => { crate::project::write_bytes_atomic(&output, &with_header_uid(&bytes, &saved)).map_err(|e| e.to_string())?; restored.push(rel.clone()); }
+                (None, Some(now)) => {
+                    ids.scenes.insert(rel.clone(), now);
+                }
+                (Some(saved), now) if now.as_deref() != Some(saved.as_str()) => {
+                    crate::project::write_bytes_atomic(&output, &with_header_uid(&bytes, &saved)).map_err(|e| e.to_string())?;
+                    restored.push(rel.clone());
+                }
                 _ => {}
             }
         }
     }
-    if ids != before { write(&project.join(IDS), &ids)?; }
+    if ids != before {
+        write(&project.join(IDS), &ids)?;
+    }
     Ok(restored)
 }
 
 pub fn with_block(existing: &str, paths: &BTreeSet<String>) -> String {
-    let mut kept: Vec<&str> = vec![]; let mut inside = false;
-    for line in existing.lines() { if line == BEGIN { inside = true; } else if line == END { inside = false; } else if !inside { kept.push(line); } }
-    while kept.last().is_some_and(|l| l.trim().is_empty()) { kept.pop(); }
-    let mut out = kept.join("\n"); if !out.is_empty() { out.push('\n'); }
-    if !out.lines().any(|l| l.trim() == ".kiln/") { out.push_str(".kiln/\n"); }
-    if !paths.is_empty() { out.push('\n'); out.push_str(BEGIN); out.push('\n'); for p in paths { out.push('/'); out.push_str(p); out.push('\n'); } out.push_str(END); out.push('\n'); }
+    let mut kept: Vec<&str> = vec![];
+    let mut inside = false;
+    for line in existing.lines() {
+        if line == BEGIN {
+            inside = true;
+        } else if line == END {
+            inside = false;
+        } else if !inside {
+            kept.push(line);
+        }
+    }
+    while kept.last().is_some_and(|l| l.trim().is_empty()) {
+        kept.pop();
+    }
+    let mut out = kept.join("\n");
+    if !out.is_empty() {
+        out.push('\n');
+    }
+    if !out.lines().any(|l| l.trim() == ".kiln/") {
+        out.push_str(".kiln/\n");
+    }
+    if !paths.is_empty() {
+        out.push('\n');
+        out.push_str(BEGIN);
+        out.push('\n');
+        for p in paths {
+            out.push('/');
+            out.push_str(p);
+            out.push('\n');
+        }
+        out.push_str(END);
+        out.push('\n');
+    }
     out
 }
 
 pub fn ignore(project: &Path, commit_outputs: bool) -> Result<(), String> {
-    if !project.join(".git").exists() { return Ok(()); }
-    let paths: BTreeSet<String> = if commit_outputs { BTreeSet::new() } else { list(project).sources.iter().filter(|(source, _)| project.join(source).is_file()).flat_map(|(_, outputs)| outputs.iter().cloned()).collect() };
-    let file = project.join(".gitignore"); let old = std::fs::read_to_string(&file).unwrap_or_default(); let new = with_block(&old, &paths);
-    if new != old { crate::util::save_file(file, new).map_err(|e| e.to_string())?; }
+    if !project.join(".git").exists() {
+        return Ok(());
+    }
+    let paths: BTreeSet<String> = if commit_outputs {
+        BTreeSet::new()
+    } else {
+        list(project)
+            .sources
+            .iter()
+            .filter(|(source, _)| project.join(source).is_file())
+            .flat_map(|(_, outputs)| outputs.iter().cloned())
+            .collect()
+    };
+    let file = project.join(".gitignore");
+    let old = std::fs::read_to_string(&file).unwrap_or_default();
+    let new = with_block(&old, &paths);
+    if new != old {
+        crate::util::save_file(file, new).map_err(|e| e.to_string())?;
+    }
     Ok(())
 }
 
@@ -158,10 +377,14 @@ pub fn apply(project: &Path, game: &Path, source: &Path, files: &[ForgeFile], co
     let _one_at_a_time = locked();
     let mut report = Report::default();
     let Ok(source_rel) = source.strip_prefix(project).map(slashed) else { return Ok(report) };
-    if files.is_empty() { return Ok(report); }
+    if files.is_empty() {
+        return Ok(report);
+    }
     keep_ids(project)?;
     let kept_ids: Ids = if commit_outputs { Ids::default() } else { read(&project.join(IDS)) };
-    let mut listed = list(project); let before = listed.clone(); let mut state: State = read(&project.join(STATE));
+    let mut listed = list(project);
+    let before = listed.clone();
+    let mut state: State = read(&project.join(STATE));
     let ours: BTreeSet<String> = listed.sources.values().flatten().cloned().collect();
     let mut made = Made { source: std::fs::read(source).map(|b| hash(&b)).unwrap_or_default(), outputs: BTreeMap::new() };
     let mut outputs = BTreeSet::new();
@@ -170,23 +393,67 @@ pub fn apply(project: &Path, game: &Path, source: &Path, files: &[ForgeFile], co
         let Ok(rel) = path.strip_prefix(project).map(slashed) else { continue };
         let known = state.made.values().find_map(|m| m.outputs.get(&rel).copied());
         let fresh = fingerprint(&rel, &file.bytes);
-        if godots_own(&rel) { if !path.exists() { if let Some(d) = path.parent() { std::fs::create_dir_all(d).map_err(|e| e.to_string())?; } crate::project::write_bytes_atomic(&path, &file.bytes).map_err(|e| e.to_string())?; } continue; }
+        if godots_own(&rel) {
+            if !path.exists() {
+                if let Some(d) = path.parent() {
+                    std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
+                }
+                crate::project::write_bytes_atomic(&path, &file.bytes).map_err(|e| e.to_string())?;
+            }
+            continue;
+        }
         if let Ok(current) = std::fs::read(&path) {
             let now = fingerprint(&rel, &current);
-            if now == fresh { made.outputs.insert(rel.clone(), fresh); outputs.insert(rel); continue; }
-            let edited = match known { Some(wrote) => wrote != now, None => !ours.contains(&rel) };
-            if edited { if let Some(wrote) = known { made.outputs.insert(rel.clone(), wrote); outputs.insert(rel.clone()); } report.kept.push(rel); continue; }
+            if now == fresh {
+                made.outputs.insert(rel.clone(), fresh);
+                outputs.insert(rel);
+                continue;
+            }
+            let edited = match known {
+                Some(wrote) => wrote != now,
+                None => !ours.contains(&rel),
+            };
+            if edited {
+                if let Some(wrote) = known {
+                    made.outputs.insert(rel.clone(), wrote);
+                    outputs.insert(rel.clone());
+                }
+                report.kept.push(rel);
+                continue;
+            }
         }
-        if let Some(d) = path.parent() { std::fs::create_dir_all(d).map_err(|e| e.to_string())?; }
-        let uid = if has_header_uid(&rel) { std::fs::read(&path).ok().and_then(|b| header_uid(&b)).or_else(|| kept_ids.scenes.get(&rel).cloned()) } else { None };
-        let content = match &uid { Some(uid) if header_uid(&file.bytes).is_none() => with_header_uid(&file.bytes, uid), _ => file.bytes.clone() };
+        if let Some(d) = path.parent() {
+            std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
+        }
+        let uid = if has_header_uid(&rel) {
+            std::fs::read(&path).ok().and_then(|b| header_uid(&b)).or_else(|| kept_ids.scenes.get(&rel).cloned())
+        } else {
+            None
+        };
+        let content = match &uid {
+            Some(uid) if header_uid(&file.bytes).is_none() => with_header_uid(&file.bytes, uid),
+            _ => file.bytes.clone(),
+        };
         crate::project::write_bytes_atomic(&path, &content).map_err(|e| e.to_string())?;
-        made.outputs.insert(rel.clone(), fresh); outputs.insert(rel.clone()); report.written.push(rel);
+        made.outputs.insert(rel.clone(), fresh);
+        outputs.insert(rel.clone());
+        report.written.push(rel);
     }
-    for m in state.made.values_mut() { for rel in &outputs { m.outputs.remove(rel); } }
-    state.made.insert(source_rel.clone(), made); write(&project.join(STATE), &state)?;
-    if outputs.is_empty() { listed.sources.remove(&source_rel); } else { listed.sources.insert(source_rel, outputs); }
-    if listed != before { write(&project.join(LIST), &listed)?; }
+    for m in state.made.values_mut() {
+        for rel in &outputs {
+            m.outputs.remove(rel);
+        }
+    }
+    state.made.insert(source_rel.clone(), made);
+    write(&project.join(STATE), &state)?;
+    if outputs.is_empty() {
+        listed.sources.remove(&source_rel);
+    } else {
+        listed.sources.insert(source_rel, outputs);
+    }
+    if listed != before {
+        write(&project.join(LIST), &listed)?;
+    }
     ignore(project, commit_outputs)?;
     keep_ids(project)?;
     Ok(report)
@@ -194,9 +461,12 @@ pub fn apply(project: &Path, game: &Path, source: &Path, files: &[ForgeFile], co
 
 pub fn forget_missing(project: &Path) -> Result<bool, String> {
     let _one_at_a_time = locked();
-    let mut listed = list(project); let before = listed.sources.len();
+    let mut listed = list(project);
+    let before = listed.sources.len();
     listed.sources.retain(|source, _| project.join(source).is_file());
-    if listed.sources.len() == before { return Ok(false); }
+    if listed.sources.len() == before {
+        return Ok(false);
+    }
     write(&project.join(LIST), &listed)?;
     ignore(project, settings(project).1)?;
     Ok(true)
@@ -205,41 +475,72 @@ pub fn forget_missing(project: &Path) -> Result<bool, String> {
 pub fn rename_source(project: &Path, old: &Path, new: &Path) -> Result<Vec<String>, String> {
     let _one_at_a_time = locked();
     let (Ok(from), Ok(to)) = (old.strip_prefix(project).map(slashed), new.strip_prefix(project).map(slashed)) else { return Ok(vec![]) };
-    let stem = |p: &Path| p.file_stem().map_or_else(String::new, |n| n.to_string_lossy().into_owned()); let (was, now) = (stem(old), stem(new));
-    let mut listed = list(project); let Some(outputs) = listed.sources.remove(&from) else { return Ok(vec![]) };
-    let mut state: State = read(&project.join(STATE)); let mut ids: Ids = read(&project.join(IDS)); let mut moved = vec![]; let mut next = BTreeSet::new();
+    let stem = |p: &Path| p.file_stem().map_or_else(String::new, |n| n.to_string_lossy().into_owned());
+    let (was, now) = (stem(old), stem(new));
+    let mut listed = list(project);
+    let Some(outputs) = listed.sources.remove(&from) else { return Ok(vec![]) };
+    let mut state: State = read(&project.join(STATE));
+    let mut ids: Ids = read(&project.join(IDS));
+    let mut moved = vec![];
+    let mut next = BTreeSet::new();
     let mut made = state.made.remove(&from).unwrap_or_default();
     for rel in outputs {
         let (folder, file) = rel.rsplit_once('/').unwrap_or(("", rel.as_str()));
-        let renamed = file.strip_prefix(was.as_str()).filter(|rest| rest.starts_with(['.', '_', ' '])).map(|rest| if folder.is_empty() { format!("{now}{rest}") } else { format!("{folder}/{now}{rest}") });
-        let Some(target) = renamed.filter(|t| !project.join(t).exists() && project.join(&rel).is_file()) else { next.insert(rel); continue };
+        let renamed = file
+            .strip_prefix(was.as_str())
+            .filter(|rest| rest.starts_with(['.', '_', ' ']))
+            .map(|rest| if folder.is_empty() { format!("{now}{rest}") } else { format!("{folder}/{now}{rest}") });
+        let Some(target) = renamed.filter(|t| !project.join(t).exists() && project.join(&rel).is_file()) else {
+            next.insert(rel);
+            continue;
+        };
         std::fs::rename(project.join(&rel), project.join(&target)).map_err(|e| e.to_string())?;
         for ending in SIDECARS {
             let (a, b) = (format!("{rel}{ending}"), format!("{target}{ending}"));
-            if project.join(&a).is_file() { std::fs::rename(project.join(&a), project.join(&b)).map_err(|e| e.to_string())?; }
-            if let Some(v) = ids.sidecars.remove(&a) { ids.sidecars.insert(b, v.replace(&format!("/{file}"), &format!("/{}", target.rsplit('/').next().unwrap_or(&target)))); }
+            if project.join(&a).is_file() {
+                std::fs::rename(project.join(&a), project.join(&b)).map_err(|e| e.to_string())?;
+            }
+            if let Some(v) = ids.sidecars.remove(&a) {
+                ids.sidecars.insert(b, v.replace(&format!("/{file}"), &format!("/{}", target.rsplit('/').next().unwrap_or(&target))));
+            }
         }
-        if let Some(v) = ids.scenes.remove(&rel) { ids.scenes.insert(target.clone(), v); }
-        if let Some(h) = made.outputs.remove(&rel) { made.outputs.insert(target.clone(), h); }
-        moved.push(target.clone()); next.insert(target);
+        if let Some(v) = ids.scenes.remove(&rel) {
+            ids.scenes.insert(target.clone(), v);
+        }
+        if let Some(h) = made.outputs.remove(&rel) {
+            made.outputs.insert(target.clone(), h);
+        }
+        moved.push(target.clone());
+        next.insert(target);
     }
-    listed.sources.insert(to.clone(), next); state.made.insert(to, made);
-    write(&project.join(LIST), &listed)?; write(&project.join(STATE), &state)?; write(&project.join(IDS), &ids)?;
+    listed.sources.insert(to.clone(), next);
+    state.made.insert(to, made);
+    write(&project.join(LIST), &listed)?;
+    write(&project.join(STATE), &state)?;
+    write(&project.join(IDS), &ids)?;
     ignore(project, settings(project).1)?;
     Ok(moved)
 }
 
 pub fn stale(project: &Path) -> Vec<PathBuf> {
     let state: State = read(&project.join(STATE));
-    list(project).sources.iter().filter_map(|(source, outputs)| {
-        let path = project.join(source); let bytes = std::fs::read(&path).ok()?;
-        let missing = outputs.iter().any(|o| !project.join(o).is_file());
-        let changed = state.made.get(source).is_none_or(|m| m.source != hash(&bytes));
-        (missing || changed).then_some(path)
-    }).collect()
+    list(project)
+        .sources
+        .iter()
+        .filter_map(|(source, outputs)| {
+            let path = project.join(source);
+            let bytes = std::fs::read(&path).ok()?;
+            let missing = outputs.iter().any(|o| !project.join(o).is_file());
+            let changed = state.made.get(source).is_none_or(|m| m.source != hash(&bytes));
+            (missing || changed).then_some(path)
+        })
+        .collect()
 }
 
-pub fn settings(project: &Path) -> (bool, bool) { let about: workspace::About = read(&project.join(workspace::MARK)); (!about.no_auto_export, about.commit_exports) }
+pub fn settings(project: &Path) -> (bool, bool) {
+    let about: workspace::About = read(&project.join(workspace::MARK));
+    (!about.no_auto_export, about.commit_exports)
+}
 
 #[cfg(test)]
 #[path = "../../tests/unit/project/auto_export/tests.rs"]

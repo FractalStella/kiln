@@ -1,11 +1,41 @@
 use super::{core::Preset, net};
-use std::{io::Write, path::{Path, PathBuf}};
+use std::{
+    io::Write,
+    path::{Path, PathBuf},
+};
 
 type Log<'a> = &'a (dyn Fn(String) + Sync);
 
-pub fn slug(name: &str) -> String { let mut o = String::new(); for c in name.to_lowercase().chars() { if c.is_alphanumeric() { o.push(c); } else if !o.ends_with('-') { o.push('-'); } } o.trim_matches('-').to_string() }
-pub fn channel(p: &Preset) -> String { match p.platform.as_str() { "Windows Desktop" => "windows".into(), "Linux" | "Linux/X11" => "linux".into(), "macOS" => "osx".into(), "Web" => "html5".into(), "Android" => "android".into(), _ => slug(&p.name) } }
-pub fn ext(platform: &str) -> &'static str { match platform { "Windows Desktop" => ".exe", "Linux" | "Linux/X11" => ".x86_64", "macOS" => ".zip", "Android" => ".apk", _ => "" } }
+pub fn slug(name: &str) -> String {
+    let mut o = String::new();
+    for c in name.to_lowercase().chars() {
+        if c.is_alphanumeric() {
+            o.push(c);
+        } else if !o.ends_with('-') {
+            o.push('-');
+        }
+    }
+    o.trim_matches('-').to_string()
+}
+pub fn channel(p: &Preset) -> String {
+    match p.platform.as_str() {
+        "Windows Desktop" => "windows".into(),
+        "Linux" | "Linux/X11" => "linux".into(),
+        "macOS" => "osx".into(),
+        "Web" => "html5".into(),
+        "Android" => "android".into(),
+        _ => slug(&p.name),
+    }
+}
+pub fn ext(platform: &str) -> &'static str {
+    match platform {
+        "Windows Desktop" => ".exe",
+        "Linux" | "Linux/X11" => ".x86_64",
+        "macOS" => ".zip",
+        "Android" => ".apk",
+        _ => "",
+    }
+}
 
 pub fn project_name(path: &Path) -> String {
     let t = std::fs::read_to_string(path.join("project.godot")).unwrap_or_default();
@@ -14,24 +44,40 @@ pub fn project_name(path: &Path) -> String {
     if c.trim_matches('_').is_empty() { path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default() } else { c }
 }
 
-pub fn build_dir(path: &Path, p: &Preset) -> PathBuf { net::dir().unwrap_or_else(|| std::env::temp_dir().join("kiln-projects")).join("builds").join(path.file_name().unwrap_or_default()).join(slug(&p.name)) }
+pub fn build_dir(path: &Path, p: &Preset) -> PathBuf {
+    net::dir()
+        .unwrap_or_else(|| std::env::temp_dir().join("kiln-projects"))
+        .join("builds")
+        .join(path.file_name().unwrap_or_default())
+        .join(slug(&p.name))
+}
 
 const BUILD_MARK: &str = ".kiln-build";
 
 pub fn project_build_dir(project: &Path, p: &Preset) -> PathBuf {
     let mut out = project.join("builds").join(slug(&p.name));
     let theirs = |d: &Path| d.exists() && !d.join(BUILD_MARK).is_file() && std::fs::read_dir(d).map_or(true, |mut r| r.next().is_some());
-    let base = out.clone(); let mut n = 2;
-    while theirs(&out) { out = base.with_file_name(format!("{}-kiln{}", slug(&p.name), if n == 2 { String::new() } else { format!("-{n}") })); n += 1; }
+    let base = out.clone();
+    let mut n = 2;
+    while theirs(&out) {
+        out = base.with_file_name(format!("{}-kiln{}", slug(&p.name), if n == 2 { String::new() } else { format!("-{n}") }));
+        n += 1;
+    }
     out
 }
 
 pub fn clean_build_dir(out: &Path, inside_project: Option<&Path>) -> Result<(), String> {
-    let _ = std::fs::remove_dir_all(out); std::fs::create_dir_all(out).map_err(|e| format!("Could not make {}: {e}", out.display()))?;
+    let _ = std::fs::remove_dir_all(out);
+    std::fs::create_dir_all(out).map_err(|e| format!("Could not make {}: {e}", out.display()))?;
     if let Some(project) = inside_project {
         std::fs::write(out.join(BUILD_MARK), "Kiln empties this folder before each build.\n").map_err(|e| e.to_string())?;
         let builds = project.join("builds");
-        for (name, text) in [(".gdignore", ""), (".gitignore", "*\n")] { let file = builds.join(name); if !file.exists() { let _ = std::fs::write(file, text); } }
+        for (name, text) in [(".gdignore", ""), (".gitignore", "*\n")] {
+            let file = builds.join(name);
+            if !file.exists() {
+                let _ = std::fs::write(file, text);
+            }
+        }
     }
     Ok(())
 }
@@ -39,7 +85,8 @@ pub fn clean_build_dir(out: &Path, inside_project: Option<&Path>) -> Result<(), 
 pub fn new_build_dir(path: &Path, p: &Preset) -> Result<PathBuf, String> {
     let project = crate::workspace::current_folder().filter(|f| path.starts_with(f));
     let out = project.as_deref().map_or_else(|| build_dir(path, p), |f| project_build_dir(f, p));
-    clean_build_dir(&out, project.as_deref())?; Ok(out)
+    clean_build_dir(&out, project.as_deref())?;
+    Ok(out)
 }
 
 pub fn godot_build(path: &Path, p: &Preset, log: Log) -> Result<PathBuf, String> {
@@ -47,56 +94,123 @@ pub fn godot_build(path: &Path, p: &Preset, log: Log) -> Result<PathBuf, String>
     let out = new_build_dir(path, p)?;
     let target = if p.platform == "Web" { out.join("index.html") } else { out.join(format!("{}{}", project_name(path), ext(&p.platform))) };
     log(format!("Building {} -> {}", p.name, target.display()));
-    net::run(crate::engine_command::engine_command(super::core::godot_tool_for(path)).args(["--headless", "--path"]).arg(path).args(["--export-release", &p.name]).arg(&target), log)?;
-    if !target.exists() { return Err("Godot finished but made no file. Check the export templates are installed".into()); }
+    net::run(
+        crate::engine_command::engine_command(super::core::godot_tool_for(path))
+            .args(["--headless", "--path"])
+            .arg(path)
+            .args(["--export-release", &p.name])
+            .arg(&target),
+        log,
+    )?;
+    if !target.exists() {
+        return Err("Godot finished but made no file. Check the export templates are installed".into());
+    }
     Ok(out)
 }
 
 fn butler() -> Result<PathBuf, String> {
-    let d = net::dir().ok_or("No data folder")?.join("butler"); let exe = d.join(if cfg!(windows) { "butler.exe" } else { "butler" });
-    if exe.exists() { return Ok(exe); }
-    let os = if cfg!(windows) { "windows-amd64" } else if cfg!(target_os = "macos") { "darwin-amd64" } else { "linux-amd64" };
-    let mut r = ureq::get(format!("https://broth.itch.zone/butler/{os}/LATEST/archive/default")).call().map_err(|e| format!("Could not download butler: {e}"))?;
+    let d = net::dir().ok_or("No data folder")?.join("butler");
+    let exe = d.join(if cfg!(windows) { "butler.exe" } else { "butler" });
+    if exe.exists() {
+        return Ok(exe);
+    }
+    let os = if cfg!(windows) {
+        "windows-amd64"
+    } else if cfg!(target_os = "macos") {
+        "darwin-amd64"
+    } else {
+        "linux-amd64"
+    };
+    let mut r = ureq::get(format!("https://broth.itch.zone/butler/{os}/LATEST/archive/default"))
+        .call()
+        .map_err(|e| format!("Could not download butler: {e}"))?;
     let bytes = r.body_mut().with_config().limit(200_000_000).read_to_vec().map_err(|e| e.to_string())?;
-    let mut z = zip::ZipArchive::new(std::io::Cursor::new(bytes)).map_err(|e| e.to_string())?; std::fs::create_dir_all(&d).map_err(|e| e.to_string())?;
+    let mut z = zip::ZipArchive::new(std::io::Cursor::new(bytes)).map_err(|e| e.to_string())?;
+    std::fs::create_dir_all(&d).map_err(|e| e.to_string())?;
     for i in 0..z.len() {
-        let mut f = z.by_index(i).map_err(|e| e.to_string())?; let Some(name) = f.enclosed_name().and_then(|n| n.file_name().map(|x| x.to_owned())) else { continue }; if f.is_dir() { continue; }
-        let mut o = std::fs::File::create(d.join(&name)).map_err(|e| e.to_string())?; std::io::copy(&mut f, &mut o).map_err(|e| e.to_string())?;
-        #[cfg(unix)] { use std::os::unix::fs::PermissionsExt; let _ = std::fs::set_permissions(d.join(&name), std::fs::Permissions::from_mode(0o755)); }
+        let mut f = z.by_index(i).map_err(|e| e.to_string())?;
+        let Some(name) = f.enclosed_name().and_then(|n| n.file_name().map(|x| x.to_owned())) else { continue };
+        if f.is_dir() {
+            continue;
+        }
+        let mut o = std::fs::File::create(d.join(&name)).map_err(|e| e.to_string())?;
+        std::io::copy(&mut f, &mut o).map_err(|e| e.to_string())?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let _ = std::fs::set_permissions(d.join(&name), std::fs::Permissions::from_mode(0o755));
+        }
     }
     if exe.exists() { Ok(exe) } else { Err("butler download had no butler program".into()) }
 }
 
 pub fn itch_push(dir: &Path, target: &str, channel: &str, key: &str, version: &str, log: Log) -> Result<(), String> {
-    if target.trim().is_empty() || !target.contains('/') { return Err("Set the itch target first, like user/game".into()); }
-    if key.trim().is_empty() { return Err("Add your itch.io API key first (More > itch.io key)".into()); }
-    log("Getting butler…".into()); let b = butler()?;
-    net::run(crate::engine_command::engine_command(b).env("BUTLER_API_KEY", key.trim()).arg("push").arg(dir).arg(format!("{target}:{channel}")).args(["--userversion", version]), log)
+    if target.trim().is_empty() || !target.contains('/') {
+        return Err("Set the itch target first, like user/game".into());
+    }
+    if key.trim().is_empty() {
+        return Err("Add your itch.io API key first (More > itch.io key)".into());
+    }
+    log("Getting butler…".into());
+    let b = butler()?;
+    net::run(
+        crate::engine_command::engine_command(b)
+            .env("BUTLER_API_KEY", key.trim())
+            .arg("push")
+            .arg(dir)
+            .arg(format!("{target}:{channel}"))
+            .args(["--userversion", version]),
+        log,
+    )
 }
 
 pub fn package_zip(dir: &Path, out: &Path, log: Log) -> Result<PathBuf, String> {
-    let f = std::fs::File::create(out).map_err(|e| e.to_string())?; let mut z = zip::ZipWriter::new(f);
+    let f = std::fs::File::create(out).map_err(|e| e.to_string())?;
+    let mut z = zip::ZipWriter::new(f);
     let opt = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
-    fn walk(d: &Path, base: &Path, z: &mut zip::ZipWriter<std::fs::File>, o: zip::write::SimpleFileOptions, log: Log) -> Result<(), String> {
+    fn walk(
+        d: &Path,
+        base: &Path,
+        z: &mut zip::ZipWriter<std::fs::File>,
+        o: zip::write::SimpleFileOptions,
+        log: Log,
+    ) -> Result<(), String> {
         for e in std::fs::read_dir(d).map_err(|e| e.to_string())?.flatten() {
-            let p = e.path(); let rel = p.strip_prefix(base).unwrap_or(&p).to_string_lossy().replace('\\', "/");
-            if p.is_dir() { walk(&p, base, z, o, log)?; } else { z.start_file(rel.clone(), o).map_err(|e| e.to_string())?; z.write_all(&std::fs::read(&p).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?; log(format!("+ {rel}")); }
+            let p = e.path();
+            let rel = p.strip_prefix(base).unwrap_or(&p).to_string_lossy().replace('\\', "/");
+            if p.is_dir() {
+                walk(&p, base, z, o, log)?;
+            } else {
+                z.start_file(rel.clone(), o).map_err(|e| e.to_string())?;
+                z.write_all(&std::fs::read(&p).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+                log(format!("+ {rel}"));
+            }
         }
         Ok(())
     }
-    walk(dir, dir, &mut z, opt, log)?; z.finish().map_err(|e| e.to_string())?; Ok(out.to_path_buf())
+    walk(dir, dir, &mut z, opt, log)?;
+    z.finish().map_err(|e| e.to_string())?;
+    Ok(out.to_path_buf())
 }
 
 pub fn steam_files(dir: &Path, app: &str, depot: &str, desc: &str) -> Result<PathBuf, String> {
-    if app.trim().is_empty() || depot.trim().is_empty() { return Err("Set the Steam app id and depot id first".into()); }
-    let s = dir.parent().unwrap_or(dir).join("steam"); std::fs::create_dir_all(&s).map_err(|e| e.to_string())?;
+    if app.trim().is_empty() || depot.trim().is_empty() {
+        return Err("Set the Steam app id and depot id first".into());
+    }
+    let s = dir.parent().unwrap_or(dir).join("steam");
+    std::fs::create_dir_all(&s).map_err(|e| e.to_string())?;
     let q = |p: &Path| p.to_string_lossy().replace('\\', "/");
     std::fs::write(s.join(format!("depot_build_{depot}.vdf")), format!("\"DepotBuildConfig\"\n{{\n\t\"DepotID\" \"{depot}\"\n\t\"ContentRoot\" \"{}\"\n\t\"FileMapping\"\n\t{{\n\t\t\"LocalPath\" \"*\"\n\t\t\"DepotPath\" \".\"\n\t\t\"recursive\" \"1\"\n\t}}\n}}\n", q(dir))).map_err(|e| e.to_string())?;
     let app_vdf = s.join(format!("app_build_{app}.vdf"));
     std::fs::write(&app_vdf, format!("\"AppBuild\"\n{{\n\t\"AppID\" \"{app}\"\n\t\"Desc\" \"{desc}\"\n\t\"BuildOutput\" \"{}\"\n\t\"Depots\"\n\t{{\n\t\t\"{depot}\" \"depot_build_{depot}.vdf\"\n\t}}\n}}\n", q(&s.join("output")))).map_err(|e| e.to_string())?;
     Ok(app_vdf)
 }
-pub fn steam_push(vdf: &Path, user: &str, log: Log) -> Result<(), String> { if user.trim().is_empty() { return Err("Enter your Steam build account name".into()); } net::run(crate::engine_command::engine_command("steamcmd").args(["+login", user.trim(), "+run_app_build"]).arg(vdf).arg("+quit"), log) }
+pub fn steam_push(vdf: &Path, user: &str, log: Log) -> Result<(), String> {
+    if user.trim().is_empty() {
+        return Err("Enter your Steam build account name".into());
+    }
+    net::run(crate::engine_command::engine_command("steamcmd").args(["+login", user.trim(), "+run_app_build"]).arg(vdf).arg("+quit"), log)
+}
 
 #[cfg(test)]
 #[path = "../../../tests/unit/tabs/projects/release/build_place_tests.rs"]

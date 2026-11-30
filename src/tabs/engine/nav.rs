@@ -142,7 +142,30 @@ impl Nav {
     }
 }
 
-pub const SHADING_NAMES: [&str; 22] = ["Shaded", "Unlit", "Wireframe", "Normals", "Overdraw", "Lighting only", "Shadow atlas", "Directional shadow atlas", "Shadow cascade splits", "Ambient occlusion (SSAO)", "Indirect light (SSIL)", "Scene luminance", "Decal atlas", "Global illumination (SDFGI)", "SDFGI probes", "GI buffer", "Motion vectors", "Internal buffer", "Disable mesh LOD", "Omni light clusters", "Spot light clusters", "Occluders"];
+pub const SHADING_NAMES: [&str; 22] = [
+    "Shaded",
+    "Unlit",
+    "Wireframe",
+    "Normals",
+    "Overdraw",
+    "Lighting only",
+    "Shadow atlas",
+    "Directional shadow atlas",
+    "Shadow cascade splits",
+    "Ambient occlusion (SSAO)",
+    "Indirect light (SSIL)",
+    "Scene luminance",
+    "Decal atlas",
+    "Global illumination (SDFGI)",
+    "SDFGI probes",
+    "GI buffer",
+    "Motion vectors",
+    "Internal buffer",
+    "Disable mesh LOD",
+    "Omni light clusters",
+    "Spot light clusters",
+    "Occluders",
+];
 pub const BASIC_SHADING: usize = 5;
 
 pub fn direction(c: &Cam3) -> Vec3 {
@@ -316,7 +339,16 @@ impl Affine {
     }
 }
 
-pub fn drag_for(style: super::settings::NavStyle, primary: bool, secondary: bool, middle: bool, alt: bool, shift: bool, ctrl: bool, is3d: bool) -> Option<super::view::Drag> {
+pub fn drag_for(
+    style: super::settings::NavStyle,
+    primary: bool,
+    secondary: bool,
+    middle: bool,
+    alt: bool,
+    shift: bool,
+    ctrl: bool,
+    is3d: bool,
+) -> Option<super::view::Drag> {
     use super::settings::NavStyle;
     use super::view::Drag;
     if !is3d {

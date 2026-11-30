@@ -4,48 +4,103 @@ use crate::workspace;
 use eframe::egui::RichText;
 
 #[derive(Default)]
-pub(crate) struct Gate { seen: Option<Option<PathBuf>>, pub picked: bool, games: Option<(PathBuf, Instant, Vec<PathBuf>)> }
+pub(crate) struct Gate {
+    seen: Option<Option<PathBuf>>,
+    pub picked: bool,
+    games: Option<(PathBuf, Instant, Vec<PathBuf>)>,
+}
 
 #[derive(Debug, PartialEq)]
-pub(super) enum Follow { Keep, Open(PathBuf), Close }
+pub(super) enum Follow {
+    Keep,
+    Open(PathBuf),
+    Close,
+}
 
 pub(super) fn follow(first: bool, picked: bool, open: Option<&Path>, project: Option<&Path>, games: &[PathBuf]) -> Follow {
     match project {
-        None => if first && picked { Follow::Keep } else if open.is_some() { Follow::Close } else { Follow::Keep },
+        None => {
+            if first && picked {
+                Follow::Keep
+            } else if open.is_some() {
+                Follow::Close
+            } else {
+                Follow::Keep
+            }
+        }
         Some(folder) => {
-            if open.is_some_and(|o| o.starts_with(folder) && games.iter().any(|g| g == o)) { Follow::Keep }
-            else if let Some(game) = games.first() { Follow::Open(game.clone()) }
-            else if open.is_some() { Follow::Close } else { Follow::Keep }
+            if open.is_some_and(|o| o.starts_with(folder) && games.iter().any(|g| g == o)) {
+                Follow::Keep
+            } else if let Some(game) = games.first() {
+                Follow::Open(game.clone())
+            } else if open.is_some() {
+                Follow::Close
+            } else {
+                Follow::Keep
+            }
         }
     }
 }
 
 impl Engine {
     fn gate_games(&mut self, folder: &Path) -> Vec<PathBuf> {
-        if let Some((seen, at, list)) = &self.xf.x.gate.games && seen == folder && at.elapsed() < Duration::from_secs(2) { return list.clone(); }
+        if let Some((seen, at, list)) = &self.xf.x.gate.games
+            && seen == folder
+            && at.elapsed() < Duration::from_secs(2)
+        {
+            return list.clone();
+        }
         let list = workspace::games_in(folder);
-        self.xf.x.gate.games = Some((folder.to_path_buf(), Instant::now(), list.clone())); list
+        self.xf.x.gate.games = Some((folder.to_path_buf(), Instant::now(), list.clone()));
+        list
     }
 
     pub(super) fn follow_kiln_project(&mut self) {
-        if !workspace::hosted() { return; }
+        if !workspace::hosted() {
+            return;
+        }
         let project = workspace::current_folder();
-        if self.xf.x.gate.seen.as_ref() == Some(&project) { return; }
+        if self.xf.x.gate.seen.as_ref() == Some(&project) {
+            return;
+        }
         let first = self.xf.x.gate.seen.is_none();
-        self.xf.x.gate.seen = Some(project.clone()); self.xf.x.gate.games = None;
+        self.xf.x.gate.seen = Some(project.clone());
+        self.xf.x.gate.games = None;
         let games = project.as_deref().map(|f| self.gate_games(f)).unwrap_or_default();
         match follow(first, self.xf.x.gate.picked, self.proj.as_deref(), project.as_deref(), &games) {
             Follow::Keep => {}
-            Follow::Open(game) => { self.open_game(game); self.xf.x.gate.picked = false; }
-            Follow::Close => { if self.host.is_some() || self.starting.is_some() { self.stop(); } self.crash = Crash::default(); self.proj = None; self.scene = None; self.flush_embedded(); self.emb.clear(); self.xf.x.start_open = true; }
+            Follow::Open(game) => {
+                self.open_game(game);
+                self.xf.x.gate.picked = false;
+            }
+            Follow::Close => {
+                if self.host.is_some() || self.starting.is_some() {
+                    self.stop();
+                }
+                self.crash = Crash::default();
+                self.proj = None;
+                self.scene = None;
+                self.flush_embedded();
+                self.emb.clear();
+                self.xf.x.start_open = true;
+            }
         }
-        if let Some(folder) = &project { self.projects = games; if let Some(open) = &self.proj && !self.projects.contains(open) && open.starts_with(folder) { self.projects.push(open.clone()); } }
+        if let Some(folder) = &project {
+            self.projects = games;
+            if let Some(open) = &self.proj
+                && !self.projects.contains(open)
+                && open.starts_with(folder)
+            {
+                self.projects.push(open.clone());
+            }
+        }
     }
 
     pub(super) fn gate_page(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
         let project = workspace::current_folder();
         let games = project.as_deref().map(|f| self.gate_games(f)).unwrap_or_default();
-        let mut open: Option<PathBuf> = None; let mut template: Option<usize> = None;
+        let mut open: Option<PathBuf> = None;
+        let mut template: Option<usize> = None;
         egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::INK1).inner_margin(egui::Margin::same(16))).show_inside(ui, |ui| {
             theme::heat_lines(ui, ui.max_rect(), 0.5);
             crate::wallpaper::draw(ui, ui.max_rect(), "engine_start");
@@ -80,13 +135,26 @@ impl Engine {
                 }
             }); });
         });
-        if let Some(index) = template && let Some(folder) = project.clone() {
-            self.xf.x.wizard.chosen = games.is_empty(); self.xf.x.wizard.template = index; self.xf.x.wizard.open = true; self.xf.x.wizard.error.clear();
-            self.xf.x.wizard.folder = folder.to_string_lossy().into_owned(); self.xf.x.wizard.git = false;
-            if let Some(name) = folder.file_name() { self.xf.x.wizard.name = name.to_string_lossy().into_owned(); }
+        if let Some(index) = template
+            && let Some(folder) = project.clone()
+        {
+            self.xf.x.wizard.chosen = games.is_empty();
+            self.xf.x.wizard.template = index;
+            self.xf.x.wizard.open = true;
+            self.xf.x.wizard.error.clear();
+            self.xf.x.wizard.folder = folder.to_string_lossy().into_owned();
+            self.xf.x.wizard.git = false;
+            if let Some(name) = folder.file_name() {
+                self.xf.x.wizard.name = name.to_string_lossy().into_owned();
+            }
         }
-        if let Some(path) = self.wizard_window(ctx) { self.xf.x.gate.games = None; open = Some(path); }
-        if let Some(path) = open { self.open_game(path); }
+        if let Some(path) = self.wizard_window(ctx) {
+            self.xf.x.gate.games = None;
+            open = Some(path);
+        }
+        if let Some(path) = open {
+            self.open_game(path);
+        }
     }
 }
 

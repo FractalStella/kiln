@@ -1,5 +1,5 @@
 use super::*;
-use eframe::egui::{pos2, vec2, Align2, Color32, FontId, Pos2, Rect, Stroke, StrokeKind};
+use eframe::egui::{Align2, Color32, FontId, Pos2, Rect, Stroke, StrokeKind, pos2, vec2};
 
 pub struct States {
     pub sel: String,
@@ -22,7 +22,9 @@ pub fn free_spot(taken: &[(f32, f32)], width: f32) -> (f32, f32) {
     let columns = (((width - BOX.x - 40.0) / (BOX.x + 40.0)).floor().max(0.0) as usize) + 1;
     for slot in 0..400 {
         let spot = (40.0 + (slot % columns) as f32 * (BOX.x + 40.0), 30.0 + (slot / columns) as f32 * (BOX.y + 34.0));
-        if taken.iter().all(|other| (other.0 - spot.0).abs() >= BOX.x + 12.0 || (other.1 - spot.1).abs() >= BOX.y + 12.0) { return spot; }
+        if taken.iter().all(|other| (other.0 - spot.0).abs() >= BOX.x + 12.0 || (other.1 - spot.1).abs() >= BOX.y + 12.0) {
+            return spot;
+        }
     }
     (40.0, 30.0)
 }
@@ -54,23 +56,37 @@ impl Engine {
             return;
         }
         let sel: String = self.sel.clone();
-        let anims: Vec<String> = data["anims"].as_array().map(|list| list.iter().filter_map(|name| name.as_str().map(String::from)).collect()).unwrap_or_default();
+        let anims: Vec<String> = data["anims"]
+            .as_array()
+            .map(|list| list.iter().filter_map(|name| name.as_str().map(String::from)).collect())
+            .unwrap_or_default();
         ui.horizontal_wrapped(|ui| {
             ui.add(egui::TextEdit::singleline(&mut self.xf.x.states.new_name).hint_text("state name").desired_width(120.0));
-            egui::ComboBox::from_id_salt("sm_anim").selected_text(if self.xf.x.states.new_anim.is_empty() { "animation" } else { self.xf.x.states.new_anim.as_str() }).show_ui(ui, |ui| {
-                for name in &anims {
-                    ui.selectable_value(&mut self.xf.x.states.new_anim, name.clone(), name);
-                }
-            });
+            egui::ComboBox::from_id_salt("sm_anim")
+                .selected_text(if self.xf.x.states.new_anim.is_empty() { "animation" } else { self.xf.x.states.new_anim.as_str() })
+                .show_ui(ui, |ui| {
+                    for name in &anims {
+                        ui.selectable_value(&mut self.xf.x.states.new_anim, name.clone(), name);
+                    }
+                });
             if ui.button("+ State").clicked() && !self.xf.x.states.new_name.trim().is_empty() {
                 let name: String = self.xf.x.states.new_name.trim().to_string();
                 let animation: String = self.xf.x.states.new_anim.clone();
-                let taken: Vec<(f32, f32)> = data["states"].as_array().into_iter().flatten().map(|state| (state["x"].as_f64().unwrap_or(0.0) as f32, state["y"].as_f64().unwrap_or(0.0) as f32)).collect();
+                let taken: Vec<(f32, f32)> = data["states"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .map(|state| (state["x"].as_f64().unwrap_or(0.0) as f32, state["y"].as_f64().unwrap_or(0.0) as f32))
+                    .collect();
                 let spot = free_spot(&taken, ui.max_rect().width().max(400.0));
                 acts.push(Act::Call("sm_add", json!([sel.clone(), name, animation, spot.0, spot.1]), Rk::Quiet));
                 self.xf.x.states.new_name.clear();
             }
-            if ui.add_enabled(!self.xf.x.states.sel.is_empty(), egui::Button::new("Remove picked")).on_disabled_hover_text("Pick states first").clicked() {
+            if ui
+                .add_enabled(!self.xf.x.states.sel.is_empty(), egui::Button::new("Remove picked"))
+                .on_disabled_hover_text("Pick states first")
+                .clicked()
+            {
                 let picked: String = std::mem::take(&mut self.xf.x.states.sel);
                 acts.push(Act::Call("sm_remove", json!([sel.clone(), picked]), Rk::Quiet));
             }
@@ -82,7 +98,10 @@ impl Engine {
         let mut dot_y: f32 = response.rect.top() + 12.0;
         while dot_y < response.rect.bottom() {
             let mut dot_x: f32 = response.rect.left() + 12.0;
-            while dot_x < response.rect.right() { painter.circle_filled(pos2(dot_x, dot_y), 0.9, theme::LINE); dot_x += 24.0; }
+            while dot_x < response.rect.right() {
+                painter.circle_filled(pos2(dot_x, dot_y), 0.9, theme::LINE);
+                dot_x += 24.0;
+            }
             dot_y += 24.0;
         }
         let origin: Pos2 = response.rect.left_top() + vec2(20.0, 20.0);
@@ -103,7 +122,9 @@ impl Engine {
         for pair in data["trans"].as_array().cloned().unwrap_or_default() {
             let (from, to): (&str, &str) = (pair[0].as_str().unwrap_or(""), pair[1].as_str().unwrap_or(""));
             if let (Some(a), Some(b)) = (centre_of(from), centre_of(to)) {
-                let both_ways: bool = data["trans"].as_array().is_some_and(|list| list.iter().any(|other| other[0].as_str() == Some(to) && other[1].as_str() == Some(from)));
+                let both_ways: bool = data["trans"]
+                    .as_array()
+                    .is_some_and(|list| list.iter().any(|other| other[0].as_str() == Some(to) && other[1].as_str() == Some(from)));
                 let along: egui::Vec2 = (b - a).normalized();
                 let aside: egui::Vec2 = if both_ways { vec2(-along.y, along.x) * 11.0 } else { egui::Vec2::ZERO };
                 let (start, end): (Pos2, Pos2) = (edge_point(a, b) + aside, edge_point(b, a) + aside);
@@ -111,7 +132,12 @@ impl Engine {
                 painter.add(egui::Shape::convex_polygon(arrow_head(start, end).to_vec(), theme::BONE2, Stroke::NONE));
                 let middle: Pos2 = pos2((start.x + end.x) * 0.5, (start.y + end.y) * 0.5);
                 if let Some(rule) = pair[2].as_str().filter(|rule| !rule.is_empty()) {
-                    let outward: egui::Vec2 = if both_ways { aside.normalized() } else { let side = vec2(-along.y, along.x); if side.y > 0.0 { -side } else { side } };
+                    let outward: egui::Vec2 = if both_ways {
+                        aside.normalized()
+                    } else {
+                        let side = vec2(-along.y, along.x);
+                        if side.y > 0.0 { -side } else { side }
+                    };
                     rules.push((middle + outward * 13.0, rule.to_string(), ((end - start).length() - 8.0).max(60.0)));
                 }
                 let dot: Rect = Rect::from_center_size(middle, vec2(12.0, 12.0));
@@ -135,13 +161,40 @@ impl Engine {
             let picked: bool = self.xf.x.states.sel == *name;
             let running: bool = data["now"].as_str() == Some(name.as_str());
             painter.rect_filled(rect, 9.0, if picked { theme::CARD_SEL } else { theme::CARD });
-            painter.rect_stroke(rect, 9.0, Stroke::new(if picked { 2.0 } else { 1.0 }, if picked { theme::EMBER } else { theme::FRAME }), StrokeKind::Inside);
+            painter.rect_stroke(
+                rect,
+                9.0,
+                Stroke::new(if picked { 2.0 } else { 1.0 }, if picked { theme::EMBER } else { theme::FRAME }),
+                StrokeKind::Inside,
+            );
             if running {
                 painter.rect_stroke(rect.expand(3.0), 11.0, Stroke::new(2.0, theme::SUCCESS), StrokeKind::Outside);
-                painter.add(egui::Shape::convex_polygon(vec![rect.left_top() + vec2(7.0, 5.0), rect.left_top() + vec2(14.0, 9.0), rect.left_top() + vec2(7.0, 13.0)], theme::SUCCESS, Stroke::NONE));
+                painter.add(egui::Shape::convex_polygon(
+                    vec![rect.left_top() + vec2(7.0, 5.0), rect.left_top() + vec2(14.0, 9.0), rect.left_top() + vec2(7.0, 13.0)],
+                    theme::SUCCESS,
+                    Stroke::NONE,
+                ));
             }
-            theme::text_fit(&painter, rect.center() + vec2(0.0, -8.0), Align2::CENTER_CENTER, name, FontId::new(13.0, theme::semibold()), theme::BONE, BOX.x - 14.0, true);
-            theme::text_fit(&painter, rect.center() + vec2(0.0, 10.0), Align2::CENTER_CENTER, if animation.is_empty() { "no animation" } else { animation.as_str() }, FontId::proportional(10.5), theme::BONE2, BOX.x - 14.0, true);
+            theme::text_fit(
+                &painter,
+                rect.center() + vec2(0.0, -8.0),
+                Align2::CENTER_CENTER,
+                name,
+                FontId::new(13.0, theme::semibold()),
+                theme::BONE,
+                BOX.x - 14.0,
+                true,
+            );
+            theme::text_fit(
+                &painter,
+                rect.center() + vec2(0.0, 10.0),
+                Align2::CENTER_CENTER,
+                if animation.is_empty() { "no animation" } else { animation.as_str() },
+                FontId::proportional(10.5),
+                theme::BONE2,
+                BOX.x - 14.0,
+                true,
+            );
         }
         for (at, rule, room) in &rules {
             let font = FontId::proportional(11.0);
@@ -150,7 +203,9 @@ impl Engine {
             painter.rect_filled(Rect::from_center_size(*at, size + vec2(8.0, 2.0)), 4.0, theme::INK0);
             painter.text(*at, Align2::CENTER_CENTER, shown, font, theme::EMBER_HI);
         }
-        let under = |point: Pos2| -> Option<String> { positions.iter().find(|entry| Rect::from_min_size(entry.1, BOX).contains(point)).map(|entry| entry.0.clone()) };
+        let under = |point: Pos2| -> Option<String> {
+            positions.iter().find(|entry| Rect::from_min_size(entry.1, BOX).contains(point)).map(|entry| entry.0.clone())
+        };
         if response.drag_started() {
             if let Some(point) = pointer {
                 if let Some(name) = under(point) {

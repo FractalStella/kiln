@@ -7,7 +7,11 @@ fn png(rs: &egui_wgpu::RenderState, ctx: &egui::Context, size: (u32, u32), path:
     let (width, height): (u32, u32) = size;
     let mut output: Option<egui::FullOutput> = None;
     for frame in 0..8 {
-        let input = egui::RawInput { screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(width as f32, height as f32))), time: Some(frame as f64 * 0.033), ..Default::default() };
+        let input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(width as f32, height as f32))),
+            time: Some(frame as f64 * 0.033),
+            ..Default::default()
+        };
         let mut result: egui::FullOutput = ctx.run_ui(input, |ui| draw(ui));
         if frame < 7 {
             let mut renderer = rs.renderer.write();
@@ -33,18 +37,51 @@ fn png(rs: &egui_wgpu::RenderState, ctx: &egui::Context, size: (u32, u32), path:
     let primitives = ctx.tessellate(output.shapes, 1.0);
     let descriptor = egui_wgpu::ScreenDescriptor { size_in_pixels: [width, height], pixels_per_point: 1.0 };
     let format = wgpu::TextureFormat::Bgra8Unorm;
-    let texture = rs.device.create_texture(&wgpu::TextureDescriptor { label: None, size: wgpu::Extent3d { width, height, depth_or_array_layers: 1 }, mip_level_count: 1, sample_count: 1, dimension: wgpu::TextureDimension::D2, format, usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC, view_formats: &[] });
+    let texture = rs.device.create_texture(&wgpu::TextureDescriptor {
+        label: None,
+        size: wgpu::Extent3d { width, height, depth_or_array_layers: 1 },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format,
+        usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+        view_formats: &[],
+    });
     let view = texture.create_view(&Default::default());
     let mut encoder = rs.device.create_command_encoder(&Default::default());
     {
         let mut renderer = rs.renderer.write();
         renderer.update_buffers(&rs.device, &rs.queue, &mut encoder, &primitives, &descriptor);
-        let pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor { label: None, color_attachments: &[Some(wgpu::RenderPassColorAttachment { view: &view, depth_slice: None, resolve_target: None, ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::BLACK), store: wgpu::StoreOp::Store } })], depth_stencil_attachment: None, timestamp_writes: None, occlusion_query_set: None, multiview_mask: None });
+        let pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: None,
+            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                view: &view,
+                depth_slice: None,
+                resolve_target: None,
+                ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::BLACK), store: wgpu::StoreOp::Store },
+            })],
+            depth_stencil_attachment: None,
+            timestamp_writes: None,
+            occlusion_query_set: None,
+            multiview_mask: None,
+        });
         renderer.render(&mut pass.forget_lifetime(), &primitives, &descriptor);
     }
     let stride: u32 = (width * 4 + 255) & !255;
-    let buffer = rs.device.create_buffer(&wgpu::BufferDescriptor { label: None, size: (stride * height) as u64, usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ, mapped_at_creation: false });
-    encoder.copy_texture_to_buffer(texture.as_image_copy(), wgpu::TexelCopyBufferInfo { buffer: &buffer, layout: wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(stride), rows_per_image: None } }, wgpu::Extent3d { width, height, depth_or_array_layers: 1 });
+    let buffer = rs.device.create_buffer(&wgpu::BufferDescriptor {
+        label: None,
+        size: (stride * height) as u64,
+        usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+        mapped_at_creation: false,
+    });
+    encoder.copy_texture_to_buffer(
+        texture.as_image_copy(),
+        wgpu::TexelCopyBufferInfo {
+            buffer: &buffer,
+            layout: wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(stride), rows_per_image: None },
+        },
+        wgpu::Extent3d { width, height, depth_or_array_layers: 1 },
+    );
     rs.queue.submit([encoder.finish()]);
     let slice = buffer.slice(..);
     slice.map_async(wgpu::MapMode::Read, |_| {});
@@ -67,7 +104,8 @@ fn sample_project(root: &Path, name: &str, three_d: bool) -> PathBuf {
     let class: &str = if three_d { "Node3D" } else { "Node2D" };
     std::fs::write(dir.join("project.godot"), "config_version=5\n[application]\nconfig/name=\"x\"\nrun/main_scene=\"res://scenes/smithy.tscn\"\n[display]\nwindow/size/viewport_width=1280\nwindow/size/viewport_height=720\n").unwrap();
     for scene in ["smithy", "village", "title_screen"] {
-        std::fs::write(dir.join(format!("scenes/{scene}.tscn")), format!("[gd_scene format=3]\n\n[node name=\"Main\" type=\"{class}\"]\n")).unwrap();
+        std::fs::write(dir.join(format!("scenes/{scene}.tscn")), format!("[gd_scene format=3]\n\n[node name=\"Main\" type=\"{class}\"]\n"))
+            .unwrap();
     }
     std::fs::write(dir.join("scripts/keeper.kn"), "x").unwrap();
     std::fs::write(dir.join("scripts/ember.gd"), "extends Node\n").unwrap();
@@ -103,7 +141,12 @@ fn start_and_home_screenshots() {
     for (name, size, mut engine) in [
         ("start_projects", (1400u32, 800u32), engine_in(vec![a.clone(), b.clone(), c.clone()], None, true)),
         ("start_first_run", (1400, 800), engine_in(vec![], None, true)),
-        ("new_project_dialog", (1400, 800), { let mut e = engine_in(vec![a.clone(), b.clone(), c.clone()], None, true); e.xf.x.wizard.open = true; e.xf.x.wizard.name = "Moth Garden".into(); e }),
+        ("new_project_dialog", (1400, 800), {
+            let mut e = engine_in(vec![a.clone(), b.clone(), c.clone()], None, true);
+            e.xf.x.wizard.open = true;
+            e.xf.x.wizard.name = "Moth Garden".into();
+            e
+        }),
         ("home", (1400, 900), engine_in(vec![a.clone(), b.clone(), c.clone()], Some(a.clone()), false)),
         ("home_narrow", (700, 1100), engine_in(vec![a.clone(), b.clone(), c.clone()], Some(a.clone()), false)),
     ] {
@@ -134,9 +177,14 @@ fn web_panel_screenshot() {
         st.root = a.clone();
         let c2 = ctx.clone();
         png(&rs, &ctx, (900, 1700), &Path::new(&dir).join(format!("{name}.png")), |ui| {
-            egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::INK1).inner_margin(egui::Margin::same(16))).show_inside(ui, |ui| {
-                egui::ScrollArea::vertical().show(ui, |ui| { super::web::ui(ui, &mut st, &a, &c2); });
-            });
+            egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::INK1).inner_margin(egui::Margin::same(16))).show_inside(
+                ui,
+                |ui| {
+                    egui::ScrollArea::vertical().show(ui, |ui| {
+                        super::web::ui(ui, &mut st, &a, &c2);
+                    });
+                },
+            );
         });
     }
     let _ = std::fs::remove_dir_all(&root);
@@ -150,13 +198,17 @@ fn parts_dialog_screenshot() {
     let root: PathBuf = std::env::temp_dir().join(format!("kiln-shots-parts-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     let game: PathBuf = root.join("Game");
-    for d in ["scenes", "player", "models", "art"] { std::fs::create_dir_all(game.join(d)).unwrap(); }
+    for d in ["scenes", "player", "models", "art"] {
+        std::fs::create_dir_all(game.join(d)).unwrap();
+    }
     std::fs::write(game.join("project.godot"), "config_version=5\n[application]\nconfig/name=\"Game\"\n").unwrap();
     std::fs::write(game.join("scenes/player.tscn"), "[gd_scene load_steps=4 format=3]\n\n[ext_resource type=\"Script\" path=\"res://player/controller.gd\" id=\"1_a\"]\n[ext_resource type=\"PackedScene\" path=\"res://models/hero.glb\" id=\"2_b\"]\n\n[node name=\"Player\" type=\"CharacterBody3D\"]\nscript = ExtResource(\"1_a\")\n\n[node name=\"Collision\" type=\"CollisionShape3D\" parent=\".\"]\n\n[node name=\"Model\" parent=\".\" instance=ExtResource(\"2_b\")]\n\n[node name=\"Camera\" type=\"Camera3D\" parent=\".\"]\n").unwrap();
     std::fs::write(game.join("player/controller.gd"), "extends CharacterBody3D\n@onready var model = $Model\n").unwrap();
     std::fs::write(game.join("models/hero.glb"), b"glb").unwrap();
     let store = root.join("data");
-    unsafe { std::env::set_var("KILN_DATA_DIR", &store); }
+    unsafe {
+        std::env::set_var("KILN_DATA_DIR", &store);
+    }
     let (_gpu, rs) = crate::shell::dogfood::headless_rs();
     let ctx = egui::Context::default();
     theme::apply(&ctx);
@@ -179,11 +231,21 @@ fn reference_window_screenshot() {
     let ctx = egui::Context::default();
     theme::apply(&ctx);
     use crate::ember::docs::Target;
-    for (name, target) in [("ref_home", None), ("ref_member", Some(Target::Member("CharacterBody2D".into(), "move_and_slide".into()))), ("ref_kiln", Some(Target::Member("KilnBattle".into(), "run".into()))), ("ref_entry", Some(Target::Entry("guide:signals".into())))] {
+    for (name, target) in [
+        ("ref_home", None),
+        ("ref_member", Some(Target::Member("CharacterBody2D".into(), "move_and_slide".into()))),
+        ("ref_kiln", Some(Target::Member("KilnBattle".into(), "run".into()))),
+        ("ref_entry", Some(Target::Entry("guide:signals".into()))),
+    ] {
         let mut engine = engine_in(vec![], None, false);
         engine.xf.x.ep.doc_open = true;
-        if let Some(t) = target { engine.xf.docs.go(t); }
-        png(&rs, &ctx, (1100, 700), &Path::new(&dir).join(format!("{name}.png")), |ui| { let c = ui.ctx().clone(); engine.docs_window(&c); });
+        if let Some(t) = target {
+            engine.xf.docs.go(t);
+        }
+        png(&rs, &ctx, (1100, 700), &Path::new(&dir).join(format!("{name}.png")), |ui| {
+            let c = ui.ctx().clone();
+            engine.docs_window(&c);
+        });
     }
 }
 
@@ -200,7 +262,12 @@ fn graphics_page_screenshot() {
     let mut st = super::graphics::GfxUi::default();
     st.pick = Some(2);
     png(&rs, &ctx, (900, 760), &Path::new(&dir).join("graphics_page.png"), |ui| {
-        egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::INK1).inner_margin(egui::Margin::same(16))).show_inside(ui, |ui| { super::graphics::ui(ui, &mut st, &a); });
+        egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::INK1).inner_margin(egui::Margin::same(16))).show_inside(
+            ui,
+            |ui| {
+                super::graphics::ui(ui, &mut st, &a);
+            },
+        );
     });
     let _ = std::fs::remove_dir_all(&root);
 }
@@ -217,28 +284,85 @@ fn other_panels_screenshots() {
     let (_gpu, rs) = crate::shell::dogfood::headless_rs();
     let ctx = egui::Context::default();
     theme::apply(&ctx);
-    for (name, sub) in [("proj_general", super::projset::Sub::General), ("proj_input", super::projset::Sub::Input), ("proj_autoloads", super::projset::Sub::Autoloads), ("proj_layers", super::projset::Sub::Layers), ("proj_plugins", super::projset::Sub::Plugins)] {
-        let mut st = super::projset::ProjSet::default(); st.sub = sub;
+    for (name, sub) in [
+        ("proj_general", super::projset::Sub::General),
+        ("proj_input", super::projset::Sub::Input),
+        ("proj_autoloads", super::projset::Sub::Autoloads),
+        ("proj_layers", super::projset::Sub::Layers),
+        ("proj_plugins", super::projset::Sub::Plugins),
+    ] {
+        let mut st = super::projset::ProjSet::default();
+        st.sub = sub;
         let aa = a.clone();
         png(&rs, &ctx, (1000, 760), &out.join(format!("{name}.png")), |ui| {
-            egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::INK1).inner_margin(egui::Margin::same(16))).show_inside(ui, |ui| { egui::ScrollArea::vertical().show(ui, |ui| { super::projset::ui(ui, &mut st, &aa); }); });
+            egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::INK1).inner_margin(egui::Margin::same(16))).show_inside(
+                ui,
+                |ui| {
+                    egui::ScrollArea::vertical().show(ui, |ui| {
+                        super::projset::ui(ui, &mut st, &aa);
+                    });
+                },
+            );
         });
     }
-    for (name, tab) in [("hub_plugins", super::hub::HTab::Kits), ("hub_cast", super::hub::HTab::Cast), ("hub_fire", super::hub::HTab::Fire)] {
+    for (name, tab) in [("hub_plugins", super::hub::HTab::Kits), ("hub_cast", super::hub::HTab::Cast), ("hub_fire", super::hub::HTab::Fire)]
+    {
         let mut engine = engine_in(vec![a.clone()], Some(a.clone()), false);
-        engine.open_hub(); if let Some(hs) = engine.hub.as_mut() { hs.tab = tab; }
-        png(&rs, &ctx, (1100, 760), &out.join(format!("{name}.png")), |ui| { let c = ui.ctx().clone(); engine.hub_ui(&c, None); });
+        engine.open_hub();
+        if let Some(hs) = engine.hub.as_mut() {
+            hs.tab = tab;
+        }
+        png(&rs, &ctx, (1100, 760), &out.join(format!("{name}.png")), |ui| {
+            let c = ui.ctx().clone();
+            engine.hub_ui(&c, None);
+        });
     }
     let mut engine = engine_in(vec![a.clone()], Some(a.clone()), false);
-    engine.playing = true; engine.bottom = Bottom::Profiler; engine.show_bottom = true;
-    for i in 0..90 { let t = i as f32 * 0.1; engine.xf.x.prof.push(super::profiler::Sample { render_cpu_ms: 0.0, render_gpu_ms: 0.0, fps: 58.0 - (i % 7) as f32, process_ms: 4.0 + (i % 5) as f32, physics_ms: 1.5, draws: 320.0 + i as f32, objects: 4000.0, nodes: 900.0, memory_mb: 310.0 + i as f32 * 0.4, video_mb: 120.0, orphans: 2.0, pipes: [2.0, 40.0, 12.0, 3.0, if i > 50 { 6.0 } else { 0.0 }], pipes_new: if i == 60 { 4.0 } else { 0.0 }, at: t }); }
+    engine.playing = true;
+    engine.bottom = Bottom::Profiler;
+    engine.show_bottom = true;
+    for i in 0..90 {
+        let t = i as f32 * 0.1;
+        engine.xf.x.prof.push(super::profiler::Sample {
+            render_cpu_ms: 0.0,
+            render_gpu_ms: 0.0,
+            fps: 58.0 - (i % 7) as f32,
+            process_ms: 4.0 + (i % 5) as f32,
+            physics_ms: 1.5,
+            draws: 320.0 + i as f32,
+            objects: 4000.0,
+            nodes: 900.0,
+            memory_mb: 310.0 + i as f32 * 0.4,
+            video_mb: 120.0,
+            orphans: 2.0,
+            pipes: [2.0, 40.0, 12.0, 3.0, if i > 50 { 6.0 } else { 0.0 }],
+            pipes_new: if i == 60 { 4.0 } else { 0.0 },
+            at: t,
+        });
+    }
     engine.xf.x.prof.stalls.push(super::profiler::Stall { at: 6.2, new: [0.0, 3.0, 1.0, 0.0, 2.0], frame_ms: 48.0 });
     engine.xf.x.prof.watches = vec!["position.x".into(), "velocity.length()".into()];
-    png(&rs, &ctx, (1100, 560), &out.join("profiler.png"), |ui| { egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::INK1).inner_margin(egui::Margin::same(10))).show_inside(ui, |ui| { egui::ScrollArea::vertical().show(ui, |ui| { engine.profiler_panel(ui); ui.separator(); let mut acts = vec![]; engine.watches_panel(ui, &mut acts); }); }); });
+    png(&rs, &ctx, (1100, 560), &out.join("profiler.png"), |ui| {
+        egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::INK1).inner_margin(egui::Margin::same(10))).show_inside(
+            ui,
+            |ui| {
+                egui::ScrollArea::vertical().show(ui, |ui| {
+                    engine.profiler_panel(ui);
+                    ui.separator();
+                    let mut acts = vec![];
+                    engine.watches_panel(ui, &mut acts);
+                });
+            },
+        );
+    });
     for (name, tab) in [("settings", 0u8), ("settings_features", 2u8), ("settings_keys", 1u8)] {
         let mut engine = engine_in(vec![a.clone()], Some(a.clone()), false);
-        engine.xf.x.settings_open = true; engine.xf.x.settings_tab = tab;
-        png(&rs, &ctx, (700, 700), &out.join(format!("{name}.png")), |ui| { let c = ui.ctx().clone(); engine.settings_window(&c); });
+        engine.xf.x.settings_open = true;
+        engine.xf.x.settings_tab = tab;
+        png(&rs, &ctx, (700, 700), &out.join(format!("{name}.png")), |ui| {
+            let c = ui.ctx().clone();
+            engine.settings_window(&c);
+        });
     }
     let _ = std::fs::remove_dir_all(&root);
 }
@@ -255,18 +379,50 @@ fn more_panels_screenshots() {
     let (_gpu, rs) = crate::shell::dogfood::headless_rs();
     let ctx = egui::Context::default();
     theme::apply(&ctx);
-    let frame = |ui: &mut egui::Ui, f: &mut dyn FnMut(&mut egui::Ui)| { egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::INK1).inner_margin(egui::Margin::same(12))).show_inside(ui, |ui| { egui::ScrollArea::vertical().show(ui, |ui| f(ui)); }); };
+    let frame = |ui: &mut egui::Ui, f: &mut dyn FnMut(&mut egui::Ui)| {
+        egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::INK1).inner_margin(egui::Margin::same(12))).show_inside(
+            ui,
+            |ui| {
+                egui::ScrollArea::vertical().show(ui, |ui| f(ui));
+            },
+        );
+    };
     let mut engine = engine_in(vec![a.clone()], Some(a.clone()), false);
-    png(&rs, &ctx, (900, 420), &out.join("console.png"), |ui| { frame(ui, &mut |ui| { let mut acts = vec![]; engine.output_panel(ui, &mut acts); }); });
-    png(&rs, &ctx, (900, 520), &out.join("states.png"), |ui| { frame(ui, &mut |ui| { let mut acts = vec![]; engine.states_panel(ui, &mut acts); }); });
+    png(&rs, &ctx, (900, 420), &out.join("console.png"), |ui| {
+        frame(ui, &mut |ui| {
+            let mut acts = vec![];
+            engine.output_panel(ui, &mut acts);
+        });
+    });
+    png(&rs, &ctx, (900, 520), &out.join("states.png"), |ui| {
+        frame(ui, &mut |ui| {
+            let mut acts = vec![];
+            engine.states_panel(ui, &mut acts);
+        });
+    });
     let mut st = super::studio::Studio::default();
-    png(&rs, &ctx, (900, 640), &out.join("gacha.png"), |ui| { frame(ui, &mut |ui| { super::studio::gacha_ui(ui, &mut st, &a); }); });
+    png(&rs, &ctx, (900, 640), &out.join("gacha.png"), |ui| {
+        frame(ui, &mut |ui| {
+            super::studio::gacha_ui(ui, &mut st, &a);
+        });
+    });
     let c2 = ctx.clone();
-    png(&rs, &ctx, (900, 640), &out.join("online.png"), |ui| { frame(ui, &mut |ui| { super::studio::online_ui(ui, &mut st, &a, &c2); }); });
+    png(&rs, &ctx, (900, 640), &out.join("online.png"), |ui| {
+        frame(ui, &mut |ui| {
+            super::studio::online_ui(ui, &mut st, &a, &c2);
+        });
+    });
     let mut pics = super::pictures::PicState::default();
-    png(&rs, &ctx, (900, 520), &out.join("pictures.png"), |ui| { frame(ui, &mut |ui| { super::pictures::ui(ui, &mut pics, &a); }); });
+    png(&rs, &ctx, (900, 520), &out.join("pictures.png"), |ui| {
+        frame(ui, &mut |ui| {
+            super::pictures::ui(ui, &mut pics, &a);
+        });
+    });
     engine.xf.x.help_open = true;
-    png(&rs, &ctx, (900, 700), &out.join("help.png"), |ui| { let c = ui.ctx().clone(); engine.help_window(&c); });
+    png(&rs, &ctx, (900, 700), &out.join("help.png"), |ui| {
+        let c = ui.ctx().clone();
+        engine.help_window(&c);
+    });
     let _ = std::fs::remove_dir_all(&root);
 }
 
@@ -284,11 +440,31 @@ fn stage_station_screenshots() {
     let ctx = egui::Context::default();
     theme::apply(&ctx);
     let mut shared = Shared::default();
-    for (name, station, bottom) in [("stage_library", forge::Station::Stage, Bottom::Library), ("stage_states", forge::Station::Stage, Bottom::States), ("stage_output", forge::Station::Stage, Bottom::Output), ("stage_problems", forge::Station::Stage, Bottom::Problems), ("stage_anim", forge::Station::Stage, Bottom::Anim), ("stage_tiles", forge::Station::Stage, Bottom::Tiles), ("stage_audio", forge::Station::Stage, Bottom::Audio), ("stage_debug", forge::Station::Stage, Bottom::Debug), ("stage_git", forge::Station::Stage, Bottom::Git), ("code", forge::Station::Code, Bottom::Library)] {
+    for (name, station, bottom) in [
+        ("stage_library", forge::Station::Stage, Bottom::Library),
+        ("stage_states", forge::Station::Stage, Bottom::States),
+        ("stage_output", forge::Station::Stage, Bottom::Output),
+        ("stage_problems", forge::Station::Stage, Bottom::Problems),
+        ("stage_anim", forge::Station::Stage, Bottom::Anim),
+        ("stage_tiles", forge::Station::Stage, Bottom::Tiles),
+        ("stage_audio", forge::Station::Stage, Bottom::Audio),
+        ("stage_debug", forge::Station::Stage, Bottom::Debug),
+        ("stage_git", forge::Station::Stage, Bottom::Git),
+        ("code", forge::Station::Code, Bottom::Library),
+    ] {
         let mut engine = engine_in(vec![a.clone()], Some(a.clone()), false);
-        engine.xf.station = station; engine.bottom = bottom; engine.show_bottom = true;
+        engine.xf.station = station;
+        engine.bottom = bottom;
+        engine.show_bottom = true;
         let _ = (&gpu, &mut shared);
-        png(&rs, &ctx, (1400, 860), &out.join(format!("{name}.png")), |ui| { let mut acts = vec![]; engine.xf.x.dock_area = ui.max_rect(); engine.draw_left(ui, &mut acts); engine.draw_right(ui, &mut acts); engine.draw_bottom(ui, &mut acts); egui::CentralPanel::default().show_inside(ui, |_| {}); });
+        png(&rs, &ctx, (1400, 860), &out.join(format!("{name}.png")), |ui| {
+            let mut acts = vec![];
+            engine.xf.x.dock_area = ui.max_rect();
+            engine.draw_left(ui, &mut acts);
+            engine.draw_right(ui, &mut acts);
+            engine.draw_bottom(ui, &mut acts);
+            egui::CentralPanel::default().show_inside(ui, |_| {});
+        });
     }
     let _ = std::fs::remove_dir_all(&root);
 }
@@ -309,29 +485,88 @@ fn site_screenshots() {
     theme::apply(&ctx);
     let mut shared = Shared::default();
     let mut engine = engine_in(vec![a.clone(), b.clone(), c.clone()], None, true);
-    png(&rs, &ctx, (1040, 620), &out.join("engine_start.png"), |ui| { let mut cx = TabCtx { gpu: &gpu, rs: &rs, shared: &mut shared, dt: 0.016 }; engine.ui(ui, &mut cx); });
-    let frame = |ui: &mut egui::Ui, f: &mut dyn FnMut(&mut egui::Ui)| { egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::INK1).inner_margin(egui::Margin::same(24))).show_inside(ui, |ui| { egui::ScrollArea::vertical().show(ui, |ui| f(ui)); }); };
+    png(&rs, &ctx, (1040, 620), &out.join("engine_start.png"), |ui| {
+        let mut cx = TabCtx { gpu: &gpu, rs: &rs, shared: &mut shared, dt: 0.016 };
+        engine.ui(ui, &mut cx);
+    });
+    let frame = |ui: &mut egui::Ui, f: &mut dyn FnMut(&mut egui::Ui)| {
+        egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::INK1).inner_margin(egui::Margin::same(24))).show_inside(
+            ui,
+            |ui| {
+                egui::ScrollArea::vertical().show(ui, |ui| f(ui));
+            },
+        );
+    };
     let mut gfx = super::graphics::GfxUi { pick: Some(3), ..Default::default() };
     let aa = a.clone();
-    png(&rs, &ctx, (1100, 760), &out.join("engine_graphics.png"), |ui| { frame(ui, &mut |ui| { super::graphics::ui(ui, &mut gfx, &aa); }); });
+    png(&rs, &ctx, (1100, 760), &out.join("engine_graphics.png"), |ui| {
+        frame(ui, &mut |ui| {
+            super::graphics::ui(ui, &mut gfx, &aa);
+        });
+    });
     let mut web = super::web::WebUi::default();
-    let mut o = super::web::load(&a); super::web::apply_intent(&mut o, "game"); web.opts = Some(o); web.root = a.clone();
-    let c2 = ctx.clone(); let aw = a.clone();
-    png(&rs, &ctx, (1100, 760), &out.join("engine_web.png"), |ui| { frame(ui, &mut |ui| { super::web::ui(ui, &mut web, &aw, &c2); }); });
+    let mut o = super::web::load(&a);
+    super::web::apply_intent(&mut o, "game");
+    web.opts = Some(o);
+    web.root = a.clone();
+    let c2 = ctx.clone();
+    let aw = a.clone();
+    png(&rs, &ctx, (1100, 760), &out.join("engine_web.png"), |ui| {
+        frame(ui, &mut |ui| {
+            super::web::ui(ui, &mut web, &aw, &c2);
+        });
+    });
     let _ = crate::ember::docs::blocking();
     let mut eng2 = engine_in(vec![], None, false);
-    eng2.xf.x.ep.doc_open = true; eng2.xf.docs.go(crate::ember::docs::Target::Member("CharacterBody2D".into(), "move_and_slide".into()));
-    png(&rs, &ctx, (1100, 700), &out.join("engine_reference.png"), |ui| { let c = ui.ctx().clone(); eng2.docs_window(&c); });
-    let mut sel: HashSet<&'static str> = HashSet::new(); for k in ["save", "ui", "events"] { sel.insert(k); }
+    eng2.xf.x.ep.doc_open = true;
+    eng2.xf.docs.go(crate::ember::docs::Target::Member("CharacterBody2D".into(), "move_and_slide".into()));
+    png(&rs, &ctx, (1100, 700), &out.join("engine_reference.png"), |ui| {
+        let c = ui.ctx().clone();
+        eng2.docs_window(&c);
+    });
+    let mut sel: HashSet<&'static str> = HashSet::new();
+    for k in ["save", "ui", "events"] {
+        sel.insert(k);
+    }
     let _ = super::hub::install_kits(&a, &super::hub::with_deps(&sel));
     let mut eng3 = engine_in(vec![a.clone()], Some(a.clone()), false);
     eng3.open_hub();
-    png(&rs, &ctx, (1100, 760), &out.join("engine_plugins.png"), |ui| { let c = ui.ctx().clone(); eng3.hub_ui(&c, None); });
+    png(&rs, &ctx, (1100, 760), &out.join("engine_plugins.png"), |ui| {
+        let c = ui.ctx().clone();
+        eng3.hub_ui(&c, None);
+    });
     let mut eng4 = engine_in(vec![a.clone()], Some(a.clone()), false);
-    eng4.playing = true; eng4.bottom = Bottom::Profiler; eng4.show_bottom = true;
-    for i in 0..120 { let t = i as f32 * 0.1; eng4.xf.x.prof.push(super::profiler::Sample { render_cpu_ms: 0.0, render_gpu_ms: 0.0, fps: 59.0 - (i % 5) as f32 * 0.6, process_ms: 3.0 + ((i * 7) % 11) as f32 * 0.35, physics_ms: 1.2, draws: 300.0 + (i as f32 * 1.7), objects: 3800.0 + (i % 9) as f32 * 30.0, nodes: 820.0 + i as f32 * 2.0, memory_mb: 280.0 + i as f32 * 0.35, video_mb: 118.0, orphans: 0.0, pipes: [2.0, 40.0, 12.0, 3.0, if i > 70 { 5.0 } else { 0.0 }], pipes_new: if i == 80 { 3.0 } else { 0.0 }, at: t }); }
+    eng4.playing = true;
+    eng4.bottom = Bottom::Profiler;
+    eng4.show_bottom = true;
+    for i in 0..120 {
+        let t = i as f32 * 0.1;
+        eng4.xf.x.prof.push(super::profiler::Sample {
+            render_cpu_ms: 0.0,
+            render_gpu_ms: 0.0,
+            fps: 59.0 - (i % 5) as f32 * 0.6,
+            process_ms: 3.0 + ((i * 7) % 11) as f32 * 0.35,
+            physics_ms: 1.2,
+            draws: 300.0 + (i as f32 * 1.7),
+            objects: 3800.0 + (i % 9) as f32 * 30.0,
+            nodes: 820.0 + i as f32 * 2.0,
+            memory_mb: 280.0 + i as f32 * 0.35,
+            video_mb: 118.0,
+            orphans: 0.0,
+            pipes: [2.0, 40.0, 12.0, 3.0, if i > 70 { 5.0 } else { 0.0 }],
+            pipes_new: if i == 80 { 3.0 } else { 0.0 },
+            at: t,
+        });
+    }
     eng4.xf.x.prof.stalls.push(super::profiler::Stall { at: 8.0, new: [0.0, 2.0, 1.0, 0.0, 2.0], frame_ms: 41.0 });
-    png(&rs, &ctx, (1100, 600), &out.join("engine_profiler.png"), |ui| { egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::INK1).inner_margin(egui::Margin::same(14))).show_inside(ui, |ui| { eng4.profiler_panel(ui); }); });
+    png(&rs, &ctx, (1100, 600), &out.join("engine_profiler.png"), |ui| {
+        egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::INK1).inner_margin(egui::Margin::same(14))).show_inside(
+            ui,
+            |ui| {
+                eng4.profiler_panel(ui);
+            },
+        );
+    });
     let _ = std::fs::remove_dir_all(&root);
 }
 
@@ -346,10 +581,16 @@ fn engine_missing_screenshot() {
     let ctx = egui::Context::default();
     theme::apply(&ctx);
     let mut shared = Shared::default();
-    for (name, st) in [("engine_missing_found", super::engine_dl::Dl::Found { ver: "0.22.0".into(), size: 52_000_000 }), ("engine_missing_failed", super::engine_dl::Dl::Failed("Could not reach the download page.".into()))] {
+    for (name, st) in [
+        ("engine_missing_found", super::engine_dl::Dl::Found { ver: "0.22.0".into(), size: 52_000_000 }),
+        ("engine_missing_failed", super::engine_dl::Dl::Failed("Could not reach the download page.".into())),
+    ] {
         super::engine_dl::set(st);
         let mut engine = engine_in(vec![a.clone()], Some(a.clone()), false);
         engine.bin = None;
-        png(&rs, &ctx, (1000, 600), &Path::new(&dir).join(format!("{name}.png")), |ui| { let mut cx = TabCtx { gpu: &gpu, rs: &rs, shared: &mut shared, dt: 0.016 }; engine.ui(ui, &mut cx); });
+        png(&rs, &ctx, (1000, 600), &Path::new(&dir).join(format!("{name}.png")), |ui| {
+            let mut cx = TabCtx { gpu: &gpu, rs: &rs, shared: &mut shared, dt: 0.016 };
+            engine.ui(ui, &mut cx);
+        });
     }
 }

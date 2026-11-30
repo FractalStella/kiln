@@ -1,5 +1,5 @@
 use super::kinds::Glyph;
-use eframe::egui::{self, pos2, vec2, Color32, Painter, Pos2, Rect, Shape, Stroke, StrokeKind};
+use eframe::egui::{self, Color32, Painter, Pos2, Rect, Shape, Stroke, StrokeKind, pos2, vec2};
 use std::f32::consts::TAU;
 
 fn line(painter: &Painter, points: &[Pos2], stroke: Stroke) {
@@ -15,10 +15,12 @@ fn ring(painter: &Painter, center: Pos2, radius: f32, stroke: Stroke) {
 }
 
 fn ellipse(painter: &Painter, center: Pos2, rx: f32, ry: f32, stroke: Stroke) {
-    let points: Vec<Pos2> = (0..=20).map(|step| {
-        let angle: f32 = TAU * step as f32 / 20.0;
-        center + vec2(angle.cos() * rx, angle.sin() * ry)
-    }).collect();
+    let points: Vec<Pos2> = (0..=20)
+        .map(|step| {
+            let angle: f32 = TAU * step as f32 / 20.0;
+            center + vec2(angle.cos() * rx, angle.sin() * ry)
+        })
+        .collect();
     line(painter, &points, stroke);
 }
 
@@ -71,7 +73,8 @@ pub fn paint(painter: &Painter, c: Pos2, glyph: Glyph, color: Color32) {
             segment(painter, c + vec2(4.5, -4.0), c + vec2(4.5, 4.0), stroke);
         }
         Glyph::Plane => {
-            let points: [Pos2; 5] = [c + vec2(-4.0, -4.0), c + vec2(8.0, -4.0), c + vec2(4.0, 4.0), c + vec2(-8.0, 4.0), c + vec2(-4.0, -4.0)];
+            let points: [Pos2; 5] =
+                [c + vec2(-4.0, -4.0), c + vec2(8.0, -4.0), c + vec2(4.0, 4.0), c + vec2(-8.0, 4.0), c + vec2(-4.0, -4.0)];
             painter.add(Shape::convex_polygon(points[..4].to_vec(), soft, stroke));
         }
         Glyph::Solid => {
@@ -145,7 +148,18 @@ pub fn paint(painter: &Painter, c: Pos2, glyph: Glyph, color: Color32) {
             segment(painter, c + vec2(2.6, -5.5), c + vec2(2.6, 5.5), Stroke::new(1.0, color));
         }
         Glyph::Sound => {
-            painter.add(Shape::convex_polygon(vec![c + vec2(-7.0, -2.5), c + vec2(-3.5, -2.5), c + vec2(0.5, -6.0), c + vec2(0.5, 6.0), c + vec2(-3.5, 2.5), c + vec2(-7.0, 2.5)], soft, stroke));
+            painter.add(Shape::convex_polygon(
+                vec![
+                    c + vec2(-7.0, -2.5),
+                    c + vec2(-3.5, -2.5),
+                    c + vec2(0.5, -6.0),
+                    c + vec2(0.5, 6.0),
+                    c + vec2(-3.5, 2.5),
+                    c + vec2(-7.0, 2.5),
+                ],
+                soft,
+                stroke,
+            ));
             line(painter, &[c + vec2(3.0, -3.0), c + vec2(5.0, 0.0), c + vec2(3.0, 3.0)], stroke);
             line(painter, &[c + vec2(5.0, -5.5), c + vec2(8.0, 0.0), c + vec2(5.0, 5.5)], stroke);
         }
@@ -155,16 +169,20 @@ pub fn paint(painter: &Painter, c: Pos2, glyph: Glyph, color: Color32) {
             painter.circle_filled(c, 2.0, color);
         }
         Glyph::Path => {
-            let curve: Vec<Pos2> = (0..=12).map(|step| {
-                let t: f32 = step as f32 / 12.0;
-                c + vec2(-7.0 + 14.0 * t, (t * TAU).sin() * -4.5)
-            }).collect();
+            let curve: Vec<Pos2> = (0..=12)
+                .map(|step| {
+                    let t: f32 = step as f32 / 12.0;
+                    c + vec2(-7.0 + 14.0 * t, (t * TAU).sin() * -4.5)
+                })
+                .collect();
             line(painter, &curve, stroke);
             painter.circle_filled(c + vec2(-7.0, 0.0), 1.8, color);
             painter.circle_filled(c + vec2(7.0, 0.0), 1.8, color);
         }
         Glyph::Particles => {
-            for (offset, radius) in [(vec2(-5.0, 4.0), 1.2_f32), (vec2(-1.0, 0.0), 1.8), (vec2(4.0, -3.0), 2.4), (vec2(3.0, 5.0), 1.0), (vec2(-4.0, -5.0), 1.0)] {
+            for (offset, radius) in
+                [(vec2(-5.0, 4.0), 1.2_f32), (vec2(-1.0, 0.0), 1.8), (vec2(4.0, -3.0), 2.4), (vec2(3.0, 5.0), 1.0), (vec2(-4.0, -5.0), 1.0)]
+            {
                 painter.circle_filled(c + offset, radius, color);
             }
         }
@@ -198,7 +216,19 @@ pub fn paint(painter: &Painter, c: Pos2, glyph: Glyph, color: Color32) {
             line(painter, &[c + vec2(3.0, -5.0), c + vec2(8.0, 0.0), c + vec2(3.0, 5.0)], stroke);
         }
         Glyph::Folder => {
-            line(painter, &[c + vec2(-8.0, 5.0), c + vec2(-8.0, -5.0), c + vec2(-2.0, -5.0), c + vec2(0.0, -3.0), c + vec2(8.0, -3.0), c + vec2(8.0, 5.0), c + vec2(-8.0, 5.0)], stroke);
+            line(
+                painter,
+                &[
+                    c + vec2(-8.0, 5.0),
+                    c + vec2(-8.0, -5.0),
+                    c + vec2(-2.0, -5.0),
+                    c + vec2(0.0, -3.0),
+                    c + vec2(8.0, -3.0),
+                    c + vec2(8.0, 5.0),
+                    c + vec2(-8.0, 5.0),
+                ],
+                stroke,
+            );
         }
         Glyph::Document => {
             square(painter, c, 12.0, 15.0, 1.5, stroke);
@@ -213,11 +243,13 @@ pub fn lock(painter: &Painter, c: Pos2, locked: bool, color: Color32) {
     let stroke: Stroke = Stroke::new(1.4, color);
     painter.rect_filled(Rect::from_center_size(c + vec2(0.0, 2.5), vec2(10.0, 7.0)), 1.5, color.gamma_multiply(0.35));
     square(painter, c + vec2(0.0, 2.5), 10.0, 7.0, 1.5, stroke);
-    let shackle: Vec<Pos2> = (0..=10).map(|step| {
-        let angle: f32 = std::f32::consts::PI * step as f32 / 10.0;
-        let lift: f32 = if locked { 0.0 } else { -3.0 };
-        c + vec2(-3.2 + 3.2 * (1.0 - angle.cos()), -1.0 - angle.sin() * 4.0 + lift * 0.0)
-    }).collect();
+    let shackle: Vec<Pos2> = (0..=10)
+        .map(|step| {
+            let angle: f32 = std::f32::consts::PI * step as f32 / 10.0;
+            let lift: f32 = if locked { 0.0 } else { -3.0 };
+            c + vec2(-3.2 + 3.2 * (1.0 - angle.cos()), -1.0 - angle.sin() * 4.0 + lift * 0.0)
+        })
+        .collect();
     if locked {
         line(painter, &shackle, stroke);
     } else {
@@ -228,10 +260,12 @@ pub fn lock(painter: &Painter, c: Pos2, locked: bool, color: Color32) {
 
 pub fn eye(painter: &Painter, c: Pos2, visible: bool, color: Color32) {
     let stroke: Stroke = Stroke::new(1.3, color);
-    let outline: Vec<Pos2> = (0..=16).map(|step| {
-        let t: f32 = step as f32 / 16.0;
-        c + vec2(-6.5 + 13.0 * t, (t * std::f32::consts::PI).sin() * -3.6)
-    }).collect();
+    let outline: Vec<Pos2> = (0..=16)
+        .map(|step| {
+            let t: f32 = step as f32 / 16.0;
+            c + vec2(-6.5 + 13.0 * t, (t * std::f32::consts::PI).sin() * -3.6)
+        })
+        .collect();
     let lower: Vec<Pos2> = outline.iter().map(|point| pos2(point.x, c.y + (c.y - point.y))).collect();
     line(painter, &outline, stroke);
     line(painter, &lower, stroke);
@@ -253,7 +287,12 @@ pub fn signal_mark(painter: &Painter, c: Pos2, color: Color32) {
     painter.circle_filled(c, 1.7, color);
     for (reach, spread) in [(3.6_f32, 0.8_f32), (6.2, 0.75)] {
         for side in [0.0_f32, std::f32::consts::PI] {
-            let points: Vec<Pos2> = (0..=8).map(|k| { let a = side - spread + spread * 2.0 * k as f32 / 8.0; c + vec2(a.cos() * reach, a.sin() * reach) }).collect();
+            let points: Vec<Pos2> = (0..=8)
+                .map(|k| {
+                    let a = side - spread + spread * 2.0 * k as f32 / 8.0;
+                    c + vec2(a.cos() * reach, a.sin() * reach)
+                })
+                .collect();
             line(painter, &points, stroke);
         }
     }
@@ -266,4 +305,3 @@ pub fn group_mark(painter: &Painter, c: Pos2, color: Color32) {
     painter.circle_stroke(c + vec2(3.8, -2.6), 1.9, stroke);
     line(painter, &[c + vec2(3.4, 1.0), c + vec2(5.6, 2.0), c + vec2(6.4, 4.4)], stroke);
 }
-

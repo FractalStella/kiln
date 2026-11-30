@@ -69,7 +69,8 @@ fn arguments(text: &str, call: &str) -> Vec<Vec<String>> {
 
 fn literal(text: &str) -> Option<String> {
     let inner: &str = text.trim();
-    let inner: &str = inner.strip_prefix("preload(").or_else(|| inner.strip_prefix("load(")).map(|s| s.trim_end_matches(')')).unwrap_or(inner).trim();
+    let inner: &str =
+        inner.strip_prefix("preload(").or_else(|| inner.strip_prefix("load(")).map(|s| s.trim_end_matches(')')).unwrap_or(inner).trim();
     let quote: char = inner.chars().next()?;
     ((quote == '"' || quote == '\'') && inner.len() >= 2 && inner.ends_with(quote)).then(|| inner[1..inner.len() - 1].to_string())
 }

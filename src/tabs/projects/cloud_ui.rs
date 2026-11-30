@@ -1,13 +1,19 @@
-use super::{cloud, core, net::{self, Repo}, open_url, After, Projects, RED};
+use super::{
+    After, Projects, RED, cloud, core,
+    net::{self, Repo},
+    open_url,
+};
 use crate::{forge_ui, theme};
-use eframe::egui::{self, vec2, Color32, Rect};
+use eframe::egui::{self, Color32, Rect, vec2};
 use std::path::PathBuf;
 
 const GITHUB_ACCENT: Color32 = Color32::from_rgb(110, 190, 190);
 
 impl Projects {
     pub(super) fn update_cloud(&mut self) {
-        if self.rx.is_some() { return; }
+        if self.rx.is_some() {
+            return;
+        }
         self.cloud = match &self.repos {
             Some(Ok(repos)) => cloud::not_cloned(repos, &self.list, &self.root),
             _ => vec![],
@@ -22,34 +28,58 @@ impl Projects {
     pub(super) fn cloud_section(&self, ui: &mut egui::Ui, with_header: bool) -> Option<String> {
         let matching: Vec<usize> = self.cloud_matches();
         let section_title = |count: Option<usize>| -> String {
-            match count { Some(count) => format!("On GitHub, not cloned ({count})"), None => "On GitHub, not cloned".to_string() }
+            match count {
+                Some(count) => format!("On GitHub, not cloned ({count})"),
+                None => "On GitHub, not cloned".to_string(),
+            }
         };
         if self.cfg.token.is_empty() {
-            if !with_header { ui.label(egui::RichText::new("Sign in to GitHub (More) to list repositories that are not on this computer.").color(theme::BONE3)); }
+            if !with_header {
+                ui.label(
+                    egui::RichText::new("Sign in to GitHub (More) to list repositories that are not on this computer.").color(theme::BONE3),
+                );
+            }
             return None;
         }
         match &self.repos {
             None => {
-                if with_header { ui.add_space(10.0); theme::section(ui, &section_title(None)); }
+                if with_header {
+                    ui.add_space(10.0);
+                    theme::section(ui, &section_title(None));
+                }
                 ui.label(egui::RichText::new("Loading GitHub repositories…").color(theme::BONE3));
                 None
             }
             Some(Err(message)) => {
-                if with_header { ui.add_space(10.0); theme::section(ui, &section_title(None)); }
+                if with_header {
+                    ui.add_space(10.0);
+                    theme::section(ui, &section_title(None));
+                }
                 ui.label(egui::RichText::new(message).color(RED));
                 None
             }
             Some(Ok(_)) => {
                 if matching.is_empty() {
                     if !with_header {
-                        let text: &str = if self.cloud.is_empty() { "Every GitHub repository is already on this computer." } else { "No matching repositories." };
+                        let text: &str = if self.cloud.is_empty() {
+                            "Every GitHub repository is already on this computer."
+                        } else {
+                            "No matching repositories."
+                        };
                         ui.label(egui::RichText::new(text).color(theme::BONE3));
                     }
                     return None;
                 }
-                if with_header { ui.add_space(10.0); theme::section(ui, &section_title(Some(matching.len()))); }
+                if with_header {
+                    ui.add_space(10.0);
+                    theme::section(ui, &section_title(Some(matching.len())));
+                }
                 let mut picked: Option<String> = None;
-                for index in matching { if self.cloud_row(ui, &self.cloud[index]) { picked = Some(self.cloud[index].full.clone()); } }
+                for index in matching {
+                    if self.cloud_row(ui, &self.cloud[index]) {
+                        picked = Some(self.cloud[index].full.clone());
+                    }
+                }
                 picked
             }
         }
@@ -60,13 +90,35 @@ impl Projects {
         let (rect, response): (Rect, egui::Response) = ui.allocate_exact_size(vec2(ui.available_width(), 46.0), egui::Sense::click());
         response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, repo.full.clone()));
         let painter: &egui::Painter = ui.painter();
-        if selected || response.hovered() { painter.rect_filled(rect, 4.0, if selected { theme::INK3 } else { theme::INK2 }); }
+        if selected || response.hovered() {
+            painter.rect_filled(rect, 4.0, if selected { theme::INK3 } else { theme::INK2 });
+        }
         painter.rect_filled(Rect::from_min_size(rect.min + vec2(0.0, 6.0), vec2(3.0, 34.0)), 1.5, theme::BONE3);
         let text_width: f32 = rect.width() - 20.0;
-        theme::text_fit(painter, rect.min + vec2(12.0, 14.0), egui::Align2::LEFT_CENTER, &repo.full, egui::FontId::proportional(14.0), theme::BONE, text_width, true);
+        theme::text_fit(
+            painter,
+            rect.min + vec2(12.0, 14.0),
+            egui::Align2::LEFT_CENTER,
+            &repo.full,
+            egui::FontId::proportional(14.0),
+            theme::BONE,
+            text_width,
+            true,
+        );
         let subtitle: String = format!("Not cloned · {} · updated {}", cloud::visibility_label(repo), repo.updated);
-        theme::text_fit(painter, rect.min + vec2(12.0, 32.0), egui::Align2::LEFT_CENTER, &subtitle, egui::FontId::proportional(11.5), theme::BONE3, text_width, false);
-        if !repo.desc.is_empty() { response.clone().on_hover_text(repo.desc.clone()); }
+        theme::text_fit(
+            painter,
+            rect.min + vec2(12.0, 32.0),
+            egui::Align2::LEFT_CENTER,
+            &subtitle,
+            egui::FontId::proportional(11.5),
+            theme::BONE3,
+            text_width,
+            false,
+        );
+        if !repo.desc.is_empty() {
+            response.clone().on_hover_text(repo.desc.clone());
+        }
         response.clicked()
     }
 
@@ -77,28 +129,54 @@ impl Projects {
         let busy: bool = self.job.is_some();
         let mut want_clone: bool = false;
         let mut want_open: bool = false;
-        egui::Frame::NONE.inner_margin(14.0).show(ui, |ui| { egui::ScrollArea::vertical().id_salt("cloud_detail").auto_shrink([false, false]).show(ui, |ui| {
-            ui.horizontal(|ui| {
-                ui.heading(folder_name.clone());
-                ui.label(egui::RichText::new("GitHub").color(GITHUB_ACCENT));
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    ui.add_enabled_ui(!busy && name_error.is_none(), |ui| { if theme::primary_button(ui, "", "Clone", "Download the repository into the projects folder").clicked() { want_clone = true; } });
-                    if !repo.html.is_empty() && theme::quiet_button(ui, "Open on GitHub", "Open the repository page in the browser").clicked() { want_open = true; }
+        egui::Frame::NONE.inner_margin(14.0).show(ui, |ui| {
+            egui::ScrollArea::vertical().id_salt("cloud_detail").auto_shrink([false, false]).show(ui, |ui| {
+                ui.horizontal(|ui| {
+                    ui.heading(folder_name.clone());
+                    ui.label(egui::RichText::new("GitHub").color(GITHUB_ACCENT));
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        ui.add_enabled_ui(!busy && name_error.is_none(), |ui| {
+                            if theme::primary_button(ui, "", "Clone", "Download the repository into the projects folder").clicked() {
+                                want_clone = true;
+                            }
+                        });
+                        if !repo.html.is_empty()
+                            && theme::quiet_button(ui, "Open on GitHub", "Open the repository page in the browser").clicked()
+                        {
+                            want_open = true;
+                        }
+                    });
                 });
+                ui.label(egui::RichText::new(&repo.full).color(theme::BONE3).size(11.5));
+                ui.label(
+                    egui::RichText::new(format!("Not cloned  ·  {}  ·  Updated {}", cloud::visibility_label(repo), repo.updated))
+                        .color(theme::BONE2),
+                );
+                if !repo.desc.is_empty() {
+                    ui.add_space(6.0);
+                    ui.label(egui::RichText::new(&repo.desc).color(theme::BONE));
+                }
+                ui.add_space(10.0);
+                forge_ui::callout(
+                    ui,
+                    forge_ui::Tone::Teal,
+                    &format!("This repository is not on this computer. Clone downloads it into {}.", destination.display()),
+                );
+                if let Some(error) = &name_error {
+                    ui.label(egui::RichText::new(format!("The folder name {folder_name} cannot be used. {error}")).color(RED));
+                }
             });
-            ui.label(egui::RichText::new(&repo.full).color(theme::BONE3).size(11.5));
-            ui.label(egui::RichText::new(format!("Not cloned  ·  {}  ·  Updated {}", cloud::visibility_label(repo), repo.updated)).color(theme::BONE2));
-            if !repo.desc.is_empty() { ui.add_space(6.0); ui.label(egui::RichText::new(&repo.desc).color(theme::BONE)); }
-            ui.add_space(10.0);
-            forge_ui::callout(ui, forge_ui::Tone::Teal, &format!("This repository is not on this computer. Clone downloads it into {}.", destination.display()));
-            if let Some(error) = &name_error { ui.label(egui::RichText::new(format!("The folder name {folder_name} cannot be used. {error}")).color(RED)); }
-        }); });
-        if want_open { open_url(&repo.html); }
+        });
+        if want_open {
+            open_url(&repo.html);
+        }
         if want_clone {
             let clone_url: String = repo.url.clone();
             let token: String = self.cfg.token.clone();
             let clone_target: PathBuf = destination.clone();
-            self.spawn("Cloning…", After::Cloned(destination), move |_| net::clone(&clone_url, &clone_target, &token).map(|_| "Cloned".into()));
+            self.spawn("Cloning…", After::Cloned(destination), move |_| {
+                net::clone(&clone_url, &clone_target, &token).map(|_| "Cloned".into())
+            });
         }
     }
 }

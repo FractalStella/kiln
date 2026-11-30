@@ -1,38 +1,90 @@
-    use super::*;
-    fn all(m: &EMesh) -> Vec<usize> { (0..m.faces.len()).collect() }
-    fn corners_of(m: &EMesh, f: usize) -> HashSet<Corner> { (0..m.faces[f].v.len()).map(|k| (f, k)).collect() }
+use super::*;
+fn all(m: &EMesh) -> Vec<usize> {
+    (0..m.faces.len()).collect()
+}
+fn corners_of(m: &EMesh, f: usize) -> HashSet<Corner> {
+    (0..m.faces[f].v.len()).map(|k| (f, k)).collect()
+}
 
-    #[test] fn cube_and_reset_stay_inside_the_square() {
-        let mut m = emesh::make_box(2.0, 3.0, 1.0); let f = all(&m); cube_project(&mut m, &f);
-        assert!(m.faces.iter().all(|f| !f.tx.auto && f.uv.iter().all(|u| (-1e-4..=1.0001).contains(&u[0]) && (-1e-4..=1.0001).contains(&u[1]))));
-        reset(&mut m, &f); assert_eq!(m.faces[0].uv, vec![[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]]);
+#[test]
+fn cube_and_reset_stay_inside_the_square() {
+    let mut m = emesh::make_box(2.0, 3.0, 1.0);
+    let f = all(&m);
+    cube_project(&mut m, &f);
+    assert!(
+        m.faces.iter().all(|f| !f.tx.auto && f.uv.iter().all(|u| (-1e-4..=1.0001).contains(&u[0]) && (-1e-4..=1.0001).contains(&u[1])))
+    );
+    reset(&mut m, &f);
+    assert_eq!(m.faces[0].uv, vec![[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]]);
+}
+#[test]
+fn following_the_active_quad_lays_a_strip_out_straight() {
+    let mut m = emesh::make_plane(4.0, 1.0, 4, 1);
+    let f = all(&m);
+    let first = m.faces[0].v.iter().map(|&v| [m.verts[v as usize][0], -m.verts[v as usize][2]]).collect();
+    m.faces[0].uv = first;
+    assert_eq!(follow_active(&mut m, &f, 0).unwrap(), 4);
+    for face in &m.faces {
+        for (k, &v) in face.v.iter().enumerate() {
+            let p = m.verts[v as usize];
+            assert!((face.uv[k][0] - p[0]).abs() < 1e-4 && (face.uv[k][1] + p[2]).abs() < 1e-4, "{:?} {p:?}", face.uv[k]);
+        }
     }
-    #[test] fn following_the_active_quad_lays_a_strip_out_straight() {
-        let mut m = emesh::make_plane(4.0, 1.0, 4, 1); let f = all(&m);
-        let first = m.faces[0].v.iter().map(|&v| [m.verts[v as usize][0], -m.verts[v as usize][2]]).collect(); m.faces[0].uv = first;
-        assert_eq!(follow_active(&mut m, &f, 0).unwrap(), 4);
-        for face in &m.faces { for (k, &v) in face.v.iter().enumerate() { let p = m.verts[v as usize]; assert!((face.uv[k][0] - p[0]).abs() < 1e-4 && (face.uv[k][1] + p[2]).abs() < 1e-4, "{:?} {p:?}", face.uv[k]); } }
+}
+#[test]
+fn stitching_brings_an_island_back_edge_to_edge() {
+    let mut m = emesh::make_plane(2.0, 1.0, 2, 1);
+    let f = all(&m);
+    for face in 0..2 {
+        let uv = m.faces[face].v.iter().map(|&v| [m.verts[v as usize][0] * 0.4, -m.verts[v as usize][2] * 0.4]).collect();
+        m.faces[face].uv = uv;
     }
-    #[test] fn stitching_brings_an_island_back_edge_to_edge() {
-        let mut m = emesh::make_plane(2.0, 1.0, 2, 1); let f = all(&m);
-        for face in 0..2 { let uv = m.faces[face].v.iter().map(|&v| [m.verts[v as usize][0] * 0.4, -m.verts[v as usize][2] * 0.4]).collect(); m.faces[face].uv = uv; }
-        let want = m.faces[1].uv.clone();
-        for u in m.faces[1].uv.iter_mut() { *u = [u[1] + 0.6, -u[0] + 0.2]; }
-        assert_eq!(unwrap::uv_islands(&m, &f).len(), 2);
-        let picked = corners_of(&m, 0); assert_eq!(stitch(&mut m, &f, &picked).unwrap(), 1);
-        assert_eq!(unwrap::uv_islands(&m, &f).len(), 1); for (a, b) in m.faces[1].uv.iter().zip(&want) { assert!(Vec2::from(*a).distance(Vec2::from(*b)) < 1e-4, "{a:?} {b:?}"); }
+    let want = m.faces[1].uv.clone();
+    for u in m.faces[1].uv.iter_mut() {
+        *u = [u[1] + 0.6, -u[0] + 0.2];
     }
-    #[test] fn weld_align_pin_and_relax() {
-        let mut m = emesh::make_plane(3.0, 3.0, 3, 3); let f = all(&m);
-        for face in 0..m.faces.len() { let uv = m.faces[face].v.iter().map(|&v| [m.verts[v as usize][0] / 3.0 + 0.5, -m.verts[v as usize][2] / 3.0 + 0.5]).collect(); m.faces[face].uv = uv; }
-        let clean = m.clone();
-        let inner = m.faces[4].v[0];
-        for face in m.faces.iter_mut() { for k in 0..face.v.len() { if face.v[k] == inner { face.uv[k] = [face.uv[k][0] + 0.15, face.uv[k][1] + 0.1]; } } }
-        assert!(relax(&mut m, &f, &HashSet::new(), 200) >= 1);
-        for (a, b) in m.faces.iter().zip(&clean.faces) { for (x, y) in a.uv.iter().zip(&b.uv) { assert!(Vec2::from(*x).distance(Vec2::from(*y)) < 2e-3, "{x:?} {y:?}"); } }
-        let some = corners_of(&m, 0); assert_eq!(pin(&mut m, &some, true), 4); assert!(pinned(&m, (0, 2))); assert_eq!(pin(&mut m, &some, false), 4);
-        align(&mut m, &some, 0, 0); assert!(m.faces[0].uv.iter().all(|u| (u[0] - m.faces[0].uv[0][0]).abs() < 1e-6));
-        let all_corners: HashSet<Corner> = (0..m.faces.len()).flat_map(|f| (0..4).map(move |k| (f, k))).collect(); weld(&mut m, &all_corners); assert_eq!(unwrap::uv_islands(&m, &f).len(), 1);
-        assert!(stretch(&clean, 0) < 1e-3); assert!(stretch(&m, 0) > 0.5);
-        assert_eq!(checker_pixels(64).len(), 64 * 64 * 4); assert_ne!(heat(0.0), heat(1.0));
+    assert_eq!(unwrap::uv_islands(&m, &f).len(), 2);
+    let picked = corners_of(&m, 0);
+    assert_eq!(stitch(&mut m, &f, &picked).unwrap(), 1);
+    assert_eq!(unwrap::uv_islands(&m, &f).len(), 1);
+    for (a, b) in m.faces[1].uv.iter().zip(&want) {
+        assert!(Vec2::from(*a).distance(Vec2::from(*b)) < 1e-4, "{a:?} {b:?}");
     }
+}
+#[test]
+fn weld_align_pin_and_relax() {
+    let mut m = emesh::make_plane(3.0, 3.0, 3, 3);
+    let f = all(&m);
+    for face in 0..m.faces.len() {
+        let uv = m.faces[face].v.iter().map(|&v| [m.verts[v as usize][0] / 3.0 + 0.5, -m.verts[v as usize][2] / 3.0 + 0.5]).collect();
+        m.faces[face].uv = uv;
+    }
+    let clean = m.clone();
+    let inner = m.faces[4].v[0];
+    for face in m.faces.iter_mut() {
+        for k in 0..face.v.len() {
+            if face.v[k] == inner {
+                face.uv[k] = [face.uv[k][0] + 0.15, face.uv[k][1] + 0.1];
+            }
+        }
+    }
+    assert!(relax(&mut m, &f, &HashSet::new(), 200) >= 1);
+    for (a, b) in m.faces.iter().zip(&clean.faces) {
+        for (x, y) in a.uv.iter().zip(&b.uv) {
+            assert!(Vec2::from(*x).distance(Vec2::from(*y)) < 2e-3, "{x:?} {y:?}");
+        }
+    }
+    let some = corners_of(&m, 0);
+    assert_eq!(pin(&mut m, &some, true), 4);
+    assert!(pinned(&m, (0, 2)));
+    assert_eq!(pin(&mut m, &some, false), 4);
+    align(&mut m, &some, 0, 0);
+    assert!(m.faces[0].uv.iter().all(|u| (u[0] - m.faces[0].uv[0][0]).abs() < 1e-6));
+    let all_corners: HashSet<Corner> = (0..m.faces.len()).flat_map(|f| (0..4).map(move |k| (f, k))).collect();
+    weld(&mut m, &all_corners);
+    assert_eq!(unwrap::uv_islands(&m, &f).len(), 1);
+    assert!(stretch(&clean, 0) < 1e-3);
+    assert!(stretch(&m, 0) > 0.5);
+    assert_eq!(checker_pixels(64).len(), 64 * 64 * 4);
+    assert_ne!(heat(0.0), heat(1.0));
+}

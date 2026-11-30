@@ -1,5 +1,5 @@
 use super::*;
-use eframe::egui::{pos2, vec2, Color32, Pos2, Rect, RichText, Sense, Stroke, StrokeKind};
+use eframe::egui::{Color32, Pos2, Rect, RichText, Sense, Stroke, StrokeKind, pos2, vec2};
 
 pub const TOOLS: [(&str, &str); 8] = [
     ("Paint", "Place the picked tile. Shift erases."),
@@ -161,9 +161,18 @@ impl Engine {
             self.xf.x.tiles.source = info["source"].as_i64().unwrap_or(-1);
         }
         ui.horizontal_wrapped(|ui| {
-            theme::segmented(ui, &mut self.xf.x.tiles.tab, &[(0u8, "Paint", "Place tiles"), (1u8, "Tile set", "Collision, terrain and other layers of each tile")]);
+            theme::segmented(
+                ui,
+                &mut self.xf.x.tiles.tab,
+                &[(0u8, "Paint", "Place tiles"), (1u8, "Tile set", "Collision, terrain and other layers of each tile")],
+            );
             if sources.len() > 1 {
-                let now: String = sources.iter().find(|s| s["id"].as_i64() == Some(self.xf.x.tiles.source)).and_then(|s| s["name"].as_str()).unwrap_or("source").to_string();
+                let now: String = sources
+                    .iter()
+                    .find(|s| s["id"].as_i64() == Some(self.xf.x.tiles.source))
+                    .and_then(|s| s["name"].as_str())
+                    .unwrap_or("source")
+                    .to_string();
                 egui::ComboBox::from_id_salt("tile_source").selected_text(now).show_ui(ui, |ui| {
                     for source in &sources {
                         let id: i64 = source["id"].as_i64().unwrap_or(0);
@@ -218,7 +227,9 @@ impl Engine {
                 }
             });
         }
-        if let Some(scenes) = sources.iter().find(|s| s["id"].as_i64() == Some(self.xf.x.tiles.source) && s["kind"].as_str() == Some("scenes")) {
+        if let Some(scenes) =
+            sources.iter().find(|s| s["id"].as_i64() == Some(self.xf.x.tiles.source) && s["kind"].as_str() == Some("scenes"))
+        {
             ui.horizontal_wrapped(|ui| {
                 for scene in scenes["scenes"].as_array().into_iter().flatten() {
                     let id: i64 = scene["id"].as_i64().unwrap_or(0);
@@ -242,7 +253,11 @@ impl Engine {
     fn tile_set_page(&mut self, ui: &mut egui::Ui, info: &Value, acts: &mut Vec<Act>) {
         let project: PathBuf = self.project().unwrap_or_default();
         ui.horizontal_wrapped(|ui| {
-            for (label, action, key) in [("+ Collision layer", "add_physics", "physics"), ("+ Navigation layer", "add_navigation", "navigation"), ("+ Shadow layer", "add_occlusion", "occlusion")] {
+            for (label, action, key) in [
+                ("+ Collision layer", "add_physics", "physics"),
+                ("+ Navigation layer", "add_navigation", "navigation"),
+                ("+ Shadow layer", "add_occlusion", "occlusion"),
+            ] {
                 if ui.button(format!("{label} ({})", info[key].as_i64().unwrap_or(0))).clicked() {
                     self.tile_change(acts, action, Value::Null);
                 }
@@ -252,7 +267,10 @@ impl Engine {
             }
         });
         ui.horizontal_wrapped(|ui| {
-            for (title, extensions, action, hint) in [("Add a tile picture ▾", &["png", "jpg", "jpeg", "webp", "svg"][..], "add_atlas", "Another sheet of tiles"), ("Add a scene tile ▾", &["tscn", "scn"][..], "add_scene", "A whole scene placed like a tile")] {
+            for (title, extensions, action, hint) in [
+                ("Add a tile picture ▾", &["png", "jpg", "jpeg", "webp", "svg"][..], "add_atlas", "Another sheet of tiles"),
+                ("Add a scene tile ▾", &["tscn", "scn"][..], "add_scene", "A whole scene placed like a tile"),
+            ] {
                 ui.menu_button(title, |ui| {
                     egui::ScrollArea::vertical().max_height(240.0).min_scrolled_height(240.0).show(ui, |ui| {
                         for file in super::scene_ops::project_files(&project, extensions) {
@@ -321,20 +339,32 @@ impl Engine {
                 ui.painter().rect_stroke(marked, 0.0, Stroke::new(2.0, theme::EMBER_HI), StrokeKind::Inside);
             }
             if let Some(pointer) = picked.interact_pointer_pos().filter(|_| picked.clicked()) {
-                let at: (i64, i64) = ((((pointer.x - sheet.left()) / cell.x) as i64).clamp(0, grid.0 - 1), (((pointer.y - sheet.top()) / cell.y) as i64).clamp(0, grid.1 - 1));
+                let at: (i64, i64) = (
+                    (((pointer.x - sheet.left()) / cell.x) as i64).clamp(0, grid.0 - 1),
+                    (((pointer.y - sheet.top()) / cell.y) as i64).clamp(0, grid.1 - 1),
+                );
                 self.xf.x.tiles.chosen = Some(at);
                 self.xf.x.tiles.points.clear();
                 self.xf.poll_at = None;
             }
             ui.vertical(|ui| {
-                egui::ScrollArea::vertical().id_salt("tile_data").max_height(220.0).show(ui, |ui| self.tile_data_form(ui, info, &texture, grid, acts));
+                egui::ScrollArea::vertical()
+                    .id_salt("tile_data")
+                    .max_height(220.0)
+                    .show(ui, |ui| self.tile_data_form(ui, info, &texture, grid, acts));
             });
         });
     }
 
     fn tile_data_form(&mut self, ui: &mut egui::Ui, info: &Value, texture: &egui::TextureHandle, grid: (i64, i64), acts: &mut Vec<Act>) {
         let data: &Value = &info["data"];
-        let Some(chosen) = self.xf.x.tiles.chosen.filter(|at| !data.is_null() && data["coords"][0].as_i64() == Some(at.0) && data["coords"][1].as_i64() == Some(at.1)) else {
+        let Some(chosen) = self
+            .xf
+            .x
+            .tiles
+            .chosen
+            .filter(|at| !data.is_null() && data["coords"][0].as_i64() == Some(at.0) && data["coords"][1].as_i64() == Some(at.1))
+        else {
             ui.label(RichText::new("Click a tile on the sheet to set it up.").size(11.5).color(theme::BONE3));
             return;
         };
@@ -347,7 +377,11 @@ impl Engine {
                         self.tile_change(acts, "collision", json!([layer, shape]));
                     }
                 }
-                if ui.add_enabled(self.xf.x.tiles.points.len() > 2, egui::Button::new("Use the drawn shape").small()).on_disabled_hover_text("Draw at least three points").clicked() {
+                if ui
+                    .add_enabled(self.xf.x.tiles.points.len() > 2, egui::Button::new("Use the drawn shape").small())
+                    .on_disabled_hover_text("Draw at least three points")
+                    .clicked()
+                {
                     let points: Vec<[f32; 2]> = self.xf.x.tiles.points.iter().map(|p| [p.0, p.1]).collect();
                     self.tile_change(acts, "collision", json!([layer, "points", points]));
                     self.xf.x.tiles.points.clear();
@@ -357,11 +391,20 @@ impl Engine {
         if info["physics"].as_i64().unwrap_or(0) > 0 {
             let side: f32 = 120.0;
             let (board, drawn) = ui.allocate_exact_size(vec2(side, side * tile.1 / tile.0.max(1.0)), Sense::click());
-            let uv: Rect = Rect::from_min_max(pos2(chosen.0 as f32 / grid.0 as f32, chosen.1 as f32 / grid.1 as f32), pos2((chosen.0 + 1) as f32 / grid.0 as f32, (chosen.1 + 1) as f32 / grid.1 as f32));
+            let uv: Rect = Rect::from_min_max(
+                pos2(chosen.0 as f32 / grid.0 as f32, chosen.1 as f32 / grid.1 as f32),
+                pos2((chosen.0 + 1) as f32 / grid.0 as f32, (chosen.1 + 1) as f32 / grid.1 as f32),
+            );
             ui.painter().image(texture.id(), board, uv, Color32::WHITE);
-            let place = |p: (f32, f32)| pos2(board.center().x + p.0 / tile.0 * board.width(), board.center().y + p.1 / tile.1 * board.height());
+            let place =
+                |p: (f32, f32)| pos2(board.center().x + p.0 / tile.0 * board.width(), board.center().y + p.1 / tile.1 * board.height());
             for shape in data["shapes"].as_array().into_iter().flatten() {
-                let outline: Vec<Pos2> = shape["points"].as_array().into_iter().flatten().map(|p| place((p[0].as_f64().unwrap_or(0.0) as f32, p[1].as_f64().unwrap_or(0.0) as f32))).collect();
+                let outline: Vec<Pos2> = shape["points"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .map(|p| place((p[0].as_f64().unwrap_or(0.0) as f32, p[1].as_f64().unwrap_or(0.0) as f32)))
+                    .collect();
                 if outline.len() > 2 {
                     ui.painter().add(egui::Shape::closed_line(outline, Stroke::new(1.8, Color32::from_rgb(90, 230, 140))));
                 }
@@ -399,7 +442,10 @@ impl Engine {
                 }
                 for (set_at, set) in sets.iter().enumerate() {
                     for (terrain_at, terrain) in set["terrains"].as_array().into_iter().flatten().enumerate() {
-                        if ui.selectable_label(now_set == set_at as i64 && now == terrain_at as i64, terrain["name"].as_str().unwrap_or("?")).clicked() {
+                        if ui
+                            .selectable_label(now_set == set_at as i64 && now == terrain_at as i64, terrain["name"].as_str().unwrap_or("?"))
+                            .clicked()
+                        {
                             self.tile_change(acts, "terrain", json!([set_at, terrain_at]));
                         }
                     }
@@ -459,11 +505,7 @@ impl Engine {
         }
         self.xf.x.handles.list["handles"].as_array()?.iter().find_map(|handle| {
             let (hx, hy): (f32, f32) = (handle["x"].as_f64()? as f32, handle["y"].as_f64()? as f32);
-            if (hx - x).abs() <= reach && (hy - y).abs() <= reach {
-                handle["id"].as_str().map(String::from)
-            } else {
-                None
-            }
+            if (hx - x).abs() <= reach && (hy - y).abs() <= reach { handle["id"].as_str().map(String::from) } else { None }
         })
     }
 

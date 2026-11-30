@@ -53,7 +53,8 @@ class Inner extends Node:
 \tvar a = 1
 ";
 
-#[test] fn gd_parses_and_converts_to_cs_and_back() {
+#[test]
+fn gd_parses_and_converts_to_cs_and_back() {
     let cs = convert(GD, Style::Gd, "Player").expect("gd->cs");
     assert!(cs.contains("public partial class Player : CharacterBody2D"), "{cs}");
     assert!(cs.contains("public override") == false);
@@ -64,18 +65,38 @@ class Inner extends Node:
     assert!(cs.contains("for (int i = 0; i < 3; i++)"), "{cs}");
     assert!(cs.contains("switch (Hp)"), "{cs}");
     let back = convert(&cs, Style::Cs, "Player").expect(&format!("cs->gd\n{cs}"));
-    let a = parse(GD, Style::Gd).unwrap(); let b = parse(&back, Style::Gd).expect(&format!("reparse\n{back}"));
+    let a = parse(GD, Style::Gd).unwrap();
+    let b = parse(&back, Style::Gd).expect(&format!("reparse\n{back}"));
     assert_eq!(strip(&a), strip(&b), "round trip differs:\n{back}\n----\n{cs}");
 }
 
 fn strip(s: &Script) -> String {
-    let mut t = s.clone(); fn clean(items: &mut Vec<ast::Item>) { items.retain(|i| !matches!(i, ast::Item::Blank | ast::Item::Comment(_))); for i in items.iter_mut() { if let ast::Item::Inner(x) = i { clean(&mut x.items); } } } clean(&mut t.items);
+    let mut t = s.clone();
+    fn clean(items: &mut Vec<ast::Item>) {
+        items.retain(|i| !matches!(i, ast::Item::Blank | ast::Item::Comment(_)));
+        for i in items.iter_mut() {
+            if let ast::Item::Inner(x) = i {
+                clean(&mut x.items);
+            }
+        }
+    }
+    clean(&mut t.items);
     let mut d = format!("{:?}", t);
-    for key in ["end_line: ", "line: ", "col: "] { while let Some(i) = d.find(key) { let mut j = i + key.len(); while d[j..].starts_with(|c: char| c.is_ascii_digit()) { j += 1; } let tail = if d[j..].starts_with(", ") { 2 } else { 0 }; d.replace_range(i..j + tail, ""); } }
+    for key in ["end_line: ", "line: ", "col: "] {
+        while let Some(i) = d.find(key) {
+            let mut j = i + key.len();
+            while d[j..].starts_with(|c: char| c.is_ascii_digit()) {
+                j += 1;
+            }
+            let tail = if d[j..].starts_with(", ") { 2 } else { 0 };
+            d.replace_range(i..j + tail, "");
+        }
+    }
     d.replace("Some(\":=\")", "None").replace("ret: Some(\"void\")", "ret: None").replace("Some(\" jump\")", "Some(\"jump\")")
 }
 
-#[test] fn cs_compiles_to_gd() {
+#[test]
+fn cs_compiles_to_gd() {
     let src = r#"
 using Godot;
 
@@ -134,47 +155,122 @@ public partial class Mover : Node2D
     parse(&gd, Style::Gd).expect(&format!("generated GDScript does not parse:\n{gd}"));
 }
 
-#[test] fn errors_have_positions() {
-    let e = parse("func f(:\n\tpass\n", Style::Gd).unwrap_err(); assert_eq!(e.line, 0);
-    let e = parse("public class A { void F() { int x = ; } }", Style::Cs).unwrap_err(); assert!(e.msg.contains("expression"), "{}", e.msg);
+#[test]
+fn errors_have_positions() {
+    let e = parse("func f(:\n\tpass\n", Style::Gd).unwrap_err();
+    assert_eq!(e.line, 0);
+    let e = parse("public class A { void F() { int x = ; } }", Style::Cs).unwrap_err();
+    assert!(e.msg.contains("expression"), "{}", e.msg);
 }
 
-#[test] fn detects_style() { assert_eq!(detect(GD), Style::Gd); assert_eq!(detect("public partial class A : Node\n{\n    int x = 1;\n}\n"), Style::Cs); }
+#[test]
+fn detects_style() {
+    assert_eq!(detect(GD), Style::Gd);
+    assert_eq!(detect("public partial class A : Node\n{\n    int x = 1;\n}\n"), Style::Cs);
+}
 
-#[test] fn names() { assert_eq!(names::to_snake("MoveAndSlide"), "move_and_slide"); assert_eq!(names::to_snake("_PhysicsProcess"), "_physics_process"); assert_eq!(names::to_pascal("move_and_slide"), "MoveAndSlide"); assert_eq!(names::to_upper_snake("MaxHp"), "MAX_HP"); assert_eq!(names::to_pascal("MAX_SPEED"), "MaxSpeed"); }
+#[test]
+fn names() {
+    assert_eq!(names::to_snake("MoveAndSlide"), "move_and_slide");
+    assert_eq!(names::to_snake("_PhysicsProcess"), "_physics_process");
+    assert_eq!(names::to_pascal("move_and_slide"), "MoveAndSlide");
+    assert_eq!(names::to_upper_snake("MaxHp"), "MAX_HP");
+    assert_eq!(names::to_pascal("MAX_SPEED"), "MaxSpeed");
+}
 
-fn db() -> ide::Db { let mut d = ide::Db::new(); d.info.insert("Node2D".into(), ide::ClassInfo { parent: "CanvasItem".into(), methods: vec![ide::Method { n: "rotate".into(), args: vec!["radians:float".into()], r: String::new(), ..Default::default() }], props: vec![("position".into(), "Vector2".into())], ..Default::default() }); for c in ["CanvasItem", "Node", "Object"] { d.info.insert(c.into(), Default::default()); } d.info.insert("Node".into(), ide::ClassInfo { methods: vec![ide::Method { n: "get_node".into(), args: vec!["path:NodePath".into()], r: "Node".into(), ..Default::default() }, ide::Method { n: "queue_free".into(), ..Default::default() }], ..Default::default() }); d }
+fn db() -> ide::Db {
+    let mut d = ide::Db::new();
+    d.info.insert(
+        "Node2D".into(),
+        ide::ClassInfo {
+            parent: "CanvasItem".into(),
+            methods: vec![ide::Method { n: "rotate".into(), args: vec!["radians:float".into()], r: String::new(), ..Default::default() }],
+            props: vec![("position".into(), "Vector2".into())],
+            ..Default::default()
+        },
+    );
+    for c in ["CanvasItem", "Node", "Object"] {
+        d.info.insert(c.into(), Default::default());
+    }
+    d.info.insert(
+        "Node".into(),
+        ide::ClassInfo {
+            methods: vec![
+                ide::Method { n: "get_node".into(), args: vec!["path:NodePath".into()], r: "Node".into(), ..Default::default() },
+                ide::Method { n: "queue_free".into(), ..Default::default() },
+            ],
+            ..Default::default()
+        },
+    );
+    d
+}
 
-#[test] fn lint_finds_problems() {
+#[test]
+fn lint_finds_problems() {
     let src = "extends Node2D\nconst MAX = 3\nfunc f(a, b = 1) -> int:\n\tvar unused = 1\n\tMAX = 4\n\treturn 1\n\tprint(\"dead\")\nfunc g():\n\tf()\n\tundefined_thing()\n\tvar x = f(1, 2, 3)\n\trotate(1.0)\n";
-    let d = ide::lint(src, Style::Gd, &db(), &[]); let msgs: Vec<String> = d.iter().map(|x| format!("{}:{}", x.line, x.msg)).collect();
-    assert!(msgs.iter().any(|m| m.contains("The local variable \"unused\" is declared but never used")), "{msgs:?}"); assert!(msgs.iter().any(|m| m.contains("Cannot assign to the constant")), "{msgs:?}"); assert!(msgs.iter().any(|m| m.contains("Unreachable")), "{msgs:?}");
-    assert!(msgs.iter().any(|m| m.contains("takes") && m.starts_with("8:")), "{msgs:?}"); assert!(msgs.iter().any(|m| m.contains("Unknown identifier 'undefined_thing'")), "{msgs:?}"); assert!(msgs.iter().any(|m| m.contains("takes") && m.starts_with("10:")), "{msgs:?}");
+    let d = ide::lint(src, Style::Gd, &db(), &[]);
+    let msgs: Vec<String> = d.iter().map(|x| format!("{}:{}", x.line, x.msg)).collect();
+    assert!(msgs.iter().any(|m| m.contains("The local variable \"unused\" is declared but never used")), "{msgs:?}");
+    assert!(msgs.iter().any(|m| m.contains("Cannot assign to the constant")), "{msgs:?}");
+    assert!(msgs.iter().any(|m| m.contains("Unreachable")), "{msgs:?}");
+    assert!(msgs.iter().any(|m| m.contains("takes") && m.starts_with("8:")), "{msgs:?}");
+    assert!(msgs.iter().any(|m| m.contains("Unknown identifier 'undefined_thing'")), "{msgs:?}");
+    assert!(msgs.iter().any(|m| m.contains("takes") && m.starts_with("10:")), "{msgs:?}");
     assert!(!msgs.iter().any(|m| m.contains("rotate")), "{msgs:?}");
 }
-#[test] fn completes_members_and_locals() {
+#[test]
+fn completes_members_and_locals() {
     let src = "extends Node2D\nvar speed := 1.0\nfunc f():\n\tvar v: Vector2 = Vector2(1, 2)\n\tspe\n\tv.\n\tposition.\n\tget_n\n";
-    let mut d = db(); d.info.insert("Vector2".into(), ide::ClassInfo { methods: vec![ide::Method { n: "normalized".into(), r: "Vector2".into(), ..Default::default() }, ide::Method { n: "length".into(), r: "float".into(), ..Default::default() }], ..Default::default() }); d.parents.insert("Vector2".into(), String::new());
-    let (_, a) = ide::complete(src, Style::Gd, 4, 4, &d, &[]); assert!(a.iter().any(|i| i.label == "speed"), "no speed");
-    let (_, b) = ide::complete(src, Style::Gd, 5, 3, &d, &[]); assert!(b.iter().any(|i| i.label == "normalized") && b.iter().any(|i| i.label == "x"), "vector members missing");
-    let (_, c) = ide::complete(src, Style::Gd, 6, 10, &d, &[]); assert!(c.iter().any(|i| i.label == "normalized"), "position members missing");
-    let (_, e) = ide::complete(src, Style::Gd, 7, 6, &d, &[]); assert!(e.iter().any(|i| i.label == "get_node"), "get_node missing");
+    let mut d = db();
+    d.info.insert(
+        "Vector2".into(),
+        ide::ClassInfo {
+            methods: vec![
+                ide::Method { n: "normalized".into(), r: "Vector2".into(), ..Default::default() },
+                ide::Method { n: "length".into(), r: "float".into(), ..Default::default() },
+            ],
+            ..Default::default()
+        },
+    );
+    d.parents.insert("Vector2".into(), String::new());
+    let (_, a) = ide::complete(src, Style::Gd, 4, 4, &d, &[]);
+    assert!(a.iter().any(|i| i.label == "speed"), "no speed");
+    let (_, b) = ide::complete(src, Style::Gd, 5, 3, &d, &[]);
+    assert!(b.iter().any(|i| i.label == "normalized") && b.iter().any(|i| i.label == "x"), "vector members missing");
+    let (_, c) = ide::complete(src, Style::Gd, 6, 10, &d, &[]);
+    assert!(c.iter().any(|i| i.label == "normalized"), "position members missing");
+    let (_, e) = ide::complete(src, Style::Gd, 7, 6, &d, &[]);
+    assert!(e.iter().any(|i| i.label == "get_node"), "get_node missing");
 }
-#[test] fn references_and_definition() {
+#[test]
+fn references_and_definition() {
     let src = "extends Node\nvar hp = 1\nfunc a(hp2):\n\tvar x = hp\n\treturn x\nfunc b():\n\tvar x = 2\n\thp += x\n\tother.hp = 3\n";
-    let r = ide::references(src, Style::Gd, "x", ide::function_range(src, Style::Gd, 3)); assert_eq!(r.len(), 2, "{r:?}");
-    let r = ide::references(src, Style::Gd, "hp", None); assert_eq!(r.len(), 3, "{r:?}");
+    let r = ide::references(src, Style::Gd, "x", ide::function_range(src, Style::Gd, 3));
+    assert_eq!(r.len(), 2, "{r:?}");
+    let r = ide::references(src, Style::Gd, "hp", None);
+    assert_eq!(r.len(), 3, "{r:?}");
     assert_eq!(ide::definition(src, Style::Gd, 7, 2), Some((1, 4)));
     assert_eq!(ide::definition(src, Style::Gd, 4, 8), Some((3, 5)));
     assert!(ide::hover(src, Style::Gd, 7, 2, &db()).unwrap().contains("var hp"));
 }
-#[test] fn cs_lint_and_complete() {
+#[test]
+fn cs_lint_and_complete() {
     let src = "public partial class A : Node2D\n{\n    public int Hp = 3;\n    public void Run()\n    {\n        var v = new Vector2(1, 2);\n        Hp = (int)v.X;\n    }\n}\n";
-    let d = ide::lint(src, Style::Cs, &db(), &[]); assert!(d.iter().all(|x| x.warn || x.msg.is_empty()), "{d:?}");
-    let (_, c) = ide::complete("public partial class A : Node2D\n{\n    public void Run()\n    {\n        Pos\n    }\n}\n", Style::Cs, 4, 11, &db(), &[]); assert!(c.iter().any(|i| i.label == "Position"), "Position missing");
+    let d = ide::lint(src, Style::Cs, &db(), &[]);
+    assert!(d.iter().all(|x| x.warn || x.msg.is_empty()), "{d:?}");
+    let (_, c) = ide::complete(
+        "public partial class A : Node2D\n{\n    public void Run()\n    {\n        Pos\n    }\n}\n",
+        Style::Cs,
+        4,
+        11,
+        &db(),
+        &[],
+    );
+    assert!(c.iter().any(|i| i.label == "Position"), "Position missing");
 }
 
-#[test] fn autoload_names_survive_the_csharp_to_gdscript_translation() {
+#[test]
+fn autoload_names_survive_the_csharp_to_gdscript_translation() {
     names::set_globals(vec!["ZzAuto".to_string()]);
     let cs = "using Godot;\n\npublic partial class P : Node\n{\n    public void F()\n    {\n        ZzAuto.PlayReverbAt(\"x\", 1.0);\n    }\n}\n";
     let (gd, _) = compile(cs, Style::Cs).expect("compile");
@@ -182,7 +278,8 @@ fn db() -> ide::Db { let mut d = ide::Db::new(); d.info.insert("Node2D".into(), 
     names::set_globals(vec![]);
 }
 
-#[test] fn gdscript_length_property_survives_the_round_trip_through_csharp_like() {
+#[test]
+fn gdscript_length_property_survives_the_round_trip_through_csharp_like() {
     let gd = "extends Node\n\nfunc f(anim: Animation):\n\tvar t = anim.length\n\tvar n = [1, 2].size()\n";
     let cs = convert(gd, Style::Gd, "P").expect("to C#-like");
     let (back, _) = compile(&cs, Style::Cs).expect("compile the C#-like version");
@@ -190,53 +287,104 @@ fn db() -> ide::Db { let mut d = ide::Db::new(); d.info.insert("Node2D".into(), 
     assert!(back.contains("size()"), "the real size() call was lost:\n{back}");
 }
 
-fn round_trip(gd: &str) -> (String, String) { let cs = convert(gd, Style::Gd, "P").expect("to C#-like"); let (back, _) = compile(&cs, Style::Cs).expect("back to GDScript"); (cs, back) }
-fn no_errors(src: &str) { let d = ide::lint(src, Style::Gd, &db(), &[]); let e: Vec<_> = d.iter().filter(|x| !x.warn).collect(); assert!(e.is_empty(), "false errors on valid GDScript: {e:?}\n{src}"); }
-
-#[test] fn engine_constants_keep_their_names_in_csharp_like() {
-    let gd = "extends Node\n\nfunc f():\n\tif Input.is_key_pressed(KEY_ESCAPE) or Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):\n\t\tvar a = PI * TAU\n\t\tif typeof(a) == TYPE_FLOAT and a < INF:\n\t\t\tprint(OK)\n";
-    let (cs, back) = round_trip(gd);
-    for c in ["KEY_ESCAPE", "MOUSE_BUTTON_LEFT", "PI", "TAU", "TYPE_FLOAT", "INF", "OK"] { assert!(back.contains(c), "{c} was changed:\n{cs}\n{back}"); }
+fn round_trip(gd: &str) -> (String, String) {
+    let cs = convert(gd, Style::Gd, "P").expect("to C#-like");
+    let (back, _) = compile(&cs, Style::Cs).expect("back to GDScript");
+    (cs, back)
+}
+fn no_errors(src: &str) {
+    let d = ide::lint(src, Style::Gd, &db(), &[]);
+    let e: Vec<_> = d.iter().filter(|x| !x.warn).collect();
+    assert!(e.is_empty(), "false errors on valid GDScript: {e:?}\n{src}");
 }
 
-#[test] fn properties_with_getters_and_setters_parse_lint_and_round_trip() {
+#[test]
+fn engine_constants_keep_their_names_in_csharp_like() {
+    let gd = "extends Node\n\nfunc f():\n\tif Input.is_key_pressed(KEY_ESCAPE) or Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):\n\t\tvar a = PI * TAU\n\t\tif typeof(a) == TYPE_FLOAT and a < INF:\n\t\t\tprint(OK)\n";
+    let (cs, back) = round_trip(gd);
+    for c in ["KEY_ESCAPE", "MOUSE_BUTTON_LEFT", "PI", "TAU", "TYPE_FLOAT", "INF", "OK"] {
+        assert!(back.contains(c), "{c} was changed:\n{cs}\n{back}");
+    }
+}
+
+#[test]
+fn properties_with_getters_and_setters_parse_lint_and_round_trip() {
     let gd = "extends Node\n\nvar stage: int:\n\tget:\n\t\treturn _stage\n\tset(v):\n\t\t_stage = v\n\t\tprint(v)\nvar _stage := 0\nvar hp: int = 3:\n\tset(value):\n\t\thp = clampi(value, 0, 9)\nvar a: int:\n\tget = get_a, set = set_a\nvar p:\n\tget:\n\t\treturn 1\n\nfunc get_a() -> int:\n\treturn 1\n\nfunc set_a(v: int) -> void:\n\tpass\n";
     no_errors(gd);
     let (cs, back) = round_trip(gd);
     assert!(cs.contains("get") && cs.contains("set"), "{cs}");
-    for c in ["var stage: int:", "get:", "return _stage", "set(v):", "_stage = v", "var hp: int = 3:", "set(value):", "hp = clampi(value, 0, 9)", "get = get_a, set = set_a"] { assert!(back.contains(c), "lost `{c}`:\n{cs}\n{back}"); }
+    for c in [
+        "var stage: int:",
+        "get:",
+        "return _stage",
+        "set(v):",
+        "_stage = v",
+        "var hp: int = 3:",
+        "set(value):",
+        "hp = clampi(value, 0, 9)",
+        "get = get_a, set = set_a",
+    ] {
+        assert!(back.contains(c), "lost `{c}`:\n{cs}\n{back}");
+    }
 }
 
-#[test] fn gdscript_syntax_that_games_use_is_not_an_error() {
-    no_errors("extends Node\n\n@export_group(\"Speaker anchors\")\n# a note\n@export var a: int\n@export_subgroup(\"Inner\")\n@export var b := 2\n@warning_ignore_start(\"unused_variable\")\nfunc f(p := 10, q: int = 3) -> void:\n\t@warning_ignore(\"return_value_discarded\")\n\tg()\n\tvar x = 1; var y = 2\n\tprint(x, y); print(x)\n\nfunc g(): print(\"a\"); print(\"b\")\n");
-    no_errors("extends Node\n\nvar cb = func(x):\n\tprint(x)\n\treturn x\n\nfunc _ready():\n\tvar h = func():\n\t\tprint(1)\n\t\tprint(2)\n\th.call()\n\tconnect(\"x\", func(): a = 1; b = 2)\n\tvar l = func named(x): return x\n");
+#[test]
+fn gdscript_syntax_that_games_use_is_not_an_error() {
+    no_errors(
+        "extends Node\n\n@export_group(\"Speaker anchors\")\n# a note\n@export var a: int\n@export_subgroup(\"Inner\")\n@export var b := 2\n@warning_ignore_start(\"unused_variable\")\nfunc f(p := 10, q: int = 3) -> void:\n\t@warning_ignore(\"return_value_discarded\")\n\tg()\n\tvar x = 1; var y = 2\n\tprint(x, y); print(x)\n\nfunc g(): print(\"a\"); print(\"b\")\n",
+    );
+    no_errors(
+        "extends Node\n\nvar cb = func(x):\n\tprint(x)\n\treturn x\n\nfunc _ready():\n\tvar h = func():\n\t\tprint(1)\n\t\tprint(2)\n\th.call()\n\tconnect(\"x\", func(): a = 1; b = 2)\n\tvar l = func named(x): return x\n",
+    );
 }
 
-#[test] fn csharp_like_keywords_and_hints_survive_real_world_scripts() {
+#[test]
+fn csharp_like_keywords_and_hints_survive_real_world_scripts() {
     let gd = "extends Node3D\n\n@export_range(0.1, 3.0, 0.1, \"or_greater\") var sens := 1.0\nvar _m: Node\n\nfunc f(model: Node, out: Array):\n\tvar base = 3\n\t_m = model if model is Node3D else null\n\tg(base, out)\n\nfunc g(a, b):\n\tpass\n";
     let (cs, back) = round_trip(gd);
-    for c in ["@export_range(0.1, 3.0, 0.1, \"or_greater\")", "g(base, out)", "var base = 3", "model if model is Node3D else null"] { assert!(back.contains(c), "lost `{c}`:\n{cs}\n{back}"); }
+    for c in ["@export_range(0.1, 3.0, 0.1, \"or_greater\")", "g(base, out)", "var base = 3", "model if model is Node3D else null"] {
+        assert!(back.contains(c), "lost `{c}`:\n{cs}\n{back}");
+    }
 }
 
-#[test] fn block_lambdas_inside_calls_keep_every_statement() {
+#[test]
+fn block_lambdas_inside_calls_keep_every_statement() {
     let gd = "extends Node\n\nfunc _ready():\n\tvar items = [1, 2]\n\titems.map(func(x):\n\t\tif x > 1:\n\t\t\treturn x * 2\n\t\treturn x\n\t)\n\tvar f = func():\n\t\tvar z = 1\n\t\tfor i in range(z):\n\t\t\tprint(i)\n";
     no_errors(gd);
     let (cs, back) = round_trip(gd);
-    for c in ["if x > 1:", "return x * 2", "var z = 1", "for i in range(z):", "print(i)"] { assert!(back.contains(c), "lost `{c}`:\n{cs}\n{back}"); }
+    for c in ["if x > 1:", "return x * 2", "var z = 1", "for i in range(z):", "print(i)"] {
+        assert!(back.contains(c), "lost `{c}`:\n{cs}\n{back}");
+    }
 }
 
-#[test] fn names_that_clash_with_types_or_lose_digits_survive_the_round_trip() {
+#[test]
+fn names_that_clash_with_types_or_lose_digits_survive_the_round_trip() {
     let gd = "extends Node\n\n@onready var label: Label = $Label\n@onready var mesh: QuadMesh = $\"../Patrol\"\n\nfunc f(vp: Viewport, a: Animation):\n\tvp.msaa_3d = Viewport.MSAA_4X\n\tvar s = get_world_3d().direct_space_state\n\tif a.track_get_type(0) == Animation.TYPE_SCALE_3D:\n\t\tpass\n\tlabel.text = \"x\"\n\tmesh = null\n\tcolor = Color.BLACK\n\tInput.mouse_mode = Input.MOUSE_MODE_CAPTURED\n";
     let (cs, back) = round_trip(gd);
-    for c in ["var label: Label", "var mesh: QuadMesh = get_node(\"../Patrol\")", "vp.msaa_3d = Viewport.MSAA_4X", "get_world_3d()", "Animation.TYPE_SCALE_3D", "label.text = \"x\"", "\tcolor = Color.BLACK", "Input.mouse_mode = Input.MOUSE_MODE_CAPTURED"] { assert!(back.contains(c), "lost `{c}`:\n{cs}\n{back}"); }
+    for c in [
+        "var label: Label",
+        "var mesh: QuadMesh = get_node(\"../Patrol\")",
+        "vp.msaa_3d = Viewport.MSAA_4X",
+        "get_world_3d()",
+        "Animation.TYPE_SCALE_3D",
+        "label.text = \"x\"",
+        "\tcolor = Color.BLACK",
+        "Input.mouse_mode = Input.MOUSE_MODE_CAPTURED",
+    ] {
+        assert!(back.contains(c), "lost `{c}`:\n{cs}\n{back}");
+    }
 }
 
-#[test] fn constants_written_in_pascal_case_by_older_conversions_still_translate() {
+#[test]
+fn constants_written_in_pascal_case_by_older_conversions_still_translate() {
     let cs = "using Godot;\n\npublic partial class P : Node\n{\n    public void F()\n    {\n        Input.MouseMode = Input.MouseModeCaptured;\n        var c = Color.Red;\n        var v = Vector2.Zero;\n        ProcessMode = Node.ProcessModeAlways;\n    }\n}\n";
     let (gd, _) = compile(cs, Style::Cs).expect("compile");
-    for c in ["Input.mouse_mode = Input.MOUSE_MODE_CAPTURED", "Color.RED", "Vector2.ZERO", "Node.PROCESS_MODE_ALWAYS"] { assert!(gd.contains(c), "lost `{c}`:\n{gd}"); }
+    for c in ["Input.mouse_mode = Input.MOUSE_MODE_CAPTURED", "Color.RED", "Vector2.ZERO", "Node.PROCESS_MODE_ALWAYS"] {
+        assert!(gd.contains(c), "lost `{c}`:\n{gd}");
+    }
 }
 
-#[test] fn older_and_newer_gdscript_forms_are_not_errors() {
+#[test]
+fn older_and_newer_gdscript_forms_are_not_errors() {
     no_errors("extends \"res://base.gd\"\n\nfunc f(x):\n\tif x is not Node:\n\t\treturn 1\n\treturn 0\n");
 }

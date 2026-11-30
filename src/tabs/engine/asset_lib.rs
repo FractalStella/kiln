@@ -1,5 +1,5 @@
 use super::*;
-use eframe::egui::{vec2, RichText};
+use eframe::egui::{RichText, vec2};
 use std::io::{Cursor, Read};
 use std::sync::mpsc;
 
@@ -79,7 +79,16 @@ fn get_json(url: &str, query: &[(&str, String)]) -> Result<Value, String> {
 
 fn search(query: String, sort: usize, page: i64) -> Result<(Vec<Item>, i64), String> {
     let order: &str = SORTS[sort.min(SORTS.len() - 1)].0;
-    let value: Value = get_json(&format!("{BASE}/asset"), &[("godot_version", ENGINE_VERSION.to_string()), ("filter", query), ("sort", order.to_string()), ("page", page.to_string()), ("max_results", "40".to_string())])?;
+    let value: Value = get_json(
+        &format!("{BASE}/asset"),
+        &[
+            ("godot_version", ENGINE_VERSION.to_string()),
+            ("filter", query),
+            ("sort", order.to_string()),
+            ("page", page.to_string()),
+            ("max_results", "40".to_string()),
+        ],
+    )?;
     let items: Vec<Item> = value["result"].as_array().into_iter().flatten().map(item_of).collect();
     Ok((items, value["pages"].as_i64().unwrap_or(1)))
 }
@@ -89,7 +98,12 @@ fn detail(id: String) -> Result<Detail, String> {
         return Err("That item has no number".into());
     }
     let value: Value = get_json(&format!("{BASE}/asset/{id}"), &[])?;
-    Ok(Detail { item: item_of(&value), description: text_of(&value, "description"), download: text_of(&value, "download_url"), page: text_of(&value, "browse_url") })
+    Ok(Detail {
+        item: item_of(&value),
+        description: text_of(&value, "description"),
+        download: text_of(&value, "download_url"),
+        page: text_of(&value, "browse_url"),
+    })
 }
 
 pub(super) fn safe_relative(name: &str) -> Option<PathBuf> {
@@ -100,7 +114,11 @@ pub(super) fn safe_relative(name: &str) -> Option<PathBuf> {
 }
 
 pub(super) fn install_paths(names: &[String]) -> Vec<(usize, PathBuf)> {
-    let wrapper: Option<String> = names.first().and_then(|first| first.split_once('/')).map(|parts| parts.0.to_string()).filter(|top| names.iter().all(|name| name.starts_with(&format!("{top}/"))));
+    let wrapper: Option<String> = names
+        .first()
+        .and_then(|first| first.split_once('/'))
+        .map(|parts| parts.0.to_string())
+        .filter(|top| names.iter().all(|name| name.starts_with(&format!("{top}/"))));
     names
         .iter()
         .enumerate()
@@ -123,7 +141,8 @@ fn download(url: String, title: String, project: PathBuf) -> Result<Plan, String
         return Err("The download link is not secure, so it was not used".into());
     }
     let mut reply = ureq::get(&url).header("User-Agent", "kiln").call().map_err(|e| format!("Download failed: {e}"))?;
-    let bytes: Vec<u8> = reply.body_mut().with_config().limit(200 * 1024 * 1024).read_to_vec().map_err(|e| format!("Download failed: {e}"))?;
+    let bytes: Vec<u8> =
+        reply.body_mut().with_config().limit(200 * 1024 * 1024).read_to_vec().map_err(|e| format!("Download failed: {e}"))?;
     let mut archive = zip::ZipArchive::new(Cursor::new(bytes.as_slice())).map_err(|_| "The download is not a zip file".to_string())?;
     let mut names: Vec<String> = vec![];
     for index in 0..archive.len() {
@@ -131,10 +150,13 @@ fn download(url: String, title: String, project: PathBuf) -> Result<Plan, String
         names.push(entry.name().map_err(|e| e.to_string())?.to_string());
     }
     drop(archive);
-    let files: Vec<(usize, PathBuf, bool)> = install_paths(&names).into_iter().map(|(index, path)| {
-        let exists: bool = project.join(&path).exists();
-        (index, path, !exists)
-    }).collect();
+    let files: Vec<(usize, PathBuf, bool)> = install_paths(&names)
+        .into_iter()
+        .map(|(index, path)| {
+            let exists: bool = project.join(&path).exists();
+            (index, path, !exists)
+        })
+        .collect();
     if files.is_empty() {
         return Err("There is nothing to install in that download".into());
     }
@@ -200,10 +222,12 @@ impl Engine {
         let mut wanted_detail: Option<String> = None;
         let mut wanted_download: Option<(String, String)> = None;
         let mut do_install: bool = false;
-        egui::Window::new("Asset library").open(&mut open).default_size(vec2(780.0, 540.0)).show(ctx, |ui| { theme::dialog_look(ui);
+        egui::Window::new("Asset library").open(&mut open).default_size(vec2(780.0, 540.0)).show(ctx, |ui| {
+            theme::dialog_look(ui);
             ui.label(RichText::new("Community add-ons. Check the licence and code before you trust one.").size(11.5).color(theme::BONE3));
             ui.horizontal_wrapped(|ui| {
-                let field = ui.add(egui::TextEdit::singleline(&mut self.xf.x.assets.query).hint_text("Search add-ons").desired_width(240.0));
+                let field =
+                    ui.add(egui::TextEdit::singleline(&mut self.xf.x.assets.query).hint_text("Search add-ons").desired_width(240.0));
                 if (field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter))) || ui.button("Search").clicked() {
                     self.xf.x.assets.page = 0;
                     wanted_search = true;
@@ -215,12 +239,20 @@ impl Engine {
                         }
                     }
                 });
-                if ui.add_enabled(self.xf.x.assets.page > 0, egui::Button::new("‹")).on_disabled_hover_text("This is the first page").clicked() {
+                if ui
+                    .add_enabled(self.xf.x.assets.page > 0, egui::Button::new("‹"))
+                    .on_disabled_hover_text("This is the first page")
+                    .clicked()
+                {
                     self.xf.x.assets.page -= 1;
                     wanted_search = true;
                 }
                 ui.label(format!("Page {} of {}", self.xf.x.assets.page + 1, self.xf.x.assets.pages.max(1)));
-                if ui.add_enabled(self.xf.x.assets.page + 1 < self.xf.x.assets.pages, egui::Button::new("›")).on_disabled_hover_text("This is the last page").clicked() {
+                if ui
+                    .add_enabled(self.xf.x.assets.page + 1 < self.xf.x.assets.pages, egui::Button::new("›"))
+                    .on_disabled_hover_text("This is the last page")
+                    .clicked()
+                {
                     self.xf.x.assets.page += 1;
                     wanted_search = true;
                 }
@@ -234,17 +266,26 @@ impl Engine {
             ui.separator();
             if let Some(plan) = self.xf.x.assets.plan.as_mut() {
                 ui.label(RichText::new(format!("Install “{}” into this project", plan.title)).strong());
-                ui.label(RichText::new("Ticked files are written. Files that already exist start unticked.").size(11.5).color(theme::BONE3));
-                egui::ScrollArea::vertical().max_height((ui.available_height() - 40.0).max(120.0)).auto_shrink([false, false]).show(ui, |ui| {
-                    for (_, path, wanted) in plan.files.iter_mut() {
-                        let exists: bool = project.join(&*path).exists();
-                        ui.checkbox(wanted, format!("{}{}", path.display(), if exists { "   (replaces yours)" } else { "" }));
-                    }
-                });
+                ui.label(
+                    RichText::new("Ticked files are written. Files that already exist start unticked.").size(11.5).color(theme::BONE3),
+                );
+                egui::ScrollArea::vertical().max_height((ui.available_height() - 40.0).max(120.0)).auto_shrink([false, false]).show(
+                    ui,
+                    |ui| {
+                        for (_, path, wanted) in plan.files.iter_mut() {
+                            let exists: bool = project.join(&*path).exists();
+                            ui.checkbox(wanted, format!("{}{}", path.display(), if exists { "   (replaces yours)" } else { "" }));
+                        }
+                    },
+                );
                 let count: usize = plan.files.iter().filter(|f| f.2).count();
                 let mut cancel: bool = false;
                 ui.horizontal(|ui| {
-                    if ui.add_enabled(count > 0, egui::Button::new(format!("Install {count} files"))).on_disabled_hover_text("Tick at least one file").clicked() {
+                    if ui
+                        .add_enabled(count > 0, egui::Button::new(format!("Install {count} files")))
+                        .on_disabled_hover_text("Tick at least one file")
+                        .clicked()
+                    {
                         do_install = true;
                     }
                     cancel = ui.button("Cancel").clicked();
@@ -261,7 +302,11 @@ impl Engine {
                         if ui.selectable_label(chosen, RichText::new(&item.title).strong()).clicked() {
                             wanted_detail = Some(item.id.clone());
                         }
-                        ui.label(RichText::new(format!("{} · {} · {} · {}", item.author, item.category, item.license, item.version)).size(11.0).color(theme::BONE3));
+                        ui.label(
+                            RichText::new(format!("{} · {} · {} · {}", item.author, item.category, item.license, item.version))
+                                .size(11.0)
+                                .color(theme::BONE3),
+                        );
                         ui.add_space(4.0);
                     }
                 });
@@ -271,9 +316,20 @@ impl Engine {
                         return;
                     };
                     ui.label(RichText::new(&found.item.title).strong().size(15.0));
-                    ui.label(RichText::new(format!("by {} · licence {} · version {}", found.item.author, found.item.license, found.item.version)).size(11.5).color(theme::BONE2));
+                    ui.label(
+                        RichText::new(format!(
+                            "by {} · licence {} · version {}",
+                            found.item.author, found.item.license, found.item.version
+                        ))
+                        .size(11.5)
+                        .color(theme::BONE2),
+                    );
                     ui.horizontal(|ui| {
-                        if ui.add_enabled(!self.xf.x.assets.busy, egui::Button::new("Download and review")).on_disabled_hover_text("Wait until the current job is done").clicked() {
+                        if ui
+                            .add_enabled(!self.xf.x.assets.busy, egui::Button::new("Download and review"))
+                            .on_disabled_hover_text("Wait until the current job is done")
+                            .clicked()
+                        {
                             wanted_download = Some((found.download.clone(), found.item.title.clone()));
                         }
                         if found.page.starts_with("https://") && ui.button("Open its source page").clicked() {
@@ -300,7 +356,10 @@ impl Engine {
             if let Some(plan) = self.xf.x.assets.plan.take() {
                 match install(&plan, &project) {
                     Ok(count) => {
-                        notify(Level::Success, format!("Installed {count} files from {}. Add-ons are switched on in Project settings, Plugins.", plan.title));
+                        notify(
+                            Level::Success,
+                            format!("Installed {count} files from {}. Add-ons are switched on in Project settings, Plugins.", plan.title),
+                        );
                         self.scan_files();
                     }
                     Err(error) => notify(Level::Error, error),

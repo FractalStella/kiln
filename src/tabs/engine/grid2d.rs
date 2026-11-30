@@ -1,6 +1,6 @@
 use super::nav::{Guide, Mapper};
 use crate::theme;
-use eframe::egui::{pos2, vec2, Align2, Color32, FontId, Painter, Pos2, Rect, Stroke};
+use eframe::egui::{Align2, Color32, FontId, Painter, Pos2, Rect, Stroke, pos2, vec2};
 
 pub const RULER_HEIGHT: f32 = 18.0;
 pub const RULER_WIDTH: f32 = 36.0;
@@ -19,11 +19,7 @@ pub fn step_for(pixels_per_unit: f32) -> f32 {
 }
 
 fn label(value: f32) -> String {
-    if (value - value.round()).abs() < 1e-3 {
-        format!("{}", value.round() as i64)
-    } else {
-        format!("{value:.2}")
-    }
+    if (value - value.round()).abs() < 1e-3 { format!("{}", value.round() as i64) } else { format!("{value:.2}") }
 }
 
 fn world_bounds(area: Rect, mapper: &Mapper) -> (f32, f32, f32, f32) {
@@ -44,12 +40,24 @@ pub fn draw_grid(painter: &Painter, area: Rect, mapper: &Mapper) {
     let major: Color32 = Color32::from_white_alpha(34);
     for index in first_x..=last_x {
         let (sx, _) = mapper.to_screen(index as f32 * step, 0.0);
-        let color: Color32 = if index == 0 { Color32::from_rgba_unmultiplied(90, 200, 90, 150) } else if index % MAJOR_EVERY == 0 { major } else { minor };
+        let color: Color32 = if index == 0 {
+            Color32::from_rgba_unmultiplied(90, 200, 90, 150)
+        } else if index % MAJOR_EVERY == 0 {
+            major
+        } else {
+            minor
+        };
         painter.line_segment([pos2(sx, area.top()), pos2(sx, area.bottom())], Stroke::new(1.0, color));
     }
     for index in first_y..=last_y {
         let (_, sy) = mapper.to_screen(0.0, index as f32 * step);
-        let color: Color32 = if index == 0 { Color32::from_rgba_unmultiplied(230, 80, 80, 150) } else if index % MAJOR_EVERY == 0 { major } else { minor };
+        let color: Color32 = if index == 0 {
+            Color32::from_rgba_unmultiplied(230, 80, 80, 150)
+        } else if index % MAJOR_EVERY == 0 {
+            major
+        } else {
+            minor
+        };
         painter.line_segment([pos2(area.left(), sy), pos2(area.right(), sy)], Stroke::new(1.0, color));
     }
 }
@@ -128,7 +136,11 @@ pub fn ruler_under(area: Rect, point: Pos2) -> Option<bool> {
 pub fn guide_hit(mapper: &Mapper, guides: &[Guide], point: Pos2, slop: f32) -> Option<usize> {
     let mut best: Option<(usize, f32)> = None;
     for (index, guide) in guides.iter().enumerate() {
-        let distance: f32 = if guide.vertical { (mapper.to_screen(guide.at, 0.0).0 - point.x).abs() } else { (mapper.to_screen(0.0, guide.at).1 - point.y).abs() };
+        let distance: f32 = if guide.vertical {
+            (mapper.to_screen(guide.at, 0.0).0 - point.x).abs()
+        } else {
+            (mapper.to_screen(0.0, guide.at).1 - point.y).abs()
+        };
         if distance <= slop && best.is_none_or(|(_, nearest)| distance < nearest) {
             best = Some((index, distance));
         }

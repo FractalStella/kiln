@@ -1,11 +1,11 @@
 use crate::{
     ember::{
-        engine_diag::{diagnostics_from_engine, lookup_summary, word_at},
         Diag, Style,
+        engine_diag::{diagnostics_from_engine, lookup_summary, word_at},
     },
-    lint_worker::{engine_binary, project_root, resource_path, LintWorker},
+    lint_worker::{LintWorker, engine_binary, project_root, resource_path},
 };
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::{
     collections::{HashMap, HashSet},
     path::{Path, PathBuf},
@@ -14,7 +14,8 @@ use std::{
 
 const TIMEOUT: Duration = Duration::from_secs(8);
 const MAX_ITEMS: usize = 500;
-const KIND_NAMES: [&str; 11] = ["class", "function", "signal", "variable", "member", "enum", "constant", "node path", "file path", "text", "keyword"];
+const KIND_NAMES: [&str; 11] =
+    ["class", "function", "signal", "variable", "member", "enum", "constant", "node path", "file path", "text", "keyword"];
 
 pub fn path_of_uri(uri: &str) -> Option<PathBuf> {
     let rest: &str = uri.strip_prefix("file://")?;
@@ -64,7 +65,10 @@ pub fn lsp_kind(kind: i64) -> u32 {
 
 pub fn completion_items(result: &Value) -> Vec<Value> {
     let mut items: Vec<&Value> = result["items"].as_array().map(|list| list.iter().collect()).unwrap_or_default();
-    items.sort_by(|first, second| (first["location"].as_i64().unwrap_or(1024), first["display"].as_str().unwrap_or("")).cmp(&(second["location"].as_i64().unwrap_or(1024), second["display"].as_str().unwrap_or(""))));
+    items.sort_by(|first, second| {
+        (first["location"].as_i64().unwrap_or(1024), first["display"].as_str().unwrap_or(""))
+            .cmp(&(second["location"].as_i64().unwrap_or(1024), second["display"].as_str().unwrap_or("")))
+    });
     let mut seen: HashSet<String> = HashSet::new();
     items
         .into_iter()
@@ -113,7 +117,8 @@ impl EngineBridge {
         EngineBridge { engine: engine_binary(), workers: HashMap::new(), failed: HashSet::new() }
     }
 
-    #[cfg(test)] pub fn without_engine() -> EngineBridge {
+    #[cfg(test)]
+    pub fn without_engine() -> EngineBridge {
         EngineBridge { engine: None, workers: HashMap::new(), failed: HashSet::new() }
     }
 
@@ -188,7 +193,10 @@ impl EngineBridge {
     pub fn hover(&mut self, uri: &str, text: &str, style: Style, line: usize, column: usize) -> Option<Option<Value>> {
         let (_, answer) = self.lookup(uri, text, style, line, column)?;
         let summary: Option<String> = if answer["ok"] == Value::Bool(true) { lookup_summary(&answer) } else { None };
-        Some(summary.map(|text| json!({"contents": {"kind": "markdown", "value": format!("```\n{}\n```", text.replace("\n\u{1}\n", "\n\n"))}})))
+        Some(
+            summary
+                .map(|text| json!({"contents": {"kind": "markdown", "value": format!("```\n{}\n```", text.replace("\n\u{1}\n", "\n\n"))}})),
+        )
     }
 
     pub fn definition(&mut self, uri: &str, text: &str, style: Style, line: usize, column: usize) -> Option<Option<Value>> {
@@ -201,9 +209,12 @@ impl EngineBridge {
         if path.is_empty() || location < 1 {
             return Some(None);
         }
-        let target_uri: String = if path == prepared.res { uri.to_string() } else { uri_of_path(&prepared.root.join(path.trim_start_matches("res://"))) };
+        let target_uri: String =
+            if path == prepared.res { uri.to_string() } else { uri_of_path(&prepared.root.join(path.trim_start_matches("res://"))) };
         let target_line: i64 = location - 1;
-        Some(Some(json!({"uri": target_uri, "range": {"start": {"line": target_line, "character": 0}, "end": {"line": target_line, "character": 0}}})))
+        Some(Some(
+            json!({"uri": target_uri, "range": {"start": {"line": target_line, "character": 0}, "end": {"line": target_line, "character": 0}}}),
+        ))
     }
 }
 

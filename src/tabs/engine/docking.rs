@@ -1,5 +1,5 @@
 use super::*;
-use eframe::egui::{pos2, vec2, Rect};
+use eframe::egui::{Rect, pos2, vec2};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Dock {
@@ -46,7 +46,10 @@ pub fn zone_rects(area: Rect) -> [(Zone, Rect); 3] {
     [
         (Zone::Dock(Side::Left), Rect::from_min_max(area.left_top(), pos2(area.left() + wide, area.bottom()))),
         (Zone::Dock(Side::Right), Rect::from_min_max(pos2(area.right() - wide, area.top()), area.right_bottom())),
-        (Zone::Dock(Side::Bottom), Rect::from_min_max(pos2(area.left() + wide, area.bottom() - tall), pos2(area.right() - wide, area.bottom()))),
+        (
+            Zone::Dock(Side::Bottom),
+            Rect::from_min_max(pos2(area.left() + wide, area.bottom() - tall), pos2(area.right() - wide, area.bottom())),
+        ),
     ]
 }
 
@@ -158,7 +161,16 @@ pub struct Layout {
 
 impl Default for Layout {
     fn default() -> Self {
-        Layout { parts: Mode::Docked, traits: Mode::Docked, shelf: Mode::Docked, parts_side: Side::Left, traits_side: Side::Right, shelf_side: Side::Bottom, sizes: [0.0; 3], salt: 0 }
+        Layout {
+            parts: Mode::Docked,
+            traits: Mode::Docked,
+            shelf: Mode::Docked,
+            parts_side: Side::Left,
+            traits_side: Side::Right,
+            shelf_side: Side::Bottom,
+            sizes: [0.0; 3],
+            salt: 0,
+        }
     }
 }
 
@@ -207,7 +219,10 @@ impl Layout {
             parts_side: Side::from_name(value["sides"]["parts"].as_str().unwrap_or(""), Side::Left),
             traits_side: Side::from_name(value["sides"]["traits"].as_str().unwrap_or(""), Side::Right),
             shelf_side: Side::from_name(value["sides"]["shelf"].as_str().unwrap_or(""), Side::Bottom),
-            sizes: { let read = |i: usize| value["sizes"][i].as_f64().unwrap_or(0.0) as f32; [read(0), read(1), read(2)] },
+            sizes: {
+                let read = |i: usize| value["sizes"][i].as_f64().unwrap_or(0.0) as f32;
+                [read(0), read(1), read(2)]
+            },
             salt: value["salt"].as_u64().unwrap_or(0) as u32,
         }
     }
@@ -222,8 +237,14 @@ pub const PRESETS: [(&str, &str); 4] = [
 
 /// One click sets the station, the bottom panel and the Library filter for a job (the plan in Redesign.md: workspaces per job).
 pub const WORKSPACES: [(&str, &str); 8] = [
-    ("Home", "Project overview: scenes, changes, builds"), ("Scene", "Nodes, traits and the Library"),
-    ("Story", "Cast, moments and the story map"), ("Code", "Scripts, problems and the debugger"), ("Game", "Run the game and watch it"), ("Ship", "Budget, profiles and builds"), ("Settings", "Project settings, input, autoloads and packages"), ("Animation", "Nodes, traits and the scene view with the timeline underneath"),
+    ("Home", "Project overview: scenes, changes, builds"),
+    ("Scene", "Nodes, traits and the Library"),
+    ("Story", "Cast, moments and the story map"),
+    ("Code", "Scripts, problems and the debugger"),
+    ("Game", "Run the game and watch it"),
+    ("Ship", "Budget, profiles and builds"),
+    ("Settings", "Project settings, input, autoloads and packages"),
+    ("Animation", "Nodes, traits and the scene view with the timeline underneath"),
 ];
 pub const WORKSPACE_STORY: usize = 2;
 pub const WORKSPACE_PROJECT: usize = 6;
@@ -235,7 +256,13 @@ impl Engine {
     pub(super) fn workspace_now(&self) -> usize {
         match self.xf.station {
             forge::Station::Forge => 0,
-            forge::Station::Stage => if self.xf.x.anim_view { WORKSPACE_ANIM } else { 1 },
+            forge::Station::Stage => {
+                if self.xf.x.anim_view {
+                    WORKSPACE_ANIM
+                } else {
+                    1
+                }
+            }
             forge::Station::Cast | forge::Station::Moments | forge::Station::Flow | forge::Station::Ledger => WORKSPACE_STORY,
             forge::Station::Code => 3,
             forge::Station::Anvil => 4,
@@ -247,14 +274,48 @@ impl Engine {
     pub(super) fn apply_workspace(&mut self, index: usize) {
         self.xf.x.anim_view = index == WORKSPACE_ANIM;
         match index {
-            WORKSPACE_ANIM => { self.xf.station = forge::Station::Stage; self.show_bottom = true; self.center = 0; self.bottom = Bottom::Anim; }
-            0 => { self.xf.station = forge::Station::Forge; }
-            1 => { self.xf.station = forge::Station::Stage; self.show_bottom = true; self.center = 0; self.bottom = Bottom::Library; }
-            WORKSPACE_STORY => { if self.content_installed() { if !matches!(self.xf.station, forge::Station::Cast | forge::Station::Moments | forge::Station::Flow | forge::Station::Ledger) { self.xf.station = forge::Station::Moments; } } }
-            3 => { self.xf.station = forge::Station::Code; self.bottom = Bottom::Problems; self.show_bottom = true; if self.center == 0 && !self.open_files.is_empty() { self.center = 1; } }
-            4 => { self.xf.station = forge::Station::Anvil; }
-            WORKSPACE_SHIP => { self.xf.station = forge::Station::Fire; }
-            _ => { self.xf.station = forge::Station::Systems; }
+            WORKSPACE_ANIM => {
+                self.xf.station = forge::Station::Stage;
+                self.show_bottom = true;
+                self.center = 0;
+                self.bottom = Bottom::Anim;
+            }
+            0 => {
+                self.xf.station = forge::Station::Forge;
+            }
+            1 => {
+                self.xf.station = forge::Station::Stage;
+                self.show_bottom = true;
+                self.center = 0;
+                self.bottom = Bottom::Library;
+            }
+            WORKSPACE_STORY => {
+                if self.content_installed() {
+                    if !matches!(
+                        self.xf.station,
+                        forge::Station::Cast | forge::Station::Moments | forge::Station::Flow | forge::Station::Ledger
+                    ) {
+                        self.xf.station = forge::Station::Moments;
+                    }
+                }
+            }
+            3 => {
+                self.xf.station = forge::Station::Code;
+                self.bottom = Bottom::Problems;
+                self.show_bottom = true;
+                if self.center == 0 && !self.open_files.is_empty() {
+                    self.center = 1;
+                }
+            }
+            4 => {
+                self.xf.station = forge::Station::Anvil;
+            }
+            WORKSPACE_SHIP => {
+                self.xf.station = forge::Station::Fire;
+            }
+            _ => {
+                self.xf.station = forge::Station::Systems;
+            }
         }
     }
 
@@ -269,13 +330,36 @@ impl Engine {
                 let (default, low, high): (f32, f32, f32) = match side {
                     Side::Left => (dock.side_width().min((ui.max_rect().width() * 0.2).max(220.0)), 200.0, 760.0),
                     Side::Right => (dock.side_width().min((ui.max_rect().width() * 0.235).max(300.0)), 300.0, 760.0),
-                    Side::Bottom => (if self.xf.x.anim_view { (ui.max_rect().height() * 0.46).clamp(300.0, 620.0) } else { (ui.max_rect().height() * 0.42).clamp(300.0, 520.0) }, 120.0, 640.0),
+                    Side::Bottom => (
+                        if self.xf.x.anim_view {
+                            (ui.max_rect().height() * 0.46).clamp(300.0, 620.0)
+                        } else {
+                            (ui.max_rect().height() * 0.42).clamp(300.0, 520.0)
+                        },
+                        120.0,
+                        640.0,
+                    ),
                 };
                 let stored: f32 = self.xf.x.layout.sizes[dock.index()];
                 let size: f32 = if stored > 0.0 { stored.clamp(low, high) } else { default };
-                let panel = match side { Side::Left => egui::Panel::left(id), Side::Right => egui::Panel::right(id), Side::Bottom => egui::Panel::bottom(id) }.resizable(false).exact_size(size);
-                let frame = if dock == Dock::Traits { theme::card().fill(theme::DEEP).inner_margin(egui::Margin { left: 0, right: 0, top: 6, bottom: 0 }) } else { theme::card() };
-                let shown = panel.frame(frame).show(ui, |ui| theme::fixed_panel(ui, |ui| { self.dock_grip(ui, dock); body(self, ui) }));
+                let panel = match side {
+                    Side::Left => egui::Panel::left(id),
+                    Side::Right => egui::Panel::right(id),
+                    Side::Bottom => egui::Panel::bottom(id),
+                }
+                .resizable(false)
+                .exact_size(size);
+                let frame = if dock == Dock::Traits {
+                    theme::card().fill(theme::DEEP).inner_margin(egui::Margin { left: 0, right: 0, top: 6, bottom: 0 })
+                } else {
+                    theme::card()
+                };
+                let shown = panel.frame(frame).show(ui, |ui| {
+                    theme::fixed_panel(ui, |ui| {
+                        self.dock_grip(ui, dock);
+                        body(self, ui)
+                    })
+                });
                 let card: Rect = shown.response.rect.shrink(4.0);
                 let strip: Rect = match side {
                     Side::Left => Rect::from_min_max(pos2(card.right() - 3.0, card.top()), pos2(card.right() + 5.0, card.bottom())),
@@ -285,26 +369,46 @@ impl Engine {
                 self.xf.x.dock_strips[dock.index()] = strip;
                 let handle: egui::Response = ui.interact(strip, egui::Id::new(("dock_resize", dock.id(), salt)), egui::Sense::drag());
                 if handle.hovered() || handle.dragged() {
-                    ui.ctx().set_cursor_icon(if side == Side::Bottom { egui::CursorIcon::ResizeVertical } else { egui::CursorIcon::ResizeHorizontal });
-                    ui.painter().rect_filled(strip.shrink2(if side == Side::Bottom { vec2(40.0, 2.0) } else { vec2(2.0, 40.0) }), 2.0, if handle.dragged() { theme::EMBER } else { theme::EMBER_DIM });
+                    ui.ctx().set_cursor_icon(if side == Side::Bottom {
+                        egui::CursorIcon::ResizeVertical
+                    } else {
+                        egui::CursorIcon::ResizeHorizontal
+                    });
+                    ui.painter().rect_filled(
+                        strip.shrink2(if side == Side::Bottom { vec2(40.0, 2.0) } else { vec2(2.0, 40.0) }),
+                        2.0,
+                        if handle.dragged() { theme::EMBER } else { theme::EMBER_DIM },
+                    );
                 }
                 if handle.dragged() {
                     let delta: egui::Vec2 = handle.drag_delta();
-                    let grown: f32 = match side { Side::Left => delta.x, Side::Right => -delta.x, Side::Bottom => -delta.y };
+                    let grown: f32 = match side {
+                        Side::Left => delta.x,
+                        Side::Right => -delta.x,
+                        Side::Bottom => -delta.y,
+                    };
                     self.xf.x.layout.sizes[dock.index()] = (size + grown).clamp(low, high);
                 }
             }
             Mode::Floating => {
                 let mut open: bool = true;
                 let area: Rect = ui.max_rect();
-                let mut window = egui::Window::new(dock.title()).id(egui::Id::new(("float", dock.id(), salt))).open(&mut open).default_size(dock.float_size()).default_pos(dock.float_pos(area)).resizable(true);
+                let mut window = egui::Window::new(dock.title())
+                    .id(egui::Id::new(("float", dock.id(), salt)))
+                    .open(&mut open)
+                    .default_size(dock.float_size())
+                    .default_pos(dock.float_pos(area))
+                    .resizable(true);
                 if let Some((target, at)) = self.xf.x.float_at {
                     if target == dock {
                         window = window.current_pos(at);
                         self.xf.x.float_at = None;
                     }
                 }
-                window.show(ui.ctx(), |ui| { self.dock_grip(ui, dock); body(self, ui) });
+                window.show(ui.ctx(), |ui| {
+                    self.dock_grip(ui, dock);
+                    body(self, ui)
+                });
                 if !open {
                     self.xf.x.layout.set(dock, Mode::Hidden);
                 }
@@ -314,20 +418,29 @@ impl Engine {
 
     fn dock_grip(&mut self, ui: &mut egui::Ui, dock: Dock) {
         ui.add_space(2.0);
-        let (rect, response): (Rect, egui::Response) = ui.allocate_exact_size(vec2(ui.available_width(), 18.0), egui::Sense::click_and_drag());
+        let (rect, response): (Rect, egui::Response) =
+            ui.allocate_exact_size(vec2(ui.available_width(), 18.0), egui::Sense::click_and_drag());
         let dragging: bool = self.xf.x.dock_drag == Some(dock);
         let painter: egui::Painter = ui.painter().with_clip_rect(rect.intersect(ui.clip_rect()));
         if response.hovered() || dragging {
             painter.rect_filled(rect, 4.0, if dragging { theme::EMBER_DIM } else { theme::INK2 });
         }
-        let color: egui::Color32 = if dragging { theme::EMBER_HI } else if response.hovered() { theme::BONE2 } else { theme::BONE3.gamma_multiply(0.45) };
+        let color: egui::Color32 = if dragging {
+            theme::EMBER_HI
+        } else if response.hovered() {
+            theme::BONE2
+        } else {
+            theme::BONE3.gamma_multiply(0.45)
+        };
         for column in 0..5 {
             for row in 0..2 {
                 painter.circle_filled(rect.center() + vec2((column as f32 - 2.0) * 6.0, (row as f32 - 0.5) * 4.0), 1.0, color);
             }
         }
         response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, format!("Move the {} panel", dock.title())));
-        let response: egui::Response = response.on_hover_text("Drag to move this panel to the left, right or bottom, or out into its own window. Right-click for a menu.").on_hover_cursor(if dragging { egui::CursorIcon::Grabbing } else { egui::CursorIcon::Grab });
+        let response: egui::Response = response
+            .on_hover_text("Drag to move this panel to the left, right or bottom, or out into its own window. Right-click for a menu.")
+            .on_hover_cursor(if dragging { egui::CursorIcon::Grabbing } else { egui::CursorIcon::Grab });
         if response.drag_started() {
             self.xf.x.dock_drag = Some(dock);
         }
@@ -345,7 +458,9 @@ impl Engine {
         response.context_menu(|ui| {
             let side: Side = self.xf.x.layout.side(dock);
             let mode: Mode = self.xf.x.layout.mode(dock);
-            for (target, label) in [(Side::Left, "Dock on the left"), (Side::Right, "Dock on the right"), (Side::Bottom, "Dock at the bottom")] {
+            for (target, label) in
+                [(Side::Left, "Dock on the left"), (Side::Right, "Dock on the right"), (Side::Bottom, "Dock at the bottom")]
+            {
                 if ui.selectable_label(mode == Mode::Docked && side == target, label).clicked() {
                     self.drop_dock(dock, Zone::Dock(target), egui::Pos2::ZERO);
                     ui.close();
@@ -387,16 +502,28 @@ impl Engine {
         for (zone, rect) in zone_rects(area) {
             let on: bool = zone == hot;
             painter.rect_filled(rect.shrink(4.0), 10.0, theme::EMBER.gamma_multiply(if on { 0.38 } else { 0.12 }));
-            painter.rect_stroke(rect.shrink(4.0), 10.0, egui::Stroke::new(if on { 2.0 } else { 1.0 }, theme::EMBER.gamma_multiply(if on { 1.0 } else { 0.5 })), egui::StrokeKind::Inside);
+            painter.rect_stroke(
+                rect.shrink(4.0),
+                10.0,
+                egui::Stroke::new(if on { 2.0 } else { 1.0 }, theme::EMBER.gamma_multiply(if on { 1.0 } else { 0.5 })),
+                egui::StrokeKind::Inside,
+            );
             let label: &str = match zone {
                 Zone::Dock(Side::Left) => "Left",
                 Zone::Dock(Side::Right) => "Right",
                 _ => "Bottom",
             };
-            painter.text(rect.center(), egui::Align2::CENTER_CENTER, label, egui::FontId::proportional(15.0), if on { egui::Color32::WHITE } else { theme::BONE2 });
+            painter.text(
+                rect.center(),
+                egui::Align2::CENTER_CENTER,
+                label,
+                egui::FontId::proportional(15.0),
+                if on { egui::Color32::WHITE } else { theme::BONE2 },
+            );
         }
         if let Some(point) = pointer {
-            let text: String = format!("{}  {}", dock.title(), if hot == Zone::Float { "(release to float)" } else { "(release to dock here)" });
+            let text: String =
+                format!("{}  {}", dock.title(), if hot == Zone::Float { "(release to float)" } else { "(release to dock here)" });
             let galley = painter.layout_no_wrap(text, egui::FontId::proportional(12.5), theme::BONE);
             let at: Rect = Rect::from_min_size(point + vec2(14.0, 14.0), galley.size() + vec2(16.0, 10.0));
             painter.rect_filled(at, 8.0, theme::INK1);

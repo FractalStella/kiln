@@ -1,7 +1,7 @@
 use super::forge::{self, Station};
 use super::kinds::Glyph;
 use super::*;
-use eframe::egui::{vec2, Align2, Color32, FontId, Rect, RichText, Stroke, StrokeKind};
+use eframe::egui::{Align2, Color32, FontId, Rect, RichText, Stroke, StrokeKind, vec2};
 
 const WARN: Color32 = crate::theme::WARN;
 const NARROW: f32 = 780.0;
@@ -18,7 +18,13 @@ pub(super) fn main_scene(project: &Path) -> Option<String> {
     Some(value.trim().trim_matches('"').to_string())
 }
 
-pub(super) fn mark_played(project: &Path) { let marker = started_marker(project, "played"); if !marker.exists() { let _ = std::fs::create_dir_all(project.join("kiln")); let _ = std::fs::write(marker, ""); } }
+pub(super) fn mark_played(project: &Path) {
+    let marker = started_marker(project, "played");
+    if !marker.exists() {
+        let _ = std::fs::create_dir_all(project.join("kiln"));
+        let _ = std::fs::write(marker, "");
+    }
+}
 pub(super) fn started_marker(project: &Path, name: &str) -> PathBuf {
     project.join("kiln").join(name)
 }
@@ -26,7 +32,11 @@ pub(super) fn started_marker(project: &Path, name: &str) -> PathBuf {
 fn script_files(files: &[(PathBuf, usize, bool)]) -> Vec<(std::time::SystemTime, PathBuf)> {
     let mut found: Vec<(std::time::SystemTime, PathBuf)> = files
         .iter()
-        .filter(|(path, _, is_dir)| !*is_dir && matches!(path.extension().and_then(|e| e.to_str()), Some("gd" | "kn" | "cs")) && !path.components().any(|part| part.as_os_str() == "addons"))
+        .filter(|(path, _, is_dir)| {
+            !*is_dir
+                && matches!(path.extension().and_then(|e| e.to_str()), Some("gd" | "kn" | "cs"))
+                && !path.components().any(|part| part.as_os_str() == "addons")
+        })
         .filter_map(|(path, _, _)| std::fs::metadata(path).and_then(|meta| meta.modified()).ok().map(|time| (time, path.clone())))
         .collect();
     found.sort_by(|a, b| b.0.cmp(&a.0));
@@ -34,31 +44,43 @@ fn script_files(files: &[(PathBuf, usize, bool)]) -> Vec<(std::time::SystemTime,
 }
 
 fn chip(ui: &mut egui::Ui, text: &str, warn: bool) {
-    egui::Frame::NONE.stroke(Stroke::new(1.0, if warn { Color32::from_rgb(91, 74, 34) } else { theme::INK3 })).corner_radius(6.0).inner_margin(egui::Margin::symmetric(8, 3)).show(ui, |ui| {
-        ui.label(RichText::new(text).monospace().size(11.0).color(if warn { WARN } else { theme::BONE2 }));
-    });
+    egui::Frame::NONE
+        .stroke(Stroke::new(1.0, if warn { Color32::from_rgb(91, 74, 34) } else { theme::INK3 }))
+        .corner_radius(6.0)
+        .inner_margin(egui::Margin::symmetric(8, 3))
+        .show(ui, |ui| {
+            ui.label(RichText::new(text).monospace().size(11.0).color(if warn { WARN } else { theme::BONE2 }));
+        });
 }
 
 fn heading(ui: &mut egui::Ui, text: &str) {
     ui.label(RichText::new(text.to_uppercase()).size(11.0).color(theme::BONE3));
 }
 
-
 fn card(ui: &mut egui::Ui, title: &str, value: &str, body: impl FnOnce(&mut egui::Ui)) {
-    egui::Frame::NONE.fill(theme::INK2).stroke(Stroke::new(1.0, theme::INK3)).corner_radius(10.0).inner_margin(egui::Margin::symmetric(14, 11)).show(ui, |ui| {
-        ui.set_width(ui.available_width());
-        ui.horizontal(|ui| {
-            ui.label(RichText::new(title).size(13.5).color(theme::BONE));
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { ui.label(RichText::new(value).monospace().size(11.5).color(theme::BONE3)); });
+    egui::Frame::NONE
+        .fill(theme::INK2)
+        .stroke(Stroke::new(1.0, theme::INK3))
+        .corner_radius(10.0)
+        .inner_margin(egui::Margin::symmetric(14, 11))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.horizontal(|ui| {
+                ui.label(RichText::new(title).size(13.5).color(theme::BONE));
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.label(RichText::new(value).monospace().size(11.5).color(theme::BONE3));
+                });
+            });
+            body(ui);
         });
-        body(ui);
-    });
 }
 
 fn row_frame(ui: &mut egui::Ui, height: f32) -> (Rect, egui::Response, egui::Painter) {
     let (rect, response): (Rect, egui::Response) = ui.allocate_exact_size(vec2(ui.available_width(), height), egui::Sense::click());
     let painter: egui::Painter = ui.painter().clone();
-    if response.hovered() { painter.rect_filled(rect, 6.0, theme::INK2); }
+    if response.hovered() {
+        painter.rect_filled(rect, 6.0, theme::INK2);
+    }
     painter.line_segment([rect.left_bottom(), rect.right_bottom()], Stroke::new(1.0, theme::INK3));
     (rect, response, painter)
 }
@@ -74,19 +96,39 @@ impl Engine {
         let recent_scenes: Vec<PathBuf> = self.recent_scenes();
         let scenes: usize = super::panels::scenes_in(&project).len();
         let kits: usize = super::hub::KITS.iter().filter(|kit| super::hub::kit_state(&project, kit.0) == "Installed").count();
-        let (cast_n, mom_n, ev_n, lit, problems): (usize, usize, usize, usize, usize) = self.hub.as_ref().map(|hub| (hub.cast.len(), hub.moments.len(), hub.events.len(), hub.ledger.iter().filter(|row| !row.3.is_empty()).count(), hub.ledger_problems.len())).unwrap_or_default();
+        let (cast_n, mom_n, ev_n, lit, problems): (usize, usize, usize, usize, usize) = self
+            .hub
+            .as_ref()
+            .map(|hub| {
+                (
+                    hub.cast.len(),
+                    hub.moments.len(),
+                    hub.events.len(),
+                    hub.ledger.iter().filter(|row| !row.3.is_empty()).count(),
+                    hub.ledger_problems.len(),
+                )
+            })
+            .unwrap_or_default();
         let scripts: Vec<(std::time::SystemTime, PathBuf)> = script_files(&self.files);
         let main: Option<String> = main_scene(&project);
         let size: Option<(i64, i64)> = window_size(&project);
         let kind: &'static str = super::start::project_kind(&project);
         let git = self.xf.x.git.get(&project).cloned();
         let engine_ready: bool = self.host.as_ref().is_some_and(|host| host.is_ready());
-        if self.xf.x.home_lint_at.map_or(true, |t| t.elapsed() > Duration::from_secs(4)) && engine_ready { self.xf.x.home_lint_at = Some(Instant::now()); self.lint_project(); }
+        if self.xf.x.home_lint_at.map_or(true, |t| t.elapsed() > Duration::from_secs(4)) && engine_ready {
+            self.xf.x.home_lint_at = Some(Instant::now());
+            self.lint_project();
+        }
         let script_problems: usize = self.project_diags.len();
         let mut open_problem: Option<(PathBuf, u32)> = None;
         let played: bool = started_marker(&project, "played").exists();
         let hidden_steps: bool = started_marker(&project, "hide_start").exists();
-        let steps: [(&str, bool); 4] = [("Add a scene", scenes > 0), ("Add a script", !scripts.is_empty()), ("Press Play", played), ("Export a build", heat.last_fire > 0)];
+        let steps: [(&str, bool); 4] = [
+            ("Add a scene", scenes > 0),
+            ("Add a script", !scripts.is_empty()),
+            ("Press Play", played),
+            ("Export a build", heat.last_fire > 0),
+        ];
         let mut go: Option<Station> = None;
         let mut play: bool = false;
         let mut switch: bool = false;
@@ -95,203 +137,515 @@ impl Engine {
         let mut new_scene: bool = false;
         let mut new_script: bool = false;
         let mut hide_steps: bool = false;
-        egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::INK1).inner_margin(egui::Margin::same(22))).show_inside(ui, |ui| {
-            crate::wallpaper::draw_here(ui, ui.max_rect());
-            theme::heat_lines(ui, ui.max_rect(), 0.5);
-            egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-                ui.horizontal_wrapped(|ui| {
-                    let beside: f32 = (ui.available_width() - 380.0).max(220.0).min(ui.available_width());
-                    ui.vertical(|ui| {
-                        ui.set_max_width(beside);
-                        ui.add(egui::Label::new(RichText::new(&name).size(28.0).strong().color(theme::BONE)).truncate());
-                        ui.add(egui::Label::new(RichText::new(project.to_string_lossy()).monospace().size(11.0).color(theme::BONE3)).truncate());
-                        ui.add_space(4.0);
-                        ui.horizontal_wrapped(|ui| {
-                            ui.spacing_mut().item_spacing.x = 8.0;
-                            if !kind.is_empty() { chip(ui, kind, false); }
-                            if let Some((width, height)) = size { chip(ui, &format!("{width} x {height}"), false); }
-                            if let Some(git) = &git { if git.is_git { chip(ui, &format!("{} · {}", git.branch, git.status()), git.dirty > 0); } }
-                            if script_problems > 0 { chip(ui, &format!("{script_problems} script problem{}", if script_problems == 1 { "" } else { "s" }), true); }
-                        });
-                    });
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if ui.add_enabled(engine_ready, egui::Button::new(RichText::new("Play").size(14.0).strong().color(Color32::from_rgb(27, 15, 8))).fill(theme::EMBER).min_size(vec2(110.0, 36.0)).corner_radius(8.0)).on_hover_text("Run the game (F5)").on_disabled_hover_text("The engine is still warming up").clicked() { play = true; }
-                        if ui.add(egui::Button::new(RichText::new("Export...").size(14.0)).min_size(vec2(90.0, 36.0)).corner_radius(8.0)).on_hover_text("Build the game for a platform").clicked() { go = Some(Station::Fire); }
-                        if ui.add(egui::Button::new(RichText::new(if crate::workspace::hosted() { "Games" } else { "Switch project" }).size(14.0)).min_size(vec2(120.0, 36.0)).corner_radius(8.0)).on_hover_text("Open another project or create a new one").clicked() { switch = true; }
-                    });
-                });
-                ui.add_space(16.0);
-                egui::Frame::NONE.fill(theme::INK2).stroke(Stroke::new(1.0, theme::INK3)).corner_radius(12.0).inner_margin(egui::Margin::same(14)).show(ui, |ui| {
-                    ui.set_width(ui.available_width());
-                    ui.horizontal(|ui| {
-                        let (thumb, _): (Rect, egui::Response) = ui.allocate_exact_size(vec2(176.0, 99.0), egui::Sense::hover());
-                        ui.painter().rect_filled(thumb, 8.0, theme::INK0);
-                        ui.painter().rect_stroke(thumb, 8.0, Stroke::new(1.0, theme::INK3), StrokeKind::Inside);
-                        super::kind_glyphs::paint(ui.painter(), thumb.center(), if kind == "3D" { Glyph::Mesh } else { Glyph::Scene }, theme::EMBER_DIM);
-                        ui.add_space(8.0);
+        egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::INK1).inner_margin(egui::Margin::same(22))).show_inside(
+            ui,
+            |ui| {
+                crate::wallpaper::draw_here(ui, ui.max_rect());
+                theme::heat_lines(ui, ui.max_rect(), 0.5);
+                egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+                    ui.horizontal_wrapped(|ui| {
+                        let beside: f32 = (ui.available_width() - 380.0).max(220.0).min(ui.available_width());
                         ui.vertical(|ui| {
-                            if let Some(latest) = recent_scenes.first() {
-                                let relative: String = res_path(&project, latest);
-                                let edited: u64 = std::fs::metadata(latest).and_then(|meta| meta.modified()).map(forge::secs).unwrap_or(0);
-                                ui.label(RichText::new("CONTINUE").size(11.0).color(theme::EMBER_HI));
-                                ui.label(RichText::new(relative.trim_start_matches("res://")).size(19.0).strong().color(theme::BONE));
-                                ui.label(RichText::new(format!("Edited {}", forge::ago(now, edited))).size(12.0).color(theme::BONE3));
-                                ui.add_space(8.0);
-                                if theme::primary_button(ui, "", "Open in Stage", "Open this scene on the Stage").clicked() { open_scene = Some(relative); }
-                            } else {
-                                ui.label(RichText::new("START HERE").size(11.0).color(theme::EMBER_HI));
-                                ui.label(RichText::new("Make your first scene").size(19.0).strong().color(theme::BONE));
-                                ui.add_space(8.0);
-                                if theme::primary_button(ui, "", "+ New scene", "Make a scene (Ctrl+N)").clicked() { new_scene = true; }
-                            }
-                        });
-                    });
-                });
-                ui.add_space(18.0);
-                let total: f32 = ui.available_width();
-                let stacked: bool = total < NARROW;
-                let left_w: f32 = if stacked { total } else { (total - 22.0) * 0.57 };
-                let right_w: f32 = if stacked { total } else { total - 22.0 - left_w };
-                let mut columns = |ui: &mut egui::Ui, left_w: f32, right_w: f32| {
-                    ui.allocate_ui_with_layout(vec2(left_w, 0.0), egui::Layout::top_down(egui::Align::Min), |ui| {
-                        ui.set_width(left_w);
-                        ui.horizontal(|ui| {
-                            ui.set_min_height(28.0);
-                            heading(ui, "Scenes");
-                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { if ui.add(egui::Button::new("+ New scene  Ctrl N").min_size(vec2(0.0, 26.0))).clicked() { new_scene = true; } });
-                        });
-                        ui.add_space(4.0);
-                        if recent_scenes.is_empty() { crate::forge_ui::empty(ui, "nodes", "No scenes yet", ""); }
-                        for scene in recent_scenes.iter().take(6) {
-                            let relative: String = res_path(&project, scene);
-                            let (rect, response, painter) = row_frame(ui, 46.0);
-                            response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, relative.clone()));
-                            let stem: String = scene.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
-                            painter.text(rect.left_center() + vec2(10.0, -8.0), Align2::LEFT_CENTER, &stem, FontId::proportional(13.5), theme::BONE);
-                            if main.as_deref() == Some(relative.as_str()) { painter.text(rect.left_center() + vec2(14.0 + stem.chars().count() as f32 * 7.6, -8.0), Align2::LEFT_CENTER, "main", FontId::proportional(10.5), theme::EMBER_HI); }
-                            painter.text(rect.left_center() + vec2(10.0, 11.0), Align2::LEFT_CENTER, relative.trim_start_matches("res://"), FontId::monospace(10.5), theme::BONE3);
-                            let edited: u64 = std::fs::metadata(scene).and_then(|meta| meta.modified()).map(forge::secs).unwrap_or(0);
-                            painter.text(rect.right_center() - vec2(10.0, 0.0), Align2::RIGHT_CENTER, forge::ago(now, edited), FontId::proportional(11.5), theme::BONE3);
-                            if response.clicked() { open_scene = Some(relative); }
-                        }
-                        ui.add_space(16.0);
-                        ui.horizontal(|ui| {
-                            ui.set_min_height(28.0);
-                            heading(ui, "Scripts");
-                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { if ui.add(egui::Button::new("+ New script").min_size(vec2(0.0, 26.0))).clicked() { new_script = true; } });
-                        });
-                        ui.add_space(4.0);
-                        if scripts.is_empty() { crate::forge_ui::empty(ui, "text", "No scripts yet", ""); }
-                        for (edited, script) in scripts.iter().take(5) {
-                            let relative: String = res_path(&project, script);
-                            let (rect, response, painter) = row_frame(ui, 46.0);
-                            response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, relative.clone()));
-                            let file: String = script.file_name().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
-                            painter.text(rect.left_center() + vec2(10.0, -8.0), Align2::LEFT_CENTER, &file, FontId::proportional(13.5), theme::BONE);
-                            let bad: usize = self.project_diags.iter().filter(|(path, _)| path == script).count();
-                            if bad > 0 { painter.text(rect.left_center() + vec2(14.0 + file.chars().count() as f32 * 7.6, -8.0), Align2::LEFT_CENTER, format!("{bad} problem{}", if bad == 1 { "" } else { "s" }), FontId::proportional(10.5), WARN); }
-                            painter.text(rect.left_center() + vec2(10.0, 11.0), Align2::LEFT_CENTER, relative.trim_start_matches("res://"), FontId::monospace(10.5), theme::BONE3);
-                            painter.text(rect.right_center() - vec2(10.0, 0.0), Align2::RIGHT_CENTER, forge::ago(now, forge::secs(*edited)), FontId::proportional(11.5), theme::BONE3);
-                            if response.clicked() { open_script = Some(script.clone()); }
-                        }
-                    });
-                    if !stacked { ui.add_space(22.0); } else { ui.add_space(18.0); }
-                    ui.allocate_ui_with_layout(vec2(right_w, 0.0), egui::Layout::top_down(egui::Align::Min), |ui| {
-                        ui.set_width(right_w);
-                        ui.horizontal(|ui| { ui.set_min_height(28.0); heading(ui, "Project"); });
-                        ui.add_space(4.0);
-                        { let errors: usize = self.project_diags.iter().filter(|(_, d)| !d.warn).count(); let warnings: usize = self.project_diags.len() - errors;
-                          card(ui, "Problems", &if self.project_diags.is_empty() { "none".to_string() } else { format!("{errors} error{}, {warnings} warning{}", if errors == 1 { "" } else { "s" }, if warnings == 1 { "" } else { "s" }) }, |ui| {
-                            if self.project_diags.is_empty() { ui.label(RichText::new("Your scripts look fine.").size(12.0).color(theme::BONE3)); }
-                            let mut rows: Vec<&(PathBuf, crate::ember::Diag)> = self.project_diags.iter().collect(); rows.sort_by_key(|(_, d)| d.warn);
-                            for (path, d) in rows.into_iter().take(6) {
-                                ui.horizontal(|ui| {
-                                    ui.label(RichText::new(if d.warn { "▲" } else { "●" }).size(10.0).color(if d.warn { WARN } else { crate::theme::DANGER }));
-                                    let name: String = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-                                    let text: String = format!("{name}:{}  {}", d.line + 1, d.display());
-                                    let shown: String = if text.chars().count() > 70 { format!("{}…", text.chars().take(69).collect::<String>()) } else { text };
-                                    if ui.add(egui::Label::new(RichText::new(shown).size(11.5).color(theme::BONE)).sense(egui::Sense::click())).on_hover_text(d.display()).clicked() { open_problem = Some((path.clone(), d.line)); }
-                                });
-                            }
-                            if self.project_diags.len() > 6 { ui.label(RichText::new(format!("and {} more in the Problems panel", self.project_diags.len() - 6)).size(11.0).color(theme::BONE3)); }
-                          }); }
-                        ui.add_space(10.0);
-                        card(ui, "Unbuilt changes", &format!("{} file{}", heat.hot.len(), if heat.hot.len() == 1 { "" } else { "s" }), |ui| {
-                            forge::gauge(ui, heat.level(), ui.available_width().clamp(120.0, 600.0));
-                            ui.label(RichText::new(if heat.last_fire == 0 { "Never exported".to_string() } else { format!("Last export {}", forge::ago(now, heat.last_fire)) }).size(11.5).color(theme::BONE3));
-                            if !heat.hot.is_empty() {
-                                egui::CollapsingHeader::new(RichText::new("Show the files").size(11.5).color(theme::EMBER_HI)).id_salt("home_hot").show(ui, |ui| {
-                                    for (rel, station, changed) in heat.hot.iter().take(12) {
-                                        let target: Station = if forge::is_content(*station) && !content_on { Station::Systems } else { *station };
-                                        ui.horizontal(|ui| {
-                                            ui.label(RichText::new("●").color(theme::EMBER).size(10.0));
-                                            if ui.add(egui::Label::new(RichText::new(rel).size(12.0).color(theme::BONE)).sense(egui::Sense::click())).clicked() { go = Some(target); }
-                                            ui.label(RichText::new(forge::ago(now, *changed)).size(10.5).color(theme::BONE3));
-                                        });
+                            ui.set_max_width(beside);
+                            ui.add(egui::Label::new(RichText::new(&name).size(28.0).strong().color(theme::BONE)).truncate());
+                            ui.add(
+                                egui::Label::new(RichText::new(project.to_string_lossy()).monospace().size(11.0).color(theme::BONE3))
+                                    .truncate(),
+                            );
+                            ui.add_space(4.0);
+                            ui.horizontal_wrapped(|ui| {
+                                ui.spacing_mut().item_spacing.x = 8.0;
+                                if !kind.is_empty() {
+                                    chip(ui, kind, false);
+                                }
+                                if let Some((width, height)) = size {
+                                    chip(ui, &format!("{width} x {height}"), false);
+                                }
+                                if let Some(git) = &git {
+                                    if git.is_git {
+                                        chip(ui, &format!("{} · {}", git.branch, git.status()), git.dirty > 0);
                                     }
-                                    if heat.hot.len() > 12 { ui.label(RichText::new(format!("and {} more", heat.hot.len() - 12)).size(11.0).color(theme::BONE3)); }
-                                });
-                            }
-                        });
-                        ui.add_space(10.0);
-                        card(ui, "History", git.as_ref().filter(|g| g.is_git).map_or("none", |g| g.branch.as_str()), |ui| {
-                            ui.label(RichText::new(match &git { Some(g) if g.is_git => format!("{} · {} ahead · {} changed", g.status(), g.ahead, g.dirty), Some(_) => "No history yet. Make a project with git on to keep one.".to_string(), None => "Checking...".to_string() }).size(11.5).color(theme::BONE3));
-                        });
-                        ui.add_space(10.0);
-                        card(ui, "Window", &size.map_or("default".to_string(), |(w, h)| format!("{w} x {h}")), |ui| {
-                            ui.label(RichText::new(format!("Main scene: {}", main.as_deref().unwrap_or("not set").trim_start_matches("res://"))).size(11.5).color(theme::BONE3));
-                        });
-                        ui.add_space(10.0);
-                        card(ui, "Packages", &format!("{kits} added"), |ui| {
-                            if ui.add(egui::Label::new(RichText::new("Manage in Settings").size(11.5).color(theme::EMBER_HI)).sense(egui::Sense::click())).clicked() { go = Some(Station::Systems); }
-                        });
-                        if content_on {
-                            ui.add_space(10.0);
-                            card(ui, "Content", &format!("{cast_n} characters"), |ui| {
-                                ui.horizontal_wrapped(|ui| {
-                                    for (station, label) in [(Station::Cast, format!("Cast {cast_n}")), (Station::Moments, format!("Moments {mom_n}")), (Station::Flow, format!("Events {ev_n}")), (Station::Ledger, format!("Ledger {lit} of {mom_n}"))] {
-                                        if ui.add(egui::Label::new(RichText::new(label).size(11.5).color(theme::EMBER_HI)).sense(egui::Sense::click())).clicked() { go = Some(station); }
-                                    }
-                                });
-                                if problems > 0 { ui.label(RichText::new(format!("{problems} problem(s) to fix in the Ledger")).size(11.5).color(WARN)); }
-                            });
-                        }
-                        let all_done: bool = steps.iter().all(|step| step.1);
-                        if !all_done && !hidden_steps {
-                            ui.add_space(14.0);
-                            egui::Frame::NONE.stroke(Stroke::new(1.0, theme::INK3)).corner_radius(10.0).inner_margin(egui::Margin::same(14)).show(ui, |ui| {
-                                ui.set_width(ui.available_width());
-                                ui.horizontal(|ui| {
-                                    heading(ui, "Getting started");
-                                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { if ui.add(egui::Button::new("Hide").min_size(vec2(0.0, 26.0))).clicked() { hide_steps = true; } });
-                                });
-                                let next: Option<usize> = steps.iter().position(|step| !step.1);
-                                for (index, (label, done)) in steps.iter().enumerate() {
-                                    ui.horizontal(|ui| {
-                                        let (dot, _): (Rect, egui::Response) = ui.allocate_exact_size(vec2(16.0, 16.0), egui::Sense::hover());
-                                        if *done { ui.painter().circle_filled(dot.center(), 7.0, theme::EMBER); } else { ui.painter().circle_stroke(dot.center(), 7.0, Stroke::new(2.0, if next == Some(index) { theme::EMBER_HI } else { theme::INK3 })); }
-                                        let tone: Color32 = if *done { theme::BONE3 } else if next == Some(index) { theme::BONE } else { theme::BONE2 };
-                                        ui.label(RichText::new(*label).color(tone).strikethrough_if(*done));
-                                    });
+                                }
+                                if script_problems > 0 {
+                                    chip(
+                                        ui,
+                                        &format!("{script_problems} script problem{}", if script_problems == 1 { "" } else { "s" }),
+                                        true,
+                                    );
                                 }
                             });
-                        }
+                        });
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            if ui
+                                .add_enabled(
+                                    engine_ready,
+                                    egui::Button::new(RichText::new("Play").size(14.0).strong().color(Color32::from_rgb(27, 15, 8)))
+                                        .fill(theme::EMBER)
+                                        .min_size(vec2(110.0, 36.0))
+                                        .corner_radius(8.0),
+                                )
+                                .on_hover_text("Run the game (F5)")
+                                .on_disabled_hover_text("The engine is still warming up")
+                                .clicked()
+                            {
+                                play = true;
+                            }
+                            if ui
+                                .add(egui::Button::new(RichText::new("Export...").size(14.0)).min_size(vec2(90.0, 36.0)).corner_radius(8.0))
+                                .on_hover_text("Build the game for a platform")
+                                .clicked()
+                            {
+                                go = Some(Station::Fire);
+                            }
+                            if ui
+                                .add(
+                                    egui::Button::new(
+                                        RichText::new(if crate::workspace::hosted() { "Games" } else { "Switch project" }).size(14.0),
+                                    )
+                                    .min_size(vec2(120.0, 36.0))
+                                    .corner_radius(8.0),
+                                )
+                                .on_hover_text("Open another project or create a new one")
+                                .clicked()
+                            {
+                                switch = true;
+                            }
+                        });
                     });
-                };
-                if stacked { ui.vertical(|ui| columns(ui, left_w, right_w)); } else { ui.horizontal_top(|ui| columns(ui, left_w, right_w)); }
-            });
-        });
+                    ui.add_space(16.0);
+                    egui::Frame::NONE
+                        .fill(theme::INK2)
+                        .stroke(Stroke::new(1.0, theme::INK3))
+                        .corner_radius(12.0)
+                        .inner_margin(egui::Margin::same(14))
+                        .show(ui, |ui| {
+                            ui.set_width(ui.available_width());
+                            ui.horizontal(|ui| {
+                                let (thumb, _): (Rect, egui::Response) = ui.allocate_exact_size(vec2(176.0, 99.0), egui::Sense::hover());
+                                ui.painter().rect_filled(thumb, 8.0, theme::INK0);
+                                ui.painter().rect_stroke(thumb, 8.0, Stroke::new(1.0, theme::INK3), StrokeKind::Inside);
+                                super::kind_glyphs::paint(
+                                    ui.painter(),
+                                    thumb.center(),
+                                    if kind == "3D" { Glyph::Mesh } else { Glyph::Scene },
+                                    theme::EMBER_DIM,
+                                );
+                                ui.add_space(8.0);
+                                ui.vertical(|ui| {
+                                    if let Some(latest) = recent_scenes.first() {
+                                        let relative: String = res_path(&project, latest);
+                                        let edited: u64 =
+                                            std::fs::metadata(latest).and_then(|meta| meta.modified()).map(forge::secs).unwrap_or(0);
+                                        ui.label(RichText::new("CONTINUE").size(11.0).color(theme::EMBER_HI));
+                                        ui.label(
+                                            RichText::new(relative.trim_start_matches("res://")).size(19.0).strong().color(theme::BONE),
+                                        );
+                                        ui.label(
+                                            RichText::new(format!("Edited {}", forge::ago(now, edited))).size(12.0).color(theme::BONE3),
+                                        );
+                                        ui.add_space(8.0);
+                                        if theme::primary_button(ui, "", "Open in Stage", "Open this scene on the Stage").clicked() {
+                                            open_scene = Some(relative);
+                                        }
+                                    } else {
+                                        ui.label(RichText::new("START HERE").size(11.0).color(theme::EMBER_HI));
+                                        ui.label(RichText::new("Make your first scene").size(19.0).strong().color(theme::BONE));
+                                        ui.add_space(8.0);
+                                        if theme::primary_button(ui, "", "+ New scene", "Make a scene (Ctrl+N)").clicked() {
+                                            new_scene = true;
+                                        }
+                                    }
+                                });
+                            });
+                        });
+                    ui.add_space(18.0);
+                    let total: f32 = ui.available_width();
+                    let stacked: bool = total < NARROW;
+                    let left_w: f32 = if stacked { total } else { (total - 22.0) * 0.57 };
+                    let right_w: f32 = if stacked { total } else { total - 22.0 - left_w };
+                    let mut columns = |ui: &mut egui::Ui, left_w: f32, right_w: f32| {
+                        ui.allocate_ui_with_layout(vec2(left_w, 0.0), egui::Layout::top_down(egui::Align::Min), |ui| {
+                            ui.set_width(left_w);
+                            ui.horizontal(|ui| {
+                                ui.set_min_height(28.0);
+                                heading(ui, "Scenes");
+                                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                    if ui.add(egui::Button::new("+ New scene  Ctrl N").min_size(vec2(0.0, 26.0))).clicked() {
+                                        new_scene = true;
+                                    }
+                                });
+                            });
+                            ui.add_space(4.0);
+                            if recent_scenes.is_empty() {
+                                crate::forge_ui::empty(ui, "nodes", "No scenes yet", "");
+                            }
+                            for scene in recent_scenes.iter().take(6) {
+                                let relative: String = res_path(&project, scene);
+                                let (rect, response, painter) = row_frame(ui, 46.0);
+                                response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, relative.clone()));
+                                let stem: String = scene.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+                                painter.text(
+                                    rect.left_center() + vec2(10.0, -8.0),
+                                    Align2::LEFT_CENTER,
+                                    &stem,
+                                    FontId::proportional(13.5),
+                                    theme::BONE,
+                                );
+                                if main.as_deref() == Some(relative.as_str()) {
+                                    painter.text(
+                                        rect.left_center() + vec2(14.0 + stem.chars().count() as f32 * 7.6, -8.0),
+                                        Align2::LEFT_CENTER,
+                                        "main",
+                                        FontId::proportional(10.5),
+                                        theme::EMBER_HI,
+                                    );
+                                }
+                                painter.text(
+                                    rect.left_center() + vec2(10.0, 11.0),
+                                    Align2::LEFT_CENTER,
+                                    relative.trim_start_matches("res://"),
+                                    FontId::monospace(10.5),
+                                    theme::BONE3,
+                                );
+                                let edited: u64 = std::fs::metadata(scene).and_then(|meta| meta.modified()).map(forge::secs).unwrap_or(0);
+                                painter.text(
+                                    rect.right_center() - vec2(10.0, 0.0),
+                                    Align2::RIGHT_CENTER,
+                                    forge::ago(now, edited),
+                                    FontId::proportional(11.5),
+                                    theme::BONE3,
+                                );
+                                if response.clicked() {
+                                    open_scene = Some(relative);
+                                }
+                            }
+                            ui.add_space(16.0);
+                            ui.horizontal(|ui| {
+                                ui.set_min_height(28.0);
+                                heading(ui, "Scripts");
+                                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                    if ui.add(egui::Button::new("+ New script").min_size(vec2(0.0, 26.0))).clicked() {
+                                        new_script = true;
+                                    }
+                                });
+                            });
+                            ui.add_space(4.0);
+                            if scripts.is_empty() {
+                                crate::forge_ui::empty(ui, "text", "No scripts yet", "");
+                            }
+                            for (edited, script) in scripts.iter().take(5) {
+                                let relative: String = res_path(&project, script);
+                                let (rect, response, painter) = row_frame(ui, 46.0);
+                                response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, relative.clone()));
+                                let file: String = script.file_name().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+                                painter.text(
+                                    rect.left_center() + vec2(10.0, -8.0),
+                                    Align2::LEFT_CENTER,
+                                    &file,
+                                    FontId::proportional(13.5),
+                                    theme::BONE,
+                                );
+                                let bad: usize = self.project_diags.iter().filter(|(path, _)| path == script).count();
+                                if bad > 0 {
+                                    painter.text(
+                                        rect.left_center() + vec2(14.0 + file.chars().count() as f32 * 7.6, -8.0),
+                                        Align2::LEFT_CENTER,
+                                        format!("{bad} problem{}", if bad == 1 { "" } else { "s" }),
+                                        FontId::proportional(10.5),
+                                        WARN,
+                                    );
+                                }
+                                painter.text(
+                                    rect.left_center() + vec2(10.0, 11.0),
+                                    Align2::LEFT_CENTER,
+                                    relative.trim_start_matches("res://"),
+                                    FontId::monospace(10.5),
+                                    theme::BONE3,
+                                );
+                                painter.text(
+                                    rect.right_center() - vec2(10.0, 0.0),
+                                    Align2::RIGHT_CENTER,
+                                    forge::ago(now, forge::secs(*edited)),
+                                    FontId::proportional(11.5),
+                                    theme::BONE3,
+                                );
+                                if response.clicked() {
+                                    open_script = Some(script.clone());
+                                }
+                            }
+                        });
+                        if !stacked {
+                            ui.add_space(22.0);
+                        } else {
+                            ui.add_space(18.0);
+                        }
+                        ui.allocate_ui_with_layout(vec2(right_w, 0.0), egui::Layout::top_down(egui::Align::Min), |ui| {
+                            ui.set_width(right_w);
+                            ui.horizontal(|ui| {
+                                ui.set_min_height(28.0);
+                                heading(ui, "Project");
+                            });
+                            ui.add_space(4.0);
+                            {
+                                let errors: usize = self.project_diags.iter().filter(|(_, d)| !d.warn).count();
+                                let warnings: usize = self.project_diags.len() - errors;
+                                card(
+                                    ui,
+                                    "Problems",
+                                    &if self.project_diags.is_empty() {
+                                        "none".to_string()
+                                    } else {
+                                        format!(
+                                            "{errors} error{}, {warnings} warning{}",
+                                            if errors == 1 { "" } else { "s" },
+                                            if warnings == 1 { "" } else { "s" }
+                                        )
+                                    },
+                                    |ui| {
+                                        if self.project_diags.is_empty() {
+                                            ui.label(RichText::new("Your scripts look fine.").size(12.0).color(theme::BONE3));
+                                        }
+                                        let mut rows: Vec<&(PathBuf, crate::ember::Diag)> = self.project_diags.iter().collect();
+                                        rows.sort_by_key(|(_, d)| d.warn);
+                                        for (path, d) in rows.into_iter().take(6) {
+                                            ui.horizontal(|ui| {
+                                                ui.label(RichText::new(if d.warn { "▲" } else { "●" }).size(10.0).color(if d.warn {
+                                                    WARN
+                                                } else {
+                                                    crate::theme::DANGER
+                                                }));
+                                                let name: String =
+                                                    path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                                                let text: String = format!("{name}:{}  {}", d.line + 1, d.display());
+                                                let shown: String = if text.chars().count() > 70 {
+                                                    format!("{}…", text.chars().take(69).collect::<String>())
+                                                } else {
+                                                    text
+                                                };
+                                                if ui
+                                                    .add(
+                                                        egui::Label::new(RichText::new(shown).size(11.5).color(theme::BONE))
+                                                            .sense(egui::Sense::click()),
+                                                    )
+                                                    .on_hover_text(d.display())
+                                                    .clicked()
+                                                {
+                                                    open_problem = Some((path.clone(), d.line));
+                                                }
+                                            });
+                                        }
+                                        if self.project_diags.len() > 6 {
+                                            ui.label(
+                                                RichText::new(format!("and {} more in the Problems panel", self.project_diags.len() - 6))
+                                                    .size(11.0)
+                                                    .color(theme::BONE3),
+                                            );
+                                        }
+                                    },
+                                );
+                            }
+                            ui.add_space(10.0);
+                            card(
+                                ui,
+                                "Unbuilt changes",
+                                &format!("{} file{}", heat.hot.len(), if heat.hot.len() == 1 { "" } else { "s" }),
+                                |ui| {
+                                    forge::gauge(ui, heat.level(), ui.available_width().clamp(120.0, 600.0));
+                                    ui.label(
+                                        RichText::new(if heat.last_fire == 0 {
+                                            "Never exported".to_string()
+                                        } else {
+                                            format!("Last export {}", forge::ago(now, heat.last_fire))
+                                        })
+                                        .size(11.5)
+                                        .color(theme::BONE3),
+                                    );
+                                    if !heat.hot.is_empty() {
+                                        egui::CollapsingHeader::new(RichText::new("Show the files").size(11.5).color(theme::EMBER_HI))
+                                            .id_salt("home_hot")
+                                            .show(ui, |ui| {
+                                                for (rel, station, changed) in heat.hot.iter().take(12) {
+                                                    let target: Station = if forge::is_content(*station) && !content_on {
+                                                        Station::Systems
+                                                    } else {
+                                                        *station
+                                                    };
+                                                    ui.horizontal(|ui| {
+                                                        ui.label(RichText::new("●").color(theme::EMBER).size(10.0));
+                                                        if ui
+                                                            .add(
+                                                                egui::Label::new(RichText::new(rel).size(12.0).color(theme::BONE))
+                                                                    .sense(egui::Sense::click()),
+                                                            )
+                                                            .clicked()
+                                                        {
+                                                            go = Some(target);
+                                                        }
+                                                        ui.label(RichText::new(forge::ago(now, *changed)).size(10.5).color(theme::BONE3));
+                                                    });
+                                                }
+                                                if heat.hot.len() > 12 {
+                                                    ui.label(
+                                                        RichText::new(format!("and {} more", heat.hot.len() - 12))
+                                                            .size(11.0)
+                                                            .color(theme::BONE3),
+                                                    );
+                                                }
+                                            });
+                                    }
+                                },
+                            );
+                            ui.add_space(10.0);
+                            card(ui, "History", git.as_ref().filter(|g| g.is_git).map_or("none", |g| g.branch.as_str()), |ui| {
+                                ui.label(
+                                    RichText::new(match &git {
+                                        Some(g) if g.is_git => format!("{} · {} ahead · {} changed", g.status(), g.ahead, g.dirty),
+                                        Some(_) => "No history yet. Make a project with git on to keep one.".to_string(),
+                                        None => "Checking...".to_string(),
+                                    })
+                                    .size(11.5)
+                                    .color(theme::BONE3),
+                                );
+                            });
+                            ui.add_space(10.0);
+                            card(ui, "Window", &size.map_or("default".to_string(), |(w, h)| format!("{w} x {h}")), |ui| {
+                                ui.label(
+                                    RichText::new(format!(
+                                        "Main scene: {}",
+                                        main.as_deref().unwrap_or("not set").trim_start_matches("res://")
+                                    ))
+                                    .size(11.5)
+                                    .color(theme::BONE3),
+                                );
+                            });
+                            ui.add_space(10.0);
+                            card(ui, "Packages", &format!("{kits} added"), |ui| {
+                                if ui
+                                    .add(
+                                        egui::Label::new(RichText::new("Manage in Settings").size(11.5).color(theme::EMBER_HI))
+                                            .sense(egui::Sense::click()),
+                                    )
+                                    .clicked()
+                                {
+                                    go = Some(Station::Systems);
+                                }
+                            });
+                            if content_on {
+                                ui.add_space(10.0);
+                                card(ui, "Content", &format!("{cast_n} characters"), |ui| {
+                                    ui.horizontal_wrapped(|ui| {
+                                        for (station, label) in [
+                                            (Station::Cast, format!("Cast {cast_n}")),
+                                            (Station::Moments, format!("Moments {mom_n}")),
+                                            (Station::Flow, format!("Events {ev_n}")),
+                                            (Station::Ledger, format!("Ledger {lit} of {mom_n}")),
+                                        ] {
+                                            if ui
+                                                .add(
+                                                    egui::Label::new(RichText::new(label).size(11.5).color(theme::EMBER_HI))
+                                                        .sense(egui::Sense::click()),
+                                                )
+                                                .clicked()
+                                            {
+                                                go = Some(station);
+                                            }
+                                        }
+                                    });
+                                    if problems > 0 {
+                                        ui.label(
+                                            RichText::new(format!("{problems} problem(s) to fix in the Ledger")).size(11.5).color(WARN),
+                                        );
+                                    }
+                                });
+                            }
+                            let all_done: bool = steps.iter().all(|step| step.1);
+                            if !all_done && !hidden_steps {
+                                ui.add_space(14.0);
+                                egui::Frame::NONE
+                                    .stroke(Stroke::new(1.0, theme::INK3))
+                                    .corner_radius(10.0)
+                                    .inner_margin(egui::Margin::same(14))
+                                    .show(ui, |ui| {
+                                        ui.set_width(ui.available_width());
+                                        ui.horizontal(|ui| {
+                                            heading(ui, "Getting started");
+                                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                                if ui.add(egui::Button::new("Hide").min_size(vec2(0.0, 26.0))).clicked() {
+                                                    hide_steps = true;
+                                                }
+                                            });
+                                        });
+                                        let next: Option<usize> = steps.iter().position(|step| !step.1);
+                                        for (index, (label, done)) in steps.iter().enumerate() {
+                                            ui.horizontal(|ui| {
+                                                let (dot, _): (Rect, egui::Response) =
+                                                    ui.allocate_exact_size(vec2(16.0, 16.0), egui::Sense::hover());
+                                                if *done {
+                                                    ui.painter().circle_filled(dot.center(), 7.0, theme::EMBER);
+                                                } else {
+                                                    ui.painter().circle_stroke(
+                                                        dot.center(),
+                                                        7.0,
+                                                        Stroke::new(2.0, if next == Some(index) { theme::EMBER_HI } else { theme::INK3 }),
+                                                    );
+                                                }
+                                                let tone: Color32 = if *done {
+                                                    theme::BONE3
+                                                } else if next == Some(index) {
+                                                    theme::BONE
+                                                } else {
+                                                    theme::BONE2
+                                                };
+                                                ui.label(RichText::new(*label).color(tone).strikethrough_if(*done));
+                                            });
+                                        }
+                                    });
+                            }
+                        });
+                    };
+                    if stacked {
+                        ui.vertical(|ui| columns(ui, left_w, right_w));
+                    } else {
+                        ui.horizontal_top(|ui| columns(ui, left_w, right_w));
+                    }
+                });
+            },
+        );
         if hide_steps {
             let _ = std::fs::create_dir_all(project.join("kiln"));
             let _ = std::fs::write(started_marker(&project, "hide_start"), "");
         }
-        if let Some(scene) = open_scene { self.xf.station = Station::Stage; self.open_scene(scene); }
-        if let Some(script) = open_script { self.xf.station = Station::Code; self.run(Act::OpenFile(script)); }
-        if let Some((file, line)) = open_problem { self.xf.station = Station::Code; self.run(Act::OpenFile(file.clone())); let res: String = res_path(&project, &file); self.locate_and_open(&res, line as i64 + 1); }
-        if new_scene { self.dlg = Some(Dlg::NewScene { dir: project.clone(), name: "new_scene".into(), root: if kind == "3D" { 1 } else { 0 } }); }
-        if new_script { self.dlg = Some(Dlg::NewScript { dir: project.clone(), name: "new_script".into(), attach: None, kind: 0, template: 0 }); }
-        if switch { self.xf.x.start_open = true; }
-        if play { self.xf.station = Station::Anvil; if !self.playing { self.play(None); } } else if let Some(station) = go { self.xf.station = station; }
+        if let Some(scene) = open_scene {
+            self.xf.station = Station::Stage;
+            self.open_scene(scene);
+        }
+        if let Some(script) = open_script {
+            self.xf.station = Station::Code;
+            self.run(Act::OpenFile(script));
+        }
+        if let Some((file, line)) = open_problem {
+            self.xf.station = Station::Code;
+            self.run(Act::OpenFile(file.clone()));
+            let res: String = res_path(&project, &file);
+            self.locate_and_open(&res, line as i64 + 1);
+        }
+        if new_scene {
+            self.dlg = Some(Dlg::NewScene { dir: project.clone(), name: "new_scene".into(), root: if kind == "3D" { 1 } else { 0 } });
+        }
+        if new_script {
+            self.dlg = Some(Dlg::NewScript { dir: project.clone(), name: "new_script".into(), attach: None, kind: 0, template: 0 });
+        }
+        if switch {
+            self.xf.x.start_open = true;
+        }
+        if play {
+            self.xf.station = Station::Anvil;
+            if !self.playing {
+                self.play(None);
+            }
+        } else if let Some(station) = go {
+            self.xf.station = station;
+        }
     }
 }
 

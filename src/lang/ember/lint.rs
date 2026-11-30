@@ -1,6 +1,6 @@
 use super::{
     ast::*,
-    ide::{symbols, ClassInfo, Db, SymKind, Syms, BUILTIN_FUNCS, GLOBAL_CONSTS},
+    ide::{BUILTIN_FUNCS, ClassInfo, Db, GLOBAL_CONSTS, SymKind, Syms, symbols},
     names, parse_lenient,
     warnings::{self, Code, Level, Levels},
 };
@@ -75,14 +75,19 @@ struct MemberRef {
 }
 
 const LAMBDA_NAME: &str = "<anonymous lambda>";
-const EXTRA_BUILTIN_FUNCTIONS: [&str; 8] = ["char", "dict_to_inst", "get_stack", "inst_to_dict", "is_instance_of", "print_debug", "print_stack", "type_exists"];
+const EXTRA_BUILTIN_FUNCTIONS: [&str; 8] =
+    ["char", "dict_to_inst", "get_stack", "inst_to_dict", "is_instance_of", "print_debug", "print_stack", "type_exists"];
 const BUILTIN_TYPE_NAMES: [&str; 3] = ["int", "float", "bool"];
 
 fn class_members(items: &[Item]) -> Vec<MemberRef> {
     let mut members: Vec<MemberRef> = Vec::new();
     for item in items {
         match item {
-            Item::Var(variable) => members.push(MemberRef { name: variable.name.clone(), kind_name: if variable.kind == VarKind::Const { "constant" } else { "variable" }, line: variable.line }),
+            Item::Var(variable) => members.push(MemberRef {
+                name: variable.name.clone(),
+                kind_name: if variable.kind == VarKind::Const { "constant" } else { "variable" },
+                line: variable.line,
+            }),
             Item::Func(function) => members.push(MemberRef { name: function.name.clone(), kind_name: "function", line: function.line }),
             Item::Signal(signal) => members.push(MemberRef { name: signal.name.clone(), kind_name: "signal", line: signal.line }),
             Item::Enum(declaration) => {
@@ -173,7 +178,9 @@ impl Checker<'_> {
     }
 
     fn global_identifier_kind(&self, name: &str) -> Option<&'static str> {
-        let is_function: bool = (BUILTIN_FUNCS.iter().any(|function| function.0 == name) && !BUILTIN_TYPE_NAMES.contains(&name)) || names::is_utility_function(name) || EXTRA_BUILTIN_FUNCTIONS.contains(&name);
+        let is_function: bool = (BUILTIN_FUNCS.iter().any(|function| function.0 == name) && !BUILTIN_TYPE_NAMES.contains(&name))
+            || names::is_utility_function(name)
+            || EXTRA_BUILTIN_FUNCTIONS.contains(&name);
         if is_function {
             Some("built-in function")
         } else if self.db.parents.contains_key(name) {
@@ -200,7 +207,13 @@ impl Checker<'_> {
             self.db.want(&class);
             let Some(info) = self.db.info.get(&class) else { continue };
             if let Some(kind_name) = native_member_kind(info, name) {
-                self.out.push(Diag::coded(Code::ShadowedVariableBaseClass, line, col, end, warnings::shadowed_in_native_base(context, name, kind_name, &class)));
+                self.out.push(Diag::coded(
+                    Code::ShadowedVariableBaseClass,
+                    line,
+                    col,
+                    end,
+                    warnings::shadowed_in_native_base(context, name, kind_name, &class),
+                ));
                 return;
             }
         }
@@ -218,7 +231,14 @@ impl Checker<'_> {
             Expr::Ident(name, position) => {
                 self.use_local(name);
                 if !self.known(name) {
-                    self.out.push(Diag { line: position.line, col: position.col, end: position.col + name.chars().count() as u32, msg: format!("Unknown identifier '{name}'"), warn: true, code: None });
+                    self.out.push(Diag {
+                        line: position.line,
+                        col: position.col,
+                        end: position.col + name.chars().count() as u32,
+                        msg: format!("Unknown identifier '{name}'"),
+                        warn: true,
+                        code: None,
+                    });
                 }
             }
             Expr::Member(base, _, _) => self.expr(base),
@@ -226,11 +246,26 @@ impl Checker<'_> {
                 if let Expr::Ident(name, position) = &**callee {
                     if let Some(function) = self.funcs.get(name.as_str()) {
                         let variadic: bool = function.params.last().is_some_and(|parameter| parameter.name.starts_with("..."));
-                        let required: usize = function.params.iter().filter(|parameter| parameter.default.is_none() && !parameter.name.starts_with("...")).count();
+                        let required: usize = function
+                            .params
+                            .iter()
+                            .filter(|parameter| parameter.default.is_none() && !parameter.name.starts_with("..."))
+                            .count();
                         if arguments.len() < required || (!variadic && arguments.len() > function.params.len()) {
-                            let expected: String = if required == function.params.len() { required.to_string() } else { format!("{required} to {}", function.params.len()) };
+                            let expected: String = if required == function.params.len() {
+                                required.to_string()
+                            } else {
+                                format!("{required} to {}", function.params.len())
+                            };
                             let plural: &str = if function.params.len() == 1 { "" } else { "s" };
-                            self.out.push(Diag { line: position.line, col: position.col, end: position.col + name.len() as u32, msg: format!("'{}' takes {} argument{} but {} given", name, expected, plural, arguments.len()), warn: false, code: None });
+                            self.out.push(Diag {
+                                line: position.line,
+                                col: position.col,
+                                end: position.col + name.len() as u32,
+                                msg: format!("'{}' takes {} argument{} but {} given", name, expected, plural, arguments.len()),
+                                warn: false,
+                                code: None,
+                            });
                         }
                     }
                 }
@@ -309,10 +344,22 @@ impl Checker<'_> {
             }
             let end: u32 = local.col + local.name.chars().count() as u32;
             let diagnostic: Option<Diag> = match local.kind {
-                LocalKind::Variable => Some(Diag::coded(Code::UnusedVariable, local.line, local.col, end, warnings::unused_variable(&local.name))),
-                LocalKind::Constant => Some(Diag::coded(Code::UnusedLocalConstant, local.line, local.col, end, warnings::unused_local_constant(&local.name))),
-                LocalKind::Parameter => Some(Diag::coded(Code::UnusedParameter, local.line, local.col, end, warnings::unused_parameter(&self.function_name, &local.name))),
-                LocalKind::PatternBind => Some(Diag::coded(Code::UnusedVariable, local.line, local.col, end, warnings::unused_variable(&local.name))),
+                LocalKind::Variable => {
+                    Some(Diag::coded(Code::UnusedVariable, local.line, local.col, end, warnings::unused_variable(&local.name)))
+                }
+                LocalKind::Constant => {
+                    Some(Diag::coded(Code::UnusedLocalConstant, local.line, local.col, end, warnings::unused_local_constant(&local.name)))
+                }
+                LocalKind::Parameter => Some(Diag::coded(
+                    Code::UnusedParameter,
+                    local.line,
+                    local.col,
+                    end,
+                    warnings::unused_parameter(&self.function_name, &local.name),
+                )),
+                LocalKind::PatternBind => {
+                    Some(Diag::coded(Code::UnusedVariable, local.line, local.col, end, warnings::unused_variable(&local.name)))
+                }
                 LocalKind::LoopVariable => None,
             };
             if let Some(diagnostic) = diagnostic {
@@ -336,13 +383,24 @@ impl Checker<'_> {
                     if let Some(initializer) = &declaration.init {
                         self.expr(initializer);
                     }
-                    let (kind, context): (LocalKind, &str) = if declaration.kind == VarKind::Const { (LocalKind::Constant, "constant") } else { (LocalKind::Variable, "variable") };
+                    let (kind, context): (LocalKind, &str) = if declaration.kind == VarKind::Const {
+                        (LocalKind::Constant, "constant")
+                    } else {
+                        (LocalKind::Variable, "variable")
+                    };
                     self.push_local(&declaration.name, declaration.line, declaration.col, kind, Some(context));
                 }
                 SK::Assign(target, _, value) => {
                     if let Expr::Ident(name, position) = target {
                         if self.consts.contains(name.as_str()) && !self.locals.iter().any(|local| &local.name == name) {
-                            self.out.push(Diag { line: position.line, col: position.col, end: position.col + name.len() as u32, msg: format!("Cannot assign to the constant '{name}'"), warn: false, code: None });
+                            self.out.push(Diag {
+                                line: position.line,
+                                col: position.col,
+                                end: position.col + name.len() as u32,
+                                msg: format!("Cannot assign to the constant '{name}'"),
+                                warn: false,
+                                code: None,
+                            });
                         }
                     }
                     self.expr(target);
@@ -415,14 +473,21 @@ impl Checker<'_> {
                             continue;
                         }
                         self.locals.clear();
-                        self.locals.push(Local { name: accessor.param.clone().unwrap_or_else(|| "value".into()), line: variable.line, col: 0, used: true, kind: LocalKind::Parameter });
+                        self.locals.push(Local {
+                            name: accessor.param.clone().unwrap_or_else(|| "value".into()),
+                            line: variable.line,
+                            col: 0,
+                            used: true,
+                            kind: LocalKind::Parameter,
+                        });
                         self.stmts(&accessor.body);
                     }
                 }
                 Item::Func(function) => self.visit_function(function),
                 Item::Inner(inner) => {
                     let outer_members: Vec<MemberRef> = std::mem::replace(&mut self.members, class_members(&inner.items));
-                    let outer_base: String = std::mem::replace(&mut self.native_base, inner.extends.clone().unwrap_or_else(|| "RefCounted".to_string()));
+                    let outer_base: String =
+                        std::mem::replace(&mut self.native_base, inner.extends.clone().unwrap_or_else(|| "RefCounted".to_string()));
                     self.visit(&inner.items);
                     self.members = outer_members;
                     self.native_base = outer_base;
@@ -455,12 +520,26 @@ impl Checker<'_> {
         self.pop_scope(0);
         if let Some(return_type) = &function.ret {
             if return_type != "void" && !returns(&function.body) {
-                self.out.push(Diag { line: function.line, col: function.col, end: function.col + function.name.len() as u32, msg: format!("'{}' should return a {} on every path", function.name, return_type), warn: true, code: None });
+                self.out.push(Diag {
+                    line: function.line,
+                    col: function.col,
+                    end: function.col + function.name.len() as u32,
+                    msg: format!("'{}' should return a {} on every path", function.name, return_type),
+                    warn: true,
+                    code: None,
+                });
             }
         }
         let has_uppercase: bool = function.name.chars().any(|character| character.is_uppercase());
         if self.style_hints && self.style == Style::Gd && has_uppercase && !function.name.starts_with('_') {
-            self.out.push(Diag { line: function.line, col: function.col, end: function.col + function.name.len() as u32, msg: format!("Function names should be snake_case: '{}'", names::to_snake(&function.name)), warn: true, code: None });
+            self.out.push(Diag {
+                line: function.line,
+                col: function.col,
+                end: function.col + function.name.len() as u32,
+                msg: format!("Function names should be snake_case: '{}'", names::to_snake(&function.name)),
+                warn: true,
+                code: None,
+            });
         }
     }
 }
@@ -480,7 +559,14 @@ fn report_duplicates(items: &[Item], out: &mut Vec<Diag>) {
         };
         if let Some((name, line, col)) = declared {
             if !seen.insert(name.to_string()) {
-                out.push(Diag { line, col, end: col + name.len() as u32, msg: format!("'{name}' is already declared in this script"), warn: false, code: None });
+                out.push(Diag {
+                    line,
+                    col,
+                    end: col + name.len() as u32,
+                    msg: format!("'{name}' is already declared in this script"),
+                    warn: false,
+                    code: None,
+                });
             }
         }
     }
@@ -496,8 +582,13 @@ fn collect(source: &str, style: Style, db: &Db, extra: &[String], style_hints: b
     let syms: Syms = symbols(&script);
     let known_extra: HashSet<&str> = extra.iter().map(|name| name.as_str()).collect();
     report_duplicates(&script.items, &mut out);
-    let consts: HashSet<&str> = syms.members.iter().filter(|member| member.kind == SymKind::Const).map(|member| member.name.as_str()).collect();
-    let funcs: HashMap<&str, &Func> = script.items.iter().filter_map(|item| if let Item::Func(function) = item { Some((function.name.as_str(), function)) } else { None }).collect();
+    let consts: HashSet<&str> =
+        syms.members.iter().filter(|member| member.kind == SymKind::Const).map(|member| member.name.as_str()).collect();
+    let funcs: HashMap<&str, &Func> = script
+        .items
+        .iter()
+        .filter_map(|item| if let Item::Func(function) = item { Some((function.name.as_str(), function)) } else { None })
+        .collect();
     let mut checker: Checker = Checker {
         out,
         syms: &syms,
@@ -525,7 +616,10 @@ fn returns(body: &[Stmt]) -> bool {
     match body.iter().rev().find(|statement| !matches!(statement.kind, SK::Comment(_) | SK::Blank)).map(|statement| &statement.kind) {
         Some(SK::Return(_)) => true,
         Some(SK::If(arms, Some(otherwise))) => arms.iter().all(|(_, arm)| returns(arm)) && returns(otherwise),
-        Some(SK::Match(_, arms)) => arms.iter().any(|(patterns, _)| patterns.iter().any(|pattern| matches!(pattern, Expr::Wildcard | Expr::Bind(..)))) && arms.iter().all(|(_, arm)| returns(arm)),
+        Some(SK::Match(_, arms)) => {
+            arms.iter().any(|(patterns, _)| patterns.iter().any(|pattern| matches!(pattern, Expr::Wildcard | Expr::Bind(..))))
+                && arms.iter().all(|(_, arm)| returns(arm))
+        }
         Some(SK::While(Expr::Bool(true), _)) => true,
         _ => false,
     }

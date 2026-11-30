@@ -12,14 +12,26 @@ pub(super) const OTHER_FORMATS: [(&str, &str, &str); 6] = [
 type Job = std::sync::mpsc::Receiver<Result<String, String>>;
 
 #[derive(Default)]
-pub struct FormatState { want: Option<&'static str>, job: Option<Job> }
+pub struct FormatState {
+    want: Option<&'static str>,
+    job: Option<Job>,
+}
 
 pub(super) fn write_format(scene: &BuildScene, shared: &Shared, kind: &str, folder: &std::path::Path) -> Result<String, String> {
     let stem = glb::slug(&scene.name);
     let put = |name: String, bytes: &[u8]| std::fs::write(folder.join(&name), bytes).map(|()| name).map_err(|e| e.to_string());
-    if formats::triangles_of(scene).is_empty() { return Err("There is nothing visible with faces to export".into()); }
+    if formats::triangles_of(scene).is_empty() {
+        return Err("There is nothing visible with faces to export".into());
+    }
     match kind {
-        "obj" => { let out = formats::obj_out(scene, shared, &format!("{stem}.mtl")); put(format!("{stem}.mtl"), out.mtl.as_bytes())?; for (file, bytes) in &out.pictures { put(file.clone(), bytes)?; } put(format!("{stem}.obj"), out.obj.as_bytes()) }
+        "obj" => {
+            let out = formats::obj_out(scene, shared, &format!("{stem}.mtl"));
+            put(format!("{stem}.mtl"), out.mtl.as_bytes())?;
+            for (file, bytes) in &out.pictures {
+                put(file.clone(), bytes)?;
+            }
+            put(format!("{stem}.obj"), out.obj.as_bytes())
+        }
         "stl" => put(format!("{stem}.stl"), &formats::stl_out(scene, 1.0)),
         "ply" => put(format!("{stem}.ply"), &formats::ply_out(scene)),
         _ => Err(format!("Unknown format {kind}")),
@@ -28,7 +40,10 @@ pub(super) fn write_format(scene: &BuildScene, shared: &Shared, kind: &str, fold
 
 impl BuildTab {
     pub(super) fn ask_format_export(&mut self, kind: &'static str) {
-        if self.formats.job.is_some() { self.toast("Still writing the last export"); return; }
+        if self.formats.job.is_some() {
+            self.toast("Still writing the last export");
+            return;
+        }
         self.formats.want = Some(kind);
         crate::tabs::fd::export_folder("model_format", || crate::tabs::fd::Dialog::new().set_title("Choose a folder to export into"));
     }
@@ -37,13 +52,20 @@ impl BuildTab {
         if let Some(folder) = crate::tabs::fd::take("model_format") {
             if let Some(kind) = self.formats.want.take() {
                 if matches!(kind, "obj" | "stl" | "ply") {
-                    match write_format(scene, shared, kind, &folder) { Ok(name) => self.toast(format!("Wrote {name} to {}", folder.display())), Err(e) => self.toast(format!("Export failed: {e}")) }
+                    match write_format(scene, shared, kind, &folder) {
+                        Ok(name) => self.toast(format!("Wrote {name} to {}", folder.display())),
+                        Err(e) => self.toast(format!("Export failed: {e}")),
+                    }
                 } else {
                     match glb::export_glb_plain(scene, shared) {
                         Ok(bytes) => {
-                            let to = folder.join(format!("{}.{kind}", glb::slug(&scene.name))); let (tx, rx) = std::sync::mpsc::channel();
-                            std::thread::spawn(move || { let _ = tx.send(formats::convert_out(&bytes, &to).map(|()| to.display().to_string())); });
-                            self.formats.job = Some(rx); self.toast("Converting…");
+                            let to = folder.join(format!("{}.{kind}", glb::slug(&scene.name)));
+                            let (tx, rx) = std::sync::mpsc::channel();
+                            std::thread::spawn(move || {
+                                let _ = tx.send(formats::convert_out(&bytes, &to).map(|()| to.display().to_string()));
+                            });
+                            self.formats.job = Some(rx);
+                            self.toast("Converting…");
                         }
                         Err(e) => self.toast(format!("Export failed: {e}")),
                     }
@@ -52,9 +74,18 @@ impl BuildTab {
         }
         if let Some(job) = &self.formats.job {
             match job.try_recv() {
-                Ok(done) => { self.formats.job = None; match done { Ok(path) => self.toast(format!("Wrote {path}")), Err(e) => self.toast(format!("Export failed: {e}")) } }
+                Ok(done) => {
+                    self.formats.job = None;
+                    match done {
+                        Ok(path) => self.toast(format!("Wrote {path}")),
+                        Err(e) => self.toast(format!("Export failed: {e}")),
+                    }
+                }
                 Err(std::sync::mpsc::TryRecvError::Empty) => ctx.request_repaint_after(std::time::Duration::from_millis(200)),
-                Err(std::sync::mpsc::TryRecvError::Disconnected) => { self.formats.job = None; self.toast("The export stopped unexpectedly"); }
+                Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                    self.formats.job = None;
+                    self.toast("The export stopped unexpectedly");
+                }
             }
         }
     }

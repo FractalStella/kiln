@@ -1,7 +1,14 @@
 use crate::workspace;
-use std::{collections::BTreeMap, path::{Path, PathBuf}};
+use std::{
+    collections::BTreeMap,
+    path::{Path, PathBuf},
+};
 
-pub struct Kind { pub key: &'static str, pub label: &'static str, pub folder: &'static str }
+pub struct Kind {
+    pub key: &'static str,
+    pub label: &'static str,
+    pub folder: &'static str,
+}
 
 pub const KINDS: [Kind; 21] = [
     Kind { key: "sprites", label: "Sprites", folder: "assets/sprites" },
@@ -27,7 +34,9 @@ pub const KINDS: [Kind; 21] = [
     Kind { key: "docs", label: "Documents", folder: "docs" },
 ];
 
-pub fn kind(key: &str) -> Option<&'static Kind> { KINDS.iter().find(|k| k.key == key) }
+pub fn kind(key: &str) -> Option<&'static Kind> {
+    KINDS.iter().find(|k| k.key == key)
+}
 
 fn source_of(module: &str) -> &'static str {
     match module {
@@ -58,13 +67,21 @@ fn pictures(module: &str) -> &'static [&'static str] {
 }
 
 fn sounds(module: &str, title: &str) -> &'static [&'static str] {
-    if title.contains("clip") || title.contains("voice") { return &["voice", "sfx", "music"]; }
-    match module { "sfx" => &["sfx", "music"], "cut" => &["music", "sfx", "voice"], _ => &["sfx", "music", "voice"] }
+    if title.contains("clip") || title.contains("voice") {
+        return &["voice", "sfx", "music"];
+    }
+    match module {
+        "sfx" => &["sfx", "music"],
+        "cut" => &["music", "sfx", "voice"],
+        _ => &["sfx", "music", "voice"],
+    }
 }
 
 pub fn candidates(module: &str, extension: &str, title: &str, folder_only: bool) -> Vec<&'static str> {
     let title = title.to_lowercase();
-    if let Some(owner) = crate::suite::MODULES.iter().find(|m| !m.ext.is_empty() && m.ext == extension) { return vec![source_of(owner.id)]; }
+    if let Some(owner) = crate::suite::MODULES.iter().find(|m| !m.ext.is_empty() && m.ext == extension) {
+        return vec![source_of(owner.id)];
+    }
     let list: &[&'static str] = if folder_only {
         match module {
             "pixel" => &["sprites", "tilesets", "animations"],
@@ -85,21 +102,56 @@ pub fn candidates(module: &str, extension: &str, title: &str, folder_only: bool)
     } else {
         match extension {
             "png" | "jpg" | "jpeg" | "webp" | "bmp" | "tga" => pictures(module),
-            "svg" => if matches!(module, "mind" | "board" | "notes") { &["docs"] } else { &["ui", "sprites"] },
-            "gif" | "apng" => if module == "particles" { &["effects", "animations"] } else { &["animations", "sprites"] },
-            "glb" | "gltf" | "vrm" | "obj" | "fbx" => match module { "level" => &["levels", "meshes"], "animate" | "rig" | "pose" => &["animations", "meshes"], _ => &["meshes", "animations", "levels"] },
+            "svg" => {
+                if matches!(module, "mind" | "board" | "notes") {
+                    &["docs"]
+                } else {
+                    &["ui", "sprites"]
+                }
+            }
+            "gif" | "apng" => {
+                if module == "particles" {
+                    &["effects", "animations"]
+                } else {
+                    &["animations", "sprites"]
+                }
+            }
+            "glb" | "gltf" | "vrm" | "obj" | "fbx" => match module {
+                "level" => &["levels", "meshes"],
+                "animate" | "rig" | "pose" => &["animations", "meshes"],
+                _ => &["meshes", "animations", "levels"],
+            },
             "wav" | "ogg" | "mp3" | "flac" => sounds(module, &title),
             "mid" | "midi" => &["music"],
             "mp4" | "webm" | "ogv" => &["video"],
             "ttf" | "otf" => &["fonts"],
             "gdshader" | "shader" | "gdshaderinc" => &["materials"],
-            "tres" | "tscn" => match module { "particles" => &["effects"], "tiles" => &["levels", "tilesets"], "level" => &["levels"], "ui" => &["ui"], "story" => &["dialogue"], _ => &["materials", "levels"] },
+            "tres" | "tscn" => match module {
+                "particles" => &["effects"],
+                "tiles" => &["levels", "tilesets"],
+                "level" => &["levels"],
+                "ui" => &["ui"],
+                "story" => &["dialogue"],
+                _ => &["materials", "levels"],
+            },
             "ink" | "kdlg" => &["dialogue"],
             "psd" | "clip" | "hex" | "sut" | "abr" | "brush" | "brushset" | "kbrush" => &["source_art"],
             "kchar" => &["source_models"],
-            "json" => match module { "story" => &["dialogue"], "tiles" => &["levels"], "audio" | "sfx" => &["source_audio"], _ => &["docs"] },
+            "json" => match module {
+                "story" => &["dialogue"],
+                "tiles" => &["levels"],
+                "audio" | "sfx" => &["source_audio"],
+                _ => &["docs"],
+            },
             "md" | "txt" | "csv" | "docx" | "html" | "pdf" | "pptx" | "ics" => &["docs"],
-            "zip" => match module { "rig" | "animate" => &["animations"], "pixel" => &["sprites", "animations"], "story" => &["dialogue"], "audio" | "sfx" => &["music", "sfx"], "brushes" => &["source_art"], _ => &[] },
+            "zip" => match module {
+                "rig" | "animate" => &["animations"],
+                "pixel" => &["sprites", "animations"],
+                "story" => &["dialogue"],
+                "audio" | "sfx" => &["music", "sfx"],
+                "brushes" => &["source_art"],
+                _ => &[],
+            },
             _ => &[],
         }
     };
@@ -109,8 +161,20 @@ pub fn candidates(module: &str, extension: &str, title: &str, folder_only: bool)
 fn as_already_there(base: &Path, relative: &str) -> PathBuf {
     let mut out = base.to_path_buf();
     for part in relative.split('/').filter(|p| !p.is_empty()) {
-        let alike: Vec<std::ffi::OsString> = std::fs::read_dir(&out).ok().map(|found| found.flatten().filter(|e| e.path().is_dir() && e.file_name().to_string_lossy().eq_ignore_ascii_case(part)).map(|e| e.file_name()).collect()).unwrap_or_default();
-        match alike.iter().find(|name| name.to_str() == Some(part)).or_else(|| alike.first()) { Some(name) => out.push(name), None => out.push(part) }
+        let alike: Vec<std::ffi::OsString> = std::fs::read_dir(&out)
+            .ok()
+            .map(|found| {
+                found
+                    .flatten()
+                    .filter(|e| e.path().is_dir() && e.file_name().to_string_lossy().eq_ignore_ascii_case(part))
+                    .map(|e| e.file_name())
+                    .collect()
+            })
+            .unwrap_or_default();
+        match alike.iter().find(|name| name.to_str() == Some(part)).or_else(|| alike.first()) {
+            Some(name) => out.push(name),
+            None => out.push(part),
+        }
     }
     out
 }
@@ -121,7 +185,11 @@ pub fn asset_base(project: &Path) -> PathBuf {
 }
 
 pub fn overrides(project: &Path) -> BTreeMap<String, String> {
-    std::fs::read(project.join(workspace::MARK)).ok().and_then(|b| serde_json::from_slice::<workspace::About>(&b).ok()).map(|a| a.folders).unwrap_or_default()
+    std::fs::read(project.join(workspace::MARK))
+        .ok()
+        .and_then(|b| serde_json::from_slice::<workspace::About>(&b).ok())
+        .map(|a| a.folders)
+        .unwrap_or_default()
 }
 
 pub fn default_folder(project: &Path, key: &str) -> String {

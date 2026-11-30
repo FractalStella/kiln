@@ -6,7 +6,8 @@ fn code_mask(chars: &[char], style: Style) -> Vec<bool> {
     let mut i: usize = 0;
     while i < count {
         let c: char = chars[i];
-        let line_comment: bool = (style == Style::Gd && c == '#') || (style == Style::Cs && c == '/' && i + 1 < count && chars[i + 1] == '/');
+        let line_comment: bool =
+            (style == Style::Gd && c == '#') || (style == Style::Cs && c == '/' && i + 1 < count && chars[i + 1] == '/');
         if line_comment {
             while i < count && chars[i] != '\n' {
                 mask[i] = false;

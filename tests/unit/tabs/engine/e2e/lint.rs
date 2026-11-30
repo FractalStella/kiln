@@ -25,60 +25,133 @@ fn engine_works(h: &H) -> bool {
 }
 
 fn line_of_cursor(h: &H, path: &Path) -> usize {
-    h.state().eng.open_files.iter().find(|file| file.path == path).map(|file| file.text.chars().take(file.cursor).filter(|character| *character == '\n').count()).unwrap_or(usize::MAX)
+    h.state()
+        .eng
+        .open_files
+        .iter()
+        .find(|file| file.path == path)
+        .map(|file| file.text.chars().take(file.cursor).filter(|character| *character == '\n').count())
+        .unwrap_or(usize::MAX)
 }
 
-#[test] #[ignore]
+#[test]
+#[ignore]
 fn e2e_the_engines_answer_stays_while_typing_and_is_never_replaced_by_the_quick_check() {
-    if !need_engine() { return; }
-    let mut h = app(); let proj = new_game(&mut h, "2D project", "NoFlicker");
-    let path: PathBuf = proj.join("flicker.gd"); std::fs::write(&path, UNUSED_SCRIPT).unwrap();
+    if !need_engine() {
+        return;
+    }
+    let mut h = app();
+    let proj = new_game(&mut h, "2D project", "NoFlicker");
+    let path: PathBuf = proj.join("flicker.gd");
+    std::fs::write(&path, UNUSED_SCRIPT).unwrap();
     open_script(&mut h, &path);
     until(&mut h, 60, "the engine's answer", |h| has_engine_warning(h, &path));
     assert!(engine_works(&h));
     for round in 0..4 {
-        { let eng = &mut h.state_mut().eng; let file = eng.open_files.iter_mut().find(|file| file.path == path).unwrap(); file.text.push_str(&format!("# edit {round}\n")); }
+        {
+            let eng = &mut h.state_mut().eng;
+            let file = eng.open_files.iter_mut().find(|file| file.path == path).unwrap();
+            file.text.push_str(&format!("# edit {round}\n"));
+        }
         let started = Instant::now();
         while started.elapsed() < Duration::from_millis(1500) {
-            h.run_steps(1); std::thread::sleep(Duration::from_millis(20));
+            h.run_steps(1);
+            std::thread::sleep(Duration::from_millis(20));
             let current = diags_of(&h, &path);
-            assert!(current.iter().all(|diagnostic| diagnostic.code.is_none()), "the quick check replaced the engine's answer in round {round}: {current:?}");
+            assert!(
+                current.iter().all(|diagnostic| diagnostic.code.is_none()),
+                "the quick check replaced the engine's answer in round {round}: {current:?}"
+            );
         }
         assert!(has_engine_warning(&h, &path), "the engine's answer is gone in round {round}");
     }
 }
 
-#[test] #[ignore]
+#[test]
+#[ignore]
 fn e2e_completion_comes_from_godots_own_completion() {
-    if !need_engine() { return; }
-    let mut h = app(); let proj = new_game(&mut h, "2D project", "EngineComplete");
-    let path: PathBuf = proj.join("complete.gd"); let text: &str = "extends Node3D\nvar speed := 1\n\nfunc f() -> void:\n\tsp";
-    std::fs::write(&path, text).unwrap(); open_script(&mut h, &path);
+    if !need_engine() {
+        return;
+    }
+    let mut h = app();
+    let proj = new_game(&mut h, "2D project", "EngineComplete");
+    let path: PathBuf = proj.join("complete.gd");
+    let text: &str = "extends Node3D\nvar speed := 1\n\nfunc f() -> void:\n\tsp";
+    std::fs::write(&path, text).unwrap();
+    open_script(&mut h, &path);
     until(&mut h, 60, "the engine checks the script", engine_works_in);
     let cursor: usize = text.chars().count();
-    { let eng = &mut h.state_mut().eng; let file = eng.open_files.iter_mut().find(|file| file.path == path).unwrap(); file.cursor = cursor; assert!(eng.request_engine_completion(&path, FKind::Gd, text, cursor, true), "no request was sent"); }
-    until(&mut h, 30, "completion items", |h| h.state().eng.open_files.iter().find(|file| file.path == path).is_some_and(|file| file.comp.is_some()));
-    let labels: Vec<String> = h.state().eng.open_files.iter().find(|file| file.path == path).and_then(|file| file.comp.as_ref()).map(|comp| comp.items.iter().map(|item| item.label.clone()).collect()).unwrap_or_default();
+    {
+        let eng = &mut h.state_mut().eng;
+        let file = eng.open_files.iter_mut().find(|file| file.path == path).unwrap();
+        file.cursor = cursor;
+        assert!(eng.request_engine_completion(&path, FKind::Gd, text, cursor, true), "no request was sent");
+    }
+    until(&mut h, 30, "completion items", |h| {
+        h.state().eng.open_files.iter().find(|file| file.path == path).is_some_and(|file| file.comp.is_some())
+    });
+    let labels: Vec<String> = h
+        .state()
+        .eng
+        .open_files
+        .iter()
+        .find(|file| file.path == path)
+        .and_then(|file| file.comp.as_ref())
+        .map(|comp| comp.items.iter().map(|item| item.label.clone()).collect())
+        .unwrap_or_default();
     assert_eq!(labels.first().map(String::as_str), Some("speed"), "{labels:?}");
-    let matches_sp = |label: &str| { let lowered: String = label.to_lowercase(); let mut characters = lowered.chars(); characters.any(|character| character == 's') && characters.any(|character| character == 'p') };
+    let matches_sp = |label: &str| {
+        let lowered: String = label.to_lowercase();
+        let mut characters = lowered.chars();
+        characters.any(|character| character == 's') && characters.any(|character| character == 'p')
+    };
     assert!(labels.iter().all(|label| matches_sp(label)), "an item does not match what was typed: {labels:?}");
     assert!(labels.iter().any(|label| label.starts_with("Sprite2D")), "{labels:?}");
     let dotted: &str = "extends Node3D\nfunc f() -> void:\n\tself.";
     let dotted_cursor: usize = dotted.chars().count();
-    { let eng = &mut h.state_mut().eng; let file = eng.open_files.iter_mut().find(|file| file.path == path).unwrap(); file.text = dotted.to_string(); file.cursor = dotted_cursor; file.comp = None; assert!(eng.request_engine_completion(&path, FKind::Gd, dotted, dotted_cursor, false)); }
-    until(&mut h, 30, "member completion", |h| h.state().eng.open_files.iter().find(|file| file.path == path).is_some_and(|file| file.comp.is_some()));
-    let members: Vec<String> = h.state().eng.open_files.iter().find(|file| file.path == path).and_then(|file| file.comp.as_ref()).map(|comp| comp.items.iter().map(|item| item.label.clone()).collect()).unwrap_or_default();
-    assert!(members.iter().any(|label| label.starts_with("rotation")) || members.len() >= 200, "no Node3D members offered: {}", members.len());
+    {
+        let eng = &mut h.state_mut().eng;
+        let file = eng.open_files.iter_mut().find(|file| file.path == path).unwrap();
+        file.text = dotted.to_string();
+        file.cursor = dotted_cursor;
+        file.comp = None;
+        assert!(eng.request_engine_completion(&path, FKind::Gd, dotted, dotted_cursor, false));
+    }
+    until(&mut h, 30, "member completion", |h| {
+        h.state().eng.open_files.iter().find(|file| file.path == path).is_some_and(|file| file.comp.is_some())
+    });
+    let members: Vec<String> = h
+        .state()
+        .eng
+        .open_files
+        .iter()
+        .find(|file| file.path == path)
+        .and_then(|file| file.comp.as_ref())
+        .map(|comp| comp.items.iter().map(|item| item.label.clone()).collect())
+        .unwrap_or_default();
+    assert!(
+        members.iter().any(|label| label.starts_with("rotation")) || members.len() >= 200,
+        "no Node3D members offered: {}",
+        members.len()
+    );
 }
 
-fn engine_works_in(h: &mut H) -> bool { engine_works(h) }
+fn engine_works_in(h: &mut H) -> bool {
+    engine_works(h)
+}
 
-#[test] #[ignore]
+#[test]
+#[ignore]
 fn e2e_hover_and_definition_come_from_godot() {
-    if !need_engine() { return; }
-    let mut h = app(); let proj = new_game(&mut h, "2D project", "EngineLookup");
-    let path: PathBuf = proj.join("lookup.gd"); let text: &str = "extends Node\nvar speed := 1\n\nfunc f() -> void:\n\tadd_child(null)\n\tprint(speed)\n";
-    std::fs::write(&path, text).unwrap(); open_script(&mut h, &path);
+    if !need_engine() {
+        return;
+    }
+    let mut h = app();
+    let proj = new_game(&mut h, "2D project", "EngineLookup");
+    let path: PathBuf = proj.join("lookup.gd");
+    let text: &str = "extends Node\nvar speed := 1\n\nfunc f() -> void:\n\tadd_child(null)\n\tprint(speed)\n";
+    std::fs::write(&path, text).unwrap();
+    open_script(&mut h, &path);
     until(&mut h, 60, "the engine checks the script", engine_works_in);
     let hover_at: usize = text.find("add_child").unwrap() + 2;
     assert!(h.state_mut().eng.request_engine_lookup(&path, FKind::Gd, text, hover_at, LookupPurpose::Hover));
@@ -87,85 +160,157 @@ fn e2e_hover_and_definition_come_from_godot() {
     assert!(hover.starts_with("method Node.add_child()"), "{hover}");
     let target: usize = text.find("speed)").unwrap() + 1;
     assert!(h.state_mut().eng.request_engine_lookup(&path, FKind::Gd, text, target, LookupPurpose::Definition));
-    until(&mut h, 30, "the jump to the definition", |h| h.state().eng.open_files.iter().find(|file| file.path == path).is_some_and(|file| file.goto == Some((1, 0)) || line_of_cursor(h, &path) == 1));
+    until(&mut h, 30, "the jump to the definition", |h| {
+        h.state()
+            .eng
+            .open_files
+            .iter()
+            .find(|file| file.path == path)
+            .is_some_and(|file| file.goto == Some((1, 0)) || line_of_cursor(h, &path) == 1)
+    });
 }
 
-#[test] #[ignore]
+#[test]
+#[ignore]
 fn e2e_changing_warning_settings_reaches_the_running_engine() {
-    if !need_engine() { return; }
-    let mut h = app(); let proj = new_game(&mut h, "2D project", "WarningSettings");
-    let path: PathBuf = proj.join("settings.gd"); std::fs::write(&path, UNUSED_SCRIPT).unwrap();
+    if !need_engine() {
+        return;
+    }
+    let mut h = app();
+    let proj = new_game(&mut h, "2D project", "WarningSettings");
+    let path: PathBuf = proj.join("settings.gd");
+    std::fs::write(&path, UNUSED_SCRIPT).unwrap();
     open_script(&mut h, &path);
     until(&mut h, 60, "the warning", |h| has_engine_warning(h, &path));
-    let settings: PathBuf = proj.join("project.godot"); let original: String = std::fs::read_to_string(&settings).unwrap();
-    let with_level = |level: u8| -> String { if original.contains("[debug]") { original.replacen("[debug]", &format!("[debug]\n\ngdscript/warnings/unused_variable={level}"), 1) } else { format!("{original}\n[debug]\n\ngdscript/warnings/unused_variable={level}\n") } };
-    std::thread::sleep(Duration::from_millis(1100)); std::fs::write(&settings, with_level(0)).unwrap();
-    until(&mut h, 60, "the warning to go away", |h| !diags_of(h, &path).iter().any(|diagnostic| diagnostic.msg.contains("never used")) && engine_works(h));
-    std::thread::sleep(Duration::from_millis(1100)); std::fs::write(&settings, with_level(2)).unwrap();
-    until(&mut h, 60, "the warning to become an error", |h| diags_of(h, &path).iter().any(|diagnostic| !diagnostic.warn && diagnostic.msg.contains("Warning treated as error")));
+    let settings: PathBuf = proj.join("project.godot");
+    let original: String = std::fs::read_to_string(&settings).unwrap();
+    let with_level = |level: u8| -> String {
+        if original.contains("[debug]") {
+            original.replacen("[debug]", &format!("[debug]\n\ngdscript/warnings/unused_variable={level}"), 1)
+        } else {
+            format!("{original}\n[debug]\n\ngdscript/warnings/unused_variable={level}\n")
+        }
+    };
+    std::thread::sleep(Duration::from_millis(1100));
+    std::fs::write(&settings, with_level(0)).unwrap();
+    until(&mut h, 60, "the warning to go away", |h| {
+        !diags_of(h, &path).iter().any(|diagnostic| diagnostic.msg.contains("never used")) && engine_works(h)
+    });
+    std::thread::sleep(Duration::from_millis(1100));
+    std::fs::write(&settings, with_level(2)).unwrap();
+    until(&mut h, 60, "the warning to become an error", |h| {
+        diags_of(h, &path).iter().any(|diagnostic| !diagnostic.warn && diagnostic.msg.contains("Warning treated as error"))
+    });
 }
 
-#[test] #[ignore]
+#[test]
+#[ignore]
 fn e2e_the_problems_panel_names_the_checker_and_can_ignore_a_warning() {
-    if !need_engine() { return; }
-    let mut h = app(); let proj = new_game(&mut h, "2D project", "IgnoreWarning");
-    let path: PathBuf = proj.join("ignore.gd"); std::fs::write(&path, UNUSED_SCRIPT).unwrap();
+    if !need_engine() {
+        return;
+    }
+    let mut h = app();
+    let proj = new_game(&mut h, "2D project", "IgnoreWarning");
+    let path: PathBuf = proj.join("ignore.gd");
+    std::fs::write(&path, UNUSED_SCRIPT).unwrap();
     open_script(&mut h, &path);
     until(&mut h, 60, "the warning", |h| has_engine_warning(h, &path));
-    h.state_mut().eng.run(Act::ShowProblems); wait_frames(&mut h, 2); h.run_steps(4);
+    h.state_mut().eng.run(Act::ShowProblems);
+    wait_frames(&mut h, 2);
+    h.run_steps(4);
     assert!(has(&h, "Checked by Godot"), "{:?}", labels(&h));
-    click(&mut h, "Ignore"); wait_frames(&mut h, 1);
+    click(&mut h, "Ignore");
+    wait_frames(&mut h, 1);
     let text: String = h.state().eng.open_files.iter().find(|file| file.path == path).map(|file| file.text.clone()).unwrap_or_default();
     assert_eq!(text, "extends Node\n\nfunc f() -> void:\n\t@warning_ignore(\"unused_variable\")\n\tvar unused_thing: int = 3\n");
     until(&mut h, 60, "the warning to disappear", |h| !has_engine_warning(h, &path) && engine_works(h));
 }
 
-#[test] #[ignore]
+#[test]
+#[ignore]
 fn e2e_the_quick_check_takes_over_when_the_engine_cannot_answer() {
-    if !need_engine() { return; }
-    let mut h = app(); let proj = new_game(&mut h, "2D project", "OldEngine");
-    let path: PathBuf = proj.join("fallback.gd"); std::fs::write(&path, UNUSED_SCRIPT).unwrap();
+    if !need_engine() {
+        return;
+    }
+    let mut h = app();
+    let proj = new_game(&mut h, "2D project", "OldEngine");
+    let path: PathBuf = proj.join("fallback.gd");
+    std::fs::write(&path, UNUSED_SCRIPT).unwrap();
     open_script(&mut h, &path);
     until(&mut h, 60, "the engine's answer", |h| has_engine_warning(h, &path));
-    let target = LintTarget { path: path.clone(), hash: 0, text: UNUSED_SCRIPT.to_string(), own_res: "res://fallback.gd".into(), map: None, project: false };
+    let target = LintTarget {
+        path: path.clone(),
+        hash: 0,
+        text: UNUSED_SCRIPT.to_string(),
+        own_res: "res://fallback.gd".into(),
+        map: None,
+        project: false,
+    };
     h.state_mut().eng.handle(Rk::Lint(target), json!({"ok": false, "err": "unknown call lint"}));
     assert_eq!(h.state().eng.xf.x.lint.mode, EngineLintMode::Missing);
     assert_eq!(h.state().eng.lint_status().0, "Quick check");
-    { let eng = &mut h.state_mut().eng; let file = eng.open_files.iter_mut().find(|file| file.path == path).unwrap(); file.text.push_str("# changed\n"); }
+    {
+        let eng = &mut h.state_mut().eng;
+        let file = eng.open_files.iter_mut().find(|file| file.path == path).unwrap();
+        file.text.push_str("# changed\n");
+    }
     until(&mut h, 30, "the quick check's answer", |h| diags_of(h, &path).iter().any(|diagnostic| diagnostic.code.is_some()));
 }
 
-#[test] #[ignore]
+#[test]
+#[ignore]
 fn e2e_ember_files_are_checked_by_the_engine_and_marked_on_the_right_line() {
-    if !need_engine() { return; }
-    let mut h = app(); let proj = new_game(&mut h, "2D project", "EmberEngine");
+    if !need_engine() {
+        return;
+    }
+    let mut h = app();
+    let proj = new_game(&mut h, "2D project", "EmberEngine");
     let path: PathBuf = proj.join("hero.kn");
     std::fs::write(&path, "public partial class Hero : Node2D {\n    public void Run() {\n        var unused = 1;\n    }\n}\n").unwrap();
     open_script(&mut h, &path);
-    until(&mut h, 60, "the engine's answer for the Ember file", |h| diags_of(h, &path).iter().any(|diagnostic| diagnostic.msg.contains("(UNUSED_VARIABLE)")));
+    until(&mut h, 60, "the engine's answer for the Ember file", |h| {
+        diags_of(h, &path).iter().any(|diagnostic| diagnostic.msg.contains("(UNUSED_VARIABLE)"))
+    });
     let mark: Diag = diags_of(&h, &path).into_iter().find(|diagnostic| diagnostic.msg.contains("(UNUSED_VARIABLE)")).unwrap();
     assert_eq!(mark.line, 2, "{mark:?}");
     assert_eq!((mark.col, mark.end), (12, 18), "{mark:?}");
 }
 
-#[test] #[ignore]
+#[test]
+#[ignore]
 fn e2e_the_project_check_only_asks_the_engine_again_when_something_changed() {
-    if !need_engine() { return; }
-    let mut h = app(); let proj = new_game(&mut h, "2D project", "ProjectCheck");
+    if !need_engine() {
+        return;
+    }
+    let mut h = app();
+    let proj = new_game(&mut h, "2D project", "ProjectCheck");
     station(&mut h, CODE);
-    let path: PathBuf = proj.join("checked.gd"); let gone: PathBuf = proj.join("gone.gd");
-    std::fs::write(&path, UNUSED_SCRIPT).unwrap(); std::fs::write(&gone, UNUSED_SCRIPT).unwrap(); h.state_mut().eng.scan_files();
+    let path: PathBuf = proj.join("checked.gd");
+    let gone: PathBuf = proj.join("gone.gd");
+    std::fs::write(&path, UNUSED_SCRIPT).unwrap();
+    std::fs::write(&gone, UNUSED_SCRIPT).unwrap();
+    h.state_mut().eng.scan_files();
     until(&mut h, 60, "the engine to be ready", |h| h.state().eng.engine_lint_ready());
     assert!(h.state_mut().eng.lint_project_forced(true), "no request was sent");
-    let both_answered = |h: &H| -> bool { h.state().eng.project_lint_pending == 0 && [&path, &gone].iter().all(|file| h.state().eng.project_diags.iter().any(|(owner, diagnostic)| owner == *file && diagnostic.msg.contains("(UNUSED_VARIABLE)"))) };
+    let both_answered = |h: &H| -> bool {
+        h.state().eng.project_lint_pending == 0
+            && [&path, &gone].iter().all(|file| {
+                h.state().eng.project_diags.iter().any(|(owner, diagnostic)| owner == *file && diagnostic.msg.contains("(UNUSED_VARIABLE)"))
+            })
+    };
     until(&mut h, 60, "the first answers", |h| both_answered(h));
     assert_ne!(h.state().eng.xf.x.lint.project_signature, 0);
     assert!(!h.state_mut().eng.lint_project(), "nothing changed, yet the engine was asked again");
     assert_eq!(h.state().eng.project_lint_pending, 0);
     assert!(h.state_mut().eng.lint_project_forced(true), "the explicit check must always ask the engine");
     until(&mut h, 60, "the repeated answers", |h| both_answered(h));
-    std::fs::remove_file(&gone).unwrap(); std::thread::sleep(Duration::from_millis(1100)); std::fs::write(&path, "extends Node\n").unwrap(); h.state_mut().eng.scan_files();
+    std::fs::remove_file(&gone).unwrap();
+    std::thread::sleep(Duration::from_millis(1100));
+    std::fs::write(&path, "extends Node\n").unwrap();
+    h.state_mut().eng.scan_files();
     assert!(h.state_mut().eng.lint_project(), "a changed project was not checked again");
     assert!(!h.state().eng.project_diags.iter().any(|(owner, _)| *owner == gone), "the deleted script is still listed");
-    until(&mut h, 60, "the changed script's answer", |h| h.state().eng.project_lint_pending == 0 && !h.state().eng.project_diags.iter().any(|(owner, _)| *owner == path));
+    until(&mut h, 60, "the changed script's answer", |h| {
+        h.state().eng.project_lint_pending == 0 && !h.state().eng.project_diags.iter().any(|(owner, _)| *owner == path)
+    });
 }

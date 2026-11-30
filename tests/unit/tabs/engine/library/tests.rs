@@ -1,63 +1,80 @@
-    use super::*;
+use super::*;
 
-    #[test]
-    fn ctrl_and_shift_clicks_select_several_files() {
-        let shown: Vec<String> = ["res://a", "res://b", "res://c", "res://d"].iter().map(|s| s.to_string()).collect();
-        let (mut picked, mut anchor) = (std::collections::BTreeSet::new(), None);
-        select_click(&mut picked, &mut anchor, &shown, "res://b", None, false, false);
-        assert!(picked.is_empty());
-        select_click(&mut picked, &mut anchor, &shown, "res://d", Some("res://b"), true, false);
-        assert_eq!(picked.iter().cloned().collect::<Vec<_>>(), vec!["res://b", "res://d"]);
-        select_click(&mut picked, &mut anchor, &shown, "res://a", None, false, true);
-        assert_eq!(picked.len(), 4);
-        select_click(&mut picked, &mut anchor, &shown, "res://c", None, false, false);
-        assert!(picked.is_empty());
-    }
+#[test]
+fn ctrl_and_shift_clicks_select_several_files() {
+    let shown: Vec<String> = ["res://a", "res://b", "res://c", "res://d"].iter().map(|s| s.to_string()).collect();
+    let (mut picked, mut anchor) = (std::collections::BTreeSet::new(), None);
+    select_click(&mut picked, &mut anchor, &shown, "res://b", None, false, false);
+    assert!(picked.is_empty());
+    select_click(&mut picked, &mut anchor, &shown, "res://d", Some("res://b"), true, false);
+    assert_eq!(picked.iter().cloned().collect::<Vec<_>>(), vec!["res://b", "res://d"]);
+    select_click(&mut picked, &mut anchor, &shown, "res://a", None, false, true);
+    assert_eq!(picked.len(), 4);
+    select_click(&mut picked, &mut anchor, &shown, "res://c", None, false, false);
+    assert!(picked.is_empty());
+}
 
-    #[test]
-    fn dragging_a_selected_item_moves_the_selection_without_nested_doubles() {
-        let picked: std::collections::BTreeSet<String> = ["res://art", "res://art/a.png", "res://b.png"].iter().map(|s| s.to_string()).collect();
-        assert_eq!(drag_set(&picked, "res://b.png"), vec!["res://art".to_string(), "res://b.png".to_string()]);
-        assert_eq!(drag_set(&picked, "res://other.png"), vec!["res://other.png".to_string()]);
-    }
+#[test]
+fn dragging_a_selected_item_moves_the_selection_without_nested_doubles() {
+    let picked: std::collections::BTreeSet<String> =
+        ["res://art", "res://art/a.png", "res://b.png"].iter().map(|s| s.to_string()).collect();
+    assert_eq!(drag_set(&picked, "res://b.png"), vec!["res://art".to_string(), "res://b.png".to_string()]);
+    assert_eq!(drag_set(&picked, "res://other.png"), vec!["res://other.png".to_string()]);
+}
 
-    #[test]
-    fn plain_text_is_a_substring_search() {
-        assert!(glob_match("hero", "res://chars/Hero_idle.png"));
-        assert!(glob_match("", "anything"));
-        assert!(!glob_match("villain", "res://chars/Hero_idle.png"));
-    }
+#[test]
+fn plain_text_is_a_substring_search() {
+    assert!(glob_match("hero", "res://chars/Hero_idle.png"));
+    assert!(glob_match("", "anything"));
+    assert!(!glob_match("villain", "res://chars/Hero_idle.png"));
+}
 
-    #[test]
-    fn globs_match_file_names_and_paths() {
-        assert!(glob_match("*.png", "chars/hero.PNG"));
-        assert!(!glob_match("*.png", "chars/hero.jpg"));
-        assert!(glob_match("hero_*", "chars/hero_idle.png"));
-        assert!(glob_match("h?ro*", "chars/hero_idle.png"));
-        assert!(glob_match("chars/*.png", "chars/hero.png"));
-        assert!(!glob_match("maps/*.png", "chars/hero.png"));
-    }
+#[test]
+fn globs_match_file_names_and_paths() {
+    assert!(glob_match("*.png", "chars/hero.PNG"));
+    assert!(!glob_match("*.png", "chars/hero.jpg"));
+    assert!(glob_match("hero_*", "chars/hero_idle.png"));
+    assert!(glob_match("h?ro*", "chars/hero_idle.png"));
+    assert!(glob_match("chars/*.png", "chars/hero.png"));
+    assert!(!glob_match("maps/*.png", "chars/hero.png"));
+}
 
-    #[test]
-    fn files_sort_into_classes() {
-        assert_eq!(file_class(Path::new("a/b.tscn")), FileClass::Scene);
-        assert_eq!(file_class(Path::new("a/b.WEBP")), FileClass::Picture);
-        assert_eq!(file_class(Path::new("a/b.glb")), FileClass::Model);
-        assert_eq!(file_class(Path::new("a/b.ogg")), FileClass::Sound);
-        assert_eq!(file_class(Path::new("a/b.kn")), FileClass::Script);
-        assert_eq!(file_class(Path::new("a/b.json")), FileClass::Other);
-    }
+#[test]
+fn files_sort_into_classes() {
+    assert_eq!(file_class(Path::new("a/b.tscn")), FileClass::Scene);
+    assert_eq!(file_class(Path::new("a/b.WEBP")), FileClass::Picture);
+    assert_eq!(file_class(Path::new("a/b.glb")), FileClass::Model);
+    assert_eq!(file_class(Path::new("a/b.ogg")), FileClass::Sound);
+    assert_eq!(file_class(Path::new("a/b.kn")), FileClass::Script);
+    assert_eq!(file_class(Path::new("a/b.json")), FileClass::Other);
+}
 
-    #[test]
-    fn folder_colours_and_icons_are_saved_in_the_project_and_come_back() {
-        let dir = std::env::temp_dir().join(format!("kiln-foldericons-{}", std::process::id())); let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(dir.join("art")).unwrap(); std::fs::create_dir_all(dir.join("scenes")).unwrap();
-        let mut eng = make(); eng.proj = Some(dir.clone()); eng.fcol.ensure(&dir);
-        eng.apply_folder_cmd(Some(FolderCmd::Color(dir.join("art"), Some("red".into())))); eng.apply_folder_cmd(Some(FolderCmd::Icon(dir.join("art"), Some("Heart".into()))));
-        let text = std::fs::read_to_string(dir.join(".godot/editor/project_metadata.cfg")).unwrap();
-        assert!(text.contains("[folder_colors]") && text.contains("\"res://art/\"=\"red\"") && text.contains("[kiln_folder_icons]") && text.contains("Heart"), "{text}");
-        let mut fresh = super::super::icons::FolderColors::default(); fresh.ensure(&dir);
-        assert_eq!(fresh.color_of(&dir, &dir.join("art")), super::super::icons::palette_color("red").unwrap()); assert_eq!(fresh.icon_of(&dir.join("art")), "Heart"); assert_eq!(fresh.icon_of(&dir.join("scenes")), "PackedScene");
-        eng.apply_folder_cmd(Some(FolderCmd::Icon(dir.join("art"), None))); eng.apply_folder_cmd(Some(FolderCmd::Color(dir.join("art"), None)));
-        assert_eq!(eng.fcol.icon_of(&dir.join("art")), "ImageTexture"); assert!(!eng.fcol.has_color_override(&dir.join("art")));
-    }
+#[test]
+fn folder_colours_and_icons_are_saved_in_the_project_and_come_back() {
+    let dir = std::env::temp_dir().join(format!("kiln-foldericons-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(dir.join("art")).unwrap();
+    std::fs::create_dir_all(dir.join("scenes")).unwrap();
+    let mut eng = make();
+    eng.proj = Some(dir.clone());
+    eng.fcol.ensure(&dir);
+    eng.apply_folder_cmd(Some(FolderCmd::Color(dir.join("art"), Some("red".into()))));
+    eng.apply_folder_cmd(Some(FolderCmd::Icon(dir.join("art"), Some("Heart".into()))));
+    let text = std::fs::read_to_string(dir.join(".godot/editor/project_metadata.cfg")).unwrap();
+    assert!(
+        text.contains("[folder_colors]")
+            && text.contains("\"res://art/\"=\"red\"")
+            && text.contains("[kiln_folder_icons]")
+            && text.contains("Heart"),
+        "{text}"
+    );
+    let mut fresh = super::super::icons::FolderColors::default();
+    fresh.ensure(&dir);
+    assert_eq!(fresh.color_of(&dir, &dir.join("art")), super::super::icons::palette_color("red").unwrap());
+    assert_eq!(fresh.icon_of(&dir.join("art")), "Heart");
+    assert_eq!(fresh.icon_of(&dir.join("scenes")), "PackedScene");
+    eng.apply_folder_cmd(Some(FolderCmd::Icon(dir.join("art"), None)));
+    eng.apply_folder_cmd(Some(FolderCmd::Color(dir.join("art"), None)));
+    assert_eq!(eng.fcol.icon_of(&dir.join("art")), "ImageTexture");
+    assert!(!eng.fcol.has_color_override(&dir.join("art")));
+}

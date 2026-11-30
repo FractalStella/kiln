@@ -1,59 +1,138 @@
 use super::{Ease, Hnd, Key};
 
 pub fn auto_handles(keys: &[Key], i: usize) -> ([f32; 2], [f32; 2]) {
-    let k = &keys[i]; let prev = if i > 0 { keys.get(i - 1) } else { None }; let next = keys.get(i + 1);
+    let k = &keys[i];
+    let prev = if i > 0 { keys.get(i - 1) } else { None };
+    let next = keys.get(i + 1);
     let m = match (prev, next) {
         (Some(p), Some(n)) if (k.v - p.v) * (n.v - k.v) > 0.0 && n.t > p.t => (n.v - p.v) / (n.t - p.t),
         _ => 0.0,
     };
-    let hl = prev.map_or([0.0; 2], |p| { let d = (k.t - p.t) / 3.0; [-d, -m * d] });
-    let hr = next.map_or([0.0; 2], |n| { let d = (n.t - k.t) / 3.0; [d, m * d] });
+    let hl = prev.map_or([0.0; 2], |p| {
+        let d = (k.t - p.t) / 3.0;
+        [-d, -m * d]
+    });
+    let hr = next.map_or([0.0; 2], |n| {
+        let d = (n.t - k.t) / 3.0;
+        [d, m * d]
+    });
     (hl, hr)
 }
 pub fn handles(keys: &[Key], i: usize) -> ([f32; 2], [f32; 2]) {
-    let k = &keys[i]; let (mut hl, mut hr) = if k.ht == Hnd::Auto { auto_handles(keys, i) } else { (k.hl, k.hr) };
-    let dp = if i > 0 { k.t - keys[i - 1].t } else { 0.0 }; let dn = keys.get(i + 1).map_or(0.0, |n| n.t - k.t);
-    hl[0] = hl[0].clamp(-dp, 0.0); hr[0] = hr[0].clamp(0.0, dn); (hl, hr)
+    let k = &keys[i];
+    let (mut hl, mut hr) = if k.ht == Hnd::Auto { auto_handles(keys, i) } else { (k.hl, k.hr) };
+    let dp = if i > 0 { k.t - keys[i - 1].t } else { 0.0 };
+    let dn = keys.get(i + 1).map_or(0.0, |n| n.t - k.t);
+    hl[0] = hl[0].clamp(-dp, 0.0);
+    hr[0] = hr[0].clamp(0.0, dn);
+    (hl, hr)
 }
 pub fn bezier_seg(keys: &[Key], i: usize, t: f32) -> f32 {
-    let (a, b) = (&keys[i], &keys[i + 1]); let dt = b.t - a.t; if dt <= 1e-9 { return b.v; }
-    let (_, hr) = handles(keys, i); let (hl, _) = handles(keys, i + 1);
-    let (x1, x2) = (a.t + hr[0], b.t + hl[0]); let (y1, y2) = (a.v + hr[1], b.v + hl[1]);
-    let bx = |s: f32| { let u = 1.0 - s; u * u * u * a.t + 3.0 * u * u * s * x1 + 3.0 * u * s * s * x2 + s * s * s * b.t };
+    let (a, b) = (&keys[i], &keys[i + 1]);
+    let dt = b.t - a.t;
+    if dt <= 1e-9 {
+        return b.v;
+    }
+    let (_, hr) = handles(keys, i);
+    let (hl, _) = handles(keys, i + 1);
+    let (x1, x2) = (a.t + hr[0], b.t + hl[0]);
+    let (y1, y2) = (a.v + hr[1], b.v + hl[1]);
+    let bx = |s: f32| {
+        let u = 1.0 - s;
+        u * u * u * a.t + 3.0 * u * u * s * x1 + 3.0 * u * s * s * x2 + s * s * s * b.t
+    };
     let (mut lo, mut hi) = (0.0f32, 1.0f32);
-    for _ in 0..28 { let mid = 0.5 * (lo + hi); if bx(mid) < t { lo = mid } else { hi = mid } }
-    let s = 0.5 * (lo + hi); let u = 1.0 - s;
+    for _ in 0..28 {
+        let mid = 0.5 * (lo + hi);
+        if bx(mid) < t { lo = mid } else { hi = mid }
+    }
+    let s = 0.5 * (lo + hi);
+    let u = 1.0 - s;
     u * u * u * a.v + 3.0 * u * u * s * y1 + 3.0 * u * s * s * y2 + s * s * s * b.v
 }
-pub fn reverse_ease(e: Ease) -> Ease { match e { Ease::In => Ease::Out, Ease::Out => Ease::In, o => o } }
+pub fn reverse_ease(e: Ease) -> Ease {
+    match e {
+        Ease::In => Ease::Out,
+        Ease::Out => Ease::In,
+        o => o,
+    }
+}
 
 pub const PRESETS: &[(&str, [f32; 4])] = &[
-    ("Ease in", [0.42, 0.0, 1.0, 1.0]), ("Ease out", [0.0, 0.0, 0.58, 1.0]), ("Ease in-out", [0.42, 0.0, 0.58, 1.0]), ("Back (overshoot)", [0.34, 1.56, 0.64, 1.0]),
+    ("Ease in", [0.42, 0.0, 1.0, 1.0]),
+    ("Ease out", [0.0, 0.0, 0.58, 1.0]),
+    ("Ease in-out", [0.42, 0.0, 0.58, 1.0]),
+    ("Back (overshoot)", [0.34, 1.56, 0.64, 1.0]),
 ];
 pub fn apply_cubic(keys: &mut [Key], i: usize, c: [f32; 4]) {
-    if i + 1 >= keys.len() { return; }
+    if i + 1 >= keys.len() {
+        return;
+    }
     let (dt, dv) = (keys[i + 1].t - keys[i].t, keys[i + 1].v - keys[i].v);
-    let (_, hr0) = handles(keys, i); let (hl1, _) = handles(keys, i + 1); let _ = (hr0, hl1);
-    let cur_hl = handles(keys, i).0; let cur_hr1 = handles(keys, i + 1).1;
-    keys[i].e = Ease::Bezier; keys[i].ht = Hnd::Free; keys[i].hl = cur_hl; keys[i].hr = [c[0] * dt, c[1] * dv];
-    keys[i + 1].ht = Hnd::Free; keys[i + 1].hr = cur_hr1; keys[i + 1].hl = [(c[2] - 1.0) * dt, (c[3] - 1.0) * dv];
-    if keys[i + 1].e != Ease::Bezier { keys[i + 1].hr = [0.0; 2]; }
+    let (_, hr0) = handles(keys, i);
+    let (hl1, _) = handles(keys, i + 1);
+    let _ = (hr0, hl1);
+    let cur_hl = handles(keys, i).0;
+    let cur_hr1 = handles(keys, i + 1).1;
+    keys[i].e = Ease::Bezier;
+    keys[i].ht = Hnd::Free;
+    keys[i].hl = cur_hl;
+    keys[i].hr = [c[0] * dt, c[1] * dv];
+    keys[i + 1].ht = Hnd::Free;
+    keys[i + 1].hr = cur_hr1;
+    keys[i + 1].hl = [(c[2] - 1.0) * dt, (c[3] - 1.0) * dv];
+    if keys[i + 1].e != Ease::Bezier {
+        keys[i + 1].hr = [0.0; 2];
+    }
 }
 pub fn apply_motion(keys: &mut Vec<Key>, i: usize, bounce: bool) -> usize {
-    if i + 1 >= keys.len() { return 0; }
-    let (a, b) = (keys[i].clone(), keys[i + 1].clone()); let dt = b.t - a.t; if dt < 0.05 { return 0; }
+    if i + 1 >= keys.len() {
+        return 0;
+    }
+    let (a, b) = (keys[i].clone(), keys[i + 1].clone());
+    let dt = b.t - a.t;
+    if dt < 0.05 {
+        return 0;
+    }
     let f = |u: f32| -> f32 { if bounce { bounce_out(u) } else { elastic_out(u) } };
-    let n = if bounce { 14 } else { 16 }; let mut add = vec![];
-    for k in 1..n { let u = k as f32 / n as f32; add.push(Key { t: a.t + dt * u, v: a.v + (b.v - a.v) * f(u), e: Ease::Bezier, hl: [0.0; 2], hr: [0.0; 2], ht: Hnd::Auto }); }
-    keys[i].e = Ease::Bezier; keys[i].ht = Hnd::Auto;
-    let at = i + 1; for (j, k) in add.iter().enumerate() { keys.insert(at + j, k.clone()); }
+    let n = if bounce { 14 } else { 16 };
+    let mut add = vec![];
+    for k in 1..n {
+        let u = k as f32 / n as f32;
+        add.push(Key { t: a.t + dt * u, v: a.v + (b.v - a.v) * f(u), e: Ease::Bezier, hl: [0.0; 2], hr: [0.0; 2], ht: Hnd::Auto });
+    }
+    keys[i].e = Ease::Bezier;
+    keys[i].ht = Hnd::Auto;
+    let at = i + 1;
+    for (j, k) in add.iter().enumerate() {
+        keys.insert(at + j, k.clone());
+    }
     n - 1
 }
 pub fn bounce_out(x: f32) -> f32 {
     let (n1, d1) = (7.5625, 2.75);
-    if x < 1.0 / d1 { n1 * x * x } else if x < 2.0 / d1 { let x = x - 1.5 / d1; n1 * x * x + 0.75 } else if x < 2.5 / d1 { let x = x - 2.25 / d1; n1 * x * x + 0.9375 } else { let x = x - 2.625 / d1; n1 * x * x + 0.984375 }
+    if x < 1.0 / d1 {
+        n1 * x * x
+    } else if x < 2.0 / d1 {
+        let x = x - 1.5 / d1;
+        n1 * x * x + 0.75
+    } else if x < 2.5 / d1 {
+        let x = x - 2.25 / d1;
+        n1 * x * x + 0.9375
+    } else {
+        let x = x - 2.625 / d1;
+        n1 * x * x + 0.984375
+    }
 }
-pub fn elastic_out(x: f32) -> f32 { if x <= 0.0 { 0.0 } else if x >= 1.0 { 1.0 } else { 2f32.powf(-10.0 * x) * ((x * 10.0 - 0.75) * (std::f32::consts::TAU / 3.0)).sin() + 1.0 } }
+pub fn elastic_out(x: f32) -> f32 {
+    if x <= 0.0 {
+        0.0
+    } else if x >= 1.0 {
+        1.0
+    } else {
+        2f32.powf(-10.0 * x) * ((x * 10.0 - 0.75) * (std::f32::consts::TAU / 3.0)).sin() + 1.0
+    }
+}
 
 #[cfg(test)]
 #[path = "../../tests/unit/rig/curve/tests.rs"]

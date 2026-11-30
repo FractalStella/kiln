@@ -62,7 +62,9 @@ pub const KILN_LOGO: &str = include_str!("../../../assets/kiln-logo.svg");
 /// Writes the Kiln logo into the project and points the project icon at it. Never overwrites a file.
 pub fn use_kiln_icon(project: &Path) -> Option<String> {
     let target: PathBuf = project.join("kiln_icon.svg");
-    if !target.exists() { std::fs::write(&target, KILN_LOGO).ok()?; }
+    if !target.exists() {
+        std::fs::write(&target, KILN_LOGO).ok()?;
+    }
     Some("res://kiln_icon.svg".to_string())
 }
 
@@ -70,18 +72,30 @@ pub fn use_kiln_icon(project: &Path) -> Option<String> {
 pub fn ensure_default_icon(project: &Path) {
     let file: PathBuf = project.join("project.godot");
     let Ok(text) = std::fs::read_to_string(&file) else { return };
-    if super::refs::ini_get(&text, "application", "config/icon").is_some() { return; }
-    if let Some(res) = use_kiln_icon(project) { let _ = crate::util::save_file(&file, super::pcfg::set(&text, "application/config/icon", &format!("\"{res}\""))); }
+    if super::refs::ini_get(&text, "application", "config/icon").is_some() {
+        return;
+    }
+    if let Some(res) = use_kiln_icon(project) {
+        let _ = crate::util::save_file(&file, super::pcfg::set(&text, "application/config/icon", &format!("\"{res}\"")));
+    }
 }
 
 pub fn clean_name(name: &str) -> String {
-    let kept: String = name.trim().chars().map(|letter| if letter.is_alphanumeric() || letter == ' ' || letter == '-' || letter == '_' { letter } else { ' ' }).collect();
+    let kept: String = name
+        .trim()
+        .chars()
+        .map(|letter| if letter.is_alphanumeric() || letter == ' ' || letter == '-' || letter == '_' { letter } else { ' ' })
+        .collect();
     kept.split_whitespace().collect::<Vec<&str>>().join(" ")
 }
 
 pub fn project_file(name: &str, template: &Template) -> String {
     let stretch: &str = if template.starter == Starter::TwoD { "window/stretch/mode=\"canvas_items\"\n" } else { "" };
-    let crisp: &str = if template.starter == Starter::TwoD { "\n[rendering]\n\n2d/snap/snap_2d_transforms_to_pixel=true\n2d/snap/snap_2d_vertices_to_pixel=true\ntextures/canvas_textures/default_texture_filter=0\n" } else { "" };
+    let crisp: &str = if template.starter == Starter::TwoD {
+        "\n[rendering]\n\n2d/snap/snap_2d_transforms_to_pixel=true\n2d/snap/snap_2d_vertices_to_pixel=true\ntextures/canvas_textures/default_texture_filter=0\n"
+    } else {
+        ""
+    };
     format!(
         "; Kiln project file\n\nconfig_version=5\n\n[application]\n\nconfig/name=\"{name}\"\nrun/main_scene=\"res://scenes/main.tscn\"\nconfig/features=PackedStringArray(\"4.7\", \"Forward Plus\")\nconfig/icon=\"res://icon.svg\"\n\n[display]\n\nwindow/size/viewport_width={}\nwindow/size/viewport_height={}\n{stretch}{crisp}",
         template.size.0, template.size.1

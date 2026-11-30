@@ -1,6 +1,6 @@
 use super::ide_ui::hash_of;
 use super::*;
-use crate::ember::{engine_diag::diagnostics_from_engine, warnings, Style};
+use crate::ember::{Style, engine_diag::diagnostics_from_engine, warnings};
 use std::time::SystemTime;
 
 #[derive(Clone, Debug)]
@@ -50,9 +50,16 @@ impl Engine {
 
     pub(super) fn lint_status(&self) -> (&'static str, &'static str) {
         match (self.engine_lint_ready(), self.xf.x.lint.mode) {
-            (true, EngineLintMode::Works) => ("Checked by Godot", "These problems come from Godot's own script analyzer, the same one the Godot editor uses."),
-            (true, EngineLintMode::Unknown) => ("Checking with Godot…", "Waiting for Godot's script analyzer. Kiln's own quick check is shown until it answers."),
-            _ => ("Quick check", "Godot's script analyzer is not available (the engine is starting, or this engine build is older). Kiln's own quick check is shown and can differ from Godot."),
+            (true, EngineLintMode::Works) => {
+                ("Checked by Godot", "These problems come from Godot's own script analyzer, the same one the Godot editor uses.")
+            }
+            (true, EngineLintMode::Unknown) => {
+                ("Checking with Godot…", "Waiting for Godot's script analyzer. Kiln's own quick check is shown until it answers.")
+            }
+            _ => (
+                "Quick check",
+                "Godot's script analyzer is not available (the engine is starting, or this engine build is older). Kiln's own quick check is shown and can differ from Godot.",
+            ),
         }
     }
 
@@ -75,7 +82,14 @@ impl Engine {
             }
             FKind::Cs | FKind::Plain => return false,
         };
-        let target: LintTarget = LintTarget { path: file_path.to_path_buf(), hash: hash_of(text), text: text.to_string(), own_res: own_res.clone(), map, project };
+        let target: LintTarget = LintTarget {
+            path: file_path.to_path_buf(),
+            hash: hash_of(text),
+            text: text.to_string(),
+            own_res: own_res.clone(),
+            map,
+            project,
+        };
         self.call("lint", json!([source, own_res]), Rk::Lint(target));
         true
     }
@@ -108,7 +122,11 @@ impl Engine {
     pub(super) fn apply_engine_lint(&mut self, target: LintTarget, reply: &Value) {
         let usable: bool = reply["ok"] == Value::Bool(true) && reply["diags"].is_array();
         self.xf.x.lint.mode = if usable { EngineLintMode::Works } else { EngineLintMode::Missing };
-        let diagnostics: Vec<Diag> = if usable { diagnostics_from_engine(&reply["diags"], &target.text, &target.own_res, target.map.as_deref()) } else { Vec::new() };
+        let diagnostics: Vec<Diag> = if usable {
+            diagnostics_from_engine(&reply["diags"], &target.text, &target.own_res, target.map.as_deref())
+        } else {
+            Vec::new()
+        };
         if target.project {
             self.project_diags.retain(|(path, _)| path != &target.path);
             if usable {
@@ -116,7 +134,11 @@ impl Engine {
                     self.project_diags.push((target.path.clone(), diagnostic));
                 }
             } else {
-                let style: Style = if target.path.extension().is_some_and(|extension| extension == "kn") { ember::detect(&target.text) } else { Style::Gd };
+                let style: Style = if target.path.extension().is_some_and(|extension| extension == "kn") {
+                    ember::detect(&target.text)
+                } else {
+                    Style::Gd
+                };
                 let options: ember::ide::LintOptions = super::lint_settings::options_for(self.project().as_deref(), &target.path);
                 for diagnostic in ember::ide::lint_with(&target.text, style, &self.db, &self.project_classes, &options) {
                     self.project_diags.push((target.path.clone(), diagnostic));

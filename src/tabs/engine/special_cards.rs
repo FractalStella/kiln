@@ -1,7 +1,7 @@
 use super::kinds::{self, Glyph};
 use super::traits_card::card;
 use super::*;
-use eframe::egui::{vec2, Color32, RichText};
+use eframe::egui::{Color32, RichText, vec2};
 
 pub(super) fn parse_color(text: &str) -> Option<[f32; 4]> {
     let inner: &str = text.trim().strip_prefix("Color(")?.strip_suffix(')')?;
@@ -31,11 +31,23 @@ const ANCHOR_GRID: [[(i64, &str); 3]; 3] = [
     [(4, "Left centre"), (8, "Centre"), (6, "Right centre")],
     [(2, "Bottom left"), (7, "Bottom centre"), (3, "Bottom right")],
 ];
-const ANCHOR_WIDE: [(i64, &str, &str); 7] = [(9, "L", "Stretch down the left"), (10, "T", "Stretch along the top"), (11, "R", "Stretch down the right"), (12, "B", "Stretch along the bottom"), (13, "V", "Stretch the middle row"), (14, "H", "Stretch the middle column"), (15, "Full", "Fill the whole parent")];
+const ANCHOR_WIDE: [(i64, &str, &str); 7] = [
+    (9, "L", "Stretch down the left"),
+    (10, "T", "Stretch along the top"),
+    (11, "R", "Stretch down the right"),
+    (12, "B", "Stretch along the bottom"),
+    (13, "V", "Stretch the middle row"),
+    (14, "H", "Stretch the middle column"),
+    (15, "Full", "Fill the whole parent"),
+];
 
 impl Engine {
     fn material_value(&self, name: &str) -> Option<String> {
-        self.xf.x.material["props"].as_array()?.iter().find(|item| item["n"].as_str() == Some(name)).and_then(|item| item["s"].as_str().map(String::from))
+        self.xf.x.material["props"]
+            .as_array()?
+            .iter()
+            .find(|item| item["n"].as_str() == Some(name))
+            .and_then(|item| item["s"].as_str().map(String::from))
     }
 
     fn set_material(&self, acts: &mut Vec<Act>, name: &str, text: String) {
@@ -56,7 +68,8 @@ impl Engine {
             }
             theme::row(ui, |ui| {
                 ui.add_sized([84.0, theme::ROW_H], egui::Label::new(RichText::new("Colour").color(theme::BONE2).size(12.0)));
-                let mut colour: Color32 = to_color32(self.material_value("albedo_color").and_then(|text| parse_color(&text)).unwrap_or([1.0, 1.0, 1.0, 1.0]));
+                let mut colour: Color32 =
+                    to_color32(self.material_value("albedo_color").and_then(|text| parse_color(&text)).unwrap_or([1.0, 1.0, 1.0, 1.0]));
                 if ui.color_edit_button_srgba(&mut colour).changed() {
                     self.set_material(acts, "albedo_color", color_text(from_color32(colour)));
                 }
@@ -138,13 +151,19 @@ impl Engine {
         card(ui, "Bones", Glyph::Mover, |ui| {
             egui::ScrollArea::vertical().id_salt("bones_scroll").max_height(200.0).show(ui, |ui| {
                 for (index, bone) in bones.iter().enumerate() {
-                    let rotation: Vec<f64> = bone["r"].as_array().map(|list| list.iter().map(|value| value.as_f64().unwrap_or(0.0)).collect()).unwrap_or_default();
+                    let rotation: Vec<f64> = bone["r"]
+                        .as_array()
+                        .map(|list| list.iter().map(|value| value.as_f64().unwrap_or(0.0)).collect())
+                        .unwrap_or_default();
                     if rotation.len() != 3 {
                         continue;
                     }
                     let mut angles: [f32; 3] = [rotation[0] as f32, rotation[1] as f32, rotation[2] as f32];
                     theme::row(ui, |ui| {
-                        ui.add_sized([84.0, theme::ROW_H], egui::Label::new(RichText::new(bone["n"].as_str().unwrap_or("bone")).color(theme::BONE2).size(11.5)).truncate());
+                        ui.add_sized(
+                            [84.0, theme::ROW_H],
+                            egui::Label::new(RichText::new(bone["n"].as_str().unwrap_or("bone")).color(theme::BONE2).size(11.5)).truncate(),
+                        );
                         let mut changed: bool = false;
                         for angle in angles.iter_mut() {
                             changed |= ui.add(egui::DragValue::new(angle).speed(0.5).suffix("°")).changed();
@@ -166,7 +185,12 @@ impl Engine {
                 if ui.button("Restart").on_hover_text("Play the effect again from the start").clicked() {
                     acts.push(Act::Call("particles", json!([self.sel.clone(), "restart", "", 0]), Rk::Quiet));
                 }
-                if graphics && ui.button("Convert to CPU particles").on_hover_text("Run on the processor, for older graphics cards and the web").clicked() {
+                if graphics
+                    && ui
+                        .button("Convert to CPU particles")
+                        .on_hover_text("Run on the processor, for older graphics cards and the web")
+                        .clicked()
+                {
                     acts.push(Act::Call("particles", json!([self.sel.clone(), "to_cpu", "", 0]), Rk::Mut));
                 }
                 if !flat {
@@ -209,7 +233,11 @@ impl Engine {
         if class == "WorldEnvironment" {
             self.sky_card(ui, acts);
         }
-        if kinds::is_a(class, "GPUParticles3D") || kinds::is_a(class, "GPUParticles2D") || kinds::is_a(class, "CPUParticles3D") || kinds::is_a(class, "CPUParticles2D") {
+        if kinds::is_a(class, "GPUParticles3D")
+            || kinds::is_a(class, "GPUParticles2D")
+            || kinds::is_a(class, "CPUParticles3D")
+            || kinds::is_a(class, "CPUParticles2D")
+        {
             self.particles_card(ui, acts, class);
         }
         self.bake_cards(ui, acts, class);
@@ -235,16 +263,27 @@ impl Engine {
                 }
             });
         }
-        if kinds::is_a(class, "Polygon2D") || kinds::is_a(class, "CollisionPolygon2D") || kinds::is_a(class, "Line2D") || class == "CollisionShape2D" || class == "Path2D" {
+        if kinds::is_a(class, "Polygon2D")
+            || kinds::is_a(class, "CollisionPolygon2D")
+            || kinds::is_a(class, "Line2D")
+            || class == "CollisionShape2D"
+            || class == "Path2D"
+        {
             card(ui, "Outline", Glyph::Shape, |ui| {
-                if ui.selectable_label(self.xf.x.poly.on, if self.xf.x.poly.on { "Editing points" } else { "Edit the points" }).on_hover_text("Drag points, click an edge to add one, Alt+click a point to remove it  P").clicked() {
+                if ui
+                    .selectable_label(self.xf.x.poly.on, if self.xf.x.poly.on { "Editing points" } else { "Edit the points" })
+                    .on_hover_text("Drag points, click an edge to add one, Alt+click a point to remove it  P")
+                    .clicked()
+                {
                     acts.push(Act::TogglePolyEdit);
                 }
             });
         }
         if class == "AnimationTree" {
             card(ui, "States", Glyph::Animator, |ui| {
-                if theme::quiet_button(ui, "Edit states", "Open the state map below").clicked() { ui.data_mut(|d| d.insert_temp(egui::Id::new("open_states"), true)); }
+                if theme::quiet_button(ui, "Edit states", "Open the state map below").clicked() {
+                    ui.data_mut(|d| d.insert_temp(egui::Id::new("open_states"), true));
+                }
             });
         }
     }

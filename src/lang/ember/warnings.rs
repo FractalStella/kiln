@@ -21,7 +21,17 @@ pub enum Code {
 }
 
 impl Code {
-    pub const ALL: [Code; 9] = [Code::UnusedVariable, Code::UnusedLocalConstant, Code::UnusedParameter, Code::ShadowedVariable, Code::ShadowedVariableBaseClass, Code::ShadowedGlobalIdentifier, Code::UnreachableCode, Code::UnsafePropertyAccess, Code::UnsafeMethodAccess];
+    pub const ALL: [Code; 9] = [
+        Code::UnusedVariable,
+        Code::UnusedLocalConstant,
+        Code::UnusedParameter,
+        Code::ShadowedVariable,
+        Code::ShadowedVariableBaseClass,
+        Code::ShadowedGlobalIdentifier,
+        Code::UnreachableCode,
+        Code::UnsafePropertyAccess,
+        Code::UnsafeMethodAccess,
+    ];
 
     pub fn name(self) -> &'static str {
         match self {
@@ -145,8 +155,13 @@ pub fn engine_settings(project_text: &str) -> serde_json::Value {
         list.push(("res://addons/".to_string(), exclude));
         rules = Some(list);
     }
-    let levels: serde_json::Map<String, serde_json::Value> = raw.levels.into_iter().map(|(name, number)| (name, serde_json::json!(number))).collect();
-    let rule_map: Option<serde_json::Map<String, serde_json::Value>> = rules.map(|list| list.into_iter().map(|(directory, excluded)| (directory.trim_end_matches('/').to_string(), serde_json::json!(if excluded { 0 } else { 1 }))).collect());
+    let levels: serde_json::Map<String, serde_json::Value> =
+        raw.levels.into_iter().map(|(name, number)| (name, serde_json::json!(number))).collect();
+    let rule_map: Option<serde_json::Map<String, serde_json::Value>> = rules.map(|list| {
+        list.into_iter()
+            .map(|(directory, excluded)| (directory.trim_end_matches('/').to_string(), serde_json::json!(if excluded { 0 } else { 1 })))
+            .collect()
+    });
     serde_json::json!({"enable": raw.enable.unwrap_or(true), "levels": levels, "rules": rule_map})
 }
 
@@ -181,7 +196,11 @@ impl Levels {
     }
 
     pub fn is_excluded(&self, resource_path: &str) -> bool {
-        let deepest: Option<&(String, bool)> = self.excluded_directories.iter().filter(|(directory, _)| resource_path.starts_with(directory.as_str())).max_by_key(|(directory, _)| directory.matches('/').count());
+        let deepest: Option<&(String, bool)> = self
+            .excluded_directories
+            .iter()
+            .filter(|(directory, _)| resource_path.starts_with(directory.as_str()))
+            .max_by_key(|(directory, _)| directory.matches('/').count());
         deepest.is_some_and(|(_, excluded)| *excluded)
     }
 }
@@ -316,21 +335,26 @@ pub fn ignore_ranges(source: &str) -> Vec<IgnoreRange> {
 }
 
 pub fn unused_variable(name: &str) -> String {
-    format!(r#"The local variable "{name}" is declared but never used in the block. If this is intended, prefix it with an underscore: "_{name}"."#)
+    format!(
+        r#"The local variable "{name}" is declared but never used in the block. If this is intended, prefix it with an underscore: "_{name}"."#
+    )
 }
 
 pub fn unused_local_constant(name: &str) -> String {
-    format!(r#"The local constant "{name}" is declared but never used in the block. If this is intended, prefix it with an underscore: "_{name}"."#)
+    format!(
+        r#"The local constant "{name}" is declared but never used in the block. If this is intended, prefix it with an underscore: "_{name}"."#
+    )
 }
 
 pub fn unused_parameter(function: &str, name: &str) -> String {
-    format!(r#"The parameter "{name}" is never used in the function "{function}()". If this is intended, prefix it with an underscore: "_{name}"."#)
+    format!(
+        r#"The parameter "{name}" is never used in the function "{function}()". If this is intended, prefix it with an underscore: "_{name}"."#
+    )
 }
 
 pub fn shadowed_variable(context: &str, name: &str, member_kind: &str, member_line: u32) -> String {
     format!(r#"The local {context} "{name}" is shadowing an already-declared {member_kind} at line {member_line} in the current class."#)
 }
-
 
 pub fn shadowed_in_native_base(context: &str, name: &str, member_kind: &str, base: &str) -> String {
     format!(r#"The local {context} "{name}" is shadowing an already-declared {member_kind} in the base class "{base}"."#)

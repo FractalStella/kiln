@@ -1,5 +1,5 @@
 use super::*;
-use eframe::egui::{pos2, vec2, Color32, Pos2, Rect, Stroke};
+use eframe::egui::{Color32, Pos2, Rect, Stroke, pos2, vec2};
 
 pub const FIT_PROJECT: usize = 8;
 pub const ASPECTS: [(&str, Option<(f32, f32)>, Option<(u32, u32)>); 9] = [
@@ -25,7 +25,8 @@ pub const MODES: [(&str, &str); 5] = [
 pub const SPEEDS: [(&str, f32); 6] = [("0.25x", 0.25), ("0.5x", 0.5), ("1x", 1.0), ("2x", 2.0), ("4x", 4.0), ("8x", 8.0)];
 
 pub fn fit_size(aspect: usize, avail_px: (f32, f32)) -> (u32, u32) {
-    let (ratio, fixed): (Option<(f32, f32)>, Option<(u32, u32)>) = (ASPECTS[aspect.min(ASPECTS.len() - 1)].1, ASPECTS[aspect.min(ASPECTS.len() - 1)].2);
+    let (ratio, fixed): (Option<(f32, f32)>, Option<(u32, u32)>) =
+        (ASPECTS[aspect.min(ASPECTS.len() - 1)].1, ASPECTS[aspect.min(ASPECTS.len() - 1)].2);
     let (width, height): (f32, f32) = if let Some((fixed_w, fixed_h)) = fixed {
         (fixed_w as f32, fixed_h as f32)
     } else if let Some((rw, rh)) = ratio {
@@ -39,7 +40,8 @@ pub fn fit_size(aspect: usize, avail_px: (f32, f32)) -> (u32, u32) {
     (width.clamp(64.0, 4096.0) as u32, height.clamp(64.0, 2304.0) as u32)
 }
 
-#[cfg(test)] thread_local! { pub static LAST_FRAME: std::cell::RefCell<(usize, usize, Vec<u8>)> = const { std::cell::RefCell::new((0, 0, Vec::new())) }; }
+#[cfg(test)]
+thread_local! { pub static LAST_FRAME: std::cell::RefCell<(usize, usize, Vec<u8>)> = const { std::cell::RefCell::new((0, 0, Vec::new())) }; }
 
 pub struct Game {
     pub dock: bool,
@@ -84,18 +86,61 @@ pub struct Game {
 
 impl Default for Game {
     fn default() -> Self {
-        Game { dock: true, popped: false, on_top: false, free_camera: false, camera_sent: false, select_kind: 0, maximized: false, wm_seen: 0, focus_sent: None, mouse_inside: false, rts: None, cursor_tex: None, aspect: FIT_PROJECT, speed: 2, speed_sent: 2, mode: 0, tex: None, frame: (0, 0), want: (0, 0), native: (0, 0), host_used: false, native_at: Instant::now(), want_since: Instant::now(), blank_since: None, sent: (0, 0), dual_sent: false, buttons: 0, last_pos: None, focused_once: false, drag: false, acc: (0.0, 0.0), down: vec![], mods_sent: 0, pane_seen: false, pane_vp: None, cursor_mode: 0, xbase: None, xundo: vec![] }
+        Game {
+            dock: true,
+            popped: false,
+            on_top: false,
+            free_camera: false,
+            camera_sent: false,
+            select_kind: 0,
+            maximized: false,
+            wm_seen: 0,
+            focus_sent: None,
+            mouse_inside: false,
+            rts: None,
+            cursor_tex: None,
+            aspect: FIT_PROJECT,
+            speed: 2,
+            speed_sent: 2,
+            mode: 0,
+            tex: None,
+            frame: (0, 0),
+            want: (0, 0),
+            native: (0, 0),
+            host_used: false,
+            native_at: Instant::now(),
+            want_since: Instant::now(),
+            blank_since: None,
+            sent: (0, 0),
+            dual_sent: false,
+            buttons: 0,
+            last_pos: None,
+            focused_once: false,
+            drag: false,
+            acc: (0.0, 0.0),
+            down: vec![],
+            mods_sent: 0,
+            pane_seen: false,
+            pane_vp: None,
+            cursor_mode: 0,
+            xbase: None,
+            xundo: vec![],
+        }
     }
 }
 
 /// Pixel art must stay sharp when the game is enlarged; a shrunk frame is still smoothed.
-const GAME_FILTER: egui::TextureOptions = egui::TextureOptions { magnification: egui::TextureFilter::Nearest, minification: egui::TextureFilter::Linear, wrap_mode: egui::TextureWrapMode::ClampToEdge, mipmap_mode: None };
+const GAME_FILTER: egui::TextureOptions = egui::TextureOptions {
+    magnification: egui::TextureFilter::Nearest,
+    minification: egui::TextureFilter::Linear,
+    wrap_mode: egui::TextureWrapMode::ClampToEdge,
+    mipmap_mode: None,
+};
 
 impl Engine {
     pub(super) fn game_active(&self) -> bool {
         self.playing && self.xf.x.game.dock
     }
-
 
     pub(super) fn game_window(&mut self, ctx: &egui::Context, acts: &mut Vec<Act>) {
         if !(self.game_active() && self.xf.x.game.popped) {
@@ -103,7 +148,8 @@ impl Engine {
         }
         let id: egui::ViewportId = egui::ViewportId::from_hash_of("kiln_game_window");
         let level: egui::WindowLevel = if self.xf.x.game.on_top { egui::WindowLevel::AlwaysOnTop } else { egui::WindowLevel::Normal };
-        let builder: egui::ViewportBuilder = egui::ViewportBuilder::default().with_title("Kiln game").with_inner_size([960.0, 560.0]).with_window_level(level);
+        let builder: egui::ViewportBuilder =
+            egui::ViewportBuilder::default().with_title("Kiln game").with_inner_size([960.0, 560.0]).with_window_level(level);
         ctx.show_viewport_immediate(id, builder, |ctx, _class| {
             egui::CentralPanel::default().show(ctx, |ui| self.game_pane_ui(ui, acts));
             if ctx.input(|input| input.viewport().close_requested()) {
@@ -194,7 +240,13 @@ impl Engine {
         let on: bool = self.xf.x.game.free_camera;
         if let Some(d) = &self.dbg {
             if on && self.xf.x.game.rts.is_none() {
-                d.send("scene:runtime_node_select_setup", vec![super::dbg::Var::Dict(vec![(super::dbg::Var::Str("debugger/max_node_selection".into()), super::dbg::Var::Int(1))])]);
+                d.send(
+                    "scene:runtime_node_select_setup",
+                    vec![super::dbg::Var::Dict(vec![(
+                        super::dbg::Var::Str("debugger/max_node_selection".into()),
+                        super::dbg::Var::Int(1),
+                    )])],
+                );
             }
             d.send("scene:override_cameras", vec![super::dbg::Var::Bool(on), super::dbg::Var::Bool(false)]);
         }
@@ -208,36 +260,66 @@ impl Engine {
         let avail: Rect = ui.available_rect_before_wrap();
         if self.xf.x.game.native_at.elapsed().as_secs() >= 2 || self.xf.x.game.native.0 == 0 {
             self.xf.x.game.native_at = Instant::now();
-            if let Some(project) = self.project() { self.xf.x.game.native = native_game_size(&project); }
+            if let Some(project) = self.project() {
+                self.xf.x.game.native = native_game_size(&project);
+            }
         }
-        if let Some(mode) = self.game_host.as_ref().map(|g| g.window_mode()) { if mode != self.xf.x.game.wm_seen { self.xf.x.game.wm_seen = mode; self.xf.x.game.maximized = mode == 3 || mode == 4; } }
+        if let Some(mode) = self.game_host.as_ref().map(|g| g.window_mode()) {
+            if mode != self.xf.x.game.wm_seen {
+                self.xf.x.game.wm_seen = mode;
+                self.xf.x.game.maximized = mode == 3 || mode == 4;
+            }
+        }
         let native: (u32, u32) = self.xf.x.game.native;
         let pane_px: (f32, f32) = (avail.width() * ppp, avail.height() * ppp);
         let mut want: (u32, u32) = if self.xf.x.game.aspect == FIT_PROJECT {
             let (rw, rh): (f32, f32) = (native.0.max(1) as f32, native.1.max(1) as f32);
             let wide: f32 = pane_px.0.min(pane_px.1 * rw / rh);
             ((wide.clamp(64.0, 4096.0)) as u32, ((wide * rh / rw).clamp(64.0, 2304.0)) as u32)
-        } else { fit_size(self.xf.x.game.aspect, pane_px) };
+        } else {
+            fit_size(self.xf.x.game.aspect, pane_px)
+        };
         if want.0 > 1920 || want.1 > 1080 {
             let k: f32 = (1920.0 / want.0 as f32).min(1080.0 / want.1 as f32);
             want = (((want.0 as f32 * k) as u32).max(64), ((want.1 as f32 * k) as u32).max(64));
         }
-        if let Ok(px) = std::env::var("KILN_GAME_PX") { if let Some((w, h)) = px.split_once('x') { if let (Ok(w), Ok(h)) = (w.parse::<u32>(), h.parse::<u32>()) { want = (w, h); } } }
+        if let Ok(px) = std::env::var("KILN_GAME_PX") {
+            if let Some((w, h)) = px.split_once('x') {
+                if let (Ok(w), Ok(h)) = (w.parse::<u32>(), h.parse::<u32>()) {
+                    want = (w, h);
+                }
+            }
+        }
         if want != self.xf.x.game.want {
             self.xf.x.game.want = want;
             self.xf.x.game.want_since = Instant::now();
         }
-        if want != self.xf.x.game.sent && want.0 > 0 && (self.xf.x.game.sent.0 == 0 || self.xf.x.game.want_since.elapsed().as_millis() > 250) {
+        if want != self.xf.x.game.sent
+            && want.0 > 0
+            && (self.xf.x.game.sent.0 == 0 || self.xf.x.game.want_since.elapsed().as_millis() > 250)
+        {
             self.xf.x.game.sent = want;
-            if let Some(g) = &mut self.game_host { g.gsize(want.0, want.1); } else { self.call("game_size", json!([want.0, want.1]), Rk::Quiet); }
+            if let Some(g) = &mut self.game_host {
+                g.gsize(want.0, want.1);
+            } else {
+                self.call("game_size", json!([want.0, want.1]), Rk::Quiet);
+            }
         }
         let host_for_frames: Option<&mut Host> = if self.game_host.is_some() { self.game_host.as_mut() } else { self.host.as_mut() };
         if let Some(host) = host_for_frames {
             if let Some(frame) = host.game_frame() {
                 self.xf.x.game.frame = (frame.w, frame.h);
-                if let Ok(path) = std::env::var("KILN_DUMP_GAME") { if let Ok(bytes) = crate::project::png(frame.w as u32, frame.h as u32, &frame.rgba, image::ExtendedColorType::Rgba8) { let _ = std::fs::write(path, bytes); } }
-                #[cfg(test)] LAST_FRAME.with(|l| *l.borrow_mut() = (frame.w, frame.h, frame.rgba.clone()));
-                let mut opaque: Vec<u8> = frame.rgba.to_vec(); for px in opaque.chunks_exact_mut(4) { px[3] = 255; }
+                if let Ok(path) = std::env::var("KILN_DUMP_GAME") {
+                    if let Ok(bytes) = crate::project::png(frame.w as u32, frame.h as u32, &frame.rgba, image::ExtendedColorType::Rgba8) {
+                        let _ = std::fs::write(path, bytes);
+                    }
+                }
+                #[cfg(test)]
+                LAST_FRAME.with(|l| *l.borrow_mut() = (frame.w, frame.h, frame.rgba.clone()));
+                let mut opaque: Vec<u8> = frame.rgba.to_vec();
+                for px in opaque.chunks_exact_mut(4) {
+                    px[3] = 255;
+                }
                 let image: egui::ColorImage = egui::ColorImage::from_rgba_unmultiplied([frame.w, frame.h], &opaque);
                 self.xf.x.game.blank_since = None;
                 match &mut self.xf.x.game.tex {
@@ -246,7 +328,11 @@ impl Engine {
                 }
             }
         }
-        ctx.request_repaint_after(Duration::from_millis(if self.game_host.is_some() { (1000 / super::host::display_hz().max(30)) as u64 } else { 16 }));
+        ctx.request_repaint_after(Duration::from_millis(if self.game_host.is_some() {
+            (1000 / super::host::display_hz().max(30)) as u64
+        } else {
+            16
+        }));
         self.xf.x.game.pane_seen = true;
         let playing_mode: bool = self.xf.x.game.mode == 0;
         let sense: egui::Sense = if playing_mode { egui::Sense::DRAG | egui::Sense::FOCUSABLE } else { egui::Sense::click_and_drag() };
@@ -270,26 +356,60 @@ impl Engine {
         painter.image(texture.id(), image, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
         let to_view = |point: Pos2| -> (f32, f32) { ((point.x - image.left()) / k, (point.y - image.top()) / k) };
         let viewport: egui::ViewportId = ctx.viewport_id();
-        if response.clicked() || response.drag_started() || (response.hovered() && ctx.input(|input| input.pointer.any_pressed())) || !self.xf.x.game.focused_once || self.xf.x.game.pane_vp != Some(viewport) {
+        if response.clicked()
+            || response.drag_started()
+            || (response.hovered() && ctx.input(|input| input.pointer.any_pressed()))
+            || !self.xf.x.game.focused_once
+            || self.xf.x.game.pane_vp != Some(viewport)
+        {
             response.request_focus();
             self.xf.x.game.focused_once = true;
             self.xf.x.game.pane_vp = Some(viewport);
         }
         if response.has_focus() {
-            ctx.memory_mut(|memory| memory.set_focus_lock_filter(response.id, egui::EventFilter { tab: true, horizontal_arrows: true, vertical_arrows: true, escape: false }));
+            ctx.memory_mut(|memory| {
+                memory.set_focus_lock_filter(
+                    response.id,
+                    egui::EventFilter { tab: true, horizontal_arrows: true, vertical_arrows: true, escape: false },
+                )
+            });
         }
         let mut mode: u8 = self.xf.x.game.mode;
-        if self.game_host.is_some() && mode >= 2 { mode = 1; self.xf.x.game.mode = 1; }
-        if self.game_host.is_some() { self.sync_runtime_select(mode >= 1); }
+        if self.game_host.is_some() && mode >= 2 {
+            mode = 1;
+            self.xf.x.game.mode = 1;
+        }
+        if self.game_host.is_some() {
+            self.sync_runtime_select(mode >= 1);
+        }
         if mode == 0 || (mode == 1 && self.game_host.is_some()) {
             let (sent, frame): ((u32, u32), (usize, usize)) = (self.xf.x.game.sent, self.xf.x.game.frame);
-            let margin: (f32, f32) = (0.0, 0.0); let _ = (sent, frame);
+            let margin: (f32, f32) = (0.0, 0.0);
+            let _ = (sent, frame);
             self.game_forward_input(&response, image, &to_view, margin);
             return;
         }
         self.game_release_all();
         ui.output_mut(|output| output.cursor_icon = egui::CursorIcon::Crosshair);
-        painter.text(response.rect.left_top() + vec2(8.0, 6.0), egui::Align2::LEFT_TOP, format!("{}   {}", MODES[mode as usize].0, if self.remote_sel.is_empty() { if self.game_host.is_some() && mode >= 2 { "pick a node with Select first".to_string() } else { "click a node".to_string() } } else { self.remote_sel.clone() }), egui::FontId::proportional(11.5), theme::EMBER_HI);
+        painter.text(
+            response.rect.left_top() + vec2(8.0, 6.0),
+            egui::Align2::LEFT_TOP,
+            format!(
+                "{}   {}",
+                MODES[mode as usize].0,
+                if self.remote_sel.is_empty() {
+                    if self.game_host.is_some() && mode >= 2 {
+                        "pick a node with Select first".to_string()
+                    } else {
+                        "click a node".to_string()
+                    }
+                } else {
+                    self.remote_sel.clone()
+                }
+            ),
+            egui::FontId::proportional(11.5),
+            theme::EMBER_HI,
+        );
         if response.clicked() && self.game_host.is_none() {
             if let Some(point) = response.interact_pointer_pos() {
                 let (vx, vy) = to_view(point);
@@ -325,16 +445,26 @@ impl Engine {
     fn game_forward_input(&mut self, response: &egui::Response, image: Rect, to_view: &dyn Fn(Pos2) -> (f32, f32), margin: (f32, f32)) {
         let ctx: egui::Context = response.ctx.clone();
         let focused: bool = response.has_focus();
-        let window_lost: bool = ctx.input(|input| !input.focused || input.events.iter().any(|event| matches!(event, egui::Event::WindowFocused(false))));
+        let window_lost: bool =
+            ctx.input(|input| !input.focused || input.events.iter().any(|event| matches!(event, egui::Event::WindowFocused(false))));
         if !focused || window_lost {
             self.game_release_all();
         }
         let game_focus: bool = focused && !window_lost;
-        if self.xf.x.game.focus_sent != Some(game_focus) { self.xf.x.game.focus_sent = Some(game_focus); if let Some(g) = self.game_host.as_mut() { g.gfocus(game_focus); } }
+        if self.xf.x.game.focus_sent != Some(game_focus) {
+            self.xf.x.game.focus_sent = Some(game_focus);
+            if let Some(g) = self.game_host.as_mut() {
+                g.gfocus(game_focus);
+            }
+        }
         let cursor_mode: u32 = self.game_host.as_ref().or(self.host.as_ref()).map_or(0, |host| host.mouse_mode());
         if cursor_mode != self.xf.x.game.cursor_mode {
             self.xf.x.game.cursor_mode = cursor_mode;
-            ctx.send_viewport_cmd(egui::ViewportCommand::CursorGrab(match cursor_mode { 2 => egui::CursorGrab::Locked, 3 | 4 => egui::CursorGrab::Confined, _ => egui::CursorGrab::None }));
+            ctx.send_viewport_cmd(egui::ViewportCommand::CursorGrab(match cursor_mode {
+                2 => egui::CursorGrab::Locked,
+                3 | 4 => egui::CursorGrab::Confined,
+                _ => egui::CursorGrab::None,
+            }));
         }
         let captured: bool = cursor_mode == 2;
         if matches!(cursor_mode, 1 | 2 | 4) && response.hovered() {
@@ -346,7 +476,8 @@ impl Engine {
                 if self.xf.x.game.cursor_tex.as_ref().map(|t| t.0) != Some(rev) {
                     if let Some(pixels) = self.game_host.as_ref().and_then(|host| host.cursor_pixels()) {
                         let image: egui::ColorImage = egui::ColorImage::from_rgba_unmultiplied([w, h], &pixels);
-                        self.xf.x.game.cursor_tex = Some((rev, ctx.load_texture("engine_game_cursor", image, egui::TextureOptions::NEAREST)));
+                        self.xf.x.game.cursor_tex =
+                            Some((rev, ctx.load_texture("engine_game_cursor", image, egui::TextureOptions::NEAREST)));
                     }
                 }
                 if let Some((_, texture)) = &self.xf.x.game.cursor_tex {
@@ -354,14 +485,48 @@ impl Engine {
                     let ppp: f32 = ctx.pixels_per_point();
                     let top_left: Pos2 = pointer - vec2(hx, hy) / ppp;
                     let rect: Rect = Rect::from_min_size(top_left, vec2(w as f32, h as f32) / ppp);
-                    ctx.layer_painter(egui::LayerId::new(egui::Order::Tooltip, egui::Id::new("game_cursor"))).image(texture.id(), rect, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
+                    ctx.layer_painter(egui::LayerId::new(egui::Order::Tooltip, egui::Id::new("game_cursor"))).image(
+                        texture.id(),
+                        rect,
+                        Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
+                        Color32::WHITE,
+                    );
                     ctx.request_repaint();
                 }
             } else {
-                ctx.output_mut(|output| output.cursor_icon = match shape { 1 => egui::CursorIcon::Text, 2 => egui::CursorIcon::PointingHand, 3 => egui::CursorIcon::Crosshair, 4 | 5 => egui::CursorIcon::Wait, 6 => egui::CursorIcon::Grabbing, 7 => egui::CursorIcon::Grab, 8 => egui::CursorIcon::NotAllowed, 9 => egui::CursorIcon::ResizeVertical, 10 => egui::CursorIcon::ResizeHorizontal, 11 => egui::CursorIcon::ResizeNeSw, 12 => egui::CursorIcon::ResizeNwSe, 13 => egui::CursorIcon::Move, 14 => egui::CursorIcon::ResizeRow, 15 => egui::CursorIcon::ResizeColumn, 16 => egui::CursorIcon::Help, _ => egui::CursorIcon::Default });
+                ctx.output_mut(|output| {
+                    output.cursor_icon = match shape {
+                        1 => egui::CursorIcon::Text,
+                        2 => egui::CursorIcon::PointingHand,
+                        3 => egui::CursorIcon::Crosshair,
+                        4 | 5 => egui::CursorIcon::Wait,
+                        6 => egui::CursorIcon::Grabbing,
+                        7 => egui::CursorIcon::Grab,
+                        8 => egui::CursorIcon::NotAllowed,
+                        9 => egui::CursorIcon::ResizeVertical,
+                        10 => egui::CursorIcon::ResizeHorizontal,
+                        11 => egui::CursorIcon::ResizeNeSw,
+                        12 => egui::CursorIcon::ResizeNwSe,
+                        13 => egui::CursorIcon::Move,
+                        14 => egui::CursorIcon::ResizeRow,
+                        15 => egui::CursorIcon::ResizeColumn,
+                        16 => egui::CursorIcon::Help,
+                        _ => egui::CursorIcon::Default,
+                    }
+                });
             }
         }
-        { let over: bool = response.hover_pos().or(response.interact_pointer_pos()).is_some(); if over != self.xf.x.game.mouse_inside { self.xf.x.game.mouse_inside = over; if !over { if let Some(g) = self.game_host.as_mut() { g.mexit(); } } } }
+        {
+            let over: bool = response.hover_pos().or(response.interact_pointer_pos()).is_some();
+            if over != self.xf.x.game.mouse_inside {
+                self.xf.x.game.mouse_inside = over;
+                if !over {
+                    if let Some(g) = self.game_host.as_mut() {
+                        g.mexit();
+                    }
+                }
+            }
+        }
         let pause_key: i64 = super::view::godot_key_pub(self.xf.x.settings.key("pause")).unwrap_or(-1);
         let step_key: i64 = super::view::godot_key_pub(self.xf.x.settings.key("step")).unwrap_or(-1);
         let Some(host) = (if self.game_host.is_some() { self.game_host.as_mut() } else { self.host.as_mut() }) else { return };
@@ -372,7 +537,14 @@ impl Engine {
             let (x, y): (f32, f32) = (vx + margin.0, vy + margin.1);
             let (rx, ry): (f32, f32) = if captured {
                 let origin: (f32, f32) = to_view(Pos2::ZERO);
-                events.iter().fold((0.0, 0.0), |acc, event| if let egui::Event::MouseMoved(delta) = event { let moved: (f32, f32) = to_view(Pos2::new(delta.x, delta.y)); (acc.0 + moved.0 - origin.0, acc.1 + moved.1 - origin.1) } else { acc })
+                events.iter().fold((0.0, 0.0), |acc, event| {
+                    if let egui::Event::MouseMoved(delta) = event {
+                        let moved: (f32, f32) = to_view(Pos2::new(delta.x, delta.y));
+                        (acc.0 + moved.0 - origin.0, acc.1 + moved.1 - origin.1)
+                    } else {
+                        acc
+                    }
+                })
             } else {
                 game.last_pos.map_or((0.0, 0.0), |last| (x - last.0, y - last.1))
             };
@@ -401,7 +573,15 @@ impl Engine {
                         }
                     }
                     egui::Event::MouseWheel { unit, delta, .. } if response.hovered() => {
-                        let code: i32 = if delta.y > 0.0 { 4 } else if delta.y < 0.0 { 5 } else if delta.x > 0.0 { 6 } else { 7 };
+                        let code: i32 = if delta.y > 0.0 {
+                            4
+                        } else if delta.y < 0.0 {
+                            5
+                        } else if delta.x > 0.0 {
+                            6
+                        } else {
+                            7
+                        };
                         let ticks: f32 = wheel_ticks(*unit, if delta.y != 0.0 { delta.y } else { delta.x });
                         host.mouse_rel(x, y, game.buttons, code, true, ticks, 0.0, 0.0);
                         host.mouse_rel(x, y, game.buttons, code, false, 0.0, 0.0, 0.0);
@@ -417,7 +597,8 @@ impl Engine {
         if !focused {
             return;
         }
-        let now: i32 = ctx.input(|input| (input.modifiers.shift as i32) | ((input.modifiers.ctrl as i32) << 1) | ((input.modifiers.alt as i32) << 2));
+        let now: i32 =
+            ctx.input(|input| (input.modifiers.shift as i32) | ((input.modifiers.ctrl as i32) << 1) | ((input.modifiers.alt as i32) << 2));
         let newly_down: i32 = now & !game.mods_sent;
         let newly_up: i32 = game.mods_sent & !now;
         for (code, bit) in MODIFIER_KEYS {
@@ -525,7 +706,16 @@ pub fn translate_keys(events: &[egui::Event]) -> Vec<KeyOut> {
                 if *key != egui::Key::Escape {
                     if let Some(typed) = super::view::godot_key_pub(*key) {
                         let phys: i64 = physical_key.and_then(super::view::godot_key_pub).unwrap_or(typed);
-                        let shifted: bool = matches!(*key, egui::Key::Exclamationmark | egui::Key::Colon | egui::Key::Questionmark | egui::Key::Pipe | egui::Key::OpenCurlyBracket | egui::Key::CloseCurlyBracket | egui::Key::Plus);
+                        let shifted: bool = matches!(
+                            *key,
+                            egui::Key::Exclamationmark
+                                | egui::Key::Colon
+                                | egui::Key::Questionmark
+                                | egui::Key::Pipe
+                                | egui::Key::OpenCurlyBracket
+                                | egui::Key::CloseCurlyBracket
+                                | egui::Key::Plus
+                        );
                         let code: i64 = if shifted && physical_key.is_some() { phys } else { typed };
                         let mut unicode: u32 = 0;
                         if *pressed {
@@ -537,7 +727,10 @@ pub fn translate_keys(events: &[egui::Event]) -> Vec<KeyOut> {
                                 }
                             }
                         }
-                        let mods: i32 = (modifiers.shift as i32) | ((modifiers.ctrl as i32) << 1) | ((modifiers.alt as i32) << 2) | if *repeat && *pressed { 8 } else { 0 };
+                        let mods: i32 = (modifiers.shift as i32)
+                            | ((modifiers.ctrl as i32) << 1)
+                            | ((modifiers.alt as i32) << 2)
+                            | if *repeat && *pressed { 8 } else { 0 };
                         out.push(KeyOut { code, phys, unicode, pressed: *pressed, mods });
                     }
                 }
@@ -561,9 +754,15 @@ mod tests;
 
 pub(super) fn native_game_size(project: &Path) -> (u32, u32) {
     let text: String = std::fs::read_to_string(project.join("project.godot")).unwrap_or_default();
-    let read = |key: &str| -> Option<u32> { text.lines().find_map(|line| line.trim().strip_prefix(key).and_then(|rest| rest.strip_prefix('=')).and_then(|value| value.trim().parse::<u32>().ok())) };
-    let width: u32 = read("window/size/window_width_override").filter(|v| *v > 0).or_else(|| read("window/size/viewport_width")).unwrap_or(1152);
-    let height: u32 = read("window/size/window_height_override").filter(|v| *v > 0).or_else(|| read("window/size/viewport_height")).unwrap_or(648);
+    let read = |key: &str| -> Option<u32> {
+        text.lines().find_map(|line| {
+            line.trim().strip_prefix(key).and_then(|rest| rest.strip_prefix('=')).and_then(|value| value.trim().parse::<u32>().ok())
+        })
+    };
+    let width: u32 =
+        read("window/size/window_width_override").filter(|v| *v > 0).or_else(|| read("window/size/viewport_width")).unwrap_or(1152);
+    let height: u32 =
+        read("window/size/window_height_override").filter(|v| *v > 0).or_else(|| read("window/size/viewport_height")).unwrap_or(648);
     (width.clamp(64, 3840), height.clamp(64, 2160))
 }
 
@@ -577,26 +776,55 @@ pub(super) fn boot_screen(painter: &egui::Painter, rect: Rect, time: f64, projec
     let c = rect.center();
     theme::kiln_mark(painter, c + vec2(0.0, -58.0), 1.5, ((time as f32 * 4.0).sin() * 0.5 + 0.5).clamp(0.0, 1.0));
     painter.text(c + vec2(0.0, -6.0), egui::Align2::CENTER_CENTER, "KILN", egui::FontId::new(30.0, theme::logo_font()), theme::BONE);
-    let text: String = if waited >= 45 { "The game is taking very long to start. Look at the Output panel for a script or asset error.".to_string() } else if project.is_empty() { "Loading the game".to_string() } else { format!("Loading {project}") };
+    let text: String = if waited >= 45 {
+        "The game is taking very long to start. Look at the Output panel for a script or asset error.".to_string()
+    } else if project.is_empty() {
+        "Loading the game".to_string()
+    } else {
+        format!("Loading {project}")
+    };
     painter.text(c + vec2(0.0, 28.0), egui::Align2::CENTER_CENTER, text, egui::FontId::proportional(13.0), theme::BONE2);
     let bar = Rect::from_center_size(c + vec2(0.0, 56.0), vec2(260.0, 6.0));
     painter.rect_filled(bar, 3.0, theme::INK2);
-    let t: f32 = ((time * 0.8).fract()) as f32; let w: f32 = 90.0; let x: f32 = bar.left() - w + t * (bar.width() + w * 2.0);
+    let t: f32 = ((time * 0.8).fract()) as f32;
+    let w: f32 = 90.0;
+    let x: f32 = bar.left() - w + t * (bar.width() + w * 2.0);
     painter.with_clip_rect(bar).rect_filled(Rect::from_min_size(pos2(x, bar.top()), vec2(w, bar.height())), 3.0, theme::EMBER);
 }
 
 impl Engine {
     pub(super) fn sync_runtime_select(&mut self, on: bool) {
         let Some(d) = &self.dbg else { return };
-        if !d.is_connected() { return; }
-        let kind: u8 = match self.xf.x.game.select_kind { 1 => 1, 2 => 2, _ => if self.scene.as_ref().is_some_and(|s| s.is3d) { 2 } else { 1 } };
+        if !d.is_connected() {
+            return;
+        }
+        let kind: u8 = match self.xf.x.game.select_kind {
+            1 => 1,
+            2 => 2,
+            _ => {
+                if self.scene.as_ref().is_some_and(|s| s.is3d) {
+                    2
+                } else {
+                    1
+                }
+            }
+        };
         let want: Option<(u8, u8)> = if on { Some((1, kind)) } else { Some((0, 0)) };
-        if self.xf.x.game.rts == want { return; }
+        if self.xf.x.game.rts == want {
+            return;
+        }
         let first: bool = self.xf.x.game.rts.is_none();
         self.xf.x.game.rts = want;
-        if first { d.send("scene:runtime_node_select_setup", vec![super::dbg::Var::Dict(vec![(super::dbg::Var::Str("debugger/max_node_selection".into()), super::dbg::Var::Int(1))])]); }
+        if first {
+            d.send(
+                "scene:runtime_node_select_setup",
+                vec![super::dbg::Var::Dict(vec![(super::dbg::Var::Str("debugger/max_node_selection".into()), super::dbg::Var::Int(1))])],
+            );
+        }
         d.send("scene:runtime_node_select_set_type", vec![super::dbg::Var::Int(if on { kind as i64 } else { 0 })]);
         d.send("scene:runtime_node_select_set_visible", vec![super::dbg::Var::Bool(on)]);
-        if on { d.send("scene:request_scene_tree", vec![]); }
+        if on {
+            d.send("scene:request_scene_tree", vec![]);
+        }
     }
 }

@@ -1,6 +1,13 @@
 use super::*;
 
-pub const EASES: [(&str, f32); 6] = [("Step (hold the value)", 0.0), ("Linear", 1.0), ("Ease in", 2.0), ("Ease out", 0.5), ("Ease in and out", -2.0), ("Ease out and in", -0.5)];
+pub const EASES: [(&str, f32); 6] = [
+    ("Step (hold the value)", 0.0),
+    ("Linear", 1.0),
+    ("Ease in", 2.0),
+    ("Ease out", 0.5),
+    ("Ease in and out", -2.0),
+    ("Ease out and in", -0.5),
+];
 
 pub fn ease_curve(t: f32, curve: f32) -> f32 {
     let x: f32 = t.clamp(0.0, 1.0);
@@ -8,11 +15,7 @@ pub fn ease_curve(t: f32, curve: f32) -> f32 {
         return 0.0;
     }
     if curve > 0.0 {
-        if curve < 1.0 {
-            1.0 - (1.0 - x).powf(1.0 / curve)
-        } else {
-            x.powf(curve)
-        }
+        if curve < 1.0 { 1.0 - (1.0 - x).powf(1.0 / curve) } else { x.powf(curve) }
     } else if x < 0.5 {
         (x * 2.0).powf(-curve) * 0.5
     } else {
@@ -47,7 +50,21 @@ pub struct Dope {
 
 impl Default for Dope {
     fn default() -> Self {
-        Dope { sel: None, drag: None, curves: false, record: false, zoom: 1.0, scroll: 0.0, track: 0, value_drag: None, find: String::new(), adding: false, owns_delete: false, new_name: String::new(), edit: None }
+        Dope {
+            sel: None,
+            drag: None,
+            curves: false,
+            record: false,
+            zoom: 1.0,
+            scroll: 0.0,
+            track: 0,
+            value_drag: None,
+            find: String::new(),
+            adding: false,
+            owns_delete: false,
+            new_name: String::new(),
+            edit: None,
+        }
     }
 }
 

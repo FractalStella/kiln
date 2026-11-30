@@ -48,7 +48,12 @@ impl Engine {
 
     pub(super) fn main_screen_switcher(&mut self, ui: &mut egui::Ui) {
         let now: Screen = self.main_screen_now();
-        for (screen, name, keys) in [(Screen::Flat, "2D", "screen_2d"), (Screen::Space, "3D", "screen_3d"), (Screen::Script, "Script", "screen_script"), (Screen::Game, "Game", "screen_game")] {
+        for (screen, name, keys) in [
+            (Screen::Flat, "2D", "screen_2d"),
+            (Screen::Space, "3D", "screen_3d"),
+            (Screen::Script, "Script", "screen_script"),
+            (Screen::Game, "Game", "screen_game"),
+        ] {
             let tip: String = keymap::binding(&self.xf.x.settings, keys);
             if ui.selectable_label(now == screen, name).on_hover_text(tip).clicked() {
                 self.main_screen(screen);

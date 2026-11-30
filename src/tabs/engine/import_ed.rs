@@ -1,6 +1,6 @@
-use super::*;
 use super::assets;
-use eframe::egui::{vec2, Color32, RichText};
+use super::*;
+use eframe::egui::{Color32, RichText, vec2};
 
 #[derive(Default)]
 pub struct ImportEd {
@@ -26,7 +26,10 @@ impl Engine {
             Ok(text) => {
                 self.xf.x.import_ed = ImportEd { open: true, res, file, text, msg: String::new() };
             }
-            Err(error) => notify(Level::Warn, format!("There is no import file for this ({error}). Godot makes it the first time the project is imported.")),
+            Err(error) => notify(
+                Level::Warn,
+                format!("There is no import file for this ({error}). Godot makes it the first time the project is imported."),
+            ),
         }
     }
 
@@ -41,7 +44,8 @@ impl Engine {
         let mut apply: bool = false;
         let mut default_wanted: bool = false;
         let importer: String = pcfg::get(&text, "remap/importer").map(|v| pcfg::unquote(&v)).unwrap_or_default();
-        egui::Window::new("Import settings").open(&mut open).default_size(vec2(520.0, 520.0)).show(ctx, |ui| { theme::dialog_look(ui);
+        egui::Window::new("Import settings").open(&mut open).default_size(vec2(520.0, 520.0)).show(ctx, |ui| {
+            theme::dialog_look(ui);
             ui.label(RichText::new(&res).size(11.5).color(theme::BONE3));
             ui.label(RichText::new(format!("Importer: {importer}")).size(11.5).color(theme::BONE2));
             let rows: Vec<(String, String)> = pcfg::section(&text, "params");
@@ -72,60 +76,81 @@ impl Engine {
             }
             egui::ScrollArea::vertical().max_height(380.0).auto_shrink([false, true]).show(ui, |ui| {
                 for (group, entries) in groups {
-                    egui::CollapsingHeader::new(RichText::new(&group).strong()).id_salt(("import_group", &group)).default_open(true).show(ui, |ui| {
-                        for (key, value) in entries {
-                            let param: Option<&&assets::Param> = known.iter().find(|param| param.key == key);
-                            ui.horizontal(|ui| {
-                                let label: String = param.map(|p| p.label.to_string()).unwrap_or_else(|| nice(key.split_once('/').map(|parts| parts.1).unwrap_or(&key)));
-                                let tip: String = param.map(|p| format!("{}\n{key}", p.tip)).unwrap_or_else(|| key.clone());
-                                crate::forge_ui::left_label(ui, &label, 200.0, theme::ROW_H, theme::BONE2).on_hover_text(tip);
-                                let name: String = format!("params/{key}");
-                                if let Some(assets::Kind::Choice(options)) = param.map(|p| &p.kind) {
-                                    if let Ok(current) = value.parse::<usize>() {
-                                        egui::ComboBox::from_id_salt(("import_choice", &key)).selected_text(options.get(current).copied().unwrap_or("Other")).width(220.0).show_ui(ui, |ui| {
-                                            for (index, option) in options.iter().enumerate() {
-                                                if ui.selectable_label(index == current, *option).clicked() {
-                                                    text = pcfg::set(&text, &name, &index.to_string());
-                                                }
-                                            }
-                                        });
-                                        return;
+                    egui::CollapsingHeader::new(RichText::new(&group).strong()).id_salt(("import_group", &group)).default_open(true).show(
+                        ui,
+                        |ui| {
+                            for (key, value) in entries {
+                                let param: Option<&&assets::Param> = known.iter().find(|param| param.key == key);
+                                ui.horizontal(|ui| {
+                                    let label: String = param
+                                        .map(|p| p.label.to_string())
+                                        .unwrap_or_else(|| nice(key.split_once('/').map(|parts| parts.1).unwrap_or(&key)));
+                                    let tip: String = param.map(|p| format!("{}\n{key}", p.tip)).unwrap_or_else(|| key.clone());
+                                    crate::forge_ui::left_label(ui, &label, 200.0, theme::ROW_H, theme::BONE2).on_hover_text(tip);
+                                    let name: String = format!("params/{key}");
+                                    if let Some(assets::Kind::Choice(options)) = param.map(|p| &p.kind) {
+                                        if let Ok(current) = value.parse::<usize>() {
+                                            egui::ComboBox::from_id_salt(("import_choice", &key))
+                                                .selected_text(options.get(current).copied().unwrap_or("Other"))
+                                                .width(220.0)
+                                                .show_ui(ui, |ui| {
+                                                    for (index, option) in options.iter().enumerate() {
+                                                        if ui.selectable_label(index == current, *option).clicked() {
+                                                            text = pcfg::set(&text, &name, &index.to_string());
+                                                        }
+                                                    }
+                                                });
+                                            return;
+                                        }
                                     }
-                                }
-                                if value == "true" || value == "false" {
-                                    let mut on: bool = value == "true";
-                                    if ui.checkbox(&mut on, "").changed() {
-                                        text = pcfg::set(&text, &name, &on.to_string());
+                                    if value == "true" || value == "false" {
+                                        let mut on: bool = value == "true";
+                                        if ui.checkbox(&mut on, "").changed() {
+                                            text = pcfg::set(&text, &name, &on.to_string());
+                                        }
+                                    } else if let Ok(whole) = value.parse::<i64>() {
+                                        let mut number: i64 = whole;
+                                        if ui.add(egui::DragValue::new(&mut number).speed(0.5)).changed() {
+                                            text = pcfg::set(&text, &name, &number.to_string());
+                                        }
+                                    } else if let Ok(real) = value.parse::<f64>() {
+                                        let mut number: f64 = real;
+                                        if ui.add(egui::DragValue::new(&mut number).speed(0.01)).changed() {
+                                            text = pcfg::set(&text, &name, &pcfg::fnum(number));
+                                        }
+                                    } else if value.starts_with('"') && !value.contains('\n') {
+                                        let mut edited: String = pcfg::unquote(&value);
+                                        if ui.add(egui::TextEdit::singleline(&mut edited).desired_width(200.0)).changed() {
+                                            text = pcfg::set(&text, &name, &pcfg::quote(&edited));
+                                        }
+                                    } else {
+                                        ui.label(
+                                            RichText::new(value.replace('\n', " ")).monospace().size(11.0).color(Color32::from_gray(160)),
+                                        );
                                     }
-                                } else if let Ok(whole) = value.parse::<i64>() {
-                                    let mut number: i64 = whole;
-                                    if ui.add(egui::DragValue::new(&mut number).speed(0.5)).changed() {
-                                        text = pcfg::set(&text, &name, &number.to_string());
-                                    }
-                                } else if let Ok(real) = value.parse::<f64>() {
-                                    let mut number: f64 = real;
-                                    if ui.add(egui::DragValue::new(&mut number).speed(0.01)).changed() {
-                                        text = pcfg::set(&text, &name, &pcfg::fnum(number));
-                                    }
-                                } else if value.starts_with('"') && !value.contains('\n') {
-                                    let mut edited: String = pcfg::unquote(&value);
-                                    if ui.add(egui::TextEdit::singleline(&mut edited).desired_width(200.0)).changed() {
-                                        text = pcfg::set(&text, &name, &pcfg::quote(&edited));
-                                    }
-                                } else {
-                                    ui.label(RichText::new(value.replace('\n', " ")).monospace().size(11.0).color(Color32::from_gray(160)));
-                                }
-                            });
-                        }
-                    });
+                                });
+                            }
+                        },
+                    );
                 }
             });
             ui.separator();
             ui.horizontal(|ui| {
-                if theme::primary_button(ui, "", "Apply and reimport", "Writes the settings to the .import file and lets Godot import the file again").clicked() {
+                if theme::primary_button(
+                    ui,
+                    "",
+                    "Apply and reimport",
+                    "Writes the settings to the .import file and lets Godot import the file again",
+                )
+                .clicked()
+                {
                     apply = true;
                 }
-                if ui.button("Use for all new files of this type").on_hover_text("Saves these values as the project's import defaults").clicked() {
+                if ui
+                    .button("Use for all new files of this type")
+                    .on_hover_text("Saves these values as the project's import defaults")
+                    .clicked()
+                {
                     default_wanted = true;
                 }
                 if !msg.is_empty() {
@@ -139,7 +164,8 @@ impl Engine {
             if let Some(project) = self.project() {
                 let path: PathBuf = project.join("project.godot");
                 let entries: Vec<(String, String)> = pcfg::section(&text, "params");
-                let result: std::io::Result<()> = std::fs::read_to_string(&path).and_then(|old| crate::util::save_file(&path, assets::write_importer_defaults(&old, &importer, &entries)));
+                let result: std::io::Result<()> = std::fs::read_to_string(&path)
+                    .and_then(|old| crate::util::save_file(&path, assets::write_importer_defaults(&old, &importer, &entries)));
                 self.xf.x.import_ed.msg = match result {
                     Ok(()) => "Saved as the default for new files".into(),
                     Err(error) => format!("Could not save: {error}"),

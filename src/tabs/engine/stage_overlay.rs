@@ -1,24 +1,59 @@
-use super::*;
 use super::grid2d;
 use super::viewcube;
-use eframe::egui::{pos2, vec2, Color32, Pos2, Rect, RichText, Stroke};
+use super::*;
+use eframe::egui::{Color32, Pos2, Rect, RichText, Stroke, pos2, vec2};
 
 fn tool_glyph(p: &egui::Painter, c: Pos2, i: usize, col: Color32) {
     let st = Stroke::new(1.7, col);
     match i {
-        0 => { p.add(egui::Shape::convex_polygon(vec![c + vec2(-5.0, -8.0), c + vec2(-5.0, 6.0), c + vec2(-1.5, 2.5), c + vec2(1.5, 8.0), c + vec2(3.5, 7.0), c + vec2(0.5, 1.5), c + vec2(5.5, 1.0)], col.gamma_multiply(0.3), st)); }
-        1 => { for d in [vec2(1.0, 0.0), vec2(-1.0, 0.0), vec2(0.0, 1.0), vec2(0.0, -1.0)] { let tip = c + d * 9.0; p.line_segment([c, tip], st); let n = vec2(-d.y, d.x); p.add(egui::Shape::line(vec![tip - d * 3.5 + n * 3.0, tip, tip - d * 3.5 - n * 3.0], st)); } }
-        2 => { let r = 7.0; let pts: Vec<Pos2> = (0..=18).map(|k| { let a = -2.4 + k as f32 * 4.6 / 18.0; c + vec2(a.cos(), a.sin()) * r }).collect(); let end = *pts.last().unwrap(); p.add(egui::Shape::line(pts, st)); p.add(egui::Shape::line(vec![end + vec2(-4.0, -1.0), end, end + vec2(0.5, 4.5)], st)); }
+        0 => {
+            p.add(egui::Shape::convex_polygon(
+                vec![
+                    c + vec2(-5.0, -8.0),
+                    c + vec2(-5.0, 6.0),
+                    c + vec2(-1.5, 2.5),
+                    c + vec2(1.5, 8.0),
+                    c + vec2(3.5, 7.0),
+                    c + vec2(0.5, 1.5),
+                    c + vec2(5.5, 1.0),
+                ],
+                col.gamma_multiply(0.3),
+                st,
+            ));
+        }
+        1 => {
+            for d in [vec2(1.0, 0.0), vec2(-1.0, 0.0), vec2(0.0, 1.0), vec2(0.0, -1.0)] {
+                let tip = c + d * 9.0;
+                p.line_segment([c, tip], st);
+                let n = vec2(-d.y, d.x);
+                p.add(egui::Shape::line(vec![tip - d * 3.5 + n * 3.0, tip, tip - d * 3.5 - n * 3.0], st));
+            }
+        }
+        2 => {
+            let r = 7.0;
+            let pts: Vec<Pos2> = (0..=18)
+                .map(|k| {
+                    let a = -2.4 + k as f32 * 4.6 / 18.0;
+                    c + vec2(a.cos(), a.sin()) * r
+                })
+                .collect();
+            let end = *pts.last().unwrap();
+            p.add(egui::Shape::line(pts, st));
+            p.add(egui::Shape::line(vec![end + vec2(-4.0, -1.0), end, end + vec2(0.5, 4.5)], st));
+        }
         4 => {
             p.rect_stroke(Rect::from_center_size(c, vec2(14.0, 10.0)), 1.0, st, egui::StrokeKind::Middle);
             for d in [vec2(-7.0, -5.0), vec2(7.0, -5.0), vec2(-7.0, 5.0), vec2(7.0, 5.0)] {
                 p.rect_filled(Rect::from_center_size(c + d, vec2(3.5, 3.5)), 0.5, col);
             }
         }
-        _ => { p.rect_stroke(Rect::from_center_size(c + vec2(-1.5, 1.5), vec2(9.0, 9.0)), 1.0, st, egui::StrokeKind::Middle); p.line_segment([c + vec2(2.0, -2.0), c + vec2(8.0, -8.0)], st); p.add(egui::Shape::line(vec![c + vec2(3.0, -8.0), c + vec2(8.0, -8.0), c + vec2(8.0, -3.0)], st)); }
+        _ => {
+            p.rect_stroke(Rect::from_center_size(c + vec2(-1.5, 1.5), vec2(9.0, 9.0)), 1.0, st, egui::StrokeKind::Middle);
+            p.line_segment([c + vec2(2.0, -2.0), c + vec2(8.0, -8.0)], st);
+            p.add(egui::Shape::line(vec![c + vec2(3.0, -8.0), c + vec2(8.0, -8.0), c + vec2(8.0, -3.0)], st));
+        }
     }
 }
-
 
 const TOOL_NAMES: [&str; 5] = ["Select  Q", "Move  W", "Rotate  E", "Scale  R", "Rect  T"];
 
@@ -77,7 +112,10 @@ impl Engine {
         }
         painter.line_segment([pos2(palette.left() + 8.0, y), pos2(palette.right() - 8.0, y)], Stroke::new(1.0, theme::INK3));
         y += 8.0;
-        let options: [(&str, bool, &str); 2] = [("snap", self.xf.snap, "Snap to the grid  Y  (hold Ctrl to flip it while dragging)"), ("local", self.xf.local, "Move along the node's own axes  Z")];
+        let options: [(&str, bool, &str); 2] = [
+            ("snap", self.xf.snap, "Snap to the grid  Y  (hold Ctrl to flip it while dragging)"),
+            ("local", self.xf.local, "Move along the node's own axes  Z"),
+        ];
         for (index, (label, on, tip)) in options.iter().enumerate() {
             let button: Rect = Rect::from_min_size(pos2(palette.left() + 3.0, y), vec2(36.0, 34.0));
             let response: egui::Response = ui.interact(button, egui::Id::new(("toolopt", index)), egui::Sense::click());
@@ -86,7 +124,13 @@ impl Engine {
             } else if response.hovered() {
                 painter.rect_filled(button, 8.0, theme::INK2);
             }
-            painter.text(button.center(), egui::Align2::CENTER_CENTER, *label, egui::FontId::proportional(10.5), if *on { theme::BONE } else { theme::BONE2 });
+            painter.text(
+                button.center(),
+                egui::Align2::CENTER_CENTER,
+                *label,
+                egui::FontId::proportional(10.5),
+                if *on { theme::BONE } else { theme::BONE2 },
+            );
             if response.on_hover_text(*tip).clicked() {
                 if index == 0 {
                     self.xf.snap = !self.xf.snap;
@@ -111,7 +155,13 @@ impl Engine {
             if active {
                 painter.rect_filled(button, 12.0, theme::EMBER_DIM);
             }
-            painter.text(button.center(), egui::Align2::CENTER_CENTER, *name, egui::FontId::proportional(12.5), if active { theme::BONE } else { theme::BONE2 });
+            painter.text(
+                button.center(),
+                egui::Align2::CENTER_CENTER,
+                *name,
+                egui::FontId::proportional(12.5),
+                if active { theme::BONE } else { theme::BONE2 },
+            );
             let tip: &str = if *want_flat { "The flat layer: UI and 2D nodes of this scene" } else { "The 3D world" };
             if response.on_hover_text(tip).clicked() && !active {
                 self.xf.mode2d = *want_flat;
@@ -122,7 +172,10 @@ impl Engine {
     }
 
     fn view_menu(&mut self, ui: &mut egui::Ui, area: Rect, is3d: bool) {
-        let button: Rect = Rect::from_min_size(pos2(area.center().x + 28.0, area.top() + if !is3d && self.xf.nav.rulers { super::grid2d::RULER_HEIGHT + 6.0 } else { 9.0 }), vec2(84.0, 30.0));
+        let button: Rect = Rect::from_min_size(
+            pos2(area.center().x + 28.0, area.top() + if !is3d && self.xf.nav.rulers { super::grid2d::RULER_HEIGHT + 6.0 } else { 9.0 }),
+            vec2(84.0, 30.0),
+        );
         let mut menu_ui: egui::Ui = ui.new_child(egui::UiBuilder::new().max_rect(button));
         let selected_is_camera: bool = is3d && self.sel_class() == "Camera3D";
         let selected: String = self.sel.clone();
@@ -240,9 +293,26 @@ impl Engine {
     }
 
     fn projection_button(&mut self, ui: &mut egui::Ui, at: Pos2) {
-        const WAYS: [(&str, [f32; 2]); 6] = [("Top", [0.0, 1.5533]), ("Bottom", [0.0, -1.5533]), ("Front", [0.0, 0.0]), ("Rear", [std::f32::consts::PI, 0.0]), ("Right", [std::f32::consts::FRAC_PI_2, 0.0]), ("Left", [-std::f32::consts::FRAC_PI_2, 0.0])];
-        let facing: Option<&str> = WAYS.iter().find(|way| (self.cam3[0] - way.1[0]).abs() < 0.01 && (self.cam3[1] - way.1[1]).abs() < 0.01).map(|way| way.0);
-        let title: String = if self.xf.nav.cinematic { "Cinematic".to_string() } else { match (facing, self.xf.nav.ortho) { (Some(name), true) => name.to_string(), (Some(name), false) => format!("{name} · perspective"), (None, true) => "Orthographic".to_string(), (None, false) => "Perspective".to_string() } };
+        const WAYS: [(&str, [f32; 2]); 6] = [
+            ("Top", [0.0, 1.5533]),
+            ("Bottom", [0.0, -1.5533]),
+            ("Front", [0.0, 0.0]),
+            ("Rear", [std::f32::consts::PI, 0.0]),
+            ("Right", [std::f32::consts::FRAC_PI_2, 0.0]),
+            ("Left", [-std::f32::consts::FRAC_PI_2, 0.0]),
+        ];
+        let facing: Option<&str> =
+            WAYS.iter().find(|way| (self.cam3[0] - way.1[0]).abs() < 0.01 && (self.cam3[1] - way.1[1]).abs() < 0.01).map(|way| way.0);
+        let title: String = if self.xf.nav.cinematic {
+            "Cinematic".to_string()
+        } else {
+            match (facing, self.xf.nav.ortho) {
+                (Some(name), true) => name.to_string(),
+                (Some(name), false) => format!("{name} · perspective"),
+                (None, true) => "Orthographic".to_string(),
+                (None, false) => "Perspective".to_string(),
+            }
+        };
         let mut child: egui::Ui = ui.new_child(egui::UiBuilder::new().max_rect(Rect::from_min_size(at, vec2(190.0, 28.0))));
         let mut moved: bool = false;
         child.menu_button(format!("{title}  ▾"), |ui| {
@@ -282,7 +352,11 @@ impl Engine {
     }
 
     fn language_menu(&mut self, ui: &mut egui::Ui) {
-        let shown: String = if self.xf.x.preview_locale.is_empty() { "Preview language: off".to_string() } else { format!("Preview language: {}", self.xf.x.preview_locale) };
+        let shown: String = if self.xf.x.preview_locale.is_empty() {
+            "Preview language: off".to_string()
+        } else {
+            format!("Preview language: {}", self.xf.x.preview_locale)
+        };
         let locales: Vec<String> = self.xf.x.locales.clone();
         let mut chosen: Option<String> = None;
         let opened = ui.menu_button(shown, |ui| {
@@ -313,7 +387,11 @@ impl Engine {
         let area: Rect = resp.rect;
         let painter: egui::Painter = ui.painter().clone();
         let flat_rulers: bool = !is3d && self.xf.nav.rulers;
-        let palette_origin: Pos2 = if flat_rulers { area.left_top() + vec2(grid2d::RULER_WIDTH + 10.0, grid2d::RULER_HEIGHT + 10.0) } else { area.left_top() + vec2(12.0, 12.0) };
+        let palette_origin: Pos2 = if flat_rulers {
+            area.left_top() + vec2(grid2d::RULER_WIDTH + 10.0, grid2d::RULER_HEIGHT + 10.0)
+        } else {
+            area.left_top() + vec2(12.0, 12.0)
+        };
         self.tool_palette(ui, palette_origin);
         if scene3 {
             self.mode_pill(ui, area);
@@ -343,22 +421,54 @@ impl Engine {
         };
         let hint_font: egui::FontId = egui::FontId::proportional(11.0);
         let hint_text: String = theme::elide(&painter, hint, &hint_font, (area.width() - 240.0).max(60.0), false);
-        painter.text(area.left_bottom() + vec2(100.0, -12.0), egui::Align2::LEFT_BOTTOM, hint_text, hint_font, theme::BONE3.gamma_multiply(0.85));
+        painter.text(
+            area.left_bottom() + vec2(100.0, -12.0),
+            egui::Align2::LEFT_BOTTOM,
+            hint_text,
+            hint_font,
+            theme::BONE3.gamma_multiply(0.85),
+        );
         if self.xf.stats {
             let stats: &Value = &self.xf.stats_val;
-            let text: String = format!("{} fps   {} draws   {} objects   {:.0} MB   {} nodes   camera lag {:.0} ms", stats["fps"].as_i64().unwrap_or(0), stats["draw"].as_i64().unwrap_or(0), stats["objects"].as_i64().unwrap_or(0), stats["mem"].as_f64().unwrap_or(0.0) / 1048576.0, stats["nodes"].as_i64().unwrap_or(0), self.xf.x.latency_ms);
-            painter.text(area.left_bottom() + vec2(14.0, -32.0), egui::Align2::LEFT_BOTTOM, text, egui::FontId::monospace(11.0), theme::BONE2);
+            let text: String = format!(
+                "{} fps   {} draws   {} objects   {:.0} MB   {} nodes   camera lag {:.0} ms",
+                stats["fps"].as_i64().unwrap_or(0),
+                stats["draw"].as_i64().unwrap_or(0),
+                stats["objects"].as_i64().unwrap_or(0),
+                stats["mem"].as_f64().unwrap_or(0.0) / 1048576.0,
+                stats["nodes"].as_i64().unwrap_or(0),
+                self.xf.x.latency_ms
+            );
+            painter.text(
+                area.left_bottom() + vec2(14.0, -32.0),
+                egui::Align2::LEFT_BOTTOM,
+                text,
+                egui::FontId::monospace(11.0),
+                theme::BONE2,
+            );
             ctx.request_repaint_after(Duration::from_millis(500));
         }
         if let Some(shown) = self.xf.nav.speed_toast {
             if shown.elapsed() < Duration::from_millis(1200) {
                 let text: String = format!("Fly speed {:.2}x", self.xf.nav.fly_speed);
-                painter.text(area.center_bottom() + vec2(0.0, -44.0), egui::Align2::CENTER_BOTTOM, text, egui::FontId::proportional(14.0), theme::EMBER_HI);
+                painter.text(
+                    area.center_bottom() + vec2(0.0, -44.0),
+                    egui::Align2::CENTER_BOTTOM,
+                    text,
+                    egui::FontId::proportional(14.0),
+                    theme::EMBER_HI,
+                );
                 ctx.request_repaint_after(Duration::from_millis(100));
             }
         }
         if !self.xf.nav.look_through.is_empty() {
-            painter.text(area.center_top() + vec2(0.0, 58.0), egui::Align2::CENTER_TOP, format!("Looking through {}", self.xf.nav.look_through), egui::FontId::proportional(13.0), theme::EMBER_HI);
+            painter.text(
+                area.center_top() + vec2(0.0, 58.0),
+                egui::Align2::CENTER_TOP,
+                format!("Looking through {}", self.xf.nav.look_through),
+                egui::FontId::proportional(13.0),
+                theme::EMBER_HI,
+            );
         }
         if self.xf.snap {
             let mut step: f32 = self.xf.step;

@@ -1,9 +1,14 @@
 use super::engine_lint::EngineLintMode;
 use super::ide_ui::{hash_of, line_col};
 use super::*;
-use crate::ember::{docs, engine_diag::{lookup_summary, word_at}, ide as eide, Style};
+use crate::ember::{
+    Style, docs,
+    engine_diag::{lookup_summary, word_at},
+    ide as eide,
+};
 
-const KIND_NAMES: [&str; 11] = ["class", "function", "signal", "variable", "member", "enum", "constant", "node path", "file path", "text", "keyword"];
+const KIND_NAMES: [&str; 11] =
+    ["class", "function", "signal", "variable", "member", "enum", "constant", "node path", "file path", "text", "keyword"];
 const MAX_ITEMS: usize = 300;
 const HINT_MARKER: char = '\u{FFFF}';
 
@@ -85,14 +90,19 @@ pub(super) fn engine_items(items: &Value, prefix: &str) -> Vec<eide::Item2> {
     for item in items.as_array().map(|list| list.as_slice()).unwrap_or(&[]) {
         let display: &str = item["display"].as_str().unwrap_or("");
         let insert: &str = item["insert"].as_str().unwrap_or(display);
-        let matchable: &str = insert.trim_matches(|character: char| character == '(' || character == '"' || character == '\'' || character == '/');
+        let matchable: &str =
+            insert.trim_matches(|character: char| character == '(' || character == '"' || character == '\'' || character == '/');
         let Some(rank) = prefix_rank(matchable, prefix) else { continue };
         let kind: i64 = item["kind"].as_i64().unwrap_or(3);
         let detail: String = match item["default"].as_str() {
             Some(value) if !value.is_empty() => format!("{} = {value}", KIND_NAMES.get(kind as usize).copied().unwrap_or("")),
             _ => KIND_NAMES.get(kind as usize).copied().unwrap_or("").to_string(),
         };
-        ranked.push((rank, item["location"].as_i64().unwrap_or(1024), eide::Item2 { label: display.to_string(), insert: insert.to_string(), detail, kind: completion_kind(kind) }));
+        ranked.push((
+            rank,
+            item["location"].as_i64().unwrap_or(1024),
+            eide::Item2 { label: display.to_string(), insert: insert.to_string(), detail, kind: completion_kind(kind) },
+        ));
     }
     ranked.sort_by(|first, second| (first.0, first.1, &first.2.label).cmp(&(second.0, second.1, &second.2.label)));
     let mut seen: std::collections::HashSet<String> = std::collections::HashSet::new();
@@ -101,46 +111,101 @@ pub(super) fn engine_items(items: &Value, prefix: &str) -> Vec<eide::Item2> {
 
 pub(super) fn type_receiver(text: &str, start: usize) -> Option<String> {
     let before: Vec<char> = text.chars().take(start).collect();
-    if before.last() != Some(&'.') { return None; }
-    let end = before.len() - 1; let mut from = end;
-    while from > 0 && (before[from - 1].is_alphanumeric() || before[from - 1] == '_') { from -= 1; }
-    if from > 0 && before[from - 1] == '.' { return None; }
+    if before.last() != Some(&'.') {
+        return None;
+    }
+    let end = before.len() - 1;
+    let mut from = end;
+    while from > 0 && (before[from - 1].is_alphanumeric() || before[from - 1] == '_') {
+        from -= 1;
+    }
+    if from > 0 && before[from - 1] == '.' {
+        return None;
+    }
     let word: String = before[from..end].iter().collect();
     word.starts_with(|c: char| c.is_uppercase()).then_some(word)
 }
 
 pub(super) fn type_members(class: &str, prefix: &str) -> Vec<eide::Item2> {
-    let all = docs::blocking(); let mut out: Vec<eide::Item2> = vec![];
+    let all = docs::blocking();
+    let mut out: Vec<eide::Item2> = vec![];
     let Some(doc) = all.class(class).filter(|c| c.origin == docs::Origin::Godot) else { return out };
     for m in &doc.members {
-        let (insert, kind) = match m.kind { docs::Kind::Constant => (m.name.clone(), 'c'), docs::Kind::Method if m.q.contains("static") => (format!("{}(", m.name), 'f'), _ => continue };
-        if prefix_rank(&m.name, prefix).is_some() { out.push(eide::Item2 { label: m.name.clone(), insert, detail: m.signature(), kind }); }
+        let (insert, kind) = match m.kind {
+            docs::Kind::Constant => (m.name.clone(), 'c'),
+            docs::Kind::Method if m.q.contains("static") => (format!("{}(", m.name), 'f'),
+            _ => continue,
+        };
+        if prefix_rank(&m.name, prefix).is_some() {
+            out.push(eide::Item2 { label: m.name.clone(), insert, detail: m.signature(), kind });
+        }
     }
     out
 }
 
 pub(super) fn add_type_members(items: &mut Vec<eide::Item2>, text: &str, start: usize, prefix: &str) {
     let Some(class) = type_receiver(text, start) else { return };
-    let missing: Vec<eide::Item2> = type_members(&class, prefix).into_iter().filter(|new| !items.iter().any(|old| old.insert.trim_end_matches(['(', ')']) == new.insert.trim_end_matches('('))).collect();
+    let missing: Vec<eide::Item2> = type_members(&class, prefix)
+        .into_iter()
+        .filter(|new| !items.iter().any(|old| old.insert.trim_end_matches(['(', ')']) == new.insert.trim_end_matches('(')))
+        .collect();
     items.splice(0..0, missing);
 }
 
 pub(super) fn docs_for(text: &str, idx: usize) -> Option<docs::Target> {
     let all = docs::blocking();
-    let chars: Vec<char> = text.chars().collect(); let word_char = |c: &char| c.is_alphanumeric() || *c == '_';
-    let mut a = idx.min(chars.len()); let mut b = a; while a > 0 && word_char(&chars[a - 1]) { a -= 1; } while b < chars.len() && word_char(&chars[b]) { b += 1; }
-    if a == b { return None; }
+    let chars: Vec<char> = text.chars().collect();
+    let word_char = |c: &char| c.is_alphanumeric() || *c == '_';
+    let mut a = idx.min(chars.len());
+    let mut b = a;
+    while a > 0 && word_char(&chars[a - 1]) {
+        a -= 1;
+    }
+    while b < chars.len() && word_char(&chars[b]) {
+        b += 1;
+    }
+    if a == b {
+        return None;
+    }
     let word: String = chars[a..b].iter().collect();
     let godot = |name: &str| all.class(name).is_some_and(|c| c.origin == docs::Origin::Godot);
-    if godot(&word) { return Some(docs::Target::Class(word)); }
+    if godot(&word) {
+        return Some(docs::Target::Class(word));
+    }
     let snake = crate::ember::names::to_snake(&word);
     let names = [word.clone(), snake.clone(), format!("_{}", snake.trim_start_matches('_'))];
-    let receiver: Option<String> = (a > 0 && chars[a - 1] == '.').then(|| { let mut from = a - 1; while from > 0 && word_char(&chars[from - 1]) { from -= 1; } chars[from..a - 1].iter().collect() });
-    let base: Option<String> = text.lines().find_map(|l| { let l = l.trim(); l.strip_prefix("extends ").or_else(|| l.contains("class ").then(|| l.split_once(':').map(|x| x.1)).flatten()).map(|x| x.trim().trim_end_matches(['{', ':']).split([',', ' ']).next().unwrap_or("").to_string()) });
-    for class in receiver.iter().filter(|r| godot(r)).chain(base.iter()).map(String::as_str).chain(["Node", "Node2D", "Node3D", "@GlobalScope", "@GDScript"]) {
-        for name in &names { if let Some((owner, member)) = all.member(class, name) { return Some(docs::Target::Member(owner.name.clone(), member.name.clone())); } }
+    let receiver: Option<String> = (a > 0 && chars[a - 1] == '.').then(|| {
+        let mut from = a - 1;
+        while from > 0 && word_char(&chars[from - 1]) {
+            from -= 1;
+        }
+        chars[from..a - 1].iter().collect()
+    });
+    let base: Option<String> = text.lines().find_map(|l| {
+        let l = l.trim();
+        l.strip_prefix("extends ")
+            .or_else(|| l.contains("class ").then(|| l.split_once(':').map(|x| x.1)).flatten())
+            .map(|x| x.trim().trim_end_matches(['{', ':']).split([',', ' ']).next().unwrap_or("").to_string())
+    });
+    for class in receiver.iter().filter(|r| godot(r)).chain(base.iter()).map(String::as_str).chain([
+        "Node",
+        "Node2D",
+        "Node3D",
+        "@GlobalScope",
+        "@GDScript",
+    ]) {
+        for name in &names {
+            if let Some((owner, member)) = all.member(class, name) {
+                return Some(docs::Target::Member(owner.name.clone(), member.name.clone()));
+            }
+        }
     }
-    let mut found: Vec<(&String, &str)> = all.classes.values().filter(|c| c.origin == docs::Origin::Godot).filter_map(|c| c.members.iter().find(|m| names.contains(&m.name)).map(|m| (&c.name, m.name.as_str()))).collect();
+    let mut found: Vec<(&String, &str)> = all
+        .classes
+        .values()
+        .filter(|c| c.origin == docs::Origin::Godot)
+        .filter_map(|c| c.members.iter().find(|m| names.contains(&m.name)).map(|m| (&c.name, m.name.as_str())))
+        .collect();
     found.sort_by_key(|f| (f.0.len(), f.0.clone()));
     found.first().map(|(class, member)| docs::Target::Member((*class).clone(), member.to_string()))
 }
@@ -207,22 +272,40 @@ impl Engine {
         let prefix: String = file.text.chars().skip(target.start).take(target.cursor.saturating_sub(target.start)).collect();
         let mut items: Vec<eide::Item2> = engine_items(&reply["result"]["items"], &prefix);
         add_type_members(&mut items, &file.text, target.start, &prefix);
-        if items.is_empty() { self.rust_completion(&target); return; }
+        if items.is_empty() {
+            self.rust_completion(&target);
+            return;
+        }
         let exact: bool = items.len() == 1 && items[0].insert.trim_end_matches('(') == prefix;
-        file.comp = if !items.is_empty() && (target.manual || target.dot || !prefix.is_empty()) && !(exact && !target.manual) { Some(Comp { items, sel: 0, start: target.start, at: target.cursor }) } else { None };
+        file.comp = if !items.is_empty() && (target.manual || target.dot || !prefix.is_empty()) && !(exact && !target.manual) {
+            Some(Comp { items, sel: 0, start: target.start, at: target.cursor })
+        } else {
+            None
+        };
     }
 
     fn rust_completion(&mut self, target: &CompleteTarget) {
-        let Some((text, style, cursor)) = self.open_files.iter().find(|file| file.path == target.path).map(|file| (file.text.clone(), Self::style_of(file), file.cursor)) else { return };
+        let Some((text, style, cursor)) =
+            self.open_files.iter().find(|file| file.path == target.path).map(|file| (file.text.clone(), Self::style_of(file), file.cursor))
+        else {
+            return;
+        };
         if hash_of(&text) != target.hash || cursor != target.cursor {
             return;
         }
         let (line, column) = line_col(&text, cursor);
         let (start, mut items) = eide::complete(&text, style, line, column, &self.db, &self.project_classes);
         let start_index: usize = line_start_index(&text, line) + start;
-        if style == Style::Gd { let prefix: String = text.chars().skip(start_index).take(cursor.saturating_sub(start_index)).collect(); add_type_members(&mut items, &text, start_index, &prefix); }
+        if style == Style::Gd {
+            let prefix: String = text.chars().skip(start_index).take(cursor.saturating_sub(start_index)).collect();
+            add_type_members(&mut items, &text, start_index, &prefix);
+        }
         if let Some(file) = self.open_files.iter_mut().find(|file| file.path == target.path) {
-            file.comp = if !items.is_empty() && (target.manual || target.dot || column > start) { Some(Comp { items, sel: 0, start: start_index, at: cursor }) } else { None };
+            file.comp = if !items.is_empty() && (target.manual || target.dot || column > start) {
+                Some(Comp { items, sel: 0, start: start_index, at: cursor })
+            } else {
+                None
+            };
         }
     }
 
@@ -246,7 +329,10 @@ impl Engine {
             self.xf.x.complete.hint_missing = true;
             return;
         }
-        let current: bool = self.open_files.iter().any(|file| file.path == target.path && hash_of(&file.text) == target.hash && file.cursor == target.cursor);
+        let current: bool = self
+            .open_files
+            .iter()
+            .any(|file| file.path == target.path && hash_of(&file.text) == target.hash && file.cursor == target.cursor);
         if !current {
             return;
         }
@@ -290,7 +376,13 @@ impl Engine {
     }
 
     pub(super) fn engine_hover_info(&self, path: &Path, hash: u64, idx: usize) -> Option<String> {
-        self.xf.x.complete.hover_info.as_ref().filter(|(hover_path, hover_hash, hover_idx, _)| hover_path == path && *hover_hash == hash && *hover_idx == idx).map(|(_, _, _, text)| text.clone())
+        self.xf
+            .x
+            .complete
+            .hover_info
+            .as_ref()
+            .filter(|(hover_path, hover_hash, hover_idx, _)| hover_path == path && *hover_hash == hash && *hover_idx == idx)
+            .map(|(_, _, _, text)| text.clone())
     }
 
     pub(super) fn apply_engine_lookup(&mut self, target: LookupTarget, reply: &Value) {
@@ -337,13 +429,20 @@ impl Engine {
         if class.is_empty() {
             return false;
         }
-        let docs_target: docs::Target = if member.is_empty() { docs::Target::Class(class.to_string()) } else { docs::Target::Member(class.to_string(), member.to_string()) };
+        let docs_target: docs::Target = if member.is_empty() {
+            docs::Target::Class(class.to_string())
+        } else {
+            docs::Target::Member(class.to_string(), member.to_string())
+        };
         self.docs_open_at(docs_target);
         true
     }
 
     pub(super) fn go_to_definition(&mut self, file: &mut OpenFile, idx: usize, style: Style, tell_when_missing: bool) {
-        if file.kind == FKind::Cs { self.cs_definition(file, idx, tell_when_missing); return; }
+        if file.kind == FKind::Cs {
+            self.cs_definition(file, idx, tell_when_missing);
+            return;
+        }
         if self.request_engine_lookup(&file.path, file.kind, &file.text, idx, LookupPurpose::Definition) {
             return;
         }
@@ -360,7 +459,8 @@ impl Engine {
 
     pub(super) fn show_symbol_docs(&mut self, text: &str, idx: usize) -> bool {
         let Some(target) = docs_for(text, idx) else { return false };
-        self.docs_open_at(target); true
+        self.docs_open_at(target);
+        true
     }
 
     fn definition_in(&mut self, file: &mut OpenFile, idx: usize, style: Style, tell_when_missing: bool) {

@@ -1,5 +1,5 @@
 use eframe::egui::Color32;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::sync::OnceLock;
 
@@ -79,7 +79,14 @@ pub struct Kind {
     pub preset: &'static [(&'static str, &'static str)],
 }
 
-const fn kind(name: &'static str, class: &'static str, group: Group, glyph: Glyph, blurb: &'static str, preset: &'static [(&'static str, &'static str)]) -> Kind {
+const fn kind(
+    name: &'static str,
+    class: &'static str,
+    group: Group,
+    glyph: Glyph,
+    blurb: &'static str,
+    preset: &'static [(&'static str, &'static str)],
+) -> Kind {
     Kind { name, class, group, glyph, blurb, preset }
 }
 
@@ -90,13 +97,27 @@ pub const KINDS: &[Kind] = &[
     kind("Mover", "CharacterBody3D", Group::World, Glyph::Mover, "Moved by script, collides with solids", &[]),
     kind("Physical", "RigidBody3D", Group::World, Glyph::Physical, "Simulated by physics", &[]),
     kind("Zone", "Area3D", Group::World, Glyph::Zone, "Detects bodies entering and leaving", &[]),
-    kind("Collision", "CollisionShape3D", Group::World, Glyph::Shape, "The collision shape of a solid, mover or zone", &[("shape", "new:BoxShape3D")]),
+    kind(
+        "Collision",
+        "CollisionShape3D",
+        Group::World,
+        Glyph::Shape,
+        "The collision shape of a solid, mover or zone",
+        &[("shape", "new:BoxShape3D")],
+    ),
     kind("Sun", "DirectionalLight3D", Group::World, Glyph::Sun, "Directional light, such as sunlight", &[]),
     kind("Lamp", "OmniLight3D", Group::World, Glyph::Lamp, "Point light", &[]),
     kind("Spotlight", "SpotLight3D", Group::World, Glyph::Spot, "Cone-shaped light", &[]),
     kind("Camera", "Camera3D", Group::World, Glyph::Camera, "Defines the rendered view", &[]),
     kind("Sound", "AudioStreamPlayer3D", Group::World, Glyph::Sound, "Positional sound", &[]),
-    kind("Sky and fog", "WorldEnvironment", Group::World, Glyph::Sky, "Sky, fog, glow and colour grading", &[("environment", "new:Environment")]),
+    kind(
+        "Sky and fog",
+        "WorldEnvironment",
+        Group::World,
+        Glyph::Sky,
+        "Sky, fog, glow and colour grading",
+        &[("environment", "new:Environment")],
+    ),
     kind("Particles", "CPUParticles3D", Group::World, Glyph::Particles, "Particle emitter", &[]),
     kind("Trail", "Trail3D", Group::World, Glyph::Path, "A ribbon that follows a moving node", &[]),
     kind("Path", "Path3D", Group::World, Glyph::Path, "A curve for paths and movement", &[("curve", "new:Curve3D")]),
@@ -113,7 +134,14 @@ pub const KINDS: &[Kind] = &[
     kind("Mover 2D", "CharacterBody2D", Group::Flat, Glyph::Mover, "Moved by script", &[]),
     kind("Physical 2D", "RigidBody2D", Group::Flat, Glyph::Physical, "Simulated by physics", &[]),
     kind("Zone 2D", "Area2D", Group::Flat, Glyph::Zone, "Detects bodies entering and leaving", &[]),
-    kind("Collision 2D", "CollisionShape2D", Group::Flat, Glyph::Shape, "The collision shape of a solid, mover or zone", &[("shape", "new:RectangleShape2D")]),
+    kind(
+        "Collision 2D",
+        "CollisionShape2D",
+        Group::Flat,
+        Glyph::Shape,
+        "The collision shape of a solid, mover or zone",
+        &[("shape", "new:RectangleShape2D")],
+    ),
     kind("Tile layer", "TileMapLayer", Group::Flat, Glyph::Tiles, "A grid of tiles", &[]),
     kind("Light 2D", "PointLight2D", Group::Flat, Glyph::Lamp, "A 2D point light", &[]),
     kind("Camera 2D", "Camera2D", Group::Flat, Glyph::Camera, "Defines the rendered view", &[]),
@@ -149,7 +177,8 @@ fn parent_map() -> &'static HashMap<&'static str, &'static str> {
     MAP.get_or_init(|| CLASS_LIST.lines().filter_map(|line| line.split_once(':')).collect())
 }
 
-#[cfg(test)] pub fn class_exists(class: &str) -> bool {
+#[cfg(test)]
+pub fn class_exists(class: &str) -> bool {
     parent_map().contains_key(class)
 }
 
@@ -253,7 +282,12 @@ pub fn search(query: &str) -> Vec<&'static Kind> {
     let needle: String = query.trim().to_lowercase();
     KINDS
         .iter()
-        .filter(|candidate| needle.is_empty() || candidate.name.to_lowercase().contains(&needle) || candidate.class.to_lowercase().contains(&needle) || candidate.blurb.to_lowercase().contains(&needle))
+        .filter(|candidate| {
+            needle.is_empty()
+                || candidate.name.to_lowercase().contains(&needle)
+                || candidate.class.to_lowercase().contains(&needle)
+                || candidate.blurb.to_lowercase().contains(&needle)
+        })
         .collect()
 }
 

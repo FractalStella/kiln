@@ -1,5 +1,5 @@
 use super::kinds;
-use super::settings::{NavStyle, ACTIONS};
+use super::settings::{ACTIONS, NavStyle};
 use super::*;
 use eframe::egui::RichText;
 
@@ -7,9 +7,30 @@ const GUIDE: &str = include_str!("../../../docs/USER_GUIDE.md");
 
 fn mouse_lines(style: NavStyle) -> [(&'static str, &'static str); 6] {
     match style {
-        NavStyle::Unity => [("Look and fly", "Hold the right mouse button, then W A S D, Q E, Shift for fast, wheel for speed"), ("Orbit", "Alt + left drag"), ("Pan", "Middle drag"), ("Zoom", "Wheel, or Alt + right drag"), ("Frame the selection", "F"), ("Pick", "Left click, drag a box to pick several")],
-        NavStyle::Godot => [("Look and fly", "Hold the right mouse button, then W A S D, Q E, Shift for fast, wheel for speed"), ("Orbit", "Middle drag, or Alt + left drag"), ("Pan", "Shift + middle drag"), ("Zoom", "Wheel, or Alt + right drag"), ("Frame the selection", "F"), ("Pick", "Left click, drag a box to pick several")],
-        NavStyle::Blender => [("Look and fly", "Hold the right mouse button, then W A S D, Q E, Shift for fast, wheel for speed"), ("Orbit", "Middle drag"), ("Pan", "Shift + middle drag"), ("Zoom", "Wheel, or Ctrl + middle drag"), ("Frame the selection", "F"), ("Pick", "Left click, drag a box to pick several")],
+        NavStyle::Unity => [
+            ("Look and fly", "Hold the right mouse button, then W A S D, Q E, Shift for fast, wheel for speed"),
+            ("Orbit", "Alt + left drag"),
+            ("Pan", "Middle drag"),
+            ("Zoom", "Wheel, or Alt + right drag"),
+            ("Frame the selection", "F"),
+            ("Pick", "Left click, drag a box to pick several"),
+        ],
+        NavStyle::Godot => [
+            ("Look and fly", "Hold the right mouse button, then W A S D, Q E, Shift for fast, wheel for speed"),
+            ("Orbit", "Middle drag, or Alt + left drag"),
+            ("Pan", "Shift + middle drag"),
+            ("Zoom", "Wheel, or Alt + right drag"),
+            ("Frame the selection", "F"),
+            ("Pick", "Left click, drag a box to pick several"),
+        ],
+        NavStyle::Blender => [
+            ("Look and fly", "Hold the right mouse button, then W A S D, Q E, Shift for fast, wheel for speed"),
+            ("Orbit", "Middle drag"),
+            ("Pan", "Shift + middle drag"),
+            ("Zoom", "Wheel, or Ctrl + middle drag"),
+            ("Frame the selection", "F"),
+            ("Pick", "Left click, drag a box to pick several"),
+        ],
     }
 }
 
@@ -19,8 +40,17 @@ impl Engine {
             return;
         }
         let mut open: bool = true;
-        egui::Window::new("Stage help").open(&mut open).default_width(560.0).default_height(520.0).show(ctx, |ui| { theme::dialog_look(ui);
-            theme::segmented(ui, &mut self.xf.x.help_tab, &[(0u8, "Controls", "Mouse and keys of the Stage"), (1, "Nodes", "Every node you can add, with a line about each"), (2, "Guide", "A short guide to the Stage")]);
+        egui::Window::new("Stage help").open(&mut open).default_width(560.0).default_height(520.0).show(ctx, |ui| {
+            theme::dialog_look(ui);
+            theme::segmented(
+                ui,
+                &mut self.xf.x.help_tab,
+                &[
+                    (0u8, "Controls", "Mouse and keys of the Stage"),
+                    (1, "Nodes", "Every node you can add, with a line about each"),
+                    (2, "Guide", "A short guide to the Stage"),
+                ],
+            );
             ui.add_space(6.0);
             match self.xf.x.help_tab {
                 0 => {
@@ -40,7 +70,29 @@ impl Engine {
                             crate::forge_ui::value(ui, &self.xf.x.settings.key_name(action), false);
                             ui.end_row();
                         }
-                        for (label, keys) in [("New scene", "Ctrl+N"), ("Content drawer (Library over the view)", "Ctrl+Space"), ("Maximise the view", "Shift+Space"), ("Search every command", "Ctrl+K"), ("Copy, paste, duplicate", "Ctrl+C, Ctrl+V, Ctrl+D"), ("Group", "Ctrl+G"), ("Play, play this scene, stop", "F5, F6, F8 or Esc"), ("Add a node under the selected one", "Ctrl+A"), ("Place a scene under the selected node", "Ctrl+Shift+A"), ("Cut, copy, paste", "Ctrl+X, Ctrl+C, Ctrl+V"), ("Rename the selected node", "F2"), ("Delete the selected node", "Delete"), ("Save, save as, save all", "Ctrl+S, Ctrl+Shift+S, Ctrl+Alt+S"), ("Undo, redo", "Ctrl+Z, Ctrl+Shift+Z or Ctrl+Y"), ("Open a scene, quick open", "Ctrl+O, Ctrl+Shift+O"), ("Close the scene tab, reopen it", "Ctrl+W, Ctrl+Shift+T"), ("Next and previous scene tab", "Ctrl+Tab, Ctrl+Shift+Tab"), ("Find, replace, find next, previous", "Ctrl+F, Ctrl+R, F3, Shift+F3"), ("Go to line, comment, delete line", "Ctrl+L, Ctrl+/, Ctrl+Shift+K"), ("Breakpoint, go to definition", "F9, F12"), ("Step over, step into, step out", "F10, F11, Shift+F11")] {
+                        for (label, keys) in [
+                            ("New scene", "Ctrl+N"),
+                            ("Content drawer (Library over the view)", "Ctrl+Space"),
+                            ("Maximise the view", "Shift+Space"),
+                            ("Search every command", "Ctrl+K"),
+                            ("Copy, paste, duplicate", "Ctrl+C, Ctrl+V, Ctrl+D"),
+                            ("Group", "Ctrl+G"),
+                            ("Play, play this scene, stop", "F5, F6, F8 or Esc"),
+                            ("Add a node under the selected one", "Ctrl+A"),
+                            ("Place a scene under the selected node", "Ctrl+Shift+A"),
+                            ("Cut, copy, paste", "Ctrl+X, Ctrl+C, Ctrl+V"),
+                            ("Rename the selected node", "F2"),
+                            ("Delete the selected node", "Delete"),
+                            ("Save, save as, save all", "Ctrl+S, Ctrl+Shift+S, Ctrl+Alt+S"),
+                            ("Undo, redo", "Ctrl+Z, Ctrl+Shift+Z or Ctrl+Y"),
+                            ("Open a scene, quick open", "Ctrl+O, Ctrl+Shift+O"),
+                            ("Close the scene tab, reopen it", "Ctrl+W, Ctrl+Shift+T"),
+                            ("Next and previous scene tab", "Ctrl+Tab, Ctrl+Shift+Tab"),
+                            ("Find, replace, find next, previous", "Ctrl+F, Ctrl+R, F3, Shift+F3"),
+                            ("Go to line, comment, delete line", "Ctrl+L, Ctrl+/, Ctrl+Shift+K"),
+                            ("Breakpoint, go to definition", "F9, F12"),
+                            ("Step over, step into, step out", "F10, F11, Shift+F11"),
+                        ] {
                             ui.label(label);
                             crate::forge_ui::value(ui, keys, false);
                             ui.end_row();
@@ -52,7 +104,9 @@ impl Engine {
                     }
                 }
                 1 => {
-                    ui.add(egui::TextEdit::singleline(&mut self.xf.x.help_query).hint_text("Search the nodes").desired_width(f32::INFINITY));
+                    ui.add(
+                        egui::TextEdit::singleline(&mut self.xf.x.help_query).hint_text("Search the nodes").desired_width(f32::INFINITY),
+                    );
                     egui::ScrollArea::vertical().max_height(420.0).show(ui, |ui| {
                         for known in kinds::search(&self.xf.x.help_query) {
                             ui.horizontal(|ui| {
@@ -65,7 +119,9 @@ impl Engine {
                 _ => {
                     egui::ScrollArea::vertical().max_height(440.0).show(ui, |ui| {
                         for line in GUIDE.lines() {
-                            if let Some(title) = line.strip_prefix("# ").or_else(|| line.strip_prefix("## ")).or_else(|| line.strip_prefix("### ")) {
+                            if let Some(title) =
+                                line.strip_prefix("# ").or_else(|| line.strip_prefix("## ")).or_else(|| line.strip_prefix("### "))
+                            {
                                 ui.add_space(6.0);
                                 theme::section(ui, title);
                             } else if !line.trim().is_empty() {

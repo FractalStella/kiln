@@ -1,157 +1,430 @@
-use super::*;
 use super::sculptmesh::{self as sm, Kind as BK};
+use super::*;
 use eframe::egui::Rect;
 use glam::Vec3;
 
-pub struct Dragging { pub id: ObjId, pub drag: sm::Drag, pub start: Vec3, pub local: Vec3, pub plane_n: Vec3 }
+pub struct Dragging {
+    pub id: ObjId,
+    pub drag: sm::Drag,
+    pub start: Vec3,
+    pub local: Vec3,
+    pub plane_n: Vec3,
+}
 
 #[derive(Default)]
-pub struct SculptState { pub pen: Option<f32>, pub airbrush: bool, drag: Option<Dragging>, memory: Option<sm::Stroke>, last: Option<(ObjId, Vec3)>, filter_strength: Option<f32>, seed: u32, boxing: Option<egui::Pos2> }
+pub struct SculptState {
+    pub pen: Option<f32>,
+    pub airbrush: bool,
+    drag: Option<Dragging>,
+    memory: Option<sm::Stroke>,
+    last: Option<(ObjId, Vec3)>,
+    filter_strength: Option<f32>,
+    seed: u32,
+    boxing: Option<egui::Pos2>,
+}
 
 impl BuildTab {
-    pub(super) fn brush_input(&mut self, scene: &mut BuildScene, rect: Rect, ptr: Option<egui::Pos2>, hovered: bool, pressed: bool, down: bool, released: bool, mods: egui::Modifiers, dt: f32) {
-        let inr = ptr.filter(|p| rect.contains(*p)); let hit = inr.and_then(|p| { let ray = self.ray(rect, p); self.tool_mesh(scene, ray) });
-        if self.sculpt.boxing.is_none() && pressed && hovered && mods.shift && (mods.ctrl || mods.command) { self.sculpt.boxing = inr; self.painting = true; return; }
+    pub(super) fn brush_input(
+        &mut self,
+        scene: &mut BuildScene,
+        rect: Rect,
+        ptr: Option<egui::Pos2>,
+        hovered: bool,
+        pressed: bool,
+        down: bool,
+        released: bool,
+        mods: egui::Modifiers,
+        dt: f32,
+    ) {
+        let inr = ptr.filter(|p| rect.contains(*p));
+        let hit = inr.and_then(|p| {
+            let ray = self.ray(rect, p);
+            self.tool_mesh(scene, ray)
+        });
+        if self.sculpt.boxing.is_none() && pressed && hovered && mods.shift && (mods.ctrl || mods.command) {
+            self.sculpt.boxing = inr;
+            self.painting = true;
+            return;
+        }
         if let Some(from) = self.sculpt.boxing {
-            let to = ptr.unwrap_or(from); let area = Rect::from_two_pos(from, to);
+            let to = ptr.unwrap_or(from);
+            let area = Rect::from_two_pos(from, to);
             self.hud = "Release to hide what is inside the box. Alt+H shows everything".into();
-            let corner = |x: f32, y: f32| { let (o, d) = self.ray(rect, egui::pos2(x, y)); o + d.normalize_or_zero() * self.cam.dist * 0.5 };
-            let ring = [corner(area.min.x, area.min.y), corner(area.max.x, area.min.y), corner(area.max.x, area.max.y), corner(area.min.x, area.max.y)];
-            for k in 0..4 { helpers::line(&mut self.transient.lines_top, ring[k], ring[(k + 1) % 4], [1.0, 0.8, 0.3, 1.0]); }
-            if released || !down { self.sculpt.boxing = None; self.painting = false; self.sculpt_hide_box(scene, rect, area); }
+            let corner = |x: f32, y: f32| {
+                let (o, d) = self.ray(rect, egui::pos2(x, y));
+                o + d.normalize_or_zero() * self.cam.dist * 0.5
+            };
+            let ring = [
+                corner(area.min.x, area.min.y),
+                corner(area.max.x, area.min.y),
+                corner(area.max.x, area.max.y),
+                corner(area.min.x, area.max.y),
+            ];
+            for k in 0..4 {
+                helpers::line(&mut self.transient.lines_top, ring[k], ring[(k + 1) % 4], [1.0, 0.8, 0.3, 1.0]);
+            }
+            if released || !down {
+                self.sculpt.boxing = None;
+                self.painting = false;
+                self.sculpt_hide_box(scene, rect, area);
+            }
             return;
         }
         let b = self.brush.clone();
-        let smoothing = mods.shift && b.kind != BK::Mask; let invert = mods.ctrl || mods.command || (mods.shift && b.kind == BK::Mask);
+        let smoothing = mods.shift && b.kind != BK::Mask;
+        let invert = mods.ctrl || mods.command || (mods.shift && b.kind == BK::Mask);
         let kind = if smoothing { BK::Smooth } else { b.kind };
         let marked = [("X", b.sym[0]), ("Y", b.sym[1]), ("Z", b.sym[2])].iter().filter(|a| a.1).map(|a| a.0).collect::<String>();
-        self.hud = format!("{} brush, size {:.2} m, strength {:.0}%{}   Ctrl reverses, Shift smooths, [ ] size", sm::KINDS.iter().find(|k| k.0 == kind).map_or("", |k| k.1), b.radius, b.strength * 100.0, if marked.is_empty() { String::new() } else { format!(", mirrored {marked}") });
-        if let (Some(h), None) = (&hit, &self.sculpt.drag) { let n = h.normal.normalize_or_zero(); let t = n.cross(if n.y.abs() < 0.9 { Vec3::Y } else { Vec3::X }).normalize_or_zero(); let bt = n.cross(t); let r = b.radius;
-            let pts: Vec<Vec3> = (0..=40).map(|k| { let a = k as f32 / 40.0 * std::f32::consts::TAU; h.point + n * 0.004 + (t * a.cos() + bt * a.sin()) * r }).collect(); for w in pts.windows(2) { helpers::line(&mut self.transient.lines_top, w[0], w[1], [1.0, 0.8, 0.3, 0.95]); }
-            let world = scene.world_of(h.id); let back = world.inverse();
-            for image in sm::images(&b).into_iter().skip(1) { let mirrored: Vec<Vec3> = pts.iter().map(|p| world.transform_point3(image.point(back.transform_point3(*p)))).collect(); for w in mirrored.windows(2) { helpers::line(&mut self.transient.lines_top, w[0], w[1], [1.0, 0.8, 0.3, 0.4]); } } }
-        if let Some(id) = self.sel.active().or(hit.as_ref().map(|h| h.id)) { self.draw_mask(scene, id); }
-        if pressed && hovered { if let Some(h) = &hit { if scene.obj(h.id).is_some() { self.painting = true; self.sculpt.last = None;
-            let w = scene.world_of(h.id); let local = w.inverse().transform_point3(h.point); let rl = b.radius / avg_scale(scene, h.id);
-            if let Some(o) = scene.obj(h.id) {
-                self.sculpt.memory = Some(sm::Stroke::start(&o.mesh));
-                if kind.drags() { self.sculpt.drag = Some(Dragging { id: h.id, drag: sm::grab_start(&o.mesh, &b, kind, local, rl), start: h.point, local, plane_n: self.cam.forward() }); }
-            } } } }
-        if self.painting && down {
-            if let Some(g) = &self.sculpt.drag { if let Some(p) = inr { let (o, d) = self.ray(rect, p); let den = d.dot(g.plane_n);
-                if den.abs() > 1e-5 { let t = (g.start - o).dot(g.plane_n) / den; let at = o + d * t; let delta = scene.world_of(g.id).inverse().transform_vector3(at - g.start);
-                    if let Some(ob) = scene.obj_mut(g.id) { sm::grab_apply(ob.mesh_mut(), &g.drag, g.local, delta); } scene.touch(); } } }
-            else {
-                let spot = match (&hit, kind == BK::SnakeHook, self.sculpt.last, inr) {
-                    (_, true, Some((id, last)), Some(p)) => { let at = scene.world_of(id).transform_point3(last); let (o, d) = self.ray(rect, p); let ahead = self.cam.forward(); let den = d.dot(ahead); (den.abs() > 1e-5).then(|| (id, o + d * ((at - o).dot(ahead) / den))) }
-                    (Some(h), _, _, _) => Some((h.id, h.point)), _ => None,
-                };
-                if let Some((id, point)) = spot {
-                    let local = scene.world_of(id).inverse().transform_point3(point); let rl = b.radius / avg_scale(scene, id);
-                    let pressure = if b.pressure { self.sculpt.pen.unwrap_or(1.0).clamp(0.02, 1.0) } else { 1.0 };
-                    let previous = self.sculpt.last.filter(|l| l.0 == id).map(|l| l.1);
-                    let moved = previous.map_or(f32::MAX, |p| p.distance(local));
-                    let due = previous.is_none() || (!kind.follows() && self.sculpt.airbrush) || moved >= rl * b.spacing.clamp(0.02, 2.0) || (kind.follows() && moved > rl * 0.01);
-                    if due {
-                        let travel = previous.map_or(Vec3::ZERO, |p| local - p);
-                        let amount = b.strength * pressure * rl.max(0.05) * if self.sculpt.airbrush { dt.clamp(0.0, 0.05) * 2.0 } else { 0.07 };
-                        let stamp = sm::Stamp { center: if kind == BK::SnakeHook { previous.unwrap_or(local) } else { local }, radius: rl, amount, invert, travel: travel * pressure };
-                        if let (Some(o), Some(memory)) = (scene.obj_mut(id), self.sculpt.memory.as_mut()) {
-                            let m = o.mesh_mut();
-                            if b.dynamic && !matches!(kind, BK::Mask | BK::Smooth) { if sm::refine(m, stamp.center, rl, b.detail / 1.0) > 0 { memory.base = m.verts.iter().map(|p| Vec3::from(*p)).collect(); o.morphs.clear(); } }
-                            sm::stroke(o.mesh_mut(), &b, kind, stamp, memory);
+        self.hud = format!(
+            "{} brush, size {:.2} m, strength {:.0}%{}   Ctrl reverses, Shift smooths, [ ] size",
+            sm::KINDS.iter().find(|k| k.0 == kind).map_or("", |k| k.1),
+            b.radius,
+            b.strength * 100.0,
+            if marked.is_empty() { String::new() } else { format!(", mirrored {marked}") }
+        );
+        if let (Some(h), None) = (&hit, &self.sculpt.drag) {
+            let n = h.normal.normalize_or_zero();
+            let t = n.cross(if n.y.abs() < 0.9 { Vec3::Y } else { Vec3::X }).normalize_or_zero();
+            let bt = n.cross(t);
+            let r = b.radius;
+            let pts: Vec<Vec3> = (0..=40)
+                .map(|k| {
+                    let a = k as f32 / 40.0 * std::f32::consts::TAU;
+                    h.point + n * 0.004 + (t * a.cos() + bt * a.sin()) * r
+                })
+                .collect();
+            for w in pts.windows(2) {
+                helpers::line(&mut self.transient.lines_top, w[0], w[1], [1.0, 0.8, 0.3, 0.95]);
+            }
+            let world = scene.world_of(h.id);
+            let back = world.inverse();
+            for image in sm::images(&b).into_iter().skip(1) {
+                let mirrored: Vec<Vec3> = pts.iter().map(|p| world.transform_point3(image.point(back.transform_point3(*p)))).collect();
+                for w in mirrored.windows(2) {
+                    helpers::line(&mut self.transient.lines_top, w[0], w[1], [1.0, 0.8, 0.3, 0.4]);
+                }
+            }
+        }
+        if let Some(id) = self.sel.active().or(hit.as_ref().map(|h| h.id)) {
+            self.draw_mask(scene, id);
+        }
+        if pressed && hovered {
+            if let Some(h) = &hit {
+                if scene.obj(h.id).is_some() {
+                    self.painting = true;
+                    self.sculpt.last = None;
+                    let w = scene.world_of(h.id);
+                    let local = w.inverse().transform_point3(h.point);
+                    let rl = b.radius / avg_scale(scene, h.id);
+                    if let Some(o) = scene.obj(h.id) {
+                        self.sculpt.memory = Some(sm::Stroke::start(&o.mesh));
+                        if kind.drags() {
+                            self.sculpt.drag = Some(Dragging {
+                                id: h.id,
+                                drag: sm::grab_start(&o.mesh, &b, kind, local, rl),
+                                start: h.point,
+                                local,
+                                plane_n: self.cam.forward(),
+                            });
                         }
-                        self.sculpt.last = Some((id, local)); scene.touch();
                     }
                 }
             }
         }
-        if released && self.painting { self.painting = false; self.sculpt.drag = None; self.sculpt.memory = None; self.sculpt.last = None; if let Some(id) = self.sel.active() { if let Some(o) = scene.obj_mut(id) { o.fix_morphs(); } } self.commit(scene, "sculpt mesh"); }
-        if hit.is_none() && !self.painting { if let Some(o) = self.sel.active().and_then(|i| scene.obj(i)) { if !o.is_mesh() { self.hud = "Pick a mesh object first (Select tool), then sculpt it".into(); } } }
+        if self.painting && down {
+            if let Some(g) = &self.sculpt.drag {
+                if let Some(p) = inr {
+                    let (o, d) = self.ray(rect, p);
+                    let den = d.dot(g.plane_n);
+                    if den.abs() > 1e-5 {
+                        let t = (g.start - o).dot(g.plane_n) / den;
+                        let at = o + d * t;
+                        let delta = scene.world_of(g.id).inverse().transform_vector3(at - g.start);
+                        if let Some(ob) = scene.obj_mut(g.id) {
+                            sm::grab_apply(ob.mesh_mut(), &g.drag, g.local, delta);
+                        }
+                        scene.touch();
+                    }
+                }
+            } else {
+                let spot = match (&hit, kind == BK::SnakeHook, self.sculpt.last, inr) {
+                    (_, true, Some((id, last)), Some(p)) => {
+                        let at = scene.world_of(id).transform_point3(last);
+                        let (o, d) = self.ray(rect, p);
+                        let ahead = self.cam.forward();
+                        let den = d.dot(ahead);
+                        (den.abs() > 1e-5).then(|| (id, o + d * ((at - o).dot(ahead) / den)))
+                    }
+                    (Some(h), _, _, _) => Some((h.id, h.point)),
+                    _ => None,
+                };
+                if let Some((id, point)) = spot {
+                    let local = scene.world_of(id).inverse().transform_point3(point);
+                    let rl = b.radius / avg_scale(scene, id);
+                    let pressure = if b.pressure { self.sculpt.pen.unwrap_or(1.0).clamp(0.02, 1.0) } else { 1.0 };
+                    let previous = self.sculpt.last.filter(|l| l.0 == id).map(|l| l.1);
+                    let moved = previous.map_or(f32::MAX, |p| p.distance(local));
+                    let due = previous.is_none()
+                        || (!kind.follows() && self.sculpt.airbrush)
+                        || moved >= rl * b.spacing.clamp(0.02, 2.0)
+                        || (kind.follows() && moved > rl * 0.01);
+                    if due {
+                        let travel = previous.map_or(Vec3::ZERO, |p| local - p);
+                        let amount =
+                            b.strength * pressure * rl.max(0.05) * if self.sculpt.airbrush { dt.clamp(0.0, 0.05) * 2.0 } else { 0.07 };
+                        let stamp = sm::Stamp {
+                            center: if kind == BK::SnakeHook { previous.unwrap_or(local) } else { local },
+                            radius: rl,
+                            amount,
+                            invert,
+                            travel: travel * pressure,
+                        };
+                        if let (Some(o), Some(memory)) = (scene.obj_mut(id), self.sculpt.memory.as_mut()) {
+                            let m = o.mesh_mut();
+                            if b.dynamic && !matches!(kind, BK::Mask | BK::Smooth) {
+                                if sm::refine(m, stamp.center, rl, b.detail / 1.0) > 0 {
+                                    memory.base = m.verts.iter().map(|p| Vec3::from(*p)).collect();
+                                    o.morphs.clear();
+                                }
+                            }
+                            sm::stroke(o.mesh_mut(), &b, kind, stamp, memory);
+                        }
+                        self.sculpt.last = Some((id, local));
+                        scene.touch();
+                    }
+                }
+            }
+        }
+        if released && self.painting {
+            self.painting = false;
+            self.sculpt.drag = None;
+            self.sculpt.memory = None;
+            self.sculpt.last = None;
+            if let Some(id) = self.sel.active() {
+                if let Some(o) = scene.obj_mut(id) {
+                    o.fix_morphs();
+                }
+            }
+            self.commit(scene, "sculpt mesh");
+        }
+        if hit.is_none() && !self.painting {
+            if let Some(o) = self.sel.active().and_then(|i| scene.obj(i)) {
+                if !o.is_mesh() {
+                    self.hud = "Pick a mesh object first (Select tool), then sculpt it".into();
+                }
+            }
+        }
     }
 
     fn sculpt_hide_box(&mut self, scene: &mut BuildScene, rect: Rect, area: Rect) {
-        let Some(id) = self.sel.active().filter(|i| scene.obj(*i).is_some_and(|o| o.is_mesh())) else { self.toast("Select the mesh to hide parts of"); return };
-        if area.width() < 3.0 || area.height() < 3.0 { return; }
-        let w = scene.world_of(id); let size = glam::Vec2::new(rect.width(), rect.height()); let local = area.translate(-rect.min.to_vec2()); let camera = self.cam.clone();
+        let Some(id) = self.sel.active().filter(|i| scene.obj(*i).is_some_and(|o| o.is_mesh())) else {
+            self.toast("Select the mesh to hide parts of");
+            return;
+        };
+        if area.width() < 3.0 || area.height() < 3.0 {
+            return;
+        }
+        let w = scene.world_of(id);
+        let size = glam::Vec2::new(rect.width(), rect.height());
+        let local = area.translate(-rect.min.to_vec2());
+        let camera = self.cam.clone();
         let Some(o) = scene.obj_mut(id) else { return };
-        let inside: Vec<bool> = o.mesh.verts.iter().map(|p| { let (s, _, ok) = camera.project(w.transform_point3(Vec3::from(*p)), size); ok && local.contains(egui::pos2(s.x, s.y)) }).collect();
-        let hide: Vec<usize> = o.mesh.faces.iter().enumerate().filter(|(_, f)| !f.hidden && f.v.iter().all(|&v| inside[v as usize])).map(|(i, _)| i).collect();
-        if hide.is_empty() { self.toast("No whole face is inside that box"); return; }
-        let m = o.mesh_mut(); for i in &hide { m.faces[*i].hidden = true; }
-        self.mk.hidden_on = Some(id); scene.touch(); self.key = (scene.sgen, scene.xgen); self.picker.invalidate();
+        let inside: Vec<bool> = o
+            .mesh
+            .verts
+            .iter()
+            .map(|p| {
+                let (s, _, ok) = camera.project(w.transform_point3(Vec3::from(*p)), size);
+                ok && local.contains(egui::pos2(s.x, s.y))
+            })
+            .collect();
+        let hide: Vec<usize> =
+            o.mesh.faces.iter().enumerate().filter(|(_, f)| !f.hidden && f.v.iter().all(|&v| inside[v as usize])).map(|(i, _)| i).collect();
+        if hide.is_empty() {
+            self.toast("No whole face is inside that box");
+            return;
+        }
+        let m = o.mesh_mut();
+        for i in &hide {
+            m.faces[*i].hidden = true;
+        }
+        self.mk.hidden_on = Some(id);
+        scene.touch();
+        self.key = (scene.sgen, scene.xgen);
+        self.picker.invalidate();
     }
 
     fn draw_mask(&mut self, scene: &BuildScene, id: ObjId) {
         let Some(o) = scene.obj(id).filter(|o| o.is_mesh()) else { return };
-        if o.mesh.group(sm::MASK).is_none() { return; }
-        let mask = sm::mask_of(&o.mesh); let w = scene.world_of(id); let normals = sm::vertex_normals(&o.mesh);
+        if o.mesh.group(sm::MASK).is_none() {
+            return;
+        }
+        let mask = sm::mask_of(&o.mesh);
+        let w = scene.world_of(id);
+        let normals = sm::vertex_normals(&o.mesh);
         let lift = (o.mesh.bounds().max - o.mesh.bounds().min).length() * 0.0015;
         for (_, a, b, c) in o.mesh.visible_triangles().into_iter().take(60_000) {
-            let corners = [a, b, c]; if corners.iter().all(|&v| mask[v as usize] < 0.01) { continue; }
-            for v in corners { let p = Vec3::from(o.mesh.verts[v as usize]) + normals[v as usize] * lift; self.transient.tris.push(helpers::HVert { pos: w.transform_point3(p).to_array(), col: [0.02, 0.02, 0.03, mask[v as usize] * 0.72] }); }
+            let corners = [a, b, c];
+            if corners.iter().all(|&v| mask[v as usize] < 0.01) {
+                continue;
+            }
+            for v in corners {
+                let p = Vec3::from(o.mesh.verts[v as usize]) + normals[v as usize] * lift;
+                self.transient
+                    .tris
+                    .push(helpers::HVert { pos: w.transform_point3(p).to_array(), col: [0.02, 0.02, 0.03, mask[v as usize] * 0.72] });
+            }
         }
     }
 
     pub(super) fn brush_options(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene) {
         ui.vertical(|ui| {
-            ui.horizontal_wrapped(|ui| { for (k, l, tip) in sm::KINDS { if ui.selectable_label(self.brush.kind == k, l).on_hover_text(tip).clicked() { self.brush.kind = k; } } });
             ui.horizontal_wrapped(|ui| {
-                ui.label("Size"); ui.add(crate::theme::drag_value(&mut self.brush.radius).speed(0.005).range(0.01..=50.0).suffix(" m"));
-                ui.label("Strength"); ui.add(crate::theme::slider(&mut self.brush.strength, 0.02..=1.0).show_value(false));
-                ui.label("Falloff"); let now = sm::Falloff::ALL.iter().find(|f| f.0 == self.brush.falloff).map_or("", |f| f.1);
-                egui::ComboBox::from_id_salt("sculpt_falloff").selected_text(now).width(80.0).show_ui(ui, |ui| for (f, l) in sm::Falloff::ALL { ui.selectable_value(&mut self.brush.falloff, f, l); });
-                ui.label("Spacing"); ui.add(crate::theme::drag_value(&mut self.brush.spacing).speed(0.005).range(0.02..=2.0)).on_hover_text("How far the brush travels between dabs, in brush sizes");
+                for (k, l, tip) in sm::KINDS {
+                    if ui.selectable_label(self.brush.kind == k, l).on_hover_text(tip).clicked() {
+                        self.brush.kind = k;
+                    }
+                }
+            });
+            ui.horizontal_wrapped(|ui| {
+                ui.label("Size");
+                ui.add(crate::theme::drag_value(&mut self.brush.radius).speed(0.005).range(0.01..=50.0).suffix(" m"));
+                ui.label("Strength");
+                ui.add(crate::theme::slider(&mut self.brush.strength, 0.02..=1.0).show_value(false));
+                ui.label("Falloff");
+                let now = sm::Falloff::ALL.iter().find(|f| f.0 == self.brush.falloff).map_or("", |f| f.1);
+                egui::ComboBox::from_id_salt("sculpt_falloff").selected_text(now).width(80.0).show_ui(ui, |ui| {
+                    for (f, l) in sm::Falloff::ALL {
+                        ui.selectable_value(&mut self.brush.falloff, f, l);
+                    }
+                });
+                ui.label("Spacing");
+                ui.add(crate::theme::drag_value(&mut self.brush.spacing).speed(0.005).range(0.02..=2.0))
+                    .on_hover_text("How far the brush travels between dabs, in brush sizes");
                 crate::forge_ui::toggle(ui, &mut self.sculpt.airbrush, "Airbrush", "Keeps building while you hold still");
                 crate::forge_ui::toggle(ui, &mut self.brush.pressure, "Pen pressure", "Pressing harder on a pen makes a stronger stroke");
             });
             ui.horizontal_wrapped(|ui| {
-                ui.label("Mirror"); let up = super::model_keys::z_up(ui);
-                for shown in 0..3 { let (k, _, l) = super::model_keys::shown_axis(up, shown); if ui.selectable_label(self.brush.sym[k], l).clicked() { self.brush.sym[k] = !self.brush.sym[k]; } }
-                ui.label("Radial"); ui.add(crate::theme::drag_value(&mut self.brush.radial).range(1..=64).speed(0.05)).on_hover_text("Repeats the stroke round an axis. 1 is off");
-                if self.brush.radial > 1 { for shown in 0..3 { let (k, _, l) = super::model_keys::shown_axis(up, shown); if ui.selectable_label(self.brush.radial_axis == k, l).clicked() { self.brush.radial_axis = k; } } }
+                ui.label("Mirror");
+                let up = super::model_keys::z_up(ui);
+                for shown in 0..3 {
+                    let (k, _, l) = super::model_keys::shown_axis(up, shown);
+                    if ui.selectable_label(self.brush.sym[k], l).clicked() {
+                        self.brush.sym[k] = !self.brush.sym[k];
+                    }
+                }
+                ui.label("Radial");
+                ui.add(crate::theme::drag_value(&mut self.brush.radial).range(1..=64).speed(0.05))
+                    .on_hover_text("Repeats the stroke round an axis. 1 is off");
+                if self.brush.radial > 1 {
+                    for shown in 0..3 {
+                        let (k, _, l) = super::model_keys::shown_axis(up, shown);
+                        if ui.selectable_label(self.brush.radial_axis == k, l).clicked() {
+                            self.brush.radial_axis = k;
+                        }
+                    }
+                }
                 ui.separator();
                 crate::forge_ui::toggle(ui, &mut self.brush.dynamic, "Dynamic detail", "Adds triangles under the brush as you sculpt");
-                if self.brush.dynamic { ui.add(crate::theme::drag_value(&mut self.brush.detail).speed(0.001).range(0.002..=5.0).suffix(" m")).on_hover_text("Edge length to aim for"); }
+                if self.brush.dynamic {
+                    ui.add(crate::theme::drag_value(&mut self.brush.detail).speed(0.001).range(0.002..=5.0).suffix(" m"))
+                        .on_hover_text("Edge length to aim for");
+                }
                 ui.separator();
-                ui.label("Voxel"); ui.add(crate::theme::drag_value(&mut self.brush.voxel).speed(0.001).range(0.005..=5.0).suffix(" m"));
-                if ui.button("Remesh").on_hover_text("Rebuilds the selected mesh into even quads at this size. Shape keys and UVs are lost").clicked() { self.sculpt_remesh(scene); }
+                ui.label("Voxel");
+                ui.add(crate::theme::drag_value(&mut self.brush.voxel).speed(0.001).range(0.005..=5.0).suffix(" m"));
+                if ui
+                    .button("Remesh")
+                    .on_hover_text("Rebuilds the selected mesh into even quads at this size. Shape keys and UVs are lost")
+                    .clicked()
+                {
+                    self.sculpt_remesh(scene);
+                }
             });
             ui.horizontal_wrapped(|ui| {
                 ui.label("Mask");
                 let mut act = None;
-                for (k, l) in [(0u8, "Clear"), (1, "Fill"), (2, "Invert"), (3, "Soften")] { if ui.button(l).clicked() { act = Some(k); } }
-                if let Some(k) = act { self.sculpt_edit(scene, "mask", |m| match k { 0 => sm::mask_all(m, 0.0), 1 => sm::mask_all(m, 1.0), 2 => sm::mask_invert(m), _ => sm::mask_blur(m) }); }
-                ui.separator(); ui.label("Whole mesh");
-                let mut strength = self.sculpt.filter_strength.unwrap_or(0.5); ui.add(crate::theme::drag_value(&mut strength).speed(0.01).range(0.01..=1.0)).on_hover_text("How strong each press is"); self.sculpt.filter_strength = Some(strength);
+                for (k, l) in [(0u8, "Clear"), (1, "Fill"), (2, "Invert"), (3, "Soften")] {
+                    if ui.button(l).clicked() {
+                        act = Some(k);
+                    }
+                }
+                if let Some(k) = act {
+                    self.sculpt_edit(scene, "mask", |m| match k {
+                        0 => sm::mask_all(m, 0.0),
+                        1 => sm::mask_all(m, 1.0),
+                        2 => sm::mask_invert(m),
+                        _ => sm::mask_blur(m),
+                    });
+                }
+                ui.separator();
+                ui.label("Whole mesh");
+                let mut strength = self.sculpt.filter_strength.unwrap_or(0.5);
+                ui.add(crate::theme::drag_value(&mut strength).speed(0.01).range(0.01..=1.0)).on_hover_text("How strong each press is");
+                self.sculpt.filter_strength = Some(strength);
                 let mut picked = None;
-                for (f, l) in sm::FILTERS { if ui.button(l).clicked() { picked = Some(f); } }
-                if let Some(f) = picked { self.sculpt.seed += 1; let seed = self.sculpt.seed; self.sculpt_edit(scene, "mesh filter", |m| sm::filter(m, f, strength, seed)); }
+                for (f, l) in sm::FILTERS {
+                    if ui.button(l).clicked() {
+                        picked = Some(f);
+                    }
+                }
+                if let Some(f) = picked {
+                    self.sculpt.seed += 1;
+                    let seed = self.sculpt.seed;
+                    self.sculpt_edit(scene, "mesh filter", |m| sm::filter(m, f, strength, seed));
+                }
             });
             self.multires_rows(ui, scene);
         });
     }
 
     fn sculpt_edit(&mut self, scene: &mut BuildScene, what: &'static str, change: impl FnOnce(&mut emesh::EMesh)) {
-        let Some(id) = self.sel.active().filter(|i| scene.obj(*i).is_some_and(|o| o.is_mesh())) else { self.toast("Select a mesh first"); return };
-        if let Some(o) = scene.obj_mut(id) { change(o.mesh_mut()); o.fix_morphs(); }
-        scene.touch(); self.commit(scene, what);
+        let Some(id) = self.sel.active().filter(|i| scene.obj(*i).is_some_and(|o| o.is_mesh())) else {
+            self.toast("Select a mesh first");
+            return;
+        };
+        if let Some(o) = scene.obj_mut(id) {
+            change(o.mesh_mut());
+            o.fix_morphs();
+        }
+        scene.touch();
+        self.commit(scene, what);
     }
 
     pub(super) fn sculpt_remesh(&mut self, scene: &mut BuildScene) {
-        let Some(id) = self.sel.active().filter(|i| scene.obj(*i).is_some_and(|o| o.is_mesh() && !o.mesh.faces.is_empty())) else { self.toast("Select a mesh with faces first"); return };
+        let Some(id) = self.sel.active().filter(|i| scene.obj(*i).is_some_and(|o| o.is_mesh() && !o.mesh.faces.is_empty())) else {
+            self.toast("Select a mesh with faces first");
+            return;
+        };
         let Some(o) = scene.obj(id) else { return };
         match voxel::Field::of_mesh(&o.mesh, self.brush.voxel) {
             Err(why) => self.toast(why),
             Ok(field) => {
-                let mut made = field.surface(); let material = o.mesh.faces.first().and_then(|f| f.m);
-                if made.faces.is_empty() { self.toast("Nothing came out: is the mesh closed, and the voxel size smaller than it?"); return; }
-                meshtools::smooth(&mut made, None, 0.4); for f in &mut made.faces { f.m = material; }
+                let mut made = field.surface();
+                let material = o.mesh.faces.first().and_then(|f| f.m);
+                if made.faces.is_empty() {
+                    self.toast("Nothing came out: is the mesh closed, and the voxel size smaller than it?");
+                    return;
+                }
+                meshtools::smooth(&mut made, None, 0.4);
+                for f in &mut made.faces {
+                    f.m = material;
+                }
                 let faces = made.faces.len();
-                if let Some(o) = scene.obj_mut(id) { *o.mesh_mut() = made; o.morphs.clear(); o.skin = None; }
-                self.sel.clear_sub(); self.sel.touch(); scene.touch(); self.commit(scene, "remesh"); self.toast(format!("Remeshed into {faces} faces"));
+                if let Some(o) = scene.obj_mut(id) {
+                    *o.mesh_mut() = made;
+                    o.morphs.clear();
+                    o.skin = None;
+                }
+                self.sel.clear_sub();
+                self.sel.touch();
+                scene.touch();
+                self.commit(scene, "remesh");
+                self.toast(format!("Remeshed into {faces} faces"));
             }
         }
     }
 }
-fn avg_scale(scene: &BuildScene, id: ObjId) -> f32 { scene.obj(id).map_or(1.0, |o| (o.scl[0] * o.scl[1] * o.scl[2]).abs().cbrt().max(1e-3)) }
+fn avg_scale(scene: &BuildScene, id: ObjId) -> f32 {
+    scene.obj(id).map_or(1.0, |o| (o.scl[0] * o.scl[1] * o.scl[2]).abs().cbrt().max(1e-3))
+}

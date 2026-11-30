@@ -1,7 +1,10 @@
 use super::Style;
-use crate::lint_worker::{engine_binary, LintWorker};
-use serde_json::{json, Value};
-use std::{path::{Path, PathBuf}, time::Duration};
+use crate::lint_worker::{LintWorker, engine_binary};
+use serde_json::{Value, json};
+use std::{
+    path::{Path, PathBuf},
+    time::Duration,
+};
 
 fn scripts_in(folder: &Path, found: &mut Vec<PathBuf>) {
     let Ok(entries) = std::fs::read_dir(folder) else { return };
@@ -9,7 +12,10 @@ fn scripts_in(folder: &Path, found: &mut Vec<PathBuf>) {
         let path: PathBuf = entry.path();
         if path.is_dir() {
             scripts_in(&path, found);
-        } else if path.extension().is_some_and(|extension| extension == "gd") && !path.to_string_lossy().contains(".notest.") && path.with_extension("out").exists() {
+        } else if path.extension().is_some_and(|extension| extension == "gd")
+            && !path.to_string_lossy().contains(".notest.")
+            && path.with_extension("out").exists()
+        {
             found.push(path);
         }
     }
@@ -29,7 +35,16 @@ fn all_scripts(folder: &Path, found: &mut Vec<PathBuf>) {
 
 fn errors_of(worker: &mut LintWorker, source: &str, resource: &str) -> Vec<String> {
     let answer: Value = worker.call("validate", json!([source, resource]), Duration::from_secs(20)).unwrap_or(Value::Null);
-    answer.as_array().map(|entries| entries.iter().filter(|entry| entry["kind"] == "error" && (entry["path"] == resource || entry["path"] == "")).map(|entry| format!("line {}: {}", entry["line"], entry["message"].as_str().unwrap_or(""))).collect()).unwrap_or_default()
+    answer
+        .as_array()
+        .map(|entries| {
+            entries
+                .iter()
+                .filter(|entry| entry["kind"] == "error" && (entry["path"] == resource || entry["path"] == ""))
+                .map(|entry| format!("line {}: {}", entry["line"], entry["message"].as_str().unwrap_or("")))
+                .collect()
+        })
+        .unwrap_or_default()
 }
 
 fn class_hint(path: &Path) -> String {
@@ -70,12 +85,27 @@ fn csharp_style_round_trips_godots_valid_scripts_without_new_errors() {
         let resource: String = format!("res://{}", script.strip_prefix(&project).unwrap().to_string_lossy());
         valid += 1;
         let name: String = script.strip_prefix(&project).unwrap().to_string_lossy().into_owned();
-        let Ok(csharp) = super::convert(&source, Style::Gd, &class_hint(script)) else { not_converted += 1; println!("NOT CONVERTED {name}"); continue };
-        let Ok((back, _)) = super::compile(&csharp, Style::Cs) else { not_compiled += 1; println!("NOT COMPILED {name}"); continue };
+        let Ok(csharp) = super::convert(&source, Style::Gd, &class_hint(script)) else {
+            not_converted += 1;
+            println!("NOT CONVERTED {name}");
+            continue;
+        };
+        let Ok((back, _)) = super::compile(&csharp, Style::Cs) else {
+            not_compiled += 1;
+            println!("NOT COMPILED {name}");
+            continue;
+        };
         let new_errors: Vec<String> = errors_of(&mut worker, &back, &resource);
-        if new_errors.is_empty() { fine += 1; } else { broken += 1; println!("BROKEN {name}: {}", new_errors[0]); }
+        if new_errors.is_empty() {
+            fine += 1;
+        } else {
+            broken += 1;
+            println!("BROKEN {name}: {}", new_errors[0]);
+        }
     }
-    println!("--- valid scripts: {valid}, round trip fine: {fine}, could not convert: {not_converted}, could not compile back: {not_compiled}, engine reports an error afterwards: {broken}");
+    println!(
+        "--- valid scripts: {valid}, round trip fine: {fine}, could not convert: {not_converted}, could not compile back: {not_compiled}, engine reports an error afterwards: {broken}"
+    );
 }
 
 #[test]
@@ -91,8 +121,11 @@ fn a_call_on_a_project_class_survives_the_round_trip_when_another_script_declare
         let gd: &str = "func test():\n\tProbeUtils.probe_check_name(true)\n";
         let cs: String = super::convert(gd, Style::Gd, "Probe").unwrap();
         let back: (String, Vec<u32>) = super::compile(&cs, Style::Cs).unwrap();
-        if back.0.contains("ProbeUtils.probe_check_name(true)") { return; }
-        seen = back.0; std::thread::yield_now();
+        if back.0.contains("ProbeUtils.probe_check_name(true)") {
+            return;
+        }
+        seen = back.0;
+        std::thread::yield_now();
     }
     panic!("{seen}");
 }

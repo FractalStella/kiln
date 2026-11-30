@@ -1,6 +1,6 @@
 use super::dbg::Var;
 use super::*;
-use eframe::egui::{pos2, vec2, Color32, Rect, RichText, Sense, Stroke};
+use eframe::egui::{Color32, Rect, RichText, Sense, Stroke, pos2, vec2};
 use std::collections::{BTreeMap, VecDeque};
 
 const HISTORY: usize = 300;
@@ -153,7 +153,9 @@ impl Engine {
             let total: i64 = self.xf.x.netdbg.memory.iter().map(|row| row.3).sum();
             ui.label(format!("{} items, {}", self.xf.x.netdbg.memory.len(), bytes_text(total)));
             let first: bool = self.xf.x.netdbg.memory.is_empty() && self.xf.x.netdbg.memory_asked.is_none();
-            if ui.add_enabled(ready, egui::Button::new("Refresh")).on_disabled_hover_text("Play the game first").clicked() || (ready && first) {
+            if ui.add_enabled(ready, egui::Button::new("Refresh")).on_disabled_hover_text("Play the game first").clicked()
+                || (ready && first)
+            {
                 self.xf.x.netdbg.memory_asked = Some(Instant::now());
                 if let Some(d) = &self.dbg {
                     d.send("servers:memory", vec![]);
@@ -196,10 +198,20 @@ impl Engine {
                         let (rect, _) = ui.allocate_exact_size(vec2(180.0, 10.0), Sense::hover());
                         ui.painter().rect_filled(rect, 2.0, theme::INK0);
                         let filled: f32 = ((level + 60.0) / 66.0).clamp(0.0, 1.0);
-                        let color: Color32 = if level > 0.0 { Color32::from_rgb(230, 90, 80) } else if level > -6.0 { theme::EMBER_HI } else { Color32::from_rgb(130, 196, 100) };
+                        let color: Color32 = if level > 0.0 {
+                            Color32::from_rgb(230, 90, 80)
+                        } else if level > -6.0 {
+                            theme::EMBER_HI
+                        } else {
+                            Color32::from_rgb(130, 196, 100)
+                        };
                         ui.painter().rect_filled(Rect::from_min_size(rect.min, vec2(rect.width() * filled, rect.height())), 2.0, color);
                     }
-                    ui.label(RichText::new(if left.max(right) <= -100.0 { "silent".to_string() } else { format!("{:.1} dB", left.max(right)) }).size(11.0).color(theme::BONE3));
+                    ui.label(
+                        RichText::new(if left.max(right) <= -100.0 { "silent".to_string() } else { format!("{:.1} dB", left.max(right)) })
+                            .size(11.0)
+                            .color(theme::BONE3),
+                    );
                 });
             }
         });

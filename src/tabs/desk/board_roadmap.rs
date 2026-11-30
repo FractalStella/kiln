@@ -6,115 +6,363 @@ const LABEL: f32 = 280.0;
 const ROW: f32 = 28.0;
 const HEAD: f32 = 36.0;
 
-#[derive(Clone, Copy, PartialEq)] pub(super) enum Grab { Move, Start, End }
-#[derive(Clone, Copy)] pub(super) struct Held { pub id: u32, pub grab: Grab, pub from_x: f32, pub start: i64, pub due: i64 }
+#[derive(Clone, Copy, PartialEq)]
+pub(super) enum Grab {
+    Move,
+    Start,
+    End,
+}
+#[derive(Clone, Copy)]
+pub(super) struct Held {
+    pub id: u32,
+    pub grab: Grab,
+    pub from_x: f32,
+    pub start: i64,
+    pub due: i64,
+}
 
-pub(super) struct Roadmap { pub day: f32, pub held: Option<Held>, pub centred: bool }
-impl Default for Roadmap { fn default() -> Self { Roadmap { day: 24.0, held: None, centred: false } } }
+pub(super) struct Roadmap {
+    pub day: f32,
+    pub held: Option<Held>,
+    pub centred: bool,
+}
+impl Default for Roadmap {
+    fn default() -> Self {
+        Roadmap { day: 24.0, held: None, centred: false }
+    }
+}
 pub(super) fn span_of(start: &str, due: &str) -> Option<(i64, i64)> {
     let read = |s: &str| super::super::is_date(s).then(|| days(s)).flatten();
-    match (read(start), read(due)) { (Some(a), Some(z)) => Some((a.min(z), a.max(z))), (Some(a), None) => Some((a, a)), (None, Some(z)) => Some((z, z)), _ => None }
+    match (read(start), read(due)) {
+        (Some(a), Some(z)) => Some((a.min(z), a.max(z))),
+        (Some(a), None) => Some((a, a)),
+        (None, Some(z)) => Some((z, z)),
+        _ => None,
+    }
 }
 pub(super) fn dragged(grab: Grab, start: i64, due: i64, by: i64) -> (i64, i64) {
-    match grab { Grab::Move => (start + by, due + by), Grab::Start => ((start + by).min(due), due), Grab::End => (start, (due + by).max(start)) }
+    match grab {
+        Grab::Move => (start + by, due + by),
+        Grab::Start => ((start + by).min(due), due),
+        Grab::End => (start, (due + by).max(start)),
+    }
 }
 
 impl Board {
     pub(super) fn roadmap_view(&mut self, ui: &mut egui::Ui, b: usize, pane: usize, f: &Flt, acts: &mut Vec<Act>) {
-        let bd = &self.doc.boards[b]; let blocked = blocked_set(bd);
-        let mut dated: Vec<(u32, i64, i64)> = vec![]; let mut undated: Vec<u32> = vec![];
-        for col in &bd.columns { for c in col.cards.iter().filter(|c| shows(f, bd, col, c, &blocked)) { match span_of(&c.start, &c.due) { Some((a, z)) => dated.push((c.id, a, z)), None => undated.push(c.id) } } }
+        let bd = &self.doc.boards[b];
+        let blocked = blocked_set(bd);
+        let mut dated: Vec<(u32, i64, i64)> = vec![];
+        let mut undated: Vec<u32> = vec![];
+        for col in &bd.columns {
+            for c in col.cards.iter().filter(|c| shows(f, bd, col, c, &blocked)) {
+                match span_of(&c.start, &c.due) {
+                    Some((a, z)) => dated.push((c.id, a, z)),
+                    None => undated.push(c.id),
+                }
+            }
+        }
         dated.sort_by_key(|x| (x.1, x.2, x.0));
         let today = days(&f.today).unwrap_or(0);
-        let first = dated.iter().map(|x| x.1).min().unwrap_or(today).min(today) - 14; let last = dated.iter().map(|x| x.2).max().unwrap_or(today).max(today) + 60;
+        let first = dated.iter().map(|x| x.1).min().unwrap_or(today).min(today) - 14;
+        let last = dated.iter().map(|x| x.2).max().unwrap_or(today).max(today) + 60;
         let last = last.min(first + 1500);
         ui.horizontal(|ui| {
             ui.label(egui::RichText::new("Drag a bar to move it, its ends to change how long it takes").small().color(theme::BONE3));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui.button("Today").clicked() { self.roadmap.centred = false; }
-                ui.spacing_mut().slider_width = 110.0; ui.add(egui::Slider::new(&mut self.roadmap.day, DAY_MIN..=DAY_MAX).show_value(false)).on_hover_text("Zoom"); ui.label(egui::RichText::new("Zoom").small().color(theme::BONE3));
+                if ui.button("Today").clicked() {
+                    self.roadmap.centred = false;
+                }
+                ui.spacing_mut().slider_width = 110.0;
+                ui.add(egui::Slider::new(&mut self.roadmap.day, DAY_MIN..=DAY_MAX).show_value(false)).on_hover_text("Zoom");
+                ui.label(egui::RichText::new("Zoom").small().color(theme::BONE3));
             });
         });
-        let day = self.roadmap.day; let width = LABEL + (last - first + 1) as f32 * day;
-        let mut change: Option<(u32, i64, i64)> = None; let mut schedule: Option<u32> = None; let held = self.roadmap.held;
-        let mut area = egui::ScrollArea::both().id_salt(("board_roadmap", pane, b)).auto_shrink([false, false]).scroll_source(egui::scroll_area::ScrollSource { drag: egui::scroll_area::DragScroll::Never, ..Default::default() });
-        if !self.roadmap.centred { self.roadmap.centred = true; area = area.horizontal_scroll_offset(((today - first - 5) as f32 * day).max(0.0)); }
+        let day = self.roadmap.day;
+        let width = LABEL + (last - first + 1) as f32 * day;
+        let mut change: Option<(u32, i64, i64)> = None;
+        let mut schedule: Option<u32> = None;
+        let held = self.roadmap.held;
+        let mut area = egui::ScrollArea::both()
+            .id_salt(("board_roadmap", pane, b))
+            .auto_shrink([false, false])
+            .scroll_source(egui::scroll_area::ScrollSource { drag: egui::scroll_area::DragScroll::Never, ..Default::default() });
+        if !self.roadmap.centred {
+            self.roadmap.centred = true;
+            area = area.horizontal_scroll_offset(((today - first - 5) as f32 * day).max(0.0));
+        }
         let order: Vec<u32> = dated.iter().map(|x| x.0).collect();
         area.show_viewport(ui, |ui, seen| {
             let rows = dated.len() + if undated.is_empty() { 0 } else { undated.len() + 1 };
             let (all, _) = ui.allocate_exact_size(vec2(width, HEAD + rows as f32 * ROW + 20.0), egui::Sense::hover());
-            let p = ui.painter_at(ui.clip_rect()); let x_of = |d: i64| all.min.x + LABEL + (d - first) as f32 * day; let y_of = |row: usize| all.min.y + HEAD + row as f32 * ROW;
+            let p = ui.painter_at(ui.clip_rect());
+            let x_of = |d: i64| all.min.x + LABEL + (d - first) as f32 * day;
+            let y_of = |row: usize| all.min.y + HEAD + row as f32 * ROW;
             for d in first..=last {
-                let x = x_of(d); if x + day < ui.clip_rect().left() || x > ui.clip_rect().right() { continue; }
-                if (d + 3).rem_euclid(7) >= 5 { p.rect_filled(Rect::from_min_size(pos2(x, all.min.y + HEAD), vec2(day, all.height() - HEAD)), 0.0, theme::INK1.gamma_multiply(0.7)); }
-                if (d + 3).rem_euclid(7) == 0 { p.line_segment([pos2(x, all.min.y + HEAD), pos2(x, all.max.y)], Stroke::new(1.0, theme::LINE.gamma_multiply(0.6))); }
+                let x = x_of(d);
+                if x + day < ui.clip_rect().left() || x > ui.clip_rect().right() {
+                    continue;
+                }
+                if (d + 3).rem_euclid(7) >= 5 {
+                    p.rect_filled(
+                        Rect::from_min_size(pos2(x, all.min.y + HEAD), vec2(day, all.height() - HEAD)),
+                        0.0,
+                        theme::INK1.gamma_multiply(0.7),
+                    );
+                }
+                if (d + 3).rem_euclid(7) == 0 {
+                    p.line_segment([pos2(x, all.min.y + HEAD), pos2(x, all.max.y)], Stroke::new(1.0, theme::LINE.gamma_multiply(0.6)));
+                }
             }
             let mut bars: HashMap<u32, Rect> = HashMap::new();
             for (row, (id, a, z)) in dated.iter().enumerate() {
-                let (a, z) = match change { Some((c, a2, z2)) if c == *id => (a2, z2), _ => (*a, *z) };
+                let (a, z) = match change {
+                    Some((c, a2, z2)) if c == *id => (a2, z2),
+                    _ => (*a, *z),
+                };
                 bars.insert(*id, Rect::from_min_max(pos2(x_of(a), y_of(row) + 5.0), pos2(x_of(z + 1) - 1.0, y_of(row) + ROW - 5.0)));
             }
-            for col in &bd.columns { for c in col.cards.iter() { for waiting in &c.blocks {
-                let (Some(from), Some(to)) = (bars.get(&c.id), bars.get(waiting)) else { continue };
-                let late = to.left() < from.right() && col.state < 3; let colour = if late { theme::DANGER } else { theme::BONE3 };
-                let (s, e) = (from.right_center(), to.left_center()); let mid = pos2((s.x + 8.0).max(e.x - 12.0).min(s.x + 8.0), s.y);
-                p.add(egui::Shape::line(vec![s, mid, pos2(mid.x, e.y - ROW * 0.5 * (e.y - s.y).signum()), pos2(e.x - 10.0, e.y - ROW * 0.5 * (e.y - s.y).signum()), pos2(e.x - 10.0, e.y), e], Stroke::new(if late { 2.0 } else { 1.2 }, colour)));
-                p.add(egui::Shape::convex_polygon(vec![e, e + vec2(-6.0, -4.0), e + vec2(-6.0, 4.0)], colour, Stroke::NONE));
-            } } }
+            for col in &bd.columns {
+                for c in col.cards.iter() {
+                    for waiting in &c.blocks {
+                        let (Some(from), Some(to)) = (bars.get(&c.id), bars.get(waiting)) else { continue };
+                        let late = to.left() < from.right() && col.state < 3;
+                        let colour = if late { theme::DANGER } else { theme::BONE3 };
+                        let (s, e) = (from.right_center(), to.left_center());
+                        let mid = pos2((s.x + 8.0).max(e.x - 12.0).min(s.x + 8.0), s.y);
+                        p.add(egui::Shape::line(
+                            vec![
+                                s,
+                                mid,
+                                pos2(mid.x, e.y - ROW * 0.5 * (e.y - s.y).signum()),
+                                pos2(e.x - 10.0, e.y - ROW * 0.5 * (e.y - s.y).signum()),
+                                pos2(e.x - 10.0, e.y),
+                                e,
+                            ],
+                            Stroke::new(if late { 2.0 } else { 1.2 }, colour),
+                        ));
+                        p.add(egui::Shape::convex_polygon(vec![e, e + vec2(-6.0, -4.0), e + vec2(-6.0, 4.0)], colour, Stroke::NONE));
+                    }
+                }
+            }
             for (row, (id, a, z)) in dated.iter().enumerate() {
-                let Some(c) = card(bd, *id) else { continue }; let Some(bar) = bars.get(id).copied() else { continue };
+                let Some(c) = card(bd, *id) else { continue };
+                let Some(bar) = bars.get(id).copied() else { continue };
                 let Some(col) = find(bd, *id).map(|(ci, _)| &bd.columns[ci]) else { continue };
-                let resp = ui.interact(bar.expand2(vec2(3.0, 0.0)), egui::Id::unique(("roadmap_bar", pane, b, *id)), egui::Sense::click_and_drag());
+                let resp = ui.interact(
+                    bar.expand2(vec2(3.0, 0.0)),
+                    egui::Id::unique(("roadmap_bar", pane, b, *id)),
+                    egui::Sense::click_and_drag(),
+                );
                 let near = |x: f32| resp.hover_pos().is_some_and(|q| (q.x - x).abs() < 7.0);
-                let grab = if near(bar.left()) && bar.width() > 16.0 { Grab::Start } else if near(bar.right()) { Grab::End } else { Grab::Move };
-                if resp.hovered() { ui.ctx().set_cursor_icon(if grab == Grab::Move { egui::CursorIcon::Grab } else { egui::CursorIcon::ResizeHorizontal }); }
-                if resp.drag_started() && let Some(q) = ui.input(|i| i.pointer.press_origin()) { let grab = if (q.x - bar.left()).abs() < 7.0 && bar.width() > 16.0 { Grab::Start } else if (q.x - bar.right()).abs() < 7.0 { Grab::End } else { Grab::Move }; self.roadmap.held = Some(Held { id: *id, grab, from_x: q.x, start: *a, due: *z }); }
-                if let Some(h) = held.filter(|h| h.id == *id) && resp.dragged() && let Some(q) = resp.interact_pointer_pos() { let (a2, z2) = dragged(h.grab, h.start, h.due, ((q.x - h.from_x) / day).round() as i64); if (a2, z2) != (*a, *z) { change = Some((*id, a2, z2)); } }
-                if resp.drag_stopped() { self.roadmap.held = None; }
-                let done = col.state >= 3; let late = !done && *z < today; let picked = self.pb == b && self.picked.contains(id);
+                let grab = if near(bar.left()) && bar.width() > 16.0 {
+                    Grab::Start
+                } else if near(bar.right()) {
+                    Grab::End
+                } else {
+                    Grab::Move
+                };
+                if resp.hovered() {
+                    ui.ctx().set_cursor_icon(if grab == Grab::Move { egui::CursorIcon::Grab } else { egui::CursorIcon::ResizeHorizontal });
+                }
+                if resp.drag_started()
+                    && let Some(q) = ui.input(|i| i.pointer.press_origin())
+                {
+                    let grab = if (q.x - bar.left()).abs() < 7.0 && bar.width() > 16.0 {
+                        Grab::Start
+                    } else if (q.x - bar.right()).abs() < 7.0 {
+                        Grab::End
+                    } else {
+                        Grab::Move
+                    };
+                    self.roadmap.held = Some(Held { id: *id, grab, from_x: q.x, start: *a, due: *z });
+                }
+                if let Some(h) = held.filter(|h| h.id == *id)
+                    && resp.dragged()
+                    && let Some(q) = resp.interact_pointer_pos()
+                {
+                    let (a2, z2) = dragged(h.grab, h.start, h.due, ((q.x - h.from_x) / day).round() as i64);
+                    if (a2, z2) != (*a, *z) {
+                        change = Some((*id, a2, z2));
+                    }
+                }
+                if resp.drag_stopped() {
+                    self.roadmap.held = None;
+                }
+                let done = col.state >= 3;
+                let late = !done && *z < today;
+                let picked = self.pb == b && self.picked.contains(id);
                 let fill = rgb(col.color).gamma_multiply(if done { 0.35 } else { 0.8 });
-                p.rect_filled(bar, 5.0, fill); if c.checks.iter().any(|k| k.0) { let share = c.checks.iter().filter(|k| k.0).count() as f32 / c.checks.len() as f32; p.rect_filled(Rect::from_min_size(pos2(bar.left(), bar.bottom() - 3.0), vec2(bar.width() * share, 3.0)), 1.0, theme::MOSS); }
-                if picked || late || blocked.contains(id) { p.rect_stroke(bar, 5.0, Stroke::new(if picked { 2.0 } else { 1.5 }, if picked { theme::EMBER_HI } else if late { theme::EMBER_HI } else { theme::DANGER }), egui::StrokeKind::Outside); }
+                p.rect_filled(bar, 5.0, fill);
+                if c.checks.iter().any(|k| k.0) {
+                    let share = c.checks.iter().filter(|k| k.0).count() as f32 / c.checks.len() as f32;
+                    p.rect_filled(
+                        Rect::from_min_size(pos2(bar.left(), bar.bottom() - 3.0), vec2(bar.width() * share, 3.0)),
+                        1.0,
+                        theme::MOSS,
+                    );
+                }
+                if picked || late || blocked.contains(id) {
+                    p.rect_stroke(
+                        bar,
+                        5.0,
+                        Stroke::new(
+                            if picked { 2.0 } else { 1.5 },
+                            if picked {
+                                theme::EMBER_HI
+                            } else if late {
+                                theme::EMBER_HI
+                            } else {
+                                theme::DANGER
+                            },
+                        ),
+                        egui::StrokeKind::Outside,
+                    );
+                }
                 let label_x = all.min.x + seen.min.x;
                 let label = Rect::from_min_size(pos2(label_x, y_of(row)), vec2(LABEL - 4.0, ROW));
                 let title = ui.interact(label, egui::Id::unique(("roadmap_label", pane, b, *id)), egui::Sense::click());
-                if resp.clicked() || title.clicked() { acts.push(Act::Pick(b, *id, ui.input(|i| i.modifiers), order.clone())); }
+                if resp.clicked() || title.clicked() {
+                    acts.push(Act::Pick(b, *id, ui.input(|i| i.modifiers), order.clone()));
+                }
                 let text = format!("{}{}  {}", if blocked.contains(id) { "⛔ " } else { "" }, key(bd, *id), c.title);
-                let tip = format!("{}\n{} → {}  ({} day{}){}{}", c.title, ymd(*a), ymd(*z), z - a + 1, if z > a { "s" } else { "" }, waits_for(bd, *id).map_or(String::new(), |w| format!("\nWaits for {w}")), if c.blocks.is_empty() { String::new() } else { format!("\nBlocks {}", c.blocks.iter().map(|x| key(bd, *x)).collect::<Vec<_>>().join(", ")) });
+                let tip = format!(
+                    "{}\n{} → {}  ({} day{}){}{}",
+                    c.title,
+                    ymd(*a),
+                    ymd(*z),
+                    z - a + 1,
+                    if z > a { "s" } else { "" },
+                    waits_for(bd, *id).map_or(String::new(), |w| format!("\nWaits for {w}")),
+                    if c.blocks.is_empty() {
+                        String::new()
+                    } else {
+                        format!("\nBlocks {}", c.blocks.iter().map(|x| key(bd, *x)).collect::<Vec<_>>().join(", "))
+                    }
+                );
                 resp.on_hover_text(&tip);
-                p.rect_filled(label, 0.0, theme::INK0); if picked || title.hovered() { p.rect_filled(label, 4.0, if picked { theme::CARD_SEL } else { theme::INK2 }); }
-                theme::text_fit(&p, pos2(label.left() + 8.0, label.center().y), egui::Align2::LEFT_CENTER, &text, egui::FontId::proportional(12.5), if done { theme::BONE3 } else { theme::BONE }, LABEL - 20.0, false);
+                p.rect_filled(label, 0.0, theme::INK0);
+                if picked || title.hovered() {
+                    p.rect_filled(label, 4.0, if picked { theme::CARD_SEL } else { theme::INK2 });
+                }
+                theme::text_fit(
+                    &p,
+                    pos2(label.left() + 8.0, label.center().y),
+                    egui::Align2::LEFT_CENTER,
+                    &text,
+                    egui::FontId::proportional(12.5),
+                    if done { theme::BONE3 } else { theme::BONE },
+                    LABEL - 20.0,
+                    false,
+                );
                 title.on_hover_text(tip);
             }
             if !undated.is_empty() {
-                let top = dated.len(); let label_x = all.min.x + seen.min.x;
-                p.text(pos2(label_x + 8.0, y_of(top) + ROW * 0.5), egui::Align2::LEFT_CENTER, "No dates yet: click a day on its row to schedule it", egui::FontId::new(12.0, theme::semibold()), theme::BONE3);
+                let top = dated.len();
+                let label_x = all.min.x + seen.min.x;
+                p.text(
+                    pos2(label_x + 8.0, y_of(top) + ROW * 0.5),
+                    egui::Align2::LEFT_CENTER,
+                    "No dates yet: click a day on its row to schedule it",
+                    egui::FontId::new(12.0, theme::semibold()),
+                    theme::BONE3,
+                );
                 for (k, id) in undated.iter().enumerate() {
-                    let Some(c) = card(bd, *id) else { continue }; let y = y_of(top + 1 + k);
-                    let lane = ui.interact(Rect::from_min_max(pos2(label_x + LABEL, y), pos2(all.max.x, y + ROW)), egui::Id::unique(("roadmap_lane", pane, b, *id)), egui::Sense::click());
-                    if let Some(q) = lane.hover_pos() { let d = first + ((q.x - x_of(first)) / day).floor() as i64; p.rect_filled(Rect::from_min_size(pos2(x_of(d), y + 5.0), vec2(day - 1.0, ROW - 10.0)), 4.0, theme::EMBER.gamma_multiply(0.4)); if lane.clicked() { change = Some((*id, d, d)); schedule = Some(*id); } }
-                    let label = Rect::from_min_size(pos2(label_x, y), vec2(LABEL - 4.0, ROW)); let title = ui.interact(label, egui::Id::unique(("roadmap_undated", pane, b, *id)), egui::Sense::click());
-                    if title.clicked() { acts.push(Act::Pick(b, *id, ui.input(|i| i.modifiers), vec![])); }
-                    p.rect_filled(label, 0.0, theme::INK0); theme::text_fit(&p, pos2(label.left() + 8.0, label.center().y), egui::Align2::LEFT_CENTER, &format!("{}  {}", key(bd, *id), c.title), egui::FontId::proportional(12.5), theme::BONE2, LABEL - 20.0, false);
+                    let Some(c) = card(bd, *id) else { continue };
+                    let y = y_of(top + 1 + k);
+                    let lane = ui.interact(
+                        Rect::from_min_max(pos2(label_x + LABEL, y), pos2(all.max.x, y + ROW)),
+                        egui::Id::unique(("roadmap_lane", pane, b, *id)),
+                        egui::Sense::click(),
+                    );
+                    if let Some(q) = lane.hover_pos() {
+                        let d = first + ((q.x - x_of(first)) / day).floor() as i64;
+                        p.rect_filled(
+                            Rect::from_min_size(pos2(x_of(d), y + 5.0), vec2(day - 1.0, ROW - 10.0)),
+                            4.0,
+                            theme::EMBER.gamma_multiply(0.4),
+                        );
+                        if lane.clicked() {
+                            change = Some((*id, d, d));
+                            schedule = Some(*id);
+                        }
+                    }
+                    let label = Rect::from_min_size(pos2(label_x, y), vec2(LABEL - 4.0, ROW));
+                    let title = ui.interact(label, egui::Id::unique(("roadmap_undated", pane, b, *id)), egui::Sense::click());
+                    if title.clicked() {
+                        acts.push(Act::Pick(b, *id, ui.input(|i| i.modifiers), vec![]));
+                    }
+                    p.rect_filled(label, 0.0, theme::INK0);
+                    theme::text_fit(
+                        &p,
+                        pos2(label.left() + 8.0, label.center().y),
+                        egui::Align2::LEFT_CENTER,
+                        &format!("{}  {}", key(bd, *id), c.title),
+                        egui::FontId::proportional(12.5),
+                        theme::BONE2,
+                        LABEL - 20.0,
+                        false,
+                    );
                 }
             }
-            let tx = x_of(today) + day * 0.5; p.line_segment([pos2(tx, all.min.y + HEAD), pos2(tx, all.max.y)], Stroke::new(2.0, theme::EMBER));
+            let tx = x_of(today) + day * 0.5;
+            p.line_segment([pos2(tx, all.min.y + HEAD), pos2(tx, all.max.y)], Stroke::new(2.0, theme::EMBER));
             let head_y = all.min.y + seen.min.y.max(0.0);
-            p.rect_filled(Rect::from_min_size(pos2(ui.clip_rect().left(), head_y), vec2(ui.clip_rect().width(), HEAD - 2.0)), 0.0, theme::INK0);
+            p.rect_filled(
+                Rect::from_min_size(pos2(ui.clip_rect().left(), head_y), vec2(ui.clip_rect().width(), HEAD - 2.0)),
+                0.0,
+                theme::INK0,
+            );
             let every = if day >= 22.0 { 1 } else { 7 };
             for d in first..=last {
-                let x = x_of(d); if x + day < ui.clip_rect().left() || x > ui.clip_rect().right() { continue; }
+                let x = x_of(d);
+                if x + day < ui.clip_rect().left() || x > ui.clip_rect().right() {
+                    continue;
+                }
                 let (_, m, dd) = super::super::civil(d);
-                if dd == 1 || d == first { p.text(pos2(x + 2.0, head_y + 2.0), egui::Align2::LEFT_TOP, MONTHS[(m as usize).clamp(1, 12) - 1], egui::FontId::new(11.5, theme::semibold()), theme::BONE2); }
-                if every == 1 || (d + 3).rem_euclid(7) == 0 { p.text(pos2(x + day * 0.5, head_y + 18.0), egui::Align2::CENTER_TOP, dd.to_string(), egui::FontId::proportional(11.0), if d == today { theme::EMBER_HI } else { theme::BONE3 }); }
+                if dd == 1 || d == first {
+                    p.text(
+                        pos2(x + 2.0, head_y + 2.0),
+                        egui::Align2::LEFT_TOP,
+                        MONTHS[(m as usize).clamp(1, 12) - 1],
+                        egui::FontId::new(11.5, theme::semibold()),
+                        theme::BONE2,
+                    );
+                }
+                if every == 1 || (d + 3).rem_euclid(7) == 0 {
+                    p.text(
+                        pos2(x + day * 0.5, head_y + 18.0),
+                        egui::Align2::CENTER_TOP,
+                        dd.to_string(),
+                        egui::FontId::proportional(11.0),
+                        if d == today { theme::EMBER_HI } else { theme::BONE3 },
+                    );
+                }
             }
         });
-        if !ui.input(|i| i.pointer.any_down()) { self.roadmap.held = None; }
-        if let Some((id, a, z)) = change && let Some(c) = card_mut(&mut self.doc.boards[b], id) { c.start = ymd(a); c.due = ymd(z); if schedule == Some(id) { acts.push(Act::Pick(b, id, Default::default(), vec![])); } }
+        if !ui.input(|i| i.pointer.any_down()) {
+            self.roadmap.held = None;
+        }
+        if let Some((id, a, z)) = change
+            && let Some(c) = card_mut(&mut self.doc.boards[b], id)
+        {
+            c.start = ymd(a);
+            c.due = ymd(z);
+            if schedule == Some(id) {
+                acts.push(Act::Pick(b, id, Default::default(), vec![]));
+            }
+        }
     }
 }
 pub(super) fn waits_for(bd: &Bd, id: u32) -> Option<String> {
-    let list: Vec<String> = bd.columns.iter().filter(|c| c.state < 3).flat_map(|c| c.cards.iter()).filter(|c| !c.archived && c.blocks.contains(&id)).map(|c| key(bd, c.id)).collect();
+    let list: Vec<String> = bd
+        .columns
+        .iter()
+        .filter(|c| c.state < 3)
+        .flat_map(|c| c.cards.iter())
+        .filter(|c| !c.archived && c.blocks.contains(&id))
+        .map(|c| key(bd, c.id))
+        .collect();
     (!list.is_empty()).then(|| list.join(", "))
 }
 

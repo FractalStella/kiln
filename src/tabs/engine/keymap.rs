@@ -91,14 +91,21 @@ fn matches(combo: Combo, modifiers: Modifiers, key: Key) -> bool {
 
 pub fn pressed(settings: &settings::Settings, ctx: &egui::Context) -> Vec<&'static str> {
     let events: Vec<(Key, Modifiers)> = ctx.input(|input| {
-        input.events.iter().filter_map(|event| match event {
-            egui::Event::Key { key, pressed: true, repeat: false, modifiers, .. } => Some((*key, *modifiers)),
-            _ => None,
-        }).collect()
+        input
+            .events
+            .iter()
+            .filter_map(|event| match event {
+                egui::Event::Key { key, pressed: true, repeat: false, modifiers, .. } => Some((*key, *modifiers)),
+                _ => None,
+            })
+            .collect()
     });
     let mut out: Vec<&'static str> = vec![];
     for (key, modifiers) in events {
-        let hit: Option<&'static str> = COMMANDS.iter().find(|entry| parse(&binding(settings, entry.0)).is_some_and(|combo| matches(combo, modifiers, key))).map(|entry| entry.0);
+        let hit: Option<&'static str> = COMMANDS
+            .iter()
+            .find(|entry| parse(&binding(settings, entry.0)).is_some_and(|combo| matches(combo, modifiers, key)))
+            .map(|entry| entry.0);
         match hit {
             Some(id) => out.push(id),
             None => {
@@ -122,10 +129,16 @@ impl Engine {
         let dirty: bool = self.scene.as_ref().is_some_and(|s| s.dirty);
         match id {
             "save" => {
-                if self.scene.as_ref().is_some_and(|s| s.dirty || self.center == 0) { self.call("save", json!([]), Rk::Saved(false)); }
+                if self.scene.as_ref().is_some_and(|s| s.dirty || self.center == 0) {
+                    self.call("save", json!([]), Rk::Saved(false));
+                }
                 self.save_changed_scripts();
             }
-            "save_as" if in_scene => self.ops_cmd(scene_ops::Cmd::Ask(scene_ops::Ask::Text { title: "Save scene as".into(), text: current, kind: scene_ops::Tk::SaveAs })),
+            "save_as" if in_scene => self.ops_cmd(scene_ops::Cmd::Ask(scene_ops::Ask::Text {
+                title: "Save scene as".into(),
+                text: current,
+                kind: scene_ops::Tk::SaveAs,
+            })),
             "save_all" => self.ops_cmd(scene_ops::Cmd::SaveAll),
             "undo" if self.center == 0 => acts.push(Act::UndoAny),
             "redo" if self.center == 0 => acts.push(Act::RedoAny),
@@ -252,10 +265,15 @@ impl Engine {
                 ui.label(label);
                 let listening: bool = waiting.as_deref() == Some(tag.as_str());
                 let shown: String = if listening { "press the keys...".to_string() } else { binding(&self.xf.x.settings, id) };
-                if ui.add(egui::Button::new(shown).min_size(egui::vec2(150.0, theme::ROW_H - 4.0))).on_hover_text("Click, then press the new keys. Esc cancels").clicked() {
+                if ui
+                    .add(egui::Button::new(shown).min_size(egui::vec2(150.0, theme::ROW_H - 4.0)))
+                    .on_hover_text("Click, then press the new keys. Esc cancels")
+                    .clicked()
+                {
                     *waiting = Some(tag.clone());
                 }
-                let clash: bool = COMMANDS.iter().any(|other| other.0 != id && binding(&self.xf.x.settings, other.0) == binding(&self.xf.x.settings, id));
+                let clash: bool =
+                    COMMANDS.iter().any(|other| other.0 != id && binding(&self.xf.x.settings, other.0) == binding(&self.xf.x.settings, id));
                 ui.horizontal(|ui| {
                     if self.xf.x.settings.keys.contains_key(&tag) && theme::sbtn(ui, "reset").clicked() {
                         self.xf.x.settings.keys.remove(&tag);

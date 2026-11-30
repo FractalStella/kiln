@@ -1,11 +1,8 @@
 use super::kind_glyphs;
 use super::kinds::Glyph;
-use super::panels::{prop_edit, Out, Pk};
+use super::panels::{Out, Pk, prop_edit};
 use super::*;
-use eframe::egui::{vec2, RichText};
-
-
-
+use eframe::egui::{RichText, vec2};
 
 fn friendly(name: &str) -> String {
     let spaced: String = name.replace('_', " ");
@@ -16,7 +13,6 @@ fn friendly(name: &str) -> String {
 fn meaningful(text: &str) -> bool {
     text.chars().any(|letter| letter.is_alphanumeric())
 }
-
 
 pub(super) fn card(ui: &mut egui::Ui, title: &str, glyph: Glyph, add_rows: impl FnOnce(&mut egui::Ui)) {
     egui::Frame::new().fill(theme::INK2).corner_radius(3.0).inner_margin(egui::Margin::same(8)).show(ui, |ui| {
@@ -33,7 +29,15 @@ pub(super) fn card(ui: &mut egui::Ui, title: &str, glyph: Glyph, add_rows: impl 
 }
 
 impl Engine {
-    pub(super) fn trait_row(&self, ui: &mut egui::Ui, item: &PropItem, salt: &str, want_classes: &mut Option<String>, pk: &Pk, acts: &mut Vec<Act>) {
+    pub(super) fn trait_row(
+        &self,
+        ui: &mut egui::Ui,
+        item: &PropItem,
+        salt: &str,
+        want_classes: &mut Option<String>,
+        pk: &Pk,
+        acts: &mut Vec<Act>,
+    ) {
         let mut out: Out = Out::None;
         let stacked: bool = matches!(item.t, 5 | 6 | 9 | 10 | 12) && item.s.contains('(');
         let changed: bool = item.r;
@@ -50,21 +54,59 @@ impl Engine {
                 ui.set_min_width(width);
                 let room = if linkable { width - 22.0 } else { width };
                 let ink = if changed { theme::EMBER_HI } else { theme::BONE2 };
-                let label = ui.allocate_ui_with_layout(vec2(room, theme::ROW_H), egui::Layout::left_to_right(egui::Align::Center), |ui| { ui.set_min_width(room); ui.add(egui::Label::new(RichText::new(friendly(&item.n)).color(ink).size(12.0)).truncate().sense(egui::Sense::click())) }).inner;
+                let label = ui
+                    .allocate_ui_with_layout(vec2(room, theme::ROW_H), egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                        ui.set_min_width(room);
+                        ui.add(
+                            egui::Label::new(RichText::new(friendly(&item.n)).color(ink).size(12.0)).truncate().sense(egui::Sense::click()),
+                        )
+                    })
+                    .inner;
                 label.context_menu(|ui| {
-                    if ui.button(if pinned { "Unpin from Main" } else { "Pin to Main" }).clicked() { ui.data_mut(|d| d.insert_temp(egui::Id::new("insp_pin_ask"), item.n.clone())); ui.close(); }
-                    if item.t == 24 { ui.separator(); self.res_slot_menu(ui, item, acts); }
+                    if ui.button(if pinned { "Unpin from Main" } else { "Pin to Main" }).clicked() {
+                        ui.data_mut(|d| d.insert_temp(egui::Id::new("insp_pin_ask"), item.n.clone()));
+                        ui.close();
+                    }
+                    if item.t == 24 {
+                        ui.separator();
+                        self.res_slot_menu(ui, item, acts);
+                    }
                 });
                 if linkable {
                     let id: egui::Id = egui::Id::new(if item.n == "zoom" { "zoom_link" } else { "scale_link" });
                     let mut linked: bool = ui.data(|data| data.get_temp::<bool>(id)).unwrap_or(item.n == "zoom");
-                    if ui.selectable_label(linked, RichText::new("⇔").size(11.0)).on_hover_text(if linked { "Linked: all sizes change together. Click to unlink" } else { "Link: change all sizes together, keeping their ratio" }).clicked() { linked = !linked; ui.data_mut(|data| data.insert_temp(id, linked)); }
+                    if ui
+                        .selectable_label(linked, RichText::new("⇔").size(11.0))
+                        .on_hover_text(if linked {
+                            "Linked: all sizes change together. Click to unlink"
+                        } else {
+                            "Link: change all sizes together, keeping their ratio"
+                        })
+                        .clicked()
+                    {
+                        linked = !linked;
+                        ui.data_mut(|data| data.insert_temp(id, linked));
+                    }
                 }
             });
         };
-        let reset_slot = |ui: &mut egui::Ui| -> bool { changed && ui.scope(|ui| { ui.spacing_mut().button_padding.x = 3.0; ui.spacing_mut().interact_size.x = 22.0; ui.add(egui::Button::new("↺").min_size(vec2(24.0, 24.0))).on_hover_text("Back to the default").clicked() }).inner };
+        let reset_slot = |ui: &mut egui::Ui| -> bool {
+            changed
+                && ui
+                    .scope(|ui| {
+                        ui.spacing_mut().button_padding.x = 3.0;
+                        ui.spacing_mut().interact_size.x = 22.0;
+                        ui.add(egui::Button::new("↺").min_size(vec2(24.0, 24.0))).on_hover_text("Back to the default").clicked()
+                    })
+                    .inner
+        };
         if too_wide {
-            ui.horizontal(|ui| { name_column(ui, label_width, acts); if reset_slot(ui) { revert = true; } });
+            ui.horizontal(|ui| {
+                name_column(ui, label_width, acts);
+                if reset_slot(ui) {
+                    revert = true;
+                }
+            });
             out = prop_edit(ui, item, salt, &self.resclasses, want_classes, pk);
             ui.add_space(3.0);
         } else {
@@ -72,24 +114,38 @@ impl Engine {
                 name_column(ui, label_width, acts);
                 let value_width = (ui.available_width().min(edge - ui.cursor().left()) - if changed { 34.0 } else { 2.0 }).max(40.0);
                 let area = egui::Rect::from_min_size(ui.cursor().min, vec2(value_width, theme::ROW_H));
-                let mut child = ui.new_child(egui::UiBuilder::new().max_rect(area).layout(egui::Layout::left_to_right(egui::Align::Center)));
+                let mut child =
+                    ui.new_child(egui::UiBuilder::new().max_rect(area).layout(egui::Layout::left_to_right(egui::Align::Center)));
                 {
                     let ui = &mut child;
-                    ui.set_clip_rect(ui.clip_rect().intersect(egui::Rect::from_x_y_ranges(area.left() - 1.0..=area.right() + 1.0, ui.clip_rect().y_range())));
+                    ui.set_clip_rect(
+                        ui.clip_rect()
+                            .intersect(egui::Rect::from_x_y_ranges(area.left() - 1.0..=area.right() + 1.0, ui.clip_rect().y_range())),
+                    );
                     ui.spacing_mut().item_spacing.x = 4.0;
                     ui.spacing_mut().button_padding.x = 6.0;
                     ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Truncate);
                     ui.set_max_width(value_width);
                     if item.t == 24 && item.res.starts_with("AudioStream") && item.rp.starts_with("res://") {
-                        if crate::theme::small(ui, "▶").on_hover_text("Listen").clicked() { acts.push(Act::Call("audio_preview", json!([item.rp]), Rk::Toast)); }
-                        if crate::theme::small(ui, "■").on_hover_text("Stop").clicked() { acts.push(Act::Call("audio_preview", json!([""]), Rk::Quiet)); }
+                        if crate::theme::small(ui, "▶").on_hover_text("Listen").clicked() {
+                            acts.push(Act::Call("audio_preview", json!([item.rp]), Rk::Toast));
+                        }
+                        if crate::theme::small(ui, "■").on_hover_text("Stop").clicked() {
+                            acts.push(Act::Call("audio_preview", json!([""]), Rk::Quiet));
+                        }
                     }
-                    if item.t == 24 && item.h != 34 { ui.menu_button("▾", |ui| self.res_slot_menu(ui, item, acts)).response.on_hover_text("New, load, edit, copy or clear this resource"); }
+                    if item.t == 24 && item.h != 34 {
+                        ui.menu_button("▾", |ui| self.res_slot_menu(ui, item, acts))
+                            .response
+                            .on_hover_text("New, load, edit, copy or clear this resource");
+                    }
                     out = prop_edit(ui, item, salt, &self.resclasses, want_classes, pk);
                 }
                 let tall = child.min_rect().height().max(theme::ROW_H);
                 ui.allocate_rect(egui::Rect::from_min_size(area.min, vec2(value_width, tall)), egui::Sense::hover());
-                if reset_slot(ui) { revert = true; }
+                if reset_slot(ui) {
+                    revert = true;
+                }
             });
         }
         if revert {
@@ -99,7 +155,9 @@ impl Engine {
             Out::Set(text) => acts.push(Act::SetProp(item.n.clone(), text)),
             Out::Push => acts.push(Act::PushSub(item.n.clone())),
             Out::Clear => acts.push(Act::SetProp(item.n.clone(), String::new())),
-            Out::NewRes(class) => acts.push(Act::Call("newres", json!([self.sel.clone(), self.sub.clone(), item.n.clone(), class]), Rk::Mut)),
+            Out::NewRes(class) => {
+                acts.push(Act::Call("newres", json!([self.sel.clone(), self.sub.clone(), item.n.clone(), class]), Rk::Mut))
+            }
             Out::None => {}
         }
     }
@@ -119,7 +177,10 @@ impl Engine {
                 group = if meaningful(&item.group) { friendly(&item.group) } else { String::new() };
                 continue;
             }
-            if item.n == "script" || (!filtering && item.n == "texture" && self.card_shows_texture()) || (filtering && !item.n.to_lowercase().replace('_', " ").contains(&filter.replace('_', " "))) {
+            if item.n == "script"
+                || (!filtering && item.n == "texture" && self.card_shows_texture())
+                || (filtering && !item.n.to_lowercase().replace('_', " ").contains(&filter.replace('_', " ")))
+            {
                 continue;
             }
             if sections.is_empty() {

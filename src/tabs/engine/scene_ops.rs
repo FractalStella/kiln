@@ -8,11 +8,28 @@ pub(super) enum Ask {
     Pick { title: String, items: Vec<String>, q: String, kind: Pk },
 }
 #[derive(Clone)]
-pub(super) enum Tk { SaveAs, Dup(String), Rename(String), SaveBranch(String), SaveRes { path: String, sub: Vec<String>, prop: String } }
+pub(super) enum Tk {
+    SaveAs,
+    Dup(String),
+    Rename(String),
+    SaveBranch(String),
+    SaveRes { path: String, sub: Vec<String>, prop: String },
+}
 #[derive(Clone)]
-pub(super) enum Ck { Delete(String), Close, Reload }
+pub(super) enum Ck {
+    Delete(String),
+    Close,
+    Reload,
+}
 #[derive(Clone)]
-pub(super) enum Pk { NewResFile, Merge(String), LoadRes { path: String, sub: Vec<String>, prop: String }, EditRes, Quick, ChangeType(String) }
+pub(super) enum Pk {
+    NewResFile,
+    Merge(String),
+    LoadRes { path: String, sub: Vec<String>, prop: String },
+    EditRes,
+    Quick,
+    ChangeType(String),
+}
 
 #[derive(Clone)]
 pub(super) enum Cmd {
@@ -49,20 +66,52 @@ impl Ops {
     }
 }
 
-const ASSET_EXT:[&str; 14] = ["tres", "res", "png", "jpg", "jpeg", "webp", "svg", "wav", "ogg", "mp3", "glb", "gltf", "ttf", "otf"];
-const PRESETS: [(&str, i64); 16] = [("Top left", 0), ("Top right", 1), ("Bottom left", 2), ("Bottom right", 3), ("Centre left", 4), ("Centre top", 5), ("Centre right", 6), ("Centre bottom", 7), ("Centre", 8), ("Left wide", 9), ("Top wide", 10), ("Right wide", 11), ("Bottom wide", 12), ("Vertical centre wide", 13), ("Horizontal centre wide", 14), ("Full rect", 15)];
-const FLAGS: [(&str, i64, &str); 4] = [("Fill", 1, "Stretch to the room it is given"), ("Expand", 2, "Take the spare room inside a container"), ("Shrink centre", 4, "Stay small, in the middle"), ("Shrink end", 8, "Stay small, at the far end")];
+const ASSET_EXT: [&str; 14] = ["tres", "res", "png", "jpg", "jpeg", "webp", "svg", "wav", "ogg", "mp3", "glb", "gltf", "ttf", "otf"];
+const PRESETS: [(&str, i64); 16] = [
+    ("Top left", 0),
+    ("Top right", 1),
+    ("Bottom left", 2),
+    ("Bottom right", 3),
+    ("Centre left", 4),
+    ("Centre top", 5),
+    ("Centre right", 6),
+    ("Centre bottom", 7),
+    ("Centre", 8),
+    ("Left wide", 9),
+    ("Top wide", 10),
+    ("Right wide", 11),
+    ("Bottom wide", 12),
+    ("Vertical centre wide", 13),
+    ("Horizontal centre wide", 14),
+    ("Full rect", 15),
+];
+const FLAGS: [(&str, i64, &str); 4] = [
+    ("Fill", 1, "Stretch to the room it is given"),
+    ("Expand", 2, "Take the spare room inside a container"),
+    ("Shrink centre", 4, "Stay small, in the middle"),
+    ("Shrink end", 8, "Stay small, at the far end"),
+];
 
 fn fuzzy(q: &str, item: &str) -> Option<i32> {
-    if q.is_empty() { return Some(0); }
+    if q.is_empty() {
+        return Some(0);
+    }
     let hay: Vec<char> = item.to_lowercase().chars().collect();
     let name_start: usize = item.rfind('/').map_or(0, |i| item[..i].chars().count() + 1);
-    let mut at: usize = 0; let mut score: i32 = 0; let mut last: Option<usize> = None;
+    let mut at: usize = 0;
+    let mut score: i32 = 0;
+    let mut last: Option<usize> = None;
     for c in q.to_lowercase().chars().filter(|c| !c.is_whitespace()) {
         let found = hay[at..].iter().position(|h| *h == c)? + at;
-        score += match last { Some(l) if found == l + 1 => 0, _ => 3 };
-        if found < name_start { score += 1; }
-        last = Some(found); at = found + 1;
+        score += match last {
+            Some(l) if found == l + 1 => 0,
+            _ => 3,
+        };
+        if found < name_start {
+            score += 1;
+        }
+        last = Some(found);
+        at = found + 1;
     }
     Some(score + (hay.len() as i32) / 8)
 }
@@ -71,11 +120,20 @@ pub(super) fn project_files(root: &Path, exts: &[&str]) -> Vec<String> {
     fn walk(d: &Path, root: &Path, exts: &[&str], out: &mut Vec<String>) {
         for e in std::fs::read_dir(d).into_iter().flatten().flatten() {
             let p = e.path();
-            if p.file_name().is_some_and(|n| n.to_string_lossy().starts_with('.')) { continue; }
-            if p.is_dir() { walk(&p, root, exts, out); } else if p.extension().is_some_and(|x| exts.contains(&x.to_string_lossy().to_lowercase().as_str())) && out.len() < 5000 { out.push(res_path(root, &p)); }
+            if p.file_name().is_some_and(|n| n.to_string_lossy().starts_with('.')) {
+                continue;
+            }
+            if p.is_dir() {
+                walk(&p, root, exts, out);
+            } else if p.extension().is_some_and(|x| exts.contains(&x.to_string_lossy().to_lowercase().as_str())) && out.len() < 5000 {
+                out.push(res_path(root, &p));
+            }
         }
     }
-    let mut v = vec![]; walk(root, root, exts, &mut v); v.sort(); v
+    let mut v = vec![];
+    walk(root, root, exts, &mut v);
+    v.sort();
+    v
 }
 
 pub(super) fn project_groups(root: &Path) -> Vec<String> {
@@ -86,21 +144,44 @@ pub(super) fn project_groups(root: &Path) -> Vec<String> {
         while let Some(i) = rest.find("groups=[") {
             rest = &rest[i + 8..];
             let end = rest.find(']').unwrap_or(rest.len());
-            for part in rest[..end].split('"').skip(1).step_by(2) { if !part.is_empty() { found.insert(part.to_string()); } }
+            for part in rest[..end].split('"').skip(1).step_by(2) {
+                if !part.is_empty() {
+                    found.insert(part.to_string());
+                }
+            }
         }
     }
     found.into_iter().collect()
 }
 
-pub(super) fn descendants(n: &Value) -> usize { n["k"].as_array().map_or(0, |k| k.iter().map(|c| 1 + descendants(c)).sum()) }
+pub(super) fn descendants(n: &Value) -> usize {
+    n["k"].as_array().map_or(0, |k| k.iter().map(|c| 1 + descendants(c)).sum())
+}
 
-fn recent_file(proj: &Path) -> PathBuf { proj.join(".godot").join("kiln_recent_scenes.json") }
+fn recent_file(proj: &Path) -> PathBuf {
+    proj.join(".godot").join("kiln_recent_scenes.json")
+}
 
-pub(super) fn disk_path(proj: &Path, res: &str) -> PathBuf { proj.join(res.trim_start_matches("res://")) }
+pub(super) fn disk_path(proj: &Path, res: &str) -> PathBuf {
+    proj.join(res.trim_start_matches("res://"))
+}
 
-fn scene_ext(text: &str) -> String { let t = text.trim(); let t = if t.starts_with("res://") { t.to_string() } else { format!("res://{}", t.trim_start_matches('/')) }; if t.ends_with(".tscn") || t.ends_with(".scn") { t } else { format!("{t}.tscn") } }
+fn scene_ext(text: &str) -> String {
+    let t = text.trim();
+    let t = if t.starts_with("res://") { t.to_string() } else { format!("res://{}", t.trim_start_matches('/')) };
+    if t.ends_with(".tscn") || t.ends_with(".scn") { t } else { format!("{t}.tscn") }
+}
 
-fn run(ui: &mut egui::Ui, acts: &mut Vec<Act>, label: &str, enabled: bool, cmd: Cmd) { if ui.add_enabled(enabled, egui::Button::new(label)).on_disabled_hover_text(if label.starts_with("Reopen") { "No scene was closed" } else { "Open a scene first" }).clicked() { acts.push(Act::Ops(cmd)); ui.close(); } }
+fn run(ui: &mut egui::Ui, acts: &mut Vec<Act>, label: &str, enabled: bool, cmd: Cmd) {
+    if ui
+        .add_enabled(enabled, egui::Button::new(label))
+        .on_disabled_hover_text(if label.starts_with("Reopen") { "No scene was closed" } else { "Open a scene first" })
+        .clicked()
+    {
+        acts.push(Act::Ops(cmd));
+        ui.close();
+    }
+}
 
 impl Engine {
     pub(super) fn ops_cmd(&mut self, c: Cmd) {
@@ -108,44 +189,116 @@ impl Engine {
         match c {
             Cmd::Ask(a) => self.xf.x.ops.ask = Some(a),
             Cmd::SaveAll => {
-                if self.scene.as_ref().is_some_and(|s| s.dirty) { self.call("save", json!([]), Rk::Saved(false)); }
-                for i in 0..self.open_files.len() { if self.open_files[i].text != self.open_files[i].saved { let mut f = self.open_files.remove(i); self.save_open_file(&mut f); self.open_files.insert(i, f); } }
+                if self.scene.as_ref().is_some_and(|s| s.dirty) {
+                    self.call("save", json!([]), Rk::Saved(false));
+                }
+                for i in 0..self.open_files.len() {
+                    if self.open_files[i].text != self.open_files[i].saved {
+                        let mut f = self.open_files.remove(i);
+                        self.save_open_file(&mut f);
+                        self.open_files.insert(i, f);
+                    }
+                }
                 self.flush_embedded();
             }
-            Cmd::Close => if dirty { self.xf.x.ops.ask = Some(Ask::Confirm { msg: "The open scene has unsaved changes. Close it and lose them?".into(), kind: Ck::Close }); } else { self.close_scene(); },
-            Cmd::Reload => if dirty { self.xf.x.ops.ask = Some(Ask::Confirm { msg: "Throw away the unsaved changes and reload the saved scene?".into(), kind: Ck::Reload }); } else { self.reload_scene(); },
+            Cmd::Close => {
+                if dirty {
+                    self.xf.x.ops.ask =
+                        Some(Ask::Confirm { msg: "The open scene has unsaved changes. Close it and lose them?".into(), kind: Ck::Close });
+                } else {
+                    self.close_scene();
+                }
+            }
+            Cmd::Reload => {
+                if dirty {
+                    self.xf.x.ops.ask =
+                        Some(Ask::Confirm { msg: "Throw away the unsaved changes and reload the saved scene?".into(), kind: Ck::Reload });
+                } else {
+                    self.reload_scene();
+                }
+            }
             Cmd::Reopen => {
                 let current = self.scene.as_ref().map(|s| s.path.clone()).unwrap_or_default();
                 let proj = self.project().unwrap_or_default();
-                while let Some(p) = self.xf.x.ops.closed.pop() { if p != current && disk_path(&proj, &p).is_file() { self.open_scene(p); break; } }
+                while let Some(p) = self.xf.x.ops.closed.pop() {
+                    if p != current && disk_path(&proj, &p).is_file() {
+                        self.open_scene(p);
+                        break;
+                    }
+                }
             }
             Cmd::Open(p) => self.open_scene(p),
             Cmd::Quick(which) => {
                 let proj = self.project().unwrap_or_default();
-                let kinds: &[&str] = match which { 1 => &["gd", "kn"], 2 => &["tscn", "scn", "gd", "kn", "tres", "res", "gdshader", "png", "jpg", "jpeg", "webp", "svg", "wav", "ogg", "mp3", "glb", "gltf", "json", "md", "txt", "cfg", "ttf", "otf"], _ => &["tscn", "scn", "gd", "kn", "tres"] };
-                let title: &str = match which { 1 => "Quick open script", 2 => "Quick open any file", _ => "Quick open" };
-                self.xf.x.ops.ask = Some(Ask::Pick { title: title.into(), items: project_files(&proj, kinds), q: String::new(), kind: Pk::Quick });
+                let kinds: &[&str] = match which {
+                    1 => &["gd", "kn"],
+                    2 => &[
+                        "tscn", "scn", "gd", "kn", "tres", "res", "gdshader", "png", "jpg", "jpeg", "webp", "svg", "wav", "ogg", "mp3",
+                        "glb", "gltf", "json", "md", "txt", "cfg", "ttf", "otf",
+                    ],
+                    _ => &["tscn", "scn", "gd", "kn", "tres"],
+                };
+                let title: &str = match which {
+                    1 => "Quick open script",
+                    2 => "Quick open any file",
+                    _ => "Quick open",
+                };
+                self.xf.x.ops.ask =
+                    Some(Ask::Pick { title: title.into(), items: project_files(&proj, kinds), q: String::new(), kind: Pk::Quick });
             }
             Cmd::EditRes(p) => {
                 self.call("res_edit", json!([p.clone()]), Rk::Quiet);
-                self.sel = format!("@res:{p}"); self.sub.clear(); self.need_refresh = true; self.xf.x.ops.res_edit = Some(p);
+                self.sel = format!("@res:{p}");
+                self.sub.clear();
+                self.need_refresh = true;
+                self.xf.x.ops.res_edit = Some(p);
             }
-            Cmd::CloseRes => { self.call("res_close", json!([]), Rk::Quiet); self.xf.x.ops.res_edit = None; self.sel = ".".into(); self.sub.clear(); self.need_refresh = true; }
-            Cmd::SaveRes => { self.call("res_save_edit", json!([]), Rk::Quiet); notify(Level::Success, "Resource saved"); }
+            Cmd::CloseRes => {
+                self.call("res_close", json!([]), Rk::Quiet);
+                self.xf.x.ops.res_edit = None;
+                self.sel = ".".into();
+                self.sub.clear();
+                self.need_refresh = true;
+            }
+            Cmd::SaveRes => {
+                self.call("res_save_edit", json!([]), Rk::Quiet);
+                notify(Level::Success, "Resource saved");
+            }
             Cmd::Copy(p) => self.call("copy", json!([[p]]), Rk::Quiet),
-            Cmd::Cut(p) => { self.call("copy", json!([[p.clone()]]), Rk::Quiet); self.call("delete", json!([p]), Rk::Mut); self.sel = ".".into(); self.need_refresh = true; }
-            Cmd::Delete(p, kids) => if kids == 0 { self.call("delete", json!([p]), Rk::Mut); self.sel = ".".into(); self.need_refresh = true; } else { self.xf.x.ops.ask = Some(Ask::Confirm { msg: format!("Delete this node and its {kids} descendant node(s)?"), kind: Ck::Delete(p) }); },
+            Cmd::Cut(p) => {
+                self.call("copy", json!([[p.clone()]]), Rk::Quiet);
+                self.call("delete", json!([p]), Rk::Mut);
+                self.sel = ".".into();
+                self.need_refresh = true;
+            }
+            Cmd::Delete(p, kids) => {
+                if kids == 0 {
+                    self.call("delete", json!([p]), Rk::Mut);
+                    self.sel = ".".into();
+                    self.need_refresh = true;
+                } else {
+                    self.xf.x.ops.ask =
+                        Some(Ask::Confirm { msg: format!("Delete this node and its {kids} descendant node(s)?"), kind: Ck::Delete(p) });
+                }
+            }
         }
     }
 
     fn close_scene(&mut self) {
         self.call("close", json!([]), Rk::Quiet);
-        if let Some(path) = self.scene.as_ref().map(|s| s.path.clone()) { self.xf.tabs.retain(|t| *t != path); }
-        self.scene = None; self.sel = ".".into(); self.sub.clear(); self.props.clear();
+        if let Some(path) = self.scene.as_ref().map(|s| s.path.clone()) {
+            self.xf.tabs.retain(|t| *t != path);
+        }
+        self.scene = None;
+        self.sel = ".".into();
+        self.sub.clear();
+        self.props.clear();
     }
 
     pub(super) fn reload_scene(&mut self) {
-        if let Some(p) = self.scene.as_ref().map(|s| s.path.clone()) { self.call("open", json!([p.clone(), "fresh"]), Rk::Open(p)); }
+        if let Some(p) = self.scene.as_ref().map(|s| s.path.clone()) {
+            self.call("open", json!([p.clone(), "fresh"]), Rk::Open(p));
+        }
     }
 
     fn ops_track(&mut self) {
@@ -153,16 +306,26 @@ impl Engine {
         let cur: String = self.scene.as_ref().map(|s| s.path.clone()).unwrap_or_default();
         let o = &mut self.xf.x.ops;
         if o.proj != proj {
-            o.proj = proj.clone(); o.closed.clear(); o.last.clear();
+            o.proj = proj.clone();
+            o.closed.clear();
+            o.last.clear();
             o.recent = std::fs::read_to_string(recent_file(&proj)).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
             o.kept_tabs = None;
         }
         self.keep_scene_tabs(&proj);
         let o = &mut self.xf.x.ops;
-        if cur == o.last { return; }
-        if !o.last.is_empty() { let l = o.last.clone(); o.closed.retain(|c| *c != l); o.closed.push(l); }
+        if cur == o.last {
+            return;
+        }
+        if !o.last.is_empty() {
+            let l = o.last.clone();
+            o.closed.retain(|c| *c != l);
+            o.closed.push(l);
+        }
         if !cur.is_empty() {
-            o.recent.retain(|r| *r != cur); o.recent.insert(0, cur.clone()); o.recent.truncate(12);
+            o.recent.retain(|r| *r != cur);
+            o.recent.insert(0, cur.clone());
+            o.recent.truncate(12);
             let _ = std::fs::create_dir_all(proj.join(".godot"));
             let _ = std::fs::write(recent_file(&proj), serde_json::to_string(&o.recent).unwrap_or_default());
         }
@@ -196,65 +359,150 @@ impl Engine {
     pub(super) fn ops_frame(&mut self, ctx: &egui::Context, acts: &mut Vec<Act>) {
         self.ops_track();
         let Some(proj) = self.project() else { return };
-        if !self.playing {
+        if !self.playing {}
+        if self.xf.x.ops.res_edit.is_some() && !self.sel.starts_with("@res:") {
+            self.xf.x.ops.res_edit = None;
         }
-        if self.xf.x.ops.res_edit.is_some() && !self.sel.starts_with("@res:") { self.xf.x.ops.res_edit = None; }
         if let Some(p) = self.xf.x.ops.res_edit.clone() {
-            egui::Window::new(format!("Editing {}", p.rsplit('/').next().unwrap_or(&p))).id(egui::Id::new("ops_res_edit")).anchor(egui::Align2::RIGHT_TOP, [-12.0, 48.0]).collapsible(false).resizable(false).show(ctx, |ui| { theme::dialog_look(ui);
-                ui.label(egui::RichText::new(&p).color(theme::BONE3).size(11.0));
-                ui.horizontal(|ui| { if theme::primary_button(ui, "", "Save resource", "").clicked() { acts.push(Act::Ops(Cmd::SaveRes)); } if ui.button("Close resource").clicked() { acts.push(Act::Ops(Cmd::CloseRes)); } });
-            });
+            egui::Window::new(format!("Editing {}", p.rsplit('/').next().unwrap_or(&p)))
+                .id(egui::Id::new("ops_res_edit"))
+                .anchor(egui::Align2::RIGHT_TOP, [-12.0, 48.0])
+                .collapsible(false)
+                .resizable(false)
+                .show(ctx, |ui| {
+                    theme::dialog_look(ui);
+                    ui.label(egui::RichText::new(&p).color(theme::BONE3).size(11.0));
+                    ui.horizontal(|ui| {
+                        if theme::primary_button(ui, "", "Save resource", "").clicked() {
+                            acts.push(Act::Ops(Cmd::SaveRes));
+                        }
+                        if ui.button("Close resource").clicked() {
+                            acts.push(Act::Ops(Cmd::CloseRes));
+                        }
+                    });
+                });
         }
         let Some(mut ask) = self.xf.x.ops.ask.take() else { return };
         let anchor = egui::Align2::CENTER_CENTER;
-        let mut done: bool = false; let mut keep: bool = true;
+        let mut done: bool = false;
+        let mut keep: bool = true;
         match &mut ask {
             Ask::Text { title, text, kind } => {
-                egui::Window::new(title.clone()).collapsible(false).anchor(anchor, [0.0, 0.0]).show(ctx, |ui| { theme::dialog_look(ui);
+                egui::Window::new(title.clone()).collapsible(false).anchor(anchor, [0.0, 0.0]).show(ctx, |ui| {
+                    theme::dialog_look(ui);
                     let r = ui.add(egui::TextEdit::singleline(text).desired_width(340.0));
-                    if !r.has_focus() && !r.lost_focus() { r.request_focus(); }
+                    if !r.has_focus() && !r.lost_focus() {
+                        r.request_focus();
+                    }
                     let enter = r.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
-                    theme::row(ui, |ui| { if (theme::primary_button(ui, "", "OK", "Enter").clicked() || enter) && !text.trim().is_empty() { done = true; } if ui.button("Cancel").clicked() { keep = false; } });
+                    theme::row(ui, |ui| {
+                        if (theme::primary_button(ui, "", "OK", "Enter").clicked() || enter) && !text.trim().is_empty() {
+                            done = true;
+                        }
+                        if ui.button("Cancel").clicked() {
+                            keep = false;
+                        }
+                    });
                     let _ = kind;
-                    if theme::esc_pressed(ctx) { keep = false; }
+                    if theme::esc_pressed(ctx) {
+                        keep = false;
+                    }
                 });
             }
             Ask::Confirm { msg, .. } => {
-                egui::Window::new("Are you sure?").collapsible(false).anchor(anchor, [0.0, 0.0]).show(ctx, |ui| { theme::dialog_look(ui);
+                egui::Window::new("Are you sure?").collapsible(false).anchor(anchor, [0.0, 0.0]).show(ctx, |ui| {
+                    theme::dialog_look(ui);
                     ui.label(msg.as_str());
-                    ui.horizontal(|ui| { if theme::primary_button(ui, "", "Yes", "Enter").clicked() || theme::enter_ctx(ctx) { done = true; } if ui.button("Cancel").clicked() || theme::esc_pressed(ctx) { keep = false; } });
+                    ui.horizontal(|ui| {
+                        if theme::primary_button(ui, "", "Yes", "Enter").clicked() || theme::enter_ctx(ctx) {
+                            done = true;
+                        }
+                        if ui.button("Cancel").clicked() || theme::esc_pressed(ctx) {
+                            keep = false;
+                        }
+                    });
                 });
             }
             Ask::Pick { title, items, q, kind } => {
                 let mut chosen: Option<String> = None;
-                egui::Window::new(title.clone()).collapsible(false).anchor(egui::Align2::CENTER_TOP, [0.0, 90.0]).default_width(480.0).show(ctx, |ui| { theme::dialog_look(ui);
-                    let r = ui.add(egui::TextEdit::singleline(q).hint_text("Type to filter").desired_width(f32::INFINITY));
-                    if !r.has_focus() { r.request_focus(); }
-                    let mut hits: Vec<(i32, &String)> = items.iter().filter_map(|i| fuzzy(q, i).map(|s| (s, i))).collect();
-                    hits.sort_by_key(|h| h.0);
-                    if ui.input(|i| i.key_pressed(Key::Enter)) { chosen = hits.first().map(|h| h.1.clone()); }
-                    if ui.input(|i| i.key_pressed(Key::Escape)) { keep = false; }
-                    egui::ScrollArea::vertical().max_height(320.0).show(ui, |ui| { for (_, item) in hits.iter().take(80) { if ui.selectable_label(false, item.as_str()).clicked() { chosen = Some((*item).clone()); } } });
-                    if ui.button("Cancel").clicked() { keep = false; }
-                });
-                if let Some(item) = chosen { let kind = kind.clone(); self.ops_pick(kind, item, &proj, acts); keep = false; }
+                egui::Window::new(title.clone())
+                    .collapsible(false)
+                    .anchor(egui::Align2::CENTER_TOP, [0.0, 90.0])
+                    .default_width(480.0)
+                    .show(ctx, |ui| {
+                        theme::dialog_look(ui);
+                        let r = ui.add(egui::TextEdit::singleline(q).hint_text("Type to filter").desired_width(f32::INFINITY));
+                        if !r.has_focus() {
+                            r.request_focus();
+                        }
+                        let mut hits: Vec<(i32, &String)> = items.iter().filter_map(|i| fuzzy(q, i).map(|s| (s, i))).collect();
+                        hits.sort_by_key(|h| h.0);
+                        if ui.input(|i| i.key_pressed(Key::Enter)) {
+                            chosen = hits.first().map(|h| h.1.clone());
+                        }
+                        if ui.input(|i| i.key_pressed(Key::Escape)) {
+                            keep = false;
+                        }
+                        egui::ScrollArea::vertical().max_height(320.0).show(ui, |ui| {
+                            for (_, item) in hits.iter().take(80) {
+                                if ui.selectable_label(false, item.as_str()).clicked() {
+                                    chosen = Some((*item).clone());
+                                }
+                            }
+                        });
+                        if ui.button("Cancel").clicked() {
+                            keep = false;
+                        }
+                    });
+                if let Some(item) = chosen {
+                    let kind = kind.clone();
+                    self.ops_pick(kind, item, &proj, acts);
+                    keep = false;
+                }
             }
         }
-        if done { match ask.clone() { Ask::Text { text, kind, .. } => self.ops_text(kind, text.trim().to_string(), &proj, acts), Ask::Confirm { kind, .. } => self.ops_confirm(kind, acts), _ => {} } keep = false; }
-        if keep { self.xf.x.ops.ask = Some(ask); }
+        if done {
+            match ask.clone() {
+                Ask::Text { text, kind, .. } => self.ops_text(kind, text.trim().to_string(), &proj, acts),
+                Ask::Confirm { kind, .. } => self.ops_confirm(kind, acts),
+                _ => {}
+            }
+            keep = false;
+        }
+        if keep {
+            self.xf.x.ops.ask = Some(ask);
+        }
     }
 
     fn ops_confirm(&mut self, kind: Ck, _acts: &mut Vec<Act>) {
         match kind {
-            Ck::Delete(p) => { self.call("delete", json!([p]), Rk::Mut); self.sel = ".".into(); self.need_refresh = true; }
-            Ck::Close => { self.forget_recovery(); self.close_scene() }
-            Ck::Reload => { self.forget_recovery(); self.reload_scene() }
+            Ck::Delete(p) => {
+                self.call("delete", json!([p]), Rk::Mut);
+                self.sel = ".".into();
+                self.need_refresh = true;
+            }
+            Ck::Close => {
+                self.forget_recovery();
+                self.close_scene()
+            }
+            Ck::Reload => {
+                self.forget_recovery();
+                self.reload_scene()
+            }
         }
     }
 
     fn ops_pick(&mut self, kind: Pk, item: String, proj: &Path, acts: &mut Vec<Act>) {
         match kind {
-            Pk::Quick => if item.ends_with(".tscn") || item.ends_with(".scn") { self.open_scene(item); } else if item.ends_with(".tres") { self.ops_cmd(Cmd::EditRes(item)); } else { acts.push(Act::OpenFile(disk_path(proj, &item))); },
+            Pk::Quick => {
+                if item.ends_with(".tscn") || item.ends_with(".scn") {
+                    self.open_scene(item);
+                } else if item.ends_with(".tres") {
+                    self.ops_cmd(Cmd::EditRes(item));
+                } else {
+                    acts.push(Act::OpenFile(disk_path(proj, &item)));
+                }
+            }
             Pk::EditRes => self.ops_cmd(Cmd::EditRes(item)),
             Pk::NewResFile => self.call("new_res_file", json!([item]), Rk::NewResFile),
             Pk::Merge(parent) => self.call("merge", json!([parent, item]), Rk::Mut),
@@ -267,41 +515,83 @@ impl Engine {
         match kind {
             Tk::SaveAs => {
                 let to = scene_ext(&text);
-                if let Some(dir) = disk_path(proj, &to).parent() { let _ = std::fs::create_dir_all(dir); }
+                if let Some(dir) = disk_path(proj, &to).parent() {
+                    let _ = std::fs::create_dir_all(dir);
+                }
                 self.call("save", json!([to.clone()]), Rk::Saved(false));
-                if let Some(s) = &mut self.scene { s.path = to; s.dirty = false; }
+                if let Some(s) = &mut self.scene {
+                    s.path = to;
+                    s.dirty = false;
+                }
                 acts.push(Act::RefreshFiles);
             }
             Tk::Dup(from) => {
                 let to = scene_ext(&text);
                 let (src, dst) = (disk_path(proj, &from), disk_path(proj, &to));
-                if dst.exists() { notify(Level::Error, "A file with that name already exists"); return; }
-                if let Some(dir) = dst.parent() { let _ = std::fs::create_dir_all(dir); }
-                match std::fs::copy(&src, &dst) { Ok(_) => { notify(Level::Success, "Scene duplicated"); acts.push(Act::RefreshFiles); } Err(e) => notify(Level::Error, format!("Could not copy: {e}")) }
+                if dst.exists() {
+                    notify(Level::Error, "A file with that name already exists");
+                    return;
+                }
+                if let Some(dir) = dst.parent() {
+                    let _ = std::fs::create_dir_all(dir);
+                }
+                match std::fs::copy(&src, &dst) {
+                    Ok(_) => {
+                        notify(Level::Success, "Scene duplicated");
+                        acts.push(Act::RefreshFiles);
+                    }
+                    Err(e) => notify(Level::Error, format!("Could not copy: {e}")),
+                }
             }
             Tk::Rename(from) => {
                 let to = scene_ext(&text);
                 let (src, dst) = (disk_path(proj, &from), disk_path(proj, &to));
-                if dst.exists() { notify(Level::Error, "A file with that name already exists"); return; }
-                if let Some(dir) = dst.parent() { let _ = std::fs::create_dir_all(dir); }
-                if std::fs::rename(&src, &dst).is_err() { notify(Level::Error, "It could not be renamed. Check the name is new and has no / \\ : * ? characters, and that the file is not open elsewhere"); return; }
+                if dst.exists() {
+                    notify(Level::Error, "A file with that name already exists");
+                    return;
+                }
+                if let Some(dir) = dst.parent() {
+                    let _ = std::fs::create_dir_all(dir);
+                }
+                if std::fs::rename(&src, &dst).is_err() {
+                    notify(
+                        Level::Error,
+                        "It could not be renamed. Check the name is new and has no / \\ : * ? characters, and that the file is not open elsewhere",
+                    );
+                    return;
+                }
                 let moved = super::refs::move_references(proj, &from, &to);
-                if moved > 0 { notify(Level::Success, format!("Updated {moved} file(s) that pointed at it")); }
-                let o = &mut self.xf.x.ops; for r in o.recent.iter_mut().chain(o.closed.iter_mut()) { if *r == from { *r = to.clone(); } }
-                if self.scene.as_ref().is_some_and(|s| s.path == from) { self.call("open", json!([to.clone()]), Rk::Open(to)); }
+                if moved > 0 {
+                    notify(Level::Success, format!("Updated {moved} file(s) that pointed at it"));
+                }
+                let o = &mut self.xf.x.ops;
+                for r in o.recent.iter_mut().chain(o.closed.iter_mut()) {
+                    if *r == from {
+                        *r = to.clone();
+                    }
+                }
+                if self.scene.as_ref().is_some_and(|s| s.path == from) {
+                    self.call("open", json!([to.clone()]), Rk::Open(to));
+                }
                 acts.push(Act::RefreshFiles);
             }
             Tk::SaveBranch(path) => {
                 let to = scene_ext(&text);
-                if let Some(dir) = disk_path(proj, &to).parent() { let _ = std::fs::create_dir_all(dir); }
+                if let Some(dir) = disk_path(proj, &to).parent() {
+                    let _ = std::fs::create_dir_all(dir);
+                }
                 self.call("save_branch", json!([path, to]), Rk::Quiet);
                 notify(Level::Success, "Branch saved as a scene");
                 acts.push(Act::RefreshFiles);
             }
             Tk::SaveRes { path, sub, prop } => {
                 let mut to = if text.starts_with("res://") { text } else { format!("res://{}", text.trim_start_matches('/')) };
-                if !to.ends_with(".tres") && !to.ends_with(".res") { to.push_str(".tres"); }
-                if let Some(dir) = disk_path(proj, &to).parent() { let _ = std::fs::create_dir_all(dir); }
+                if !to.ends_with(".tres") && !to.ends_with(".res") {
+                    to.push_str(".tres");
+                }
+                if let Some(dir) = disk_path(proj, &to).parent() {
+                    let _ = std::fs::create_dir_all(dir);
+                }
                 self.call("res_save", json!([path, sub, prop, to]), Rk::Mut);
                 acts.push(Act::RefreshFiles);
             }
@@ -314,24 +604,65 @@ impl Engine {
         let can_reopen = !self.xf.x.ops.closed.is_empty();
         let proj_name = |p: &str| p.trim_start_matches("res://").to_string();
         ui.separator();
-        if has_scene { if let Some(project) = self.project() { super::parts_ui::scene_part_items(ui, &project, &path, acts); } }
-        run(ui, acts, "Save scene as…", has_scene, Cmd::Ask(Ask::Text { title: "Save scene as".into(), text: path.clone(), kind: Tk::SaveAs }));
+        if has_scene {
+            if let Some(project) = self.project() {
+                super::parts_ui::scene_part_items(ui, &project, &path, acts);
+            }
+        }
+        run(
+            ui,
+            acts,
+            "Save scene as…",
+            has_scene,
+            Cmd::Ask(Ask::Text { title: "Save scene as".into(), text: path.clone(), kind: Tk::SaveAs }),
+        );
         run(ui, acts, "Save all", true, Cmd::SaveAll);
         run(ui, acts, "Reload saved scene", has_scene, Cmd::Reload);
         run(ui, acts, "Close scene", has_scene, Cmd::Close);
         run(ui, acts, "Reopen closed scene", can_reopen, Cmd::Reopen);
         ui.menu_button("Open recent", |ui| {
-            if recent.is_empty() { ui.label("Nothing opened yet"); }
-            for r in &recent { if ui.button(proj_name(r)).clicked() { acts.push(Act::Ops(Cmd::Open(r.clone()))); ui.close(); } }
+            if recent.is_empty() {
+                ui.label("Nothing opened yet");
+            }
+            for r in &recent {
+                if ui.button(proj_name(r)).clicked() {
+                    acts.push(Act::Ops(Cmd::Open(r.clone())));
+                    ui.close();
+                }
+            }
         });
         ui.separator();
         run(ui, acts, "Quick open…  Ctrl+Shift+O", true, Cmd::Quick(0));
         run(ui, acts, "Quick open script…  Ctrl+Alt+O", true, Cmd::Quick(1));
         let proj = self.project().unwrap_or_default();
-        if ui.button("Edit resource file…").clicked() { acts.push(Act::Ops(Cmd::Ask(Ask::Pick { title: "Edit resource".into(), items: project_files(&proj, &["tres", "res"]), q: String::new(), kind: Pk::EditRes }))); ui.close(); }
+        if ui.button("Edit resource file…").clicked() {
+            acts.push(Act::Ops(Cmd::Ask(Ask::Pick {
+                title: "Edit resource".into(),
+                items: project_files(&proj, &["tres", "res"]),
+                q: String::new(),
+                kind: Pk::EditRes,
+            })));
+            ui.close();
+        }
         ui.separator();
-        run(ui, acts, "Duplicate scene file…", has_scene, Cmd::Ask(Ask::Text { title: "Duplicate scene file".into(), text: path.replace(".tscn", "_copy.tscn"), kind: Tk::Dup(path.clone()) }));
-        run(ui, acts, "Rename scene file…", has_scene, Cmd::Ask(Ask::Text { title: "Rename scene file".into(), text: path.clone(), kind: Tk::Rename(path.clone()) }));
+        run(
+            ui,
+            acts,
+            "Duplicate scene file…",
+            has_scene,
+            Cmd::Ask(Ask::Text {
+                title: "Duplicate scene file".into(),
+                text: path.replace(".tscn", "_copy.tscn"),
+                kind: Tk::Dup(path.clone()),
+            }),
+        );
+        run(
+            ui,
+            acts,
+            "Rename scene file…",
+            has_scene,
+            Cmd::Ask(Ask::Text { title: "Rename scene file".into(), text: path.clone(), kind: Tk::Rename(path.clone()) }),
+        );
     }
 
     pub(super) fn menu_edit_more(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
@@ -346,51 +677,158 @@ impl Engine {
     pub(super) fn node_menu(&self, ui: &mut egui::Ui, acts: &mut Vec<Act>, path: &str, class: &str, node: Option<&Value>, full: bool) {
         let root: bool = path == ".";
         let proj = self.project().unwrap_or_default();
-        if ui.button("Copy").clicked() { acts.push(Act::Ops(Cmd::Copy(path.into()))); ui.close(); }
-        if !root && ui.button("Cut").clicked() { acts.push(Act::Ops(Cmd::Cut(path.into()))); ui.close(); }
-        if ui.button("Paste").clicked() { acts.push(Act::Call("paste", json!([path]), Rk::Mut)); ui.close(); }
-        if full && !root && ui.add(egui::Button::new("Duplicate").shortcut_text("Ctrl+D")).clicked() { acts.push(Act::Call("dup", json!([path]), Rk::Mut)); ui.close(); }
+        if ui.button("Copy").clicked() {
+            acts.push(Act::Ops(Cmd::Copy(path.into())));
+            ui.close();
+        }
+        if !root && ui.button("Cut").clicked() {
+            acts.push(Act::Ops(Cmd::Cut(path.into())));
+            ui.close();
+        }
+        if ui.button("Paste").clicked() {
+            acts.push(Act::Call("paste", json!([path]), Rk::Mut));
+            ui.close();
+        }
+        if full && !root && ui.add(egui::Button::new("Duplicate").shortcut_text("Ctrl+D")).clicked() {
+            acts.push(Act::Call("dup", json!([path]), Rk::Mut));
+            ui.close();
+        }
         ui.separator();
-        if !root && ui.button("Change type…").clicked() { let items: Vec<String> = self.classes.iter().map(|c| c.0.clone()).collect(); acts.push(Act::Ops(Cmd::Ask(Ask::Pick { title: "Change node type".into(), items, q: String::new(), kind: Pk::ChangeType(path.into()) }))); ui.close(); }
-        if ui.button("Save branch as scene…").clicked() { let name = path.rsplit('/').next().unwrap_or("branch").trim_matches('.').to_lowercase(); acts.push(Act::Ops(Cmd::Ask(Ask::Text { title: "Save branch as scene".into(), text: format!("res://scenes/{}.tscn", if name.is_empty() { "branch" } else { &name }), kind: Tk::SaveBranch(path.into()) }))); ui.close(); }
-        if ui.button("Merge from scene…").clicked() { acts.push(Act::Ops(Cmd::Ask(Ask::Pick { title: "Merge nodes from scene".into(), items: project_files(&proj, &["tscn", "scn"]), q: String::new(), kind: Pk::Merge(path.into()) }))); ui.close(); }
+        if !root && ui.button("Change type…").clicked() {
+            let items: Vec<String> = self.classes.iter().map(|c| c.0.clone()).collect();
+            acts.push(Act::Ops(Cmd::Ask(Ask::Pick {
+                title: "Change node type".into(),
+                items,
+                q: String::new(),
+                kind: Pk::ChangeType(path.into()),
+            })));
+            ui.close();
+        }
+        if ui.button("Save branch as scene…").clicked() {
+            let name = path.rsplit('/').next().unwrap_or("branch").trim_matches('.').to_lowercase();
+            acts.push(Act::Ops(Cmd::Ask(Ask::Text {
+                title: "Save branch as scene".into(),
+                text: format!("res://scenes/{}.tscn", if name.is_empty() { "branch" } else { &name }),
+                kind: Tk::SaveBranch(path.into()),
+            })));
+            ui.close();
+        }
+        if ui.button("Merge from scene…").clicked() {
+            acts.push(Act::Ops(Cmd::Ask(Ask::Pick {
+                title: "Merge nodes from scene".into(),
+                items: project_files(&proj, &["tscn", "scn"]),
+                q: String::new(),
+                kind: Pk::Merge(path.into()),
+            })));
+            ui.close();
+        }
         if let Some(n) = node {
             if !root && n["i"].as_bool() == Some(true) {
                 let mut editable: bool = n["e"].as_bool() == Some(true);
-                if ui.checkbox(&mut editable, "Editable children").clicked() { acts.push(Act::Call("editable", json!([path, editable]), Rk::Mut)); ui.close(); }
+                if ui.checkbox(&mut editable, "Editable children").clicked() {
+                    acts.push(Act::Call("editable", json!([path, editable]), Rk::Mut));
+                    ui.close();
+                }
                 let mut held: bool = n["ph"].as_bool() == Some(true);
-                if ui.checkbox(&mut held, "Load as placeholder").on_hover_text("The game loads this one only when a script asks for it").clicked() { acts.push(Act::Call("placeholder", json!([path, held]), Rk::Mut)); ui.close(); }
-                if ui.button("Make local").on_hover_text("Turn this instance into ordinary nodes of this scene").clicked() { acts.push(Act::Call("make_local", json!([path]), Rk::Mut)); ui.close(); }
+                if ui
+                    .checkbox(&mut held, "Load as placeholder")
+                    .on_hover_text("The game loads this one only when a script asks for it")
+                    .clicked()
+                {
+                    acts.push(Act::Call("placeholder", json!([path, held]), Rk::Mut));
+                    ui.close();
+                }
+                if ui.button("Make local").on_hover_text("Turn this instance into ordinary nodes of this scene").clicked() {
+                    acts.push(Act::Call("make_local", json!([path]), Rk::Mut));
+                    ui.close();
+                }
             }
             let mut unique: bool = n["u"].as_bool() == Some(true);
-            if ui.checkbox(&mut unique, "Unique name (%Name)").clicked() { acts.push(Act::Call("set", json!([path, [], "unique_name_in_owner", if unique { "true" } else { "false" }]), Rk::Mut)); ui.close(); }
+            if ui.checkbox(&mut unique, "Unique name (%Name)").clicked() {
+                acts.push(Act::Call("set", json!([path, [], "unique_name_in_owner", if unique { "true" } else { "false" }]), Rk::Mut));
+                ui.close();
+            }
         }
         ui.menu_button("Groups", |ui| {
             let id = egui::Id::new("ops_groups");
             let cached: Option<(Instant, Vec<String>)> = ui.data(|d| d.get_temp(id));
-            let all: Vec<String> = match cached { Some((at, v)) if at.elapsed() < Duration::from_secs(5) => v, _ => { let v = project_groups(&proj); ui.data_mut(|d| d.insert_temp(id, (Instant::now(), v.clone()))); v } };
-            let mine: Vec<String> = if path == self.sel { self.groups["groups"].as_array().map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect()).unwrap_or_default() } else { vec![] };
-            let mut names: Vec<String> = all; for m in &mine { if !names.contains(m) { names.push(m.clone()); } }
-            if names.is_empty() { ui.label("No groups in the project yet"); }
-            if path != self.sel { ui.label(egui::RichText::new("Select the node to see its groups").size(11.0).color(theme::BONE3)); }
-            for g in names { let mut on = mine.contains(&g); if ui.checkbox(&mut on, &g).clicked() { if path != self.sel { acts.push(Act::Select(path.into())); } acts.push(Act::Call("group_set", json!([path, g, on]), Rk::Quiet)); } }
+            let all: Vec<String> = match cached {
+                Some((at, v)) if at.elapsed() < Duration::from_secs(5) => v,
+                _ => {
+                    let v = project_groups(&proj);
+                    ui.data_mut(|d| d.insert_temp(id, (Instant::now(), v.clone())));
+                    v
+                }
+            };
+            let mine: Vec<String> = if path == self.sel {
+                self.groups["groups"]
+                    .as_array()
+                    .map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect())
+                    .unwrap_or_default()
+            } else {
+                vec![]
+            };
+            let mut names: Vec<String> = all;
+            for m in &mine {
+                if !names.contains(m) {
+                    names.push(m.clone());
+                }
+            }
+            if names.is_empty() {
+                ui.label("No groups in the project yet");
+            }
+            if path != self.sel {
+                ui.label(egui::RichText::new("Select the node to see its groups").size(11.0).color(theme::BONE3));
+            }
+            for g in names {
+                let mut on = mine.contains(&g);
+                if ui.checkbox(&mut on, &g).clicked() {
+                    if path != self.sel {
+                        acts.push(Act::Select(path.into()));
+                    }
+                    acts.push(Act::Call("group_set", json!([path, g, on]), Rk::Quiet));
+                }
+            }
         });
-        if super::kinds::is_a(class, "Control") { ui.menu_button("Layout", |ui| self.layout_menu(ui, acts, path)); }
+        if super::kinds::is_a(class, "Control") {
+            ui.menu_button("Layout", |ui| self.layout_menu(ui, acts, path));
+        }
         if full && !root {
             ui.separator();
             let kids = node.map_or(0, descendants);
-            if ui.button(eframe::egui::RichText::new("Delete…").color(crate::theme::DANGER)).clicked() { acts.push(Act::Ops(Cmd::Delete(path.into(), kids))); ui.close(); }
+            if ui.button(eframe::egui::RichText::new("Delete…").color(crate::theme::DANGER)).clicked() {
+                acts.push(Act::Ops(Cmd::Delete(path.into(), kids)));
+                ui.close();
+            }
         }
     }
 
     pub(super) fn layout_menu(&self, ui: &mut egui::Ui, acts: &mut Vec<Act>, path: &str) {
-        ui.menu_button("Anchor preset", |ui| { for (name, id) in PRESETS { if ui.button(name).clicked() { acts.push(Act::Call("anchors", json!([path, id]), Rk::Mut)); ui.close(); } } });
-        if path != self.sel { ui.label(egui::RichText::new("Select the node to edit size flags").size(11.0).color(theme::BONE3)); return; }
+        ui.menu_button("Anchor preset", |ui| {
+            for (name, id) in PRESETS {
+                if ui.button(name).clicked() {
+                    acts.push(Act::Call("anchors", json!([path, id]), Rk::Mut));
+                    ui.close();
+                }
+            }
+        });
+        if path != self.sel {
+            ui.label(egui::RichText::new("Select the node to edit size flags").size(11.0).color(theme::BONE3));
+            return;
+        }
         for (axis, prop) in [("Horizontal size", "size_flags_horizontal"), ("Vertical size", "size_flags_vertical")] {
             let cur: Option<i64> = self.props.iter().find(|i| i.n == prop).and_then(|i| i.s.trim().parse().ok());
             ui.menu_button(axis, |ui| {
-                let Some(cur) = cur else { ui.label("Not available"); return };
-                for (name, bit, tip) in FLAGS { let mut on = cur & bit != 0; if ui.checkbox(&mut on, name).on_hover_text(tip).clicked() { acts.push(Act::SetProp(prop.into(), (if on { cur | bit } else { cur & !bit }).to_string())); } }
+                let Some(cur) = cur else {
+                    ui.label("Not available");
+                    return;
+                };
+                for (name, bit, tip) in FLAGS {
+                    let mut on = cur & bit != 0;
+                    if ui.checkbox(&mut on, name).on_hover_text(tip).clicked() {
+                        acts.push(Act::SetProp(prop.into(), (if on { cur | bit } else { cur & !bit }).to_string()));
+                    }
+                }
             });
         }
     }
@@ -402,18 +840,73 @@ impl Engine {
         let base: String = item.hs.split(',').next().unwrap_or("").to_string();
         if item.h == 17 && !base.is_empty() {
             ui.menu_button("New", |ui| match self.resclasses.get(&base) {
-                Some(list) => { egui::ScrollArea::vertical().max_height(260.0).min_scrolled_height(240.0).show(ui, |ui| { for class in list { if ui.button(class).clicked() { acts.push(Act::Call("newres", json!([self.sel.clone(), self.sub.clone(), item.n.clone(), class]), Rk::Mut)); ui.close(); } } }); }
-                None => { ui.label("Loading…"); acts.push(Act::Call("resclasses", json!([base.clone()]), Rk::ResClasses(base.clone()))); }
+                Some(list) => {
+                    egui::ScrollArea::vertical().max_height(260.0).min_scrolled_height(240.0).show(ui, |ui| {
+                        for class in list {
+                            if ui.button(class).clicked() {
+                                acts.push(Act::Call("newres", json!([self.sel.clone(), self.sub.clone(), item.n.clone(), class]), Rk::Mut));
+                                ui.close();
+                            }
+                        }
+                    });
+                }
+                None => {
+                    ui.label("Loading…");
+                    acts.push(Act::Call("resclasses", json!([base.clone()]), Rk::ResClasses(base.clone())));
+                }
             });
         }
-        if ui.button("Quick load…").on_hover_text("Search the files that fit this slot").clicked() { let fits: Vec<&str> = super::panels::class_exts(&item.hs); let wanted: &[&str] = if fits.is_empty() { &ASSET_EXT } else { &fits }; acts.push(Act::Ops(Cmd::Ask(Ask::Pick { title: "Quick load".into(), items: project_files(&proj, wanted), q: String::new(), kind: Pk::LoadRes { path: self.sel.clone(), sub: self.sub.clone(), prop: item.n.clone() } }))); ui.close(); }
-        if has && ui.button("Edit").on_hover_text("Open this resource in the inspector").clicked() { acts.push(Act::PushSub(item.n.clone())); ui.close(); }
-        if has && ui.button("Copy").clicked() { acts.push(Act::Call("res_copy", at(&self.sel, &self.sub, &item.n), Rk::Quiet)); ui.close(); }
-        if ui.button("Paste").clicked() { acts.push(Act::Call("res_paste", at(&self.sel, &self.sub, &item.n), Rk::Mut)); ui.close(); }
-        if has && ui.button("Make unique").on_hover_text("Give this slot its own copy of the resource").clicked() { acts.push(Act::Call("res_unique", at(&self.sel, &self.sub, &item.n), Rk::Mut)); ui.close(); }
-        if has && ui.button("Save as…").clicked() { acts.push(Act::Ops(Cmd::Ask(Ask::Text { title: "Save resource as".into(), text: format!("res://{}.tres", item.n), kind: Tk::SaveRes { path: self.sel.clone(), sub: self.sub.clone(), prop: item.n.clone() } }))); ui.close(); }
-        if ui.button("Load…").clicked() { acts.push(Act::Ops(Cmd::Ask(Ask::Pick { title: "Load resource".into(), items: project_files(&proj, &ASSET_EXT), q: String::new(), kind: Pk::LoadRes { path: self.sel.clone(), sub: self.sub.clone(), prop: item.n.clone() } }))); ui.close(); }
-        if has && item.rp.starts_with("res://") && !item.rp.contains("::") && ui.button("Edit resource file").clicked() { acts.push(Act::Ops(Cmd::EditRes(item.rp.clone()))); ui.close(); }
-        if has && ui.button("Clear").clicked() { acts.push(Act::SetProp(item.n.clone(), String::new())); ui.close(); }
+        if ui.button("Quick load…").on_hover_text("Search the files that fit this slot").clicked() {
+            let fits: Vec<&str> = super::panels::class_exts(&item.hs);
+            let wanted: &[&str] = if fits.is_empty() { &ASSET_EXT } else { &fits };
+            acts.push(Act::Ops(Cmd::Ask(Ask::Pick {
+                title: "Quick load".into(),
+                items: project_files(&proj, wanted),
+                q: String::new(),
+                kind: Pk::LoadRes { path: self.sel.clone(), sub: self.sub.clone(), prop: item.n.clone() },
+            })));
+            ui.close();
+        }
+        if has && ui.button("Edit").on_hover_text("Open this resource in the inspector").clicked() {
+            acts.push(Act::PushSub(item.n.clone()));
+            ui.close();
+        }
+        if has && ui.button("Copy").clicked() {
+            acts.push(Act::Call("res_copy", at(&self.sel, &self.sub, &item.n), Rk::Quiet));
+            ui.close();
+        }
+        if ui.button("Paste").clicked() {
+            acts.push(Act::Call("res_paste", at(&self.sel, &self.sub, &item.n), Rk::Mut));
+            ui.close();
+        }
+        if has && ui.button("Make unique").on_hover_text("Give this slot its own copy of the resource").clicked() {
+            acts.push(Act::Call("res_unique", at(&self.sel, &self.sub, &item.n), Rk::Mut));
+            ui.close();
+        }
+        if has && ui.button("Save as…").clicked() {
+            acts.push(Act::Ops(Cmd::Ask(Ask::Text {
+                title: "Save resource as".into(),
+                text: format!("res://{}.tres", item.n),
+                kind: Tk::SaveRes { path: self.sel.clone(), sub: self.sub.clone(), prop: item.n.clone() },
+            })));
+            ui.close();
+        }
+        if ui.button("Load…").clicked() {
+            acts.push(Act::Ops(Cmd::Ask(Ask::Pick {
+                title: "Load resource".into(),
+                items: project_files(&proj, &ASSET_EXT),
+                q: String::new(),
+                kind: Pk::LoadRes { path: self.sel.clone(), sub: self.sub.clone(), prop: item.n.clone() },
+            })));
+            ui.close();
+        }
+        if has && item.rp.starts_with("res://") && !item.rp.contains("::") && ui.button("Edit resource file").clicked() {
+            acts.push(Act::Ops(Cmd::EditRes(item.rp.clone())));
+            ui.close();
+        }
+        if has && ui.button("Clear").clicked() {
+            acts.push(Act::SetProp(item.n.clone(), String::new()));
+            ui.close();
+        }
     }
 }

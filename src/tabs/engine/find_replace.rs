@@ -1,5 +1,5 @@
 use super::*;
-use eframe::egui::{vec2, Color32, RichText};
+use eframe::egui::{Color32, RichText, vec2};
 
 #[derive(Default)]
 pub struct FindReplace {
@@ -22,14 +22,18 @@ fn text_files(dir: &Path, out: &mut Vec<PathBuf>) {
         }
         if path.is_dir() {
             text_files(&path, out);
-        } else if matches!(path.extension().and_then(|e| e.to_str()), Some("gd" | "cs" | "csproj" | "tscn" | "tres" | "kn" | "gdshader" | "cfg" | "json" | "txt" | "md" | "csv")) {
+        } else if matches!(
+            path.extension().and_then(|e| e.to_str()),
+            Some("gd" | "cs" | "csproj" | "tscn" | "tres" | "kn" | "gdshader" | "cfg" | "json" | "txt" | "md" | "csv")
+        ) {
             out.push(path);
         }
     }
 }
 
 fn matches_at(line: &str, find: &str, case: bool, whole: bool) -> Vec<usize> {
-    let (haystack, needle): (String, String) = if case { (line.to_string(), find.to_string()) } else { (line.to_lowercase(), find.to_lowercase()) };
+    let (haystack, needle): (String, String) =
+        if case { (line.to_string(), find.to_string()) } else { (line.to_lowercase(), find.to_lowercase()) };
     let mut found: Vec<usize> = Vec::new();
     let mut from: usize = 0;
     while let Some(at) = haystack[from..].find(&needle) {
@@ -80,7 +84,8 @@ impl Engine {
         let mut open: bool = true;
         let (mut search, mut do_replace): (bool, bool) = (false, false);
         let mut goto: Option<(PathBuf, usize)> = None;
-        egui::Window::new("Find and replace in the project").open(&mut open).default_size(vec2(620.0, 460.0)).show(ctx, |ui| { theme::dialog_look(ui);
+        egui::Window::new("Find and replace in the project").open(&mut open).default_size(vec2(620.0, 460.0)).show(ctx, |ui| {
+            theme::dialog_look(ui);
             ui.horizontal(|ui| {
                 crate::forge_ui::left_label(ui, "Find", 70.0, theme::ROW_H, theme::BONE2);
                 let r = ui.add(egui::TextEdit::singleline(&mut state.find).desired_width(300.0));
@@ -95,7 +100,10 @@ impl Engine {
                 crate::forge_ui::left_label(ui, "Replace with", 70.0, theme::ROW_H, theme::BONE2);
                 ui.add(egui::TextEdit::singleline(&mut state.replace).desired_width(300.0));
                 ui.add_enabled_ui(!state.hits.is_empty(), |ui| {
-                    if theme::sbtn(ui, "Replace all").on_hover_text("Changes every match in every file listed. Files are written straight away, so commit first.").clicked() {
+                    if theme::sbtn(ui, "Replace all")
+                        .on_hover_text("Changes every match in every file listed. Files are written straight away, so commit first.")
+                        .clicked()
+                    {
                         do_replace = true;
                     }
                 });

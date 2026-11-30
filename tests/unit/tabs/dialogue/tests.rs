@@ -1,25 +1,77 @@
-    use super::*;
-    #[test] fn base64_roundtrip() { for n in 0..20 { let d: Vec<u8> = (0..n as u8).map(|x| x.wrapping_mul(37)).collect(); assert_eq!(unb64(&b64(&d)), d); } assert_eq!(b64(b"Man"), "TWFu"); assert_eq!(b64(b"Ma"), "TWE="); }
-    #[test] fn json_import_export_roundtrip() {
-        let mut t = DialogueTab::new(); let mut d = Dialogue::default(); let mut imgs = Images::default();
-        make_sample(&mut d, &mut |n, px| imgs.add(n, 32, 32, px)); t.d = d; t.images = imgs; t.gid = t.d.graphs[0].id.clone();
-        let doc = serde_json::to_vec(&t.json_doc()).unwrap();
-        let mut u = DialogueTab::new(); u.import_json(&doc).unwrap(); assert_eq!(u.d.graphs, t.d.graphs); assert_eq!(u.d.characters.len(), 2); assert_eq!(u.images.list.len(), 6);
-        let tex = u.d.characters[0].portraits[0].tex.unwrap(); assert!(u.images.get(tex).is_some());
-        assert!(u.import_json(b"{\"format\":\"nope\"}").is_err());
+use super::*;
+#[test]
+fn base64_roundtrip() {
+    for n in 0..20 {
+        let d: Vec<u8> = (0..n as u8).map(|x| x.wrapping_mul(37)).collect();
+        assert_eq!(unb64(&b64(&d)), d);
     }
-    #[test] fn kdlg_roundtrip() {
-        let mut t = DialogueTab::new(); let mut d = Dialogue::default(); let mut imgs = Images::default();
-        make_sample(&mut d, &mut |n, px| imgs.add(n, 32, 32, px)); t.d = d; t.images = imgs;
-        let files = t.files("story"); let dir = std::env::temp_dir().join(format!("kdlg_rt_{}", std::process::id())); let _ = std::fs::remove_dir_all(&dir); addon::write_dir(&dir, &files).unwrap();
-        let v: serde_json::Value = serde_json::from_slice(&std::fs::read(dir.join("dialogue/story.kdlg")).unwrap()).unwrap(); assert_eq!(v["format"], "kiln_dialogue");
-        let mut u = DialogueTab::new(); let mut sh = Shared::default(); let r = u.import_kdlg_value(&v, &dir.join("dialogue"), "story", &mut sh); assert!(r.is_ok(), "{r:?}");
-        assert_eq!(u.d.graphs.len(), 2); assert_eq!(u.d.characters.len(), 2); assert_eq!(u.d.graphs[0].nodes.iter().filter(|n| n.ty != Ty::Comment).count(), t.d.graphs[0].nodes.iter().filter(|n| n.ty != Ty::Comment).count());
-        assert_eq!(u.d.characters[0].portraits.iter().filter(|p| p.tex.is_some()).count(), 3); assert_eq!(u.d.variables.len(), 3);
-        for g in &u.d.graphs { for n in &g.nodes { for (_, tgt) in n.targets() { assert!(g.node(tgt).is_some(), "dangling {tgt}"); } } }
-        let _ = std::fs::remove_dir_all(&dir);
+    assert_eq!(b64(b"Man"), "TWFu");
+    assert_eq!(b64(b"Ma"), "TWE=");
+}
+#[test]
+fn json_import_export_roundtrip() {
+    let mut t = DialogueTab::new();
+    let mut d = Dialogue::default();
+    let mut imgs = Images::default();
+    make_sample(&mut d, &mut |n, px| imgs.add(n, 32, 32, px));
+    t.d = d;
+    t.images = imgs;
+    t.gid = t.d.graphs[0].id.clone();
+    let doc = serde_json::to_vec(&t.json_doc()).unwrap();
+    let mut u = DialogueTab::new();
+    u.import_json(&doc).unwrap();
+    assert_eq!(u.d.graphs, t.d.graphs);
+    assert_eq!(u.d.characters.len(), 2);
+    assert_eq!(u.images.list.len(), 6);
+    let tex = u.d.characters[0].portraits[0].tex.unwrap();
+    assert!(u.images.get(tex).is_some());
+    assert!(u.import_json(b"{\"format\":\"nope\"}").is_err());
+}
+#[test]
+fn kdlg_roundtrip() {
+    let mut t = DialogueTab::new();
+    let mut d = Dialogue::default();
+    let mut imgs = Images::default();
+    make_sample(&mut d, &mut |n, px| imgs.add(n, 32, 32, px));
+    t.d = d;
+    t.images = imgs;
+    let files = t.files("story");
+    let dir = std::env::temp_dir().join(format!("kdlg_rt_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    addon::write_dir(&dir, &files).unwrap();
+    let v: serde_json::Value = serde_json::from_slice(&std::fs::read(dir.join("dialogue/story.kdlg")).unwrap()).unwrap();
+    assert_eq!(v["format"], "kiln_dialogue");
+    let mut u = DialogueTab::new();
+    let mut sh = Shared::default();
+    let r = u.import_kdlg_value(&v, &dir.join("dialogue"), "story", &mut sh);
+    assert!(r.is_ok(), "{r:?}");
+    assert_eq!(u.d.graphs.len(), 2);
+    assert_eq!(u.d.characters.len(), 2);
+    assert_eq!(
+        u.d.graphs[0].nodes.iter().filter(|n| n.ty != Ty::Comment).count(),
+        t.d.graphs[0].nodes.iter().filter(|n| n.ty != Ty::Comment).count()
+    );
+    assert_eq!(u.d.characters[0].portraits.iter().filter(|p| p.tex.is_some()).count(), 3);
+    assert_eq!(u.d.variables.len(), 3);
+    for g in &u.d.graphs {
+        for n in &g.nodes {
+            for (_, tgt) in n.targets() {
+                assert!(g.node(tgt).is_some(), "dangling {tgt}");
+            }
+        }
     }
-    #[test] fn undo_redo() {
-        let mut t = DialogueTab::new(); t.d.graphs.push(Graph::new("a")); t.fix_refs(); t.commit_now(); t.d.graphs.push(Graph::new("b")); t.commit_now();
-        t.do_undo(); assert_eq!(t.d.graphs.len(), 1); t.do_redo(); assert_eq!(t.d.graphs.len(), 2);
-    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+#[test]
+fn undo_redo() {
+    let mut t = DialogueTab::new();
+    t.d.graphs.push(Graph::new("a"));
+    t.fix_refs();
+    t.commit_now();
+    t.d.graphs.push(Graph::new("b"));
+    t.commit_now();
+    t.do_undo();
+    assert_eq!(t.d.graphs.len(), 1);
+    t.do_redo();
+    assert_eq!(t.d.graphs.len(), 2);
+}

@@ -18,16 +18,14 @@ pub struct LibState {
 }
 
 pub(super) fn can_preview(path: &Path) -> bool {
-    path.extension().and_then(|e| e.to_str()).is_some_and(|e| matches!(e.to_ascii_lowercase().as_str(), "tres" | "res" | "material" | "mesh" | "obj" | "glb" | "gltf" | "fbx"))
+    path.extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| matches!(e.to_ascii_lowercase().as_str(), "tres" | "res" | "material" | "mesh" | "obj" | "glb" | "gltf" | "fbx"))
 }
 
 pub(super) fn scene_thumb(project: &Path, relative: &str) -> Option<String> {
     let name: String = format!(".kiln/thumbs/{}.png", relative.trim_start_matches("res://").replace('/', "__"));
-    if project.join(&name).is_file() {
-        Some(format!("res://{name}"))
-    } else {
-        None
-    }
+    if project.join(&name).is_file() { Some(format!("res://{name}")) } else { None }
 }
 
 pub(super) fn modified(path: &Path) -> SystemTime {
@@ -146,5 +144,4 @@ impl Engine {
             self.call("make_thumbs", json!([batch]), Rk::Quiet);
         }
     }
-
 }

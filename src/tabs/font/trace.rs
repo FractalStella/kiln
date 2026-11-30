@@ -2,10 +2,20 @@ use std::collections::HashMap;
 
 pub type P = [f32; 2];
 
-pub fn area2(p: &[P]) -> f32 { let n = p.len(); (0..n).map(|i| { let (a, b) = (p[i], p[(i + 1) % n]); a[0] * b[1] - b[0] * a[1] }).sum() }
+pub fn area2(p: &[P]) -> f32 {
+    let n = p.len();
+    (0..n)
+        .map(|i| {
+            let (a, b) = (p[i], p[(i + 1) % n]);
+            a[0] * b[1] - b[0] * a[1]
+        })
+        .sum()
+}
 
 pub fn contours(mask: &[u8], w: usize, h: usize) -> Vec<Vec<P>> {
-    let v = |i: i32, j: i32| -> f32 { if i < 0 || j < 0 || i >= w as i32 || j >= h as i32 { 0.0 } else { mask[j as usize * w + i as usize] as f32 } };
+    let v = |i: i32, j: i32| -> f32 {
+        if i < 0 || j < 0 || i >= w as i32 || j >= h as i32 { 0.0 } else { mask[j as usize * w + i as usize] as f32 }
+    };
     let node = |i: i32, j: i32| -> u32 { ((j + 1) as u32) * (w as u32 + 2) + (i + 1) as u32 };
     const T: f32 = 127.5;
     let mut segs: HashMap<u32, (u32, P)> = HashMap::new();
@@ -16,73 +26,151 @@ pub fn contours(mask: &[u8], w: usize, h: usize) -> Vec<Vec<P>> {
             let val = [v(cn[0].0, cn[0].1), v(cn[1].0, cn[1].1), v(cn[2].0, cn[2].1), v(cn[3].0, cn[3].1)];
             let ins = [val[0] > T, val[1] > T, val[2] > T, val[3] > T];
             let n_in = ins.iter().filter(|x| **x).count();
-            if n_in == 0 || n_in == 4 { continue; }
+            if n_in == 0 || n_in == 4 {
+                continue;
+            }
             let pos = |k: usize| -> P { [cn[k].0 as f32 + 0.5, cn[k].1 as f32 + 0.5] };
             let eid = [2 * node(i, j), 2 * node(i + 1, j) + 1, 2 * node(i, j + 1), 2 * node(i, j) + 1];
-            let ept = |k: usize| -> P { let (a, b) = (k, (k + 1) % 4); let t = (T - val[a]) / (val[b] - val[a]); let (pa, pb) = (pos(a), pos(b)); [pa[0] + (pb[0] - pa[0]) * t, pa[1] + (pb[1] - pa[1]) * t] };
+            let ept = |k: usize| -> P {
+                let (a, b) = (k, (k + 1) % 4);
+                let t = (T - val[a]) / (val[b] - val[a]);
+                let (pa, pb) = (pos(a), pos(b));
+                [pa[0] + (pb[0] - pa[0]) * t, pa[1] + (pb[1] - pa[1]) * t]
+            };
             let mut put = |ea: usize, eb: usize, q: P, ink_side: bool| {
-                let (pa, pb) = (ept(ea), ept(eb)); let c = cross(pa, pb, q);
-                if (c > 0.0) == ink_side { segs.insert(eid[ea], (eid[eb], pa)); } else { segs.insert(eid[eb], (eid[ea], pb)); }
+                let (pa, pb) = (ept(ea), ept(eb));
+                let c = cross(pa, pb, q);
+                if (c > 0.0) == ink_side {
+                    segs.insert(eid[ea], (eid[eb], pa));
+                } else {
+                    segs.insert(eid[eb], (eid[ea], pb));
+                }
             };
             let crossing: Vec<usize> = (0..4).filter(|k| ins[*k] != ins[(k + 1) % 4]).collect();
             if crossing.len() == 2 {
-                let q = (0..4).find(|k| ins[*k]).unwrap_or(0); put(crossing[0], crossing[1], pos(q), true);
+                let q = (0..4).find(|k| ins[*k]).unwrap_or(0);
+                put(crossing[0], crossing[1], pos(q), true);
             } else {
                 let mid_in = (val[0] + val[1] + val[2] + val[3]) * 0.25 > T;
-                for k in 0..4 { if ins[k] != mid_in { put((k + 3) % 4, k, pos(k), ins[k]); } }
+                for k in 0..4 {
+                    if ins[k] != mid_in {
+                        put((k + 3) % 4, k, pos(k), ins[k]);
+                    }
+                }
             }
         }
     }
-    let mut keys: Vec<u32> = segs.keys().copied().collect(); keys.sort_unstable();
+    let mut keys: Vec<u32> = segs.keys().copied().collect();
+    keys.sort_unstable();
     let mut out = Vec::new();
     for k in keys {
-        let mut cur = k; let mut loop_pts = Vec::new();
-        while let Some((next, p)) = segs.remove(&cur) { loop_pts.push(p); cur = next; }
-        if loop_pts.len() >= 3 { out.push(loop_pts); }
+        let mut cur = k;
+        let mut loop_pts = Vec::new();
+        while let Some((next, p)) = segs.remove(&cur) {
+            loop_pts.push(p);
+            cur = next;
+        }
+        if loop_pts.len() >= 3 {
+            out.push(loop_pts);
+        }
     }
     out
 }
 
 pub fn relax(p: &[P]) -> Vec<P> {
-    let n = p.len(); if n < 5 { return p.to_vec(); }
-    (0..n).map(|i| { let (a, b, c) = (p[(i + n - 1) % n], p[i], p[(i + 1) % n]); [a[0] * 0.25 + b[0] * 0.5 + c[0] * 0.25, a[1] * 0.25 + b[1] * 0.5 + c[1] * 0.25] }).collect()
+    let n = p.len();
+    if n < 5 {
+        return p.to_vec();
+    }
+    (0..n)
+        .map(|i| {
+            let (a, b, c) = (p[(i + n - 1) % n], p[i], p[(i + 1) % n]);
+            [a[0] * 0.25 + b[0] * 0.5 + c[0] * 0.25, a[1] * 0.25 + b[1] * 0.5 + c[1] * 0.25]
+        })
+        .collect()
 }
 
-fn seg_dist(p: P, a: P, b: P) -> f32 { crate::geom::segment_distance(p, a, b) }
+fn seg_dist(p: P, a: P, b: P) -> f32 {
+    crate::geom::segment_distance(p, a, b)
+}
 
 pub fn simplify(p: &[P], tol: f32) -> Vec<P> {
-    let n = p.len(); if n < 4 { return p.to_vec(); }
-    let far = (1..n).max_by(|a, b| { let d = |k: usize| (p[k][0] - p[0][0]).powi(2) + (p[k][1] - p[0][1]).powi(2); d(*a).total_cmp(&d(*b)) }).unwrap_or(n / 2);
-    let mut keep = vec![false; n + 1]; keep[0] = true; keep[far] = true; keep[n] = true;
+    let n = p.len();
+    if n < 4 {
+        return p.to_vec();
+    }
+    let far = (1..n)
+        .max_by(|a, b| {
+            let d = |k: usize| (p[k][0] - p[0][0]).powi(2) + (p[k][1] - p[0][1]).powi(2);
+            d(*a).total_cmp(&d(*b))
+        })
+        .unwrap_or(n / 2);
+    let mut keep = vec![false; n + 1];
+    keep[0] = true;
+    keep[far] = true;
+    keep[n] = true;
     let at = |k: usize| p[k % n];
     let mut stack = vec![(0usize, far), (far, n)];
     while let Some((a, b)) = stack.pop() {
-        if b <= a + 1 { continue; }
+        if b <= a + 1 {
+            continue;
+        }
         let (mut worst, mut wd) = (a, 0.0f32);
-        for k in a + 1..b { let d = seg_dist(at(k), at(a), at(b)); if d > wd { wd = d; worst = k; } }
-        if wd > tol { keep[worst] = true; stack.push((a, worst)); stack.push((worst, b)); }
+        for k in a + 1..b {
+            let d = seg_dist(at(k), at(a), at(b));
+            if d > wd {
+                wd = d;
+                worst = k;
+            }
+        }
+        if wd > tol {
+            keep[worst] = true;
+            stack.push((a, worst));
+            stack.push((worst, b));
+        }
     }
     (0..n).filter(|k| keep[*k]).map(|k| p[k]).collect()
 }
 
 pub fn fit(poly: &[P], corner_deg: f32, reach: f32) -> Vec<(f32, f32, bool)> {
-    let n = poly.len(); if n < 3 { return vec![]; }
+    let n = poly.len();
+    if n < 3 {
+        return vec![];
+    }
     let mut out: Vec<(f32, f32, bool)> = Vec::with_capacity(n * 2);
-    let push_on = |out: &mut Vec<(f32, f32, bool)>, q: P| { if let Some(l) = out.last() { if l.2 && (l.0 - q[0]).abs() + (l.1 - q[1]).abs() < 0.2 { return; } } out.push((q[0], q[1], true)); };
+    let push_on = |out: &mut Vec<(f32, f32, bool)>, q: P| {
+        if let Some(l) = out.last() {
+            if l.2 && (l.0 - q[0]).abs() + (l.1 - q[1]).abs() < 0.2 {
+                return;
+            }
+        }
+        out.push((q[0], q[1], true));
+    };
     let cos_lim = corner_deg.to_radians().cos();
     for i in 0..n {
         let (a, b, c) = (poly[(i + n - 1) % n], poly[i], poly[(i + 1) % n]);
-        let (ux, uy) = (b[0] - a[0], b[1] - a[1]); let (vx, vy) = (c[0] - b[0], c[1] - b[1]);
+        let (ux, uy) = (b[0] - a[0], b[1] - a[1]);
+        let (vx, vy) = (c[0] - b[0], c[1] - b[1]);
         let (lu, lv) = ((ux * ux + uy * uy).sqrt(), (vx * vx + vy * vy).sqrt());
-        if lu < 1e-4 || lv < 1e-4 { continue; }
+        if lu < 1e-4 || lv < 1e-4 {
+            continue;
+        }
         let cosang = (ux * vx + uy * vy) / (lu * lv);
-        if cosang < cos_lim { push_on(&mut out, b); continue; }
+        if cosang < cos_lim {
+            push_on(&mut out, b);
+            continue;
+        }
         let (ru, rv) = ((lu * 0.5).min(reach), (lv * 0.5).min(reach));
         push_on(&mut out, [b[0] - ux / lu * ru, b[1] - uy / lu * ru]);
         out.push((b[0], b[1], false));
         push_on(&mut out, [b[0] + vx / lv * rv, b[1] + vy / lv * rv]);
     }
-    if out.len() > 2 { let (f, l) = (out[0], out[out.len() - 1]); if f.2 && l.2 && (f.0 - l.0).abs() + (f.1 - l.1).abs() < 0.2 { out.pop(); } }
+    if out.len() > 2 {
+        let (f, l) = (out[0], out[out.len() - 1]);
+        if f.2 && l.2 && (f.0 - l.0).abs() + (f.1 - l.1).abs() < 0.2 {
+            out.pop();
+        }
+    }
     out
 }
 

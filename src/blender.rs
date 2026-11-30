@@ -1,36 +1,59 @@
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{mpsc, Arc};
+use std::sync::{Arc, mpsc};
 
 pub const DOWNLOAD_PAGE: &str = "https://www.blender.org/download/";
 pub const MISSING: &str = "Blender is not set up. It is a free, separate program: get it, or point Kiln at your copy";
 
-fn saved_file() -> Option<PathBuf> { crate::shell::data_dir(cfg!(test)).map(|d| d.join("blender_path.txt")) }
-fn saved() -> Option<PathBuf> { std::fs::read_to_string(saved_file()?).ok().map(|s| PathBuf::from(s.trim())).filter(|p| p.is_file()) }
+fn saved_file() -> Option<PathBuf> {
+    crate::shell::data_dir(cfg!(test)).map(|d| d.join("blender_path.txt"))
+}
+fn saved() -> Option<PathBuf> {
+    std::fs::read_to_string(saved_file()?).ok().map(|s| PathBuf::from(s.trim())).filter(|p| p.is_file())
+}
 
 pub fn choose(path: &Path) -> Result<String, String> {
-    let program = if path.is_dir() { path.join(if cfg!(windows) { "blender.exe" } else if path.extension().is_some_and(|e| e == "app") { "Contents/MacOS/Blender" } else { "blender" }) } else { path.to_path_buf() };
+    let program = if path.is_dir() {
+        path.join(if cfg!(windows) {
+            "blender.exe"
+        } else if path.extension().is_some_and(|e| e == "app") {
+            "Contents/MacOS/Blender"
+        } else {
+            "blender"
+        })
+    } else {
+        path.to_path_buf()
+    };
     let version = version(&program).ok_or("That is not a Blender program")?;
     let file = saved_file().ok_or("There is no data folder to remember it in")?;
-    if let Some(dir) = file.parent() { std::fs::create_dir_all(dir).map_err(|e| e.to_string())?; }
+    if let Some(dir) = file.parent() {
+        std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    }
     std::fs::write(file, program.to_string_lossy().as_bytes()).map_err(|e| e.to_string())?;
     Ok(version)
 }
 
 pub fn find() -> Option<PathBuf> {
-    if let Some(p) = saved() { return Some(p); }
+    if let Some(p) = saved() {
+        return Some(p);
+    }
     let name = if cfg!(windows) { "blender.exe" } else { "blender" };
-    if let Some(p) = std::env::var_os("PATH").and_then(|v| std::env::split_paths(&v).map(|d| d.join(name)).find(|p| p.is_file())) { return Some(p); }
+    if let Some(p) = std::env::var_os("PATH").and_then(|v| std::env::split_paths(&v).map(|d| d.join(name)).find(|p| p.is_file())) {
+        return Some(p);
+    }
     if cfg!(windows) {
         let root = PathBuf::from(std::env::var_os("ProgramFiles")?).join("Blender Foundation");
-        let mut found: Vec<PathBuf> = std::fs::read_dir(root).ok()?.flatten().map(|e| e.path().join(name)).filter(|p| p.is_file()).collect();
+        let mut found: Vec<PathBuf> =
+            std::fs::read_dir(root).ok()?.flatten().map(|e| e.path().join(name)).filter(|p| p.is_file()).collect();
         found.sort();
         return found.pop();
     }
     Some(PathBuf::from("/Applications/Blender.app/Contents/MacOS/Blender")).filter(|p| p.is_file())
 }
 
-pub fn program() -> PathBuf { find().unwrap_or_else(|| PathBuf::from("blender")) }
+pub fn program() -> PathBuf {
+    find().unwrap_or_else(|| PathBuf::from("blender"))
+}
 
 pub fn version(program: &Path) -> Option<String> {
     let ran = crate::engine_command::engine_command(program).arg("--version").output().ok()?;
@@ -49,7 +72,10 @@ pub fn progress_line(line: &str) -> Option<(f32, String)> {
     Some((share.parse::<f32>().ok()?.clamp(0.0, 1.0), text.to_string()))
 }
 
-pub enum Event { Progress(f32, String), Done(Result<(), String>) }
+pub enum Event {
+    Progress(f32, String),
+    Done(Result<(), String>),
+}
 
 pub fn run(program: PathBuf, script: PathBuf, folder: PathBuf, args: Vec<String>, cancel: Arc<AtomicBool>) -> mpsc::Receiver<Event> {
     let (tx, rx) = mpsc::channel();
@@ -60,7 +86,14 @@ pub fn run(program: PathBuf, script: PathBuf, folder: PathBuf, args: Vec<String>
     rx
 }
 
-fn run_here(program: &Path, script: &Path, folder: &Path, args: &[String], cancel: &AtomicBool, tx: &mpsc::Sender<Event>) -> Result<(), String> {
+fn run_here(
+    program: &Path,
+    script: &Path,
+    folder: &Path,
+    args: &[String],
+    cancel: &AtomicBool,
+    tx: &mpsc::Sender<Event>,
+) -> Result<(), String> {
     use std::io::BufRead;
     let log = folder.join("blender_errors.txt");
     let errors = std::fs::File::create(&log).map_err(|e| e.to_string())?;
@@ -74,17 +107,30 @@ fn run_here(program: &Path, script: &Path, folder: &Path, args: &[String], cance
         let mut said = String::new();
         for line in std::io::BufReader::new(out).split(b'\n').map_while(Result::ok) {
             let line = String::from_utf8_lossy(&line);
-            if let Some((share, text)) = progress_line(&line) { let _ = lines.send(Event::Progress(share, text)); }
-            if let Some(e) = line.strip_prefix("KILN_ERROR ") { said = e.to_string(); }
+            if let Some((share, text)) = progress_line(&line) {
+                let _ = lines.send(Event::Progress(share, text));
+            }
+            if let Some(e) = line.strip_prefix("KILN_ERROR ") {
+                said = e.to_string();
+            }
         }
         said
     });
     let status = loop {
-        if cancel.load(Ordering::Relaxed) { let _ = child.kill(); let _ = child.wait(); return Err("Cancelled".into()); }
-        match child.try_wait().map_err(|e| e.to_string())? { Some(s) => break s, None => std::thread::sleep(std::time::Duration::from_millis(100)) }
+        if cancel.load(Ordering::Relaxed) {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err("Cancelled".into());
+        }
+        match child.try_wait().map_err(|e| e.to_string())? {
+            Some(s) => break s,
+            None => std::thread::sleep(std::time::Duration::from_millis(100)),
+        }
     };
     let said = reader.join().unwrap_or_default();
-    if status.success() && said.is_empty() { return Ok(()); }
+    if status.success() && said.is_empty() {
+        return Ok(());
+    }
     let errors = std::fs::read_to_string(&log).unwrap_or_default();
     let last = errors.lines().rev().find(|l| !l.trim().is_empty()).unwrap_or("no message");
     let text = if said.is_empty() { last.strip_prefix("KILN_ERROR ").unwrap_or(last).to_string() } else { said };

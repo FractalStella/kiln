@@ -21,7 +21,21 @@ const IMPLICIT_CONVERSIONS: &[(&str, &[&str])] = &[
     ("Object", &[]),
     ("StringName", &["String"]),
     ("NodePath", &["String"]),
-    ("Array", &["PackedByteArray", "PackedInt32Array", "PackedInt64Array", "PackedFloat32Array", "PackedFloat64Array", "PackedStringArray", "PackedColorArray", "PackedVector2Array", "PackedVector3Array", "PackedVector4Array"]),
+    (
+        "Array",
+        &[
+            "PackedByteArray",
+            "PackedInt32Array",
+            "PackedInt64Array",
+            "PackedFloat32Array",
+            "PackedFloat64Array",
+            "PackedStringArray",
+            "PackedColorArray",
+            "PackedVector2Array",
+            "PackedVector3Array",
+            "PackedVector4Array",
+        ],
+    ),
     ("PackedByteArray", &["Array"]),
     ("PackedInt32Array", &["Array"]),
     ("PackedInt64Array", &["Array"]),
@@ -35,7 +49,9 @@ const IMPLICIT_CONVERSIONS: &[(&str, &[&str])] = &[
 ];
 
 pub fn can_convert_strict(from: &str, to: &str) -> bool {
-    from == to || to == "Variant" || IMPLICIT_CONVERSIONS.iter().find(|(target, _)| *target == to).is_some_and(|(_, sources)| sources.contains(&from))
+    from == to
+        || to == "Variant"
+        || IMPLICIT_CONVERSIONS.iter().find(|(target, _)| *target == to).is_some_and(|(_, sources)| sources.contains(&from))
 }
 
 #[cfg(test)]

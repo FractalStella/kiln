@@ -1,6 +1,6 @@
 use super::nav::{self, Cam3};
 use crate::theme;
-use eframe::egui::{self, pos2, vec2, Color32, FontId, Pos2, Rect, Stroke};
+use eframe::egui::{self, Color32, FontId, Pos2, Rect, Stroke, pos2, vec2};
 use glam::Vec3;
 
 pub enum Click {
@@ -80,7 +80,13 @@ pub fn draw(ui: &mut egui::Ui, area: Rect, cam: &Cam3, ortho: bool) -> Option<Cl
     let fill: Color32 = if pill_response.hovered() { theme::INK2 } else { theme::INK0.gamma_multiply(0.72) };
     painter.rect_filled(pill, 10.0, fill);
     painter.rect_stroke(pill, 10.0, Stroke::new(1.0, theme::INK3), egui::StrokeKind::Inside);
-    painter.text(pill.center(), egui::Align2::CENTER_CENTER, if ortho { "Ortho" } else { "Persp" }, FontId::proportional(11.0), theme::BONE2);
+    painter.text(
+        pill.center(),
+        egui::Align2::CENTER_CENTER,
+        if ortho { "Ortho" } else { "Persp" },
+        FontId::proportional(11.0),
+        theme::BONE2,
+    );
     if pill_response.on_hover_text("Switch between perspective and orthographic  5").clicked() {
         clicked = Some(Click::ToggleOrtho);
     }

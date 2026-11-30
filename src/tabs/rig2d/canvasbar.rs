@@ -1,20 +1,44 @@
 use super::*;
-use crate::{rig::{phys, scene::Attach}, theme};
+use crate::{
+    rig::{phys, scene::Attach},
+    theme,
+};
 
 impl Rig2d {
     pub(super) fn canvas_bar(&mut self, ui: &egui::Ui, origin: Pos2, view: Rect) {
-        if self.sc.cam_view || self.doc.is_none() || self.tool != Tool::Select { return; }
-        let (nodes, bones) = self.sel_items(); let multi = nodes.len() + bones.len() > 1;
-        if !multi && !matches!(self.sel, Sel::Bone(_)) { return; }
-        let mut bb: Option<Rect> = None; let mut grow = |r: Rect| bb = Some(bb.map_or(r, |b| b.union(r)));
-        for id in &nodes { if let Some(r) = self.node_screen_bounds(origin, *id) { grow(r); } }
-        for b in &bones { if let Some((h, t, _)) = self.bone_ends(*b) { let (a, c) = (self.w2s(origin, h), self.w2s(origin, t)); grow(Rect::from_two_pos(a, c)); } }
+        if self.sc.cam_view || self.doc.is_none() || self.tool != Tool::Select {
+            return;
+        }
+        let (nodes, bones) = self.sel_items();
+        let multi = nodes.len() + bones.len() > 1;
+        if !multi && !matches!(self.sel, Sel::Bone(_)) {
+            return;
+        }
+        let mut bb: Option<Rect> = None;
+        let mut grow = |r: Rect| bb = Some(bb.map_or(r, |b| b.union(r)));
+        for id in &nodes {
+            if let Some(r) = self.node_screen_bounds(origin, *id) {
+                grow(r);
+            }
+        }
+        for b in &bones {
+            if let Some((h, t, _)) = self.bone_ends(*b) {
+                let (a, c) = (self.w2s(origin, h), self.w2s(origin, t));
+                grow(Rect::from_two_pos(a, c));
+            }
+        }
         let Some(bb) = bb else { return };
-        let has_bones = self.doc.as_ref().is_some_and(|d| !d.bones.is_empty()); let n_layers = self.layers_under(&nodes).len();
+        let has_bones = self.doc.as_ref().is_some_and(|d| !d.bones.is_empty());
+        let n_layers = self.layers_under(&nodes).len();
         let all_hidden = !nodes.is_empty() && nodes.iter().all(|i| !self.own_visible(*i));
         let all_locked = nodes.iter().all(|i| self.node_locked(*i)) && bones.iter().all(|b| self.bone_locked(*b));
-        let w = 8.0 * 32.0; let at = pos2((bb.center().x - w / 2.0).clamp(view.min.x + 4.0, (view.max.x - w - 4.0).max(view.min.x + 4.0)), (bb.min.y - 44.0).clamp(view.min.y + 4.0, (view.max.y - 40.0).max(view.min.y + 4.0)));
-        let mut act: Option<u8> = None; let mut preset: Option<&'static str> = None;
+        let w = 8.0 * 32.0;
+        let at = pos2(
+            (bb.center().x - w / 2.0).clamp(view.min.x + 4.0, (view.max.x - w - 4.0).max(view.min.x + 4.0)),
+            (bb.min.y - 44.0).clamp(view.min.y + 4.0, (view.max.y - 40.0).max(view.min.y + 4.0)),
+        );
+        let mut act: Option<u8> = None;
+        let mut preset: Option<&'static str> = None;
         egui::Area::new(egui::Id::unique("rig2d_canvasbar")).fixed_pos(at).order(egui::Order::Foreground).show(ui.ctx(), |ui| {
             egui::Frame::popup(ui.style()).inner_margin(2.0).show(ui, |ui| { ui.horizontal(|ui| { ui.spacing_mut().item_spacing.x = 2.0;
                 if !multi {
@@ -35,15 +59,41 @@ impl Rig2d {
                 if theme::tool_button(ui, "delete", false, "Delete", "Del", "").clicked() { act = Some(7); }
             }); });
         });
-        if let (Some(p), Sel::Bone(b)) = (preset, self.sel) { self.apply_phys_preset(b, p); }
+        if let (Some(p), Sel::Bone(b)) = (preset, self.sel) {
+            self.apply_phys_preset(b, p);
+        }
         match act {
             Some(0) => self.group_selection(),
             Some(11) => self.begin_reparent(),
             Some(12) => self.bind_nodes_to_bones(&nodes, bones.clone()),
             Some(1) if bones.len() > 1 => self.bind_nodes_to_bones(&nodes, bones.clone()),
-            Some(1) => { match bones.first() { Some(b) => self.bind_nodes_to_chain(&nodes, *b), None => { let all: Vec<u32> = self.doc.as_ref().unwrap().bones.iter().map(|b| b.id).collect(); let sh = self.sharp; let ls = self.layers_under(&nodes); let mut n = 0;
-                if let Some(d) = self.doc.as_mut() { for l in &ls { if !d.ext.scene.attach.contains_key(l) { d.auto_bind(*l, &all, sh); n += 1; } } } self.status = crate::pl(format!("Skinned {n} layer(s) to {} bone(s): refine with the Weights tool (W)", all.len())); bump_rev(); self.dirty = true; self.refresh_pose(); self.commit(); } } }
-            Some(2) => if let Some(b) = bones.first() { self.attach_nodes(&nodes, Some(Attach { bone: *b, ..Default::default() })); },
+            Some(1) => match bones.first() {
+                Some(b) => self.bind_nodes_to_chain(&nodes, *b),
+                None => {
+                    let all: Vec<u32> = self.doc.as_ref().unwrap().bones.iter().map(|b| b.id).collect();
+                    let sh = self.sharp;
+                    let ls = self.layers_under(&nodes);
+                    let mut n = 0;
+                    if let Some(d) = self.doc.as_mut() {
+                        for l in &ls {
+                            if !d.ext.scene.attach.contains_key(l) {
+                                d.auto_bind(*l, &all, sh);
+                                n += 1;
+                            }
+                        }
+                    }
+                    self.status = crate::pl(format!("Skinned {n} layer(s) to {} bone(s): refine with the Weights tool (W)", all.len()));
+                    bump_rev();
+                    self.dirty = true;
+                    self.refresh_pose();
+                    self.commit();
+                }
+            },
+            Some(2) => {
+                if let Some(b) = bones.first() {
+                    self.attach_nodes(&nodes, Some(Attach { bone: *b, ..Default::default() }));
+                }
+            }
             Some(3) => self.merge_selection(),
             Some(4) => self.selection_set_hidden(&nodes, !all_hidden),
             Some(5) => self.set_locks(&nodes, &bones, !all_locked),

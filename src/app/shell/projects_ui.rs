@@ -1,208 +1,477 @@
 use super::*;
-use crate::workspace::{self, rgb, Ask, Session};
+use crate::workspace::{self, Ask, Session, rgb};
 
 pub const SOURCE_FOLDER: &str = "kiln";
 
 #[derive(Default)]
-pub(super) struct FromGit { pub(super) url: String, pub(super) error: String, pub(super) job: Option<std::sync::mpsc::Receiver<Result<PathBuf, String>>> }
+pub(super) struct FromGit {
+    pub(super) url: String,
+    pub(super) error: String,
+    pub(super) job: Option<std::sync::mpsc::Receiver<Result<PathBuf, String>>>,
+}
 
 #[derive(Default)]
-pub(super) struct ProjectUi { pub(super) from_git: Option<FromGit>, pub(super) games: Option<(Instant, PathBuf, Vec<PathBuf>)>, pub(super) new: Option<(String, PathBuf, bool)>, pub(super) settings: Option<PathBuf> }
-
+pub(super) struct ProjectUi {
+    pub(super) from_git: Option<FromGit>,
+    pub(super) games: Option<(Instant, PathBuf, Vec<PathBuf>)>,
+    pub(super) new: Option<(String, PathBuf, bool)>,
+    pub(super) settings: Option<PathBuf>,
+}
 
 impl Shell {
-    pub(super) fn save_workspace(&self) { workspace::announce(&self.ws); if let Some(d) = &self.data_dir && let Err(e) = self.ws.save(d) { notify(Level::Warn, format!("Could not remember your projects: {e}")); } }
+    pub(super) fn save_workspace(&self) {
+        workspace::announce(&self.ws);
+        if let Some(d) = &self.data_dir
+            && let Err(e) = self.ws.save(d)
+        {
+            notify(Level::Warn, format!("Could not remember your projects: {e}"));
+        }
+    }
     pub(super) fn project_ask(&mut self, ask: Ask, ctx: &egui::Context) {
         match ask {
-            Ask::Switch(to) => if to != self.ws.current { self.request(Act::Project(to), ctx); },
+            Ask::Switch(to) => {
+                if to != self.ws.current {
+                    self.request(Act::Project(to), ctx);
+                }
+            }
             Ask::New => self.projects_ui.new = Some((String::new(), self.ws.root().join("Projects"), true)),
             Ask::FromGit => self.projects_ui.from_git = Some(FromGit { url: String::new(), error: String::new(), job: None }),
-            Ask::AddFolder => crate::tabs::fd::pick_folder("workspace_add", || crate::tabs::fd::Dialog::new().outside_projects().set_title("A folder to use as a project")),
-            Ask::ImportGodot => crate::tabs::fd::pick_folder("workspace_godot", || crate::tabs::fd::Dialog::new().outside_projects().set_title("The folder of your Godot project")),
+            Ask::AddFolder => crate::tabs::fd::pick_folder("workspace_add", || {
+                crate::tabs::fd::Dialog::new().outside_projects().set_title("A folder to use as a project")
+            }),
+            Ask::ImportGodot => crate::tabs::fd::pick_folder("workspace_godot", || {
+                crate::tabs::fd::Dialog::new().outside_projects().set_title("The folder of your Godot project")
+            }),
             Ask::Import(game) => self.import_godot(&game, ctx),
             Ask::Settings(folder) => self.projects_ui.settings = Some(folder),
-            Ask::Pin(folder) => { if let Some(p) = self.ws.find_mut(&folder) { p.pinned = !p.pinned; } self.save_workspace(); }
-            Ask::SaveRoot => { let start = self.ws.root(); crate::tabs::fd::pick_folder("workspace_root", move || crate::tabs::fd::Dialog::new().outside_projects().set_title("Where Kiln should keep your files").set_directory(start)); }
+            Ask::Pin(folder) => {
+                if let Some(p) = self.ws.find_mut(&folder) {
+                    p.pinned = !p.pinned;
+                }
+                self.save_workspace();
+            }
+            Ask::SaveRoot => {
+                let start = self.ws.root();
+                crate::tabs::fd::pick_folder("workspace_root", move || {
+                    crate::tabs::fd::Dialog::new().outside_projects().set_title("Where Kiln should keep your files").set_directory(start)
+                });
+            }
         }
     }
     fn import_godot(&mut self, picked: &std::path::Path, ctx: &egui::Context) {
-        match self.ws.import_godot(picked) { Ok(folder) => { self.save_workspace(); self.home.overview.welcome = Some(folder.clone()); self.request(Act::Project(Some(folder)), ctx); } Err(e) => notify(Level::Error, e) }
+        match self.ws.import_godot(picked) {
+            Ok(folder) => {
+                self.save_workspace();
+                self.home.overview.welcome = Some(folder.clone());
+                self.request(Act::Project(Some(folder)), ctx);
+            }
+            Err(e) => notify(Level::Error, e),
+        }
     }
     pub(super) fn project_files(&mut self, folder: &std::path::Path) -> Vec<(std::time::SystemTime, PathBuf, &'static Module)> {
         let fresh = self.ws_files.as_ref().is_some_and(|c| c.1 == folder && c.0.elapsed().as_secs_f32() < 2.0);
-        if !fresh { self.ws_files = Some((Instant::now(), folder.to_path_buf(), workspace::files(folder))); }
+        if !fresh {
+            self.ws_files = Some((Instant::now(), folder.to_path_buf(), workspace::files(folder)));
+        }
         self.ws_files.as_ref().map(|c| c.2.clone()).unwrap_or_default()
     }
     fn session_now(&self) -> Session {
-        let open = self.open.iter().map(|m| { let path = if self.module.is_some_and(|c| c.id == m.id) { self.project_path.clone() } else { self.docs.get(m.id).and_then(|d| d.path.clone()) }; (suite::base_id(m.id).to_string(), path) }).collect();
+        let open = self
+            .open
+            .iter()
+            .map(|m| {
+                let path = if self.module.is_some_and(|c| c.id == m.id) {
+                    self.project_path.clone()
+                } else {
+                    self.docs.get(m.id).and_then(|d| d.path.clone())
+                };
+                (suite::base_id(m.id).to_string(), path)
+            })
+            .collect();
         Session { open, active: self.module.map(|m| suite::base_id(m.id).to_string()) }
     }
     fn start_clean(&mut self) {
-        self.docs.clear(); self.popped.clear(); self.sundo.clear();
+        self.docs.clear();
+        self.popped.clear();
+        self.sundo.clear();
         for i in 0..self.tabs.len() {
             let id = self.tabs[i].id();
             self.tabs[i] = if i < n_tabs() { Box::new(Unbuilt(id)) } else { make_tab_id(id, &self.gpu, &self.rs) };
             self.tab_fp[i] = 0;
         }
-        self.shared.reset(); crate::sfx::bank().reset(); crate::texgen::anim::store_replace(vec![]);
-        crate::tabs::build::forget_scenes(); crate::tabs::shaders::publish_shaders(&[]); crate::screenfx::publish_stacks(&[]);
-        self.asset_sig.clear(); self.asset_rev.clear(); self.shared.sync_events();
+        self.shared.reset();
+        crate::sfx::bank().reset();
+        crate::texgen::anim::store_replace(vec![]);
+        crate::tabs::build::forget_scenes();
+        crate::tabs::shaders::publish_shaders(&[]);
+        crate::screenfx::publish_stacks(&[]);
+        self.asset_sig.clear();
+        self.asset_rev.clear();
+        self.shared.sync_events();
     }
     pub(super) fn switch_project(&mut self, to: Option<PathBuf>, ctx: &egui::Context) {
         self.enter_project(to, ctx);
-        self.poll_autosave(true); self.remove_own_autosave();
+        self.poll_autosave(true);
+        self.remove_own_autosave();
         let back = self.ws.session(self.ws.current.as_deref());
         for (id, path) in &back.open {
             let Some(m) = suite::module(id).filter(|m| suite::built(m.id)) else { continue };
             self.switch_to(Some(m));
-            if let Some(p) = path.as_ref().filter(|p| p.is_file()) && self.project_path.as_ref() != Some(p) { self.open_project(p, true); }
+            if let Some(p) = path.as_ref().filter(|p| p.is_file())
+                && self.project_path.as_ref() != Some(p)
+            {
+                self.open_project(p, true);
+            }
         }
-        if self.ws.current.as_deref().is_some_and(|f| !workspace::games_in(f).is_empty()) { self.load_forge(); }
+        if self.ws.current.as_deref().is_some_and(|f| !workspace::games_in(f).is_empty()) {
+            self.load_forge();
+        }
         self.switch_to(None);
         self.save_workspace();
         self.queue_rebuild();
-        match self.ws.active() { Some(p) => notify(Level::Info, format!("Working in {}", p.about.name)), None => notify(Level::Info, "Working outside a project") }
+        match self.ws.active() {
+            Some(p) => notify(Level::Info, format!("Working in {}", p.about.name)),
+            None => notify(Level::Info, "Working outside a project"),
+        }
     }
     pub(super) fn load_forge(&mut self) {
         let Some(m) = suite::module("engine").filter(|m| suite::built(m.id)) else { return };
-        if !self.prefs.wall.iter().any(|w| w == m.id) { self.prefs.wall.insert(0, m.id.to_string()); }
-        if !self.open.iter().any(|o| o.id == m.id) { self.open.insert(0, m); }
+        if !self.prefs.wall.iter().any(|w| w == m.id) {
+            self.prefs.wall.insert(0, m.id.to_string());
+        }
+        if !self.open.iter().any(|o| o.id == m.id) {
+            self.open.insert(0, m);
+        }
     }
-    fn last_key(&self, module: &str) -> String { self.ws.current.as_ref().map_or_else(|| module.to_string(), |f| format!("{module}@{}", f.display())) }
+    fn last_key(&self, module: &str) -> String {
+        self.ws.current.as_ref().map_or_else(|| module.to_string(), |f| format!("{module}@{}", f.display()))
+    }
     pub(super) fn remember_file(&mut self, module: &str, p: &std::path::Path) {
         self.prefs.add_recent(module, p);
         let key = self.last_key(module);
-        if key != module && self.ws.owner(p) == self.ws.current.as_deref() { self.prefs.last_by.insert(key, p.display().to_string()); }
+        if key != module && self.ws.owner(p) == self.ws.current.as_deref() {
+            self.prefs.last_by.insert(key, p.display().to_string());
+        }
     }
-    pub(super) fn source_dir(&self, module: &str) -> Option<PathBuf> { Some(self.ws.current.as_ref()?.join(SOURCE_FOLDER).join(crate::suite::base_id(module))) }
+    pub(super) fn source_dir(&self, module: &str) -> Option<PathBuf> {
+        Some(self.ws.current.as_ref()?.join(SOURCE_FOLDER).join(crate::suite::base_id(module)))
+    }
     pub(super) fn suggested_name(&mut self) -> String {
-        let scope = self.scope(); let own = scope.iter().find_map(|i| self.tabs[*i].doc_name()).map(|n| workspace::safe_name(&n)).filter(|n| !n.eq_ignore_ascii_case("untitled") && n != "Project");
+        let scope = self.scope();
+        let own = scope
+            .iter()
+            .find_map(|i| self.tabs[*i].doc_name())
+            .map(|n| workspace::safe_name(&n))
+            .filter(|n| !n.eq_ignore_ascii_case("untitled") && n != "Project");
         let module = self.module.map_or("file", |m| m.title);
-        own.unwrap_or_else(|| match self.ws.active() { Some(p) => workspace::safe_name(&format!("{} {}", p.about.name, module.to_lowercase())), None => format!("my {}", module.to_lowercase()) })
+        own.unwrap_or_else(|| match self.ws.active() {
+            Some(p) => workspace::safe_name(&format!("{} {}", p.about.name, module.to_lowercase())),
+            None => format!("my {}", module.to_lowercase()),
+        })
     }
     pub(super) fn save_into_project(&mut self) -> Option<bool> {
-        let m = self.module.filter(|m| !m.ext.is_empty())?; let dir = self.source_dir(m.id)?;
-        if let Err(e) = std::fs::create_dir_all(&dir) { notify(Level::Error, format!("Could not make {}: {e}", dir.display())); return Some(false); }
-        if let Some(root) = self.ws.current.clone() && !workspace::games_in(&root).is_empty() { let mark = root.join(SOURCE_FOLDER).join(".gdignore"); if !mark.exists() { let _ = std::fs::write(mark, ""); } }
+        let m = self.module.filter(|m| !m.ext.is_empty())?;
+        let dir = self.source_dir(m.id)?;
+        if let Err(e) = std::fs::create_dir_all(&dir) {
+            notify(Level::Error, format!("Could not make {}: {e}", dir.display()));
+            return Some(false);
+        }
+        if let Some(root) = self.ws.current.clone()
+            && !workspace::games_in(&root).is_empty()
+        {
+            let mark = root.join(SOURCE_FOLDER).join(".gdignore");
+            if !mark.exists() {
+                let _ = std::fs::write(mark, "");
+            }
+        }
         let first = dir.join(format!("{}.{}", self.suggested_name(), crate::suite::ext()));
         let path = if first.exists() { crate::tabs::fd::place::numbered(&first) } else { first };
         Some(self.save_to(path))
     }
     pub(super) fn games_here(&mut self, folder: &std::path::Path) -> Vec<PathBuf> {
-        if !self.projects_ui.games.as_ref().is_some_and(|c| c.1 == folder && c.0.elapsed().as_secs_f32() < 5.0) { self.projects_ui.games = Some((Instant::now(), folder.to_path_buf(), workspace::games_in(folder))); }
+        if !self.projects_ui.games.as_ref().is_some_and(|c| c.1 == folder && c.0.elapsed().as_secs_f32() < 5.0) {
+            self.projects_ui.games = Some((Instant::now(), folder.to_path_buf(), workspace::games_in(folder)));
+        }
         self.projects_ui.games.as_ref().map(|c| c.2.clone()).unwrap_or_default()
     }
-    pub(super) fn begin_rename(&mut self) { if let Some(stem) = self.project_path.as_ref().and_then(|p| p.file_stem()) { self.renaming = Some((stem.to_string_lossy().into_owned(), String::new())); } }
+    pub(super) fn begin_rename(&mut self) {
+        if let Some(stem) = self.project_path.as_ref().and_then(|p| p.file_stem()) {
+            self.renaming = Some((stem.to_string_lossy().into_owned(), String::new()));
+        }
+    }
     pub(super) fn rename_file(&mut self, name: &str) -> Result<(), String> {
         let Some(old) = self.project_path.clone() else { return Err("Save the file first".into()) };
         let name = name.trim();
-        if name.is_empty() || name.contains(['/', '\\', ':', '*', '?', '"', '<', '>', '|']) || name.starts_with('.') { return Err("Use a name without slashes or symbols such as : * ?".into()); }
+        if name.is_empty() || name.contains(['/', '\\', ':', '*', '?', '"', '<', '>', '|']) || name.starts_with('.') {
+            return Err("Use a name without slashes or symbols such as : * ?".into());
+        }
         let extension = old.extension().map_or_else(String::new, |e| e.to_string_lossy().into_owned());
         let new = old.with_file_name(format!("{name}.{extension}"));
-        if new == old { return Ok(()); }
-        if new.exists() { return Err("A file with that name is already there".into()); }
+        if new == old {
+            return Ok(());
+        }
+        if new.exists() {
+            return Err("A file with that name is already there".into());
+        }
         std::fs::rename(&old, &new).map_err(|e| format!("The file could not be renamed: {e}"))?;
         let (was, now) = (old.display().to_string(), new.display().to_string());
-        for list in self.prefs.recent_by.values_mut() { for p in list.iter_mut().filter(|p| **p == was) { p.clone_from(&now); } }
-        for p in self.prefs.last_by.values_mut().filter(|p| **p == was) { p.clone_from(&now); }
-        if let Some(t) = self.live_seen.remove(&old) { self.live_seen.insert(new.clone(), t); }
-        self.project_path = Some(new.clone()); crate::tabs::set_project_path(self.project_path.clone()); self.ws_files = None;
+        for list in self.prefs.recent_by.values_mut() {
+            for p in list.iter_mut().filter(|p| **p == was) {
+                p.clone_from(&now);
+            }
+        }
+        for p in self.prefs.last_by.values_mut().filter(|p| **p == was) {
+            p.clone_from(&now);
+        }
+        if let Some(t) = self.live_seen.remove(&old) {
+            self.live_seen.insert(new.clone(), t);
+        }
+        self.project_path = Some(new.clone());
+        crate::tabs::set_project_path(self.project_path.clone());
+        self.ws_files = None;
         if let Some(root) = self.ws.current.clone() {
-            match crate::auto_export::rename_source(&root, &old, &new) { Ok(moved) if !moved.is_empty() => notify(Level::Success, format!("Renamed, with {} game file{}", moved.len(), if moved.len() == 1 { "" } else { "s" })), Ok(_) => notify(Level::Success, format!("Renamed to {name}")), Err(e) => notify(Level::Warn, format!("Renamed, but the game files could not follow: {e}")) }
+            match crate::auto_export::rename_source(&root, &old, &new) {
+                Ok(moved) if !moved.is_empty() => {
+                    notify(Level::Success, format!("Renamed, with {} game file{}", moved.len(), if moved.len() == 1 { "" } else { "s" }))
+                }
+                Ok(_) => notify(Level::Success, format!("Renamed to {name}")),
+                Err(e) => notify(Level::Warn, format!("Renamed, but the game files could not follow: {e}")),
+            }
         }
         Ok(())
     }
     pub(super) fn rename_window(&mut self, ctx: &egui::Context) {
         let Some((mut name, mut error)) = self.renaming.take() else { return };
         let (mut go, mut close) = (false, false);
-        let window = egui::Modal::new(egui::Id::new("kiln_rename_file")).show(ctx, |ui| { theme::window_heat(ui); ui.set_width(380.0); ui.heading("Rename the file");
-            let field = ui.add(egui::TextEdit::singleline(&mut name).id(egui::Id::new("rename_file_name")).desired_width(f32::INFINITY)); theme::autofocus(&field);
-            if !error.is_empty() { ui.add(egui::Label::new(egui::RichText::new(&error).color(theme::WARN)).wrap()); }
-            ui.horizontal(|ui| { if ui.add(crate::theme::main_button("Rename")).clicked() || theme::enter_ctx(ui.ctx()) { go = true; } if ui.button("Cancel").clicked() { close = true; } });
+        let window = egui::Modal::new(egui::Id::new("kiln_rename_file")).show(ctx, |ui| {
+            theme::window_heat(ui);
+            ui.set_width(380.0);
+            ui.heading("Rename the file");
+            let field = ui.add(egui::TextEdit::singleline(&mut name).id(egui::Id::new("rename_file_name")).desired_width(f32::INFINITY));
+            theme::autofocus(&field);
+            if !error.is_empty() {
+                ui.add(egui::Label::new(egui::RichText::new(&error).color(theme::WARN)).wrap());
+            }
+            ui.horizontal(|ui| {
+                if ui.add(crate::theme::main_button("Rename")).clicked() || theme::enter_ctx(ui.ctx()) {
+                    go = true;
+                }
+                if ui.button("Cancel").clicked() {
+                    close = true;
+                }
+            });
         });
-        if go { match self.rename_file(&name) { Ok(()) => return, Err(e) => error = e } }
-        if !(close || window.should_close()) { self.renaming = Some((name, error)); }
+        if go {
+            match self.rename_file(&name) {
+                Ok(()) => return,
+                Err(e) => error = e,
+            }
+        }
+        if !(close || window.should_close()) {
+            self.renaming = Some((name, error));
+        }
     }
     pub(super) fn send_to_game(&mut self, source: &std::path::Path) {
         let Some(root) = self.ws.current.clone().filter(|root| self.ws.owner(source) == Some(root.as_path())) else { return };
-        let (on, commit) = crate::auto_export::settings(&root); if !on { return; }
+        let (on, commit) = crate::auto_export::settings(&root);
+        if !on {
+            return;
+        }
         let Some(game) = self.games_here(&root).into_iter().next() else { return };
         let stem = source.file_stem().map_or_else(|| "kiln".to_string(), |n| n.to_string_lossy().to_string());
         let mut files = vec![];
-        for i in self.scope() { let mut cx = TabCtx { gpu: &self.gpu, rs: &self.rs, shared: &mut self.shared, dt: 0.0 }; let tab = &mut self.tabs[i]; match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| tab.forge_files(&stem, &mut cx))) { Ok(more) => files.extend(more), Err(_) => notify(Level::Warn, format!("{}: could not make its game files", tab.title())) } }
+        for i in self.scope() {
+            let mut cx = TabCtx { gpu: &self.gpu, rs: &self.rs, shared: &mut self.shared, dt: 0.0 };
+            let tab = &mut self.tabs[i];
+            match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| tab.forge_files(&stem, &mut cx))) {
+                Ok(more) => files.extend(more),
+                Err(_) => notify(Level::Warn, format!("{}: could not make its game files", tab.title())),
+            }
+        }
         if files.is_empty() {
-            let by_hand = self.module.filter(|m| matches!(m.id, "rig" | "cut") && !self.scope().iter().any(|i| self.tabs[*i].exports_itself_on_save()));
-            if let Some(m) = by_hand && !self.quiet_save && self.told_by_hand.insert(m.id) { notify(Level::Info, if m.id == "rig" { "Add an animation in Rig and every save after that updates the game".to_string() } else { format!("{} does not update the game on save. Use its Export button, then “Add to Forge”", m.title) }); }
+            let by_hand = self
+                .module
+                .filter(|m| matches!(m.id, "rig" | "cut") && !self.scope().iter().any(|i| self.tabs[*i].exports_itself_on_save()));
+            if let Some(m) = by_hand
+                && !self.quiet_save
+                && self.told_by_hand.insert(m.id)
+            {
+                notify(
+                    Level::Info,
+                    if m.id == "rig" {
+                        "Add an animation in Rig and every save after that updates the game".to_string()
+                    } else {
+                        format!("{} does not update the game on save. Use its Export button, then “Add to Forge”", m.title)
+                    },
+                );
+            }
             return;
         }
-        crate::auto_export::queue(crate::auto_export::Job { project: root, game, source: source.to_path_buf(), files, commit_outputs: commit, tell: !self.quiet_save });
+        crate::auto_export::queue(crate::auto_export::Job {
+            project: root,
+            game,
+            source: source.to_path_buf(),
+            files,
+            commit_outputs: commit,
+            tell: !self.quiet_save,
+        });
     }
     fn export_results(&mut self, ctx: &egui::Context) {
         for done in crate::auto_export::finished() {
             match done.result {
                 Ok(report) => {
-                    if !report.written.is_empty() && done.tell { notify(Level::Success, format!("Updated in Forge: {}", report.written.iter().take(3).cloned().collect::<Vec<_>>().join(", "))); }
-                    if !report.kept.is_empty() { notify(Level::Warn, format!("Left alone because it was changed outside Kiln: {}. Delete it to let Kiln make it again", report.kept.join(", "))); }
+                    if !report.written.is_empty() && done.tell {
+                        notify(
+                            Level::Success,
+                            format!("Updated in Forge: {}", report.written.iter().take(3).cloned().collect::<Vec<_>>().join(", ")),
+                        );
+                    }
+                    if !report.kept.is_empty() {
+                        notify(
+                            Level::Warn,
+                            format!(
+                                "Left alone because it was changed outside Kiln: {}. Delete it to let Kiln make it again",
+                                report.kept.join(", ")
+                            ),
+                        );
+                    }
                 }
                 Err(e) => notify(Level::Warn, format!("Could not update the game files for {}: {e}", done.name)),
             }
         }
         if crate::auto_export::waiting() > 0 {
-            egui::Area::new(egui::Id::new("kiln_export_busy")).anchor(egui::Align2::LEFT_BOTTOM, egui::vec2(12.0, -12.0)).order(egui::Order::Foreground).show(ctx, |ui| { theme::card().show(ui, |ui| { ui.horizontal(|ui| { ui.spinner(); ui.label("Updating the game's files…"); }); }); });
+            egui::Area::new(egui::Id::new("kiln_export_busy"))
+                .anchor(egui::Align2::LEFT_BOTTOM, egui::vec2(12.0, -12.0))
+                .order(egui::Order::Foreground)
+                .show(ctx, |ui| {
+                    theme::card().show(ui, |ui| {
+                        ui.horizontal(|ui| {
+                            ui.spinner();
+                            ui.label("Updating the game's files…");
+                        });
+                    });
+                });
             ctx.request_repaint_after(std::time::Duration::from_millis(150));
         }
     }
     pub(super) fn queue_rebuild(&mut self) {
-        let Some(root) = self.ws.current.clone() else { self.to_rebuild.clear(); return };
-        if let Err(e) = crate::auto_export::forget_missing(&root).and_then(|_| crate::auto_export::keep_godot_ids(&root)) { notify(Level::Warn, e); }
+        let Some(root) = self.ws.current.clone() else {
+            self.to_rebuild.clear();
+            return;
+        };
+        if let Err(e) = crate::auto_export::forget_missing(&root).and_then(|_| crate::auto_export::keep_godot_ids(&root)) {
+            notify(Level::Warn, e);
+        }
         self.to_rebuild = if crate::auto_export::settings(&root).0 { crate::auto_export::stale(&root) } else { vec![] };
     }
     pub(super) fn rebuild_tick(&mut self, ctx: &egui::Context) {
         self.export_results(ctx);
-        if self.rebuild_seen != self.home.overview.changed { self.rebuild_seen = self.home.overview.changed; self.ws_files = None; self.queue_rebuild(); }
-        if self.ids_checked.elapsed().as_secs() >= 5 { self.ids_checked = Instant::now(); if let Some(root) = self.ws.current.clone() { let _ = crate::auto_export::keep_godot_ids(&root); } }
+        if self.rebuild_seen != self.home.overview.changed {
+            self.rebuild_seen = self.home.overview.changed;
+            self.ws_files = None;
+            self.queue_rebuild();
+        }
+        if self.ids_checked.elapsed().as_secs() >= 5 {
+            self.ids_checked = Instant::now();
+            if let Some(root) = self.ws.current.clone() {
+                let _ = crate::auto_export::keep_godot_ids(&root);
+            }
+        }
         let Some(source) = self.to_rebuild.pop() else { return };
         let Some(root) = self.ws.current.clone() else { return };
-        let Some(game) = self.games_here(&root).into_iter().next() else { self.to_rebuild.clear(); return };
+        let Some(game) = self.games_here(&root).into_iter().next() else {
+            self.to_rebuild.clear();
+            return;
+        };
         let Some(module) = suite::module_for(&source).filter(|m| suite::built(m.id)) else { return };
         let Ok(entries) = project::read_zip(&source) else { return };
         let mut shared = Shared::default();
         if let Some(list) = entries.get("shared.json").and_then(|b| serde_json::from_slice::<serde_json::Value>(b).ok()) {
-            for t in list["textures"].as_array().into_iter().flatten() { let id = t["id"].as_u64().unwrap_or(0) as u32; if let Some((w, h, px)) = entries.get(&format!("shared/{id}.png")).and_then(|b| project::decode_rgba(b)) { shared.textures.push(SharedTex { id, name: t["name"].as_str().unwrap_or("tex").into(), w, h, rgba: Arc::new(px), rev: 1 }); } }
+            for t in list["textures"].as_array().into_iter().flatten() {
+                let id = t["id"].as_u64().unwrap_or(0) as u32;
+                if let Some((w, h, px)) = entries.get(&format!("shared/{id}.png")).and_then(|b| project::decode_rgba(b)) {
+                    shared.textures.push(SharedTex {
+                        id,
+                        name: t["name"].as_str().unwrap_or("tex").into(),
+                        w,
+                        h,
+                        rgba: Arc::new(px),
+                        rev: 1,
+                    });
+                }
+            }
             shared.next_id = shared.textures.iter().map(|t| t.id).max().unwrap_or(0);
         }
         let stem = source.file_stem().map_or_else(|| "kiln".to_string(), |n| n.to_string_lossy().to_string());
         let mut files = vec![];
         for id in module.tabs {
-            let made = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| { let mut tab = make_tab_id(id, &self.gpu, &self.rs); let mut cx = TabCtx { gpu: &self.gpu, rs: &self.rs, shared: &mut shared, dt: 0.0 }; tab.load_entries(&entries, &mut cx); tab.forge_files(&stem, &mut cx) }));
-            if let Ok(more) = made { files.extend(more); }
+            let made = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                let mut tab = make_tab_id(id, &self.gpu, &self.rs);
+                let mut cx = TabCtx { gpu: &self.gpu, rs: &self.rs, shared: &mut shared, dt: 0.0 };
+                tab.load_entries(&entries, &mut cx);
+                tab.forge_files(&stem, &mut cx)
+            }));
+            if let Ok(more) = made {
+                files.extend(more);
+            }
         }
-        if !files.is_empty() { let commit_outputs = crate::auto_export::settings(&root).1; crate::auto_export::queue(crate::auto_export::Job { project: root, game, source: source.clone(), files, commit_outputs, tell: false }); }
-        if self.to_rebuild.is_empty() { notify(Level::Info, "The game's files made by Kiln are up to date"); }
+        if !files.is_empty() {
+            let commit_outputs = crate::auto_export::settings(&root).1;
+            crate::auto_export::queue(crate::auto_export::Job {
+                project: root,
+                game,
+                source: source.clone(),
+                files,
+                commit_outputs,
+                tell: false,
+            });
+        }
+        if self.to_rebuild.is_empty() {
+            notify(Level::Info, "The game's files made by Kiln are up to date");
+        }
         ctx.request_repaint();
     }
-    pub(super) fn recent_here(&self, module: &str) -> Vec<PathBuf> { let here = self.ws.current.as_deref(); self.prefs.recent(module).into_iter().filter(|p| self.ws.owner(p) == here).collect() }
+    pub(super) fn recent_here(&self, module: &str) -> Vec<PathBuf> {
+        let here = self.ws.current.as_deref();
+        self.prefs.recent(module).into_iter().filter(|p| self.ws.owner(p) == here).collect()
+    }
     pub(super) fn forget_last_file(&mut self, module: &str) {
         let key = self.last_key(module);
         self.prefs.last_by.remove(&key);
         let here = self.ws.current.as_deref();
-        if self.prefs.last_by.get(module).is_some_and(|p| self.ws.owner(std::path::Path::new(p)) == here) { self.prefs.last_by.remove(module); }
+        if self.prefs.last_by.get(module).is_some_and(|p| self.ws.owner(std::path::Path::new(p)) == here) {
+            self.prefs.last_by.remove(module);
+        }
     }
     pub(super) fn file_to_resume(&self, m: &'static Module) -> Option<PathBuf> {
         let here: Option<&std::path::Path> = self.ws.current.as_deref();
-        [self.last_key(m.id), m.id.to_string()].iter().filter_map(|key| self.prefs.last_by.get(key)).map(PathBuf::from).find(|p| p.is_file() && self.ws.owner(p) == here)
+        [self.last_key(m.id), m.id.to_string()]
+            .iter()
+            .filter_map(|key| self.prefs.last_by.get(key))
+            .map(PathBuf::from)
+            .find(|p| p.is_file() && self.ws.owner(p) == here)
     }
-    pub(super) fn autosave_project(&self) -> Vec<u8> { serde_json::to_vec(&serde_json::json!({"folder": self.ws.current})).unwrap_or_default() }
+    pub(super) fn autosave_project(&self) -> Vec<u8> {
+        serde_json::to_vec(&serde_json::json!({"folder": self.ws.current})).unwrap_or_default()
+    }
     pub(super) fn autosaved_in(&self, entries: &std::collections::HashMap<String, Vec<u8>>) -> Option<Option<PathBuf>> {
         let tag: serde_json::Value = serde_json::from_slice(entries.get(AUTOSAVE_PROJECT)?).ok()?;
         let folder: Option<PathBuf> = tag["folder"].as_str().map(PathBuf::from);
         Some(folder.filter(|f| f.is_dir() && self.ws.projects.iter().any(|p| &p.folder == f)))
     }
-    pub(super) fn project_name(&self, folder: Option<&std::path::Path>) -> Option<String> { let f = folder?; self.ws.projects.iter().find(|p| p.folder == f).map(|p| p.about.name.clone()) }
+    pub(super) fn project_name(&self, folder: Option<&std::path::Path>) -> Option<String> {
+        let f = folder?;
+        self.ws.projects.iter().find(|p| p.folder == f).map(|p| p.about.name.clone())
+    }
     pub(super) fn enter_project(&mut self, to: Option<PathBuf>, ctx: &egui::Context) {
-        if let Some(root) = self.ws.current.clone() { let _ = crate::auto_export::keep_godot_ids(&root); }
-        let leaving = self.session_now(); self.ws.set_session(leaving);
-        for id in self.open.iter().map(|m| m.id).collect::<Vec<_>>() { self.perform(Act::CloseTab(id), ctx); }
+        if let Some(root) = self.ws.current.clone() {
+            let _ = crate::auto_export::keep_godot_ids(&root);
+        }
+        let leaving = self.session_now();
+        self.ws.set_session(leaving);
+        for id in self.open.iter().map(|m| m.id).collect::<Vec<_>>() {
+            self.perform(Act::CloseTab(id), ctx);
+        }
         self.switch_to(None);
         self.start_clean();
         self.ws.current = to.filter(|f| f.is_dir() && self.ws.projects.iter().any(|p| &p.folder == f));
@@ -210,72 +479,249 @@ impl Shell {
     fn from_git_window(&mut self, ctx: &egui::Context) {
         let Some(mut form) = self.projects_ui.from_git.take() else { return };
         let parent = self.ws.root().join("Projects");
-        if let Some(rx) = &form.job && let Ok(done) = rx.try_recv() {
+        if let Some(rx) = &form.job
+            && let Ok(done) = rx.try_recv()
+        {
             form.job = None;
             match done {
-                Ok(folder) => match self.ws.adopt(&folder) { Ok(f) => { if let Some(name) = workspace::godot_name(&f) && let Some(p) = self.ws.find_mut(&f) { p.about.name = name; } self.save_workspace(); self.home.overview.welcome = Some(f.clone()); self.request(Act::Project(Some(f)), ctx); return } Err(e) => form.error = e },
-                Err(e) => { crate::github_login::ask_if_auth(&e); form.error = e; }
+                Ok(folder) => match self.ws.adopt(&folder) {
+                    Ok(f) => {
+                        if let Some(name) = workspace::godot_name(&f)
+                            && let Some(p) = self.ws.find_mut(&f)
+                        {
+                            p.about.name = name;
+                        }
+                        self.save_workspace();
+                        self.home.overview.welcome = Some(f.clone());
+                        self.request(Act::Project(Some(f)), ctx);
+                        return;
+                    }
+                    Err(e) => form.error = e,
+                },
+                Err(e) => {
+                    crate::github_login::ask_if_auth(&e);
+                    form.error = e;
+                }
             }
         }
-        let url = form.url.trim().to_string(); let name = crate::tabs::projects::net::repo_name(&url); let target = parent.join(workspace::safe_name(&name));
-        let problem = if url.is_empty() { None } else if !crate::tabs::projects::net::clone_ok(&url) { Some("Use an address that starts with https://, ssh:// or git@".to_string()) } else if name.is_empty() { Some("That address has no repository name".to_string()) } else if target.exists() && std::fs::read_dir(&target).is_ok_and(|mut d| d.next().is_some()) { Some(format!("{} already has files in it", target.display())) } else { None };
+        let url = form.url.trim().to_string();
+        let name = crate::tabs::projects::net::repo_name(&url);
+        let target = parent.join(workspace::safe_name(&name));
+        let problem = if url.is_empty() {
+            None
+        } else if !crate::tabs::projects::net::clone_ok(&url) {
+            Some("Use an address that starts with https://, ssh:// or git@".to_string())
+        } else if name.is_empty() {
+            Some("That address has no repository name".to_string())
+        } else if target.exists() && std::fs::read_dir(&target).is_ok_and(|mut d| d.next().is_some()) {
+            Some(format!("{} already has files in it", target.display()))
+        } else {
+            None
+        };
         let (mut go, mut close) = (false, false);
-        let window = egui::Modal::new(egui::Id::new("kiln_from_git")).show(ctx, |ui| { theme::window_heat(ui);
-            ui.set_width(480.0f32.min(ui.ctx().content_rect().width() - 60.0)); ui.heading("Import from a Git address");
+        let window = egui::Modal::new(egui::Id::new("kiln_from_git")).show(ctx, |ui| {
+            theme::window_heat(ui);
+            ui.set_width(480.0f32.min(ui.ctx().content_rect().width() - 60.0));
+            ui.heading("Import from a Git address");
             let busy = form.job.is_some();
-            let field = ui.add_enabled(!busy, egui::TextEdit::singleline(&mut form.url).id(egui::Id::new("from_git_url")).hint_text("https://github.com/someone/their-game.git").desired_width(f32::INFINITY)).on_disabled_hover_text("Wait until the current job is done"); theme::autofocus(&field);
-            if !url.is_empty() && problem.is_none() { ui.add(egui::Label::new(egui::RichText::new(format!("Downloads into {}", target.display())).small().color(theme::BONE3)).wrap()); }
-            if let Some(p) = &problem { ui.add(egui::Label::new(egui::RichText::new(p).color(theme::WARN)).wrap()); }
-            if !form.error.is_empty() { ui.add(egui::Label::new(egui::RichText::new(&form.error).color(theme::WARN)).wrap()); }
-            if busy { ui.horizontal(|ui| { ui.spinner(); ui.label("Downloading… a large project can take a few minutes"); }); }
+            let field = ui
+                .add_enabled(
+                    !busy,
+                    egui::TextEdit::singleline(&mut form.url)
+                        .id(egui::Id::new("from_git_url"))
+                        .hint_text("https://github.com/someone/their-game.git")
+                        .desired_width(f32::INFINITY),
+                )
+                .on_disabled_hover_text("Wait until the current job is done");
+            theme::autofocus(&field);
+            if !url.is_empty() && problem.is_none() {
+                ui.add(
+                    egui::Label::new(egui::RichText::new(format!("Downloads into {}", target.display())).small().color(theme::BONE3))
+                        .wrap(),
+                );
+            }
+            if let Some(p) = &problem {
+                ui.add(egui::Label::new(egui::RichText::new(p).color(theme::WARN)).wrap());
+            }
+            if !form.error.is_empty() {
+                ui.add(egui::Label::new(egui::RichText::new(&form.error).color(theme::WARN)).wrap());
+            }
+            if busy {
+                ui.horizontal(|ui| {
+                    ui.spinner();
+                    ui.label("Downloading… a large project can take a few minutes");
+                });
+            }
             ui.add_space(8.0);
-            ui.horizontal(|ui| { if ui.add_enabled(!busy && !url.is_empty() && problem.is_none(), crate::theme::main_button("Download and open")).on_disabled_hover_text("Paste a Git address first, or wait for the download").clicked() || (!busy && !url.is_empty() && problem.is_none() && theme::enter_ctx(ui.ctx())) { go = true; } if ui.button(if busy { "Hide" } else { "Cancel" }).clicked() { close = true; } });
+            ui.horizontal(|ui| {
+                if ui
+                    .add_enabled(!busy && !url.is_empty() && problem.is_none(), crate::theme::main_button("Download and open"))
+                    .on_disabled_hover_text("Paste a Git address first, or wait for the download")
+                    .clicked()
+                    || (!busy && !url.is_empty() && problem.is_none() && theme::enter_ctx(ui.ctx()))
+                {
+                    go = true;
+                }
+                if ui.button(if busy { "Hide" } else { "Cancel" }).clicked() {
+                    close = true;
+                }
+            });
         });
-        if go { form.error.clear(); let (tx, rx) = std::sync::mpsc::channel(); form.job = Some(rx); let ctx = ctx.clone(); let _ = std::fs::create_dir_all(&parent); std::thread::spawn(move || { let token = crate::tabs::projects::net::load().token; let _ = tx.send(crate::tabs::projects::net::clone(&url, &target, &token).map(|_| target)); ctx.request_repaint(); }); }
-        if form.job.is_some() { ctx.request_repaint_after(std::time::Duration::from_millis(250)); }
-        if !(close || window.should_close() && form.job.is_none()) { self.projects_ui.from_git = Some(form); }
+        if go {
+            form.error.clear();
+            let (tx, rx) = std::sync::mpsc::channel();
+            form.job = Some(rx);
+            let ctx = ctx.clone();
+            let _ = std::fs::create_dir_all(&parent);
+            std::thread::spawn(move || {
+                let token = crate::tabs::projects::net::load().token;
+                let _ = tx.send(crate::tabs::projects::net::clone(&url, &target, &token).map(|_| target));
+                ctx.request_repaint();
+            });
+        }
+        if form.job.is_some() {
+            ctx.request_repaint_after(std::time::Duration::from_millis(250));
+        }
+        if !(close || window.should_close() && form.job.is_none()) {
+            self.projects_ui.from_git = Some(form);
+        }
     }
     pub(super) fn project_windows(&mut self, ctx: &egui::Context) {
-        if self.frame < 3 { workspace::announce(&self.ws); }
-        if let Some(folder) = crate::tabs::fd::take("workspace_add") { match self.ws.adopt(&folder) { Ok(f) => { self.save_workspace(); self.home.overview.welcome = Some(f.clone()); self.request(Act::Project(Some(f)), ctx); } Err(e) => notify(Level::Error, e) } }
-        crate::github_login::window(ctx); self.from_git_window(ctx); self.rename_window(ctx);
-        if let Some(folder) = crate::tabs::fd::take("workspace_godot") { self.import_godot(&folder, ctx); }
-        if let Some(folder) = crate::tabs::fd::take("workspace_root") { self.ws.save_root = Some(folder.clone()); self.save_workspace(); notify(Level::Success, format!("New files will go in {}", folder.display())); }
-        if let Some(folder) = crate::tabs::fd::take("workspace_parent") && let Some(new) = &mut self.projects_ui.new { new.1 = folder; }
+        if self.frame < 3 {
+            workspace::announce(&self.ws);
+        }
+        if let Some(folder) = crate::tabs::fd::take("workspace_add") {
+            match self.ws.adopt(&folder) {
+                Ok(f) => {
+                    self.save_workspace();
+                    self.home.overview.welcome = Some(f.clone());
+                    self.request(Act::Project(Some(f)), ctx);
+                }
+                Err(e) => notify(Level::Error, e),
+            }
+        }
+        crate::github_login::window(ctx);
+        self.from_git_window(ctx);
+        self.rename_window(ctx);
+        if let Some(folder) = crate::tabs::fd::take("workspace_godot") {
+            self.import_godot(&folder, ctx);
+        }
+        if let Some(folder) = crate::tabs::fd::take("workspace_root") {
+            self.ws.save_root = Some(folder.clone());
+            self.save_workspace();
+            notify(Level::Success, format!("New files will go in {}", folder.display()));
+        }
+        if let Some(folder) = crate::tabs::fd::take("workspace_parent")
+            && let Some(new) = &mut self.projects_ui.new
+        {
+            new.1 = folder;
+        }
         for (kind, payload) in crate::tabs::mailbox::take("workspace") {
             match kind.as_str() {
-                "home" => { self.switch_to(None); continue; }
-                "new" => { self.switch_to(None); self.project_ask(Ask::New, ctx); continue; }
-                "import" => { self.project_ask(Ask::ImportGodot, ctx); continue; }
+                "home" => {
+                    self.switch_to(None);
+                    continue;
+                }
+                "new" => {
+                    self.switch_to(None);
+                    self.project_ask(Ask::New, ctx);
+                    continue;
+                }
+                "import" => {
+                    self.project_ask(Ask::ImportGodot, ctx);
+                    continue;
+                }
                 "jam" => {}
                 _ => continue,
             }
             let Ok(v) = serde_json::from_str::<serde_json::Value>(&payload) else { continue };
             let (name, url) = (v["name"].as_str().unwrap_or("Jam game"), v["url"].as_str().unwrap_or(""));
-            if let Some(p) = self.ws.projects.iter().find(|p| !url.is_empty() && p.about.jam == url) { let f = p.folder.clone(); self.request(Act::Project(Some(f)), ctx); continue; }
+            if let Some(p) = self.ws.projects.iter().find(|p| !url.is_empty() && p.about.jam == url) {
+                let f = p.folder.clone();
+                self.request(Act::Project(Some(f)), ctx);
+                continue;
+            }
             match self.ws.create(name, &self.ws.root().join("Projects"), true) {
-                Ok(f) => { if let Some(p) = self.ws.find_mut(&f) { p.about.jam = url.to_string(); let about = p.about.clone(); let _ = self.ws.write_about(&f, &about); } self.save_workspace(); self.request(Act::Project(Some(f)), ctx); }
+                Ok(f) => {
+                    if let Some(p) = self.ws.find_mut(&f) {
+                        p.about.jam = url.to_string();
+                        let about = p.about.clone();
+                        let _ = self.ws.write_about(&f, &about);
+                    }
+                    self.save_workspace();
+                    self.request(Act::Project(Some(f)), ctx);
+                }
                 Err(e) => notify(Level::Error, e),
             }
         }
         if let Some((mut name, parent, git)) = self.projects_ui.new.clone() {
             let (mut make, mut close) = (false, false);
-            let window = egui::Modal::new(egui::Id::new("kiln_new_project")).show(ctx, |ui| { theme::window_heat(ui);
-                ui.set_width(440.0); ui.heading("New project");
+            let window = egui::Modal::new(egui::Id::new("kiln_new_project")).show(ctx, |ui| {
+                theme::window_heat(ui);
+                ui.set_width(440.0);
+                ui.heading("New project");
                 ui.label(egui::RichText::new("One folder for a game and all its files.").color(theme::BONE2));
                 ui.add_space(6.0);
-                let field = ui.add(egui::TextEdit::singleline(&mut name).id(egui::Id::new("new_project_name")).hint_text("Name").desired_width(f32::INFINITY)); theme::autofocus(&field);
-                ui.horizontal(|ui| { if ui.button("In…").clicked() { let start = parent.clone(); crate::tabs::fd::pick_folder("workspace_parent", move || crate::tabs::fd::Dialog::new().outside_projects().set_directory(start)); } ui.add(egui::Label::new(egui::RichText::new(parent.join(workspace::safe_name(&name)).display().to_string()).small().color(theme::BONE3)).truncate()); });
+                let field = ui.add(
+                    egui::TextEdit::singleline(&mut name)
+                        .id(egui::Id::new("new_project_name"))
+                        .hint_text("Name")
+                        .desired_width(f32::INFINITY),
+                );
+                theme::autofocus(&field);
+                ui.horizontal(|ui| {
+                    if ui.button("In…").clicked() {
+                        let start = parent.clone();
+                        crate::tabs::fd::pick_folder("workspace_parent", move || {
+                            crate::tabs::fd::Dialog::new().outside_projects().set_directory(start)
+                        });
+                    }
+                    ui.add(
+                        egui::Label::new(
+                            egui::RichText::new(parent.join(workspace::safe_name(&name)).display().to_string()).small().color(theme::BONE3),
+                        )
+                        .truncate(),
+                    );
+                });
                 ui.add_space(8.0);
-                ui.horizontal(|ui| { if ui.add_enabled(!name.trim().is_empty(), crate::theme::main_button("Create and open")).on_disabled_hover_text("Fill in the box first").clicked() || (!name.trim().is_empty() && theme::enter_ctx(ui.ctx())) { make = true; } if ui.button("Cancel").clicked() { close = true; } });
+                ui.horizontal(|ui| {
+                    if ui
+                        .add_enabled(!name.trim().is_empty(), crate::theme::main_button("Create and open"))
+                        .on_disabled_hover_text("Fill in the box first")
+                        .clicked()
+                        || (!name.trim().is_empty() && theme::enter_ctx(ui.ctx()))
+                    {
+                        make = true;
+                    }
+                    if ui.button("Cancel").clicked() {
+                        close = true;
+                    }
+                });
             });
-            if let Some(new) = &mut self.projects_ui.new { new.0 = name.clone(); }
-            if make { match self.ws.create(&name, &parent, git) { Ok(f) => { self.projects_ui.new = None; self.save_workspace(); self.request(Act::Project(Some(f)), ctx); } Err(e) => notify(Level::Error, e) } }
-            else if close || window.should_close() { self.projects_ui.new = None; }
+            if let Some(new) = &mut self.projects_ui.new {
+                new.0 = name.clone();
+            }
+            if make {
+                match self.ws.create(&name, &parent, git) {
+                    Ok(f) => {
+                        self.projects_ui.new = None;
+                        self.save_workspace();
+                        self.request(Act::Project(Some(f)), ctx);
+                    }
+                    Err(e) => notify(Level::Error, e),
+                }
+            } else if close || window.should_close() {
+                self.projects_ui.new = None;
+            }
         }
         if let Some(folder) = self.projects_ui.settings.clone() {
-            let Some(p) = self.ws.projects.iter().find(|p| p.folder == folder).cloned() else { self.projects_ui.settings = None; return };
-            let mut about = p.about.clone(); let mut pinned = p.pinned; let (mut close, mut forget) = (false, false);
+            let Some(p) = self.ws.projects.iter().find(|p| p.folder == folder).cloned() else {
+                self.projects_ui.settings = None;
+                return;
+            };
+            let mut about = p.about.clone();
+            let mut pinned = p.pinned;
+            let (mut close, mut forget) = (false, false);
             let window = egui::Modal::new(egui::Id::new("kiln_project_settings")).show(ctx, |ui| { theme::window_heat(ui);
                 ui.set_width(460.0); ui.heading("Project settings");
                 egui::Grid::new("project_settings").num_columns(2).spacing(egui::vec2(10.0, 8.0)).show(ui, |ui| {
@@ -317,13 +763,32 @@ impl Shell {
                     if ui.button("Take off the list").on_hover_text("The folder and its files are not touched. Add it again any time").clicked() { forget = true; } });
             });
             if about != p.about || pinned != p.pinned {
-                if about != p.about && let Err(e) = self.ws.write_about(&folder, &about) { notify(Level::Warn, e); }
-                if about.commit_exports != p.about.commit_exports && let Err(e) = crate::auto_export::ignore(&folder, about.commit_exports) { notify(Level::Warn, e); }
-                if let Some(x) = self.ws.find_mut(&folder) { x.about = about; x.pinned = pinned; }
+                if about != p.about
+                    && let Err(e) = self.ws.write_about(&folder, &about)
+                {
+                    notify(Level::Warn, e);
+                }
+                if about.commit_exports != p.about.commit_exports
+                    && let Err(e) = crate::auto_export::ignore(&folder, about.commit_exports)
+                {
+                    notify(Level::Warn, e);
+                }
+                if let Some(x) = self.ws.find_mut(&folder) {
+                    x.about = about;
+                    x.pinned = pinned;
+                }
                 self.save_workspace();
             }
-            if forget { self.projects_ui.settings = None; if self.ws.current.as_ref() == Some(&folder) { self.request(Act::Project(None), ctx); } self.ws.forget(&folder); self.save_workspace(); }
-            else if close || window.should_close() { self.projects_ui.settings = None; }
+            if forget {
+                self.projects_ui.settings = None;
+                if self.ws.current.as_ref() == Some(&folder) {
+                    self.request(Act::Project(None), ctx);
+                }
+                self.ws.forget(&folder);
+                self.save_workspace();
+            } else if close || window.should_close() {
+                self.projects_ui.settings = None;
+            }
         }
     }
 }

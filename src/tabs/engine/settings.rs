@@ -117,7 +117,11 @@ fn file() -> Option<PathBuf> {
 }
 
 pub fn load() -> Settings {
-    file().and_then(|path| std::fs::read_to_string(path).ok()).and_then(|text| serde_json::from_str::<Value>(&text).ok()).map(|value| Settings::from_json(&value)).unwrap_or_default()
+    file()
+        .and_then(|path| std::fs::read_to_string(path).ok())
+        .and_then(|text| serde_json::from_str::<Value>(&text).ok())
+        .map(|value| Settings::from_json(&value))
+        .unwrap_or_default()
 }
 
 pub fn save(settings: &Settings) {
@@ -130,14 +134,33 @@ pub fn save(settings: &Settings) {
 }
 
 pub const FEATURES: [(&str, &str, &str, &str, &str); 3] = [
-    ("rendering", "textures/streaming/enabled", "Stream textures", "Loads only the sharpness each picture needs, saving video memory in big worlds", "false"),
-    ("rendering", "lights_and_shadows/contact_shadow/enabled", "Contact shadows", "Small crisp shadows where things touch, on directional lights", "false"),
-    ("rendering", "lights_and_shadows/multi_bounce_occlusion/enabled", "Softer ambient shadows", "Multi-bounce ambient occlusion: less dark corners", "false"),
+    (
+        "rendering",
+        "textures/streaming/enabled",
+        "Stream textures",
+        "Loads only the sharpness each picture needs, saving video memory in big worlds",
+        "false",
+    ),
+    (
+        "rendering",
+        "lights_and_shadows/contact_shadow/enabled",
+        "Contact shadows",
+        "Small crisp shadows where things touch, on directional lights",
+        "false",
+    ),
+    (
+        "rendering",
+        "lights_and_shadows/multi_bounce_occlusion/enabled",
+        "Softer ambient shadows",
+        "Multi-bounce ambient occlusion: less dark corners",
+        "false",
+    ),
 ];
 
 impl Engine {
     fn feature_value(&self, section: &str, key: &str, default: &str) -> bool {
-        let text: String = self.project().and_then(|project| std::fs::read_to_string(project.join("project.godot")).ok()).unwrap_or_default();
+        let text: String =
+            self.project().and_then(|project| std::fs::read_to_string(project.join("project.godot")).ok()).unwrap_or_default();
         ini_get(&text, section, key).unwrap_or_else(|| default.to_string()) == "true"
     }
 
@@ -170,7 +193,16 @@ impl Engine {
         let mut rebind: Option<String> = self.xf.x.rebinding.clone();
         let was_rebinding: bool = rebind.is_some();
         let held: egui::Modifiers = ctx.input(|input| input.modifiers);
-        let captured: Option<egui::Key> = if rebind.is_some() { ctx.input(|input| input.events.iter().find_map(|event| if let egui::Event::Key { key, pressed: true, .. } = event { Some(*key) } else { None })) } else { None };
+        let captured: Option<egui::Key> = if rebind.is_some() {
+            ctx.input(|input| {
+                input
+                    .events
+                    .iter()
+                    .find_map(|event| if let egui::Event::Key { key, pressed: true, .. } = event { Some(*key) } else { None })
+            })
+        } else {
+            None
+        };
         if let (Some(action), Some(key)) = (rebind.clone(), captured) {
             if key == egui::Key::Escape {
                 rebind = None;
@@ -180,49 +212,115 @@ impl Engine {
                 rebind = None;
             }
         }
-        egui::Window::new("Stage settings").open(&mut open).default_width(480.0).collapsible(false).show(ctx, |ui| { theme::dialog_look(ui);
-            theme::segmented(ui, &mut self.xf.x.settings_tab, &[(0u8, "Navigation", "How the camera moves in the Stage"), (1, "Keys", "Rebind the tool keys"), (2, "Engine features", "Switch engine features on or off"), (3, "Import defaults", "What new pictures and models start with")]);
+        egui::Window::new("Stage settings").open(&mut open).default_width(480.0).collapsible(false).show(ctx, |ui| {
+            theme::dialog_look(ui);
+            theme::segmented(
+                ui,
+                &mut self.xf.x.settings_tab,
+                &[
+                    (0u8, "Navigation", "How the camera moves in the Stage"),
+                    (1, "Keys", "Rebind the tool keys"),
+                    (2, "Engine features", "Switch engine features on or off"),
+                    (3, "Import defaults", "What new pictures and models start with"),
+                ],
+            );
             ui.add_space(6.0);
             match self.xf.x.settings_tab {
                 0 => {
                     use crate::forge_ui::{self as f, Brick};
                     let styles: [NavStyle; 3] = [NavStyle::Unity, NavStyle::Godot, NavStyle::Blender];
-                    let items: Vec<Brick> = styles.iter().map(|st| Brick { title: match st { NavStyle::Unity => "Unity", NavStyle::Godot => "Godot", NavStyle::Blender => "Blender" }, tagline: match st { NavStyle::Unity => "right mouse flies", NavStyle::Godot => "middle mouse orbits", NavStyle::Blender => "middle orbit, ctrl zoom" }, icon: match st { NavStyle::Unity => "camview", NavStyle::Godot => "camera", NavStyle::Blender => "rotate" }, glaze: match st { NavStyle::Unity => theme::TEAL, NavStyle::Godot => theme::MOSS, NavStyle::Blender => theme::GOLD }, tip_title: st.name(), tip_body: st.blurb() }).collect();
+                    let items: Vec<Brick> = styles
+                        .iter()
+                        .map(|st| Brick {
+                            title: match st {
+                                NavStyle::Unity => "Unity",
+                                NavStyle::Godot => "Godot",
+                                NavStyle::Blender => "Blender",
+                            },
+                            tagline: match st {
+                                NavStyle::Unity => "right mouse flies",
+                                NavStyle::Godot => "middle mouse orbits",
+                                NavStyle::Blender => "middle orbit, ctrl zoom",
+                            },
+                            icon: match st {
+                                NavStyle::Unity => "camview",
+                                NavStyle::Godot => "camera",
+                                NavStyle::Blender => "rotate",
+                            },
+                            glaze: match st {
+                                NavStyle::Unity => theme::TEAL,
+                                NavStyle::Godot => theme::MOSS,
+                                NavStyle::Blender => theme::GOLD,
+                            },
+                            tip_title: st.name(),
+                            tip_body: st.blurb(),
+                        })
+                        .collect();
                     let current: Option<usize> = styles.iter().position(|st| *st == self.xf.x.settings.style);
-                    if let Some(i) = f::bricks(ui, 130.0, &items, current) { self.xf.x.settings.style = styles[i]; }
+                    if let Some(i) = f::bricks(ui, 130.0, &items, current) {
+                        self.xf.x.settings.style = styles[i];
+                    }
                     ui.add_space(4.0);
                     f::callout(ui, f::Tone::Teal, self.xf.x.settings.style.blurb());
-                    f::field(ui, "Fly speed", "How fast the camera moves while you hold the right mouse button.", |ui| { ui.add(theme::slider(&mut self.xf.x.settings.fly_speed, 0.1..=10.0)); });
+                    f::field(ui, "Fly speed", "How fast the camera moves while you hold the right mouse button.", |ui| {
+                        ui.add(theme::slider(&mut self.xf.x.settings.fly_speed, 0.1..=10.0));
+                    });
                     ui.add_space(4.0);
-                    f::toggle(ui, &mut self.xf.x.settings.inertia, "Smooth flying (inertia)", "The camera eases in and out instead of starting and stopping at once.");
-                    f::toggle(ui, &mut self.xf.x.settings.grid, "Show the grid in new scenes", "New scenes start with the floor grid visible.");
-                    f::toggle(ui, &mut self.xf.x.settings.max_on_play, "Maximise the game view when playing starts", "Press Play and the game view fills the editor. Press Stop to get the layout back.");
+                    f::toggle(
+                        ui,
+                        &mut self.xf.x.settings.inertia,
+                        "Smooth flying (inertia)",
+                        "The camera eases in and out instead of starting and stopping at once.",
+                    );
+                    f::toggle(
+                        ui,
+                        &mut self.xf.x.settings.grid,
+                        "Show the grid in new scenes",
+                        "New scenes start with the floor grid visible.",
+                    );
+                    f::toggle(
+                        ui,
+                        &mut self.xf.x.settings.max_on_play,
+                        "Maximise the game view when playing starts",
+                        "Press Play and the game view fills the editor. Press Stop to get the layout back.",
+                    );
                 }
                 1 => {
                     egui::ScrollArea::vertical().id_salt("stage_keys").max_height(440.0).show(ui, |ui| {
-                    theme::section(ui, "Commands");
-                    self.command_keys_page(ui, &mut rebind);
-                    ui.add_space(8.0);
-                    theme::section(ui, "View and tools");
-                    theme::grid("keys_grid").num_columns(3).show(ui, |ui| {
-                        for (action, label, _) in ACTIONS {
-                            ui.label(label);
-                            let name: String = self.xf.x.settings.key_name(action);
-                            let waiting: bool = rebind.as_deref() == Some(action);
-                            if ui.add(egui::Button::new(if waiting { "press a key...".to_string() } else { name }).min_size(egui::vec2(120.0, theme::ROW_H - 4.0))).on_hover_text("Click, then press a key to assign it. Esc cancels.").clicked() {
-                                rebind = Some(action.to_string());
+                        theme::section(ui, "Commands");
+                        self.command_keys_page(ui, &mut rebind);
+                        ui.add_space(8.0);
+                        theme::section(ui, "View and tools");
+                        theme::grid("keys_grid").num_columns(3).show(ui, |ui| {
+                            for (action, label, _) in ACTIONS {
+                                ui.label(label);
+                                let name: String = self.xf.x.settings.key_name(action);
+                                let waiting: bool = rebind.as_deref() == Some(action);
+                                if ui
+                                    .add(
+                                        egui::Button::new(if waiting { "press a key...".to_string() } else { name })
+                                            .min_size(egui::vec2(120.0, theme::ROW_H - 4.0)),
+                                    )
+                                    .on_hover_text("Click, then press a key to assign it. Esc cancels.")
+                                    .clicked()
+                                {
+                                    rebind = Some(action.to_string());
+                                }
+                                if self.xf.x.settings.keys.contains_key(action) && theme::sbtn(ui, "reset").clicked() {
+                                    self.xf.x.settings.keys.remove(action);
+                                }
+                                ui.end_row();
                             }
-                            if self.xf.x.settings.keys.contains_key(action) && theme::sbtn(ui, "reset").clicked() {
-                                self.xf.x.settings.keys.remove(action);
-                            }
-                            ui.end_row();
-                        }
-                    });
+                        });
                     });
                 }
                 3 => self.import_defaults_page(ui),
                 _ => {
-                    crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "These are saved in the project and apply the next time the engine starts.");
+                    crate::forge_ui::callout(
+                        ui,
+                        crate::forge_ui::Tone::Teal,
+                        "These are saved in the project and apply the next time the engine starts.",
+                    );
                     for (section, key, label, tip, default) in FEATURES {
                         let mut on: bool = self.feature_value(section, key, default);
                         if crate::forge_ui::toggle(ui, &mut on, label, tip) {
@@ -236,7 +334,9 @@ impl Engine {
                 }
             }
         });
-        if theme::esc_pressed(ctx) && !was_rebinding { open = false; }
+        if theme::esc_pressed(ctx) && !was_rebinding {
+            open = false;
+        }
         self.xf.x.rebinding = rebind;
         for (pair, on) in feature_change {
             if let Some((section, key)) = pair.split_once('|') {

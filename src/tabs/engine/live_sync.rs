@@ -27,7 +27,10 @@ pub(super) fn messages(method: &str, args: &Value, next_id: &mut i64) -> Vec<(&'
                 }
             }
         }
-        "add" => out.push(("scene:live_create_node", vec![Var::Str(text(0)), Var::Str(text(1)), Var::Str(if text(2).is_empty() { text(1) } else { text(2) })])),
+        "add" => out.push((
+            "scene:live_create_node",
+            vec![Var::Str(text(0)), Var::Str(text(1)), Var::Str(if text(2).is_empty() { text(1) } else { text(2) })],
+        )),
         "instance" => {
             let file: String = text(1);
             let stem: String = leaf(&file).rsplit_once('.').map(|p| p.0.to_string()).unwrap_or_else(|| leaf(&file).to_string());
@@ -36,7 +39,15 @@ pub(super) fn messages(method: &str, args: &Value, next_id: &mut i64) -> Vec<(&'
         "delete" => out.push(("scene:live_remove_node", vec![Var::Str(text(0))])),
         "reparent" => {
             let from: String = text(0);
-            out.push(("scene:live_reparent_node", vec![Var::Str(from.clone()), Var::Str(text(1)), Var::Str(leaf(&from).to_string()), Var::Int(args[2].as_i64().unwrap_or(-1))]));
+            out.push((
+                "scene:live_reparent_node",
+                vec![
+                    Var::Str(from.clone()),
+                    Var::Str(text(1)),
+                    Var::Str(leaf(&from).to_string()),
+                    Var::Int(args[2].as_i64().unwrap_or(-1)),
+                ],
+            ));
         }
         "rename" => {
             let from: String = text(0);
@@ -50,7 +61,11 @@ pub(super) fn messages(method: &str, args: &Value, next_id: &mut i64) -> Vec<(&'
 
 impl Engine {
     pub(super) fn live_push(&mut self, method: &str, args: &Value) {
-        if !self.playing || self.game_host.is_none() || !run_debug::opts().sync_scene || !matches!(method, "set" | "add" | "instance" | "delete" | "reparent" | "rename") {
+        if !self.playing
+            || self.game_host.is_none()
+            || !run_debug::opts().sync_scene
+            || !matches!(method, "set" | "add" | "instance" | "delete" | "reparent" | "rename")
+        {
             return;
         }
         let Some(root) = self.scene.as_ref().map(|s| s.path.clone()) else { return };

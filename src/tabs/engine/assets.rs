@@ -17,16 +17,51 @@ pub struct Param {
 }
 
 const IMAGE: &[Param] = &[
-    Param { key: "compress/mode", label: "Compression", tip: "How the picture is stored in the game", kind: Kind::Choice(&["Lossless", "Lossy", "Compressed for the GPU", "Uncompressed for the GPU", "Basis Universal"]) },
-    Param { key: "compress/lossy_quality", label: "Lossy quality", tip: "0 is smallest, 1 is best (lossy only)", kind: Kind::Number(0.0, 1.0) },
-    Param { key: "compress/normal_map", label: "Normal map", tip: "Treat the picture as a normal map", kind: Kind::Choice(&["Detect", "Enable", "Disabled"]) },
+    Param {
+        key: "compress/mode",
+        label: "Compression",
+        tip: "How the picture is stored in the game",
+        kind: Kind::Choice(&["Lossless", "Lossy", "Compressed for the GPU", "Uncompressed for the GPU", "Basis Universal"]),
+    },
+    Param {
+        key: "compress/lossy_quality",
+        label: "Lossy quality",
+        tip: "0 is smallest, 1 is best (lossy only)",
+        kind: Kind::Number(0.0, 1.0),
+    },
+    Param {
+        key: "compress/normal_map",
+        label: "Normal map",
+        tip: "Treat the picture as a normal map",
+        kind: Kind::Choice(&["Detect", "Enable", "Disabled"]),
+    },
     Param { key: "mipmaps/generate", label: "Mipmaps", tip: "Smaller copies so far-away pictures do not shimmer", kind: Kind::Bool },
-    Param { key: "mipmaps/limit", label: "Mipmap limit", tip: "Stop making smaller copies after this many (-1 for all)", kind: Kind::Number(-1.0, 32.0) },
+    Param {
+        key: "mipmaps/limit",
+        label: "Mipmap limit",
+        tip: "Stop making smaller copies after this many (-1 for all)",
+        kind: Kind::Number(-1.0, 32.0),
+    },
     Param { key: "process/fix_alpha_border", label: "Fix edges", tip: "Removes the light halo around cut-out pictures", kind: Kind::Bool },
-    Param { key: "process/premult_alpha", label: "Premultiply alpha", tip: "Blends transparent pictures more accurately", kind: Kind::Bool },
+    Param {
+        key: "process/premult_alpha",
+        label: "Premultiply alpha",
+        tip: "Blends transparent pictures more accurately",
+        kind: Kind::Bool,
+    },
     Param { key: "process/normal_map_invert_y", label: "Flip normal Y", tip: "For normal maps made for other tools", kind: Kind::Bool },
-    Param { key: "process/size_limit", label: "Size limit", tip: "Shrinks anything bigger than this many pixels (0 keeps it)", kind: Kind::Number(0.0, 16384.0) },
-    Param { key: "detect_3d/compress_to", label: "When used in 3D", tip: "What to do when a 3D material uses this picture", kind: Kind::Choice(&["Disabled", "Compressed for the GPU", "Basis Universal"]) },
+    Param {
+        key: "process/size_limit",
+        label: "Size limit",
+        tip: "Shrinks anything bigger than this many pixels (0 keeps it)",
+        kind: Kind::Number(0.0, 16384.0),
+    },
+    Param {
+        key: "detect_3d/compress_to",
+        label: "When used in 3D",
+        tip: "What to do when a 3D material uses this picture",
+        kind: Kind::Choice(&["Disabled", "Compressed for the GPU", "Basis Universal"]),
+    },
 ];
 
 const MODEL: &[Param] = &[
@@ -36,27 +71,77 @@ const MODEL: &[Param] = &[
     Param { key: "nodes/apply_root_scale", label: "Apply scale", tip: "Bake the scale into the meshes", kind: Kind::Bool },
     Param { key: "meshes/ensure_tangents", label: "Tangents", tip: "Needed for normal maps", kind: Kind::Bool },
     Param { key: "meshes/generate_lods", label: "Levels of detail", tip: "Simpler copies for when it is far away", kind: Kind::Bool },
-    Param { key: "meshes/create_shadow_meshes", label: "Shadow meshes", tip: "Simpler copies used only for casting shadows", kind: Kind::Bool },
-    Param { key: "meshes/light_baking", label: "Light baking", tip: "How baked lighting treats it", kind: Kind::Choice(&["Disabled", "Static", "Static with lightmaps", "Dynamic"]) },
-    Param { key: "meshes/lightmap_texel_size", label: "Lightmap texel", tip: "Lightmap detail, smaller is sharper", kind: Kind::Number(0.001, 100.0) },
-    Param { key: "gltf/embedded_image_handling", label: "Embedded pictures", tip: "What to do with pictures and materials inside the file", kind: Kind::Choice(&["Discard", "Extract to files", "Embed"]) },
+    Param {
+        key: "meshes/create_shadow_meshes",
+        label: "Shadow meshes",
+        tip: "Simpler copies used only for casting shadows",
+        kind: Kind::Bool,
+    },
+    Param {
+        key: "meshes/light_baking",
+        label: "Light baking",
+        tip: "How baked lighting treats it",
+        kind: Kind::Choice(&["Disabled", "Static", "Static with lightmaps", "Dynamic"]),
+    },
+    Param {
+        key: "meshes/lightmap_texel_size",
+        label: "Lightmap texel",
+        tip: "Lightmap detail, smaller is sharper",
+        kind: Kind::Number(0.001, 100.0),
+    },
+    Param {
+        key: "gltf/embedded_image_handling",
+        label: "Embedded pictures",
+        tip: "What to do with pictures and materials inside the file",
+        kind: Kind::Choice(&["Discard", "Extract to files", "Embed"]),
+    },
     Param { key: "animation/import", label: "Animations", tip: "Bring the animations in", kind: Kind::Bool },
     Param { key: "animation/fps", label: "Animation rate", tip: "Frames per second to sample at", kind: Kind::Number(1.0, 240.0) },
     Param { key: "animation/trimming", label: "Trim animations", tip: "Cut empty time from the start and end", kind: Kind::Bool },
 ];
 
 const MODEL_ADV: &[Param] = &[
-    Param { key: "nodes/import_as_skeleton_bones", label: "Skeleton bones", tip: "Treat every node as a bone, for rigs exported without skins", kind: Kind::Bool },
+    Param {
+        key: "nodes/import_as_skeleton_bones",
+        label: "Skeleton bones",
+        tip: "Treat every node as a bone, for rigs exported without skins",
+        kind: Kind::Bool,
+    },
     Param { key: "skins/use_named_skins", label: "Named skins", tip: "Keep the skin names from the file", kind: Kind::Bool },
-    Param { key: "meshes/force_disable_compression", label: "No mesh compression", tip: "Store meshes at full precision", kind: Kind::Bool },
-    Param { key: "animation/remove_immutable_tracks", label: "Drop still tracks", tip: "Leave out animation tracks that never change", kind: Kind::Bool },
-    Param { key: "animation/import_rest_as_RESET", label: "Rest pose as RESET", tip: "Add a RESET animation holding the rest pose", kind: Kind::Bool },
-    Param { key: "gltf/naming_version", label: "Naming rules", tip: "Which engine version's rules name the nodes", kind: Kind::Choice(&["Godot 4.0 or 4.1", "Godot 4.2 or later"]) },
+    Param {
+        key: "meshes/force_disable_compression",
+        label: "No mesh compression",
+        tip: "Store meshes at full precision",
+        kind: Kind::Bool,
+    },
+    Param {
+        key: "animation/remove_immutable_tracks",
+        label: "Drop still tracks",
+        tip: "Leave out animation tracks that never change",
+        kind: Kind::Bool,
+    },
+    Param {
+        key: "animation/import_rest_as_RESET",
+        label: "Rest pose as RESET",
+        tip: "Add a RESET animation holding the rest pose",
+        kind: Kind::Bool,
+    },
+    Param {
+        key: "gltf/naming_version",
+        label: "Naming rules",
+        tip: "Which engine version's rules name the nodes",
+        kind: Kind::Choice(&["Godot 4.0 or 4.1", "Godot 4.2 or later"]),
+    },
     Param { key: "import_script/path", label: "Import script", tip: "A script that edits the model while it imports", kind: Kind::Text },
 ];
 
 const WAV: &[Param] = &[
-    Param { key: "edit/loop_mode", label: "Loop", tip: "What happens when the sound ends", kind: Kind::Choice(&["Detect from the file", "Off", "Forward", "Ping-pong", "Backward"]) },
+    Param {
+        key: "edit/loop_mode",
+        label: "Loop",
+        tip: "What happens when the sound ends",
+        kind: Kind::Choice(&["Detect from the file", "Off", "Forward", "Ping-pong", "Backward"]),
+    },
     Param { key: "edit/loop_begin", label: "Loop begin", tip: "Sample to restart from", kind: Kind::Number(0.0, 1.0e9) },
     Param { key: "edit/loop_end", label: "Loop end", tip: "Sample to loop back at (-1 for the end)", kind: Kind::Number(-1.0, 1.0e9) },
     Param { key: "edit/trim", label: "Trim silence", tip: "Cut quiet bits from the ends", kind: Kind::Bool },
@@ -65,7 +150,12 @@ const WAV: &[Param] = &[
     Param { key: "force/8_bit", label: "8 bit", tip: "Smaller and rougher", kind: Kind::Bool },
     Param { key: "force/max_rate", label: "Limit sample rate", tip: "Lower the sample rate to the value below", kind: Kind::Bool },
     Param { key: "force/max_rate_hz", label: "Max rate (Hz)", tip: "Highest sample rate to keep", kind: Kind::Number(11025.0, 192000.0) },
-    Param { key: "compress/mode", label: "Format", tip: "How it is stored", kind: Kind::Choice(&["Uncompressed", "Compressed in memory (ADPCM)", "Quite OK Audio"]) },
+    Param {
+        key: "compress/mode",
+        label: "Format",
+        tip: "How it is stored",
+        kind: Kind::Choice(&["Uncompressed", "Compressed in memory (ADPCM)", "Quite OK Audio"]),
+    },
 ];
 
 const COMPRESSED_AUDIO: &[Param] = &[
@@ -82,10 +172,22 @@ const CSV: &[Param] = &[
 ];
 
 pub const IMAGE_PRESETS: &[(&str, &[(&str, &str)])] = &[
-    ("2D pixel art", &[("compress/mode", "0"), ("mipmaps/generate", "false"), ("process/fix_alpha_border", "false"), ("detect_3d/compress_to", "0")]),
-    ("3D texture", &[("compress/mode", "2"), ("mipmaps/generate", "true"), ("process/fix_alpha_border", "true"), ("compress/normal_map", "0")]),
-    ("UI", &[("compress/mode", "0"), ("mipmaps/generate", "false"), ("process/fix_alpha_border", "true"), ("process/premult_alpha", "false")]),
-    ("Normal map", &[("compress/mode", "2"), ("compress/normal_map", "1"), ("mipmaps/generate", "true"), ("process/fix_alpha_border", "false")]),
+    (
+        "2D pixel art",
+        &[("compress/mode", "0"), ("mipmaps/generate", "false"), ("process/fix_alpha_border", "false"), ("detect_3d/compress_to", "0")],
+    ),
+    (
+        "3D texture",
+        &[("compress/mode", "2"), ("mipmaps/generate", "true"), ("process/fix_alpha_border", "true"), ("compress/normal_map", "0")],
+    ),
+    (
+        "UI",
+        &[("compress/mode", "0"), ("mipmaps/generate", "false"), ("process/fix_alpha_border", "true"), ("process/premult_alpha", "false")],
+    ),
+    (
+        "Normal map",
+        &[("compress/mode", "2"), ("compress/normal_map", "1"), ("mipmaps/generate", "true"), ("process/fix_alpha_border", "false")],
+    ),
 ];
 
 pub const PIXEL_FILTER: (&str, &str, &str) = ("rendering", "textures/canvas_textures/default_texture_filter", "0");
@@ -102,7 +204,13 @@ pub fn params_for(path: &Path) -> &'static [Param] {
 }
 
 pub fn advanced_for(path: &Path) -> &'static [Param] {
-    if is_model(path) && matches!(path.extension().and_then(|e| e.to_str()).map(|e| e.to_ascii_lowercase()).as_deref(), Some("glb" | "gltf")) { MODEL_ADV } else { &[] }
+    if is_model(path)
+        && matches!(path.extension().and_then(|e| e.to_str()).map(|e| e.to_ascii_lowercase()).as_deref(), Some("glb" | "gltf"))
+    {
+        MODEL_ADV
+    } else {
+        &[]
+    }
 }
 
 pub fn importer_defaults(project_text: &str) -> Vec<(String, Vec<(String, String)>)> {
@@ -110,7 +218,9 @@ pub fn importer_defaults(project_text: &str) -> Vec<(String, Vec<(String, String
     for importer in ["texture", "scene", "wav", "oggvorbisstr", "mp3", "csv_translation"] {
         if let Some(raw) = ini_get(project_text, "importer_defaults", importer) {
             let entries: Vec<(String, String)> = parse_dict(&raw);
-            if !entries.is_empty() { out.push((importer.to_string(), entries)); }
+            if !entries.is_empty() {
+                out.push((importer.to_string(), entries));
+            }
         }
     }
     out
@@ -120,10 +230,28 @@ pub fn parse_dict(raw: &str) -> Vec<(String, String)> {
     let body: &str = raw.trim().trim_start_matches('{').trim_end_matches('}');
     let (mut parts, mut depth, mut quoted, mut start): (Vec<&str>, i32, bool, usize) = (Vec::new(), 0, false, 0);
     for (index, character) in body.char_indices() {
-        match character { '"' => quoted = !quoted, '{' | '[' | '(' if !quoted => depth += 1, '}' | ']' | ')' if !quoted => depth -= 1, ',' if !quoted && depth == 0 => { parts.push(&body[start..index]); start = index + 1; } _ => {} }
+        match character {
+            '"' => quoted = !quoted,
+            '{' | '[' | '(' if !quoted => depth += 1,
+            '}' | ']' | ')' if !quoted => depth -= 1,
+            ',' if !quoted && depth == 0 => {
+                parts.push(&body[start..index]);
+                start = index + 1;
+            }
+            _ => {}
+        }
     }
     parts.push(&body[start..]);
-    parts.into_iter().filter_map(|part| { let part: &str = part.trim(); let rest: &str = part.strip_prefix('"')?; let end: usize = rest.find('"')?; let value: &str = rest[end + 1..].trim_start().strip_prefix(':')?; Some((rest[..end].to_string(), value.trim().to_string())) }).collect()
+    parts
+        .into_iter()
+        .filter_map(|part| {
+            let part: &str = part.trim();
+            let rest: &str = part.strip_prefix('"')?;
+            let end: usize = rest.find('"')?;
+            let value: &str = rest[end + 1..].trim_start().strip_prefix(':')?;
+            Some((rest[..end].to_string(), value.trim().to_string()))
+        })
+        .collect()
 }
 
 pub fn format_dict(entries: &[(String, String)]) -> String {
@@ -131,18 +259,26 @@ pub fn format_dict(entries: &[(String, String)]) -> String {
 }
 
 pub fn write_importer_defaults(project_text: &str, importer: &str, entries: &[(String, String)]) -> String {
-    if entries.is_empty() { return super::pcfg::remove(project_text, &format!("importer_defaults/{importer}")); }
+    if entries.is_empty() {
+        return super::pcfg::remove(project_text, &format!("importer_defaults/{importer}"));
+    }
     ini_set(project_text, "importer_defaults", importer, &format_dict(entries))
 }
 
 pub fn apply_preset_defaults(project_text: &str, preset: &str) -> Option<String> {
     let keys: &[(&str, &str)] = IMAGE_PRESETS.iter().find(|entry| entry.0 == preset)?.1;
-    let mut entries: Vec<(String, String)> = importer_defaults(project_text).into_iter().find(|entry| entry.0 == "texture").map(|entry| entry.1).unwrap_or_default();
+    let mut entries: Vec<(String, String)> =
+        importer_defaults(project_text).into_iter().find(|entry| entry.0 == "texture").map(|entry| entry.1).unwrap_or_default();
     for (key, value) in keys {
-        match entries.iter_mut().find(|entry| entry.0 == *key) { Some(entry) => entry.1 = value.to_string(), None => entries.push((key.to_string(), value.to_string())) }
+        match entries.iter_mut().find(|entry| entry.0 == *key) {
+            Some(entry) => entry.1 = value.to_string(),
+            None => entries.push((key.to_string(), value.to_string())),
+        }
     }
     let mut text: String = write_importer_defaults(project_text, "texture", &entries);
-    if preset == "2D pixel art" { text = ini_set(&text, PIXEL_FILTER.0, PIXEL_FILTER.1, PIXEL_FILTER.2); }
+    if preset == "2D pixel art" {
+        text = ini_set(&text, PIXEL_FILTER.0, PIXEL_FILTER.1, PIXEL_FILTER.2);
+    }
     Some(text)
 }
 
@@ -163,7 +299,15 @@ pub fn animation_names(path: &Path) -> Vec<String> {
         &bytes
     };
     let Ok(doc) = serde_json::from_slice::<Value>(json_bytes) else { return Vec::new() };
-    doc["animations"].as_array().map(|list| list.iter().enumerate().map(|(index, animation)| animation["name"].as_str().map(String::from).unwrap_or_else(|| format!("animation_{index}"))).collect()).unwrap_or_default()
+    doc["animations"]
+        .as_array()
+        .map(|list| {
+            list.iter()
+                .enumerate()
+                .map(|(index, animation)| animation["name"].as_str().map(String::from).unwrap_or_else(|| format!("animation_{index}")))
+                .collect()
+        })
+        .unwrap_or_default()
 }
 
 pub fn loop_subresources(names: &[String]) -> String {
@@ -177,7 +321,10 @@ pub fn importer_name(sidecar_text: &str) -> Option<String> {
 
 pub fn set_import_default(project_text: &str, sidecar_text: &str, params: &[Param]) -> Option<String> {
     let importer: String = importer_name(sidecar_text)?;
-    let entries: Vec<String> = params.iter().filter_map(|param| read_value(sidecar_text, param.key).map(|value| format!("\"{}\": {}", param.key, value))).collect();
+    let entries: Vec<String> = params
+        .iter()
+        .filter_map(|param| read_value(sidecar_text, param.key).map(|value| format!("\"{}\": {}", param.key, value)))
+        .collect();
     if entries.is_empty() {
         return None;
     }
@@ -197,7 +344,9 @@ pub fn write_value(import_text: &str, key: &str, value: &str) -> String {
 }
 
 pub fn variant_scene_text(base_res: &str, root_name: &str) -> String {
-    format!("[gd_scene load_steps=2 format=3]\n\n[ext_resource type=\"PackedScene\" path=\"{base_res}\" id=\"1\"]\n\n[node name=\"{root_name}\" instance=ExtResource(\"1\")]\n")
+    format!(
+        "[gd_scene load_steps=2 format=3]\n\n[ext_resource type=\"PackedScene\" path=\"{base_res}\" id=\"1\"]\n\n[node name=\"{root_name}\" instance=ExtResource(\"1\")]\n"
+    )
 }
 
 pub fn create_variant(project: &Path, base: &Path) -> Result<PathBuf, String> {
@@ -243,7 +392,8 @@ pub fn copy_into_project(files: &[PathBuf], destination: &Path) -> Vec<PathBuf> 
 fn param_row(ui: &mut egui::Ui, param: &Param, text: &str, updated: &mut String) {
     let current: String = read_value(text, param.key).unwrap_or_default();
     theme::row(ui, |ui| {
-        ui.add_sized([110.0, theme::ROW_H], egui::Label::new(RichText::new(param.label).color(theme::BONE2).size(12.0)).truncate()).on_hover_text(param.tip);
+        ui.add_sized([110.0, theme::ROW_H], egui::Label::new(RichText::new(param.label).color(theme::BONE2).size(12.0)).truncate())
+            .on_hover_text(param.tip);
         match &param.kind {
             Kind::Bool => {
                 let mut on: bool = current == "true";
@@ -253,13 +403,16 @@ fn param_row(ui: &mut egui::Ui, param: &Param, text: &str, updated: &mut String)
             }
             Kind::Choice(options) => {
                 let index: usize = current.parse().unwrap_or(0).min(options.len() - 1);
-                egui::ComboBox::from_id_salt(("import", param.key)).selected_text(options[index]).width(ui.available_width() - 6.0).show_ui(ui, |ui| {
-                    for (choice, label) in options.iter().enumerate() {
-                        if ui.selectable_label(choice == index, *label).clicked() {
-                            *updated = write_value(updated, param.key, &choice.to_string());
+                egui::ComboBox::from_id_salt(("import", param.key))
+                    .selected_text(options[index])
+                    .width(ui.available_width() - 6.0)
+                    .show_ui(ui, |ui| {
+                        for (choice, label) in options.iter().enumerate() {
+                            if ui.selectable_label(choice == index, *label).clicked() {
+                                *updated = write_value(updated, param.key, &choice.to_string());
+                            }
                         }
-                    }
-                });
+                    });
             }
             Kind::Text => {
                 let mut value: String = current.trim_matches('"').to_string();
@@ -327,7 +480,9 @@ impl Engine {
                         }
                     }
                 });
-            }).response.on_hover_text("Fills the settings below. Pixel art also sets the project's default texture filter to Nearest");
+            })
+            .response
+            .on_hover_text("Fills the settings below. Pixel art also sets the project's default texture filter to Nearest");
         }
         if is_model(&path) && theme::quiet_button(ui, "Loop all animations", "Mark every animation in the file as looping").clicked() {
             let names: Vec<String> = animation_names(&path);
@@ -338,7 +493,11 @@ impl Engine {
             }
         }
         if matches!(path.extension().and_then(|e| e.to_str()), Some("csv" | "po")) {
-            crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Translations: add the imported file under Project settings, Localization, to use it.");
+            crate::forge_ui::callout(
+                ui,
+                crate::forge_ui::Tone::Teal,
+                "Translations: add the imported file under Project settings, Localization, to use it.",
+            );
         }
         ui.horizontal(|ui| {
             if theme::quiet_button(ui, "Reimport", "Import it again now").clicked() {
@@ -366,19 +525,35 @@ impl Engine {
     }
 
     pub(super) fn import_defaults_page(&mut self, ui: &mut egui::Ui) {
-        let Some(project) = self.project() else { ui.label(RichText::new("Open a project first.").color(theme::BONE3)); return };
+        let Some(project) = self.project() else {
+            ui.label(RichText::new("Open a project first.").color(theme::BONE3));
+            return;
+        };
         let path: PathBuf = project.join("project.godot");
         let text: String = std::fs::read_to_string(&path).unwrap_or_default();
-        crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "New files of each kind start with these settings. Saved in project.godot.");
+        crate::forge_ui::callout(
+            ui,
+            crate::forge_ui::Tone::Teal,
+            "New files of each kind start with these settings. Saved in project.godot.",
+        );
         theme::section(ui, "Picture presets");
         let mut updated: Option<String> = None;
         theme::row(ui, |ui| {
             for (name, _) in IMAGE_PRESETS {
-                if theme::sbtn(ui, *name).on_hover_text("Make this the default for new pictures").clicked() { updated = apply_preset_defaults(&text, name); }
+                if theme::sbtn(ui, *name).on_hover_text("Make this the default for new pictures").clicked() {
+                    updated = apply_preset_defaults(&text, name);
+                }
             }
         });
         let defaults = importer_defaults(&text);
-        if defaults.is_empty() { crate::forge_ui::empty(ui, "setup", "No defaults yet", "Pick a preset above, or use Set as default for this type in the file import settings."); }
+        if defaults.is_empty() {
+            crate::forge_ui::empty(
+                ui,
+                "setup",
+                "No defaults yet",
+                "Pick a preset above, or use Set as default for this type in the file import settings.",
+            );
+        }
         for (importer, entries) in &defaults {
             theme::section(ui, &format!("{} importer", importer));
             let mut edited: Vec<(String, String)> = entries.clone();
@@ -388,17 +563,34 @@ impl Engine {
                 for (index, (key, value)) in edited.iter_mut().enumerate() {
                     theme::cell_label(ui, key.as_str());
                     let response = ui.add(egui::TextEdit::singleline(value).desired_width(160.0));
-                    if response.lost_focus() { changed = true; }
-                    if theme::sbtn(ui, "Remove").clicked() { remove = Some(index); }
+                    if response.lost_focus() {
+                        changed = true;
+                    }
+                    if theme::sbtn(ui, "Remove").clicked() {
+                        remove = Some(index);
+                    }
                     ui.end_row();
                 }
-                if let Some(index) = remove { edited.remove(index); changed = true; }
+                if let Some(index) = remove {
+                    edited.remove(index);
+                    changed = true;
+                }
             });
-            if theme::sbtn(ui, "Clear all for this importer").clicked() { edited.clear(); changed = true; }
-            if changed { updated = Some(write_importer_defaults(&text, importer, &edited)); }
+            if theme::sbtn(ui, "Clear all for this importer").clicked() {
+                edited.clear();
+                changed = true;
+            }
+            if changed {
+                updated = Some(write_importer_defaults(&text, importer, &edited));
+            }
         }
         if let Some(new_text) = updated {
-            if new_text != text { match crate::util::save_file(&path, new_text) { Ok(_) => notify(Level::Success, "Import defaults saved"), Err(error) => notify(Level::Error, error.to_string()) } }
+            if new_text != text {
+                match crate::util::save_file(&path, new_text) {
+                    Ok(_) => notify(Level::Success, "Import defaults saved"),
+                    Err(error) => notify(Level::Error, error.to_string()),
+                }
+            }
         }
     }
 
@@ -428,9 +620,15 @@ impl Engine {
     pub(crate) fn import_dropped(&mut self, file: &Path) -> bool {
         let Some(project) = self.project() else { return false };
         let folder = self.xf.x.lib_dir.clone();
-        if copy_into_project(&[file.to_path_buf()], &if folder.is_empty() { project.join("assets") } else { project.join(&folder) }).is_empty() { return false; }
+        if copy_into_project(&[file.to_path_buf()], &if folder.is_empty() { project.join("assets") } else { project.join(&folder) })
+            .is_empty()
+        {
+            return false;
+        }
         notify(Level::Success, format!("Added to {}", if folder.is_empty() { "assets/".to_string() } else { format!("{folder}/") }));
-        self.run(Act::Reimport); self.run(Act::RefreshFiles); true
+        self.run(Act::Reimport);
+        self.run(Act::RefreshFiles);
+        true
     }
 }
 

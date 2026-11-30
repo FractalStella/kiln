@@ -66,7 +66,11 @@ impl Engine {
                 acts.push(Act::Call("paste", json!([parent.clone()]), Rk::Mut));
                 ui.close();
             }
-            if ui.add_enabled(has_selection, egui::Button::new("Duplicate   Ctrl+D")).on_disabled_hover_text("Select a node first").clicked() {
+            if ui
+                .add_enabled(has_selection, egui::Button::new("Duplicate   Ctrl+D"))
+                .on_disabled_hover_text("Select a node first")
+                .clicked()
+            {
                 acts.push(Act::Call("dup", json!([self.sel.clone()]), Rk::Mut));
                 ui.close();
             }

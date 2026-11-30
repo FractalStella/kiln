@@ -2,7 +2,7 @@ use super::kind_glyphs;
 use super::kinds::{self, Glyph};
 use super::traits_card::card;
 use super::*;
-use eframe::egui::{vec2, Align2, FontId, Rect, RichText, Stroke, StrokeKind};
+use eframe::egui::{Align2, FontId, Rect, RichText, Stroke, StrokeKind, vec2};
 
 pub const LANGUAGES: [(u8, &str, &str); 3] = [
     (2, "Ember, C#-style", "Class and brace syntax. Compiles for every export platform."),
@@ -25,36 +25,46 @@ pub fn gd_template(base: &str, template: u8) -> String {
     let three_d: bool = kinds::family(base) == kinds::Family::ThreeD || base == "CharacterBody3D";
     match template {
         1 => format!("extends {base}\n\n\nfunc _ready() -> void:\n\tpass\n\n\nfunc _process(delta: float) -> void:\n\tpass\n"),
-        2 => format!("extends {base}\n\n\nfunc _process(delta: float) -> void:\n\tif Input.is_action_just_pressed(\"ui_accept\"):\n\t\tprint(\"pressed\")\n"),
+        2 => format!(
+            "extends {base}\n\n\nfunc _process(delta: float) -> void:\n\tif Input.is_action_just_pressed(\"ui_accept\"):\n\t\tprint(\"pressed\")\n"
+        ),
         3 => {
             if base == "CharacterBody2D" {
                 "extends CharacterBody2D\n\n@export var speed: float = 220.0\n\n\nfunc _physics_process(delta: float) -> void:\n\tvar direction: Vector2 = Input.get_vector(\"ui_left\", \"ui_right\", \"ui_up\", \"ui_down\")\n\tvelocity = direction * speed\n\tmove_and_slide()\n".to_string()
             } else if base == "CharacterBody3D" {
                 "extends CharacterBody3D\n\n@export var speed: float = 4.0\n\n\nfunc _physics_process(delta: float) -> void:\n\tvar direction: Vector2 = Input.get_vector(\"ui_left\", \"ui_right\", \"ui_up\", \"ui_down\")\n\tvelocity = Vector3(direction.x, 0.0, direction.y) * speed\n\tmove_and_slide()\n".to_string()
             } else if two_d {
-                format!("extends {base}\n\n@export var speed: float = 220.0\n\n\nfunc _process(delta: float) -> void:\n\tvar direction: Vector2 = Input.get_vector(\"ui_left\", \"ui_right\", \"ui_up\", \"ui_down\")\n\tposition += direction * speed * delta\n")
+                format!(
+                    "extends {base}\n\n@export var speed: float = 220.0\n\n\nfunc _process(delta: float) -> void:\n\tvar direction: Vector2 = Input.get_vector(\"ui_left\", \"ui_right\", \"ui_up\", \"ui_down\")\n\tposition += direction * speed * delta\n"
+                )
             } else if three_d {
-                format!("extends {base}\n\n@export var speed: float = 4.0\n\n\nfunc _process(delta: float) -> void:\n\tvar direction: Vector2 = Input.get_vector(\"ui_left\", \"ui_right\", \"ui_up\", \"ui_down\")\n\tposition += Vector3(direction.x, 0.0, direction.y) * speed * delta\n")
+                format!(
+                    "extends {base}\n\n@export var speed: float = 4.0\n\n\nfunc _process(delta: float) -> void:\n\tvar direction: Vector2 = Input.get_vector(\"ui_left\", \"ui_right\", \"ui_up\", \"ui_down\")\n\tposition += Vector3(direction.x, 0.0, direction.y) * speed * delta\n"
+                )
             } else {
                 format!("extends {base}\n\n\nfunc _process(delta: float) -> void:\n\tpass\n")
             }
         }
-        4 => format!("extends {base}\n\nsignal finished\n\n@export var wait_time: float = 1.0\n\n\nfunc _ready() -> void:\n\tawait get_tree().create_timer(wait_time).timeout\n\tfinished.emit()\n"),
+        4 => format!(
+            "extends {base}\n\nsignal finished\n\n@export var wait_time: float = 1.0\n\n\nfunc _ready() -> void:\n\tawait get_tree().create_timer(wait_time).timeout\n\tfinished.emit()\n"
+        ),
         _ => format!("extends {base}\n"),
     }
 }
 
 pub fn script_text(base: &str, template: u8, kind: u8, class_hint: &str) -> String {
     let gd: String = gd_template(base, template);
-    if kind == 2 {
-        crate::ember::convert(&gd, crate::ember::Style::Gd, class_hint).unwrap_or(gd)
-    } else {
-        gd
-    }
+    if kind == 2 { crate::ember::convert(&gd, crate::ember::Style::Gd, class_hint).unwrap_or(gd) } else { gd }
 }
 
 pub fn safe_stem(name: &str) -> String {
-    let stem: String = name.trim().trim_end_matches(".gd").trim_end_matches(".kn").chars().map(|letter| if letter.is_alphanumeric() || letter == '_' { letter } else { '_' }).collect();
+    let stem: String = name
+        .trim()
+        .trim_end_matches(".gd")
+        .trim_end_matches(".kn")
+        .chars()
+        .map(|letter| if letter.is_alphanumeric() || letter == '_' { letter } else { '_' })
+        .collect();
     stem.trim_matches('_').to_string()
 }
 
@@ -129,11 +139,7 @@ pub fn runtime_for(source: &Path) -> Result<PathBuf, String> {
 
 pub fn source_for(runtime: &Path) -> PathBuf {
     let ember: PathBuf = runtime.with_extension("kn");
-    if runtime.extension().is_some_and(|extension| extension == "gd") && ember.exists() {
-        ember
-    } else {
-        runtime.to_path_buf()
-    }
+    if runtime.extension().is_some_and(|extension| extension == "gd") && ember.exists() { ember } else { runtime.to_path_buf() }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -150,7 +156,9 @@ pub fn script_entries(files: &[(PathBuf, usize, bool)]) -> Vec<ScriptEntry> {
             let extension: &str = path.extension().and_then(|e| e.to_str())?;
             match extension {
                 "kn" => Some(ScriptEntry { path: path.clone(), ember: true }),
-                "cs" if !path.components().any(|part| part.as_os_str() == ".godot") => Some(ScriptEntry { path: path.clone(), ember: false }),
+                "cs" if !path.components().any(|part| part.as_os_str() == ".godot") => {
+                    Some(ScriptEntry { path: path.clone(), ember: false })
+                }
                 "gd" if !path.with_extension("kn").exists() => Some(ScriptEntry { path: path.clone(), ember: false }),
                 _ => None,
             }
@@ -161,10 +169,23 @@ pub fn script_entries(files: &[(PathBuf, usize, bool)]) -> Vec<ScriptEntry> {
 }
 
 pub fn language_label(path: &Path) -> &'static str {
-    match path.extension().and_then(|extension| extension.to_str()) { Some("kn") => "Ember", Some("cs") => "C#", _ => "GDScript" }
+    match path.extension().and_then(|extension| extension.to_str()) {
+        Some("kn") => "Ember",
+        Some("cs") => "C#",
+        _ => "GDScript",
+    }
 }
 
-pub(super) fn new_script_window(ctx: &egui::Context, dir: &Path, name: &mut String, attach: &mut Option<(String, String)>, kind: &mut u8, template: &mut u8, project: &Path, acts: &mut Vec<Act>) -> bool {
+pub(super) fn new_script_window(
+    ctx: &egui::Context,
+    dir: &Path,
+    name: &mut String,
+    attach: &mut Option<(String, String)>,
+    kind: &mut u8,
+    template: &mut u8,
+    project: &Path,
+    acts: &mut Vec<Act>,
+) -> bool {
     let mut close: bool = false;
     egui::Window::new("Add a script").collapsible(false).anchor(Align2::CENTER_CENTER, [0.0, 0.0]).default_width(560.0).show(ctx, |ui| { theme::dialog_look(ui); ui.set_width(560.0f32.min(ctx.content_rect().width() - 60.0));
         ui.label(RichText::new("Name").color(theme::BONE3).size(11.5));
@@ -252,18 +273,38 @@ impl Engine {
     }
 
     pub(super) fn open_new_script(&mut self, attach: Option<(String, String)>) {
-        let attach = attach.or_else(|| { if self.sel.is_empty() || self.sel == "." { return None; } let free = self.props.iter().any(|p| p.n == "script" && p.cat.is_empty() && p.group.is_empty() && p.rp.is_empty()); free.then(|| self.selected_part_attach()) });
-        let stem: String = attach.as_ref().map(|entry| if entry.0 == "." { "main".to_string() } else { entry.0.rsplit('/').next().unwrap_or("script").to_lowercase().replace(' ', "_") }).unwrap_or_else(|| "new_script".into());
+        let attach = attach.or_else(|| {
+            if self.sel.is_empty() || self.sel == "." {
+                return None;
+            }
+            let free = self.props.iter().any(|p| p.n == "script" && p.cat.is_empty() && p.group.is_empty() && p.rp.is_empty());
+            free.then(|| self.selected_part_attach())
+        });
+        let stem: String = attach
+            .as_ref()
+            .map(|entry| {
+                if entry.0 == "." {
+                    "main".to_string()
+                } else {
+                    entry.0.rsplit('/').next().unwrap_or("script").to_lowercase().replace(' ', "_")
+                }
+            })
+            .unwrap_or_else(|| "new_script".into());
         let template: u8 = if attach.is_some() { 1 } else { 0 };
         self.dlg = Some(Dlg::NewScript { dir: self.scripts_dir(), name: stem, attach, kind: 2, template });
     }
 
     pub(super) fn selected_part_attach(&self) -> (String, String) {
-        (if self.sel.is_empty() { ".".to_string() } else { self.sel.clone() }, if self.props_cls.is_empty() { "Node".to_string() } else { self.props_cls.clone() })
+        (
+            if self.sel.is_empty() { ".".to_string() } else { self.sel.clone() },
+            if self.props_cls.is_empty() { "Node".to_string() } else { self.props_cls.clone() },
+        )
     }
 
     pub(super) fn script_card(&self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
-        let Some(item) = self.props.iter().find(|entry| entry.n == "script" && entry.cat.is_empty() && entry.group.is_empty()) else { return };
+        let Some(item) = self.props.iter().find(|entry| entry.n == "script" && entry.cat.is_empty() && entry.group.is_empty()) else {
+            return;
+        };
         let project: PathBuf = self.project().unwrap_or_default();
         let (part, class): (String, String) = self.selected_part_attach();
         card(ui, "Script", Glyph::Script, |ui| {
@@ -323,12 +364,24 @@ impl Engine {
             ui.label(RichText::new("Scripts").size(26.0).strong().color(theme::BONE));
             ui.add_space(14.0);
             for (kind, label, blurb) in LANGUAGES {
-                let (rect, response): (Rect, egui::Response) = ui.allocate_exact_size(vec2(ui.available_width().min(560.0), 62.0), egui::Sense::click());
+                let (rect, response): (Rect, egui::Response) =
+                    ui.allocate_exact_size(vec2(ui.available_width().min(560.0), 62.0), egui::Sense::click());
                 let painter: egui::Painter = ui.painter().clone();
                 painter.rect_filled(rect, 10.0, if response.hovered() { theme::INK3 } else { theme::INK2 });
-                painter.rect_stroke(rect, 10.0, Stroke::new(1.0, if response.hovered() { theme::EMBER_DIM } else { theme::INK3 }), StrokeKind::Inside);
+                painter.rect_stroke(
+                    rect,
+                    10.0,
+                    Stroke::new(1.0, if response.hovered() { theme::EMBER_DIM } else { theme::INK3 }),
+                    StrokeKind::Inside,
+                );
                 kind_glyphs::paint(&painter, rect.left_center() + vec2(28.0, 0.0), Glyph::Script, theme::EMBER_HI);
-                painter.text(rect.left_center() + vec2(56.0, -9.0), Align2::LEFT_CENTER, format!("New {label} script"), FontId::proportional(14.5), theme::BONE);
+                painter.text(
+                    rect.left_center() + vec2(56.0, -9.0),
+                    Align2::LEFT_CENTER,
+                    format!("New {label} script"),
+                    FontId::proportional(14.5),
+                    theme::BONE,
+                );
                 painter.text(rect.left_center() + vec2(56.0, 11.0), Align2::LEFT_CENTER, blurb, FontId::proportional(11.5), theme::BONE3);
                 if response.clicked() {
                     self.dlg = Some(Dlg::NewScript { dir: self.scripts_dir(), name: "new_script".into(), attach: None, kind, template: 0 });
@@ -367,33 +420,61 @@ impl Engine {
                     crate::forge_ui::empty(ui, "text", "No scripts yet", "");
                 }
                 egui::ScrollArea::vertical().id_salt("code_files_scroll").auto_shrink([false, false]).show(ui, |ui| {
-                    for entry in entries.iter().filter(|entry| needle.is_empty() || entry.path.to_string_lossy().to_lowercase().contains(&needle)) {
+                    for entry in
+                        entries.iter().filter(|entry| needle.is_empty() || entry.path.to_string_lossy().to_lowercase().contains(&needle))
+                    {
                         let relative: String = entry.path.strip_prefix(&project).unwrap_or(&entry.path).to_string_lossy().into_owned();
-                        let (rect, response): (Rect, egui::Response) = ui.allocate_exact_size(vec2(ui.available_width(), 30.0), egui::Sense::click());
+                        let (rect, response): (Rect, egui::Response) =
+                            ui.allocate_exact_size(vec2(ui.available_width(), 30.0), egui::Sense::click());
                         let painter: egui::Painter = ui.painter().clone();
                         let active: bool = selected.as_ref() == Some(&entry.path);
-                        painter.rect_filled(rect, 6.0, if active { theme::INK3 } else if response.hovered() { theme::INK2 } else { theme::INK1 });
+                        painter.rect_filled(
+                            rect,
+                            6.0,
+                            if active {
+                                theme::INK3
+                            } else if response.hovered() {
+                                theme::INK2
+                            } else {
+                                theme::INK1
+                            },
+                        );
                         if active {
                             painter.rect_stroke(rect, 6.0, Stroke::new(1.0, theme::EMBER_DIM), StrokeKind::Inside);
                         }
-                        kind_glyphs::paint(&painter, rect.left_center() + vec2(16.0, 0.0), Glyph::Script, super::file_kinds::tint(&entry.path));
-                        painter.rect_filled(Rect::from_min_size(rect.left_top() + vec2(1.0, 4.0), vec2(3.0, rect.height() - 8.0)), 1.0, super::file_kinds::tint(&entry.path));
+                        kind_glyphs::paint(
+                            &painter,
+                            rect.left_center() + vec2(16.0, 0.0),
+                            Glyph::Script,
+                            super::file_kinds::tint(&entry.path),
+                        );
+                        painter.rect_filled(
+                            Rect::from_min_size(rect.left_top() + vec2(1.0, 4.0), vec2(3.0, rect.height() - 8.0)),
+                            1.0,
+                            super::file_kinds::tint(&entry.path),
+                        );
                         let badge: String = language_label(&entry.path).to_string();
                         let badge_font: FontId = FontId::proportional(10.0);
                         let badge_w: f32 = painter.layout_no_wrap(badge.clone(), badge_font.clone(), theme::BONE3).size().x;
                         let name_font: FontId = FontId::proportional(12.0);
                         let max_w: f32 = (rect.width() - 36.0 - badge_w - 20.0).max(40.0);
-                        let (folder_part, file_part): (String, String) = match relative.rsplit_once('/') { Some((d, f)) => (d.to_string(), f.to_string()), None => (String::new(), relative.clone()) };
+                        let (folder_part, file_part): (String, String) = match relative.rsplit_once('/') {
+                            Some((d, f)) => (d.to_string(), f.to_string()),
+                            None => (String::new(), relative.clone()),
+                        };
                         let name: String = theme::elide(&painter, &file_part, &name_font, max_w, true);
-                        if folder_part.is_empty() { painter.text(rect.left_center() + vec2(36.0, 0.0), Align2::LEFT_CENTER, name, name_font, theme::BONE); }
-                        else {
+                        if folder_part.is_empty() {
+                            painter.text(rect.left_center() + vec2(36.0, 0.0), Align2::LEFT_CENTER, name, name_font, theme::BONE);
+                        } else {
                             let small: FontId = FontId::proportional(10.0);
                             let folder_text: String = theme::elide(&painter, &folder_part, &small, max_w, true);
                             painter.text(rect.left_center() + vec2(36.0, -6.0), Align2::LEFT_CENTER, name, name_font, theme::BONE);
                             painter.text(rect.left_center() + vec2(36.0, 8.0), Align2::LEFT_CENTER, folder_text, small, theme::BONE3);
                         }
                         painter.text(rect.right_center() + vec2(-8.0, 0.0), Align2::RIGHT_CENTER, badge, badge_font, theme::BONE3);
-                        if response.clicked() || response.secondary_clicked() { self.files_pick(&entry.path); }
+                        if response.clicked() || response.secondary_clicked() {
+                            self.files_pick(&entry.path);
+                        }
                         if response.clicked() {
                             acts.push(Act::OpenFile(entry.path.clone()));
                         }
@@ -403,7 +484,11 @@ impl Engine {
                                 acts.push(Act::OpenFile(entry.path.clone()));
                                 ui.close();
                             }
-                            if ui.add_enabled(has_part, egui::Button::new("Attach to the selected node")).on_disabled_hover_text("Select a node in the scene first").clicked() {
+                            if ui
+                                .add_enabled(has_part, egui::Button::new("Attach to the selected node"))
+                                .on_disabled_hover_text("Select a node in the scene first")
+                                .clicked()
+                            {
                                 match runtime_for(&entry.path) {
                                     Ok(runtime) => acts.push(Act::SetProp("script".into(), res_path(&project, &runtime))),
                                     Err(error) => notify(Level::Error, error),
@@ -411,11 +496,17 @@ impl Engine {
                                 ui.close();
                             }
                             if ui.button("Rename...").clicked() {
-                                acts.push(Act::Dlg(Dlg::RenameFile { path: entry.path.clone(), name: entry.path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default() }));
+                                acts.push(Act::Dlg(Dlg::RenameFile {
+                                    path: entry.path.clone(),
+                                    name: entry.path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(),
+                                }));
                                 ui.close();
                             }
                             if ui.button("Find where it is used").clicked() {
-                                acts.push(Act::FindUses(res_path(&project, &runtime_for(&entry.path).unwrap_or_else(|_| entry.path.clone()))));
+                                acts.push(Act::FindUses(res_path(
+                                    &project,
+                                    &runtime_for(&entry.path).unwrap_or_else(|_| entry.path.clone()),
+                                )));
                                 ui.close();
                             }
                             if ui.button(eframe::egui::RichText::new("Delete...").color(crate::theme::DANGER)).clicked() {

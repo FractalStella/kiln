@@ -3,36 +3,89 @@ use crate::theme;
 use egui::{Align2, FontId, RichText, Sense};
 
 pub fn sec(ui: &mut egui::Ui, id: &str, title: &str, default_open: bool) -> bool {
-    let key = ui.make_persistent_id(("rig2d_sec", id)); let mut open = ui.data_mut(|d| *d.get_persisted_mut_or(key, default_open));
-    let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 22.0), Sense::click()); let p = ui.painter();
-    p.rect_filled(rect, 0.0, if resp.hovered() { theme::INK3 } else { theme::INK2 }); p.rect_filled(Rect::from_min_size(rect.min, vec2(3.0, rect.height())), 0.0, theme::EMBER);
-    let c = pos2(rect.min.x + 14.0, rect.center().y); let col = if resp.hovered() { theme::EMBER_HI } else { theme::BONE2 };
-    let tri = if open { vec![c + vec2(-4.0, -2.5), c + vec2(4.0, -2.5), c + vec2(0.0, 3.0)] } else { vec![c + vec2(-2.5, -4.0), c + vec2(3.0, 0.0), c + vec2(-2.5, 4.0)] };
+    let key = ui.make_persistent_id(("rig2d_sec", id));
+    let mut open = ui.data_mut(|d| *d.get_persisted_mut_or(key, default_open));
+    let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 22.0), Sense::click());
+    let p = ui.painter();
+    p.rect_filled(rect, 0.0, if resp.hovered() { theme::INK3 } else { theme::INK2 });
+    p.rect_filled(Rect::from_min_size(rect.min, vec2(3.0, rect.height())), 0.0, theme::EMBER);
+    let c = pos2(rect.min.x + 14.0, rect.center().y);
+    let col = if resp.hovered() { theme::EMBER_HI } else { theme::BONE2 };
+    let tri = if open {
+        vec![c + vec2(-4.0, -2.5), c + vec2(4.0, -2.5), c + vec2(0.0, 3.0)]
+    } else {
+        vec![c + vec2(-2.5, -4.0), c + vec2(3.0, 0.0), c + vec2(-2.5, 4.0)]
+    };
     p.add(egui::Shape::convex_polygon(tri, col, Stroke::NONE));
     p.text(pos2(rect.min.x + 24.0, rect.center().y), Align2::LEFT_CENTER, title, FontId::new(12.5, theme::semibold()), theme::BONE);
-    if resp.clicked() { open = !open; ui.data_mut(|d| d.insert_persisted(key, open)); }
-    ui.add_space(2.0); open
+    if resp.clicked() {
+        open = !open;
+        ui.data_mut(|d| d.insert_persisted(key, open));
+    }
+    ui.add_space(2.0);
+    open
 }
-pub fn inline_glyph(ui: &mut egui::Ui, id: &str, col: Color32) { let (r, _) = ui.allocate_exact_size(vec2(16.0, 18.0), Sense::hover()); theme::glyph(ui.painter(), id, r.center(), col); }
+pub fn inline_glyph(ui: &mut egui::Ui, id: &str, col: Color32) {
+    let (r, _) = ui.allocate_exact_size(vec2(16.0, 18.0), Sense::hover());
+    theme::glyph(ui.painter(), id, r.center(), col);
+}
 pub fn menu_item(ui: &mut egui::Ui, glyph: &str, text: &str, tip: &str) -> egui::Response {
-    let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width().max(200.0), 24.0), Sense::click()); let p = ui.painter(); let hot = resp.hovered();
-    if hot { p.rect_filled(rect, 2.0, theme::INK3); p.rect_stroke(rect, 2.0, Stroke::new(1.0, theme::EMBER_DIM), egui::StrokeKind::Inside); }
+    let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width().max(200.0), 24.0), Sense::click());
+    let p = ui.painter();
+    let hot = resp.hovered();
+    if hot {
+        p.rect_filled(rect, 2.0, theme::INK3);
+        p.rect_stroke(rect, 2.0, Stroke::new(1.0, theme::EMBER_DIM), egui::StrokeKind::Inside);
+    }
     theme::glyph(p, glyph, pos2(rect.min.x + 14.0, rect.center().y), if hot { Color32::WHITE } else { theme::BONE2 });
-    p.text(pos2(rect.min.x + 30.0, rect.center().y), Align2::LEFT_CENTER, text, FontId::proportional(13.5), if hot { Color32::WHITE } else { theme::BONE });
+    p.text(
+        pos2(rect.min.x + 30.0, rect.center().y),
+        Align2::LEFT_CENTER,
+        text,
+        FontId::proportional(13.5),
+        if hot { Color32::WHITE } else { theme::BONE },
+    );
     if tip.is_empty() { resp } else { resp.on_hover_text(tip) }
 }
-pub fn chan_name(c: Chan) -> &'static str { match c { Chan::X => "Position X", Chan::Y => "Position Y", Chan::Rot => "Rotation °", Chan::Sx => "Scale X", Chan::Sy => "Scale Y", Chan::Alpha => "Opacity" } }
-pub fn chan_help(c: Chan) -> &'static str { match c { Chan::X => "Horizontal position relative to the parent (document units, right is positive)", Chan::Y => "Vertical position relative to the parent (up is positive)", Chan::Rot => "Rotation around the pivot in degrees (counter-clockwise is positive)", Chan::Sx => "Horizontal scale, 1 = original size (negative flips)", Chan::Sy => "Vertical scale, 1 = original size (negative flips)", Chan::Alpha => "Opacity, 1 = fully visible" } }
+pub fn chan_name(c: Chan) -> &'static str {
+    match c {
+        Chan::X => "Position X",
+        Chan::Y => "Position Y",
+        Chan::Rot => "Rotation °",
+        Chan::Sx => "Scale X",
+        Chan::Sy => "Scale Y",
+        Chan::Alpha => "Opacity",
+    }
+}
+pub fn chan_help(c: Chan) -> &'static str {
+    match c {
+        Chan::X => "Horizontal position relative to the parent (document units, right is positive)",
+        Chan::Y => "Vertical position relative to the parent (up is positive)",
+        Chan::Rot => "Rotation around the pivot in degrees (counter-clockwise is positive)",
+        Chan::Sx => "Horizontal scale, 1 = original size (negative flips)",
+        Chan::Sy => "Vertical scale, 1 = original size (negative flips)",
+        Chan::Alpha => "Opacity, 1 = fully visible",
+    }
+}
 
 fn cluster(ui: &mut egui::Ui, _name: &str, add: impl FnOnce(&mut egui::Ui)) {
-    ui.horizontal(|ui| { ui.spacing_mut().item_spacing.x = 2.0; add(ui); });
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 2.0;
+        add(ui);
+    });
 }
-fn itb(ui: &mut egui::Ui, compact: bool, id: &str, text: &str, selected: bool, tip: &str) -> egui::Response { if compact { theme::tool_button(ui, id, selected, text, "", tip) } else { theme::icon_text_button(ui, id, text, selected, tip) } }
-fn vsep(ui: &mut egui::Ui) { let (r, _) = ui.allocate_exact_size(vec2(9.0, 28.0), Sense::hover()); ui.painter().line_segment([pos2(r.center().x, r.min.y + 3.0), pos2(r.center().x, r.max.y - 1.0)], Stroke::new(1.0, theme::LINE)); }
+fn itb(ui: &mut egui::Ui, compact: bool, id: &str, text: &str, selected: bool, tip: &str) -> egui::Response {
+    if compact { theme::tool_button(ui, id, selected, text, "", tip) } else { theme::icon_text_button(ui, id, text, selected, tip) }
+}
+fn vsep(ui: &mut egui::Ui) {
+    let (r, _) = ui.allocate_exact_size(vec2(9.0, 28.0), Sense::hover());
+    ui.painter().line_segment([pos2(r.center().x, r.min.y + 3.0), pos2(r.center().x, r.max.y - 1.0)], Stroke::new(1.0, theme::LINE));
+}
 
 impl Rig2d {
     pub(super) fn toolbar(&mut self, ui: &mut egui::Ui) {
-        let has = self.doc.is_some(); let compact = ui.available_width() < 1255.0; 
+        let has = self.doc.is_some();
+        let compact = ui.available_width() < 1255.0;
         ui.horizontal(|ui| { let sw = (ui.available_width() - 112.0).max(120.0);
         egui::ScrollArea::horizontal().max_width(sw).scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden).show(ui, |ui| ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 3.0; ui.add_space(2.0);
@@ -136,8 +189,15 @@ impl Rig2d {
     }
 
     pub(super) fn coach(&self) -> String {
-        if self.doc.is_none() { return if self.loading.is_some() { "Loading, please wait…".into() } else { "Open a layered PSD or CLIP file (Ctrl+O), or drop one on the window.".into() }; }
-        let n = self.sel_count(); let mode = if self.mode == Mode::Animate { "Animate: edits record keys at the playhead (I keys the selection). " } else { "" };
+        if self.doc.is_none() {
+            return if self.loading.is_some() {
+                "Loading, please wait…".into()
+            } else {
+                "Open a layered PSD or CLIP file (Ctrl+O), or drop one on the window.".into()
+            };
+        }
+        let n = self.sel_count();
+        let mode = if self.mode == Mode::Animate { "Animate: edits record keys at the playhead (I keys the selection). " } else { "" };
         let tool = match self.tool {
             Tool::Select => match n { 0 => "Click a layer or bone. Drag empty space for a box (Alt = fully inside), Shift/Ctrl+click to add. Pan: middle-drag or Space+drag. Ctrl+A selects all layers.".to_string(),
                 1 => "Drag to move. Round handle rotates, square handle scales, Alt+drag the cross moves the pivot. The bar above the selection has the common actions.".to_string(),
@@ -154,43 +214,106 @@ impl Rig2d {
         format!("{mode}{tool}")
     }
     pub(super) fn status_bar(&mut self, ui: &mut egui::Ui) {
-        let now = ui.ctx().input(|i| i.time); let key = egui::Id::unique("rig2d_notice");
+        let now = ui.ctx().input(|i| i.time);
+        let key = egui::Id::unique("rig2d_notice");
         let (last, since): (String, f64) = ui.ctx().data(|d| d.get_temp(key)).unwrap_or_default();
-        let since = if last != self.status { ui.ctx().data_mut(|d| d.insert_temp(key, (self.status.clone(), now))); now } else { since };
-        let fresh = !self.status.is_empty() && now - since < 6.0; if fresh { ui.ctx().request_repaint_after(std::time::Duration::from_millis(500)); }
-        egui::Panel::bottom("status").frame(egui::Frame::NONE.fill(theme::INK0).inner_margin(egui::Margin::symmetric(12, 4))).show(ui, |ui| {
-            ui.horizontal(|ui| {
-                if fresh { ui.label(RichText::new("●").color(theme::EMBER_HI)); ui.label(RichText::new(&self.status).color(theme::BONE)); }
-                else { ui.label(RichText::new(">").strong().color(theme::EMBER_HI)); ui.label(RichText::new(self.coach()).color(theme::BONE2)).on_hover_text(&self.status); }
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { if theme::dev() { ui.label(RichText::new(self.rs.adapter.get_info().name).small().color(theme::BONE3)); } let n = self.sel_count(); if n > 0 { ui.label(RichText::new(format!("{n} selected")).small().color(theme::EMBER_HI)); } });
-            });
-        });
+        let since = if last != self.status {
+            ui.ctx().data_mut(|d| d.insert_temp(key, (self.status.clone(), now)));
+            now
+        } else {
+            since
+        };
+        let fresh = !self.status.is_empty() && now - since < 6.0;
+        if fresh {
+            ui.ctx().request_repaint_after(std::time::Duration::from_millis(500));
+        }
+        egui::Panel::bottom("status").frame(egui::Frame::NONE.fill(theme::INK0).inner_margin(egui::Margin::symmetric(12, 4))).show(
+            ui,
+            |ui| {
+                ui.horizontal(|ui| {
+                    if fresh {
+                        ui.label(RichText::new("●").color(theme::EMBER_HI));
+                        ui.label(RichText::new(&self.status).color(theme::BONE));
+                    } else {
+                        ui.label(RichText::new(">").strong().color(theme::EMBER_HI));
+                        ui.label(RichText::new(self.coach()).color(theme::BONE2)).on_hover_text(&self.status);
+                    }
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if theme::dev() {
+                            ui.label(RichText::new(self.rs.adapter.get_info().name).small().color(theme::BONE3));
+                        }
+                        let n = self.sel_count();
+                        if n > 0 {
+                            ui.label(RichText::new(format!("{n} selected")).small().color(theme::EMBER_HI));
+                        }
+                    });
+                });
+            },
+        );
     }
     pub(super) fn empty_state(&mut self, ui: &mut egui::Ui) {
-        let rect = ui.max_rect(); let loading = self.loading.as_ref().map(|l| l.0.clone());
-        let (w, h) = (520.0f32.min(rect.width() - 24.0), 420.0); let top = (rect.center().y - 30.0 - h * 0.5).max(rect.top() + 14.0);
-        ui.scope_builder(egui::UiBuilder::new().max_rect(Rect::from_min_size(egui::pos2(rect.center().x - w * 0.5, top), vec2(w, h))), |ui| {
-            egui::Frame::new().fill(theme::INK1).stroke(Stroke::new(1.0, theme::LINE)).inner_margin(20.0).show(ui, |ui| {
-                ui.set_width(ui.available_width());
-                ui.horizontal(|ui| { let (r, _) = ui.allocate_exact_size(vec2(4.0, 30.0), Sense::hover()); ui.painter().rect_filled(r, 0.0, theme::EMBER); ui.vertical(|ui| { ui.label(RichText::new("Rig 2D").font(FontId::new(22.0, theme::semibold())).color(theme::BONE)); }); });
-                ui.add_space(10.0);
-                if let Some(p) = loading { ui.horizontal(|ui| { ui.spinner(); ui.label(format!("Loading {} …", p.file_name().unwrap_or_default().to_string_lossy())); }); }
-                else {
+        let rect = ui.max_rect();
+        let loading = self.loading.as_ref().map(|l| l.0.clone());
+        let (w, h) = (520.0f32.min(rect.width() - 24.0), 420.0);
+        let top = (rect.center().y - 30.0 - h * 0.5).max(rect.top() + 14.0);
+        ui.scope_builder(
+            egui::UiBuilder::new().max_rect(Rect::from_min_size(egui::pos2(rect.center().x - w * 0.5, top), vec2(w, h))),
+            |ui| {
+                egui::Frame::new().fill(theme::INK1).stroke(Stroke::new(1.0, theme::LINE)).inner_margin(20.0).show(ui, |ui| {
+                    ui.set_width(ui.available_width());
                     ui.horizontal(|ui| {
-                        if ui.add(egui::Button::new(RichText::new("Open file…").strong().color(Color32::WHITE)).fill(theme::EMBER_DIM).stroke(Stroke::new(1.0, theme::EMBER)).min_size(vec2(130.0, 30.0))).on_hover_text("Choose a .psd, .clip, .png or .jpg (Ctrl+O)").clicked() { self.open_dialog(ui.ctx()); }
-                        crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "or drop a PSD, CLIP or PNG anywhere on this window");
+                        let (r, _) = ui.allocate_exact_size(vec2(4.0, 30.0), Sense::hover());
+                        ui.painter().rect_filled(r, 0.0, theme::EMBER);
+                        ui.vertical(|ui| {
+                            ui.label(RichText::new("Rig 2D").font(FontId::new(22.0, theme::semibold())).color(theme::BONE));
+                        });
                     });
-                }
-                ui.add_space(12.0); ui.label(RichText::new("First steps").size(10.0).extra_letter_spacing(1.4).color(theme::BONE3));
-                for (n, g, head, body) in [("1", "open", "Open a layered file", "PSD, CLIP or PNG. Each layer becomes a part."),
-                    ("2", "bone", "Draw bones (B) in Setup", "Then pin or skin layers to them."),
-                    ("3", "animate", "Switch to Animate (Tab)", "Move parts to record keys."),
-                    ("4", "export", "Export", "Godot model, sprite sheet, GIF, APNG or video.")] {
-                    ui.horizontal_top(|ui| { ui.label(RichText::new(n).font(FontId::new(14.0, theme::semibold())).color(theme::EMBER_HI)); chrome_glyph(ui, g); ui.vertical(|ui| { ui.label(RichText::new(head).strong().color(theme::BONE)); ui.label(RichText::new(body).small().color(theme::BONE2)); }); });
-                    ui.add_space(3.0);
-                }
-            });
-        });
+                    ui.add_space(10.0);
+                    if let Some(p) = loading {
+                        ui.horizontal(|ui| {
+                            ui.spinner();
+                            ui.label(format!("Loading {} …", p.file_name().unwrap_or_default().to_string_lossy()));
+                        });
+                    } else {
+                        ui.horizontal(|ui| {
+                            if ui
+                                .add(
+                                    egui::Button::new(RichText::new("Open file…").strong().color(Color32::WHITE))
+                                        .fill(theme::EMBER_DIM)
+                                        .stroke(Stroke::new(1.0, theme::EMBER))
+                                        .min_size(vec2(130.0, 30.0)),
+                                )
+                                .on_hover_text("Choose a .psd, .clip, .png or .jpg (Ctrl+O)")
+                                .clicked()
+                            {
+                                self.open_dialog(ui.ctx());
+                            }
+                            crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "or drop a PSD, CLIP or PNG anywhere on this window");
+                        });
+                    }
+                    ui.add_space(12.0);
+                    ui.label(RichText::new("First steps").size(10.0).extra_letter_spacing(1.4).color(theme::BONE3));
+                    for (n, g, head, body) in [
+                        ("1", "open", "Open a layered file", "PSD, CLIP or PNG. Each layer becomes a part."),
+                        ("2", "bone", "Draw bones (B) in Setup", "Then pin or skin layers to them."),
+                        ("3", "animate", "Switch to Animate (Tab)", "Move parts to record keys."),
+                        ("4", "export", "Export", "Godot model, sprite sheet, GIF, APNG or video."),
+                    ] {
+                        ui.horizontal_top(|ui| {
+                            ui.label(RichText::new(n).font(FontId::new(14.0, theme::semibold())).color(theme::EMBER_HI));
+                            chrome_glyph(ui, g);
+                            ui.vertical(|ui| {
+                                ui.label(RichText::new(head).strong().color(theme::BONE));
+                                ui.label(RichText::new(body).small().color(theme::BONE2));
+                            });
+                        });
+                        ui.add_space(3.0);
+                    }
+                });
+            },
+        );
     }
 }
-fn chrome_glyph(ui: &mut egui::Ui, g: &str) { inline_glyph(ui, g, theme::EMBER_HI); }
+fn chrome_glyph(ui: &mut egui::Ui, g: &str) {
+    inline_glyph(ui, g, theme::EMBER_HI);
+}

@@ -1,35 +1,82 @@
 use super::*;
 use crate::{theme, wallpaper};
-use eframe::egui::{self, vec2, Color32, RichText};
+use eframe::egui::{self, Color32, RichText, vec2};
 
 mod storage;
 
-#[derive(Clone, Copy, PartialEq)] enum Page { Look, Storage }
-pub struct Customize { msg: String, target: Option<String>, page: Page, storage: storage::Storage }
-pub fn new() -> Box<dyn Tab> { Box::new(Customize { msg: String::new(), target: None, page: Page::Look, storage: Default::default() }) }
+#[derive(Clone, Copy, PartialEq)]
+enum Page {
+    Look,
+    Storage,
+}
+pub struct Customize {
+    msg: String,
+    target: Option<String>,
+    page: Page,
+    storage: storage::Storage,
+}
+pub fn new() -> Box<dyn Tab> {
+    Box::new(Customize { msg: String::new(), target: None, page: Page::Look, storage: Default::default() })
+}
 
-fn shown(off: &[String], group: &str, id: &str) -> bool { !off.iter().any(|o| o == group || o == id) }
+fn shown(off: &[String], group: &str, id: &str) -> bool {
+    !off.iter().any(|o| o == group || o == id)
+}
 fn set_shown(off: &mut Vec<String>, group: &str, ids: &[&str], id: &str, on: bool) {
     if on {
-        if off.iter().any(|o| o == group) { off.retain(|o| o != group); for other in ids { if *other != id && !off.iter().any(|o| o == other) { off.push(other.to_string()); } } }
+        if off.iter().any(|o| o == group) {
+            off.retain(|o| o != group);
+            for other in ids {
+                if *other != id && !off.iter().any(|o| o == other) {
+                    off.push(other.to_string());
+                }
+            }
+        }
         off.retain(|o| o != id);
-    } else if !off.iter().any(|o| o == id) { off.push(id.to_string()); }
+    } else if !off.iter().any(|o| o == id) {
+        off.push(id.to_string());
+    }
 }
-fn modules_in(group: &str) -> Vec<(&'static str, &'static str)> { crate::suite::MODULES.iter().filter(|m| m.group == group && crate::suite::built(m.id) && m.id != "customize").map(|m| (m.id, m.title)).collect() }
+fn modules_in(group: &str) -> Vec<(&'static str, &'static str)> {
+    crate::suite::MODULES
+        .iter()
+        .filter(|m| m.group == group && crate::suite::built(m.id) && m.id != "customize")
+        .map(|m| (m.id, m.title))
+        .collect()
+}
 
 #[cfg(test)]
 #[path = "../../tests/unit/tabs/customize/tests.rs"]
 mod tests;
 
-fn pattern_name(id: &str) -> &'static str { crate::backdrop::PATTERNS.iter().find(|p| p.0 == id).map_or("Heat lines", |p| p.1) }
+fn pattern_name(id: &str) -> &'static str {
+    crate::backdrop::PATTERNS.iter().find(|p| p.0 == id).map_or("Heat lines", |p| p.1)
+}
 
 fn pattern_slab(ui: &mut egui::Ui, cfg: &mut wallpaper::Config) {
     use crate::forge_ui as f;
     f::slab(ui, "Pattern", "", "flame", |ui| {
-        f::toggle(ui, &mut cfg.ligatures, "Ligatures", "Join pairs such as -> and != into one symbol, in every module. Turn off to see every character you typed.");
-        f::toggle(ui, &mut cfg.heat, "Show the pattern", "One switch for the pattern everywhere. Drawing areas such as canvases and 3D views always stay clean.");
-        if !cfg.heat { return; }
-        f::toggle(ui, &mut cfg.pattern_inside, "Also inside modules", "Draws the pattern faintly over each module. Off keeps it on Home, loading and welcome screens only.");
+        f::toggle(
+            ui,
+            &mut cfg.ligatures,
+            "Ligatures",
+            "Join pairs such as -> and != into one symbol, in every module. Turn off to see every character you typed.",
+        );
+        f::toggle(
+            ui,
+            &mut cfg.heat,
+            "Show the pattern",
+            "One switch for the pattern everywhere. Drawing areas such as canvases and 3D views always stay clean.",
+        );
+        if !cfg.heat {
+            return;
+        }
+        f::toggle(
+            ui,
+            &mut cfg.pattern_inside,
+            "Also inside modules",
+            "Draws the pattern faintly over each module. Off keeps it on Home, loading and welcome screens only.",
+        );
         ui.add_space(4.0);
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing = vec2(12.0, 12.0);
@@ -37,33 +84,65 @@ fn pattern_slab(ui: &mut egui::Ui, cfg: &mut wallpaper::Config) {
                 let on = cfg.pattern == id;
                 let (rect, response) = ui.allocate_exact_size(vec2(176.0, 104.0), egui::Sense::click());
                 ui.painter().rect_filled(rect, 4.0, theme::INK0);
-                if ui.is_rect_visible(rect) { crate::backdrop::paint(&ui.painter().with_clip_rect(rect.shrink(1.0).intersect(ui.clip_rect())), ui.ctx(), rect, id, 1.6); }
+                if ui.is_rect_visible(rect) {
+                    crate::backdrop::paint(
+                        &ui.painter().with_clip_rect(rect.shrink(1.0).intersect(ui.clip_rect())),
+                        ui.ctx(),
+                        rect,
+                        id,
+                        1.6,
+                    );
+                }
                 let label = if on { format!("{name}  ✓") } else { name.to_string() };
                 let text = ui.painter().layout_no_wrap(label, egui::FontId::proportional(12.5), Color32::WHITE);
                 let at = rect.left_bottom() + vec2(8.0, -8.0 - text.size().y);
-                ui.painter().rect_filled(egui::Rect::from_min_size(at, text.size()).expand2(vec2(5.0, 2.0)), 3.0, Color32::from_black_alpha(205));
+                ui.painter().rect_filled(
+                    egui::Rect::from_min_size(at, text.size()).expand2(vec2(5.0, 2.0)),
+                    3.0,
+                    Color32::from_black_alpha(205),
+                );
                 ui.painter().galley(at, text, Color32::WHITE);
-                ui.painter().rect_stroke(rect, 4.0, egui::Stroke::new(if on { 2.5 } else { 1.0 }, if on { theme::EMBER_HI } else { Color32::from_black_alpha(160) }), egui::StrokeKind::Inside);
+                ui.painter().rect_stroke(
+                    rect,
+                    4.0,
+                    egui::Stroke::new(if on { 2.5 } else { 1.0 }, if on { theme::EMBER_HI } else { Color32::from_black_alpha(160) }),
+                    egui::StrokeKind::Inside,
+                );
                 response.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, true, on, name));
-                if response.on_hover_text(if moves { "This one moves slowly" } else { "This one stays still, which saves a little power" }).clicked() { cfg.pattern = id.to_string(); }
+                if response
+                    .on_hover_text(if moves { "This one moves slowly" } else { "This one stays still, which saves a little power" })
+                    .clicked()
+                {
+                    cfg.pattern = id.to_string();
+                }
             }
         });
-        f::field(ui, "Pattern strength", "How strongly the pattern shows.", |ui| { ui.add(theme::slider(&mut cfg.pattern_strength, 0.2..=2.0).show_value(false)); });
-        egui::CollapsingHeader::new(RichText::new("A different pattern for one module").size(12.0).color(theme::BONE3)).id_salt("pattern_by_module").show(ui, |ui| {
-            for m in crate::suite::MODULES.iter().filter(|m| m.id != "home" && crate::suite::built(m.id)) {
-                ui.horizontal(|ui| {
-                    ui.label(m.title);
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        let mine = cfg.pattern_by.get(m.id).cloned();
-                        let shown = mine.as_deref().map_or_else(|| "Same as above".to_string(), |id| pattern_name(id).to_string());
-                        egui::ComboBox::from_id_salt(("module_pattern", m.id)).selected_text(shown).width(150.0).show_ui(ui, |ui| {
-                            if ui.selectable_label(mine.is_none(), "Same as above").clicked() { cfg.pattern_by.remove(m.id); }
-                            for (id, name, _) in crate::backdrop::PATTERNS { if ui.selectable_label(mine.as_deref() == Some(id), name).clicked() { cfg.pattern_by.insert(m.id.to_string(), id.to_string()); } }
+        f::field(ui, "Pattern strength", "How strongly the pattern shows.", |ui| {
+            ui.add(theme::slider(&mut cfg.pattern_strength, 0.2..=2.0).show_value(false));
+        });
+        egui::CollapsingHeader::new(RichText::new("A different pattern for one module").size(12.0).color(theme::BONE3))
+            .id_salt("pattern_by_module")
+            .show(ui, |ui| {
+                for m in crate::suite::MODULES.iter().filter(|m| m.id != "home" && crate::suite::built(m.id)) {
+                    ui.horizontal(|ui| {
+                        ui.label(m.title);
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            let mine = cfg.pattern_by.get(m.id).cloned();
+                            let shown = mine.as_deref().map_or_else(|| "Same as above".to_string(), |id| pattern_name(id).to_string());
+                            egui::ComboBox::from_id_salt(("module_pattern", m.id)).selected_text(shown).width(150.0).show_ui(ui, |ui| {
+                                if ui.selectable_label(mine.is_none(), "Same as above").clicked() {
+                                    cfg.pattern_by.remove(m.id);
+                                }
+                                for (id, name, _) in crate::backdrop::PATTERNS {
+                                    if ui.selectable_label(mine.as_deref() == Some(id), name).clicked() {
+                                        cfg.pattern_by.insert(m.id.to_string(), id.to_string());
+                                    }
+                                }
+                            });
                         });
                     });
-                });
-            }
-        });
+                }
+            });
     });
 }
 
@@ -80,28 +159,98 @@ const WHERE: [(&str, &str, &str); 9] = [
 ];
 
 impl Tab for Customize {
-    fn id(&self) -> &'static str { "customize" }
-    fn title(&self) -> &'static str { "SETTINGS" }
-    fn help(&self) -> &'static str { "Look: pick a background, choose for every module whether it shows and which picture, set your own pictures and tune how Kiln looks.\nStorage: what you brought into Kiln, how much space it takes, and removing it." }
+    fn id(&self) -> &'static str {
+        "customize"
+    }
+    fn title(&self) -> &'static str {
+        "SETTINGS"
+    }
+    fn help(&self) -> &'static str {
+        "Look: pick a background, choose for every module whether it shows and which picture, set your own pictures and tune how Kiln looks.\nStorage: what you brought into Kiln, how much space it takes, and removing it."
+    }
     fn ui(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
         use crate::forge_ui::{self as f, Tone};
-        if let Some(list) = fd::take_many("customize_own") { let mut added = 0; for p in list { match wallpaper::add_own(&p) { Ok(id) => { added += 1; let mut cfg = wallpaper::config(); if cfg.builtin_random { cfg.builtin_pool.push(id); } else { cfg.builtin = id; } wallpaper::set_config(cfg); } Err(e) => self.msg = e } } if added > 0 { self.msg = format!("Added {added} of your pictures"); } }
-        if let Some(target) = self.target.clone() { if let Some(p) = fd::take("customize_pick") { self.msg = match wallpaper::set(&target, &p) { Ok(()) => "Wallpaper set".to_string(), Err(e) => e }; self.target = None; } }
+        if let Some(list) = fd::take_many("customize_own") {
+            let mut added = 0;
+            for p in list {
+                match wallpaper::add_own(&p) {
+                    Ok(id) => {
+                        added += 1;
+                        let mut cfg = wallpaper::config();
+                        if cfg.builtin_random {
+                            cfg.builtin_pool.push(id);
+                        } else {
+                            cfg.builtin = id;
+                        }
+                        wallpaper::set_config(cfg);
+                    }
+                    Err(e) => self.msg = e,
+                }
+            }
+            if added > 0 {
+                self.msg = format!("Added {added} of your pictures");
+            }
+        }
+        if let Some(target) = self.target.clone() {
+            if let Some(p) = fd::take("customize_pick") {
+                self.msg = match wallpaper::set(&target, &p) {
+                    Ok(()) => "Wallpaper set".to_string(),
+                    Err(e) => e,
+                };
+                self.target = None;
+            }
+        }
         let mut page = self.page;
-        theme::top_bar(ui, "settings", |ui| { theme::segmented(ui, &mut page, &[(Page::Look, "Look", "Effects and backgrounds"), (Page::Storage, "Storage", "What you imported and the space it takes")]); }, |_| {});
+        theme::top_bar(
+            ui,
+            "settings",
+            |ui| {
+                theme::segmented(
+                    ui,
+                    &mut page,
+                    &[
+                        (Page::Look, "Look", "Effects and backgrounds"),
+                        (Page::Storage, "Storage", "What you imported and the space it takes"),
+                    ],
+                );
+            },
+            |_| {},
+        );
         self.page = page;
-        if self.page == Page::Storage { egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::INK1).inner_margin(egui::Margin::same(16))).show_inside(ui, |ui| self.storage.ui(ui)); return; }
-        let mut cfg = wallpaper::config(); let before = cfg.clone();
-        egui::Panel::left("customize_look").default_size(300.0).size_range(260.0..=380.0).frame(theme::card()).show_inside(ui, |ui| theme::fixed_panel(ui, |ui| {
-            f::slab(ui, "Speed", "", "gauge", |ui| {
-                ui.label(RichText::new("Scene view").font(egui::FontId::new(12.5, theme::medium())).color(theme::BONE2));
-                theme::segmented(ui, &mut cfg.view_quality, &[(0u8, "Fast", "Fewest pixels and softer while you move: best on slow computers"), (1u8, "Balanced", "Full detail, softer only while moving if your computer cannot keep up"), (2u8, "Sharp", "Every pixel, always, even while moving")]);
-            });
-            f::slab(ui, "Kiln look", "", "flame", |ui| {
-                if theme::quiet_button(ui, "Reset the look", "Back to the default effects and backgrounds").clicked() { let keep = cfg.hidden.clone(); cfg = wallpaper::Config::default(); cfg.hidden = keep; }
-            });
-            if !self.msg.is_empty() { f::callout(ui, Tone::Moss, &self.msg.clone()); }
-        }));
+        if self.page == Page::Storage {
+            egui::CentralPanel::default()
+                .frame(egui::Frame::NONE.fill(theme::INK1).inner_margin(egui::Margin::same(16)))
+                .show_inside(ui, |ui| self.storage.ui(ui));
+            return;
+        }
+        let mut cfg = wallpaper::config();
+        let before = cfg.clone();
+        egui::Panel::left("customize_look").default_size(300.0).size_range(260.0..=380.0).frame(theme::card()).show_inside(ui, |ui| {
+            theme::fixed_panel(ui, |ui| {
+                f::slab(ui, "Speed", "", "gauge", |ui| {
+                    ui.label(RichText::new("Scene view").font(egui::FontId::new(12.5, theme::medium())).color(theme::BONE2));
+                    theme::segmented(
+                        ui,
+                        &mut cfg.view_quality,
+                        &[
+                            (0u8, "Fast", "Fewest pixels and softer while you move: best on slow computers"),
+                            (1u8, "Balanced", "Full detail, softer only while moving if your computer cannot keep up"),
+                            (2u8, "Sharp", "Every pixel, always, even while moving"),
+                        ],
+                    );
+                });
+                f::slab(ui, "Kiln look", "", "flame", |ui| {
+                    if theme::quiet_button(ui, "Reset the look", "Back to the default effects and backgrounds").clicked() {
+                        let keep = cfg.hidden.clone();
+                        cfg = wallpaper::Config::default();
+                        cfg.hidden = keep;
+                    }
+                });
+                if !self.msg.is_empty() {
+                    f::callout(ui, Tone::Moss, &self.msg.clone());
+                }
+            })
+        });
         egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::INK1).inner_margin(egui::Margin::same(16))).show_inside(ui, |ui| {
             egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
                 pattern_slab(ui, &mut cfg);
@@ -195,21 +344,47 @@ impl Tab for Customize {
                 ui.data_mut(|d| d.insert_temp(fold_id, open));
             });
         });
-        if cfg != before { wallpaper::set_config(cfg); wallpaper::apply_look(ui.ctx()); }
+        if cfg != before {
+            wallpaper::set_config(cfg);
+            wallpaper::apply_look(ui.ctx());
+        }
     }
 }
 
-fn builtin_name(id: &str) -> String { wallpaper::builtin_name(id) }
+fn builtin_name(id: &str) -> String {
+    wallpaper::builtin_name(id)
+}
 
 fn pick_builtin(ui: &mut egui::Ui, cfg: &mut wallpaper::Config, key: &str, enabled: bool) {
     let current: String = cfg.builtin_by.get(key).cloned().unwrap_or_default();
-    let shown: String = if current.is_empty() { format!("Default ({})", if cfg.builtin_random { "random".to_string() } else if cfg.builtin.is_empty() { "None".to_string() } else { builtin_name(&cfg.builtin) }) } else if current == "none" { "None".to_string() } else { builtin_name(&current) };
+    let shown: String = if current.is_empty() {
+        format!(
+            "Default ({})",
+            if cfg.builtin_random {
+                "random".to_string()
+            } else if cfg.builtin.is_empty() {
+                "None".to_string()
+            } else {
+                builtin_name(&cfg.builtin)
+            }
+        )
+    } else if current == "none" {
+        "None".to_string()
+    } else {
+        builtin_name(&current)
+    };
     ui.add_enabled_ui(enabled, |ui| {
         egui::ComboBox::from_id_salt(("builtin_for", key)).selected_text(shown).width(190.0).show_ui(ui, |ui| {
-            if ui.selectable_label(current.is_empty(), "Default").clicked() { cfg.builtin_by.remove(key); }
-            if ui.selectable_label(current == "none", "None").clicked() { cfg.builtin_by.insert(key.to_string(), "none".to_string()); }
+            if ui.selectable_label(current.is_empty(), "Default").clicked() {
+                cfg.builtin_by.remove(key);
+            }
+            if ui.selectable_label(current == "none", "None").clicked() {
+                cfg.builtin_by.insert(key.to_string(), "none".to_string());
+            }
             for (id, name) in wallpaper::choices() {
-                if ui.selectable_label(current == id, name).clicked() { cfg.builtin_by.insert(key.to_string(), id.clone()); }
+                if ui.selectable_label(current == id, name).clicked() {
+                    cfg.builtin_by.insert(key.to_string(), id.clone());
+                }
             }
         });
     });

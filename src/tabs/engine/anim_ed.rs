@@ -1,5 +1,5 @@
 use super::*;
-use eframe::egui::{pos2, vec2, Align2, Color32, FontId, Pos2, Rect, RichText, Sense, Stroke, StrokeKind};
+use eframe::egui::{Align2, Color32, FontId, Pos2, Rect, RichText, Sense, Stroke, StrokeKind, pos2, vec2};
 
 pub const TRACK_KINDS: [(i64, &str, &str); 9] = [
     (0, "Property", "property, e.g. modulate or position:x"),
@@ -41,11 +41,7 @@ pub struct AnimEd {
 }
 
 pub(super) fn snapped(time: f32, step: f32, on: bool) -> f32 {
-    if on && step > 0.0001 {
-        (time / step).round() * step
-    } else {
-        time
-    }
+    if on && step > 0.0001 { (time / step).round() * step } else { time }
 }
 
 pub(super) fn walk_nodes(node: &Value, out: &mut Vec<String>) {
@@ -63,10 +59,18 @@ impl Engine {
     }
 
     pub(super) fn anim_extras(&mut self, ctx: &egui::Context, acts: &mut Vec<Act>, player: &str, name: &str, step: f64) {
-        let wanted: String = if self.xf.x.anim.onion && !self.anim_play { format!("{player}|{name}|{:.3}|{}", self.anim_time, self.xf.x.anim.onion_count) } else { String::new() };
+        let wanted: String = if self.xf.x.anim.onion && !self.anim_play {
+            format!("{player}|{name}|{:.3}|{}", self.anim_time, self.xf.x.anim.onion_count)
+        } else {
+            String::new()
+        };
         if wanted != self.xf.x.anim.onion_sent {
             self.xf.x.anim.onion_sent = wanted.clone();
-            acts.push(Act::Call("onion", json!([player, name, !wanted.is_empty(), self.anim_time, step.max(0.05), self.xf.x.anim.onion_count]), Rk::Quiet));
+            acts.push(Act::Call(
+                "onion",
+                json!([player, name, !wanted.is_empty(), self.anim_time, step.max(0.05), self.xf.x.anim.onion_count]),
+                Rk::Quiet,
+            ));
         }
         self.library_window(ctx, acts);
     }
@@ -74,59 +78,74 @@ impl Engine {
     pub(super) fn track_menu(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>, track: &Value, index: usize, player: &str, name: &str) {
         let kind: i64 = track["t"].as_i64().unwrap_or(0);
         let on: bool = track["on"].as_bool() != Some(false);
-                let send = |acts: &mut Vec<Act>, action: &str, value: Value| {
-                    acts.push(Act::Call("anim_track", json!([player, name, index, action, value]), Rk::Quiet));
-                };
-                let mut changed: bool = false;
-                if ui.button(if on { "Switch off" } else { "Switch on" }).clicked() {
-                    send(acts, "enabled", json!(!on));
+        let send = |acts: &mut Vec<Act>, action: &str, value: Value| {
+            acts.push(Act::Call("anim_track", json!([player, name, index, action, value]), Rk::Quiet));
+        };
+        let mut changed: bool = false;
+        if ui.button(if on { "Switch off" } else { "Switch on" }).clicked() {
+            send(acts, "enabled", json!(!on));
+            changed = true;
+        }
+        let interp: i64 = track["interp"].as_i64().unwrap_or(1);
+        ui.menu_button("Blending between keys", |ui| {
+            for (value, label) in INTERPOLATIONS.iter().enumerate() {
+                if ui.radio(interp == value as i64, *label).clicked() {
+                    send(acts, "interp", json!(value));
                     changed = true;
                 }
-                let interp: i64 = track["interp"].as_i64().unwrap_or(1);
-                ui.menu_button("Blending between keys", |ui| {
-                    for (value, label) in INTERPOLATIONS.iter().enumerate() {
-                        if ui.radio(interp == value as i64, *label).clicked() {
-                            send(acts, "interp", json!(value));
-                            changed = true;
-                        }
-                    }
-                });
-                if kind == 0 {
-                    let update: i64 = track["update"].as_i64().unwrap_or(0);
-                    ui.menu_button("Update mode", |ui| {
-                        for (value, label) in UPDATES.iter().enumerate() {
-                            if ui.radio(update == value as i64, *label).clicked() {
-                                send(acts, "update", json!(value));
-                                changed = true;
-                            }
-                        }
-                    });
-                }
-                for (label, action) in [("Move up", "up"), ("Move down", "down"), ("Remove track", "remove")] {
-                    if ui.button(label).clicked() {
-                        send(acts, action, Value::Null);
+            }
+        });
+        if kind == 0 {
+            let update: i64 = track["update"].as_i64().unwrap_or(0);
+            ui.menu_button("Update mode", |ui| {
+                for (value, label) in UPDATES.iter().enumerate() {
+                    if ui.radio(update == value as i64, *label).clicked() {
+                        send(acts, "update", json!(value));
                         changed = true;
                     }
                 }
-                if changed {
-                    self.xf.x.dope.sel = None;
-                    self.anim_reload(acts);
-                    ui.close();
-                }
+            });
+        }
+        for (label, action) in [("Move up", "up"), ("Move down", "down"), ("Remove track", "remove")] {
+            if ui.button(label).clicked() {
+                send(acts, action, Value::Null);
+                changed = true;
+            }
+        }
+        if changed {
+            self.xf.x.dope.sel = None;
+            self.anim_reload(acts);
+            ui.close();
+        }
     }
 
-    pub(super) fn bezier_handles(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>, track: &Value, index: usize, to_screen: &dyn Fn(f32, f32) -> Pos2, pixels: (f32, f32), player: &str, name: &str) {
+    pub(super) fn bezier_handles(
+        &mut self,
+        ui: &mut egui::Ui,
+        acts: &mut Vec<Act>,
+        track: &Value,
+        index: usize,
+        to_screen: &dyn Fn(f32, f32) -> Pos2,
+        pixels: (f32, f32),
+        player: &str,
+        name: &str,
+    ) {
         let Some((track_at, key_at)) = self.xf.x.dope.sel else { return };
         if track_at != index || track["t"].as_i64() != Some(6) {
             return;
         }
-        let (Some(time), Some(value), Some(handles)) = (track["k"][key_at].as_f64(), track["kv"][key_at].as_f64(), track["h"][key_at].as_array()) else { return };
+        let (Some(time), Some(value), Some(handles)) =
+            (track["k"][key_at].as_f64(), track["kv"][key_at].as_f64(), track["h"][key_at].as_array())
+        else {
+            return;
+        };
         let centre: Pos2 = to_screen(time as f32, value as f32);
         for (side, first) in [("in", 0usize), ("out", 2usize)] {
             let dt: f32 = handles.get(first).and_then(|v| v.as_f64()).unwrap_or(0.0) as f32;
             let dv: f32 = handles.get(first + 1).and_then(|v| v.as_f64()).unwrap_or(0.0) as f32;
             let at: Pos2 = to_screen(time as f32 + dt, value as f32 + dv);
-            let hit = ui.interact(Rect::from_center_size(at, vec2(11.0, 11.0)), egui::Id::new(("bezier", index, key_at, side)), Sense::drag());
+            let hit =
+                ui.interact(Rect::from_center_size(at, vec2(11.0, 11.0)), egui::Id::new(("bezier", index, key_at, side)), Sense::drag());
             ui.painter().line_segment([centre, at], Stroke::new(1.0, theme::BONE3));
             ui.painter().circle_filled(at, 3.5, if hit.hovered() || hit.dragged() { theme::EMBER_HI } else { theme::BONE });
             if hit.dragged() {
@@ -149,13 +168,18 @@ impl Engine {
         let names: Vec<String> = libraries.iter().filter_map(|l| l["name"].as_str().map(String::from)).collect();
         let mut open: bool = true;
         let mut calls: Vec<Value> = vec![];
-        egui::Window::new("Animation libraries").open(&mut open).default_width(520.0).show(ctx, |ui| { theme::dialog_look(ui);
+        egui::Window::new("Animation libraries").open(&mut open).default_width(520.0).show(ctx, |ui| {
+            theme::dialog_look(ui);
             egui::ScrollArea::vertical().max_height(360.0).show(ui, |ui| {
                 for library in &libraries {
                     let title: String = library["name"].as_str().unwrap_or("").to_string();
                     let file: &str = library["path"].as_str().unwrap_or("");
                     ui.horizontal_wrapped(|ui| {
-                        ui.label(RichText::new(if title.is_empty() { "(unnamed library)".to_string() } else { title.clone() }).strong().color(theme::EMBER_HI));
+                        ui.label(
+                            RichText::new(if title.is_empty() { "(unnamed library)".to_string() } else { title.clone() })
+                                .strong()
+                                .color(theme::EMBER_HI),
+                        );
                         if !file.is_empty() && !file.contains("::") {
                             ui.label(RichText::new(file).size(11.0).color(theme::BONE3));
                         }
@@ -216,7 +240,9 @@ impl Engine {
                 }
                 ui.menu_button("Load a library file ▾", |ui| {
                     for file in super::scene_ops::project_files(&project, &["tres", "res"]) {
-                        let text: bool = std::fs::read_to_string(project.join(file.trim_start_matches("res://"))).map(|t| t.lines().next().is_some_and(|l| l.contains("AnimationLibrary"))).unwrap_or(true);
+                        let text: bool = std::fs::read_to_string(project.join(file.trim_start_matches("res://")))
+                            .map(|t| t.lines().next().is_some_and(|l| l.contains("AnimationLibrary")))
+                            .unwrap_or(true);
                         if text && ui.button(&file).clicked() {
                             calls.push(json!([player, "load", self.xf.x.anim.new_library.trim(), "", file]));
                             ui.close();
@@ -248,7 +274,12 @@ impl Engine {
         let mut calls: Vec<Value> = vec![];
         ui.horizontal_wrapped(|ui| {
             ui.label(RichText::new("Tree root").color(theme::BONE3));
-            for (class, label) in [("AnimationNodeStateMachine", "State machine"), ("AnimationNodeBlendSpace1D", "Blend line (1D)"), ("AnimationNodeBlendSpace2D", "Blend area (2D)"), ("AnimationNodeBlendTree", "Blend tree")] {
+            for (class, label) in [
+                ("AnimationNodeStateMachine", "State machine"),
+                ("AnimationNodeBlendSpace1D", "Blend line (1D)"),
+                ("AnimationNodeBlendSpace2D", "Blend area (2D)"),
+                ("AnimationNodeBlendTree", "Blend tree"),
+            ] {
                 if ui.selectable_label(kind == class, label).clicked() && kind != class {
                     calls.push(json!([selected, "root", class]));
                 }
@@ -278,11 +309,17 @@ impl Engine {
         let high: (f32, f32) = (number(&tree["max"], 0), number(&tree["max"], 1));
         let blend: (f32, f32) = (number(&tree["blend"], 0), number(&tree["blend"], 1));
         ui.horizontal_wrapped(|ui| {
-            egui::ComboBox::from_id_salt("blend_anim").selected_text(if self.xf.x.anim.point_anim.is_empty() { "animation for new points" } else { self.xf.x.anim.point_anim.as_str() }).show_ui(ui, |ui| {
-                for name in tree["anims"].as_array().into_iter().flatten().filter_map(|v| v.as_str()) {
-                    ui.selectable_value(&mut self.xf.x.anim.point_anim, name.to_string(), name);
-                }
-            });
+            egui::ComboBox::from_id_salt("blend_anim")
+                .selected_text(if self.xf.x.anim.point_anim.is_empty() {
+                    "animation for new points"
+                } else {
+                    self.xf.x.anim.point_anim.as_str()
+                })
+                .show_ui(ui, |ui| {
+                    for name in tree["anims"].as_array().into_iter().flatten().filter_map(|v| v.as_str()) {
+                        ui.selectable_value(&mut self.xf.x.anim.point_anim, name.to_string(), name);
+                    }
+                });
             let mut at: [f32; 2] = [blend.0, blend.1];
             ui.label("Blend position");
             let mut moved: bool = ui.add(egui::DragValue::new(&mut at[0]).speed(0.01)).changed();
@@ -292,7 +329,11 @@ impl Engine {
             if moved {
                 calls.push(json!([selected, "blend", at[0], at[1]]));
             }
-            ui.label(RichText::new("Double-click adds a point. Drag moves it. Right-click removes. Alt+drag sets the blend position.").size(11.0).color(theme::BONE3));
+            ui.label(
+                RichText::new("Double-click adds a point. Drag moves it. Right-click removes. Alt+drag sets the blend position.")
+                    .size(11.0)
+                    .color(theme::BONE3),
+            );
         });
         let height: f32 = if flat { ui.available_height().clamp(120.0, 320.0) } else { 70.0 };
         let width: f32 = if flat { (height * 1.6).min(ui.available_width()) } else { ui.available_width() };
@@ -300,18 +341,39 @@ impl Engine {
         ui.painter().rect_filled(board, 4.0, theme::INK0);
         let inner: Rect = board.shrink(16.0);
         let span: (f32, f32) = ((high.0 - low.0).max(0.001), (high.1 - low.1).max(0.001));
-        let place = |p: (f32, f32)| pos2(inner.left() + (p.0 - low.0) / span.0 * inner.width(), if flat { inner.bottom() - (p.1 - low.1) / span.1 * inner.height() } else { inner.center().y });
-        let value_at = |p: Pos2| -> (f32, f32) { (low.0 + ((p.x - inner.left()) / inner.width()).clamp(0.0, 1.0) * span.0, if flat { low.1 + ((inner.bottom() - p.y) / inner.height()).clamp(0.0, 1.0) * span.1 } else { 0.0 }) };
+        let place = |p: (f32, f32)| {
+            pos2(
+                inner.left() + (p.0 - low.0) / span.0 * inner.width(),
+                if flat { inner.bottom() - (p.1 - low.1) / span.1 * inner.height() } else { inner.center().y },
+            )
+        };
+        let value_at = |p: Pos2| -> (f32, f32) {
+            (
+                low.0 + ((p.x - inner.left()) / inner.width()).clamp(0.0, 1.0) * span.0,
+                if flat { low.1 + ((inner.bottom() - p.y) / inner.height()).clamp(0.0, 1.0) * span.1 } else { 0.0 },
+            )
+        };
         ui.painter().rect_stroke(inner, 2.0, Stroke::new(1.0, theme::LINE), StrokeKind::Inside);
         let mut near: Option<usize> = None;
         for (index, point) in tree["points"].as_array().into_iter().flatten().enumerate() {
             let at: Pos2 = place((point["x"].as_f64().unwrap_or(0.0) as f32, point["y"].as_f64().unwrap_or(0.0) as f32));
-            let hit = ui.interact(Rect::from_center_size(at, vec2(14.0, 14.0)), egui::Id::new(("blend_point", index)), Sense::click_and_drag()).on_hover_text(point["anim"].as_str().unwrap_or(""));
+            let hit = ui
+                .interact(Rect::from_center_size(at, vec2(14.0, 14.0)), egui::Id::new(("blend_point", index)), Sense::click_and_drag())
+                .on_hover_text(point["anim"].as_str().unwrap_or(""));
             if hit.hovered() {
                 near = Some(index);
             }
             ui.painter().circle_filled(at, 5.5, if hit.hovered() { theme::EMBER_HI } else { theme::EMBER });
-            theme::text_fit(ui.painter(), at + vec2(0.0, -12.0), Align2::CENTER_CENTER, point["anim"].as_str().unwrap_or(""), FontId::proportional(10.5), theme::BONE2, 90.0, true);
+            theme::text_fit(
+                ui.painter(),
+                at + vec2(0.0, -12.0),
+                Align2::CENTER_CENTER,
+                point["anim"].as_str().unwrap_or(""),
+                FontId::proportional(10.5),
+                theme::BONE2,
+                90.0,
+                true,
+            );
             if hit.drag_stopped() {
                 if let Some(pointer) = hit.interact_pointer_pos() {
                     let next: (f32, f32) = value_at(pointer);
@@ -339,7 +401,21 @@ impl Engine {
         let selected: String = self.sel.clone();
         ui.horizontal_wrapped(|ui| {
             ui.menu_button("+ Node", |ui| {
-                for class in ["AnimationNodeAnimation", "AnimationNodeBlend2", "AnimationNodeBlend3", "AnimationNodeAdd2", "AnimationNodeAdd3", "AnimationNodeOneShot", "AnimationNodeTimeScale", "AnimationNodeTimeSeek", "AnimationNodeTransition", "AnimationNodeSub2", "AnimationNodeStateMachine", "AnimationNodeBlendSpace1D", "AnimationNodeBlendSpace2D"] {
+                for class in [
+                    "AnimationNodeAnimation",
+                    "AnimationNodeBlend2",
+                    "AnimationNodeBlend3",
+                    "AnimationNodeAdd2",
+                    "AnimationNodeAdd3",
+                    "AnimationNodeOneShot",
+                    "AnimationNodeTimeScale",
+                    "AnimationNodeTimeSeek",
+                    "AnimationNodeTransition",
+                    "AnimationNodeSub2",
+                    "AnimationNodeStateMachine",
+                    "AnimationNodeBlendSpace1D",
+                    "AnimationNodeBlendSpace2D",
+                ] {
                     if ui.button(class.trim_start_matches("AnimationNode")).clicked() {
                         calls.push(json!([selected, "node_add", class, 40.0, 40.0]));
                         ui.close();
@@ -348,12 +424,19 @@ impl Engine {
             });
             ui.label(RichText::new("Drag from a dot to an input. Right-click to cut or delete.").size(11.0).color(theme::BONE3));
         });
-        let (board, response) = ui.allocate_exact_size(vec2(ui.available_width(), ui.available_height().max(150.0)), Sense::click_and_drag());
+        let (board, response) =
+            ui.allocate_exact_size(vec2(ui.available_width(), ui.available_height().max(150.0)), Sense::click_and_drag());
         let painter: egui::Painter = ui.painter().with_clip_rect(board);
         painter.rect_filled(board, 4.0, theme::INK0);
         let nodes: Vec<Value> = tree["nodes"].as_array().cloned().unwrap_or_default();
         const WIDE: f32 = 150.0;
-        let height_of = |node: &Value| 24.0 + 17.0 * (node["inputs"].as_array().map_or(0, |a| a.len()) + node["amounts"].as_array().map_or(0, |a| a.len()) + usize::from(node["anim"].is_string())) as f32 + 6.0;
+        let height_of = |node: &Value| {
+            24.0 + 17.0
+                * (node["inputs"].as_array().map_or(0, |a| a.len())
+                    + node["amounts"].as_array().map_or(0, |a| a.len())
+                    + usize::from(node["anim"].is_string())) as f32
+                + 6.0
+        };
         let drag: Option<(String, egui::Vec2)> = self.xf.x.anim.graph_drag.clone();
         let origin = |node: &Value| -> Pos2 {
             let name: &str = node["name"].as_str().unwrap_or("");
@@ -365,7 +448,9 @@ impl Engine {
         };
         let find = |name: &str| nodes.iter().find(|node| node["name"].as_str() == Some(name));
         for link in tree["links"].as_array().into_iter().flatten() {
-            let (Some(into), Some(from)) = (link["input_node"].as_str().and_then(find), link["output_node"].as_str().and_then(find)) else { continue };
+            let (Some(into), Some(from)) = (link["input_node"].as_str().and_then(find), link["output_node"].as_str().and_then(find)) else {
+                continue;
+            };
             let index: f32 = link["input_index"].as_f64().unwrap_or(0.0) as f32;
             let a: Pos2 = origin(from) + vec2(WIDE, 12.0);
             let b: Pos2 = origin(into) + vec2(0.0, 24.0 + index * 17.0 + 8.0);
@@ -381,7 +466,16 @@ impl Engine {
             painter.rect_stroke(rect, 5.0, Stroke::new(1.0, theme::LINE), StrokeKind::Inside);
             let head: Rect = Rect::from_min_size(at, vec2(WIDE - 14.0, 22.0));
             let title = ui.interact(head.intersect(board), egui::Id::new(("tree_node", &name)), Sense::click_and_drag());
-            theme::text_fit(&painter, at + vec2(8.0, 12.0), Align2::LEFT_CENTER, &name, FontId::proportional(12.0), theme::BONE, WIDE - 24.0, true);
+            theme::text_fit(
+                &painter,
+                at + vec2(8.0, 12.0),
+                Align2::LEFT_CENTER,
+                &name,
+                FontId::proportional(12.0),
+                theme::BONE,
+                WIDE - 24.0,
+                true,
+            );
             if title.drag_started() {
                 self.xf.x.anim.graph_drag = Some((name.clone(), at - board.min - vec2(20.0, 10.0)));
             }
@@ -415,8 +509,18 @@ impl Engine {
             for (index, input) in node["inputs"].as_array().into_iter().flatten().enumerate() {
                 let dot: Pos2 = pos2(at.x, y + 8.0);
                 painter.circle_filled(dot, 4.0, theme::BONE2);
-                theme::text_fit(&painter, pos2(at.x + 9.0, y + 8.0), Align2::LEFT_CENTER, input.as_str().unwrap_or("in"), FontId::proportional(11.0), theme::BONE2, WIDE - 18.0, false);
-                let spot = ui.interact(Rect::from_center_size(dot, vec2(14.0, 14.0)), egui::Id::new(("tree_in", &name, index)), Sense::click());
+                theme::text_fit(
+                    &painter,
+                    pos2(at.x + 9.0, y + 8.0),
+                    Align2::LEFT_CENTER,
+                    input.as_str().unwrap_or("in"),
+                    FontId::proportional(11.0),
+                    theme::BONE2,
+                    WIDE - 18.0,
+                    false,
+                );
+                let spot =
+                    ui.interact(Rect::from_center_size(dot, vec2(14.0, 14.0)), egui::Id::new(("tree_in", &name, index)), Sense::click());
                 if spot.secondary_clicked() {
                     calls.push(json!([selected, "disconnect", name, index]));
                 }
@@ -428,14 +532,17 @@ impl Engine {
             if let Some(current) = node["anim"].as_str() {
                 let area: Rect = Rect::from_min_size(pos2(at.x + 6.0, y), vec2(WIDE - 12.0, 16.0));
                 let mut child: egui::Ui = ui.new_child(egui::UiBuilder::new().max_rect(area));
-                child.menu_button(RichText::new(if current.is_empty() { "pick animation ▾".to_string() } else { format!("{current} ▾") }).size(11.0), |ui| {
-                    for clip in tree["anims"].as_array().into_iter().flatten().filter_map(|v| v.as_str()) {
-                        if ui.button(clip).clicked() {
-                            calls.push(json!([selected, "node_anim", name, clip]));
-                            ui.close();
+                child.menu_button(
+                    RichText::new(if current.is_empty() { "pick animation ▾".to_string() } else { format!("{current} ▾") }).size(11.0),
+                    |ui| {
+                        for clip in tree["anims"].as_array().into_iter().flatten().filter_map(|v| v.as_str()) {
+                            if ui.button(clip).clicked() {
+                                calls.push(json!([selected, "node_anim", name, clip]));
+                                ui.close();
+                            }
                         }
-                    }
-                });
+                    },
+                );
                 y += 17.0;
             }
             for amount in node["amounts"].as_array().into_iter().flatten() {
@@ -443,7 +550,10 @@ impl Engine {
                 let mut value: f64 = amount["value"].as_f64().unwrap_or(0.0);
                 let area: Rect = Rect::from_min_size(pos2(at.x + 6.0, y), vec2(WIDE - 12.0, 16.0));
                 let mut child: egui::Ui = ui.new_child(egui::UiBuilder::new().max_rect(area));
-                if child.add(egui::DragValue::new(&mut value).speed(0.01).prefix(format!("{} ", key.rsplit('/').next().unwrap_or("")))).changed() {
+                if child
+                    .add(egui::DragValue::new(&mut value).speed(0.01).prefix(format!("{} ", key.rsplit('/').next().unwrap_or(""))))
+                    .changed()
+                {
                     calls.push(json!([selected, "amount", key, value]));
                 }
                 y += 17.0;
@@ -477,7 +587,9 @@ impl Engine {
             if ui.add(egui::DragValue::new(&mut fade).range(0.0..=60.0).speed(0.01).suffix(" s")).changed() {
                 change = Some(("xfade_time", json!(fade)));
             }
-            for (key, options) in [("switch_mode", &["Immediate", "Sync", "At the end"][..]), ("advance_mode", &["Off", "When asked", "Automatic"][..])] {
+            for (key, options) in
+                [("switch_mode", &["Immediate", "Sync", "At the end"][..]), ("advance_mode", &["Off", "When asked", "Automatic"][..])]
+            {
                 let now: usize = info[key].as_u64().unwrap_or(0) as usize;
                 egui::ComboBox::from_id_salt(("link", key)).selected_text(options.get(now).copied().unwrap_or("?")).show_ui(ui, |ui| {
                     for (index, label) in options.iter().enumerate() {

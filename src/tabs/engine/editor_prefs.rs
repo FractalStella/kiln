@@ -72,7 +72,11 @@ impl EditorPrefs {
     }
 
     pub fn load_from(path: &Path) -> EditorPrefs {
-        std::fs::read_to_string(path).ok().and_then(|text| serde_json::from_str::<EditorPrefs>(&text).ok()).map(|prefs| prefs.clamped()).unwrap_or_default()
+        std::fs::read_to_string(path)
+            .ok()
+            .and_then(|text| serde_json::from_str::<EditorPrefs>(&text).ok())
+            .map(|prefs| prefs.clamped())
+            .unwrap_or_default()
     }
 
     pub fn save_to(&self, path: &Path) {
@@ -104,7 +108,12 @@ fn prefs_file() -> Option<PathBuf> {
 
 const CATS: [&str; 8] = ["Interface", "Text editor", "2D and 3D", "File system", "Autosave", "Output", "Run", "Shortcuts"];
 const SHORTCUTS_CATEGORY: usize = 7;
-const ACCENTS: [(&str, Color32); 4] = [("Ember", Color32::from_rgb(214, 106, 48)), ("Moss", Color32::from_rgb(110, 160, 84)), ("Sky", Color32::from_rgb(86, 148, 214)), ("Violet", Color32::from_rgb(150, 110, 210))];
+const ACCENTS: [(&str, Color32); 4] = [
+    ("Ember", Color32::from_rgb(214, 106, 48)),
+    ("Moss", Color32::from_rgb(110, 160, 84)),
+    ("Sky", Color32::from_rgb(86, 148, 214)),
+    ("Violet", Color32::from_rgb(150, 110, 210)),
+];
 
 const ITEMS: [(usize, &str, &str, &str); 26] = [
     (1, "wrap_lines", "Wrap long lines", "Long lines continue underneath instead of scrolling sideways"),
@@ -132,7 +141,12 @@ const ITEMS: [(usize, &str, &str, &str); 26] = [
     (3, "confirm_discard", "Ask before discarding changes", "Off saves the scene first instead of asking"),
     (3, "new_file_dir", "New file folder", "Where new files go, relative to the project (blank for assets)"),
     (4, "autosave_minutes", "Autosave scene every (minutes)", "0 turns it off; saves only a changed scene"),
-    (5, "show_known_godot_messages", "Show known Godot messages", "Harmless notices the engine prints when a game closes, such as a report of audio still playing. Hidden by default"),
+    (
+        5,
+        "show_known_godot_messages",
+        "Show known Godot messages",
+        "Harmless notices the engine prints when a game closes, such as a report of audio still playing. Hidden by default",
+    ),
 ];
 
 pub(super) fn reset_item(prefs: &mut EditorPrefs, defaults: &EditorPrefs, id: &str) {
@@ -252,16 +266,23 @@ pub fn open_path(target: &str) {
     let _ = crate::open_target::open_target(target);
 }
 
-
 pub fn report_text(version: &str, project: &str, status: &str, engine_ready: bool) -> String {
-    format!("Kiln {version}\nPlatform: {} {}\nProject: {project}\nEngine: {status} (ready: {engine_ready})\n\nWhat I did:\n\nWhat I expected:\n\nWhat happened instead:\n", std::env::consts::OS, std::env::consts::ARCH)
+    format!(
+        "Kiln {version}\nPlatform: {} {}\nProject: {project}\nEngine: {status} (ready: {engine_ready})\n\nWhat I did:\n\nWhat I expected:\n\nWhat happened instead:\n",
+        std::env::consts::OS,
+        std::env::consts::ARCH
+    )
 }
 
 impl Engine {
     pub(super) fn menu_editor_more(&mut self, ui: &mut egui::Ui, _acts: &mut Vec<Act>) {
         ui.separator();
         let distraction: bool = self.xf.x.ep.saved_view.is_some();
-        if ui.selectable_label(distraction, "Distraction-free mode").on_hover_text("Hides the bottom panels and fills the window with the view").clicked() {
+        if ui
+            .selectable_label(distraction, "Distraction-free mode")
+            .on_hover_text("Hides the bottom panels and fills the window with the view")
+            .clicked()
+        {
             self.toggle_distraction();
             ui.close();
         }
@@ -332,7 +353,8 @@ impl Engine {
                 let line: usize = before.matches('\n').count();
                 let col: usize = before.rsplit('\n').next().map_or(0, |last| last.chars().count());
                 let style = crate::ember::detect(&file.text);
-                crate::ember::ide::word_at(&file.text, line, col).map(|found| (found.0, crate::ember::ide::doc_hit(&file.text, style, line, col, &self.db)))
+                crate::ember::ide::word_at(&file.text, line, col)
+                    .map(|found| (found.0, crate::ember::ide::doc_hit(&file.text, style, line, col, &self.db)))
             })
         } else {
             None
@@ -340,13 +362,15 @@ impl Engine {
         crate::ember::docs::warm();
         match found {
             Some((_, Some(crate::ember::ide::DocHit::Ref(target)))) => self.docs_open_at(target),
-            Some((word, _)) => { self.xf.x.ep.doc_open = true; self.xf.x.ep.doc_query = word; }
-            None => { self.xf.x.ep.doc_open = true; }
+            Some((word, _)) => {
+                self.xf.x.ep.doc_open = true;
+                self.xf.x.ep.doc_query = word;
+            }
+            None => {
+                self.xf.x.ep.doc_open = true;
+            }
         }
     }
-
-
-
 
     pub(super) fn editor_prefs_windows(&mut self, ctx: &egui::Context) {
         if !self.xf.x.ep.loaded {
@@ -412,7 +436,8 @@ impl Engine {
         let mut open: bool = true;
         let before: EditorPrefs = self.xf.x.ep.prefs.clone();
         let mut stage_keys: bool = false;
-        egui::Window::new("Editor settings").open(&mut open).default_width(560.0).default_height(420.0).show(ctx, |ui| { theme::dialog_look(ui);
+        egui::Window::new("Editor settings").open(&mut open).default_width(560.0).default_height(420.0).show(ctx, |ui| {
+            theme::dialog_look(ui);
             ui.add(egui::TextEdit::singleline(&mut self.xf.x.ep.query).hint_text("Search settings").desired_width(f32::INFINITY));
             ui.separator();
             let query: String = self.xf.x.ep.query.trim().to_lowercase();
@@ -431,9 +456,19 @@ impl Engine {
                     let mut shown: usize = 0;
                     egui::ScrollArea::vertical().id_salt("ep_rows").max_height((ui.available_height() - 36.0).max(160.0)).show(ui, |ui| {
                         for (page, name) in CATS.iter().enumerate() {
-                            let rows: Vec<&(usize, &str, &str, &str)> = ITEMS.iter().filter(|(item_cat, _, label, tip)| {
-                                *item_cat == page && if query.is_empty() { page == cat } else { label.to_lowercase().contains(&query) || tip.to_lowercase().contains(&query) || name.to_lowercase().contains(&query) }
-                            }).collect();
+                            let rows: Vec<&(usize, &str, &str, &str)> = ITEMS
+                                .iter()
+                                .filter(|(item_cat, _, label, tip)| {
+                                    *item_cat == page
+                                        && if query.is_empty() {
+                                            page == cat
+                                        } else {
+                                            label.to_lowercase().contains(&query)
+                                                || tip.to_lowercase().contains(&query)
+                                                || name.to_lowercase().contains(&query)
+                                        }
+                                })
+                                .collect();
                             if rows.is_empty() {
                                 continue;
                             }
@@ -453,7 +488,9 @@ impl Engine {
                             }
                         }
                     }
-                    if (query.is_empty() && cat == SHORTCUTS_CATEGORY) || (!query.is_empty() && ("shortcuts keys keyboard navigation".contains(&query) || shown == 0)) {
+                    if (query.is_empty() && cat == SHORTCUTS_CATEGORY)
+                        || (!query.is_empty() && ("shortcuts keys keyboard navigation".contains(&query) || shown == 0))
+                    {
                         crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Keys and mouse navigation live in the stage settings.");
                         theme::grid("ep_keys").show(ui, |ui| {
                             for (action, label, _) in super::settings::ACTIONS {
@@ -485,13 +522,14 @@ impl Engine {
         }
     }
 
-
     fn report_windows(&mut self, ctx: &egui::Context) {
         if self.xf.x.ep.report_open {
             let project: String = self.project().map(|path| path.display().to_string()).unwrap_or_default();
-            let mut text: String = report_text(env!("CARGO_PKG_VERSION"), &project, &self.status, self.host.as_ref().is_some_and(|host| host.is_ready()));
+            let mut text: String =
+                report_text(env!("CARGO_PKG_VERSION"), &project, &self.status, self.host.as_ref().is_some_and(|host| host.is_ready()));
             let mut open: bool = true;
-            egui::Window::new("Report a problem").open(&mut open).default_width(480.0).show(ctx, |ui| { theme::dialog_look(ui);
+            egui::Window::new("Report a problem").open(&mut open).default_width(480.0).show(ctx, |ui| {
+                theme::dialog_look(ui);
                 crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Nothing is sent. Copy it into your report.");
                 ui.add(egui::TextEdit::multiline(&mut text).desired_rows(12).desired_width(f32::INFINITY).font(egui::TextStyle::Monospace));
                 if ui.button("Copy to clipboard").clicked() {
@@ -504,7 +542,8 @@ impl Engine {
         }
         if self.xf.x.ep.about_open {
             let mut open: bool = true;
-            egui::Window::new("About Kiln").open(&mut open).collapsible(false).show(ctx, |ui| { theme::dialog_look(ui);
+            egui::Window::new("About Kiln").open(&mut open).collapsible(false).show(ctx, |ui| {
+                theme::dialog_look(ui);
                 ui.label(RichText::new(format!("Kiln {}", env!("CARGO_PKG_VERSION"))).strong().size(16.0).color(theme::EMBER_HI));
                 ui.label(format!("{} {}", std::env::consts::OS, std::env::consts::ARCH));
                 ui.label(RichText::new(format!("Engine: {}", self.status)).color(theme::BONE3));
@@ -515,9 +554,6 @@ impl Engine {
         }
     }
 }
-
-
-
 
 #[cfg(test)]
 #[path = "../../../tests/unit/tabs/engine/editor_prefs/tests.rs"]

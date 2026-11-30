@@ -1,12 +1,15 @@
 use std::path::Path;
 
 pub(super) fn default_method(target: &str, signal: &str) -> String {
-    let name: String = target.rsplit('/').next().unwrap_or("").trim_matches('.').chars().map(|c| if c.is_alphanumeric() { c.to_ascii_lowercase() } else { '_' }).collect();
-    if name.is_empty() {
-        format!("_on_{signal}")
-    } else {
-        format!("_on_{name}_{signal}")
-    }
+    let name: String = target
+        .rsplit('/')
+        .next()
+        .unwrap_or("")
+        .trim_matches('.')
+        .chars()
+        .map(|c| if c.is_alphanumeric() { c.to_ascii_lowercase() } else { '_' })
+        .collect();
+    if name.is_empty() { format!("_on_{signal}") } else { format!("_on_{name}_{signal}") }
 }
 
 pub(super) fn method_line(file: &Path, method: &str) -> Option<u32> {
@@ -20,7 +23,8 @@ pub(super) fn add_method(file: &Path, method: &str, args: &str) -> Result<bool, 
     if text.contains("# kiln-generated-from:") || method_line(file, method).is_some() {
         return Ok(false);
     }
-    let valid: bool = !method.is_empty() && method.chars().all(|c| c.is_alphanumeric() || c == '_') && !method.starts_with(|c: char| c.is_ascii_digit());
+    let valid: bool =
+        !method.is_empty() && method.chars().all(|c| c.is_alphanumeric() || c == '_') && !method.starts_with(|c: char| c.is_ascii_digit());
     if !valid {
         return Err(format!("{method} is not a method name"));
     }
