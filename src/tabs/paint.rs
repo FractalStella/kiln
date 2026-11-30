@@ -502,8 +502,7 @@ impl Paint {
     }
     fn zoom_at(&mut self, p: Pos2, f: f32) {
         let nz = (self.zoom * f).clamp(0.02, 128.0);
-        let m = p - self.canvas_rect.min;
-        self.pan = m - (m - self.pan) * (nz / self.zoom);
+        self.pan = crate::ui::view2d::zoom_about(self.pan, p - self.canvas_rect.min, self.zoom, nz);
         self.zoom = nz;
     }
 

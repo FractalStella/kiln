@@ -368,8 +368,7 @@ impl PhotoTab {
             {
                 let before = self.zoom;
                 self.zoom = (self.zoom * (1.0 + scroll * 0.002)).clamp(0.02, 40.0);
-                let from_centre = at - rect.center() - self.pan;
-                self.pan -= from_centre * (self.zoom / before - 1.0);
+                self.pan = crate::ui::view2d::zoom_about(self.pan, at - rect.center(), before, self.zoom);
             }
         }
         let zoom = self.zoom;
