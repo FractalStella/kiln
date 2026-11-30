@@ -10,146 +10,266 @@ use std::{
     sync::mpsc,
     time::{Duration, Instant},
 };
+#[path = "engine/assets/addons.rs"]
 mod addons;
+#[path = "engine/anim/anim_ed.rs"]
 mod anim_ed;
+#[path = "engine/anim/anim_panel.rs"]
 mod anim_panel;
+#[path = "engine/stage/arrange.rs"]
 mod arrange;
+#[path = "engine/assets/asset_lib.rs"]
 mod asset_lib;
+#[path = "engine/core/bg.rs"]
 mod bg;
+#[path = "engine/script/brackets.rs"]
 mod brackets;
+#[path = "engine/script/code_extras.rs"]
 mod code_extras;
+#[path = "engine/script/csharp_ui.rs"]
 mod csharp_ui;
+#[path = "engine/debug/dbg.rs"]
 mod dbg;
+#[path = "engine/debug/debug_more.rs"]
 mod debug_more;
+#[path = "engine/core/dock_tabs.rs"]
 mod dock_tabs;
+#[path = "engine/script/docs_ui.rs"]
 mod docs_ui;
+#[path = "engine/host/engine_dl.rs"]
 mod engine_dl;
+#[path = "engine/project/export.rs"]
 mod export;
+#[path = "engine/core/flags.rs"]
 mod flags;
+#[path = "engine/core/forge.rs"]
 mod forge;
+#[path = "engine/anim/frame_strip.rs"]
 mod frame_strip;
+#[path = "engine/core/gate.rs"]
 mod gate;
+#[path = "engine/project/git_dock.rs"]
 mod git_dock;
+#[path = "engine/stage/gizmo_live.rs"]
 mod gizmo_live;
+#[path = "engine/inspect/graphics.rs"]
 mod graphics;
+#[path = "engine/core/history.rs"]
 mod history;
+#[path = "engine/core/home.rs"]
 mod home;
+#[path = "engine/host/host.rs"]
 pub mod host;
+#[path = "engine/core/hub.rs"]
 mod hub;
+#[path = "engine/core/icons.rs"]
 mod icons;
+#[path = "engine/script/ide_ui.rs"]
 mod ide_ui;
+#[path = "engine/inspect/inspector_bar.rs"]
 mod inspector_bar;
+#[path = "engine/inspect/inspector_pages.rs"]
 mod inspector_pages;
+#[path = "engine/core/keymap.rs"]
 mod keymap;
+#[path = "engine/project/lean.rs"]
 mod lean;
+#[path = "engine/assets/library_bar.rs"]
 mod library_bar;
+#[path = "engine/assets/libx.rs"]
 mod libx;
+#[path = "engine/host/live_sync.rs"]
 mod live_sync;
+#[path = "engine/core/main_screen.rs"]
 mod main_screen;
+#[path = "engine/project/merge.rs"]
 mod merge;
+#[path = "engine/debug/pad.rs"]
 mod pad;
+#[path = "engine/assets/parts.rs"]
 mod parts;
+#[path = "engine/assets/parts_ui.rs"]
 mod parts_ui;
+#[path = "engine/inspect/pcfg.rs"]
 mod pcfg;
 #[cfg(test)]
 #[path = "../../tests/unit/tabs/engine/perf.rs"]
 mod perf;
+#[path = "engine/stage/pictures.rs"]
 mod pictures;
+#[path = "engine/assets/plugins.rs"]
 mod plugins;
+#[path = "engine/project/po.rs"]
 mod po;
+#[path = "engine/script/problems.rs"]
 mod problems;
+#[path = "engine/inspect/projset.rs"]
 mod projset;
+#[path = "engine/inspect/projset_more.rs"]
 mod projset_more;
+#[path = "engine/inspect/psettings.rs"]
 mod psettings;
+#[path = "engine/host/runtime_xform.rs"]
 mod runtime_xform;
 #[cfg(test)]
 #[path = "../../tests/unit/tabs/engine/shots.rs"]
 mod shots;
+#[path = "engine/assets/store.rs"]
 mod store;
+#[path = "engine/core/studio.rs"]
 mod studio;
+#[path = "engine/stage/tile_ed.rs"]
 mod tile_ed;
+#[path = "engine/core/types.rs"]
 mod types;
+#[path = "engine/inspect/vshader.rs"]
 mod vshader;
+#[path = "engine/host/watch.rs"]
 mod watch;
+#[path = "engine/project/web.rs"]
 mod web;
+#[path = "engine/host/wiring.rs"]
 mod wiring;
 #[allow(unused_imports)]
 use types::*;
 pub(crate) use types::{Bottom, Crash, Xf, backoff};
+#[path = "engine/core/session.rs"]
 mod session;
 #[allow(unused_imports)]
 use session::*;
+#[path = "engine/core/play.rs"]
 mod play;
 #[allow(unused_imports)]
 use play::*;
+#[path = "engine/core/pump.rs"]
 mod pump;
 #[allow(unused_imports)]
 use pump::*;
+#[path = "engine/core/actions.rs"]
 mod actions;
 #[allow(unused_imports)]
 use actions::*;
 mod panels_git {
     pub use crate::tabs::projects::core::Row;
 }
+#[path = "engine/assets/add_part.rs"]
 mod add_part;
+#[path = "engine/assets/assets.rs"]
 mod assets;
+#[path = "engine/project/budget.rs"]
 mod budget;
+#[path = "engine/debug/console.rs"]
 mod console;
+#[path = "engine/project/desk_export.rs"]
 mod desk_export;
+#[path = "engine/core/docking.rs"]
 mod docking;
+#[path = "engine/anim/dope_sheet.rs"]
 mod dope_sheet;
+#[path = "engine/core/drawer.rs"]
 mod drawer;
+#[path = "engine/inspect/editor_prefs.rs"]
 mod editor_prefs;
+#[path = "engine/host/embed.rs"]
 mod embed;
+#[path = "engine/script/engine_complete.rs"]
 mod engine_complete;
+#[path = "engine/host/engine_lint.rs"]
 mod engine_lint;
+#[path = "engine/core/extras.rs"]
 mod extras;
+#[path = "engine/core/file_kinds.rs"]
 mod file_kinds;
+#[path = "engine/stage/game_view.rs"]
 mod game_view;
+#[path = "engine/stage/grid2d.rs"]
 mod grid2d;
+#[path = "engine/core/help.rs"]
 mod help;
+#[path = "engine/script/ide_pick.rs"]
 mod ide_pick;
+#[path = "engine/core/kind_glyphs.rs"]
 mod kind_glyphs;
+#[path = "engine/core/kinds.rs"]
 mod kinds;
+#[path = "engine/script/known_messages.rs"]
 mod known_messages;
+#[path = "engine/assets/library.rs"]
 mod library;
+#[path = "engine/inspect/lint_settings.rs"]
 mod lint_settings;
+#[path = "engine/core/menubar.rs"]
 mod menubar;
+#[path = "engine/stage/nav.rs"]
 mod nav;
+#[path = "engine/project/newgame.rs"]
 pub(crate) mod newgame;
+#[path = "engine/core/panels.rs"]
 mod panels;
+#[path = "engine/stage/poly_edit.rs"]
 mod poly_edit;
+#[path = "engine/debug/profiler.rs"]
 mod profiler;
+#[path = "engine/project/project_menu.rs"]
 mod project_menu;
+#[path = "engine/core/recovery.rs"]
 mod recovery;
+#[path = "engine/project/refs.rs"]
 mod refs;
+#[path = "engine/debug/run_debug.rs"]
 mod run_debug;
+#[path = "engine/project/scene_ops.rs"]
 mod scene_ops;
+#[path = "engine/script/scripts.rs"]
 mod scripts;
+#[path = "engine/core/settings.rs"]
 mod settings;
+#[path = "engine/inspect/special_cards.rs"]
 mod special_cards;
+#[path = "engine/inspect/sprite_card.rs"]
 mod sprite_card;
+#[path = "engine/stage/stage_cmds.rs"]
 mod stage_cmds;
+#[path = "engine/stage/stage_drop.rs"]
 mod stage_drop;
+#[path = "engine/stage/stage_keys.rs"]
 mod stage_keys;
+#[path = "engine/stage/stage_menu.rs"]
 mod stage_menu;
+#[path = "engine/stage/stage_overlay.rs"]
 mod stage_overlay;
+#[path = "engine/stage/stage_prefs.rs"]
 mod stage_prefs;
+#[path = "engine/stage/stage_sync.rs"]
 mod stage_sync;
+#[path = "engine/core/start.rs"]
 mod start;
+#[path = "engine/inspect/state_editor.rs"]
 mod state_editor;
+#[path = "engine/inspect/traits_card.rs"]
 mod traits_card;
+#[path = "engine/stage/view.rs"]
 mod view;
+#[path = "engine/stage/viewcube.rs"]
 mod viewcube;
+#[path = "engine/core/welcome.rs"]
 mod welcome;
 use crate::svgprev;
+#[path = "engine/inspect/curve_ed.rs"]
 mod curve_ed;
+#[path = "engine/script/find_replace.rs"]
 mod find_replace;
+#[path = "engine/stage/gm_paint.rs"]
 mod gm_paint;
+#[path = "engine/inspect/gradient_ed.rs"]
 mod gradient_ed;
+#[path = "engine/inspect/import_ed.rs"]
 mod import_ed;
+#[path = "engine/project/pot.rs"]
 mod pot;
+#[path = "engine/inspect/presets_ed.rs"]
 mod presets_ed;
+#[path = "engine/inspect/theme_ed.rs"]
 mod theme_ed;
 use crate::ember::{self, Diag, ide as eide};
 use host::Host;

@@ -1,0 +1,217 @@
+use super::*;
+use eframe::egui::RichText;
+use std::sync::mpsc;
+
+pub const TARGETS: [(&str, &str, &str); 2] =
+    [("Windows Desktop", "Windows", "A .exe your players double-click"), ("Linux", "Linux", "For Linux and the Steam Deck")];
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum Msg {
+    Stage(String),
+    Progress(f32),
+    Log(String),
+    Done(PathBuf),
+    Failed(String),
+}
+
+#[derive(Default)]
+pub struct DeskUi {
+    pub picked: Vec<&'static str>,
+    pub chosen: bool,
+    job: Option<mpsc::Receiver<Msg>>,
+    pub stage: String,
+    pub progress: Option<f32>,
+    pub log: Vec<String>,
+    pub made: Vec<PathBuf>,
+    pub error: Option<String>,
+}
+
+impl DeskUi {
+    pub fn busy(&self) -> bool {
+        self.job.is_some()
+    }
+    pub fn take(&mut self, msg: Msg) {
+        match msg {
+            Msg::Stage(s) => {
+                self.log.push(s.clone());
+                self.stage = s;
+                self.progress = None;
+            }
+            Msg::Progress(p) => self.progress = Some(p.clamp(0.0, 1.0)),
+            Msg::Log(l) => {
+                self.log.push(l);
+                if self.log.len() > 400 {
+                    self.log.remove(0);
+                }
+            }
+            Msg::Done(path) => self.made.push(path),
+            Msg::Failed(e) => self.error = Some(e),
+        }
+    }
+    fn poll(&mut self) {
+        let Some(rx) = &self.job else { return };
+        let mut got = vec![];
+        let ended = loop {
+            match rx.try_recv() {
+                Ok(m) => got.push(m),
+                Err(mpsc::TryRecvError::Empty) => break false,
+                Err(_) => break true,
+            }
+        };
+        for m in got {
+            self.take(m);
+        }
+        if ended {
+            self.job = None;
+            self.progress = None;
+        }
+    }
+    fn start(&mut self, project: &Path, ctx: &egui::Context) {
+        let (tx, rx) = mpsc::channel();
+        self.job = Some(rx);
+        self.log.clear();
+        self.made.clear();
+        self.error = None;
+        self.stage = "Getting ready".into();
+        let (project, targets, ctx) = (project.to_path_buf(), self.picked.clone(), ctx.clone());
+        std::thread::spawn(move || {
+            let tell = |m: Msg| {
+                let _ = tx.send(m);
+                ctx.request_repaint();
+            };
+            if let Err(e) = run(&project, &targets, &tell) {
+                tell(Msg::Failed(e));
+            }
+        });
+    }
+}
+
+fn run(project: &Path, targets: &[&str], tell: &(dyn Fn(Msg) + Sync)) -> Result<(), String> {
+    for platform in targets {
+        crate::csharp::check_export(project, platform, false)?;
+    }
+    let (version, ready) = super::export::templates_ready();
+    if !ready && !crate::csharp::is_csharp_project(project) {
+        if version.is_none() {
+            return Err("Kiln's own engine program was not found. Reinstall Kiln".into());
+        }
+        tell(Msg::Stage("Downloading the export templates (about 1 GB, only the first time)".into()));
+        super::export::install_templates_with(&|l| tell(Msg::Stage(l)), &|p| tell(Msg::Progress(p)))?;
+    }
+    for platform in targets {
+        let find = || crate::tabs::projects::core::godot_presets(project).into_iter().find(|p| p.platform == *platform);
+        let preset = match find() {
+            Some(p) => p,
+            None => {
+                super::export::add_preset(project, platform)?;
+                find().ok_or_else(|| format!("Could not set up the {platform} export"))?
+            }
+        };
+        tell(Msg::Stage(format!("Building for {}", TARGETS.iter().find(|t| t.0 == *platform).map_or(*platform, |t| t.1))));
+        let out = super::export::build(project, &preset, &serde_json::json!({}), &|l| tell(Msg::Log(l)))?;
+        tell(Msg::Done(out));
+    }
+    tell(Msg::Stage("Finished".into()));
+    Ok(())
+}
+
+pub fn ui(ui: &mut egui::Ui, st: &mut DeskUi, project: &Path, ctx: &egui::Context) {
+    use crate::forge_ui::{self as f, Brick, Tone};
+    if !st.chosen {
+        st.chosen = true;
+        st.picked = vec![if cfg!(windows) { "Windows Desktop" } else { "Linux" }];
+    }
+    st.poll();
+    let sharp = crate::csharp::is_csharp_project(project);
+    f::slab(ui, "Export to your computer", "", "export", |ui| {
+        ui.add_enabled_ui(!st.busy(), |ui| {
+            let items: Vec<Brick> = TARGETS
+                .iter()
+                .map(|t| Brick {
+                    title: t.1,
+                    tagline: t.2,
+                    icon: "export",
+                    glaze: if st.picked.contains(&t.0) { theme::EMBER } else { theme::TEAL },
+                    tip_title: t.1,
+                    tip_body: "Click to include or leave out",
+                })
+                .collect();
+            if let Some(i) = f::bricks(ui, 240.0, &items, None) {
+                let id = TARGETS[i].0;
+                if let Some(at) = st.picked.iter().position(|p| *p == id) {
+                    st.picked.remove(at);
+                } else {
+                    st.picked.push(id);
+                }
+            }
+            ui.horizontal_wrapped(|ui| {
+                for t in TARGETS {
+                    let on = st.picked.contains(&t.0);
+                    ui.label(RichText::new(format!("{} {}", if on { "✔" } else { "○" }, t.1)).color(if on {
+                        theme::EMBER_HI
+                    } else {
+                        theme::BONE3
+                    }));
+                }
+            });
+        });
+        ui.add_space(6.0);
+        ui.horizontal_wrapped(|ui| {
+            let label = if st.picked.len() == 2 {
+                "Build for Windows and Linux".to_string()
+            } else {
+                format!("Build for {}", st.picked.first().and_then(|p| TARGETS.iter().find(|t| t.0 == *p)).map_or("…", |t| t.1))
+            };
+            ui.add_enabled_ui(!st.busy() && !st.picked.is_empty(), |ui| {
+                if theme::primary_button(ui, "export", &label, "Builds a release version into the project's builds folder").clicked() {
+                    st.start(project, ctx);
+                }
+            });
+            if sharp {
+                f::chip(ui, "C# game: Windows and Linux only", Tone::Gold);
+            }
+        });
+        if st.busy() {
+            ui.add_space(4.0);
+            ui.horizontal(|ui| {
+                ui.spinner();
+                ui.add(egui::Label::new(RichText::new(&st.stage).color(theme::BONE)).wrap());
+            });
+            match st.progress {
+                Some(p) => {
+                    ui.add(egui::ProgressBar::new(p).desired_width(ui.available_width()).text(format!("{:.0}%", p * 100.0)));
+                }
+                None => {
+                    ui.add(egui::ProgressBar::new(1.0).desired_width(ui.available_width()).animate(true).fill(theme::EMBER_DIM));
+                }
+            }
+            ui.label(RichText::new("You can keep working while this runs.").small().color(theme::BONE3));
+            ctx.request_repaint_after(Duration::from_millis(100));
+        }
+        if let Some(e) = &st.error {
+            f::callout(ui, Tone::Gold, &format!("The export stopped: {e}"));
+        }
+        for out in st.made.clone() {
+            ui.horizontal_wrapped(|ui| {
+                ui.label(RichText::new("✔ Ready").color(theme::MOSS));
+                ui.add(egui::Label::new(RichText::new(out.display().to_string()).monospace().size(11.0).color(theme::BONE2)).truncate());
+                if ui.button("Open the folder").clicked() {
+                    super::panels::open_path(&out);
+                }
+            });
+        }
+        if !st.log.is_empty() {
+            ui.collapsing("Details", |ui| {
+                egui::ScrollArea::vertical().id_salt("desk_export_log").max_height(150.0).stick_to_bottom(true).show(ui, |ui| {
+                    for l in &st.log {
+                        ui.label(RichText::new(l).monospace().size(11.0).color(theme::BONE2));
+                    }
+                });
+            });
+        }
+    });
+}
+
+#[cfg(test)]
+#[path = "../../../../tests/unit/tabs/engine/desk_export/tests.rs"]
+mod tests;
