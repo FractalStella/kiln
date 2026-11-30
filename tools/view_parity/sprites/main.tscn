@@ -1,0 +1,47 @@
+[gd_scene format=3]
+
+[ext_resource type="Texture2D" path="res://check.png" id="1"]
+
+[node name="Main" type="Node2D"]
+
+[node name="Sharp" type="Sprite2D" parent="."]
+texture_filter = 1
+position = Vector2(120, 100)
+rotation = 0
+scale = Vector2(14, 14)
+texture = ExtResource("1")
+
+[node name="Smooth" type="Sprite2D" parent="."]
+texture_filter = 2
+position = Vector2(320, 100)
+rotation = 0
+scale = Vector2(14, 14)
+texture = ExtResource("1")
+
+[node name="Turned" type="Sprite2D" parent="."]
+texture_filter = 1
+position = Vector2(520, 100)
+rotation = 0.4
+scale = Vector2(11, 11)
+texture = ExtResource("1")
+
+[node name="Small" type="Sprite2D" parent="."]
+texture_filter = 1
+position = Vector2(120, 270)
+rotation = 0
+scale = Vector2(3, 3)
+texture = ExtResource("1")
+
+[node name="Mip" type="Sprite2D" parent="."]
+texture_filter = 4
+position = Vector2(320, 270)
+rotation = 0
+scale = Vector2(0.9, 0.9)
+texture = ExtResource("1")
+
+[node name="Wide" type="Sprite2D" parent="."]
+texture_filter = 1
+position = Vector2(500, 270)
+rotation = -0.2
+scale = Vector2(9, 9)
+texture = ExtResource("1")

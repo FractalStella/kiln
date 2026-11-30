@@ -94,7 +94,7 @@ def main():
     project = os.path.join(ROOT, "tools", "view_parity", kind)
     with tempfile.TemporaryDirectory() as work:
         first = play(project, work)
-        second = view(project, work, kind == "2d")
+        second = view(project, work, kind in ("2d", "sprites"))
     if first[:2] != second[:2]:
         print("sizes differ", first[:2], second[:2])
         return 1
