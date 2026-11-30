@@ -71,7 +71,7 @@ pub const RANGES: &[(&str, f32, f32, f32, &str)] = &[
     ("hpf_ramp", -1.0, 1.0, 0.01, "High-pass sweep"),
     ("volume", 0.0, 1.0, 0.01, "Volume"),
     ("bits", 2.0, 16.0, 1.0, "Bit depth (lo-fi)"),
-    ("crush", 1.0, 16.0, 1.0, "Sample-rate divide (lo-fi)"),
+    ("crush", 1.0, 16.0, 1.0, "Sample-rate divide"),
 ];
 pub fn range(k: &str) -> Option<(f32, f32, f32, &'static str)> {
     RANGES.iter().find(|r| r.0 == k).map(|r| (r.1, r.2, r.3, r.4))
