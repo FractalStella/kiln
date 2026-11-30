@@ -28,7 +28,7 @@ pub(super) fn station_of_path(rel: &str) -> Station {
 pub(crate) struct Heat { pub last_fire: u64, pub hot: Vec<(String, Station, u64)>, pub total: usize, pub at: Option<Instant> }
 
 impl Heat {
-    pub fn count(&self, s: Station) -> usize { self.hot.iter().filter(|h| h.1 == s).count() }
+    #[cfg(test)] pub fn count(&self, s: Station) -> usize { self.hot.iter().filter(|h| h.1 == s).count() }
     pub fn level(&self) -> f32 { if self.hot.is_empty() { 0.0 } else { ((self.hot.len() as f32).ln_1p() / 4.0).clamp(0.08, 1.0) } }
 }
 
@@ -41,43 +41,9 @@ pub(super) fn compute_heat(proj: &Path) -> Heat {
     walk(proj, proj, &mut h); h.hot.sort_by(|a, b| b.2.cmp(&a.2)); h.at = Some(Instant::now()); h
 }
 
-/// A glyph for each station, drawn from lines and circles so the rail has its own look.
-pub(super) fn glyph(p: &egui::Painter, c: egui::Pos2, s: Station, col: Color32) {
-    let st = Stroke::new(1.6, col); let r = 8.0;
-    match s {
-        Station::Forge | Station::Fire => { p.add(egui::Shape::convex_polygon(vec![c + vec2(0.0, -r), c + vec2(r * 0.8, r * 0.1), c + vec2(r * 0.45, r), c + vec2(-r * 0.45, r), c + vec2(-r * 0.8, r * 0.1)], col.gamma_multiply(0.25), st)); p.circle_filled(c + vec2(0.0, r * 0.35), 2.6, col); }
-        Station::Cast => { p.circle_stroke(c + vec2(0.0, -3.5), 3.8, st); p.add(egui::Shape::line(vec![c + vec2(-7.0, 8.0), c + vec2(-6.0, 3.0), c + vec2(6.0, 3.0), c + vec2(7.0, 8.0)], st)); }
-        Station::Moments => { p.rect_stroke(Rect::from_center_size(c, vec2(16.0, 12.0)), 2.0, st, egui::StrokeKind::Middle); for x in [-5.0, 0.0, 5.0] { p.circle_filled(c + vec2(x, -3.0), 1.2, col); } p.line_segment([c + vec2(-3.0, 2.0), c + vec2(3.0, 2.0)], st); }
-        Station::Flow => { let a = c + vec2(-7.0, 5.0); let b = c + vec2(0.0, -6.0); let d = c + vec2(7.0, 5.0); p.line_segment([a, b], st); p.line_segment([b, d], st); for n in [a, b, d] { p.circle_filled(n, 2.6, col); } }
-        Station::Ledger => { for (x, y, on) in [(-4.5, -4.5, true), (4.5, -4.5, false), (-4.5, 4.5, false), (4.5, 4.5, true)] { let r2 = Rect::from_center_size(c + vec2(x, y), vec2(7.0, 7.0)); if on { p.rect_filled(r2, 1.5, col); } else { p.rect_stroke(r2, 1.5, st, egui::StrokeKind::Middle); } } }
-        Station::Stage => { p.add(egui::Shape::line(vec![c + vec2(-8.0, 6.0), c + vec2(-5.0, -5.0), c + vec2(5.0, -5.0), c + vec2(8.0, 6.0), c + vec2(-8.0, 6.0)], st)); p.circle_filled(c + vec2(0.0, 0.0), 2.4, col); }
-        Station::Code => { p.add(egui::Shape::line(vec![c + vec2(-3.0, -5.0), c + vec2(-8.0, 0.0), c + vec2(-3.0, 5.0)], st)); p.add(egui::Shape::line(vec![c + vec2(3.0, -5.0), c + vec2(8.0, 0.0), c + vec2(3.0, 5.0)], st)); }
-        Station::Systems => { p.circle_stroke(c, 4.0, st); for i in 0..6 { let a = i as f32 * std::f32::consts::TAU / 6.0; p.line_segment([c + vec2(a.cos(), a.sin()) * 5.5, c + vec2(a.cos(), a.sin()) * 8.0], Stroke::new(2.2, col)); } }
-        Station::Anvil => { p.add(egui::Shape::convex_polygon(vec![c + vec2(-9.0, -5.0), c + vec2(6.0, -5.0), c + vec2(9.0, -2.0), c + vec2(3.0, 0.0), c + vec2(3.0, 3.0), c + vec2(6.0, 8.0), c + vec2(-6.0, 8.0), c + vec2(-3.0, 3.0), c + vec2(-3.0, 0.0), c + vec2(-9.0, -2.0)], col.gamma_multiply(0.25), st)); }
-    }
-}
 
 pub(super) fn is_content(station: Station) -> bool { matches!(station, Station::Cast | Station::Moments | Station::Flow | Station::Ledger) }
 
-pub(super) fn rail(ui: &mut egui::Ui, cur: Station, heat: &Heat, live: bool, content: bool) -> Option<Station> {
-    let mut go = None;
-    egui::Panel::left("kiln_rail").exact_size(76.0).frame(egui::Frame::NONE.fill(theme::INK0).inner_margin(egui::Margin::symmetric(4, 8))).show_separator_line(false).show(ui, |ui| {
-        ui.spacing_mut().item_spacing.y = 2.0;
-        for (s, name, tip) in STATIONS {
-            if is_content(*s) && !content { continue; }
-            if matches!(*s, Station::Stage | Station::Fire | Station::Cast) { ui.add_space(6.0); ui.separator(); ui.add_space(4.0); }
-            let (rect, resp) = ui.allocate_exact_size(vec2(68.0, 52.0), egui::Sense::click()); let on = *s == cur; let hot = heat.count(*s);
-            let pa = ui.painter(); if on { pa.rect_filled(rect, 6.0, theme::INK2); pa.rect_filled(Rect::from_min_size(rect.left_top() + vec2(0.0, 8.0), vec2(3.0, rect.height() - 16.0)), 1.5, theme::EMBER); } else if resp.hovered() { pa.rect_filled(rect, 6.0, theme::INK1); }
-            let col = if on { theme::EMBER_HI } else if hot > 0 { theme::EMBER } else { theme::BONE3 };
-            if hot > 0 && !on { pa.circle_filled(rect.center_top() + vec2(0.0, 20.0), 16.0 + (hot as f32).min(6.0), theme::EMBER.gamma_multiply(0.14)); }
-            glyph(pa, rect.center_top() + vec2(0.0, 20.0), *s, col); pa.text(rect.center_bottom() + vec2(0.0, -10.0), egui::Align2::CENTER_CENTER, *name, egui::FontId::proportional(11.5), if on { theme::BONE } else { theme::BONE2 });
-            if hot > 0 { pa.circle_filled(rect.center_top() + vec2(13.0, 8.0), 3.0, theme::EMBER); }
-            if *s == Station::Anvil && live { pa.circle_filled(rect.center_top() + vec2(13.0, 8.0), 3.5, Color32::from_rgb(90, 190, 255)); }
-            if resp.on_hover_text(*tip).clicked() { go = Some(*s); }
-        }
-    });
-    go
-}
 
 /// The Fire gauge: climbs with how much changed since the last build.
 pub(super) fn gauge(ui: &mut egui::Ui, level: f32, width: f32) {

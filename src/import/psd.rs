@@ -60,7 +60,6 @@ fn decode_plane(data: &[u8], w: usize, h: usize, depth: usize, big: bool) -> Opt
     Some(if bps == 1 { raw } else if bps == 2 { (0..w * h).map(|i| raw[i * 2]).collect() } else { (0..w * h).map(|i| (f32::from_be_bytes(raw[i * 4..i * 4 + 4].try_into().unwrap()).clamp(0.0, 1.0) * 255.0) as u8).collect() })
 }
 
-#[cfg(test)] enum Item { Layer(ImpNode), Group { rec_idx: usize, children: Vec<ImpNode> } }
 
 pub fn read(path: &Path, opts: &ImportOpts) -> Result<ImpDoc> {
     let buf = std::fs::read(path)?; let mut r = R { b: &buf, p: 0 };

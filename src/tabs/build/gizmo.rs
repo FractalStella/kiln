@@ -54,10 +54,10 @@ fn line_param(p0: Vec3, dir: Vec3, o: Vec3, d: Vec3) -> f32 {
 fn ray_plane(o: Vec3, d: Vec3, p: Vec3, n: Vec3) -> Option<Vec3> { let den = d.dot(n); if den.abs() < 1e-7 { return None; } let t = (p - o).dot(n) / den; Some(o + d * t) }
 
 #[derive(Clone, Copy)]
-pub struct Drag { pub handle: Handle, pub mode: GizmoMode, pub origin: Vec3, pub basis: [Vec3; 3], t0: f32, p0: Vec3, a0: f32, mouse0: Vec2, len: f32 }
+pub struct Drag { pub handle: Handle, pub mode: GizmoMode, pub origin: Vec3, pub basis: [Vec3; 3], t0: f32, p0: Vec3, a0: f32, mouse0: Vec2 }
 fn ang(v: &Drag, p: Vec3, axis: usize) -> f32 { let (i, j) = plane_axes(axis); let r = p - v.origin; r.dot(v.basis[j]).atan2(r.dot(v.basis[i])) }
 pub fn begin(mode: GizmoMode, h: Handle, v: &GView, ray: (Vec3, Vec3), mouse: Vec2) -> Drag {
-    let mut d = Drag { handle: h, mode, origin: v.origin, basis: v.basis, t0: 1.0, p0: v.origin, a0: 0.0, mouse0: mouse, len: v.len() };
+    let mut d = Drag { handle: h, mode, origin: v.origin, basis: v.basis, t0: 1.0, p0: v.origin, a0: 0.0, mouse0: mouse };
     match h {
         Handle::Axis(i) => d.t0 = line_param(v.origin, v.basis[i], ray.0, ray.1),
         Handle::Plane(n) => d.p0 = ray_plane(ray.0, ray.1, v.origin, v.basis[n]).unwrap_or(v.origin),

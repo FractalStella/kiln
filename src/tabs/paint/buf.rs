@@ -75,7 +75,6 @@ impl PixBuf {
     pub fn undo(&mut self) -> bool { self.end(); let Some(e) = self.undo.pop() else { return false }; self.undo_bytes -= e.bytes(); let r = self.apply(e); self.redo.push(r); true }
     pub fn redo(&mut self) -> bool { self.end(); let Some(e) = self.redo.pop() else { return false }; let r = self.apply(e); self.undo_bytes += r.bytes(); self.undo.push(r); true }
     pub fn can_undo(&self) -> bool { !self.undo.is_empty() }
-    pub fn can_redo(&self) -> bool { !self.redo.is_empty() }
     pub fn replace_all(&mut self, w: i32, h: i32, px: Vec<u8>) {
         self.end(); let old = Entry::Full { w: self.w, h: self.h, px: std::mem::replace(&mut self.px, px) };
         self.w = w; self.h = h; self.resized = true; self.dirty = Some(self.full()); self.version += 1;

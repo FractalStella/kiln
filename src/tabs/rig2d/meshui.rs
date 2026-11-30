@@ -2,8 +2,8 @@ use super::*;
 use crate::theme;
 
 #[derive(Default)]
-pub struct MeshUi { pub hover: Option<usize>, pub active: Option<usize> }
-pub struct MDrag { node: Id, base: Vec<f32>, wts: Vec<f32>, w0: V2, jinv: Vec<[f32; 4]>, animate: bool, vert: usize }
+pub struct MeshUi { pub active: Option<usize> }
+pub struct MDrag { node: Id, base: Vec<f32>, wts: Vec<f32>, w0: V2, jinv: Vec<[f32; 4]>, animate: bool }
 pub const CURVES: [&str; 3] = ["smooth", "linear", "sharp"];
 pub fn falloff(curve: u8, x: f32) -> f32 { let s = (1.0 - x).clamp(0.0, 1.0); match curve { 1 => s, 2 => s * s * s, _ => s * s * (3.0 - 2.0 * s) } }
 fn inv2(m: [f32; 4]) -> [f32; 4] { let det = m[0] * m[3] - m[1] * m[2]; let det = if det.abs() < 1e-9 { 1e-9 } else { det }; [m[3] / det, -m[1] / det, -m[2] / det, m[0] / det] }
@@ -29,7 +29,7 @@ impl Rig2d {
         let jinv = jacobians(doc, pose, id, n);
         if animate { self.ensure_anim(); }
         self.x.mesh.active = Some(best);
-        self.drag = Some(Drag::Mesh(MDrag { node: id, base, wts, w0: w, jinv, animate, vert: best }));
+        self.drag = Some(Drag::Mesh(MDrag { node: id, base, wts, w0: w, jinv, animate }));
     }
     pub(super) fn mesh_drag_move(&mut self, m: &MDrag, w: V2) {
         let (dx, dy) = (w[0] - m.w0[0], w[1] - m.w0[1]); let mut v = m.base.clone();

@@ -26,7 +26,7 @@ pub enum Seg { Arp { t0: f32, t1: f32, steps: [f32; 3], tick: f32 }, Slide { t0:
 
 pub struct SampleData { pub pcm: Arc<Vec<f32>>, pub rate: f32 }
 pub struct InstRt { pub ty: InstType, pub p: Params, pub sample: Option<SampleData>, pub zones: Vec<Zone> }
-impl InstRt { pub fn plain(ty: InstType, p: Params) -> Arc<InstRt> { Arc::new(InstRt { ty, p, sample: None, zones: vec![] }) } }
+impl InstRt { }
 pub fn vel_curve(v: f32) -> f32 { 0.25 + 0.75 * v * v }
 
 #[derive(Clone)]
@@ -101,15 +101,14 @@ fn pan_gains(pan: f32) -> (f32, f32) { let a = (pan.clamp(-1.0, 1.0) + 1.0) * st
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Kind { Free, Osc, Noise, Smp, Tone, Burst }
 pub struct Voice {
-    kind: Kind, direct: bool, delay: u32, age: u32, gate_off: u32, released: bool, ev: Option<Arc<NoteEv>>,
+    kind: Kind, delay: u32, age: u32, gate_off: u32, released: bool, ev: Option<Arc<NoteEv>>,
     c_pitch: usize, c_vol: usize, c_vr: usize, c_vd: usize, c_fm: usize,
     level: f32, prev_vol: f32, gl: f32, gr: f32, env: Env, phase: f32, mod_phase: f32, lfo: f32, osc: InstType, base_f: f32, hard_stop: u32,
     pcm: Option<Pcm>, pos: f64, end: f64, loop_start: f64, loop_end: f64, looping: bool, src_ratio: f64, base_cents: f32, bq: Biquad, use_bq: bool,
     f0: f32, f1: f32, sweep: f32, k: f32, peak: f32, att_n: u32, amp: f32, wave: u8, npos: f64, nrate: f64,
 }
 impl Voice {
-    fn free() -> Voice { Voice { kind: Kind::Free, direct: false, delay: 0, age: 0, gate_off: 0, released: false, ev: None, c_pitch: 0, c_vol: 0, c_vr: 0, c_vd: 0, c_fm: 0, level: 0.0, prev_vol: -1.0, gl: 1.0, gr: 1.0, env: Env::default(), phase: 0.0, mod_phase: 0.0, lfo: 0.0, osc: InstType::Sine, base_f: 440.0, hard_stop: u32::MAX, pcm: None, pos: 0.0, end: 0.0, loop_start: 0.0, loop_end: 0.0, looping: false, src_ratio: 1.0, base_cents: 0.0, bq: Biquad::default(), use_bq: false, f0: 0.0, f1: 0.0, sweep: 0.0, k: 1.0, peak: 0.0, att_n: 0, amp: 0.0, wave: 0, npos: 0.0, nrate: 1.0 } }
-    pub fn free_voice() -> Voice { Voice::free() }
+    fn free() -> Voice { Voice { kind: Kind::Free, delay: 0, age: 0, gate_off: 0, released: false, ev: None, c_pitch: 0, c_vol: 0, c_vr: 0, c_vd: 0, c_fm: 0, level: 0.0, prev_vol: -1.0, gl: 1.0, gr: 1.0, env: Env::default(), phase: 0.0, mod_phase: 0.0, lfo: 0.0, osc: InstType::Sine, base_f: 440.0, hard_stop: u32::MAX, pcm: None, pos: 0.0, end: 0.0, loop_start: 0.0, loop_end: 0.0, looping: false, src_ratio: 1.0, base_cents: 0.0, bq: Biquad::default(), use_bq: false, f0: 0.0, f1: 0.0, sweep: 0.0, k: 1.0, peak: 0.0, att_n: 0, amp: 0.0, wave: 0, npos: 0.0, nrate: 1.0 } }
     pub fn active(&self) -> bool { self.kind != Kind::Free }
 
     fn render(&mut self, l: &mut [f32], r: &mut [f32], sr: f32) {
@@ -204,7 +203,6 @@ pub struct TrackSynth { pub voices: Vec<Voice>, events: Vec<(u64, Arc<NoteEv>)>,
 impl TrackSynth {
     pub fn new(events: Vec<(u64, Arc<NoteEv>)>, nvoices: usize, cap: usize) -> Self { TrackSynth { voices: (0..nvoices).map(|_| Voice::free()).collect(), events, idx: 0, l: vec![0.0; cap], r: vec![0.0; cap] } }
     pub fn seek(&mut self, frame: u64) { self.idx = self.events.partition_point(|e| e.0 < frame); }
-    #[cfg(test)] pub fn active_voices(&self) -> usize { self.voices.iter().filter(|v| v.active()).count() }
     fn slot(&mut self) -> &mut Voice {
         let i = match self.voices.iter().position(|v| !v.active()) { Some(i) => i, None => self.voices.iter().enumerate().max_by_key(|(_, v)| if v.released { v.age as u64 + (1 << 40) } else { v.age as u64 }).map(|(i, _)| i).unwrap_or(0) };
         self.voices[i] = Voice::free(); &mut self.voices[i]
@@ -362,7 +360,6 @@ impl SongPlayer {
     }
     pub fn seek(&mut self, frame: u64) { self.pos = frame; for t in self.tracks.iter_mut() { t.seek(frame); } self.next_beat = (frame as f64 / self.beat_frames.max(1.0) - 1e-6).ceil() as i64; }
     pub fn position(&self) -> f64 { self.pos as f64 / self.sr as f64 }
-    #[cfg(test)] pub fn pos_frames(&self) -> u64 { self.pos }
 
     pub fn render(&mut self, l: &mut [f32], r: &mut [f32]) {
         let n = l.len(); let mut done = 0;
@@ -407,7 +404,6 @@ impl SongPlayer {
         self.aux.render(pos, n, sr); for k in 0..n { ol[k] = (ol[k] + self.aux.l[k]).clamp(-1.0, 1.0); or[k] = (or[k] + self.aux.r[k]).clamp(-1.0, 1.0); }
         let _ = self.ph;
     }
-    #[cfg(test)] pub fn active_voices(&self) -> usize { self.tracks.iter().map(|t| t.active_voices()).sum() }
 }
 
 #[cfg(test)]

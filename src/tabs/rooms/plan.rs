@@ -24,7 +24,7 @@ pub(super) struct Plan { pub areas: Vec<Area>, pub openings: Vec<Opening>, pub b
 
 #[derive(Clone, Copy, PartialEq, Debug)] pub(super) enum Pick { Area(u32), Opening(u32), Block(u32), Link(u32) }
 #[derive(Clone, Copy, PartialEq, Debug)] pub(super) enum Tool { Select, Rect, Shape, Door, Window, Block, Link }
-#[derive(Clone, PartialEq)] enum Held { Rect(Vec2), Block(Vec2), Move(Pick, Vec2, Vec<[f32; 2]>), Corner(u32, usize), Wall(u32, usize, Vec2, [f32; 2], [f32; 2]), Size(u32), Link(u32), Pan, Orbit }
+#[derive(Clone, PartialEq)] enum Held { Rect(Vec2), Block(Vec2), Move(Pick, Vec2, Vec<[f32; 2]>), Corner(u32, usize), Wall(u32, usize, Vec2, [f32; 2], [f32; 2]), Size(u32), Link(u32), Pan }
 
 pub(super) struct PlanUi { pub tool: Tool, pub pick: Option<Pick>, held: Option<Held>, pub draft: Vec<[f32; 2]>, pub zoom: f32, pub pan: Vec2, pub three_d: bool, pub snap: f32, orbit: [f32; 3], tex: Option<(egui::TextureHandle, u64)>, beat: String }
 impl Default for PlanUi { fn default() -> Self { PlanUi { tool: Tool::Select, pick: None, held: None, draft: vec![], zoom: 48.0, pan: Vec2::new(-2.0, -2.0), three_d: false, snap: 0.25, orbit: [35.0, 48.0, 1.0], tex: None, beat: String::new() } } }
@@ -375,7 +375,6 @@ impl Rooms {
                 Held::Size(id) => if let Some(b) = self.doc.plan.blocks.iter_mut().find(|b| b.id == *id) { b.size = (snap(q) - v(b.min)).max(Vec2::splat(step)).into(); },
                 Held::Rect(from) | Held::Block(from) => { let to = snap(q); let r = Rect::from_two_pos(s(*from), s(to)); p.rect_stroke(r, 0.0, Stroke::new(2.0, theme::EMBER_HI), egui::StrokeKind::Middle); p.text(r.center(), egui::Align2::CENTER_CENTER, format!("{:.2} × {:.2} m", (to.x - from.x).abs(), (to.y - from.y).abs()), egui::FontId::proportional(12.5), theme::BONE); }
                 Held::Link(from) => if let Some(a) = self.doc.plan.area(*from) { p.line_segment([s(centre(&a.points)), at], Stroke::new(2.0, theme::EMBER_HI)); }
-                Held::Orbit => {}
             }
             if resp.drag_stopped() || !ui.input(|i| i.pointer.any_down()) {
                 match held {

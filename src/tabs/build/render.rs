@@ -45,7 +45,7 @@ struct TexGpu { rev: u32, w: u32, h: u32, view: wgpu::TextureView }
 struct MatGpu { ubuf: wgpu::Buffer, bg: wgpu::BindGroup, alpha: AlphaMode, double: bool, custom: Option<ext::Custom>, dynu: Option<ext::DynU> }
 
 struct Overlay {
-    rev: u64, topo: u64, nv: u32, ne: u32, nt: u32, vpos: wgpu::Buffer, edges: wgpu::Buffer, tris: wgpu::Buffer, vflag: wgpu::Buffer, eflag: wgpu::Buffer, fflag: wgpu::Buffer,
+    rev: u64, topo: u64, nv: u32, ne: u32, nt: u32, vpos: wgpu::Buffer, _edges: wgpu::Buffer, _tris: wgpu::Buffer, vflag: wgpu::Buffer, eflag: wgpu::Buffer, fflag: wgpu::Buffer,
     ubuf: wgpu::Buffer, bg: wgpu::BindGroup, edge_list: Vec<Edge2>, edge_index: Option<HashMap<Edge2, u32>>, flag_key: (u64, u8, u8),
 }
 type Edge2 = (u32, u32);
@@ -348,7 +348,7 @@ impl Renderer {
         let bg = d.create_bind_group(&wgpu::BindGroupDescriptor { label: Some("ovbg"), layout: &self.bgl_ov, entries: &[
             wgpu::BindGroupEntry { binding: 0, resource: ubuf.as_entire_binding() }, wgpu::BindGroupEntry { binding: 1, resource: vb.as_entire_binding() }, wgpu::BindGroupEntry { binding: 2, resource: vf.as_entire_binding() },
             wgpu::BindGroupEntry { binding: 3, resource: eb.as_entire_binding() }, wgpu::BindGroupEntry { binding: 4, resource: ef.as_entire_binding() }, wgpu::BindGroupEntry { binding: 5, resource: tb.as_entire_binding() }, wgpu::BindGroupEntry { binding: 6, resource: ff.as_entire_binding() }] });
-        self.overlays.insert(o.id, Overlay { rev: o.rev, topo, nv, ne, nt, vpos: vb, edges: eb, tris: tb, vflag: vf, eflag: ef, fflag: ff, ubuf, bg, edge_list, edge_index: None, flag_key: (0, 255, 255) });
+        self.overlays.insert(o.id, Overlay { rev: o.rev, topo, nv, ne, nt, vpos: vb, _edges: eb, _tris: tb, vflag: vf, eflag: ef, fflag: ff, ubuf, bg, edge_list, edge_index: None, flag_key: (0, 255, 255) });
     }
     fn fill_flags(&mut self, o: &Object, sel: &Sel, purpose: u8) {
         let q = self.g.queue.clone(); let Some(ov) = self.overlays.get_mut(&o.id) else { return };

@@ -18,13 +18,13 @@ const STAMPS: [&str; 8] = ["👍", "❤", "⭐", "✅", "❓", "❗", "🔥", "�
 pub struct Mind {
     doc: Doc, seen: Doc, rev: u64, undo: Vec<Doc>, redo: Vec<Doc>, org: Pos2, zoom: f32, placed: bool, sel: Vec<u32>, sel_conn: Option<u32>, edit: Option<u32>, edit_conn: Option<u32>,
     tool: Tool, drag: Drag, pen_col: Col, sticky_col: Col, stamp: usize, imgs: HashMap<u32, Arc<Vec<u8>>>, tex: HashMap<u32, egui::TextureHandle>, clip: Option<Doc>,
-    minimap: bool, todo: Vec<&'static str>, canvas: Rect, png_only: Option<u32>,
+    minimap: bool, todo: Vec<&'static str>, canvas: Rect,
 }
 pub fn new() -> Box<dyn Tab> { Box::new(Mind::fresh()) }
 
 impl Mind {
     fn fresh() -> Mind { Mind { doc: Doc { version: VERSION, ..Doc::default() }, seen: Doc { version: VERSION, ..Doc::default() }, rev: 0, undo: vec![], redo: vec![], org: pos2(400.0, 300.0), zoom: 1.0, placed: false, sel: vec![], sel_conn: None, edit: None, edit_conn: None,
-        tool: Tool::Select, drag: Drag::None, pen_col: [246, 160, 104, 255], sticky_col: PALETTE[3].1, stamp: 0, imgs: HashMap::new(), tex: HashMap::new(), clip: None, minimap: true, todo: vec![], canvas: Rect::NOTHING, png_only: None } }
+        tool: Tool::Select, drag: Drag::None, pen_col: [246, 160, 104, 255], sticky_col: PALETTE[3].1, stamp: 0, imgs: HashMap::new(), tex: HashMap::new(), clip: None, minimap: true, todo: vec![], canvas: Rect::NOTHING } }
     fn view(&self) -> View { View { org: self.org, zoom: self.zoom } }
     fn centre(&self) -> Pos2 { if self.canvas.is_finite() && self.canvas.is_positive() { self.view().b(self.canvas.center()) } else { Pos2::ZERO } }
     fn fit(&mut self, r: Option<Rect>) { let Some(r) = r else { return }; let c = self.canvas.shrink(60.0); let z = (c.width() / r.width().max(1.0)).min(c.height() / r.height().max(1.0)).clamp(0.05, 2.0); self.zoom = z; self.org = c.center() - r.center().to_vec2() * z; }

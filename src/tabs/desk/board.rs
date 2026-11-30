@@ -209,7 +209,6 @@ impl Board {
             new_check: String::new(), new_label: String::new(), new_sub: String::new(), new_comment: String::new(), quick_add: None, edit_md: false, bulk_who: String::new(), bulk_due: String::new(),
             roadmap: Default::default(), imgs: HashMap::new(), pic: None, settings: None, confirm_del: None, todo: vec![], live: HashMap::new(), live_poll: None, live_target: None }
     }
-    fn bd(&self) -> &Bd { &self.doc.boards[self.active.min(self.doc.boards.len() - 1)] }
     fn focus(&self) -> Option<(usize, u32)> { self.picked.last().map(|id| (self.pb, *id)) }
     fn picked_ids(&self) -> Vec<u32> { let Some(bd) = self.doc.boards.get(self.pb) else { return vec![] }; self.picked.iter().copied().filter(|id| find(bd, *id).is_some()).collect() }
     fn click(&mut self, b: usize, id: u32, m: egui::Modifiers, order: &[u32]) {

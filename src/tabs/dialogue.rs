@@ -186,7 +186,7 @@ impl DialogueTab {
         let events: Vec<Event> = r.events.drain(..).collect();
         for e in events {
             match e {
-                Event::Started(_) | Event::Vars => {}
+                Event::Started | Event::Vars => {}
                 Event::Line { speaker, expression, text, tags } => {
                     self.stage.who = speaker.as_ref().map(|c| c.name.clone()).unwrap_or_else(|| "(narrator)".into()); self.stage.color = speaker.as_ref().and_then(|c| canvas::hex_color(&c.color));
                     self.stage.face = self.portrait_tex(speaker.as_ref(), &expression); self.stage.full = text; self.stage.shown = 0.0; self.stage.choices.clear(); self.stage.wait = None; self.stage.active = true;

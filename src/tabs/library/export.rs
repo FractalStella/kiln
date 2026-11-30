@@ -136,7 +136,6 @@ impl Plan {
         self.rows.push(Row { kind: "level", name: self.scene.name.clone(), files: vec![format!("{p}/")] });
     }
     pub fn len(&self) -> usize { self.entries.len() }
-    #[cfg(test)] pub fn is_empty(&self) -> bool { self.entries.is_empty() }
 }
 
 pub fn subtree(scene: &BuildScene, root: ObjId) -> HashSet<ObjId> {

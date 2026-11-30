@@ -116,7 +116,7 @@ pub(super) fn scan_plugins(proj: &Path, text: &str) -> Vec<Plugin> {
 pub(super) struct ProjSet {
     pub gfx: super::graphics::GfxUi,
     pub more: super::projset_more::More,
-    pub listen_pad: Option<usize>, pub loaded: bool, pub actions: Vec<Action>, pub autoloads: Vec<(String, String, bool)>, pub new_action: String, pub listen: Option<usize>, pub new_auto: (String, String), pub kind: usize, pub layers: Vec<String>, pub msg: String, pub text_seen: String,
+    pub listen_pad: Option<usize>, pub loaded: bool, pub actions: Vec<Action>, pub autoloads: Vec<(String, String, bool)>, pub new_action: String, pub listen: Option<usize>, pub new_auto: (String, String), pub kind: usize, pub layers: Vec<String>, pub msg: String,
     pub sub: Sub, pub g: psettings::PSet, pub builtin: bool, pub afilter: String, pub groups: Vec<(String, String)>, pub new_group: (String, String), pub trans: Vec<String>, pub plugins: Vec<Plugin>, pick: Option<PickFor>, pub new_key: Option<i64>, pub focus_name: bool, pub new_trans: String,
 }
 

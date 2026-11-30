@@ -2,7 +2,7 @@ use super::emesh::*;
 use glam::Vec3;
 use std::collections::{HashMap, HashSet};
 
-struct Fan { v: u32, faces: Vec<(usize, usize)>, nb: Vec<u32>, bev: Vec<bool> }
+struct Fan { faces: Vec<(usize, usize)>, nb: Vec<u32>, bev: Vec<bool> }
 
 fn fan_of(m: &EMesh, v: u32, corners: &[(usize, usize)], edges: &HashSet<Edge>) -> Option<Fan> {
     let n = corners.len(); if n < 3 { return None; }
@@ -13,7 +13,7 @@ fn fan_of(m: &EMesh, v: u32, corners: &[(usize, usize)], edges: &HashSet<Edge>) 
     loop { let nx = next_of(cur); let Some(&c) = by_prev.get(&nx) else { return None }; if c == corners[0] { break; } if order.len() > n { return None; } order.push(c); cur = c; }
     if order.len() != n { return None; }
     let nb: Vec<u32> = order.iter().map(|&c| prev_of(c)).collect(); let bev = nb.iter().map(|&x| edges.contains(&edge_key(v, x))).collect();
-    Some(Fan { v, faces: order, nb, bev })
+    Some(Fan { faces: order, nb, bev })
 }
 
 pub fn bevel_edges(m: &mut EMesh, edges: &HashSet<Edge>, w: f32) -> Result<usize, String> { bevel_round(m, edges, w, 1) }

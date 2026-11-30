@@ -29,7 +29,7 @@ struct ExportReq { scope: Scope, opts: ExportOpts }
 struct ImportJob { rx: mpsc::Receiver<ImportResult>, progress: Arc<AtomicUsize>, total: Arc<AtomicUsize> }
 struct ImportResult { imgs: Vec<(String, u32, u32, Vec<u8>)>, files: Vec<(String, String, Vec<u8>)>, skipped: usize }
 struct Running { rx: mpsc::Receiver<Report>, progress: Arc<AtomicUsize>, total: usize, label: String }
-enum Act { Rename(u32, String), Duplicate(Vec<Key>), Delete(Vec<Key>), Quick(Vec<u32>, Option<QuickOpts>), RemoveFile(u32), RenameFile(u32, String) }
+enum Act { Rename(u32, String), Duplicate(Vec<Key>), Delete(Vec<Key>), Quick(Vec<u32>, Option<QuickOpts>), RenameFile(u32, String) }
 struct SrcTex { rev: u32, tex: LabTex, used: u64 }
 
 pub struct Library {
@@ -159,7 +159,6 @@ impl Library {
             match a {
                 Act::Rename(id, n) => { if !n.trim().is_empty() { cx.shared.rename_texture(id, n.trim()); } }
                 Act::RenameFile(id, n) => { if let Some(f) = self.files.iter_mut().find(|f| f.id == id) { if !n.trim().is_empty() { f.name = n.trim().to_string(); } } }
-                Act::RemoveFile(id) => self.files.retain(|f| f.id != id),
                 Act::Duplicate(keys) => {
                     let mut last = None;
                     for k in keys { if let Key::Tex(id) = k { if let Some(t) = cx.shared.texture(id).cloned() { let n = cx.shared.add_texture(&format!("{}_copy", t.name), t.w, t.h, (*t.rgba).clone()); if let Some(g) = anim::store_get(id) { anim::store_set(n, Some(g)); } last = Some(Key::Tex(n)); } } }

@@ -7,7 +7,6 @@ impl Rng {
     pub fn new(seed: u64) -> Self { Rng(seed.wrapping_mul(0x9E3779B97F4A7C15) | 1) }
     pub fn next(&mut self) -> u64 { let mut x = self.0; x ^= x << 13; x ^= x >> 7; x ^= x << 17; self.0 = x; x }
     pub fn f(&mut self) -> f64 { (self.next() >> 11) as f64 / (1u64 << 53) as f64 }
-    pub fn below(&mut self, n: usize) -> usize { (self.next() % n.max(1) as u64) as usize }
 }
 
 #[derive(Default, Clone)]
@@ -99,7 +98,7 @@ pub(super) fn import_csv(text: &str, table: &mut BTreeMap<String, String>) -> us
 
 #[derive(Default)]
 pub(super) struct Studio { pub loaded: bool, pub gacha: Value, pub gsel: usize, pub sim: Option<Sim>, pub sim_n: u64, pub online: Value, pub server: Option<crate::server::Handle>, pub health: Option<mpsc::Receiver<String>>, pub msg: String,
-    pub goals: Vec<Value>, pub gsel_goal: usize, pub source: BTreeMap<String, String>, pub langs: Vec<String>, pub lang: String, pub table: BTreeMap<String, String>, pub new_lang: String, pub filter: String, pub tdirty: bool, pub cover: Vec<(String, usize)>, pub gadd: bool }
+    pub goals: Vec<Value>, pub source: BTreeMap<String, String>, pub langs: Vec<String>, pub lang: String, pub table: BTreeMap<String, String>, pub new_lang: String, pub filter: String, pub tdirty: bool, pub cover: Vec<(String, usize)>, pub gadd: bool }
 
 impl Studio {
     pub fn load(&mut self, p: &Path) {

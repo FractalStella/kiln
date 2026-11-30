@@ -16,7 +16,7 @@ use crate::theme;
 enum Drag {
     Pan, Move { t: Target, w0: V2, x0: f32, y0: f32, pw: Aff }, Rot { t: Target, rot0: f32, a0: f32 }, Scale { t: Target, sx0: f32, sy0: f32, d0: f32 },
     BoneHead { id: u32 }, BoneTail { id: u32, rot0: f32, a0: f32 }, BoneSpin { id: u32, rot0: f32, a0: f32 }, Ik { id: u32 }, BoneDraw { head: V2, tail: V2, parent: Option<u32> },
-     Mesh(meshui::MDrag), Paint, Key, Ext, Group(selection::GroupDrag), Band, Pivot { id: Id, w: V2 },
+     Mesh(meshui::MDrag), Paint, Ext, Group(selection::GroupDrag), Band, Pivot { id: Id, w: V2 },
 }
 
 pub struct Rig2d {
@@ -185,24 +185,11 @@ impl Rig2d {
         if let Some(w) = wrap { if let Some(pos) = siblings.iter().position(|x| *x == w) { siblings[pos] = id; } else { siblings.push(id); } doc.nodes[w].parent = Some(id); if let Kind::Group { children } = &mut doc.nodes[id].kind { children.push(w); } } else { siblings.push(id); }
         self.sel = Sel::Node(id); self.commit();
     }
-    #[cfg(test)] fn delete_sel(&mut self) { self.delete_selection(); }
     fn move_in_parent(&mut self, id: Id, dir: i32) {
         let Some(doc) = self.doc.as_mut() else { return }; let parent = doc.nodes[id].parent;
         let siblings = match parent { Some(p) => if let Kind::Group { children } = &mut doc.nodes[p].kind { children } else { return }, None => &mut doc.roots };
         if let Some(i) = siblings.iter().position(|x| *x == id) { let j = i as i32 + dir; if j >= 0 && (j as usize) < siblings.len() { siblings.swap(i, j as usize); } }
         self.commit();
-    }
-    #[cfg(test)] fn reparent(&mut self, id: Id, new_parent: Option<Id>) {
-        let Some(doc) = self.doc.as_mut() else { return };
-        if doc.ext.scene.attach.contains_key(&id) { doc.set_attach(&[id], None); }
-        let mut p = new_parent; while let Some(x) = p { if x == id { return; } p = doc.nodes[x].parent; }
-        let rest = doc.eval_pose(None, 0.0); let old = rest.nodes[id].world;
-        let pw = new_parent.map_or(IDENT, |p| rest.nodes[p].world); let d = decompose(&mul(&inv(&pw), &old));
-        let oldp = doc.nodes[id].parent;
-        let siblings = match oldp { Some(p) => if let Kind::Group { children } = &mut doc.nodes[p].kind { children } else { return }, None => &mut doc.roots }; siblings.retain(|x| *x != id);
-        let target = match new_parent { Some(p) => if let Kind::Group { children } = &mut doc.nodes[p].kind { children } else { return }, None => &mut doc.roots }; target.push(id);
-        if doc.ext.scene.attach.contains_key(&id) { doc.ext.scene.attach.remove(&id); }
-        let n = &mut doc.nodes[id]; n.parent = new_parent; n.xf.x = d.x; n.xf.y = d.y; n.xf.rot = d.rot; n.xf.sx = d.sx; n.xf.sy = d.sy; self.commit();
     }
     fn ungroup(&mut self, id: Id) {
         let Some(doc) = self.doc.as_mut() else { return }; if id >= doc.nodes.len() || doc.ext.scene.cameras.contains_key(&id) { return; }
@@ -535,7 +522,6 @@ impl Rig2d {
             Drag::BoneDraw { .. } => {}
             Drag::Mesh(m) => self.mesh_drag_move(m, w),
             Drag::Paint => self.paint_weights(origin, p),
-            Drag::Key => {}
             Drag::Ext => self.ext_drag_move(origin, p),
             Drag::Group(g) => self.group_drag_update(g, origin, p),
             Drag::Band => self.band_update(p),
@@ -547,7 +533,7 @@ impl Rig2d {
         let Some(d) = self.drag.take() else { return };
         match d {
             Drag::BoneDraw { head, tail, parent } => { if (head[0] - tail[0]).hypot(head[1] - tail[1]) * self.zoom > 8.0 { self.create_bone(head, tail, parent); } }
-            Drag::Pan | Drag::Key => {}
+            Drag::Pan => {}
             Drag::Ext => self.ext_drag_end(),
             Drag::Band => self.band_end(),
             Drag::Pivot { id, w } => self.pivot_at_world(id, w),
@@ -610,7 +596,6 @@ impl RigSnap {
         let (d, c) = g.as_mut().unwrap(); f(&self.gpu, d, c)
     }
 }
-#[cfg(test)] fn hash_str(s: &str) -> u64 { use std::hash::{Hash, Hasher}; let mut h = std::collections::hash_map::DefaultHasher::new(); s.hash(&mut h); h.finish() }
 
 impl Tab for Rig2d {
     fn undo_step(&mut self, redo: bool) -> bool { if redo { self.do_redo() } else { self.do_undo() } true }

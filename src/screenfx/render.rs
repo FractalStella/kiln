@@ -22,7 +22,7 @@ pub fn pack(it: &FxItem, res: (u32, u32), time: f32, in_straight: bool, out_stra
     u
 }
 
-struct Slot { tex: wgpu::Texture, view: wgpu::TextureView }
+struct Slot { #[cfg(test)] tex: wgpu::Texture, view: wgpu::TextureView }
 pub struct FxRenderer {
     g: Gpu, bgl: wgpu::BindGroupLayout, layout: wgpu::PipelineLayout, samp: wgpu::Sampler,
     pipes: HashMap<(String, bool), wgpu::RenderPipeline>, pool: HashMap<(u32, u32, u8), Slot>, dummy: wgpu::TextureView,
@@ -76,7 +76,7 @@ impl FxRenderer {
         self.pool.entry((w, h, n)).or_insert_with(|| {
             let tex = d.create_texture(&wgpu::TextureDescriptor { label: None, size: wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 }, mip_level_count: 1, sample_count: 1, dimension: wgpu::TextureDimension::D2, format: FX_FMT,
                 usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_SRC | wgpu::TextureUsages::COPY_DST, view_formats: &[] });
-            let view = tex.create_view(&Default::default()); Slot { tex, view }
+            let view = tex.create_view(&Default::default()); Slot { #[cfg(test)] tex, view }
         }).view.clone()
     }
     #[cfg(test)] pub fn slot_tex(&self, w: u32, h: u32, n: u8) -> Option<&wgpu::Texture> { self.pool.get(&(w, h, n)).map(|s| &s.tex) }

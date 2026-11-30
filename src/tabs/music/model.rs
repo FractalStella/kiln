@@ -74,6 +74,7 @@ pub struct Cell {
     #[serde(skip_serializing_if = "Option::is_none")] pub n: Option<i32>, #[serde(skip_serializing_if = "Option::is_none")] pub i: Option<usize>,
     #[serde(skip_serializing_if = "Option::is_none")] pub v: Option<u8>, #[serde(skip_serializing_if = "Option::is_none")] pub fx: Option<char>, pub fp: u8,
 }
+#[cfg(test)]
 impl Cell { pub fn is_empty(&self) -> bool { self.n.is_none() && self.i.is_none() && self.v.is_none() && self.fx.is_none() } }
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct Pattern { pub rows: usize, pub ch: Vec<Vec<Cell>> }

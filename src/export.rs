@@ -96,7 +96,7 @@ pub fn glb_for(g: &Gpu, doc: &Doc, ppu: f32, cutout: bool, godot: bool) -> Resul
     let mut scene_roots = vec![skel];
     walk(doc, &doc.roots, None, &mut nodes, &mut node_of, &mut gname, &mut uniq, k, &mut scene_roots, &ever, &hid_rest, &att);
     let mut meshes: Vec<Value> = vec![]; let mut images: Vec<Value> = vec![]; let mut textures: Vec<Value> = vec![]; let mut materials: Vec<Value> = vec![]; let mut skins: Vec<Value> = vec![];
-    struct MeshInfo { node: usize, id: Id, bound: bool, name: String, tnames: Vec<String>, ranges: Vec<(u32, usize, usize)>, hide: Option<usize>, mat: usize }
+    struct MeshInfo { node: usize, id: Id, bound: bool, tnames: Vec<String>, ranges: Vec<(u32, usize, usize)>, hide: Option<usize>, mat: usize }
     let mut infos: Vec<MeshInfo> = vec![]; let mut warnings: Vec<String> = vec![]; let (mut blend_lost, mut mul_fade, mut shade_lost): (Vec<String>, Vec<String>, Vec<String>) = (vec![], vec![], vec![]); let mut order = 0f32;
     fn flat(doc: &Doc, ids: &[Id], out: &mut Vec<Id>) { for &i in ids { match &doc.nodes[i].kind { Kind::Group { children } => flat(doc, children, out), Kind::Layer(_) => if !doc.fx.is_effect(i) { out.push(i) } } } }
     let mut layer_ids = vec![]; flat(doc, &doc.roots, &mut layer_ids); let cnames = clip_names(doc);
@@ -165,7 +165,7 @@ pub fn glb_for(g: &Gpu, doc: &Doc, ppu: f32, cutout: bool, godot: bool) -> Resul
         if !bound { let x = att_xf(&att, id, doc.nodes[id].xf); let h = x.rot.to_radians() / 2.0; node["translation"] = json!([x.x * k, x.y * k, 0.0]); node["rotation"] = json!([0.0, 0.0, h.sin(), h.cos()]); node["scale"] = if hid_rest[id] { json!([0.0, 0.0, 0.0]) } else { json!([x.sx, x.sy, 1.0]) }; }
         nodes.push(node);
         match if bound { None } else { att.get(&id).map(|a| a.0).or_else(|| doc.nodes[id].parent.and_then(|p| node_of.get(&p).copied())) } { Some(p) => nodes[p]["children"].as_array_mut().unwrap().push(json!(me)), None => scene_roots.push(me) }
-        node_of.insert(id, me); infos.push(MeshInfo { node: me, id, bound, name: nm, tnames, ranges, hide: hide_ix, mat: materials.len() - 1 });
+        node_of.insert(id, me); infos.push(MeshInfo { node: me, id, bound, tnames, ranges, hide: hide_ix, mat: materials.len() - 1 });
     }
     if !blend_lost.is_empty() { warnings.push(format!("blend mode exported as Normal (no {} equivalent): {}", if godot { "Godot" } else { "glTF" }, blend_lost.join(", "))); }
     if !mul_fade.is_empty() { warnings.push(format!("Multiply layers keep their rest opacity in Godot (its multiply blend has no opacity, fades do not play): {}", mul_fade.join(", "))); }

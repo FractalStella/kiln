@@ -3,7 +3,7 @@ use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use rtrb::{Consumer, Producer, RingBuffer};
 use std::sync::{atomic::{AtomicBool, Ordering}, mpsc, Arc, Mutex};
 
-pub enum Cmd { Play(Box<SongPlayer>), Stop, Audition(Arc<NoteEv>), StopAudition }
+pub enum Cmd { Play(Box<SongPlayer>), Stop, Audition(Arc<NoteEv>) }
 enum Garbage { Player(Box<SongPlayer>) }
 
 const CAP: usize = 2048;
@@ -25,7 +25,6 @@ impl Audio {
                     if let Some(old) = self.player.replace(p) { self.trash(old); } self.shared.playing.store(true, Ordering::Relaxed); }
                 Cmd::Stop => { if let Some(old) = self.player.take() { self.trash(old); } self.shared.playing.store(false, Ordering::Relaxed); }
                 Cmd::Audition(ev) => self.aud.trigger(&ev, 0, self.sr),
-                Cmd::StopAudition => { for v in self.aud.voices.iter_mut() { *v = Voice::free_voice(); } }
             }
         }
     }

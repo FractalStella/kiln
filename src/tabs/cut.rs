@@ -27,12 +27,12 @@ fn probe(path: &std::path::Path) -> Result<Media, String> {
 type PreviewKey = (u64, i64, Option<(usize, u8)>);
 struct VDrag { kind: usize, from: egui::Pos2, xf: Xf, pts: Vec<[f32; 2]> }
 pub struct Cut { probing: Vec<mpsc::Receiver<(Result<Media, String>, bool)>>, doc: Doc, seen: Doc, rev: u64, sel: Sel, head: f32, pps: f32, frame: Option<egui::TextureHandle>, frame_for: Option<PreviewKey>, job: Option<(mpsc::Receiver<Option<Vec<u8>>>, PreviewKey)>, todo: Vec<&'static str>, export_open: bool,
-     px: Option<(usize, usize, Vec<u8>)>, tool: Tool, insp: u8, bin_tab: u8, fx_sel: usize, mask_sel: Option<usize>, new_mask: Option<u8>, kb_start: Option<[f32; 4]>, vdrag: Option<VDrag>, draft: Vec<[f32; 2]>, playing: Option<playback::Playback>, thumbs: thumbs::Thumbs, undo: Vec<Doc>, redo: Vec<Doc>, last: Doc, snapping: bool, trimming: Option<(usize, bool)>, grabbed: Option<(Sel, f32)> }
+     px: Option<(usize, usize, Vec<u8>)>, tool: Tool, insp: u8, bin_tab: u8, mask_sel: Option<usize>, new_mask: Option<u8>, kb_start: Option<[f32; 4]>, vdrag: Option<VDrag>, draft: Vec<[f32; 2]>, playing: Option<playback::Playback>, thumbs: thumbs::Thumbs, undo: Vec<Doc>, redo: Vec<Doc>, last: Doc, snapping: bool, trimming: Option<(usize, bool)>, grabbed: Option<(Sel, f32)> }
 pub fn new() -> Box<dyn Tab> { Box::new(Cut::fresh()) }
 fn name(m: &Media) -> String { std::path::Path::new(&m.path).file_name().map_or_else(|| m.path.clone(), |n| n.to_string_lossy().to_string()) }
 fn clock(t: f32) -> String { format!("{}:{:05.2}", (t / 60.0) as u32, t % 60.0) }
 impl Cut {
-    fn fresh() -> Cut { Cut { probing: vec![], thumbs: Default::default(), undo: vec![], redo: vec![], last: Doc::default(), snapping: true, trimming: None, grabbed: None, doc: Doc::default(), seen: Doc::default(), rev: 0, sel: Sel::None, head: 0.0, pps: 60.0, frame: None, frame_for: None, job: None, todo: vec![], export_open: false, px: None, tool: Tool::Off, insp: 0, bin_tab: 0, fx_sel: 0, mask_sel: None, new_mask: None, kb_start: None, vdrag: None, draft: vec![], playing: None } }
+    fn fresh() -> Cut { Cut { probing: vec![], thumbs: Default::default(), undo: vec![], redo: vec![], last: Doc::default(), snapping: true, trimming: None, grabbed: None, doc: Doc::default(), seen: Doc::default(), rev: 0, sel: Sel::None, head: 0.0, pps: 60.0, frame: None, frame_for: None, job: None, todo: vec![], export_open: false, px: None, tool: Tool::Off, insp: 0, bin_tab: 0, mask_sel: None, new_mask: None, kb_start: None, vdrag: None, draft: vec![], playing: None } }
     fn read_media(&mut self, path: std::path::PathBuf, place: bool) {
         let (tx, rx) = mpsc::channel();
         let slow = !cfg!(test) && !path.extension().and_then(|e| e.to_str()).is_some_and(|e| crate::imgfmt::is_ext(&e.to_ascii_lowercase()));

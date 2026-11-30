@@ -11,7 +11,6 @@ pub(super) fn line_col(text: &str, idx: usize) -> (usize, usize) { let (mut line
 pub(super) fn splice(text: &mut String, a: usize, b: usize, ins: &str) { let bi = |i: usize| text.char_indices().nth(i).map(|x| x.0).unwrap_or(text.len()); let (x, y) = (bi(a), bi(b)); text.replace_range(x..y, ins); }
 fn line_range(text: &str, line: usize) -> (usize, usize) { let mut idx = 0; for (i, l) in text.split('\n').enumerate() { let n = l.chars().count(); if i == line { return (idx, idx + n); } idx += n + 1; } (idx, idx) }
 
-pub(super) fn highlight(text: &str, style: Style, plain: bool, font: FontId) -> LayoutJob { highlight_as(text, style, plain, font, false) }
 
 pub(super) fn highlight_as(text: &str, style: Style, plain: bool, font: FontId, real_cs: bool) -> LayoutJob {
     let mut job = LayoutJob::default(); let cs: Vec<char> = text.chars().collect(); let n = cs.len(); let mut i = 0;
@@ -77,6 +76,9 @@ fn empty_pair(text: &str, at: usize) -> bool {
     if at == 0 { return false; }
     let mut around = text.chars().skip(at - 1); matches!((around.next(), around.next()), (Some('('), Some(')')) | (Some('['), Some(']')) | (Some('{'), Some('}')) | (Some('"'), Some('"')) | (Some('\''), Some('\'')))
 }
+
+#[cfg(test)]
+pub(super) fn highlight(text: &str, style: Style, plain: bool, font: FontId) -> LayoutJob { highlight_as(text, style, plain, font, false) }
 
 #[cfg(test)]
 mod typing_tests {

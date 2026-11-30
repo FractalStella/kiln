@@ -44,11 +44,6 @@ impl Rig2d {
             if self.mode == Mode::Animate { if let Some(a) = aid.and_then(|aid| d.anims.iter_mut().find(|a| a.id == aid)) { set_step_key(&mut a.nodes.entry(id).or_default().vis, t, if visible { 1.0 } else { 0.0 }); } } else { d.nodes[id].hidden = !visible; } } }
         bump_rev(); self.dirty = true; self.refresh_pose(); self.commit();
     }
-    #[cfg(test)] pub(super) fn key_visibility(&mut self) {
-        let Sel::Node(id) = self.sel else { self.status = "Select a layer or group first".into(); return };
-        if self.mode != Mode::Animate { self.set_mode(Mode::Animate); }
-        let v = self.own_visible(id); self.set_visible(id, v); self.status = format!("visibility key at {:.2}s ({})", self.t, if v { "shown" } else { "hidden" });
-    }
     pub(super) fn tree_eye(&mut self, ui: &mut egui::Ui, id: Id) {
         let Some(d) = &self.doc else { return }; let parent_sw = d.nodes[id].parent.filter(|p| d.is_switch(*p));
         if let Some(p) = parent_sw {

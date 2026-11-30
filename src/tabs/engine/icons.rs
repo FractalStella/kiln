@@ -16,7 +16,6 @@ fn load(ctx: &egui::Context) -> Option<Atlas> {
     let index = NAMES.lines().enumerate().map(|(i, n)| (n, i)).collect(); Some(Atlas { tex, index, rows: h / 32 })
 }
 
-pub(super) fn has(name: &str) -> bool { NAMES.lines().any(|n| n == name) }
 
 pub(super) fn paint(ctx: &egui::Context, painter: &egui::Painter, rect: Rect, name: &str, tint: Color32) {
     ATLAS_CELL.with(|c| {
@@ -27,11 +26,6 @@ pub(super) fn paint(ctx: &egui::Context, painter: &egui::Painter, rect: Rect, na
     });
 }
 
-pub(super) fn icon_button(ui: &mut egui::Ui, name: &str, on: bool, tip: &str) -> egui::Response {
-    let (rect, resp) = ui.allocate_exact_size(egui::vec2(26.0, 24.0), egui::Sense::click());
-    if on || resp.hovered() { ui.painter().rect_filled(rect, 4.0, if on { theme::EMBER_DIM } else { theme::INK2 }); }
-    paint(ui.ctx(), ui.painter(), Rect::from_center_size(rect.center(), egui::vec2(16.0, 16.0)), name, if on { Color32::WHITE } else { Color32::from_gray(205) }); resp.on_hover_text(tip)
-}
 
 
 #[cfg(test)] pub(super) fn file_icon(path: &Path) -> &'static str {
@@ -119,6 +113,9 @@ impl FolderColors {
         self.save();
     }
 }
+
+#[cfg(test)]
+pub(super) fn has(name: &str) -> bool { NAMES.lines().any(|n| n == name) }
 
 #[cfg(test)]
 mod tests {

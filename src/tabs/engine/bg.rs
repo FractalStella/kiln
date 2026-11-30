@@ -20,6 +20,8 @@ pub(super) fn cached<T: Clone + Send + Sync + 'static>(key: &str, rev: u64, min_
     slot.value.as_ref().and_then(|v| v.downcast_ref::<T>().cloned())
 }
 
+
+#[cfg(test)]
 pub(super) fn forget(prefix: &str) { if let Ok(mut t) = table().lock() { t.retain(|k, _| !k.starts_with(prefix)); } }
 
 #[cfg(test)]

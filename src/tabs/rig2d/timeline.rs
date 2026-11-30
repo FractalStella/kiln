@@ -27,14 +27,14 @@ pub(super) fn slot_index(from: usize, slot: usize, len: usize) -> usize { if slo
 pub enum TlDrag { None, Scrub, Move { anchor: f32 }, Marquee { from: Pos2, add: bool, base: Vec<KSel> } }
 pub struct Ext {
     pub ksel: Vec<KSel>, pub tl_drag: TlDrag, pub clip: Vec<ClipKey>, pub tl_all: bool, pub curves: bool, pub loop_at_playhead: bool, pub tscale: f32, pub tl_scroll: f32,  pub tzoom: f32, pub tpan: f32,
-    pub cv: curves::CurveState, pub soft_curve: u8, pub phys_on: bool, pub wp_bend: f32, pub mesh: meshui::MeshUi, pub bone_drop: Option<(u32, Option<u32>)>, pub ease_clip: Option<(Ease, [f32; 2], [f32; 2], Hnd)>,
+    pub cv: curves::CurveState, pub soft_curve: u8, pub phys_on: bool, pub wp_bend: f32, pub mesh: meshui::MeshUi, pub ease_clip: Option<(Ease, [f32; 2], [f32; 2], Hnd)>,
     pub del_clip: Option<u32>,
     pub frames: Vec<i64>,
     pub xclip: Vec<(XRef, f32, Key)>, pub clip_frames: bool,
     pub sfx_lane: crate::sfx::ui::Lane,
 }
 impl Default for Ext {
-    fn default() -> Self { Ext { ksel: vec![], tl_drag: TlDrag::None, clip: vec![], tl_all: false, curves: false, loop_at_playhead: false, tscale: 1.0, tl_scroll: 0.0, tzoom: 1.0, tpan: 0.0, cv: Default::default(), soft_curve: 0, phys_on: true, wp_bend: 0.0, mesh: Default::default(), bone_drop: None, ease_clip: None, sfx_lane: Default::default(), del_clip: None, frames: vec![], xclip: vec![], clip_frames: false } }
+    fn default() -> Self { Ext { ksel: vec![], tl_drag: TlDrag::None, clip: vec![], tl_all: false, curves: false, loop_at_playhead: false, tscale: 1.0, tl_scroll: 0.0, tzoom: 1.0, tpan: 0.0, cv: Default::default(), soft_curve: 0, phys_on: true, wp_bend: 0.0, mesh: Default::default(), ease_clip: None, sfx_lane: Default::default(), del_clip: None, frames: vec![], xclip: vec![], clip_frames: false } }
 }
 
 impl Rig2d {

@@ -3,7 +3,7 @@ use std::{collections::HashMap, sync::Arc};
 
 pub struct RowPos { pub t: f64, pub op: usize, pub row: usize }
 pub struct Compiled {
-    pub events: Vec<Arc<NoteEv>>, pub length: f64, pub loop_: Option<(f64, f64)>, pub n_tracks: usize, pub beat_len: f64, pub rows: Vec<RowPos>, pub tracker_loops: bool,
+    pub events: Vec<Arc<NoteEv>>, pub length: f64, pub loop_: Option<(f64, f64)>, pub n_tracks: usize, pub beat_len: f64, pub rows: Vec<RowPos>,
 }
 impl Compiled {
     pub fn per_track(&self) -> Vec<Vec<Arc<NoteEv>>> { let mut v = vec![vec![]; self.n_tracks]; for e in &self.events { if e.track < v.len() { v[e.track].push(e.clone()); } } v }
@@ -11,7 +11,7 @@ impl Compiled {
 
 #[derive(Clone, Debug)]
 pub struct Raw { pub t: f64, pub dur: f64, pub midi: i32, pub vol: f32, pub vel: f32, pub segs: Vec<Seg>, pub inst: usize, pub track: usize }
-pub struct RawSong { pub events: Vec<Raw>, pub length: f64, pub loop_: Option<(f64, f64)>, pub rows: Vec<RowPos>, pub tracker_loops: bool, pub n_tracks: usize, pub beat_len: f64 }
+pub struct RawSong { pub events: Vec<Raw>, pub length: f64, pub loop_: Option<(f64, f64)>, pub rows: Vec<RowPos>, #[cfg_attr(not(test), allow(dead_code))] pub tracker_loops: bool, pub n_tracks: usize, pub beat_len: f64 }
 
 pub fn raw_song(song: &Song, insts: &[Instrument]) -> RawSong { if song.mode == Mode::Tracker && song.tr.is_some() { raw_tracker(song) } else { raw_roll(song, insts) } }
 fn raw_roll(song: &Song, insts: &[Instrument]) -> RawSong {
@@ -78,7 +78,7 @@ pub fn compile_song(song: &Song, insts: &[Instrument], rt: &[Arc<InstRt>]) -> Co
     let mut events: Vec<Arc<NoteEv>> = raw.events.iter().filter_map(|e| { let inst = rt.get(e.inst).or(rt.first())?.clone(); Some(NoteEv::new(e.t, e.dur as f32, e.midi, e.vel, e.vol, &e.segs, inst, e.track)) }).collect();
     let (aud, aend) = audio_events(song); let mut length = raw.length;
     if !aud.is_empty() { events.extend(aud); events.sort_by(|a, b| a.t.partial_cmp(&b.t).unwrap_or(std::cmp::Ordering::Equal)); length = length.max(aend); }
-    Compiled { events, length, loop_: raw.loop_, n_tracks: raw.n_tracks, beat_len: raw.beat_len, rows: raw.rows, tracker_loops: raw.tracker_loops }
+    Compiled { events, length, loop_: raw.loop_, n_tracks: raw.n_tracks, beat_len: raw.beat_len, rows: raw.rows }
 }
 
 pub fn audio_events(song: &Song) -> (Vec<Arc<NoteEv>>, f64) {

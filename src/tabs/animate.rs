@@ -13,19 +13,19 @@ pub const HELP: &str = "ANIMATE (the Model | Animate switch in the top bar, or t
 
 pub fn new(gpu: &Gpu, rs: &egui_wgpu::RenderState, handle: Arc<RwLock<BuildScene>>) -> Animator {
     let mut view = render::ViewOpts::default(); view.shading = 0;
-    Animator { gpu: gpu.clone(), rs: rs.clone(), handle, cur: None, time: 0.0, playing: false, auto_key: true, sel: Sel::default(), selkeys: HashSet::new(), clipboard: vec![], new_ease: Ease::Auto, auto_ik: false, ik_length: 2, ik_drag: None,
+    Animator { gpu: gpu.clone(), rs: rs.clone(), _handle: handle, cur: None, time: 0.0, playing: false, auto_key: true, sel: Sel::default(), selkeys: HashSet::new(), clipboard: vec![], new_ease: Ease::Auto, auto_ik: false, ik_length: 2, ik_drag: None,
         cam: Cam::default(), view, picker: Picker::default(), transient: HelperGeo::default(), gizmo_mode: GizmoMode::Rotate, local: false, snap: false, gdrag: None, gizmo_hover: None,
         posed: None, base_key: (0, 0), pose_key: None, rev: 1, overridden: HashSet::new(), steps: vec![], undo_asked: vec![], leave: false, pending_commit: false, ex: Default::default(),
         tl_zoom: 1.0, tl_scroll: 0.0, tl_drag: None, order: (0, vec![]), filter: String::new(), toast: None, rename: None, framed: false, marq: None, anchor: None, sfx_lane: Default::default(), sfx_was: false }
 }
 
 struct GDrag { d: gizmo::Drag, objs: Vec<(ObjId, Mat4, Mat4)> }
-enum TlDrag { Scrub, Keys { last: f32 }, Length { pps: f32 }, Box { start: egui::Pos2, add: bool } }
+enum TlDrag { Scrub, Keys { last: f32 }, Length { pps: f32 }, Box { start: egui::Pos2 } }
 
 struct IkDrag { end: ObjId, tip: Vec3, start: Vec<(ObjId, [f32; 3], [f32; 3], [f32; 3])> }
 
 pub struct Animator {
-    gpu: Gpu, rs: egui_wgpu::RenderState, handle: Arc<RwLock<BuildScene>>,
+    gpu: Gpu, rs: egui_wgpu::RenderState, _handle: Arc<RwLock<BuildScene>>,
     pub(crate) cur: Option<u32>, pub(crate) time: f32, pub(crate) playing: bool, pub(crate) auto_key: bool, pub(crate) sel: Sel, selkeys: HashSet<KeyId>, clipboard: Vec<ClipKey>,
     pub(crate) cam: Cam, view: render::ViewOpts, picker: Picker, transient: HelperGeo, gizmo_mode: GizmoMode, local: bool, snap: bool, gdrag: Option<GDrag>, gizmo_hover: Option<gizmo::Handle>,
     posed: Option<BuildScene>, base_key: (u64, u64), pose_key: Option<(Option<u32>, u64, u32)>, rev: u64, overridden: HashSet<ObjId>,
@@ -427,7 +427,7 @@ impl Animator {
                 if p.x < rect.left() + LW && p.y >= rect.top() + TOP { if let Some((id, _)) = rows.get(((p.y - rect.top() - TOP) / RH) as usize) { let id = *id; let mut v = self.sel.objs.clone(); if mods.shift || mods.command { if let Some(k) = v.iter().position(|x| *x == id) { v.remove(k); } else { v.push(id); } } else { v = vec![id]; } self.sel.set_objs(v, real); } }
                 else { self.tl_drag = Some(TlDrag::Scrub); self.time = a.snap(x2t(p.x)); }
             } else if let Some((ri, k)) = hit_key(p) { select_key(self, ri, &k, mods.shift || mods.command); self.tl_drag = Some(TlDrag::Keys { last: x2t(p.x) }); }
-            else if mods.shift { self.tl_drag = Some(TlDrag::Box { start: p, add: true }); }
+            else if mods.shift { self.tl_drag = Some(TlDrag::Box { start: p }); }
             else { self.selkeys.clear(); self.tl_drag = Some(TlDrag::Scrub); self.time = a.snap(x2t(p.x)); } } }
         if let (Some(d), Some(p)) = (&mut self.tl_drag, ptr) { if ctx.input(|i| i.pointer.primary_down()) { match d {
             TlDrag::Scrub => { self.time = a.snap(x2t(p.x)); }

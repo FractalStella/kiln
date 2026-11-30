@@ -235,7 +235,7 @@ pub(super) fn serve(dir: PathBuf, isolate: bool) -> Result<Preview, String> {
 }
 
 #[derive(Default)]
-pub(crate) struct WebUi { pub opts: Option<WebOpts>, pub root: PathBuf, pub msg: String, pub log: Vec<String>, pub job: Option<std::sync::mpsc::Receiver<String>>, pub preview: Option<Preview>, pub out: Option<PathBuf>, pub new_link: (String, String), pub new_feature: String, pub new_shot: String, pub folds: Option<[bool; 4]> }
+pub(crate) struct WebUi { pub opts: Option<WebOpts>, pub root: PathBuf, pub msg: String, pub log: Vec<String>, pub job: Option<std::sync::mpsc::Receiver<String>>, pub preview: Option<Preview>, pub out: Option<PathBuf>, pub new_link: (String, String), pub folds: Option<[bool; 4]> }
 
 fn text_row(ui: &mut egui::Ui, label: &str, tip: &str, value: &mut String, width: f32, hint: &str) -> bool { crate::forge_ui::field(ui, label, tip, |ui| ui.add(egui::TextEdit::singleline(value).desired_width(width).hint_text(hint)).changed()) }
 fn color_row(ui: &mut egui::Ui, label: &str, tip: &str, value: &mut String) -> bool { crate::forge_ui::field(ui, label, tip, |ui| { let mut c = false; let mut rgb = { let h = color(value, "#808080"); let n = |i: usize| u8::from_str_radix(&h[i..i + 2], 16).unwrap_or(128); [n(1), n(3), n(5)] }; if ui.color_edit_button_srgb(&mut rgb).changed() { *value = format!("#{:02x}{:02x}{:02x}", rgb[0], rgb[1], rgb[2]); c = true; } if ui.add(egui::TextEdit::singleline(value).desired_width(84.0)).changed() { c = true; } c }) }

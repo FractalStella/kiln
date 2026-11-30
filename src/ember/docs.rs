@@ -35,7 +35,7 @@ impl Member {
     }
 }
 
-pub struct Docs { pub classes: HashMap<String, ClassDoc>, pub entries: Vec<Entry>, by_id: HashMap<String, usize>, by_alias: HashMap<String, usize> }
+pub struct Docs { pub classes: HashMap<String, ClassDoc>, pub entries: Vec<Entry>, by_id: HashMap<String, usize> }
 
 // ---------------------------------------------------------------- loading
 #[derive(Deserialize, Default)] #[serde(default)] struct JArg(String, String, String);
@@ -220,9 +220,9 @@ fn build() -> Docs {
     let mut classes = godot_classes();
     for (name, file, src) in super::docs_sources() { let c = from_script(&name, src, Origin::Kiln, &file); if !c.name.is_empty() { classes.insert(c.name.clone(), c); } }
     let mut entries = parse_entries(include_str!("../../assets/docs/ember.txt")); entries.extend(super::docs_generated_entries());
-    let mut by_id = HashMap::new(); let mut by_alias = HashMap::new();
-    for (i, e) in entries.iter().enumerate() { by_id.insert(e.id.clone(), i); for a in std::iter::once(&e.title).chain(e.aliases.iter()) { by_alias.entry(a.to_lowercase()).or_insert(i); } }
-    Docs { classes, entries, by_id, by_alias }
+    let mut by_id = HashMap::new();
+    for (i, e) in entries.iter().enumerate() { by_id.insert(e.id.clone(), i); }
+    Docs { classes, entries, by_id }
 }
 
 #[derive(Clone, Debug, PartialEq)]

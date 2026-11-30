@@ -54,7 +54,7 @@ pub fn collision_tris(scene: &BuildScene) -> (Vec<[Vec3; 3]>, bool) {
 }
 
 pub struct Play {
-    pub tris: Tris, pub pos: Vec3, pub vel: Vec3, pub yaw: f32, pub pitch: f32, pub ground: bool, pub fly: bool, pub locked: bool,
+    pub tris: Tris, pub pos: Vec3, pub vel: Vec3, pub yaw: f32, pub pitch: f32, pub ground: bool, pub fly: bool,
     cam: Cam, quad: bool, view: (bool, bool, bool), hide: (bool, bool), pub grabbed: bool, start: Vec3,
 }
 impl Play {
@@ -104,7 +104,7 @@ impl BuildTab {
         let start = if from_spawn || self.cam.is_ortho() { match spawn { Some((p, q)) => { let d = q * -Vec3::Z; yaw = (-d.x).atan2(-d.z); p + Vec3::Y * 0.05 } None => { self.toast("No player spawn: starting from the camera"); self.cam.eye() } } }
             else { pitch = f.y.clamp(-1.0, 1.0).asin() * 0.5; self.cam.eye() };
         let foot = match tris.ray(start + Vec3::Y * 0.5, Vec3::NEG_Y, 60.0) { Some(d) => start + Vec3::Y * 0.5 - Vec3::Y * d, None => start - Vec3::Y * EYE };
-        let play = Play { tris, pos: foot + Vec3::Y * 0.02, vel: Vec3::ZERO, yaw, pitch, ground: false, fly: false, locked: false, cam: self.cam.clone(), quad: self.quad, view: (self.view.helpers, self.view.grid, self.view.game), hide: (self.hide_side, self.hide_tools), grabbed: false, start: foot + Vec3::Y * 0.02 };
+        let play = Play { tris, pos: foot + Vec3::Y * 0.02, vel: Vec3::ZERO, yaw, pitch, ground: false, fly: false, cam: self.cam.clone(), quad: self.quad, view: (self.view.helpers, self.view.grid, self.view.game), hide: (self.hide_side, self.hide_tools), grabbed: false, start: foot + Vec3::Y * 0.02 };
         if self.quad { self.toggle_quad(); } self.view.helpers = false; self.view.grid = false; self.view.game = true; self.hide_side = true; self.hide_tools = true; self.gdrag = None; self.grab = false;
         self.lv.play = Some(play); self.grab_mouse(ctx, true);
         self.toast(if any { "Playing: Esc to stop" } else { "Playing (no colliders set, so every brush is solid): Esc to stop" });

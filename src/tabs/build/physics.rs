@@ -364,7 +364,6 @@ impl PhysState {
         if self.cache.as_ref().is_some_and(|c| c.0 == key.0 && c.1 == key.1 && c.2 == key.2) { return self.cache.as_ref().map(|c| c.3.clone()); }
         let made = Arc::new(posed(scene, anim, time)); self.cache = Some((key.0, u64::from(anim), key.2, made.clone())); Some(made)
     }
-    pub fn busy(&self) -> bool { self.job.is_some() }
 }
 
 fn number(ui: &mut egui::Ui, label: &str, widget: egui::DragValue<'_>, tip: &str) -> bool {

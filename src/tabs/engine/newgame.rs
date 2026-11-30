@@ -9,6 +9,7 @@ pub enum Starter {
 }
 
 pub struct Template {
+    #[cfg(test)]
     pub id: &'static str,
     pub title: &'static str,
     pub blurb: &'static str,
@@ -21,6 +22,7 @@ pub struct Template {
 
 pub const TEMPLATES: &[Template] = &[
     Template {
+        #[cfg(test)]
         id: "two_d",
         title: "2D project",
         blurb: "A flat world: sprites, tile maps, screens and menus.",
@@ -31,6 +33,7 @@ pub const TEMPLATES: &[Template] = &[
         glyph: Glyph::Sprite,
     },
     Template {
+        #[cfg(test)]
         id: "three_d",
         title: "3D project",
         blurb: "A 3D world with a camera and a light.",
@@ -41,6 +44,7 @@ pub const TEMPLATES: &[Template] = &[
         glyph: Glyph::Mesh,
     },
     Template {
+        #[cfg(test)]
         id: "empty",
         title: "Empty project",
         blurb: "A single empty scene.",

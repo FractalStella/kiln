@@ -104,8 +104,6 @@ impl Stack {
         }
     }
     pub fn undo(&mut self, live: &mut PixBuf) -> bool { self.step(live, true) }
-    pub fn can_undo(&self, live: &PixBuf) -> bool { !self.history.is_empty() || live.can_undo() }
-    pub fn can_redo(&self, live: &PixBuf) -> bool { !self.undone.is_empty() || live.can_redo() }
     pub fn redo(&mut self, live: &mut PixBuf) -> bool { self.step(live, false) }
 
     pub fn save(&self, live: &PixBuf) -> Option<(serde_json::Value, Vec<Vec<u8>>)> {

@@ -69,15 +69,6 @@ impl Node {
         }
         n
     }
-    #[cfg(test)] pub fn ports(&self) -> Vec<(String, String)> {
-        match self.ty {
-            Ty::Start | Ty::Line | Ty::Set | Ty::Call | Ty::Wait => vec![("next".into(), "next".into())],
-            Ty::Condition => vec![("t".into(), "true".into()), ("f".into(), "false".into())],
-            Ty::Choice => self.options.iter().enumerate().map(|(i, o)| (format!("o{i}"), if o.text.is_empty() { "(empty)".into() } else { o.text.clone() })).collect(),
-            Ty::Random => self.outs.iter().enumerate().map(|(i, o)| (format!("r{i}"), format!("w {}", num_text(o.weight)))).collect(),
-            _ => vec![],
-        }
-    }
     pub fn port_count(&self) -> usize { match self.ty { Ty::Start | Ty::Line | Ty::Set | Ty::Call | Ty::Wait => 1, Ty::Condition => 2, Ty::Choice => self.options.len(), Ty::Random => self.outs.len(), _ => 0 } }
     pub fn port_target(&self, port: &str) -> &str {
         match port {

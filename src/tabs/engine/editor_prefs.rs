@@ -1,7 +1,6 @@
 use super::*;
 use eframe::egui::RichText;
 use serde::{Deserialize, Serialize};
-use std::collections::{HashMap, HashSet};
 
 #[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
 #[serde(default)]
@@ -217,12 +216,6 @@ pub struct Ep {
     pub doc_open: bool,
     pub doc_query: String,
     pub doc_for_query: String,
-    pub classes: Vec<(String, String)>,
-    pub list_asked: bool,
-    pub docs: HashMap<String, Value>,
-    pub asked: HashSet<String>,
-    pub trail: Vec<String>,
-    pub at: usize,
     pub report_open: bool,
     pub about_open: bool,
     pub saved_view: Option<(bool, bool)>,
@@ -243,12 +236,6 @@ impl Default for Ep {
             doc_open: false,
             doc_query: String::new(),
             doc_for_query: String::new(),
-            classes: Vec::new(),
-            list_asked: false,
-            docs: HashMap::new(),
-            asked: HashSet::new(),
-            trail: Vec::new(),
-            at: 0,
             report_open: false,
             about_open: false,
             saved_view: None,
@@ -358,15 +345,7 @@ impl Engine {
         }
     }
 
-    pub(super) fn take_class_list(&mut self, v: Value) {
-        self.xf.x.ep.classes = v["classes"].as_array().map(|list| list.iter().filter_map(|entry| entry.as_str()).filter_map(|entry| entry.split_once(':')).map(|(name, parent)| (name.to_string(), parent.to_string())).collect()).unwrap_or_default();
-    }
 
-    pub(super) fn take_class_doc(&mut self, class: String, v: Value) {
-        if v["parent"].is_string() {
-            self.xf.x.ep.docs.insert(class, v);
-        }
-    }
 
 
     pub(super) fn editor_prefs_windows(&mut self, ctx: &egui::Context) {
@@ -538,9 +517,6 @@ impl Engine {
 }
 
 
-fn strings(value: &Value) -> Vec<String> {
-    value.as_array().map(|list| list.iter().filter_map(|entry| entry.as_str().map(String::from)).collect()).unwrap_or_default()
-}
 
 
 #[cfg(test)]

@@ -14,7 +14,7 @@ pub const MAX_PTS: usize = 512;
 #[derive(Clone, Debug)]
 pub struct MaskShape { pub pts: Vec<([f32; 2], bool)>, pub kind: u8, pub radius: f32, pub feather: f32, pub mode: u8, pub invert: bool, pub new_stack: bool }
 
-pub struct Procs { pub g: Gpu, liquid: wgpu::RenderPipeline, mask: wgpu::RenderPipeline, pattern: wgpu::RenderPipeline, bgl_u: wgpu::BindGroupLayout, bgl_pat: wgpu::BindGroupLayout, samp: wgpu::Sampler }
+pub struct Procs { pub g: Gpu, #[cfg(test)] liquid: wgpu::RenderPipeline, mask: wgpu::RenderPipeline, pattern: wgpu::RenderPipeline, bgl_u: wgpu::BindGroupLayout, bgl_pat: wgpu::BindGroupLayout, samp: wgpu::Sampler }
 static PROCS: OnceLock<Procs> = OnceLock::new();
 pub fn init(g: &Gpu) { PROCS.get_or_init(|| Procs::new(g)); }
 pub fn get() -> Option<&'static Procs> { PROCS.get() }
@@ -47,11 +47,12 @@ impl Procs {
                 primitive: Default::default(), depth_stencil: None, multisample: Default::default(),
                 fragment: Some(wgpu::FragmentState { module: &sm, entry_point: Some("fs"), compilation_options: Default::default(), targets: &[Some(wgpu::ColorTargetState { format: fmt, blend: None, write_mask: wgpu::ColorWrites::ALL })] }), multiview_mask: None, cache: None })
         };
+        #[cfg(test)]
         let liquid = mk(include_str!("liquid.wgsl"), &bgl_u, wgpu::TextureFormat::Rgba8Unorm);
         let mask = mk(include_str!("mask.wgsl"), &bgl_u, wgpu::TextureFormat::R8Unorm);
         let pattern = mk(include_str!("pattern.wgsl"), &bgl_pat, wgpu::TextureFormat::Rgba8Unorm);
         let samp = d.create_sampler(&wgpu::SamplerDescriptor { address_mode_u: wgpu::AddressMode::Repeat, address_mode_v: wgpu::AddressMode::Repeat, mag_filter: wgpu::FilterMode::Linear, min_filter: wgpu::FilterMode::Linear, ..Default::default() });
-        Self { g: g.clone(), liquid, mask, pattern, bgl_u, bgl_pat, samp }
+        Self { g: g.clone(), #[cfg(test)] liquid, mask, pattern, bgl_u, bgl_pat, samp }
     }
     fn pass(&self, pipe: &wgpu::RenderPipeline, bg: &wgpu::BindGroup, view: &wgpu::TextureView) {
         let mut enc = self.g.device.create_command_encoder(&Default::default());

@@ -9,10 +9,6 @@ impl Rig2d {
     pub(super) fn bind_targets(&self, id: Id) -> Vec<Id> {
         let sn = self.sel_items().0; if sn.len() > 1 && sn.contains(&id) { let l = self.layers_under(&sn); if !l.is_empty() { return l; } } vec![id]
     }
-    #[cfg(test)] pub(super) fn bound_bone_names(&self, id: Id) -> Vec<String> {
-        let Some(bd) = self.doc.as_ref().and_then(|d| d.layer(id)).and_then(|l| l.bind.as_ref()) else { return vec![] };
-        bd.used().iter().map(|b| self.bone_name(*b)).collect()
-    }
     pub(super) fn bound_count(&self, b: u32) -> usize {
         let Some(doc) = &self.doc else { return 0 };
         (0..doc.nodes.len()).filter(|i| doc.layer(*i).is_some_and(|l| l.bind.as_ref().is_some_and(|bd| bd.used().contains(&b))) && doc.is_live(*i)).count()

@@ -220,7 +220,6 @@ impl Studio {
 }
 fn slice(src: &Pcm, a: f32, b: f32) -> Arc<Pcm> { let n = src.data.len(); let i = ((a.max(0.0) * src.rate) as usize).min(n); let j = if b > a { ((b * src.rate) as usize).clamp(i, n) } else { n }; Arc::new(Pcm { data: src.data[i..j].to_vec(), rate: src.rate }) }
 
-fn big(t: &str, size: f32) -> RichText { RichText::new(t).size(size).strong() }
 fn meter_ui(ui: &mut egui::Ui, m: &Meter, clipped: bool, w: f32) -> egui::Response {
     let (rect, resp) = ui.allocate_exact_size(vec2(w, 30.0), Sense::click()); let p = ui.painter_at(rect); p.rect_filled(rect, 3.0, WELL);
     let x = |db: f32| rect.left() + ((db + 60.0) / 60.0).clamp(0.0, 1.0) * rect.width(); let bar = Rect::from_min_max(pos2(rect.left(), rect.top() + 3.0), pos2(rect.right(), rect.top() + 17.0));

@@ -2,7 +2,7 @@ use super::*;
 use crate::theme;
 
 #[derive(Clone, Copy)]
-pub struct GItem { t: Target, x0: f32, y0: f32, rot0: f32, sx0: f32, sy0: f32, pw: Aff, o0: V2 }
+pub struct GItem { t: Target, rot0: f32, sx0: f32, sy0: f32, pw: Aff, o0: V2 }
 #[derive(Clone, Copy)]
 pub enum GKind { Move { w0: V2 }, Rot { a0: f32 }, Scale { d0: f32 } }
 pub struct GroupDrag { items: Vec<GItem>, pivot: V2, kind: GKind }
@@ -124,12 +124,12 @@ impl Rig2d {
         let (Some(doc), Some(pose)) = (&self.doc, &self.pose) else { return vec![] }; let (nodes, bones) = self.sel_items(); let animate = self.mode == Mode::Animate; let mut v = vec![];
         for i in top_level(&nodes, |i| doc.nodes.get(i).and_then(|n| n.parent)) {
             if i >= doc.nodes.len() || self.node_locked(i) || (animate && doc.is_bound(i)) { continue; } let Some(p) = pose.nodes.get(i) else { continue }; let t = Target::Node(i);
-            v.push(GItem { t, x0: p.xf.x, y0: p.xf.y, rot0: p.xf.rot, sx0: p.xf.sx, sy0: p.xf.sy, pw: p.parent_world, o0: [p.world[4], p.world[5]] });
+            v.push(GItem { t, rot0: p.xf.rot, sx0: p.xf.sx, sy0: p.xf.sy, pw: p.parent_world, o0: [p.world[4], p.world[5]] });
         }
         for b in top_level(&bones.iter().map(|b| *b as usize).collect::<Vec<_>>(), |b| doc.bones.iter().find(|x| x.id as usize == b).and_then(|x| x.parent).map(|p| p as usize)) {
             let b = b as u32; if self.bone_locked(b) { continue; } let (Some(pb), Some(bone)) = (pose.bones.get(&b), doc.bones.iter().find(|x| x.id == b)) else { continue };
             let pw = bone.parent.and_then(|p| pose.bones.get(&p)).map_or(IDENT, |q| q.world);
-            v.push(GItem { t: Target::Bone(b), x0: pb.x, y0: pb.y, rot0: pb.prot, sx0: pb.sx, sy0: pb.sy, pw, o0: apply(&pb.world, 0.0, 0.0) });
+            v.push(GItem { t: Target::Bone(b), rot0: pb.prot, sx0: pb.sx, sy0: pb.sy, pw, o0: apply(&pb.world, 0.0, 0.0) });
         }
         v
     }

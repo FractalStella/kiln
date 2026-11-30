@@ -28,9 +28,9 @@ const CHECKS: [&str; 8] = ["Join the jam on itch.io", "Read the rules", "Playabl
 
 struct Img { png: Arc<Vec<u8>>, rgba: Arc<Vec<u8>>, w: u32, h: u32, tex: Option<egui::TextureHandle> }
 #[derive(Default, Debug)]
-struct Page { url: String, title: String, host: String, start: i64, end: i64, voting: i64, joined: u32, rules: String, theme: Option<String>, theme_optional: bool, nsfw: Option<(u8, String)>, banner: Option<(u32, u32, Vec<u8>, Vec<u8>)> }
+struct Page { title: String, host: String, start: i64, end: i64, voting: i64, joined: u32, rules: String, theme: Option<String>, theme_optional: bool, nsfw: Option<(u8, String)>, banner: Option<(u32, u32, Vec<u8>, Vec<u8>)> }
 
-pub struct Jams {  page: u8, browse: browse::Browse, doc: Doc, seen: Doc, rev: u64,  dirty_at: Option<std::time::Instant>, sel: Option<u32>, link: String, show: Show, sort: u8, imgs: HashMap<u32, Img>, busy: Vec<(u32, mpsc::Receiver<Result<Page, String>>)>, adding: Option<(String, mpsc::Receiver<Result<Page, String>>)>,
+pub struct Jams {  page: u8, browse: browse::Browse, doc: Doc, seen: Doc,  dirty_at: Option<std::time::Instant>, sel: Option<u32>, link: String, show: Show, sort: u8, imgs: HashMap<u32, Img>, busy: Vec<(u32, mpsc::Receiver<Result<Page, String>>)>, adding: Option<(String, mpsc::Receiver<Result<Page, String>>)>,
      buf: [String; 4], buf_for: Option<u32>, new_check: String, confirm: bool, todo: Vec<&'static str> }
 pub fn new() -> Box<dyn Tab> { let mut j = Jams::fresh(); j.load(); Box::new(j) }
 fn store() -> Option<std::path::PathBuf> { crate::shell::data_dir(cfg!(test) || crate::dev_env("KILN_INPUT").is_ok() || crate::dev_env("KILN_SCENARIO").is_ok()).map(|d| d.join("jams")) }
@@ -112,7 +112,7 @@ fn guess_nsfw(text: &str) -> Option<(u8, String)> {
     for (list, v) in [(&no[..], 3u8), (&tagged[..], 2), (&yes[..], 1)] { if let Some(k) = list.iter().filter_map(|p| low.find(p)).min() { return Some((v, sentence(k))); } }
     ["nsfw", "18+", "adult content", "mature content"].iter().filter_map(|p| low.find(p)).min().map(|k| (0, sentence(k)))
 }
-fn parse_page(url: &str, html: &str) -> Page {
+fn parse_page(html: &str) -> Page {
     let dates = between(html, "I.ViewJam(", "</script>").unwrap_or(""); let field = |n: &str| between(dates, &format!("\"{n}\":\""), "\"").and_then(parse_dt).unwrap_or(0);
     let title = meta(html, "og:title").or_else(|| between(html, "<title>", "<").map(|t| unescape(t.trim_end_matches(" - itch.io")))).unwrap_or_default();
     let host = between(html, "class=\"jam_host_header\">", "</div>").map(|h| text_of(h).trim_start_matches("Hosted by").trim().split(" · ").next().unwrap_or("").trim().to_string()).unwrap_or_default();
@@ -120,7 +120,7 @@ fn parse_page(url: &str, html: &str) -> Page {
     let body = html.find("class=\"jam_content").map(|k| { let s = &html[k..]; let s = &s[s.find('>').map_or(0, |x| x + 1)..]; let end = ["class=\"jam_host_header", "<footer", "id=\"view_jam_footer", "class=\"jam_sidebar"].iter().filter_map(|m| s.find(m)).min().unwrap_or(s.len()); text_of(&s[..end]) })
         .or_else(|| meta(html, "og:description")).unwrap_or_default();
     let rules: String = body.chars().take(12000).collect();
-    Page { url: url.to_string(), title, host, start: field("start_date"), end: field("end_date"), voting: field("voting_end_date"), joined, theme: guess_theme(&rules), theme_optional: optional_theme(&rules), nsfw: guess_nsfw(&rules), rules, banner: None }
+    Page { title, host, start: field("start_date"), end: field("end_date"), voting: field("voting_end_date"), joined, theme: guess_theme(&rules), theme_optional: optional_theme(&rules), nsfw: guess_nsfw(&rules), rules, banner: None }
 }
 fn get(url: &str) -> Result<Vec<u8>, String> {
     static GATE: std::sync::Mutex<()> = std::sync::Mutex::new(()); let _g = GATE.lock();
@@ -135,7 +135,7 @@ fn get(url: &str) -> Result<Vec<u8>, String> {
 fn fetch(url: &str) -> Result<Page, String> {
     let html = String::from_utf8_lossy(&get(url)?).into_owned();
     if !html.contains("I.ViewJam") && !html.contains("view_jam") { return Err(format!("{url} doesn't look like an itch.io jam page")); }
-    let mut p = parse_page(url, &html);
+    let mut p = parse_page(&html);
     if let Some(img) = meta(&html, "og:image").filter(|u| u.starts_with("https://")) {
         if let Ok(b) = get(&img) {
             if let Ok(im) = crate::imgfmt::load(&b) { let im = if im.width() > 640 { im.thumbnail(640, 640 * im.height() / im.width().max(1)) } else { im }; let r = im.to_rgba8(); let (w, h) = (r.width(), r.height()); let px = r.into_raw();
@@ -146,7 +146,7 @@ fn open_url(u: &str) { if crate::open_target::open_target(u).is_err() { notify(L
 fn ics_time(t: i64) -> String { let (y, m, d) = civil(t.div_euclid(86400)); let s = t.rem_euclid(86400); format!("{y:04}{m:02}{d:02}T{:02}{:02}{:02}Z", s / 3600, s / 60 % 60, s % 60) }
 
 impl Jams {
-    fn fresh() -> Jams { Jams { page: 0, browse: browse::Browse::default(), doc: Doc::default(), seen: Doc::default(), rev: 0, dirty_at: None, sel: None, link: String::new(), show: Show::Active, sort: 0, imgs: HashMap::new(), busy: vec![], adding: None, buf: Default::default(), buf_for: None, new_check: String::new(), confirm: false, todo: vec![] } }
+    fn fresh() -> Jams { Jams { page: 0, browse: browse::Browse::default(), doc: Doc::default(), seen: Doc::default(), dirty_at: None, sel: None, link: String::new(), show: Show::Active, sort: 0, imgs: HashMap::new(), busy: vec![], adding: None, buf: Default::default(), buf_for: None, new_check: String::new(), confirm: false, todo: vec![] } }
     fn load(&mut self) {
         let Some(dir) = store() else { return }; let Some(doc) = std::fs::read(dir.join("jams.json")).ok().and_then(|b| crate::project::parse::<Doc>(&b)) else { return };
         for j in &doc.jams { if j.banner == 0 { continue; } if let Some(png) = std::fs::read(dir.join(format!("img/{}.png", j.banner))).ok() { if let Some((w, h, px)) = crate::project::decode_rgba(&png) { self.imgs.insert(j.banner, Img { png: Arc::new(png), rgba: Arc::new(px), w, h, tex: None }); } } }
@@ -401,7 +401,7 @@ mod tests {
             <div class="jam_host_header">Hosted by <a href="https://g.itch.io">Godot Wild Jam</a> · <a href="x">#gwj</a></div><div class="stat_box"><div class="stat_value">1,187</div><div class="stat_label">Joined</div></div>
             <div class="jam_content user_formatted"><h2>Rules</h2><p>The theme is <strong>Roots</strong>!</p><ul><li>Use Godot</li><li>No NSFW content, please keep it family friendly.</li></ul></div>
             <script>I.ViewJam('#view_jam_1', {"start_date":"2026-11-13 21:00:00","voting_end_date":"2026-11-29 21:00:00","id":413704,"end_date":"2026-11-22 21:00:00"})</script></body></html>"#;
-        let p = parse_page("u", html); assert_eq!((p.title.as_str(), p.host.as_str(), p.joined), ("Godot Wild Jam #99", "Godot Wild Jam", 1187));
+        let p = parse_page(html); assert_eq!((p.title.as_str(), p.host.as_str(), p.joined), ("Godot Wild Jam #99", "Godot Wild Jam", 1187));
         assert_eq!((p.start, p.end), (parse_dt("2026-11-13 21:00").unwrap(), parse_dt("2026-11-22 21:00").unwrap())); assert_eq!(p.theme.as_deref(), Some("Roots"));
         let (v, s) = p.nsfw.unwrap(); assert_eq!(v, 3); assert!(s.contains("No NSFW"), "{s}"); assert!(p.rules.contains("• Use Godot"));
         assert_eq!(guess_nsfw("NSFW games are allowed but must be tagged.").unwrap().0, 2); assert_eq!(guess_nsfw("This is an adult jam. Go wild").unwrap().0, 1);

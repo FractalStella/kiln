@@ -518,11 +518,11 @@ fn inside_quad(q: egui::Pos2, pts: &[egui::Pos2]) -> bool { let side = |i: usize
 #[derive(Clone, Copy, PartialEq)] enum Drag { GMove(usize, Vec3), GTurn(usize, Option<usize>, Vec3, f32), Move(usize, Vec2), Lift(usize), Turn(usize), Joint(usize, usize), Twist(usize, usize), Reach(usize, usize, Vec3), Orbit(Vec3), Pan, GPlane(usize, Vec3), GScale(usize, Option<usize>) }
 #[derive(Clone, Copy, Default)] struct Grabbed { pos: [f32; 3], size: [f32; 3], height: f32, turned: f32, applied: f32, centre: Vec3 }
 pub struct Pose { grabbed: Grabbed, gizmo: u8, figures: Vec<(u64, Arc<Rig>)>, pending: Option<std::sync::mpsc::Receiver<Result<(Rig, u64), String>>>, doc: Doc, seen: Doc, last: Doc, undo: Vec<Doc>, redo: Vec<Doc>, rev: u64, meshes: Vec<Arc<Mesh>>, sel: Option<usize>, joint: Option<usize>, drag: Option<Drag>, flying: bool, speed: f32,
-    carry: Option<Carry>, from_model: bool, tex: Option<(egui::TextureHandle, (u64, usize, Option<usize>, Option<usize>))>, ids: Vec<u32>, todo: Vec<&'static str>, preset_i: Option<usize>, last_body: (Body, f32, Option<usize>),  insp: u8 }
+    carry: Option<Carry>, from_model: bool, tex: Option<(egui::TextureHandle, (u64, usize, Option<usize>, Option<usize>))>, ids: Vec<u32>, todo: Vec<&'static str>, last_body: (Body, f32, Option<usize>),  insp: u8 }
 pub fn new() -> Box<dyn Tab> { Box::new(Pose::fresh()) }
 fn still(d: &Doc) -> Doc { let mut d = d.clone(); for s in &mut d.scenes { s.view = View::default(); } d }
 impl Pose {
-    fn fresh() -> Pose { Pose { grabbed: Grabbed::default(), gizmo: 0, figures: vec![], pending: None, doc: Doc::default(), seen: Doc::default(), last: Doc::default(), undo: vec![], redo: vec![], rev: 0, meshes: vec![], sel: None, joint: None, drag: None, flying: false, speed: 2.0, carry: None, from_model: false, tex: None, ids: vec![], todo: vec![], preset_i: None, last_body: (Body::default(), 1.75, None), insp: 0 } }
+    fn fresh() -> Pose { Pose { grabbed: Grabbed::default(), gizmo: 0, figures: vec![], pending: None, doc: Doc::default(), seen: Doc::default(), last: Doc::default(), undo: vec![], redo: vec![], rev: 0, meshes: vec![], sel: None, joint: None, drag: None, flying: false, speed: 2.0, carry: None, from_model: false, tex: None, ids: vec![], todo: vec![], last_body: (Body::default(), 1.75, None), insp: 0 } }
     fn cur(&self) -> usize { self.doc.cur.min(self.doc.scenes.len().saturating_sub(1)) }
     fn sc(&self) -> &Scene { &self.doc.scenes[self.cur()] }
     fn sc_mut(&mut self) -> &mut Scene { let c = self.cur(); &mut self.doc.scenes[c] }

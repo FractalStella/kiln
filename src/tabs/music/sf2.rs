@@ -4,7 +4,6 @@ use std::{collections::HashMap, sync::Arc};
 pub enum Pcm { I16(Arc<Vec<i16>>), F32(Arc<Vec<f32>>) }
 impl Pcm {
     #[inline] pub fn at(&self, i: usize) -> f32 { match self { Pcm::I16(v) => v.get(i).map_or(0.0, |x| *x as f32 * (1.0 / 32768.0)), Pcm::F32(v) => v.get(i).copied().unwrap_or(0.0) } }
-    #[cfg(test)] pub fn len(&self) -> usize { match self { Pcm::I16(v) => v.len(), Pcm::F32(v) => v.len() } }
 }
 
 #[derive(Clone, Debug, Default)]
@@ -23,7 +22,7 @@ struct Shdr { start: u32, end: u32, loop_start: u32, loop_end: u32, rate: u32, p
 struct InstH { bag_from: usize, bag_to: usize }
 
 pub struct Sf2 {
-    pub info: HashMap<String, String>, pub presets: Vec<PresetInfo>, pub n_samples: usize, pub n_instruments: usize,
+    pub info: HashMap<String, String>, pub presets: Vec<PresetInfo>, pub n_samples: usize, 
     pcm: Arc<Vec<i16>>, pbag: Vec<Bag>, pgen: Vec<Gen>, ibag: Vec<Bag>, igen: Vec<Gen>, shdr: Vec<Shdr>, insts: Vec<InstH>,
 }
 
@@ -60,7 +59,7 @@ impl Sf2 {
         let n = smpl.1 / 2; let pcm: Vec<i16> = (0..n).map(|i| i16::from_le_bytes([b[smpl.0 + i * 2], b[smpl.0 + i * 2 + 1]])).collect();
         let presets: Vec<PresetInfo> = (0..phdr.len().saturating_sub(1)).map(|i| PresetInfo { name: phdr[i].0.clone(), preset: phdr[i].1, bank: phdr[i].2, bag_from: phdr[i].3, bag_to: phdr[i + 1].3 }).collect();
         let insts: Vec<InstH> = (0..inst.len().saturating_sub(1)).map(|i| InstH { bag_from: inst[i], bag_to: inst[i + 1] }).collect();
-        Ok(Sf2 { info, presets, n_samples: shdr.len().saturating_sub(1), n_instruments: insts.len(), pcm: Arc::new(pcm), pbag: bags("pbag"), pgen: gens("pgen"), ibag: bags("ibag"), igen: gens("igen"), shdr, insts })
+        Ok(Sf2 { info, presets, n_samples: shdr.len().saturating_sub(1), pcm: Arc::new(pcm), pbag: bags("pbag"), pgen: gens("pgen"), ibag: bags("ibag"), igen: gens("igen"), shdr, insts })
     }
 
     fn zones_of(bags: &[Bag], gn: &[Gen], first: usize, last: usize) -> Vec<HashMap<u16, f32>> {

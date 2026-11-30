@@ -1,4 +1,3 @@
-#![allow(dead_code)]
 mod svgprev;
 pub mod doc;
 pub mod inject;

@@ -77,9 +77,9 @@ pub fn spans(text: &str) -> Vec<Span> {
 pub enum State { Idle, Line, Choice, Wait }
 #[derive(Clone, Debug)]
 pub enum Event {
-    Started(String),
+    Started,
     Line { speaker: Option<Character>, expression: String, text: String, tags: Vec<(String, TagVal)> },
-    Choices(Vec<String>), Call(String, Vec<V>), Wait(f64), Vars, Finished,
+    #[cfg_attr(not(test), allow(dead_code))] Choices(Vec<String>), Call(String, #[allow(dead_code)] Vec<V>), Wait(#[allow(dead_code)] f64), Vars, Finished,
 }
 #[derive(Clone)]
 pub struct Runner {
@@ -98,7 +98,7 @@ impl Runner {
     fn ev(&mut self, e: &str) -> Option<V> { match expr::eval(e, &self.vars) { Ok(v) => Some(v), Err(m) => { self.log.push(format!("! expression \"{e}\": {m}")); None } } }
     pub fn start(&mut self, d: &Dialogue, key: &str, node: &str) {
         let Some(g) = d.graph(key) else { self.log.push(format!("! unknown conversation {key}")); return };
-        self.graph = g.id.clone(); self.node = if node.is_empty() { g.start.clone() } else { node.to_string() }; self.events.push(Event::Started(g.name.clone())); self.run(d);
+        self.graph = g.id.clone(); self.node = if node.is_empty() { g.start.clone() } else { node.to_string() }; self.events.push(Event::Started); self.run(d);
     }
     pub fn advance(&mut self, d: &Dialogue) {
         if self.state != State::Line && self.state != State::Wait { return; }

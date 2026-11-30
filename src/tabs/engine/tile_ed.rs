@@ -25,8 +25,6 @@ pub struct Tiles {
     pub to: (f32, f32),
     pub chosen: Option<(i64, i64)>,
     pub points: Vec<(f32, f32)>,
-    pub new_picture: String,
-    pub new_scene: String,
     pub started: bool,
 }
 

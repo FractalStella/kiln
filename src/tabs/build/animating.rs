@@ -139,5 +139,4 @@ impl BuildTab {
         self.anim = Some(a); self.key = (s.sgen, s.xgen);
     }
 
-    #[cfg(test)] pub(crate) fn animating_now(&self) -> bool { self.animating }
 }

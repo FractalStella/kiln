@@ -17,13 +17,13 @@ use core::{Kind, Project, Row};
 struct NewForm { name: String, template: usize }
 struct CloneForm { url: String, name: String }
 enum Msg { Line(String), Done(Result<String, String>) }
-enum After { None, Refresh, Login(String), Cloned(PathBuf), Built(String, PathBuf) }
+enum After { None, Refresh, Login(String), Cloned(PathBuf) }
 struct Job { rx: mpsc::Receiver<Msg>, after: After }
 enum Act { Open, Reread, Suggest, Pull, Push, Publish(bool), Init, Checkout(String), NewBranch, Build(usize), Itch(usize), Zip(usize), SteamPrep, SteamUp, Copy(String), Url(String) }
 
 pub struct Projects {
     root: PathBuf, list: Vec<Project>, rx: Option<mpsc::Receiver<Vec<Project>>>, sel: Option<PathBuf>, search: String, filter: Filter, page: Page,
-    changes: Vec<(char, String)>, rows: Vec<Row>, msg: String, new: Option<NewForm>, presets: Vec<core::Preset>, shown: Option<(PathBuf, Page)>,
+    rows: Vec<Row>, new: Option<NewForm>, presets: Vec<core::Preset>, shown: Option<(PathBuf, Page)>,
     cfg: net::Cfg, job: Option<Job>, log: Vec<String>, clone: Option<CloneForm>, repos: Option<Result<Vec<net::Repo>, String>>, repos_rx: Option<mpsc::Receiver<Result<Vec<net::Repo>, String>>>,
     account: Option<String>, key_edit: Option<String>, branches: Vec<(String, bool)>, branch_in: String, issues: Option<Result<Vec<net::Issue>, String>>, issues_rx: Option<mpsc::Receiver<Result<Vec<net::Issue>, String>>>,
     task_in: String, ms_in: String, steam_user: String, private: bool, changelog: (String, Vec<String>), tools: tools::GitTools, commit: commit::Commit,
@@ -34,7 +34,7 @@ pub struct Projects {
 fn default_root() -> PathBuf { std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")).map(|h| PathBuf::from(h).join("Projects")).unwrap_or_else(|| PathBuf::from(".")) }
 
 fn with_root(root: PathBuf) -> Projects {
-    Projects { root, list: vec![], rx: None, sel: None, search: String::new(), filter: Filter::All, page: Page::Changes, changes: vec![], rows: vec![], msg: String::new(), new: None, presets: vec![], shown: None,
+    Projects { root, list: vec![], rx: None, sel: None, search: String::new(), filter: Filter::All, page: Page::Changes, rows: vec![], new: None, presets: vec![], shown: None,
         cfg: net::load(), job: None, log: vec![], clone: None, repos: None, repos_rx: None, account: None, key_edit: None, branches: vec![], branch_in: String::new(), issues: None, issues_rx: None,
         task_in: String::new(), ms_in: String::new(), steam_user: String::new(), private: true, changelog: (String::new(), vec![]), tools: Default::default(), commit: Default::default(),
         cloud: vec![], sel_cloud: None, everything: false, local: None, signed: crate::github_login::generation(), reading: None }
@@ -102,7 +102,6 @@ impl Projects {
             After::Refresh => { self.refresh_selected(); }
             After::Login(t) => { self.cfg.token = t; self.cfg.login = msg; net::save(&self.cfg); self.account = None; self.repos_rx = None; self.repos = None; self.cloud.clear(); self.sel_cloud = None; self.load_repos(); }
             After::Cloned(d) => { self.sel = Some(d); self.sel_cloud = None; self.clone = None; self.refresh(); }
-            After::Built(slug, dir) => { if let Some(p) = self.sel.clone() { self.cfg.projects.entry(Self::key(&p)).or_default().last_build.insert(slug, dir.to_string_lossy().into_owned()); net::save(&self.cfg); } }
         }
     }
     fn refresh_selected(&mut self) { if let Some(s) = self.sel.clone() { if let Some(pp) = self.list.iter_mut().find(|x| x.path == s) { pp.is_git = pp.path.join(".git").exists(); core::fill_git(pp); } } self.shown = None; }

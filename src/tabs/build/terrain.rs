@@ -20,8 +20,8 @@ fn vnoise(x: f32, y: f32, s: u32) -> f32 { let (xi, yi) = (x.floor() as i32, y.f
     let (a, b, c, d) = (hash2(xi, yi, s), hash2(xi + 1, yi, s), hash2(xi, yi + 1, s), hash2(xi + 1, yi + 1, s)); a + (b - a) * ux + (c - a) * uy + (a - b - c + d) * ux * uy }
 pub fn fbm(x: f32, y: f32, s: u32) -> f32 { let (mut t, mut amp, mut f) = (0.0, 0.5, 1.0); for o in 0..5 { t += (vnoise(x * f, y * f, s + o) - 0.5) * amp; amp *= 0.5; f *= 2.0; } t }
 
-pub struct TerrainBrush { pub mode: u8, pub radius: f32, pub strength: f32, pub flat_y: Option<f32>, pub new_size: f32, pub new_cells: u32, pub hills: f32, pub at: Option<Vec3> }
-impl Default for TerrainBrush { fn default() -> Self { TerrainBrush { mode: 0, radius: 4.0, strength: 1.0, flat_y: None, new_size: 64.0, new_cells: 64, hills: 4.0, at: None } } }
+pub struct TerrainBrush { pub mode: u8, pub radius: f32, pub strength: f32, pub flat_y: Option<f32>, pub new_size: f32, pub new_cells: u32, pub hills: f32 }
+impl Default for TerrainBrush { fn default() -> Self { TerrainBrush { mode: 0, radius: 4.0, strength: 1.0, flat_y: None, new_size: 64.0, new_cells: 64, hills: 4.0 } } }
 pub struct ScatterBrush { pub source: Option<ObjId>, pub radius: f32, pub count: u32, pub scale: (f32, f32), pub align: bool, pub last: Option<Vec3>, pub seed: u32 }
 impl Default for ScatterBrush { fn default() -> Self { ScatterBrush { source: None, radius: 3.0, count: 3, scale: (0.8, 1.25), align: false, last: None, seed: 12345 } } }
 impl ScatterBrush { fn rnd(&mut self) -> f32 { self.seed ^= self.seed << 13; self.seed ^= self.seed >> 17; self.seed ^= self.seed << 5; (self.seed & 0xffffff) as f32 / 16777215.0 } }

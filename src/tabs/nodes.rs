@@ -12,7 +12,7 @@ const PRESETS: &[(&str, &str)] = &[("scroll", "Scroll"), ("diagonal", "Diagonal 
 #[derive(Serialize, Deserialize, Default)]
 struct Saved { graphs: Vec<(u32, Graph)>, selected: Option<u32>, flip: Option<FlipSettings> }
 
-struct Link { from: u32, to: Pos2 }
+struct Link { from: u32 }
 struct NodesTab {
     gpu: Gpu, rs: egui_wgpu::RenderState, lab: Arc<Lab>, sel_tex: Option<u32>, sel_node: Option<u32>, scene: Rect, link: Option<Link>, playing: bool, speed: f32, t: f32,
     pv: Preview, sgpu: SharedGpu, status: String, flip: FlipSettings, fit_for: Option<u32>, out_fps: f32,
@@ -121,7 +121,7 @@ impl NodesTab {
             }
             if let Some(i) = remove { g.remove(i); if sel == Some(i) { sel = None; } changed = true; }
             if let Some((n, p)) = cut { if let Some(nn) = g.node_mut(n) { nn.inp[p] = None; changed = true; } }
-            if let Some(f) = start { link = Some(Link { from: f, to: Pos2::ZERO }); }
+            if let Some(f) = start { link = Some(Link { from: f }); }
             if let Some(l) = &link { if ui.input(|i| i.pointer.any_released()) {
                 if let Some(p) = ptr { for n in g.nodes.clone() { for port in 0..anim::ndef(n.ty).inputs.len() { if in_pos(g, n.id, port).distance(p) < 12.0 { connect = Some((n.id, port, l.from)); } } } }
                 link = None; } }

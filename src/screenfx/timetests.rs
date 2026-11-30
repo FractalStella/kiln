@@ -25,11 +25,11 @@ pub fn test_scene(w: u32, h: u32) -> Vec<u8> {
     for y in 0..h { for x in 0..w { let i = ((y * w + x) * 4) as usize; let v = (60.0 + 90.0 * y as f32 / h as f32 + 20.0 * ((x / 16 + y / 16) % 2) as f32) as u8; px[i] = v; px[i + 1] = v; px[i + 2] = v.saturating_add(20); } }
     px
 }
-struct Rig { g: crate::gpu::Gpu, r: render::FxRenderer, input: crate::gpu::GpuTex, base: Vec<f32>, w: u32, h: u32 }
+struct Rig { g: crate::gpu::Gpu, r: render::FxRenderer, input: crate::gpu::GpuTex, base: Vec<f32> }
 fn rig() -> Option<Rig> {
     let g = test_gpu()?; let mut r = render::FxRenderer::new(&g); let (w, h) = (192u32, 108u32); let input = crate::gpu::GpuTex::rgba8(&g, w, h, &test_scene(w, h));
     let base = { let t = r.render(&FxStack::new("n"), &input, 0.0); read_fx(&g, &t) };
-    Some(Rig { g, r, input, base, w, h })
+    Some(Rig { g, r, input, base })
 }
 impl Rig { fn at(&mut self, st: &FxStack, t: f32) -> Vec<f32> { let t = self.r.render(st, &self.input, t); read_fx(&self.g, &t) } }
 fn one(tpl: &str, params: &[(&str, f32)]) -> FxStack { let mut st = FxStack::new(tpl); st.add(tpl); for (k, v) in params { st.items[0].params.insert((*k).into(), *v); } st }
