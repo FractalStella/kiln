@@ -10,7 +10,7 @@ Cost = context size x number of steps. A long chat re-sends everything every ste
 ## Reading
 - Start with `Brain/Now.md` and this note only. Open other notes only for the task.
 - Never read whole: `Log/*.md`, `Gotchas.md`, `Why.md`, `Plans/*.md`. Use `tools/s.sh` or `grep -n '^## '`, then a line range.
-- Lines in this code are very long: **always search with `tools/s.sh`** (cuts each hit to 160 characters). Print part of a long line with `sed -n 24p file | cut -c1-300`.
+- Many lines are still long (strings): **search with `tools/s.sh`** (cuts each hit to 160 characters). Print part of a long line with `sed -n 24p file | cut -c1-300`.
 - Do not re-read what you just wrote.
 
 ## Doing
@@ -24,4 +24,4 @@ Cost = context size x number of steps. A long chat re-sends everything every ste
 - [[Now]] under 40 lines. Finished items go to the Log.
 - [[Gaps]] holds only open lines; ticked ones go to GapsDone.md.
 - Reasons go in Decisions/Gotchas once; link, do not copy.
-- Worth doing later (cleanup): split the biggest source files and very long lines, so a search or read costs less ([[Housekeeping]]).
+- Worth doing later (cleanup): split the biggest source files, so a search or read costs less ([[Housekeeping]]).
