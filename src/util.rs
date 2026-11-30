@@ -1,3 +1,5 @@
+use std::path::{Path, PathBuf};
+
 const B64: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 
 pub fn b64(data: &[u8]) -> String {
@@ -39,6 +41,17 @@ pub fn png_rgba(w: u32, h: u32, rgba: &[u8]) -> image::ImageResult<Vec<u8>> {
     image::codecs::png::PngEncoder::new(&mut out).write_image(rgba, w, h, image::ExtendedColorType::Rgba8)?;
     Ok(out)
 }
+
+/// Every file under `dir` that `keep` accepts, depth first. Names `skip` accepts are left out, folders and files alike.
+pub fn files_into(dir: &Path, skip: &dyn Fn(&str) -> bool, keep: &dyn Fn(&Path) -> bool, out: &mut Vec<PathBuf>) {
+    for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+        let path = entry.path();
+        if path.file_name().is_some_and(|n| skip(&n.to_string_lossy())) { continue; }
+        if path.is_dir() { files_into(&path, skip, keep, out); } else if keep(&path) { out.push(path); }
+    }
+}
+
+pub fn hidden(name: &str) -> bool { name.starts_with('.') }
 
 #[cfg(test)]
 #[path = "../tests/unit/util/tests.rs"]

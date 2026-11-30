@@ -138,7 +138,7 @@ impl Engine {
     pub(super) fn scripts_to_check(&self) -> Vec<PathBuf> {
         let Some(root) = self.project() else { return vec![] };
         let since: std::time::SystemTime = self.xf.x.scripts_checked;
-        fn walk(d: &Path, out: &mut Vec<PathBuf>) { for e in std::fs::read_dir(d).into_iter().flatten().flatten() { let p = e.path(); if p.file_name().is_some_and(|n| n.to_string_lossy().starts_with('.')) { continue; } if p.is_dir() { walk(&p, out); } else if p.extension().is_some_and(|x| x == "gd") { out.push(p); } } }
+        fn walk(d: &Path, out: &mut Vec<PathBuf>) { crate::util::files_into(d, &crate::util::hidden, &|p| p.extension().is_some_and(|x| x == "gd"), out) }
         let mut files = vec![]; walk(&root, &mut files);
         files.retain(|p| std::fs::metadata(p).and_then(|m| m.modified()).is_ok_and(|t| t > since));
         files
@@ -152,7 +152,7 @@ impl Engine {
 
     pub(super) fn compile_all(&mut self) -> bool {
         let Some(root) = self.project() else { return true }; let mut ok = true;
-        fn walk(d: &Path, out: &mut Vec<PathBuf>) { for e in std::fs::read_dir(d).into_iter().flatten().flatten() { let p = e.path(); if p.file_name().is_some_and(|n| n.to_string_lossy().starts_with('.')) { continue; } if p.is_dir() { walk(&p, out); } else if p.extension().is_some_and(|x| x == "kn") { out.push(p); } } }
+        fn walk(d: &Path, out: &mut Vec<PathBuf>) { crate::util::files_into(d, &crate::util::hidden, &|p| p.extension().is_some_and(|x| x == "kn"), out) }
         let mut files = vec![]; walk(&root, &mut files);
         for p in files { let text = self.open_files.iter().find(|f| f.path == p).map(|f| f.text.clone()).or_else(|| std::fs::read_to_string(&p).ok()).unwrap_or_default(); if let Err(d) = self.compile_kn(&p, &text) { notify(Level::Error, format!("{}:{}: {}", p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(), d.line + 1, d.msg)); ok = false; } }
         ok
@@ -160,7 +160,7 @@ impl Engine {
 
     pub(super) fn scan_project_classes(&mut self) {
         let Some(root) = self.project() else { return }; let mut classes: Vec<String> = vec![]; let mut parents = HashMap::new();
-        fn walk(d: &Path, out: &mut Vec<PathBuf>) { for e in std::fs::read_dir(d).into_iter().flatten().flatten() { let p = e.path(); if p.file_name().is_some_and(|n| n.to_string_lossy().starts_with('.')) { continue; } if p.is_dir() { walk(&p, out); } else if p.extension().is_some_and(|x| x == "gd") { out.push(p); } } }
+        fn walk(d: &Path, out: &mut Vec<PathBuf>) { crate::util::files_into(d, &crate::util::hidden, &|p| p.extension().is_some_and(|x| x == "gd"), out) }
         let mut files = vec![]; walk(&root, &mut files); let mut pascal: Vec<String> = vec![];
         for p in files { if let Ok(t) = std::fs::read_to_string(&p) { pascal.extend(ember::names::scan_pascal_members(&t)); let mut name = None; let mut ext = String::new(); for l in t.lines().take(12) { let l = l.trim(); if let Some(n) = l.strip_prefix("class_name ") { name = Some(n.split_whitespace().next().unwrap_or("").trim_end_matches(',').to_string()); if let Some(i) = l.find(" extends ") { ext = l[i + 9..].trim().to_string(); } } else if let Some(e) = l.strip_prefix("extends ") { ext = e.trim().to_string(); } } if let Some(n) = name.filter(|n| !n.is_empty()) { classes.push(n.clone()); parents.insert(n, ext); } } }
         self.db.user_classes = parents; self.project_classes = classes; ember::names::set_pascal_members(pascal);
@@ -371,7 +371,7 @@ impl Engine {
 
     pub(super) fn project_refs(&self, w: &str, skip: &Path, style: Style) -> Vec<(PathBuf, u32, u32, String)> {
         let Some(root) = self.project() else { return vec![] }; let mut files = vec![];
-        fn walk(d: &Path, out: &mut Vec<PathBuf>) { for e in std::fs::read_dir(d).into_iter().flatten().flatten() { let p = e.path(); if p.file_name().is_some_and(|n| n.to_string_lossy().starts_with('.')) { continue; } if p.is_dir() { walk(&p, out); } else if p.extension().is_some_and(|x| x == "gd" || x == "kn") { out.push(p); } } }
+        fn walk(d: &Path, out: &mut Vec<PathBuf>) { crate::util::files_into(d, &crate::util::hidden, &|p| p.extension().is_some_and(|x| x == "gd" || x == "kn"), out) }
         walk(&root, &mut files); let mut rows = vec![];
         for p in files { if p == skip { continue; } let Ok(t) = std::fs::read_to_string(&p) else { continue }; let st = if p.extension().is_some_and(|x| x == "kn") { ember::detect(&t) } else { Style::Gd }; let _ = style; for (a, b, _) in ide::references(&t, st, w, None) { rows.push((p.clone(), a, b, t.split('\n').nth(a as usize).unwrap_or("").trim().to_string())); } }
         rows
@@ -469,7 +469,7 @@ impl Engine {
 
     pub(super) fn lint_project_forced(&mut self, force: bool) -> bool {
         let Some(root) = self.project() else { self.project_diags.clear(); self.project_lint_pending = 0; return false };
-        fn walk(d: &Path, out: &mut Vec<PathBuf>) { for e in std::fs::read_dir(d).into_iter().flatten().flatten() { let p = e.path(); if p.file_name().is_some_and(|n| n.to_string_lossy().starts_with('.') || n == "addons") { continue; } if p.is_dir() { walk(&p, out); } else if p.extension().is_some_and(|x| x == "gd" || x == "kn") { out.push(p); } } }
+        fn walk(d: &Path, out: &mut Vec<PathBuf>) { crate::util::files_into(d, &|n| n.starts_with('.') || n == "addons", &|p| p.extension().is_some_and(|x| x == "gd" || x == "kn"), out) }
         let mut files: Vec<PathBuf> = vec![]; walk(&root, &mut files);
         let engine_ready: bool = self.engine_lint_ready();
         let signature: u64 = self.project_signature(&files);

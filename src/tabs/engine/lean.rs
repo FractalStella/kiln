@@ -48,7 +48,7 @@ pub(super) struct Report { pub kept: u64, pub left: u64, pub folders: Vec<(Strin
 
 pub(super) fn report(project: &Path) -> Report {
     let patterns = managed(project); let mut r = Report::default(); let mut by: std::collections::BTreeMap<String, u64> = Default::default(); let mut files = vec![];
-    fn walk(d: &Path, out: &mut Vec<PathBuf>) { for e in std::fs::read_dir(d).into_iter().flatten().flatten() { let p = e.path(); let n = e.file_name().to_string_lossy().into_owned(); if n.starts_with('.') { continue; } if p.is_dir() { walk(&p, out); } else { out.push(p); } } }
+    fn walk(d: &Path, out: &mut Vec<PathBuf>) { crate::util::files_into(d, &crate::util::hidden, &|_| true, out) }
     walk(project, &mut files);
     for f in files {
         let rel = f.strip_prefix(project).unwrap_or(&f).to_string_lossy().replace('\\', "/"); let size = std::fs::metadata(&f).map(|m| m.len()).unwrap_or(0);

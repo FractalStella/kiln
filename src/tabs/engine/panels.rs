@@ -427,7 +427,7 @@ impl Engine {
     }
     pub(super) fn search_project(&self, q: &str) -> Vec<(PathBuf, u32, String)> {
         let Some(root) = self.project() else { return vec![] }; let mut files = vec![]; let ql = q.to_lowercase();
-        fn walk(d: &Path, out: &mut Vec<PathBuf>) { for e in std::fs::read_dir(d).into_iter().flatten().flatten() { let p = e.path(); if p.file_name().is_some_and(|n| n.to_string_lossy().starts_with('.')) { continue; } if p.is_dir() { walk(&p, out); } else if matches!(p.extension().and_then(|e| e.to_str()), Some("gd" | "kn" | "tscn" | "tres" | "gdshader" | "cfg" | "godot" | "json" | "md" | "txt")) { out.push(p); } } }
+        fn walk(d: &Path, out: &mut Vec<PathBuf>) { crate::util::files_into(d, &crate::util::hidden, &|p| matches!(p.extension().and_then(|e| e.to_str()), Some("gd" | "kn" | "tscn" | "tres" | "gdshader" | "cfg" | "godot" | "json" | "md" | "txt")), out) }
         walk(&root, &mut files); let mut out = vec![];
         for p in files { let Ok(t) = std::fs::read_to_string(&p) else { continue }; for (i, l) in t.lines().enumerate() { if l.to_lowercase().contains(&ql) { out.push((p.clone(), i as u32, l.trim().chars().take(140).collect())); if out.len() >= 400 { return out; } } } }
         out
