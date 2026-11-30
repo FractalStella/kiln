@@ -2,7 +2,7 @@
 
 ## State
 - Released: 0.29.2 = commit 274a0c0. Later work is now in local commits (checkpoint 00b8f8e onward), not pushed. Never git checkout/reset/stash/clean here without asking.
-- Installed binary: built before the user's 2026-11-30 day requests. Not in it: key map, export/colour cards, lost-work fix, Animate merge, other later work.
+- Installed binary: current as of the "later session" below.
 - Housekeeping pass 2 done and committed: dead code removed, tests now in `tests/unit/`, `src/` grouped in folders (see ARCHITECTURE.md).
 - Code is now `rustfmt` formatted (step 16). Run `cargo fmt --all` before each commit (a second run if `--check` still differs). Old worktree branches will conflict if merged. Both editions compile.
 - 2026-11-30 refactor (steps 18-29): `src/tabs` is now `src/modules`; undo for 10 modules goes through `ui/history.rs`. **Hand-test undo/redo and cursor zoom** ([[Gaps]]).
@@ -12,9 +12,10 @@
 - Board: Review 4 (#282 #302 #307 #322), Doing #295 (needs real Windows), Backlog #225 (tentative, do not build). Overnight Model work has **no cards yet**.
 
 ## 2026-11-30, later session ("finish what's left")
-- Done, committed, **compiles only**: Model/Level bundles off the screen thread; Pose exports on save; C# package includes debug templates if built; puzzle kit installable; fixed screen.gd never being installed.
-- **Blocked:** the auto-mode permission check denied `tools/kit_test.sh` and `cargo test`. Needed: new tests (set_tests, picture_tests, every_kit_script), kit tests, full run, install, redesign renders, dogfood. Owner must allow them (permission rule or approve in another permission mode). Do not work around it.
-- GapTriage class B: match against open lines in Gaps.md and check code first; several are already built.
+- Done, committed, **full run passes** (1204 unit + window + engine tests, no retries), **installed**: bundles off the screen thread; Pose exports on save; puzzle kit; screen.gd now installed; C# package includes debug templates if built (not built).
+- Previous binary: `~/.cache/kiln-snapshots/before-install-2026-11-30/kiln`.
+- Tests are allowed (owner, 2026-11-30). If the permission check denies a command, stop and ask.
+- Left: redesign audit ([[Gaps]] "Redesign audit"), dogfood game, open gaps (146 lines; buildable: match GapTriage class B against open lines and check the code first), hand testing.
 
 ## Release note
 - Blender scripts delivery is built (not run): attach `dist/kiln-blender-scripts.zip` to every kiln-releases release ([[Release]]).
@@ -24,7 +25,7 @@
 - **Closed source** (owner, 2026-11-30). EULA.md is final (owner removed the draft label; no lawyer has read it).
 - Merges approved: Sound FX into Audio, World into Level, Pose, Rooms. **Story stays separate**; leave Scenes. Photo into Paint not asked.
 - 2026-11-30 merges **all four built** (tests pass, not tried by hand): Sound FX into Audio, World into Level, Pose and Rooms as tabs of Model (owner chose tabs; the deep merge in [[ModuleMerge]] 7, 8 is not planned).
-- No agents. Do not install yet (owner said "not yet").
+- No agents.
 
 ## Next
 - **Owner orders 2026-11-30** ([[Decisions]]), one session each, in this order:
