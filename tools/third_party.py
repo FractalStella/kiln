@@ -22,6 +22,12 @@ out.append("GAME ENGINE\n===========\nGodot Engine 4.7, MIT License. Copyright (
 out.append("3D MODELS\n=========\nHuman Base Meshes v1.4.1 by Blender Studio (blender.org), CC0 1.0 Universal (public domain). Used by Pose (assets/humans).\nUniversal Base Characters by Quaternius (quaternius.com), CC0 1.0 Universal (public domain). Pose's stylised figures.\n")
 for f in ["assets/fonts/Inter-LICENSE.txt", "assets/fonts/OFL.txt"]:
     out.append(open(f, errors="replace").read())
+out.append("C LIBRARIES BUILT INTO KILN\n===========================\nSQLite (https://sqlite.org) is in the public domain. libgit2, libssh2 and OpenSSL are covered by the licences below. libgit2 is GPL version 2 with a linking exception, which lets programs under other licences link it.\n")
+for crate, files in [("libgit2-sys", ["libgit2/COPYING"]), ("libssh2-sys", ["libssh2/COPYING"]), ("openssl-src", ["openssl/LICENSE.txt"])]:
+    for (n, v), p in sorted(pk.items()):
+        if n != crate: continue
+        for f in files:
+            out.append(f"\n--- {f} ({n} {v}) ---\n" + open(os.path.join(os.path.dirname(p["manifest_path"]), f), errors="replace").read().strip())
 out.append("\nCRATES\n======")
 texts = {}
 for (n, v), p in sorted(pk.items()):

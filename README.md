@@ -36,3 +36,6 @@ That compiles everything, tests included, and prints errors only. `tools/test.sh
 
 Read `ARCHITECTURE.md` for how the program fits together and `CONTRIBUTING.md` before changing it.
 Detailed notes per feature, and the developer test hooks, are in `docs/vault/Developer notes.md`.
+
+## Licence
+Closed source, all rights reserved: see `EULA.md`. The only exception is the scripts in `tools/blender/`, which are GPL-3.0-or-later.

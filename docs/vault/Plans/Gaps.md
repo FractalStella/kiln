@@ -5,6 +5,8 @@
 The user wants FULL coverage. Rule: whenever something is skipped, deferred, stubbed, untested or only partly done, add a line here the same turn; when it is done, tick it and add the date. Never ship a step without listing what it left out. Status: `[ ]` open · `[x]` done · `[~]` partial. Step = the roadmap step that should close it ([[Engine]]).
 
 ## Untested by hand (built and compiled, never used with a real mouse/keyboard)
+- [ ] 2026-11-30 Blender: setup window, dimmed menu items, download, cancel, checksum failure, unpack and first start of 5.2.5, Remove in Settings > Storage; never run on Windows
+- [ ] 2026-11-30 Blender scripts for Windows releases and self-updates: `blender/` folder is not delivered by the Windows installer, the self-updater or the CI release
 - [ ] 2026-11-30 refactor: Undo/Redo in UI, Vector, Scenes (undo only), Pose, Texture mix, Mind, Present, Database, Cut, Rooms (Rooms: switching view mode adds no undo step)
 - [ ] 2026-11-30 refactor: zoom at the cursor in Vector, Photo, Paint, Tiles, Ref, Mind; pictures still show in modules that load images
 - [ ] 2026-11-30 refactor: no tests run (new ones: History, zoom_about, tab table)

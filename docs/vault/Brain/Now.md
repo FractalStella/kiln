@@ -12,19 +12,21 @@
 - Board: Review 4 (#282 #302 #307 #322), Doing #295 (needs real Windows), Backlog #225 (tentative, do not build). Overnight Model work has **no cards yet**.
 
 ## Decided by the owner
-- Blender: **hybrid** (optional separate program, with a download button). Not built. [[BlenderBackend]].
+- Blender: **hybrid**, built 2026-11-30: GPL scripts in `tools/blender/`, setup window with in-app download (5.2.5 pinned, `src/blender/get.rs`), dimmed features. Compiles only. [[BlenderBackend]].
+- **Closed source** (owner, 2026-11-30). EULA.md, README, CONTRIBUTING say so; EULA still says "draft: have a lawyer read this".
 - Merges approved: Sound FX into Audio, World into Level, Pose, Rooms. **Story stays separate**; leave Scenes. Photo into Paint not asked.
 - 2026-11-30 merges **all four built** (compiles, no tests, not tried by hand): Sound FX into Audio, World into Level, Pose and Rooms as tabs of Model (owner chose tabs; the deep merge in [[ModuleMerge]] 7, 8 is not planned).
 - No agents. Do not install yet (owner said "not yet").
 
 ## Next
 1. Hand-test the merges and Model > Object > "Bake normal map (Blender)…" (owner). 2. [[Housekeeping]] §6 is finished (parts of 21, 27, 28 left on purpose; 17 and 30 done: old start page and split build removed). Owner said "not yet" to running the tests. 3. Open gaps ([[GapTriage]] class B).
-- Blender: `src/blender.rs` (find, choose, run), `build/normalbake.rs`, `tools/blender/kiln_bake_normal.py`. Real headless bake passed here (5.3.0). "Get Blender" opens the web page: no in-app download (blender.org refused fetches, no pinned hash).
+- Not verified: downloading, unpacking and running 5.2.5 inside Kiln (the permission check stopped a manual run; URL, size, checksum, archive layout checked). Scripts ran with system 5.3.0: USD, Alembic, .blend figure OK; Blender 5+ has no .dae.
+- Releases: Linux package ships `blender/`. Windows: `dist/kiln-blender-scripts.zip` is built but the self-installer, self-updater and CI release do not deliver it yet (also Linux self-update does not refresh the scripts).
 - Fixed: Kiln edition (no engine) did not compile (`svgprev.rs` moved to `src/`).
 - Pre-cleanup source copy: `~/.cache/kiln-snapshots/pre-cleanup-2026-11-30.tgz`.
 
 ## Waiting for the owner
-- Delete old worktree build folders (check unsaved work first) · move bpy scripts (build/formats.rs, pose.rs) to separate GPL .py files · add libgit2 notice (check OpenSSL, libssh2, SQLite) · open or closed source before helpers join (EULA.md is a closed draft) · libmypaint test for Paint (advised; Krita as back end: no, [[Backends]]).
+- libmypaint test for Paint (explained to the owner 2026-11-30; waiting for yes or no; Krita as back end: no, [[Backends]]). Old worktrees deleted; their leftovers are in `~/.cache/kiln-snapshots/worktrees-2026-11-30/`.
 
 ## Behaviour changes to mention at release (old tests may fail on them)
 Sound FX tile gone (Audio tab; edits change the sound at once, rolling copies a sound an instrument uses) · World tab gone (Level > Scene > Environment, Game look button, env-only export in Export) · Pose and Rooms tiles are Model tabs (New in Model clears all three) ·

@@ -20,4 +20,4 @@
 - Text must never overlap in the interface.
 
 ## Licence
-`EULA.md` is a draft. Whether Kiln will be open or closed source is not decided yet, so ask the owner before contributing code from elsewhere.
+Kiln is closed source (owner, 2026-11-30): see `EULA.md`. Never add GPL, AGPL or LGPL code to Kiln itself; ask the owner before bringing in code from elsewhere. The one GPL part is `tools/blender/`: scripts that run inside Blender. Keep Kiln code out of that folder, and never embed those scripts in the program.

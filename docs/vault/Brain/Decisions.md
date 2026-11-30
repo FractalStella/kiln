@@ -23,3 +23,4 @@
 
 - 2026-11-30 Blender: hybrid. Kiln keeps live editing; Blender is an optional separate program for heavy jobs (render, bake, retopology), offered with a download button. Never linked into Kiln. See Plans/BlenderBackend.md. Not built yet.
 - 2026-11-30 Modules: Animate, Sound FX, World tab, Pose and Rooms may be merged; Story stays its own module. No agents for this work.
+- 2026-11-30 (owner): Kiln is closed source. Blender scripts are the only GPL part, as separate files. Blender can be downloaded from inside Kiln.
