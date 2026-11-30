@@ -93,6 +93,8 @@ def main():
     kind = sys.argv[1] if len(sys.argv) > 1 else "2d"
     project = os.path.join(ROOT, "tools", "view_parity", kind)
     with tempfile.TemporaryDirectory() as work:
+        project = shutil.copytree(project, os.path.join(work, "project"))
+        subprocess.run([ENGINE, "--headless", "--path", project, "--import"], capture_output=True, timeout=120)
         first = play(project, work)
         second = view(project, work, kind in ("2d", "sprites"))
     if first[:2] != second[:2]:

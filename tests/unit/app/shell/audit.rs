@@ -946,6 +946,9 @@ fn e2e_what_modules_export_on_save_loads_in_a_real_game() {
     let _ = std::fs::remove_dir_all(&game);
     std::fs::create_dir_all(&game).unwrap();
     std::fs::write(game.join("project.godot"), "config_version=5\n[application]\nconfig/name=\"loads\"\n").unwrap();
+    let mut open_here = crate::workspace::Workspace::default();
+    open_here.current = Some(game.clone());
+    crate::workspace::announce(&open_here);
     let mut empty = vec![];
     for id in ["uidesign", "particles", "tiles", "model", "level", "wavedit", "paint", "pixel", "vector", "shaders", "font"] {
         let Some(i) = app.tabs.iter().position(|t| t.id() == id) else { continue };
@@ -954,7 +957,10 @@ fn e2e_what_modules_export_on_save_loads_in_a_real_game() {
         }
         let gpu = app.gpu.clone();
         let mut cx = TabCtx { gpu: &gpu, rs: &rs, shared: &mut app.shared, dt: 0.016 };
-        app.tabs[i].test_scenario(&mut cx);
+        app.tabs[i].make_example(&mut cx);
+        if app.tabs[i].forge_files("proof", &mut cx).is_empty() {
+            app.tabs[i].test_scenario(&mut cx);
+        }
         let files = app.tabs[i].forge_files("proof", &mut cx);
         let mut files = crate::auto_export::ForgeFile::expand(files).unwrap_or_else(|e| panic!("{id}: {e}"));
         let mut written = 0;
@@ -963,7 +969,8 @@ fn e2e_what_modules_export_on_save_loads_in_a_real_game() {
             if file.bytes.is_empty() {
                 continue;
             }
-            let to = game.join("kiln").join(file.kind).join(&file.name);
+            let res = crate::auto_export::res_dir(&game, &game, file.kind);
+            let to = game.join(res.trim_start_matches("res:").trim_start_matches('/')).join(&file.name);
             std::fs::create_dir_all(to.parent().unwrap()).unwrap();
             std::fs::write(to, &file.bytes).unwrap();
             written += 1;
@@ -974,7 +981,7 @@ fn e2e_what_modules_export_on_save_loads_in_a_real_game() {
     }
     std::fs::write(
         game.join("check.gd"),
-        "extends SceneTree\n\nfunc _init() -> void:\n\tvar seen := _walk(\"res://kiln\")\n\tprint(\"CHECKED \", seen)\n\tquit()\n\nfunc _walk(folder: String) -> int:\n\tvar count := 0\n\tfor name in DirAccess.get_files_at(folder):\n\t\tvar path := folder.path_join(name)\n\t\tif name.get_extension() in [\"png\", \"svg\", \"gltf\", \"glb\", \"tscn\", \"tres\", \"wav\", \"ogg\", \"gd\", \"gdshader\", \"ttf\", \"otf\", \"fnt\"]:\n\t\t\tcount += 1\n\t\t\tvar thing: Resource = load(path)\n\t\t\tif thing == null:\n\t\t\t\tprint(\"UNLOADABLE \", path)\n\t\t\telif thing is PackedScene:\n\t\t\t\tvar made: Node = thing.instantiate()\n\t\t\t\tif made == null:\n\t\t\t\t\tprint(\"UNLOADABLE \", path)\n\t\t\t\telse:\n\t\t\t\t\tmade.free()\n\tfor sub in DirAccess.get_directories_at(folder):\n\t\tcount += _walk(folder.path_join(sub))\n\treturn count\n",
+        "extends SceneTree\n\nfunc _init() -> void:\n\tvar seen := _walk(\"res://assets\")\n\tprint(\"CHECKED \", seen)\n\tquit()\n\nfunc _walk(folder: String) -> int:\n\tvar count := 0\n\tfor name in DirAccess.get_files_at(folder):\n\t\tvar path := folder.path_join(name)\n\t\tif name.get_extension() in [\"png\", \"svg\", \"gltf\", \"glb\", \"tscn\", \"tres\", \"wav\", \"ogg\", \"gd\", \"gdshader\", \"ttf\", \"otf\", \"fnt\"]:\n\t\t\tcount += 1\n\t\t\tvar thing: Resource = load(path)\n\t\t\tif thing == null:\n\t\t\t\tprint(\"UNLOADABLE \", path)\n\t\t\telif thing is PackedScene:\n\t\t\t\tvar made: Node = thing.instantiate()\n\t\t\t\tif made == null:\n\t\t\t\t\tprint(\"UNLOADABLE \", path)\n\t\t\t\telse:\n\t\t\t\t\tmade.free()\n\tfor sub in DirAccess.get_directories_at(folder):\n\t\tcount += _walk(folder.path_join(sub))\n\treturn count\n",
     )
     .unwrap();
     let run = |args: &[&str]| {
@@ -983,6 +990,7 @@ fn e2e_what_modules_export_on_save_loads_in_a_real_game() {
     };
     run(&["--import"]);
     let said = run(&["--script", "res://check.gd"]);
+    assert!(empty.is_empty(), "these modules exported nothing: {empty:?}");
     let bad: Vec<&str> =
         said.lines().filter(|l| l.starts_with("UNLOADABLE") || l.contains("SCRIPT ERROR") || l.contains("Parse Error")).collect();
     println!("EXPORTED nothing from: {empty:?}\n{said}");

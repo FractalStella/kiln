@@ -12,13 +12,14 @@ fn a_property_edit_names_the_node_then_sets_it() {
 
 #[test]
 #[ignore]
-fn live_edits_reach_a_running_game() {
+fn e2e_live_edits_reach_a_running_game() {
     let engine: PathBuf = PathBuf::from(std::env::var("KILN_GODOT").expect("KILN_GODOT"));
     let folder: PathBuf = std::env::temp_dir().join(format!("kiln-live-{}", std::process::id()));
     std::fs::create_dir_all(&folder).unwrap();
     std::fs::write(folder.join("project.godot"), "config_version=5\n\n[application]\n\nrun/main_scene=\"res://main.tscn\"\n").unwrap();
-    std::fs::write(folder.join("main.tscn"), "[gd_scene load_steps=2 format=3]\n\n[ext_resource type=\"Script\" path=\"res://watch.gd\" id=\"1\"]\n\n[node name=\"Main\" type=\"Node2D\"]\nscript = ExtResource(\"1\")\n\n[node name=\"Box\" type=\"Node2D\" parent=\".\"]\n").unwrap();
-    std::fs::write(folder.join("watch.gd"), "extends Node2D\n\nvar frames := 0\n\nfunc _process(_d):\n\tframes += 1\n\tif frames == 420:\n\t\tvar names := []\n\t\tfor c in get_children():\n\t\t\tnames.append(str(c.name))\n\t\tvar f := FileAccess.open(\"res://seen.txt\", FileAccess.WRITE)\n\t\tf.store_string(str(get_node(\"Box\").position) + \" \" + str(names))\n\t\tf.close()\n\t\tget_tree().quit()\n").unwrap();
+    std::fs::write(folder.join("main.tscn"), "[gd_scene format=3]\n\n[ext_resource type=\"Script\" path=\"res://watch.gd\" id=\"1\"]\n[ext_resource type=\"GradientTexture1D\" path=\"res://ramp.tres\" id=\"2\"]\n\n[sub_resource type=\"CanvasItemMaterial\" id=\"3\"]\n\n[node name=\"Main\" type=\"Node2D\"]\nscript = ExtResource(\"1\")\n\n[node name=\"Box\" type=\"Node2D\" parent=\".\"]\n\n[node name=\"Glow\" type=\"Sprite2D\" parent=\".\"]\nmaterial = SubResource(\"3\")\ntexture = ExtResource(\"2\")\n").unwrap();
+    std::fs::write(folder.join("ramp.tres"), "[gd_resource type=\"GradientTexture1D\" format=3]\n\n[resource]\nwidth = 16\n").unwrap();
+    std::fs::write(folder.join("watch.gd"), "extends Node2D\n\nvar frames := 0\n\nfunc _process(_d):\n\tframes += 1\n\tif frames == 420:\n\t\tvar names := []\n\t\tfor c in get_children():\n\t\t\tnames.append(str(c.name))\n\t\tvar f := FileAccess.open(\"res://seen.txt\", FileAccess.WRITE)\n\t\tf.store_string(str(get_node(\"Box\").position) + \" \" + str(names) + \" light=\" + str(get_node(\"Glow\").material.light_mode) + \" width=\" + str(get_node(\"Glow\").texture.width))\n\t\tf.close()\n\t\tget_tree().quit()\n").unwrap();
     let server = dbg::Dbg::listen(None).expect("listen");
     let mut game = crate::engine_command::engine_command(engine)
         .arg("--headless")
@@ -36,7 +37,13 @@ fn live_edits_reach_a_running_game() {
     std::thread::sleep(std::time::Duration::from_millis(2500));
     let mut id: i64 = 0;
     server.send("scene:live_set_root", vec![Var::Str("/root".into()), Var::Str("res://main.tscn".into())]);
-    for (method, args) in [("set", json!(["Box", [], "position", "Vector2(7, 9)"])), ("add", json!([".", "Node2D", "Added"]))] {
+    for (method, args) in [
+        ("set", json!(["Box", [], "position", "Vector2(7, 9)"])),
+        ("add", json!([".", "Node2D", "Added"])),
+        ("dup", json!(["Box", "Box2"])),
+        ("set", json!(["Glow", ["material"], "light_mode", "2"])),
+        ("set", json!(["@res:res://ramp.tres", [], "width", "40"])),
+    ] {
         for (name, data) in messages(method, &args, &mut id) {
             server.send(name, data);
         }
@@ -52,6 +59,7 @@ fn live_edits_reach_a_running_game() {
     let seen: String = std::fs::read_to_string(folder.join("seen.txt")).unwrap_or_default();
     let _ = std::fs::remove_dir_all(&folder);
     assert!(seen.contains("(7.0, 9.0)") && seen.contains("Added"), "{seen}");
+    assert!(seen.contains("Box2") && seen.contains("light=2") && seen.contains("width=40"), "{seen}");
 }
 
 #[test]
