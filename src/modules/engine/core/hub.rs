@@ -12,6 +12,7 @@ pub(super) const KIT_FILES: &[KitFile] = &[
     KitFile { kit: "ui", name: "ui.gd", text: include_str!("../../../../assets/kit/ui.gd") },
     KitFile { kit: "events", name: "events.gd", text: include_str!("../../../../assets/kit/events.gd") },
     KitFile { kit: "events", name: "event_node.gd", text: include_str!("../../../../assets/kit/event_node.gd") },
+    KitFile { kit: "events", name: "screen.gd", text: include_str!("../../../../assets/kit/screen.gd") },
     KitFile { kit: "maps", name: "maps.gd", text: include_str!("../../../../assets/kit/maps.gd") },
     KitFile { kit: "maps", name: "player.gd", text: include_str!("../../../../assets/kit/player.gd") },
     KitFile { kit: "maps", name: "warp.gd", text: include_str!("../../../../assets/kit/warp.gd") },
@@ -40,6 +41,8 @@ pub(super) const KIT_FILES: &[KitFile] = &[
     KitFile { kit: "scene_player", name: "scene_player.gd", text: include_str!("../../../../assets/kit/scene_player.gd") },
     KitFile { kit: "gacha", name: "gacha.gd", text: include_str!("../../../../assets/kit/gacha.gd") },
     KitFile { kit: "online", name: "online.gd", text: include_str!("../../../../assets/kit/online.gd") },
+    KitFile { kit: "puzzle", name: "puzzle.gd", text: include_str!("../../../../assets/kit/puzzle.gd") },
+    KitFile { kit: "puzzle", name: "puzzle_board.gd", text: include_str!("../../../../assets/kit/puzzle_board.gd") },
 ];
 const KIT_README: &str = include_str!("../../../../assets/kit/README.md");
 pub(super) const KITS: &[(&str, &str, &str, &[&str], Option<(&str, &str)>)] = &[
@@ -205,6 +208,13 @@ pub(super) const KITS: &[(&str, &str, &str, &[&str], Option<(&str, &str)>)] = &[
         None,
     ),
     ("online", "Online", "Accounts, cloud saves and rooms through the Kiln server.", &["save"], Some(("KilnOnline", "online.gd"))),
+    (
+        "puzzle",
+        "Puzzle board",
+        "Match-three boards defined as data: swaps, cascades, blocked squares, hints, goals and best scores. Playable from an event.",
+        &["save"],
+        Some(("KilnPuzzle", "puzzle.gd")),
+    ),
 ];
 
 pub(super) fn kit_dir(project: &Path) -> PathBuf {

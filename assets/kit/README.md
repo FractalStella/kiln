@@ -73,6 +73,9 @@ Data lives in `res://kiln/battle.json` with `actors`, `enemies`, `skills`, `stat
 - A moment of `"kind": "image"` opens a full-screen viewer; `"pages": [paths]` makes it a set (click or arrow keys step, right click goes back, Escape closes).
 - `res://kiln/music.json`: `[{"id", "title", "artist", "path", "unlock": "always" | a moment id}]`. `KilnMusicRoom` (add it to any scene) lists open tracks, `???` for locked ones, with Stop, Loop and auto-next. Unlock one with `KilnHub.unlock_track(id)` or `{"c": "unlock", "track": "id"}`.
 
+## KilnPuzzle (match-three boards)
+Boards live in `res://kiln/puzzles.json`: `{"gems": {"width": 8, "height": 8, "colors": 5, "moves": 20, "target": 1000, "layout": ["...#"]}}` (`#` is a blocked square). `await KilnPuzzle.run("gems")` shows the board and returns `win`, `lose` or `quit`. Events can use `{"c": "puzzle", "id": "gems", "on_win": [...], "on_lose": [...]}`. `KilnPuzzle.best(id)` is the best score; `puzzle_result` and `puzzle_score` are shared variables.
+
 ## KilnMods (mod loading)
 Players drop `.zip` packs (or a `.pck` with a same-named `.json` manifest beside it) in a `mods` folder next to the game or in the user folder. Inside a pack, everything lives under `res://kiln_mods/<id>/`: `mod.json` (`id`, `name`, `version`, `author`, `requires`, `order`, `script`), and optional `items.json`, `battle.json`, `quests.json`, `relations.json`, `music.json`, `moments.json`, `cast.json`, `i18n/<lang>.json`.
 - Mod data is merged on top of the game's own: same `id` (or key) replaces, new ones are added. Files in the pack that use the game's own paths replace those files. `KilnItems`, `KilnBattle`, `KilnQuests`, `KilnRelations`, `KilnHub` and `KilnI18n` pick it up by themselves.

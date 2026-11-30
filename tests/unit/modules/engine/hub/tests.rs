@@ -95,6 +95,16 @@ fn plugin_commands_name_a_real_kit_and_only_show_with_it() {
     let _ = std::fs::remove_dir_all(&d);
 }
 #[test]
+fn every_kit_script_in_the_assets_is_installed_by_some_kit() {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/kit");
+    for entry in std::fs::read_dir(dir).unwrap() {
+        let name = entry.unwrap().file_name().to_string_lossy().into_owned();
+        if name.ends_with(".gd") {
+            assert!(KIT_FILES.iter().any(|f| f.name == name), "{name} is never installed");
+        }
+    }
+}
+#[test]
 fn every_kit_file_has_a_kit() {
     for f in KIT_FILES {
         assert!(KITS.iter().any(|k| k.0 == f.kit), "{}", f.name);

@@ -92,6 +92,24 @@ func _ready() -> void:
 	ok("vn rollback restores state and replays", S.get_var("n") == 11 and S.get_var("done") == true)
 	await V.play([{"c": "set_var", "name": "q", "value": 1}, {"c": "label", "name": "x"}, {"c": "set_var", "name": "q", "op": "+=", "value": 1}, {"c": "if", "cond": {"var": ["q", "<", 4]}, "then": [{"c": "jump", "name": "x"}]}])
 	ok("vn top-level jump", S.get_var("q") == 4)
+	# --- puzzle
+	var P = get_node("/root/KilnPuzzle")
+	P.puzzles = {"t": {"width": 6, "height": 6, "colors": 4, "moves": 5, "target": 100000}}
+	var board = P.start("t", {}, 11)
+	ok("puzzle starts with no matches and a move", board.find_matches().is_empty() and board.has_move())
+	var move: Array = board.hint()
+	var swapped: Dictionary = P.play(move[0], move[1])
+	ok("puzzle swap scores and uses a move", swapped["ok"] and swapped["points"] > 0 and board.moves_left == 4)
+	ok("puzzle board is stable after cascades", board.find_matches().is_empty() and not board.cells.has(board.EMPTY))
+	ok("puzzle refuses far swaps", not P.play(0, 20)["ok"])
+	board.set_rows(["000", "#12", "120"])
+	var groups: Array = board.find_matches()
+	ok("puzzle finds a row of three", groups.size() == 1 and (groups[0]["cells"] as Array).size() == 3)
+	P.auto = true
+	var outcome: String = await P.run("t")
+	ok("puzzle auto play ends", outcome == "win" or outcome == "lose")
+	P.auto = false
+
 	# --- gacha
 	var G = get_node("/root/KilnGacha")
 	G.new_game_wallet()
