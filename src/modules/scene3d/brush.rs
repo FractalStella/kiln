@@ -38,6 +38,7 @@ pub struct SculptState {
     seed: u32,
     boxing: Option<egui::Pos2>,
     layer_from: Option<(ObjId, Vec<[f32; 3]>)>,
+    retopo_faces: Option<usize>,
 }
 
 impl BuildTab {
@@ -357,6 +358,17 @@ impl BuildTab {
                 {
                     self.sculpt_remesh(scene);
                 }
+                ui.separator();
+                let mut target = self.sculpt.retopo_faces.unwrap_or(2000);
+                ui.add(crate::theme::drag_value(&mut target).speed(20.0).range(24..=200_000).suffix(" faces"));
+                self.sculpt.retopo_faces = Some(target);
+                if ui
+                    .button("Retopologise")
+                    .on_hover_text("Adds a new even-quad copy with about this many faces, laid on the original. The original stays, hidden")
+                    .clicked()
+                {
+                    self.sculpt_retopo(scene, target);
+                }
             });
             ui.horizontal_wrapped(|ui| {
                 ui.label("Mask");
@@ -468,6 +480,37 @@ impl BuildTab {
         }
         scene.touch();
         self.commit(scene, what);
+    }
+
+    pub(super) fn sculpt_retopo(&mut self, scene: &mut BuildScene, faces: usize) {
+        let Some(id) = self.sel.active().filter(|i| scene.obj(*i).is_some_and(|o| o.is_mesh() && !o.mesh.faces.is_empty())) else {
+            self.toast("Select a mesh with faces first");
+            return;
+        };
+        let Some(original) = scene.obj(id).cloned() else { return };
+        match voxel::retopology(&original.mesh, faces) {
+            Err(why) => self.toast(why),
+            Ok(mut made) => {
+                let material = original.mesh.faces.first().and_then(|f| f.m);
+                for f in &mut made.faces {
+                    f.m = material;
+                }
+                let count = made.faces.len();
+                let new_id = scene.add_mesh_object(&format!("{} retopo", original.name), made);
+                if let Some(copy) = scene.obj_mut(new_id) {
+                    (copy.pos, copy.rot, copy.scl, copy.parent) = (original.pos, original.rot, original.scl, original.parent);
+                }
+                if let Some(o) = scene.obj_mut(id) {
+                    o.visible = false;
+                }
+                self.sel.clear_sub();
+                self.sel.set_objs(vec![new_id], scene);
+                self.sel.touch();
+                scene.touch();
+                self.commit(scene, "retopologise");
+                self.toast(format!("Made a {count} face copy; the original is hidden"));
+            }
+        }
     }
 
     pub(super) fn sculpt_remesh(&mut self, scene: &mut BuildScene) {

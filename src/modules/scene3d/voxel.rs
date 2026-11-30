@@ -190,6 +190,51 @@ impl Field {
     }
 }
 
+pub fn retopology(m: &EMesh, target_faces: usize) -> Result<EMesh, String> {
+    let area: f32 = m
+        .faces
+        .iter()
+        .map(|f| {
+            let p: Vec<Vec3> = f.v.iter().map(|v| Vec3::from(m.verts[*v as usize])).collect();
+            (1..p.len().saturating_sub(1)).map(|k| (p[k] - p[0]).cross(p[k + 1] - p[0]).length() * 0.5).sum::<f32>()
+        })
+        .sum();
+    let wanted = target_faces.clamp(24, 200_000);
+    let mut step = (area / wanted as f32).sqrt().max(1e-4);
+    let mut made = Field::of_mesh(m, step)?.surface();
+    for _ in 0..3 {
+        if made.faces.is_empty() {
+            break;
+        }
+        let ratio = made.faces.len() as f32 / wanted as f32;
+        if (0.85..1.18).contains(&ratio) {
+            break;
+        }
+        step *= ratio.sqrt();
+        made = Field::of_mesh(m, step)?.surface();
+    }
+    if made.faces.is_empty() {
+        return Err("Nothing came out: the mesh needs to be closed, with more faces asked for than it is thin".into());
+    }
+    let onto = Nearest::new(m).ok_or("The mesh has no faces")?;
+    let links = super::emesh::vert_links(&made);
+    for round in 0..4 {
+        if round > 0 {
+            let old: Vec<Vec3> = made.verts.iter().map(|p| Vec3::from(*p)).collect();
+            for (i, p) in made.verts.iter_mut().enumerate() {
+                if !links[i].is_empty() {
+                    let mean = links[i].iter().map(|j| old[*j as usize]).sum::<Vec3>() / links[i].len() as f32;
+                    *p = old[i].lerp(mean, 0.5).to_array();
+                }
+            }
+        }
+        for p in &mut made.verts {
+            *p = onto.find(Vec3::from(*p)).0.to_array();
+        }
+    }
+    Ok(made)
+}
+
 pub fn nearest_on_triangle(p: Vec3, a: Vec3, b: Vec3, c: Vec3) -> Vec3 {
     let (ab, ac, ap) = (b - a, c - a, p - a);
     let (d1, d2) = (ab.dot(ap), ac.dot(ap));

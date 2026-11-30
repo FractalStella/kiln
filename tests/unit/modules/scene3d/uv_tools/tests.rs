@@ -116,3 +116,13 @@ fn a_cloth_stroke_keeps_edge_lengths_closer_than_a_plain_pull() {
     };
     assert!(stretched(sm::Kind::Cloth) < stretched(sm::Kind::SnakeHook) * 0.8);
 }
+
+#[test]
+fn retopology_gets_near_the_asked_face_count_and_lies_on_the_original() {
+    use super::super::voxel;
+    let original = emesh::make_box(2.0, 2.0, 2.0);
+    let made = voxel::retopology(&original, 600).unwrap();
+    assert!((300..1200).contains(&made.faces.len()), "{}", made.faces.len());
+    let onto = voxel::Nearest::new(&original).unwrap();
+    assert!(made.verts.iter().all(|p| onto.find(Vec3::from(*p)).0.distance(Vec3::from(*p)) < 1e-3));
+}
