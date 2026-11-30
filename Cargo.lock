@@ -2126,6 +2126,7 @@ name = "kiln-board"
 version = "0.8.0"
 dependencies = [
  "ab_glyph",
+ "arboard",
  "eframe",
  "image",
  "kiln-rs",
@@ -2287,6 +2288,8 @@ dependencies = [
  "rfd",
  "serde",
  "serde_json",
+ "ttf-parser",
+ "zip",
 ]
 
 [[package]]

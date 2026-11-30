@@ -344,3 +344,4 @@ Every item above is assigned to R8–R17 in [[Engine]] ("Roadmap 2"). Items belo
 - [ ] Packaged releases may not include tools/blender (install.sh / install.ps1 copy it).
 - [ ] Old bpy converter scripts are still inside the binary (owner decision pending).
 - [ ] Cleanup: full test suite not run after dead-code removal and cargo fix; the test that creates `./\\` junk is not fixed.
+- [ ] Housekeeping pass 2 (2026-11-30) is compile-checked only: no tests run, including the new tests/unit/util/tests.rs. (Split-build module crates all compile again.)

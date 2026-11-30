@@ -300,6 +300,11 @@ Measure with `cargo build --timings` before and after (when no one else is build
 
 ## 6. Work plan
 
+**2026-11-30 (second pass), compiles in both editions, tests not run:**
+- Done: 11 (no new warnings left except deprecations), 12 (b64, XML escape, crc32, PNG; home dir and block_on left, their copies differ), 13, 14 (the walkers with matching skip rules: 7), 15, 19 (12 scripts, byte-compared), 22 (42 in-place writes of project files), 23 M2-M9 (old paths re-exported).
+- Extra (owner): all test modules moved to `tests/unit/`. Small `#[cfg(test)]` helper methods stay in `src/`.
+- Open: 16 (`rustfmt` is not installed; needs the owner's OK to download), 17 and 30 (owner), 18 (skipped: tiny win, and gating the server removes `--serve` from the Kiln edition), 20, 21 (needs golden tests run), 24-29 (splits and shared UI; 26-28 need hand tests), M10-M14.
+
 **2026-11-30: steps 3, 6, 7 done** (both editions compile, no tests run). Step 6: `as_any_mut_` and `MAX_PRIMS` kept (live code uses them).
 
 Safest and most valuable first. One commit per step. "Compile" means `cargo check --all-targets`, also with `--no-default-features --features kiln`. Line numbers saved are estimates.

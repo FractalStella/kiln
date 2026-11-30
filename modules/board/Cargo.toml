@@ -11,6 +11,7 @@ name = "kiln_board"
 crate-type = ["dylib"]
 
 [dependencies]
+arboard = "3"
 kiln-rs = { path = "../..", default-features = false, features = ["full", "plugins"] }
 eframe = { version = "0.37.0", default-features = false }
 serde = { version = "1.0.229", features = ["derive"] }
