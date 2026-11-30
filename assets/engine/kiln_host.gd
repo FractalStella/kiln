@@ -782,9 +782,11 @@ func _api_set(a):
 	if typeof(nv) == TYPE_NIL and a[3] != "" and typeof(old) != TYPE_OBJECT:
 		return _err("Could not read that value")
 	o.set(name, nv)
-	if name == "name" and o is Node:
-		pass
-	_record({"k": "prop", "obj": o, "name": name, "old": old, "new": o.get(name)})
+	var scene_was_dirty := dirty
+	var in_a_resource_file := str(a[0]).begins_with("@res:")
+	_record({"k": "prop", "obj": o, "name": name, "old": old, "new": o.get(name), "res_only": in_a_resource_file})
+	if in_a_resource_file:
+		dirty = scene_was_dirty
 	return _ok({"s": _show(o.get(name), typeof(o.get(name)))})
 
 func _api_newres(a):
@@ -1324,7 +1326,8 @@ func _api_undo(_a):
 	var e: Dictionary = undo_stack.pop_back()
 	_apply(e, true)
 	redo_stack.append(e)
-	dirty = true
+	if not bool(e.get("res_only", false)):
+		dirty = true
 	return _ok()
 
 func _api_clear_redo(_a):
@@ -1337,7 +1340,8 @@ func _api_redo(_a):
 	var e: Dictionary = redo_stack.pop_back()
 	_apply(e, false)
 	undo_stack.append(e)
-	dirty = true
+	if not bool(e.get("res_only", false)):
+		dirty = true
 	return _ok()
 
 func _apply(e: Dictionary, backwards: bool):

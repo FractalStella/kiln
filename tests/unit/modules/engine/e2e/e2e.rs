@@ -5189,3 +5189,26 @@ fn e2e_an_event_can_be_tried_in_the_game() {
     assert!(bad.is_empty(), "{}", bad.join("\n"));
     h.state_mut().eng.stop();
 }
+
+#[test]
+#[ignore]
+fn e2e_editing_a_resource_file_leaves_the_scene_unchanged() {
+    if !need_engine() {
+        return;
+    }
+    let mut h = app();
+    let proj = new_game(&mut h, "2D project", "CleanScene");
+    std::fs::write(proj.join("paint.tres"), "[gd_resource type=\"StyleBoxFlat\" format=3]\n\n[resource]\n").unwrap();
+    station(&mut h, STAGE);
+    until(&mut h, 60, "host ready", |h| h.state().eng.host.as_ref().is_some_and(|x| x.is_ready()));
+    wait_frames(&mut h, 2);
+    h.state_mut().eng.call("new", json!(["res://clean.tscn", "Node2D", "Clean"]), Rk::Open("res://clean.tscn".to_string()));
+    until(&mut h, 30, "the scene is open", |h| h.state().eng.scene.as_ref().is_some_and(|s| s.path.ends_with("clean.tscn")));
+    wait_frames(&mut h, 2);
+    assert!(h.state().eng.scene.as_ref().is_some_and(|s| !s.dirty));
+    h.state_mut().eng.call("res_edit", json!(["res://paint.tres"]), Rk::Quiet);
+    wait_frames(&mut h, 3);
+    h.state_mut().eng.call("set", json!(["@res:res://paint.tres", [], "corner_radius_top_left", "7"]), Rk::Mut);
+    wait_frames(&mut h, 3);
+    assert!(h.state().eng.scene.as_ref().is_some_and(|s| !s.dirty), "the scene was marked changed");
+}
