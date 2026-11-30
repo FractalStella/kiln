@@ -11,11 +11,13 @@
 - Unreviewed: four stopped agent runs may have left half-done work in `src/lang/ember/`, `src/modules/pose*`, `src/formats/import/`, `src/modules/cut*`, `assets/kit/`, `src/modules/engine*`, `src/services/csharp/`. Review before ticking any of those gaps.
 - Board: Review 4 (#282 #302 #307 #322), Doing #295 (needs real Windows), Backlog #225 (tentative, do not build). Overnight Model work has **no cards yet**.
 
-## 2026-11-30, later session ("finish what's left")
-- Done, committed, **full run passes** (1204 unit + window + engine tests, no retries), **installed**: bundles off the screen thread; Pose exports on save; puzzle kit; screen.gd now installed; C# package includes debug templates if built (not built).
-- Previous binary: `~/.cache/kiln-snapshots/before-install-2026-11-30/kiln`.
-- Tests are allowed (owner, 2026-11-30). If the permission check denies a command, stop and ask.
-- Left: redesign audit ([[Gaps]] "Redesign audit"), dogfood game, open gaps (146 lines; buildable: match GapTriage class B against open lines and check the code first), hand testing.
+## 2026-11-30, gap session ("finish all the gaps")
+- Done, committed, **full run passes** (1208 unit + window + engine, no retries), **installed**. Open gap lines: 133 (was 142).
+- Fixed: damaged project sounds opened silently; false Parse Error on new scenes; flaky C# test; find in project skipped .cs. Built: tile set .tres undo, surface snap on CSG/GridMap/MultiMesh, event editor undo/redo/copy/paste, cherry-pick.
+- C# engine tests used to skip silently. They run when `target/csdata/` (copy of the data folder's `csharp` + `dotnet`) exists.
+- **BUG found, not fixed:** lightmap bake crashes the engine ([[Gaps]]); needs an engine build with debug symbols.
+- Previous binary: `~/.cache/kiln-snapshots/before-install-2026-11-30b/kiln`.
+- Left: bigger builds (Vector/Paint/audio editor tools, character creator, VRM, posing, language features, Library multi-select, dock tabs, kit region painters and skin editor, git submodules/diff/rebase), redesign audit, dogfood game. Hand tests: [[HandTests]]. Check code and kit tests first: several "missing" things were already built.
 
 ## Release note
 - Blender scripts delivery is built (not run): attach `dist/kiln-blender-scripts.zip` to every kiln-releases release ([[Release]]).
