@@ -166,11 +166,14 @@ impl P {
         if self.is_op("[") {
             self.next();
             let mut items: Vec<Expr> = vec![];
+            self.skip_comments();
             while !self.is_op("]") {
                 items.push(self.pattern()?);
+                self.skip_comments();
                 if !self.eat_op(",") {
                     break;
                 }
+                self.skip_comments();
             }
             self.expect_op("]")?;
             return Ok(Expr::Array(items));
@@ -178,6 +181,7 @@ impl P {
         if self.is_op("{") {
             self.next();
             let mut pairs: Vec<(Expr, Expr)> = vec![];
+            self.skip_comments();
             while !self.is_op("}") {
                 if self.is_rest_marker() {
                     self.next();
@@ -188,14 +192,21 @@ impl P {
                     let value: Expr = if self.eat_op(":") { self.pattern()? } else { Expr::Wildcard };
                     pairs.push((key, value));
                 }
+                self.skip_comments();
                 if !self.eat_op(",") {
                     break;
                 }
+                self.skip_comments();
             }
             self.expect_op("}")?;
             return Ok(Expr::Dict(pairs));
         }
         self.expr()
+    }
+    fn skip_comments(&mut self) {
+        while matches!(self.t(), T::Comment(_)) {
+            self.next();
+        }
     }
     fn ident(&mut self) -> R<(String, Pos)> {
         if let T::Id(s) = self.t().clone() {
@@ -964,6 +975,15 @@ impl P {
                     if self.is_id("pass") {
                         self.next();
                     }
+                    while matches!(self.t(), T::Id(w) if matches!(w.as_str(), "var" | "const" | "func" | "static")) {
+                        let is_static = self.eat_id("static");
+                        if self.is_id("func") {
+                            sub.push(Item::Func(self.gd_func(is_static, vec![])?));
+                        } else {
+                            sub.push(Item::Var(self.gd_var(vec![], is_static)?));
+                        }
+                        while self.eat_op(";") {}
+                    }
                     if matches!(self.t(), T::Nl) {
                         self.next();
                     }
@@ -1280,7 +1300,7 @@ impl P {
                 self.next();
                 let e = self.expr()?;
                 self.expect_op(":")?;
-                if matches!(self.t(), T::Nl) {
+                while matches!(self.t(), T::Nl | T::Comment(_)) {
                     self.next();
                 }
                 if !matches!(self.t(), T::Indent) {

@@ -95,6 +95,16 @@ pub fn lex(src: &str, style: Style) -> Result<Vec<Tok>, Diag> {
                 line_start = false;
                 continue;
             }
+            if chars[j] == '\\' && j + 1 < n && (chars[j + 1] == '\n' || chars[j + 1] == '\r') {
+                i = j + 1;
+                while i < n && chars[i] != '\n' {
+                    i += 1;
+                }
+                i += 1;
+                line += 1;
+                col = 0;
+                continue;
+            }
             if chars[j] == '#' {
                 col = (j - i) as u32 + col;
                 i = j;
