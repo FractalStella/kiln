@@ -756,6 +756,21 @@ impl Shell {
                         });
                     });
                     if !about.folders.is_empty() && ui.button("Use the usual folders again").clicked() { about.folders.clear(); }
+                    ui.add_space(6.0);
+                    ui.label(egui::RichText::new("Your own kinds").small().color(theme::BONE3));
+                    let mut drop_kind = None;
+                    for (i, (name, at)) in about.own_kinds.iter_mut().enumerate() {
+                        ui.horizontal(|ui| {
+                            ui.add(egui::TextEdit::singleline(name).id(egui::Id::new(("own_kind_name", i))).hint_text("Name").desired_width(120.0));
+                            let usable = at.trim().is_empty() || crate::tabs::fd::place::inside(&folder, at.trim().trim_matches('/')).is_ok();
+                            let field = egui::TextEdit::singleline(at).id(egui::Id::new(("own_kind_folder", i))).hint_text("folder in the project").desired_width(220.0);
+                            let field = ui.add(if usable { field } else { field.text_color(theme::WARN) });
+                            if !usable { field.on_hover_text("This has to be a folder inside the project. It is ignored until then"); }
+                            if ui.button("×").on_hover_text("Remove this kind. Its files are not touched").clicked() { drop_kind = Some(i); }
+                        });
+                    }
+                    if let Some(i) = drop_kind { about.own_kinds.remove(i); }
+                    if ui.button("Add a kind").on_hover_text("It shows as a choice when you save into the project").clicked() { about.own_kinds.push(Default::default()); }
                 });
                 ui.add(egui::Label::new(egui::RichText::new(folder.display().to_string()).small().color(theme::BONE3)).truncate());
                 ui.add_space(8.0);

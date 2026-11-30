@@ -177,6 +177,7 @@ pub fn describe(
     let folder = asked.or(last).unwrap_or(fallback);
     let mut suggestions: Vec<(String, String)> =
         kinds.iter().filter_map(|(k, f)| super::layout::kind(k).map(|found| (found.label.to_string(), f.clone()))).collect();
+    suggestions.extend(super::layout::own_kinds(project));
     suggestions.push(("Project folder".to_string(), String::new()));
     if !suggestions.iter().any(|s| s.1 == folder) {
         suggestions.insert(0, (folder.clone(), folder.clone()));

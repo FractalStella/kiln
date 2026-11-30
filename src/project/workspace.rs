@@ -24,6 +24,8 @@ pub struct About {
     pub commit_exports: bool,
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub folders: BTreeMap<String, String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub own_kinds: Vec<(String, String)>,
 }
 
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug, Default)]

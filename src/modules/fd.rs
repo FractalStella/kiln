@@ -109,11 +109,11 @@ impl Dialog {
         d
     }
     pub fn pick_file(self) -> Option<PathBuf> {
-        let folder = self.directory.clone();
+        let folder = self.start_folder();
         self.native(folder).pick_file()
     }
     pub fn pick_files(self) -> Option<Vec<PathBuf>> {
-        let folder = self.directory.clone();
+        let folder = self.start_folder();
         self.native(folder).pick_files()
     }
     pub fn pick_folder(self) -> Option<PathBuf> {

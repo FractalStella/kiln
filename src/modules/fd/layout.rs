@@ -184,12 +184,21 @@ pub fn asset_base(project: &Path) -> PathBuf {
     if games.len() == 1 { games[0].clone() } else { project.to_path_buf() }
 }
 
+fn about(project: &Path) -> workspace::About {
+    std::fs::read(project.join(workspace::MARK)).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+}
+
 pub fn overrides(project: &Path) -> BTreeMap<String, String> {
-    std::fs::read(project.join(workspace::MARK))
-        .ok()
-        .and_then(|b| serde_json::from_slice::<workspace::About>(&b).ok())
-        .map(|a| a.folders)
-        .unwrap_or_default()
+    about(project).folders
+}
+
+pub fn own_kinds(project: &Path) -> Vec<(String, String)> {
+    about(project)
+        .own_kinds
+        .into_iter()
+        .map(|(name, folder)| (name.trim().to_string(), folder.trim().trim_matches('/').to_string()))
+        .filter(|(name, folder)| !name.is_empty() && !folder.is_empty() && super::place::inside(project, folder).is_ok())
+        .collect()
 }
 
 pub fn default_folder(project: &Path, key: &str) -> String {
