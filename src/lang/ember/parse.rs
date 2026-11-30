@@ -728,12 +728,13 @@ impl P {
                     while j < cs.len() && cs[j] != '}' {
                         j += 1;
                     }
-                    let inner: String = cs[i + 1..j].iter().collect();
+                    let whole: String = cs[i + 1..j].iter().collect();
+                    let (inner, spec) = split_format(&whole);
                     let mut sub =
                         P { toks: lex(&inner, Style::Cs)?, i: 0, style: Style::Cs, last_line: 0, base_var: false, no_null: false };
                     let e = sub.expr().map_err(|d| Diag { line, col: d.col, ..d })?;
                     args.push(e);
-                    fmt.push_str("%s");
+                    fmt.push_str(&spec);
                     i = j + 1;
                 } else {
                     if cs[i] == '%' {
@@ -1629,6 +1630,22 @@ impl P {
                 items.push(Item::Signal(Sig { name, params, line: p.line, col: p.col }));
                 continue;
             }
+            if self.is_id("event") {
+                self.next();
+                let kind = self.ty()?;
+                let (name, p) = self.ident()?;
+                self.eat_op(";");
+                let declared = items.iter().any(|i| matches!(i, Item::Signal(s) if s.name == name || kind.strip_suffix("EventHandler").unwrap_or(&kind) == s.name));
+                if !declared {
+                    let params = generic_arguments(&kind, "Action")
+                        .into_iter()
+                        .enumerate()
+                        .map(|(k, ty)| signal_param(format!("value{k}"), ty))
+                        .collect();
+                    items.push(Item::Signal(Sig { name, params, line: p.line, col: p.col }));
+                }
+                continue;
+            }
             if self.is_id("delegate") {
                 self.next();
                 self.ty()?;
@@ -1663,6 +1680,11 @@ impl P {
                 } else {
                     self.eat_op(";");
                     vec![]
+                };
+                let declared = match generic_arguments(&declared, "Task").pop() {
+                    Some(inner) => inner,
+                    None if declared == "Task" => "void".to_string(),
+                    None => declared,
                 };
                 let ret = match declared.as_str() {
                     "var" => None,
@@ -2155,6 +2177,82 @@ fn returns_a_value(body: &[Stmt]) -> bool {
         SK::Match(_, arms) => arms.iter().any(|(_, b)| returns_a_value(b)),
         _ => false,
     })
+}
+
+fn signal_param(name: String, ty: String) -> Param {
+    Param { name, ty: Some(ty), default: None }
+}
+
+fn generic_arguments(ty: &str, of: &str) -> Vec<String> {
+    let Some(inner) = ty.strip_prefix(of).and_then(|r| r.strip_prefix('<').or_else(|| r.strip_prefix('['))) else { return vec![] };
+    let inner = &inner[..inner.len().saturating_sub(1)];
+    let (mut out, mut depth, mut from) = (vec![], 0i32, 0usize);
+    for (k, c) in inner.char_indices() {
+        match c {
+            '<' | '[' => depth += 1,
+            '>' | ']' => depth -= 1,
+            ',' if depth == 0 => {
+                out.push(inner[from..k].trim().to_string());
+                from = k + 1;
+            }
+            _ => {}
+        }
+    }
+    if !inner[from..].trim().is_empty() {
+        out.push(inner[from..].trim().to_string());
+    }
+    out
+}
+
+pub fn split_format(inside: &str) -> (String, String) {
+    let (mut depth, mut question, mut cut) = (0i32, 0i32, None);
+    let mut quoted = false;
+    for (k, c) in inside.char_indices() {
+        match c {
+            '"' => quoted = !quoted,
+            _ if quoted => {}
+            '(' | '[' => depth += 1,
+            ')' | ']' => depth -= 1,
+            '?' => question += 1,
+            ':' if depth == 0 && question > 0 => question -= 1,
+            ':' | ',' if depth == 0 => {
+                cut = Some(k);
+                break;
+            }
+            _ => {}
+        }
+    }
+    let Some(at) = cut else { return (inside.to_string(), "%s".to_string()) };
+    let (value, rest) = (inside[..at].trim().to_string(), &inside[at..]);
+    let (width, format) = match rest.strip_prefix(',') {
+        Some(r) => match r.split_once(':') {
+            Some((w, f)) => (w.trim().parse::<i32>().ok(), f.trim()),
+            None => (r.trim().parse::<i32>().ok(), ""),
+        },
+        None => (None, rest[1..].trim()),
+    };
+    let width = width.map(|w| w.to_string()).unwrap_or_default();
+    let mut letters = format.chars();
+    let kind = letters.next();
+    let digits: Option<usize> = letters.as_str().parse().ok();
+    let zeros = |t: &str| t.chars().all(|c| c == '0');
+    let spec = match kind {
+        None => format!("%{width}s"),
+        Some('F' | 'f' | 'N' | 'n') => format!("%{width}.{}f", digits.unwrap_or(2)),
+        Some('D' | 'd') => match digits {
+            Some(n) => format!("%0{n}d"),
+            None => format!("%{width}d"),
+        },
+        Some('X') => digits.map_or(format!("%{width}X"), |n| format!("%0{n}X")),
+        Some('x') => digits.map_or(format!("%{width}x"), |n| format!("%0{n}x")),
+        Some('0') => match format.split_once('.') {
+            Some((whole, part)) if zeros(whole) && zeros(part) => format!("%{width}.{}f", part.len()),
+            None if zeros(format) => format!("%0{}d", format.len()),
+            _ => "%s".to_string(),
+        },
+        _ => "%s".to_string(),
+    };
+    (value, spec)
 }
 
 fn cs_attr(name: &str, args: Vec<Expr>) -> Annot {

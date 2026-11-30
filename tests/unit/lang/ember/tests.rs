@@ -464,3 +464,18 @@ fn any_shape_of_for_loop_compiles_and_continue_still_steps() {
     assert!(gd.contains("j *= 3") && gd.contains("while true:") && gd.contains("for k in range(3):"), "{gd}");
     no_errors(&gd);
 }
+
+#[test]
+fn csharp_style_formats_events_tasks_and_enum_names_become_gdscript() {
+    use super::parse::split_format;
+    for (inside, value, spec) in [
+        ("hp", "hp", "%s"),
+        ("t:F2", "t", "%.2f"),
+        ("n:D3", "n", "%03d"),
+        ("name,6", "name", "%6s"),
+        ("x:0.000", "x", "%.3f"),
+        ("a ? 1 : 2", "a ? 1 : 2", "%s"),
+    ] {
+        assert_eq!(split_format(inside), (value.to_string(), spec.to_string()), "{inside}");
+    }
+}

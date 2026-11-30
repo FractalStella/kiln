@@ -215,6 +215,18 @@ pub const BUILTIN_TYPES: &[&str] = &[
     "MouseButton",
     "JoyButton",
     "Error",
+    "JoyAxis",
+    "MouseButtonMask",
+    "Side",
+    "Corner",
+    "HorizontalAlignment",
+    "VerticalAlignment",
+    "InlineAlignment",
+    "EulerOrder",
+    "KeyModifierMask",
+    "PropertyHint",
+    "PropertyUsageFlags",
+    "MethodFlags",
     "Colors",
     "float",
     "int",
@@ -224,6 +236,22 @@ pub const BUILTIN_TYPES: &[&str] = &[
 pub fn is_type(n: &str) -> bool {
     BUILTIN_TYPES.contains(&n) || classes().contains(n)
 }
+
+const ENUM_PREFIXES: &[(&str, &str)] = &[
+    ("JoyButton", "JOY_BUTTON_"),
+    ("JoyAxis", "JOY_AXIS_"),
+    ("MouseButtonMask", "MOUSE_BUTTON_MASK_"),
+    ("Side", "SIDE_"),
+    ("Corner", "CORNER_"),
+    ("HorizontalAlignment", "HORIZONTAL_ALIGNMENT_"),
+    ("VerticalAlignment", "VERTICAL_ALIGNMENT_"),
+    ("InlineAlignment", "INLINE_ALIGNMENT_"),
+    ("EulerOrder", "EULER_ORDER_"),
+    ("KeyModifierMask", "KEY_MASK_"),
+    ("PropertyHint", "PROPERTY_HINT_"),
+    ("PropertyUsageFlags", "PROPERTY_USAGE_"),
+    ("MethodFlags", "METHOD_FLAG_"),
+];
 
 const GD_FUNCS: &[(&str, &str)] = &[
     ("Color8", "Color8"),
@@ -533,6 +561,13 @@ impl Rn {
                             } else {
                                 *n = to_upper_snake(n);
                             }
+                        } else if let Some((_, prefix)) = ENUM_PREFIXES.iter().find(|(e, _)| e == t) {
+                            *n = format!("{prefix}{}", to_upper_snake(n));
+                            *b = Box::new(Expr::Ident(String::new(), Pos::default()));
+                        } else if t == "Error" {
+                            let shout = to_upper_snake(n);
+                            *n = if shout == "OK" || shout == "FAILED" { shout } else { format!("ERR_{}", shout.trim_start_matches("ERR_")) };
+                            *b = Box::new(Expr::Ident(String::new(), Pos::default()));
                         } else if t == "Key" {
                             *n = format!("KEY_{}", to_upper_snake(n));
                             *b = Box::new(Expr::Ident(String::new(), Pos::default()));
