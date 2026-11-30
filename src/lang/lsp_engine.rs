@@ -13,7 +13,7 @@ use std::{
 };
 
 const TIMEOUT: Duration = Duration::from_secs(8);
-const MAX_ITEMS: usize = 500;
+const MAX_ITEMS: usize = 5000;
 const KIND_NAMES: [&str; 11] =
     ["class", "function", "signal", "variable", "member", "enum", "constant", "node path", "file path", "text", "keyword"];
 
@@ -101,6 +101,111 @@ pub fn signature_help(hint: &str) -> Option<Value> {
     Some(json!({"signatures": [{"label": hint.replace(marker, "")}], "activeSignature": 0, "activeParameter": active}))
 }
 
+pub fn shadow_res(root: &Path, path: &Path, text: &str) -> Option<String> {
+    use std::hash::{Hash, Hasher};
+    let mut hash = std::collections::hash_map::DefaultHasher::new();
+    path.hash(&mut hash);
+    let name = format!("unsaved_{:016x}.gd", hash.finish());
+    let folder = root.join(".godot").join("kiln_unsaved");
+    std::fs::create_dir_all(&folder).ok()?;
+    let own = text.lines().filter(|l| !l.trim_start().starts_with("class_name ")).collect::<Vec<_>>().join("\n");
+    std::fs::write(folder.join(&name), own).ok()?;
+    Some(format!("res://.godot/kiln_unsaved/{name}"))
+}
+
+fn attribute(line: &str, name: &str) -> Option<String> {
+    let from = line.find(&format!(" {name}=\""))? + name.len() + 3;
+    let rest = &line[from..];
+    Some(rest[..rest.find('"')?].to_string())
+}
+
+pub fn scene_node_paths(scene: &str, script: &str) -> Vec<String> {
+    let mut ids: HashSet<String> = HashSet::new();
+    let mut nodes: Vec<(Vec<String>, bool)> = vec![];
+    for line in scene.lines() {
+        if line.starts_with("[ext_resource") && attribute(line, "path").as_deref() == Some(script) {
+            ids.extend(attribute(line, "id"));
+        } else if line.starts_with("[node ") {
+            let Some(name) = attribute(line, "name") else { continue };
+            let path = match attribute(line, "parent").as_deref() {
+                None => vec![],
+                Some(".") => vec![name],
+                Some(parent) => parent.split('/').map(str::to_string).chain([name]).collect(),
+            };
+            nodes.push((path, false));
+        } else if let Some(id) = line.strip_prefix("script = ExtResource(\"").and_then(|r| r.split('"').next())
+            && ids.contains(id)
+            && let Some(last) = nodes.last_mut()
+        {
+            last.1 = true;
+        }
+    }
+    let mut out = vec![];
+    for (owner, _) in nodes.iter().filter(|n| n.1) {
+        for (other, _) in &nodes {
+            if other == owner {
+                continue;
+            }
+            let shared = owner.iter().zip(other).take_while(|(a, b)| a == b).count();
+            let mut steps: Vec<String> = vec!["..".to_string(); owner.len() - shared];
+            steps.extend(other[shared..].iter().cloned());
+            let text = steps.join("/");
+            if !out.contains(&text) {
+                out.push(text);
+            }
+        }
+    }
+    out
+}
+
+pub fn node_prefix(before: &str) -> Option<(String, bool)> {
+    let line = before.rsplit('\n').next().unwrap_or("");
+    let tail = |from: usize| &line[from..];
+    for opener in ["get_node(\"", "get_node_or_null(\"", "has_node(\"", "$\""] {
+        if let Some(at) = line.rfind(opener) {
+            let typed = tail(at + opener.len());
+            if !typed.contains('"') {
+                return Some((typed.to_string(), true));
+            }
+        }
+    }
+    let at = line.rfind('$')?;
+    let typed = tail(at + 1);
+    typed.chars().all(|c| c.is_alphanumeric() || "_/.".contains(c)).then(|| (typed.to_string(), false))
+}
+
+pub fn project_node_paths(root: &Path, res: &str) -> Vec<String> {
+    let mut out: Vec<String> = vec![];
+    let mut folders = vec![root.to_path_buf()];
+    let mut looked = 0;
+    while let Some(folder) = folders.pop() {
+        for entry in std::fs::read_dir(folder).into_iter().flatten().flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                if !entry.file_name().to_string_lossy().starts_with('.') {
+                    folders.push(path);
+                }
+            } else if path.extension().is_some_and(|e| e == "tscn") && looked < 2000 {
+                looked += 1;
+                let Ok(scene) = std::fs::read_to_string(&path) else { continue };
+                if scene.contains(res) {
+                    for found in scene_node_paths(&scene, res) {
+                        if !out.contains(&found) {
+                            out.push(found);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    out
+}
+
+pub fn insertion_for_node(path: &str, quoted: bool) -> String {
+    let plain = path.split('/').all(|part| part == ".." || part.chars().all(|c| c.is_alphanumeric() || c == '_'));
+    if quoted || (plain && !path.starts_with("..")) { path.to_string() } else { format!("\"{path}\"") }
+}
+
 pub struct EngineBridge {
     engine: Option<PathBuf>,
     workers: HashMap<PathBuf, LintWorker>,
@@ -129,8 +234,11 @@ impl EngineBridge {
         }
         let path: PathBuf = path_of_uri(uri)?;
         let root: PathBuf = project_root(&path)?;
-        let res: String = resource_path(&root, &path.with_extension("gd"));
-        let _ = text;
+        let res: String = if path.exists() {
+            resource_path(&root, &path.with_extension("gd"))
+        } else {
+            shadow_res(&root, &path, text)?
+        };
         Some(Prepared { root, res })
     }
 
@@ -169,6 +277,22 @@ impl EngineBridge {
 
     pub fn completion(&mut self, uri: &str, text: &str, style: Style, line: usize, column: usize) -> Option<Value> {
         let prepared: Prepared = self.prepare(uri, text, style)?;
+        let before: String = {
+            let current = text.split('\n').nth(line).unwrap_or("");
+            current.chars().take(column).collect()
+        };
+        if style == Style::Gd
+            && let Some((typed, quoted)) = node_prefix(&before)
+        {
+            let nodes: Vec<Value> = project_node_paths(&prepared.root, &prepared.res)
+                .into_iter()
+                .filter(|p| p.starts_with(&typed))
+                .map(|p| json!({"label": p, "insertText": insertion_for_node(&p, quoted), "detail": "node path", "kind": lsp_kind(7)}))
+                .collect();
+            if !nodes.is_empty() {
+                return Some(json!(nodes));
+            }
+        }
         let answer: Value = self.ask(&prepared, "complete", json!([text, prepared.res, line, column]))?;
         answer["items"].is_array().then(|| json!(completion_items(&answer)))
     }

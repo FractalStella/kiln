@@ -46,3 +46,14 @@ fn without_an_engine_or_a_project_nothing_is_asked() {
     assert!(with_engine_but_no_project.prepare("file:///tmp/nowhere/a.gd", "", Style::Gd).is_none());
     assert!(with_engine_but_no_project.prepare("file:///tmp/a.txt", "", Style::Gd).is_none());
 }
+
+#[test]
+fn node_paths_are_offered_relative_to_the_node_that_has_the_script() {
+    let scene = "[ext_resource type=\"Script\" path=\"res://hero.gd\" id=\"1\"]\n\n[node name=\"Level\" type=\"Node2D\"]\n\n[node name=\"Hero\" type=\"Node2D\" parent=\".\"]\nscript = ExtResource(\"1\")\n\n[node name=\"Arm\" type=\"Node2D\" parent=\"Hero\"]\n\n[node name=\"Sun\" type=\"Node2D\" parent=\".\"]\n";
+    assert_eq!(scene_node_paths(scene, "res://hero.gd"), ["..", "Arm", "../Sun"]);
+    assert_eq!(node_prefix("var a = $Ar"), Some(("Ar".to_string(), false)));
+    assert_eq!(node_prefix("get_node(\"../S"), Some(("../S".to_string(), true)));
+    assert_eq!(node_prefix("var b = 2"), None);
+    assert_eq!(insertion_for_node("../Sun", false), "\"../Sun\"");
+    assert_eq!(insertion_for_node("Arm", false), "Arm");
+}

@@ -9,7 +9,7 @@ use crate::ember::{
 
 const KIND_NAMES: [&str; 11] =
     ["class", "function", "signal", "variable", "member", "enum", "constant", "node path", "file path", "text", "keyword"];
-const MAX_ITEMS: usize = 300;
+const MAX_ITEMS: usize = 5000;
 const HINT_MARKER: char = '\u{FFFF}';
 
 #[derive(Clone, Debug)]
@@ -230,6 +230,13 @@ pub(super) fn draw_hint(ui: &mut egui::Ui, hint: &str) {
 
 impl Engine {
     fn engine_source(&self, path: &Path, kind: FKind, text: &str) -> Option<String> {
+        if !path.exists()
+            && matches!(kind, FKind::Gd | FKind::Kn)
+            && ember::detect(text) == Style::Gd
+            && let Some(root) = self.project()
+        {
+            return crate::lsp_engine::shadow_res(&root, path, text);
+        }
         match kind {
             FKind::Gd => Some(self.res_of(path)),
             FKind::Kn if ember::detect(text) == Style::Gd => Some(self.res_of(&path.with_extension("gd"))),
@@ -247,6 +254,24 @@ impl Engine {
         }
         let Some(res) = self.engine_source(path, kind, text) else { return false };
         let (line, column) = line_col(text, cursor);
+        let before: String = text.chars().take(cursor).collect();
+        if ember::detect(text) == Style::Gd
+            && let Some((typed, quoted)) = crate::lsp_engine::node_prefix(&before)
+            && let Some(root) = self.project()
+        {
+            let items: Vec<eide::Item2> = crate::lsp_engine::project_node_paths(&root, &self.res_of(path))
+                .into_iter()
+                .filter(|p| p.starts_with(&typed))
+                .map(|p| eide::Item2 { insert: crate::lsp_engine::insertion_for_node(&p, quoted), label: p, detail: "node path".into(), kind: 'p' })
+                .collect();
+            if !items.is_empty() {
+                let start = cursor.saturating_sub(typed.chars().count());
+                if let Some(file) = self.open_files.iter_mut().find(|file| file.path == path) {
+                    file.comp = Some(Comp { items, sel: 0, start, at: cursor });
+                    return true;
+                }
+            }
+        }
         let characters: Vec<char> = text.chars().collect();
         let mut start: usize = cursor.min(characters.len());
         while start > 0 && (characters[start - 1].is_alphanumeric() || characters[start - 1] == '_') {
