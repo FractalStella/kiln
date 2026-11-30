@@ -346,7 +346,7 @@ pub fn draw_row(
         } else if matches!(row.kind, XKind::Sw(_)) {
             theme::MOSS
         } else {
-            theme::TEAL
+            theme::EMBER_HI
         };
         let stroke = Stroke::new(1.0, if on { theme::BONE } else { Color32::BLACK });
         if step {

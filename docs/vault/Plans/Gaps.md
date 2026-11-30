@@ -209,7 +209,6 @@ Every item above is assigned to R8–R17 in [[Engine]] ("Roadmap 2"). Items belo
 ## Used-module marking and second hunt (2026-11-29)
 
 ## AimCheck2 G fixes and "In this project" row (2026-11-29)
-- [ ] G19: Rig toolbar still has its own style.
 - [~] G21: every single greyed button (`add_enabled`) now gives a reason (2026-11-30). Not checked: the 59 blocks greyed as a group (`add_enabled_ui`).
 
 ## Blender bake and cleanup (2026-11-30)

@@ -169,7 +169,7 @@ impl Rig2d {
         if lq.v2.mode == Mode::Jet {
             crate::forge_ui::callout(
                 ui,
-                crate::forge_ui::Tone::Teal,
+                crate::forge_ui::Tone::Gold,
                 "Drag the source (green) and target (red) handles on the canvas. Time scrubber: tick Preview below.",
             );
         }

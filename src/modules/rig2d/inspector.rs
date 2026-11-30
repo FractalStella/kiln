@@ -346,7 +346,7 @@ impl Rig2d {
             self.chan_field(ui, t, c, if matches!(c, Chan::Sx | Chan::Sy) { 0.02 } else { 1.0 });
         }
         if self.doc.as_ref().is_some_and(|d| d.ext.scene.cameras.contains_key(&id)) {
-            crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Scale is 1 / zoom for a camera.");
+            crate::forge_ui::callout(ui, crate::forge_ui::Tone::Gold, "Scale is 1 / zoom for a camera.");
         }
         ui.horizontal(|ui| {
             if pivot {
@@ -394,7 +394,7 @@ impl Rig2d {
                 }
             }
             ui.separator();
-            crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Shader effects (sweat, glow, rays...)");
+            crate::forge_ui::callout(ui, crate::forge_ui::Tone::Gold, "Shader effects (sweat, glow, rays...)");
             let mut tmp = self
                 .doc
                 .as_ref()
@@ -413,7 +413,7 @@ impl Rig2d {
             self.commit();
         }
         if n_fx0 > 0 && !self.show_anim() {
-            crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Effects play while the animation plays (Space) or in Animate mode.");
+            crate::forge_ui::callout(ui, crate::forge_ui::Tone::Gold, "Effects play while the animation plays (Space) or in Animate mode.");
         }
         let mut remove: Option<usize> = None;
         let mut changed = false;

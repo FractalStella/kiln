@@ -174,7 +174,7 @@ impl Rig2d {
                 if itb(ui, compact, "open", "Open", false, "Open a layered file (.psd, .clip) or a PNG / JPG (Ctrl+O). You can also drop a file on the window.").clicked() { self.open_dialog(ui.ctx()); }
                 if !simple { let r = theme::tool_button(ui, "import", false, "Import options", "", "What to bring in the next time you open a file (masks, clipping groups, hidden layers, the paper layer), and the live source file the rig follows.");
                 egui::Popup::menu(&r).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| {
-                    crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Applies the next time you open a file");
+                    crate::forge_ui::callout(ui, crate::forge_ui::Tone::Gold, "Applies the next time you open a file");
                     crate::forge_ui::toggle(ui, &mut self.opts.masks, "Layer masks", "Apply the file's layer masks to the imported layers");
                     crate::forge_ui::toggle(ui, &mut self.opts.clip, "Clipping groups", "Keep clipping relationships (a layer drawn only where the one below is opaque)");
                     crate::forge_ui::toggle(ui, &mut self.opts.hidden, "Hidden layers", "Also import layers that are switched off in the file");

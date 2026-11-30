@@ -221,7 +221,7 @@ impl Rig2d {
                 self.new_drive(true);
             }
             ui.menu_button("Presets", |ui| {
-                crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "built for the selected layer / switch");
+                crate::forge_ui::callout(ui, crate::forge_ui::Tone::Gold, "built for the selected layer / switch");
                 for k in ["Blink", "Mouth open", "Head turn 2D"] {
                     if ui.button(k).clicked() {
                         self.drive_preset(k);
@@ -238,7 +238,7 @@ impl Rig2d {
         });
         if ids.is_empty() {
             ui.separator();
-            crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Add a slider, press Start posing, pose, then Record binding.");
+            crate::forge_ui::callout(ui, crate::forge_ui::Tone::Gold, "Add a slider, press Start posing, pose, then Record binding.");
         }
         for (n, id) in ids.iter().enumerate() {
             self.drive_row(ui, *id, n, ids.len());
@@ -481,7 +481,7 @@ impl Rig2d {
             });
             crate::forge_ui::callout(
                 ui,
-                crate::forge_ui::Tone::Teal,
+                crate::forge_ui::Tone::Gold,
                 "Drag the title chip over the canvas to move the control; drag inside it to change the value.",
             );
         }
@@ -576,7 +576,7 @@ impl Rig2d {
         if !posing {
             crate::forge_ui::callout(
                 ui,
-                crate::forge_ui::Tone::Teal,
+                crate::forge_ui::Tone::Gold,
                 "1. Move the drive to a key position (or press Add key position).  2. Start posing.  3. Edit layers / bones / meshes in Setup.  4. Record.",
             );
             if ui
@@ -745,7 +745,7 @@ impl Rig2d {
             let mut add: Option<Prop> = None;
             match sel {
                 Sel::None => {
-                    crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Select a layer, group or bone first");
+                    crate::forge_ui::callout(ui, crate::forge_ui::Tone::Gold, "Select a layer, group or bone first");
                 }
                 Sel::Bone(b) => {
                     for c in &Chan::ALL[..5] {

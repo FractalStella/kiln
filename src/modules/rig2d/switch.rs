@@ -143,7 +143,7 @@ impl Rig2d {
         let shown =
             self.switch_now(p) == d.ext.rigx.switches.get(&p).and_then(|s| s.states.iter().position(|x| *x == id)).unwrap_or(usize::MAX);
         ui.horizontal(|ui| {
-            theme::switch_icon(ui, theme::TEAL);
+            theme::switch_icon(ui, theme::EMBER_HI);
             ui.label(egui::RichText::new(format!("Option of '{name}'{}", if shown { " (shown)" } else { "" })).small().color(theme::BONE2));
             if !shown && crate::theme::small(ui, "Show").on_hover_text("Make this the shown option (Animate: a step key)").clicked() {
                 self.set_switch_node(p, id);
@@ -297,7 +297,7 @@ impl Rig2d {
             if crate::theme::small(ui, "Bind options to bones").on_hover_text("Skin every option layer to the same bones (the ones ticked in a layer's Rig section, else all) so the set follows the skeleton whichever option is shown").clicked() { self.bind_switch_options(id); }
             if crate::theme::small(ui, "To group").on_hover_text("Back to a plain group (shows every child)").clicked() { if let Some(d) = self.doc.as_mut() { d.unmake_switch(id); } bump_rev(); self.dirty = true; self.refresh_pose(); self.commit(); }
         });
-        crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Keys 1-9 pick an option (Animate: records a step key).");
+        crate::forge_ui::callout(ui, crate::forge_ui::Tone::Gold, "Keys 1-9 pick an option (Animate: records a step key).");
     }
     fn bind_switch_options(&mut self, sw: Id) {
         let set: Vec<u32> = match &self.doc {

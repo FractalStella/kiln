@@ -737,7 +737,7 @@ impl Rig2d {
             }
             crate::forge_ui::callout(
                 ui,
-                crate::forge_ui::Tone::Teal,
+                crate::forge_ui::Tone::Gold,
                 "then type in the box. Select an existing text and click its words to edit them.",
             );
         });

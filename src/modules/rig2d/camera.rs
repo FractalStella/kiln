@@ -398,7 +398,7 @@ impl Rig2d {
                 self.commit();
             }
         }
-        crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Pin it to a bone below, or drag it into a group.");
+        crate::forge_ui::callout(ui, crate::forge_ui::Tone::Gold, "Pin it to a bone below, or drag it into a group.");
     }
 
     pub(super) fn camera_panel(&mut self, ui: &mut egui::Ui) {
@@ -408,7 +408,7 @@ impl Rig2d {
         }
         ui.set_min_width(300.0);
         ui.label(egui::RichText::new("Camera").size(10.0).extra_letter_spacing(1.4).color(theme::BONE3));
-        crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Exports and Camera view use this framing.");
+        crate::forge_ui::callout(ui, crate::forge_ui::Tone::Gold, "Exports and Camera view use this framing.");
         ui.horizontal_wrapped(|ui| {
             for (n, w, h) in ASPECTS {
                 if ui

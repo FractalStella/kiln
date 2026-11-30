@@ -457,7 +457,7 @@ impl Rig2d {
             if theme::tool_button(ui, if self.playing { "stop" } else { "play" }, self.playing, if self.playing { "Stop" } else { "Play" }, "Space", "Play the current animation from the playhead").clicked() { self.toggle_play(); }
             let len = self.cur_anim().map_or(0.0, |a| a.length);
             let setup = self.mode == Mode::Setup;
-            if setup { ui.label(egui::RichText::new("SETUP · locked").strong().color(theme::TEAL)).on_hover_text("Setup edits the rest pose; the playhead does not move. Tab or Play switches to Animate"); }
+            if setup { ui.label(egui::RichText::new("SETUP · locked").strong().color(theme::EMBER_HI)).on_hover_text("Setup edits the rest pose; the playhead does not move. Tab or Play switches to Animate"); }
             else if ui.add(crate::theme::drag_value(&mut self.t).speed(0.01).range(0.0..=len.max(0.0)).suffix(" s").fixed_decimals(2)).on_hover_text("Playhead time").changed() { self.dirty = true; self.refresh_pose(); }
             if let Some(aid) = self.anim { let (mut changed, mut done) = (false, false);
                 if let Some(a) = self.doc.as_mut().and_then(|d| d.anims.iter_mut().find(|a| a.id == aid)) {
@@ -807,7 +807,7 @@ impl Rig2d {
                 } else if e == Ease::Bezier {
                     theme::MOSS
                 } else {
-                    theme::TEAL
+                    theme::EMBER_HI
                 };
                 kp.add(egui::Shape::convex_polygon(
                     vec![p + vec2(0.0, -5.0), p + vec2(5.0, 0.0), p + vec2(0.0, 5.0), p + vec2(-5.0, 0.0)],
@@ -831,14 +831,14 @@ impl Rig2d {
         }
         let px = t2x(self.t);
         if self.mode == Mode::Setup {
-            painter.rect_filled(rect, 0.0, theme::TEAL.gamma_multiply(0.08));
+            painter.rect_filled(rect, 0.0, theme::EMBER_HI.gamma_multiply(0.08));
             kp.line_segment([pos2(px, rect.min.y), pos2(px, rect.max.y)], Stroke::new(1.0, theme::BONE3.gamma_multiply(0.5)));
             painter.text(
                 rect.center(),
                 egui::Align2::CENTER_CENTER,
                 "SETUP  ·  rest pose  ·  timeline locked  ·  Tab = Animate",
                 egui::FontId::proportional(13.0),
-                theme::TEAL,
+                theme::EMBER_HI,
             );
             if resp.clicked() || resp.drag_started() {
                 self.playhead_locked();

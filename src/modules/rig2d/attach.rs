@@ -229,7 +229,7 @@ impl Rig2d {
                 }
                 crate::forge_ui::callout(
                     ui,
-                    crate::forge_ui::Tone::Teal,
+                    crate::forge_ui::Tone::Gold,
                     "Moves rigidly with the bone; Transform values are relative to it.",
                 );
             }
@@ -249,7 +249,7 @@ impl Rig2d {
                     v
                 };
                 let mut set = cur.clone();
-                crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Bones that bend it (untick to leave a bone out):");
+                crate::forge_ui::callout(ui, crate::forge_ui::Tone::Gold, "Bones that bend it (untick to leave a bone out):");
                 ui.horizontal_wrapped(|ui| {
                     for (b, n) in &bones {
                         let mut on = set.contains(b);

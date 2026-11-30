@@ -28,7 +28,7 @@ fn chan_col(c: Chan) -> Color32 {
         Chan::X => theme::RUST,
         Chan::Y => theme::MOSS,
         Chan::Rot => theme::EMBER_HI,
-        Chan::Sx => theme::TEAL,
+        Chan::Sx => theme::EMBER_HI,
         Chan::Sy => theme::BONE,
         Chan::Alpha => theme::BONE3,
     }
@@ -228,7 +228,7 @@ impl Rig2d {
         });
         let Some(a) = self.cur_anim().cloned() else { return };
         let Some(tg) = self.sel_target() else {
-            crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Select a bone or layer to edit its curves.");
+            crate::forge_ui::callout(ui, crate::forge_ui::Tone::Gold, "Select a bone or layer to edit its curves.");
             return;
         };
         let (resp, painter) = ui.allocate_painter(ui.available_size(), egui::Sense::click_and_drag());

@@ -121,7 +121,7 @@ impl Rig2d {
             })
             .collect();
         if bones.is_empty() {
-            crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Press B and drag in the view to draw bones.");
+            crate::forge_ui::callout(ui, crate::forge_ui::Tone::Gold, "Press B and drag in the view to draw bones.");
             return;
         }
         if bones.len() > 12 {
@@ -255,7 +255,7 @@ impl Rig2d {
                     { let (rr, _) = ui.allocate_exact_size(vec2(12.0, 18.0), egui::Sense::hover()); ui.painter().circle_filled(rr.center(), 5.0, super::images::bone_color(*id)); if sel { ui.painter().circle_stroke(rr.center(), 5.5, Stroke::new(1.5, Color32::WHITE)); } }
                     chrome::inline_glyph(ui, "bone", tint);
                     let r = ui.add(egui::Button::new(egui::RichText::new(name).color(tint)).selected(sel).frame(sel).sense(egui::Sense::click_and_drag())).on_hover_text("Click to select. Drag onto another bone to make it the parent; drop on '(root)' to unparent. Right-click for actions.");
-                    if *ph { let (rr, h) = ui.allocate_exact_size(vec2(16.0, 18.0), egui::Sense::hover()); theme::glyph(ui.painter(), "physics", rr.center(), theme::TEAL); h.on_hover_text("Physics on (jiggle / gravity / wind)"); }
+                    if *ph { let (rr, h) = ui.allocate_exact_size(vec2(16.0, 18.0), egui::Sense::hover()); theme::glyph(ui.painter(), "physics", rr.center(), theme::EMBER_HI); h.on_hover_text("Physics on (jiggle / gravity / wind)"); }
                     if let Some((o, _)) = app.mirror_of(*id) { let (rr, h) = ui.allocate_exact_size(vec2(16.0, 18.0), egui::Sense::hover()); theme::glyph(ui.painter(), "mirror", rr.center(), theme::BONE3); h.on_hover_text(format!("Mirror-linked with {}", app.bone_name(o))); }
                     let lay = app.layers_of_bone(*id); let nb = nb.max(lay.len());
                     if nb > 0 { let (rr, h) = ui.allocate_exact_size(vec2(30.0, 18.0), egui::Sense::click()); let c = if h.hovered() { super::images::bone_color(*id) } else { theme::BONE3 }; theme::glyph(ui.painter(), "box", rr.center() - vec2(6.0, 0.0), c); ui.painter().text(rr.right_center(), egui::Align2::RIGHT_CENTER, nb.to_string(), egui::FontId::proportional(10.0), c);
@@ -367,7 +367,7 @@ impl Rig2d {
             changed |= r.changed();
             done |= r.changed();
         });
-        crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Presets (this bone and its children):");
+        crate::forge_ui::callout(ui, crate::forge_ui::Tone::Gold, "Presets (this bone and its children):");
         ui.horizontal_wrapped(|ui| {
             for (name, tip) in phys::PRESETS {
                 if ui.button(*name).on_hover_text(format!("{tip} - applies to this bone and all its children")).clicked() {

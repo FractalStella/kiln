@@ -1345,7 +1345,7 @@ impl Rig2d {
         self.refresh_pose();
     }
     pub(super) fn mode_col(&self) -> egui::Color32 {
-        if self.mode == Mode::Animate { egui::Color32::from_rgb(225, 64, 52) } else { theme::TEAL }
+        if self.mode == Mode::Animate { egui::Color32::from_rgb(225, 64, 52) } else { theme::EMBER_HI }
     }
     pub(super) fn playhead_locked(&mut self) -> bool {
         if self.mode == Mode::Setup {

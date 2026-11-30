@@ -730,14 +730,14 @@ impl Rig2d {
                             self.pivot_grid(ui, id);
                             crate::forge_ui::callout(
                                 ui,
-                                crate::forge_ui::Tone::Teal,
+                                crate::forge_ui::Tone::Gold,
                                 "or click anywhere in the view. Tip: in the Select tool, Alt+drag the origin cross.",
                             );
                         }
                         None => {
                             crate::forge_ui::callout(
                                 ui,
-                                crate::forge_ui::Tone::Teal,
+                                crate::forge_ui::Tone::Gold,
                                 "Select a layer, then click where it should rotate and scale from.",
                             );
                         }
@@ -940,7 +940,7 @@ impl Rig2d {
         }
         crate::forge_ui::callout(
             ui,
-            crate::forge_ui::Tone::Teal,
+            crate::forge_ui::Tone::Gold,
             "Re-rendered on the GPU from the library texture; the result is saved with the layer.",
         );
     }

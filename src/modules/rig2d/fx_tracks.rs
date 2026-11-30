@@ -104,7 +104,7 @@ pub fn draw_row(app: &Rig2d, painter: &egui::Painter, y: f32, name: &str, t2x: &
         } else if k.e == Ease::Bezier {
             theme::MOSS
         } else {
-            theme::TEAL
+            theme::EMBER_HI
         };
         painter.add(egui::Shape::convex_polygon(
             vec![p + vec2(0.0, -5.0), p + vec2(5.0, 0.0), p + vec2(0.0, 5.0), p + vec2(-5.0, 0.0)],
@@ -371,7 +371,7 @@ pub fn curves(app: &mut Rig2d, ui: &mut egui::Ui) {
     }
     let pal = [
         theme::EMBER_HI,
-        theme::TEAL,
+        theme::EMBER_HI,
         theme::MOSS,
         theme::RUST,
         theme::BONE,

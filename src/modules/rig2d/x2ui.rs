@@ -729,7 +729,7 @@ impl Rig2d {
                             done = true;
                         }
                     });
-                    crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "The hole follows the bone or layer it is attached to.");
+                    crate::forge_ui::callout(ui, crate::forge_ui::Tone::Gold, "The hole follows the bone or layer it is attached to.");
                 }
                 if let (Some(lv), Some(p)) =
                     (self.doc.as_ref().zip(self.pose.as_ref()).and_then(|(d, ps)| b.live_in(d, ps)), b.portal.as_ref())
@@ -863,7 +863,7 @@ impl Rig2d {
                     done = true;
                 }
             });
-            crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Tip pushes in. Pink moves the hole. Green bends.");
+            crate::forge_ui::callout(ui, crate::forge_ui::Tone::Gold, "Tip pushes in. Pink moves the hole. Green bends.");
             let mut rm_portal = false;
             if let Some(mut p) = b.portal.take() {
                 ui.horizontal(|ui| {

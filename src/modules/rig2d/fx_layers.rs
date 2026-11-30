@@ -311,7 +311,7 @@ fn edit_stack(app: &mut Rig2d, ui: &mut egui::Ui, id: Id) -> bool {
     let mut none = None;
     let (ch, rel) = fxui::stack_editor(ui, &mut edited, &format!("fx{id}"), &mut hook, &mut none);
     if app.mode == Mode::Animate && anim.is_none() {
-        crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Add an animation (+ in the timeline) to keyframe effect values.");
+        crate::forge_ui::callout(ui, crate::forge_ui::Tone::Gold, "Add an animation (+ in the timeline) to keyframe effect values.");
     }
     if !hook.clears.is_empty() {
         let (aid, cl) = (app.anim, std::mem::take(&mut hook.clears));
@@ -425,7 +425,7 @@ pub fn effect_inspector(app: &mut Rig2d, ui: &mut egui::Ui, id: Id) {
     ui.label(egui::RichText::new("Effect layer").strong().color(accent()));
     crate::forge_ui::callout(
         ui,
-        crate::forge_ui::Tone::Teal,
+        crate::forge_ui::Tone::Gold,
         "Applies the stack to everything composited below it (the whole scene). Opacity = Alpha above.",
     );
     let (mut blend, mut mask, mut name_stack) = {
@@ -493,7 +493,7 @@ pub fn effect_inspector(app: &mut Rig2d, ui: &mut egui::Ui, id: Id) {
     keys_strip(app, ui, id);
     crate::forge_ui::callout(
         ui,
-        crate::forge_ui::Tone::Teal,
+        crate::forge_ui::Tone::Gold,
         "Light handles are drawn in the view: drag them (in Animate mode a handle that has keys writes a key).",
     );
 }
@@ -531,7 +531,7 @@ pub fn layer_shader_section(app: &mut Rig2d, ui: &mut egui::Ui, id: Id) {
                 keys_strip(app, ui, id);
                 crate::forge_ui::callout(
                     ui,
-                    crate::forge_ui::Tone::Teal,
+                    crate::forge_ui::Tone::Gold,
                     "Clipped to this layer. For glows or shadows use an effect layer.",
                 );
             } else {
@@ -541,7 +541,7 @@ pub fn layer_shader_section(app: &mut Rig2d, ui: &mut egui::Ui, id: Id) {
                     crate::theme::icon_menu(ui, "plus", "Add a shader effect to this layer (sweat, glow, outline, god rays...)", |ui| {
                         added = fxui::add_menu(ui, &mut tmp).is_some();
                     });
-                    crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Add an effect, or pick a saved stack above.");
+                    crate::forge_ui::callout(ui, crate::forge_ui::Tone::Gold, "Add an effect, or pick a saved stack above.");
                     if added {
                         if let Some(d) = app.doc.as_mut() {
                             d.fx.layer_stacks.insert(id, tmp);
@@ -568,7 +568,7 @@ pub fn shader_picker(ui: &mut egui::Ui, salt: impl std::hash::Hash + std::fmt::D
         }
         let (_, stacks) = screenfx::published_stacks();
         if !stacks.is_empty() {
-            crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Screen FX stacks (Shaders tab)");
+            crate::forge_ui::callout(ui, crate::forge_ui::Tone::Gold, "Screen FX stacks (Shaders tab)");
         }
         for s in stacks.iter() {
             if ui.selectable_label(false, &s.name).clicked() {
@@ -580,7 +580,7 @@ pub fn shader_picker(ui: &mut egui::Ui, salt: impl std::hash::Hash + std::fmt::D
         if !defs.is_empty() {
             crate::forge_ui::callout(
                 ui,
-                crate::forge_ui::Tone::Teal,
+                crate::forge_ui::Tone::Gold,
                 "3D shaders as 2D (tint, emission, tile/scroll, wave, snap, color depth, toon)",
             );
         }

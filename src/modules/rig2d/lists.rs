@@ -570,7 +570,7 @@ impl Rig2d {
                 ui.label(crate::pl(format!("Delete {} layer/group item(s) and {} bone(s)?", n.len(), b.len())));
                 crate::forge_ui::callout(
                     ui,
-                    crate::forge_ui::Tone::Teal,
+                    crate::forge_ui::Tone::Gold,
                     "Their animation keys are removed too. Ctrl+Z brings everything back.",
                 );
                 ui.horizontal(|ui| {

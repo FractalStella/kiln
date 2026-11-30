@@ -397,7 +397,7 @@ impl Rig2d {
     pub(super) fn source_ui(&mut self, ui: &mut egui::Ui) {
         ui.label(egui::RichText::new("Live source file").small().color(crate::theme::BONE3));
         let Some(doc) = &self.doc else {
-            crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Open a .clip or .psd: Kiln follows it while you paint");
+            crate::forge_ui::callout(ui, crate::forge_ui::Tone::Gold, "Open a .clip or .psd: Kiln follows it while you paint");
             return;
         };
         match doc.ext.source.clone() {

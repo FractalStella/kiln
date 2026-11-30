@@ -83,7 +83,7 @@ impl Rig2d {
         }
         let mut badge = None;
         egui::Area::new(egui::Id::unique("rig2d_mode_badge")).fixed_pos(rect.left_bottom() + vec2(10.0, -36.0)).order(egui::Order::Foreground).show(ui.ctx(), |ui| {
-            egui::Frame::popup(ui.style()).fill(if anim { red.gamma_multiply(0.9) } else { theme::TEAL.gamma_multiply(0.55) }).inner_margin(egui::Margin::symmetric(8, 3)).show(ui, |ui| { ui.horizontal(|ui| {
+            egui::Frame::popup(ui.style()).fill(if anim { red.gamma_multiply(0.9) } else { theme::EMBER_HI.gamma_multiply(0.55) }).inner_margin(egui::Margin::symmetric(8, 3)).show(ui, |ui| { ui.horizontal(|ui| {
                 let (t, tip) = if anim { (format!("ANIMATE  ·  {:.2} s", self.t), "Animate: moving, rotating or scaling records keys at the playhead.\nClick (or Tab) to go back to Setup and edit the rest pose: bones, binding, meshes.") }
                     else { ("SETUP  ·  rest pose".to_string(), "Setup: edits change the rest pose (draw bones, bind layers, shape meshes).\nClick (or Tab) to switch to Animate and record keys.") };
                 if ui.add(egui::Label::new(egui::RichText::new(t).strong().color(Color32::WHITE)).sense(egui::Sense::click())).on_hover_text(tip).clicked() { badge = Some(if anim { Mode::Setup } else { Mode::Animate }); }
@@ -223,7 +223,7 @@ impl Rig2d {
         }
         egui::Window::new("Open file").collapsible(false).resizable(false).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(ctx, |ui| {
             ui.label(if files.len() == 1 { format!("Open '{}'", name(&files[0])) } else { format!("Open {} files", files.len()) });
-            crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "A rig is already open in Rig 2D. Kiln shows one rig at a time.");
+            crate::forge_ui::callout(ui, crate::forge_ui::Tone::Gold, "A rig is already open in Rig 2D. Kiln shows one rig at a time.");
             ui.add_space(4.0);
             ui.horizontal(|ui| {
                 if images && ui.button(if files.len() == 1 { "Add as a new layer" } else { "Add as new layers" }).on_hover_text("Keeps the current rig and adds the picture(s) on top").clicked() { act = Some(1); }
