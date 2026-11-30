@@ -13,6 +13,7 @@ struct Voice {
     gain: f32,
     tag: u64,
     order: u64,
+    sides: [f32; 2],
 }
 struct Out {
     tx: Mutex<Producer<Voice>>,
@@ -98,18 +99,26 @@ fn out() -> Option<&'static Out> {
                 let mix = move |data: &mut [f32]| {
                     take_new(&mut voices, &mut rx);
                     for f in data.chunks_mut(ch) {
-                        let mut s = 0f32;
+                        let (mut left, mut right) = (0f32, 0f32);
                         for v in voices.iter_mut() {
                             let i = v.pos as usize;
                             if i + 1 < v.pcm.data.len() {
                                 let fr = (v.pos - i as f64) as f32;
-                                s += (v.pcm.data[i] + (v.pcm.data[i + 1] - v.pcm.data[i]) * fr) * v.gain;
+                                let s = (v.pcm.data[i] + (v.pcm.data[i + 1] - v.pcm.data[i]) * fr) * v.gain;
+                                left += s * v.sides[0];
+                                right += s * v.sides[1];
                             }
                             v.pos += v.step;
                         }
-                        let s = s.clamp(-1.0, 1.0);
-                        for o in f.iter_mut() {
-                            *o = s;
+                        let (left, right) = (left.clamp(-1.0, 1.0), right.clamp(-1.0, 1.0));
+                        let count = f.len();
+                        for (channel, o) in f.iter_mut().enumerate() {
+                            *o = match (count, channel) {
+                                (1, _) => (left + right) * 0.5,
+                                (_, 0) => left,
+                                (_, 1) => right,
+                                _ => (left + right) * 0.5,
+                            };
                         }
                     }
                     if let Some(v) = voices.iter().rev().find(|v| v.tag != 0) {
@@ -145,11 +154,14 @@ fn out() -> Option<&'static Out> {
 }
 
 pub fn pcm(p: Arc<Pcm>, vol: f32, pitch: f32, tag: u64) {
+    pcm_on(p, vol, pitch, tag, [1.0, 1.0]);
+}
+pub fn pcm_on(p: Arc<Pcm>, vol: f32, pitch: f32, tag: u64, sides: [f32; 2]) {
     let Some(o) = out() else { return };
     let step = p.rate as f64 / o.rate as f64 * 2f64.powf(pitch as f64 / 12.0);
     if let Ok(mut tx) = o.tx.lock() {
         let order = ORDER.fetch_add(1, Ordering::AcqRel) + 1;
-        let _ = tx.push(Voice { pcm: p, pos: 0.0, step, gain: vol, tag, order });
+        let _ = tx.push(Voice { pcm: p, pos: 0.0, step, gain: vol, tag, order, sides });
     }
 }
 pub fn sound(id: u32, vol: f32, pitch: f32) {

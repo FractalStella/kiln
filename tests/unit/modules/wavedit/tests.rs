@@ -67,3 +67,34 @@ fn saved_audio_comes_back() {
     assert_eq!(back.data.len(), 100);
     assert!((back.data[99] - w.audio[99]).abs() < 1e-4);
 }
+
+#[test]
+fn tracks_keep_their_order_their_sound_and_their_own_undo() {
+    let mut w = WaveEdit::default();
+    w.load("one", Pcm { data: vec![0.1; 100], rate: 8000.0 });
+    assert!(w.add_track(Strip { name: "two".into(), ..Default::default() }, vec![0.2; 50]));
+    assert!(w.add_track(Strip { name: "three".into(), ..Default::default() }, vec![0.3; 10]));
+    let names = |w: &WaveEdit| w.all_strips().iter().map(|s| s.name.clone()).collect::<Vec<_>>();
+    assert_eq!(names(&w), ["Track 1", "two", "three"]);
+    w.switch_to(0);
+    assert_eq!((w.audio.len(), w.longest(), w.undo.len()), (100, 100, 1));
+    w.switch_to(1);
+    assert_eq!((w.audio.len(), w.undo.len()), (50, 0));
+    w.change("cut", |d, _, _| d.truncate(20));
+    w.switch_to(2);
+    w.switch_to(1);
+    w.history(true);
+    assert_eq!(w.audio.len(), 50);
+    w.remove_track();
+    assert_eq!(names(&w), ["Track 1", "three"]);
+    assert_eq!(w.audio.len(), 10);
+}
+
+#[test]
+fn a_stereo_sound_becomes_two_panned_tracks_and_exports_both_sides() {
+    let mut w = WaveEdit::default();
+    w.open_two("amb", vec![0.5; 8], vec![-0.5; 8], 8000.0);
+    assert_eq!((w.count(), w.at, w.strip.pan), (2, 0, -1.0));
+    let (sides, _) = crate::tabs::music::compile::decode_channels(&w.wav_bytes(0, w.longest())).unwrap();
+    assert!(sides.len() == 2 && sides[0][0] > 0.4 && sides[1][0] < -0.4);
+}

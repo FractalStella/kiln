@@ -372,9 +372,19 @@ pub fn roll_to_tracker(song: &Song, insts: &[Instrument], rpb: u32) -> TrackerDa
     TrackerData { rpb, patterns, order, chan }
 }
 
+fn mixed(sides: Vec<Vec<f32>>) -> Vec<f32> {
+    let count = sides.len().max(1) as f32;
+    let long = sides.first().map_or(0, Vec::len);
+    (0..long).map(|i| sides.iter().map(|s| s.get(i).copied().unwrap_or(0.0)).sum::<f32>() / count).collect()
+}
+
 pub fn decode_audio(b: &[u8]) -> Result<(Vec<f32>, f32), String> {
+    decode_channels(b).map(|(sides, rate)| (mixed(sides), rate))
+}
+
+pub fn decode_channels(b: &[u8]) -> Result<(Vec<Vec<f32>>, f32), String> {
     if b.len() >= 12 && &b[0..4] == b"RIFF" && &b[8..12] == b"WAVE" {
-        if let Ok(r) = decode_wav(b) {
+        if let Ok(r) = wav_channels(b) {
             return Ok(r);
         }
     }
@@ -396,7 +406,7 @@ pub fn decode_audio(b: &[u8]) -> Result<(Vec<f32>, f32), String> {
     let mut dec = symphonia::default::get_codecs()
         .make_audio_decoder(params, &AudioDecoderOptions::default())
         .map_err(|e| format!("no decoder ({e})"))?;
-    let (mut out, mut rate, mut tmp): (Vec<f32>, u32, Vec<f32>) = (vec![], 0, vec![]);
+    let (mut out, mut rate, mut tmp): (Vec<Vec<f32>>, u32, Vec<f32>) = (vec![], 0, vec![]);
     loop {
         let packet = match format.next_packet() {
             Ok(Some(p)) => p,
@@ -413,20 +423,29 @@ pub fn decode_audio(b: &[u8]) -> Result<(Vec<f32>, f32), String> {
                 rate = buf.spec().rate();
                 tmp.resize(buf.samples_interleaved(), f32::MID);
                 buf.copy_to_slice_interleaved(&mut tmp);
+                if out.is_empty() {
+                    out = vec![vec![]; ch.min(8)];
+                }
                 for f in tmp.chunks_exact(ch) {
-                    out.push(f.iter().sum::<f32>() / ch as f32);
+                    for (side, v) in out.iter_mut().zip(f) {
+                        side.push(*v);
+                    }
                 }
             }
             Err(Error::DecodeError(_)) => {}
             Err(_) => break,
         }
     }
-    if out.is_empty() || rate == 0 {
+    if out.first().is_none_or(Vec::is_empty) || rate == 0 {
         return Err("could not decode any audio".into());
     }
     Ok((out, rate as f32))
 }
 pub fn decode_wav(b: &[u8]) -> Result<(Vec<f32>, f32), String> {
+    wav_channels(b).map(|(sides, rate)| (mixed(sides), rate))
+}
+
+pub fn wav_channels(b: &[u8]) -> Result<(Vec<Vec<f32>>, f32), String> {
     if b.len() < 12 || &b[0..4] != b"RIFF" || &b[8..12] != b"WAVE" {
         return Err("Only .wav samples are supported (RIFF/WAVE)".into());
     }
@@ -453,21 +472,19 @@ pub fn decode_wav(b: &[u8]) -> Result<(Vec<f32>, f32), String> {
         return Err("bad bit depth".into());
     }
     let frames = data.len() / (bps * ch);
-    let mut out = Vec::with_capacity(frames);
+    let mut out = vec![Vec::with_capacity(frames); ch.min(8)];
     for f in 0..frames {
-        let mut acc = 0.0;
-        for c in 0..ch {
+        for c in 0..ch.min(8) {
             let q = &data[(f * ch + c) * bps..(f * ch + c + 1) * bps];
-            acc += match (tag, bits) {
+            out[c].push(match (tag, bits) {
                 (1, 8) => (q[0] as f32 - 128.0) / 128.0,
                 (1, 16) => i16::from_le_bytes([q[0], q[1]]) as f32 / 32768.0,
                 (1, 24) => (i32::from_le_bytes([0, q[0], q[1], q[2]]) >> 8) as f32 / 8388608.0,
                 (1, 32) => i32::from_le_bytes([q[0], q[1], q[2], q[3]]) as f32 / 2147483648.0,
                 (3, 32) => f32::from_le_bytes([q[0], q[1], q[2], q[3]]),
                 _ => return Err(format!("unsupported WAV format {tag}/{bits}")),
-            };
+            });
         }
-        out.push(acc / ch as f32);
     }
     Ok((out, rate as f32))
 }

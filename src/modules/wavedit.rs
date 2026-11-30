@@ -6,7 +6,11 @@ use crate::{
 use eframe::egui::{self, Rect, RichText, Stroke, pos2, vec2};
 use std::{collections::HashMap, sync::Arc};
 
+pub mod tracks;
+use tracks::{Strip, Track};
+
 pub const LONGEST: usize = 48_000 * 60 * 30;
+const MOST_TRACKS: usize = 12;
 
 pub mod ops {
     pub fn cut(a: &mut Vec<f32>, from: usize, to: usize) -> Vec<f32> {
@@ -104,6 +108,9 @@ pub enum Fx {
 
 pub struct WaveEdit {
     audio: Arc<Vec<f32>>,
+    strip: Strip,
+    others: Vec<Track>,
+    at: usize,
     rate: u32,
     name: String,
     undo: Vec<(Arc<Vec<f32>>, usize, usize, &'static str)>,
@@ -132,6 +139,9 @@ impl Default for WaveEdit {
     fn default() -> Self {
         WaveEdit {
             audio: Arc::new(vec![]),
+            strip: Strip::default(),
+            others: vec![],
+            at: 0,
             rate: 44_100,
             name: "audio".into(),
             undo: vec![],
@@ -196,6 +206,143 @@ impl WaveEdit {
             self.rev += 1;
         }
     }
+    fn count(&self) -> usize {
+        self.others.len() + 1
+    }
+    fn all_strips(&self) -> Vec<&Strip> {
+        let mut found: Vec<&Strip> = self.others.iter().map(|t| &t.strip).collect();
+        found.insert(self.at.min(found.len()), &self.strip);
+        found
+    }
+    fn longest(&self) -> usize {
+        self.others.iter().map(|t| t.audio.len()).max().unwrap_or(0).max(self.audio.len())
+    }
+    fn needs_mix(&self) -> bool {
+        !self.others.is_empty() || self.strip != Strip { name: self.strip.name.clone(), ..Default::default() }
+    }
+    fn mixed(&self, from: usize, to: usize) -> (Vec<f32>, Vec<f32>) {
+        let mut parts: Vec<(&Strip, &[f32])> = self.others.iter().map(|t| (&t.strip, t.audio.as_slice())).collect();
+        parts.push((&self.strip, self.audio.as_slice()));
+        tracks::mix(&parts, from, to)
+    }
+    fn wav_bytes(&self, from: usize, to: usize) -> Vec<u8> {
+        if !self.needs_mix() {
+            return sfx::bank::wav(&Pcm {
+                data: self.audio[from.min(self.audio.len())..to.min(self.audio.len())].to_vec(),
+                rate: self.rate as f32,
+            });
+        }
+        let (left, right) = self.mixed(from, to);
+        if tracks::is_stereo(self.all_strips()) {
+            tracks::wav_two(&left, &right, self.rate)
+        } else {
+            sfx::bank::wav(&Pcm { data: left, rate: self.rate as f32 })
+        }
+    }
+    fn switch_to(&mut self, index: usize) {
+        if index == self.at || index >= self.count() {
+            return;
+        }
+        self.stop();
+        self.put_away();
+        self.take_out(index);
+    }
+    fn put_away(&mut self) {
+        let held = Track {
+            strip: std::mem::take(&mut self.strip),
+            audio: std::mem::take(&mut self.audio),
+            undo: std::mem::take(&mut self.undo),
+            redo: std::mem::take(&mut self.redo),
+        };
+        self.others.insert(self.at.min(self.others.len()), held);
+    }
+    fn take_out(&mut self, index: usize) {
+        let next = self.others.remove(index);
+        (self.strip, self.audio, self.undo, self.redo) = (next.strip, next.audio, next.undo, next.redo);
+        self.at = index;
+        self.from = self.from.min(self.audio.len());
+        self.to = self.to.min(self.audio.len()).max(self.from);
+        self.peaks = None;
+    }
+    fn add_track(&mut self, strip: Strip, audio: Vec<f32>) -> bool {
+        if self.count() >= MOST_TRACKS {
+            notify(Level::Warn, format!("{MOST_TRACKS} tracks is the most this editor holds"));
+            return false;
+        }
+        self.stop();
+        self.put_away();
+        self.others.push(Track { strip, audio: Arc::new(audio), ..Default::default() });
+        self.take_out(self.others.len() - 1);
+        self.from = 0;
+        self.to = 0;
+        self.rev += 1;
+        true
+    }
+    fn remove_track(&mut self) {
+        if self.others.is_empty() {
+            return;
+        }
+        self.stop();
+        let next = self.at.min(self.others.len() - 1);
+        let kept = self.others.remove(next);
+        (self.strip, self.audio, self.undo, self.redo) = (kept.strip, kept.audio, kept.undo, kept.redo);
+        self.at = next;
+        self.from = 0;
+        self.to = 0;
+        self.peaks = None;
+        self.rev += 1;
+    }
+    fn track_bar(&mut self, ui: &mut egui::Ui) {
+        if self.audio.is_empty() && self.others.is_empty() {
+            return;
+        }
+        let names: Vec<String> =
+            self.all_strips().iter().map(|s| if s.mute { format!("{} (muted)", s.name) } else { s.name.clone() }).collect();
+        let mut chosen = None;
+        ui.horizontal_wrapped(|ui| {
+            for (i, name) in names.iter().enumerate() {
+                if ui.selectable_label(i == self.at, name).clicked() {
+                    chosen = Some(i);
+                }
+            }
+            if ui.button("+ Track").on_hover_text("An empty track. Open or paste sound into it").clicked() {
+                let strip = Strip { name: format!("Track {}", self.count() + 1), ..Default::default() };
+                self.add_track(strip, vec![]);
+            }
+        });
+        if let Some(i) = chosen {
+            self.switch_to(i);
+        }
+        let before = self.strip.clone();
+        ui.horizontal_wrapped(|ui| {
+            ui.add(egui::TextEdit::singleline(&mut self.strip.name).desired_width(110.0));
+            ui.add(egui::DragValue::new(&mut self.strip.gain_db).range(-48.0..=12.0).speed(0.2).suffix(" dB").prefix("Volume "));
+            ui.add(egui::DragValue::new(&mut self.strip.pan).range(-1.0..=1.0).speed(0.02).prefix("Pan "))
+                .on_hover_text("-1 is left, 1 is right");
+            ui.checkbox(&mut self.strip.mute, "Mute");
+            if ui
+                .add_enabled(!self.others.is_empty(), egui::Button::new("Remove track"))
+                .on_disabled_hover_text("This is the only track")
+                .clicked()
+            {
+                self.remove_track();
+            }
+        });
+        if self.strip != before {
+            self.stop();
+            self.rev += 1;
+        }
+    }
+    fn open_two(&mut self, name: &str, left: Vec<f32>, right: Vec<f32>, rate: f32) {
+        let side = |name: &str, tag: &str, pan: f32| Strip { name: format!("{name} {tag}"), pan, ..Default::default() };
+        self.load(name, Pcm { data: left, rate });
+        self.strip = side(name, "L", -1.0);
+        let mut right = right;
+        right.truncate(LONGEST);
+        if self.add_track(side(name, "R", 1.0), right) {
+            self.switch_to(0);
+        }
+    }
     fn target(&self) -> (usize, usize) {
         if self.selected() { (self.from, self.to) } else { (0, self.audio.len()) }
     }
@@ -256,10 +403,19 @@ impl WaveEdit {
         }
     }
     fn open_file(&mut self, p: &std::path::Path) -> bool {
-        match std::fs::read(p).map_err(|e| e.to_string()).and_then(|b| sfx::bank::decode(&b)) {
-            Ok(pcm) => {
+        match std::fs::read(p).map_err(|e| e.to_string()).and_then(|b| crate::tabs::music::compile::decode_channels(&b)) {
+            Ok((mut sides, rate)) => {
                 let name = p.file_stem().map_or_else(|| "audio".to_string(), |s| s.to_string_lossy().to_string());
-                self.load(&name, pcm);
+                let empty = self.audio.is_empty() && self.others.is_empty();
+                if empty && sides.len() >= 2 && sides[0] != sides[1] {
+                    let right = sides.swap_remove(1);
+                    self.open_two(&name, sides.swap_remove(0), right, rate);
+                } else {
+                    let count = sides.len().max(1) as f32;
+                    let long = sides.first().map_or(0, Vec::len);
+                    let data = (0..long).map(|i| sides.iter().map(|s| s.get(i).copied().unwrap_or(0.0)).sum::<f32>() / count).collect();
+                    self.load(&name, Pcm { data, rate });
+                }
                 true
             }
             Err(e) => {
@@ -275,17 +431,25 @@ impl WaveEdit {
         (at <= to).then_some(at)
     }
     fn play(&mut self, looping: bool) {
-        if self.audio.is_empty() {
+        let long = if self.needs_mix() { self.longest() } else { self.audio.len() };
+        if long == 0 {
             return;
         }
-        let from = self.paused.take().unwrap_or(self.from.min(self.audio.len()));
-        let to = if self.selected() { self.to } else { self.audio.len() };
+        let from = self.paused.take().unwrap_or(self.from.min(long));
+        let to = if self.selected() { self.to } else { long };
         let from = if from >= to { if self.selected() { self.from } else { 0 } } else { from };
         sfx::play::stop();
         self.tag += 1;
         self.looping = looping;
         self.playing = Some((self.tag, from, to));
-        sfx::play::pcm(Arc::new(Pcm { data: self.audio[from..to].to_vec(), rate: self.rate as f32 }), 1.0, 1.0, self.tag);
+        let rate = self.rate as f32;
+        if self.needs_mix() {
+            let (left, right) = self.mixed(from, to);
+            sfx::play::pcm_on(Arc::new(Pcm { data: right, rate }), 1.0, 0.0, 0, [0.0, 1.0]);
+            sfx::play::pcm_on(Arc::new(Pcm { data: left, rate }), 1.0, 0.0, self.tag, [1.0, 0.0]);
+        } else {
+            sfx::play::pcm(Arc::new(Pcm { data: self.audio[from..to].to_vec(), rate }), 1.0, 0.0, self.tag);
+        }
     }
     fn stop(&mut self) {
         if self.playing.take().is_some() {
@@ -338,7 +502,7 @@ impl WaveEdit {
             "export" => {
                 if !self.audio.is_empty() {
                     let (a, b) = self.target();
-                    let bytes = sfx::bank::wav(&Pcm { data: self.audio[a..b].to_vec(), rate: self.rate as f32 });
+                    let bytes = self.wav_bytes(a, if self.selected() { b } else { self.longest() });
                     let name = format!("{}.wav", self.name);
                     fd::save_bytes(
                         move || crate::tabs::fd::Dialog::new().set_title("Export as WAV").add_filter("WAV", &["wav"]).set_file_name(name),
@@ -833,13 +997,17 @@ impl Tab for WaveEdit {
         true
     }
     fn forge_files(&mut self, stem: &str, _cx: &mut TabCtx) -> Vec<crate::auto_export::ForgeFile> {
-        if self.audio.is_empty() {
+        if self.longest() == 0 {
             return vec![];
         }
-        let (audio, rate) = (self.audio.clone(), self.rate as f32);
-        vec![crate::auto_export::ForgeFile::later("sfx", format!("{stem}.wav"), move || {
-            sfx::bank::wav(&Pcm { data: audio.to_vec(), rate })
-        })]
+        if !self.needs_mix() {
+            let (audio, rate) = (self.audio.clone(), self.rate as f32);
+            return vec![crate::auto_export::ForgeFile::later("sfx", format!("{stem}.wav"), move || {
+                sfx::bank::wav(&Pcm { data: audio.to_vec(), rate })
+            })];
+        }
+        let bytes = self.wav_bytes(0, self.longest());
+        vec![crate::auto_export::ForgeFile::later("sfx", format!("{stem}.wav"), move || bytes)]
     }
     fn id(&self) -> &'static str {
         "wavedit"
@@ -866,9 +1034,13 @@ impl Tab for WaveEdit {
             ctx.request_repaint_after(std::time::Duration::from_millis(60));
         }
         self.keys(&ctx);
-        egui::Panel::top("wave_menu")
-            .frame(egui::Frame::new().fill(theme::INK1).inner_margin(egui::Margin::symmetric(10, 2)))
-            .show(ui, |ui| self.menus(ui));
+        egui::Panel::top("wave_menu").frame(egui::Frame::new().fill(theme::INK1).inner_margin(egui::Margin::symmetric(10, 2))).show(
+            ui,
+            |ui| {
+                self.menus(ui);
+                self.track_bar(ui);
+            },
+        );
         egui::Panel::top("wave_transport").frame(theme::bar_card()).show(ui, |ui| {
             let mut act = vec![];
             let recording = self.rec.is_some();
@@ -987,13 +1159,19 @@ impl Tab for WaveEdit {
         "A waveform editor with the same keys as Audacity\nSpace play or stop, Shift+Space loop, R record, P pause, Home and End skip\nDrag to select, Shift+click to extend, double-click selects all\nCtrl+X C V D cut copy paste duplicate, Del delete, Ctrl+T trim, Ctrl+L silence, Ctrl+Z undo\nCtrl+1 2 3 zoom, Ctrl+E zoom to selection, Ctrl+Shift+F fit, Ctrl+wheel zooms at the pointer\nEffects work on the selection, or on everything"
     }
     fn save_entries(&self, _cx: &mut TabCtx) -> Vec<(String, Vec<u8>)> {
-        if self.audio.is_empty() {
+        if self.audio.is_empty() && self.others.is_empty() {
             return vec![];
         }
-        vec![
-            ("wave.json".to_string(), serde_json::to_vec(&serde_json::json!({ "name": self.name })).unwrap_or_default()),
-            ("wave.wav".to_string(), sfx::bank::wav_f32(&Pcm { data: (*self.audio).clone(), rate: self.rate as f32 })),
-        ]
+        let strips = self.all_strips();
+        let info = serde_json::json!({ "name": self.name, "tracks": strips, "at": self.at });
+        let mut out = vec![("wave.json".to_string(), serde_json::to_vec(&info).unwrap_or_default())];
+        let mut sounds: Vec<&Arc<Vec<f32>>> = self.others.iter().map(|t| &t.audio).collect();
+        sounds.insert(self.at.min(sounds.len()), &self.audio);
+        for (i, audio) in sounds.into_iter().enumerate() {
+            let file = if i == 0 { "wave.wav".to_string() } else { format!("wave_{i}.wav") };
+            out.push((file, sfx::bank::wav_f32(&Pcm { data: (**audio).clone(), rate: self.rate as f32 })));
+        }
+        out
     }
     fn load_entries(&mut self, e: &HashMap<String, Vec<u8>>, _cx: &mut TabCtx) {
         let rev = self.rev + 1;
@@ -1001,11 +1179,18 @@ impl Tab for WaveEdit {
         if let Some(pcm) = e.get("wave.wav").and_then(|b| sfx::bank::decode(b).ok()) {
             self.rate = pcm.rate.round() as u32;
             self.audio = Arc::new(pcm.data);
-            self.name = e
-                .get("wave.json")
-                .and_then(|b| crate::project::parse::<serde_json::Value>(b))
-                .and_then(|v| v["name"].as_str().map(String::from))
-                .unwrap_or_else(|| "audio".into());
+            let info = e.get("wave.json").and_then(|b| crate::project::parse::<serde_json::Value>(b)).unwrap_or_default();
+            self.name = info["name"].as_str().unwrap_or("audio").to_string();
+            let mut strips: Vec<Strip> = serde_json::from_value(info["tracks"].clone()).unwrap_or_default();
+            if let Some(first) = strips.first() {
+                self.strip = first.clone();
+            }
+            for (i, strip) in strips.drain(..).enumerate().skip(1).take(MOST_TRACKS - 1) {
+                let name = format!("wave_{i}.wav");
+                let audio = e.get(&name).and_then(|b| sfx::bank::decode(b).ok()).map(|p| p.data).unwrap_or_default();
+                self.others.push(Track { strip, audio: Arc::new(audio), ..Default::default() });
+            }
+            self.switch_to(info["at"].as_u64().unwrap_or(0) as usize);
         }
     }
     fn reset(&mut self, _cx: &mut TabCtx) -> bool {
