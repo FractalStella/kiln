@@ -13,3 +13,19 @@ fn library_roundtrip_and_clean() {
     assert_eq!(k.len(), 2);
     assert!(k[0].0 < k[1].0);
 }
+
+#[test]
+fn a_clip_blends_between_keys_and_travels_with_the_character() {
+    let keys: Keys = vec![(0.0, vec![[0.0, 0.0, 0.0]]), (2.0, vec![[90.0, 0.0, 0.0]])];
+    let half = pose_at(&keys, 1.0).unwrap();
+    assert!((half[0][0] - 45.0).abs() < 0.01 && half[0][1].abs() < 0.01, "{half:?}");
+    assert_eq!(pose_at(&keys, 9.0).unwrap(), keys[1].1);
+    assert!(pose_at(&Keys::new(), 0.0).is_none());
+    let mut mine = ClipState::default();
+    mine.clips.insert("wave".into(), keys.clone());
+    mine.poses.insert("sit".into(), keys[1].1.clone());
+    let file = with_character(serde_json::json!({"kiln_character": 1}), Some(&mine));
+    let mut other = ClipState::default();
+    assert_eq!(take_from_character(&file, &mut other), 2);
+    assert_eq!((other.clips["wave"].len(), other.poses.len()), (2, 1));
+}

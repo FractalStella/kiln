@@ -226,7 +226,9 @@ impl Pose {
                                 },
                                 move |path| {
                                     if save {
-                                        let c = serde_json::json!({"kiln_character": 1, "figure": p.figure, "height": p.height, "build": p.build, "color": p.color, "body": p.body, "look": p.look});
+                                        let c = serde_json::json!({"kiln_character": 1, "figure": p.figure, "height": p.height, "build": p.build, "color": p.color, "body": p.body, "look": p.look, "pose": p.pose});
+                                        let kept = clips::STATE.lock().ok().and_then(|g| g.clone());
+                                        let c = clips::with_character(c, kept.as_ref());
                                         std::fs::write(path, serde_json::to_string_pretty(&c).unwrap_or_default())
                                             .map(|_| format!("Saved {}", path.display()))
                                             .map_err(|e| e.to_string())

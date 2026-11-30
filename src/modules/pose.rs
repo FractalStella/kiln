@@ -205,6 +205,19 @@ impl Tab for Pose {
                             if let Ok(v) = serde_json::from_value(c["look"].clone()) {
                                 p.look = v;
                             }
+                            if let Ok(v) = serde_json::from_value(c["pose"].clone()) {
+                                p.pose = v;
+                            }
+                            if let Ok(mut held) = clips::STATE.lock() {
+                                let state = held.get_or_insert_with(Default::default);
+                                if !state.loaded {
+                                    (state.poses, state.clips) = clips::load_all();
+                                    state.loaded = true;
+                                }
+                                if clips::take_from_character(&c, state) > 0 {
+                                    let _ = clips::save_all(&state.poses, &state.clips);
+                                }
+                            }
                         }
                     } else {
                         notify(Level::Warn, "Pick a figure in the scene first");

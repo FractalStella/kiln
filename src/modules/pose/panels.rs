@@ -288,6 +288,34 @@ impl Pose {
                             let _ = clips::save_all(&st.poses, &st.clips);
                         }
                         theme::section(ui, "Animation");
+                        let length = st.keys.last().map_or(0.0, |k| k.0);
+                        if st.keys.len() > 1 {
+                            ui.horizontal(|ui| {
+                                if ui.button(if st.playing { "Stop" } else { "Play clip" }).clicked() {
+                                    st.playing = !st.playing;
+                                    if st.playing {
+                                        st.t = 0.0;
+                                    }
+                                }
+                                let scrub = ui.add(theme::slider(&mut st.t, 0.0..=length).text("Time"));
+                                if scrub.changed() {
+                                    st.playing = false;
+                                    if let Some(shown) = clips::pose_at(&st.keys, st.t) {
+                                        p.pose = shown;
+                                    }
+                                }
+                            });
+                        }
+                        if st.playing {
+                            st.t += ui.input(|i| i.stable_dt).min(0.1);
+                            if st.t > length {
+                                st.t = 0.0;
+                            }
+                            if let Some(shown) = clips::pose_at(&st.keys, st.t) {
+                                p.pose = shown;
+                            }
+                            ui.ctx().request_repaint();
+                        }
                         ui.horizontal(|ui| {
                             ui.add(theme::drag_value(&mut st.t).range(0.0..=600.0).speed(0.05).suffix(" s"));
                             if ui.button("Key this pose").on_hover_text("Add a keyframe at this time").clicked() {

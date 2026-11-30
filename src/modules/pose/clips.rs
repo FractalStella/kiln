@@ -14,6 +14,56 @@ pub struct ClipState {
     pub clip_name: String,
     pub msg: String,
     pub copied: Option<PoseV>,
+    pub playing: bool,
+}
+
+pub fn pose_at(keys: &Keys, at: f32) -> Option<PoseV> {
+    use glam::{EulerRot, Quat};
+    let keys = clean(keys);
+    let last = keys.last()?;
+    if at >= last.0 {
+        return Some(last.1.clone());
+    }
+    let next = keys.iter().position(|k| k.0 > at).unwrap_or(0);
+    if next == 0 {
+        return Some(keys[0].1.clone());
+    }
+    let (a, b) = (&keys[next - 1], &keys[next]);
+    let share = ((at - a.0) / (b.0 - a.0).max(1e-6)).clamp(0.0, 1.0);
+    let turn = |d: [f32; 3]| Quat::from_euler(EulerRot::YXZ, d[1].to_radians(), d[0].to_radians(), d[2].to_radians());
+    Some(
+        (0..a.1.len().max(b.1.len()))
+            .map(|joint| {
+                let from = turn(a.1.get(joint).copied().unwrap_or_default());
+                let to = turn(b.1.get(joint).copied().unwrap_or_default());
+                let (y, x, z) = from.slerp(to, share).to_euler(EulerRot::YXZ);
+                [x.to_degrees(), y.to_degrees(), z.to_degrees()]
+            })
+            .collect(),
+    )
+}
+
+pub fn with_character(mut file: serde_json::Value, state: Option<&ClipState>) -> serde_json::Value {
+    if let Some(state) = state {
+        file["poses"] = serde_json::to_value(&state.poses).unwrap_or_default();
+        file["clips"] = serde_json::to_value(&state.clips).unwrap_or_default();
+    }
+    file
+}
+
+pub fn take_from_character(file: &serde_json::Value, state: &mut ClipState) -> usize {
+    let mut added = 0;
+    if let Ok(poses) = serde_json::from_value::<BTreeMap<String, PoseV>>(file["poses"].clone()) {
+        for (name, pose) in poses {
+            added += usize::from(state.poses.entry(name).or_insert(pose.clone()) == &pose);
+        }
+    }
+    if let Ok(clips) = serde_json::from_value::<BTreeMap<String, Keys>>(file["clips"].clone()) {
+        for (name, keys) in clips {
+            added += usize::from(state.clips.entry(name).or_insert(keys.clone()) == &keys);
+        }
+    }
+    added
 }
 
 pub static STATE: Mutex<Option<ClipState>> = Mutex::new(None);
