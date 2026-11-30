@@ -132,6 +132,7 @@ impl NodesTab {
 }
 
 impl Tab for NodesTab {
+    fn forge_files(&mut self, stem: &str, cx: &mut TabCtx) -> Vec<crate::auto_export::ForgeFile> { crate::auto_export::picture(cx.shared, self.sel_tex, stem).into_iter().collect() }
     fn id(&self) -> &'static str { "nodes" }
     fn shell_undo(&self) -> bool { true }
     fn help(&self) -> &'static str { "Drag a node header - move it      Del / Backspace - delete the selected node\nDrag orange dot to green dot - connect      Click a green dot - disconnect\nScroll / drag background - pan      Ctrl+scroll - zoom" }
@@ -158,13 +159,13 @@ impl Tab for NodesTab {
             ui.add_enabled_ui(has_graph, |ui| { ui.menu_button("+ Add node", |ui| { for ty in ADDABLE { if ui.button(anim::ndef(*ty).label).clicked() { add = Some(*ty); ui.close(); } } }).response.on_hover_text("Add a node to the graph"); });
         }, |ui| {
             ui.add_enabled_ui(has_graph, |ui| { exp = Some(theme::primary_button(ui, "export", "Export", "Sprite sheet, animated image or video, or an engine shader")); });
-            theme::more_menu(ui, "Animation", |ui| { if ui.add_enabled(has_graph, egui::Button::new("Remove animation")).on_hover_text("The texture becomes static again").clicked() { remove = true; ui.close(); } });
+            theme::more_menu(ui, "Animation", |ui| { if ui.add_enabled(has_graph, egui::Button::new("Remove animation")).on_disabled_hover_text("This texture has no animation").on_hover_text("The texture becomes static again").clicked() { remove = true; ui.close(); } });
         });
         if let Some(id) = pick_tex { self.sel_tex = Some(id); self.sel_node = None; self.scene = Rect::ZERO; graph = self.graph(); }
         if let Some(k) = preset { graph = Some(Graph::preset(k)); self.set_graph(graph.clone()); self.scene = Rect::ZERO; self.sel_node = None; }
         if remove { graph = None; self.set_graph(None); }
         if let (Some(ty), Some(g)) = (add, graph.as_mut()) { let c = self.scene.center(); let id = g.add(ty, c.x - NODE_W / 2.0 + (g.next_id as f32 % 5.0) * 14.0, c.y - 40.0); self.sel_node = Some(id); self.set_graph(Some(g.clone())); }
-        if let (Some(r), Some(g), Some(id)) = (exp, graph.clone(), self.sel_tex) { if graph.is_some() { egui::Popup::menu(&r).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| { ui.set_min_width(270.0); self.export_menu(ui, cx, &g, id); }); } }
+        if let (Some(r), Some(g), Some(id)) = (exp, graph.clone(), self.sel_tex) { if graph.is_some() { theme::export_window(&r, |ui| { self.export_menu(ui, cx, &g, id); }); } }
         let w = ui.available_width();
         egui::Panel::right("nd_right").default_size((w * 0.24).clamp(250.0, 320.0)).size_range(230.0..=400.0).frame(theme::card()).show(ui, |ui| theme::fixed_panel(ui, |ui| { egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
             theme::section(ui, "Preview");
@@ -172,7 +173,6 @@ impl Tab for NodesTab {
             if let Some(s) = &src { let side = ui.available_width(); self.pv.show(ui, &self.rs, &self.lab, s, &PrevOpts { reps: 3, t: self.t, guides: false, ..Default::default() }, graph.as_ref(), side); } else { ui::hint(ui, "No texture yet."); }
             ui.horizontal_wrapped(|ui| { if ui.button(if self.playing { "Pause" } else { "Play" }).clicked() { self.playing = !self.playing; } if ui.button("Restart").clicked() { self.t = 0.0; } ui.label(egui::RichText::new("speed").color(theme::BONE3)); ui.add(theme::drag_value(&mut self.speed).range(0.0..=8.0).speed(0.05).suffix("×")); ui.label(egui::RichText::new(format!("{:.1} s", self.t)).color(theme::BONE3)); });
             if let Some(g) = &graph { ui.add_space(4.0); ui::section(ui, "Output values", false, |ui| { let o = g.eval(self.t).as_array(); egui::Grid::new("nd_vals").num_columns(2).show(ui, |ui| { for (i, n) in OUT_PORTS.iter().enumerate() { ui.weak(*n); ui.label(format!("{:.3}", o[i])); ui.end_row(); } }); }); }
-            ui.add_space(8.0); ui::hint(ui, "Drag from an orange dot to a green dot. Click a green dot to disconnect.");
         }); }));
         egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::PANEL_BG)).show(ui, |ui| {
             if let Some(g) = &mut graph { if !ui.ctx().egui_wants_keyboard_input() && ui.input(|i| i.key_pressed(egui::Key::Delete) || i.key_pressed(egui::Key::Backspace)) { if let Some(s) = self.sel_node { if s != OUT_ID { g.remove(s); self.sel_node = None; self.set_graph(Some(g.clone())); } } } }

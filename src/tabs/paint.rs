@@ -39,6 +39,7 @@ fn default_palette() -> Vec<[u8; 3]> { ops::palette_presets()[0].1.iter().filter
 impl Default for Saved { fn default() -> Self { Self { opts: Opts::default(), c1: [0xe8, 0xde, 0xc4], c2: [0x25, 0x1f, 0x19], recent: vec![], palette: default_palette(), cur: None, tool: Tool::Brush } } }
 
 pub struct Paint {
+    wanted_history: Option<bool>,
     gpu: Gpu, srgb_target: bool,
     docs: HashMap<u32, Doc>, cur: Option<u32>,
     tool: Tool, opts: Opts, c1: [u8; 3], c2: [u8; 3], recent: Vec<[u8; 3]>, palette: Vec<[u8; 3]>, hex1: String, hex2: String,
@@ -90,7 +91,7 @@ impl Paint {
     fn new(gpu: &Gpu, rs: &egui_wgpu::RenderState) -> Self {
         rs.renderer.write().callback_resources.insert(Pipes::new(&gpu.device, rs.target_format));
         let s = Saved::default();
-        Self { gpu: gpu.clone(), srgb_target: rs.target_format.is_srgb(), docs: HashMap::new(), cur: None, tool: s.tool, opts: s.opts, c1: s.c1, c2: s.c2, recent: vec![], palette: s.palette,
+        Self { wanted_history: None, gpu: gpu.clone(), srgb_target: rs.target_format.is_srgb(), docs: HashMap::new(), cur: None, tool: s.tool, opts: s.opts, c1: s.c1, c2: s.c2, recent: vec![], palette: s.palette,
             hex1: ops::rgb2hex(s.c1), hex2: ops::rgb2hex(s.c2), zoom: 8.0, pan: vec2(0.0, 0.0), fit_pending: true, canvas_rect: ERect::from_min_size(Pos2::ZERO, vec2(800.0, 600.0)),
             drag: None, sel: None, clip: None, mouse: None, rng: 0x9e3779b9, adj: [0.0; 4], extract_n: 16, quant_cols: 16, levels: 4, noise_amt: 8.0, off_xy: [0, 0], seam_blend: 0.3,
             anims: HashMap::new(), dialog: None, thumbs: HashMap::new(), status: String::new(), start: Instant::now(), ev_cursor: 0, pressure: None, pen_pressure: true, spring: None, dock: 0, edit2: false, shift_held: false, fine: None, line_from: None, kept: HashMap::new(), layers_open: true }
@@ -318,7 +319,7 @@ impl Paint {
         ui.label(egui::RichText::new("The palette is in the bar under the canvas").small().color(crate::theme::BONE3));
     }
     fn tool_options(&mut self, ui: &mut egui::Ui, doc: &mut Option<Doc>) {
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing.x = 8.0;
             let t = self.tool; let name = TOOLS.iter().find(|x| x.0 == t).map_or("", |x| x.1);
             ui.label(egui::RichText::new(name).font(egui::FontId::new(13.5, crate::theme::semibold())).color(crate::theme::BONE)).on_hover_text(hint(t));
@@ -347,13 +348,10 @@ impl Paint {
                 if ui.button("Copy").on_hover_text("Ctrl+C").clicked() { self.copy_sel(d); } if ui.button("Cut").on_hover_text("Ctrl+X").clicked() { self.copy_sel(d); self.clear_sel(d); } if ui.button("Paste").on_hover_text("Ctrl+V").clicked() { self.paste(d); }
                 if ui.button("Clear").on_hover_text("Delete").clicked() { self.clear_sel(d); } if ui.button("All").on_hover_text("Select all (Ctrl+A)").clicked() { self.sel = Some(d.buf.full()); } if ui.button("None").on_hover_text("Deselect (Esc)").clicked() { self.sel = None; }
             } }
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.spacing_mut().item_spacing.x = 4.0;
-                crate::forge_ui::toggle(ui, &mut self.pen_pressure, "Pressure", "Brush size follows touch/pen force when the windowing system reports it");
-                crate::forge_ui::toggle(ui, &mut self.opts.wrap, "Wrap", "Strokes that leave one edge come back on the other, for tiling textures");
-                crate::forge_ui::toggle(ui, &mut self.opts.sym_y, "Mirror Y", "Draw the same upside down");
-                crate::forge_ui::toggle(ui, &mut self.opts.sym_x, "Mirror X", "Draw the same on the other half");
-            });
+            crate::forge_ui::toggle(ui, &mut self.opts.sym_x, "Mirror X", "Draw the same on the other half");
+            crate::forge_ui::toggle(ui, &mut self.opts.sym_y, "Mirror Y", "Draw the same upside down");
+            crate::forge_ui::toggle(ui, &mut self.opts.wrap, "Wrap", "Strokes that leave one edge come back on the other, for tiling textures");
+            crate::forge_ui::toggle(ui, &mut self.pen_pressure, "Pressure", "Brush size follows touch/pen force when the windowing system reports it");
         });
     }
     fn new_dialog(&mut self, cx: &TabCtx) { self.dialog = Some(Dialog::New { name: format!("texture_{}", cx.shared.textures.len() + 1), w: 64, h: 64, fill: Fill::Secondary }); }
@@ -420,8 +418,7 @@ impl Paint {
             if crate::theme::quiet_button(ui, "+ New", "A new blank texture").clicked() { self.new_dialog(cx); }
             if let Some(d) = doc.as_mut() {
                 ui.separator();
-                ui.add_enabled_ui(d.stack.can_undo(&d.buf), |ui| { if crate::theme::tool_button(ui, "undo", false, "Undo", "Ctrl+Z", "").clicked() { self.undo(d); } });
-                ui.add_enabled_ui(d.stack.can_redo(&d.buf), |ui| { if crate::theme::tool_button(ui, "redo", false, "Redo", "Ctrl+Shift+Z", "").clicked() { self.redo(d); } });
+                if let Some(redo) = self.wanted_history.take() { if redo { self.redo(d); } else { self.undo(d); } }
                 ui.separator();
                 crate::forge_ui::toggle(ui, &mut self.opts.grid, "Grid", "Pixel grid (H)");
                 if crate::forge_ui::toggle(ui, &mut self.opts.tile, "Tile 3×3", "See the texture repeated, to check seams (T)") { self.fit_pending = true; }
@@ -430,7 +427,7 @@ impl Paint {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.spacing_mut().item_spacing.x = 6.0;
                 let has = doc.is_some();
-                if ui.add_enabled_ui(has, |ui| crate::theme::primary_button(ui, "export", "Export PNG", "Save this texture as a PNG file")).inner.clicked() { if let Some(d) = doc.as_ref() { self.export_png(d, if name.is_empty() { "texture" } else { &name }); } }
+                if ui.add_enabled_ui(has, |ui| crate::theme::primary_button(ui, "export", "Export", "Save this texture as a PNG file")).inner.clicked() { if let Some(d) = doc.as_ref() { self.export_png(d, if name.is_empty() { "texture" } else { &name }); } }
                 let id = doc.as_ref().map(|d| d.id); let g = id.and_then(|i| self.anims.get(&i)).and_then(|a| a.graph_json());
                 let mut act: Option<&'static str> = None;
                 crate::theme::more_menu(ui, "More", |ui| {
@@ -441,7 +438,7 @@ impl Paint {
                         if ui.button("Rename…").clicked() { act = Some("rename"); ui.close(); }
                         if ui.button("Resize…").clicked() { act = Some("resize"); ui.close(); }
                         if ui.button("Duplicate").clicked() { act = Some("dup"); ui.close(); }
-                        if ui.button("Delete texture…").clicked() { act = Some("delete"); ui.close(); }
+                        if ui.button(eframe::egui::RichText::new("Delete texture…").color(crate::theme::DANGER)).clicked() { act = Some("delete"); ui.close(); }
                         ui.separator();
                         if ui.button("Open in Generate…").on_hover_text("Open Generate with this texture as the starting point").clicked() { act = Some("generate"); ui.close(); }
                     });
@@ -492,13 +489,13 @@ impl Paint {
                 if ui.button("Export palette…").clicked() { let t: String = self.palette.iter().map(|c| format!("{}\n", &ops::rgb2hex(*c)[1..])).collect(); super::fd::save_bytes(|| crate::tabs::fd::Dialog::new().set_file_name("palette.hex"), t.into_bytes()); ui.close(); }
                 if ui.button("Clear palette").clicked() { self.palette.clear(); ui.close(); }
                 ui.separator();
-                ui.horizontal(|ui| { ui.add(crate::theme::drag_value(&mut self.extract_n).range(2..=64).prefix("Colours ")); if ui.add_enabled(doc.is_some(), egui::Button::new("Extract from texture")).clicked() { if let Some(d) = doc { let p = ops::extract_palette(&d.buf.crop(d.buf.full()), self.extract_n as usize); if !p.is_empty() { self.palette = p; } } ui.close(); } });
+                ui.horizontal(|ui| { ui.add(crate::theme::drag_value(&mut self.extract_n).range(2..=64).prefix("Colours ")); if ui.add_enabled(doc.is_some(), egui::Button::new("Extract from texture")).on_disabled_hover_text("Open a texture first").clicked() { if let Some(d) = doc { let p = ops::extract_palette(&d.buf.crop(d.buf.full()), self.extract_n as usize); if !p.is_empty() { self.palette = p; } } ui.close(); } });
             });
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let Some(d) = doc else { return };
                 ui.label(egui::RichText::new(format!("{}%", (self.zoom * 100.0).round())).color(crate::theme::BONE3));
                 if let Some((x, y)) = self.mouse { if x >= 0 && y >= 0 && x < d.buf.w && y < d.buf.h { let p = d.buf.get(x, y); ui.monospace(format!("{x},{y}  {}{}", ops::rgb2hex([p[0], p[1], p[2]]), if p[3] < 255 { format!(" a{}", p[3]) } else { String::new() })); } }
-                if !self.status.is_empty() { ui.colored_label(Color32::from_rgb(232, 184, 106), &self.status); }
+                if !self.status.is_empty() { ui.colored_label(crate::theme::WARN, &self.status); }
                 let _ = cx;
             });
         });
@@ -676,7 +673,7 @@ impl Paint {
     }
 
     fn dialogs(&mut self, ctx: &egui::Context, cx: &mut TabCtx, doc: &mut Option<Doc>) {
-        let Some(dlg) = self.dialog.take() else { return }; let mut keep = true; let mut next: Option<Dialog> = None;
+        let Some(dlg) = self.dialog.take() else { return }; if crate::theme::esc(ctx) { return; } let mut keep = true; let mut next: Option<Dialog> = None;
         let win = |t: &str| egui::Window::new(t.to_string()).collapsible(false).resizable(false).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]);
         let size_ui = |ui: &mut egui::Ui, w: &mut i32, h: &mut i32| {
             ui.horizontal(|ui| { ui.label("Width"); ui.add(crate::theme::drag_value(w).range(8..=4096)); ui.label("Height"); ui.add(crate::theme::drag_value(h).range(8..=4096)); });
@@ -716,7 +713,7 @@ impl Paint {
             Dialog::Delete { id } => {
                 let nm = cx.shared.texture(id).map_or(String::new(), |t| t.name.clone());
                 win("Delete texture").show(ctx, |ui| { ui.label(format!("Delete \"{nm}\"? Materials using it lose their texture."));
-                    ui.horizontal(|ui| { if ui.button("Cancel").clicked() { keep = false; } if ui.button("Delete").clicked() { keep = false; cx.shared.textures.retain(|t| t.id != id); self.docs.remove(&id); self.thumbs.remove(&id); self.anims.remove(&id); if doc.as_ref().is_some_and(|d| d.id == id) { *doc = None; } } }); });
+                    ui.horizontal(|ui| { if ui.button("Cancel").clicked() { keep = false; } if ui.button(eframe::egui::RichText::new("Delete").color(crate::theme::DANGER)).clicked() { keep = false; cx.shared.textures.retain(|t| t.id != id); self.docs.remove(&id); self.thumbs.remove(&id); self.anims.remove(&id); if doc.as_ref().is_some_and(|d| d.id == id) { *doc = None; } } }); });
                 if keep { next = Some(Dialog::Delete { id }); }
             }
             Dialog::Import { mut name, img, mut into, mut w, mut h } => {
@@ -815,10 +812,13 @@ fn parse_palette(t: &str) -> Vec<[u8; 3]> {
 }
 
 impl Tab for Paint {
+    fn undo_step(&mut self, redo: bool) -> bool { self.wanted_history = Some(redo); true }
+    fn forge_files(&mut self, stem: &str, _cx: &mut TabCtx) -> Vec<crate::auto_export::ForgeFile> { let Some(doc) = self.cur.and_then(|id| self.docs.get(&id)) else { return vec![] }; let (w, h, flat) = (doc.buf.w as u32, doc.buf.h as u32, doc.stack.flat(&doc.buf)); vec![crate::auto_export::ForgeFile::later("sprites", format!("{stem}.png"), move || crate::project::png(w, h, &flat, image::ExtendedColorType::Rgba8).unwrap_or_default())] }
     fn id(&self) -> &'static str { "paint" }
     fn help(&self) -> &'static str { "P smooth brush (Shift+click draws a straight line from the last stroke, number keys set opacity), layers on the right\nB pencil, E eraser, G fill, D dither, S spray, L line, R rect, O ellipse, J gradient, I picker, M select\nLeft/Right mouse - draw primary / secondary color\nAlt+click or hold I - pick color (tap I = Picker tool)      X - swap colors\n[ ] - brush size      H - grid      T - tile preview\nSpace+drag / middle drag - pan      Wheel / pinch - zoom\nCtrl+Z / Ctrl+Y (Shift+Z) - undo / redo\nCtrl+A/C/X/V - select all / copy / cut / paste      Delete - clear selection\nShift while dragging a shape - constrain\nDrop an image - import as a texture (or into the current one)" }
     fn title(&self) -> &'static str { "PAINT" }
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
+        if crate::theme::rename_key(ui.ctx()) { crate::theme::focus_field(ui.ctx(), "paint_layer_name"); }
         let ctx = ui.ctx().clone();
         self.consume_shared_events(cx);
         let mut doc = self.sync(cx); self.thumbs(&ctx, cx);

@@ -122,10 +122,8 @@ pub fn read(path: &Path, opts: &ImportOpts) -> Result<ImpDoc> {
     }).collect();
 
     let mut notes = Vec::new();
-    let mut stack: Vec<Vec<ImpNode>> = vec![vec![]]; let mut group_marks: Vec<usize> = vec![];
+    let mut stack: Vec<Vec<ImpNode>> = vec![vec![]];
     let mut bases: Vec<Option<usize>> = vec![None];
-    let mut group_recs: Vec<usize> = vec![];
-    let _ = (&mut group_marks, &mut group_recs);
     for (i, rec) in recs.iter().enumerate() {
         match rec.divider {
             3 => { stack.push(vec![]); bases.push(None); continue; }

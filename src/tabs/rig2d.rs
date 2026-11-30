@@ -165,23 +165,6 @@ impl Rig2d {
     fn s2w(&self, origin: Pos2, p: Pos2) -> V2 { let d = self.doc.as_ref().unwrap(); let q = (p - origin) / self.zoom; [q.x - d.width as f32 / 2.0, d.height as f32 / 2.0 - q.y] }
 
     fn pick(&self, w: V2) -> Option<Id> { self.pick_stack(w).first().copied() }
-    #[allow(dead_code)]
-    fn pick_any(&self, w: V2) -> Option<Id> {
-        let doc = self.doc.as_ref()?;
-        for (id, verts) in self.layer_world.iter().rev() {
-            if self.node_locked(*id) { continue; } let l = doc.layer(*id)?; let (tris, uvs) = (l.tris(), l.uvs());
-            for tri in tris.chunks_exact(3) {
-                let (p0, p1, p2) = (verts[tri[0] as usize], verts[tri[1] as usize], verts[tri[2] as usize]);
-                let d = (p1[1] - p2[1]) * (p0[0] - p2[0]) + (p2[0] - p1[0]) * (p0[1] - p2[1]); if d.abs() < 1e-9 { continue; }
-                let l1 = ((p1[1] - p2[1]) * (w[0] - p2[0]) + (p2[0] - p1[0]) * (w[1] - p2[1])) / d; let l2 = ((p2[1] - p0[1]) * (w[0] - p2[0]) + (p0[0] - p2[0]) * (w[1] - p2[1])) / d; let l3 = 1.0 - l1 - l2;
-                if l1 < 0.0 || l2 < 0.0 || l3 < 0.0 { continue; }
-                let uv = |k: u32| [uvs[k as usize * 2], uvs[k as usize * 2 + 1]];
-                let (u0, u1, u2) = (uv(tri[0]), uv(tri[1]), uv(tri[2]));
-                if l.pick.hit(l1 * u0[0] + l2 * u1[0] + l3 * u2[0], l1 * u0[1] + l2 * u1[1] + l3 * u2[1]) { return Some(*id); }
-            }
-        }
-        None
-    }
     fn bone_ends(&self, id: u32) -> Option<(V2, V2, Aff)> {
         let pose = self.pose.as_ref()?; let b = self.doc.as_ref()?.bones.iter().find(|b| b.id == id)?; let w = pose.bones.get(&id)?.world;
         Some((apply(&w, 0.0, 0.0), apply(&w, b.len, 0.0), w))
@@ -303,11 +286,11 @@ impl Rig2d {
 
         self.multi.tl_hover = false; self.multi.scene_hover = false;
         ui.painter().rect_filled(ui.max_rect(), 0.0, theme::INK0);
-        egui::Panel::top("top").frame(theme::bar_card().stroke(egui::Stroke::new(1.5, self.mode_col().gamma_multiply(0.75)))).show(ui, |ui| self.toolbar(ui));
+        egui::Panel::top("top").frame(if self.mode == Mode::Animate { theme::bar_card().stroke(egui::Stroke::new(1.5, self.mode_col().gamma_multiply(0.75))) } else { theme::bar_card() }).show(ui, |ui| self.toolbar(ui));
         if self.has_options_bar() { egui::Panel::top("ext_options").frame(theme::bar_card()).show(ui, |ui| self.ext_options_bar(ui)); }
         self.status_bar(ui);
         let (w, h) = (ui.available_width(), ui.available_height());
-        let mc = self.mode_col(); let mcard = || theme::card().stroke(egui::Stroke::new(1.5, mc.gamma_multiply(0.75)));
+        let mc = self.mode_col(); let recording = self.mode == Mode::Animate; let mcard = || if recording { theme::card().stroke(egui::Stroke::new(1.5, mc.gamma_multiply(0.75))) } else { theme::card() };
         egui::Panel::bottom("timeline").default_size((h * 0.3).clamp(170.0, 360.0)).min_size(140.0).max_size((h * 0.55).max(160.0)).frame(mcard().inner_margin(egui::Margin::same(6))).show(ui, |ui| { self.timeline(ui); });
         egui::Panel::left("layers").default_size((w * 0.24).clamp(230.0, 360.0)).min_size(200.0).max_size((w * 0.32).max(220.0)).frame(mcard()).show(ui, |ui| crate::theme::fixed_panel(ui, |ui| self.layers_panel(ui)));
         egui::Panel::right("inspector").default_size((w * 0.22).clamp(240.0, 320.0)).min_size(220.0).max_size((w * 0.3).max(240.0)).frame(mcard()).show(ui, |ui| crate::theme::fixed_panel(ui, |ui| { egui::ScrollArea::both().auto_shrink([false, false]).show(ui, |ui| self.inspector(ui)); }));
@@ -630,10 +613,11 @@ impl RigSnap {
 #[cfg(test)] fn hash_str(s: &str) -> u64 { use std::hash::{Hash, Hasher}; let mut h = std::collections::hash_map::DefaultHasher::new(); s.hash(&mut h); h.finish() }
 
 impl Tab for Rig2d {
+    fn undo_step(&mut self, redo: bool) -> bool { if redo { self.do_redo() } else { self.do_undo() } true }
     fn id(&self) -> &'static str { "rig2d" }
     fn title(&self) -> &'static str { "RIG 2D" }
     fn help(&self) -> &'static str { "Q select   B bone   M mesh   W weights   O pivot   L liquid   K mask   J hole   T text\nTab - Setup / Animate      Space - play / stop      I - key the selection      Shift+I - key all (whole pose)      F - fit to window\nDrag a bone's body - rotate it (Alt+drag - move it)      R - set the selected bone's parent: click the new parent (empty space = none)\nH - helpers on / off (over the curves: fit the view)      P - mini preview      1-9 - pick a swap-set option\nClick - select      Shift / Ctrl+click - add / toggle      Drag empty space - box select (Alt = fully inside)\nAlt+drag the origin cross - move the pivot      Middle drag / Space+drag - pan      Scroll - zoom\nCtrl+A - select all layers (over the timeline: all keys)      Ctrl+G - group      Ctrl+D - duplicate\nCtrl+Shift+I - import images as new layers (or drop PNG / JPG / WebP files on an open rig)\nSounds lane (under the timeline): right-click to add a sound, drag to move, click to hear, Delete removes; drop WAV / OGG / MP3 on the window to place one at the playhead. Edit / split sounds in Tracker > SOUNDS\nBone colors: each bone keeps one color; the dots on a layer row are the bones it is skinned to, the anchor the bone it is pinned to. Select a layer to light up its bones, a bone to outline its layers\nDel - delete the selection (over the timeline: the selected keys)      Ctrl+C / Ctrl+V - copy / paste keys      Ctrl+Shift+C / Ctrl+Shift+V - copy / paste the pose (selected bones, or all)\n← / → - previous / next frame      Shift+← / Shift+→ - previous / next key      Home / End - start / end of the clip\nShift+R - selected bones (or all) back to the Setup pose at the playhead      IK (Overlays menu, Animate): drag a bone to bend its chain\nCtrl+Z / Ctrl+Shift+Z - undo / redo      Esc - end a bone chain, leave a tool, clear the selection\nRight-click a layer or bone - every action for the selection; drag a layer row to reorder / regroup, double-click to rename" }
-    fn ui(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) { self.ext_ui.shared = cx.shared.textures.clone();
+    fn ui(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) { if crate::theme::rename_key(ui.ctx()) { crate::theme::focus_field(ui.ctx(), "rig_name"); } self.ext_ui.shared = cx.shared.textures.clone();
         if let Some(d) = &self.doc { crate::gpu::liq2::sync_overlays(&self.gpu, &self.ext_ui.shared, d.ext.liquids.values().filter_map(|l| l.v2.look.tex)); }
         self.draw(ui); }
     fn open_path_active(&mut self, p: &std::path::Path, cx: &mut TabCtx) -> bool {
@@ -649,6 +633,8 @@ impl Tab for Rig2d {
         if ok { self.start_open(p.to_path_buf()); } ok
     }
     fn after_save(&mut self, _cx: &mut TabCtx) { self.reexport_after_save(); }
+    fn forge_files(&mut self, stem: &str, cx: &mut TabCtx) -> Vec<crate::auto_export::ForgeFile> { match &self.doc { Some(d) if d.ext.export_to.is_none() => crate::import::rigforge::files(&mut Compositor::new(cx.gpu), d, stem), _ => vec![] } }
+    fn exports_itself_on_save(&self) -> bool { self.doc.as_ref().and_then(|d| d.ext.export_to.as_ref()).is_some_and(|t| t.on_save) }
     fn save_entries(&self, cx: &mut TabCtx) -> Vec<(String, Vec<u8>)> { self.doc.as_ref().map(|d| project::entries(cx.gpu, d)).unwrap_or_default() }
     fn load_entries(&mut self, e: &std::collections::HashMap<String, Vec<u8>>, cx: &mut TabCtx) {
         if !e.contains_key("doc.json") { return; }

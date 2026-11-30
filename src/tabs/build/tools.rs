@@ -2,9 +2,9 @@ use super::*;
 use egui::Pos2;
 
 #[derive(Clone, Copy, PartialEq)]
-pub enum DragKind { Extrude, Inset, Bevel, LoopCut, ExtrudeEdge }
-pub struct Modal { kind: DragKind, base: Object, faces: HashSet<usize>, edges: HashSet<emesh::Edge>, start: Pos2, axis: Vec2, ppm: f32, amount: f32, cuts: u32, loop_edge: emesh::Edge, delta: Vec3, plane: Vec3, normal: Vec3, inv: Mat4, after: u64 }
-impl Modal { fn new(kind: DragKind, base: Object, start: Pos2) -> Modal { Modal { kind, base, faces: HashSet::new(), edges: HashSet::new(), start, axis: Vec2::ZERO, ppm: 1.0, amount: 0.0, cuts: 1, loop_edge: (0, 0), delta: Vec3::ZERO, plane: Vec3::ZERO, normal: Vec3::Z, inv: Mat4::IDENTITY, after: 0 } } }
+pub enum DragKind { Extrude, Inset, Bevel, LoopCut, ExtrudeEdge, Fatten, VertexBevel, Slide }
+pub struct Modal { kind: DragKind, base: Object, faces: HashSet<usize>, edges: HashSet<emesh::Edge>, start: Pos2, axis: Vec2, ppm: f32, amount: f32, cuts: u32, loop_edge: emesh::Edge, delta: Vec3, plane: Vec3, normal: Vec3, inv: Mat4, after: u64, slide: Vec<(u32, Vec3, Vec3)>, each: bool, outset: bool, even: bool, flip: bool }
+impl Modal { fn new(kind: DragKind, base: Object, start: Pos2) -> Modal { Modal { kind, base, faces: HashSet::new(), edges: HashSet::new(), start, axis: Vec2::ZERO, ppm: 1.0, amount: 0.0, cuts: 1, loop_edge: (0, 0), delta: Vec3::ZERO, plane: Vec3::ZERO, normal: Vec3::Z, inv: Mat4::IDENTITY, after: 0, slide: vec![], each: false, outset: false, even: false, flip: false } } }
 
 pub struct HoleDrag { target: ObjId, p: Vec3, n: Vec3, t: Vec3, size: [f32; 2], start: Pos2 }
 pub struct HoleTool { pub shape: &'static str, pub through: bool, pub depth: f32, pub size: [f32; 2], pub drag: Option<HoleDrag>, unit: Option<(&'static str, emesh::EMesh)> }
@@ -30,9 +30,12 @@ impl BuildTab {
         let mut m = (*md.base.mesh).clone(); let a = md.amount; let sym = md.base.sym_x;
         match md.kind {
             DragKind::Extrude => { let other = if sym { meshtools::mirror_faces(&m, &md.faces) } else { HashSet::new() }; emesh::extrude_faces(&mut m, &md.faces, a); if !other.is_empty() { emesh::extrude_faces(&mut m, &other, a); } }
-            DragKind::Inset => { let mut f = md.faces.clone(); if sym { f.extend(meshtools::mirror_faces(&m, &md.faces)); } emesh::inset_faces(&mut m, &f, a.clamp(0.01, 0.95)); }
-            DragKind::Bevel => { let mut e = md.edges.clone(); if sym { e.extend(meshtools::mirror_edges(&m, &md.edges)); } if bevel::bevel_edges(&mut m, &e, a.max(0.001)).is_err() { return; } }
-            DragKind::LoopCut => { let other = if sym { meshtools::mirror_edge(&m, md.loop_edge) } else { None }; emesh::loop_cut_at(&mut m, md.loop_edge, md.cuts, a); if let Some((k, same)) = other { emesh::loop_cut_at(&mut m, k, md.cuts, if same { a } else { -a }); } }
+            DragKind::Inset => { let mut f = md.faces.clone(); if sym { f.extend(meshtools::mirror_faces(&m, &md.faces)); } let thickness = a.clamp(0.01, 0.95) * super::meshcut::inradius(&m, &f); super::meshcut::inset(&mut m, &f, thickness, 0.0, md.outset, md.each); }
+            DragKind::Bevel => { let mut e = md.edges.clone(); if sym { e.extend(meshtools::mirror_edges(&m, &md.edges)); } if bevel::bevel_round(&mut m, &e, a.max(0.001), md.cuts).is_err() { return; } }
+            DragKind::LoopCut => { let other = if sym { meshtools::mirror_edge(&m, md.loop_edge) } else { None }; emesh::loop_cut_even(&mut m, md.loop_edge, md.cuts, a, md.even, md.flip); if let Some((k, same)) = other { emesh::loop_cut_even(&mut m, k, md.cuts, if same { a } else { -a }, md.even, md.flip); } }
+            DragKind::Fatten => { let normals = super::model_keys::vertex_normals(&md.base.mesh); let mut vs = emesh::verts_of_faces(&md.base.mesh, &md.faces); if sym { vs.extend(emesh::verts_of_faces(&md.base.mesh, &meshtools::mirror_faces(&md.base.mesh, &md.faces))); } vs.extend(md.edges.iter().flat_map(|e| [e.0, e.1])); for v in vs { m.verts[v as usize] = (emesh::v3(m.verts[v as usize]) + normals[v as usize] * a).to_array(); } }
+            DragKind::VertexBevel => { let vs: HashSet<u32> = md.edges.iter().map(|e| e.0).collect(); if super::model_ops::bevel_verts(&mut m, &vs, a.max(0.0001)) == 0 { return; } }
+            DragKind::Slide => { for (v, ahead, back) in &md.slide { let step = if a >= 0.0 { *ahead * a } else { *back * -a }; m.verts[*v as usize] = (emesh::v3(md.base.mesh.verts[*v as usize]) + step).to_array(); } }
             DragKind::ExtrudeEdge => { let mut e = md.edges.clone(); let d = md.delta; if sym { let o = meshtools::mirror_edges(&m, &md.edges); meshtools::extrude_edges(&mut m, &o, Vec3::new(-d.x, d.y, d.z)); } e.retain(|_| true); meshtools::extrude_edges(&mut m, &e, d); }
         }
         if let Some(o) = scene.obj_mut(md.base.id) { o.mesh = Arc::new(m); o.rev = model::next_gen(); o.morphs.clear(); md.after = o.rev; } scene.touch();
@@ -44,7 +47,14 @@ impl BuildTab {
             if nothing { self.modal = Some(md); self.modal_cancel(scene); return true; }
             if md.kind == DragKind::LoopCut && md.after == 0 { Self::modal_apply(&mut md, scene); }
             self.painting = false; if matches!(md.kind, DragKind::Bevel | DragKind::LoopCut | DragKind::ExtrudeEdge) { self.sel.clear_sub(); } self.sel.touch();
-            let label = match md.kind { DragKind::Extrude | DragKind::ExtrudeEdge => "extrude", DragKind::Inset => "inset", DragKind::Bevel => "bevel", DragKind::LoopCut => "loop cut" }; self.commit(scene, label); self.last_op = if md.kind == DragKind::ExtrudeEdge { None } else { Some(md) }; return true;
+            let label = match md.kind { DragKind::Extrude | DragKind::ExtrudeEdge => "extrude", DragKind::Inset => "inset", DragKind::Bevel => "bevel", DragKind::LoopCut => "loop cut", DragKind::Fatten => "shrink / fatten", DragKind::VertexBevel => "bevel vertices", DragKind::Slide => "edge slide" }; self.commit(scene, label); self.sel.validate(scene);
+            match md.kind {
+                DragKind::Inset => self.remember_adjust(super::model_ops::Adjust::Inset { amount: md.amount.clamp(0.01, 0.95), depth: 0.0, outset: md.outset, individual: md.each }, md.base.id, md.base.clone(), { let mut f = md.faces.clone(); if md.base.sym_x { f.extend(meshtools::mirror_faces(&md.base.mesh, &md.faces)); } f }, HashSet::new(), HashSet::new(), Mode::Face),
+                DragKind::LoopCut if !md.base.sym_x => self.remember_adjust(super::model_ops::Adjust::LoopCut { edge: md.loop_edge, cuts: md.cuts, slide: md.amount, even: md.even, flip: md.flip }, md.base.id, md.base.clone(), HashSet::new(), HashSet::new(), HashSet::new(), Mode::Vertex),
+                DragKind::Bevel => self.remember_adjust(super::model_ops::Adjust::Bevel { width: md.amount.max(0.001), segments: md.cuts, shape: 0.5, clamp: true, mitre: 0.0 }, md.base.id, md.base.clone(), HashSet::new(), { let mut e = md.edges.clone(); if md.base.sym_x { e.extend(meshtools::mirror_edges(&md.base.mesh, &md.edges)); } e }, HashSet::new(), Mode::Edge),
+                _ => {}
+            }
+            self.last_op = if matches!(md.kind, DragKind::ExtrudeEdge | DragKind::VertexBevel | DragKind::Slide) || self.mk.keyed { None } else { Some(md) }; return true;
         }
         if let Some(p) = ptr { let d = Vec2::new(p.x - md.start.x, p.y - md.start.y);
             if md.kind == DragKind::ExtrudeEdge { let ray = self.ray(self.vp_rect, p); if let Some(q) = on_plane(ray, md.plane, md.normal) { let g = scene.grid; let snap = self.snap; let r = |v: f32| ops::snap(v, g, snap); let w = q - md.plane; let l = md.inv.transform_vector3(Vec3::new(r(w.x), r(w.y), r(w.z))); if l != md.delta { md.delta = l; Self::modal_apply(&mut md, scene); } } self.hud = format!("Extrude {:.3} m", md.delta.length()); self.modal = Some(md); return true; }
@@ -52,10 +62,57 @@ impl BuildTab {
                 DragKind::Extrude => { let v = d.dot(md.axis) / md.axis.length_squared().max(1e-6); ops::snap(v, scene.grid, self.snap) }
                 DragKind::Inset => if d.length() < 4.0 { 0.0 } else { (d.length() / 240.0).min(0.95) },
                 DragKind::Bevel => if d.length() < 4.0 { 0.0 } else { d.length() / md.ppm },
+                DragKind::Fatten => d.x / md.ppm,
+                DragKind::VertexBevel => if d.length() < 4.0 { 0.0 } else { d.length() / md.ppm },
+                DragKind::Slide => (d.dot(md.axis) / md.axis.length_squared().max(1e-6)).clamp(-1.0, 1.0),
                 _ => { let lim = 0.95 / (md.cuts + 1) as f32; (d.dot(md.axis) / md.axis.length_squared().max(1e-6)).clamp(-lim, lim) } };
+            let a = match self.mk.keyed.then(|| xform::typed_value(&self.modal_num)).flatten() { Some(typed) => match md.kind { DragKind::LoopCut => a, _ => typed }, None => a };
             if a != md.amount || (md.kind == DragKind::LoopCut && md.after == 0) { md.amount = a; if a.abs() >= 1e-3 || md.kind == DragKind::LoopCut { Self::modal_apply(&mut md, scene); } else if let Some(o) = scene.obj_mut(md.base.id) { o.mesh = md.base.mesh.clone(); o.rev = model::next_gen(); scene.touch(); } } }
-        self.hud = match md.kind { DragKind::Extrude => format!("Extrude {:.3} m", md.amount), DragKind::Inset => format!("Inset {:.0}%", md.amount * 100.0), DragKind::Bevel => format!("Bevel {:.3} m", md.amount), _ => format!("Slide {:+.0}%", md.amount * 100.0) };
+        self.hud = match md.kind { DragKind::Extrude => format!("Extrude {:.3} m", md.amount), DragKind::Inset => format!("Inset {:.0}%", md.amount * 100.0), DragKind::Bevel => format!("Bevel {:.3} m, {} segment{} (wheel)", md.amount, md.cuts, if md.cuts == 1 { "" } else { "s" }), DragKind::Fatten => format!("Shrink / Fatten {:.3} m", md.amount), DragKind::VertexBevel => format!("Bevel vertices {:.3} m", md.amount), DragKind::Slide => format!("Edge slide {:+.2}", md.amount), _ => format!("Slide {:+.0}%", md.amount * 100.0) };
+        if self.mk.keyed { self.hud.push_str(if md.kind == DragKind::LoopCut { "   ·   click to place, right-click for the middle, E even, F other side, Esc cancels" } else if md.kind == DragKind::Inset { "   ·   I each face, O outwards, click or Enter confirms, Esc cancels, type a value" } else { "   ·   click or Enter confirms, right-click or Esc cancels, type a value" }); }
         self.modal = Some(md); true
+    }
+    pub(super) fn start_keyed(&mut self, scene: &mut BuildScene, ctx: &egui::Context, kind: DragKind) {
+        let Some(id) = self.active_mesh(scene) else { self.toast("Select a mesh object first"); return }; let Some(base) = scene.obj(id).cloned() else { return };
+        let at = ctx.input(|i| i.pointer.latest_pos()).unwrap_or(self.vp_rect.center()); let rect = self.vp_rect;
+        let faces = if self.sel.mode == Mode::Face { self.sel.faces.clone() } else { emesh::faces_of_verts(&base.mesh, &self.sel.sel_verts(&base.mesh), true) };
+        let edges = match self.sel.mode { Mode::Edge => self.sel.edges.clone(), Mode::Face => emesh::edges_of_faces(&base.mesh, &self.sel.faces), _ => emesh::edges_of_verts(&base.mesh, &self.sel.verts).into_iter().filter(|e| self.sel.verts.contains(&e.0) && self.sel.verts.contains(&e.1)).collect() };
+        if kind == DragKind::VertexBevel && self.sel.sel_verts(&base.mesh).is_empty() { self.toast("Select the vertices to bevel"); return; }
+        let slide = if kind == DragKind::Slide { let verts = self.sel.sel_verts(&base.mesh); let chosen = match self.sel.mode { Mode::Edge => self.sel.edges.clone(), _ => emesh::edges_of_verts(&base.mesh, &verts).into_iter().filter(|e| verts.contains(&e.0) && verts.contains(&e.1)).collect() }; super::model_ops::slide_targets(&base.mesh, &verts, &chosen) } else { vec![] };
+        if kind == DragKind::Slide && slide.is_empty() { self.toast("Nothing to slide along. Select an edge loop or vertices inside the mesh"); return; }
+        let tool = match kind { DragKind::Inset => { if faces.is_empty() { self.toast("Inset needs selected faces (press 3)"); return; } Tool::Inset } DragKind::Bevel => { if edges.is_empty() { self.toast("Bevel needs selected edges (press 2)"); return; } Tool::Bevel } _ => Tool::Extrude };
+        let w = scene.world_of(id); let picked: Vec<u32> = self.sel.sel_verts(&base.mesh).into_iter().collect(); let middle = w.transform_point3(base.mesh.centroid(picked.iter()));
+        let right = self.cam.right(); let ppm = (self.screen(rect, middle + right) - self.screen(rect, middle)).length().max(1.0);
+        self.set_tool(tool);
+        if kind == DragKind::Bevel { self.sel.mode = Mode::Edge; self.sel.clear_sub(); self.sel.edges = edges.clone(); self.sel.touch(); }
+        if kind == DragKind::Inset { self.sel.mode = Mode::Face; self.sel.clear_sub(); self.sel.faces = faces.clone(); self.sel.touch(); }
+        let mut md = Modal::new(kind, base, at); md.ppm = ppm;
+        match kind { DragKind::Inset => md.faces = faces, DragKind::Bevel => md.edges = edges, _ => { md.faces = if self.sel.mode == Mode::Face { faces } else { HashSet::new() }; if self.sel.mode != Mode::Face { md.edges = picked.iter().map(|v| (*v, *v)).collect(); } } }
+        if kind == DragKind::Bevel { md.cuts = self.mk.segments.max(1); }
+        if kind == DragKind::VertexBevel { md.faces.clear(); md.edges = picked.iter().map(|v| (*v, *v)).collect(); }
+        if kind == DragKind::Slide { if let Some((v, ahead, _)) = slide.iter().find(|s| s.1 != Vec3::ZERO) { let from = emesh::v3(md.base.mesh.verts[*v as usize]); md.axis = self.screen(rect, w.transform_point3(from + *ahead)) - self.screen(rect, w.transform_point3(from)); } md.faces.clear(); md.edges.clear(); md.slide = slide; }
+        self.painting = true; self.modal = Some(md); self.modal_num.clear(); self.mk.keyed = true; self.mk.keyed_had_modal = true;
+    }
+    pub(super) fn drag_option(&mut self, scene: &mut BuildScene, k: egui::Key) {
+        let Some(md) = self.modal.as_mut() else { return };
+        match (md.kind, k) {
+            (DragKind::Inset, egui::Key::I) => md.each = !md.each, (DragKind::Inset, egui::Key::O) => md.outset = !md.outset,
+            (DragKind::LoopCut, egui::Key::E) => md.even = !md.even, (DragKind::LoopCut, egui::Key::F) => md.flip = !md.flip,
+            _ => return,
+        }
+        Self::modal_apply(md, scene);
+        let said = match md.kind { DragKind::Inset => format!("Inset: {}{}", if md.each { "each face on its own" } else { "as one region" }, if md.outset { ", outwards" } else { "" }), _ => format!("Loop cut: {}", if !md.even { "by percent" } else if md.flip { "even, from the other side" } else { "even" }) };
+        self.toast(said);
+    }
+    pub(super) fn keyed_bevel(&self) -> bool { self.mk.keyed && self.modal.as_ref().is_some_and(|md| md.kind == DragKind::Bevel) }
+    pub(super) fn bevel_segments(&mut self, scene: &mut BuildScene, steps: i32) {
+        let Some(md) = self.modal.as_mut().filter(|md| md.kind == DragKind::Bevel) else { return };
+        md.cuts = (md.cuts as i32 + steps).clamp(1, 32) as u32; self.mk.segments = md.cuts;
+        if md.amount.abs() >= 1e-3 { Self::modal_apply(md, scene); }
+    }
+    pub(super) fn keyed_right_click(&mut self, scene: &mut BuildScene) {
+        if let Some(md) = self.modal.as_mut().filter(|md| md.kind == DragKind::LoopCut) { md.amount = 0.0; Self::modal_apply(md, scene); self.modal_step(scene, None, false); }
+        else { self.modal_cancel(scene); }
     }
     pub(super) fn face_drag_input(&mut self, scene: &mut BuildScene, rect: Rect, ptr: Option<Pos2>, hovered: bool, pressed: bool, down: bool, kind: DragKind) {
         if self.modal_step(scene, ptr, down) { return; } let Some(p) = ptr else { return };
@@ -86,7 +143,7 @@ impl BuildTab {
         if !self.sel.edges.contains(&e) { self.sel.clear_sub(); self.sel.edges.insert(e); } self.sel.touch(); let Some(base) = scene.obj(id).cloned() else { return };
         let w = scene.world_of(id); let mid = w.transform_point3((emesh::v3(base.mesh.verts[e.0 as usize]) + emesh::v3(base.mesh.verts[e.1 as usize])) * 0.5); let right = self.cam.forward().cross(Vec3::Y).try_normalize().unwrap_or(Vec3::X);
         let ppm = (self.screen(rect, mid + right) - self.screen(rect, mid)).length().max(1.0);
-        let mut md = Modal::new(DragKind::Bevel, base, p); md.edges = self.sel.edges.clone(); md.ppm = ppm; self.painting = true; self.modal = Some(md);
+        let mut md = Modal::new(DragKind::Bevel, base, p); md.edges = self.sel.edges.clone(); md.ppm = ppm; md.cuts = if self.kind == Kind::Model { self.mk.segments.max(1) } else { 1 }; self.painting = true; self.modal = Some(md);
     }
     pub(super) fn loop_input(&mut self, scene: &mut BuildScene, rect: Rect, ppp: f32, ptr: Option<Pos2>, hovered: bool, pressed: bool, down: bool) {
         if self.modal_step(scene, ptr, down) { return; } let Some(p) = ptr else { return };
@@ -176,7 +233,7 @@ impl BuildTab {
         let Some((_, u)) = &self.hole.unit else { return }; let c = [1.0, 0.28, 0.22, 1.0];
         for f in &u.faces { let l = f.v.len(); for i in 0..l { let (a, b) = (emesh::v3(u.verts[f.v[i] as usize]), emesh::v3(u.verts[f.v[(i + 1) % l] as usize])); helpers::line(&mut self.transient.lines_top, m.transform_point3(a), m.transform_point3(b), c); } }
     }
-    pub(super) fn has_options(&self, scene: &BuildScene) -> bool { self.sel.active().and_then(|i| scene.obj(i)).is_some_and(|o| o.cutter) || self.last_op.is_some() || (self.tool == Tool::Select && self.sel.mode != Mode::Object) || matches!(self.tool, Tool::Bone | Tool::Pose | Tool::Hole | Tool::Opening | Tool::Path | Tool::Subdivide | Tool::LoopCut | Tool::Collider | Tool::Fog | Tool::Merge | Tool::Mirror | Tool::Clip | Tool::Poly | Tool::Sculpt | Tool::Scatter | Tool::Brush) }
+    pub(super) fn has_options(&self, scene: &BuildScene) -> bool { (self.kind == Kind::Model && matches!(self.tool, Tool::VPaint | Tool::ModelPaint | Tool::Annotate | Tool::Brush)) || self.sel.active().and_then(|i| scene.obj(i)).is_some_and(|o| o.cutter) || self.last_op.is_some() || (self.tool == Tool::Select && self.sel.mode != Mode::Object) || matches!(self.tool, Tool::Bone | Tool::Pose | Tool::Hole | Tool::Opening | Tool::Path | Tool::Subdivide | Tool::LoopCut | Tool::Collider | Tool::Fog | Tool::Merge | Tool::Mirror | Tool::Clip | Tool::Poly | Tool::Sculpt | Tool::Scatter | Tool::Brush) }
     pub(super) fn tool_options(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene) {
         let cutter = self.sel.active().and_then(|i| scene.obj(i)).is_some_and(|o| o.cutter);
         if cutter { ui.horizontal_wrapped(|ui| { ui.label(egui::RichText::new("Hole").strong());
@@ -186,7 +243,7 @@ impl BuildTab {
         if let Some(mut md) = self.last_op.take() { let (mut ch, mut done) = (false, false);
             ui.horizontal_wrapped(|ui| { let (l, suffix, speed) = match md.kind { DragKind::Extrude => ("Extrude", " m", 0.01), DragKind::Inset => ("Inset", "", 0.005), DragKind::Bevel => ("Bevel", " m", 0.005), _ => ("Slide", "", 0.005) }; ui.label(egui::RichText::new(l).strong()); let r = ui.add(crate::theme::drag_value(&mut md.amount).speed(speed).suffix(suffix).max_decimals(3)); ch = r.changed(); done = r.drag_stopped() || r.lost_focus(); if md.kind == DragKind::LoopCut { ui.label("cuts"); let c = ui.add(crate::theme::drag_value(&mut md.cuts).range(1..=16)); ch |= c.changed(); done |= c.drag_stopped() || c.lost_focus(); } });
             if ch { Self::modal_apply(&mut md, scene); } if done { self.key = (0, 0); self.commit(scene, "adjust"); if let Some(o) = scene.obj(md.base.id) { md.after = o.rev; } } self.last_op = Some(md); return; }
-        if self.tool == Tool::Select && self.sel.mode != Mode::Object { ui.horizontal_wrapped(|ui| { crate::forge_ui::toggle(ui, &mut self.soft_on, "Soft move", "Moving vertices also pulls nearby vertices, fading out over this distance. Shift+O"); if self.soft_on { ui.add(crate::theme::drag_value(&mut self.soft_radius).speed(0.02).range(0.02..=100.0).suffix(" m")); }
+        if self.tool == Tool::Select && (self.sel.mode != Mode::Object || self.kind == Kind::Model && self.soft_on) { ui.horizontal_wrapped(|ui| { crate::forge_ui::toggle(ui, &mut self.soft_on, "Soft move", "Moving also pulls what is nearby, fading out over this distance. O"); if self.soft_on { ui.add(crate::theme::drag_value(&mut self.soft_radius).speed(0.02).range(0.02..=100.0).suffix(" m")).on_hover_text("The mouse wheel changes this while you move"); if self.kind == Kind::Model { egui::ComboBox::from_id_salt("prop_shape").selected_text(self.mk.prop_shape.label()).width(96.0).show_ui(ui, |ui| for (s, l) in xform::PropShape::ALL { ui.selectable_value(&mut self.mk.prop_shape, s, l); }); if self.sel.mode != Mode::Object { crate::forge_ui::toggle(ui, &mut self.mk.prop_connected, "Connected only", "Only pulls vertices joined to the selection along edges"); } } }
             if let Some(id) = self.active_mesh(scene) { let mut on = scene.obj(id).is_some_and(|o| o.sym_x); if crate::forge_ui::toggle(ui, &mut on, "Mirror X", "Edit both sides at once. Tools apply to the mirrored part too") { if let Some(o) = scene.obj_mut(id) { o.sym_x = on; } self.commit(scene, "mirror editing"); } } }); }
         if matches!(self.tool, Tool::Bone | Tool::Pose) { ui.horizontal_wrapped(|ui| { ui.label(egui::RichText::new(self.tool.name()).strong()); let has = scene.objects.iter().any(|o| o.kind == ObjKind::Bone); let mesh = self.sel.objs.iter().any(|i| scene.obj(*i).is_some_and(|o| o.is_mesh())); if ui.add_enabled(has && mesh, egui::Button::new("Skin selected mesh to bones")).on_hover_text("Each vertex follows the nearest bones, then test it with Pose (P). Replaces any earlier skin").on_disabled_hover_text("Needs bones in the scene and a selected mesh").clicked() { let s = self.sel.clone(); self.run(scene, |sc, _| ops::auto_skin(sc, &s)); } }); return; }
         match self.tool {
@@ -197,6 +254,9 @@ impl BuildTab {
             Tool::Room => { ui.horizontal_wrapped(|ui| { ui.label(egui::RichText::new("Room").strong()); ui.label("Wall thickness"); ui.add(crate::theme::drag_value(&mut self.lv.clip.wall).speed(0.01).range(0.02..=4.0).suffix(" m")); crate::forge_ui::toggle(ui, &mut self.lv.clip.roof, "Ceiling", "Off leaves the top open"); crate::forge_ui::toggle(ui, &mut self.lv.clip.carve, "Join rooms", "A room drawn over another one opens the walls between them (like carving in TrenchBroom)"); }); }
             Tool::Poly => self.poly_options(ui, scene),
             Tool::Brush => self.brush_options(ui, scene),
+            Tool::Annotate => self.annotate_options(ui, scene),
+            Tool::VPaint if self.kind == Kind::Model => self.vpaint_options(ui, scene),
+            Tool::ModelPaint if self.kind == Kind::Model => self.texture_tool_options(ui),
             Tool::Sculpt => self.sculpt_options(ui, scene),
             Tool::Scatter => self.scatter_options(ui, scene),
             Tool::Hole => { ui.horizontal_wrapped(|ui| { ui.label(egui::RichText::new("Hole").strong());
@@ -209,7 +269,7 @@ impl BuildTab {
             Tool::Merge => { ui.horizontal_wrapped(|ui| { ui.label(egui::RichText::new("Merge").strong()); ui.separator(); ui.label("by distance"); ui.add(crate::theme::drag_value(&mut self.merge_eps).speed(0.005).range(0.0001..=10.0).suffix(" m"));
                 if ui.button("Merge close vertices").on_hover_text("Fuses vertices closer than this: the selected ones, or the whole mesh if none are selected").clicked() { let e = self.merge_eps; self.run(scene, |s, sel| ops::weld(s, sel, e)); } }); }
             Tool::Mirror => { ui.horizontal_wrapped(|ui| { ui.label(egui::RichText::new("Mirror").strong());
-                for (k, l) in [(0usize, "X"), (1, "Y"), (2, "Z")] { if ui.selectable_label(self.mirror_axis == k, l).clicked() { self.mirror_axis = k; } } ui.separator();
+                for shown in 0..3 { let (k, _, l) = super::model_keys::shown_axis(self.view.zup, shown); if ui.selectable_label(self.mirror_axis == k, l).clicked() { self.mirror_axis = k; } } ui.separator();
                 for (k, l, tip) in [(false, "Flip", "Flips the whole mesh across the blue plane"), (true, "Symmetrize", "Keeps the side you click and copies it to the other side")] { if ui.selectable_label(self.mirror_sym == k, l).on_hover_text(tip).clicked() { self.mirror_sym = k; } }
                 if let Some(id) = self.active_mesh(scene) { ui.separator(); let mut on = scene.obj(id).is_some_and(|o| o.sym_x); if crate::forge_ui::toggle(ui, &mut on, "Mirror-X editing", "Moving a vertex also moves its partner on the other side of X") { if let Some(o) = scene.obj_mut(id) { o.sym_x = on; } self.commit(scene, "mirror editing"); } } }); }
             Tool::LoopCut => { ui.horizontal(|ui| { ui.label(egui::RichText::new("Loop cut").strong()); ui.label("cuts"); ui.add(crate::theme::drag_value(&mut self.cut_n).range(1..=8)); }); }

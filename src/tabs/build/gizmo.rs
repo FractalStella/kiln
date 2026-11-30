@@ -81,7 +81,8 @@ pub fn update(d: &Drag, ray: (Vec3, Vec3), mouse: Vec2, snap: f32) -> Option<Del
     }
 }
 
-pub fn draw(painter: &egui::Painter, rect: egui::Rect, mode: GizmoMode, v: &GView, hover: Option<Handle>, active: Option<Handle>) {
+pub fn draw(painter: &egui::Painter, rect: egui::Rect, mode: GizmoMode, v: &GView, hover: Option<Handle>, active: Option<Handle>, z_up: bool) {
+    let axis_color = move |i: usize| axis_color(if z_up { [0, 2, 1][i] } else { i });
     let l = v.len(); let tp = |w: Vec3| { let p = v.p(w); Pos2::new(rect.min.x + p.x, rect.min.y + p.y) };
     let o = tp(v.origin); let lit = |h: Handle| active == Some(h) || (active.is_none() && hover == Some(h)); let yellow = Color32::from_rgb(255, 225, 90);
     match mode {

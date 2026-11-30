@@ -68,7 +68,7 @@ impl PaintPipe {
     }
 }
 
-pub struct PaintCanvas { pub tex_id: u32, pub rev: u32, pub w: u32, pub h: u32, pitch: u32, buf: wgpu::Buffer, tex: wgpu::Texture, pub view: wgpu::TextureView, pub dabs_applied: u64 }
+pub struct PaintCanvas { pub tex_id: u32, pub rev: u32, pub w: u32, pub h: u32, pitch: u32, buf: wgpu::Buffer, tex: wgpu::Texture, pub view: wgpu::TextureView, pub dabs_applied: u64, pub blend: u32 }
 impl PaintCanvas {
     pub fn new(g: &Gpu, t: &SharedTex) -> Self {
         let (w, h) = (t.w.max(1), t.h.max(1)); let pitch = w.div_ceil(64) * 64; let d = &g.device;
@@ -76,14 +76,14 @@ impl PaintCanvas {
         let buf = d.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some("paintbuf"), contents: &data, usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC | wgpu::BufferUsages::COPY_DST });
         let tex = d.create_texture(&wgpu::TextureDescriptor { label: Some("painttex"), size: wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 }, mip_level_count: 1, sample_count: 1, dimension: wgpu::TextureDimension::D2, format: wgpu::TextureFormat::Rgba8UnormSrgb, usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST, view_formats: &[] });
         g.queue.write_texture(tex.as_image_copy(), &t.rgba, wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(w * 4), rows_per_image: Some(h) }, wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 });
-        let view = tex.create_view(&Default::default()); PaintCanvas { tex_id: t.id, rev: t.rev, w, h, pitch, buf, tex, view, dabs_applied: 0 }
+        let view = tex.create_view(&Default::default()); PaintCanvas { tex_id: t.id, rev: t.rev, w, h, pitch, buf, tex, view, dabs_applied: 0, blend: 0 }
     }
     pub fn apply(&mut self, g: &Gpu, pp: &PaintPipe, dabs: &[Dab], rgb: [f32; 3], erase: bool) {
         if dabs.is_empty() { return; }
         let (mut x0, mut y0, mut x1, mut y1) = (1e9f32, 1e9f32, -1e9f32, -1e9f32); for d in dabs { let b = d.bbox(); x0 = x0.min(b[0]); y0 = y0.min(b[1]); x1 = x1.max(b[2]); y1 = y1.max(b[3]); }
         let (rx0, ry0) = (x0.floor().max(0.0) as u32, y0.floor().max(0.0) as u32); let (rx1, ry1) = ((x1.ceil().max(0.0) as u32).min(self.w), (y1.ceil().max(0.0) as u32).min(self.h)); if rx1 <= rx0 || ry1 <= ry0 { return; }
         let d = &g.device;
-        let u = d.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: None, contents: bytemuck::bytes_of(&PU { dims: [self.w, self.h, self.pitch, dabs.len() as u32], color: [rgb[0], rgb[1], rgb[2], 1.0], region: [rx0, ry0, rx1, ry1], mode: [erase as u32, 0, 0, 0] }), usage: wgpu::BufferUsages::UNIFORM });
+        let u = d.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: None, contents: bytemuck::bytes_of(&PU { dims: [self.w, self.h, self.pitch, dabs.len() as u32], color: [rgb[0], rgb[1], rgb[2], 1.0], region: [rx0, ry0, rx1, ry1], mode: [erase as u32, self.blend, 0, 0] }), usage: wgpu::BufferUsages::UNIFORM });
         let db = d.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: None, contents: bytemuck::cast_slice(dabs), usage: wgpu::BufferUsages::STORAGE });
         let bg = d.create_bind_group(&wgpu::BindGroupDescriptor { label: None, layout: &pp.bgl, entries: &[wgpu::BindGroupEntry { binding: 0, resource: u.as_entire_binding() }, wgpu::BindGroupEntry { binding: 1, resource: db.as_entire_binding() }, wgpu::BindGroupEntry { binding: 2, resource: self.buf.as_entire_binding() }] });
         let mut enc = d.create_command_encoder(&Default::default());

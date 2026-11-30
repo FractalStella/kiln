@@ -45,7 +45,7 @@ impl Mind {
     fn hit_conn(&self, b: Pos2) -> Option<u32> { let tol = 6.0 / self.zoom; self.doc.conns.iter().rev().find(|c| poly_dist(b, &self.doc.path(c)) <= tol + c.width).map(|c| c.id) }
     fn add_picture(&mut self, bytes: Vec<u8>, at: Pos2) {
         let bytes = crate::imgfmt::web_bytes(bytes);
-        let Ok(img) = crate::imgfmt::load(&bytes) else { notify(Level::Warn, "That picture could not be read".to_string()); return };
+        let Ok(img) = crate::imgfmt::load(&bytes) else { notify(Level::Warn, "That picture could not be read. Use a PNG, JPG, WebP, GIF or BMP file".to_string()); return };
         let (w, h) = (img.width() as f32, img.height() as f32); let k = (480.0 / w.max(h)).min(1.0); let id = self.doc.new_id(); self.imgs.insert(id, Arc::new(bytes));
         self.add(Obj { kind: Kind::Image, x: at.x - w * k / 2.0, y: at.y - h * k / 2.0, w: w * k, h: h * k, img: id, fill: NONE, ..Obj::default() });
     }
@@ -82,7 +82,7 @@ impl Mind {
                 if what == "svg" { let imgs = self.imgs.clone(); let s = draw::svg(&self.doc, &p, area, only.as_ref(), Some(FRAME_FILL), &|id| imgs.get(&id).cloned()).into_bytes(); fd::save_bytes(|| crate::tabs::fd::Dialog::new().set_title("Export SVG").add_filter("SVG", &["svg"]).set_file_name("board.svg"), s); return; }
                 let max = render::max_side(cx.rs) as f32; let k = (max / area.width().max(area.height())).min(2.0); let (w, h) = ((area.width() * k).ceil() as u32, (area.height() * k).ceil() as u32);
                 let v = View { org: pos2(0.0, 0.0) - area.min.to_vec2() * k, zoom: k }; let mut sh = vec![egui::Shape::rect_filled(Rect::from_min_size(Pos2::ZERO, vec2(w as f32, h as f32)), 0.0, theme::INK0)]; sh.extend(self.shapes(&p, &v, only.as_ref(), None));
-                match render::rgba(ctx, cx.rs, sh, w, h, false).and_then(|px| crate::project::png(w, h, &px, image::ExtendedColorType::Rgba8).ok()) { Some(b) => fd::save_bytes(|| crate::tabs::fd::Dialog::new().set_title("Export PNG").add_filter("PNG", &["png"]).set_file_name("board.png"), b), None => notify(Level::Error, "Could not draw the picture".to_string()) }
+                match render::rgba(ctx, cx.rs, sh, w, h, false).and_then(|px| crate::project::png(w, h, &px, image::ExtendedColorType::Rgba8).ok()) { Some(b) => fd::save_bytes(|| crate::tabs::fd::Dialog::new().set_title("Export PNG").add_filter("PNG", &["png"]).set_file_name("board.png"), b), None => notify(Level::Error, "The picture could not be drawn. Try a smaller export size".to_string()) }
             }
             _ => { if let Some(t) = what.strip_prefix("tpl:") { let d = templates::build(t); let c = self.centre(); self.paste_doc(&d, Some(c)); } }
         }
@@ -188,7 +188,7 @@ impl Mind {
             if zd != 1.0 { self.zoom_at(at, zd); } else if shift || sc.x.abs() > sc.y.abs() { self.org += if shift && sc.x == 0.0 { vec2(sc.y, 0.0) } else { sc }; } else if sc.y != 0.0 { self.zoom_at(at, (sc.y * 0.0025).exp()); } }
         let v = self.view(); p.extend(self.shapes(&p, &v, None, self.edit));
         let pointer = resp.interact_pointer_pos().or(ctx.input(|i| i.pointer.hover_pos())); let b = pointer.map(|q| v.b(q)); let mods = ctx.input(|i| i.modifiers);
-        let space = ctx.input(|i| i.key_down(egui::Key::Space)) && self.edit.is_none() && ctx.memory(|m| m.focused().is_none());
+        let space = ctx.input(|i| i.key_down(egui::Key::Space)) && self.edit.is_none() && !ctx.text_edit_focused();
         let one = (self.sel.len() == 1).then(|| self.doc.get(self.sel[0]).cloned()).flatten().filter(|o| !o.locked && o.kind != Kind::Pen);
         let corners: Vec<Pos2> = one.as_ref().map_or(vec![], |o| o.corners().iter().map(|c| v.s(*c)).collect());
         let knob = one.as_ref().filter(|o| o.rotatable()).map(|o| v.s(o.world(vec2(0.0, -o.h * 0.5))) + egui::emath::Rot2::from_angle(o.rot) * vec2(0.0, -24.0));
@@ -292,7 +292,7 @@ impl Mind {
     }
 
     fn keys(&mut self, ctx: &egui::Context) {
-        if self.edit.is_some() || self.edit_conn.is_some() || ctx.memory(|m| m.focused().is_some()) { return; }
+        if self.edit.is_some() || self.edit_conn.is_some() || ctx.text_edit_focused() { return; }
         for e in ctx.input(|i| i.events.clone()) { match e { egui::Event::Copy => self.copy(), egui::Event::Cut => { self.copy(); self.todo.push("delete"); }
             egui::Event::Paste(t) => { if let Some(c) = self.clip.clone() { self.paste_doc(&c, None); } else if !t.trim().is_empty() { let at = self.centre(); if t.lines().count() > 1 && t.trim_start().starts_with(['-', '*']) { self.sel = self.doc.import_outline(&t, at); } else { let id = self.add(sticky(at, self.sticky_col)); if let Some(o) = self.doc.get_mut(id) { o.text = t.trim().to_string(); if let Some(h) = draw::needed_height(&ctx.layer_painter(egui::LayerId::background()), o) { o.h = h; } } } } }
             _ => {} } }
@@ -310,6 +310,7 @@ impl Mind {
 }
 
 impl Tab for Mind {
+    fn undo_step(&mut self, redo: bool) -> bool { self.todo.push(if redo { "redo" } else { "undo" }); true }
     fn open_path(&mut self, p: &std::path::Path, _cx: &mut TabCtx) -> bool {
         let ext = p.extension().and_then(|e| e.to_str()).map(|e| e.to_ascii_lowercase()).unwrap_or_default(); if !matches!(ext.as_str(), "md" | "markdown" | "txt") { return false; }
         let Ok(text) = std::fs::read_to_string(p) else { return false }; let outline = crate::tabs::office::md::md_to_outline(&text); if outline.trim().is_empty() { return false; }
@@ -325,12 +326,10 @@ impl Tab for Mind {
         self.textures(&ctx);
         let mut rt: Vec<&'static str> = vec![];
         theme::top_bar(ui, "mind", |ui| {
-            if crate::theme::icon_btn(ui, "undo", "").on_hover_text("Undo (Ctrl+Z)").clicked() { self.todo.push("undo"); }
-            if crate::theme::icon_btn(ui, "redo", "").on_hover_text("Redo (Ctrl+Y)").clicked() { self.todo.push("redo"); }
-            ui.label(egui::RichText::new(match self.tool { Tool::Connect => "Drag from one thing to another", Tool::Pen | Tool::Marker => "Draw on the board", Tool::Eraser => "Rub over pen strokes", Tool::Hand => "Drag to move around", Tool::Select => "Double-click empty space for a sticky · Tab adds a child", _ => "Click or drag on the board" }).color(theme::BONE3));
+            ui.label(egui::RichText::new(match self.tool { Tool::Connect => "Drag from one thing to another", Tool::Pen | Tool::Marker => "Draw on the board", Tool::Eraser => "Rub over pen strokes", Tool::Hand => "Drag to move around", Tool::Select => "", _ => "Click or drag on the board" }).color(theme::BONE3));
         }, |ui| {
             let r = theme::primary_button(ui, "export", "Export", "PNG picture, SVG, or the mind map as a Markdown outline");
-            egui::Popup::menu(&r).show(|ui| { ui.set_min_width(240.0); for (a, l) in [("png", "Whole board as PNG"), ("pngframe", "Selected frame as PNG"), ("svg", "Whole board as SVG"), ("md", "Mind map as a Markdown outline")] { if ui.button(l).clicked() { rt.push(a); ui.close(); } } });
+            crate::theme::export_window(&r, |ui| { for (a, l) in [("png", "Whole board as PNG"), ("pngframe", "Selected frame as PNG"), ("svg", "Whole board as SVG"), ("md", "Mind map as a Markdown outline")] { if ui.button(l).clicked() { rt.push(a); ui.close(); } } });
             theme::more_menu(ui, "More", |ui| { if ui.button("Import an outline…").clicked() { rt.push("import"); ui.close(); } if ui.button("Tidy the mind map").clicked() { rt.push("tidy"); ui.close(); } crate::forge_ui::toggle(ui, &mut self.minimap, "Minimap", ""); });
         });
         self.todo.extend(rt);

@@ -6,29 +6,33 @@ use egui::{pos2, vec2, Color32, Key, Rect, Stroke};
 use glam::{Mat4, Quat, Vec2, Vec3};
 use std::{collections::HashSet, sync::RwLock, time::Instant};
 
-pub mod clip; pub mod export;
+pub mod clip; pub mod export; pub mod ik; pub mod layers; mod graph; mod extras;
 use clip::*;
 
-pub fn new(gpu: &Gpu, rs: &egui_wgpu::RenderState) -> Box<dyn Tab> {
+pub const HELP: &str = "ANIMATE (the Model | Animate switch in the top bar, or the Animation workspace)\n+ (top bar) - new clip      F2 - rename the clip      Space - play / stop      Left / Right - step a frame\nShift+Left / Shift+Right - jump to start / end      , and . - previous / next key      Ctrl+Left / Ctrl+Right - previous / next marker\nW / E / R - move / rotate / scale gizmo      I - insert key menu (A everything, L location, R rotation, S scale, B location and rotation, K shape keys)\nAlt+I - remove the keys under the playhead      M - add a marker      Escape - drop the key selection      Ctrl+A - select all\nAuto IK - drag a hand or foot bone and the limb follows\nClick keys to select, Shift-click to add, drag to move them; Ctrl+C / Ctrl+V copy and paste keys; Del deletes them\nCtrl+Z / Ctrl+Shift+Z or Ctrl+Y - undo / redo, the same history as modelling\nCtrl+wheel on the timeline zooms, wheel scrolls\nSounds lane (bottom of the timeline): right-click to add a sound, drag to move; drop an audio file to place it at the playhead\nClips export with the GLB / engine bundle (looping clips get -loop)";
+
+pub fn new(gpu: &Gpu, rs: &egui_wgpu::RenderState, handle: Arc<RwLock<BuildScene>>) -> Animator {
     let mut view = render::ViewOpts::default(); view.shading = 0;
-    Box::new(AnimateTab { gpu: gpu.clone(), rs: rs.clone(), handle: build::scene_handle(), cur: None, time: 0.0, playing: false, auto_key: true, sel: Sel::default(), selkeys: HashSet::new(), clipboard: vec![],
+    Animator { gpu: gpu.clone(), rs: rs.clone(), handle, cur: None, time: 0.0, playing: false, auto_key: true, sel: Sel::default(), selkeys: HashSet::new(), clipboard: vec![], new_ease: Ease::Auto, auto_ik: false, ik_length: 2, ik_drag: None,
         cam: Cam::default(), view, picker: Picker::default(), transient: HelperGeo::default(), gizmo_mode: GizmoMode::Rotate, local: false, snap: false, gdrag: None, gizmo_hover: None,
-        posed: None, base_key: (0, 0), pose_key: None, rev: 1, overridden: HashSet::new(), undo: vec![], undo_idx: 0, pending_commit: false,
-        tl_zoom: 1.0, tl_scroll: 0.0, tl_drag: None, order: (0, vec![]), filter: String::new(), toast: None, rename: None, framed: false, marq: None, anchor: None, sfx_lane: Default::default(), sfx_was: false, export_msg: String::new() })
+        posed: None, base_key: (0, 0), pose_key: None, rev: 1, overridden: HashSet::new(), steps: vec![], undo_asked: vec![], leave: false, pending_commit: false, ex: Default::default(),
+        tl_zoom: 1.0, tl_scroll: 0.0, tl_drag: None, order: (0, vec![]), filter: String::new(), toast: None, rename: None, framed: false, marq: None, anchor: None, sfx_lane: Default::default(), sfx_was: false }
 }
 
 struct GDrag { d: gizmo::Drag, objs: Vec<(ObjId, Mat4, Mat4)> }
 enum TlDrag { Scrub, Keys { last: f32 }, Length { pps: f32 }, Box { start: egui::Pos2, add: bool } }
 
-pub struct AnimateTab {
+struct IkDrag { end: ObjId, tip: Vec3, start: Vec<(ObjId, [f32; 3], [f32; 3], [f32; 3])> }
+
+pub struct Animator {
     gpu: Gpu, rs: egui_wgpu::RenderState, handle: Arc<RwLock<BuildScene>>,
-    cur: Option<u32>, time: f32, playing: bool, auto_key: bool, sel: Sel, selkeys: HashSet<KeyId>, clipboard: Vec<ClipKey>,
-    cam: Cam, view: render::ViewOpts, picker: Picker, transient: HelperGeo, gizmo_mode: GizmoMode, local: bool, snap: bool, gdrag: Option<GDrag>, gizmo_hover: Option<gizmo::Handle>,
+    pub(crate) cur: Option<u32>, pub(crate) time: f32, pub(crate) playing: bool, pub(crate) auto_key: bool, pub(crate) sel: Sel, selkeys: HashSet<KeyId>, clipboard: Vec<ClipKey>,
+    pub(crate) cam: Cam, view: render::ViewOpts, picker: Picker, transient: HelperGeo, gizmo_mode: GizmoMode, local: bool, snap: bool, gdrag: Option<GDrag>, gizmo_hover: Option<gizmo::Handle>,
     posed: Option<BuildScene>, base_key: (u64, u64), pose_key: Option<(Option<u32>, u64, u32)>, rev: u64, overridden: HashSet<ObjId>,
-    undo: Vec<Vec<Anim>>, undo_idx: usize, pending_commit: bool,
-    tl_zoom: f32, tl_scroll: f32, tl_drag: Option<TlDrag>, order: (u64, Vec<(usize, usize)>), filter: String, toast: Option<(String, Instant)>, rename: Option<String>, framed: bool, marq: Option<egui::Pos2>, anchor: Option<ObjId>,
+    pub(crate) steps: Vec<BuildScene>, pub(crate) undo_asked: Vec<bool>, pub(crate) leave: bool, pub(crate) pending_commit: bool, ex: extras::Extras,
+    tl_zoom: f32, tl_scroll: f32, tl_drag: Option<TlDrag>, order: (u64, Vec<(usize, usize)>), filter: String, pub(crate) toast: Option<(String, Instant)>, rename: Option<String>, pub(crate) framed: bool, marq: Option<egui::Pos2>, anchor: Option<ObjId>,
     sfx_lane: crate::sfx::ui::Lane, sfx_was: bool,
-    export_msg: String,
+    new_ease: Ease, auto_ik: bool, ik_length: usize, ik_drag: Option<IkDrag>,
 }
 
 #[cfg(test)] pub fn blend_mesh(o: &Object) -> EMesh {
@@ -38,14 +42,23 @@ pub struct AnimateTab {
 }
 
 pub fn eval_pose(real: &BuildScene, p: &mut BuildScene, a: Option<&Anim>, t: f32, overridden: &mut HashSet<ObjId>) {
+    overridden.extend(p.objects.iter().filter(|o| o.rig.as_ref().is_some_and(|r| r.solved.is_some())).map(|o| o.id));
     for id in overridden.drain() {
         if let (Some(ro), Some(po)) = (real.obj(id), p.obj_mut(id)) {
-            po.pos = ro.pos; po.rot = ro.rot; po.scl = ro.scl;
+            po.pos = ro.pos; po.rot = ro.rot; po.scl = ro.scl; po.rig = ro.rig.clone();
             if !Arc::ptr_eq(&po.mesh, &ro.mesh) { po.mesh = ro.mesh.clone(); po.rev = next_gen(); }
             for (pm, rm) in po.morphs.iter_mut().zip(&ro.morphs) { pm.weight = rm.weight; }
         }
     }
     if let Some(a) = a {
+        if !a.strips.is_empty() {
+            for (id, v) in layers::layered(real, a, t, 0) {
+                let Some(po) = p.obj_mut(id) else { continue };
+                if let Some(x) = v.pos { po.pos = x; } if let Some(x) = v.rot { po.rot = x; } if let Some(x) = v.scl { po.scl = x; }
+                for (n, w) in &v.morph { if let Some(m) = po.morphs.iter_mut().find(|m| &m.name == n) { m.weight = *w; } }
+                overridden.insert(id);
+            }
+        }
         for (&id, tr) in &a.tracks {
             let (Some(ro), Some(po)) = (real.obj(id), p.obj_mut(id)) else { continue }; let s = tr.sample(t);
             if let Some(v) = s.pos { po.pos = v; } if let Some(v) = s.rot { po.rot = v; } if let Some(v) = s.scl { po.scl = v; }
@@ -54,6 +67,7 @@ pub fn eval_pose(real: &BuildScene, p: &mut BuildScene, a: Option<&Anim>, t: f32
         }
     }
     p.touch_xf();
+    if build::constraints::solve(p) { p.touch_xf(); }
 }
 
 fn trs_of(o: &Object, c: &Chan) -> [f32; 3] { match c { Chan::Pos => o.pos, Chan::Rot => o.rot, Chan::Scl => o.scl, Chan::Morph(n) => [o.morphs.iter().find(|m| &m.name == n).map(|m| m.weight).unwrap_or(0.0), 0.0, 0.0] } }
@@ -61,18 +75,14 @@ fn differs(c: &Chan, a: [f32; 3], b: [f32; 3]) -> bool {
     if *c == Chan::Rot { quat_of(a).angle_between(quat_of(b)) > 2e-4 } else { a.iter().zip(&b).any(|(x, y)| (x - y).abs() > 1e-5) }
 }
 
-impl AnimateTab {
-    fn toast(&mut self, s: impl Into<String>) { self.toast = Some((s.into(), Instant::now())); }
+impl Animator {
+    pub(crate) fn toast(&mut self, s: impl Into<String>) { self.toast = Some((s.into(), Instant::now())); }
     fn anim<'a>(&self, s: &'a BuildScene) -> Option<&'a Anim> { let id = self.cur?; s.anims.iter().find(|a| a.id == id) }
     fn anim_mut<'a>(&self, s: &'a mut BuildScene) -> Option<&'a mut Anim> { let id = self.cur?; s.anims.iter_mut().find(|a| a.id == id) }
     fn touch(&mut self, s: &mut BuildScene) { self.rev += 1; s.touch_xf(); self.base_key = (s.sgen, s.xgen); }
-    fn commit(&mut self, s: &mut BuildScene) {
-        self.undo.truncate(self.undo_idx + 1); self.undo.push(s.anims.clone()); if self.undo.len() > 100 { self.undo.remove(0); } self.undo_idx = self.undo.len() - 1; self.pending_commit = false;
-    }
-    fn do_undo(&mut self, s: &mut BuildScene, redo: bool) {
-        if redo { if self.undo_idx + 1 >= self.undo.len() { return; } self.undo_idx += 1; } else { if self.undo_idx == 0 { return; } self.undo_idx -= 1; }
-        s.anims = self.undo[self.undo_idx].clone(); if self.cur.is_some_and(|c| !s.anims.iter().any(|a| a.id == c)) { self.cur = s.anims.first().map(|a| a.id); } self.selkeys.clear(); self.touch(s);
-    }
+    fn commit(&mut self, s: &mut BuildScene) { self.steps.push(s.clone()); self.pending_commit = false; }
+    pub(crate) fn after_undo(&mut self, real: &BuildScene) { if self.cur.is_some_and(|c| !real.anims.iter().any(|a| a.id == c)) { self.cur = real.anims.first().map(|a| a.id); } self.selkeys.clear(); self.rev += 1; self.pose_key = None; self.pending_commit = false; self.sync_posed(real); }
+    pub(crate) fn flush(&mut self, s: &mut BuildScene) { if self.pending_commit { self.commit(s); } }
     fn new_anim(&mut self, s: &mut BuildScene, name: &str) -> u32 {
         let id = s.anims.iter().map(|a| a.id + 1).max().unwrap_or(1); s.anims.push(Anim::new(id, name)); self.cur = Some(id); self.time = 0.0; self.selkeys.clear(); self.touch(s); self.commit(s); id
     }
@@ -81,7 +91,6 @@ impl AnimateTab {
         if self.posed.is_none() || (real.sgen, real.xgen) != self.base_key {
             let external = self.posed.is_some(); self.posed = Some(real.clone()); self.base_key = (real.sgen, real.xgen); self.overridden.clear(); self.pose_key = None; self.gdrag = None;
             if external { self.picker.invalidate(); }
-            if self.undo.is_empty() || external { self.undo = vec![real.anims.clone()]; self.undo_idx = 0; }
             self.sel.validate(real);
         }
         if self.cur.is_none_or(|c| !real.anims.iter().any(|a| a.id == c)) { self.cur = real.anims.first().map(|a| a.id); }
@@ -94,9 +103,9 @@ impl AnimateTab {
 
     fn ensure_anim(&mut self, s: &mut BuildScene) { if self.anim(s).is_none() { let n = format!("clip{}", s.anims.len() + 1); self.new_anim(s, &n); } }
     fn key_chan(&mut self, s: &mut BuildScene, id: ObjId, chan: &Chan, v: [f32; 3]) {
-        let t = self.time; let rest = s.obj(id).map(|o| trs_of(o, chan)).unwrap_or(v);
+        let t = self.time; let rest = s.obj(id).map(|o| trs_of(o, chan)).unwrap_or(v); let ease = self.new_ease;
         let Some(a) = self.anim_mut(s) else { return }; let keys = a.tracks.entry(id).or_default().chan_mut(chan);
-        if keys.is_empty() && t > 1e-4 { set_key(keys, 0.0, rest, None); } set_key(keys, t, v, None);
+        let had = keys.iter().any(|k| (k.t - t).abs() < 1e-4); if keys.is_empty() && t > 1e-4 { set_key(keys, 0.0, rest, Some(ease)); } set_key(keys, t, v, if had { None } else { Some(ease) });
     }
     fn key_objects(&mut self, s: &mut BuildScene, ids: &[ObjId]) {
         self.ensure_anim(s); let mut n = 0;
@@ -136,13 +145,18 @@ impl AnimateTab {
             i.events.iter().any(|e| matches!(e, egui::Event::Copy)), i.events.iter().any(|e| matches!(e, egui::Event::Paste(_)))));
         let ctrl = m.command || m.ctrl; let fps = self.anim(s).map(|a| a.fps).unwrap_or(30.0); let len = self.anim(s).map(|a| a.length).unwrap_or(0.0);
         if copy { self.do_copy(s); } if paste { self.do_paste(s); }
+        if self.ex.key_menu.is_some() { return; }
         for k in pressed {
-            if ctrl { match k { Key::Z => self.do_undo(s, m.shift), Key::Y => self.do_undo(s, true), Key::A => { let ids = s.objects.iter().filter(|o| !o.locked).map(|o| o.id).collect(); self.sel.set_objs(ids, s); } Key::C if !copy => self.do_copy(s), Key::V if !paste => self.do_paste(s), _ => {} } continue; }
+            if ctrl && matches!(k, Key::ArrowLeft | Key::ArrowRight) { self.jump_marker(s, k == Key::ArrowRight); continue; }
+            if ctrl { match k { Key::Z => self.undo_asked.push(m.shift), Key::Y => self.undo_asked.push(true), Key::A => { let ids = s.objects.iter().filter(|o| !o.locked).map(|o| o.id).collect(); self.sel.set_objs(ids, s); } Key::C if !copy => self.do_copy(s), Key::V if !paste => self.do_paste(s), _ => {} } continue; }
             match k {
                 Key::Space => { self.playing = !self.playing; if self.playing && self.anim(s).is_some_and(|a| !a.looped) && self.time >= len - 1e-4 { self.time = 0.0; } }
                 Key::ArrowRight => { self.time = if m.shift { len } else { (self.time + 1.0 / fps).min(len) }; self.playing = false; } Key::ArrowLeft => { self.time = if m.shift { 0.0 } else { (self.time - 1.0 / fps).max(0.0) }; self.playing = false; }
                 Key::Period | Key::Comma => { if let Some(a) = self.anim(s) { let ts = a.key_times(); let t = self.time; let n = if k == Key::Period { ts.iter().copied().find(|x| *x > t + 1e-4) } else { ts.iter().rev().copied().find(|x| *x < t - 1e-4) }; if let Some(n) = n { self.time = n; } } }
-                Key::I => { let ids = self.sel.objs.clone(); if ids.is_empty() { self.toast("select an object first"); } else { self.key_objects(s, &ids); } }
+                Key::I if m.alt => self.remove_keys_here(s),
+                Key::I => { if self.sel.objs.is_empty() { self.toast("select an object first"); } else if self.ex.key_menu.is_none() { self.ex.key_menu = Some(ctx.input(|i| i.pointer.latest_pos()).unwrap_or_else(|| ctx.content_rect().center())); return; } }
+                Key::M => self.add_marker(s),
+                Key::F2 => { self.rename = self.anim(s).map(|a| a.name.clone()); }
                 Key::Delete | Key::Backspace => self.delete_selected_keys(s),
                 Key::W if !ctx.input(|i| i.pointer.secondary_down()) => self.gizmo_mode = GizmoMode::Translate, Key::E if !ctx.input(|i| i.pointer.secondary_down()) => self.gizmo_mode = GizmoMode::Rotate, Key::R if !ctx.input(|i| i.pointer.secondary_down()) => self.gizmo_mode = GizmoMode::Scale,
                 Key::Escape => { self.selkeys.clear(); }
@@ -173,6 +187,7 @@ impl AnimateTab {
                 let selset: HashSet<ObjId> = self.sel.objs.iter().copied().collect();
                 let has_anc = |o: &Object| { let mut q = o.parent.and_then(|q| po.obj(q)); let mut n = 0; while let Some(a) = q { if selset.contains(&a.id) { return true; } n += 1; if n > 64 { break; } q = a.parent.and_then(|q| po.obj(q)); } false };
                 let objs = self.sel.objs.iter().filter(|id| po.obj(**id).is_some_and(|o| !has_anc(o))).map(|&id| { let o = po.obj(id).unwrap(); let pinv = o.parent.map(|q| po.world_of(q).inverse()).unwrap_or(Mat4::IDENTITY); (id, po.world_of(id), pinv) }).collect();
+                self.ik_drag = self.sel.active().filter(|id| self.auto_ik && self.gizmo_mode == GizmoMode::Translate && po.obj(*id).is_some_and(|o| o.kind == crate::tabs::build::model::ObjKind::Bone)).map(|end| IkDrag { end, tip: ik::tail(po, end), start: ik::chain(po, end, self.ik_length).into_iter().filter_map(|b| po.obj(b).map(|o| (b, o.pos, o.rot, o.scl))).collect() });
                 self.gdrag = Some(GDrag { d, objs }); self.playing = false;
             } else if let Some(po) = self.posed.as_ref() {
                 let ray = self.cam.ray(ndc(p), w / h); let (wm, vis) = (po.world_matrices(), po.effective_visible());
@@ -195,22 +210,27 @@ impl AnimateTab {
                     gizmo::Delta::Rotate { axis, angle } => Mat4::from_translation(o) * Mat4::from_quat(Quat::from_axis_angle(axis.normalize(), angle)) * Mat4::from_translation(-o),
                     gizmo::Delta::Scale(s) => { let bm = Mat4::from_cols(b[0].extend(0.0), b[1].extend(0.0), b[2].extend(0.0), glam::Vec4::W); Mat4::from_translation(o) * bm * Mat4::from_scale(s) * bm.inverse() * Mat4::from_translation(-o) }
                 };
-                if let Some(po) = self.posed.as_mut() { for (id, w0, pinv) in &g.objs { if let Some(ob) = po.obj_mut(*id) { ob.set_local(*pinv * m * *w0); } } po.touch_xf(); }
+                if let Some(po) = self.posed.as_mut() {
+                    if let (Some(pull), gizmo::Delta::Translate(by)) = (&self.ik_drag, delta) {
+                        for (bone, pos, rot, scl) in &pull.start { if let Some(ob) = po.obj_mut(*bone) { ob.pos = *pos; ob.rot = *rot; ob.scl = *scl; } }
+                        po.touch_xf(); ik::reach(po, pull.end, pull.tip + by, self.ik_length);
+                    } else { for (id, w0, pinv) in &g.objs { if let Some(ob) = po.obj_mut(*id) { ob.set_local(*pinv * m * *w0); } } }
+                    po.touch_xf(); if build::constraints::solve(po) { po.touch_xf(); }
+                }
             }
         }
-        if released && self.gdrag.is_some() { let ids: Vec<ObjId> = self.gdrag.take().map(|g| g.objs.iter().map(|o| o.0).collect()).unwrap_or_default();
+        if released && self.gdrag.is_some() { let moved: Vec<ObjId> = self.gdrag.take().map(|g| g.objs.iter().map(|o| o.0).collect()).unwrap_or_default(); let ids: Vec<ObjId> = self.ik_drag.take().map_or(moved, |pull| pull.start.iter().map(|b| b.0).collect());
             if self.auto_key { self.commit_live(real, &ids); self.pose_key = None; } else { self.toast("auto-key is off: edit is preview only (it is lost when the time changes)"); } }
         let sel_for_render = if self.sel.objs.is_empty() { Sel::default() } else { self.sel.clone() };
         if let Some(po) = self.posed.as_ref() { preview::paint(ui, rect, &self.gpu, &self.rs, po, cx.shared, &self.cam, &self.view, &sel_for_render, &self.transient); }
         let painter = ui.painter_at(rect);
         if let (Some((org, basis)), Some(po)) = (self.posed.as_ref().and_then(|p| self.gizmo_frame(p)), self.posed.as_ref()) { let _ = po;
-            let v = gizmo::GView { cam: &self.cam, size, origin: org, basis }; gizmo::draw(&painter, rect, self.gizmo_mode, &v, self.gizmo_hover, self.gdrag.as_ref().map(|g| g.d.handle)); }
+            let v = gizmo::GView { cam: &self.cam, size, origin: org, basis }; gizmo::draw(&painter, rect, self.gizmo_mode, &v, self.gizmo_hover, self.gdrag.as_ref().map(|g| g.d.handle), false); }
         if let (Some(a), Some(b)) = (self.marq, ptr) { multisel::draw_marquee(&painter, a, b); }
         let a = self.anim(real); let hud = match a { Some(a) => format!("{}  |  {:.2}s / {:.2}s  frame {}  |  {}{}", a.name, self.time, a.length, (self.time * a.fps).round() as i32, if self.playing { "playing" } else { "paused" }, if self.auto_key { "  |  auto-key" } else { "" }), None => String::new() };
         painter.text(rect.left_top() + vec2(10.0, 8.0), egui::Align2::LEFT_TOP, hud, egui::FontId::monospace(12.0), Color32::from_rgb(255, 200, 120));
-        { let hint = "LMB select / gizmo   RMB orbit   MMB pan   wheel zoom   W/E/R mode   I key   Space play"; let g = painter.layout_no_wrap(hint.into(), egui::FontId::proportional(10.5), Color32::from_gray(150));
-          if g.size().x + 20.0 < rect.width() { painter.galley(rect.left_bottom() + vec2(10.0, -8.0 - g.size().y), g, Color32::from_gray(150)); } }
         for w in render::take_warnings() { self.toast(w); }
+        self.draw_ghosts(&painter, rect, real);
         if let Some((t, at)) = &self.toast { if at.elapsed().as_secs_f32() < 3.0 { let r = Rect::from_center_size(rect.center_bottom() - vec2(0.0, 30.0), vec2(7.5 * t.len() as f32 + 24.0, 26.0)); painter.rect_filled(r, 5.0, Color32::from_black_alpha(200)); painter.text(r.center(), egui::Align2::CENTER_CENTER, t, egui::FontId::proportional(13.0), Color32::WHITE); } }
         let _ = down;
     }
@@ -220,7 +240,7 @@ impl AnimateTab {
         ui.horizontal(|ui| { ui.label(egui::RichText::new("OUTLINER").size(10.0).extra_letter_spacing(1.4).color(crate::theme::BONE3)); ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { ui.add(egui::TextEdit::singleline(&mut self.filter).hint_text("Find…").desired_width(110.0)); }); });
         if self.order.0 != real.sgen { self.order = (real.sgen, real.ordered()); }
         let filt = self.filter.to_lowercase(); let animated: HashSet<ObjId> = self.anim(real).map(|a| a.tracks.keys().copied().collect()).unwrap_or_default();
-        if real.objects.is_empty() { ui.add_space(12.0); ui.label(egui::RichText::new("Nothing to animate yet. Objects you make in Model appear here.").color(crate::theme::BONE2)); if ui.button("Open Model").clicked() { crate::tabs::request_tab("model"); } return; }
+        if real.objects.is_empty() { ui.add_space(12.0); ui.label(egui::RichText::new("Nothing to animate yet. Objects you make while modelling appear here.").color(crate::theme::BONE2)); if ui.button("Back to modelling").clicked() { self.leave = true; } return; }
         let rows: Vec<(usize, usize)> = if filt.is_empty() { self.order.1.clone() } else { self.order.1.iter().copied().filter(|(i, _)| real.objects[*i].name.to_lowercase().contains(&filt)).collect() };
         let rh = ui.text_style_height(&egui::TextStyle::Body) + 6.0; let mut click: Option<(ObjId, egui::Modifiers)> = None;
         egui::ScrollArea::vertical().id_salt("anim_outliner").max_height((h - (ui.cursor().top() - top)).max(60.0)).auto_shrink([false, false]).show_rows(ui, rh, rows.len(), |ui, range| {
@@ -261,68 +281,58 @@ impl AnimateTab {
         if let Some(e) = edit { if let Some(p) = self.posed.as_mut() { if let Some(ob) = p.obj_mut(id) { ob.pos = e.pos; ob.rot = e.rot; ob.scl = e.scl; } p.touch_xf(); self.commit_live(real, &[id]); if !self.auto_key { self.toast("auto-key is off: preview only"); } } }
         if let Some((i, w)) = morph_edit { if let Some(p) = self.posed.as_mut() { if let Some(ob) = p.obj_mut(id) { ob.morphs[i].weight = w; } p.touch_xf(); self.commit_live(real, &[id]); } }
         if let Some(c) = key { self.ensure_anim(real); let v = self.posed.as_ref().and_then(|p| p.obj(id)).map(|o| trs_of(o, &c)).unwrap_or([0.0; 3]); self.key_chan(real, id, &c, v); self.touch(real); self.commit(real); }
+        self.layers_ui(ui, real);
+        self.drivers_ui(ui, real, id);
         crate::theme::section(ui, "Keys");
         ui.horizontal_wrapped(|ui| {
             if ui.button("Key selected").on_hover_text("I. Keys the current pose (position / rotation / scale + animated shape keys) of every selected object at the playhead").clicked() { let ids = self.sel.objs.clone(); self.key_objects(real, &ids); }
             if ui.button("Clear this object's keys").clicked() { if let Some(a) = self.anim_mut(real) { a.tracks.remove(&id); } self.selkeys.retain(|k| k.obj != id); self.touch(real); self.commit(real); } });
     }
 
-    fn top_bar(&mut self, ui: &mut egui::Ui, real: &mut BuildScene, cx: &mut TabCtx) {
-        let me = std::cell::RefCell::new((&mut *self, &mut *real, &mut *cx));
-        crate::theme::top_bar(ui, "animate", |ui| {
-            let mut g = me.borrow_mut(); let (this, real, _) = &mut *g;
-            let names: Vec<(u32, String)> = real.anims.iter().map(|a| (a.id, a.name.clone())).collect(); let curname = this.anim(real).map(|a| a.name.clone()).unwrap_or_else(|| "No clip".into());
-            ui.label(egui::RichText::new("Clip").color(crate::theme::BONE3));
-            if let Some(r) = &mut this.rename { let r2 = ui.add(egui::TextEdit::singleline(r).desired_width(140.0)); if r2.lost_focus() { let n = r.trim().to_string(); if !n.is_empty() { if let Some(a) = this.anim_mut(real) { a.name = n; } this.touch(real); this.commit(real); } this.rename = None; } else { r2.request_focus(); } }
-            else { egui::ComboBox::from_id_salt("clipsel").selected_text(curname).width(140.0).show_ui(ui, |ui| { for (id, n) in &names { if ui.selectable_label(this.cur == Some(*id), n).clicked() { this.cur = Some(*id); this.time = 0.0; this.selkeys.clear(); this.rev += 1; } } }).response.on_hover_text("The clip you are editing. Every clip exports with the model"); }
-            if crate::theme::tool_button(ui, "plus", false, "New clip", "", "An empty clip: pose objects to key them").clicked() { let n = format!("clip{}", real.anims.len() + 1); this.new_anim(real, &n); }
-            let has = this.cur.is_some();
-            crate::theme::more_menu(ui, "Clip", |ui| {
-                if ui.add_enabled(has, egui::Button::new("Rename")).clicked() { this.rename = this.anim(real).map(|a| a.name.clone()); ui.close(); }
-                if ui.add_enabled(has, egui::Button::new("Duplicate")).clicked() { if let Some(a) = this.anim(real).cloned() { let id = real.anims.iter().map(|a| a.id + 1).max().unwrap_or(1); let mut b = a; b.id = id; b.name = format!("{}_copy", b.name); real.anims.push(b); this.cur = Some(id); this.touch(real); this.commit(real); } ui.close(); }
-                if ui.add_enabled(has, egui::Button::new("Delete")).clicked() { if let Some(c) = this.cur { real.anims.retain(|a| a.id != c); this.cur = real.anims.first().map(|a| a.id); this.selkeys.clear(); this.touch(real); this.commit(real); } ui.close(); }
-            });
-            ui.add_space(10.0); ui.spacing_mut().item_spacing.x = 2.0;
-            for (m, icon, l, k) in [(GizmoMode::Translate, "move", "Move", "W"), (GizmoMode::Rotate, "rotate", "Rotate", "E"), (GizmoMode::Scale, "scale", "Scale", "R")] { if crate::theme::tool_button(ui, icon, this.gizmo_mode == m, l, k, "Gizmo for the selection. With auto-key on, every change is keyed").clicked() { this.gizmo_mode = m; } }
-            ui.spacing_mut().item_spacing.x = 6.0; ui.add_space(6.0);
-            ui.menu_button(this.view.menu_label(), |ui| { ui.set_min_width(300.0); render::view_ui(ui, "animate", &mut this.view, render::ViewUi { game: true, xray: false, shading: false }); ui.separator(); crate::forge_ui::toggle(ui, &mut this.local, "Local gizmo axes", ""); crate::forge_ui::toggle(ui, &mut this.snap, "Snap", ""); }); if this.view.filter_animates() { ui.ctx().request_repaint(); }
-        }, |ui| {
-            let mut g = me.borrow_mut(); let (this, real, cx) = &mut *g;
-            let r = crate::theme::primary_button(ui, "export", "Export", "Export the model with its clips: glTF for any 3D app, or a ready-to-drag engine bundle");
-            egui::Popup::menu(&r).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| { ui.set_min_width(280.0); this.export_menu(ui, real, cx); });
+    pub(crate) fn bar_left(&mut self, ui: &mut egui::Ui, real: &mut BuildScene) {
+                let names: Vec<(u32, String)> = real.anims.iter().map(|a| (a.id, a.name.clone())).collect(); let curname = self.anim(real).map(|a| a.name.clone()).unwrap_or_else(|| "No clip".into());
+        ui.label(egui::RichText::new("Clip").color(crate::theme::BONE3));
+        if let Some(r) = &mut self.rename { let r2 = ui.add(egui::TextEdit::singleline(r).desired_width(140.0)); if r2.lost_focus() { let n = r.trim().to_string(); if !n.is_empty() { if let Some(a) = self.anim_mut(real) { a.name = n; } self.touch(real); self.commit(real); } self.rename = None; } else { r2.request_focus(); } }
+        else { egui::ComboBox::from_id_salt("clipsel").selected_text(curname).width(140.0).show_ui(ui, |ui| { for (id, n) in &names { if ui.selectable_label(self.cur == Some(*id), n).clicked() { self.cur = Some(*id); self.time = 0.0; self.selkeys.clear(); self.rev += 1; } } }).response.on_hover_text("The clip you are editing. Every clip exports with the model"); }
+        if crate::theme::tool_button(ui, "plus", false, "New clip", "", "An empty clip: pose objects to key them").clicked() { let n = format!("clip{}", real.anims.len() + 1); self.new_anim(real, &n); }
+        let has = self.cur.is_some();
+        crate::theme::more_menu(ui, "Clip", |ui| {
+            if ui.add_enabled(has, egui::Button::new("Rename")).on_disabled_hover_text("Make a clip first").clicked() { self.rename = self.anim(real).map(|a| a.name.clone()); ui.close(); }
+            if ui.add_enabled(has, egui::Button::new("Duplicate")).on_disabled_hover_text("Make a clip first").clicked() { if let Some(a) = self.anim(real).cloned() { let id = real.anims.iter().map(|a| a.id + 1).max().unwrap_or(1); let mut b = a; b.id = id; b.name = format!("{}_copy", b.name); real.anims.push(b); self.cur = Some(id); self.touch(real); self.commit(real); } ui.close(); }
+            if ui.add_enabled(has, egui::Button::new("Delete")).on_disabled_hover_text("Make a clip first").clicked() { if let Some(c) = self.cur { real.anims.retain(|a| a.id != c); self.cur = real.anims.first().map(|a| a.id); self.selkeys.clear(); self.touch(real); self.commit(real); } ui.close(); }
         });
-        if let Some(d) = crate::tabs::fd::take("anim_bundle") { let msg = match write_bundle(real, cx.shared, &d) { Ok(n) => { real.godot_dir = Some(d.clone()); format!("Wrote {n} files to {}", d.display()) } Err(e) => format!("Export failed: {e}") }; self.export_msg = msg.clone(); self.toast(msg); }
-    }
-    fn export_menu(&mut self, ui: &mut egui::Ui, real: &mut BuildScene, cx: &mut TabCtx) {
-        let engine = crate::unity::name();
-        crate::theme::section(ui, "Clips in this export");
-        if real.anims.is_empty() { ui.label(egui::RichText::new("No clips yet: the model exports without animation.").small().color(crate::theme::BONE3)); }
-        for a in &real.anims { ui.label(egui::RichText::new(format!("{}   {:.2} s{}", a.name, a.length, if a.looped { "   loops" } else { "" })).color(crate::theme::BONE2)); }
-        crate::theme::section(ui, "Export as");
-        if ui.add(egui::Button::new(egui::RichText::new("glTF (.glb)…").strong()).min_size(vec2(ui.available_width(), 26.0))).on_hover_text("A standard .glb for any 3D app (Blender, Unity, Unreal, three.js): the model with its bones, shape keys and every clip").clicked() {
-            match build::glb::export_glb_plain(real, cx.shared) { Ok(b) => { let note = build::glb::export_note(real); if !note.is_empty() { notify(Level::Warn, note.trim_start_matches(" - ").to_string()); } let n = format!("{}.glb", build::glb::slug(&real.name)); crate::tabs::fd::save_bytes(move || crate::tabs::fd::Dialog::new().add_filter("glTF binary", &["glb"]).set_file_name(&n), b); } Err(e) => self.toast(format!("Export failed: {e}")) } ui.close(); }
-        ui.label(egui::RichText::new("For any 3D app: Blender, Unreal, three.js").small().color(crate::theme::BONE3)); ui.add_space(4.0);
-        if ui.add(egui::Button::new(egui::RichText::new(format!("{engine} bundle…")).strong()).min_size(vec2(ui.available_width(), 26.0))).on_hover_text("Pick a folder inside your project: the model, its clips (looping clips get -loop), textures and a ready-to-drag scene").clicked() {
-            crate::tabs::fd::export_folder("anim_bundle", move || crate::tabs::fd::Dialog::new().set_title(format!("Export the {engine} bundle into this folder (inside your {engine} project)"))); ui.close(); }
-        ui.label(egui::RichText::new(format!("Ready to drag into {engine}, with an AnimationPlayer")).small().color(crate::theme::BONE3));
-        if !self.export_msg.is_empty() { ui.add_space(4.0); ui.label(egui::RichText::new(&self.export_msg).small().color(crate::theme::BONE2)); }
+        ui.add_space(10.0); ui.spacing_mut().item_spacing.x = 2.0;
+        for (m, icon, l, k) in [(GizmoMode::Translate, "move", "Move", "W"), (GizmoMode::Rotate, "rotate", "Rotate", "E"), (GizmoMode::Scale, "scale", "Scale", "R")] { if crate::theme::tool_button(ui, icon, self.gizmo_mode == m, l, k, "Gizmo for the selection. With auto-key on, every change is keyed").clicked() { self.gizmo_mode = m; } }
+        ui.spacing_mut().item_spacing.x = 6.0; ui.add_space(6.0);
+        ui.menu_button(self.view.menu_label(), |ui| { ui.set_min_width(300.0); render::view_ui(ui, "animate", &mut self.view, render::ViewUi { game: true, xray: false, shading: false }); ui.separator(); crate::forge_ui::toggle(ui, &mut self.local, "Local gizmo axes", ""); crate::forge_ui::toggle(ui, &mut self.snap, "Snap", ""); }); if self.view.filter_animates() { ui.ctx().request_repaint(); }
     }
 
     fn jump_key(&mut self, s: &BuildScene, fwd: bool) { if let Some(a) = self.anim(s) { let ts = a.key_times(); let t = self.time; let n = if fwd { ts.iter().copied().find(|x| *x > t + 1e-4) } else { ts.iter().rev().copied().find(|x| *x < t - 1e-4) }; if let Some(n) = n { self.time = n; self.playing = false; } } }
+    fn ik_controls(&mut self, ui: &mut egui::Ui) {
+        if crate::theme::icon_text_button(ui, "bone", "Auto IK", self.auto_ik, "Auto IK: moving a bone drags its tip, and the bones above it bend to follow, like an arm following a hand").clicked() { self.auto_ik = !self.auto_ik; if self.auto_ik { self.gizmo_mode = GizmoMode::Translate; } }
+        if self.auto_ik { ui.add(crate::theme::drag_value(&mut self.ik_length).range(1..=8).suffix(" bones")).on_hover_text("How many bones bend: 2 for an arm or a leg"); }
+    }
     fn transport(&mut self, ui: &mut egui::Ui, real: &mut BuildScene) {
         let row = Rect::from_min_size(ui.cursor().min, vec2(ui.available_width(), 30.0)); ui.advance_cursor_after_rect(row);
         let (len, fps) = self.anim(real).map(|a| (a.length, a.fps)).unwrap_or((0.0, 30.0)); let has = self.cur.is_some() && self.anim(real).is_some();
         let mut left = ui.new_child(egui::UiBuilder::new().max_rect(row).layout(egui::Layout::left_to_right(egui::Align::Center)));
         if crate::theme::icon_text_button(&mut left, "key", "Auto-key", self.auto_key, "Auto-key: moving, rotating or scaling keys the change at the playhead. Off = preview only").clicked() { self.auto_key = !self.auto_key; }
+        if left.selectable_label(!self.ex.curves, "Keys view").on_hover_text("Keys on tracks").clicked() { self.ex.curves = false; }
+        if left.selectable_label(self.ex.curves, "Curves").on_hover_text("The graph editor: values over time, with curve handles").clicked() { self.ex.curves = true; }
+        self.show_menu(&mut left);
+        let roomy = row.width() >= 1400.0;
+        if roomy { self.ik_controls(&mut left); }
         if left.add(egui::Button::new("Insert key")).on_hover_text("I. Keys the current pose of every selected object at the playhead").clicked() { let ids = self.sel.objs.clone(); if ids.is_empty() { self.toast("select an object first"); } else { self.key_objects(real, &ids); } }
         let nk = self.selkeys.len();
         left.menu_button("Keys", |ui| { ui.set_min_width(220.0);
+            if !roomy { ui.horizontal(|ui| self.ik_controls(ui)); ui.separator(); }
             ui.label(egui::RichText::new(if nk == 0 { "Click keys on the tracks to select them".to_string() } else { crate::pl(format!("{nk} key(s) selected")) }).small().color(crate::theme::BONE3));
-            if ui.add_enabled(nk > 0, egui::Button::new("Copy").shortcut_text("Ctrl+C")).clicked() { self.do_copy(real); ui.close(); }
-            if ui.add_enabled(!self.clipboard.is_empty(), egui::Button::new("Paste at playhead").shortcut_text("Ctrl+V")).clicked() { self.do_paste(real); ui.close(); }
-            if ui.add_enabled(nk > 0, egui::Button::new("Delete").shortcut_text("Del")).clicked() { self.delete_selected_keys(real); ui.close(); }
+            if ui.add_enabled(nk > 0, egui::Button::new("Copy").shortcut_text("Ctrl+C")).on_disabled_hover_text("Select keys on the timeline first").clicked() { self.do_copy(real); ui.close(); }
+            if ui.add_enabled(!self.clipboard.is_empty(), egui::Button::new("Paste at playhead").shortcut_text("Ctrl+V")).on_disabled_hover_text("Copy something first").clicked() { self.do_paste(real); ui.close(); }
+            if ui.add_enabled(nk > 0, egui::Button::new("Delete").shortcut_text("Del")).on_disabled_hover_text("Select keys on the timeline first").clicked() { self.delete_selected_keys(real); ui.close(); }
+            ui.separator(); ui.horizontal(|ui| { ui.label(egui::RichText::new("New keys").small().color(crate::theme::BONE3)); egui::ComboBox::from_id_salt("anim_new_ease").selected_text(self.new_ease.label()).show_ui(ui, |ui| { for e in Ease::ALL { ui.selectable_value(&mut self.new_ease, e, e.label()); } }).response.on_hover_text("How keys you add from now on move to the next one. Auto curve moves smoothly through every key"); });
             ui.separator(); ui.label(egui::RichText::new("Easing into the selected keys").small().color(crate::theme::BONE3));
-            for e in Ease::ALL { if ui.add_enabled(nk > 0, egui::Button::new(e.label())).clicked() { let sel = self.selkeys.clone(); if let Some(a) = self.anim_mut(real) { a.set_ease(&sel, e); } self.touch(real); self.commit(real); ui.close(); } }
+            for e in Ease::ALL { if ui.add_enabled(nk > 0, egui::Button::new(e.label())).on_disabled_hover_text("Select keys on the timeline first").clicked() { let sel = self.selkeys.clone(); if let Some(a) = self.anim_mut(real) { a.set_ease(&sel, e); } self.touch(real); self.commit(real); ui.close(); } }
         });
         let left_end = left.min_rect().right();
         let mut right = ui.new_child(egui::UiBuilder::new().max_rect(row).layout(egui::Layout::right_to_left(egui::Align::Center)));
@@ -349,6 +359,15 @@ impl AnimateTab {
             if ui.add(crate::theme::drag_value(&mut f).range(0..=last.max(0)).prefix("frame ")).on_hover_text("The playhead's frame. Drag or type").changed() { self.time = (f as f32 / fps).clamp(0.0, len); self.playing = false; }
             ui.label(egui::RichText::new(format!("{:.2} s", self.time)).monospace().color(crate::theme::BONE3));
         });
+    }
+    fn curves(&mut self, ui: &mut egui::Ui, real: &mut BuildScene) {
+        let Some(index) = self.cur.and_then(|c| real.anims.iter().position(|a| a.id == c)) else { return };
+        let mut anim = real.anims[index].clone();
+        let mut playing = self.playing;
+        let out = graph::show(ui, &mut self.ex.graph, &mut anim, real, &self.sel.objs, &mut self.time, &mut playing);
+        self.playing = playing;
+        if out.changed { real.anims[index] = anim; self.selkeys.clear(); self.touch(real); self.pending_commit = true; }
+        if out.commit { self.commit(real); }
     }
     fn timeline(&mut self, ui: &mut egui::Ui, real: &mut BuildScene) {
         const LW: f32 = 190.0; const RH: f32 = 20.0; const TOP: f32 = 24.0;
@@ -386,6 +405,8 @@ impl AnimateTab {
         { let lane = Rect::from_min_max(pos2(rect.left(), rect.bottom() - lane_h), rect.max); let mut evs = a.sfx.clone(); let len = a.length;
           let o = crate::sfx::ui::lane(ui, lane, &t2x, &|x| x2t(x).clamp(0.0, len), a.length, a.fps, &mut evs, &mut self.sfx_lane);
           if o.changed { if let Some(m) = self.anim_mut(real) { m.sfx = evs; } } if o.commit { self.commit(real); } }
+        let on_flag = self.marker_flags(ui, real, Rect::from_min_max(pos2(rect.left() + LW, rect.top()), pos2(rect.right(), rect.top() + TOP)), &t2x, &x2t);
+        for m in &a.markers { let x = t2x(m.t); if x > rect.left() + LW && x < rect.right() { painter.line_segment([pos2(x, rect.top() + TOP), pos2(x, rect.bottom() - lane_h)], Stroke::new(1.0, Color32::from_rgba_unmultiplied(235, 190, 80, 60))); } }
         let ptr = ctx.input(|i| i.pointer.latest_pos()); let mods = ctx.input(|i| i.modifiers);
         let end_x = t2x(a.length); let over_end = ptr.is_some_and(|p| (p.x - end_x).abs() <= 7.0 && p.y >= rect.top() && p.y < rect.bottom() - lane_h && p.x > rect.left() + LW);
         if end_x > rect.left() + LW && end_x <= rect.right() + 4.0 {
@@ -394,12 +415,12 @@ impl AnimateTab {
             painter.rect_filled(Rect::from_center_size(pos2(end_x, rect.top() + TOP - 6.0), vec2(10.0, 12.0)), 2.0, Color32::from_rgb(255, 106, 26));
             if hot { ctx.set_cursor_icon(egui::CursorIcon::ResizeHorizontal); painter.text(pos2(end_x - 8.0, rect.top() + TOP + 4.0), egui::Align2::RIGHT_TOP, format!("ends at {:.2} s", a.length), egui::FontId::monospace(11.0), Color32::WHITE); }
         }
-        let hit_key = |p: egui::Pos2| key_px.iter().filter(|(kp, _, _)| (kp.x - p.x).abs() < 7.0 && (kp.y - p.y).abs() < RH / 2.0).min_by(|a, b| (a.0.x - p.x).abs().partial_cmp(&(b.0.x - p.x).abs()).unwrap()).map(|(_, ri, k)| (*ri, k.clone()));
+        let hit_key = |p: egui::Pos2| key_px.iter().filter(|(kp, _, _)| (kp.x - p.x).abs() < 7.0 && (kp.y - p.y).abs() < RH / 2.0).min_by(|a, b| (a.0.x - p.x).abs().total_cmp(&(b.0.x - p.x).abs())).map(|(_, ri, k)| (*ri, k.clone()));
         let select_key = |this: &mut Self, ri: usize, k: &KeyId, extend: bool| {
             if !extend && !this.selkeys.contains(k) { this.selkeys.clear(); } this.selkeys.insert(k.clone());
             if rows[ri].1.is_none() { if let Some(t) = a.tracks.get(&k.obj) { for c in t.chans() { if t.chan(&c).is_some_and(|ks| ks.iter().any(|kk| ms(kk.t) == k.ms)) { this.selkeys.insert(KeyId { obj: k.obj, chan: c, ms: k.ms }); } } } }
         };
-        let pressed = resp.hovered() && ctx.input(|i| i.pointer.button_pressed(egui::PointerButton::Primary));
+        let pressed = !on_flag && resp.hovered() && ctx.input(|i| i.pointer.button_pressed(egui::PointerButton::Primary));
         if pressed { if let Some(p) = ptr { self.playing = false;
             if over_end && hit_key(p).is_none() { self.tl_drag = Some(TlDrag::Length { pps }); }
             else if p.y < rect.top() + TOP || (p.x < rect.left() + LW) {
@@ -419,18 +440,13 @@ impl AnimateTab {
         let mut act: Option<u8> = None; let mut ease: Option<Ease> = None;
         resp.context_menu(|ui| { if self.selkeys.is_empty() { ui.label("right-click a key"); } else {
             ui.label(crate::pl(format!("{} key(s)", self.selkeys.len()))); for e in Ease::ALL { if ui.button(format!("ease: {}", e.label())).clicked() { ease = Some(e); ui.close(); } }
-            ui.separator(); if ui.button("Copy").clicked() { act = Some(0); ui.close(); } if ui.button("Delete").clicked() { act = Some(1); ui.close(); } }
+            ui.separator(); if ui.button("Copy").clicked() { act = Some(0); ui.close(); } if ui.button(eframe::egui::RichText::new("Delete").color(crate::theme::DANGER)).clicked() { act = Some(1); ui.close(); } }
             if !self.clipboard.is_empty() && ui.button("Paste at playhead").clicked() { act = Some(2); ui.close(); } });
         if let Some(e) = ease { let sel = self.selkeys.clone(); if let Some(an) = self.anim_mut(real) { an.set_ease(&sel, e); } self.touch(real); self.commit(real); }
         match act { Some(0) => self.do_copy(real), Some(1) => self.delete_selected_keys(real), Some(2) => self.do_paste(real), _ => {} }
     }
 }
 
-fn write_bundle(scene: &BuildScene, shared: &Shared, dir: &std::path::Path) -> Result<usize, String> {
-    let files = build::glb::engine_bundle(scene, shared, dir).map_err(|e| e.to_string())?;
-    if crate::unity::is_unity() { let msg = crate::unity::write_export(dir, &files).map_err(|e| e.to_string())?; if crate::unity::project_root(dir).is_none() { notify(Level::Warn, msg); } return Ok(files.len()); }
-    let n = build::glb::write_files(dir, &files).map_err(|e| e.to_string())?; let note = build::glb::export_note(scene); if !note.is_empty() { notify(Level::Warn, note.trim_start_matches(" - ").to_string()); } Ok(n)
-}
 fn transport_btn(ui: &mut egui::Ui, kind: u8, on: bool, tip: &str) -> egui::Response {
     let (rect, resp) = ui.allocate_exact_size(vec2(30.0, 28.0), egui::Sense::click()); let p = ui.painter(); let en = ui.is_enabled(); let hot = resp.hovered() && en;
     if on { p.rect_filled(rect, 6.0, crate::theme::a_ember(30)); p.rect_stroke(rect, 6.0, Stroke::new(1.0, crate::theme::a_ember(110)), egui::StrokeKind::Inside); }
@@ -459,29 +475,41 @@ fn key_dot(ui: &mut egui::Ui, has: bool, tip: &str) -> egui::Response {
     resp.on_hover_text(tip)
 }
 
-impl Tab for AnimateTab {
-    fn id(&self) -> &'static str { "animate" }
-    fn help(&self) -> &'static str { "+ (timeline) - new clip      Space - play / stop      Left / Right - step a frame\nW / E / R - move / rotate / scale gizmo      I - key the selection (auto-key keys every change)\nClick keys to select, Shift-click to add, drag to move them; Ctrl+C / Ctrl+V copy and paste keys; Del deletes them\nCtrl+wheel on the timeline zooms, wheel scrolls\nSounds lane (bottom of the timeline): right-click to add a sound, drag to move; drop an audio file to place it at the playhead\nClips export with the GLB / Godot bundle (looping clips get -loop)" }
-    fn open_path_active(&mut self, p: &std::path::Path, _cx: &mut TabCtx) -> bool {
-        if !crate::sfx::ui::is_audio(p) { return false; }
-        let (ids, msg) = crate::sfx::ui::import(&[p.to_path_buf()]); let h = self.handle.clone(); let mut g = h.write().unwrap_or_else(|e| e.into_inner()); let t = self.time;
-        let placed = match self.anim_mut(&mut g) { Some(a) => { for id in &ids { let e = crate::sfx::SfxEvent { id: crate::sfx::next_id(&a.sfx), t, sound: *id, vol: 1.0, pitch: 0.0, rand: 0.0 }; a.sfx.push(e); } !ids.is_empty() } None => false };
-        if placed { self.commit(&mut g); }
-        self.toast = Some((if placed { format!("{msg} - placed at {t:.2} s on the Sounds lane") } else { format!("{msg} to the sound bank (create a clip to place it)") }, std::time::Instant::now())); true
+impl Animator {
+    pub(crate) fn drop_audio(&mut self, p: &std::path::Path, g: &mut BuildScene) {
+        let (ids, msg) = crate::sfx::ui::import(&[p.to_path_buf()]); let t = self.time;
+        let placed = match self.anim_mut(g) { Some(a) => { for id in &ids { let e = crate::sfx::SfxEvent { id: crate::sfx::next_id(&a.sfx), t, sound: *id, vol: 1.0, pitch: 0.0, rand: 0.0 }; a.sfx.push(e); } !ids.is_empty() } None => false };
+        if placed { self.commit(g); }
+        self.toast(if placed { format!("{msg} - placed at {t:.2} s on the Sounds lane") } else { format!("{msg} to the sound bank (create a clip to place it)") });
     }
-    fn title(&self) -> &'static str { "ANIMATE" }
-    fn ui(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
-        let handle = self.handle.clone(); let mut g = handle.write().unwrap_or_else(|e| e.into_inner()); let real: &mut BuildScene = &mut g; let ctx = ui.ctx().clone();
+    pub(crate) fn key_requested(&mut self, real: &mut BuildScene, asked: Vec<ObjId>) {
+        let ids: Vec<ObjId> = asked.into_iter().filter(|i| real.obj(*i).is_some()).collect(); self.sync_posed(real); self.apply_pose(real); self.key_objects(real, &ids); self.sync_posed(real);
+    }
+    pub(crate) fn run_command(&mut self, id: &str, real: &mut BuildScene) {
+        self.sync_posed(real);
+        match id {
+            "anim:play" => { let len = self.anim(real).map(|a| a.length).unwrap_or(0.0); self.playing = !self.playing; if self.playing && self.time >= len - 1e-4 { self.time = 0.0; } }
+            "anim:key" => { let ids = self.sel.objs.clone(); if ids.is_empty() { self.toast("select an object first"); } else { self.key_objects(real, &ids); } }
+            "anim:unkey" => self.remove_keys_here(real),
+            "anim:marker" => self.add_marker(real),
+            "anim:clip" => { let n = format!("clip{}", real.anims.len() + 1); self.new_anim(real, &n); }
+            _ => {}
+        }
+    }
+    pub(crate) fn begin(&mut self, ctx: &egui::Context, real: &mut BuildScene, dt: f32) {
         self.sync_posed(real);
         if !self.framed && !real.objects.is_empty() { self.framed = true; preview::frame_all(&mut self.cam, real); }
-        let reqs = build::take_key_requests(); if !reqs.is_empty() { let ids: Vec<ObjId> = reqs.into_iter().filter(|i| real.obj(*i).is_some()).collect(); self.apply_pose(real); self.key_objects(real, &ids); self.sync_posed(real); }
-        self.handle_keys(&ctx, real);
+        self.handle_keys(ctx, real);
         if self.playing { if let Some(a) = self.anim(real) { if !self.sfx_was { crate::sfx::trigger(&a.sfx, self.time - 1e-4, self.time, a.length); }
-            let (t, keep) = a.advance(self.time, cx.dt); crate::sfx::trigger(&a.sfx, self.time, t, a.length); self.time = t; self.playing = keep && a.length > 0.0; } else { self.playing = false; } ctx.request_repaint(); }
+            let (t, keep) = a.advance(self.time, dt); crate::sfx::trigger(&a.sfx, self.time, t, a.length); self.time = t; self.playing = keep && a.length > 0.0; } else { self.playing = false; } ctx.request_repaint(); }
         self.sfx_was = self.playing;
         self.apply_pose(real);
-        self.top_bar(ui, real, cx);
-        egui::Panel::bottom("anim_tl").resizable(true).default_size(240.0).size_range(150.0..=520.0).frame(crate::theme::card().inner_margin(egui::Margin::symmetric(10, 6))).show(ui, |ui| { self.transport(ui, real); ui.add_space(4.0); self.timeline(ui, real); });
+    }
+    pub(crate) fn body(&mut self, ui: &mut egui::Ui, real: &mut BuildScene, cx: &mut TabCtx) {
+        let ctx = ui.ctx().clone();
+        egui::Panel::bottom("anim_tl").resizable(true).default_size(240.0).size_range(150.0..=520.0).frame(crate::theme::card().inner_margin(egui::Margin::symmetric(10, 6))).show(ui, |ui| { self.transport(ui, real); ui.add_space(4.0); if self.ex.curves && self.anim(real).is_some() { self.curves(ui, real); } else { self.timeline(ui, real); } });
+        self.key_menu(&ctx, real);
+        if ctx.data_mut(|d| d.remove_temp::<bool>(egui::Id::unique("anim_add_marker"))).is_some() { self.add_marker(real); }
         { let w = (ui.available_width() * 0.22).clamp(240.0, 340.0); egui::Panel::right("anim_side").default_size(w).size_range(220.0..=400.0).frame(crate::theme::card()).show(ui, |ui| crate::theme::fixed_panel(ui, |ui| {
             let h = (ui.available_height() * 0.42).clamp(100.0, 320.0); ui.allocate_ui(vec2(ui.available_width(), h), |ui| { ui.set_min_height(h); self.outliner(ui, real, h); }); ui.separator();
             egui::ScrollArea::vertical().id_salt("anim_insp").auto_shrink([false, false]).show(ui, |ui| self.inspector(ui, real)); })); }
@@ -489,24 +517,16 @@ impl Tab for AnimateTab {
         if self.pending_commit && !ctx.input(|i| i.pointer.any_down()) { self.commit(real); }
         self.sync_posed(real);
     }
-    fn save_entries(&self, _cx: &mut TabCtx) -> Vec<(String, Vec<u8>)> {
-        vec![("state.json".into(), serde_json::to_vec(&serde_json::json!({"clip": self.cur, "time": self.time, "auto_key": self.auto_key})).unwrap_or_default())]
-    }
-    fn load_entries(&mut self, e: &HashMap<String, Vec<u8>>, _cx: &mut TabCtx) {
-        if let Some(v) = e.get("state.json").and_then(|b| crate::project::parse::<serde_json::Value>(b)) { self.cur = v["clip"].as_u64().map(|x| x as u32); self.time = v["time"].as_f64().unwrap_or(0.0) as f32; self.auto_key = v["auto_key"].as_bool().unwrap_or(true); }
-        self.posed = None; self.undo.clear(); self.selkeys.clear(); self.sel = Sel::default(); self.picker.invalidate();
-    }
-    fn test_scenario(&mut self, cx: &mut TabCtx) { self.scenario(cx); }
-    fn load_example(&mut self, cx: &mut TabCtx) {
-        let empty: bool = { let scene = self.handle.read().unwrap_or_else(|e| e.into_inner()); scene.objects.is_empty() && scene.anims.is_empty() };
-        if !empty { crate::tabs::notify(crate::tabs::Level::Warn, "The Animate example needs an empty scene. Start a new file in Model first"); return; }
-        self.scenario(cx);
+    pub(crate) fn state(&self, open: bool) -> Vec<u8> { serde_json::to_vec(&serde_json::json!({"clip": self.cur, "time": self.time, "auto_key": self.auto_key, "open": open})).unwrap_or_default() }
+    pub(crate) fn load_state(&mut self, bytes: &[u8]) -> bool {
+        let Some(v) = crate::project::parse::<serde_json::Value>(bytes) else { return false };
+        self.cur = v["clip"].as_u64().map(|x| x as u32); self.time = v["time"].as_f64().unwrap_or(0.0) as f32; self.auto_key = v["auto_key"].as_bool().unwrap_or(true);
+        v["open"].as_bool().unwrap_or(false)
     }
 }
 
-impl AnimateTab {
-    fn scenario(&mut self, cx: &mut TabCtx) {
-        let handle = self.handle.clone(); let mut g = handle.write().unwrap_or_else(|e| e.into_inner()); let s: &mut BuildScene = &mut g;
+impl Animator {
+    pub(crate) fn scenario_keys(&mut self, s: &mut BuildScene, cx: &mut TabCtx) -> (u32, u32, ObjId) {
         if s.objects.is_empty() { preview::demo_scene(s, cx.shared); }
         let find = |s: &BuildScene, n: &str| s.objects.iter().find(|o| o.name == n).map(|o| o.id).unwrap_or_else(|| panic!("no object {n}"));
         let torso = find(s, "Torso"); { let o = s.obj_mut(torso).unwrap(); let base = o.mesh.verts.clone(); let verts: Vec<[f32; 3]> = base.iter().map(|v| [v[0] * 1.5, v[1], v[2] * 1.5]).collect(); o.morphs.push(Morph { name: "puff".into(), weight: 0.0, verts }); }
@@ -528,7 +548,10 @@ impl AnimateTab {
         self.posed.as_mut().unwrap().obj_mut(al).unwrap().rot = [-2.2, 0.0, 0.3]; self.commit_live(s, &[al]); self.commit(s);
         let w = s.anims.iter().find(|a| a.id == id2).unwrap(); assert_eq!(w.tracks[&al].rot.len(), 2, "rest key at 0 + key at 0.5"); assert_eq!(w.tracks[&al].rot[0].t, 0.0);
         self.selkeys = [KeyId { obj: al, chan: Chan::Rot, ms: 500 }].into(); self.do_copy(s); self.time = 0.9; self.do_paste(s); assert_eq!(s.anims.iter().find(|a| a.id == id2).unwrap().tracks[&al].rot.len(), 3);
-        self.do_undo(s, false); assert_eq!(s.anims.iter().find(|a| a.id == id2).unwrap().tracks[&al].rot.len(), 2); self.do_undo(s, true); assert_eq!(s.anims.iter().find(|a| a.id == id2).unwrap().tracks[&al].rot.len(), 3);
+        let _ = cx; self.sel.set_objs(vec![ul], s); (id, id2, al)
+    }
+    pub(crate) fn scenario_view(&mut self, s: &mut BuildScene, cx: &mut TabCtx, id: u32) {
+        let ul = self.sel.active().expect("the walk leg");
         self.cur = Some(id); self.time = 0.4; self.selkeys.clear(); self.rev += 1; self.pose_key = None; self.sync_posed(s);
         self.sel.set_objs(vec![ul], s); self.cam = Cam::default(); preview::frame_all(&mut self.cam, s); self.cam.yaw = 0.5; self.cam.pitch = 0.2; self.cam.target = Vec3::new(0.0, 1.0, 0.0); self.cam.dist = 6.0; self.framed = true;
         let glb = glb_bytes(s, cx.shared);

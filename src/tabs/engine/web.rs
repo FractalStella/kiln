@@ -308,8 +308,8 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut WebUi, proj: &Path, ctx: &egui::Con
             } });
             if building { f::chip(ui, "Building...", Tone::Gold); }
             if let Some(out) = st.out.clone() {
-                if theme::quiet_button(ui, "Open the folder", "Show the finished export in your file manager").clicked() { let program = if cfg!(windows) { "explorer" } else if cfg!(target_os = "macos") { "open" } else { "xdg-open" }; let _ = std::process::Command::new(program).arg(&out).spawn(); }
-                if st.preview.is_none() { if theme::quiet_button(ui, "Test in the browser", "Starts a small local web server for the export and opens it").clicked() { match serve(out.clone(), o.threads) { Ok(p) => { let url = format!("http://127.0.0.1:{}/", p.port); let program = if cfg!(windows) { "explorer" } else if cfg!(target_os = "macos") { "open" } else { "xdg-open" }; let _ = std::process::Command::new(program).arg(&url).spawn(); st.msg = format!("Serving {} at {url}", out.display()); st.preview = Some(p); } Err(e) => st.msg = e } } }
+                if theme::quiet_button(ui, "Open the folder", "Show the finished export in your file manager").clicked() { let program = if cfg!(windows) { "explorer" } else if cfg!(target_os = "macos") { "open" } else { "xdg-open" }; let _ = crate::engine_command::engine_command(program).arg(&out).spawn(); }
+                if st.preview.is_none() { if theme::quiet_button(ui, "Test in the browser", "Starts a small local web server for the export and opens it").clicked() { match serve(out.clone(), o.threads) { Ok(p) => { let url = format!("http://127.0.0.1:{}/", p.port); let program = if cfg!(windows) { "explorer" } else if cfg!(target_os = "macos") { "open" } else { "xdg-open" }; let _ = crate::engine_command::engine_command(program).arg(&url).spawn(); st.msg = format!("Serving {} at {url}", out.display()); st.preview = Some(p); } Err(e) => st.msg = e } } }
                 else if theme::quiet_button(ui, "Stop the test server", "Closes the local test server").clicked() { if let Some(p) = st.preview.take() { p.stop(); } st.msg = "Stopped".into(); }
             }
         });

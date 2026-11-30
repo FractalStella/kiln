@@ -29,11 +29,11 @@ pub fn shift_extras(a: &mut Anim, frames: &[i64], dq: i64) { if dq == 0 { return
 pub fn delete_extras(a: &mut Anim, frames: &[i64]) -> usize { let mut n = 0; for (_, k) in extra_lists(a) { let b = k.len(); k.retain(|k| !frames.contains(&tq(k.t))); n += b - k.len(); } n }
 pub fn copy_extras(a: &Anim, frames: &[i64], t0: i64) -> Vec<(XRef, f32, Key)> { let mut out = vec![]; for (r, k) in extra_lists_ref(a) { for k in k { if frames.contains(&tq(k.t)) { out.push((r.clone(), (tq(k.t) - t0) as f32 / 10000.0, k.clone())); } } } out }
 pub fn paste_extras(a: &mut Anim, clip: &[(XRef, f32, Key)], at: f32) -> Vec<i64> { let mut out = vec![];
-    for (r, dt, k) in clip { let t = at + dt; let keys = extra_entry(a, r); keys.retain(|x| (x.t - t).abs() > 1e-4); let mut nk = k.clone(); nk.t = t; keys.push(nk); keys.sort_by(|p, q| p.t.partial_cmp(&q.t).unwrap()); out.push(tq(t)); }
+    for (r, dt, k) in clip { let t = at + dt; let keys = extra_entry(a, r); keys.retain(|x| (x.t - t).abs() > 1e-4); let mut nk = k.clone(); nk.t = t; keys.push(nk); keys.sort_by(|p, q| p.t.total_cmp(&q.t)); out.push(tq(t)); }
     let mx = out.iter().copied().max().unwrap_or(0) as f32 / 10000.0; if mx > a.length { a.length = mx; } out.sort(); out.dedup(); out }
 pub fn loop_extras(a: &mut Anim, pingpong: bool, at: f32) -> usize { let mut added = 0; let mut maxt = a.length;
     for (_, k) in extra_lists(a) { if pingpong { added += pingpong_keys(k); if let Some(l) = k.last() { maxt = maxt.max(l.t); } }
-        else if let Some(f) = k.first().cloned() { if at > f.t + 1e-4 { let mut nk = f; nk.t = at; k.retain(|x| (x.t - at).abs() > 1e-4); k.push(nk); k.sort_by(|p, q| p.t.partial_cmp(&q.t).unwrap()); added += 1; maxt = maxt.max(at); } } }
+        else if let Some(f) = k.first().cloned() { if at > f.t + 1e-4 { let mut nk = f; nk.t = at; k.retain(|x| (x.t - at).abs() > 1e-4); k.push(nk); k.sort_by(|p, q| p.t.total_cmp(&q.t)); added += 1; maxt = maxt.max(at); } } }
     if maxt > a.length { a.length = maxt; } added }
 #[cfg(test)] pub fn has_key(a: &Anim, s: &KSel) -> bool { track_of(a, s.target).is_some_and(|tr| match s.ch { Some(c) => tr.chan(c).iter().any(|k| tq(k.t) == s.t), None => tr.ffd.iter().any(|k| tq(k.t) == s.t) }) }
 #[cfg(test)] pub fn count_keys(a: &Anim) -> usize { a.bones.values().chain(a.nodes.values()).map(|t| Chan::ALL.iter().map(|c| t.chan(*c).len()).sum::<usize>() + t.ffd.len()).sum() }
@@ -52,7 +52,7 @@ fn shift<K>(keys: &mut Vec<K>, times: &[i64], dq: i64, get: impl Fn(&K) -> f32, 
     for (k, m) in keys.iter_mut().zip(&moved) { if *m { let t = tq(get(k)) + dq; set(k, t as f32 / 10000.0); } }
     let dest: Vec<i64> = keys.iter().zip(&moved).filter(|(_, m)| **m).map(|(k, _)| tq(get(k))).collect();
     let mut i = 0; keys.retain(|k| { let keep = moved[i] || !dest.contains(&tq(get(k))); i += 1; keep });
-    keys.sort_by(|a, b| get(a).partial_cmp(&get(b)).unwrap());
+    keys.sort_by(|a, b| get(a).total_cmp(&get(b)));
 }
 pub fn delete_keys(a: &mut Anim, sel: &[KSel]) -> usize {
     let mut n = 0;
@@ -68,8 +68,8 @@ pub fn scale_keys(a: &mut Anim, sel: &mut Vec<KSel>, factor: f32, pivot: f32) {
     let nt = |t: i64| tq((pivot + (t as f32 / 10000.0 - pivot) * factor).clamp(0.0, 600.0));
     for (tg, ch) in groups { let times: Vec<i64> = sel.iter().filter(|s| s.target == tg && s.ch == ch).map(|s| s.t).collect(); let Some(tr) = track_mut(a, tg) else { continue };
         let f = |keys_t: &mut f32| { *keys_t = nt(tq(*keys_t)) as f32 / 10000.0; };
-        match ch { Some(c) => { for k in tr.chan_mut(c).iter_mut() { if times.contains(&tq(k.t)) { f(&mut k.t); for h in [&mut k.hl, &mut k.hr] { h[0] *= factor; } } } tr.chan_mut(c).sort_by(|p, q| p.t.partial_cmp(&q.t).unwrap()); tr.chan_mut(c).dedup_by(|b, a| tq(a.t) == tq(b.t)); }
-            None => { for k in tr.ffd.iter_mut() { if times.contains(&tq(k.t)) { f(&mut k.t); } } tr.ffd.sort_by(|p, q| p.t.partial_cmp(&q.t).unwrap()); tr.ffd.dedup_by(|b, a| tq(a.t) == tq(b.t)); } } }
+        match ch { Some(c) => { for k in tr.chan_mut(c).iter_mut() { if times.contains(&tq(k.t)) { f(&mut k.t); for h in [&mut k.hl, &mut k.hr] { h[0] *= factor; } } } tr.chan_mut(c).sort_by(|p, q| p.t.total_cmp(&q.t)); tr.chan_mut(c).dedup_by(|b, a| tq(a.t) == tq(b.t)); }
+            None => { for k in tr.ffd.iter_mut() { if times.contains(&tq(k.t)) { f(&mut k.t); } } tr.ffd.sort_by(|p, q| p.t.total_cmp(&q.t)); tr.ffd.dedup_by(|b, a| tq(a.t) == tq(b.t)); } } }
     for s in sel.iter_mut() { s.t = nt(s.t); }
     let mx = sel.iter().map(|s| s.t).max().unwrap_or(0) as f32 / 10000.0; if mx > a.length { a.length = mx; }
 }
@@ -85,8 +85,8 @@ pub fn copy_keys(a: &Anim, sel: &[KSel]) -> Vec<ClipKey> {
 pub fn paste_keys(a: &mut Anim, clip: &[ClipKey], onto: Option<Target>, at: f32) -> Vec<KSel> {
     let single = clip.windows(2).all(|w| w[0].target == w[1].target); let mut out = vec![];
     for c in clip { let tg = if single { onto.unwrap_or(c.target) } else { c.target }; let t = at + c.dt; let tr = track_entry(a, tg);
-        match c.ch { Some(ch) => { if matches!(tg, Target::Bone(_)) && ch == Chan::Alpha { continue; } let mut k = c.key.clone(); k.t = t; let keys = tr.chan_mut(ch); keys.retain(|x| (x.t - t).abs() > 1e-4); keys.push(k); keys.sort_by(|p, q| p.t.partial_cmp(&q.t).unwrap()); out.push(KSel { target: tg, ch: Some(ch), t: tq(t) }); }
-            None => { if let Some(vk) = &c.vkey { if single && onto.is_some_and(|o| o != c.target) { continue; } let mut k = vk.clone(); k.t = t; tr.ffd.retain(|x| (x.t - t).abs() > 1e-4); tr.ffd.push(k); tr.ffd.sort_by(|p, q| p.t.partial_cmp(&q.t).unwrap()); out.push(KSel { target: tg, ch: None, t: tq(t) }); } } } }
+        match c.ch { Some(ch) => { if matches!(tg, Target::Bone(_)) && ch == Chan::Alpha { continue; } let mut k = c.key.clone(); k.t = t; let keys = tr.chan_mut(ch); keys.retain(|x| (x.t - t).abs() > 1e-4); keys.push(k); keys.sort_by(|p, q| p.t.total_cmp(&q.t)); out.push(KSel { target: tg, ch: Some(ch), t: tq(t) }); }
+            None => { if let Some(vk) = &c.vkey { if single && onto.is_some_and(|o| o != c.target) { continue; } let mut k = vk.clone(); k.t = t; tr.ffd.retain(|x| (x.t - t).abs() > 1e-4); tr.ffd.push(k); tr.ffd.sort_by(|p, q| p.t.total_cmp(&q.t)); out.push(KSel { target: tg, ch: None, t: tq(t) }); } } } }
     let mx = out.iter().map(|s| s.t).max().unwrap_or(0) as f32 / 10000.0; if mx > a.length { a.length = mx; } out
 }
 fn pingpong_keys(keys: &mut Vec<Key>) -> usize {
@@ -110,8 +110,8 @@ pub fn loop_pingpong(a: &mut Anim, targets: &[Target]) -> usize {
 pub fn loop_first(a: &mut Anim, targets: &[Target], at: f32) -> usize {
     let mut added = 0;
     for &tg in targets { let Some(tr) = track_mut(a, tg) else { continue };
-        for c in Chan::ALL { let k = tr.chan_mut(c); if let Some(f) = k.first().cloned() { if k.last().is_some_and(|l| l.t >= at - 1e-4 && at > f.t + 1e-4 && k.iter().any(|x| (x.t - at).abs() < 1e-4)) { continue; } if at <= f.t + 1e-4 { continue; } let mut nk = f; nk.t = at; k.retain(|x| (x.t - at).abs() > 1e-4); k.push(nk); k.sort_by(|p, q| p.t.partial_cmp(&q.t).unwrap()); added += 1; } }
-        if let Some(f) = tr.ffd.first().cloned() { if at > f.t + 1e-4 { let mut nk = f; nk.t = at; tr.ffd.retain(|x| (x.t - at).abs() > 1e-4); tr.ffd.push(nk); tr.ffd.sort_by(|p, q| p.t.partial_cmp(&q.t).unwrap()); added += 1; } } }
+        for c in Chan::ALL { let k = tr.chan_mut(c); if let Some(f) = k.first().cloned() { if k.last().is_some_and(|l| l.t >= at - 1e-4 && at > f.t + 1e-4 && k.iter().any(|x| (x.t - at).abs() < 1e-4)) { continue; } if at <= f.t + 1e-4 { continue; } let mut nk = f; nk.t = at; k.retain(|x| (x.t - at).abs() > 1e-4); k.push(nk); k.sort_by(|p, q| p.t.total_cmp(&q.t)); added += 1; } }
+        if let Some(f) = tr.ffd.first().cloned() { if at > f.t + 1e-4 { let mut nk = f; nk.t = at; tr.ffd.retain(|x| (x.t - at).abs() > 1e-4); tr.ffd.push(nk); tr.ffd.sort_by(|p, q| p.t.total_cmp(&q.t)); added += 1; } } }
     if at > a.length { a.length = at; } added
 }
 

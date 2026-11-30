@@ -3,7 +3,7 @@ use super::kinds::Glyph;
 use super::*;
 use eframe::egui::{vec2, Align2, Color32, FontId, Rect, RichText, Stroke, StrokeKind};
 
-const WARN: Color32 = Color32::from_rgb(232, 180, 80);
+const WARN: Color32 = crate::theme::WARN;
 const NARROW: f32 = 780.0;
 
 pub(super) fn window_size(project: &Path) -> Option<(i64, i64)> {
@@ -18,6 +18,7 @@ pub(super) fn main_scene(project: &Path) -> Option<String> {
     Some(value.trim().trim_matches('"').to_string())
 }
 
+pub(super) fn mark_played(project: &Path) { let marker = started_marker(project, "played"); if !marker.exists() { let _ = std::fs::create_dir_all(project.join("kiln")); let _ = std::fs::write(marker, ""); } }
 pub(super) fn started_marker(project: &Path, name: &str) -> PathBuf {
     project.join("kiln").join(name)
 }
@@ -42,11 +43,6 @@ fn heading(ui: &mut egui::Ui, text: &str) {
     ui.label(RichText::new(text.to_uppercase()).size(11.0).color(theme::BONE3));
 }
 
-fn tag(ui: &mut egui::Ui, text: &str, tone: Color32) {
-    egui::Frame::NONE.stroke(Stroke::new(1.0, tone.gamma_multiply(0.55))).corner_radius(6.0).inner_margin(egui::Margin::symmetric(6, 1)).show(ui, |ui| {
-        ui.label(RichText::new(text).size(10.5).color(tone));
-    });
-}
 
 fn card(ui: &mut egui::Ui, title: &str, value: &str, body: impl FnOnce(&mut egui::Ui)) {
     egui::Frame::NONE.fill(theme::INK2).stroke(Stroke::new(1.0, theme::INK3)).corner_radius(10.0).inner_margin(egui::Margin::symmetric(14, 11)).show(ui, |ui| {
@@ -210,7 +206,7 @@ impl Engine {
                             let mut rows: Vec<&(PathBuf, crate::ember::Diag)> = self.project_diags.iter().collect(); rows.sort_by_key(|(_, d)| d.warn);
                             for (path, d) in rows.into_iter().take(6) {
                                 ui.horizontal(|ui| {
-                                    ui.label(RichText::new(if d.warn { "▲" } else { "●" }).size(10.0).color(if d.warn { WARN } else { Color32::from_rgb(230, 90, 80) }));
+                                    ui.label(RichText::new(if d.warn { "▲" } else { "●" }).size(10.0).color(if d.warn { WARN } else { crate::theme::DANGER }));
                                     let name: String = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
                                     let text: String = format!("{name}:{}  {}", d.line + 1, d.display());
                                     let shown: String = if text.chars().count() > 70 { format!("{}…", text.chars().take(69).collect::<String>()) } else { text };

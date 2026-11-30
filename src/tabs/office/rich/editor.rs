@@ -363,7 +363,7 @@ impl Editor {
                 painter.rect_filled(*pr, 1.0, layout::PAPER);
                 for (_, d) in flow.decos.iter().filter(|d| d.0 == pi) { if let Deco::Fill(r, c) = d { painter.rect_filled(*r, 2.0, *c); } }
                 for (_, r) in found.iter().filter(|r| r.0 == pi) { painter.rect_filled(*r, 1.0, FIND); }
-                for (_, r) in sel.iter().filter(|r| r.0 == pi) { painter.rect_filled(*r, 0.0, if focused { SEL } else { Color32::from_rgba_premultiplied(60, 50, 40, 50) }); }
+                for (_, r) in sel.iter().filter(|r| r.0 == pi) { painter.rect_filled(*r, 0.0, SEL); }
                 for (_, d) in flow.decos.iter().filter(|d| d.0 == pi) {
                     match d {
                         Deco::Line(l, st) => { painter.line_segment(*l, *st); }

@@ -14,6 +14,8 @@ try {
     Pop-Location
 }
 Copy-Item (Join-Path $source "target\release\kiln-rs.exe") (Join-Path $share "kiln.exe") -Force
+New-Item -ItemType Directory -Force -Path (Join-Path $share "blender") | Out-Null
+Copy-Item (Join-Path $source "tools\blender\*.py") (Join-Path $share "blender") -Force
 if ($env:KILN_GODOT_BUILD -and (Test-Path $env:KILN_GODOT_BUILD)) {
     $engine = Join-Path $share "engine"
     New-Item -ItemType Directory -Force -Path $engine | Out-Null

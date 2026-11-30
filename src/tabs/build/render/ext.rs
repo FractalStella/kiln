@@ -88,10 +88,11 @@ impl Renderer {
 
     pub(super) fn make_custom_mat(&mut self, m: &Material, tex: Option<&TexGpu>) -> Option<MatGpu> {
         let view = tex.map(|t| t.view.clone()).unwrap_or_else(|| self.dummy_tex.clone()); let d = &self.g.device;
+        let bump = m.normal_map().and_then(|t| self.textures.get(&t)).map(|t| t.view.clone()); let strength = if bump.is_some() { m.normal_strength().max(0.0) } else { 0.0 }; let bump = bump.unwrap_or_else(|| self.dummy_tex.clone());
         let mk = |data: &[f32]| -> (wgpu::Buffer, wgpu::BindGroup) {
             let mut bytes: Vec<u8> = bytemuck::cast_slice(data).to_vec(); while bytes.len() % 16 != 0 { bytes.push(0); }
             let ubuf = d.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some("custom mat"), contents: &bytes, usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST });
-            let bg = d.create_bind_group(&wgpu::BindGroupDescriptor { label: Some("custom matbg"), layout: &self.bgl_mat, entries: &[wgpu::BindGroupEntry { binding: 0, resource: ubuf.as_entire_binding() }, wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(&view) }] });
+            let bg = d.create_bind_group(&wgpu::BindGroupDescriptor { label: Some("custom matbg"), layout: &self.bgl_mat, entries: &[wgpu::BindGroupEntry { binding: 0, resource: ubuf.as_entire_binding() }, wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(&view) }, wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::TextureView(&bump) }, wgpu::BindGroupEntry { binding: 3, resource: wgpu::BindingResource::TextureView(&self.dummy_tex) }] });
             (ubuf, bg) };
         if let Some(def) = m.shader_id.as_ref().and_then(|sid| self.x.shader_list.iter().find(|s| &s.id == sid)) {
             let w = shaders::build_wgsl(def); let mut data = vec![0f32; w.floats()]; w.write_params(&mut data); let c = lin3(m.color); data[48..52].copy_from_slice(&[c[0], c[1], c[2], 1.0]);
@@ -102,7 +103,7 @@ impl Renderer {
             let (c, e) = (lin3(m.color), lin3(m.emissive)); let glow = lin3([gr.glow[0] as f32 / 255.0, gr.glow[1] as f32 / 255.0, gr.glow[2] as f32 / 255.0]);
             let mut data = vec![0f32; 24 + 256];
             data[0..4].copy_from_slice(&[c[0], c[1], c[2], m.cutoff]); data[4..8].copy_from_slice(&[e[0] * m.emissive_strength, e[1] * m.emissive_strength, e[2] * m.emissive_strength, match m.alpha { AlphaMode::Opaque => 0.0, AlphaMode::Cutout => 1.0, AlphaMode::Blend => 2.0 }]);
-            data[8..12].copy_from_slice(&[m.unlit as u32 as f32, tex.is_some() as u32 as f32, 0.0, 0.0]); data[16..20].copy_from_slice(&[gr.cols.max(1) as f32, gr.rows.max(1) as f32, 0.0, 0.0]); data[20..24].copy_from_slice(&[glow[0], glow[1], glow[2], 0.0]);
+            data[8..12].copy_from_slice(&[m.unlit as u32 as f32, strength, m.roughness, m.metallic]); data[16..20].copy_from_slice(&[gr.cols.max(1) as f32, gr.rows.max(1) as f32, 0.0, 0.0]); data[20..24].copy_from_slice(&[glow[0], glow[1], glow[2], 0.0]);
             for (i, p) in params.iter().take(256).enumerate() { data[24 + i] = *p; }
             let (ubuf, bg) = mk(&data);
             return Some(MatGpu { ubuf, bg, alpha: m.alpha, double: m.double_sided, custom: Some(Custom { src: anim_scene_src(&eval), alpha: match m.alpha { AlphaMode::Opaque => 0, AlphaMode::Cutout => 1, AlphaMode::Blend => 2 }, cull_none: m.double_sided }), dynu: Some(DynU { kind: 2, tint: [0.0; 4] }) });
@@ -195,6 +196,7 @@ impl Renderer {
     pub fn paint_begin(&mut self, t: &crate::tabs::SharedTex) {
         let c = PaintCanvas::new(&self.g, t); self.textures.insert(t.id, TexGpu { rev: t.rev, w: t.w, h: t.h, view: c.view.clone() }); self.x.paint = Some(c); self.mats_valid = false;
     }
+    pub fn paint_blend(&mut self, mode: u32) { if let Some(c) = &mut self.x.paint { c.blend = mode; } }
     pub fn painting_tex(&self) -> Option<u32> { self.x.paint.as_ref().map(|c| c.tex_id) }
     pub fn paint_apply(&mut self, dabs: &[Dab], rgb: [f32; 3], erase: bool) { if let Some(c) = &mut self.x.paint { c.apply(&self.g, &self.x.paint_pipe, dabs, rgb, erase); } }
     pub fn paint_end(&mut self) -> Option<(u32, u32, u32, Vec<u8>)> { let c = self.x.paint.take()?; let px = c.read_back(&self.g); Some((c.tex_id, c.w, c.h, px)) }

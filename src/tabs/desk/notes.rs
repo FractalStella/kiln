@@ -73,7 +73,7 @@ impl Notes {
     fn run(&mut self, what: &str) {
         match what {
             "new" => { let mut k = 1; let name = loop { let t = if k == 1 { "New note".to_string() } else { format!("New note {k}") }; if self.find(&t).is_none() { break t; } k += 1; }; self.open(&name); }
-            "delete" => { if self.cur < self.doc.notes.len() { self.doc.notes.remove(self.cur); self.cur = self.cur.saturating_sub(1); } }
+            "delete" => { if self.cur < self.doc.notes.len() { notify(Level::Info, format!("Deleted “{}”. Ctrl+Z brings it back", self.doc.notes[self.cur].title)); self.doc.notes.remove(self.cur); self.cur = self.cur.saturating_sub(1); } }
             "import" => fd::pick_folder("notes_dir", || crate::tabs::fd::Dialog::new().set_title("Folder of Markdown notes to add (an Obsidian vault works)")),
             "export" => { let notes = self.doc.notes.clone(); fd::save_into(|| crate::tabs::fd::Dialog::new().set_title("Folder to write the notes into, one .md each"), move |dir| {
                 for n in &notes { let name: String = n.title.chars().map(|c| if c.is_alphanumeric() || matches!(c, ' ' | '-' | '_') { c } else { '_' }).collect(); let d = if n.folder.trim().is_empty() { dir.to_path_buf() } else { dir.join(n.folder.trim()) };
@@ -91,6 +91,13 @@ impl Notes {
     }
 }
 impl Tab for Notes {
+    fn shell_undo(&self) -> bool { true }
+    fn undo_restore(&mut self, e: &HashMap<String, Vec<u8>>, cx: &mut TabCtx) {
+        let (cur, search, tag, view, rev) = (self.cur, self.search.clone(), self.tag.clone(), self.view, self.rev); let title = self.doc.notes.get(cur).map(|n| n.title.clone()); let before = self.doc.notes.len();
+        self.load_entries(e, cx);
+        self.cur = if self.doc.notes.len() > before { (0..self.doc.notes.len()).find(|i| *i == cur).unwrap_or(0) } else { title.and_then(|t| self.doc.notes.iter().position(|n| n.title == t)).unwrap_or(cur) }.min(self.doc.notes.len().saturating_sub(1));
+        self.search = search; self.tag = tag; self.view = view; self.rev = rev + 1;
+    }
     fn open_path_active(&mut self, p: &std::path::Path, cx: &mut TabCtx) -> bool { self.take_file(p) || self.open_path(p, cx) }
     fn open_path(&mut self, p: &std::path::Path, _cx: &mut TabCtx) -> bool {
         if p.is_dir() { self.import_dir(p); return true; }
@@ -108,6 +115,7 @@ impl Tab for Notes {
     }
     fn title(&self) -> &'static str { "NOTES" }
     fn ui(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
+        { let (delete, rename) = theme::list_keys(ui.ctx()); if delete && !self.doc.notes.is_empty() { self.todo.push("delete"); } if rename { theme::focus_field(ui.ctx(), "notes_title"); } }
         if let Some(d) = fd::take("notes_dir") { self.import_dir(&d); }
         self.cur = self.cur.min(self.doc.notes.len().saturating_sub(1)); let mut go: Option<String> = None; let has = !self.doc.notes.is_empty();
         theme::top_bar(ui, "notes", |ui| {
@@ -116,8 +124,8 @@ impl Tab for Notes {
             if theme::primary_button(ui, "plus", "New note", "A new empty note").clicked() { self.todo.push("new"); }
             theme::more_menu(ui, "Notebook", |ui| {
                 if ui.button("Import a folder…").on_hover_text("Adds every .md / .txt file below a folder (an Obsidian vault works); sub-folders become folders here").clicked() { self.todo.push("import"); ui.close(); }
-                if ui.add_enabled(has, egui::Button::new("Export as files…")).on_hover_text("Writes every note as its own .md file").clicked() { self.todo.push("export"); ui.close(); }
-                ui.separator(); if ui.add_enabled(has, egui::Button::new(egui::RichText::new("Delete this note").color(theme::DANGER))).clicked() { self.todo.push("delete"); ui.close(); }
+                if ui.add_enabled(has, egui::Button::new("Export as files…")).on_disabled_hover_text("Write a note first").on_hover_text("Writes every note as its own .md file").clicked() { self.todo.push("export"); ui.close(); }
+                ui.separator(); if ui.add_enabled(has, egui::Button::new(egui::RichText::new("Delete this note").color(theme::DANGER))).on_disabled_hover_text("Write a note first").clicked() { self.todo.push("delete"); ui.close(); }
             });
             ui.label(egui::RichText::new(format!("{} note{}", self.doc.notes.len(), if self.doc.notes.len() == 1 { "" } else { "s" })).color(theme::BONE3));
         });
@@ -126,7 +134,7 @@ impl Tab for Notes {
             let mut all: BTreeMap<String, usize> = BTreeMap::new(); for n in &self.doc.notes { for t in tags(&n.text) { *all.entry(t).or_default() += 1; } }
             if !all.is_empty() { ui.horizontal_wrapped(|ui| { for (t, n) in &all { let on = self.tag.as_ref() == Some(t); if ui.selectable_label(on, egui::RichText::new(format!("#{t} {n}")).small()).clicked() { self.tag = if on { None } else { Some(t.clone()) }; } } }); }
             ui.separator();
-            ui.horizontal(|ui| { if ui.button("+ New note").clicked() { self.todo.push("new"); } if ui.button("+ Folder").on_hover_text("A folder to group notes. Drag notes onto it").clicked() { self.new_folder = Some(String::new()); } });
+            ui.horizontal(|ui| { if ui.button("+ Folder").on_hover_text("A folder to group notes. Drag notes onto it").clicked() { self.new_folder = Some(String::new()); } });
             if let Some(mut name) = self.new_folder.take() {
                 let e = ui.add(egui::TextEdit::singleline(&mut name).id(egui::Id::new("notes_new_folder")).hint_text("Folder name, then Enter").desired_width(f32::INFINITY)); let enter = e.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
                 if enter { let name = name.trim().to_string(); if !name.is_empty() && !self.all_folders().iter().any(|f| f.eq_ignore_ascii_case(&name)) { self.doc.folders.push(name); } }
@@ -153,7 +161,7 @@ impl Tab for Notes {
             });
         }));
         if self.doc.notes.is_empty() {
-            egui::CentralPanel::default().frame(egui::Frame::new().fill(theme::INK0)).show(ui, |ui| { let r = ui.max_rect(); match theme::empty_state(ui, r, "No notes yet", "Link notes with [[Note name]].", &["New note", "Import a folder…"]) { Some(0) => self.todo.push("new"), Some(_) => self.todo.push("import"), None => {} } });
+            egui::CentralPanel::default().frame(egui::Frame::new().fill(theme::INK0)).show(ui, |ui| { let r = ui.max_rect(); match theme::empty_state(ui, r, "No notes yet", "Link notes with [[Note name]].", &["Import a folder…"]) { Some(_) => self.todo.push("import"), None => {} } });
         } else {
             let (out, back) = (links(&self.doc.notes[self.cur].text), self.backlinks(self.cur)); let my_tags = tags(&self.doc.notes[self.cur].text);
             egui::Panel::right("notes_right").default_size(220.0).size_range(170.0..=360.0).frame(theme::card()).show(ui, |ui| theme::fixed_panel(ui, |ui| { egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
@@ -167,7 +175,7 @@ impl Tab for Notes {
                 if !my_tags.is_empty() { head(ui, "Tags"); ui.horizontal_wrapped(|ui| { for t in &my_tags { if ui.link(format!("#{t}")).clicked() { self.tag = Some(t.clone()); } } }); }
             }); }));
             egui::CentralPanel::default().frame(egui::Frame::new().fill(theme::INK0).inner_margin(egui::Margin::symmetric(16, 10))).show(ui, |ui| {
-                ui.add(egui::TextEdit::singleline(&mut self.doc.notes[self.cur].title).hint_text("Title").desired_width(f32::INFINITY).frame(egui::Frame::NONE).font(egui::FontId::new(20.0, theme::semibold())));
+                ui.add(egui::TextEdit::singleline(&mut self.doc.notes[self.cur].title).id(egui::Id::new("notes_title")).hint_text("Title").desired_width(f32::INFINITY).frame(egui::Frame::NONE).font(egui::FontId::new(20.0, theme::semibold())));
                 ui.separator();
                 let cur = self.cur; let edit = |ui: &mut egui::Ui, s: &mut Self| { egui::ScrollArea::vertical().id_salt("notes_edit").auto_shrink([false, false]).show(ui, |ui| { let out = egui::TextEdit::multiline(&mut s.doc.notes[cur].text).id(egui::Id::new(("notes_text", cur))).desired_width(f32::INFINITY).desired_rows(26).frame(egui::Frame::NONE).font(egui::FontId::monospace(13.5)).hint_text("Markdown. [[Another note]] links, #tag tags").show(ui);
                     if out.response.changed() && ui.input(|i| i.key_pressed(egui::Key::Enter) && !i.modifiers.shift) && let Some(range) = out.cursor_range && let Some((text, to)) = continue_list(&s.doc.notes[cur].text, range.primary.index.0) {

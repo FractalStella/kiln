@@ -28,14 +28,17 @@ pub fn mic_prefs() -> (Option<String>, usize, f32, f32) { let p: Prefs = prefs_p
 #[derive(Clone, Copy, PartialEq, Eq, Debug)] enum RecFor { Line(u32), Free, RoomTone }
 struct Meter { peak: f32, rms: f32, hold: f32, hold_at: Instant }
 
+struct Step { s: Session, sounds: Vec<(u32, Option<bank::Sound>)> }
+#[derive(Default)] struct History { undo: Vec<Step>, redo: Vec<Step>, seen: Option<(Session, Vec<bank::Sound>)>, mark: (u64, u64), rebase: bool }
 pub struct Studio {
     rec: Option<rec::Recorder>, rec_err: Option<String>, inputs: Vec<rec::Input>, listed: bool, prefs: Prefs, prefs_saved: Prefs,
     s: Session, view: View, take: Option<u32>, wave: wave::WaveUi, mips: HashMap<u32, (String, Arc<wave::Mip>)>,
     sel: BTreeSet<u32>, focus: Option<u32>, chain_for: ChainFor, count_until: Option<Instant>, rec_for: Option<RecFor>, rec_at: Option<Instant>, r_down: bool,
     meter: Meter, script_edit: Option<String>, filter: String, folder: Option<String>, all_sounds: bool,
     stats: HashMap<u32, (bank::Edit, fx::Stats)>, bypass: bool, play_tag: u64, play_rate: f32, play_off: f32,
-    bank_ed: crate::sfx::ui::Editor, status: String, export_ids: Vec<u32>, tpl: String, tag_buf: String, folder_buf: String, confirm_del: Option<Vec<u32>>,
+    bank_ed: crate::sfx::ui::Editor, status: String, export_ids: Vec<u32>, tpl: String, tag_buf: String, renaming: Option<(u32, String, bool)>, folder_buf: String, confirm_del: Option<Vec<u32>>,
     show_fx: bool, export_open: bool, export_scope: u8,
+    hist: History,
 }
 
 fn fill(tpl: &str, who: &str, line: Option<usize>, n: usize, take: usize, session: &str, text: &str) -> String {
@@ -60,7 +63,34 @@ impl Studio {
             sel: BTreeSet::new(), focus: None, chain_for: ChainFor::Session, count_until: None, rec_for: None, rec_at: None, r_down: false,
             meter: Meter { peak: 0.0, rms: 0.0, hold: 0.0, hold_at: Instant::now() }, script_edit: None, filter: String::new(), folder: None, all_sounds: false,
             stats: HashMap::new(), bypass: false, play_tag: 7000, play_rate: 48000.0, play_off: 0.0, bank_ed: Default::default(), status: String::new(), export_ids: vec![],
-            tpl: "{who}_{line}_{n}".into(), tag_buf: String::new(), folder_buf: String::new(), confirm_del: None, show_fx: true, export_open: false, export_scope: 0 }
+            tpl: "{who}_{line}_{n}".into(), tag_buf: String::new(), renaming: None, folder_buf: String::new(), confirm_del: None, show_fx: true, export_open: false, export_scope: 0, hist: History::default() }
+    }
+    fn now(&self) -> (Session, Vec<bank::Sound>) { (Session { cur: 0, ..self.s.clone() }, bank().sounds.clone()) }
+    fn mark(&self) -> (u64, u64) { let rev = bank().rev; (self.revision().unwrap_or(0), rev) }
+    fn remember(&mut self) {
+        if self.recording() { return; }
+        let mark = self.mark(); let rebase = std::mem::take(&mut self.hist.rebase);
+        if !rebase && self.hist.seen.is_some() && mark == self.hist.mark { return; }
+        self.hist.mark = mark; let now = self.now();
+        let Some((was_s, was_b)) = self.hist.seen.replace((now.0.clone(), now.1.clone())) else { return };
+        if rebase { return; }
+        let mut sounds: Vec<(u32, Option<bank::Sound>)> = was_b.iter().filter(|was| !now.1.iter().any(|is| is == *was)).map(|was| (was.id, Some(was.clone()))).collect();
+        sounds.extend(now.1.iter().filter(|is| !was_b.iter().any(|was| was.id == is.id)).map(|is| (is.id, None)));
+        if sounds.is_empty() && was_s == now.0 { return; }
+        self.hist.undo.push(Step { s: was_s, sounds }); if self.hist.undo.len() > 100 { self.hist.undo.remove(0); } self.hist.redo.clear();
+    }
+    fn travel(&mut self, redo: bool) {
+        if self.recording() { self.status = "Stop the take first".into(); return; }
+        self.remember();
+        let Some(step) = (if redo { self.hist.redo.pop() } else { self.hist.undo.pop() }) else { self.status = if redo { "Nothing to redo".into() } else { "Nothing to undo".into() }; return };
+        let line = self.s.cur; let back_to = Session { cur: 0, ..self.s.clone() }; let mut sounds = vec![];
+        { let mut held = bank(); for (id, was) in step.sounds { sounds.push((id, held.get(id).cloned())); match was { Some(sound) => held.put_back(sound), None => held.remove(id) } } }
+        self.s = step.s; self.s.cur = line.min(self.s.lines.len().saturating_sub(1));
+        let inverse = Step { s: back_to, sounds }; if redo { self.hist.undo.push(inverse); } else { self.hist.redo.push(inverse); }
+        self.hist.seen = Some(self.now()); self.hist.mark = self.mark();
+        { let held = bank(); if self.take.is_some_and(|t| held.get(t).is_none()) { self.take = None; } if self.focus.is_some_and(|f| held.get(f).is_none()) { self.focus = None; } self.sel.retain(|id| held.get(*id).is_some()); }
+        self.mips.clear(); self.stats.clear(); self.script_edit = None;
+        self.status = if redo { "Redone".into() } else { "Undone".into() };
     }
     fn save_prefs(&mut self) {
         if self.prefs == self.prefs_saved { return; } self.prefs_saved = self.prefs.clone();
@@ -183,8 +213,9 @@ impl Studio {
             let (who, text) = li.and_then(|i| self.s.lines.get(i)).map_or((String::new(), String::new()), |l| (l.who.clone(), l.text.clone()));
             let q = |s: &str| format!("\"{}\"", s.replace('"', "\"\"")); csv += &format!("{},{},{},{}\n", q(&file), q(&who), li.map_or(String::new(), |i| (i + 1).to_string()), q(&text));
         }
-        if self.prefs.csv { let _ = std::fs::write(dir.join("lines.csv"), csv); }
+        let list_failed = if self.prefs.csv { std::fs::write(dir.join("lines.csv"), csv).err() } else { None };
         self.status = format!("Exported {n} WAV file{} ({bits}-bit) to {}", if n == 1 { "" } else { "s" }, dir.display());
+        if let Some(e) = list_failed { self.status = format!("{}. lines.csv was not saved: {e}", self.status); notify(Level::Error, self.status.clone()); }
     }
 }
 fn slice(src: &Pcm, a: f32, b: f32) -> Arc<Pcm> { let n = src.data.len(); let i = ((a.max(0.0) * src.rate) as usize).min(n); let j = if b > a { ((b * src.rate) as usize).clamp(i, n) } else { n }; Arc::new(Pcm { data: src.data[i..j].to_vec(), rate: src.rate }) }
@@ -197,7 +228,7 @@ fn meter_ui(ui: &mut egui::Ui, m: &Meter, clipped: bool, w: f32) -> egui::Respon
     for (lo, hi, c) in [(-60.0, -18.0, MOSS), (-18.0, -6.0, WARN), (-6.0, 0.0, DANGER)] { let e = pk.min(hi); if e > lo { p.rect_filled(Rect::from_x_y_ranges(x(lo)..=x(e), bar.y_range()), 0.0, c); } }
     if rms > -60.0 { p.rect_filled(Rect::from_x_y_ranges(rect.left()..=x(rms), (bar.bottom() - 4.0)..=bar.bottom()), 0.0, BONE); }
     let hx = x(fx::a2db(m.hold)); p.line_segment([pos2(hx, bar.top()), pos2(hx, bar.bottom())], Stroke::new(2.0, BONE));
-    for db in [-48.0, -36.0, -24.0, -18.0, -12.0, -6.0, -3.0, 0.0] { let xx = x(db); p.line_segment([pos2(xx, bar.bottom()), pos2(xx, bar.bottom() + 3.0)], Stroke::new(1.0, BONE3)); p.text(pos2(xx, rect.bottom()), if db == 0.0 { Align2::RIGHT_BOTTOM } else { Align2::CENTER_BOTTOM }, format!("{db:.0}"), FontId::monospace(9.0), BONE3); }
+    for db in [-48.0, -36.0, -24.0, -18.0, -12.0, -6.0, -3.0, 0.0] { let xx = x(db); p.line_segment([pos2(xx, bar.bottom()), pos2(xx, bar.bottom() + 3.0)], Stroke::new(1.0, BONE3)); p.text(pos2(xx, rect.bottom()), if db == 0.0 { Align2::RIGHT_BOTTOM } else { Align2::CENTER_BOTTOM }, format!("{db:.0}"), FontId::monospace(10.0), BONE3); }
     if clipped { p.rect_stroke(rect, 3.0, Stroke::new(2.0, DANGER), egui::StrokeKind::Inside); }
     resp.on_hover_text("Input level in dBFS (bar = peak, thin line = loudness, tick = peak hold). Aim for peaks around -12 to -6. Click to reset the clip warning.")
 }
@@ -227,7 +258,7 @@ impl Studio {
             }
         }, |ui| { if rec_view { kit::lcd(ui, &format!("{}:{:04.1}", (secs / 60.0) as u32, secs % 60.0), &sub, 118.0).on_hover_text("Length of the take (counts up while recording)"); } }, |ui| {
             if theme::primary_button(ui, "export", "Export", "Save clips as WAV files (and a lines.csv for the script)").clicked() { self.export_open = true; }
-            if rec_view { let on = self.rec.is_some(); if ui.add_enabled(!self.recording(), egui::Button::new(if on { "Mic on" } else { "Mic off" }).selected(on)).on_hover_text(if on { "The microphone is open and the meter listens. Click to stop. It also closes when you leave this module" } else { "Click to open the microphone" }).clicked() { if on { self.rec = None; self.prefs.mic_off = true; } else { self.prefs.mic_off = false; self.rec_err = None; self.open_mic(); } } }
+            if rec_view { let on = self.rec.is_some(); if ui.add_enabled(!self.recording(), egui::Button::new(if on { "Mic on" } else { "Mic off" }).selected(on)).on_disabled_hover_text("Stop recording first").on_hover_text(if on { "The microphone is open and the meter listens. Click to stop. It also closes when you leave this module" } else { "Click to open the microphone" }).clicked() { if on { self.rec = None; self.prefs.mic_off = true; } else { self.prefs.mic_off = false; self.rec_err = None; self.open_mic(); } } }
             theme::more_menu(ui, "More: microphone, recording and display settings", |ui| self.more_items(ui));
             if self.view != View::Bank && theme::icon_text_button(ui, "effect", "Effects", self.show_fx, "Show / hide the processing chain: noise reduction, EQ, de-ess, loudness ...").clicked() { self.show_fx = !self.show_fx; }
         });
@@ -238,9 +269,9 @@ impl Studio {
     fn more_items(&mut self, ui: &mut egui::Ui) {
         theme::section(ui, "Microphone");
         if ui.button("Look for new microphones").on_hover_text("After plugging one in").clicked() { self.inputs = rec::list_inputs(); }
-        if self.rec.is_some() { if ui.add_enabled(!self.recording(), egui::Button::new("Turn the microphone off")).on_hover_text("Close the input device until you turn it on or record").clicked() { self.rec = None; self.prefs.mic_off = true; } }
+        if self.rec.is_some() { if ui.add_enabled(!self.recording(), egui::Button::new("Turn the microphone off")).on_disabled_hover_text("Stop recording first").on_hover_text("Close the input device until you turn it on or record").clicked() { self.rec = None; self.prefs.mic_off = true; } }
         else if ui.button("Turn the microphone on").clicked() { self.prefs.mic_off = false; self.open_mic(); }
-        if ui.add_enabled(!self.recording(), egui::Button::new("Record room tone (5 s)")).on_hover_text("Stay silent for 5 seconds: Kiln learns your room's noise and the noise reduction removes exactly that").clicked() { self.arm(RecFor::RoomTone); ui.close(); }
+        if ui.add_enabled(!self.recording(), egui::Button::new("Record room tone (5 s)")).on_disabled_hover_text("Stop recording first").on_hover_text("Stay silent for 5 seconds: Kiln learns your room's noise and the noise reduction removes exactly that").clicked() { self.arm(RecFor::RoomTone); ui.close(); }
         theme::section(ui, "Recording");
         ui.horizontal(|ui| { ui.label("Countdown before recording"); ui.add(crate::theme::slider(&mut self.prefs.countdown, 0..=5).suffix(" s")); });
         ui.horizontal(|ui| { ui.label("Keep audio from before you press R"); if ui.add(crate::theme::slider(&mut self.prefs.preroll, 0.0..=3.0).suffix(" s")).changed() { if let Some(r) = &self.rec { r.set_preroll(self.prefs.preroll); } } });
@@ -261,7 +292,7 @@ impl Studio {
         if let Some(buf) = self.script_edit.as_mut() {
             ui.label(RichText::new("One line per take. 'NAME: text' sets the character. Lines starting with # are ignored.").small().color(BONE3));
             egui::ScrollArea::vertical().id_salt("st_scr_ed").max_height(ui.available_height() - 44.0).show(ui, |ui| { ui.add(egui::TextEdit::multiline(buf).desired_rows(18).desired_width(f32::INFINITY).hint_text("BOB: Hello there!\nALICE: Hi Bob.\n…")); });
-            let mut done = None; ui.horizontal(|ui| { if ui.add(egui::Button::new(RichText::new("Use this script").strong()).min_size(vec2(0.0, 28.0))).clicked() { done = Some(true); } if theme::quiet_button(ui, "Cancel", "").clicked() { done = Some(false); } });
+            let mut done = None; ui.horizontal(|ui| { if ui.add(crate::theme::main_button("Use this script").min_size(vec2(0.0, 28.0))).clicked() { done = Some(true); } if theme::quiet_button(ui, "Cancel", "").clicked() { done = Some(false); } });
             if let Some(ok) = done { let t = self.script_edit.take().unwrap_or_default(); if ok { self.set_script(&t); } }
             return;
         }
@@ -323,7 +354,7 @@ impl Studio {
             if recording { self.finish(true); } else { let w = self.s.lines.get(self.s.cur).map_or(RecFor::Free, |l| RecFor::Line(l.id)); self.arm(w); } }
         let bw = 150.0; let can = !recording && has_lines;
         let prev = Rect::from_min_size(pos2(c.x - d / 2.0 - 24.0 - bw, c.y - 16.0), vec2(bw, 32.0)); let next = Rect::from_min_size(pos2(c.x + d / 2.0 + 24.0, c.y - 16.0), vec2(bw, 32.0));
-        let nav = |ui: &mut egui::Ui, r: Rect, t: &str| ui.scope_builder(egui::UiBuilder::new().max_rect(r), |ui| ui.add_enabled(can, egui::Button::new(t).min_size(r.size()))).inner;
+        let nav = |ui: &mut egui::Ui, r: Rect, t: &str| ui.scope_builder(egui::UiBuilder::new().max_rect(r), |ui| ui.add_enabled(can, egui::Button::new(t).min_size(r.size())).on_disabled_hover_text("Needs a script, and no recording running")).inner;
         if nav(ui, prev, "◀  Previous line").on_hover_text("Up / P").clicked() { self.s.cur = self.s.cur.saturating_sub(1); if let Some(t) = self.s.lines[self.s.cur].takes.last() { self.take = Some(*t); } }
         if nav(ui, next, "Next line  ▶").on_hover_text("Down / N").clicked() { self.s.cur = (self.s.cur + 1).min(self.s.lines.len() - 1); if let Some(t) = self.s.lines[self.s.cur].takes.last() { self.take = Some(*t); } }
         ui.allocate_rect(row, Sense::hover());
@@ -342,7 +373,7 @@ impl Studio {
             if meter_ui(ui, &self.meter, clipped, ui.available_width()).clicked() { if let Some(r) = &self.rec { r.sh.clipped.store(false, std::sync::atomic::Ordering::Relaxed); } }
             theme::bar_row(ui, "st_meter", |ui| { ui.label(RichText::new(w).color(c).strong()).on_hover_text(format!("Peak {:.0} dBFS", pk.max(-99.0))); }, |ui| { ui.spacing_mut().slider_width = 100.0;
                     let learned = self.s.noise.len() == fx::BINS;
-                    if ui.add_enabled(!self.recording(), egui::Button::new(RichText::new(if learned { "Room tone ✔" } else { "Learn room tone" }).color(if learned { MOSS } else { BONE })).min_size(vec2(0.0, 26.0))).on_hover_text(if learned { "Room tone learned: noise reduction removes exactly your room's noise. Click to record it again (5 s of silence)." } else { "Stay silent for 5 seconds: Kiln learns your room's noise so noise reduction can remove it" }).clicked() { self.arm(RecFor::RoomTone); }
+                    if ui.add_enabled(!self.recording(), egui::Button::new(RichText::new(if learned { "Room tone ✔" } else { "Learn room tone" }).color(if learned { MOSS } else { BONE })).min_size(vec2(0.0, 26.0))).on_disabled_hover_text("Stop recording first").on_hover_text(if learned { "Room tone learned: noise reduction removes exactly your room's noise. Click to record it again (5 s of silence)." } else { "Stay silent for 5 seconds: Kiln learns your room's noise so noise reduction can remove it" }).clicked() { self.arm(RecFor::RoomTone); }
                     if ui.add(crate::theme::slider(&mut self.prefs.gain_db, -24.0..=24.0).suffix(" dB").step_by(0.5)).on_hover_text("Digital input gain. Prefer setting the gain on your interface; use this to fine-tune.").changed() { if let Some(r) = &self.rec { r.set_gain_db(self.prefs.gain_db); } }
                     ui.label(RichText::new("Gain").color(BONE3));
             });
@@ -360,7 +391,7 @@ impl Studio {
             for (k, t) in takes.iter().enumerate() { let (st, name) = bank().get(*t).map_or((false, String::new()), |s| (s.star, s.name.clone()));
                 let r = ui.add(egui::Button::selectable(self.take == Some(*t), format!("{}Take {}  {:.1}s", if st { "★ " } else { "" }, k + 1, secs_of(*t))).min_size(vec2(0.0, 26.0))).on_hover_text(format!("{name}\nclick: open   right-click: star / delete"));
                 if r.clicked() { self.take = Some(*t); }
-                r.context_menu(|ui| { if ui.button(if st { "Unstar" } else { "Star as best take (S)" }).clicked() { star = Some(*t); ui.close(); } if ui.button("Delete take").clicked() { self.confirm_del = Some(vec![*t]); ui.close(); } }); }
+                r.context_menu(|ui| { if ui.button(if st { "Unstar" } else { "Star as best take (S)" }).clicked() { star = Some(*t); ui.close(); } if ui.button(eframe::egui::RichText::new("Delete take").color(crate::theme::DANGER)).clicked() { self.confirm_del = Some(vec![*t]); ui.close(); } }); }
             if let Some(t) = star { if let Some(s) = bank().get_mut(t) { s.star = !s.star; } }
             if takes.is_empty() { ui.label(RichText::new(if self.s.lines.get(li).is_some() { "none for this line yet" } else { "none yet" }).color(BONE3)); }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { kit::toggle(ui, &mut self.bypass, "Bypass FX", "B - listen to the raw recording instead of the processed clip (A/B)"); });
@@ -386,11 +417,11 @@ impl Studio {
         ui.add_space(2.0);
         ui.horizontal_wrapped(|ui| {
             let has_sel = self.wave.sel_sorted().is_some();
-            if ui.add_enabled(has_sel, egui::Button::new(RichText::new("✂  Make clip from selection").strong()).min_size(vec2(0.0, 28.0))).on_hover_text("Enter - drag across the waveform first").clicked() { if let Some((a, b)) = self.wave.sel_sorted() { self.make_clip(take, a, b); self.wave.sel = None; } }
+            if ui.add_enabled(has_sel, egui::Button::new(RichText::new("✂  Make clip from selection").strong()).min_size(vec2(0.0, 28.0))).on_disabled_hover_text("Drag over the waveform to select a part first").on_hover_text("Enter - drag across the waveform first").clicked() { if let Some((a, b)) = self.wave.sel_sorted() { self.make_clip(take, a, b); self.wave.sel = None; } }
             if theme::quiet_button(ui, "Whole take as clip", "").clicked() { self.make_clip(take, 0.0, 0.0); }
             if theme::quiet_button(ui, "Split at pauses", "A - one clip per phrase (cut at the silences)").clicked() { self.auto_split(take); }
             theme::more_menu(ui, "More take actions", |ui| {
-                if ui.add_enabled(has_sel, egui::Button::new("Learn noise from the selection")).on_hover_text("Select a stretch with only room noise (no voice) first").clicked() { if let (Some((a, b)), Some(src)) = (self.wave.sel_sorted(), bank().source(take)) { self.s.noise = fx::noise_profile(&slice(&src, a, b).data); self.status = "Noise profile learned from the selection".into(); } ui.close(); }
+                if ui.add_enabled(has_sel, egui::Button::new("Learn noise from the selection")).on_disabled_hover_text("Drag over the waveform to select a part first").on_hover_text("Select a stretch with only room noise (no voice) first").clicked() { if let (Some((a, b)), Some(src)) = (self.wave.sel_sorted(), bank().source(take)) { self.s.noise = fx::noise_profile(&slice(&src, a, b).data); self.status = "Noise profile learned from the selection".into(); } ui.close(); }
                 if ui.button("Zoom to fit").clicked() { self.wave.fit(m.secs()); ui.close(); }
                 if ui.button(RichText::new("Delete this take").color(DANGER)).clicked() { self.confirm_del = Some(vec![take]); ui.close(); }
             });
@@ -433,7 +464,7 @@ impl Studio {
         ui.separator();
         let n = self.sel.len();
         ui.horizontal_wrapped(|ui| {
-            if ui.add_enabled(n > 0, egui::Button::new(format!("Apply this chain to {n} selected"))).on_hover_text("Replaces the processing of every selected clip").clicked() {
+            if ui.add_enabled(n > 0, egui::Button::new(format!("Apply this chain to {n} selected"))).on_disabled_hover_text("Select clips first").on_hover_text("Replaces the processing of every selected clip").clicked() {
                 let c = if self.chain_for == ChainFor::Session { self.new_chain() } else { chain.clone() }; let mut b = bank(); for id in &self.sel { if let Some(s) = b.get_mut(*id) { s.edit.fx = c.clone(); } } drop(b); self.status = format!("Processed {n} clips"); }
             if ui.button("Apply to every clip of this session").clicked() { let root = self.folder_root(); let c = if self.chain_for == ChainFor::Session { self.new_chain() } else { chain.clone() }; let mut b = bank(); let mut k = 0;
                 for s in b.sounds.iter_mut() { if has_tag(s, "clip") && s.folder.starts_with(&root) { s.edit.fx = c.clone(); k += 1; } } b.rev += 1; drop(b); self.status = format!("Processed {k} clips"); }
@@ -504,14 +535,15 @@ impl Studio {
                         theme::section(ui, "Tag");
                         ui.horizontal(|ui| { ui.add(egui::TextEdit::singleline(&mut self.tag_buf).hint_text("tag").desired_width(120.0));
                             if ui.button("Add").clicked() { let t = self.tag_buf.trim().to_string(); if !t.is_empty() { let mut b = bank(); for id in &sel { if let Some(s) = b.get_mut(*id) { if !s.tags.contains(&t) { s.tags.push(t.clone()); } } } } }
-                            if ui.button("Remove").clicked() { let t = self.tag_buf.trim().to_string(); let mut b = bank(); for id in &sel { if let Some(s) = b.get_mut(*id) { s.tags.retain(|x| *x != t); } } } });
+                            if ui.button(eframe::egui::RichText::new("Remove").color(crate::theme::DANGER)).clicked() { let t = self.tag_buf.trim().to_string(); let mut b = bank(); for id in &sel { if let Some(s) = b.get_mut(*id) { s.tags.retain(|x| *x != t); } } } });
                     });
                     if ui.button(RichText::new("Delete").color(DANGER)).on_hover_text("Delete").clicked() { self.confirm_del = Some(sel.clone()); }
                 });
             });
             ui.add_space(6.0);
+            if self.renaming.is_none() && crate::theme::rename_key(ui.ctx()) { if let Some(id) = self.focus.filter(|f| ids.contains(f)) { self.renaming = bank().get(id).map(|s| (id, s.name.clone(), true)); } }
             let rows: Vec<(u32, String, bool, String, Vec<String>, String)> = { let b = bank(); ids.iter().filter_map(|id| b.get(*id).map(|s| (s.id, s.name.clone(), s.star, s.folder.clone(), s.tags.clone(), s.origin.clone()))).collect() };
-            let mut click = None; let mut play = None; let mut star = None;
+            let mut click = None; let mut play = None; let mut star = None; let mut renamed = false;
             egui::ScrollArea::vertical().id_salt("st_rows").auto_shrink([false, false]).show_rows(ui, 28.0, rows.len(), |ui, range| {
                 for (id, name, st, folder, tags, origin) in &rows[range] {
                     let on = self.sel.contains(id); let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 28.0), Sense::click());
@@ -519,7 +551,14 @@ impl Studio {
                     let mut row = ui.new_child(egui::UiBuilder::new().max_rect(r.shrink2(vec2(6.0, 0.0))).layout(egui::Layout::left_to_right(egui::Align::Center)));
                     if crate::theme::icon_btn(&mut row, "play", "").on_hover_text("play").clicked() { play = Some(*id); }
                     if row.add(egui::Button::new(RichText::new(if *st { "★" } else { "☆" }).color(if *st { GOLD } else { BONE3 })).frame(false)).on_hover_text("star / favourite").clicked() { star = Some(*id); }
-                    kit::label_w(&mut row, 260.0, RichText::new(name).color(BONE));
+                    match self.renaming.as_mut().filter(|r| r.0 == *id) {
+                        Some((_, text, first)) => {
+                            let field = row.add(egui::TextEdit::singleline(text).desired_width(250.0));
+                            if *first { field.request_focus(); *first = false; }
+                            else if field.lost_focus() { let keep = !row.input(|i| i.key_pressed(egui::Key::Escape)) && !text.trim().is_empty(); if keep { let name = text.trim().to_string(); if let Some(s) = bank().get_mut(*id) { s.name = name; } } renamed = true; }
+                        }
+                        None => { kit::label_w(&mut row, 260.0, RichText::new(name).color(BONE)); }
+                    }
                     row.label(RichText::new(format!("{:.2} s", secs_of(*id))).monospace().color(BONE2));
                     row.label(RichText::new(folder).small().color(BONE3)); for t in tags { row.label(RichText::new(format!("#{t}")).small().color(TEAL)); }
                     if !origin.is_empty() { row.label(RichText::new(format!("from {origin}")).small().color(BONE3)); }
@@ -527,6 +566,7 @@ impl Studio {
                     if resp.double_clicked() { play = Some(*id); }
                 }
             });
+            if renamed { self.renaming = None; }
             if rows.is_empty() { ui.label(RichText::new("No clips yet - record in Record, or tick 'Show every bank sound'.").color(BONE3)); }
             if let Some(id) = play { self.play_sound(id); }
             if let Some(id) = star { if let Some(s) = bank().get_mut(id) { s.star = !s.star; } }
@@ -564,6 +604,10 @@ impl Studio {
     }
 
     fn keys(&mut self, ctx: &egui::Context) {
+        if !ctx.egui_wants_keyboard_input() && self.script_edit.is_none() && self.confirm_del.is_none() {
+            let (undo, redo) = ctx.input_mut(|i| { let redo = i.consume_key(egui::Modifiers::COMMAND | egui::Modifiers::SHIFT, egui::Key::Z) || i.consume_key(egui::Modifiers::COMMAND, egui::Key::Y); (i.consume_key(egui::Modifiers::COMMAND, egui::Key::Z), redo) });
+            if redo { self.travel(true); return; } if undo { self.travel(false); return; }
+        }
         if ctx.egui_wants_keyboard_input() || self.view == View::Bank || self.script_edit.is_some() || self.export_open || self.confirm_del.is_some() { return; }
         let (r_press, r_rel) = ctx.input(|i| (i.events.iter().any(|e| matches!(e, egui::Event::Key { key: egui::Key::R, pressed: true, repeat: false, modifiers, .. } if !modifiers.command)), i.key_released(egui::Key::R)));
         let line = self.s.lines.get(self.s.cur).map_or(RecFor::Free, |l| RecFor::Line(l.id));
@@ -596,13 +640,21 @@ impl Studio {
 }
 
 impl Tab for Studio {
+    fn undo_step(&mut self, redo: bool) -> bool { self.travel(redo); true }
+    fn forge_files(&mut self, _stem: &str, _cx: &mut TabCtx) -> Vec<crate::auto_export::ForgeFile> {
+        let chosen: Vec<u32> = { let root = self.folder_root(); let b = bank(); b.sounds.iter().filter(|s| has_tag(s, "clip") && (s.folder == root || s.folder.starts_with(&format!("{root}/")))).map(|s| s.id).collect() };
+        let mut used = std::collections::HashSet::new(); let mut out = vec![];
+        for id in chosen { let (name, pcm) = { let mut b = bank(); (b.get(id).map(|s| s.name.clone()).unwrap_or_default(), b.rendered(id)) }; let Some(pcm) = pcm else { continue }; let base = crate::sfx::slugify(&name); let mut file = format!("{base}.wav"); let mut k = 2; while !used.insert(file.clone()) { file = format!("{base}_{k}.wav"); k += 1; } out.push(crate::auto_export::ForgeFile::later("voice", file, move || bank::wav(&pcm))); }
+        out
+    }
     fn hidden(&mut self, _ctx: &egui::Context) {
         if self.rec.as_ref().is_some_and(|r| r.recording()) { self.finish(true); }
         self.count_until = None; self.rec_for = None; self.rec = None; crate::sfx::play::stop(); self.play_tag += 1;
+        self.remember(); self.hist.rebase = true;
     }
     fn id(&self) -> &'static str { "studio" }
     fn title(&self) -> &'static str { "RECORD" }
-    fn help(&self) -> &'static str { "R - record / stop (or hold R in push-to-talk mode)      Esc - throw away the running take\nSpace - play selection / picked clip / take      B - bypass FX (hear the raw take)\nDrag on the waveform - select, Enter - make a clip from it, A - auto-split the take at pauses\nUp / Down (P / N) - previous / next script line      S - star the current take      Delete - delete selected clips\nWheel - zoom the waveform, Shift+wheel - scroll\nDrop an audio file here to use it as a take, a .txt file to load it as the script" }
+    fn help(&self) -> &'static str { "R - record / stop (or hold R in push-to-talk mode)      Esc - throw away the running take\nSpace - play selection / picked clip / take      B - bypass FX (hear the raw take)\nDrag on the waveform - select, Enter - make a clip from it, A - auto-split the take at pauses\nUp / Down (P / N) - previous / next script line      S - star the current take      Delete - delete selected clips\nWheel - zoom the waveform, Shift+wheel - scroll\nDrop an audio file here to use it as a take, a .txt file to load it as the script\nCtrl+Z / Ctrl+Shift+Z - undo / redo takes, clips, the script and effects" }
     fn ui(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
         let ctx = ui.ctx().clone();
         for (k, v) in mailbox::take("studio") { if k == "view" && v.contains("bank") { self.view = View::Bank; if let Some(id) = v.strip_prefix("bank:").and_then(|x| x.parse().ok()) { self.bank_ed.sel = Some(id); } } }
@@ -623,7 +675,9 @@ impl Tab for Studio {
             View::Clips => self.clips_view(ui),
             View::Bank => { egui::CentralPanel::default().frame(egui::Frame::NONE.fill(PANEL_BG).inner_margin(6.0)).show(ui, |ui| self.bank_ed.ui(ui)); flush_status(&mut self.bank_ed.status); }
         }
-        self.export_window(&ctx); self.confirm(&ctx); self.save_prefs(); flush_status(&mut self.status);
+        self.export_window(&ctx); self.confirm(&ctx); self.save_prefs();
+        if !ctx.text_edit_focused() && !ctx.input(|i| i.pointer.any_down()) { self.remember(); }
+        flush_status(&mut self.status);
     }
     fn open_path_active(&mut self, p: &std::path::Path, _cx: &mut TabCtx) -> bool {
         let ext = p.extension().and_then(|e| e.to_str()).unwrap_or("").to_lowercase();
@@ -637,8 +691,8 @@ impl Tab for Studio {
         true
     }
     fn save_entries(&self, _cx: &mut TabCtx) -> Vec<(String, Vec<u8>)> { if self.s == Session::default() { return vec![]; } vec![("session.json".into(), serde_json::to_vec(&self.s).unwrap_or_default())] }
-    fn load_entries(&mut self, e: &HashMap<String, Vec<u8>>, _cx: &mut TabCtx) { self.s = e.get("session.json").and_then(|b| crate::project::parse(b)).unwrap_or_default(); self.take = None; self.sel.clear(); self.focus = None; self.mips.clear(); self.stats.clear(); }
-    fn reset(&mut self, _cx: &mut TabCtx) -> bool { if self.recording() { self.finish(false); } self.s = Session::default(); self.take = None; self.sel.clear(); self.focus = None; self.mips.clear(); self.stats.clear(); self.script_edit = None; true }
+    fn load_entries(&mut self, e: &HashMap<String, Vec<u8>>, _cx: &mut TabCtx) { self.s = e.get("session.json").and_then(|b| crate::project::parse(b)).unwrap_or_default(); self.take = None; self.sel.clear(); self.focus = None; self.mips.clear(); self.stats.clear(); self.hist = History::default(); }
+    fn reset(&mut self, _cx: &mut TabCtx) -> bool { if self.recording() { self.finish(false); } self.s = Session::default(); self.take = None; self.sel.clear(); self.focus = None; self.mips.clear(); self.stats.clear(); self.script_edit = None; self.hist = History::default(); true }
     fn revision(&self) -> Option<u64> { let j = serde_json::to_vec(&self.s).unwrap_or_default(); let mut h = 0xcbf29ce484222325u64; for b in j { h = (h ^ b as u64).wrapping_mul(0x100000001b3); } Some(h) }
     fn test_scenario(&mut self, _cx: &mut TabCtx) {
         { let old: Vec<u32> = bank().sounds.iter().filter(|s| s.folder.starts_with("Studio/")).map(|s| s.id).collect(); for id in old { bank().remove(id); } }
@@ -654,6 +708,20 @@ impl Tab for Studio {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test] #[ignore] fn takes_clips_deletes_and_the_script_can_be_undone() {
+        let mut st = Studio::new(); st.remember();
+        let take = bank().add_take("undo_take", &Pcm { data: vec![0.25; 9600], rate: 48000.0 }, "studio", "Studio/Session 1/Takes"); st.s.free.push(take); st.remember();
+        let clip = st.make_clip(take, 0.0, 0.1).unwrap(); st.remember();
+        st.delete(&[take, clip]); st.remember(); assert!(bank().get(take).is_none() && bank().get(clip).is_none() && st.s.free.is_empty());
+        st.travel(false); assert!(bank().get(take).is_some() && bank().get(clip).is_some()); assert_eq!(st.s.free, vec![take]);
+        assert!(bank().rendered(clip).is_some_and(|p| p.secs() > 0.05), "the sound itself has to come back, not only its name");
+        st.travel(false); assert!(bank().get(clip).is_none() && bank().get(take).is_some());
+        st.travel(false); assert!(bank().get(take).is_none() && st.s.free.is_empty());
+        for _ in 0..3 { st.travel(true); } assert!(bank().get(take).is_none() && bank().get(clip).is_none() && st.s.free.is_empty());
+        st.set_script("Ana: Hello\nBen: Bye"); st.remember(); assert_eq!(st.s.lines.len(), 2); st.travel(false); assert!(st.s.lines.is_empty()); st.travel(true); assert_eq!(st.s.lines.len(), 2);
+        st.s.cur = 1; st.remember(); let steps = st.hist.undo.len(); st.s.cur = 0; st.remember(); assert_eq!(st.hist.undo.len(), steps, "moving between lines is not an edit");
+        let other = bank().add_take("someone_elses", &Pcm { data: vec![0.1; 4800], rate: 48000.0 }, "foley", "Foley"); st.hist.rebase = true; st.remember(); st.travel(false); assert!(bank().get(other).is_some(), "a sound made elsewhere must survive Studio's undo");
+    }
     #[test] fn script_parsing_and_names() {
         let v = parse_script("# scene 1\nBOB: Hello there.\n\nJust narration, with a comma: here\nALICE:Hi!\n");
         assert_eq!(v, vec![("BOB".into(), "Hello there.".into()), (String::new(), "Just narration, with a comma: here".into()), ("ALICE".into(), "Hi!".into())]);

@@ -62,7 +62,7 @@ impl MeshBvh {
     pub fn build(m: &super::emesh::EMesh) -> MeshBvh { Self::build_with(m, &m.verts) }
     pub fn build_with(m: &super::emesh::EMesh, verts: &[super::emesh::P3]) -> MeshBvh {
         use rayon::prelude::*;
-        let t = m.triangles();
+        let t = m.visible_triangles();
         let tris: Vec<[Vec3; 3]> = t.par_iter().map(|&(_, a, b, c)| [super::emesh::v3(verts[a as usize]), super::emesh::v3(verts[b as usize]), super::emesh::v3(verts[c as usize])]).collect();
         let lo: Vec<Vec3> = tris.par_iter().map(|t| t[0].min(t[1]).min(t[2])).collect(); let hi: Vec<Vec3> = tris.par_iter().map(|t| t[0].max(t[1]).max(t[2])).collect();
         MeshBvh { bvh: Bvh::build(&lo, &hi), tris, face: t.iter().map(|x| x.0).collect() }

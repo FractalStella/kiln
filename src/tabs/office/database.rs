@@ -42,6 +42,7 @@ impl Sheet {
 }
 pub fn fmt(v: f64) -> String { formula::plain(v) }
 
+fn caret_end(ctx: &egui::Context, id: egui::Id, text: &str) { let mut state = egui::text_edit::TextEditState::load(ctx, id).unwrap_or_default(); let end = egui::text::CCursor::new(egui::text::CharIndex(text.chars().count())); state.cursor.set_char_range(Some(egui::text::CCursorRange::one(end))); state.store(ctx, id); }
 fn area(a: (usize, usize), b: (usize, usize)) -> Area { ((a.0.min(b.0), a.1.min(b.1)), (a.0.max(b.0), a.1.max(b.1))) }
 fn inside(a: Area, r: usize, c: usize) -> bool { r >= a.0.0 && r <= a.1.0 && c >= a.0.1 && c <= a.1.1 }
 
@@ -52,7 +53,7 @@ fn sheet_from_csv(name: &str, text: &str) -> Sheet {
 }
 
 #[derive(Clone, Copy, PartialEq)] enum Drag { Select, Fill(Area), Point((usize, usize)) }
-struct Edit { cell: (usize, usize), text: String, point: Option<(usize, usize)>, caret_to_end: bool, bar: bool }
+struct Edit { cell: (usize, usize), text: String, point: Option<(usize, usize)>, caret_to_end: bool, bar: bool, refocus: u8 }
 
 pub struct Database { book: Book, seen: Book, rev: u64, sheet: usize, sel: (usize, usize), anchor: (usize, usize), edit: Option<Edit>, drag: Option<Drag>, undo: Vec<Book>, redo: Vec<Book>, filter: String, todo: Vec<&'static str>, reveal: bool }
 pub fn new() -> Box<dyn Tab> { Box::new(Database::fresh()) }
@@ -62,7 +63,7 @@ impl Database {
     fn go(&mut self, to: (usize, usize), extend: bool) { self.sel = to; if !extend { self.anchor = to; } self.reveal = true; }
     fn begin(&mut self, text: Option<String>, bar: bool) {
         let cell = self.sel; let current = self.sh().cell(cell.0, cell.1).to_string();
-        self.edit = Some(Edit { cell, text: text.unwrap_or(current), point: None, caret_to_end: true, bar }); self.anchor = cell;
+        self.edit = Some(Edit { cell, text: text.unwrap_or(current), point: None, caret_to_end: true, bar, refocus: 0 }); self.anchor = cell;
     }
     fn commit(&mut self) { if let Some(e) = self.edit.take() { let s = self.sh(); s.grow(e.cell.0 + 1, e.cell.1 + 1); s.rows[e.cell.0][e.cell.1] = e.text; } }
     fn commit_and_move(&mut self, dr: i32, dc: i32) {
@@ -89,7 +90,7 @@ impl Database {
             "filldown" => { if picked.1.0 > picked.0.0 { self.sh().fill((picked.0, (picked.0.0, picked.1.1)), (picked.1.0, picked.1.1)); } else if r > 0 { self.sh().fill(((r - 1, picked.0.1), (r - 1, picked.1.1)), (r, picked.1.1)); } }
             "fillright" => { if picked.1.1 > picked.0.1 { self.sh().fill((picked.0, (picked.1.0, picked.0.1)), (picked.0.0, picked.1.1)); } }
             "selall" => { let (rows, cols) = { let s = self.sh(); (s.rows.len(), s.cols.len()) }; self.anchor = (0, 0); self.sel = (rows - 1, cols - 1); }
-            "chart" | "line" | "pie" => { let kind = match what { "line" => 1, "pie" => 2, _ => 0 }; let mut a = picked; if a.0 == a.1 { let s = self.sh(); let last = (0..s.rows.len()).rev().find(|r| s.rows[*r].iter().any(|v| !v.is_empty())).unwrap_or(0); let right = (0..s.cols.len()).rev().find(|c| s.rows.iter().any(|row| !row[*c].is_empty())).unwrap_or(0); a = ((0, 0), (last, right)); } self.sh().charts.push(charts::Chart { kind, area: a, title: String::new() }); }
+            "chart" | "line" | "pie" => { let kind = match what { "line" => 1, "pie" => 2, _ => 0 }; let mut a = picked; if a.0 == a.1 { let s = self.sh(); let last = (0..s.rows.len()).rev().find(|r| s.rows[*r].iter().any(|v| !v.is_empty())).unwrap_or(0); let right = (0..s.cols.len()).rev().find(|c| s.rows.iter().any(|row| !row[*c].is_empty())).unwrap_or(0); a = ((0, 0), (last, right)); } self.sh().charts.push(charts::Chart { kind, area: a, title: String::new(), at: [0.0; 4] }); }
             "row" => { let s = self.sh(); let n = s.cols.len(); let at = (r + 1).min(s.rows.len()); s.rows.insert(at, vec![String::new(); n]); self.sel.0 = at; }
             "col" => { let s = self.sh(); let at = (c + 1).min(s.cols.len()); s.cols.insert(at, String::new()); for row in &mut s.rows { row.insert(at.min(row.len()), String::new()); } self.sel.1 = at; }
             "delrow" => { let s = self.sh(); if s.rows.len() > 1 && r < s.rows.len() { s.rows.remove(r); } }
@@ -109,7 +110,7 @@ impl Database {
     fn remember(&mut self) { if self.edit.is_none() && self.drag.is_none() && self.book != self.seen { self.undo.push(std::mem::replace(&mut self.seen, self.book.clone())); if self.undo.len() > 100 { self.undo.remove(0); } self.redo.clear(); self.rev += 1; } }
 
     fn keys(&mut self, ctx: &egui::Context) {
-        if self.edit.is_some() || ctx.memory(|m| m.focused().is_some()) { return; }
+        if self.edit.is_some() || ctx.text_edit_focused() { return; }
         let picked = self.selection(); let (rows, cols) = { let s = self.sh(); (s.rows.len(), s.cols.len()) };
         let mut typed = None; let mut events = vec![];
         ctx.input(|i| for e in &i.events { match e { egui::Event::Text(t) if !i.modifiers.command => typed.get_or_insert_with(String::new).push_str(t), egui::Event::Copy | egui::Event::Cut | egui::Event::Paste(_) => events.push(e.clone()), _ => {} } });
@@ -143,7 +144,7 @@ impl Database {
     fn view(&mut self, ui: &mut egui::Ui) {
         if let Some(p) = fd::take("db_csv") { self.add_csv(&p); }
         if self.book.sheets.is_empty() { self.book.sheets.push(Sheet::default()); } self.sheet = self.sheet.min(self.book.sheets.len() - 1); self.sh().fix();
-        let (nr, nc) = { let s = self.sh(); (s.rows.len(), s.cols.len()) }; self.sel = (self.sel.0.min(nr.saturating_sub(1)), self.sel.1.min(nc - 1)); let (r, c) = self.sel;
+        let (nr, nc) = { let s = self.sh(); (s.rows.len(), s.cols.len()) }; self.sel = (self.sel.0.min(nr.saturating_sub(1)), self.sel.1.min(nc - 1)); let (_r, _c) = self.sel;
         self.anchor = (self.anchor.0.min(nr.saturating_sub(1)), self.anchor.1.min(nc - 1));
         let multi = self.book.sheets.len() > 1; let mut pick_sheet = None; let mut new_sheet = false; let mut del_sheet = false;
         theme::top_bar(ui, "database", |ui| {
@@ -156,12 +157,12 @@ impl Database {
             }
             if theme::tool_button(ui, "plus", false, "New sheet", "", "").clicked() { new_sheet = true; }
         }, |ui| {
-            if theme::primary_button(ui, "export", "Export CSV", "This sheet as a CSV file, with formulas turned into their results").clicked() { self.todo.push("export"); }
+            if theme::primary_button(ui, "export", "Export", "A CSV file. This sheet as a CSV file, with formulas turned into their results").clicked() { self.todo.push("export"); }
             if theme::quiet_button(ui, "Import CSV…", "Adds a CSV file as a new sheet. Dropping a .csv on the window works too").clicked() { self.todo.push("import"); }
             theme::more_menu(ui, "More", |ui| {
                 for (what, label) in [("undo", "Undo   Ctrl+Z"), ("redo", "Redo   Ctrl+Y"), ("filldown", "Fill down   Ctrl+D"), ("fillright", "Fill right   Ctrl+R")] { if ui.button(label).clicked() { self.todo.push(what); ui.close(); } }
                 ui.separator();
-                let mut item = |ui: &mut egui::Ui, on: bool, t: &str, id: &'static str| { if ui.add_enabled(on, egui::Button::new(t)).clicked() { self.todo.push(id); ui.close(); } };
+                let mut item = |ui: &mut egui::Ui, on: bool, t: &str, id: &'static str| { if ui.add_enabled(on, egui::Button::new(t)).on_disabled_hover_text(match id { "delrow" => "The last row has to stay", "delcol" => "The last column has to stay", _ => "The only sheet has to stay" }).clicked() { self.todo.push(id); ui.close(); } };
                 item(ui, true, "Add a row under the selected one", "row"); item(ui, true, "Add a column right of the selected one", "col");
                 item(ui, nr > 1, "Delete the selected row", "delrow"); item(ui, nc > 1, "Delete the selected column", "delcol");
                 ui.separator(); item(ui, true, "New sheet", "sheet"); item(ui, multi, "Delete this sheet", "delsheet");
@@ -183,7 +184,7 @@ impl Database {
             egui::Frame::new().fill(theme::INK2).corner_radius(5.0).inner_margin(egui::Margin::symmetric(8, 4)).show(ui, |ui| { ui.label(egui::RichText::new(label).monospace().color(theme::BONE)); });
             let i = self.sheet;
             ui.add(egui::TextEdit::singleline(&mut self.book.sheets[i].cols[c]).hint_text(format!("Column {} name", col_name(c))).desired_width(120.0)).on_hover_text("Name of the selected column (the header)");
-            ui.menu_button("fx", |ui| { ui.set_min_width(260.0); egui::ScrollArea::vertical().max_height(300.0).show(ui, |ui| { for (name, example) in formula::FUNCTIONS { if ui.button(format!("{name}    {example}")).clicked() { self.begin(Some(format!("={name}(")), true); ui.close(); } } }); }).response.on_hover_text("Functions");
+            ui.menu_button("fx", |ui| { ui.set_min_width(260.0); egui::ScrollArea::vertical().max_height(300.0).min_scrolled_height(240.0).show(ui, |ui| { for (name, example) in formula::FUNCTIONS { if ui.button(format!("{name}    {example}")).clicked() { self.begin(Some(format!("={name}(")), true); ui.close(); } } }); }).response.on_hover_text("Functions");
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.add(egui::TextEdit::singleline(&mut self.filter).hint_text("Filter rows").desired_width(110.0)).on_hover_text("Shows only the rows that contain this text");
                 ui.menu_button("Sort ▾", |ui| { if ui.button(format!("Sort by {} A→Z, 1→9", col_name(c))).clicked() { self.todo.push("az"); ui.close(); } if ui.button(format!("Sort by {} Z→A, 9→1", col_name(c))).clicked() { self.todo.push("za"); ui.close(); } }).response.on_hover_text("Sort the rows by the selected column");
@@ -192,28 +193,24 @@ impl Database {
                     if !numbers.is_empty() && numbers.iter().all(|x| x.1 == numbers[0].1) && numbers[0].1 != formula::Unit::Date { let sum: f64 = numbers.iter().map(|x| x.0).sum(); ui.label(egui::RichText::new(format!("Sum {}  ·  Average {}  ·  {}", formula::show(&formula::Val::Num(sum, numbers[0].1)), formula::show(&formula::Val::Num(sum / numbers.len() as f64, numbers[0].1)), numbers.len())).small().color(theme::BONE2)); } }
                 let id = egui::Id::new("db_bar");
                 let mut text = match &self.edit { Some(e) => e.text.clone(), None => self.book.sheets[i].cell(r, c).to_string() };
+                if let Some(e) = &mut self.edit && e.bar && e.refocus > 0 { ui.memory_mut(|m| m.request_focus(id)); caret_end(ui.ctx(), id, &text); ui.ctx().request_repaint(); if !ui.input(|i| i.pointer.any_down()) { e.refocus -= 1; } }
                 let out = ui.add(egui::TextEdit::singleline(&mut text).id(id).lock_focus(true).hint_text("Value, or a formula such as =SUM(A1:A9) or =B2*1.2").desired_width(ui.available_width().max(120.0)).font(egui::FontId::monospace(13.0)));
                 if (out.gained_focus() || out.changed()) && self.edit.is_none() { self.begin(Some(text.clone()), true); if let Some(e) = &mut self.edit { e.caret_to_end = false; } }
                 if let Some(e) = &mut self.edit { if out.has_focus() { e.bar = true; } if out.changed() { e.text = text; e.point = None; } }
             });
         }).response.rect }).inner;
-        let shown_charts = !self.book.sheets[self.sheet].charts.is_empty();
-        let mut chart_rect = egui::Rect::NOTHING;
-        if shown_charts {
-            let i = self.sheet;
-            chart_rect = egui::Panel::bottom("db_charts").default_size(250.0).size_range(140.0..=520.0).resizable(true).frame(theme::card()).show(ui, |ui| { let sheet = &mut self.book.sheets[i]; charts::show(ui, sheet); ui.min_rect() }).response.rect;
-        }
         let grid_rect = egui::CentralPanel::default().frame(egui::Frame::new().fill(theme::INK0).inner_margin(egui::Margin::same(6))).show(ui, |ui| {
             let s = self.sh().clone(); let book = formula::Book::new(&s.rows); let f = self.filter.trim().to_lowercase();
+            let sheet_at = self.sheet; let origin = std::cell::Cell::new(egui::Pos2::ZERO);
             let rows: Vec<usize> = (0..nr).filter(|r| f.is_empty() || (0..nc).any(|c| book.shown(*r, c).to_lowercase().contains(&f))).collect();
             let (cw, ch, nw) = (126.0, 24.0, 46.0); ui.spacing_mut().item_spacing = vec2(1.0, 1.0); let font = egui::FontId::proportional(13.0);
             let (pressed, down, shift, pointer) = ui.input(|i| (i.pointer.primary_pressed(), i.pointer.primary_down(), i.modifiers.shift, i.pointer.interact_pos()));
             let selection = self.selection(); let sel = self.sel;
             let mut cells: Vec<((usize, usize), egui::Rect)> = vec![]; let mut press = None; let mut twice = None; let mut menu_at = None;
             let todo = &mut self.todo;
-            let row_menu = |ui: &mut egui::Ui, todo: &mut Vec<&'static str>| { if ui.button("Insert row below").clicked() { todo.push("row"); ui.close(); } if ui.add_enabled(nr > 1, egui::Button::new("Delete row")).clicked() { todo.push("delrow"); ui.close(); } };
+            let row_menu = |ui: &mut egui::Ui, todo: &mut Vec<&'static str>| { if ui.button("Insert row below").clicked() { todo.push("row"); ui.close(); } if ui.add_enabled(nr > 1, egui::Button::new("Delete row")).on_disabled_hover_text("The last row has to stay").clicked() { todo.push("delrow"); ui.close(); } };
             let col_menu = |ui: &mut egui::Ui, todo: &mut Vec<&'static str>| { if ui.button("Sort A→Z, 1→9").clicked() { todo.push("az"); ui.close(); } if ui.button("Sort Z→A, 9→1").clicked() { todo.push("za"); ui.close(); } ui.separator();
-                if ui.button("Insert column right").clicked() { todo.push("col"); ui.close(); } if ui.add_enabled(nc > 1, egui::Button::new("Delete column")).clicked() { todo.push("delcol"); ui.close(); } };
+                if ui.button("Insert column right").clicked() { todo.push("col"); ui.close(); } if ui.add_enabled(nc > 1, egui::Button::new("Delete column")).on_disabled_hover_text("The last column has to stay").clicked() { todo.push("delcol"); ui.close(); } };
             let mut head_pick: Option<Area> = None; let mut add: Option<(&'static str, (usize, usize))> = None;
             let last_view = egui::Id::new("db_rows_in_view"); let mut area_scroll = egui::ScrollArea::both().auto_shrink([false, false]).id_salt(("db_grid", self.sheet)).scroll_source(egui::scroll_area::ScrollSource { drag: egui::scroll_area::DragScroll::Never, ..Default::default() });
             if std::mem::take(&mut self.reveal) && let Some(at) = rows.iter().position(|x| *x == sel.0) && let Some((from, to)) = ui.data(|d| d.get_temp::<(usize, usize)>(last_view)) && (at + 1 <= from || at + 3 >= to) {
@@ -221,7 +218,7 @@ impl Database {
                 area_scroll = area_scroll.vertical_scroll_offset(first as f32 * (ch + 1.0));
             }
             area_scroll.show_rows(ui, ch, rows.len() + 2, |ui, range| {
-                ui.data_mut(|d| d.insert_temp(last_view, (range.start, range.end)));
+                ui.data_mut(|d| d.insert_temp(last_view, (range.start, range.end))); origin.set(ui.cursor().min - vec2(0.0, range.start as f32 * (ch + 1.0)));
                 for i in range { ui.horizontal(|ui| {
                     let (nrect, nresp) = ui.allocate_exact_size(vec2(nw, ch), egui::Sense::click());
                     if i == 0 { for c in 0..nc { let (rect, resp) = ui.allocate_exact_size(vec2(cw, ch), egui::Sense::click()); let on = c >= selection.0.1 && c <= selection.1.1; ui.painter().rect_filled(rect, 0.0, theme::INK2);
@@ -249,26 +246,28 @@ impl Database {
                     }
                 }); }
             });
+            let over_chart = charts::float(ui, &mut self.book.sheets[sheet_at], origin.get(), (cw + 1.0, ch + 1.0), nw + 1.0);
+            if pressed && pointer.is_some_and(|q| over_chart.iter().any(|r| r.contains(q) && ui.clip_rect().contains(q))) { press = None; }
             #[cfg(test)] ui.data_mut(|d| d.insert_temp(egui::Id::new("db_cells_for_tests"), cells.clone()));
             if let Some((a, b)) = head_pick { self.commit(); self.anchor = a; self.sel = b; }
             if let Some((what, at)) = add { self.commit(); self.sel = at; self.anchor = at; self.todo.push(what); }
             if let Some(at) = menu_at && !inside(selection, at.0, at.1) { self.commit(); self.go(at, false); self.reveal = false; }
             let clip = ui.clip_rect();
-            let hover = pointer.and_then(|q| cells.iter().find(|x| x.1.contains(q) && clip.contains(q)).map(|x| x.0));
+            let hover = pointer.filter(|q| !over_chart.iter().any(|r| r.contains(*q))).and_then(|q| cells.iter().find(|x| x.1.contains(q) && clip.contains(q)).map(|x| x.0));
             let outline = |cells: &[((usize, usize), egui::Rect)], a: Area| cells.iter().filter(|x| inside(a, x.0.0, x.0.1)).map(|x| x.1).reduce(|a, b| a.union(b));
             let selected_rect = outline(&cells, self.selection());
-            let knob = selected_rect.filter(|_| self.edit.is_none()).map(|r| egui::Rect::from_center_size(r.right_bottom() - vec2(1.0, 1.0), vec2(8.0, 8.0)));
+            let knob = selected_rect.map(|r| egui::Rect::from_center_size(r.right_bottom() - vec2(1.0, 1.0), vec2(8.0, 8.0)));
             let on_knob = knob.zip(pointer).is_some_and(|(k, q)| k.expand(3.0).contains(q) && clip.contains(q));
             if on_knob || matches!(self.drag, Some(Drag::Fill(_))) { ui.ctx().set_cursor_icon(egui::CursorIcon::Crosshair); }
-            if pressed && on_knob { self.drag = Some(Drag::Fill(self.selection())); }
+            if pressed && on_knob { self.commit(); if let Some(f) = ui.ctx().memory(|m| m.focused()) { ui.ctx().memory_mut(|m| m.surrender_focus(f)); } self.anchor = self.sel.min(self.anchor); self.drag = Some(Drag::Fill(self.selection())); }
             else if let Some(at) = press {
                 let pointing = self.edit.as_ref().is_some_and(|e| e.cell != at && (e.point.is_some() || formula::wants_reference(&e.text)));
-                if pointing { if let Some(e) = &mut self.edit { let from = e.point.map_or(e.text.len(), |_| e.text.rfind(['=', '+', '-', '*', '/', '^', '&', '(', ',', ';', '<', '>']).map_or(e.text.len(), |k| k + 1)); e.text.truncate(from); e.text.push_str(&formula::name_of(at.0, at.1)); e.point = Some(at); e.caret_to_end = true; } self.drag = Some(Drag::Point(at)); }
+                if pointing { if let Some(e) = &mut self.edit { let from = e.point.map_or(e.text.len(), |_| e.text.rfind(['=', '+', '-', '*', '/', '^', '&', '(', ',', ';', '<', '>']).map_or(e.text.len(), |k| k + 1)); e.text.truncate(from); e.text.push_str(&formula::name_of(at.0, at.1)); e.point = Some(at); e.caret_to_end = true; e.refocus = 3; } self.drag = Some(Drag::Point(at)); }
                 else if self.edit.as_ref().is_none_or(|e| e.cell != at) { self.commit(); if let Some(f) = ui.ctx().memory(|m| m.focused()) { ui.ctx().memory_mut(|m| m.surrender_focus(f)); } if shift { self.sel = at; } else { self.sel = at; self.anchor = at; } self.drag = Some(Drag::Select); }
             }
             if let Some(at) = hover && down { match self.drag {
                 Some(Drag::Select) => self.sel = at,
-                Some(Drag::Point(from)) if at != from => if let Some(e) = &mut self.edit { let cut = e.text.rfind(['=', '+', '-', '*', '/', '^', '&', '(', ',', ';', '<', '>']).map_or(e.text.len(), |k| k + 1); e.text.truncate(cut); let a = area(from, at); e.text.push_str(&format!("{}:{}", formula::name_of(a.0.0, a.0.1), formula::name_of(a.1.0, a.1.1))); e.caret_to_end = true; },
+                Some(Drag::Point(from)) if at != from => if let Some(e) = &mut self.edit { let cut = e.text.rfind(['=', '+', '-', '*', '/', '^', '&', '(', ',', ';', '<', '>']).map_or(e.text.len(), |k| k + 1); e.text.truncate(cut); let a = area(from, at); e.text.push_str(&format!("{}:{}", formula::name_of(a.0.0, a.0.1), formula::name_of(a.1.0, a.1.1))); e.caret_to_end = true; e.refocus = 3; },
                 _ => {}
             } }
             if let Some(Drag::Fill(from)) = self.drag && let Some(at) = hover && let Some(rect) = outline(&cells, (from.0, (at.0.max(from.1.0), at.1.max(from.1.1)))) { ui.painter().with_clip_rect(clip).rect_stroke(rect, 0.0, egui::Stroke::new(1.5, theme::GOLD), egui::StrokeKind::Inside); }
@@ -285,18 +284,29 @@ impl Database {
             if let Some(e) = &mut self.edit && !e.bar && let Some((_, rect)) = cells.iter().find(|x| x.0 == e.cell) {
                 let id = egui::Id::new("db_cell_edit");
                 if !ui.memory(|m| m.has_focus(id)) { ui.memory_mut(|m| m.request_focus(id)); }
-                if std::mem::take(&mut e.caret_to_end) { let mut state = egui::text_edit::TextEditState::load(ui.ctx(), id).unwrap_or_default(); let end = egui::text::CCursor::new(egui::text::CharIndex(e.text.chars().count())); state.cursor.set_char_range(Some(egui::text::CCursorRange::one(end))); state.store(ui.ctx(), id); }
+                if std::mem::take(&mut e.caret_to_end) || e.refocus > 0 { caret_end(ui.ctx(), id, &e.text); }
+                if e.refocus > 0 { ui.ctx().request_repaint(); if !ui.input(|i| i.pointer.any_down()) { e.refocus -= 1; } }
                 let wide = rect.width().max(ui.painter().layout_no_wrap(e.text.clone(), egui::FontId::monospace(13.0), theme::BONE).size().x + 18.0);
                 if ui.put(egui::Rect::from_min_size(rect.min, vec2(wide, rect.height())), egui::TextEdit::singleline(&mut e.text).id(id).lock_focus(true).font(egui::FontId::monospace(13.0)).background_color(theme::INK0).margin(egui::Margin::symmetric(6, 3))).changed() { e.point = None; }
             }
             ui.max_rect()
         }).inner;
-        if self.edit.is_some() && ui.input(|i| i.pointer.primary_pressed() && i.pointer.interact_pos().is_some_and(|q| !grid_rect.contains(q) && !bar_rect.expand(8.0).contains(q) && !chart_rect.contains(q))) && !egui::Popup::is_any_open(ui.ctx()) { self.commit(); }
+        if self.edit.is_some() && ui.input(|i| i.pointer.primary_pressed() && i.pointer.interact_pos().is_some_and(|q| !grid_rect.contains(q) && !bar_rect.expand(8.0).contains(q))) && !egui::Popup::is_any_open(ui.ctx()) { self.commit(); }
         for t in std::mem::take(&mut self.todo) { self.run(t); }
         self.remember();
     }
 }
 impl Tab for Database {
+    fn undo_step(&mut self, redo: bool) -> bool { self.todo.push(if redo { "redo" } else { "undo" }); true }
+    fn forge_files(&mut self, stem: &str, _cx: &mut TabCtx) -> Vec<crate::auto_export::ForgeFile> {
+        if self.book == Book::default() { return vec![]; }
+        self.book.sheets.iter().map(|s| {
+            let names: Vec<String> = s.cols.iter().enumerate().map(|(i, c)| if c.is_empty() { col_name(i) } else { c.clone() }).collect();
+            let rows: Vec<serde_json::Value> = s.all_shown().into_iter().filter(|r| r.iter().any(|c| !c.is_empty())).map(|r| serde_json::Value::Object(names.iter().cloned().zip(r.into_iter().map(serde_json::Value::String)).collect())).collect();
+            let sheet: String = s.name.chars().map(|c| if c.is_alphanumeric() || c == ' ' || c == '-' || c == '_' { c } else { '_' }).collect();
+            crate::auto_export::ForgeFile::new("docs", format!("{stem} {sheet}.json"), serde_json::to_vec_pretty(&rows).unwrap_or_default())
+        }).collect()
+    }
     fn id(&self) -> &'static str { "database" }
     fn test_scenario(&mut self, _cx: &mut TabCtx) {
         let row = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();

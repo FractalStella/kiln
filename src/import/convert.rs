@@ -14,7 +14,7 @@ pub fn fbx_to_glb(src: &Path) -> Result<PathBuf, String> {
     let dir = crate::shell::data_dir(false).ok_or("No data folder")?.join("engine").join("convert"); std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     std::fs::write(dir.join("project.godot"), "config_version=5\n\n[application]\n\nconfig/name=\"KilnConvert\"\n").map_err(|e| e.to_string())?; std::fs::write(dir.join("convert.gd"), SCRIPT).map_err(|e| e.to_string())?;
     let out = std::env::temp_dir().join(format!("kiln_convert_{}_{}.glb", std::process::id(), src.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default())); let _ = std::fs::remove_file(&out);
-    let r = std::process::Command::new(&bin).args(["--headless", "--path"]).arg(&dir).args(["--script", "convert.gd", "--"]).arg(src).arg(&out).output().map_err(|e| format!("Could not start the engine: {e}"))?;
+    let r = crate::engine_command::engine_command(&bin).args(["--headless", "--path"]).arg(&dir).args(["--script", "convert.gd", "--"]).arg(src).arg(&out).output().map_err(|e| format!("Could not start the engine: {e}"))?;
     let text = format!("{}{}", String::from_utf8_lossy(&r.stdout), String::from_utf8_lossy(&r.stderr));
     if out.is_file() && text.contains("KILN_CONVERT_OK") { Ok(out) } else { Err(format!("The engine could not read {}: {}", src.display(), text.lines().rev().find(|l| l.contains("KILN_CONVERT_FAIL")).map(|l| l.replace("KILN_CONVERT_FAIL", "").trim().to_string()).unwrap_or_else(|| "unknown error".into()))) }
 }

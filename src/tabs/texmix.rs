@@ -132,11 +132,19 @@ impl TexMix {
     }
 }
 impl Tab for TexMix {
+    fn undo_step(&mut self, redo: bool) -> bool { let (from, to) = if redo { (&mut self.redo, &mut self.undo) } else { (&mut self.undo, &mut self.redo) }; if let Some(m) = from.pop() { to.push(std::mem::replace(&mut self.mix, m)); self.last = self.mix.clone(); } true }
+    fn forge_files(&mut self, stem: &str, _cx: &mut TabCtx) -> Vec<crate::auto_export::ForgeFile> {
+        if self.mix == TexMix::fresh().mix { return vec![]; }
+        let base = render(&self.mix, self.size); let mut out = vec![];
+        if let Ok(b) = crate::project::png(self.size as u32, self.size as u32, &base, image::ExtendedColorType::Rgba8) { out.push(crate::auto_export::ForgeFile::new("textures", format!("{stem}.png"), b)); }
+        if self.normals && let Ok(b) = crate::project::png(self.size as u32, self.size as u32, &normal_map(&base, self.size, self.mix.bump), image::ExtendedColorType::Rgba8) { out.push(crate::auto_export::ForgeFile::new("textures", format!("{stem}_normal.png"), b)); }
+        out
+    }
     fn id(&self) -> &'static str { "texmix" }
     fn title(&self) -> &'static str { "BUILD" }
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
         let ctx = ui.ctx().clone(); self.sel = self.sel.min(self.mix.layers.len().saturating_sub(1));
-        let (mut save, mut normals_out, mut library, mut back, mut forward) = (false, false, false, false, false); let (can_undo, can_redo) = (!self.undo.is_empty(), !self.redo.is_empty());
+        let (mut save, mut normals_out, mut library, mut back, mut forward) = (false, false, false, false, false); let (_can_undo, _can_redo) = (!self.undo.is_empty(), !self.redo.is_empty());
         let (name, size, tiles, normals) = (&mut self.name, &mut self.size, &mut self.tiles, &mut self.normals);
         theme::top_bar(ui, "texmix", |ui| {
             ui.add(egui::TextEdit::singleline(name).desired_width(150.0).hint_text("name"));
@@ -144,13 +152,11 @@ impl Tab for TexMix {
             theme::segmented(ui, tiles, &[(1u8, "1×", "One tile"), (2, "2×2", "See that it repeats"), (4, "4×4", "From further away")]);
             ui.toggle_value(normals, "Normal map").on_hover_text("See the bumps made from brightness");
         }, |ui| {
-            if theme::primary_button(ui, "export", "Save PNG…", "The texture, seamless in both directions").clicked() { save = true; }
+            if theme::primary_button(ui, "export", "Export", "A PNG of the texture, seamless in both directions").clicked() { save = true; }
             if ui.button("Normal map…").on_hover_text("Bumps for 3D lighting, made from brightness").clicked() { normals_out = true; }
             if ui.button("Send to Assets").clicked() { library = true; }
-            if ui.add_enabled(can_redo, egui::Button::new("Redo")).clicked() { forward = true; }
-            if ui.add_enabled(can_undo, egui::Button::new("Undo")).clicked() { back = true; }
         });
-        if ctx.memory(|m| m.focused().is_none()) { if ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND | egui::Modifiers::SHIFT, egui::Key::Z) || i.consume_key(egui::Modifiers::COMMAND, egui::Key::Y)) { forward = true; } else if ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::Z)) { back = true; } }
+        if !ctx.text_edit_focused() { if ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND | egui::Modifiers::SHIFT, egui::Key::Z) || i.consume_key(egui::Modifiers::COMMAND, egui::Key::Y)) { forward = true; } else if ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::Z)) { back = true; } }
         if back && let Some(m) = self.undo.pop() { self.redo.push(std::mem::replace(&mut self.mix, m)); self.last = self.mix.clone(); }
         if forward && let Some(m) = self.redo.pop() { self.undo.push(std::mem::replace(&mut self.mix, m)); self.last = self.mix.clone(); }
         if save { self.save_png(false); } if normals_out { self.save_png(true); }
@@ -162,11 +168,12 @@ impl Tab for TexMix {
             for k in (0..count).rev() { ui.horizontal(|ui| { let l = &mut self.mix.layers[k]; ui.checkbox(&mut l.on, ""); let label = format!("{}  ·  {}", KINDS[l.kind as usize % KINDS.len()].0, BLENDS[l.blend as usize % BLENDS.len()]); if ui.add(egui::Button::selectable(k == self.sel, label).truncate().min_size(vec2((ui.available_width() - 4.0).max(40.0), 24.0))).clicked() { self.sel = k; } }); }
             ui.menu_button("+ Add a layer", |ui| { for (k, (n, tip)) in KINDS.iter().enumerate() { if ui.button(*n).on_hover_text(*tip).clicked() { self.mix.layers.push(Layer { kind: k as u8, blend: if self.mix.layers.is_empty() { 0 } else { 4 }, opacity: if self.mix.layers.is_empty() { 1.0 } else { 0.6 }, across: 6, down: 6, seed: self.mix.layers.len() as u32 + 7, ..Layer::default() }); self.sel = self.mix.layers.len() - 1; ui.close(); } } });
             ui.horizontal_wrapped(|ui| {
-                if ui.add_enabled(self.sel + 1 < count, egui::Button::new("Up")).clicked() { act = Some((self.sel, 0)); }
-                if ui.add_enabled(self.sel > 0, egui::Button::new("Down")).clicked() { act = Some((self.sel, 1)); }
-                if ui.add_enabled(count > 0, egui::Button::new("Duplicate")).clicked() { act = Some((self.sel, 2)); }
-                if ui.add_enabled(count > 0, egui::Button::new("Delete")).clicked() { act = Some((self.sel, 3)); }
+                if ui.add_enabled(self.sel + 1 < count, egui::Button::new("Up")).on_disabled_hover_text("Already at the top").clicked() { act = Some((self.sel, 0)); }
+                if ui.add_enabled(self.sel > 0, egui::Button::new("Down")).on_disabled_hover_text("Already at the bottom").clicked() { act = Some((self.sel, 1)); }
+                if ui.add_enabled(count > 0, egui::Button::new("Duplicate")).on_disabled_hover_text("There are no layers").clicked() { act = Some((self.sel, 2)); }
+                if ui.add_enabled(count > 0, egui::Button::new("Delete")).on_disabled_hover_text("There are no layers").clicked() { act = Some((self.sel, 3)); }
             });
+            if count > 0 && act.is_none() && theme::delete_here(ui) { act = Some((self.sel, 3)); }
             if let Some((k, what)) = act { match what { 0 => { self.mix.layers.swap(k, k + 1); self.sel = k + 1; } 1 => { self.mix.layers.swap(k, k - 1); self.sel = k - 1; } 2 => { let c = self.mix.layers[k].clone(); self.mix.layers.insert(k + 1, c); self.sel = k + 1; } _ => { self.mix.layers.remove(k); self.sel = k.saturating_sub(1); } } }
             theme::section(ui, "Start again from");
             ui.horizontal_wrapped(|ui| { for (k, n) in STARTS.iter().enumerate() { if ui.button(*n).on_hover_text("Replaces the layers (Undo brings them back)").clicked() { self.mix = start(k); self.sel = 0; } } });

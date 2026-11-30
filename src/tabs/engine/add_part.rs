@@ -1,6 +1,6 @@
 use super::kinds::{self, Group, Kind};
 use super::*;
-use eframe::egui::{pos2, vec2, Align2, Color32, FontId, Rect, RichText, Stroke, StrokeKind};
+use eframe::egui::{pos2, vec2, Align2, Color32, FontId, Rect, RichText, Stroke};
 use std::collections::HashMap;
 
 pub(super) fn create(parent: &str, kind: &Kind) -> Act {
@@ -37,18 +37,6 @@ pub(super) fn menu(ui: &mut egui::Ui, parent: &str, scene3: bool, acts: &mut Vec
     want_all
 }
 
-fn card(ui: &mut egui::Ui, known: &Kind) -> bool {
-    let (rect, response): (Rect, egui::Response) = ui.allocate_exact_size(vec2(126.0, 58.0), egui::Sense::click());
-    let painter: egui::Painter = ui.painter().clone();
-    let fill: Color32 = if response.hovered() { theme::INK3 } else { theme::INK2 };
-    painter.rect_filled(rect, 8.0, fill);
-    painter.rect_stroke(rect, 8.0, Stroke::new(1.0, if response.hovered() { theme::EMBER_DIM } else { theme::INK3 }), StrokeKind::Inside);
-    let color: Color32 = kinds::family_color(kinds::family(known.class));
-    super::kind_glyphs::paint(&painter, rect.left_center() + vec2(22.0, 0.0), known.glyph, color);
-    painter.text(rect.left_center() + vec2(44.0, -8.0), Align2::LEFT_CENTER, known.name, FontId::proportional(12.5), theme::BONE);
-    painter.text(rect.left_center() + vec2(44.0, 9.0), Align2::LEFT_CENTER, kinds::pretty(known.class), FontId::proportional(10.0), theme::BONE3);
-    response.on_hover_text(known.blurb).clicked()
-}
 
 const FAVOURITES: [&str; 12] = ["Node", "Node2D", "Sprite2D", "Camera2D", "CollisionShape2D", "Control", "Label", "Button", "Node3D", "MeshInstance3D", "Camera3D", "DirectionalLight3D"];
 
@@ -148,7 +136,7 @@ pub(super) fn window(ctx: &egui::Context, parent: &str, query: &mut String, sele
         ui.add_space(8.0);
         ui.horizontal(|ui| {
             let can: bool = !selected.is_empty() && info(selected);
-            if ui.add_enabled(can, egui::Button::new(RichText::new("Create").color(Color32::WHITE)).fill(theme::EMBER).min_size(vec2(96.0, 30.0))).clicked() || (can && theme::enter_ctx(ctx)) { created = Some(selected.clone()); }
+            if ui.add_enabled(can, egui::Button::new(RichText::new("Create").color(Color32::WHITE)).fill(theme::EMBER).min_size(vec2(96.0, 30.0))).on_disabled_hover_text("Pick a kind of node first").clicked() || (can && theme::enter_ctx(ctx)) { created = Some(selected.clone()); }
             if ui.add(egui::Button::new("Cancel").min_size(vec2(96.0, 30.0))).clicked() || theme::esc_pressed(ctx) { close = true; }
         });
     });

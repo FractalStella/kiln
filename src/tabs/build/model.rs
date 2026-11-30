@@ -14,10 +14,11 @@ pub enum ObjKind { Mesh, Light, Spawn, Empty, Bone, Camera }
 impl ObjKind { pub fn label(self) -> &'static str { match self { ObjKind::Mesh => "mesh", ObjKind::Light => "light", ObjKind::Spawn => "spawn", ObjKind::Empty => "marker", ObjKind::Bone => "bone", ObjKind::Camera => "camera" } } }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub enum LightKind { Omni, Spot, Dir }
+pub enum LightKind { Omni, Spot, Dir, Area }
 #[derive(Clone, Debug, Serialize, Deserialize)]
-pub struct Light { pub kind: LightKind, pub color: [f32; 3], pub energy: f32, pub range: f32, pub angle: f32 }
-impl Default for Light { fn default() -> Self { Light { kind: LightKind::Omni, color: [1.0, 0.85, 0.63], energy: 1.5, range: 8.0, angle: 40.0 } } }
+pub struct Light { pub kind: LightKind, pub color: [f32; 3], pub energy: f32, pub range: f32, pub angle: f32, #[serde(default = "soft_size")] pub size: f32 }
+fn soft_size() -> f32 { 0.25 }
+impl Default for Light { fn default() -> Self { Light { kind: LightKind::Omni, color: [1.0, 0.85, 0.63], energy: 1.5, range: 8.0, angle: 40.0, size: 0.25 } } }
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct CameraData { pub fov: f32, pub near: f32, pub far: f32 }
 impl Default for CameraData { fn default() -> Self { CameraData { fov: 50.0, near: 0.1, far: 100.0 } } }
@@ -51,6 +52,17 @@ pub struct Skin { pub joints: Vec<ObjId>, pub ibm: Vec<[f32; 16]>, pub j: Vec<[u
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Object {
+    #[serde(default, skip_serializing_if = "Option::is_none")] pub lattice: Option<[u8; 3]>,
+    #[serde(default, skip_serializing_if = "Option::is_none")] pub phys: Option<Box<super::physics::Phys>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")] pub rig: Option<Box<super::rig::RigData>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")] pub multires: Option<Box<super::multires::Multires>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")] pub curve: Option<super::curves::Curve>,
+    #[serde(default, skip_serializing_if = "Option::is_none")] pub collection: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")] pub instance: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")] pub instanced_from: Option<ObjId>,
+    #[serde(default)] pub instance_state: u64,
+    #[serde(default)] pub empty_shape: u8,
+    #[serde(default, skip_serializing_if = "Option::is_none")] pub text: Option<super::text3d::TextShape>,
     pub id: ObjId, pub name: String, pub kind: ObjKind,
     pub pos: [f32; 3], pub rot: [f32; 3], pub scl: [f32; 3],
     pub parent: Option<ObjId>, pub visible: bool, pub locked: bool, pub collision: Collision,
@@ -83,12 +95,12 @@ pub struct Sprite {  pub rig: Option<String>, pub clip: String, pub autoplay: bo
 impl Default for Sprite { fn default() -> Self { Sprite { rig: None, clip: String::new(), autoplay: true, speed: 1.0, w: 1, h: 1, pixel_size: 0.01, billboard: 0, shaded: false, double_sided: true, alpha: 1, flip_h: false, tint: [1.0; 4] } } }
 impl Object {
     pub fn new(id: ObjId, name: &str, kind: ObjKind) -> Self {
-        Object { id, name: name.into(), kind, pos: [0.0; 3], rot: [0.0; 3], scl: [1.0; 3], parent: None, visible: true, locked: false, collision: Collision::None, fog: None, cutter: false, cutter_target: None, reference: false, engine: Default::default(), links: Default::default(), props: Default::default(),
+        Object { multires: None, rig: None, phys: None, lattice: None, curve: None, collection: None, instance: None, instanced_from: None, instance_state: 0, empty_shape: 0, text: None, id, name: name.into(), kind, pos: [0.0; 3], rot: [0.0; 3], scl: [1.0; 3], parent: None, visible: true, locked: false, collision: Collision::None, fog: None, cutter: false, cutter_target: None, reference: false, engine: Default::default(), links: Default::default(), props: Default::default(),
             mesh: Arc::new(EMesh::default()), light: None, cam: None, length: 1.0, sym_x: false, smooth: false, morphs: vec![], skin: None, rev: next_gen(), mods: vec![], smooth_cos: None, sprite: None, layer: 0, shape: None, terrain: None }
     }
     pub fn is_mesh(&self) -> bool { self.kind == ObjKind::Mesh }
     pub fn clone_light(&self) -> Object {
-        Object { id: self.id, name: self.name.clone(), kind: self.kind, pos: self.pos, rot: self.rot, scl: self.scl, parent: self.parent, visible: self.visible, locked: self.locked, collision: self.collision, props: self.props.clone(), mesh: self.mesh.clone(),
+        Object { multires: self.multires.clone(), rig: self.rig.clone(), phys: self.phys.clone(), lattice: self.lattice, curve: self.curve.clone(), collection: self.collection, instance: self.instance, instanced_from: self.instanced_from, instance_state: self.instance_state, empty_shape: self.empty_shape, text: self.text.clone(), id: self.id, name: self.name.clone(), kind: self.kind, pos: self.pos, rot: self.rot, scl: self.scl, parent: self.parent, visible: self.visible, locked: self.locked, collision: self.collision, props: self.props.clone(), mesh: self.mesh.clone(),
             light: self.light.clone(), cam: self.cam.clone(), length: self.length, sym_x: self.sym_x, smooth: self.smooth, morphs: vec![], skin: None, fog: self.fog.clone(), cutter: self.cutter, cutter_target: self.cutter_target, reference: self.reference,
             engine: self.engine.clone(), links: self.links.clone(), rev: self.rev, mods: vec![], smooth_cos: self.smooth_cos, sprite: self.sprite.clone(), layer: self.layer, shape: self.shape.clone(), terrain: self.terrain.clone() }
     }
@@ -116,10 +128,20 @@ pub struct Material {
     #[serde(default)] pub engine: crate::unity::Opts,
     #[serde(default)] pub links: crate::unity::Links,
     #[serde(default)] pub fav: bool,
+    #[serde(default, skip_serializing_if = "super::matmore::Coat::plain")] pub coat: super::matmore::Coat,
+    #[serde(default, skip_serializing_if = "Option::is_none")] pub nodes: Option<super::graph::Graph>,
 }
 impl Material {
+    pub const NORMAL_LINKS: [&'static str; 2] = ["BaseMaterial3D.normal_texture", "Material._BumpMap"];
+    pub fn normal_map(&self) -> Option<u32> { Self::NORMAL_LINKS.iter().find_map(|k| self.links.get(*k)?.parse().ok()) }
+    pub fn normal_strength(&self) -> f32 { self.engine.get("BaseMaterial3D.normal_scale").or_else(|| self.engine.get("Material._BumpScale")).map_or(1.0, |v| v[0]) }
+    pub fn set_normal_map(&mut self, texture: Option<u32>) {
+        for k in Self::NORMAL_LINKS { match texture { Some(t) => { self.links.insert(k.to_string(), t.to_string()); } None => { self.links.remove(k); } } }
+        match texture { Some(_) => { self.engine.insert("BaseMaterial3D.normal_enabled".into(), [1.0, 0.0, 0.0, 0.0]); } None => { for k in ["BaseMaterial3D.normal_enabled", "BaseMaterial3D.normal_scale", "Material._BumpScale"] { self.engine.remove(k); } } }
+    }
+    pub fn set_normal_strength(&mut self, strength: f32) { for k in ["BaseMaterial3D.normal_scale", "Material._BumpScale"] { self.engine.insert(k.into(), [strength, 0.0, 0.0, 0.0]); } }
     pub fn new(id: MatId, name: &str, tex: Option<u32>) -> Self {
-        Material { fav: false, engine: Default::default(), links: Default::default(), id, name: name.into(), tex, color: [1.0; 3], shader: None, unlit: false, alpha: AlphaMode::Opaque, cutoff: 0.5, double_sided: false, emissive: [0.0; 3], emissive_strength: 1.0, roughness: 1.0, metallic: 0.0, foliage_tag: None, shader_id: None }
+        Material { nodes: None, coat: Default::default(), fav: false, engine: Default::default(), links: Default::default(), id, name: name.into(), tex, color: [1.0; 3], shader: None, unlit: false, alpha: AlphaMode::Opaque, cutoff: 0.5, double_sided: false, emissive: [0.0; 3], emissive_strength: 1.0, roughness: 1.0, metallic: 0.0, foliage_tag: None, shader_id: None }
     }
 }
 
@@ -158,6 +180,11 @@ impl Env {
 
 #[derive(Clone, Serialize, Deserialize)]
 pub struct BuildScene {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")] pub notes: Vec<super::viewtools::Note>,
+    #[serde(default, skip_serializing_if = "super::physics::World::plain")] pub sim_world: super::physics::World,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")] pub bone_groups: Vec<super::rig::BoneGroup>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")] pub drivers: Vec<crate::tabs::animate::layers::Driver>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")] pub collections: Vec<super::collections::Collection>,
     pub name: String,
     pub grid: f32,
     pub texel: f32,
@@ -173,6 +200,7 @@ pub struct BuildScene {
     #[serde(default)] pub nav: Option<super::terrain::NavOpts>,
     #[serde(default)] pub bake_gi: bool,
     pub next_obj: ObjId, pub next_mat: MatId,
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")] pub linked: std::collections::BTreeMap<ObjId, u32>,
     #[serde(skip, default = "next_gen")] pub sgen: u64,
     #[serde(skip, default = "next_gen")] pub xgen: u64,
     #[serde(skip)] index: HashMap<ObjId, usize>,
@@ -181,10 +209,38 @@ pub struct BuildScene {
 }
 fn yes() -> bool { true }
 impl Default for BuildScene {
-    fn default() -> Self { BuildScene { name: "untitled".into(), grid: 0.5, texel: 32.0, materials: vec![], objects: vec![], env: Env::default(), anims: vec![], godot_dir: None, godot_sync: false, export_env: true, tex_lock: true, layers: vec![], nav: None, bake_gi: false, next_obj: 1, next_mat: 1, sgen: next_gen(), xgen: next_gen(), index: HashMap::new(), names: HashSet::new(), name_next: HashMap::new() } }
+    fn default() -> Self { BuildScene { drivers: vec![], bone_groups: vec![], sim_world: Default::default(), notes: vec![], collections: vec![], name: "untitled".into(), grid: 0.5, texel: 32.0, materials: vec![], objects: vec![], env: Env::default(), anims: vec![], godot_dir: None, godot_sync: false, export_env: true, tex_lock: true, layers: vec![], nav: None, bake_gi: false, next_obj: 1, next_mat: 1, linked: Default::default(), sgen: next_gen(), xgen: next_gen(), index: HashMap::new(), names: HashSet::new(), name_next: HashMap::new() } }
 }
 
 impl BuildScene {
+    pub fn sharers(&self, id: ObjId) -> Vec<ObjId> {
+        let Some(group) = self.linked.get(&id) else { return vec![] };
+        self.linked.iter().filter(|(other, g)| *g == group && **other != id && self.obj(**other).is_some_and(|o| o.is_mesh())).map(|(other, _)| *other).collect()
+    }
+    pub fn link_shape(&mut self, from: ObjId, to: ObjId) {
+        let Some(mesh) = self.obj(from).filter(|o| o.is_mesh()).map(|o| (o.mesh.clone(), o.morphs.clone())) else { return };
+        let group = match self.linked.get(&from) { Some(g) => *g, None => { let g = self.linked.values().copied().max().unwrap_or(0) + 1; self.linked.insert(from, g); g } };
+        let Some(o) = self.obj_mut(to).filter(|o| o.is_mesh()) else { return };
+        o.mesh = mesh.0; o.morphs = mesh.1; self.linked.insert(to, group);
+    }
+    pub fn make_single_user(&mut self, id: ObjId) -> bool {
+        if self.sharers(id).is_empty() { return false; }
+        self.linked.remove(&id);
+        if let Some(o) = self.obj_mut(id) { o.mesh = std::sync::Arc::new((*o.mesh).clone()); o.rev = next_gen(); }
+        true
+    }
+    pub fn sync_linked(&mut self) -> bool {
+        if self.linked.is_empty() { return false; }
+        let mut groups: std::collections::BTreeMap<u32, Vec<usize>> = Default::default();
+        for (i, o) in self.objects.iter().enumerate() { if o.is_mesh() { if let Some(g) = self.linked.get(&o.id) { groups.entry(*g).or_default().push(i); } } }
+        let mut changed = false;
+        for members in groups.values() {
+            let Some(newest) = members.iter().copied().max_by_key(|i| self.objects[*i].rev) else { continue };
+            let (mesh, morphs, rev) = (self.objects[newest].mesh.clone(), self.objects[newest].morphs.clone(), self.objects[newest].rev);
+            for &i in members { if !std::sync::Arc::ptr_eq(&self.objects[i].mesh, &mesh) { let o = &mut self.objects[i]; o.mesh = mesh.clone(); o.morphs = morphs.clone(); o.rev = rev; changed = true; } }
+        }
+        changed
+    }
     pub fn touch(&mut self) { self.sgen = next_gen(); self.xgen = self.sgen; }
     pub fn touch_xf(&mut self) { self.xgen = next_gen(); }
     pub fn reindex(&mut self) { self.index = self.objects.iter().enumerate().map(|(i, o)| (o.id, i)).collect(); self.names = self.objects.iter().map(|o| o.name.clone()).collect(); self.name_next.clear(); self.next_obj = self.next_obj.max(self.objects.iter().map(|o| o.id + 1).max().unwrap_or(1)); }
@@ -293,6 +349,27 @@ impl BuildScene {
             else if missing > 0 { format!("Skin: {} joints, {missing} missing", sk.joints.len()) } else { format!("Skin: {} joints OK", sk.joints.len()) })
     }
     pub fn tri_count(&self) -> usize { self.objects.iter().map(|o| o.mesh.tri_count()).sum() }
+    fn carry_bind(&self, prev: &BuildScene, pw: &[Mat4], nw: &[Mat4], pi: usize, i: usize, sk: &mut Skin) -> bool {
+        let Some(was) = prev.objects[pi].skin.as_ref().filter(|s| s.joints == sk.joints && s.ibm.len() == sk.ibm.len()) else { return false };
+        if pw[pi].determinant().abs() < 1e-9 { return false; }
+        let carry = pw[pi].inverse() * nw[i]; let mut changed = false;
+        for k in 0..sk.joints.len() {
+            let still = matches!((prev.idx(sk.joints[k]), self.idx(sk.joints[k])), (Some(a), Some(b)) if pw[a].abs_diff_eq(nw[b], 1e-5));
+            if !still || k >= sk.ibm.len() { continue; }
+            let want = Mat4::from_cols_array(&was.ibm[k]) * carry;
+            if !Mat4::from_cols_array(&sk.ibm[k]).abs_diff_eq(want, 1e-6) { sk.ibm[k] = want.to_cols_array(); changed = true; }
+        }
+        changed
+    }
+    pub fn follow_skins(&mut self, prev: &BuildScene, moved: &[ObjId]) {
+        if moved.iter().all(|id| self.obj(*id).is_none_or(|o| o.skin.is_none())) { return; }
+        let (pw, nw) = (prev.world_matrices(), self.world_matrices());
+        for id in moved {
+            let (Some(pi), Some(i)) = (prev.idx(*id), self.idx(*id)) else { continue };
+            let Some(mut sk) = self.objects[i].skin.clone() else { continue };
+            if self.carry_bind(prev, &pw, &nw, pi, i, &mut sk) { self.objects[i].skin = Some(sk); self.objects[i].rev = next_gen(); }
+        }
+    }
     pub fn fix_skins(&mut self, prev: &BuildScene) -> bool {
         if !self.objects.iter().any(|o| o.skin.is_some()) { return false; }
         let (pw, nw) = (prev.world_matrices(), self.world_matrices()); let mut changed = false;
@@ -307,6 +384,9 @@ impl BuildScene {
                 let ibm = sk.ibm.get(k).map_or(Mat4::IDENTITY, Mat4::from_cols_array);
                 let nb = tw.inverse() * pw[pi] * ibm; if k < sk.ibm.len() { sk.ibm[k] = nb.to_cols_array(); }
                 sk.joints[k] = tgt; dirty = true;
+            }
+            if let Some(pi) = prev.idx(oid) {
+                if !pw[pi].abs_diff_eq(nw[i], 1e-5) { dirty |= self.carry_bind(prev, &pw, &nw, pi, i, &mut sk); }
             }
             let po = prev.obj(oid).filter(|po| !Arc::ptr_eq(&po.mesh, &self.objects[i].mesh) && po.skin.as_ref().is_some_and(|s| s.j.len() == po.mesh.verts.len() && s.w.len() == s.j.len()));
             if let Some(po) = po.filter(|q| sk.j.len() == nverts || sk.j.len() == q.mesh.verts.len()) {
@@ -366,19 +446,56 @@ pub fn deformed_verts(o: &Object, mats: Option<&[Mat4]>) -> Option<Vec<P3>> {
 
 fn put_u32(o: &mut Vec<u8>, v: u32) { o.extend_from_slice(&v.to_le_bytes()); }
 fn put_f32s(o: &mut Vec<u8>, v: &[f32]) { o.extend_from_slice(bytemuck::cast_slice(v)); }
+pub fn normal_from_height(w: u32, h: u32, rgba: &[u8], depth: f32) -> Vec<u8> {
+    let (w, h) = (w.max(1) as i64, h.max(1) as i64);
+    let height = |x: i64, y: i64| { let i = ((y.rem_euclid(h) * w + x.rem_euclid(w)) * 4) as usize; rgba.get(i..i + 3).map_or(0.0, |p| (0.2126 * p[0] as f32 + 0.7152 * p[1] as f32 + 0.0722 * p[2] as f32) / 255.0) };
+    let mut out = Vec::with_capacity((w * h * 4) as usize);
+    for y in 0..h { for x in 0..w {
+        let across = (height(x + 1, y - 1) + 2.0 * height(x + 1, y) + height(x + 1, y + 1) - height(x - 1, y - 1) - 2.0 * height(x - 1, y) - height(x - 1, y + 1)) * 0.25;
+        let down = (height(x - 1, y + 1) + 2.0 * height(x, y + 1) + height(x + 1, y + 1) - height(x - 1, y - 1) - 2.0 * height(x, y - 1) - height(x + 1, y - 1)) * 0.25;
+        let n = Vec3::new(-across * depth, down * depth, 1.0).normalize();
+        out.extend([n.x, n.y, n.z].map(|v| ((v * 0.5 + 0.5) * 255.0).round() as u8)); out.push(255);
+    } }
+    out
+}
+#[cfg(test)]
+mod normal_tests {
+    use super::*;
+    #[test] fn flat_height_points_straight_out_and_slopes_lean_away() {
+        let flat = normal_from_height(4, 4, &[100u8; 64], 2.0); assert!(flat.chunks(4).all(|p| p == [128, 128, 255, 255]));
+        let ramp: Vec<u8> = (0..16 * 16).flat_map(|i| { let v = ((i % 16) * 16) as u8; [v, v, v, 255] }).collect();
+        let out = normal_from_height(16, 16, &ramp, 4.0); let at = |x: usize, y: usize| &out[(y * 16 + x) * 4..(y * 16 + x) * 4 + 3];
+        assert!(at(8, 8)[0] < 110 && at(8, 8)[1] == 128, "rising to the right leans left: {:?}", at(8, 8));
+        let down: Vec<u8> = (0..16 * 16).flat_map(|i| { let v = ((i / 16) * 16) as u8; [v, v, v, 255] }).collect();
+        assert!(normal_from_height(16, 16, &down, 4.0)[(8 * 16 + 8) * 4 + 1] > 146, "rising towards the bottom of the picture leans up in the map");
+    }
+    #[test] fn a_normal_map_is_kept_where_both_engines_look() {
+        let mut m = Material::new(1, "m", None); assert_eq!((m.normal_map(), m.normal_strength()), (None, 1.0));
+        m.set_normal_map(Some(7)); m.set_normal_strength(0.5); assert_eq!((m.normal_map(), m.normal_strength()), (Some(7), 0.5));
+        assert_eq!(m.links.get("Material._BumpMap").map(String::as_str), Some("7")); assert!(m.engine.contains_key("BaseMaterial3D.normal_enabled"));
+        m.set_normal_map(None); assert!(m.links.is_empty() && m.engine.is_empty());
+    }
+}
+
 pub fn encode_mesh(m: &EMesh, morphs: &[Morph]) -> Vec<u8> {
     let mut raw = Vec::with_capacity(m.verts.len() * 12 + m.faces.len() * 64);
     put_u32(&mut raw, 0x4b4d4531); put_u32(&mut raw, m.verts.len() as u32); put_u32(&mut raw, m.faces.len() as u32);
     for p in &m.verts { put_f32s(&mut raw, p); }
     for f in &m.faces {
         put_u32(&mut raw, f.v.len() as u32); for &i in &f.v { put_u32(&mut raw, i); }
-        put_u32(&mut raw, f.m.map(|x| x + 1).unwrap_or(0)); raw.push(f.tag); raw.push(f.c.is_some() as u8 | (f.tx.auto as u8) << 1 | (f.tx.world as u8) << 2); raw.extend_from_slice(&[0, 0]);
+        put_u32(&mut raw, f.m.map(|x| x + 1).unwrap_or(0)); raw.push(f.tag); raw.push(f.c.is_some() as u8 | (f.tx.auto as u8) << 1 | (f.tx.world as u8) << 2); raw.extend_from_slice(&f.pins.to_le_bytes());
         put_f32s(&mut raw, &[f.tx.ox, f.tx.oy, f.tx.sx, f.tx.sy, f.tx.rot]);
         for u in &f.uv { put_f32s(&mut raw, u); }
         if let Some(c) = &f.c { for k in c { put_f32s(&mut raw, k); } }
     }
     put_u32(&mut raw, morphs.len() as u32);
     for mo in morphs { for p in &mo.verts { put_f32s(&mut raw, p); } }
+    if !m.seams.is_empty() || !m.wires.is_empty() || !m.marks.is_empty() || !m.groups.is_empty() {
+        for list in [&m.seams, &m.wires] { put_u32(&mut raw, list.len() as u32); for s in list { put_u32(&mut raw, s[0]); put_u32(&mut raw, s[1]); } }
+        put_u32(&mut raw, m.marks.len() as u32); for k in &m.marks { put_u32(&mut raw, k.a); put_u32(&mut raw, k.b); put_f32s(&mut raw, &[k.crease, k.weight]); put_u32(&mut raw, k.sharp as u32); }
+        put_u32(&mut raw, m.groups.len() as u32);
+        for g in &m.groups { put_u32(&mut raw, g.name.len() as u32); raw.extend_from_slice(g.name.as_bytes()); put_u32(&mut raw, g.w.len() as u32); for &(v, w) in &g.w { put_u32(&mut raw, v); put_f32s(&mut raw, &[w]); } }
+    }
     use std::io::Write; let mut z = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::fast()); let _ = z.write_all(&raw); z.finish().unwrap_or_default()
 }
 pub fn decode_mesh(bytes: &[u8], morphs: &mut [Morph]) -> Option<EMesh> {
@@ -388,17 +505,29 @@ pub fn decode_mesh(bytes: &[u8], morphs: &mut [Morph]) -> Option<EMesh> {
     let f32r = |raw: &[u8], pos: &mut usize| -> Option<f32> { let b = raw.get(*pos..*pos + 4)?; *pos += 4; Some(f32::from_le_bytes(b.try_into().ok()?)) };
     if u32r(&mut pos)? != 0x4b4d4531 { return None; }
     let (nv, nf) = (u32r(&mut pos)? as usize, u32r(&mut pos)? as usize);
-    let mut m = EMesh { verts: Vec::with_capacity(nv), faces: Vec::with_capacity(nf) };
+    let mut m = EMesh { verts: Vec::with_capacity(nv), faces: Vec::with_capacity(nf), ..Default::default() };
     for _ in 0..nv { m.verts.push([f32r(&raw, &mut pos)?, f32r(&raw, &mut pos)?, f32r(&raw, &mut pos)?]); }
     for _ in 0..nf {
         let n = u32r(&mut pos)? as usize; let mut v = Vec::with_capacity(n); for _ in 0..n { v.push(u32r(&mut pos)?); }
-        let mt = u32r(&mut pos)?; let tag = *raw.get(pos)?; let fl = *raw.get(pos + 1)?; pos += 4;
+        let mt = u32r(&mut pos)?; let tag = *raw.get(pos)?; let fl = *raw.get(pos + 1)?; let pins = u16::from_le_bytes([*raw.get(pos + 2)?, *raw.get(pos + 3)?]); pos += 4;
         let tx = Tx { ox: f32r(&raw, &mut pos)?, oy: f32r(&raw, &mut pos)?, sx: f32r(&raw, &mut pos)?, sy: f32r(&raw, &mut pos)?, rot: f32r(&raw, &mut pos)?, auto: fl & 2 != 0, world: fl & 4 != 0 };
         let mut uv = Vec::with_capacity(n); for _ in 0..n { uv.push([f32r(&raw, &mut pos)?, f32r(&raw, &mut pos)?]); }
         let c = if fl & 1 != 0 { let mut c = Vec::with_capacity(n); for _ in 0..n { c.push([f32r(&raw, &mut pos)?, f32r(&raw, &mut pos)?, f32r(&raw, &mut pos)?]); } Some(c) } else { None };
-        m.faces.push(Face { v, m: if mt == 0 { None } else { Some(mt - 1) }, uv, c, tx, tag });
+        m.faces.push(Face { v, m: if mt == 0 { None } else { Some(mt - 1) }, uv, c, tx, tag, hidden: false, pins });
     }
     if let Some(nm) = u32r(&mut pos) { for mo in morphs.iter_mut().take(nm as usize) { mo.verts.clear(); for _ in 0..nv { match (f32r(&raw, &mut pos), f32r(&raw, &mut pos), f32r(&raw, &mut pos)) { (Some(a), Some(b), Some(c)) => mo.verts.push([a, b, c]), _ => break } } } }
+    for list in [&mut m.seams, &mut m.wires] { if let Some(ns) = u32r(&mut pos) { for _ in 0..ns { let (Some(a), Some(b)) = (u32r(&mut pos), u32r(&mut pos)) else { break }; if (a as usize) < nv && (b as usize) < nv { list.push([a, b]); } } } }
+    if let Some(n) = u32r(&mut pos) { for _ in 0..n {
+        let (Some(a), Some(b), Some(crease), Some(weight), Some(sharp)) = (u32r(&mut pos), u32r(&mut pos), f32r(&raw, &mut pos), f32r(&raw, &mut pos), u32r(&mut pos)) else { break };
+        if (a as usize) < nv && (b as usize) < nv { m.marks.push(Mark { a, b, crease, weight, sharp: sharp != 0 }); }
+    } }
+    if let Some(n) = u32r(&mut pos) { for _ in 0..n {
+        let Some(len) = u32r(&mut pos).map(|l| l as usize).filter(|l| *l <= 4096) else { break };
+        let Some(name) = raw.get(pos..pos + len).map(|b| String::from_utf8_lossy(b).into_owned()) else { break }; pos += len;
+        let Some(count) = u32r(&mut pos) else { break }; let mut g = VGroup { name, w: vec![] };
+        for _ in 0..count { let (Some(v), Some(w)) = (u32r(&mut pos), f32r(&raw, &mut pos)) else { break }; if (v as usize) < nv { g.w.push((v, w)); } }
+        m.groups.push(g);
+    } }
     Some(m)
 }
 
@@ -414,7 +543,7 @@ impl BuildScene {
         let mut s: BuildScene = crate::project::parse(e.get("scene.json")?)?;
         let meshes: Vec<(ObjId, Option<(EMesh, Vec<Morph>)>)> = s.objects.par_iter().map(|o| { let mut mo = o.morphs.clone(); let m = e.get(&format!("mesh/{}.bin", o.id)).and_then(|b| { let r = decode_mesh(b, &mut mo); if r.is_none() { crate::project::note_damage(format!("mesh {}", o.name)); } r }); (o.id, m.map(|m| (m, mo))) }).collect();
         for (id, m) in meshes { if let (Some((m, mo)), Some(o)) = (m, s.objects.iter_mut().find(|o| o.id == id)) { o.mesh = Arc::new(m); o.morphs = mo; } }
-        s.reindex(); s.touch(); Some(s)
+        s.reindex(); s.link_modifiers(); s.touch(); Some(s)
     }
 }
 

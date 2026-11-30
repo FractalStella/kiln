@@ -72,7 +72,7 @@ impl Drive {
     pub fn norm(&self, v: f32, ax: usize) -> f32 { ((v - self.min[ax]) / (self.max[ax] - self.min[ax]).abs().max(1e-9) * (self.max[ax] - self.min[ax]).signum()).clamp(0.0, 1.0) }
     pub fn denorm(&self, n: f32, ax: usize) -> f32 { self.min[ax] + (self.max[ax] - self.min[ax]) * n }
     pub fn nearest_cell(&self, v: [f32; 2]) -> (usize, usize) {
-        let near = |keys: &[f32], x: f32| keys.iter().enumerate().min_by(|a, b| (a.1 - x).abs().partial_cmp(&(b.1 - x).abs()).unwrap()).map_or(0, |(i, _)| i);
+        let near = |keys: &[f32], x: f32| keys.iter().enumerate().min_by(|a, b| (a.1 - x).abs().total_cmp(&(b.1 - x).abs())).map_or(0, |(i, _)| i);
         (near(&self.kx, v[0]), if self.two_d { near(&self.ky, v[1]) } else { 0 })
     }
     pub fn on_key(&self, v: [f32; 2]) -> bool { let (i, j) = self.nearest_cell(v); (self.kx[i] - v[0]).abs() < 1e-4 && (!self.two_d || (self.ky[j] - v[1]).abs() < 1e-4) }
@@ -102,7 +102,7 @@ impl Binding {
         let (u, v) = (shape(self.interp, u), shape(self.interp, v));
         let corners = [(i0, j0, (1.0 - u) * (1.0 - v)), (i1, j0, u * (1.0 - v)), (i0, j1, (1.0 - u) * v), (i1, j1, u * v)];
         if self.prop.discrete() {
-            let best = corners.iter().filter(|c| c.2 > 1e-6 || (u == 0.0 && v == 0.0)).filter_map(|c| self.pt(c.0, c.1).map(|p| (p, c.2))).max_by(|a, b| a.1.partial_cmp(&b.1).unwrap())?;
+            let best = corners.iter().filter(|c| c.2 > 1e-6 || (u == 0.0 && v == 0.0)).filter_map(|c| self.pt(c.0, c.1).map(|p| (p, c.2))).max_by(|a, b| a.1.total_cmp(&b.1))?;
             return Some(best.0.v.clone());
         }
         let mut out: Option<Vec<f32>> = None;

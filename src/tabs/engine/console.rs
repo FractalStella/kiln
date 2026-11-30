@@ -67,12 +67,33 @@ pub(super) fn collapse(lines: &[String]) -> Vec<(String, usize)> {
     out
 }
 
-fn collapse_groups(groups: Vec<Vec<String>>) -> Vec<(Vec<String>, usize)> {
-    let mut out: Vec<(Vec<String>, usize)> = Vec::new();
-    for g in groups {
+struct Row {
+    lines: Vec<String>,
+    count: usize,
+    later: usize,
+}
+
+fn later_repeats(groups: Vec<Vec<String>>) -> Vec<Row> {
+    let mut seen: HashMap<String, usize> = HashMap::new();
+    let mut out: Vec<Row> = Vec::with_capacity(groups.len());
+    for lines in groups.into_iter().rev() {
+        let mut later: usize = 0;
+        for (at, line) in lines.iter().enumerate().rev() {
+            if at == 0 { later = seen.get(line).copied().unwrap_or(0); }
+            *seen.entry(line.clone()).or_insert(0) += 1;
+        }
+        out.push(Row { lines, count: 1, later });
+    }
+    out.reverse();
+    out
+}
+
+fn collapse_groups(rows: Vec<Row>) -> Vec<Row> {
+    let mut out: Vec<Row> = Vec::new();
+    for row in rows {
         match out.last_mut() {
-            Some((last, count)) if *last == g => *count += 1,
-            _ => out.push((g, 1)),
+            Some(last) if last.lines == row.lines => last.count += row.count,
+            _ => out.push(row),
         }
     }
     out
@@ -157,16 +178,16 @@ impl Engine {
         }
         ui.add_space(4.0);
         let needle = self.xf.x.out_find.trim().to_lowercase();
-        let shown: Vec<Vec<String>> = groups
+        let shown: Vec<Row> = later_repeats(groups)
             .into_iter()
-            .filter(|g| match level_of(&g[0]) {
+            .filter(|g| match level_of(&g.lines[0]) {
                 Level::Info => self.xf.x.out_info,
                 Level::Warn => self.xf.x.out_warn,
                 Level::Error => self.xf.x.out_err,
             })
-            .filter(|g| needle.is_empty() || g.iter().any(|line| line.to_lowercase().contains(&needle)))
+            .filter(|g| needle.is_empty() || g.lines.iter().any(|line| line.to_lowercase().contains(&needle)))
             .collect();
-        let rows: Vec<(Vec<String>, usize)> = if self.xf.x.out_collapse { collapse_groups(shown) } else { shown.into_iter().map(|g| (g, 1)).collect() };
+        let rows: Vec<Row> = if self.xf.x.out_collapse { collapse_groups(shown) } else { shown };
         let project: PathBuf = self.project().unwrap_or_default();
         if rows.is_empty() { crate::forge_ui::empty(ui, "text", if needle.is_empty() { "No messages" } else { "Nothing matches" }, if needle.is_empty() { "" } else { "Check the search box and the three counters." }); return; }
         let opened_id = ui.id().with("out_open");
@@ -174,7 +195,7 @@ impl Engine {
         egui::Frame::NONE.fill(theme::INK0).corner_radius(6).show(ui, |ui| { egui::ScrollArea::vertical().id_salt("eng_out").stick_to_bottom(true).auto_shrink([false, false]).show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 0.0;
             let mono = egui::FontId::monospace(11.5);
-            for (index, (lines, count)) in rows.iter().enumerate() {
+            for (index, Row { lines, count, later }) in rows.iter().enumerate() {
                 let level: Level = level_of(&lines[0]);
                 let source: Option<(String, u32)> = group_source(lines);
                 let expanded = opened.as_ref() == Some(&lines[0]);
@@ -187,7 +208,7 @@ impl Engine {
                     if let Some(shade) = shade { painter.rect_filled(rect, 0.0, shade); }
                     if row.hovered() { painter.rect_filled(rect, 0.0, theme::a(Color32::WHITE, 8)); }
                     painter.hline(rect.x_range(), rect.bottom() - 0.5, egui::Stroke::new(1.0, theme::a(theme::LINE, 120)));
-                    let time = super::host::stamp_of(&lines[0]).map(|seconds| format!("{seconds:.1}s")).unwrap_or_default();
+                    let time = super::host::stamp_of(&lines[0], *later).map(|seconds| format!("{seconds:.1}s")).unwrap_or_default();
                     painter.text(egui::pos2(rect.left() + 8.0, rect.center().y), egui::Align2::LEFT_CENTER, time, egui::FontId::monospace(10.5), theme::BONE3);
                     level_mark(painter, level, egui::pos2(rect.left() + 66.0, rect.center().y));
                 }
@@ -252,6 +273,14 @@ mod tests {
     fn repeats_fold_into_counts() {
         let lines: Vec<String> = ["a", "a", "a", "b", "a"].iter().map(|text| text.to_string()).collect();
         assert_eq!(collapse(&lines), vec![("a".to_string(), 3), ("b".to_string(), 1), ("a".to_string(), 1)]);
+    }
+
+    #[test]
+    fn a_folded_row_points_at_its_first_time() {
+        let groups: Vec<Vec<String>> = ["a", "b", "a", "a", "a"].iter().map(|l| vec![l.to_string()]).collect();
+        let rows = collapse_groups(later_repeats(groups));
+        let seen: Vec<(&str, usize, usize)> = rows.iter().map(|r| (r.lines[0].as_str(), r.count, r.later)).collect();
+        assert_eq!(seen, vec![("a", 1, 3), ("b", 1, 0), ("a", 3, 2)]);
     }
 
     #[test]

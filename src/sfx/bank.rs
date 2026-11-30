@@ -9,6 +9,7 @@ pub struct Edit { pub start: f32, pub end: f32, pub gain_db: f32, pub fade_in: f
     #[serde(skip_serializing_if = "Vec::is_empty")] pub fx: Vec<super::fx::Fx> }
 impl Default for Edit { fn default() -> Self { Edit { start: 0.0, end: 0.0, gain_db: 0.0, fade_in: 0.0, fade_out: 0.0, reverse: false, normalize: false, pitch: 0.0, fx: vec![] } } }
 
+#[derive(Clone, PartialEq)]
 pub struct Sound { pub id: u32, pub name: String, pub ext: String, pub key: String, pub edit: Edit, pub folder: String, pub tags: Vec<String>, pub origin: String, pub note: String, pub star: bool }
 #[derive(Default)]
 pub struct Bank { pub sounds: Vec<Sound>, pub next_id: u32, pub rev: u64, src: HashMap<String, Arc<Vec<u8>>>, pcm: HashMap<String, Arc<Pcm>>, cache: HashMap<u32, (Edit, Arc<Pcm>)> }
@@ -38,6 +39,7 @@ impl Bank {
     pub fn add_pcm(&mut self, name: &str, p: &Pcm) -> u32 { let k = self.store(wav(p)); self.push(name, "wav", k, Edit::default()) }
     pub fn derive(&mut self, id: u32, name: &str, edit: Edit) -> Option<u32> { let s = self.get(id)?; let (k, ext, o, f, t) = (s.key.clone(), s.ext.clone(), s.origin.clone(), s.folder.clone(), s.tags.clone());
         let n = self.push(name, &ext, k, edit); if let Some(d) = self.sounds.last_mut() { d.origin = o; d.folder = f; d.tags = t; } Some(n) }
+    pub fn put_back(&mut self, sound: Sound) { let id = sound.id; self.sounds.retain(|s| s.id != id); let at = self.sounds.iter().position(|s| s.id > id).unwrap_or(self.sounds.len()); self.sounds.insert(at, sound); self.cache.remove(&id); self.rev += 1; }
     pub fn remove(&mut self, id: u32) { self.sounds.retain(|s| s.id != id); self.cache.remove(&id); self.rev += 1; }
     pub fn source(&mut self, id: u32) -> Option<Arc<Pcm>> {
         let k = self.get(id)?.key.clone(); if let Some(p) = self.pcm.get(&k) { return Some(p.clone()); }

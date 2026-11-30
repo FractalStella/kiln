@@ -12,7 +12,8 @@ struct GFrag { @location(0) c: vec4<f32>, @builtin(frag_depth) d: f32 };
 @fragment fn fs_g(i: GOut) -> GFrag {
   let a = g.inv_view_proj * vec4<f32>(i.ndc, 0.0, 1.0); let b = g.inv_view_proj * vec4<f32>(i.ndc, 1.0, 1.0);
   let o = a.xyz / a.w; let d = normalize(b.xyz / b.w - o);
-  let axis = i32(g.screen.w);
+  let axis = i32(g.screen.w) % 10;
+  let z_up = g.screen.w >= 9.5;
   var oa = o.y - g.counts.z; var da = d.y;
   if (axis == 0) { oa = o.x; da = d.x; } else if (axis == 2) { oa = o.z; da = d.z; }
   if (abs(da) < 1e-6) { discard; }
@@ -31,8 +32,12 @@ struct GFrag { @location(0) c: vec4<f32>, @builtin(frag_depth) d: f32 };
   var col = vec3<f32>(0.30, 0.25, 0.19); var al = line * 0.45;
   col = mix(col, vec3<f32>(0.42, 0.34, 0.24), major); al = max(al, major * 0.7);
   let ax = 1.0 - min(abs(uv.x) / (w.x * gs * 1.2), 1.0); let az = 1.0 - min(abs(uv.y) / (w.y * gs * 1.2), 1.0);
-  if (ax > 0.0) { col = mix(col, vec3<f32>(0.35, 0.55, 0.95), ax); al = max(al, ax * 0.95); }
-  if (az > 0.0) { col = mix(col, vec3<f32>(0.95, 0.35, 0.30), az); al = max(al, az * 0.95); }
+  var first = vec3<f32>(0.35, 0.55, 0.95); var second = vec3<f32>(0.95, 0.35, 0.30);
+  let green = vec3<f32>(0.45, 0.78, 0.32);
+  if (z_up && axis == 1) { first = green; }
+  if (z_up && axis == 0) { first = green; second = vec3<f32>(0.35, 0.55, 0.95); }
+  if (ax > 0.0) { col = mix(col, first, ax); al = max(al, ax * 0.95); }
+  if (az > 0.0) { col = mix(col, second, az); al = max(al, az * 0.95); }
   var out: GFrag; out.c = vec4<f32>(col, al * fade);
   let cp = g.view_proj * vec4<f32>(p, 1.0); out.d = clamp(cp.z / cp.w, 0.0, 1.0);
   return out;

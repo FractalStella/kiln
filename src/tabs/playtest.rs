@@ -93,11 +93,11 @@ impl Playtest {
         });
     }
     fn detail(&mut self, ui: &mut egui::Ui) {
-            let Some(id) = self.sel.filter(|id| self.doc.reports.iter().any(|r| r.id == *id)) else { let r = ui.max_rect(); if self.doc.reports.is_empty() { if theme::empty_state(ui, r, "No reports yet", "Type in \"Report a bug…\" and press Enter.", &["New report"]).is_some() { self.todo.push("new"); } } else { ui.centered_and_justified(|ui| { ui.label(egui::RichText::new("Pick a report").color(theme::BONE3)); }); } return };
+            let Some(id) = self.sel.filter(|id| self.doc.reports.iter().any(|r| r.id == *id)) else { let r = ui.max_rect(); if self.doc.reports.is_empty() { theme::empty_state(ui, r, "No reports yet", "Type in \"Report a bug…\" and press Enter.", &[]); } else { ui.centered_and_justified(|ui| { ui.label(egui::RichText::new("Pick a report").color(theme::BONE3)); }); } return };
             let shots: Vec<u32> = self.doc.reports.iter().find(|r| r.id == id).map(|r| r.all_pictures().collect()).unwrap_or_default(); let c = ui.ctx().clone(); let texs: HashMap<u32, egui::TextureHandle> = shots.iter().filter_map(|s| self.tex(&c, *s).map(|t| (*s, t))).collect();
             egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
                 let Some(r) = self.cur() else { return }; let lab = |ui: &mut egui::Ui, t: &str| { ui.label(egui::RichText::new(t).color(theme::BONE2)); };
-                ui.add(egui::TextEdit::singleline(&mut r.title).hint_text("What happened, in a few words").desired_width(f32::INFINITY).font(egui::FontId::new(18.0, theme::semibold())));
+                ui.add(egui::TextEdit::singleline(&mut r.title).id(egui::Id::new("playtest_title")).hint_text("What happened, in a few words").desired_width(f32::INFINITY).font(egui::FontId::new(18.0, theme::semibold())));
                 ui.add_space(8.0);
                 let side = if ui.available_width() > 640.0 { 230.0 } else { 0.0 }; let main_w = ui.available_width() - if side > 0.0 { side + 20.0 } else { 0.0 };
                 let mut act: Option<&'static str> = None; let mut drop = None; let mut view = None; let mut wanted: Option<(u8, &'static str)> = None;
@@ -121,7 +121,7 @@ impl Playtest {
                         let mut section = |ui: &mut egui::Ui, slot: u8, title: &str, hint: &str, rows: usize, text: &mut String, pictures: &[u32], act: &mut Option<(u8, &'static str)>| {
                             ui.horizontal(|ui| { lab(ui, title); if slot != 0 || !title.starts_with("Notes") { ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { if crate::theme::small(ui, "Paste picture").on_hover_text("A picture from the clipboard").clicked() { *act = Some((slot, "paste")); } if crate::theme::small(ui, "Add picture…").clicked() { *act = Some((slot, "shot")); } }); } });
                             ui.add(egui::TextEdit::multiline(text).id(egui::Id::new(("pt_field", id, title))).hint_text(hint).desired_rows(rows).desired_width(f32::INFINITY));
-                            if !pictures.is_empty() { ui.horizontal_wrapped(|ui| { for s in pictures { if let Some(t) = texs.get(s) { let sz = t.size_vec2(); let h = 110.0; let rr = ui.add(egui::Image::new(t).fit_to_exact_size(vec2(sz.x / sz.y * h, h)).sense(egui::Sense::click())).on_hover_text("Click to view large; right-click to remove"); if rr.clicked() { view = Some(*s); } rr.context_menu(|ui| { if ui.button("Remove picture").clicked() { drop = Some(*s); ui.close(); } }); } } }); }
+                            if !pictures.is_empty() { ui.horizontal_wrapped(|ui| { for s in pictures { if let Some(t) = texs.get(s) { let sz = t.size_vec2(); let h = 110.0; let rr = ui.add(egui::Image::new(t).fit_to_exact_size(vec2(sz.x / sz.y * h, h)).sense(egui::Sense::click())).on_hover_text("Click to view large; right-click to remove"); if rr.clicked() { view = Some(*s); } rr.context_menu(|ui| { if ui.button(eframe::egui::RichText::new("Remove picture").color(crate::theme::DANGER)).clicked() { drop = Some(*s); ui.close(); } }); } } }); }
                             ui.add_space(8.0);
                         };
                         let (steps_pics, expected_pics, other_pics) = (r.step_shots.clone(), r.expected_shots.clone(), r.shots.clone()); let mut want: Option<(u8, &'static str)> = None;
@@ -156,6 +156,8 @@ fn quick_parse(line: &str, last: Option<&Report>) -> Report {
 }
 
 impl Tab for Playtest {
+    fn shell_undo(&self) -> bool { true }
+    fn undo_restore(&mut self, e: &HashMap<String, Vec<u8>>, cx: &mut TabCtx) { let (sel, filter, kind, status, open) = (self.sel, self.filter.clone(), self.kind_f, self.status_f, self.open_f); self.load_entries(e, cx); self.sel = sel.filter(|id| self.doc.reports.iter().any(|r| r.id == *id)); self.filter = filter; self.kind_f = kind; self.status_f = status; self.open_f = open; }
     fn id(&self) -> &'static str { "playtest" }
     fn test_scenario(&mut self, _cx: &mut TabCtx) {
         let r = |id: u32, t: &str, kind: u8, sev: u8, st: u8, tester: &str, steps: &str| Report { id, title: t.into(), kind, severity: sev, status: st, build: "0.4.2".into(), tester: tester.into(), steps: steps.into(), date: "2026-11-12".into(), ..Report::default() };
@@ -165,6 +167,7 @@ impl Tab for Playtest {
     }
     fn title(&self) -> &'static str { "PLAYTEST" }
     fn ui(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
+        { let (delete, rename) = theme::list_keys(ui.ctx()); if delete && self.sel.is_some() && self.view.is_none() { self.todo.push("delete"); } if rename { theme::focus_field(ui.ctx(), "playtest_title"); } }
         let ctx = ui.ctx().clone();
         if let Some(ps) = fd::take_many("pt_shots") { for p in ps { self.add_shot_file(&p); } self.into = 0; }
         let open = self.doc.reports.iter().filter(|r| r.status < 2).count(); let all = self.doc.reports.len();
@@ -178,14 +181,14 @@ impl Tab for Playtest {
             if theme::primary_button(ui, "plus", "New report", "A new report with the full form. For speed, type in \"Report a bug…\" (N) and press Enter").clicked() { self.todo.push("new"); }
             theme::more_menu(ui, "More", |ui| { if ui.button("Send open reports to Board").on_hover_text("Every report that is New or Confirmed and not sent yet becomes a card").clicked() { self.todo.push("sendall"); ui.close(); } });
             let r = theme::quiet_button(ui, "Export", "Every report as Markdown or CSV");
-            egui::Popup::menu(&r).show(|ui| { ui.set_min_width(220.0); if ui.button("Markdown (.md)…").on_hover_text("A readable list, for a wiki or an issue tracker").clicked() { self.todo.push("md"); ui.close(); } if ui.button("Spreadsheet (.csv)…").on_hover_text("For Database, Excel or Google Sheets").clicked() { self.todo.push("csv"); ui.close(); } });
+            theme::export_window(&r, |ui| { if ui.button("Markdown (.md)…").on_hover_text("A readable list, for a wiki or an issue tracker").clicked() { self.todo.push("md"); ui.close(); } if ui.button("Spreadsheet (.csv)…").on_hover_text("For Database, Excel or Google Sheets").clicked() { self.todo.push("csv"); ui.close(); } });
         });
         if self.todo.contains(&"new") && self.open_f == 1 { self.open_f = 0; }
-        if ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND | egui::Modifiers::SHIFT, egui::Key::B)) || (ctx.memory(|m| m.focused().is_none()) && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::N))) { self.focus_quick = true; }
+        if ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND | egui::Modifiers::SHIFT, egui::Key::B)) || (!ctx.text_edit_focused() && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::N))) { self.focus_quick = true; }
         let quick_id = egui::Id::unique("pt_quick");
         let quick_on = ctx.memory(|m| m.has_focus(quick_id));
         let pasted: Vec<(u32, u32, Vec<u8>)> = ctx.input(|i| i.events.iter().filter_map(|e| if let egui::Event::PasteImage(im) = e { Some((im.size[0] as u32, im.size[1] as u32, im.pixels.iter().flat_map(|c| c.to_srgba_unmultiplied()).collect())) } else { None }).collect());
-        let nothing_focused = ctx.memory(|m| m.focused().is_none());
+        let nothing_focused = !ctx.text_edit_focused();
         for (w, h, px) in pasted { if quick_on || (nothing_focused && self.sel.is_none()) { self.quick_shots.push((w, h, px)); self.focus_quick = true; } else if nothing_focused { self.add_shot(w, h, px); } }
         {
         egui::Panel::left("pt_list").default_size(340.0).size_range(260.0..=520.0).frame(theme::card()).show(ui, |ui| theme::fixed_panel(ui, |ui| {

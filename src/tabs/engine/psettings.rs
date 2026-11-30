@@ -1,6 +1,6 @@
 use super::pcfg;
 use super::*;
-use eframe::egui::{Color32, RichText};
+use eframe::egui::RichText;
 use std::sync::mpsc;
 
 #[derive(Clone, PartialEq, Debug)]
@@ -215,7 +215,7 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut PSet, proj: &Path) {
         ui.add(egui::TextEdit::singleline(&mut st.search).hint_text("Search settings").desired_width(220.0));
         theme::segmented(ui, &mut st.adv, &[(false, "Basic", "The settings most games change"), (true, "Advanced", "Every setting the engine has")]);
         if theme::quiet_button(ui, "Reload", "Read project.godot and the engine again").clicked() { st.load(proj); }
-        if st.restart_needed { ui.label(RichText::new("Saved. Restart the engine to apply").size(11.5).color(Color32::from_rgb(130, 196, 100))); if theme::primary_button(ui, "", "Restart the engine", "Reload every script and setting").clicked() { st.restart = true; st.restart_needed = false; } }
+        if st.restart_needed { ui.label(RichText::new("Saved. Restart the engine to apply").size(11.5).color(crate::theme::MOSS)); if theme::primary_button(ui, "", "Restart the engine", "Reload every script and setting").clicked() { st.restart = true; st.restart_needed = false; } }
     });
     if st.adv && !st.host_loaded { ui.label(RichText::new(if st.host_ready { "Asking the engine for every setting…" } else { "Start the engine to see every setting. Showing the common ones." }).size(11.5).color(theme::BONE3)); }
     if !st.msg.is_empty() { ui.label(RichText::new(&st.msg).size(11.5).color(theme::EMBER_HI)); }
@@ -235,7 +235,7 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut PSet, proj: &Path) {
         });
         ui.vertical(|ui| {
             egui::ScrollArea::vertical().id_salt("ps_rows").auto_shrink([false, false]).show(ui, |ui| {
-                let mut last = String::new(); let mut any = false;
+                let _last = String::new(); let _any = false;
                 let mut any = false; let mut groups: Vec<(String, Vec<usize>)> = vec![];
                 for i in shown {
                     let r = st.rows[i].clone(); let (c, s, g) = parts(&r.name);

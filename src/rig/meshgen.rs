@@ -60,7 +60,7 @@ fn inside(segs: &[([f64; 2], [f64; 2])], q: [f64; 2]) -> bool {
 
 fn simplify_closed(l: &[[f64; 2]], eps: f64) -> Vec<[f64; 2]> {
     if l.len() < 4 { return l.to_vec(); }
-    let far = (1..l.len()).max_by(|&a, &b| { let d = |i: usize| (l[i][0] - l[0][0]).powi(2) + (l[i][1] - l[0][1]).powi(2); d(a).partial_cmp(&d(b)).unwrap() }).unwrap();
+    let far = (1..l.len()).max_by(|&a, &b| { let d = |i: usize| (l[i][0] - l[0][0]).powi(2) + (l[i][1] - l[0][1]).powi(2); d(a).total_cmp(&d(b)) }).unwrap();
     let mut a: Vec<[f64; 2]> = l[..=far].to_vec(); let mut b: Vec<[f64; 2]> = l[far..].to_vec(); b.push(l[0]);
     let (sa, sb) = (dp(&a, eps), dp(&b, eps)); a = sa; b = sb;
     let mut out = a; out.pop(); out.extend_from_slice(&b); out.pop(); out

@@ -2,42 +2,10 @@ use super::kind_glyphs;
 use super::kinds::Glyph;
 use super::panels::{prop_edit, Out, Pk};
 use super::*;
-use eframe::egui::{vec2, Color32, RichText};
+use eframe::egui::{vec2, RichText};
 
-const PLACE: [&str; 4] = ["position", "rotation", "scale", "size"];
-const LOOK: [&str; 11] = ["visible", "modulate", "self_modulate", "z_index", "texture", "mesh", "material_override", "text", "color", "light_energy", "light_color"];
-const BEHAVE: [&str; 1] = ["process_mode"];
 
-struct Spec {
-    ancestor: &'static str,
-    title: &'static str,
-    glyph: Glyph,
-    names: &'static [&'static str],
-}
 
-const SPECS: &[Spec] = &[
-    Spec { ancestor: "Light3D", title: "Light", glyph: Glyph::Lamp, names: &["light_color", "light_energy", "light_indirect_energy", "light_specular", "shadow_enabled", "shadow_contact_shadows_allow", "shadow_contact_shadows_blur", "omni_range", "spot_range", "spot_angle", "directional_shadow_mode"] },
-    Spec { ancestor: "Camera3D", title: "Lens", glyph: Glyph::Camera, names: &["fov", "near", "far", "projection", "size", "current", "keep_aspect"] },
-    Spec { ancestor: "Camera2D", title: "Lens", glyph: Glyph::Camera, names: &["zoom", "offset", "anchor_mode", "position_smoothing_enabled", "position_smoothing_speed", "limit_left", "limit_top", "limit_right", "limit_bottom"] },
-    Spec { ancestor: "CollisionObject3D", title: "Physics", glyph: Glyph::Solid, names: &["collision_layer", "collision_mask", "mass", "gravity_scale", "linear_damp", "angular_damp", "freeze", "lock_rotation", "can_sleep"] },
-    Spec { ancestor: "CollisionObject2D", title: "Physics", glyph: Glyph::Solid, names: &["collision_layer", "collision_mask", "mass", "gravity_scale", "linear_damp", "angular_damp", "freeze", "lock_rotation", "can_sleep"] },
-    Spec { ancestor: "Area3D", title: "Zone", glyph: Glyph::Zone, names: &["monitoring", "monitorable", "priority", "gravity_space_override"] },
-    Spec { ancestor: "Area2D", title: "Zone", glyph: Glyph::Zone, names: &["monitoring", "monitorable", "priority", "gravity_space_override"] },
-    Spec { ancestor: "AudioStreamPlayer3D", title: "Sound", glyph: Glyph::Sound, names: &["stream", "volume_db", "pitch_scale", "autoplay", "max_distance", "unit_size", "bus"] },
-    Spec { ancestor: "AudioStreamPlayer2D", title: "Sound", glyph: Glyph::Sound, names: &["stream", "volume_db", "pitch_scale", "autoplay", "max_distance", "bus"] },
-    Spec { ancestor: "AudioStreamPlayer", title: "Sound", glyph: Glyph::Sound, names: &["stream", "volume_db", "pitch_scale", "autoplay", "bus"] },
-    Spec { ancestor: "Label", title: "Text", glyph: Glyph::Text, names: &["text", "horizontal_alignment", "vertical_alignment", "autowrap_mode", "resize_font_to_fit", "minimum_font_size", "maximum_font_size", "uppercase"] },
-    Spec { ancestor: "RichTextLabel", title: "Text", glyph: Glyph::Text, names: &["text", "bbcode_enabled", "fit_content", "scroll_active", "autowrap_mode", "resize_font_to_fit", "minimum_font_size", "maximum_font_size"] },
-    Spec { ancestor: "BaseButton", title: "Button", glyph: Glyph::Button, names: &["text", "icon", "disabled", "toggle_mode", "flat"] },
-    Spec { ancestor: "Sprite2D", title: "Picture", glyph: Glyph::Sprite, names: &["centered", "offset", "flip_h", "flip_v", "hframes", "vframes", "frame", "region_enabled"] },
-    Spec { ancestor: "Sprite3D", title: "Picture", glyph: Glyph::Sprite, names: &["centered", "offset", "flip_h", "flip_v", "billboard", "pixel_size", "hframes", "vframes", "frame"] },
-    Spec { ancestor: "AnimatedSprite2D", title: "Frames", glyph: Glyph::Sprite, names: &["sprite_frames", "animation", "autoplay", "speed_scale", "centered", "flip_h", "flip_v"] },
-    Spec { ancestor: "AnimationPlayer", title: "Animator", glyph: Glyph::Animator, names: &["current_animation", "autoplay", "speed_scale", "playback_default_blend_time"] },
-    Spec { ancestor: "Timer", title: "Timer", glyph: Glyph::Timer, names: &["wait_time", "one_shot", "autostart"] },
-    Spec { ancestor: "Trail3D", title: "Trail", glyph: Glyph::Path, names: &["emitting", "lifetime", "max_length", "width", "color", "limit_mode"] },
-    Spec { ancestor: "TileMapLayer", title: "Tiles", glyph: Glyph::Tiles, names: &["tile_set", "collision_enabled", "y_sort_enabled"] },
-    Spec { ancestor: "Control", title: "Layout", glyph: Glyph::Panel, names: &["custom_minimum_size", "size_flags_horizontal", "size_flags_vertical", "mouse_filter", "focus_mode"] },
-];
 
 fn friendly(name: &str) -> String {
     let spaced: String = name.replace('_', " ");
@@ -49,9 +17,6 @@ fn meaningful(text: &str) -> bool {
     text.chars().any(|letter| letter.is_alphanumeric())
 }
 
-fn is_plain(item: &PropItem) -> bool {
-    item.cat.is_empty() && item.group.is_empty()
-}
 
 pub(super) fn card(ui: &mut egui::Ui, title: &str, glyph: Glyph, add_rows: impl FnOnce(&mut egui::Ui)) {
     egui::Frame::new().fill(theme::INK2).corner_radius(3.0).inner_margin(egui::Margin::same(8)).show(ui, |ui| {
@@ -80,7 +45,7 @@ impl Engine {
         let axes: usize = if matches!(item.t, 5 | 6) { 2 } else { 3 };
         let too_wide: bool = stacked && (axes > 2 || whole - label_width < 150.0);
         let linkable: bool = stacked && (item.n == "scale" || item.n == "zoom");
-        let mut name_column = |ui: &mut egui::Ui, width: f32, acts: &mut Vec<Act>| {
+        let name_column = |ui: &mut egui::Ui, width: f32, acts: &mut Vec<Act>| {
             ui.allocate_ui_with_layout(vec2(width, theme::ROW_H), egui::Layout::left_to_right(egui::Align::Center), |ui| {
                 ui.set_min_width(width);
                 let room = if linkable { width - 22.0 } else { width };

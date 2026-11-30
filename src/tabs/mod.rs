@@ -2,7 +2,7 @@ use crate::gpu::Gpu;
 use eframe::{egui, egui_wgpu};
 use std::{any::Any, collections::HashMap, path::Path, sync::{Arc, Mutex}};
 
-pub mod office; pub mod desk; pub mod particles; pub mod brushes; pub mod refboard; pub mod customize; pub mod tiles; pub mod rooms; pub mod pose; pub mod foley; pub mod playtest; pub mod jams; pub mod projects; #[cfg(feature = "m-engine")] pub mod engine; pub mod wavedit; pub mod vector; pub mod texmix; pub mod photo; pub mod teamtab; pub mod uidesign; pub mod scenes; #[cfg(feature = "m-audio")] pub mod soundfx;
+pub mod office; pub mod desk; pub mod particles; pub mod brushes; pub mod refboard; pub mod customize; pub mod tiles; pub mod rooms; pub mod pose; pub mod foley; pub mod playtest; pub mod jams; pub mod projects; #[cfg(feature = "m-engine")] pub mod engine; pub mod wavedit; pub mod vector; pub mod texmix; pub mod photo; pub mod teamtab; pub mod uidesign; pub mod scenes;
 #[cfg(not(feature = "plugins"))] pub mod pixel;
 #[cfg(not(feature = "plugins"))] pub mod cut;
 #[cfg(not(feature = "plugins"))] #[path = "font.rs"] pub mod font;
@@ -136,23 +136,29 @@ pub trait Tab: AsAnyMut {
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx);
     #[cfg(test)] fn as_any_mut(&mut self) -> &mut dyn Any { self.as_any_mut_() }
     fn shell_undo(&self) -> bool { false }
+    fn undo_entries(&self, cx: &mut TabCtx) -> Vec<(String, Vec<u8>)> { self.save_entries(cx) }
+    fn undo_restore(&mut self, entries: &std::collections::HashMap<String, Vec<u8>>, cx: &mut TabCtx) { self.load_entries(entries, cx) }
     fn help(&self) -> &'static str { "" }
     fn open_path_active(&mut self, p: &Path, cx: &mut TabCtx) -> bool { self.open_path(p, cx) }
     fn open_path(&mut self, _p: &Path, _cx: &mut TabCtx) -> bool { false }
     fn save_entries(&self, _cx: &mut TabCtx) -> Vec<(String, Vec<u8>)> { vec![] }
     fn load_entries(&mut self, _entries: &HashMap<String, Vec<u8>>, _cx: &mut TabCtx) {}
     fn after_save(&mut self, _cx: &mut TabCtx) {}
+    fn exports_itself_on_save(&self) -> bool { false }
     fn reset(&mut self, _cx: &mut TabCtx) -> bool { false }
     fn revision(&self) -> Option<u64> { None }
     fn unsaved_work(&self) -> bool { false }
     fn save_work(&mut self) {}
     fn commands(&self) -> Vec<(String, String)> { vec![] }
     fn run_command(&mut self, _id: &str) {}
+    fn undo_step(&mut self, _redo: bool) -> bool { false }
     fn assets(&self) -> Vec<library::Provided> { vec![] }
     fn ready(&self) -> bool { true }
     fn test_scenario(&mut self, _cx: &mut TabCtx) {}
     fn placeholder(&self) -> bool { false }
     fn hidden(&mut self, _ctx: &egui::Context) {}
+    fn doc_name(&self) -> Option<String> { None }
+    fn forge_files(&mut self, _stem: &str, _cx: &mut TabCtx) -> Vec<crate::auto_export::ForgeFile> { vec![] }
     fn takes_drop(&self, _p: &Path) -> bool { false }
     fn load_example(&mut self, cx: &mut TabCtx) { self.test_scenario(cx); }
     #[cfg(test)] fn make_example(&mut self, cx: &mut TabCtx) { self.load_example(cx); }
@@ -226,7 +232,7 @@ mod godot_export_check {
         { let id = add(&mut s, "Fog Cone", mp, Collision::None); s.obj_mut(id).unwrap().fog = Some(FogVol { shape: 3, ..Default::default() }); let id = add(&mut s, "Fog Cylinder", mp, Collision::None); s.obj_mut(id).unwrap().fog = Some(FogVol { shape: 2, ..Default::default() }); }
         { let f = &mut s.env.fog; f.on = true; f.strength = 0.8; f.curve = 2.0; f.light_energy = 1.5; f.sun_scatter = 0.3; f.aerial = 0.2; f.sky_affect = 0.7; f.height = 1.0; f.height_density = 0.1; let v = &mut s.env.vol; v.on = true; v.density = 0.07; v.anisotropy = 0.4; v.length = 80.0; v.emission = [0.1, 0.1, 0.0]; v.temporal = false; }
         let cut = add(&mut s, "Uncut Hole", mp, Collision::None); s.obj_mut(cut).unwrap().cutter = true;
-        let snd = crate::sfx::bank().add_pcm("door", &crate::sfx::Pcm { data: vec![0.1; 44100], rate: 44100.0 }); let wall = s.objects[0].id; let mut a = crate::tabs::animate::clip::Anim::new(1, "Open"); let mut tr = crate::tabs::animate::clip::Track::default(); tr.pos = vec![crate::tabs::animate::clip::Key { t: 0.0, v: [0.0; 3], e: Default::default() }, crate::tabs::animate::clip::Key { t: 2.0, v: [1.0, 0.0, 0.0], e: Default::default() }]; a.tracks.insert(wall, tr); a.sfx.push(crate::sfx::SfxEvent { id: 1, t: 0.5, sound: snd, vol: 1.0, pitch: 0.0, rand: 0.0 }); s.anims.push(a);
+        let snd = crate::sfx::bank().add_pcm("door", &crate::sfx::Pcm { data: vec![0.1; 44100], rate: 44100.0 }); let wall = s.objects[0].id; let mut a = crate::tabs::animate::clip::Anim::new(1, "Open"); let mut tr = crate::tabs::animate::clip::Track::default(); tr.pos = vec![crate::tabs::animate::clip::Key { t: 0.0, v: [0.0; 3], e: Default::default(), b: None }, crate::tabs::animate::clip::Key { t: 2.0, v: [1.0, 0.0, 0.0], e: Default::default(), b: None }]; a.tracks.insert(wall, tr); a.sfx.push(crate::sfx::SfxEvent { id: 1, t: 0.5, sound: snd, vol: 1.0, pitch: 0.0, rand: 0.0 }); s.anims.push(a);
         use crate::unity::{godot_table::GODOT, key, T}; let mut seen_names = serde_json::Map::new();
         let bump = |p: &crate::unity::P| -> Option<[f32; 4]> { let mut v = p.def; match p.ty { T::Float => v[0] += if v[0] >= 0.5 { -0.125 } else { 0.125 }, T::Int => v[0] += 1.0, T::Bool => v[0] = if v[0] > 0.5 { 0.0 } else { 1.0 }, T::Enum => { let o = p.labels.iter().find(|l| l.1 as f32 != p.def[0])?; v[0] = o.1 as f32; } T::Color => v[0] = if v[0] > 0.5 { v[0] - 0.25 } else { v[0] + 0.25 }, T::Vec3 => v[0] += 0.125 } Some(v) };
         let fill = |classes: &[&str], o: &mut crate::unity::Opts, seen: &mut serde_json::Map<String, serde_json::Value>, tag: &str| { let mut l = vec![]; for p in GODOT.iter().filter(|p| classes.contains(&p.class)) { if let Some(v) = bump(p) { o.insert(key(p), v); l.push(serde_json::json!(p.name)); } } seen.insert(tag.to_string(), serde_json::json!(l)); };

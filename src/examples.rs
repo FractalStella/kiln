@@ -1,6 +1,6 @@
 use std::{path::{Path, PathBuf}, sync::Mutex, time::Instant};
 
-pub const ALL: [(&str, &str, &[u8]); 30] = [
+pub const ALL: [(&str, &str, &[u8]); 29] = [
     ("animate", "kanim", include_bytes!("../assets/examples/animate.kanim")),
     ("assets", "kassets", include_bytes!("../assets/examples/assets.kassets")),
     ("audio", "kaudio", include_bytes!("../assets/examples/audio.kaudio")),
@@ -25,7 +25,6 @@ pub const ALL: [(&str, &str, &[u8]); 30] = [
     ("rooms", "kroom", include_bytes!("../assets/examples/rooms.kroom")),
     ("scenes", "kscenes", include_bytes!("../assets/examples/scenes.kscenes")),
     ("scribe", "kscribe", include_bytes!("../assets/examples/scribe.kscribe")),
-    ("sfx", "ksfx", include_bytes!("../assets/examples/sfx.ksfx")),
     ("story", "kstory", include_bytes!("../assets/examples/story.kstory")),
     ("texture", "ktex", include_bytes!("../assets/examples/texture.ktex")),
     ("tiles", "ktiles", include_bytes!("../assets/examples/tiles.ktiles")),

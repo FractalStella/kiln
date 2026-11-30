@@ -257,7 +257,7 @@ impl Rig2d {
         }
     }
 }
-impl Drive { fn nearest_cell_of(&self, v: [f32; 2]) -> (usize, usize) { self.nearest_cell(v) } }
+impl Drive { }
 
 fn xy_pad(ui: &mut egui::Ui, d: &Drive, v: [f32; 2], size: f32) -> (Option<[f32; 2]>, bool) {
     let (rect, resp) = ui.allocate_exact_size(vec2(size, size), egui::Sense::click_and_drag()); let p = ui.painter();

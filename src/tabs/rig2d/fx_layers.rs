@@ -127,7 +127,7 @@ fn keys_strip(app: &mut Rig2d, ui: &mut egui::Ui, id: Id) {
             let x = |t: f32| r.rect.min.x + t / a.length.max(0.1) * r.rect.width();
             for k in &a.params[n] { let c = pos2(x(k.t), r.rect.center().y); p.add(egui::Shape::convex_polygon(vec![c + vec2(0.0, -5.0), c + vec2(5.0, 0.0), c + vec2(0.0, 5.0), c + vec2(-5.0, 0.0)], Color32::from_rgb(79, 209, 192), Stroke::new(1.0, Color32::BLACK))); }
             p.line_segment([pos2(x(app.t), r.rect.min.y), pos2(x(app.t), r.rect.max.y)], Stroke::new(1.5, Color32::from_rgb(255, 106, 26)));
-            if r.clicked() { if let Some(m) = r.interact_pointer_pos() { let near = a.params[n].iter().min_by(|p, q| (x(p.t) - m.x).abs().partial_cmp(&(x(q.t) - m.x).abs()).unwrap()); if let Some(k) = near { if (x(k.t) - m.x).abs() < 9.0 { jump = Some(k.t); } } } }
+            if r.clicked() { if let Some(m) = r.interact_pointer_pos() { let near = a.params[n].iter().min_by(|p, q| (x(p.t) - m.x).abs().total_cmp(&(x(q.t) - m.x).abs())); if let Some(k) = near { if (x(k.t) - m.x).abs() < 9.0 { jump = Some(k.t); } } } }
             if crate::theme::small(ui, "clear").on_hover_text("remove all keys of this value").clicked() { clear = Some(n.clone()); }
         });
     }
@@ -190,7 +190,7 @@ pub fn shader_picker(ui: &mut egui::Ui, salt: impl std::hash::Hash + std::fmt::D
 pub fn glb_warning(app: &Rig2d, ui: &mut egui::Ui) -> Option<u8> {
     let d = app.doc.as_ref()?; if !d.fx.any_effect(d) { return None; }
     let mut run = None;
-    ui.label(egui::RichText::new("Screen effects are exported as a live Godot shader inside the .glb (drag the .tscn saved next to it into your scene). Or bake the animation:").small().color(Color32::from_rgb(255, 190, 90)));
+    ui.label(egui::RichText::new("Screen effects are exported as a live Godot shader inside the .glb (drag the .tscn saved next to it into your scene). Or bake the animation:").small().color(crate::theme::WARN));
     ui.horizontal(|ui| { if crate::theme::small(ui, "Bake to sprite sheet").clicked() { run = Some(1); } if crate::theme::small(ui, "Bake to GIF").clicked() { run = Some(3); } });
     run
 }

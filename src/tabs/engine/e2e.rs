@@ -169,7 +169,7 @@ fn e2e_build_profile_and_project_input() {
     if !need_engine() { return; }
     let mut h = app(); new_game(&mut h, "2D project", "BuildGame");
     station(&mut h, BUILD); wait_frames(&mut h, 1);
-    let b = labels(&h); click(&mut h, "+ Profile"); wait_frames(&mut h, 1); println!("PROFILE: {:?}", fresh(&h, &b));
+    let b = labels(&h); if !has(&h, "+ Profile") { h.get_all_by_label("Advanced: release profiles").next().expect("the folded profiles").scroll_to_me(); h.run_steps(5); click(&mut h, "Advanced: release profiles"); wait_frames(&mut h, 1); h.run_steps(5); } click(&mut h, "+ Profile"); wait_frames(&mut h, 1); println!("PROFILE: {:?}", fresh(&h, &b));
     assert!(!fresh(&h, &b).is_empty(), "adding a build profile showed nothing");
     station(&mut h, PROJECT); wait_frames(&mut h, 1);
     let p = labels(&h);
@@ -1254,7 +1254,7 @@ fn e2e_every_scene_of_a_real_project_opens_without_errors() {
         let errs: Vec<String> = h.state().eng.host.as_ref().map(|x| x.log.lock().map(|l| l.iter().filter(|m| m.contains("ERROR") || m.contains("Parse Error") || m.contains("Failed")).cloned().collect()).unwrap_or_default()).unwrap_or_default();
         if !ok || !errs.is_empty() { bad.push(format!("{s}: opened={ok} {:?}", errs.iter().take(3).collect::<Vec<_>>())); }
     }
-    times.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap()); println!("SLOWEST {:?}", times.iter().take(4).collect::<Vec<_>>()); println!("SCENES checked {} bad {}", scenes.len().min(60), bad.len()); for b in &bad { println!("BAD {b}"); }
+    times.sort_by(|a, b| b.0.total_cmp(&a.0)); println!("SLOWEST {:?}", times.iter().take(4).collect::<Vec<_>>()); println!("SCENES checked {} bad {}", scenes.len().min(60), bad.len()); for b in &bad { println!("BAD {b}"); }
 }
 
 #[test] #[ignore]
@@ -1912,7 +1912,7 @@ fn e2e_csharp_game_exports_for_linux_and_the_export_runs() {
     let Some(setup) = std::env::var_os("KILN_CSHARP_DATA").and_then(|_| crate::csharp::setup()) else { return };
     let templates = crate::csharp::export_template_dir().expect("home");
     let platform = std::env::var("KILN_CSHARP_EXPORT_TO").ok().filter(|v| !v.is_empty()).unwrap_or_else(|| if cfg!(windows) { "Windows Desktop".into() } else { "Linux".into() });
-    crate::csharp::install::install_template(&setup, Some(templates.clone())).unwrap(); assert!(templates.join(crate::csharp::template_file(&platform).unwrap()).is_file(), "no C# export template in the package");
+    crate::csharp::install::install_template(&setup, Some(templates.clone())).unwrap(); assert!(templates.join(crate::csharp::template_file(&platform, false).unwrap()).is_file(), "no C# export template in the package");
     let root = tmp("csexport"); std::fs::create_dir_all(root.join("scripts")).unwrap();
     std::fs::write(root.join("project.godot"), "config_version=5\n\n[application]\n\nconfig/name=\"Export Me\"\nrun/main_scene=\"res://main.tscn\"\n").unwrap();
     super::csharp_ui::add_script(&root, &root.join("scripts"), "Main", 1, "Node").unwrap();

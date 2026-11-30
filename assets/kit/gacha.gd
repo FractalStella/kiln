@@ -3,6 +3,16 @@ extends Node
 ## Autoload name: KilnGacha. Data: res://kiln/gacha.json (edited in Kiln: Hub > Gacha). Offline: everything is decided on the device.
 
 signal pulled(banner_id: String, results: Array)
+signal bought(offer_id: String)
+signal store_closed
+
+var payment_handler := Callable()
+var now_override := -1.0
+var last_error := ""
+var _store_layer: CanvasLayer = null
+var _store_list: VBoxContainer = null
+var _store_wallet: Label = null
+var _store_message: Label = null
 
 const FILE := "res://kiln/gacha.json"
 
@@ -13,6 +23,13 @@ var rng := RandomNumberGenerator.new()
 func _ready() -> void:
 	rng.randomize()
 	load_data()
+	_register_commands.call_deferred()
+
+
+func _register_commands() -> void:
+	var events := get_node_or_null("/root/KilnEvents")
+	if events != null:
+		events.register_command("gacha_shop", func(_c: Dictionary) -> void: await open_store())
 
 
 func load_data() -> void:
@@ -58,6 +75,46 @@ func owned(item_id: String) -> int:
 	return _save().item_count("own:" + item_id)
 
 
+func now_time() -> float:
+	return now_override if now_override >= 0.0 else Time.get_unix_time_from_system()
+
+
+static func parse_time(text: String, end_of_day: bool = false) -> float:
+	var clean := text.strip_edges().replace(" ", "T").trim_suffix("Z")
+	if clean == "":
+		return -1.0
+	if clean.length() == 10:
+		clean += "T23:59:59" if end_of_day else "T00:00:00"
+	elif clean.length() == 16:
+		clean += ":00"
+	return float(Time.get_unix_time_from_datetime_string(clean))
+
+
+func window_state(entry: Dictionary, at: float = -1.0) -> String:
+	var now := at if at >= 0.0 else now_time()
+	var start := parse_time(str(entry.get("start", "")))
+	var finish := parse_time(str(entry.get("end", "")), true)
+	if start >= 0.0 and now < start:
+		return "soon"
+	if finish >= 0.0 and now > finish:
+		return "ended"
+	return "open"
+
+
+func is_open(banner_id: String, at: float = -1.0) -> bool:
+	var b := banner(banner_id)
+	return not b.is_empty() and window_state(b, at) == "open"
+
+
+func open_banners(at: float = -1.0) -> Array:
+	return (data["banners"] as Array).filter(func(b: Dictionary) -> bool: return window_state(b, at) == "open")
+
+
+func time_left(entry: Dictionary, at: float = -1.0) -> float:
+	var finish := parse_time(str(entry.get("end", "")), true)
+	return -1.0 if finish < 0.0 else maxf(0.0, finish - (at if at >= 0.0 else now_time()))
+
+
 # ---- pity state ------------------------------------------------------------------
 func _state_of(store: Dictionary, id: String) -> Dictionary:
 	if not store.has(id):
@@ -74,6 +131,11 @@ func _store() -> Dictionary:
 
 ## The pity counters of a banner: pulls since the last top and mid rarity, a lost 50/50, total pulls and spark.
 func pity_state(banner_id: String) -> Dictionary:
+	var group := str(banner(banner_id).get("pity_group", ""))
+	return _state_of(_store(), banner_id if group == "" else "group:" + group)
+
+
+func banner_state(banner_id: String) -> Dictionary:
 	return _state_of(_store(), banner_id)
 
 
@@ -144,18 +206,28 @@ func roll(b: Dictionary, st: Dictionary, r: RandomNumberGenerator) -> Dictionary
 ## Spends the cost and pulls `count` times. Returns the results (empty when the player cannot pay).
 func pull(banner_id: String, count: int = 1) -> Array:
 	var b := banner(banner_id)
+	last_error = ""
 	if b.is_empty():
+		last_error = "unknown"
+		return []
+	if window_state(b) != "open":
+		last_error = window_state(b)
 		return []
 	var cost: Dictionary = b.get("cost", {"currency": "gems", "amount": 160})
 	var total := int(cost.get("amount", 160)) * count
 	var s := _save()
 	if balance(str(cost.get("currency", "gems"))) < total:
+		last_error = "currency"
 		return []
 	add_currency(str(cost.get("currency", "gems")), -total)
 	var st := pity_state(banner_id)
+	var own := banner_state(banner_id)
 	var out := []
 	for i in range(count):
 		var res := roll(b, st, rng)
+		if not is_same(own, st):
+			own["total"] = int(own["total"]) + 1
+			own["spark"] = int(own["spark"]) + 1
 		var it: Dictionary = data["items"].get(res["item"], {})
 		res["new"] = owned(res["item"]) == 0
 		s.add_item("own:" + res["item"], 1)
@@ -172,14 +244,14 @@ func pull(banner_id: String, count: int = 1) -> Array:
 ## True when the player has enough pulls on a banner to claim a chosen item.
 func spark_ready(banner_id: String) -> bool:
 	var b := banner(banner_id)
-	return int(b.get("spark", 0)) > 0 and int(pity_state(banner_id)["spark"]) >= int(b.get("spark", 0))
+	return int(b.get("spark", 0)) > 0 and int(banner_state(banner_id)["spark"]) >= int(b.get("spark", 0))
 
 
 ## Spends the spark of a banner to get the chosen item. Returns false when it is not ready.
 func claim_spark(banner_id: String, item_id: String) -> bool:
 	if not spark_ready(banner_id):
 		return false
-	var st := pity_state(banner_id)
+	var st := banner_state(banner_id)
 	st["spark"] = int(st["spark"]) - int(banner(banner_id).get("spark", 0))
 	_save().add_item("own:" + item_id, 1)
 	return true
@@ -288,3 +360,256 @@ func spend_stamina(amount: int, now_override: float = -1.0) -> bool:
 	s.set_flag("stamina_base", cur - amount)
 	s.set_flag("stamina_at", now_override if now_override >= 0.0 else Time.get_unix_time_from_system())
 	return true
+
+
+# ---- shop ----------------------------------------------------------------------
+func offers() -> Array:
+	return data.get("shop", [])
+
+
+func offer(offer_id: String) -> Dictionary:
+	for entry in offers():
+		if str(entry.get("id", "")) == offer_id:
+			return entry
+	return {}
+
+
+func _period(entry: Dictionary) -> String:
+	match str(entry.get("limit_period", "ever")):
+		"day":
+			return "d%d" % int(now_time() / 86400.0)
+		"week":
+			return "w%d" % int((now_time() / 86400.0 + 3.0) / 7.0)
+	return "ever"
+
+
+func times_bought(offer_id: String) -> int:
+	var record: Dictionary = _save().get_flag("shop:" + offer_id, {})
+	return int(record.get("count", 0)) if str(record.get("period", "")) == _period(offer(offer_id)) else 0
+
+
+func buy_block(offer_id: String) -> String:
+	var entry := offer(offer_id)
+	if entry.is_empty():
+		return "unknown"
+	var window := window_state(entry)
+	if window != "open":
+		return window
+	var limit := int(entry.get("limit", 0))
+	if limit > 0 and times_bought(offer_id) >= limit:
+		return "limit"
+	if str(entry.get("product", "")) != "":
+		return "" if payment_handler.is_valid() else "no_payment"
+	var cost: Dictionary = entry.get("cost", {})
+	if not cost.is_empty() and balance(str(cost.get("currency", "gems"))) < int(cost.get("amount", 0)):
+		return "currency"
+	return ""
+
+
+static func block_text(reason: String) -> String:
+	return {"": "", "unknown": "Not sold here", "soon": "Not open yet", "ended": "No longer sold", "limit": "Sold out for now", "no_payment": "Payments are not set up in this game", "currency": "Not enough to pay", "declined": "The payment did not go through", "busy": "A purchase is already running"}.get(reason, reason)
+
+
+var _buying := false
+
+
+func buy(offer_id: String) -> Dictionary:
+	if _buying:
+		return {"ok": false, "reason": "busy"}
+	var reason := buy_block(offer_id)
+	if reason != "":
+		return {"ok": false, "reason": reason}
+	var entry := offer(offer_id)
+	_buying = true
+	if str(entry.get("product", "")) != "":
+		var paid: Variant = await payment_handler.call(str(entry["product"]), entry)
+		if not (paid is bool and paid):
+			_buying = false
+			return {"ok": false, "reason": "declined"}
+	else:
+		var cost: Dictionary = entry.get("cost", {})
+		if not cost.is_empty():
+			add_currency(str(cost.get("currency", "gems")), -int(cost.get("amount", 0)))
+	var record := {"period": _period(entry), "count": times_bought(offer_id) + 1}
+	_save().set_flag("shop:" + offer_id, record)
+	grant(entry.get("gives", {}))
+	_buying = false
+	bought.emit(offer_id)
+	return {"ok": true, "reason": ""}
+
+
+func grant(gives: Dictionary) -> void:
+	var money: Dictionary = gives.get("currency", {})
+	for key in money:
+		add_currency(str(key), int(money[key]))
+	var things: Dictionary = gives.get("items", {})
+	for key in things:
+		_save().add_item("own:" + str(key), int(things[key]))
+
+
+static func left_text(seconds: float) -> String:
+	if seconds < 0.0:
+		return ""
+	if seconds >= 172800.0:
+		return "%d days left" % int(seconds / 86400.0)
+	if seconds >= 3600.0:
+		return "%d hours left" % int(seconds / 3600.0)
+	return "%d minutes left" % maxi(1, int(seconds / 60.0))
+
+
+func open_store() -> void:
+	var ui := get_node_or_null("/root/KilnUI")
+	if ui != null and ui.test_mode:
+		return
+	_build_store()
+	refresh_store()
+	await store_closed
+
+
+func close_store() -> void:
+	if _store_layer == null:
+		return
+	_store_layer.queue_free()
+	_store_layer = null
+	store_closed.emit()
+
+
+func _build_store() -> void:
+	if _store_layer != null:
+		return
+	_store_layer = CanvasLayer.new()
+	_store_layer.layer = 62
+	add_child(_store_layer)
+	var shade := ColorRect.new()
+	shade.color = Color(0.04, 0.03, 0.03, 0.96)
+	shade.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_store_layer.add_child(shade)
+	var column := VBoxContainer.new()
+	column.set_anchors_preset(Control.PRESET_FULL_RECT)
+	column.offset_left = 24
+	column.offset_top = 20
+	column.offset_right = -24
+	column.offset_bottom = -20
+	_store_layer.add_child(column)
+	var head := HBoxContainer.new()
+	column.add_child(head)
+	_store_wallet = Label.new()
+	_store_wallet.name = "Wallet"
+	_store_wallet.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_store_wallet.clip_text = true
+	head.add_child(_store_wallet)
+	var close := Button.new()
+	close.name = "Close"
+	close.text = "Close"
+	close.pressed.connect(close_store)
+	head.add_child(close)
+	_store_message = Label.new()
+	_store_message.name = "Message"
+	_store_message.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	column.add_child(_store_message)
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	column.add_child(scroll)
+	_store_list = VBoxContainer.new()
+	_store_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(_store_list)
+
+
+func currency_name(id: String) -> String:
+	return str(data["currencies"].get(id, {}).get("name", id))
+
+
+func _item_name(id: String) -> String:
+	return str(data["items"].get(id, {}).get("name", id))
+
+
+func _heading(text: String) -> void:
+	var label := Label.new()
+	label.text = text
+	_store_list.add_child(label)
+
+
+func _row(text: String) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	var label := Label.new()
+	label.text = text
+	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	row.add_child(label)
+	_store_list.add_child(row)
+	return row
+
+
+func _action(row: HBoxContainer, id: String, text: String, reason: String, run: Callable) -> void:
+	var button := Button.new()
+	button.name = id
+	button.text = text
+	button.disabled = reason != ""
+	button.tooltip_text = block_text(reason)
+	button.pressed.connect(run)
+	row.add_child(button)
+
+
+func refresh_store() -> void:
+	if _store_layer == null:
+		return
+	var wallet: Array = (data["currencies"] as Dictionary).keys().map(func(c: String) -> String: return "%s %d" % [currency_name(c), balance(c)])
+	_store_wallet.text = "   ".join(PackedStringArray(wallet))
+	for child in _store_list.get_children():
+		_store_list.remove_child(child)
+		child.queue_free()
+	var banners := open_banners()
+	if not banners.is_empty():
+		_heading("Banners")
+	for b in banners:
+		var id := str(b.get("id", ""))
+		var cost: Dictionary = b.get("cost", {"currency": "gems", "amount": 160})
+		var money := str(cost.get("currency", "gems"))
+		var note := left_text(time_left(b))
+		var row := _row("%s\n%s" % [str(b.get("name", id)), note] if note != "" else str(b.get("name", id)))
+		for count in [1, 10]:
+			var price := int(cost.get("amount", 160)) * count
+			_action(row, "Pull_%s_%d" % [id, count], "Pull %d: %d %s" % [count, price, currency_name(money)], "" if balance(money) >= price else "currency", func() -> void: _store_pull(id, count))
+		if spark_ready(id):
+			for wanted in b.get("featured", {}).get(str(b.get("top", "5")), []):
+				var pick := str(wanted)
+				_action(_row("Spark: " + _item_name(pick)), "Spark_" + pick, "Claim", "", func() -> void:
+					claim_spark(id, pick)
+					refresh_store())
+	var shown := offers().filter(func(o: Dictionary) -> bool: return window_state(o) != "ended")
+	if not shown.is_empty():
+		_heading("Shop")
+	for entry in shown:
+		var offer_id := str(entry.get("id", ""))
+		var lines: Array = [str(entry.get("name", offer_id))]
+		if str(entry.get("desc", "")) != "":
+			lines.append(str(entry["desc"]))
+		if int(entry.get("limit", 0)) > 0:
+			lines.append("%d of %d bought" % [times_bought(offer_id), int(entry["limit"])])
+		var price_text := str(entry.get("price_label", "Buy"))
+		var pay: Dictionary = entry.get("cost", {})
+		if str(entry.get("product", "")) == "":
+			price_text = "Free" if pay.is_empty() or int(pay.get("amount", 0)) <= 0 else "%d %s" % [int(pay["amount"]), currency_name(str(pay.get("currency", "gems")))]
+		_action(_row("\n".join(PackedStringArray(lines))), "Buy_" + offer_id, price_text, buy_block(offer_id), func() -> void: _store_buy(offer_id))
+		var blocked := buy_block(offer_id)
+		if blocked != "":
+			_row(block_text(blocked)).modulate = Color(1, 1, 1, 0.6)
+
+
+func _store_pull(banner_id: String, count: int) -> void:
+	var results := pull(banner_id, count)
+	if results.is_empty():
+		_store_message.text = block_text(last_error)
+	else:
+		var names: Array = results.map(func(r: Dictionary) -> String: return "%s (%s)%s" % [_item_name(str(r["item"])), r["rarity"], " new" if r["new"] else ""])
+		_store_message.text = ", ".join(PackedStringArray(names))
+	refresh_store()
+
+
+func _store_buy(offer_id: String) -> void:
+	var result: Dictionary = await buy(offer_id)
+	if _store_layer == null:
+		return
+	_store_message.text = "Bought %s" % str(offer(offer_id).get("name", offer_id)) if result["ok"] else block_text(str(result["reason"]))
+	refresh_store()

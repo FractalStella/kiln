@@ -91,7 +91,7 @@ impl GenerateTab {
         let mut exp = None;
         theme::top_bar(ui, "generate", |ui| { name_field(ui, &mut self.name); linked_chip(ui, linked.as_deref(), self.auto_update); },
             |ui| { exp = Some(theme::primary_button(ui, "export", "Export", "Save a PNG, add it to the project's textures, apply it to a texture, or export the animation")); });
-        if let Some(r) = exp { egui::Popup::menu(&r).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| { ui.set_min_width(270.0); self.export_menu(ui, cx); }); }
+        if let Some(r) = exp { crate::theme::export_window(&r, |ui| { self.export_menu(ui, cx); }); }
         egui::Panel::left("gen_list").default_size((w * 0.17).clamp(180.0, 250.0)).size_range(160.0..=320.0).frame(theme::card()).show(ui, |ui| theme::fixed_panel(ui, |ui| {
             egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
                 for (g, title) in [(Group::Noise, "Noise"), (Group::Foliage, "Foliage cards"), (Group::Surfaces, "Surfaces")] {
@@ -219,6 +219,7 @@ pub(super) fn flip_settings(ui: &mut egui::Ui, f: &mut FlipSettings, fps: &mut f
     ui.horizontal(|ui| { ui.label("Frame px"); for n in [64u32, 128, 256, 512] { if ui.selectable_label(f.frame_px == n, n.to_string()).clicked() { f.frame_px = n; } } ui.label("fps"); ui.add(theme::drag_value(fps).range(1.0..=60.0)); });
 }
 impl Tab for GenerateTab {
+    fn forge_files(&mut self, stem: &str, cx: &mut TabCtx) -> Vec<crate::auto_export::ForgeFile> { crate::auto_export::picture(cx.shared, self.linked, stem).into_iter().collect() }
     fn id(&self) -> &'static str { "generate" }
     fn shell_undo(&self) -> bool { true }
     fn help(&self) -> &'static str { "Click a generator - pick it\nDrag a slider - live re-render (release updates the linked texture)\nDouble-click a slider value - type a number\nDrag inside the 3D cube - rotate it" }

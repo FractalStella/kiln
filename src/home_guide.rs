@@ -9,16 +9,16 @@ pub const PATHS: [Path; 6] = [
         Step { module: "notes", title: "Write the idea down", text: "A few lines: what the player does, and when they win or lose. Small is good for a first game." },
         Step { module: "pixel", title: "Draw a character", text: "Start with a 32 × 32 picture. Add a second frame to make it move." },
         Step { module: "tiles", title: "Build a level", text: "A level is made from small square pictures called tiles. Paint with them, then mark which ones are solid." },
-        Step { module: "sfx", title: "Make some sounds", text: "Press Coin or Jump and keep the ones you like." },
+        Step { module: "audio", title: "Make some sounds", text: "Press Coin or Jump and keep the ones you like." },
         Step { module: "engine", title: "Put it together", text: "Make a new 2D game here, add your pictures, and press Play often." } ] },
     Path { title: "A visual novel", blurb: "A story told with pictures, dialogue and choices", steps: &[
         Step { module: "story", title: "Write the dialogue", text: "Each box is a line. Drag from a box to add what comes next, and add choices to branch." },
-        Step { module: "rooms", title: "Make backgrounds", text: "In Background shot, furnish a room and save a picture of it." },
+        Step { module: "model", title: "Make backgrounds", text: "On the Rooms tab, choose Background shot, furnish a room and save a picture of it." },
         Step { module: "paint", title: "Draw your characters", text: "One picture for each expression." },
         Step { module: "audio", title: "Add voice or music", text: "Record lines or compose a loop. Both are optional." },
         Step { module: "engine", title: "Put it together", text: "Make a game and add the dialogue package, then play it." } ] },
     Path { title: "A 3D level", blurb: "A place to walk through", steps: &[
-        Step { module: "rooms", title: "Plan the layout", text: "In Floor plan, draw rooms, doors and boxes. The level check tells you whether the player can get everywhere." },
+        Step { module: "model", title: "Plan the layout", text: "On the Rooms tab, in Floor plan, draw rooms, doors and boxes. The level check tells you whether the player can get everywhere." },
         Step { module: "level", title: "Block it out", text: "Build with simple shapes first. Walk through it before making anything pretty." },
         Step { module: "texture", title: "Make surfaces", text: "Textures are the pictures wrapped on walls and floors." },
         Step { module: "engine", title: "Walk around in it", text: "Bring the level into a 3D game and press Play." } ] },
@@ -30,7 +30,7 @@ pub const PATHS: [Path; 6] = [
     Path { title: "Just draw or make sound", blurb: "No game needed: art or audio on its own", steps: &[
         Step { module: "pixel", title: "Pixel art", text: "Sprites and small animations." },
         Step { module: "paint", title: "Painting", text: "Brushes, layers and larger pictures." },
-        Step { module: "sfx", title: "Sound effects", text: "One click per sound, then adjust." },
+        Step { module: "audio", title: "Sound effects", text: "One click per sound, then adjust." },
         Step { module: "audio", title: "Music and voice", text: "Record, compose and mix." } ] },
     Path { title: "Plan something with friends", blurb: "Keep a group project in order", steps: &[
         Step { module: "team", title: "Add your team", text: "Names and roles. They can then own tasks." },
@@ -70,7 +70,7 @@ impl Guide {
                     None => {
                         ui.label(RichText::new("What would you like to make?").size(15.0).color(theme::BONE));
                         for (i, path) in PATHS.iter().enumerate() {
-                            if ui.add_sized([ui.available_width(), 44.0], egui::Button::new(RichText::new(format!("{}\n{}", path.title, path.blurb)).size(12.5)).wrap()).clicked() { self.chosen = Some(i); }
+                            if path_row(ui, path).clicked() { self.chosen = Some(i); }
                         }
                     }
                     Some(path) => {
@@ -96,6 +96,19 @@ impl Guide {
         if !open || go.is_some() { self.open = false; }
         go
     }
+}
+
+fn path_row(ui: &mut egui::Ui, path: &Path) -> egui::Response {
+    let wide = ui.available_width(); let room = (wide - 28.0).max(60.0);
+    let title = ui.painter().layout(path.title.to_string(), egui::FontId::new(14.0, theme::semibold()), theme::BONE, room);
+    let blurb = ui.painter().layout(path.blurb.to_string(), egui::FontId::proportional(12.5), theme::BONE2, room);
+    let (rect, resp) = ui.allocate_exact_size(egui::vec2(wide, title.size().y + blurb.size().y + 20.0), egui::Sense::click());
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, path.title));
+    let p = ui.painter(); p.rect_filled(rect, 6.0, if resp.hovered() { theme::INK3 } else { theme::INK2 });
+    if resp.hovered() { p.rect_stroke(rect, 6.0, egui::Stroke::new(1.0, theme::EMBER), egui::StrokeKind::Inside); }
+    let at = rect.min + egui::vec2(14.0, 8.0); let under = at + egui::vec2(0.0, title.size().y + 4.0);
+    p.galley(at, title, theme::BONE); p.galley(under, blurb, theme::BONE2);
+    resp.on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
 #[cfg(test)]

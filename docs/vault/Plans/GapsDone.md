@@ -1,0 +1,182 @@
+# Gaps already closed (moved from [[Gaps]] on 2026-11-30)
+
+## Lint parity with Godot
+
+- [x] 2026-11-26 With an engine running, script problems, completion, call hints, hover information and go to definition come from Godot's own analyzer (`KilnLint`); positions are Godot's; 496 of 496 of Godot's own test scripts identical (`tools/engine_lint_conformance.py`, also `KILN_VERIFY_LINT=1 ./install.sh`); end-to-end tests in e2e/lint.rs. Never used with a real mouse in the Problems panel or editor
+- [x] 2026-11-26 The engine's answer is kept while typing (no flicker), the Problems tab says who checked and offers Ignore, project warning settings reach the running engine, the project check only resends what changed, Ember in the GDScript style is checked directly, Kiln's language server uses an engine worker for files inside a project
+- [x] 2026-11-26 Unsafe member access no longer shown by default (Godot ignores it by default); level, ignore and directory rules come from the project
+
+## Generated scripts and lint
+
+- [x] 2026-11-26 kiln_fx.gd lint warnings ("Node has no member") fixed in the generator, with a regression test on real class data
+- [x] kiln_fx.gd files already written into projects (for example YfeUsriMciaE rigs Ichigoko and MonsterCock) keep the old script and its 8 warnings until the rig is exported or imported again; there is no automatic refresh Closed 2026-11-30: Done. `refresh_fx_scripts` (src/export.rs:386) runs when a project opens (src/workspace.rs:94). Test at export.rs:897.
+- [x] Ember lint has no type narrowing after `if x is T:` (or `and`), so the common GDScript idiom `if n is Node3D: n.transform` on a `Node`-typed value still warns in user scripts; Godot itself only reports this with UNSAFE_* warnings, which are off by default Closed 2026-11-30: Done. `narrow` in src/ember/types.rs:55. Test at types.rs:142.
+
+## R1 Projects (ProjMan port): left out
+
+- [x] 2026-11-23 Merge / rebase / conflict UI (Git tools > Merge; pull now merges and reports conflicts) [untested by hand]
+- [x] 2026-11-23 SSH remotes (ssh-agent, then ~/.ssh ed25519/ecdsa/rsa keys without passphrase) [untested against a real server; passphrase-protected keys not supported]
+- [x] 2026-11-23 Per-file staging, diff viewer, discard, stash, amend, revert, tags, branch delete/rename (vcs.rs, tested on temp repos)
+- [x] 2026-11-23 Create issue/PR, comment, review, close (request building unit-tested; never sent to GitHub)
+- [x] 2026-11-23 .gitignore (Godot, Rust, Python, Node, Unity, Web) and licence (MIT, CC0, Proprietary) templates; not offered in the New project form yet
+- [x] 2026-11-23 steamcmd download button (Git tools > Setup); the Release page upload still looks for steamcmd on PATH [untested]
+
+## R2 Engine host: left out
+
+- [x] 2026-11-23 A game that calls change_scene no longer escapes the Play view (Play uses the real root scene, autoloads reload per Play)
+- [x] Switching project needs an engine restart (by design) Closed 2026-11-30: Not a task. The line itself says "by design".
+- [x] 2026-11-23 Crash recovery: host auto-restarts up to 3 times with backoff and reopens the scene (R8)
+
+## R3 Editor panels: left out
+
+- [x] 3D: mesh/material editor, VisualShader and shader graph editors, skeleton/bones, light/probe baking, preview lights/sun toggles, camera preview, multi-view, GridMap, CSG, navigation Closed 2026-11-30: All listed tools exist. Material card, vshader.rs, bones, `_api_bake` (lightmap, voxel, occluder, CSG; kiln_host.gd:4575), preview sun (stage_overlay.rs:186), camera preview (stage_cmds.rs:49), four views, gm_paint.rs, navigation bake.
+- [x] Animation: AnimationTree/state machine, easing/curve editor, method/audio/bezier tracks, onion skin, copy keys (only value-track keys) Closed 2026-11-30: State machine (state_editor.rs), blend spaces and trees (anim_ed.rs:253), curve and bezier editing (anim_panel.rs:622), method, bezier and sound tracks (anim_ed.rs:4), onion skin (`_api_onion`), key duplicate.
+- [x] 2026-11-23 Script editor: syntax highlighting, autocomplete, lint, go-to-definition, find/replace, breakpoints, stepping done in R4. Left: documentation browser/help
+- [x] Editor settings, themes, shortcut editor, layouts, command palette inside the engine Closed 2026-11-30: editor_prefs.rs (settings, scale, shortcuts), docking.rs layouts, Ctrl+K commands (stage_cmds.rs). Colour themes are left out to keep Kiln's look.
+- [x] Look: heat = state, Fire gauge, sci-fi HUD (design direction) not applied to the Engine tab yet Closed 2026-11-30: Heat and the Fire gauge are in the Forge tab (forge.rs, home.rs:225, Gaps W4 line). The sci-fi HUD clashes with the later "keep Kiln's look" rule.
+
+## R4 Language + IDE: left out
+
+- [x] 2026-11-23 Per-file staging, diff, discard, branches, merge: Projects > Git tools (R9)
+
+## R5 General kits: left out
+
+- [x] 2026-11-23 Fire store packaging (zip, itch, Steam files + upload, uncensored patch, per-language builds, changelog, history) done in R7/R16. Left: tier gating at run time, references to removed files are not rewritten
+- [x] Flow: Story (.kdlg) integration is a one-way "play this dialogue" command; no shared variables between Story and KilnSave except through function callbacks; no flow graph overview of events/moments Closed 2026-11-30: `share_vars` in assets/kit/events.gd:417. G9 line: variables are shared with the save and the Story map links events, moments and dialogues.
+
+## Audit 2026-11-23: found missing ([[EngineAudit]], all closed by packages in [[Instructions]])
+
+- [x] W1 Viewport habits: RMB-held freelook + WASD fly, Alt+LMB orbit, MMB pan, Q/W/E/R/T tool keys (1-4 remap must be reverted), ortho toggle + view cube + numpad views, shading modes, 3D floor grid + 2D grid/rulers/guides, 3D selection outline, vertex snap, drop to floor, camera bookmarks, camera latency measurement and idle repaint (currently a constant 16 ms repaint) Closed 2026-11-30: Built. See the later W1 `[~]` line: nav.rs, viewcube.rs, grid2d.rs, stage_keys.rs, gizmo_live.rs. Repaint is adaptive (ClunkAudit P1-8). Hand test is line 7.
+- [x] 2026-11-25 Stage feedback items from the handoff are built (fly, view_mode, Library tab/search, New scene menu are all in use; W1/W2 lines above). Only hand-testing is open.
+
+## Direction change: a general engine (owner, 2026-11-23 evening)
+
+- [x] 2026-11-23 Start page: New project = 2D, 3D or Empty (one scene, nothing installed, unit-tested), Projects list, Open a folder. No genre templates, no workflow pipeline.
+- [x] 2026-11-23 Rail is Home, Stage, Code, Play, Build, Project. Cast, Moments, Flow and Ledger appear only when the Content package (kit `hub`) is installed; the Library's Cast and Moments chips likewise. Home shows scenes, code problems, build profiles, packages, recent scenes and files changed since the last build.
+- [x] 2026-11-23 Systems became Project: Project settings and Packages first; Gacha, Online, Translations and Achievements pages appear only for installed packages. Module wording, guide and tab help rewritten.
+- [x] 2026-11-23 Scripts (owner: "cannot add scripts to things, Ember is not an option"): the Script card at the top of Traits (New script with Ember C#-style as the default, Ember GDScript-style or GDScript, five templates; Attach existing; Edit; Detach), `+ Add` menu in Traits, `+ New > Script` in the Library, Add a script in the part's right-click menu, Ctrl+K commands, a Scripts list in the Code station with language badges and a write-your-first-script page. Every template compiles in all three languages (unit-tested); attaching, detaching and the script path are checked in the real engine.
+- [x] 2026-11-23 Scene variants (inherited scenes): Library > New variant of this scene; variants open as inherited, keep inheriting when saved (engine-tested); instanced parts have "Open the scene this comes from".
+- [x] 2026-11-23 Asset pipeline: import settings card for pictures, models and sounds (keys verified against the engine's own .import files), Apply reimports, files dropped from the OS are copied into assets/ and imported, "Find where it is used" for any file or script.
+- [x] 2026-11-23 Profiler tab (frame time, draw calls, parts running, memory, plus orphans and video memory) and watch expressions evaluated on a picked running part; play-mode debugger already had breakpoints, stepping, remote tree and editable values.
+
+## Roadmap steps not started
+
+- [x] 2026-11-23 Editions: Cargo feature `kiln` (no engine, 28 MB vs 43 MB; `./install.sh --kiln`; renamed from `studio` on 2026-11-25 so Kiln = modules only and Kiln Studio = with the engine, `tools/package.sh studio`), project format 2 (manifest.json, older files load, newer ones warn). Left: Studio users cannot yet download the engine as an add-on from inside Kiln
+
+## Done (move finished items here with a date)
+
+- [x] 2026-11-23 R7 core: KilnVN, KilnI18n, KilnCensor, KilnScenePlayer, KilnGacha, KilnOnline kits (53 in-engine checks + online client against the real server), Kiln server (--serve: accounts, cloud saves, rooms), Hub tabs Gacha/Online/Text, Fire ship step (zip, itch, Steam files, patch, changelog, per-language, history)
+- [x] 2026-11-23 R6 core: character creator in Pose (Look tab, outfits, hair, save/load .kchar), skinned GLB + VRM 1.0 export (engine-verified), FBX import through the engine (no Blender), VRM reading, Model sculpt mesh tool + extrude individually + cylinder/sphere UV (see R6 left out)
+- [x] 2026-11-23 R5 core: Kiln Kit (saves/settings/state, dialogue UI, events interpreter + event node, maps/player/warp/spawn, hub/gallery), Kits & Hub window (kit installer, cast, moments, ledger, fire profiles, event editor), Play runs the real current scene (see R5 left out)
+- [x] 2026-11-23 R4 core: Ember language (two syntaxes, compile to GDScript, convert, format), lint, IntelliSense, hover, go to definition/references/rename, Problems, outline, find/replace/in files, breakpoints + call stack + variables + stepping over the real Godot debugger protocol, source control tab (see R4 left out)
+- [x] 2026-11-23 R1 core: list, git, GitHub token, clone/pull/push, branches, issues, tasks, builds, itch, zip, Steam files, changelog, templates (untested by hand)
+- [x] 2026-11-23 R2 core: windowless Godot host, frames in Kiln, input, play
+- [x] 2026-11-23 R3 core: scene tree, inspector, viewports + move gizmo, files, scripts, output, animation, debugger, settings
+- [x] 2026-11-24 Redesign first pass shipped: workspaces, content drawer, asset-bound editors, quick open, shelf/collections, budget (Plans/Redesign.md Status). Not built on purpose: Rewind, share link. Open: type-scale/token rework, live game reload while editing an asset, collections with their own manifest.
+- [x] 2026-11-25 (passes again, both ctrl+s tests green) FAILING: `shell::dogfood::input::e2e_shell_ctrl_s_saves_a_script_in_the_code_editor` (agent test): Ctrl+S in the Code editor inside the Shell does not write the file since the merge of the lanes + one-bar nav; passed in the agent's branch before the merge. Not diagnosed. Also flaky once: `e2e_shell_ctrl_s_saves_the_open_scene_in_the_engine`.
+- [x] 2026-11-25 Checked against the code: export presets editor (presets_ed.rs: features, filters, icons, per-platform options), profiler graphs, importer defaults and glTF import options (assets.rs) and the bottom dock resize test all exist. Left from that plan: SVG preview in settings pickers, hot/live dots next to workspace tabs.
+
+## Game in its own process (2026-11-24)
+
+- [x] 2026-11-25 Remote scene tree, property inspector and live property edits of the running game work in process mode through Godot's own debugger (the game always connects; the editor engine no longer takes the connection). Test e2e_running_game_tree_and_properties_can_be_inspected_and_edited. Select mode in the Game view uses Godot's own runtime node selection (click a part, see it outlined, its path and properties appear; test e2e_select_mode_picks_a_part_in_the_running_game). Move/Rotate/Scale in the Game view now work in process mode too (2026-11-25, runtime_xform.rs: pick a part with Select, then drag in Move/Rotate/Scale; sets position/rotation/scale through the debugger, Undo edit restores; test e2e_move_tool_drags_a_part_of_the_running_game_and_undo_puts_it_back). Left: the drag ignores the game's Camera2D and parent transforms (the delta is in game pixels), 2D/Control parts only (3D parts do nothing), no gizmo handles drawn in the Game view, never dragged with a real mouse.
+- [x] 2026-11-25 Hot reload of scripts in a running game works in process mode (host command `greload`, test e2e_running_game_picks_up_a_saved_script_without_restarting). Scenes and assets still need Play again.
+- [x] texgen caustic seam test fails on the cloud container GPU (edge 33.1 vs inner 9.5, same with constants cells=6/sharp=0.16 and with only the first Voronoi layer; 625/626 unit tests pass there). Voronoi wrap code looks correct and the 13 other tile checks pass; likely GPU/driver specific, unconfirmed. Re-run `cargo test --release --lib noise_and_patterns_tile_seamlessly` on the home GPU. Closed 2026-11-30: The test is not ignored (src/texgen/tests.rs:52). The log of 2026-11-28 has 853/853 passing on the home PC, later 987.
+
+## Genre study 2026-11-25 ([[GenreStudy]]: ten popular adult games checked against Kiln)
+
+- [x] 2026-11-26 Release not cut: engine merged to master and the site deployed, but no tag, no GitHub release, Cargo version still 0.21.0, so the site download buttons give 0.21.0 and the Engine section says it arrives in the next release. Do the checklist in Plans/Release.md when releasing. Closed 2026-11-30: Releases were cut after this (0.25.8, 0.26.x, 0.27.x, 0.29.x; Log/2026-11.md).
+- [x] 2026-11-26 One undo across scene edits, script saves, file moves/renames/creates/deletes (history.rs, host undo_n/redo_n, e2e_one_undo_walks_back_through_scene_edits_scripts_and_files). Left: project/import settings, saved assets, typing inside an unsaved code buffer.
+- [x] 2026-11-27 superseded by the Windows engine entry above (port written, unverified)
+- [x] 2026-11-26 Ember parser vs Godot's own conformance scripts (godot-src/modules/gdscript/tests/scripts, GDTEST_OK files, `KILN_CORPUS=<dirs> cargo test --lib probe_corpus -- --ignored --nocapture`): 51 of 314 valid scripts still show a syntax error in Kiln: match patterns (var binds, array/dict patterns, `when` guards), `@abstract`, variadic `...args`, number separators in odd places, `var x: = v`, unicode identifiers, `class A: pass` on one line, `extends "x.gd".Inner`. None occur in the 11 real projects. Godot's own check is what gates Play, so these only show red marks in the editor. Closed 2026-11-30: Old measurement. Line 17 replaces it (11 of 337 false errors). The remaining work is counted there.
+- [x] 2026-11-26 This machine's NVIDIA kernel module and user library mismatch (`nvidia-smi`: Driver/library version mismatch), so Vulkan finds no GPU: the engine host cannot start, every e2e test times out at "engine host ready" and `texgen::tests::noise_and_patterns_tile_seamlessly` fails. A reboot (or reloading the nvidia modules) is needed before any GPU test can be trusted. Closed 2026-11-30: Machine state of one day. Full engine runs passed afterwards (Gaps 305, 0.29.0 log).
+
+## 2026-11-27 Godot parity sweep (tracked on the Kiln board)
+
+- [x] The full list lives on the owner's board (~/Documents/Kiln/KilnBoard.kboard, 40 open cards, each with CHECKED/WORKED notes). Not built yet: Visual Shader editor, Network Profiler, EditorPlugin support, AnimationTree blend spaces, TileSet atlas editor, per-file import presets, code folding and multiple carets, Editor Settings window, C# (tentative, owner unsure). Closed 2026-11-30: The list is built: vshader.rs, network page (debug_more.rs:7), AnimationTree blends (anim_ed.rs:253), tile_ed.rs, import presets (assets.rs:84), folds and carets (code_extras.rs:8), editor_prefs.rs, C#. Add-on limits are line 249.
+- [x] Everything built in this sweep was compiled and, where possible, run headlessly (tools/engine_harness.py); none of it was used in the real GUI. Unit tests written but not run: pot.rs, find_replace.rs. Closed 2026-11-30: Both test modules exist (pot.rs:147, find_replace.rs:163). Later full unit runs passed.
+- [x] 2026-11-27 Interactive side views: clicking a small view swaps it in as the main view (view.rs pick_quad_view, host quad_view/quad_persp). Not seen in the GUI.
+
+## 2026-11-27 Whole-board sweep (all cards, not released yet)
+
+- [x] Launch page redesign (KLN-1): design H3 built 2026-11-28.
+- [x] KLN-91 2026-11-28: the 31 old test failures were the egui TexturesDelta check (tests dropped texture updates) and a brush seed overflow. Text overlap and view key tests run again.
+- [x] KLN-91 2026-11-28: with free graphics memory all 853 tests pass. The other ignored tests were not run (home click test and text overlap check were: both pass).
+
+## 2026-11-28 Solidness pass (partial: engine saving and Play only, from reading code)
+
+- [x] Engine crash loses unsaved scene edits (board card).
+- [x] Ctrl+W and scene tab switching save without asking (board card).
+- [x] Play's script check still runs on the UI thread, first 12 changed files only (board card).
+- [x] Not audited: other modules, undo, import settings, export. Closed 2026-11-30: Replaced by the "Full audit", Overnight audit and AimCheck F1-F21 (undo across modules).
+
+## 2026-11-28 Full audit
+
+- [x] Windows 0.26.1 built on Linux with llvm-mingw (no D3D12, no screen reader support in the engine). Never run on real Windows; only the engine was started headless in Wine (--version). Closed 2026-11-30: Out of date. A friend ran the Windows build (KLN-99). D3D12 and screen reader are build limits. Real Windows checks stay on lines 298 and 401.
+- [x] Five engine UI checks fail on 0.26.0 code too (and passed it once): content_package, double_click_a_picture, class_reference_search, inspector_widgets_never_run_past, middle_click_closes (board card). Closed 2026-11-30: Fixed as KLN-96: all five pass (Plans/QA-2026-11-28.md).
+- [x] Web export check fails with an export configuration error (board card). Closed 2026-11-30: Fixed as KLN-97: web export passes. Template download is line 27.
+- [x] 7 buttons without accessible names (studio, brushes), 2 px right panel overflow in Model and Level (board card). Closed 2026-11-30: Fixed as KLN-98: 0 unnamed widgets and 2 px overflow gone. The four older overflows are lines 302 and 354.
+- [x] Stress test covers every tool except the engine; it needs KILN_MONKEY_NO_WINDOWS=1 because test windows cannot be created. Closed 2026-11-30: The engine has its own random-click test: `e2e_monkey_clicks_visible_controls_without_crashing` (src/tabs/engine/e2e.rs:456).
+
+## 0.27.0: patterns, examples, C#
+
+- [x] No example for Forge, Team, Jams, Projects or Settings: they have no file type of their own. Forge has starter templates. Closed 2026-11-30: Not a gap. These modules have no file type. Forge has starter templates.
+- [x] C#: Windows C# engine (0.27.1). Passes under Wine.
+- [x] C#: first export downloads Microsoft's runtime packs (about 55 MB) from nuget.org. Closed 2026-11-30: A fact about first export, not a task.
+
+## Saving into projects (0.28.0)
+
+- [x] The last folder used per module is forgotten when Kiln closes. Closed 2026-11-30: Done. The last folder is loaded from and saved to a memory file (src/tabs/fd/place.rs:27-37).
+- [x] Random background: built-in pictures only, not your own pictures. Closed 2026-11-30: Done. "Add your own pictures" can join the random pool (src/tabs/customize.rs:151).
+- [x] The last folder used per module is now remembered after Kiln closes.
+- [x] Forge: the View button no longer covers the 2D ruler label.
+
+## Panel redesign (2026-11-29)
+
+- [x] States map does not light the state that is playing. Closed 2026-11-30: Done. The running state is lit (state_editor.rs:136; `now` from kiln_host.gd:5258). It follows the tree being viewed.
+- [x] Library "Add to scene" is not offered for sounds or scripts. Closed 2026-11-30: Done. Sounds have "Add to scene" (library_bar.rs:223). Scripts have "Attach to node" (library_bar.rs:227).
+- [x] Node tree rows have no screen-reader name. Closed 2026-11-30: Done. Tree rows set `widget_info` with name and kind (src/tabs/engine/panels.rs:217).
+
+## Texture numbers (2026-11-29)
+
+- [x] Several modules open: the opened file's clashing pictures now get new numbers before any module loads it (shell/renumber.rs).
+
+## Overnight audit (2026-11-29)
+
+- [x] Engine stuck on "Starting…": Kiln now restarts an engine that is silent for 60 s without being ready (3 tries, then Try again).
+
+## Work stays in its project (2026-11-29)
+
+- [x] Autosaves made before this change have no project recorded and recover into the open project. Closed 2026-11-30: Only affects old autosaves. They carry no project to restore, so nothing can be built.
+
+## 0.29.0
+
+- [x] Pressing / on a Board froze Kiln.
+
+## Pen and tests (2026-11-29)
+
+- [x] tools/test.sh is Linux only; its full run was done once with all passing. Closed 2026-11-30: Full Linux runs passed again later (1015, Gaps 421). Windows has tools/test_windows.sh.
+- [x] Pen, Ctrl+K and project path fixes released in 0.29.1.
+
+## QA cards 238-290 (2026-11-29)
+
+- [x] Game files in git: owner chose C, with B as a project setting.
+- [x] Colour pass (282): files, module groups, badge, tab groups, widgets, module colour on headings and top bars. Buttons and warnings not reviewed (AimCheck F16). Closed 2026-11-30: Colour pass finished today. WARN, SUCCESS, DANGER and ACTION_FILL in theme.rs:378-381; `main_button` at theme.rs:395. Taste check is line 399.
+- [x] Arrange modules reorders within a group only (257). Closed 2026-11-30: Done. Modules can move to another group (`Reshelve`, shell.rs:1110) and groups can move (`MoveGroup`).
+- [x] Ligature switch affects Story only (242). Closed 2026-11-30: Done. App-wide switch (wallpaper.rs:77, theme.rs:49, customize.rs:36).
+
+## AimCheck F1 to F21 (2026-11-29)
+
+- [x] F3: Audio Studio has no undo (sounds live in a shared bank; delete asks first). Undo test covers 14 modules. Closed 2026-11-30: Done. Audio Studio has undo that includes bank sounds (studio.rs:31-93, 643).
+- [x] F11: Delete and F2 added to Notes, Playtest, Particles, Sound FX and Team lists. Other lists not checked. Closed 2026-11-30: Done. Shared `list_keys`, `esc`, `rename_key`, `delete_here` (theme.rs:532-546), used in about 20 files.
+- [x] F16: only delete buttons unified. Main action, warning and success looks not reviewed. Closed 2026-11-30: Done today with line 393 (theme.rs:378-395). Taste check is line 399.
+
+## Used-module marking and second hunt (2026-11-29)
+
+- [x] Dimming seen only in headless screenshots, not tried by hand. "Used" means a saved file in the project folder (Forge: a game in it). Hovering a dimmed module brings it to full brightness. Closed 2026-11-30: Obsolete. Dimming was replaced by the "In this project" row (Now.md).
+- [x] The tab bar, Ctrl+K and the add-module window do not dim unused modules. Closed 2026-11-30: Obsolete for the same reason.
+- [x] AimCheck2 G fixes done (see below).
+- [x] Linux full run and Windows tests under Wine (1010) pass after the dimming change.
+
+## AimCheck2 G fixes and "In this project" row (2026-11-29)
+
+- [x] G10: export windows still differ. UI and Level say "Export to Forge". Closed 2026-11-30: Done today. Export windows use `theme::export_window` (theme.rs:391). No "Export to Forge" text is left in src. Music, Rig and Assets keep their own windows.

@@ -14,6 +14,7 @@ source "$HOME/.cargo/env" 2>/dev/null || true
 SHARE="$HOME/.local/share/kiln-native"
 # Kiln keeps prefs.json, recent files, module files and crash-recovery autosaves in this folder too: only program files are replaced
 mkdir -p "$SHARE" "$HOME/.local/bin" "$HOME/.local/share/applications"
+mkdir -p "$SHARE/blender"; cp "$SRC"/tools/blender/*.py "$SHARE/blender/"
 if [ "$1" = "--split" ]; then
   # The split build: the engine as a shared library, and Fonts, Scribe, Present, Database, Board, Notes, Mind, Pixel and Cut as
   # module files loaded into the window. Only the modules on your wall are installed; the others download when you add them.

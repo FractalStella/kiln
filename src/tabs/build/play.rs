@@ -157,7 +157,7 @@ impl BuildTab {
         let Some(dir) = scene.godot_dir.clone().filter(|d| d.is_dir()) else { self.toast("Export to Godot once first (Export > bundle into your Godot project), then Run in Godot"); return };
         let Some(root) = dir.ancestors().find(|a| a.join("project.godot").exists()).map(|p| p.to_path_buf()) else { self.toast(format!("{} is not inside a Godot project (no project.godot above it)", dir.display())); return };
         let Some(exe) = godot_exe() else { crate::tabs::fd::pick("godot_exe", || crate::tabs::fd::Dialog::new().set_title("Where is the Godot program?")); self.toast("Godot not found: pick the Godot program"); return };
-        if let Err(e) = self.write_bundle(scene, cx.shared, &dir) { self.toast(format!("Export failed: {e}")); return; }
+        if let Err(e) = super::panels::write_bundle(scene, cx.shared, &dir) { self.toast(format!("Export failed: {e}")); return; }
         let res = crate::export::res_path(&dir); let res = { let r = res.trim_end_matches('/'); if r == "res:" { "res:/".to_string() } else { r.to_string() } }; let base = glb::slug(&scene.name);
         let spawn = scene.objects.iter().enumerate().find(|(_, o)| o.kind == ObjKind::Spawn).map(|(i, _)| scene.world_matrices()[i]).unwrap_or_else(|| { let e = self.cam.eye(); Mat4::from_translation(e - Vec3::Y * EYE) });
         let (_, q, t) = spawn.to_scale_rotation_translation(); let d = q * -Vec3::Z; let yaw = (-d.x).atan2(-d.z);
@@ -166,7 +166,7 @@ impl BuildTab {
         let files = vec![("kiln_player.gd".to_string(), PLAYER_GD.as_bytes().to_vec()), (format!("{base}_play.tscn"), play.into_bytes())];
         if let Err(e) = glb::write_files(&dir, &files) { self.toast(format!("Could not write the player scene: {e}")); return; }
         let scene_res = format!("{res}/{base}_play.tscn");
-        match std::process::Command::new(&exe).arg("--path").arg(&root).arg(&scene_res).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).spawn() {
+        match crate::engine_command::engine_command(&exe).arg("--path").arg(&root).arg(&scene_res).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).spawn() {
             Ok(_) => self.toast(format!("Opening {scene_res} in Godot (the first start imports the files)")), Err(e) => self.toast(format!("Could not start Godot: {e}")) }
     }
 }

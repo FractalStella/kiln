@@ -1,5 +1,5 @@
 use super::*;
-use eframe::egui::{pos2, vec2, Align2, Color32, FontId, Pos2, Rect, RichText, Stroke, StrokeKind};
+use eframe::egui::{pos2, vec2, Align2, Color32, FontId, Pos2, Rect, Stroke, StrokeKind};
 
 pub struct States {
     pub sel: String,
@@ -7,11 +7,12 @@ pub struct States {
     pub link_from: Option<String>,
     pub new_name: String,
     pub new_anim: String,
+    pub polled: Option<std::time::Instant>,
 }
 
 impl Default for States {
     fn default() -> Self {
-        States { sel: String::new(), drag: None, link_from: None, new_name: String::new(), new_anim: String::new() }
+        States { sel: String::new(), drag: None, link_from: None, new_name: String::new(), new_anim: String::new(), polled: None }
     }
 }
 
@@ -69,7 +70,7 @@ impl Engine {
                 acts.push(Act::Call("sm_add", json!([sel.clone(), name, animation, spot.0, spot.1]), Rk::Quiet));
                 self.xf.x.states.new_name.clear();
             }
-            if ui.add_enabled(!self.xf.x.states.sel.is_empty(), egui::Button::new("Remove picked")).clicked() {
+            if ui.add_enabled(!self.xf.x.states.sel.is_empty(), egui::Button::new("Remove picked")).on_disabled_hover_text("Pick states first").clicked() {
                 let picked: String = std::mem::take(&mut self.xf.x.states.sel);
                 acts.push(Act::Call("sm_remove", json!([sel.clone(), picked]), Rk::Quiet));
             }
@@ -132,8 +133,13 @@ impl Engine {
         for (name, at, animation) in &positions {
             let rect: Rect = Rect::from_min_size(*at, BOX);
             let picked: bool = self.xf.x.states.sel == *name;
+            let running: bool = data["now"].as_str() == Some(name.as_str());
             painter.rect_filled(rect, 9.0, if picked { theme::CARD_SEL } else { theme::CARD });
             painter.rect_stroke(rect, 9.0, Stroke::new(if picked { 2.0 } else { 1.0 }, if picked { theme::EMBER } else { theme::FRAME }), StrokeKind::Inside);
+            if running {
+                painter.rect_stroke(rect.expand(3.0), 11.0, Stroke::new(2.0, theme::SUCCESS), StrokeKind::Outside);
+                painter.add(egui::Shape::convex_polygon(vec![rect.left_top() + vec2(7.0, 5.0), rect.left_top() + vec2(14.0, 9.0), rect.left_top() + vec2(7.0, 13.0)], theme::SUCCESS, Stroke::NONE));
+            }
             theme::text_fit(&painter, rect.center() + vec2(0.0, -8.0), Align2::CENTER_CENTER, name, FontId::new(13.0, theme::semibold()), theme::BONE, BOX.x - 14.0, true);
             theme::text_fit(&painter, rect.center() + vec2(0.0, 10.0), Align2::CENTER_CENTER, if animation.is_empty() { "no animation" } else { animation.as_str() }, FontId::proportional(10.5), theme::BONE2, BOX.x - 14.0, true);
         }

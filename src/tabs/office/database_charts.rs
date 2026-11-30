@@ -4,7 +4,7 @@ use eframe::egui::{self, pos2, vec2, Color32, FontId, Rect, Stroke};
 use serde::{Deserialize, Serialize};
 
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug, Default)] #[serde(default)]
-pub struct Chart { pub kind: u8, pub area: Area, pub title: String }
+pub struct Chart { pub kind: u8, pub area: Area, pub title: String, pub at: [f32; 4] }
 
 const COLOURS: [Color32; 7] = [Color32::from_rgb(232, 132, 72), Color32::from_rgb(92, 160, 232), Color32::from_rgb(130, 196, 100), Color32::from_rgb(214, 96, 150), Color32::from_rgb(236, 186, 72), Color32::from_rgb(72, 170, 180), Color32::from_rgb(168, 120, 220)];
 
@@ -64,24 +64,47 @@ fn draw(ui: &mut egui::Ui, rect: Rect, kind: u8, data: &Data) {
     if let Some(tip) = tip { egui::Tooltip::always_open(ui.ctx().clone(), ui.layer_id(), egui::Id::new("db_chart_tip"), egui::PopupAnchor::Pointer).show(|ui| ui.label(tip)); }
 }
 
-pub fn show(ui: &mut egui::Ui, sheet: &mut Sheet) {
-    let mut remove = None; let height = (ui.available_height() - 34.0).max(90.0);
-    egui::ScrollArea::horizontal().id_salt("db_chart_strip").auto_shrink([false, false]).show(ui, |ui| { ui.horizontal_top(|ui| {
-        for k in 0..sheet.charts.len() {
-            let data = read(sheet, sheet.charts[k].area); let chart = &mut sheet.charts[k];
-            egui::Frame::new().fill(theme::INK0).corner_radius(8.0).inner_margin(egui::Margin::same(8)).show(ui, |ui| { ui.vertical(|ui| {
-                ui.set_width(420.0);
-                ui.horizontal(|ui| {
-                    let a = chart.area; ui.add(egui::TextEdit::singleline(&mut chart.title).id(egui::Id::new(("db_chart_title", k))).hint_text(format!("Chart of {}:{}", formula::name_of(a.0.0, a.0.1), formula::name_of(a.1.0, a.1.1))).desired_width(200.0));
-                    for (kind, name) in [(0u8, "Bar"), (1, "Line"), (2, "Pie")] { if ui.selectable_label(chart.kind == kind, name).clicked() { chart.kind = kind; } }
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { if theme::icon_btn(ui, "close", "").on_hover_text("Remove this chart").clicked() { remove = Some(k); } });
-                });
-                let (rect, _) = ui.allocate_exact_size(vec2(420.0, height - 34.0), egui::Sense::hover());
-                draw(ui, rect, chart.kind, &data);
-            }); });
-        }
-    }); });
+const SMALLEST: egui::Vec2 = vec2(260.0, 160.0);
+
+fn place(sheet: &Sheet, k: usize, step: (f32, f32), margin: f32) -> [f32; 4] {
+    let c = &sheet.charts[k]; let beside = margin + (c.area.1.1 as f32 + 1.0) * step.0 + 12.0; let down = (c.area.0.0 as f32 + 1.0) * step.1;
+    let taken = sheet.charts.iter().take(k).filter(|o| o.at[2] > 0.0 && (o.at[0] - beside).abs() < 24.0).map(|o| o.at[1] + o.at[3] + 10.0).fold(down, f32::max);
+    [beside, taken, 400.0, 240.0]
+}
+
+pub fn float(ui: &mut egui::Ui, sheet: &mut Sheet, origin: egui::Pos2, step: (f32, f32), margin: f32) -> Vec<Rect> {
+    let mut remove = None; let mut front = None; let mut taken = vec![]; let clip = ui.clip_rect();
+    for k in 0..sheet.charts.len() {
+        if sheet.charts[k].at[2] <= 0.0 { sheet.charts[k].at = place(sheet, k, step, margin); }
+        let data = read(sheet, sheet.charts[k].area); let chart = &mut sheet.charts[k];
+        let [x, y, w, h] = chart.at; let rect = Rect::from_min_size(origin + vec2(x, y), vec2(w.max(SMALLEST.x), h.max(SMALLEST.y))); taken.push(rect);
+        let id = ui.scope_id().with(("db_chart", k));
+        let back = ui.interact(rect, id.with("body"), egui::Sense::click_and_drag());
+        if back.dragged() { let d = back.drag_delta(); chart.at[0] = (chart.at[0] + d.x).max(0.0); chart.at[1] = (chart.at[1] + d.y).max(0.0); }
+        if back.drag_started() || back.clicked() { front = Some(k); }
+        if back.hovered() || back.dragged() { ui.ctx().set_cursor_icon(egui::CursorIcon::Grab); }
+        let p = ui.painter().with_clip_rect(clip);
+        p.rect_filled(rect.translate(vec2(0.0, 3.0)), 8.0, Color32::from_black_alpha(90));
+        p.rect_filled(rect, 8.0, theme::INK0); p.rect_stroke(rect, 8.0, Stroke::new(1.0, if back.hovered() || back.dragged() { theme::EMBER } else { theme::LINE }), egui::StrokeKind::Inside);
+        let inner = rect.shrink(8.0);
+        let mut child = ui.new_child(egui::UiBuilder::new().max_rect(inner).id_salt(id)); child.set_clip_rect(rect.intersect(clip));
+        child.horizontal(|ui| {
+            let a = chart.area; ui.add(egui::TextEdit::singleline(&mut chart.title).id(egui::Id::new(("db_chart_title", k))).hint_text(format!("Chart of {}:{}", formula::name_of(a.0.0, a.0.1), formula::name_of(a.1.0, a.1.1))).desired_width((inner.width() - 150.0).max(60.0)));
+            for (kind, name) in [(0u8, "Bar"), (1, "Line"), (2, "Pie")] { if ui.selectable_label(chart.kind == kind, name).clicked() { chart.kind = kind; } }
+            if theme::icon_btn(ui, "close", "").on_hover_text("Remove this chart").clicked() { remove = Some(k); }
+        });
+        let plot = Rect::from_min_max(pos2(inner.left(), inner.top() + 30.0), inner.max);
+        draw(&mut child, plot.intersect(clip), chart.kind, &data);
+        let grip = Rect::from_min_max(rect.max - vec2(14.0, 14.0), rect.max);
+        let size = ui.interact(grip, id.with("grip"), egui::Sense::drag());
+        if size.hovered() || size.dragged() { ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeNwSe); }
+        if size.dragged() { let d = size.drag_delta(); chart.at[2] = (rect.width() + d.x).max(SMALLEST.x); chart.at[3] = (rect.height() + d.y).max(SMALLEST.y); }
+        for n in 1..4 { let off = n as f32 * 3.5; child.painter().line_segment([rect.max - vec2(off, 2.0), rect.max - vec2(2.0, off)], Stroke::new(1.0, theme::BONE3)); }
+    }
+    if let Some(far) = taken.iter().copied().reduce(|a, b| a.union(b)) { ui.expand_to_include_rect(far); }
     if let Some(k) = remove { sheet.charts.remove(k); }
+    else if let Some(k) = front && k + 1 < sheet.charts.len() { let c = sheet.charts.remove(k); sheet.charts.push(c); }
+    taken
 }
 
 #[cfg(test)]

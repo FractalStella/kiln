@@ -101,11 +101,11 @@ fn quests_provided(project: &Path, book: &mut Book) {
 pub(super) fn scan(project: &Path) -> Vec<FlagRow> {
     let mut book = Book { rows: BTreeMap::new() };
     for f in files_in(project, &project.join("events"), &["json"]) {
-        let place = f.strip_prefix(project).unwrap_or(&f).to_string_lossy().into_owned();
+        let place = f.strip_prefix(project).unwrap_or(&f).to_string_lossy().replace('\\', "/");
         if let Some(v) = std::fs::read_to_string(&f).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok()) { walk(&v, &place, &mut book); }
     }
     for f in files_in(project, project, &["kdlg"]) {
-        let place = f.strip_prefix(project).unwrap_or(&f).to_string_lossy().into_owned();
+        let place = f.strip_prefix(project).unwrap_or(&f).to_string_lossy().replace('\\', "/");
         if let Some(v) = std::fs::read_to_string(&f).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok()) { walk_story(&v, &place, &mut book); }
     }
     for name in ["achievements.json", "moments.json", "quests.json"] {
@@ -132,11 +132,11 @@ pub(super) fn find_text(project: &Path, query: &str) -> Vec<(String, String)> {
     let q = query.trim().to_lowercase(); let mut out = vec![]; if q.is_empty() { return out; }
     let mut texts: Vec<(String, String)> = vec![];
     for f in files_in(project, &project.join("events"), &["json"]) {
-        let place = f.strip_prefix(project).unwrap_or(&f).to_string_lossy().into_owned();
+        let place = f.strip_prefix(project).unwrap_or(&f).to_string_lossy().replace('\\', "/");
         if let Some(v) = std::fs::read_to_string(&f).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok()) { let mut m = BTreeMap::new(); collect(&v, &mut m); for t in m.into_values() { texts.push((place.clone(), t)); } }
     }
     for f in files_in(project, project, &["kdlg"]) {
-        let place = f.strip_prefix(project).unwrap_or(&f).to_string_lossy().into_owned();
+        let place = f.strip_prefix(project).unwrap_or(&f).to_string_lossy().replace('\\', "/");
         if let Some(v) = std::fs::read_to_string(&f).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok()) { let mut m = BTreeMap::new(); super::po::story_texts(&v, &mut m); for t in m.into_values() { texts.push((place.clone(), t)); } }
     }
     for (place, t) in texts { if t.to_lowercase().contains(&q) { out.push((place, t)); } }
@@ -147,7 +147,7 @@ fn collect(v: &Value, out: &mut BTreeMap<String, String>) { super::studio::colle
 
 pub(super) fn ui(ui: &mut egui::Ui, rows: &[FlagRow], probs: &[String], query: &mut String, hits: &mut Vec<(String, String)>, project: &Path) {
     crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Every switch, variable and item your events and Story files use.");
-    if !probs.is_empty() { theme::section(ui, &format!("{} problem{}", probs.len(), if probs.len() == 1 { "" } else { "s" })); for p in probs { ui.label(RichText::new(p).size(11.5).color(egui::Color32::from_rgb(230, 170, 90))); } }
+    if !probs.is_empty() { theme::section(ui, &format!("{} problem{}", probs.len(), if probs.len() == 1 { "" } else { "s" })); for p in probs { ui.label(RichText::new(p).size(11.5).color(crate::theme::WARN)); } }
     theme::row(ui, |ui| {
         let r = ui.add(egui::TextEdit::singleline(query).hint_text("find a line of text or a name").desired_width(260.0));
         if (r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter))) || theme::quiet_button(ui, "Find", "Search dialogue lines in events and Story files").clicked() { *hits = find_text(project, query); }

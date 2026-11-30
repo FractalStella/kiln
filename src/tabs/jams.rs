@@ -38,7 +38,7 @@ fn store() -> Option<std::path::PathBuf> { crate::shell::data_dir(cfg!(test) || 
 fn now() -> i64 { std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64) }
 fn offset() -> i64 {
     static O: OnceLock<i64> = OnceLock::new();
-    *O.get_or_init(|| { #[cfg(unix)] { if let Some(s) = std::process::Command::new("date").arg("+%z").output().ok().map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string()).filter(|s| s.len() == 5) {
+    *O.get_or_init(|| { #[cfg(unix)] { if let Some(s) = crate::engine_command::engine_command("date").arg("+%z").output().ok().map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string()).filter(|s| s.len() == 5) {
         let sign = if s.starts_with('-') { -1 } else { 1 }; let h: i64 = s[1..3].parse().unwrap_or(0); let m: i64 = s[3..5].parse().unwrap_or(0); return sign * (h * 3600 + m * 60); } } 0 })
 }
 fn parse_dt(s: &str) -> Option<i64> {
@@ -142,7 +142,7 @@ fn fetch(url: &str) -> Result<Page, String> {
                 let png = crate::project::png(w, h, &px, image::ExtendedColorType::Rgba8).unwrap_or_default(); p.banner = Some((w, h, px, png)); } } }
     Ok(p)
 }
-fn open_url(u: &str) { #[cfg(target_os = "windows")] let r = std::process::Command::new("cmd").args(["/C", "start", "", u]).spawn(); #[cfg(target_os = "macos")] let r = std::process::Command::new("open").arg(u).spawn(); #[cfg(all(unix, not(target_os = "macos")))] let r = std::process::Command::new("xdg-open").arg(u).spawn(); if r.is_err() { notify(Level::Warn, format!("Couldn't open {u}")); } }
+fn open_url(u: &str) { if crate::open_target::open_target(u).is_err() { notify(Level::Warn, format!("Couldn't open {u}")); } }
 fn ics_time(t: i64) -> String { let (y, m, d) = civil(t.div_euclid(86400)); let s = t.rem_euclid(86400); format!("{y:04}{m:02}{d:02}T{:02}{:02}{:02}Z", s / 3600, s / 60 % 60, s % 60) }
 
 impl Jams {
@@ -267,8 +267,8 @@ impl Jams {
         egui::Panel::right("jams_detail").default_size(420.0).size_range(380.0..=560.0).frame(theme::card()).show(ui, |ui| theme::fixed_panel(ui, |ui| { egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
             let j = &mut self.doc.jams[k]; let soft = |s: &str| egui::RichText::new(s).color(theme::BONE2); let head = |s: &str| egui::RichText::new(s).font(egui::FontId::new(11.0, theme::semibold())).color(theme::BONE3);
             if let Some(tex) = self.imgs.get(&j.banner).and_then(|m| m.tex.clone()) { let w = ui.available_width(); let sz = tex.size_vec2(); ui.add(egui::Image::new(&tex).fit_to_exact_size(vec2(w, (w * sz.y / sz.x.max(1.0)).min(170.0))).maintain_aspect_ratio(true).corner_radius(6.0)); }
-            ui.horizontal(|ui| { ui.add(egui::TextEdit::singleline(&mut j.title).desired_width(ui.available_width() - 34.0).font(egui::FontId::new(16.0, theme::semibold()))); if crate::theme::icon_btn(ui, "close", "").on_hover_text("Close (Esc)").clicked() { act = Some("close"); } });
-            ui.horizontal_wrapped(|ui| { if !j.url.is_empty() { if ui.button("Open on itch.io").clicked() { open_url(&j.url); } if ui.add_enabled(!loading, egui::Button::new(if loading { "Reading…" } else { "Refresh" })).on_hover_text("Read the jam page again (dates and rules change)").clicked() { act = Some("refresh"); } }
+            ui.horizontal(|ui| { ui.add(egui::TextEdit::singleline(&mut j.title).id(egui::Id::new("jams_name")).desired_width(ui.available_width() - 34.0).font(egui::FontId::new(16.0, theme::semibold()))); if crate::theme::icon_btn(ui, "close", "").on_hover_text("Close (Esc)").clicked() { act = Some("close"); } });
+            ui.horizontal_wrapped(|ui| { if !j.url.is_empty() { if ui.button("Open on itch.io").clicked() { open_url(&j.url); } if ui.add_enabled(!loading, egui::Button::new(if loading { "Reading…" } else { "Refresh" })).on_disabled_hover_text("Already reading it").on_hover_text("Read the jam page again (dates and rules change)").clicked() { act = Some("refresh"); } }
                 if ui.button("Make it a project").on_hover_text("A project folder for this jam's game, with its boards, art, sound and story together. If it already has one, this opens it").clicked() { mailbox::post("workspace", "jam", serde_json::json!({ "name": j.title, "url": j.url }).to_string()); }
                 if j.end > 0 && ui.button("Deadline to Board").on_hover_text("Send a \"Submit\" card with this deadline to the Board").clicked() { act = Some("board"); } });
             if !j.host.is_empty() || j.fetched > 0 { ui.label(egui::RichText::new(format!("{}{}", if j.host.is_empty() { String::new() } else { format!("Hosted by {}  ·  ", j.host) }, if j.fetched > 0 { format!("read {}", nice(j.fetched)) } else { String::new() })).small().color(theme::BONE3)); }
@@ -314,6 +314,9 @@ impl Jams {
 }
 
 impl Tab for Jams {
+    fn shell_undo(&self) -> bool { true }
+    fn undo_entries(&self, _cx: &mut TabCtx) -> Vec<(String, Vec<u8>)> { vec![("jams-undo.json".to_string(), serde_json::to_vec(&self.doc).unwrap_or_default())] }
+    fn undo_restore(&mut self, e: &HashMap<String, Vec<u8>>, _cx: &mut TabCtx) { let Some(doc) = e.get("jams-undo.json").and_then(|b| serde_json::from_slice::<Doc>(b).ok()) else { return }; self.doc = doc; self.sel = self.sel.filter(|id| self.doc.jams.iter().any(|j| j.id == *id)); self.buf_for = None; self.seen = self.doc.clone(); self.save(); }
     fn id(&self) -> &'static str { "jams" }
     fn title(&self) -> &'static str { "JAMS" }
     fn test_scenario(&mut self, _cx: &mut TabCtx) {
@@ -324,9 +327,10 @@ impl Tab for Jams {
         self.doc.next = 3; self.sel = Some(1);
     }
     fn ui(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
+        { let (delete, rename) = crate::theme::list_keys(ui.ctx()); if delete && self.sel.is_some() { self.confirm = true; } if rename { crate::theme::focus_field(ui.ctx(), "jams_name"); } }
         let ctx = ui.ctx().clone(); self.receive(); let t = now(); ctx.request_repaint_after(std::time::Duration::from_secs(30));
         for (k, m) in self.imgs.iter_mut() { if m.tex.is_none() { m.tex = Some(ctx.load_texture(format!("jam_{k}"), egui::ColorImage::from_rgba_unmultiplied([m.w as usize, m.h as usize], &m.rgba), egui::TextureOptions::LINEAR)); } }
-        if ctx.memory(|m| m.focused().is_none()) && ctx.input(|i| i.key_pressed(egui::Key::Escape)) { self.sel = None; self.browse.sel = None; }
+        if !ctx.text_edit_focused() && ctx.input(|i| i.key_pressed(egui::Key::Escape)) { self.sel = None; self.browse.sel = None; }
         let mine_n = self.doc.jams.iter().filter(|j| !past(j, t)).count(); let mut add: Option<String> = None; let mut more: Option<&'static str> = None; let has = !self.doc.jams.is_empty(); let browse = self.page == 1;
         theme::top_bar(ui, "jams", |ui| {
             let m = format!("My jams ({mine_n})"); theme::segmented(ui, &mut self.page, &[(0, m.as_str(), "The jams you follow, with deadlines and your entry"), (1, "Browse jams", "Every jam on itch.io's calendar")]);
@@ -338,7 +342,7 @@ impl Tab for Jams {
             if theme::primary_button(ui, "plus", "Add jam", "Add the jam whose itch.io link is in the box (Kiln reads its dates, host, banner and rules)").clicked() || enter { add = Some(std::mem::take(&mut self.link)); }
             theme::more_menu(ui, "More", |ui| {
                 if ui.button("Add a jam by hand").on_hover_text("A jam that isn't on itch.io").clicked() { more = Some("hand"); ui.close(); }
-                if ui.add_enabled(has, egui::Button::new("Refresh every jam from itch.io")).clicked() { more = Some("refreshall"); ui.close(); }
+                if ui.add_enabled(has, egui::Button::new("Refresh every jam from itch.io")).on_disabled_hover_text("Add a jam first").clicked() { more = Some("refreshall"); ui.close(); }
                 ui.separator(); if ui.button("Export calendar (.ics)…").on_hover_text("Every jam's dates, with a reminder 24 hours before each deadline, for Google Calendar, Thunderbird and the rest").clicked() { more = Some("ics"); ui.close(); }
             });
             ui.add(egui::TextEdit::singleline(&mut self.link).id(egui::Id::unique("jams_link")).hint_text("Paste an itch.io jam link").desired_width((ui.available_width() - 20.0).clamp(140.0, 300.0)));

@@ -46,7 +46,6 @@ pub(super) const ROWS: &[(&str, &str, &str, [&str; 7])] = &[
     ("display/window/stretch/mode", "Window stretch", "viewport keeps pixel art crisp at any window size", ["", "", "", "", "", "", "\"viewport\""]),
 ];
 
-pub(super) fn preset_index(name: &str) -> Option<usize> { PRESETS.iter().position(|p| p.0 == name) }
 
 fn section_key(full: &str) -> (&str, &str) { full.split_once('/').unwrap_or(("", full)) }
 

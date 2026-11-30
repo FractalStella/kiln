@@ -36,7 +36,7 @@ impl Engine {
                 let name = item["n"].as_str().unwrap_or("").to_string();
                 let cells: Vec<Value> = item["cells"].as_array().cloned().unwrap_or_default();
                 let total = item["frames"].as_i64().unwrap_or(0);
-                let mut send = |acts: &mut Vec<Act>, action: &str, value: Value| acts.push(Act::Call("frames_set", json!([sel.clone(), name.clone(), action, value]), Rk::Quiet));
+                let send = |acts: &mut Vec<Act>, action: &str, value: Value| acts.push(Act::Call("frames_set", json!([sel.clone(), name.clone(), action, value]), Rk::Quiet));
                 ui.add_space(8.0);
                 ui.horizontal_wrapped(|ui| {
                     ui.label(RichText::new(format!("FRAMES OF {}", name.to_uppercase())).font(FontId::new(12.0, theme::semibold())).color(theme::EMBER_HI));
@@ -70,7 +70,7 @@ impl Engine {
                         if response.clicked() { self.xf.x.frame_pick = (name.clone(), index); }
                         response.context_menu(|ui| {
                             if ui.button("Make a copy").clicked() { send(acts, "frame_dup", json!(index)); self.xf.poll_at = None; ui.close(); }
-                            if ui.button("Remove this frame").clicked() { send(acts, "frame_del", json!(index)); self.xf.poll_at = None; ui.close(); }
+                            if ui.button(eframe::egui::RichText::new("Remove this frame").color(crate::theme::DANGER)).clicked() { send(acts, "frame_del", json!(index)); self.xf.poll_at = None; ui.close(); }
                         });
                     }
                     if !cells.is_empty() {

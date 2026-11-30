@@ -153,7 +153,7 @@ impl Engine {
             let total: i64 = self.xf.x.netdbg.memory.iter().map(|row| row.3).sum();
             ui.label(format!("{} items, {}", self.xf.x.netdbg.memory.len(), bytes_text(total)));
             let first: bool = self.xf.x.netdbg.memory.is_empty() && self.xf.x.netdbg.memory_asked.is_none();
-            if ui.add_enabled(ready, egui::Button::new("Refresh")).clicked() || (ready && first) {
+            if ui.add_enabled(ready, egui::Button::new("Refresh")).on_disabled_hover_text("Play the game first").clicked() || (ready && first) {
                 self.xf.x.netdbg.memory_asked = Some(Instant::now());
                 if let Some(d) = &self.dbg {
                     d.send("servers:memory", vec![]);

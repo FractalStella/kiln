@@ -9,6 +9,18 @@ struct Dab { a: vec4<f32>, b: vec4<f32>, c: vec4<f32> };
 @group(0) @binding(1) var<storage, read> dabs: array<Dab>;
 @group(0) @binding(2) var<storage, read_write> canvas: array<u32>;
 
+fn blended(mode: u32, a: vec3<f32>, b: vec3<f32>) -> vec3<f32> {
+  var out = b;
+  if (mode == 1u) { out = a + b; }
+  else if (mode == 2u) { out = a - b; }
+  else if (mode == 3u) { out = a * b; }
+  else if (mode == 4u) { out = max(a, b); }
+  else if (mode == 5u) { out = min(a, b); }
+  else if (mode == 6u) { out = vec3<f32>(1.0) - (vec3<f32>(1.0) - a) * (vec3<f32>(1.0) - b); }
+  else if (mode == 7u) { out = select(vec3<f32>(1.0) - 2.0 * (vec3<f32>(1.0) - a) * (vec3<f32>(1.0) - b), 2.0 * a * b, a < vec3<f32>(0.5)); }
+  return clamp(out, vec3<f32>(0.0), vec3<f32>(1.0));
+}
+
 fn edge(a: vec2<f32>, b: vec2<f32>, p: vec2<f32>) -> f32 { return (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x); }
 
 @compute @workgroup_size(8, 8, 1)
@@ -19,6 +31,8 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
   var px = unpack4x8unorm(canvas[idx]);
   let c = vec2<f32>(f32(x) + 0.5, f32(y) + 0.5);
   var changed = false;
+  let original = px;
+  var covered = 0.0;
   for (var i = 0u; i < pu.dims.w; i = i + 1u) {
     let d = dabs[i]; let kind = u32(d.a.w + 0.5); var cover = 0.0;
     if (kind == 1u) {
@@ -37,7 +51,10 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
       if (pu.mode.x == 1u) { px.a = px.a * (1.0 - s); }
       else {
         let ao = s + px.a * (1.0 - s);
-        if (ao > 0.0) { px = vec4<f32>((pu.color.rgb * s + px.rgb * px.a * (1.0 - s)) / ao, ao); }
+        covered = covered + s * (1.0 - covered);
+        var paint = pu.color.rgb;
+        if (pu.mode.y != 0u) { paint = blended(pu.mode.y, original.rgb, pu.color.rgb); }
+        if (ao > 0.0) { px = vec4<f32>((paint * s + px.rgb * px.a * (1.0 - s)) / ao, ao); }
       }
       changed = true;
     }

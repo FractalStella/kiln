@@ -53,7 +53,7 @@ pub struct Item {
     pub tex: Option<u32>, pub animated: bool, pub color: [f32; 3],
     pub parts: Option<Parts>, pub sub: String, pub info: Vec<(String, String)>, pub order: u32,
     pub root: Option<ObjId>, pub prov: Option<Arc<Provided>>, pub bytes: usize,
-    pub uid: String, pub origin: String, pub folder: String, pub category: String, pub tags: Vec<String>,
+    pub uid: String, pub origin: String, pub folder: String, pub category: String, pub tags: Vec<String>, pub starter: bool,
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Clone, Default, PartialEq, Debug)] #[serde(default)]
@@ -88,7 +88,7 @@ pub fn build_items(shared: &Shared, scene: &BuildScene, anims: &HashMap<u32, Str
     let mut mats_of: HashMap<u32, Vec<&str>> = HashMap::new();
     for m in &scene.materials { if let Some(t) = m.tex { mats_of.entry(t).or_default().push(&m.name); } }
     let mk = |key, kind, name: &str| Item { key, kind, name: name.to_string(), lname: name.to_lowercase(), w: 0, h: 0, rev: 0, tex: None, animated: false, color: [0.5; 3], parts: None, sub: String::new(), info: vec![], order: 0, root: None, prov: None, bytes: 0,
-        uid: String::new(), origin: String::new(), folder: String::new(), category: String::new(), tags: vec![] };
+        uid: String::new(), origin: String::new(), folder: String::new(), category: String::new(), tags: vec![], starter: false };
     for t in &shared.textures {
         let mut it = mk(Key::Tex(t.id), Kind::Tex, &t.name); it.w = t.w; it.h = t.h; it.rev = t.rev; it.tex = Some(t.id); it.order = t.id; it.bytes = t.rgba.len();
         it.animated = anims.contains_key(&t.id);
@@ -96,6 +96,7 @@ pub fn build_items(shared: &Shared, scene: &BuildScene, anims: &HashMap<u32, Str
         it.info.push(("size".into(), format!("{} x {} px, {}", t.w, t.h, fmt_bytes(t.rgba.len()))));
         it.info.push(("used by".into(), match mats_of.get(&t.id) { Some(v) => { let mut s = v.iter().take(6).copied().collect::<Vec<_>>().join(", "); if v.len() > 6 { s += &format!(" +{}", v.len() - 6); } s } None => "no material yet".into() }));
         it.info.push(("animation".into(), anims.get(&t.id).cloned().unwrap_or_else(|| "none".into())));
+        it.starter = !it.animated && is_starter_texture(t);
         out.push(it);
     }
     for m in &scene.materials {
@@ -104,6 +105,7 @@ pub fn build_items(shared: &Shared, scene: &BuildScene, anims: &HashMap<u32, Str
         it.sub = if it.tex.is_some() { "textured".into() } else { "flat color".into() };
         it.info.push(("texture".into(), m.tex.and_then(|t| shared.texture(t)).map_or("none".into(), |t| t.name.clone())));
         it.info.push(("surface".into(), format!("{:?}, roughness {:.2}, metallic {:.2}{}", m.alpha, m.roughness, m.metallic, if m.unlit { ", unlit" } else { "" })));
+        it.starter = m.name.starts_with("checker") && m.tex.and_then(|t| shared.texture(t)).is_some_and(is_starter_texture);
         out.push(it);
     }
     if !scene.objects.is_empty() {
@@ -123,7 +125,7 @@ pub fn build_items(shared: &Shared, scene: &BuildScene, anims: &HashMap<u32, Str
             it.sub = if count > 1 { format!("{count} parts, {tris} tris") } else { format!("{tris} tris") };
             it.info.push(("geometry".into(), crate::pl(format!("{count} object(s), {tris} triangles"))));
             it.info.push(("materials".into(), mats.iter().filter_map(|m| scene.mat(*m)).map(|m| m.name.clone()).collect::<Vec<_>>().join(", ")));
-            it.parts = Some(Arc::new(parts)); out.push(it);
+            it.starter = scene.objects.len() == 1 && (is_starter_box(ro, "Floor", [0.0, -0.25, 0.0], [4.0, 0.25, 4.0]) || is_starter_box(ro, "Cube", [0.0; 3], [1.0; 3])); it.parts = Some(Arc::new(parts)); out.push(it);
         }
     }
     for f in files {
@@ -133,20 +135,33 @@ pub fn build_items(shared: &Shared, scene: &BuildScene, anims: &HashMap<u32, Str
     }
     for (i, p) in provided.iter().enumerate() {
         let mut it = mk(Key::Prov(hash_u32(&(&p.source, &p.name, p.kind))), p.kind, &p.name); it.order = 2_000_000 + i as u32; it.sub = p.detail.clone();
-        it.info.push(("from".into(), format!("{} tab", p.source))); it.info.push(("info".into(), p.detail.clone())); it.prov = Some(Arc::new(p.clone())); out.push(it);
+        it.info.push(("from".into(), format!("{} tab", p.source))); it.info.push(("info".into(), p.detail.clone())); it.starter = is_marked_starter(&p.source, &p.name); it.prov = Some(Arc::new(p.clone())); out.push(it);
     }
     out
 }
 
+static STARTERS: std::sync::Mutex<std::collections::BTreeSet<(String, String)>> = std::sync::Mutex::new(std::collections::BTreeSet::new());
+pub fn mark_starter(source: &str, name: &str, starter: bool) {
+    if let Ok(mut set) = STARTERS.lock() { let key = (source.to_string(), name.to_string()); if starter { set.insert(key); } else { set.remove(&key); } }
+}
+fn is_marked_starter(source: &str, name: &str) -> bool { STARTERS.lock().is_ok_and(|set| set.contains(&(source.to_string(), name.to_string()))) }
+fn is_starter_texture(t: &crate::tabs::SharedTex) -> bool {
+    let named = t.name == "checker" || t.name.strip_prefix("checker_").is_some_and(|n| n.parse::<u32>().is_ok());
+    named && t.w == 64 && t.h == 64 && *t.rgba == crate::tabs::build::starter_checker()
+}
+fn is_starter_box(o: &crate::tabs::build::model::Object, name: &str, at: [f32; 3], half: [f32; 3]) -> bool {
+    o.name == name && o.parent.is_none() && o.pos == at && o.rot == [0.0; 3] && o.scl == [1.0; 3] && o.mesh.faces.len() == 6 && o.mesh.verts.len() == 8
+        && o.mesh.verts.iter().all(|v| (0..3).all(|k| (v[k].abs() - half[k]).abs() < 1e-4))
+}
 #[derive(Clone, Copy, PartialEq, Eq, Debug)] pub enum Sort { Name, Kind, Size, Newest }
 #[derive(Clone)]
-pub struct Filter { pub kind: Option<Kind>, pub q: String, pub anim_only: bool, pub sort: Sort, pub folder: Option<String>, pub category: Option<String>, pub origin: Option<String>, pub tag: Option<String> }
-impl Default for Filter { fn default() -> Self { Filter { kind: None, q: String::new(), anim_only: false, sort: Sort::Name, folder: None, category: None, origin: None, tag: None } } }
+pub struct Filter { pub kind: Option<Kind>, pub q: String, pub anim_only: bool, pub sort: Sort, pub folder: Option<String>, pub category: Option<String>, pub origin: Option<String>, pub tag: Option<String>, pub starters: bool }
+impl Default for Filter { fn default() -> Self { Filter { kind: None, q: String::new(), anim_only: false, sort: Sort::Name, folder: None, category: None, origin: None, tag: None, starters: false } } }
 pub fn in_folder(item_folder: &str, f: &str) -> bool { if f.is_empty() { item_folder.is_empty() } else { item_folder == f || (item_folder.starts_with(f) && item_folder[f.len()..].starts_with('/')) } }
 
 pub fn apply(items: &[Item], f: &Filter) -> Vec<usize> {
     let q = f.q.trim().to_lowercase();
-    let mut v: Vec<usize> = (0..items.len()).filter(|&i| { let it = &items[i]; f.kind.is_none_or(|k| it.kind == k) && (!f.anim_only || it.animated)
+    let mut v: Vec<usize> = (0..items.len()).filter(|&i| { let it = &items[i]; f.kind.is_none_or(|k| it.kind == k) && (!f.anim_only || it.animated) && (f.starters || !it.starter)
         && f.folder.as_ref().is_none_or(|x| in_folder(&it.folder, x)) && f.category.as_ref().is_none_or(|c| it.category == *c) && f.origin.as_ref().is_none_or(|o| it.origin == *o) && f.tag.as_ref().is_none_or(|t| it.tags.contains(t))
         && (q.is_empty() || it.lname.contains(&q) || it.kind.tag().to_lowercase() == q || it.tags.iter().any(|t| t.to_lowercase().contains(&q)) || it.category.to_lowercase().contains(&q) || it.folder.to_lowercase().contains(&q) || it.origin.to_lowercase() == q) }).collect();
     match f.sort {
@@ -158,8 +173,8 @@ pub fn apply(items: &[Item], f: &Filter) -> Vec<usize> {
     v
 }
 
-pub fn count_by_kind(items: &[Item]) -> ([usize; 7], usize) {
-    let mut c = [0; 7]; let mut a = 0; for it in items { c[it.kind.idx()] += 1; if it.animated { a += 1; } } (c, a)
+pub fn count_by_kind(items: &[Item], starters: bool) -> ([usize; 7], usize) {
+    let mut c = [0; 7]; let mut a = 0; for it in items.iter().filter(|i| starters || !i.starter) { c[it.kind.idx()] += 1; if it.animated { a += 1; } } (c, a)
 }
 
 #[cfg(test)]
@@ -174,7 +189,7 @@ mod tests {
         let s = shared(5); let mut anims = HashMap::new(); anims.insert(2u32, "scroll".to_string());
         let files = vec![FileAsset { id: 1, name: "boom".into(), ext: "wav".into(), bytes: Arc::new(vec![0; 10]) }];
         let items = build_items(&s, &BuildScene::default(), &anims, &files, &[]);
-        assert_eq!(items.len(), 6); let (c, a) = count_by_kind(&items); assert_eq!(c[Kind::Tex.idx()], 5); assert_eq!(c[Kind::Audio.idx()], 1); assert_eq!(a, 1);
+        assert_eq!(items.len(), 6); let (c, a) = count_by_kind(&items, false); assert_eq!(c[Kind::Tex.idx()], 5); assert_eq!(c[Kind::Audio.idx()], 1); assert_eq!(a, 1);
         assert_eq!(apply(&items, &Filter { anim_only: true, ..Default::default() }).len(), 1);
         assert_eq!(apply(&items, &Filter { kind: Some(Kind::Audio), ..Default::default() }).len(), 1);
         let v = apply(&items, &Filter { q: "tex3".into(), ..Default::default() }); assert_eq!(v.len(), 1); assert_eq!(items[v[0]].name, "tex3");
@@ -191,4 +206,19 @@ mod tests {
     }
     #[test] fn provide_registry() { provide("unit-test", vec![Provided { source: "unit-test".into(), kind: Kind::Audio, name: "song".into(), detail: "d".into(), files: Arc::new(|| vec![("a.wav".into(), vec![1])]) }]);
         assert!(provided_snapshot().1.iter().any(|p| p.source == "unit-test")); provide("unit-test", vec![]); assert!(!provided_snapshot().1.iter().any(|p| p.source == "unit-test")); }
+}
+
+#[cfg(test)]
+mod starter_tests {
+    use super::*;
+    #[test] fn untouched_samples_are_hidden_until_changed() {
+        let mut shared = crate::tabs::Shared::default();
+        let id = shared.add_texture("checker", 64, 64, crate::tabs::build::starter_checker()); shared.add_texture("brick", 8, 8, vec![9; 256]);
+        let items = build_items(&shared, &BuildScene::default(), &HashMap::new(), &[], &[]);
+        assert_eq!(apply(&items, &Filter::default()).len(), 1);
+        assert_eq!(apply(&items, &Filter { starters: true, ..Default::default() }).len(), 2);
+        assert_eq!(count_by_kind(&items, false).0[Kind::Tex.idx()], 1);
+        shared.update_texture(id, 64, 64, vec![0; 64 * 64 * 4]);
+        assert_eq!(apply(&build_items(&shared, &BuildScene::default(), &HashMap::new(), &[], &[]), &Filter::default()).len(), 2);
+    }
 }

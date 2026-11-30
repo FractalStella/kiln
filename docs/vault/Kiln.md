@@ -5,6 +5,7 @@ Keep notes short and current: when you change a module, update its note in the s
 
 - [[Brain]] — working memory: Now, Decisions, Gotchas, Why, Log (read Now first)
 - [[Engine]] — plan: Kiln as a full game engine
+- [[Aim]] — what Kiln is aiming for, with tests · [[AimCheck]] — where it falls short, with fix candidates F1 to F21
 - [[Modules/Kit]] — R5 game systems (saves, events, dialogue UI, maps, hub) + the Kits & Hub window
 - [[Modules/Characters]] — R6: character creator, GLB/VRM export, FBX/VRM import
 - [[Ember]] — the game language (two syntaxes -> GDScript) and the script IDE

@@ -117,11 +117,11 @@ impl Rig2d {
                 egui::ComboBox::from_id_salt("rig_sel_bone").selected_text(text).show_ui(ui, |ui| { for (id, n) in &list { ui.selectable_value(&mut pick, Some(*id), n); } }); });
             self.sc.rig_bone = pick; pick };
         ui.horizontal_wrapped(|ui| {
-            if ui.add_enabled(t.is_some(), egui::Button::new("Pin all to bone")).on_hover_text(ATTACH_TIP).clicked() { if let Some(b) = t { self.attach_nodes(nodes, Some(Attach { bone: b, ..Default::default() })); } }
+            if ui.add_enabled(t.is_some(), egui::Button::new("Pin all to bone")).on_disabled_hover_text("Select a bone first").on_hover_text(ATTACH_TIP).clicked() { if let Some(b) = t { self.attach_nodes(nodes, Some(Attach { bone: b, ..Default::default() })); } }
             if bones.len() > 1 { if ui.button(format!("Skin to the {} selected bones", bones.len())).on_hover_text("Automatic-weight skinning to exactly the selected bones").clicked() { self.bind_nodes_to_bones(nodes, bones.to_vec()); } }
             else {
-                if ui.add_enabled(t.is_some(), egui::Button::new("Skin to bone only")).on_hover_text("Automatic-weight skinning to just this bone").clicked() { if let Some(b) = t { self.bind_nodes_to_bones(nodes, vec![b]); } }
-                if ui.add_enabled(t.is_some(), egui::Button::new("Skin to bone + children")).on_hover_text("The bone and every bone below it. To pick exactly which bones, Ctrl+click them on the canvas or in the bone list").clicked() { if let Some(b) = t { self.bind_nodes_to_chain(nodes, b); } } }
+                if ui.add_enabled(t.is_some(), egui::Button::new("Skin to bone only")).on_disabled_hover_text("Select a bone first").on_hover_text("Automatic-weight skinning to just this bone").clicked() { if let Some(b) = t { self.bind_nodes_to_bones(nodes, vec![b]); } }
+                if ui.add_enabled(t.is_some(), egui::Button::new("Skin to bone + children")).on_disabled_hover_text("Select a bone first").on_hover_text("The bone and every bone below it. To pick exactly which bones, Ctrl+click them on the canvas or in the bone list").clicked() { if let Some(b) = t { self.bind_nodes_to_chain(nodes, b); } } }
             if ui.button("Free all").on_hover_text("Detach the selected layers from their bones (they keep their on-screen position)").clicked() { self.attach_nodes(nodes, None); }
         });
     }

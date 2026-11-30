@@ -8,6 +8,7 @@ use std::{collections::HashMap, sync::mpsc};
 #[path = "cut/panels.rs"] mod panels;
 #[path = "cut/thumbs.rs"] mod thumbs;
 #[path = "cut/editing.rs"] mod editing;
+#[path = "cut/forge.rs"] mod forge;
 pub use model::*;
 const SIZES: [(&str, u32, u32); 4] = [("1080p", 1920, 1080), ("720p", 1280, 720), ("4K", 3840, 2160), ("Vertical", 1080, 1920)];
 #[derive(Clone, Copy, PartialEq, Debug)] pub enum Tool { Off, Move, Crop, Mask, Zoom, Pick }
@@ -25,13 +26,30 @@ fn probe(path: &std::path::Path) -> Result<Media, String> {
 
 type PreviewKey = (u64, i64, Option<(usize, u8)>);
 struct VDrag { kind: usize, from: egui::Pos2, xf: Xf, pts: Vec<[f32; 2]> }
-pub struct Cut { doc: Doc, seen: Doc, rev: u64, sel: Sel, head: f32, pps: f32, frame: Option<egui::TextureHandle>, frame_for: Option<PreviewKey>, job: Option<(mpsc::Receiver<Option<Vec<u8>>>, PreviewKey)>, todo: Vec<&'static str>, export_open: bool,
+pub struct Cut { probing: Vec<mpsc::Receiver<(Result<Media, String>, bool)>>, doc: Doc, seen: Doc, rev: u64, sel: Sel, head: f32, pps: f32, frame: Option<egui::TextureHandle>, frame_for: Option<PreviewKey>, job: Option<(mpsc::Receiver<Option<Vec<u8>>>, PreviewKey)>, todo: Vec<&'static str>, export_open: bool,
      px: Option<(usize, usize, Vec<u8>)>, tool: Tool, insp: u8, bin_tab: u8, fx_sel: usize, mask_sel: Option<usize>, new_mask: Option<u8>, kb_start: Option<[f32; 4]>, vdrag: Option<VDrag>, draft: Vec<[f32; 2]>, playing: Option<playback::Playback>, thumbs: thumbs::Thumbs, undo: Vec<Doc>, redo: Vec<Doc>, last: Doc, snapping: bool, trimming: Option<(usize, bool)>, grabbed: Option<(Sel, f32)> }
 pub fn new() -> Box<dyn Tab> { Box::new(Cut::fresh()) }
 fn name(m: &Media) -> String { std::path::Path::new(&m.path).file_name().map_or_else(|| m.path.clone(), |n| n.to_string_lossy().to_string()) }
 fn clock(t: f32) -> String { format!("{}:{:05.2}", (t / 60.0) as u32, t % 60.0) }
 impl Cut {
-    fn fresh() -> Cut { Cut { thumbs: Default::default(), undo: vec![], redo: vec![], last: Doc::default(), snapping: true, trimming: None, grabbed: None, doc: Doc::default(), seen: Doc::default(), rev: 0, sel: Sel::None, head: 0.0, pps: 60.0, frame: None, frame_for: None, job: None, todo: vec![], export_open: false, px: None, tool: Tool::Off, insp: 0, bin_tab: 0, fx_sel: 0, mask_sel: None, new_mask: None, kb_start: None, vdrag: None, draft: vec![], playing: None } }
+    fn fresh() -> Cut { Cut { probing: vec![], thumbs: Default::default(), undo: vec![], redo: vec![], last: Doc::default(), snapping: true, trimming: None, grabbed: None, doc: Doc::default(), seen: Doc::default(), rev: 0, sel: Sel::None, head: 0.0, pps: 60.0, frame: None, frame_for: None, job: None, todo: vec![], export_open: false, px: None, tool: Tool::Off, insp: 0, bin_tab: 0, fx_sel: 0, mask_sel: None, new_mask: None, kb_start: None, vdrag: None, draft: vec![], playing: None } }
+    fn read_media(&mut self, path: std::path::PathBuf, place: bool) {
+        let (tx, rx) = mpsc::channel();
+        let slow = !cfg!(test) && !path.extension().and_then(|e| e.to_str()).is_some_and(|e| crate::imgfmt::is_ext(&e.to_ascii_lowercase()));
+        if slow { std::thread::spawn(move || { let _ = tx.send((probe(&path), place)); }); } else { let _ = tx.send((probe(&path), place)); }
+        self.probing.push(rx);
+        if !slow { self.take_media(); }
+    }
+    fn take_media(&mut self) {
+        while let Some(first) = self.probing.first() {
+            let (result, place) = match first.try_recv() { Ok(done) => done, Err(mpsc::TryRecvError::Empty) => break, Err(mpsc::TryRecvError::Disconnected) => { self.probing.remove(0); continue } };
+            self.probing.remove(0);
+            match result {
+                Ok(m) => { let at = self.doc.media.iter().position(|x| x.path == m.path).unwrap_or_else(|| { self.doc.media.push(m); self.doc.media.len() - 1 }); if place && self.doc.clips.is_empty() { self.add_clip(at); } }
+                Err(e) => notify(Level::Warn, e),
+            }
+        }
+    }
     fn add_clip(&mut self, mi: usize) { let Some(m) = self.doc.media.get(mi) else { return }; let track = if m.video { 0 } else { 1 }; let start = self.doc.clips.iter().filter(|c| c.track == track).map(|c| c.start + c.len).fold(0.0, f32::max); self.doc.clips.push(Clip { media: mi, track, start, len: m.dur, ..Clip::default() }); self.sel = Sel::Clip(self.doc.clips.len() - 1); }
     fn split(&mut self) { let Sel::Clip(i) = self.sel else { return }; let Some(c) = self.doc.clips.get(i).cloned() else { return }; let at = self.head - c.start; if at <= 0.05 || at >= c.len - 0.05 { return; } self.doc.clips[i].len = at; let off = if c.reverse { c.off } else { c.off + at * c.speed() }; if c.reverse { self.doc.clips[i].off = c.off + (c.len - at) * c.speed(); }
         let keys = c.keys.iter().filter(|k| k.t >= at).map(|k| Key { t: k.t - at, ..k.clone() }).collect(); self.doc.clips[i].keys.retain(|k| k.t <= at); self.doc.clips[i].fout = 0.0; self.doc.clips.insert(i + 1, Clip { start: self.head, off, len: c.len - at, keys, fin: 0.0, trans: None, ..c }); self.sel = Sel::Clip(i + 1); }
@@ -85,12 +103,14 @@ impl Cut {
     }
 }
 impl Tab for Cut {
+    fn undo_step(&mut self, redo: bool) -> bool { self.todo.push(if redo { "redo" } else { "undo" }); true }
     fn id(&self) -> &'static str { "cut" }
     fn title(&self) -> &'static str { "CUT" }
     fn ui(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
         let ctx = ui.ctx().clone();
-        if let Some(paths) = fd::take_many("cut_media") { for p in paths { match probe(&p) { Ok(m) => { if !self.doc.media.contains(&m) { self.doc.media.push(m); } } Err(e) => notify(Level::Warn, e) } } }
-        if !self.export_open && ctx.memory(|m| m.focused().is_none()) { let (s, del, shift) = ctx.input(|i| (i.key_pressed(egui::Key::S) && i.modifiers.is_none(), i.key_pressed(egui::Key::Delete) || i.key_pressed(egui::Key::Backspace), i.modifiers.shift)); if s { self.todo.push("split"); } if del { self.todo.push(if shift { "ripple" } else { "delete" }); }
+        if let Some(paths) = fd::take_many("cut_media") { for p in paths { self.read_media(p, false); } }
+        self.take_media(); if !self.probing.is_empty() { ui.ctx().request_repaint_after(std::time::Duration::from_millis(120)); }
+        if !self.export_open && !ctx.text_edit_focused() { let (s, del, shift) = ctx.input(|i| (i.key_pressed(egui::Key::S) && i.modifiers.is_none(), i.key_pressed(egui::Key::Delete) || i.key_pressed(egui::Key::Backspace), i.modifiers.shift)); if s { self.todo.push("split"); } if del { self.todo.push(if shift { "ripple" } else { "delete" }); }
             ctx.input_mut(|i| { use egui::{Key, Modifiers};
                 if i.consume_key(Modifiers::COMMAND | Modifiers::SHIFT, Key::Z) || i.consume_key(Modifiers::COMMAND, Key::Y) { self.todo.push("redo"); } else if i.consume_key(Modifiers::COMMAND, Key::Z) { self.todo.push("undo"); }
                 if i.consume_key(Modifiers::COMMAND, Key::D) { self.todo.push("duplicate"); } });
@@ -99,9 +119,9 @@ impl Tab for Cut {
             let (esc, k) = ctx.input(|i| (i.key_pressed(egui::Key::Escape), i.key_pressed(egui::Key::K) && i.modifiers.is_none())); if esc { self.tool = Tool::Off; self.new_mask = None; self.kb_start = None; }
             if k { if let Some((i, s)) = self.sel_active() { let snap = 0.5 / self.doc.fps.max(1) as f32; self.doc.clips[i].add_key(self.head - s, snap); } } }
         let fps = self.doc.fps.max(1) as f32;
-        if !self.export_open && ctx.memory(|m| m.focused().is_none()) { let (l, r, home, end) = ctx.input(|i| (i.key_pressed(egui::Key::ArrowLeft), i.key_pressed(egui::Key::ArrowRight), i.key_pressed(egui::Key::Home), i.key_pressed(egui::Key::End)));
+        if !self.export_open && !ctx.text_edit_focused() { let (l, r, home, end) = ctx.input(|i| (i.key_pressed(egui::Key::ArrowLeft), i.key_pressed(egui::Key::ArrowRight), i.key_pressed(egui::Key::Home), i.key_pressed(egui::Key::End)));
             if l { self.head = (self.head - 1.0 / fps).max(0.0); } if r { self.head += 1.0 / fps; } if home { self.head = 0.0; } if end { self.head = self.doc.end(); } }
-        if !self.export_open && ctx.memory(|m| m.focused().is_none()) && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Space)) { self.toggle_play(&ctx); }
+        if !self.export_open && !ctx.text_edit_focused() && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Space)) { self.toggle_play(&ctx); }
         self.play_tick(&ctx);
         if self.playing.is_none() { self.preview(&ctx); }
         let mut act: Option<&'static str> = None; let mut act_r: Option<&'static str> = None;
@@ -116,17 +136,19 @@ impl Tab for Cut {
         self.timeline(ui); self.bin(ui); self.inspector(ui); self.viewer(ui);
         self.export_sheet(&ctx);
         for t in std::mem::take(&mut self.todo) { self.run(t); }
-        let settled = !ctx.input(|i| i.pointer.any_down()) && ctx.memory(|m| m.focused().is_none()); self.remember(settled);
+        let settled = !ctx.input(|i| i.pointer.any_down()) && !ctx.text_edit_focused(); self.remember(settled);
         if self.doc != self.seen { self.rev += 1; self.seen = self.doc.clone(); }
     }
     fn hidden(&mut self, _ctx: &egui::Context) { self.playing = None; }
+    fn exports_itself_on_save(&self) -> bool { true }
+    fn forge_files(&mut self, stem: &str, _cx: &mut TabCtx) -> Vec<crate::auto_export::ForgeFile> { forge::files(&self.doc, stem) }
     fn open_path(&mut self, path: &std::path::Path, _cx: &mut TabCtx) -> bool {
         let ext = path.extension().and_then(|e| e.to_str()).map(|e| e.to_ascii_lowercase()).unwrap_or_default();
         if !matches!(ext.as_str(), "mp4" | "mov" | "mkv" | "webm" | "avi" | "wav" | "mp3" | "ogg" | "flac" | "m4a" | "png" | "jpg" | "jpeg" | "webp" | "bmp" | "gif" | "tga" | "tif" | "tiff" | "ico" | "pnm" | "ppm" | "pgm") { return false; }
-        match probe(path) { Ok(m) => { let known = self.doc.media.iter().position(|x| x.path == m.path); let at = known.unwrap_or_else(|| { self.doc.media.push(m); self.doc.media.len() - 1 }); if self.doc.clips.is_empty() { self.add_clip(at); } } Err(e) => notify(Level::Warn, e) }
+        self.read_media(path.to_path_buf(), true);
         true
     }
-    fn help(&self) -> &'static str { "Add media or drop files onto the window, then press + next to a file to put it on the timeline\nSpace or the Play button plays the timeline from the playhead; J and L step a second, arrows a frame, up and down jump between cuts\nDrag a clip edge to trim it; clips snap to each other and the playhead (N turns snapping off)\nShift+Delete removes a clip and closes the hole; Ctrl+D duplicates; Ctrl+Z undoes; + and - zoom the timeline\nDrag an effect onto the FX row to apply it to everything for a stretch of time\nClick or drag in the ruler to move the playhead; the picture above shows that moment\nDrag a clip sideways to move it; S splits the selected clip at the playhead; Delete removes it\nThe inspector (right, only while something is selected) has Clip, Effects, Motion and Key & mask pages\nEffects and Transitions in the bin: drag one onto a clip (or click it to add it to the selected clip)\nViewer tools above the picture: Move, Crop, Mask and Zoom in on… work right on the picture; K adds a keyframe; Esc stops a tool\nV2 and up sit on top of V1: drag a clip up to layer it, key or mask it to see through\nClips on a track play one after another; a gap shows black, Close gaps removes them\nExport makes an MP4. Cut needs the ffmpeg program installed for adding media, the preview and exporting" }
+    fn help(&self) -> &'static str { "Add media or drop files onto the window, then press + next to a file to put it on the timeline\nSpace or the Play button plays the timeline from the playhead; J and L step a second, arrows a frame, up and down jump between cuts\nDrag a clip edge to trim it; clips snap to each other and the playhead (N turns snapping off)\nShift+Delete removes a clip and closes the hole; Ctrl+D duplicates; Ctrl+Z undoes; + and - zoom the timeline\nDrag an effect onto the FX row to apply it to everything for a stretch of time\nClick or drag in the ruler to move the playhead; the picture above shows that moment\nDrag a clip sideways to move it; S splits the selected clip at the playhead; Delete removes it\nThe inspector (right, only while something is selected) has Clip, Effects, Motion and Key & mask pages\nEffects and Transitions in the bin: drag one onto a clip (or click it to add it to the selected clip)\nViewer tools above the picture: Move, Crop, Mask and Zoom in on… work right on the picture; K adds a keyframe; Esc stops a tool\nV2 and up sit on top of V1: drag a clip up to layer it, key or mask it to see through\nClips on a track play one after another; a gap shows black, Close gaps removes them\nExport makes an MP4. Saving a file inside a project with a game also puts the video in the game (OGV for Forge, MP4 for Unity)\nCut needs the ffmpeg program installed for adding media, the preview and exporting" }
     fn save_entries(&self, _cx: &mut TabCtx) -> Vec<(String, Vec<u8>)> { if self.doc == Doc::default() { vec![] } else { vec![("cut.json".to_string(), serde_json::to_vec(&self.doc).unwrap_or_default())] } }
     fn load_entries(&mut self, e: &HashMap<String, Vec<u8>>, _cx: &mut TabCtx) { let rev = self.rev + 1; *self = Cut { rev, ..Cut::fresh() }; self.doc = e.get("cut.json").and_then(|b| crate::project::parse(b)).unwrap_or_default(); self.doc.migrate();
         for m in self.doc.media.iter_mut().filter(|m| m.video && m.vw == 0).take(64) { if let Ok(p) = probe(std::path::Path::new(&m.path)) { m.vw = p.vw; m.vh = p.vh; } } self.seen = self.doc.clone(); self.last = self.doc.clone(); }

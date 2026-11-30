@@ -70,10 +70,6 @@ pub fn family(font: Font, bold: bool) -> FontFamily {
         Font::Serif => if SERIF_OK.with(|c| c.get()) { serif_family(bold) } else { family(Font::Sans, bold) },
     }
 }
-pub fn face_name(font: Font, bold: bool) -> &'static str {
-    match font { Font::Sans => if bold { "inter-med" } else { "inter" }, Font::Display => if bold { "petch-semi" } else { "petch" }, Font::Mono => "jbmono",
-        Font::Serif => if SERIF_OK.with(|c| c.get()) { if bold && SERIF.get().is_some_and(|s| s.as_ref().is_some_and(|s| s.1.is_some())) { "scribe-serif-b" } else { "scribe-serif" } } else { face_name(Font::Sans, bold) } }
-}
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Look { pub face: Option<String>, pub size: f32, pub font: Font, pub bold: bool, pub italic: bool, pub color: Color32, pub underline: bool, pub strike: bool, pub script: i8, pub highlight: Option<Color32>, pub link: Option<String> }

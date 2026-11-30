@@ -49,7 +49,7 @@ pub fn lane(ui: &mut egui::Ui, rect: Rect, t2x: &dyn Fn(f32) -> f32, x2t: &dyn F
                 out.commit |= ui.add(crate::theme::slider(&mut e.pitch, -12.0..=12.0).text("pitch (semitones)")).drag_stopped();
                 out.commit |= ui.add(crate::theme::slider(&mut e.rand, 0.0..=6.0).text("random pitch")).on_hover_text("Each play picks a pitch within +- this many semitones (footsteps, hits)").drag_stopped();
                 let (mut dup, mut del) = (false, false);
-                ui.horizontal(|ui| { if ui.button("Play").clicked() { play::event(e); } dup = ui.button("Duplicate").clicked(); del = ui.button("Delete").clicked(); });
+                ui.horizontal(|ui| { if ui.button("Play").clicked() { play::event(e); } dup = ui.button("Duplicate").clicked(); del = ui.button(eframe::egui::RichText::new("Delete").color(crate::theme::DANGER)).clicked(); });
                 if dup { let mut d = evs[i].clone(); d.id = super::next_id(evs); d.t = snap(d.t + 0.25); st.sel = Some(d.id); evs.push(d); out.commit = true; close = true; }
                 if del { let id = evs[i].id; evs.retain(|x| x.id != id); st.sel = None; out.commit = true; close = true; } }
             None => { ui.label(egui::RichText::new(format!("Add a sound at {menu_t:.2} s")).small().weak());
@@ -125,7 +125,7 @@ impl Editor {
             else { ui.add(crate::theme::slider(&mut self.thresh, -60.0..=-6.0).suffix(" dB").text("silence below peak")); ui.add(crate::theme::slider(&mut self.gap, 0.02..=2.0).suffix(" s").text("min. gap"));
                 ui.add(crate::theme::slider(&mut self.min_len, 0.0..=2.0).suffix(" s").text("min. length")); ui.add(crate::theme::slider(&mut self.pad, 0.0..=0.3).suffix(" s").text("padding")); }
             ui.horizontal(|ui| { ui.label(format!("{} sound{} found", regions.len(), if regions.len() == 1 { "" } else { "s" }));
-                if ui.add_enabled(!regions.is_empty(), egui::Button::new(egui::RichText::new(format!("Create {} sounds", regions.len())).strong()).fill(theme::ACTION_FILL)).clicked() {
+                if ui.add_enabled(!regions.is_empty(), egui::Button::new(egui::RichText::new(format!("Create {} sounds", regions.len())).strong()).fill(theme::ACTION_FILL)).on_disabled_hover_text("There are no marked parts to split off yet").clicked() {
                     let mut b = bank(); let mut first = None; for (k, (a, z)) in regions.iter().enumerate() { let ne = Edit { start: *a, end: *z, fade_in: e.fade_in.min(0.01), fade_out: 0.01, ..e.clone() }; let nid = b.derive(id, &format!("{name} {:02}", k + 1), ne); first = first.or(nid); }
                     drop(b); self.status = format!("Created {} sounds from \"{name}\"", regions.len()); self.sel = first; self.split = false; } });
         }); }

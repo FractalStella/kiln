@@ -21,9 +21,9 @@ pub(super) fn measure(project: &Path) -> Budget {
         let i = KINDS.iter().position(|k| k.1.contains(&ext.as_str())).unwrap_or(KINDS.len() - 1); sums[i].1 += size;
     }
     let total: u64 = sums.iter().map(|k| k.1).sum();
-    let mut big: Vec<(String, u64)> = files.iter().filter(|(p, _)| !p.extension().is_some_and(|e| e == "import" || e == "uid")).map(|(p, s)| (p.strip_prefix(project).unwrap_or(p).display().to_string(), *s)).collect(); big.sort_by(|a, b| b.1.cmp(&a.1)); big.truncate(5);
+    let mut big: Vec<(String, u64)> = files.iter().filter(|(p, _)| !p.extension().is_some_and(|e| e == "import" || e == "uid")).map(|(p, s)| (p.strip_prefix(project).unwrap_or(p).display().to_string().replace('\\', "/"), *s)).collect(); big.sort_by(|a, b| b.1.cmp(&a.1)); big.truncate(5);
     let mut warnings: Vec<String> = vec![];
-    for (p, s) in &files { let ext = p.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase(); let name = p.strip_prefix(project).unwrap_or(p).display().to_string();
+    for (p, s) in &files { let ext = p.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase(); let name = p.strip_prefix(project).unwrap_or(p).display().to_string().replace('\\', "/");
         if matches!(ext.as_str(), "png" | "jpg" | "jpeg") && *s > 4 * 1024 * 1024 { warnings.push(format!("{name} is {} MB: a picture this big usually wants a smaller size", s / 1_048_576)); }
         if ext == "wav" && *s > 3 * 1024 * 1024 { warnings.push(format!("{name} is {} MB of uncompressed sound: Ogg is about ten times smaller", s / 1_048_576)); }
         if matches!(ext.as_str(), "glb" | "gltf") && *s > 20 * 1024 * 1024 { warnings.push(format!("{name} is {} MB: consider fewer polygons or smaller textures", s / 1_048_576)); } }

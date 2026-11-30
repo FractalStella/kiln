@@ -136,9 +136,9 @@ fn chart(ui: &mut egui::Ui, title: &str, about: &str, unit: &str, values: &[f32]
     let latest: f32 = values.last().copied().unwrap_or(0.0);
     painter.text(rect.left_top() + vec2(10.0, 7.0), Align2::LEFT_TOP, title, FontId::new(11.5, theme::medium()), theme::BONE);
     painter.text(rect.right_top() + vec2(-10.0, 7.0), Align2::RIGHT_TOP, format!("{latest:.1} {unit}").trim_end().to_string(), FontId::monospace(11.0), color);
-    painter.text(plot.right_top() + vec2(-3.0, 2.0), Align2::RIGHT_TOP, format!("{top}"), FontId::monospace(8.5), theme::BONE3);
+    painter.text(plot.right_top() + vec2(-3.0, 2.0), Align2::RIGHT_TOP, format!("{top}"), FontId::monospace(10.0), theme::BONE3);
     let (low, mean, high): (f32, f32, f32) = stats(values);
-    painter.text(pos2(rect.left() + 10.0, rect.bottom() - 6.0), Align2::LEFT_BOTTOM, format!("min {low:.1}   avg {mean:.1}   max {high:.1}"), FontId::monospace(8.5), theme::BONE3);
+    painter.text(pos2(rect.left() + 10.0, rect.bottom() - 6.0), Align2::LEFT_BOTTOM, format!("min {low:.1}   avg {mean:.1}   max {high:.1}"), FontId::monospace(10.0), theme::BONE3);
     if let Some(pointer) = response.hover_pos().filter(|pos| plot.contains(*pos)) {
         let fraction: f32 = (pointer.x - plot.left()) / plot.width();
         if let Some(value) = value_at(values, fraction) {
@@ -199,7 +199,7 @@ impl Engine {
         let size: egui::Vec2 = vec2(width, 108.0);
         let prof: &Prof = &self.xf.x.prof;
         let series: [(&str, &str, &str, Vec<f32>, Color32); 10] = [
-            ("Render CPU", "Milliseconds the CPU spends preparing and sending the picture each frame (the Visual Profiler's CPU line). High values mean too many objects, lights or draw calls.", "ms", prof.series(|s| s.render_cpu_ms), Color32::from_rgb(240, 170, 90)),
+            ("Render CPU", "Milliseconds the CPU spends preparing and sending the picture each frame (the Visual Profiler's CPU line). High values mean too many objects, lights or draw calls.", "ms", prof.series(|s| s.render_cpu_ms), crate::theme::WARN),
             ("Render GPU", "Milliseconds the graphics card spends drawing each frame. High values mean heavy shaders, shadows, effects or resolution.", "ms", prof.series(|s| s.render_gpu_ms), Color32::from_rgb(230, 120, 160)),
             ("Frame time", "Milliseconds the scripts and physics take each frame. Keep it under 16 ms for 60 frames a second.", "ms", prof.series(|s| s.process_ms + s.physics_ms), Color32::from_rgb(232, 150, 80)),
             ("Draw calls", "How many times the game asks the graphics card to draw something. Fewer is faster; merge meshes and share materials to lower it.", "", prof.series(|s| s.draws), Color32::from_rgb(110, 196, 196)),
@@ -221,7 +221,7 @@ impl Engine {
         let late: usize = prof.stalls.len();
         let side_by_side: bool = avail > width * 2.0 + 16.0;
         let notes = |ui: &mut egui::Ui| {
-            ui.label(RichText::new(format!("{total:.0} pipelines compiled in this run, {late} after the first {LOADING_SECONDS:.0} s")).size(11.5).color(if late > 0 { Color32::from_rgb(240, 170, 90) } else { theme::BONE2 }));
+            ui.label(RichText::new(format!("{total:.0} pipelines compiled in this run, {late} after the first {LOADING_SECONDS:.0} s")).size(11.5).color(if late > 0 { crate::theme::WARN } else { theme::BONE2 }));
             if late == 0 { crate::forge_ui::callout(ui, crate::forge_ui::Tone::Moss, "Nothing compiled while playing: no shader hitches so far. Compiles during loading are normal."); }
             else {
                 crate::forge_ui::callout(ui, crate::forge_ui::Tone::Gold, "A compile while playing is a hitch players feel, usually the first time an effect shows. Show new materials during loading (the Graphics plugin's warm-up does it).");
@@ -264,7 +264,7 @@ impl Engine {
                 crate::forge_ui::left_label(ui, expression, 240.0, theme::ROW_H, theme::BONE2);
                 match self.xf.x.prof.results.get(expression) {
                     Some((true, value)) => { crate::forge_ui::value(ui, value, false); }
-                    Some((false, error)) => { ui.add(egui::Label::new(RichText::new(error).size(11.0).color(Color32::from_rgb(230, 110, 90))).wrap()); }
+                    Some((false, error)) => { ui.add(egui::Label::new(RichText::new(error).size(11.0).color(crate::theme::DANGER)).wrap()); }
                     None => { ui.label(RichText::new("...").color(theme::BONE3)); }
                 };
                 if crate::forge_ui::tip(theme::sbtn(ui, "x"), "Stop watching", "Removes this expression.").clicked() {

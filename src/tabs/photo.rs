@@ -9,8 +9,10 @@ use ops::{Adjust, Filter, Layer, Photo};
 #[derive(Clone, Copy, PartialEq, Debug)] enum Tool { Move, Crop, Pen, Arrow, Box, Text, Hide }
 #[derive(Clone, PartialEq)] enum Held { None, Layer(usize, i32, i32), Size(usize), Pan, Mark(egui::Vec2, egui::Vec2), Pen(Vec<(f32, f32)>) }
 
+#[derive(Clone, Default)] struct Step { doc: Photo, adjust: Adjust, sel: usize }
+
 pub struct PhotoTab {
-    doc: Photo, last: Photo, undo: Vec<Photo>, redo: Vec<Photo>, rev: u64, sel: usize, tool: Tool, held: Held, zoom: f32, pan: egui::Vec2, fit: bool,
+    doc: Photo, last: Step, undo: Vec<Step>, redo: Vec<Step>, rev: u64, sel: usize, tool: Tool, held: Held, zoom: f32, pan: egui::Vec2, fit: bool,
     colour: [u8; 3], width: f32, words: String, text_size: f32, crop: Option<(egui::Vec2, egui::Vec2)>,
     size: (u32, u32), keep_ratio: bool, smooth: bool, size_for: (u32, u32), adjust: Adjust, preview: Option<(usize, Adjust, Arc<RgbaImage>)>,
     textures: HashMap<usize, egui::TextureHandle>, quality: u8, todo: Vec<&'static str>,
@@ -18,18 +20,36 @@ pub struct PhotoTab {
 
 impl Default for PhotoTab {
     fn default() -> Self {
-        PhotoTab { doc: Photo::default(), last: Photo::default(), undo: vec![], redo: vec![], rev: 0, sel: 0, tool: Tool::Move, held: Held::None, zoom: 1.0, pan: egui::Vec2::ZERO, fit: true,
+        PhotoTab { doc: Photo::default(), last: Step::default(), undo: vec![], redo: vec![], rev: 0, sel: 0, tool: Tool::Move, held: Held::None, zoom: 1.0, pan: egui::Vec2::ZERO, fit: true,
             colour: [232, 72, 56], width: 6.0, words: "Text".into(), text_size: 48.0, crop: None, size: (0, 0), keep_ratio: true, smooth: true, size_for: (0, 0), adjust: Adjust::default(), preview: None, textures: HashMap::new(), quality: 90, todo: vec![] }
     }
 }
 pub fn new() -> Box<dyn Tab> { Box::new(PhotoTab::default()) }
 
+fn constrain(tool: Tool, from: egui::Vec2, to: egui::Vec2) -> egui::Vec2 {
+    let d = to - from;
+    if tool == Tool::Arrow { let turn = std::f32::consts::FRAC_PI_4; let a = (d.y.atan2(d.x) / turn).round() * turn; return from + vec2(a.cos(), a.sin()) * d.length(); }
+    let side = d.x.abs().max(d.y.abs()); from + vec2(side.copysign(d.x), side.copysign(d.y))
+}
+
 impl PhotoTab {
     fn changed(&mut self) { self.rev += 1; self.preview = None; }
-    fn remember(&mut self) { if !ops::same(&self.doc, &self.last) { self.undo.push(std::mem::replace(&mut self.last, self.doc.clone())); if self.undo.len() > 40 { self.undo.remove(0); } self.redo.clear(); self.changed(); } }
+    fn step(&self) -> Step { Step { doc: self.doc.clone(), adjust: self.adjust, sel: self.sel } }
+    fn remember(&mut self) {
+        if ops::same(&self.doc, &self.last.doc) && self.adjust == self.last.adjust { self.last.sel = self.sel; return; }
+        let now = self.step(); let before = std::mem::replace(&mut self.last, now);
+        if before.doc.is_empty() { self.changed(); return; }
+        let moved = !ops::same(&self.doc, &before.doc);
+        if !(moved && self.adjust.is_neutral() && !before.adjust.is_neutral()) { self.undo.push(before); if self.undo.len() > 40 { self.undo.remove(0); } }
+        self.redo.clear(); if moved { self.changed(); }
+    }
     fn history(&mut self, back: bool) {
+        self.remember();
+        let now = self.step();
         let (from, to) = if back { (&mut self.undo, &mut self.redo) } else { (&mut self.redo, &mut self.undo) };
-        if let Some(doc) = from.pop() { to.push(std::mem::replace(&mut self.doc, doc)); self.last = self.doc.clone(); self.sel = self.sel.min(self.doc.layers.len().saturating_sub(1)); self.crop = None; self.changed(); }
+        let Some(step) = from.pop() else { return }; to.push(now);
+        if (step.doc.w, step.doc.h) != (self.doc.w, self.doc.h) { self.fit = true; }
+        self.doc = step.doc; self.adjust = step.adjust; self.sel = step.sel.min(self.doc.layers.len().saturating_sub(1)); self.crop = None; self.held = Held::None; self.last = self.step(); self.changed();
     }
     fn bring_in(&mut self, name: &str, image: RgbaImage) {
         if image.width() == 0 || image.width() > ops::LARGEST || image.height() > ops::LARGEST { notify(Level::Warn, format!("That picture is larger than {} pixels on a side", ops::LARGEST)); return; }
@@ -42,7 +62,7 @@ impl PhotoTab {
     }
     fn paste(&mut self) {
         match arboard::Clipboard::new().and_then(|mut c| c.get_image()) {
-            Ok(i) => match RgbaImage::from_raw(i.width as u32, i.height as u32, i.bytes.into_owned()) { Some(img) => self.bring_in("Pasted", img), None => notify(Level::Warn, "The clipboard picture is damaged") },
+            Ok(i) => match RgbaImage::from_raw(i.width as u32, i.height as u32, i.bytes.into_owned()) { Some(img) => self.bring_in("Pasted", img), None => notify(Level::Warn, "The clipboard picture is damaged. Copy it again") },
             Err(_) => notify(Level::Info, "There is no picture on the clipboard. Take a screenshot or copy an image first"),
         }
     }
@@ -140,8 +160,8 @@ impl PhotoTab {
         if resp.dragged() && let Some(q) = pointer {
             match &mut self.held {
                 Held::Pan => self.pan += resp.drag_delta(),
-                Held::Layer(k, x, y) => { if let Some(start) = ui.input(|i| i.pointer.press_origin()) { let d = (q - start) / zoom; let (k, x, y) = (*k, *x, *y); if let Some(l) = self.doc.layers.get_mut(k) { l.x = x + d.x.round() as i32; l.y = y + d.y.round() as i32; } } }
-                Held::Mark(_, to) => *to = to_doc(q),
+                Held::Layer(k, x, y) => { if let Some(start) = ui.input(|i| i.pointer.press_origin()) { let d = (q - start) / zoom; let (k, x, y) = (*k, *x, *y); let d = if !ui.input(|i| i.modifiers.shift) { d } else if d.x.abs() > d.y.abs() { vec2(d.x, 0.0) } else { vec2(0.0, d.y) }; if let Some(l) = self.doc.layers.get_mut(k) { l.x = x + d.x.round() as i32; l.y = y + d.y.round() as i32; } } }
+                Held::Mark(from, to) => { let at = to_doc(q); *to = if ui.input(|i| i.modifiers.shift) { constrain(self.tool, *from, at) } else { at }; }
                 Held::Pen(points) => { let v = to_doc(q); if points.last().is_none_or(|l| (l.0 - v.x).abs() + (l.1 - v.y).abs() > 1.0) { points.push((v.x, v.y)); } }
                 Held::Size(_) | Held::None => {}
             }
@@ -165,12 +185,12 @@ impl PhotoTab {
             for shade in [Rect::from_min_max(seen.min, pos2(seen.right(), area.top())), Rect::from_min_max(pos2(seen.left(), area.bottom()), seen.max), Rect::from_min_max(pos2(seen.left(), area.top()), pos2(area.left(), area.bottom())), Rect::from_min_max(pos2(area.right(), area.top()), pos2(seen.right(), area.bottom()))] { if shade.is_positive() { p.rect_filled(shade, 0.0, Color32::from_black_alpha(150)); } }
             p.rect_stroke(area, 0.0, Stroke::new(1.5, theme::EMBER_HI), StrokeKind::Middle);
         }
-        let hint = match self.tool { Tool::Move => "Drag a layer to move it, its round handle to resize (Shift changes the shape). Drag empty space to pan, wheel to zoom", Tool::Crop => "Drag the part to keep, then press Crop to this (Enter)", Tool::Pen => "Draw freely", Tool::Arrow => "Drag from the tail to the point", Tool::Box => "Drag a box round something", Tool::Text => "Click where the words go", Tool::Hide => "Drag over something private to pixelate it" };
+        let hint = match self.tool { Tool::Move => "Drag to move, round handle to resize (Shift: free shape). Empty space pans, wheel zooms", Tool::Crop => "Drag the part to keep (Shift for a square), then press Crop to this (Enter)", Tool::Pen => "Draw freely", Tool::Arrow => "Drag from the tail to the point (Shift snaps the angle)", Tool::Box => "Drag a box round something (Shift for a square)", Tool::Text => "Click where the words go", Tool::Hide => "Drag over something private to pixelate it (Shift for a square)" };
         theme::text_fit(&p, rect.left_bottom() + vec2(10.0, -12.0), egui::Align2::LEFT_CENTER, hint, egui::FontId::proportional(12.0), theme::BONE3, rect.width() - 20.0, false);
     }
 
     fn side(&mut self, ui: &mut egui::Ui) {
-        if self.doc.is_empty() { ui.label(RichText::new("Open or paste a picture to begin").color(theme::BONE3)); return; }
+        if self.doc.is_empty() { return; }
         if matches!(self.tool, Tool::Pen | Tool::Arrow | Tool::Box | Tool::Text) {
             theme::section(ui, "Drawing");
             ui.horizontal_wrapped(|ui| { ui.color_edit_button_srgb(&mut self.colour); for c in [[232u8, 72, 56], [250, 190, 40], [70, 190, 90], [60, 140, 240], [255, 255, 255], [20, 20, 20]] { let (r, resp) = ui.allocate_exact_size(vec2(20.0, 20.0), egui::Sense::click()); ui.painter().rect_filled(r, 4.0, Color32::from_rgb(c[0], c[1], c[2])); if resp.clicked() { self.colour = c; } } });
@@ -178,7 +198,7 @@ impl PhotoTab {
         }
         if self.tool == Tool::Crop {
             theme::section(ui, "Crop");
-            if ui.add_enabled(self.crop.is_some(), egui::Button::new("Crop to this")).on_hover_text("Enter").clicked() { self.apply_crop(); }
+            if ui.add_enabled(self.crop.is_some(), egui::Button::new("Crop to this")).on_disabled_hover_text("Drag a crop box on the picture first").on_hover_text("Enter").clicked() { self.apply_crop(); }
             if ui.button("Trim see-through edges").clicked() && !self.doc.trim() { notify(Level::Info, "There is nothing see-through to trim"); }
         }
         theme::section(ui, "Picture size");
@@ -192,8 +212,8 @@ impl PhotoTab {
         ui.horizontal_wrapped(|ui| { for share in [25, 50, 200] { if ui.button(format!("{share}%")).clicked() { self.size = (((self.doc.w * share) / 100).max(1), ((self.doc.h * share) / 100).max(1)); } } });
         ui.checkbox(&mut self.keep_ratio, "Keep the shape"); ui.checkbox(&mut self.smooth, "Smooth (off for pixel art)");
         ui.horizontal_wrapped(|ui| {
-            if ui.add_enabled(self.size != (self.doc.w, self.doc.h), egui::Button::new("Resize")).on_hover_text("Scale the whole picture").clicked() && !self.doc.resize(self.size.0, self.size.1, self.smooth) { notify(Level::Warn, "That size is not possible"); }
-            if ui.add_enabled(self.size != (self.doc.w, self.doc.h), egui::Button::new("Canvas only")).on_hover_text("Change the page without scaling what is on it").clicked() { let (w, h) = self.size; let (dx, dy) = ((w as i32 - self.doc.w as i32) / 2, (h as i32 - self.doc.h as i32) / 2); for l in &mut self.doc.layers { l.x += dx; l.y += dy; } self.doc.w = w; self.doc.h = h; }
+            if ui.add_enabled(self.size != (self.doc.w, self.doc.h), egui::Button::new("Resize")).on_disabled_hover_text("Type a new size first").on_hover_text("Scale the whole picture").clicked() && !self.doc.resize(self.size.0, self.size.1, self.smooth) { notify(Level::Warn, "That size is not possible. Each side has to be between 1 and 12000 pixels"); }
+            if ui.add_enabled(self.size != (self.doc.w, self.doc.h), egui::Button::new("Canvas only")).on_disabled_hover_text("Type a new size first").on_hover_text("Change the page without scaling what is on it").clicked() { let (w, h) = self.size; let (dx, dy) = ((w as i32 - self.doc.w as i32) / 2, (h as i32 - self.doc.h as i32) / 2); for l in &mut self.doc.layers { l.x += dx; l.y += dy; } self.doc.w = w; self.doc.h = h; }
         });
         ui.horizontal_wrapped(|ui| { if ui.button("Turn left").clicked() { self.doc.turn(false); self.fit = true; } if ui.button("Turn right").clicked() { self.doc.turn(true); self.fit = true; } if ui.button("Flip ↔").clicked() { self.doc.flip(true); } if ui.button("Flip ↕").clicked() { self.doc.flip(false); } });
         theme::section(ui, "Layers");
@@ -202,16 +222,16 @@ impl PhotoTab {
             ui.horizontal(|ui| {
                 let l = &mut self.doc.layers[k];
                 ui.checkbox(&mut l.shown, "").on_hover_text("Shown");
-                if ui.add(egui::Button::selectable(k == self.sel, l.name.as_str()).truncate().min_size(vec2((ui.available_width() - 4.0).max(40.0), 22.0))).clicked() { self.sel = k; self.preview = None; self.adjust = Adjust::default(); }
+                if k == self.sel { ui.add(egui::TextEdit::singleline(&mut l.name).id(egui::Id::new("photo_layer_name")).desired_width((ui.available_width() - 4.0).max(40.0))).on_hover_text("Layer name"); } else if ui.add(egui::Button::selectable(false, l.name.as_str()).truncate().min_size(vec2((ui.available_width() - 4.0).max(40.0), 22.0))).clicked() { self.sel = k; self.preview = None; self.adjust = Adjust::default(); }
             });
         }
         let count = self.doc.layers.len();
         ui.horizontal_wrapped(|ui| {
-            if ui.add_enabled(self.sel + 1 < count, egui::Button::new("Up")).clicked() { act = Some((self.sel, 0)); }
-            if ui.add_enabled(self.sel > 0, egui::Button::new("Down")).clicked() { act = Some((self.sel, 1)); }
+            if ui.add_enabled(self.sel + 1 < count, egui::Button::new("Up")).on_disabled_hover_text("Already at the top").clicked() { act = Some((self.sel, 0)); }
+            if ui.add_enabled(self.sel > 0, egui::Button::new("Down")).on_disabled_hover_text("Already at the bottom").clicked() { act = Some((self.sel, 1)); }
             if ui.button("Copy layer").clicked() { act = Some((self.sel, 2)); }
-            if ui.add_enabled(count > 1, egui::Button::new("Delete")).clicked() { act = Some((self.sel, 3)); }
-            if ui.add_enabled(count > 1, egui::Button::new("Merge all")).clicked() { act = Some((self.sel, 4)); }
+            if ui.add_enabled(count > 1, egui::Button::new("Delete")).on_disabled_hover_text("Needs at least two layers").clicked() { act = Some((self.sel, 3)); }
+            if ui.add_enabled(count > 1, egui::Button::new("Merge all")).on_disabled_hover_text("Needs at least two layers").clicked() { act = Some((self.sel, 4)); }
         });
         if let Some((k, what)) = act { match what {
             0 => { self.doc.layers.swap(k, k + 1); self.sel = k + 1; } 1 => { self.doc.layers.swap(k, k - 1); self.sel = k - 1; }
@@ -226,8 +246,8 @@ impl PhotoTab {
         if self.adjust.is_neutral() { self.preview = None; }
         else if !ui.input(|i| i.pointer.any_down()) || self.preview.is_none() { if self.preview.as_ref().is_none_or(|p| p.0 != self.sel || p.1 != self.adjust) && let Some(l) = self.doc.layers.get(self.sel) { self.preview = Some((self.sel, self.adjust, Arc::new(self.adjust.apply(&l.image)))); } }
         ui.horizontal(|ui| {
-            if ui.add_enabled(!self.adjust.is_neutral(), egui::Button::new("Apply")).clicked() { let a = self.adjust; self.change_layer(|i| a.apply(i)); self.adjust = Adjust::default(); self.preview = None; }
-            if ui.add_enabled(!self.adjust.is_neutral(), egui::Button::new("Reset")).clicked() { self.adjust = Adjust::default(); self.preview = None; }
+            if ui.add_enabled(!self.adjust.is_neutral(), egui::Button::new("Apply")).on_disabled_hover_text("Move a slider first").clicked() { let a = self.adjust; self.change_layer(|i| a.apply(i)); self.adjust = Adjust::default(); self.preview = None; }
+            if ui.add_enabled(!self.adjust.is_neutral(), egui::Button::new("Reset")).on_disabled_hover_text("Move a slider first").clicked() { self.adjust = Adjust::default(); self.preview = None; }
         });
         ui.horizontal_wrapped(|ui| { for (label, how) in [("Black & white", Filter::Grey), ("Invert", Filter::Invert), ("Blur", Filter::Blur), ("Sharpen", Filter::Sharpen)] { if ui.button(label).clicked() { self.change_layer(|i| ops::filtered(i, how)); self.preview = None; } } });
     }
@@ -243,26 +263,31 @@ impl PhotoTab {
 }
 
 impl Tab for PhotoTab {
+    fn undo_step(&mut self, redo: bool) -> bool { self.history(!redo); true }
+    fn forge_files(&mut self, stem: &str, _cx: &mut TabCtx) -> Vec<crate::auto_export::ForgeFile> { if self.doc.is_empty() { return vec![]; } self.encoded("png").ok().map(|b| vec![crate::auto_export::ForgeFile::new("sprites", format!("{stem}.png"), b)]).unwrap_or_default() }
     fn id(&self) -> &'static str { "photo" }
     fn title(&self) -> &'static str { "PHOTO" }
     fn takes_drop(&self, p: &std::path::Path) -> bool { crate::imgfmt::is_image(p) }
     fn open_path(&mut self, p: &std::path::Path, _cx: &mut TabCtx) -> bool { crate::imgfmt::is_image(p) && self.open_file(p) }
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
+        if crate::theme::rename_key(ui.ctx()) { crate::theme::focus_field(ui.ctx(), "photo_layer_name"); }
         let ctx = ui.ctx().clone();
         if let Some(paths) = fd::take_many("photo_open") { for p in paths { self.open_file(&p); } }
         let dropped: Vec<std::path::PathBuf> = ctx.input(|i| i.raw.dropped_files.iter().map(|f| f.path().to_path_buf()).collect());
         for p in dropped { if crate::imgfmt::is_image(&p) { self.open_file(&p); } }
+        if !ctx.text_edit_focused() {
+            if ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND | egui::Modifiers::SHIFT, egui::Key::Z) || i.consume_key(egui::Modifiers::COMMAND, egui::Key::Y)) { self.todo.push("redo"); } else if ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::Z)) { self.todo.push("undo"); }
+        }
         if ctx.memory(|m| m.focused().is_none()) {
             let paste = ctx.input(|i| i.events.iter().any(|e| matches!(e, egui::Event::Paste(_))) || (i.modifiers.command && i.key_pressed(egui::Key::V)));
             if paste { self.todo.push("paste"); }
-            if ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND | egui::Modifiers::SHIFT, egui::Key::Z) || i.consume_key(egui::Modifiers::COMMAND, egui::Key::Y)) { self.todo.push("redo"); } else if ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::Z)) { self.todo.push("undo"); }
-            let (enter, esc, del, copy, keys) = ctx.input(|i| (i.key_pressed(egui::Key::Enter), i.key_pressed(egui::Key::Escape), i.key_pressed(egui::Key::Delete), i.events.iter().any(|e| matches!(e, egui::Event::Copy)), [egui::Key::V, egui::Key::C, egui::Key::P, egui::Key::A, egui::Key::B, egui::Key::T, egui::Key::H].map(|k| i.modifiers.is_none() && i.key_pressed(k))));
+                        let (enter, esc, del, copy, keys) = ctx.input(|i| (i.key_pressed(egui::Key::Enter), i.key_pressed(egui::Key::Escape), i.key_pressed(egui::Key::Delete), i.events.iter().any(|e| matches!(e, egui::Event::Copy)), [egui::Key::V, egui::Key::C, egui::Key::P, egui::Key::A, egui::Key::B, egui::Key::T, egui::Key::H].map(|k| i.modifiers.is_none() && i.key_pressed(k))));
             for (k, tool) in [Tool::Move, Tool::Crop, Tool::Pen, Tool::Arrow, Tool::Box, Tool::Text, Tool::Hide].into_iter().enumerate() { if keys[k] { self.tool = tool; self.crop = None; } }
             if enter { self.apply_crop(); } if esc { self.crop = None; self.tool = Tool::Move; }
             if del && self.doc.layers.len() > 1 && self.sel < self.doc.layers.len() { self.doc.layers.remove(self.sel); self.sel = self.sel.saturating_sub(1); }
             if copy { self.todo.push("copy"); }
         }
-        let (can_undo, can_redo, has) = (!self.undo.is_empty(), !self.redo.is_empty(), !self.doc.is_empty()); let mut todo = vec![]; let mut right = vec![]; let (mut tool, mut fit) = (self.tool, false); let size = format!("{} × {} px", self.doc.w, self.doc.h); let mut quality = self.quality; let mut library = false;
+        let (_can_undo, _can_redo, has) = (!self.undo.is_empty(), !self.redo.is_empty(), !self.doc.is_empty()); let mut todo = vec![]; let mut right = vec![]; let (mut tool, mut fit) = (self.tool, false); let size = format!("{} × {} px", self.doc.w, self.doc.h); let mut quality = self.quality; let mut library = false;
         theme::top_bar(ui, "photo", |ui| {
             if ui.button("Open…").clicked() { todo.push("open"); }
             if ui.button("Paste").on_hover_text("Ctrl+V: a screenshot or copied picture becomes a layer").clicked() { todo.push("paste"); }
@@ -270,14 +295,12 @@ impl Tab for PhotoTab {
             theme::segmented(ui, &mut tool, &[(Tool::Move, "Move", "V"), (Tool::Crop, "Crop", "C"), (Tool::Pen, "Pen", "P"), (Tool::Arrow, "Arrow", "A"), (Tool::Box, "Box", "B"), (Tool::Text, "Text", "T"), (Tool::Hide, "Hide", "H: pixelate something private")]);
         }, |ui| {
             if has { let r = theme::primary_button(ui, "export", "Export", "Save a copy, or send it to the Assets library");
-                egui::Popup::menu(&r).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| { ui.set_min_width(240.0);
+                crate::theme::export_window(&r, |ui| { 
                     if ui.button("PNG…").clicked() { right.push("png"); ui.close(); }
                     ui.horizontal(|ui| { if ui.button("JPG…").clicked() { right.push("jpg"); ui.close(); } ui.add(theme::slider(&mut quality, 10..=100).text("Quality")); });
                     if ui.button("WebP…").clicked() { right.push("webp"); ui.close(); }
                     if ui.button("Copy to the clipboard").clicked() { right.push("copy"); ui.close(); }
                     if ui.button("Send to Assets").clicked() { library = true; ui.close(); } }); }
-            if ui.add_enabled(can_redo, egui::Button::new("Redo")).clicked() { right.push("redo"); }
-            if ui.add_enabled(can_undo, egui::Button::new("Undo")).clicked() { right.push("undo"); }
             if has { if ui.button("Fit").clicked() { fit = true; } ui.label(RichText::new(size).color(theme::BONE3)); }
         });
         if tool != self.tool { self.tool = tool; self.crop = None; } if fit { self.fit = true; } self.quality = quality; self.todo.extend(todo); self.todo.extend(right);
@@ -307,7 +330,7 @@ impl Tab for PhotoTab {
             let mut layer = Layer::new(l["name"].as_str().unwrap_or("Layer"), img.to_rgba8(), l["x"].as_i64().unwrap_or(0) as i32, l["y"].as_i64().unwrap_or(0) as i32);
             layer.opacity = l["opacity"].as_f64().unwrap_or(1.0) as f32; layer.shown = l["shown"].as_bool().unwrap_or(true); doc.layers.push(layer);
         }
-        self.sel = doc.layers.len().saturating_sub(1); self.last = doc.clone(); self.doc = doc;
+        self.sel = doc.layers.len().saturating_sub(1); self.doc = doc; self.last = self.step();
     }
     fn reset(&mut self, _cx: &mut TabCtx) -> bool { let rev = self.rev + 1; *self = PhotoTab { rev, ..Default::default() }; true }
     fn revision(&self) -> Option<u64> { Some(self.rev) }
@@ -328,6 +351,8 @@ mod tests {
         t.crop = Some((vec2(0.0, 0.0), vec2(20.0, 25.0))); t.apply_crop(); t.remember(); assert_eq!((t.doc.w, t.doc.h), (20, 25));
         t.history(true); assert_eq!((t.doc.w, t.doc.h), (40, 30)); t.history(false); assert_eq!((t.doc.w, t.doc.h), (20, 25));
         for ext in ["png", "jpg", "webp"] { let b = t.encoded(ext).unwrap(); let back = crate::imgfmt::load(&b).unwrap(); assert_eq!((back.width(), back.height()), (20, 25), "{ext}"); }
+        assert_eq!(constrain(Tool::Crop, vec2(10.0, 10.0), vec2(30.0, 15.0)), vec2(30.0, 30.0));
+        let mut u = PhotoTab::default(); u.bring_in("b", RgbaImage::from_pixel(8, 8, image::Rgba([1, 2, 3, 255]))); u.remember(); u.history(true); assert_eq!(u.doc.layers.len(), 1, "undo never takes the opened picture away"); u.adjust.brightness = 0.5; u.remember(); u.history(true); assert!(u.adjust.is_neutral() && u.doc.layers.len() == 1);
         t.tool = Tool::Hide; t.finish_mark(vec2(-5.0, -5.0), vec2(100.0, 100.0)); assert_eq!(t.doc.layers.last().unwrap().name, "Hidden part");
     }
 }

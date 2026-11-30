@@ -258,7 +258,7 @@ impl Rooms {
         let beat = &mut self.pu.beat;
         match pick {
             Pick::Area(id) => { let Some(a) = self.doc.plan.areas.iter_mut().find(|a| a.id == id) else { self.pu.pick = None; return };
-                ui.add(egui::TextEdit::singleline(&mut a.name).desired_width(f32::INFINITY).font(egui::FontId::new(15.0, theme::semibold())));
+                ui.add(egui::TextEdit::singleline(&mut a.name).id(egui::Id::new("rooms_name")).desired_width(f32::INFINITY).font(egui::FontId::new(15.0, theme::semibold())));
                 ui.label(egui::RichText::new(format!("{:.1} m²  ·  {} walls", surface(&a.points), a.points.len())).color(theme::BONE3));
                 ui.label(egui::RichText::new("Purpose").color(theme::BONE2)); ui.horizontal_wrapped(|ui| { for (k, p) in PURPOSES.iter().enumerate() { ui.selectable_value(&mut a.purpose, k as u8, p.0); } });
                 ui.horizontal(|ui| { ui.label("Wall height"); ui.add(theme::drag_value(&mut a.height).range(0.1..=30.0).speed(0.02).suffix(" m")); });
@@ -303,7 +303,7 @@ impl Rooms {
     }
     fn save_text(&mut self, name: &str, ext: &'static str, text: String) {
         let name = name.to_string();
-        fd::save_bytes(move || crate::tabs::fd::Dialog::new().add_filter(ext.to_uppercase(), &[ext]).set_file_name(name), text.into_bytes());
+        fd::save_bytes(move || crate::tabs::fd::Dialog::new().for_module(Some("rooms")).add_filter(ext.to_uppercase(), &[ext]).set_file_name(name), text.into_bytes());
     }
     fn plan_orbit(&mut self, ui: &mut egui::Ui) {
         let (rect, resp) = ui.allocate_exact_size(ui.available_size(), egui::Sense::click_and_drag()); crate::wallpaper::exclude(rect);
@@ -398,7 +398,7 @@ impl Rooms {
                 if ui.add_sized([240.0, 28.0], egui::Button::new("Show me an example level")).clicked() { self.doc.plan = example(); }
             }); }); });
         }
-        let hint = match self.pu.tool { Tool::Select => "Drag to move. A picked room: drag its corners or walls. Drag empty space to pan, wheel to zoom", Tool::Rect => "Drag to draw a room", Tool::Shape => "Click each corner. Click the first one again, or Enter, to finish. Backspace removes the last", Tool::Door => "Click a wall to add a door", Tool::Window => "Click a wall to add a window", Tool::Block => "Drag to draw a box", Tool::Link => "Drag from one room to another" };
+        let hint = match self.pu.tool { Tool::Select => "", Tool::Rect => "Drag to draw a room", Tool::Shape => "Click each corner. Click the first one again, or Enter, to finish. Backspace removes the last", Tool::Door => "Click a wall to add a door", Tool::Window => "Click a wall to add a window", Tool::Block => "Drag to draw a box", Tool::Link => "Drag from one room to another" };
         theme::text_fit(&p, rect.left_bottom() + vec2(10.0, -12.0), egui::Align2::LEFT_CENTER, hint, egui::FontId::proportional(12.0), theme::BONE3, rect.width() - 20.0, false);
     }
     fn paint_plan(&self, p: &egui::Painter, s: &dyn Fn(Vec2) -> Pos2, zoom: f32) {

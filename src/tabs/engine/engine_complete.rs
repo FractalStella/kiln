@@ -99,6 +99,52 @@ pub(super) fn engine_items(items: &Value, prefix: &str) -> Vec<eide::Item2> {
     ranked.into_iter().filter(|(_, _, item)| seen.insert(item.label.clone())).take(MAX_ITEMS).map(|(_, _, item)| item).collect()
 }
 
+pub(super) fn type_receiver(text: &str, start: usize) -> Option<String> {
+    let before: Vec<char> = text.chars().take(start).collect();
+    if before.last() != Some(&'.') { return None; }
+    let end = before.len() - 1; let mut from = end;
+    while from > 0 && (before[from - 1].is_alphanumeric() || before[from - 1] == '_') { from -= 1; }
+    if from > 0 && before[from - 1] == '.' { return None; }
+    let word: String = before[from..end].iter().collect();
+    word.starts_with(|c: char| c.is_uppercase()).then_some(word)
+}
+
+pub(super) fn type_members(class: &str, prefix: &str) -> Vec<eide::Item2> {
+    let all = docs::blocking(); let mut out: Vec<eide::Item2> = vec![];
+    let Some(doc) = all.class(class).filter(|c| c.origin == docs::Origin::Godot) else { return out };
+    for m in &doc.members {
+        let (insert, kind) = match m.kind { docs::Kind::Constant => (m.name.clone(), 'c'), docs::Kind::Method if m.q.contains("static") => (format!("{}(", m.name), 'f'), _ => continue };
+        if prefix_rank(&m.name, prefix).is_some() { out.push(eide::Item2 { label: m.name.clone(), insert, detail: m.signature(), kind }); }
+    }
+    out
+}
+
+pub(super) fn add_type_members(items: &mut Vec<eide::Item2>, text: &str, start: usize, prefix: &str) {
+    let Some(class) = type_receiver(text, start) else { return };
+    let missing: Vec<eide::Item2> = type_members(&class, prefix).into_iter().filter(|new| !items.iter().any(|old| old.insert.trim_end_matches(['(', ')']) == new.insert.trim_end_matches('('))).collect();
+    items.splice(0..0, missing);
+}
+
+pub(super) fn docs_for(text: &str, idx: usize) -> Option<docs::Target> {
+    let all = docs::blocking();
+    let chars: Vec<char> = text.chars().collect(); let word_char = |c: &char| c.is_alphanumeric() || *c == '_';
+    let mut a = idx.min(chars.len()); let mut b = a; while a > 0 && word_char(&chars[a - 1]) { a -= 1; } while b < chars.len() && word_char(&chars[b]) { b += 1; }
+    if a == b { return None; }
+    let word: String = chars[a..b].iter().collect();
+    let godot = |name: &str| all.class(name).is_some_and(|c| c.origin == docs::Origin::Godot);
+    if godot(&word) { return Some(docs::Target::Class(word)); }
+    let snake = crate::ember::names::to_snake(&word);
+    let names = [word.clone(), snake.clone(), format!("_{}", snake.trim_start_matches('_'))];
+    let receiver: Option<String> = (a > 0 && chars[a - 1] == '.').then(|| { let mut from = a - 1; while from > 0 && word_char(&chars[from - 1]) { from -= 1; } chars[from..a - 1].iter().collect() });
+    let base: Option<String> = text.lines().find_map(|l| { let l = l.trim(); l.strip_prefix("extends ").or_else(|| l.contains("class ").then(|| l.split_once(':').map(|x| x.1)).flatten()).map(|x| x.trim().trim_end_matches(['{', ':']).split([',', ' ']).next().unwrap_or("").to_string()) });
+    for class in receiver.iter().filter(|r| godot(r)).chain(base.iter()).map(String::as_str).chain(["Node", "Node2D", "Node3D", "@GlobalScope", "@GDScript"]) {
+        for name in &names { if let Some((owner, member)) = all.member(class, name) { return Some(docs::Target::Member(owner.name.clone(), member.name.clone())); } }
+    }
+    let mut found: Vec<(&String, &str)> = all.classes.values().filter(|c| c.origin == docs::Origin::Godot).filter_map(|c| c.members.iter().find(|m| names.contains(&m.name)).map(|m| (&c.name, m.name.as_str()))).collect();
+    found.sort_by_key(|f| (f.0.len(), f.0.clone()));
+    found.first().map(|(class, member)| docs::Target::Member((*class).clone(), member.to_string()))
+}
+
 pub(super) fn split_hint(hint: &str) -> (String, String, String) {
     let mut parts = hint.splitn(3, HINT_MARKER);
     let before: String = parts.next().unwrap_or("").to_string();
@@ -159,7 +205,8 @@ impl Engine {
             return;
         }
         let prefix: String = file.text.chars().skip(target.start).take(target.cursor.saturating_sub(target.start)).collect();
-        let items: Vec<eide::Item2> = engine_items(&reply["result"]["items"], &prefix);
+        let mut items: Vec<eide::Item2> = engine_items(&reply["result"]["items"], &prefix);
+        add_type_members(&mut items, &file.text, target.start, &prefix);
         if items.is_empty() { self.rust_completion(&target); return; }
         let exact: bool = items.len() == 1 && items[0].insert.trim_end_matches('(') == prefix;
         file.comp = if !items.is_empty() && (target.manual || target.dot || !prefix.is_empty()) && !(exact && !target.manual) { Some(Comp { items, sel: 0, start: target.start, at: target.cursor }) } else { None };
@@ -171,8 +218,9 @@ impl Engine {
             return;
         }
         let (line, column) = line_col(&text, cursor);
-        let (start, items) = eide::complete(&text, style, line, column, &self.db, &self.project_classes);
+        let (start, mut items) = eide::complete(&text, style, line, column, &self.db, &self.project_classes);
         let start_index: usize = line_start_index(&text, line) + start;
+        if style == Style::Gd { let prefix: String = text.chars().skip(start_index).take(cursor.saturating_sub(start_index)).collect(); add_type_members(&mut items, &text, start_index, &prefix); }
         if let Some(file) = self.open_files.iter_mut().find(|file| file.path == target.path) {
             file.comp = if !items.is_empty() && (target.manual || target.dot || column > start) { Some(Comp { items, sel: 0, start: start_index, at: cursor }) } else { None };
         }
@@ -310,13 +358,18 @@ impl Engine {
         self.open_files.insert(position, file);
     }
 
+    pub(super) fn show_symbol_docs(&mut self, text: &str, idx: usize) -> bool {
+        let Some(target) = docs_for(text, idx) else { return false };
+        self.docs_open_at(target); true
+    }
+
     fn definition_in(&mut self, file: &mut OpenFile, idx: usize, style: Style, tell_when_missing: bool) {
         let (line, column) = line_col(&file.text, idx);
         if let Some((target_line, target_column)) = eide::definition(&file.text, style, line, column) {
             file.goto = Some((target_line as usize, target_column as usize));
         } else if let Some(eide::DocHit::Ref(target)) = eide::doc_hit(&file.text, style, line, column, &self.db) {
             self.docs_open_at(target);
-        } else if tell_when_missing {
+        } else if !self.show_symbol_docs(&file.text, idx) && tell_when_missing {
             notify(Level::Info, "No definition in this script");
         }
     }
@@ -336,6 +389,17 @@ fn line_start_index(text: &str, line: usize) -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test] fn a_method_name_finds_its_documentation_from_csharp_or_gdscript() {
+        let cs = "public partial class P : CharacterBody2D {\n  void F() { MoveAndSlide(); }\n}\n"; let at = cs.find("MoveAndSlide").unwrap() + 3;
+        assert_eq!(docs_for(cs, at), Some(docs::Target::Member("CharacterBody2D".into(), "move_and_slide".into())));
+        let gd = "extends Node2D\nfunc _ready():\n\tadd_child(null)\n"; assert_eq!(docs_for(gd, gd.find("add_child").unwrap() + 2), Some(docs::Target::Member("Node".into(), "add_child".into())));
+        assert_eq!(docs_for("var v = Vector2.ZERO", 10), Some(docs::Target::Class("Vector2".into())));
+    }
+    #[test] fn a_type_name_and_a_dot_lists_its_constants() {
+        let text = "var a = Vector2."; assert_eq!(type_receiver(text, text.chars().count()).as_deref(), Some("Vector2")); assert!(type_receiver("self.position.", 14).is_none());
+        let names: Vec<String> = type_members("Vector2", "").into_iter().map(|i| i.label).collect(); assert!(["ZERO", "ONE", "UP", "AXIS_X", "from_angle"].iter().all(|n| names.iter().any(|x| x == n)), "{names:?}");
+        assert!(type_members("Color", "RE").iter().any(|i| i.label == "RED"));
+    }
 
     fn items() -> Value {
         json!([

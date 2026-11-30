@@ -157,7 +157,7 @@ impl Rig2d {
         if !Format::video_available_ui(f) {
             head(ui, "FFMPEG NEEDED");
             let found = crate::texgen::animenc::ffmpeg_found();
-            ui.label(RichText::new(if found { format!("Your ffmpeg has no {} encoder.", f.label()) } else { "Video export uses the free ffmpeg program, which is not installed.".into() }).color(Color32::from_rgb(255, 190, 90)));
+            ui.label(RichText::new(if found { format!("Your ffmpeg has no {} encoder.", f.label()) } else { "Video export uses the free ffmpeg program, which is not installed.".into() }).color(crate::theme::WARN));
             tip(ui, crate::ffmpeg::install_hint());
             let (st, p, err) = crate::ffmpeg::download_state();
             ui.horizontal(|ui| {
@@ -168,7 +168,7 @@ impl Rig2d {
                 }
                 if ui.button("Check again").on_hover_text("Look for ffmpeg again after installing it").clicked() { crate::texgen::animenc::refresh_ffmpeg(); }
             });
-            if st == 4 { ui.label(RichText::new(format!("Download failed: {err}")).color(Color32::from_rgb(235, 90, 70))); }
+            if st == 4 { ui.label(RichText::new(format!("Download failed: {err}")).color(crate::theme::DANGER)); }
             if st == 3 { ui.label(RichText::new("ffmpeg is ready.").color(theme::EMBER_HI)); }
             return;
         }
@@ -195,7 +195,7 @@ impl Rig2d {
             let dest = if t.kind == 10 { "the Kiln asset".to_string() } else { std::path::Path::new(&t.dest).file_name().map(|f| f.to_string_lossy().to_string()).unwrap_or_else(|| t.dest.clone()) };
             if ui.checkbox(&mut on, format!("Export {} to {dest} again after each save", name(t.kind))).on_hover_text(&t.dest).changed() { if let Some(d) = self.doc.as_mut() { if let Some(x) = d.ext.export_to.as_mut() { x.on_save = on; } } self.commit(); }
             if theme::icon_btn(ui, "close", "Forget this export").clicked() { if let Some(d) = self.doc.as_mut() { d.ext.export_to = None; } self.commit(); } }); }
-        if ui.add_enabled(ok, egui::Button::new(RichText::new(format!("Export {}…", name(k))).strong().color(Color32::WHITE)).fill(theme::EMBER_DIM).stroke(Stroke::new(1.0, theme::EMBER)).min_size(vec2(200.0, 30.0))).clicked() { self.run_export(k); }
+        if ui.add_enabled(ok, egui::Button::new(RichText::new(format!("Export {}…", name(k))).strong().color(Color32::WHITE)).fill(theme::EMBER_DIM).stroke(Stroke::new(1.0, theme::EMBER)).min_size(vec2(200.0, 30.0))).on_disabled_hover_text("Open a file first. Video formats also need ffmpeg").clicked() { self.run_export(k); }
     }
 
     pub(super) fn start_export(&mut self, kind: u8) {

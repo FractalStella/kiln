@@ -20,6 +20,7 @@ pub struct Dialog { title: String, name: String, filters: Vec<(String, Vec<Strin
 impl Default for Dialog { fn default() -> Self { Dialog::new() } }
 
 impl Dialog {
+    pub fn for_module(mut self, module: Option<&str>) -> Dialog { if let Some(m) = module { self.module = m.to_string(); } self }
     pub fn new() -> Dialog { Dialog { title: String::new(), name: String::new(), filters: vec![], directory: None, anywhere: false, module: crate::suite::current().map_or_else(String::new, |m| crate::suite::base_id(m.id).to_string()) } }
     pub fn set_title(mut self, title: impl Into<String>) -> Self { self.title = title.into(); self }
     pub fn set_file_name(mut self, name: impl Into<String>) -> Self { self.name = name.into(); self }

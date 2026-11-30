@@ -26,7 +26,7 @@ pub(super) fn build(path: &Path, p: &crate::tabs::projects::core::Preset, profil
     let out = rel::new_build_dir(path, p)?;
     let name = rel::project_name(path); let target = if !pack.is_empty() { out.join(format!("{name}.{pack}")) } else if p.platform == "Web" { out.join("index.html") } else { out.join(format!("{name}{}", rel::ext(&p.platform))) };
     log(format!("Building {} ({}) -> {}", p.name, if !pack.is_empty() { pack.to_uppercase() + " only" } else { "debug".into() }, target.display()));
-    crate::tabs::projects::net::run(std::process::Command::new(crate::tabs::projects::core::godot_tool_for(path)).args(["--headless", "--path"]).arg(path).args([export_args(debug, pack), p.name.as_str()]).arg(&target), log)?;
+    crate::tabs::projects::net::run(crate::engine_command::engine_command(crate::tabs::projects::core::godot_tool_for(path)).args(["--headless", "--path"]).arg(path).args([export_args(debug, pack), p.name.as_str()]).arg(&target), log)?;
     if !target.exists() { return Err("Godot finished but made no file. Check the export templates are installed".into()); }
     if is_web && pack.is_empty() { super::web::finish(path, &out, log)?; }
     Ok(out)
@@ -38,7 +38,14 @@ pub(super) fn templates_dir(version: &str) -> Option<PathBuf> {
     let base = if cfg!(windows) { std::env::var_os("APPDATA").map(|a| PathBuf::from(a).join("Godot")) } else if cfg!(target_os = "macos") { std::env::var_os("HOME").map(|h| PathBuf::from(h).join("Library/Application Support/Godot")) } else { std::env::var_os("XDG_DATA_HOME").map(PathBuf::from).or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/share"))).map(|d| d.join("godot")) };
     base.map(|b| b.join("export_templates").join(version))
 }
-pub(super) fn tool_version() -> Option<String> { let o = std::process::Command::new(crate::tabs::projects::core::godot_tool()).arg("--version").output().ok()?; template_version(&String::from_utf8_lossy(&o.stdout)) }
+pub(super) fn tool_version() -> Option<String> {
+    static KNOWN: std::sync::Mutex<Option<(PathBuf, String)>> = std::sync::Mutex::new(None);
+    let tool = PathBuf::from(crate::tabs::projects::core::godot_tool());
+    if let Some((_, v)) = KNOWN.lock().ok().and_then(|k| k.clone()).filter(|k| k.0 == tool) { return Some(v); }
+    let o = crate::engine_command::engine_command(&tool).arg("--version").output().ok()?; let version = template_version(&String::from_utf8_lossy(&o.stdout))?;
+    if let Ok(mut k) = KNOWN.lock() { *k = Some((tool, version.clone())); }
+    Some(version)
+}
 fn has_templates(dir: &Path) -> bool { dir.join("version.txt").exists() || dir.join("linux_release.x86_64").exists() || dir.join("windows_release_x86_64.exe").exists() || dir.join("web_release.zip").exists() }
 /// Another patch release of the same minor version (4.7.2 for 4.7) can export for this engine: link it instead of downloading a gigabyte.
 pub(super) fn adopt_close_templates(version: &str) -> bool { let Some(want) = templates_dir(version) else { return false }; let Some(parent) = want.parent() else { return false }; adopt_in(parent, version) }
@@ -62,12 +69,22 @@ fn link_tree(from: &Path, to: &Path) -> std::io::Result<()> {
 }
 pub(super) fn templates_ready() -> (Option<String>, bool) { let v = tool_version(); let ok = v.as_ref().is_some_and(|v| adopt_close_templates(v)); (v, ok) }
 
-pub(super) fn install_templates(log: &(dyn Fn(String) + Sync)) -> Result<String, String> {
+pub(super) fn install_templates(log: &(dyn Fn(String) + Sync)) -> Result<String, String> { install_templates_with(log, &|_| {}) }
+
+fn copy_reporting(from: &mut dyn Read, to: &mut dyn std::io::Write, total: u64, progress: &(dyn Fn(f32) + Sync)) -> std::io::Result<u64> {
+    let mut buffer = vec![0u8; 1 << 16]; let (mut got, mut told) = (0u64, std::time::Instant::now());
+    loop { let n = from.read(&mut buffer)?; if n == 0 { break; } to.write_all(&buffer[..n])?; got += n as u64; if total > 0 && told.elapsed().as_millis() > 150 { told = std::time::Instant::now(); progress(got as f32 / total as f32); } }
+    if total > 0 { progress(1.0); }
+    Ok(got)
+}
+
+pub(super) fn install_templates_with(log: &(dyn Fn(String) + Sync), progress: &(dyn Fn(f32) + Sync)) -> Result<String, String> {
     let v = tool_version().ok_or("Kiln's own engine program was not found (reinstall Kiln)")?; let dir = templates_dir(&v).ok_or("No templates folder")?; if adopt_close_templates(&v) { return Ok(format!("Templates for {v} are already installed")); }
     let url = template_url(&v).ok_or("Could not work out the download address")?; log(format!("Downloading {url} (about 1 GB)…"));
-    let mut r = ureq::get(&url).call().map_err(|e| format!("Download failed: {e}"))?; let tmp = std::env::temp_dir().join("kiln-templates.tpz"); { let mut f = std::fs::File::create(&tmp).map_err(|e| e.to_string())?; let mut rd = r.body_mut().as_reader(); std::io::copy(&mut rd, &mut f).map_err(|e| e.to_string())?; }
+    let mut r = ureq::get(&url).call().map_err(|e| format!("Download failed: {e}"))?; let tmp = std::env::temp_dir().join("kiln-templates.tpz"); { let mut f = std::fs::File::create(&tmp).map_err(|e| e.to_string())?; let total: u64 = r.headers().get("content-length").and_then(|v| v.to_str().ok()).and_then(|v| v.parse().ok()).unwrap_or(0); let mut rd = r.body_mut().with_config().limit(3_000_000_000).reader(); copy_reporting(&mut rd, &mut f, total, progress).map_err(|e| format!("The download stopped: {e}"))?; }
     log("Unpacking…".into()); let mut z = zip::ZipArchive::new(std::fs::File::open(&tmp).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?; std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    for i in 0..z.len() { let mut f = z.by_index(i).map_err(|e| e.to_string())?; let Some(name) = f.enclosed_name() else { continue }; let Ok(rel) = name.strip_prefix("templates") else { continue }; if f.is_dir() || rel.as_os_str().is_empty() { continue; } let out = dir.join(rel); if let Some(p) = out.parent() { let _ = std::fs::create_dir_all(p); } let mut buf = vec![]; f.read_to_end(&mut buf).map_err(|e| e.to_string())?; std::fs::write(&out, buf).map_err(|e| e.to_string())?; }
+    let count = z.len().max(1);
+    for i in 0..z.len() { progress(i as f32 / count as f32); let mut f = z.by_index(i).map_err(|e| e.to_string())?; let Some(name) = f.enclosed_name() else { continue }; let Ok(rel) = name.strip_prefix("templates") else { continue }; if f.is_dir() || rel.as_os_str().is_empty() { continue; } let out = dir.join(rel); if let Some(p) = out.parent() { let _ = std::fs::create_dir_all(p); } let mut to = std::fs::File::create(&out).map_err(|e| e.to_string())?; std::io::copy(&mut f, &mut to).map_err(|e| e.to_string())?; }
     let _ = std::fs::remove_file(&tmp); Ok(format!("Installed templates for {v}"))
 }
 

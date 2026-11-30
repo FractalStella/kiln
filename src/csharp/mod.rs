@@ -1,4 +1,5 @@
 pub mod install;
+pub mod outline;
 pub mod server;
 
 use std::path::{Path, PathBuf};
@@ -39,7 +40,7 @@ impl Setup {
              ("DOTNET_CLI_TELEMETRY_OPTOUT", "1".into()), ("DOTNET_NOLOGO", "1".into()), ("DOTNET_SKIP_FIRST_TIME_EXPERIENCE", "1".into()), ("DOTNET_CLI_WORKLOAD_UPDATE_NOTIFY_DISABLE", "true".into())]
     }
 
-    pub fn command(&self) -> std::process::Command { let mut c = std::process::Command::new(self.dotnet_binary()); c.envs(self.env()); c }
+    pub fn command(&self) -> std::process::Command { let mut c = crate::engine_command::engine_command(self.dotnet_binary()); c.envs(self.env()); c }
 
     #[cfg(windows)]
     pub fn write_launcher(&self) -> std::io::Result<PathBuf> {
@@ -88,7 +89,7 @@ pub fn with_dotnet_section(settings: &str, assembly: &str) -> String {
     let mut out = settings.trim_end().to_string(); out.push_str(&format!("\n\n[dotnet]\n\nproject/assembly_name=\"{assembly}\"\n")); out
 }
 
-const EDITORCONFIG: &str = "root = true\n\n[*.cs]\nindent_style = space\nindent_size = 4\ncharset = utf-8\ninsert_final_newline = true\ntrim_trailing_whitespace = true\ndotnet_sort_system_directives_first = true\ncsharp_new_line_before_open_brace = all\ncsharp_prefer_braces = true:suggestion\ncsharp_style_var_when_type_is_apparent = true:suggestion\ndotnet_diagnostic.IDE0044.severity = suggestion\ndotnet_diagnostic.IDE0051.severity = warning\ndotnet_diagnostic.IDE0052.severity = warning\ndotnet_diagnostic.IDE0059.severity = suggestion\ndotnet_diagnostic.IDE0060.severity = suggestion\ndotnet_diagnostic.CA1822.severity = none\n";
+const EDITORCONFIG: &str = "root = true\n\n[*.cs]\ndotnet_diagnostic.CA1050.severity = none\ndotnet_diagnostic.IDE0130.severity = none\nindent_style = space\nindent_size = 4\ncharset = utf-8\ninsert_final_newline = true\ntrim_trailing_whitespace = true\ndotnet_sort_system_directives_first = true\ncsharp_new_line_before_open_brace = all\ncsharp_prefer_braces = true:suggestion\ncsharp_style_var_when_type_is_apparent = true:suggestion\ndotnet_diagnostic.IDE0044.severity = suggestion\ndotnet_diagnostic.IDE0051.severity = warning\ndotnet_diagnostic.IDE0052.severity = warning\ndotnet_diagnostic.IDE0059.severity = suggestion\ndotnet_diagnostic.IDE0060.severity = suggestion\ndotnet_diagnostic.CA1822.severity = none\n";
 
 const NUGET: &str = "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<configuration>\n  <packageSources>\n    <add key=\"kiln-csharp\" value=\"%KILN_NUPKGS%\" />\n  </packageSources>\n</configuration>\n";
 
@@ -144,21 +145,21 @@ pub fn export_template_dir() -> Option<PathBuf> {
     Some(base.join("export_templates").join("4.7.stable.mono"))
 }
 
-pub fn template_file(platform: &str) -> Option<&'static str> {
-    match platform { "Linux" | "Linux/X11" => Some("linux_release.x86_64"), "Windows Desktop" => Some("windows_release_x86_64.exe"), _ => None }
+pub fn template_file(platform: &str, debug: bool) -> Option<&'static str> {
+    match (platform, debug) { ("Linux" | "Linux/X11", false) => Some("linux_release.x86_64"), ("Linux" | "Linux/X11", true) => Some("linux_debug.x86_64"), ("Windows Desktop", false) => Some("windows_release_x86_64.exe"), ("Windows Desktop", true) => Some("windows_debug_x86_64.exe"), _ => None }
 }
 
 pub fn export_block(platform: &str, debug: bool, has_template: bool) -> Option<&'static str> {
     if platform == "Web" { return Some("C# games cannot be exported to the web: the engine has no way to run C# in a browser. GDScript and Ember games can."); }
-    if template_file(platform).is_none() { return Some("C# games can be exported for Windows and Linux only."); }
-    if debug { return Some("Debug exports of C# games are not set up yet. Export a release build."); }
+    if template_file(platform, debug).is_none() { return Some("C# games can be exported for Windows and Linux only."); }
+    if !has_template && debug { return Some("The debug template for exporting C# games to this system is not installed. Export a release build."); }
     if !has_template { return Some("The template for exporting C# games to this system is not installed. It comes with the C# download."); }
     None
 }
 
 pub fn check_export(project: &Path, platform: &str, debug: bool) -> Result<(), String> {
     if !is_csharp_project(project) { return Ok(()); }
-    let has_template = template_file(platform).is_some_and(|file| export_template_dir().is_some_and(|d| d.join(file).is_file()));
+    let has_template = template_file(platform, debug).is_some_and(|file| export_template_dir().is_some_and(|d| d.join(file).is_file()));
     if let Some(reason) = export_block(platform, debug, has_template) { return Err(reason.to_string()); }
     ensure_solution(project)
 }
@@ -178,18 +179,76 @@ pub fn parse_build_line(line: &str) -> Option<Problem> {
 }
 
 #[derive(Clone, Debug, Default)]
-pub struct Built { pub ok: bool, pub problems: Vec<Problem>, pub log: String }
+pub struct Built { pub ok: bool, pub problems: Vec<Problem>, pub log: String, pub exports: u64 }
+
+fn without_comments(text: &str) -> String {
+    let mut out = String::with_capacity(text.len()); let mut chars = text.chars().peekable(); let mut quote: Option<char> = None;
+    while let Some(c) = chars.next() {
+        if let Some(q) = quote { out.push(c); if c == '\\' { if let Some(next) = chars.next() { out.push(next); } } else if c == q || c == '\n' { quote = None; } continue; }
+        match (c, chars.peek()) {
+            ('/', Some('/')) => { for n in chars.by_ref() { if n == '\n' { out.push('\n'); break; } } }
+            ('/', Some('*')) => { chars.next(); let mut star = false; for n in chars.by_ref() { if star && n == '/' { break; } star = n == '*'; } out.push(' '); }
+            _ => { if c == '"' || c == '\'' { quote = Some(c); } out.push(c); }
+        }
+    }
+    out
+}
+
+pub fn export_declarations(text: &str) -> Vec<String> {
+    let clean = without_comments(text); let mut found = vec![]; let mut from = 0;
+    while let Some(at) = clean[from..].find("[Export").map(|k| k + from) {
+        let mut depth = 0i32; let mut end = clean.len();
+        for (offset, c) in clean[at..].char_indices() {
+            match c { '(' | '[' => depth += 1, ')' | ']' => depth -= 1, ';' | '{' if depth <= 0 => { end = at + offset; break; } _ => {} }
+        }
+        found.push(clean[at..end].split_whitespace().collect::<Vec<_>>().join(" "));
+        from = end.max(at + 1);
+    }
+    found
+}
+
+pub fn script_files(root: &Path) -> Vec<PathBuf> {
+    fn walk(dir: &Path, out: &mut Vec<PathBuf>) {
+        for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+            let path = entry.path(); let name = entry.file_name().to_string_lossy().into_owned();
+            if name.starts_with('.') || matches!(name.as_str(), "bin" | "obj" | "builds") { continue; }
+            if path.is_dir() { walk(&path, out); } else if path.extension().is_some_and(|x| x == "cs") { out.push(path); }
+        }
+    }
+    let mut out = vec![]; walk(root, &mut out); out.sort(); out
+}
+
+pub fn export_signature(root: &Path) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    for path in script_files(root) {
+        let found = export_declarations(&std::fs::read_to_string(&path).unwrap_or_default());
+        if !found.is_empty() { path.hash(&mut hasher); found.hash(&mut hasher); }
+    }
+    hasher.finish()
+}
+
+pub fn assembly_is_current(root: &Path) -> bool {
+    let Some(name) = project_file(root).and_then(|p| p.file_stem().map(|s| s.to_string_lossy().into_owned())) else { return false };
+    let modified = |p: &Path| std::fs::metadata(p).and_then(|m| m.modified()).ok();
+    let Some(built) = modified(&root.join(".godot").join("mono").join("temp").join("bin").join("Debug").join(format!("{name}.dll"))) else { return false };
+    script_files(root).iter().all(|p| modified(p).is_some_and(|t| t <= built))
+}
+
+static BUILDING: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 pub fn build(setup: &Setup, root: &Path) -> Built {
-    let Some(csproj) = project_file(root) else { return Built { ok: false, problems: vec![], log: "This game has no C# project file".into() } };
+    let Some(csproj) = project_file(root) else { return Built { log: "This game has no C# project file".into(), ..Default::default() } };
+    let _one_at_a_time = BUILDING.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let exports = export_signature(root);
     let run = setup.command().current_dir(root).arg("build").arg(&csproj).args(["-c", "Debug", "-v", "quiet", "-nologo", "-clp:NoSummary", "-nodeReuse:false", "-p:UseSharedCompilation=false"]).output();
     match run {
-        Err(e) => Built { ok: false, problems: vec![], log: format!("Could not start the .NET SDK: {e}") },
+        Err(e) => Built { log: format!("Could not start the .NET SDK: {e}"), exports, ..Default::default() },
         Ok(out) => {
             let log = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
             let mut problems: Vec<Problem> = vec![];
-            for p in log.lines().filter_map(parse_build_line) { if !problems.contains(&p) { problems.push(p); } }
-            Built { ok: out.status.success(), problems, log }
+            for p in log.lines().filter_map(parse_build_line) { if !server::QUIET_CODES.contains(&p.code.as_str()) && !problems.contains(&p) { problems.push(p); } }
+            Built { ok: out.status.success(), problems, log, exports }
         }
     }
 }
@@ -228,8 +287,15 @@ mod tests {
         drop(live); let _ = std::fs::remove_dir_all(root);
     }
     #[test] fn csharp_exports_say_why_they_cannot_be_made() {
-        assert!(export_block("Web", false, true).unwrap().contains("web")); assert!(export_block("macOS", false, true).is_some()); assert!(export_block("Linux", true, true).is_some()); assert!(export_block("Windows Desktop", false, false).is_some()); assert_eq!(export_block("Linux", false, true), None); assert_eq!(export_block("Windows Desktop", false, true), None);
-        assert_eq!((template_file("Windows Desktop"), template_file("Web")), (Some("windows_release_x86_64.exe"), None));
+        assert!(export_block("Web", false, true).unwrap().contains("web")); assert!(export_block("macOS", false, true).is_some()); assert!(export_block("Linux", true, false).unwrap().contains("debug template")); assert_eq!(export_block("Linux", true, true), None); assert!(export_block("Windows Desktop", false, false).is_some()); assert_eq!(export_block("Linux", false, true), None); assert_eq!(export_block("Windows Desktop", false, true), None);
+        assert_eq!((template_file("Windows Desktop", false), template_file("Web", false)), (Some("windows_release_x86_64.exe"), None));
+        assert_eq!((template_file("Windows Desktop", true), template_file("Linux", true)), (Some("windows_debug_x86_64.exe"), Some("linux_debug.x86_64")));
+    }
+    #[test] fn export_fields_are_read_without_comments_or_bodies() {
+        let text = "public partial class A : Node\n{\n    // [Export] public int Old;\n    /* [Export] public int Gone; */\n    [Export] public int Speed = 3;\n    [Export(PropertyHint.Range, \"0,10;1\")]\n    public float Power { get; set; }\n    public void F() { GD.Print(\"x\"); }\n}\n";
+        assert_eq!(export_declarations(text), vec!["[Export] public int Speed = 3".to_string(), "[Export(PropertyHint.Range, \"0,10;1\")] public float Power".to_string()]);
+        let changed_body = text.replace("GD.Print(\"x\")", "GD.Print(\"y\")");
+        assert_eq!(export_declarations(&changed_body), export_declarations(text));
     }
     #[test] fn build_output_becomes_problems() {
         let p = parse_build_line("/g/scripts/Player.cs(12,9): error CS0103: The name 'Mo' does not exist in the current context [/g/Game.csproj]").unwrap();

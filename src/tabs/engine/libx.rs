@@ -13,6 +13,8 @@ pub struct LibState {
     pub wanted: Vec<String>,
     pub asked: HashMap<String, u8>,
     pub asked_at: Option<Instant>,
+    pub picked: std::collections::BTreeSet<String>,
+    pub anchor: Option<String>,
 }
 
 pub(super) fn can_preview(path: &Path) -> bool {

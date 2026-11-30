@@ -485,7 +485,7 @@ impl Engine {
             let tick = index as f32 * step;
             let x = x_of(tick);
             clip.vline(x, ruler.bottom() - 9.0..=ruler.bottom(), Stroke::new(1.0, theme::BONE3));
-            clip.text(pos2(x, ruler.top() + 8.0), Align2::CENTER_CENTER, format!("{}s", text_of("", &[tick])), FontId::monospace(9.5), theme::BONE3);
+            clip.text(pos2(x, ruler.top() + 8.0), Align2::CENTER_CENTER, format!("{}s", text_of("", &[tick])), FontId::monospace(10.0), theme::BONE3);
             for minor in 1..5 { clip.vline(x + step * per_second * minor as f32 / 5.0, ruler.bottom() - 4.0..=ruler.bottom(), Stroke::new(1.0, theme::LINE)); }
             index += 1;
         }
@@ -613,7 +613,7 @@ impl Engine {
                 if t == at {
                     ui.label(RichText::new("Easing of this key").color(theme::BONE3).size(11.0));
                     for (label, value) in EASES { if ui.button(label).clicked() { edits.eased = Some((t, k, value)); ui.close(); } }
-                    if ui.button("Remove this key").clicked() { edits.deleted = Some((t, k)); ui.close(); }
+                    if ui.button(eframe::egui::RichText::new("Remove this key").color(crate::theme::DANGER)).clicked() { edits.deleted = Some((t, k)); ui.close(); }
                 }
             }
         });
@@ -646,7 +646,7 @@ impl Engine {
         for line in 0..3 {
             let value = low + (high - low) * (0.15 + 0.35 * line as f32);
             clip.hline(lane.x_range(), y_of(value), Stroke::new(1.0, theme::a(theme::LINE, 150)));
-            painter.text(pos2(lane.left() - 6.0, y_of(value)), Align2::RIGHT_CENTER, format!("{value:.0}"), FontId::monospace(9.5), theme::BONE3);
+            painter.text(pos2(lane.left() - 6.0, y_of(value)), Align2::RIGHT_CENTER, format!("{value:.0}"), FontId::monospace(10.0), theme::BONE3);
         }
         for part in 0..count {
             let y = rect.top() + 18.0 + part as f32 * 18.0;

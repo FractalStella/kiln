@@ -121,7 +121,7 @@ pub fn create(parent: &Path, raw_name: &str, template: &Template, git: bool) -> 
         }
         std::fs::write(&file, text).map_err(|error| error.to_string())?;
     }
-    if git {
+    if git && !dest.ancestors().skip(1).any(|a| a.join(".git").exists()) {
         let _ = crate::tabs::projects::core::init_repo(&dest);
     }
     Ok(dest)

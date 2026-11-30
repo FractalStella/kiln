@@ -12,6 +12,10 @@ pub struct Modifier {
     pub kind: ModKind,
     #[serde(default = "yes")] pub viewport: bool, #[serde(default = "yes")] pub render: bool, #[serde(default = "yes")] pub edit: bool,
     #[serde(default)] pub collapsed: bool,
+    #[serde(default, skip_serializing_if = "String::is_empty")] pub group: String, #[serde(default)] pub invert_group: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")] pub target: Option<ObjId>, #[serde(default, skip_serializing_if = "Option::is_none")] pub target2: Option<ObjId>,
+    #[serde(default, skip_serializing_if = "Option::is_none")] pub graph: Option<super::graph::Graph>,
+    #[serde(skip)] pub link: super::modmore::Link, #[serde(skip)] pub link2: super::modmore::Link,
 }
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type")]
@@ -19,15 +23,63 @@ pub enum ModKind {
     Mirror { #[serde(default)] axis: [bool; 3], #[serde(default)] clip: bool, #[serde(default = "yes")] merge: bool, #[serde(default = "d_merge")] merge_dist: f32 },
     Subsurf { levels: u8, render_levels: u8, #[serde(default)] simple: bool },
     Solidify { thickness: f32, offset: f32, #[serde(default)] even: bool, #[serde(default = "yes")] rim: bool },
-    Bevel { width: f32, angle: f32 },
+    Bevel { width: f32, angle: f32, #[serde(default)] by_weight: bool, #[serde(default)] arc: bool },
     Array { count: u32, rel: [f32; 3], #[serde(default)] constant: [f32; 3], #[serde(default = "yes")] merge: bool },
     Decimate { ratio: f32, #[serde(default)] planar: bool, #[serde(default = "d_angle")] angle: f32 },
     Triangulate {},
     Weld { dist: f32 },
     Smooth { factor: f32, repeat: u32 },
     SmoothByAngle { angle: f32 },
+    SimpleDeform { mode: Deform, angle: f32, factor: f32, axis: u8 },
+    Cast { shape: CastShape, factor: f32, #[serde(default)] radius: f32 },
+    Displace { strength: f32, midlevel: f32, size: f32, #[serde(default)] seed: u32 },
+    Wireframe { thickness: f32 },
+    Boolean { op: u8 },
+    Screw { angle: f32, screw: f32, steps: u32, iterations: u32, axis: u8 },
+    Shrinkwrap { #[serde(default)] project: bool, offset: f32, axis: u8 },
+    Lattice { strength: f32 },
+    Curve { axis: u8 },
+    Remesh { voxel: f32, smooth: u32 },
+    Skin { radius: f32, smooth: u32 },
+    Mask { threshold: f32 },
+    Build { factor: f32, random: bool, seed: u32 },
+    Wave { height: f32, width: f32, time: f32, speed: f32, axis: u8, radial: bool },
+    Warp { strength: f32, radius: f32 },
+    EdgeSplit { angle: f32, use_sharp: bool },
+    WeightedNormal { weighting: u8, keep_sharp: bool, angle: f32 },
+    LaplacianSmooth { factor: f32, repeat: u32, keep_volume: bool },
+    CorrectiveSmooth { factor: f32, repeat: u32 },
+    UvProject { scale: f32 },
+    UvWarp { offset: [f32; 2], scale: [f32; 2], rotation: f32 },
+    Nodes {},
 }
-pub const KINDS: [(&str, &str, &str, &str); 10] = [
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Deform { Twist, Bend, Taper, Stretch }
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum CastShape { Sphere, Cylinder, Cuboid }
+pub const KINDS: [(&str, &str, &str, &str); 32] = [
+    ("nodes", "Geometry Nodes", "Generate", "Build or change the mesh with a graph of nodes: scatter, extrude, instance, shape fields"),
+    ("boolean", "Boolean", "Generate", "Cuts, joins or intersects with another object, and follows it when it moves"),
+    ("screw", "Screw", "Generate", "Spins a profile of edges round an axis: bowls, pillars, springs, stairs"),
+    ("remesh", "Remesh", "Generate", "Rebuilds the surface from small blocks into even quads: good before sculpting"),
+    ("skin", "Skin", "Generate", "Wraps a tube round every edge: trees, tentacles, wire creatures"),
+    ("mask", "Mask", "Generate", "Shows only the vertices in a vertex group"),
+    ("build", "Build", "Generate", "Faces appear one by one"),
+    ("edgesplit", "Edge Split", "Generate", "Cuts the mesh apart at hard edges, so engines shade them hard"),
+    ("shrinkwrap", "Shrinkwrap", "Deform", "Presses the mesh onto another object: clothes, decals, retopology"),
+    ("lattice", "Lattice", "Deform", "Bends the mesh with a cage of control points (Add > Lattice)"),
+    ("curve", "Curve", "Deform", "Bends the mesh along a path made of edges"),
+    ("wave", "Wave", "Deform", "Ripples across the surface: water, flags"),
+    ("warp", "Warp", "Deform", "Drags part of the mesh from one object's place to another's"),
+    ("laplacian", "Laplacian Smooth", "Deform", "Smooths noise away without shrinking the shape"),
+    ("corrective", "Corrective Smooth", "Deform", "Smooths what the modifiers above creased, and keeps the fine detail"),
+    ("weightednormal", "Weighted Normal", "Normals", "Changes how smooth shading averages: flat panels stay flat"),
+    ("uvproject", "UV Project", "UV", "Paints UVs from the direction another object faces: decals, backdrops"),
+    ("uvwarp", "UV Warp", "UV", "Moves, scales and turns the UVs"),
+    ("simpledeform", "Simple Deform", "Deform", "Twist, bend, taper or stretch the whole mesh along one axis"),
+    ("cast", "Cast", "Deform", "Pulls the shape towards a ball, a tube or a box"),
+    ("displace", "Displace", "Deform", "Pushes points in and out with soft noise: rocks, ground, cloth"),
+    ("wireframe", "Wireframe", "Generate", "Turns every edge into a solid bar: cages, grates, lattices"),
     ("mirror", "Mirror", "Generate", "Model one half: the other half is drawn and exported mirrored. Clipping keeps the middle vertices on the mirror plane"),
     ("subsurf", "Subdivision Surface", "Generate", "Rounds the mesh by splitting every face (Catmull-Clark). Separate levels for the view and the export"),
     ("solidify", "Solidify", "Generate", "Gives a surface thickness: capes, clothes, hair cards, walls"),
@@ -37,25 +89,47 @@ pub const KINDS: [(&str, &str, &str, &str); 10] = [
     ("triangulate", "Triangulate", "Generate", "Every face becomes triangles, as the game engine will see it"),
     ("weld", "Weld", "Generate", "Merges vertices closer than a distance"),
     ("smooth", "Smooth", "Deform", "Relaxes the shape towards its neighbours"),
-    ("smoothangle", "Smooth by Angle", "Normals", "Smooth shading, with edges sharper than the angle kept hard (Blender 4.1+ auto smooth)"),
+    ("smoothangle", "Smooth by Angle", "Normals", "Smooth shading, with edges sharper than the angle kept hard"),
 ];
 impl ModKind {
     pub fn new(key: &str) -> Option<ModKind> { Some(match key {
         "mirror" => ModKind::Mirror { axis: [true, false, false], clip: true, merge: true, merge_dist: 0.001 },
         "subsurf" => ModKind::Subsurf { levels: 1, render_levels: 2, simple: false },
         "solidify" => ModKind::Solidify { thickness: 0.05, offset: -1.0, even: false, rim: true },
-        "bevel" => ModKind::Bevel { width: 0.05, angle: 30.0 },
+        "bevel" => ModKind::Bevel { width: 0.05, angle: 30.0, by_weight: false, arc: false },
         "array" => ModKind::Array { count: 2, rel: [1.0, 0.0, 0.0], constant: [0.0; 3], merge: true },
         "decimate" => ModKind::Decimate { ratio: 0.5, planar: false, angle: 5.0 },
         "triangulate" => ModKind::Triangulate {},
         "weld" => ModKind::Weld { dist: 0.001 },
         "smooth" => ModKind::Smooth { factor: 0.5, repeat: 1 },
         "smoothangle" => ModKind::SmoothByAngle { angle: 30.0 },
+        "simpledeform" => ModKind::SimpleDeform { mode: Deform::Twist, angle: 45.0, factor: 0.5, axis: 1 },
+        "cast" => ModKind::Cast { shape: CastShape::Sphere, factor: 0.5, radius: 0.0 },
+        "displace" => ModKind::Displace { strength: 0.1, midlevel: 0.5, size: 0.5, seed: 0 },
+        "wireframe" => ModKind::Wireframe { thickness: 0.04 },
+        "boolean" => ModKind::Boolean { op: 0 },
+        "screw" => ModKind::Screw { angle: 360.0, screw: 0.0, steps: 24, iterations: 1, axis: 1 },
+        "shrinkwrap" => ModKind::Shrinkwrap { project: false, offset: 0.0, axis: 1 },
+        "lattice" => ModKind::Lattice { strength: 1.0 },
+        "curve" => ModKind::Curve { axis: 0 },
+        "remesh" => ModKind::Remesh { voxel: 0.1, smooth: 1 },
+        "skin" => ModKind::Skin { radius: 0.15, smooth: 2 },
+        "mask" => ModKind::Mask { threshold: 0.5 },
+        "build" => ModKind::Build { factor: 1.0, random: false, seed: 0 },
+        "wave" => ModKind::Wave { height: 0.1, width: 1.0, time: 0.0, speed: 1.0, axis: 1, radial: true },
+        "warp" => ModKind::Warp { strength: 1.0, radius: 1.0 },
+        "edgesplit" => ModKind::EdgeSplit { angle: 30.0, use_sharp: true },
+        "weightednormal" => ModKind::WeightedNormal { weighting: 1, keep_sharp: true, angle: 30.0 },
+        "laplacian" => ModKind::LaplacianSmooth { factor: 0.5, repeat: 5, keep_volume: true },
+        "corrective" => ModKind::CorrectiveSmooth { factor: 1.0, repeat: 5 },
+        "uvproject" => ModKind::UvProject { scale: 2.0 },
+        "uvwarp" => ModKind::UvWarp { offset: [0.0; 2], scale: [1.0; 2], rotation: 0.0 },
+        "nodes" => ModKind::Nodes {},
         _ => return None }) }
-    pub fn key(&self) -> &'static str { match self { ModKind::Mirror { .. } => "mirror", ModKind::Subsurf { .. } => "subsurf", ModKind::Solidify { .. } => "solidify", ModKind::Bevel { .. } => "bevel", ModKind::Array { .. } => "array", ModKind::Decimate { .. } => "decimate", ModKind::Triangulate {} => "triangulate", ModKind::Weld { .. } => "weld", ModKind::Smooth { .. } => "smooth", ModKind::SmoothByAngle { .. } => "smoothangle" } }
+    pub fn key(&self) -> &'static str { match self { ModKind::Mirror { .. } => "mirror", ModKind::Subsurf { .. } => "subsurf", ModKind::Solidify { .. } => "solidify", ModKind::Bevel { .. } => "bevel", ModKind::Array { .. } => "array", ModKind::Decimate { .. } => "decimate", ModKind::Triangulate {} => "triangulate", ModKind::Weld { .. } => "weld", ModKind::Smooth { .. } => "smooth", ModKind::SmoothByAngle { .. } => "smoothangle", ModKind::SimpleDeform { .. } => "simpledeform", ModKind::Cast { .. } => "cast", ModKind::Displace { .. } => "displace", ModKind::Wireframe { .. } => "wireframe", ModKind::Boolean { .. } => "boolean", ModKind::Screw { .. } => "screw", ModKind::Shrinkwrap { .. } => "shrinkwrap", ModKind::Lattice { .. } => "lattice", ModKind::Curve { .. } => "curve", ModKind::Remesh { .. } => "remesh", ModKind::Skin { .. } => "skin", ModKind::Mask { .. } => "mask", ModKind::Build { .. } => "build", ModKind::Wave { .. } => "wave", ModKind::Warp { .. } => "warp", ModKind::EdgeSplit { .. } => "edgesplit", ModKind::WeightedNormal { .. } => "weightednormal", ModKind::LaplacianSmooth { .. } => "laplacian", ModKind::CorrectiveSmooth { .. } => "corrective", ModKind::UvProject { .. } => "uvproject", ModKind::UvWarp { .. } => "uvwarp", ModKind::Nodes { .. } => "nodes" } }
     pub fn label(&self) -> &'static str { let k = self.key(); KINDS.iter().find(|x| x.0 == k).map_or("Modifier", |x| x.1) }
 }
-impl Modifier { pub fn new(kind: ModKind) -> Modifier { Modifier { kind, viewport: true, render: true, edit: true, collapsed: false } } }
+impl Modifier { pub fn new(kind: ModKind) -> Modifier { Modifier { kind, viewport: true, render: true, edit: true, collapsed: false, group: String::new(), invert_group: false, target: None, target2: None, graph: None, link: Default::default(), link2: Default::default() } } }
 
 pub fn active(o: &Object, render: bool, edit: bool) -> Vec<&Modifier> { o.mods.iter().filter(|m| if render { m.render } else { m.viewport && (!edit || m.edit) }).collect() }
 pub fn sig(o: &Object, render: bool, edit: bool) -> u64 {
@@ -67,19 +141,21 @@ pub fn clip_axes(o: &Object) -> [bool; 3] {
 }
 
 pub fn apply_kind(m: &mut EMesh, k: &ModKind, render: bool, smooth: &mut Option<f32>) {
-    if m.faces.is_empty() { return; }
+    if !m.has_geometry() || (m.faces.is_empty() && matches!(k, ModKind::Subsurf { .. } | ModKind::Solidify { .. } | ModKind::Bevel { .. } | ModKind::Decimate { .. } | ModKind::Triangulate {} | ModKind::Wireframe { .. })) { return; }
     match *k {
         ModKind::Mirror { axis, merge, merge_dist, .. } => for ax in 0..3 { if !axis[ax] { continue; }
-            let src = EMesh { verts: m.verts.clone(), faces: m.faces.iter().filter(|f| !f.v.iter().all(|&i| m.verts[i as usize][ax].abs() < 1e-5)).cloned().collect() };
+            let src = EMesh { verts: m.verts.clone(), faces: m.faces.iter().filter(|f| !f.v.iter().all(|&i| m.verts[i as usize][ax].abs() < 1e-5)).cloned().collect(), seams: m.seams.clone(), wires: m.wires.clone(), marks: m.marks.clone(), groups: m.groups.clone(), normal_mode: m.normal_mode };
             append_mesh(m, &src, &|p| { let mut q = p; q[ax] = -q[ax]; q }, true);
             if merge { let d = merge_dist.max(1e-6); let only: HashSet<u32> = (0..m.verts.len() as u32).filter(|&i| m.verts[i as usize][ax].abs() <= d).collect(); if !only.is_empty() { merge_verts(m, d, Some(&only)); } } },
         ModKind::Subsurf { levels, render_levels, simple } => { let n = if render { render_levels } else { levels }.min(5);
             for _ in 0..n { if m.faces.len() > 1_500_000 { break; } if simple { let all: HashSet<usize> = (0..m.faces.len()).collect(); subdivide_faces(m, &all); } else { *m = meshtools::catmull_clark(m); } } }
         ModKind::Solidify { thickness, offset, even, rim } => solidify(m, thickness, offset.clamp(-1.0, 1.0), even, rim),
-        ModKind::Bevel { width, angle } => { if width <= 0.0 { return; } let et = EdgeTable::build(m); let c = angle.clamp(0.0, 180.0).to_radians().cos();
-            let fnr: Vec<Vec3> = m.faces.iter().map(|f| m.face_normal(f).normalize_or_zero()).collect();
-            let edges: HashSet<Edge> = et.edges.iter().zip(&et.faces).filter(|(_, f)| f[1] != u32::MAX && fnr[f[0] as usize].dot(fnr[f[1] as usize]) < c).map(|(e, _)| *e).collect();
-            if edges.is_empty() { return; } let mut t = m.clone(); if super::bevel::bevel_edges(&mut t, &edges, width).is_ok() { *m = t; } }
+        ModKind::Bevel { width, angle, by_weight, arc } => { if width <= 0.0 { return; } let et = EdgeTable::build(m); let c = angle.clamp(0.0, 180.0).to_radians().cos();
+            let fnr: Vec<Vec3> = m.faces.iter().map(|f| m.face_normal(f).normalize_or_zero()).collect(); let marks = m.mark_map();
+            let weight = |e: Edge| marks.get(&e).map_or(0.0, |k| k.weight.clamp(0.0, 1.0));
+            let edges: HashSet<Edge> = et.edges.iter().zip(&et.faces).filter(|(e, f)| f[1] != u32::MAX && if by_weight { weight(**e) > 0.0 } else { fnr[f[0] as usize].dot(fnr[f[1] as usize]) < c }).map(|(e, _)| *e).collect();
+            if edges.is_empty() { return; } let mut t = m.clone();
+            if super::bevel::bevel_mitred(&mut t, &edges, width, 1, 0.5, true, &|e| if by_weight { weight(e) } else { 1.0 }, if arc { 1.0 } else { 0.0 }).is_ok() { *m = t; } }
         ModKind::Array { count, rel, constant, merge } => { let n = count.clamp(1, 512); let b = m.bounds(); let step = Vec3::from(rel) * (b.max - b.min) + Vec3::from(constant);
             let src = m.clone(); for k in 1..n { if m.verts.len() > 4_000_000 { break; } let o = step * k as f32; append_mesh(m, &src, &|p| (v3(p) + o).to_array(), false); }
             if merge && n > 1 { merge_verts(m, 0.001, None); } }
@@ -88,7 +164,67 @@ pub fn apply_kind(m: &mut EMesh, k: &ModKind, render: bool, smooth: &mut Option<
         ModKind::Weld { dist } => merge_verts(m, dist.max(1e-6), None),
         ModKind::Smooth { factor, repeat } => for _ in 0..repeat.min(64) { meshtools::smooth(m, None, factor.clamp(-2.0, 2.0)); },
         ModKind::SmoothByAngle { angle } => *smooth = Some(angle),
+        ModKind::SimpleDeform { mode, angle, factor, axis } => simple_deform(m, mode, angle.to_radians(), factor, (axis as usize).min(2)),
+        ModKind::Cast { shape, factor, radius } => cast(m, shape, factor, radius),
+        ModKind::Displace { strength, midlevel, size, seed } => displace(m, strength, midlevel, size, seed),
+        ModKind::Wireframe { thickness } => wireframe(m, thickness),
+        _ => {}
     }
+}
+fn simple_deform(m: &mut EMesh, mode: Deform, angle: f32, factor: f32, axis: usize) {
+    if m.verts.is_empty() { return; }
+    let b = m.bounds(); let centre = (b.min + b.max) * 0.5; let long = (b.max - b.min)[axis]; if long < 1e-6 { return; }
+    let (side, other) = ((axis + 1) % 3, (axis + 2) % 3);
+    for p in m.verts.iter_mut() {
+        let d = Vec3::from(*p) - centre; let t = d[axis] / long; let mut q = d;
+        match mode {
+            Deform::Twist => { let (s, c) = (angle * t).sin_cos(); q[side] = d[side] * c - d[other] * s; q[other] = d[side] * s + d[other] * c; }
+            Deform::Bend => if angle.abs() > 1e-5 { let radius = long / angle; let turn = d[axis] / radius; let (s, c) = turn.sin_cos(); q[axis] = (radius - d[other]) * s; q[other] = radius - (radius - d[other]) * c; },
+            Deform::Taper => { let k = 1.0 + factor * t * 2.0; q[side] = d[side] * k; q[other] = d[other] * k; }
+            Deform::Stretch => { let narrow = (1.0 / (1.0 + factor).max(0.05)).sqrt(); let k = 1.0 + (narrow - 1.0) * (1.0 - 4.0 * t * t).max(0.0); q[axis] = d[axis] * (1.0 + factor); q[side] = d[side] * k; q[other] = d[other] * k; }
+        }
+        *p = (centre + q).to_array();
+    }
+}
+fn cast(m: &mut EMesh, shape: CastShape, factor: f32, radius: f32) {
+    if m.verts.is_empty() { return; }
+    let b = m.bounds(); let centre = (b.min + b.max) * 0.5; let n = m.verts.len() as f32;
+    let flat = |d: Vec3| match shape { CastShape::Cylinder => Vec3::new(d.x, 0.0, d.z), _ => d };
+    let mean = if radius > 0.0 { radius } else { m.verts.iter().map(|p| flat(Vec3::from(*p) - centre).length()).sum::<f32>() / n };
+    let half = if radius > 0.0 { Vec3::splat(radius) } else { m.verts.iter().map(|p| (Vec3::from(*p) - centre).abs()).sum::<Vec3>() / n };
+    for p in m.verts.iter_mut() {
+        let d = Vec3::from(*p) - centre;
+        let goal = match shape {
+            CastShape::Sphere => match d.try_normalize() { Some(u) => u * mean, None => d },
+            CastShape::Cylinder => match flat(d).try_normalize() { Some(u) => u * mean + Vec3::Y * d.y, None => d },
+            CastShape::Cuboid => { let reach = (0..3).filter(|k| d[*k].abs() > 1e-6).map(|k| half[k] / d[k].abs()).fold(f32::MAX, f32::min); if reach < f32::MAX { d * reach } else { d } }
+        };
+        *p = (centre + d.lerp(goal, factor)).to_array();
+    }
+}
+fn noise(p: Vec3, seed: u32) -> f32 {
+    let cell = p.floor(); let f = p - cell; let f = f * f * (Vec3::splat(3.0) - f * 2.0);
+    let at = |x: i32, y: i32, z: i32| { let mut h = seed.wrapping_mul(0x9e37_79b9) ^ (x as u32).wrapping_mul(0x8da6_b343) ^ (y as u32).wrapping_mul(0xd816_3841) ^ (z as u32).wrapping_mul(0xcb1a_b31f); h = (h ^ (h >> 15)).wrapping_mul(0x2c1b_3c6d); h = (h ^ (h >> 12)).wrapping_mul(0x297a_2d39); ((h ^ (h >> 15)) >> 8) as f32 / 16_777_215.0 };
+    let (x, y, z) = (cell.x as i32, cell.y as i32, cell.z as i32);
+    let line = |y: i32, z: i32| at(x, y, z) + (at(x + 1, y, z) - at(x, y, z)) * f.x;
+    let plane = |z: i32| line(y, z) + (line(y + 1, z) - line(y, z)) * f.y;
+    plane(z) + (plane(z + 1) - plane(z)) * f.z
+}
+fn displace(m: &mut EMesh, strength: f32, midlevel: f32, size: f32, seed: u32) {
+    let n = m.verts.len(); let mut out = vec![Vec3::ZERO; n];
+    for f in &m.faces { let r = newell_raw(&m.verts, f); for &v in &f.v { out[v as usize] += r; } }
+    let scale = 1.0 / size.abs().max(1e-3);
+    for (p, normal) in m.verts.iter_mut().zip(out) { let here = Vec3::from(*p); let push = (noise(here * scale, seed) - midlevel) * strength; *p = (here + normal.normalize_or_zero() * push).to_array(); }
+}
+fn wireframe(m: &mut EMesh, thickness: f32) {
+    let width = thickness.abs(); if width < 1e-6 { return; }
+    let faces = std::mem::take(&mut m.faces);
+    for f in &faces {
+        let centre = m.face_center(f); let inner: Vec<u32> = f.v.iter().map(|&v| { let p = v3(m.verts[v as usize]); let away = centre - p; let q = p + away.normalize_or_zero() * width.min(away.length() * 0.9); m.verts.push(q.to_array()); m.verts.len() as u32 - 1 }).collect();
+        let n = f.v.len();
+        for k in 0..n { let mut bar = Face::new(vec![f.v[k], f.v[(k + 1) % n], inner[(k + 1) % n], inner[k]], f.m); bar.tag = f.tag; m.faces.push(bar); }
+    }
+    solidify(m, width, 0.0, true, true);
 }
 fn solidify(m: &mut EMesh, t: f32, off: f32, even: bool, rim: bool) {
     if t.abs() < 1e-7 { return; }
@@ -108,7 +244,7 @@ fn solidify(m: &mut EMesh, t: f32, off: f32, even: bool, rim: bool) {
     for fi in 0..nf { let mut f = m.faces[fi].clone(); for v in f.v.iter_mut() { *v += nn; } f.v.reverse(); f.uv.reverse(); if let Some(c) = &mut f.c { c.reverse(); } m.faces.push(f); }
     if rim { for (a, b, fi) in border { let s = &m.faces[fi]; let mut q = Face::new(vec![b, a, a + nn, b + nn], s.m); q.tag = s.tag; m.faces.push(q); } }
 }
-fn planar_dissolve(m: &mut EMesh, angle: f32) {
+pub fn planar_dissolve(m: &mut EMesh, angle: f32) {
     let et = EdgeTable::build(m); let c = angle.clamp(0.0, 90.0).to_radians().cos(); let fnr: Vec<Vec3> = m.faces.iter().map(|f| m.face_normal(f).normalize_or_zero()).collect();
     let edges: Vec<Edge> = et.edges.iter().zip(&et.faces).filter(|(_, f)| f[1] != u32::MAX && fnr[f[0] as usize].dot(fnr[f[1] as usize]) >= c && m.faces[f[0] as usize].m == m.faces[f[1] as usize].m).map(|(e, _)| *e).collect();
     meshtools::dissolve(m, &edges, &[]);
@@ -151,7 +287,7 @@ pub fn decimate(m: &mut EMesh, ratio: f32) {
 }
 
 pub fn evaluate(base: &EMesh, mods: &[&Modifier], render: bool) -> (EMesh, Option<f32>) {
-    let mut m = base.clone(); let mut sm = None; for md in mods { apply_kind(&mut m, &md.kind, render, &mut sm); } (m, sm)
+    let mut m = base.clone(); let mut sm = None; for md in mods { super::modmore::apply(&mut m, md, base, render, &mut sm); } (m, sm)
 }
 
 pub struct Eval { pub mesh: Arc<EMesh>, pub smooth: Option<f32>, pub skin: Option<Skin> }
@@ -181,7 +317,7 @@ pub fn shown(o: &Object, render: bool, edit: bool) -> Cow<'_, Object> {
 impl BuildScene {
     pub fn with_modifiers(&self, render: bool) -> Option<BuildScene> {
         if !self.objects.iter().any(|o| sig(o, render, false) != 0) { return None; }
-        let mut s = self.clone(); for o in s.objects.iter_mut() { if sig(o, render, false) != 0 { let d = with_morphs(o, render).0; *o = d; } } Some(s)
+        let mut s = self.clone(); s.link_modifiers(); for o in s.objects.iter_mut() { if sig(o, render, false) != 0 { let d = with_morphs(o, render).0; *o = d; } } Some(s)
     }
     pub fn morphs_lost(&self, render: bool) -> Vec<String> { self.objects.iter().filter(|o| sig(o, render, false) != 0 && o.morphs.iter().any(|k| k.verts.len() == o.mesh.verts.len())).filter(|o| !with_morphs(o, render).1).map(|o| o.name.clone()).collect() }
 }
@@ -209,6 +345,30 @@ pub fn apply(o: &mut Object, idx: Option<usize>) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test] fn twist_bend_taper_and_stretch_change_what_they_should() {
+        let tall = || { let mut m = make_box(1.0, 4.0, 1.0); for _ in 0..3 { let all: HashSet<usize> = (0..m.faces.len()).collect(); subdivide_faces(&mut m, &all); } m };
+        let with = |mode, angle: f32, factor: f32| { let mut m = tall(); apply_kind(&mut m, &ModKind::SimpleDeform { mode, angle, factor, axis: 1 }, false, &mut None); m };
+        let base = tall(); let top = (0..base.verts.len()).find(|&i| base.verts[i] == [0.5, 2.0, 0.5]).expect("a top corner");
+        let twisted = with(Deform::Twist, 180.0, 0.0); let p = Vec3::from(twisted.verts[top]); assert!((p.y - 2.0).abs() < 1e-4 && (p.x - 0.5).abs() < 1e-4 && (p.z + 0.5).abs() < 1e-4, "the top turns a quarter the right-hand way round +Y: {p}");
+        let tapered = with(Deform::Taper, 0.0, 0.5); assert!((tapered.verts[top][0] - 0.75).abs() < 1e-4);
+        let bent = with(Deform::Bend, 90.0, 0.0); let middle = (0..base.verts.len()).find(|&i| base.verts[i] == [0.0, 2.0, 0.0]).expect("the middle of the top"); let end = Vec3::from(bent.verts[middle]); assert!((end.x - 4.0 / std::f32::consts::FRAC_PI_2 * (1.0 - std::f32::consts::FRAC_PI_4.cos())).abs() < 1e-3 && (end.y - 4.0 / std::f32::consts::FRAC_PI_2 * std::f32::consts::FRAC_PI_4.sin()).abs() < 1e-3, "the top follows a quarter circle: {end}");
+        let long = with(Deform::Stretch, 0.0, 1.0); assert!((long.bounds().max.y - 4.0).abs() < 1e-4); assert!(long.verts.iter().filter(|v| v[1].abs() < 1e-4).all(|v| v[0].abs() <= 0.5 / 2f32.sqrt() + 1e-3), "the middle gets thinner");
+        assert_eq!(with(Deform::Bend, 0.0, 0.0).verts, base.verts);
+    }
+    #[test] fn cast_makes_a_ball_and_displace_stays_gentle() {
+        let mut m = make_box(2.0, 2.0, 2.0); for _ in 0..3 { let all: HashSet<usize> = (0..m.faces.len()).collect(); subdivide_faces(&mut m, &all); }
+        let mut ball = m.clone(); apply_kind(&mut ball, &ModKind::Cast { shape: CastShape::Sphere, factor: 1.0, radius: 1.0 }, false, &mut None); assert!(ball.verts.iter().all(|v| (Vec3::from(*v).length() - 1.0).abs() < 1e-4));
+        let mut tube = m.clone(); apply_kind(&mut tube, &ModKind::Cast { shape: CastShape::Cylinder, factor: 1.0, radius: 1.0 }, false, &mut None); assert!(tube.verts.iter().filter(|v| v[0].abs() + v[2].abs() > 1e-4).all(|v| (v[0].hypot(v[2]) - 1.0).abs() < 1e-4));
+        let mut rough = m.clone(); apply_kind(&mut rough, &ModKind::Displace { strength: 0.2, midlevel: 0.5, size: 0.4, seed: 3 }, false, &mut None);
+        let moved: Vec<f32> = rough.verts.iter().zip(&m.verts).map(|(a, b)| Vec3::from(*a).distance(Vec3::from(*b))).collect();
+        assert!(moved.iter().all(|d| *d <= 0.1001) && moved.iter().filter(|d| **d > 0.01).count() > m.verts.len() / 4, "moves most points a little and none far");
+        let mut again = m.clone(); apply_kind(&mut again, &ModKind::Displace { strength: 0.2, midlevel: 0.5, size: 0.4, seed: 3 }, false, &mut None); assert_eq!(again.verts, rough.verts, "the same every time");
+    }
+    #[test] fn wireframe_leaves_a_closed_cage() {
+        let mut m = make_box(2.0, 2.0, 2.0); apply_kind(&mut m, &ModKind::Wireframe { thickness: 0.2 }, false, &mut None);
+        assert!(m.faces.len() > 24 && meshtools::open_edges(&m).is_empty(), "{} faces, {} open edges", m.faces.len(), meshtools::open_edges(&m).len());
+        assert!(!m.faces.iter().any(|f| { let c = m.face_center(f); c.abs().max_element() > 0.9 && c.abs().x + c.abs().y + c.abs().z < 1.3 }), "the middles of the sides are open");
+    }
     fn half_box() -> EMesh { let mut m = make_box(2.0, 2.0, 2.0); for p in m.verts.iter_mut() { if p[0] < 0.0 { p[0] = 0.0; } } let side: HashSet<usize> = (0..m.faces.len()).filter(|&i| m.face_center(&m.faces[i]).x.abs() < 1e-4).collect(); delete_faces(&mut m, &side); m }
     fn run(m: &EMesh, k: ModKind) -> EMesh { let md = Modifier::new(k); evaluate(m, &[&md], false).0 }
     #[test] fn mirror_welds_the_seam() { let h = half_box(); let r = run(&h, ModKind::new("mirror").unwrap()); assert_eq!(r.faces.len(), 2 * h.faces.len()); assert_eq!(r.verts.len(), 12, "seam welded: {}", r.verts.len()); let b = r.bounds(); assert!((b.min.x + 1.0).abs() < 1e-4); }
@@ -219,7 +379,7 @@ mod tests {
     }
     #[test] fn decimate_halves() { let s = make_sphere(1.0, 24, 16); let t0 = s.tri_count(); let r = run(&s, ModKind::Decimate { ratio: 0.5, planar: false, angle: 5.0 }); let t = r.tri_count(); assert!(t <= t0 / 2 + 4 && t > t0 / 4, "{t0} -> {t}"); }
     #[test] fn bevel_triangulate_weld_and_roundtrip() {
-        let b = make_box(2.0, 2.0, 2.0); assert!(run(&b, ModKind::Bevel { width: 0.1, angle: 30.0 }).faces.len() > 6); assert_eq!(run(&b, ModKind::Triangulate {}).faces.len(), 12);
+        let b = make_box(2.0, 2.0, 2.0); assert!(run(&b, ModKind::Bevel { width: 0.1, angle: 30.0, by_weight: false, arc: false }).faces.len() > 6); assert_eq!(run(&b, ModKind::Triangulate {}).faces.len(), 12);
         let mut s = BuildScene::default(); let id = s.add_mesh_object("a", half_box()); s.obj_mut(id).unwrap().mods.push(Modifier::new(ModKind::new("mirror").unwrap()));
         let j = serde_json::to_string(&s.objects[0]).unwrap(); let o: Object = serde_json::from_str(&j).unwrap(); assert_eq!(o.mods, s.objects[0].mods);
         let old: Object = serde_json::from_str(&j.replace(",\"mods\":", ",\"x_mods\":")).unwrap(); assert!(old.mods.is_empty(), "older files load");

@@ -339,7 +339,7 @@ fn import_figure(p: &std::path::Path) -> Result<(Rig, u64), String> {
     let src = if ext == "fbx" && crate::import::convert::engine_bin().is_some() { let out = crate::import::convert::fbx_to_glb(p)?; tmp = Some(out.clone()); out } else if matches!(ext.as_str(), "fbx" | "blend" | "dae") {
         let out = std::env::temp_dir().join(format!("kiln_figure_{}.glb", std::process::id()));
         let py = "import bpy, sys\na = sys.argv[sys.argv.index('--') + 1:]\nsrc, out = a[0], a[1]\next = src.lower().rsplit('.', 1)[-1]\nif ext == 'fbx': bpy.ops.wm.read_factory_settings(use_empty=True); bpy.ops.import_scene.fbx(filepath=src)\nelif ext == 'dae': bpy.ops.wm.read_factory_settings(use_empty=True); bpy.ops.wm.collada_import(filepath=src)\nfor ob in bpy.data.objects:\n    if ob.type == 'ARMATURE': ob.data.pose_position = 'REST'\nbpy.ops.export_scene.gltf(filepath=out, export_format='GLB', export_apply=True, export_animations=False, export_skins=True)\n";
-        let mut cmd = std::process::Command::new("blender"); cmd.arg("-b"); if ext == "blend" { cmd.arg(p); } cmd.args(["--python-expr", py, "--"]).arg(p).arg(&out);
+        let mut cmd = crate::engine_command::engine_command(crate::blender::program()); cmd.arg("-b"); if ext == "blend" { cmd.arg(p); } cmd.args(["--python-expr", py, "--"]).arg(p).arg(&out);
         let st = cmd.output().map_err(|_| "Reading .fbx, .blend and .dae needs Blender installed (or export the model as .glb)".to_string())?;
         if !out.exists() { return Err(format!("Blender couldn't convert {}: {}", p.display(), String::from_utf8_lossy(&st.stderr).lines().last().unwrap_or(""))); } tmp = Some(out.clone()); out
     } else { p.to_path_buf() };
@@ -534,7 +534,7 @@ impl Pose {
         let cam = cam_of(&self.sc().view); let mut p = p; p.rot[0] = (-cam.fwd.x).atan2(-cam.fwd.z).to_degrees() + 180.0; p.rot[0] = (p.rot[0] / 15.0).round() * 15.0;
         let s = self.sc_mut(); s.props.push(p); self.sel = Some(s.props.len() - 1); self.joint = None;
     }
-    fn add_mesh(&mut self, m: Mesh) { if m.tris.is_empty() { notify(Level::Warn, "That file has no mesh Kiln can use"); return; } self.meshes.push(Arc::new(m)); let at = self.spot(); self.add(Carry::Mesh(self.meshes.len() - 1), at); self.rev += 1; }
+    fn add_mesh(&mut self, m: Mesh) { if m.tris.is_empty() { notify(Level::Warn, "That file has no 3D mesh Kiln can use. Export it again as .glb with the model included"); return; } self.meshes.push(Arc::new(m)); let at = self.spot(); self.add(Carry::Mesh(self.meshes.len() - 1), at); self.rev += 1; }
     fn focus(&self) -> Vec3 {
         let sc = self.sc(); match self.sel.and_then(|i| sc.props.get(i)) { Some(p) if is_mann(p) => { let w = fk(p); joint_pos(&w, self.joint.unwrap_or(2).min(16)) } Some(p) => Vec3::from(p.pos) + Vec3::Y * 0.4 * p.size[1],
             None => { let c = cam_of(&sc.view); if c.fwd.y < -0.05 { let t = (-c.eye.y / c.fwd.y).min(10.0); c.eye + c.fwd * t } else { c.eye + c.fwd * 3.0 } } }
@@ -542,7 +542,7 @@ impl Pose {
     fn run(&mut self, what: &str) {
         match what {
             "render" => { let (w, h) = SIZES[self.doc.size as usize % SIZES.len()]; let sc = self.sc().clone(); let meshes = self.meshes.clone(); let name = format!("{}.png", sc.name);
-                fd::save(move || crate::tabs::fd::Dialog::new().set_title("Save the picture").add_filter("PNG", &["png"]).set_file_name(name), move |path| {
+                fd::save(move || crate::tabs::fd::Dialog::new().for_module(Some("pose")).set_title("Save the picture").add_filter("PNG", &["png"]).set_file_name(name), move |path| {
                     let (px, _) = render(&sc, &meshes, w as usize * 2, h as usize * 2, None, 0); let big = image::RgbaImage::from_raw(w * 2, h * 2, px).ok_or("render failed")?; let small = image::imageops::resize(&big, w, h, image::imageops::FilterType::Triangle);
                     std::fs::write(path, crate::project::png(w, h, small.as_raw(), image::ExtendedColorType::Rgba8).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
                     let extra = if sc.guides && sc.guides_file { let g = rooms::lines_png(rooms::guides_cam(&cam_of(&sc.view), w as f32, h as f32), w as usize, h as usize); let gp = path.with_file_name(format!("{}_guides.png", path.file_stem().map_or_else(|| "pose".into(), |s| s.to_string_lossy().to_string())));
@@ -555,15 +555,15 @@ impl Pose {
             "char_save" | "char_glb" | "char_vrm" => if let Some(k) = self.sel { if let Some(p) = self.sc().props.get(k).cloned() {
                 if p.figure == 9 || body_of(&p).is_none() { notify(Level::Warn, "Pick Woman, Man or a stylised figure first"); } else {
                     let (vrm, save) = (what == "char_vrm", what == "char_save"); let nm = format!("character.{}", if save { "kchar" } else if vrm { "vrm" } else { "glb" });
-                    fd::save(move || { let d = crate::tabs::fd::Dialog::new().set_title(if save { "Save the character" } else { "Export the character" }).set_file_name(nm); if save { d.add_filter("Kiln character", &["kchar"]) } else if vrm { d.add_filter("VRM", &["vrm"]) } else { d.add_filter("glTF", &["glb"]) } },
+                    fd::save(move || { let d = crate::tabs::fd::Dialog::new().for_module(Some("pose")).set_title(if save { "Save the character" } else { "Export the character" }).set_file_name(nm); if save { d.add_filter("Kiln character", &["kchar"]) } else if vrm { d.add_filter("VRM", &["vrm"]) } else { d.add_filter("glTF", &["glb"]) } },
                         move |path| { if save { let c = serde_json::json!({"kiln_character": 1, "figure": p.figure, "height": p.height, "build": p.build, "color": p.color, "body": p.body, "look": p.look}); std::fs::write(path, serde_json::to_string_pretty(&c).unwrap_or_default()).map(|_| format!("Saved {}", path.display())).map_err(|e| e.to_string()) }
                             else { let name = path.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default(); let bytes = glbfig::build(&p, vrm, &name)?; std::fs::write(path, bytes).map(|_| format!("Exported {}", path.display())).map_err(|e| e.to_string()) } }); } } },
             "clip_glb" | "clip_vrm" => if let Some(k) = self.sel { if let Some(p) = self.sc().props.get(k).cloned() {
                 if p.figure == 9 || body_of(&p).is_none() { notify(Level::Warn, "Pick Woman, Man or a stylised figure first"); } else {
                     let vrm = what == "clip_vrm"; let (cname, keys) = clips::STATE.lock().ok().and_then(|g| g.as_ref().map(|s| (if s.clip_name.is_empty() { "clip".to_string() } else { s.clip_name.clone() }, s.keys.clone()))).unwrap_or_default();
                     let nm = format!("{cname}.{}", if vrm { "vrm" } else { "glb" });
-                    fd::save(move || { let d = crate::tabs::fd::Dialog::new().set_title("Export the animation").set_file_name(nm); if vrm { d.add_filter("VRM", &["vrm"]) } else { d.add_filter("glTF", &["glb"]) } }, move |path| { let name = path.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default(); let bytes = glbfig::build_clip(&p, vrm, &name, &cname, &keys)?; std::fs::write(path, bytes).map(|_| format!("Exported {}", path.display())).map_err(|e| e.to_string()) }); } } },
-            "char_load" => fd::pick("pose_char", || crate::tabs::fd::Dialog::new().set_title("A saved character").add_filter("Kiln character", &["kchar"])),
+                    fd::save(move || { let d = crate::tabs::fd::Dialog::new().for_module(Some("pose")).set_title("Export the animation").set_file_name(nm); if vrm { d.add_filter("VRM", &["vrm"]) } else { d.add_filter("glTF", &["glb"]) } }, move |path| { let name = path.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default(); let bytes = glbfig::build_clip(&p, vrm, &name, &cname, &keys)?; std::fs::write(path, bytes).map(|_| format!("Exported {}", path.display())).map_err(|e| e.to_string()) }); } } },
+            "char_load" => fd::pick("pose_char", || crate::tabs::fd::Dialog::new().for_module(Some("pose")).set_title("A saved character").add_filter("Kiln character", &["kchar"])),
             "mirror" => if let Some(k) = self.sel { if let Some(p) = self.sc_mut().props.get_mut(k) { if is_mann(p) { mirror(p); } } },
             "floor" => if let Some(k) = self.sel { if let Some(p) = self.sc_mut().props.get_mut(k) { let lo = lowest(p); p.pos[1] -= if is_mann(p) { lo } else { p.pos[1] }; } },
             "frame" => { let f = self.focus(); let tall = self.sel.and_then(|i| self.sc().props.get(i)).map_or(1.8, |p| if is_mann(p) { if self.joint.is_some_and(|j| j > 0) { 0.8 } else { p.height } } else { p.size[1].max(p.size[0]) }); let s = self.sc_mut(); let c = cam_of(&s.view); let at = f; s.view.pos = (at - c.fwd * (tall * 1.9 + 0.4)).into(); }
@@ -598,12 +598,12 @@ impl Pose {
             if resp.drag_started() { self.carry = Some(Carry::Custom(k)); } if resp.clicked() { let at = self.spot(); self.add(Carry::Custom(k), at); } }
         if self.pending.is_some() { ui.horizontal(|ui| { ui.spinner(); ui.label(egui::RichText::new("Reading the figure…").small().color(theme::BONE3)); }); }
         else if ui.button("Import figure…").on_hover_text("Your own character to pose: .glb, .gltf, .obj, or .fbx / .blend / .dae (read through Blender if it's installed). It should stand in a T- or A-pose").clicked() {
-            fd::pick("pose_fig", || crate::tabs::fd::Dialog::new().set_title("A character to pose (standing in a T- or A-pose)").add_filter("Characters", &["glb", "gltf", "vrm", "obj", "fbx", "blend", "dae"])); }
+            fd::pick("pose_fig", || crate::tabs::fd::Dialog::new().for_module(Some("pose")).set_title("A character to pose (standing in a T- or A-pose)").add_filter("Characters", &["glb", "gltf", "vrm", "obj", "fbx", "blend", "dae"])); }
         theme::section(ui, "Add a prop");
         for (k, name) in PROPS.iter().enumerate().skip(1) { let c = [205, 205, 205]; let resp = row(ui, name, c, self.carry == Some(Carry::Prop(k as u8)));
             if resp.drag_started() { self.carry = Some(Carry::Prop(k as u8)); } if resp.clicked() { let at = self.spot(); self.add(Carry::Prop(k as u8), at); } }
         theme::section(ui, "Your meshes"); ui.horizontal_wrapped(|ui| {
-            if ui.button("Import…").on_hover_text("A .glb, .gltf or .obj file").clicked() { fd::pick("pose_mesh", || crate::tabs::fd::Dialog::new().set_title("A mesh for the scene").add_filter("Meshes", &["glb", "gltf", "obj"])); }
+            if ui.button("Import…").on_hover_text("A .glb, .gltf or .obj file").clicked() { fd::pick("pose_mesh", || crate::tabs::fd::Dialog::new().for_module(Some("pose")).set_title("A mesh for the scene").add_filter("Meshes", &["glb", "gltf", "obj"])); }
             if ui.selectable_label(self.from_model, "From Model").on_hover_text("Bring in what's in the Model tab").clicked() { self.from_model = !self.from_model; } });
         if self.from_model { if let Ok(sc) = crate::tabs::build::scene_handle().read() {
             let roots: Vec<(u32, String)> = sc.objects.iter().filter(|o| o.parent.is_none() && (o.is_mesh() || sc.objects.iter().any(|c| c.parent == Some(o.id)))).map(|o| (o.id, o.name.clone())).collect();
@@ -632,7 +632,7 @@ impl Pose {
                     theme::section(ui, "Pose library");
                     { let mut st = clips::STATE.lock().ok().and_then(|mut g| g.take()).unwrap_or_default(); if !st.loaded { let (a, b) = clips::load_all(); st.poses = a; st.clips = b; st.loaded = true; }
                       ui.horizontal(|ui| { ui.add(egui::TextEdit::singleline(&mut st.name).hint_text("name this pose").desired_width(ui.available_width() - 60.0)); if ui.button("Save").on_hover_text("Keep this pose for any figure").clicked() && !st.name.trim().is_empty() { let mut v = p.pose.clone(); v.resize(17, [0.0; 3]); st.poses.insert(st.name.trim().to_string(), v); st.msg = match clips::save_all(&st.poses, &st.clips) { Ok(_) => format!("Saved pose {}", st.name.trim()), Err(e) => e }; } });
-                      ui.horizontal(|ui| { if crate::theme::small(ui, "Copy pose").on_hover_text("Take this figure's pose to paste on another").clicked() { let mut v = p.pose.clone(); v.resize(17, [0.0; 3]); st.copied = Some(v); } if ui.add_enabled(st.copied.is_some(), egui::Button::new("Paste pose").small()).clicked() { if let Some(v) = &st.copied { p.pose = v.clone(); } } });
+                      ui.horizontal(|ui| { if crate::theme::small(ui, "Copy pose").on_hover_text("Take this figure's pose to paste on another").clicked() { let mut v = p.pose.clone(); v.resize(17, [0.0; 3]); st.copied = Some(v); } if ui.add_enabled(st.copied.is_some(), egui::Button::new("Paste pose").small()).on_disabled_hover_text("Copy a pose first").clicked() { if let Some(v) = &st.copied { p.pose = v.clone(); } } });
                       let names: Vec<String> = st.poses.keys().cloned().collect(); let mut del: Option<String> = None; ui.horizontal_wrapped(|ui| { for n in &names { if crate::theme::small(ui, n).on_hover_text("Apply this pose").clicked() { if let Some(v) = st.poses.get(n) { p.pose = v.clone(); } } if crate::theme::small(ui, "×").on_hover_text("Delete").clicked() { del = Some(n.clone()); } } });
                       if let Some(n) = del { st.poses.remove(&n); let _ = clips::save_all(&st.poses, &st.clips); }
                       theme::section(ui, "Animation");
@@ -640,7 +640,7 @@ impl Pose {
                       let mut kdel: Option<usize> = None; for (i, (t, pose)) in st.keys.clone().iter().enumerate() { ui.horizontal(|ui| { ui.label(egui::RichText::new(format!("{t:.2} s")).monospace().size(12.0)); if crate::theme::small(ui, "Go").on_hover_text("Show this key").clicked() { p.pose = pose.clone(); } if crate::theme::small(ui, "×").clicked() { kdel = Some(i); } }); } if let Some(i) = kdel { st.keys.remove(i); }
                       ui.horizontal(|ui| { ui.add(egui::TextEdit::singleline(&mut st.clip_name).hint_text("clip name").desired_width(ui.available_width() - 100.0)); if ui.button("Save clip").clicked() && !st.clip_name.trim().is_empty() && !st.keys.is_empty() { st.clips.insert(st.clip_name.trim().to_string(), st.keys.clone()); st.msg = match clips::save_all(&st.poses, &st.clips) { Ok(_) => format!("Saved clip {}", st.clip_name.trim()), Err(e) => e }; } });
                       let cn: Vec<String> = st.clips.keys().cloned().collect(); ui.horizontal_wrapped(|ui| { for n in &cn { if crate::theme::small(ui, n).on_hover_text("Load this clip").clicked() { if let Some(k) = st.clips.get(n) { st.keys = k.clone(); st.clip_name = n.clone(); } } } });
-                      ui.horizontal(|ui| { if ui.add_enabled(!st.keys.is_empty(), egui::Button::new("Export animation (.glb)")).clicked() { todo.push("clip_glb"); } if ui.add_enabled(!st.keys.is_empty(), egui::Button::new("(.vrm)")).clicked() { todo.push("clip_vrm"); } });
+                      ui.horizontal(|ui| { if ui.add_enabled(!st.keys.is_empty(), egui::Button::new("Export animation (.glb)")).on_disabled_hover_text("Add keyframes first").clicked() { todo.push("clip_glb"); } if ui.add_enabled(!st.keys.is_empty(), egui::Button::new("(.vrm)")).on_disabled_hover_text("Add keyframes first").clicked() { todo.push("clip_vrm"); } });
                       if !st.msg.is_empty() { ui.label(egui::RichText::new(&st.msg).small().color(theme::BONE3)); }
                       if let Ok(mut g) = clips::STATE.lock() { *g = Some(st); } }
                     theme::section(ui, "Joint");
@@ -685,7 +685,7 @@ impl Pose {
                 ui.label(egui::RichText::new("Scene").size(15.0).strong().color(theme::BONE));
                 ui.label(egui::RichText::new("Click something in the view to pose or move it").small().color(theme::BONE3));
                 theme::section(ui, "Scene");
-                row(ui, "Name", |ui| { ui.add(egui::TextEdit::singleline(&mut s.name).desired_width(ui.available_width() - 8.0)); });
+                row(ui, "Name", |ui| { ui.add(egui::TextEdit::singleline(&mut s.name).id(egui::Id::new("pose_name")).desired_width(ui.available_width() - 8.0)); });
                 row(ui, "Set", |ui| { egui::ComboBox::from_id_salt("pose_set").width(130.0).selected_text(SETS[s.set as usize % 4]).show_ui(ui, |ui| { for (i, n) in SETS.iter().enumerate() { ui.selectable_value(&mut s.set, i as u8, *n); } }); });
                 row(ui, "Floor", |ui| { ui.color_edit_button_srgb(&mut s.floor); ui.label(egui::RichText::new("walls").color(theme::BONE2)); ui.color_edit_button_srgb(&mut s.walls); });
                 ui.horizontal(|ui| { crate::forge_ui::toggle(ui, &mut s.grid, "Grid", ""); crate::forge_ui::toggle(ui, &mut s.shadows, "Shadows", ""); });
@@ -699,9 +699,11 @@ impl Pose {
     }
 }
 impl Tab for Pose {
+    fn undo_step(&mut self, redo: bool) -> bool { self.todo.push(if redo { "redo" } else { "undo" }); true }
     fn id(&self) -> &'static str { "pose" }
     fn title(&self) -> &'static str { "POSE" }
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
+        if crate::theme::rename_key(ui.ctx()) { crate::theme::focus_field(ui.ctx(), "pose_name"); }
         if let Some(p) = fd::take("pose_fig") { let (tx, rx) = std::sync::mpsc::channel(); self.pending = Some(rx); let ctx2 = ui.ctx().clone(); std::thread::spawn(move || { let r = import_figure(&p); let _ = tx.send(r); ctx2.request_repaint(); }); }
         if let Some(rx) = &self.pending { match rx.try_recv() { Ok(Ok((m, key))) => { self.pending = None; notify(Level::Success, if m.rigged { format!("{}: posed with its own skeleton", m.name) } else { format!("{}: no skeleton in the file, so Kiln fitted one", m.name) }); if !self.figures.iter().any(|f| f.0 == key) { self.figures.push((key, Arc::new(m))); } let k = self.figures.iter().position(|f| f.0 == key).unwrap_or(0); let at = self.spot(); self.add(Carry::Custom(k), at); self.rev += 1; }
             Ok(Err(e)) => { self.pending = None; notify(Level::Error, e); } Err(std::sync::mpsc::TryRecvError::Disconnected) => self.pending = None, Err(_) => {} } }
@@ -710,34 +712,32 @@ impl Tab for Pose {
         let ctx = ui.ctx().clone(); if self.doc.scenes.is_empty() { self.doc.scenes.push(Scene::new(0)); } self.fix_sel();
         let names: Vec<String> = self.doc.scenes.iter().map(|s| s.name.clone()).collect(); let cur = self.cur(); let nsc = names.len();
         let (mut gizmo, mut style, mut guides, mut size, mut guides_file, mut speed) = (self.gizmo, self.sc().style, self.sc().guides, self.doc.size, self.sc().guides_file, self.speed);
-        let (can_undo, can_redo) = (!self.undo.is_empty(), !self.redo.is_empty()); let mut todo: Vec<&'static str> = vec![]; let mut todo_l: Vec<&'static str> = vec![]; let mut go = None; let guides_on = guides;
+        let (_can_undo, _can_redo) = (!self.undo.is_empty(), !self.redo.is_empty()); let mut todo: Vec<&'static str> = vec![]; let mut todo_l: Vec<&'static str> = vec![]; let mut go = None; let guides_on = guides;
         theme::top_bar(ui, "pose", |ui| {
             let r = theme::quiet_button(ui, &format!("{}  ▾", names[cur]), "Scenes in this file: each keeps its own set, figures, props and camera");
             egui::Popup::menu(&r).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| { ui.set_min_width(220.0);
                 theme::section(ui, "Scenes"); for (i, n) in names.iter().enumerate() { if ui.selectable_label(i == cur, n).clicked() { go = Some(i); ui.close(); } }
                 ui.separator(); theme::section(ui, "New scene"); for (k, s) in SETS.iter().enumerate() { if ui.button(*s).clicked() { todo_l.push(["new0", "new1", "new2", "new3"][k]); ui.close(); } }
                 ui.separator(); if ui.button("Duplicate this scene").clicked() { todo_l.push("dupscene"); ui.close(); }
-                if ui.add_enabled(nsc > 1, egui::Button::new(egui::RichText::new("Delete this scene").color(theme::DANGER))).clicked() { todo_l.push("delscene"); ui.close(); } });
+                if ui.add_enabled(nsc > 1, egui::Button::new(egui::RichText::new("Delete this scene").color(theme::DANGER))).on_disabled_hover_text("The last scene has to stay").clicked() { todo_l.push("delscene"); ui.close(); } });
             ui.separator();
             theme::segmented(ui, &mut gizmo, &[(0u8, "Move", "Arrows to slide along an axis (W)"), (1, "Turn", "Rings to turn round an axis; with a joint picked they turn the joint (E)"), (3, "Size", "Squares to stretch along an axis, the middle one for all of it (S)"), (2, "No gizmo", "Hide the arrows and rings")]);
             ui.separator();
             theme::segmented(ui, &mut style, &[(0u8, "Shaded", "Light and shadow"), (1, "Line art", "White with black outlines, ready to colour")]);
             ui.toggle_value(&mut guides, "Guides").on_hover_text("Perspective lines through the vanishing points, to line up a drawing");
         }, |ui| {
-            let r = theme::primary_button(ui, "camera", "Render", "Save this scene as a PNG: pick the size here");
-            egui::Popup::menu(&r).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| { ui.set_min_width(260.0);
+            let r = theme::primary_button(ui, "export", "Export", "Save this scene as a PNG: pick the size here");
+            crate::theme::export_window(&r, |ui| { 
                 theme::section(ui, "Render this scene");
                 for (i, (s, l)) in SIZES.iter().zip(["wide", "wide", "wide", "portrait", "phone"]).enumerate() { ui.selectable_value(&mut size, i as u8, format!("{} x {}   ({l})", s.0, s.1)); }
                 ui.label(egui::RichText::new("The frame in the view follows the size").small().color(theme::BONE3));
-                ui.add_space(4.0); ui.add_enabled(guides_on, egui::Checkbox::new(&mut guides_file, "Also save the perspective guides")).on_hover_text("Writes NAME_guides.png next to it, a see-through layer (turn Guides on first)");
+                ui.add_space(4.0); ui.add_enabled(guides_on, egui::Checkbox::new(&mut guides_file, "Also save the perspective guides")).on_disabled_hover_text("Turn Guides on first").on_hover_text("Writes NAME_guides.png next to it, a see-through layer (turn Guides on first)");
                 ui.add_space(8.0); if theme::primary_button(ui, "export", "Save PNG…", "Choose where to save it").clicked() { todo.push("render"); ui.close(); } });
             theme::more_menu(ui, "More", |ui| {
                 if ui.button("Frame the picked thing   F").clicked() { todo.push("frame"); ui.close(); }
                 if ui.button("Reset the camera   Home").clicked() { todo.push("home"); ui.close(); }
                 if ui.button("Mirror the pose   M").clicked() { todo.push("mirror"); ui.close(); }
                 ui.separator(); ui.label(egui::RichText::new("Fly speed (hold the right button, WASD)").small().color(theme::BONE3)); ui.add(theme::slider(&mut speed, 0.3..=12.0).show_value(false)); });
-            if ui.add_enabled(can_redo, |ui: &mut egui::Ui| theme::tool_button(ui, "redo", false, "Redo", "Ctrl+Shift+Z", "")).clicked() { todo.push("redo"); }
-            if ui.add_enabled(can_undo, |ui: &mut egui::Ui| theme::tool_button(ui, "undo", false, "Undo", "Ctrl+Z", "")).clicked() { todo.push("undo"); }
         });
         self.gizmo = gizmo; self.doc.size = size; self.speed = speed; { let s = self.sc_mut(); s.style = style; s.guides = guides; s.guides_file = guides_file; } self.todo.extend(todo); self.todo.extend(todo_l);
         if let Some(i) = go { self.doc.cur = i; self.sel = None; self.joint = None; }
@@ -862,11 +862,10 @@ impl Tab for Pose {
             }
             if resp.drag_stopped() || !ctx.input(|i| i.pointer.any_down()) { self.drag = None; }
             self.ids = ids;
-            ui.painter().text(pos2(area.center().x, area.bottom() + 17.0), egui::Align2::CENTER_BOTTOM, "Drag a part to pose  ·  drag empty space to orbit  ·  right-drag + WASD to fly  ·  F frames", egui::FontId::proportional(11.0), theme::BONE3);
             if let (Some(c), Some(q)) = (self.carry, ctx.input(|i| i.pointer.hover_pos())) { let n = match c { Carry::Prop(k) => PROPS[k as usize].to_string(), Carry::Figure(f) => FIGS[f as usize].to_string(), Carry::Custom(k) => self.figures.get(k).map_or_else(String::new, |f| f.1.name.clone()), Carry::Mesh(m) => self.meshes.get(m).map_or_else(String::new, |m| m.name.clone()) }; ui.painter().text(q + vec2(14.0, 4.0), egui::Align2::LEFT_CENTER, n, egui::FontId::new(13.0, theme::semibold()), theme::EMBER_HI); ctx.set_cursor_icon(egui::CursorIcon::Grabbing); }
             if ctx.input(|i| i.pointer.any_released()) { self.carry = None; }
         });
-        if !self.flying && ctx.memory(|m| m.focused().is_none()) { ctx.input_mut(|i| { use egui::{Key, Modifiers};
+        if !self.flying && !ctx.text_edit_focused() { ctx.input_mut(|i| { use egui::{Key, Modifiers};
             if i.consume_key(Modifiers::COMMAND | Modifiers::SHIFT, Key::Z) || i.consume_key(Modifiers::COMMAND, Key::Y) { self.todo.push("redo"); } else if i.consume_key(Modifiers::COMMAND, Key::Z) { self.todo.push("undo"); }
             if i.consume_key(Modifiers::SHIFT, Key::D) || i.consume_key(Modifiers::COMMAND, Key::D) { self.todo.push("dup"); }
             if i.key_pressed(Key::Delete) || i.key_pressed(Key::X) { self.todo.push("delete"); } if i.modifiers.shift && i.key_pressed(Key::R) { self.todo.push("turnback"); } else if i.key_pressed(Key::R) { self.todo.push("turn"); }

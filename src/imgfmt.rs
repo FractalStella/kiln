@@ -33,7 +33,7 @@ fn gif_first_frame(b: &[u8]) -> Option<image::RgbaImage> {
     let (width, height) = (word(6)?, word(8)?);
     if width == 0 || height == 0 || width * height > 64_000_000 { return None; }
     let flags = *b.get(10)?; let mut at = 13;
-    let mut table = |at: &mut usize, flags: u8| -> Option<Vec<u8>> { let n = 3 << ((flags & 7) + 1); let t = b.get(*at..*at + n)?.to_vec(); *at += n; Some(t) };
+    let table = |at: &mut usize, flags: u8| -> Option<Vec<u8>> { let n = 3 << ((flags & 7) + 1); let t = b.get(*at..*at + n)?.to_vec(); *at += n; Some(t) };
     let global = if flags & 0x80 != 0 { table(&mut at, flags)? } else { vec![] };
     let mut clear: Option<u8> = None;
     loop {

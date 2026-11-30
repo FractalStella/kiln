@@ -262,13 +262,13 @@ impl Rooms {
     fn grid(&self, v: f32) -> f32 { if self.doc.snap { (v / 0.05).round() * 0.05 } else { v } }
     fn label(&self, it: &Item) -> String { match it.mesh { Some(m) => self.meshes.get(m).map_or_else(|| "Missing mesh".into(), |m| m.name.clone()), None => KINDS[it.kind as usize % KINDS.len()].0.to_string() } }
     fn add_mesh_at(&mut self, m: usize, x: f32, z: f32) { let mut it = Item { mesh: Some(m), x, z, color: [255, 255, 255], ..Item::default() }; Rooms::snap(&self.doc, &mut it); self.doc.items.push(it); self.sel = Some(self.doc.items.len() - 1); }
-    fn add_mesh(&mut self, m: Mesh) { if m.tris.is_empty() { notify(Level::Warn, "That file has no mesh Kiln can use"); return; } let n = m.tris.len(); self.meshes.push(Arc::new(m)); let i = self.meshes.len() - 1; let (x, z) = (self.doc.w * 0.5, self.doc.d * 0.5); self.add_mesh_at(i, x, z); self.rev += 1;
+    fn add_mesh(&mut self, m: Mesh) { if m.tris.is_empty() { notify(Level::Warn, "That file has no 3D mesh Kiln can use. Export it again as .glb with the model included"); return; } let n = m.tris.len(); self.meshes.push(Arc::new(m)); let i = self.meshes.len() - 1; let (x, z) = (self.doc.w * 0.5, self.doc.d * 0.5); self.add_mesh_at(i, x, z); self.rev += 1;
         if n > 60_000 { notify(Level::Warn, format!("{} has {n} triangles: the view will be slow; a lighter version works better here", self.meshes[i].name)); } }
     fn add_at(&mut self, kind: u8, x: f32, z: f32) { let k = KINDS[kind as usize]; let mut it = Item { kind, x, z, color: k.3, color2: k.4, ..Item::default() }; Rooms::snap(&self.doc, &mut it); self.doc.items.push(it); self.sel = Some(self.doc.items.len() - 1); }
     fn run(&mut self, what: &str) {
         match what {
             "render" => { let (w, h) = SIZES[self.doc.size as usize % 3]; let doc = self.doc.clone(); let meshes = self.meshes.clone();
-                fd::save(|| crate::tabs::fd::Dialog::new().set_title("Save the background").add_filter("PNG", &["png"]).set_file_name("room.png"), move |path| {
+                fd::save(|| crate::tabs::fd::Dialog::new().for_module(Some("rooms")).set_title("Save the background").add_filter("PNG", &["png"]).set_file_name("room.png"), move |path| {
                     let (px, _) = render(&doc, &meshes, w as usize * 2, h as usize * 2); let big = image::RgbaImage::from_raw(w * 2, h * 2, px).ok_or("render failed")?; let small = image::imageops::resize(&big, w, h, image::imageops::FilterType::Triangle);
                     let b = crate::project::png(w, h, small.as_raw(), image::ExtendedColorType::Rgba8).map_err(|e| e.to_string())?; std::fs::write(path, b).map_err(|e| e.to_string())?;
                     let extra = if doc.guides_file { let g = guide_png(&doc, w as usize, h as usize); let gp = path.with_file_name(format!("{}_guides.png", path.file_stem().map_or_else(|| "room".into(), |s| s.to_string_lossy().to_string()))); std::fs::write(&gp, crate::project::png(w, h, &g, image::ExtendedColorType::Rgba8).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?; format!(" and the guides to {}", gp.display()) } else { String::new() };
@@ -311,7 +311,7 @@ impl Rooms {
         }
         theme::section(ui, "Your meshes");
         ui.horizontal_wrapped(|ui| {
-            if ui.button("Import…").on_hover_text("A .glb, .gltf or .obj file").clicked() { fd::pick("rooms_mesh", || crate::tabs::fd::Dialog::new().set_title("A mesh for the room").add_filter("Meshes", &["glb", "gltf", "obj"])); }
+            if ui.button("Import…").on_hover_text("A .glb, .gltf or .obj file").clicked() { fd::pick("rooms_mesh", || crate::tabs::fd::Dialog::new().for_module(Some("rooms")).set_title("A mesh for the room").add_filter("Meshes", &["glb", "gltf", "obj"])); }
             if ui.selectable_label(self.from_model, "From Model").on_hover_text("Bring in what's in the Model tab").clicked() { self.from_model = !self.from_model; } });
         if self.from_model { let sc = crate::tabs::build::scene_handle(); let sc = sc.read().ok();
             if let Some(sc) = sc { let roots: Vec<(u32, String)> = sc.objects.iter().filter(|o| o.parent.is_none() && (o.is_mesh() || sc.objects.iter().any(|c| c.parent == Some(o.id)))).map(|o| (o.id, o.name.clone())).collect();
@@ -399,32 +399,37 @@ impl Rooms {
         if self.doc != self.seen { self.rev += 1; self.seen = self.doc.clone(); }
     }
     fn plan_screen(&mut self, ui: &mut egui::Ui) {
-        let ctx = ui.ctx().clone(); let mut mode = self.doc.mode; let (can_undo, can_redo) = (!self.undo.is_empty(), !self.redo.is_empty()); let mut todo: Vec<&'static str> = vec![];
+        let ctx = ui.ctx().clone(); let mut mode = self.doc.mode; let (_can_undo, _can_redo) = (!self.undo.is_empty(), !self.redo.is_empty()); let mut todo: Vec<&'static str> = vec![];
         theme::top_bar(ui, "rooms_plan", |ui| {
             mode_switch(ui, &mut mode); ui.separator();
             theme::segmented(ui, &mut self.pu.three_d, &[(false, "Plan", "Draw and arrange from above"), (true, "3D blockout", "Walls, doors, windows and boxes with prototype textures")]);
             ui.separator(); ui.label(egui::RichText::new("Snap").color(theme::BONE2)); theme::segmented(ui, &mut self.pu.snap, &[(0.05f32, "5 cm", "Fine"), (0.25, "25 cm", "Usual"), (1.0, "1 m", "Blockout grid")]);
-        }, |ui| {
-            if ui.add_enabled(can_redo, egui::Button::new("Redo")).on_hover_text("Ctrl+Shift+Z").clicked() { todo.push("redo"); }
-            if ui.add_enabled(can_undo, egui::Button::new("Undo")).on_hover_text("Ctrl+Z").clicked() { todo.push("undo"); }
+        }, |_ui| {
         });
         self.plan_mode(ui);
-        if ctx.memory(|m| m.focused().is_none()) { ctx.input_mut(|i| { use egui::{Key, Modifiers}; if i.consume_key(Modifiers::COMMAND | Modifiers::SHIFT, Key::Z) { todo.push("redo"); } else if i.consume_key(Modifiers::COMMAND, Key::Z) { todo.push("undo"); } }); }
+        if !ctx.text_edit_focused() { ctx.input_mut(|i| { use egui::{Key, Modifiers}; if i.consume_key(Modifiers::COMMAND | Modifiers::SHIFT, Key::Z) { todo.push("redo"); } else if i.consume_key(Modifiers::COMMAND, Key::Z) { todo.push("undo"); } }); }
         self.todo.extend(todo);
         if mode != 0 { self.doc.mode = mode; self.last.mode = mode; }
         self.finish(&ctx);
     }
 }
 impl Tab for Rooms {
+    fn undo_step(&mut self, redo: bool) -> bool { self.todo.push(if redo { "redo" } else { "undo" }); true }
+    fn forge_files(&mut self, stem: &str, cx: &mut TabCtx) -> Vec<crate::auto_export::ForgeFile> {
+        if self.doc.items.is_empty() || self.save_entries(cx).is_empty() { return vec![]; }
+        let (w, h) = SIZES[self.doc.size as usize % 3]; let (w, h) = (w as u32, h as u32); let (doc, meshes) = (self.doc.clone(), self.meshes.clone());
+        vec![crate::auto_export::ForgeFile::later("backgrounds", format!("{stem}.png"), move || { let (px, _) = render(&doc, &meshes, w as usize * 2, h as usize * 2); let Some(big) = image::RgbaImage::from_raw(w * 2, h * 2, px) else { return vec![] }; let small = image::imageops::resize(&big, w, h, image::imageops::FilterType::Triangle); crate::project::png(w, h, small.as_raw(), image::ExtendedColorType::Rgba8).unwrap_or_default() })]
+    }
     fn id(&self) -> &'static str { "rooms" }
     fn title(&self) -> &'static str { "ROOMS" }
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
+        if crate::theme::rename_key(ui.ctx()) { crate::theme::focus_field(ui.ctx(), "rooms_name"); }
         if let Some(p) = fd::take("rooms_mesh") { match mesh_from_file(&p) { Ok(m) => self.add_mesh(m), Err(e) => notify(Level::Error, format!("Couldn't read {}: {e}", p.display())) } }
         let ctx = ui.ctx().clone(); self.sel = self.sel.filter(|k| *k < self.doc.items.len());
         if self.doc.mode == 0 { self.plan_screen(ui); return; }
         let ctx2 = ctx.clone(); self.make_thumbs(&ctx2);
         let (mut view, mut cam, mut fov, mut light, mut style, mut guides) = (self.view, self.doc.cam, self.doc.fov, self.doc.light, self.doc.style, self.doc.guides);
-        let (mut size, mut guides_file) = (self.doc.size, self.doc.guides_file); let (can_undo, can_redo) = (!self.undo.is_empty(), !self.redo.is_empty()); let mut todo: Vec<&'static str> = vec![]; let look = format!("{} · {} light, as in the view", ["Shaded", "Line art"][style as usize % 2], LIGHTS[light as usize % 3]);
+        let (mut size, mut guides_file) = (self.doc.size, self.doc.guides_file); let (_can_undo, _can_redo) = (!self.undo.is_empty(), !self.redo.is_empty()); let mut todo: Vec<&'static str> = vec![]; let look = format!("{} · {} light, as in the view", ["Shaded", "Line art"][style as usize % 2], LIGHTS[light as usize % 3]);
         let mut mode = self.doc.mode;
         theme::top_bar(ui, "rooms", |ui| {
             mode_switch(ui, &mut mode); ui.separator();
@@ -438,16 +443,14 @@ impl Tab for Rooms {
             theme::segmented(ui, &mut style, &[(0u8, "Shaded", "Colours and light"), (1, "Line art", "White with black outlines, ready to colour")]);
             ui.toggle_value(&mut guides, "Guides").on_hover_text("Perspective lines through the vanishing points, to line up drawings");
         }, |ui| {
-            let r = theme::primary_button(ui, "camera", "Render", "Save the background as a PNG: pick the size here");
-            egui::Popup::menu(&r).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| { ui.set_min_width(300.0);
+            let r = theme::primary_button(ui, "export", "Export", "Save the background as a PNG: pick the size here");
+            crate::theme::export_window(&r, |ui| { 
                 theme::section(ui, "Render the background");
                 ui.label(egui::RichText::new("Size").color(theme::BONE2)); theme::segmented(ui, &mut size, &[(0u8, "1280 x 720", "HD"), (1, "1920 x 1080", "Full HD"), (2, "2560 x 1440", "QHD")]);
                 ui.add_space(6.0); crate::forge_ui::toggle(ui, &mut guides_file, "Also save the perspective guides", "Writes NAME_guides.png next to it, a see-through layer for your painting program");
                 ui.label(egui::RichText::new(&look).small().color(theme::BONE3));
                 ui.add_space(8.0); if theme::primary_button(ui, "export", "Save PNG…", "Choose where to save it").clicked() { todo.push("render"); ui.close(); } });
             theme::more_menu(ui, "More", |ui| { if ui.button(egui::RichText::new("Empty the room").color(theme::DANGER)).on_hover_text("Take every piece out (Ctrl+Z brings them back)").clicked() { todo.push("empty"); ui.close(); } });
-            if ui.add_enabled(can_redo, |ui: &mut egui::Ui| theme::tool_button(ui, "redo", false, "Redo", "Ctrl+Shift+Z", "")).clicked() { todo.push("redo"); }
-            if ui.add_enabled(can_undo, |ui: &mut egui::Ui| theme::tool_button(ui, "undo", false, "Undo", "Ctrl+Z", "")).clicked() { todo.push("undo"); }
         });
         (self.view, self.doc.cam, self.doc.fov, self.doc.light, self.doc.style, self.doc.guides, self.doc.size, self.doc.guides_file) = (view, cam, fov, light, style, guides, size, guides_file); self.todo.extend(todo);
         let w = ui.available_width();
@@ -479,7 +482,7 @@ impl Tab for Rooms {
                     match self.drag { Some(Drag::Item(i, ox, oz)) if resp.dragged() => { if let Some(f) = floor_at(&self.doc, q) { let (x, z) = (self.grid(f.x + ox), self.grid(f.z + oz)); let doc = self.doc.clone(); let it = &mut self.doc.items[i]; it.x = x; it.z = z; Rooms::snap(&doc, it); } }
                         Some(Drag::Orbit) if resp.dragged() => { let d = resp.drag_delta(); if ctx.input(|i| i.modifiers.shift || i.pointer.middle_down() || i.pointer.secondary_down()) { self.doc.lift = (self.doc.lift + d.y * 0.01).clamp(-3.0, 6.0); self.doc.orbit[0] += d.x * 0.1; } else { self.doc.orbit[0] += d.x * 0.4; self.doc.orbit[1] = (self.doc.orbit[1] + d.y * 0.3).clamp(-60.0, 89.0); } }
                         _ => {} }
-                    if resp.hovered() { let (up, dn) = ctx.input(|i| (i.key_down(egui::Key::E) || i.key_down(egui::Key::PageUp), i.key_down(egui::Key::Q) || i.key_down(egui::Key::PageDown))); if (up || dn) && ctx.memory(|m| m.focused().is_none()) { if self.doc.cam != 5 { self.doc.cam = 5; } self.doc.lift = (self.doc.lift + if up { 0.03 } else { -0.03 }).clamp(-3.0, 6.0); ctx.request_repaint(); } }
+                    if resp.hovered() { let (up, dn) = ctx.input(|i| (i.key_down(egui::Key::E) || i.key_down(egui::Key::PageUp), i.key_down(egui::Key::Q) || i.key_down(egui::Key::PageDown))); if (up || dn) && !ctx.text_edit_focused() { if self.doc.cam != 5 { self.doc.cam = 5; } self.doc.lift = (self.doc.lift + if up { 0.03 } else { -0.03 }).clamp(-3.0, 6.0); ctx.request_repaint(); } }
                     if resp.hovered() { let sc = ctx.input(|i| i.smooth_scroll_delta.y); if sc != 0.0 { if self.doc.cam != 5 { self.doc.cam = 5; } self.doc.orbit[2] = (self.doc.orbit[2] * (1.0 - sc * 0.0015)).clamp(0.3, 4.0); } }
                     if let Some(kind) = self.carry { if ctx.input(|i| i.pointer.any_released()) && rect.contains(q) { if let Some(f) = floor_at(&self.doc, q) { let (x, z) = (self.grid(f.x), self.grid(f.z)); self.add_at(kind, x, z); } self.carry = None; } }
                     if let Some(m) = self.carry_mesh { if ctx.input(|i| i.pointer.any_released()) && rect.contains(q) { if let Some(f) = floor_at(&self.doc, q) { let (x, z) = (self.grid(f.x), self.grid(f.z)); self.add_mesh_at(m, x, z); } self.carry_mesh = None; } }
@@ -491,7 +494,7 @@ impl Tab for Rooms {
             if let (Some(m), Some(q)) = (self.carry_mesh, ctx.input(|i| i.pointer.hover_pos())) { if let Some(mm) = self.meshes.get(m) { ui.painter().text(q + vec2(14.0, 4.0), egui::Align2::LEFT_CENTER, &mm.name, egui::FontId::new(13.0, theme::semibold()), theme::EMBER_HI); ctx.set_cursor_icon(egui::CursorIcon::Grabbing); } }
             if ctx.input(|i| i.pointer.any_released()) { self.carry = None; self.carry_mesh = None; }
         });
-        if ctx.memory(|m| m.focused().is_none()) { ctx.input_mut(|i| { use egui::{Key, Modifiers};
+        if !ctx.text_edit_focused() { ctx.input_mut(|i| { use egui::{Key, Modifiers};
             if i.consume_key(Modifiers::COMMAND | Modifiers::SHIFT, Key::Z) { self.todo.push("redo"); } else if i.consume_key(Modifiers::COMMAND, Key::Z) { self.todo.push("undo"); } if i.consume_key(Modifiers::COMMAND, Key::D) { self.todo.push("dup"); }
             if i.key_pressed(Key::Delete) { self.todo.push("delete"); } if i.key_pressed(Key::Escape) { self.sel = None; } if i.modifiers.shift && i.key_pressed(Key::R) { self.todo.push("turnback"); } else if i.key_pressed(Key::R) { self.todo.push("turn"); }
             if let Some(k) = self.sel { let step = if i.modifiers.shift { 0.25 } else { 0.05 }; let (dx, dz) = (i.key_pressed(Key::ArrowRight) as i32 - i.key_pressed(Key::ArrowLeft) as i32, i.key_pressed(Key::ArrowUp) as i32 - i.key_pressed(Key::ArrowDown) as i32);

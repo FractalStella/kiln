@@ -140,13 +140,25 @@ impl Particles {
             "picture" => fd::pick("fx_pic", || crate::tabs::fd::Dialog::new().set_title("A picture to use as the particle").add_filter("Pictures", &crate::imgfmt::EXTS)),
             "add" => { self.fx.emitters.push(Emitter { name: format!("Emitter {}", self.fx.emitters.len() + 1), ..Emitter::default() }); self.cur = self.fx.emitters.len() - 1; }
             "dup" => { if let Some(e) = self.fx.emitters.get(self.cur).cloned() { self.fx.emitters.insert(self.cur + 1, Emitter { name: format!("{} copy", e.name), ..e }); self.cur += 1; } }
-            "del" => { if self.fx.emitters.len() > 1 { self.fx.emitters.remove(self.cur); self.cur = self.cur.saturating_sub(1); } }
+            "del" => { if self.fx.emitters.len() > 1 { notify(Level::Info, format!("Removed “{}”. Ctrl+Z brings it back", self.fx.emitters[self.cur].name)); self.fx.emitters.remove(self.cur); self.cur = self.cur.saturating_sub(1); } }
             "restart" => self.sim = Sim::new(),
             _ => {}
         }
     }
 }
 impl Tab for Particles {
+    fn shell_undo(&self) -> bool { true }
+    fn undo_restore(&mut self, e: &HashMap<String, Vec<u8>>, cx: &mut TabCtx) { let (cur, playing, speed) = (self.cur, self.playing, self.speed); self.load_entries(e, cx); self.cur = cur.min(self.fx.emitters.len().saturating_sub(1)); self.playing = playing; self.speed = speed; }
+    fn forge_files(&mut self, stem: &str, _cx: &mut TabCtx) -> Vec<crate::auto_export::ForgeFile> {
+        if !self.fx.emitters.iter().any(|e| e.on) { return vec![]; }
+        let Some((project, game)) = crate::auto_export::game_folder() else { return vec![] };
+        let res = crate::auto_export::res_dir(&project, &game, "effects");
+        let name: String = stem.chars().map(|c| if c.is_alphanumeric() { c.to_ascii_lowercase() } else { '_' }).collect();
+        let scene = godot_scene(&self.fx, &name).replace(&format!("res://{name}_"), &format!("{res}/{name}_"));
+        let mut out = vec![crate::auto_export::ForgeFile::new("effects", format!("{name}.tscn"), scene.into_bytes())];
+        for (i, e) in self.fx.emitters.iter().enumerate().filter(|(_, e)| e.on) { let png = if e.look == 5 && !self.custom_png.is_empty() { self.custom_png.clone() } else { crate::project::png(TEX as u32, TEX as u32, &self.looks[(e.look as usize).min(4)], image::ExtendedColorType::Rgba8).unwrap_or_default() }; out.push(crate::auto_export::ForgeFile::new("effects", format!("{name}_{i}.png"), png)); }
+        out
+    }
     fn assets(&self) -> Vec<crate::tabs::library::Provided> {
         if self.fx == Effect::default() && self.custom_png.is_empty() { return vec![]; }
         let name = self.file_name(); let scene = godot_scene(&self.fx, &name).replace(&format!("res://{name}_"), &format!("{{{{RES}}}}{name}_"));
@@ -158,8 +170,9 @@ impl Tab for Particles {
     fn test_scenario(&mut self, _cx: &mut TabCtx) { let mut e = preset("Fire"); e.extend(preset("Sparks")); self.fx.emitters = e; self.fx.name = "Campfire".into(); self.sim = Sim::new(); for _ in 0..90 { self.sim.step(&self.fx, 1.0 / 30.0); } }
     fn title(&self) -> &'static str { "PARTICLES" }
     fn ui(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
+        { let (delete, rename) = theme::list_keys(ui.ctx()); if delete { self.todo.push("del"); } if rename { theme::focus_field(ui.ctx(), "particles_emitter_name"); } }
         let ctx = ui.ctx().clone();
-        if let Some(p) = fd::take("fx_pic") { match std::fs::read(&p).ok().and_then(|b| crate::project::decode_rgba(&b).map(|d| (d, b))) { Some((d, b)) => { self.custom = Some(d); self.custom_png = b; self.texs.remove(&5); if let Some(e) = self.fx.emitters.get_mut(self.cur) { e.look = 5; } } None => notify(Level::Warn, "That picture could not be read") } }
+        if let Some(p) = fd::take("fx_pic") { match std::fs::read(&p).ok().and_then(|b| crate::project::decode_rgba(&b).map(|d| (d, b))) { Some((d, b)) => { self.custom = Some(d); self.custom_png = b; self.texs.remove(&5); if let Some(e) = self.fx.emitters.get_mut(self.cur) { e.look = 5; } } None => notify(Level::Warn, "That picture could not be read. Use a PNG, JPG, WebP, GIF or BMP file") } }
         self.cur = self.cur.min(self.fx.emitters.len().saturating_sub(1));
         let mut exp = None;
         theme::top_bar(ui, "particles", |ui| {
@@ -172,7 +185,7 @@ impl Tab for Particles {
                 if ui.button("Add an emitter").clicked() { self.todo.push("add"); ui.close(); }
             });
         });
-        if let Some(r) = exp { egui::Popup::menu(&r).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| { ui.set_min_width(260.0);
+        if let Some(r) = exp { crate::theme::export_window(&r, |ui| { 
             theme::section(ui, "Game engine");
             if ui.button("Godot scene (CPUParticles2D)…").on_hover_text("A .tscn with one emitter node per layer, plus their textures").clicked() { self.todo.push("godot"); ui.close(); }
             theme::section(ui, "Rendered loop");
@@ -184,7 +197,7 @@ impl Tab for Particles {
         egui::Panel::left("fx_layers").default_size((w * 0.17).clamp(190.0, 250.0)).size_range(170.0..=320.0).frame(theme::card()).show(ui, |ui| theme::fixed_panel(ui, |ui| {
             ui.horizontal(|ui| { ui.label(egui::RichText::new("EMITTERS").size(10.0).extra_letter_spacing(1.4).color(theme::BONE3));
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { if theme::tool_button(ui, "plus", false, "Add an emitter", "", "Another layer: flames plus embers, glow plus motes").clicked() { self.todo.push("add"); } }); });
-            ui.label(egui::RichText::new("Drawn bottom to top").small().color(theme::BONE3)); ui.add_space(2.0);
+            ui.add_space(2.0);
             let n = self.fx.emitters.len(); let mut mv: Option<(usize, bool)> = None;
             for i in 0..n { ui.horizontal(|ui| {
                 let on = self.fx.emitters[i].on;
@@ -195,9 +208,9 @@ impl Tab for Particles {
                 if r.clicked() { self.cur = i; }
                 r.context_menu(|ui| { self.cur = i;
                     if ui.button("Duplicate").clicked() { self.todo.push("dup"); ui.close(); }
-                    if ui.add_enabled(i + 1 < n, egui::Button::new("Move up (drawn later)")).clicked() { mv = Some((i, true)); ui.close(); }
-                    if ui.add_enabled(i > 0, egui::Button::new("Move down")).clicked() { mv = Some((i, false)); ui.close(); }
-                    if ui.add_enabled(n > 1, egui::Button::new("Delete")).clicked() { self.todo.push("del"); ui.close(); } });
+                    if ui.add_enabled(i + 1 < n, egui::Button::new("Move up (drawn later)")).on_disabled_hover_text("Already at the top").clicked() { mv = Some((i, true)); ui.close(); }
+                    if ui.add_enabled(i > 0, egui::Button::new("Move down")).on_disabled_hover_text("Already at the bottom").clicked() { mv = Some((i, false)); ui.close(); }
+                    if ui.add_enabled(n > 1, egui::Button::new("Delete")).on_disabled_hover_text("The last emitter has to stay").clicked() { self.todo.push("del"); ui.close(); } });
             }); }
             if let Some((i, up)) = mv { let j = if up { i + 1 } else { i - 1 }; self.fx.emitters.swap(i, j); self.cur = j; }
             ui.horizontal(|ui| { if theme::quiet_button(ui, "Duplicate", "A copy of the selected emitter").clicked() { self.todo.push("dup"); } ui.add_enabled_ui(n > 1, |ui| { if theme::quiet_button(ui, "Delete", "Remove the selected emitter").clicked() { self.todo.push("del"); } }); });
@@ -206,7 +219,7 @@ impl Tab for Particles {
             if self.replaced.is_some() && theme::quiet_button(ui, "Bring back my last effect", "Put back what you had before starting over or picking a preset").clicked() && let Some(old) = self.replaced.take() { self.replaced = Some(std::mem::replace(&mut self.fx, old)); self.cur = 0; self.sim = Sim::new(); self.guide = None; }
             ui.add_space(4.0);
             theme::section(ui, "Presets");
-            ui.label(egui::RichText::new("Click to start from one. Right-click to add its layers").small().color(theme::BONE3)); ui.add_space(2.0);
+            ui.add_space(2.0);
             self.preset_thumbs(&ctx);
             egui::ScrollArea::vertical().id_salt("fx_presets").auto_shrink([false, false]).show(ui, |ui| {
                 let cw = ((ui.available_width() - 6.0) / 2.0).floor(); let mut pick: Option<(usize, bool)> = None;
@@ -224,15 +237,15 @@ impl Tab for Particles {
         }));
         egui::Panel::right("fx_props").default_size((w * 0.23).clamp(270.0, 340.0)).size_range(250.0..=420.0).frame(theme::card()).show(ui, |ui| theme::fixed_panel(ui, |ui| { egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
             let Some(e) = self.fx.emitters.get_mut(self.cur) else { return }; let mut pick = false; let mut marks: Vec<Rect> = vec![];
-            fn row(ui: &mut egui::Ui, l: &str, f: impl FnOnce(&mut egui::Ui)) { ui.horizontal(|ui| { ui.add_sized([86.0, 20.0], egui::Label::new(egui::RichText::new(l).color(theme::BONE2))); f(ui); }); }
-            fn pair(ui: &mut egui::Ui, v: &mut [f32; 2], lo: f32, hi: f32, sp: f32, suf: &str) { ui.add(theme::drag_value(&mut v[0]).range(lo..=hi).speed(sp).suffix(suf)); ui.label("to"); ui.add(theme::drag_value(&mut v[1]).range(lo..=hi).speed(sp).suffix(suf)); }
-            ui.add(egui::TextEdit::singleline(&mut e.name).desired_width(f32::INFINITY).font(egui::FontId::new(15.0, theme::semibold()))).on_hover_text("Emitter name");
+            fn row(ui: &mut egui::Ui, l: &str, f: impl FnOnce(&mut egui::Ui)) { ui.horizontal(|ui| { ui.add_sized([74.0, 20.0], egui::Label::new(egui::RichText::new(l).color(theme::BONE2))); f(ui); }); }
+            fn pair(ui: &mut egui::Ui, v: &mut [f32; 2], lo: f32, hi: f32, sp: f32, suf: &str) { ui.spacing_mut().item_spacing.x = 5.0; let each = ((ui.available_width() - 34.0) / 2.0).floor().clamp(36.0, 52.0); ui.add_sized([each, 20.0], theme::drag_value(&mut v[0]).range(lo..=hi).speed(sp).suffix(suf)); ui.label("to"); ui.add_sized([each, 20.0], theme::drag_value(&mut v[1]).range(lo..=hi).speed(sp).suffix(suf)); }
+            ui.add(egui::TextEdit::singleline(&mut e.name).id(egui::Id::new("particles_emitter_name")).desired_width(f32::INFINITY).font(egui::FontId::new(15.0, theme::semibold()))).on_hover_text("Emitter name");
             marks.push(ui.scope(|ui| theme::section(ui, "Look")).response.rect); ui.horizontal_wrapped(|ui| { for (i, l) in LOOKS.iter().enumerate() { if i == 5 { if ui.selectable_label(e.look == 5, "Picture…").on_hover_text("Use your own PNG").clicked() { pick = true; } } else { ui.selectable_value(&mut e.look, i as u8, *l); } } });
             crate::forge_ui::toggle(ui, &mut e.additive, "Glow (additive blending)", "Overlapping particles brighten each other: fire, magic, sparks. Off for smoke, rain, snow");
             marks.push(ui.scope(|ui| theme::section(ui, "Where they start")).response.rect); row(ui, "Shape", |ui| { egui::ComboBox::from_id_salt("fx_shape").width(110.0).selected_text(SHAPES[e.shape as usize % 5]).show_ui(ui, |ui| { for (i, s) in SHAPES.iter().enumerate() { ui.selectable_value(&mut e.shape, i as u8, *s); } }); });
             if e.shape == 1 || e.shape == 2 { row(ui, "Radius", |ui| { ui.add(theme::drag_value(&mut e.area[0]).range(0.0..=600.0)); }); } if e.shape == 3 { row(ui, "Half size", |ui| { ui.add(theme::drag_value(&mut e.area[0]).range(0.0..=600.0)); ui.label("x"); ui.add(theme::drag_value(&mut e.area[1]).range(0.0..=600.0)); }); } if e.shape == 4 { row(ui, "Width", |ui| { ui.add(theme::drag_value(&mut e.area[0]).range(0.0..=1200.0)); }); }
             row(ui, "Offset", |ui| { ui.add(theme::drag_value(&mut e.offset[0]).range(-600.0..=600.0)); ui.add(theme::drag_value(&mut e.offset[1]).range(-600.0..=600.0)); });
-            marks.push(ui.scope(|ui| theme::section(ui, "How many")).response.rect); row(ui, "Per second", |ui| { ui.add(theme::drag_value(&mut e.rate).range(0.0..=2000.0).speed(0.5)); }); row(ui, "Burst", |ui| { ui.add(theme::drag_value(&mut e.burst).range(0..=1000)).on_hover_text("This many at once, each time the loop starts"); }); row(ui, "Life", |ui| pair(ui, &mut e.life, 0.02, 30.0, 0.01, " s"));
+            marks.push(ui.scope(|ui| theme::section(ui, "How many")).response.rect); row(ui, "Per second", |ui| { ui.add(theme::drag_value(&mut e.rate).range(0.0..=2000.0).speed(0.5)); }); row(ui, "Burst", |ui| { ui.add(theme::drag_value(&mut e.burst).range(0..=1000)).on_hover_text("This many at once, each time the loop starts"); }); row(ui, "Life (s)", |ui| pair(ui, &mut e.life, 0.02, 30.0, 0.01, ""));
             marks.push(ui.scope(|ui| theme::section(ui, "Movement")).response.rect); row(ui, "Speed", |ui| pair(ui, &mut e.speed, 0.0, 3000.0, 1.0, "")); row(ui, "Direction", |ui| { ui.add(theme::drag_value(&mut e.angle).range(-360.0..=360.0).suffix("°")).on_hover_text("90 is straight up, 0 is right"); ui.label("spread"); ui.add(theme::drag_value(&mut e.spread).range(0.0..=360.0).suffix("°")); });
             row(ui, "Gravity", |ui| { ui.add(theme::drag_value(&mut e.gravity[0]).range(-3000.0..=3000.0)); ui.add(theme::drag_value(&mut e.gravity[1]).range(-3000.0..=3000.0)).on_hover_text("Positive pulls down"); }); row(ui, "Drag", |ui| { ui.add(theme::drag_value(&mut e.drag).range(0.0..=20.0).speed(0.02)); }); row(ui, "Spin", |ui| pair(ui, &mut e.spin, -1440.0, 1440.0, 1.0, "°/s"));
             marks.push(ui.scope(|ui| theme::section(ui, "Over its life")).response.rect); row(ui, "Size", |ui| pair(ui, &mut e.size, 0.0, 600.0, 0.2, ""));
@@ -268,7 +281,7 @@ impl Tab for Particles {
                 let base = m.vertices.len() as u32; for (pp, uv) in [(ctr - ax - ay, pos2(0.0, 0.0)), (ctr + ax - ay, pos2(1.0, 0.0)), (ctr + ax + ay, pos2(1.0, 1.0)), (ctr - ax + ay, pos2(0.0, 1.0))] { m.vertices.push(egui::epaint::Vertex { pos: pp, uv, color: col }); }
                 m.add_triangle(base, base + 1, base + 2); m.add_triangle(base, base + 2, base + 3); }
             for (_, m) in meshes { p.add(m); }
-            if ctx.memory(|m| m.focused().is_none()) && ctx.input(|i| i.key_pressed(egui::Key::Space)) { self.playing = !self.playing; }
+            if !ctx.text_edit_focused() && ctx.input(|i| i.key_pressed(egui::Key::Space)) { self.playing = !self.playing; }
             if let Some(step) = self.guide {
                 let (title, text) = GUIDE[step.min(4)];
                 let card = Rect::from_min_size(rect.min + vec2(12.0, 12.0), vec2((rect.width() - 24.0).min(430.0), 150.0));
@@ -277,7 +290,7 @@ impl Tab for Particles {
                     ui.label(egui::RichText::new(format!("Step {} of 5 · {title}", step + 1)).strong().color(theme::EMBER_HI));
                     ui.add(egui::Label::new(egui::RichText::new(text).color(theme::BONE2)).wrap());
                     ui.label(egui::RichText::new("Change the settings outlined on the right and watch the preview").small().color(theme::BONE3));
-                    ui.horizontal(|ui| { if ui.add_enabled(step > 0, egui::Button::new("Back")).clicked() { self.guide = Some(step - 1); } if ui.button(if step == 4 { "Done" } else { "Next" }).clicked() { self.guide = (step < 4).then_some(step + 1); self.guide_shown = None; } if step < 4 && ui.button("Close guide").clicked() { self.guide = None; } });
+                    ui.horizontal(|ui| { if ui.add_enabled(step > 0, egui::Button::new("Back")).on_disabled_hover_text("This is the first step").clicked() { self.guide = Some(step - 1); } if ui.button(if step == 4 { "Done" } else { "Next" }).clicked() { self.guide = (step < 4).then_some(step + 1); self.guide_shown = None; } if step < 4 && ui.button("Close guide").clicked() { self.guide = None; } });
                 }); });
             }
         });

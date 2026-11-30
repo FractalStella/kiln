@@ -109,7 +109,7 @@ const ACCENTS: [(&str, Color32); 4] = [("Ember", Color32::from_rgb(214, 106, 48)
 
 const ITEMS: [(usize, &str, &str, &str); 26] = [
     (1, "wrap_lines", "Wrap long lines", "Long lines continue underneath instead of scrolling sideways"),
-    (1, "external_on_open", "Open scripts in the external editor", "Double-clicking a script starts the external editor command"),
+    (1, "external_on_open", "Open files with", "The program a script or text file opens in when you double-click it"),
     (6, "clear_output_on_play", "Clear the output on Play", "Start every run with an empty Output panel"),
     (6, "restore_scenes", "Reopen scene tabs", "Open the scenes you had open when the project was last used"),
     (0, "ui_scale", "Interface scale", "Makes every panel bigger or smaller"),
@@ -122,7 +122,7 @@ const ITEMS: [(usize, &str, &str, &str); 26] = [
     (1, "minimap", "Minimap", "Overview strip beside the script"),
     (1, "auto_indent", "Auto indent", "Keep the indent of the line above"),
     (1, "trim_whitespace", "Trim trailing whitespace on save", "Removes spaces at line ends"),
-    (1, "external_editor", "External editor command", "Program to open scripts in, for example code {file}"),
+    (1, "external_editor", "Command for that program", "Filled in for you. {file} is the file and {line} the line"),
     (2, "grid_size", "Grid size", "Spacing of the stage grid for new scenes"),
     (2, "snap_step", "Snap step", "Distance moved when snapping"),
     (2, "look_sensitivity", "Camera sensitivity", "Mouse speed for orbit and look"),
@@ -202,7 +202,7 @@ fn control(prefs: &mut EditorPrefs, ui: &mut egui::Ui, id: &str) {
         "autosave_minutes" => drop(ui.add(egui::DragValue::new(&mut prefs.autosave_minutes).range(0..=240))),
         "show_known_godot_messages" => drop(ui.checkbox(&mut prefs.show_known_godot_messages, "")),
         "wrap_lines" => drop(ui.checkbox(&mut prefs.wrap_lines, "")),
-        "external_on_open" => drop(ui.checkbox(&mut prefs.external_on_open, "")),
+        "external_on_open" => super::ide_pick::picker(ui, &mut prefs.external_editor, &mut prefs.external_on_open),
         "clear_output_on_play" => drop(ui.checkbox(&mut prefs.clear_output_on_play, "")),
         "restore_scenes" => drop(ui.checkbox(&mut prefs.restore_scenes, "")),
         _ => {}
@@ -216,7 +216,6 @@ pub struct Ep {
     pub query: String,
     pub doc_open: bool,
     pub doc_query: String,
-    pub doc_class: String,
     pub doc_for_query: String,
     pub classes: Vec<(String, String)>,
     pub list_asked: bool,
@@ -243,7 +242,6 @@ impl Default for Ep {
             query: String::new(),
             doc_open: false,
             doc_query: String::new(),
-            doc_class: String::new(),
             doc_for_query: String::new(),
             classes: Vec::new(),
             list_asked: false,
@@ -264,36 +262,9 @@ impl Default for Ep {
 }
 
 pub fn open_path(target: &str) {
-    let _ = if cfg!(windows) {
-        std::process::Command::new("cmd").args(["/C", "start", "", target]).spawn()
-    } else if cfg!(target_os = "macos") {
-        std::process::Command::new("open").arg(target).spawn()
-    } else {
-        std::process::Command::new("xdg-open").arg(target).spawn()
-    };
+    let _ = crate::open_target::open_target(target);
 }
 
-pub fn search_classes<'a>(classes: &'a [(String, String)], query: &str, limit: usize) -> Vec<&'a str> {
-    let needle: String = query.trim().to_lowercase();
-    let mut exact: Vec<&str> = Vec::new();
-    let mut prefix: Vec<&str> = Vec::new();
-    let mut inside: Vec<&str> = Vec::new();
-    for (name, _) in classes {
-        let lower: String = name.to_lowercase();
-        if needle.is_empty() || lower == needle {
-            if lower == needle && !needle.is_empty() {
-                exact.push(name);
-            } else {
-                prefix.push(name);
-            }
-        } else if lower.starts_with(&needle) {
-            prefix.push(name);
-        } else if lower.contains(&needle) {
-            inside.push(name);
-        }
-    }
-    exact.into_iter().chain(prefix).chain(inside).take(limit).collect()
-}
 
 pub fn report_text(version: &str, project: &str, status: &str, engine_ready: bool) -> String {
     format!("Kiln {version}\nPlatform: {} {}\nProject: {project}\nEngine: {status} (ready: {engine_ready})\n\nWhat I did:\n\nWhat I expected:\n\nWhat happened instead:\n", std::env::consts::OS, std::env::consts::ARCH)
@@ -397,16 +368,6 @@ impl Engine {
         }
     }
 
-    fn goto_class(&mut self, class: &str) {
-        let ep = &mut self.xf.x.ep;
-        if ep.doc_class == class {
-            return;
-        }
-        ep.trail.truncate(ep.at + usize::from(!ep.trail.is_empty()));
-        ep.trail.push(class.to_string());
-        ep.at = ep.trail.len() - 1;
-        ep.doc_class = class.to_string();
-    }
 
     pub(super) fn editor_prefs_windows(&mut self, ctx: &egui::Context) {
         if !self.xf.x.ep.loaded {
@@ -545,79 +506,6 @@ impl Engine {
         }
     }
 
-    fn class_window(&mut self, ctx: &egui::Context) {
-        if !self.xf.x.ep.doc_open {
-            return;
-        }
-        if !self.xf.x.ep.list_asked && self.host.is_some() {
-            self.xf.x.ep.list_asked = true;
-            self.call("class_list", Value::Null, Rk::ClassList);
-        }
-        if self.xf.x.ep.doc_query != self.xf.x.ep.doc_for_query {
-            self.xf.x.ep.doc_for_query = self.xf.x.ep.doc_query.clone();
-            let first: Option<String> = search_classes(&self.xf.x.ep.classes, &self.xf.x.ep.doc_query, 1).first().map(|name| name.to_string());
-            if let (Some(first), false) = (first, self.xf.x.ep.doc_query.trim().is_empty()) {
-                self.goto_class(&first);
-            }
-        }
-        let current: String = self.xf.x.ep.doc_class.clone();
-        if !current.is_empty() && !self.xf.x.ep.docs.contains_key(&current) && self.xf.x.ep.asked.insert(current.clone()) && self.host.is_some() {
-            self.call("class_doc", json!([current.clone()]), Rk::ClassDoc(current.clone()));
-        }
-        let mut open: bool = true;
-        let mut go: Option<String> = None;
-        let mut step: i32 = 0;
-        let found: Vec<String> = search_classes(&self.xf.x.ep.classes, &self.xf.x.ep.doc_query, 150).into_iter().map(String::from).collect();
-        let doc: Option<Value> = self.xf.x.ep.docs.get(&current).cloned();
-        let (at, trail_len) = (self.xf.x.ep.at, self.xf.x.ep.trail.len());
-        egui::Window::new("Class reference").open(&mut open).default_width(760.0).default_height(520.0).show(ctx, |ui| { theme::dialog_look(ui);
-            ui.horizontal(|ui| {
-                if ui.add_enabled(at > 0, egui::Button::new("Back")).clicked() {
-                    step = -1;
-                }
-                if ui.add_enabled(at + 1 < trail_len, egui::Button::new("Forward")).clicked() {
-                    step = 1;
-                }
-                ui.add(egui::TextEdit::singleline(&mut self.xf.x.ep.doc_query).hint_text("Search any class").desired_width(f32::INFINITY));
-            });
-            ui.separator();
-            ui.horizontal_top(|ui| {
-                egui::ScrollArea::vertical().id_salt("ep_class_list").max_height(440.0).max_width(190.0).show(ui, |ui| {
-                    ui.set_width(180.0);
-                    for name in &found {
-                        if ui.selectable_label(*name == current, name).clicked() {
-                            go = Some(name.clone());
-                        }
-                    }
-                });
-                ui.separator();
-                egui::ScrollArea::vertical().id_salt("ep_class_doc").max_height(440.0).show(ui, |ui| {
-                    if current.is_empty() {
-                        ui.label(RichText::new(if self.xf.x.ep.classes.is_empty() { "Waiting for the engine..." } else { "Pick a class on the left or type its name." }).color(theme::BONE3));
-                        return;
-                    }
-                    let Some(doc) = &doc else {
-                        ui.label(RichText::new("Loading...").color(theme::BONE3));
-                        return;
-                    };
-                    go = go.take().or_else(|| class_doc_ui(ui, &current, doc));
-                });
-            });
-        });
-        if step != 0 {
-            let target: usize = (at as i32 + step) as usize;
-            if let Some(name) = self.xf.x.ep.trail.get(target).cloned() {
-                self.xf.x.ep.at = target;
-                self.xf.x.ep.doc_class = name;
-            }
-        }
-        if let Some(name) = go {
-            self.goto_class(&name);
-        }
-        if !open {
-            self.xf.x.ep.doc_open = false;
-        }
-    }
 
     fn report_windows(&mut self, ctx: &egui::Context) {
         if self.xf.x.ep.report_open {
@@ -649,87 +537,11 @@ impl Engine {
     }
 }
 
-fn link_row(ui: &mut egui::Ui, title: &str, names: &[String]) -> Option<String> {
-    let mut chosen: Option<String> = None;
-    if names.is_empty() {
-        return None;
-    }
-    ui.add_space(4.0);
-    ui.label(RichText::new(title).strong().color(theme::EMBER_HI));
-    ui.horizontal_wrapped(|ui| {
-        for name in names {
-            if ui.link(name).clicked() {
-                chosen = Some(name.clone());
-            }
-        }
-    });
-    chosen
-}
 
 fn strings(value: &Value) -> Vec<String> {
     value.as_array().map(|list| list.iter().filter_map(|entry| entry.as_str().map(String::from)).collect()).unwrap_or_default()
 }
 
-fn class_doc_ui(ui: &mut egui::Ui, class: &str, doc: &Value) -> Option<String> {
-    let mut go: Option<String> = None;
-    ui.label(RichText::new(class).strong().size(18.0).color(theme::BONE));
-    let mut chain: Vec<String> = vec![class.to_string()];
-    chain.extend(strings(&doc["chain"]));
-    ui.horizontal_wrapped(|ui| {
-        ui.label(RichText::new("Inherits:").color(theme::BONE3));
-        for (index, name) in chain.iter().enumerate().skip(1) {
-            if index > 1 {
-                ui.label(">");
-            }
-            if ui.link(name).clicked() {
-                go = Some(name.clone());
-            }
-        }
-        if chain.len() == 1 {
-            ui.label("nothing");
-        }
-    });
-    if !doc["instance"].as_bool().unwrap_or(true) {
-        ui.label(RichText::new("Abstract: cannot be created directly").color(theme::BONE3).size(11.5));
-    }
-    go = go.or(link_row(ui, "Inherited by", &strings(&doc["children"])));
-    let props: Vec<&Value> = doc["props"].as_array().map(|list| list.iter().collect()).unwrap_or_default();
-    ui.add_space(6.0);
-    ui.label(RichText::new(format!("Properties ({})", props.len())).strong().color(theme::EMBER_HI));
-    for prop in props {
-        ui.horizontal(|ui| {
-            let kind: &str = prop["t"].as_str().unwrap_or("");
-            if ui.link(kind).clicked() {
-                go = Some(kind.to_string());
-            }
-            ui.label(RichText::new(prop["n"].as_str().unwrap_or("")).monospace().color(theme::BONE));
-            ui.label(RichText::new(format!("= {}", prop["d"].as_str().unwrap_or(""))).monospace().color(theme::BONE3));
-        });
-    }
-    let methods: Vec<&Value> = doc["methods"].as_array().map(|list| list.iter().collect()).unwrap_or_default();
-    ui.add_space(6.0);
-    ui.label(RichText::new(format!("Methods ({})", methods.len())).strong().color(theme::EMBER_HI));
-    for method in methods {
-        let args: Vec<String> = strings(&method["a"]);
-        let ret: &str = method["r"].as_str().unwrap_or("");
-        let tag: &str = if method["v"].as_bool().unwrap_or(false) { "virtual " } else if method["s"].as_bool().unwrap_or(false) { "static " } else { "" };
-        ui.label(RichText::new(format!("{tag}{} {}({})", if ret.is_empty() { "void" } else { ret }, method["n"].as_str().unwrap_or(""), args.join(", "))).monospace().color(theme::BONE2).size(12.0));
-    }
-    let signals: Vec<&Value> = doc["signals"].as_array().map(|list| list.iter().collect()).unwrap_or_default();
-    ui.add_space(6.0);
-    ui.label(RichText::new(format!("Signals ({})", signals.len())).strong().color(theme::EMBER_HI));
-    for signal in signals {
-        ui.label(RichText::new(format!("{}({})", signal["n"].as_str().unwrap_or(""), strings(&signal["a"]).join(", "))).monospace().color(theme::BONE2).size(12.0));
-    }
-    let consts: Vec<&Value> = doc["consts"].as_array().map(|list| list.iter().collect()).unwrap_or_default();
-    ui.add_space(6.0);
-    ui.label(RichText::new(format!("Constants ({})", consts.len())).strong().color(theme::EMBER_HI));
-    for constant in consts {
-        let group: &str = constant["e"].as_str().unwrap_or("");
-        ui.label(RichText::new(format!("{}{} = {}", if group.is_empty() { String::new() } else { format!("{group}.") }, constant["n"].as_str().unwrap_or(""), constant["v"])).monospace().color(theme::BONE2).size(12.0));
-    }
-    go
-}
 
 #[cfg(test)]
 mod tests {
@@ -820,14 +632,6 @@ mod tests {
         let row: Option<&(usize, &str, &str, &str)> = ITEMS.iter().find(|item| item.1 == "show_known_godot_messages");
         assert_eq!(row.map(|item| CATS[item.0]), Some("Output"));
         let _ = std::fs::remove_dir_all(&dir);
-    }
-
-    #[test]
-    fn class_search_ranks_exact_then_prefix_then_inside() {
-        let classes: Vec<(String, String)> = ["Node", "Node2D", "CanvasItem", "SubNode", "Sprite2D"].iter().map(|name| (name.to_string(), String::new())).collect();
-        assert_eq!(search_classes(&classes, "node", 10), vec!["Node", "Node2D", "SubNode"]);
-        assert_eq!(search_classes(&classes, "sprite", 10), vec!["Sprite2D"]);
-        assert_eq!(search_classes(&classes, "", 2).len(), 2);
     }
 
     #[test]

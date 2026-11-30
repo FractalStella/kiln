@@ -2,7 +2,7 @@ use serde_json::{json, Value};
 use std::{
     io::{BufRead, BufReader, Write},
     path::{Path, PathBuf},
-    process::{Child, ChildStdin, Command, Stdio},
+    process::{Child, ChildStdin, Stdio},
     sync::mpsc::{self, Receiver},
     time::Duration,
 };
@@ -55,7 +55,7 @@ impl LintWorker {
                 }
             }
         });
-        let mut worker: LintWorker = LintWorker { child, stdin, replies, next_id: 1, project: project.to_path_buf() };
+        let worker: LintWorker = LintWorker { child, stdin, replies, next_id: 1, project: project.to_path_buf() };
         match worker.replies.recv_timeout(Duration::from_secs(60)) {
             Ok(message) if message["ready"] == Value::Bool(true) => Ok(worker),
             Ok(message) if message["missing"] == Value::Bool(true) => Err("This engine build cannot check scripts. Run the installer again.".to_string()),

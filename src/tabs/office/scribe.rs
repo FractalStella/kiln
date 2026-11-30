@@ -52,8 +52,6 @@ impl Scribe {
         let sep = |ui: &mut egui::Ui| { ui.add_space(4.0); ui.separator(); ui.add_space(4.0); };
         let f = |s: f32| egui::FontId::new(s, theme::semibold());
         ui.spacing_mut().item_spacing.x = 2.0;
-        if ib(ui, RichText::new("↶").size(16.0), false, "Undo (Ctrl+Z)") { ed.undo(); }
-        if ib(ui, RichText::new("↷").size(16.0), false, "Redo (Ctrl+Y)") { ed.redo(); }
         ui.menu_button(format!("{:.0}%", ed.zoom * 100.0), |ui| { for z in [0.5, 0.75, 0.9, 1.0, 1.25, 1.5, 2.0] { if ui.button(format!("{:.0}%", z * 100.0)).clicked() { ed.zoom = z; ui.close(); } } }).response.on_hover_text("Zoom (Ctrl + wheel)");
         sep(ui);
         egui::ComboBox::from_id_salt("scribe_kind").width(118.0).selected_text(pa.kind.label()).show_ui(ui, |ui| {
@@ -92,7 +90,7 @@ impl Scribe {
         let r = ui.add(egui::Button::new(RichText::new("↕").size(14.0)).min_size(vec2(28.0, 26.0)).frame_when_inactive(false)).on_hover_text("Line and paragraph spacing");
         egui::Popup::menu(&r).show(|ui| { for (v, l) in [(1.0, "Single"), (1.15, "1.15"), (1.5, "1.5"), (2.0, "Double")] { if ui.selectable_label((pa.spacing - v).abs() < 0.01, l).clicked() { ed.para(move |p| p.spacing = v); ui.close(); } }
             ui.separator(); if ui.button("Add space before").clicked() { ed.para(|p| p.before = Some(p.before.unwrap_or(0.0) + 12.0)); } if ui.button("Add space after").clicked() { ed.para(|p| p.after = Some(p.after.unwrap_or(0.0) + 12.0)); }
-            if ui.button("Remove custom spacing").clicked() { ed.para(|p| { p.before = None; p.after = None; p.spacing = 0.0; }); ui.close(); } });
+            if ui.button(eframe::egui::RichText::new("Remove custom spacing").color(crate::theme::DANGER)).clicked() { ed.para(|p| { p.before = None; p.after = None; p.spacing = 0.0; }); ui.close(); } });
         sep(ui);
         if ib(ui, RichText::new("•≡").size(13.0), pa.list == Some(ListKind::Bullet), "Bulleted list (Ctrl+Shift+8)") { ed.toggle_list(ListKind::Bullet); }
         if ib(ui, RichText::new("1≡").size(13.0), pa.list == Some(ListKind::Number), "Numbered list (Ctrl+Shift+7)") { ed.toggle_list(ListKind::Number); }
@@ -147,12 +145,13 @@ impl Scribe {
 }
 
 impl Tab for Scribe {
+    fn undo_step(&mut self, redo: bool) -> bool { if redo { self.ed.redo() } else { self.ed.undo() } true }
     fn takes_drop(&self, p: &std::path::Path) -> bool { p.extension().and_then(|e| e.to_str()).is_some_and(|e| crate::imgfmt::is_ext(e)) }
     fn id(&self) -> &'static str { "scribe" }
     fn title(&self) -> &'static str { "SCRIBE" }
     fn ui(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
         if let Some(p) = fd::take("scribe_open") { self.load(&p); }
-        if let Some(p) = fd::take("scribe_img") { match std::fs::read(&p) { Ok(b) => { if !self.ed.insert_image(b) { notify(Level::Error, "That picture could not be read".to_string()); } } Err(e) => notify(Level::Error, format!("Could not read {}: {e}", p.display())) } }
+        if let Some(p) = fd::take("scribe_img") { match std::fs::read(&p) { Ok(b) => { if !self.ed.insert_image(b) { notify(Level::Error, "That picture could not be read. Use a PNG, JPG, WebP, GIF or BMP file".to_string()); } } Err(e) => notify(Level::Error, format!("Could not read {}: {e}", p.display())) } }
         let drops: Vec<std::path::PathBuf> = ui.ctx().input(|i| i.raw.dropped_files.iter().map(|f| f.path().to_path_buf()).collect());
         for p in drops { if p.extension().and_then(|e| e.to_str()).is_some_and(|e| crate::imgfmt::is_ext(e)) { if let Ok(b) = std::fs::read(&p) { self.ed.insert_image(b); } } }
         let mut title = self.ed.doc.title.clone(); let mut title_changed = false; let (w, c) = self.ed.doc.word_count();
@@ -161,7 +160,7 @@ impl Tab for Scribe {
             ui.label(RichText::new(format!("{w} {}", if w == 1 { "word" } else { "words" }))).on_hover_text(format!("{c} characters"));
         }, |ui| {
             let r = theme::primary_button(ui, "export", "Export", "Save a copy as Word, a printable web page (PDF), Markdown or plain text");
-            egui::Popup::menu(&r).show(|ui| { ui.set_min_width(280.0);
+            crate::theme::export_window(&r, |ui| { 
                 if ui.button("Word document (.docx)").on_hover_text("Opens in Word, LibreOffice, Google Docs, Pages").clicked() { self.todo.push("docx"); ui.close(); }
                 if ui.button("Web page (.html), print it to PDF").on_hover_text("Open it in a browser and print to PDF: pages, header and footer are kept").clicked() { self.todo.push("html"); ui.close(); }
                 if ui.button("Markdown (.md)").clicked() { self.todo.push("md"); ui.close(); }
@@ -177,7 +176,7 @@ impl Tab for Scribe {
         if title_changed { self.ed.doc.title = title; self.ed.rev += 1; }
         egui::Panel::top("scribe_menu").frame(egui::Frame::new().fill(theme::INK1).inner_margin(egui::Margin::symmetric(10, 2))).show(ui, |ui| self.menu_bar(ui));
         egui::Panel::top("scribe_format").frame(egui::Frame::new().fill(theme::INK0).inner_margin(egui::Margin { left: 10, right: 10, top: 4, bottom: 4 })).show(ui, |ui| {
-            egui::ScrollArea::horizontal().id_salt("scribe_fmt_scroll").show(ui, |ui| ui.horizontal(|ui| self.format_bar(ui)));
+            ui.horizontal_wrapped(|ui| self.format_bar(ui));
         });
         if self.ed.find.open { egui::Panel::top("scribe_find").frame(egui::Frame::NONE).show(ui, |ui| self.find_bar(ui)); }
         egui::Panel::bottom("scribe_status_bar").frame(theme::bar_card()).show(ui, |ui| self.status_bar(ui));
@@ -206,7 +205,7 @@ impl Tab for Scribe {
                 if !self.ed.has_sel() { ui.add(egui::TextEdit::singleline(&mut self.link.0).hint_text("Text to show").desired_width(320.0)); }
                 let r = ui.add(egui::TextEdit::singleline(&mut self.link.1).hint_text("https://…").desired_width(320.0)); r.request_focus();
                 ui.horizontal(|ui| { if theme::primary_button(ui, "link", "Apply", "Put the link on the text").clicked() || (r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter))) { done = true; }
-                    if ui.button("Remove link").clicked() { self.link.1.clear(); done = true; } });
+                    if ui.button(eframe::egui::RichText::new("Remove link").color(crate::theme::DANGER)).clicked() { self.link.1.clear(); done = true; } });
             });
             if done { let (t, u) = self.link.clone(); self.ed.set_link(&t, &u); }
             if done || !open { ui.ctx().memory_mut(|m| m.data.insert_temp(egui::Id::unique("scribe_link_open"), false)); self.ed.want_focus = true; }
@@ -224,6 +223,7 @@ impl Tab for Scribe {
         let d = Doc { title: "Ferry Lights - pitch".into(), header: "Ferry Lights · design pitch".into(), footer: "Draft 3".into(), page_numbers: true, blocks: convert::from_markdown(md), ..Doc::default() };
         self.ed.set_doc(d); self.ed.rev += 1;
     }
+    fn doc_name(&self) -> Option<String> { Some(self.ed.doc.title.trim().to_string()).filter(|t| !t.is_empty()) }
     fn help(&self) -> &'static str { "Type on the page. The bar above it formats like Google Docs: style, font, size, bold/italic/underline, colour, highlight, link, alignment, spacing, lists, indent, Insert (picture, table, link, line, page break)\nCtrl+B / I / U   Ctrl+K link   Ctrl+Alt+1..3 headings, Ctrl+Alt+0 normal   Tab / Shift+Tab indent lists   Ctrl+Enter page break   Ctrl+F find   Ctrl+H replace   Ctrl+Z / Y   Ctrl + wheel zoom\nF7 checks spelling and grammar; the font list has every font on this computer and takes your own .ttf and .otf files\nMenus along the top hold everything, like a word processor; drag the arrows on the ruler to change the margins\nDrop a picture on the page to insert it; drag its corner to resize\nPage setup: paper, orientation, margins, header, footer, page numbers   Export: Word (.docx), web page (print to PDF), Markdown, text   ⋯: open .docx / .md / .txt" }
     fn open_path(&mut self, p: &std::path::Path, _cx: &mut TabCtx) -> bool { if p.extension().and_then(|e| e.to_str()).is_some_and(|e| matches!(e.to_ascii_lowercase().as_str(), "docx" | "md" | "markdown" | "txt")) { self.load(p) } else { false } }
     fn save_entries(&self, _cx: &mut TabCtx) -> Vec<(String, Vec<u8>)> { if self.ed.doc == Doc::default() { vec![] } else { vec![("doc.json".to_string(), serde_json::to_vec(&self.ed.doc).unwrap_or_default())] } }

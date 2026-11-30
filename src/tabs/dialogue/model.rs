@@ -51,9 +51,10 @@ pub struct Node {
     #[serde(rename = "fn")] pub func: String, pub args: Vec<String>,
     pub graph: String, pub node: String, pub outs: Vec<Out>, pub seconds: f64,
     pub bends: BTreeMap<String, Vec<[f32; 2]>>,
+    #[serde(skip_serializing_if = "String::is_empty")] pub parent: String,
 }
 impl Default for Node {
-    fn default() -> Self { Node { id: String::new(), ty: Ty::Start, x: 0.0, y: 0.0, next: String::new(), speaker: String::new(), expression: "neutral".into(), text: String::new(), side: "left".into(), tags: String::new(), options: vec![], expr: String::new(), t: String::new(), f: String::new(), variable: String::new(), op: "=".into(), value: String::new(), func: String::new(), args: vec![], graph: String::new(), node: String::new(), outs: vec![], seconds: 1.0, bends: BTreeMap::new() } }
+    fn default() -> Self { Node { id: String::new(), ty: Ty::Start, x: 0.0, y: 0.0, next: String::new(), speaker: String::new(), expression: "neutral".into(), text: String::new(), side: "left".into(), tags: String::new(), options: vec![], expr: String::new(), t: String::new(), f: String::new(), variable: String::new(), op: "=".into(), value: String::new(), func: String::new(), args: vec![], graph: String::new(), node: String::new(), outs: vec![], seconds: 1.0, bends: BTreeMap::new(), parent: String::new() } }
 }
 impl Node {
     pub fn new(ty: Ty, x: f32, y: f32) -> Node {
@@ -259,6 +260,36 @@ pub fn make_sample(d: &mut Dialogue, add_image: &mut dyn FnMut(&str, Vec<u8>) ->
     let gid = g.id.clone(); d.graphs.push(g); d.graphs.push(m); gid
 }
 
+pub fn dock(g: &mut Graph, height_of: &dyn Fn(&Node) -> f32) -> bool {
+    let mut moved = false;
+    for _ in 0..8 {
+        let mut again = false;
+        for i in 0..g.nodes.len() {
+            if g.nodes[i].parent.is_empty() { continue; }
+            let id = g.nodes[i].id.clone(); let parent = g.nodes[i].parent.clone();
+            let spot = g.nodes.iter().find(|p| p.id == parent && p.id != id && p.targets().any(|(_, t)| t == id)).map(|p| (p.x, p.y + height_of(p) + DOCK_GAP));
+            let earlier = g.nodes[..i].iter().any(|o| o.parent == parent && !parent.is_empty());
+            match spot.filter(|_| !earlier) {
+                Some((x, y)) => if (g.nodes[i].x - x).abs() > 0.5 || (g.nodes[i].y - y).abs() > 0.5 { g.nodes[i].x = x; g.nodes[i].y = y; again = true; moved = true; },
+                None => { g.nodes[i].parent.clear(); moved = true; }
+            }
+        }
+        if !again { break; }
+    }
+    moved
+}
+pub const DOCK_GAP: f32 = 10.0;
+pub fn children(g: &Graph, id: &str) -> Vec<String> { let mut out = vec![]; let mut at = id.to_string(); for _ in 0..16 { let Some(next) = g.nodes.iter().find(|n| n.parent == at) else { break }; if out.contains(&next.id) { break; } out.push(next.id.clone()); at = next.id.clone(); } out }
+pub fn asked_by<'a>(d: &'a Dialogue, g: &'a Graph, id: &str) -> Option<(Option<&'a Character>, &'a Node)> {
+    let mut at = id.to_string();
+    for _ in 0..8 {
+        let before = g.nodes.iter().find(|n| n.targets().any(|(_, t)| t == at))?;
+        if before.ty == Ty::Line { return Some((d.character(&before.speaker), before)); }
+        at = before.id.clone();
+    }
+    None
+}
+
 pub fn auto_layout(g: &mut Graph, height_of: &dyn Fn(&Node) -> f32) {
     let mut depth: std::collections::HashMap<String, i32> = std::collections::HashMap::new();
     let mut q = std::collections::VecDeque::new(); depth.insert(g.start.clone(), 0); q.push_back(g.start.clone());
@@ -290,5 +321,11 @@ mod tests {
     }
     #[test] fn layout_places_columns() { let mut d = sample(); let g = &mut d.graphs[0]; auto_layout(g, &|_| 100.0); let s = g.node(&g.start.clone()).unwrap(); assert_eq!((s.x, s.y), (40.0, 40.0)); let l = g.node(&s.next).unwrap(); assert_eq!(l.x, 330.0); }
     #[test] fn project_serde_roundtrip() { let d = sample(); let s = serde_json::to_string(&d).unwrap(); let back: Dialogue = serde_json::from_str(&s).unwrap(); assert_eq!(d, back); let v: Var = serde_json::from_str(r#"{"name":"a","type":"bool","default":true}"#).unwrap(); assert_eq!(v.default, "true"); }
+    #[test] fn a_child_sits_under_its_line_until_the_wire_goes() {
+        let mut g = Graph::new("t"); let mut line = Node::new(Ty::Line, 100.0, 50.0); let choice = Node::new(Ty::Choice, 900.0, 900.0); let (l, c) = (line.id.clone(), choice.id.clone()); line.next = c.clone(); g.nodes.push(line); g.nodes.push(choice); g.node_mut(&c).unwrap().parent = l.clone();
+        assert!(dock(&mut g, &|_| 120.0)); assert_eq!((g.node(&c).unwrap().x, g.node(&c).unwrap().y), (100.0, 180.0)); assert_eq!(children(&g, &l), vec![c.clone()]);
+        let d = Dialogue::default(); assert_eq!(asked_by(&d, &g, &c).unwrap().1.id, l);
+        g.node_mut(&l).unwrap().next.clear(); dock(&mut g, &|_| 120.0); assert!(g.node(&c).unwrap().parent.is_empty());
+    }
     #[test] fn face_is_opaque() { let p = face_pixels(&Face { bg: "#3b3f4a", skin: "#d9a679", hair: "#5a3a1e", mood: "angry", helmet: true, beard: true }); assert_eq!(p.len(), 4096); assert!(p.chunks(4).all(|c| c[3] == 255)); }
 }

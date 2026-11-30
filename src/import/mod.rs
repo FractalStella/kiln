@@ -4,6 +4,7 @@ pub mod vrm;
 pub mod groupclip;
 pub mod psd;
 pub mod gltf_rig;
+pub mod rigforge;
 use crate::model::*;
 use anyhow::{bail, Result};
 use std::path::Path;

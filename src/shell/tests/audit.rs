@@ -1,0 +1,214 @@
+    use super::*;
+    use eframe::{wgpu, App};
+    fn setup() -> (egui::Context, egui_wgpu::RenderState, Shell, eframe::Frame) {
+        unsafe { std::env::set_var("KILN_AUDIO", "off"); }
+        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle()); let adapter = crate::screenfx::tests::pollster_block(instance.request_adapter(&Default::default())).expect("adapter");
+        let (device, queue) = crate::screenfx::tests::pollster_block(adapter.request_device(&wgpu::DeviceDescriptor { required_features: adapter.features() & wgpu::Features::TEXTURE_ADAPTER_SPECIFIC_FORMAT_FEATURES, required_limits: adapter.limits(), ..Default::default() })).expect("device");
+        let f = wgpu::TextureFormat::Bgra8Unorm; let rs = egui_wgpu::RenderState { instance: instance.clone(), adapter: adapter.clone(), available_adapters: vec![adapter].into(), device: device.clone(), queue, target_format: f, renderer: Arc::new(egui::mutex::RwLock::new(egui_wgpu::Renderer::new(&device, f, Default::default()))) };
+        let ctx = egui::Context::default(); let mut cc = eframe::CreationContext::_new_kittest(ctx.clone()); cc.wgpu_render_state = Some(rs.clone()); crate::shell::audit_hook(); let app = Shell::new(&cc, None, None, None, None, None); (ctx, rs, app, eframe::Frame::_new_kittest())
+    }
+    #[test] #[ignore] fn write_example() {
+        let id = std::env::var("KILN_EXAMPLE").expect("KILN_EXAMPLE"); let out = std::path::PathBuf::from(std::env::var("KILN_EXAMPLE_OUT").expect("KILN_EXAMPLE_OUT"));
+        let m = suite::module(&id).expect("module"); let (ctx, _rs, mut app, mut frame) = setup();
+        let mut input = egui::RawInput::default(); input.screen_rect = Some(egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(1600.0, 900.0)));
+        app.switch_to(Some(m)); app.reset_scope(); app.shared.reset(); app.project_path = None;
+        for _ in 0..3 { let _ = ctx.run_ui(input.clone(), |ui| app.ui(ui, &mut frame)); }
+        { let i = app.cur; let mut cx = cx!(app, 0.016); app.tabs[i].make_example(&mut cx); }
+        for _ in 0..6 { let _ = ctx.run_ui(input.clone(), |ui| app.ui(ui, &mut frame)); }
+        app.quiet_save = true; std::fs::create_dir_all(&out).unwrap();
+        let file = out.join(format!("{id}.{}", m.ext)); assert!(app.save_to(file.clone()), "{id} did not save");
+        let entries = crate::project::read_zip(&file).unwrap(); let own: Vec<&String> = entries.keys().filter(|k| k.contains('/') && !k.starts_with("shared/")).collect();
+        println!("{id}: {} bytes, parts {:?}", std::fs::metadata(&file).unwrap().len(), own);
+        assert!(!own.is_empty(), "{id}: the example holds nothing of its own");
+    }
+    #[test] #[ignore] fn undo_gives_back_exactly_what_it_took() {
+        let (_ctx, rs, mut app, _frame) = setup(); let mut bad = vec![]; let mut covered = vec![];
+        for id in suite::ALL_TABS {
+            let Some(i) = app.tabs.iter().position(|t| t.id() == *id) else { continue };
+            if app.tabs[i].placeholder() { let g = app.gpu.clone(); app.tabs[i] = make_tab(i, &g, &rs); }
+            if !app.tabs[i].shell_undo() { continue; }
+            let g = app.gpu.clone(); let mut cx = TabCtx { gpu: &g, rs: &rs, shared: &mut app.shared, dt: 0.016 }; let tab = &mut app.tabs[i];
+            tab.make_example(&mut cx); tab.test_scenario(&mut cx);
+            let first = tab.undo_entries(&mut cx); if first.is_empty() { continue; } covered.push(*id);
+            tab.undo_restore(&first.iter().cloned().collect(), &mut cx);
+            let second = tab.undo_entries(&mut cx);
+            if canon_fingerprint(&first) != canon_fingerprint(&second) { for (n, b) in &first { match second.iter().find(|s| &s.0 == n) { None => println!("UNDO lost {n}"), Some(s) if &s.1 != b => println!("UNDO changed {n} {} -> {} {}", b.len(), s.1.len(), String::from_utf8_lossy(&s.1).chars().take(300).collect::<String>()), _ => {} } } println!("UNDO had {:?}", first.iter().map(|e| &e.0).collect::<Vec<_>>()); bad.push(*id); }
+        }
+        println!("UNDO covered {covered:?}"); println!("UNDO not exact in {bad:?}"); assert!(bad.is_empty(), "restore changes the work in {bad:?}"); assert!(covered.len() >= 5, "{covered:?}");
+    }
+    #[test] #[ignore] fn the_top_bar_undo_works_in_each_module() {
+        let (ctx, _rs, mut app, mut frame) = setup(); let mut when = 0.0; let mut bad = vec![];
+        let mut frames = |app: &mut Shell, ctx: &egui::Context, n: usize| { for _ in 0..n { when += 0.5;
+            let mut input = egui::RawInput { screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1600.0, 900.0))), time: Some(when), ..Default::default() };
+            eframe::App::raw_input_hook(app, ctx, &mut input);
+            let _ = crate::theme::run_headless(ctx, input, |ui| eframe::App::ui(app, ui, &mut frame)); } };
+        for (id, command) in [("pixel", "frame"), ("pixel", "layer"), ("tiles", "layer"), ("present", "new"), ("database", "row"), ("database", "col"), ("database", "sheet")] {
+            let m = suite::module(id).unwrap(); app.switch_to(Some(m)); app.cur = app.tabs_of(m)[0]; frames(&mut app, &ctx, 6);
+            let work = |app: &mut Shell| { let g = app.gpu.clone(); let i = app.cur; let rs = app.rs.clone(); let mut cx = TabCtx { gpu: &g, rs: &rs, shared: &mut app.shared, dt: 0.016 }; canon_fingerprint(&app.tabs[i].save_entries(&mut cx)) };
+            let before = work(&mut app); app.tabs[app.cur].run_command(command); frames(&mut app, &ctx, 6); let changed = work(&mut app);
+            if changed == before { println!("UNDO-BAR {id} {command}: changed nothing"); bad.push(format!("{id} {command} changed nothing")); continue; }
+            app.undo_redo(&ctx, false); frames(&mut app, &ctx, 8); let undone = work(&mut app);
+            app.undo_redo(&ctx, true); frames(&mut app, &ctx, 8); let redone = work(&mut app);
+            println!("UNDO-BAR {id} {command}: undone {} redone {}", undone == before, redone == changed);
+            if undone != before || redone != changed { bad.push(format!("{id} {command}")); }
+        }
+        if !bad.is_empty() { println!("UNDO-BAR failed: {bad:?}"); }
+        assert!(bad.is_empty(), "the shared Undo does not give the work back in {bad:?}");
+    }
+    #[test] #[ignore] fn every_module_with_undo_buttons_answers_them() {
+        let (_ctx, _rs, mut app, _frame) = setup(); let mut silent = vec![]; let mut seen = 0;
+        for m in suite::MODULES.iter().filter(|m| super::has_undo_buttons(m.id)) {
+            app.switch_to(Some(m));
+            for i in app.tabs_of(m) { seen += 1; if !(app.tabs[i].shell_undo() || app.tabs[i].undo_step(false)) { silent.push(app.tabs[i].id()); } }
+        }
+        println!("UNDO-BAR {seen} module views checked"); assert!(seen > 20 && silent.is_empty(), "the Undo button does nothing in {silent:?}");
+    }
+    #[test] #[ignore] fn every_example_opens_with_its_work() {
+        let (ctx, _rs, mut app, mut frame) = setup(); let dir = std::env::temp_dir().join(format!("kiln-open-examples-{}", std::process::id()));
+        crate::examples::write_all(&dir).unwrap();
+        let mut input = egui::RawInput::default(); input.screen_rect = Some(egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(1600.0, 900.0)));
+        let mut bad = vec![];
+        for (id, _, _) in crate::examples::ALL {
+            let m = suite::module(id).unwrap(); app.switch_to(Some(m)); app.shared.reset();
+            for _ in 0..2 { let _ = ctx.run_ui(input.clone(), |ui| app.ui(ui, &mut frame)); }
+            let file = crate::examples::file_in(&dir, id).unwrap(); let _ = crate::project::take_damage();
+            if !app.open_project(&file, true) { bad.push(format!("{id}: did not open")); continue; }
+            for _ in 0..4 { let _ = ctx.run_ui(input.clone(), |ui| app.ui(ui, &mut frame)); }
+            if app.project_path.is_none() { bad.push(format!("{id}: damaged")); }
+            let (entries, _) = app.collect_entries(); if !entries.iter().any(|(k, _)| k.contains('/') && !k.starts_with("shared/") && !k.starts_with("sounds/")) { bad.push(format!("{id}: came back empty")); }
+        }
+        let _ = std::fs::remove_dir_all(dir); assert!(bad.is_empty(), "{bad:?}");
+    }
+    struct Rng(u64); impl Rng { fn n(&mut self) -> u64 { self.0 ^= self.0 << 13; self.0 ^= self.0 >> 7; self.0 ^= self.0 << 17; self.0 } fn r(&mut self, k: u64) -> u64 { self.n() % k.max(1) } fn f(&mut self, k: f32) -> f32 { (self.n() % 100000) as f32 / 100000.0 * k } }
+    const KEYS: &[egui::Key] = { use egui::Key::*; &[A, B, C, D, E, F, G, H, I, J, K, L, M, N, O, P, Q, R, S, T, U, V, W, X, Y, Z, Num0, Num1, Num2, Num3, Num4, Num7, Escape, Enter, Tab, Space, Delete, Backspace, ArrowUp, ArrowDown, ArrowLeft, ArrowRight, Home, End, PageUp, PageDown, F1, F2, Slash, Equals, Minus, Plus] };
+    #[test] #[ignore] fn monkey() {
+        let frames: u64 = crate::dev_env("KILN_MONKEY_FRAMES").ok().and_then(|v| v.parse().ok()).unwrap_or(1500); let seed0: u64 = crate::dev_env("KILN_MONKEY_SEED").ok().and_then(|v| v.parse().ok()).unwrap_or(1); let only = crate::dev_env("KILN_SHOT_TABS").ok();
+        let (ctx, rs, mut app, mut frame) = setup(); let mut seen = std::collections::HashSet::new(); let mut total = 0; let sizes = [(1600.0f32, 900.0f32), (1280.0, 720.0), (800.0, 500.0), (320.0, 240.0)];
+        let mut when = 100.0f64; for t in 0..app.tabs.len() { let id = app.tabs[t].id(); if only.as_ref().is_some_and(|o| !o.split(',').any(|x| x == id)) { continue; } println!("MONKEY {id}"); app.cur = t;
+            { let g = app.gpu.clone(); let mut cx = TabCtx { gpu: &g, rs: &rs, shared: &mut app.shared, dt: 0.016 }; let tb = &mut app.tabs[t]; let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| tb.test_scenario(&mut cx))); }
+            if id == "rig2d" {
+                let dir = std::env::temp_dir().join(format!("kiln_monkey_{}", std::process::id())); let _ = std::fs::create_dir_all(&dir);
+                let mut idle = |app: &mut Shell, n: usize| { for _ in 0..n { when += 0.03; let input = egui::RawInput { screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1600.0, 900.0))), time: Some(when), ..Default::default() }; let _ = crate::theme::run_headless(&ctx, input, |ui| app.ui(ui, &mut frame)); std::thread::sleep(std::time::Duration::from_millis(5)); } };
+                for n in 0..3u8 { let p = dir.join(format!("layer{n}.png")); let px: Vec<u8> = (0..128 * 128).flat_map(|i: u32| [(i % 251) as u8, n * 90, 120, if (i % 128) > 20 && (i / 128) > 20 { 255 } else { 0 }]).collect(); image::save_buffer(&p, &px, 128, 128, image::ExtendedColorType::Rgba8).unwrap(); app.open_path(p); idle(&mut app, 80); }
+                let _ = std::fs::remove_dir_all(&dir); println!("rig open: {}", app.tabs[t].ready()); }
+            let mut rng = Rng(seed0.wrapping_mul(0x9E3779B97F4A7C15) ^ (t as u64 + 1)); let (mut pos, mut down) = (egui::pos2(800.0, 450.0), false); let mut queue: std::collections::VecDeque<Vec<egui::Event>> = Default::default(); let mut last = String::new();
+            for f in 0..frames { let size = sizes[((f / 400) % 4) as usize]; let mut ev = vec![]; let mods = egui::Modifiers { shift: rng.r(6) == 0, ctrl: rng.r(8) == 0, command: false, alt: rng.r(12) == 0, mac_cmd: false };
+                if let Some(q) = queue.pop_front() { ev = q; } else { match rng.r(16) {
+                    12..=15 => { let rects: Vec<(egui::Rect, egui::Id)> = ctx.viewport(|v| v.prev_pass.widgets.layers().flat_map(|(_, w)| w.iter()).filter(|w| w.sense.senses_click() || w.sense.senses_drag()).map(|w| (w.interact_rect, w.id)).collect()); if !rects.is_empty() { let (r, wid) = rects[rng.r(rects.len() as u64) as usize]; last = ctx.viewport(|v| v.prev_pass.widgets.info(wid).map(|i| format!("{:?}", i.label))).unwrap_or_default(); pos = r.center(); let button = if rng.r(9) == 0 { egui::PointerButton::Secondary } else { egui::PointerButton::Primary }; ev.push(egui::Event::PointerMoved(pos)); ev.push(egui::Event::PointerButton { pos, button, pressed: true, modifiers: mods }); if rng.r(3) == 0 { let to = pos + egui::vec2(rng.f(200.0) - 100.0, rng.f(200.0) - 100.0); queue.push_back(vec![egui::Event::PointerMoved(pos + (to - pos) * 0.5)]); queue.push_back(vec![egui::Event::PointerMoved(to)]); queue.push_back(vec![egui::Event::PointerButton { pos: to, button, pressed: false, modifiers: mods }]); pos = to; } else { queue.push_back(vec![egui::Event::PointerButton { pos, button, pressed: false, modifiers: mods }]); } down = false; } }
+                    0..=3 => { pos = egui::pos2(rng.f(size.0), rng.f(size.1)); ev.push(egui::Event::PointerMoved(pos)); }
+                    4 | 5 => { pos += egui::vec2(rng.f(80.0) - 40.0, rng.f(80.0) - 40.0); ev.push(egui::Event::PointerMoved(pos)); }
+                    6 | 7 => { down = !down; let button = match rng.r(10) { 0 => egui::PointerButton::Secondary, 1 => egui::PointerButton::Middle, _ => egui::PointerButton::Primary }; ev.push(egui::Event::PointerButton { pos, button, pressed: down, modifiers: mods }); }
+                    8 => ev.push(egui::Event::MouseWheel { unit: egui::MouseWheelUnit::Line, source: egui::MouseWheelSource::Unknown, delta: egui::vec2(0.0, rng.f(6.0) - 3.0), phase: egui::TouchPhase::Move, modifiers: mods }),
+                    9 | 10 => { let key = KEYS[rng.r(KEYS.len() as u64) as usize]; ev.push(egui::Event::Key { key, physical_key: None, pressed: true, repeat: false, modifiers: mods }); ev.push(egui::Event::Key { key, physical_key: None, pressed: false, repeat: false, modifiers: mods }); }
+                    _ => ev.push(egui::Event::Text(["a", "0", "-1", "9999999", "é", "🔥", "\\", "\"", "1e9", "NaN"][rng.r(10) as usize].to_string())),
+                } }
+                when += 0.033; app.cur = if rng.r(40) == 0 { app.cur } else { t }; app.unsaved = None; let input = egui::RawInput { screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(size.0, size.1))), time: Some(when), events: ev, ..Default::default() };
+                let evs = format!("{:?}", input.events); let t0 = Instant::now(); let run = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| { let _ = crate::theme::run_headless(&ctx, input, |ui| app.ui(ui, &mut frame)); })); let ms = t0.elapsed().as_millis(); if ms > 400 { println!("SLOW {id} frame {f}: {ms} ms after {last} / {evs}"); }
+                let msg = if run.is_err() { Some(("SHELL".to_string(), LAST_PANIC.lock().ok().and_then(|mut g| g.take()).unwrap_or_default())) } else { app.crashed.take().map(|c| (app.tabs[c.0].id().to_string(), c.1)) };
+                if let Some((who, m)) = msg { total += 1; let key = m.lines().take(7).collect::<Vec<_>>().join(" | "); if seen.insert(key.clone()) { println!("CRASH {who} frame {f} after {last}: {key}"); } let i = app.tabs.iter().position(|x| x.id() == who).unwrap_or(t); app.tabs[i] = make_tab(i, &app.gpu, &rs); }
+                if crate::dev_env("KILN_MONKEY_STRICT").is_ok() && total > 0 { break; }
+            } }
+        println!("MONKEY DONE crashes {total} unique {}", seen.len());
+    }
+    #[test] #[ignore] fn hostile_files() {
+        let (ctx, rs, mut app, mut frame) = setup(); let dir = std::env::temp_dir().join(format!("kiln_hostile_{}", std::process::id())); std::fs::create_dir_all(&dir).unwrap();
+        for t in 0..app.tabs.len() { let g = app.gpu.clone(); let mut cx = TabCtx { gpu: &g, rs: &rs, shared: &mut app.shared, dt: 0.016 }; let tb = &mut app.tabs[t]; let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| tb.test_scenario(&mut cx))); }
+        let mut good = None; { let mut cx_entries = app.collect_entries(); cx_entries.0.extend(encode_shared(cx_entries.1)); let p = dir.join("good.kiln"); project::write_zip(&p, &cx_entries.0).unwrap(); good = std::fs::read(&p).ok().or(good); }
+        let good = good.unwrap(); let mut cases: Vec<(String, Vec<u8>)> = vec![("empty.kiln".into(), vec![]), ("junk.kiln".into(), vec![0x55; 4096]), ("half.kiln".into(), good[..good.len() / 2].to_vec()), ("x.png".into(), vec![0x89, b'P', b'N', b'G', 0, 0, 0]), ("x.psd".into(), b"8BPS\0\0junk".to_vec()), ("x.clip".into(), b"CSFCHUNKjunk".to_vec()), ("x.glb".into(), b"glTF\x02\0\0\0junkjunk".to_vec()), ("x.gltf".into(), b"{not json".to_vec()), ("x.wav".into(), b"RIFFjunk".to_vec()), ("x.mp3".into(), vec![0xff; 100]), ("x.kdlg".into(), b"{}".to_vec()), ("x.mid".into(), b"MThd".to_vec()), ("x.gdshader".into(), vec![0xff, 0xfe, 0x00]), ("x.tres".into(), vec![0; 10])];
+        { let entries = project::read_zip(&dir.join("good.kiln")).unwrap(); let names: Vec<String> = entries.keys().cloned().collect(); for n in names.iter().take(400) { for mode in 0..3 { let mut e: Vec<(String, Vec<u8>)> = entries.iter().map(|(k, v)| (k.clone(), v.clone())).collect(); for x in e.iter_mut() { if x.0 == *n { x.1 = match mode { 0 => b"{\"nonsense\": [1, 2".to_vec(), 1 => x.1[..x.1.len() / 2].to_vec(), _ => { let mut v = x.1.clone(); let l = v.len(); for i in (0..l).step_by(l / 40 + 1) { v[i] ^= 0x5a; } v } }; } } let p = dir.join(format!("bad{mode}_{}.kiln", n.replace('/', "_"))); project::write_zip(&p, &e).unwrap(); cases.push((p.file_name().unwrap().to_string_lossy().to_string(), std::fs::read(&p).unwrap())); } } }
+        println!("HOSTILE {} cases", cases.len());
+        for (n, b) in cases { let p = dir.join(&n); std::fs::write(&p, &b).unwrap(); let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| { if n.ends_with(".kiln") { app.open_project(&p, true); } else { app.open_path(p.clone()); } for f in 0..3 { let input = egui::RawInput { screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1280.0, 720.0))), time: Some(f as f64 * 0.03), ..Default::default() }; let _ = crate::theme::run_headless(&ctx, input, |ui| app.ui(ui, &mut frame)); } })); if r.is_err() { println!("HOSTILE CRASH {n}: {}", LAST_PANIC.lock().ok().and_then(|mut g| g.take()).unwrap_or_default().lines().next().unwrap_or("")); } if n.starts_with("bad") && !n.contains("kiln.json") && app.project_path.is_some() { println!("HOSTILE SILENT {n}"); } if let Some(m) = LAST_PANIC.lock().ok().and_then(|mut g| g.take()) { println!("HOSTILE PANIC {}: {}", n.split('_').next().unwrap_or(""), m.lines().take(2).collect::<Vec<_>>().join(" | ")); } if let Some(c) = app.crashed.take() { println!("HOSTILE TAB CRASH {n} in {}: {}", app.tabs[c.0].id(), c.1.lines().next().unwrap_or("")); app.tabs[c.0] = make_tab(c.0, &app.gpu, &app.rs); } }
+        let _ = std::fs::remove_dir_all(&dir); println!("HOSTILE DONE");
+    }
+    #[test] #[ignore] fn opening_a_second_file_keeps_its_own_pictures() {
+        let (ctx, _rs, mut app, mut frame) = setup(); let dir = std::env::temp_dir().join(format!("kiln_clash_{}", std::process::id())); std::fs::create_dir_all(&dir).unwrap();
+        let m = suite::module("paint").unwrap(); app.switch_to(Some(m)); app.open.retain(|o| o.id == "paint");
+        let input = egui::RawInput { screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1280.0, 720.0))), ..Default::default() };
+        let mut make = |app: &mut Shell, colour: u8, name: &str| -> std::path::PathBuf {
+            app.reset_scope(); app.shared.reset(); app.shared.add_texture(name, 4, 4, vec![colour; 64]); app.shared.sync_events(); app.project_path = None;
+            for _ in 0..3 { let _ = crate::theme::run_headless(&ctx, input.clone(), |ui| app.ui(ui, &mut frame)); }
+            let path = dir.join(format!("{name}.kpaint")); app.quiet_save = true; assert!(app.save_to(path.clone())); path
+        };
+        let first = make(&mut app, 40, "grass"); let second = make(&mut app, 200, "stone");
+        for (path, colour, name) in [(&first, 40u8, "grass"), (&second, 200, "stone"), (&first, 40, "grass")] {
+            assert!(app.open_project(path, true), "{name} did not open");
+            let held = app.shared.textures.iter().find(|t| t.name == name).unwrap_or_else(|| panic!("{name} lost its picture"));
+            assert!(held.rgba.iter().all(|v| *v == colour), "{name} shows another file's picture");
+            assert_eq!(app.project_path.as_deref(), Some(path.as_path()));
+        }
+        app.open.push(suite::module("model").unwrap());
+        assert!(app.open_project(&second, true), "the second file did not open beside another module");
+        for (colour, name) in [(40u8, "grass"), (200, "stone")] {
+            assert!(app.shared.textures.iter().any(|t| t.name == name && t.rgba.iter().all(|v| *v == colour)), "{name} is missing with two modules open");
+        }
+        let mut numbers: Vec<u32> = app.shared.textures.iter().map(|t| t.id).collect(); numbers.sort_unstable(); numbers.dedup();
+        assert_eq!(numbers.len(), app.shared.textures.len(), "two pictures share a number");
+        assert_eq!(app.project_path.as_deref(), Some(second.as_path()));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+    #[test] #[ignore] fn command_search_opens_in_any_window_size() {
+        let (ctx, _rs, mut app, mut frame) = setup(); let m = suite::module("paint").unwrap(); app.switch_to(Some(m));
+        let mut when = 1.0f64; let mut crashed: Vec<String> = vec![];
+        for width in [160.0f32, 240.0, 320.0, 520.0, 1280.0] { for step in 0..60 {
+            let height = 60.0 + step as f32 * 8.0;
+            for round in 0..4 {
+                when += 0.05;
+                let events = if round == 0 { vec![egui::Event::Key { key: egui::Key::K, physical_key: None, pressed: true, repeat: false, modifiers: egui::Modifiers::COMMAND }] } else { vec![] };
+                let input = egui::RawInput { screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(width, height))), time: Some(when), events, ..Default::default() };
+                let ran = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| { let _ = crate::theme::run_headless(&ctx, input, |ui| app.ui(ui, &mut frame)); }));
+                if ran.is_err() { crashed.push(format!("{width}x{height}: {}", LAST_PANIC.lock().ok().and_then(|mut g| g.take()).unwrap_or_default())); break; }
+            }
+            if crashed.is_empty() {
+                assert!(app.palette.is_some(), "the search did not open at {width}x{height}");
+                let area = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(width, height));
+                let edge = (width + (width - 40.0).clamp(160.0, 480.0).min(width)) * 0.5;
+                'grab: for back in [2.0f32, 6.0, 10.0, 14.0, 20.0] { for spot in 0..24 {
+                    let from = egui::pos2(edge - back, height * spot as f32 / 24.0 + 2.0); let to = from + egui::vec2(0.0, 25.0);
+                    let button = |pos: egui::Pos2, pressed: bool| egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE };
+                    let typed = vec![egui::Event::Text("zzzzqqqq".into()), egui::Event::PointerMoved(from + egui::vec2(0.0, 1.0))];
+                    for events in [vec![egui::Event::PointerMoved(from)], vec![button(from, true)], typed, vec![egui::Event::PointerMoved(to)], vec![], vec![button(to, false)], std::iter::repeat_n(egui::Event::Key { key: egui::Key::Backspace, physical_key: None, pressed: true, repeat: false, modifiers: egui::Modifiers::NONE }, 8).collect(), vec![]] {
+                        if app.palette.is_none() { break 'grab; }
+                        when += 0.05;
+                        let held = events.iter().any(|e| matches!(e, egui::Event::PointerMoved(at) if *at == to));
+                        let screen = if held { egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(width, (from.y - 20.0).max(40.0))) } else { area };
+                        let input = egui::RawInput { screen_rect: Some(screen), time: Some(when), events, ..Default::default() };
+                        let ran = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| { let _ = crate::theme::run_headless(&ctx, input, |ui| app.ui(ui, &mut frame)); }));
+                        if ran.is_err() { crashed.push(format!("{width}x{height} dragging at {from:?}: {}", LAST_PANIC.lock().ok().and_then(|mut g| g.take()).unwrap_or_default())); break 'grab; }
+                    }
+                } }
+            }
+            if !crashed.is_empty() { break; }
+            app.palette = None;
+        } if !crashed.is_empty() { break; } }
+        assert!(crashed.is_empty(), "{}", crashed.join("\n"));
+    }
+    #[test] #[ignore] fn small_click_targets() {
+        let (ctx, rs, mut app, mut frame) = setup(); ctx.enable_accesskit(); let mut report: std::collections::BTreeMap<String, std::collections::BTreeSet<String>> = Default::default();
+        for t in 0..app.tabs.len() { let id = app.tabs[t].id(); if id == "engine" { continue; }
+            if let Some(m) = suite::MODULES.iter().find(|m| m.tabs.contains(&id)) { app.switch_to(Some(m)); } app.cur = t;
+            for stage in 0..2 {
+                if stage == 1 { let g = app.gpu.clone(); let mut cx = TabCtx { gpu: &g, rs: &rs, shared: &mut app.shared, dt: 0.016 }; let tab = &mut app.tabs[t]; let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| tab.test_scenario(&mut cx))); }
+                let mut last = None;
+                for f in 0..5 { let input = egui::RawInput { screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1440.0, 850.0))), time: Some((stage * 10 + f) as f64 * 0.05), ..Default::default() }; last = Some(ctx.run_ui(input, |ui| app.ui(ui, &mut frame))); }
+                let Some(update) = last.and_then(|o| o.platform_output.accesskit_update) else { continue };
+                for (_, node) in &update.nodes {
+                    if !matches!(node.role(), egui::accesskit::Role::Button | egui::accesskit::Role::CheckBox | egui::accesskit::Role::RadioButton | egui::accesskit::Role::Tab) { continue; }
+                    let Some(b) = node.bounds() else { continue };
+                    let (w, h) = (b.x1 - b.x0, b.y1 - b.y0);
+                    if w <= 0.5 || h <= 0.5 || b.y0 < 80.0 || (w >= 15.5 && h >= 15.5) { continue; }
+                    report.entry(id.to_string()).or_default().insert(format!("{w:.0}x{h:.0} {:?}", node.label().unwrap_or("(no name)")));
+                }
+            }
+        }
+        for (id, list) in &report { println!("SMALL {id} ({}): {}", list.len(), list.iter().take(8).cloned().collect::<Vec<_>>().join(", ")); }
+        println!("SMALL DONE");
+    }
+    #[test] #[ignore] fn project_round_trip() {
+        let (ctx, rs, mut app, mut frame) = setup(); let dir = std::env::temp_dir().join(format!("kiln_rt_{}", std::process::id())); std::fs::create_dir_all(&dir).unwrap();
+        for t in 0..app.tabs.len() { let g = app.gpu.clone(); let mut cx = TabCtx { gpu: &g, rs: &rs, shared: &mut app.shared, dt: 0.016 }; let tb = &mut app.tabs[t]; let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| tb.test_scenario(&mut cx))); }
+        for f in 0..3 { let input = egui::RawInput { screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1280.0, 720.0))), time: Some(f as f64 * 0.03), ..Default::default() }; let _ = crate::theme::run_headless(&ctx, input, |ui| app.ui(ui, &mut frame)); }
+        let snapshot = |app: &mut Shell| -> Vec<(String, Vec<u8>)> { let (mut e, t) = app.collect_entries(); e.extend(encode_shared(t)); e.sort_by(|a, b| a.0.cmp(&b.0)); e };
+        let a = snapshot(&mut app); let p = dir.join("rt.kiln"); project::write_zip(&p, &a).unwrap(); assert!(app.open_project(&p, true)); for f in 0..3 { let input = egui::RawInput { screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1280.0, 720.0))), time: Some(f as f64 * 0.03), ..Default::default() }; let _ = crate::theme::run_headless(&ctx, input, |ui| app.ui(ui, &mut frame)); } let b = snapshot(&mut app);
+        let (ma, mb): (HashMap<_, _>, HashMap<_, _>) = (a.iter().cloned().collect(), b.iter().cloned().collect()); println!("ROUNDTRIP {} entries", a.len()); for k in ma.keys() { match mb.get(k) { None => println!("LOST {k}"), Some(v) if *v != ma[k] && serde_json::from_slice::<serde_json::Value>(v).ok().is_some_and(|x| serde_json::from_slice::<serde_json::Value>(&ma[k]).ok().is_some_and(|y| x == y)) => {}
+                Some(v) if *v != ma[k] => { let i = v.iter().zip(ma[k].iter()).position(|(x, y)| x != y).unwrap_or(0); let w = |b: &[u8]| String::from_utf8_lossy(&b[i.saturating_sub(60)..(i + 60).min(b.len())]).to_string(); println!("CHANGED {k} ({} -> {} bytes)\n  A {}\n  B {}", ma[k].len(), v.len(), w(&ma[k]), w(v)); } _ => {} } } for k in mb.keys() { if !ma.contains_key(k) { println!("NEW {k}"); } } println!("ROUNDTRIP DONE"); let _ = std::fs::remove_dir_all(&dir);
+    }

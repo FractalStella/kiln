@@ -136,13 +136,6 @@ pub fn resize(o: &Obj, h: usize, p: P, keep: bool) -> Obj {
     let c = o.to_world([(x0 + x1) / 2.0, (y0 + y1) / 2.0]); let mut n = o.clone();
     n.w = x1 - x0; n.h = y1 - y0; n.x = c[0] - n.w / 2.0; n.y = c[1] - n.h / 2.0; n
 }
-pub fn scale_all(orig: &[Obj], b0: B, b1: B) -> Vec<Obj> {
-    let sx = (b1[2] - b1[0]) / (b0[2] - b0[0]).max(1e-3); let sy = (b1[3] - b1[1]) / (b0[3] - b0[1]).max(1e-3);
-    let map = |p: P| [b1[0] + (p[0] - b0[0]) * sx, b1[1] + (p[1] - b0[1]) * sy];
-    orig.iter().map(|o| { let mut n = o.clone();
-        if o.kind.is_line() { let (a, b) = o.ends(); n.set_ends(map(a), map(b)); } else { let c = map(o.center()); n.w = (o.w * sx).max(MIN); n.h = (o.h * sy).max(MIN); n.x = c[0] - n.w / 2.0; n.y = c[1] - n.h / 2.0; }
-        n }).collect()
-}
 pub fn align(objs: &mut [Obj], sel: &[u64], how: u8) {
     let to = if sel.len() < 2 { [0.0, 0.0, SW, SH] } else { match union(objs.iter().filter(|o| sel.contains(&o.id)).map(|o| o.aabb())) { Some(b) => b, None => return } };
     for o in objs.iter_mut().filter(|o| sel.contains(&o.id)) {

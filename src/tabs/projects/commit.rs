@@ -189,7 +189,7 @@ mod tests {
         assert_eq!(full_message("x", "  "), "x"); let _ = std::fs::remove_dir_all(d);
     }
     #[test] fn teammates_become_co_authors() {
-        let team = crate::team::Team { members: vec![crate::team::Member { name: "Dee".into(), email: "dee@example.com".into(), ..Default::default() }] };
+        let team = crate::team::Team { me: String::new(), members: vec![crate::team::Member { name: "Dee".into(), email: "dee@example.com".into(), ..Default::default() }] };
         assert_eq!(with_people("Fix", &team, &["Dee".into(), "Nobody".into()]), "Fix\n\nCo-authored-by: Dee <dee@example.com>"); assert_eq!(with_people("Fix", &team, &[]), "Fix");
     }
     #[test] fn revert_makes_a_new_commit_and_reset_hard_goes_back() {

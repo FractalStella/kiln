@@ -8,7 +8,7 @@ pub(crate) mod items;
 mod thumbs;
 mod insight;
 use export::*;
-pub use items::{provide, provided_snapshot, Kind as AssetKind, Provided};
+pub use items::{mark_starter, provide, provided_snapshot, Kind as AssetKind, Provided};
 use items::*;
 use thumbs::*;
 
@@ -72,7 +72,7 @@ impl Library {
         drop(scene); apply_meta(&mut self.items, &mut self.meta);
         self.tex_pos = cx.shared.textures.iter().enumerate().map(|(i, t)| (t.id, i)).collect();
         self.index = self.items.iter().enumerate().map(|(i, it)| (it.key, i)).collect();
-        let (c, a) = count_by_kind(&self.items); self.counts = c; self.anim_count = a;
+        let (c, a) = count_by_kind(&self.items, self.filter.starters); self.counts = c; self.anim_count = a;
         self.sel.retain(|k| self.index.contains_key(k)); if self.focus.is_some_and(|k| !self.index.contains_key(&k)) { self.focus = None; }
         self.refilter(); self.last_ms = t0.elapsed().as_secs_f32() * 1000.0;
     }
@@ -145,7 +145,7 @@ impl Library {
     fn poll_import(&mut self, cx: &mut TabCtx) {
         let Some(j) = &self.import else { return };
         let res = match j.rx.try_recv() { Ok(r) => r, Err(mpsc::TryRecvError::Empty) => return,
-            Err(mpsc::TryRecvError::Disconnected) => { notify(Level::Error, "Import failed: the import worker stopped unexpectedly"); self.import = None; return } };
+            Err(mpsc::TryRecvError::Disconnected) => { notify(Level::Error, "The import stopped unexpectedly. Try again, and try fewer files at once"); self.import = None; return } };
         self.import = None;
         let (ni, nf) = (res.imgs.len(), res.files.len());
         for d in res.imgs { let id = cx.shared.add_texture(&d.0, d.1, d.2, d.3); if self.focus.is_none() { self.focus = Some(Key::Tex(id)); } }
@@ -186,7 +186,7 @@ impl Library {
     fn export_into(&mut self, scope: Scope, mut opts: ExportOpts, dir: std::path::PathBuf, cx: &TabCtx) {
         if opts.res.trim().is_empty() { opts.res = crate::export::res_path(&dir); }
         { let r = opts.res.trim().trim_end_matches('/').to_string(); opts.res = if r == "res:" { "res:/".into() } else { r }; }
-        let items: Vec<Item> = match &scope { Scope::All => self.items.clone(), Scope::Selected => self.selected_items().into_iter().cloned().collect(), Scope::One(k) => self.item(*k).cloned().into_iter().collect() };
+        let items: Vec<Item> = match &scope { Scope::All => self.items.iter().filter(|i| self.filter.starters || !i.starter).cloned().collect(), Scope::Selected => self.selected_items().into_iter().cloned().collect(), Scope::One(k) => self.item(*k).cloned().into_iter().collect() };
         let items: Vec<Item> = if super::fd::game_project().is_some_and(|g| dir.starts_with(&g)) { items.into_iter().filter(|i| i.prov.as_ref().is_none_or(|p| p.source != "brushes")).collect() } else { items };
         if items.is_empty() && !(scope == Scope::All && opts.level) { self.status = "Nothing to export.".into(); return; }
         let scene_h = build::scene_handle(); let Ok(scene) = scene_h.read() else { return };
@@ -214,12 +214,14 @@ impl Library {
 
     fn left_panel(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
         egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-            let total = self.items.len();
+            let total = self.items.iter().filter(|i| self.filter.starters || !i.starter).count();
             crate::theme::section(ui, "Library");
             let mut set_kind = |s: &mut Self, k: Option<Kind>, label: String| { ui.horizontal(|ui| { let (dot, _) = ui.allocate_exact_size(vec2(8.0, 18.0), Sense::hover()); ui.painter().circle_filled(dot.center(), 4.0, k.map_or(crate::theme::BONE3, insight::colour_of)); if ui.selectable_label(s.filter.kind == k, label).clicked() { s.filter.kind = k; s.refilter(); } }); };
             set_kind(self, None, format!("Everything  ({total})"));
             for k in Kind::ALL { let n = self.counts[k.idx()]; if n > 0 || self.filter.kind == Some(k) { set_kind(self, Some(k), format!("{}  ({n})", k.label())); } }
             if ui.checkbox(&mut self.filter.anim_only, format!("Animated only ({})", self.anim_count)).changed() { self.refilter(); }
+            let built_in = self.items.iter().filter(|i| i.starter).count();
+            if built_in > 0 && ui.checkbox(&mut self.filter.starters, format!("Starter items ({built_in})")).on_hover_text("The samples modules open with. Change one and it counts as yours").changed() { let (c, a) = count_by_kind(&self.items, self.filter.starters); self.counts = c; self.anim_count = a; self.refilter(); }
             self.organiser(ui);
             ui.add_space(6.0);
             let line = if crate::theme::dev() { format!("{} items, {} shown | {} thumbs cached, {} pending | refresh {:.2} ms", total, self.view.len(), self.atlas.cached(), self.atlas.pending(), self.last_ms) } else { String::new() };
@@ -244,9 +246,9 @@ impl Library {
             if crate::theme::primary_button(ui, "export", &label, tip).clicked() { acts.push(if n > 0 { "exp_sel" } else { "exp_all" }); }
             if super::fd::game_project().is_some() && crate::theme::quiet_button(ui, "Send to game", "Copy every asset from every module into the open game (assets/kiln), ready to use: no dialogs").clicked() { acts.push("send_game"); }
             crate::theme::more_menu(ui, "More", |ui| {
-                if ui.add_enabled(shown > 0, egui::Button::new("Select all shown")).clicked() { acts.push("all"); ui.close(); }
-                if ui.add_enabled(n > 0, egui::Button::new("Deselect")).clicked() { acts.push("none"); ui.close(); }
-                if ui.add_enabled(!deletable.is_empty(), egui::Button::new(RichText::new("Delete selected…").color(DANGER))).on_hover_text("Textures and imported files (Del)").clicked() { acts.push("delete"); ui.close(); }
+                if ui.add_enabled(shown > 0, egui::Button::new("Select all shown")).on_disabled_hover_text("Nothing is shown").clicked() { acts.push("all"); ui.close(); }
+                if ui.add_enabled(n > 0, egui::Button::new("Deselect")).on_disabled_hover_text("Nothing is picked").clicked() { acts.push("none"); ui.close(); }
+                if ui.add_enabled(!deletable.is_empty(), egui::Button::new(RichText::new("Delete selected…").color(DANGER))).on_disabled_hover_text("Pick textures or imported files. Other items are deleted where they were made").on_hover_text("Textures and imported files (Del)").clicked() { acts.push("delete"); ui.close(); }
                 ui.separator();
                 if ui.button("Import a folder (with sub-folders)…").on_hover_text("Imports every supported file (images, audio, models, shaders, dialogues) in the folder and its sub-folders").clicked() { acts.push("import_dir"); ui.close(); }
                 if ui.button("Export the whole project…").clicked() { acts.push("exp_all"); ui.close(); }
@@ -270,7 +272,7 @@ impl Library {
 
     fn grid(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
         if self.view.is_empty() {
-            ui.centered_and_justified(|ui| { ui.label(RichText::new(if self.items.is_empty() { "Your library is empty.\nGenerate textures, build models or drop files here." } else { "Nothing matches the filter." }).size(15.0).color(Color32::GRAY)); }); return;
+            ui.centered_and_justified(|ui| { ui.label(RichText::new(if self.items.iter().all(|i| i.starter && !self.filter.starters) { "Your library is empty.\nGenerate textures, build models or drop files here." } else { "Nothing matches the filter." }).size(15.0).color(Color32::GRAY)); }); return;
         }
         let gap = 8.0; let card_w = self.tile + 10.0; let card_h = self.tile + 38.0;
         let cols = (((ui.available_width() - 6.0 + gap) / (card_w + gap)).floor() as usize).max(1); let rows = self.view.len().div_ceil(cols);
@@ -291,12 +293,12 @@ impl Library {
         self.paint_thumb(&p, tr, idx, shared);
         let it = &self.items[idx];
         let tint = insight::colour_of(it.kind); p.rect_filled(Rect::from_min_size(pos2(rect.left(), rect.top() + 6.0), vec2(3.0, rect.height() - 12.0)), 1.5, tint); let badge = Rect::from_min_size(pos2(tr.left() + 2.0, tr.bottom() - 15.0), vec2(30.0, 13.0)); p.rect_filled(badge, 3.0, Color32::from_black_alpha(170)); p.rect_filled(Rect::from_min_size(badge.min, vec2(3.0, badge.height())), 1.0, tint);
-        let tag = it.kind.tag(); p.text(tr.left_bottom() + vec2(3.0, -2.0), Align2::LEFT_BOTTOM, tag, FontId::proportional(9.0), Color32::from_rgba_unmultiplied(255, 220, 140, 220));
-        if animated { p.text(tr.right_top() + vec2(-3.0, 2.0), Align2::RIGHT_TOP, "ANIM", FontId::proportional(9.0), accent()); }
+        let tag = it.kind.tag(); p.text(tr.left_bottom() + vec2(3.0, -2.0), Align2::LEFT_BOTTOM, tag, FontId::proportional(10.0), Color32::from_rgba_unmultiplied(255, 220, 140, 220));
+        if animated { p.text(tr.right_top() + vec2(-3.0, 2.0), Align2::RIGHT_TOP, "ANIM", FontId::proportional(10.0), accent()); }
         p.text(pos2(rect.min.x + 6.0, tr.bottom() + 4.0), Align2::LEFT_TOP, &it.name, FontId::proportional(12.0), Color32::from_rgb(235, 225, 205));
         p.text(pos2(rect.min.x + 6.0, tr.bottom() + 19.0), Align2::LEFT_TOP, crate::theme::elide(&p, &it.sub, &FontId::proportional(10.0), rect.width() - 12.0, false), FontId::proportional(10.0), Color32::GRAY);
-        if !it.origin.is_empty() { p.text(tr.right_bottom() + vec2(-3.0, -2.0), Align2::RIGHT_BOTTOM, crate::tabs::origin_label(&it.origin), FontId::proportional(9.0), Color32::from_rgba_unmultiplied(120, 220, 200, 220)); }
-        if !it.tags.is_empty() { p.text(tr.right_top() + vec2(-3.0, if animated { 13.0 } else { 2.0 }), Align2::RIGHT_TOP, format!("#{}", it.tags.join(" #")), FontId::proportional(9.0), GOLD); }
+        if !it.origin.is_empty() { p.text(tr.right_bottom() + vec2(-3.0, -2.0), Align2::RIGHT_BOTTOM, crate::tabs::origin_label(&it.origin), FontId::proportional(10.0), Color32::from_rgba_unmultiplied(120, 220, 200, 220)); }
+        if !it.tags.is_empty() { p.text(tr.right_top() + vec2(-3.0, if animated { 13.0 } else { 2.0 }), Align2::RIGHT_TOP, format!("#{}", it.tags.join(" #")), FontId::proportional(10.0), GOLD); }
         let chk = Rect::from_min_size(tr.min + vec2(2.0, 2.0), vec2(16.0, 16.0));
         if sel || hov { p.rect_filled(chk, 3.0, if sel { accent() } else { Color32::from_black_alpha(150) }); p.rect_stroke(chk, 3.0, Stroke::new(1.0, Color32::from_gray(200)), StrokeKind::Inside); if sel { p.text(chk.center(), Align2::CENTER_CENTER, "x", FontId::proportional(12.0), Color32::BLACK); } }
         if sel { p.rect_stroke(rect, 4.0, Stroke::new(1.5, accent()), StrokeKind::Inside); }
@@ -317,7 +319,7 @@ impl Library {
             ui.label(RichText::new(it.kind.label().to_uppercase()).size(10.0).extra_letter_spacing(1.2).color(accent()));
             if self.rename_buf.0 != Some(it.key) { self.rename_buf = (Some(it.key), it.name.clone()); }
             let renamable = matches!(it.key, Key::Tex(_) | Key::File(_));
-            let r = ui.add_enabled(renamable, egui::TextEdit::singleline(&mut self.rename_buf.1).font(egui::TextStyle::Heading).desired_width(f32::INFINITY)).on_hover_text(if renamable { "Rename" } else { "Rename it where it was made" });
+            let r = ui.add_enabled(renamable, egui::TextEdit::singleline(&mut self.rename_buf.1).id(egui::Id::new("library_name")).font(egui::TextStyle::Heading).desired_width(f32::INFINITY)).on_disabled_hover_text("Rename it where it was made").on_hover_text(if renamable { "Rename" } else { "Rename it where it was made" });
             if r.lost_focus() && r.changed() || (r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter))) { match it.key { Key::Tex(id) => self.acts.push(Act::Rename(id, self.rename_buf.1.clone())), Key::File(id) => self.acts.push(Act::RenameFile(id, self.rename_buf.1.clone())), _ => {} } }
             ui.add_space(4.0);
             let side = (ui.available_width() - 4.0).min(300.0).max(96.0);
@@ -371,7 +373,7 @@ impl Library {
         if kind == "flipbook" { ui.horizontal_wrapped(|ui| { ui.label("columns"); changed |= ui.add(crate::theme::drag_value(&mut q.cols).range(1..=16)).changed(); ui.label("rows"); changed |= ui.add(crate::theme::drag_value(&mut q.rows).range(1..=16)).changed(); });
             ui.horizontal_wrapped(|ui| { ui.label("fps"); changed |= ui.add(crate::theme::slider(&mut q.fps, 1.0..=30.0)).changed(); }); }
         if changed { let qq = if self.quick.kind == "none" { None } else { Some(self.quick.clone()) }; if let Some(g) = qq.as_ref().and_then(anim::build_quick) { self.anims.insert(id, Arc::new(g)); } else { self.anims.remove(&id); } self.acts.push(Act::Quick(vec![id], qq)); }
-        if animated && ui.button("Remove animation").clicked() { self.quick.kind = "none".into(); self.acts.push(Act::Quick(vec![id], None)); }
+        if animated && ui.button(eframe::egui::RichText::new("Remove animation").color(crate::theme::DANGER)).clicked() { self.quick.kind = "none".into(); self.acts.push(Act::Quick(vec![id], None)); }
     }
 
     fn export_dialog(&mut self, ctx: &egui::Context, cx: &TabCtx) {
@@ -440,7 +442,7 @@ impl Library {
     }
     fn target_keys(&self, focus: Key) -> Vec<Key> { if self.sel.len() > 1 && self.sel.contains(&focus) { self.sel.iter().copied().collect() } else { vec![focus] } }
     fn organiser(&mut self, ui: &mut egui::Ui) {
-        let folders = self.all_folders(); let count = |f: &str, items: &[Item]| items.iter().filter(|i| in_folder(&i.folder, f)).count();
+        let folders = self.all_folders(); let starters = self.filter.starters; let count = |f: &str, items: &[Item]| items.iter().filter(|i| (starters || !i.starter) && in_folder(&i.folder, f)).count();
         crate::theme::section(ui, "Folders"); ui.label(RichText::new("Drag cards onto a folder to file them").small().color(crate::theme::BONE3));
         let mut set: Option<Option<String>> = None; let mut drop_to: Option<(String, Vec<Key>)> = None; let mut del: Option<String> = None; let mut ren: Option<String> = None;
         if ui.selectable_label(self.filter.folder.is_none(), "All folders").clicked() { set = Some(None); }
@@ -454,7 +456,7 @@ impl Library {
             if r.dnd_hover_payload::<Vec<Key>>().is_some() { ui.painter().rect_stroke(r.rect, 3.0, Stroke::new(1.5, accent()), StrokeKind::Inside); }
             if let Some(k) = r.dnd_release_payload::<Vec<Key>>() { drop_to = Some((f.clone(), (*k).clone())); }
             r.context_menu(|ui| { if ui.button("Rename").clicked() { self.ren_folder = Some((f.clone(), f.clone())); ui.close(); } if ui.button("New sub-folder").clicked() { self.folders.push(format!("{f}/new folder")); ui.close(); }
-                if ui.button("Delete folder (assets become unfiled)").clicked() { del = Some(f.clone()); ui.close(); } });
+                if ui.button(eframe::egui::RichText::new("Delete folder (assets become unfiled)").color(crate::theme::DANGER)).clicked() { del = Some(f.clone()); ui.close(); } });
         }
         ui.horizontal_wrapped(|ui| { ui.add(egui::TextEdit::singleline(&mut self.new_folder).hint_text("New folder").desired_width(ui.available_width() - 34.0));
             if crate::theme::icon_btn(ui, "plus", "").on_hover_text("Create the folder; selected assets move into it").clicked() { let f = self.new_folder.trim().trim_matches('/').to_string(); if !f.is_empty() { self.folders.push(f.clone()); let keys: Vec<Key> = self.sel.iter().copied().collect(); let ff = f.clone(); self.edit_meta(&keys, move |m| m.folder = ff.clone()); self.new_folder.clear(); } } });
@@ -465,7 +467,7 @@ impl Library {
             if !new.is_empty() && new != old { let mv = |x: &str| if in_folder(x, &old) { format!("{new}{}", &x[old.len()..]) } else { x.to_string() }; for x in self.folders.iter_mut() { *x = mv(x); } for m in self.meta.values_mut() { m.folder = mv(&m.folder); } self.dirty = true; } }
         let mut cats: Vec<(String, usize)> = vec![]; let mut origins: Vec<(String, usize)> = vec![]; let mut tags: Vec<(String, usize)> = vec![];
         let bump = |v: &mut Vec<(String, usize)>, k: &str| { if k.is_empty() { return; } if let Some(e) = v.iter_mut().find(|e| e.0 == k) { e.1 += 1; } else { v.push((k.to_string(), 1)); } };
-        for it in &self.items { bump(&mut cats, &it.category); bump(&mut origins, &it.origin); for t in &it.tags { bump(&mut tags, t); } }
+        for it in self.items.iter().filter(|i| self.filter.starters || !i.starter) { bump(&mut cats, &it.category); bump(&mut origins, &it.origin); for t in &it.tags { bump(&mut tags, t); } }
         for v in [&mut cats, &mut origins, &mut tags] { v.sort(); }
         let sec = |ui: &mut egui::Ui, title: &str, list: &[(String, usize)], cur: &mut Option<String>| -> bool { if list.is_empty() { return false; } let mut ch = false;
             egui::CollapsingHeader::new(RichText::new(title).strong()).default_open(true).show(ui, |ui| { ui.horizontal_wrapped(|ui| { for (k, n) in list { let on = cur.as_deref() == Some(k.as_str()); if ui.selectable_label(on, format!("{} ({n})", crate::tabs::origin_label(k))).clicked() { *cur = if on { None } else { Some(k.clone()) }; ch = true; } } }); }); ch };
@@ -512,6 +514,7 @@ impl Tab for Library {
     fn title(&self) -> &'static str { "LIBRARY" }
     fn ready(&self) -> bool { self.refreshed }
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
+        if crate::theme::rename_key(ui.ctx()) { crate::theme::focus_field(ui.ctx(), "library_name"); }
         self.poll_dialogs(cx);
         if self.want_send { self.want_send = false; if let Some(game) = super::fd::game_project() { self.export_into(Scope::All, ExportOpts::default(), game.join("assets").join("kiln"), cx); } else { self.status = "Open a game in the Engine tab first.".into(); } }
         let ctx = ui.ctx().clone(); self.frame += 1; self.time += cx.dt;
@@ -553,7 +556,7 @@ impl Tab for Library {
         self.meta.clear(); self.folders.clear(); self.dirty = true;
         if let Some(m) = e.get("meta.json").and_then(|b| crate::project::parse::<serde_json::Value>(b)) { self.meta = serde_json::from_value(m["meta"].clone()).unwrap_or_default(); self.folders = serde_json::from_value(m["folders"].clone()).unwrap_or_default(); }
         if !e.contains_key("library.json") { self.files.clear(); return; }
-        let Some(v) = e.get("library.json").and_then(|b| crate::project::parse::<serde_json::Value>(b)) else { notify(Level::Error, "Could not read the Library data of this project"); return };
+        let Some(v) = e.get("library.json").and_then(|b| crate::project::parse::<serde_json::Value>(b)) else { notify(Level::Error, "The Library data of this project could not be read. The file may be damaged: restore it from git"); return };
         self.files.clear();
         for f in v["files"].as_array().cloned().unwrap_or_default() { let id = f["id"].as_u64().unwrap_or(0) as u32; if let Some(b) = e.get(&format!("file/{id}")) { self.files.push(FileAsset { id, name: f["name"].as_str().unwrap_or("file").into(), ext: f["ext"].as_str().unwrap_or("bin").into(), bytes: Arc::new(b.clone()) }); } }
         self.next_file = v["next"].as_u64().unwrap_or(1).max(self.files.iter().map(|f| f.id as u64 + 1).max().unwrap_or(1)) as u32; self.dirty = true; self.atlas.forget_all(); self.src.clear();

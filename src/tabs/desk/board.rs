@@ -88,7 +88,6 @@ fn short_date(s: &str, today: &str) -> String { if !super::is_date(s) { return s
 fn find(bd: &Bd, id: u32) -> Option<(usize, usize)> { bd.columns.iter().enumerate().find_map(|(c, col)| col.cards.iter().position(|x| x.id == id).map(|i| (c, i))) }
 fn card(bd: &Bd, id: u32) -> Option<&Card> { find(bd, id).map(|(c, i)| &bd.columns[c].cards[i]) }
 fn card_mut(bd: &mut Bd, id: u32) -> Option<&mut Card> { find(bd, id).map(|(c, i)| &mut bd.columns[c].cards[i]) }
-fn is_done(bd: &Bd, id: u32) -> bool { find(bd, id).is_some_and(|(c, _)| bd.columns[c].state >= 3) }
 fn blocked_set(bd: &Bd) -> HashSet<u32> { bd.columns.iter().filter(|c| c.state < 3).flat_map(|c| c.cards.iter()).filter(|c| !c.archived).flat_map(|c| c.blocks.iter().copied()).collect() }
 fn label_text(bd: &Bd, c: &Card) -> String { c.labels.iter().filter_map(|l| bd.labels.get(*l).map(|x| x.0.clone())).collect::<Vec<_>>().join(" ") }
 fn state_for(name: &str) -> u8 { match name.to_lowercase().as_str() { "backlog" | "ideas" => 0, "doing" | "in progress" | "review" | "testing" => 2, "done" | "finished" | "shipped" => 3, "cancelled" | "canceled" | "dropped" => 4, _ => 1 } }
@@ -143,7 +142,7 @@ fn prio_icon(ui: &mut egui::Ui, prio: u8) -> egui::Response { let (r, resp) = ui
 fn avatar(ui: &mut egui::Ui, name: &str) -> egui::Response {
     let (r, resp) = ui.allocate_exact_size(vec2(18.0, 18.0), egui::Sense::hover()); let h = name.bytes().fold(7u32, |a, b| a.wrapping_mul(31).wrapping_add(b as u32));
     let ini: String = name.split_whitespace().filter_map(|w| w.chars().next()).take(2).collect::<String>().to_uppercase();
-    let colour = crate::team::load().who(name).map_or(PALETTE[h as usize % PALETTE.len()], |m| m.colour); ui.painter().circle_filled(r.center(), 9.0, rgb(colour).gamma_multiply(0.85)); ui.painter().text(r.center(), egui::Align2::CENTER_CENTER, ini, egui::FontId::new(8.5, theme::semibold()), Color32::WHITE); resp.on_hover_text(name)
+    let colour = crate::team::load().who(name).map_or(PALETTE[h as usize % PALETTE.len()], |m| m.colour); ui.painter().circle_filled(r.center(), 9.0, rgb(colour).gamma_multiply(0.85)); ui.painter().text(r.center(), egui::Align2::CENTER_CENTER, ini, egui::FontId::new(10.0, theme::semibold()), Color32::WHITE); resp.on_hover_text(name)
 }
 fn swatches(ui: &mut egui::Ui, cur: &mut [u8; 3]) -> bool {
     let mut changed = false;
@@ -609,10 +608,10 @@ impl Board {
                 ui.set_min_width(240.0);
                 if let Some(folder) = crate::workspace::current_folder() {
                     let found = crate::workspace::files(&folder);
-                    if !found.is_empty() { ui.menu_button("From this project", |ui| { egui::ScrollArea::vertical().max_height(320.0).show(ui, |ui| { for (_, path, m) in found.iter().take(150) { if ui.button(format!("{}  ·  {}", m.title, path.strip_prefix(&folder).unwrap_or(path).display())).clicked() { add = Some(path.display().to_string()); ui.close(); } } }); }); }
+                    if !found.is_empty() { ui.menu_button("From this project", |ui| { egui::ScrollArea::vertical().max_height(320.0).min_scrolled_height(240.0).show(ui, |ui| { for (_, path, m) in found.iter().take(150) { if ui.button(format!("{}  ·  {}", m.title, path.strip_prefix(&folder).unwrap_or(path).display())).clicked() { add = Some(path.display().to_string()); ui.close(); } } }); }); }
                 }
                 if ui.button("Choose a file…").clicked() { fd::pick("board_work_file", || crate::tabs::fd::Dialog::new().set_title("Link a file to this task")); ui.close(); }
-                ui.menu_button("A module to do it in", |ui| { egui::ScrollArea::vertical().max_height(320.0).show(ui, |ui| { for m in crate::suite::MODULES.iter().filter(|m| crate::suite::built(m.id)) { if ui.button(format!("{}  ·  {}", m.title, m.tagline)).clicked() { add = Some(format!("module:{}", m.id)); ui.close(); } } }); });
+                ui.menu_button("A module to do it in", |ui| { egui::ScrollArea::vertical().max_height(320.0).min_scrolled_height(240.0).show(ui, |ui| { for m in crate::suite::MODULES.iter().filter(|m| crate::suite::built(m.id)) { if ui.button(format!("{}  ·  {}", m.title, m.tagline)).clicked() { add = Some(format!("module:{}", m.id)); ui.close(); } } }); });
             });
             if let Some(path) = fd::take("board_work_file") { add = Some(path.display().to_string()); }
             if let Some(link) = add && !c.files.contains(&link) { c.files.push(link); }
@@ -642,7 +641,7 @@ impl Board {
             ui.horizontal_wrapped(|ui| { for (k, (nm, col)) in bd.labels.iter().enumerate() { let have = cards.iter().filter(|c| c.labels.contains(&k)).count(); let txt = if have > 0 && have < n { format!("{nm} ({have})") } else { nm.clone() };
                 if ui.selectable_label(have == n, egui::RichText::new(txt).color(rgb(*col))).clicked() { acts.push(Act::Each(Edit::Label(k, have != n))); } } });
             ui.horizontal(|ui| { ui.label(soft("Owner")); ui.add(egui::TextEdit::singleline(&mut self.bulk_who).desired_width(120.0)); if crate::theme::small(ui, "Set").clicked() { acts.push(Act::Each(Edit::Who(self.bulk_who.trim().to_string()))); } });
-            let today = today_s(); ui.horizontal(|ui| { ui.label(soft("Due")); date_edit(ui, &mut self.bulk_due, "bbulkdue", &today); let ok = self.bulk_due.is_empty() || super::is_date(&self.bulk_due); if ui.add_enabled(ok, egui::Button::new("Set").small()).clicked() { acts.push(Act::Each(Edit::Due(self.bulk_due.clone()))); } });
+            let today = today_s(); ui.horizontal(|ui| { ui.label(soft("Due")); date_edit(ui, &mut self.bulk_due, "bbulkdue", &today); let ok = self.bulk_due.is_empty() || super::is_date(&self.bulk_due); if ui.add_enabled(ok, egui::Button::new("Set").small()).on_disabled_hover_text("Write a full date, or leave it empty").clicked() { acts.push(Act::Each(Edit::Due(self.bulk_due.clone()))); } });
             ui.horizontal(|ui| { ui.label(soft("Estimate")); for p in [0u32, 1, 2, 3, 5, 8, 13] { if crate::theme::small(ui, if p == 0 { "–".to_string() } else { p.to_string() }).clicked() { acts.push(Act::Each(Edit::Points(p))); } } });
             let epics: Vec<(u32, String)> = bd.columns.iter().flat_map(|c| c.cards.iter()).filter(|c| c.kind == 3 && !all.contains(&c.id)).map(|c| (c.id, format!("{}  {}", key(bd, c.id), c.title))).collect();
             if !epics.is_empty() { ui.horizontal(|ui| { ui.label(soft("Epic")); ui.menu_button("Set…", |ui| { if ui.button("None").clicked() { acts.push(Act::Each(Edit::Parent(0))); ui.close(); } for (id, t) in &epics { if ui.button(t).clicked() { acts.push(Act::Each(Edit::Parent(*id))); ui.close(); } } }); }); }
@@ -710,6 +709,15 @@ fn repair(doc: &mut Doc) {
 }
 
 impl Tab for Board {
+    fn shell_undo(&self) -> bool { true }
+    fn undo_entries(&self, cx: &mut TabCtx) -> Vec<(String, Vec<u8>)> { self.save_entries(cx).into_iter().filter(|e| e.0 != "view.json").collect() }
+    fn undo_restore(&mut self, e: &HashMap<String, Vec<u8>>, cx: &mut TabCtx) {
+        let (open, active, split, view, group, show, sort) = (self.open.clone(), self.active, self.split, self.view, self.group, self.show, self.sort); let (filter, folded) = (self.filter.clone(), self.folded_lanes.clone()); let rev = self.rev;
+        self.load_entries(e, cx);
+        let boards = self.doc.boards.len();
+        self.open = open.into_iter().filter(|b| *b < boards).collect(); if self.open.is_empty() && boards > 0 { self.open.push(0); }
+        self.active = if active < boards { active } else { 0 }; self.split = split.filter(|b| *b < boards); self.view = view; self.group = group; self.show = show; self.sort = sort; self.filter = filter; self.folded_lanes = folded; self.rev = rev + 1;
+    }
     fn id(&self) -> &'static str { "board" }
     fn test_scenario(&mut self, _cx: &mut TabCtx) {
         let mut id = 0; let mut c = |t: &str, kind: u8, l: &[usize], due: &str, who: &str, pr: u8, pts: u32, ch: &[(bool, &str)]| { id += 1; Card { id, title: t.into(), kind, labels: l.to_vec(), due: due.into(), who: who.into(), priority: pr, points: pts, checks: ch.iter().map(|(d, s)| (*d, s.to_string())).collect(), ..Card::default() } };
@@ -767,7 +775,7 @@ impl Tab for Board {
                 if !owners.is_empty() { theme::section(ui, "Owner"); egui::ComboBox::from_id_salt("board_who").selected_text(if q.who.is_empty() { "Anyone".to_string() } else { q.who.clone() }).width(160.0).show_ui(ui, |ui| { ui.selectable_value(&mut q.who, String::new(), "Anyone"); for o in &owners { ui.selectable_value(&mut q.who, o.clone(), o); } }); }
                 theme::section(ui, "Type");
                 for (k, t) in KINDS.iter().enumerate() { ui.horizontal(|ui| { let (r, _) = ui.allocate_exact_size(vec2(15.0, 15.0), egui::Sense::hover()); paint_kind(ui.painter(), r, k as u8); let mut on = q.kinds & (1 << k) != 0; if ui.checkbox(&mut on, t.0).changed() { q.kinds ^= 1 << k; } }); }
-                ui.separator(); if ui.add_enabled(n > 0, egui::Button::new("Clear filters")).clicked() { *q = Quick::default(); ui.close(); } });
+                ui.separator(); if ui.add_enabled(n > 0, egui::Button::new("Clear filters")).on_disabled_hover_text("No filters are on").clicked() { *q = Quick::default(); ui.close(); } });
             if n > 0 || !self.filter.is_empty() { if theme::quiet_button(ui, "Clear", "Clear the search and every filter").clicked() { self.quick = Quick::default(); self.filter.clear(); } }
         }, |ui| {
             if theme::primary_button(ui, "plus", "New card", "A new card in the picked card's column, or the first column (N)").clicked() { new_card = true; }
@@ -779,7 +787,7 @@ impl Tab for Board {
             egui::Popup::menu(&r).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| { ui.set_min_width(200.0);
                 if view == View::Board { theme::section(ui, "Swimlanes"); egui::ComboBox::from_id_salt("board_group").selected_text(GROUPS[self.group as usize % GROUPS.len()]).width(170.0).show_ui(ui, |ui| { for (k, g) in GROUPS.iter().enumerate() { ui.selectable_value(&mut self.group, k as u8, *g); } }); }
                 theme::section(ui, "On cards"); let s = &mut self.show; crate::forge_ui::toggle(ui, &mut s.key, "Keys", ""); crate::forge_ui::toggle(ui, &mut s.labels, "Labels", ""); crate::forge_ui::toggle(ui, &mut s.dates, "Due dates", ""); crate::forge_ui::toggle(ui, &mut s.who, "Owners", ""); crate::forge_ui::toggle(ui, &mut s.points, "Estimates", ""); crate::forge_ui::toggle(ui, &mut s.checks, "Checklists", ""); crate::forge_ui::toggle(ui, &mut s.pics, "Pictures", ""); });
-            let on = self.split.is_some(); if ui.add_enabled(can_split, egui::Button::new("Split").selected(on).frame_when_inactive(false).min_size(vec2(0.0, 28.0))).on_hover_text("Show two open boards side by side; drag cards between them").on_disabled_hover_text("Open a second board first").clicked() { split_click = true; }
+            let on = self.split.is_some(); if ui.add_enabled(can_split, egui::Button::new("Split").selected(on).frame_when_inactive(false).min_size(vec2(0.0, 28.0))).on_disabled_hover_text("Open a second board to split the view").on_hover_text("Show two open boards side by side; drag cards between them").on_disabled_hover_text("Open a second board first").clicked() { split_click = true; }
         });
         if new_card { acts.push(Act::Cmd("card")); } if let Some(m) = more { acts.push(Act::Cmd(m)); }
         if split_click { self.split = if self.split.is_some() { None } else { self.open.iter().copied().find(|b| *b != self.active) }; }

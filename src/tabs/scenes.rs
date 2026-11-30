@@ -146,7 +146,7 @@ impl Scenes {
                     ui.label("Accent"); theme::color_rgb(ui, &mut self.g.accent); ui.end_row(); ui.label("Text"); theme::color_rgb(ui, &mut self.g.text_col); ui.end_row();
                     ui.label("Dialogue box"); theme::color_rgba(ui, &mut self.g.box_col); ui.end_row(); ui.label("Font size"); ui.add(theme::drag_value(&mut self.g.font).range(10.0..=96.0)); ui.end_row();
                     ui.label("Typewriter").on_hover_text("Letters per second; 0 shows the whole line at once"); ui.add(theme::drag_value(&mut self.g.typewriter).range(0.0..=400.0).suffix(" /s")); ui.end_row();
-                    ui.label("Buttons"); ui.horizontal(|ui| { ui.add(egui::TextEdit::singleline(&mut self.g.back_label).desired_width(60.0)); ui.add(egui::TextEdit::singleline(&mut self.g.next_label).desired_width(60.0)); ui.add(egui::TextEdit::singleline(&mut self.g.menu_label).desired_width(60.0)); }); ui.end_row();
+                    ui.label("Buttons"); ui.vertical(|ui| { for label in [&mut self.g.back_label, &mut self.g.next_label, &mut self.g.menu_label] { ui.add(egui::TextEdit::singleline(label).desired_width(110.0)); } }); ui.end_row();
                 });
             }
             Sel::Scene(i) | Sel::Step(i, _) => {
@@ -155,7 +155,7 @@ impl Scenes {
                 let s = &mut self.g.scenes[i];
                 ui.label(egui::RichText::new("Scene").font(egui::FontId::new(16.0, theme::semibold())).color(theme::BONE));
                 egui::Grid::new("sc_scene").num_columns(2).spacing([8.0, 5.0]).show(ui, |ui| {
-                    ui.label("Name"); ui.text_edit_singleline(&mut s.name); ui.end_row();
+                    ui.label("Name"); ui.add(egui::TextEdit::singleline(&mut s.name).id(egui::Id::new("scenes_name"))); ui.end_row();
                     ui.label("Character"); egui::ComboBox::from_id_salt("sc_rig").width(160.0).selected_text(if s.rig.is_empty() { "None" } else { &s.rig }).show_ui(ui, |ui| { ui.selectable_value(&mut s.rig, String::new(), "None"); for a in &assets { ui.selectable_value(&mut s.rig, a.name.clone(), &a.name); } }).response.on_hover_text("A Rig asset (Rig: Export > Kiln asset)"); ui.end_row();
                     ui.label("Place"); ui.horizontal(|ui| { ui.add(theme::drag_value(&mut s.x).speed(0.005).range(-1.0..=2.0).prefix("x ")); ui.add(theme::drag_value(&mut s.y).speed(0.005).range(-1.0..=2.0).prefix("y ")); }).response.on_hover_text("Centre of the character as a share of the screen (or drag it on the stage)"); ui.end_row();
                     ui.label("Size"); ui.horizontal(|ui| { ui.add(theme::drag_value(&mut s.scale).speed(0.01).range(0.05..=10.0).suffix("x")); crate::forge_ui::toggle(ui, &mut s.flip, "Mirror", ""); }); ui.end_row();
@@ -164,7 +164,7 @@ impl Scenes {
                     ui.label("Menu picture"); ui.horizontal(|ui| { if ui.button(if s.thumb.is_empty() { "Picture…".to_string() } else { file_name(&s.thumb) }).clicked() { picks.push("thumb"); } if !s.thumb.is_empty() && crate::theme::icon_btn(ui, "close", "Remove").clicked() { s.thumb.clear(); } }).response.on_hover_text("Shown on this scene's menu button"); ui.end_row();
                     ui.label("At the end"); theme::segmented(ui, &mut s.end, &[(0u8, "Menu", "After the last step, back to the menu"), (1, "Next scene", "After the last step, the next scene")]); ui.end_row();
                 });
-                ui.horizontal(|ui| { if ui.button("Duplicate scene").clicked() { dup = true; } if ui.button("Delete scene").clicked() { del = true; } });
+                ui.horizontal(|ui| { if ui.button("Duplicate scene").clicked() { dup = true; } if ui.button(eframe::egui::RichText::new("Delete scene").color(crate::theme::DANGER)).clicked() { del = true; } });
                 for w in picks { self.pick("sc_pick", w, Sel::Scene(i), 0); }
                 if dup { let c = self.g.scenes[i].clone(); self.g.scenes.insert(i + 1, Scene { name: format!("{} copy", c.name), ..c }); self.sel = Sel::Scene(i + 1); return; }
                 if del { self.g.scenes.remove(i); self.sel = if self.g.scenes.is_empty() { Sel::Menu } else { Sel::Scene(i.min(self.g.scenes.len() - 1)) }; return; }
@@ -178,7 +178,7 @@ impl Scenes {
         ui.separator(); ui.label(egui::RichText::new(format!("Step {}", k + 1)).font(egui::FontId::new(16.0, theme::semibold())).color(theme::BONE));
         egui::Grid::new("sc_step").num_columns(2).spacing([8.0, 5.0]).show(ui, |ui| {
             ui.label("Clip"); egui::ComboBox::from_id_salt("sc_clip").width(160.0).selected_text(if st.clip.is_empty() { "(keep the last one)" } else { &st.clip }).show_ui(ui, |ui| { ui.selectable_value(&mut st.clip, String::new(), "(keep the last one)"); for (c, l) in &clips { if ui.selectable_label(st.clip == *c, c).clicked() { st.clip = c.clone(); st.looping = *l; } } }); ui.end_row();
-            ui.label("Play"); ui.vertical(|ui| { crate::forge_ui::toggle(ui, &mut st.looping, "Loop", ""); ui.add_enabled(!st.looping, egui::Checkbox::new(&mut st.auto, "Go on when it ends")).on_hover_text("Moves to the next step by itself once the clip has played"); }); ui.end_row();
+            ui.label("Play"); ui.vertical(|ui| { crate::forge_ui::toggle(ui, &mut st.looping, "Loop", ""); ui.add_enabled(!st.looping, egui::Checkbox::new(&mut st.auto, "Go on when it ends")).on_disabled_hover_text("A looping clip never ends").on_hover_text("Moves to the next step by itself once the clip has played"); }); ui.end_row();
             ui.label("Speaker"); ui.text_edit_singleline(&mut st.speaker); ui.end_row();
             ui.label("Line"); ui.add(egui::TextEdit::multiline(&mut st.text).desired_rows(3).hint_text("Dialogue shown in the box (empty = no box)")); ui.end_row();
         });
@@ -209,7 +209,7 @@ impl Scenes {
                 theme::text_fit(&p, r.min + vec2(8.0, 26.0), egui::Align2::LEFT_TOP, &line, egui::FontId::proportional(10.0), theme::BONE3, room, false);
                 theme::text_fit(&p, r.left_bottom() + vec2(8.0, -6.0), egui::Align2::LEFT_BOTTOM, &format!("{}{}{}", if st.looping { "loop" } else { "once" }, if st.auto && !st.looping { " · auto" } else { "" }, if st.sounds.is_empty() { String::new() } else { format!(" · {} sound", st.sounds.len()) }), egui::FontId::proportional(10.0), theme::TEAL, room, false);
                 if resp.clicked() { act = Some((0, k)); }
-                resp.context_menu(|ui| { if ui.button("Duplicate").clicked() { act = Some((1, k)); ui.close(); } if ui.button("Move left").clicked() { act = Some((2, k)); ui.close(); } if ui.button("Move right").clicked() { act = Some((3, k)); ui.close(); } if ui.button("Delete").clicked() { act = Some((4, k)); ui.close(); } });
+                resp.context_menu(|ui| { if ui.button("Duplicate").clicked() { act = Some((1, k)); ui.close(); } if ui.button("Move left").clicked() { act = Some((2, k)); ui.close(); } if ui.button("Move right").clicked() { act = Some((3, k)); ui.close(); } if ui.button(eframe::egui::RichText::new("Delete").color(crate::theme::DANGER)).clicked() { act = Some((4, k)); ui.close(); } });
             }
             if ui.add(egui::Button::new("+ Step").min_size(vec2(70.0, 78.0))).on_hover_text("Add a step after the selected one").clicked() { act = Some((5, cur)); }
             if ui.add(egui::Button::new("From Story…").min_size(vec2(92.0, 78.0))).on_hover_text("Write the dialogue in Story, then bring its lines in here: one step for each line (a .kstory or .ink file)").clicked() { fd::pick("sc_story", || crate::tabs::fd::Dialog::new().set_title("A conversation written in Story").add_filter("Story or ink", &["kstory", "ink"])); }
@@ -281,6 +281,9 @@ impl Scenes {
 fn cover(p: &egui::Painter, t: &egui::TextureHandle, r: Rect) { let s = t.size_vec2(); let k = (r.width() / s.x).max(r.height() / s.y); let shown = vec2(r.width() / (s.x * k), r.height() / (s.y * k)); let uv = Rect::from_center_size(pos2(0.5, 0.5), shown); p.image(t.id(), r, uv, Color32::WHITE); }
 
 impl Tab for Scenes {
+    fn forge_files(&mut self, _stem: &str, _cx: &mut TabCtx) -> Vec<crate::auto_export::ForgeFile> { if self.g.scenes.is_empty() || self.g == Game::default() { return vec![]; } self.godot_files("kiln_scenes").map(|files| files.into_iter().map(|(path, bytes)| crate::auto_export::ForgeFile::new("", path, bytes)).collect()).unwrap_or_default() }
+    fn undo_restore(&mut self, e: &HashMap<String, Vec<u8>>, cx: &mut TabCtx) { let (sel, t0) = (self.sel.clone(), self.t0); let before = self.g.scenes.len(); self.load_entries(e, cx); if self.g.scenes.len() >= before { self.sel = sel; } self.t0 = t0; }
+    fn shell_undo(&self) -> bool { true }
     fn test_scenario(&mut self, _cx: &mut TabCtx) {
         for (name, lines, col) in [("Meeting Ember", [("Ember", "Welcome to the forge! Everything you make here ends up in your game."), ("You", "Even the menus?")], [0.16, 0.08, 0.05]), ("The workshop", [("Ember", "Rig a character, give it clips, and string them into scenes."), ("Ember", "Then export a Godot project and press Play.")], [0.05, 0.08, 0.12])] {
             self.add_scene(); if let Some(s) = self.g.scenes.last_mut() { s.name = name.into(); s.bg_col = col; s.steps = lines.iter().map(|(who, t)| Step { speaker: (*who).into(), text: (*t).into(), ..Default::default() }).collect(); } }
@@ -301,6 +304,7 @@ impl Tab for Scenes {
     fn title(&self) -> &'static str { "SCENES" }
     fn help(&self) -> &'static str { "1. In Rig, save your character with Export > Kiln asset (every clip is baked).\n2. Add a scene: pick the character, a background, music. Each step under the stage plays a clip, can show a dialogue line (speaker + text) and play sounds a number of seconds in.\n3. Play mode tries it: the stage's Next / Back / Menu buttons work, sounds play, steps with 'Go on when it ends' move on by themselves. In Edit mode drag the character to place it.\n4. Export Godot project: an empty folder becomes a runnable Godot 4 project (menu.tscn is the main scene); a folder that already has project.godot gets a kiln_scenes subfolder." }
     fn ui(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
+        if crate::theme::rename_key(ui.ctx()) { crate::theme::focus_field(ui.ctx(), "scenes_name"); }
         let now = ui.input(|i| i.time);
         if let Some(p) = fd::take("sc_pick") { self.picked(&p); }
         if let Some(p) = fd::take("sc_story") { match crate::tabs::dialogue::script_lines(&p) { Ok(lines) => { let n = lines.len(); if self.add_lines(lines) { notify(Level::Success, format!("Added {n} line{} from the story", if n == 1 { "" } else { "s" })); } } Err(e) => notify(Level::Warn, e) } }
@@ -311,9 +315,9 @@ impl Tab for Scenes {
             if theme::segmented(ui, &mut self.play, &[(false, "Edit", "Lay out scenes; drag the character to place it"), (true, "Play", "Try it like a player: buttons work, sounds play")]) { self.t0 = now; self.fired.clear(); if !self.play { crate::sfx::play::stop(); } }
             if ui.button("⟲ Step").on_hover_text("Restart the current step (clip, typewriter, sounds)").clicked() { self.t0 = now; self.fired.clear(); crate::sfx::play::stop(); }
         }, |ui| {
-            if theme::primary_button(ui, "export", "Export Godot project", "An empty folder becomes a runnable Godot 4 project; a folder with project.godot gets a kiln_scenes subfolder").clicked() { if self.g.scenes.is_empty() { notify(Level::Info, "Add a scene first"); } else { fd::export_folder("sc_export", || { let d = crate::tabs::fd::Dialog::new().set_title("Export the scene viewer into this folder"); match crate::workspace::current_folder() { Some(p) => { let base = crate::tabs::fd::place::asset_base(&p); d.set_directory(if base.join("project.godot").is_file() { base } else { p.join("scenes_game") }) } None => d } }); } }
+            if theme::primary_button(ui, "export", "Export", "A Godot project. An empty folder becomes a runnable Godot 4 project; a folder with project.godot gets a kiln_scenes subfolder").clicked() { if self.g.scenes.is_empty() { notify(Level::Info, "Add a scene first"); } else { fd::export_folder("sc_export", || { let d = crate::tabs::fd::Dialog::new().set_title("Export the scene viewer into this folder"); match crate::workspace::current_folder() { Some(p) => { let base = crate::tabs::fd::place::asset_base(&p); d.set_directory(if base.join("project.godot").is_file() { base } else { p.join("scenes_game") }) } None => d } }); } }
         });
-        egui::Panel::left("sc_left").default_size(240.0).min_size(200.0).max_size(320.0).frame(theme::card()).show(ui, |ui| theme::fixed_panel(ui, |ui| { egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| self.left(ui)); }));
+        egui::Panel::left("sc_left").default_size(240.0).min_size(200.0).max_size(320.0).frame(theme::card()).show(ui, |ui| theme::fixed_panel(ui, |ui| { if let Sel::Scene(i) = self.sel { if i < self.g.scenes.len() && theme::delete_here(ui) { crate::tabs::notify(crate::tabs::Level::Info, format!("Deleted “{}”. Ctrl+Z brings it back", self.g.scenes[i].name)); self.g.scenes.remove(i); self.sel = if self.g.scenes.is_empty() { Sel::Menu } else { Sel::Scene(i.min(self.g.scenes.len() - 1)) }; } } egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| self.left(ui)); }));
         egui::Panel::right("sc_right").default_size(300.0).min_size(250.0).max_size(380.0).frame(theme::card()).show(ui, |ui| theme::fixed_panel(ui, |ui| { egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| self.inspector(ui)); }));
         egui::Panel::bottom("sc_steps").default_size(110.0).min_size(100.0).max_size(140.0).frame(theme::card().inner_margin(egui::Margin::same(8))).show(ui, |ui| self.steps_strip(ui, now));
         egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::INK0).inner_margin(egui::Margin::same(5))).show(ui, |ui| self.stage(ui, now));

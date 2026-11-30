@@ -94,7 +94,7 @@ impl Proofing {
 pub(super) fn font_menu(ui: &mut egui::Ui, ed: &mut Editor, st: &Style, filter: &mut String) {
     let cur = st.font.unwrap_or(Font::Sans);
     let label = st.face.clone().unwrap_or_else(|| cur.label().to_string());
-    egui::ComboBox::from_id_salt("scribe_font").width(128.0).height(420.0).selected_text(label).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show_ui(ui, |ui| {
+    egui::ComboBox::from_id_salt("scribe_font").width(128.0).height(520.0).selected_text(label).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show_ui(ui, |ui| {
         ui.set_min_width(250.0);
         theme::section(ui, "Built in");
         for fo in [Font::Sans, Font::Serif, Font::Display, Font::Mono] { if ui.selectable_label(st.face.is_none() && cur == fo, fo.label()).clicked() { ed.style(move |s| { s.face = None; s.font = if fo == Font::Sans { None } else { Some(fo) }; }); ui.close(); } }
@@ -106,7 +106,7 @@ pub(super) fn font_menu(ui: &mut egui::Ui, ed: &mut Editor, st: &Style, filter: 
                 ui.add(egui::TextEdit::singleline(filter).hint_text("Search fonts").desired_width(f32::INFINITY));
                 let want = filter.to_lowercase(); let names: Vec<&String> = list.keys().filter(|n| n.to_lowercase().contains(&want)).collect();
                 if names.is_empty() { ui.label(RichText::new("No font with that name").color(theme::BONE3)); }
-                egui::ScrollArea::vertical().id_salt("scribe_faces").max_height(260.0).show_rows(ui, 22.0, names.len(), |ui, range| { for n in &names[range] { if ui.selectable_label(st.face.as_deref() == Some(n.as_str()), n.as_str()).clicked() { let n = n.to_string(); ed.style(move |s| s.face = Some(n.clone())); ui.close(); } } });
+                egui::ScrollArea::vertical().id_salt("scribe_faces").max_height(260.0).min_scrolled_height(260.0).show_rows(ui, 22.0, names.len(), |ui, range| { for n in &names[range] { if ui.selectable_label(st.face.as_deref() == Some(n.as_str()), n.as_str()).clicked() { let n = n.to_string(); ed.style(move |s| s.face = Some(n.clone())); ui.close(); } } });
             }
         }
     }).response.on_hover_text("Font");
@@ -125,7 +125,7 @@ pub(super) fn ruler(ui: &mut egui::Ui, ed: &mut Editor) {
     let halves = (page.width() / cm * 2.0) as i32;
     for h in 0..=halves { let x = left + (h as f32 - ((left - page.left()) / cm * 2.0).floor()) * cm * 0.5; if x < page.left() || x > page.right() { continue; }
         let from_margin = (x - left) / cm;
-        if (from_margin - from_margin.round()).abs() < 0.05 { p.text(pos2(x, rect.center().y), egui::Align2::CENTER_CENTER, format!("{:.0}", from_margin.round().abs()), egui::FontId::proportional(9.5), theme::BONE3); } else { p.line_segment([pos2(x, rect.center().y - 2.0), pos2(x, rect.center().y + 2.0)], Stroke::new(1.0, theme::BONE3)); } }
+        if (from_margin - from_margin.round()).abs() < 0.05 { p.text(pos2(x, rect.center().y), egui::Align2::CENTER_CENTER, format!("{:.0}", from_margin.round().abs()), egui::FontId::proportional(10.0), theme::BONE3); } else { p.line_segment([pos2(x, rect.center().y - 2.0), pos2(x, rect.center().y + 2.0)], Stroke::new(1.0, theme::BONE3)); } }
     for (side, x) in [(3usize, left), (1, right)] {
         let resp = ui.interact(Rect::from_center_size(pos2(x, rect.center().y), vec2(12.0, 20.0)), ui.scope_id().with(("scribe_margin", side)), egui::Sense::drag()).on_hover_text("Drag to change the margin");
         if resp.hovered() || resp.dragged() { ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeHorizontal); }
@@ -138,7 +138,7 @@ impl Scribe {
     pub(super) fn menu_bar(&mut self, ui: &mut egui::Ui) {
         let item = |ui: &mut egui::Ui, label: &str, keys: &str| { let r = ui.add(egui::Button::new(label).shortcut_text(keys)).clicked(); if r { ui.close(); } r };
         egui::MenuBar::new().ui(ui, |ui| {
-            ui.menu_button("File", |ui| { ui.set_min_width(250.0);
+            ui.menu_button("Document", |ui| { ui.set_min_width(250.0);
                 if item(ui, "Open a document…", "Ctrl+O") { self.todo.push("open"); }
                 ui.separator();
                 for (what, label) in [("docx", "Export as Word (.docx)"), ("html", "Export as a web page (print to PDF)"), ("md", "Export as Markdown"), ("txt", "Export as plain text")] { if item(ui, label, "") { self.todo.push(what); } }

@@ -331,9 +331,6 @@ pub fn shadowed_variable(context: &str, name: &str, member_kind: &str, member_li
     format!(r#"The local {context} "{name}" is shadowing an already-declared {member_kind} at line {member_line} in the current class."#)
 }
 
-pub fn shadowed_in_script_base(context: &str, name: &str, member_kind: &str, member_line: u32, base: &str) -> String {
-    format!(r#"The local {context} "{name}" is shadowing an already-declared {member_kind} at line {member_line} in the base class "{base}"."#)
-}
 
 pub fn shadowed_in_native_base(context: &str, name: &str, member_kind: &str, base: &str) -> String {
     format!(r#"The local {context} "{name}" is shadowing an already-declared {member_kind} in the base class "{base}"."#)

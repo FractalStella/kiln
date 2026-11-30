@@ -17,11 +17,12 @@ pub struct Cam {
     pub view: ViewName, pub target: Vec3, pub yaw: f32, pub pitch: f32, pub dist: f32,
     pub ortho: f32, pub fov: f32, pub near: f32, pub far: f32,
     pub through: Option<(Mat4, f32)>,
+    pub flat: bool,
 }
 impl Default for Cam {
     fn default() -> Self {
         let (eye, t) = (Vec3::new(7.0, 6.0, 9.0), Vec3::new(0.0, 1.0, 0.0)); let d = eye - t;
-        Cam { view: ViewName::Persp, target: t, yaw: d.x.atan2(d.z), pitch: (d.y / d.length()).asin(), dist: d.length(), ortho: 7.0, fov: 60f32.to_radians(), near: 0.05, far: 1000.0, through: None }
+        Cam { view: ViewName::Persp, target: t, yaw: d.x.atan2(d.z), pitch: (d.y / d.length()).asin(), dist: d.length(), ortho: 7.0, fov: 60f32.to_radians(), near: 0.05, far: 1000.0, through: None, flat: false }
     }
 }
 impl Cam {
@@ -36,11 +37,13 @@ impl Cam {
     }
     pub fn proj_matrix(&self, aspect: f32) -> Mat4 {
         if let Some((_, fov)) = self.through { return persp(fov, aspect, 0.05, 1000.0); }
-        if self.view == ViewName::Persp { persp(self.fov, aspect, self.near, self.far) }
-        else { let h = self.ortho; ortho(-h * aspect, h * aspect, -h, h, -2000.0, 2000.0) }
+        if self.view == ViewName::Persp && !self.flat { persp(self.fov, aspect, self.near, self.far) }
+        else { let h = self.half_height(); ortho(-h * aspect, h * aspect, -h, h, -2000.0, 2000.0) }
     }
     pub fn view_proj(&self, aspect: f32) -> Mat4 { self.proj_matrix(aspect) * self.view_matrix() }
-    pub fn is_ortho(&self) -> bool { self.view != ViewName::Persp && self.through.is_none() }
+    pub fn is_ortho(&self) -> bool { (self.view != ViewName::Persp || self.flat) && self.through.is_none() }
+    pub fn half_height(&self) -> f32 { if self.view == ViewName::Persp { self.dist * (self.fov * 0.5).tan() } else { self.ortho } }
+    pub fn free(&mut self) { if self.view != ViewName::Persp { let d = self.view.basis().0; self.yaw = d.x.atan2(d.z); self.pitch = d.y.clamp(-1.0, 1.0).asin().clamp(-1.54, 1.54); self.view = ViewName::Persp; } }
     pub fn ray(&self, ndc: Vec2, aspect: f32) -> (Vec3, Vec3) {
         let inv = self.view_proj(aspect).inverse();
         let a = inv * Vec4::new(ndc.x, ndc.y, 0.0, 1.0); let b = inv * Vec4::new(ndc.x, ndc.y, 1.0, 1.0);
@@ -52,13 +55,14 @@ impl Cam {
         let n = c.truncate() / c.w; (Vec2::new((n.x * 0.5 + 0.5) * size.x, (0.5 - n.y * 0.5) * size.y), n.z, c.w > 0.0 && n.z > 0.0 && n.z < 1.0)
     }
     pub fn pixel_scale(&self, p: Vec3, height: f32) -> f32 {
-        if self.is_ortho() { 2.0 * self.ortho / height } else { let d = (p - self.eye()).dot(self.forward()).max(0.01); let f = if let Some((_, f)) = self.through { f } else { self.fov }; 2.0 * (f * 0.5).tan() * d / height }
+        if self.is_ortho() { 2.0 * self.half_height() / height } else { let d = (p - self.eye()).dot(self.forward()).max(0.01); let f = if let Some((_, f)) = self.through { f } else { self.fov }; 2.0 * (f * 0.5).tan() * d / height }
     }
     pub fn right(&self) -> Vec3 { self.forward().cross(if self.view == ViewName::Persp { Vec3::Y } else { self.view.basis().1 }).normalize_or_zero() }
     pub fn up(&self) -> Vec3 { self.right().cross(self.forward()).normalize_or_zero() }
     pub fn orbit(&mut self, dx: f32, dy: f32) { if self.view == ViewName::Persp { self.yaw -= dx * 0.006; self.pitch = (self.pitch + dy * 0.006).clamp(-1.54, 1.54); self.through = None; } }
     pub fn pan(&mut self, dx: f32, dy: f32, height: f32) { let s = self.pixel_scale(self.target, height); self.target += (-self.right() * dx + self.up() * dy) * s; self.through = None; }
     pub fn zoom(&mut self, notches: f32) {
+        if !notches.is_finite() { return; }
         let f = (-notches * 0.0016).exp();
         if self.view == ViewName::Persp { self.dist = (self.dist * f).clamp(0.2, 400.0); } else { self.ortho = (self.ortho * f).clamp(0.2, 400.0); } self.through = None;
     }

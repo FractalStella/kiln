@@ -4,7 +4,7 @@ use super::emesh::{EMesh, Face};
 pub fn quad(w: u32, h: u32, ps: f32, mat: Option<MatId>, flip: bool) -> EMesh {
     let (x, y) = (w.max(1) as f32 * ps / 2.0, h.max(1) as f32 * ps / 2.0); let (u0, u1) = if flip { (1.0, 0.0) } else { (0.0, 1.0) };
     let mut f = Face::new(vec![0, 1, 2, 3], mat); f.uv = vec![[u0, 1.0], [u1, 1.0], [u1, 0.0], [u0, 0.0]]; f.tx.auto = false;
-    EMesh { verts: vec![[-x, -y, 0.0], [x, -y, 0.0], [x, y, 0.0], [-x, y, 0.0]], faces: vec![f] }
+    EMesh { verts: vec![[-x, -y, 0.0], [x, -y, 0.0], [x, y, 0.0], [-x, y, 0.0]], faces: vec![f], ..Default::default() }
 }
 fn auto_ps(h: u32) -> f32 { let p = 2.0 / h.max(1) as f32; [0.001f32, 0.002, 0.0025, 0.005, 0.01, 0.02, 0.025, 0.05].into_iter().min_by(|a, b| (a - p).abs().total_cmp(&(b - p).abs())).unwrap_or(0.01) }
 

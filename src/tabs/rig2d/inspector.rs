@@ -13,7 +13,7 @@ pub fn card(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui)) {
     ui.add_space(4.0);
 }
 pub fn chip(ui: &mut egui::Ui, text: &str) {
-    let g = ui.painter().layout_no_wrap(text.to_string(), egui::FontId::proportional(9.5), theme::EMBER_HI); let (r, _) = ui.allocate_exact_size(g.size() + vec2(10.0, 6.0), egui::Sense::hover());
+    let g = ui.painter().layout_no_wrap(text.to_string(), egui::FontId::proportional(10.0), theme::EMBER_HI); let (r, _) = ui.allocate_exact_size(g.size() + vec2(10.0, 6.0), egui::Sense::hover());
     ui.painter().rect_filled(r, 3.0, theme::a_ember(40)); ui.painter().galley(r.min + vec2(5.0, 3.0), g, theme::EMBER_HI);
 }
 
@@ -75,7 +75,7 @@ impl Rig2d {
                     if theme::lock_toggle(ui, own_lock).clicked() { self.set_locks(&[id], &[], !own_lock); }
                     let r = theme::eye_toggle(ui, visible); if keyed && self.mode == Mode::Animate { ui.painter().rect_filled(Rect::from_center_size(r.rect.right_bottom() - vec2(3.0, 3.0), vec2(5.0, 5.0)), 0.0, theme::EMBER_HI); }
                     if r.on_hover_text(if self.mode == Mode::Animate { "Show / hide: records a step key at the playhead" } else { "Show / hide (also in exports)" }).clicked() { self.set_visible(id, !visible); }
-                    let mut nm = name.clone(); let r = ui.add(egui::TextEdit::singleline(&mut nm).desired_width(ui.available_width()).font(egui::FontId::new(14.0, theme::semibold())));
+                    let mut nm = name.clone(); let r = ui.add(egui::TextEdit::singleline(&mut nm).id(egui::Id::new("rig_name")).desired_width(ui.available_width()).font(egui::FontId::new(14.0, theme::semibold())));
                     if r.changed() { if let Some(d) = self.doc.as_mut() { d.nodes[id].name = nm; } } if r.lost_focus() { self.commit(); }
                 });
             });
@@ -168,7 +168,7 @@ impl Rig2d {
             chrome::inline_glyph(ui, "bone", theme::EMBER_HI); chip(ui, "Bone");
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if theme::lock_toggle(ui, locked).clicked() { self.set_locks(&[], &[b], !locked); }
-                let mut nm = bone.name.clone(); let r = ui.add(egui::TextEdit::singleline(&mut nm).desired_width(ui.available_width()).font(egui::FontId::new(14.0, theme::semibold())));
+                let mut nm = bone.name.clone(); let r = ui.add(egui::TextEdit::singleline(&mut nm).id(egui::Id::new("rig_name")).desired_width(ui.available_width()).font(egui::FontId::new(14.0, theme::semibold())));
                 if r.changed() { if let Some(x) = self.doc.as_mut().and_then(|d| d.bones.iter_mut().find(|x| x.id == b)) { x.name = nm; } } if r.lost_focus() { self.commit(); }
             }); });
             if let Some((o, _)) = self.mirror_of(b) { ui.label(RichText::new(format!("Mirror-linked with {}", self.bone_name(o))).small().color(theme::BONE3)); }

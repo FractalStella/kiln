@@ -37,7 +37,7 @@ impl Engine {
         match follow(first, self.xf.x.gate.picked, self.proj.as_deref(), project.as_deref(), &games) {
             Follow::Keep => {}
             Follow::Open(game) => { self.open_game(game); self.xf.x.gate.picked = false; }
-            Follow::Close => { if self.host.is_some() || self.starting.is_some() { self.stop(); } self.crash = Crash::default(); self.proj = None; self.scene = None; self.emb.clear(); self.xf.x.start_open = true; }
+            Follow::Close => { if self.host.is_some() || self.starting.is_some() { self.stop(); } self.crash = Crash::default(); self.proj = None; self.scene = None; self.flush_embedded(); self.emb.clear(); self.xf.x.start_open = true; }
         }
         if let Some(folder) = &project { self.projects = games; if let Some(open) = &self.proj && !self.projects.contains(open) && open.starts_with(folder) { self.projects.push(open.clone()); } }
     }

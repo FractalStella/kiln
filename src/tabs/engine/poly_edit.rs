@@ -1,6 +1,6 @@
 use super::nav::{self, Affine};
 use super::*;
-use eframe::egui::{pos2, vec2, Color32, Painter, Rect, Stroke};
+use eframe::egui::{vec2, Color32, Painter, Rect, Stroke};
 
 pub struct Poly {
     pub on: bool,

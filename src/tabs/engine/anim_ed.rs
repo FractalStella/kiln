@@ -76,7 +76,7 @@ impl Engine {
     pub(super) fn track_menu(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>, track: &Value, index: usize, player: &str, name: &str) {
         let kind: i64 = track["t"].as_i64().unwrap_or(0);
         let on: bool = track["on"].as_bool() != Some(false);
-                let mut send = |acts: &mut Vec<Act>, action: &str, value: Value| {
+                let send = |acts: &mut Vec<Act>, action: &str, value: Value| {
                     acts.push(Act::Call("anim_track", json!([player, name, index, action, value]), Rk::Quiet));
                 };
                 let mut changed: bool = false;
@@ -401,7 +401,7 @@ impl Engine {
             }
             if name != "output" {
                 title.context_menu(|ui| {
-                    if ui.button("Delete this node").clicked() {
+                    if ui.button(eframe::egui::RichText::new("Delete this node").color(crate::theme::DANGER)).clicked() {
                         calls.push(json!([selected, "node_remove", name]));
                         ui.close();
                     }

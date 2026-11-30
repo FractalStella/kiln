@@ -139,7 +139,6 @@ impl Preview {
     }
     #[cfg(test)] pub fn free(&mut self, rs: &RenderState) { if let Some(id) = self.id.take() { rs.renderer.write().free_texture(&id); } self.tgt = None; }
 }
-pub fn fit_side(ui: &egui::Ui, footer: f32) -> f32 { (ui.available_width().min(ui.available_height() - footer) - 6.0).max(32.0) }
 
 #[derive(Default)]
 pub struct SharedGpu { map: HashMap<u32, (u32, Arc<LabTex>)> }
@@ -212,13 +211,3 @@ impl AnimPanel {
     #[cfg(test)] pub fn free(&mut self, rs: &RenderState) { self.prev.free(rs); }
 }
 
-pub fn create_block(ui: &mut egui::Ui, name: &mut String, linked: Option<&str>, auto_update: &mut bool) -> (bool, bool) {
-    ui.horizontal_wrapped(|ui| { ui.label("name"); ui.text_edit_singleline(name); });
-    let create = ui.add_sized([ui.available_width(), 28.0], egui::Button::new(RichText::new("+ Create texture").strong()).fill(ACCENT.gamma_multiply(0.7))).clicked();
-    let mut update = false;
-    if let Some(l) = linked {
-        ui.horizontal_wrapped(|ui| { update = ui.button(format!("Update \"{l}\"")).on_hover_text("Re-publish the current result into the linked shared texture").clicked(); });
-        ui.checkbox(auto_update, "update linked texture when a slider is released");
-    }
-    (create, update)
-}

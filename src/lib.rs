@@ -1,4 +1,5 @@
 #![allow(dead_code)]
+mod svgprev;
 pub mod doc;
 pub mod inject;
 pub mod shell;
@@ -20,6 +21,12 @@ pub mod tabs;
 pub mod ember;
 pub mod server;
 pub mod engine_command;
+pub mod open_target;
+pub mod blender;
+pub mod github_login;
+pub mod secret;
+pub mod auto_export;
+pub mod overview;
 pub mod lint_worker;
 pub mod lsp;
 pub mod lsp_engine;
@@ -76,7 +83,6 @@ pub fn pollster_block<F: std::future::Future>(f: F) -> F::Output {
 }
 
 pub fn dev_env(name: &str) -> Result<String, std::env::VarError> { if cfg!(any(test, feature = "dev")) { std::env::var(name) } else { Err(std::env::VarError::NotPresent) } }
-pub fn dev_env_os(name: &str) -> Option<std::ffi::OsString> { if cfg!(any(test, feature = "dev")) { std::env::var_os(name) } else { None } }
 
 pub fn pl(text: String) -> String {
     if !text.contains("(s)") { return text; }

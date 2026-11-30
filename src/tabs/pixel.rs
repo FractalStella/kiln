@@ -16,9 +16,13 @@ const PALETTES: [(&str, &[[u8; 3]]); 3] = [
 #[derive(Clone, Copy, PartialEq)] enum Tool { Pencil, Eraser, Fill, Line, Rect, Pick }
 const TOOLS: [(Tool, &str, &str); 6] = [(Tool::Pencil, "Pencil", "B"), (Tool::Eraser, "Eraser", "E"), (Tool::Fill, "Fill", "G"), (Tool::Line, "Line", "L"), (Tool::Rect, "Box", "U"), (Tool::Pick, "Picker", "I")];
 
+const UNDO_BYTES: usize = 256 << 20;
+type Cels = Vec<Vec<Vec<u8>>>;
+enum Past { Cel(usize, usize, Vec<u8>), Frame(usize, Option<(Vec<Vec<u8>>, u32)>), Layer(usize, Option<((String, bool), Vec<Vec<u8>>)>), Swap(usize, usize), Whole(Box<(Meta, Cels)>) }
+impl Past { fn bytes(&self) -> usize { match self { Past::Cel(_, _, px) => px.len(), Past::Frame(_, Some((cels, _))) | Past::Layer(_, Some((_, cels))) => cels.iter().map(Vec::len).sum(), Past::Whole(whole) => whole.1.iter().flatten().map(Vec::len).sum(), _ => 0 } } }
 pub struct Pixel {
     meta: Meta,  cels: Vec<Vec<Vec<u8>>>, rev: u64, frame: usize, layer: usize, tool: Tool, color: [u8; 4], zoom: f32, pan: Vec2, mirror: bool, onion: bool,
-    play_at: Option<f64>, undo: Vec<(usize, usize, Vec<u8>)>, redo: Vec<(usize, usize, Vec<u8>)>, tex: Option<(egui::TextureHandle, (u64, usize, bool))>,
+    play_at: Option<f64>, undo: Vec<Past>, redo: Vec<Past>, recolouring: bool, tex: Option<(egui::TextureHandle, (u64, usize, bool))>,
     last: Option<(i32, i32)>, shape: Option<((i32, i32), Vec<u8>)>, scale: u32, fill_box: bool, new_size: (u32, u32), todo: Vec<&'static str>,
     filled: (u64, Vec<Vec<bool>>), checked: (u64, &'static str, Vec<String>),
 }
@@ -26,18 +30,36 @@ pub fn new() -> Box<dyn Tab> { Box::new(Pixel::fresh()) }
 fn blank(w: u32, h: u32) -> Vec<u8> { vec![0; (w * h * 4) as usize] }
 pub fn upscale(px: &[u8], w: u32, h: u32, s: u32) -> Vec<u8> { let mut o = Vec::with_capacity((w * h * s * s * 4) as usize); for y in 0..h * s { for x in 0..w * s { let i = (((y / s) * w + x / s) * 4) as usize; o.extend_from_slice(&px[i..i + 4]); } } o }
 impl Pixel {
-    fn fresh() -> Pixel { let meta = Meta::default(); Pixel { cels: vec![vec![blank(meta.w, meta.h)]], meta, rev: 0, frame: 0, layer: 0, tool: Tool::Pencil, color: [255, 241, 232, 255], zoom: 12.0, fill_box: false, checked: (u64::MAX, "", vec![]), pan: Vec2::ZERO, mirror: false, onion: true, play_at: None, undo: vec![], redo: vec![], tex: None, last: None, shape: None, scale: 4, new_size: (32, 32), todo: vec![], filled: (u64::MAX, vec![]) } }
+    fn fresh() -> Pixel { let meta = Meta::default(); Pixel { cels: vec![vec![blank(meta.w, meta.h)]], meta, rev: 0, frame: 0, layer: 0, tool: Tool::Pencil, color: [255, 241, 232, 255], zoom: 12.0, fill_box: false, checked: (u64::MAX, "", vec![]), pan: Vec2::ZERO, mirror: false, onion: true, play_at: None, undo: vec![], redo: vec![], recolouring: false, tex: None, last: None, shape: None, scale: 4, new_size: (32, 32), todo: vec![], filled: (u64::MAX, vec![]) } }
     fn touch(&mut self) { self.rev += 1; }
     fn cel(&mut self) -> &mut Vec<u8> { &mut self.cels[self.frame][self.layer] }
-    fn checkpoint(&mut self) { let c = self.cels[self.frame][self.layer].clone(); self.undo.push((self.frame, self.layer, c)); if self.undo.len() > 80 { self.undo.remove(0); } self.redo.clear(); }
-    fn step(&mut self, back: bool) { let (from, to) = if back { (&mut self.undo, &mut self.redo) } else { (&mut self.redo, &mut self.undo) }; let Some((f, l, px)) = from.pop() else { return }; if f >= self.cels.len() || l >= self.cels[f].len() || px.len() != self.cels[f][l].len() { return; } to.push((f, l, std::mem::replace(&mut self.cels[f][l], px))); self.frame = f; self.layer = l; self.touch(); }
+    fn keep(&mut self, past: Past) { self.undo.push(past); let mut held: usize = self.undo.iter().map(Past::bytes).sum(); while self.undo.len() > 1 && (self.undo.len() > 80 || held > UNDO_BYTES) { held -= self.undo.remove(0).bytes(); } self.redo.clear(); }
+    fn checkpoint(&mut self) { let past = Past::Cel(self.frame, self.layer, self.cels[self.frame][self.layer].clone()); self.keep(past); }
+    fn keep_whole(&mut self) { let past = Past::Whole(Box::new((self.meta.clone(), self.cels.clone()))); self.keep(past); }
+    fn put(&mut self, past: Past) -> Option<Past> {
+        match past {
+            Past::Cel(f, l, px) => { if self.cels.get(f).and_then(|frame| frame.get(l)).is_none_or(|cel| cel.len() != px.len()) { return None; } self.frame = f; self.layer = l; Some(Past::Cel(f, l, std::mem::replace(&mut self.cels[f][l], px))) }
+            Past::Frame(at, Some((cels, ms))) => { if at > self.cels.len() { return None; } self.meta.ms.resize(self.cels.len(), 100); self.cels.insert(at, cels); self.meta.ms.insert(at, ms); self.frame = at; Some(Past::Frame(at, None)) }
+            Past::Frame(at, None) => { if at >= self.cels.len() || self.cels.len() < 2 { return None; } self.meta.ms.resize(self.cels.len(), 100); let cels = self.cels.remove(at); let ms = self.meta.ms.remove(at); self.frame = at.saturating_sub(1); Some(Past::Frame(at, Some((cels, ms)))) }
+            Past::Layer(at, Some((entry, cels))) => { if at > self.meta.layers.len() || cels.len() != self.cels.len() { return None; } self.meta.layers.insert(at, entry); for (frame, cel) in self.cels.iter_mut().zip(cels) { frame.insert(at, cel); } self.layer = at; Some(Past::Layer(at, None)) }
+            Past::Layer(at, None) => { if at >= self.meta.layers.len() || self.meta.layers.len() < 2 { return None; } let entry = self.meta.layers.remove(at); let cels = self.cels.iter_mut().map(|frame| frame.remove(at)).collect(); self.layer = at.saturating_sub(1); Some(Past::Layer(at, Some((entry, cels)))) }
+            Past::Swap(a, b) => { if a.max(b) >= self.meta.layers.len() { return None; } self.meta.layers.swap(a, b); for frame in &mut self.cels { frame.swap(a, b); } self.layer = a; Some(Past::Swap(b, a)) }
+            Past::Whole(whole) => { let (meta, cels) = *whole; let old = (std::mem::replace(&mut self.meta, meta), std::mem::replace(&mut self.cels, cels)); self.frame = self.frame.min(self.cels.len() - 1); self.layer = self.layer.min(self.meta.layers.len() - 1); self.new_size = (self.meta.w, self.meta.h); Some(Past::Whole(Box::new(old))) }
+        }
+    }
+    fn step(&mut self, back: bool) {
+        let Some(past) = (if back { self.undo.pop() } else { self.redo.pop() }) else { return };
+        let Some(inverse) = self.put(past) else { return };
+        if back { self.redo.push(inverse); } else { self.undo.push(inverse); }
+        self.recolouring = false; self.touch();
+    }
     fn machine(&self) -> Option<&'static retro::Machine> { let want = self.meta.machine.as_ref()?; retro::MACHINES.iter().find(|m| m.name == want) }
     fn paint_colour(&self, c: [u8; 4]) -> [u8; 4] {
         if c[3] == 0 { return c; }
         if self.meta.indexed { return retro::nearest(c, &self.meta.palette).map_or(c, |k| self.meta.palette[k]); }
         self.machine().map_or(c, |m| retro::on_machine(c, m))
     }
-    fn every_cel(&mut self, mut change: impl FnMut(&mut Vec<u8>)) { for cel in self.cels.iter_mut().flatten() { change(cel); } self.undo.clear(); self.redo.clear(); self.touch(); }
+    fn every_cel(&mut self, mut change: impl FnMut(&mut Vec<u8>)) { for cel in self.cels.iter_mut().flatten() { change(cel); } self.touch(); }
     fn set_indexed(&mut self, on: bool) {
         self.meta.indexed = on; if !on { self.touch(); return; }
         if self.meta.palette.is_empty() { self.meta.palette = retro::reduce(&retro::used(self.cels.iter().flatten()), 256); }
@@ -47,6 +69,7 @@ impl Pixel {
     fn recolour(&mut self, index: usize, to: [u8; 4]) {
         let Some(from) = self.meta.palette.get(index).copied() else { return };
         if from == to || to[3] == 0 || self.meta.palette.contains(&to) { return; }
+        if !self.recolouring { self.keep_whole(); self.recolouring = true; }
         self.meta.palette[index] = to; if self.color == from { self.color = to; } self.every_cel(|cel| retro::swap_colour(cel, from, to));
     }
     fn fit_machine(&mut self) {
@@ -55,7 +78,7 @@ impl Pixel {
         for (c, n) in retro::used(self.cels.iter().flatten()) { let to = retro::on_machine(c, m); match shown.iter_mut().find(|x| x.0 == to) { Some(x) => x.1 += n, None => shown.push((to, n)) } }
         shown.sort_by(|a, b| b.1.cmp(&a.1)); let palette = retro::reduce(&shown, m.colours);
         if palette.is_empty() { return; }
-        self.every_cel(|cel| retro::snap_cel(cel, &palette));
+        self.keep_whole(); self.every_cel(|cel| retro::snap_cel(cel, &palette));
         self.meta.palette = palette; self.color = self.paint_colour(self.color);
     }
     fn plot(&mut self, x: i32, y: i32, c: [u8; 4]) { let (w, h, m) = (self.meta.w as i32, self.meta.h as i32, self.mirror); let cel = self.cel(); for x in if m { vec![x, w - 1 - x] } else { vec![x] } { if x >= 0 && y >= 0 && x < w && y < h { let i = ((y * w + x) * 4) as usize; cel[i..i + 4].copy_from_slice(&c); } } }
@@ -63,7 +86,7 @@ impl Pixel {
     fn fill(&mut self, x: i32, y: i32, c: [u8; 4]) { let (w, h) = (self.meta.w as i32, self.meta.h as i32); if x < 0 || y < 0 || x >= w || y >= h { return; } let cel = self.cel(); let at = |x: i32, y: i32| ((y * w + x) * 4) as usize; let old: [u8; 4] = cel[at(x, y)..at(x, y) + 4].try_into().unwrap_or([0; 4]); if old == c { return; }
         let mut stack = vec![(x, y)]; while let Some((x, y)) = stack.pop() { if x < 0 || y < 0 || x >= w || y >= h || cel[at(x, y)..at(x, y) + 4] != old { continue; } cel[at(x, y)..at(x, y) + 4].copy_from_slice(&c); stack.extend([(x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)]); } }
     fn compose(&self, f: usize) -> Vec<u8> { let mut o = blank(self.meta.w, self.meta.h); for (l, cel) in self.cels[f].iter().enumerate() { if !self.meta.layers.get(l).is_some_and(|x| x.1) { continue; } for (d, s) in o.chunks_exact_mut(4).zip(cel.chunks_exact(4)) { let a = s[3] as u32; if a == 255 { d.copy_from_slice(s); } else if a > 0 { let da = d[3] as u32; let oa = a + da * (255 - a) / 255; for k in 0..3 { d[k] = ((s[k] as u32 * a + d[k] as u32 * da * (255 - a) / 255) / oa.max(1)) as u8; } d[3] = oa as u8; } } } o }
-    fn resize_doc(&mut self, w: u32, h: u32, frames: Vec<Vec<Vec<u8>>>) { self.meta.w = w; self.meta.h = h; self.meta.layers.truncate(frames[0].len().max(1)); while self.meta.layers.len() < frames[0].len() { self.meta.layers.push((format!("Layer {}", self.meta.layers.len() + 1), true)); } self.meta.ms.resize(frames.len(), 100); self.cels = frames; self.frame = 0; self.layer = 0; self.undo.clear(); self.redo.clear(); self.new_size = (w, h); self.touch(); }
+    fn resize_doc(&mut self, w: u32, h: u32, frames: Cels) { self.keep_whole(); self.meta.w = w; self.meta.h = h; self.meta.layers.truncate(frames[0].len().max(1)); while self.meta.layers.len() < frames[0].len() { self.meta.layers.push((format!("Layer {}", self.meta.layers.len() + 1), true)); } self.meta.ms.resize(frames.len(), 100); self.cels = frames; self.frame = 0; self.layer = 0; self.new_size = (w, h); self.touch(); }
     fn sheet(&self) -> (u32, u32, Vec<u8>, String) { let (w, h, n, s) = (self.meta.w, self.meta.h, self.cels.len() as u32, self.scale.max(1)); let mut o = vec![0u8; (w * n * h * 4) as usize]; for f in 0..n { let px = self.compose(f as usize); for y in 0..h { let (a, b) = (((y * w * n + f * w) * 4) as usize, ((y * w) * 4) as usize); o[a..a + (w * 4) as usize].copy_from_slice(&px[b..b + (w * 4) as usize]); } }
         let frames: Vec<serde_json::Value> = (0..n).map(|f| serde_json::json!({ "x": f * w * s, "y": 0, "w": w * s, "h": h * s, "ms": self.meta.ms.get(f as usize).copied().unwrap_or(100) })).collect();
         (w * n * s, h * s, upscale(&o, w * n, h, s), serde_json::to_string_pretty(&serde_json::json!({ "frames": frames })).unwrap_or_default()) }
@@ -71,13 +94,13 @@ impl Pixel {
         let (w, h) = (self.meta.w, self.meta.h);
         match what {
             "undo" => self.step(true), "redo" => self.step(false),
-            "frame" => { let c = self.cels[self.frame].clone(); self.cels.insert(self.frame + 1, c); let ms = self.meta.ms.get(self.frame).copied().unwrap_or(100); self.meta.ms.insert((self.frame + 1).min(self.meta.ms.len()), ms); self.frame += 1; self.undo.clear(); self.redo.clear(); self.touch(); }
-            "blank" => { let n = self.meta.layers.len(); self.cels.insert(self.frame + 1, vec![blank(w, h); n]); self.meta.ms.insert((self.frame + 1).min(self.meta.ms.len()), 100); self.frame += 1; self.undo.clear(); self.redo.clear(); self.touch(); }
-            "delframe" if self.cels.len() > 1 => { self.cels.remove(self.frame); if self.frame < self.meta.ms.len() { self.meta.ms.remove(self.frame); } self.frame = self.frame.min(self.cels.len() - 1); self.undo.clear(); self.redo.clear(); self.touch(); }
-            "layer" => { self.meta.layers.push((format!("Layer {}", self.meta.layers.len() + 1), true)); for f in &mut self.cels { f.push(blank(w, h)); } self.layer = self.meta.layers.len() - 1; self.undo.clear(); self.redo.clear(); self.touch(); }
-            "dellayer" if self.meta.layers.len() > 1 => { self.meta.layers.remove(self.layer); for f in &mut self.cels { f.remove(self.layer); } self.layer = self.layer.min(self.meta.layers.len() - 1); self.undo.clear(); self.redo.clear(); self.touch(); }
-            "raise" if self.layer + 1 < self.meta.layers.len() => { self.meta.layers.swap(self.layer, self.layer + 1); for f in &mut self.cels { f.swap(self.layer, self.layer + 1); } self.layer += 1; self.undo.clear(); self.redo.clear(); self.touch(); }
-            "lower" if self.layer > 0 => { self.meta.layers.swap(self.layer, self.layer - 1); for f in &mut self.cels { f.swap(self.layer, self.layer - 1); } self.layer -= 1; self.undo.clear(); self.redo.clear(); self.touch(); }
+            "frame" => { self.keep(Past::Frame(self.frame + 1, None)); let c = self.cels[self.frame].clone(); self.cels.insert(self.frame + 1, c); let ms = self.meta.ms.get(self.frame).copied().unwrap_or(100); self.meta.ms.insert((self.frame + 1).min(self.meta.ms.len()), ms); self.frame += 1; self.touch(); }
+            "blank" => { self.keep(Past::Frame(self.frame + 1, None)); let n = self.meta.layers.len(); self.cels.insert(self.frame + 1, vec![blank(w, h); n]); self.meta.ms.insert((self.frame + 1).min(self.meta.ms.len()), 100); self.frame += 1; self.touch(); }
+            "delframe" if self.cels.len() > 1 => { self.meta.ms.resize(self.cels.len(), 100); let held = (self.cels.remove(self.frame), self.meta.ms.remove(self.frame)); self.keep(Past::Frame(self.frame, Some(held))); self.frame = self.frame.min(self.cels.len() - 1); self.touch(); }
+            "layer" => { self.keep(Past::Layer(self.meta.layers.len(), None)); self.meta.layers.push((format!("Layer {}", self.meta.layers.len() + 1), true)); for f in &mut self.cels { f.push(blank(w, h)); } self.layer = self.meta.layers.len() - 1; self.touch(); }
+            "dellayer" if self.meta.layers.len() > 1 => { let entry = self.meta.layers.remove(self.layer); let held = self.cels.iter_mut().map(|f| f.remove(self.layer)).collect(); self.keep(Past::Layer(self.layer, Some((entry, held)))); self.layer = self.layer.min(self.meta.layers.len() - 1); self.touch(); }
+            "raise" if self.layer + 1 < self.meta.layers.len() => { self.keep(Past::Swap(self.layer, self.layer + 1)); self.meta.layers.swap(self.layer, self.layer + 1); for f in &mut self.cels { f.swap(self.layer, self.layer + 1); } self.layer += 1; self.touch(); }
+            "lower" if self.layer > 0 => { self.keep(Past::Swap(self.layer, self.layer - 1)); self.meta.layers.swap(self.layer, self.layer - 1); for f in &mut self.cels { f.swap(self.layer, self.layer - 1); } self.layer -= 1; self.touch(); }
             "new" => { let (w, h) = (self.new_size.0.clamp(1, 1024), self.new_size.1.clamp(1, 1024)); self.resize_doc(w, h, vec![vec![blank(w, h)]]); self.meta.layers = vec![("Layer 1".into(), true)]; }
             "psd" => { let s = self.scale.max(1); let items: Vec<crate::psd::Node> = self.meta.layers.iter().enumerate().rev().map(|(i, (n, vis))| crate::psd::Node::Layer { name: n.clone(), x: 0, y: 0, w: w * s, h: h * s, rgba: upscale(&self.cels[self.frame][i], w, h, s), opacity: 1.0, hidden: !vis, blend: crate::model::Blend::Normal }).collect();
                 let b = crate::psd::write(w * s, h * s, &items, Some(&upscale(&self.compose(self.frame), w, h, s))); fd::save_bytes(|| crate::tabs::fd::Dialog::new().set_title("Export this frame with layers").add_filter("PSD", &["psd"]).set_file_name("sprite.psd"), b); }
@@ -94,6 +117,13 @@ impl Pixel {
         if self.filled.0 != self.rev || self.filled.1.len() != self.cels.len() { self.filled = (self.rev, self.cels.iter().map(|f| f.iter().map(|c| c.chunks_exact(4).any(|p| p[3] > 0)).collect()).collect()); }
         const NAME_W: f32 = 170.0; const CELL_W: f32 = 26.0; const ROW_H: f32 = 24.0;
         let n = self.cels.len();
+        let mut below = false;
+        let layer_buttons = |this: &mut Self, ui: &mut egui::Ui, from_right: bool| {
+            let nl = this.meta.layers.len();
+            let mut list = [("Delete layer", "dellayer", "Remove the selected layer", nl > 1, "The only layer has to stay"), ("Down", "lower", "Move the layer down", this.layer > 0, "Already at the bottom"), ("Up", "raise", "Move the layer up", this.layer + 1 < nl, "Already at the top"), ("+ Layer", "layer", "New layer on top", true, "")];
+            if !from_right { list.reverse(); }
+            for (l, id, tip, on, why) in list { if ui.add_enabled(on, egui::Button::new(l)).on_disabled_hover_text(why).on_hover_text(tip).clicked() { this.todo.push(id); } }
+        };
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 4.0;
             let playing = self.play_at.is_some();
@@ -101,12 +131,12 @@ impl Pixel {
             ui.label(egui::RichText::new(format!("Frame {} of {n}", self.frame + 1)).color(theme::BONE2));
             let before = self.meta.ms[self.frame]; ui.add(theme::drag_value(&mut self.meta.ms[self.frame]).range(10..=5000).suffix(" ms")).on_hover_text("How long this frame shows"); if self.meta.ms[self.frame] != before { self.rev += 1; }
             ui.separator();
-            for (l, id, tip) in [("+ Frame", "frame", "New frame, a copy of this one"), ("+ Empty", "blank", "New empty frame"), ("Delete frame", "delframe", "Remove this frame")] { if ui.add_enabled(id != "delframe" || n > 1, egui::Button::new(l)).on_hover_text(tip).clicked() { self.todo.push(id); } }
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let nl = self.meta.layers.len();
-                for (l, id, tip, on) in [("Delete layer", "dellayer", "Remove the selected layer", nl > 1), ("Down", "lower", "Move the layer down", self.layer > 0), ("Up", "raise", "Move the layer up", self.layer + 1 < nl), ("+ Layer", "layer", "New layer on top", true)] { if ui.add_enabled(on, egui::Button::new(l)).on_hover_text(tip).clicked() { self.todo.push(id); } }
-            });
+            for (l, id, tip) in [("+ Frame", "frame", "New frame, a copy of this one"), ("+ Empty", "blank", "New empty frame"), ("Delete frame", "delframe", "Remove this frame")] { if ui.add_enabled(id != "delframe" || n > 1, egui::Button::new(l)).on_disabled_hover_text("The only frame has to stay").on_hover_text(tip).clicked() { self.todo.push(id); } }
+            let font = egui::TextStyle::Button.resolve(ui.style());
+            let need: f32 = ["Delete layer", "Down", "Up", "+ Layer"].iter().map(|l| ui.painter().layout_no_wrap(l.to_string(), font.clone(), Color32::WHITE).size().x + ui.spacing().button_padding.x * 2.0 + 4.0).sum();
+            if ui.available_width() < need + 8.0 { below = true; } else { ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| layer_buttons(self, ui, true)); }
         });
+        if below { ui.horizontal(|ui| { ui.spacing_mut().item_spacing.x = 4.0; layer_buttons(self, ui, false); }); }
         ui.add_space(2.0);
         egui::ScrollArea::both().auto_shrink([false, false]).scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysVisible).show(ui, |ui| {
             ui.spacing_mut().item_spacing = vec2(2.0, 2.0);
@@ -116,13 +146,14 @@ impl Pixel {
                     ui.painter().text(r.center(), egui::Align2::CENTER_CENTER, (f + 1).to_string(), egui::FontId::proportional(11.0), if on { theme::EMBER_HI } else { theme::BONE3 });
                     if resp.clicked() { self.frame = f; } }
             });
+            if self.meta.layers.len() > 1 && ui.rect_contains_pointer(egui::Rect::from_min_size(ui.cursor().min, vec2(NAME_W, ROW_H * self.meta.layers.len() as f32))) && !ui.ctx().text_edit_focused() && ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Delete)) { self.todo.push("dellayer"); }
             let mut changed = false;
             for l in (0..self.meta.layers.len()).rev() {
                 ui.horizontal(|ui| {
                     ui.allocate_ui_with_layout(vec2(NAME_W - 2.0, ROW_H), egui::Layout::left_to_right(egui::Align::Center), |ui| {
                         ui.set_min_width(NAME_W - 2.0);
                         if theme::eye_toggle(ui, self.meta.layers[l].1).on_hover_text("Show or hide this layer").clicked() { self.meta.layers[l].1 ^= true; changed = true; }
-                        if l == self.layer { changed |= ui.add(egui::TextEdit::singleline(&mut self.meta.layers[l].0).desired_width(NAME_W - 44.0)).changed(); }
+                        if l == self.layer { changed |= ui.add(egui::TextEdit::singleline(&mut self.meta.layers[l].0).id(egui::Id::new("pixel_layer_name")).desired_width(NAME_W - 44.0)).changed(); }
                         else if ui.selectable_label(false, self.meta.layers[l].0.as_str()).on_hover_text("Click to draw on this layer").clicked() { self.layer = l; }
                     });
                     for f in 0..n {
@@ -154,6 +185,15 @@ fn tool_btn(ui: &mut egui::Ui, t: Tool, selected: bool, title: &str, key: &str) 
     resp.on_hover_ui(|ui| { ui.horizontal(|ui| { ui.label(egui::RichText::new(title).font(egui::FontId::new(13.0, theme::semibold())).color(theme::BONE)); ui.label(egui::RichText::new(key).monospace().color(theme::BONE3)); }); ui.label(egui::RichText::new("The right mouse button erases with any tool").small().color(theme::BONE2)); })
 }
 impl Tab for Pixel {
+    fn undo_step(&mut self, redo: bool) -> bool { self.step(!redo); true }
+    fn forge_files(&mut self, stem: &str, _cx: &mut TabCtx) -> Vec<crate::auto_export::ForgeFile> {
+        if self.cels.iter().all(|f| f.iter().all(|cel| cel.chunks_exact(4).all(|p| p[3] == 0))) { return vec![]; }
+        let (w, h, px, frames) = self.sheet();
+        let Ok(png) = crate::project::png(w, h, &px, image::ExtendedColorType::Rgba8) else { return vec![] };
+        let mut out = vec![crate::auto_export::ForgeFile::new("sprites", format!("{stem}.png"), png)];
+        if self.cels.len() > 1 { out.push(crate::auto_export::ForgeFile::new("sprites", format!("{stem}.frames.json"), frames.into_bytes())); }
+        out
+    }
     fn assets(&self) -> Vec<crate::tabs::library::Provided> {
         if self.meta == Meta::default() && self.cels.iter().flatten().all(|c| c.iter().all(|v| *v == 0)) { return vec![]; }
         let (w, h, n) = (self.meta.w, self.meta.h, self.cels.len()); let ms = self.meta.ms.first().copied().unwrap_or(100);
@@ -176,8 +216,10 @@ impl Tab for Pixel {
     fn ui(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
         if let Some(p) = fd::take("pixel_png") { self.open_image(&p); }
         let ctx = ui.ctx().clone(); self.frame = self.frame.min(self.cels.len() - 1); self.layer = self.layer.min(self.meta.layers.len() - 1);
-        if ctx.memory(|m| m.focused().is_none()) { ctx.input_mut(|i| { use egui::{Key, Modifiers};
+        if !ctx.input(|i| i.pointer.any_down() || i.pointer.any_released()) { self.recolouring = false; }
+        if !ctx.text_edit_focused() { ctx.input_mut(|i| { use egui::{Key, Modifiers};
             if i.consume_key(Modifiers::COMMAND | Modifiers::SHIFT, Key::Z) || i.consume_key(Modifiers::COMMAND, Key::Y) { self.todo.push("redo"); } else if i.consume_key(Modifiers::COMMAND, Key::Z) { self.todo.push("undo"); }
+            if i.consume_key(Modifiers::NONE, Key::F2) { self.todo.push("rename_layer"); }
             for (t, _, k) in TOOLS { if Key::from_name(k).is_some_and(|k| i.modifiers.is_none() && i.key_pressed(k)) { self.tool = t; } }
             if i.key_pressed(Key::ArrowRight) { self.frame = (self.frame + 1) % self.cels.len(); } if i.key_pressed(Key::ArrowLeft) { self.frame = (self.frame + self.cels.len() - 1) % self.cels.len(); } if i.key_pressed(Key::Space) { self.play_at = if self.play_at.is_some() { None } else { Some(i.time) }; } }); }
         if let Some(t) = self.play_at { let now = ctx.input(|i| i.time); let ms = self.meta.ms.get(self.frame).copied().unwrap_or(100).max(10) as f64 / 1000.0; if now - t >= ms { self.frame = (self.frame + 1) % self.cels.len(); self.play_at = Some(now); } ctx.request_repaint_after(std::time::Duration::from_millis(15)); }
@@ -186,8 +228,6 @@ impl Tab for Pixel {
             ui.label(egui::RichText::new(format!("{} × {}", self.meta.w, self.meta.h)).font(egui::FontId::new(15.0, theme::semibold())).color(theme::BONE)).on_hover_text("Sprite size in pixels. ⋯ > New sprite changes it");
             ui.label(egui::RichText::new(format!("{:.0}x", self.zoom)).color(theme::BONE3)).on_hover_text("Zoom. Scroll on the canvas to change it");
             ui.separator();
-            ui.add_enabled_ui(!self.undo.is_empty(), |ui| { if theme::tool_button(ui, "undo", false, "Undo", "Ctrl+Z", "").clicked() { self.todo.push("undo"); } });
-            ui.add_enabled_ui(!self.redo.is_empty(), |ui| { if theme::tool_button(ui, "redo", false, "Redo", "Ctrl+Shift+Z", "").clicked() { self.todo.push("redo"); } });
             ui.separator();
             crate::forge_ui::toggle(ui, &mut self.mirror, "Mirror", "Draw the same on the other half");
             crate::forge_ui::toggle(ui, &mut self.fill_box, "Filled box", "The Box tool paints a solid rectangle instead of an outline");
@@ -196,7 +236,7 @@ impl Tab for Pixel {
                 ui.spacing_mut().item_spacing.x = 6.0;
                 let r = theme::primary_button(ui, "export", "Export", "Save the sprite as a PNG, a sprite sheet or an animated GIF");
                 let mut want: Option<&'static str> = None; let (w, h, n) = (self.meta.w, self.meta.h, self.cels.len());
-                egui::Popup::menu(&r).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| {
+                crate::theme::export_window(&r, |ui| { 
                     ui.set_min_width(260.0);
                     theme::section(ui, "Size");
                     theme::segmented(ui, &mut self.scale, &[(1, "1x", "Actual pixels"), (2, "2x", ""), (4, "4x", ""), (8, "8x", "")]);
@@ -230,17 +270,17 @@ impl Tab for Pixel {
             theme::section(ui, "Palette");
             let mut drop = None; ui.horizontal_wrapped(|ui| { ui.spacing_mut().item_spacing = vec2(3.0, 3.0); for (k, c) in self.meta.palette.iter().enumerate() { let (r, resp) = ui.allocate_exact_size(vec2(20.0, 20.0), egui::Sense::click()); ui.painter().rect_filled(r, 3.0, Color32::from_rgba_unmultiplied(c[0], c[1], c[2], c[3])); if *c == self.color { ui.painter().rect_stroke(r, 3.0, egui::Stroke::new(2.0, theme::EMBER_HI), egui::StrokeKind::Outside); } if resp.clicked() { self.color = *c; } if resp.secondary_clicked() { drop = Some(k); } }
                 if crate::theme::icon_btn(ui, "plus", "").on_hover_text("Add the drawing colour. Right-click a colour to remove it").clicked() && !self.meta.palette.contains(&self.color) { self.meta.palette.push(self.color); self.rev += 1; } });
-            if let Some(k) = drop { self.meta.palette.remove(k); self.touch(); if self.meta.indexed { self.set_indexed(true); } }
+            if let Some(k) = drop { if self.meta.indexed { self.keep_whole(); } self.meta.palette.remove(k); self.touch(); if self.meta.indexed { self.set_indexed(true); } }
             ui.add_space(4.0);
             let mut indexed = self.meta.indexed;
-            if ui.checkbox(&mut indexed, "Indexed colour").on_hover_text("Pixels can only be palette colours. Changing a palette colour recolours every pixel that uses it. Turning it on moves each pixel to the closest palette colour").changed() { self.set_indexed(indexed); }
+            if ui.checkbox(&mut indexed, "Indexed colour").on_hover_text("Pixels can only be palette colours. Changing a palette colour recolours every pixel that uses it. Turning it on moves each pixel to the closest palette colour").changed() { if indexed { self.keep_whole(); } self.set_indexed(indexed); }
             if self.meta.indexed && let Some(k) = self.meta.palette.iter().position(|c| *c == self.color) {
                 let mut to = self.meta.palette[k];
                 ui.horizontal(|ui| { let picker = ui.color_edit_button_srgba_unmultiplied(&mut to); ui.label(egui::RichText::new(format!("Change colour {} everywhere", k + 1)).small().color(theme::BONE2)); picker.on_hover_text("Every pixel using this palette entry changes with it"); });
                 if to != self.meta.palette[k] { self.recolour(k, to); }
             }
             ui.add_space(4.0);
-            egui::ComboBox::from_id_salt("pixel_pal").width(ui.available_width() - 8.0).selected_text("Load a palette…").show_ui(ui, |ui| { for (n, cols) in PALETTES { if ui.selectable_label(false, n).clicked() { self.meta.palette = cols.iter().map(|c| [c[0], c[1], c[2], 255]).collect(); self.touch(); if self.meta.indexed { self.set_indexed(true); } } } });
+            egui::ComboBox::from_id_salt("pixel_pal").width(ui.available_width() - 8.0).selected_text("Load a palette…").show_ui(ui, |ui| { for (n, cols) in PALETTES { if ui.selectable_label(false, n).clicked() { if self.meta.indexed { self.keep_whole(); } self.meta.palette = cols.iter().map(|c| [c[0], c[1], c[2], 255]).collect(); self.touch(); if self.meta.indexed { self.set_indexed(true); } } } });
             theme::section(ui, "Old hardware");
             let picked = self.meta.machine.clone().unwrap_or_else(|| "No limits".into());
             egui::ComboBox::from_id_salt("pixel_machine").width(ui.available_width() - 8.0).selected_text(picked).show_ui(ui, |ui| {
@@ -252,7 +292,7 @@ impl Tab for Pixel {
                 if self.checked.0 != self.rev || self.checked.1 != m.name { self.checked = (self.rev, m.name, retro::problems(m, (self.meta.w, self.meta.h), &retro::used(self.cels.iter().flatten()))); }
                 if self.checked.2.is_empty() { ui.label(egui::RichText::new("✔ Fits this machine").color(theme::MOSS)); }
                 for problem in &self.checked.2 { ui.label(egui::RichText::new(format!("• {problem}")).small().color(theme::EMBER_HI)); }
-                if !self.checked.2.is_empty() && ui.button("Fit the colours").on_hover_text("Moves every pixel to a colour the machine can show and merges colours down to its palette size. This cannot be undone stroke by stroke").clicked() { self.fit_machine(); }
+                if !self.checked.2.is_empty() && ui.button("Fit the colours").on_hover_text("Moves every pixel to a colour the machine can show and merges colours down to its palette size. Undo puts the old colours back").clicked() { self.fit_machine(); }
                 if ui.button(format!("Screen size {} × {}", m.screen.0, m.screen.1)).on_hover_text("Starts a new empty sprite the size of the screen").clicked() { self.new_size = m.screen; self.todo.push("new"); }
             }
         }));
@@ -287,7 +327,7 @@ impl Tab for Pixel {
                 (None, Some(l)) if l != at => { self.line(l, at, ink); self.last = Some(at); self.touch(); } _ => {} } }
             if released { self.last = None; self.shape = None; }
         });
-        for t in std::mem::take(&mut self.todo) { self.run(t); }
+        for t in std::mem::take(&mut self.todo) { if t == "rename_layer" { theme::focus_field(ui.ctx(), "pixel_layer_name"); } else { self.run(t); } }
     }
     fn help(&self) -> &'static str { "B pencil, E eraser, G fill, L line, U box, I colour picker; the right mouse button erases with any tool\nScroll - zoom      Middle mouse drag - move the view\nCtrl+Z / Ctrl+Shift+Z - undo / redo (per stroke)\nLeft / Right - previous / next frame      Space - play\nMirror draws both halves at once; Onion skin shows the previous frame in blue\nFile: open a picture, export the frame, a sprite sheet with frame data, or a GIF, at 1x to 8x" }
     fn open_path(&mut self, p: &std::path::Path, _cx: &mut TabCtx) -> bool { if p.extension().and_then(|e| e.to_str()).is_some_and(|e| crate::imgfmt::is_ext(e)) { self.open_image(p) } else { false } }
@@ -316,6 +356,23 @@ impl Tab for Pixel {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test] fn every_frame_layer_and_palette_change_can_be_undone() {
+        let shot = |p: &Pixel| { let mut meta = p.meta.clone(); meta.ms.resize(p.cels.len(), 100); (meta, p.cels.clone()) };
+        let mut p = Pixel::fresh(); let mut after = vec![shot(&p)]; let mut done = vec![];
+        let mut dot = 0;
+        for op in ["draw", "layer", "draw", "layer", "draw", "lower", "raise", "frame", "draw", "blank", "draw", "dellayer", "delframe", "indexed", "recolour", "new", "draw"] {
+            match op {
+                "draw" => { dot += 1; p.checkpoint(); p.plot(dot, dot, [dot as u8 * 20, 10, 200, 255]); p.touch(); }
+                "indexed" => { p.keep_whole(); p.set_indexed(true); }
+                "recolour" => { let used = retro::used(p.cels.iter().flatten())[0].0; let k = p.meta.palette.iter().position(|c| *c == used).unwrap(); p.recolour(k, [1, 2, 3, 255]); p.recolour(k, [4, 5, 6, 255]); }
+                other => p.run(other),
+            }
+            let now = shot(&p); assert!(Some(&now) != after.last(), "{op} changed nothing"); after.push(now); done.push(op);
+        }
+        for k in (0..done.len()).rev() { p.step(true); assert!(shot(&p) == after[k], "undo of {} (step {k})", done[k]); }
+        assert!(p.undo.is_empty());
+        for k in 0..done.len() { p.step(false); assert!(shot(&p) == after[k + 1], "redo of {} (step {k})", done[k]); }
+    }
     #[test] fn indexed_sprites_recolour_and_machines_fit() {
         let mut p = Pixel::fresh(); p.meta.palette = vec![[0, 0, 0, 255], [255, 0, 0, 255]]; p.plot(0, 0, [250, 20, 0, 255]); p.set_indexed(true); assert_eq!(&p.cels[0][0][..4], &[255, 0, 0, 255]);
         assert_eq!(p.paint_colour([10, 10, 10, 255]), [0, 0, 0, 255]); p.recolour(1, [0, 0, 255, 255]); assert_eq!(&p.cels[0][0][..4], &[0, 0, 255, 255]);

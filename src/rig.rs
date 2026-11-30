@@ -106,10 +106,10 @@ pub fn sample_vec(keys: &[VKey], t: f32, n: usize) -> Option<Vec<f32>> {
     Some(a.v.iter().zip(&b.v).map(|(p, q)| p + (q - p) * u).collect())
 }
 pub fn set_key(keys: &mut Vec<Key>, t: f32, v: f32) {
-    if let Some(k) = keys.iter_mut().find(|k| (k.t - t).abs() < 1e-4) { k.v = v; } else { keys.push(Key::new(t, v, Ease::Linear)); keys.sort_by(|a, b| a.t.partial_cmp(&b.t).unwrap()); }
+    if let Some(k) = keys.iter_mut().find(|k| (k.t - t).abs() < 1e-4) { k.v = v; } else { keys.push(Key::new(t, v, Ease::Linear)); keys.sort_by(|a, b| a.t.total_cmp(&b.t)); }
 }
 pub fn set_vkey(keys: &mut Vec<VKey>, t: f32, v: Vec<f32>) {
-    if let Some(k) = keys.iter_mut().find(|k| (k.t - t).abs() < 1e-4) { k.v = v; } else { keys.push(VKey { t, v, e: Ease::Linear }); keys.sort_by(|a, b| a.t.partial_cmp(&b.t).unwrap()); }
+    if let Some(k) = keys.iter_mut().find(|k| (k.t - t).abs() < 1e-4) { k.v = v; } else { keys.push(VKey { t, v, e: Ease::Linear }); keys.sort_by(|a, b| a.t.total_cmp(&b.t)); }
 }
 
 pub fn hash(n: f32) -> f32 { let v = (n * 127.1 + 311.7).sin() * 43758.5453; v - v.floor() }
@@ -311,7 +311,7 @@ impl Doc {
         for (i, p) in v.iter().enumerate() {
             let q = apply(&m0, p[0], p[1]);
             let mut c: Vec<(usize, f32)> = seg.iter().enumerate().map(|(k, (h, t))| { let (dx, dy) = (t[0] - h[0], t[1] - h[1]); let l2 = (dx * dx + dy * dy).max(1e-9); let u = (((q[0] - h[0]) * dx + (q[1] - h[1]) * dy) / l2).clamp(0.0, 1.0); let d = ((h[0] + dx * u - q[0]).powi(2) + (h[1] + dy * u - q[1]).powi(2)).sqrt(); (k, 1.0 / (d + 4.0).powf(sharp)) }).collect();
-            c.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap()); c.truncate(4); let sum: f32 = c.iter().map(|x| x.1).sum::<f32>().max(1e-9);
+            c.sort_by(|a, b| b.1.total_cmp(&a.1)); c.truncate(4); let sum: f32 = c.iter().map(|x| x.1).sum::<f32>().max(1e-9);
             for (j, (k, w)) in c.iter().enumerate() { idx[i * 4 + j] = *k as u8; wt[i * 4 + j] = w / sum; }
         }
         if let Kind::Layer(l) = &mut self.nodes[id].kind { l.bind = Some(Bind { bones: ids, idx, wt }); }

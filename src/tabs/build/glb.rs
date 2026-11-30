@@ -61,23 +61,40 @@ fn plain_names(scene: &BuildScene) -> HashMap<ObjId, String> {
     m
 }
 pub fn export_glb_for(scene: &BuildScene, shared: &Shared, godot: bool) -> Result<Vec<u8>> {
+    let constrained = super::constraints::baked(scene); let scene = constrained.as_ref().unwrap_or(scene);
     if let Some(s) = scene.with_modifiers(true) { return export_glb_for(&s, shared, godot); }
     if let Some(s) = without_fog(scene) { return export_glb_for(&s, shared, godot); }
     let names = if godot { export_names(scene) } else { plain_names(scene) }; let mut bin = Bin { data: vec![], views: vec![], accs: vec![] };
     let mut nodes: Vec<Value> = vec![]; let mut meshes = vec![]; let mut materials: Vec<Value> = vec![]; let mut textures: Vec<Value> = vec![]; let mut images: Vec<Value> = vec![]; let mut lights: Vec<Value> = vec![]; let mut cameras: Vec<Value> = vec![];
-    let used_tex: Vec<u32> = { let mut v: Vec<u32> = scene.materials.iter().filter_map(|m| m.tex).filter(|t| shared.texture(*t).is_some()).collect(); v.sort_unstable(); v.dedup(); v };
+    let used_tex: Vec<u32> = { let mut v: Vec<u32> = scene.materials.iter().flat_map(|m| [m.tex, m.normal_map()]).flatten().filter(|t| shared.texture(*t).is_some()).collect(); v.sort_unstable(); v.dedup(); v };
     let pngs: Vec<Vec<u8>> = used_tex.par_iter().map(|t| { let s = shared.texture(*t).unwrap(); png(s.w, s.h, &s.rgba).unwrap_or_default() }).collect();
     let mut tex_index: HashMap<u32, usize> = HashMap::new();
     for (k, t) in used_tex.iter().enumerate() { let bv = bin.view(&pngs[k]); images.push(json!({"bufferView": bv, "mimeType": "image/png", "name": slug(&shared.texture(*t).unwrap().name)})); textures.push(json!({"source": k, "sampler": 0})); tex_index.insert(*t, k); }
     let mut mat_index: HashMap<MatId, usize> = HashMap::new(); let (mut unlit, mut strength) = (false, false);
+    let mut extra_used: Vec<&str> = vec![];
     for m in &scene.materials {
         let c = lin3(m.color); let mut pbr = json!({"baseColorFactor": [c[0], c[1], c[2], 1.0], "metallicFactor": m.metallic, "roughnessFactor": m.roughness});
         if let Some(i) = m.tex.and_then(|t| tex_index.get(&t)) { pbr["baseColorTexture"] = json!({"index": i}); }
         let mut j = json!({"name": slug(&m.name), "pbrMetallicRoughness": pbr, "doubleSided": m.double_sided, "alphaMode": match m.alpha { AlphaMode::Opaque => "OPAQUE", AlphaMode::Cutout => "MASK", AlphaMode::Blend => "BLEND" }});
         if m.alpha == AlphaMode::Cutout { j["alphaCutoff"] = json!(m.cutoff); }
+        if let Some(i) = m.normal_map().and_then(|t| tex_index.get(&t)) { j["normalTexture"] = json!({"index": i, "scale": m.normal_strength()}); }
+        {
+            use super::matmore::MapKind;
+            let maps = [MapKind::Roughness, MapKind::Metal, MapKind::Occlusion].map(|k| m.map(k).and_then(|t| shared.texture(t)));
+            if let Some((w, h, px)) = super::matmore::pack_maps([maps[0], maps[1], maps[2], None]) {
+                let opaque: Vec<u8> = px.chunks_exact(4).flat_map(|c| [c[0], c[1], c[2], 255]).collect();
+                if let Ok(bytes) = png(w, h, &opaque) {
+                    let bv = bin.view(&bytes); images.push(json!({"bufferView": bv, "mimeType": "image/png", "name": format!("{}_orm", slug(&m.name))})); textures.push(json!({"source": images.len() - 1, "sampler": 0}));
+                    let i = textures.len() - 1;
+                    if maps[0].is_some() || maps[1].is_some() { j["pbrMetallicRoughness"]["metallicRoughnessTexture"] = json!({"index": i}); }
+                    if maps[2].is_some() { j["occlusionTexture"] = json!({"index": i}); }
+                }
+            }
+        }
         let e = lin3(m.emissive); let mut ext = serde_json::Map::new();
         if e.iter().any(|v| *v > 0.0) && m.emissive_strength > 0.0 { j["emissiveFactor"] = json!(e.map(|v| v.min(1.0))); if (m.emissive_strength - 1.0).abs() > 1e-4 { ext.insert("KHR_materials_emissive_strength".into(), json!({"emissiveStrength": m.emissive_strength})); strength = true; } }
         if m.unlit { ext.insert("KHR_materials_unlit".into(), json!({})); unlit = true; }
+        for (name, value) in super::matmore::gltf_extensions(&m.coat) { if !extra_used.contains(&name) { extra_used.push(name); } ext.insert(name.into(), value); }
         if !ext.is_empty() { j["extensions"] = Value::Object(ext); }
         mat_index.insert(m.id, materials.len()); materials.push(j);
     }
@@ -95,7 +112,7 @@ pub fn export_glb_for(scene: &BuildScene, shared: &Shared, godot: bool) -> Resul
                 if !morph_names.is_empty() { meshes.last_mut().unwrap()["extras"] = json!({"targetNames": morph_names}); }
             }
             ObjKind::Light => { let l = o.light.clone().unwrap_or_default(); let c = lin3(l.color);
-                let mut lj = json!({"name": names[&o.id], "color": c, "intensity": l.energy, "type": match l.kind { LightKind::Omni => "point", LightKind::Spot => "spot", LightKind::Dir => "directional" }});
+                let mut lj = json!({"name": names[&o.id], "color": c, "intensity": l.energy, "type": match l.kind { LightKind::Omni | LightKind::Area => "point", LightKind::Spot => "spot", LightKind::Dir => "directional" }});
                 if l.kind != LightKind::Dir { lj["range"] = json!(l.range); } if l.kind == LightKind::Spot { lj["spot"] = json!({"innerConeAngle": l.angle.to_radians() * 0.8, "outerConeAngle": l.angle.to_radians()}); }
                 lights.push(lj); n["extensions"] = json!({"KHR_lights_punctual": {"light": lights.len() - 1}}); }
             ObjKind::Camera => { let c = o.cam.clone().unwrap_or_default(); cameras.push(json!({"type": "perspective", "perspective": {"yfov": c.fov.to_radians(), "znear": c.near, "zfar": c.far, "aspectRatio": 16.0 / 9.0}})); n["camera"] = json!(cameras.len() - 1); }
@@ -139,6 +156,7 @@ pub fn export_glb_for(scene: &BuildScene, shared: &Shared, godot: bool) -> Resul
         root["animations"] = json!(anims); root["accessors"] = json!(bin.accs); root["bufferViews"] = json!(bin.views); root["buffers"] = json!([{"byteLength": bin.data.len()}]);
     }
     let mut used = vec![]; if !lights.is_empty() { root["extensions"] = json!({"KHR_lights_punctual": {"lights": lights}}); used.push("KHR_lights_punctual"); } if unlit { used.push("KHR_materials_unlit"); } if strength { used.push("KHR_materials_emissive_strength"); }
+    used.extend(extra_used.iter().copied());
     if !used.is_empty() { root["extensionsUsed"] = json!(used); }
     let mut js = serde_json::to_vec(&root)?; while js.len() % 4 != 0 { js.push(b' '); } let mut b = bin.data; while b.len() % 4 != 0 { b.push(0); }
     let total = 12 + 8 + js.len() + 8 + b.len(); let mut out = Vec::with_capacity(total);
@@ -368,6 +386,13 @@ pub fn godot_bundle(scene: &BuildScene, shared: &Shared, res: &str) -> Result<Ve
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test] fn a_bundle_written_in_the_background_lands_on_disk() {
+        let mut s = BuildScene::default(); s.name = "bg".into(); s.add_mesh_object("Box", make_box(1.0, 1.0, 1.0));
+        let dir = std::env::temp_dir().join(format!("kiln-bg-bundle-{}", std::process::id())); std::fs::create_dir_all(&dir).unwrap();
+        let (copy, target) = (s.clone(), dir.clone()); let mut slot = Some(crate::auto_export::start(move || super::super::panels::write_bundle(&copy, &Shared::default(), &target).map_err(|e| e.to_string())));
+        let began = std::time::Instant::now(); let written = loop { if let Some(done) = crate::auto_export::done(&mut slot) { break done.unwrap().unwrap(); } assert!(began.elapsed().as_secs() < 30); std::thread::sleep(std::time::Duration::from_millis(10)); };
+        assert!(written > 0 && std::fs::read_dir(&dir).unwrap().count() > 0); let _ = std::fs::remove_dir_all(dir);
+    }
     #[test] fn bundle_carries_clip_sounds() {
         let mut s = BuildScene::default(); s.name = "lvl".into(); let sh = Shared::default(); let id = s.add_mesh_object("Box", make_box(1.0, 1.0, 1.0));
         let sid = crate::sfx::bank().add_pcm("door", &crate::sfx::Pcm { data: vec![0.1; 441], rate: 44100.0 });

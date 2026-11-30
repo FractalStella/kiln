@@ -28,6 +28,7 @@ pub struct Projects {
     account: Option<String>, key_edit: Option<String>, branches: Vec<(String, bool)>, branch_in: String, issues: Option<Result<Vec<net::Issue>, String>>, issues_rx: Option<mpsc::Receiver<Result<Vec<net::Issue>, String>>>,
     task_in: String, ms_in: String, steam_user: String, private: bool, changelog: (String, Vec<String>), tools: tools::GitTools, commit: commit::Commit,
     cloud: Vec<net::Repo>, sel_cloud: Option<String>,
+    everything: bool, local: Option<PathBuf>, signed: u64, reading: Option<(Option<(PathBuf, Page)>, mpsc::Receiver<(Vec<Row>, Vec<(String, bool)>)>)>,
 }
 
 fn default_root() -> PathBuf { std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")).map(|h| PathBuf::from(h).join("Projects")).unwrap_or_else(|| PathBuf::from(".")) }
@@ -36,7 +37,7 @@ fn with_root(root: PathBuf) -> Projects {
     Projects { root, list: vec![], rx: None, sel: None, search: String::new(), filter: Filter::All, page: Page::Changes, changes: vec![], rows: vec![], msg: String::new(), new: None, presets: vec![], shown: None,
         cfg: net::load(), job: None, log: vec![], clone: None, repos: None, repos_rx: None, account: None, key_edit: None, branches: vec![], branch_in: String::new(), issues: None, issues_rx: None,
         task_in: String::new(), ms_in: String::new(), steam_user: String::new(), private: true, changelog: (String::new(), vec![]), tools: Default::default(), commit: Default::default(),
-        cloud: vec![], sel_cloud: None }
+        cloud: vec![], sel_cloud: None, everything: false, local: None, signed: crate::github_login::generation(), reading: None }
 }
 
 pub fn new() -> Box<dyn Tab> {
@@ -50,7 +51,7 @@ pub fn godot_projects() -> Vec<PathBuf> {
     core::godot_projects(&root)
 }
 
-fn open_url(u: &str) { let _ = if cfg!(windows) { std::process::Command::new("cmd").args(["/C", "start", "", u]).spawn() } else if cfg!(target_os = "macos") { std::process::Command::new("open").arg(u).spawn() } else { std::process::Command::new("xdg-open").arg(u).spawn() }; }
+fn open_url(u: &str) { let _ = crate::open_target::open_target(u); }
 
 impl Projects {
     fn refresh(&mut self) { let (tx, rx) = mpsc::channel(); let root = self.root.clone(); let ctx = fd::ctx(); self.rx = Some(rx); self.shown = None; std::thread::spawn(move || { let mut list = core::scan(&root); for folder in crate::workspace::folders() { if !list.iter().any(|p| p.path == folder) && folder.is_dir() { list.insert(0, core::in_workspace(&folder)); } } let _ = tx.send(list); if let Some(c) = ctx { c.request_repaint(); } }); }
@@ -64,19 +65,24 @@ impl Projects {
         self.shown = Some((p.path.clone(), self.page));
         match self.page {
             Page::Changes => self.commit.open(&p.path),
-            Page::History => self.rows = core::graph(&p.path, 300),
-            Page::Branches => self.branches = net::branches(&p.path),
+            Page::History | Page::Branches => { let (tx, rx) = mpsc::channel(); let (folder, history, ctx) = (p.path.clone(), self.page == Page::History, fd::ctx()); if history { self.rows.clear(); } else { self.branches.clear(); } self.reading = Some((self.shown.clone(), rx)); std::thread::spawn(move || { let _ = tx.send(if history { (core::graph(&folder, 300), vec![]) } else { (vec![], net::branches(&folder)) }); if let Some(c) = ctx { c.request_repaint(); } }); }
             Page::Release => { self.presets = core::godot_presets(&p.path); self.changelog = net::changelog(&p.path); }
             Page::Issues => { self.issues = None; self.issues_rx = None; if let (Some(slug), false) = (net::github_slug(&p.remote), self.cfg.token.is_empty()) { let (tx, rx) = mpsc::channel(); let t = self.cfg.token.clone(); let ctx = fd::ctx(); self.issues_rx = Some(rx); std::thread::spawn(move || { let _ = tx.send(net::issues(&t, &slug)); if let Some(c) = ctx { c.request_repaint(); } }); } }
             Page::Tasks => {}
         }
     }
+    fn poll_reading(&mut self) {
+        let Some((wanted, rx)) = &self.reading else { return };
+        let Ok((rows, branches)) = rx.try_recv() else { return };
+        if *wanted == self.shown { if !rows.is_empty() { self.rows = rows; } if !branches.is_empty() { self.branches = branches; } }
+        self.reading = None;
+    }
     fn open(&self, p: &Project) {
-        let r = match p.kind { Kind::Godot => std::process::Command::new("godot").args(["--editor", "--path"]).arg(&p.path).spawn().map(|_| ()), _ => { open_url(&p.path.to_string_lossy()); Ok(()) } };
+        let r = match p.kind { Kind::Godot => crate::engine_command::engine_command("godot").args(["--editor", "--path"]).arg(&p.path).spawn().map(|_| ()), _ => { open_url(&p.path.to_string_lossy()); Ok(()) } };
         if let Err(e) = r { notify(Level::Error, format!("Could not open {}: {e}", p.name())); }
     }
     fn spawn(&mut self, title: &str, after: After, f: impl FnOnce(&(dyn Fn(String) + Sync)) -> Result<String, String> + Send + 'static) {
-        if self.job.is_some() { notify(Level::Warn, "A task is already running"); return; }
+        if self.job.is_some() { notify(Level::Warn, "Another git task is still running. Wait for it to finish"); return; }
         self.log.clear(); self.log.push(title.to_string()); let (tx, rx) = mpsc::channel(); let ctx = fd::ctx(); self.job = Some(Job { rx, after });
         std::thread::spawn(move || { let (t2, c2) = (tx.clone(), ctx.clone()); let log = move |l: String| { let _ = t2.send(Msg::Line(l)); if let Some(c) = &c2 { c.request_repaint(); } }; let r = f(&log); let _ = tx.send(Msg::Done(r)); if let Some(c) = &ctx { c.request_repaint(); } });
     }
@@ -85,7 +91,7 @@ impl Projects {
         if let Some(j) = &self.job { while let Ok(m) = j.rx.try_recv() { match m { Msg::Line(l) => self.log.push(l), Msg::Done(r) => done = Some(r) } } ui.ctx().request_repaint_after(std::time::Duration::from_millis(250)); }
         if let Some(r) = done {
             let Some(j) = self.job.take() else { return };
-            match r { Ok(m) => { notify(Level::Success, &m); self.log.push(m.clone()); self.after_ok(j.after, m); } Err(e) => { notify(Level::Error, &e); self.log.push(format!("Failed: {e}")); } }
+            match r { Ok(m) => { notify(Level::Success, &m); self.log.push(m.clone()); self.after_ok(j.after, m); } Err(e) => { if !crate::github_login::ask_if_auth(&e) { notify(Level::Error, &e); } self.log.push(format!("Failed: {e}")); } }
         }
         if let Some(rx) = &self.repos_rx { if let Ok(r) = rx.try_recv() { self.repos_rx = None; if !self.cfg.token.is_empty() { self.repos = Some(r); self.update_cloud(); } } else { ui.ctx().request_repaint_after(std::time::Duration::from_millis(250)); } }
         if let Some(rx) = &self.issues_rx { if let Ok(r) = rx.try_recv() { self.issues = Some(r); self.issues_rx = None; } }
@@ -103,19 +109,33 @@ impl Projects {
     fn load_repos(&mut self) { if self.cfg.token.is_empty() || self.repos_rx.is_some() { return; } let (tx, rx) = mpsc::channel(); let t = self.cfg.token.clone(); let ctx = fd::ctx(); self.repos_rx = Some(rx); if !matches!(self.repos, Some(Ok(_))) { self.repos = None; } std::thread::spawn(move || { let _ = tx.send(net::repos(&t)); if let Some(c) = ctx { c.request_repaint(); } }); }
 }
 
-fn kind_col(k: Kind) -> Color32 { match k { Kind::Godot => Color32::from_rgb(92, 160, 232), Kind::Web => Color32::from_rgb(130, 196, 100), Kind::Software => Color32::from_rgb(232, 180, 80), Kind::Blender => Color32::from_rgb(232, 140, 60), Kind::Other => theme::BONE3 } }
-fn lane_col(i: usize) -> Color32 { [theme::EMBER, Color32::from_rgb(92, 160, 232), Color32::from_rgb(130, 196, 100), Color32::from_rgb(168, 120, 220), Color32::from_rgb(232, 180, 80), Color32::from_rgb(110, 190, 190)][i % 6] }
+fn kind_col(k: Kind) -> Color32 { match k { Kind::Godot => Color32::from_rgb(92, 160, 232), Kind::Web => crate::theme::SUCCESS, Kind::Software => crate::theme::WARN, Kind::Blender => Color32::from_rgb(232, 140, 60), Kind::Other => theme::BONE3 } }
+fn lane_col(i: usize) -> Color32 { [theme::EMBER, Color32::from_rgb(92, 160, 232), crate::theme::SUCCESS, Color32::from_rgb(168, 120, 220), crate::theme::WARN, Color32::from_rgb(110, 190, 190)][i % 6] }
 const RED: Color32 = Color32::from_rgb(220, 90, 80);
 
 impl Tab for Projects {
     fn id(&self) -> &'static str { "projects" }
-    fn title(&self) -> &'static str { "Projects" }
-    fn help(&self) -> &'static str { "Your projects: git, GitHub, builds, itch.io and stores, tasks" }
+    fn title(&self) -> &'static str { "Git Tracker" }
+    fn help(&self) -> &'static str { "The history of the project you are working in: changes, commits, pull and push, branches, issues and releases. 'See every project on this computer' lists the rest" }
     fn ui(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
         if let Some(rx) = &self.rx { if let Ok(l) = rx.try_recv() { self.list = l; self.rx = None; self.update_cloud(); if self.sel.is_none() { self.sel = self.list.first().map(|p| p.path.clone()); } } else { ui.ctx().request_repaint_after(std::time::Duration::from_millis(200)); } }
         self.poll(ui);
+        self.poll_reading();
+        if self.signed != crate::github_login::generation() { self.signed = crate::github_login::generation(); let fresh = net::load(); self.cfg.token = fresh.token; self.cfg.login = fresh.login; self.repos = None; self.repos_rx = None; self.issues = None; self.shown = None; self.load_repos(); }
+        let here = crate::workspace::current_folder().filter(|f| f.is_dir());
+        if self.local != here { self.local = here.clone(); self.everything = false; self.shown = None; self.sel_cloud = None; if let Some(f) = &here { self.sel = Some(f.clone()); } }
+        let only = here.filter(|_| !self.everything);
+        if let Some(folder) = &only {
+            if !self.list.iter().any(|p| &p.path == folder) { self.list.insert(0, core::in_workspace(folder)); }
+            if self.sel.as_ref() != Some(folder) { self.sel = Some(folder.clone()); self.shown = None; }
+            self.sel_cloud = None;
+        }
+        let mut show_all: Option<bool> = None;
         let (mut want_new, mut want_refresh, mut want_folder, mut want_clone, mut want_account, mut want_key) = (false, false, false, false, false, false);
+        let scoped = only.as_ref().and_then(|f| f.file_name()).map(|n| n.to_string_lossy().into_owned()); let in_project = self.local.is_some();
         theme::top_bar(ui, "projects", |ui| {
+            if let Some(name) = &scoped { ui.label(egui::RichText::new(name).font(egui::FontId::new(14.0, theme::semibold())).color(theme::BONE)); if theme::quiet_button(ui, "See every project on this computer", "Leave this project's history and list all of them").clicked() { show_all = Some(true); } return; }
+            if in_project && theme::quiet_button(ui, "◀ This project only", "Back to the project you are working in").clicked() { show_all = Some(false); }
             theme::segmented(ui, &mut self.filter, &[(Filter::All, "All", "Every project"), (Filter::Godot, "Godot", "Godot games"), (Filter::Web, "Web", "Websites"), (Filter::Software, "Software", "Programs"), (Filter::Other, "Other", "Everything else"), (Filter::Cloud, "Not cloned", "Repositories on GitHub that are not on this computer")]);
             ui.add(egui::TextEdit::singleline(&mut self.search).hint_text("Search").desired_width(160.0));
         }, |ui| {
@@ -140,7 +160,8 @@ impl Tab for Projects {
         let shown: Vec<usize> = self.list.iter().enumerate().filter(|(_, p)| (match f { Filter::All => true, Filter::Godot => p.kind == Kind::Godot, Filter::Web => p.kind == Kind::Web, Filter::Software => p.kind == Kind::Software, Filter::Other => matches!(p.kind, Kind::Other | Kind::Blender), Filter::Cloud => false }) && (q.is_empty() || p.name().to_lowercase().contains(&q))).map(|(i, _)| i).collect();
         let mut pick: Option<PathBuf> = None; let mut pick_cloud: Option<String> = None;
         let list_has_cloud: bool = matches!(f, Filter::All | Filter::Cloud);
-        egui::Panel::left("projects_list").default_size(330.0).size_range(260.0..=480.0).frame(theme::card()).show(ui, |ui| theme::fixed_panel(ui, |ui| {
+        if let Some(all) = show_all { self.everything = all; self.shown = None; }
+        if only.is_none() { egui::Panel::left("projects_list").default_size(330.0).size_range(260.0..=480.0).frame(theme::card()).show(ui, |ui| theme::fixed_panel(ui, |ui| {
             theme::section(ui, &if f == Filter::Cloud { format!("{} not cloned", self.cloud_matches().len()) } else { format!("{} projects", shown.len()) });
             if self.rx.is_some() { ui.label(egui::RichText::new("Scanning…").color(theme::BONE3)); }
             egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| { for &i in &shown {
@@ -149,12 +170,12 @@ impl Tab for Projects {
                 if on || resp.hovered() { pa.rect_filled(rect, 4.0, if on { theme::INK3 } else { theme::INK2 }); }
                 pa.rect_filled(Rect::from_min_size(rect.min + vec2(0.0, 6.0), vec2(3.0, 34.0)), 1.5, kind_col(p.kind));
                 pa.text(rect.min + vec2(12.0, 14.0), egui::Align2::LEFT_CENTER, p.name(), egui::FontId::proportional(14.0), theme::BONE);
-                let st = if !p.is_git { theme::BONE3 } else if p.dirty > 0 { Color32::from_rgb(232, 180, 80) } else if p.ahead > 0 { theme::EMBER_HI } else { theme::BONE2 };
+                let st = if !p.is_git { theme::BONE3 } else if p.dirty > 0 { crate::theme::WARN } else if p.ahead > 0 { theme::EMBER_HI } else { theme::BONE2 };
                 pa.text(rect.min + vec2(12.0, 32.0), egui::Align2::LEFT_CENTER, format!("{} · {}", p.label(), p.status()), egui::FontId::proportional(11.5), st);
                 if resp.clicked() { pick = Some(p.path.clone()); }
             }
             if list_has_cloud { pick_cloud = self.cloud_section(ui, f == Filter::All); } });
-        }));
+        })); }
         if let Some(p) = pick { self.sel = Some(p); self.sel_cloud = None; self.shown = None; }
         if let Some(full_name) = pick_cloud { self.sel_cloud = Some(full_name); }
         if !self.log.is_empty() {
@@ -233,7 +254,7 @@ impl Tab for Projects {
                 }
                 Page::Issues => {
                     if self.cfg.token.is_empty() { ui.label("Sign in to GitHub (More) to see issues and pull requests."); return; }
-                    match &self.issues { None => { ui.label(egui::RichText::new("Loading…").color(theme::BONE3)); } Some(Err(e)) => { ui.label(egui::RichText::new(e).color(RED)); } Some(Ok(v)) => { if v.is_empty() { crate::forge_ui::empty(ui, "plus", "Nothing open", ""); } for i in v { ui.horizontal(|ui| { ui.label(egui::RichText::new(if i.pr { "PR" } else { "Issue" }).color(if i.pr { Color32::from_rgb(168, 120, 220) } else { Color32::from_rgb(130, 196, 100) })); if ui.link(format!("#{} {}", i.number, i.title)).clicked() { acts.push(Act::Url(i.url.clone())); } ui.label(egui::RichText::new(&i.user).color(theme::BONE3)); }); } } }
+                    match &self.issues { None => { ui.label(egui::RichText::new("Loading…").color(theme::BONE3)); } Some(Err(e)) => { ui.label(egui::RichText::new(e).color(RED)); } Some(Ok(v)) => { if v.is_empty() { crate::forge_ui::empty(ui, "plus", "Nothing open", ""); } for i in v { ui.horizontal(|ui| { ui.label(egui::RichText::new(if i.pr { "PR" } else { "Issue" }).color(if i.pr { Color32::from_rgb(168, 120, 220) } else { crate::theme::SUCCESS })); if ui.link(format!("#{} {}", i.number, i.title)).clicked() { acts.push(Act::Url(i.url.clone())); } ui.label(egui::RichText::new(&i.user).color(theme::BONE3)); }); } } }
                 }
                 Page::Tasks => {
                     for (title, is_ms) in [("Tasks", false), ("Milestones", true)] {
@@ -282,7 +303,7 @@ impl Tab for Projects {
             Act::Itch(i) => { let pr = self.presets[i].clone(); let slug = release::slug(&pr.name); let Some(dir) = self.pcfg(&path).last_build.get(&slug).cloned() else { continue }; let (t, k, v) = (self.pcfg(&path).itch, self.cfg.itch_key.clone(), net::version(&path)); self.spawn("Pushing to itch.io…", After::None, move |log| release::itch_push(Path::new(&dir), &t, &release::channel(&pr), &k, &v, log).map(|_| "Pushed to itch.io".into())); }
             Act::Zip(i) => { let pr = self.presets[i].clone(); let slug = release::slug(&pr.name); let Some(dir) = self.pcfg(&path).last_build.get(&slug).cloned() else { continue }; let out = Path::new(&dir).parent().unwrap_or(Path::new(".")).join(format!("{}-{}-{}.zip", p.name(), net::version(&path), release::channel(&pr))); self.spawn("Packaging…", After::None, move |log| release::package_zip(Path::new(&dir), &out, log).map(|o| format!("Wrote {}", o.display()))); }
             Act::SteamPrep | Act::SteamUp => {
-                let Some((slug, dir)) = self.pcfg(&path).last_build.iter().next().map(|(a, b)| (a.clone(), b.clone())) else { notify(Level::Warn, "Build a preset first"); continue }; let _ = slug; let c = self.pcfg(&path);
+                let Some((slug, dir)) = self.pcfg(&path).last_build.iter().next().map(|(a, b)| (a.clone(), b.clone())) else { notify(Level::Warn, "There is no build to send yet. Press Build on a preset first"); continue }; let _ = slug; let c = self.pcfg(&path);
                 match release::steam_files(Path::new(&dir), &c.steam_app, &c.steam_depot, &net::version(&path)) { Err(e) => notify(Level::Error, e), Ok(vdf) => if matches!(a, Act::SteamUp) { let u = self.steam_user.clone(); self.spawn("Uploading to Steam…", After::None, move |log| release::steam_push(&vdf, &u, log).map(|_| "Uploaded to Steam".into())); } else { notify(Level::Success, format!("Wrote {}", vdf.display())); self.log = vec![format!("Wrote {}", vdf.display()), "Run: steamcmd +login <account> +run_app_build <that file> +quit".into()]; } }
             }
         } }
@@ -294,6 +315,7 @@ impl Projects {
     fn windows(&mut self, ui: &mut egui::Ui) {
         let ctx = ui.ctx().clone();
         if let Some(p) = self.current().cloned() { if self.tools.open { let slug = net::github_slug(&p.remote); if self.tools.show(&ctx, &p.path, &p.branch, slug.as_deref(), &mut self.cfg) { self.refresh_selected(); } } }
+        if (self.new.is_some() || self.clone.is_some() || self.account.is_some() || self.key_edit.is_some()) && theme::esc(&ctx) { if self.key_edit.take().is_none() && self.account.take().is_none() && self.clone.take().is_none() { self.new = None; } }
         if let Some(f) = &mut self.new {
             let (mut create, mut cancel) = (false, false);
             let err = core::valid_name(&f.name).err().or_else(|| self.root.join(&f.name).exists().then(|| "That folder already exists".to_string()));
@@ -311,7 +333,7 @@ impl Projects {
             let busy = self.job.is_some();
             egui::Window::new("Clone a repository").collapsible(false).resizable(true).default_width(480.0).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(&ctx, |ui| {
                 match &self.repos { _ if self.cfg.token.is_empty() => { crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Sign in to GitHub (More) to pick from your repositories, or paste an https URL."); } None => { ui.label(egui::RichText::new("Loading your repositories…").color(theme::BONE3)); } Some(Err(e)) => { ui.label(egui::RichText::new(e).color(RED)); }
-                    Some(Ok(v)) => { egui::ScrollArea::vertical().max_height(220.0).show(ui, |ui| { for r in v { let exists = self.root.join(net::repo_name(&r.url)).exists(); let txt = format!("{}{}  {}", r.full, if r.private { "  (private)" } else { "" }, r.updated); if ui.add_enabled(!exists, egui::Button::new(egui::RichText::new(txt).color(theme::BONE)).frame(false)).on_hover_text(if r.desc.is_empty() { "" } else { &r.desc }).clicked() { pick = Some((r.url.clone(), net::repo_name(&r.url))); } } }); } }
+                    Some(Ok(v)) => { egui::ScrollArea::vertical().max_height(220.0).show(ui, |ui| { for r in v { let exists = self.root.join(net::repo_name(&r.url)).exists(); let txt = format!("{}{}  {}", r.full, if r.private { "  (private)" } else { "" }, r.updated); if ui.add_enabled(!exists, egui::Button::new(egui::RichText::new(txt).color(theme::BONE)).frame(false)).on_disabled_hover_text("A folder with that name is already there").on_hover_text(if r.desc.is_empty() { "" } else { &r.desc }).clicked() { pick = Some((r.url.clone(), net::repo_name(&r.url))); } } }); } }
                 if let Some(f) = &mut self.clone {
                     if let Some((u, n)) = pick { f.url = u; f.name = n; }
                     ui.add(egui::TextEdit::singleline(&mut f.url).hint_text("https://github.com/user/repo").desired_width(f32::INFINITY));

@@ -135,7 +135,7 @@ impl Rig2d {
                 let missing = !Path::new(&s.path).exists();
                 ui.label(egui::RichText::new(if missing { "The file is missing: link it again" } else if self.qa.sync.busy { "Reading…" } else { "Saving it in your painting app updates the layers here (bones, weights and keys stay)" }).small().color(if missing { crate::theme::EMBER_HI } else { crate::theme::BONE3 }));
                 ui.horizontal(|ui| {
-                    if ui.add_enabled(!missing, egui::Button::new("Sync now")).on_hover_text("Read the file again right away").clicked() { self.sync_now(); }
+                    if ui.add_enabled(!missing, egui::Button::new("Sync now")).on_disabled_hover_text("The source file is missing").on_hover_text("Read the file again right away").clicked() { self.sync_now(); }
                     if ui.button("Change…").clicked() { self.pick_source(ui.ctx()); }
                     if ui.button("Unlink").on_hover_text("Stop following the file").clicked() { self.unlink_source(); }
                 });

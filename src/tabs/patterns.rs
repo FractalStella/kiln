@@ -280,8 +280,11 @@ struct State { mode: Mode, design: DesignState, genr: GenSaved, quick_d: Option<
 
 struct GenState { sel: usize, size: u32, tiles: u32, layout: u32, rot: f32, pvals: Vec<Vals>, fvals: Vec<Vals>, name: String, linked: Option<u32>, src: Option<u32>, auto_update: bool, res: Option<LabTex>, dirty: bool, ms: f32 }
 
+#[derive(Serialize, Deserialize)] struct GenLook { sel: usize, size: u32, tiles: u32, layout: u32, rot: f32, pvals: Vec<Vals>, fvals: Vec<Vals>, src: Option<u32> }
+
 struct PatternsTab {
     gpu: Gpu, rs: egui_wgpu::RenderState, lab: Arc<Lab>, mode: Mode, d: Design, g: GenState, thumbs: Thumbs, anim_d: AnimPanel, anim_g: AnimPanel, sgpu: SharedGpu, pv_cell: Preview, pv_gen: Preview, status: String, rng: u64, cube: CubePreview, cube_on: bool, cube_o: CubeOpts,
+    gundo: Vec<String>, gredo: Vec<String>, gseen: Option<String>,
 }
 fn run_filter(lab: &Lab, f: &FilterDef, v: &Vals, src: &LabTex) -> LabTex {
     let (dw, dh) = match f.kind { defs::F_MIRROR => (src.w * 2, src.h * 2), defs::F_TRANSFORM if v.p[0].round() as i32 == 2 => (src.h, src.w), _ => (src.w, src.h) };
@@ -292,9 +295,18 @@ fn run_filter(lab: &Lab, f: &FilterDef, v: &Vals, src: &LabTex) -> LabTex {
 }
 
 impl PatternsTab {
+    fn gen_look(&self) -> String { let g = &self.g; serde_json::to_string(&GenLook { sel: g.sel, size: g.size, tiles: g.tiles, layout: g.layout, rot: g.rot, pvals: g.pvals.clone(), fvals: g.fvals.clone(), src: g.src }).unwrap_or_default() }
+    fn gen_remember(&mut self) { let now = self.gen_look(); if self.gseen.as_ref() == Some(&now) { return; } if let Some(was) = self.gseen.replace(now) { self.gundo.push(was); if self.gundo.len() > 100 { self.gundo.remove(0); } self.gredo.clear(); } }
+    fn gen_history(&mut self, redo: bool) {
+        self.gen_remember();
+        let Some(next) = (if redo { self.gredo.pop() } else { self.gundo.pop() }) else { return };
+        let Ok(look) = serde_json::from_str::<GenLook>(&next) else { return };
+        let now = self.gen_look(); if redo { self.gundo.push(now); } else { self.gredo.push(now); }
+        let g = &mut self.g; g.sel = look.sel; g.size = look.size; g.tiles = look.tiles; g.layout = look.layout; g.rot = look.rot; g.pvals = look.pvals; g.fvals = look.fvals; g.src = look.src; g.dirty = true; self.gseen = Some(next);
+    }
     fn new(gpu: &Gpu, rs: &egui_wgpu::RenderState) -> Self {
         let g = GenState { sel: 0, size: 256, tiles: 2, layout: 0, rot: 0.0, pvals: defs::PATTERNS.iter().map(|d| Vals::new(d.params, d.colors)).collect(), fvals: defs::FILTERS.iter().map(|f| Vals::new(f.params, f.colors)).collect(), name: "stripes".into(), linked: None, src: None, auto_update: true, res: None, dirty: true, ms: 0.0 };
-        Self { gpu: gpu.clone(), rs: rs.clone(), lab: Lab::global(gpu), mode: Mode::Design, d: Design::new(), g, thumbs: Thumbs::default(), anim_d: AnimPanel::default(), anim_g: AnimPanel::default(), sgpu: SharedGpu::default(), pv_cell: Preview::default(), pv_gen: Preview::default(), status: String::new(), rng: ui::seed_from_time(), cube: CubePreview::default(), cube_on: false, cube_o: CubeOpts::default() }
+        Self { gpu: gpu.clone(), rs: rs.clone(), lab: Lab::global(gpu), mode: Mode::Design, d: Design::new(), g, thumbs: Thumbs::default(), anim_d: AnimPanel::default(), anim_g: AnimPanel::default(), sgpu: SharedGpu::default(), pv_cell: Preview::default(), pv_gen: Preview::default(), status: String::new(), rng: ui::seed_from_time(), cube: CubePreview::default(), cube_on: false, cube_o: CubeOpts::default(), gundo: vec![], gredo: vec![], gseen: None }
     }
     fn np(&self) -> usize { defs::PATTERNS.len() }
     fn sync_cell_tex(&mut self) {
@@ -405,9 +417,8 @@ impl PatternsTab {
             if let Some(i) = rm { d.palette.remove(i); } if let Some((n, c)) = pick { d.set_color(n, c); }
             ui.horizontal_wrapped(|ui| { if ui.button("+ Primary").clicked() && !d.palette.contains(&d.c1) { d.palette.push(d.c1); } if ui.button("Clear").clicked() { d.palette.clear(); } });
             ui.horizontal_wrapped(|ui| { ui.add(egui::TextEdit::singleline(&mut d.pal_name).hint_text("name").desired_width(110.0));
-                if ui.add_enabled(!d.palette.is_empty(), egui::Button::new("Save palette")).on_hover_text("Keep these colors under 'Your palettes' (saved with the project)").clicked() {
+                if ui.add_enabled(!d.palette.is_empty(), egui::Button::new("Save palette")).on_disabled_hover_text("Add colours to the palette first").on_hover_text("Keep these colors under 'Your palettes' (saved with the project)").clicked() {
                     let nm = if d.pal_name.trim().is_empty() { format!("Palette {}", d.custom.len() + 1) } else { d.pal_name.trim().to_string() }; d.custom.retain(|c| c.0 != nm); d.custom.push((nm, d.palette.clone())); d.pal_name.clear(); } });
-            ui::hint(ui, "click: primary - right-click: secondary - shift-click: remove");
             theme::section(ui, "Tile");
             ui.horizontal_wrapped(|ui| {
                 ui.label("size"); let mut n = d.n; egui::ComboBox::from_id_salt("pd_cell").selected_text(format!("{n} px")).width(80.0).show_ui(ui, |ui| { for s in CELLS { ui.selectable_value(&mut n, *s, format!("{s} px")); } }).response.on_hover_text("The one tile you paint; the canvas and the export repeat it"); if n != d.n { d.resize(n); }
@@ -617,7 +628,7 @@ impl PatternsTab {
         if self.g.dirty { self.gen_render(cx); }
         theme::section(ui, "Image");
         let dims = self.g.res.as_ref().map(|t| format!("   {} × {}", t.w, t.h)).unwrap_or_default();
-        if ui.add_enabled(self.g.res.is_some(), egui::Button::new(format!("PNG image…{dims}"))).on_hover_text("Save one tile as a picture (it tiles seamlessly)").clicked() { if let Some(t) = &self.g.res { let px = t.read(&self.gpu); ui::save_png(t.w, t.h, &px, &ui::slug(&self.g.name)); } ui.close(); }
+        if ui.add_enabled(self.g.res.is_some(), egui::Button::new(format!("PNG image…{dims}"))).on_disabled_hover_text("Make a pattern first").on_hover_text("Save one tile as a picture (it tiles seamlessly)").clicked() { if let Some(t) = &self.g.res { let px = t.read(&self.gpu); ui::save_png(t.w, t.h, &px, &ui::slug(&self.g.name)); } ui.close(); }
         let linked = self.g.linked.and_then(|id| cx.shared.texture(id).map(|t| t.name.clone()));
         let (c, u) = project_items(ui, linked.as_deref(), Some(&mut self.g.auto_update));
         if c { self.publish_gen(cx, true); ui.close(); } if u { self.publish_gen(cx, false); ui.close(); }
@@ -626,26 +637,30 @@ impl PatternsTab {
 }
 
 impl Tab for PatternsTab {
+    fn undo_step(&mut self, redo: bool) -> bool { if self.mode == Mode::Generate { self.gen_history(redo) } else if redo { self.d.do_redo() } else { self.d.do_undo() } true }
+    fn forge_files(&mut self, stem: &str, cx: &mut TabCtx) -> Vec<crate::auto_export::ForgeFile> { [self.d.linked, self.g.linked].into_iter().filter_map(|id| crate::auto_export::picture(cx.shared, id, stem)).collect() }
     fn id(&self) -> &'static str { "patterns" }
     fn help(&self) -> &'static str { "B pencil, A airbrush, E eraser, U smudge, L line, R rect, O ellipse, K stamp (HD shapes)\nS spray, D dither, N hatch, P pattern, G fill, C recolor, W shade, I picker\nStabilizer (tool options): the brush trails the pointer on a string for smooth lines\nLeft / right mouse - draw primary / secondary color\nHold Alt or I - pick a color (tap I = Picker tool)      X - swap colors\n[ ] - brush size      H - grid      F - recentre\nSpace+drag / middle drag - pan      Wheel / pinch - zoom\nCtrl+Z / Ctrl+Y (Ctrl+Shift+Z) - undo / redo\nStrokes mirror / wrap per the symmetry group" }
     fn title(&self) -> &'static str { "PATTERNS" }
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
         if self.d.linked.is_some_and(|id| cx.shared.texture(id).is_none()) { self.d.linked = None; }
         if self.g.linked.is_some_and(|id| cx.shared.texture(id).is_none()) { self.g.linked = None; }
-        let mut mode = self.mode; let mut exp = None; let (mut undo, mut redo) = (false, false);
+        let mut mode = self.mode; let mut exp = None;
         let linked = if mode == Mode::Design { self.d.linked } else { self.g.linked }.and_then(|id| cx.shared.texture(id).map(|t| t.name.clone()));
-        let (can_undo, can_redo) = (!self.d.undo.is_empty() && self.d.stroke.is_none(), !self.d.redo.is_empty() && self.d.stroke.is_none()); let live = mode == Mode::Generate && self.g.auto_update;
+        let live = mode == Mode::Generate && self.g.auto_update;
         theme::top_bar(ui, "patterns", |ui| {
             theme::segmented(ui, &mut mode, &[(Mode::Design, "Draw", "Draw one tile: symmetry and wrap-around make it repeat perfectly"), (Mode::Generate, "Generate", "Ready-made seamless patterns, motif scatter and texture filters")]);
             ui.add_space(8.0);
             name_field(ui, if mode == Mode::Design { &mut self.d.name } else { &mut self.g.name });
-            if mode == Mode::Design { ui.add_space(4.0); ui.add_enabled_ui(can_undo, |ui| { undo = theme::quiet_button(ui, "Undo", "Ctrl+Z").clicked(); }); ui.add_enabled_ui(can_redo, |ui| { redo = theme::quiet_button(ui, "Redo", "Ctrl+Y or Ctrl+Shift+Z").clicked(); }); }
             linked_chip(ui, linked.as_deref(), live);
         }, |ui| { exp = Some(theme::primary_button(ui, "export", "Export", "Save a PNG, add it to the project's textures, or export the animation")); });
-        if undo { self.d.do_undo(); } if redo { self.d.do_redo(); }
         if mode != self.mode { self.mode = mode; if mode == Mode::Generate { self.g.dirty = true; } }
-        if let Some(r) = exp { egui::Popup::menu(&r).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| { ui.set_min_width(270.0); match self.mode { Mode::Design => self.design_export(ui, cx), Mode::Generate => self.gen_export(ui, cx) } }); }
+        if let Some(r) = exp { crate::theme::export_window(&r, |ui| { match self.mode { Mode::Design => self.design_export(ui, cx), Mode::Generate => self.gen_export(ui, cx) } }); }
         match self.mode { Mode::Design => self.design_ui(ui), Mode::Generate => self.generate_ui(ui, cx) }
+        if self.mode == Mode::Generate {
+            if !ui.ctx().text_edit_focused() { let (undo, redo) = ui.input_mut(|i| { let redo = i.consume_key(egui::Modifiers::COMMAND | egui::Modifiers::SHIFT, egui::Key::Z) || i.consume_key(egui::Modifiers::COMMAND, egui::Key::Y); (i.consume_key(egui::Modifiers::COMMAND, egui::Key::Z), redo) }); if redo { self.gen_history(true); } else if undo { self.gen_history(false); } }
+            if !ui.input(|i| i.pointer.any_down()) { self.gen_remember(); }
+        }
         flush_status(&mut self.status);
     }
     fn ready(&self) -> bool { self.d.tex.is_some() }
@@ -661,6 +676,7 @@ impl Tab for PatternsTab {
         if let Ok(b) = crate::project::png(d.n, d.n, &d.img, image::ExtendedColorType::Rgba8) { v.push(("design.png".to_string(), b)); } v
     }
     fn load_entries(&mut self, e: &HashMap<String, Vec<u8>>, _cx: &mut TabCtx) {
+        self.gundo.clear(); self.gredo.clear(); self.gseen = None;
         if let Some(st) = e.get("state.json").and_then(|b| crate::project::parse::<State>(b)) {
             self.mode = st.mode; let s = st.design; let d = &mut self.d;
             d.n = s.cell.clamp(4, 2048); d.sym = s.sym.min(SYMS.len() - 1); d.kal = s.kal.clamp(2, 12); d.grid = s.grid; d.layout = s.layout.min(D_LAYOUTS.len() as u32 - 1); d.c1 = s.c1; d.c2 = s.c2; d.palette = s.palette; d.name = s.name; d.bake = s.bake.max(1); d.linked = s.linked; d.stamp = s.stamp.min(defs::STAMPS.len() - 1);
@@ -755,6 +771,11 @@ fn palette_menus(ui: &mut egui::Ui, d: &mut Design) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test] #[ignore] fn generate_settings_can_be_undone() {
+        let (gpu, rs) = crate::shell::dogfood::headless_rs(); let mut p = PatternsTab::new(&gpu, &rs); p.mode = Mode::Generate; p.gen_remember();
+        let first = p.gen_look(); p.g.sel = 3; p.g.tiles = 4; p.gen_remember(); let second = p.gen_look(); assert_ne!(first, second);
+        assert!(p.undo_step(false)); assert_eq!((p.gen_look(), p.g.tiles), (first, 2)); assert!(p.undo_step(true)); assert_eq!(p.gen_look(), second);
+    }
     #[test] fn output_matches_canvas_and_tiles() {
         let mut d = Design::new(); let n = 12u32; d.n = n; d.img = (0..n * n).flat_map(|i| [(i % 251) as u8, (i / 7) as u8, (i * 13 % 256) as u8, 255]).collect();
         for layout in 0..D_LAYOUTS.len() as u32 { for vary in 0..VARY.len() as u32 { for bake in [1u32, 3, 5] {

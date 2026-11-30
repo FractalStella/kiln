@@ -4,6 +4,27 @@ extends CanvasLayer
 
 signal advanced
 signal choice_made(index: int)
+signal blipped(index: int)
+signal skin_changed(name: String)
+
+const SKINS_FILE := "res://kiln/ui_skins.json"
+const BASE_SKIN := {"bg": "#12100fe0", "border": "#ff7a2e", "border_width": 2, "radius": 8, "text": "#ffffff", "name_bg": "#291f1aff", "name_color": "#ff7a2e", "accent": "#ff7a2e", "font": "", "font_size": 16, "top": 0.72, "bottom": 0.96, "left": 0.05, "right": 0.95, "texture": "", "texture_margin": 16, "choice_bg": "", "blips": false, "blip": "", "blip_every": 2, "blip_pitch": 1.0}
+
+var skins := {}
+var skin := {}
+var skin_name := ""
+var blip_count := 0
+var _blip_player: AudioStreamPlayer = null
+var _blip_stream: AudioStream = null
+var _blip_pitch := 1.0
+var _blip_next := 0
+var _blip_on := false
+var _tone: AudioStreamWAV = null
+var _relabel_line := Callable()
+var _relabel_choices := Callable()
+var _nvl_entries: Array = []
+var _ruby: RegEx = null
+var _tags: RegEx = null
 
 var test_mode := false
 var test_choice := 0
@@ -39,6 +60,198 @@ func _ready() -> void:
 	layer = 50
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_build()
+	load_skins()
+	_connect_kits.call_deferred()
+
+
+func _connect_kits() -> void:
+	var i18n := get_node_or_null("/root/KilnI18n")
+	if i18n != null:
+		i18n.language_changed.connect(func(_lang: String) -> void: relabel())
+	var events := get_node_or_null("/root/KilnEvents")
+	if events != null:
+		events.register_command("skin", func(c: Dictionary) -> void: apply_skin(str(c.get("name", ""))))
+
+
+func load_skins() -> void:
+	skins = {}
+	var active := ""
+	if FileAccess.file_exists(SKINS_FILE):
+		var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(SKINS_FILE))
+		if parsed is Dictionary:
+			skins = parsed.get("skins", {})
+			active = str(parsed.get("active", ""))
+	var chosen := str(_setting("ui_skin", ""))
+	if skins.has(chosen):
+		active = chosen
+	if skins.has(active):
+		apply_skin(active)
+	else:
+		skin = BASE_SKIN.duplicate()
+		skin_name = ""
+
+
+func _color(key: String) -> Color:
+	var raw := str(skin.get(key, BASE_SKIN.get(key, "#ffffff")))
+	return Color.html(raw) if Color.html_is_valid(raw) else Color.html(str(BASE_SKIN.get(key, "#ffffff")))
+
+
+func _skin_box(fill: String, textured: bool) -> StyleBox:
+	var path := str(skin.get("texture", ""))
+	if textured and path != "" and ResourceLoader.exists(path):
+		var picture := StyleBoxTexture.new()
+		picture.texture = load(path)
+		picture.set_texture_margin_all(float(skin.get("texture_margin", 16)))
+		picture.content_margin_left = 18
+		picture.content_margin_right = 18
+		picture.content_margin_top = 12
+		picture.content_margin_bottom = 12
+		return picture
+	var flat := _style(_color(fill), _color("border"))
+	flat.set_border_width_all(int(skin.get("border_width", 2)))
+	flat.set_corner_radius_all(int(skin.get("radius", 8)))
+	return flat
+
+
+func apply_skin(which: Variant) -> bool:
+	var chosen := {}
+	var label := ""
+	if which is Dictionary:
+		chosen = which
+	elif skins.has(str(which)):
+		chosen = skins[str(which)]
+		label = str(which)
+	elif str(which) != "":
+		push_warning("KilnUI: no text box skin called '%s'" % str(which))
+		return false
+	skin = BASE_SKIN.duplicate()
+	skin.merge(chosen, true)
+	skin_name = label
+	accent = _color("accent")
+	_box.add_theme_stylebox_override("panel", _skin_box("bg", true))
+	_box.anchor_left = float(skin["left"])
+	_box.anchor_right = float(skin["right"])
+	_box.anchor_top = float(skin["top"])
+	_box.anchor_bottom = float(skin["bottom"])
+	_name_panel.add_theme_stylebox_override("panel", _skin_box("name_bg", false))
+	_name_label.add_theme_color_override("font_color", _color("name_color"))
+	_arrow.add_theme_color_override("font_color", accent)
+	_toast.add_theme_color_override("font_color", accent)
+	_text.add_theme_color_override("default_color", _color("text"))
+	var size := int(skin.get("font_size", 16))
+	if "resize_font_to_fit" in _text:
+		_text.maximum_font_size = maxi(size, 11)
+	_text.add_theme_font_size_override("normal_font_size", size)
+	var font_path := str(skin.get("font", ""))
+	if font_path != "" and ResourceLoader.exists(font_path):
+		_text.add_theme_font_override("normal_font", load(font_path))
+		_name_label.add_theme_font_override("font", load(font_path))
+	else:
+		_text.remove_theme_font_override("normal_font")
+		_name_label.remove_theme_font_override("font")
+	skin_changed.emit(skin_name)
+	return true
+
+
+func format_markup(text: String) -> String:
+	if not text.contains("[ruby="):
+		return text
+	if _ruby == null:
+		_ruby = RegEx.create_from_string("\\[ruby=([^\\]]*)\\]([\\s\\S]*?)\\[/ruby\\]")
+	var small := maxi(8, int(float(skin.get("font_size", 16)) * 0.55))
+	return _ruby.sub(text, "[table=1,baseline,baseline,1][cell][center][font_size=%d]$1[/font_size][/center][/cell][cell][center]$2[/center][/cell][/table]" % small, true)
+
+
+func plain_text(text: String) -> String:
+	if _tags == null:
+		_tags = RegEx.create_from_string("\\[[^\\]]*\\]")
+	return _tags.sub(text, "", true)
+
+
+func tone_stream() -> AudioStreamWAV:
+	if _tone != null:
+		return _tone
+	var rate := 22050
+	var length := int(rate * 0.035)
+	var bytes := PackedByteArray()
+	bytes.resize(length * 2)
+	for i in length:
+		var fade_out := 1.0 - float(i) / float(length)
+		var rise := minf(float(i) / 40.0, 1.0)
+		var wave := sin(TAU * 520.0 * float(i) / float(rate)) + 0.35 * sin(TAU * 1040.0 * float(i) / float(rate))
+		bytes.encode_s16(i * 2, int(clampf(wave * 0.5 * fade_out * rise, -1.0, 1.0) * 14000.0))
+	_tone = AudioStreamWAV.new()
+	_tone.format = AudioStreamWAV.FORMAT_16_BITS
+	_tone.mix_rate = rate
+	_tone.data = bytes
+	return _tone
+
+
+func _setup_blip(opts: Dictionary) -> void:
+	var path := str(opts.get("blip", skin.get("blip", "")))
+	_blip_on = str(opts.get("voice", "")) == "" and (path != "" or bool(skin.get("blips", false)))
+	_blip_next = 0
+	blip_count = 0
+	if not _blip_on:
+		return
+	_blip_stream = load(path) as AudioStream if path != "" and ResourceLoader.exists(path) else tone_stream()
+	_blip_pitch = float(opts.get("blip_pitch", 1.0)) * float(skin.get("blip_pitch", 1.0))
+
+
+func _blip_to(visible_count: int) -> void:
+	if not _blip_on or visible_count <= _blip_next:
+		return
+	var parsed := _text.get_parsed_text()
+	var at := clampi(visible_count - 1, 0, maxi(parsed.length() - 1, 0))
+	if parsed.length() > 0 and " .,!?…-\n\t".contains(parsed.substr(at, 1)):
+		return
+	_blip_next = visible_count + maxi(int(skin.get("blip_every", 2)), 1) - 1
+	var volume := float(_setting("blip", 1.0))
+	if volume <= 0.0:
+		return
+	if _blip_player == null:
+		_blip_player = AudioStreamPlayer.new()
+		_blip_player.bus = "SFX" if AudioServer.get_bus_index("SFX") >= 0 else "Master"
+		add_child(_blip_player)
+	_blip_player.stream = _blip_stream
+	_blip_player.pitch_scale = maxf(0.05, _blip_pitch * randf_range(0.96, 1.04))
+	_blip_player.volume_db = linear_to_db(maxf(volume * 0.7, 0.0001))
+	_blip_player.play()
+	blip_count += 1
+	blipped.emit(visible_count)
+
+
+func relabel() -> void:
+	if _relabel_line.is_valid() and (_box.visible or (_nvl_panel != null and _nvl_panel.visible)):
+		var fresh: Array = _relabel_line.call()
+		if not backlog.is_empty():
+			backlog[-1]["who"] = fresh[0]
+			backlog[-1]["text"] = fresh[1]
+		if nvl:
+			if not _nvl_entries.is_empty():
+				_nvl_entries[-1] = [fresh[0], fresh[1]]
+				_nvl_redraw()
+		else:
+			_name_label.text = str(fresh[0])
+			_text.text = format_markup(str(fresh[1]))
+			if _typing:
+				_finish_typing()
+	if _relabel_choices.is_valid() and _choices.visible:
+		var labels: Array = _relabel_choices.call()
+		var at := 0
+		for child in _choices.get_children():
+			if child is Button and at < labels.size():
+				child.text = plain_text(str(labels[at]))
+				at += 1
+
+
+func _nvl_redraw() -> void:
+	if _nvl_label == null:
+		return
+	var out := ""
+	for entry in _nvl_entries:
+		out += ("[b]%s[/b]  " % entry[0] if str(entry[0]) != "" else "") + format_markup(str(entry[1])) + "\n\n"
+	_nvl_label.text = out
 
 
 func _style(bg: Color, border: Color) -> StyleBoxFlat:
@@ -195,6 +408,7 @@ func set_nvl(on: bool) -> void:
 
 ## Empties the NVL page.
 func nvl_clear() -> void:
+	_nvl_entries.clear()
 	if _nvl_label != null:
 		_nvl_label.text = ""
 
@@ -210,7 +424,8 @@ func _nvl_add(who: String, text: String) -> void:
 		_nvl_panel.add_child(_nvl_label)
 		add_child(_nvl_panel)
 	_nvl_panel.visible = true
-	_nvl_label.text += ("[b]%s[/b]  " % who if who != "" else "") + text + "\n\n"
+	_nvl_entries.append([who, text])
+	_nvl_redraw()
 
 
 ## Shows a line with the typewriter and waits until the player advances. opts can hold color, portrait and voice. Lines are added to the backlog.
@@ -218,6 +433,7 @@ func say(who: String, text: String, opts: Dictionary = {}) -> void:
 	backlog.append({"who": who, "text": text, "voice": str(opts.get("voice", ""))})
 	if backlog.size() > 500:
 		backlog.pop_front()
+	_relabel_line = opts.get("retranslate", Callable())
 	if nvl:
 		_nvl_add(who, text)
 		if test_mode:
@@ -234,11 +450,11 @@ func say(who: String, text: String, opts: Dictionary = {}) -> void:
 	_choices.visible = false
 	_name_panel.visible = who != ""
 	_name_label.text = who
-	if opts.has("color"):
-		_name_label.add_theme_color_override("font_color", opts["color"])
+	_name_label.add_theme_color_override("font_color", opts.get("color", _color("name_color")))
 	if opts.has("portrait"):
 		set_portrait(opts["portrait"])
-	_text.text = text
+	_text.text = format_markup(text)
+	_setup_blip(opts)
 	_text.visible_characters = 0
 	_shown = 0.0
 	_arrow.visible = false
@@ -272,6 +488,7 @@ func _process(delta: float) -> void:
 	if _typing:
 		_shown += delta * _speed
 		_text.visible_characters = int(_shown)
+		_blip_to(_text.visible_characters)
 		if _text.visible_characters >= _text.get_total_character_count():
 			_finish_typing()
 	elif _waiting:
@@ -317,13 +534,15 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 ## Shows a menu and returns the chosen index. A timeout above 0 picks default_index when time runs out.
-func choose(options: Array, prompt: String = "", timeout: float = 0.0, default_index: int = 0) -> int:
+func choose(options: Array, prompt: String = "", timeout: float = 0.0, default_index: int = 0, relabel_options: Callable = Callable()) -> int:
 	if test_mode:
 		return clampi(test_choice, 0, maxi(0, options.size() - 1))
+	_relabel_choices = relabel_options
+	_relabel_line = Callable()
 	_box.visible = prompt != ""
 	if prompt != "":
 		_name_panel.visible = false
-		_text.text = prompt
+		_text.text = format_markup(prompt)
 		_text.visible_characters = -1
 	_choices.visible = true
 	for c in _choices.get_children():
@@ -331,8 +550,14 @@ func choose(options: Array, prompt: String = "", timeout: float = 0.0, default_i
 	var first: Button = null
 	for i in range(options.size()):
 		var b := Button.new()
-		b.text = str(options[i])
+		b.text = plain_text(str(options[i]))
 		b.custom_minimum_size = Vector2(0, 44)
+		if str(skin.get("choice_bg", "")) != "":
+			for state in ["normal", "hover", "pressed", "focus"]:
+				var look := _skin_box("choice_bg", false) as StyleBoxFlat
+				if state != "normal":
+					look.set_border_width_all(int(skin.get("border_width", 2)) + 1)
+				b.add_theme_stylebox_override(state, look)
 		b.pressed.connect(func() -> void: choice_made.emit(i))
 		_choices.add_child(b)
 		if first == null:
@@ -422,7 +647,7 @@ func open_backlog() -> void:
 		l.bbcode_enabled = true
 		l.fit_content = true
 		l.scroll_active = false
-		l.text = ("[color=#%s][b]%s[/b][/color]  " % [accent.to_html(false), e["who"]] if e["who"] != "" else "") + e["text"]
+		l.text = ("[color=#%s][b]%s[/b][/color]  " % [accent.to_html(false), e["who"]] if e["who"] != "" else "") + format_markup(str(e["text"]))
 		var row := HBoxContainer.new()
 		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.add_child(l)
@@ -457,7 +682,7 @@ func open_settings() -> void:
 	var title := Label.new()
 	title.text = "Settings"
 	box.add_child(title)
-	var rows := [["text_speed", "Text speed", 5.0, 120.0, 40.0], ["voice_volume", "Voice volume", 0.0, 1.0, 1.0], ["music_volume", "Music volume", 0.0, 1.0, 1.0], ["sfx_volume", "Effects volume", 0.0, 1.0, 1.0]]
+	var rows := [["text_speed", "Text speed", 5.0, 120.0, 40.0], ["voice", "Voice volume", 0.0, 1.0, 1.0], ["music", "Music volume", 0.0, 1.0, 1.0], ["sfx", "Effects volume", 0.0, 1.0, 1.0], ["blip", "Text blip volume", 0.0, 1.0, 1.0]]
 	for r in rows:
 		var row := HBoxContainer.new()
 		var l := Label.new()
@@ -500,6 +725,19 @@ func open_settings() -> void:
 		ob.item_selected.connect(func(i: int) -> void:
 			i18n.set_language(str(langs[i])))
 		box.add_child(ob)
+	if skins.size() > 1:
+		var looks := OptionButton.new()
+		looks.name = "ui_skin"
+		var names: Array = skins.keys()
+		for i in names.size():
+			looks.add_item(str(names[i]))
+			if str(names[i]) == skin_name:
+				looks.select(i)
+		looks.item_selected.connect(func(i: int) -> void:
+			apply_skin(str(names[i]))
+			if save != null:
+				save.set_setting("ui_skin", str(names[i])))
+		box.add_child(looks)
 	var close := Button.new()
 	close.text = "Close"
 	close.pressed.connect(func() -> void:

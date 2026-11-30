@@ -91,6 +91,49 @@ pub fn triangulate(p: &[Vec2]) -> Vec<[usize; 3]> {
         match cut { Some(i) => { idx.remove(i); } None => { let (a, b, c) = (idx[0], idx[1], idx[2]); out.push([a, b, c]); idx.remove(1); } } }
     if idx.len() == 3 { out.push([idx[0], idx[1], idx[2]]); } out
 }
+pub fn inset_outline(p: &[Vec2], t: f32) -> Vec<Vec2> {
+    let n = p.len();
+    let area: f32 = (0..n).map(|i| p[i].x * p[(i + 1) % n].y - p[(i + 1) % n].x * p[i].y).sum::<f32>() * 0.5;
+    let inward = |a: Vec2, b: Vec2| { let e = (b - a).normalize_or_zero(); let left = Vec2::new(-e.y, e.x); if area > 0.0 { left } else { -left } };
+    (0..n).map(|i| {
+        let (before, here, after) = (p[(i + n - 1) % n], p[i], p[(i + 1) % n]);
+        let (a, b) = (inward(before, here), inward(here, after));
+        let middle = (a + b).normalize_or_zero();
+        let reach = t / middle.dot(a).max(0.25);
+        here + if middle == Vec2::ZERO { a * t } else { middle * reach }
+    }).collect()
+}
+
+pub fn poly_room(pts: &[Vec3], h: f32, top: bool, wall: f32) -> Option<(EMesh, Vec3)> {
+    let (outer, base) = poly_mesh(pts, h, false, true)?;
+    let n = outer.verts.len() / 2;
+    let p2: Vec<Vec2> = outer.verts[..n].iter().map(|v| Vec2::new(v[0], v[2])).collect();
+    let shortest = (0..n).map(|i| p2[i].distance(p2[(i + 1) % n])).fold(f32::MAX, f32::min);
+    let t = wall.min(shortest * 0.3).min(h * 0.3).max(0.01);
+    let inner = inset_outline(&p2, t);
+    let ceiling = if top { h - t } else { h };
+    let mut m = EMesh::default();
+    for p in &p2 { m.verts.push([p.x, 0.0, p.y]); } for p in &p2 { m.verts.push([p.x, h, p.y]); }
+    for p in &inner { m.verts.push([p.x, t, p.y]); } for p in &inner { m.verts.push([p.x, ceiling, p.y]); }
+    let push = |m: &mut EMesh, mut v: Vec<u32>, want: Vec3| { let q: Vec<Vec3> = v.iter().map(|&i| Vec3::from(m.verts[i as usize])).collect(); let mut nn = Vec3::ZERO; for k in 0..q.len() { nn += q[k].cross(q[(k + 1) % q.len()]); } if nn.dot(want) < 0.0 { v.reverse(); } m.faces.push(Face::new(v, None)); };
+    let area: f32 = (0..n).map(|i| p2[i].x * p2[(i + 1) % n].y - p2[(i + 1) % n].x * p2[i].y).sum::<f32>() * 0.5;
+    let n32 = n as u32;
+    for i in 0..n32 {
+        let j = (i + 1) % n32; let e = p2[j as usize] - p2[i as usize];
+        let out = if area > 0.0 { Vec3::new(e.y, 0.0, -e.x) } else { Vec3::new(-e.y, 0.0, e.x) };
+        push(&mut m, vec![i, j, j + n32, i + n32], out);
+        push(&mut m, vec![i + 2 * n32, j + 2 * n32, j + 3 * n32, i + 3 * n32], -out);
+        if !top { push(&mut m, vec![i + n32, j + n32, j + 3 * n32, i + 3 * n32], Vec3::Y); }
+    }
+    for tri in triangulate(&p2) {
+        let t3 = tri.map(|k| k as u32);
+        push(&mut m, t3.to_vec(), Vec3::NEG_Y);
+        push(&mut m, t3.iter().map(|k| k + 2 * n32).collect(), Vec3::Y);
+        if top { push(&mut m, t3.iter().map(|k| k + n32).collect(), Vec3::Y); push(&mut m, t3.iter().map(|k| k + 3 * n32).collect(), Vec3::NEG_Y); }
+    }
+    Some((m, base))
+}
+
 pub fn poly_mesh(pts: &[Vec3], h: f32, room: bool, top: bool) -> Option<(EMesh, Vec3)> {
     if pts.len() < 3 { return None; } let y0 = pts[0].y; let c = pts.iter().copied().sum::<Vec3>() / pts.len() as f32; let base = Vec3::new(c.x, y0, c.z);
     let p2: Vec<Vec2> = pts.iter().map(|p| Vec2::new(p.x - base.x, p.z - base.z)).collect(); let n = p2.len();
@@ -112,7 +155,7 @@ impl BuildTab {
         let mut close = enter && self.lv.poly.pts.len() >= 3;
         if pressed && hovered { if let Some(p) = hp { if near_first(self, p) { close = true; } else { self.lv.poly.pts.push(p); } } }
         if close { let pts = std::mem::take(&mut self.lv.poly.pts); let (h, room, top) = (self.lv.poly.h, self.lv.poly.room, self.lv.poly.top); let mat = self.active_mat;
-            if let Some((mut m, base)) = poly_mesh(&pts, h, room, top) { for f in m.faces.iter_mut() { f.m = mat; } let id = scene.add_mesh_object(if room { "Room" } else { "Poly" }, m); if let Some(o) = scene.obj_mut(id) { o.pos = base.to_array(); o.collision = Collision::Trimesh; } self.sel.mode = Mode::Object; self.sel.set_objs(vec![id], scene); self.commit(scene, "poly shape"); }
+            let wall = self.lv.clip.wall; if let Some((mut m, base)) = if room { poly_room(&pts, h, top, wall) } else { poly_mesh(&pts, h, false, top) } { for f in m.faces.iter_mut() { f.m = mat; } let id = scene.add_mesh_object(if room { "Room" } else { "Poly" }, m); if let Some(o) = scene.obj_mut(id) { o.pos = base.to_array(); o.collision = Collision::Trimesh; } self.sel.mode = Mode::Object; self.sel.set_objs(vec![id], scene); self.commit(scene, "poly shape"); }
             else { self.toast("That outline has no area"); } return; }
         let col = [1.0, 0.75, 0.3, 1.0]; let mut pts = self.lv.poly.pts.clone(); if let Some(h) = hp { pts.push(h); }
         for w in pts.windows(2) { helpers::line(&mut self.transient.lines_top, w[0], w[1], col); helpers::line(&mut self.transient.lines_top, w[0] + Vec3::Y * self.lv.poly.h, w[1] + Vec3::Y * self.lv.poly.h, [1.0, 0.75, 0.3, 0.35]); }
@@ -122,8 +165,8 @@ impl BuildTab {
     }
     pub(super) fn poly_options(&mut self, ui: &mut egui::Ui, _scene: &mut BuildScene) {
         ui.horizontal_wrapped(|ui| { ui.label(egui::RichText::new("Poly shape").strong()); ui.label("height"); ui.add(crate::theme::drag_value(&mut self.lv.poly.h).speed(0.05).range(0.01..=200.0).suffix(" m"));
-            for (r, l, t) in [(false, "Solid", "A block of that outline: platforms, pillars, walls"), (true, "Room", "Floor and walls facing in: an odd-shaped room")] { if ui.selectable_label(self.lv.poly.room == r, l).on_hover_text(t).clicked() { self.lv.poly.room = r; } }
-            if self.lv.poly.room { crate::forge_ui::toggle(ui, &mut self.lv.poly.top, "Ceiling", ""); } });
+            for (r, l, t) in [(false, "Solid", "A block of that outline: platforms, pillars, walls"), (true, "Room", "An odd-shaped room with solid walls, floor and optional ceiling")] { if ui.selectable_label(self.lv.poly.room == r, l).on_hover_text(t).clicked() { self.lv.poly.room = r; } }
+            if self.lv.poly.room { ui.label("wall"); ui.add(crate::theme::drag_value(&mut self.lv.clip.wall).speed(0.01).range(0.02..=4.0).suffix(" m")); crate::forge_ui::toggle(ui, &mut self.lv.poly.top, "Ceiling", ""); } });
     }
 }
 #[derive(Clone)] pub struct PolyTool { pub pts: Vec<Vec3>, pub h: f32, pub room: bool, pub top: bool }
@@ -132,6 +175,15 @@ impl Default for PolyTool { fn default() -> Self { PolyTool { pts: vec![], h: 3.
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test] fn a_polygon_room_has_solid_walls() {
+        let outline = [Vec3::new(0.0, 0.0, 0.0), Vec3::new(6.0, 0.0, 0.0), Vec3::new(6.0, 0.0, 3.0), Vec3::new(3.0, 0.0, 3.0), Vec3::new(3.0, 0.0, 6.0), Vec3::new(0.0, 0.0, 6.0)];
+        for top in [false, true] {
+            let (m, _) = poly_room(&outline, 3.0, top, 0.2).unwrap();
+            let mut used: std::collections::HashMap<(u32, u32), i32> = Default::default();
+            for f in &m.faces { for k in 0..f.v.len() { let (a, b) = (f.v[k], f.v[(k + 1) % f.v.len()]); *used.entry((a.min(b), a.max(b))).or_insert(0) += 1; } }
+            assert!(used.values().all(|n| *n == 2), "closed solid with ceiling {top}");
+        }
+    }
     #[test] fn library_shapes_build_and_face_out() {
         for (k, _) in LIBRARY { let v: Vec<f32> = params(k).iter().map(|p| p.1).collect(); let m = build(k, &v).unwrap_or_else(|| panic!("{k}")); assert!(!m.faces.is_empty(), "{k}"); assert!(m.bounds().min.y > -1e-3, "{k} stands on the floor"); }
         let l = triangulate(&[Vec2::new(0.0, 0.0), Vec2::new(4.0, 0.0), Vec2::new(4.0, 4.0), Vec2::new(2.0, 1.0), Vec2::new(0.0, 4.0)]); assert_eq!(l.len(), 3);

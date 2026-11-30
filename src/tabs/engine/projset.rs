@@ -161,7 +161,7 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
         Sub::Locale => crate::forge_ui::slab(ui, "Translations", "Languages and the files that hold the words", "setup", |ui| locale_ui(ui, st, proj)),
         Sub::Plugins => crate::forge_ui::slab(ui, "Plugins", "Add-ons switched on for this project", "setup", |ui| plugins_ui(ui, st, proj)),
     }
-    if st.sub != Sub::General && !st.msg.is_empty() { ui.label(RichText::new(&st.msg).size(11.5).color(Color32::from_rgb(130, 196, 100))); }
+    if st.sub != Sub::General && !st.msg.is_empty() { ui.label(RichText::new(&st.msg).size(11.5).color(crate::theme::MOSS)); }
 }
 
 fn ev_chip(ui: &mut egui::Ui, text: String, tip: &str) -> bool { theme::sbtn(ui, format!("{text} ×")).on_hover_text(tip).clicked() }
@@ -256,8 +256,8 @@ fn autoload_ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
             ui.add_sized([300.0, theme::ROW_H], egui::Label::new(RichText::new(p).size(11.5).color(theme::BONE2)).truncate());
             let mut sg = *s; if crate::forge_ui::toggle(ui, &mut sg, "", "") { new[i].2 = sg; dirty = true; }
             if theme::sbtn(ui, "Change").clicked() { pick = Some(PickFor::AutoRow(i)); }
-            if theme::sbtn_on(ui, i > 0, "Up").clicked() { new.swap(i, i - 1); dirty = true; }
-            if theme::sbtn_on(ui, i + 1 < list.len(), "Down").clicked() { new.swap(i, i + 1); dirty = true; }
+            if theme::sbtn_on(ui, i > 0, "Up").on_disabled_hover_text("Already at the top").clicked() { new.swap(i, i - 1); dirty = true; }
+            if theme::sbtn_on(ui, i + 1 < list.len(), "Down").on_disabled_hover_text("Already at the bottom").clicked() { new.swap(i, i + 1); dirty = true; }
             if theme::sbtn(ui, "Remove").clicked() { new.remove(i); dirty = true; }
             ui.end_row(); if dirty { break; }
         }
@@ -349,7 +349,7 @@ fn plugins_ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
             if !p.author.is_empty() { ui.label(RichText::new(format!("by {}", p.author)).size(10.5).color(theme::BONE3)); }
             let report: super::addons::Report = super::addons::report_for(proj, &p.dir);
             let works: Vec<String> = report.types.iter().map(|t| format!("node type {}", t.name)).chain(report.autoloads.iter().map(|a| format!("autoload {}", a.0))).collect();
-            if !works.is_empty() { ui.add(egui::Label::new(RichText::new(format!("Works here: {}. Its game scripts run too.", works.join(", "))).size(11.5).color(Color32::from_rgb(130, 196, 100))).wrap()); }
+            if !works.is_empty() { ui.add(egui::Label::new(RichText::new(format!("Works here: {}. Its game scripts run too.", works.join(", "))).size(11.5).color(crate::theme::MOSS)).wrap()); }
             if !report.missing.is_empty() { ui.add(egui::Label::new(RichText::new(format!("Not available in Kiln: {}. Kiln has no full editor for add-on screens.", report.missing.join(", "))).size(11.5).color(theme::EMBER_HI)).wrap()); }
         });
     }

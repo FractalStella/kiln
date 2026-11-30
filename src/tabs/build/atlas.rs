@@ -24,7 +24,7 @@ pub fn unwrap_atlas(items: &mut [(&mut EMesh, P3)], size: u32, margin: f32) -> u
     if islands.is_empty() { return 0; }
     let fits = |d: f32| -> Option<Vec<[f32; 2]>> {
         let mut rects: Vec<(usize, f32, f32)> = islands.iter().enumerate().map(|(i, is)| (i, (is.w * d).ceil() + margin * 2.0, (is.h * d).ceil() + margin * 2.0)).collect();
-        rects.sort_by(|a, b| b.2.partial_cmp(&a.2).unwrap().then(a.0.cmp(&b.0)));
+        rects.sort_by(|a, b| b.2.total_cmp(&a.2).then(a.0.cmp(&b.0)));
         let (mut x, mut y, mut row_h) = (0.0f32, 0.0f32, 0.0f32); let mut pos = vec![[0.0f32; 2]; islands.len()];
         for (i, w, h) in rects { if w > size_f { return None; } if x + w > size_f { x = 0.0; y += row_h; row_h = 0.0; } if y + h > size_f { return None; } pos[i] = [x, y]; x += w; row_h = row_h.max(h); }
         Some(pos)

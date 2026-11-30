@@ -12,6 +12,7 @@ pub struct Ask {
     pub name: String,
     pub extensions: Vec<String>,
     pub folder_only: bool,
+    pub game: bool,
     pub folder: String,
     pub suggestions: Vec<(String, String)>,
     key: String,
@@ -107,7 +108,7 @@ pub fn describe(project: &Path, title: &str, name: &str, extensions: Vec<String>
     let mut suggestions: Vec<(String, String)> = kinds.iter().filter_map(|(k, f)| super::layout::kind(k).map(|found| (found.label.to_string(), f.clone()))).collect();
     suggestions.push(("Project folder".to_string(), String::new()));
     if !suggestions.iter().any(|s| s.1 == folder) { suggestions.insert(0, (folder.clone(), folder.clone())); }
-    Ask { project: project.to_path_buf(), title: title.to_string(), name: name.to_string(), extensions, folder_only, folder, suggestions, key, kinds }
+    Ask { game: !workspace::games_in(project).is_empty(), project: project.to_path_buf(), title: title.to_string(), name: name.to_string(), extensions, folder_only, folder, suggestions, key, kinds }
 }
 
 pub fn request(ask: Ask) -> mpsc::Receiver<Answer> {
@@ -138,7 +139,8 @@ pub fn window(ctx: &egui::Context) {
     egui::Modal::new(egui::Id::new("kiln_save_into_project")).show(ctx, |ui| {
         theme::window_heat(ui);
         ui.set_width((ctx.content_rect().width() - 80.0).clamp(300.0, 480.0));
-        ui.heading("Save into project");
+        let game = ask.game;
+        ui.heading(if game { "Export" } else { "Save into project" });
         let what = if ask.title.is_empty() { format!("Into {project}") } else { format!("{} · {project}", ask.title) };
         ui.add(egui::Label::new(RichText::new(what).color(theme::BONE2)).wrap());
         ui.add_space(8.0);
@@ -170,11 +172,11 @@ pub fn window(ctx: &egui::Context) {
         ui.horizontal_wrapped(|ui| {
             if let Some(path) = &full {
                 if exists {
-                    if ui.button(RichText::new("Keep both").strong()).on_hover_text("Save under a new numbered name (Enter)").clicked() || enter { answer = Some(Answer::Path(numbered(path))); }
+                    if ui.add(crate::theme::main_button("Keep both")).on_hover_text("Save under a new numbered name (Enter)").clicked() || enter { answer = Some(Answer::Path(numbered(path))); }
                     if ui.button(RichText::new("Replace").color(theme::DANGER)).on_hover_text("Write over the file that is there").clicked() { answer = Some(Answer::Path(path.clone())); }
-                } else if ui.button(RichText::new(if ask.folder_only { "Save here" } else { "Save" }).strong()).on_hover_text("Enter").clicked() || enter { answer = Some(Answer::Path(path.clone())); }
+                } else if ui.button(RichText::new(if game { format!("Add to Forge: {project}") } else if ask.folder_only { "Save here".to_string() } else { "Save".to_string() }).strong()).on_hover_text("Puts it in the folder shown above (Enter)").clicked() || enter { answer = Some(Answer::Path(path.clone())); }
             }
-            if ui.button("Somewhere else…").on_hover_text("Pick any place on this computer").clicked() { answer = Some(Answer::Elsewhere); }
+            if ui.button("Export to computer…").on_hover_text("Pick any place on this computer").clicked() { answer = Some(Answer::Elsewhere); }
             if ui.button("Cancel").clicked() || theme::esc_pressed(ui.ctx()) { answer = Some(Answer::Cancel); }
         });
     });
@@ -239,7 +241,7 @@ mod window_test {
         crate::workspace::announce(&crate::workspace::Workspace { current: Some(project.clone()), ..Default::default() });
         let mut h = Harness::builder().with_size(egui::vec2(900.0, 600.0)).build_ui(|ui| window(ui.ctx()));
         let ask = || std::thread::spawn(|| crate::tabs::fd::Dialog::new().set_title("Export the picture").set_file_name("art.png").add_filter("PNG", &["png"]).save_file());
-        let shown = |h: &mut Harness| { for _ in 0..200 { h.run_steps(2); if h.query_all_by_label("Somewhere else…").next().is_some() { return; } std::thread::sleep(std::time::Duration::from_millis(10)); } panic!("the window did not open"); };
+        let shown = |h: &mut Harness| { for _ in 0..200 { h.run_steps(2); if h.query_all_by_label("Export to computer…").next().is_some() { return; } std::thread::sleep(std::time::Duration::from_millis(10)); } panic!("the window did not open"); };
         let first = ask(); shown(&mut h); h.run_steps(3);
         assert!(h.query_all_by_label_contains("/assets/").next().is_some(), "the full place is shown");
         h.get_by_label("Save").click(); h.run_steps(4);

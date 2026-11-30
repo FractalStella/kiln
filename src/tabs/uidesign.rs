@@ -90,6 +90,7 @@ fn order(s: &Screen) -> Vec<(usize, usize)> {
 }
 
 impl UiDesign {
+    fn history(&mut self, redo: bool) { let (from, to) = if redo { (&mut self.redo, &mut self.undo) } else { (&mut self.undo, &mut self.redo) }; if let Some(d) = from.pop() { to.push(std::mem::replace(&mut self.doc, d)); self.last = self.doc.clone(); self.sel = None; } }
     #[cfg(test)] pub fn test_new() -> UiDesign { UiDesign::fresh() }
     fn fresh() -> UiDesign { UiDesign { doc: Doc::default(), imgs: HashMap::new(), scr: 0, sel: None, drag: None, preview: false, undo: vec![], redo: vec![], last: Doc::default(), rev: 0, snap: true, img_for: None, show_sizes: false, custom: [1366.0, 768.0] } }
     fn screen(&mut self) -> Option<&mut Screen> { let i = self.scr.min(self.doc.screens.len().saturating_sub(1)); self.doc.screens.get_mut(i) }
@@ -210,7 +211,7 @@ impl UiDesign {
         theme::section(ui, "Screens");
         let mut go = None; let mut del = None;
         for (i, s) in self.doc.screens.iter_mut().enumerate() { ui.horizontal(|ui| {
-            let menu = |ui: &mut egui::Ui, s: &mut Screen, del: &mut Option<usize>| { ui.label("Name"); ui.text_edit_singleline(&mut s.name); if ui.button("Delete screen").clicked() { *del = Some(i); ui.close(); } };
+            let menu = |ui: &mut egui::Ui, s: &mut Screen, del: &mut Option<usize>| { ui.label("Name"); ui.text_edit_singleline(&mut s.name); if ui.button(eframe::egui::RichText::new("Delete screen").color(crate::theme::DANGER)).clicked() { *del = Some(i); ui.close(); } };
             let r = ui.selectable_label(i == self.scr, &s.name).on_hover_text("Right-click: rename or delete");
             if r.clicked() { go = Some(i); }
             r.context_menu(|ui| menu(ui, s, &mut del));
@@ -243,7 +244,7 @@ impl UiDesign {
         let Some(n) = self.node(id) else { return };
         ui.label(egui::RichText::new(n.kind.label()).font(egui::FontId::new(16.0, theme::semibold())).color(theme::BONE)); ui.label(egui::RichText::new(if unity { format!("Unity {}", n.kind.unity()) } else { format!("Godot {}", n.kind.godot()) }).small().color(theme::BONE3));
         egui::Grid::new("ui_insp").num_columns(2).spacing([8.0, 5.0]).show(ui, |ui| {
-            ui.label("Name"); ui.text_edit_singleline(&mut n.name); ui.end_row();
+            ui.label("Name"); ui.add(egui::TextEdit::singleline(&mut n.name).id(egui::Id::new("ui_name"))); ui.end_row();
             ui.label("Inside"); egui::ComboBox::from_id_salt("ui_par").width(150.0).selected_text(n.parent.and_then(|p| parents.iter().find(|x| x.0 == p)).map_or("The screen".to_string(), |x| x.1.clone())).show_ui(ui, |ui| { ui.selectable_value(&mut n.parent, None, "The screen"); for (pid, pn) in &parents { ui.selectable_value(&mut n.parent, Some(*pid), pn); } }); ui.end_row();
             if !in_box {
                 ui.label("Stick to").on_hover_text("Where it stays when the game window is a different size (anchors). A dot = keep the distance to that point of the parent; a band = stretch along the parent. Turn on Sizes to see it");
@@ -275,7 +276,7 @@ impl UiDesign {
             }
         });
         ui.add_space(6.0);
-        ui.horizontal_wrapped(|ui| { if ui.button("Duplicate").on_hover_text("Ctrl+D").clicked() { act = Some(1); } if ui.button("Delete").on_hover_text("Del").clicked() { act = Some(2); } if ui.button("Up").on_hover_text("Earlier in its parent (drawn below, first in a column)").clicked() { act = Some(3); } if ui.button("Down").clicked() { act = Some(4); } });
+        ui.horizontal_wrapped(|ui| { if ui.button("Duplicate").on_hover_text("Ctrl+D").clicked() { act = Some(1); } if ui.button(eframe::egui::RichText::new("Delete").color(crate::theme::DANGER)).on_hover_text("Del").clicked() { act = Some(2); } if ui.button("Up").on_hover_text("Earlier in its parent (drawn below, first in a column)").clicked() { act = Some(3); } if ui.button("Down").clicked() { act = Some(4); } });
         if pick_img { self.img_for = Some(id); fd::pick("ui_img", || crate::tabs::fd::Dialog::new().add_filter("Images", &crate::imgfmt::EXTS)); }
         match act { Some(1) => self.duplicate(id), Some(2) => self.delete(id), Some(k @ (3 | 4)) => self.reorder(id, k == 3), _ => {} }
     }
@@ -435,6 +436,13 @@ fn col(c: [f32; 4]) -> String { format!("Color({}, {}, {}, {})", f(c[0]), f(c[1]
 fn esc(s: &str) -> String { s.replace('\\', "\\\\").replace('"', "\\\"").replace('\n', "\\n") }
 
 impl Tab for UiDesign {
+    fn undo_step(&mut self, redo: bool) -> bool { self.history(redo); true }
+    fn forge_files(&mut self, _stem: &str, _cx: &mut TabCtx) -> Vec<crate::auto_export::ForgeFile> {
+        if self.doc.screens.is_empty() || self.save_entries(_cx).is_empty() { return vec![]; }
+        let Some((project, game)) = crate::auto_export::game_folder() else { return vec![] };
+        let res = crate::auto_export::res_dir(&project, &game, "ui");
+        self.godot_files(&res).into_iter().map(|(name, bytes)| crate::auto_export::ForgeFile::new("ui", name, bytes)).collect()
+    }
     fn assets(&self) -> Vec<crate::tabs::library::Provided> {
         if self.doc.screens.is_empty() { return vec![]; }
         let files = self.godot_files("{{RES}}"); let n = self.doc.screens.len();
@@ -449,13 +457,14 @@ impl Tab for UiDesign {
     fn title(&self) -> &'static str { "UI" }
     fn help(&self) -> &'static str { "Screens left: add one or start from a template (title / pause / options). Add controls with the buttons under Add: they go inside the selected Panel / Column / Row / Centre.\nCanvas: click to select, drag to move, drag the orange corner to resize (Alt = no 8 px snap). Arrow keys nudge, Del deletes, Ctrl+D duplicates, Ctrl+Z undoes.\nStick to (right): click a dot of the little grid to keep the control at that point of its parent, or a band to stretch it (Fill, full width top / middle / bottom, full height left / centre / right). On the canvas the selected control shows its parent outlined, the anchor dot, a dashed line and the offset in px.\nSizes (top bar): shows the screen at other window sizes under the canvas (pick them with Which); click a control there to select it.\nColumn / Row line their contents up like Godot's VBox / HBox: put menu buttons in a Column.\nButtons: When pressed = go to another screen, open a scene, quit, or send a signal. Preview tries them.\nExport (follows the engine in the header): Godot = one .tscn + .gd per screen (and the pictures) into a folder of your project; Unity = UI Toolkit .uxml per screen + .uss + a KilnUI component (add it to an empty GameObject, see README.txt)." }
     fn ui(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
+        if crate::theme::rename_key(ui.ctx()) { crate::theme::focus_field(ui.ctx(), "ui_name"); }
         if let Some(p) = fd::take("ui_img") { if let Some(img) = self.add_image_file(&p) { if let Some(id) = self.img_for.take() { if let Some(n) = self.node(id) { n.image = Some(img); } } } else { notify(Level::Warn, "That file is not an image Kiln can read"); } }
         if let Some(d) = fd::take("ui_export") { self.export_to(&d); }
         let typing = ui.ctx().text_edit_focused();
         if !typing { let (undo, redo, dup, del, arrows) = ui.input(|i| (i.modifiers.command && !i.modifiers.shift && i.key_pressed(egui::Key::Z), i.modifiers.command && (i.key_pressed(egui::Key::Y) || (i.modifiers.shift && i.key_pressed(egui::Key::Z))), i.modifiers.command && i.key_pressed(egui::Key::D), i.key_pressed(egui::Key::Delete) || i.key_pressed(egui::Key::Backspace),
                 [(egui::Key::ArrowLeft, -1.0, 0.0), (egui::Key::ArrowRight, 1.0, 0.0), (egui::Key::ArrowUp, 0.0, -1.0), (egui::Key::ArrowDown, 0.0, 1.0)].iter().filter(|k| i.key_pressed(k.0)).map(|k| (k.1 * if i.modifiers.shift { 8.0 } else { 1.0 }, k.2 * if i.modifiers.shift { 8.0 } else { 1.0 })).fold((0.0f32, 0.0f32), |a, b| (a.0 + b.0, a.1 + b.1))));
-            if undo { if let Some(d) = self.undo.pop() { self.redo.push(std::mem::replace(&mut self.doc, d)); self.last = self.doc.clone(); self.sel = None; } }
-            if redo { if let Some(d) = self.redo.pop() { self.undo.push(std::mem::replace(&mut self.doc, d)); self.last = self.doc.clone(); self.sel = None; } }
+            if undo { self.history(false); }
+            if redo { self.history(true); }
             if let Some(id) = self.sel { if dup { self.duplicate(id); } if del { self.delete(id); } if arrows != (0.0, 0.0) { if let Some(n) = self.node(id) { n.pos[0] += arrows.0; n.pos[1] += arrows.1; } } } }
         let no_screens = self.doc.screens.is_empty();
         theme::top_bar(ui, "uidesign", |ui| {
@@ -467,7 +476,7 @@ impl Tab for UiDesign {
         }, |ui| {
             let unity = crate::unity::is_unity(); let engine = crate::unity::name();
             let tip = if unity { "Pick a folder inside your Unity project's Assets: UI Toolkit screens (.uxml + .uss) and a KilnUI component that shows them and wires the buttons" } else { "Pick a folder inside your Godot project: every screen becomes a .tscn with a script that wires its buttons" };
-            if theme::primary_button(ui, "export", &format!("Export to {engine}"), tip).clicked() { if no_screens { notify(Level::Info, "Add a screen first"); } else { fd::export_folder("ui_export", move || crate::tabs::fd::Dialog::new().set_title(format!("Export the menus into this folder of your {engine} project"))); } }
+            if theme::primary_button(ui, "export", "Export", tip).clicked() { if no_screens { notify(Level::Info, "Add a screen first"); } else { fd::export_folder("ui_export", move || crate::tabs::fd::Dialog::new().set_title(format!("Export the menus into this folder of your {engine} project"))); } }
         });
         egui::Panel::left("ui_left").default_size(250.0).min_size(210.0).max_size(340.0).frame(theme::card()).show(ui, |ui| theme::fixed_panel(ui, |ui| self.left(ui)));
         egui::Panel::right("ui_right").default_size(290.0).min_size(240.0).max_size(360.0).frame(theme::card()).show(ui, |ui| theme::fixed_panel(ui, |ui| { egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| self.inspector(ui)); }));

@@ -88,13 +88,12 @@ impl Pipeline {
     pub fn label(self) -> &'static str { match self { Pipeline::Urp => "URP", Pipeline::Builtin => "Built-in" } }
     pub fn key(self) -> &'static str { match self { Pipeline::Urp => "urp", Pipeline::Builtin => "builtin" } }
 }
-pub const ENGINES: [(u8, &str); 3] = [(0, "Godot"), (1, "Unity (URP)"), (2, "Unity (Built-in)")];
 static ENGINE: AtomicU8 = AtomicU8::new(0);
 pub fn set_engine(code: u8) { ENGINE.store(code.min(2), Ordering::Relaxed); }
 pub fn engine() -> Engine { match ENGINE.load(Ordering::Relaxed) { 1 => Engine::Unity(Pipeline::Urp), 2 => Engine::Unity(Pipeline::Builtin), _ => Engine::Godot } }
 pub fn pipeline() -> Option<Pipeline> { match engine() { Engine::Unity(p) => Some(p), Engine::Godot => None } }
 pub fn is_unity() -> bool { pipeline().is_some() }
-pub fn name() -> &'static str { if is_unity() { "Unity" } else { "Godot" } }
+pub fn name() -> &'static str { if is_unity() { "Unity" } else { "Forge" } }
 
 pub const PACKAGE: &[(&str, &str)] = &[
     ("Editor/KilnBuilder.cs", include_str!("pkg/KilnBuilder.cs")),

@@ -1,5 +1,5 @@
 use super::*;
-use super::ide_ui::{char_idx, hash_of, line_col, splice};
+use super::ide_ui::{char_idx, hash_of, line_col};
 use crate::csharp::{self, install, server::{self, Reply, Server, Suggestion}};
 use crate::ember::{ide as eide, Diag};
 use eframe::egui::RichText;
@@ -21,7 +21,16 @@ pub(super) struct CsState {
     pub actions: Option<(PathBuf, Vec<Value>)>,
     pub built: Arc<Mutex<Option<csharp::Built>>>,
     swap: Option<Option<PathBuf>>,
+    pub build_wanted: bool,
+    building: Arc<std::sync::atomic::AtomicBool>,
+    loaded_exports: Option<u64>,
+    start_seen: bool,
+    reload_wanted: bool,
+    reload_told: bool,
+    reselect: Option<(String, String)>,
 }
+
+pub(super) fn needs_reload(loaded: Option<u64>, built: &csharp::Built) -> bool { built.ok && loaded != Some(built.exports) }
 
 const SHOWN: usize = 60;
 
@@ -72,7 +81,7 @@ impl Engine {
         let rebin = is_cs != self.xf.x.cs.is_cs || ready != self.xf.x.cs.ready;
         self.xf.x.cs.looked = Some((project, Instant::now()));
         self.xf.x.cs.is_cs = is_cs; self.xf.x.cs.ready = ready; self.xf.x.cs.setup = setup;
-        if changed { self.xf.x.cs.server = None; self.xf.x.cs.pool = None; self.xf.x.cs.actions = None; self.xf.x.cs.signature = None; self.xf.x.cs.hover = None; }
+        if changed { self.xf.x.cs.build_wanted = false; self.xf.x.cs.reload_wanted = false; self.xf.x.cs.reselect = None; self.xf.x.cs.loaded_exports = None; self.xf.x.cs.server = None; self.xf.x.cs.pool = None; self.xf.x.cs.actions = None; self.xf.x.cs.signature = None; self.xf.x.cs.hover = None; }
         if rebin {
             let launcher = if ready { self.xf.x.cs.setup.as_ref().and_then(|s| s.write_launcher().ok()) } else { None };
             self.xf.x.cs.swap = Some(launcher.or_else(bin_path));
@@ -116,7 +125,54 @@ impl Engine {
         }).collect();
     }
 
-    pub(super) fn cs_saved(&mut self, path: &Path) { if let Some(s) = &mut self.xf.x.cs.server { s.saved(path); } }
+    pub(super) fn cs_saved(&mut self, path: &Path) {
+        if let Some(s) = &mut self.xf.x.cs.server { s.saved(path); }
+        if is_cs_path(path) && self.xf.x.cs.ready && self.host.is_some() && let Some(root) = self.project() && self.xf.x.cs.loaded_exports != Some(csharp::export_signature(&root)) { self.xf.x.cs.build_wanted = true; }
+    }
+
+    fn cs_follow_builds(&mut self, ctx: &egui::Context) {
+        if self.starting.is_none() { self.xf.x.cs.start_seen = false; }
+        else if !self.xf.x.cs.start_seen {
+            self.xf.x.cs.start_seen = true;
+            self.xf.x.cs.loaded_exports = self.proj.as_deref().filter(|root| csharp::assembly_is_current(root)).map(csharp::export_signature);
+        }
+        let building = self.xf.x.cs.building.load(std::sync::atomic::Ordering::Acquire);
+        if self.xf.x.cs.build_wanted && !building && !self.playing && self.play_import.is_none() && let (Some(setup), Some(root)) = (self.xf.x.cs.setup.clone().filter(|_| self.xf.x.cs.ready), self.proj.clone()) {
+            self.xf.x.cs.build_wanted = false;
+            let (flag, built, wake) = (self.xf.x.cs.building.clone(), self.xf.x.cs.built.clone(), ctx.clone());
+            flag.store(true, std::sync::atomic::Ordering::Release);
+            std::thread::spawn(move || { let result = csharp::build(&setup, &root); if let Ok(mut slot) = built.lock() { *slot = Some(result); } flag.store(false, std::sync::atomic::Ordering::Release); wake.request_repaint(); });
+        }
+        if building { ctx.request_repaint_after(Duration::from_millis(200)); }
+        self.cs_reload_engine(ctx);
+        self.cs_reselect();
+    }
+
+    fn cs_reload_engine(&mut self, ctx: &egui::Context) {
+        if !self.xf.x.cs.reload_wanted { return; }
+        if self.host.is_none() { self.xf.x.cs.reload_wanted = false; return; }
+        if self.playing || self.starting.is_some() || self.play_import.is_some() || self.pending_play.is_some() || !self.pending.is_empty() { ctx.request_repaint_after(Duration::from_millis(100)); return; }
+        if self.scene.as_ref().is_some_and(|s| s.dirty) {
+            if !self.xf.x.cs.reload_told { self.xf.x.cs.reload_told = true; notify(Level::Info, "Save the scene to see the new C# fields in the Inspector"); }
+            return;
+        }
+        let scene: Option<String> = self.scene.as_ref().map(|s| s.path.clone());
+        let selected: String = self.sel.clone();
+        self.xf.x.cs.reload_wanted = false;
+        self.stop();
+        self.xf.x.cs.reselect = scene.clone().map(|s| (s, selected));
+        self.crash = Crash::default(); self.crash.scene = scene; self.crash.retry_at = Some(Instant::now());
+        self.status = "Loading the new C# fields".into();
+        ctx.request_repaint();
+    }
+
+    fn cs_reselect(&mut self) {
+        let Some((path, selected)) = self.xf.x.cs.reselect.clone() else { return };
+        let Some(scene) = self.scene.as_ref().filter(|s| !s.tree.is_null()) else { return };
+        let found: bool = scene.path == path && find(&scene.tree, &selected).is_some();
+        self.xf.x.cs.reselect = None;
+        if found { self.select(selected); }
+    }
 
     pub(super) fn cs_typed(&mut self, f: &mut OpenFile) {
         let start = word_start(&f.text, f.cursor);
@@ -172,7 +228,7 @@ impl Engine {
         self.xf.x.cs.hover.as_ref().filter(|(k, _)| *k == key).and_then(|(_, t)| t.clone())
     }
 
-    pub(super) fn cs_definition(&mut self, f: &OpenFile, index: usize, tell: bool) { let (line, col) = line_col(&f.text, index); if let Some(s) = &mut self.xf.x.cs.server { s.sync(&f.path, &f.text); s.definition(&f.path, line, col, tell); } }
+    pub(super) fn cs_definition(&mut self, f: &OpenFile, index: usize, tell: bool) { if self.xf.x.cs.server.as_ref().is_none_or(|s| !s.ready()) { self.show_symbol_docs(&f.text, index); return; } let (line, col) = line_col(&f.text, index); if let Some(s) = &mut self.xf.x.cs.server { s.sync(&f.path, &f.text); s.definition(&f.path, line, col, tell); } }
     pub(super) fn cs_references(&mut self, f: &OpenFile) { let (line, col) = line_col(&f.text, f.cursor); let word = word_around(&f.text, f.cursor); if let Some(s) = &mut self.xf.x.cs.server { s.sync(&f.path, &f.text); s.references(&f.path, line, col, &word); } }
     pub(super) fn cs_format(&mut self, f: &OpenFile) { let tab = 4; match &mut self.xf.x.cs.server { Some(s) if s.ready() => { s.sync(&f.path, &f.text); s.format(&f.path, tab); } _ => notify(Level::Info, self.cs_status()) } }
     pub(super) fn cs_fixes(&mut self, f: &OpenFile) { let (line, col) = line_col(&f.text, f.cursor); match &mut self.xf.x.cs.server { Some(s) if s.ready() => { s.sync(&f.path, &f.text); s.actions(&f.path, line, col); } _ => notify(Level::Info, self.cs_status()) } }
@@ -206,8 +262,10 @@ impl Engine {
         if let Some(problems) = self.xf.x.cs.built.lock().ok().and_then(|mut b| b.take()) {
             self.project_diags.retain(|(p, _)| !is_cs_path(p));
             for p in &problems.problems { self.project_diags.push((p.file.clone(), problem_diag(p))); }
+            if self.host.is_some() && needs_reload(self.xf.x.cs.loaded_exports, &problems) { self.xf.x.cs.reload_wanted = true; self.xf.x.cs.reload_told = false; }
         }
         if !self.xf.x.cs.is_cs { return; }
+        self.cs_follow_builds(ctx);
         let active_cs = self.open_files.iter().any(|f| is_cs_path(&f.path));
         if active_cs { self.cs_server(ctx); }
         let Some(server) = &mut self.xf.x.cs.server else { return };
@@ -243,9 +301,9 @@ impl Engine {
             }
             Reply::Hover { file: _, key, text } => { self.xf.x.cs.hover = Some((key, text)); ctx.request_repaint(); }
             Reply::Signature { file, text } => { self.xf.x.cs.signature = text.map(|t| (file, t)); ctx.request_repaint(); }
-            Reply::Definition { spots, tell } => match spots.first() {
+            Reply::Definition { spots, tell } => match spots.first().filter(|spot| spot.file.is_file() && self.project().is_some_and(|root| spot.file.starts_with(root))) {
                 Some(spot) => self.cs_go(spot.file.clone(), spot.line, spot.col, acts),
-                None => if tell { notify(Level::Info, "No definition was found for that name"); },
+                None => { let here = self.center.checked_sub(1).and_then(|i| self.open_files.get(i)).map(|f| (f.text.clone(), f.cursor)); let shown = here.is_some_and(|(text, cursor)| self.show_symbol_docs(&text, cursor)); if !shown && tell { notify(Level::Info, "No definition was found for that name"); } }
             },
             Reply::References { word, spots } => {
                 let rows = spots.iter().map(|s| { let text = self.open_files.iter().find(|f| f.path == s.file).map(|f| f.text.clone()).or_else(|| std::fs::read_to_string(&s.file).ok()).unwrap_or_default(); (s.file.clone(), s.line, s.col, text.split('\n').nth(s.line as usize).unwrap_or("").trim().to_string()) }).collect();
@@ -272,7 +330,7 @@ impl Engine {
         let (mut chosen, mut close) = (None, false);
         egui::Window::new("Quick fixes").collapsible(false).resizable(false).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(ctx, |ui| {
             theme::dialog_look(ui); ui.set_min_width(360.0);
-            egui::ScrollArea::vertical().max_height(320.0).show(ui, |ui| { for (i, title) in titles.iter().enumerate() { if ui.add(egui::Button::new(title).min_size(egui::vec2(340.0, 24.0))).clicked() { chosen = Some(i); } } });
+            egui::ScrollArea::vertical().max_height(320.0).min_scrolled_height(240.0).show(ui, |ui| { for (i, title) in titles.iter().enumerate() { if ui.add(egui::Button::new(title).min_size(egui::vec2(340.0, 24.0))).clicked() { chosen = Some(i); } } });
             ui.add_space(4.0); if ui.button("Cancel").clicked() || theme::esc_pressed(ui.ctx()) { close = true; }
         });
         if let Some(i) = chosen && let Some((_, actions)) = self.xf.x.cs.actions.take() && let (Some(action), Some(server)) = (actions.get(i), &mut self.xf.x.cs.server) { server.run_action(action); }
@@ -292,6 +350,22 @@ impl Engine {
     }
 }
 
+impl Engine {
+    pub(super) fn language_badge(&self, ui: &mut egui::Ui) {
+        let sharp = self.xf.x.cs.is_cs;
+        let (text, tint, tip) = if sharp { ("C# · .NET", egui::Color32::from_rgb(168, 120, 220), "This is a .NET game: its scripts include C#.\nIt exports to Windows and Linux. It cannot export to the web.") } else { ("GDScript", egui::Color32::from_rgb(72, 170, 180), "This is a standard game (GDScript and Ember). It can export to every platform, the web included.\nAdding a C# script turns it into a .NET game.") };
+        let galley = ui.painter().layout_no_wrap(text.to_string(), egui::FontId::new(12.0, theme::semibold()), theme::BONE);
+        let (rect, resp) = ui.allocate_exact_size(egui::vec2(galley.size().x + 18.0, 22.0), egui::Sense::hover());
+        resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Label, true, text));
+        ui.painter().rect_filled(rect, 11.0, tint.gamma_multiply(0.3)); ui.painter().rect_stroke(rect, 11.0, egui::Stroke::new(1.0, tint), egui::StrokeKind::Inside);
+        ui.painter().galley(rect.center() - galley.size() * 0.5, galley, theme::BONE);
+        resp.on_hover_text(tip);
+    }
+}
+
+fn text_for(class: &str, base: &str, template: u8) -> String { csharp::script_text(class, base, match template { 3 => 2, 0 => 1, _ => 0 }) }
+pub(super) fn preview(class: &str, base: &str, template: u8) -> String { text_for(class, base, template) }
+
 pub(super) fn add_script(project: &Path, dir: &Path, name: &str, template: u8, base: &str) -> Result<PathBuf, String> {
     let stem = csharp::identifier(name);
     if name.trim().is_empty() { return Err("Enter a script name".into()); }
@@ -299,8 +373,7 @@ pub(super) fn add_script(project: &Path, dir: &Path, name: &str, template: u8, b
     if source.exists() { return Err("A script with that name already exists".into()); }
     csharp::ensure_project(project)?;
     std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
-    let kind = match template { 3 => 2, 0 => 1, _ => 0 };
-    std::fs::write(&source, csharp::script_text(&stem, base, kind)).map_err(|e| e.to_string())?;
+    std::fs::write(&source, text_for(&stem, base, template)).map_err(|e| e.to_string())?;
     super::scripts::ensure_uid(&source);
     Ok(source)
 }
@@ -313,8 +386,13 @@ mod tests {
         assert!(in_string_or_comment("GD.Print(\"hi.") && in_string_or_comment("x = 1; // see Node.") && !in_string_or_comment("var a = \"x\"; Name.") && !in_string_or_comment("var u = \"http://a\"; u."));
     }
     #[test] fn build_failures_point_at_the_script_line() {
-        let built = csharp::Built { ok: false, log: String::new(), problems: vec![csharp::Problem { file: PathBuf::from("/g/scripts/A.cs"), line: 4, col: 2, warn: false, code: "CS1002".into(), message: "; expected".into() }, csharp::Problem { file: PathBuf::from("/g/scripts/A.cs"), line: 1, col: 0, warn: true, code: "CS0168".into(), message: "unused".into() }] };
+        let built = csharp::Built { ok: false, log: String::new(), exports: 0, problems: vec![csharp::Problem { file: PathBuf::from("/g/scripts/A.cs"), line: 4, col: 2, warn: false, code: "CS1002".into(), message: "; expected".into() }, csharp::Problem { file: PathBuf::from("/g/scripts/A.cs"), line: 1, col: 0, warn: true, code: "CS0168".into(), message: "unused".into() }] };
         assert_eq!(build_lines(Path::new("/g"), &built), vec!["SCRIPT ERROR: res://scripts/A.cs:5 CS1002: ; expected".to_string()]);
+    }
+    #[test] fn only_a_good_build_with_other_fields_reloads_the_engine() {
+        let built = |ok, exports| csharp::Built { ok, exports, ..Default::default() };
+        assert!(needs_reload(None, &built(true, 1)) && needs_reload(Some(2), &built(true, 1)));
+        assert!(!needs_reload(Some(1), &built(true, 1)) && !needs_reload(Some(2), &built(false, 1)));
     }
     #[test] fn a_new_csharp_script_makes_the_project_ready() {
         let d = std::env::temp_dir().join(format!("kiln-csadd-{}", std::process::id())); let _ = std::fs::remove_dir_all(&d); std::fs::create_dir_all(&d).unwrap();

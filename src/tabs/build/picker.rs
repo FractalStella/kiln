@@ -13,6 +13,14 @@ fn ray_segment_dist(o: Vec3, d: Vec3, a: Vec3, b: Vec3) -> (f32, f32) {
     let u = d; let v = b - a; let w = o - a; let (aa, bb, cc, dd, ee) = (u.dot(u), u.dot(v), v.dot(v), u.dot(w), v.dot(w));
     let den = aa * cc - bb * bb; let t = if den.abs() < 1e-9 { ee / cc.max(1e-9) } else { (aa * ee - bb * dd) / den }.clamp(0.0, 1.0); let s = ((bb * t - dd) / aa.max(1e-9)).max(0.0); ((o + u * s - (a + v * t)).length(), s)
 }
+fn wire_hit(ob: &Object, w: &Mat4, o: Vec3, d: Vec3) -> Option<PickHit> {
+    let at = |v: u32| ob.mesh.verts.get(v as usize).map(|p| w.transform_point3(Vec3::from(*p)));
+    ob.mesh.wires.iter().filter_map(|pair| {
+        let (a, mut b) = (at(pair[0])?, at(pair[1])?); if pair[0] == pair[1] { b = a + Vec3::splat(1e-4); }
+        let (dist, t) = ray_segment_dist(o, d, a, b); let reach = (t * d.length() * 0.012).max(0.04);
+        (dist <= reach).then(|| PickHit { id: ob.id, face: None, point: o + d * t, normal: Vec3::Y, t })
+    }).min_by(|a, b| a.t.total_cmp(&b.t))
+}
 fn hmix(h: &mut u64, v: u64) { *h = (*h ^ v).wrapping_mul(0x100000001b3).rotate_left(5); }
 
 impl Picker {
@@ -50,9 +58,10 @@ impl Picker {
         let mut cands: Vec<(usize, f32)> = scene.objects.par_iter().enumerate().filter_map(|(i, ob)| {
             if !vis[i] || ob.locked || !accept(ob) { return None; }
             let (_, mn, mx) = bounds.get(&ob.id)?; let inv = world[i].inverse(); let (lo, ld) = (inv.transform_point3(o), inv.transform_vector3(d));
-            ray_aabb(*mn - Vec3::splat(1e-3), *mx + Vec3::splat(1e-3), lo, ld, f32::INFINITY).map(|t| (i, t))
+            let pad = Vec3::splat(if ob.is_mesh() && ob.mesh.faces.is_empty() { 0.15 } else { 1e-3 });
+            ray_aabb(*mn - pad, *mx + pad, lo, ld, f32::INFINITY).map(|t| (i, t))
         }).collect();
-        cands.sort_by(|a, b| a.1.partial_cmp(&b.1).unwrap());
+        cands.sort_by(|a, b| a.1.total_cmp(&b.1));
         let mut best: Option<PickHit> = None;
         for (i, tn) in cands {
             if best.is_some_and(|b| tn > b.t) { break; }
@@ -60,7 +69,10 @@ impl Picker {
             let tmax = best.map(|b| b.t).unwrap_or(f32::INFINITY);
             let hit = match ob.kind {
                 ObjKind::Mesh => {
-                    if ob.mesh.faces.is_empty() { continue; }
+                    if ob.mesh.faces.is_empty() {
+                        if let Some(h) = wire_hit(ob, &w, o, d) { if best.map(|b| h.t < b.t).unwrap_or(true) { best = Some(h); } }
+                        continue;
+                    }
                     let bv = self.mesh_bvh(scene, world, i);
                     bv.raycast(lo, ld, tmax).map(|h| { let face = if self.rest != Some(ob.id) && super::modifiers::sig(ob, false, false) != 0 { self.base_face(ob, lo, ld) } else { Some(h.face) }; PickHit { id: ob.id, face, point: o + d * h.t, normal: w.transform_vector3(h.normal).normalize_or_zero(), t: h.t } })
                 }

@@ -19,7 +19,6 @@ use def::{hex_rgb, rgb_hex, When};
 use egui::{vec2, Color32, RichText};
 use crate::theme;
 
-const SHAPES: [&str; 4] = ["sphere", "cube", "plane", "torus"];
 const ENTRY: &str = "shaders.json";
 
 pub fn shaders_from_entries(entries: &HashMap<String, Vec<u8>>) -> Vec<ShaderDef> {
@@ -99,6 +98,7 @@ impl ShadersTab {
                 r.context_menu(|ui| { for (l, a) in [("Rename", "rename"), ("Duplicate", "dup"), ("Delete", "del")] { if ui.button(l).clicked() { act = Some((i, a)); ui.close(); } } });
             }
             if self.shaders.is_empty() { ui.label(RichText::new("No shaders yet: + New starts one from a preset.").small().color(theme::BONE3)); }
+            if let Some(name) = self.cur.and_then(|i| self.shaders.get(i)).map(|s| s.name.clone()) { if theme::delete_twice(ui, "shader", &name) { act = self.cur.map(|i| (i, "del")); } }
         });
         if let Some((i, n)) = commit { if !n.trim().is_empty() { self.shaders[i].name = n.trim().to_string(); } self.rename = None; }
         if let Some(r) = start_rename { self.rename = Some(r); }
@@ -128,7 +128,7 @@ impl ShadersTab {
             ui.label(RichText::new(if crate::unity::is_unity() { "SOURCE (GODOT SHADER LANGUAGE, TRANSLATED FOR UNITY ON EXPORT)" } else { "GODOT 4 SHADER" }).size(10.0).extra_letter_spacing(1.4).color(theme::BONE3));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if ui.add(egui::Button::new("Hide").small()).on_hover_text("Hide the code (the Code button brings it back)").clicked() { self.show_code = false; self.editing = false; }
-                if ui.add_enabled(is_custom, egui::Button::new("Reset to generated").small()).on_hover_text("Drop your edits and use the code the effects make").clicked() { reset = true; }
+                if ui.add_enabled(is_custom, egui::Button::new("Reset to generated").small()).on_disabled_hover_text("It already matches the generated code").on_hover_text("Drop your edits and use the code the effects make").clicked() { reset = true; }
                 if ui.add(egui::Button::new(if self.editing { "Done editing" } else { "Edit as code" }).small().selected(self.editing)).clicked() { toggle = true; }
                 if crate::theme::small(ui, "Copy").clicked() { copy = true; }
             });
@@ -227,7 +227,9 @@ fn card(ui: &mut egui::Ui, ef: &Effect, d: &mut ShaderDef) {
 }
 
 impl Tab for ShadersTab {
+    fn forge_files(&mut self, _stem: &str, _cx: &mut TabCtx) -> Vec<crate::auto_export::ForgeFile> { self.shaders.iter().map(|s| crate::auto_export::ForgeFile::new("materials", format!("{}.gdshader", safe_name(&s.name)), generate_godot_shader(s).into_bytes())).collect() }
     fn assets(&self) -> Vec<library::Provided> {
+        for d in &self.shaders { let fresh = ShaderDef { id: d.id.clone(), ..ShaderDef::new("PSX Unlit", "psx") }; library::mark_starter("shaders", &d.name, *d == fresh); }
         self.shaders.iter().map(|d| { let def = d.clone(); let name = d.name.clone(); library::Provided { source: "shaders".into(), kind: library::AssetKind::Shader, name: d.name.clone(), detail: "Godot 4 shader".into(),
             files: std::sync::Arc::new(move || { let n = name.replace(['/', '\\', ' '], "_"); match crate::unity::pipeline() { Some(p) => vec![(format!("{n}.shader"), crate::unity::shader::spatial(&generate_godot_shader(&def), &n, p).into_bytes())], None => vec![(format!("{n}.gdshader"), generate_godot_shader(&def).into_bytes())] } }) } }).collect()
     }
@@ -255,8 +257,9 @@ impl Tab for ShadersTab {
         });
         self.fx_mode = fx; self.show_code = code;
         if let Some((k, l)) = new { self.create(k, l); }
+        if act.is_none() && !self.fx_mode && self.rename.is_none() && !ui.ctx().text_edit_focused() && ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::F2)) { act = Some("rename"); }
         match act { Some("rename") => if let Some(i) = self.cur { self.rename = Some((i, self.shaders[i].name.clone())); }, Some("dup") => self.duplicate(), Some("del") => self.delete(), Some("reset") => if let Some(i) = self.cur { self.shaders[i].custom = None; self.editing = false; }, _ => {} }
-        if let Some(r) = exp { egui::Popup::menu(&r).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| { ui.set_min_width(250.0); self.export_menu(ui); }); }
+        if let Some(r) = exp { crate::theme::export_window(&r, |ui| { self.export_menu(ui); }); }
         if self.fx_mode { self.fx.ui(ui, cx); return; }
         let w = ui.available_width();
         egui::Panel::left("sl_list").default_size((w * 0.15).clamp(170.0, 230.0)).size_range(150.0..=320.0).frame(theme::card()).show(ui, |ui| theme::fixed_panel(ui, |ui| self.list_panel(ui)));

@@ -52,15 +52,12 @@ pub fn draw_metronome(p: &egui::Painter, r: Rect, c: egui::Color32) {
     p.line_segment([pos2(r.center().x, b - 3.0), pos2(r.right() + 1.0, t + 2.0)], Stroke::new(1.5, c));
 }
 pub fn draw_rewind(p: &egui::Painter, r: Rect, c: egui::Color32) { p.rect_filled(Rect::from_min_size(r.left_top(), vec2(2.0, r.height())), 0.0, c); p.add(egui::Shape::convex_polygon(vec![pos2(r.left() + 3.0, r.center().y), pos2(r.right(), r.top()), pos2(r.right(), r.bottom())], c, Stroke::NONE)); }
-pub fn draw_step(dir: f32) -> impl FnOnce(&egui::Painter, Rect, egui::Color32) {
-    move |p, r, c| { let (a, b) = if dir < 0.0 { (r.right() - 3.0, r.left() + 3.0) } else { (r.left() + 3.0, r.right() - 3.0) }; p.line(vec![pos2(a, r.top()), pos2(b, r.center().y), pos2(a, r.bottom())], Stroke::new(2.0, c)); }
-}
 
 pub fn lcd(ui: &mut egui::Ui, main: &str, sub: &str, w: f32) -> egui::Response {
     let (rect, resp) = ui.allocate_exact_size(vec2(w, 30.0), Sense::hover()); let p = ui.painter();
     p.rect_filled(rect, 6.0, INK0); p.rect_stroke(rect, 6.0, Stroke::new(1.0, LINE), StrokeKind::Inside);
     if sub.is_empty() { p.text(rect.center(), Align2::CENTER_CENTER, main, FontId::monospace(15.0), GOLD); }
-    else { p.text(pos2(rect.center().x, rect.top() + 11.0), Align2::CENTER_CENTER, main, FontId::monospace(14.0), GOLD); p.text(pos2(rect.center().x, rect.bottom() - 7.0), Align2::CENTER_CENTER, sub, FontId::proportional(9.0), BONE3); }
+    else { p.text(pos2(rect.center().x, rect.top() + 11.0), Align2::CENTER_CENTER, main, FontId::monospace(14.0), GOLD); p.text(pos2(rect.center().x, rect.bottom() - 7.0), Align2::CENTER_CENTER, sub, FontId::proportional(10.0), BONE3); }
     resp
 }
 

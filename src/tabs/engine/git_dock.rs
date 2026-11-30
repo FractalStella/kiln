@@ -11,6 +11,8 @@ pub struct GitView {
     pub new_branch: String,
     pub states: Vec<vcs::FileState>,
     pub states_at: Option<Instant>,
+    pub branches: Vec<(String, bool)>,
+    reading: Option<std::sync::Arc<std::sync::Mutex<Option<(Vec<vcs::FileState>, Vec<(String, bool)>)>>>>,
 }
 
 fn state_color(letter: char) -> Color32 {
@@ -53,8 +55,10 @@ impl Engine {
     }
 
     fn git_reload(&mut self, project: &Path) {
-        self.xf.x.gitv.states = vcs::file_states(project);
         self.xf.x.gitv.states_at = Some(Instant::now());
+        let slot: std::sync::Arc<std::sync::Mutex<Option<(Vec<vcs::FileState>, Vec<(String, bool)>)>>> = Default::default(); self.xf.x.gitv.reading = Some(slot.clone());
+        let folder = project.to_path_buf(); let ctx = crate::tabs::fd::ctx();
+        std::thread::spawn(move || { let found = (vcs::file_states(&folder), net::branches(&folder)); if let Ok(mut s) = slot.lock() { *s = Some(found); } if let Some(c) = ctx { c.request_repaint(); } });
         self.git_at = Instant::now() - Duration::from_secs(10);
         self.git_show(project);
     }
@@ -64,8 +68,10 @@ impl Engine {
         if self.xf.x.gitv.states_at.is_none_or(|at| at.elapsed() > Duration::from_secs(2)) {
             self.git_reload(&project);
         }
+        let arrived = self.xf.x.gitv.reading.as_ref().and_then(|r| r.lock().ok().and_then(|mut s| s.take()));
+        if let Some((states, branches)) = arrived { self.xf.x.gitv.states = states; self.xf.x.gitv.branches = branches; self.xf.x.gitv.reading = None; }
         let states: Vec<vcs::FileState> = self.xf.x.gitv.states.clone();
-        let branches: Vec<(String, bool)> = net::branches(&project);
+        let branches: Vec<(String, bool)> = self.xf.x.gitv.branches.clone();
         let mut reload: bool = false;
         ui.columns(3, |columns| {
             let left: &mut egui::Ui = &mut columns[0];

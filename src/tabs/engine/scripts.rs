@@ -2,7 +2,7 @@ use super::kind_glyphs;
 use super::kinds::{self, Glyph};
 use super::traits_card::card;
 use super::*;
-use eframe::egui::{vec2, Align2, Color32, FontId, Rect, RichText, Stroke, StrokeKind};
+use eframe::egui::{vec2, Align2, FontId, Rect, RichText, Stroke, StrokeKind};
 
 pub const LANGUAGES: [(u8, &str, &str); 3] = [
     (2, "Ember, C#-style", "Class and brace syntax. Compiles for every export platform."),
@@ -164,9 +164,9 @@ pub fn language_label(path: &Path) -> &'static str {
     match path.extension().and_then(|extension| extension.to_str()) { Some("kn") => "Ember", Some("cs") => "C#", _ => "GDScript" }
 }
 
-pub(super) fn new_script_window(ctx: &egui::Context, dir: &Path, name: &mut String, attach: &Option<(String, String)>, kind: &mut u8, template: &mut u8, project: &Path, acts: &mut Vec<Act>) -> bool {
+pub(super) fn new_script_window(ctx: &egui::Context, dir: &Path, name: &mut String, attach: &mut Option<(String, String)>, kind: &mut u8, template: &mut u8, project: &Path, acts: &mut Vec<Act>) -> bool {
     let mut close: bool = false;
-    egui::Window::new("Add a script").collapsible(false).anchor(Align2::CENTER_CENTER, [0.0, 0.0]).default_width(460.0).show(ctx, |ui| { theme::dialog_look(ui);
+    egui::Window::new("Add a script").collapsible(false).anchor(Align2::CENTER_CENTER, [0.0, 0.0]).default_width(560.0).show(ctx, |ui| { theme::dialog_look(ui); ui.set_width(560.0f32.min(ctx.content_rect().width() - 60.0));
         ui.label(RichText::new("Name").color(theme::BONE3).size(11.5));
         let name_box = ui.add(egui::TextEdit::singleline(name).hint_text("mover").desired_width(f32::INFINITY));
         theme::autofocus(&name_box);
@@ -183,12 +183,23 @@ pub(super) fn new_script_window(ctx: &egui::Context, dir: &Path, name: &mut Stri
         if let Some(i) = current { ui.label(RichText::new(languages[i].2).color(theme::BONE3).size(11.5)); }
         ui.add_space(6.0);
         ui.label(RichText::new("Start from").color(theme::BONE3).size(11.5));
-        egui::ComboBox::from_id_salt("script_template").selected_text(TEMPLATES[(*template as usize).min(TEMPLATES.len() - 1)].0).show_ui(ui, |ui| {
+        ui.horizontal_wrapped(|ui| {
             for (index, (label, blurb)) in TEMPLATES.iter().enumerate() {
                 if *kind == SHARP && !matches!(index, 0 | 1 | 3) { continue; }
                 ui.selectable_value(template, index as u8, *label).on_hover_text(*blurb);
             }
         });
+        ui.label(RichText::new(TEMPLATES[(*template as usize).min(TEMPLATES.len() - 1)].1).color(theme::BONE3).size(11.5));
+        {
+            let base: &str = attach.as_ref().map_or("Node", |entry| entry.1.as_str());
+            let shown: String = if *kind == SHARP { let class = crate::csharp::identifier(name); super::csharp_ui::preview(if name.trim().is_empty() { "Mover" } else { &class }, base, *template) } else { let stem = safe_stem(name); script_text(base, *template, *kind, &crate::ember::names::to_pascal(if stem.is_empty() { "mover" } else { &stem })) };
+            ui.add_space(4.0);
+            ui.label(RichText::new("What you get").color(theme::BONE3).size(11.5));
+            egui::Frame::NONE.fill(theme::INK0).stroke(egui::Stroke::new(1.0, theme::INK3)).corner_radius(6.0).inner_margin(egui::Margin::same(8)).show(ui, |ui| {
+                egui::ScrollArea::both().id_salt("script_preview").max_height(190.0).min_scrolled_height(190.0).auto_shrink([false, false]).show(ui, |ui| { ui.add(egui::Label::new(RichText::new(shown.trim_end()).monospace().size(11.5).color(theme::BONE2)).extend()); });
+            });
+            if *kind == SHARP { ui.add(egui::Label::new(RichText::new("\"partial\" has to stay: Godot writes the other half of the class itself, for signals and exported values. Without it the game does not build.").color(theme::BONE3).size(11.5)).wrap()); }
+        }
         let stem: String = safe_stem(name);
         let extension: &str = if *kind == SHARP { "cs" } else if *kind == 0 { "gd" } else { "kn" };
         let stem: String = if *kind == SHARP && !stem.is_empty() { crate::csharp::identifier(name) } else { stem };
@@ -196,12 +207,14 @@ pub(super) fn new_script_window(ctx: &egui::Context, dir: &Path, name: &mut Stri
         let clash: bool = !stem.is_empty() && (dir.join(format!("{stem}.{extension}")).exists() || dir.join(format!("{stem}.gd")).exists());
         ui.add_space(4.0);
         ui.label(RichText::new(if stem.is_empty() { "Saved in the project.".to_string() } else { format!("It will be saved as {relative}") }).color(theme::BONE3).size(11.5));
-        if let Some((part, class)) = attach {
-            ui.label(RichText::new(format!("It will be attached to {} ({})", if part == "." { "the scene root" } else { part.as_str() }, kinds::label(class))).color(theme::EMBER_HI).size(11.5));
+        let mut loose = false;
+        if let Some((part, class)) = attach.as_ref() {
+            ui.horizontal_wrapped(|ui| { ui.label(RichText::new(format!("It will be attached to {} ({})", if part == "." { "the scene root" } else { part.as_str() }, kinds::label(class))).color(theme::EMBER_HI).size(11.5)); if ui.small_button("Don't attach").clicked() { loose = true; } });
         }
         if clash {
-            ui.label(RichText::new("A script with that name already exists.").color(Color32::from_rgb(230, 110, 90)));
+            ui.label(RichText::new("A script with that name already exists.").color(crate::theme::DANGER));
         }
+        if loose { *attach = None; }
         ui.add_space(8.0);
         let enter: bool = theme::enter_ctx(ctx) && !stem.is_empty() && !clash;
         if theme::esc_pressed(ctx) { close = true; }
@@ -212,7 +225,7 @@ pub(super) fn new_script_window(ctx: &egui::Context, dir: &Path, name: &mut Stri
                     let made = if *kind == SHARP { super::csharp_ui::add_script(project, dir, name, *template, &base).map(|source| (source.clone(), source)) } else { create_script(dir, name, *kind, *template, &base) };
                     match made {
                         Ok((source, runtime)) => {
-                            if let Some((part, _)) = attach {
+                            if let Some((part, _)) = attach.as_ref() {
                                 acts.push(Act::Select(part.clone()));
                                 acts.push(Act::SetProp("script".into(), res_path(project, &runtime)));
                             }
@@ -239,6 +252,7 @@ impl Engine {
     }
 
     pub(super) fn open_new_script(&mut self, attach: Option<(String, String)>) {
+        let attach = attach.or_else(|| { if self.sel.is_empty() || self.sel == "." { return None; } let free = self.props.iter().any(|p| p.n == "script" && p.cat.is_empty() && p.group.is_empty() && p.rp.is_empty()); free.then(|| self.selected_part_attach()) });
         let stem: String = attach.as_ref().map(|entry| if entry.0 == "." { "main".to_string() } else { entry.0.rsplit('/').next().unwrap_or("script").to_lowercase().replace(' ', "_") }).unwrap_or_else(|| "new_script".into());
         let template: u8 = if attach.is_some() { 1 } else { 0 };
         self.dlg = Some(Dlg::NewScript { dir: self.scripts_dir(), name: stem, attach, kind: 2, template });
@@ -288,7 +302,7 @@ impl Engine {
             if entries.is_empty() {
                 crate::forge_ui::empty(ui, "text", "No scripts in the project yet", "");
             }
-            egui::ScrollArea::vertical().max_height(260.0).show(ui, |ui| {
+            egui::ScrollArea::vertical().max_height(260.0).min_scrolled_height(240.0).show(ui, |ui| {
                 for entry in &entries {
                     let relative: String = entry.path.strip_prefix(project).unwrap_or(&entry.path).to_string_lossy().into_owned();
                     if ui.button(format!("{relative}   {}", language_label(&entry.path))).clicked() {
@@ -362,9 +376,10 @@ impl Engine {
                         if active {
                             painter.rect_stroke(rect, 6.0, Stroke::new(1.0, theme::EMBER_DIM), StrokeKind::Inside);
                         }
-                        kind_glyphs::paint(&painter, rect.left_center() + vec2(16.0, 0.0), Glyph::Script, if entry.ember { theme::EMBER_HI } else { theme::BONE2 });
+                        kind_glyphs::paint(&painter, rect.left_center() + vec2(16.0, 0.0), Glyph::Script, super::file_kinds::tint(&entry.path));
+                        painter.rect_filled(Rect::from_min_size(rect.left_top() + vec2(1.0, 4.0), vec2(3.0, rect.height() - 8.0)), 1.0, super::file_kinds::tint(&entry.path));
                         let badge: String = language_label(&entry.path).to_string();
-                        let badge_font: FontId = FontId::proportional(9.5);
+                        let badge_font: FontId = FontId::proportional(10.0);
                         let badge_w: f32 = painter.layout_no_wrap(badge.clone(), badge_font.clone(), theme::BONE3).size().x;
                         let name_font: FontId = FontId::proportional(12.0);
                         let max_w: f32 = (rect.width() - 36.0 - badge_w - 20.0).max(40.0);
@@ -378,15 +393,17 @@ impl Engine {
                             painter.text(rect.left_center() + vec2(36.0, 8.0), Align2::LEFT_CENTER, folder_text, small, theme::BONE3);
                         }
                         painter.text(rect.right_center() + vec2(-8.0, 0.0), Align2::RIGHT_CENTER, badge, badge_font, theme::BONE3);
+                        if response.clicked() || response.secondary_clicked() { self.files_pick(&entry.path); }
                         if response.clicked() {
                             acts.push(Act::OpenFile(entry.path.clone()));
                         }
+                        let response = response.on_hover_ui(|ui| super::file_kinds::hover_preview(ui, &entry.path));
                         response.context_menu(|ui| {
                             if ui.button("Open").clicked() {
                                 acts.push(Act::OpenFile(entry.path.clone()));
                                 ui.close();
                             }
-                            if ui.add_enabled(has_part, egui::Button::new("Attach to the selected node")).clicked() {
+                            if ui.add_enabled(has_part, egui::Button::new("Attach to the selected node")).on_disabled_hover_text("Select a node in the scene first").clicked() {
                                 match runtime_for(&entry.path) {
                                     Ok(runtime) => acts.push(Act::SetProp("script".into(), res_path(&project, &runtime))),
                                     Err(error) => notify(Level::Error, error),
@@ -401,7 +418,7 @@ impl Engine {
                                 acts.push(Act::FindUses(res_path(&project, &runtime_for(&entry.path).unwrap_or_else(|_| entry.path.clone()))));
                                 ui.close();
                             }
-                            if ui.button("Delete...").clicked() {
+                            if ui.button(eframe::egui::RichText::new("Delete...").color(crate::theme::DANGER)).clicked() {
                                 acts.push(Act::Dlg(Dlg::DeleteFile(entry.path.clone())));
                                 ui.close();
                             }

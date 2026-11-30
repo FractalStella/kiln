@@ -35,9 +35,17 @@ pub fn steamcmd(log: &(dyn Fn(String) + Sync)) -> Result<PathBuf, String> {
     else { let gz = flate2::read::GzDecoder::new(std::io::Cursor::new(bytes)); tar::Archive::new(gz).unpack(&d).map_err(|e| e.to_string())?; }
     if exe.exists() { Ok(exe) } else { Err("steamcmd archive had no steamcmd program".into()) }
 }
+fn program_path(program: &str, search: Option<std::ffi::OsString>, windows: bool) -> PathBuf {
+    let plain = PathBuf::from(program);
+    if !windows || plain.extension().is_some() || plain.components().count() > 1 { return plain; }
+    for folder in search.iter().flat_map(std::env::split_paths) {
+        for ending in ["exe", "cmd", "bat"] { let found = folder.join(format!("{program}.{ending}")); if found.is_file() { return found; } }
+    }
+    plain
+}
 pub fn open_with(editor: &str, path: &Path) -> Result<(), String> {
     let mut parts = editor.split_whitespace(); let prog = parts.next().ok_or("No editor set for this project")?;
-    std::process::Command::new(prog).args(parts).arg(path).spawn().map(|_| ()).map_err(|e| format!("Could not start {prog}: {e}"))
+    crate::engine_command::engine_command(program_path(prog, std::env::var_os("PATH"), cfg!(windows))).args(parts).arg(path).spawn().map(|_| ()).map_err(|e| format!("Could not start {prog}: {e}"))
 }
 
 #[cfg(test)]
@@ -55,4 +63,18 @@ mod tests {
         assert!(matches!(parse_poll(&json!({"error": "authorization_pending"}), 5), Poll::Wait(5))); assert!(matches!(parse_poll(&json!({"error": "slow_down"}), 5), Poll::Wait(10))); assert!(matches!(parse_poll(&json!({"access_token": "gho_x"}), 5), Poll::Token(t) if t == "gho_x")); assert!(matches!(parse_poll(&json!({"error": "access_denied"}), 5), Poll::Failed(_)));
     }
     #[test] fn ssh_urls_are_accepted() { assert!(super::super::net::clone_ok("git@github.com:a/b.git")); assert!(super::super::net::clone_ok("ssh://git@host/a/b")); assert!(!super::super::net::clone_ok("ftp://x")); assert_eq!(super::super::net::repo_name("git@github.com:a/b.git"), "b"); }
+}
+
+#[cfg(test)]
+mod program_tests {
+    use super::*;
+    #[test] fn a_windows_editor_that_is_a_cmd_file_is_found_on_the_path() {
+        let dir = std::env::temp_dir().join(format!("kiln-editor-{}", std::process::id())); let _ = std::fs::remove_dir_all(&dir); std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("code.cmd"), "").unwrap();
+        let search = Some(dir.clone().into_os_string());
+        assert_eq!(program_path("code", search.clone(), true), dir.join("code.cmd"));
+        assert_eq!(program_path("code", search.clone(), false), PathBuf::from("code"));
+        assert_eq!(program_path("missing", search, true), PathBuf::from("missing"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

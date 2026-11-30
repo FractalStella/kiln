@@ -94,7 +94,7 @@ mod tests {
         std::fs::write(folder.join("main.tscn"), "[gd_scene load_steps=2 format=3]\n\n[ext_resource type=\"Script\" path=\"res://watch.gd\" id=\"1\"]\n\n[node name=\"Main\" type=\"Node2D\"]\nscript = ExtResource(\"1\")\n\n[node name=\"Box\" type=\"Node2D\" parent=\".\"]\n").unwrap();
         std::fs::write(folder.join("watch.gd"), "extends Node2D\n\nvar frames := 0\n\nfunc _process(_d):\n\tframes += 1\n\tif frames == 420:\n\t\tvar names := []\n\t\tfor c in get_children():\n\t\t\tnames.append(str(c.name))\n\t\tvar f := FileAccess.open(\"res://seen.txt\", FileAccess.WRITE)\n\t\tf.store_string(str(get_node(\"Box\").position) + \" \" + str(names))\n\t\tf.close()\n\t\tget_tree().quit()\n").unwrap();
         let server = dbg::Dbg::listen(None).expect("listen");
-        let mut game = std::process::Command::new(engine).arg("--headless").arg("--path").arg(&folder).args(["--max-fps", "60", "--remote-debug", &format!("tcp://127.0.0.1:{}", server.port)]).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).spawn().unwrap();
+        let mut game = crate::engine_command::engine_command(engine).arg("--headless").arg("--path").arg(&folder).args(["--max-fps", "60", "--remote-debug", &format!("tcp://127.0.0.1:{}", server.port)]).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).spawn().unwrap();
         let started = std::time::Instant::now();
         while !server.is_connected() && started.elapsed().as_secs() < 20 {
             std::thread::sleep(std::time::Duration::from_millis(50));

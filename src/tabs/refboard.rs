@@ -43,6 +43,7 @@ impl RefBoard {
     fn to_screen(&self, org: Pos2, p: Pos2) -> Pos2 { org + self.pan + p.to_vec2() * self.zoom }
     fn to_board(&self, org: Pos2, p: Pos2) -> Pos2 { ((p - org - self.pan) / self.zoom).to_pos2() }
     fn add_picture(&mut self, w: u32, h: u32, rgba: Vec<u8>, png: Vec<u8>) {
+        let png = if png.is_empty() { crate::project::png(w, h, &rgba, image::ExtendedColorType::Rgba8).unwrap_or_default() } else { png };
         self.doc.next += 1; let id = self.doc.next; let right = self.doc.items.iter().map(|i| i.rect().right()).fold(0.0f32, f32::max);
         let scale = (420.0 / w.max(h) as f32).min(1.0);
         self.doc.items.push(Item { id, x: right + 24.0, y: 0.0, scale, w, h, ..Item::default() }); self.pics.insert(id, Pic { rgba: Arc::new(rgba), png: Arc::new(png), tex: None, grey: None }); self.sel = Some(id);
@@ -133,6 +134,8 @@ impl RefBoard {
     }
 }
 impl Tab for RefBoard {
+    fn shell_undo(&self) -> bool { true }
+    fn undo_restore(&mut self, e: &HashMap<String, Vec<u8>>, cx: &mut TabCtx) { let (pan, zoom, sel, top) = (self.pan, self.zoom, self.sel, self.on_top); self.load_entries(e, cx); self.todo.retain(|t| *t != "fit"); self.pan = pan; self.zoom = zoom; self.sel = sel.filter(|id| self.doc.items.iter().any(|i| i.id == *id)); self.on_top = top; }
     fn id(&self) -> &'static str { "ref" }
     fn title(&self) -> &'static str { "REF" }
     fn ui(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
@@ -143,7 +146,7 @@ impl Tab for RefBoard {
             let (rect, bg) = ui.allocate_exact_size(ui.available_size(), egui::Sense::click_and_drag()); crate::wallpaper::exclude(rect); let p = ui.painter_at(rect); let org = rect.min;
             let step = 40.0 * self.zoom; if step > 8.0 { let off = vec2(self.pan.x.rem_euclid(step), self.pan.y.rem_euclid(step)); let mut y = rect.top() + off.y; while y < rect.bottom() { let mut x = rect.left() + off.x; while x < rect.right() { p.circle_filled(pos2(x, y), 1.0, theme::INK3); x += step; } y += step; } }
             if self.doc.items.is_empty() { p.text(rect.center(), egui::Align2::CENTER_CENTER, "Drop pictures here, paste one with Ctrl+V, or use Add pictures.\nScroll to zoom, drag the empty board to move around, right-click for everything else.", egui::FontId::proportional(14.0), theme::BONE3); }
-            let idle: bool = ctx.memory(|m| m.focused().is_none()); let (pointer, picking) = ctx.input(|i| (i.pointer.hover_pos(), i.key_down(egui::Key::I) && idle));
+            let idle: bool = !ctx.text_edit_focused(); let (pointer, picking) = ctx.input(|i| (i.pointer.hover_pos(), i.key_down(egui::Key::I) && idle));
             if bg.hovered() { let (scroll, at) = ctx.input(|i| (i.smooth_scroll_delta.y, i.pointer.hover_pos())); if scroll != 0.0 { if let Some(at) = at { let z = (self.zoom * (1.0 + scroll * 0.0022)).clamp(0.05, 8.0); let w = self.to_board(org, at); self.pan = at - org - w.to_vec2() * z; self.zoom = z; } } }
             let mut hit: Option<(u32, bool)> = None;
             for it in &self.doc.items {
@@ -206,7 +209,7 @@ impl Tab for RefBoard {
                 }));
             }
             if let Some(w) = want { self.todo.push(w); }
-            if ctx.memory(|m| m.focused().is_none()) && self.editing.is_none() { let (del, f, h, r, g, v) = ctx.input(|i| (i.key_pressed(egui::Key::Delete), i.key_pressed(egui::Key::F), i.key_pressed(egui::Key::H), i.key_pressed(egui::Key::R), i.key_pressed(egui::Key::G), i.events.iter().any(|e| matches!(e, egui::Event::Paste(_))) || i.modifiers.command && i.key_pressed(egui::Key::V)));
+            if !ctx.text_edit_focused() && self.editing.is_none() { let (del, f, h, r, g, v) = ctx.input(|i| (i.key_pressed(egui::Key::Delete), i.key_pressed(egui::Key::F), i.key_pressed(egui::Key::H), i.key_pressed(egui::Key::R), i.key_pressed(egui::Key::G), i.events.iter().any(|e| matches!(e, egui::Event::Paste(_))) || i.modifiers.command && i.key_pressed(egui::Key::V)));
                 if del { self.todo.push("delete"); } if f { self.todo.push("fit"); } if h { self.todo.push("flip"); } if r { self.todo.push("turn"); } if g { self.todo.push("grey"); } if v { self.todo.push("paste"); } }
             for t in std::mem::take(&mut self.todo) { self.run(t, &ctx, rect); }
         });

@@ -83,9 +83,9 @@ impl Music {
             if let Some(r) = self.d.songs[si].roll.as_mut() { ui.label("bars"); let a = ui.add(crate::theme::drag_value(&mut r.bars).range(1..=512)); if a.drag_stopped() || a.lost_focus() { commit = true; } }
             ui.separator();
             let has = self.arr.sel.is_some();
-            if ui.add_enabled(has, egui::Button::new("Split at cursor")).on_hover_text("S").clicked() { commit |= self.split_sel(si); }
-            if ui.add_enabled(has || self.arr.region.is_some(), egui::Button::new("Duplicate")).on_hover_text("Ctrl+D - clip, or the selected bars of an instrument track").clicked() { commit |= self.duplicate(si); }
-            if ui.add_enabled(has || self.arr.region.is_some(), egui::Button::new("Delete")).on_hover_text("Delete").clicked() { commit |= self.delete_sel(si); }
+            if ui.add_enabled(has, egui::Button::new("Split at cursor")).on_disabled_hover_text("Pick a clip first").on_hover_text("S").clicked() { commit |= self.split_sel(si); }
+            if ui.add_enabled(has || self.arr.region.is_some(), egui::Button::new("Duplicate")).on_disabled_hover_text("Pick a clip or drag over a region first").on_hover_text("Ctrl+D - clip, or the selected bars of an instrument track").clicked() { commit |= self.duplicate(si); }
+            if ui.add_enabled(has || self.arr.region.is_some(), egui::Button::new("Delete")).on_disabled_hover_text("Pick a clip or drag over a region first").on_hover_text("Delete").clicked() { commit |= self.delete_sel(si); }
             if let Some((tr, ci)) = self.arr.sel { if let Some(c) = self.d.songs[si].roll.as_mut().and_then(|r| r.tracks.get_mut(tr)).and_then(|t| t.clips.get_mut(ci)) {
                 ui.separator(); ui.label("clip gain"); let mut db = crate::sfx::fx::a2db(c.gain).max(-40.0); let r = ui.add(crate::theme::drag_value(&mut db).range(-40.0..=12.0).suffix(" dB").speed(0.2)); if r.changed() { c.gain = crate::sfx::fx::db2a(db); } if r.drag_stopped() || r.lost_focus() { commit = true; }
                 let sid = c.sound; if crate::theme::small(ui, "Edit in Record").on_hover_text("Open the sound bank editor on this sound (processing, trim)").clicked() { request_tab("studio"); mailbox::post("studio", "view", format!("bank:{sid}")); } } }
@@ -162,7 +162,7 @@ impl Music {
             child.painter().rect_filled(hr, 3.0, if ti == self.arr.track { crate::theme::CARD_SEL } else { crate::theme::CARD }); child.painter().rect_filled(Rect::from_min_size(hr.min, vec2(4.0, hr.height())), 0.0, roll::TRACK_COLORS[ti % 8]); child.painter().line_segment([hr.left_top() + vec2(6.0, 0.5), hr.right_top() + vec2(-3.0, 0.5)], egui::Stroke::new(1.0, Color32::from_white_alpha(18))); child.painter().line_segment([hr.left_bottom() + vec2(6.0, -0.5), hr.right_bottom() + vec2(-3.0, -0.5)], egui::Stroke::new(1.0, Color32::from_black_alpha(150)));
             let insts: Vec<(String, String)> = self.d.instruments.iter().map(|i| (i.id.clone(), i.name.clone())).collect(); let rec_on = self.arr.rec.as_ref().is_some_and(|r| r.1 == ti);
             let song = &mut self.d.songs[si]; let tm = &mut song.roll.as_mut().unwrap().tracks[ti];
-            child.horizontal(|ui| { ui.add_space(4.0); let te = ui.add(egui::TextEdit::singleline(&mut tm.name).desired_width(78.0)); if te.lost_focus() { commit = true; } mute_solo(ui, &mut tm.mix, &mut commit);
+            child.horizontal(|ui| { ui.add_space(4.0); let mut field = egui::TextEdit::singleline(&mut tm.name).desired_width(78.0); if self.arr.track == ti { field = field.id(egui::Id::new("music_track_name")); } let te = ui.add(field); if te.lost_focus() { commit = true; } mute_solo(ui, &mut tm.mix, &mut commit);
                 if crate::theme::icon_btn(ui, "close", "").on_hover_text("delete track").clicked() { del = Some(ti); } });
             child.horizontal(|ui| { ui.add_space(4.0);
                 if tm.audio { if ui.add(egui::Button::new(egui::RichText::new(if rec_on { "■ stop" } else { "● rec" }).color(if rec_on { Color32::WHITE } else { DANGER })).fill(if rec_on { DANGER } else { WELL }).small()).on_hover_text("Record from the Studio's microphone onto this track, starting at the cursor (plays the song while you record)").clicked() { rec_click = Some(ti); }

@@ -19,13 +19,37 @@ pub mod tag {
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
-pub struct Face { pub v: Vec<u32>, pub m: Option<u32>, pub uv: Vec<[f32; 2]>, pub c: Option<Vec<[f32; 3]>>, pub tx: Tx, pub tag: u8 }
+pub struct Face { pub v: Vec<u32>, pub m: Option<u32>, pub uv: Vec<[f32; 2]>, pub c: Option<Vec<[f32; 3]>>, pub tx: Tx, pub tag: u8, #[serde(skip)] pub hidden: bool, #[serde(default)] pub pins: u16 }
 impl Face {
-    pub fn new(v: Vec<u32>, m: Option<u32>) -> Self { let n = v.len(); Face { v, m, uv: vec![[0.0; 2]; n], c: None, tx: Tx::default(), tag: 0 } }
+    pub fn new(v: Vec<u32>, m: Option<u32>) -> Self { let n = v.len(); Face { v, m, uv: vec![[0.0; 2]; n], c: None, tx: Tx::default(), tag: 0, hidden: false, pins: 0 } }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Mark { pub a: u32, pub b: u32, pub crease: f32, pub weight: f32, pub sharp: bool }
+impl Mark {
+    pub fn edge(&self) -> Edge { edge_key(self.a, self.b) }
+    pub fn plain(&self) -> bool { self.crease <= 0.0 && self.weight <= 0.0 && !self.sharp }
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct VGroup { pub name: String, pub w: Vec<(u32, f32)> }
+impl VGroup {
+    pub fn weight(&self, v: u32) -> f32 { self.w.binary_search_by_key(&v, |x| x.0).map_or(0.0, |i| self.w[i].1) }
+    pub fn set(&mut self, v: u32, value: f32) {
+        match self.w.binary_search_by_key(&v, |x| x.0) {
+            Ok(i) => if value > 0.0 { self.w[i].1 = value.min(1.0) } else { self.w.remove(i); },
+            Err(i) => if value > 0.0 { self.w.insert(i, (v, value.min(1.0))) },
+        }
+    }
+    pub fn dense(&self, n: usize) -> Vec<f32> { let mut out = vec![0.0; n]; for &(v, w) in &self.w { if let Some(x) = out.get_mut(v as usize) { *x = w; } } out }
+    fn remap(&mut self, map: &[u32]) {
+        self.w = std::mem::take(&mut self.w).into_iter().filter_map(|(v, w)| map.get(v as usize).copied().filter(|n| *n != u32::MAX).map(|n| (n, w))).collect();
+        self.w.sort_by_key(|x| x.0); self.w.dedup_by_key(|x| x.0);
+    }
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
-pub struct EMesh { pub verts: Vec<P3>, pub faces: Vec<Face> }
+pub struct EMesh { pub verts: Vec<P3>, pub faces: Vec<Face>, #[serde(default)] pub seams: Vec<[u32; 2]>, #[serde(default)] pub wires: Vec<[u32; 2]>, #[serde(default)] pub marks: Vec<Mark>, #[serde(default)] pub groups: Vec<VGroup>, #[serde(skip)] pub normal_mode: u8 }
 
 pub struct Bounds { pub min: Vec3, pub max: Vec3 }
 
@@ -46,7 +70,33 @@ impl EMesh {
         if self.verts.is_empty() { mn = Vec3::ZERO; mx = Vec3::ZERO; }
         Bounds { min: mn, max: mx }
     }
+    pub fn has_geometry(&self) -> bool { !self.faces.is_empty() || !self.wires.is_empty() }
+    pub fn wire_edges(&self) -> impl Iterator<Item = Edge> + '_ { self.wires.iter().filter(|w| w[0] != w[1]).map(|w| edge_key(w[0], w[1])) }
+    pub fn all_edges(&self) -> Vec<Edge> {
+        let mut e = EdgeTable::build(self).edges;
+        if !self.wires.is_empty() { e.extend(self.wire_edges()); e.sort_unstable(); e.dedup(); }
+        e
+    }
+    pub fn mark_map(&self) -> HashMap<Edge, Mark> { self.marks.iter().map(|m| (m.edge(), *m)).collect() }
+    pub fn set_marks(&mut self, edges: &HashSet<Edge>, change: impl Fn(&mut Mark)) {
+        let mut map = self.mark_map();
+        for &e in edges { let m = map.entry(e).or_insert(Mark { a: e.0, b: e.1, ..Default::default() }); change(m); }
+        self.marks = map.into_values().filter(|m| !m.plain()).collect(); self.marks.sort_by_key(|m| (m.a, m.b));
+    }
+    pub fn group(&self, name: &str) -> Option<&VGroup> { self.groups.iter().find(|g| g.name == name) }
+    pub fn copy_vert_data(&mut self, pairs: &[(u32, u32)]) { for g in &mut self.groups { let found: Vec<(u32, f32)> = pairs.iter().map(|&(from, to)| (to, g.weight(from))).collect(); for (to, w) in found { g.set(to, w); } } }
+    pub fn blend_vert_data(&mut self, to: u32, from: &[u32]) { if from.is_empty() { return; } for g in &mut self.groups { let w = from.iter().map(|&v| g.weight(v)).sum::<f32>() / from.len() as f32; g.set(to, w); } }
+    pub fn split_marked(&mut self, a: u32, b: u32, between: &[u32]) {
+        for g in &mut self.groups { let (wa, wb) = (g.weight(a), g.weight(b)); for (k, &v) in between.iter().enumerate() { let t = (k + 1) as f32 / (between.len() + 1) as f32; g.set(v, wa + (wb - wa) * t); } }
+        if self.seams.is_empty() && self.marks.is_empty() { return; }
+        let key = edge_key(a, b); let chain: Vec<u32> = std::iter::once(a).chain(between.iter().copied()).chain(std::iter::once(b)).collect();
+        if let Some(k) = self.seams.iter().position(|s| edge_key(s[0], s[1]) == key) { self.seams.remove(k); self.seams.extend(chain.windows(2).map(|w| [w[0].min(w[1]), w[0].max(w[1])])); self.seams.sort_unstable(); }
+        if let Some(k) = self.marks.iter().position(|m| m.edge() == key) { let old = self.marks.remove(k); self.marks.extend(chain.windows(2).map(|w| Mark { a: w[0].min(w[1]), b: w[0].max(w[1]), ..old })); self.marks.sort_by_key(|m| (m.a, m.b)); }
+    }
+    pub fn add_vert(&mut self, p: P3) -> u32 { self.verts.push(p); let i = self.verts.len() as u32 - 1; self.wires.push([i, i]); i }
+    pub fn add_wire(&mut self, a: u32, b: u32) { if a != b { self.wires.push([a.min(b), a.max(b)]); } }
     pub fn tri_count(&self) -> usize { self.faces.iter().map(|f| f.v.len().saturating_sub(2)).sum() }
+    pub fn visible_triangles(&self) -> Vec<(u32, u32, u32, u32)> { let mut all = self.triangles(); if self.faces.iter().any(|f| f.hidden) { all.retain(|t| !self.faces[t.0 as usize].hidden); } all }
     pub fn triangles(&self) -> Vec<(u32, u32, u32, u32)> {
         let mut out = Vec::with_capacity(self.tri_count());
         for (fi, f) in self.faces.iter().enumerate() { for i in 1..f.v.len().saturating_sub(1) { out.push((fi as u32, f.v[0], f.v[i], f.v[i + 1])); } }
@@ -76,18 +126,35 @@ pub fn newell_raw(verts: &[P3], f: &Face) -> Vec3 {
     for i in 0..l { let (a, b) = (v3(verts[f.v[i] as usize]), v3(verts[f.v[(i + 1) % l] as usize])); n += Vec3::new((a.y - b.y) * (a.z + b.z), (a.z - b.z) * (a.x + b.x), (a.x - b.x) * (a.y + b.y)); }
     n
 }
-pub struct SmoothNormals { fnr: Vec<Vec3>, adj: Vec<Vec<u32>>, cos: f32 }
+pub struct SmoothNormals { fnr: Vec<Vec3>, adj: Vec<Vec<u32>>, cos: f32, hard: HashMap<u32, HashSet<u32>>, around: HashMap<(u32, u32), [u32; 2]>, mode: u8, angles: HashMap<(u32, u32), f32> }
 impl SmoothNormals {
     pub fn new(verts: &[P3], m: &EMesh) -> Self { Self::with_cos(verts, m, None) }
     pub fn with_cos(verts: &[P3], m: &EMesh, cos: Option<f32>) -> Self {
         let fnr: Vec<Vec3> = m.faces.par_iter().map(|f| newell_raw(verts, f)).collect();
         let mut adj: Vec<Vec<u32>> = vec![vec![]; verts.len()];
         for (fi, f) in m.faces.iter().enumerate() { for &v in &f.v { if let Some(a) = adj.get_mut(v as usize) { a.push(fi as u32); } } }
-        SmoothNormals { fnr, adj, cos: cos.unwrap_or(0.5) }
+        let mut hard: HashMap<u32, HashSet<u32>> = HashMap::new();
+        for k in m.marks.iter().filter(|k| k.sharp) { hard.entry(k.a).or_default().insert(k.b); hard.entry(k.b).or_default().insert(k.a); }
+        let mut around = HashMap::new();
+        if !hard.is_empty() { for (fi, f) in m.faces.iter().enumerate() { let l = f.v.len(); for i in 0..l { if hard.contains_key(&f.v[i]) { around.insert((fi as u32, f.v[i]), [f.v[(i + l - 1) % l], f.v[(i + 1) % l]]); } } } }
+        let mut angles = HashMap::new();
+        if m.normal_mode >= 2 { for (fi, f) in m.faces.iter().enumerate() { let l = f.v.len(); for i in 0..l { let at = v3(verts[f.v[i] as usize]); let (a, b) = (v3(verts[f.v[(i + l - 1) % l] as usize]) - at, v3(verts[f.v[(i + 1) % l] as usize]) - at); angles.insert((fi as u32, f.v[i]), a.angle_between(b)); } } }
+        SmoothNormals { fnr, adj, cos: cos.unwrap_or(0.5), hard, around, mode: m.normal_mode, angles }
     }
     pub fn corner(&self, fi: usize, v: u32, flat: [f32; 3]) -> [f32; 3] {
         let fu = self.fnr[fi].normalize_or_zero(); if fu == Vec3::ZERO { return flat; }
-        let mut acc = Vec3::ZERO; for &g in self.adj.get(v as usize).map(|a| a.as_slice()).unwrap_or(&[]) { let gv = self.fnr[g as usize]; if gv.normalize_or_zero().dot(fu) > self.cos { acc += gv; } }
+        let near = self.adj.get(v as usize).map(|a| a.as_slice()).unwrap_or(&[]);
+        let reached: Option<Vec<u32>> = self.hard.get(&v).map(|walls| {
+            let mut seen = vec![fi as u32]; let mut k = 0;
+            while k < seen.len() {
+                if let Some(sides) = self.around.get(&(seen[k], v)) {
+                    for side in sides.iter().filter(|s| !walls.contains(s)) { for &g in near { if !seen.contains(&g) && self.around.get(&(g, v)).is_some_and(|o| o.contains(side)) { seen.push(g); } } }
+                }
+                k += 1;
+            }
+            seen
+        });
+        let mut acc = Vec3::ZERO; for &g in reached.as_deref().unwrap_or(near) { let gv = self.fnr[g as usize]; if gv.normalize_or_zero().dot(fu) > self.cos { let corner = || self.angles.get(&(g, v)).copied().filter(|a| a.is_finite()).unwrap_or(1.0); acc += match self.mode { 2 => gv.normalize_or_zero() * corner(), 3 => gv * corner(), _ => gv }; } }
         acc.try_normalize().unwrap_or(fu).to_array()
     }
 }
@@ -116,7 +183,7 @@ pub fn tx_shift(ns: Vec3, tx: &Tx, d: Vec3, texel: f32) -> (f32, f32) { let (a, 
     for (f, u) in m.faces.iter_mut().zip(uvs) { if let Some(u) = u { f.uv = u; } }
 }
 
-fn quad_mesh(verts: Vec<P3>, quads: Vec<Vec<u32>>) -> EMesh { EMesh { verts, faces: quads.into_iter().map(|q| Face::new(q, None)).collect() } }
+fn quad_mesh(verts: Vec<P3>, quads: Vec<Vec<u32>>) -> EMesh { EMesh { verts, faces: quads.into_iter().map(|q| Face::new(q, None)).collect(), ..Default::default() } }
 fn all_faces(m: &EMesh) -> Vec<usize> { (0..m.faces.len()).collect() }
 
 pub fn make_box(w: f32, h: f32, d: f32) -> EMesh {
@@ -240,7 +307,7 @@ pub fn make_dome(r: f32, seg: u32, rings: u32) -> EMesh {
     let mut m = make_sphere(r, seg, rings);
     let del: HashSet<u32> = m.verts.iter().enumerate().filter(|(_, p)| p[1] < -1e-6).map(|(i, _)| i as u32).collect(); delete_verts(&mut m, &del);
     let mut ring: Vec<(usize, f32)> = m.verts.iter().enumerate().filter(|(_, p)| p[1].abs() < 1e-6).map(|(i, p)| (i, p[2].atan2(p[0]))).collect();
-    ring.sort_by(|a, b| a.1.partial_cmp(&b.1).unwrap());
+    ring.sort_by(|a, b| a.1.total_cmp(&b.1));
     if ring.len() >= 3 { let fi = make_face(&mut m, ring.iter().map(|r| r.0 as u32).collect(), None); if fi >= 0 { orient(&mut m, &[fi as usize], &|n, _| n.y < 0.0); } }
     m
 }
@@ -426,13 +493,58 @@ pub fn make_prim(key: &str) -> Option<EMesh> {
 pub fn flip_faces(m: &mut EMesh, fis: &[usize]) { for &fi in fis { let f = &mut m.faces[fi]; f.v.reverse(); f.uv.reverse(); if let Some(c) = &mut f.c { c.reverse(); } } }
 pub fn compact(m: &mut EMesh) -> Vec<u32> {
     let mut used = vec![false; m.verts.len()]; for f in &m.faces { for &i in &f.v { used[i as usize] = true; } }
+    for w in &m.wires { for &i in w { if let Some(u) = used.get_mut(i as usize) { *u = true; } } }
     let mut map = vec![u32::MAX; m.verts.len()]; let mut nv = Vec::with_capacity(m.verts.len());
     for (i, p) in m.verts.iter().enumerate() { if used[i] { map[i] = nv.len() as u32; nv.push(*p); } }
     m.faces.par_iter_mut().for_each(|f| for i in f.v.iter_mut() { *i = map[*i as usize]; });
-    m.verts = nv; map
+    m.verts = nv; remap_seams(&mut m.seams, &map); remap_wires(&mut m.wires, &map); remap_marks(&mut m.marks, &map); for g in &mut m.groups { g.remap(&map); } map
 }
-pub fn delete_faces(m: &mut EMesh, set: &HashSet<usize>) { let mut i = 0; m.faces.retain(|_| { let k = !set.contains(&i); i += 1; k }); compact(m); }
-pub fn delete_verts(m: &mut EMesh, set: &HashSet<u32>) { m.faces.retain(|f| !f.v.iter().any(|i| set.contains(i))); compact(m); }
+fn remap_marks(marks: &mut Vec<Mark>, map: &[u32]) {
+    let mut kept: Vec<Mark> = marks.iter().filter_map(|m| { let (a, b) = (*map.get(m.a as usize)?, *map.get(m.b as usize)?); (a != u32::MAX && b != u32::MAX && a != b).then(|| Mark { a: a.min(b), b: a.max(b), ..*m }) }).collect();
+    kept.sort_by_key(|m| (m.a, m.b)); kept.dedup_by_key(|m| (m.a, m.b)); *marks = kept;
+}
+fn remap_wires(wires: &mut Vec<[u32; 2]>, map: &[u32]) {
+    *wires = wires.iter().filter_map(|w| { let (a, b) = (*map.get(w[0] as usize)?, *map.get(w[1] as usize)?); (a != u32::MAX && b != u32::MAX).then(|| [a.min(b), a.max(b)]) }).collect();
+    wires.sort_unstable(); wires.dedup();
+}
+pub fn tidy_wires(m: &mut EMesh) {
+    if m.wires.is_empty() { return; }
+    let n = m.verts.len() as u32;
+    let faced: HashSet<Edge> = m.faces.iter().flat_map(|f| { let l = f.v.len(); (0..l).map(move |k| edge_key(f.v[k], f.v[(k + 1) % l])) }).collect();
+    let mut joined: HashSet<u32> = m.faces.iter().flat_map(|f| f.v.iter().copied()).collect();
+    for w in &m.wires { if w[0] != w[1] { joined.extend(w.iter().copied()); } }
+    for w in &mut m.wires { if w[0] > w[1] { w.swap(0, 1); } }
+    m.wires.retain(|w| w[1] < n && if w[0] == w[1] { !joined.contains(&w[0]) } else { !faced.contains(&(w[0], w[1])) });
+    m.wires.sort_unstable(); m.wires.dedup();
+}
+fn remap_seams(seams: &mut Vec<[u32; 2]>, map: &[u32]) {
+    *seams = seams.iter().filter_map(|s| { let (a, b) = (*map.get(s[0] as usize)?, *map.get(s[1] as usize)?); (a != u32::MAX && b != u32::MAX && a != b).then(|| [a.min(b), a.max(b)]) }).collect();
+    seams.sort_unstable(); seams.dedup();
+}
+pub fn delete_faces(m: &mut EMesh, set: &HashSet<usize>) { let mut i = 0; m.faces.retain(|_| { let k = !set.contains(&i); i += 1; k }); compact(m); tidy_wires(m); }
+pub fn delete_verts(m: &mut EMesh, set: &HashSet<u32>) {
+    m.faces.retain(|f| !f.v.iter().any(|i| set.contains(i)));
+    let mut kept = Vec::with_capacity(m.wires.len());
+    for w in &m.wires { match (set.contains(&w[0]), set.contains(&w[1])) { (false, false) => kept.push(*w), (false, true) => kept.push([w[0], w[0]]), (true, false) => kept.push([w[1], w[1]]), _ => {} } }
+    m.wires = kept; tidy_wires(m); compact(m);
+}
+pub fn delete_edges(m: &mut EMesh, set: &HashSet<Edge>) {
+    let mut freed: Vec<Edge> = vec![];
+    m.faces.retain(|f| {
+        let n = f.v.len(); let ring: Vec<Edge> = (0..n).map(|k| edge_key(f.v[k], f.v[(k + 1) % n])).collect();
+        if !ring.iter().any(|e| set.contains(e)) { return true; }
+        freed.extend(ring.into_iter().filter(|e| !set.contains(e))); false
+    });
+    let still: HashSet<Edge> = m.faces.iter().flat_map(|f| { let l = f.v.len(); (0..l).map(move |k| edge_key(f.v[k], f.v[(k + 1) % l])) }).collect();
+    m.wires.retain(|w| w[0] == w[1] || !set.contains(&edge_key(w[0], w[1])));
+    m.wires.extend(freed.into_iter().filter(|e| !still.contains(e)).map(|e| [e.0, e.1]));
+    tidy_wires(m); compact(m);
+}
+pub fn delete_only_faces(m: &mut EMesh, set: &HashSet<usize>) {
+    let edges = edges_of_faces(m, set);
+    let mut i = 0; m.faces.retain(|_| { let k = !set.contains(&i); i += 1; k });
+    m.wires.extend(edges.into_iter().map(|e| [e.0, e.1])); tidy_wires(m); compact(m);
+}
 pub fn remove_degenerate(m: &mut EMesh) {
     for f in &mut m.faces {
         let n = f.v.len(); let keep: Vec<usize> = (0..n).filter(|&i| f.v[i] != f.v[(i + 1) % n] || n == 1).collect();
@@ -459,7 +571,10 @@ pub fn merge_verts(m: &mut EMesh, eps: f32, only: Option<&HashSet<u32>>) {
         map.push(t);
     }
     for f in &mut m.faces { for i in f.v.iter_mut() { *i = map[*i as usize]; } }
-    remove_degenerate(m); compact(m);
+    for w in &mut m.wires { for i in w.iter_mut() { if let Some(&t) = map.get(*i as usize) { *i = t; } } }
+    remap_seams(&mut m.seams, &map); remap_marks(&mut m.marks, &map);
+    for g in &mut m.groups { let mut sum: HashMap<u32, (f32, u32)> = HashMap::new(); for &(v, w) in &g.w { if let Some(&t) = map.get(v as usize) { let e = sum.entry(t).or_default(); e.0 += w; e.1 += 1; } } g.w = sum.into_iter().map(|(v, (w, n))| (v, w / n as f32)).collect(); g.w.sort_by_key(|x| x.0); }
+    remove_degenerate(m); tidy_wires(m); compact(m);
 }
 pub fn extrude_faces(m: &mut EMesh, set: &HashSet<usize>, dist: f32) {
     let mut sel: Vec<usize> = set.iter().copied().filter(|&i| i < m.faces.len()).collect(); sel.sort_unstable(); if sel.is_empty() { return; }
@@ -475,6 +590,7 @@ pub fn extrude_faces(m: &mut EMesh, set: &HashSet<usize>, dist: f32) {
         m.faces[fi].v = nvs;
     }
     for (a, b, mt) in walls { m.faces.push(Face::new(vec![a, b, map[&b], map[&a]], mt)); }
+    if !m.groups.is_empty() { let mut pairs: Vec<(u32, u32)> = map.into_iter().collect(); pairs.sort_unstable(); m.copy_vert_data(&pairs); }
 }
 pub fn inset_faces(m: &mut EMesh, set: &HashSet<usize>, t: f32) -> Vec<usize> {
     let mut created = vec![];
@@ -509,6 +625,7 @@ pub fn subdivide_faces(m: &mut EMesh, set: &HashSet<usize>) {
         }
         let mut it = nf.into_iter(); m.faces[fi] = it.next().unwrap(); for q in it { m.faces.push(q); }
     }
+    if !m.seams.is_empty() || !m.marks.is_empty() { let mut all: Vec<(Edge, u32)> = mids.into_iter().collect(); all.sort_unstable(); for (e, mid) in all { m.split_marked(e.0, e.1, &[mid]); } }
 }
 pub fn make_face(m: &mut EMesh, vorder: Vec<u32>, mt: Option<u32>) -> i64 { if vorder.len() < 3 { return -1; } m.faces.push(Face::new(vorder, mt)); m.faces.len() as i64 - 1 }
 pub fn extract_faces(m: &mut EMesh, set: &HashSet<usize>) -> EMesh {
@@ -518,10 +635,17 @@ pub fn extract_faces(m: &mut EMesh, set: &HashSet<usize>) -> EMesh {
         let v = f.v.iter().map(|&i| *map.entry(i).or_insert_with(|| { nm.verts.push(m.verts[i as usize]); nm.verts.len() as u32 - 1 })).collect();
         nm.faces.push(Face { v, ..f });
     }
+    nm.seams = m.seams.iter().filter_map(|s| Some([*map.get(&s[0])?, *map.get(&s[1])?])).collect();
+    nm.groups = m.groups.iter().map(|g| { let mut w: Vec<(u32, f32)> = g.w.iter().filter_map(|&(v, w)| Some((*map.get(&v)?, w))).collect(); w.sort_by_key(|x| x.0); VGroup { name: g.name.clone(), w } }).collect();
+    nm.marks = m.marks.iter().filter_map(|k| { let (a, b) = (*map.get(&k.a)?, *map.get(&k.b)?); Some(Mark { a: a.min(b), b: a.max(b), ..*k }) }).collect();
     delete_faces(m, set); nm
 }
 pub fn append_mesh(dst: &mut EMesh, src: &EMesh, xf: &dyn Fn(P3) -> P3, flip: bool) {
-    let base = dst.verts.len() as u32; dst.verts.extend(src.verts.iter().map(|p| xf(*p)));
+    let base = dst.verts.len() as u32; dst.verts.extend(src.verts.iter().map(|p| xf(*p))); dst.seams.extend(src.seams.iter().map(|s| [s[0] + base, s[1] + base])); dst.wires.extend(src.wires.iter().map(|s| [s[0] + base, s[1] + base])); dst.marks.extend(src.marks.iter().map(|k| Mark { a: k.a + base, b: k.b + base, ..*k }));
+    for g in &src.groups {
+        let at = match dst.groups.iter().position(|d| d.name == g.name) { Some(i) => i, None => { dst.groups.push(VGroup { name: g.name.clone(), w: vec![] }); dst.groups.len() - 1 } };
+        dst.groups[at].w.extend(g.w.iter().map(|&(v, w)| (v + base, w))); dst.groups[at].w.sort_by_key(|x| x.0); dst.groups[at].w.dedup_by_key(|x| x.0);
+    }
     let first = dst.faces.len();
     for f in &src.faces { let mut nf = f.clone(); for i in nf.v.iter_mut() { *i += base; } dst.faces.push(nf); }
     if flip { let idx: Vec<usize> = (first..dst.faces.len()).collect(); flip_faces(dst, &idx); }
@@ -541,10 +665,30 @@ pub fn edges_of_faces(m: &EMesh, fs: &HashSet<usize>) -> HashSet<Edge> {
 }
 pub fn verts_of_edges(es: &HashSet<Edge>) -> HashSet<u32> { let mut r = HashSet::new(); for e in es { r.insert(e.0); r.insert(e.1); } r }
 pub fn edges_of_verts(m: &EMesh, vs: &HashSet<u32>) -> HashSet<Edge> {
-    m.faces.par_iter().flat_map_iter(|f| { let n = f.v.len(); (0..n).filter_map(move |k| { let (a, b) = (f.v[k], f.v[(k + 1) % n]); if vs.contains(&a) && vs.contains(&b) { Some(edge_key(a, b)) } else { None } }) }).collect::<Vec<_>>().into_iter().collect()
+    let mut r: HashSet<Edge> = m.faces.par_iter().flat_map_iter(|f| { let n = f.v.len(); (0..n).filter_map(move |k| { let (a, b) = (f.v[k], f.v[(k + 1) % n]); if vs.contains(&a) && vs.contains(&b) { Some(edge_key(a, b)) } else { None } }) }).collect::<Vec<_>>().into_iter().collect();
+    r.extend(m.wire_edges().filter(|e| vs.contains(&e.0) && vs.contains(&e.1))); r
 }
 #[cfg(test)] pub fn faces_of_edges(m: &EMesh, es: &HashSet<Edge>) -> HashSet<usize> {
     m.faces.par_iter().enumerate().filter(|(_, f)| { let n = f.v.len(); (0..n).any(|k| es.contains(&edge_key(f.v[k], f.v[(k + 1) % n]))) }).map(|(i, _)| i).collect()
+}
+pub fn vert_links(m: &EMesh) -> Vec<Vec<u32>> {
+    let mut links: Vec<Vec<u32>> = vec![vec![]; m.verts.len()];
+    for e in m.all_edges() { links[e.0 as usize].push(e.1); links[e.1 as usize].push(e.0); }
+    links
+}
+pub fn linked_verts(m: &EMesh, seeds: &HashSet<u32>) -> HashSet<u32> {
+    let links = vert_links(m);
+    let mut seen: HashSet<u32> = seeds.iter().copied().filter(|&v| (v as usize) < links.len()).collect(); let mut q: Vec<u32> = seen.iter().copied().collect();
+    while let Some(v) = q.pop() { for &n in &links[v as usize] { if seen.insert(n) { q.push(n); } } }
+    seen
+}
+pub fn subdivide_wires(m: &mut EMesh, set: &HashSet<Edge>) -> Vec<u32> {
+    let hit: Vec<Edge> = m.wire_edges().filter(|e| set.contains(e)).collect(); let mut made = vec![];
+    for e in hit {
+        let p = (v3(m.verts[e.0 as usize]) + v3(m.verts[e.1 as usize])) * 0.5; m.verts.push(p.to_array()); let mid = m.verts.len() as u32 - 1;
+        m.wires.retain(|w| edge_key(w[0], w[1]) != e); m.add_wire(e.0, mid); m.add_wire(mid, e.1); m.split_marked(e.0, e.1, &[mid]); made.push(mid);
+    }
+    made
 }
 pub fn connected_faces(m: &EMesh, start: usize) -> HashSet<usize> {
     let mut vf: HashMap<u32, Vec<u32>> = HashMap::new(); for (i, f) in m.faces.iter().enumerate() { for &v in &f.v { vf.entry(v).or_default().push(i as u32); } }
@@ -554,7 +698,8 @@ pub fn connected_faces(m: &EMesh, start: usize) -> HashSet<usize> {
 }
 
 pub fn loop_cut(m: &mut EMesh, key: Edge, cuts: u32) -> HashSet<u32> { loop_cut_at(m, key, cuts, 0.0) }
-pub fn loop_cut_at(m: &mut EMesh, key: Edge, cuts: u32, off: f32) -> HashSet<u32> {
+pub fn loop_cut_at(m: &mut EMesh, key: Edge, cuts: u32, off: f32) -> HashSet<u32> { loop_cut_even(m, key, cuts, off, false, false) }
+pub fn loop_cut_even(m: &mut EMesh, key: Edge, cuts: u32, off: f32, even: bool, flip: bool) -> HashSet<u32> {
     let et = EdgeTable::build(m); let idx = et.index(); let Some(&e0) = idx.get(&key) else { return HashSet::new() };
     let mut ring: HashSet<Edge> = [key].into(); let mut faces: Vec<usize> = vec![]; let mut fset: HashSet<usize> = HashSet::new();
     let opposite = |f: &Face, ek: Edge| -> Option<Edge> { let n = f.v.len(); for i in 0..n { if edge_key(f.v[i], f.v[(i + 1) % n]) == ek { return Some(edge_key(f.v[(i + 2) % n], f.v[(i + 3) % n])); } } None };
@@ -575,11 +720,19 @@ pub fn loop_cut_at(m: &mut EMesh, key: Edge, cuts: u32, off: f32) -> HashSet<u32
         if let (Some(&s), false) = (from.get(&ea), from.contains_key(&eb)) { from.insert(eb, if s == v0 { v3_ } else { v2 }); changed = true; }
         if let (Some(&s), false) = (from.get(&eb), from.contains_key(&ea)) { from.insert(ea, if s == v3_ { v0 } else { v1 }); changed = true; } } if !changed { break; } }
     let lim = 0.95 / (cuts + 1) as f32; let off = off.clamp(-lim, lim); let from2 = from.clone();
-    let shift = move |ek: Edge, start: u32| -> f32 { let s = from2.get(&ek).copied().unwrap_or(ek.0); if s == start { off } else { -off } };
+    let lengths: HashMap<Edge, f32> = ring.iter().map(|e| (*e, v3(m.verts[e.0 as usize]).distance(v3(m.verts[e.1 as usize])))).collect();
+    let reference = lengths.get(&key).copied().unwrap_or(1.0);
+    let place = move |ek: Edge, start: u32, t: f32| -> f32 {
+        let s = from2.get(&ek).copied().unwrap_or(ek.0); let t = if s == start { t + off } else { t - off };
+        if !even { return t; }
+        let from_side = (s == start) != flip; let u = if from_side { t } else { 1.0 - t };
+        let u = (u * reference / lengths.get(&ek).copied().unwrap_or(reference).max(1e-6)).clamp(0.02, 0.98);
+        if from_side { u } else { 1.0 - u }
+    };
     let mut mid: HashMap<(Edge, u32), u32> = HashMap::new(); let mut created = HashSet::new();
-    let mut pt = |m: &mut EMesh, ek: Edge, k: u32| -> u32 {
+    let mut pt = |m: &mut EMesh, ek: Edge, k: u32, place: &dyn Fn(Edge, u32, f32) -> f32| -> u32 {
         *mid.entry((ek, k)).or_insert_with(|| {
-            let t = k as f32 / (cuts + 1) as f32 + shift(ek, ek.0); let (a, b) = (v3(m.verts[ek.0 as usize]), v3(m.verts[ek.1 as usize]));
+            let t = place(ek, ek.0, k as f32 / (cuts + 1) as f32); let (a, b) = (v3(m.verts[ek.0 as usize]), v3(m.verts[ek.1 as usize]));
             m.verts.push(a.lerp(b, t).to_array()); let i = m.verts.len() as u32 - 1; created.insert(i); i
         })
     };
@@ -595,9 +748,9 @@ pub fn loop_cut_at(m: &mut EMesh, key: Edge, cuts: u32, off: f32) -> HashSet<u32
         let (mut p, mut q, mut puv, mut quv) = (vec![vv[0]], vec![vv[3]], vec![uv[0]], vec![uv[3]]);
         let (mut pc, mut qc) = (cc.as_ref().map(|c| vec![c[0]]), cc.as_ref().map(|c| vec![c[3]]));
         for k in 1..=cuts {
-            let t0 = k as f32 / (cuts + 1) as f32; let (ta, tb) = (t0 + shift(ea, vv[0]), t0 + shift(eb, vv[3]));
-            p.push(pt(m, ea, if vv[0] == ea.0 { k } else { cuts + 1 - k })); puv.push(lerp2(uv[0], uv[1], ta)); if let (Some(pc), Some(c)) = (&mut pc, &cc) { pc.push(lerp3(c[0], c[1], ta)); }
-            q.push(pt(m, eb, if vv[3] == eb.0 { k } else { cuts + 1 - k })); quv.push(lerp2(uv[3], uv[2], tb)); if let (Some(qc), Some(c)) = (&mut qc, &cc) { qc.push(lerp3(c[3], c[2], tb)); }
+            let t0 = k as f32 / (cuts + 1) as f32; let (ta, tb) = (place(ea, vv[0], t0), place(eb, vv[3], t0));
+            p.push(pt(m, ea, if vv[0] == ea.0 { k } else { cuts + 1 - k }, &place)); puv.push(lerp2(uv[0], uv[1], ta)); if let (Some(pc), Some(c)) = (&mut pc, &cc) { pc.push(lerp3(c[0], c[1], ta)); }
+            q.push(pt(m, eb, if vv[3] == eb.0 { k } else { cuts + 1 - k }, &place)); quv.push(lerp2(uv[3], uv[2], tb)); if let (Some(qc), Some(c)) = (&mut qc, &cc) { qc.push(lerp3(c[3], c[2], tb)); }
         }
         p.push(vv[1]); puv.push(uv[1]); q.push(vv[2]); quv.push(uv[2]);
         if let (Some(pc), Some(qc), Some(c)) = (&mut pc, &mut qc, &cc) { pc.push(c[1]); qc.push(c[2]); }
@@ -608,12 +761,18 @@ pub fn loop_cut_at(m: &mut EMesh, key: Edge, cuts: u32, off: f32) -> HashSet<u32
         }
     }
     for (fi, k, nf) in out { if k == 0 { m.faces[fi] = nf; } else { m.faces.push(nf); } }
+    if !m.seams.is_empty() || !m.marks.is_empty() {
+        let mut split: Vec<(Edge, Vec<(u32, u32)>)> = vec![]; let mut keys: Vec<(Edge, u32)> = mid.keys().copied().collect(); keys.sort_unstable();
+        for (e, k) in keys { match split.last_mut() { Some(last) if last.0 == e => last.1.push((k, mid[&(e, k)])), _ => split.push((e, vec![(k, mid[&(e, k)])])) } }
+        for (e, parts) in split { let between: Vec<u32> = parts.into_iter().map(|p| p.1).collect(); m.split_marked(e.0, e.1, &between); }
+    }
     created
 }
 pub fn symmetrize(m: &mut EMesh, dir: f32, axis: usize) {
     let eps = 1e-5;
-    let keep: Vec<bool> = m.faces.iter().map(|f| m.face_center(f)[axis] * dir > -eps).collect(); let mut i = 0; m.faces.retain(|_| { let k = keep[i]; i += 1; k }); compact(m);
-    let src = EMesh { verts: m.verts.clone(), faces: m.faces.iter().filter(|f| !f.v.iter().all(|&i| m.verts[i as usize][axis].abs() < eps)).cloned().collect() };
+    let keep: Vec<bool> = m.faces.iter().map(|f| m.face_center(f)[axis] * dir > -eps).collect(); let mut i = 0; m.faces.retain(|_| { let k = keep[i]; i += 1; k });
+    let verts = m.verts.clone(); m.wires.retain(|w| (verts[w[0] as usize][axis] + verts[w[1] as usize][axis]) * dir > -eps); compact(m);
+    let src = EMesh { verts: m.verts.clone(), faces: m.faces.iter().filter(|f| !f.v.iter().all(|&i| m.verts[i as usize][axis].abs() < eps)).cloned().collect(), seams: m.seams.clone(), wires: m.wires.clone(), marks: m.marks.clone(), groups: m.groups.clone(), normal_mode: m.normal_mode };
     append_mesh(m, &src, &|p| { let mut q = p; q[axis] = -q[axis]; q }, true); merge_verts(m, 1e-4, None);
 }
 pub fn mirror_partners(m: &EMesh, vs: &[u32], axis: usize) -> HashMap<u32, u32> {

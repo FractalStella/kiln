@@ -33,10 +33,6 @@ pub(super) fn icon_button(ui: &mut egui::Ui, name: &str, on: bool, tip: &str) ->
     paint(ui.ctx(), ui.painter(), Rect::from_center_size(rect.center(), egui::vec2(16.0, 16.0)), name, if on { Color32::WHITE } else { Color32::from_gray(205) }); resp.on_hover_text(tip)
 }
 
-pub(super) fn class_icon(class: &str) -> &'static str {
-    if let Some(n) = NAMES.lines().find(|n| *n == class) { return n; }
-    if class.ends_with("3D") { "Node3D" } else if class.ends_with("2D") { "Node2D" } else if class.ends_with("Container") || class.ends_with("Button") || class.ends_with("Label") || class.ends_with("Edit") || class.ends_with("Bar") { "Control" } else { "Node" }
-}
 
 pub(super) fn file_icon(path: &Path) -> &'static str {
     match path.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase().as_str() {
@@ -51,6 +47,11 @@ pub(super) const FOLDER_PALETTE: &[(&str, [u8; 3])] = &[("red", [255, 69, 69]), 
 pub(super) const FOLDER_DEFAULT: Color32 = Color32::from_rgb(170, 195, 235);
 
 pub(super) fn palette_color(name: &str) -> Option<Color32> { FOLDER_PALETTE.iter().find(|p| p.0 == name).map(|p| Color32::from_rgb(p.1[0], p.1[1], p.1[2])) }
+
+fn folder_key(proj: &Path, dir: &Path) -> String {
+    let relative: String = dir.strip_prefix(proj).unwrap_or(dir).to_string_lossy().replace('\\', "/");
+    if relative.is_empty() { "res://".to_string() } else { format!("res://{relative}/") }
+}
 
 #[derive(Default)]
 pub(super) struct FolderColors { proj: PathBuf, pub map: BTreeMap<String, String>, pub icons: BTreeMap<String, String> }
@@ -91,9 +92,10 @@ pub(super) fn auto_icon(name: &str) -> &'static str {
 
 impl FolderColors {
     pub fn ensure(&mut self, proj: &Path) { if self.proj != proj { self.proj = proj.to_path_buf(); let text = std::fs::read_to_string(meta_path(proj)).unwrap_or_default(); self.map = parse_section(&text, "folder_colors"); self.icons = parse_section(&text, "kiln_folder_icons"); } }
-    fn key_of(&self, dir: &Path) -> String { format!("res://{}/", dir.strip_prefix(&self.proj).unwrap_or(dir).to_string_lossy().replace('\\', "/")) }
+    fn key_of(&self, dir: &Path) -> String { folder_key(&self.proj, dir) }
     pub fn icon_of(&self, dir: &Path) -> &'static str {
         if let Some(name) = self.icons.get(&self.key_of(dir)) { if let Some(known) = FOLDER_ICONS.iter().find(|i| i.0 == name) { return known.0; } }
+        if dir == self.proj { return "Folder"; }
         auto_icon(&dir.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default())
     }
     pub fn has_icon_override(&self, dir: &Path) -> bool { self.icons.contains_key(&self.key_of(dir)) }
@@ -103,7 +105,8 @@ impl FolderColors {
     }
     fn save(&self) { let p = meta_path(&self.proj); if let Some(d) = p.parent() { let _ = std::fs::create_dir_all(d); } let old = std::fs::read_to_string(&p).unwrap_or_default(); let _ = std::fs::write(&p, write_sections(&old, &[("folder_colors", &self.map), ("kiln_folder_icons", &self.icons)])); }
     pub fn color_of(&self, proj: &Path, dir: &Path) -> Color32 {
-        let mut cur = Some(dir); while let Some(d) = cur { if d == proj { break; } let key = format!("res://{}/", d.strip_prefix(proj).unwrap_or(d).to_string_lossy().replace('\\', "/")); if let Some(c) = self.map.get(&key).and_then(|n| palette_color(n)) { return c; } cur = d.parent(); } FOLDER_DEFAULT
+        if dir == proj { return self.map.get("res://").and_then(|n| palette_color(n)).unwrap_or(FOLDER_DEFAULT); }
+        let mut cur = Some(dir); while let Some(d) = cur { if d == proj { break; } let key = folder_key(proj, d); if let Some(c) = self.map.get(&key).and_then(|n| palette_color(n)) { return c; } cur = d.parent(); } FOLDER_DEFAULT
     }
     pub fn moved(&mut self, from: &Path, to: &Path) {
         let (old, new): (String, String) = (self.key_of(from), self.key_of(to));
@@ -125,6 +128,13 @@ mod tests {
     #[test] fn folder_colors_keep_other_sections() {
         let t = "[editor_metadata]\n\nexecutable_path=\"x\"\n\n[folder_colors]\n\n\"res://art/\"=\"red\"\n"; let mut m = parse_folder_colors(t); assert_eq!(m["res://art/"], "red"); m.insert("res://art/sub/".into(), "blue".into());
         let w = write_folder_colors(t, &m); assert!(w.contains("[editor_metadata]") && w.contains("executable_path") && w.contains("\"res://art/sub/\"=\"blue\"")); assert_eq!(parse_folder_colors(&w).len(), 2);
+    }
+    #[test] fn the_project_root_has_its_own_colour_and_icon() {
+        let mut f = FolderColors { proj: PathBuf::from("/p"), map: BTreeMap::new(), icons: BTreeMap::new() };
+        f.map.insert("res://".into(), "green".into()); f.icons.insert("res://".into(), "Heart".into());
+        assert_eq!(f.color_of(Path::new("/p"), Path::new("/p")), palette_color("green").unwrap());
+        assert_eq!(f.color_of(Path::new("/p"), Path::new("/p/art")), FOLDER_DEFAULT);
+        assert_eq!(f.icon_of(Path::new("/p")), "Heart");
     }
     #[test] fn subfolders_inherit_colour() { let mut f = FolderColors { proj: PathBuf::from("/p"), map: BTreeMap::new(), icons: BTreeMap::new() }; f.map.insert("res://art/".into(), "green".into()); assert_eq!(f.color_of(Path::new("/p"), Path::new("/p/art/chars")), palette_color("green").unwrap()); assert_eq!(f.color_of(Path::new("/p"), Path::new("/p/code")), FOLDER_DEFAULT); }
     #[test] fn icons_are_found_by_folder_name_and_can_be_overridden() {

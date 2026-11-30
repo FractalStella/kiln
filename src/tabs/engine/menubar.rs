@@ -21,17 +21,17 @@ impl Engine {
 
     fn menus(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>, cmds: &mut BarCmds) {
         let project: PathBuf = self.project().unwrap_or_default();
-        let (dirty, can_undo, can_redo, has_scene) = self.scene.as_ref().map_or((false, false, false, false), |scene| (scene.dirty, scene.can_undo, scene.can_redo, true));
-        let history: Vec<String> = self.xf.x.history.clone();
+        let (dirty, _can_undo, _can_redo, has_scene) = self.scene.as_ref().map_or((false, false, false, false), |scene| (scene.dirty, scene.can_undo, scene.can_redo, true));
+        let _history: Vec<String> = self.xf.x.history.clone();
         let layout_now: docking::Layout = self.xf.x.layout.clone();
         let layouts_now: std::collections::BTreeMap<String, docking::Layout> = self.xf.x.layouts.clone();
         ui.menu_button("File", |ui| {
             ui.menu_button("New scene", |ui| library::new_scene_menu(ui, &project, acts));
-            if ui.add_enabled(has_scene && dirty, egui::Button::new("Save").shortcut_text("Ctrl+S")).clicked() {
+            if ui.add_enabled(has_scene && dirty, egui::Button::new("Save").shortcut_text("Ctrl+S")).on_disabled_hover_text("Nothing to save").clicked() {
                 cmds.save = true;
                 ui.close();
             }
-            if ui.add_enabled(has_scene, egui::Button::new("Export as MeshLibrary")).on_hover_text("Turns each MeshInstance3D child of this scene (with its collision) into a tile in a .meshlib file next to the scene, for GridMap").clicked() {
+            if ui.add_enabled(has_scene, egui::Button::new("Export as MeshLibrary")).on_disabled_hover_text("Open a scene first").on_hover_text("Turns each MeshInstance3D child of this scene (with its collision) into a tile in a .meshlib file next to the scene, for GridMap").clicked() {
                 acts.push(Act::MeshLibrary);
                 ui.close();
             }
@@ -48,11 +48,11 @@ impl Engine {
         ui.menu_button("Edit", |ui| {
             let undo_ok: bool = self.can_undo_any(); let redo_ok: bool = self.can_redo_any();
             let (undo_name, redo_name) = (self.undo_label(), self.redo_label());
-            if ui.add_enabled(undo_ok, egui::Button::new(if undo_name.is_empty() { "Undo".to_string() } else { format!("Undo {undo_name}") }).shortcut_text("Ctrl+Z")).on_hover_text("Undo, including file moves and deletes").clicked() {
+            if ui.add_enabled(undo_ok, egui::Button::new(if undo_name.is_empty() { "Undo".to_string() } else { format!("Undo {undo_name}") }).shortcut_text("Ctrl+Z")).on_disabled_hover_text("Nothing to undo yet").on_hover_text("Undo, including file moves and deletes").clicked() {
                 acts.push(Act::UndoAny);
                 ui.close();
             }
-            if ui.add_enabled(redo_ok, egui::Button::new(if redo_name.is_empty() { "Redo".to_string() } else { format!("Redo {redo_name}") }).shortcut_text("Ctrl+Shift+Z")).clicked() {
+            if ui.add_enabled(redo_ok, egui::Button::new(if redo_name.is_empty() { "Redo".to_string() } else { format!("Redo {redo_name}") }).shortcut_text("Ctrl+Shift+Z")).on_disabled_hover_text("Nothing to redo").clicked() {
                 acts.push(Act::RedoAny);
                 ui.close();
             }
@@ -115,23 +115,15 @@ impl Engine {
 
     pub(super) fn transport(&mut self, ui: &mut egui::Ui, ready: bool, cmds: &mut Transport) {
         ui.add_enabled_ui(ready, |ui| {
+            ui.spacing_mut().item_spacing.x = 4.0;
             if self.playing {
-                if theme::primary_button(ui, "", "Stop", "Stop the game (Esc)").clicked() {
-                    cmds.stop = true;
-                }
-                if theme::quiet_button(ui, "Step", "Run one frame  F8").clicked() {
-                    cmds.step = true;
-                }
-                if theme::quiet_button(ui, if self.xf.paused_game { "Resume" } else { "Pause" }, "Freeze the game  F7").clicked() {
-                    cmds.pause = true;
-                }
+                if transport_button(ui, "stop", "Stop", "Stop the game (Esc)", true).clicked() { cmds.stop = true; }
+                let paused = self.xf.paused_game;
+                if transport_button(ui, if paused { "play" } else { "pause" }, if paused { "Resume" } else { "Pause" }, if paused { "Carry on (F7)" } else { "Freeze the game (F7)" }, paused).clicked() { cmds.pause = true; }
+                if transport_button(ui, "step_frame", "Step", "Run one frame (F8)", false).clicked() { cmds.step = true; }
             } else {
-                if theme::primary_button(ui, "", "Play", "Run the project's main scene (F5)").clicked() {
-                    cmds.play = true;
-                }
-                if theme::quiet_button(ui, "Play scene", "Run the open scene (F6)").clicked() {
-                    cmds.play_scene = true;
-                }
+                if transport_button(ui, "play", "Play", "Play the game: the project's main scene (F5)", true).clicked() { cmds.play = true; }
+                if transport_button(ui, "play_scene", "Play scene", "Play only the scene that is open (F6)", false).clicked() { cmds.play_scene = true; }
             }
         });
     }
@@ -148,4 +140,17 @@ pub(super) struct Transport {
     pub pause: bool,
     pub play: bool,
     pub play_scene: bool,
+}
+
+pub(super) const TRANSPORT_BUTTON: f32 = 40.0;
+pub(super) const DEBUG_STEPS: [(&str, &str, &str, &str); 4] = [("play", "Continue", "F5", "continue"), ("step_into", "Step into", "F11", "step"), ("step_over", "Step over", "F10", "next"), ("step_out", "Step out", "Shift+F11", "out")];
+
+pub(super) fn transport_button(ui: &mut egui::Ui, glyph: &str, label: &str, tip: &str, primary: bool) -> egui::Response {
+    let (rect, resp) = ui.allocate_exact_size(vec2(TRANSPORT_BUTTON, 28.0), egui::Sense::click());
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, ui.is_enabled(), label));
+    let on = ui.is_enabled();
+    let fill = if !on { theme::INK2 } else if primary { if resp.hovered() { theme::EMBER } else { theme::ACTION_FILL } } else if resp.hovered() { theme::INK3 } else { theme::INK2 };
+    ui.painter().rect_filled(rect, 6.0, fill);
+    theme::glyph(ui.painter(), glyph, rect.center(), if !on { theme::BONE3 } else if primary { egui::Color32::WHITE } else { match glyph { "play_scene" => theme::MOSS, _ => theme::BONE } });
+    resp.on_hover_text(tip)
 }

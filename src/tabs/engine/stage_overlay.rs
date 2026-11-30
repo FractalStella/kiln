@@ -202,7 +202,7 @@ impl Engine {
                 }
             });
             if self.xf.nav.look_through.is_empty() {
-                if ui.add_enabled(selected_is_camera, egui::Button::new("Look through the selected camera")).clicked() {
+                if ui.add_enabled(selected_is_camera, egui::Button::new("Look through the selected camera")).on_disabled_hover_text("Select a 3D camera first").clicked() {
                     self.xf.nav.look_through = selected.clone();
                     ui.close();
                 }

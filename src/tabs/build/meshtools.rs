@@ -5,13 +5,14 @@ use std::collections::HashMap;
 fn lerp2(a: [f32; 2], b: [f32; 2], t: f32) -> [f32; 2] { [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t] }
 fn lerp3(a: [f32; 3], b: [f32; 3], t: f32) -> [f32; 3] { [0, 1, 2].map(|k| a[k] + (b[k] - a[k]) * t) }
 
-fn insert_on_edge(m: &mut EMesh, a: u32, b: u32, t: f32) -> u32 {
+pub(super) fn insert_on_edge(m: &mut EMesh, a: u32, b: u32, t: f32) -> u32 {
     let p = v3(m.verts[a as usize]).lerp(v3(m.verts[b as usize]), t); m.verts.push(p.to_array()); let id = m.verts.len() as u32 - 1;
     for f in &mut m.faces { let n = f.v.len(); for i in 0..n { let j = (i + 1) % n; let (x, y) = (f.v[i], f.v[j]); if edge_key(x, y) != edge_key(a, b) { continue; }
         let u = if x == a { t } else { 1.0 - t }; let uv = lerp2(f.uv[i], f.uv[j], u); f.uv.insert(i + 1, uv); if let Some(c) = &mut f.c { let k = lerp3(c[i], c[j], u); c.insert(i + 1, k); } f.v.insert(i + 1, id); break; } }
+    m.split_marked(a, b, &[id]);
     id
 }
-fn split_face(m: &mut EMesh, fi: usize, a: u32, b: u32) -> bool {
+pub(super) fn split_face(m: &mut EMesh, fi: usize, a: u32, b: u32) -> bool {
     let f = m.faces[fi].clone(); let n = f.v.len(); let (Some(i), Some(j)) = (f.v.iter().position(|v| *v == a), f.v.iter().position(|v| *v == b)) else { return false };
     let (lo, hi) = (i.min(j), i.max(j)); if hi - lo <= 1 || hi - lo == n - 1 { return false; }
     let part = |ids: Vec<usize>| { let mut q = f.clone(); q.v = ids.iter().map(|k| f.v[*k]).collect(); q.uv = ids.iter().map(|k| f.uv[*k]).collect(); q.c = f.c.as_ref().map(|c| ids.iter().map(|k| c[*k]).collect()); q };
@@ -62,11 +63,20 @@ pub fn catmull_clark(m: &EMesh) -> EMesh {
     let (mut fsum, mut fcnt, mut rsum, mut rcnt, mut bsum, mut bcnt) = (vec![Vec3::ZERO; n], vec![0u32; n], vec![Vec3::ZERO; n], vec![0u32; n], vec![Vec3::ZERO; n], vec![0u32; n]);
     for (fi, f) in m.faces.iter().enumerate() { for (i, v) in f.v.iter().enumerate() { let e = edges.entry(edge_key(*v, f.v[(i + 1) % f.v.len()])).or_insert((Vec3::ZERO, 0)); e.0 += fp[fi]; e.1 += 1; fsum[*v as usize] += fp[fi]; fcnt[*v as usize] += 1; } }
     for (e, (_, c)) in &edges { let (a, b) = (e.0 as usize, e.1 as usize); let (pa, pb) = (v3(m.verts[a]), v3(m.verts[b])); let mid = (pa + pb) * 0.5; rsum[a] += mid; rcnt[a] += 1; rsum[b] += mid; rcnt[b] += 1; if *c != 2 { bsum[a] += pb; bcnt[a] += 1; bsum[b] += pa; bcnt[b] += 1; } }
-    let mut out = EMesh::default();
+    let mut out = EMesh { wires: m.wires.clone(), ..Default::default() };
+    let marks = m.mark_map(); let crease = |e: &Edge| marks.get(e).map_or(0.0, |k| k.crease.clamp(0.0, 1.0));
+    let mut folds: Vec<Vec<(f32, Vec3)>> = vec![vec![]; if marks.is_empty() { 0 } else { n }];
+    if !marks.is_empty() { for e in edges.keys() { let c = crease(e); if c > 0.0 { folds[e.0 as usize].push((c, v3(m.verts[e.1 as usize]))); folds[e.1 as usize].push((c, v3(m.verts[e.0 as usize]))); } } for f in &mut folds { f.sort_by(|a, b| a.1.to_array().partial_cmp(&b.1.to_array()).unwrap_or(std::cmp::Ordering::Equal)); } }
     out.verts = (0..n).map(|i| { let p = v3(m.verts[i]); let k = fcnt[i] as f32; (if bcnt[i] == 2 { p * 0.75 + bsum[i] * 0.125 } else if bcnt[i] > 0 || fcnt[i] < 3 { p } else { (fsum[i] / k + rsum[i] / rcnt[i] as f32 * 2.0 + p * (k - 3.0)) / k }).to_array() }).collect();
+    for (i, fold) in folds.iter().enumerate() {
+        if fold.is_empty() || bcnt[i] == 2 { continue; }
+        let strength = fold.iter().map(|f| f.0).sum::<f32>() / fold.len() as f32;
+        let held = match fold.len() { 1 => continue, 2 => (v3(m.verts[i]) * 6.0 + fold[0].1 + fold[1].1) / 8.0, _ => v3(m.verts[i]) };
+        out.verts[i] = v3(out.verts[i]).lerp(held, strength).to_array();
+    }
     let fbase = out.verts.len() as u32; out.verts.extend(fp.iter().map(|p| p.to_array()));
     let mut emap: HashMap<Edge, u32> = HashMap::new();
-    for (e, (s, c)) in &edges { let mid = (v3(m.verts[e.0 as usize]) + v3(m.verts[e.1 as usize])) * 0.5; let p = if *c == 2 { (mid * 2.0 + *s) * 0.25 } else { mid }; out.verts.push(p.to_array()); emap.insert(*e, out.verts.len() as u32 - 1); }
+    for (e, (s, c)) in &edges { let mid = (v3(m.verts[e.0 as usize]) + v3(m.verts[e.1 as usize])) * 0.5; let p = if *c == 2 { ((mid * 2.0 + *s) * 0.25).lerp(mid, crease(e)) } else { mid }; out.verts.push(p.to_array()); emap.insert(*e, out.verts.len() as u32 - 1); }
     for (fi, f) in m.faces.iter().enumerate() { let l = f.v.len(); let k = 1.0 / l as f32;
         let uvc = f.uv.iter().fold([0.0f32; 2], |a, u| [a[0] + u[0] * k, a[1] + u[1] * k]); let cc = f.c.as_ref().map(|c| c.iter().fold([0.0f32; 3], |a, u| [a[0] + u[0] * k, a[1] + u[1] * k, a[2] + u[2] * k]));
         for i in 0..l { let (nx, pv) = ((i + 1) % l, (i + l - 1) % l);
@@ -74,6 +84,16 @@ pub fn catmull_clark(m: &EMesh) -> EMesh {
             q.uv = vec![f.uv[i], lerp2(f.uv[i], f.uv[nx], 0.5), uvc, lerp2(f.uv[pv], f.uv[i], 0.5)];
             if let (Some(c), Some(cc)) = (&f.c, cc) { q.c = Some(vec![c[i], lerp3(c[i], c[nx], 0.5), cc, lerp3(c[pv], c[i], 0.5)]); }
             out.faces.push(q); } }
+    let halves = |a: u32, b: u32| emap.get(&edge_key(a, b)).map(|&mid| [(a.min(mid), a.max(mid)), (b.min(mid), b.max(mid))]);
+    for s in &m.seams { if let Some(parts) = halves(s[0], s[1]) { out.seams.extend(parts.iter().map(|p| [p.0, p.1])); } }
+    for k in &m.marks { if let Some(parts) = halves(k.a, k.b) { out.marks.extend(parts.iter().map(|p| Mark { a: p.0, b: p.1, ..*k })); } }
+    out.seams.sort_unstable(); out.marks.sort_by_key(|k| (k.a, k.b));
+    if !m.groups.is_empty() {
+        out.groups = m.groups.clone();
+        let mut between: Vec<(u32, [u32; 2])> = emap.iter().map(|(e, &mid)| (mid, [e.0, e.1])).collect(); between.sort_unstable();
+        for (fi, f) in m.faces.iter().enumerate() { out.blend_vert_data(fbase + fi as u32, &f.v); }
+        for (mid, ends) in between { out.blend_vert_data(mid, &ends); }
+    }
     out
 }
 
@@ -90,7 +110,7 @@ pub fn fill(m: &mut EMesh, set: &std::collections::HashSet<u32>, mat: Option<u32
     if same > opposite || (same == opposite && (c - centre).dot(n) < 0.0) { ord.reverse(); }
     m.faces.push(Face::new(ord, mat)); Ok(m.faces.len() - 1)
 }
-fn chains(edges: &std::collections::HashSet<Edge>) -> Vec<(Vec<u32>, bool)> {
+pub(super) fn chains(edges: &std::collections::HashSet<Edge>) -> Vec<(Vec<u32>, bool)> {
     let mut adj: HashMap<u32, Vec<u32>> = HashMap::new(); for e in edges { adj.entry(e.0).or_default().push(e.1); adj.entry(e.1).or_default().push(e.0); }
     let mut seen = std::collections::HashSet::new(); let mut out = vec![]; let mut keys: Vec<u32> = adj.keys().copied().collect(); keys.sort_by_key(|k| (adj[k].len() != 1, *k));
     for k in keys { if seen.contains(&k) { continue; } let mut path = vec![k]; seen.insert(k); let mut cur = k; loop { let Some(nx) = adj[&cur].iter().copied().find(|x| !seen.contains(x)) else { break }; seen.insert(nx); path.push(nx); cur = nx; }
@@ -118,9 +138,14 @@ fn dissolve_edge(m: &mut EMesh, e: Edge) -> bool {
 }
 pub fn dissolve(m: &mut EMesh, edges: &[Edge], verts: &[u32]) -> usize {
     let mut n = 0; for e in edges { if dissolve_edge(m, *e) { n += 1; } }
+    for &v in verts {
+        if m.wires.is_empty() || m.faces.iter().any(|f| f.v.contains(&v)) { continue; }
+        let ends: Vec<u32> = m.wire_edges().filter_map(|e| if e.0 == v { Some(e.1) } else if e.1 == v { Some(e.0) } else { None }).collect();
+        if ends.len() == 2 { m.wires.retain(|w| !w.contains(&v)); m.add_wire(ends[0], ends[1]); n += 1; }
+    }
     for &v in verts { for _ in 0..64 { let es: Vec<Edge> = edge_faces(m).into_iter().filter(|(k, f)| (k.0 == v || k.1 == v) && f.len() == 2).map(|x| x.0).collect(); let Some(e) = es.first() else { break }; if !dissolve_edge(m, *e) { break; } n += 1; }
         for f in &mut m.faces { if f.v.len() > 3 { if let Some(k) = f.v.iter().position(|x| *x == v) { f.v.remove(k); f.uv.remove(k); if let Some(c) = &mut f.c { c.remove(k); } } } } }
-    remove_degenerate(m); compact(m); n
+    remove_degenerate(m); tidy_wires(m); compact(m); n
 }
 pub fn inner_edges(m: &EMesh, faces: &std::collections::HashSet<usize>) -> Vec<Edge> { edge_faces(m).into_iter().filter(|(_, f)| f.len() == 2 && f.iter().all(|x| faces.contains(x))).map(|x| x.0).collect() }
 pub fn recalc_normals(m: &mut EMesh) {
@@ -162,6 +187,7 @@ pub fn extrude_edges(m: &mut EMesh, edges: &std::collections::HashSet<Edge>, del
     for e in list { let flip = has_directed(m, e.0, e.1); let mat = edge_faces(m).get(&e).and_then(|f| f.first()).and_then(|f| m.faces[*f].m);
         let mut new = |m: &mut EMesh, v: u32| *map.entry(v).or_insert_with(|| { let p = v3(m.verts[v as usize]) + delta; m.verts.push(p.to_array()); m.verts.len() as u32 - 1 }); let (a, b) = (new(m, e.0), new(m, e.1));
         m.faces.push(Face::new(if flip { vec![e.1, e.0, a, b] } else { vec![e.0, e.1, b, a] }, mat)); out.insert(edge_key(a, b)); }
+    if !m.groups.is_empty() { let mut pairs: Vec<(u32, u32)> = map.into_iter().collect(); pairs.sort_unstable(); m.copy_vert_data(&pairs); }
     out
 }
 

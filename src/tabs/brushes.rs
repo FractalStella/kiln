@@ -27,7 +27,7 @@ pub fn badge(p: &egui::Painter, app: u8, r: Rect, on: bool) {
         let nib = vec![pos2(c.x, c.y + s * 0.34), pos2(c.x - s * 0.2, c.y - s * 0.02), pos2(c.x - s * 0.12, c.y - s * 0.32), pos2(c.x + s * 0.12, c.y - s * 0.32), pos2(c.x + s * 0.2, c.y - s * 0.02)];
         p.add(egui::Shape::convex_polygon(nib, Color32::from_rgba_unmultiplied(232, 120, 40, a), Stroke::NONE)); p.circle_filled(pos2(c.x, c.y - s * 0.04), s * 0.06, Color32::from_rgba_unmultiplied(246, 246, 246, a)); return; }
     match app {
-        PS => { p.rect_filled(r, rr, Color32::from_rgba_unmultiplied(0, 30, 54, a)); p.text(r.center(), egui::Align2::CENTER_CENTER, "Ps", egui::FontId::new(r.height() * 0.58, theme::semibold()), Color32::from_rgba_unmultiplied(49, 168, 255, a)); }
+        PS => { p.rect_filled(r, rr, Color32::from_rgba_unmultiplied(0, 30, 54, a)); p.text(r.center(), egui::Align2::CENTER_CENTER, "Ps", egui::FontId::new((r.height() * 0.58).max(10.0), theme::semibold()), Color32::from_rgba_unmultiplied(49, 168, 255, a)); }
         _ => { p.rect_filled(r, rr, Color32::from_rgba_unmultiplied(18, 18, 20, a)); let s = r.height(); let c = r.center();
             let pts: Vec<egui::Pos2> = (0..=12).map(|i| { let t = i as f32 / 12.0; pos2(c.x - s * 0.3 + t * s * 0.6, c.y + s * 0.18 - (t * std::f32::consts::PI).sin() * s * 0.32 + t * s * 0.05) }).collect();
             let col = [Color32::from_rgba_unmultiplied(255, 200, 60, a), Color32::from_rgba_unmultiplied(255, 90, 120, a), Color32::from_rgba_unmultiplied(80, 170, 255, a)];
@@ -68,8 +68,8 @@ impl Brushes {
         ui.horizontal_wrapped(|ui| {
             ui.label(egui::RichText::new("Try it yourself").font(egui::FontId::new(14.0, theme::semibold())).color(theme::BONE));
             for (k, (_, name)) in APPS.iter().enumerate() { if ui.selectable_label(self.pad.app == k, *name).on_hover_text("Paint the way this app would").clicked() { self.pad.app = k; } }
-            if ui.add_enabled(!self.pad.strokes.is_empty(), egui::Button::new("Undo stroke")).clicked() { self.pad.strokes.pop(); self.pad.stamp = None; }
-            if ui.add_enabled(!self.pad.strokes.is_empty(), egui::Button::new("Clear")).clicked() { self.pad.strokes.clear(); self.pad.stamp = None; }
+            if ui.add_enabled(!self.pad.strokes.is_empty(), egui::Button::new("Undo stroke")).on_disabled_hover_text("Draw on the pad first").clicked() { self.pad.strokes.pop(); self.pad.stamp = None; }
+            if ui.add_enabled(!self.pad.strokes.is_empty(), egui::Button::new("Clear")).on_disabled_hover_text("Draw on the pad first").clicked() { self.pad.strokes.clear(); self.pad.stamp = None; }
         });
         let wide = ui.available_width(); let size = vec2(wide.min(CW as f32 * 1.5), wide.min(CW as f32 * 1.5) * CH as f32 / CW as f32);
         let (r, resp) = ui.allocate_exact_size(size, egui::Sense::drag());
@@ -114,7 +114,7 @@ impl Brushes {
             "sut" => match sut::write(&b) { Ok(bytes) => { let note = sut::picture_note(&b); let tip = b.tip_picture().png(true); let grain = b.mask(1).png(true); let dual = b.mask(2).png(true); let st = stem.clone();
                 fd::save(move || crate::tabs::fd::Dialog::new().set_title("Export for Clip Studio Paint").add_filter("Clip Studio sub tool", &["sut"]).set_file_name(format!("{st}.sut")), move |p| {
                     std::fs::write(p, &bytes).map_err(|e| e.to_string())?;
-                    if let Some(n) = note { let base = p.with_extension(""); let _ = std::fs::write(base.with_extension("tip.png"), &tip); let _ = std::fs::write(base.with_extension("grain.png"), &grain); let _ = std::fs::write(base.with_extension("dual.png"), &dual); let _ = std::fs::write(base.with_extension("README.txt"), n); return Ok("Saved the .sut. Its pictures are beside it as PNGs (see README: Clip Studio can't take them inside a .sut)".into()); }
+                    if let Some(n) = note { let base = p.with_extension(""); for (extension, bytes) in [("tip.png", &tip[..]), ("grain.png", &grain[..]), ("dual.png", &dual[..]), ("README.txt", n.as_bytes())] { let side = base.with_extension(extension); std::fs::write(&side, bytes).map_err(|e| format!("The .sut was saved, but {} was not: {e}", side.display()))?; } return Ok("Saved the .sut. Its pictures are beside it as PNGs (see README: Clip Studio can't take them inside a .sut)".into()); }
                     Ok("Saved the .sut. In Clip Studio: Sub tool menu > Import sub tool".into()) }); } Err(e) => notify(Level::Error, format!("Could not make the .sut: {e}")) },
             "abr" => { let bytes = abr::write(std::slice::from_ref(&b)); fd::save_bytes(move || crate::tabs::fd::Dialog::new().set_title("Export for Photoshop").add_filter("Photoshop brush", &["abr"]).set_file_name(format!("{stem}.abr")), bytes); }
             "brush" => { let bytes = procreate::brush(&b); fd::save_bytes(move || crate::tabs::fd::Dialog::new().set_title("Export for Procreate").add_filter("Procreate brush", &["brush"]).set_file_name(format!("{stem}.brush")), bytes); }
@@ -224,26 +224,29 @@ impl Brushes {
 }
 
 impl Tab for Brushes {
+    fn undo_restore(&mut self, e: &HashMap<String, Vec<u8>>, cx: &mut TabCtx) { let (filter, search, section, changed) = (self.filter, self.search.clone(), self.section, self.only_changed); self.load_entries(e, cx); self.filter = filter; self.search = search; self.section = section; self.only_changed = changed; }
+    fn shell_undo(&self) -> bool { true }
     fn id(&self) -> &'static str { "brushes" }
     fn title(&self) -> &'static str { "BRUSHES" }
     fn test_scenario(&mut self, _cx: &mut TabCtx) { self.set = vec![model::preset("Watercolor"), model::preset("Chalk")]; self.playing = false; }
     fn ui(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
+        if crate::theme::rename_key(ui.ctx()) { crate::theme::focus_field(ui.ctx(), "brushes_name"); }
         let ctx = ui.ctx().clone();
         if self.set.is_empty() { self.set.push(Brush::default()); }
         self.info.cur = self.info.cur.min(self.set.len() - 1);
-        if let Some(p) = fd::take("brush_pic") { match std::fs::read(&p) { Ok(bytes) if tips::Mask::from_png(&bytes).is_some() => { let slot = self.pending_pic as usize; self.cur().pics[slot].png = bytes; } _ => notify(Level::Warn, "That picture could not be read") } }
+        if let Some(p) = fd::take("brush_pic") { match std::fs::read(&p) { Ok(bytes) if tips::Mask::from_png(&bytes).is_some() => { let slot = self.pending_pic as usize; self.cur().pics[slot].png = bytes; } _ => notify(Level::Warn, "That picture could not be read. Use a PNG, JPG, WebP, GIF or BMP file") } }
         if let Some(ps) = fd::take_many("brush_kb") { for p in ps { match std::fs::read(&p).ok().and_then(|b| Brush::from_zip(&b)) { Some(b) => self.set.push(b), None => notify(Level::Warn, format!("{} is not a Kiln brush", p.display())) } } self.info.cur = self.set.len() - 1; }
 
         egui::Panel::top("br_top").frame(theme::bar_card()).show(ui, |ui| ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 8.0;
             let n_set = self.set.len(); let b = &mut self.set[self.info.cur];
-            ui.add(egui::TextEdit::singleline(&mut b.name).desired_width(170.0).font(egui::FontId::new(15.0, theme::semibold()))).on_hover_text("Brush name");
+            ui.add(egui::TextEdit::singleline(&mut b.name).id(egui::Id::new("brushes_name")).desired_width(170.0).font(egui::FontId::new(15.0, theme::semibold()))).on_hover_text("Brush name");
             ui.add(egui::TextEdit::singleline(&mut b.author).desired_width(110.0).hint_text("Author")).on_hover_text("Written into the exported brush");
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.spacing_mut().item_spacing.x = 6.0;
                 let r = theme::primary_button(ui, "export", "Export", "Save this brush or the whole set for Clip Studio Paint, Photoshop or Procreate");
                 let mut want: Option<&str> = None;
-                egui::Popup::menu(&r).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| {
+                crate::theme::export_window(&r, |ui| { 
                     ui.set_min_width(270.0);
                     theme::section(ui, "This brush");
                     for (id, l) in [("sut", "Clip Studio Paint (.sut)…"), ("abr", "Photoshop (.abr)…"), ("brush", "Procreate (.brush)…"), ("export_kbrush", "Kiln brush (.kbrush)…")] { if ui.button(l).clicked() { want = Some(id); ui.close(); } }
@@ -252,7 +255,7 @@ impl Tab for Brushes {
                 });
                 theme::more_menu(ui, "More", |ui| {
                     if ui.button("Duplicate brush").clicked() { want = Some("dup"); ui.close(); }
-                    if ui.add_enabled(n_set > 1, egui::Button::new("Delete brush")).clicked() { want = Some("del"); ui.close(); }
+                    if ui.add_enabled(n_set > 1, egui::Button::new("Delete brush")).on_disabled_hover_text("The last one has to stay").clicked() { want = Some("del"); ui.close(); }
                     ui.separator();
                     if ui.button("Add .kbrush files…").clicked() { want = Some("import_kbrush"); ui.close(); }
                 });
@@ -266,11 +269,12 @@ impl Tab for Brushes {
             ui.add(egui::TextEdit::singleline(&mut self.info.name).hint_text("Set name").desired_width(f32::INFINITY)).on_hover_text("Name of the pack when you export the whole set");
             ui.add_space(4.0);
             for i in 0..self.set.len() { let n = self.set[i].name.clone(); if ui.add_sized([ui.available_width(), 24.0], egui::Button::selectable(i == self.info.cur, n)).clicked() { self.info.cur = i; } }
+            if self.set.len() > 1 { let name = self.set.get(self.info.cur).map(|b| b.name.clone()).unwrap_or_default(); if theme::delete_twice(ui, "brush", &name) { self.todo.push("del".into()); } }
             ui.add_space(4.0);
             ui.menu_button("+ New brush", |ui| { if ui.button("Empty brush").clicked() { self.todo.push("new".into()); ui.close(); } ui.separator(); ui.label(egui::RichText::new("Start from").small().color(theme::BONE3)); for p in PRESETS { if ui.button(*p).clicked() { self.todo.push(format!("preset:{p}")); ui.close(); } } });
             theme::section(ui, "My brushes");
             let mut add = None; let mut del = None; let list: Vec<(std::path::PathBuf, String)> = self.saved().iter().map(|(p, b)| (p.clone(), b.name.clone())).collect();
-            if list.is_empty() { ui.label(egui::RichText::new("Brushes you keep with \"Save to My brushes\" wait here for any set").small().color(theme::BONE3)); }
+            if list.is_empty() { ui.label(egui::RichText::new("None yet").small().color(theme::BONE3)); }
             for (k, (p, n)) in list.iter().enumerate() { ui.horizontal(|ui| { if crate::theme::icon_btn(ui, "plus", "").on_hover_text("Add to this set").clicked() { add = Some(k); } ui.label(n); ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { if crate::theme::icon_btn(ui, "close", "").on_hover_text("Remove from My brushes").clicked() { del = Some(p.clone()); } }); }); }
             if let Some(k) = add { let mut b = self.saved()[k].1.clone(); b.uuid = model::new_uuid(); self.set.push(b); self.info.cur = self.set.len() - 1; }
             if let Some(p) = del { let _ = std::fs::remove_file(p); self.saved = None; }
@@ -378,6 +382,7 @@ impl Tab for Brushes {
     fn commands(&self) -> Vec<(String, String)> { [("Export for Clip Studio (.sut)", "sut"), ("Export for Photoshop (.abr)", "abr"), ("Export for Procreate (.brush)", "brush"), ("Export the set for Procreate (.brushset)", "pack_brushset"), ("Export the set for all apps", "pack_all"), ("Save to My brushes", "save_lib"), ("New brush", "new")].iter().map(|(l, i)| (l.to_string(), i.to_string())).collect() }
     fn run_command(&mut self, id: &str) { self.todo.push(id.to_string()); }
     fn assets(&self) -> Vec<library::Provided> {
+        for b in &self.set { let fresh = model::preset("Inking pen"); library::mark_starter("brushes", &b.name, b.name == fresh.name && b.author == fresh.author && b.vals == fresh.vals && b.pics == fresh.pics); }
         self.set.iter().map(|b| { let b = b.clone(); library::Provided { source: "brushes".into(), kind: library::AssetKind::Other, name: b.name.clone(), detail: "Brush for Clip Studio, Photoshop and Procreate".into(),
             files: std::sync::Arc::new(move || { let st = b.file_stem(); let mut v = vec![(format!("{st}.brush"), procreate::brush(&b)), (format!("{st}.abr"), abr::write(std::slice::from_ref(&b))), (format!("{st}.kbrush"), b.to_zip())]; if let Ok(s) = sut::write(&b) { v.push((format!("{st}.sut"), s)); } v }) } }).collect()
     }

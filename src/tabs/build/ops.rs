@@ -24,7 +24,7 @@ pub fn set_mode(scene: &BuildScene, sel: &mut Sel, m: Mode) -> Result<(), String
 pub fn select_all(scene: &BuildScene, sel: &mut Sel) {
     match (sel.mode, active_mesh(scene, sel)) {
         (Mode::Object, _) => { let ids = scene.objects.iter().filter(|o| o.visible && !o.locked).map(|o| o.id).collect(); sel.set_objs(ids, scene); }
-        (m, Some(o)) => { sel.clear_sub(); match m { Mode::Vertex => sel.verts = (0..o.mesh.verts.len() as u32).collect(), Mode::Edge => sel.edges = EdgeTable::build(&o.mesh).edges.into_iter().collect(), _ => sel.faces = (0..o.mesh.faces.len()).collect() } sel.touch(); }
+        (m, Some(o)) => { sel.clear_sub(); match m { Mode::Vertex => sel.verts = (0..o.mesh.verts.len() as u32).collect(), Mode::Edge => sel.edges = o.mesh.all_edges().into_iter().collect(), _ => sel.faces = (0..o.mesh.faces.len()).collect() } sel.touch(); }
         _ => {}
     }
 }
@@ -32,26 +32,27 @@ pub fn select_none(scene: &BuildScene, sel: &mut Sel) { if sel.mode == Mode::Obj
 pub fn invert(scene: &BuildScene, sel: &mut Sel) {
     let Some(o) = active_mesh(scene, sel) else { let ids = scene.objects.iter().filter(|o| !sel.objs.contains(&o.id)).map(|o| o.id).collect(); sel.set_objs(ids, scene); return };
     match sel.mode { Mode::Vertex => sel.verts = (0..o.mesh.verts.len() as u32).filter(|v| !sel.verts.contains(v)).collect(), Mode::Face => sel.faces = (0..o.mesh.faces.len()).filter(|f| !sel.faces.contains(f)).collect(),
-        Mode::Edge => sel.edges = EdgeTable::build(&o.mesh).edges.into_iter().filter(|e| !sel.edges.contains(e)).collect(), Mode::Object => {} }
+        Mode::Edge => sel.edges = o.mesh.all_edges().into_iter().filter(|e| !sel.edges.contains(e)).collect(), Mode::Object => {} }
     sel.touch();
 }
 pub fn select_linked(scene: &BuildScene, sel: &mut Sel) {
     let Some(o) = active_mesh(scene, sel) else { return }; let m = &o.mesh;
-    let seeds: Vec<usize> = if sel.mode == Mode::Face { sel.faces.iter().copied().collect() } else { faces_of_verts(m, &sel.sel_verts(m), false).into_iter().collect() };
-    let mut all = HashSet::new(); for s in seeds { if !all.contains(&s) { all.extend(connected_faces(m, s)); } }
-    match sel.mode { Mode::Face => sel.faces = all, Mode::Vertex => sel.verts = verts_of_faces(m, &all), Mode::Edge => sel.edges = edges_of_faces(m, &all), _ => {} } sel.touch();
+    let all = linked_verts(m, &sel.sel_verts(m));
+    match sel.mode { Mode::Face => sel.faces = faces_of_verts(m, &all, true), Mode::Vertex => sel.verts = all, Mode::Edge => sel.edges = edges_of_verts(m, &all), _ => {} } sel.touch();
 }
 pub fn grow(scene: &BuildScene, sel: &mut Sel) {
-    let Some(o) = active_mesh(scene, sel) else { return }; let m = &o.mesh; let f = faces_of_verts(m, &sel.sel_verts(m), false); let nv = verts_of_faces(m, &f); sel.clear_sub();
-    match sel.mode { Mode::Vertex => sel.verts = nv, Mode::Face => sel.faces = f, Mode::Edge => sel.edges = edges_of_faces(m, &f), _ => {} } sel.touch();
+    let Some(o) = active_mesh(scene, sel) else { return }; let m = &o.mesh; let from = sel.sel_verts(m); let f = faces_of_verts(m, &from, false); let mut nv = verts_of_faces(m, &f);
+    let mut wired: HashSet<Edge> = HashSet::new(); for e in m.wire_edges() { if from.contains(&e.0) || from.contains(&e.1) { nv.extend([e.0, e.1]); wired.insert(e); } }
+    nv.extend(from.iter().copied()); sel.clear_sub();
+    match sel.mode { Mode::Vertex => sel.verts = nv, Mode::Face => sel.faces = f, Mode::Edge => { sel.edges = edges_of_faces(m, &f); sel.edges.extend(wired); } _ => {} } sel.touch();
 }
 pub fn select_children(scene: &BuildScene, sel: &mut Sel) {
     let mut out: Vec<ObjId> = sel.objs.clone(); for o in &scene.objects { if !out.contains(&o.id) && sel.objs.iter().any(|a| scene.is_descendant(o, *a)) { out.push(o.id); } } sel.set_objs(out, scene);
 }
 
 pub fn delete_selection(scene: &mut BuildScene, sel: &mut Sel) -> R {
-    if sel.mode == Mode::Object { if sel.objs.is_empty() { return Err("Nothing selected".into()); } let ids: HashSet<ObjId> = sel.objs.iter().copied().collect(); scene.delete_objects(&ids); sel.objs.clear(); sel.touch(); return Ok("delete"); }
-    with_mesh(scene, sel, "delete elements", |o, s| { let m = o.mesh_mut(); match s.mode { Mode::Face => delete_faces(m, &s.faces), Mode::Vertex => delete_verts(m, &s.verts), _ => delete_verts(m, &verts_of_edges(&s.edges)) } s.clear_sub(); })
+    if sel.mode == Mode::Object { if sel.objs.is_empty() { return Err("Nothing selected".into()); } let ids: HashSet<ObjId> = sel.objs.iter().copied().collect(); super::rig::delete_bones(scene, &ids); scene.delete_objects(&ids); sel.objs.clear(); sel.touch(); return Ok("delete"); }
+    with_mesh(scene, sel, "delete elements", |o, s| { let m = o.mesh_mut(); match s.mode { Mode::Face => delete_faces(m, &s.faces), Mode::Vertex => delete_verts(m, &s.verts), _ => delete_edges(m, &s.edges) } s.clear_sub(); })
 }
 pub fn duplicate(scene: &mut BuildScene, sel: &mut Sel) -> R {
     if sel.mode == Mode::Object {
@@ -62,10 +63,23 @@ pub fn duplicate(scene: &mut BuildScene, sel: &mut Sel) -> R {
         let extra = dup_skeletons(scene, &ids, &mut map, Vec3::new(grid, 0.0, grid)); let mut sel_ids = ids; sel_ids.extend(extra);
         scene.touch(); sel.set_objs(sel_ids, scene); return Ok("duplicate");
     }
-    if sel.mode != Mode::Face { return Err("Duplicate needs faces (press 3)".into()); }
-    with_mesh(scene, sel, "duplicate faces", |o, s| { let m = o.mesh_mut(); let mut map = HashMap::new(); let base = m.faces.len(); let mut fs: Vec<usize> = s.faces.iter().copied().collect(); fs.sort_unstable();
-        for fi in fs { let f = m.faces[fi].clone(); let v = f.v.iter().map(|&i| *map.entry(i).or_insert_with(|| { m.verts.push(m.verts[i as usize]); m.verts.len() as u32 - 1 })).collect(); m.faces.push(Face { v, ..f }); }
-        s.clear_sub(); for i in base..m.faces.len() { s.faces.insert(i); } })
+    if sel.sub_count() == 0 { return Err("Duplicate: select something in the mesh first".into()); }
+    with_mesh(scene, sel, "duplicate elements", |o, s| { let m = o.mesh_mut(); duplicate_elements(m, s) })
+}
+fn duplicate_elements(m: &mut EMesh, s: &mut Sel) {
+    let chosen = s.sel_verts(m);
+    let faces: HashSet<usize> = match s.mode { Mode::Face => s.faces.clone(), Mode::Vertex => faces_of_verts(m, &s.verts, true), _ => { let es = &s.edges; m.faces.iter().enumerate().filter(|(_, f)| (0..f.v.len()).all(|k| es.contains(&edge_key(f.v[k], f.v[(k + 1) % f.v.len()])))).map(|(i, _)| i).collect() } };
+    let covered = edges_of_faces(m, &faces);
+    let edges: Vec<Edge> = match s.mode { Mode::Face => vec![], Mode::Edge => s.edges.iter().copied().filter(|e| !covered.contains(e)).collect(), _ => edges_of_verts(m, &s.verts).into_iter().filter(|e| !covered.contains(e)).collect() };
+    let mut used: HashSet<u32> = verts_of_faces(m, &faces); for e in &edges { used.extend([e.0, e.1]); }
+    let mut order: Vec<u32> = chosen.iter().copied().chain(used).collect(); order.sort_unstable(); order.dedup();
+    let mut map: HashMap<u32, u32> = HashMap::new(); for i in order { m.verts.push(m.verts[i as usize]); map.insert(i, m.verts.len() as u32 - 1); }
+    let base = m.faces.len(); let mut fs: Vec<usize> = faces.into_iter().collect(); fs.sort_unstable();
+    for fi in fs { let f = m.faces[fi].clone(); let v = f.v.iter().map(|i| map[i]).collect(); m.faces.push(Face { v, ..f }); }
+    for e in &edges { m.add_wire(map[&e.0], map[&e.1]); }
+    let loose: Vec<u32> = map.values().copied().collect(); m.wires.extend(loose.iter().map(|&v| [v, v])); tidy_wires(m);
+    s.clear_sub();
+    match s.mode { Mode::Face => s.faces = (base..m.faces.len()).collect(), Mode::Vertex => s.verts = map.values().copied().collect(), _ => { let new: HashSet<u32> = map.values().copied().collect(); s.edges = edges_of_verts(m, &new); } }
 }
 pub fn dup_skeletons(scene: &mut BuildScene, ids: &[ObjId], map: &mut HashMap<ObjId, ObjId>, offset: Vec3) -> Vec<ObjId> {
     let mut need: Vec<ObjId> = vec![];
@@ -136,7 +150,6 @@ pub fn extrude(scene: &mut BuildScene, sel: &mut Sel, dist: f32) -> R {
     if sel.mode != Mode::Face || sel.faces.is_empty() { return Err("Extrude needs selected faces (press 3)".into()); }
     with_mesh(scene, sel, "extrude", |o, s| { let f = s.faces.clone(); extrude_faces(o.mesh_mut(), &f, dist); })
 }
-/// Extrudes every selected face on its own, along its own normal (Blender's "Extrude Individual Faces").
 pub fn extrude_individual(scene: &mut BuildScene, sel: &mut Sel, dist: f32) -> R {
     if sel.mode != Mode::Face || sel.faces.is_empty() { return Err("Extrude individually needs selected faces (press 3)".into()); }
     with_mesh(scene, sel, "extrude individually", |o, s| { let mut fs: Vec<usize> = s.faces.iter().copied().collect(); fs.sort_unstable(); for f in fs { super::emesh::extrude_faces(o.mesh_mut(), &[f].into_iter().collect(), dist); } })
@@ -148,7 +161,7 @@ pub fn subdivide(scene: &mut BuildScene, sel: &mut Sel, smooth: bool) -> R {
     let ids: Vec<ObjId> = if sel.mode == Mode::Object { sel.objs.clone() } else { sel.active().into_iter().collect() };
     let ids: Vec<ObjId> = ids.into_iter().filter(|i| scene.obj(*i).is_some_and(|o| o.is_mesh())).collect(); if ids.is_empty() { return Err("Select a mesh object first".into()); }
     if ids.iter().any(|i| scene.obj(*i).is_some_and(|o| o.mesh.tri_count() > 500_000)) { return Err("This mesh is too dense to subdivide again".into()); }
-    for id in ids { let o = scene.obj_mut(id).unwrap(); if smooth { let r = meshtools::catmull_clark(&o.mesh); *o.mesh_mut() = r; o.smooth = true; } else { let m = o.mesh_mut(); let all = if part { faces.clone() } else { (0..m.faces.len()).collect() }; subdivide_faces(m, &all); } o.fix_morphs(); }
+    for id in ids { let o = scene.obj_mut(id).unwrap(); if smooth { let r = meshtools::catmull_clark(&o.mesh); *o.mesh_mut() = r; o.smooth = true; } else { let m = o.mesh_mut(); let all = if part { faces.clone() } else { (0..m.faces.len()).collect() }; if !part && !m.wires.is_empty() { let every: HashSet<Edge> = m.wire_edges().collect(); subdivide_wires(m, &every); } subdivide_faces(m, &all); } o.fix_morphs(); }
     sel.clear_sub(); sel.touch(); scene.touch(); Ok(label)
 }
 pub fn world_box(o: &Object, w: Mat4) -> (Vec3, Vec3) {
@@ -184,13 +197,13 @@ pub fn boolean(scene: &mut BuildScene, sel: &mut Sel, op: csg::BoolOp) -> R {
     scene.obj_mut(cutter).unwrap().visible = false; sel.set_objs(targets, scene); sel.touch(); scene.touch(); Ok(label)
 }
 pub fn merge_into(scene: &mut BuildScene, sel: &mut Sel, from: &HashSet<u32>, to: u32) -> R {
-    with_mesh(scene, sel, "merge vertices", |o, s| { let m = o.mesh_mut(); for f in &mut m.faces { for i in f.v.iter_mut() { if from.contains(i) { *i = to; } } } remove_degenerate(m); compact(m); s.clear_sub(); })
+    with_mesh(scene, sel, "merge vertices", |o, s| { let m = o.mesh_mut(); for f in &mut m.faces { for i in f.v.iter_mut() { if from.contains(i) { *i = to; } } } for w in &mut m.wires { for i in w.iter_mut() { if from.contains(i) { *i = to; } } } remove_degenerate(m); tidy_wires(m); compact(m); s.clear_sub(); })
 }
 pub fn merge_center(scene: &mut BuildScene, sel: &mut Sel, islands: bool) -> R {
     let vs = { let o = active_mesh(scene, sel).ok_or("Select a mesh")?; sel.sel_verts(&o.mesh) }; if vs.len() < 2 { return Err("Select two or more vertices".into()); }
     with_mesh(scene, sel, if islands { "collapse" } else { "merge at center" }, |o, s| { let m = o.mesh_mut();
         let groups: Vec<Vec<u32>> = if !islands { vec![vs.iter().copied().collect()] } else {
-            let mut adj: HashMap<u32, Vec<u32>> = HashMap::new(); for f in &m.faces { let l = f.v.len(); for i in 0..l { let (a, b) = (f.v[i], f.v[(i + 1) % l]); if vs.contains(&a) && vs.contains(&b) { adj.entry(a).or_default().push(b); adj.entry(b).or_default().push(a); } } }
+            let mut adj: HashMap<u32, Vec<u32>> = HashMap::new(); for (a, b) in m.all_edges() { if vs.contains(&a) && vs.contains(&b) { adj.entry(a).or_default().push(b); adj.entry(b).or_default().push(a); } }
             let mut seen: HashSet<u32> = HashSet::new(); let mut out = vec![]; for &v in &vs { if !seen.insert(v) { continue; } let mut g = vec![v]; let mut k = 0; while k < g.len() { for &n in adj.get(&g[k]).map(|x| x.as_slice()).unwrap_or(&[]) { if seen.insert(n) { g.push(n); } } k += 1; } out.push(g); } out };
         for g in groups { let c = m.centroid(g.iter()); for v in g { m.verts[v as usize] = c.to_array(); } }
         merge_verts(m, 1e-6, Some(&vs)); s.clear_sub(); })
@@ -200,7 +213,7 @@ pub fn add_reference(scene: &mut BuildScene, sel: &mut Sel, shared: &mut Shared,
     for p in rgba.chunks_exact_mut(4) { p[3] = (p[3] as f32 * opacity) as u8; }
     let tex = shared.add_texture(&format!("ref_{name}"), w, h, rgba); let mat = scene.new_material(&format!("ref_{name}"), Some(tex)); if let Some(m) = scene.mat_mut(mat) { m.unlit = true; m.alpha = AlphaMode::Blend; m.double_sided = true; }
     let (hh, hw) = (1.0f32, h.max(1) as f32 / 2.0 / w.max(1) as f32); let (sx, sy) = (if hw > 0.0 { 1.0 / (2.0 * hw) } else { 1.0 }, hh); let v: Vec<P3> = match axis { 0 => vec![[-sx, 2.0 * sy, -2.0], [sx, 2.0 * sy, -2.0], [sx, 0.0, -2.0], [-sx, 0.0, -2.0]], 1 => vec![[-2.0, 2.0 * sy, sx], [-2.0, 2.0 * sy, -sx], [-2.0, 0.0, -sx], [-2.0, 0.0, sx]], _ => vec![[-sx, -0.01, -sy], [sx, -0.01, -sy], [sx, -0.01, sy], [-sx, -0.01, sy]] };
-    let mut f = Face::new(vec![0, 1, 2, 3], Some(mat)); f.uv = vec![[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]]; f.tx.auto = false; let id = scene.add_mesh_object(&format!("Reference {}", ["front", "side", "top"][axis as usize]), EMesh { verts: v, faces: vec![f] });
+    let mut f = Face::new(vec![0, 1, 2, 3], Some(mat)); f.uv = vec![[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]]; f.tx.auto = false; let id = scene.add_mesh_object(&format!("Reference {}", ["front", "side", "top"][axis as usize]), EMesh { verts: v, faces: vec![f], ..Default::default() });
     if let Some(o) = scene.obj_mut(id) { o.reference = true; o.locked = true; } scene.touch(); let _ = sel; id
 }
 pub fn set_reference_opacity(scene: &BuildScene, shared: &mut Shared, opacity: f32) { let ids: Vec<u32> = scene.objects.iter().filter(|o| o.reference).flat_map(|o| o.mesh.faces.iter().filter_map(|f| f.m)).filter_map(|m| scene.mat(m).and_then(|m| m.tex)).collect(); for t in shared.textures.iter_mut().filter(|t| ids.contains(&t.id)) { let mut px = (*t.rgba).clone(); for p in px.chunks_exact_mut(4) { p[3] = (opacity * 255.0) as u8; } t.rgba = Arc::new(px); t.rev += 1; } }
@@ -212,7 +225,14 @@ pub fn auto_skin(scene: &mut BuildScene, sel: &Sel) -> R {
     scene.touch(); Ok("skin to bones")
 }
 pub fn fill_selection(scene: &mut BuildScene, sel: &mut Sel, mat: Option<MatId>) -> R {
-    let o = active_mesh(scene, sel).ok_or("Select a mesh object first")?; let vs = sel.sel_verts(&o.mesh); let id = o.id; let mut m = (*o.mesh).clone(); let fi = meshtools::fill(&mut m, &vs, mat)?;
+    let o = active_mesh(scene, sel).ok_or("Select a mesh object first")?; let vs = sel.sel_verts(&o.mesh); let id = o.id; let mut m = (*o.mesh).clone();
+    if vs.len() == 2 {
+        let two: Vec<u32> = vs.into_iter().collect(); let edge = edge_key(two[0], two[1]);
+        if m.all_edges().contains(&edge) { return Err("These two are already joined by an edge".into()); }
+        m.add_wire(edge.0, edge.1); tidy_wires(&mut m);
+        let o = scene.obj_mut(id).unwrap(); *o.mesh_mut() = m; o.fix_morphs(); sel.mode = Mode::Edge; sel.clear_sub(); sel.edges.insert(edge); sel.touch(); scene.touch(); return Ok("make edge");
+    }
+    let fi = meshtools::fill(&mut m, &vs, mat)?; tidy_wires(&mut m);
     let o = scene.obj_mut(id).unwrap(); *o.mesh_mut() = m; sel.mode = Mode::Face; sel.clear_sub(); sel.faces.insert(fi); sel.touch(); scene.touch(); Ok("fill")
 }
 pub fn bridge_selection(scene: &mut BuildScene, sel: &mut Sel) -> R {
@@ -226,22 +246,12 @@ pub fn dissolve_selection(scene: &mut BuildScene, sel: &mut Sel) -> R {
     let o = scene.obj_mut(id).unwrap(); *o.mesh_mut() = m; o.fix_morphs(); sel.clear_sub(); sel.touch(); scene.touch(); Ok("dissolve")
 }
 pub fn recalc_selection(scene: &mut BuildScene, sel: &mut Sel) -> R { with_mesh(scene, sel, "recalculate normals", |o, _| meshtools::recalc_normals(o.mesh_mut())) }
-pub fn loop_cut_edge(scene: &mut BuildScene, sel: &mut Sel, e: Edge, cuts: u32) -> R { with_mesh(scene, sel, "loop cut", |o, s| { loop_cut(o.mesh_mut(), e, cuts); s.clear_sub(); }) }
 pub fn knife(scene: &mut BuildScene, sel: &mut Sel, pts: &[Vec3], eye: Vec3) -> R {
     let o = active_mesh(scene, sel).ok_or("Select a mesh object first")?; let id = o.id; let m = meshtools::cut_path(&o.mesh, pts, eye)?;
     let o = scene.obj_mut(id).unwrap(); *o.mesh_mut() = m; o.fix_morphs(); sel.clear_sub(); sel.touch(); scene.touch(); Ok("knife")
 }
 pub fn flip(scene: &mut BuildScene, sel: &mut Sel) -> R { with_mesh(scene, sel, "flip normals", |o, s| { let m = o.mesh_mut(); let fs: Vec<usize> = if s.mode == Mode::Face { s.faces.iter().copied().collect() } else { (0..m.faces.len()).collect() }; flip_faces(m, &fs); }) }
-pub fn loop_cut_sel(scene: &mut BuildScene, sel: &mut Sel, cuts: u32) -> R {
-    if sel.mode != Mode::Edge || sel.edges.is_empty() { return Err("Loop cut: switch to edge mode (2) and select an edge across the ring".into()); }
-    with_mesh(scene, sel, "loop cut", |o, s| { let e = *s.edges.iter().next().unwrap(); let c = loop_cut(o.mesh_mut(), e, cuts); s.mode = Mode::Vertex; s.clear_sub(); s.verts = c; })
-}
-pub fn symmetrize_sel(scene: &mut BuildScene, sel: &mut Sel, dir: f32) -> R { with_mesh(scene, sel, "symmetrize", |o, s| { symmetrize(o.mesh_mut(), dir, 0); s.clear_sub(); o.sym_x = true; }) }
 pub fn weld(scene: &mut BuildScene, sel: &mut Sel, eps: f32) -> R { with_mesh(scene, sel, "merge vertices", |o, s| { let only = if s.mode != Mode::Object { let v = s.sel_verts(&o.mesh); if v.is_empty() { None } else { Some(v) } } else { None }; merge_verts(o.mesh_mut(), eps, only.as_ref()); s.clear_sub(); }) }
-pub fn make_face_from_verts(scene: &mut BuildScene, sel: &mut Sel, mat: Option<MatId>) -> R {
-    if sel.verts.len() < 3 { return Err("Select 3+ vertices in vertex mode".into()); }
-    with_mesh(scene, sel, "make face", |o, s| { let mut v: Vec<u32> = s.verts.iter().copied().collect(); v.sort_unstable(); let fi = make_face(o.mesh_mut(), v, mat); s.mode = Mode::Face; s.clear_sub(); if fi >= 0 { s.faces.insert(fi as usize); } })
-}
 pub fn mirror(scene: &mut BuildScene, sel: &Sel, axis: usize) -> R { for &id in &sel.objs { if let Some(o) = scene.obj_mut(id) { if o.is_mesh() { mirror_mesh(o.mesh_mut(), axis); o.morphs.clear(); } } } scene.touch(); Ok("mirror") }
 
 pub fn bevel(scene: &mut BuildScene, sel: &mut Sel, w: f32) -> R {
@@ -322,7 +332,7 @@ pub fn add_entity(scene: &mut BuildScene, sel: &mut Sel, kind: &str, at: &Place)
     let (name, k) = match kind { "spawn" => ("PlayerSpawn", ObjKind::Spawn), "empty" => ("Entity", ObjKind::Empty), "spot" => ("Spot", ObjKind::Light), "dir" => ("Sun", ObjKind::Light), _ => ("Light", ObjKind::Light) };
     let id = scene.add_object(name, k); let g = scene.grid; let o = scene.obj_mut(id).unwrap();
     match kind { "spawn" => { o.props.insert("class".into(), "PlayerSpawn".into()); } "empty" => { o.props.insert("class".into(), "Marker".into()); }
-        _ => { o.light = Some(Light { kind: match kind { "spot" => LightKind::Spot, "dir" => LightKind::Dir, _ => LightKind::Omni }, ..Default::default() }); } }
+        _ => { o.light = Some(Light { kind: match kind { "spot" => LightKind::Spot, "dir" => LightKind::Dir, "area" => LightKind::Area, _ => LightKind::Omni }, ..Default::default() }); } }
     o.pos = [snap(at.x, g, at.snap), at.y + if kind == "spawn" { 0.0 } else { 2.0 }, snap(at.z, g, at.snap)]; o.rot = [0.0, at.rot_y, 0.0]; sel.mode = Mode::Object; sel.set_objs(vec![id], scene); id
 }
 pub fn add_camera(scene: &mut BuildScene, sel: &mut Sel, p: Vec3, view_rot: Vec3) -> ObjId {
@@ -336,14 +346,22 @@ pub fn add_bone(scene: &mut BuildScene, sel: &mut Sel, head: Vec3, tail: Vec3, p
 pub fn add_block(scene: &mut BuildScene, sel: &mut Sel, mn: Vec3, mx: Vec3, room: bool, active_mat: Option<MatId>, wall: f32, roof: bool) -> Option<ObjId> {
     let sz = mx - mn; if sz.min_element() < 1e-3 { return None; } let mut m = if room { make_shell(sz.x, sz.y, sz.z, wall, roof) } else { make_box(sz.x, sz.y, sz.z) }; for f in m.faces.iter_mut() { f.m = active_mat; }
     let id = scene.add_mesh_object(if room { "Room" } else { "Block" }, m); let o = scene.obj_mut(id).unwrap(); o.pos = ((mn + mx) * 0.5).to_array(); o.collision = Collision::Trimesh;
-    if room { let t = wall.min(sz.min_element() * 0.3).max(0.01); let top = if roof { mx.y - t } else { mx.y + 0.5 }; o.props.insert("room_out".into(), fmt_boxes(&[(mn, mx)])); o.props.insert("room_in".into(), fmt_boxes(&[(mn + Vec3::splat(t), Vec3::new(mx.x - t, top, mx.z - t))])); }
+    if room { let t = wall.min(sz.min_element() * 0.3).max(0.01); let top = if roof { mx.y - t } else { mx.y + 0.5 }; let place = (Vec3::from(o.pos), Vec3::from(o.scl)); o.props.insert("room_out".into(), fmt_boxes(&[(mn, mx)])); o.props.insert("room_in".into(), fmt_boxes(&[(mn + Vec3::splat(t), Vec3::new(mx.x - t, top, mx.z - t))])); stamp_room(o, place); }
     sel.mode = Mode::Object; sel.set_objs(vec![id], scene); Some(id)
 }
 fn fmt_boxes(b: &[(Vec3, Vec3)]) -> String { b.iter().map(|(a, c)| format!("{},{},{},{},{},{}", a.x, a.y, a.z, c.x, c.y, c.z)).collect::<Vec<_>>().join(";") }
 fn parse_boxes(s: &str) -> Vec<(Vec3, Vec3)> { s.split(';').filter_map(|t| { let v: Vec<f32> = t.split(',').filter_map(|x| x.parse().ok()).collect(); (v.len() == 6).then(|| (Vec3::new(v[0], v[1], v[2]), Vec3::new(v[3], v[4], v[5]))) }).collect() }
+fn stamp_room(o: &mut Object, place: (Vec3, Vec3)) { o.props.insert("room_at".into(), fmt_boxes(&[place])); }
+pub fn room_boxes(o: &Object, key: &str) -> Vec<(Vec3, Vec3)> {
+    let boxes = parse_boxes(o.props.get(key).map(|s| s.as_str()).unwrap_or(""));
+    let Some((from, size)) = o.props.get("room_at").map(|s| parse_boxes(s)).and_then(|v| v.first().copied()) else { return boxes };
+    let (to, now) = (Vec3::from(o.pos), Vec3::from(o.scl));
+    let by = now / Vec3::new(if size.x.abs() < 1e-5 { 1.0 } else { size.x }, if size.y.abs() < 1e-5 { 1.0 } else { size.y }, if size.z.abs() < 1e-5 { 1.0 } else { size.z });
+    boxes.into_iter().map(|(a, b)| { let (a, b) = (to + (a - from) * by, to + (b - from) * by); (a.min(b), a.max(b)) }).collect()
+}
 fn box_cutter(b: (Vec3, Vec3)) -> (EMesh, Mat4) { let s = b.1 - b.0; (make_box(s.x, s.y, s.z), Mat4::from_translation((b.0 + b.1) * 0.5)) }
 pub fn carve_room(scene: &mut BuildScene, new: ObjId) -> Result<Option<ObjId>, String> {
-    let Some(n) = scene.obj(new) else { return Ok(None) }; let nin = parse_boxes(n.props.get("room_in").map(|s| s.as_str()).unwrap_or("")); if nin.is_empty() { return Ok(None); }
+    let Some(n) = scene.obj(new) else { return Ok(None) }; let nin = room_boxes(n, "room_in"); if nin.is_empty() { return Ok(None); }
     let ni = scene.idx(new).unwrap(); let nw = scene.world_of(new); let (na, nb) = scene.world_bounds(ni, &nw); let eps = 0.01;
     let others: Vec<ObjId> = scene.objects.iter().filter(|o| o.id != new && o.is_mesh() && o.rot == [0.0; 3] && o.props.contains_key("room_in")).map(|o| o.id).collect();
     let mut cur = new; let mut merged = 0;
@@ -351,15 +369,15 @@ pub fn carve_room(scene: &mut BuildScene, new: ObjId) -> Result<Option<ObjId>, S
         let ri = scene.idx(rid).unwrap(); let rw = scene.world_of(rid); let (ra, rb) = scene.world_bounds(ri, &rw);
         let (cu, cw) = { let i = scene.idx(cur).unwrap(); let w = scene.world_of(cur); let _ = (na, nb); (scene.world_bounds(i, &w), w) }; let _ = cw;
         if !(ra.cmplt(cu.1 - Vec3::splat(eps)).all() && rb.cmpgt(cu.0 + Vec3::splat(eps)).all()) { continue; }
-        let rin = parse_boxes(scene.obj(rid).unwrap().props.get("room_in").map(|s| s.as_str()).unwrap_or(""));
-        let cin = parse_boxes(scene.obj(cur).unwrap().props.get("room_in").map(|s| s.as_str()).unwrap_or(""));
-        let rout = parse_boxes(scene.obj(rid).unwrap().props.get("room_out").map(|s| s.as_str()).unwrap_or("")); let cout = parse_boxes(scene.obj(cur).unwrap().props.get("room_out").map(|s| s.as_str()).unwrap_or(""));
+        let rin = room_boxes(scene.obj(rid).unwrap(), "room_in");
+        let cin = room_boxes(scene.obj(cur).unwrap(), "room_in");
+        let rout = room_boxes(scene.obj(rid).unwrap(), "room_out"); let cout = room_boxes(scene.obj(cur).unwrap(), "room_out");
         let mut r_mesh = (*scene.obj(rid).unwrap().mesh).clone(); for b in &cin { let (cm, cx) = box_cutter(*b); r_mesh = csg::boolean(&r_mesh, &cm, rw.inverse() * cx, csg::BoolOp::Subtract).or_else(|e| if e.contains("do not overlap") { Ok(r_mesh.clone()) } else { Err(e) })?; }
         let mut c_mesh = (*scene.obj(cur).unwrap().mesh).clone(); let cwm = scene.world_of(cur); for b in &rout { let (cm, cx) = box_cutter(*b); c_mesh = csg::boolean(&c_mesh, &cm, cwm.inverse() * cx, csg::BoolOp::Subtract).or_else(|e| if e.contains("do not overlap") { Ok(c_mesh.clone()) } else { Err(e) })?; }
         let x = rw.inverse() * cwm; let mut u = r_mesh; append_mesh(&mut u, &c_mesh, &|p| x.transform_point3(Vec3::from(p)).to_array(), false);
         let mut allo = rout; allo.extend(cout);
         let mut all = rin; all.extend(cin);
-        let ro = scene.obj_mut(rid).unwrap(); *ro.mesh_mut() = u; ro.fix_morphs(); ro.props.insert("room_in".into(), fmt_boxes(&all)); ro.props.insert("room_out".into(), fmt_boxes(&allo));
+        let ro = scene.obj_mut(rid).unwrap(); *ro.mesh_mut() = u; ro.fix_morphs(); ro.props.insert("room_in".into(), fmt_boxes(&all)); ro.props.insert("room_out".into(), fmt_boxes(&allo)); let place = (Vec3::from(ro.pos), Vec3::from(ro.scl)); stamp_room(ro, place);
         let mut del = HashSet::new(); del.insert(cur); scene.delete_objects(&del); cur = rid; merged += 1;
     }
     let _ = nin; scene.touch(); Ok((merged > 0).then_some(cur))
@@ -368,6 +386,14 @@ pub fn carve_room(scene: &mut BuildScene, new: ObjId) -> Result<Option<ObjId>, S
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test] fn a_moved_room_still_knows_where_its_inside_is() {
+        let mut s = BuildScene::default(); let mut sel = Sel::default();
+        let id = add_block(&mut s, &mut sel, Vec3::ZERO, Vec3::new(4.0, 3.0, 4.0), true, None, 0.2, true).unwrap();
+        let before = room_boxes(s.obj(id).unwrap(), "room_in")[0];
+        { let o = s.obj_mut(id).unwrap(); o.pos[0] += 10.0; o.scl = [2.0, 1.0, 1.0]; }
+        let after = room_boxes(s.obj(id).unwrap(), "room_in")[0];
+        assert!((after.0.x - (12.0 + (before.0.x - 2.0) * 2.0)).abs() < 1e-4 && (after.1.x - after.0.x - (before.1.x - before.0.x) * 2.0).abs() < 1e-4, "{before:?} {after:?}");
+    }
     #[test] fn rooms_have_walls_and_join() {
         let mut s = BuildScene::default(); let mut sel = Sel::default();
         let a = add_block(&mut s, &mut sel, Vec3::new(0.0, 0.0, 0.0), Vec3::new(6.0, 3.0, 6.0), true, None, 0.25, true).unwrap();

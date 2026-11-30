@@ -33,6 +33,7 @@ fn pattern_name(id: &str) -> &'static str { crate::backdrop::PATTERNS.iter().fin
 fn pattern_slab(ui: &mut egui::Ui, cfg: &mut wallpaper::Config) {
     use crate::forge_ui as f;
     f::slab(ui, "Pattern", "", "flame", |ui| {
+        f::toggle(ui, &mut cfg.ligatures, "Ligatures", "Join pairs such as -> and != into one symbol, in every module. Turn off to see every character you typed.");
         f::toggle(ui, &mut cfg.heat, "Show the pattern", "One switch for the pattern everywhere. Drawing areas such as canvases and 3D views always stay clean.");
         if !cfg.heat { return; }
         f::toggle(ui, &mut cfg.pattern_inside, "Also inside modules", "Draws the pattern faintly over each module. Off keeps it on Home, loading and welcome screens only.");
@@ -80,7 +81,7 @@ const WHERE: [(&str, &str, &str); 9] = [
     ("planning", "Board, Notes, Mind, Database and Jams", "The planning tools"),
     ("sound", "Music, Foley and Cut", "The sound tools"),
     ("art", "Art tools", "Paint, Pixel, Fonts, Particles, Brushes and Ref. Off by default so you can judge colours"),
-    ("3d", "3D tools", "Model, Animate, Rooms, Pose and Assets. Off by default so you can judge colours"),
+    ("3d", "3D tools", "Model, Rooms, Pose and Assets. Off by default so you can judge colours"),
     ("levels", "Level and tile editors", "Level and Tiles. Off by default so you can judge colours"),
     ("kiln", "This page", "Settings"),
 ];
@@ -91,9 +92,10 @@ impl Tab for Customize {
     fn help(&self) -> &'static str { "Look: pick a background, choose for every module whether it shows and which picture, set your own pictures and tune how Kiln looks.\nStorage: what you brought into Kiln, how much space it takes, and removing it." }
     fn ui(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
         use crate::forge_ui::{self as f, Tone};
+        if let Some(list) = fd::take_many("customize_own") { let mut added = 0; for p in list { match wallpaper::add_own(&p) { Ok(id) => { added += 1; let mut cfg = wallpaper::config(); if cfg.builtin_random { cfg.builtin_pool.push(id); } else { cfg.builtin = id; } wallpaper::set_config(cfg); } Err(e) => self.msg = e } } if added > 0 { self.msg = format!("Added {added} of your pictures"); } }
         if let Some(target) = self.target.clone() { if let Some(p) = fd::take("customize_pick") { self.msg = match wallpaper::set(&target, &p) { Ok(()) => "Wallpaper set".to_string(), Err(e) => e }; self.target = None; } }
         let mut page = self.page;
-        theme::top_bar(ui, "settings", |ui| { theme::segmented(ui, &mut page, &[(Page::Look, "Look", "Size, effects and backgrounds"), (Page::Storage, "Storage", "What you imported and the space it takes")]); }, |_| {});
+        theme::top_bar(ui, "settings", |ui| { theme::segmented(ui, &mut page, &[(Page::Look, "Look", "Effects and backgrounds"), (Page::Storage, "Storage", "What you imported and the space it takes")]); }, |_| {});
         self.page = page;
         if self.page == Page::Storage { egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::INK1).inner_margin(egui::Margin::same(16))).show_inside(ui, |ui| self.storage.ui(ui)); return; }
         let mut cfg = wallpaper::config(); let before = cfg.clone();
@@ -103,8 +105,7 @@ impl Tab for Customize {
                 theme::segmented(ui, &mut cfg.view_quality, &[(0u8, "Fast", "Fewest pixels and softer while you move: best on slow computers"), (1u8, "Balanced", "Full detail, softer only while moving if your computer cannot keep up"), (2u8, "Sharp", "Every pixel, always, even while moving")]);
             });
             f::slab(ui, "Kiln look", "", "flame", |ui| {
-                f::field(ui, "Interface size", "Makes everything in Kiln bigger or smaller.", |ui| { ui.add(theme::slider(&mut cfg.zoom, 0.8..=1.6).show_value(false)); });
-                if theme::quiet_button(ui, "Reset the look", "Back to the default size, effects and backgrounds").clicked() { let keep = cfg.hidden.clone(); cfg = wallpaper::Config::default(); cfg.hidden = keep; }
+                if theme::quiet_button(ui, "Reset the look", "Back to the default effects and backgrounds").clicked() { let keep = cfg.hidden.clone(); cfg = wallpaper::Config::default(); cfg.hidden = keep; }
             });
             if !self.msg.is_empty() { f::callout(ui, Tone::Moss, &self.msg.clone()); }
         }));
@@ -114,22 +115,23 @@ impl Tab for Customize {
                 f::slab(ui, "Background", "", "layers", |ui| {
                     f::toggle(ui, &mut cfg.on, "Show backgrounds", "One switch for the built-in background and any pictures you set below.");
                     if f::toggle(ui, &mut cfg.builtin_random, "Random from the ones you choose", "Each module gets one of your chosen pictures when you open it, and keeps it until you close it.") && cfg.builtin_random && wallpaper::usable_pool(&cfg.builtin_pool).is_empty() {
-                        cfg.builtin_pool = wallpaper::BUILTIN.iter().map(|b| b.0.to_string()).collect();
+                        cfg.builtin_pool = wallpaper::choices().into_iter().map(|c| c.0).collect();
                     }
                     if cfg.builtin_random {
                         ui.horizontal_wrapped(|ui| {
                             let pool = wallpaper::usable_pool(&cfg.builtin_pool);
                             if pool.is_empty() { ui.label(RichText::new("Click pictures below to choose them").color(theme::WARN)); return; }
                             ui.label(RichText::new(format!("{} chosen. Showing now: {}", pool.len(), builtin_name(&wallpaper::current_builtin(&cfg, "customize")))).color(theme::BONE2));
-                            if ui.add_enabled(pool.len() > 1, egui::Button::new("Pick new ones now")).clicked() { wallpaper::draw_another(&cfg, "customize"); }
+                            if ui.add_enabled(pool.len() > 1, egui::Button::new("Pick new ones now")).on_disabled_hover_text("There is nothing else to pick").clicked() { wallpaper::draw_another(&cfg, "customize"); }
                         });
                     }
                     ui.add_space(4.0);
                     ui.horizontal_wrapped(|ui| {
                         ui.spacing_mut().item_spacing = vec2(14.0, 14.0);
                         let mut choices: Vec<(String, String)> = vec![(String::new(), "None".to_string())];
-                        choices.extend(wallpaper::BUILTIN.iter().map(|b| (b.0.to_string(), b.1.to_string())));
+                        choices.extend(wallpaper::choices());
                         if cfg.builtin_random { choices.retain(|c| !c.0.is_empty()); }
+                        let mut remove_own: Option<String> = None;
                         for (id, name) in choices {
                             let on: bool = if cfg.builtin_random { cfg.builtin_pool.contains(&id) } else { cfg.builtin == id };
                             let (rect, response) = ui.allocate_exact_size(vec2(240.0, 135.0), egui::Sense::click());
@@ -138,12 +140,15 @@ impl Tab for Customize {
                             else if let Some(tex) = wallpaper::builtin_texture(ui.ctx(), &id) { let s = tex.size_vec2(); let k = (rect.width() / s.x).max(rect.height() / s.y); let uw = rect.width() / (s.x * k); let uh = rect.height() / (s.y * k); ui.painter().with_clip_rect(rect).image(tex.id(), rect, egui::Rect::from_min_max(egui::pos2((1.0 - uw) * 0.5, (1.0 - uh) * 0.5), egui::pos2((1.0 + uw) * 0.5, (1.0 + uh) * 0.5)), Color32::WHITE); }
                             ui.painter().rect_stroke(rect, 4.0, egui::Stroke::new(if on { 2.5 } else { 1.0 }, if on { theme::EMBER_HI } else { Color32::from_black_alpha(160) }), egui::StrokeKind::Inside);
                             ui.painter().text(rect.left_bottom() + vec2(8.0, -8.0), egui::Align2::LEFT_BOTTOM, if on { format!("{name}  ✓") } else { name }, egui::FontId::proportional(12.5), Color32::WHITE);
-                            response.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, true, on, wallpaper::BUILTIN.iter().find(|b| b.0 == id).map_or("None", |b| b.1)));
+                            response.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, true, on, if id.is_empty() { "None".to_string() } else { wallpaper::builtin_name(&id) }));
+                            if id.starts_with("own:") { response.context_menu(|ui| { if ui.button(egui::RichText::new("Remove this picture").color(theme::DANGER)).clicked() { remove_own = Some(id.clone()); ui.close(); } }); }
                             if response.on_hover_text(if cfg.builtin_random { "Click to add it to the random ones, or take it out" } else { "Click to use this one" }).clicked() {
                                 if cfg.builtin_random { if on { cfg.builtin_pool.retain(|p| *p != id); } else { cfg.builtin_pool.push(id); } } else { cfg.builtin = id; }
                             }
                         }
+                        if let Some(id) = remove_own { wallpaper::remove_own(&id); let fresh = wallpaper::config(); cfg.builtin_pool = fresh.builtin_pool; cfg.builtin = fresh.builtin; cfg.builtin_by = fresh.builtin_by; self.msg = "Picture removed".to_string(); }
                     });
+                    if theme::quiet_button(ui, "Add your own pictures…", "Copies them into Kiln so they can be a background or one of the random ones. Right-click one to remove it").clicked() { fd::pick_many("customize_own", || crate::tabs::fd::Dialog::new().add_filter("Pictures", &crate::imgfmt::EXTS).outside_projects()); }
                     f::field(ui, "Strength", "How strongly the built-in picture shows. Low keeps text easy to read.", |ui| { ui.add(theme::slider(&mut cfg.builtin_opacity, 0.02..=0.6).show_value(false)); });
                 });
                 f::slab(ui, "Where to show it", "", "fit", |ui| {
@@ -201,7 +206,7 @@ impl Tab for Customize {
     }
 }
 
-fn builtin_name(id: &str) -> String { wallpaper::BUILTIN.iter().find(|b| b.0 == id).map(|b| b.1.to_string()).unwrap_or_else(|| id.to_string()) }
+fn builtin_name(id: &str) -> String { wallpaper::builtin_name(id) }
 
 fn pick_builtin(ui: &mut egui::Ui, cfg: &mut wallpaper::Config, key: &str, enabled: bool) {
     let current: String = cfg.builtin_by.get(key).cloned().unwrap_or_default();
@@ -210,8 +215,8 @@ fn pick_builtin(ui: &mut egui::Ui, cfg: &mut wallpaper::Config, key: &str, enabl
         egui::ComboBox::from_id_salt(("builtin_for", key)).selected_text(shown).width(190.0).show_ui(ui, |ui| {
             if ui.selectable_label(current.is_empty(), "Default").clicked() { cfg.builtin_by.remove(key); }
             if ui.selectable_label(current == "none", "None").clicked() { cfg.builtin_by.insert(key.to_string(), "none".to_string()); }
-            for (id, name, _) in wallpaper::BUILTIN {
-                if ui.selectable_label(current == id, name).clicked() { cfg.builtin_by.insert(key.to_string(), id.to_string()); }
+            for (id, name) in wallpaper::choices() {
+                if ui.selectable_label(current == id, name).clicked() { cfg.builtin_by.insert(key.to_string(), id.clone()); }
             }
         });
     });

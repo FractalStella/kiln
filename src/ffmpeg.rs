@@ -9,7 +9,7 @@ pub fn exe(name: &str) -> PathBuf {
     PathBuf::from(name)
 }
 pub fn command(name: &str) -> Command {
-    #[allow(unused_mut)] let mut c = Command::new(exe(name));
+    #[allow(unused_mut)] let mut c = crate::engine_command::engine_command(exe(name));
     #[cfg(windows)] { use std::os::windows::process::CommandExt; c.creation_flags(0x0800_0000); }
     c
 }

@@ -370,8 +370,8 @@ impl FontTab {
             ui.add_space(4.0); progress(ui, done, total);
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.spacing_mut().item_spacing.x = 6.0;
-                let r = theme::primary_button(ui, "export", "Export font", "Save a .ttf that installs like any font and works in Godot, Unity and on the web");
-                egui::Popup::menu(&r).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| self.export_sheet(ui));
+                let r = theme::primary_button(ui, "export", "Export", "Save a .ttf that installs like any font and works in Godot, Unity and on the web");
+                crate::theme::export_window(&r, |ui| self.export_sheet(ui));
                 let has_layouts = !self.doc.layouts.is_empty(); let mut want: Option<&'static str> = None; let mut pressure = self.pen_pressure;
                 theme::more_menu(ui, "More", |ui| {
                     if ui.button("Save template pages…").clicked() { want = Some("template"); ui.close(); }
@@ -385,8 +385,6 @@ impl FontTab {
                 self.pen_pressure = pressure; if let Some(w) = want { self.todo.push(w); }
                 if theme::quiet_button(ui, "Font info", "Spacing and guide-line heights for the whole font").clicked() { self.info_open = !self.info_open; }
                 ui.add_space(4.0);
-                ui.add_enabled_ui(!self.redo.is_empty(), |ui| { if theme::tool_button(ui, "redo", false, "Redo", "Ctrl+Shift+Z", "").clicked() { self.todo.push("redo"); } });
-                ui.add_enabled_ui(!self.undo.is_empty(), |ui| { if theme::tool_button(ui, "undo", false, "Undo", "Ctrl+Z", "").clicked() { self.todo.push("undo"); } });
             });
         });
     }
@@ -420,6 +418,7 @@ impl FontTab {
     }
     fn info_window(&mut self, ctx: &egui::Context) {
         let mut open = self.info_open;
+        if open && crate::theme::esc(ctx) { open = false; }
         egui::Window::new("Font info").open(&mut open).collapsible(false).resizable(false).default_width(260.0).anchor(egui::Align2::RIGHT_TOP, vec2(-16.0, 60.0)).show(ctx, |ui| {
             theme::section(ui, "Spacing");
             metric(ui, "Side room", &mut self.doc.bearing, 0..=300, "Space on each side of every character, in font units (1000 = the font size)");
@@ -504,7 +503,6 @@ impl FontTab {
         if total == 0 { theme::empty_state(ui, area, "What should the font cover?", "Tick character sets on the left: letters, numbers, other alphabets, emoji.", &[]); return; }
         ui.horizontal(|ui| {
             theme::segmented(ui, &mut self.list_missing, &[(false, "All", "Every character of the font"), (true, "Not drawn yet", "Only what is left to draw")]);
-            ui.add_space(6.0); crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Right-click a character to copy, paste or clear it.");
         });
         ui.add_space(6.0);
         if done == 0 {
@@ -551,9 +549,9 @@ impl FontTab {
         let mut out = None; if resp.clicked() { out = Some("open"); }
         resp.context_menu(|ui| {
             if ui.button("Draw").clicked() { out = Some("open"); ui.close(); }
-            if ui.add_enabled(has, egui::Button::new("Copy drawing")).clicked() { out = Some("copy"); ui.close(); }
-            if ui.add_enabled(self.clip.is_some(), egui::Button::new("Paste drawing")).clicked() { out = Some("paste"); ui.close(); }
-            if ui.add_enabled(has, egui::Button::new("Clear")).clicked() { out = Some("clear"); ui.close(); }
+            if ui.add_enabled(has, egui::Button::new("Copy drawing")).on_disabled_hover_text("This character is not drawn yet").clicked() { out = Some("copy"); ui.close(); }
+            if ui.add_enabled(self.clip.is_some(), egui::Button::new("Paste drawing")).on_disabled_hover_text("Copy a drawing first").clicked() { out = Some("paste"); ui.close(); }
+            if ui.add_enabled(has, egui::Button::new("Clear")).on_disabled_hover_text("This character is not drawn yet").clicked() { out = Some("clear"); ui.close(); }
         });
         resp.on_hover_text(format!("{}   {}\n{}", self.label(c), chars::code(c), if has { "Drawn. Click to edit" } else { "Not drawn yet. Click to draw it" }));
         out
@@ -569,9 +567,9 @@ impl FontTab {
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 8.0;
             let at = self.list.iter().position(|c| *c == self.sel);
-            if ui.add_enabled(at.is_some_and(|i| i > 0), egui::Button::new("‹")).on_hover_text("Previous character (Left arrow)").clicked() { if let Some(i) = at { self.sel = self.list[i - 1]; } }
+            if ui.add_enabled(at.is_some_and(|i| i > 0), egui::Button::new("‹")).on_disabled_hover_text("This is the first one").on_hover_text("Previous character (Left arrow)").clicked() { if let Some(i) = at { self.sel = self.list[i - 1]; } }
             ui.label(egui::RichText::new(self.label(self.sel)).font(egui::FontId::new(16.0, theme::semibold())).color(theme::BONE));
-            if ui.add_enabled(at.is_some_and(|i| i + 1 < self.list.len()), egui::Button::new("›")).on_hover_text("Next character (Right arrow)").clicked() { if let Some(i) = at { self.sel = self.list[i + 1]; } }
+            if ui.add_enabled(at.is_some_and(|i| i + 1 < self.list.len()), egui::Button::new("›")).on_disabled_hover_text("This is the last one").on_hover_text("Next character (Right arrow)").clicked() { if let Some(i) = at { self.sel = self.list[i + 1]; } }
             ui.separator();
             let (_, _, title, _, desc) = TOOLS.iter().find(|t| t.0 == self.tool).copied().unwrap_or(TOOLS[0]);
             ui.label(egui::RichText::new(title).color(theme::BONE));
@@ -594,9 +592,9 @@ impl FontTab {
             ui.vertical(|ui| { ui.add_space(4.0); ui.label(egui::RichText::new(chars::code(c)).monospace().color(theme::BONE2)); ui.label(egui::RichText::new(if has { "Drawn" } else { "Not drawn yet" }).small().color(if has { theme::MOSS } else { theme::BONE3 })); });
         });
         ui.horizontal(|ui| {
-            if ui.add_enabled(has, egui::Button::new("Copy")).on_hover_text("Ctrl+C").clicked() { self.todo.push("copy"); }
-            if ui.add_enabled(self.clip.is_some(), egui::Button::new("Paste")).on_hover_text("Ctrl+V: put the copied drawing into this character, a quick start for similar letters").clicked() { self.todo.push("paste"); }
-            if ui.add_enabled(has, egui::Button::new("Clear")).on_hover_text("Delete").clicked() { self.todo.push("clear"); }
+            if ui.add_enabled(has, egui::Button::new("Copy")).on_disabled_hover_text("This character is not drawn yet").on_hover_text("Ctrl+C").clicked() { self.todo.push("copy"); }
+            if ui.add_enabled(self.clip.is_some(), egui::Button::new("Paste")).on_disabled_hover_text("Copy a drawing first").on_hover_text("Ctrl+V: put the copied drawing into this character, a quick start for similar letters").clicked() { self.todo.push("paste"); }
+            if ui.add_enabled(has, egui::Button::new("Clear")).on_disabled_hover_text("This character is not drawn yet").on_hover_text("Delete").clicked() { self.todo.push("clear"); }
         });
         if has {
             theme::section(ui, "Room around it");
@@ -763,6 +761,8 @@ impl FontTab {
 }
 
 impl Tab for FontTab {
+    fn undo_step(&mut self, redo: bool) -> bool { self.step(!redo); true }
+    fn forge_files(&mut self, stem: &str, _cx: &mut TabCtx) -> Vec<crate::auto_export::ForgeFile> { self.build_font().ok().map(|b| vec![crate::auto_export::ForgeFile::new("fonts", format!("{stem}.ttf"), b)]).unwrap_or_default() }
     fn assets(&self) -> Vec<crate::tabs::library::Provided> {
         if self.masks.is_empty() { return vec![]; }
         let (doc, masks, list) = (self.doc.clone(), self.masks.clone(), self.list.clone()); let n = masks.len(); let file = format!("{}.ttf", slug(&self.doc.name)); let name = self.doc.name.clone();

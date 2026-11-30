@@ -1,7 +1,6 @@
 use super::{keyops::*, *};
 use crate::theme;
 
-#[derive(Clone, Copy)] pub struct ClipDrag(pub u32);
 
 pub(super) fn clip_list(ui: &mut egui::Ui, anims: &[(u32, String)], cur: Option<u32>) -> (Option<u32>, Option<(u32, usize)>) {
     let key = egui::Id::unique("rig2d_clip_drag"); let mut held: Option<u32> = ui.data(|d| d.get_temp(key));
@@ -72,25 +71,25 @@ impl Rig2d {
     }
     fn clip_menu(&mut self, ui: &mut egui::Ui) {
         if ui.button("New clip").clicked() { if let Some(d) = self.doc.as_mut() { let id = d.new_id(); let n = d.anims.len() + 1; d.anims.push(Anim::new(id, &format!("anim{n}"))); self.anim = Some(id); self.t = 0.0; self.commit(); } ui.close(); }
-        if ui.add_enabled(self.anim.is_some(), egui::Button::new("Duplicate clip")).clicked() { if let Some(a) = self.cur_anim().cloned() { if let Some(d) = self.doc.as_mut() { let mut c = a; c.id = d.new_id(); c.name = format!("{}_copy", c.name); self.anim = Some(c.id); d.anims.push(c); self.commit(); } } ui.close(); }
+        if ui.add_enabled(self.anim.is_some(), egui::Button::new("Duplicate clip")).on_disabled_hover_text("Make a clip first").clicked() { if let Some(a) = self.cur_anim().cloned() { if let Some(d) = self.doc.as_mut() { let mut c = a; c.id = d.new_id(); c.name = format!("{}_copy", c.name); self.anim = Some(c.id); d.anims.push(c); self.commit(); } } ui.close(); }
         if let Some(aid) = self.anim { let mut done = false;
             if let Some(a) = self.doc.as_mut().and_then(|d| d.anims.iter_mut().find(|a| a.id == aid)) { ui.horizontal(|ui| { ui.label("Name"); let r = ui.add(egui::TextEdit::singleline(&mut a.name).desired_width(120.0).vertical_align(egui::Align::Center)); done = r.lost_focus(); }); }
             if done { self.commit(); }
-            ui.separator(); if ui.button("Delete clip…").clicked() { self.x.del_clip = Some(aid); ui.close(); } }
+            ui.separator(); if ui.button(eframe::egui::RichText::new("Delete clip…").color(crate::theme::DANGER)).clicked() { self.x.del_clip = Some(aid); ui.close(); } }
     }
     pub(super) fn keys_menu(&mut self, ui: &mut egui::Ui) {
         let n = self.x.ksel.len(); ui.label(egui::RichText::new(crate::pl(format!("{n} key(s) selected"))).small().color(theme::BONE3));
         if ui.button("Select all  (Ctrl+A)").on_hover_text("All keys of the selected target; with All targets ticked, every target (Ctrl+Shift+A always selects every target)").clicked() { self.select_all_keys(false); ui.close(); }
         let any = n > 0 || !self.x.frames.is_empty();
-        if ui.add_enabled(any, egui::Button::new("Select none")).clicked() { self.x.ksel.clear(); self.x.frames.clear(); ui.close(); }
+        if ui.add_enabled(any, egui::Button::new("Select none")).on_disabled_hover_text("Select keys first").clicked() { self.x.ksel.clear(); self.x.frames.clear(); ui.close(); }
         if ui.button("Select frame at playhead").on_hover_text("Every key of every bone and layer at the playhead (same as clicking the All keys row)").clicked() { self.select_frame(); ui.close(); }
         ui.separator();
         if n > 0 { let first = self.cur_anim().and_then(|a| self.x.ksel.first().and_then(|s| { let tr = track_of(a, s.target)?; s.ch.and_then(|c| tr.chan(c).iter().find(|k| tq(k.t) == s.t)).map(|k| k.e) }));
             ui.menu_button(format!("Ease: {:?}", first.unwrap_or(Ease::Linear)), |ui| { for x in [Ease::Linear, Ease::Smooth, Ease::In, Ease::Out, Ease::Step, Ease::Bezier] { if ui.selectable_label(first == Some(x), format!("{x:?}")).clicked() { self.edit_keys(|a, sel| { set_ease(a, sel, x); true }); ui.close(); } } }); }
-        if ui.add_enabled(any, egui::Button::new("Copy  (Ctrl+C)")).clicked() { self.copy_keys_cmd(); ui.close(); }
-        if ui.add_enabled(!self.x.clip.is_empty() || !self.x.xclip.is_empty(), egui::Button::new("Paste at playhead  (Ctrl+V)")).on_hover_text("A clipboard from one target can be pasted onto another selected bone / layer").clicked() { self.paste_keys_cmd(); ui.close(); }
-        if ui.add_enabled(any, egui::Button::new("Duplicate at playhead")).on_hover_text("Copy the selected keys and paste them at the playhead in one go").clicked() { self.copy_keys_cmd(); self.paste_keys_cmd(); ui.close(); }
-        if ui.add_enabled(any, egui::Button::new("Delete  (Del)")).clicked() { self.delete_key(); ui.close(); }
+        if ui.add_enabled(any, egui::Button::new("Copy  (Ctrl+C)")).on_disabled_hover_text("Select keys first").clicked() { self.copy_keys_cmd(); ui.close(); }
+        if ui.add_enabled(!self.x.clip.is_empty() || !self.x.xclip.is_empty(), egui::Button::new("Paste at playhead  (Ctrl+V)")).on_disabled_hover_text("Copy keys first").on_hover_text("A clipboard from one target can be pasted onto another selected bone / layer").clicked() { self.paste_keys_cmd(); ui.close(); }
+        if ui.add_enabled(any, egui::Button::new("Duplicate at playhead")).on_disabled_hover_text("Select keys first").on_hover_text("Copy the selected keys and paste them at the playhead in one go").clicked() { self.copy_keys_cmd(); self.paste_keys_cmd(); ui.close(); }
+        if ui.add_enabled(any, egui::Button::new("Delete  (Del)")).on_disabled_hover_text("Select keys first").clicked() { self.delete_key(); ui.close(); }
         ui.separator();
         ui.add_enabled_ui(n > 0, |ui| ui.horizontal(|ui| { ui.add(crate::theme::drag_value(&mut self.x.tscale).speed(0.01).range(0.1..=8.0).prefix("x ")); if ui.button("Scale timing").on_hover_text("Scale the selected keys' times about the playhead (or the first selected key when the playhead is outside them)").clicked() {
             let (f, t) = (self.x.tscale, self.t); self.edit_keys(|a, sel| { let lo = sel.iter().map(|s| s.t).min().unwrap_or(0) as f32 / 1e4; let hi = sel.iter().map(|s| s.t).max().unwrap_or(0) as f32 / 1e4; let piv = if t >= lo && t <= hi { t } else { lo }; scale_keys(a, sel, f, piv); true }); } }));
@@ -152,7 +151,7 @@ impl Rig2d {
             match name { None => self.x.del_clip = None, Some(name) => { let mut act = None;
                 egui::Window::new("Delete clip?").collapsible(false).resizable(false).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(ui.ctx(), |ui| {
                     ui.label(format!("Delete the animation clip '{name}' and all its keys?")); ui.label(egui::RichText::new("Ctrl+Z brings it back.").small().color(theme::BONE3));
-                    ui.horizontal(|ui| { if ui.button("Delete").clicked() { act = Some(true); } if ui.button("Cancel").clicked() { act = Some(false); } }); });
+                    ui.horizontal(|ui| { if ui.button(eframe::egui::RichText::new("Delete").color(crate::theme::DANGER)).clicked() { act = Some(true); } if ui.button("Cancel").clicked() { act = Some(false); } }); });
                 match act { Some(true) => { if let Some(d) = self.doc.as_mut() { d.anims.retain(|a| a.id != cid); self.anim = d.anims.first().map(|a| a.id); } self.playing = false; self.x.ksel.clear(); self.x.del_clip = None; self.dirty = true; self.commit(); } Some(false) => self.x.del_clip = None, None => {} } } } }
         if self.x.curves && self.mode == Mode::Animate { self.curves_view(ui); } else { self.dope(ui); }
     }
@@ -232,10 +231,10 @@ impl Rig2d {
             return;
         }
         kp.line_segment([pos2(px, rect.min.y), pos2(px, rect.max.y)], Stroke::new(1.5, theme::EMBER));
-        if (self.x.tzoom - 1.0).abs() > 1e-3 { painter.text(rect.right_bottom() + vec2(-8.0, -lane_h - 6.0), egui::Align2::RIGHT_BOTTOM, format!("zoom {:.0}%  ·  Shift+wheel pans  ·  double-click the ruler to fit", self.x.tzoom * 100.0), egui::FontId::proportional(9.0), theme::BONE3); }
+        if (self.x.tzoom - 1.0).abs() > 1e-3 { painter.text(rect.right_bottom() + vec2(-8.0, -lane_h - 6.0), egui::Align2::RIGHT_BOTTOM, format!("zoom {:.0}%  ·  Shift+wheel pans  ·  double-click the ruler to fit", self.x.tzoom * 100.0), egui::FontId::proportional(10.0), theme::BONE3); }
         let shift = ui.input(|i| i.modifiers.shift || i.modifiers.command);
-        let hit_at = |p: Pos2| keys_px.iter().filter(|(k, _)| (k.x - p.x).abs() < 8.0 && (k.y - p.y).abs() < row_h / 2.0).min_by(|a, b| (a.0.x - p.x).abs().partial_cmp(&(b.0.x - p.x).abs()).unwrap()).map(|(_, s)| *s);
-        let hit_grp = |p: Pos2| grp_px.iter().filter(|(k, ..)| (k.x - p.x).abs() < 8.0 && (k.y - p.y).abs() < row_h / 2.0).min_by(|a, b| (a.0.x - p.x).abs().partial_cmp(&(b.0.x - p.x).abs()).unwrap()).map(|(_, t, g, m)| (*t, g.clone(), *m));
+        let hit_at = |p: Pos2| keys_px.iter().filter(|(k, _)| (k.x - p.x).abs() < 8.0 && (k.y - p.y).abs() < row_h / 2.0).min_by(|a, b| (a.0.x - p.x).abs().total_cmp(&(b.0.x - p.x).abs())).map(|(_, s)| *s);
+        let hit_grp = |p: Pos2| grp_px.iter().filter(|(k, ..)| (k.x - p.x).abs() < 8.0 && (k.y - p.y).abs() < row_h / 2.0).min_by(|a, b| (a.0.x - p.x).abs().total_cmp(&(b.0.x - p.x).abs())).map(|(_, t, g, m)| (*t, g.clone(), *m));
         let snap = |t: f32| (t * a.fps).round() / a.fps;
         if fx_tracks::dope_interact(self, ui, &resp, &fx_px, fx_header, &x2t, a.fps, shift) { return; }
         if resp.drag_started() { if let Some(p) = ui.input(|i| i.pointer.press_origin()).or(resp.interact_pointer_pos()) {
@@ -269,7 +268,7 @@ impl Rig2d {
             else if let Some(ks) = hit_at(p) { if shift { if let Some(i) = self.x.ksel.iter().position(|s| *s == ks) { self.x.ksel.remove(i); } else { self.x.ksel.push(ks); } } else { self.x.ksel = vec![ks]; self.x.frames.clear(); } self.t = ks.t as f32 / 1e4; }
             else { if !shift { self.x.ksel.clear(); self.x.frames.clear(); } self.t = snap(x2t(p.x)); }
             self.dirty = true; self.refresh_pose(); } }
-        if self.x.tl_all && rows.len() > vis { painter.text(rect.right_top() + vec2(-8.0, 12.0), egui::Align2::RIGHT_CENTER, "scroll for more rows", egui::FontId::proportional(9.0), theme::BONE3); }
+        if self.x.tl_all && rows.len() > vis { painter.text(rect.right_top() + vec2(-8.0, 12.0), egui::Align2::RIGHT_CENTER, "scroll for more rows", egui::FontId::proportional(10.0), theme::BONE3); }
         let lane = Rect::from_min_max(pos2(rect.min.x, rect.max.y - lane_h), rect.max); let mut evs = a.sfx.clone();
         let o = crate::sfx::ui::lane(ui, lane, &t2x, &x2t, a.length, a.fps, &mut evs, &mut self.x.sfx_lane);
         if o.changed { if let Some(an) = self.anim_mut() { an.sfx = evs; } self.dirty = true; } if o.commit { self.commit(); }

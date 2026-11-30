@@ -82,7 +82,7 @@ impl Engine {
             }
             response.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(if cols * rows > 1 { "Click a square to show that frame" } else { "Click to choose another picture" });
             ui.horizontal(|ui| {
-                if ui.button("Remove").clicked() { acts.push(Act::SetProp("texture".into(), String::new())); }
+                if ui.button(eframe::egui::RichText::new("Remove").color(crate::theme::DANGER)).clicked() { acts.push(Act::SetProp("texture".into(), String::new())); }
                 if let Some(t) = &shown { let s = t.size(); ui.label(RichText::new(format!("{} × {} px", s[0], s[1])).size(11.0).color(theme::BONE3)); }
             });
             if let (Some(mut h), Some(mut v)) = (across, down) {

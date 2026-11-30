@@ -19,13 +19,11 @@ impl Cut {
         egui::Panel::bottom("cut_timeline").default_size(th).size_range(170.0..=560.0).resizable(true).frame(theme::card()).show(ui, |ui| {
             ui.horizontal(|ui| {
                 let has = matches!(self.sel, Sel::Clip(_));
-                if ui.add_enabled(has, egui::Button::new("✂ Split").min_size(vec2(0.0, 26.0))).on_hover_text("S - cut the selected clip at the playhead").clicked() { self.todo.push("split"); }
-                if ui.add_enabled(!matches!(self.sel, Sel::None), egui::Button::new("Delete").min_size(vec2(0.0, 26.0))).on_hover_text("Delete - remove the selected clip or title").clicked() { self.todo.push("delete"); }
-                if ui.add_enabled(self.sel_active().is_some(), egui::Button::new("◆ Keyframe").min_size(vec2(0.0, 26.0))).on_hover_text("K - keep the selected clip's position, size and turn at the playhead (animate between keyframes)").clicked() { if let Some((i, s)) = self.sel_active() { let sn = self.snap(); self.doc.clips[i].add_key(self.head - s, sn); self.insp = 2; } }
+                if ui.add_enabled(has, egui::Button::new("✂ Split").min_size(vec2(0.0, 26.0))).on_disabled_hover_text("Pick a clip on the timeline first").on_hover_text("S - cut the selected clip at the playhead").clicked() { self.todo.push("split"); }
+                if ui.add_enabled(!matches!(self.sel, Sel::None), egui::Button::new("Delete").min_size(vec2(0.0, 26.0))).on_disabled_hover_text("Select something first").on_hover_text("Delete - remove the selected clip or title").clicked() { self.todo.push("delete"); }
+                if ui.add_enabled(self.sel_active().is_some(), egui::Button::new("◆ Keyframe").min_size(vec2(0.0, 26.0))).on_disabled_hover_text("Pick a clip or title first").on_hover_text("K - keep the selected clip's position, size and turn at the playhead (animate between keyframes)").clicked() { if let Some((i, s)) = self.sel_active() { let sn = self.snap(); self.doc.clips[i].add_key(self.head - s, sn); self.insp = 2; } }
                 if ui.add(egui::Button::new("Close gaps").min_size(vec2(0.0, 26.0))).on_hover_text("Move the V1 clips together so nothing black shows between them").clicked() { self.todo.push("pack"); }
                 ui.separator();
-                if ui.add_enabled(!self.undo.is_empty(), egui::Button::new("Undo").min_size(vec2(0.0, 26.0))).on_hover_text("Ctrl+Z").clicked() { self.todo.push("undo"); }
-                if ui.add_enabled(!self.redo.is_empty(), egui::Button::new("Redo").min_size(vec2(0.0, 26.0))).on_hover_text("Ctrl+Shift+Z").clicked() { self.todo.push("redo"); }
                 ui.toggle_value(&mut self.snapping, "Snap").on_hover_text("N - edges stick to other edges and the playhead");
                 ui.label(egui::RichText::new(clock(self.head)).monospace().size(14.0).color(theme::EMBER_HI)).on_hover_text("Where the playhead is");
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { if ui.button("Fit").on_hover_text("Show the whole timeline").clicked() { self.pps = ((ui.ctx().content_rect().width() - 160.0) / (self.doc.end() + 2.0)).clamp(8.0, 240.0); } ui.spacing_mut().slider_width = 100.0; ui.add(theme::slider(&mut self.pps, 8.0..=240.0).show_value(false)).on_hover_text("Zoom the timeline (+ and -, or Ctrl+wheel)"); ui.label(egui::RichText::new("Zoom").color(theme::BONE3)); });
@@ -138,7 +136,7 @@ impl Cut {
                 3 => { for (id, n, tip) in ANIMS { row(ui, format!("anim:{id}"), n, tip, theme::GOLD); }
                     ui.add_space(6.0); ui.label(egui::RichText::new("K keyframes position, size and rotation.").small().color(theme::BONE3)); }
                 _ => {
-                    if self.doc.media.is_empty() { ui.label(egui::RichText::new("Your video, audio and pictures appear here.").color(theme::BONE2)); ui.add_space(6.0); if ui.add(egui::Button::new("Add media…").min_size(vec2(0.0, 28.0))).clicked() { self.todo.push("import"); } return; }
+                    if self.doc.media.is_empty() { ui.label(egui::RichText::new(if self.probing.is_empty() { "Your video, audio and pictures appear here." } else { "Reading your files…" }).color(theme::BONE2)); ui.add_space(6.0); if ui.add(egui::Button::new("Add media…").min_size(vec2(0.0, 28.0))).clicked() { self.todo.push("import"); } return; }
                     ui.label(egui::RichText::new("Double-click or + puts a file at the end of the timeline.").small().color(theme::BONE3)); ui.add_space(4.0);
                     let mut add = None; let used: Vec<usize> = self.doc.clips.iter().map(|c| c.media).collect();
                     for (i, m) in self.doc.media.iter().enumerate() {
@@ -146,7 +144,7 @@ impl Cut {
                         p.rect_filled(r, 6.0, if resp.hovered() { theme::INK2 } else { theme::INK1 });
                         let col = if m.still { TTL } else if m.video { VID } else { AUD };
                         let thr = Rect::from_min_size(r.min + vec2(6.0, 6.0), vec2(48.0, 32.0)); p.rect_filled(thr, 4.0, col);
-                        p.text(thr.center(), egui::Align2::CENTER_CENTER, if m.still { "PIC" } else if m.video { "VIDEO" } else { "AUDIO" }, egui::FontId::proportional(9.5), theme::BONE);
+                        p.text(thr.center(), egui::Align2::CENTER_CENTER, if m.still { "PIC" } else if m.video { "VIDEO" } else { "AUDIO" }, egui::FontId::proportional(10.0), theme::BONE);
                         let c = p.with_clip_rect(Rect::from_min_max(pos2(thr.right() + 8.0, r.top()), r.max - vec2(30.0, 0.0)));
                         c.text(pos2(thr.right() + 8.0, r.top() + 14.0), egui::Align2::LEFT_CENTER, name(m), egui::FontId::new(12.5, theme::semibold()), theme::BONE);
                         c.text(pos2(thr.right() + 8.0, r.top() + 31.0), egui::Align2::LEFT_CENTER, format!("{}{}", if m.still { "picture".to_string() } else { clock(m.dur) }, if used.contains(&i) { "  · on the timeline" } else { "" }), egui::FontId::proportional(11.0), theme::BONE3);
@@ -264,7 +262,7 @@ impl Cut {
             ui.scope_builder(egui::UiBuilder::new().max_rect(strip).layout(egui::Layout::left_to_right(egui::Align::Center)), |ui| {
                 let en = self.sel_active().is_some();
                 for (t, l, tip) in [(Tool::Off, "Select", "Esc - no on-viewer tool"), (Tool::Move, "Move", "Drag to move the clip, wheel to resize, drag the dot to turn"), (Tool::Crop, "Crop", "Drag the picture's edges"), (Tool::Mask, "Mask", "Draw and edit masks"), (Tool::Zoom, "Zoom in on…", "Draw where the shot starts, then where it ends"), (Tool::Pick, "Pick key colour", "Click the colour to turn see-through")] {
-                    if ui.add_enabled(en || t == Tool::Off, egui::Button::new(l).selected(self.tool == t).min_size(vec2(0.0, 24.0))).on_hover_text(tip).clicked() { self.tool = t; self.kb_start = None; self.new_mask = None; if t == Tool::Pick { self.insp = 3; } if t == Tool::Mask { self.insp = 4; } }
+                    if ui.add_enabled(en || t == Tool::Off, egui::Button::new(l).selected(self.tool == t).min_size(vec2(0.0, 24.0))).on_disabled_hover_text("Pick a clip or title first").on_hover_text(tip).clicked() { self.tool = t; self.kb_start = None; self.new_mask = None; if t == Tool::Pick { self.insp = 3; } if t == Tool::Mask { self.insp = 4; } }
                 }
             });
             if self.sel_active().is_none() && self.tool != Tool::Off { self.tool = Tool::Off; }

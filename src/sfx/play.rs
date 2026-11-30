@@ -3,15 +3,25 @@ use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use rtrb::{Producer, RingBuffer};
 use std::sync::{atomic::{AtomicBool, AtomicU64, Ordering}, Arc, Mutex, OnceLock};
 
-struct Voice { pcm: Arc<Pcm>, pos: f64, step: f64, gain: f32, tag: u64 }
+struct Voice { pcm: Arc<Pcm>, pos: f64, step: f64, gain: f32, tag: u64, order: u64 }
 struct Out { tx: Mutex<Producer<Voice>>, rate: f32 }
 static OUT: OnceLock<Option<Out>> = OnceLock::new();
 static STOP: AtomicBool = AtomicBool::new(false);
 static POS: AtomicU64 = AtomicU64::new(0);
+static ORDER: AtomicU64 = AtomicU64::new(0);
+static MASTER: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0x3f80_0000);
+pub fn set_master(v: f32) { MASTER.store(v.clamp(0.0, 1.0).to_bits(), Ordering::Relaxed); }
+pub fn master() -> f32 { f32::from_bits(MASTER.load(Ordering::Relaxed)) }
+static AFTER_STOP: AtomicU64 = AtomicU64::new(0);
+
+fn take_new(voices: &mut Vec<Voice>, rx: &mut rtrb::Consumer<Voice>) {
+    if STOP.swap(false, Ordering::AcqRel) { let after = AFTER_STOP.load(Ordering::Acquire); while let Ok(v) = rx.pop() { if v.order > after && voices.len() < 32 { voices.push(v); } } voices.retain(|v| v.order > after); return; }
+    while let Ok(v) = rx.pop() { if voices.len() < 32 { voices.push(v); } }
+}
 
 fn build<T: cpal::SizedSample + cpal::FromSample<f32>>(dev: &cpal::Device, sc: cpal::StreamConfig, mut mix: impl FnMut(&mut [f32]) + Send + 'static) -> Option<cpal::Stream> {
     let mut scratch: Vec<f32> = Vec::with_capacity(1 << 14);
-    dev.build_output_stream(sc, move |data: &mut [T], _: &cpal::OutputCallbackInfo| { scratch.resize(data.len(), 0.0); mix(&mut scratch); for (o, s) in data.iter_mut().zip(&scratch) { *o = T::from_sample(*s); } }, |e| eprintln!("sfx stream error: {e}"), None).ok()
+    dev.build_output_stream(sc, move |data: &mut [T], _: &cpal::OutputCallbackInfo| { scratch.resize(data.len(), 0.0); mix(&mut scratch); let level = master(); for (o, s) in data.iter_mut().zip(&scratch) { *o = T::from_sample(*s * level); } }, |e| eprintln!("sfx stream error: {e}"), None).ok()
 }
 
 fn out() -> Option<&'static Out> {
@@ -25,8 +35,7 @@ fn out() -> Option<&'static Out> {
             let format = cfg.sample_format(); let sc: cpal::StreamConfig = cfg.into(); let (ch, sr) = (sc.channels as usize, sc.sample_rate as f32);
             let mut voices: Vec<Voice> = Vec::with_capacity(32);
             let mix = move |data: &mut [f32]| {
-                while let Ok(v) = rx.pop() { if voices.len() < 32 { voices.push(v); } }
-                if STOP.swap(false, Ordering::Relaxed) { voices.clear(); }
+                take_new(&mut voices, &mut rx);
                 for f in data.chunks_mut(ch) { let mut s = 0f32;
                     for v in voices.iter_mut() { let i = v.pos as usize; if i + 1 < v.pcm.data.len() { let fr = (v.pos - i as f64) as f32; s += (v.pcm.data[i] + (v.pcm.data[i + 1] - v.pcm.data[i]) * fr) * v.gain; } v.pos += v.step; }
                     let s = s.clamp(-1.0, 1.0); for o in f.iter_mut() { *o = s; } }
@@ -46,12 +55,23 @@ fn out() -> Option<&'static Out> {
 
 pub fn pcm(p: Arc<Pcm>, vol: f32, pitch: f32, tag: u64) {
     let Some(o) = out() else { return }; let step = p.rate as f64 / o.rate as f64 * 2f64.powf(pitch as f64 / 12.0);
-    if let Ok(mut tx) = o.tx.lock() { let _ = tx.push(Voice { pcm: p, pos: 0.0, step, gain: vol, tag }); }
+    if let Ok(mut tx) = o.tx.lock() { let order = ORDER.fetch_add(1, Ordering::AcqRel) + 1; let _ = tx.push(Voice { pcm: p, pos: 0.0, step, gain: vol, tag, order }); }
 }
 pub fn sound(id: u32, vol: f32, pitch: f32) { let p = bank().rendered(id); if let Some(p) = p { pcm(p, vol, pitch, 0); } }
 pub fn event(e: &SfxEvent) {
     let r = if e.rand > 0.0 { let n = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.subsec_nanos()); ((n % 10007) as f32 / 10007.0 * 2.0 - 1.0) * e.rand } else { 0.0 };
     sound(e.sound, e.vol, e.pitch + r);
 }
-pub fn stop() { STOP.store(true, Ordering::Relaxed); }
+pub fn stop() { AFTER_STOP.store(ORDER.load(Ordering::Acquire), Ordering::Release); STOP.store(true, Ordering::Release); }
 pub fn position(tag: u64, rate: f32) -> Option<f32> { let v = POS.load(Ordering::Relaxed); if v >> 40 == tag && tag != 0 { Some((v & 0xff_ffff_ffff) as f32 / rate) } else { None } }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test] fn a_sound_started_right_after_stop_is_still_heard() {
+        let (mut tx, mut rx) = RingBuffer::<Voice>::new(8); let mut voices = Vec::new();
+        let voice = |order| Voice { pcm: Arc::new(Pcm { data: vec![0.0; 4], rate: 44100.0 }), pos: 0.0, step: 1.0, gain: 1.0, tag: 0, order };
+        voices.push(voice(0)); ORDER.store(1, Ordering::SeqCst); let _ = tx.push(voice(1)); stop(); let _ = tx.push(voice(ORDER.fetch_add(1, Ordering::SeqCst) + 1));
+        take_new(&mut voices, &mut rx); assert_eq!(voices.iter().map(|v| v.order).collect::<Vec<_>>(), vec![2]);
+    }
+}

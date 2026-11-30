@@ -3,7 +3,6 @@ use crate::gpu::{Gpu, GpuTex};
 use crate::tabs::TabCtx;
 use eframe::{egui, egui_wgpu, wgpu};
 use egui::{pos2, vec2, Color32, RichText};
-use std::collections::HashMap;
 
 const ACC: Color32 = Color32::from_rgb(0xff, 0x6a, 0x3d);
 
@@ -19,7 +18,7 @@ fn key_ui(ui: &mut egui::Ui, anim: &mut dyn ParamAnim, uid: u32, key: &str, v: f
     if b.clicked() { anim.key(uid, key, v); *rel = true; }
     let mut menu = |ui: &mut egui::Ui| {
         if ui.button("Key this parameter").clicked() { anim.key(uid, key, v); *rel = true; ui.close(); }
-        if ui.add_enabled(on, egui::Button::new("Remove keys")).clicked() { anim.clear(uid, key); *rel = true; ui.close(); }
+        if ui.add_enabled(on, egui::Button::new("Remove keys")).on_disabled_hover_text("This setting has no keys").clicked() { anim.clear(uid, key); *rel = true; ui.close(); }
     };
     b.context_menu(&mut menu);
     if let Some(r) = slider { r.context_menu(&mut menu); }
@@ -132,7 +131,7 @@ impl FxLab {
         ui.horizontal_wrapped(|ui| {
             if ui.button("+ New").clicked() { self.stacks.push(FxStack::new(&format!("Stack {}", self.stacks.len() + 1))); self.cur = self.stacks.len() - 1; }
             if ui.button("Duplicate").clicked() { if let Some(s) = self.stacks.get(self.cur).cloned() { let mut c = s; c.name += " copy"; self.stacks.push(c); self.cur = self.stacks.len() - 1; } }
-            if ui.button("Delete").clicked() && !self.stacks.is_empty() { self.stacks.remove(self.cur); self.cur = self.cur.saturating_sub(1); }
+            if ui.button(eframe::egui::RichText::new("Delete").color(crate::theme::DANGER)).clicked() && !self.stacks.is_empty() { self.stacks.remove(self.cur); self.cur = self.cur.saturating_sub(1); }
         });
         egui::ScrollArea::vertical().id_salt("fx_stacks").max_height(120.0).show(ui, |ui| { for i in 0..self.stacks.len() { if ui.selectable_label(self.cur == i, &self.stacks[i].name).clicked() { self.cur = i; self.sel_light = None; } } });
         ui.separator(); ui.label(RichText::new("TEMPLATES - click to add to the stack").strong());
@@ -232,5 +231,3 @@ impl FxLab {
     }
 }
 
-#[allow(dead_code)]
-pub fn names_map() -> HashMap<&'static str, &'static str> { lib::TEMPLATES.iter().map(|t| (t.id, t.label)).collect() }

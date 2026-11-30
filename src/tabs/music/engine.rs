@@ -107,7 +107,7 @@ fn build<T: cpal::SizedSample + cpal::FromSample<f32>>(dev: &cpal::Device, sc: c
         let frames = data.len() / ch; let mut done = 0;
         while done < frames {
             let n = (frames - done).min(CAP); a.heard_ns = now + delay + (done as f64 / sr * 1e9) as u64; a.process(n);
-            for k in 0..n { let o = (done + k) * ch; data[o] = T::from_sample(a.l[k]); if ch > 1 { data[o + 1] = T::from_sample(a.r[k]); for c in 2..ch { data[o + c] = T::from_sample(0.0f32); } } }
+            let level = crate::sfx::play::master(); for k in 0..n { let o = (done + k) * ch; data[o] = T::from_sample(a.l[k] * level); if ch > 1 { data[o + 1] = T::from_sample(a.r[k] * level); for c in 2..ch { data[o + c] = T::from_sample(0.0f32); } } }
             done += n;
         }
     }, move |e| { eprintln!("audio stream error: {e}"); if let Ok(mut f) = fault.lock() { *f = Some(e.to_string()); } }, None).map_err(|e| e.to_string())

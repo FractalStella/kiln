@@ -11,16 +11,21 @@ pub struct ProjCfg { pub editor: String, pub itch: String, pub steam_app: String
 pub struct Cfg { pub oauth_client: String, pub steamcmd: String, pub token: String, pub login: String, pub itch_key: String, pub projects: HashMap<String, ProjCfg> }
 
 pub fn dir() -> Option<PathBuf> { crate::shell::data_dir(cfg!(test) || crate::dev_env("KILN_INPUT").is_ok() || crate::dev_env("KILN_SCENARIO").is_ok()).map(|d| d.join("projects")) }
-pub fn load() -> Cfg { dir().and_then(|d| std::fs::read_to_string(d.join("config.json")).ok()).and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default() }
-pub fn save(c: &Cfg) { if let Some(d) = dir() { let _ = std::fs::create_dir_all(&d); if let Ok(t) = serde_json::to_string_pretty(c) { let f = d.join("config.json"); let _ = std::fs::write(&f, t); #[cfg(unix)] { use std::os::unix::fs::PermissionsExt; let _ = std::fs::set_permissions(&f, std::fs::Permissions::from_mode(0o600)); } } } }
+fn stored() -> Cfg { dir().and_then(|d| std::fs::read_to_string(d.join("config.json")).ok()).and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default() }
+pub fn load() -> Cfg { let mut c = stored(); c.token = crate::secret::open(&c.token); c.itch_key = crate::secret::open(&c.itch_key); c }
+pub fn save(c: &Cfg) { let before = stored(); let mut sealed = c.clone(); sealed.token = crate::secret::seal("github", &c.token, &before.token); sealed.itch_key = crate::secret::seal("itch", &c.itch_key, &before.itch_key); let c = &sealed; if let Some(d) = dir() { let _ = std::fs::create_dir_all(&d); if let Ok(t) = serde_json::to_string_pretty(c) { let f = d.join("config.json"); let _ = std::fs::write(&f, t); #[cfg(unix)] { use std::os::unix::fs::PermissionsExt; let _ = std::fs::set_permissions(&f, std::fs::Permissions::from_mode(0o600)); } } } }
 
 fn e(x: git2::Error) -> String { x.message().to_string() }
 pub fn ssh_key_files() -> Vec<PathBuf> { let h = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")).map(PathBuf::from).unwrap_or_default().join(".ssh"); ["id_ed25519", "id_ecdsa", "id_rsa"].iter().map(|n| h.join(n)).filter(|p| p.is_file()).collect() }
 fn cb(token: String) -> RemoteCallbacks<'static> {
     let mut c = RemoteCallbacks::new(); let mut tries = 0usize;
-    c.credentials(move |_, user, allowed| {
+    c.credentials(move |url, user, allowed| {
         tries += 1; if tries > 6 { return Err(git2::Error::from_str("Authentication failed (no working ssh key or token)")); }
         if allowed.contains(git2::CredentialType::SSH_KEY) { let u = user.unwrap_or("git"); if tries == 1 { if let Ok(c) = Cred::ssh_key_from_agent(u) { return Ok(c); } } let keys = ssh_key_files(); if let Some(k) = keys.get(tries.saturating_sub(2)) { return Cred::ssh_key(u, None, k, None); } return Err(git2::Error::from_str("No ssh key found in ~/.ssh and no ssh-agent running")); }
+        if token.is_empty() {
+            if tries == 1 && let Some(url) = Some(url) && let Ok(config) = git2::Config::open_default() && let Ok(found) = Cred::credential_helper(&config, url, user) { return Ok(found); }
+            return Err(git2::Error::from_str("Authentication required: sign in to GitHub"));
+        }
         Cred::userpass_plaintext("x-access-token", &token)
     }); c
 }
@@ -32,6 +37,13 @@ pub fn clone(url: &str, dest: &Path, token: &str) -> Result<(), String> {
     if !clone_ok(url) { return Err("Use an https:// or ssh (git@host:user/repo) URL".into()); }
     let mut f = FetchOptions::new(); f.remote_callbacks(cb(token.to_string()));
     RepoBuilder::new().fetch_options(f).clone(url, dest).map(|_| ()).map_err(e)
+}
+
+pub fn fetch(path: &Path, token: &str) -> Result<(), String> {
+    let repo = Repository::open(path).map_err(e)?;
+    let mut remote = repo.find_remote("origin").map_err(|_| "No remote named origin")?;
+    let mut options = FetchOptions::new(); options.remote_callbacks(cb(token.to_string()));
+    remote.fetch(&[] as &[&str], Some(&mut options), None).map_err(e)
 }
 
 pub fn pull(path: &Path, token: &str) -> Result<String, String> {

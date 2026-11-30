@@ -124,7 +124,7 @@ impl Present {
     }
     fn add_image(&mut self, bytes: Vec<u8>, ext: &str, at: Option<P>) {
         let bytes = crate::imgfmt::web_bytes(bytes); let ext = if bytes.starts_with(b"\x89PNG") { "png" } else { ext };
-        let Ok((w, h)) = image::ImageReader::new(std::io::Cursor::new(&bytes)).with_guessed_format().map_err(|_| ()).and_then(|r| r.into_dimensions().map_err(|_| ())) else { notify(Level::Warn, "That picture could not be read".to_string()); return };
+        let Ok((w, h)) = image::ImageReader::new(std::io::Cursor::new(&bytes)).with_guessed_format().map_err(|_| ()).and_then(|r| r.into_dimensions().map_err(|_| ())) else { notify(Level::Warn, "That picture could not be read. Use a PNG, JPG, WebP, GIF or BMP file".to_string()); return };
         let key = key_for(&bytes, ext); self.media.insert(key.clone(), bytes);
         let k = (1200.0 / w as f32).min(700.0 / h as f32).min(1.0); let (ow, oh) = (w as f32 * k, h as f32 * k); let c = at.unwrap_or([SW / 2.0, SH / 2.0]);
         let id = self.deck.fresh(); let mut o = Obj::shape(id, Kind::Image, [c[0] - ow / 2.0, c[1] - oh / 2.0, ow, oh]); o.media = key; o.fill = NONE; o.stroke = NONE;
@@ -189,7 +189,7 @@ impl Present {
             ui.label(egui::RichText::new("Deck").color(theme::BONE3));
             ui.menu_button(format!("Theme: {} ▾", th.name), |ui| { for (i, t) in THEMES.iter().enumerate() { ui.horizontal(|ui| { for c in t.c { let (r, _) = ui.allocate_exact_size(vec2(12.0, 18.0), egui::Sense::hover()); ui.painter().rect_filled(r, 2.0, Color32::from_rgb(c[0], c[1], c[2])); } if ui.selectable_label(self.deck.theme as usize == i, t.name).clicked() { self.deck.theme = i as u8; ui.close(); } }); } });
             ui.menu_button("Master background ▾", |ui| { let cur = self.deck.bg.unwrap_or(Col::T(0)); if let Some(c) = Self::col_menu(ui, th, cur, false) { self.deck.bg = Some(c); }
-                ui.separator(); if ui.button("Picture behind every slide…").clicked() { self.todo.push("bgimage"); ui.close(); } if !self.deck.bg_media.is_empty() && ui.button("Remove the picture").clicked() { self.deck.bg_media.clear(); } });
+                ui.separator(); if ui.button("Picture behind every slide…").clicked() { self.todo.push("bgimage"); ui.close(); } if !self.deck.bg_media.is_empty() && ui.button(eframe::egui::RichText::new("Remove the picture").color(crate::theme::DANGER)).clicked() { self.deck.bg_media.clear(); } });
             return;
         }
         let Some(o) = self.objs().iter().find(|o| self.sel.contains(&o.id)).cloned() else { return };
@@ -218,8 +218,8 @@ impl Present {
         ui.menu_button("Arrange ▾", |ui| { ui.set_min_width(200.0); let sel = self.sel.clone();
             for (h, n) in [(2i8, "Bring to front"), (1, "Bring forward"), (-1, "Send backward"), (-2, "Send to back")] { if ui.button(n).clicked() { reorder(&mut self.slide().objs, &sel, h); } }
             ui.separator(); for (h, n) in ["Align left", "Align centres", "Align right", "Align tops", "Align middles", "Align bottoms"].iter().enumerate() { if ui.button(*n).on_hover_text("One object: to the slide").clicked() { align(&mut self.slide().objs, &sel, h as u8); } }
-            ui.separator(); if ui.add_enabled(sel.len() > 2, egui::Button::new("Distribute across")).clicked() { distribute(&mut self.slide().objs, &sel, false); } if ui.add_enabled(sel.len() > 2, egui::Button::new("Distribute down")).clicked() { distribute(&mut self.slide().objs, &sel, true); }
-            ui.separator(); if ui.add_enabled(sel.len() > 1, egui::Button::new("Group   Ctrl+G")).clicked() { self.group(true); } if ui.button("Ungroup   Ctrl+Shift+G").clicked() { self.group(false); } });
+            ui.separator(); if ui.add_enabled(sel.len() > 2, egui::Button::new("Distribute across")).on_disabled_hover_text("Select at least three things").clicked() { distribute(&mut self.slide().objs, &sel, false); } if ui.add_enabled(sel.len() > 2, egui::Button::new("Distribute down")).on_disabled_hover_text("Select at least three things").clicked() { distribute(&mut self.slide().objs, &sel, true); }
+            ui.separator(); if ui.add_enabled(sel.len() > 1, egui::Button::new("Group   Ctrl+G")).on_disabled_hover_text("Select at least two things").clicked() { self.group(true); } if ui.button("Ungroup   Ctrl+Shift+G").clicked() { self.group(false); } });
         let next = next_step(self.objs());
         ui.menu_button(format!("Build: {} ▾", BUILDS[o.build as usize % 4]), |ui| { for (i, n) in BUILDS.iter().enumerate() { if ui.selectable_label(o.build as usize == i, *n).clicked() { let st = if i == 0 { 0 } else if o.build > 0 { o.step } else { next }; self.each_sel(|q| { q.build = i as u8; q.step = st; }); ui.close(); } }
             if o.build > 0 { let mut st = o.step as i32; ui.horizontal(|ui| { ui.label("On click"); if ui.add(egui::DragValue::new(&mut st).range(1..=50)).changed() { self.each_sel(|q| q.step = st as u32); } }); } }).response.on_hover_text("How it appears when you play (one click each)");
@@ -332,7 +332,7 @@ impl Present {
 
     fn keys(&mut self, ctx: &egui::Context) {
         if self.edit.is_none() && !ctx.text_edit_focused() && ctx.input(|i| i.key_pressed(egui::Key::Escape)) { self.sel.clear(); self.tool = None; }
-        if self.edit.is_some() || ctx.memory(|m| m.focused().is_some()) { return; }
+        if self.edit.is_some() || ctx.text_edit_focused() { return; }
         let evs = ctx.input(|i| i.events.clone());
         for e in evs { match e { egui::Event::Copy => self.copy_sel(), egui::Event::Cut => { self.copy_sel(); self.delete_sel(); } egui::Event::Paste(t) => { if !self.clip.is_empty() { self.paste(); } else if !t.trim().is_empty() { let id = self.deck.fresh(); let mut o = Obj::text_box(id, [460.0, 440.0, 1000.0, 200.0], t.trim(), 40.0); o.ph = 0; self.slide().objs.push(o); self.sel = vec![id]; } } _ => {} } }
         let (m, del) = ctx.input(|i| (i.modifiers, i.key_pressed(egui::Key::Delete) || i.key_pressed(egui::Key::Backspace)));
@@ -420,6 +420,7 @@ impl Present {
 }
 
 impl Tab for Present {
+    fn undo_step(&mut self, redo: bool) -> bool { self.todo.push(if redo { "redo" } else { "undo" }); true }
     fn open_path(&mut self, p: &std::path::Path, _cx: &mut TabCtx) -> bool {
         let ext = p.extension().and_then(|e| e.to_str()).map(|e| e.to_ascii_lowercase()).unwrap_or_default(); if !matches!(ext.as_str(), "md" | "markdown" | "txt") { return false; }
         let Ok(text) = std::fs::read_to_string(p) else { return false }; self.import_markdown(&text)
@@ -431,14 +432,12 @@ impl Tab for Present {
         let ctx = ui.ctx().clone();
         if let Some(p) = fd::take("present_img") && let Ok(b) = std::fs::read(&p) { let ext = p.extension().and_then(|e| e.to_str()).unwrap_or("png").to_ascii_lowercase(); self.add_image(b, &ext, None); }
         if let Some(p) = fd::take("present_bg") && let Ok(b) = std::fs::read(&p) { let ext = p.extension().and_then(|e| e.to_str()).unwrap_or("png").to_ascii_lowercase(); let key = key_for(&b, &ext); self.media.insert(key.clone(), b); self.deck.bg_media = key; }
-        if let Some(dir) = fd::take("present_png") { let (deck, media) = (self.deck.clone(), self.media.clone()); std::thread::spawn(move || { for i in 0..deck.slides.len() { let cv = export::render(&deck, i, &media, 1920); let _ = std::fs::write(dir.join(format!("slide-{:02}.png", i + 1)), export::png_rgb(&cv)); } notify(Level::Info, format!("Saved {} slide pictures in {}", deck.slides.len(), dir.display())); }); }
+        if let Some(dir) = fd::take("present_png") { let (deck, media) = (self.deck.clone(), self.media.clone()); std::thread::spawn(move || { match save_slide_pictures(deck.slides.len(), &dir, |i| export::png_rgb(&export::render(&deck, i, &media, 1920))) { Ok(n) => notify(Level::Info, format!("Saved {n} slide pictures in {}", dir.display())), Err(e) => notify(Level::Error, e) } }); }
         self.cur = self.cur.min(self.deck.slides.len().saturating_sub(1));
         self.textures(&ctx);
         if self.play { self.player(&ctx); for t in std::mem::take(&mut self.todo) { self.run(t, &ctx); } return; }
         let mut rt: Vec<&'static str> = vec![]; let mut notes = self.notes;
         theme::top_bar(ui, "present", |ui| {
-            if crate::theme::icon_btn(ui, "undo", "").on_hover_text("Undo (Ctrl+Z)").clicked() { self.todo.push("undo"); }
-            if crate::theme::icon_btn(ui, "redo", "").on_hover_text("Redo (Ctrl+Y)").clicked() { self.todo.push("redo"); }
             ui.separator();
             ui.menu_button("+ Slide ▾", |ui| { for (i, (n, tip)) in LAYOUTS.iter().enumerate() { if ui.button(*n).on_hover_text(*tip).clicked() { let s = self.deck.slide_from_layout(i); self.cur = (self.cur + 1).min(self.deck.slides.len()); self.deck.slides.insert(self.cur, s); self.sel.clear(); ui.close(); } } }).response.on_hover_text("New slide after this one");
             ui.separator();
@@ -493,4 +492,21 @@ impl Tab for Present {
     fn revision(&self) -> Option<u64> { Some(self.rev) }
     fn commands(&self) -> Vec<(String, String)> { [("Play the slides", "play"), ("New slide", "new"), ("Export slides as PDF", "pdf"), ("Export slides as PowerPoint", "pptx"), ("Export slides as a web page", "html")].iter().map(|(l, i)| (l.to_string(), i.to_string())).collect() }
     fn run_command(&mut self, id: &str) { if let Some(t) = ["play", "new", "pdf", "pptx", "html", "png"].iter().find(|t| **t == id) { self.todo.push(t); } }
+}
+
+fn save_slide_pictures(count: usize, dir: &std::path::Path, mut picture: impl FnMut(usize) -> Vec<u8>) -> Result<usize, String> {
+    for i in 0..count { let path = dir.join(format!("slide-{:02}.png", i + 1)); std::fs::write(&path, picture(i)).map_err(|e| format!("Only {i} of {count} slide pictures were saved. {} failed: {e}", path.display()))?; }
+    Ok(count)
+}
+
+#[cfg(test)]
+mod slide_save_tests {
+    #[test] fn a_failed_slide_picture_is_reported_not_counted() {
+        let dir = std::env::temp_dir().join(format!("kiln-slides-{}", std::process::id())); let _ = std::fs::remove_dir_all(&dir); std::fs::create_dir_all(dir.join("slide-02.png")).unwrap();
+        let error = super::save_slide_pictures(3, &dir, |_| vec![1]).unwrap_err();
+        assert!(error.starts_with("Only 1 of 3"), "{error}");
+        std::fs::remove_dir(dir.join("slide-02.png")).unwrap();
+        assert_eq!(super::save_slide_pictures(3, &dir, |_| vec![1]), Ok(3));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

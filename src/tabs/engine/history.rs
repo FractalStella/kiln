@@ -4,6 +4,7 @@ use std::time::Instant;
 pub(super) enum Step {
     Text { path: PathBuf, before: String, after: String },
     Moved { name: String, from_dir: String, to_dir: String },
+    MovedMany(Vec<(String, String, String)>),
     Renamed { from: PathBuf, to: PathBuf },
     Created { path: PathBuf, held: Option<PathBuf> },
     Deleted { path: PathBuf, held: PathBuf },
@@ -123,7 +124,7 @@ impl Engine {
     }
 
     pub(super) fn delete_to_trash(&mut self, path: &Path) {
-        let Some(held) = self.trash_path(path) else { notify(Level::Error, "Could not delete"); return; };
+        let Some(held) = self.trash_path(path) else { notify(Level::Error, "It could not be deleted. It may be open in another program, or you may not have permission"); return; };
         self.record_step(Step::Deleted { path: path.to_path_buf(), held }, format!("Delete {}", name_of(path)));
         self.scan_files();
     }
@@ -142,6 +143,17 @@ impl Engine {
                 let (src, dst) = if undo { (to_dir.clone(), from_dir.clone()) } else { (from_dir.clone(), to_dir.clone()) };
                 self.move_file(&join_res(&src, name), &dst);
                 project.join(if dst.is_empty() { name.clone() } else { format!("{dst}/{name}") }).exists()
+            }
+            Step::MovedMany(items) => {
+                let mut order: Vec<(String, String, String)> = items.clone();
+                if undo { order.reverse(); }
+                let mut all: bool = true;
+                for (name, from_dir, to_dir) in order {
+                    let (src, dst) = if undo { (to_dir, from_dir) } else { (from_dir, to_dir) };
+                    self.move_file(&join_res(&src, &name), &dst);
+                    all &= project.join(if dst.is_empty() { name.clone() } else { format!("{dst}/{name}") }).exists();
+                }
+                all
             }
             Step::Renamed { from, to } => { let (a, b) = if undo { (to.clone(), from.clone()) } else { (from.clone(), to.clone()) }; self.rename_with_refs(&a, &b) }
             Step::Created { path, held } => {

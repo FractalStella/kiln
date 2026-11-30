@@ -45,7 +45,7 @@ impl Foley {
         match what {
             "import" => fd::pick_many("foley_import", || crate::tabs::fd::Dialog::new().set_title("Add sounds").add_filter("Sound", &["wav", "ogg", "mp3", "flac"])),
             "record" => match self.rec.take() {
-                Some(r) => { let data = r.stop(); if data.len() < 400 { notify(Level::Warn, "Nothing was recorded"); return; } let pcm = Pcm { data, rate: r.rate as f32 }; let n = self.doc.sounds.len() + 1; let _ = self.add(&format!("Recording {n}"), "wav", sfx::bank::wav(&pcm)); }
+                Some(r) => { let data = r.stop(); if data.len() < 400 { notify(Level::Warn, "Nothing was recorded. Check that your microphone is plugged in, picked and not muted"); return; } let pcm = Pcm { data, rate: r.rate as f32 }; let n = self.doc.sounds.len() + 1; let _ = self.add(&format!("Recording {n}"), "wav", sfx::bank::wav(&pcm)); }
                 None => match Recorder::open(None, 0, 0.0, 0.0) { Ok(r) => { r.start(); self.rec = Some(r); } Err(e) => notify(Level::Warn, format!("Could not open the microphone: {e}")) },
             },
             "play" => { if let Some(id) = self.sel { self.play(id); } }
@@ -93,7 +93,7 @@ impl Foley {
         }, |ui| {
             if theme::primary_button(ui, "export", "Export", "Save the chosen sounds as WAV files, or send them to the project's sound bank").clicked() { act_r = Some("export_sheet"); }
             ui.add_enabled_ui(n > 0, |ui| theme::more_menu(ui, "More", |ui| {
-                if ui.button("Send to the sound bank").on_hover_text("The project's sound bank: Rig, Animate, Story and Audio can use these sounds").clicked() { act_r = Some("bank"); ui.close(); }
+                if ui.button("Send to the sound bank").on_hover_text("The project's sound bank: Rig, Model, Story and Audio can use these sounds").clicked() { act_r = Some("bank"); ui.close(); }
                 if ui.button(egui::RichText::new(format!("Delete {n} sound{}", if n == 1 { "" } else { "s" })).color(theme::DANGER)).clicked() { act_r = Some("delete"); ui.close(); }
             }));
             ui.label(egui::RichText::new(if self.picked.len() > 1 { format!("{} chosen", self.picked.len()) } else { format!("{} sounds", self.doc.sounds.len()) }).color(theme::BONE3));
@@ -136,14 +136,14 @@ impl Foley {
         let k = self.doc.sounds.iter().position(|s| s.id == id).unwrap_or(0);
         ui.horizontal(|ui| { let playing = self.playhead(id).is_some();
             if kit::play_button(ui, playing, 34.0, "Space - play / stop").clicked() { self.todo.push(if playing { "stop" } else { "play" }); }
-            ui.add(egui::TextEdit::singleline(&mut self.doc.sounds[k].name).desired_width(f32::INFINITY).font(egui::FontId::new(18.0, theme::semibold())));
+            ui.add(egui::TextEdit::singleline(&mut self.doc.sounds[k].name).id(egui::Id::new("foley_name")).desired_width(f32::INFINITY).font(egui::FontId::new(18.0, theme::semibold())));
         });
         ui.add_space(8.0); self.waveform(ui, id); ui.add_space(4.0);
         let s = &mut self.doc.sounds[k]; let lab = |ui: &mut egui::Ui, t: &str| { kit::label_w(ui, 70.0, egui::RichText::new(t).color(theme::BONE2)); };
         ui.horizontal(|ui| { ui.label(egui::RichText::new(format!("Kept {:.2} s of {:.2} s", (s.len - s.trim[0] - s.trim[1]).max(0.0), s.len)).small().color(theme::BONE3));
             if (s.trim[0] > 0.0 || s.trim[1] > 0.0) && theme::quiet_button(ui, "Reset trim", "Keep the whole sound").clicked() { s.trim = [0.0, 0.0]; } });
         theme::section(ui, "Sound");
-        ui.horizontal(|ui| { lab(ui, "Gain"); ui.add_enabled(!s.normalise, theme::drag_value(&mut s.gain_db).range(-30.0..=24.0).speed(0.1).suffix(" dB")); crate::forge_ui::toggle(ui, &mut s.normalise, "Normalise", "Make the loudest peak just below full scale"); });
+        ui.horizontal(|ui| { lab(ui, "Gain"); ui.add_enabled(!s.normalise, theme::drag_value(&mut s.gain_db).range(-30.0..=24.0).speed(0.1).suffix(" dB")).on_disabled_hover_text("Turn Normalise off to set the gain yourself"); crate::forge_ui::toggle(ui, &mut s.normalise, "Normalise", "Make the loudest peak just below full scale"); });
         ui.horizontal(|ui| { lab(ui, "Fade in"); ui.add(theme::drag_value(&mut s.fade[0]).range(0.0..=5.0).speed(0.005).suffix(" s")); ui.add_space(12.0); ui.label(egui::RichText::new("Fade out").color(theme::BONE2)); ui.add(theme::drag_value(&mut s.fade[1]).range(0.0..=5.0).speed(0.005).suffix(" s")); });
         theme::section(ui, "Organise");
         ui.horizontal(|ui| { lab(ui, "Kind"); egui::ComboBox::from_id_salt("foley_kind").width(120.0).selected_text(CATEGORIES[s.cat as usize % 9]).show_ui(ui, |ui| { for (i, c) in CATEGORIES.iter().enumerate() { ui.selectable_value(&mut s.cat, i as u8, *c); } }); });
@@ -161,7 +161,7 @@ impl Foley {
             ui.add_space(10.0);
             ui.add_enabled_ui(n > 0, |ui| {
                 if theme::primary_button(ui, "export", "Save as WAV files…", "Pick a folder; one WAV per sound").clicked() { act = Some("export"); }
-                ui.add_space(4.0); if ui.add(egui::Button::new("Send to the project's sound bank").min_size(vec2(0.0, 28.0))).on_hover_text("Rig, Animate, Story and Audio can then use them").clicked() { act = Some("bank"); }
+                ui.add_space(4.0); if ui.add(egui::Button::new("Send to the project's sound bank").min_size(vec2(0.0, 28.0))).on_hover_text("Rig, Model, Story and Audio can then use them").clicked() { act = Some("bank"); }
             });
             ui.add_space(8.0); ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { if theme::quiet_button(ui, "Close", "").clicked() { close = true; } });
         });
@@ -170,6 +170,12 @@ impl Foley {
     }
 }
 impl Tab for Foley {
+    fn forge_files(&mut self, _stem: &str, _cx: &mut TabCtx) -> Vec<crate::auto_export::ForgeFile> {
+        let mut used = std::collections::HashSet::new();
+        self.doc.sounds.iter().filter_map(|s| { let clip = self.clips.get(&s.id)?; let name: String = s.name.chars().map(|c| if c.is_alphanumeric() || matches!(c, ' ' | '-' | '_') { c } else { '_' }).collect(); let base = if name.trim().is_empty() { format!("sound {}", s.id) } else { name.trim().to_string() }; let mut file = format!("{base}.{}", s.ext); if !used.insert(file.to_lowercase()) { file = format!("{base} {}.{}", s.id, s.ext); } Some(crate::auto_export::ForgeFile::new("sfx", file, clip.bytes.to_vec())) }).collect()
+    }
+    fn shell_undo(&self) -> bool { true }
+    fn undo_restore(&mut self, e: &HashMap<String, Vec<u8>>, cx: &mut TabCtx) { let (sel, find, cat, stars) = (self.sel, self.find.clone(), self.cat_f, self.stars_f); self.load_entries(e, cx); self.sel = sel.filter(|id| self.doc.sounds.iter().any(|s| s.id == *id)); self.find = find; self.cat_f = cat; self.stars_f = stars; }
     fn assets(&self) -> Vec<crate::tabs::library::Provided> {
         self.doc.sounds.iter().filter_map(|snd| { let clip = self.clips.get(&snd.id)?; let bytes = clip.bytes.clone(); let file = format!("{}.{}", crate::tabs::library::export::slug(&snd.name), snd.ext); let detail = format!("{:.2} s, {}", snd.len, CATEGORIES.get(snd.cat as usize).copied().unwrap_or("Other"));
             Some(crate::tabs::library::Provided { source: "foley".into(), kind: crate::tabs::library::AssetKind::Audio, name: snd.name.clone(), detail, files: std::sync::Arc::new(move || vec![(file.clone(), bytes.to_vec())]) }) }).collect()
@@ -178,6 +184,7 @@ impl Tab for Foley {
     fn id(&self) -> &'static str { "foley" }
     fn title(&self) -> &'static str { "SOUNDS" }
     fn ui(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
+        if crate::theme::rename_key(ui.ctx()) { crate::theme::focus_field(ui.ctx(), "foley_name"); }
         let ctx = ui.ctx().clone();
         if let Some(ps) = fd::take_many("foley_import") { for p in ps { self.add_file(&p); } }
         self.top_bar(ui);
@@ -191,7 +198,7 @@ impl Tab for Foley {
             egui::CentralPanel::default().frame(egui::Frame::new().fill(theme::INK0).inner_margin(egui::Margin::same(16))).show(ui, |ui| self.editor(ui));
         }
         self.export_sheet(&ctx);
-        if !self.export_open && ctx.memory(|m| m.focused().is_none()) { let (sp, del) = ctx.input(|i| (i.key_pressed(egui::Key::Space), i.key_pressed(egui::Key::Delete))); if sp { self.todo.push("play"); } if del { self.todo.push("delete"); } }
+        if !self.export_open && !ctx.text_edit_focused() { let (sp, del) = ctx.input(|i| (i.key_pressed(egui::Key::Space), i.key_pressed(egui::Key::Delete))); if sp { self.todo.push("play"); } if del { self.todo.push("delete"); } }
         for t in std::mem::take(&mut self.todo) { self.run(t); }
         if self.doc != self.seen { self.rev += 1; self.seen = self.doc.clone(); }
     }

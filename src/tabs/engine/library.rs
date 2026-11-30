@@ -169,6 +169,34 @@ fn paint_folder(ctx: &egui::Context, painter: &egui::Painter, area: Rect, color:
     }
 }
 
+pub(super) fn select_click(picked: &mut std::collections::BTreeSet<String>, anchor: &mut Option<String>, shown: &[String], clicked: &str, current: Option<&str>, toggle: bool, range: bool) {
+    if range {
+        let from: Option<String> = anchor.clone().or_else(|| current.map(str::to_string));
+        let a: Option<usize> = from.as_ref().and_then(|f| shown.iter().position(|s| s == f));
+        let b: Option<usize> = shown.iter().position(|s| s == clicked);
+        if let (Some(a), Some(b)) = (a, b) {
+            picked.clear();
+            picked.extend(shown[a.min(b)..=a.max(b)].iter().cloned());
+            *anchor = from;
+            return;
+        }
+    }
+    if toggle || range {
+        if picked.is_empty() {
+            if let Some(first) = current.filter(|c| *c != clicked && shown.iter().any(|s| s == c)) { picked.insert(first.to_string()); }
+        }
+        if !picked.remove(clicked) { picked.insert(clicked.to_string()); }
+    } else {
+        picked.clear();
+    }
+    *anchor = Some(clicked.to_string());
+}
+
+pub(super) fn drag_set(picked: &std::collections::BTreeSet<String>, dragged: &str) -> Vec<String> {
+    if picked.len() < 2 || !picked.contains(dragged) { return vec![dragged.to_string()]; }
+    picked.iter().filter(|one| !picked.iter().any(|other| other != *one && one.starts_with(&format!("{}/", other.trim_end_matches('/'))))).cloned().collect()
+}
+
 enum FolderCmd {
     Color(PathBuf, Option<String>),
     Icon(PathBuf, Option<String>),
@@ -270,9 +298,7 @@ fn tree_row(ui: &mut egui::Ui, row: &TreeRow, target: &str, acts: &mut Vec<Act>,
     }
     theme::text_fit(&painter, pos2(text_x, rect.center().y), Align2::LEFT_CENTER, row.label, FontId::proportional(12.5), color, rect.right() - text_x - 6.0, true);
     response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, format!("Folder {}", row.label)));
-    if !target.is_empty() {
-        response.context_menu(|ui| folder_menu(ui, row.path, row.has_color, row.has_icon, row.icon, cmd));
-    }
+    response.context_menu(|ui| folder_menu(ui, row.path, row.has_color, row.has_icon, row.icon, cmd));
     if let Some(payload) = response.dnd_release_payload::<String>() {
         if payload.starts_with("res://") {
             acts.push(Act::MoveFile((*payload).clone(), target.to_string()));
@@ -286,6 +312,32 @@ fn tree_row(ui: &mut egui::Ui, row: &TreeRow, target: &str, acts: &mut Vec<Act>,
 }
 
 impl Engine {
+    pub(super) fn move_dragged(&mut self, from_res: &str, to_dir: &str) {
+        let set: Vec<String> = drag_set(&self.xf.x.lib.picked, from_res);
+        if set.len() < 2 { self.move_file(from_res, to_dir); return; }
+        let Some(project) = self.project() else { return };
+        let was_quiet: bool = self.xf.x.hist.quiet;
+        self.xf.x.hist.quiet = true;
+        let mut moved: Vec<(String, String, String)> = vec![];
+        for one in &set {
+            let from: PathBuf = project.join(one.trim_start_matches("res://"));
+            let Some(name) = from.file_name().map(|n| n.to_string_lossy().into_owned()) else { continue };
+            if !from.exists() { continue; }
+            let from_dir: String = from.parent().and_then(|p| p.strip_prefix(&project).ok()).map(|p| p.to_string_lossy().replace('\\', "/")).unwrap_or_default();
+            self.move_file(one, to_dir);
+            let now: PathBuf = if to_dir.is_empty() { project.join(&name) } else { project.join(to_dir).join(&name) };
+            if !from.exists() && now.exists() { moved.push((name, from_dir, to_dir.to_string())); }
+        }
+        self.xf.x.hist.quiet = was_quiet;
+        self.xf.x.lib.picked.clear();
+        self.xf.x.lib.anchor = None;
+        if moved.is_empty() { return; }
+        let count: usize = moved.len();
+        let skipped: usize = set.len() - count;
+        if skipped > 0 { notify(Level::Warn, format!("Moved {count} of {} items. The rest stayed where they were", set.len())); } else { notify(Level::Success, format!("Moved {count} items")); }
+        self.record_step(super::history::Step::MovedMany(moved), format!("Move {count} items"));
+    }
+
     pub(super) fn move_file(&mut self, from_res: &str, to_dir: &str) {
         let Some(project) = self.project() else { return };
         let from: PathBuf = project.join(from_res.trim_start_matches("res://"));
@@ -311,7 +363,7 @@ impl Engine {
             return;
         }
         if std::fs::create_dir_all(&dest).is_err() || std::fs::rename(&from, &to).is_err() {
-            notify(Level::Error, "Could not move the file");
+            notify(Level::Error, "The file could not be moved. It may be open in another program, or you may not have permission");
             return;
         }
         for suffix in [".import", ".uid"] {
@@ -353,7 +405,7 @@ impl Engine {
         let mut inside: Vec<PathBuf> = vec![];
         files_in(from, &mut inside);
         if std::fs::create_dir_all(&dest).is_err() || std::fs::rename(from, &to).is_err() {
-            notify(Level::Error, "Could not move the folder");
+            notify(Level::Error, "The folder could not be moved. A file in it may be open in another program");
             return;
         }
         self.fcol.moved(from, &to);
@@ -557,7 +609,7 @@ impl Engine {
                 }
             }
             let root_tint: Color32 = self.fcol.color_of(project, project);
-            let root: TreeRow = TreeRow { path: project, icon: "Folder", has_color: false, has_icon: false, label: "Project", depth: 0, kids: false, open: true, current: current.is_empty(), tint: root_tint };
+            let root: TreeRow = TreeRow { path: project, icon: self.fcol.icon_of(project), has_color: self.fcol.has_color_override(project), has_icon: self.fcol.has_icon_override(project), label: "Project", depth: 0, kids: false, open: true, current: current.is_empty(), tint: root_tint };
             if !matches!(tree_row(ui, &root, "", acts, cmd), TreeHit::None) {
                 go = Some(String::new());
             }
@@ -596,6 +648,8 @@ impl Engine {
             at = parent;
         }
         if self.xf.x.lib_dir != dir {
+            self.xf.x.lib.picked.clear();
+            self.xf.x.lib.anchor = None;
             let here: String = std::mem::replace(&mut self.xf.x.lib_dir, dir.to_string());
             self.xf.x.lib.back.push(here);
             self.xf.x.lib.forward.clear();
@@ -688,6 +742,8 @@ impl Engine {
         let row_height: f32 = if grid { cell + 34.0 } else { 24.0 };
         let total_rows: usize = entries.len().div_ceil(columns);
         let selected: Option<PathBuf> = self.file_sel.clone();
+        let shown_order: Vec<String> = entries.iter().filter(|e| e.path.is_some()).map(|e| e.payload.clone()).collect();
+        let current_pick: Option<String> = selected.as_ref().filter(|p| p.starts_with(&project)).map(|p| res_path(&project, p));
         let parent: String = if self.sel.is_empty() { ".".into() } else { self.sel.clone() };
         let mut budget: u32 = 3;
         let mut enter: Option<String> = None;
@@ -705,6 +761,8 @@ impl Engine {
                         let is_folder: bool = entry.class == FileClass::Folder;
                         let is_selected: bool = !is_folder && entry.path.is_some() && entry.path == selected;
                         let drop_here: bool = is_folder && response.dnd_hover_payload::<String>().is_some_and(|payload| payload.starts_with("res://"));
+                        let many: bool = self.xf.x.lib.picked.contains(&entry.payload);
+                        let is_selected: bool = if self.xf.x.lib.picked.is_empty() { is_selected } else { many };
                         let fill: Color32 = if is_selected || drop_here { theme::CARD_SEL } else if response.hovered() { theme::INK2 } else { Color32::TRANSPARENT };
                         painter.rect_filled(rect, 6.0, fill);
                         if is_selected {
@@ -713,7 +771,9 @@ impl Engine {
                         if drop_here {
                             painter.rect_stroke(rect, 6.0, Stroke::new(1.6, theme::EMBER), StrokeKind::Inside);
                         }
-                        let tint: Color32 = kinds::family_color(kinds::Family::Other);
+                        let tint: Color32 = entry.path.as_deref().filter(|_| !is_folder).map_or_else(|| kinds::family_color(kinds::Family::Other), super::file_kinds::tint);
+                        if response.clicked() || response.secondary_clicked() { if let Some(path) = &entry.path { self.files_pick(path); } }
+                        if is_folder && self.xf.x.files_focus && self.xf.x.files_cursor == entry.path { painter.rect_stroke(rect, 6.0, Stroke::new(1.2, theme::EMBER), StrokeKind::Inside); }
                         let folder_tint: Color32 = if is_folder { entry.path.as_ref().map(|dir| self.fcol.color_of(&project, dir)).unwrap_or(tint) } else { tint };
                         if grid {
                             let picture: Rect = Rect::from_min_size(rect.min + vec2(4.0, 4.0), vec2(rect.width() - 8.0, rect.height() - 34.0));
@@ -729,7 +789,11 @@ impl Engine {
                                 }
                                 None => {
                                     painter.rect_filled(picture, 4.0, theme::INK0);
-                                    kind_glyphs::paint(&painter, picture.center(), entry.glyph, tint);
+                                    match entry.path.as_deref().and_then(|p| super::file_kinds::head(&ctx, p, 9)).filter(|t| !t.trim().is_empty()) {
+                                        Some(text) => { let inside = painter.with_clip_rect(picture.shrink(3.0).intersect(painter.clip_rect())); for (row, line) in text.lines().take(9).enumerate() { let y = picture.top() + 7.0 + row as f32 * 7.0; let indent = line.chars().take_while(|c| c.is_whitespace()).count() as f32 * 2.0; let long = line.trim().chars().count() as f32 * 1.6; if long > 0.0 { inside.rect_filled(Rect::from_min_size(pos2(picture.left() + 6.0 + indent, y), vec2(long, 3.0)), 1.0, if row == 0 { tint.gamma_multiply(0.8) } else { theme::BONE3.gamma_multiply(0.7) }); } } kind_glyphs::paint(&painter, picture.right_bottom() - vec2(11.0, 11.0), entry.glyph, tint); }
+                                        None => kind_glyphs::paint(&painter, picture.center(), entry.glyph, tint),
+                                    }
+                                    painter.rect_filled(Rect::from_min_size(picture.left_bottom() - vec2(0.0, 3.0), vec2(picture.width(), 3.0)), 1.0, tint);
                                 }
                             }
                             let room: f32 = rect.width() - 12.0;
@@ -745,7 +809,11 @@ impl Engine {
                                     super::icons::paint(&ctx, &painter, Rect::from_center_size(rect.left_center() + vec2(34.0, 0.0), vec2(14.0, 14.0)), emblem, Color32::WHITE);
                                 }
                             } else {
-                                kind_glyphs::paint(&painter, rect.left_center() + vec2(16.0, 0.0), entry.glyph, tint);
+                                painter.rect_filled(Rect::from_min_size(rect.left_top() + vec2(1.0, 4.0), vec2(3.0, rect.height() - 8.0)), 1.0, tint);
+                                match entry.thumb.as_ref().filter(|_| entry.class == FileClass::Picture).and_then(|relative| thumb(&ctx, &project, relative, &mut budget)) {
+                                    Some(id) => { painter.image(id, Rect::from_center_size(rect.left_center() + vec2(17.0, 0.0), vec2(20.0, 20.0)), Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE); }
+                                    None => kind_glyphs::paint(&painter, rect.left_center() + vec2(16.0, 0.0), entry.glyph, tint),
+                                }
                             }
                             let sub_font: FontId = FontId::proportional(10.5);
                             let sub_text: String = theme::elide(&painter, &entry.sub, &sub_font, (rect.width() * 0.4).min(240.0), false);
@@ -760,7 +828,13 @@ impl Engine {
                         }
                         response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, if is_folder { format!("Folder {}", entry.title) } else { entry.title.clone() }));
                         if response.drag_started() {
+                            if !many { self.xf.x.lib.picked.clear(); }
                             response.dnd_set_drag_payload(entry.payload.clone());
+                        }
+                        if response.clicked() && entry.path.is_some() {
+                            let (toggle, range): (bool, bool) = ui.input(|i| (i.modifiers.command, i.modifiers.shift));
+                            let lib = &mut self.xf.x.lib;
+                            select_click(&mut lib.picked, &mut lib.anchor, &shown_order, &entry.payload, current_pick.as_deref(), toggle, range);
                         }
                         if is_folder {
                             if let Some(payload) = response.dnd_release_payload::<String>() {
@@ -781,6 +855,7 @@ impl Engine {
                                 match entry.class {
                                     FileClass::Scene => acts.push(Act::OpenScene(res_path(&project, path))),
                                     FileClass::Script => acts.push(Act::OpenFile(path.clone())),
+                                    _ if super::file_kinds::module_of(path).is_some() || super::file_kinds::is_text(path) => acts.push(Act::OpenFile(path.clone())),
                                     _ if Engine::asset_has_editor(path) => acts.push(Act::EditAsset(path.clone())),
                                     _ => acts.push(Act::FileSel(path.clone())),
                                 }
@@ -798,7 +873,9 @@ Double-click to open. Drop files on it to move them in.", entry.payload),
                             (Some(_), _) => entry.payload.clone(),
                             _ => format!("{}: drag it into the scene", entry.title),
                         };
-                        let response: egui::Response = response.on_hover_text(tip);
+                        let preview = entry.path.clone().filter(|_| !is_folder);
+                        let tip: String = if many && self.xf.x.lib.picked.len() > 1 { format!("{tip}\n{} selected. Drag one to move them all.", self.xf.x.lib.picked.len()) } else { tip };
+                        let response: egui::Response = response.on_hover_ui(|ui| { ui.label(&tip); if let Some(path) = &preview { if file_class(path) == FileClass::Picture { if let Some(id) = entry.thumb.as_ref().and_then(|relative| thumb(ui.ctx(), &project, relative, &mut 1)) { let (r, _) = ui.allocate_exact_size(vec2(180.0, 140.0), egui::Sense::hover()); ui.painter().image(id, r, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE); } } else { super::file_kinds::hover_preview(ui, path); } } });
                         response.context_menu(|ui| {
                             let relative: String = entry.payload.clone();
                             if let Some(id) = entry.payload.strip_prefix("part:") {
@@ -835,7 +912,7 @@ Double-click to open. Drop files on it to move them in.", entry.payload),
                                         ui.close();
                                     }
                                     let is_main: bool = self.main_scene().as_deref() == Some(relative.as_str());
-                                    if ui.add_enabled(!is_main, egui::Button::new(if is_main { "This is the main scene" } else { "Set as main scene" })).on_hover_text("The scene Play starts from").clicked() {
+                                    if ui.add_enabled(!is_main, egui::Button::new(if is_main { "This is the main scene" } else { "Set as main scene" })).on_disabled_hover_text("It is already the main scene").on_hover_text("The scene Play starts from").clicked() {
                                         acts.push(Act::SetMainScene(relative.clone()));
                                         ui.close();
                                     }
@@ -944,7 +1021,7 @@ Double-click to open. Drop files on it to move them in.", entry.payload),
                                     acts.push(Act::Dlg(Dlg::RenameFile { path: path.clone(), name: entry.title.clone() }));
                                     ui.close();
                                 }
-                                if ui.button("Delete...").clicked() {
+                                if ui.button(eframe::egui::RichText::new("Delete...").color(crate::theme::DANGER)).clicked() {
                                     acts.push(Act::Dlg(Dlg::DeleteFile(path.clone())));
                                     ui.close();
                                 }
@@ -988,6 +1065,27 @@ fn class_label(class: FileClass) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ctrl_and_shift_clicks_select_several_files() {
+        let shown: Vec<String> = ["res://a", "res://b", "res://c", "res://d"].iter().map(|s| s.to_string()).collect();
+        let (mut picked, mut anchor) = (std::collections::BTreeSet::new(), None);
+        select_click(&mut picked, &mut anchor, &shown, "res://b", None, false, false);
+        assert!(picked.is_empty());
+        select_click(&mut picked, &mut anchor, &shown, "res://d", Some("res://b"), true, false);
+        assert_eq!(picked.iter().cloned().collect::<Vec<_>>(), vec!["res://b", "res://d"]);
+        select_click(&mut picked, &mut anchor, &shown, "res://a", None, false, true);
+        assert_eq!(picked.len(), 4);
+        select_click(&mut picked, &mut anchor, &shown, "res://c", None, false, false);
+        assert!(picked.is_empty());
+    }
+
+    #[test]
+    fn dragging_a_selected_item_moves_the_selection_without_nested_doubles() {
+        let picked: std::collections::BTreeSet<String> = ["res://art", "res://art/a.png", "res://b.png"].iter().map(|s| s.to_string()).collect();
+        assert_eq!(drag_set(&picked, "res://b.png"), vec!["res://art".to_string(), "res://b.png".to_string()]);
+        assert_eq!(drag_set(&picked, "res://other.png"), vec!["res://other.png".to_string()]);
+    }
 
     #[test]
     fn plain_text_is_a_substring_search() {

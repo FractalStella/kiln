@@ -39,13 +39,27 @@ pub fn card() -> egui::Frame {
 }
 pub fn bar_card() -> egui::Frame { card().inner_margin(egui::Margin::symmetric(10, 6)) }
 
-pub fn apply(ctx: &egui::Context) {
-    #[cfg(any(feature = "accesskit", test))] crate::a11y::install(ctx);
+pub fn no_substitutions(font: &[u8]) -> Vec<u8> {
+    let mut out = font.to_vec();
+    let tables = out.get(4..6).map_or(0, |b| u16::from_be_bytes([b[0], b[1]]) as usize);
+    for k in 0..tables { let at = 12 + k * 16; if out.get(at..at + 4) == Some(b"GSUB") { out[at + 3] = b'A'; } }
+    out
+}
+static LIGATURES: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
+pub fn set_ligatures(ctx: &egui::Context, on: bool) {
+    if LIGATURES.swap(on, std::sync::atomic::Ordering::Relaxed) != on { ctx.set_fonts(fonts(on)); }
+}
+pub fn fonts(ligatures: bool) -> egui::FontDefinitions {
     let mut fonts = egui::FontDefinitions::default();
     fonts.font_data.insert("jbmono".into(), egui::FontData::from_static(include_bytes!("../assets/fonts/JetBrainsMono.ttf")).into());
     fonts.font_data.insert("inter".into(), egui::FontData::from_static(include_bytes!("../assets/fonts/Inter-Regular.ttf")).into());
     fonts.font_data.insert("inter-med".into(), egui::FontData::from_static(include_bytes!("../assets/fonts/Inter-Medium.ttf")).into());
     fonts.font_data.insert("icons".into(), egui::FontData::from_static(include_bytes!("../assets/fonts/KilnIcons.ttf")).into());
+    if !ligatures {
+        for (name, source) in [("inter", include_bytes!("../assets/fonts/Inter-Regular.ttf").as_slice()), ("inter-med", include_bytes!("../assets/fonts/Inter-Medium.ttf").as_slice()), ("jbmono", include_bytes!("../assets/fonts/JetBrainsMono.ttf").as_slice())] {
+            fonts.font_data.insert(name.into(), egui::FontData::from_owned(no_substitutions(source)).into());
+        }
+    }
     let egui_fb: Vec<String> = fonts.families.get(&FontFamily::Proportional).cloned().unwrap_or_default();
     let mut fb: Vec<String> = vec!["jbmono".into()]; fb.extend(egui_fb.iter().cloned());
     let with_fb = |first: &[&str]| -> Vec<String> { let mut v: Vec<String> = vec!["icons".to_string()]; v.extend(first.iter().map(|s| s.to_string())); for f in &fb { if !v.contains(f) { v.push(f.clone()); } } v };
@@ -58,7 +72,13 @@ pub fn apply(ctx: &egui::Context) {
     fonts.families.insert(semibold(), with_fb(&["inter-med", "inter"]));
     fonts.families.insert(FontFamily::Name("logo".into()), with_fb(&["petch-semi", "petch"]));
     { let mono = fonts.families.entry(FontFamily::Monospace).or_default(); mono.retain(|x| x != "icons"); mono.insert(0, "icons".into()); }
-    ctx.set_fonts(fonts);
+    fonts
+}
+
+pub fn apply(ctx: &egui::Context) {
+    #[cfg(any(feature = "accesskit", test))] crate::a11y::install(ctx);
+    LIGATURES.store(true, std::sync::atomic::Ordering::Relaxed);
+    ctx.set_fonts(fonts(true));
 
     let mut style = (*ctx.global_style()).clone();
     style.text_styles = [
@@ -92,7 +112,6 @@ pub fn apply(ctx: &egui::Context) {
     let style: std::sync::Arc<egui::Style> = style.into(); ctx.set_style_of(egui::Theme::Dark, style.clone()); ctx.set_style_of(egui::Theme::Light, style); ctx.set_theme(egui::Theme::Dark);
 }
 
-pub fn ember_line(ui: &egui::Ui, rect: Rect) { ui.painter().rect_filled(Rect::from_min_size(rect.min, vec2(rect.width(), rect.height().min(2.0))), 0.0, EMBER_DIM); }
 pub fn logo_font() -> FontFamily { FontFamily::Name("logo".into()) }
 pub fn kiln_mark(p: &Painter, c: Pos2, s: f32, heat: f32) {
     let mut arch = vec![pos2(c.x - 14.0 * s, c.y + 15.0 * s), pos2(c.x - 14.0 * s, c.y - 3.0 * s)];
@@ -139,17 +158,6 @@ fn icon(p: &Painter, id: &str, c: Pos2, col: Color32) {
     }
 }
 
-pub fn rail_button(ui: &mut egui::Ui, id: &str, label: &str, selected: bool) -> egui::Response {
-    let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 30.0), egui::Sense::click());
-    let t = ui.ctx().animate_bool_with_time(resp.id, selected, 0.12); let hot = resp.hovered(); let pill = rect.shrink2(vec2(6.0, 1.0)); let p = ui.painter();
-    if selected { p.rect_filled(pill, 6.0, INK3); } else if hot { p.rect_filled(pill, 6.0, INK2); }
-    if t > 0.0 { let h = 14.0 * t; p.rect_filled(Rect::from_center_size(pos2(pill.min.x + 1.5, pill.center().y), vec2(3.0, h)), 1.5, EMBER); }
-    if resp.has_focus() { p.rect_stroke(pill, 6.0, Stroke::new(1.0, BONE), StrokeKind::Inside); }
-    let cx = if label.is_empty() { rect.center().x } else { rect.min.x + 23.0 };
-    icon(p, id, pos2(cx, rect.center().y), if selected { EMBER_HI } else if hot { BONE } else { BONE2 });
-    p.text(pos2(rect.min.x + 42.0, rect.center().y), egui::Align2::LEFT_CENTER, label, FontId::new(13.0, if selected { semibold() } else { FontFamily::Proportional }), if selected || hot { BONE } else { BONE2 });
-    resp.on_hover_cursor(egui::CursorIcon::PointingHand)
-}
 
 pub fn kind_icon(ui: &mut egui::Ui, kind: &str, col: Color32) {
     let (rect, _) = ui.allocate_exact_size(vec2(16.0, 16.0), egui::Sense::hover()); let p = ui.painter(); let c = rect.center(); let st = Stroke::new(1.3, col);
@@ -188,8 +196,14 @@ pub fn fixed_panel<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -
 }
 #[cfg(test)] pub static PANEL_OVERFLOW: std::sync::Mutex<Vec<(f32, f32)>> = std::sync::Mutex::new(Vec::new());
 pub fn tab_bar(ui: &mut egui::Ui, items: &[&str], cur: usize) -> Option<usize> {
-    let mut out = None; let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 30.0), egui::Sense::hover()); let w = rect.width() / items.len().max(1) as f32; let line = ui.painter(); line.line_segment([rect.left_bottom(), rect.right_bottom()], Stroke::new(1.0, LINE));
-    for (i, l) in items.iter().enumerate() { let r = Rect::from_min_size(rect.min + vec2(w * i as f32, 0.0), vec2(w, 30.0)); let resp = ui.interact(r, ui.scope_id().with(("tab_bar", i)), egui::Sense::click()); let on = i == cur; ui.painter().text(r.center(), egui::Align2::CENTER_CENTER, *l, FontId::new(13.0, if on { semibold() } else { FontFamily::Proportional }), if on { BONE } else if resp.hovered() { BONE } else { BONE2 }); if on { ui.painter().rect_filled(Rect::from_min_max(pos2(r.min.x + 6.0, r.max.y - 2.0), pos2(r.max.x - 6.0, r.max.y)), 1.0, EMBER); } else if resp.hovered() { ui.painter().rect_filled(r.shrink2(vec2(2.0, 3.0)), 6.0, a(BONE, 10)); } if resp.has_focus() { ui.painter().rect_stroke(r, 3.0, Stroke::new(1.0, BONE), StrokeKind::Inside); } if resp.clicked() { out = Some(i); } }
+    let mut out = None; let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 30.0), egui::Sense::hover()); let line = ui.painter(); line.line_segment([rect.left_bottom(), rect.right_bottom()], Stroke::new(1.0, LINE));
+    let mut size = 13.0f32;
+    let measure = |size: f32| -> Vec<f32> { items.iter().map(|l| line.layout_no_wrap(l.to_string(), FontId::new(size, semibold()), BONE).size().x).collect() };
+    let mut texts = measure(size);
+    while size > 10.0 && texts.iter().sum::<f32>() + 10.0 * items.len() as f32 > rect.width() { size -= 0.5; texts = measure(size); }
+    let spare = (rect.width() - texts.iter().sum::<f32>()).max(0.0) / items.len().max(1) as f32;
+    let mut left = rect.left();
+    for (i, l) in items.iter().enumerate() { let w = texts[i] + spare; let r = Rect::from_min_size(pos2(left, rect.top()), vec2(w, 30.0)); left += w; let resp = ui.interact(r, ui.scope_id().with(("tab_bar", i)), egui::Sense::click()); let on = i == cur; ui.painter().text(r.center(), egui::Align2::CENTER_CENTER, *l, FontId::new(size, if on { semibold() } else { FontFamily::Proportional }), if on { BONE } else if resp.hovered() { BONE } else { BONE2 }); if on { ui.painter().rect_filled(Rect::from_min_max(pos2(r.min.x + 6.0, r.max.y - 2.0), pos2(r.max.x - 6.0, r.max.y)), 1.0, EMBER); } else if resp.hovered() { ui.painter().rect_filled(r.shrink2(vec2(2.0, 3.0)), 6.0, a(BONE, 10)); } if resp.has_focus() { ui.painter().rect_stroke(r, 3.0, Stroke::new(1.0, BONE), StrokeKind::Inside); } if resp.clicked() { out = Some(i); } }
     out
 }
 pub fn lock_toggle(ui: &mut egui::Ui, on: bool) -> egui::Response {
@@ -260,6 +274,12 @@ pub fn glyph(p: &Painter, id: &str, c: Pos2, col: Color32) {
         "onion" => { p.circle_stroke(pt(-3.0, 0.0), 5.2, Stroke::new(1.2, a(col, 120))); p.circle_stroke(pt(3.0, 0.0), 5.2, st); }
         "play" => { p.add(Shape::convex_polygon(vec![pt(-4.5, -6.5), pt(6.0, 0.0), pt(-4.5, 6.5)], col, Stroke::NONE)); }
         "stop" => { p.rect_filled(Rect::from_center_size(c, vec2(11.0, 11.0)), 0.0, col); }
+        "pause" => { for x in [-3.5f32, 3.5] { p.rect_filled(Rect::from_center_size(pt(x, 0.0), vec2(3.6, 12.0)), 1.0, col); } }
+        "step_frame" => { p.add(Shape::convex_polygon(vec![pt(-6.0, -6.0), pt(2.5, 0.0), pt(-6.0, 6.0)], col, Stroke::NONE)); p.rect_filled(Rect::from_center_size(pt(5.0, 0.0), vec2(3.0, 12.0)), 1.0, col); }
+        "step_into" => { l((0.0, -8.0), (0.0, 0.0), st); p.add(Shape::line(vec![pt(-4.0, -4.0), pt(0.0, 0.5), pt(4.0, -4.0)], st)); p.circle_filled(pt(0.0, 5.5), 2.4, col); }
+        "step_out" => { l((0.0, 1.0), (0.0, -7.0), st); p.add(Shape::line(vec![pt(-4.0, -3.0), pt(0.0, -7.5), pt(4.0, -3.0)], st)); p.circle_filled(pt(0.0, 5.5), 2.4, col); }
+        "step_over" => { p.add(Shape::line(arc(0.0, 1.0, 6.5, PI, TAU), st)); p.add(Shape::line(vec![pt(2.8, -1.0), pt(6.5, 1.5), pt(8.5, -2.8)], st)); p.circle_filled(pt(0.0, 5.0), 2.4, col); }
+        "play_scene" => { p.rect_stroke(Rect::from_center_size(c, vec2(17.0, 15.0)), 2.0, st, StrokeKind::Inside); l((-8.0, -3.5), (8.0, -3.5), thin); p.add(Shape::convex_polygon(vec![pt(-2.5, -1.0), pt(3.5, 2.3), pt(-2.5, 5.6)], col, Stroke::NONE)); }
         "key" => { p.add(Shape::convex_polygon(vec![pt(0.0, -6.5), pt(5.5, 0.0), pt(0.0, 6.5), pt(-5.5, 0.0)], soft, st)); }
         "loop" => { p.add(Shape::line(arc(0.0, 0.0, 5.6, -0.6, TAU - 1.0), st)); let e = pt(5.6 * (-0.6f32).cos(), 5.6 * (-0.6f32).sin()); p.add(Shape::convex_polygon(vec![e + vec2(-3.0, -2.6), e + vec2(3.2, -1.2), e + vec2(-0.6, 3.4)], col, Stroke::NONE)); }
         "curve" => { p.add(Shape::line((0..=16).map(|i| { let t = i as f32 / 16.0; pt(-7.0 + 14.0 * t, 6.0 - 12.0 * (t * t * (3.0 - 2.0 * t))) }).collect(), st)); p.circle_filled(pt(-7.0, 6.0), 1.6, col); p.circle_filled(pt(7.0, -6.0), 1.6, col); }
@@ -345,6 +365,7 @@ pub const FRAME: Color32 = Color32::from_rgb(86, 67, 59);
 pub const GOLD: Color32 = Color32::from_rgb(232, 182, 94);
 pub const DANGER: Color32 = Color32::from_rgb(240, 96, 74);
 pub const WARN: Color32 = Color32::from_rgb(240, 184, 64);
+pub const SUCCESS: Color32 = Color32::from_rgb(136, 200, 104);
 pub const ACTION_FILL: Color32 = Color32::from_rgb(220, 92, 32);
 
 pub fn parse_number(text: &str) -> Option<f64> { let t: String = text.chars().filter(|c| !c.is_whitespace()).map(|c| match c { '\u{2212}' => '-', ',' => '.', c => c }).collect(); t.parse::<f64>().ok().filter(|v| v.is_finite()) }
@@ -353,6 +374,13 @@ pub fn slider<'a, N: egui::emath::Numeric>(v: &'a mut N, range: std::ops::RangeI
 
 pub fn color_rgb(ui: &mut egui::Ui, c: &mut [f32; 3]) -> egui::Response { let to = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u8; let mut b = [to(c[0]), to(c[1]), to(c[2])]; let r = ui.color_edit_button_srgb(&mut b); if r.changed() { *c = [b[0] as f32 / 255.0, b[1] as f32 / 255.0, b[2] as f32 / 255.0]; } r }
 pub fn color_rgba(ui: &mut egui::Ui, c: &mut [f32; 4]) -> egui::Response { let to = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u8; let mut b = egui::Color32::from_rgba_unmultiplied(to(c[0]), to(c[1]), to(c[2]), to(c[3])); let r = egui::color_picker::color_edit_button_srgba(ui, &mut b, egui::color_picker::Alpha::OnlyBlend); if r.changed() { let u = b.to_srgba_unmultiplied(); *c = [u[0] as f32 / 255.0, u[1] as f32 / 255.0, u[2] as f32 / 255.0, u[3] as f32 / 255.0]; } r }
+
+pub const EXPORT_WIDTH: f32 = 300.0;
+pub fn export_window(button: &egui::Response, add: impl FnOnce(&mut egui::Ui)) {
+    egui::Popup::menu(button).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| { ui.set_width(EXPORT_WIDTH); section(ui, "Export"); add(ui); });
+}
+
+pub fn main_button(text: &str) -> egui::Button<'static> { egui::Button::new(egui::RichText::new(text.to_string()).strong().color(Color32::WHITE)).fill(ACTION_FILL) }
 
 pub fn primary_button(ui: &mut egui::Ui, glyph_id: &str, text: &str, tip: &str) -> egui::Response {
     let gal = ui.painter().layout_no_wrap(text.to_string(), FontId::new(13.0, semibold()), Color32::WHITE); let gw = if glyph_id.is_empty() { 0.0 } else { 22.0 };
@@ -432,11 +460,15 @@ pub fn disclosure(ui: &mut egui::Ui, open: bool, text: egui::RichText) -> egui::
         let hot = a0.hovered() || b.hovered(); glyph(ui.painter(), if open { "down" } else { "right" }, r.center(), if hot { BONE } else { BONE2 }); a0.union(b) }).inner
 }
 pub fn group() -> egui::Frame { egui::Frame::new().fill(INK2).corner_radius(3).inner_margin(egui::Margin { left: 12, right: 10, top: 8, bottom: 10 }) }
+static ACCENT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+pub fn set_accent(colour: Option<Color32>) { ACCENT.store(colour.map_or(0, |c| u32::from_be_bytes([255, c.r(), c.g(), c.b()])), std::sync::atomic::Ordering::Relaxed); }
+pub fn accent() -> Color32 { let [on, r, g, b] = ACCENT.load(std::sync::atomic::Ordering::Relaxed).to_be_bytes(); if on == 0 { EMBER } else { Color32::from_rgb(r, g, b) } }
+
 pub fn section(ui: &mut egui::Ui, title: &str) {
     if ui.layout().main_dir().is_horizontal() {
         ui.spacing_mut().item_spacing.x = 8.0;
         let (notch, _) = ui.allocate_exact_size(vec2(3.0, 12.0), egui::Sense::hover());
-        ui.painter().rect_filled(notch, 1.5, EMBER);
+        ui.painter().rect_filled(notch, 1.5, accent());
         ui.add(egui::Label::new(egui::RichText::new(title.to_uppercase()).size(11.0).extra_letter_spacing(1.4).color(BONE2)).truncate());
         return;
     }
@@ -448,7 +480,7 @@ pub fn section(ui: &mut egui::Ui, title: &str) {
     p.rect_filled(rect, 7.0, INK2);
     p.line_segment([rect.left_top() + vec2(7.0, 0.5), rect.right_top() + vec2(-7.0, 0.5)], Stroke::new(1.0, Color32::from_white_alpha(18)));
     p.line_segment([rect.left_bottom() + vec2(7.0, -0.5), rect.right_bottom() + vec2(-7.0, -0.5)], Stroke::new(1.0, Color32::from_black_alpha(140)));
-    p.rect_filled(Rect::from_min_size(rect.left_top() + vec2(8.0, 6.0), vec2(3.0, 12.0)), 1.5, EMBER);
+    p.rect_filled(Rect::from_min_size(rect.left_top() + vec2(8.0, 6.0), vec2(3.0, 12.0)), 1.5, accent());
     let max_w = (w - 28.0).max(20.0);
     let shown = if galley.size().x > max_w { elide(p, &title.to_uppercase(), &FontId::new(11.0, semibold()), max_w, false) } else { title.to_uppercase() };
     p.text(rect.left_center() + vec2(18.0, 0.0), egui::Align2::LEFT_CENTER, shown, FontId::new(11.0, semibold()), BONE2);
@@ -473,6 +505,7 @@ pub fn top_bar(ui: &mut egui::Ui, id: &str, left: impl FnOnce(&mut egui::Ui), ri
     egui::Panel::top(egui::Id::unique(id).with("kiln_top_bar")).frame(bar_card()).show(ui, |ui| {
         heat_lines(ui, ui.max_rect().expand2(vec2(10.0, 6.0)), 0.4);
         bar_row(ui, id, left, right);
+        let under = ui.min_rect().expand2(vec2(10.0, 5.0)); ui.painter().with_clip_rect(under.expand(2.0)).rect_filled(Rect::from_min_max(pos2(under.left(), under.bottom() - 2.0), under.max), 0.0, accent().gamma_multiply(0.75));
     });
 }
 
@@ -484,6 +517,33 @@ pub fn heat_lines(ui: &egui::Ui, rect: Rect, strength: f32) {
     let (pattern, scale) = crate::backdrop::chosen();
     crate::backdrop::paint(&ui.painter().with_clip_rect(rect.intersect(ui.clip_rect())), ui.ctx(), rect, &pattern, strength * scale);
 }
+pub fn list_keys(ctx: &egui::Context) -> (bool, bool) {
+    if ctx.text_edit_focused() || egui::Popup::is_any_open(ctx) { return (false, false); }
+    ctx.input_mut(|i| (i.consume_key(egui::Modifiers::NONE, egui::Key::Delete), i.consume_key(egui::Modifiers::NONE, egui::Key::F2)))
+}
+pub fn esc(ctx: &egui::Context) -> bool {
+    if ctx.text_edit_focused() || egui::Popup::is_any_open(ctx) { return false; }
+    ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape))
+}
+pub fn rename_key(ctx: &egui::Context) -> bool {
+    if ctx.text_edit_focused() || egui::Popup::is_any_open(ctx) { return false; }
+    ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::F2))
+}
+pub fn delete_here(ui: &egui::Ui) -> bool {
+    if ui.ctx().text_edit_focused() || egui::Popup::is_any_open(ui.ctx()) || !ui.rect_contains_pointer(ui.max_rect()) { return false; }
+    ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Delete))
+}
+pub fn delete_twice(ui: &egui::Ui, what: &str, name: &str) -> bool {
+    if !delete_here(ui) { return false; }
+    let id = egui::Id::new(("delete_twice", what.to_string()));
+    let now = ui.input(|i| i.time);
+    let before: Option<(String, f64)> = ui.data(|d| d.get_temp(id));
+    if before.is_some_and(|(n, at)| n == name && now - at < 4.0) { ui.data_mut(|d| d.remove_temp::<(String, f64)>(id)); return true; }
+    ui.data_mut(|d| d.insert_temp(id, (name.to_string(), now)));
+    crate::tabs::notify(crate::tabs::Level::Info, format!("Press Delete again to delete “{name}”"));
+    false
+}
+pub fn focus_field(ctx: &egui::Context, id: &str) { ctx.memory_mut(|m| m.request_focus(egui::Id::new(id))); }
 pub fn dialog_look(ui: &mut egui::Ui) { window_heat(ui); spacing_rules(ui.style_mut()); ui.add_space(2.0); }
 pub fn window_heat(ui: &egui::Ui) { let r = ui.max_rect().expand(ui.spacing().window_margin.leftf()); heat_lines(ui, r, 0.35); }
 pub fn brick_motif(p: &Painter, rect: Rect, col: Color32) {
@@ -526,7 +586,7 @@ pub fn scroll_list<R>(ui: &mut egui::Ui, id: &str, max_h: f32, add: impl FnOnce(
     let (off, maxo) = (out.state.clamped_offset().y, (out.content_size.y - out.inner_rect.height()).max(0.0));
     if maxo > 1.0 { let page = out.inner_rect.height() * 0.8; let mut want = None;
         ui.horizontal(|ui| { ui.spacing_mut().item_spacing.x = 2.0;
-            let b = |ui: &mut egui::Ui, t: &str, tip: &str, en: bool| ui.add_enabled(en, egui::Button::new(egui::RichText::new(t).size(11.0)).min_size(vec2(26.0, 18.0))).on_hover_text(tip).clicked();
+            let b = |ui: &mut egui::Ui, t: &str, tip: &str, en: bool| ui.add_enabled(en, egui::Button::new(egui::RichText::new(t).size(11.0)).min_size(vec2(26.0, 18.0))).on_disabled_hover_text(if t == "⇑" || t == "▲" { "Already at the top" } else { "Already at the end" }).on_hover_text(tip).clicked();
             if b(ui, "⇑", "To the top", off > 0.5) { want = Some(0.0); } if b(ui, "▲", "Scroll up", off > 0.5) { want = Some((off - page).max(0.0)); }
             if b(ui, "▼", "Scroll down", off < maxo - 0.5) { want = Some((off + page).min(maxo)); } if b(ui, "⤓", "To the end", off < maxo - 0.5) { want = Some(maxo); }
             ui.label(egui::RichText::new(format!("{:.0}%", off / maxo * 100.0)).size(10.5).color(BONE3)); });
@@ -604,6 +664,43 @@ pub fn text_overlaps(out: &egui::FullOutput) -> Vec<String> {
     }
     let _ = cropped;
     report
+}
+
+#[cfg(test)]
+pub fn long_text(out: &egui::FullOutput, longest: usize) -> Vec<String> {
+    fn walk(shape: &Shape, clip: Rect, longest: usize, found: &mut Vec<String>) {
+        match shape {
+            Shape::Vec(list) => { for inner in list { walk(inner, clip, longest, found); } }
+            Shape::Text(text) => {
+                let seen: Rect = text.visual_bounding_rect().intersect(clip);
+                if text.opacity_factor <= 0.01 || seen.width() <= 2.0 || seen.height() <= 2.0 { return; }
+                for piece in text.galley.text().split('\n') { if piece.trim().chars().count() > longest { found.push(piece.trim().to_string()); } }
+            }
+            _ => {}
+        }
+    }
+    let mut found = Vec::new(); for clipped in &out.shapes { walk(&clipped.shape, clipped.clip_rect, longest, &mut found); }
+    found
+}
+
+#[cfg(test)]
+pub fn small_text(out: &egui::FullOutput, floor: f32) -> Vec<String> {
+    fn walk(shape: &Shape, clip: Rect, floor: f32, found: &mut Vec<String>) {
+        match shape {
+            Shape::Vec(list) => { for inner in list { walk(inner, clip, floor, found); } }
+            Shape::Text(text) => {
+                let seen: Rect = text.visual_bounding_rect().intersect(clip);
+                if text.opacity_factor <= 0.01 || seen.width() <= 2.0 || seen.height() <= 2.0 { return; }
+                for section in &text.galley.job.sections {
+                    let piece: &str = &text.galley.job.text[section.byte_range.start.0..section.byte_range.end.0];
+                    if section.format.font_id.size < floor && !piece.trim().is_empty() { found.push(format!("{:.1} pt {:?}", section.format.font_id.size, piece.trim())); }
+                }
+            }
+            _ => {}
+        }
+    }
+    let mut found = Vec::new(); for clipped in &out.shapes { walk(&clipped.shape, clipped.clip_rect, floor, &mut found); }
+    found
 }
 
 #[cfg(test)]

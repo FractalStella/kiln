@@ -140,7 +140,7 @@ impl Rig2d {
             if let Some(b) = pick { self.selection_set_blend(b); ui.close(); return; }
             ui.separator();
         }
-        if ui.button("Delete  (Del)").clicked() { self.request_delete(); ui.close(); }
+        if ui.button(eframe::egui::RichText::new("Delete  (Del)").color(crate::theme::DANGER)).clicked() { self.request_delete(); ui.close(); }
     }
 
     pub(super) fn multi_inspector(&mut self, ui: &mut egui::Ui) {
@@ -186,7 +186,7 @@ impl Rig2d {
                 if nodes.len() > 1 && ui.button("Group to bend together").on_hover_text("Group the layers and skin them all to the same bones (a deform group), so they bend as one").clicked() { self.group_meshes(); }
                 if nodes.len() > 1 && ui.button("Merge into one layer").on_hover_text("Rasterise the selected layers (blend, opacity, masks, deformation) into one new layer").clicked() { self.merge_selection(); }
                 if !nodes.is_empty() && ui.button("Duplicate").on_hover_text("Ctrl+D").clicked() { self.duplicate_selection(); }
-                if ui.button("Delete").on_hover_text("Del").clicked() { self.request_delete(); }
+                if ui.button(eframe::egui::RichText::new("Delete").color(crate::theme::DANGER)).on_hover_text("Del").clicked() { self.request_delete(); }
             });
         }
     }
@@ -198,7 +198,7 @@ impl Rig2d {
         egui::Window::new("Delete selection?").collapsible(false).resizable(false).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(ctx, |ui| {
             ui.label(crate::pl(format!("Delete {} layer/group item(s) and {} bone(s)?", n.len(), b.len())));
             crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Their animation keys are removed too. Ctrl+Z brings everything back.");
-            ui.horizontal(|ui| { if ui.button("Delete  (Enter)").clicked() { act = Some(true); } if ui.button("Cancel  (Esc)").clicked() { act = Some(false); } });
+            ui.horizontal(|ui| { if ui.button(eframe::egui::RichText::new("Delete  (Enter)").color(crate::theme::DANGER)).clicked() { act = Some(true); } if ui.button("Cancel  (Esc)").clicked() { act = Some(false); } });
         });
         match act { Some(true) => { self.multi.confirm = false; self.delete_selection(); } Some(false) => self.multi.confirm = false, None => {} }
     }

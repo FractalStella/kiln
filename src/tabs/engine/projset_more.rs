@@ -159,7 +159,7 @@ pub(super) fn globals_ui(ui: &mut egui::Ui, more: &mut More, project: &Path) -> 
         });
         let name: String = more.global_name.trim().replace(' ', "_");
         let fits: bool = !name.is_empty() && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') && !list.iter().any(|entry| entry.0 == name);
-        if ui.add_enabled(fits, egui::Button::new("Add shader global")).clicked() {
+        if ui.add_enabled(fits, egui::Button::new("Add shader global")).on_disabled_hover_text("Type a new name using letters, numbers and _").clicked() {
             let mut changed = list.clone();
             changed.push((name, GLOBAL_TYPES[current].0.to_string(), GLOBAL_TYPES[current].1.to_string()));
             next = Some(changed);
@@ -191,7 +191,7 @@ pub(super) fn overrides_ui(ui: &mut egui::Ui, more: &mut More, project: &Path, s
             let wanted: String = more.over_setting.to_lowercase();
             ui.add(egui::TextEdit::singleline(&mut more.over_setting).hint_text("setting, e.g. rendering/renderer/rendering_method").desired_width(330.0));
             ui.menu_button("Pick ▾", |ui| {
-                egui::ScrollArea::vertical().max_height(260.0).show(ui, |ui| {
+                egui::ScrollArea::vertical().max_height(260.0).min_scrolled_height(240.0).show(ui, |ui| {
                     for (name, value) in settings.iter().filter(|entry| entry.0.to_lowercase().contains(&wanted)).take(200) {
                         if ui.button(name).clicked() {
                             more.over_setting = name.clone();
@@ -210,7 +210,7 @@ pub(super) fn overrides_ui(ui: &mut egui::Ui, more: &mut More, project: &Path, s
             });
             ui.add(egui::TextEdit::singleline(&mut more.over_value).hint_text("value as written in the file").desired_width(180.0));
             let ready: bool = more.over_setting.contains('/') && !more.over_feature.is_empty() && !more.over_value.trim().is_empty();
-            if ui.add_enabled(ready, egui::Button::new("Add override")).clicked() {
+            if ui.add_enabled(ready, egui::Button::new("Add override")).on_disabled_hover_text("Fill in a setting with a / in it, a feature and a value").clicked() {
                 let name: String = format!("{}.{}", more.over_setting.trim(), more.over_feature);
                 let value: String = more.over_value.trim().to_string();
                 out = Some(Box::new(move |text: &str| pcfg::set(text, &name, &value)));
@@ -245,7 +245,7 @@ pub(super) fn remaps_ui(ui: &mut egui::Ui, more: &mut More, project: &Path) -> O
         ui.add(egui::TextEdit::singleline(&mut more.remap_to).hint_text("res://sign_es.png").desired_width(190.0));
         ui.add(egui::TextEdit::singleline(&mut more.remap_locale).hint_text("es").desired_width(50.0));
         let ready: bool = more.remap_from.starts_with("res://") && more.remap_to.starts_with("res://") && !more.remap_locale.trim().is_empty();
-        if ui.add_enabled(ready, egui::Button::new("Add remap")).clicked() {
+        if ui.add_enabled(ready, egui::Button::new("Add remap")).on_disabled_hover_text("Both paths must start with res://, with a language code").clicked() {
             let mut changed = list.clone();
             let pair: (String, String) = (more.remap_to.trim().to_string(), more.remap_locale.trim().to_string());
             match changed.iter_mut().find(|r| r.from == more.remap_from.trim()) {

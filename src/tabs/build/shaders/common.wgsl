@@ -28,6 +28,7 @@ struct Globals {
   fv_ext: array<vec4<f32>, 8>,
   post2: vec4<f32>,
   bg: vec4<f32>,
+  sh: array<vec4<f32>, 9>,
 };
 struct Inst { model: mat4x4<f32>, nrm: mat4x4<f32> };
 @group(0) @binding(0) var<uniform> g: Globals;

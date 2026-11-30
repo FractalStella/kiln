@@ -88,6 +88,9 @@ mod lint_settings;
 mod welcome;
 mod refs;
 mod settings;
+mod file_kinds;
+mod ide_pick;
+mod desk_export;
 mod docking;
 mod menubar;
 mod scene_ops;
@@ -109,7 +112,7 @@ mod start;
 mod scripts;
 mod assets;
 mod profiler;
-mod svgprev;
+use crate::svgprev;
 pub(crate) fn svg_picture(svg: &str, w: u32, h: u32) -> Option<(usize, usize, Vec<u8>)> { svgprev::rasterize(svg, w, h) }
 mod presets_ed;
 mod pot;
@@ -133,7 +136,7 @@ enum Rk { AnimStart(u8), TreeInfo, LinkInfo, TilePick, Handles, Vs, VsClasses, S
 #[derive(Clone, Copy, PartialEq, Eq)] pub(super) enum FKind { Gd, Kn, Cs, Plain }
 pub(super) struct Comp { pub items: Vec<eide::Item2>, pub sel: usize, pub start: usize, pub at: usize }
 #[derive(Clone)] pub(super) struct FindBar { pub q: String, pub repl: String, pub replace: bool, pub case: bool, pub focus: bool }
-#[derive(Clone, Copy)] pub(super) enum EditorAct { Definition, References, Rename, Find(bool), FindNext(bool), Format, Save, GotoLine, Breakpoint }
+#[derive(Clone, Copy)] pub(super) enum EditorAct { Definition, Docs, References, Rename, Find(bool), FindNext(bool), Format, Save, GotoLine, Breakpoint }
 pub(super) struct OpenFile { pub path: PathBuf, pub text: String, pub saved: String, pub kind: FKind, pub diags: Vec<Diag>, pub lint_hash: u64, pub lint_at: Instant, pub map: Vec<u32>, pub comp: Option<Comp>, pub goto: Option<(usize, usize)>, pub find: Option<FindBar>, pub outline: bool, pub cursor: usize, pub hover: (u64, usize, Option<String>), pub check_msg: Option<String> }
 #[derive(Clone, Copy, PartialEq)] enum Bottom { Library, States, Profiler, Output, Problems, Anim, Tiles, Frames, Audio, Debug, Git }
 #[derive(Clone, Copy, PartialEq)] enum InspTab { Props, Node }
@@ -142,8 +145,8 @@ enum Act { PickLink(Option<(String, String)>), PathAdding(bool), ShowWiring, Fin
 
 const SETTINGS: &[(&str, &str)] = &[("application/config/name", "Game name"), ("application/run/main_scene", "Main scene"), ("display/window/size/viewport_width", "Viewport width"), ("display/window/size/viewport_height", "Viewport height"), ("display/window/stretch/mode", "Stretch mode"), ("rendering/renderer/rendering_method", "Renderer")];
 
-pub(crate) struct Xf { pub tool: u8, pub snap: bool, pub local: bool, pub step: f32, pub acc: (f32, f32), pub ang_last: f32, pub ang_acc: f32, pub sent: (bool, bool, i32), pub multi: Vec<String>, pub filter: String, pub box_a: Option<(f32, f32)>, pub box_b: (f32, f32), pub tabs: Vec<String>, pub tinfo: Value, pub finfo: Value, pub tsel: (i64, i64), pub paint: bool, pub ttex: Option<(String, egui::TextureHandle)>, pub poll_at: Option<Instant>, pub pick_img: String, pub tw: (i64, i64), pub fcols: (i64, i64), pub fname: String, pub ffps: f64, pub ainfo: Value, pub new_bus: String, pub station: forge::Station, pub heat: forge::Heat, pub flow: Option<(Vec<forge::FlowNode>, Vec<forge::FlowEdge>, Instant)>, pub flow_open: Option<PathBuf>, pub docs: docs_ui::DocsUi, pub parts: parts_ui::PartsUi, pub web: web::WebUi, pub plug: plugins::PluginUi, pub pics: pictures::PicState, pub flags: Option<(Vec<flags::FlagRow>, Vec<String>, Instant)>, pub flag_q: String, pub flag_hits: Vec<(String, String)>, pub pulse: Option<Instant>, pub mode2d: bool, pub lib_tab: u8, pub lib_q: String, pub new_menu: bool, pub nav: nav::Nav, pub sel_sent: Vec<String>, pub info_at: Instant, pub lib_view: u8, pub lib_size: f32, pub maximized: bool, pub stats: bool, pub stats_at: Instant, pub stats_val: Value, pub paused_game: bool, pub cmds: Vec<String>, pub place_at: Option<String>, pub x: extras::Extras, pub pad: Option<std::sync::mpsc::Receiver<pad::PadEv>> }
-impl Default for Xf { fn default() -> Self { Xf { tool: 1, snap: false, local: false, step: 8.0, acc: (0.0, 0.0), ang_last: 0.0, ang_acc: 0.0, sent: (false, false, 8), multi: vec![], filter: String::new(), box_a: None, box_b: (0.0, 0.0), tabs: vec![], tinfo: Value::Null, finfo: Value::Null, tsel: (0, 0), paint: false, ttex: None, poll_at: None, pick_img: String::new(), tw: (16, 16), fcols: (4, 1), fname: "walk".into(), ffps: 8.0, ainfo: Value::Null, new_bus: String::new(), station: forge::Station::Forge, heat: Default::default(), flow: None, docs: docs_ui::DocsUi::default(), parts: parts_ui::PartsUi::default(), web: web::WebUi::default(), plug: plugins::PluginUi::default(), pics: pictures::PicState::default(), flags: None, flag_q: String::new(), flag_hits: vec![], flow_open: None, pulse: None, mode2d: false, lib_tab: 0, lib_q: String::new(), new_menu: false, nav: nav::Nav::default(), sel_sent: vec![], info_at: Instant::now(), lib_view: 0, lib_size: 96.0, maximized: false, stats: false, stats_at: Instant::now(), stats_val: Value::Null, paused_game: false, cmds: vec![], place_at: None, x: extras::Extras::default(), pad: None } } }
+pub(crate) struct Xf { pub tool: u8, pub snap: bool, pub local: bool, pub step: f32, pub acc: (f32, f32), pub ang_last: f32, pub ang_acc: f32, pub sent: (bool, bool, i32), pub multi: Vec<String>, pub filter: String, pub box_a: Option<(f32, f32)>, pub box_b: (f32, f32), pub tabs: Vec<String>, pub tinfo: Value, pub finfo: Value, pub tsel: (i64, i64), pub paint: bool, pub ttex: Option<(String, egui::TextureHandle)>, pub poll_at: Option<Instant>, pub pick_img: String, pub tw: (i64, i64), pub fcols: (i64, i64), pub fname: String, pub ffps: f64, pub ainfo: Value, pub new_bus: String, pub station: forge::Station, pub heat: forge::Heat, pub flow: Option<(Vec<forge::FlowNode>, Vec<forge::FlowEdge>, Instant)>, pub flow_open: Option<PathBuf>, pub docs: docs_ui::DocsUi, pub parts: parts_ui::PartsUi, pub web: web::WebUi, pub desk: desk_export::DeskUi, pub plug: plugins::PluginUi, pub pics: pictures::PicState, pub flags: Option<(Vec<flags::FlagRow>, Vec<String>, Instant)>, pub flag_q: String, pub flag_hits: Vec<(String, String)>, pub pulse: Option<Instant>, pub mode2d: bool, pub lib_tab: u8, pub lib_q: String, pub new_menu: bool, pub nav: nav::Nav, pub sel_sent: Vec<String>, pub info_at: Instant, pub lib_view: u8, pub lib_size: f32, pub maximized: bool, pub stats: bool, pub stats_at: Instant, pub stats_val: Value, pub paused_game: bool, pub cmds: Vec<String>, pub place_at: Option<String>, pub x: extras::Extras, pub pad: Option<std::sync::mpsc::Receiver<pad::PadEv>> }
+impl Default for Xf { fn default() -> Self { Xf { tool: 1, snap: false, local: false, step: 8.0, acc: (0.0, 0.0), ang_last: 0.0, ang_acc: 0.0, sent: (false, false, 8), multi: vec![], filter: String::new(), box_a: None, box_b: (0.0, 0.0), tabs: vec![], tinfo: Value::Null, finfo: Value::Null, tsel: (0, 0), paint: false, ttex: None, poll_at: None, pick_img: String::new(), tw: (16, 16), fcols: (4, 1), fname: "walk".into(), ffps: 8.0, ainfo: Value::Null, new_bus: String::new(), station: forge::Station::Forge, heat: Default::default(), flow: None, docs: docs_ui::DocsUi::default(), parts: parts_ui::PartsUi::default(), web: web::WebUi::default(), desk: desk_export::DeskUi::default(), plug: plugins::PluginUi::default(), pics: pictures::PicState::default(), flags: None, flag_q: String::new(), flag_hits: vec![], flow_open: None, pulse: None, mode2d: false, lib_tab: 0, lib_q: String::new(), new_menu: false, nav: nav::Nav::default(), sel_sent: vec![], info_at: Instant::now(), lib_view: 0, lib_size: 96.0, maximized: false, stats: false, stats_at: Instant::now(), stats_val: Value::Null, paused_game: false, cmds: vec![], place_at: None, x: extras::Extras::default(), pad: None } } }
 
 #[derive(Default)] pub(crate) struct Crash { pub count: u32, pub retry_at: Option<Instant>, pub scene: Option<String>, pub stable_since: Option<Instant>, pub booting: Option<(Instant, usize)> }
 
@@ -330,7 +333,7 @@ impl Engine {
         let mut chosen: Option<String> = None; let mut close: bool = false;
         egui::Window::new("Pick the main scene").collapsible(false).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(ctx, |ui| {
             ui.label("Pick the scene your game starts with. You can change it later in Project settings.");
-            egui::ScrollArea::vertical().max_height(260.0).show(ui, |ui| {
+            egui::ScrollArea::vertical().max_height(260.0).min_scrolled_height(240.0).show(ui, |ui| {
                 for scene in &scenes { if ui.selectable_label(false, scene.trim_start_matches("res://")).clicked() { chosen = Some(scene.clone()); } }
                 if scenes.is_empty() { ui.label("This project has no scenes yet. Make one with File, New scene."); }
             });
@@ -351,7 +354,7 @@ impl Engine {
         let _ = wants_debugger; let port: Option<u16> = if std::env::var("KILN_NO_DEBUGGER").is_ok() || run_debug::opts().no_debugger { None } else { self.dbg.as_ref().map(|d| d.port) };
         let shared = self.host.as_ref().map(|h| h.log.clone()).unwrap_or_default();
         match Host::start_game(&bin, &project, scene, want, crate::tabs::fd::ctx(), port, shared) {
-            Ok(mut h) => { h.gfps(host::display_hz()); self.xf.x.game.focus_sent = None; self.xf.x.game.rts = None; self.game_host = Some(h); self.xf.x.game.speed_sent = usize::MAX; self.game_release_all(); self.xf.x.game.focused_once = false; self.xf.x.game.last_pos = None; self.xf.x.game.tex = None; self.xf.x.game.sent = want; self.xf.x.game.blank_since = None; self.xf.x.game.frame = (0, 0); self.playing = true; self.remote_at = Instant::now() - Duration::from_secs(5); }
+            Ok(mut h) => { h.gfps(host::display_hz()); self.xf.x.game.focus_sent = None; self.xf.x.game.rts = None; self.game_host = Some(h); self.xf.x.game.speed_sent = usize::MAX; self.game_release_all(); self.xf.x.game.focused_once = false; self.xf.x.game.last_pos = None; self.xf.x.game.tex = None; self.xf.x.game.sent = want; self.xf.x.game.blank_since = None; self.xf.x.game.frame = (0, 0); self.playing = true; self.remote_at = Instant::now() - Duration::from_secs(5); home::mark_played(&project); }
             Err(e) => { notify(Level::Error, e); self.playing = false; }
         }
     }
@@ -368,8 +371,8 @@ impl Engine {
         for i in 0..self.open_files.len() { if self.open_files[i].text != self.open_files[i].saved { let mut f = self.open_files.remove(i); self.save_open_file(&mut f); self.open_files.insert(i, f); } }
         let Some(p) = path.or_else(|| self.main_scene()) else { self.xf.x.main_prompt = true; return };
         if !just_imported { self.save_changed_scripts(); self.xf.x.cs.looked = None; self.cs_refresh(); if self.xf.x.cs.is_cs && !self.xf.x.cs.ready { notify(Level::Error, "This game uses C#, which is not installed. Add it in Settings, under Storage"); return; }
-          let sharp = self.xf.x.cs.setup.clone().filter(|_| self.xf.x.cs.is_cs); let built = self.xf.x.cs.built.clone();
-          if let (Some(bin), Some(project)) = (self.bin.clone(), self.project()) { let import = host::needs_import(&project); let scripts = self.scripts_to_check(); if import || !scripts.is_empty() || sharp.is_some() {
+          self.xf.x.cs.build_wanted = false; let sharp = self.xf.x.cs.setup.clone().filter(|_| self.xf.x.cs.is_cs); let built = self.xf.x.cs.built.clone();
+          if let (Some(bin), Some(project)) = (self.bin.clone(), self.project()) { host::repair_scene_uids(&project); let import = host::needs_import(&project); let scripts = self.scripts_to_check(); if import || !scripts.is_empty() || sharp.is_some() {
             if import { notify(Level::Info, "Importing new pictures, sounds and models. The game starts when that is done"); }
             self.status = "Getting ready to play…".into(); let (tx, rx) = mpsc::channel(); let c = crate::tabs::fd::ctx(); let started = std::time::SystemTime::now();
             std::thread::spawn(move || { let imported = if import { host::import_project(&bin, &project, true) } else { Ok(()) }; let _ = tx.send(imported.map(|()| { let mut errors = ide_ui::check_script_files(&bin, &project, &scripts); if let Some(setup) = sharp { let result = crate::csharp::build(&setup, &project); errors.extend(csharp_ui::build_lines(&project, &result)); if let Ok(mut slot) = built.lock() { *slot = Some(result); } } (errors, started) })); if let Some(c) = c { c.request_repaint(); } });
@@ -452,7 +455,7 @@ impl Engine {
             notify(Level::Warn, "The engine froze while starting. Trying again");
         } else {
             self.status = "The engine froze while starting 3 times in a row. Press Try again".into();
-            notify(Level::Error, "The engine will not start");
+            notify(Level::Error, "The engine will not start. Open the Output panel to see why, then use Debug, Restart the engine");
         }
     }
 
@@ -463,7 +466,7 @@ impl Engine {
         if !connected { self.dbg_connected = false; }
         for m in msgs { if std::env::var("KILN_TRACE_REMOTE").is_ok() { eprintln!("DBGMSG {} {}", m.name, m.data.len()); } match m.name.as_str() {
             "error" if self.game_host.is_some() => { let d = &m.data; let t = |i: usize| d.get(i).map(|x| x.text()).unwrap_or_default(); let warn = d.get(9).is_some_and(|x| x.int() != 0); let msg = if t(8).is_empty() { t(7) } else { t(8) }; let line = d.get(6).map(|x| x.int()).unwrap_or(0);
-                if let Some(h) = &self.host { if let Ok(mut l) = h.log.lock() { l.push(format!("{}: {}", if warn { "WARNING" } else { "SCRIPT ERROR" }, msg)); l.push(format!("          at: {} ({}:{})", t(5), t(4), line)); } } }
+                if let Some(h) = &self.host { if let Ok(mut l) = h.log.lock() { for entry in [format!("{}: {}", if warn { "WARNING" } else { "SCRIPT ERROR" }, msg), format!("          at: {} ({}:{})", t(5), t(4), line)] { host::stamp(&entry); l.push(entry); } } } }
             "debug_enter" => { if !run_debug::opts().break_on_errors && run_debug::is_error_stop(&m.data.get(1).map(|x| x.text()).unwrap_or_default()) { if let Some(d) = &self.dbg { d.send("continue", vec![]); } continue; } self.paused = Some(Pause { error: m.data.get(1).map(|x| x.text()).unwrap_or_default(), can_continue: m.data.first().map(|x| x.int() != 0).unwrap_or(true), ..Default::default() }); if let Some(d) = &self.dbg { d.send("get_stack_dump", vec![]); } }
             "stack_dump" => { let n = m.data.first().map(|x| x.int()).unwrap_or(0) as usize; let mut frames = vec![]; for i in 0..n / 3 { if m.data.len() > 3 + i * 3 { frames.push((m.data[1 + i * 3].text(), m.data[2 + i * 3].int(), m.data[3 + i * 3].text())); } }
                 let foreign = frames.first().is_some_and(|f| !f.0.starts_with("res://")); if foreign || frames.is_empty() { if let Some(d) = &self.dbg { d.send("continue", vec![]); } self.paused = None; continue; }
@@ -574,7 +577,7 @@ impl Engine {
             Rk::Groups => { let methods = self.groups["methods"].clone(); self.groups = v; self.groups["methods"] = methods; }
             Rk::Methods => self.groups["methods"] = v["methods"].clone(),
             Rk::Saved(then_play) => if v["ok"] == Value::Bool(true) { self.xf.x.self_write_at = Instant::now(); notify(Level::Success, "Scene saved"); self.forget_recovery(); if then_play || (self.playing && run_debug::opts().sync_scene && self.game_host.is_none()) { let p = self.scene.as_ref().map(|s| s.path.clone()); self.play(p); } },
-            Rk::Play => if v["ok"] == Value::Bool(true) { if let Some(project) = self.project() { let marker = home::started_marker(&project, "played"); if !marker.exists() { let _ = std::fs::create_dir_all(project.join("kiln")); let _ = std::fs::write(marker, ""); } } self.game_release_all(); self.xf.x.game.focused_once = false; self.xf.x.game.last_pos = None; self.playing = true; self.remote_at = Instant::now() - Duration::from_secs(5); } else { let why: String = v["err"].as_str().unwrap_or("The game could not start").to_string(); self.status = why.clone(); self.bottom = Bottom::Output; notify(Level::Error, why); },
+            Rk::Play => if v["ok"] == Value::Bool(true) { if let Some(project) = self.project() { home::mark_played(&project); } self.game_release_all(); self.xf.x.game.focused_once = false; self.xf.x.game.last_pos = None; self.playing = true; self.remote_at = Instant::now() - Duration::from_secs(5); } else { let why: String = v["err"].as_str().unwrap_or("The game could not start").to_string(); self.status = why.clone(); self.bottom = Bottom::Output; notify(Level::Error, why); },
             Rk::Picked => { let p = v["path"].as_str().unwrap_or("").to_string(); if !p.is_empty() { let mut cur = p.clone(); loop { if let Some(i) = cur.rfind('/') { cur.truncate(i); self.expanded.insert(cur.clone()); } else { break; } } self.expanded.insert(".".into()); self.select(p); } else { self.select(".".into()); } }
             Rk::Focus => { if let Some(c) = v["cam3"].as_object() { for (i, key) in ["yaw", "pitch", "dist", "tx", "ty", "tz"].iter().enumerate() { if let Some(x) = c.get(*key).and_then(|x| x.as_f64()) { self.cam3[i] = x as f32; } } } if let Some(c) = v["cam2"].as_object() { for (i, key) in ["zoom", "ox", "oy"].iter().enumerate() { if let Some(x) = c.get(*key).and_then(|x| x.as_f64()) { self.cam2[i] = x as f32; } } } }
             Rk::RTree => self.remote = v["tree"].clone(),
@@ -605,6 +608,7 @@ impl Engine {
         if !self.playing && !self.info_inflight && !self.sel.is_empty() && self.scene.is_some() && self.center == 0 && (self.xf.nav.is_busy() || self.xf.info_at.elapsed() > Duration::from_millis(700)) { self.xf.info_at = Instant::now(); self.info_inflight = true; let s = self.sel.clone(); self.call("info", json!([s]), Rk::Info); }
         if self.playing && self.remote_at.elapsed() > Duration::from_millis(700) { self.remote_at = Instant::now(); self.call("play_tree", Value::Null, Rk::RTree); if self.bottom == Bottom::Debug || (self.bottom == Bottom::Profiler && !self.xf.x.prof.watches.is_empty()) { let s = self.remote_sel.clone(); self.call("play_props", json!([s]), Rk::RProps); } }
         self.watch_tick(ctx);
+        if self.bottom == Bottom::States && self.xf.x.sm["has"].as_bool() == Some(true) && !self.sel.is_empty() && self.sel_class() == "AnimationTree" && self.xf.x.states.drag.is_none() && self.xf.x.states.polled.is_none_or(|t| t.elapsed() > Duration::from_millis(250)) { self.xf.x.states.polled = Some(Instant::now()); let s = self.sel.clone(); self.call("sm", json!([s]), Rk::Sm); ctx.request_repaint_after(Duration::from_millis(250)); }
         if self.anim_play { let dt = ctx.input(|i| i.stable_dt); self.anim_time += dt; let len = self.anims.as_array().and_then(|a| a.iter().find(|x| x["n"].as_str() == Some(&self.anim_cur))).and_then(|x| x["len"].as_f64()).unwrap_or(1.0) as f32; if self.anim_time > len { self.anim_time = 0.0; } if self.anim_sent.elapsed() > Duration::from_millis(30) { self.anim_sent = Instant::now(); let (s, c, t) = (self.anim_for.clone(), self.anim_cur.clone(), self.anim_time); self.call("anim_seek", json!([s, c, t]), Rk::Quiet); } ctx.request_repaint(); }
     }
 
@@ -629,7 +633,8 @@ impl Engine {
             Act::FindReplace => { self.xf.x.find_replace.open = true; }
             Act::ImportOpen(res) => self.open_import_editor(res),
             Act::MeshLibrary => { if let Some(scene) = &self.scene { let out: String = format!("{}.meshlib", scene.path.trim_end_matches(".tscn").trim_end_matches(".scn")); self.call("export_meshlib", json!([out]), Rk::Toast); } }
-            Act::OpenFile(p) => { let outside: bool = self.xf.x.ep.prefs.external_on_open && p.extension().is_some_and(|e| e == "gd" || e == "kn" || e == "gdshader") && self.open_external(&p, 0); if outside {} else if let Some(i) = self.open_files.iter().position(|f| f.path == p) { self.center = i + 1; } else if let Ok(t) = std::fs::read_to_string(&p) { let f = self.new_open_file(p, t); self.open_files.push(f); self.center = self.open_files.len(); } else { notify(Level::Warn, "That file is not text"); } }
+            Act::OpenFile(p) if file_kinds::module_of(&p).is_some() => { crate::tabs::request_open_file(&p); }
+            Act::OpenFile(p) => { let outside: bool = self.xf.x.ep.prefs.external_on_open && (p.extension().is_some_and(|e| e == "gd" || e == "kn" || e == "gdshader" || e == "cs") || file_kinds::is_text(&p)) && self.open_external(&p, 0); if outside {} else if let Some(i) = self.open_files.iter().position(|f| f.path == p) { self.center = i + 1; } else if let Ok(t) = std::fs::read_to_string(&p) { let f = self.new_open_file(p, t); self.open_files.push(f); self.center = self.open_files.len(); } else { notify(Level::Warn, "That file is not text, so the editor cannot show it"); } }
             Act::IgnoreWarning(path, line, code) => self.ignore_warning(path, line, code),
             Act::OpenAt(p, l, c) => { self.run(Act::OpenFile(p.clone())); if let Some(f) = self.open_files.iter_mut().find(|f| f.path == p) { f.goto = Some((l as usize, c as usize)); } }
             Act::Debug(cmd) => { if let Some(d) = &self.dbg { d.send(cmd, vec![]); } self.paused = None; }
@@ -647,14 +652,14 @@ impl Engine {
             Act::RefreshFiles => self.scan_files(),
             Act::UndoAny => self.undo_any(),
             Act::RedoAny => self.redo_any(),
-            Act::RenameFile(from, to) => { if self.rename_with_refs(&from, &to) { self.record_step(history::Step::Renamed { from: from.clone(), to: to.clone() }, format!("Rename {} to {}", from.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(), to.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default())); } else { notify(Level::Error, "Could not rename"); } }
+            Act::RenameFile(from, to) => { if self.rename_with_refs(&from, &to) { self.record_step(history::Step::Renamed { from: from.clone(), to: to.clone() }, format!("Rename {} to {}", from.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(), to.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default())); } else { notify(Level::Error, "It could not be renamed. Check the name is new and has no / \\ : * ? characters, and that the file is not open elsewhere"); } }
             Act::ShowWiring => self.insp_tab = InspTab::Node,
             Act::PathAdding(on) => self.xf.x.handles.adding = on,
             Act::PickLink(link) => { self.xf.x.anim.link = link.clone(); self.xf.x.anim.link_info = Value::Null; if let Some((from, to)) = link { let s = self.sel.clone(); self.call("sm_transition", json!([s, from, to]), Rk::LinkInfo); } }
             Act::DeleteFile(path) => self.delete_to_trash(&path),
             Act::Created(paths) => self.record_created(&paths),
             Act::CloseFile(p) => { if let Some(i) = self.open_files.iter().position(|f| f.path == p) { self.open_files.remove(i); self.center_after_close(i); } }
-            Act::MoveFile(from, to_dir) => self.move_file(&from, &to_dir),
+            Act::MoveFile(from, to_dir) => self.move_dragged(&from, &to_dir),
             Act::ToggleDir(p) => { if !self.collapsed.remove(&p) { self.collapsed.insert(p); } self.scan_files(); }
             Act::FileSel(p) => self.file_sel = Some(p),
             Act::EndRename => self.rename = None,
@@ -664,7 +669,7 @@ impl Engine {
 }
 
 impl Tab for Engine {
-    fn unsaved_work(&self) -> bool { self.scene.as_ref().is_some_and(|s| s.dirty) || self.open_files.iter().any(|f| f.text != f.saved) }
+    fn unsaved_work(&self) -> bool { self.scene.as_ref().is_some_and(|s| s.dirty) || self.open_files.iter().any(|f| f.text != f.saved) || self.embedded_unsaved() }
     fn save_work(&mut self) { self.ops_cmd(scene_ops::Cmd::SaveAll); }
     fn open_path_active(&mut self, p: &Path, cx: &mut TabCtx) -> bool { self.open_path(p, cx) || self.import_dropped(p) }
     fn id(&self) -> &'static str { "engine" }
@@ -683,6 +688,7 @@ impl Engine {
         if self.emb_host.is_none() { self.emb_host = Some(embed::EmbedHost { gpu: cx.gpu.clone(), rs: cx.rs.clone(), shared: crate::tabs::Shared::default() }); }
         if let Some(i) = self.save_embedded_next.take() { self.save_embedded(i); }
         #[cfg(test)] if self.boot { self.boot = false; self.boot_for_shot(&ctx); }
+        if ctx.input(|i| i.pointer.any_pressed()) { self.xf.x.files_focus = false; }
         self.pump(&ctx);
         self.theme_editor_window(&ctx);
         self.import_editor_window(&ctx);
@@ -696,11 +702,11 @@ impl Engine {
         if self.pending_play.is_some() && self.host.as_ref().is_some_and(|h| h.is_ready()) && self.scene.is_some() { if let Some(p) = self.pending_play.take() { self.play(p); } }
         if self.was_playing && !self.playing && self.pending_play.is_none() { if let Some(from) = self.play_from.take() { if self.xf.station == forge::Station::Anvil { self.xf.station = from; } } }
         self.was_playing = self.playing;
-        let (mut want_start, mut want_stop, mut want_pick, mut want_refresh) = (false, false, false, false);
+        let (mut want_start, mut want_stop, want_pick, want_refresh) = (false, false, false, false);
         let mut acts: Vec<Act> = vec![];
-        let running = self.host.is_some(); let ready = self.host.as_ref().is_some_and(|h| h.is_ready()); let starting = self.starting.is_some(); let has_bin = self.bin.is_some(); let playing = self.playing;
-        let (dirty, can_undo, can_redo, has_scene) = self.scene.as_ref().map_or((false, false, false, false), |s| (s.dirty, s.can_undo, s.can_redo, true));
-        let on_start: bool = self.xf.x.start_open || self.proj.is_none(); let mut open_start: bool = false; let layout_now: docking::Layout = self.xf.x.layout.clone(); let layouts_now: std::collections::BTreeMap<String, docking::Layout> = self.xf.x.layouts.clone(); let ws_now: usize = self.workspace_now(); let mut pick_workspace: Option<usize> = None; let mut layout_cmd: Option<String> = None; let history_names: Vec<String> = self.xf.x.history.clone(); let mut want_pause: bool = false; let mut want_step: bool = false; let mut go_fire: bool = false; let paused_now: bool = self.xf.paused_game; let heat_level: f32 = self.xf.heat.level(); let mut want_hub = false; let mut stop_play = false; let mut play_main = false; let mut play_scene = false; let mut do_save = false; let mut sel_proj: Option<PathBuf> = None;
+        let running = self.host.is_some(); let ready = self.host.as_ref().is_some_and(|h| h.is_ready()); let starting = self.starting.is_some(); let has_bin = self.bin.is_some(); let _playing = self.playing;
+        let (dirty, _can_undo, _can_redo, has_scene) = self.scene.as_ref().map_or((false, false, false, false), |s| (s.dirty, s.can_undo, s.can_redo, true));
+        let on_start: bool = self.xf.x.start_open || self.proj.is_none(); let mut open_start: bool = false; let _layout_now: docking::Layout = self.xf.x.layout.clone(); let _layouts_now: std::collections::BTreeMap<String, docking::Layout> = self.xf.x.layouts.clone(); let ws_now: usize = self.workspace_now(); let mut pick_workspace: Option<usize> = None; let mut layout_cmd: Option<String> = None; let _history_names: Vec<String> = self.xf.x.history.clone(); let mut want_pause: bool = false; let mut want_step: bool = false; let go_fire: bool = false; let _paused_now: bool = self.xf.paused_game; let _heat_level: f32 = self.xf.heat.level(); let want_hub = false; let mut stop_play = false; let mut play_main = false; let mut play_scene = false; let mut do_save = false; let sel_proj: Option<PathBuf> = None;
         let mut bar: menubar::BarCmds = menubar::BarCmds::default(); let mut tr: menubar::Transport = menubar::Transport::default();
         egui::Panel::top("eng_bar").frame(theme::bar_card()).show(ui, |ui| {
             theme::heat_lines(ui, ui.max_rect().expand2(egui::vec2(10.0, 6.0)), 0.4);
@@ -708,7 +714,8 @@ impl Engine {
             let full_nav: bool = running && ready && !on_start;
             let compact: bool = row.width() < 1500.0;
             let left_w: f32 = if full_nav { if compact { 250.0 } else { 520.0 } } else { row.width() * 0.5 };
-            let right_w: f32 = if full_nav { 520.0 } else { 260.0 };
+            let right_w: f32 = if full_nav { 300.0 } else { 260.0 };
+            let transport_w: f32 = if !(running && !on_start) { 0.0 } else if self.playing { 3.0 * (menubar::TRANSPORT_BUTTON + 4.0) } else { 2.0 * (menubar::TRANSPORT_BUTTON + 4.0) };
             ui.scope_builder(egui::UiBuilder::new().max_rect(egui::Rect::from_min_size(row.min, egui::vec2(left_w.min(row.width() * 0.4), row.height()))).layout(egui::Layout::left_to_right(egui::Align::Center)), |ui| {
                 ui.spacing_mut().item_spacing.x = 4.0;
                 let cur = self.proj.as_ref().and_then(|p| p.file_name()).map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "No project".into());
@@ -724,17 +731,17 @@ impl Engine {
             });
             ui.scope_builder(egui::UiBuilder::new().max_rect(egui::Rect::from_min_max(egui::pos2(row.right() - right_w, row.top()), row.right_bottom())).layout(egui::Layout::right_to_left(egui::Align::Center)), |ui| {
                 ui.spacing_mut().item_spacing.x = 6.0;
-                if running && !on_start { self.transport(ui, ready, &mut tr); }
-                if full_nav { ui.add_space(8.0); if top_button(ui, "Settings", ws_now == docking::WORKSPACE_PROJECT, "Project settings, input, autoloads and packages").clicked() { pick_workspace = Some(docking::WORKSPACE_PROJECT); } if top_button(ui, "Ship", ws_now == docking::WORKSPACE_SHIP, "Budget, profiles and builds").clicked() { pick_workspace = Some(docking::WORKSPACE_SHIP); } }
+                if running && !on_start && !full_nav { self.transport(ui, ready, &mut tr); }
+                if full_nav { ui.add_space(8.0); if top_button(ui, "Settings", ws_now == docking::WORKSPACE_PROJECT, "Project settings, input, autoloads and packages").clicked() { pick_workspace = Some(docking::WORKSPACE_PROJECT); } if top_button(ui, "Ship", ws_now == docking::WORKSPACE_SHIP, "Budget, profiles and builds").clicked() { pick_workspace = Some(docking::WORKSPACE_SHIP); } ui.add_space(8.0); self.language_badge(ui); }
                 else if self.crash.count > 3 { if theme::primary_button(ui, "", "Try again", "The engine stopped several times in a row").clicked() { want_start = true; } }
             });
             if full_nav {
                 let story_on: bool = self.content_installed(); let items: Vec<(usize, &str, &str)> = docking::BAR_ORDER.iter().filter(|i| **i != docking::WORKSPACE_STORY || story_on).map(|i| (*i, docking::WORKSPACES[*i].0, docking::WORKSPACES[*i].1)).collect();
                 let natural: f32 = items.iter().map(|(_, t, _)| ui.painter().layout_no_wrap(t.to_string(), egui::FontId::new(12.5, theme::semibold()), theme::BONE).size().x + 22.0).sum::<f32>() + 4.0;
-                let room: f32 = (row.width() - left_w - right_w - 24.0).max(200.0);
-                let w: f32 = natural.min(room);
+                let room: f32 = (row.width() - left_w - right_w - transport_w - 40.0).max(200.0);
+                let w: f32 = natural.min(room) + transport_w + 16.0;
                 let mut centre: egui::Rect = self.centred(row, w); let shift: f32 = (row.left() + left_w + 12.0 - centre.left()).max(0.0).min(((row.right() - right_w - 12.0) - centre.right()).max(0.0)); centre = centre.translate(egui::vec2(shift, 0.0));
-                ui.scope_builder(egui::UiBuilder::new().max_rect(centre).layout(egui::Layout::left_to_right(egui::Align::Center)), |ui| { let mut ws: usize = ws_now; if theme::segmented(ui, &mut ws, &items) { pick_workspace = Some(ws); } });
+                ui.scope_builder(egui::UiBuilder::new().max_rect(centre).layout(egui::Layout::left_to_right(egui::Align::Center)), |ui| { let mut ws: usize = ws_now; ui.spacing_mut().item_spacing.x = 4.0; self.transport(ui, ready, &mut tr); ui.add_space(12.0); if theme::segmented(ui, &mut ws, &items) { pick_workspace = Some(ws); } });
             }
         });
         if tr.stop { stop_play = true; } if tr.step { want_step = true; } if tr.pause { want_pause = true; } if tr.play { play_main = true; } if tr.play_scene { play_scene = true; }
@@ -743,9 +750,9 @@ impl Engine {
         if let Some(w) = pick_workspace { self.apply_workspace(w); }
         if let Some(chosen) = layout_cmd { self.apply_layout_cmd(&chosen); }
         if want_pause { self.toggle_pause(); } if want_step { self.step_game(); } if go_fire { self.xf.station = forge::Station::Fire; }
-        if let Some(p) = sel_proj { if self.proj.as_ref() != Some(&p) { if running { self.stop(); } self.crash = Crash::default(); self.proj = Some(p); } }
+        if let Some(p) = sel_proj { if self.proj.as_ref() != Some(&p) { if running { self.stop(); } self.crash = Crash::default(); self.proj = Some(p); self.purge_old_trash(); } }
         if want_pick { fd::pick_folder("engine_pick", || crate::tabs::fd::Dialog::new().outside_projects()); }
-        if let Some(mut v) = fd::take_many("engine_pick") { if let Some(p) = v.pop() { if p.join("project.godot").exists() { if !self.projects.contains(&p) { self.projects.push(p.clone()); } if running { self.stop(); } self.crash = Crash::default(); self.proj = Some(p); self.xf.x.start_open = false; self.xf.station = forge::Station::Forge; } else { notify(Level::Warn, "That folder is not a Kiln game yet. Start a new game instead."); } } }
+        if let Some(mut v) = fd::take_many("engine_pick") { if let Some(p) = v.pop() { if p.join("project.godot").exists() { if !self.projects.contains(&p) { self.projects.push(p.clone()); } if running { self.stop(); } self.crash = Crash::default(); self.proj = Some(p); self.purge_old_trash(); self.xf.x.start_open = false; self.xf.station = forge::Station::Forge; } else { notify(Level::Warn, "That folder is not a Kiln game yet. Start a new game instead."); } } }
         if want_refresh { self.projects = super::projects::godot_projects(); if self.proj.is_none() { self.proj = self.projects.first().cloned(); } }
         if want_hub { if self.hub.is_some() { self.hub = None; } else { self.open_hub(); } }
         if has_bin && self.proj.is_some() && !running && !starting && self.crash.retry_at.is_none() && self.crash.count == 0 { want_start = true; }
@@ -828,6 +835,7 @@ impl Engine {
     fn shortcuts(&mut self, ctx: &egui::Context, acts: &mut Vec<Act>) {
         if self.paused.is_some() { let sh = ctx.input(|i| i.modifiers.shift); if ctx.input(|i| i.key_pressed(egui::Key::F5)) { acts.push(Act::Debug("continue")); return; } if ctx.input(|i| i.key_pressed(egui::Key::F10)) { acts.push(Act::Debug("next")); return; } if ctx.input(|i| i.key_pressed(egui::Key::F11)) { acts.push(Act::Debug(if sh { "out" } else { "step" })); return; } }
         if ctx.memory(|m| m.focused().is_some()) && !self.playing { return; }
+        if !self.playing && self.files_keys(ctx, acts) { return; }
         let (ctrl, shift) = ctx.input(|i| (i.modifiers.command, i.modifiers.shift));
         let game_focus: bool = self.playing && crate::tabs::raw_keys_focused(ctx);
         if self.playing { let (pause_key, step_key) = (self.xf.x.settings.key("pause"), self.xf.x.settings.key("step")); if ctx.input(|i| i.key_pressed(pause_key)) { self.toggle_pause(); } if ctx.input(|i| i.key_pressed(step_key)) { self.step_game(); } }
@@ -851,12 +859,6 @@ impl Engine {
     }
 }
 
-pub(super) fn color_for(class: &str) -> Color32 {
-    if class.ends_with("2D") || class == "Node2D" || class == "CanvasItem" || class == "CanvasLayer" { Color32::from_rgb(110, 150, 232) }
-    else if class.ends_with("3D") { Color32::from_rgb(232, 110, 110) }
-    else if matches!(class, "Control" | "Label" | "Button" | "Panel" | "TextureRect" | "ColorRect" | "RichTextLabel" | "LineEdit" | "TextEdit" | "HBoxContainer" | "VBoxContainer" | "GridContainer" | "MarginContainer" | "CenterContainer" | "PanelContainer" | "ScrollContainer" | "TabContainer" | "HSlider" | "VSlider" | "ProgressBar" | "CheckBox" | "OptionButton" | "ItemList" | "Tree" | "SpinBox") || class.ends_with("Container") || class.ends_with("Button") { Color32::from_rgb(130, 200, 120) }
-    else { Color32::from_rgb(190, 190, 200) }
-}
 
 #[cfg(test)]
 mod crash_tests {

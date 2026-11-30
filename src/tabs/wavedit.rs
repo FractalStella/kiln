@@ -90,7 +90,7 @@ impl WaveEdit {
     fn pause(&mut self) { if let Some(at) = self.position() { sfx::play::stop(); self.playing = None; self.paused = Some(at); } else if self.paused.is_some() { self.play(false); } }
     fn record(&mut self) {
         match self.rec.take() {
-            Some(r) => { let data = r.stop(); if data.len() < 400 { notify(Level::Warn, "Nothing was recorded"); return; } let rate = r.rate as f32; self.load("recording", Pcm { data, rate }); }
+            Some(r) => { let data = r.stop(); if data.len() < 400 { notify(Level::Warn, "Nothing was recorded. Check that your microphone is plugged in, picked and not muted"); return; } let rate = r.rate as f32; self.load("recording", Pcm { data, rate }); }
             None => match Recorder::open(None, 0, 0.0, 0.0) { Ok(r) => { self.stop(); r.start(); self.rec = Some(r); } Err(e) => notify(Level::Warn, format!("Could not open the microphone: {e}")) },
         }
     }
@@ -123,7 +123,7 @@ impl WaveEdit {
         }
     }
     fn keys(&mut self, ctx: &egui::Context) {
-        if ctx.memory(|m| m.focused().is_some()) || self.ask.is_some() { return; }
+        if ctx.text_edit_focused() || self.ask.is_some() { return; }
         use egui::{Key, Modifiers};
         let ctrl = Modifiers::COMMAND; let both = Modifiers::COMMAND | Modifiers::SHIFT; let alt = Modifiers::ALT;
         let table: [(Modifiers, Key, &str); 27] = [
@@ -148,7 +148,7 @@ impl WaveEdit {
         let mut act: Vec<&'static str> = vec![]; let mut fx = None; let (can_undo, can_redo) = (self.undo.last().map(|u| u.3), self.redo.last().map(|u| u.3));
         let item = |ui: &mut egui::Ui, act: &mut Vec<&'static str>, what: &'static str, label: &str, keys: &str| { if ui.add(egui::Button::new(label).shortcut_text(keys)).clicked() { act.push(what); ui.close(); } };
         egui::MenuBar::new().ui(ui, |ui| {
-            ui.menu_button("File", |ui| { ui.set_min_width(250.0); item(ui, &mut act, "open", "Open or add audio…", "Ctrl+O"); item(ui, &mut act, "export", "Export as WAV…", "Ctrl+Shift+E"); item(ui, &mut act, "bank", "Send to the sound bank", ""); });
+            ui.menu_button("Sound", |ui| { ui.set_min_width(250.0); item(ui, &mut act, "open", "Open or add audio…", "Ctrl+O"); item(ui, &mut act, "export", "Export as WAV…", "Ctrl+Shift+E"); item(ui, &mut act, "bank", "Send to the sound bank", ""); });
             ui.menu_button("Edit", |ui| { ui.set_min_width(250.0);
                 item(ui, &mut act, "undo", &can_undo.map_or("Undo".to_string(), |u| format!("Undo {u}")), "Ctrl+Z"); item(ui, &mut act, "redo", &can_redo.map_or("Redo".to_string(), |u| format!("Redo {u}")), "Ctrl+Y"); ui.separator();
                 item(ui, &mut act, "cut", "Cut", "Ctrl+X"); item(ui, &mut act, "copy", "Copy", "Ctrl+C"); item(ui, &mut act, "paste", "Paste", "Ctrl+V"); item(ui, &mut act, "duplicate", "Duplicate", "Ctrl+D"); item(ui, &mut act, "delete", "Delete", "Del"); ui.separator();
@@ -228,6 +228,8 @@ impl WaveEdit {
 }
 
 impl Tab for WaveEdit {
+    fn undo_step(&mut self, redo: bool) -> bool { self.history(!redo); true }
+    fn forge_files(&mut self, stem: &str, _cx: &mut TabCtx) -> Vec<crate::auto_export::ForgeFile> { if self.audio.is_empty() { return vec![]; } let (audio, rate) = (self.audio.clone(), self.rate as f32); vec![crate::auto_export::ForgeFile::later("sfx", format!("{stem}.wav"), move || sfx::bank::wav(&Pcm { data: audio.to_vec(), rate }))] }
     fn id(&self) -> &'static str { "wavedit" }
     fn title(&self) -> &'static str { "EDIT" }
     fn ui(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {

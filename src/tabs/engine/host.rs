@@ -1,4 +1,4 @@
-use std::{collections::VecDeque, fs::File, io::{BufRead, BufReader, Read, Write}, path::{Path, PathBuf}, process::{Child, ChildStdin, Command, Stdio}, sync::{atomic::{AtomicBool, Ordering}, mpsc, Arc, Mutex}};
+use std::{collections::VecDeque, fs::File, io::{BufRead, BufReader, Read, Write}, path::{Path, PathBuf}, process::{Child, ChildStdin, Stdio}, sync::{atomic::{AtomicBool, Ordering}, mpsc, Arc, Mutex}};
 
 pub const HOST_PROTO: u32 = 2;
 
@@ -31,7 +31,28 @@ pub fn import_project(bin: &Path, project: &Path, force: bool) -> Result<(), Str
     if !force && project.join(".godot").join("global_script_class_cache.cfg").is_file() { return Ok(()); }
     let mut st = crate::engine_command::engine_command(bin).args(["--headless", "--path"]).arg(project).arg("--import").stdout(Stdio::null()).stderr(Stdio::null()).status().map_err(|e| format!("Could not start the engine: {e}"))?;
     if !st.success() { std::thread::sleep(std::time::Duration::from_millis(600)); st = crate::engine_command::engine_command(bin).args(["--headless", "--path"]).arg(project).arg("--import").stdout(Stdio::null()).stderr(Stdio::null()).status().map_err(|e| format!("Could not start the engine: {e}"))?; }
-    if st.success() || project.join(".godot").join("global_script_class_cache.cfg").is_file() { let _ = std::fs::write(project.join(".godot").join("kiln_import_stamp"), b""); Ok(()) } else { Err("The first import of the project failed".into()) }
+    if st.success() || project.join(".godot").join("global_script_class_cache.cfg").is_file() { let _ = std::fs::write(project.join(".godot").join("kiln_import_stamp"), b""); if let Some(root) = crate::workspace::current_folder().filter(|root| project.starts_with(root)) { let _ = crate::auto_export::keep_godot_ids(&root); } Ok(()) } else { Err("The first import of the project failed".into()) }
+}
+
+pub fn matching_uids(scene: &str, project: &Path) -> Option<String> {
+    let mut changed = false;
+    let lines: Vec<String> = scene.split('\n').map(|line| {
+        if !line.starts_with("[ext_resource ") { return line.to_string(); }
+        let value = |key: &str| { let at = line.find(&format!(" {key}=\""))? + key.len() + 3; Some(&line[at..at + line[at..].find('"')?]) };
+        let (Some(uid), Some(path)) = (value("uid"), value("path")) else { return line.to_string() };
+        let Some(real) = std::fs::read_to_string(project.join(format!("{}.uid", path.trim_start_matches("res://")))).ok().map(|t| t.trim().to_string()).filter(|t| t.starts_with("uid://")) else { return line.to_string() };
+        if real == uid { return line.to_string(); }
+        changed = true; line.replacen(&format!(" uid=\"{uid}\""), &format!(" uid=\"{real}\""), 1)
+    }).collect();
+    changed.then(|| lines.join("\n"))
+}
+
+pub fn repair_scene_uids(project: &Path) {
+    for res in super::panels::scenes_in(project) {
+        let file = project.join(res.trim_start_matches("res://"));
+        if !file.extension().is_some_and(|e| e == "tscn") { continue; }
+        if let Some(fixed) = std::fs::read_to_string(&file).ok().and_then(|t| matching_uids(&t, project)) { let _ = crate::project::write_bytes_atomic(&file, fixed.as_bytes()); }
+    }
 }
 
 pub fn needs_import(project: &Path) -> bool {
@@ -44,6 +65,7 @@ pub fn needs_import(project: &Path) -> bool {
             if name.starts_with('.') { continue; }
             if p.is_dir() { if walk(&p, stamp) { return true; } continue; }
             let Some(ext) = p.extension().and_then(|x| x.to_str()).map(|x| x.to_ascii_lowercase()) else { continue };
+            if ext == "uid" { let cache = dir.ancestors().find(|a| a.join("project.godot").is_file()).and_then(|a| std::fs::metadata(a.join(".godot").join("uid_cache.bin")).and_then(|m| m.modified()).ok()); if let Ok(a) = std::fs::metadata(&p).and_then(|m| m.modified()) && cache.is_none_or(|c| a > c) && stamp.is_none_or(|t| a > t) { return true; } continue; }
             if !EXT.contains(&ext.as_str()) { continue; }
             let side = PathBuf::from(format!("{}.import", p.display()));
             let stale = match (std::fs::metadata(&p).and_then(|m| m.modified()), std::fs::metadata(&side).and_then(|m| m.modified())) { (Ok(a), Ok(b)) => a > b && stamp.map_or(true, |t| a > t), (_, Err(_)) => true, _ => false };
@@ -75,13 +97,15 @@ fn parse_peaks(text: &str) -> Vec<(String, f32, f32)> {
         .collect()
 }
 
-static STAMPS: std::sync::LazyLock<Mutex<(std::time::Instant, std::collections::HashMap<String, f32>)>> = std::sync::LazyLock::new(|| Mutex::new((std::time::Instant::now(), std::collections::HashMap::new())));
+const STAMPS_PER_LINE: usize = 600;
+
+static STAMPS: std::sync::LazyLock<Mutex<(std::time::Instant, std::collections::HashMap<String, VecDeque<f32>>)>> = std::sync::LazyLock::new(|| Mutex::new((std::time::Instant::now(), std::collections::HashMap::new())));
 
 pub fn stamp_restart() { if let Ok(mut stamps) = STAMPS.lock() { stamps.0 = std::time::Instant::now(); stamps.1.clear(); } }
 
-pub fn stamp(line: &str) { if let Ok(mut stamps) = STAMPS.lock() { if stamps.1.len() > 2000 { stamps.1.clear(); } let at = stamps.0.elapsed().as_secs_f32(); stamps.1.insert(line.to_string(), at); } }
+pub fn stamp(line: &str) { if let Ok(mut stamps) = STAMPS.lock() { if stamps.1.len() > 2000 { stamps.1.clear(); } let at = stamps.0.elapsed().as_secs_f32(); let times = stamps.1.entry(line.to_string()).or_default(); if times.len() >= STAMPS_PER_LINE { times.pop_front(); } times.push_back(at); } }
 
-pub fn stamp_of(line: &str) -> Option<f32> { STAMPS.lock().ok().and_then(|stamps| stamps.1.get(line).copied()) }
+pub fn stamp_of(line: &str, later: usize) -> Option<f32> { STAMPS.lock().ok().and_then(|stamps| { let times = stamps.1.get(line)?; times.len().checked_sub(later + 1).and_then(|at| times.get(at).copied()) }) }
 
 impl Host {
     pub fn start(bin: &Path, project: &Path, script: &Path, ctx: Option<eframe::egui::Context>, debug_port: Option<u16>) -> Result<Host, String> { Self::start_any(bin, project, Some(script), None, ctx, debug_port, None) }
@@ -139,7 +163,6 @@ impl Host {
         let payload = format!("{method}\n{json}");
         let _ = self.stdin.write_all(format!("api {}\n", payload.len()).as_bytes()); let _ = self.stdin.write_all(payload.as_bytes()); let _ = self.stdin.flush(); rx
     }
-    pub fn set_dual(&mut self, on: bool) -> mpsc::Receiver<String> { self.api("dual", &format!("[{on}]")) }
     pub fn set_live(&mut self, on: bool) { if self.live != on { self.live = on; self.send(format!("live {}\n", on as i32)); } }
     fn send(&mut self, s: String) { let _ = self.stdin.write_all(s.as_bytes()); let _ = self.stdin.flush(); }
     pub fn mouse(&mut self, x: f32, y: f32, buttons: i32, changed: i32, pressed: bool, wheel: f32) { self.mouse_rel(x, y, buttons, changed, pressed, wheel, 0.0, 0.0); }
@@ -189,8 +212,31 @@ pub fn display_hz() -> u32 {
     static HZ: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
     *HZ.get_or_init(|| {
         if let Some(v) = std::env::var("KILN_GAME_HZ").ok().and_then(|v| v.parse::<u32>().ok()) { return v.clamp(15, 360); }
-        let out = Command::new("hyprctl").args(["monitors", "-j"]).output().ok().filter(|o| o.status.success());
+        let out = crate::engine_command::engine_command("hyprctl").args(["monitors", "-j"]).output().ok().filter(|o| o.status.success());
         let parsed: Option<u32> = out.and_then(|o| serde_json::from_slice::<serde_json::Value>(&o.stdout).ok()).and_then(|v| { let list = v.as_array()?; let m = list.iter().find(|m| m["focused"].as_bool() == Some(true)).or(list.first())?; Some(m["refreshRate"].as_f64()?.round() as u32) });
         parsed.unwrap_or(60).clamp(30, 240)
     })
+}
+
+#[cfg(test)]
+mod uid_tests {
+    use super::*;
+    #[test] fn a_scene_takes_the_uid_its_script_really_has() {
+        let d = std::env::temp_dir().join(format!("kiln-uidfix-{}", std::process::id())); let _ = std::fs::remove_dir_all(&d); std::fs::create_dir_all(d.join("scripts")).unwrap(); std::fs::write(d.join("scripts/camera.gd.uid"), "uid://right\n").unwrap();
+        let scene = "[gd_scene format=3]\n[ext_resource type=\"Script\" uid=\"uid://wrong\" path=\"res://scripts/camera.gd\" id=\"1\"]\n[node name=\"A\" type=\"Node\"]\n";
+        let fixed = matching_uids(scene, &d).unwrap(); assert!(fixed.contains("uid=\"uid://right\" path") && fixed.ends_with("type=\"Node\"]\n")); assert!(matching_uids(&fixed, &d).is_none());
+        let _ = std::fs::remove_dir_all(d);
+    }
+}
+
+#[cfg(test)]
+mod stamp_tests {
+    use super::*;
+    #[test] fn every_repeat_keeps_its_own_time() {
+        let line = "stamp-test-line-only";
+        stamp(line); std::thread::sleep(std::time::Duration::from_millis(20)); stamp(line);
+        let (first, last) = (stamp_of(line, 1).unwrap(), stamp_of(line, 0).unwrap());
+        assert!(first < last);
+        assert_eq!(stamp_of(line, 2), None);
+    }
 }

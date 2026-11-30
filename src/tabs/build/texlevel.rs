@@ -51,8 +51,8 @@ impl BuildTab {
         ui.horizontal_wrapped(|ui| {
             if ui.button("Copy").on_hover_text("Copy this face's texture and mapping (Ctrl+Shift+C; Alt+click with Texture faces)").clicked() { self.lv.tx_clip = Some((f0.m, f0.tx)); self.toast("Texture copied"); }
             let has = self.lv.tx_clip.is_some();
-            if ui.add_enabled(has, egui::Button::new("Paste")).on_hover_text("Texture and mapping onto the selected faces (Ctrl+Shift+V; Ctrl+click with Texture faces)").clicked() { self.paste_mapping(scene, true); }
-            if ui.add_enabled(has, egui::Button::new("Paste mapping")).on_hover_text("Only the offset, scale, turn and alignment: keep each face's texture").clicked() { self.paste_mapping(scene, false); }
+            if ui.add_enabled(has, egui::Button::new("Paste")).on_disabled_hover_text("Copy a face's texture first").on_hover_text("Texture and mapping onto the selected faces (Ctrl+Shift+V; Ctrl+click with Texture faces)").clicked() { self.paste_mapping(scene, true); }
+            if ui.add_enabled(has, egui::Button::new("Paste mapping")).on_disabled_hover_text("Copy a face's texture first").on_hover_text("Only the offset, scale, turn and alignment: keep each face's texture").clicked() { self.paste_mapping(scene, false); }
         });
     }
     pub(super) fn paste_mapping(&mut self, scene: &mut BuildScene, with_tex: bool) {

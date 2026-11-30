@@ -171,7 +171,7 @@ impl Engine {
                 self.shader_preview_picture(ui, 220.0);
                 let errors: Vec<String> = self.visible_log().into_iter().rev().filter(|line| line.contains("SHADER ERROR")).take(3).collect();
                 for line in errors {
-                    ui.add(egui::Label::new(RichText::new(line).size(11.0).color(Color32::from_rgb(230, 110, 100))).wrap());
+                    ui.add(egui::Label::new(RichText::new(line).size(11.0).color(crate::theme::DANGER)).wrap());
                 }
             });
         });
@@ -204,7 +204,7 @@ impl Engine {
                     }
                 }
                 ui.separator();
-                if ui.add_enabled(graph["can_undo"].as_bool() == Some(true), egui::Button::new("Undo")).clicked() {
+                if ui.add_enabled(graph["can_undo"].as_bool() == Some(true), egui::Button::new("Undo")).on_disabled_hover_text("Nothing to undo yet").clicked() {
                     edits.push(("undo", vec![]));
                 }
                 if ui.button("Save").clicked() {
@@ -301,7 +301,7 @@ impl Engine {
                 }
             }
             body.context_menu(|ui| {
-                if id > 1 && ui.button("Delete this node").clicked() {
+                if id > 1 && ui.button(eframe::egui::RichText::new("Delete this node").color(crate::theme::DANGER)).clicked() {
                     edits.push(("remove", vec![json!(id)]));
                     ui.close();
                 }
@@ -383,7 +383,7 @@ impl Engine {
             let search = ui.add(egui::TextEdit::singleline(&mut self.xf.x.vs.search).hint_text("Search nodes: add, texture, input…").desired_width(f32::INFINITY));
             theme::autofocus(&search);
             let wanted: String = self.xf.x.vs.search.to_lowercase();
-            egui::ScrollArea::vertical().max_height(300.0).show(ui, |ui| {
+            egui::ScrollArea::vertical().max_height(300.0).min_scrolled_height(240.0).show(ui, |ui| {
                 for class in self.xf.x.vs.classes.iter().filter(|class| short_class(class).to_lowercase().contains(&wanted)) {
                     if ui.button(short_class(class)).clicked() {
                         edits.push(("add", vec![json!(class), json!(at.x), json!(at.y)]));
@@ -401,7 +401,7 @@ impl Engine {
         };
         let Some(node) = graph["nodes"].as_array().into_iter().flatten().find(|node| node["id"].as_i64() == Some(chosen)) else { return };
         theme::section(ui, node["caption"].as_str().unwrap_or("Node"));
-        let mut field = |ui: &mut egui::Ui, key: String, label: String, current: &str| -> Option<String> {
+        let field = |ui: &mut egui::Ui, key: String, label: String, current: &str| -> Option<String> {
             ui.label(RichText::new(label).size(11.5).color(theme::BONE2));
             let id: egui::Id = egui::Id::new(("vs_field", chosen, key));
             let mut buffer: String = ui.data_mut(|d| d.get_temp::<String>(id)).unwrap_or_else(|| current.to_string());

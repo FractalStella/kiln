@@ -45,37 +45,37 @@ impl Engine {
         let mut full_size: bool = false;
         menu_ui.menu_button("Arrange  ▾", |ui| {
             for (label, on) in [("Lock selected", true), ("Unlock selected", false)] {
-                if ui.add_enabled(any, egui::Button::new(label)).clicked() {
+                if ui.add_enabled(any, egui::Button::new(label)).on_disabled_hover_text("Select one or more nodes first").clicked() {
                     for path in &targets {
                         calls.push(("lock", json!([path, on])));
                     }
                     ui.close();
                 }
             }
-            if ui.add_enabled(any, egui::Button::new("Group selected")).on_hover_text("Clicking any child in the view picks the selected node instead").clicked() {
+            if ui.add_enabled(any, egui::Button::new("Group selected")).on_disabled_hover_text("Select one or more nodes first").on_hover_text("Clicking any child in the view picks the selected node instead").clicked() {
                 calls.push(("edit_group", json!([targets.clone(), true])));
                 ui.close();
             }
-            if ui.add_enabled(any, egui::Button::new("Ungroup selected")).clicked() {
+            if ui.add_enabled(any, egui::Button::new("Ungroup selected")).on_disabled_hover_text("Select one or more nodes first").clicked() {
                 calls.push(("edit_group", json!([targets.clone(), false])));
                 ui.close();
             }
             ui.separator();
-            if is3d && ui.add_enabled(any, egui::Button::new("Snap to the floor")).on_hover_text("Drop the selection onto whatever is under it, or onto height 0").clicked() {
+            if is3d && ui.add_enabled(any, egui::Button::new("Snap to the floor")).on_disabled_hover_text("Select one or more nodes first").on_hover_text("Drop the selection onto whatever is under it, or onto height 0").clicked() {
                 calls.push(("floor", json!([targets.clone()])));
                 ui.close();
             }
             if !is3d {
                 ui.checkbox(&mut self.xf.x.arrange.smart, "Smart snap").on_hover_text("Dragged nodes line up with the edges and middles of others, and with the screen");
-                if ui.add_enabled(any, egui::Button::new("Set the pivot with the next click")).clicked() {
+                if ui.add_enabled(any, egui::Button::new("Set the pivot with the next click")).on_disabled_hover_text("Select one or more nodes first").clicked() {
                     self.xf.x.arrange.pivot_next = true;
                     ui.close();
                 }
-                if ui.add_enabled(any, egui::Button::new("Make bones from the selection")).on_hover_text("Select the parts of a limb from its start to its end").clicked() {
+                if ui.add_enabled(any, egui::Button::new("Make bones from the selection")).on_disabled_hover_text("Select one or more nodes first").on_hover_text("Select the parts of a limb from its start to its end").clicked() {
                     calls.push(("make_bones", json!([targets.clone()])));
                     ui.close();
                 }
-                if ui.add_enabled(any, egui::Button::new("Centre on the selection")).clicked() {
+                if ui.add_enabled(any, egui::Button::new("Centre on the selection")).on_disabled_hover_text("Select one or more nodes first").clicked() {
                     centre = true;
                     ui.close();
                 }
@@ -88,7 +88,7 @@ impl Engine {
             if is3d {
                 ui.checkbox(&mut self.xf.x.arrange.surface, "Surface snap while moving").on_hover_text("A dragged node sticks to whatever is under the pointer");
             }
-            if ui.add_enabled(any, egui::Button::new("Transform…")).on_hover_text("Move, turn and resize the selection by exact amounts").clicked() {
+            if ui.add_enabled(any, egui::Button::new("Transform…")).on_disabled_hover_text("Select one or more nodes first").on_hover_text("Move, turn and resize the selection by exact amounts").clicked() {
                 self.xf.x.arrange.transform = Some(NO_CHANGE);
                 ui.close();
             }
@@ -168,7 +168,7 @@ impl Engine {
                 });
             }
             ui.add_space(6.0);
-            if ui.add_enabled(!targets.is_empty(), egui::Button::new("Apply")).clicked() {
+            if ui.add_enabled(!targets.is_empty(), egui::Button::new("Apply")).on_disabled_hover_text("Select one or more nodes first").clicked() {
                 apply = true;
             }
         });

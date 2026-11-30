@@ -100,7 +100,7 @@ pub(super) fn disk_path(proj: &Path, res: &str) -> PathBuf { proj.join(res.trim_
 
 fn scene_ext(text: &str) -> String { let t = text.trim(); let t = if t.starts_with("res://") { t.to_string() } else { format!("res://{}", t.trim_start_matches('/')) }; if t.ends_with(".tscn") || t.ends_with(".scn") { t } else { format!("{t}.tscn") } }
 
-fn run(ui: &mut egui::Ui, acts: &mut Vec<Act>, label: &str, enabled: bool, cmd: Cmd) { if ui.add_enabled(enabled, egui::Button::new(label)).clicked() { acts.push(Act::Ops(cmd)); ui.close(); } }
+fn run(ui: &mut egui::Ui, acts: &mut Vec<Act>, label: &str, enabled: bool, cmd: Cmd) { if ui.add_enabled(enabled, egui::Button::new(label)).on_disabled_hover_text(if label.starts_with("Reopen") { "No scene was closed" } else { "Open a scene first" }).clicked() { acts.push(Act::Ops(cmd)); ui.close(); } }
 
 impl Engine {
     pub(super) fn ops_cmd(&mut self, c: Cmd) {
@@ -110,6 +110,7 @@ impl Engine {
             Cmd::SaveAll => {
                 if self.scene.as_ref().is_some_and(|s| s.dirty) { self.call("save", json!([]), Rk::Saved(false)); }
                 for i in 0..self.open_files.len() { if self.open_files[i].text != self.open_files[i].saved { let mut f = self.open_files.remove(i); self.save_open_file(&mut f); self.open_files.insert(i, f); } }
+                self.flush_embedded();
             }
             Cmd::Close => if dirty { self.xf.x.ops.ask = Some(Ask::Confirm { msg: "The open scene has unsaved changes. Close it and lose them?".into(), kind: Ck::Close }); } else { self.close_scene(); },
             Cmd::Reload => if dirty { self.xf.x.ops.ask = Some(Ask::Confirm { msg: "Throw away the unsaved changes and reload the saved scene?".into(), kind: Ck::Reload }); } else { self.reload_scene(); },
@@ -283,7 +284,7 @@ impl Engine {
                 let (src, dst) = (disk_path(proj, &from), disk_path(proj, &to));
                 if dst.exists() { notify(Level::Error, "A file with that name already exists"); return; }
                 if let Some(dir) = dst.parent() { let _ = std::fs::create_dir_all(dir); }
-                if std::fs::rename(&src, &dst).is_err() { notify(Level::Error, "Could not rename"); return; }
+                if std::fs::rename(&src, &dst).is_err() { notify(Level::Error, "It could not be renamed. Check the name is new and has no / \\ : * ? characters, and that the file is not open elsewhere"); return; }
                 let moved = super::refs::move_references(proj, &from, &to);
                 if moved > 0 { notify(Level::Success, format!("Updated {moved} file(s) that pointed at it")); }
                 let o = &mut self.xf.x.ops; for r in o.recent.iter_mut().chain(o.closed.iter_mut()) { if *r == from { *r = to.clone(); } }
@@ -378,7 +379,7 @@ impl Engine {
         if full && !root {
             ui.separator();
             let kids = node.map_or(0, descendants);
-            if ui.button("Delete…").clicked() { acts.push(Act::Ops(Cmd::Delete(path.into(), kids))); ui.close(); }
+            if ui.button(eframe::egui::RichText::new("Delete…").color(crate::theme::DANGER)).clicked() { acts.push(Act::Ops(Cmd::Delete(path.into(), kids))); ui.close(); }
         }
     }
 
@@ -401,7 +402,7 @@ impl Engine {
         let base: String = item.hs.split(',').next().unwrap_or("").to_string();
         if item.h == 17 && !base.is_empty() {
             ui.menu_button("New", |ui| match self.resclasses.get(&base) {
-                Some(list) => { egui::ScrollArea::vertical().max_height(260.0).show(ui, |ui| { for class in list { if ui.button(class).clicked() { acts.push(Act::Call("newres", json!([self.sel.clone(), self.sub.clone(), item.n.clone(), class]), Rk::Mut)); ui.close(); } } }); }
+                Some(list) => { egui::ScrollArea::vertical().max_height(260.0).min_scrolled_height(240.0).show(ui, |ui| { for class in list { if ui.button(class).clicked() { acts.push(Act::Call("newres", json!([self.sel.clone(), self.sub.clone(), item.n.clone(), class]), Rk::Mut)); ui.close(); } } }); }
                 None => { ui.label("Loading…"); acts.push(Act::Call("resclasses", json!([base.clone()]), Rk::ResClasses(base.clone()))); }
             });
         }

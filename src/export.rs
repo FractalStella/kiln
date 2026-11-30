@@ -301,7 +301,6 @@ pub fn fit_scale(doc: &Doc, a: &Anim, want: f32, frames: usize, max_sheet: f32) 
     let cols = (frames as f32).sqrt().ceil().max(1.0); let rows = (frames as f32 / cols).ceil().max(1.0);
     want.min(max_sheet / (cols * (x1 - x0)).max(1.0)).min(max_sheet / (rows * (y1 - y0)).max(1.0))
 }
-pub fn render_frames(c: &mut Compositor, doc: &Doc, a: &Anim, scale: f32, frames: usize, sink: impl FnMut(usize, Vec<u8>) -> Result<()>) -> Result<(u32, u32)> { render_frames_at(c, doc, a, scale, frames, a.fps, None, sink) }
 #[derive(Default)]
 pub struct Progress { pub done: std::sync::atomic::AtomicUsize, pub total: std::sync::atomic::AtomicUsize, pub cancel: std::sync::atomic::AtomicBool, pub encoding: std::sync::atomic::AtomicBool }
 pub fn render_frames_at(c: &mut Compositor, doc: &Doc, a: &Anim, scale: f32, frames: usize, fps: f32, prog: Option<&Progress>, sink: impl FnMut(usize, Vec<u8>) -> Result<()>) -> Result<(u32, u32)> {
@@ -383,6 +382,22 @@ pub fn sprite_frames_tres(base: &str, nf: usize, cols: usize, fw: u32, fh: u32, 
     let list: Vec<String> = (0..nf).map(|f| format!("{{\n\"duration\": 1.0,\n\"texture\": SubResource(\"f{f}\")\n}}")).collect();
     format!("[gd_resource type=\"SpriteFrames\" load_steps={} format=3]\n\n[ext_resource type=\"Texture2D\" path=\"{base}.png\" id=\"1\"]\n\n{sub}[resource]\nanimations = [{{\n\"frames\": [{}],\n\"loop\": {},\n\"name\": &\"{base}\",\n\"speed\": {}\n}}]\n", nf + 2, list.join(", "), looping, { let v = format!("{:.4}", fps); let v = v.trim_end_matches('0'); if v.ends_with('.') { format!("{v}0") } else { v.to_string() } })
 }
+pub fn refresh_fx_scripts(folder: &std::path::Path) -> usize {
+    fn walk(dir: &std::path::Path, depth: u32, seen: &mut usize, written: &mut usize) {
+        let Ok(entries) = std::fs::read_dir(dir) else { return };
+        for entry in entries.flatten() {
+            *seen += 1; if *seen > 20_000 { return; }
+            let path = entry.path(); let name = entry.file_name(); let name = name.to_string_lossy();
+            let Ok(kind) = entry.file_type() else { continue };
+            if kind.is_dir() { if depth < 6 && !name.starts_with('.') && !matches!(name.as_ref(), "target" | "node_modules") { walk(&path, depth + 1, seen, written); } continue; }
+            if name != "kiln_fx.gd" { continue; }
+            let Ok(have) = std::fs::read_to_string(&path) else { continue };
+            if have != KILN_FX_SCRIPT && have.starts_with("@tool") && have.contains("# Kiln FX - the screen effects") && std::fs::write(&path, KILN_FX_SCRIPT).is_ok() { *written += 1; }
+        }
+    }
+    let (mut seen, mut written) = (0, 0); walk(folder, 0, &mut seen, &mut written); written
+}
+
 pub const KILN_FX_SCRIPT: &str = r#"@tool
 extends Node3D
 # Kiln FX - the screen effects of a Kiln .glb, exactly as Kiln draws them. The <name>.tscn saved next to the .glb already has this script on its root: drag that scene into yours.
@@ -872,5 +887,15 @@ pub(crate) mod deform_godot {
         doc.anims.push(a);
         let (_, bytes, note) = super::glb(&g, &doc, 100.0, false).unwrap(); eprintln!("{note}");
         std::fs::write(format!("{out}/deform.glb"), &bytes).unwrap();
+    }
+}
+
+#[cfg(test)]
+mod fx_script_tests {
+    #[test] fn only_outdated_kiln_effect_scripts_are_rewritten() {
+        let dir = std::env::temp_dir().join(format!("kiln_fx_refresh_{}", std::process::id())); let _ = std::fs::remove_dir_all(&dir); std::fs::create_dir_all(dir.join("a/b")).unwrap();
+        let old = "@tool\nextends Node3D\n# Kiln FX - the screen effects of a Kiln .glb, an old copy\n"; std::fs::write(dir.join("a/b/kiln_fx.gd"), old).unwrap(); std::fs::write(dir.join("a/kiln_fx.gd"), "extends Node\n# mine\n").unwrap();
+        assert_eq!(super::refresh_fx_scripts(&dir), 1); assert_eq!(std::fs::read_to_string(dir.join("a/b/kiln_fx.gd")).unwrap(), super::KILN_FX_SCRIPT); assert!(std::fs::read_to_string(dir.join("a/kiln_fx.gd")).unwrap().contains("mine")); assert_eq!(super::refresh_fx_scripts(&dir), 0);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

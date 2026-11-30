@@ -1,5 +1,5 @@
 use super::*;
-use std::process::{Child, Command};
+use std::process::Child;
 use std::sync::Mutex;
 
 #[derive(Clone, Default)]
@@ -97,11 +97,11 @@ impl Engine {
             crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Extra games open in their own windows; they read tags and arguments from OS.get_cmdline_user_args().");
         });
         let live = running_instances();
-        if ui.add_enabled(live > 0, egui::Button::new(format!("Close extra instances ({live})"))).clicked() { kill_instances(); ui.close(); }
+        if ui.add_enabled(live > 0, egui::Button::new(format!("Close extra instances ({live})"))).on_disabled_hover_text("No extra copies are running").clicked() { kill_instances(); ui.close(); }
         let mut custom: Option<String> = None;
         ui.menu_button("Play custom scene…", |ui| {
             let list = self.project().map(|p| panels::scenes_in(&p)).unwrap_or_default();
-            egui::ScrollArea::vertical().max_height(320.0).show(ui, |ui| {
+            egui::ScrollArea::vertical().max_height(320.0).min_scrolled_height(240.0).show(ui, |ui| {
                 for s in list { if ui.button(&s).clicked() { custom = Some(s); ui.close(); } }
             });
         });

@@ -92,9 +92,9 @@ impl BuildTab {
                 ui.label(format!("{name} ({})", members.len()));
                 ui.menu_button("...", |ui| {
                     if ui.button("Select its objects").clicked() { let ids: Vec<ObjId> = members.iter().map(|&i| scene.objects[i].id).collect(); self.sel.set_objs(ids, scene); ui.close(); }
-                    if ui.add_enabled(!self.sel.objs.is_empty(), egui::Button::new("Move selection here")).clicked() { for id in self.sel.objs.clone() { if let Some(o) = scene.obj_mut(id) { o.layer = k; } } changed = Some("move to layer"); ui.close(); }
+                    if ui.add_enabled(!self.sel.objs.is_empty(), egui::Button::new("Move selection here")).on_disabled_hover_text("Select something first").clicked() { for id in self.sel.objs.clone() { if let Some(o) = scene.obj_mut(id) { o.layer = k; } } changed = Some("move to layer"); ui.close(); }
                     if k > 0 { let mut nm = scene.layers[k as usize - 1].clone(); if ui.text_edit_singleline(&mut nm).changed() { scene.layers[k as usize - 1] = nm; changed = Some("rename layer"); }
-                        if ui.button("Delete layer (objects go to Default)").clicked() { for o in scene.objects.iter_mut() { if o.layer == k { o.layer = 0; } else if o.layer > k { o.layer -= 1; } } scene.layers.remove(k as usize - 1); changed = Some("delete layer"); ui.close(); } }
+                        if ui.button(eframe::egui::RichText::new("Delete layer (objects go to Default)").color(crate::theme::DANGER)).clicked() { for o in scene.objects.iter_mut() { if o.layer == k { o.layer = 0; } else if o.layer > k { o.layer -= 1; } } scene.layers.remove(k as usize - 1); changed = Some("delete layer"); ui.close(); } }
                 });
             }); }
         if ui.button("+ Layer from selection").on_hover_text("A new layer holding the selected objects").clicked() { scene.layers.push(format!("Layer {}", scene.layers.len() + 1)); let k = scene.layers.len() as u16; for id in self.sel.objs.clone() { if let Some(o) = scene.obj_mut(id) { o.layer = k; } } changed = Some("new layer"); }

@@ -2,6 +2,8 @@ use super::Setup;
 use serde_json::{json, Value};
 use std::{collections::HashMap, io::{BufRead, BufReader, Read, Write}, path::{Path, PathBuf}, process::{Child, Stdio}, sync::mpsc, time::{Duration, Instant}};
 
+pub const QUIET_CODES: [&str; 2] = ["CA1050", "IDE0130"];
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Mark { pub line: u32, pub col: u32, pub end_line: u32, pub end: u32, pub severity: u8, pub code: String, pub message: String, pub raw: Value }
 #[derive(Clone, Debug, PartialEq)]
@@ -174,14 +176,18 @@ impl Server {
             tell(Start::State(State::Starting));
             let logs = setup.root.join("logs");
             let mut command = setup.command();
-            command.current_dir(&folder).arg(setup.language_server()).args(["--stdio", "--logLevel", "Warning", "--telemetryLevel", "off", "--extensionLogDirectory"]).arg(&logs).arg("--clientProcessId").arg(std::process::id().to_string()).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null());
+            command.current_dir(&folder).arg(setup.language_server()).args(["--stdio", "--logLevel", "Warning", "--telemetryLevel", "off", "--extensionLogDirectory"]).arg(&logs).arg("--clientProcessId").arg(std::process::id().to_string()).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
             let mut child = match command.spawn() { Ok(c) => c, Err(e) => { tell(Start::Error(format!("Could not start the C# checker: {e}"))); tell(Start::Closed); return; } };
             let (Some(mut stdin), Some(stdout)) = (child.stdin.take(), child.stdout.take()) else { let _ = child.kill(); return };
+            let last = std::sync::Arc::new(std::sync::Mutex::new(String::new()));
+            let errors = child.stderr.take().map(|pipe| { let last = last.clone(); std::thread::spawn(move || { for line in BufReader::new(pipe).lines().map_while(Result::ok) { if !line.trim().is_empty() && !line.trim_start().starts_with("at ") && let Ok(mut l) = last.lock() { *l = line.trim().chars().take(200).collect(); } } }) });
             let (send, sends) = mpsc::channel::<Value>();
             std::thread::spawn(move || { for message in sends { let body = message.to_string(); if write!(stdin, "Content-Length: {}\r\n\r\n{}", body.len(), body).and_then(|_| stdin.flush()).is_err() { break; } } });
             if !tell(Start::Running(child, send)) { return; }
             let mut reader = BufReader::new(stdout);
             while let Some(m) = read_message(&mut reader) { if !tell(Start::Message(m)) { return; } }
+            if let Some(t) = errors { let _ = t.join(); }
+            if let Some(why) = last.lock().ok().filter(|l| !l.is_empty()).map(|l| l.clone()) { tell(Start::Error(format!("C#: the checker stopped: {why}"))); }
             tell(Start::Closed);
         });
         Server { root, state: State::Restoring, error: None, child: None, out: None, inbox: rx, next: 0, wanted: HashMap::new(), docs: HashMap::new(), queued: vec![], replies: vec![], project, fresh_marks: vec![] }
@@ -289,7 +295,7 @@ impl Server {
                 if doc.version != version || r["kind"] == "unchanged" { return; }
                 let text = doc.text.clone();
                 doc.marks = r["items"].as_array().map(|a| a.iter().filter_map(|d| {
-                    let severity = d["severity"].as_u64().unwrap_or(1) as u8; if severity > 3 { return None; }
+                    let severity = d["severity"].as_u64().unwrap_or(1) as u8; if severity > 3 || QUIET_CODES.iter().any(|q| d["code"].as_str() == Some(q)) { return None; }
                     let (line, a) = position(&d["range"]["start"]); let (end_line, b) = position(&d["range"]["end"]);
                     let code = d["code"].as_str().map(String::from).unwrap_or_else(|| d["code"].as_i64().map(|n| n.to_string()).unwrap_or_default());
                     Some(Mark { line, col: from_utf16(&text, line, a), end_line, end: from_utf16(&text, end_line, b), severity, code, message: d["message"].as_str().unwrap_or_default().to_string(), raw: d.clone() })

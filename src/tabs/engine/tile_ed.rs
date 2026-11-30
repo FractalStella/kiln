@@ -256,7 +256,7 @@ impl Engine {
         ui.horizontal_wrapped(|ui| {
             for (title, extensions, action, hint) in [("Add a tile picture ▾", &["png", "jpg", "jpeg", "webp", "svg"][..], "add_atlas", "Another sheet of tiles"), ("Add a scene tile ▾", &["tscn", "scn"][..], "add_scene", "A whole scene placed like a tile")] {
                 ui.menu_button(title, |ui| {
-                    egui::ScrollArea::vertical().max_height(240.0).show(ui, |ui| {
+                    egui::ScrollArea::vertical().max_height(240.0).min_scrolled_height(240.0).show(ui, |ui| {
                         for file in super::scene_ops::project_files(&project, extensions) {
                             if ui.button(&file).clicked() {
                                 self.tile_change(acts, action, json!(file));
@@ -268,7 +268,7 @@ impl Engine {
                 .response
                 .on_hover_text(hint);
             }
-            if ui.button("Remove this source").clicked() {
+            if ui.button(eframe::egui::RichText::new("Remove this source").color(crate::theme::DANGER)).clicked() {
                 self.tile_change(acts, "remove_source", Value::Null);
                 self.xf.x.tiles.started = false;
             }
@@ -349,7 +349,7 @@ impl Engine {
                         self.tile_change(acts, "collision", json!([layer, shape]));
                     }
                 }
-                if ui.add_enabled(self.xf.x.tiles.points.len() > 2, egui::Button::new("Use the drawn shape").small()).clicked() {
+                if ui.add_enabled(self.xf.x.tiles.points.len() > 2, egui::Button::new("Use the drawn shape").small()).on_disabled_hover_text("Draw at least three points").clicked() {
                     let points: Vec<[f32; 2]> = self.xf.x.tiles.points.iter().map(|p| [p.0, p.1]).collect();
                     self.tile_change(acts, "collision", json!([layer, "points", points]));
                     self.xf.x.tiles.points.clear();

@@ -18,3 +18,8 @@
 - 2026-11-29: project folders are by file kind, never by the program that made the file. The editor files go to source/, writing and planning to docs/. This replaces assets/<module>.
 - 2026-11-29 (owner, approved mockups): inspector pages use engine class names as titles; bottom dock has six tabs (Files, Animate, Tiles, Audio, Output, Changes). No explanatory subtitle under headings.
 - 2026-11-29 (owner): on-screen writing is minimal. Delete lines that restate a heading or sell a feature; keep needed instructions as one short sentence.
+- 2026-11-29 (owner, card KLN-246): a project's module source files go in kiln/<module>/. This replaces the earlier by-kind source/ and docs/ folders for source files. Exports still go by file kind.
+- 2026-11-29 (owner, KLN-247): files Kiln makes for the game stay out of git and are rebuilt (option C: Godot IDs and import settings backed up in kiln/godot_ids.json, which is committed). Each project can instead choose to commit them (option B), in Project settings, Game files.
+
+- 2026-11-30 Blender: hybrid. Kiln keeps live editing; Blender is an optional separate program for heavy jobs (render, bake, retopology), offered with a download button. Never linked into Kiln. See Plans/BlenderBackend.md. Not built yet.
+- 2026-11-30 Modules: Animate, Sound FX, World tab, Pose and Rooms may be merged; Story stays its own module. No agents for this work.

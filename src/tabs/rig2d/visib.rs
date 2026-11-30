@@ -20,7 +20,7 @@ pub fn move_xkeys(a: &mut Anim, sel: &mut Vec<XSel>, dt: f32) -> f32 {
     let mut kinds: Vec<XKind> = vec![]; for s in sel.iter() { if !kinds.contains(&s.kind) { kinds.push(s.kind); } }
     for k in kinds { let times: Vec<i64> = sel.iter().filter(|s| s.kind == k).map(|s| s.t).collect(); let Some(v) = xkeys_mut(a, k) else { continue };
         let moved: Vec<bool> = v.iter().map(|x| times.contains(&tq(x.t))).collect(); for (x, m) in v.iter_mut().zip(&moved) { if *m { x.t = (tq(x.t) + dq) as f32 / 10000.0; } }
-        let dest: Vec<i64> = v.iter().zip(&moved).filter(|(_, m)| **m).map(|(x, _)| tq(x.t)).collect(); let mut i = 0; v.retain(|x| { let keep = moved[i] || !dest.contains(&tq(x.t)); i += 1; keep }); v.sort_by(|p, q| p.t.partial_cmp(&q.t).unwrap()); }
+        let dest: Vec<i64> = v.iter().zip(&moved).filter(|(_, m)| **m).map(|(x, _)| tq(x.t)).collect(); let mut i = 0; v.retain(|x| { let keep = moved[i] || !dest.contains(&tq(x.t)); i += 1; keep }); v.sort_by(|p, q| p.t.total_cmp(&q.t)); }
     for s in sel.iter_mut() { s.t += dq; } dq as f32 / 10000.0
 }
 pub fn delete_xkeys(a: &mut Anim, sel: &[XSel]) -> usize { let mut n = 0; for s in sel { if let Some(v) = xkeys_mut(a, s.kind) { let b = v.len(); v.retain(|k| tq(k.t) != s.t); n += b - v.len(); } } n }
@@ -78,7 +78,7 @@ impl Rig2d {
         rows
     }
     pub(super) fn xkey_hit(&self, p: Pos2, keys: &[(Pos2, XSel)], row_h: f32) -> Option<XSel> {
-        keys.iter().filter(|(k, _)| (k.x - p.x).abs() < 8.0 && (k.y - p.y).abs() < row_h / 2.0).min_by(|a, b| (a.0.x - p.x).abs().partial_cmp(&(b.0.x - p.x).abs()).unwrap()).map(|(_, s)| *s)
+        keys.iter().filter(|(k, _)| (k.x - p.x).abs() < 8.0 && (k.y - p.y).abs() < row_h / 2.0).min_by(|a, b| (a.0.x - p.x).abs().total_cmp(&(b.0.x - p.x).abs())).map(|(_, s)| *s)
     }
     pub(super) fn xkey_click(&mut self, p: Pos2, keys: &[(Pos2, XSel)], row_h: f32, shift: bool) -> bool {
         match self.xkey_hit(p, keys, row_h) {
@@ -106,7 +106,7 @@ pub fn draw_row(painter: &egui::Painter, row: &XRow, y: f32, row_h: f32, t2x: &d
         let stroke = Stroke::new(1.0, if on { theme::BONE } else { Color32::BLACK });
         if step { painter.rect(Rect::from_center_size(p, vec2(9.0, 9.0)), 0.0, col, stroke, egui::StrokeKind::Inside); }
         else { painter.add(egui::Shape::convex_polygon(vec![p + vec2(0.0, -5.0), p + vec2(5.0, 0.0), p + vec2(0.0, 5.0), p + vec2(-5.0, 0.0)], col, stroke)); }
-        if let Some(l) = label { painter.text(p + vec2(7.0, 0.0), egui::Align2::LEFT_CENTER, l, egui::FontId::proportional(9.5), theme::BONE); }
+        if let Some(l) = label { painter.text(p + vec2(7.0, 0.0), egui::Align2::LEFT_CENTER, l, egui::FontId::proportional(10.0), theme::BONE); }
         out.push((p, ks));
     }
 }

@@ -166,7 +166,7 @@ impl Rig2d {
         }
         ui.horizontal(|ui| {
             if theme::icon_text_button(ui, "mesh", "Edit points", self.tool == Tool::Mesh, "Mesh tool (M): drag the points on the canvas to bend the picture (soft radius in the tool bar)").clicked() { self.tool = Tool::Mesh; }
-            if ui.add_enabled(shaped, egui::Button::new("Reset shape")).on_hover_text("Undo every point you dragged in Setup (keys in Animate stay)").clicked() { if let Some(l) = self.doc.as_mut().and_then(|d| d.layer_mut(id)) { l.mesh.off.clear(); } bump_rev(); self.dirty = true; self.commit(); }
+            if ui.add_enabled(shaped, egui::Button::new("Reset shape")).on_disabled_hover_text("The shape has not been changed").on_hover_text("Undo every point you dragged in Setup (keys in Animate stay)").clicked() { if let Some(l) = self.doc.as_mut().and_then(|d| d.layer_mut(id)) { l.mesh.off.clear(); } bump_rev(); self.dirty = true; self.commit(); }
         });
         self.shade_ui(ui, id);
     }

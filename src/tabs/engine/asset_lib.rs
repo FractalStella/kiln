@@ -215,12 +215,12 @@ impl Engine {
                         }
                     }
                 });
-                if ui.add_enabled(self.xf.x.assets.page > 0, egui::Button::new("‹")).clicked() {
+                if ui.add_enabled(self.xf.x.assets.page > 0, egui::Button::new("‹")).on_disabled_hover_text("This is the first page").clicked() {
                     self.xf.x.assets.page -= 1;
                     wanted_search = true;
                 }
                 ui.label(format!("Page {} of {}", self.xf.x.assets.page + 1, self.xf.x.assets.pages.max(1)));
-                if ui.add_enabled(self.xf.x.assets.page + 1 < self.xf.x.assets.pages, egui::Button::new("›")).clicked() {
+                if ui.add_enabled(self.xf.x.assets.page + 1 < self.xf.x.assets.pages, egui::Button::new("›")).on_disabled_hover_text("This is the last page").clicked() {
                     self.xf.x.assets.page += 1;
                     wanted_search = true;
                 }
@@ -244,7 +244,7 @@ impl Engine {
                 let count: usize = plan.files.iter().filter(|f| f.2).count();
                 let mut cancel: bool = false;
                 ui.horizontal(|ui| {
-                    if ui.add_enabled(count > 0, egui::Button::new(format!("Install {count} files"))).clicked() {
+                    if ui.add_enabled(count > 0, egui::Button::new(format!("Install {count} files"))).on_disabled_hover_text("Tick at least one file").clicked() {
                         do_install = true;
                     }
                     cancel = ui.button("Cancel").clicked();
@@ -273,7 +273,7 @@ impl Engine {
                     ui.label(RichText::new(&found.item.title).strong().size(15.0));
                     ui.label(RichText::new(format!("by {} · licence {} · version {}", found.item.author, found.item.license, found.item.version)).size(11.5).color(theme::BONE2));
                     ui.horizontal(|ui| {
-                        if ui.add_enabled(!self.xf.x.assets.busy, egui::Button::new("Download and review")).clicked() {
+                        if ui.add_enabled(!self.xf.x.assets.busy, egui::Button::new("Download and review")).on_disabled_hover_text("Wait until the current job is done").clicked() {
                             wanted_download = Some((found.download.clone(), found.item.title.clone()));
                         }
                         if found.page.starts_with("https://") && ui.button("Open its source page").clicked() {

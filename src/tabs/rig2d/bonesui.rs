@@ -11,7 +11,7 @@ impl Rig2d {
         let d = decompose(&mul(&inv(&new_pw), &old_w)); let m = mul(&inv(&new_pw), &old_pw); let drot = d.rot - b.rot;
         for a in &mut doc.anims { let Some(tr) = a.bones.get_mut(&id) else { continue };
             if !tr.x.is_empty() || !tr.y.is_empty() {
-                let mut times: Vec<f32> = tr.x.iter().chain(tr.y.iter()).map(|k| k.t).collect(); times.sort_by(|p, q| p.partial_cmp(q).unwrap()); times.dedup_by(|p, q| (*p - *q).abs() < 1e-4);
+                let mut times: Vec<f32> = tr.x.iter().chain(tr.y.iter()).map(|k| k.t).collect(); times.sort_by(|p, q| p.total_cmp(q)); times.dedup_by(|p, q| (*p - *q).abs() < 1e-4);
                 let pts: Vec<(f32, V2)> = times.iter().map(|t| { let p = apply(&m, sample_keys(&tr.x, *t, b.x), sample_keys(&tr.y, *t, b.y)); (*t, p) }).collect();
                 for (t, p) in pts { set_key(&mut tr.x, t, p[0]); set_key(&mut tr.y, t, p[1]); } }
             for k in &mut tr.rot { k.v += drot; } }
@@ -57,7 +57,7 @@ impl Rig2d {
                 egui::collapsing_header::CollapsingState::load_with_default_open(ui.ctx(), id, false).show_header(ui, |ui| { ui.spacing_mut().item_spacing.x = 4.0;
                     if ui.add(egui::Button::new(egui::RichText::new(format!("{title}  ({})", members.len())).color(if all { theme::EMBER_HI } else { theme::BONE })).selected(all).frame(all)).on_hover_text("Select every bone in this group").clicked() { self.set_items(vec![], ids.clone(), ids.first().map(|b| Sel::Bone(*b))); }
                     let nodes = { let n = self.sel_items().0; self.layers_under(&n) };
-                    if ui.add_enabled(!nodes.is_empty(), egui::Button::new("Skin").small()).on_hover_text(if nodes.is_empty() { "Select layers first, then skin them to this whole group".to_string() } else { crate::pl(format!("Skin the {} selected layer(s) to all {} bones of this group (automatic weights)", nodes.len(), members.len())) }).clicked() { self.bind_nodes_to_bones(&nodes, ids.clone()); }
+                    if ui.add_enabled(!nodes.is_empty(), egui::Button::new("Skin").small()).on_disabled_hover_text("Select layers first").on_hover_text(if nodes.is_empty() { "Select layers first, then skin them to this whole group".to_string() } else { crate::pl(format!("Skin the {} selected layer(s) to all {} bones of this group (automatic weights)", nodes.len(), members.len())) }).clicked() { self.bind_nodes_to_bones(&nodes, ids.clone()); }
                 }).body(|ui| { for (b, n) in &members { let sel = sb.contains(b); if ui.add(egui::Button::new(egui::RichText::new(n).color(if sel { theme::EMBER_HI } else { theme::BONE2 })).selected(sel).frame(sel)).clicked() { self.set_items(vec![], vec![*b], Some(Sel::Bone(*b))); } } });
             }
             ui.separator(); } }

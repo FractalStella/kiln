@@ -7,7 +7,7 @@ pub const MARK: &str = "project.kproject";
 pub const COLOURS: [[u8; 3]; 8] = [[232, 132, 72], [92, 160, 232], [130, 196, 100], [214, 96, 150], [236, 186, 72], [72, 170, 180], [168, 120, 220], [220, 100, 80]];
 
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug, Default)] #[serde(default)]
-pub struct About { pub name: String, pub colour: [u8; 3], pub notes: String, pub jam: String, #[serde(skip_serializing_if = "BTreeMap::is_empty")] pub folders: BTreeMap<String, String> }
+pub struct About { pub name: String, pub colour: [u8; 3], pub notes: String, pub jam: String, #[serde(skip_serializing_if = "std::ops::Not::not")] pub no_auto_export: bool, #[serde(skip_serializing_if = "std::ops::Not::not")] pub commit_exports: bool, #[serde(skip_serializing_if = "BTreeMap::is_empty")] pub folders: BTreeMap<String, String> }
 
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug, Default)] #[serde(default)]
 pub struct Project { #[serde(flatten)] pub about: About, pub folder: PathBuf, pub pinned: bool }
@@ -72,14 +72,15 @@ impl Workspace {
     pub fn listed(&self) -> Vec<Project> { let mut v = self.projects.clone(); v.sort_by_key(|p| (!p.pinned, p.about.name.to_lowercase())); v }
 }
 
+pub const MOST_FILES: usize = 5000;
 pub fn files(folder: &Path) -> Vec<(SystemTime, PathBuf, &'static suite::Module)> {
     fn walk(dir: &Path, depth: u8, out: &mut Vec<(SystemTime, PathBuf, &'static suite::Module)>) {
         let Ok(entries) = std::fs::read_dir(dir) else { return };
         for entry in entries.flatten() {
             let path = entry.path(); let name = entry.file_name(); let name = name.to_string_lossy();
-            if name.starts_with('.') || out.len() >= 400 { continue; }
+            if name.starts_with('.') || out.len() >= MOST_FILES { continue; }
             let Ok(kind) = entry.file_type() else { continue };
-            if kind.is_dir() { if depth < 4 && !matches!(name.as_ref(), "addons" | "target" | "node_modules" | "build" | "export") { walk(&path, depth + 1, out); } }
+            if kind.is_dir() { if depth < 12 && !matches!(name.as_ref(), "addons" | "target" | "node_modules" | "build" | "export") { walk(&path, depth + 1, out); } }
             else if name != MARK && let Some(module) = suite::module_for(&path) { out.push((entry.metadata().and_then(|m| m.modified()).unwrap_or(SystemTime::UNIX_EPOCH), path, module)); }
         }
     }
@@ -87,11 +88,15 @@ pub fn files(folder: &Path) -> Vec<(SystemTime, PathBuf, &'static suite::Module)
 }
 
 static OPEN: std::sync::Mutex<(Option<PathBuf>, Vec<PathBuf>)> = std::sync::Mutex::new((None, Vec::new()));
-pub fn announce(ws: &Workspace) { if let Ok(mut o) = OPEN.lock() { *o = (ws.current.clone(), ws.projects.iter().map(|p| p.folder.clone()).collect()); } }
+pub fn announce(ws: &Workspace) {
+    let mut changed = None;
+    if let Ok(mut o) = OPEN.lock() { if o.0 != ws.current { changed = ws.current.clone(); } *o = (ws.current.clone(), ws.projects.iter().map(|p| p.folder.clone()).collect()); }
+    if let Some(folder) = changed { if !cfg!(test) { std::thread::spawn(move || { let n = crate::export::refresh_fx_scripts(&folder); if n > 0 { crate::tabs::notify(crate::tabs::Level::Info, crate::pl(format!("Updated {n} old Kiln effect script(s) in this project"))); } }); } }
+}
 pub fn current_folder() -> Option<PathBuf> { OPEN.lock().ok().and_then(|o| o.0.clone()) }
 pub fn folders() -> Vec<PathBuf> { OPEN.lock().map(|o| o.1.clone()).unwrap_or_default() }
 
-pub enum Ask { Switch(Option<PathBuf>), New, AddFolder, ImportGodot, Import(PathBuf), Settings(PathBuf), Pin(PathBuf), SaveRoot }
+pub enum Ask { Switch(Option<PathBuf>), New, FromGit, AddFolder, ImportGodot, Import(PathBuf), Settings(PathBuf), Pin(PathBuf), SaveRoot }
 
 #[cfg(test)] pub static HOSTED_IN_TEST: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 pub fn hosted() -> bool { #[cfg(test)] { return HOSTED_IN_TEST.load(std::sync::atomic::Ordering::Relaxed); } #[cfg(not(test))] { true } }
@@ -130,6 +135,7 @@ pub fn menu(ui: &mut egui::Ui, ws: &Workspace) -> Option<Ask> {
     } }); }
     ui.separator();
     if ui.button("New project…").clicked() { ask = Some(Ask::New); ui.close(); }
+    if ui.button("Import from a Git address…").on_hover_text("Downloads a repository and opens it as a project").clicked() { ask = Some(Ask::FromGit); ui.close(); }
     if ui.button("Add a folder as a project…").on_hover_text("Any folder of work you already have").clicked() { ask = Some(Ask::AddFolder); ui.close(); }
     if ui.button("Import a Godot project…").on_hover_text("Pick the folder that has project.godot. It becomes a Kiln project and its files stay where they are").clicked() { ask = Some(Ask::ImportGodot); ui.close(); }
     ui.menu_button("Godot games on this computer", |ui| {

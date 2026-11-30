@@ -16,6 +16,20 @@ pub fn assignable(db: &Db, to: &str, from: &str) -> Option<bool> {
     Some(db.chain(from).iter().any(|c| c == to) || db.chain(to).iter().any(|c| c == from))
 }
 
+fn facts(e: &Expr, truth: bool, out: &mut Vec<(String, String)>) {
+    match e {
+        Expr::Is(what, class) if truth => match &**what {
+            Expr::Ident(name, _) => out.push((name.clone(), class.clone())),
+            Expr::Member(base, name, _) if matches!(&**base, Expr::SelfE) || matches!(&**base, Expr::Ident(b, _) if b == "self" || b == "this") => out.push((name.clone(), class.clone())),
+            _ => {}
+        },
+        Expr::Unary(op, inner) if op == "not" || op == "!" => facts(inner, !truth, out),
+        Expr::Binary(a, op, b) if (op == "and" && truth) || (op == "or" && !truth) => { facts(a, truth, out); facts(b, truth, out); }
+        _ => {}
+    }
+}
+fn leaves(body: &[Stmt]) -> bool { body.iter().rev().find(|s| !matches!(s.kind, SK::Comment(..))).is_some_and(|s| matches!(s.kind, SK::Return(..) | SK::Break | SK::Continue)) }
+
 struct C<'a> { out: Vec<Diag>, sc: Scope<'a>, funcs: Vec<&'a Func>, ret: Option<String>, db: &'a Db, in_lambda: usize }
 
 impl C<'_> {
@@ -38,6 +52,10 @@ impl C<'_> {
         };
         self.out.push(diagnostic);
     }
+    fn narrow(&mut self, cond: &Expr, truth: bool, line: u32) {
+        let mut found = vec![]; facts(cond, truth, &mut found);
+        for (name, class) in found { self.sc.locals.push(Sym { name, kind: SymKind::Local, ty: Some(class), line, col: 0, detail: String::new() }); }
+    }
     fn expr(&mut self, e: &Expr, line: u32) {
         match e {
             Expr::Call(c, args) => {
@@ -46,7 +64,10 @@ impl C<'_> {
                 for a in args { self.expr(a, line); }
             }
             Expr::Binary(a, op, b) => {
-                self.expr(a, line); self.expr(b, line);
+                self.expr(a, line);
+                let held = self.sc.locals.len();
+                if op == "and" { self.narrow(a, true, line); } else if op == "or" { self.narrow(a, false, line); }
+                self.expr(b, line); self.sc.locals.truncate(held);
                 if matches!(op.as_str(), "+" | "-" | "*" | "/" | "%") { if let (Some(x), Some(y)) = (self.ty(a), self.ty(b)) { let num = |t: &str| matches!(t, "int" | "float"); let bad = (op == "+" && ((x == "String" && num(&y)) || (num(&x) && y == "String"))) || (op != "+" && ((x == "String" && op != "%") && num(&y) || (num(&x) && y == "String"))) || ((x == "bool" || y == "bool") && num(&x) != num(&y) && (num(&x) || num(&y))); if bad { let pos = Self::pos(a); self.mismatch(line, pos, format!("Cannot use '{op}' between {x} and {y}")); } } }
             }
             Expr::Member(b, n, p) => {
@@ -71,8 +92,14 @@ impl C<'_> {
                 self.sc.locals.push(Sym { name: d.name.clone(), kind: SymKind::Local, ty, line: d.line, col: d.col, detail: String::new() });
             }
             SK::Assign(a, op, b) => { self.expr(a, s.line); self.expr(b, s.line); if op == "=" { if let (Some(x), Some(y)) = (self.ty(a), self.ty(b)) { if !matches!(a, Expr::Member(..) | Expr::Index(..)) || x != "float" { if assignable(self.db, &x, &y) == Some(false) { let pos = Self::pos(b).or_else(|| Self::pos(a)); self.mismatch(s.line, pos, format!("Cannot assign a {y} to something that is {x}")); } } } } }
-            SK::If(arms, els) => { for (c, b) in arms { self.expr(c, s.line); let m = self.sc.locals.len(); self.stmts(b); self.sc.locals.truncate(m); } if let Some(b) = els { let m = self.sc.locals.len(); self.stmts(b); self.sc.locals.truncate(m); } }
-            SK::While(c, b) => { self.expr(c, s.line); let m = self.sc.locals.len(); self.stmts(b); self.sc.locals.truncate(m); }
+            SK::If(arms, els) => {
+                let before = self.sc.locals.len();
+                for (c, b) in arms { self.expr(c, s.line); let m = self.sc.locals.len(); self.narrow(c, true, s.line); self.stmts(b); self.sc.locals.truncate(m); self.narrow(c, false, s.line); }
+                if let Some(b) = els { let m = self.sc.locals.len(); self.stmts(b); self.sc.locals.truncate(m); }
+                self.sc.locals.truncate(before);
+                if els.is_none() && !arms.is_empty() && arms.iter().all(|(_, b)| leaves(b)) { for (c, _) in arms { self.narrow(c, false, s.line); } }
+            }
+            SK::While(c, b) => { self.expr(c, s.line); let m = self.sc.locals.len(); self.narrow(c, true, s.line); self.stmts(b); self.sc.locals.truncate(m); }
             SK::For(n, t, it, b) => { self.expr(it, s.line); let m = self.sc.locals.len(); let ty = t.clone().or_else(|| if let Expr::Call(c, _) = it { if matches!(&**c, Expr::Ident(r, _) if r == "range") { Some("int".into()) } else { None } } else { None }); self.sc.locals.push(Sym { name: n.clone(), kind: SymKind::Local, ty, line: s.line, col: 0, detail: String::new() }); self.stmts(b); self.sc.locals.truncate(m); }
             SK::Match(e, arms) => { self.expr(e, s.line); for (_, b) in arms { let m = self.sc.locals.len(); self.stmts(b); self.sc.locals.truncate(m); } }
             SK::Return(e) => {
@@ -111,6 +138,16 @@ mod tests {
     #[test] fn indexing_a_packed_string_array_gives_a_string() {
         let m = run("extends Control\nvar lines: PackedStringArray = []\nvar label: Label\nfunc f(i: int) -> void:\n\tlabel.text = lines[i]\n\tvar n: int = PackedInt32Array([1])[0]\n");
         assert!(!m.iter().any(|x| x.contains("float")), "{m:?}");
+    }
+    #[test] fn a_type_check_narrows_what_follows() {
+        let src = "extends Node\nvar thing: Node\nfunc f(n: Node) -> void:\n\tif n is Node3D:\n\t\tvar a := n.transform\n\tif thing is Node3D and thing.transform == null:\n\t\tpass\n\tif not n is Node2D:\n\t\treturn\n\tvar b := n.position\n";
+        let (s, _) = crate::ember::parse_lenient(src, Style::Gd); let syms = symbols(&s);
+        let mut db = Db::new(); db.parents.extend([("Node3D".to_string(), "Node".to_string()), ("Node2D".to_string(), "Node".to_string()), ("Node".to_string(), "Object".to_string()), ("Object".to_string(), String::new())]);
+        for (class, prop) in [("Node3D", "transform"), ("Node2D", "position"), ("Node", "owner"), ("Object", "script")] { db.info.insert(class.to_string(), ClassInfo { props: vec![(prop.to_string(), "Variant".to_string())], ..Default::default() }); }
+        let said = |code: &Script| check(code, Style::Gd, &syms, &db).into_iter().map(|d| d.msg).filter(|m| m.contains("transform") || m.contains("position")).collect::<Vec<_>>();
+        assert_eq!(said(&s), Vec::<String>::new());
+        let (plain, _) = crate::ember::parse_lenient("extends Node\nfunc f(n: Node) -> void:\n\tvar a := n.transform\n", Style::Gd);
+        assert_eq!(said(&plain).len(), 1, "without a check it still warns");
     }
     #[test] fn finds_type_mismatches() {
         let m = run("extends Node\nfunc f(a: int) -> int:\n\tvar x: int = \"hi\"\n\tvar y: String = 3\n\tvar z := 2.5\n\tz = \"no\"\n\treturn \"s\"\n\nfunc g() -> void:\n\treturn 1\n\nfunc h():\n\tf(\"x\")\n\tvar q = \"a\" + 1\n");

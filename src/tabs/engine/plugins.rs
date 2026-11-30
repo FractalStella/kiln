@@ -1,5 +1,5 @@
 use super::*;
-use eframe::egui::{Color32, RichText};
+use eframe::egui::RichText;
 use serde_json::{json, Value};
 
 #[derive(Clone, Debug, PartialEq, Default)]

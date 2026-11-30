@@ -45,7 +45,7 @@ pub(super) fn parse_po(text: &str) -> Vec<(String, String, String)> {
     let mut msg = String::new();
     let mut part = 0u8;
     let mut started = false;
-    let mut flush = |ctx: &mut String, id: &mut String, msg: &mut String, started: &mut bool, entries: &mut Vec<(String, String, String)>| {
+    let flush = |ctx: &mut String, id: &mut String, msg: &mut String, started: &mut bool, entries: &mut Vec<(String, String, String)>| {
         if *started && !id.is_empty() { entries.push((std::mem::take(ctx), std::mem::take(id), std::mem::take(msg))); }
         ctx.clear(); id.clear(); msg.clear(); *started = false;
     };

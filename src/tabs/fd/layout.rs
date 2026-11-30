@@ -109,8 +109,8 @@ pub fn candidates(module: &str, extension: &str, title: &str, folder_only: bool)
 fn as_already_there(base: &Path, relative: &str) -> PathBuf {
     let mut out = base.to_path_buf();
     for part in relative.split('/').filter(|p| !p.is_empty()) {
-        let same = std::fs::read_dir(&out).ok().and_then(|found| found.flatten().find(|e| e.path().is_dir() && e.file_name().to_string_lossy().eq_ignore_ascii_case(part)).map(|e| e.file_name()));
-        match same { Some(name) if !out.join(part).is_dir() => out.push(name), _ => out.push(part) }
+        let alike: Vec<std::ffi::OsString> = std::fs::read_dir(&out).ok().map(|found| found.flatten().filter(|e| e.path().is_dir() && e.file_name().to_string_lossy().eq_ignore_ascii_case(part)).map(|e| e.file_name()).collect()).unwrap_or_default();
+        match alike.iter().find(|name| name.to_str() == Some(part)).or_else(|| alike.first()) { Some(name) => out.push(name), None => out.push(part) }
     }
     out
 }

@@ -13,6 +13,9 @@ signal stage_started(index: int)
 signal voice_requested(path: String)
 signal sfx_requested(path: String)
 signal finished
+signal region_touched(region: String, gesture: String)
+
+const BONES := ["Hips", "Spine", "Chest", "Neck", "Head", "LeftUpperArm", "LeftLowerArm", "LeftHand", "RightUpperArm", "RightLowerArm", "RightHand", "LeftUpperLeg", "LeftLowerLeg", "LeftFoot", "RightUpperLeg", "RightLowerLeg", "RightFoot"]
 
 @export_file("*.json") var definition_file := ""
 @export var auto_advance_seconds := 0.0
@@ -28,9 +31,19 @@ var _sfx_done := {}
 var _stage_time := 0.0
 var _breath_t := 0.0
 var _auto_t := 0.0
+var _speed_now := 1.0
+var _pose_keys: Array = []
+var _pose_skeleton: Skeleton3D = null
+var _pose_loop := true
+var _voice_player: AudioStreamPlayer = null
+var _lip: KilnLipSync = null
+var _clock := 0.0
+var _touch := {}
+var _cooled := {}
 
 
 func _ready() -> void:
+	process_priority = 100
 	if definition_file != "" and FileAccess.file_exists(definition_file):
 		load_def(JSON.parse_string(FileAccess.get_file_as_string(definition_file)))
 
@@ -49,6 +62,236 @@ func load_def(d: Variant) -> void:
 			a.input_event.connect(func(_vp: Node, ev: InputEvent, _i: int) -> void:
 				if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
 					zone_action(str(z.get("action", ""))))
+	_touch = {}
+	_cooled = {}
+	_setup_mouth()
+	_setup_censor()
+
+
+func _near(path: String) -> Node:
+	if path == "":
+		return null
+	var found := get_node_or_null(path)
+	if found == null and get_parent() != null:
+		found = get_parent().get_node_or_null(path)
+	return found
+
+
+func _setup_mouth() -> void:
+	if _lip != null:
+		_lip.queue_free()
+		_lip = null
+	var spec: Dictionary = def.get("mouth", {})
+	var target := _near(str(spec.get("node", "")))
+	if target == null:
+		return
+	_lip = KilnLipSync.new()
+	_lip.target = target
+	_lip.blend_shape = str(spec.get("blend_shape", ""))
+	var pictures: Array[Texture2D] = []
+	for path in spec.get("textures", []):
+		if ResourceLoader.exists(str(path)):
+			pictures.append(load(str(path)))
+	_lip.textures = pictures
+	add_child(_lip)
+	_voice_player = _ensure_voice()
+	_lip.player = _voice_player
+
+
+func mouth() -> KilnLipSync:
+	return _lip
+
+
+func _ensure_voice() -> AudioStreamPlayer:
+	if _voice_player == null:
+		_voice_player = AudioStreamPlayer.new()
+		_voice_player.bus = "Voice" if AudioServer.get_bus_index("Voice") >= 0 else "Master"
+		add_child(_voice_player)
+	return _voice_player
+
+
+func voice_path(line: String) -> String:
+	if line == "" or line.begins_with("res://") or line.begins_with("user://"):
+		return line
+	var folder := str(def.get("voice_dir", ""))
+	return line if folder == "" else folder.path_join(line)
+
+
+func speak(line: String) -> void:
+	var path := voice_path(line)
+	var heard := ResourceLoader.exists(path)
+	if _lip != null:
+		_lip.stop_text()
+		if heard:
+			_lip.player = _ensure_voice()
+		else:
+			_lip.player = null
+			var words := str((def.get("voice_text", {}) as Dictionary).get(line, ""))
+			if words != "":
+				_lip.start_text(words)
+	if heard and (_lip != null or bool(def.get("play_voice", false))):
+		var player_node := _ensure_voice()
+		player_node.stream = load(path)
+		player_node.play()
+		var hub := get_node_or_null("/root/KilnHub")
+		if hub != null:
+			hub.hear_voice(path)
+
+
+func _setup_censor() -> void:
+	var spec: Dictionary = def.get("censor", {})
+	var surface := _near(str(spec.get("surface", def.get("surface", "")))) as Control
+	if surface != null:
+		KilnCensorRegion.apply_regions(surface, str(spec.get("key", def.get("picture", ""))), spec.get("regions", []))
+
+
+func regions() -> Array:
+	var own: Array = current().get("regions", [])
+	return own if not own.is_empty() else def.get("regions", [])
+
+
+static func region_hit(region: Dictionary, point: Vector2) -> bool:
+	var points: Array = region.get("points", [])
+	if points.size() >= 3:
+		var shape := PackedVector2Array()
+		for p in points:
+			shape.append(Vector2(float(p[0]), float(p[1])))
+		return Geometry2D.is_point_in_polygon(point, shape)
+	var r: Array = region.get("rect", [0.0, 0.0, 0.0, 0.0])
+	var box := Rect2(float(r[0]), float(r[1]), float(r[2]), float(r[3]))
+	if not box.has_point(point):
+		return false
+	if str(region.get("shape", "rect")) == "ellipse":
+		var half := box.size * 0.5
+		if half.x <= 0.0 or half.y <= 0.0:
+			return false
+		return ((point - box.get_center()) / half).length_squared() <= 1.0
+	return true
+
+
+func region_at(point: Vector2) -> Dictionary:
+	var list := regions()
+	for i in range(list.size() - 1, -1, -1):
+		if region_hit(list[i], point):
+			return list[i]
+	return {}
+
+
+func pointer(phase: String, point: Vector2) -> void:
+	if phase == "down":
+		var region := region_at(point)
+		_touch = {} if region.is_empty() else {"region": region, "last": point, "travel": 0.0, "bank": 0.0, "held": 0.0}
+		return
+	if _touch.is_empty():
+		return
+	var active: Dictionary = _touch["region"]
+	var gesture := str(active.get("gesture", "tap"))
+	if phase == "move":
+		var moved: float = point.distance_to(_touch["last"])
+		_touch["last"] = point
+		_touch["travel"] = float(_touch["travel"]) + moved
+		if gesture == "rub" and region_hit(active, point):
+			_touch["bank"] = float(_touch["bank"]) + moved
+			var need := maxf(float(active.get("amount", 0.15)), 0.01)
+			if float(_touch["bank"]) >= need:
+				_touch["bank"] = 0.0
+				_fire_region(active, gesture)
+	elif phase == "up":
+		if gesture == "tap" and region_hit(active, point) and float(_touch["travel"]) < 0.04:
+			_fire_region(active, gesture)
+		_touch = {}
+
+
+func _fire_region(region: Dictionary, gesture: String) -> void:
+	var label := str(region.get("name", ""))
+	var wait := float(region.get("cooldown", 0.2))
+	var key := label + str(region.get("action", ""))
+	if _cooled.has(key) and _clock - float(_cooled[key]) < wait:
+		return
+	_cooled[key] = _clock
+	for part in str(region.get("action", "")).split(";", false):
+		zone_action(part.strip_edges())
+	region_touched.emit(label, gesture)
+
+
+func surface_rect() -> Rect2:
+	var surface := _near(str(def.get("surface", "")))
+	if surface is Control:
+		var area := KilnCensorRegion.area_of(surface)
+		return Rect2(surface.global_position + area.position, area.size)
+	if surface is Sprite2D and surface.texture != null:
+		var local: Rect2 = surface.get_rect()
+		return surface.get_global_transform() * local
+	return get_viewport().get_visible_rect()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if stage < 0 or regions().is_empty():
+		return
+	var phase := ""
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		phase = "down" if event.pressed else "up"
+	elif event is InputEventMouseMotion and not _touch.is_empty():
+		phase = "move"
+	if phase == "":
+		return
+	var area := surface_rect()
+	if area.size.x <= 0.0 or area.size.y <= 0.0:
+		return
+	pointer(phase, (event.position - area.position) / area.size)
+
+
+func _setup_pose(st: Dictionary) -> void:
+	_pose_keys = []
+	_pose_skeleton = null
+	var spec: Dictionary = st.get("pose", def.get("pose", {}))
+	if spec.is_empty():
+		return
+	_pose_skeleton = _near(str(spec.get("skeleton", ""))) as Skeleton3D
+	_pose_loop = bool(spec.get("loop", true))
+	var keys: Array = spec.get("keys", [])
+	var file := str(spec.get("clip", ""))
+	if keys.is_empty() and file != "" and FileAccess.file_exists(file):
+		var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(file))
+		if parsed is Dictionary:
+			keys = parsed.get("keys", [])
+		elif parsed is Array:
+			keys = parsed
+	_pose_keys = keys
+
+
+static func joint_rotation(degrees: Array) -> Quaternion:
+	var turn := Vector3(deg_to_rad(float(degrees[0])), deg_to_rad(float(degrees[1])), deg_to_rad(float(degrees[2])))
+	return Basis.from_euler(turn, EULER_ORDER_YXZ).get_rotation_quaternion()
+
+
+static func pose_at(keys: Array, at: float, loop: bool = true) -> Array:
+	if keys.is_empty():
+		return []
+	var end := float(keys[-1][0])
+	var t := fposmod(at, end) if loop and end > 0.0 else minf(at, end)
+	var a: Array = keys[0]
+	var b: Array = keys[0]
+	for i in range(keys.size()):
+		if float(keys[i][0]) <= t:
+			a = keys[i]
+			b = keys[mini(i + 1, keys.size() - 1)]
+	var span := float(b[0]) - float(a[0])
+	var f := 0.0 if span <= 0.0 else clampf((t - float(a[0])) / span, 0.0, 1.0)
+	var out := []
+	for j in range(mini((a[1] as Array).size(), (b[1] as Array).size())):
+		out.append(joint_rotation(a[1][j]).slerp(joint_rotation(b[1][j]), f))
+	return out
+
+
+func apply_pose(at: float) -> void:
+	if _pose_skeleton == null or not is_instance_valid(_pose_skeleton):
+		return
+	var turns := pose_at(_pose_keys, at, _pose_loop)
+	for j in range(mini(turns.size(), BONES.size())):
+		var bone := _pose_skeleton.find_bone(BONES[j])
+		if bone >= 0:
+			_pose_skeleton.set_bone_pose_rotation(bone, turns[j])
 
 
 ## How many stages the scene has.
@@ -86,8 +329,10 @@ func play_stage(i: int) -> void:
 			var a := player.get_animation(an)
 			a.loop_mode = Animation.LOOP_LINEAR if st.get("loop", true) else Animation.LOOP_NONE
 			player.play(an)
+	_setup_pose(st)
 	_apply_speed()
 	_apply_camera(st)
+	apply_pose(0.0)
 	stage_started.emit(i)
 
 
@@ -119,8 +364,9 @@ func set_intensity(x: float) -> void:
 
 func _apply_speed() -> void:
 	var sp: Array = current().get("speed", [1.0, 1.0])
+	_speed_now = lerpf(float(sp[0]), float(sp[1]), intensity) if sp.size() >= 2 else 1.0
 	if player != null and sp.size() >= 2:
-		player.speed_scale = lerpf(float(sp[0]), float(sp[1]), intensity)
+		player.speed_scale = _speed_now
 
 
 ## Switches the stage to a variant (another animation and camera) and keeps the playing position.
@@ -165,6 +411,7 @@ func pick_voice(bank: String = "") -> String:
 func say_voice() -> void:
 	var p := pick_voice()
 	if p != "":
+		speak(p)
 		voice_requested.emit(p)
 
 
@@ -185,10 +432,24 @@ func zone_action(action: String) -> void:
 		set_overlay(parts[0], parts.size() < 2 or parts[1] != "off")
 
 
+func tick(delta: float) -> void:
+	_clock += delta
+	if _touch.is_empty():
+		return
+	var active: Dictionary = _touch["region"]
+	if str(active.get("gesture", "tap")) == "hold":
+		_touch["held"] = float(_touch["held"]) + delta
+		if float(_touch["held"]) >= maxf(float(active.get("amount", 0.6)), 0.05):
+			_touch["held"] = 0.0
+			_fire_region(active, "hold")
+
+
 func _process(delta: float) -> void:
+	tick(delta)
 	if stage < 0:
 		return
-	_stage_time += delta * (player.speed_scale if player != null else 1.0)
+	_stage_time += delta * _speed_now
+	apply_pose(_stage_time)
 	var st := current()
 	var len := player.current_animation_length if player != null and player.current_animation != "" else 0.0
 	var t := fposmod(_stage_time, len) if len > 0.0 else _stage_time

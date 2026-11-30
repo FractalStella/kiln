@@ -144,13 +144,21 @@ func set_background(path: String, fade_time: float = 0.4) -> void:
 		tw.tween_property(_bg, "modulate:a", 0.0, fade_time * 0.5)
 		await tw.finished
 		_bg.texture = tex
+		_censor(_bg, path)
 		var tw2 := create_tween()
 		tw2.tween_property(_bg, "modulate:a", 1.0, fade_time * 0.5)
 		await tw2.finished
 	else:
 		_bg.texture = tex
+		_censor(_bg, path)
 		_bg.modulate.a = 1.0
 	stage_changed.emit()
+
+
+func _censor(node: Control, key: String) -> void:
+	var script_path := "res://addons/kiln_kit/censor.gd"
+	if ResourceLoader.exists(script_path):
+		load(script_path).apply_regions(node, key)
 
 
 func _play_bg_video(path: String) -> void:

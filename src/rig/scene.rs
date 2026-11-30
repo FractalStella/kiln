@@ -177,7 +177,7 @@ impl Doc {
 
 fn rebase_track(tr: &mut Track, m: &Aff, base: &Xf) {
     if !tr.animates_trs() { return; }
-    let mut times: Vec<f32> = tr.x.iter().chain(&tr.y).chain(&tr.rot).chain(&tr.sx).chain(&tr.sy).map(|k| k.t).collect(); times.sort_by(|a, b| a.partial_cmp(b).unwrap()); times.dedup_by(|a, b| (*a - *b).abs() < 1e-4);
+    let mut times: Vec<f32> = tr.x.iter().chain(&tr.y).chain(&tr.rot).chain(&tr.sx).chain(&tr.sy).map(|k| k.t).collect(); times.sort_by(|a, b| a.total_cmp(b)); times.dedup_by(|a, b| (*a - *b).abs() < 1e-4);
     for t in times {
         let (x, y, r, sx, sy) = (sample_keys(&tr.x, t, base.x), sample_keys(&tr.y, t, base.y), sample_keys(&tr.rot, t, base.rot), sample_keys(&tr.sx, t, base.sx), sample_keys(&tr.sy, t, base.sy));
         let d = decompose(&mul(m, &trs(x, y, r, sx, sy)));

@@ -53,6 +53,11 @@ window=(
   shell::audit::opening_a_second_file_keeps_its_own_pictures
   shell::audit::project_round_trip
   shell::audit::every_example_opens_with_its_work
+  shell::audit::undo_gives_back_exactly_what_it_took
+  shell::audit::the_top_bar_undo_works_in_each_module
+  shell::audit::every_module_with_undo_buttons_answers_them
+  tabs::studio::tests::takes_clips_deletes_and_the_script_can_be_undone
+  tabs::patterns::tests::generate_settings_can_be_undone
   shell::audit::small_click_targets
   shell::audit::hostile_files
   shell::audit::command_search_opens_in_any_window_size

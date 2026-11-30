@@ -1,5 +1,5 @@
 use super::{core::Preset, net};
-use std::{io::Write, path::{Path, PathBuf}, process::Command};
+use std::{io::Write, path::{Path, PathBuf}};
 
 type Log<'a> = &'a (dyn Fn(String) + Sync);
 
@@ -47,7 +47,7 @@ pub fn godot_build(path: &Path, p: &Preset, log: Log) -> Result<PathBuf, String>
     let out = new_build_dir(path, p)?;
     let target = if p.platform == "Web" { out.join("index.html") } else { out.join(format!("{}{}", project_name(path), ext(&p.platform))) };
     log(format!("Building {} -> {}", p.name, target.display()));
-    net::run(Command::new(super::core::godot_tool_for(path)).args(["--headless", "--path"]).arg(path).args(["--export-release", &p.name]).arg(&target), log)?;
+    net::run(crate::engine_command::engine_command(super::core::godot_tool_for(path)).args(["--headless", "--path"]).arg(path).args(["--export-release", &p.name]).arg(&target), log)?;
     if !target.exists() { return Err("Godot finished but made no file. Check the export templates are installed".into()); }
     Ok(out)
 }
@@ -71,7 +71,7 @@ pub fn itch_push(dir: &Path, target: &str, channel: &str, key: &str, version: &s
     if target.trim().is_empty() || !target.contains('/') { return Err("Set the itch target first, like user/game".into()); }
     if key.trim().is_empty() { return Err("Add your itch.io API key first (More > itch.io key)".into()); }
     log("Getting butler…".into()); let b = butler()?;
-    net::run(Command::new(b).env("BUTLER_API_KEY", key.trim()).arg("push").arg(dir).arg(format!("{target}:{channel}")).args(["--userversion", version]), log)
+    net::run(crate::engine_command::engine_command(b).env("BUTLER_API_KEY", key.trim()).arg("push").arg(dir).arg(format!("{target}:{channel}")).args(["--userversion", version]), log)
 }
 
 pub fn package_zip(dir: &Path, out: &Path, log: Log) -> Result<PathBuf, String> {
@@ -96,7 +96,7 @@ pub fn steam_files(dir: &Path, app: &str, depot: &str, desc: &str) -> Result<Pat
     std::fs::write(&app_vdf, format!("\"AppBuild\"\n{{\n\t\"AppID\" \"{app}\"\n\t\"Desc\" \"{desc}\"\n\t\"BuildOutput\" \"{}\"\n\t\"Depots\"\n\t{{\n\t\t\"{depot}\" \"depot_build_{depot}.vdf\"\n\t}}\n}}\n", q(&s.join("output")))).map_err(|e| e.to_string())?;
     Ok(app_vdf)
 }
-pub fn steam_push(vdf: &Path, user: &str, log: Log) -> Result<(), String> { if user.trim().is_empty() { return Err("Enter your Steam build account name".into()); } net::run(Command::new("steamcmd").args(["+login", user.trim(), "+run_app_build"]).arg(vdf).arg("+quit"), log) }
+pub fn steam_push(vdf: &Path, user: &str, log: Log) -> Result<(), String> { if user.trim().is_empty() { return Err("Enter your Steam build account name".into()); } net::run(crate::engine_command::engine_command("steamcmd").args(["+login", user.trim(), "+run_app_build"]).arg(vdf).arg("+quit"), log) }
 
 #[cfg(test)]
 mod build_place_tests {

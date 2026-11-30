@@ -34,11 +34,13 @@ impl Engine {
                 self.stop();
             }
             self.crash = Crash::default();
+            self.flush_embedded();
             self.emb.clear();
             self.proj = Some(path);
             self.scene = None;
             self.xf.heat = Default::default();
         }
+        self.purge_old_trash();
         self.xf.x.start_open = false;
         self.xf.station = Station::Forge;
     }
@@ -142,9 +144,8 @@ impl Engine {
             });
             ui.add_space(6.0);
             ui.label(RichText::new(format!("Creates {}", Path::new(&self.xf.x.wizard.folder).join(newgame::clean_name(&self.xf.x.wizard.name)).display())).size(11.5).color(theme::BONE3));
-            crate::forge_ui::toggle(ui, &mut self.xf.x.wizard.git, "Keep a history of changes (git)", "");
             if !self.xf.x.wizard.error.is_empty() {
-                ui.label(RichText::new(&self.xf.x.wizard.error).color(Color32::from_rgb(230, 110, 90)));
+                ui.label(RichText::new(&self.xf.x.wizard.error).color(crate::theme::DANGER));
             }
             ui.add_space(8.0);
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -283,7 +284,7 @@ impl Engine {
                     }
                 }
                 ui.add_space(6.0);
-                if ui.add_sized(wide, egui::Button::new(RichText::new("Remove from the list").color(Color32::from_rgb(233, 128, 108)))).on_hover_text("Only hides it here. The folder is not touched").clicked() { remove_path = Some(path.clone()); }
+                if ui.add_sized(wide, egui::Button::new(RichText::new("Remove from the list").color(crate::theme::DANGER))).on_hover_text("Only hides it here. The folder is not touched").clicked() { remove_path = Some(path.clone()); }
             });
         }
         egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::INK1)).show_inside(ui, |ui| {
@@ -398,7 +399,7 @@ pub(super) fn project_kind(path: &Path) -> &'static str {
 
 fn reveal(path: &Path) {
     let program: &str = if cfg!(windows) { "explorer" } else if cfg!(target_os = "macos") { "open" } else { "xdg-open" };
-    let _ = std::process::Command::new(program).arg(path).spawn();
+    let _ = crate::engine_command::engine_command(program).arg(path).spawn();
 }
 
 #[cfg(test)]

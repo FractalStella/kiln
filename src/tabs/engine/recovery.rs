@@ -37,7 +37,7 @@ impl Engine {
             ui.set_max_width(420.0); ui.heading("Restore unsaved changes?");
             ui.label(format!("Changes to {} were kept before the engine or Kiln stopped. Restoring does not save over the scene until you save.", offer.rsplit('/').next().unwrap_or(&offer)));
             ui.add_space(8.0);
-            ui.horizontal(|ui| { if ui.button(egui::RichText::new("Restore").strong()).clicked() { choice = Some(true); } if ui.button("Throw away").clicked() { choice = Some(false); } });
+            ui.horizontal(|ui| { if ui.add(crate::theme::main_button("Restore")).clicked() { choice = Some(true); } if ui.button("Throw away").clicked() { choice = Some(false); } });
         });
         match choice {
             Some(true) => { self.recovery_offer = None; self.recovery_at = Instant::now(); self.call("recovery_open", json!([offer.clone(), copy_res(&offer)]), Rk::Open(offer)); }

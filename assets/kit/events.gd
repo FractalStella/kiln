@@ -19,7 +19,16 @@ func register_command(command_name: String, handler: Callable) -> void:
 func unregister_command(command_name: String) -> void:
 	commands.erase(command_name)
 
+const SCREEN_SCRIPT := "res://addons/kiln_kit/screen.gd"
+const TIMERS := "kiln_timers"
+const BACKGROUND := "kiln_background"
+
+signal timer_finished(id: String)
+
 var running := false
+var _screen_node: Node = null
+var _busy_background := {}
+var _due_timers: Array = []
 var _depth := 0
 var _jump_name := ""
 
@@ -199,11 +208,20 @@ func _exec(cmds: Array) -> int:
 					var body := str(c.get("text", ""))
 					var shown: String = i18n.t(body) if i18n != null else body
 					var templates := get_node_or_null("/root/KilnText")
+					var speaker_id := str(c.get("who", ""))
+					if hub != null and speaker_id != "":
+						var entry: Dictionary = hub.character(speaker_id)
+						for key in ["blip", "blip_pitch"]:
+							if entry.has(key):
+								opts[key] = entry[key]
+					var shown_who := who
+					opts["retranslate"] = func() -> Array: return [shown_who, _shown(body)]
 					await ui.say(who, templates.render(shown) if templates != null else shown, opts)
 			"choice":
 				var options: Array = c.get("options", [])
 				var labels := []
 				var shown := []
+				var sources := []
 				for o in options:
 					if check(o.get("cond")):
 						var ot := str(o.get("text", ""))
@@ -211,10 +229,12 @@ func _exec(cmds: Array) -> int:
 						var label: String = i18n2.t(ot) if i18n2 != null else ot
 						var templates2 := get_node_or_null("/root/KilnText")
 						labels.append(templates2.render(label) if templates2 != null else label)
+						sources.append(ot)
 						shown.append(o)
 				var pick := 0
 				if ui != null:
-					pick = await ui.choose(labels, str(c.get("prompt", "")), float(c.get("timeout", 0.0)), int(c.get("default", 0)))
+					var again := func() -> Array: return sources.map(func(line: String) -> String: return _shown(line))
+					pick = await ui.choose(labels, str(c.get("prompt", "")), float(c.get("timeout", 0.0)), int(c.get("default", 0)), again)
 				if pick >= 0 and pick < shown.size():
 					code = await _exec(shown[pick].get("commands", []))
 			"set_switch":
@@ -317,6 +337,21 @@ func _exec(cmds: Array) -> int:
 				await run_file("res://events/common/%s.json" % str(c.get("name", "")))
 			"emit":
 				custom.emit(str(c.get("name", "")), c.get("args", []))
+			"move_route":
+				if bool(c.get("wait", true)):
+					await move_route(c)
+				else:
+					move_route(c)
+			"timer":
+				await _timer_command(c)
+			"background":
+				_background_command(c)
+			"tint", "weather", "picture", "screen_clear":
+				await screen().run_command(c)
+			"eval":
+				var answer: Variant = evaluate(str(c.get("code", "")))
+				if str(c.get("into", "")) != "" and answer != null:
+					s.set_var(str(c["into"]), answer)
 			"comment", "label":
 				pass
 			"end":
@@ -344,6 +379,208 @@ func _exec(cmds: Array) -> int:
 		if code != 0:
 			return code
 	return 0
+
+
+func screen() -> Node:
+	if _screen_node == null or not is_instance_valid(_screen_node):
+		_screen_node = load(SCREEN_SCRIPT).new()
+		_screen_node.name = "KilnScreen"
+		add_child(_screen_node)
+	return _screen_node
+
+
+func _ready() -> void:
+	var s := _save()
+	if s != null:
+		s.loaded.connect(func(_slot: int) -> void:
+			_due_timers.clear()
+			screen().restore())
+
+
+func _process(delta: float) -> void:
+	if not _fast():
+		tick(delta)
+
+
+func tick(delta: float) -> void:
+	var s := _save()
+	if s == null:
+		return
+	_tick_timers(s, delta)
+	_tick_background(s, delta)
+	if not running and not _due_timers.is_empty():
+		var next: Array = _due_timers.pop_front()
+		run(next, "timer")
+
+
+func _store(key: String) -> Dictionary:
+	var flags: Dictionary = _save().data["flags"]
+	if not flags.has(key):
+		flags[key] = {}
+	return flags[key]
+
+
+func start_timer(id: String, seconds: float, on_end: Array = []) -> void:
+	_store(TIMERS)[id] = {"left": maxf(seconds, 0.0), "commands": on_end.duplicate(true)}
+	_save().set_var("timer." + id, int(ceil(seconds)))
+
+
+func stop_timer(id: String) -> void:
+	_store(TIMERS).erase(id)
+	_save().set_var("timer." + id, 0)
+
+
+func timer_left(id: String) -> float:
+	return float(_store(TIMERS).get(id, {}).get("left", 0.0))
+
+
+func _tick_timers(s: Node, delta: float) -> void:
+	if not s.data["flags"].has(TIMERS):
+		return
+	var timers: Dictionary = s.data["flags"][TIMERS]
+	for id in timers.keys():
+		var entry: Dictionary = timers[id]
+		entry["left"] = float(entry["left"]) - delta
+		s.set_var("timer." + str(id), int(ceil(maxf(float(entry["left"]), 0.0))))
+		if float(entry["left"]) <= 0.0:
+			timers.erase(id)
+			if not (entry.get("commands", []) as Array).is_empty():
+				_due_timers.append(entry["commands"])
+			timer_finished.emit(str(id))
+
+
+func _timer_command(c: Dictionary) -> void:
+	var id := str(c.get("id", "timer"))
+	match str(c.get("op", "start")):
+		"stop":
+			stop_timer(id)
+		"wait":
+			if _fast():
+				stop_timer(id)
+				return
+			while _store(TIMERS).has(id):
+				await get_tree().process_frame
+		_:
+			var on_end: Array = c.get("on_end", [])
+			if on_end.is_empty() and str(c.get("common", "")) != "":
+				on_end = [{"c": "common", "name": str(c["common"])}]
+			start_timer(id, float(c.get("seconds", 10.0)), on_end)
+
+
+func start_background(id: String, every: float, commands: Array, cond: Variant = null) -> void:
+	_store(BACKGROUND)[id] = {"every": maxf(every, 0.0), "wait": 0.0, "commands": commands.duplicate(true), "cond": cond}
+
+
+func stop_background(id: String) -> void:
+	_store(BACKGROUND).erase(id)
+
+
+func has_background(id: String) -> bool:
+	return _store(BACKGROUND).has(id)
+
+
+func _background_command(c: Dictionary) -> void:
+	var id := str(c.get("id", c.get("common", "background")))
+	if str(c.get("op", "start")) == "stop":
+		stop_background(id)
+		return
+	var list: Array = c.get("commands", [])
+	if list.is_empty() and str(c.get("common", "")) != "":
+		list = [{"c": "common", "name": str(c["common"])}]
+	start_background(id, float(c.get("every", 1.0)), list, c.get("cond"))
+
+
+func _tick_background(s: Node, delta: float) -> void:
+	if not s.data["flags"].has(BACKGROUND):
+		return
+	var jobs: Dictionary = s.data["flags"][BACKGROUND]
+	for id in jobs.keys():
+		if not jobs.has(id) or _busy_background.has(id):
+			continue
+		var job: Dictionary = jobs[id]
+		job["wait"] = float(job["wait"]) - delta
+		if float(job["wait"]) > 0.0 or not check(job.get("cond")):
+			continue
+		job["wait"] = float(job["every"])
+		_run_background(str(id), job["commands"])
+
+
+func _run_background(id: String, commands: Array) -> void:
+	_busy_background[id] = true
+	await _exec(commands)
+	_busy_background.erase(id)
+
+
+func route_steps(route: String, step_size: float) -> Array:
+	var out := []
+	var dirs := {"up": Vector2(0, -1), "down": Vector2(0, 1), "left": Vector2(-1, 0), "right": Vector2(1, 0)}
+	for part in route.replace("\n", ",").replace(";", ",").split(",", false):
+		var words := part.strip_edges().to_lower().split(" ", false)
+		if words.is_empty():
+			continue
+		var verb := str(words[0])
+		var amount := float(words[1]) if words.size() > 1 and str(words[1]).is_valid_float() else 1.0
+		if dirs.has(verb):
+			out.append({"op": "by", "offset": dirs[verb] * amount * step_size, "face": verb})
+		elif verb == "wait":
+			out.append({"op": "wait", "seconds": amount})
+		elif verb == "face" and words.size() > 1:
+			out.append({"op": "face", "face": str(words[1])})
+		elif (verb == "to" or verb == "by") and words.size() > 2:
+			out.append({"op": verb, "offset": Vector2(float(words[1]), float(words[2]))})
+		else:
+			push_warning("KilnEvents: unknown move step '%s'" % part.strip_edges())
+	return out
+
+
+func move_route(c: Dictionary) -> void:
+	var node := _find(str(c.get("who", "")))
+	if not (node is Node2D or node is Node3D):
+		push_warning("KilnEvents: move_route needs a 2D or 3D node, got '%s'" % str(c.get("who", "")))
+		return
+	var flat := node is Node2D
+	var speed := maxf(float(c.get("speed", 60.0 if flat else 2.0)), 0.001)
+	var npc_mode: Variant = null
+	if node.has_method("walk_path") and "mode" in node:
+		npc_mode = node.mode
+		node.mode = 0
+	for step in route_steps(str(c.get("route", "")), float(c.get("step", 16.0 if flat else 1.0))):
+		if not is_instance_valid(node):
+			return
+		if step.has("face") and node.has_method("face"):
+			node.face(str(step["face"]))
+		match str(step["op"]):
+			"wait":
+				if not _fast():
+					await get_tree().create_timer(float(step["seconds"])).timeout
+			"by", "to":
+				var offset: Vector2 = step["offset"]
+				var from: Variant = node.position
+				var move: Variant = offset if flat else Vector3(offset.x, 0.0, offset.y)
+				var target: Variant = move if str(step["op"]) == "to" else from + move
+				if _fast():
+					node.position = target
+					continue
+				while is_instance_valid(node) and node.position.distance_to(target) > 0.001:
+					node.position = node.position.move_toward(target, speed * get_process_delta_time())
+					await get_tree().process_frame
+	if npc_mode != null and is_instance_valid(node):
+		node.mode = npc_mode
+
+
+func evaluate(code: String) -> Variant:
+	if code.strip_edges() == "":
+		return null
+	var s := _save()
+	var e := Expression.new()
+	if e.parse(code, PackedStringArray(["vars", "switches", "items"])) != OK:
+		push_warning("KilnEvents: bad expression '%s': %s" % [code, e.get_error_text()])
+		return null
+	var answer: Variant = e.execute([s.data["vars"], s.data["switches"], s.data["items"]], self)
+	if e.has_execute_failed():
+		push_warning("KilnEvents: expression failed '%s': %s" % [code, e.get_error_text()])
+		return null
+	return answer
 
 
 func _find(path: String) -> Node:

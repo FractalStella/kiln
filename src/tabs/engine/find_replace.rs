@@ -17,12 +17,12 @@ fn text_files(dir: &Path, out: &mut Vec<PathBuf>) {
     for entry in entries.flatten() {
         let path: PathBuf = entry.path();
         let name: String = entry.file_name().to_string_lossy().into_owned();
-        if name.starts_with('.') || name == "builds" {
+        if name.starts_with('.') || name == "builds" || (path.is_dir() && matches!(name.as_str(), "bin" | "obj")) {
             continue;
         }
         if path.is_dir() {
             text_files(&path, out);
-        } else if matches!(path.extension().and_then(|e| e.to_str()), Some("gd" | "tscn" | "tres" | "kn" | "gdshader" | "cfg" | "json" | "txt" | "md" | "csv")) {
+        } else if matches!(path.extension().and_then(|e| e.to_str()), Some("gd" | "cs" | "csproj" | "tscn" | "tres" | "kn" | "gdshader" | "cfg" | "json" | "txt" | "md" | "csv")) {
             out.push(path);
         }
     }
@@ -162,6 +162,19 @@ impl Engine {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn csharp_scripts_are_searched_but_build_folders_are_not() {
+        let dir = std::env::temp_dir().join(format!("kiln-find-cs-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("obj")).unwrap();
+        std::fs::write(dir.join("A.cs"), "class A {}").unwrap();
+        std::fs::write(dir.join("obj/B.cs"), "class B {}").unwrap();
+        let mut found = vec![];
+        text_files(&dir, &mut found);
+        assert_eq!(found, vec![dir.join("A.cs")]);
+        let _ = std::fs::remove_dir_all(dir);
+    }
 
     #[test]
     fn replaces_whole_words_and_keeps_case_rules() {

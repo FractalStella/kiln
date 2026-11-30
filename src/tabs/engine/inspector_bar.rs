@@ -21,8 +21,8 @@ impl Engine {
         ui.horizontal(|ui| {
             let x = &mut self.xf.x;
             let (can_back, can_forward): (bool, bool) = (x.sel_pos > 0, x.sel_pos + 1 < x.sel_hist.len());
-            if ui.add_enabled(can_back, egui::Button::new("‹").min_size(egui::vec2(24.0, 26.0))).on_hover_text("Back to the node you had selected before").clicked() { x.sel_pos -= 1; x.sel_nav = true; acts.push(Act::Select(x.sel_hist[x.sel_pos].clone())); }
-            if ui.add_enabled(can_forward, egui::Button::new("›").min_size(egui::vec2(24.0, 26.0))).on_hover_text("Forward again").clicked() { x.sel_pos += 1; x.sel_nav = true; acts.push(Act::Select(x.sel_hist[x.sel_pos].clone())); }
+            if ui.add_enabled(can_back, egui::Button::new("‹").min_size(egui::vec2(24.0, 26.0))).on_disabled_hover_text("Nothing to go back to").on_hover_text("Back to the node you had selected before").clicked() { x.sel_pos -= 1; x.sel_nav = true; acts.push(Act::Select(x.sel_hist[x.sel_pos].clone())); }
+            if ui.add_enabled(can_forward, egui::Button::new("›").min_size(egui::vec2(24.0, 26.0))).on_disabled_hover_text("Nothing to go forward to").on_hover_text("Forward again").clicked() { x.sel_pos += 1; x.sel_nav = true; acts.push(Act::Select(x.sel_hist[x.sel_pos].clone())); }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let mut want_all = false;
                 ui.menu_button("⋯", |ui| {
@@ -55,7 +55,7 @@ impl Engine {
                     ui.set_max_width(ui.available_width());
                     ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Truncate);
                     ui.menu_button(egui::RichText::new(title).color(theme::BONE), |ui| {
-                        egui::ScrollArea::vertical().max_height(320.0).show(ui, |ui| {
+                        egui::ScrollArea::vertical().max_height(320.0).min_scrolled_height(240.0).show(ui, |ui| {
                             for (path, class, depth) in &nodes {
                                 ui.horizontal(|ui| {
                                     ui.add_space(*depth as f32 * 10.0);

@@ -13,7 +13,7 @@ impl BuildTab {
         ops::add_entity(scene, &mut self.sel, "spawn", &at(-4.5, 4.5));
         let cam = ops::add_camera(scene, &mut self.sel, Vec3::new(4.0, 0.0, 4.0), Vec3::new(-0.3, 0.6, 0.0)); let _ = cam;
         let b1 = ops::add_bone(scene, &mut self.sel, Vec3::new(5.0, 0.0, 0.0), Vec3::new(5.0, 1.0, 0.0), None); ops::add_bone(scene, &mut self.sel, Vec3::new(5.0, 1.0, 0.0), Vec3::new(5.4, 1.8, 0.0), Some(b1));
-        let floor = scene.objects.iter().find(|o| o.name == "Floor").map(|o| o.id).unwrap();
+        let floor = scene.objects.iter().find(|o| o.name == "Floor" || o.name == "Cube").map(|o| o.id).unwrap();
         self.sel.set_objs(vec![floor], scene); ops::bake_light(scene, &self.sel, true).ok();
         let st = scene.objects.iter().find(|o| o.name.starts_with("Stairs")).map(|o| o.id).unwrap();
         self.sel.set_objs(vec![st], scene); ops::set_mode(scene, &mut self.sel, Mode::Face).unwrap();

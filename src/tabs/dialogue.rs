@@ -96,13 +96,15 @@ pub struct DialogueTab {
     status: String, export: Option<String>, prompt: Option<Prompt>, pick: Option<PickTex>, canvas_ms: f32, test_result: String, want_size: Option<egui::Vec2>, hide_left: bool, hide_right: bool, ev_cursor: u64,
      side: u8,  last_sel: String,
     more: std::collections::BTreeSet<String>, inline: Option<canvas::Inline>, past: Vec<(Runner, Stage, usize)>, follow: bool, followed: String, ink_text: Option<(String, Vec<String>)>,
+    look: Option<std::sync::Arc<egui::Style>>, ink_typed: Option<std::time::Instant>,
 }
+
 
 impl DialogueTab {
     fn new() -> Self {
         let d = Dialogue::default(); let snap = serde_json::to_string(&d).unwrap_or_default();
         DialogueTab { d, images: Images::default(), gid: String::new(), sel: String::new(), charid: String::new(), cv: canvas::Cv::default(), undo: vec![snap], redo: vec![], dirty: false,
-            runner: None, stage: Stage::default(), rlog: vec![], seed: 0x2545F4914F6CDD1D, status: String::new(), export: None, prompt: None, pick: None, canvas_ms: 0.0, test_result: String::new(), want_size: None, hide_left: false, hide_right: false, ev_cursor: 0, side: 0, last_sel: String::new(), more: Default::default(), inline: None, past: vec![], follow: true, followed: String::new(), ink_text: None }
+            runner: None, stage: Stage::default(), rlog: vec![], seed: 0x2545F4914F6CDD1D, status: String::new(), export: None, prompt: None, pick: None, canvas_ms: 0.0, test_result: String::new(), want_size: None, hide_left: false, hide_right: false, ev_cursor: 0, side: 0, last_sel: String::new(), more: Default::default(), inline: None, past: vec![], follow: true, followed: String::new(), ink_text: None, look: None, ink_typed: None }
     }
     fn mark_struct(&mut self) { self.cv.rev += 1; self.dirty = true; }
     fn gi(&self) -> Option<usize> { self.d.graphs.iter().position(|g| g.id == self.gid) }
@@ -287,28 +289,28 @@ impl DialogueTab {
     }
 
     fn top_bar(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
-        let (mut add, mut act, mut act_l): (Option<Ty>, Option<&str>, Option<&str>) = (None, None, None); let unity = crate::unity::is_unity(); let (can_undo, can_redo) = (self.undo.len() > 1, !self.redo.is_empty()); let playing = self.side == 2; let ink_open = self.ink_text.is_some();
+        let (mut add, mut act, mut act_l): (Option<Ty>, Option<&str>, Option<&str>) = (None, None, None); let unity = crate::unity::is_unity(); let (_can_undo, _can_redo) = (self.undo.len() > 1, !self.redo.is_empty()); let playing = self.side == 2; let ink_open = self.ink_text.is_some();
         crate::theme::top_bar(ui, "dialogue", |ui| {
             let r = crate::theme::icon_text_button(ui, "plus", "Add node", false, "Add a node in the middle of the view (or right-click the canvas)");
             egui::Popup::menu(&r).show(|ui| { ui.set_min_width(250.0); for t in ADD_ORDER { if canvas::type_row(ui, t) { add = Some(t); ui.close(); } } });
             ui.add_space(6.0);
-            if ui.add_enabled(can_undo, egui::Button::new("Undo").frame_when_inactive(false).min_size(vec2(0.0, 28.0))).on_hover_text("Ctrl+Z").clicked() { act_l = Some("undo"); }
-            if ui.add_enabled(can_redo, egui::Button::new("Redo").frame_when_inactive(false).min_size(vec2(0.0, 28.0))).on_hover_text("Ctrl+Y").clicked() { act_l = Some("redo"); }
             ui.add_space(6.0);
             if crate::theme::quiet_button(ui, "Tidy", "Lay the nodes out neatly, left to right").clicked() { act_l = Some("tidy"); }
             if crate::theme::tool_button(ui, "fit", false, "Fit", "", "Show the whole conversation").clicked() { act_l = Some("fit"); }
         }, |ui| {
             let r = crate::theme::primary_button(ui, "export", "Export", if unity { "Your story with the Unity player scripts, or a JSON file" } else { "Your story with the Godot addon, or a JSON file" });
-            egui::Popup::menu(&r).show(|ui| { ui.set_min_width(280.0);
-                if ui.button(if unity { "Unity project (story + player scripts)…" } else { "Godot project (story + addon)…" }).on_hover_text("Writes everything your game needs into the project folder, or a .zip").clicked() { act = Some("export"); ui.close(); }
+            crate::theme::export_window(&r, |ui| { 
+                if ui.button(if unity { "Unity project (story + player scripts)…" } else { "Game files (story + addon)…" }).on_hover_text("Writes everything your game needs into the project folder, or a .zip").clicked() { act = Some("export"); ui.close(); }
                 if ui.button("JSON file (all conversations)…").on_hover_text("Kiln's own format, for other tools or a backup").clicked() { act = Some("json"); ui.close(); }
                 if ui.button("Ink script (.ink)…").on_hover_text("inkle's ink: one knot per conversation, for Inky, Unity/Godot ink runtimes").clicked() { act = Some("ink"); ui.close(); } });
             if ui.add(egui::Button::new("Ink text").selected(ink_open).min_size(vec2(0.0, 28.0))).on_hover_text("Write the whole story as ink, and bring it back into the graph").clicked() { act = Some("inktext"); }
+            if ui.add(egui::Button::new("Characters").selected(self.side == 1).min_size(vec2(0.0, 28.0))).on_hover_text("Names, colours and portraits").clicked() { act = Some("people"); }
             if crate::theme::icon_text_button(ui, "play", "Play test", playing, "Play the conversation from its start, as the player sees it").clicked() { act = Some("play"); }
             crate::theme::more_menu(ui, "More", |ui| {
                 if ui.button("Import JSON…").on_hover_text("Adds the conversations of a Kiln dialogue JSON file").clicked() { act = Some("import"); ui.close(); }
                 if ui.button("Add the sample story").clicked() { act = Some("sample"); ui.close(); }
-                ui.separator(); let (mut l, mut r) = (!self.hide_left, !self.hide_right); if crate::forge_ui::toggle(ui, &mut l, "Show the story panel (left)", "") { self.hide_left = !l; } if crate::forge_ui::toggle(ui, &mut r, "Show the inspector (right)", "") { self.hide_right = !r; }
+                ui.separator(); let (mut l, mut r) = (!self.hide_left, !self.hide_right); if crate::forge_ui::toggle(ui, &mut l, "Show the story panel (left)", "") { self.hide_left = !l; } if crate::forge_ui::toggle(ui, &mut r, "Show the side panel (right)", "") { self.hide_right = !r; }
+                let mut look = crate::wallpaper::config(); if crate::forge_ui::toggle(ui, &mut look.ligatures, "Ligatures", "Join pairs such as -> and != into one symbol, everywhere in Kiln. Turn off to see every character you typed") { crate::wallpaper::set_config(look); crate::wallpaper::apply_look(ui.ctx()); }
             });
         });
         if let Some(t) = add { self.add_node_toolbar(t); } let act = act.or(act_l);
@@ -320,6 +322,7 @@ impl DialogueTab {
             Some("import") => super::fd::pick("dlg_json", || crate::tabs::fd::Dialog::new().add_filter("KILN dialogue graphs", &["json"])),
             Some("sample") => self.load_sample(cx),
             Some("inktext") => { if self.ink_text.take().is_none() { self.ink_text = Some((ink::to_ink(&self.d, "story", &self.gid), vec![])); } }
+            Some("people") => { if self.side == 1 { self.side = 0; } else { self.side = 1; self.hide_right = false; } }
             Some("play") => { if self.side == 2 { self.side = 0; } else { self.side = 2; self.hide_right = false; if !self.stage.active { self.start_test(false); } } }
             _ => {}
         }
@@ -394,8 +397,8 @@ impl DialogueTab {
                         let (r, _) = ui.allocate_exact_size(vec2(72.0, 72.0), egui::Sense::hover()); ui.painter().rect_filled(r, 0.0, WELL);
                         if let Some(t) = p.tex.and_then(|t| self.images.tex(ctx, t)) { ui.painter().image(t, r, egui::Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE); }
                         ui.add(egui::TextEdit::singleline(&mut p.name).desired_width(72.0)).changed().then(|| ch = true);
-                        ui.horizontal_wrapped(|ui| { if ui.add_enabled(n_portraits > 1, egui::Button::new("remove").small()).on_hover_text(if n_portraits > 1 { "Remove this portrait" } else { "A character keeps at least one portrait slot" }).clicked() { remove_portrait = Some(i); }
-                            if ui.add_enabled(p.tex.is_some(), egui::Button::new("Paint").small()).on_hover_text("Edit this portrait in the Paint tab").clicked() { edit_portrait = p.tex; } });
+                        ui.horizontal_wrapped(|ui| { if ui.add_enabled(n_portraits > 1, egui::Button::new("remove").small()).on_disabled_hover_text("The last one has to stay").on_hover_text(if n_portraits > 1 { "Remove this portrait" } else { "A character keeps at least one portrait slot" }).clicked() { remove_portrait = Some(i); }
+                            if ui.add_enabled(p.tex.is_some(), egui::Button::new("Paint").small()).on_disabled_hover_text("This portrait has no picture yet").on_hover_text("Edit this portrait in the Paint tab").clicked() { edit_portrait = p.tex; } });
                     });
                     if (i + 1) % cols == 0 { ui.end_row(); }
                 }
@@ -418,9 +421,9 @@ impl DialogueTab {
             egui::Window::new("Add expression").open(&mut open).collapsible(false).anchor(egui::Align2::CENTER_CENTER, vec2(0.0, 0.0)).show(ctx, |ui| {
                 let p = self.pick.as_mut().unwrap();
                 ui.horizontal_wrapped(|ui| { ui.label("name"); ui.text_edit_singleline(&mut p.name); });
-                egui::ScrollArea::vertical().max_height(220.0).show(ui, |ui| { for (i, t) in cx.shared.textures.iter().enumerate() { if ui.selectable_label(p.sel == Some(i), format!("{} ({}px)", t.name, t.w)).clicked() { p.sel = Some(i); } } if cx.shared.textures.is_empty() { ui.label(RichText::new("No shared textures yet - draw some in Paint or Generate, or use Import image.").color(DIM)); } });
+                egui::ScrollArea::vertical().max_height(220.0).min_scrolled_height(220.0).show(ui, |ui| { for (i, t) in cx.shared.textures.iter().enumerate() { if ui.selectable_label(p.sel == Some(i), format!("{} ({}px)", t.name, t.w)).clicked() { p.sel = Some(i); } } if cx.shared.textures.is_empty() { ui.label(RichText::new("No shared textures yet - draw some in Paint or Generate, or use Import image.").color(DIM)); } });
                 ui.label(RichText::new("32-128 px square pixel art works well.").small().color(DIM));
-                ui.horizontal_wrapped(|ui| { if ui.button("Cancel").clicked() { close = true; } if ui.add_enabled(p.sel.is_some(), egui::Button::new("Add")).clicked() { add = true; } });
+                ui.horizontal_wrapped(|ui| { if ui.button("Cancel").clicked() { close = true; } if ui.add_enabled(p.sel.is_some(), egui::Button::new("Add")).on_disabled_hover_text("Select something first").clicked() { add = true; } });
             });
             if add {
                 let p = self.pick.take().unwrap(); if let Some(t) = p.sel.and_then(|i| cx.shared.textures.get(i)) {
@@ -458,7 +461,7 @@ impl DialogueTab {
         let jump_nodes: Vec<(String, String)> = { let n = &self.d.graphs[gi].nodes[ni]; self.d.graphs.iter().find(|g| g.id == n.graph).map(|g| g.nodes.iter().filter(|x| x.ty == Ty::Line || x.ty == Ty::Choice).map(|x| (x.id.clone(), format!("{}: {}", x.ty.label(), x.text.chars().chain(x.options.first().map(|o| o.text.as_str()).unwrap_or("").chars()).take(24).collect::<String>()))).collect()).unwrap_or_default() };
         let face_tex = { let n = &self.d.graphs[gi].nodes[ni]; self.portrait_tex(speaker_ch.as_ref(), &n.expression) };
         let face = face_tex.and_then(|t| self.images.tex(ctx, t));
-        let mut delete = false; let mut ch = false; let mut structural = false; let mut add_choices = false;
+        let mut delete = false; let mut ch = false; let mut structural = false;
         let n = &mut self.d.graphs[gi].nodes[ni]; let ty = n.ty; let c = ty.color();
         ui.horizontal_wrapped(|ui| { crate::forge_ui::chip_color(ui, ty.label(), Color32::from_rgb(c[0], c[1], c[2])); ui.label(RichText::new(ty.desc()).size(12.0).color(DIM)); });
         match ty {
@@ -477,10 +480,8 @@ impl DialogueTab {
                         ui.horizontal_wrapped(|ui| { ui.label("side"); egui::ComboBox::from_id_salt("insp_side").selected_text(&n.side).show_ui(ui, |ui| { for s in ["left", "right"] { if ui.selectable_value(&mut n.side, s.to_string(), s).changed() { ch = true; } } }); });
                     });
                 });
-                ch |= ui.add(egui::TextEdit::multiline(&mut n.text).desired_rows(5).desired_width(f32::INFINITY).hint_text("What they say...  {gold}  [b]bold[/b]  [shake]  [mood=sad]")).changed();
+                ch |= ui.add(egui::TextEdit::multiline(&mut n.text).desired_rows(5).desired_width(f32::INFINITY).hint_text("What they say...  {gold}  [b]bold[/b]  [shake]  [mood=sad]")).on_hover_text("{variable} puts a value in the text. [b] [i] [color=red] [shake] [wave] style it").changed();
                 ui.horizontal_wrapped(|ui| { ui.label("tags"); ch |= ui.add(egui::TextEdit::singleline(&mut n.tags).desired_width(f32::INFINITY).hint_text("key=value, flag")).changed(); });
-                if n.next.is_empty() && ui.button("+ Choices after this line").on_hover_text("The player reads this line and picks an answer under it").clicked() { add_choices = true; }
-                crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Text: {variable} interpolation, BBCode ([b] [i] [color=red] [shake] [wave]) shows as rich text in the engine, other [tags] arrive in the tags dictionary.");
             }
             Ty::Choice => {
                 let mut del = None;
@@ -492,7 +493,7 @@ impl DialogueTab {
                 if let Some(i) = del { n.options.remove(i); structural = true; }
                 if crate::theme::small(ui, "+ Option").clicked() { n.options.push(Opt { text: "New option".into(), ..Default::default() }); structural = true; }
             }
-            Ty::Condition => { ui.label("if"); ch |= Self::expr_field(ui, &mut n.expr, &tv, "expression"); crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Godot Expression syntax: == != < > <= >= and or not + - * /. Variables by name."); }
+            Ty::Condition => { ui.label("if"); ch |= Self::expr_field(ui, &mut n.expr, &tv, "expression"); ui.label(RichText::new("== != < > <= >= and or not + - * /").small().color(DIM)); }
             Ty::Set => {
                 ui.horizontal_wrapped(|ui| { ui.label("variable"); ch |= ui.add(egui::TextEdit::singleline(&mut n.variable).desired_width(f32::INFINITY).hint_text("variable")).changed(); });
                 if !names.is_empty() { ui.horizontal_wrapped(|ui| { for v in &names { if crate::theme::small(ui, v).clicked() { n.variable = v.clone(); ch = true; } } }); }
@@ -507,7 +508,7 @@ impl DialogueTab {
                 let labels: Vec<String> = match funcs.iter().find(|f| f.name == n.func) { Some(f) if !f.args.is_empty() => f.args.clone(), _ => (0..n.args.len()).map(|i| format!("arg{i}")).collect() };
                 if n.args.len() < labels.len() { n.args.resize(labels.len(), String::new()); }
                 for (i, l) in labels.iter().enumerate() { ui.label(l); ch |= Self::expr_field(ui, &mut n.args[i], &tv, "e.g. \"sword\" or gold"); }
-                crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Declare functions in the left panel. Register them in your game: dlg.register_function(name, callable) in Godot, d.RegisterFunction(name, fn) in Unity.");
+                ui.label(RichText::new("Declare functions in the left panel.").small().color(DIM)).on_hover_text("In your game: dlg.register_function(name, callable)");
             }
             Ty::Jump => {
                 let cur = graphs.iter().find(|g| g.0 == n.graph).map(|g| g.1.clone()).unwrap_or_else(|| "- conversation -".into());
@@ -525,12 +526,11 @@ impl DialogueTab {
             }
             Ty::Wait => { ui.horizontal_wrapped(|ui| { ui.label("seconds"); ch |= ui.add(crate::theme::drag_value(&mut n.seconds).speed(0.05).range(0.0..=3600.0)).changed(); }); }
             Ty::Comment => { ch |= ui.add(egui::TextEdit::multiline(&mut n.text).desired_rows(4).desired_width(f32::INFINITY)).changed(); }
-            Ty::End => { crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Finishes the dialogue (dialogue_finished)."); }
+            Ty::End => { ui.label(RichText::new("The conversation ends here.").small().color(DIM)); }
             Ty::Start => {}
         }
         if ty != Ty::Start && ui.button(RichText::new("Delete node (Del)").color(RED)).clicked() { delete = true; }
         if delete { let id = n.id.clone(); self.remove_node(&id); } else if structural { self.mark_struct(); } else if ch { self.dirty = true; }
-        if add_choices && let Some(line) = self.d.graphs[gi].node(&self.sel).cloned() { self.add_node_at(Ty::Choice, pos2(line.x + 290.0, line.y), Some((line.id, 0))); }
     }
 
     fn playtest(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
@@ -555,9 +555,9 @@ impl DialogueTab {
             if ui.add(egui::Button::new("Start").fill(ACTION_FILL)).clicked() { act = Some(2); }
             if ui.button("From selected").clicked() { act = Some(3); }
             let can = self.runner.as_ref().is_some_and(|r| r.state == State::Line || r.state == State::Wait);
-            if ui.add_enabled(can, egui::Button::new("Continue")).clicked() { act = Some(1); }
+            if ui.add_enabled(can, egui::Button::new("Continue")).on_disabled_hover_text("Nothing to continue here. Pick a choice or start again").clicked() { act = Some(1); }
             if ui.button("Reset vars").clicked() { act = Some(4); }
-            if ui.add_enabled(!self.past.is_empty(), egui::Button::new("◀ Back")).on_hover_text("Undo the last step, variables included").clicked() { act = Some(5); }
+            if ui.add_enabled(!self.past.is_empty(), egui::Button::new("◀ Back")).on_disabled_hover_text("Nothing to go back to").on_hover_text("Undo the last step, variables included").clicked() { act = Some(5); }
         });
         ui.checkbox(&mut self.follow, "Follow along on the canvas").on_hover_text("The node being played is outlined; the view follows it, even into other conversations");
         ui.label(RichText::new("variables (change them while you play)").small().color(DIM));
@@ -590,7 +590,7 @@ impl DialogueTab {
     fn export_window(&mut self, ctx: &egui::Context) {
         let Some(name) = &mut self.export else { return }; let mut open = true; let mut run: Option<u8> = None;
         let nodes: usize = self.d.graphs.iter().map(|g| g.nodes.len()).sum(); let ports: usize = self.d.characters.iter().map(|c| c.portraits.iter().filter(|p| p.tex.is_some()).count()).sum();
-        let unity = crate::unity::is_unity(); egui::Window::new(if unity { "Export dialogue + Unity scripts" } else { "Export dialogue + Godot addon" }).open(&mut open).collapsible(false).anchor(egui::Align2::CENTER_CENTER, vec2(0.0, 0.0)).show(ctx, |ui| {
+        let unity = crate::unity::is_unity(); egui::Window::new(if unity { "Export dialogue + Unity scripts" } else { "Export the dialogue" }).open(&mut open).collapsible(false).anchor(egui::Align2::CENTER_CENTER, vec2(0.0, 0.0)).show(ctx, |ui| {
             ui.label(format!("{} conversations - {} nodes - {} characters - {} portraits", self.d.graphs.len(), nodes, self.d.characters.len(), ports));
             ui.horizontal(|ui| { ui.label("file name"); ui.text_edit_singleline(name); });
             if unity {
@@ -598,16 +598,17 @@ impl DialogueTab {
                 ui.label(RichText::new("Assets/Kiln/   <- the player and dialogue box scripts\nAssets/KilnDialogue/Resources/KilnDialogue/<name>/   <- your story and portraits").monospace().small());
                 crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Then add KilnDialogueBox to an empty object, type the story name, press Play. Or use the KilnDialogue component from your own UI.");
             } else {
-            crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Pick your Godot PROJECT folder (the one with project.godot). KILN writes:");
+            crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Kiln writes these into the game folder:");
             ui.label(RichText::new("addons/kiln_dialogue/   <- the parser addon\ndialogue/<name>.kdlg    <- your story\ndialogue/portraits/*.png").monospace().small());
-            crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Then in Godot: Project Settings > Plugins > enable \"KILN Dialogue\". See addons/kiln_dialogue/README.md.");
+            crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Turn on \"KILN Dialogue\" in Forge, under Settings, Plugins. See addons/kiln_dialogue/README.md.");
             }
-            ui.horizontal(|ui| { if ui.add(egui::Button::new(if unity { "Choose Unity project folder…" } else { "Choose Godot project folder…" }).fill(ACTION_FILL)).clicked() { run = Some(1); } if ui.button("Save .zip…").clicked() { run = Some(2); } });
+            ui.horizontal(|ui| { if ui.add(egui::Button::new(if unity { "Choose Unity project folder…" } else { "Export…" }).fill(ACTION_FILL)).clicked() { run = Some(1); } if ui.button("Save .zip…").clicked() { run = Some(2); } });
         });
         let nm = addon::slug(name); if !open { self.export = None; }
         match run {
             Some(1) => { let files = self.files(&nm); self.export = None;
-                super::fd::save_into(|| crate::tabs::fd::Dialog::new().set_title(format!("{} project folder", crate::unity::name())), move |dir| addon::write_dir(dir, &files).map(|_| format!("Wrote {} files into {}", files.len(), dir.display())).map_err(|e| format!("Export failed: {e}"))); }
+                let game = crate::workspace::current_folder().and_then(|f| crate::workspace::games_in(&f).into_iter().next());
+                super::fd::save_into(move || { let d = crate::tabs::fd::Dialog::new().set_title("The game folder"); match game { Some(g) => d.set_directory(g), None => d } }, move |dir| addon::write_dir(dir, &files).map(|_| format!("Wrote {} files into {}", files.len(), dir.display())).map_err(|e| format!("Export failed: {e}"))); }
             Some(2) => { let files = self.files(&nm); self.export = None;
                 super::fd::save(|| crate::tabs::fd::Dialog::new().add_filter("zip", &["zip"]).set_file_name("kiln_dialogue.zip"), move |p| addon::write_zip(p, &files).map(|_| format!("Zipped dialogue + addon ({} files) to {}", files.len(), p.display())).map_err(|e| format!("Zip failed: {e}"))); }
             _ => {}
@@ -624,20 +625,30 @@ impl DialogueTab {
 
     fn ink_editor(&mut self, ui: &mut egui::Ui) {
         let Some((mut text, mut errors)) = self.ink_text.take() else { return };
-        let (mut apply, mut close, mut reread) = (false, false, false);
-        egui::Frame::new().fill(crate::theme::INK0).inner_margin(egui::Margin::same(10)).show(ui, |ui| {
-            ui.horizontal_wrapped(|ui| {
-                if ui.add(egui::Button::new(RichText::new("Apply to the graph").strong()).fill(ACTION_FILL)).on_hover_text("Ctrl+Enter. The conversations become what this text says").clicked() || ui.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::Enter)) { apply = true; }
-                if ui.button("Re-read from the graph").on_hover_text("Throw away edits here and write the ink out again").clicked() { reread = true; }
-                if ui.button("Close").clicked() { close = true; }
-                ui.label(RichText::new("Knots, stitches, * and + choices, gathers, VAR, ~ lines and if/else blocks are understood").small().color(DIM));
-            });
-            if !errors.is_empty() { ui.label(RichText::new("Nothing was changed. Fix these first:").color(RED)); egui::ScrollArea::vertical().id_salt("ink_errors").max_height(110.0).show(ui, |ui| { for e in &errors { ui.label(RichText::new(e).small().color(RED)); } }); }
-            egui::ScrollArea::vertical().id_salt("ink_text").auto_shrink([false, false]).show(ui, |ui| { ui.add(egui::TextEdit::multiline(&mut text).id(egui::Id::new("story_ink_text")).font(egui::FontId::monospace(13.0)).desired_width(f32::INFINITY).desired_rows(30).lock_focus(true)); });
+        let (mut close, mut reread) = (false, false); let mut changed = false;
+        ui.horizontal_wrapped(|ui| {
+            ui.label(RichText::new("Ink").strong());
+            ui.label(RichText::new(if errors.is_empty() { "The graph follows as you type" } else { "The graph waits until this reads correctly" }).small().color(if errors.is_empty() { crate::theme::MOSS } else { crate::theme::WARN }));
+            if ui.button("Re-read from the graph").on_hover_text("Write the text again from the graph, after changing nodes by hand").clicked() { reread = true; }
+            if ui.button("Close").clicked() { close = true; }
         });
-        if apply { match self.apply_ink(&text) { Ok(()) => { errors.clear(); self.status = "The graph now matches the ink".into(); } Err(e) => errors = e } }
+        if !errors.is_empty() { egui::ScrollArea::vertical().id_salt("ink_errors").max_height(90.0).show(ui, |ui| { for e in &errors { ui.add(egui::Label::new(RichText::new(e).small().color(RED)).wrap()); } }); }
+        let font = egui::TextStyle::Monospace.resolve(ui.style());
+        egui::ScrollArea::vertical().id_salt("ink_text").auto_shrink([false, false]).show(ui, |ui| { changed = ui.add(egui::TextEdit::multiline(&mut text).id(egui::Id::new("story_ink_text")).font(egui::FontId::new(13.0, font.family)).desired_width(f32::INFINITY).desired_rows(30).lock_focus(true)).changed(); });
+        if changed { self.ink_typed = Some(std::time::Instant::now()); }
+        if let Some(at) = self.ink_typed {
+            if at.elapsed().as_millis() >= 250 { self.ink_typed = None; match self.apply_ink_live(&text) { Ok(()) => errors.clear(), Err(e) => errors = e } }
+            else { ui.ctx().request_repaint_after(std::time::Duration::from_millis(260)); }
+        }
         if reread { text = ink::to_ink(&self.d, "story", &self.gid); errors.clear(); }
         if !close { self.ink_text = Some((text, errors)); }
+    }
+
+    fn apply_ink_live(&mut self, source: &str) -> Result<(), Vec<String>> {
+        let (pan, zoom, fit) = (self.cv.pan, self.cv.zoom, self.cv.fit_next);
+        self.apply_ink(source)?;
+        self.cv.pan = pan; self.cv.zoom = zoom; self.cv.fit_next = fit; self.cv.card = None;
+        Ok(())
     }
 
     fn prompt_window(&mut self, ctx: &egui::Context) {
@@ -670,6 +681,8 @@ fn bbcode_job(text: &str, width: f32) -> egui::text::LayoutJob {
 }
 
 impl Tab for DialogueTab {
+    fn undo_step(&mut self, redo: bool) -> bool { if redo { self.do_redo() } else { self.do_undo() } true }
+    fn forge_files(&mut self, stem: &str, _cx: &mut TabCtx) -> Vec<crate::auto_export::ForgeFile> { if self.d.graphs.iter().all(|g| g.nodes.len() < 2) { return vec![]; } let name = addon::slug(stem); self.files(&name).into_iter().map(|(path, bytes)| crate::auto_export::ForgeFile::new("", path, bytes)).collect() }
     fn assets(&self) -> Vec<library::Provided> {
         if self.d.graphs.is_empty() { return vec![]; }
         let files = addon::build_files(&self.d, "story", &|id| self.images.png(id));
@@ -678,6 +691,7 @@ impl Tab for DialogueTab {
     fn id(&self) -> &'static str { "dialogue" }
     fn title(&self) -> &'static str { "DIALOGUE" }
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
+        if self.prompt.is_none() && !ui.ctx().text_edit_focused() && ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::F2)) { if let Some(gi) = self.gi() { self.prompt = Some(Prompt { kind: PromptKind::RenameGraph, title: "Rename conversation", text: self.d.graphs[gi].name.clone() }); } }
         let ctx = ui.ctx().clone();
         if !ctx.text_edit_focused() && ctx.input(|i| i.modifiers.command) {
             let (z, y, shift) = ctx.input(|i| (i.key_pressed(egui::Key::Z), i.key_pressed(egui::Key::Y), i.modifiers.shift));
@@ -699,29 +713,31 @@ impl Tab for DialogueTab {
         self.top_bar(ui, cx);
         let aw = ui.available_width();
         if !self.hide_left { egui::Panel::left("dlg_left").default_size((aw * 0.2).clamp(230.0, 290.0)).size_range(170.0..=420.0).frame(crate::theme::card()).show(ui, |ui| crate::theme::fixed_panel(ui, |ui| self.left_ui(ui, cx))); }
-        if !self.hide_right { egui::Panel::right("dlg_right").default_size((aw * 0.25).clamp(260.0, 340.0)).size_range(220.0..=480.0).frame(crate::theme::card()).show(ui, |ui| crate::theme::fixed_panel(ui, |ui| {
-            crate::theme::segmented(ui, &mut self.side, &[(0, "Node", "The selected node"), (1, "Character", "The selected character: name, colour, portraits"), (2, "Play test", "Play the conversation as the player sees it")]);
+        self.look = Some(ui.style().clone());
+        if !self.hide_right && self.side != 0 { egui::Panel::right("dlg_right").default_size((aw * 0.25).clamp(260.0, 340.0)).size_range(220.0..=480.0).frame(crate::theme::card()).show(ui, |ui| crate::theme::fixed_panel(ui, |ui| {
+            ui.horizontal(|ui| { crate::theme::segmented(ui, &mut self.side, &[(1, "Character", "The selected character: name, colour, portraits"), (2, "Play test", "Play the conversation as the player sees it")]); ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { if crate::theme::icon_btn(ui, "close", "").on_hover_text("Close this panel").clicked() { self.side = 0; } }); });
             ui.add_space(6.0);
             egui::ScrollArea::vertical().id_salt("dlg_right_scroll").show(ui, |ui| {
                 match self.side {
                     1 => match self.d.characters.iter().position(|c| c.id == self.charid) { Some(ci) => self.character_ui(ui, &ctx, ci, cx), None => { ui.label(RichText::new("Pick a character in the list on the left, or make one with + next to Characters.").color(DIM)); } },
                     2 => self.playtest(ui, &ctx),
-                    _ => self.inspector(ui, &ctx),
+                    _ => {}
                 }
             });
         })); }
+        if self.ink_text.is_some() { egui::Panel::left("dlg_ink").default_size((aw * 0.34).clamp(300.0, 520.0)).size_range(260.0..=760.0).frame(crate::theme::card()).show(ui, |ui| crate::theme::fixed_panel(ui, |ui| self.ink_editor(ui))); }
         egui::CentralPanel::default().frame(egui::Frame::NONE).show(ui, |ui| {
             egui::Panel::bottom("dlg_status").show(ui, |ui| {
                 let info = match self.gi() { Some(gi) => if crate::theme::dev() { format!("{} - {} nodes - drawn {} nodes / {} wires ({:.2} ms)", self.d.graphs[gi].name, self.d.graphs[gi].nodes.len(), self.cv.drawn.0, self.cv.drawn.1, self.canvas_ms) } else { format!("{} · {} nodes", self.d.graphs[gi].name, self.d.graphs[gi].nodes.len()) }, None => String::new() };
                 ui.label(RichText::new(if self.status.is_empty() { info } else { format!("{}   |   {}", self.status, info) }).small().color(DIM));
                 if !self.test_result.is_empty() { ui.label(RichText::new(&self.test_result).small().color(crate::theme::MOSS)); }
             });
-            egui::CentralPanel::default().frame(egui::Frame::NONE).show(ui, |ui| { if self.ink_text.is_some() { self.ink_editor(ui); return; } let t = std::time::Instant::now(); let mut imgs = std::mem::take(&mut self.images); self.canvas(ui, &mut imgs); self.images = imgs; self.canvas_ms = self.canvas_ms * 0.9 + t.elapsed().as_secs_f32() * 1000.0 * 0.1; });
+            egui::CentralPanel::default().frame(egui::Frame::NONE).show(ui, |ui| { let t = std::time::Instant::now(); let mut imgs = std::mem::take(&mut self.images); self.canvas(ui, &mut imgs); self.images = imgs; self.canvas_ms = self.canvas_ms * 0.9 + t.elapsed().as_secs_f32() * 1000.0 * 0.1; });
         });
         self.export_window(&ctx); self.prompt_window(&ctx);
         self.flush_undo(&ctx); flush_status(&mut self.status);
     }
-    fn help(&self) -> &'static str { "Left: conversations, characters and variables. Right: the selected node or character, or Play test. Export (top right): Godot or Unity project, JSON or an ink script\nAdd node (top left) or right-click canvas - add a node      Drag from a port - connect\nDrag a node - move it      Double-click a wire - cut it\nScroll - zoom      Drag empty canvas / middle drag - pan\nDelete - remove selected node      Ctrl+Z / Ctrl+Y - undo / redo\nDrop a .kdlg file - import a story      Drop images (this tab active) - new portraits for the selected character\nPAINT button under a portrait - edit it in the Paint tab" }
+    fn help(&self) -> &'static str { "Left: conversations, characters and variables. Click a node to open its settings on the node itself; Esc folds it back. + Choices under a line hangs them off that line. Ink text writes the story as you type and the graph follows. Export (top right): game files, JSON or an ink script\nAdd node (top left) or right-click canvas - add a node      Drag from a port - connect\nDrag a node - move it      Double-click a wire - cut it\nScroll - zoom      Drag empty canvas / middle drag - pan\nDelete - remove selected node      Ctrl+Z / Ctrl+Y - undo / redo\nDrop a .kdlg file - import a story      Drop images (this tab active) - new portraits for the selected character\nPAINT button under a portrait - edit it in the Paint tab" }
     fn open_path_active(&mut self, p: &Path, cx: &mut TabCtx) -> bool {
         if p.extension().and_then(|e| e.to_str()).is_some_and(|e| crate::imgfmt::is_ext(e)) {
             if self.charid.is_empty() || !self.d.characters.iter().any(|c| c.id == self.charid) { let n = self.d.characters.len(); let c = Character::new(&format!("Character {}", n + 1), CHAR_COLORS[n % CHAR_COLORS.len()]); self.charid = c.id.clone(); self.d.characters.push(c); }

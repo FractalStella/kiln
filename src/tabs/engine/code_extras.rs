@@ -17,6 +17,58 @@ fn indent_of(line: &str) -> usize {
     line.chars().take_while(|c| *c == ' ' || *c == '\t').map(|c| if c == '\t' { 4 } else { 1 }).sum()
 }
 
+#[derive(Clone)]
+pub(super) struct Mark {
+    pub line: usize,
+    pub name: String,
+    pub color: Color32,
+}
+
+pub(super) fn symbols_of(text: &str, style: crate::ember::Style, real_cs: bool) -> crate::ember::ide::Syms {
+    if real_cs {
+        return crate::csharp::outline::symbols(text);
+    }
+    let (mut script, _) = crate::ember::parse_lenient(text, style);
+    if style == crate::ember::Style::Cs {
+        crate::ember::names::cs_to_gd(&mut script);
+    }
+    crate::ember::ide::symbols(&script)
+}
+
+fn marks_from(found: &crate::ember::ide::Syms) -> Vec<Mark> {
+    use crate::ember::ide::SymKind;
+    found
+        .members
+        .iter()
+        .filter_map(|member| {
+            let color: Color32 = match member.kind {
+                SymKind::Func => Color32::from_rgb(235, 220, 170),
+                SymKind::Class | SymKind::Enum => Color32::from_rgb(110, 175, 240),
+                SymKind::Signal => Color32::from_rgb(190, 150, 230),
+                _ => return None,
+            };
+            Some(Mark { line: member.line as usize, name: member.name.clone(), color })
+        })
+        .collect()
+}
+
+pub(super) fn mark_above(marks: &[Mark], line: usize) -> Option<String> {
+    marks.iter().filter(|mark| mark.line <= line).max_by_key(|mark| mark.line).map(|mark| mark.name.clone())
+}
+
+pub(super) fn minimap_marks(ui: &egui::Ui, path: &Path, text: &str, style: crate::ember::Style, real_cs: bool) -> std::sync::Arc<Vec<Mark>> {
+    let id: egui::Id = egui::Id::new(("minimap_marks", path));
+    let key: u64 = super::ide_ui::hash_of(text);
+    if let Some((had, marks)) = ui.data(|data| data.get_temp::<(u64, std::sync::Arc<Vec<Mark>>)>(id)) {
+        if had == key {
+            return marks;
+        }
+    }
+    let marks: std::sync::Arc<Vec<Mark>> = std::sync::Arc::new(marks_from(&symbols_of(text, style, real_cs)));
+    ui.data_mut(|data| data.insert_temp(id, (key, marks.clone())));
+    marks
+}
+
 pub(super) fn block_end(lines: &[&str], header: usize) -> Option<usize> {
     let first: &str = lines.get(header)?;
     if first.trim().is_empty() {
@@ -210,7 +262,8 @@ impl Engine {
     pub(super) fn open_external(&mut self, file: &Path, line: usize) -> bool {
         let template: String = self.xf.x.ep.prefs.external_editor.trim().to_string();
         let Some((program, args)) = external_command(&template, file, line) else { return false };
-        match std::process::Command::new(&program).args(args).spawn() {
+        let found = super::ide_pick::find_program(&program).unwrap_or_else(|| PathBuf::from(&program));
+        match std::process::Command::new(&found).args(args).spawn() {
             Ok(mut child) => {
                 std::thread::spawn(move || {
                     let _ = child.wait();
@@ -366,11 +419,11 @@ impl Engine {
             }
             ui.separator();
             let selected: String = f.text.chars().skip(selection.0).take(selection.1 - selection.0).collect();
-            if ui.add_enabled(!selected.trim().is_empty(), egui::Button::new("Work out the selection")).on_hover_text("Replace a sum such as 60 * 60 * 24 with its result").clicked() {
+            if ui.add_enabled(!selected.trim().is_empty(), egui::Button::new("Work out the selection")).on_disabled_hover_text("Select some text first").on_hover_text("Replace a sum such as 60 * 60 * 24 with its result").clicked() {
                 acts.push(Act::Call("evaluate", json!([selected]), Rk::Evaluated(f.path.clone(), selection.0, selection.1)));
                 ui.close();
             }
-            if ui.add_enabled(!self.xf.x.ep.prefs.external_editor.trim().is_empty(), egui::Button::new("Open in the external editor")).on_hover_text("Set the command in Editor settings, Text editor").clicked() {
+            if ui.add_enabled(!self.xf.x.ep.prefs.external_editor.trim().is_empty(), egui::Button::new("Open in the external editor")).on_disabled_hover_text("Set an external editor in Preferences first").on_hover_text("Set the command in Editor settings, Text editor").clicked() {
                 self.open_external(&f.path, line);
                 ui.close();
             }
@@ -417,7 +470,7 @@ impl Engine {
         });
     }
 
-    pub(super) fn minimap(ui: &mut egui::Ui, text: &str, current: usize, height: f32) -> Option<usize> {
+    pub(super) fn minimap(ui: &mut egui::Ui, text: &str, current: usize, height: f32, marks: &[Mark]) -> Option<usize> {
         let (rect, response) = ui.allocate_exact_size(vec2(64.0, height), egui::Sense::click_and_drag());
         let lines: Vec<&str> = text.split('\n').collect();
         let step: f32 = (rect.height() / lines.len().max(1) as f32).min(3.0);
@@ -432,6 +485,20 @@ impl Engine {
             let length: f32 = line.trim().chars().count() as f32 * 0.8;
             if length > 0.0 {
                 painter.rect_filled(Rect::from_min_size(pos2(rect.left() + 3.0 + lead, y), vec2(length.min(58.0 - lead).max(1.0), (step * 0.7).max(0.6))), 0.0, theme::BONE3.gamma_multiply(0.7));
+            }
+        }
+        for mark in marks {
+            let y: f32 = rect.top() + mark.line as f32 * step;
+            if y > rect.bottom() {
+                continue;
+            }
+            let length: f32 = (mark.name.chars().count() as f32 * 2.4).clamp(10.0, 56.0);
+            painter.rect_filled(Rect::from_min_size(pos2(rect.left() + 3.0, y), vec2(length, step.max(2.0))), 0.0, mark.color);
+        }
+        if let Some(over) = response.hover_pos() {
+            let line: usize = ((over.y - rect.top()) / step).max(0.0) as usize;
+            if let Some(name) = mark_above(marks, line) {
+                response.clone().on_hover_text_at_pointer(name);
             }
         }
         painter.rect_filled(Rect::from_min_size(pos2(rect.left(), rect.top() + current as f32 * step), vec2(rect.width(), step.max(2.0))), 0.0, theme::EMBER.gamma_multiply(0.7));

@@ -45,7 +45,7 @@ impl Rig2d {
             if g.hovered() || g.dragged() { ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeNwSe); }
             let gc = if g.hovered() || g.dragged() { Color32::WHITE } else { Color32::from_gray(150) }; for k in 0..3 { let o = 4.0 + k as f32 * 4.0; ui.painter().line_segment([rect.right_bottom() - vec2(o, 2.0), rect.right_bottom() - vec2(2.0, o)], Stroke::new(1.5, gc)); }
             ui.horizontal(|ui| {
-                if ui.add_enabled(anim.is_some(), egui::Button::new(if play && !follow { "Pause" } else { "Play" })).on_hover_text("Play the current clip on the preview's own loop").clicked() { if follow { follow = false; play = true; } else { play = !play; } }
+                if ui.add_enabled(anim.is_some(), egui::Button::new(if play && !follow { "Pause" } else { "Play" })).on_disabled_hover_text("There is no clip to play").on_hover_text("Play the current clip on the preview's own loop").clicked() { if follow { follow = false; play = true; } else { play = !play; } }
                 if crate::forge_ui::toggle(ui, &mut follow, "follow playhead", "Show the frame at the timeline's playhead instead of the preview's own loop") && follow { play = false; }
                 if has_cam { crate::forge_ui::toggle(ui, &mut cam, "camera", "Show it through the active camera (what video / GIF / sprite exports render)"); }
             });

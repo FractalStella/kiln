@@ -135,10 +135,10 @@ impl Browse {
             combo(ui, "br_when", &mut self.when, &WHEN, 140.0); ui.add(egui::DragValue::new(&mut self.min_days).range(0.0..=365.0).speed(0.2).max_decimals(0).prefix("min ").suffix(" d")).on_hover_text("Shortest jam to show, in days (0 = no limit)"); ui.add(egui::DragValue::new(&mut self.max_days).range(0.0..=365.0).speed(0.2).max_decimals(0).prefix("max ").suffix(" d")).on_hover_text("Longest jam to show, in days (0 = no limit)"); combo(ui, "br_nsfw", &mut self.nsfw, &NSFW_F, 150.0); combo(ui, "br_sort", &mut self.sort, &SORT, 130.0); theme::segmented(ui, &mut self.look, &[(0u8, LOOK[0], "One row per jam"), (1, LOOK[1], "Jams as bars over the coming weeks, like the itch.io calendar")]);
             ui.toggle_value(&mut self.ranked, "Ranked").on_hover_text("Entries are rated and ranked"); ui.toggle_value(&mut self.no_ai, "No AI").on_hover_text("The host bans generative AI"); ui.toggle_value(&mut self.hide_mine, "Hide mine").on_hover_text("Hide jams already in My jams");
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui.add_enabled(self.list_rx.is_none(), egui::Button::new(if self.list_rx.is_some() { "Loading…" } else { "Reload" })).on_hover_text(if self.cache.listed_at > 0 { format!("List read {}", nice(self.cache.listed_at)) } else { String::new() }).clicked() { self.reload(); }
+                if ui.add_enabled(self.list_rx.is_none(), egui::Button::new(if self.list_rx.is_some() { "Loading…" } else { "Reload" })).on_disabled_hover_text("Already loading").on_hover_text(if self.cache.listed_at > 0 { format!("List read {}", nice(self.cache.listed_at)) } else { String::new() }).clicked() { self.reload(); }
                 if self.check_rx.is_some() { if ui.button("Stop").clicked() { self.stop.store(true, Ordering::Relaxed); self.queue_one.clear(); } ui.add(egui::ProgressBar::new(self.checking.0 as f32 / self.checking.1.max(1) as f32).desired_width(110.0).text(format!("Checking {}/{}", self.checking.0, self.checking.1))); }
                 else { let todo: Vec<String> = rows.iter().map(|k| self.cache.list[*k].url.clone()).filter(|u| !self.cache.info.contains_key(u)).take(40).collect();
-                    if ui.add_enabled(!todo.is_empty(), egui::Button::new(format!("Check shown ({})", todo.len()))).on_hover_text("Reads rules, theme, host and banner for up to 40 jams. A few seconds each.").clicked() { self.check(todo); } }
+                    if ui.add_enabled(!todo.is_empty(), egui::Button::new(format!("Check shown ({})", todo.len()))).on_disabled_hover_text("Every jam shown is already checked").on_hover_text("Reads rules, theme, host and banner for up to 40 jams. A few seconds each.").clicked() { self.check(todo); } }
             });
         }); });
         if let Some(u) = self.sel.clone() { if let Some(l) = self.cache.list.iter().find(|l| l.url == u).cloned() {
@@ -150,7 +150,7 @@ impl Browse {
                 if let Some(i) = &info { if !i.host.is_empty() { ui.label(egui::RichText::new(format!("Hosted by {}", i.host)).small().color(theme::BONE3)); } }
                 if !l.short.is_empty() { ui.label(egui::RichText::new(&l.short).color(theme::BONE2)); }
                 ui.add_space(4.0); ui.horizontal(|ui| {
-                    if have { ui.add_enabled(false, egui::Button::new("In My jams ✓")); } else if ui.add(egui::Button::new(egui::RichText::new("Add to My jams").color(Color32::WHITE)).fill(theme::ACTION_FILL)).clicked() {
+                    if have { ui.add_enabled(false, egui::Button::new("In My jams ✓")).on_disabled_hover_text("It is already in My jams"); } else if ui.add(egui::Button::new(egui::RichText::new("Add to My jams").color(Color32::WHITE)).fill(theme::ACTION_FILL)).clicked() {
                         pick = Some(Pick { banner: self.thumbs.get(&u).map(|m| (m.w, m.h, m.rgba.clone(), m.png.clone())), info: info.clone(), l: l.clone() }); }
                     if ui.button("Open on itch.io").clicked() { open_url(&l.url); } });
                 ui.add_space(6.0); ui.label(head("WHEN"));

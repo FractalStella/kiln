@@ -1,5 +1,3 @@
-use super::ext::Fill;
-use super::liquid::Liquid;
 use super::liquid2;
 use super::masks::{self, Follow, MaskDef, MaskMode, Shape};
 use super::*;
@@ -364,7 +362,6 @@ fn remap_points(shape: &mut Shape, m: &Aff) {
     match shape { Shape::Polygon(p) => p.iter_mut().for_each(f), Shape::Ellipse { c, rx, ry, rot } => { let (s, co) = rot.to_radians().sin_cos(); let (a, b) = (apply(m, c[0] + *rx * co, c[1] + *rx * s), apply(m, c[0] - *ry * s, c[1] + *ry * co)); *c = apply(m, c[0], c[1]); *rx = (a[0] - c[0]).hypot(a[1] - c[1]); *ry = (b[0] - c[0]).hypot(b[1] - c[1]); *rot = (a[1] - c[1]).atan2(a[0] - c[0]).to_degrees(); }
         Shape::Brush { strokes, .. } => strokes.iter_mut().flatten().for_each(f) }
 }
-#[allow(dead_code)] fn _use(_: Fill, _: Liquid) {}
 
 impl Rig2d {
     pub(super) fn scenario_ext(&mut self) {

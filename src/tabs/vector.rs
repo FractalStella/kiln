@@ -64,7 +64,7 @@ impl Vector {
     fn export_png(&self, scale: f32) -> Result<Vec<u8>, String> {
         let (w, h) = ((self.art.w * scale).round().clamp(1.0, 8192.0) as u32, (self.art.h * scale).round().clamp(1.0, 8192.0) as u32);
         let mut sized = svg::write(&self.art); sized = sized.replacen(&format!("width=\"{}\" height=\"{}\"", fmt(self.art.w), fmt(self.art.h)), &format!("width=\"{w}\" height=\"{h}\""), 1);
-        let (rw, rh, px) = crate::tabs::engine::svg_picture(&sized, w, h).ok_or("Could not draw the picture")?;
+        let (rw, rh, px) = crate::svgprev::rasterize(&sized, w, h).ok_or("Could not draw the picture")?;
         crate::project::png(rw as u32, rh as u32, &px, image::ExtendedColorType::Rgba8).map_err(|e| e.to_string())
     }
     fn open_file(&mut self, p: &std::path::Path) -> bool {
@@ -192,7 +192,7 @@ impl Vector {
         } else if self.tool == Tool::Select && !self.sel.is_empty() {
             let now = self.art.bounds_of(&self.sel); if now.is_positive() { let f = Rect::from_two_pos(to(now.min.to_vec2()), to(now.max.to_vec2())).expand(2.0); p.rect_stroke(f, 0.0, Stroke::new(1.0, theme::EMBER), StrokeKind::Middle); for c in corners(f) { p.rect(Rect::from_center_size(c, vec2(8.0, 8.0)), 1.0, Color32::WHITE, Stroke::new(1.0, theme::EMBER), StrokeKind::Middle); } let k = f.center_top() - vec2(0.0, 22.0); p.line_segment([f.center_top(), k], Stroke::new(1.0, theme::EMBER)); p.circle(k, 5.5, Color32::WHITE, Stroke::new(1.5, theme::EMBER)); }
         }
-        let hint = match self.tool { Tool::Select => "Click or box to pick (Shift adds). Drag to move (Alt copies), squares to resize (Shift keeps shape), the round knob to turn. Double-click to edit points", Tool::Points => "Drag points and handles (Alt moves one handle alone). Click a line to add a point, double-click a point to switch corner and curve, Del removes it", Tool::Pen => "Click for corners, drag for curves. Click the first point to close, Enter to leave it open", Tool::Rect | Tool::Ellipse | Tool::Polygon => "Drag to draw. Shift keeps it even, Alt draws from the middle", Tool::Line => "Drag a line", Tool::Text => "Click to place words, then type them on the right" };
+        let hint = match self.tool { Tool::Select => "", Tool::Points => "Drag points and handles (Alt moves one handle alone). Click a line to add a point, double-click a point to switch corner and curve, Del removes it", Tool::Pen => "Click for corners, drag for curves. Click the first point to close, Enter to leave it open", Tool::Rect | Tool::Ellipse | Tool::Polygon => "Drag to draw. Shift keeps it even, Alt draws from the middle", Tool::Line => "Drag a line", Tool::Text => "Click to place words, then type them on the right" };
         theme::text_fit(&p, view.left_bottom() + vec2(10.0, -12.0), egui::Align2::LEFT_CENTER, hint, egui::FontId::proportional(12.0), theme::BONE3, view.width() - 20.0, false);
     }
 
@@ -211,7 +211,7 @@ impl Vector {
         }
         if self.tool == Tool::Polygon { theme::section(ui, "Polygon"); ui.add(theme::slider(&mut self.sides, 3..=24).text("Sides")); ui.add(theme::slider(&mut self.star, 0.1..=1.0).text("Star depth")).on_hover_text("1 is a plain polygon; lower makes a star"); }
         if self.sel.len() == 1 && let Some(s) = self.art.shapes.iter_mut().find(|s| s.id == self.sel[0]) {
-            ui.add(egui::TextEdit::singleline(&mut s.name).desired_width(f32::INFINITY));
+            ui.add(egui::TextEdit::singleline(&mut s.name).id(egui::Id::new("vector_name")).desired_width(f32::INFINITY));
             if let Some(t) = &mut s.text { ui.add(egui::TextEdit::multiline(&mut t.words).desired_rows(2).desired_width(f32::INFINITY)); ui.add(theme::slider(&mut t.size, 4.0..=300.0).logarithmic(true).text("Size")); }
         }
         if !self.sel.is_empty() {
@@ -223,10 +223,10 @@ impl Vector {
             ui.horizontal_wrapped(|ui| {
                 if ui.button("To front").clicked() { let ids = self.sel.clone(); self.art.reorder(&ids, true); }
                 if ui.button("To back").clicked() { let ids = self.sel.clone(); self.art.reorder(&ids, false); }
-                if ui.add_enabled(self.sel.len() > 1, egui::Button::new("Group")).on_hover_text("Ctrl+G").clicked() { self.group(true); }
+                if ui.add_enabled(self.sel.len() > 1, egui::Button::new("Group")).on_disabled_hover_text("Select at least two shapes").on_hover_text("Ctrl+G").clicked() { self.group(true); }
                 if ui.button("Ungroup").on_hover_text("Ctrl+Shift+G").clicked() { self.group(false); }
                 if ui.button("Duplicate").on_hover_text("Ctrl+D").clicked() { let ids = self.sel.clone(); self.sel = self.art.duplicate(&ids, vec2(12.0, 12.0)); }
-                if ui.button("Delete").clicked() { self.delete(); }
+                if ui.button(eframe::egui::RichText::new("Delete").color(crate::theme::DANGER)).clicked() { self.delete(); }
             });
         }
         theme::section(ui, "Page");
@@ -245,17 +245,20 @@ impl Vector {
 fn fmt(x: f32) -> String { let s = format!("{x:.2}"); s.trim_end_matches('0').trim_end_matches('.').to_string() }
 
 impl Tab for Vector {
+    fn undo_step(&mut self, redo: bool) -> bool { self.history(!redo); true }
+    fn forge_files(&mut self, stem: &str, _cx: &mut TabCtx) -> Vec<crate::auto_export::ForgeFile> { if self.art.shapes.is_empty() { return vec![]; } vec![crate::auto_export::ForgeFile::new("ui", format!("{stem}.svg"), svg::write(&self.art).into_bytes())] }
     fn id(&self) -> &'static str { "vector" }
     fn title(&self) -> &'static str { "VECTOR" }
     fn takes_drop(&self, p: &std::path::Path) -> bool { p.extension().is_some_and(|e| e.eq_ignore_ascii_case("svg")) }
     fn open_path(&mut self, p: &std::path::Path, _cx: &mut TabCtx) -> bool { self.takes_drop(p) && self.open_file(p) }
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
+        if crate::theme::rename_key(ui.ctx()) { crate::theme::focus_field(ui.ctx(), "vector_name"); }
         let ctx = ui.ctx().clone();
         if let Some(p) = fd::take("vector_open") { self.open_file(&p); }
         let dropped: Vec<std::path::PathBuf> = ctx.input(|i| i.raw.dropped_files.iter().map(|f| f.path().to_path_buf()).collect());
         for p in dropped { if self.takes_drop(&p) { self.open_file(&p); } }
         self.sel.retain(|id| self.art.shapes.iter().any(|s| s.id == *id));
-        if ctx.memory(|m| m.focused().is_none()) {
+        if !ctx.text_edit_focused() {
             use egui::{Key, Modifiers};
             let (redo, undo, dup, all, ungroup, group) = ctx.input_mut(|i| { let ungroup = i.consume_key(Modifiers::COMMAND | Modifiers::SHIFT, Key::G); let redo = i.consume_key(Modifiers::COMMAND | Modifiers::SHIFT, Key::Z) || i.consume_key(Modifiers::COMMAND, Key::Y); (redo, i.consume_key(Modifiers::COMMAND, Key::Z), i.consume_key(Modifiers::COMMAND, Key::D), i.consume_key(Modifiers::COMMAND, Key::A), ungroup, i.consume_key(Modifiers::COMMAND, Key::G)) });
             if redo { self.history(false); } else if undo { self.history(true); }
@@ -272,16 +275,14 @@ impl Tab for Vector {
             let step = if shift { 10.0 } else { 1.0 }; let nudge = vec2((arrows[1] as i32 - arrows[0] as i32) as f32, (arrows[3] as i32 - arrows[2] as i32) as f32) * step;
             if nudge != Vec2::ZERO { for s in self.art.shapes.iter_mut().filter(|s| self.sel.contains(&s.id)) { s.map(move |p| p + nudge); } }
         }
-        let (can_undo, can_redo) = (!self.undo.is_empty(), !self.redo.is_empty()); let mut tool = self.tool; let (mut open, mut fit, mut back, mut forward) = (false, false, false, false); let mut export: Option<u8> = None; let (mut snapping, mut grid) = (self.snap, self.grid);
+        let (_can_undo, _can_redo) = (!self.undo.is_empty(), !self.redo.is_empty()); let mut tool = self.tool; let (mut open, mut fit, back, forward) = (false, false, false, false); let mut export: Option<u8> = None; let (mut snapping, mut grid) = (self.snap, self.grid);
         theme::top_bar(ui, "vector", |ui| {
             theme::segmented(ui, &mut tool, &[(Tool::Select, "Select", "V"), (Tool::Points, "Points", "A"), (Tool::Pen, "Pen", "P"), (Tool::Rect, "Box", "M"), (Tool::Ellipse, "Oval", "L"), (Tool::Polygon, "Polygon", "Y"), (Tool::Line, "Line", "-"), (Tool::Text, "Text", "T")]);
             ui.separator(); ui.checkbox(&mut snapping, "Snap"); if snapping { ui.add(theme::drag_value(&mut grid).range(1.0..=256.0).suffix(" px")); }
         }, |ui| {
             let r = theme::primary_button(ui, "export", "Export", "SVG for other programs, or a picture");
-            egui::Popup::menu(&r).show(|ui| { ui.set_min_width(220.0); for (k, label) in ["SVG…", "PNG, same size…", "PNG, 2× size…", "PNG, 4× size…", "Send to Assets"].iter().enumerate() { if ui.button(*label).clicked() { export = Some(k as u8); ui.close(); } } });
+            crate::theme::export_window(&r, |ui| { for (k, label) in ["SVG…", "PNG, same size…", "PNG, 2× size…", "PNG, 4× size…", "Send to Assets"].iter().enumerate() { if ui.button(*label).clicked() { export = Some(k as u8); ui.close(); } } });
             if ui.button("Open SVG…").on_hover_text("Opens a drawing, or adds it to this one").clicked() { open = true; }
-            if ui.add_enabled(can_redo, egui::Button::new("Redo")).clicked() { forward = true; }
-            if ui.add_enabled(can_undo, egui::Button::new("Undo")).clicked() { back = true; }
             if ui.button("Fit").clicked() { fit = true; }
         });
         if tool != self.tool { if self.tool == Tool::Pen { self.finish_pen(false); } self.tool = tool; }
@@ -290,7 +291,7 @@ impl Tab for Vector {
         match export {
             Some(0) => { let text = svg::write(&self.art); fd::save_bytes(move || crate::tabs::fd::Dialog::new().set_title("Save the drawing").add_filter("SVG", &["svg"]).set_file_name("drawing.svg"), text.into_bytes()); }
             Some(k @ 1..=3) => match self.export_png([1.0, 2.0, 4.0][k as usize - 1]) { Ok(b) => fd::save_bytes(move || crate::tabs::fd::Dialog::new().set_title("Save the picture").add_filter("PNG", &["png"]).set_file_name("drawing.png"), b), Err(e) => notify(Level::Error, e) },
-            Some(4) => match self.export_png(1.0).ok().and_then(|b| crate::project::decode_rgba(&b)) { Some((w, h, px)) => { cx.shared.add_texture("drawing", w, h, px); notify(Level::Success, "Added to Assets"); } None => notify(Level::Error, "Could not draw the picture") },
+            Some(4) => match self.export_png(1.0).ok().and_then(|b| crate::project::decode_rgba(&b)) { Some((w, h, px)) => { cx.shared.add_texture("drawing", w, h, px); notify(Level::Success, "Added to Assets"); } None => notify(Level::Error, "The picture could not be drawn. Try a smaller export size") },
             _ => {}
         }
         let w = ui.available_width();

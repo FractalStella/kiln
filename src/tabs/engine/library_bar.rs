@@ -65,7 +65,7 @@ fn view_toggle(ui: &mut egui::Ui, view: &mut u8) {
 impl Engine {
     fn library_back(&mut self, ui: &mut egui::Ui) {
         let can = !self.xf.x.lib.back.is_empty() || !self.xf.x.lib_dir.is_empty();
-        if ui.add_enabled(can, egui::Button::new("‹").min_size(vec2(28.0, 26.0))).on_hover_text("Back to the folder before").clicked() {
+        if ui.add_enabled(can, egui::Button::new("‹").min_size(vec2(28.0, 26.0))).on_disabled_hover_text("Nothing to go back to").on_hover_text("Back to the folder before").clicked() {
             if let Some(dir) = self.xf.x.lib.back.pop() {
                 let here = std::mem::replace(&mut self.xf.x.lib_dir, dir);
                 self.xf.x.lib.forward.push(here);
@@ -78,7 +78,7 @@ impl Engine {
 
     fn library_more(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>, project: &Path) {
         ui.menu_button("⋯", |ui| {
-            if ui.add_enabled(!self.xf.x.lib.forward.is_empty(), egui::Button::new("Forward again")).clicked() {
+            if ui.add_enabled(!self.xf.x.lib.forward.is_empty(), egui::Button::new("Forward again")).on_disabled_hover_text("Nothing to go forward to").clicked() {
                 if let Some(dir) = self.xf.x.lib.forward.pop() {
                     let here = std::mem::replace(&mut self.xf.x.lib_dir, dir);
                     self.xf.x.lib.back.push(here);

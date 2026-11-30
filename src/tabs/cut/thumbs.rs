@@ -89,7 +89,7 @@ impl Thumbs {
     }
     pub(super) fn paint(&self, ui: &egui::Ui, rect: Rect, id: &str, moving: bool) {
         let p = ui.painter();
-        let Some(Some(t)) = self.done.get(id) else { p.rect_filled(rect, 3.0, theme::INK0); p.text(rect.center(), egui::Align2::CENTER_CENTER, if self.done.contains_key(id) { "no preview" } else { "…" }, egui::FontId::proportional(9.0), theme::BONE3); return };
+        let Some(Some(t)) = self.done.get(id) else { p.rect_filled(rect, 3.0, theme::INK0); p.text(rect.center(), egui::Align2::CENTER_CENTER, if self.done.contains_key(id) { "no preview" } else { "…" }, egui::FontId::proportional(10.0), theme::BONE3); return };
         let frame = if moving { ui.ctx().request_repaint_after(std::time::Duration::from_millis(120)); (ui.input(|i| i.time) * 8.0) as usize % FRAMES } else { FRAMES / 2 };
         let w = 1.0 / FRAMES as f32;
         p.image(t.id(), rect, Rect::from_min_max(pos2(frame as f32 * w, 0.0), pos2((frame + 1) as f32 * w, 1.0)), Color32::WHITE);

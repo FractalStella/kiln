@@ -1,28 +1,34 @@
-# Now (2026-11-29)
-
-- 2026-11-29 0.29.2 released: pen fix in Fonts and Brushes pad, Ctrl+K crash.
-- 2026-11-29 0.29.1 released: Paint pen dot fix, Ctrl+K small-window crash, long project path overlap, tools/test.sh.
-- 2026-11-29 0.29.0 released (redesign, per-project work, freeze fix). Next: make the tests much faster (owner asked).
-Goal: Kiln = free, closed-source, general-purpose game engine (Godot 4.7 inside, our patches in `engine-patch/`), blank by default. Plan: [[Engine]], [[Instructions]], [[EngineAudit]]. Language + IDE: [[Ember]].
+# Now (2026-11-30) - the handoff. Read this, then [[Tokens]]. Keep it under 40 lines; overwrite.
 
 ## State
-- Branch: master only. Released: **0.25.8**. A large unreleased sweep sits in the working tree (all board cards, 2026-11-27): installed locally, **not committed, pushed or deployed** until the owner says.
-- Engine patch now also has `engine-patch/editor_guard.patch`. godot-src is already patched and built.
-- Open: KLN-1 (launch page H3 is built, waits for owner QA in Review), KLN-91 (fixed, in Review). Everything else is in the board's Review column for QA.
-- What is untested or partial: end of [[Gaps]].
-- Earlier handovers: `docs/HANDOVER_2026-11-27.md`, then `docs/HANDOVER_2026-11-27_B.md`.
-- Rule: owner mentions a change or bug → add a card, reply "done", do not fix unless told.
+- Released: 0.29.2 = last commit 274a0c0. **Everything since is uncommitted** (about 290 files). Never git checkout/reset/stash/clean here.
+- Installed binary: built before the user's 2026-11-30 day requests. Not in it: key map, export/colour cards, lost-work fix, Animate merge, other later work.
+- Source compiles (`tools/check.sh`). **No tests run** for any 2026-11-30 work. Tests run only before a publish.
+- Built, compiled only: Model parity list ([[ModelParity]]); Animate is now part of Model (Model | Animate switch, .kanim opens in Model; [[ModuleMerge]]).
+- Unreviewed: four stopped agent runs may have left half-done work in `src/ember/`, `src/tabs/pose*`, `src/import/`, `src/tabs/cut*`, `assets/kit/`, `tabs/engine*`, `src/csharp/`. Review before ticking any of those gaps.
+- Board: Review 4 (#282 #302 #307 #322), Doing #295 (needs real Windows), Backlog #225 (tentative, do not build). Overnight Model work has **no cards yet**.
+
+## Decided by the owner
+- Blender: **hybrid** (optional separate program, with a download button). Not built. [[BlenderBackend]].
+- Merges approved: Sound FX into Audio, World into Level, Pose, Rooms. **Story stays separate**; leave Scenes. Photo into Paint not asked.
+- 2026-11-30 merges **all four built** (compiles, no tests, not tried by hand): Sound FX into Audio, World into Level, Pose and Rooms as tabs of Model (owner chose tabs; the deep merge in [[ModuleMerge]] 7, 8 is not planned).
+- No agents. Do not install yet (owner said "not yet").
+
+## Next (ask the owner which)
+1. Hand-test the merges and Model > Object > "Bake normal map (Blender)…" (owner). 2. Rest of [[Housekeeping]] §6: done 1 (junk deleted, test sandbox NOT fixed), 4, 5, parts of 7 (cargo fix), 8, 9, 10. Open: 3, 6, 7 rest, 11+ (2, 17, 30 need the owner). 3. Open gaps ([[GapTriage]] class B).
+- Blender: `src/blender.rs` (find, choose, run), `build/normalbake.rs`, `tools/blender/kiln_bake_normal.py`. Real headless bake passed here (5.3.0). "Get Blender" opens the web page: no in-app download (blender.org refused fetches, no pinned hash).
+- Fixed: Kiln edition (no engine) did not compile (`svgprev.rs` moved to `src/`).
+- Pre-cleanup source copy: `~/.cache/kiln-snapshots/pre-cleanup-2026-11-30.tgz`.
+
+## Waiting for the owner
+- Local checkpoint commit (recommended) · delete old worktree build folders (check unsaved work first) · move bpy scripts (build/formats.rs, pose.rs) to separate GPL .py files · add libgit2 notice (check OpenSSL, libssh2, SQLite) · open or closed source before helpers join (EULA.md is a closed draft) · libmypaint test for Paint (advised; Krita as back end: no, [[Backends]]).
+
+## Behaviour changes to mention at release (old tests may fail on them)
+Sound FX tile gone (Audio tab; edits change the sound at once, rolling copies a sound an instrument uses) · World tab gone (Level > Scene > Environment, Game look button, env-only export in Export) · Pose and Rooms tiles are Model tabs (New in Model clears all three) ·
+Sculpt: Shift smooths, Ctrl reverses · `,` orientation pie · X in edge mode deletes edges and their faces · multi-face Inset is a region · M in Model moves to collection (M in Animate adds a marker) · Ctrl+Tab mode pie · I in Animate opens the insert-key menu · Sound FX export is one menu.
 
 ## Standing rules
-- Never launch the GUI. No multi-agent runs. Low-CPU builds. Concise answers. Keep Kiln's own warm look; no text overlap.
-- Every push: bump `Cargo.toml` + site `VERSION` + new `CHANGES` block, `./install.sh`, push, deploy kiln-site.
-- After engine-patch changes: sync into godot-src, apply all patches, scons, then `./install.sh` (see top of [[Gotchas]]).
-- Owner memory index: `~/.claude/projects/-home-fractal-Projects-base/memory/MEMORY.md`.
-
-## History
-Full older Now notes (2026-11-23 to 2026-11-27: engine branch R1-R9, direction change, overnight, lint parity): `Log/NowArchive-2026-11.md`. Per-change log: `Log/2026-11.md`.
-- 2026-11-28: lost-work and Play fixes are installed, not released; owner QA needed (see Plans/Gaps.md, Solidness pass).
-- 2026-11-28: 0.26.1 released (full audit; Linux and Windows, Windows built by hand while GitHub Actions budget is out).
-- 2026-11-28 0.27.0: QA board sweep (129 of 130; KLN-225 tentative), module patterns, example files, C# extra download. Nothing tried by hand.
-- 2026-11-29: panel redesign built and installed, not committed or released (nor is the by-type save folder layout). The owner asked for a continuing QA and writing audit of every module after it.
-- 2026-11-29 (morning): redesign plus two audit passes are installed, nothing committed or released. Owner QA needed; open items in Plans/Gaps.md.
+- Never launch the GUI. Low-CPU builds. Short answers, key point first. Keep Kiln's warm look; no text overlap. Never call the 3D module "Blender".
+- **Commit often** (owner, 2026-11-30): a local commit after each finished piece that compiles. No push or release unless asked. Publishing: tests first, bump `Cargo.toml` + site VERSION + CHANGES, `./install.sh`, deploy kiln-site.
+- Owner mentions a change or bug while not asking for a fix -> add a board card, reply "done".
+- engine-patch changes: see top of [[Gotchas]].

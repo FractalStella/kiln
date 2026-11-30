@@ -1,6 +1,6 @@
 use super::*;
 use super::pcfg;
-use eframe::egui::{Color32, RichText};
+use eframe::egui::RichText;
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(super) struct Preset { pub name: String, pub platform: String, pub runnable: bool, pub filter: String, pub include: String, pub exclude: String, pub features: String, pub path: String, pub extra: Vec<(String, String)>, pub options: Vec<(String, String)> }
@@ -85,8 +85,8 @@ pub(super) fn ui(ui: &mut egui::Ui, proj: &Path) -> Option<(String, String)> {
     if let Some(files) = ed.icon_for.clone().and_then(|k| fd::take_many("pe_icon").map(|f| (k, f))) { ed.icon_for = None; if let (Some(f), Some(p)) = (files.1.first(), ed.list.get_mut(ed.sel)) { set_opt(p, &files.0, pcfg::quote(&if f.starts_with(proj) { res_path(proj, f) } else { f.display().to_string() })); changed = true; } }
     theme::row(ui, |ui| {
         egui::ComboBox::from_id_salt("pe_add").selected_text("Add preset").show_ui(ui, |ui| { for (pl, _, _) in export::PLATFORMS { if ui.selectable_label(false, *pl).clicked() { if let Some(p) = new_preset(&ed.list, pl) { ed.list.push(p); ed.sel = ed.list.len() - 1; ed.name_buf = ed.list[ed.sel].name.clone(); changed = true; } } } });
-        if theme::sbtn_on(ui, !ed.list.is_empty(), "Duplicate").clicked() { if let Some(n) = duplicate(&mut ed.list, ed.sel) { ed.sel = n; ed.name_buf = ed.list[n].name.clone(); changed = true; } }
-        if theme::sbtn_on(ui, !ed.list.is_empty(), "Delete").clicked() { ed.list.remove(ed.sel); ed.sel = ed.sel.min(ed.list.len().saturating_sub(1)); ed.name_buf = ed.list.get(ed.sel).map(|p| p.name.clone()).unwrap_or_default(); changed = true; }
+        if theme::sbtn_on(ui, !ed.list.is_empty(), "Duplicate").on_disabled_hover_text("There are no presets yet").clicked() { if let Some(n) = duplicate(&mut ed.list, ed.sel) { ed.sel = n; ed.name_buf = ed.list[n].name.clone(); changed = true; } }
+        if theme::sbtn_on(ui, !ed.list.is_empty(), "Delete").on_disabled_hover_text("There are no presets yet").clicked() { ed.list.remove(ed.sel); ed.sel = ed.sel.min(ed.list.len().saturating_sub(1)); ed.name_buf = ed.list.get(ed.sel).map(|p| p.name.clone()).unwrap_or_default(); changed = true; }
         if theme::sbtn(ui, "Reload").clicked() { ed.loaded = false; }
         if !ed.msg.is_empty() { ui.label(RichText::new(&ed.msg).size(11.5).color(theme::BONE3)); }
     });
@@ -101,7 +101,7 @@ pub(super) fn ui(ui: &mut egui::Ui, proj: &Path) -> Option<(String, String)> {
                 if r.lost_focus() && ed.name_buf != p.name { match rename(&mut ed.list, sel, &ed.name_buf) { Ok(old) => { renamed = Some((old, ed.name_buf.trim().to_string())); p.name = ed.name_buf.trim().to_string(); changed = true; } Err(e) => { ed.msg = e; ed.name_buf = p.name.clone(); } } }
             });
             crate::forge_ui::field(ui, "Platform", "The system this preset exports for.", |ui| { ui.label(RichText::new(&p.platform).color(theme::BONE)); });
-            crate::forge_ui::field(ui, "Export template", "Godot's export template for this platform. Without it the export cannot run.", |ui| { ui.label(RichText::new(if ready { "installed" } else { "missing" }).color(if ready { Color32::from_rgb(130, 196, 100) } else { Color32::from_rgb(232, 180, 80) })); });
+            crate::forge_ui::field(ui, "Export template", "Godot's export template for this platform. Without it the export cannot run.", |ui| { ui.label(RichText::new(if ready { "installed" } else { "missing" }).color(if ready { crate::theme::SUCCESS } else { crate::theme::WARN })); });
             crate::forge_ui::field(ui, "Runnable", "Shown as a one-click run target.", |ui| { crate::forge_ui::toggle(ui, &mut p.runnable, "Show as a run target", "Shown as a one-click run target"); });
             crate::forge_ui::field(ui, "Output file", "Where the exported game is written, for example ../exports/game.exe.", |ui| { ui.add(egui::TextEdit::singleline(&mut p.path).desired_width(340.0)); });
         });
@@ -162,7 +162,6 @@ mod tests {
     #[test] fn template_status_looks_for_the_platform_files() { let d = tmp("tpl"); assert!(!template_ready(&d, "Linux")); std::fs::write(d.join("linux_release.x86_64"), b"x").unwrap(); assert!(template_ready(&d, "Linux")); assert!(!template_ready(&d, "Web")); }
 }
 
-fn form_label(ui: &mut egui::Ui, text: impl Into<egui::RichText>) -> egui::Response { ui.add(egui::Label::new(text.into().color(theme::BONE2)).wrap_mode(egui::TextWrapMode::Extend)) }
 
 #[cfg(test)]
 mod godot_file_tests {
@@ -173,7 +172,7 @@ mod godot_file_tests {
         std::fs::write(folder.join("project.godot"), "config_version=5\n").unwrap();
         std::fs::write(folder.join("in.cfg"), text).unwrap();
         std::fs::write(folder.join("resave.gd"), "extends SceneTree\nfunc _initialize():\n\tvar file := ConfigFile.new()\n\tif file.load(\"res://in.cfg\") != OK:\n\t\tquit(1)\n\t\treturn\n\tfile.save(\"res://out.cfg\")\n\tquit()\n").unwrap();
-        let status = std::process::Command::new(engine).arg("--headless").arg("--path").arg(folder).args(["--script", "res://resave.gd"]).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).status().unwrap();
+        let status = crate::engine_command::engine_command(engine).arg("--headless").arg("--path").arg(folder).args(["--script", "res://resave.gd"]).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).status().unwrap();
         assert!(status.success(), "the engine could not load what Kiln wrote");
         std::fs::read_to_string(folder.join("out.cfg")).unwrap()
     }

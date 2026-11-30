@@ -19,7 +19,40 @@ pub const BUILTIN: [(&str, &str, &[u8]); 4] = [("forge_smith", "Ember by Fractal
 fn gradient_of(id: &str) -> Option<([u8; 3], [u8; 3])> { match id { "ember_glow" => Some(([150, 52, 22], [14, 6, 5])), "deep_slate" => Some(([58, 74, 96], [8, 10, 14])), _ => None } }
 thread_local! { static BUILTIN_CACHE: RefCell<HashMap<String, Option<TextureHandle>>> = RefCell::new(HashMap::new()); }
 
+static OWN: Mutex<Option<Vec<(String, String)>>> = Mutex::new(None);
+fn own_folder() -> Option<PathBuf> { dir().map(|d| d.join("own")) }
+fn own_path(id: &str) -> Option<PathBuf> { let name = id.strip_prefix("own:")?; if name.is_empty() || name.contains(['/', '\\']) || name.starts_with('.') { return None; } own_folder().map(|d| d.join(format!("{name}.png"))) }
+pub fn own_pictures() -> Vec<(String, String)> {
+    let Ok(mut held) = OWN.lock() else { return vec![] };
+    held.get_or_insert_with(|| {
+        let mut found: Vec<(String, String)> = own_folder().and_then(|d| std::fs::read_dir(d).ok()).into_iter().flatten().flatten().filter_map(|e| { let path = e.path(); if path.extension()?.to_str()? != "png" { return None; } let name = path.file_stem()?.to_str()?.to_string(); Some((format!("own:{name}"), name)) }).collect();
+        found.sort(); found
+    }).clone()
+}
+fn forget_own() { if let Ok(mut held) = OWN.lock() { *held = None; } }
+pub fn add_own(src: &Path) -> Result<String, String> {
+    let folder = own_folder().ok_or("No data folder")?; let _ = std::fs::create_dir_all(&folder);
+    let img = crate::imgfmt::open(src).map_err(|_| "That file is not a picture Kiln can read".to_string())?;
+    let img = if img.width() > 2560 { img.resize(2560, (2560.0 * img.height() as f32 / img.width() as f32) as u32, image::imageops::FilterType::Lanczos3) } else { img };
+    let stem: String = src.file_stem().map_or_else(|| "picture".to_string(), |s| s.to_string_lossy().chars().filter(|c| c.is_alphanumeric() || matches!(c, ' ' | '-' | '_')).take(60).collect());
+    let stem = if stem.trim().is_empty() { "picture".to_string() } else { stem.trim().to_string() };
+    let mut name = stem.clone(); let mut n = 2;
+    while folder.join(format!("{name}.png")).exists() { name = format!("{stem} {n}"); n += 1; }
+    img.save_with_format(folder.join(format!("{name}.png")), image::ImageFormat::Png).map_err(|e| e.to_string())?;
+    forget_own(); Ok(format!("own:{name}"))
+}
+pub fn remove_own(id: &str) {
+    if let Some(path) = own_path(id) { let _ = std::fs::remove_file(path); }
+    forget_own(); BUILTIN_CACHE.with(|c| { c.borrow_mut().remove(id); });
+    let mut c = config(); c.builtin_pool.retain(|p| p != id); c.builtin_by.retain(|_, v| v != id); if c.builtin == id { c.builtin = String::new(); } set_config(c);
+}
+pub fn choices() -> Vec<(String, String)> { BUILTIN.iter().map(|b| (b.0.to_string(), b.1.to_string())).chain(own_pictures()).collect() }
+pub fn builtin_name(id: &str) -> String { choices().into_iter().find(|c| c.0 == id).map_or_else(|| id.to_string(), |c| c.1) }
+
 pub fn builtin_texture(ctx: &egui::Context, id: &str) -> Option<TextureHandle> {
+    if let Some(path) = own_path(id) {
+        return BUILTIN_CACHE.with(|cache| cache.borrow_mut().entry(id.to_string()).or_insert_with(|| crate::imgfmt::open(&path).ok().map(|img| { let rgba = fit_to_gpu(ctx, img).to_rgba8(); ctx.load_texture(format!("own_wallpaper_{id}"), egui::ColorImage::from_rgba_unmultiplied([rgba.width() as usize, rgba.height() as usize], rgba.as_raw()), TextureOptions::LINEAR) })).clone());
+    }
     BUILTIN_CACHE.with(|cache| {
         let mut cache = cache.borrow_mut();
         if let Some(tex) = cache.get(id) { return tex.clone(); }
@@ -40,6 +73,8 @@ pub struct Config {
     pub zoom: f32,
     #[serde(default = "yes")]
     pub heat: bool,
+    #[serde(default = "yes")]
+    pub ligatures: bool,
     #[serde(default)]
     pub builtin_random: bool,
     #[serde(default)]
@@ -73,7 +108,7 @@ fn balanced() -> u8 { 1 }
 fn one() -> f32 { 1.0 }
 fn first_pattern() -> String { "contours".into() }
 fn yes() -> bool { true }
-impl Default for Config { fn default() -> Self { Config { on: true, opacity: 0.35, zoom: 1.0, heat: true, hidden: vec![], view_quality: 1, builtin: String::new(), builtin_opacity: 0.12, builtin_off: art_off(), builtin_views: false, builtin_by: Default::default(), builtin_random: false, builtin_pool: vec![], pattern: first_pattern(), pattern_strength: 1.0, pattern_inside: true, pattern_by: Default::default() } } }
+impl Default for Config { fn default() -> Self { Config { on: true, opacity: 0.35, zoom: 1.0, heat: true, ligatures: true, hidden: vec![], view_quality: 1, builtin: String::new(), builtin_opacity: 0.12, builtin_off: art_off(), builtin_views: false, builtin_by: Default::default(), builtin_random: false, builtin_pool: vec![], pattern: first_pattern(), pattern_strength: 1.0, pattern_inside: true, pattern_by: Default::default() } } }
 
 static CFG: Mutex<Option<Config>> = Mutex::new(None);
 thread_local! { static CACHE: RefCell<HashMap<String, (Option<SystemTime>, Option<TextureHandle>)>> = RefCell::new(HashMap::new()); }
@@ -138,6 +173,12 @@ pub fn apply_look(ctx: &egui::Context) {
     let c = config();
     if (ctx.zoom_factor() - c.zoom).abs() > 0.001 { ctx.set_zoom_factor(c.zoom.clamp(0.7, 1.8)); }
     crate::theme::set_heat(c.heat);
+    crate::theme::set_ligatures(ctx, c.ligatures);
+}
+
+pub fn adopt_old_ligature_choice() {
+    let Some(file) = crate::shell::data_dir(cfg!(test)).map(|d| d.join("story_no_ligatures")) else { return };
+    if file.exists() { let mut c = config(); c.ligatures = false; set_config(c); let _ = std::fs::remove_file(file); }
 }
 
 static HOLES: Mutex<Vec<Rect>> = Mutex::new(Vec::new());
@@ -183,7 +224,7 @@ pub fn chance() -> u64 {
     let mut hasher = std::collections::hash_map::RandomState::new().build_hasher(); hasher.write_u8(1); hasher.finish()
 }
 
-pub fn usable_pool(pool: &[String]) -> Vec<String> { BUILTIN.iter().map(|b| b.0.to_string()).filter(|id| pool.contains(id)).collect() }
+pub fn usable_pool(pool: &[String]) -> Vec<String> { choices().into_iter().map(|c| c.0).filter(|id| pool.contains(id)).collect() }
 
 pub fn draw_from(pool: &[String], avoid: Option<&str>, roll: u64) -> Option<String> {
     let mut from = usable_pool(pool);

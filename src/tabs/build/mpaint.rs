@@ -41,7 +41,8 @@ impl BuildTab {
                     let mut hits = vec![(h, th)];
                     if self.mp.mirror { let mr = modelpaint::mirror_ray(&h, st.pivot_x); if let Some(m) = self.picker.pick(scene, &st.world, &st.vis, mr.0, mr.1, &|o| o.is_mesh()).filter(|m| m.t <= 0.4) { if let Some(mt) = modelpaint::uv_at(scene, cx.shared, &m) { hits.push((m, mt)); } } }
                     for (_, t) in hits {
-                        if self.r.painting_tex() != Some(t.tex) { self.mp_flush(&mut batch); self.mp_finish_canvas(cx); if let Some(tx) = cx.shared.texture(t.tex).cloned() { st.before.entry(t.tex).or_insert_with(|| tx.rgba.clone()); self.r.paint_begin(&tx); } }
+                        if self.pm.mask.as_ref().is_some_and(|m| m.0 == t.obj && !m.1.contains(&t.face)) { continue; }
+                        if self.r.painting_tex() != Some(t.tex) { self.mp_flush(&mut batch); self.mp_finish_canvas(cx); if let Some(tx) = cx.shared.texture(t.tex).cloned() { st.before.entry(t.tex).or_insert_with(|| tx.rgba.clone()); self.r.paint_begin(&tx); self.r.paint_blend(if self.kind == Kind::Model { self.pm.blend as u32 } else { 0 }); } }
                         if self.mp.fill {
                             if let Some(o) = scene.obj(t.obj) { let uv = modelpaint::face_uvs(o, t.face, Some((t.w, t.h)), scene.texel); let pt = |k: usize| [uv[k][0] * t.w as f32, (1.0 - uv[k][1]) * t.h as f32];
                                 for k in 1..uv.len().saturating_sub(1) { batch.push(Dab::tri([pt(0), pt(k), pt(k + 1)], if self.mp.erase { self.mp.strength } else { 1.0 })); } }

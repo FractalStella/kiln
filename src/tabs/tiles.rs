@@ -130,7 +130,7 @@ impl Tiles {
     fn sheet_checkpoint(&mut self, i: usize) { let s = self.sheet_snap(i); self.push_undo(Snap { layers: None, sheet: s }); }
     fn restore(&mut self, s: Snap) -> Snap {
         let cur = Snap { layers: s.layers.as_ref().map(|_| self.map.layers.clone()), sheet: s.sheet.as_ref().and_then(|x| self.sheet_snap(x.0)) };
-        if let Some(l) = s.layers { self.map.layers = l; }
+        if let Some(l) = s.layers { self.map.layers = l; self.layer = self.layer.min(self.map.layers.len().saturating_sub(1)); }
         if let Some((i, ts, px)) = s.sheet { if i < self.sheets.len() { self.map.sets[i] = ts; self.sheets[i].rgba = px; self.sheets[i].stale = true; self.encode(i); } }
         cur
     }
@@ -306,9 +306,10 @@ impl Tiles {
             if i == self.layer && self.renaming { let r = ui.add(egui::TextEdit::singleline(&mut self.map.layers[i].name).desired_width(f32::INFINITY)); if !r.has_focus() && !r.lost_focus() { r.request_focus(); } if r.lost_focus() { self.renaming = false; } }
             else { let r = ui.with_layout(egui::Layout::top_down_justified(egui::Align::Min), |ui| ui.add(egui::Button::selectable(i == self.layer, self.map.layers[i].name.clone()).min_size(vec2(0.0, 26.0)))).inner;
                 if r.double_clicked() { self.layer = i; self.renaming = true; } else if r.clicked() { self.layer = i; }
-                r.context_menu(|ui| { self.layer = i; if ui.button("Rename").clicked() { self.renaming = true; ui.close(); } if ui.button("Move up").clicked() { self.todo.push("up"); ui.close(); } if ui.button("Move down").clicked() { self.todo.push("down"); ui.close(); } if ui.button("Delete").clicked() { self.todo.push("dellayer"); ui.close(); } }); }
+                r.context_menu(|ui| { self.layer = i; if ui.button("Rename").clicked() { self.renaming = true; ui.close(); } if ui.button("Move up").clicked() { self.todo.push("up"); ui.close(); } if ui.button("Move down").clicked() { self.todo.push("down"); ui.close(); } if ui.button(eframe::egui::RichText::new("Delete").color(crate::theme::DANGER)).clicked() { self.todo.push("dellayer"); ui.close(); } }); }
         }); }
         });
+        if self.map.layers.len() > 1 && theme::delete_here(ui) { self.todo.push("dellayer"); }
         ui.horizontal_wrapped(|ui| { for (l, id, tip) in [("Up", "up", "Draw it later (above)"), ("Down", "down", "Draw it earlier (below)"), ("Delete", "dellayer", "Remove the selected layer")] { if theme::quiet_button(ui, l, tip).clicked() { self.todo.push(id); } } });
         if let Some(l) = self.map.layers.get_mut(self.layer) { ui.horizontal(|ui| { ui.label(egui::RichText::new("Opacity").color(theme::BONE2)); ui.add(theme::slider(&mut l.opacity, 0.0..=1.0).show_value(false)); }); }
         ui.add_space(6.0); ui.separator();
@@ -337,7 +338,7 @@ impl Tiles {
         });
     }
     fn new_set_dialog(&mut self, ctx: &egui::Context) {
-        let Some(mut n) = self.new_set.take() else { return }; let (mut keep, mut make) = (true, false); let map_tile = (!self.map.sets.is_empty()).then(|| self.map.tile());
+        let Some(mut n) = self.new_set.take() else { return }; if theme::esc(ctx) { return; } let (mut keep, mut make) = (true, false); let map_tile = (!self.map.sets.is_empty()).then(|| self.map.tile());
         egui::Window::new("New tileset").collapsible(false).resizable(false).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(ctx, |ui| {
             ui.set_width(360.0);
             ui.horizontal(|ui| { ui.label("Name"); ui.text_edit_singleline(&mut n.name); });
@@ -374,10 +375,10 @@ impl Tiles {
             "redo" => if let Some(st) = self.redo.pop() { let c = self.restore(st); self.undo.push(c); },
             "newset" => self.open_new_set(),
             "savesheet" => if let (Some(ts), Some(sh)) = (self.map.sets.get(self.set), self.sheets.get(self.set)) { let (n, b) = (format!("{}.png", ts.name.replace(['/', '\\'], "_")), sh.png.to_vec()); fd::save_bytes(move || crate::tabs::fd::Dialog::new().set_title("Save the tileset as a picture").add_filter("PNG", &["png"]).set_file_name(&n), b); },
-            "layer" => { self.map.layers.push(Layer { name: format!("Layer {}", self.map.layers.len() + 1), cells: vec![-1; (self.map.w * self.map.h) as usize], ..Layer::default() }); self.layer = self.map.layers.len() - 1; }
+            "layer" => { self.checkpoint(); self.map.layers.push(Layer { name: format!("Layer {}", self.map.layers.len() + 1), cells: vec![-1; (self.map.w * self.map.h) as usize], ..Layer::default() }); self.layer = self.map.layers.len() - 1; }
             "dellayer" => if self.map.layers.len() > 1 { self.checkpoint(); self.map.layers.remove(self.layer); self.layer = self.layer.saturating_sub(1); },
-            "up" => if self.layer + 1 < self.map.layers.len() { self.map.layers.swap(self.layer, self.layer + 1); self.layer += 1; },
-            "down" => if self.layer > 0 { self.map.layers.swap(self.layer, self.layer - 1); self.layer -= 1; },
+            "up" => if self.layer + 1 < self.map.layers.len() { self.checkpoint(); self.map.layers.swap(self.layer, self.layer + 1); self.layer += 1; },
+            "down" => if self.layer > 0 { self.checkpoint(); self.map.layers.swap(self.layer, self.layer - 1); self.layer -= 1; },
             "resize" => { self.checkpoint(); let (w, h) = (self.size.0.clamp(1, 1024), self.size.1.clamp(1, 1024)); self.map.resize(w, h); }
             "png" => { let (w, h, px) = self.render(); match crate::project::png(w, h, &px, image::ExtendedColorType::Rgba8) { Ok(b) => fd::save_bytes(|| crate::tabs::fd::Dialog::new().set_title("Save the map as a picture").add_filter("PNG", &["png"]).set_file_name("map.png"), b), Err(e) => notify(Level::Error, e.to_string()) } }
             "json" => { let b = self.json().into_bytes(); fd::save_bytes(|| crate::tabs::fd::Dialog::new().set_title("Save the map as JSON").add_filter("JSON", &["json"]).set_file_name("map.json"), b); }
@@ -391,6 +392,17 @@ impl Tiles {
     }
 }
 impl Tab for Tiles {
+    fn undo_step(&mut self, redo: bool) -> bool { self.todo.push(if redo { "redo" } else { "undo" }); true }
+    fn forge_files(&mut self, stem: &str, _cx: &mut TabCtx) -> Vec<crate::auto_export::ForgeFile> {
+        if self.map.sets.is_empty() { return vec![]; }
+        let Some((project, game)) = crate::auto_export::game_folder() else { return vec![] };
+        let res = crate::auto_export::res_dir(&project, &game, "levels");
+        let name: String = stem.chars().map(|c| if c.is_alphanumeric() { c.to_ascii_lowercase() } else { '_' }).collect();
+        let swap = |t: String| t.replace(&format!("res://{name}"), &format!("{res}/{name}")).into_bytes();
+        let mut out = vec![crate::auto_export::ForgeFile::new("levels", format!("{name}.tres"), swap(self.map.godot_tileset(&name))), crate::auto_export::ForgeFile::new("levels", format!("{name}.tscn"), swap(self.map.godot_scene(&name)))];
+        for (i, sheet) in self.sheets.iter().enumerate() { out.push(crate::auto_export::ForgeFile::new("levels", format!("{name}_{i}.png"), self.map.godot_sheet(i, &sheet.png, &sheet.rgba))); }
+        out
+    }
     fn assets(&self) -> Vec<crate::tabs::library::Provided> {
         self.map.sets.iter().enumerate().filter_map(|(i, set)| { let sheet = self.sheets.get(i)?; let png = sheet.png.clone(); if png.is_empty() { return None; } let file = format!("{}.png", crate::tabs::library::export::slug(&set.name));
             Some(crate::tabs::library::Provided { source: "tiles".into(), kind: crate::tabs::library::AssetKind::Tex, name: format!("Tileset {}", set.name), detail: format!("{}x{} tiles of {} px", set.cols(), set.rows(), set.tile), files: std::sync::Arc::new(move || vec![(file.clone(), png.to_vec())]) }) }).collect()
@@ -411,6 +423,7 @@ impl Tab for Tiles {
     }
     fn title(&self) -> &'static str { "TILES" }
     fn ui(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
+        if !self.map.layers.is_empty() && !ui.ctx().text_edit_focused() && ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::F2)) { self.renaming = true; }
         let ctx = ui.ctx().clone();
         if let Some(p) = fd::take("tiles_sheet") { self.add_sheet(&p); }
         for (k, v) in mailbox::take("tiles") { if k != "sheet" { continue; } let Ok(j) = serde_json::from_str::<serde_json::Value>(&v) else { continue }; let Some(path) = j["path"].as_str() else { continue };
@@ -418,18 +431,16 @@ impl Tab for Tiles {
         self.layer = self.layer.min(self.map.layers.len().saturating_sub(1)); self.set = self.set.min(self.map.sets.len().saturating_sub(1));
         if let Some(ts) = self.map.sets.get(self.set) { self.edit = self.edit.min(ts.cols() * ts.rows() - 1); }
         let draw = self.mode == Mode::Draw;
-        if ctx.memory(|m| m.focused().is_none()) { ctx.input_mut(|i| { use egui::{Key, Modifiers}; if i.consume_key(Modifiers::COMMAND | Modifiers::SHIFT, Key::Z) { self.todo.push("redo"); } else if i.consume_key(Modifiers::COMMAND, Key::Z) { self.todo.push("undo"); }
+        if !ctx.text_edit_focused() { ctx.input_mut(|i| { use egui::{Key, Modifiers}; if i.consume_key(Modifiers::COMMAND | Modifiers::SHIFT, Key::Z) { self.todo.push("redo"); } else if i.consume_key(Modifiers::COMMAND, Key::Z) { self.todo.push("undo"); }
             if draw { for (t, _, k) in PENS { if Key::from_name(k).is_some_and(|k| i.modifiers.is_none() && i.key_pressed(k)) { self.pen = t; } } }
             else { for (t, _, k) in TOOLS { if Key::from_name(k).is_some_and(|k| i.modifiers.is_none() && i.key_pressed(k)) { self.tool = t; } } } }); }
-        let mut exp = None; let (can_undo, can_redo) = (!self.undo.is_empty(), !self.redo.is_empty()); let mut more: Vec<&'static str> = vec![]; let has = !self.map.sets.is_empty();
+        let mut exp = None; let mut more: Vec<&'static str> = vec![]; let has = !self.map.sets.is_empty();
         theme::top_bar(ui, "tiles", |ui| {
             theme::segmented(ui, &mut self.mode, &[(Mode::Map, "Map", "Paint the map with tiles"), (Mode::Draw, "Draw tiles", "Paint the pixels of the tiles themselves; every place a tile is used on the map updates live")]);
             ui.add_space(8.0);
             if draw { let items: Vec<(Pen, &str, String)> = PENS.iter().map(|(t, n, k)| (*t, *n, format!("{n} ({k}). The right mouse button erases with any tool"))).collect(); let refs: Vec<(Pen, &str, &str)> = items.iter().map(|(t, n, tip)| (*t, *n, tip.as_str())).collect(); theme::segmented(ui, &mut self.pen, &refs); }
             else { let items: Vec<(Tool, &str, String)> = TOOLS.iter().map(|(t, n, k)| (*t, *n, format!("{n} ({k}). The right mouse button erases with any tool"))).collect(); let refs: Vec<(Tool, &str, &str)> = items.iter().map(|(t, n, tip)| (*t, *n, tip.as_str())).collect(); theme::segmented(ui, &mut self.tool, &refs); }
             ui.add_space(8.0);
-            ui.add_enabled_ui(can_undo, |ui| { if theme::quiet_button(ui, "Undo", "Ctrl+Z").clicked() { self.todo.push("undo"); } });
-            ui.add_enabled_ui(can_redo, |ui| { if theme::quiet_button(ui, "Redo", "Ctrl+Shift+Z").clicked() { self.todo.push("redo"); } });
             ui.add_space(4.0);
             if ui.add(egui::Button::selectable(self.grid, "Grid").min_size(vec2(0.0, 28.0))).on_hover_text(if draw { "Pixel grid in the tile" } else { "Show the tile grid on the map" }).clicked() { self.grid = !self.grid; }
         }, |ui| {
@@ -437,17 +448,17 @@ impl Tab for Tiles {
             theme::more_menu(ui, "Map", |ui| {
                 if ui.button("New tileset…").on_hover_text("A blank sheet to draw tiles in, or a terrain template").clicked() { more.push("newset"); ui.close(); }
                 if ui.button("Import a PNG sheet…").clicked() { more.push("sheet"); ui.close(); }
-                if ui.add_enabled(has, egui::Button::new("Save this tileset as PNG…")).clicked() { more.push("savesheet"); ui.close(); }
+                if ui.add_enabled(has, egui::Button::new("Save this tileset as PNG…")).on_disabled_hover_text("Make or import a tileset first").clicked() { more.push("savesheet"); ui.close(); }
                 ui.separator();
                 if ui.button("Add a layer").clicked() { more.push("layer"); ui.close(); }
             });
         });
         self.todo.extend(more);
-        if let Some(r) = exp { egui::Popup::menu(&r).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| { ui.set_min_width(280.0);
+        if let Some(r) = exp { crate::theme::export_window(&r, |ui| { 
             theme::section(ui, "Game engine");
             if ui.add_enabled(has, egui::Button::new("Godot scene (TileMapLayer + TileSet)…")).on_hover_text("One TileMapLayer per layer, a TileSet with the solid tiles as collisions and terrain templates as terrain sets, and the tileset pictures").on_disabled_hover_text("Add a tileset first").clicked() { self.todo.push("godot"); ui.close(); }
             theme::section(ui, "Files");
-            for (l, id, tip) in [("PNG of the whole map…", "png", "Every visible layer drawn into one picture"), ("JSON…", "json", "Size, tilesets and every layer's tiles, for your own loader"), ("CSV, one per layer…", "csv", "0 = empty, then tile numbers across the tilesets starting at 1 (Tiled style)"), ("This tileset as PNG…", "savesheet", "The sheet of the tileset shown on the left")] { if ui.add_enabled(id != "savesheet" || has, egui::Button::new(l)).on_hover_text(tip).clicked() { self.todo.push(id); ui.close(); } }
+            for (l, id, tip) in [("PNG of the whole map…", "png", "Every visible layer drawn into one picture"), ("JSON…", "json", "Size, tilesets and every layer's tiles, for your own loader"), ("CSV, one per layer…", "csv", "0 = empty, then tile numbers across the tilesets starting at 1 (Tiled style)"), ("This tileset as PNG…", "savesheet", "The sheet of the tileset shown on the left")] { if ui.add_enabled(id != "savesheet" || has, egui::Button::new(l)).on_disabled_hover_text("Make or import a tileset first").on_hover_text(tip).clicked() { self.todo.push(id); ui.close(); } }
         }); }
         self.new_set_dialog(&ctx);
         let w = ui.available_width();
@@ -507,6 +518,13 @@ impl Tab for Tiles {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test] fn adding_and_moving_layers_can_be_undone() {
+        let mut t = Tiles::fresh(); let names = |t: &Tiles| t.map.layers.iter().map(|l| l.name.clone()).collect::<Vec<_>>();
+        let first = names(&t); t.run("layer"); let added = names(&t); t.run("down"); let moved = names(&t); assert!(first != added && added != moved);
+        t.run("up"); assert_eq!(names(&t), added); t.run("undo"); assert_eq!(names(&t), moved);
+        t.run("undo"); assert_eq!(names(&t), added); t.run("undo"); assert_eq!(names(&t), first); assert_eq!(t.layer, first.len() - 1);
+        t.run("redo"); t.run("redo"); assert_eq!(names(&t), moved);
+    }
     #[test] fn painting_filling_and_godot_data() {
         let mut m = Map { w: 4, h: 3, sets: vec![Tileset { name: "t".into(), w: 32, h: 16, tile: 16, solid: vec![1], ..Tileset::default() }], layers: vec![Layer { cells: vec![-1; 12], ..Layer::default() }], palette: vec![] };
         assert_eq!((m.sets[0].cols(), m.sets[0].rows(), m.sets[0].src(1)), (2, 1, (16, 0)));

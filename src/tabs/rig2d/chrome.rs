@@ -24,16 +24,15 @@ pub fn menu_item(ui: &mut egui::Ui, glyph: &str, text: &str, tip: &str) -> egui:
 pub fn chan_name(c: Chan) -> &'static str { match c { Chan::X => "Position X", Chan::Y => "Position Y", Chan::Rot => "Rotation °", Chan::Sx => "Scale X", Chan::Sy => "Scale Y", Chan::Alpha => "Opacity" } }
 pub fn chan_help(c: Chan) -> &'static str { match c { Chan::X => "Horizontal position relative to the parent (document units, right is positive)", Chan::Y => "Vertical position relative to the parent (up is positive)", Chan::Rot => "Rotation around the pivot in degrees (counter-clockwise is positive)", Chan::Sx => "Horizontal scale, 1 = original size (negative flips)", Chan::Sy => "Vertical scale, 1 = original size (negative flips)", Chan::Alpha => "Opacity, 1 = fully visible" } }
 
-thread_local! { static COMPACT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) }; }
-fn cluster(ui: &mut egui::Ui, title: &str, add: impl FnOnce(&mut egui::Ui)) {
-    ui.vertical(|ui| { ui.spacing_mut().item_spacing.y = 1.0; if !COMPACT.with(|c| c.get()) { ui.add(egui::Label::new(RichText::new(title).size(9.5).extra_letter_spacing(1.4).color(theme::BONE3)).extend()); } ui.horizontal(|ui| { ui.spacing_mut().item_spacing.x = 2.0; add(ui); }); });
+fn cluster(ui: &mut egui::Ui, _name: &str, add: impl FnOnce(&mut egui::Ui)) {
+    ui.horizontal(|ui| { ui.spacing_mut().item_spacing.x = 2.0; add(ui); });
 }
 fn itb(ui: &mut egui::Ui, compact: bool, id: &str, text: &str, selected: bool, tip: &str) -> egui::Response { if compact { theme::tool_button(ui, id, selected, text, "", tip) } else { theme::icon_text_button(ui, id, text, selected, tip) } }
-fn vsep(ui: &mut egui::Ui) { let (r, _) = ui.allocate_exact_size(vec2(9.0, 40.0), Sense::hover()); ui.painter().line_segment([pos2(r.center().x, r.min.y + 3.0), pos2(r.center().x, r.max.y - 1.0)], Stroke::new(1.0, theme::LINE)); }
+fn vsep(ui: &mut egui::Ui) { let (r, _) = ui.allocate_exact_size(vec2(9.0, 28.0), Sense::hover()); ui.painter().line_segment([pos2(r.center().x, r.min.y + 3.0), pos2(r.center().x, r.max.y - 1.0)], Stroke::new(1.0, theme::LINE)); }
 
 impl Rig2d {
     pub(super) fn toolbar(&mut self, ui: &mut egui::Ui) {
-        let has = self.doc.is_some(); let compact = ui.available_width() < 1255.0; COMPACT.with(|c| c.set(ui.available_width() < 980.0));
+        let has = self.doc.is_some(); let compact = ui.available_width() < 1255.0; 
         ui.horizontal(|ui| { let sw = (ui.available_width() - 112.0).max(120.0);
         egui::ScrollArea::horizontal().max_width(sw).scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden).show(ui, |ui| ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 3.0; ui.add_space(2.0);
@@ -51,11 +50,11 @@ impl Rig2d {
                     (Tool::Pivot, "pivot", "Pivot", "O", "Click to move the selected layer's pivot, the point it rotates and scales around."),
                 ] { if simple && t == Tool::Weights { continue; } if theme::tool_button(ui, g, self.tool == t, title, key, desc).clicked() { self.set_tool(t); } }
                 if simple {
-                    if ui.add_enabled(has, |ui: &mut egui::Ui| itb(ui, compact, "switch", "Swap set", false, "Wraps the selected layer as one of several options of which only one shows (mouths, eyes, hands). Pick the option in the inspector; in Animate mode picking records a key.")).clicked() { self.new_switch(self.dr.wrap_sibs); }
+                    if ui.add_enabled(has, |ui: &mut egui::Ui| itb(ui, compact, "switch", "Swap set", false, "Wraps the selected layer as one of several options of which only one shows (mouths, eyes, hands). Pick the option in the inspector; in Animate mode picking records a key.")).on_disabled_hover_text("Open a file first").clicked() { self.new_switch(self.dr.wrap_sibs); }
                     return;
                 }
                 let creating = matches!(self.tool, Tool::Liquid | Tool::Text | Tool::Mask | Tool::Hole);
-                let r = ui.add_enabled(has, |ui: &mut egui::Ui| itb(ui, compact, "create", "Create", creating, "Add something new: text and speech bubbles, masks, holes, liquids, effect layers, cameras."));
+                let r = ui.add_enabled(has, |ui: &mut egui::Ui| itb(ui, compact, "create", "Create", creating, "Add something new: text and speech bubbles, masks, holes, liquids, effect layers, cameras.")).on_disabled_hover_text("Open a file first");
                 egui::Popup::menu(&r).close_behavior(egui::PopupCloseBehavior::CloseOnClick).show(|ui| { ui.set_min_width(250.0);
                     for (t, g, title, key, desc) in [
                         (Tool::Text, "text", "Text & bubble", "T", "Click to place a speech bubble, thought, shout, caption or lettering, then type"),
@@ -72,13 +71,13 @@ impl Rig2d {
             if !simple { vsep(ui);
             cluster(ui, "Scene", |ui| {
                 let cur = if has { fx_layers::current_filter(self) } else { None };
-                let r = ui.add_enabled(has, |ui: &mut egui::Ui| itb(ui, compact, "filter", "Look", cur.is_some(), "A look for the whole picture: manga, cel, pixel art, CRT, VHS, film... Exports include it."));
+                let r = ui.add_enabled(has, |ui: &mut egui::Ui| itb(ui, compact, "filter", "Look", cur.is_some(), "A look for the whole picture: manga, cel, pixel art, CRT, VHS, film... Exports include it.")).on_disabled_hover_text("Open a file first");
                 egui::Popup::menu(&r).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| { ui.set_min_width(300.0); let mut f = cur.clone(); if crate::screenfx::filter::filter_ui(ui, "rig2d", &mut f) { if ui.input(|i| i.pointer.any_down()) { fx_layers::set_filter_live(self, f); } else { fx_layers::set_filter(self, f); } } });
                 let r = theme::tool_button(ui, "wind", false, "Wind & gravity", "", "Global wind (strength, direction, speed, turbulence, gusts, seed) and gravity that push every bone with physics on. Keyable in Animate mode.");
                 egui::Popup::menu(&r).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| self.wind_panel(ui));
                 let r = theme::tool_button(ui, "camera", false, "Cameras", "", "Add and manage cameras: exports and Camera view render through the active camera (size, pan, zoom, rotate, shake, follow).");
                 egui::Popup::menu(&r).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| self.camera_panel(ui));
-                if ui.add_enabled(has, |ui: &mut egui::Ui| theme::tool_button(ui, "camview", self.sc.cam_view, "Camera view", "", "Render the viewport exactly as the active camera sees it. Esc leaves.")).clicked() {
+                if ui.add_enabled(has, |ui: &mut egui::Ui| theme::tool_button(ui, "camview", self.sc.cam_view, "Camera view", "", "Render the viewport exactly as the active camera sees it. Esc leaves.")).on_disabled_hover_text("Open a file first").clicked() {
                     if self.doc.as_ref().is_some_and(|d| d.active_camera().is_some()) { self.sc.cam_view = !self.sc.cam_view; self.dirty = true; } else { self.status = "Add a camera first (Create > Camera)".into(); } }
                 if theme::tool_button(ui, "assets", self.ext_ui.assets_open, "Assets", "", "Open the asset browser: textures from the shared library to add as layers, fills or backgrounds.").clicked() { self.ext_ui.assets_open = !self.ext_ui.assets_open; }
                 if theme::tool_button(ui, "drive", self.dr.open, "Drive controls", "", "Sliders and 2D handles that move many layers, bones and meshes at once (like Live2D parameters).").clicked() { self.dr.open = !self.dr.open; if self.dr.open { self.dr.overlay = true; } }
@@ -101,7 +100,7 @@ impl Rig2d {
                     crate::forge_ui::toggle(ui, &mut self.qa.show_names, "Bone names", "");
                     ui.separator(); ui.label(RichText::new("Posing").small().color(theme::BONE3));
                     crate::forge_ui::toggle(ui, &mut self.qa.ik, "IK drag", "Animate mode: dragging a bone bends its chain so the bone's tip follows the mouse (like Moho's bone tool / Spine IK). Alt+drag still moves a bone");
-                    ui.add_enabled(self.qa.ik, egui::Checkbox::new(&mut self.qa.ik_full, "Whole chain")).on_hover_text("Off: the bone and its parent bend (arms, legs). On: every bone up to the root follows. A locked bone stops the chain");
+                    ui.add_enabled(self.qa.ik, egui::Checkbox::new(&mut self.qa.ik_full, "Whole chain")).on_disabled_hover_text("Turn IK on first").on_hover_text("Off: the bone and its parent bend (arms, legs). On: every bone up to the root follows. A locked bone stops the chain");
                     ui.separator(); ui.label(RichText::new("Preview").small().color(theme::BONE3));
                     if crate::forge_ui::toggle(ui, &mut self.fx_on, "Effects", "Layer effects and effect layers while playing or in Animate mode") { self.dirty = true; }
                     if crate::forge_ui::toggle(ui, &mut self.x.phys_on, "Bone physics", "Jiggle, gravity and wind in the preview. Exports always bake it in.") { self.dirty = true; }
@@ -114,10 +113,8 @@ impl Rig2d {
             });
             vsep(ui);
             cluster(ui, "Edit", |ui| {
-                if ui.add_enabled(self.undo.len() > 1, |ui: &mut egui::Ui| theme::tool_button(ui, "undo", false, "Undo", "Ctrl+Z", "Undo the last edit.")).clicked() { self.do_undo(); }
-                if ui.add_enabled(!self.redo.is_empty(), |ui: &mut egui::Ui| theme::tool_button(ui, "redo", false, "Redo", "Ctrl+Shift+Z", "Redo the edit you just undid.")).clicked() { self.do_redo(); }
-                if ui.add_enabled(has, |ui: &mut egui::Ui| theme::tool_button(ui, "duplicate", false, "Duplicate", "Ctrl+D", "Copy the selected layers or groups.")).clicked() { self.duplicate_selection(); }
-                if ui.add_enabled(has, |ui: &mut egui::Ui| theme::tool_button(ui, "delete", false, "Delete", "Del", "Delete everything selected (layers, groups, bones). In Animate mode you are asked first.")).clicked() { self.request_delete(); }
+                if ui.add_enabled(has, |ui: &mut egui::Ui| theme::tool_button(ui, "duplicate", false, "Duplicate", "Ctrl+D", "Copy the selected layers or groups.")).on_disabled_hover_text("Open a file first").clicked() { self.duplicate_selection(); }
+                if ui.add_enabled(has, |ui: &mut egui::Ui| theme::tool_button(ui, "delete", false, "Delete", "Del", "Delete everything selected (layers, groups, bones). In Animate mode you are asked first.")).on_disabled_hover_text("Open a file first").clicked() { self.request_delete(); }
             });
             vsep(ui);
             cluster(ui, "File", |ui| {

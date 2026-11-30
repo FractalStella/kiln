@@ -1,5 +1,5 @@
 use super::*;
-use eframe::egui::{vec2, Color32, RichText};
+use eframe::egui::{vec2, RichText};
 
 #[derive(Default)]
 pub struct ThemeEd {
@@ -50,7 +50,7 @@ impl Engine {
         egui::Window::new("Theme editor").open(&mut open).default_size(vec2(680.0, 480.0)).show(ctx, |ui| { theme::dialog_look(ui);
             ui.label(RichText::new(&path).size(11.5).color(theme::BONE3));
             if !err.is_empty() {
-                ui.label(RichText::new(&err).color(Color32::from_rgb(230, 90, 80)));
+                ui.label(RichText::new(&err).color(crate::theme::DANGER));
             }
             let names: Vec<String> = types.as_object().map(|map| map.keys().cloned().collect()).unwrap_or_default();
             if ty.is_empty() || !names.contains(&ty) {

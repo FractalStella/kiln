@@ -23,7 +23,7 @@ fn raw_roll(song: &Song, insts: &[Instrument]) -> RawSong {
     }
     let beats = r.bars as f64 * r.ts[0] as f64 * (4.0 / r.ts[1].max(1) as f64);
     let loop_ = if r.loop_.on { Some((r.loop_.start as f64 * spb, r.loop_.end as f64 * spb)) } else { None };
-    events.sort_by(|a, b| a.t.partial_cmp(&b.t).unwrap());
+    events.sort_by(|a, b| a.t.total_cmp(&b.t));
     RawSong { events, length: (beats * spb).max(end), loop_, rows: vec![], tracker_loops: false, n_tracks: r.tracks.len(), beat_len: spb }
 }
 fn raw_tracker(song: &Song) -> RawSong {
@@ -69,7 +69,7 @@ fn raw_tracker(song: &Song) -> RawSong {
         row += 1; if row >= pat.rows { op += 1; row = 0; }
     }
     for s in &st { end_ev(&mut ev, s.cur, t); }
-    ev.sort_by(|a, b| a.t.partial_cmp(&b.t).unwrap());
+    ev.sort_by(|a, b| a.t.total_cmp(&b.t));
     RawSong { events: ev, length: t, loop_: loop_from.map(|f| (f, t)), rows, tracker_loops: loop_from.is_some(), n_tracks: nch, beat_len: 60.0 / bpm }
 }
 
@@ -106,7 +106,7 @@ pub fn tracker_to_roll(song: &Song, insts: &[Instrument]) -> RollData {
 }
 pub fn roll_to_tracker(song: &Song, insts: &[Instrument], rpb: u32) -> TrackerData {
     let r = song.roll.as_ref().unwrap(); const RPP: usize = 64; let rpbf = rpb as f32;
-    let mut notes: Vec<(Note, usize)> = r.tracks.iter().enumerate().flat_map(|(ti, t)| t.notes.iter().map(move |n| (*n, ti))).collect(); notes.sort_by(|a, b| a.0.t.partial_cmp(&b.0.t).unwrap());
+    let mut notes: Vec<(Note, usize)> = r.tracks.iter().enumerate().flat_map(|(ti, t)| t.notes.iter().map(move |n| (*n, ti))).collect(); notes.sort_by(|a, b| a.0.t.total_cmp(&b.0.t));
     struct Ch { tr: usize, end: usize } let mut chans: Vec<Ch> = vec![]; struct Pl { c: usize, row: usize, end: usize, n: Note, tr: usize } let mut place = vec![];
     for (n, ti) in notes {
         let row = (n.t * rpbf).round() as usize; let end = (row + 1).max(((n.t + n.d) * rpbf).round() as usize);

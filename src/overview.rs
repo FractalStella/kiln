@@ -1,0 +1,210 @@
+use crate::{suite, tabs::{notify, projects::{core, net}, Level}, team, theme, workspace};
+use eframe::egui::{self, vec2, RichText};
+use std::{collections::BTreeMap, path::{Path, PathBuf}, sync::mpsc, time::Instant};
+
+pub const WIDGETS: [(&str, &str); 5] = [("git", "Latest changes"), ("tasks", "Tasks"), ("mine", "Mine"), ("bugs", "Playtest bugs"), ("jam", "Jam deadline")];
+
+#[derive(Clone, Default, Debug)]
+pub struct Commit { pub summary: String, pub who: String, pub email: String, pub at: i64 }
+#[derive(Clone, Default, Debug)]
+pub struct Git { pub branch: String, pub dirty: usize, pub ahead: usize, pub behind: usize, pub remote: String, pub commits: Vec<Commit> }
+#[derive(Clone, Default, Debug, PartialEq)]
+pub struct Task { pub title: String, pub column: String, pub state: u8, pub who: String, pub due: String, pub file: PathBuf }
+#[derive(Clone, Default, Debug)]
+pub struct Data { pub folder: PathBuf, pub git: Option<Git>, pub files: BTreeMap<&'static str, (usize, PathBuf)>, pub tasks: Vec<Task>, pub bugs: Vec<(String, u8, PathBuf)>, pub game: Option<(PathBuf, usize, usize)>, pub jam_end: Option<(String, i64)> }
+
+pub enum Do { SignIn, Open(&'static suite::Module), OpenFile(&'static suite::Module, PathBuf), Pull, Fetch, Hidden(Vec<String>), CloseWelcome, FromGit }
+
+#[derive(Default)]
+pub struct Overview { pub data: Data, loading: Option<mpsc::Receiver<Data>>, loaded_at: Option<Instant>, fetching: Option<mpsc::Receiver<Result<(), String>>>, fetched: Option<PathBuf>, pulling: Option<mpsc::Receiver<Result<String, String>>>, pub welcome: Option<PathBuf>, pub changed: u64, pub needs_sign_in: Option<String>, signed: u64 }
+
+pub fn read_git(folder: &Path) -> Option<Git> {
+    let repo = git2::Repository::open(folder).ok()?;
+    let mut project = core::Project { path: folder.to_path_buf(), is_git: true, ..Default::default() }; core::fill_git(&mut project);
+    let mut commits = vec![];
+    if let Ok(mut walk) = repo.revwalk() && walk.push_head().is_ok() { let _ = walk.set_sorting(git2::Sort::TIME); for id in walk.flatten().take(30) { if let Ok(c) = repo.find_commit(id) { commits.push(Commit { summary: c.summary().unwrap_or("").to_string(), who: c.author().name().unwrap_or("").to_string(), email: c.author().email().unwrap_or("").to_string(), at: c.time().seconds() }); } } }
+    Some(Git { branch: project.branch, dirty: project.dirty, ahead: project.ahead, behind: project.behind, remote: project.remote, commits })
+}
+
+type Cached = (std::time::SystemTime, u64, Option<std::sync::Arc<serde_json::Value>>);
+static READ: std::sync::Mutex<Option<std::collections::HashMap<PathBuf, Cached>>> = std::sync::Mutex::new(None);
+pub fn entry(file: &Path, name: &str) -> Option<std::sync::Arc<serde_json::Value>> {
+    let meta = std::fs::metadata(file).ok()?; let stamp = (meta.modified().ok()?, meta.len());
+    if let Some(known) = READ.lock().ok().and_then(|c| c.as_ref().and_then(|c| c.get(file).cloned())) && (known.0, known.1) == stamp { return known.2; }
+    let made = crate::project::read_zip(file).ok().and_then(|z| z.get(name).and_then(|b| serde_json::from_slice(b).ok())).map(std::sync::Arc::new);
+    if let Ok(mut cache) = READ.lock() { cache.get_or_insert_with(Default::default).insert(file.to_path_buf(), (stamp.0, stamp.1, made.clone())); }
+    made
+}
+
+pub fn tasks_in(doc: &serde_json::Value, file: &Path) -> Vec<Task> {
+    let mut out = vec![];
+    for board in doc["boards"].as_array().into_iter().flatten() { for column in board["columns"].as_array().into_iter().flatten() {
+        let state = column["state"].as_u64().unwrap_or(1) as u8;
+        if state >= 3 { continue; }
+        for card in column["cards"].as_array().into_iter().flatten().filter(|c| c["archived"] != true) {
+            out.push(Task { title: card["title"].as_str().unwrap_or("").to_string(), column: column["name"].as_str().unwrap_or("").to_string(), state, who: card["who"].as_str().unwrap_or("").to_string(), due: card["due"].as_str().unwrap_or("").to_string(), file: file.to_path_buf() });
+        }
+    } }
+    out
+}
+
+pub fn bugs_in(doc: &serde_json::Value, file: &Path) -> Vec<(String, u8, PathBuf)> {
+    doc["reports"].as_array().into_iter().flatten().filter(|r| r["status"].as_u64().unwrap_or(0) < 2).map(|r| (r["title"].as_str().unwrap_or("").to_string(), r["severity"].as_u64().unwrap_or(1) as u8, file.to_path_buf())).collect()
+}
+
+pub fn gather(folder: &Path, jam: &str) -> Data {
+    let mut data = Data { folder: folder.to_path_buf(), git: read_git(folder), ..Default::default() };
+    for (_, path, module) in workspace::files(folder) {
+        let slot = data.files.entry(module.id).or_insert((0, path.clone())); slot.0 += 1;
+        if module.id == "board" && data.tasks.len() < 500 && let Some(doc) = entry(&path, "board/boards.json") { data.tasks.extend(tasks_in(&doc, &path)); }
+        if module.id == "playtest" && let Some(doc) = entry(&path, "reports.json") { data.bugs.extend(bugs_in(&doc, &path)); }
+    }
+    data.tasks.sort_by(|a, b| b.state.cmp(&a.state).then_with(|| (a.due.is_empty(), &a.due).cmp(&(b.due.is_empty(), &b.due))));
+    data.bugs.sort_by(|a, b| b.1.cmp(&a.1));
+    if let Some(game) = workspace::games_in(folder).into_iter().next() {
+        fn count(dir: &Path, depth: u8, out: &mut (usize, usize)) { for e in std::fs::read_dir(dir).into_iter().flatten().flatten() { let p = e.path(); let name = e.file_name().to_string_lossy().into_owned(); if name.starts_with('.') || name == "addons" || name == "builds" { continue; } if p.is_dir() { if depth < 5 { count(&p, depth + 1, out); } } else { match p.extension().and_then(|x| x.to_str()) { Some("tscn") => out.0 += 1, Some("gd" | "cs" | "kn") => out.1 += 1, _ => {} } } } }
+        let mut found = (0, 0); count(&game, 0, &mut found); data.game = Some((game, found.0, found.1));
+    }
+    if !jam.is_empty() && let Some(store) = crate::shell::data_dir(cfg!(test)).map(|d| d.join("jams").join("jams.json")) && let Some(doc) = std::fs::read(store).ok().and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok()) {
+        data.jam_end = doc["jams"].as_array().into_iter().flatten().find(|j| j["url"].as_str() == Some(jam)).map(|j| (j["title"].as_str().unwrap_or("Jam").to_string(), j["end"].as_i64().unwrap_or(0)));
+    }
+    data
+}
+
+fn now() -> i64 { std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64) }
+fn since(at: i64) -> String { crate::home::ago(std::time::UNIX_EPOCH + std::time::Duration::from_secs(at.max(0) as u64)) }
+pub fn mine<'a>(team: &'a team::Team, text: &str, email: &str) -> bool { let Some(me) = team.mine() else { return false }; [text, email].iter().any(|t| team.who(t).is_some_and(|m| m == me)) }
+
+impl Overview {
+    pub fn busy(&self) -> (bool, bool) { (self.fetching.is_some(), self.pulling.is_some()) }
+    pub fn pull(&mut self, ctx: &egui::Context) {
+        if self.pulling.is_some() || self.data.folder.as_os_str().is_empty() { return; }
+        let (tx, rx) = mpsc::channel(); self.pulling = Some(rx); let folder = self.data.folder.clone(); let ctx = ctx.clone();
+        std::thread::spawn(move || { let _ = tx.send(net::pull(&folder, &net::load().token)); ctx.request_repaint(); });
+    }
+    pub fn fetch(&mut self, ctx: &egui::Context) {
+        if self.fetching.is_some() || self.data.git.as_ref().is_none_or(|g| g.remote.is_empty()) { return; }
+        let (tx, rx) = mpsc::channel(); self.fetching = Some(rx); self.fetched = Some(self.data.folder.clone()); let folder = self.data.folder.clone(); let ctx = ctx.clone();
+        std::thread::spawn(move || { let _ = tx.send(net::fetch(&folder, &net::load().token)); ctx.request_repaint(); });
+    }
+    pub fn tick(&mut self, folder: Option<&Path>, jam: &str, ctx: &egui::Context) {
+        let Some(folder) = folder else { self.data = Data::default(); self.loading = None; self.loaded_at = None; self.fetched = None; return };
+        if self.data.folder != folder { self.data = Data { folder: folder.to_path_buf(), ..Default::default() }; self.loading = None; self.loaded_at = None; self.fetching = None; self.pulling = None; self.fetched = None; self.needs_sign_in = None; }
+        if self.signed != crate::github_login::generation() { self.signed = crate::github_login::generation(); if self.needs_sign_in.take().is_some() { self.fetched = None; } }
+        if let Some(rx) = &self.loading { match rx.try_recv() { Ok(data) => { self.loading = None; if data.folder == folder { self.data = data; } } Err(mpsc::TryRecvError::Disconnected) => self.loading = None, Err(mpsc::TryRecvError::Empty) => {} } }
+        if self.loading.is_none() && self.loaded_at.is_none_or(|t| t.elapsed().as_secs() >= 8) {
+            let (tx, rx) = mpsc::channel(); self.loading = Some(rx); self.loaded_at = Some(Instant::now()); let (folder, jam, ctx) = (folder.to_path_buf(), jam.to_string(), ctx.clone());
+            std::thread::spawn(move || { let _ = tx.send(gather(&folder, &jam)); ctx.request_repaint(); });
+        }
+        if self.fetched.as_deref() != Some(folder) && self.data.git.as_ref().is_some_and(|g| !g.remote.is_empty()) && !cfg!(test) { self.fetch(ctx); }
+        if let Some(rx) = &self.fetching && let Ok(done) = rx.try_recv() { self.fetching = None; self.loaded_at = None; if let Err(e) = done && crate::github_login::is_auth_error(&e) { self.needs_sign_in = Some(e); } }
+        if let Some(rx) = &self.pulling && let Ok(done) = rx.try_recv() { self.pulling = None; self.loaded_at = None; match done { Ok(m) => { self.changed += 1; notify(Level::Success, m); } Err(e) => if !crate::github_login::ask_if_auth(&e) { notify(Level::Error, e) } } }
+    }
+
+    pub fn update_button(&self, ui: &mut egui::Ui, acts: &mut Vec<Do>) {
+        let Some(git) = &self.data.git else { return };
+        if self.pulling.is_some() { ui.spinner(); ui.label(RichText::new("Updating…").color(theme::BONE2)); }
+        else if self.needs_sign_in.is_some() { if ui.button("Sign in to check for changes").on_hover_text("The server asked who you are").clicked() { acts.push(Do::SignIn); } }
+        else if git.behind > 0 { if theme::primary_button(ui, "import", &format!("Update project ({} new {})", git.behind, if git.behind == 1 { "change" } else { "changes" }), "Pull the new commits from the server").clicked() { acts.push(Do::Pull); } }
+        else if self.fetching.is_some() { ui.spinner(); ui.label(RichText::new("Checking for changes…").small().color(theme::BONE3)); }
+        else if !git.remote.is_empty() { if ui.add(egui::Button::new(RichText::new("✔ Up to date").small().color(theme::MOSS)).frame(false)).on_hover_text("Click to check again").clicked() { acts.push(Do::Fetch); } }
+    }
+
+    pub fn ui(&self, ui: &mut egui::Ui, width: f32, hidden: &[String], name: &str, acts: &mut Vec<Do>) {
+        if self.data.folder.as_os_str().is_empty() { return; }
+        let data = &self.data; let people = team::load();
+        if self.welcome.as_deref() == Some(data.folder.as_path()) { self.welcome_card(ui, width, name, acts); ui.add_space(10.0); }
+        ui.horizontal(|ui| {
+            ui.label(RichText::new("OVERVIEW").font(egui::FontId::new(13.5, theme::logo_font())).color(theme::EMBER_HI));
+            ui.menu_button(RichText::new("Widgets ▾").small(), |ui| { for (id, title) in WIDGETS { let mut on = !hidden.iter().any(|h| h == id); if ui.checkbox(&mut on, title).changed() { let mut next = hidden.to_vec(); next.retain(|h| h != id); if !on { next.push(id.to_string()); } acts.push(Do::Hidden(next)); } } }).response.on_hover_text("Choose which boxes show here");
+        });
+        ui.add_space(4.0);
+        let open = |acts: &mut Vec<Do>, id: &str| if let Some(m) = suite::module(id) { acts.push(Do::Open(m)); };
+        let mut cards: Vec<(&str, Box<dyn FnOnce(&mut egui::Ui, &mut Vec<Do>) + '_>)> = vec![];
+        if let Some(git) = &data.git { cards.push(("git", Box::new(move |ui, acts| {
+            quiet(ui, &format!("{} · {}{}", git.branch, if git.dirty == 0 { "nothing to commit".to_string() } else { format!("{} {} changed", git.dirty, if git.dirty == 1 { "file" } else { "files" }) }, if git.ahead > 0 { format!(" · {} to push", git.ahead) } else { String::new() }));
+            for c in git.commits.iter().take(4) { if row(ui, theme::TEAL, &c.summary, &since(c.at)).on_hover_text(format!("{}\n{}", c.summary, c.who)).clicked() { open(acts, "projects"); } }
+            if git.commits.is_empty() { quiet(ui, "No commits yet"); }
+            if ui.button("Open Git Tracker").clicked() { open(acts, "projects"); }
+        }))); }
+        cards.push(("tasks", Box::new(|ui, acts| {
+            for t in data.tasks.iter().take(5) { if row(ui, if t.state >= 2 { theme::EMBER } else { theme::GOLD }, &t.title, if t.due.is_empty() { &t.column } else { &t.due }).clicked() && let Some(m) = suite::module("board") { acts.push(Do::OpenFile(m, t.file.clone())); } }
+            if data.tasks.is_empty() { quiet(ui, "No open tasks"); if ui.button("Open Board").clicked() { open(acts, "board"); } }
+            else if data.tasks.len() > 5 { quiet(ui, &format!("and {} more", data.tasks.len() - 5)); }
+        })));
+        let who = people.clone();
+        cards.push(("mine", Box::new(move |ui, acts| {
+            let Some(me) = who.mine() else { quiet(ui, "Say who you are in Team to see your own work here."); if ui.button("Open Team").clicked() { open(acts, "team"); } return };
+            quiet(ui, &format!("You are {}", me.name));
+            let cards: Vec<&Task> = data.tasks.iter().filter(|t| mine(&who, &t.who, "")).collect();
+            for t in cards.iter().take(4) { if row(ui, theme::EMBER, &t.title, &t.column).clicked() && let Some(m) = suite::module("board") { acts.push(Do::OpenFile(m, t.file.clone())); } }
+            if cards.is_empty() { quiet(ui, "No open cards with your name"); }
+            if let Some(git) = &data.git { let done = git.commits.iter().filter(|c| mine(&who, &c.who, &c.email)).count(); quiet(ui, &format!("{done} of the last {} commits are yours", git.commits.len())); }
+        })));
+        if !data.bugs.is_empty() { cards.push(("bugs", Box::new(|ui, acts| {
+            for (title, severity, file) in data.bugs.iter().take(5) { let tint = match severity { 3 => theme::DANGER, 2 => theme::WARN, _ => theme::BONE3 }; if row(ui, tint, title, ["Low", "Normal", "High", "Blocker"][(*severity).min(3) as usize]).clicked() && let Some(m) = suite::module("playtest") { acts.push(Do::OpenFile(m, file.clone())); } }
+            quiet(ui, &format!("{} open", data.bugs.len()));
+        }))); }
+        if let Some((title, end)) = &data.jam_end { cards.push(("jam", Box::new(move |ui, acts| {
+            let left = end - now(); ui.label(RichText::new(if left <= 0 { "Over".to_string() } else if left > 172_800 { format!("{} days left", left / 86_400) } else { format!("{} hours left", left / 3600) }).size(20.0).color(if left < 86_400 { theme::WARN } else { theme::BONE }));
+            quiet(ui, title); if ui.button("Open Jams").clicked() { open(acts, "jams"); }
+        }))); }
+        cards.retain(|c| !hidden.iter().any(|h| h == c.0));
+        let columns = ((width / 300.0).floor() as usize).clamp(1, 4); let each = (width - 10.0 * (columns as f32 - 1.0)) / columns as f32;
+        let mut queue = cards.into_iter().peekable();
+        while queue.peek().is_some() {
+            ui.horizontal_top(|ui| { ui.spacing_mut().item_spacing.x = 10.0; for _ in 0..columns { let Some((id, body)) = queue.next() else { break }; ui.allocate_ui_with_layout(vec2(each, 0.0), egui::Layout::top_down(egui::Align::Min), |ui| { theme::card().show(ui, |ui| { ui.set_width(each - 24.0); ui.set_min_height(120.0); ui.label(RichText::new(WIDGETS.iter().find(|w| w.0 == id).map_or("", |w| w.1)).font(egui::FontId::new(13.0, theme::semibold())).color(theme::BONE)); ui.add_space(2.0); body(ui, acts); }); }); } });
+            ui.add_space(10.0);
+        }
+    }
+
+    fn welcome_card(&self, ui: &mut egui::Ui, width: f32, name: &str, acts: &mut Vec<Do>) {
+        let data = &self.data;
+        egui::Frame::new().fill(theme::INK2).stroke(egui::Stroke::new(1.5, theme::EMBER)).corner_radius(10.0).inner_margin(egui::Margin::same(14)).show(ui, |ui| {
+            ui.set_width(width - 30.0);
+            ui.label(RichText::new(format!("✔ {name} is in Kiln. What next?")).size(17.0).strong().color(theme::BONE));
+            let found = match &data.game { Some((_, scenes, scripts)) => format!("It is a game with {scenes} scenes and {scripts} scripts. Forge is loaded in the tabs above."), None => format!("It has {} files Kiln can open.", data.files.values().map(|f| f.0).sum::<usize>()) };
+            ui.add(egui::Label::new(RichText::new(found).color(theme::BONE2)).wrap());
+            ui.add_space(6.0);
+            ui.horizontal_wrapped(|ui| {
+                if data.game.is_some() && theme::primary_button(ui, "play", "Open the game in Forge", "See scenes, scripts and press Play").clicked() && let Some(m) = suite::module("engine") { acts.push(Do::Open(m)); }
+                if ui.button("Plan the work on a Board").clicked() && let Some(m) = suite::module("board") { acts.push(Do::Open(m)); }
+                if data.git.is_some() && ui.button("See its history").clicked() && let Some(m) = suite::module("projects") { acts.push(Do::Open(m)); }
+                if ui.button("Got it").clicked() { acts.push(Do::CloseWelcome); }
+            });
+        });
+    }
+}
+
+fn quiet(ui: &mut egui::Ui, text: &str) { ui.add(egui::Label::new(RichText::new(text).small().color(theme::BONE3)).wrap()); }
+fn row(ui: &mut egui::Ui, tint: egui::Color32, title: &str, side: &str) -> egui::Response {
+    let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 22.0), egui::Sense::click());
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, format!("{title} {side}")));
+    let p = ui.painter();
+    if resp.hovered() { p.rect_filled(rect, 4.0, theme::INK3); }
+    p.rect_filled(egui::Rect::from_min_size(rect.min + vec2(2.0, 5.0), vec2(3.0, 12.0)), 1.0, tint);
+    let side_font = egui::FontId::proportional(11.0); let side_text = theme::elide(p, side, &side_font, rect.width() * 0.4, false);
+    let side_width = p.layout_no_wrap(side_text.clone(), side_font.clone(), theme::BONE3).size().x;
+    theme::text_fit(p, rect.left_center() + vec2(11.0, 0.0), egui::Align2::LEFT_CENTER, title, egui::FontId::proportional(12.5), theme::BONE, (rect.width() - side_width - 26.0).max(20.0), false);
+    p.text(rect.right_center() - vec2(5.0, 0.0), egui::Align2::RIGHT_CENTER, side_text, side_font, theme::BONE3);
+    resp.on_hover_cursor(egui::CursorIcon::PointingHand)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test] fn open_cards_and_open_bugs_are_listed() {
+        let board = serde_json::json!({"boards": [{"columns": [{"name": "To do", "state": 1, "cards": [{"title": "a", "who": "Rae"}, {"title": "gone", "archived": true}]}, {"name": "Done", "state": 3, "cards": [{"title": "old"}]}]}]});
+        assert_eq!(tasks_in(&board, Path::new("b")).iter().map(|t| t.title.as_str()).collect::<Vec<_>>(), ["a"]);
+        let bugs = serde_json::json!({"reports": [{"title": "x", "status": 0, "severity": 3}, {"title": "y", "status": 2}]});
+        assert_eq!(bugs_in(&bugs, Path::new("p")).len(), 1);
+    }
+    #[test] fn a_git_folder_reports_its_commits() {
+        let d = std::env::temp_dir().join(format!("kiln-overview-{}", std::process::id())); let _ = std::fs::remove_dir_all(&d); std::fs::create_dir_all(&d).unwrap();
+        let repo = git2::Repository::init(&d).unwrap(); { let mut config = repo.config().unwrap(); config.set_str("user.name", "T").unwrap(); config.set_str("user.email", "t@example.com").unwrap(); }
+        std::fs::write(d.join("a.txt"), "x").unwrap(); core::commit_all(&d, "first thing").unwrap();
+        let git = read_git(&d).unwrap(); assert_eq!((git.commits.len(), git.commits[0].summary.as_str(), git.dirty), (1, "first thing", 0));
+        let data = gather(&d, ""); assert!(data.git.is_some() && data.files.is_empty());
+        let _ = std::fs::remove_dir_all(d);
+    }
+}

@@ -67,7 +67,7 @@ impl Rig2d {
             let (rect, r) = ui.allocate_exact_size(vec2(sz.x.max(60.0), sz.y), egui::Sense::click()); let p = ui.painter();
             p.rect_filled(rect, 0.0, if i == cur { theme::INK3 } else { theme::INK1 }); p.rect_stroke(rect, 0.0, Stroke::new(if i == cur { 2.0 } else { 1.0 }, if i == cur { theme::EMBER_HI } else if r.hovered() { theme::BONE3 } else { theme::LINE }), egui::StrokeKind::Inside);
             if let Some((tid, s)) = th { p.image(tid, Rect::from_center_size(rect.center_top() + vec2(0.0, 4.0 + s.y / 2.0), s), Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE); } else { p.text(rect.center() - vec2(0.0, 6.0), egui::Align2::CENTER_CENTER, "group", egui::FontId::proportional(10.0), theme::BONE3); }
-            p.text(rect.center_bottom() - vec2(0.0, 7.0), egui::Align2::CENTER_CENTER, format!("{} {}", i + 1, names[i].chars().take(9).collect::<String>()), egui::FontId::proportional(9.5), if i == cur { theme::EMBER_HI } else { theme::BONE2 });
+            p.text(rect.center_bottom() - vec2(0.0, 7.0), egui::Align2::CENTER_CENTER, format!("{} {}", i + 1, names[i].chars().take(9).collect::<String>()), egui::FontId::proportional(10.0), if i == cur { theme::EMBER_HI } else { theme::BONE2 });
             if r.on_hover_text(format!("{} (key {})", names[i], i + 1)).clicked() { pick = Some(i); } } });
         if let Some(i) = pick { self.set_switch(id, i); }
         ui.horizontal_wrapped(|ui| {

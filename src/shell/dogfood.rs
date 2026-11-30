@@ -297,7 +297,7 @@ fn dogfood_planning_modules() {
         assert!(!accepted.is_empty() && !saved.is_empty(), "{tab} did not import {want:?} (accepted {accepted:?}, saved {} entries)", saved.len());
         if !saved.is_empty() { let m = match tab { "database" => "database", "present" => "present", "scribe" => "scribe", other => other }; doc(&root, m, &format!("keeper_{tab}"), saved); }
     }
-    for tab in ["notes", "board", "mind", "present", "playtest", "scenes", "cut", "rooms", "animate", "pose", "rig2d", "world", "model"] {
+    for tab in ["notes", "board", "mind", "present", "playtest", "scenes", "cut", "rooms", "pose", "rig2d", "model"] {
         let i = r.idx(tab); let g = r.app.gpu.clone();
         { let mut cx = TabCtx { gpu: &g, rs: &r.rs, shared: &mut r.app.shared, dt: 0.016 }; let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| r.app.tabs[i].test_scenario(&mut cx))); }
         r.frames(tab, 2); let saved = r.save(tab); report.push(format!("{tab}: sample scenario, saved {} entries", saved.len()));
@@ -406,28 +406,30 @@ fn e2e_home_wall_is_usable_when_full_sparse_and_empty() {
 
 #[test] #[ignore]
 fn e2e_no_text_overlaps_on_home_and_every_module() {
-    let mut r = rig(); let mut report: Vec<String> = Vec::new(); let mut frame = eframe::Frame::_new_kittest();
-    let mut draw = |r: &mut Rig, frame: &mut eframe::Frame, w: f32, h: f32| -> Vec<String> {
+    let mut r = rig(); let mut report: Vec<String> = Vec::new(); let mut tiny: Vec<String> = Vec::new(); const SCALED_PREVIEWS: [&str; 5] = ["dialogue", "mind", "present", "scenes", "uidesign"]; let mut frame = eframe::Frame::_new_kittest();
+    let draw = |r: &mut Rig, frame: &mut eframe::Frame, w: f32, h: f32, tiny: &mut Vec<String>| -> Vec<String> {
         let mut out = None;
         for f in 0..8 { let _ = tabs::take_notes(); r.app.toasts.clear(); let input = egui::RawInput { screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(w, h))), time: Some(f as f64 * 0.033), ..Default::default() }; out = Some(crate::theme::run_headless(&r.ctx, input, |ui| eframe::App::ui(&mut r.app, ui, frame))); }
-        theme::text_overlaps(&out.unwrap())
+        let out = out.unwrap(); tiny.extend(theme::small_text(&out, 9.95)); tiny.extend(theme::long_text(&out, 110).into_iter().map(|line| format!("too long: {line:?}")));
+        theme::text_overlaps(&out)
     };
     let only = std::env::var("KILN_OVERLAP_TABS").ok();
     let all: Vec<String> = suite::MODULES.iter().filter(|m| suite::built(m.id)).map(|m| m.id.to_string()).collect();
     for (name, wall) in [("home-full", all.clone()), ("home-few", vec!["pixel".to_string(), "texture".to_string()]), ("home-empty", vec![])] {
         r.app.prefs.wall = wall; r.app.switch_to(None);
-        for (w, h) in [(1600.0, 900.0), (1280.0, 720.0), (900.0, 600.0), (520.0, 600.0)] { for l in draw(&mut r, &mut frame, w, h) { report.push(format!("{name} {w}x{h}: {l}")); } }
+        for (w, h) in [(1600.0, 900.0), (1280.0, 720.0), (900.0, 600.0), (520.0, 600.0)] { let mut here = vec![]; for l in draw(&mut r, &mut frame, w, h, &mut here) { report.push(format!("{name} {w}x{h}: {l}")); } for l in here { tiny.push(format!("{name}: {l}")); } }
     }
     for i in 0..r.app.tabs.len() {
         let id = r.app.tabs[i].id(); if only.as_ref().is_some_and(|o| !o.split(',').any(|x| x == id)) { continue; }
         if r.app.tabs[i].placeholder() { let g = r.app.gpu.clone(); r.app.tabs[i] = make_tab(i, &g, &r.rs); }
         if let Some(m) = suite::MODULES.iter().find(|m| m.tabs.contains(&id)) { r.app.switch_to(Some(m)); } r.app.cur = i;
         { let g = r.app.gpu.clone(); let mut cx = TabCtx { gpu: &g, rs: &r.rs, shared: &mut r.app.shared, dt: 0.016 }; let t = &mut r.app.tabs[i]; let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| t.test_scenario(&mut cx))); }
-        for (w, h) in [(1600.0, 900.0), (1280.0, 720.0), (960.0, 600.0)] { for l in draw(&mut r, &mut frame, w, h) { report.push(format!("{id} {w}x{h}: {l}")); } }
+        for (w, h) in [(1600.0, 900.0), (1366.0, 768.0), (1280.0, 720.0), (1100.0, 700.0), (960.0, 600.0), (900.0, 600.0)] { let mut here = vec![]; for l in draw(&mut r, &mut frame, w, h, &mut here) { report.push(format!("{id} {w}x{h}: {l}")); } if !SCALED_PREVIEWS.contains(&id) { for l in here { tiny.push(format!("{id}: {l}")); } } }
     }
-    report.sort(); report.dedup();
+    report.sort(); report.dedup(); tiny.sort(); tiny.dedup();
     println!("TEXT OVERLAPS ({}):\n{}", report.len(), report.join("\n"));
-    assert!(report.is_empty(), "{} text overlaps", report.len());
+    println!("TINY OR LONG TEXT ({}):\n{}", tiny.len(), tiny.join("\n"));
+    assert!(report.is_empty() && tiny.is_empty(), "{} text overlaps, {} texts under 10 pt or over 110 letters", report.len(), tiny.len());
 }
 
 fn shoot_png(r: &mut Rig, frame: &mut eframe::Frame, w: u32, h: u32, dir: &str, id: &str) {

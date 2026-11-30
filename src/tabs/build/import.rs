@@ -78,7 +78,7 @@ pub fn import_into(scene: &mut BuildScene, shared: &mut Shared, bytes: &[u8], ba
     let g = gltf::Gltf::from_slice(bytes)?; let doc = &g.document; let mut rep = Report::default();
     let mut bufs: Vec<Vec<u8>> = vec![];
     for b in doc.buffers() { bufs.push(match b.source() { gltf::buffer::Source::Bin => g.blob.clone().ok_or_else(|| anyhow!("missing BIN chunk"))?, gltf::buffer::Source::Uri(u) => load_uri(u, base)? }); }
-    let mut used_img: Vec<usize> = doc.materials().filter_map(|m| m.pbr_metallic_roughness().base_color_texture().map(|t| t.texture().source().index())).collect(); used_img.sort_unstable(); used_img.dedup();
+    let mut used_img: Vec<usize> = doc.materials().flat_map(|m| [m.pbr_metallic_roughness().base_color_texture().map(|t| t.texture().source().index()), m.normal_texture().map(|t| t.texture().source().index()), m.pbr_metallic_roughness().metallic_roughness_texture().map(|t| t.texture().source().index()), m.occlusion_texture().map(|t| t.texture().source().index())]).flatten().collect(); used_img.sort_unstable(); used_img.dedup();
     let imgs: Vec<(usize, Result<(u32, u32, Vec<u8>)>)> = used_img.par_iter().map(|&i| {
         let im = doc.images().nth(i).unwrap();
         let data = match im.source() { gltf::image::Source::View { view, .. } => bufs.get(view.buffer().index()).and_then(|b| b.get(view.offset()..view.offset() + view.length())).map(|s| s.to_vec()).ok_or_else(|| anyhow!("bad image view")), gltf::image::Source::Uri { uri, .. } => load_uri(uri, base) };
@@ -86,12 +86,28 @@ pub fn import_into(scene: &mut BuildScene, shared: &mut Shared, bytes: &[u8], ba
     let mut tex_of: HashMap<usize, u32> = HashMap::new();
     for (i, r) in imgs { match r { Ok((w, h, px)) => { let name = doc.images().nth(i).and_then(|m| m.name().map(|s| s.to_string())).unwrap_or_else(|| format!("{stem}_tex{i}")); tex_of.insert(i, shared.add_texture(&name, w, h, px)); rep.textures += 1; } Err(e) => rep.warnings.push(format!("image {i}: {e}")) } }
     let mut mat_map: HashMap<usize, MatId> = HashMap::new();
+    let raw_json = super::matmore::gltf_json(bytes);
     for m in doc.materials() { let Some(mi) = m.index() else { continue };
         let pbr = m.pbr_metallic_roughness(); let tex = pbr.base_color_texture().and_then(|t| tex_of.get(&t.texture().source().index()).copied());
         let id = scene.new_material(m.name().unwrap_or(&format!("{stem}_mat{mi}")), tex); let bc = pbr.base_color_factor();
         let mt = scene.mat_mut(id).unwrap(); mt.color = enc3([bc[0], bc[1], bc[2]]); mt.roughness = pbr.roughness_factor(); mt.metallic = pbr.metallic_factor();
         mt.alpha = match m.alpha_mode() { gltf::material::AlphaMode::Opaque => AlphaMode::Opaque, gltf::material::AlphaMode::Mask => AlphaMode::Cutout, gltf::material::AlphaMode::Blend => AlphaMode::Blend }; mt.cutoff = m.alpha_cutoff().unwrap_or(0.5);
         mt.double_sided = m.double_sided(); mt.unlit = m.unlit(); let em = m.emissive_factor(); mt.emissive = enc3(em); mt.emissive_strength = m.emissive_strength().unwrap_or(1.0);
+        if let Some(n) = m.normal_texture() { if let Some(t) = tex_of.get(&n.texture().source().index()) { mt.set_normal_map(Some(*t)); mt.set_normal_strength(n.scale()); } }
+        if let Some(raw) = raw_json.get("materials").and_then(|v| v.get(mi)) { let coat = super::matmore::coat_from_gltf(raw); if !coat.plain() { mt.set_coat(coat); } }
+        {
+            use super::matmore::{channel, MapKind};
+            let packed = pbr.metallic_roughness_texture().and_then(|t| tex_of.get(&t.texture().source().index()).copied());
+            let occlusion = m.occlusion_texture().and_then(|t| tex_of.get(&t.texture().source().index()).copied());
+            let (rough, metal) = (mt.roughness, mt.metallic);
+            let name = mt.name.clone();
+            for (kind, from, k) in [(MapKind::Roughness, packed, 1usize), (MapKind::Metal, packed, 2), (MapKind::Occlusion, occlusion, 0)] {
+                let Some(t) = from.and_then(|t| shared.texture(t)).map(|t| (t.w, t.h, channel(&t.rgba, k))) else { continue };
+                if t.2.chunks_exact(4).all(|c| c[0] > 250) { continue; }
+                let made = shared.add_texture(&format!("{name}_{}", match kind { MapKind::Roughness => "roughness", MapKind::Metal => "metal", _ => "occlusion" }), t.0, t.1, t.2);
+                if let Some(mt) = scene.mat_mut(id) { mt.set_map(kind, Some(made)); mt.roughness = rough; mt.metallic = metal; }
+            }
+        }
         mat_map.insert(mi, id); rep.materials += 1; }
     let meshes: Vec<Built> = doc.meshes().collect::<Vec<_>>().into_par_iter().map(|m| build_mesh(m, &bufs, &mat_map)).collect();
     let joints: std::collections::HashSet<usize> = doc.skins().flat_map(|s| s.joints().map(|j| j.index()).collect::<Vec<_>>()).collect();
@@ -114,7 +130,7 @@ pub fn import_into(scene: &mut BuildScene, shared: &mut Shared, bytes: &[u8], ba
         if let Some(c) = n.camera() { if let gltf::camera::Projection::Perspective(p) = c.projection() { scene.obj_mut(id).unwrap().cam = Some(CameraData { fov: p.yfov().to_degrees(), near: p.znear(), far: p.zfar().unwrap_or(100.0) }); }
             else { scene.obj_mut(id).unwrap().cam = Some(CameraData::default()); } rep.cameras += 1; }
         if let Some(l) = n.light() { use gltf::khr_lights_punctual::Kind; let (kind, angle) = match l.kind() { Kind::Directional => (LightKind::Dir, 40.0), Kind::Point => (LightKind::Omni, 40.0), Kind::Spot { outer_cone_angle, .. } => (LightKind::Spot, outer_cone_angle.to_degrees()) };
-            scene.obj_mut(id).unwrap().light = Some(Light { kind, color: enc3(l.color()), energy: l.intensity(), range: l.range().unwrap_or(8.0), angle }); rep.lights += 1; }
+            scene.obj_mut(id).unwrap().light = Some(Light { kind, color: enc3(l.color()), energy: l.intensity(), range: l.range().unwrap_or(8.0), angle, ..Default::default() }); rep.lights += 1; }
         if kind == ObjKind::Bone { rep.bones += 1; let len = n.children().filter(|c| joints.contains(&c.index())).map(|c| Vec3::from(c.transform().decomposed().0).length() * Vec3::from(s).max_element().max(1e-4)).next().unwrap_or(0.2); scene.obj_mut(id).unwrap().length = len.max(0.02); }
         node_obj.insert(n.index(), id); node_obj.insert(mn.index(), id); rep.objects += 1;
         for c in n.children() { if c.index() == mn.index() { continue; } make(c, Some(id), scene, meshes, joints, node_obj, rep); }
@@ -153,12 +169,12 @@ pub fn import_into(scene: &mut BuildScene, shared: &mut Shared, bytes: &[u8], ba
             } else { for i in 0..n { keys.push((times[i], val(i).to_vec(), if interp == I::Step { Ease::Step } else { Ease::Linear })); } }
             let tr = anim.tracks.entry(oid).or_default();
             match ch.target().property() {
-                gltf::animation::Property::Translation => { *tr.chan_mut(&Chan::Pos) = keys.iter().map(|(t, v, e)| Key { t: *t, v: [v[0], v[1], v[2]], e: *e }).collect(); }
-                gltf::animation::Property::Scale => { *tr.chan_mut(&Chan::Scl) = keys.iter().map(|(t, v, e)| Key { t: *t, v: [v[0], v[1], v[2]], e: *e }).collect(); }
-                gltf::animation::Property::Rotation => { *tr.chan_mut(&Chan::Rot) = keys.iter().map(|(t, v, e)| Key { t: *t, v: clip::euler_of(Quat::from_xyzw(v[0], v[1], v[2], v[3]).normalize()), e: *e }).collect(); }
+                gltf::animation::Property::Translation => { *tr.chan_mut(&Chan::Pos) = keys.iter().map(|(t, v, e)| Key { t: *t, v: [v[0], v[1], v[2]], e: *e, b: None }).collect(); }
+                gltf::animation::Property::Scale => { *tr.chan_mut(&Chan::Scl) = keys.iter().map(|(t, v, e)| Key { t: *t, v: [v[0], v[1], v[2]], e: *e, b: None }).collect(); }
+                gltf::animation::Property::Rotation => { *tr.chan_mut(&Chan::Rot) = keys.iter().map(|(t, v, e)| Key { t: *t, v: clip::euler_of(Quat::from_xyzw(v[0], v[1], v[2], v[3]).normalize()), e: *e, b: None }).collect(); }
                 gltf::animation::Property::MorphTargetWeights => {
                     let names: Vec<String> = scene.obj(oid).map(|o| o.morphs.iter().map(|m| m.name.clone()).collect()).unwrap_or_default();
-                    for (k, nm) in names.iter().enumerate() { if k < dim_eff { *tr.chan_mut(&Chan::Morph(nm.clone())) = keys.iter().map(|(t, v, e)| Key { t: *t, v: [v[k], 0.0, 0.0], e: *e }).collect(); } } }
+                    for (k, nm) in names.iter().enumerate() { if k < dim_eff { *tr.chan_mut(&Chan::Morph(nm.clone())) = keys.iter().map(|(t, v, e)| Key { t: *t, v: [v[k], 0.0, 0.0], e: *e, b: None }).collect(); } } }
             }
         }
         anim.length = len.max(0.1); anim.prune(); if anim.tracks.is_empty() { continue; } scene.anims.push(anim); rep.anims += 1;
@@ -170,7 +186,70 @@ pub fn import_into(scene: &mut BuildScene, shared: &mut Shared, bytes: &[u8], ba
 pub fn import_file(scene: &mut BuildScene, shared: &mut Shared, p: &Path) -> Result<(Report, Vec<ObjId>)> {
     let stem = p.file_stem().and_then(|s| s.to_str()).unwrap_or("import").to_string(); let is_fbx = p.extension().is_some_and(|e| e.eq_ignore_ascii_case("fbx"));
     let src = if is_fbx { crate::import::convert::fbx_to_glb(p).map_err(|e| anyhow::anyhow!(e))? } else { p.to_path_buf() };
-    let bytes = std::fs::read(&src); let r = bytes.map_err(anyhow::Error::from).and_then(|b| import_into(scene, shared, &b, if is_fbx { p.parent() } else { src.parent() }, &stem)); if is_fbx { let _ = std::fs::remove_file(&src); } r
+    if is_fbx { return import_converted(scene, shared, p, &src); }
+    let kind = p.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
+    match kind.as_str() {
+        "obj" => return import_obj(scene, shared, p, &stem),
+        "stl" => { let m = super::formats::stl_in(&std::fs::read(p)?, 1.0).map_err(|e| anyhow::anyhow!(e))?; return Ok(placed(scene, &stem, m)); }
+        "ply" => { let m = super::formats::ply_in(&std::fs::read(p)?).map_err(|e| anyhow::anyhow!(e))?; return Ok(placed(scene, &stem, m)); }
+        k if super::formats::CONVERTED.contains(&k) => { let bytes = super::formats::convert_in(p).map_err(|e| anyhow::anyhow!(e))?; return import_into(scene, shared, &bytes, p.parent(), &stem); }
+        _ => {}
+    }
+    let bytes = std::fs::read(&src)?; import_into(scene, shared, &bytes, src.parent(), &stem)
+}
+
+fn placed(scene: &mut BuildScene, name: &str, mesh: EMesh) -> (Report, Vec<ObjId>) {
+    let name = scene.unique_name(name, None); let id = scene.add_mesh_object(&name, mesh); scene.touch();
+    (Report { meshes: 1, objects: 1, ..Default::default() }, vec![id])
+}
+
+fn import_obj(scene: &mut BuildScene, shared: &mut Shared, p: &Path, stem: &str) -> Result<(Report, Vec<ObjId>)> {
+    let text = String::from_utf8_lossy(&std::fs::read(p)?).into_owned();
+    let (parts, libraries) = super::formats::obj_in(&text, stem).map_err(|e| anyhow::anyhow!(e))?;
+    let folder = p.parent().unwrap_or_else(|| Path::new("."));
+    let mut report = Report::default();
+    let mut defined = vec![];
+    for library in libraries { match std::fs::read_to_string(folder.join(&library)) { Ok(t) => defined.extend(super::formats::mtl_in(&t)), Err(_) => report.warnings.push(format!("the material file {library} was not found")) } }
+    let mut textures: HashMap<String, u32> = HashMap::new();
+    let mut load = |file: &str, shared: &mut Shared, report: &mut Report| -> Option<u32> {
+        if let Some(t) = textures.get(file) { return Some(*t); }
+        let path = folder.join(file);
+        let made = std::fs::read(&path).ok().and_then(|b| crate::imgfmt::load(&b).ok()).map(|i| i.to_rgba8());
+        let Some(picture) = made else { report.warnings.push(format!("the picture {file} could not be read")); return None };
+        let name = path.file_stem().map_or_else(|| file.to_string(), |s| s.to_string_lossy().into_owned());
+        let id = shared.add_texture(&name, picture.width(), picture.height(), picture.into_raw()); textures.insert(file.to_string(), id); report.textures += 1; Some(id)
+    };
+    let mut materials: HashMap<String, MatId> = HashMap::new();
+    let mut roots = vec![];
+    for mut part in parts {
+        let mut slots = vec![];
+        for name in &part.materials {
+            if name.is_empty() { slots.push(None); continue; }
+            if let Some(id) = materials.get(name) { slots.push(Some(*id)); continue; }
+            let found = defined.iter().find(|m| &m.name == name).cloned().unwrap_or_default();
+            let picture = found.picture.as_deref().and_then(|f| load(f, shared, &mut report));
+            let normal = found.normal.as_deref().and_then(|f| load(f, shared, &mut report));
+            let id = scene.new_material(name, picture);
+            if let Some(m) = scene.mat_mut(id) {
+                if let Some(c) = found.colour.filter(|_| picture.is_none()) { m.color = c; }
+                if let Some(v) = found.rough { m.roughness = v.clamp(0.0, 1.0); }
+                if let Some(v) = found.metal { m.metallic = v.clamp(0.0, 1.0); }
+                if let Some(c) = found.glow { m.emissive = c.map(|v| v.min(1.0)); }
+                if found.alpha.is_some_and(|a| a < 0.999) { m.alpha = AlphaMode::Blend; }
+                if normal.is_some() { m.set_normal_map(normal); }
+            }
+            materials.insert(name.clone(), id); report.materials += 1; slots.push(Some(id));
+        }
+        for f in part.mesh.faces.iter_mut() { f.m = f.m.and_then(|i| slots.get(i as usize).copied().flatten()); }
+        let name = scene.unique_name(&part.name, None); roots.push(scene.add_mesh_object(&name, part.mesh)); report.meshes += 1; report.objects += 1;
+    }
+    scene.touch();
+    Ok((report, roots))
+}
+
+pub fn import_converted(scene: &mut BuildScene, shared: &mut Shared, original: &Path, converted: &Path) -> Result<(Report, Vec<ObjId>)> {
+    let stem = original.file_stem().and_then(|s| s.to_str()).unwrap_or("import").to_string();
+    let r = std::fs::read(converted).map_err(anyhow::Error::from).and_then(|b| import_into(scene, shared, &b, original.parent(), &stem)); let _ = std::fs::remove_file(converted); r
 }
 
 #[cfg(test)]
@@ -183,7 +262,7 @@ mod tests {
             let v: Vec<P3> = o.mesh.verts.iter().map(|p| [p[0], p[1] + 0.5, p[2]]).collect(); o.morphs.push(Morph { name: "Up".into(), weight: 0.25, verts: v }); }
         let l = s.add_object("Lamp", ObjKind::Light); s.obj_mut(l).unwrap().light = Some(Light::default()); s.set_parent(l, Some(id));
         let c = s.add_object("Cam", ObjKind::Camera); s.obj_mut(c).unwrap().cam = Some(CameraData::default());
-        let mut a = Anim::new(1, "Walk"); let tr = a.tracks.entry(id).or_default(); tr.pos = vec![Key { t: 0.0, v: [0.0; 3], e: Ease::Linear }, Key { t: 1.0, v: [1.0, 0.0, 0.0], e: Ease::Linear }]; tr.morph.insert("Up".into(), vec![Key { t: 0.0, v: [0.0; 3], e: Ease::Linear }, Key { t: 1.0, v: [1.0, 0.0, 0.0], e: Ease::Linear }]); a.length = 1.0; s.anims.push(a);
+        let mut a = Anim::new(1, "Walk"); let tr = a.tracks.entry(id).or_default(); tr.pos = vec![Key { t: 0.0, v: [0.0; 3], e: Ease::Linear, b: None }, Key { t: 1.0, v: [1.0, 0.0, 0.0], e: Ease::Linear, b: None }]; tr.morph.insert("Up".into(), vec![Key { t: 0.0, v: [0.0; 3], e: Ease::Linear, b: None }, Key { t: 1.0, v: [1.0, 0.0, 0.0], e: Ease::Linear, b: None }]); a.length = 1.0; s.anims.push(a);
         let glb = glb::export_glb(&s, &sh).unwrap();
         let mut s2 = BuildScene::default(); let mut sh2 = Shared::default(); let (rep, roots) = import_into(&mut s2, &mut sh2, &glb, None, "t").unwrap();
         println!("{}", rep.summary()); assert_eq!(rep.objects, 3); assert_eq!(roots.len(), 2);

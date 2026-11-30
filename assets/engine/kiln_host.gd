@@ -5255,7 +5255,12 @@ func _api_sm(a):
 	if pl is AnimationPlayer:
 		for an in pl.get_animation_list():
 			anims.append(str(an))
-	return _ok({"has": true, "states": states, "trans": trans, "anims": anims})
+	var now := ""
+	if tree.active:
+		var playback = tree.get("parameters/playback")
+		if playback is AnimationNodeStateMachinePlayback and playback.is_playing():
+			now = str(playback.get_current_node())
+	return _ok({"has": true, "states": states, "trans": trans, "anims": anims, "now": now})
 
 func _api_sm_add(a):
 	var sm = _sm(str(a[0]))

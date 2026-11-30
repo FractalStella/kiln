@@ -230,7 +230,6 @@ pub struct Hit { pub label: String, pub detail: String, pub group: String, pub t
 
 impl Docs {
     pub fn entry(&self, id: &str) -> Option<&Entry> { self.by_id.get(id).map(|i| &self.entries[*i]) }
-    pub fn alias(&self, word: &str) -> Option<&Entry> { self.by_alias.get(&word.to_lowercase()).map(|i| &self.entries[*i]) }
     pub fn class(&self, name: &str) -> Option<&ClassDoc> { self.classes.get(name) }
     pub fn chain(&self, name: &str) -> Vec<&ClassDoc> { let mut v = vec![]; let mut c = name.to_string(); while let Some(d) = self.classes.get(&c) { v.push(d); if v.len() > 40 || d.inherits.is_empty() { break; } c = d.inherits.clone(); } v }
     pub fn member(&self, class: &str, name: &str) -> Option<(&ClassDoc, &Member)> { for c in self.chain(class) { if let Some(m) = c.members.iter().find(|m| m.name == name) { return Some((c, m)); } } None }

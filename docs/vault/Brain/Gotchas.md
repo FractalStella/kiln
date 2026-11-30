@@ -1,5 +1,11 @@
 # Gotchas
 
+## One setting, one place (2026-11-29)
+Preferences set the background pattern every frame and so overrode Settings > Look > Show the pattern. Do not add the same setting in two places. Top bar: lay out the right side first and measure it; never guess its width.
+
+## Windows tests under Wine (2026-11-29)
+`tools/test_windows.sh` cross-builds the tests and runs them headless in `target/wineprefix`. Wine reuses process ids, so a test temp folder named by pid must be removed before use. Windows ignores letter case in folder names and shows backslashes: compare with the real spelling and print `/`. It is not a substitute for a real Windows PC.
+
 Build / install
 - `./install.sh` after every change. A running Kiln keeps old code: the user must reopen it.
 - Builds are niced via ~/.cargo/nice-rustc (parallel compiles lagged the PC).

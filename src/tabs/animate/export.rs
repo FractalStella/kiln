@@ -22,7 +22,7 @@ pub fn sample_times(keys: &[Key], fps: f32, length: f32) -> Vec<f32> {
 
 fn merged_times(chs: &[&[Key]], fps: f32, length: f32) -> Vec<f32> {
     let mut t: Vec<f32> = chs.iter().flat_map(|k| sample_times(k, fps, length)).collect();
-    t.sort_by(|a, b| a.partial_cmp(b).unwrap()); t.dedup_by(|a, b| (*a - *b).abs() < 1e-5); t
+    t.sort_by(|a, b| a.total_cmp(b)); t.dedup_by(|a, b| (*a - *b).abs() < 1e-5); t
 }
 
 pub fn clips_out(scene: &BuildScene, morph_names: &dyn Fn(&Object) -> Vec<(String, f32)>) -> Vec<ClipOut> {
@@ -58,7 +58,7 @@ type Quat4 = glam::Quat;
 #[cfg(test)]
 mod tests {
     use super::*;
-    fn key(t: f32, x: f32, e: Ease) -> Key { Key { t, v: [x, 0.0, 0.0], e } }
+    fn key(t: f32, x: f32, e: Ease) -> Key { Key { t, v: [x, 0.0, 0.0], e, b: None } }
     #[test] fn bakes_eased_and_step_segments() {
         let ks = vec![key(0.0, 0.0, Ease::Smooth), key(0.5, 1.0, Ease::Step), key(1.0, 2.0, Ease::Linear)];
         let t = sample_times(&ks, 10.0, 1.0); assert!(t.len() >= 8, "{t:?}"); assert!(t.iter().any(|x| (*x - 0.999).abs() < 1e-3)); assert_eq!(*t.last().unwrap(), 1.0);

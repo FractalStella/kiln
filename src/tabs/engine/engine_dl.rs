@@ -207,7 +207,7 @@ mod tests {
         let server = tiny_http::Server::http("127.0.0.1:0").unwrap(); let port = server.server_addr().to_ip().unwrap().port();
         let body = data.clone();
         let t = std::thread::spawn(move || { for _ in 0..2 { let rq = server.recv().unwrap(); let url = rq.url().to_string();
-            if url.starts_with("/releases") { let j = serde_json::json!([{"tag_name": "v9.9.9", "assets": [{"name": "kiln-engine-linux-x86_64.tar.gz", "browser_download_url": format!("http://127.0.0.1:{port}/asset"), "size": body.len(), "digest": format!("sha256:{digest}")}]}]); rq.respond(tiny_http::Response::from_string(j.to_string())).unwrap(); }
+            if url.starts_with("/releases") { let j = serde_json::json!([{"tag_name": "v9.9.9", "assets": [{"name": asset_name().unwrap_or_default(), "browser_download_url": format!("http://127.0.0.1:{port}/asset"), "size": body.len(), "digest": format!("sha256:{digest}")}]}]); rq.respond(tiny_http::Response::from_string(j.to_string())).unwrap(); }
             else { rq.respond(tiny_http::Response::from_data(body.clone())).unwrap(); } } });
         unsafe { std::env::set_var("KILN_ENGINE_RELEASES_URL", format!("http://127.0.0.1:{port}/releases")); }
         if asset_name().is_some() {

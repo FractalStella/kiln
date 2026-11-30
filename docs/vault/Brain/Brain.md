@@ -5,7 +5,8 @@ Pattern: the "memory bank" (Cline/Roo) plus a dated log, kept small so a session
 
 | Note | What | When to read | When to write |
 |---|---|---|---|
-| [[Now]] | current goal, open threads, next steps (max ~40 lines, overwrite) | every session start | end of every task |
+| [[Now]] | the handoff: state, decisions, next steps (max ~40 lines, overwrite) | every session start | as you go, and at the end |
+| [[Tokens]] | how to work cheaply | every session start | when a new saving is found |
 | [[Decisions]] | dated choices + why + what was rejected | before changing direction | whenever the user decides something |
 | [[Gotchas]] | traps, tool quirks, rules that cost time before | before building, testing, installing | when something bites |
 | [[Why]] | old code comments that explained reasons, per file | grep the file you edit | never (archive) |
