@@ -86,3 +86,22 @@ fn icons_and_colours_share_the_file_without_losing_other_sections() {
     let again = write_sections(&w, &[("folder_colors", &c), ("kiln_folder_icons", &BTreeMap::new())]);
     assert!(!again.contains("kiln_folder_icons") && again.contains("folder_colors"));
 }
+
+#[test]
+fn the_project_root_keeps_its_own_colour_and_icon() {
+    let project = std::env::temp_dir().join(format!("kiln-root-colour-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&project);
+    std::fs::create_dir_all(&project).unwrap();
+    let mut folders = FolderColors::default();
+    folders.ensure(&project);
+    let colour = FOLDER_PALETTE[0].0;
+    let icon = FOLDER_ICONS[1].0;
+    folders.set(&project, Some(colour));
+    folders.set_icon(&project, Some(icon));
+    let mut again = FolderColors::default();
+    again.ensure(&project);
+    assert!(again.has_color_override(&project) && again.has_icon_override(&project));
+    assert_eq!(again.icon_of(&project), icon);
+    assert_eq!(again.color_of(&project, &project), palette_color(colour).unwrap());
+    let _ = std::fs::remove_dir_all(&project);
+}

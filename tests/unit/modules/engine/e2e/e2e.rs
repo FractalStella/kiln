@@ -5146,3 +5146,24 @@ fn e2e_editable_children_and_make_local_survive_saving_the_scene() {
     until(&mut h, 30, "undo brings the instance back", |_| read().contains("instance=ExtResource"));
     assert!(std::fs::read_to_string(proj.join("part.tscn")).unwrap().contains("Vector2(5, 6)"), "the part file was changed");
 }
+
+#[test]
+#[ignore]
+fn e2e_several_picked_library_files_move_together() {
+    if !need_engine() {
+        return;
+    }
+    let mut h = app();
+    let proj = new_game(&mut h, "2D project", "ManyMove");
+    std::fs::create_dir_all(proj.join("art")).unwrap();
+    for name in ["one.txt", "two.txt", "three.txt"] {
+        std::fs::write(proj.join(name), name).unwrap();
+    }
+    {
+        let eng = &mut h.state_mut().eng;
+        eng.xf.x.lib.picked = ["res://one.txt", "res://two.txt"].iter().map(|s| s.to_string()).collect();
+        eng.move_dragged("res://one.txt", "art");
+    }
+    assert!(proj.join("art/one.txt").is_file() && proj.join("art/two.txt").is_file() && proj.join("three.txt").is_file());
+    assert!(h.state().eng.xf.x.lib.picked.is_empty());
+}

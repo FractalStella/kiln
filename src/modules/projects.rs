@@ -11,6 +11,7 @@ mod cloud;
 mod cloud_ui;
 mod commit;
 pub(crate) mod core;
+pub mod history;
 pub mod net;
 pub(crate) mod release;
 pub mod remote;

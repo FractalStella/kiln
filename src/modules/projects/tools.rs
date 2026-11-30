@@ -1,4 +1,4 @@
-use super::{net, remote, vcs};
+use super::{history, net, remote, vcs};
 use crate::theme;
 use eframe::egui::{self, RichText};
 use std::{path::Path, sync::mpsc, time::Duration};
@@ -9,6 +9,7 @@ pub enum TTab {
     Files,
     Branches,
     Merge,
+    History,
     GitHub,
     Setup,
 }
@@ -20,6 +21,10 @@ pub struct GitTools {
     files: Vec<vcs::FileState>,
     loaded_for: String,
     diff: Option<(String, bool, String)>,
+    split_view: bool,
+    steps: Vec<history::Step>,
+    steps_for: String,
+    passphrase: String,
     msg: String,
     amend: bool,
     stash_msg: String,
@@ -45,6 +50,32 @@ pub struct GitTools {
     ignore_pick: usize,
     license_pick: usize,
     owner: String,
+}
+
+fn action_name(a: history::Action) -> &'static str {
+    match a {
+        history::Action::Keep => "Keep",
+        history::Action::Rename => "Rename",
+        history::Action::Join => "Join up",
+        history::Action::Drop => "Drop",
+    }
+}
+
+fn split_rows(ui: &mut egui::Ui, patch: &str) {
+    let half = (ui.available_width() - 12.0) / 2.0;
+    for (old, new) in history::side_by_side(patch).into_iter().take(1500) {
+        let changed = old != new;
+        ui.horizontal(|ui| {
+            for (text, colour) in [(old, crate::theme::DANGER), (new, crate::theme::SUCCESS)] {
+                let colour = if changed { colour } else { crate::theme::BONE3 };
+                ui.allocate_ui_with_layout(egui::vec2(half, 14.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                    ui.set_width(half);
+                    let line = RichText::new(text.unwrap_or_default()).monospace().size(11.0).color(colour);
+                    ui.add(egui::Label::new(line).truncate());
+                });
+            }
+        });
+    }
 }
 
 fn badge(c: Option<char>) -> RichText {
@@ -169,6 +200,7 @@ impl GitTools {
                         (TTab::Files, "Files", "Stage, diff, commit, stash"),
                         (TTab::Branches, "Branches & tags", "Branches, tags, rebase, revert"),
                         (TTab::Merge, "Merge", "Merge and resolve conflicts"),
+                        (TTab::History, "History", "Reorder, rename, join or drop recent commits"),
                         (TTab::GitHub, "GitHub", "Issues, pull requests, reviews, sign in"),
                         (TTab::Setup, "Setup", "Editor, .gitignore, licence, steamcmd"),
                     ],
@@ -218,7 +250,12 @@ impl GitTools {
                         ui.label(
                             RichText::new(format!("{f} ({})", if *staged { "staged" } else { "unstaged" })).color(theme::BONE2).size(11.5),
                         );
+                        crate::forge_ui::toggle(ui, &mut self.split_view, "Side by side", "Old text on the left, new on the right");
                         egui::ScrollArea::vertical().id_salt("gt_diff").max_height(170.0).show(ui, |ui| {
+                            if self.split_view {
+                                split_rows(ui, d);
+                                return;
+                            }
                             for l in d.lines() {
                                 let c = if l.starts_with('+') {
                                     crate::theme::SUCCESS
@@ -437,6 +474,62 @@ impl GitTools {
                         });
                     }
                 }
+                TTab::History => {
+                    let key = path.to_string_lossy().into_owned();
+                    if self.steps_for != key {
+                        self.steps = history::editable(path, 15);
+                        self.steps_for = key;
+                    }
+                    ui.label(RichText::new("Oldest first. Only rewrite commits you have not pushed.").color(theme::BONE2).size(11.5));
+                    let count = self.steps.len();
+                    let mut moved: Option<(usize, usize)> = None;
+                    egui::ScrollArea::vertical().id_salt("gt_history").max_height(300.0).show(ui, |ui| {
+                        for (i, step) in self.steps.iter_mut().enumerate() {
+                            ui.horizontal(|ui| {
+                                egui::ComboBox::from_id_salt(("gt_step", i)).width(80.0).selected_text(action_name(step.action)).show_ui(
+                                    ui,
+                                    |ui| {
+                                        use history::Action;
+                                        for a in [Action::Keep, Action::Rename, Action::Join, Action::Drop] {
+                                            ui.selectable_value(&mut step.action, a, action_name(a));
+                                        }
+                                    },
+                                );
+                                if ui.add_enabled(i > 0, egui::Button::new("↑")).on_disabled_hover_text("Already the oldest").clicked() {
+                                    moved = Some((i, i - 1));
+                                }
+                                if ui
+                                    .add_enabled(i + 1 < count, egui::Button::new("↓"))
+                                    .on_disabled_hover_text("Already the newest")
+                                    .clicked()
+                                {
+                                    moved = Some((i, i + 1));
+                                }
+                                ui.label(RichText::new(&step.id[..7]).monospace().size(11.0).color(theme::BONE3));
+                                if step.action == history::Action::Rename {
+                                    ui.add(egui::TextEdit::singleline(&mut step.message).desired_width(f32::INFINITY));
+                                } else {
+                                    ui.add(egui::Label::new(step.message.lines().next().unwrap_or("")).truncate());
+                                }
+                            });
+                        }
+                    });
+                    if let Some((a, b)) = moved {
+                        self.steps.swap(a, b);
+                    }
+                    ui.horizontal(|ui| {
+                        if ui.button("Rewrite history").clicked() {
+                            let r = history::rewrite(path, &self.steps);
+                            if r.is_ok() {
+                                self.steps_for.clear();
+                            }
+                            self.run(path, r);
+                        }
+                        if ui.button("Reload list").clicked() {
+                            self.steps_for.clear();
+                        }
+                    });
+                }
                 TTab::GitHub => {
                     let tok = cfg.token.clone();
                     ui.label(
@@ -518,6 +611,25 @@ impl GitTools {
                     });
                 }
                 TTab::Setup => {
+                    ui.horizontal(|ui| {
+                        let field = egui::TextEdit::singleline(&mut self.passphrase).password(true).desired_width(220.0);
+                        if ui.add(field.hint_text("SSH key passphrase")).changed() {
+                            net::set_ssh_passphrase(&self.passphrase);
+                        }
+                        ui.label(RichText::new("Kept only until Kiln closes").color(theme::BONE3).size(11.0));
+                    });
+                    let modules = history::submodules(path);
+                    if !modules.is_empty() {
+                        for (name, present) in &modules {
+                            let state = if *present { "fetched" } else { "not fetched yet" };
+                            ui.label(RichText::new(format!("Submodule {name}: {state}")).size(11.5));
+                        }
+                        if ui.button("Fetch submodules").clicked() {
+                            let (p, token) = (path.to_path_buf(), cfg.token.clone());
+                            self.bg(ctx, move || history::update_submodules(&p, &token));
+                        }
+                    }
+                    ui.separator();
                     ui.horizontal(|ui| {
                         egui::ComboBox::from_id_salt("gt_ign").selected_text(vcs::GITIGNORES[self.ignore_pick].0).show_ui(ui, |ui| {
                             for (i, g) in vcs::GITIGNORES.iter().enumerate() {

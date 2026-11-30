@@ -76,6 +76,18 @@ pub fn ssh_key_files() -> Vec<PathBuf> {
     let h = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")).map(PathBuf::from).unwrap_or_default().join(".ssh");
     ["id_ed25519", "id_ecdsa", "id_rsa"].iter().map(|n| h.join(n)).filter(|p| p.is_file()).collect()
 }
+static SSH_PASSPHRASE: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
+
+pub fn set_ssh_passphrase(text: &str) {
+    if let Ok(mut kept) = SSH_PASSPHRASE.lock() {
+        *kept = text.to_string();
+    }
+}
+
+pub fn callbacks(token: String) -> RemoteCallbacks<'static> {
+    cb(token)
+}
+
 fn cb(token: String) -> RemoteCallbacks<'static> {
     let mut c = RemoteCallbacks::new();
     let mut tries = 0usize;
@@ -93,7 +105,8 @@ fn cb(token: String) -> RemoteCallbacks<'static> {
             }
             let keys = ssh_key_files();
             if let Some(k) = keys.get(tries.saturating_sub(2)) {
-                return Cred::ssh_key(u, None, k, None);
+                let phrase = SSH_PASSPHRASE.lock().map(|p| p.clone()).unwrap_or_default();
+                return Cred::ssh_key(u, None, k, Some(phrase.as_str()).filter(|p| !p.is_empty()));
             }
             return Err(git2::Error::from_str("No ssh key found in ~/.ssh and no ssh-agent running"));
         }
