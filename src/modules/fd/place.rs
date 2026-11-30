@@ -10,6 +10,7 @@ use std::{
 #[derive(Clone, Debug, PartialEq)]
 pub enum Answer {
     Path(PathBuf),
+    Library(PathBuf),
     Elsewhere,
     Cancel,
 }
@@ -22,6 +23,7 @@ pub struct Ask {
     pub extensions: Vec<String>,
     pub folder_only: bool,
     pub game: bool,
+    pub library: bool,
     pub folder: String,
     pub suggestions: Vec<(String, String)>,
     key: String,
@@ -182,7 +184,9 @@ pub fn describe(
     if !suggestions.iter().any(|s| s.1 == folder) {
         suggestions.insert(0, (folder.clone(), folder.clone()));
     }
+    let library = !module_file && module != "assets" && crate::suite::built("assets");
     Ask {
+        library,
         game: !workspace::games_in(project).is_empty(),
         project: project.to_path_buf(),
         title: title.to_string(),
@@ -313,6 +317,18 @@ pub fn window(ctx: &egui::Context) {
                     || enter
                 {
                     answer = Some(Answer::Path(path.clone()));
+                }
+            }
+            if ask.library
+                && full.is_some()
+                && ui.button("Save to assets library").on_hover_text("Keeps it in this project's Assets, not as a loose file").clicked()
+            {
+                match super::inbox::open(&ask.project) {
+                    Ok(stage) => {
+                        let path = target(&ask, "", &form.name).ok().and_then(|p| p.file_name().map(|n| stage.join(n)));
+                        answer = Some(Answer::Library(if ask.folder_only { stage } else { path.unwrap_or(stage) }));
+                    }
+                    Err(e) => crate::tabs::notify(crate::tabs::Level::Error, e),
                 }
             }
             if ui.button("Export to computer…").on_hover_text("Pick any place on this computer").clicked() {

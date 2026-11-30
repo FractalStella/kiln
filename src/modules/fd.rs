@@ -27,6 +27,7 @@ pub fn set_game_project(p: Option<PathBuf>) {
     }
 }
 
+pub mod inbox;
 pub mod layout;
 pub mod place;
 
@@ -139,7 +140,7 @@ impl Dialog {
         let extensions: Vec<String> = self.filters.first().map(|f| f.1.clone()).unwrap_or_default();
         let ask = place::describe(&project, &self.title, &self.name, extensions, folder_only, self.directory.as_deref(), &self.module);
         match place::request(ask).recv() {
-            Ok(place::Answer::Path(path)) => Some(path),
+            Ok(place::Answer::Path(path) | place::Answer::Library(path)) => Some(path),
             Ok(place::Answer::Elsewhere) => system(&self, Some(project)),
             _ => None,
         }

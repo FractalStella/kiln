@@ -344,3 +344,8 @@ Every item above is assigned to R8–R17 in [[Engine]] ("Roadmap 2"). Items belo
 - [ ] Not tried by hand, no tests run: own file kinds, open/import starting in the project, arrow keys on the Home wall.
 - [ ] C# debug export: still needs debug export templates built into the C# download (tools/package_csharp.sh ships release only).
 - [ ] Pose does not export on save (Rig and Cut do).
+
+## Save to assets library (2026-11-30, compile only)
+- [ ] Not tried by hand: export > Save to assets library (one file, sprite frames folder, Cut video render, Rig export), then check the Assets file in kiln/assets/.
+- [ ] With no project open, exports use the system dialog, which has no library button.
+- [ ] A file that pauses over 3 s while being written is added early, then replaced when it finishes.

@@ -188,6 +188,77 @@ impl Shell {
         let path = if first.exists() { crate::tabs::fd::place::numbered(&first) } else { first };
         Some(self.save_to(path))
     }
+    pub(super) fn library_inbox(&mut self, ctx: &egui::Context) {
+        use crate::tabs::fd::inbox;
+        if !inbox::waiting() {
+            return;
+        }
+        ctx.request_repaint_after(std::time::Duration::from_millis(500));
+        if self.unsaved.is_some() || self.dlg.is_some() {
+            return;
+        }
+        let items = inbox::ready(self.ws.current.as_deref());
+        if !items.is_empty() {
+            self.keep_in_library(items);
+        }
+    }
+
+    pub(super) fn keep_in_library(&mut self, items: Vec<crate::tabs::fd::inbox::Item>) {
+        use crate::tabs::fd::inbox;
+        let Some(m) = suite::module("assets") else { return };
+        let quiet = std::mem::replace(&mut self.quiet_save, true);
+        let count = items.len();
+        let kept = self.with_module(m, |s| {
+            s.ensure_built(m);
+            if s.project_path.is_none() {
+                let found = s.file_to_resume(m).or_else(|| {
+                    let mut all: Vec<PathBuf> = std::fs::read_dir(s.source_dir(m.id)?)
+                        .ok()?
+                        .flatten()
+                        .map(|e| e.path())
+                        .filter(|p| p.extension().is_some_and(|e| e == "kassets"))
+                        .collect();
+                    all.sort();
+                    all.into_iter().next()
+                });
+                if let Some(p) = found {
+                    s.open_project(&p, false);
+                    if s.project_path.is_none() {
+                        return false;
+                    }
+                }
+            }
+            let Some(i) = s.tabs_of(m).first().copied() else { return false };
+            let tab: &mut dyn crate::tabs::Tab = s.tabs[i].as_mut();
+            let Some(library) = tab.as_any_mut_().downcast_mut::<crate::tabs::library::Library>() else { return false };
+            for item in &items {
+                let id = library.keep_export(&item.name, &item.ext, item.bytes.clone(), item.replaces, &mut s.shared);
+                inbox::stored(&item.stage, &item.file, id);
+            }
+            s.shared.sync_events();
+            match s.project_path.clone() {
+                Some(p) => s.save_to(p),
+                None => s.save_into_project() == Some(true),
+            }
+        });
+        self.quiet_save = quiet;
+        if kept {
+            notify(
+                Level::Success,
+                if count == 1 {
+                    format!("Added {} to the Assets library", items[0].name)
+                } else {
+                    format!("Added {count} files to the Assets library")
+                },
+            );
+        } else {
+            for item in &items {
+                inbox::leave(&item.stage);
+            }
+            notify(Level::Error, format!("The Assets library could not be saved. The files are kept in {}", items[0].stage.display()));
+        }
+    }
+
     pub(super) fn games_here(&mut self, folder: &std::path::Path) -> Vec<PathBuf> {
         if !self.projects_ui.games.as_ref().is_some_and(|c| c.1 == folder && c.0.elapsed().as_secs_f32() < 5.0) {
             self.projects_ui.games = Some((Instant::now(), folder.to_path_buf(), workspace::games_in(folder)));

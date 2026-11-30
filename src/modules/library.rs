@@ -441,6 +441,34 @@ impl Library {
         );
     }
 
+    pub fn keep_export(&mut self, name: &str, ext: &str, bytes: Vec<u8>, replaces: Option<u32>, shared: &mut crate::tabs::Shared) -> u32 {
+        self.dirty = true;
+        if matches!(ext, "png" | "jpg" | "jpeg" | "webp" | "bmp" | "tga")
+            && let Some((w, h, px)) = crate::project::decode_rgba(&bytes)
+        {
+            if let Some(id) = replaces.filter(|id| shared.texture(*id).is_some()) {
+                shared.update_texture(id, w, h, px);
+                return id;
+            }
+            return shared.add_texture(name, w, h, px);
+        }
+        if let Some(f) = self.files.iter_mut().find(|f| Some(f.id) == replaces && f.ext == ext) {
+            f.bytes = Arc::new(bytes);
+            return f.id;
+        }
+        let taken = |n: &str| self.files.iter().any(|f| f.ext == ext && f.name == n);
+        let mut free = name.to_string();
+        let mut i = 2;
+        while taken(&free) {
+            free = format!("{name}_{i}");
+            i += 1;
+        }
+        let id = self.next_file;
+        self.next_file += 1;
+        self.files.push(FileAsset { id, name: free, ext: ext.to_string(), bytes: Arc::new(bytes) });
+        id
+    }
+
     fn apply_acts(&mut self, cx: &mut TabCtx) {
         for a in std::mem::take(&mut self.acts) {
             match a {

@@ -676,6 +676,9 @@ impl Rig2d {
     }
     pub(super) fn record_export(&mut self) {
         let Some((kind, p)) = self.ex.rec.lock().ok().and_then(|mut r| r.take()) else { return };
+        if crate::tabs::fd::inbox::holds(&p) {
+            return;
+        }
         let Some(d) = self.doc.as_mut() else { return };
         let on = d.ext.export_to.as_ref().is_none_or(|t| t.on_save);
         let t = super::ext::ExportTo { kind, dest: p.display().to_string(), unity: crate::unity::is_unity(), on_save: on };
