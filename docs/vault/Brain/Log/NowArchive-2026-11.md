@@ -95,4 +95,3 @@ Full older Now notes (2026-11-23 to 2026-11-27: engine branch R1-R9, direction c
 - 2026-11-28 0.27.0: QA board sweep (129 of 130; KLN-225 tentative), module patterns, example files, C# extra download. Nothing tried by hand.
 - 2026-11-29: panel redesign built and installed, not committed or released (nor is the by-type save folder layout). The owner asked for a continuing QA and writing audit of every module after it.
 - 2026-11-29 (morning): redesign plus two audit passes are installed, nothing committed or released. Owner QA needed; open items in Plans/Gaps.md.
-- 2026-11-30: Housekeeping step 16: installed rustfmt, formatted all Rust (max_width 140). Both editions compile; no tests.
