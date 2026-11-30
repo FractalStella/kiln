@@ -67,6 +67,7 @@ pub struct Game {
     pub host_used: bool,
     pub native_at: Instant,
     pub want_since: Instant,
+    pub size_sent_at: Option<Instant>,
     pub blank_since: Option<Instant>,
     pub sent: (u32, u32),
     pub dual_sent: bool,
@@ -110,6 +111,7 @@ impl Default for Game {
             host_used: false,
             native_at: Instant::now(),
             want_since: Instant::now(),
+            size_sent_at: None,
             blank_since: None,
             sent: (0, 0),
             dual_sent: false,
@@ -296,8 +298,9 @@ impl Engine {
         }
         if want != self.xf.x.game.sent
             && want.0 > 0
-            && (self.xf.x.game.sent.0 == 0 || self.xf.x.game.want_since.elapsed().as_millis() > 250)
+            && (self.xf.x.game.sent.0 == 0 || self.xf.x.game.size_sent_at.is_none_or(|at| at.elapsed().as_millis() > 90))
         {
+            self.xf.x.game.size_sent_at = Some(Instant::now());
             self.xf.x.game.sent = want;
             if let Some(g) = &mut self.game_host {
                 g.gsize(want.0, want.1);
@@ -316,11 +319,8 @@ impl Engine {
                 }
                 #[cfg(test)]
                 LAST_FRAME.with(|l| *l.borrow_mut() = (frame.w, frame.h, frame.rgba.clone()));
-                let mut opaque: Vec<u8> = frame.rgba.to_vec();
-                for px in opaque.chunks_exact_mut(4) {
-                    px[3] = 255;
-                }
-                let image: egui::ColorImage = egui::ColorImage::from_rgba_unmultiplied([frame.w, frame.h], &opaque);
+                let image: egui::ColorImage = crate::tabs::engine::host::frame_image(&frame, true);
+                host.recycle(frame);
                 self.xf.x.game.blank_since = None;
                 match &mut self.xf.x.game.tex {
                     Some(texture) => texture.set(image, GAME_FILTER),

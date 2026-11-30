@@ -58,9 +58,15 @@ static Viewport *kiln_view() {
 	return Object::cast_to<Viewport>(tree->get_root()->get_node_or_null(NodePath(name)));
 }
 
-static void reply(const std::string &p_text) {
-	char head[48];
-	int n = snprintf(head, sizeof(head), "\x01KILN R %zu\n", p_text.size());
+static unsigned long long request_id(const std::string &p_line, size_t p_from) {
+	char *after_length = nullptr;
+	strtoull(p_line.c_str() + p_from, &after_length, 10);
+	return after_length ? strtoull(after_length, nullptr, 10) : 0;
+}
+
+static void reply(const std::string &p_text, unsigned long long p_id) {
+	char head[72];
+	int n = snprintf(head, sizeof(head), "\x01KILN R %zu %llu\n", p_text.size(), p_id);
 	fwrite(head, 1, n, stdout);
 	fwrite(p_text.data(), 1, p_text.size(), stdout);
 	fflush(stdout);
@@ -190,7 +196,7 @@ static void handle_commands(std::string &p_buf, bool &r_quit) {
 			}
 			std::string src = p_buf.substr(nl + 1, len);
 			p_buf.erase(0, nl + 1 + len);
-			reply(run_script(src));
+			reply(run_script(src), request_id(line, 5));
 			continue;
 		}
 		if (line.rfind("api ", 0) == 0) {
@@ -200,7 +206,7 @@ static void handle_commands(std::string &p_buf, bool &r_quit) {
 			}
 			std::string src = p_buf.substr(nl + 1, len);
 			p_buf.erase(0, nl + 1 + len);
-			reply(run_api(src));
+			reply(run_api(src), request_id(line, 4));
 			continue;
 		}
 		p_buf.erase(0, nl + 1);
@@ -519,7 +525,7 @@ int kiln_host_loop(const char *p_shm_path) {
 			break;
 		}
 		idle_ticks++;
-		if (busy || idle_ticks % 10 == 0) {
+		if (busy || idle_ticks % 100 == 0 || (idle_ticks % 10 == 0 && RenderingServer::get_singleton()->has_changed())) {
 			capture_all(shm, shm2);
 		}
 		if (g_settle > 0) {

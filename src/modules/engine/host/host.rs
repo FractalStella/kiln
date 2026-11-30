@@ -31,7 +31,9 @@ pub struct Frame {
 pub struct Host {
     child: Child,
     stdin: ChildStdin,
-    waiting: Arc<Mutex<VecDeque<mpsc::Sender<String>>>>,
+    waiting: Arc<Mutex<VecDeque<(u64, mpsc::Sender<String>)>>>,
+    next_id: u64,
+    spare: Vec<u8>,
     pub ready: Arc<AtomicBool>,
     pub proto: Arc<std::sync::atomic::AtomicU32>,
     pub game_quit: Arc<AtomicBool>,
@@ -71,6 +73,30 @@ fn signal_of(st: &std::process::ExitStatus) -> Option<i32> {
 #[cfg(not(unix))]
 fn signal_of(_st: &std::process::ExitStatus) -> Option<i32> {
     None
+}
+
+pub fn reply_head(rest: &str) -> Option<(usize, u64)> {
+    let mut parts = rest.split_whitespace();
+    let length = parts.next()?.parse().ok()?;
+    Some((length, parts.next().and_then(|p| p.parse().ok()).unwrap_or(0)))
+}
+
+pub fn take_waiting<T>(queue: &mut VecDeque<(u64, T)>, id: u64) -> Option<T> {
+    if id == 0 {
+        return queue.pop_front().map(|q| q.1);
+    }
+    let at = queue.iter().position(|q| q.0 == id)?;
+    queue.drain(..=at).next_back().map(|q| q.1)
+}
+
+pub fn frame_image(frame: &Frame, opaque: bool) -> eframe::egui::ColorImage {
+    use eframe::egui::{Color32, ColorImage};
+    let pixels = frame
+        .rgba
+        .chunks_exact(4)
+        .map(|p| if opaque { Color32::from_rgb(p[0], p[1], p[2]) } else { Color32::from_rgba_unmultiplied(p[0], p[1], p[2], p[3]) })
+        .collect();
+    ColorImage::new([frame.w, frame.h], pixels)
 }
 
 pub fn shm_path() -> PathBuf {
@@ -356,7 +382,7 @@ impl Host {
         if shared_log.is_none() {
             stamp_restart();
         }
-        let waiting: Arc<Mutex<VecDeque<mpsc::Sender<String>>>> = Arc::default();
+        let waiting: Arc<Mutex<VecDeque<(u64, mpsc::Sender<String>)>>> = Arc::default();
         let ready = Arc::new(AtomicBool::new(false));
         let proto = Arc::new(std::sync::atomic::AtomicU32::new(0));
         let p2 = proto.clone();
@@ -430,12 +456,12 @@ impl Host {
                         }
                     } else if let Some(v) = rest.strip_prefix("MOUSE ") {
                         mm2.store(v.trim().parse().unwrap_or(0), Ordering::Release);
-                    } else if let Some(n) = rest.strip_prefix("R ").and_then(|n| n.parse::<usize>().ok()) {
+                    } else if let Some((n, id)) = rest.strip_prefix("R ").and_then(reply_head) {
                         let mut buf = vec![0u8; n];
                         if rd.read_exact(&mut buf).is_err() {
                             break;
                         }
-                        if let Some(tx) = w2.lock().ok().and_then(|mut q| q.pop_front()) {
+                        if let Some(tx) = w2.lock().ok().and_then(|mut q| take_waiting(&mut q, id)) {
                             let _ = tx.send(String::from_utf8_lossy(&buf).into_owned());
                         }
                     }
@@ -468,6 +494,8 @@ impl Host {
             child,
             stdin,
             waiting,
+            next_id: 0,
+            spare: Vec::new(),
             ready,
             proto,
             game_quit,
@@ -510,23 +538,25 @@ impl Host {
     pub fn proto(&self) -> u32 {
         self.proto.load(Ordering::Acquire)
     }
-    pub fn eval(&mut self, src: &str) -> mpsc::Receiver<String> {
+    fn expect_reply(&mut self) -> (u64, mpsc::Receiver<String>) {
         let (tx, rx) = mpsc::channel();
+        self.next_id += 1;
         if let Ok(mut q) = self.waiting.lock() {
-            q.push_back(tx);
+            q.push_back((self.next_id, tx));
         }
-        let _ = self.stdin.write_all(format!("eval {}\n", src.len()).as_bytes());
+        (self.next_id, rx)
+    }
+    pub fn eval(&mut self, src: &str) -> mpsc::Receiver<String> {
+        let (id, rx) = self.expect_reply();
+        let _ = self.stdin.write_all(format!("eval {} {id}\n", src.len()).as_bytes());
         let _ = self.stdin.write_all(src.as_bytes());
         let _ = self.stdin.flush();
         rx
     }
     pub fn api(&mut self, method: &str, json: &str) -> mpsc::Receiver<String> {
-        let (tx, rx) = mpsc::channel();
-        if let Ok(mut q) = self.waiting.lock() {
-            q.push_back(tx);
-        }
+        let (id, rx) = self.expect_reply();
         let payload = format!("{method}\n{json}");
-        let _ = self.stdin.write_all(format!("api {}\n", payload.len()).as_bytes());
+        let _ = self.stdin.write_all(format!("api {} {id}\n", payload.len()).as_bytes());
         let _ = self.stdin.write_all(payload.as_bytes());
         let _ = self.stdin.flush();
         rx
@@ -580,7 +610,7 @@ impl Host {
         }
         let f = self.file.as_ref()?;
         let seen = self.seq;
-        let (frame, seq) = Self::read_frame(f, seen)?;
+        let (frame, seq) = Self::read_frame(f, seen, &mut self.spare)?;
         self.seq = seq;
         Some(frame)
     }
@@ -617,11 +647,14 @@ impl Host {
         }
         let f = self.file2.as_ref()?;
         let seen = self.seq2;
-        let (frame, seq) = Self::read_frame(f, seen)?;
+        let (frame, seq) = Self::read_frame(f, seen, &mut self.spare)?;
         self.seq2 = seq;
         Some(frame)
     }
-    fn read_frame(f: &File, seen: u32) -> Option<(Frame, u32)> {
+    pub fn recycle(&mut self, frame: Frame) {
+        self.spare = frame.rgba;
+    }
+    fn read_frame(f: &File, seen: u32, spare: &mut Vec<u8>) -> Option<(Frame, u32)> {
         let mut head = [0u8; 16];
         if read_at(f, &mut head, 0).ok()? < 16 {
             return None;
@@ -637,7 +670,8 @@ impl Host {
         if seq == seen || w == 0 || h == 0 || w * h * 4 > 4096 * 2304 * 4 {
             return None;
         }
-        let mut rgba = vec![0u8; w * h * 4];
+        let mut rgba = std::mem::take(spare);
+        rgba.resize(w * h * 4, 0);
         let mut got = 0;
         while got < rgba.len() {
             let n = read_at(f, &mut rgba[got..], 16 + got as u64).ok()?;
@@ -685,3 +719,7 @@ mod uid_tests;
 #[cfg(test)]
 #[path = "../../../../tests/unit/modules/engine/host/stamp_tests.rs"]
 mod stamp_tests;
+
+#[cfg(test)]
+#[path = "../../../../tests/unit/modules/engine/host/protocol_tests.rs"]
+mod protocol_tests;

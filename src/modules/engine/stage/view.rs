@@ -376,7 +376,11 @@ impl Engine {
             self.want = want;
             self.want_since = Instant::now();
         }
-        if want != self.sent_size && self.want_since.elapsed().as_millis() > 250 {
+        if want != self.sent_size {
+            ui.ctx().request_repaint_after(std::time::Duration::from_millis(95));
+        }
+        if want != self.sent_size && self.xf.x.size_sent_at.is_none_or(|at| at.elapsed().as_millis() > 90) {
+            self.xf.x.size_sent_at = Some(Instant::now());
             self.sent_size = want;
             let sent: (u32, u32) = if self.xf.nav.quad { ((want.0 * 3 + 1) / 2, want.1) } else { want };
             self.call("size", json!([sent.0, sent.1]), Rk::Quiet);
@@ -402,15 +406,8 @@ impl Engine {
                         self.xf.x.view_px = [f.rgba[mid], f.rgba[mid + 1], f.rgba[mid + 2], f.rgba[mid + 3]];
                     }
                 }
-                let img = if scene3 {
-                    let mut opaque: Vec<u8> = f.rgba.to_vec();
-                    for px in opaque.chunks_exact_mut(4) {
-                        px[3] = 255;
-                    }
-                    egui::ColorImage::from_rgba_unmultiplied([f.w, f.h], &opaque)
-                } else {
-                    egui::ColorImage::from_rgba_unmultiplied([f.w, f.h], &f.rgba)
-                };
+                let img = crate::tabs::engine::host::frame_image(&f, scene3);
+                h.recycle(f);
                 match &mut self.tex {
                     Some(t) => t.set(img, egui::TextureOptions::LINEAR),
                     None => self.tex = Some(ctx.load_texture("engine_view", img, egui::TextureOptions::LINEAR)),
