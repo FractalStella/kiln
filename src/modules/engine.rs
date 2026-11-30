@@ -74,6 +74,8 @@ mod inspector_bar;
 mod inspector_pages;
 #[path = "engine/core/keymap.rs"]
 mod keymap;
+#[path = "engine/core/kit_editors.rs"]
+mod kit_editors;
 #[path = "engine/project/lean.rs"]
 mod lean;
 #[path = "engine/assets/library_bar.rs"]

@@ -1055,6 +1055,8 @@ pub(super) enum HTab {
     Ledger,
     Fire,
     Events,
+    Skins,
+    Regions,
     Gacha,
     Online,
     Text,
@@ -1076,6 +1078,7 @@ pub(super) struct HubState {
     pub ev: Value,
     pub ev_dirty: bool,
     pub history: super::hub_history::EventHistory,
+    pub kit: super::kit_editors::KitEditors,
     pub page: usize,
     pub new_ev: String,
     pub ledger: Vec<(String, String, Vec<String>, Vec<String>)>,
@@ -1254,6 +1257,7 @@ impl Engine {
             ev: Value::Null,
             ev_dirty: false,
             history: Default::default(),
+            kit: Default::default(),
             page: 0,
             new_ev: String::new(),
             ledger: vec![],
@@ -1318,6 +1322,8 @@ impl Engine {
                             (HTab::Ledger, "Ledger", "What unlocks what"),
                             (HTab::Fire, "Build", "Build profiles"),
                             (HTab::Events, "Events", "Event command lists"),
+                            (HTab::Skins, "Text boxes", "Looks for the dialogue box"),
+                            (HTab::Regions, "Areas", "Paint censor and touch areas on a picture"),
                             (HTab::Gacha, "Gacha", "Banners, pity and odds"),
                             (HTab::Online, "Online", "Server, accounts, cloud saves"),
                             (HTab::Text, "Text", "Translations"),
@@ -2086,6 +2092,8 @@ impl Engine {
                     }
                     super::studio::online_ui(ui, &mut hs.st, &proj, ctx);
                 }
+                HTab::Skins => hs.kit.skins_ui(ui, &proj),
+                HTab::Regions => hs.kit.regions_ui(ui, &proj),
                 HTab::Text => {
                     if !hs.st.loaded {
                         hs.st.load(&proj);
@@ -2402,6 +2410,7 @@ fn unreachable_hub() -> HubState {
         ev: Value::Null,
         ev_dirty: false,
         history: Default::default(),
+        kit: Default::default(),
         page: 0,
         new_ev: String::new(),
         ledger: vec![],
