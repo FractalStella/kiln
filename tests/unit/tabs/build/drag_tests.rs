@@ -1,14 +1,11 @@
     use super::*;
-    use eframe::{egui_wgpu, wgpu};
+    use eframe::{egui_wgpu};
     static ONE_VIEW_AT_A_TIME: std::sync::Mutex<()> = std::sync::Mutex::new(());
     struct H { ctx: egui::Context, tab: BuildTab, gpu: Gpu, rs: egui_wgpu::RenderState, shared: Shared, t: f64, ev: Vec<egui::Event>, _turn: std::sync::MutexGuard<'static, ()> }
     impl H {
         fn new() -> H {
             let turn = ONE_VIEW_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
-            let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle()); let adapter = crate::screenfx::tests::pollster_block(instance.request_adapter(&Default::default())).expect("adapter");
-            let (device, queue) = crate::screenfx::tests::pollster_block(adapter.request_device(&wgpu::DeviceDescriptor { required_features: adapter.features() & wgpu::Features::TEXTURE_ADAPTER_SPECIFIC_FORMAT_FEATURES, required_limits: adapter.limits(), ..Default::default() })).expect("device");
-            let f = wgpu::TextureFormat::Bgra8Unorm; let gpu = Gpu { device: device.clone(), queue: queue.clone() };
-            let rs = egui_wgpu::RenderState { instance: instance.clone(), adapter: adapter.clone(), available_adapters: vec![adapter].into(), device: device.clone(), queue, target_format: f, renderer: Arc::new(egui::mutex::RwLock::new(egui_wgpu::Renderer::new(&device, f, Default::default()))) };
+            let (gpu, rs) = crate::test_support::gpu::headless();
             let handle = Arc::new(RwLock::new(BuildScene::default())); let mut tab = match new_with(&gpu, &rs, handle) { t => t }; { let h = tab.handle.clone(); let mut g = h.write().unwrap_or_else(|e| e.into_inner()); let mut m = emesh::make_box(2.0, 2.0, 2.0); for f in m.faces.iter_mut() { f.m = None; } let id = g.add_mesh_object("Box", m); tab.sel.set_objs(vec![id], &g); tab.cam = Cam::default(); tab.snap = false; }
             let mut h = H { ctx: egui::Context::default(), tab, gpu, rs, shared: Shared::default(), t: 0.0, ev: vec![], _turn: turn }; h.frames(4); h
         }

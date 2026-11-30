@@ -1,11 +1,7 @@
     use super::*;
     #[test] #[ignore] fn live_sync_end_to_end() {
         let (Ok(a), Ok(b), Ok(dir)) = (std::env::var("KILN_SYNC_A"), std::env::var("KILN_SYNC_B"), std::env::var("KILN_SYNC_DIR")) else { return };
-        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
-        let adapter = crate::screenfx::tests::pollster_block(instance.request_adapter(&Default::default())).expect("adapter");
-        let (device, queue) = crate::screenfx::tests::pollster_block(adapter.request_device(&wgpu::DeviceDescriptor { required_features: adapter.features() & wgpu::Features::TEXTURE_ADAPTER_SPECIFIC_FORMAT_FEATURES, required_limits: adapter.limits(), ..Default::default() })).expect("device");
-        let gpu = Gpu { device: device.clone(), queue: queue.clone() }; let format = wgpu::TextureFormat::Bgra8Unorm;
-        let rs = egui_wgpu::RenderState { instance: instance.clone(), adapter: adapter.clone(), available_adapters: vec![adapter].into(), device: device.clone(), queue, target_format: format, renderer: Arc::new(egui::mutex::RwLock::new(egui_wgpu::Renderer::new(&device, format, Default::default()))) };
+        let (gpu, rs) = crate::test_support::gpu::headless();
         let ctx = egui::Context::default(); let mut r = Rig2d::new(&gpu, &rs);
         let f = PathBuf::from(&dir).join("live.clip"); std::fs::copy(&a, &f).unwrap();
         r.start_open(f.clone()); let t0 = std::time::Instant::now(); while r.doc.is_none() { r.poll_loading(); assert!(t0.elapsed().as_secs() < 60, "open timed out: {}", r.status); std::thread::sleep(Duration::from_millis(20)); }

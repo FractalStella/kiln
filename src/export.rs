@@ -3,8 +3,7 @@ use anyhow::{bail, Result};
 use rayon::prelude::*;
 use serde_json::{json, Value};
 
-fn png(w: u32, h: u32, rgba: &[u8]) -> Result<Vec<u8>> { let mut o = Vec::new(); image::codecs::png::PngEncoder::new(&mut o).write_image(rgba, w, h, image::ExtendedColorType::Rgba8)?; Ok(o) }
-use image::ImageEncoder;
+fn png(w: u32, h: u32, rgba: &[u8]) -> Result<Vec<u8>> { Ok(crate::util::png_rgba(w, h, rgba)?) }
 
 struct Bin { data: Vec<u8>, views: Vec<Value>, accs: Vec<Value> }
 impl Bin {
@@ -270,7 +269,7 @@ pub fn glb_for(g: &Gpu, doc: &Doc, ppu: f32, cutout: bool, godot: bool) -> Resul
     Ok(("rig2d.glb".into(), out, sfx_note + &crate::pl(format!("{} bones, {} meshes, {} clip(s){}{}{}", doc.bones.len(), meshes.len(), anims.len(), if cam_nodes.is_empty() { String::new() } else { format!(" · {} orthographic camera(s){}", cam_nodes.len(), if uses_pointer { " (zoom animated via KHR_animation_pointer)" } else { "" }) }, if vis_baked == 0 { String::new() } else { format!(" · {vis_baked} node(s) with switch / visibility changes baked as scale 0 (skinned layers: far-away morph target); KHR_node_visibility is not used because engines ignore it") }, if warnings.is_empty() { String::new() } else { format!(" · {}", warnings.join("; ")) })) + &fx_note))
 }
 
-fn crc32(data: &[u8]) -> u32 { let mut t = [0u32; 256]; for n in 0..256 { let mut c = n as u32; for _ in 0..8 { c = if c & 1 != 0 { 0xedb88320 ^ (c >> 1) } else { c >> 1 }; } t[n] = c; } let mut c = 0xffffffffu32; for b in data { c = t[((c ^ *b as u32) & 255) as usize] ^ (c >> 8); } c ^ 0xffffffff }
+use crate::util::crc32;
 fn zip(files: &[(String, Vec<u8>)]) -> Vec<u8> {
     let (mut out, mut central) = (Vec::new(), Vec::new());
     for (name, data) in files { let off = out.len() as u32; let crc = crc32(data); let nb = name.as_bytes();

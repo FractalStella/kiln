@@ -46,7 +46,7 @@ pub fn write(top: &V) -> Vec<u8> {
 }
 
 pub fn xml(top: &V) -> String {
-    fn esc(t: &str) -> String { t.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;") }
+use crate::util::xml_text as esc;
     fn go(v: &V, o: &mut String, ind: usize) {
         let pad = "\t".repeat(ind);
         match v {

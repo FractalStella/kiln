@@ -113,12 +113,9 @@ pub fn grid(out: &mut Vec<Shape>, rect: Rect, v: &View) {
 
 fn hex(c: Col) -> String { format!("#{:02x}{:02x}{:02x}", c[0], c[1], c[2]) }
 fn paint(attr: &str, c: Col) -> String { if c[3] == 0 { format!(" {attr}=\"none\"") } else if c[3] == 255 { format!(" {attr}=\"{}\"", hex(c)) } else { format!(" {attr}=\"{}\" {attr}-opacity=\"{:.3}\"", hex(c), c[3] as f32 / 255.0) } }
-fn esc(s: &str) -> String { s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;") }
+use crate::util::xml_attr as esc;
 fn pts_attr(v: &[Pos2]) -> String { v.iter().map(|p| format!("{:.1},{:.1}", p.x, p.y)).collect::<Vec<_>>().join(" ") }
-pub fn base64(b: &[u8]) -> String {
-    const T: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"; let mut s = String::with_capacity(b.len() / 3 * 4 + 4);
-    for c in b.chunks(3) { let n = (c[0] as u32) << 16 | (*c.get(1).unwrap_or(&0) as u32) << 8 | *c.get(2).unwrap_or(&0) as u32; for i in 0..4 { if i <= c.len() { s.push(T[(n >> (18 - 6 * i) & 63) as usize] as char); } else { s.push('='); } } } s
-}
+pub use crate::util::b64 as base64;
 fn svg_text(s: &mut String, p: &Painter, o: &Obj) {
     let Some((g, size)) = layout(p, o, 1.0) else { return }; let (c, sz) = text_box(o); let cc = o.center() + c; let top = if o.kind == Kind::Text { cc.y - sz.y * 0.5 } else { cc.y - g.size().y * 0.5 };
     let (x, anchor) = [(cc.x - sz.x * 0.5, "start"), (cc.x, "middle"), (cc.x + sz.x * 0.5, "end")][(o.align as usize).min(2)]; let col = ink(o).to_srgba_unmultiplied();

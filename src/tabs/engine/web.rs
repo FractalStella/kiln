@@ -74,7 +74,7 @@ pub(super) fn save(project: &Path, o: &WebOpts) -> Result<(), String> {
     let _ = std::fs::create_dir_all(project.join("kiln")); std::fs::write(config_path(project), serde_json::to_string_pretty(o).map_err(|e| e.to_string())? + "\n").map_err(|e| e.to_string())
 }
 
-pub(super) fn esc(s: &str) -> String { s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;") }
+pub(super) use crate::util::xml_attr as esc;
 fn js(s: &str) -> String { serde_json::to_string(s).unwrap_or_else(|_| "\"\"".into()).replace("</", "<\\/") }
 fn safe_url(u: &str) -> String { let u = u.trim(); if u.starts_with("http://") || u.starts_with("https://") || u.starts_with("mailto:") || u.starts_with('#') { esc(u) } else if u.is_empty() { "#".into() } else { esc(&format!("https://{u}")) } }
 pub(super) fn color(c: &str, fallback: &str) -> String { let c = c.trim(); let ok = c.len() == 7 && c.starts_with('#') && c[1..].chars().all(|x| x.is_ascii_hexdigit()); if ok { c.to_string() } else { fallback.to_string() } }

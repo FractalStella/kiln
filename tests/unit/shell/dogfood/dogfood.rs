@@ -67,20 +67,9 @@ fn sounds() -> Vec<(&'static str, &'static str, u8, Vec<f32>)> {
 }
 
 struct Rig { app: Shell, rs: egui_wgpu::RenderState, ctx: egui::Context }
-pub(crate) fn headless_rs() -> (crate::gpu::Gpu, egui_wgpu::RenderState) {
-    let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
-    let adapter = crate::screenfx::tests::pollster_block(instance.request_adapter(&Default::default())).expect("adapter");
-    let (device, queue) = crate::screenfx::tests::pollster_block(adapter.request_device(&wgpu::DeviceDescriptor { required_features: adapter.features() & wgpu::Features::TEXTURE_ADAPTER_SPECIFIC_FORMAT_FEATURES, required_limits: adapter.limits(), ..Default::default() })).expect("device");
-    let format = wgpu::TextureFormat::Bgra8Unorm;
-    let rs = egui_wgpu::RenderState { instance: instance.clone(), adapter: adapter.clone(), available_adapters: vec![adapter].into(), device: device.clone(), queue: queue.clone(), target_format: format, renderer: Arc::new(egui::mutex::RwLock::new(egui_wgpu::Renderer::new(&device, format, Default::default()))) };
-    (crate::gpu::Gpu { device, queue }, rs)
-}
+pub(crate) use crate::test_support::gpu::headless as headless_rs;
 fn rig() -> Rig {
-    let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
-    let adapter = crate::screenfx::tests::pollster_block(instance.request_adapter(&Default::default())).expect("adapter");
-    let (device, queue) = crate::screenfx::tests::pollster_block(adapter.request_device(&wgpu::DeviceDescriptor { required_features: adapter.features() & wgpu::Features::TEXTURE_ADAPTER_SPECIFIC_FORMAT_FEATURES, required_limits: adapter.limits(), ..Default::default() })).expect("device");
-    let format = wgpu::TextureFormat::Bgra8Unorm;
-    let rs = egui_wgpu::RenderState { instance: instance.clone(), adapter: adapter.clone(), available_adapters: vec![adapter].into(), device: device.clone(), queue: queue.clone(), target_format: format, renderer: Arc::new(egui::mutex::RwLock::new(egui_wgpu::Renderer::new(&device, format, Default::default()))) };
+    let (_, rs) = crate::test_support::gpu::headless();
     let ctx = egui::Context::default(); let mut cc = eframe::CreationContext::_new_kittest(ctx.clone()); cc.wgpu_render_state = Some(rs.clone());
     let app = Shell::new(&cc, None, None, None, None, None);
     Rig { app, rs, ctx }

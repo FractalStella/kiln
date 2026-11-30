@@ -1,7 +1,7 @@
 use super::doc::*;
 use std::io::{Read, Write};
 
-fn esc(t: &str) -> String { t.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;") }
+use crate::util::xml_attr as esc;
 fn tw(pt: f32) -> i32 { (pt * 20.0).round() as i32 }
 fn hex(c: [u8; 3]) -> String { format!("{:02X}{:02X}{:02X}", c[0], c[1], c[2]) }
 fn style_id(k: Kind) -> &'static str { match k { Kind::Title => "Title", Kind::Subtitle => "Subtitle", Kind::H1 => "Heading1", Kind::H2 => "Heading2", Kind::H3 => "Heading3", Kind::Quote => "Quote", Kind::Code => "Code", Kind::Body => "Normal" } }

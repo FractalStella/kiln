@@ -3,7 +3,7 @@ use eframe::egui::{pos2, vec2, Rect, Vec2};
 
 fn colour(c: [u8; 4]) -> String { format!("#{:02x}{:02x}{:02x}", c[0], c[1], c[2]) }
 fn n(x: f32) -> String { let s = format!("{x:.2}"); s.trim_end_matches('0').trim_end_matches('.').to_string() }
-fn escape(t: &str) -> String { t.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;") }
+use crate::util::xml_attr as escape;
 
 pub fn path_data(shape: &Shape) -> String {
     let mut d = String::new();

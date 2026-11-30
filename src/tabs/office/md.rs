@@ -90,7 +90,7 @@ pub fn show_rich(ui: &mut egui::Ui, blocks: &[Block], k: &Look, picture: &mut dy
     clicked
 }
 
-pub fn esc(t: &str) -> String { t.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;") }
+pub use crate::util::xml_text as esc;
 fn inline_html(t: &str) -> String { spans(t).into_iter().map(|(t, f)| { let mut s = esc(&t); if f & 4 != 0 { s = format!("<code>{s}</code>"); } if f & 2 != 0 { s = format!("<i>{s}</i>"); } if f & 1 != 0 { s = format!("<b>{s}</b>"); } s }).collect() }
 pub fn to_html(blocks: &[Block]) -> String {
     let (mut o, mut list) = (String::new(), "");

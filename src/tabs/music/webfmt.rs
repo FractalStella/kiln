@@ -63,11 +63,7 @@ pub fn parse_sfx_file(v: &Value) -> Result<SfxEntry, String> {
     Ok(SfxEntry { id: uid("s"), name: v.get("name").and_then(|n| n.as_str()).unwrap_or("Imported sfx").into(), params })
 }
 
-pub fn unb64(s: &str) -> Vec<u8> {
-    let (mut o, mut acc, mut bits) = (vec![], 0u32, 0);
-    for ch in s.bytes() { let v = match ch { b'A'..=b'Z' => ch - b'A', b'a'..=b'z' => ch - b'a' + 26, b'0'..=b'9' => ch - b'0' + 52, b'+' => 62, b'/' => 63, _ => continue } as u32; acc = acc << 6 | v; bits += 6; if bits >= 8 { bits -= 8; o.push((acc >> bits) as u8); acc &= (1 << bits) - 1; } }
-    o
-}
+pub use crate::util::unb64_lossy as unb64;
 pub fn parse_project_music(v: &Value) -> Result<(MusicData, Vec<(String, Vec<u8>)>), String> {
     let m = v.get("music").unwrap_or(v); if m.get("songs").is_none() && m.get("instruments").is_none() { return Err("no music data".into()); }
     let mut assets = vec![]; let mut out = Map::new();

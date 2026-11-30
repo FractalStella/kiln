@@ -31,6 +31,10 @@ pub mod lsp;
 pub mod lsp_engine;
 pub mod forge_ui;
 pub mod theme;
+pub mod util;
+#[cfg(test)]
+#[path = "../tests/unit/support/mod.rs"]
+pub(crate) mod test_support;
 pub mod a11y;
 pub mod texgen;
 pub mod export;

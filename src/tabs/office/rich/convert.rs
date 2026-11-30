@@ -88,7 +88,7 @@ pub fn to_markdown(d: &Doc) -> String {
     o
 }
 
-pub fn esc(t: &str) -> String { t.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;") }
+pub use crate::util::xml_attr as esc;
 fn hex(c: [u8; 3]) -> String { format!("#{:02x}{:02x}{:02x}", c[0], c[1], c[2]) }
 pub fn runs_html(p: &Para) -> String {
     p.runs.iter().map(|r| {

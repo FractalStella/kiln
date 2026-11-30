@@ -179,10 +179,7 @@ pub fn pdf(deck: &Deck, media: &Media, w: usize) -> Vec<u8> {
     out
 }
 
-pub fn crc32(d: &[u8]) -> u32 {
-    let mut t = [0u32; 256]; for (i, e) in t.iter_mut().enumerate() { let mut c = i as u32; for _ in 0..8 { c = if c & 1 != 0 { 0xEDB8_8320 ^ (c >> 1) } else { c >> 1 }; } *e = c; }
-    !d.iter().fold(!0u32, |c, b| t[((c ^ *b as u32) & 0xff) as usize] ^ (c >> 8))
-}
+pub use crate::util::crc32;
 pub fn zip(files: &[(String, Vec<u8>)]) -> Vec<u8> {
     let (mut out, mut cd) = (vec![], vec![]); let le16 = |v: &mut Vec<u8>, x: u16| v.extend_from_slice(&x.to_le_bytes()); let le32 = |v: &mut Vec<u8>, x: u32| v.extend_from_slice(&x.to_le_bytes());
     for (name, data) in files {
@@ -195,7 +192,7 @@ pub fn zip(files: &[(String, Vec<u8>)]) -> Vec<u8> {
     out
 }
 
-pub fn esc(t: &str) -> String { t.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;") }
+pub use crate::util::xml_attr as esc;
 const EMU: f32 = 6350.0;
 fn hex(c: [u8; 4]) -> String { format!("{:02X}{:02X}{:02X}", c[0], c[1], c[2]) }
 fn solid(c: [u8; 4]) -> String { if c[3] == 0 { "<a:noFill/>".into() } else if c[3] == 255 { format!("<a:solidFill><a:srgbClr val=\"{}\"/></a:solidFill>", hex(c)) } else { format!("<a:solidFill><a:srgbClr val=\"{}\"><a:alpha val=\"{}\"/></a:srgbClr></a:solidFill>", hex(c), c[3] as u32 * 100000 / 255) } }
@@ -282,12 +279,7 @@ pub fn pptx(deck: &Deck, media: &Media) -> Vec<u8> {
     zip(&files)
 }
 
-pub fn b64(d: &[u8]) -> String {
-    const A: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"; let mut o = String::with_capacity(d.len() * 4 / 3 + 4);
-    for c in d.chunks(3) { let n = (c[0] as u32) << 16 | (*c.get(1).unwrap_or(&0) as u32) << 8 | *c.get(2).unwrap_or(&0) as u32;
-        for k in 0..4 { if k <= c.len() { o.push(A[(n >> (18 - 6 * k) & 63) as usize] as char); } else { o.push('='); } } }
-    o
-}
+pub use crate::util::b64;
 fn mime(d: &[u8]) -> &'static str { if d.starts_with(b"\x89PNG") { "image/png" } else if d.starts_with(&[0xff, 0xd8]) { "image/jpeg" } else if d.starts_with(b"GIF") { "image/gif" } else if d.len() > 12 && &d[8..12] == b"WEBP" { "image/webp" } else { "application/octet-stream" } }
 fn css(c: [u8; 4]) -> String { format!("rgba({},{},{},{:.3})", c[0], c[1], c[2], c[3] as f32 / 255.0) }
 pub fn css_font(face: u8) -> &'static str { match face { 1 => "'Chakra Petch','Inter',sans-serif", 2 => "'JetBrains Mono',monospace", _ => "'Inter','Helvetica Neue',Arial,sans-serif" } }

@@ -7,11 +7,7 @@
         unsafe { std::env::set_var("KILN_AUDIO", "off"); }
         let sc: Value = serde_json::from_str(&std::fs::read_to_string(&script).unwrap()).unwrap();
         let (w, h): (u32, u32) = (sc["size"][0].as_u64().unwrap_or(1440) as u32, sc["size"][1].as_u64().unwrap_or(900) as u32);
-        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
-        let adapter = crate::screenfx::tests::pollster_block(instance.request_adapter(&Default::default())).expect("adapter");
-        let (device, queue) = crate::screenfx::tests::pollster_block(adapter.request_device(&wgpu::DeviceDescriptor { required_features: adapter.features() & wgpu::Features::TEXTURE_ADAPTER_SPECIFIC_FORMAT_FEATURES, required_limits: adapter.limits(), ..Default::default() })).expect("device");
-        let format = wgpu::TextureFormat::Bgra8Unorm;
-        let rs = egui_wgpu::RenderState { instance: instance.clone(), adapter: adapter.clone(), available_adapters: vec![adapter].into(), device: device.clone(), queue: queue.clone(), target_format: format, renderer: Arc::new(egui::mutex::RwLock::new(egui_wgpu::Renderer::new(&device, format, Default::default()))) };
+        let (_, rs) = crate::test_support::gpu::headless(); let device = rs.device.clone(); let queue = rs.queue.clone(); let format = rs.target_format;
         let ctx = egui::Context::default(); let mut cc = eframe::CreationContext::_new_kittest(ctx.clone()); cc.wgpu_render_state = Some(rs.clone());
         let mut app = Shell::new(&cc, None, None, None, None, None); let mut frame = eframe::Frame::_new_kittest();
         ctx.enable_accesskit(); let seen: std::cell::RefCell<Vec<W>> = Default::default();

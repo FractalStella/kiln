@@ -1,10 +1,8 @@
     use super::*;
-    use eframe::{wgpu, App};
+    use eframe::{App};
     fn setup() -> (egui::Context, egui_wgpu::RenderState, Shell, eframe::Frame) {
         unsafe { std::env::set_var("KILN_AUDIO", "off"); }
-        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle()); let adapter = crate::screenfx::tests::pollster_block(instance.request_adapter(&Default::default())).expect("adapter");
-        let (device, queue) = crate::screenfx::tests::pollster_block(adapter.request_device(&wgpu::DeviceDescriptor { required_features: adapter.features() & wgpu::Features::TEXTURE_ADAPTER_SPECIFIC_FORMAT_FEATURES, required_limits: adapter.limits(), ..Default::default() })).expect("device");
-        let f = wgpu::TextureFormat::Bgra8Unorm; let rs = egui_wgpu::RenderState { instance: instance.clone(), adapter: adapter.clone(), available_adapters: vec![adapter].into(), device: device.clone(), queue, target_format: f, renderer: Arc::new(egui::mutex::RwLock::new(egui_wgpu::Renderer::new(&device, f, Default::default()))) };
+        let (_, rs) = crate::test_support::gpu::headless();
         let ctx = egui::Context::default(); let mut cc = eframe::CreationContext::_new_kittest(ctx.clone()); cc.wgpu_render_state = Some(rs.clone()); crate::shell::audit_hook(); let app = Shell::new(&cc, None, None, None, None, None); (ctx, rs, app, eframe::Frame::_new_kittest())
     }
     #[test] #[ignore] fn write_example() {

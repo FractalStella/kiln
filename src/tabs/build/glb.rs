@@ -42,7 +42,7 @@ pub fn godot_paths(scene: &BuildScene) -> HashMap<ObjId, String> {
         if !changed { break; } }
     out
 }
-pub(super) fn png(w: u32, h: u32, px: &[u8]) -> Result<Vec<u8>> { use image::ImageEncoder; let mut o = Vec::new(); image::codecs::png::PngEncoder::new(&mut o).write_image(px, w, h, image::ExtendedColorType::Rgba8)?; Ok(o) }
+pub(super) fn png(w: u32, h: u32, px: &[u8]) -> Result<Vec<u8>> { Ok(crate::util::png_rgba(w, h, px)?) }
 
 struct Bin { data: Vec<u8>, views: Vec<Value>, accs: Vec<Value> }
 impl Bin {

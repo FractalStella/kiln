@@ -1,11 +1,6 @@
     #[test] #[ignore] fn panel_overflow() {
-        use eframe::{egui, egui_wgpu, wgpu};
-        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
-        let adapter = crate::screenfx::tests::pollster_block(instance.request_adapter(&Default::default())).expect("adapter");
-        let (device, queue) = crate::screenfx::tests::pollster_block(adapter.request_device(&wgpu::DeviceDescriptor { required_features: adapter.features() & wgpu::Features::TEXTURE_ADAPTER_SPECIFIC_FORMAT_FEATURES, required_limits: adapter.limits(), ..Default::default() })).expect("device");
-        let gpu = crate::gpu::Gpu { device: device.clone(), queue: queue.clone() };
-        let format = wgpu::TextureFormat::Bgra8Unorm;
-        let rs = egui_wgpu::RenderState { instance: instance.clone(), adapter: adapter.clone(), available_adapters: vec![adapter].into(), device: device.clone(), queue, target_format: format, renderer: std::sync::Arc::new(egui::mutex::RwLock::new(egui_wgpu::Renderer::new(&device, format, Default::default()))) };
+        use eframe::egui;
+        let (gpu, rs) = crate::test_support::gpu::headless();
         for (engine, (sw, sh)) in [(0u8, (1600.0f32, 900.0f32)), (1, (1600.0, 900.0)), (0, (1280.0, 720.0))] { crate::unity::set_engine(engine);
             for i in 0..crate::shell::n_tabs() { let mut tab = crate::shell::make_tab(i, &gpu, &rs); let mut shared = super::Shared::default(); let title = tab.title();
                 for stage in ["empty", "sample"] { if stage == "sample" && engine != 0 { continue; }
