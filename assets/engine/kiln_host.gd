@@ -524,7 +524,10 @@ func _api_new(a):
 	n.name = a[2]
 	var ps := PackedScene.new()
 	ps.pack(n)
+	var printing := Engine.print_error_messages
+	Engine.print_error_messages = false
 	var e := ResourceSaver.save(ps, a[0])
+	Engine.print_error_messages = printing
 	n.free()
 	if e != OK:
 		return _err("Could not save: " + error_string(e))

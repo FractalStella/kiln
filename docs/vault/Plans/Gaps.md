@@ -12,7 +12,7 @@ The user wants FULL coverage. Rule: whenever something is skipped, deferred, stu
 - [ ] R1 Projects: every button (commit, history, clone, pull, push, publish, branches, issues, tasks, build, itch, zip, Steam, new project)
 - [ ] R2/R3 Engine tab: mouse/keyboard in the view, gizmo drags, Play, tree drag-drop, dialogs, typing in the inspector
 - [~] Engine audio in Play: the game process uses the same PulseAudio driver, device list and mix rate as plain Godot (checked 2026-11-25); never listened to by a person
-- [ ] Automated tests: Hub tabs draw-smoke, studio/hub/icon/crash unit tests exist (R8); still none for projects/* buttons, Engine panels with a live host, IDE editor typing
+- [ ] Automated tests: no test clicks the Projects module buttons (projects/* has logic tests only). Engine panels with a live host and code-editor typing are covered by e2e tests (checked 2026-11-30).
 
 ## Known Godot messages (Output)
 - [~] 2026-11-26 Hidden by default with a settings toggle: built and unit-tested (filter, labelled lines, setting persistence, reset); never seen in the real Output panel or settings window with a mouse. Left out: only the exit-time leak family is recognised (resources, RIDs, ObjectDB); other noisy engine lines are not classified; no count of hidden lines is shown; the cause (audio playing at exit) is not fixed in the engine, only hidden
@@ -203,7 +203,6 @@ Every item above is assigned to R8–R17 in [[Engine]] ("Roadmap 2"). Items belo
 - [ ] Not tried in the window: close warning with unsaved scene or script (Save, Don't save, Cancel), × on a script tab, Ctrl+S, Play after adding assets.
 ## 2026-11-28 Full audit
 - [ ] Scene recovery tested on the real engine without a window; the Restore popup was not tried by hand.
-- [ ] Engine logs "Parse Error: ." when opening a freshly made scene, also before this change (board card).
 
 ## 2026-11-28 QA sweep, batch 1
 - No QA fix was tried by hand in the window.

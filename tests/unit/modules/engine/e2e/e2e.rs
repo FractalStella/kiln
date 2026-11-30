@@ -4922,3 +4922,27 @@ fn e2e_forge_follows_the_kiln_project_instead_of_listing_projects() {
     assert_eq!(h.state().eng.proj.as_ref(), Some(&game), "coming back opens the project's game by itself");
     assert!(!h.state().eng.xf.x.start_open);
 }
+
+#[test]
+#[ignore]
+fn e2e_a_freshly_made_scene_opens_without_a_parse_error() {
+    if !need_engine() {
+        return;
+    }
+    let mut h = app();
+    let proj = new_game(&mut h, "2D project", "FreshSceneGame");
+    station(&mut h, STAGE);
+    until(&mut h, 60, "host ready", |h| h.state().eng.host.as_ref().is_some_and(|x| x.is_ready()));
+    wait_frames(&mut h, 2);
+    h.state_mut().eng.call("new", json!(["res://brand_new.tscn", "Node2D", "BrandNew"]), Rk::Open("res://brand_new.tscn".to_string()));
+    until(&mut h, 30, "the new scene file", |_| proj.join("brand_new.tscn").is_file());
+    wait_frames(&mut h, 3);
+    let bad: Vec<String> = h
+        .state()
+        .eng
+        .host
+        .as_ref()
+        .map(|x| x.log.lock().map(|l| l.iter().filter(|line| line.contains("Parse Error")).cloned().collect()).unwrap_or_default())
+        .unwrap_or_default();
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
+}
