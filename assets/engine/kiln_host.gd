@@ -686,6 +686,54 @@ func _differs(now, base) -> bool:
 		return not is_equal_approx(now, base)
 	return now != base
 
+func _api_overrides(a):
+	var n = _node(a[0])
+	if n == null or n == scene or n.scene_file_path == "":
+		return _err("Not an instanced scene")
+	var ps = load(n.scene_file_path)
+	if not (ps is PackedScene):
+		return _err("The original scene could not be read")
+	var base: Node = _edit_instantiate(ps)
+	var found := []
+	var all := [n]
+	_desc(n, all)
+	for node in all:
+		if node != n and node.owner != n and not scene.is_editable_instance(n):
+			continue
+		var inside: NodePath = n.get_path_to(node)
+		var original: Node = base.get_node_or_null(inside)
+		if original == null:
+			continue
+		for property in node.get_property_list():
+			var prop: String = property["name"]
+			if not (int(property["usage"]) & PROPERTY_USAGE_STORAGE) or prop in ["name", "owner", "scene_file_path", "script", "unique_name_in_owner"]:
+				continue
+			if not (prop in original) or not _differs(node.get(prop), original.get(prop)):
+				continue
+			found.append({"node": _path(node), "inside": str(inside), "prop": prop, "was": var_to_str(original.get(prop)).left(120), "now": var_to_str(node.get(prop)).left(120)})
+	base.free()
+	return _ok({"file": n.scene_file_path, "list": found})
+
+func _api_override_revert(a):
+	var n = _node(a[0])
+	if n == null or n == scene or n.scene_file_path == "":
+		return _err("Not an instanced scene")
+	var node: Node = n.get_node_or_null(str(a[1]))
+	var ps = load(n.scene_file_path)
+	if node == null or not (ps is PackedScene):
+		return _err("That node is gone")
+	var base: Node = _edit_instantiate(ps)
+	var original: Node = base.get_node_or_null(str(a[1]))
+	if original == null:
+		base.free()
+		return _err("The original has no such node")
+	var value: Variant = original.get(str(a[2]))
+	base.free()
+	var old: Variant = node.get(str(a[2]))
+	node.set(str(a[2]), value)
+	_record({"k": "prop", "obj": node, "name": str(a[2]), "old": old, "new": value, "nomerge": true})
+	return _api_overrides([a[0]])
+
 func _api_props(a):
 	var o := _target(a)
 	if o == null:

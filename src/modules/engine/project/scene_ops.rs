@@ -50,6 +50,7 @@ pub(super) enum Cmd {
 
 #[derive(Default)]
 pub(crate) struct Ops {
+    pub(crate) overrides: Option<(String, Value)>,
     ask: Option<Ask>,
     proj: PathBuf,
     recent: Vec<String>,
@@ -356,6 +357,46 @@ impl Engine {
         }
     }
 
+    fn overrides_window(&mut self, ctx: &egui::Context, acts: &mut Vec<Act>) {
+        let Some((node, found)) = self.xf.x.ops.overrides.clone() else { return };
+        let mut open = true;
+        egui::Window::new("Changed from the original").open(&mut open).collapsible(false).default_width(520.0).show(ctx, |ui| {
+            let file = found["file"].as_str().unwrap_or("").to_string();
+            ui.label(egui::RichText::new(&file).color(theme::BONE3).size(11.0));
+            if ui.button("Open the original scene").clicked() {
+                acts.push(Act::Call("open", json!([file]), Rk::Open(file.clone())));
+            }
+            let list = found["list"].as_array().cloned().unwrap_or_default();
+            if list.is_empty() {
+                ui.label("Nothing differs from the original.");
+            }
+            egui::ScrollArea::vertical().max_height(320.0).show(ui, |ui| {
+                for (i, change) in list.iter().enumerate() {
+                    ui.push_id(i, |ui| {
+                        let text = |k: &str| change[k].as_str().unwrap_or("").to_string();
+                        ui.horizontal(|ui| {
+                            if ui.button("Put back").on_hover_text("Use the original value again").clicked() {
+                                acts.push(Act::Call(
+                                    "override_revert",
+                                    json!([node, text("inside"), text("prop")]),
+                                    Rk::Overrides(node.clone()),
+                                ));
+                            }
+                            ui.vertical(|ui| {
+                                ui.label(format!("{}: {}", text("node"), text("prop")));
+                                let values = format!("{}  was  {}", text("now"), text("was"));
+                                ui.add(egui::Label::new(egui::RichText::new(values).color(theme::BONE3).size(11.0)).truncate());
+                            });
+                        });
+                    });
+                }
+            });
+        });
+        if !open {
+            self.xf.x.ops.overrides = None;
+        }
+    }
+
     pub(super) fn ops_frame(&mut self, ctx: &egui::Context, acts: &mut Vec<Act>) {
         self.ops_track();
         let Some(proj) = self.project() else { return };
@@ -382,6 +423,7 @@ impl Engine {
                     });
                 });
         }
+        self.overrides_window(ctx, acts);
         let Some(mut ask) = self.xf.x.ops.ask.take() else { return };
         let anchor = egui::Align2::CENTER_CENTER;
         let mut done: bool = false;
@@ -736,6 +778,16 @@ impl Engine {
                     .clicked()
                 {
                     acts.push(Act::Call("placeholder", json!([path, held]), Rk::Mut));
+                    ui.close();
+                }
+                if let Some(file) = n["f"].as_str()
+                    && ui.button("Open the original scene").on_hover_text(file).clicked()
+                {
+                    acts.push(Act::Call("open", json!([file]), Rk::Open(file.to_string())));
+                    ui.close();
+                }
+                if ui.button("What was changed here").on_hover_text("Values that differ from the original scene").clicked() {
+                    acts.push(Act::Call("overrides", json!([path]), Rk::Overrides(path.to_string())));
                     ui.close();
                 }
                 if ui.button("Make local").on_hover_text("Turn this instance into ordinary nodes of this scene").clicked() {

@@ -2,6 +2,7 @@ use super::*;
 
 #[derive(Clone, Debug)]
 pub(super) enum Rk {
+    Overrides(String),
     AnimStart(u8),
     TreeInfo,
     LinkInfo,

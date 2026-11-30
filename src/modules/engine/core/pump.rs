@@ -535,6 +535,11 @@ impl Engine {
             }
             Rk::Curve => curve_ed::store(&v),
             Rk::Gradient => gradient_ed::store(&v),
+            Rk::Overrides(node) => {
+                if v["ok"] == Value::Bool(true) {
+                    self.xf.x.ops.overrides = Some((node, v.clone()));
+                }
+            }
             Rk::GmInfo => {
                 let mut state = gm_paint::get();
                 if v["ok"] == Value::Bool(true) {

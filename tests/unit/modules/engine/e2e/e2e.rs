@@ -5212,3 +5212,34 @@ fn e2e_editing_a_resource_file_leaves_the_scene_unchanged() {
     wait_frames(&mut h, 3);
     assert!(h.state().eng.scene.as_ref().is_some_and(|s| !s.dirty), "the scene was marked changed");
 }
+
+#[test]
+#[ignore]
+fn e2e_an_instance_lists_what_it_changed_and_can_put_it_back() {
+    if !need_engine() {
+        return;
+    }
+    let mut h = app();
+    let proj = new_game(&mut h, "2D project", "ChangedGame");
+    std::fs::write(proj.join("part.tscn"), "[gd_scene format=3]\n\n[node name=\"Part\" type=\"Node2D\"]\n").unwrap();
+    std::fs::write(
+        proj.join("whole.tscn"),
+        "[gd_scene format=3]\n\n[ext_resource type=\"PackedScene\" path=\"res://part.tscn\" id=\"1\"]\n\n[node name=\"Whole\" type=\"Node2D\"]\n\n[node name=\"Part\" parent=\".\" instance=ExtResource(\"1\")]\nrotation = 1.5\n",
+    )
+    .unwrap();
+    station(&mut h, STAGE);
+    until(&mut h, 60, "host ready", |h| h.state().eng.host.as_ref().is_some_and(|x| x.is_ready()));
+    wait_frames(&mut h, 2);
+    h.state_mut().eng.call("open", json!(["res://whole.tscn"]), Rk::Open("res://whole.tscn".to_string()));
+    wait_frames(&mut h, 3);
+    h.state_mut().eng.call("overrides", json!(["Part"]), Rk::Overrides("Part".to_string()));
+    let changed = |h: &H| -> Option<Vec<String>> {
+        h.state().eng.xf.x.ops.overrides.as_ref().map(|o| {
+            o.1["list"].as_array().cloned().unwrap_or_default().iter().map(|c| c["prop"].as_str().unwrap_or("").to_string()).collect()
+        })
+    };
+    until(&mut h, 30, "the rotation is listed", |h| changed(h).is_some_and(|c| c.contains(&"rotation".to_string())));
+    assert!(has(&h, "Changed from the original"));
+    h.state_mut().eng.call("override_revert", json!(["Part", ".", "rotation"]), Rk::Overrides("Part".to_string()));
+    until(&mut h, 30, "it is back to the original", |h| changed(h).is_some_and(|c| !c.contains(&"rotation".to_string())));
+}
