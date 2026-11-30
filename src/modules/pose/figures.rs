@@ -747,7 +747,13 @@ pub(super) fn refit(rig: &Rig) -> Option<Rig> {
         ends[hand] = p[hand] + (p[hand] - p[fore]) * 0.45;
     }
     let w = weigh(&v, &rig.t, &p, &ends, h);
-    Some(Rig { p: p.iter().map(|q| q.to_array()).collect(), ends: ends.iter().map(|q| q.to_array()).collect(), w, rigged: false, ..rig.clone() })
+    Some(Rig {
+        p: p.iter().map(|q| q.to_array()).collect(),
+        ends: ends.iter().map(|q| q.to_array()).collect(),
+        w,
+        rigged: false,
+        ..rig.clone()
+    })
 }
 
 pub(super) fn fit_rig(mut v: Vec<Vec3>, t: Vec<[u32; 3]>, cols: Vec<[u8; 3]>, name: String) -> Option<Rig> {
@@ -944,43 +950,42 @@ pub(super) fn bulged(p: &Prop, h: &Human) -> Vec<Vec3> {
     let y = &p.body;
     let amt =
         [y.bust.clamp(0.0, 3.0) * 0.045, (y.glutes.clamp(0.0, 3.0) - 1.0) * 0.045, y.groin.clamp(0.0, 3.0) * 0.02].map(|a| a * h.h / 1.7);
-    let mut out = h
-        .v
-        .iter()
-        .enumerate()
-        .map(|(i, x)| {
-            let mut x = *x;
-            for (k, c, r) in &h.bulges {
-                let a = amt[*k as usize];
-                let d = x - *c;
-                if *k == 0 && p.look.bounce && p.sway != [0.0; 3] && y.bust > 0.0 {
-                    x += Vec3::from_array(p.sway) * (-d.length_squared() / (r * r)).exp() * 0.2 * y.bust.min(2.0);
-                }
-                if a == 0.0 {
-                    continue;
-                }
-                if *k == 2 {
-                    let d2 = d.length_squared();
-                    if d2 < 9.0 * r * r {
-                        x += h.n[i] * a * (-d2 / (r * r)).exp();
+    let mut out =
+        h.v.iter()
+            .enumerate()
+            .map(|(i, x)| {
+                let mut x = *x;
+                for (k, c, r) in &h.bulges {
+                    let a = amt[*k as usize];
+                    let d = x - *c;
+                    if *k == 0 && p.look.bounce && p.sway != [0.0; 3] && y.bust > 0.0 {
+                        x += Vec3::from_array(p.sway) * (-d.length_squared() / (r * r)).exp() * 0.2 * y.bust.min(2.0);
                     }
-                    continue;
+                    if a == 0.0 {
+                        continue;
+                    }
+                    if *k == 2 {
+                        let d2 = d.length_squared();
+                        if d2 < 9.0 * r * r {
+                            x += h.n[i] * a * (-d2 / (r * r)).exp();
+                        }
+                        continue;
+                    }
+                    let fwd = if *k == 0 { Vec3::Z } else { -Vec3::Z };
+                    if d.dot(fwd) < -0.6 * r || h.n[i].dot(fwd) < -0.1 {
+                        continue;
+                    }
+                    let dy = if (*k == 0) == (d.y > 0.0) { d.y * 0.75 } else { d.y * 1.25 };
+                    let q = (Vec2::new(d.x, dy).length() / r).powi(2);
+                    if q > 5.0 {
+                        continue;
+                    }
+                    let dir = (h.n[i] * 0.55 + fwd * 0.45 + if *k == 0 { -Vec3::Y * 0.12 } else { Vec3::ZERO }).normalize_or_zero();
+                    x += dir * a * (-q * 1.2).exp();
                 }
-                let fwd = if *k == 0 { Vec3::Z } else { -Vec3::Z };
-                if d.dot(fwd) < -0.6 * r || h.n[i].dot(fwd) < -0.1 {
-                    continue;
-                }
-                let dy = if (*k == 0) == (d.y > 0.0) { d.y * 0.75 } else { d.y * 1.25 };
-                let q = (Vec2::new(d.x, dy).length() / r).powi(2);
-                if q > 5.0 {
-                    continue;
-                }
-                let dir = (h.n[i] * 0.55 + fwd * 0.45 + if *k == 0 { -Vec3::Y * 0.12 } else { Vec3::ZERO }).normalize_or_zero();
-                x += dir * a * (-q * 1.2).exp();
-            }
-            x
-        })
-        .collect::<Vec<Vec3>>();
+                x
+            })
+            .collect::<Vec<Vec3>>();
     for (name, moves) in &h.shapes {
         let weight = p.morphs.iter().find(|m| m.0 == *name).map_or(0.0, |m| m.1);
         if weight != 0.0 {

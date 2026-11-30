@@ -99,7 +99,10 @@ pub fn secure(handle: &Handle, certificate: &Path, key: &Path, address: &str, li
 
 fn user_of_token(st: &State, token: &str) -> Option<String> {
     let db = st.db.lock().unwrap_or_else(|e| e.into_inner());
-    db.query_row("SELECT user FROM sessions WHERE token = ?1 AND expires > ?2", params![token, now() as i64], |r| r.get(0)).optional().ok().flatten()
+    db.query_row("SELECT user FROM sessions WHERE token = ?1 AND expires > ?2", params![token, now() as i64], |r| r.get(0))
+        .optional()
+        .ok()
+        .flatten()
 }
 
 /// Runs the server until the process is stopped.
@@ -112,7 +115,12 @@ pub fn serve(addr: &str, data_dir: &Path, certificate: Option<(std::path::PathBu
             let (web, sockets) = secure(&h, &certificate, &key, addr, &format!("{host}:{}", port.wrapping_add(1)))?;
             eprintln!("Kiln server listening with TLS on https port {web} and wss port {sockets}, data in {}", data_dir.display());
         }
-        None => eprintln!("Kiln server listening on {addr} (http port {}, websocket port {}), data in {}", h.port, h.live_port, data_dir.display()),
+        None => eprintln!(
+            "Kiln server listening on {addr} (http port {}, websocket port {}), data in {}",
+            h.port,
+            h.live_port,
+            data_dir.display()
+        ),
     }
     loop {
         std::thread::sleep(Duration::from_secs(3600));
@@ -510,7 +518,10 @@ fn handle(st: &State, mut req: Request) {
                         drop(rooms);
                         return err(req, 503, "too many rooms");
                     }
-                    rooms.insert(id.clone(), Room { name, max, members: vec![user], msgs: vec![], next: 1, last: Instant::now(), listeners: vec![] });
+                    rooms.insert(
+                        id.clone(),
+                        Room { name, max, members: vec![user], msgs: vec![], next: 1, last: Instant::now(), listeners: vec![] },
+                    );
                     drop(rooms);
                     jr(req, 200, json!({"id": id}))
                 }

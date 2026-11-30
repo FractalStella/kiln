@@ -51,7 +51,8 @@ fn e2e_a_compatibility_game_is_drawn_with_opengl() {
     let root = std::env::temp_dir().join(format!("kiln-gl-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     std::fs::create_dir_all(&root).unwrap();
-    std::fs::write(root.join("project.godot"), "config_version=5\n\n[rendering]\n\nrenderer/rendering_method=\"gl_compatibility\"\n").unwrap();
+    std::fs::write(root.join("project.godot"), "config_version=5\n\n[rendering]\n\nrenderer/rendering_method=\"gl_compatibility\"\n")
+        .unwrap();
     std::fs::write(
         root.join("main.tscn"),
         "[gd_scene format=3]\n\n[node name=\"Main\" type=\"ColorRect\"]\noffset_right = 640.0\noffset_bottom = 360.0\ncolor = Color(1, 0, 0, 1)\n",

@@ -566,7 +566,11 @@ impl Rn {
                             *b = Box::new(Expr::Ident(String::new(), Pos::default()));
                         } else if t == "Error" {
                             let shout = to_upper_snake(n);
-                            *n = if shout == "OK" || shout == "FAILED" { shout } else { format!("ERR_{}", shout.trim_start_matches("ERR_")) };
+                            *n = if shout == "OK" || shout == "FAILED" {
+                                shout
+                            } else {
+                                format!("ERR_{}", shout.trim_start_matches("ERR_"))
+                            };
                             *b = Box::new(Expr::Ident(String::new(), Pos::default()));
                         } else if t == "Key" {
                             *n = format!("KEY_{}", to_upper_snake(n));

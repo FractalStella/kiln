@@ -110,14 +110,7 @@ pub fn random_body(p: &mut Prop, seed: u64) {
     p.height = d.range(1.5, 1.95);
     p.build = d.range(0.85, 1.2);
     let b = &mut p.body;
-    for v in [
-        &mut b.head,
-        &mut b.neck,
-        &mut b.arms,
-        &mut b.legs,
-        &mut b.hands,
-        &mut b.feet,
-    ] {
+    for v in [&mut b.head, &mut b.neck, &mut b.arms, &mut b.legs, &mut b.hands, &mut b.feet] {
         *v = d.range(0.94, 1.06);
     }
     for v in [&mut b.shoulders, &mut b.chest, &mut b.waist, &mut b.hips, &mut b.upper_arms, &mut b.thighs, &mut b.calves] {
@@ -234,11 +227,9 @@ pub fn eyes(l: &Look, skin: [u8; 3], face: &Face, out: &mut Vec<Piece>) {
     let r = face.r;
     let spot = |sx: f32| face.c + Vec3::new(sx * r.x * gap, r.y * high, r.z * 0.9);
     let rad = Vec3::new(r.x * 0.15 * size, r.y * 0.12 * size, r.z * 0.07);
-    for (name, col, forward, sz) in [
-        ("sclera", [245u8, 245, 245], 0.0f32, 1.0f32),
-        ("iris", l.eyes, 0.07, 0.56),
-        ("pupil", [20, 18, 18], 0.12, 0.26),
-    ] {
+    for (name, col, forward, sz) in
+        [("sclera", [245u8, 245, 245], 0.0f32, 1.0f32), ("iris", l.eyes, 0.07, 0.56), ("pupil", [20, 18, 18], 0.12, 0.26)]
+    {
         let mut m = Mb::new();
         for (k, sx) in [1.0f32, -1.0].into_iter().enumerate() {
             if mo.lids[k] < 1.0 {

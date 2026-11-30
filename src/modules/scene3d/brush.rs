@@ -403,7 +403,8 @@ impl BuildTab {
         ui.horizontal_wrapped(|ui| {
             ui.label("Layers");
             if open {
-                if ui.button("Keep as layer").on_hover_text("What you sculpted since Start becomes a layer with its own strength").clicked() {
+                if ui.button("Keep as layer").on_hover_text("What you sculpted since Start becomes a layer with its own strength").clicked()
+                {
                     act = 2;
                 }
                 if ui.button("Drop it").on_hover_text("Keeps the strokes in the mesh without making a layer").clicked() {

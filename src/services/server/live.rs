@@ -145,7 +145,9 @@ fn request(stream: &mut TcpStream) -> io::Result<(String, String)> {
     let path = text.split_whitespace().nth(1).unwrap_or("").to_string();
     let key = text
         .lines()
-        .find_map(|line| line.split_once(':').filter(|(name, _)| name.eq_ignore_ascii_case("sec-websocket-key")).map(|(_, v)| v.trim().to_string()))
+        .find_map(|line| {
+            line.split_once(':').filter(|(name, _)| name.eq_ignore_ascii_case("sec-websocket-key")).map(|(_, v)| v.trim().to_string())
+        })
         .unwrap_or_default();
     Ok((path, key))
 }
@@ -177,8 +179,11 @@ fn serve_one(st: Arc<State>, mut stream: TcpStream) -> io::Result<()> {
         }
     }
     stream.write_all(
-        format!("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: {}\r\n\r\n", accept_key(&key))
-            .as_bytes(),
+        format!(
+            "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: {}\r\n\r\n",
+            accept_key(&key)
+        )
+        .as_bytes(),
     )?;
     stream.set_read_timeout(Some(Duration::from_secs(600)))?;
     let mut writer = stream.try_clone()?;

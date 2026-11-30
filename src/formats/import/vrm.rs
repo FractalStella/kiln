@@ -115,8 +115,10 @@ fn vec3s(j: &serde_json::Value, bin: &[u8], accessor: u64) -> Option<Vec<[f32; 3
             5125 => 4,
             _ => return None,
         };
-        let (ids, _) = view_bytes(j, bin, sparse["indices"]["bufferView"].as_u64()?, sparse["indices"]["byteOffset"].as_u64().unwrap_or(0))?;
-        let (values, _) = view_bytes(j, bin, sparse["values"]["bufferView"].as_u64()?, sparse["values"]["byteOffset"].as_u64().unwrap_or(0))?;
+        let (ids, _) =
+            view_bytes(j, bin, sparse["indices"]["bufferView"].as_u64()?, sparse["indices"]["byteOffset"].as_u64().unwrap_or(0))?;
+        let (values, _) =
+            view_bytes(j, bin, sparse["values"]["bufferView"].as_u64()?, sparse["values"]["byteOffset"].as_u64().unwrap_or(0))?;
         for k in 0..changed as usize {
             let raw = ids.get(k * width..(k + 1) * width)?;
             let id = raw.iter().rev().fold(0usize, |acc, b| acc << 8 | *b as usize);
@@ -184,9 +186,7 @@ pub fn fit_shapes(cloud: &Cloud, into: &[[f32; 3]]) -> Vec<(String, Vec<(u32, [f
         return vec![];
     }
     let bounds = |points: &mut dyn Iterator<Item = [f32; 3]>| {
-        points.fold(([f32::MAX; 3], [f32::MIN; 3]), |(lo, hi), p| {
-            ([0, 1, 2].map(|k| lo[k].min(p[k])), [0, 1, 2].map(|k| hi[k].max(p[k])))
-        })
+        points.fold(([f32::MAX; 3], [f32::MIN; 3]), |(lo, hi), p| ([0, 1, 2].map(|k| lo[k].min(p[k])), [0, 1, 2].map(|k| hi[k].max(p[k]))))
     };
     let (from_lo, from_hi) = bounds(&mut cloud.iter().map(|c| c.0));
     let (to_lo, to_hi) = bounds(&mut into.iter().copied());

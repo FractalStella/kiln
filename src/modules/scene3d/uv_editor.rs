@@ -400,7 +400,9 @@ impl BuildTab {
                 uv_tools::cube_project(m, faces);
                 Ok(None)
             }
-            UvOp::ByAngle => Ok(Some(format!("{} island(s), split where faces turn more than 66° or at seams", uv_tools::by_angle(m, faces, 66.0)))),
+            UvOp::ByAngle => {
+                Ok(Some(format!("{} island(s), split where faces turn more than 66° or at seams", uv_tools::by_angle(m, faces, 66.0))))
+            }
             UvOp::Reset => {
                 uv_tools::reset(m, faces);
                 Ok(None)

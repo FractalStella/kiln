@@ -15,8 +15,8 @@ use std::{
 };
 mod clips;
 mod glbfig;
-mod retarget;
 mod look;
+mod retarget;
 use look::Look;
 mod scene;
 #[allow(unused_imports)]

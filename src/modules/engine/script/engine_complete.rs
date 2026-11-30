@@ -262,7 +262,12 @@ impl Engine {
             let items: Vec<eide::Item2> = crate::lsp_engine::project_node_paths(&root, &self.res_of(path))
                 .into_iter()
                 .filter(|p| p.starts_with(&typed))
-                .map(|p| eide::Item2 { insert: crate::lsp_engine::insertion_for_node(&p, quoted), label: p, detail: "node path".into(), kind: 'p' })
+                .map(|p| eide::Item2 {
+                    insert: crate::lsp_engine::insertion_for_node(&p, quoted),
+                    label: p,
+                    detail: "node path".into(),
+                    kind: 'p',
+                })
                 .collect();
             if !items.is_empty() {
                 let start = cursor.saturating_sub(typed.chars().count());

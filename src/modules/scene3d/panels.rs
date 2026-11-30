@@ -540,7 +540,10 @@ impl BuildTab {
         crate::theme::section(ui, "Export as");
         if self.kind == Kind::Model
             && scene.objects.iter().any(|o| o.skin.is_some())
-            && ui.button("VRM character (.vrm)…").on_hover_text("VRM 1.0: needs a humanoid skeleton. Shape keys become expressions").clicked()
+            && ui
+                .button("VRM character (.vrm)…")
+                .on_hover_text("VRM 1.0: needs a humanoid skeleton. Shape keys become expressions")
+                .clicked()
         {
             let made = glb::export_glb_plain(scene, cx.shared)
                 .map_err(|e| e.to_string())

@@ -237,7 +237,11 @@ fn a_room_message_arrives_over_a_live_socket() {
     let room = serde_json::from_slice::<serde_json::Value>(&body).unwrap()["id"].as_str().unwrap().to_string();
     let mut socket = std::net::TcpStream::connect(("127.0.0.1", h.live_port)).unwrap();
     socket.set_read_timeout(Some(std::time::Duration::from_secs(5))).unwrap();
-    write!(socket, "GET /rooms/{room}?token={token} HTTP/1.1\r\nHost: x\r\nUpgrade: websocket\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n").unwrap();
+    write!(
+        socket,
+        "GET /rooms/{room}?token={token} HTTP/1.1\r\nHost: x\r\nUpgrade: websocket\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n"
+    )
+    .unwrap();
     let mut head = vec![];
     let mut byte = [0u8; 1];
     while !head.ends_with(b"\r\n\r\n") {

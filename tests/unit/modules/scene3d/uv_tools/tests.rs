@@ -109,7 +109,9 @@ fn a_cloth_stroke_keeps_edge_lengths_closer_than_a_plain_pull() {
         assert!(sm::stroke(&mut m, &brush, kind, stamp, &mut memory) > 0);
         m.all_edges()
             .iter()
-            .map(|e| (v3(m.verts[e.0 as usize]).distance(v3(m.verts[e.1 as usize])) - rest[e.0 as usize].distance(rest[e.1 as usize])).abs())
+            .map(|e| {
+                (v3(m.verts[e.0 as usize]).distance(v3(m.verts[e.1 as usize])) - rest[e.0 as usize].distance(rest[e.1 as usize])).abs()
+            })
             .sum::<f32>()
     };
     assert!(stretched(sm::Kind::Cloth) < stretched(sm::Kind::SnakeHook) * 0.8);

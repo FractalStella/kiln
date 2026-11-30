@@ -462,13 +462,11 @@ impl Engine {
             return;
         }
         ui.memory_mut(|m| {
-            m.set_focus_lock_filter(
-                grip.id,
-                egui::EventFilter { horizontal_arrows: true, vertical_arrows: true, ..Default::default() },
-            )
+            m.set_focus_lock_filter(grip.id, egui::EventFilter { horizontal_arrows: true, vertical_arrows: true, ..Default::default() })
         });
         let pressed = |key: egui::Key| ui.input(|i| i.key_pressed(key));
-        for (key, side) in [(egui::Key::ArrowLeft, Side::Left), (egui::Key::ArrowRight, Side::Right), (egui::Key::ArrowDown, Side::Bottom)] {
+        for (key, side) in [(egui::Key::ArrowLeft, Side::Left), (egui::Key::ArrowRight, Side::Right), (egui::Key::ArrowDown, Side::Bottom)]
+        {
             if pressed(key) {
                 self.drop_dock(dock, Zone::Dock(side), egui::Pos2::ZERO);
             }

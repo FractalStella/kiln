@@ -20,7 +20,10 @@ fn a_humanoid_skeleton_gets_the_vrm_extension_and_a_partial_one_is_refused() {
     let file = json!({"asset": {"version": "2.0"}, "nodes": nodes, "meshes": [{"extras": {"targetNames": ["Happy", "wink thing"]}}]});
     let role = |name: &str| -> Option<(u8, i8)> {
         let at = REQUIRED.iter().position(|b| *b == name)?;
-        Some([(0, 0), (1, 0), (3, 0), (4, 1), (5, 1), (6, 1), (4, -1), (5, -1), (6, -1), (7, 1), (8, 1), (9, 1), (7, -1), (8, -1), (9, -1)][at])
+        Some(
+            [(0, 0), (1, 0), (3, 0), (4, 1), (5, 1), (6, 1), (4, -1), (5, -1), (6, -1), (7, 1), (8, 1), (9, 1), (7, -1), (8, -1), (9, -1)]
+                [at],
+        )
     };
     let made = wrap(&glb(&file), "Hero", "", &role).unwrap();
     let (back, _) = parts(&made).unwrap();

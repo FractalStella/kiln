@@ -49,7 +49,8 @@ pub(super) fn editor_for(path: &Path) -> Option<(String, &'static str, bool)> {
     match ext.as_str() {
         "png" => return Some(("Pixel".into(), "pixel", true)),
         "gif" | "webp" => return Some(("Pixel".into(), "pixel", false)),
-        "wav" | "ogg" | "mp3" | "flac" => return Some(("Foley".into(), "foley", false)),
+        "wav" => return Some(("Audio".into(), "wavedit", true)),
+        "ogg" | "mp3" | "flac" => return Some(("Foley".into(), "foley", false)),
         "kdlg" => return Some(("Story".into(), "dialogue", true)),
         _ => {}
     }
@@ -178,6 +179,17 @@ impl Engine {
                 .find(|f| f.0.ends_with(".png") && f.0 != "pixel_sheet.png")
                 .map(|f| std::fs::write(&e.path, &f.1).map(|_| f.1.len()).map_err(|er| er.to_string()))
                 .unwrap_or(Err("the editor has nothing to save yet".into()))
+        } else if ext == "wav" {
+            let mut cx = TabCtx { gpu: &host.gpu, rs: &host.rs, shared: &mut host.shared, dt: 0.016 };
+            e.tab
+                .forge_files("sound", &mut cx)
+                .into_iter()
+                .next()
+                .map(|mut made| {
+                    made.make();
+                    std::fs::write(&e.path, &made.bytes).map(|_| made.bytes.len()).map_err(|er| er.to_string())
+                })
+                .unwrap_or(Err("there is no sound to save".into()))
         } else if ext == "kdlg" {
             e.tab
                 .assets()

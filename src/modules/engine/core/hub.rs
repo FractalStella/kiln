@@ -1506,7 +1506,10 @@ impl Engine {
                                         pch |= ui.add(egui::TextEdit::singleline(v).desired_width(300.0)).changed();
                                         ui.menu_button("…", |ui| {
                                             egui::ScrollArea::vertical().max_height(220.0).min_scrolled_height(220.0).show(ui, |ui| {
-                                                for p in files.iter().filter(|p| p.ends_with(".png") || p.ends_with(".webp") || p.ends_with(".tscn")) {
+                                                for p in files
+                                                    .iter()
+                                                    .filter(|p| p.ends_with(".png") || p.ends_with(".webp") || p.ends_with(".tscn"))
+                                                {
                                                     if ui.button(p).clicked() {
                                                         *v = p.clone();
                                                         pch = true;

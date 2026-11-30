@@ -384,15 +384,7 @@ pub fn stroke(m: &mut EMesh, b: &BrushSet, kind: Kind, stamp: Stamp, memory: &mu
     touched
 }
 
-pub fn keep_lengths(
-    m: &mut EMesh,
-    rest: &[Vec3],
-    centre: Vec3,
-    reach: f32,
-    mask: &[f32],
-    hidden: &HashSet<u32>,
-    rounds: usize,
-) {
+pub fn keep_lengths(m: &mut EMesh, rest: &[Vec3], centre: Vec3, reach: f32, mask: &[f32], hidden: &HashSet<u32>, rounds: usize) {
     let free: Vec<f32> = (0..m.verts.len())
         .map(|i| {
             if hidden.contains(&(i as u32)) {
@@ -402,8 +394,7 @@ pub fn keep_lengths(
             (1.0 - mask.get(i).copied().unwrap_or(0.0)) * (1.0 - d * d).clamp(0.0, 1.0)
         })
         .collect();
-    let edges: Vec<Edge> =
-        m.all_edges().into_iter().filter(|e| free[e.0 as usize] > 0.0 || free[e.1 as usize] > 0.0).collect();
+    let edges: Vec<Edge> = m.all_edges().into_iter().filter(|e| free[e.0 as usize] > 0.0 || free[e.1 as usize] > 0.0).collect();
     let mut now: Vec<Vec3> = m.verts.iter().map(|p| v3(*p)).collect();
     for _ in 0..rounds {
         for e in &edges {

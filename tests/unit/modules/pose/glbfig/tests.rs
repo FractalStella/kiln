@@ -51,7 +51,12 @@ fn e2e_an_exported_character_is_retargeted_by_the_engine() {
         "extends SceneTree\nfunc _initialize():\n\tvar n = load(\"res://hero.glb\").instantiate()\n\tfor s in n.find_children(\"*\", \"Skeleton3D\", true, false):\n\t\tprint(\"SKELETON \", n.get_path_to(s))\n\tquit()\n",
     )
     .unwrap();
-    let out = crate::engine_command::engine_command(&engine).args(["--headless", "--path"]).arg(&root).args(["--script", "res://look.gd"]).output().unwrap();
+    let out = crate::engine_command::engine_command(&engine)
+        .args(["--headless", "--path"])
+        .arg(&root)
+        .args(["--script", "res://look.gd"])
+        .output()
+        .unwrap();
     let text = String::from_utf8_lossy(&out.stdout).into_owned();
     assert!(text.contains("SKELETON") && text.contains("GeneralSkeleton"), "{text}");
     let _ = std::fs::remove_dir_all(root);

@@ -143,8 +143,7 @@ pub fn clips_from_glb(bytes: &[u8], h: &Human) -> Result<Vec<(String, clips::Key
         let mut tracks: Vec<(usize, Vec<f32>, Vec<Quat>)> = vec![];
         for channel in animation.channels() {
             let reader = channel.reader(|b| (b.index() == 0).then_some(blob.as_slice()));
-            let (Some(times), Some(gltf::animation::util::ReadOutputs::Rotations(values))) =
-                (reader.read_inputs(), reader.read_outputs())
+            let (Some(times), Some(gltf::animation::util::ReadOutputs::Rotations(values))) = (reader.read_inputs(), reader.read_outputs())
             else {
                 continue;
             };

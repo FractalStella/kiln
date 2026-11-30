@@ -1257,7 +1257,8 @@ fn text_inside_open_menus_and_popups_never_overlaps() {
                     step(&mut app, vec![])
                 }));
                 let Ok(out) = hovered else { break };
-                for (layer, area) in menus(&ctx).into_iter().filter(|m| !shown.contains(&m.0) && m.1.width() > 60.0 && m.1.height() > 16.0) {
+                for (layer, area) in menus(&ctx).into_iter().filter(|m| !shown.contains(&m.0) && m.1.width() > 60.0 && m.1.height() > 16.0)
+                {
                     if let Some(found) = overlaps_in(area, &out) {
                         if layer.order == egui::Order::Tooltip {
                             tips += 1;

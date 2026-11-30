@@ -234,11 +234,7 @@ impl EngineBridge {
         }
         let path: PathBuf = path_of_uri(uri)?;
         let root: PathBuf = project_root(&path)?;
-        let res: String = if path.exists() {
-            resource_path(&root, &path.with_extension("gd"))
-        } else {
-            shadow_res(&root, &path, text)?
-        };
+        let res: String = if path.exists() { resource_path(&root, &path.with_extension("gd")) } else { shadow_res(&root, &path, text)? };
         Some(Prepared { root, res })
     }
 

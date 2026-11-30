@@ -734,8 +734,15 @@ impl P {
                     }
                     let whole: String = cs[i + 1..j].iter().collect();
                     let (inner, spec) = split_format(&whole);
-                    let mut sub =
-                        P { toks: lex(&inner, Style::Cs)?, i: 0, style: Style::Cs, last_line: 0, base_var: false, no_null: false, lost: vec![] };
+                    let mut sub = P {
+                        toks: lex(&inner, Style::Cs)?,
+                        i: 0,
+                        style: Style::Cs,
+                        last_line: 0,
+                        base_var: false,
+                        no_null: false,
+                        lost: vec![],
+                    };
                     let e = sub.expr().map_err(|d| Diag { line, col: d.col, ..d })?;
                     args.push(e);
                     fmt.push_str(&spec);
@@ -1644,7 +1651,9 @@ impl P {
                 let kind = self.ty()?;
                 let (name, p) = self.ident()?;
                 self.eat_op(";");
-                let declared = items.iter().any(|i| matches!(i, Item::Signal(s) if s.name == name || kind.strip_suffix("EventHandler").unwrap_or(&kind) == s.name));
+                let declared = items.iter().any(
+                    |i| matches!(i, Item::Signal(s) if s.name == name || kind.strip_suffix("EventHandler").unwrap_or(&kind) == s.name),
+                );
                 if !declared {
                     let params = generic_arguments(&kind, "Action")
                         .into_iter()
