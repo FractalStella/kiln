@@ -223,6 +223,73 @@ func send(id: String, data: Variant) -> bool:
 	return r["code"] == 200
 
 
+## Where the live socket listens. Empty means the port after the web one, ws or wss to match the server address.
+var live_url := ""
+var _sockets := {}
+
+
+func live_address(web: String) -> String:
+	if live_url != "":
+		return live_url.trim_suffix("/")
+	var secure := web.begins_with("https://")
+	var rest := web.trim_prefix("https://").trim_prefix("http://").get_slice("/", 0)
+	var host := rest
+	var port := 443 if secure else 80
+	var colon := rest.rfind(":")
+	if colon > rest.rfind("]"):
+		host = rest.left(colon)
+		port = int(rest.substr(colon + 1))
+	return "%s://%s:%d" % ["wss" if secure else "ws", host, port + 1]
+
+
+## Opens a live socket to a room you joined: messages arrive at once through room_message. False if it cannot connect.
+func open_socket(id: String, seconds: float = 8.0) -> bool:
+	close_socket(id)
+	var socket := WebSocketPeer.new()
+	if socket.connect_to_url("%s/rooms/%s?token=%s" % [live_address(server), id, token]) != OK:
+		return false
+	var left := seconds
+	while left > 0.0:
+		socket.poll()
+		if socket.get_ready_state() == WebSocketPeer.STATE_OPEN:
+			_sockets[id] = socket
+			_pump_socket(id)
+			return true
+		if socket.get_ready_state() == WebSocketPeer.STATE_CLOSED:
+			return false
+		await get_tree().create_timer(0.02).timeout
+		left -= 0.02
+	return false
+
+
+## Sends a value over the live socket.
+func send_live(id: String, data: Variant) -> bool:
+	var socket: WebSocketPeer = _sockets.get(id)
+	return socket != null and socket.get_ready_state() == WebSocketPeer.STATE_OPEN and socket.send_text(JSON.stringify(data)) == OK
+
+
+## Closes the live socket of a room.
+func close_socket(id: String) -> void:
+	var socket: WebSocketPeer = _sockets.get(id)
+	if socket != null:
+		socket.close()
+	_sockets.erase(id)
+
+
+func _pump_socket(id: String) -> void:
+	while _sockets.has(id) and is_inside_tree():
+		var socket: WebSocketPeer = _sockets[id]
+		socket.poll()
+		while socket.get_available_packet_count() > 0:
+			var message: Variant = JSON.parse_string(socket.get_packet().get_string_from_utf8())
+			if message is Dictionary:
+				room_message.emit(id, str(message.get("from", "")), message.get("data"))
+		if socket.get_ready_state() == WebSocketPeer.STATE_CLOSED:
+			_sockets.erase(id)
+			break
+		await get_tree().process_frame
+
+
 ## Fetches what arrived since `seq`. Returns {"messages": [...], "members": [...], "seq": last}.
 func poll(id: String, since: int = 0) -> Dictionary:
 	var r := await _request(HTTPClient.METHOD_GET, "/api/rooms/%s/poll?since=%d" % [id, since])

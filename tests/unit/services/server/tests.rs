@@ -216,3 +216,48 @@ fn the_admin_page_is_served_and_its_data_needs_the_token() {
     h.stop();
     let _ = std::fs::remove_dir_all(&d);
 }
+
+#[test]
+fn the_websocket_handshake_answer_matches_the_standard_example() {
+    assert_eq!(live::accept_key("dGhlIHNhbXBsZSBub25jZQ=="), "s3pPLMBiTxaQ9kYGzzhZRbK+xOo=");
+    assert_eq!(live::base64(b"Ma"), "TWE=");
+}
+
+#[test]
+fn a_room_message_arrives_over_a_live_socket() {
+    use std::io::{Read, Write};
+    let d = std::env::temp_dir().join(format!("kiln-live-srv-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&d);
+    let h = spawn("127.0.0.1:0", &d).unwrap();
+    let a = agent();
+    let base = format!("http://127.0.0.1:{}", h.port);
+    let (_, body) = req(&a, "POST", &format!("{base}/api/register"), None, Some(br#"{"user":"mira","pass":"secret99"}"#.to_vec()), true);
+    let token = serde_json::from_slice::<serde_json::Value>(&body).unwrap()["token"].as_str().unwrap().to_string();
+    let (_, body) = req(&a, "POST", &format!("{base}/api/rooms"), Some(&token), Some(br#"{"name":"r"}"#.to_vec()), true);
+    let room = serde_json::from_slice::<serde_json::Value>(&body).unwrap()["id"].as_str().unwrap().to_string();
+    let mut socket = std::net::TcpStream::connect(("127.0.0.1", h.live_port)).unwrap();
+    socket.set_read_timeout(Some(std::time::Duration::from_secs(5))).unwrap();
+    write!(socket, "GET /rooms/{room}?token={token} HTTP/1.1\r\nHost: x\r\nUpgrade: websocket\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n").unwrap();
+    let mut head = vec![];
+    let mut byte = [0u8; 1];
+    while !head.ends_with(b"\r\n\r\n") {
+        socket.read_exact(&mut byte).unwrap();
+        head.push(byte[0]);
+    }
+    assert!(String::from_utf8_lossy(&head).starts_with("HTTP/1.1 101"));
+    let text = br#"{"move":3}"#;
+    let mask = [1u8, 2, 3, 4];
+    let mut out = vec![0x81, 0x80 | text.len() as u8];
+    out.extend_from_slice(&mask);
+    out.extend(text.iter().enumerate().map(|(i, c)| c ^ mask[i % 4]));
+    socket.write_all(&out).unwrap();
+    let mut lead = [0u8; 2];
+    socket.read_exact(&mut lead).unwrap();
+    assert_eq!(lead[0], 0x81);
+    let mut payload = vec![0u8; lead[1] as usize];
+    socket.read_exact(&mut payload).unwrap();
+    let got: serde_json::Value = serde_json::from_slice(&payload).unwrap();
+    assert_eq!((got["from"].as_str(), got["data"]["move"].as_i64()), (Some("mira"), Some(3)));
+    h.stop();
+    let _ = std::fs::remove_dir_all(&d);
+}

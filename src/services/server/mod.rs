@@ -12,6 +12,9 @@ use std::{
 };
 use tiny_http::{Header, Method, Request, Response, Server};
 
+mod live;
+mod tls;
+
 const MAX_BODY: usize = 4 << 20;
 const MAX_SLOTS: i64 = 64;
 const TOKEN_DAYS: i64 = 30;
@@ -23,6 +26,7 @@ struct Room {
     msgs: Vec<(u64, String, Value)>,
     next: u64,
     last: Instant,
+    listeners: Vec<std::sync::mpsc::Sender<String>>,
 }
 struct State {
     db: Mutex<Connection>,
@@ -32,6 +36,7 @@ struct State {
 
 pub struct Handle {
     pub port: u16,
+    pub live_port: u16,
     server: Arc<Server>,
     thread: Option<JoinHandle<()>>,
 }
@@ -69,19 +74,46 @@ pub fn spawn(addr: &str, data_dir: &Path) -> Result<Handle, String> {
     let port = server.server_addr().to_ip().map_or(0, |a| a.port());
     let st = Arc::new(State { db: Mutex::new(db), rooms: Mutex::new(HashMap::new()), reports: data_dir.join("reports") });
     let srv = server.clone();
+    let host = addr.rsplit_once(':').map_or("127.0.0.1", |a| a.0);
+    let wanted = if addr.ends_with(":0") { 0 } else { port.wrapping_add(1) };
+    let live_port = std::net::ToSocketAddrs::to_socket_addrs(&(host.trim_matches(['[', ']']), wanted))
+        .ok()
+        .and_then(|mut found| found.next())
+        .and_then(|address| live::listen(st.clone(), address).ok())
+        .unwrap_or(0);
     let thread = std::thread::spawn(move || {
         for req in srv.incoming_requests() {
             let st = st.clone();
             std::thread::spawn(move || handle(&st, req));
         }
     });
-    Ok(Handle { port, server, thread: Some(thread) })
+    Ok(Handle { port, live_port, server, thread: Some(thread) })
+}
+
+pub fn secure(handle: &Handle, certificate: &Path, key: &Path, address: &str, live_address: &str) -> Result<(u16, u16), String> {
+    let config = tls::config(certificate, key)?;
+    let web = tls::front(config.clone(), address, handle.port)?;
+    let sockets = tls::front(config, live_address, handle.live_port)?;
+    Ok((web, sockets))
+}
+
+fn user_of_token(st: &State, token: &str) -> Option<String> {
+    let db = st.db.lock().unwrap_or_else(|e| e.into_inner());
+    db.query_row("SELECT user FROM sessions WHERE token = ?1 AND expires > ?2", params![token, now() as i64], |r| r.get(0)).optional().ok().flatten()
 }
 
 /// Runs the server until the process is stopped.
-pub fn serve(addr: &str, data_dir: &Path) -> Result<(), String> {
-    let h = spawn(addr, data_dir)?;
-    eprintln!("Kiln server listening on {addr} (port {}), data in {}", h.port, data_dir.display());
+pub fn serve(addr: &str, data_dir: &Path, certificate: Option<(std::path::PathBuf, std::path::PathBuf)>) -> Result<(), String> {
+    let h = spawn(if certificate.is_some() { "127.0.0.1:0" } else { addr }, data_dir)?;
+    match certificate {
+        Some((certificate, key)) => {
+            let (host, port) = addr.rsplit_once(':').ok_or("Bad address")?;
+            let port: u16 = port.parse().map_err(|_| "Bad port")?;
+            let (web, sockets) = secure(&h, &certificate, &key, addr, &format!("{host}:{}", port.wrapping_add(1)))?;
+            eprintln!("Kiln server listening with TLS on https port {web} and wss port {sockets}, data in {}", data_dir.display());
+        }
+        None => eprintln!("Kiln server listening on {addr} (http port {}, websocket port {}), data in {}", h.port, h.live_port, data_dir.display()),
+    }
     loop {
         std::thread::sleep(Duration::from_secs(3600));
     }
@@ -478,7 +510,7 @@ fn handle(st: &State, mut req: Request) {
                         drop(rooms);
                         return err(req, 503, "too many rooms");
                     }
-                    rooms.insert(id.clone(), Room { name, max, members: vec![user], msgs: vec![], next: 1, last: Instant::now() });
+                    rooms.insert(id.clone(), Room { name, max, members: vec![user], msgs: vec![], next: 1, last: Instant::now(), listeners: vec![] });
                     drop(rooms);
                     jr(req, 200, json!({"id": id}))
                 }
@@ -516,14 +548,11 @@ fn handle(st: &State, mut req: Request) {
                                 drop(rooms);
                                 return err(req, 403, "join the room first");
                             }
-                            let seq = r.next;
-                            r.next += 1;
-                            r.msgs.push((seq, user, js()["data"].clone()));
-                            if r.msgs.len() > 500 {
-                                r.msgs.remove(0);
-                            }
                             drop(rooms);
-                            jr(req, 200, json!({"seq": seq}))
+                            match live::post(st, id, &user, js()["data"].clone()) {
+                                Some(seq) => jr(req, 200, json!({"seq": seq})),
+                                None => err(req, 404, "no such room"),
+                            }
                         }
                         _ => {
                             drop(rooms);
