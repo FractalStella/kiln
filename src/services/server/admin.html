@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Game server admin</title>
+<style>
+body{font:15px/1.5 system-ui,sans-serif;background:#16110f;color:#efe6dc;max-width:640px;margin:2rem auto;padding:0 1rem}
+input,button{font:inherit;padding:.45rem .7rem;border-radius:6px;border:1px solid #5a4538;background:#221a16;color:inherit}
+button{background:#d8571c;border-color:#d8571c;cursor:pointer}
+table{width:100%;border-collapse:collapse;margin:.6rem 0}
+td,th{border-bottom:1px solid #3a2c24;padding:.35rem .5rem;text-align:left}
+.row{display:flex;gap:.5rem;flex-wrap:wrap;margin:.6rem 0}
+#said{min-height:1.5em;color:#ffb27a}
+</style>
+</head>
+<body>
+<h1>Game server admin</h1>
+<div class="row"><input id="token" type="password" placeholder="Admin token" autocomplete="off"><button id="show">Show</button></div>
+<p id="said" role="status"></p>
+<table id="stats"></table>
+<h2>Players</h2>
+<table id="users"></table>
+<h2>Set a new password</h2>
+<div class="row"><input id="user" placeholder="Player name"><input id="pass" type="password" placeholder="New password" autocomplete="new-password"><button id="reset">Set password</button></div>
+<script>
+const el = id => document.getElementById(id);
+const say = text => { el("said").textContent = text; };
+async function call(path, body) {
+  const options = { headers: { "X-Admin-Token": el("token").value } };
+  if (body) { options.method = "POST"; options.body = JSON.stringify(body); }
+  const reply = await fetch(path, options);
+  const data = await reply.json().catch(() => ({}));
+  if (!reply.ok) throw new Error(data.error || reply.statusText);
+  return data;
+}
+function fill(table, rows) {
+  table.replaceChildren(...rows.map(cells => {
+    const row = document.createElement("tr");
+    for (const value of cells) { const cell = document.createElement("td"); cell.textContent = value; row.append(cell); }
+    return row;
+  }));
+}
+el("show").onclick = async () => {
+  try {
+    fill(el("stats"), Object.entries(await call("/api/admin/stats")));
+    const list = (await call("/api/admin/users")).users;
+    fill(el("users"), list.map(u => [u.name, u.saves + " saves"]));
+    say(list.length ? "" : "No players yet.");
+  } catch (error) { say(error.message); }
+};
+el("reset").onclick = async () => {
+  try { await call("/api/admin/reset", { user: el("user").value, pass: el("pass").value }); el("pass").value = ""; say("Password changed. They must log in again."); }
+  catch (error) { say(error.message); }
+};
+</script>
+</body>
+</html>

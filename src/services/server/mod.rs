@@ -174,6 +174,7 @@ fn handle(st: &State, mut req: Request) {
             }
             jr(req, 200, json!({"ok": true, "id": name}))
         }
+        (Method::Get, ["admin"]) => reply(req, 200, include_bytes!("admin.html").to_vec(), "text/html; charset=utf-8", vec![]),
         (Method::Get, ["api", "health"]) => jr(req, 200, json!({"ok": true, "time": now()})),
         (Method::Post, ["api", "register"]) => {
             let v = js();
@@ -218,7 +219,7 @@ fn handle(st: &State, mut req: Request) {
                 }
             }
         }
-        (Method::Get, ["api", "admin", "stats"]) | (Method::Post, ["api", "admin", "reset"]) => {
+        (Method::Get, ["api", "admin", "stats"]) | (Method::Get, ["api", "admin", "users"]) | (Method::Post, ["api", "admin", "reset"]) => {
             let want = std::env::var("KILN_ADMIN_TOKEN").unwrap_or_default();
             let got =
                 req.headers().iter().find(|h| h.field.equiv("X-Admin-Token")).map(|h| h.value.as_str().to_string()).unwrap_or_default();
@@ -227,6 +228,15 @@ fn handle(st: &State, mut req: Request) {
                 return err(req, 403, "admin token missing or wrong (set KILN_ADMIN_TOKEN on the server)");
             }
             let db = st.db.lock().unwrap_or_else(|e| e.into_inner());
+            if method == Method::Get && segs.last() == Some(&"users") {
+                let found: Vec<Value> = db
+                    .prepare("SELECT name, (SELECT count(*) FROM saves WHERE saves.user = users.name) FROM users ORDER BY name LIMIT 2000")
+                    .and_then(|mut q| {
+                        q.query_map([], |r| Ok(json!({"name": r.get::<_, String>(0)?, "saves": r.get::<_, i64>(1)?})))?.collect()
+                    })
+                    .unwrap_or_default();
+                return jr(req, 200, json!({"users": found}));
+            }
             if method == Method::Get {
                 let n = |t: &str| db.query_row(&format!("SELECT count(*) FROM {t}"), [], |r| r.get::<_, i64>(0)).unwrap_or(0);
                 let rooms = st.rooms.lock().map(|r| r.len()).unwrap_or(0);

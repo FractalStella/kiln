@@ -192,3 +192,27 @@ fn accounts_saves_and_rooms() {
     h.stop();
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn the_admin_page_is_served_and_its_data_needs_the_token() {
+    unsafe {
+        std::env::set_var("KILN_ADMIN_TOKEN", "test-token-123");
+    }
+    let d = std::env::temp_dir().join(format!("kiln-admin-srv-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&d);
+    let h = spawn("127.0.0.1:0", &d).unwrap();
+    let a = agent();
+    let base = format!("http://127.0.0.1:{}", h.port);
+    let (code, page) = req(&a, "GET", &format!("{base}/admin"), None, None, false);
+    assert!(code == 200 && String::from_utf8_lossy(&page).contains("Admin token"));
+    let (denied, _) = req(&a, "GET", &format!("{base}/api/admin/users"), None, None, false);
+    assert_eq!(denied, 403);
+    let (made, _) = req(&a, "POST", &format!("{base}/api/register"), None, Some(br#"{"user":"mira","pass":"secret99"}"#.to_vec()), true);
+    assert_eq!(made, 200);
+    let mut reply = a.get(&format!("{base}/api/admin/users")).header("X-Admin-Token", "test-token-123").call().unwrap();
+    let list: serde_json::Value = serde_json::from_str(&reply.body_mut().read_to_string().unwrap()).unwrap();
+    assert_eq!(list["users"][0]["name"], "mira");
+    assert_eq!(list["users"][0]["saves"], 0);
+    h.stop();
+    let _ = std::fs::remove_dir_all(&d);
+}
