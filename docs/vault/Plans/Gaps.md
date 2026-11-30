@@ -322,13 +322,11 @@ Every item above is assigned to R8–R17 in [[Engine]] ("Roadmap 2"). Items belo
 ## Blender bake and cleanup (2026-11-30)
 - [ ] Bake window not hand-tried or screenshot-checked; Cancel untested.
 - [ ] Bake untested on Windows, on GPU (script uses CPU), and on Blender 5.2 LTS. No version check.
-- [ ] No in-app Blender download with hash check; the button opens the official page.
 
 ## Gap pass (2026-11-30, compile only)
 - [ ] Blender scripts zip: updater and Windows setup download never run; each kiln-releases release must carry kiln-blender-scripts.zip ([[Release]]). The Linux release zip comes from tools/build_windows.sh.
 - [ ] Not tried by hand, no tests run: own file kinds, open/import starting in the project, arrow keys on the Home wall.
 - [ ] C# debug export: still needs debug export templates built into the C# download (tools/package_csharp.sh ships release only).
-- [ ] Pose does not export on save (Rig and Cut do).
 
 ## Save to assets library (2026-11-30, compile only)
 - [ ] Not tried by hand: export > Save to assets library (one file, sprite frames folder, Cut video render, Rig export), then check the Assets file in kiln/assets/.
