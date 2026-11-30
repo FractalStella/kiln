@@ -111,7 +111,6 @@ Every item above is assigned to R8–R17 in [[Engine]] ("Roadmap 2"). Items belo
 - [ ] Docks: panels cannot be stacked as tabs inside one dock, no split-resize between docks beyond the panel edges, the Code station only has the Library dock, dock handles are mouse only (Layout menu has Side buttons as the keyboard route).
 - [ ] Overlap checks: only the toolbar menus are checked when open (21 of them); deeper menus, tooltips, floating windows, the Engine Stage with a project, and user-stacked graph nodes are not.
 - [~] 2026-11-24 Input audit (Plans/Dogfood.md rows 43-54). Open: (1) popped-out game window (real second viewport: Esc, focus, keys, mouse) and the cursor lock for captured-mouse games cannot be tested windowless; (2) pause/step keys (F7/F8, rebindable) stay Kiln's while the game has the keyboard, so a game cannot use them: design decision; (3) clipboard keys (Ctrl+C/X/V become egui Copy/Cut/Paste events, not key events) and IME composition do not reach the game; (4) physical key position is correct for every layout only with the rebuilt engine (old engines treat it as the typed key); (5) the runtime Select/Move/Rotate/Scale tools (`play_pick`, `play_xdrag`) ignore the stretch scale and the letterbox margin, so they are inexact in stretched games; (6) Stage viewport keys (Q/W/E/R, F) are hover-based, not focus-based: fine, but no test drives them inside the Shell; (7) returning to the Stage while a game runs gives the keyboard back to the pane (reset in `game_input_guard`): no test.
-- [ ] Inspector: sub-resources open one level at a time through a breadcrumb; they do not expand in place.
 
 
 ## Game in its own process (2026-11-24)
@@ -174,7 +173,6 @@ Every item above is assigned to R8–R17 in [[Engine]] ("Roadmap 2"). Items belo
 ## QA sweep, second half (2026-11-28)
 
 ## 0.27.0: patterns, examples, C#
-- [ ] C#: no breakpoints or step debugging.
 
 ## Saving into projects (0.28.0)
 
@@ -218,5 +216,4 @@ Every item above is assigned to R8–R17 in [[Engine]] ("Roadmap 2"). Items belo
 - [ ] With no project open, exports use the system dialog, which has no library button.
 
 ## Redesign audit (2026-11-30, offscreen renders at 1440 and 1280)
-- [ ] Redesign audit: engine screens with a project open, and windows and popups, still not looked at. (All 42 module screens were rendered at 1280x720 and checked 2026-11-30: no overlapping text; the doubled "Edit" switch in Model was fixed.)
 

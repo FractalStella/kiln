@@ -2,6 +2,7 @@ use super::*;
 
 #[derive(Clone, Debug)]
 pub(super) enum Rk {
+    Inline(String),
     Overrides(String),
     AnimStart(u8),
     TreeInfo,
@@ -219,6 +220,7 @@ pub(super) enum Act {
     Reparent(String, String),
     SetProp(String, String),
     PushSub(String),
+    SetInline(String, String, String),
     PopSub(usize),
     Dlg(Dlg),
     RefreshFiles,

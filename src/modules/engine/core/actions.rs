@@ -49,6 +49,7 @@ impl Engine {
             self.call("tree", Value::Null, Rk::Tree);
             if !sel.is_empty() {
                 self.props_for = (sel.clone(), self.sub.clone());
+                self.xf.x.inline.clear();
                 let sub = self.sub.clone();
                 self.call("props", json!([sel.clone(), sub.clone()]), Rk::Props(sel.clone(), sub));
                 self.call("groups", json!([sel.clone()]), Rk::Groups);
@@ -303,6 +304,12 @@ impl Engine {
                 for target in targets {
                     self.call("set", json!([target, sub.clone(), n.clone(), text.clone()]), Rk::Mut);
                 }
+            }
+            Act::SetInline(slot, name, text) => {
+                let mut deeper = self.sub.clone();
+                deeper.push(slot.clone());
+                self.xf.x.inline.remove(&self.inline_key(&slot));
+                self.call("set", json!([self.sel.clone(), deeper, name, text]), Rk::Mut);
             }
             Act::PushSub(n) => {
                 self.sub.push(n);

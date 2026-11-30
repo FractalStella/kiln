@@ -5349,3 +5349,34 @@ fn e2e_the_running_game_reports_time_per_script_function() {
     }
     h.state_mut().eng.stop();
 }
+
+#[test]
+#[ignore]
+fn e2e_a_sub_resource_can_be_read_and_changed_in_place() {
+    if !need_engine() {
+        return;
+    }
+    let mut h = app();
+    let proj = new_game(&mut h, "2D project", "InPlace");
+    std::fs::write(proj.join("glow.tscn"), "[gd_scene format=3]\n\n[sub_resource type=\"CanvasItemMaterial\" id=\"1\"]\n\n[node name=\"Glow\" type=\"Node2D\"]\nmaterial = SubResource(\"1\")\n").unwrap();
+    station(&mut h, STAGE);
+    until(&mut h, 60, "host ready", |h| h.state().eng.host.as_ref().is_some_and(|x| x.is_ready()));
+    wait_frames(&mut h, 2);
+    h.state_mut().eng.call("open", json!(["res://glow.tscn"]), Rk::Open("res://glow.tscn".to_string()));
+    wait_frames(&mut h, 3);
+    h.state_mut().eng.select(".".to_string());
+    until(&mut h, 30, "the material is listed", |h| h.state().eng.props.iter().any(|p| p.n == "material"));
+    wait_frames(&mut h, 1);
+    click(&mut h, "▸ here");
+    until(&mut h, 30, "the values show under the row", |h| {
+        has(h, "▾ here") && labels(h).iter().any(|l| l.to_lowercase().contains("light mode"))
+    });
+    let key = h.state().eng.inline_key("material");
+    let ask = |h: &mut H, key: &str| h.state_mut().eng.call("props", json!([".", ["material"]]), Rk::Inline(key.to_string()));
+    ask(&mut h, &key);
+    until(&mut h, 30, "its values arrive", |h| h.state().eng.xf.x.inline.get(&key).is_some_and(|v| v.iter().any(|p| p.n == "light_mode")));
+    assert!(h.state().eng.props.iter().any(|p| p.n == "material"), "the node's own values stayed on screen");
+    h.state_mut().eng.run(Act::SetInline("material".into(), "light_mode".into(), "2".into()));
+    h.state_mut().eng.call("save", json!([]), Rk::Saved(false));
+    until(&mut h, 30, "the change is saved", |_| std::fs::read_to_string(proj.join("glow.tscn")).unwrap().contains("light_mode = 2"));
+}

@@ -141,6 +141,16 @@ impl Engine {
                             .response
                             .on_hover_text("New, load, edit, copy or clear this resource");
                     }
+                    if item.t == 24 && !item.res.is_empty() {
+                        let id = self.inline_flag(&item.n);
+                        let open: bool = ui.data(|d| d.get_temp(id)).unwrap_or(false);
+                        if crate::theme::small(ui, if open { "▾ here" } else { "▸ here" })
+                            .on_hover_text("Show its values under this row")
+                            .clicked()
+                        {
+                            ui.data_mut(|d| d.insert_temp(id, !open));
+                        }
+                    }
                     out = prop_edit(ui, item, salt, &self.resclasses, want_classes, pk);
                 }
                 let tall = child.min_rect().height().max(theme::ROW_H);
@@ -149,6 +159,9 @@ impl Engine {
                     revert = true;
                 }
             });
+        }
+        if item.t == 24 && !item.res.is_empty() && ui.data(|d| d.get_temp::<bool>(self.inline_flag(&item.n))).unwrap_or(false) {
+            self.inline_values(ui, item, acts);
         }
         if revert {
             out = if item.d.is_empty() && item.t == 24 { Out::Clear } else { Out::Set(item.d.clone()) };
@@ -195,5 +208,56 @@ impl Engine {
             groups.last_mut().unwrap().1.push(item);
         }
         sections
+    }
+}
+
+impl Engine {
+    fn inline_flag(&self, name: &str) -> egui::Id {
+        egui::Id::new(("inline_resource", &self.sel, &self.sub, name))
+    }
+
+    pub(super) fn inline_key(&self, name: &str) -> String {
+        format!("{}|{}|{}", self.sel, self.sub.join("/"), name)
+    }
+
+    fn inline_values(&self, ui: &mut egui::Ui, item: &PropItem, acts: &mut Vec<Act>) {
+        let key = self.inline_key(&item.n);
+        let mut deeper = self.sub.clone();
+        deeper.push(item.n.clone());
+        let Some(found) = self.xf.x.inline.get(&key) else {
+            ui.label(RichText::new("Loading…").color(theme::BONE3).size(11.0));
+            let asked = egui::Id::new(("inline_asked", &key));
+            let now = ui.input(|i| i.time);
+            if ui.data(|d| d.get_temp::<f64>(asked)).is_none_or(|at| now - at > 1.0) {
+                ui.data_mut(|d| d.insert_temp(asked, now));
+                acts.push(Act::Call("props", json!([self.sel.clone(), deeper]), Rk::Inline(key)));
+            }
+            ui.ctx().request_repaint_after(std::time::Duration::from_millis(200));
+            return;
+        };
+        ui.indent(("inline", &key), |ui| {
+            for (index, value) in found.iter().enumerate() {
+                if value.n == "script" {
+                    continue;
+                }
+                ui.push_id((&key, index), |ui| {
+                    ui.horizontal(|ui| {
+                        ui.add_sized(
+                            [110.0, theme::ROW_H],
+                            egui::Label::new(RichText::new(friendly(&value.n)).color(theme::BONE3).size(11.5)).truncate(),
+                        );
+                        let salt = format!("inline {key} {index}");
+                        let mut no_classes = None;
+                        let project = self.project().unwrap_or_default();
+                        let pick = super::panels::Pk { files: &self.files, proj: &project, tree: None, sel: &self.sel };
+                        match prop_edit(ui, value, &salt, &self.resclasses, &mut no_classes, &pick) {
+                            Out::Set(text) => acts.push(Act::SetInline(item.n.clone(), value.n.clone(), text)),
+                            Out::Clear => acts.push(Act::SetInline(item.n.clone(), value.n.clone(), String::new())),
+                            _ => {}
+                        }
+                    });
+                });
+            }
+        });
     }
 }
