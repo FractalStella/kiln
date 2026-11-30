@@ -963,4 +963,41 @@ func _ready() -> void:
 	ok("warm_up draws the materials it can load", warmed == 2)
 	ok("the hidden viewport is cleaned up", GX.get_child_count() == 0 or GX.find_children("*", "SubViewport", false, false).is_empty())
 	S.set_setting("graphics_quality", "")
+	var LiveOps = get_node_or_null("/root/KilnGacha")
+	ok("gacha kit is loaded for the live-ops checks", LiveOps != null)
+	if LiveOps != null:
+		var kept_banners: Array = LiveOps.data["banners"]
+		LiveOps.data["banners"] = [
+			{"id": "old", "start": "2000-01-01", "end": "2000-01-02", "pity_group": "limited", "cost": {"currency": "gems", "amount": 0}, "pool": {"3": ["a"]}, "rates": {"5": 0.0, "3": 1.0}, "pity": {"hard": 0, "soft_start": 0, "guarantee_mid_in": 0}},
+			{"id": "now", "pity_group": "limited", "cost": {"currency": "gems", "amount": 0}, "pool": {"3": ["a"]}, "rates": {"5": 0.0, "3": 1.0}, "pity": {"hard": 0, "soft_start": 0, "guarantee_mid_in": 0}},
+			{"id": "later", "start": "2999-01-01"},
+		]
+		ok("banner dates open and close banners", LiveOps.window_state(LiveOps.banner("old")) == "ended" and LiveOps.window_state(LiveOps.banner("later")) == "soon" and LiveOps.is_open("now") and LiveOps.open_banners().size() == 1)
+		ok("a closed banner cannot be pulled", LiveOps.pull("old").is_empty() and LiveOps.last_error == "ended")
+		var counted: int = int(LiveOps.pity_state("now")["since_top"])
+		var three_pulls: Array = LiveOps.pull("now", 3)
+		ok("banners in one pity group share the counter", three_pulls.size() == 3 and int(LiveOps.pity_state("old")["since_top"]) == counted + 3 and int(LiveOps.banner_state("old")["total"]) == 0 and int(LiveOps.banner_state("now")["total"]) == 3)
+		LiveOps.data["banners"] = kept_banners
+	var marked: String = U.format_markup("[ruby=kan]word[/ruby] end")
+	ok("ruby text puts the reading above the word", marked.contains("[cell][center][font_size=") and marked.contains("kan[/font_size]") and marked.ends_with(" end") and U.plain_text("[ruby=kan]word[/ruby]") == "word")
+	ok("a skin changes the text box look", U.apply_skin({"font_size": 30, "border": "#00ff00"}) and int(U.skin["font_size"]) == 30 and str(U.skin["border"]) == "#00ff00" and str(U.skin["text"]) == "#ffffff")
+	ok("an unknown skin is refused", not U.apply_skin("no such skin"))
+	U.apply_skin("")
+	var tone: AudioStreamWAV = U.tone_stream()
+	ok("the built-in voice blip is a real sound", tone.data.size() > 500 and tone.mix_rate == 22050)
+	var toucher := KilnScenePlayer.new()
+	add_child(toucher)
+	toucher.load_def({"stages": [{"name": "T", "regions": [{"name": "head", "rect": [0.1, 0.1, 0.4, 0.4], "gesture": "tap"}, {"name": "round", "rect": [0.6, 0.6, 0.2, 0.2], "shape": "ellipse"}]}]})
+	toucher.stage = 0
+	var touched := []
+	toucher.region_touched.connect(func(region: String, gesture: String) -> void: touched.append([region, gesture]))
+	toucher.pointer("down", Vector2(0.2, 0.2))
+	toucher.pointer("up", Vector2(0.2, 0.2))
+	toucher.pointer("down", Vector2(0.9, 0.1))
+	toucher.pointer("up", Vector2(0.9, 0.1))
+	ok("a tap on a touch region fires it once", touched == [["head", "tap"]])
+	ok("an ellipse region leaves its corners out", toucher.region_at(Vector2(0.7, 0.7)).get("name", "") == "round" and toucher.region_at(Vector2(0.605, 0.605)).is_empty())
+	var turns: Array = KilnScenePlayer.pose_at([[0.0, [[0.0, 0.0, 0.0]]], [2.0, [[90.0, 0.0, 0.0]]]], 1.0, false)
+	ok("a pose clip blends between its keys", turns.size() == 1 and absf((turns[0] as Quaternion).angle_to(Quaternion.IDENTITY) - PI / 4.0) < 0.01)
+	toucher.queue_free()
 	print("KITTEST DONE fails=", fails)
