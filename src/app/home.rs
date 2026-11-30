@@ -341,7 +341,9 @@ impl Home {
                     ui.add_space(8.0);
                     find = Some(search(ui, &mut self.find, (aw - 40.0).min(420.0)));
                 }
+                let mut into_wall = false;
                 if let Some(find) = find {
+                    into_wall = find.has_focus() && ui.input(|i| i.key_pressed(egui::Key::ArrowDown));
                     if ui.memory(|m| m.focused().is_none()) && !self.adding {
                         find.request_focus();
                     }
@@ -631,6 +633,12 @@ impl Home {
                                 let r = Rect::from_min_size(pos2(x, y), vec2(cw, rh));
                                 y += rh + 4.0;
                                 let resp = ui.interact(r, ui.scope_id().with(("brick", m.id)), egui::Sense::click_and_drag());
+                                if std::mem::take(&mut into_wall) {
+                                    resp.request_focus();
+                                }
+                                if resp.gained_focus() {
+                                    resp.scroll_to_me(None);
+                                }
                                 let lit = best.is_some_and(|b| b.id == m.id);
                                 let faded = !hit(m);
                                 let mut rq = q.clone();
@@ -641,9 +649,9 @@ impl Home {
                                     &rq,
                                     r,
                                     m,
-                                    resp.hovered(),
+                                    resp.hovered() || resp.has_focus(),
                                     resp.is_pointer_button_down_on(),
-                                    lit || (self.arranging && self.picked.contains(&m.id)),
+                                    resp.has_focus() || lit || (self.arranging && self.picked.contains(&m.id)),
                                 );
                                 if self.arranging {
                                     let c = pos2(r.right() - 14.0, r.center().y);
