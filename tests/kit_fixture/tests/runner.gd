@@ -978,6 +978,13 @@ func _ready() -> void:
 		var three_pulls: Array = LiveOps.pull("now", 3)
 		ok("banners in one pity group share the counter", three_pulls.size() == 3 and int(LiveOps.pity_state("old")["since_top"]) == counted + 3 and int(LiveOps.banner_state("old")["total"]) == 0 and int(LiveOps.banner_state("now")["total"]) == 3)
 		LiveOps.data["banners"] = kept_banners
+		var no_ads: Dictionary = await LiveOps.watch_ad({"currency": {"gems": 5}})
+		LiveOps.ad_handler = func() -> bool: return true
+		var gems_before: int = LiveOps.balance("gems")
+		var first_ad: Dictionary = await LiveOps.watch_ad({"currency": {"gems": 5}}, 1)
+		var second_ad: Dictionary = await LiveOps.watch_ad({"currency": {"gems": 5}}, 1)
+		ok("an ad pays once up to the daily limit", no_ads["reason"] == "no_ads" and first_ad["ok"] and second_ad["reason"] == "limit" and LiveOps.balance("gems") == gems_before + 5)
+		LiveOps.ad_handler = Callable()
 	var marked: String = U.format_markup("[ruby=kan]word[/ruby] end")
 	ok("ruby text puts the reading above the word", marked.contains("[cell][center][font_size=") and marked.contains("kan[/font_size]") and marked.ends_with(" end") and U.plain_text("[ruby=kan]word[/ruby]") == "word")
 	ok("a skin changes the text box look", U.apply_skin({"font_size": 30, "border": "#00ff00"}) and int(U.skin["font_size"]) == 30 and str(U.skin["border"]) == "#00ff00" and str(U.skin["text"]) == "#ffffff")

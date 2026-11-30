@@ -12,6 +12,23 @@ const SETTLE: Duration = Duration::from_secs(3);
 const FORGET_DELIVERED: Duration = Duration::from_secs(600);
 const FORGET_EMPTY: Duration = Duration::from_secs(3600);
 const LOOK_EVERY: Duration = Duration::from_millis(500);
+const WAIT_FOR_THE_END: Duration = Duration::from_secs(120);
+
+pub fn looks_unfinished(ext: &str, bytes: &[u8]) -> bool {
+    let tail = &bytes[bytes.len().saturating_sub(1024)..];
+    let holds = |mark: &[u8]| tail.windows(mark.len()).any(|w| w == mark);
+    match ext {
+        "png" => !holds(b"IEND"),
+        "jpg" | "jpeg" => !holds(&[0xff, 0xd9]),
+        "gif" => bytes.last() != Some(&0x3b),
+        "zip" => !bytes.windows(4).rev().take(70_000).any(|w| w == b"PK\x05\x06"),
+        "wav" => {
+            let said = bytes.get(4..8).map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]));
+            said.is_none_or(|n| n != u32::MAX && n as u64 + 8 > bytes.len() as u64)
+        }
+        _ => false,
+    }
+}
 
 type Sig = (u64, Option<SystemTime>);
 
@@ -117,6 +134,9 @@ pub fn collect(project: Option<&Path>, settle: Duration) -> Vec<Item> {
             let relative = file.strip_prefix(&stage.dir).unwrap_or(file);
             let name = relative.with_extension("").to_string_lossy().replace('\\', "/");
             let ext = file.extension().map_or_else(|| "bin".to_string(), |e| e.to_string_lossy().to_lowercase());
+            if quiet < WAIT_FOR_THE_END && !settle.is_zero() && looks_unfinished(&ext, &bytes) {
+                continue;
+            }
             let replaces = stage.sent.get(file).and_then(|s| s.id);
             out.push(Item { stage: stage.dir.clone(), file: file.clone(), name, ext, bytes, replaces });
             stage.sent.insert(file.clone(), Sent { sig: *sig, id: replaces });

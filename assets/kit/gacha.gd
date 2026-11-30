@@ -7,6 +7,7 @@ signal bought(offer_id: String)
 signal store_closed
 
 var payment_handler := Callable()
+var ad_handler := Callable()
 var now_override := -1.0
 var last_error := ""
 var _store_layer: CanvasLayer = null
@@ -436,6 +437,24 @@ func buy(offer_id: String) -> Dictionary:
 	_buying = false
 	bought.emit(offer_id)
 	return {"ok": true, "reason": ""}
+
+
+func watch_ad(reward: Dictionary, daily_limit: int = 5) -> Dictionary:
+	if not ad_handler.is_valid():
+		return {"ok": false, "reason": "no_ads"}
+	var store := _store()
+	var seen: Dictionary = store.get("ads", {"day": -1, "count": 0})
+	if int(seen["day"]) != today():
+		seen = {"day": today(), "count": 0}
+	if int(seen["count"]) >= daily_limit:
+		return {"ok": false, "reason": "limit"}
+	var watched: bool = await ad_handler.call()
+	if not watched:
+		return {"ok": false, "reason": "skipped"}
+	seen["count"] = int(seen["count"]) + 1
+	store["ads"] = seen
+	grant(reward)
+	return {"ok": true, "left": daily_limit - int(seen["count"])}
 
 
 func grant(gives: Dictionary) -> void:
