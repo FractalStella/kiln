@@ -11,9 +11,12 @@
 - Unreviewed: four stopped agent runs may have left half-done work in `src/lang/ember/`, `src/modules/pose*`, `src/formats/import/`, `src/modules/cut*`, `assets/kit/`, `src/modules/engine*`, `src/services/csharp/`. Review before ticking any of those gaps.
 - Board: Review 4 (#282 #302 #307 #322), Doing #295 (needs real Windows), Backlog #225 (tentative, do not build). Overnight Model work has **no cards yet**.
 
+## Fix before the next release (owner, 2026-11-30)
+- The Blender scripts (`tools/blender/`) must reach users: Windows installer, Windows and Linux self-updaters (`src/platform/update.rs`, `winsetup.rs`) and the CI release (`.github/workflows/release.yml`) do not deliver or refresh them. Already done: `install.sh`, `tools/package.sh`; `tools/build_windows.sh` only makes `dist/kiln-blender-scripts.zip`. Do not embed the scripts in the program (GPL).
+
 ## Decided by the owner
 - Blender: **hybrid**, built 2026-11-30: GPL scripts in `tools/blender/`, setup window with in-app download (5.2.5 pinned, `src/blender/get.rs`), dimmed features. Compiles only. [[BlenderBackend]].
-- **Closed source** (owner, 2026-11-30). EULA.md, README, CONTRIBUTING say so; EULA still says "draft: have a lawyer read this".
+- **Closed source** (owner, 2026-11-30). EULA.md is final (owner removed the draft label; no lawyer has read it).
 - Merges approved: Sound FX into Audio, World into Level, Pose, Rooms. **Story stays separate**; leave Scenes. Photo into Paint not asked.
 - 2026-11-30 merges **all four built** (compiles, no tests, not tried by hand): Sound FX into Audio, World into Level, Pose and Rooms as tabs of Model (owner chose tabs; the deep merge in [[ModuleMerge]] 7, 8 is not planned).
 - No agents. Do not install yet (owner said "not yet").
@@ -21,7 +24,6 @@
 ## Next
 1. Hand-test the merges and Model > Object > "Bake normal map (Blender)…" (owner). 2. [[Housekeeping]] §6 is finished (parts of 21, 27, 28 left on purpose; 17 and 30 done: old start page and split build removed). Owner said "not yet" to running the tests. 3. Open gaps ([[GapTriage]] class B).
 - Not verified: downloading, unpacking and running 5.2.5 inside Kiln (the permission check stopped a manual run; URL, size, checksum, archive layout checked). Scripts ran with system 5.3.0: USD, Alembic, .blend figure OK; Blender 5+ has no .dae.
-- Releases: Linux package ships `blender/`. Windows: `dist/kiln-blender-scripts.zip` is built but the self-installer, self-updater and CI release do not deliver it yet (also Linux self-update does not refresh the scripts).
 - Fixed: Kiln edition (no engine) did not compile (`svgprev.rs` moved to `src/`).
 - Pre-cleanup source copy: `~/.cache/kiln-snapshots/pre-cleanup-2026-11-30.tgz`.
 

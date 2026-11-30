@@ -1,4 +1,4 @@
-# Kiln licence (draft: have a lawyer read this before you publish it)
+# Kiln licence
 
 Kiln is free to use and is not open source. Copyright (c) the Kiln authors. All rights reserved.
 
