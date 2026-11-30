@@ -24,7 +24,7 @@ fi
 mode="${1:-auto}"
 case "$mode" in auto|quick|full) ;; *) echo "usage: tools/test.sh [auto|quick|full]"; exit 2 ;; esac
 if [ "$mode" = auto ]; then
-  if git status --porcelain | grep -qE ' (src/tabs/engine|assets/engine|engine-patch)'; then mode=full; else mode=quick; fi
+  if git status --porcelain | grep -qE ' (src/tabs/engine|tests/unit/tabs/engine|assets/engine|engine-patch)'; then mode=full; else mode=quick; fi
 fi
 
 export CARGO_HOME="${CARGO_HOME:-$HOME/.cargo}"

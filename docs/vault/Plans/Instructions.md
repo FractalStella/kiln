@@ -17,7 +17,7 @@ The older rule stays too: would this screen exist if Godot did not?
 - **D1 Controls follow the Unity/Godot shared standard.** Tools on Q W E R (Q select/hand, W move, E rotate, R scale, T rect). WASD flies only while the right mouse button is held. This reverses the unverified 1-4 remap and bare-WASD flying.
 - **D2 Kiln Kinds over Godot classes.** The surface shows a curated catalog of about 40 Kinds (Sprite, Body, Light, Camera, Zone, Sound, Character, Moment player, Map, Anchor, UI Panel, ...). Each maps to a Godot class plus defaults in one table. Raw Godot classes live behind "All kinds" (advanced). No class name is printed in the tree by default.
 - **D3 Own icon set.** Replace `assets/godot_icons` use in the Stage with a Kiln stroke family grown from `forge::glyph`. Keep Godot's icons only inside the advanced "All kinds" list if at all, and keep the credit in About.
-- **D4 Canvas first, floating cards.** Apply `docs/UX_VISION.md` to the Stage: viewport fills the tab, Parts / Traits / Library / Timeline are floating or docked cards the user can hide, workspaces switch layouts.
+- **D4 Canvas first, floating cards.** Apply `docs/archive/UX_VISION.md` to the Stage: viewport fills the tab, Parts / Traits / Library / Timeline are floating or docked cards the user can hide, workspaces switch layouts.
 - **D5 One world.** Cast, Moments, Ledger state and heat appear inside the Stage (Library shelves, tree rows, Traits), not only on separate stations.
 
 ## Standing method for each work package

@@ -30,5 +30,5 @@ Rust, eframe/egui 0.37 + wgpu, one crate `kiln-rs`. Each workspace is a `Tab` (`
 is one or more tabs listed in `src/suite.rs`. Window, header, open/save, prefs, autosave, updates: `src/shell.rs`. Home screen (recent files + brick-tile launcher on the forge
 heat): `src/home.rs`; module glazes, marks and small glazed bricks: `src/hearth.rs`. Look and widgets:
 `src/theme.rs`. Exports: `src/export.rs`, `src/texgen/animenc.rs` (GIF/APNG/video), `src/ffmpeg.rs`. Split build: `modules/*` crates
-just `#[path]` the same sources. Older long-form docs: `docs/HANDOFF.md`, `docs/UX_VISION.md`, `docs/AUDIT.md`.
+just `#[path]` the same sources. Older long-form docs: `docs/archive/HANDOFF.md`, `docs/archive/UX_VISION.md`, `docs/archive/AUDIT.md`.
 - 2026-11-20 Pop out (shell.rs): any module tab can move into its own OS window (pill right-click / small window button / Ctrl+Shift+P; Dock back or closing it returns it). Immediate viewports, one `ViewportId` per module (`pop_vid`). Its document stays in `docs`; `Shell::with_module` swaps it into the shell fields while its window draws, so save, dirty dot, undo, autosave and the quit prompt are the normal single-module code. Remembered in `prefs.popped` / `popped_size`.

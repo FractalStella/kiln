@@ -5,8 +5,9 @@
 - Search with `tools/s.sh PATTERN [path]` (lines here are very long). Compile with `tools/check.sh`.
 - The code has no comments by design: reasons live in docs/vault/Brain (Gotchas.md, Why.md per file, Decisions.md). Search them, do not read them whole.
 - Before editing a module, check docs/vault/Modules/<Name>.md.
+- Tests live in tests/unit/, never inline in src/.
 - After each change: one line appended (`>>`) to docs/vault/Brain/Log/<YYYY-MM>.md; update Now.md and the module note.
 - Engine Stage work: read docs/vault/Plans/Instructions.md and Plans/EngineAudit.md before touching src/tabs/engine*. Habit test and identity test apply.
 - Build + install: ./install.sh. Never launch the GUI.
 - Full coverage: anything skipped, partial or untested goes into docs/vault/Plans/Gaps.md in the same turn; closed lines move to GapsDone.md.
-- Master only. **Commit, push, publish or release only when the owner asks.**
+- Master only. Make a local commit after each finished piece that compiles. **Push, publish or release only when the owner asks.**
