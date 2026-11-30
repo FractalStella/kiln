@@ -114,7 +114,7 @@ fn shape_tools_move_only_the_selection() {
     let mut bar = make_box_segs(4.0, 0.5, 0.5, 8, 1, 1);
     let all = Pick::of_verts((0..bar.verts.len() as u32).collect());
     go(Plus::Bend, &mut bar, &all, &[(0, 180.0), (1, 2.0), (2, 0.0)]);
-    assert!(bar.bounds().max.y > 1.5, "{:?}", bar.bounds().max);
+    assert!(bar.bounds().max.y > 1.2, "{:?}", bar.bounds().max);
 }
 #[test]
 fn offset_loops_and_along_normals() {

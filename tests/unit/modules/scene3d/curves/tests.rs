@@ -2,6 +2,7 @@ use super::*;
 #[test]
 fn a_circle_is_round_and_becomes_a_closed_tube() {
     let mut c = preset("circle");
+    c.resolution = 16;
     let s = sample(&c.splines[0], 16);
     assert_eq!(s.len(), 64);
     assert!(s.iter().all(|p| (p.at.length() - 1.0).abs() < 0.002));

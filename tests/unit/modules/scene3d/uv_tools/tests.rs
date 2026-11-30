@@ -80,11 +80,11 @@ fn weld_align_pin_and_relax() {
     assert_eq!(pin(&mut m, &some, false), 4);
     align(&mut m, &some, 0, 0);
     assert!(m.faces[0].uv.iter().all(|u| (u[0] - m.faces[0].uv[0][0]).abs() < 1e-6));
+    assert!(stretch(&m, 0) > 0.5, "squashed flat");
     let all_corners: HashSet<Corner> = (0..m.faces.len()).flat_map(|f| (0..4).map(move |k| (f, k))).collect();
     weld(&mut m, &all_corners);
     assert_eq!(unwrap::uv_islands(&m, &f).len(), 1);
     assert!(stretch(&clean, 0) < 1e-3);
-    assert!(stretch(&m, 0) > 0.5);
     assert_eq!(checker_pixels(64).len(), 64 * 64 * 4);
     assert_ne!(heat(0.0), heat(1.0));
 }

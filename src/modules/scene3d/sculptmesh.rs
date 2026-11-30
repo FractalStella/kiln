@@ -543,7 +543,7 @@ pub fn filter(m: &mut EMesh, what: Filter, strength: f32, seed: u32) {
 pub fn refine(m: &mut EMesh, centre: Vec3, radius: f32, detail: f32) -> usize {
     let detail = detail.max(1e-4);
     let mut made = 0;
-    for _ in 0..4 {
+    for _ in 0..12 {
         if m.verts.len() > 600_000 {
             break;
         }

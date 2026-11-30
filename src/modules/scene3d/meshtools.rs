@@ -176,7 +176,7 @@ pub fn cut_path(src: &EMesh, pts: &[Vec3], eye: Vec3) -> Result<EMesh, String> {
 pub fn catmull_clark(m: &EMesh) -> EMesh {
     let n = m.verts.len();
     let fp: Vec<Vec3> = m.faces.iter().map(|f| m.face_center(f)).collect();
-    let mut edges: HashMap<Edge, (Vec3, u32)> = HashMap::new();
+    let mut edges: std::collections::BTreeMap<Edge, (Vec3, u32)> = Default::default();
     let (mut fsum, mut fcnt, mut rsum, mut rcnt, mut bsum, mut bcnt) =
         (vec![Vec3::ZERO; n], vec![0u32; n], vec![Vec3::ZERO; n], vec![0u32; n], vec![Vec3::ZERO; n], vec![0u32; n]);
     for (fi, f) in m.faces.iter().enumerate() {

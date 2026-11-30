@@ -6,8 +6,8 @@ pub fn typed_value(text: &str) -> Option<f32> {
     for end in (1..=chars.len()).rev() {
         let mut at = 0;
         if let Some(v) = sum(&chars[..end], &mut at, 0) {
-            if at == end && v.is_finite() {
-                return Some(v as f32);
+            if at == end {
+                return v.is_finite().then_some(v as f32);
             }
         }
     }
@@ -215,7 +215,8 @@ impl Orient {
 
 pub fn basis_from_up(up: Vec3, hint: Vec3) -> [Vec3; 3] {
     let up = up.try_normalize().unwrap_or(Vec3::Y);
-    let side = (hint - up * hint.dot(up)).try_normalize().unwrap_or_else(|| {
+    let flat = hint - up * hint.dot(up);
+    let side = flat.try_normalize().filter(|_| flat.length() > hint.length() * 1e-4).unwrap_or_else(|| {
         let other = if up.x.abs() < 0.9 { Vec3::X } else { Vec3::Z };
         (other - up * other.dot(up)).normalize()
     });

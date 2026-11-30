@@ -69,7 +69,8 @@ pub fn anim_scene_src(eval: &str) -> String {
   if (mat.fb.x * mat.fb.y > 1.0) { let n = mat.fb.x * mat.fb.y; let f = floor(ao.frame); let fi = f - n * floor(f / n); let cell = vec2<f32>(fi - mat.fb.x * floor(fi / mat.fb.x), floor(fi / mat.fb.x)); let fq = uv - floor(uv); auv = (fq + cell) / vec2<f32>(mat.fb.x, mat.fb.y); }
   else { let ang = ao.rotate * 6.28318530718; let sc = max(ao.scale, 0.0001); let q = (uv - vec2<f32>(0.5)) / sc; auv = vec2<f32>(cos(ang) * q.x - sin(ang) * q.y, sin(ang) * q.x + cos(ang) * q.y) + vec2<f32>(0.5) + vec2<f32>(ao.offx, ao.offy); }
   var t = textureSample(tex, samp, auv); t = vec4<f32>(t.rgb * ao.bright + mat.glow.rgb * ao.glow, t.a * clamp(ao.alpha, 0.0, 1.0));";
-    let s = scene.replace("struct Mat { color: vec4<f32>, emis: vec4<f32>, flags: vec4<f32> };", "struct Mat { color: vec4<f32>, emis: vec4<f32>, flags: vec4<f32>, tm: vec4<f32>, fb: vec4<f32>, glow: vec4<f32>, p: array<vec4<f32>, 64> };")
+    let s = scene
+        .replace("maps: vec4<f32> };", "maps: vec4<f32>, tm: vec4<f32>, fb: vec4<f32>, glow: vec4<f32>, p: array<vec4<f32>, 64> };")
         .replace("let t = textureSample(tex, samp, uv);", sample);
     format!("{head}{eval}\n{s}")
 }
@@ -318,7 +319,7 @@ impl Renderer {
             if let Some((eval, params)) = gr.compile() {
                 let (c, e) = (lin3(m.color), lin3(m.emissive));
                 let glow = lin3([gr.glow[0] as f32 / 255.0, gr.glow[1] as f32 / 255.0, gr.glow[2] as f32 / 255.0]);
-                let mut data = vec![0f32; 24 + 256];
+                let mut data = vec![0f32; 36 + 256];
                 data[0..4].copy_from_slice(&[c[0], c[1], c[2], m.cutoff]);
                 data[4..8].copy_from_slice(&[
                     e[0] * m.emissive_strength,
@@ -331,10 +332,13 @@ impl Renderer {
                     },
                 ]);
                 data[8..12].copy_from_slice(&[m.unlit as u32 as f32, strength, m.roughness, m.metallic]);
-                data[16..20].copy_from_slice(&[gr.cols.max(1) as f32, gr.rows.max(1) as f32, 0.0, 0.0]);
-                data[20..24].copy_from_slice(&[glow[0], glow[1], glow[2], 0.0]);
+                let shine = lin3(m.coat.specular_tint);
+                data[12..16].copy_from_slice(&[m.coat.clearcoat, m.coat.clearcoat_rough, m.coat.transmission, m.coat.ior]);
+                data[16..20].copy_from_slice(&[shine[0], shine[1], shine[2], m.coat.specular]);
+                data[28..32].copy_from_slice(&[gr.cols.max(1) as f32, gr.rows.max(1) as f32, 0.0, 0.0]);
+                data[32..36].copy_from_slice(&[glow[0], glow[1], glow[2], 0.0]);
                 for (i, p) in params.iter().take(256).enumerate() {
-                    data[24 + i] = *p;
+                    data[36 + i] = *p;
                 }
                 let (ubuf, bg) = mk(&data);
                 return Some(MatGpu {
@@ -438,7 +442,7 @@ impl Renderer {
                 ];
                 self.g.queue.write_buffer(&m.ubuf, 192, bytemuck::cast_slice(&v));
             } else {
-                self.g.queue.write_buffer(&m.ubuf, 48, bytemuck::cast_slice(&[t, 0.0, 0.0, 0.0]));
+                self.g.queue.write_buffer(&m.ubuf, 96, bytemuck::cast_slice(&[t, 0.0, 0.0, 0.0]));
             }
         }
     }
