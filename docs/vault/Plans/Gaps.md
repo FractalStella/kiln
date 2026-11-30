@@ -190,7 +190,7 @@ Every item above is assigned to R8–R17 in [[Engine]] ("Roadmap 2"). Items belo
 ## 2026-11-27 Whole-board sweep (all cards, not released yet)
 - [ ] None of the new screens has been used in the real window. QA is the owner's, from the board's Review column.
 - [ ] Compatibility renderer is drawn with the Mobile renderer (no OpenGL in Kiln's display). An exported build can look different.
-- [ ] Lightmap bake only tested up to its "needs a second UV set" error. No successful bake seen.
+- [ ] **BUG** Lightmap bake crashes the engine (signal 11), Kiln restarts it. Reproduced 2026-11-30 headless: BoxMesh with add_uv2, one static DirectionalLight3D, LightmapGI quality 0, with and without denoiser. The .exr is written, no .lmbake. Crash is inside kiln_bake_lightmap; the engine binary is stripped, so finding it needs an engine build with debug symbols. Lead: the bake calls ResourceLoader::import, which only the editor sets up (guess, not proven).
 - [ ] GDExtension tested with a tiny test extension only, no third-party one (physics, Steam, audio).
 - [ ] Export presets: file round trip tested byte for byte; a real export per platform was not run.
 - [ ] Editor view parity (tools/view_parity.py) covers UI, shapes, materials, sky, glow, shadows. Not pixel-filtered sprites or LOD.
