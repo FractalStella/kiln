@@ -188,3 +188,9 @@
 - [x] Kind guesses come from the module and file type; no way yet to add a kind of your own (type a folder instead). -> closed 2026-11-30: own kinds can be added in Project settings > Folders
 - [x] Output message times show when a line was last printed, so a folded repeat shows its latest time. -> closed 2026-11-30: already in the code (a folded row shows its first time)
 - [x] Packaged releases may not include tools/blender (install.sh / install.ps1 copy it). -> closed 2026-11-30: see the release zip
+- [x] The old Python ProjMan is still installed (retire after hand-testing) -> closed 2026-11-30: retired, moved to ~/Documents/Retired/projman-2026-11-30
+- [x] Add-ons (KLN-50): docks, inspector extensions, importers, gizmos and main screens cannot run (no full editor). Only custom types, autoloads and editor scripts. Editor script changes are not undoable. -> closed 2026-11-30: owner: unsupported parts are dropped; not planned. Custom types, autoloads and editor scripts stay
+- [x] C#: the "Download C#" button needs kiln-csharp-linux-x86_64.tar.gz on the releases page (not uploaded until the owner agrees); "Install from a file" works. -> closed 2026-11-30: both C# archives are on release v0.29.2 (checked with gh)
+- [x] G18: waiting for the owner (team per project or shared). -> closed 2026-11-30: already built: Team tab can give a project its own team
+- [x] G3: a sample counts as untouched only while it matches the built-in one exactly. -> closed 2026-11-30: owner: keep the rule
+- [x] Old bpy converter scripts are still inside the binary (owner decision pending). -> closed 2026-11-30: no "import bpy" left in src or assets

@@ -26,7 +26,7 @@
 - 2026-11-30 (owner): Kiln is closed source. Blender scripts are the only GPL part, as separate files. Blender can be downloaded from inside Kiln.
 
 ## Owner decisions, 2026-11-30 (gap questions)
-- Old Python ProjMan: retire it.
+- Old Python ProjMan: retired 2026-11-30, moved to ~/Documents/Retired/projman-2026-11-30 (program and menu entry; nothing deleted).
 - Direction: Kiln is a one-studio tool. Plugins, better export than Godot, and modules that export directly and automatically into the game, so no time goes into sorting files and exporting.
 - Redesign (Plans/Redesign.md) and the dogfood game: finish them.
 - Godot add-on parts Kiln does not support: remove them.

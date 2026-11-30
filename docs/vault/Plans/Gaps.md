@@ -43,7 +43,6 @@ The user wants FULL coverage. Rule: whenever something is skipped, deferred, stu
 - [ ] Patreon posting through its API (only copy-to-clipboard draft)
 - [~] 2026-11-23 Per-project editor command saved (Git tools > Setup, Open now); the main Open button does not use it yet
 - [ ] Windows/macOS: builds untested (Open uses xdg-open/explorer/open; butler download URLs for mac/windows untested)
-- [ ] The old Python ProjMan is still installed (retire after hand-testing)
 
 - [ ] R9 leftovers: Patreon posting (needs a creator OAuth app: not possible without your credentials), cherry-pick, interactive rebase, submodules, LFS, blame, side-by-side diff, passphrase ssh keys, OS keyring, ProjMan retirement (your call), Windows/macOS untested
 
@@ -198,7 +197,6 @@ Every item above is assigned to R8–R17 in [[Engine]] ("Roadmap 2"). Items belo
 
 ## 2026-11-27 Whole-board sweep (all cards, not released yet)
 - [ ] None of the new screens has been used in the real window. QA is the owner's, from the board's Review column.
-- [ ] Add-ons (KLN-50): docks, inspector extensions, importers, gizmos and main screens cannot run (no full editor). Only custom types, autoloads and editor scripts. Editor script changes are not undoable.
 - [ ] Compatibility renderer is drawn with the Mobile renderer (no OpenGL in Kiln's display). An exported build can look different.
 - [ ] Lightmap bake only tested up to its "needs a second UV set" error. No successful bake seen.
 - [ ] GDExtension tested with a tiny test extension only, no third-party one (physics, Steam, audio).
@@ -251,7 +249,6 @@ Every item above is assigned to R8–R17 in [[Engine]] ("Roadmap 2"). Items belo
 - [ ] C#: exports are release only (no debug export, never web, no macOS).
 - [ ] C#: new [Export] fields show in the Inspector only after Play builds the scripts and the scene is reopened.
 - [ ] C#: the editor's find-in-project, outline and minimap symbols are not C#-aware; typing speed with a big project untested.
-- [ ] C#: the "Download C#" button needs kiln-csharp-linux-x86_64.tar.gz on the releases page (not uploaded until the owner agrees); "Install from a file" works.
 - [ ] Windows setup program never run on a Windows PC by us (a friend tested the Windows build).
 - [ ] Forge/projects: not tried by hand. Forge's old start page (search, git pull/push per game, play from list) is gone from the app; git stays in the Projects module.
 - [ ] Forge/projects: old start-page code remains for tests; move those tests to the gate and delete it.
@@ -331,17 +328,14 @@ Every item above is assigned to R8–R17 in [[Engine]] ("Roadmap 2"). Items belo
 - [ ] No automatic top bar overlap test was added.
 - [ ] G14: module Undo buttons not moved; the File menu Undo/Redo sends the keys and was not tried in the real window.
 - [ ] G15: background FBX and video reading not tried with real files. G16, G17 not tried on real Windows or with a locked keyring.
-- [ ] G18: waiting for the owner (team per project or shared).
 - [ ] G19: Rig toolbar still has its own style.
 - [ ] G21: 179 greyed buttons still give no reason.
-- [ ] G3: a sample counts as untouched only while it matches the built-in one exactly.
 - [ ] Module vault notes not updated.
 
 ## Blender bake and cleanup (2026-11-30)
 - [ ] Bake window not hand-tried or screenshot-checked; Cancel untested.
 - [ ] Bake untested on Windows, on GPU (script uses CPU), and on Blender 5.2 LTS. No version check.
 - [ ] No in-app Blender download with hash check; the button opens the official page.
-- [ ] Old bpy converter scripts are still inside the binary (owner decision pending).
 - [ ] Cleanup: full test suite not run after dead-code removal and cargo fix; the test that creates `./\\` junk is not fixed.
 - [ ] Housekeeping pass 2 (2026-11-30) is compile-checked only: no tests run, including the new tests/unit/util/tests.rs. (Split-build module crates all compile again.)
 
