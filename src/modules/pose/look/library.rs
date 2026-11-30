@@ -21,7 +21,7 @@ pub fn dir() -> Option<PathBuf> {
 
 pub fn record(p: &Prop) -> serde_json::Value {
     serde_json::json!({"kiln_character": 1, "figure": p.figure, "height": p.height, "build": p.build,
-        "color": p.color, "body": p.body, "look": p.look, "pose": p.pose})
+        "color": p.color, "body": p.body, "look": p.look, "pose": p.pose, "morphs": p.morphs})
 }
 
 pub fn list(folder: &Path) -> Vec<PathBuf> {

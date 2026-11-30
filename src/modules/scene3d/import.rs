@@ -325,6 +325,27 @@ pub fn import_into(
                 mt.set_normal_strength(n.scale());
             }
         }
+        if let Some(toon) = super::mtoon::read(&raw_json, mi) {
+            mt.roughness = 1.0;
+            mt.metallic = 0.0;
+            if let Some(c) = toon.color
+                && tex.is_none()
+                && bc[..3] == [1.0, 1.0, 1.0]
+            {
+                mt.color = [c[0], c[1], c[2]];
+            }
+            if let Some(shade) = toon.shade
+                && em == [0.0, 0.0, 0.0]
+                && tex.is_none()
+            {
+                mt.emissive = [shade[0], shade[1], shade[2]];
+                mt.emissive_strength = 0.25;
+            }
+            if toon.cutout {
+                mt.alpha = AlphaMode::Cutout;
+            }
+            mt.double_sided |= toon.double_sided;
+        }
         if let Some(raw) = raw_json.get("materials").and_then(|v| v.get(mi)) {
             let coat = super::matmore::coat_from_gltf(raw);
             if !coat.plain() {

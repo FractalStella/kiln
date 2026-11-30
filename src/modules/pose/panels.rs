@@ -289,6 +289,13 @@ impl Pose {
                             let _ = clips::save_all(&st.poses, &st.clips);
                         }
                         theme::section(ui, "Animation");
+                        if ui
+                            .button("Take clips from a model…")
+                            .on_hover_text("Moves another character's animations (.glb, .vrm) onto this figure")
+                            .clicked()
+                        {
+                            todo.push("clip_from_model");
+                        }
                         let length = st.keys.last().map_or(0.0, |k| k.0);
                         if st.keys.len() > 1 {
                             ui.horizontal(|ui| {
@@ -431,10 +438,32 @@ impl Pose {
                         if crate::theme::small(ui, "Straighten this joint").clicked() {
                             p.pose[j] = [0.0; 3];
                         }
+                        if ENDS.contains(&j)
+                            && crate::theme::small(ui, "Pin here")
+                                .on_hover_text("This hand or foot stays on this spot while you move the rest of the body")
+                                .clicked()
+                        {
+                            pin(p, j);
+                        }
                     } else {
                         ui.label(
                             egui::RichText::new("Click a body part (or a dot) in the view to pick a joint").small().color(theme::BONE3),
                         );
+                    }
+                    let mut unpin = None;
+                    for (k, (j, at)) in p.pins.iter_mut().enumerate() {
+                        ui.horizontal(|ui| {
+                            ui.label(egui::RichText::new(JN[*j as usize % 17]).color(theme::BONE2));
+                            for (axis, name) in ["x ", "y ", "z "].into_iter().enumerate() {
+                                ui.add(theme::drag_value(&mut at[axis]).speed(0.01).prefix(name));
+                            }
+                            if crate::theme::small(ui, "×").on_hover_text("Let go").clicked() {
+                                unpin = Some(k);
+                            }
+                        });
+                    }
+                    if let Some(k) = unpin {
+                        p.pins.remove(k);
                     }
                     ui.add_space(4.0);
                     ui.label(
@@ -465,6 +494,9 @@ impl Pose {
                         (p.pose, p.body, p.build) = keep;
                         let lo2 = lowest(p);
                         p.pos[1] += lo - lo2;
+                    }
+                    if p.figure == 9 {
+                        figures::marker_ui(ui, p.custom);
                     }
                     row(ui, "Height", |ui| {
                         ui.add(theme::drag_value(&mut p.height).range(0.5..=2.5).speed(0.01).suffix(" m"));
@@ -515,6 +547,21 @@ impl Pose {
                     }
                 }
                 if mann && insp == 2 && p.figure > 0 {
+                    if let Some(h) = figures::body_of(p)
+                        && !h.shapes.is_empty()
+                    {
+                        theme::section(ui, "Expressions from the model");
+                        for (name, _) in &h.shapes {
+                            let at = p.morphs.iter().position(|m| m.0 == *name);
+                            let mut weight = at.map_or(0.0, |k| p.morphs[k].1);
+                            if ui.add(theme::slider(&mut weight, 0.0..=1.0).text(name)).changed() {
+                                match at {
+                                    Some(k) => p.morphs[k].1 = weight,
+                                    None => p.morphs.push((name.clone(), weight)),
+                                }
+                            }
+                        }
+                    }
                     look::ui(ui, p, &mut todo);
                 } else if mann && insp == 2 {
                     ui.label(egui::RichText::new("The mannequin has no clothes or hair.").small().color(theme::BONE3));

@@ -264,6 +264,8 @@ pub(super) struct Prop {
     pub(super) figure: u8,
     pub(super) custom: u64,
     pub(super) look: Look,
+    pub(super) pins: Vec<(u8, [f32; 3])>,
+    pub(super) morphs: Vec<(String, f32)>,
     #[serde(skip)]
     pub(super) sway: [f32; 3],
 }
@@ -285,6 +287,8 @@ impl Default for Prop {
             custom: 0,
             look: Look::default(),
             sway: [0.0; 3],
+            pins: vec![],
+            morphs: vec![],
         }
     }
 }
@@ -553,6 +557,26 @@ pub(super) fn reach(p: &mut Prop, end: usize, target: Vec3) {
     let w = fk(p);
     let (e, t) = (joint_pos(&w, lo), joint_pos(&w, end));
     aim(p, lo, t - e, t2 - e);
+}
+
+pub(super) fn pin(p: &mut Prop, joint: usize) {
+    let at = joint_pos(&fk(p), joint);
+    p.pins.retain(|q| q.0 as usize != joint);
+    p.pins.push((joint as u8, at.to_array()));
+}
+
+pub(super) fn hold_pins(p: &mut Prop) -> bool {
+    let mut moved = false;
+    for (joint, target) in p.pins.clone() {
+        let (joint, target) = (joint as usize, Vec3::from_array(target));
+        if !ENDS.contains(&joint) || joint_pos(&fk(p), joint).distance(target) < 0.002 {
+            continue;
+        }
+        let before = p.pose.clone();
+        reach(p, joint, target);
+        moved |= p.pose != before;
+    }
+    moved
 }
 
 pub(super) fn lowest(p: &Prop) -> f32 {

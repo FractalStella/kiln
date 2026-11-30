@@ -18,6 +18,7 @@ pub(super) fn load_rig(z: &[u8]) -> Option<Human> {
 }
 
 pub(super) struct Human {
+    pub(super) shapes: Vec<Shape>,
     pub(super) cols: Option<Vec<[u8; 3]>>,
     pub(super) v: Vec<Vec3>,
     pub(super) n: Vec<Vec3>,
@@ -37,6 +38,53 @@ pub(super) fn human(f: u8) -> Option<&'static Human> {
     H[i].get_or_init(|| if i < 2 { load_human(KHM[i]) } else { load_rig(RIGS[i - 2]) }).as_ref()
 }
 
+static RIG_SOURCES: std::sync::Mutex<Option<HashMap<u64, Rig>>> = std::sync::Mutex::new(None);
+static REFIT: std::sync::Mutex<Option<(u64, Rig)>> = std::sync::Mutex::new(None);
+
+pub(super) fn take_refit() -> Option<(u64, Rig)> {
+    REFIT.lock().ok()?.take()
+}
+
+pub(super) fn marker_ui(ui: &mut egui::Ui, key: u64) {
+    let Some(source) = RIG_SOURCES.lock().ok().and_then(|g| g.as_ref()?.get(&key).cloned()) else { return };
+    if source.p.len() != 17 {
+        return;
+    }
+    egui::CollapsingHeader::new("Joint markers").id_salt("pose_markers").show(ui, |ui| {
+        let slot = egui::Id::new(("pose_marker_edit", key));
+        let mut at = ui.data_mut(|d| d.get_temp::<Vec<[f32; 3]>>(slot)).unwrap_or_else(|| source.p.clone());
+        for (name, joints) in MARKERS {
+            let first = joints[0];
+            ui.horizontal(|ui| {
+                ui.add_sized([70.0, 20.0], egui::Label::new(egui::RichText::new(name).color(theme::BONE2)));
+                let mut moved = at[first];
+                let mut changed = false;
+                for (axis, prefix) in ["out ", "up ", "front "].into_iter().enumerate() {
+                    if axis == 0 && joints.len() == 1 {
+                        continue;
+                    }
+                    changed |= ui.add(theme::drag_value(&mut moved[axis]).speed(0.005).prefix(prefix)).changed();
+                }
+                if changed {
+                    at[first] = moved;
+                    if let Some(mirror) = joints.get(1) {
+                        at[*mirror] = [-moved[0], moved[1], moved[2]];
+                    }
+                }
+            });
+        }
+        if ui.button("Rebuild the skeleton").on_hover_text("Weights the mesh again around these joints").clicked() {
+            let wanted = Rig { p: at.clone(), ..source.clone() };
+            if let Some(made) = refit(&wanted)
+                && let Ok(mut held) = REFIT.lock()
+            {
+                *held = Some((key, made));
+            }
+        }
+        ui.data_mut(|d| d.insert_temp(slot, at));
+    });
+}
+
 pub(super) static CUSTOM: std::sync::Mutex<Option<HashMap<u64, &'static Human>>> = std::sync::Mutex::new(None);
 
 pub(super) fn body_of(p: &Prop) -> Option<&'static Human> {
@@ -53,6 +101,10 @@ pub(super) fn rig_key(r: &Rig) -> u64 {
             f.to_bits().hash(&mut s);
         }
     }
+    for (name, moves) in &r.shapes {
+        name.hash(&mut s);
+        moves.len().hash(&mut s);
+    }
     s.finish().max(1)
 }
 
@@ -64,6 +116,7 @@ pub(super) fn register(r: &Rig) -> Option<u64> {
     let hm = build_human(r)?;
     let leaked: &'static Human = Box::leak(Box::new(hm));
     CUSTOM.lock().ok()?.get_or_insert_with(HashMap::new).insert(key, leaked);
+    RIG_SOURCES.lock().ok()?.get_or_insert_with(HashMap::new).insert(key, r.clone());
     Some(key)
 }
 
@@ -458,6 +511,7 @@ pub(super) fn rig_from_scene(sc: &crate::tabs::build::model::BuildScene, shared:
         p: p.iter().map(|q| f3(*q)).collect(),
         ends: ends.iter().map(|q| f3(*q)).collect(),
         rigged: true,
+        shapes: vec![],
     })
 }
 
@@ -519,6 +573,8 @@ pub(super) fn nz(v: Vec3, fb: Vec3) -> Vec3 {
     if n == Vec3::ZERO { fb } else { n }
 }
 
+pub(super) type Shape = (String, Vec<(u32, [f32; 3])>);
+
 #[derive(Serialize, Deserialize, Clone, Default, PartialEq, Debug)]
 #[serde(default)]
 pub struct Rig {
@@ -530,6 +586,7 @@ pub struct Rig {
     pub(super) p: Vec<[f32; 3]>,
     pub(super) ends: Vec<[f32; 3]>,
     pub(super) rigged: bool,
+    pub(super) shapes: Vec<Shape>,
 }
 
 pub(super) fn normalize(v: &mut [Vec3], pts: &mut [Vec3]) -> Option<f32> {
@@ -563,6 +620,134 @@ pub(super) fn normalize(v: &mut [Vec3], pts: &mut [Vec3]) -> Option<f32> {
         }
     }
     Some(h)
+}
+
+pub(super) fn weigh(v: &[Vec3], t: &[[u32; 3]], p: &[Vec3; 17], ends: &[Vec3; 17], h: f32) -> Vec<[(u8, f32); 3]> {
+    let sh = p[5];
+    let seg = |x: Vec3, a: Vec3, b: Vec3| {
+        let ab = b - a;
+        let t = ((x - a).dot(ab) / ab.length_squared().max(1e-9)).clamp(0.0, 1.0);
+        (a + ab * t - x).length()
+    };
+    let left = [5, 6, 7, 11, 12, 13];
+    let right = [8, 9, 10, 14, 15, 16];
+    let e2 = (0.012 * h).powi(2);
+    let w: Vec<[(u8, f32); 3]> = v
+        .iter()
+        .map(|x| {
+            let mut c: Vec<(u8, f32)> = (0..17)
+                .filter(|j| !(x.x > 0.02 * h && right.contains(j)) && !(x.x < -0.02 * h && left.contains(j)))
+                .map(|j| {
+                    let mut wt = 1.0 / (seg(*x, p[j], ends[j]).powi(2) + e2).powi(2);
+                    if j == 5 || j == 8 {
+                        let k = ((x.x.abs() - (sh.x - 0.035 * h)) / (0.045 * h)).clamp(0.0, 1.0);
+                        wt *= k * k * (3.0 - 2.0 * k) + 1e-4;
+                        if x.y < sh.y - 0.06 * h && x.x.abs() < sh.x + 0.02 * h {
+                            wt *= 1e-3;
+                        }
+                    }
+                    (j as u8, wt)
+                })
+                .collect();
+            c.sort_by(|a, b| b.1.total_cmp(&a.1));
+            let s: f32 = c.iter().take(3).map(|q| q.1).sum();
+            let g = |i: usize| c.get(i).map_or((0, 0.0), |q| (q.0, q.1 / s));
+            [g(0), g(1), g(2)]
+        })
+        .collect();
+    let w = {
+        let n = v.len();
+        let mut dense: Vec<[f32; 17]> = w
+            .iter()
+            .map(|q| {
+                let mut d = [0.0f32; 17];
+                for (b, x) in q {
+                    d[*b as usize] += *x;
+                }
+                d
+            })
+            .collect();
+        let mut nb: Vec<Vec<u32>> = vec![vec![]; n];
+        for f in t {
+            for k in 0..3 {
+                let (a, b) = (f[k], f[(k + 1) % 3]);
+                if !nb[a as usize].contains(&b) {
+                    nb[a as usize].push(b);
+                }
+                if !nb[b as usize].contains(&a) {
+                    nb[b as usize].push(a);
+                }
+            }
+        }
+        for _ in 0..10 {
+            let prev = dense.clone();
+            for i in 0..n {
+                if nb[i].is_empty() {
+                    continue;
+                }
+                let mut avg = [0.0f32; 17];
+                for j in &nb[i] {
+                    for b in 0..17 {
+                        avg[b] += prev[*j as usize][b];
+                    }
+                }
+                let k = 1.0 / nb[i].len() as f32;
+                let x = v[i];
+                for b in 0..17 {
+                    let mut val = prev[i][b] * 0.5 + avg[b] * k * 0.5;
+                    if (x.x > 0.02 * h && right.contains(&b)) || (x.x < -0.02 * h && left.contains(&b)) {
+                        val = 0.0;
+                    }
+                    dense[i][b] = val;
+                }
+            }
+        }
+        dense
+            .iter()
+            .map(|d| {
+                let mut c: Vec<(u8, f32)> = d.iter().enumerate().map(|(b, x)| (b as u8, *x)).collect();
+                c.sort_by(|a, b| b.1.total_cmp(&a.1));
+                let s: f32 = c.iter().take(3).map(|q| q.1).sum::<f32>().max(1e-6);
+                let g = |i: usize| (c[i].0, c[i].1 / s);
+                [g(0), g(1), g(2)]
+            })
+            .collect::<Vec<[(u8, f32); 3]>>()
+    };
+    w
+}
+
+pub(super) const MARKERS: [(&str, &[usize]); 8] = [
+    ("Hips", &[0]),
+    ("Chest", &[2]),
+    ("Neck", &[3]),
+    ("Shoulders", &[5, 8]),
+    ("Elbows", &[6, 9]),
+    ("Wrists", &[7, 10]),
+    ("Knees", &[12, 15]),
+    ("Ankles", &[13, 16]),
+];
+
+pub(super) fn refit(rig: &Rig) -> Option<Rig> {
+    if rig.p.len() != 17 || rig.ends.len() != 17 {
+        return None;
+    }
+    let v: Vec<Vec3> = rig.v.iter().map(|q| Vec3::from(*q)).collect();
+    let h = v.iter().fold(0.0f32, |m, q| m.max(q.y));
+    let mut p: [Vec3; 17] = std::array::from_fn(|j| Vec3::from(rig.p[j]));
+    let mut ends: [Vec3; 17] = std::array::from_fn(|j| Vec3::from(rig.ends[j]));
+    p[1] = p[0].lerp(p[2], 0.35);
+    p[4] = p[3] + Vec3::Y * (h - p[3].y) * 0.28;
+    for (upper, lower) in [(0, 1), (1, 2), (2, 3), (3, 4), (5, 6), (6, 7), (8, 9), (9, 10), (11, 12), (12, 13), (14, 15), (15, 16)] {
+        if upper == 0 {
+            continue;
+        }
+        ends[upper] = p[lower];
+    }
+    for (hand, fore) in [(7, 6), (10, 9)] {
+        ends[hand] = p[hand] + (p[hand] - p[fore]) * 0.45;
+    }
+    let w = weigh(&v, &rig.t, &p, &ends, h);
+    Some(Rig { p: p.iter().map(|q| q.to_array()).collect(), ends: ends.iter().map(|q| q.to_array()).collect(), w, rigged: false, ..rig.clone() })
 }
 
 pub(super) fn fit_rig(mut v: Vec<Vec3>, t: Vec<[u32; 3]>, cols: Vec<[u8; 3]>, name: String) -> Option<Rig> {
@@ -651,95 +836,7 @@ pub(super) fn fit_rig(mut v: Vec<Vec3>, t: Vec<[u32; 3]>, cols: Vec<[u8; 3]>, na
     for (l, r) in [(5, 8), (6, 9), (7, 10), (11, 14), (12, 15), (13, 16)] {
         ends[r] = mx(ends[l]);
     }
-    let seg = |x: Vec3, a: Vec3, b: Vec3| {
-        let ab = b - a;
-        let t = ((x - a).dot(ab) / ab.length_squared().max(1e-9)).clamp(0.0, 1.0);
-        (a + ab * t - x).length()
-    };
-    let left = [5, 6, 7, 11, 12, 13];
-    let right = [8, 9, 10, 14, 15, 16];
-    let e2 = (0.012 * h).powi(2);
-    let w: Vec<[(u8, f32); 3]> = v
-        .iter()
-        .map(|x| {
-            let mut c: Vec<(u8, f32)> = (0..17)
-                .filter(|j| !(x.x > 0.02 * h && right.contains(j)) && !(x.x < -0.02 * h && left.contains(j)))
-                .map(|j| {
-                    let mut wt = 1.0 / (seg(*x, p[j], ends[j]).powi(2) + e2).powi(2);
-                    if j == 5 || j == 8 {
-                        let k = ((x.x.abs() - (sh.x - 0.035 * h)) / (0.045 * h)).clamp(0.0, 1.0);
-                        wt *= k * k * (3.0 - 2.0 * k) + 1e-4;
-                        if x.y < sh.y - 0.06 * h && x.x.abs() < sh.x + 0.02 * h {
-                            wt *= 1e-3;
-                        }
-                    }
-                    (j as u8, wt)
-                })
-                .collect();
-            c.sort_by(|a, b| b.1.total_cmp(&a.1));
-            let s: f32 = c.iter().take(3).map(|q| q.1).sum();
-            let g = |i: usize| c.get(i).map_or((0, 0.0), |q| (q.0, q.1 / s));
-            [g(0), g(1), g(2)]
-        })
-        .collect();
-    let w = {
-        let n = v.len();
-        let mut dense: Vec<[f32; 17]> = w
-            .iter()
-            .map(|q| {
-                let mut d = [0.0f32; 17];
-                for (b, x) in q {
-                    d[*b as usize] += *x;
-                }
-                d
-            })
-            .collect();
-        let mut nb: Vec<Vec<u32>> = vec![vec![]; n];
-        for f in &t {
-            for k in 0..3 {
-                let (a, b) = (f[k], f[(k + 1) % 3]);
-                if !nb[a as usize].contains(&b) {
-                    nb[a as usize].push(b);
-                }
-                if !nb[b as usize].contains(&a) {
-                    nb[b as usize].push(a);
-                }
-            }
-        }
-        for _ in 0..10 {
-            let prev = dense.clone();
-            for i in 0..n {
-                if nb[i].is_empty() {
-                    continue;
-                }
-                let mut avg = [0.0f32; 17];
-                for j in &nb[i] {
-                    for b in 0..17 {
-                        avg[b] += prev[*j as usize][b];
-                    }
-                }
-                let k = 1.0 / nb[i].len() as f32;
-                let x = v[i];
-                for b in 0..17 {
-                    let mut val = prev[i][b] * 0.5 + avg[b] * k * 0.5;
-                    if (x.x > 0.02 * h && right.contains(&b)) || (x.x < -0.02 * h && left.contains(&b)) {
-                        val = 0.0;
-                    }
-                    dense[i][b] = val;
-                }
-            }
-        }
-        dense
-            .iter()
-            .map(|d| {
-                let mut c: Vec<(u8, f32)> = d.iter().enumerate().map(|(b, x)| (b as u8, *x)).collect();
-                c.sort_by(|a, b| b.1.total_cmp(&a.1));
-                let s: f32 = c.iter().take(3).map(|q| q.1).sum::<f32>().max(1e-6);
-                let g = |i: usize| (c[i].0, c[i].1 / s);
-                [g(0), g(1), g(2)]
-            })
-            .collect::<Vec<[(u8, f32); 3]>>()
-    };
+    let w = weigh(&v, &t, &p, &ends, h);
     let f3 = |q: Vec3| q.to_array();
     Some(Rig {
         name,
@@ -750,6 +847,7 @@ pub(super) fn fit_rig(mut v: Vec<Vec3>, t: Vec<[u32; 3]>, cols: Vec<[u8; 3]>, na
         p: p.iter().map(|q| f3(*q)).collect(),
         ends: ends.iter().map(|q| f3(*q)).collect(),
         rigged: false,
+        shapes: vec![],
     })
 }
 
@@ -823,7 +921,8 @@ pub(super) fn build_human(r: &Rig) -> Option<Human> {
     if let Some(cp) = far(0.44, 0.52, &|q| q.x.abs() < 0.025 * h, true) {
         bulges.push((2u8, cp - Vec3::Z * 0.01 * h - Vec3::Y * 0.005 * h, 0.032 * h));
     }
-    Some(Human { v, n, t, w, dom, h, off, inv_bind, ends, bulges, cols })
+    let shapes = r.shapes.iter().filter(|s| s.1.iter().all(|(i, _)| (*i as usize) < v.len())).cloned().collect();
+    Some(Human { v, n, t, w, dom, h, off, inv_bind, ends, bulges, cols, shapes })
 }
 
 pub(super) fn fk_h(off: &[Vec3; 17], base: Mat4, q: impl Fn(usize) -> Quat, s: &[Vec3; 17]) -> [Mat4; 17] {
@@ -882,6 +981,14 @@ pub(super) fn bulged(p: &Prop, h: &Human) -> Vec<Vec3> {
             x
         })
         .collect::<Vec<Vec3>>();
+    for (name, moves) in &h.shapes {
+        let weight = p.morphs.iter().find(|m| m.0 == *name).map_or(0.0, |m| m.1);
+        if weight != 0.0 {
+            for (i, d) in moves {
+                out[*i as usize] += Vec3::from_array(*d) * weight;
+            }
+        }
+    }
     look::detail::morph_face(&p.look, h, &mut out);
     out
 }
@@ -961,6 +1068,13 @@ pub(super) fn import_figure(p: &std::path::Path) -> Result<(Rig, u64), String> {
         let (v, t, c) = weld(&m);
         fit_rig(v, t, c, name.clone()).ok_or(NO_FIT)?
     };
+    let mut rig = rig;
+    if matches!(ext.as_str(), "vrm" | "glb")
+        && let Ok(bytes) = std::fs::read(p)
+    {
+        let points: Vec<[f32; 3]> = rig.v.clone();
+        rig.shapes = crate::import::vrm::fit_shapes(&crate::import::vrm::shapes(&bytes), &points);
+    }
     let key = register(&rig).ok_or(NO_FIT)?;
     Ok((rig, key))
 }

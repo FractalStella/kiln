@@ -298,6 +298,12 @@ impl Pose {
                     }
                 }
             }
+            "clip_from_model" => fd::pick("pose_retarget", || {
+                crate::tabs::fd::Dialog::new()
+                    .for_module(Some("pose"))
+                    .set_title("An animated model to take clips from")
+                    .add_filter("glTF or VRM", &["glb", "vrm"])
+            }),
             "char_load" => fd::pick("pose_char", || {
                 crate::tabs::fd::Dialog::new()
                     .for_module(Some("pose"))

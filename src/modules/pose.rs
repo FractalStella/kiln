@@ -15,6 +15,7 @@ use std::{
 };
 mod clips;
 mod glbfig;
+mod retarget;
 mod look;
 use look::Look;
 mod scene;
@@ -142,6 +143,21 @@ impl Tab for Pose {
         if crate::theme::rename_key(ui.ctx()) {
             crate::theme::focus_field(ui.ctx(), "pose_name");
         }
+        if let Some((old, rig)) = figures::take_refit() {
+            match figures::register(&rig) {
+                Some(key) => {
+                    if !self.figures.iter().any(|f| f.0 == key) {
+                        self.figures.push((key, Arc::new(rig)));
+                    }
+                    for prop in &mut self.sc_mut().props {
+                        if prop.figure == 9 && prop.custom == old {
+                            prop.custom = key;
+                        }
+                    }
+                }
+                None => notify(Level::Warn, "The skeleton could not be built from those markers"),
+            }
+        }
         if let Some(p) = fd::take("pose_fig")
             && (!figure_needs_blender(&p) || crate::blender::ui::require("Opening this figure"))
         {
@@ -182,6 +198,36 @@ impl Tab for Pose {
                 Err(_) => {}
             }
         }
+        if let Some(path) = fd::take("pose_retarget") {
+            let figure = self.sel.and_then(|k| self.sc().props.get(k)).and_then(body_of);
+            let found = std::fs::read(&path).map_err(|e| e.to_string()).and_then(|bytes| match figure {
+                Some(h) => retarget::clips_from_glb(&bytes, h),
+                None => Err("Pick a figure first".into()),
+            });
+            if let Ok(mut held) = clips::STATE.lock() {
+                let state = held.get_or_insert_with(Default::default);
+                if !state.loaded {
+                    (state.poses, state.clips) = clips::load_all();
+                    state.loaded = true;
+                    state.from = clips::library_folder();
+                }
+                state.msg = match found {
+                    Ok(all) => {
+                        let count = all.len();
+                        for (name, keys) in all {
+                            state.keys = keys.clone();
+                            state.clip_name = name.clone();
+                            state.clips.insert(name, keys);
+                        }
+                        match clips::save_all(&state.poses, &state.clips) {
+                            Ok(()) => format!("Took {count} clip(s) from the file"),
+                            Err(why) => why,
+                        }
+                    }
+                    Err(why) => why,
+                };
+            }
+        }
         if let Some(path) = fd::take("pose_char").or_else(look::library::take_picked) {
             match std::fs::read_to_string(&path).ok().and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok()) {
                 Some(c) if c["kiln_character"].is_number() => {
@@ -205,6 +251,9 @@ impl Tab for Pose {
                             }
                             if let Ok(v) = serde_json::from_value(c["look"].clone()) {
                                 p.look = v;
+                            }
+                            if let Ok(v) = serde_json::from_value(c["morphs"].clone()) {
+                                p.morphs = v;
                             }
                             if let Ok(v) = serde_json::from_value(c["pose"].clone()) {
                                 p.pose = v;
@@ -921,7 +970,11 @@ impl Tab for Pose {
                         Some(Drag::Reach(pi, j, t)) => {
                             let t = t + (cam.right * d.x - cam.up * d.y) * per_pt(t);
                             self.drag = Some(Drag::Reach(pi, j, t));
-                            reach(&mut self.sc_mut().props[pi], j, t);
+                            let prop = &mut self.sc_mut().props[pi];
+                            reach(prop, j, t);
+                            if prop.pins.iter().any(|q| q.0 as usize == j) {
+                                pin(prop, j);
+                            }
                         }
                         Some(Drag::Orbit(f)) => {
                             let v = &mut self.sc_mut().view;
@@ -956,6 +1009,14 @@ impl Tab for Pose {
             }
             if resp.drag_stopped() || !ctx.input(|i| i.pointer.any_down()) {
                 self.drag = None;
+            }
+            for k in 0..self.sc().props.len() {
+                if !self.sc().props[k].pins.is_empty() {
+                    let mut held = self.sc().props[k].clone();
+                    if hold_pins(&mut held) {
+                        self.sc_mut().props[k] = held;
+                    }
+                }
             }
             self.ids = ids;
             if let (Some(c), Some(q)) = (self.carry, ctx.input(|i| i.pointer.hover_pos())) {
