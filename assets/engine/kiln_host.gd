@@ -2172,6 +2172,7 @@ func _api_tileset_edit(a):
 	var before: TileSet = n.tile_set
 	var own: bool = before.resource_path == "" or before.resource_path.contains("::")
 	var ts: TileSet = before.duplicate(true) if own else before
+	var kept: TileSet = null if own else before.duplicate(true)
 	var action: String = a[1]
 	var source_id: int = int(a[2])
 	var source = ts.get_source(source_id) if ts.has_source(source_id) else null
@@ -2280,8 +2281,19 @@ func _api_tileset_edit(a):
 		_record({"k": "prop", "obj": n, "name": "tile_set", "old": before, "new": ts, "nomerge": true})
 	else:
 		ResourceSaver.save(ts, ts.resource_path)
-		dirty = true
+		_record_call("tile set", self, "_tileset_restore", [ts, kept], "_tileset_restore", [ts, ts.duplicate(true)])
 	return _ok()
+
+func _tileset_restore(ts: TileSet, snapshot: TileSet):
+	var copy: TileSet = snapshot.duplicate(true)
+	var path := ts.resource_path
+	ts.reset_state()
+	for property in copy.get_property_list():
+		var name: String = property["name"]
+		if int(property["usage"]) & PROPERTY_USAGE_STORAGE and not ["script", "resource_path", "resource_name", "resource_local_to_scene"].has(name):
+			ts.set(name, copy.get(name))
+	ResourceSaver.save(ts, path)
+	ts.emit_changed()
 
 func _line_cells(from: Vector2i, to: Vector2i) -> Array:
 	var out := []

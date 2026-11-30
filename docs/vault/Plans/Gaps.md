@@ -196,7 +196,7 @@ Every item above is assigned to R8–R17 in [[Engine]] ("Roadmap 2"). Items belo
 - [ ] Editor view parity (tools/view_parity.py) covers UI, shapes, materials, sky, glow, shadows. Not pixel-filtered sprites or LOD.
 - [ ] Not tried with a running game: free camera, 2D/3D pick override, network, video memory, audio meters, clicked control pages.
 - [ ] Not tried in the window: asset library download and install (API format checked, install paths unit-tested).
-- [ ] Tile set changes on a .tres tile set saved as its own file are not undoable. Remote live sync does not push duplicate or sub-resource edits.
+- [ ] Remote live sync does not push duplicate or sub-resource edits. (Undo for a tile set saved as its own .tres is built and engine-tested 2026-11-30.)
 - [ ] Surface snap uses mesh faces only (not CSG or terrain) and can be slow on very dense meshes.
 - [ ] KLN-1: H3 checked 2026-11-28 by headless screenshot (docs/designs/h3-built.png), click test and overlap check. Still untried in a real window: drag to pin, right-click pin/unpin.
 ## 2026-11-28 Solidness pass (partial: engine saving and Play only, from reading code)

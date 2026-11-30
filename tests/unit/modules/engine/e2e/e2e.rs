@@ -4946,3 +4946,36 @@ fn e2e_a_freshly_made_scene_opens_without_a_parse_error() {
         .unwrap_or_default();
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
+
+#[test]
+#[ignore]
+fn e2e_changes_to_a_tile_set_file_can_be_undone() {
+    if !need_engine() {
+        return;
+    }
+    let mut h = app();
+    let proj = new_game(&mut h, "2D project", "TileUndoGame");
+    std::fs::write(proj.join("tiles.png"), crate::project::png(32, 32, &[200u8; 32 * 32 * 4], image::ExtendedColorType::Rgba8).unwrap())
+        .unwrap();
+    std::fs::write(proj.join("ground.tres"), "[gd_resource type=\"TileSet\" format=3]\n\n[resource]\ntile_size = Vector2i(8, 8)\n")
+        .unwrap();
+    std::fs::write(
+        proj.join("tiled.tscn"),
+        "[gd_scene format=3]\n\n[ext_resource type=\"TileSet\" path=\"res://ground.tres\" id=\"1\"]\n\n[node name=\"Tiled\" type=\"Node2D\"]\n\n[node name=\"Layer\" type=\"TileMapLayer\" parent=\".\"]\ntile_set = ExtResource(\"1\")\n",
+    )
+    .unwrap();
+    station(&mut h, STAGE);
+    until(&mut h, 60, "host ready", |h| h.state().eng.host.as_ref().is_some_and(|x| x.is_ready()));
+    wait_frames(&mut h, 2);
+    h.state_mut().eng.call("open", json!(["res://tiled.tscn"]), Rk::Open("res://tiled.tscn".to_string()));
+    wait_frames(&mut h, 3);
+    let read = || std::fs::read_to_string(proj.join("ground.tres")).unwrap();
+    assert!(!read().contains("physics_layer_0"), "{}", read());
+    h.state_mut().eng.call("tileset_edit", json!(["Layer", "add_physics", -1, [0, 0], 0]), Rk::Mut);
+    until(&mut h, 30, "physics layer saved", |_| read().contains("physics_layer_0"));
+    h.state_mut().eng.call("undo", json!([]), Rk::Mut);
+    until(&mut h, 30, "undone", |_| !read().contains("physics_layer_0"));
+    assert!(read().contains("Vector2i(8, 8)"), "{}", read());
+    h.state_mut().eng.call("redo", json!([]), Rk::Mut);
+    until(&mut h, 30, "redone", |_| read().contains("physics_layer_0"));
+}
