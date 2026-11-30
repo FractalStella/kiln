@@ -11,13 +11,14 @@
 - Unreviewed: four stopped agent runs may have left half-done work in `src/lang/ember/`, `src/modules/pose*`, `src/formats/import/`, `src/modules/cut*`, `assets/kit/`, `src/modules/engine*`, `src/services/csharp/`. Review before ticking any of those gaps.
 - Board: Review 4 (#282 #302 #307 #322), Doing #295 (needs real Windows), Backlog #225 (tentative, do not build). Overnight Model work has **no cards yet**.
 
-## 2026-11-30, gap session ("finish all the gaps")
-- Done, committed, **full run passes** (1208 unit + window + engine, no retries), **installed**. Open gap lines: 133 (was 142).
-- Fixed: damaged project sounds opened silently; false Parse Error on new scenes; flaky C# test; find in project skipped .cs. Built: tile set .tres undo, surface snap on CSG/GridMap/MultiMesh, event editor undo/redo/copy/paste, cherry-pick.
-- C# engine tests used to skip silently. They run when `target/csdata/` (copy of the data folder's `csharp` + `dotnet`) exists.
-- **BUG found, not fixed:** lightmap bake crashes the engine ([[Gaps]]); needs an engine build with debug symbols.
-- Previous binary: `~/.cache/kiln-snapshots/before-install-2026-11-30b/kiln`.
-- Left: bigger builds (Vector/Paint/audio editor tools, character creator, VRM, posing, language features, Library multi-select, dock tabs, kit region painters and skin editor, git submodules/diff/rebase), redesign audit, dogfood game. Hand tests are not tracked as open gaps (owner order 2026-11-30). Check code and kit tests first: several "missing" things were already built.
+## 2026-11-30, gap session ("finish all the gaps"; owner: do not stop until the open ones are done)
+- Owner order: **build first, compile only; test once at the very end.** Lines stay open until that run proves them.
+- Gaps.md holds only things doable here (owner closed hand, login and hardware ones, marked not verified).
+- **Built, compiled, NOT tested yet:** git history edit + side-by-side + submodules + SSH passphrase; event editor commands, all/any, names, try in game; text box look editor; area painter; patch builds its base; half-written inbox files wait; gacha ad hook; Vector boolean ops, gradients, text on path, text in PNG; Paint lasso, transform, text; Audio editor tracks + stereo; engine start page pictures + tour; new tests for exports loading in a game and simulated drags.
+- Lines to close if the final run passes: `target/pending-close.txt` (also add `tools/kit_test.sh`).
+- **Install is blocked:** the permission check denied `./install.sh` once this session (command was combined, no backup taken first). Do not retry without telling the owner. Installed binary lacks everything after the event-editor undo commit.
+- Open BUG: lightmap bake crashes the engine ([[Gaps]]).
+- Previous binary: `~/.cache/kiln-snapshots/before-install-2026-11-30b/kiln`. C# tests need `target/csdata/`.
 
 ## Release note
 - Blender scripts delivery is built (not run): attach `dist/kiln-blender-scripts.zip` to every kiln-releases release ([[Release]]).
