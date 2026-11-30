@@ -63,6 +63,7 @@ pub struct PixBuf {
     redo: Vec<Entry>,
     undo_bytes: usize,
     stroke: Option<Stroke>,
+    pub guard: Option<super::lasso::Shape>,
 }
 
 impl PixBuf {
@@ -78,6 +79,7 @@ impl PixBuf {
             redo: vec![],
             undo_bytes: 0,
             stroke: None,
+            guard: None,
         }
     }
     pub fn full(&self) -> Rect {
@@ -164,7 +166,32 @@ impl PixBuf {
         d.h = y1.max(y + 1) - d.y;
         self.version += 1;
     }
+    pub fn keep_inside_guard(&mut self) {
+        let Some(guard) = self.guard.clone() else { return };
+        let Some(s) = self.stroke.take() else { return };
+        for (tx, ty, old) in &s.tiles {
+            let r = self.tile_rect(*tx, *ty);
+            let mut changed = false;
+            for y in r.y..r.y + r.h {
+                for x in r.x..r.x + r.w {
+                    if !guard.holds(x, y) {
+                        let from = (((y - r.y) * r.w + (x - r.x)) * 4) as usize;
+                        let to = ((y * self.w + x) * 4) as usize;
+                        if self.px[to..to + 4] != old[from..from + 4] {
+                            self.px[to..to + 4].copy_from_slice(&old[from..from + 4]);
+                            changed = true;
+                        }
+                    }
+                }
+            }
+            if changed {
+                self.mark(r);
+            }
+        }
+        self.stroke = Some(s);
+    }
     pub fn end(&mut self) -> bool {
+        self.keep_inside_guard();
         let Some(s) = self.stroke.take() else { return false };
         if s.tiles.is_empty() {
             return false;

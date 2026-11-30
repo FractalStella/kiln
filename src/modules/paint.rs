@@ -10,6 +10,7 @@ use std::{
 mod anim;
 mod buf;
 mod canvas;
+pub mod lasso;
 mod layer_panel;
 mod layers;
 mod ops;
@@ -44,6 +45,7 @@ struct Mv {
     sy: i32,
     copy: bool,
     fl: Img,
+    shaped: Option<lasso::Shape>,
 }
 struct Draw {
     soft: Vec<((f32, f32), (f32, f32), soft::Stroke)>,
@@ -133,6 +135,12 @@ pub struct Paint {
     canvas_rect: ERect,
     drag: Option<Drag>,
     sel: Option<Rect>,
+    shape: Option<lasso::Shape>,
+    outline: Vec<(f32, f32)>,
+    words: String,
+    word_size: f32,
+    turn: f32,
+    grow: [f32; 2],
     clip: Option<Img>,
     mouse: Option<(i32, i32)>,
     rng: u32,
@@ -209,6 +217,17 @@ fn tool_icon(p: &egui::Painter, t: Tool, c: Pos2, col: Color32) {
         Tool::Pick => {
             p.line_segment([c + vec2(-6.0, 6.0), c + vec2(1.5, -1.5)], EStroke::new(2.0, col));
             p.circle_filled(c + vec2(3.5, -3.5), 3.2, col);
+        }
+        Tool::Lasso => {
+            let loop_points: Vec<Pos2> = [(-6.0, 0.0), (-3.0, -5.0), (3.0, -4.0), (6.0, 1.0), (1.0, 4.0), (-4.0, 3.0), (-2.0, 7.0)]
+                .iter()
+                .map(|(x, y)| c + vec2(*x, *y))
+                .collect();
+            p.add(egui::Shape::line(loop_points, EStroke::new(1.4, col)));
+        }
+        Tool::Text => {
+            p.line_segment([c + vec2(-5.0, -5.5), c + vec2(5.0, -5.5)], EStroke::new(2.0, col));
+            p.line_segment([c + vec2(0.0, -5.5), c + vec2(0.0, 6.0)], EStroke::new(2.0, col));
         }
         Tool::Select => {
             let r = ERect::from_center_size(c, vec2(13.0, 11.0));
@@ -325,6 +344,12 @@ impl Paint {
             canvas_rect: ERect::from_min_size(Pos2::ZERO, vec2(800.0, 600.0)),
             drag: None,
             sel: None,
+            shape: None,
+            outline: vec![],
+            words: String::new(),
+            word_size: 24.0,
+            turn: 0.0,
+            grow: [100.0, 100.0],
             clip: None,
             mouse: None,
             rng: 0x9e3779b9,
@@ -544,6 +569,7 @@ impl Paint {
         }
         let (a, o) = if button == 2 { (rgba(self.c2), rgba(self.c1)) } else { (rgba(self.c1), rgba(self.c2)) };
         let tool = self.tool;
+        doc.buf.guard = self.guard_for_tool();
         doc.buf.begin();
         self.push_recent(if button == 2 { self.c2 } else { self.c1 });
         let at = self.fine.unwrap_or((x as f32 + 0.5, y as f32 + 0.5));
@@ -553,9 +579,19 @@ impl Paint {
         {
             let mut c = Ctx { o: &eo, sel, rng: &mut rng };
             match tool {
+                Tool::Lasso => {
+                    self.sel = None;
+                    self.shape = None;
+                    self.outline = vec![at];
+                }
+                Tool::Text => match lasso::text(&self.words, self.word_size, a, true) {
+                    Some(image) => lasso::stamp(&mut doc.buf, &image, x, y),
+                    None => self.status = "Type some words in the options first".into(),
+                },
                 Tool::Select => {
-                    if let Some(s) = sel.filter(|s| s.contains(x, y)) {
-                        d.mv = Some(Mv { sx: s.x, sy: s.y, copy: ctrl, fl: doc.buf.crop(s) });
+                    let shaped = self.shape.clone().filter(|shape| Some(shape.area) == sel);
+                    if let Some(s) = sel.filter(|s| s.contains(x, y) && shaped.as_ref().is_none_or(|shape| shape.holds(x, y))) {
+                        d.mv = Some(Mv { sx: s.x, sy: s.y, copy: ctrl, fl: lasso::crop(&doc.buf, s, shaped.as_ref()), shaped });
                     } else {
                         self.sel = None;
                         d.new_sel = true;
@@ -584,7 +620,7 @@ impl Paint {
         }
         self.rng = rng;
         self.drag = Some(Drag::Draw(d));
-        if tool == Tool::Fill {
+        if matches!(tool, Tool::Fill | Tool::Text) {
             self.end_draw(doc);
         }
     }
@@ -599,11 +635,19 @@ impl Paint {
             return;
         };
         d.raw = fine;
+        if d.tool == Tool::Lasso {
+            if self.outline.last().is_none_or(|p| (p.0 - fine.0).hypot(p.1 - fine.1) >= 0.7) {
+                self.outline.push(fine);
+            }
+            self.rng = rng;
+            return;
+        }
         if !d.soft.is_empty() {
             let (w, h) = (doc.buf.w as f32, doc.buf.h as f32);
             for (flip, shifted, stroke) in &mut d.soft {
                 stroke.move_to(&mut doc.buf, &eo.brush, mirrored(fine, *flip, *shifted, w, h), force, sel);
             }
+            doc.buf.keep_inside_guard();
             self.rng = rng;
             return;
         }
@@ -656,10 +700,22 @@ impl Paint {
                     } else if let (Some(m), Some(s)) = (&d.mv, sel) {
                         doc.buf.revert();
                         let (nx, ny) = (m.sx + x - d.x0, m.sy + y - d.y0);
-                        if !m.copy {
-                            tools::clear_rect(&mut doc.buf, Rect::new(m.sx, m.sy, s.w, s.h));
+                        let from = Rect::new(m.sx, m.sy, s.w, s.h);
+                        match &m.shaped {
+                            Some(shape) => {
+                                if !m.copy {
+                                    lasso::clear(&mut doc.buf, from, Some(shape));
+                                }
+                                lasso::stamp(&mut doc.buf, &m.fl, nx, ny);
+                                self.shape = Some(shape.moved_to(nx, ny));
+                            }
+                            None => {
+                                if !m.copy {
+                                    tools::clear_rect(&mut doc.buf, from);
+                                }
+                                blit(&mut doc.buf, &m.fl, nx, ny, false, wrap);
+                            }
                         }
-                        blit(&mut doc.buf, &m.fl, nx, ny, false, wrap);
                         new_sel = Some(Rect::new(nx, ny, s.w, s.h));
                     }
                 }
@@ -667,6 +723,7 @@ impl Paint {
             }
         }
         self.rng = rng;
+        doc.buf.keep_inside_guard();
         if new_sel.is_some() {
             self.sel = new_sel;
         }
@@ -675,6 +732,11 @@ impl Paint {
         let Some(d) = self.drag.take() else { return };
         match d {
             Drag::Draw(mut d) => {
+                if d.tool == Tool::Lasso {
+                    self.shape = lasso::Shape::from_outline(&self.outline, doc.buf.w, doc.buf.h);
+                    self.sel = self.shape.as_ref().map(|s| s.area);
+                    self.outline.clear();
+                }
                 if !d.soft.is_empty() {
                     let (w, h) = (doc.buf.w as f32, doc.buf.h as f32);
                     let last = soft::Soft { steady: 0.0, ..self.eff_opts().brush };
@@ -691,6 +753,7 @@ impl Paint {
                     doc.stack.wrote();
                     Self::mark_changed(doc);
                 }
+                doc.buf.guard = None;
             }
             _ => {}
         }
@@ -733,6 +796,7 @@ impl Paint {
         Self::mark_changed(doc);
     }
     fn filter(&mut self, doc: &mut Doc, whole: bool, f: impl FnOnce(Img) -> Img) {
+        doc.buf.guard = if whole { None } else { self.active_shape() };
         let r = if whole { doc.buf.full() } else { self.sel.unwrap_or(doc.buf.full()) };
         let out = f(doc.buf.crop(r));
         if out.w == r.w && out.h == r.h {
@@ -749,10 +813,38 @@ impl Paint {
         }
         Self::mark_changed(doc);
     }
+    fn active_shape(&self) -> Option<lasso::Shape> {
+        self.shape.clone().filter(|shape| Some(shape.area) == self.sel)
+    }
+    fn guard_for_tool(&self) -> Option<lasso::Shape> {
+        if matches!(self.tool, Tool::Select | Tool::Lasso | Tool::Text) { None } else { self.active_shape() }
+    }
+    fn transform_selection(&mut self, doc: &mut Doc) {
+        let Some(area) = self.sel else {
+            self.status = "Select something first".into();
+            return;
+        };
+        let shape = self.active_shape();
+        let lifted = lasso::crop(&doc.buf, area, shape.as_ref());
+        let made = lasso::transform(&lifted, self.turn, self.grow[0] / 100.0, self.grow[1] / 100.0, true);
+        let (x, y) = (area.x + (area.w - made.w) / 2, area.y + (area.h - made.h) / 2);
+        doc.buf.guard = None;
+        doc.buf.begin();
+        lasso::clear(&mut doc.buf, area, shape.as_ref());
+        lasso::stamp(&mut doc.buf, &made, x, y);
+        if doc.buf.end() {
+            doc.stack.wrote();
+            Self::mark_changed(doc);
+        }
+        self.shape = None;
+        self.sel = Some(Rect::new(x, y, made.w, made.h).clip(doc.buf.w, doc.buf.h)).filter(|r| !r.is_empty());
+        self.turn = 0.0;
+        self.grow = [100.0, 100.0];
+    }
     fn copy_sel(&mut self, doc: &Doc) {
         match self.sel {
             Some(s) => {
-                self.clip = Some(doc.buf.crop(s));
+                self.clip = Some(lasso::crop(&doc.buf, s, self.active_shape().as_ref()));
                 self.status = "Copied".into();
             }
             None => self.status = "Nothing selected".into(),
@@ -760,8 +852,12 @@ impl Paint {
     }
     fn clear_sel(&mut self, doc: &mut Doc) {
         if let Some(s) = self.sel {
+            doc.buf.guard = None;
             doc.buf.begin();
-            clear_rect(&mut doc.buf, s);
+            match self.active_shape() {
+                Some(shape) => lasso::clear(&mut doc.buf, s, Some(&shape)),
+                None => clear_rect(&mut doc.buf, s),
+            }
             if doc.buf.end() {
                 doc.stack.wrote();
                 Self::mark_changed(doc);
@@ -774,6 +870,7 @@ impl Paint {
             return;
         };
         let (x, y) = self.sel.map_or((0, 0), |s| (s.x, s.y));
+        doc.buf.guard = None;
         doc.buf.begin();
         blit(&mut doc.buf, &c, x, y, true, self.opts.wrap);
         if doc.buf.end() {
@@ -783,6 +880,7 @@ impl Paint {
         self.sel = Some(Rect::new(x, y, c.w, c.h).clip(doc.buf.w, doc.buf.h));
     }
     fn apply_adj(&mut self, doc: &mut Doc) {
+        doc.buf.guard = self.active_shape();
         let a = self.adj;
         if a == [0.0; 4] {
             return;
@@ -1002,6 +1100,10 @@ impl Paint {
             if t == Tool::Gradient {
                 crate::forge_ui::toggle(ui, &mut o.gdither, "Ordered dither", "");
             }
+            if t == Tool::Text {
+                ui.add(egui::TextEdit::singleline(&mut self.words).hint_text("Words").desired_width(180.0));
+                ui.add(crate::theme::slider(&mut self.word_size, 6.0..=256.0).logarithmic(true).text("Size"));
+            }
             if t == Tool::Select {
                 if let Some(d) = doc.as_mut() {
                     if ui.button("Copy").on_hover_text("Ctrl+C").clicked() {
@@ -1022,6 +1124,15 @@ impl Paint {
                     }
                     if ui.button("None").on_hover_text("Deselect (Esc)").clicked() {
                         self.sel = None;
+                    }
+                    ui.separator();
+                    ui.add(egui::DragValue::new(&mut self.turn).range(-180.0..=180.0).suffix("°").prefix("Turn "));
+                    ui.add(egui::DragValue::new(&mut self.grow[0]).range(-800.0..=800.0).suffix("%").prefix("Wide "));
+                    ui.add(egui::DragValue::new(&mut self.grow[1]).range(-800.0..=800.0).suffix("%").prefix("Tall "));
+                    let changed = self.turn != 0.0 || self.grow != [100.0, 100.0];
+                    let apply = ui.add_enabled(changed && self.sel.is_some(), egui::Button::new("Transform"));
+                    if apply.on_disabled_hover_text("Select something, then change a number").clicked() {
+                        self.transform_selection(d);
                     }
                 }
             }
@@ -2033,9 +2144,18 @@ impl Paint {
                 ));
             }
         }
+        if !self.outline.is_empty() {
+            let line: Vec<Pos2> = self.outline.iter().map(|p| tp(p.0, p.1)).collect();
+            painter.add(egui::Shape::line(line.clone(), EStroke::new(2.0, Color32::BLACK)));
+            painter.add(egui::Shape::line(line, EStroke::new(1.0, Color32::WHITE)));
+        }
         if let Some(s) = self.sel {
             let (a, b) = (tp(s.x as f32, s.y as f32), tp((s.x + s.w) as f32, (s.y + s.h) as f32));
-            let pts = [a, pos2(b.x, a.y), b, pos2(a.x, b.y), a];
+            let mut pts = vec![a, pos2(b.x, a.y), b, pos2(a.x, b.y), a];
+            if let Some(shape) = self.active_shape() {
+                pts = shape.outline.iter().map(|p| tp(s.x as f32 + p.0, s.y as f32 + p.1)).collect();
+                pts.extend(pts.first().copied());
+            }
             painter.extend(egui::Shape::dashed_line(&pts, EStroke::new(1.0, Color32::BLACK), 5.0, 4.0));
             painter.extend(egui::Shape::dashed_line_with_offset(&pts, EStroke::new(1.0, Color32::WHITE), &[5.0], &[4.0], 4.5));
         }

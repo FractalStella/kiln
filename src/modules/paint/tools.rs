@@ -17,8 +17,10 @@ pub enum Tool {
     Gradient,
     Pick,
     Select,
+    Lasso,
+    Text,
 }
-pub const TOOLS: [(Tool, &str, char); 12] = [
+pub const TOOLS: [(Tool, &str, char); 14] = [
     (Tool::Brush, "Brush", 'P'),
     (Tool::Pencil, "Pixel pencil", 'B'),
     (Tool::Eraser, "Eraser", 'E'),
@@ -31,6 +33,8 @@ pub const TOOLS: [(Tool, &str, char); 12] = [
     (Tool::Gradient, "Gradient", 'J'),
     (Tool::Pick, "Picker", 'I'),
     (Tool::Select, "Select", 'M'),
+    (Tool::Lasso, "Lasso", 'Q'),
+    (Tool::Text, "Text", 'U'),
 ];
 pub fn hint(t: Tool) -> &'static str {
     match t {
@@ -46,6 +50,8 @@ pub fn hint(t: Tool) -> &'static str {
         Tool::Gradient => "Drag primary to secondary (dither optional)",
         Tool::Pick => "LMB = primary, RMB = secondary - hold Alt or I to pick with any tool",
         Tool::Select => "Drag to select - drag inside to move (Ctrl = copy) - Ctrl+C/X/V - Del clears",
+        Tool::Lasso => "Draw around any shape. Painting stays inside it. Drag inside with Select to move it",
+        Tool::Text => "Type the words in the options, then click to place them",
     }
 }
 pub fn is_brush(t: Tool) -> bool {
