@@ -8,6 +8,8 @@ signal closed
 signal track_started(id: String)
 
 @export var title_text := "Music room"
+## Set to true to make this a voice room: it lists the cast's voice clips instead of music.
+@export var voices := false
 
 var current := ""
 var _player: AudioStreamPlayer
@@ -80,11 +82,11 @@ func refresh() -> void:
 	var hub := _hub()
 	if hub == null:
 		return
-	for id in hub.track_ids():
-		var track: Dictionary = hub.tracks[id]
-		var open: bool = hub.is_track_unlocked(id)
+	for id in _ids(hub):
+		var track: Dictionary = _entry(hub, id)
+		var open: bool = _is_open(hub, id)
 		var row := Button.new()
-		row.name = "Track_" + id
+		row.name = "Track_" + str(id).replace("/", "_")
 		row.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		row.text = ("%s   %s" % [_t(str(track.get("title", id))), _t(str(track.get("artist", "")))]).strip_edges() if open else "???"
 		row.disabled = not open
@@ -94,15 +96,15 @@ func refresh() -> void:
 
 func play(id: String) -> bool:
 	var hub := _hub()
-	if hub == null or not hub.is_track_unlocked(id):
+	if hub == null or not _is_open(hub, id):
 		return false
-	var path := str(hub.tracks[id].get("path", ""))
+	var path := str(_entry(hub, id).get("path", ""))
 	if path == "" or not ResourceLoader.exists(path):
 		return false
 	_player.stream = load(path)
 	_player.play()
 	current = id
-	_now.text = "Now playing: %s" % _t(str(hub.tracks[id].get("title", id)))
+	_now.text = "Now playing: %s" % _t(str(_entry(hub, id).get("title", id)))
 	track_started.emit(id)
 	return true
 
@@ -118,15 +120,27 @@ func next_track(step: int = 1) -> void:
 	var hub := _hub()
 	if hub == null:
 		return
-	var ids: Array = hub.track_ids().filter(func(i: String) -> bool: return hub.is_track_unlocked(i))
+	var ids: Array = _ids(hub).filter(func(i: String) -> bool: return _is_open(hub, i))
 	if ids.is_empty():
 		return
 	var at := ids.find(current)
 	play(ids[(at + step) % ids.size()] if at >= 0 else ids[0])
 
 
+func _ids(hub: Node) -> Array:
+	return hub.voice_ids() if voices else hub.track_ids()
+
+
+func _entry(hub: Node, id: String) -> Dictionary:
+	return hub.voice_clip(id) if voices else hub.tracks.get(id, {})
+
+
+func _is_open(hub: Node, id: String) -> bool:
+	return hub.is_voice_unlocked(id) if voices else hub.is_track_unlocked(id)
+
+
 func _on_finished() -> void:
 	if _loop.button_pressed and current != "":
 		play(current)
-	else:
+	elif not voices:
 		next_track()

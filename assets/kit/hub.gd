@@ -82,10 +82,72 @@ func character_name(id: String) -> String:
 ## The portrait texture of a character for an expression ("default" when the expression is missing), or null.
 func portrait(id: String, expression: String = "default") -> Texture2D:
 	var ports: Dictionary = character(id).get("portraits", {})
+	var worn: Dictionary = outfits(id).get(outfit(id), {})
+	if not (worn.get("portraits", {}) as Dictionary).is_empty():
+		ports = worn["portraits"]
 	var path := str(ports.get(expression, ports.get("default", "")))
 	if path != "" and ResourceLoader.exists(path):
 		return load(path) as Texture2D
 	return null
+
+
+# ---- wardrobe and voice clips ----------------------------------------------------
+## A character's outfits from the cast file: {"name": {"unlock": "moment id or empty", "portraits": {...}}}.
+func outfits(id: String) -> Dictionary:
+	return character(id).get("outfits", {})
+
+
+func is_outfit_unlocked(id: String, outfit_name: String) -> bool:
+	if not outfits(id).has(outfit_name):
+		return false
+	return _open_by(str(outfits(id)[outfit_name].get("unlock", "")))
+
+
+func outfit(id: String) -> String:
+	var s := _save()
+	if s == null:
+		return ""
+	return str((s.get_setting("wardrobe", {}) as Dictionary).get(id, ""))
+
+
+## Dresses a character. An empty name goes back to the usual portraits.
+func set_outfit(id: String, outfit_name: String) -> bool:
+	var s := _save()
+	if s == null or (outfit_name != "" and not is_outfit_unlocked(id, outfit_name)):
+		return false
+	var worn: Dictionary = (s.get_setting("wardrobe", {}) as Dictionary).duplicate()
+	worn[id] = outfit_name
+	s.set_setting("wardrobe", worn)
+	return true
+
+
+## Every voice clip of the cast as "character/clip". Clips are cast entries: "voice_clips": [{"id", "title", "path", "unlock"}].
+func voice_ids() -> Array:
+	var out := []
+	for who in cast:
+		for clip in cast[who].get("voice_clips", []):
+			out.append("%s/%s" % [who, str(clip.get("id", ""))])
+	return out
+
+
+func voice_clip(key: String) -> Dictionary:
+	var parts := key.split("/", true, 1)
+	if parts.size() != 2:
+		return {}
+	for clip in character(parts[0]).get("voice_clips", []):
+		if str(clip.get("id", "")) == parts[1]:
+			var found: Dictionary = (clip as Dictionary).duplicate()
+			found["artist"] = str(character(parts[0]).get("name", parts[0]))
+			return found
+	return {}
+
+
+func is_voice_unlocked(key: String) -> bool:
+	return not voice_clip(key).is_empty() and _open_by(str(voice_clip(key).get("unlock", "")))
+
+
+func _open_by(rule: String) -> bool:
+	return rule == "" or rule == "always" or unlock_all_enabled() or is_unlocked(rule)
 
 
 # ---- visibility (build profile + the player's own content filters) --------------

@@ -985,6 +985,19 @@ func _ready() -> void:
 		var second_ad: Dictionary = await LiveOps.watch_ad({"currency": {"gems": 5}}, 1)
 		ok("an ad pays once up to the daily limit", no_ads["reason"] == "no_ads" and first_ad["ok"] and second_ad["reason"] == "limit" and LiveOps.balance("gems") == gems_before + 5)
 		LiveOps.ad_handler = Callable()
+	var kept_cast: Dictionary = H.cast
+	H.cast = {"mira": {"name": "Mira", "voice_clips": [{"id": "hi", "title": "Hello", "path": ""}, {"id": "secret", "title": "Secret", "unlock": "never_seen_moment"}], "outfits": {"coat": {}, "gown": {"unlock": "never_seen_moment"}}}}
+	var unlocked_all: bool = H.unlock_all_enabled()
+	H.set_unlock_all(false)
+	ok("voice clips list and lock like the music room", H.voice_ids() == ["mira/hi", "mira/secret"] and H.is_voice_unlocked("mira/hi") and not H.is_voice_unlocked("mira/secret") and H.voice_clip("mira/hi")["artist"] == "Mira")
+	ok("the wardrobe only dresses what is unlocked", H.set_outfit("mira", "coat") and H.outfit("mira") == "coat" and not H.set_outfit("mira", "gown") and H.outfit("mira") == "coat" and H.set_outfit("mira", "") and H.outfit("mira") == "")
+	var booth := KilnMusicRoom.new()
+	booth.voices = true
+	add_child(booth)
+	ok("the voice room lists the clips", booth.find_child("Track_mira_hi", true, false) != null and booth.find_child("Track_mira_secret", true, false).disabled)
+	booth.queue_free()
+	H.set_unlock_all(unlocked_all)
+	H.cast = kept_cast
 	var marked: String = U.format_markup("[ruby=kan]word[/ruby] end")
 	ok("ruby text puts the reading above the word", marked.contains("[cell][center][font_size=") and marked.contains("kan[/font_size]") and marked.ends_with(" end") and U.plain_text("[ruby=kan]word[/ruby]") == "word")
 	ok("a skin changes the text box look", U.apply_skin({"font_size": 30, "border": "#00ff00"}) and int(U.skin["font_size"]) == 30 and str(U.skin["border"]) == "#00ff00" and str(U.skin["text"]) == "#ffffff")
