@@ -28,6 +28,10 @@ const OPS: &[&str] = &[
 ];
 
 fn lambda_header_ends_here(toks: &[Tok]) -> bool {
+    let toks = match toks.last() {
+        Some(t) if matches!(t.t, T::Comment(_)) && !t.own => &toks[..toks.len() - 1],
+        _ => toks,
+    };
     if !matches!(toks.last().map(|t| &t.t), Some(T::Op(o)) if o == ":") {
         return false;
     }

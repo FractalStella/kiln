@@ -197,11 +197,22 @@ fn param(p: &Param, st: Style) -> String {
     let d = p.default.as_ref().map(|d| format!(" = {}", ex(d, 0, st))).unwrap_or_default();
     match (&p.ty, st) {
         (Some(t), Style::Gd) if t == ":=" => format!("{} := {}", p.name, d.trim_start_matches(" = ")),
-        (Some(t), Style::Cs) if t == ":=" => format!("{}{}", p.name, d),
+        (Some(t), Style::Cs) if t == ":=" => format!("{} := {}", p.name, d.trim_start_matches(" = ")),
         (Some(t), Style::Gd) => format!("{}: {}{}", p.name, t, d),
         (Some(t), Style::Cs) => format!("{} {}{}", cty(t), p.name, d),
         (None, _) => format!("{}{}", p.name, d),
     }
+}
+fn cs_value(v: &VarDecl) -> String {
+    let sign = if v.ty.as_deref() == Some(":=") { ":=" } else { "=" };
+    v.init.as_ref().map(|e| format!(" {sign} {}", ex(e, 0, Style::Cs))).unwrap_or_default()
+}
+fn cs_type(v: &VarDecl) -> String {
+    v.ty.as_ref().filter(|t| *t != ":=").map(|t| cty(t)).unwrap_or_else(|| "var".into())
+}
+fn cs_local(v: &VarDecl) -> String {
+    let kw = if v.kind == VarKind::Const { "const " } else { "" };
+    format!("{kw}{} {}{}", cs_type(v), v.name, cs_value(v))
 }
 fn inline_stmt(s: &Stmt, st: Style) -> String {
     match &s.kind {
@@ -214,7 +225,7 @@ fn inline_stmt(s: &Stmt, st: Style) -> String {
             if st == Style::Gd {
                 gd_var(d)
             } else {
-                format!("var {}{}", d.name, d.init.as_ref().map(|e| format!(" = {}", ex(e, 0, st))).unwrap_or_default())
+                cs_local(d)
             }
         }
         _ => "pass".into(),
@@ -581,9 +592,7 @@ fn cs_items(w: &mut W, items: &[Item]) {
                     VarKind::StaticVar => "public static ",
                     VarKind::Var => "public ",
                 };
-                let ty = v.ty.clone().filter(|t| t != ":=").map(|t| cty(&t)).unwrap_or_else(|| "var".into());
-                let init = v.init.as_ref().map(|e| format!(" = {}", ex(e, 0, Style::Cs))).unwrap_or_default();
-                w.line(&format!("{}{}{} {}{};", cs_attrs(&v.annots, v.onready), kw, ty, v.name, init), &v.trail, "//");
+                w.line(&format!("{}{}{} {}{};", cs_attrs(&v.annots, v.onready), kw, cs_type(v), v.name, cs_value(v)), &v.trail, "//");
             }
             Item::Signal(s) => {
                 w.src = s.line;
@@ -616,7 +625,7 @@ fn cs_items(w: &mut W, items: &[Item]) {
                         "{}public {}{} {}({})",
                         cs_attrs(&f.annots, false),
                         if f.is_static { "static " } else { "" },
-                        f.ret.as_deref().map(cty).unwrap_or_else(|| "void".into()),
+                        f.ret.as_deref().map(cty).unwrap_or_else(|| "var".into()),
                         f.name,
                         f.params.iter().map(|p| param(p, Style::Cs)).collect::<Vec<_>>().join(", ")
                     ),
@@ -659,15 +668,7 @@ fn cs_stmt(w: &mut W, s: &Stmt) {
         }
         SK::Comment(c) => w.line(&format!("//{c}"), &None, "//"),
         SK::Expr(e) => w.line(&format!("{};", ex(e, 0, st)), t, "//"),
-        SK::Var(v) => {
-            let kw = if v.kind == VarKind::Const { "const " } else { "" };
-            let ty = v.ty.clone().filter(|x| x != ":=").map(|x| cty(&x)).unwrap_or_else(|| "var".into());
-            w.line(
-                &format!("{}{} {}{};", kw, ty, v.name, v.init.as_ref().map(|e| format!(" = {}", ex(e, 0, st))).unwrap_or_default()),
-                t,
-                "//",
-            );
-        }
+        SK::Var(v) => w.line(&format!("{};", cs_local(v)), t, "//"),
         SK::Assign(a, o, b) => w.line(&format!("{} {} {};", ex(a, 0, st), o, ex(b, 0, st)), t, "//"),
         SK::If(arms, els) => {
             for (i, (c, b)) in arms.iter().enumerate() {

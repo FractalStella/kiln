@@ -250,9 +250,15 @@ const MATHF: &[(&str, &str)] = &[
 ];
 const MATHF_CONST: &[(&str, &str)] = &[("Pi", "PI"), ("Tau", "TAU"), ("Inf", "INF"), ("NaN", "NAN")];
 
+const KEEP_NAME: &str = "keep_name";
+fn survives_renaming(n: &str) -> bool {
+    to_upper_snake(&to_pascal(n)) == n
+}
+
 #[derive(Default)]
 struct Decl {
     consts: HashSet<String>,
+    kept: HashSet<String>,
     enums: HashSet<String>,
     enum_vals: HashSet<String>,
     classes: HashSet<String>,
@@ -265,6 +271,9 @@ fn collect(items: &[Item], d: &mut Decl) {
         match it {
             Item::Var(v) => {
                 if v.kind == VarKind::Const {
+                    if v.annots.iter().any(|a| a.name == KEEP_NAME) {
+                        d.kept.insert(v.name.clone());
+                    }
                     d.consts.insert(v.name.clone());
                 } else {
                     d.members.insert(v.name.clone());
@@ -329,6 +338,9 @@ impl Rn {
         if p != n && (is_type(&p) || self.d.enums.contains(&p) || self.d.classes.contains(&p)) { n.to_string() } else { p }
     }
     fn const_name(&self, n: &str) -> String {
+        if self.d.kept.contains(n) {
+            return n.to_string();
+        }
         match self.dir {
             Dir::ToGd => to_upper_snake(n),
             Dir::ToCs => to_pascal(n),
@@ -347,7 +359,14 @@ impl Rn {
         for it in items.iter_mut() {
             match it {
                 Item::Var(v) => {
+                    let keeps = self.d.kept.contains(&v.name);
                     v.name = self.decl_name(&v.name);
+                    if keeps {
+                        v.annots.retain(|a| a.name != KEEP_NAME);
+                        if self.dir == Dir::ToCs {
+                            v.annots.push(Annot { name: KEEP_NAME.into(), args: vec![] });
+                        }
+                    }
                     if let Some(e) = &mut v.init {
                         self.expr(e, false);
                     }
@@ -541,7 +560,11 @@ impl Rn {
                     }
                 }
                 self.expr(b, false);
+                if matches!(**b, Expr::SelfE) && self.d.kept.contains(n.as_str()) {
+                    return;
+                }
                 match self.dir {
+                    Dir::ToGd if self.d.kept.contains(n.as_str()) => {}
                     Dir::ToGd => {
                         if n.chars().next().is_some_and(|c| c.is_uppercase()) && !is_screaming(n) && !is_pascal_member(n) {
                             *n = if self.d.consts.contains(n.as_str()) {
@@ -787,6 +810,9 @@ fn collect_locals(v: &[Stmt], out: &mut HashSet<String>) {
 fn run(s: &mut Script, dir: Dir) {
     let mut d = Decl::default();
     collect(&s.items, &mut d);
+    if dir == Dir::ToCs {
+        d.kept = d.consts.iter().filter(|n| !survives_renaming(n)).cloned().collect();
+    }
     let mut r = Rn { dir, d, locals: HashSet::new() };
     r.items(&mut s.items);
 }

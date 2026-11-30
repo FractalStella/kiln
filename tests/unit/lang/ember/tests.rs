@@ -92,7 +92,7 @@ fn strip(s: &Script) -> String {
             d.replace_range(i..j + tail, "");
         }
     }
-    d.replace("Some(\":=\")", "None").replace("ret: Some(\"void\")", "ret: None").replace("Some(\" jump\")", "Some(\"jump\")")
+    d.replace("Some(\" jump\")", "Some(\"jump\")")
 }
 
 #[test]
@@ -387,4 +387,37 @@ fn constants_written_in_pascal_case_by_older_conversions_still_translate() {
 #[test]
 fn older_and_newer_gdscript_forms_are_not_errors() {
     no_errors("extends \"res://base.gd\"\n\nfunc f(x):\n\tif x is not Node:\n\t\treturn 1\n\treturn 0\n");
+}
+
+#[test]
+fn inference_return_types_header_comments_and_constant_names_survive_the_round_trip() {
+    let gd = "extends Node\n\nconst MAX_HP := 5\nconst MaxSpeed = 4\nconst Enemy = preload(\"res://enemy.gd\")\nconst max_items := 3\nvar speed := 1.0\nvar loose = 2\n\nfunc typed(a := 1) -> void:\n\t# why\n\tvar b := a\n\tprint(b, MAX_HP, MaxSpeed, Enemy, max_items, self.max_items)\n\nfunc untyped():\n\tprint(speed)\n\nfunc gives():\n\treturn loose\n\nfunc cb():\n\tvar f = func(x): # on the header\n\t\t# first\n\t\tvar y := x\n\t\treturn y\n\tf.call(1)\n";
+    let (cs, back) = round_trip(gd);
+    for c in [
+        "const MAX_HP := 5",
+        "const MaxSpeed = 4",
+        "const Enemy = preload(\"res://enemy.gd\")",
+        "const max_items := 3",
+        "var speed := 1.0",
+        "var loose = 2",
+        "func typed(a := 1) -> void:",
+        "# why",
+        "var b := a",
+        "print(b, MAX_HP, MaxSpeed, Enemy, max_items, self.max_items)",
+        "func untyped():",
+        "func gives():",
+        "# on the header",
+        "# first",
+        "var y := x",
+    ] {
+        assert!(back.contains(c), "lost `{c}`:\n{cs}\n{back}");
+    }
+    assert!(!back.contains("keep_name"), "{back}");
+}
+
+#[test]
+fn an_older_void_method_that_returns_a_value_gets_no_void_in_gdscript() {
+    let cs = "using Godot;\n\npublic partial class P : Node\n{\n    public void F()\n    {\n        return 1;\n    }\n}\n";
+    let (back, _) = compile(cs, Style::Cs).expect("compile");
+    assert!(back.contains("func f():"), "{back}");
 }

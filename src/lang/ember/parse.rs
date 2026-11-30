@@ -450,7 +450,10 @@ impl P {
         while !self.is_op(")") {
             let save = self.i;
             let (a, _) = self.ident()?;
-            if self.is_op(",") || self.is_op(")") {
+            if self.eat_inferred() {
+                let default = Some(self.expr()?);
+                ps.push(Param { name: a, ty: Some(":=".into()), default });
+            } else if self.is_op(",") || self.is_op(")") {
                 ps.push(Param { name: a, ty: None, default: None });
             } else {
                 self.i = save;
@@ -762,7 +765,9 @@ impl P {
             } else {
                 let save = self.i;
                 let (a, _) = self.ident()?;
-                if self.is_op(",") || self.is_op(")") || self.is_op("=") {
+                if self.eat_inferred() {
+                    (a, Some(":=".to_string()))
+                } else if self.is_op(",") || self.is_op(")") || self.is_op("=") {
                     (a, None)
                 } else {
                     self.i = save;
@@ -771,7 +776,7 @@ impl P {
                     (n, Some(t))
                 }
             };
-            let default = if self.style == Style::Gd && ty.as_deref() == Some(":=") {
+            let default = if ty.as_deref() == Some(":=") {
                 Some(self.expr()?)
             } else if self.eat_op("=") {
                 Some(self.expr()?)
@@ -1135,20 +1140,29 @@ impl P {
         Ok(Func { name, params, ret, body, is_static, annots, line: p.line, end_line: self.last_line, col: p.col })
     }
     fn gd_body(&mut self) -> R<Vec<Stmt>> {
-        if matches!(self.t(), T::Comment(_)) && !self.tok().own {
+        let mut above: Vec<Stmt> = vec![];
+        if let T::Comment(c) = self.t().clone()
+            && !self.tok().own
+        {
+            above.push(Stmt { kind: SK::Comment(c), line: self.tok().line, trail: None });
             self.next();
         }
         if matches!(self.t(), T::Nl) {
             self.next();
-            while matches!(self.t(), T::Comment(_)) && matches!(self.at(1), T::Nl) {
+            while let T::Comment(c) = self.t().clone() {
+                above.push(Stmt { kind: SK::Comment(c), line: self.tok().line, trail: None });
                 self.next();
-                self.next();
+                if matches!(self.t(), T::Nl) {
+                    self.next();
+                }
             }
             if !matches!(self.t(), T::Indent) {
                 return self.err("Expected an indented block");
             }
             self.next();
-            return self.gd_stmts();
+            let mut body = above;
+            body.append(&mut self.gd_stmts()?);
+            return Ok(body);
         }
         let mut v = vec![];
         loop {
@@ -1604,11 +1618,11 @@ impl P {
             if top && false {
                 return self.err("Unexpected");
             }
-            let ret = if self.is_id("void") {
+            let declared = if self.is_id("void") {
                 self.next();
-                None
+                "void".to_string()
             } else {
-                Some(self.ty()?)
+                self.ty()?
             };
             let (name, p) = self.ident()?;
             if self.is_op("(") {
@@ -1620,10 +1634,15 @@ impl P {
                     let l = self.tok().line;
                     let e = self.expr()?;
                     self.eat_op(";");
-                    vec![Stmt { kind: if ret.is_some() { SK::Return(Some(e)) } else { SK::Expr(e) }, line: l, trail: None }]
+                    vec![Stmt { kind: if declared == "void" { SK::Expr(e) } else { SK::Return(Some(e)) }, line: l, trail: None }]
                 } else {
                     self.eat_op(";");
                     vec![]
+                };
+                let ret = match declared.as_str() {
+                    "var" => None,
+                    "void" if returns_a_value(&body) => None,
+                    _ => Some(declared),
                 };
                 items.push(Item::Func(Func {
                     name,
@@ -1639,7 +1658,8 @@ impl P {
                 continue;
             }
             let mut init = None;
-            if self.eat_op("=") {
+            let inferred = self.eat_inferred();
+            if inferred || self.eat_op("=") {
                 init = Some(self.expr()?);
             }
             let mut acc = vec![];
@@ -1652,7 +1672,7 @@ impl P {
             self.eat_op(";");
             let onready = annots.iter().any(|a| a.name == "onready");
             let annots = annots.into_iter().filter(|a| a.name != "onready").collect();
-            let ty = ret.filter(|t| t != "var");
+            let ty = if inferred { Some(":=".to_string()) } else { Some(declared).filter(|t| t != "var" && t != "void") };
             items.push(Item::Var(VarDecl {
                 name,
                 ty,
@@ -1781,7 +1801,7 @@ impl P {
         let save = self.i;
         let ok = self.ty().is_ok()
             && matches!(self.t(), T::Id(w) if w != "in" && w != "is" && w != "as")
-            && matches!(self.at(1), T::Op(o) if o == "=" || o == ";");
+            && matches!(self.at(1), T::Op(o) if o == "=" || o == ";" || o == ":=");
         self.i = save;
         ok
     }
@@ -1969,7 +1989,9 @@ impl P {
                 Some(self.ty()?)
             };
             let (name, p) = self.ident()?;
-            let init = if self.eat_op("=") { Some(self.expr()?) } else { None };
+            let inferred = self.eat_inferred();
+            let ty = if inferred { Some(":=".to_string()) } else { ty };
+            let init = if inferred || self.eat_op("=") { Some(self.expr()?) } else { None };
             self.expect_op(";")?;
             return Ok(SK::Var(VarDecl {
                 name,
@@ -2009,6 +2031,16 @@ impl P {
         self.expect_op(";")?;
         Ok(SK::Expr(e))
     }
+}
+
+fn returns_a_value(body: &[Stmt]) -> bool {
+    body.iter().any(|s| match &s.kind {
+        SK::Return(value) => value.is_some(),
+        SK::If(arms, otherwise) => arms.iter().any(|(_, b)| returns_a_value(b)) || otherwise.as_ref().is_some_and(|b| returns_a_value(b)),
+        SK::While(_, b) | SK::For(_, _, _, b) => returns_a_value(b),
+        SK::Match(_, arms) => arms.iter().any(|(_, b)| returns_a_value(b)),
+        _ => false,
+    })
 }
 
 fn cs_attr(name: &str, args: Vec<Expr>) -> Annot {
