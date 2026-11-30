@@ -37,10 +37,8 @@ enum Held {
 
 pub struct Vector {
     art: Art,
-    last: Art,
     seen: Art,
-    undo: Vec<Art>,
-    redo: Vec<Art>,
+    hist: crate::ui::history::History<Art>,
     rev: u64,
     tool: Tool,
     sel: Vec<u32>,
@@ -66,10 +64,8 @@ impl Default for Vector {
     fn default() -> Self {
         Vector {
             art: Art::default(),
-            last: Art::default(),
             seen: Art::default(),
-            undo: vec![],
-            redo: vec![],
+            hist: crate::ui::history::History::new(Art::default(), 200),
             rev: 0,
             tool: Tool::Select,
             sel: vec![],
@@ -115,19 +111,10 @@ fn scaled(b: Rect, handle: usize, to: Pos2, keep: bool) -> (Pos2, Vec2) {
 
 impl Vector {
     fn remember(&mut self) {
-        if self.art != self.last {
-            self.undo.push(std::mem::replace(&mut self.last, self.art.clone()));
-            if self.undo.len() > 200 {
-                self.undo.remove(0);
-            }
-            self.redo.clear();
-        }
+        self.hist.observe(&self.art);
     }
     fn history(&mut self, back: bool) {
-        let (from, to) = if back { (&mut self.undo, &mut self.redo) } else { (&mut self.redo, &mut self.undo) };
-        if let Some(art) = from.pop() {
-            to.push(std::mem::replace(&mut self.art, art));
-            self.last = self.art.clone();
+        if self.hist.step(&mut self.art, !back) {
             self.sel.retain(|id| self.art.shapes.iter().any(|s| s.id == *id));
             self.point = None;
             self.pen.clear();
@@ -1189,7 +1176,7 @@ impl Tab for Vector {
         *self = Vector { rev, ..Vector::default() };
         if let Some(art) = e.get("vector.json").and_then(|b| crate::project::parse::<Art>(b)) {
             self.art = art;
-            self.last = self.art.clone();
+            self.hist.sync(&self.art);
             self.seen = self.art.clone();
         }
     }

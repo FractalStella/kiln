@@ -51,10 +51,8 @@ const STAMPS: [&str; 8] = ["👍", "❤", "⭐", "✅", "❓", "❗", "🔥", "�
 
 pub struct Mind {
     doc: Doc,
-    seen: Doc,
+    hist: crate::ui::history::History<Doc>,
     rev: u64,
-    undo: Vec<Doc>,
-    redo: Vec<Doc>,
     org: Pos2,
     zoom: f32,
     placed: bool,
@@ -82,10 +80,8 @@ impl Mind {
     fn fresh() -> Mind {
         Mind {
             doc: Doc { version: VERSION, ..Doc::default() },
-            seen: Doc { version: VERSION, ..Doc::default() },
+            hist: crate::ui::history::History::new(Doc { version: VERSION, ..Doc::default() }, 200),
             rev: 0,
-            undo: vec![],
-            redo: vec![],
             org: pos2(400.0, 300.0),
             zoom: 1.0,
             placed: false,
@@ -242,17 +238,13 @@ impl Mind {
     fn run(&mut self, what: &str, cx: &mut TabCtx, ctx: &egui::Context) {
         match what {
             "undo" => {
-                if let Some(d) = self.undo.pop() {
-                    self.redo.push(std::mem::replace(&mut self.doc, d.clone()));
-                    self.seen = d;
+                if self.hist.step(&mut self.doc, false) {
                     self.sel.clear();
                     self.sel_conn = None;
                 }
             }
             "redo" => {
-                if let Some(d) = self.redo.pop() {
-                    self.undo.push(std::mem::replace(&mut self.doc, d.clone()));
-                    self.seen = d;
+                if self.hist.step(&mut self.doc, true) {
                     self.sel.clear();
                     self.sel_conn = None;
                 }
@@ -1461,12 +1453,8 @@ impl Tab for Mind {
                 t => self.run(t, cx, &ctx),
             }
         }
-        if self.doc != self.seen && matches!(self.drag, Drag::None) {
-            self.undo.push(std::mem::replace(&mut self.seen, self.doc.clone()));
-            if self.undo.len() > 200 {
-                self.undo.remove(0);
-            }
-            self.redo.clear();
+        if self.hist.changed(&self.doc) && matches!(self.drag, Drag::None) {
+            self.hist.record(&self.doc);
             self.rev += 1;
         }
     }
@@ -1474,7 +1462,7 @@ impl Tab for Mind {
         self.doc = templates::build("mindmap");
         let k = templates::build("kanban");
         self.doc.paste(&k, vec2(0.0, 520.0));
-        self.seen = self.doc.clone();
+        self.hist.sync(&self.doc);
         self.placed = false;
     }
     fn help(&self) -> &'static str {
@@ -1503,7 +1491,7 @@ impl Tab for Mind {
                 self.imgs.insert(id, Arc::new(b.clone()));
             }
         }
-        self.seen = self.doc.clone();
+        self.hist.sync(&self.doc);
     }
     fn reset(&mut self, _cx: &mut TabCtx) -> bool {
         let rev = self.rev + 1;

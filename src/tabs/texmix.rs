@@ -314,9 +314,7 @@ pub fn start(which: usize) -> Mix {
 pub struct TexMix {
     mix: Mix,
     seen: Mix,
-    last: Mix,
-    undo: Vec<Mix>,
-    redo: Vec<Mix>,
+    hist: crate::ui::history::History<Mix>,
     rev: u64,
     sel: usize,
     size: usize,
@@ -333,10 +331,8 @@ impl TexMix {
         let mix = start(1);
         TexMix {
             seen: mix.clone(),
-            last: mix.clone(),
+            hist: crate::ui::history::History::new(mix.clone(), 100),
             mix,
-            undo: vec![],
-            redo: vec![],
             rev: 0,
             sel: 0,
             size: 512,
@@ -367,11 +363,7 @@ impl TexMix {
 }
 impl Tab for TexMix {
     fn undo_step(&mut self, redo: bool) -> bool {
-        let (from, to) = if redo { (&mut self.redo, &mut self.undo) } else { (&mut self.undo, &mut self.redo) };
-        if let Some(m) = from.pop() {
-            to.push(std::mem::replace(&mut self.mix, m));
-            self.last = self.mix.clone();
-        }
+        self.hist.step(&mut self.mix, redo);
         true
     }
     fn forge_files(&mut self, stem: &str, _cx: &mut TabCtx) -> Vec<crate::auto_export::ForgeFile> {
@@ -442,13 +434,11 @@ impl Tab for TexMix {
                 back = true;
             }
         }
-        if back && let Some(m) = self.undo.pop() {
-            self.redo.push(std::mem::replace(&mut self.mix, m));
-            self.last = self.mix.clone();
+        if back {
+            self.hist.step(&mut self.mix, false);
         }
-        if forward && let Some(m) = self.redo.pop() {
-            self.undo.push(std::mem::replace(&mut self.mix, m));
-            self.last = self.mix.clone();
+        if forward {
+            self.hist.step(&mut self.mix, true);
         }
         if save {
             self.save_png(false);
@@ -617,12 +607,8 @@ impl Tab for TexMix {
                 );
             }
         });
-        if !ctx.input(|i| i.pointer.any_down()) && self.mix != self.last {
-            self.undo.push(std::mem::replace(&mut self.last, self.mix.clone()));
-            if self.undo.len() > 100 {
-                self.undo.remove(0);
-            }
-            self.redo.clear();
+        if !ctx.input(|i| i.pointer.any_down()) && self.hist.changed(&self.mix) {
+            self.hist.record(&self.mix);
         }
         if self.mix != self.seen {
             self.rev += 1;
@@ -641,7 +627,7 @@ impl Tab for TexMix {
         if let Some(m) = e.get("texmix.json").and_then(|b| crate::project::parse::<Mix>(b)) {
             self.mix = m;
             self.seen = self.mix.clone();
-            self.last = self.mix.clone();
+            self.hist.sync(&self.mix);
         }
     }
     fn reset(&mut self, _cx: &mut TabCtx) -> bool {

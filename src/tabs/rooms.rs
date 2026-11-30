@@ -979,9 +979,7 @@ pub struct Rooms {
     ids: Vec<u32>,
     drag: Option<Drag>,
     carry: Option<u8>,
-    undo: Vec<Doc>,
-    redo: Vec<Doc>,
-    last: Doc,
+    hist: crate::ui::history::History<Doc>,
     view: u8,
     todo: Vec<&'static str>,
     thumbs: Vec<egui::TextureHandle>,
@@ -1046,9 +1044,7 @@ impl Rooms {
             ids: vec![],
             drag: None,
             carry: None,
-            undo: vec![],
-            redo: vec![],
-            last: Doc::default(),
+            hist: crate::ui::history::History::new(Doc::default(), 100),
             view: 1,
             todo: vec![],
             thumbs: vec![],
@@ -1177,18 +1173,11 @@ impl Rooms {
                 }
             }
             "undo" => {
-                if let Some(d) = self.undo.pop() {
-                    self.redo.push(std::mem::replace(&mut self.doc, d));
-                    self.last = self.doc.clone();
+                if self.hist.step(&mut self.doc, false) {
                     self.sel = self.sel.filter(|k| *k < self.doc.items.len());
                 }
             }
-            "redo" => {
-                if let Some(d) = self.redo.pop() {
-                    self.undo.push(std::mem::replace(&mut self.doc, d));
-                    self.last = self.doc.clone();
-                }
-            }
+            "redo" => if self.hist.step(&mut self.doc, true) {},
             "empty" => {
                 self.doc.items.clear();
                 self.sel = None;
@@ -1663,12 +1652,8 @@ impl Rooms {
         for t in std::mem::take(&mut self.todo) {
             self.run(t);
         }
-        if !ctx.input(|i| i.pointer.any_down()) && self.doc != self.last {
-            self.undo.push(std::mem::replace(&mut self.last, self.doc.clone()));
-            if self.undo.len() > 100 {
-                self.undo.remove(0);
-            }
-            self.redo.clear();
+        if !ctx.input(|i| i.pointer.any_down()) && self.hist.changed(&self.doc) {
+            self.hist.record(&self.doc);
         }
         if self.doc != self.seen {
             self.rev += 1;
@@ -1717,7 +1702,7 @@ impl Rooms {
         self.todo.extend(todo);
         if mode != 0 {
             self.doc.mode = mode;
-            self.last.mode = mode;
+            self.hist.last_mut().mode = mode;
         }
         self.finish(&ctx);
     }
@@ -2118,7 +2103,7 @@ impl Tab for Rooms {
         }
         if mode != self.doc.mode {
             self.doc.mode = mode;
-            self.last.mode = mode;
+            self.hist.last_mut().mode = mode;
         }
         self.finish(&ctx);
     }
@@ -2167,7 +2152,7 @@ impl Tab for Rooms {
             i += 1;
         }
         self.seen = self.doc.clone();
-        self.last = self.doc.clone();
+        self.hist.sync(&self.doc);
     }
     fn reset(&mut self, _cx: &mut TabCtx) -> bool {
         let rev = self.rev + 1;

@@ -25,7 +25,7 @@ enum Drag {
 
 pub struct Present {
     deck: Deck,
-    seen: Deck,
+    hist: crate::ui::history::History<Deck>,
     media: Media,
     rev: u64,
     cur: usize,
@@ -34,8 +34,6 @@ pub struct Present {
     drag: Drag,
     guides: Vec<Guide>,
     marquee: Option<B>,
-    undo: Vec<Deck>,
-    redo: Vec<Deck>,
     clip: Vec<Obj>,
     tool: Option<Kind>,
     tex: HashMap<String, egui::TextureHandle>,
@@ -333,7 +331,7 @@ impl Present {
     fn fresh() -> Present {
         Present {
             deck: Deck::default(),
-            seen: Deck::default(),
+            hist: crate::ui::history::History::new(Deck::default(), 200),
             media: Media::new(),
             rev: 0,
             cur: 0,
@@ -342,8 +340,6 @@ impl Present {
             drag: Drag::None,
             guides: vec![],
             marquee: None,
-            undo: vec![],
-            redo: vec![],
             clip: vec![],
             tool: None,
             tex: HashMap::new(),
@@ -541,17 +537,13 @@ impl Present {
                 crate::tabs::fd::Dialog::new().set_title("Background picture for every slide").add_filter("Pictures", &crate::imgfmt::EXTS)
             }),
             "undo" => {
-                if let Some(d) = self.undo.pop() {
-                    self.redo.push(std::mem::replace(&mut self.deck, d.clone()));
-                    self.seen = d;
+                if self.hist.step(&mut self.deck, false) {
                     self.sel.clear();
                     self.edit = None;
                 }
             }
             "redo" => {
-                if let Some(d) = self.redo.pop() {
-                    self.undo.push(std::mem::replace(&mut self.deck, d.clone()));
-                    self.seen = d;
+                if self.hist.step(&mut self.deck, true) {
                     self.sel.clear();
                     self.edit = None;
                 }
@@ -1739,12 +1731,8 @@ impl Tab for Present {
             self.run(t, &ctx);
         }
         self.sel.retain(|id| self.deck.slides.get(self.cur).is_some_and(|s| s.objs.iter().any(|o| o.id == *id)));
-        if self.deck != self.seen && matches!(self.drag, Drag::None) {
-            self.undo.push(std::mem::replace(&mut self.seen, self.deck.clone()));
-            if self.undo.len() > 200 {
-                self.undo.remove(0);
-            }
-            self.redo.clear();
+        if self.hist.changed(&self.deck) && matches!(self.drag, Drag::None) {
+            self.hist.record(&self.deck);
             self.rev += 1;
         }
     }
@@ -1764,7 +1752,7 @@ impl Tab for Present {
         s.objs.push(st);
         d.slides.push(s);
         self.deck = d;
-        self.seen = self.deck.clone();
+        self.hist.sync(&self.deck);
         self.cur = 1;
         self.sel = vec![id];
     }
@@ -1801,7 +1789,7 @@ impl Tab for Present {
                 self.media.insert(n.to_string(), b.clone());
             }
         }
-        self.seen = self.deck.clone();
+        self.hist.sync(&self.deck);
     }
     fn reset(&mut self, _cx: &mut TabCtx) -> bool {
         let rev = self.rev + 1;

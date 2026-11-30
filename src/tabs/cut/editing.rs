@@ -125,20 +125,13 @@ impl Cut {
         }
     }
     pub(super) fn history(&mut self, back: bool) {
-        let (from, to) = if back { (&mut self.undo, &mut self.redo) } else { (&mut self.redo, &mut self.undo) };
-        if let Some(doc) = from.pop() {
-            to.push(std::mem::replace(&mut self.doc, doc));
-            self.last = self.doc.clone();
+        if self.hist.step(&mut self.doc, !back) {
             self.sel = Sel::None;
         }
     }
     pub(super) fn remember(&mut self, settled: bool) {
-        if settled && self.doc != self.last {
-            self.undo.push(std::mem::replace(&mut self.last, self.doc.clone()));
-            if self.undo.len() > 200 {
-                self.undo.remove(0);
-            }
-            self.redo.clear();
+        if settled {
+            self.hist.observe(&self.doc);
         }
     }
 }

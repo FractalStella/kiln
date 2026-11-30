@@ -102,9 +102,7 @@ pub struct Cut {
     draft: Vec<[f32; 2]>,
     playing: Option<playback::Playback>,
     thumbs: thumbs::Thumbs,
-    undo: Vec<Doc>,
-    redo: Vec<Doc>,
-    last: Doc,
+    hist: crate::ui::history::History<Doc>,
     snapping: bool,
     trimming: Option<(usize, bool)>,
     grabbed: Option<(Sel, f32)>,
@@ -123,9 +121,7 @@ impl Cut {
         Cut {
             probing: vec![],
             thumbs: Default::default(),
-            undo: vec![],
-            redo: vec![],
-            last: Doc::default(),
+            hist: crate::ui::history::History::new(Doc::default(), 200),
             snapping: true,
             trimming: None,
             grabbed: None,
@@ -686,7 +682,7 @@ impl Tab for Cut {
             }
         }
         self.seen = self.doc.clone();
-        self.last = self.doc.clone();
+        self.hist.sync(&self.doc);
     }
     fn reset(&mut self, _cx: &mut TabCtx) -> bool {
         let rev = self.rev + 1;

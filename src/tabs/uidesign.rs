@@ -218,9 +218,7 @@ pub struct UiDesign {
     sel: Option<u32>,
     drag: Option<(u32, u8, [f32; 2], [f32; 2], Pos2)>,
     preview: bool,
-    undo: Vec<Doc>,
-    redo: Vec<Doc>,
-    last: Doc,
+    hist: crate::ui::history::History<Doc>,
     rev: u64,
     snap: bool,
     img_for: Option<u32>,
@@ -366,10 +364,7 @@ fn order(s: &Screen) -> Vec<(usize, usize)> {
 
 impl UiDesign {
     fn history(&mut self, redo: bool) {
-        let (from, to) = if redo { (&mut self.redo, &mut self.undo) } else { (&mut self.undo, &mut self.redo) };
-        if let Some(d) = from.pop() {
-            to.push(std::mem::replace(&mut self.doc, d));
-            self.last = self.doc.clone();
+        if self.hist.step(&mut self.doc, redo) {
             self.sel = None;
         }
     }
@@ -385,9 +380,7 @@ impl UiDesign {
             sel: None,
             drag: None,
             preview: false,
-            undo: vec![],
-            redo: vec![],
-            last: Doc::default(),
+            hist: crate::ui::history::History::new(Doc::default(), 200),
             rev: 0,
             snap: true,
             img_for: None,
@@ -1779,12 +1772,8 @@ impl Tab for UiDesign {
         egui::CentralPanel::default()
             .frame(egui::Frame::NONE.fill(theme::INK0).inner_margin(egui::Margin::same(5)))
             .show(ui, |ui| self.canvas(ui));
-        if self.doc != self.last && !ui.input(|i| i.pointer.any_down()) {
-            self.undo.push(std::mem::replace(&mut self.last, self.doc.clone()));
-            if self.undo.len() > 200 {
-                self.undo.remove(0);
-            }
-            self.redo.clear();
+        if self.hist.changed(&self.doc) && !ui.input(|i| i.pointer.any_down()) {
+            self.hist.record(&self.doc);
             self.rev += 1;
         }
     }
@@ -1809,7 +1798,7 @@ impl Tab for UiDesign {
                 }
             }
         }
-        self.last = self.doc.clone();
+        self.hist.sync(&self.doc);
     }
     fn reset(&mut self, _cx: &mut TabCtx) -> bool {
         let rev = self.rev + 1;

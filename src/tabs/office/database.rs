@@ -182,15 +182,13 @@ struct Edit {
 
 pub struct Database {
     book: Book,
-    seen: Book,
+    hist: crate::ui::history::History<Book>,
     rev: u64,
     sheet: usize,
     sel: (usize, usize),
     anchor: (usize, usize),
     edit: Option<Edit>,
     drag: Option<Drag>,
-    undo: Vec<Book>,
-    redo: Vec<Book>,
     filter: String,
     todo: Vec<&'static str>,
     reveal: bool,
@@ -202,15 +200,13 @@ impl Database {
     fn fresh() -> Database {
         Database {
             book: Book::default(),
-            seen: Book::default(),
+            hist: crate::ui::history::History::new(Book::default(), 100),
             rev: 0,
             sheet: 0,
             sel: (0, 0),
             anchor: (0, 0),
             edit: None,
             drag: None,
-            undo: vec![],
-            redo: vec![],
             filter: String::new(),
             todo: vec![],
             reveal: false,
@@ -286,16 +282,12 @@ impl Database {
         let picked = self.selection();
         match what {
             "undo" => {
-                if let Some(back) = self.undo.pop() {
-                    self.redo.push(std::mem::replace(&mut self.book, back.clone()));
-                    self.seen = back;
+                if self.hist.step(&mut self.book, false) {
                     self.rev += 1;
                 }
             }
             "redo" => {
-                if let Some(next) = self.redo.pop() {
-                    self.undo.push(std::mem::replace(&mut self.book, next.clone()));
-                    self.seen = next;
+                if self.hist.step(&mut self.book, true) {
                     self.rev += 1;
                 }
             }
@@ -430,12 +422,8 @@ impl Database {
         }
     }
     fn remember(&mut self) {
-        if self.edit.is_none() && self.drag.is_none() && self.book != self.seen {
-            self.undo.push(std::mem::replace(&mut self.seen, self.book.clone()));
-            if self.undo.len() > 100 {
-                self.undo.remove(0);
-            }
-            self.redo.clear();
+        if self.edit.is_none() && self.drag.is_none() && self.hist.changed(&self.book) {
+            self.hist.record(&self.book);
             self.rev += 1;
         }
     }
@@ -1352,9 +1340,8 @@ impl Tab for Database {
     }
     fn load_entries(&mut self, e: &HashMap<String, Vec<u8>>, _cx: &mut TabCtx) {
         self.book = e.get("book.json").and_then(|b| crate::project::parse(b)).unwrap_or_default();
-        self.seen = self.book.clone();
-        self.undo.clear();
-        self.redo.clear();
+        self.hist.sync(&self.book);
+        self.hist.clear();
         self.edit = None;
         self.rev += 1;
         self.sheet = 0;

@@ -9,9 +9,7 @@ impl Pose {
             pending: None,
             doc: Doc::default(),
             seen: Doc::default(),
-            last: Doc::default(),
-            undo: vec![],
-            redo: vec![],
+            hist: crate::ui::history::History::new(Doc::default(), 100),
             rev: 0,
             meshes: vec![],
             sel: None,
@@ -325,24 +323,22 @@ impl Pose {
                 self.sc_mut().view = Scene::new(set).view;
             }
             "undo" => {
-                if let Some(d) = self.undo.pop() {
-                    let views: Vec<View> = self.doc.scenes.iter().map(|s| s.view.clone()).collect();
-                    self.redo.push(std::mem::replace(&mut self.doc, d));
+                let views: Vec<View> = self.doc.scenes.iter().map(|s| s.view.clone()).collect();
+                if self.hist.step(&mut self.doc, false) {
                     for (s, v) in self.doc.scenes.iter_mut().zip(views) {
                         s.view = v;
                     }
-                    self.last = self.doc.clone();
+                    self.hist.sync(&self.doc);
                     self.fix_sel();
                 }
             }
             "redo" => {
-                if let Some(d) = self.redo.pop() {
-                    let views: Vec<View> = self.doc.scenes.iter().map(|s| s.view.clone()).collect();
-                    self.undo.push(std::mem::replace(&mut self.doc, d));
+                let views: Vec<View> = self.doc.scenes.iter().map(|s| s.view.clone()).collect();
+                if self.hist.step(&mut self.doc, true) {
                     for (s, v) in self.doc.scenes.iter_mut().zip(views) {
                         s.view = v;
                     }
-                    self.last = self.doc.clone();
+                    self.hist.sync(&self.doc);
                     self.fix_sel();
                 }
             }

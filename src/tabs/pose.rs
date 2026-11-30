@@ -100,9 +100,7 @@ pub struct Pose {
     pending: Option<std::sync::mpsc::Receiver<Result<(Rig, u64), String>>>,
     doc: Doc,
     seen: Doc,
-    last: Doc,
-    undo: Vec<Doc>,
-    redo: Vec<Doc>,
+    hist: crate::ui::history::History<Doc>,
     rev: u64,
     meshes: Vec<Arc<Mesh>>,
     sel: Option<usize>,
@@ -1013,12 +1011,8 @@ impl Tab for Pose {
         for t in std::mem::take(&mut self.todo) {
             self.run(t);
         }
-        if !ctx.input(|i| i.pointer.any_down()) && still(&self.doc) != still(&self.last) {
-            self.undo.push(std::mem::replace(&mut self.last, self.doc.clone()));
-            if self.undo.len() > 100 {
-                self.undo.remove(0);
-            }
-            self.redo.clear();
+        if !ctx.input(|i| i.pointer.any_down()) && still(&self.doc) != still(self.hist.last()) {
+            self.hist.record(&self.doc);
         }
         if self.doc != self.seen {
             self.rev += 1;
@@ -1078,7 +1072,7 @@ impl Tab for Pose {
             i += 1;
         }
         self.seen = self.doc.clone();
-        self.last = self.doc.clone();
+        self.hist.sync(&self.doc);
     }
     fn reset(&mut self, _cx: &mut TabCtx) -> bool {
         let rev = self.rev + 1;

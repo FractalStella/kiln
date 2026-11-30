@@ -128,8 +128,7 @@ struct Sheet {
 
 pub struct Scenes {
     g: Game,
-    last: Game,
-    undo: Vec<Game>,
+    hist: crate::ui::history::History<Game>,
     rev: u64,
     sel: Sel,
     play: bool,
@@ -159,8 +158,7 @@ impl Scenes {
     fn fresh() -> Scenes {
         Scenes {
             g: Game::default(),
-            last: Game::default(),
-            undo: vec![],
+            hist: crate::ui::history::History::new(Game::default(), 200),
             rev: 0,
             sel: Sel::Menu,
             play: false,
@@ -1240,10 +1238,7 @@ impl Tab for Scenes {
             self.export_to(&d);
         }
         if !ui.ctx().text_edit_focused() && ui.input(|i| i.modifiers.command && i.key_pressed(egui::Key::Z)) {
-            if let Some(g) = self.undo.pop() {
-                self.g = g;
-                self.last = self.g.clone();
-            }
+            if self.hist.step(&mut self.g, false) {}
         }
         theme::top_bar(
             ui,
@@ -1304,11 +1299,8 @@ impl Tab for Scenes {
         egui::CentralPanel::default()
             .frame(egui::Frame::NONE.fill(theme::INK0).inner_margin(egui::Margin::same(5)))
             .show(ui, |ui| self.stage(ui, now));
-        if self.g != self.last && !ui.input(|i| i.pointer.any_down()) {
-            self.undo.push(std::mem::replace(&mut self.last, self.g.clone()));
-            if self.undo.len() > 200 {
-                self.undo.remove(0);
-            }
+        if self.hist.changed(&self.g) && !ui.input(|i| i.pointer.any_down()) {
+            self.hist.record(&self.g);
             self.rev += 1;
         }
     }
@@ -1322,7 +1314,7 @@ impl Tab for Scenes {
         let rev = self.rev + 1;
         *self = Scenes { rev, ..Scenes::fresh() };
         self.g = e.get("scenes.json").and_then(|b| crate::project::parse(b)).unwrap_or_default();
-        self.last = self.g.clone();
+        self.hist.sync(&self.g);
     }
     fn reset(&mut self, _cx: &mut TabCtx) -> bool {
         let rev = self.rev + 1;
