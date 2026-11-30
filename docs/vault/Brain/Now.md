@@ -23,8 +23,8 @@
 
 ## Next
 - **Owner orders 2026-11-30** ([[Decisions]]), one session each, in this order:
-  1. Saving: new assets save into the project with as few file dialogs as possible; every export button also has "Save to assets library". Project first.
-  2. C#-style conversion lossless: keep `:=`, `-> void`, lambda-header comments; no breaking const renames.
+  1. DONE 2026-11-30 (compiles, not run): Save to assets library in the export window (`fd/inbox.rs`); first save already needs no dialog. Hand test in [[Gaps]].
+  2. DONE 2026-11-30 (compiles, tests written, not run): lossless C#-style conversion ([[Modules/Ember]]).
   3. Redesign everything, current panels included: audit positions/docks/small rounded boxes (misaligned, hard to read), then fix. Then finish [[Redesign]] and the [[Dogfood]] game (needs ydotool; GUI on DP-2 only).
 - Card #225 (user-made modules by scripting) stays tentative: do not build. F7/F8 stay as they are (owner).
 - Gap pass 1 done 2026-11-30 (4 commits). [[GapTriage]] is **stale**: check the code before building a class B item. Already there: embedded close warning, Output times, Rig and Cut export on save.
