@@ -6,6 +6,7 @@ pub type Keys = Vec<(f32, PoseV)>;
 #[derive(Default, Clone)]
 pub struct ClipState {
     pub loaded: bool,
+    pub from: Option<PathBuf>,
     pub poses: BTreeMap<String, PoseV>,
     pub clips: BTreeMap<String, Keys>,
     pub name: String,
@@ -69,9 +70,22 @@ pub fn take_from_character(file: &serde_json::Value, state: &mut ClipState) -> u
 pub static STATE: Mutex<Option<ClipState>> = Mutex::new(None);
 
 fn dir() -> Option<PathBuf> {
-    crate::shell::data_dir(cfg!(test))
+    let shared = crate::shell::data_dir(cfg!(test))
         .or_else(|| if cfg!(test) { Some(std::env::temp_dir().join("kiln-pose-test")) } else { None })
-        .map(|d| d.join("pose"))
+        .map(|d| d.join("pose"));
+    crate::workspace::library_dir(shared, "pose")
+}
+
+pub fn forget_if_moved() {
+    if let Ok(mut held) = STATE.lock()
+        && held.as_ref().is_some_and(|s| s.from != dir())
+    {
+        *held = None;
+    }
+}
+
+pub fn library_folder() -> Option<PathBuf> {
+    dir()
 }
 
 pub fn load_all() -> (BTreeMap<String, PoseV>, BTreeMap<String, Keys>) {

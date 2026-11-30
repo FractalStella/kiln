@@ -147,7 +147,7 @@ pub fn new() -> Box<dyn Tab> {
 }
 
 fn lib_dir() -> Option<std::path::PathBuf> {
-    crate::shell::data_dir(cfg!(test)).map(|d| d.join("brushes"))
+    crate::workspace::library_dir(crate::shell::data_dir(cfg!(test)).map(|d| d.join("brushes")), "brushes")
 }
 
 impl Brushes {

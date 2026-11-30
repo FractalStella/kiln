@@ -235,6 +235,44 @@ pub fn announce(ws: &Workspace) {
         }
     }
 }
+pub fn library_for(project: &Path, shared: &Path, kind: &str) -> PathBuf {
+    let own = project.join("kiln").join("library").join(kind);
+    if !own.exists() && shared.is_dir() {
+        let temporary = project.join("kiln").join("library").join(format!(".{kind}.copying"));
+        let _ = std::fs::remove_dir_all(&temporary);
+        if copy_folder(shared, &temporary, 0).is_ok() {
+            let _ = std::fs::rename(&temporary, &own);
+        }
+        if !own.exists() {
+            return shared.to_path_buf();
+        }
+    }
+    own
+}
+
+fn copy_folder(from: &Path, to: &Path, depth: u32) -> std::io::Result<()> {
+    std::fs::create_dir_all(to)?;
+    for entry in std::fs::read_dir(from)?.flatten() {
+        let target = to.join(entry.file_name());
+        if entry.file_type()?.is_dir() {
+            if depth < 8 {
+                copy_folder(&entry.path(), &target, depth + 1)?;
+            }
+        } else if entry.file_type()?.is_file() {
+            std::fs::copy(entry.path(), target)?;
+        }
+    }
+    Ok(())
+}
+
+pub fn library_dir(shared: Option<PathBuf>, kind: &str) -> Option<PathBuf> {
+    let shared = shared?;
+    match current_folder() {
+        Some(project) if !cfg!(test) && project.is_dir() => Some(library_for(&project, &shared, kind)),
+        _ => Some(shared),
+    }
+}
+
 pub fn current_folder() -> Option<PathBuf> {
     OPEN.lock().ok().and_then(|o| o.0.clone())
 }
@@ -389,3 +427,7 @@ pub use crate::util::shared::rgb;
 #[cfg(test)]
 #[path = "../../tests/unit/project/workspace/tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "../../tests/unit/project/library/tests.rs"]
+mod library_tests;

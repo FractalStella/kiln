@@ -236,6 +236,7 @@ impl Pose {
                             st.poses = a;
                             st.clips = b;
                             st.loaded = true;
+                            st.from = clips::library_folder();
                         }
                         ui.horizontal(|ui| {
                             ui.add(

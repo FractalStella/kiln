@@ -138,6 +138,7 @@ impl Tab for Pose {
         "POSE"
     }
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
+        clips::forget_if_moved();
         if crate::theme::rename_key(ui.ctx()) {
             crate::theme::focus_field(ui.ctx(), "pose_name");
         }
@@ -213,6 +214,7 @@ impl Tab for Pose {
                                 if !state.loaded {
                                     (state.poses, state.clips) = clips::load_all();
                                     state.loaded = true;
+                                    state.from = clips::library_folder();
                                 }
                                 if clips::take_from_character(&c, state) > 0 {
                                     let _ = clips::save_all(&state.poses, &state.clips);

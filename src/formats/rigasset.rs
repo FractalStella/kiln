@@ -32,7 +32,7 @@ impl Asset {
 }
 
 pub fn root() -> Option<PathBuf> {
-    crate::shell::data_dir(false).map(|d| d.join("rig_assets"))
+    crate::workspace::library_dir(crate::shell::data_dir(false).map(|d| d.join("rig_assets")), "rig_assets")
 }
 pub fn list() -> Vec<Asset> {
     let Some(r) = root() else { return vec![] };

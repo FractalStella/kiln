@@ -670,7 +670,8 @@ pub(super) struct Part {
 }
 
 pub(super) fn store_dir() -> Option<PathBuf> {
-    crate::shell::data_dir(cfg!(test) && std::env::var_os("KILN_DATA_DIR").is_none()).map(|d| d.join("engine").join("parts"))
+    let shared = crate::shell::data_dir(cfg!(test) && std::env::var_os("KILN_DATA_DIR").is_none()).map(|d| d.join("engine").join("parts"));
+    crate::workspace::library_dir(shared, "parts")
 }
 
 pub(super) fn list(store: &Path) -> Vec<Part> {
