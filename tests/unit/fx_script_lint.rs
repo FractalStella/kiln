@@ -51,3 +51,44 @@ fn unsafe_access_is_hidden_by_default_and_shown_when_enabled() {
     assert!(enabled[1].contains("The method \"get_instance()\" is not present on the inferred type \"Node\""), "{enabled:?}");
     assert!(ide::lint(source, Style::Gd, &class_db(), &[]).iter().all(|diagnostic| diagnostic.code.is_none()));
 }
+
+#[test]
+#[ignore]
+fn e2e_every_generated_script_compiles_in_the_engine() {
+    let engine: String = std::env::var("KILN_GODOT").expect("KILN_GODOT");
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+    let project = std::env::temp_dir().join(format!("kiln_script_check_{}", std::process::id()));
+    let addon = project.join("addons/kiln_dialogue");
+    std::fs::create_dir_all(addon.join("example")).unwrap();
+    std::fs::write(project.join("project.godot"), "config_version=5\n[application]\nconfig/name=\"check\"\n").unwrap();
+    let mut scripts: Vec<String> = vec![];
+    for (from, to) in [("assets/godot", project.clone()), ("src/modules/dialogue/addon", addon.clone())] {
+        for entry in std::fs::read_dir(root.join(from)).unwrap().flatten() {
+            let name = entry.file_name().to_string_lossy().to_string();
+            if !name.ends_with(".gd") {
+                continue;
+            }
+            let target = to.join(name.replace("__", "/"));
+            std::fs::copy(entry.path(), &target).unwrap();
+            scripts.push(format!("res://{}", target.strip_prefix(&project).unwrap().display()));
+        }
+    }
+    std::fs::write(project.join("broken.gd"), "extends Node\nfunc f():\n\tnot_a_thing()\n").unwrap();
+    let run = |args: &[&str]| {
+        let out = std::process::Command::new(&engine).arg("--headless").arg("--path").arg(&project).args(args).output().unwrap();
+        format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr))
+    };
+    run(&["--import"]);
+    let failed = |text: &str| text.contains("SCRIPT ERROR") || text.contains("Parse Error") || text.contains("Compile Error");
+    assert!(failed(&run(&["--check-only", "--script", "res://broken.gd"])), "the engine check does not notice a broken script");
+    let bad: Vec<String> = scripts
+        .iter()
+        .filter_map(|script| {
+            let text = run(&["--check-only", "--script", script]);
+            failed(&text).then(|| format!("{script}: {text}"))
+        })
+        .collect();
+    let _ = std::fs::remove_dir_all(&project);
+    assert!(scripts.len() >= 12, "{scripts:?}");
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
+}

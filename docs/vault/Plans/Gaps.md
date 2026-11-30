@@ -30,7 +30,6 @@ The user wants FULL coverage. Rule: whenever something is skipped, deferred, stu
 - 2026-11-26 last full run with the final engine: 127 passed, 4 failed (the four above); unit suite 830 passed
 
 ## Generated scripts and lint
-- [ ] Other generated scripts (kiln_rig_import.gd, kit and dialogue addons) are not linted against real class data by a test; only kiln_fx.gd is
 
 ## R1 Projects (ProjMan port): left out
 - [~] 2026-11-26 Not cloned list (GitHub repos missing on this PC): built and unit-tested (matching, search, drawing every state), never run against the real GitHub API or used with a mouse. Left out: no project kind for remote repos (kind filters hide them), no archived/fork markers, repos cloned outside the projects folder under a different folder name show as not cloned, list capped at 1000 repos, no clone into a folder other than the projects folder
