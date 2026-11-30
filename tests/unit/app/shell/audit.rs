@@ -990,3 +990,91 @@ fn e2e_what_modules_export_on_save_loads_in_a_real_game() {
     assert!(bad.is_empty(), "{}", bad.join("\n"));
     let _ = std::fs::remove_dir_all(&game);
 }
+#[test]
+#[ignore]
+fn dragging_around_in_cut_paint_model_and_rig_never_crashes() {
+    let (ctx, rs, mut app, mut frame) = setup();
+    let size = egui::vec2(1440.0, 850.0);
+    let mut when = 0.0;
+    let mut crashes = vec![];
+    let mut paint_changed = false;
+    for id in ["cut", "paint", "model", "rig2d"] {
+        let t = app.tabs.iter().position(|t| t.id() == id).unwrap_or_else(|| panic!("no tab {id}"));
+        if let Some(m) = suite::MODULES.iter().find(|m| m.tabs.contains(&id)) {
+            app.switch_to(Some(m));
+        }
+        app.cur = t;
+        if app.tabs[t].placeholder() {
+            app.tabs[t] = make_tab(t, &app.gpu, &rs);
+        }
+        {
+            let gpu = app.gpu.clone();
+            let mut cx = TabCtx { gpu: &gpu, rs: &rs, shared: &mut app.shared, dt: 0.016 };
+            app.tabs[t].test_scenario(&mut cx);
+        }
+        let mut step = |app: &mut Shell, events: Vec<egui::Event>| {
+            when += 0.05;
+            app.cur = t;
+            app.unsaved = None;
+            let input = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
+                time: Some(when),
+                events,
+                ..Default::default()
+            };
+            let _ = crate::theme::run_headless(&ctx, input, |ui| app.ui(ui, &mut frame));
+        };
+        for _ in 0..4 {
+            step(&mut app, vec![]);
+        }
+        let before = app.tabs[t].revision();
+        let mut seed = 0x2545_f491_4f6c_dd1d_u64;
+        let mut pick = |low: f32, high: f32| {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            low + (seed % 10_000) as f32 / 10_000.0 * (high - low)
+        };
+        let run = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            for round in 0..60 {
+                let wide = if round < 40 { (360.0, 1000.0, 180.0, 640.0) } else { (40.0, 1400.0, 90.0, 820.0) };
+                let from = egui::pos2(pick(wide.0, wide.1), pick(wide.2, wide.3));
+                let to = egui::pos2(pick(wide.0, wide.1), pick(wide.2, wide.3));
+                let button = if round % 11 == 10 { egui::PointerButton::Secondary } else { egui::PointerButton::Primary };
+                let modifiers =
+                    egui::Modifiers { shift: round % 7 == 3, ctrl: round % 13 == 5, command: round % 13 == 5, ..Default::default() };
+                let press = |pos, pressed| egui::Event::PointerButton { pos, button, pressed, modifiers };
+                step(&mut app, vec![egui::Event::PointerMoved(from)]);
+                step(&mut app, vec![press(from, true)]);
+                for k in 1..=4 {
+                    step(&mut app, vec![egui::Event::PointerMoved(from + (to - from) * (k as f32 / 4.0))]);
+                }
+                step(&mut app, vec![press(to, false)]);
+                if round % 9 == 8 {
+                    let escape = egui::Event::Key {
+                        key: egui::Key::Escape,
+                        physical_key: None,
+                        pressed: true,
+                        repeat: false,
+                        modifiers: Default::default(),
+                    };
+                    step(&mut app, vec![escape]);
+                }
+                if app.crashed.is_some() {
+                    break;
+                }
+            }
+        }));
+        if run.is_err() {
+            crashes.push(format!("{id}: {}", LAST_PANIC.lock().ok().and_then(|mut g| g.take()).unwrap_or_default()));
+        }
+        if let Some(c) = app.crashed.take() {
+            crashes.push(format!("{id}: {}", c.1.lines().take(3).collect::<Vec<_>>().join(" | ")));
+        }
+        if id == "paint" {
+            paint_changed = app.tabs[t].revision() != before;
+        }
+    }
+    assert!(crashes.is_empty(), "{}", crashes.join("\n"));
+    assert!(paint_changed, "the simulated drags never painted anything");
+}
