@@ -28,6 +28,8 @@ pub(crate) struct LintState {
     pub settings_stamp: Option<SystemTime>,
     pub settings_checked: Option<Instant>,
     pub project_signature: u64,
+    pub world: u64,
+    pub seen: std::collections::HashMap<String, super::lint_scope::Seen>,
 }
 
 fn kind_of_extension(path: &Path) -> FKind {
@@ -166,6 +168,7 @@ impl Engine {
             state.mode = EngineLintMode::Unknown;
             state.settings_sent = false;
             state.project_signature = 0;
+            state.seen.clear();
             return;
         }
         if self.xf.x.lint.settings_checked.is_some_and(|checked| checked.elapsed() < Duration::from_millis(1000)) {
@@ -183,6 +186,7 @@ impl Engine {
         state.settings_sent = true;
         state.settings_stamp = modified;
         state.project_signature = 0;
+        state.seen.clear();
         for open in self.open_files.iter_mut() {
             open.lint_hash = 0;
         }

@@ -2143,14 +2143,41 @@ impl Engine {
         } else {
             self.project_diags.retain(|(path, _)| files.contains(path));
         }
-        for p in files {
-            let text: String = self
-                .open_files
-                .iter()
-                .find(|f| f.path == p)
-                .map(|f| f.text.clone())
-                .or_else(|| std::fs::read_to_string(&p).ok())
-                .unwrap_or_default();
+        let texts: Vec<String> = files
+            .iter()
+            .map(|p| {
+                self.open_files
+                    .iter()
+                    .find(|f| &f.path == p)
+                    .map(|f| f.text.clone())
+                    .or_else(|| std::fs::read_to_string(p).ok())
+                    .unwrap_or_default()
+            })
+            .collect();
+        let world: u64 = hash_of(&format!(
+            "{:?} {}",
+            self.xf.x.lint.settings_stamp,
+            std::fs::read_to_string(root.join("project.godot")).unwrap_or_default()
+        ));
+        let scripts: Vec<super::lint_scope::Script> = files
+            .iter()
+            .zip(&texts)
+            .map(|(p, text)| super::lint_scope::Script { res: self.res_of(p), stamp: hash_of(text), text })
+            .collect();
+        let again = !engine_ready || force || self.xf.x.lint.world != world;
+        let before = if again { Default::default() } else { std::mem::take(&mut self.xf.x.lint.seen) };
+        let (wanted, seen) = super::lint_scope::to_check(&scripts, &before);
+        drop(scripts);
+        if engine_ready {
+            self.xf.x.lint.world = world;
+            self.xf.x.lint.seen = seen;
+        } else {
+            self.xf.x.lint.seen.clear();
+        }
+        for (index, (p, text)) in files.into_iter().zip(texts).enumerate() {
+            if !wanted.contains(&index) {
+                continue;
+            }
             if engine_ready && self.request_project_lint(&p, &text) {
                 continue;
             }

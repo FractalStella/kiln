@@ -200,6 +200,8 @@ mod kinds;
 mod known_messages;
 #[path = "engine/assets/library.rs"]
 mod library;
+#[path = "engine/host/lint_scope.rs"]
+mod lint_scope;
 #[path = "engine/inspect/lint_settings.rs"]
 mod lint_settings;
 #[path = "engine/core/menubar.rs"]
