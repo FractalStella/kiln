@@ -10,7 +10,7 @@ const MARKS := ["●", "▲", "■", "◆", "★", "✚", "♥", "♣"]
 const TINTS := ["#e8553d", "#4fa3e3", "#6fbf5a", "#f2c14e", "#b57edc", "#f08a3c", "#e86fa0", "#59c7bd"]
 
 var puzzles := {}
-var board: KilnPuzzleBoard = null
+var board: BOARD = null
 var current_id := ""
 var auto := false
 var step_delay := 0.18
@@ -56,7 +56,7 @@ func _headless() -> bool:
 	return ui != null and ui.test_mode
 
 
-func start(id: String, overrides: Dictionary = {}, seed_value: int = 0) -> KilnPuzzleBoard:
+func start(id: String, overrides: Dictionary = {}, seed_value: int = 0) -> BOARD:
 	var config: Dictionary = (puzzles.get(id, {}) as Dictionary).duplicate(true)
 	config.merge(overrides, true)
 	current_id = id

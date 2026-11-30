@@ -1,4 +1,3 @@
-class_name KilnPuzzleBoard
 extends RefCounted
 
 const EMPTY := -1
