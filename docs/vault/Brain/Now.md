@@ -22,13 +22,13 @@
 - No agents. Do not install yet (owner said "not yet").
 
 ## Next
-1. Hand-test the merges and Model > Object > "Bake normal map (Blender)…" (owner). 2. [[Housekeeping]] §6 is finished (parts of 21, 27, 28 left on purpose; 17 and 30 done: old start page and split build removed). Owner said "not yet" to running the tests. 3. Open gaps ([[GapTriage]] class B).
+**Owner 2026-11-30: finish all the gaps before adding new features** ([[Gaps]], buildable ones: [[GapTriage]] class B). Also open: hand tests of the merges, the Blender bake and the cleanup (owner). Tests were not run (owner: "not yet"). [[Housekeeping]] §6 is done (parts of 21, 27, 28 left on purpose).
 - Not verified: downloading, unpacking and running 5.2.5 inside Kiln (the permission check stopped a manual run; URL, size, checksum, archive layout checked). Scripts ran with system 5.3.0: USD, Alembic, .blend figure OK; Blender 5+ has no .dae.
 - Fixed: Kiln edition (no engine) did not compile (`svgprev.rs` moved to `src/`).
 - Pre-cleanup source copy: `~/.cache/kiln-snapshots/pre-cleanup-2026-11-30.tgz`.
 
 ## Waiting for the owner
-- GPU brushes (owner, 2026-11-30: wants GPU, not libmypaint). Researched: build our own in wgpu, test plan in [[Backends]] "GPU brush engines"; waiting for yes or no. Old worktree leftovers: `~/.cache/kiln-snapshots/worktrees-2026-11-30/`.
+- GPU brushes: **later** (owner, 2026-11-30: finish all open gaps before adding new things). Plan when its turn comes: own wgpu brush, one-brush test first, nothing imported ([[Backends]] "GPU brush engines"). Old worktree leftovers: `~/.cache/kiln-snapshots/worktrees-2026-11-30/`.
 
 ## Behaviour changes to mention at release (old tests may fail on them)
 Sound FX tile gone (Audio tab; edits change the sound at once, rolling copies a sound an instrument uses) · World tab gone (Level > Scene > Environment, Game look button, env-only export in Export) · Pose and Rooms tiles are Model tabs (New in Model clears all three) ·
