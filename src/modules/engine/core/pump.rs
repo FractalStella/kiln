@@ -167,6 +167,10 @@ impl Engine {
                         }
                     }
                 }
+                "servers:function_signature" => self.xf.x.prof.functions.take_name(&m.data),
+                "servers:profile_frame" => {
+                    self.xf.x.prof.functions.take_frame(&m.data);
+                }
                 "multiplayer:bandwidth" => self.xf.x.netdbg.take_bandwidth(&m.data),
                 "multiplayer:rpc" => self.xf.x.netdbg.take_rpc(&m.data),
                 "servers:memory_usage" => self.xf.x.netdbg.take_memory(&m.data),

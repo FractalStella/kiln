@@ -186,6 +186,8 @@ mod engine_lint;
 mod extras;
 #[path = "engine/core/file_kinds.rs"]
 mod file_kinds;
+#[path = "engine/debug/fn_profile.rs"]
+mod fn_profile;
 #[path = "engine/stage/game_view.rs"]
 mod game_view;
 #[path = "engine/stage/grid2d.rs"]

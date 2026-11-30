@@ -113,6 +113,7 @@ pub struct Prof {
     pub results: HashMap<String, (bool, String)>,
     pub input: String,
     pub watch_at: Instant,
+    pub functions: super::fn_profile::Functions,
 }
 
 impl Default for Prof {
@@ -126,6 +127,7 @@ impl Default for Prof {
             results: HashMap::new(),
             input: String::new(),
             watch_at: Instant::now(),
+            functions: Default::default(),
         }
     }
 }
@@ -275,6 +277,7 @@ impl Engine {
         if self.debug_pages(ui) {
             return;
         }
+        egui::CollapsingHeader::new("Script functions").id_salt("script_functions").show(ui, |ui| self.functions_panel(ui));
         ui.horizontal_wrapped(|ui| {
             use crate::forge_ui::{Tone, chip, tip};
             let paused: bool = self.xf.x.prof.paused;
@@ -438,6 +441,56 @@ impl Engine {
         if let Some(last) = prof.samples.back() {
             ui.add(egui::Label::new(RichText::new(format!("{:.0} fps   scripts {:.2} ms   physics {:.2} ms   {:.0} objects drawn   video memory {:.0} MB   {:.0} orphan nodes", last.fps, last.process_ms, last.physics_ms, last.objects, last.video_mb, last.orphans)).monospace().size(11.0).color(theme::BONE2)).wrap());
         }
+    }
+
+    pub(super) fn send_function_profiling(&mut self, on: bool) {
+        if let Some(d) = &self.dbg {
+            let options = if on { vec![super::dbg::Var::Int(64)] } else { vec![] };
+            d.send("profiler:servers", vec![super::dbg::Var::Bool(on), super::dbg::Var::Arr(options)]);
+        }
+    }
+
+    pub(super) fn functions_panel(&mut self, ui: &mut egui::Ui) {
+        let connected = self.playing && self.dbg.as_ref().is_some_and(|d| d.is_connected());
+        if !connected {
+            self.xf.x.prof.functions.asked = false;
+        } else if self.xf.x.prof.functions.on && !self.xf.x.prof.functions.asked {
+            self.send_function_profiling(true);
+            self.xf.x.prof.functions.asked = true;
+        }
+        let mut wanted = self.xf.x.prof.functions.on;
+        ui.horizontal(|ui| {
+            if crate::forge_ui::toggle(ui, &mut wanted, "Time each script function", "Slows the game a little while it is on") {
+                self.xf.x.prof.functions.on = wanted;
+                if wanted {
+                    self.xf.x.prof.functions.restart();
+                } else if connected {
+                    self.send_function_profiling(false);
+                    self.xf.x.prof.functions.asked = false;
+                }
+            }
+            if self.xf.x.prof.functions.frames > 0 && ui.button("Clear").clicked() {
+                self.xf.x.prof.functions.spent.clear();
+                self.xf.x.prof.functions.frames = 0;
+            }
+        });
+        let rows = self.xf.x.prof.functions.rows();
+        if rows.is_empty() {
+            return;
+        }
+        egui::Grid::new("function_times").num_columns(4).striped(true).spacing(egui::vec2(14.0, 3.0)).show(ui, |ui| {
+            for title in ["Function", "Calls", "Own ms", "With children ms"] {
+                ui.label(RichText::new(title).color(theme::BONE3).size(11.0));
+            }
+            ui.end_row();
+            for (name, spent) in rows.into_iter().take(40) {
+                ui.add(egui::Label::new(RichText::new(name).monospace().size(11.0)).truncate());
+                ui.label(spent.calls.to_string());
+                ui.label(format!("{:.2}", spent.own * 1000.0));
+                ui.label(format!("{:.2}", spent.whole * 1000.0));
+                ui.end_row();
+            }
+        });
     }
 
     pub(super) fn watches_panel(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {

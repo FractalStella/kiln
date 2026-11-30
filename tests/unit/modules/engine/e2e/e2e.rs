@@ -5306,3 +5306,46 @@ fn e2e_a_lightmap_bake_finishes_on_a_mesh_with_a_second_uv_set() {
     let line = said.lines().find(|l| l.starts_with("BAKED ")).unwrap_or("");
     assert!(line.starts_with("BAKED 1 ") && !line.ends_with(" 0"), "{said}{}", String::from_utf8_lossy(&out.stderr));
 }
+
+#[test]
+#[ignore]
+fn e2e_the_running_game_reports_time_per_script_function() {
+    if !need_engine() {
+        return;
+    }
+    let mut h = app();
+    let proj = new_game(&mut h, "2D project", "TimedGame");
+    std::fs::write(proj.join("busy.gd"), "extends Node2D\n\nfunc crunch() -> int:\n\tvar total := 0\n\tfor i in 4000:\n\t\ttotal += i\n\treturn total\n\nfunc _process(_delta: float) -> void:\n\tcrunch()\n").unwrap();
+    std::fs::write(proj.join("busy.tscn"), "[gd_scene format=3]\n\n[ext_resource type=\"Script\" path=\"res://busy.gd\" id=\"1\"]\n\n[node name=\"Busy\" type=\"Node2D\"]\nscript = ExtResource(\"1\")\n").unwrap();
+    station(&mut h, STAGE);
+    until(&mut h, 60, "host ready", |h| h.state().eng.host.as_ref().is_some_and(|x| x.is_ready()));
+    h.state_mut().eng.play(Some("res://busy.tscn".into()));
+    until(&mut h, 90, "the debugger is connected", |h| {
+        h.state().eng.playing && h.state().eng.dbg.as_ref().is_some_and(|d| d.is_connected())
+    });
+    wait_frames(&mut h, 2);
+    h.state_mut().eng.xf.x.prof.functions.on = true;
+    h.state_mut().eng.send_function_profiling(true);
+    let end = Instant::now() + Duration::from_secs(40);
+    while !h
+        .state()
+        .eng
+        .xf
+        .x
+        .prof
+        .functions
+        .rows()
+        .iter()
+        .any(|(name, spent)| name.starts_with("crunch") && name.contains("busy.gd:") && spent.calls > 0 && spent.own > 0.0)
+    {
+        assert!(
+            Instant::now() < end,
+            "frames {} rows {:?}",
+            h.state().eng.xf.x.prof.functions.frames,
+            h.state().eng.xf.x.prof.functions.rows()
+        );
+        h.run_steps(2);
+        std::thread::sleep(Duration::from_millis(60));
+    }
+    h.state_mut().eng.stop();
+}

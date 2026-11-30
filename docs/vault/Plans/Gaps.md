@@ -98,7 +98,6 @@ The user wants FULL coverage. Rule: whenever something is skipped, deferred, stu
 - [~] 2026-11-23 W9 Godot 4.8: base done (4.8 beta 4, all engine scripts pass). Built: texture streaming, contact shadows, multi-bounce AO as project features (names verified in the 4.8 binary), Label/RichText `resize_font_to_fit` in the Text card and the kit dialogue box, Trail kind, pseudo-language preview, game view docked, runtime part manipulation with undo, find replace preview, scene-aware method rename, Play scene from the Library, glob search, Ctrl+scroll thumbnail zoom, drag-toggle visibility, freelook inertia, enum value tooltips, default resources on add, texture metadata tooltip, stats overlay. Left (API not exposed or low value): deprecated-property warnings, inspector auto-expand of resources, project upgrade tool, exported-variable rename inside scenes, VisualShader groups, typed physics queries inside kits, touch long_press, Android SDK setup, web HTTPS serve
 
 ## Direction change: a general engine (owner, 2026-11-23 evening)
-- [ ] Per-function script profiler.
 
 ## Roadmap steps not started
 Every item above is assigned to R8–R17 in [[Engine]] ("Roadmap 2"). Items below are not in a section above:
