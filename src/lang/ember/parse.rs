@@ -1149,7 +1149,7 @@ impl P {
         if let T::Comment(c) = self.t().clone()
             && !self.tok().own
         {
-            above.push(Stmt { kind: SK::Comment(c), line: self.tok().line, trail: None });
+            above.push(Stmt { kind: SK::Head(c), line: self.tok().line, trail: None });
             self.next();
         }
         if matches!(self.t(), T::Nl) {
@@ -1633,7 +1633,7 @@ impl P {
             if self.is_op("(") {
                 self.next();
                 let params = self.params(")")?;
-                let body = if self.is_op("{") {
+                let body = if self.opens_block() {
                     self.cs_block()?
                 } else if self.eat_op("=>") {
                     let l = self.tok().line;
@@ -1748,8 +1748,14 @@ impl P {
         Ok(())
     }
     fn cs_block(&mut self) -> R<Vec<Stmt>> {
-        self.expect_op("{")?;
         let mut v: Vec<Stmt> = vec![];
+        if let T::Comment(c) = self.t().clone()
+            && !self.tok().own
+        {
+            v.push(Stmt { kind: SK::Head(c), line: self.tok().line, trail: None });
+            self.next();
+        }
+        self.expect_op("{")?;
         let mut any = false;
         loop {
             if self.is_op("}") {
@@ -1770,7 +1776,9 @@ impl P {
             if let T::Comment(c) = self.t().clone() {
                 let own = self.tok().own;
                 self.next();
-                if own || v.is_empty() {
+                if !own && v.is_empty() {
+                    v.push(Stmt { kind: SK::Head(c), line, trail: None });
+                } else if own {
                     v.push(Stmt { kind: SK::Comment(c), line, trail: None });
                 } else if let Some(l) = v.last_mut() {
                     l.trail = Some(c);
@@ -1788,8 +1796,11 @@ impl P {
         }
         Ok(v)
     }
+    fn opens_block(&self) -> bool {
+        self.is_op("{") || (matches!(self.t(), T::Comment(_)) && !self.tok().own && self.is_op_at(1, "{"))
+    }
     fn cs_body(&mut self) -> R<Vec<Stmt>> {
-        if self.is_op("{") {
+        if self.opens_block() {
             self.cs_block()
         } else {
             let s = self.cs_stmt()?;

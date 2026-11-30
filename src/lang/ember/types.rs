@@ -83,7 +83,7 @@ fn facts(e: &Expr, truth: bool, out: &mut Vec<(String, String)>) {
 fn leaves(body: &[Stmt]) -> bool {
     body.iter()
         .rev()
-        .find(|s| !matches!(s.kind, SK::Comment(..)))
+        .find(|s| !matches!(s.kind, SK::Comment(..) | SK::Head(..)))
         .is_some_and(|s| matches!(s.kind, SK::Return(..) | SK::Break | SK::Continue))
 }
 

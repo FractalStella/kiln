@@ -217,7 +217,7 @@ impl Shell {
                         let idx = s.tabs_of(m);
                         if idx.len() > 1 {
                             ui.add_space(10.0);
-                            let titles: Vec<String> = idx.iter().map(|i| nice_title(s.tabs[*i].title())).collect();
+                            let titles: Vec<String> = idx.iter().map(|i| workspace_title(s.tabs[*i].id(), s.tabs[*i].title())).collect();
                             let items: Vec<(usize, &str, &str)> =
                                 idx.iter().zip(titles.iter()).map(|(i, t)| (*i, t.as_str(), tab_blurb(s.tabs[*i].id()))).collect();
                             let mut cur = s.cur;

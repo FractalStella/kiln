@@ -137,7 +137,7 @@ public partial class Mover : Node2D
     assert!(gd.contains("extends Node2D"), "{gd}");
     assert!(gd.contains("@export var speed: float = 120.5"), "{gd}");
     assert!(gd.contains("@export_range(0, 10) var lives: int = 3"), "{gd}");
-    assert!(gd.contains("const MAX_HP: int = 100"), "{gd}");
+    assert!(gd.contains("const MaxHp: int = 100"), "{gd}");
     assert!(gd.contains("signal died(amount: int)"), "{gd}");
     assert!(gd.contains("func _ready()"), "{gd}");
     assert!(gd.contains("_sprite = get_node(\"Sprite2D\") as Sprite2D"), "{gd}");
@@ -420,4 +420,37 @@ fn an_older_void_method_that_returns_a_value_gets_no_void_in_gdscript() {
     let cs = "using Godot;\n\npublic partial class P : Node\n{\n    public void F()\n    {\n        return 1;\n    }\n}\n";
     let (back, _) = compile(cs, Style::Cs).expect("compile");
     assert!(back.contains("func f():"), "{back}");
+}
+
+#[test]
+fn a_comment_on_an_opening_line_stays_on_that_line_both_ways() {
+    let gd = "extends Node\n\nfunc f(a): # about f\n\tif a: # when set\n\t\tpass\n\telif a == 2: # or two\n\t\tpass\n\telse: # otherwise\n\t\tpass\n\tfor i in range(3): # three times\n\t\tprint(i)\n\twhile a: # forever\n\t\tbreak\n";
+    let (cs, back) = round_trip(gd);
+    for (head, note) in [
+        ("F(", "about f"),
+        ("if (a)", "when set"),
+        ("else if", "or two"),
+        ("else", "otherwise"),
+        ("for (", "three times"),
+        ("while (", "forever"),
+    ] {
+        assert!(cs.lines().any(|l| l.contains(head) && l.contains(note)), "C#: `{note}` left `{head}`:\n{cs}");
+    }
+    for (head, note) in [
+        ("func f(a", "about f"),
+        ("if a", "when set"),
+        ("elif", "or two"),
+        ("else:", "otherwise"),
+        ("for i", "three times"),
+        ("while a", "forever"),
+    ] {
+        assert!(back.lines().any(|l| l.contains(head) && l.contains(note)), "back: `{note}` left `{head}`:\n{cs}\n{back}");
+    }
+}
+
+#[test]
+fn a_hand_written_constant_keeps_the_name_it_was_given() {
+    let cs = "using Godot;\n\npublic partial class P : Node\n{\n    public const int MaxHp = 100;\n\n    public void F()\n    {\n        GD.Print(MaxHp, this.MaxHp);\n    }\n}\n";
+    let (gd, _) = compile(cs, Style::Cs).expect("compile");
+    assert!(gd.contains("const MaxHp") && gd.contains("MaxHp, self.MaxHp") && !gd.contains("MAX_HP"), "{gd}");
 }

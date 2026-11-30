@@ -373,7 +373,7 @@ impl Checker<'_> {
         let mut after_return: bool = false;
         for statement in statements {
             self.current_line = statement.line;
-            if after_return && !matches!(statement.kind, SK::Comment(_) | SK::Blank) {
+            if after_return && !matches!(statement.kind, SK::Comment(_) | SK::Head(_) | SK::Blank) {
                 self.out.push(Diag::coded(Code::UnreachableCode, statement.line, 0, 60, warnings::unreachable_code(&self.function_name)));
                 after_return = false;
             }
@@ -613,7 +613,12 @@ fn collect(source: &str, style: Style, db: &Db, extra: &[String], style_hints: b
 }
 
 fn returns(body: &[Stmt]) -> bool {
-    match body.iter().rev().find(|statement| !matches!(statement.kind, SK::Comment(_) | SK::Blank)).map(|statement| &statement.kind) {
+    match body
+        .iter()
+        .rev()
+        .find(|statement| !matches!(statement.kind, SK::Comment(_) | SK::Head(_) | SK::Blank))
+        .map(|statement| &statement.kind)
+    {
         Some(SK::Return(_)) => true,
         Some(SK::If(arms, Some(otherwise))) => arms.iter().all(|(_, arm)| returns(arm)) && returns(otherwise),
         Some(SK::Match(_, arms)) => {

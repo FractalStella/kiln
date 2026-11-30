@@ -341,6 +341,10 @@ pub struct Shell {
     ready: bool,
 }
 
+fn workspace_title(id: &str, title: &str) -> String {
+    if id == "model" { "Build".into() } else { nice_title(title) }
+}
+
 fn nice_title(t: &str) -> String {
     match t {
         "DAW" => "DAW".into(),

@@ -40,7 +40,7 @@ The user wants FULL coverage. Rule: whenever something is skipped, deferred, stu
 - [~] 2026-11-23 Per-project editor command saved (Git tools > Setup, Open now); the main Open button does not use it yet
 - [ ] Windows/macOS: builds untested (Open uses xdg-open/explorer/open; butler download URLs for mac/windows untested)
 
-- [ ] R9 leftovers: Patreon posting (needs a creator OAuth app: not possible without your credentials), interactive rebase, submodules, LFS, side-by-side diff, passphrase ssh keys, ProjMan retirement (your call), Windows/macOS untested. (Blame and the OS keyring exist; cherry-pick built and tested against real git 2026-11-30, button not tried by hand.)
+- [ ] R9 leftovers: Patreon posting (needs a creator OAuth app: not possible without your credentials), interactive rebase, submodules, LFS, side-by-side diff, passphrase ssh keys, Windows/macOS untested. (Blame and the OS keyring exist; cherry-pick built and tested against real git 2026-11-30, button not tried by hand.)
 
 ## R2 Engine host: left out
 - [~] 2026-11-23 .github/workflows/release.yml builds the app on Linux/Windows/macOS (never run); engine job is a placeholder until the Godot patch is committed as a patch series. Left: Windows/macOS engine builds
@@ -182,7 +182,6 @@ Every item above is assigned to R8–R17 in [[Engine]] ("Roadmap 2"). Items belo
 - [~] 2026-11-26 Floating pages: Home/Ship/Settings/Story open as one resizable window over the last workspace (Stage, Code or Game); Esc or the close button returns. Not hand-tested; text_overlaps reports false overlaps between the window and the panels under it (the detector ignores layers), so the overlap tests call hub_ui/project_home directly.
 - [~] 2026-11-26 Controller: Linux only (gilrs), tested with a simulated press through the game process and with the Xbox 360 pad listed by gilrs; no test with a human pressing a button.
 - [ ] 2026-11-26 Floating Ship/Settings pages are excluded from the overlap and click-target checks in e2e_ui_meets_basic_usability_rules_on_every_screen (the detector also sees the Stage text under the window; the window's own close button is 14 px).
-- [ ] 2026-11-30 conversion: a comment on a header line moves to its own line; a hand-written C#-like `const MaxHp` still becomes `MAX_HP` (only converted files carry `[KeepName]`)
 - [~] 2026-11-26 Class database for the lint (`kiln_host.gd _api_class_info`) now lists every non-group property, not only editor ones (velocity, global_position, transform were reported as missing). Needs a hand check with the engine running once the GPU driver works again.
 
 ## 2026-11-27 Godot parity sweep (tracked on the Kiln board)
@@ -325,6 +324,5 @@ Every item above is assigned to R8–R17 in [[Engine]] ("Roadmap 2"). Items belo
 - [ ] A file that pauses over 3 s while being written is added early, then replaced when it finishes.
 
 ## Redesign audit (2026-11-30, offscreen renders at 1440 and 1280)
-- [ ] The background pattern runs behind dense panels and empty screens and lowers contrast (it is a setting; decide the default).
 - [ ] Not looked at: engine screens with a project open, windows and popups, empty states at 1280, after-change renders of most modules. (2026-11-30 later: looked at Model, Level, Rig, Audio at 1600x900. Model shows two switches that both start with "Model" (Model/Pose/Rooms tabs and Model/Animate): owner call whether to rename.)
 

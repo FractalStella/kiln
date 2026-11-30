@@ -10,6 +10,20 @@ struct W {
     tab: &'static str,
 }
 impl W {
+    fn head(&mut self, text: &str, c: &str) {
+        let written = self.out.trim_end_matches('\n');
+        let mut end = written.len();
+        if c == "//" && written.rsplit('\n').next().is_some_and(|l| l.trim() == "{") {
+            end = written.rfind('\n').unwrap_or(0);
+        }
+        if written[..end].is_empty() {
+            self.line(&format!("{c}{text}"), &None, c);
+            return;
+        }
+        let gap = if c == "//" { "  // " } else { "  #" };
+        let body = if c == "//" { text.trim_start() } else { text };
+        self.out.insert_str(end, &format!("{gap}{body}"));
+    }
     fn line(&mut self, s: &str, trail: &Option<String>, c: &str) {
         for _ in 0..self.ind {
             self.out.push_str(self.tab);
@@ -394,6 +408,7 @@ fn gd_stmt(w: &mut W, s: &Stmt) {
             w.map.push(s.line);
         }
         SK::Comment(c) => w.line(&format!("#{c}"), &None, "#"),
+        SK::Head(c) => w.head(c, "#"),
         SK::Expr(e) => w.line(&ex(e, 0, Style::Gd), t, "#"),
         SK::Var(v) => w.line(&gd_var(v), t, "#"),
         SK::Assign(a, o, b) => w.line(&format!("{} {} {}", ex(a, 0, Style::Gd), o, ex(b, 0, Style::Gd)), t, "#"),
@@ -667,6 +682,7 @@ fn cs_stmt(w: &mut W, s: &Stmt) {
             w.map.push(s.line);
         }
         SK::Comment(c) => w.line(&format!("//{c}"), &None, "//"),
+        SK::Head(c) => w.head(c, "//"),
         SK::Expr(e) => w.line(&format!("{};", ex(e, 0, st)), t, "//"),
         SK::Var(v) => w.line(&format!("{};", cs_local(v)), t, "//"),
         SK::Assign(a, o, b) => w.line(&format!("{} {} {};", ex(a, 0, st), o, ex(b, 0, st)), t, "//"),
