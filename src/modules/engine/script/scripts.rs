@@ -168,6 +168,20 @@ pub fn script_entries(files: &[(PathBuf, usize, bool)]) -> Vec<ScriptEntry> {
     out
 }
 
+pub(super) fn script_variables(path: &Path, text: &str) -> Vec<(String, String, u32)> {
+    if path.extension().is_some_and(|e| e == "cs") {
+        return vec![];
+    }
+    let style = if path.extension().is_some_and(|e| e == "kn") { crate::ember::detect(text) } else { crate::ember::Style::Gd };
+    let found = super::code_extras::symbols_of(text, style, false);
+    found
+        .members
+        .iter()
+        .filter(|m| matches!(m.kind, crate::ember::ide::SymKind::Var))
+        .map(|m| (m.name.clone(), m.ty.clone().filter(|t| !t.is_empty() && t != ":=").unwrap_or_else(|| "no declared type".into()), m.line))
+        .collect()
+}
+
 pub fn language_label(path: &Path) -> &'static str {
     match path.extension().and_then(|extension| extension.to_str()) {
         Some("kn") => "Ember",
@@ -334,6 +348,32 @@ impl Engine {
                     acts.push(Act::SetProp("script".into(), String::new()));
                 }
             });
+            let id = egui::Id::new(("script_variables", &source));
+            let now = std::time::Instant::now();
+            type Cached = (std::time::Instant, std::sync::Arc<Vec<(String, String, u32)>>);
+            let cached: Option<Cached> = ui.data(|d| d.get_temp(id));
+            let variables = match cached {
+                Some((at, list)) if at.elapsed() < std::time::Duration::from_secs(2) => list,
+                _ => {
+                    let list = std::sync::Arc::new(
+                        std::fs::read_to_string(&source).map(|text| script_variables(&source, &text)).unwrap_or_default(),
+                    );
+                    ui.data_mut(|d| d.insert_temp(id, (now, list.clone())));
+                    list
+                }
+            };
+            if !variables.is_empty() {
+                egui::CollapsingHeader::new(format!("Variables in this script ({})", variables.len())).id_salt(id).show(ui, |ui| {
+                    for (name, kind, line) in variables.iter() {
+                        ui.horizontal(|ui| {
+                            if ui.add(egui::Button::new(name.as_str()).small()).on_hover_text(format!("Line {}", line + 1)).clicked() {
+                                acts.push(Act::OpenFile(source.clone()));
+                            }
+                            ui.add(egui::Label::new(RichText::new(kind.as_str()).color(theme::BONE3).size(11.0)).truncate());
+                        });
+                    }
+                });
+            }
         });
     }
 

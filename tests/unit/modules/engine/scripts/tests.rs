@@ -84,3 +84,12 @@ fn generated_files_are_hidden_from_the_list() {
     assert!(!entries[1].ember);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn a_script_lists_its_variables_with_their_types() {
+    let found =
+        script_variables(Path::new("a.gd"), "extends Node\n\n@export var speed: float = 2.0\nvar loose\n\nfunc f():\n\tvar inside = 1\n");
+    let short: Vec<(&str, &str)> = found.iter().map(|v| (v.0.as_str(), v.1.as_str())).collect();
+    assert_eq!(short, vec![("speed", "float"), ("loose", "no declared type")]);
+    assert!(script_variables(Path::new("a.cs"), "int x;").is_empty());
+}
