@@ -24,7 +24,7 @@ fi
 mode="${1:-auto}"
 case "$mode" in auto|quick|full) ;; *) echo "usage: tools/test.sh [auto|quick|full]"; exit 2 ;; esac
 if [ "$mode" = auto ]; then
-  if git status --porcelain | grep -qE ' (src/tabs/engine|tests/unit/tabs/engine|assets/engine|engine-patch)'; then mode=full; else mode=quick; fi
+  if git status --porcelain | grep -qE ' (src/modules/engine|tests/unit/modules/engine|assets/engine|engine-patch)'; then mode=full; else mode=quick; fi
 fi
 
 export CARGO_HOME="${CARGO_HOME:-$HOME/.cargo}"
@@ -56,13 +56,13 @@ window=(
   app::shell::audit::undo_gives_back_exactly_what_it_took
   app::shell::audit::the_top_bar_undo_works_in_each_module
   app::shell::audit::every_module_with_undo_buttons_answers_them
-  tabs::studio::tests::takes_clips_deletes_and_the_script_can_be_undone
-  tabs::patterns::tests::generate_settings_can_be_undone
+  modules::studio::tests::takes_clips_deletes_and_the_script_can_be_undone
+  modules::patterns::tests::generate_settings_can_be_undone
   app::shell::audit::small_click_targets
   app::shell::audit::hostile_files
   app::shell::audit::command_search_opens_in_any_window_size
   app::shell::audit::monkey
-  tabs::panel_check::panel_overflow
+  modules::panel_check::panel_overflow
 )
 listed="$("$TEST_BIN" --ignored --list 2>/dev/null | sed -n 's/: test$//p')"
 for name in "${window[@]}"; do grep -qxF "$name" <<< "$listed" || { echo "missing test: $name"; exit 1; }; done

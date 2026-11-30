@@ -14,7 +14,7 @@ name = "kiln-rs"
 path = "src/main.rs"
 
 [workspace]
-members = [".", "modules/*"]
+members = [".", "plugin-crates/*"]
 default-members = ["."]
 
 [features]

@@ -23,9 +23,10 @@ pub mod blender;
 pub mod doc;
 pub mod inject;
 pub mod model;
+pub mod modules;
 pub mod project;
 pub mod rig;
-pub mod tabs;
+pub use modules as tabs;
 #[cfg(test)]
 #[path = "../tests/unit/support/mod.rs"]
 pub(crate) mod test_support;

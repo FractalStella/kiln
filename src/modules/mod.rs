@@ -1,0 +1,543 @@
+use crate::gpu::Gpu;
+use eframe::{egui, egui_wgpu};
+use std::{
+    any::Any,
+    collections::HashMap,
+    path::Path,
+    sync::{Arc, Mutex},
+};
+
+pub mod animate;
+pub mod brushes;
+pub mod scene3d;
+pub use scene3d as build;
+pub mod customize;
+#[cfg(not(feature = "plugins"))]
+pub mod cut;
+pub mod desk;
+pub mod dialogue;
+#[cfg(feature = "m-engine")]
+pub mod engine;
+pub mod fd;
+pub mod foley;
+#[cfg(not(feature = "plugins"))]
+pub mod font;
+pub mod generate;
+pub mod jams;
+pub mod library;
+pub mod music;
+pub mod nodes;
+pub mod office;
+pub mod paint;
+pub mod particles;
+pub mod patterns;
+#[path = "patterns/hd.rs"]
+mod patterns_hd;
+pub mod photo;
+#[cfg(not(feature = "plugins"))]
+pub mod pixel;
+pub mod playtest;
+pub mod pose;
+pub mod projects;
+pub mod refboard;
+pub mod rig2d;
+pub mod rooms;
+pub mod scenes;
+pub mod shaders;
+pub mod studio;
+pub mod teamtab;
+pub mod texmix;
+pub mod tiles;
+pub mod uidesign;
+pub mod vector;
+pub mod wavedit;
+pub mod world;
+
+pub fn pen_force(held: Option<f32>, phase: egui::TouchPhase, force: Option<f32>) -> Option<f32> {
+    match phase {
+        egui::TouchPhase::Start => force,
+        egui::TouchPhase::Move => force.or(held),
+        egui::TouchPhase::End | egui::TouchPhase::Cancel => held,
+    }
+}
+
+#[cfg(test)]
+#[path = "../../tests/unit/modules/pen_tests.rs"]
+mod pen_tests;
+
+#[derive(Clone)]
+pub struct SharedTex {
+    pub id: u32,
+    pub name: String,
+    pub w: u32,
+    pub h: u32,
+    pub rgba: Arc<Vec<u8>>,
+    pub rev: u32,
+}
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum SharedEvent {
+    Added(u32),
+    Removed(u32),
+    Renamed(u32),
+    Updated(u32),
+    Reset,
+}
+
+#[derive(Default)]
+pub struct Shared {
+    pub textures: Vec<SharedTex>,
+    pub next_id: u32,
+}
+#[derive(Default)]
+struct EvLog {
+    log: Vec<(u64, SharedEvent)>,
+    seq: u64,
+    shadow: Vec<(u32, String, u32)>,
+    focus: Option<u32>,
+}
+impl EvLog {
+    fn push(&mut self, e: SharedEvent) {
+        self.seq += 1;
+        let n = self.seq;
+        self.log.push((n, e));
+        if self.log.len() > 1024 {
+            self.log.drain(..256);
+        }
+    }
+}
+static EVENTS: Mutex<EvLog> = Mutex::new(EvLog { log: Vec::new(), seq: 0, shadow: Vec::new(), focus: None });
+fn evlog() -> std::sync::MutexGuard<'static, EvLog> {
+    EVENTS.lock().unwrap_or_else(|e| e.into_inner())
+}
+impl Shared {
+    pub fn add_texture(&mut self, name: &str, w: u32, h: u32, rgba: Vec<u8>) -> u32 {
+        self.next_id += 1;
+        let id = self.next_id;
+        let mut n = name.to_string();
+        let mut i = 2;
+        while self.textures.iter().any(|t| t.name == n) {
+            n = format!("{name}_{i}");
+            i += 1;
+        }
+        self.textures.push(SharedTex { id, name: n, w, h, rgba: Arc::new(rgba), rev: 1 });
+        id
+    }
+    pub fn update_texture(&mut self, id: u32, w: u32, h: u32, rgba: Vec<u8>) {
+        if let Some(t) = self.textures.iter_mut().find(|t| t.id == id) {
+            t.w = w;
+            t.h = h;
+            t.rgba = Arc::new(rgba);
+            t.rev += 1;
+        }
+    }
+    pub fn remove_texture(&mut self, id: u32) {
+        self.textures.retain(|t| t.id != id);
+    }
+    pub fn rename_texture(&mut self, id: u32, name: &str) {
+        if let Some(t) = self.textures.iter_mut().find(|t| t.id == id) {
+            t.name = name.to_string();
+        }
+    }
+    pub fn reset(&mut self) {
+        self.textures.clear();
+        self.next_id = 0;
+        let mut l = evlog();
+        l.shadow.clear();
+        l.push(SharedEvent::Reset);
+    }
+    pub fn cursor(&self) -> u64 {
+        evlog().seq
+    }
+    pub fn poll(&self, cursor: &mut u64) -> Vec<SharedEvent> {
+        let l = evlog();
+        let v = l.log.iter().filter(|(n, _)| n > cursor).map(|(_, e)| e.clone()).collect();
+        *cursor = l.seq;
+        v
+    }
+    pub fn sync_events(&mut self) {
+        let mut l = evlog();
+        let mut ev = vec![];
+        for (id, name, rev) in &l.shadow {
+            match self.textures.iter().find(|t| t.id == *id) {
+                None => ev.push(SharedEvent::Removed(*id)),
+                Some(t) => {
+                    if &t.name != name {
+                        ev.push(SharedEvent::Renamed(*id));
+                    }
+                    if t.rev != *rev {
+                        ev.push(SharedEvent::Updated(*id));
+                    }
+                }
+            }
+        }
+        for t in &self.textures {
+            if !l.shadow.iter().any(|(id, _, _)| *id == t.id) {
+                ev.push(SharedEvent::Added(t.id));
+                let cur = CUR_TAB.lock().map(|c| c.clone()).unwrap_or_default();
+                if !cur.is_empty() {
+                    if let Ok(mut o) = TEX_ORIGIN.lock() {
+                        o.get_or_insert_with(HashMap::new).entry(t.id).or_insert(cur);
+                    }
+                }
+            }
+        }
+        if ev.is_empty() {
+            return;
+        }
+        l.shadow = self.textures.iter().map(|t| (t.id, t.name.clone(), t.rev)).collect();
+        for e in ev {
+            l.push(e);
+        }
+    }
+    pub fn request_focus(&mut self, id: u32) {
+        evlog().focus = Some(id);
+    }
+    pub fn take_focus(&mut self) -> Option<u32> {
+        evlog().focus.take()
+    }
+    pub fn texture(&self, id: u32) -> Option<&SharedTex> {
+        self.textures.iter().find(|t| t.id == id)
+    }
+}
+
+static CUR_TAB: Mutex<String> = Mutex::new(String::new());
+static TEX_ORIGIN: Mutex<Option<HashMap<u32, String>>> = Mutex::new(None);
+pub fn set_current_tab(id: &str) {
+    if let Ok(mut c) = CUR_TAB.lock() {
+        c.clear();
+        c.push_str(id);
+    }
+}
+pub fn texture_origin(id: u32) -> Option<String> {
+    TEX_ORIGIN.lock().ok()?.as_ref()?.get(&id).cloned()
+}
+static TAB_REQ: Mutex<Option<String>> = Mutex::new(None);
+pub fn request_tab(id: &str) {
+    if let Ok(mut n) = TAB_REQ.lock() {
+        *n = Some(id.to_string());
+    }
+}
+static OPEN_FILE: Mutex<Option<std::path::PathBuf>> = Mutex::new(None);
+pub fn request_open_file(path: &Path) {
+    if let Ok(mut n) = OPEN_FILE.lock() {
+        *n = Some(path.to_path_buf());
+    }
+}
+pub fn take_open_file() -> Option<std::path::PathBuf> {
+    OPEN_FILE.lock().ok().and_then(|mut n| n.take())
+}
+static NEW_TAB: Mutex<Option<(String, std::path::PathBuf)>> = Mutex::new(None);
+pub fn request_new_tab(id: &str, path: &Path) {
+    if let Ok(mut n) = NEW_TAB.lock() {
+        *n = Some((id.to_string(), path.to_path_buf()));
+    }
+}
+pub fn take_new_tab() -> Option<(String, std::path::PathBuf)> {
+    NEW_TAB.lock().ok().and_then(|mut n| n.take())
+}
+pub fn take_tab_request() -> Option<String> {
+    TAB_REQ.lock().ok().and_then(|mut n| n.take()).or_else(library::take_nav_request)
+}
+
+pub mod mailbox {
+    use std::sync::Mutex;
+    static BOX: Mutex<Vec<(String, String, String)>> = Mutex::new(Vec::new());
+    pub fn post(to_tab: &str, kind: &str, payload: String) {
+        if let Ok(mut b) = BOX.lock() {
+            b.push((to_tab.into(), kind.into(), payload));
+        }
+    }
+    pub fn take(tab: &str) -> Vec<(String, String)> {
+        let Ok(mut b) = BOX.lock() else { return vec![] };
+        let mut out = vec![];
+        b.retain(|(t, k, p)| {
+            if t == tab {
+                out.push((k.clone(), p.clone()));
+                false
+            } else {
+                true
+            }
+        });
+        out
+    }
+}
+
+pub trait AsAnyMut {
+    fn as_any_mut_(&mut self) -> &mut dyn Any;
+}
+impl<T: Any> AsAnyMut for T {
+    fn as_any_mut_(&mut self) -> &mut dyn Any {
+        self
+    }
+}
+#[cfg(test)]
+pub fn tab_mut<T: Tab + 'static>(tabs: &mut [Box<dyn Tab>]) -> Option<&mut T> {
+    tabs.iter_mut().find_map(|t| t.as_any_mut().downcast_mut::<T>())
+}
+
+pub struct TabCtx<'a> {
+    pub gpu: &'a Gpu,
+    pub rs: &'a egui_wgpu::RenderState,
+    pub shared: &'a mut Shared,
+    pub dt: f32,
+}
+impl TabCtx<'_> {
+    #[cfg(test)]
+    pub fn notify(&self, level: Level, msg: impl Into<String>) {
+        notify(level, msg);
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Level {
+    Info,
+    Success,
+    Warn,
+    Error,
+}
+impl Level {
+    pub fn guess(msg: &str) -> Level {
+        let m = msg.to_lowercase();
+        if ["fail", "could not", "error", "cannot", "can't", "not a ", "invalid", "unsupported", "corrupt"].iter().any(|k| m.contains(k)) {
+            Level::Error
+        } else if ["already running", " first", "keep at least", "nothing to", "no audio", "not found", "is full", "skipped"]
+            .iter()
+            .any(|k| m.contains(k))
+        {
+            Level::Warn
+        } else if ["saved", "wrote", "exported", "imported", "zipped", "loaded", "added", "deleted"].iter().any(|k| m.contains(k)) {
+            Level::Success
+        } else {
+            Level::Info
+        }
+    }
+}
+static NOTES: Mutex<Vec<(Level, String)>> = Mutex::new(Vec::new());
+static PROJECT: std::sync::Mutex<Option<std::path::PathBuf>> = std::sync::Mutex::new(None);
+pub fn project_path() -> Option<std::path::PathBuf> {
+    PROJECT.lock().ok().and_then(|p| p.clone())
+}
+pub fn set_project_path(p: Option<std::path::PathBuf>) {
+    if let Ok(mut x) = PROJECT.lock() {
+        *x = p;
+    }
+}
+pub fn notify(level: Level, msg: impl Into<String>) {
+    let m = msg.into();
+    if m.trim().is_empty() {
+        return;
+    }
+    if let Ok(mut n) = NOTES.lock() {
+        if n.len() < 64 {
+            n.push((level, m));
+        }
+    }
+}
+pub fn take_notes() -> Vec<(Level, String)> {
+    NOTES.lock().map(|mut n| std::mem::take(&mut *n)).unwrap_or_default()
+}
+pub fn flush_status(s: &mut String) {
+    if !s.is_empty() {
+        let m = std::mem::take(s);
+        notify(Level::guess(&m), m);
+    }
+}
+
+static KEY_OWNERS: Mutex<Vec<egui::Id>> = Mutex::new(Vec::new());
+pub fn dialog_thread<T: Send + 'static>(ctx: &egui::Context, f: impl FnOnce() -> T + Send + 'static) -> std::sync::mpsc::Receiver<T> {
+    let (tx, rx) = std::sync::mpsc::channel();
+    let ctx = ctx.clone();
+    #[cfg(test)]
+    {
+        let _ = (&ctx, f, tx);
+        return rx;
+    }
+    #[allow(unreachable_code)]
+    {
+        std::thread::spawn(move || {
+            let _ = tx.send(f());
+            ctx.request_repaint();
+        });
+        rx
+    }
+}
+pub fn keyboard_owner(id: egui::Id) {
+    if let Ok(mut v) = KEY_OWNERS.lock() {
+        if !v.contains(&id) {
+            v.push(id);
+        }
+    }
+}
+pub fn is_keyboard_owner(id: egui::Id) -> bool {
+    KEY_OWNERS.lock().is_ok_and(|v| v.contains(&id))
+}
+static RAW_KEY_OWNERS: Mutex<Vec<egui::Id>> = Mutex::new(Vec::new());
+pub fn raw_key_owner(id: egui::Id) {
+    keyboard_owner(id);
+    if let Ok(mut v) = RAW_KEY_OWNERS.lock() {
+        if !v.contains(&id) {
+            v.push(id);
+        }
+    }
+}
+pub fn raw_keys_focused(ctx: &egui::Context) -> bool {
+    ctx.memory(|m| m.focused()).is_some_and(|id| RAW_KEY_OWNERS.lock().is_ok_and(|v| v.contains(&id)))
+}
+
+pub trait Tab: AsAnyMut {
+    fn id(&self) -> &'static str;
+    fn title(&self) -> &'static str;
+    fn ui(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx);
+    #[cfg(test)]
+    fn as_any_mut(&mut self) -> &mut dyn Any {
+        self.as_any_mut_()
+    }
+    fn shell_undo(&self) -> bool {
+        false
+    }
+    fn undo_entries(&self, cx: &mut TabCtx) -> Vec<(String, Vec<u8>)> {
+        self.save_entries(cx)
+    }
+    fn undo_restore(&mut self, entries: &std::collections::HashMap<String, Vec<u8>>, cx: &mut TabCtx) {
+        self.load_entries(entries, cx)
+    }
+    fn help(&self) -> &'static str {
+        ""
+    }
+    fn open_path_active(&mut self, p: &Path, cx: &mut TabCtx) -> bool {
+        self.open_path(p, cx)
+    }
+    fn open_path(&mut self, _p: &Path, _cx: &mut TabCtx) -> bool {
+        false
+    }
+    fn save_entries(&self, _cx: &mut TabCtx) -> Vec<(String, Vec<u8>)> {
+        vec![]
+    }
+    fn load_entries(&mut self, _entries: &HashMap<String, Vec<u8>>, _cx: &mut TabCtx) {}
+    fn after_save(&mut self, _cx: &mut TabCtx) {}
+    fn exports_itself_on_save(&self) -> bool {
+        false
+    }
+    fn reset(&mut self, _cx: &mut TabCtx) -> bool {
+        false
+    }
+    fn revision(&self) -> Option<u64> {
+        None
+    }
+    fn unsaved_work(&self) -> bool {
+        false
+    }
+    fn save_work(&mut self) {}
+    fn commands(&self) -> Vec<(String, String)> {
+        vec![]
+    }
+    fn run_command(&mut self, _id: &str) {}
+    fn undo_step(&mut self, _redo: bool) -> bool {
+        false
+    }
+    fn assets(&self) -> Vec<library::Provided> {
+        vec![]
+    }
+    fn ready(&self) -> bool {
+        true
+    }
+    fn test_scenario(&mut self, _cx: &mut TabCtx) {}
+    fn placeholder(&self) -> bool {
+        false
+    }
+    fn hidden(&mut self, _ctx: &egui::Context) {}
+    fn doc_name(&self) -> Option<String> {
+        None
+    }
+    fn forge_files(&mut self, _stem: &str, _cx: &mut TabCtx) -> Vec<crate::auto_export::ForgeFile> {
+        vec![]
+    }
+    fn takes_drop(&self, _p: &Path) -> bool {
+        false
+    }
+    fn load_example(&mut self, cx: &mut TabCtx) {
+        self.test_scenario(cx);
+    }
+    #[cfg(test)]
+    fn make_example(&mut self, cx: &mut TabCtx) {
+        self.load_example(cx);
+    }
+    fn background(&mut self, _ctx: &egui::Context) {}
+}
+
+#[cfg(test)]
+pub struct Placeholder {
+    pub id: &'static str,
+    pub title: &'static str,
+}
+#[cfg(test)]
+impl Tab for Placeholder {
+    fn id(&self) -> &'static str {
+        self.id
+    }
+    fn title(&self) -> &'static str {
+        self.title
+    }
+    fn ui(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
+        ui.centered_and_justified(|ui| {
+            ui.label(format!("{} - not ported to the native app yet", self.title));
+        });
+    }
+}
+
+#[cfg(test)]
+#[path = "../../tests/unit/modules/tests.rs"]
+mod tests;
+
+#[cfg(test)]
+#[path = "../../tests/unit/modules/panel_check.rs"]
+mod panel_check;
+
+#[cfg(test)]
+#[path = "../../tests/unit/modules/godot_export_check.rs"]
+mod godot_export_check;
+pub fn origin_label(id: &str) -> String {
+    match id {
+        "build" | "model" => "Model",
+        "level" => "Level",
+        "world" => "World",
+        "animate" => "Animate",
+        "rig2d" => "Rig",
+        "paint" => "Paint",
+        "generate" | "patterns" | "shaders" | "nodes" => "Texture",
+        "dialogue" => "Story",
+        "studio" | "music" | "daw" | "tracker" | "sound bank" => "Audio",
+        "soundfx" | "sfx" => "Sound FX",
+        "fonts" | "font" => "Fonts",
+        "scribe" => "Scribe",
+        "present" => "Present",
+        "database" => "Database",
+        "particles" => "Particles",
+        "brushes" => "Brushes",
+        "ref" => "Ref",
+        "tiles" => "Tiles",
+        "rooms" => "Rooms",
+        "foley" => "Audio",
+        "playtest" => "Playtest",
+        "jams" => "Jams",
+        "projects" => "Projects",
+        "engine" => "Forge",
+        "uidesign" => "UI",
+        "pixel_art" => "Pixel",
+        "import" => "Imported",
+        "scenes" => "Scenes",
+        "board" => "Board",
+        "notes" => "Notes",
+        "mind" => "Mind",
+        "pixel" => "Pixel",
+        "cut" => "Cut",
+        "library" => "Assets",
+        "sound fx" => "Sound FX",
+        o => o,
+    }
+    .to_string()
+}
+
+pub fn json_entry<T: serde::Serialize + PartialEq>(name: &str, doc: &T, empty: &T) -> Vec<(String, Vec<u8>)> {
+    if doc == empty { Vec::new() } else { vec![(name.to_string(), serde_json::to_vec(doc).unwrap_or_default())] }
+}
