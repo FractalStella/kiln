@@ -1246,13 +1246,19 @@ impl BuildTab {
                 self.toast(format!("Copied the pose of {} bones", self.rg.clip.len()));
             }
             let has = !self.rg.clip.is_empty();
-            if ui.add_enabled(has, egui::Button::new("Paste")).on_hover_text("Ctrl+V").clicked() {
+            if ui.add_enabled(has, egui::Button::new("Paste")).on_disabled_hover_text("Copy a pose first").on_hover_text("Ctrl+V").clicked()
+            {
                 let clip = self.rg.clip.clone();
                 if !paste_pose(scene, &clip, false).is_empty() {
                     self.commit(scene, "paste pose");
                 }
             }
-            if ui.add_enabled(has, egui::Button::new("Paste mirrored")).on_hover_text("Ctrl+Shift+V: onto the other side").clicked() {
+            if ui
+                .add_enabled(has, egui::Button::new("Paste mirrored"))
+                .on_disabled_hover_text("Copy a pose first")
+                .on_hover_text("Ctrl+Shift+V: onto the other side")
+                .clicked()
+            {
                 let clip = self.rg.clip.clone();
                 if !paste_pose(scene, &clip, true).is_empty() {
                     self.commit(scene, "paste mirrored pose");
@@ -1353,9 +1359,11 @@ impl BuildTab {
                         for (k, l) in ["X", "Y", "Z"].iter().enumerate() {
                             ui.horizontal(|ui| {
                                 commit |= ui.checkbox(&mut c.axes[k], *l).changed();
-                                ui.add_enabled(c.axes[k], egui::DragValue::new(&mut c.min[k]).range(-180.0..=180.0).speed(1.0).suffix("°"));
+                                ui.add_enabled(c.axes[k], egui::DragValue::new(&mut c.min[k]).range(-180.0..=180.0).speed(1.0).suffix("°"))
+                                    .on_disabled_hover_text("Tick this axis to set its limit");
                                 ui.label("to");
-                                ui.add_enabled(c.axes[k], egui::DragValue::new(&mut c.max[k]).range(-180.0..=180.0).speed(1.0).suffix("°"));
+                                ui.add_enabled(c.axes[k], egui::DragValue::new(&mut c.max[k]).range(-180.0..=180.0).speed(1.0).suffix("°"))
+                                    .on_disabled_hover_text("Tick this axis to set its limit");
                             });
                         }
                     }

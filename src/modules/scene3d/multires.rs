@@ -328,11 +328,16 @@ impl BuildTab {
         });
         if let Some((current, top)) = state {
             ui.horizontal_wrapped(|ui| {
-                if ui.add_enabled(current < top, egui::Button::new("Delete higher")).clicked() {
+                if ui
+                    .add_enabled(current < top, egui::Button::new("Delete higher"))
+                    .on_disabled_hover_text("You are already on the highest level")
+                    .clicked()
+                {
                     step = Some(Step::DeleteHigher);
                 }
                 if ui
                     .add_enabled(current > 0, egui::Button::new("Reshape lower levels"))
+                    .on_disabled_hover_text("There is no lower level to reshape")
                     .on_hover_text("Moves the simpler levels to match what you sculpted")
                     .clicked()
                 {

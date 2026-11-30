@@ -245,7 +245,10 @@ impl BuildTab {
                     }
                 }
             } else {
-                start = ui.add_enabled(found.is_some() && names.is_some(), egui::Button::new("Bake")).clicked();
+                start = ui
+                    .add_enabled(found.is_some() && names.is_some(), egui::Button::new("Bake"))
+                    .on_disabled_hover_text("Bake needs Blender and two picked objects")
+                    .clicked();
             }
             if !self.nbake.status.is_empty() {
                 ui.add(egui::Label::new(&self.nbake.status).wrap());

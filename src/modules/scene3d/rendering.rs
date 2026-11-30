@@ -617,7 +617,11 @@ impl BuildTab {
                                 crate::theme::color_rgb(ui, &mut e.outline_colour);
                             });
                         }
-                        if ui.add_enabled(!e.plain(), egui::Button::new("Reset effects")).clicked() {
+                        if ui
+                            .add_enabled(!e.plain(), egui::Button::new("Reset effects"))
+                            .on_disabled_hover_text("The effects are unchanged")
+                            .clicked()
+                        {
                             *e = Effects::default();
                         }
                     });
@@ -697,7 +701,11 @@ impl BuildTab {
                             ui.add(egui::Image::new(picture).fit_to_exact_size(egui::vec2(t.size.0 as f32 * k, t.size.1 as f32 * k)));
                         }
                         ui.horizontal(|ui| {
-                            if ui.add_enabled(t.latest.is_some(), egui::Button::new("Save this picture…")).clicked() {
+                            if ui
+                                .add_enabled(t.latest.is_some(), egui::Button::new("Save this picture…"))
+                                .on_disabled_hover_text("Render a picture first")
+                                .clicked()
+                            {
                                 save = true;
                             }
                             if ui.button(if t.done { "Close preview" } else { "Stop" }).clicked() {

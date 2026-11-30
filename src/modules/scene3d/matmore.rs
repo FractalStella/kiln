@@ -441,6 +441,7 @@ impl BuildTab {
             let active = self.active_mat;
             if ui
                 .add_enabled(active.is_some(), egui::Button::new("Assign"))
+                .on_disabled_hover_text("Pick a material slot first")
                 .on_hover_text(if editing {
                     "Give the selected faces the active material"
                 } else {
@@ -554,7 +555,8 @@ impl BuildTab {
                 ui.add_sized([110.0, 18.0], egui::Label::new("Specular tint"));
                 crate::theme::color_rgb(ui, &mut c.specular_tint);
             });
-            if ui.add_enabled(!c.plain(), egui::Button::new("Reset these")).clicked() {
+            if ui.add_enabled(!c.plain(), egui::Button::new("Reset these")).on_disabled_hover_text("Nothing has been changed yet").clicked()
+            {
                 c = Coat { height_scale: c.height_scale, ..Default::default() };
             }
             if c != m.coat {
