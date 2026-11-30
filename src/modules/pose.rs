@@ -1040,6 +1040,16 @@ impl Tab for Pose {
         self.sel = None;
         self.rev += 1;
     }
+    fn forge_files(&mut self, stem: &str, cx: &mut TabCtx) -> Vec<crate::auto_export::ForgeFile> {
+        if self.save_entries(cx).is_empty() {
+            return vec![];
+        }
+        let (w, h) = SIZES[self.doc.size as usize % SIZES.len()];
+        let (sc, meshes) = (self.sc().clone(), self.meshes.clone());
+        vec![crate::auto_export::ForgeFile::later("sprites", format!("{stem} pose.png"), move || {
+            actions::picture(&sc, &meshes, w, h).unwrap_or_default()
+        })]
+    }
     fn save_entries(&self, _cx: &mut TabCtx) -> Vec<(String, Vec<u8>)> {
         if self.doc == Doc::default() && self.meshes.is_empty() && self.figures.is_empty() {
             vec![]
@@ -1112,3 +1122,15 @@ mod tests;
 #[cfg(test)]
 #[path = "../../tests/unit/modules/pose/speed_tests.rs"]
 mod speed_tests;
+
+#[cfg(test)]
+mod picture_tests {
+    use super::*;
+    #[test]
+    fn a_scene_renders_to_a_png_of_the_asked_size() {
+        let doc = Doc::default();
+        let png = actions::picture(&doc.scenes.first().cloned().unwrap_or_else(|| Scene::new(0)), &[], 64, 48).unwrap();
+        let img = image::load_from_memory(&png).unwrap();
+        assert_eq!((img.width(), img.height()), (64, 48));
+    }
+}

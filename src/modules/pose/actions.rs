@@ -140,14 +140,7 @@ impl Pose {
                             .set_file_name(name)
                     },
                     move |path| {
-                        let (px, _) = render(&sc, &meshes, w as usize * 2, h as usize * 2, None, 0);
-                        let big = image::RgbaImage::from_raw(w * 2, h * 2, px).ok_or("render failed")?;
-                        let small = image::imageops::resize(&big, w, h, image::imageops::FilterType::Triangle);
-                        std::fs::write(
-                            path,
-                            crate::project::png(w, h, small.as_raw(), image::ExtendedColorType::Rgba8).map_err(|e| e.to_string())?,
-                        )
-                        .map_err(|e| e.to_string())?;
+                        std::fs::write(path, picture(&sc, &meshes, w, h)?).map_err(|e| e.to_string())?;
                         let extra = if sc.guides && sc.guides_file {
                             let g = rooms::lines_png(rooms::guides_cam(&cam_of(&sc.view), w as f32, h as f32), w as usize, h as usize);
                             let gp = path.with_file_name(format!(
@@ -381,4 +374,11 @@ impl Pose {
             self.joint = None;
         }
     }
+}
+
+pub(super) fn picture(sc: &Scene, meshes: &[Arc<Mesh>], w: u32, h: u32) -> Result<Vec<u8>, String> {
+    let (px, _) = render(sc, meshes, w as usize * 2, h as usize * 2, None, 0);
+    let big = image::RgbaImage::from_raw(w * 2, h * 2, px).ok_or("render failed")?;
+    let small = image::imageops::resize(&big, w, h, image::imageops::FilterType::Triangle);
+    crate::project::png(w, h, small.as_raw(), image::ExtendedColorType::Rgba8).map_err(|e| e.to_string())
 }

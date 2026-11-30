@@ -208,3 +208,4 @@
 - [x] Housekeeping pass 2 (2026-11-30) is compile-checked only: no tests run, including the new tests/unit/util/tests.rs. (Split-build module crates all compile again.) -> closed 2026-11-30: full run passed 2026-11-30
 - [x] Button centring and even tab rows: run tools/test.sh full before publishing (layout tests may need new numbers). -> closed 2026-11-30: full run passed 2026-11-30
 - [x] F8: Model and Level bundles are still built on the screen thread. Closed 2026-11-30: ForgeFile::set builds them on the export worker. Compiles; test written, not run.
+- [x] F6: Rig, Pose and Cut do not export on save (a one-time message says so). Closed 2026-11-30: Rig and Cut already did; Pose now writes its current scene picture into the game on save. Compiles; test written, not run.
