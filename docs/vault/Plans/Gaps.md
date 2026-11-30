@@ -213,7 +213,6 @@ Every item above is assigned to R8–R17 in [[Engine]] ("Roadmap 2"). Items belo
 ## Gap pass (2026-11-30, compile only)
 
 ## Save to assets library (2026-11-30, compile only)
-- [ ] With no project open, exports use the system dialog, which has no library button.
 
 ## Redesign audit (2026-11-30, offscreen renders at 1440 and 1280)
 
