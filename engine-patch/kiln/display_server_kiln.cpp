@@ -1,5 +1,15 @@
 #include "display_server_kiln.h"
 
+#include "core/object/callable_mp.h"
+#include "core/os/os.h"
+#include "scene/gui/box_container.h"
+#include "scene/gui/button.h"
+#include "scene/gui/dialogs.h"
+#include "scene/gui/label.h"
+#include "scene/gui/line_edit.h"
+#include "scene/main/scene_tree.h"
+#include "scene/main/window.h"
+
 #include "drivers/vulkan/rendering_context_driver_vulkan.h"
 #include "servers/rendering/renderer_rd/renderer_compositor_rd.h"
 #include "servers/rendering/rendering_device.h"
@@ -96,10 +106,86 @@ bool DisplayServerKiln::has_feature(DisplayServerEnums::Feature p_feature) const
 	switch (p_feature) {
 		case DisplayServerEnums::FEATURE_CLIPBOARD:
 		case DisplayServerEnums::FEATURE_MOUSE:
+		case DisplayServerEnums::FEATURE_NATIVE_DIALOG:
+		case DisplayServerEnums::FEATURE_NATIVE_DIALOG_INPUT:
 			return true;
 		default:
 			return false;
 	}
+}
+
+static Window *kiln_root_window() {
+	SceneTree *tree = Object::cast_to<SceneTree>(OS::get_singleton()->get_main_loop());
+	return tree ? tree->get_root() : nullptr;
+}
+
+static void kiln_finish_dialog(Object *p_dialog, const Callable &p_callback, const Variant &p_answer) {
+	Node *node = Object::cast_to<Node>(p_dialog);
+	if (!node || node->is_queued_for_deletion()) {
+		return;
+	}
+	if (p_callback.is_valid() && p_answer.get_type() != Variant::NIL) {
+		p_callback.call(p_answer);
+	}
+	node->queue_free();
+}
+
+static void kiln_dialog_button(const StringName &p_action, Object *p_dialog, const Callable &p_callback) {
+	kiln_finish_dialog(p_dialog, p_callback, String(p_action).to_int());
+}
+
+static void kiln_dialog_typed(Object *p_dialog, Object *p_edit, const Callable &p_callback) {
+	LineEdit *edit = Object::cast_to<LineEdit>(p_edit);
+	kiln_finish_dialog(p_dialog, p_callback, edit ? edit->get_text() : String());
+}
+
+static AcceptDialog *kiln_new_dialog(const String &p_title, const String &p_text) {
+	Window *root = kiln_root_window();
+	if (!root) {
+		return nullptr;
+	}
+	AcceptDialog *dialog = memnew(AcceptDialog);
+	dialog->set_title(p_title);
+	dialog->set_text(p_text);
+	dialog->set_process_mode(Node::PROCESS_MODE_ALWAYS);
+	root->add_child(dialog);
+	return dialog;
+}
+
+Error DisplayServerKiln::dialog_show(String p_title, String p_description, Vector<String> p_buttons, const Callable &p_callback) {
+	AcceptDialog *dialog = kiln_new_dialog(p_title, p_description);
+	ERR_FAIL_NULL_V(dialog, ERR_UNAVAILABLE);
+	dialog->get_ok_button()->hide();
+	for (int i = 0; i < p_buttons.size(); i++) {
+		dialog->add_button(p_buttons[i], false, itos(i));
+	}
+	if (p_buttons.is_empty()) {
+		dialog->get_ok_button()->show();
+		dialog->connect("confirmed", callable_mp_static(&kiln_finish_dialog).bind(dialog, p_callback, 0), Object::CONNECT_DEFERRED);
+	}
+	dialog->connect("custom_action", callable_mp_static(&kiln_dialog_button).bind(dialog, p_callback), Object::CONNECT_DEFERRED);
+	dialog->connect("canceled", callable_mp_static(&kiln_finish_dialog).bind(dialog, p_callback, Variant()), Object::CONNECT_DEFERRED);
+	dialog->popup_centered();
+	return OK;
+}
+
+Error DisplayServerKiln::dialog_input_text(String p_title, String p_description, String p_partial, const Callable &p_callback) {
+	AcceptDialog *dialog = kiln_new_dialog(p_title, String());
+	ERR_FAIL_NULL_V(dialog, ERR_UNAVAILABLE);
+	VBoxContainer *column = memnew(VBoxContainer);
+	Label *label = memnew(Label);
+	label->set_text(p_description);
+	LineEdit *edit = memnew(LineEdit);
+	edit->set_text(p_partial);
+	edit->set_custom_minimum_size(Size2(280, 0));
+	column->add_child(label);
+	column->add_child(edit);
+	dialog->add_child(column);
+	dialog->register_text_enter(edit);
+	dialog->connect("confirmed", callable_mp_static(&kiln_dialog_typed).bind(dialog, edit, p_callback), Object::CONNECT_DEFERRED);
+	dialog->connect("canceled", callable_mp_static(&kiln_finish_dialog).bind(dialog, p_callback, Variant()), Object::CONNECT_DEFERRED);
+	dialog->popup_centered();
+	return OK;
 }
 
 Error DisplayServerKiln::init(const String &p_driver) {

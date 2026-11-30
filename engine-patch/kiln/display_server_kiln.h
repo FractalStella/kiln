@@ -55,6 +55,9 @@ public:
 	void mouse_set_mode(DisplayServerEnums::MouseMode p_mode) override;
 	DisplayServerEnums::MouseMode mouse_get_mode() const override { return kiln_mouse_mode; }
 
+	Error dialog_show(String p_title, String p_description, Vector<String> p_buttons, const Callable &p_callback) override;
+	Error dialog_input_text(String p_title, String p_description, String p_partial, const Callable &p_callback) override;
+
 	Error init(const String &p_driver);
 	~DisplayServerKiln();
 };
