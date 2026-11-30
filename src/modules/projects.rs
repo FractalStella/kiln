@@ -1449,3 +1449,7 @@ impl Projects {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "../../tests/unit/modules/projects/buttons.rs"]
+mod buttons;
