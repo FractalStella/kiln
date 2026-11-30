@@ -192,7 +192,6 @@ Every item above is assigned to R8–R17 in [[Engine]] ("Roadmap 2"). Items belo
 ## 0.27.0: patterns, examples, C#
 - [ ] C#: no breakpoints or step debugging.
 - [ ] C#: typing speed with a big project untested. (Outline and minimap were already C#-aware; find-in-project now searches .cs, engine-tested 2026-11-30.)
-- [ ] Forge/projects: old start-page code remains for tests; move those tests to the gate and delete it.
 
 ## Saving into projects (0.28.0)
 
