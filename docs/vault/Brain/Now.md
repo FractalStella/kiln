@@ -11,6 +11,11 @@
 - Unreviewed: four stopped agent runs may have left half-done work in `src/lang/ember/`, `src/modules/pose*`, `src/formats/import/`, `src/modules/cut*`, `assets/kit/`, `src/modules/engine*`, `src/services/csharp/`. Review before ticking any of those gaps.
 - Board: Review 4 (#282 #302 #307 #322), Doing #295 (needs real Windows), Backlog #225 (tentative, do not build). Overnight Model work has **no cards yet**.
 
+## 2026-11-30, later session ("finish what's left")
+- Done, committed, **compiles only**: Model/Level bundles off the screen thread; Pose exports on save; C# package includes debug templates if built; puzzle kit installable; fixed screen.gd never being installed.
+- **Blocked:** the auto-mode permission check denied `tools/kit_test.sh` and `cargo test`. Needed: new tests (set_tests, picture_tests, every_kit_script), kit tests, full run, install, redesign renders, dogfood. Owner must allow them (permission rule or approve in another permission mode). Do not work around it.
+- GapTriage class B: match against open lines in Gaps.md and check code first; several are already built.
+
 ## Release note
 - Blender scripts delivery is built (not run): attach `dist/kiln-blender-scripts.zip` to every kiln-releases release ([[Release]]).
 
