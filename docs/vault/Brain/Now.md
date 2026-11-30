@@ -5,7 +5,7 @@
 - Installed binary: current as of the "later session" below.
 - Housekeeping pass 2 done and committed: dead code removed, tests now in `tests/unit/`, `src/` grouped in folders (see ARCHITECTURE.md).
 - Code is now `rustfmt` formatted (step 16). Run `cargo fmt --all` before each commit (a second run if `--check` still differs). Old worktree branches will conflict if merged. Both editions compile.
-- 2026-11-30 refactor (steps 18-29): `src/tabs` is now `src/modules`; undo for 10 modules goes through `ui/history.rs`. **Hand-test undo/redo and cursor zoom** ([[Gaps]]).
+- 2026-11-30 refactor (steps 18-29): `src/tabs` is now `src/modules`; undo for 10 modules goes through `ui/history.rs`. 
 - **Full run 2026-11-30 passed:** 1201 unit + 151 window/engine tests (`tools/test.sh full`). It found and we fixed real bugs (sculpt detail, animated textures, gacha package script). `tools/test_windows.sh` also passed (1200, Wine, unit tests only).
 - Built, compiled only: Model parity list ([[ModelParity]]); Animate is now part of Model (Model | Animate switch, .kanim opens in Model; [[ModuleMerge]]).
 - Unreviewed: four stopped agent runs may have left half-done work in `src/lang/ember/`, `src/modules/pose*`, `src/formats/import/`, `src/modules/cut*`, `assets/kit/`, `src/modules/engine*`, `src/services/csharp/`. Review before ticking any of those gaps.
@@ -17,7 +17,7 @@
 - C# engine tests used to skip silently. They run when `target/csdata/` (copy of the data folder's `csharp` + `dotnet`) exists.
 - **BUG found, not fixed:** lightmap bake crashes the engine ([[Gaps]]); needs an engine build with debug symbols.
 - Previous binary: `~/.cache/kiln-snapshots/before-install-2026-11-30b/kiln`.
-- Left: bigger builds (Vector/Paint/audio editor tools, character creator, VRM, posing, language features, Library multi-select, dock tabs, kit region painters and skin editor, git submodules/diff/rebase), redesign audit, dogfood game. Hand tests: [[HandTests]]. Check code and kit tests first: several "missing" things were already built.
+- Left: bigger builds (Vector/Paint/audio editor tools, character creator, VRM, posing, language features, Library multi-select, dock tabs, kit region painters and skin editor, git submodules/diff/rebase), redesign audit, dogfood game. Hand tests are not tracked as open gaps (owner order 2026-11-30). Check code and kit tests first: several "missing" things were already built.
 
 ## Release note
 - Blender scripts delivery is built (not run): attach `dist/kiln-blender-scripts.zip` to every kiln-releases release ([[Release]]).
