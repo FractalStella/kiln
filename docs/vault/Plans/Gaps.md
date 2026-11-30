@@ -233,7 +233,7 @@ Every item above is assigned to R8–R17 in [[Engine]] ("Roadmap 2"). Items belo
 - [ ] C#: nothing tried by hand; never run on a real Windows PC (Wine only). The in-app download of the SDK and checker was not run on Windows.
 - [ ] C#: no breakpoints or step debugging.
 - [ ] C#: debug export works in code and tools/package_csharp.sh now packs debug templates when built; they have not been built (long Mono engine build). Never web; no macOS.
-- [ ] C#: the editor's find-in-project, outline and minimap symbols are not C#-aware; typing speed with a big project untested.
+- [ ] C#: typing speed with a big project untested. (Outline and minimap were already C#-aware; find-in-project now searches .cs, engine-tested 2026-11-30.)
 - [ ] Windows setup program never run on a Windows PC by us (a friend tested the Windows build).
 - [ ] Forge/projects: not tried by hand. Forge's old start page (search, git pull/push per game, play from list) is gone from the app; git stays in the Projects module.
 - [ ] Forge/projects: old start-page code remains for tests; move those tests to the gate and delete it.

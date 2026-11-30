@@ -5047,6 +5047,7 @@ fn e2e_csharp_attaching_a_script_and_adding_an_export_shows_in_the_inspector() {
         eng.save_open_file(&mut f);
         eng.open_files.insert(i, f);
     };
+    assert!(h.state().eng.search_project("class Mover").iter().any(|hit| hit.0.ends_with("scripts/Mover.cs")), "find in project skips C#");
     let shows = |h: &H, name: &str| h.state().eng.props.iter().any(|p| p.n == name);
     save_with(&mut h, "public override void _Ready()", "[Export] public int Speed { get; set; } = 3;\n\n    public override void _Ready()");
     until(&mut h, 120, "the first build", |_| crate::csharp::assembly_is_current(&root));
