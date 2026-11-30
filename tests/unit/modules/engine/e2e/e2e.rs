@@ -17,6 +17,12 @@ pub(super) struct App {
 type H<'a> = Harness<'a, App>;
 
 fn app() -> H<'static> {
+    let project = tmp("home").join("Kiln Project");
+    std::fs::create_dir_all(&project).unwrap();
+    crate::workspace::announce(&crate::workspace::Workspace { current: Some(project), ..Default::default() });
+    app_here()
+}
+fn app_here() -> H<'static> {
     let (gpu, rs) = crate::shell::dogfood::headless_rs();
     let state = App { eng: make(), gpu, rs, shared: Shared::default() };
     let mut h = Harness::builder()
@@ -150,15 +156,6 @@ fn e2e_a_frozen_start_is_restarted_by_itself() {
 
 #[test]
 #[ignore]
-fn e2e_start_page_offers_2d_3d_empty() {
-    let h = app();
-    for l in ["2D project", "3D project", "Empty project"] {
-        assert!(has(&h, l), "start page misses {l:?}; visible: {:?}", labels(&h));
-    }
-}
-
-#[test]
-#[ignore]
 fn e2e_dump_labels() {
     if std::env::var("KILN_E2E_DUMP").is_err() {
         return;
@@ -176,10 +173,6 @@ fn e2e_new_2d_project_then_play_shows_a_frame() {
     }
     let dir = tmp("p2d");
     let mut h = app();
-    if !has(&h, "2D project") {
-        click(&mut h, "+ New project");
-        h.run_steps(3);
-    }
     click(&mut h, "2D project");
     assert!(has(&h, "Create and open"), "new-project dialog did not open; visible: {:?}", labels(&h));
     {
@@ -205,10 +198,6 @@ fn e2e_new_2d_project_then_play_shows_a_frame() {
 
 fn new_game(h: &mut H, template: &str, name: &str) -> PathBuf {
     let dir = tmp(name);
-    if !has(h, template) {
-        click(h, "+ New project");
-        h.run_steps(3);
-    }
     click(h, template);
     {
         let w = &mut h.state_mut().eng.xf.x.wizard;
@@ -1503,10 +1492,6 @@ fn e2e_timings_report_for_open_play_and_stop() {
     }
     let dir = tmp("timings");
     let mut h = app();
-    if !has(&h, "2D project") {
-        click(&mut h, "+ New project");
-        h.run_steps(3);
-    }
     click(&mut h, "2D project");
     {
         let w = &mut h.state_mut().eng.xf.x.wizard;
@@ -4897,20 +4882,18 @@ fn e2e_forge_follows_the_kiln_project_instead_of_listing_projects() {
     if !need_engine() {
         return;
     }
-    struct Hosted;
-    impl Drop for Hosted {
+    struct Announced;
+    impl Drop for Announced {
         fn drop(&mut self) {
-            crate::workspace::HOSTED_IN_TEST.store(false, std::sync::atomic::Ordering::Relaxed);
             crate::workspace::announce(&Default::default());
         }
     }
     let folder = tmp("kproj").join("Moss Tower");
     std::fs::create_dir_all(&folder).unwrap();
     let inside = crate::workspace::Workspace { current: Some(folder.clone()), ..Default::default() };
-    crate::workspace::HOSTED_IN_TEST.store(true, std::sync::atomic::Ordering::Relaxed);
-    let _guard = Hosted;
+    let _guard = Announced;
     crate::workspace::announce(&inside);
-    let mut h = app();
+    let mut h = app_here();
     h.run_steps(5);
     assert!(h.query_all_by_label_contains("This project has no game yet").next().is_some(), "{:?}", labels(&h));
     for gone in ["+ New project", "Scan for projects", "Open folder..."] {

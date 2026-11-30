@@ -43,6 +43,7 @@ fn perf_report() {
     println!("project: {} files", 200 * 100 + 2);
     let mut engine: Engine = make();
     engine.proj = Some(dir.clone());
+    engine.xf.x.gate.seen = Some(crate::workspace::current_folder());
     let t = Clock::now();
     engine.scan_files();
     println!("scan_files            {:8.1} ms   rows kept {}", ms(t), engine.files.len());

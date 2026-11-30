@@ -14,6 +14,7 @@ const PATIENCE: Duration = Duration::from_secs(5);
 pub fn is_sealed(stored: &str) -> bool {
     stored.starts_with(KEYRING) || stored.starts_with(WINDOWS)
 }
+#[cfg(any(test, windows))]
 use crate::util::shared::hex_bytes as hex;
 #[cfg(any(test, windows))]
 fn unhex(text: &str) -> Option<Vec<u8>> {

@@ -957,11 +957,7 @@ impl Engine {
             self.call("save", json!([]), Rk::Saved(false));
         }
         if self.xf.x.start_open || self.proj.is_none() {
-            if crate::workspace::hosted() {
-                self.gate_page(ui, &ctx);
-            } else {
-                self.start_page(ui, &ctx);
-            }
+            self.gate_page(ui, &ctx);
             return;
         }
         let avail = ui.available_rect_before_wrap();

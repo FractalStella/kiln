@@ -5,7 +5,7 @@ use eframe::egui::RichText;
 
 #[derive(Default)]
 pub(crate) struct Gate {
-    seen: Option<Option<PathBuf>>,
+    pub(super) seen: Option<Option<PathBuf>>,
     pub picked: bool,
     games: Option<(PathBuf, Instant, Vec<PathBuf>)>,
 }
@@ -56,9 +56,6 @@ impl Engine {
     }
 
     pub(super) fn follow_kiln_project(&mut self) {
-        if !workspace::hosted() {
-            return;
-        }
         let project = workspace::current_folder();
         if self.xf.x.gate.seen.as_ref() == Some(&project) {
             return;

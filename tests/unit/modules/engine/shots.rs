@@ -116,6 +116,7 @@ fn engine_in(projects: Vec<PathBuf>, current: Option<PathBuf>, start: bool) -> E
     let mut engine: Engine = make();
     engine.projects = projects;
     engine.proj = current;
+    engine.xf.x.gate.seen = Some(crate::workspace::current_folder());
     engine.xf.x.start_open = start;
     engine.xf.station = forge::Station::Forge;
     engine.scan_files();

@@ -198,13 +198,7 @@ impl Engine {
                                 go = Some(Station::Fire);
                             }
                             if ui
-                                .add(
-                                    egui::Button::new(
-                                        RichText::new(if crate::workspace::hosted() { "Games" } else { "Switch project" }).size(14.0),
-                                    )
-                                    .min_size(vec2(120.0, 36.0))
-                                    .corner_radius(8.0),
-                                )
+                                .add(egui::Button::new(RichText::new("Games").size(14.0)).min_size(vec2(120.0, 36.0)).corner_radius(8.0))
                                 .on_hover_text("Open another project or create a new one")
                                 .clicked()
                             {

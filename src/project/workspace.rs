@@ -252,19 +252,6 @@ pub enum Ask {
     SaveRoot,
 }
 
-#[cfg(test)]
-pub static HOSTED_IN_TEST: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-pub fn hosted() -> bool {
-    #[cfg(test)]
-    {
-        return HOSTED_IN_TEST.load(std::sync::atomic::Ordering::Relaxed);
-    }
-    #[cfg(not(test))]
-    {
-        true
-    }
-}
-
 pub fn games_in(folder: &Path) -> Vec<PathBuf> {
     if folder.join("project.godot").is_file() {
         return vec![folder.to_path_buf()];
