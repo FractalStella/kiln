@@ -177,6 +177,35 @@ pub fn revert_commit(p: &Path, rev: &str) -> Result<String, String> {
     made
 }
 
+pub fn cherry_pick(p: &Path, rev: &str) -> Result<String, String> {
+    if !file_states(p).is_empty() {
+        return Err("Commit, stash or discard your changes first".into());
+    }
+    let repo = open(p)?;
+    let target = repo.revparse_single(rev).map_err(e)?.peel_to_commit().map_err(e)?;
+    if target.parent_count() > 1 {
+        return Err("That is a merge commit: pick it with git on the command line".into());
+    }
+    let head = repo.head().and_then(|h| h.peel_to_commit()).map_err(e)?;
+    if head.id() == target.id() || repo.graph_descendant_of(head.id(), target.id()).map_err(e)? {
+        return Err("This branch already has that commit".into());
+    }
+    repo.cherrypick(&target, None).map_err(e)?;
+    if repo.index().map_err(e)?.has_conflicts() {
+        repo.cleanup_state().map_err(e)?;
+        reset_hard(p, "HEAD")?;
+        return Err("That commit clashes with this branch, so it cannot be copied by itself. Nothing was changed".into());
+    }
+    if file_states(p).is_empty() {
+        repo.cleanup_state().map_err(e)?;
+        return Err("That change is already here. Nothing was changed".into());
+    }
+    let message = target.message().unwrap_or("commit").trim_end().to_string();
+    let made = commit_staged(p, &format!("{message}\n\n(cherry picked from commit {})", target.id()), false);
+    repo.cleanup_state().map_err(e)?;
+    made
+}
+
 pub fn stash_save(p: &Path, msg: &str) -> Result<(), String> {
     let mut repo = open(p)?;
     let sig = repo.signature().map_err(e)?;

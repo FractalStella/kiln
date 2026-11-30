@@ -126,3 +126,36 @@ fn ignore_and_licence_templates() {
     assert!(std::fs::read_to_string(d.join("LICENSE")).unwrap().contains("Ann"));
     let _ = std::fs::remove_dir_all(&d);
 }
+
+#[test]
+fn cherry_pick_copies_one_commit_and_leaves_the_branch_clean_when_it_clashes() {
+    let d = repo("pick");
+    commit(&d, "a.txt", "1\n", "base");
+    let main = branches(&d).into_iter().find(|b| b.1).unwrap().0;
+    let start = Repository::open(&d).unwrap().head().unwrap().target().unwrap();
+    {
+        let r = Repository::open(&d).unwrap();
+        r.branch("side", &r.find_commit(start).unwrap(), false).unwrap();
+        r.set_head("refs/heads/side").unwrap();
+    }
+    commit(&d, "b.txt", "side file\n", "add b");
+    let wanted = Repository::open(&d).unwrap().head().unwrap().target().unwrap().to_string();
+    commit(&d, "a.txt", "side\n", "change a");
+    let clash = Repository::open(&d).unwrap().head().unwrap().target().unwrap().to_string();
+    {
+        let r = Repository::open(&d).unwrap();
+        r.set_head(&format!("refs/heads/{main}")).unwrap();
+        r.checkout_head(Some(git2::build::CheckoutBuilder::new().force().remove_untracked(true))).unwrap();
+    }
+    commit(&d, "a.txt", "main\n", "main change");
+    cherry_pick(&d, &wanted).unwrap();
+    assert_eq!(std::fs::read_to_string(d.join("b.txt")).unwrap(), "side file\n");
+    assert!(file_states(&d).is_empty());
+    assert!(cherry_pick(&d, &wanted).is_err());
+    let before = Repository::open(&d).unwrap().head().unwrap().target().unwrap();
+    assert!(cherry_pick(&d, &clash).unwrap_err().contains("clashes"));
+    assert_eq!(std::fs::read_to_string(d.join("a.txt")).unwrap(), "main\n");
+    assert!(file_states(&d).is_empty());
+    assert_eq!(Repository::open(&d).unwrap().head().unwrap().target().unwrap(), before);
+    let _ = std::fs::remove_dir_all(&d);
+}

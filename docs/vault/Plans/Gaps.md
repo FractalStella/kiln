@@ -40,7 +40,7 @@ The user wants FULL coverage. Rule: whenever something is skipped, deferred, stu
 - [~] 2026-11-23 Per-project editor command saved (Git tools > Setup, Open now); the main Open button does not use it yet
 - [ ] Windows/macOS: builds untested (Open uses xdg-open/explorer/open; butler download URLs for mac/windows untested)
 
-- [ ] R9 leftovers: Patreon posting (needs a creator OAuth app: not possible without your credentials), cherry-pick, interactive rebase, submodules, LFS, blame, side-by-side diff, passphrase ssh keys, OS keyring, ProjMan retirement (your call), Windows/macOS untested
+- [ ] R9 leftovers: Patreon posting (needs a creator OAuth app: not possible without your credentials), interactive rebase, submodules, LFS, side-by-side diff, passphrase ssh keys, ProjMan retirement (your call), Windows/macOS untested. (Blame and the OS keyring exist; cherry-pick built and tested against real git 2026-11-30, button not tried by hand.)
 
 ## R2 Engine host: left out
 - [~] 2026-11-23 .github/workflows/release.yml builds the app on Linux/Windows/macOS (never run); engine job is a placeholder until the Godot patch is committed as a patch series. Left: Windows/macOS engine builds
@@ -160,7 +160,7 @@ Every item above is assigned to R8–R17 in [[Engine]] ("Roadmap 2"). Items belo
 - [ ] G1 Character creator depth (face morphs, fingers, layered clothing, accessories, textures, presets)
 - [~] 2026-11-25 G2 Secondary motion: KilnJiggle (wobble node for 2D/3D parts with presets, and `chain()` that configures Godot spring bones on a skeleton; 11 engine checks). Left: the Characters/Rig export has no hair/chest/tail bones to put chains on (exports 17 bones), cloth simulation, collision spheres for the spring bones, jiggle in the Pose preview
 - [ ] G3 Live2D and Spine runtimes
-- [ ] G14 Gacha live-ops: banner schedules, shared pity, shop and purchase flow, websockets, TLS, admin UI
+- [ ] G14 Gacha live-ops: websockets, TLS, admin UI (banner dates, shared pity and buying are built and kit-tested 2026-11-30)
 - [ ] G15 Mobile: Android export presets exist (Export > presets) and touch controls kit; signing/export/low-end performance still never tried on a real phone, and iOS needs a Mac. Nothing new this pass
 - [~] 2026-11-25 G12 Mod loading: KilnMods (zip/pck packs from a mods folder, manifest with requires/order/script, data merged into items, battle, quests, relations, music, moments, cast and i18n, file replacement, manager window, disabled list; 19 engine checks). Left: Workshop (needs Steam), mod signing and a sandbox for mod scripts, a Fire option to build a mod template, hot enabling without restart
 - [ ] G13 Platform: Steamworks, Patreon posting, store packaging beyond a zip, code signing

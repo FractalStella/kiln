@@ -344,6 +344,14 @@ impl GitTools {
                             let r = vcs::revert(path, self.num.trim()).map(|_| "Reverted: review and commit".into());
                             self.run(path, r);
                         }
+                        if ui
+                            .button("Copy it here")
+                            .on_hover_text("Cherry-pick: adds that commit from another branch to this one")
+                            .clicked()
+                        {
+                            let r = vcs::cherry_pick(path, self.num.trim()).map(|new| format!("Copied as {new}"));
+                            self.run(path, r);
+                        }
                     });
                 }
                 TTab::Merge => {
