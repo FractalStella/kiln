@@ -200,7 +200,6 @@ Every item above is assigned to R8–R17 in [[Engine]] ("Roadmap 2"). Items belo
 - [ ] Tile set changes on a .tres tile set saved as its own file are not undoable. Remote live sync does not push duplicate or sub-resource edits.
 - [ ] Surface snap uses mesh faces only (not CSG or terrain) and can be slow on very dense meshes.
 - [ ] KLN-1: H3 checked 2026-11-28 by headless screenshot (docs/designs/h3-built.png), click test and overlap check. Still untried in a real window: drag to pin, right-click pin/unpin.
-- [ ] ember::csharp_check a_call_on_a_project_class_survives_the_round_trip... failed once in a full run, then passed alone 3 times and in the next full run: flaky.
 ## 2026-11-28 Solidness pass (partial: engine saving and Play only, from reading code)
 - [ ] Not tried in the window: close warning with unsaved scene or script (Save, Don't save, Cancel), × on a script tab, Ctrl+S, Play after adding assets.
 ## 2026-11-28 Full audit

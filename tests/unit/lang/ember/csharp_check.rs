@@ -110,22 +110,19 @@ fn csharp_style_round_trips_godots_valid_scripts_without_new_errors() {
 
 #[test]
 fn a_call_on_a_project_class_survives_the_round_trip_when_another_script_declares_a_class_with_the_pascal_name() {
-    let mut seen = String::new();
-    for _ in 0..50 {
-        let mut pascal: Vec<String> = super::names::pascal_members();
-        pascal.push("ProbeCheckName".to_string());
-        super::names::set_pascal_members(pascal);
-        let mut globals: Vec<String> = super::names::globals();
-        globals.push("ProbeUtils".to_string());
-        super::names::set_globals(globals);
-        let gd: &str = "func test():\n\tProbeUtils.probe_check_name(true)\n";
-        let cs: String = super::convert(gd, Style::Gd, "Probe").unwrap();
-        let back: (String, Vec<u32>) = super::compile(&cs, Style::Cs).unwrap();
-        if back.0.contains("ProbeUtils.probe_check_name(true)") {
-            return;
-        }
-        seen = back.0;
-        std::thread::yield_now();
-    }
-    panic!("{seen}");
+    let mut pascal: Vec<String> = super::names::pascal_members();
+    pascal.push("ProbeCheckName".to_string());
+    super::names::set_pascal_members(pascal);
+    let mut globals: Vec<String> = super::names::globals();
+    globals.push("ProbeUtils".to_string());
+    super::names::set_globals(globals);
+    let other = std::thread::spawn(|| {
+        super::names::set_pascal_members(vec![]);
+        super::names::set_globals(vec![]);
+    });
+    other.join().unwrap();
+    let gd: &str = "func test():\n\tProbeUtils.probe_check_name(true)\n";
+    let cs: String = super::convert(gd, Style::Gd, "Probe").unwrap();
+    let back: (String, Vec<u32>) = super::compile(&cs, Style::Cs).unwrap();
+    assert!(back.0.contains("ProbeUtils.probe_check_name(true)"), "{}", back.0);
 }

@@ -5,7 +5,14 @@ use std::{
 };
 
 static GLOBALS: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+#[cfg(test)]
+thread_local! {
+    static OWN_GLOBALS: std::cell::RefCell<Option<Vec<String>>> = const { std::cell::RefCell::new(None) };
+    static OWN_PASCAL: std::cell::RefCell<Option<Vec<String>>> = const { std::cell::RefCell::new(None) };
+}
 pub fn set_globals(names: Vec<String>) {
+    #[cfg(test)]
+    OWN_GLOBALS.with(|o| *o.borrow_mut() = Some(names.clone()));
     if let Ok(mut g) = GLOBALS.lock() {
         *g = names;
     }
@@ -13,17 +20,30 @@ pub fn set_globals(names: Vec<String>) {
 static PASCAL: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
 #[cfg(test)]
 pub fn pascal_members() -> Vec<String> {
+    if let Some(own) = OWN_PASCAL.with(|o| o.borrow().clone()) {
+        return own;
+    }
     PASCAL.lock().map(|g| g.clone()).unwrap_or_default()
 }
 pub fn globals() -> Vec<String> {
+    #[cfg(test)]
+    if let Some(own) = OWN_GLOBALS.with(|o| o.borrow().clone()) {
+        return own;
+    }
     GLOBALS.lock().map(|g| g.clone()).unwrap_or_default()
 }
 pub fn set_pascal_members(names: Vec<String>) {
+    #[cfg(test)]
+    OWN_PASCAL.with(|o| *o.borrow_mut() = Some(names.clone()));
     if let Ok(mut g) = PASCAL.lock() {
         *g = names;
     }
 }
 fn is_pascal_member(n: &str) -> bool {
+    #[cfg(test)]
+    if let Some(found) = OWN_PASCAL.with(|o| o.borrow().as_ref().map(|v| v.iter().any(|x| x == n))) {
+        return found;
+    }
     PASCAL.lock().map(|g| g.iter().any(|x| x == n)).unwrap_or(false)
 }
 /// Names a script declares in PascalCase (enums, inner classes, preload aliases): they keep their spelling when the C#-like version is translated back.
@@ -43,6 +63,10 @@ pub fn scan_pascal_members(src: &str) -> Vec<String> {
     v
 }
 fn is_global(n: &str) -> bool {
+    #[cfg(test)]
+    if let Some(found) = OWN_GLOBALS.with(|o| o.borrow().as_ref().map(|v| v.iter().any(|x| x == n))) {
+        return found;
+    }
     GLOBALS.lock().map(|g| g.iter().any(|x| x == n)).unwrap_or(false)
 }
 
