@@ -42,7 +42,6 @@ pub fn png_rgba(w: u32, h: u32, rgba: &[u8]) -> image::ImageResult<Vec<u8>> {
     Ok(out)
 }
 
-/// Every file under `dir` that `keep` accepts, depth first. Names `skip` accepts are left out, folders and files alike.
 pub fn files_into(dir: &Path, skip: &dyn Fn(&str) -> bool, keep: &dyn Fn(&Path) -> bool, out: &mut Vec<PathBuf>) {
     for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
         let path = entry.path();
@@ -53,7 +52,6 @@ pub fn files_into(dir: &Path, skip: &dyn Fn(&str) -> bool, keep: &dyn Fn(&Path) 
 
 pub fn hidden(name: &str) -> bool { name.starts_with('.') }
 
-/// Replace a file the user owns without ever leaving it half written: the new bytes go to a hidden file beside it, which is then renamed over it. A link is written through, and the old permissions are kept.
 pub fn save_file(path: impl AsRef<Path>, bytes: impl AsRef<[u8]>) -> std::io::Result<()> {
     use std::io::Write;
     static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
