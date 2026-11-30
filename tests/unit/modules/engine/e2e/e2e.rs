@@ -2911,6 +2911,27 @@ fn e2e_main_scene_and_session_are_remembered() {
     assert!(tabs.len() == 2 && active.as_deref() == Some("res://scenes/second.tscn"), "session not saved: {tabs:?} {active:?}");
 }
 
+fn floating_window_only(out: &egui::FullOutput, title: &str) -> egui::FullOutput {
+    fn text_of(shape: &egui::epaint::Shape, title: &str) -> bool {
+        match shape {
+            egui::epaint::Shape::Vec(list) => list.iter().any(|s| text_of(s, title)),
+            egui::epaint::Shape::Text(t) => t.galley.text() == title,
+            _ => false,
+        }
+    }
+    fn is_panel(shape: &egui::epaint::Shape) -> bool {
+        match shape {
+            egui::epaint::Shape::Vec(list) => list.iter().any(is_panel),
+            egui::epaint::Shape::Rect(r) => r.rect.width() > 300.0 && r.rect.height() > 200.0 && r.fill.a() > 200,
+            _ => false,
+        }
+    }
+    let heading = out.shapes.iter().rposition(|c| text_of(&c.shape, title)).expect("the floating window has its title");
+    let start = out.shapes[..heading].iter().rposition(|c| is_panel(&c.shape)).expect("the floating window has a background");
+    assert!(out.shapes.len() - start > 25, "only {} shapes were taken as the window", out.shapes.len() - start);
+    egui::FullOutput { shapes: out.shapes[start..].to_vec(), ..Default::default() }
+}
+
 #[test]
 #[ignore]
 fn e2e_ui_meets_basic_usability_rules_on_every_screen() {
@@ -2927,7 +2948,12 @@ fn e2e_ui_meets_basic_usability_rules_on_every_screen() {
         for (w, hh) in [(800.0, 560.0), (1280.0, 720.0), (1920.0, 1080.0), (2560.0, 1440.0)] {
             h.set_size(egui::vec2(w, hh));
             h.run_steps(4);
-            for line in theme::text_overlaps(h.output()) {
+            let overlaps = if matches!(screen, "Ship" | "Settings") {
+                theme::text_overlaps(&floating_window_only(h.output(), screen))
+            } else {
+                theme::text_overlaps(h.output())
+            };
+            for line in overlaps {
                 report.push(format!("{screen} {w}: {line}"));
             }
             for shape in &h.output().shapes {
@@ -2977,8 +3003,6 @@ fn e2e_ui_meets_basic_usability_rules_on_every_screen() {
             }
         }
     }
-    report
-        .retain(|l| !((l.starts_with("Ship ") || l.starts_with("Settings ")) && (l.contains(" overlaps ") || l.contains("Close window"))));
     report.sort();
     report.dedup();
     println!("USABILITY ({}):\n{}", report.len(), report.join("\n"));
