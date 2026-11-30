@@ -285,6 +285,7 @@ fn monkey() {
             let _ = std::fs::remove_dir_all(&dir);
             println!("rig open: {}", app.tabs[t].ready());
         }
+        let mut trace = 0xcbf29ce484222325u64;
         let mut rng = Rng(seed0.wrapping_mul(0x9E3779B97F4A7C15) ^ (t as u64 + 1));
         let (mut pos, mut down) = (egui::pos2(800.0, 450.0), false);
         let mut queue: std::collections::VecDeque<Vec<egui::Event>> = Default::default();
@@ -298,7 +299,7 @@ fn monkey() {
             } else {
                 match rng.r(16) {
                     12..=15 => {
-                        let rects: Vec<(egui::Rect, egui::Id)> = ctx.viewport(|v| {
+                        let mut rects: Vec<(egui::Rect, egui::Id)> = ctx.viewport(|v| {
                             v.prev_pass
                                 .widgets
                                 .layers()
@@ -306,6 +307,15 @@ fn monkey() {
                                 .filter(|w| w.sense.senses_click() || w.sense.senses_drag())
                                 .map(|w| (w.interact_rect, w.id))
                                 .collect()
+                        });
+                        rects.sort_by(|a, b| {
+                            let key = |r: &egui::Rect| [r.min.y, r.min.x, r.max.y, r.max.x];
+                            key(&a.0)
+                                .iter()
+                                .zip(key(&b.0).iter())
+                                .map(|(x, y)| x.total_cmp(y))
+                                .find(|o| o.is_ne())
+                                .unwrap_or_else(|| a.1.value().cmp(&b.1.value()))
                         });
                         if !rects.is_empty() {
                             let (r, wid) = rects[rng.r(rects.len() as u64) as usize];
@@ -370,6 +380,9 @@ fn monkey() {
                 ..Default::default()
             };
             let evs = format!("{:?}", input.events);
+            for b in evs.bytes() {
+                trace = (trace ^ b as u64).wrapping_mul(0x100000001b3);
+            }
             let t0 = Instant::now();
             let run = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                 let _ = crate::theme::run_headless(&ctx, input, |ui| app.ui(ui, &mut frame));
@@ -396,6 +409,7 @@ fn monkey() {
                 break;
             }
         }
+        println!("MONKEY TRACE {id} {trace:016x}");
     }
     println!("MONKEY DONE crashes {total} unique {}", seen.len());
 }

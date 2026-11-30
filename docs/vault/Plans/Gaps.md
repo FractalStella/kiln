@@ -198,7 +198,6 @@ Every item above is assigned to R8–R17 in [[Engine]] ("Roadmap 2"). Items belo
 ## 0.29.0
 
 ## Pen and tests (2026-11-29)
-- [ ] The monkey test is not repeatable for a given seed (it depends on timing and what ran before).
 
 ## 0.29.2
 
