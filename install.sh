@@ -3,7 +3,7 @@
 #   ./install.sh          Kiln Studio, the all-in-one program: every creative module plus the game engine (default, 43 MB)
 #   ./install.sh --kiln   Kiln: every creative module, no game engine (smaller)
 #   ./install.sh --split  engine + separately downloaded module files (Linux; see the comment below)
-#   ./install.sh --accessible  the all-in-one program with screen reader support (adds about 3.5 MB; names every control, see src/a11y.rs)
+#   ./install.sh --accessible  the all-in-one program with screen reader support (adds about 3.5 MB; names every control, see src/ui/a11y.rs)
 #   KILN_VERIFY_LINT=1 ./install.sh   also checks the installed engine against Godot's own GDScript tests (needs a Godot source checkout, KILN_GODOT_SRC)
 set -eo pipefail
 SRC="$(cd "$(dirname "$0")" && pwd)"

@@ -1,0 +1,68 @@
+use crate::model::Blend;
+
+pub enum Node {
+    Layer { name: String, x: i32, y: i32, w: u32, h: u32, rgba: Vec<u8>, opacity: f32, hidden: bool, blend: Blend },
+    Group { name: String, children: Vec<Node>, open: bool, hidden: bool, opacity: f32, blend: Option<Blend> },
+}
+impl Node {
+    pub fn layer(name: &str, x: i32, y: i32, w: u32, h: u32, rgba: Vec<u8>) -> Self { Node::Layer { name: name.into(), x, y, w, h, rgba, opacity: 1.0, hidden: false, blend: Blend::Normal } }
+    pub fn empty(name: &str) -> Self { Node::layer(name, 0, 0, 0, 0, vec![]) }
+    pub fn group(name: &str, children: Vec<Node>) -> Self { Node::Group { name: name.into(), children, open: true, hidden: false, opacity: 1.0, blend: None } }
+}
+
+pub fn blend_key(b: Blend) -> &'static [u8; 4] {
+    use Blend::*;
+    match b { Normal => b"norm", Darken => b"dark", Multiply => b"mul ", ColorBurn => b"idiv", LinearBurn => b"lbrn", Lighten => b"lite", Screen => b"scrn", ColorDodge => b"div ",
+        LinearDodge => b"lddg", Overlay => b"over", SoftLight => b"sLit", HardLight => b"hLit", VividLight => b"vLit", LinearLight => b"lLit", PinLight => b"pLit", HardMix => b"hMix",
+        Difference => b"diff", Exclusion => b"smud", Subtract => b"fsub", Divide => b"fdiv", #[allow(unreachable_patterns)] _ => b"norm" }
+}
+
+struct Rec<'a> { name: &'a str, px: Option<(i32, i32, u32, u32, &'a [u8])>, opacity: u8, hidden: bool, blend: [u8; 4], divider: Option<u32> }
+
+fn flatten<'a>(items: &'a [Node], out: &mut Vec<Rec<'a>>) {
+    for it in items.iter().rev() { match it {
+        Node::Layer { name, x, y, w, h, rgba, opacity, hidden, blend } => out.push(Rec { name, px: (*w > 0 && *h > 0 && rgba.len() >= (*w * *h * 4) as usize).then_some((*x, *y, *w, *h, &rgba[..])), opacity: op(*opacity), hidden: *hidden, blend: *blend_key(*blend), divider: None }),
+        Node::Group { name, children, open, hidden, opacity, blend } => {
+            out.push(Rec { name: "</Layer group>", px: None, opacity: 255, hidden: false, blend: *b"norm", divider: Some(3) });
+            flatten(children, out);
+            out.push(Rec { name, px: None, opacity: op(*opacity), hidden: *hidden, blend: blend.map_or(*b"pass", |b| *blend_key(b)), divider: Some(if *open { 1 } else { 2 }) });
+        } } }
+}
+fn op(o: f32) -> u8 { (o.clamp(0.0, 1.0) * 255.0).round() as u8 }
+fn block(out: &mut Vec<u8>, key: &[u8; 4], mut data: Vec<u8>) { if data.len() % 2 == 1 { data.push(0); } out.extend_from_slice(b"8BIM"); out.extend_from_slice(key); out.extend_from_slice(&(data.len() as u32).to_be_bytes()); out.extend(data); }
+
+pub fn write(w: u32, h: u32, items: &[Node], composite: Option<&[u8]>) -> Vec<u8> {
+    let mut recs = vec![]; flatten(items, &mut recs);
+    let (mut rb, mut cb): (Vec<u8>, Vec<u8>) = (vec![], vec![]);
+    for r in &recs {
+        let (rect, planes): ([i32; 4], Vec<(i16, Vec<u8>)>) = match r.px {
+            Some((x, y, lw, lh, px)) => { let n = (lw * lh) as usize; let ch = |c: usize| (0..n).map(|i| px[i * 4 + c]).collect::<Vec<u8>>();
+                ([y, x, y + lh as i32, x + lw as i32], vec![(-1, ch(3)), (0, ch(0)), (1, ch(1)), (2, ch(2))]) }
+            None => ([0; 4], vec![(-1, vec![]), (0, vec![]), (1, vec![]), (2, vec![])]) };
+        for v in rect { rb.extend_from_slice(&v.to_be_bytes()); }
+        rb.extend_from_slice(&(planes.len() as u16).to_be_bytes());
+        for (id, d) in &planes { rb.extend_from_slice(&id.to_be_bytes()); rb.extend_from_slice(&(d.len() as u32 + 2).to_be_bytes()); cb.extend_from_slice(&0u16.to_be_bytes()); cb.extend_from_slice(d); }
+        rb.extend_from_slice(b"8BIM"); rb.extend_from_slice(&r.blend);
+        let mut flags = if r.hidden { 0x02u8 } else { 0 }; if r.divider.is_some() { flags |= 0x18; }
+        rb.extend_from_slice(&[r.opacity, 0, flags, 0]);
+        let mut extra = vec![0u8; 8];
+        let nb: Vec<u8> = r.name.chars().map(|c| if c.is_ascii() { c as u8 } else { b'_' }).take(255).collect();
+        let mut pas = vec![nb.len() as u8]; pas.extend(&nb); while pas.len() % 4 != 0 { pas.push(0); } extra.extend(pas);
+        let u: Vec<u16> = r.name.encode_utf16().collect(); let mut lu = (u.len() as u32).to_be_bytes().to_vec(); for c in u { lu.extend_from_slice(&c.to_be_bytes()); } block(&mut extra, b"luni", lu);
+        if let Some(d) = r.divider { let mut s = d.to_be_bytes().to_vec(); if d != 3 { s.extend_from_slice(b"8BIM"); s.extend_from_slice(&r.blend); } block(&mut extra, b"lsct", s); }
+        rb.extend_from_slice(&(extra.len() as u32).to_be_bytes()); rb.extend(extra);
+    }
+    let mut info = (recs.len() as i16).to_be_bytes().to_vec(); info.extend(rb); info.extend(cb); if info.len() % 2 == 1 { info.push(0); }
+    let mut lm = (info.len() as u32).to_be_bytes().to_vec(); lm.extend(info); lm.extend_from_slice(&0u32.to_be_bytes());
+    let mut out = b"8BPS".to_vec(); out.extend_from_slice(&1u16.to_be_bytes()); out.extend_from_slice(&[0; 6]);
+    out.extend_from_slice(&3u16.to_be_bytes()); out.extend_from_slice(&h.to_be_bytes()); out.extend_from_slice(&w.to_be_bytes()); out.extend_from_slice(&8u16.to_be_bytes()); out.extend_from_slice(&3u16.to_be_bytes());
+    out.extend_from_slice(&0u32.to_be_bytes()); out.extend_from_slice(&0u32.to_be_bytes());
+    out.extend_from_slice(&(lm.len() as u32).to_be_bytes()); out.extend(lm);
+    out.extend_from_slice(&0u16.to_be_bytes()); let n = (w * h) as usize;
+    for c in 0..3 { match composite { Some(p) if p.len() >= n * 4 => out.extend((0..n).map(|i| { let a = p[i * 4 + 3] as u32; ((p[i * 4 + c] as u32 * a + 255 * (255 - a)) / 255) as u8 })), _ => out.extend(std::iter::repeat_n(255u8, n)) } }
+    out
+}
+
+#[cfg(test)]
+#[path = "../../tests/unit/formats/psd/tests.rs"]
+mod tests;

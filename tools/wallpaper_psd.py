@@ -1,6 +1,6 @@
 import re, json, subprocess
 from PIL import Image, ImageDraw, ImageFont
-src = open('src/wallpaper.rs').read()
+src = open('src/app/wallpaper.rs').read()
 slots = re.findall(r'\("([a-z_]+)", "([^"]+)"\)', src[src.index('pub const SLOTS'):src.index('static CONTEXT')])
 W, H, GAP = 1920, 1080, 90
 CW, CH = W + 120, len(slots) * (H + GAP) + GAP

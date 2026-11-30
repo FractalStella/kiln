@@ -1,6 +1,6 @@
 import re, json, subprocess, os, sys
 from PIL import Image, ImageDraw, ImageFont
-src = open('src/suite.rs').read()
+src = open('src/app/suite.rs').read()
 mods = re.findall(r'id: "([a-z0-9_]+)",\s*group: "([a-z0-9]+)",\s*title: "([^"]*)",\s*tagline: "([^"]*)"', src)
 TABS = dict(re.findall(r'id: "([a-z0-9_]+)".{0,400}?tabs: &\["([a-z0-9_]+)"', src, re.S))
 if not mods:

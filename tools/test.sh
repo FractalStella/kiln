@@ -47,21 +47,21 @@ grep -E '^test result' "$LOGS/unit.log"
 [ $unit -eq 0 ] || grep -E 'FAILED$|panicked at' "$LOGS/unit.log" | head -20
 
 window=(
-  shell::dogfood::nothing_follows_you_into_another_project
-  shell::dogfood::reopening_and_recovering_stay_inside_the_project
-  shell::dogfood::projects_keep_their_own_files_and_tabs
-  shell::audit::opening_a_second_file_keeps_its_own_pictures
-  shell::audit::project_round_trip
-  shell::audit::every_example_opens_with_its_work
-  shell::audit::undo_gives_back_exactly_what_it_took
-  shell::audit::the_top_bar_undo_works_in_each_module
-  shell::audit::every_module_with_undo_buttons_answers_them
+  app::shell::dogfood::nothing_follows_you_into_another_project
+  app::shell::dogfood::reopening_and_recovering_stay_inside_the_project
+  app::shell::dogfood::projects_keep_their_own_files_and_tabs
+  app::shell::audit::opening_a_second_file_keeps_its_own_pictures
+  app::shell::audit::project_round_trip
+  app::shell::audit::every_example_opens_with_its_work
+  app::shell::audit::undo_gives_back_exactly_what_it_took
+  app::shell::audit::the_top_bar_undo_works_in_each_module
+  app::shell::audit::every_module_with_undo_buttons_answers_them
   tabs::studio::tests::takes_clips_deletes_and_the_script_can_be_undone
   tabs::patterns::tests::generate_settings_can_be_undone
-  shell::audit::small_click_targets
-  shell::audit::hostile_files
-  shell::audit::command_search_opens_in_any_window_size
-  shell::audit::monkey
+  app::shell::audit::small_click_targets
+  app::shell::audit::hostile_files
+  app::shell::audit::command_search_opens_in_any_window_size
+  app::shell::audit::monkey
   tabs::panel_check::panel_overflow
 )
 listed="$("$TEST_BIN" --ignored --list 2>/dev/null | sed -n 's/: test$//p')"

@@ -1,0 +1,70 @@
+use std::path::Path;
+
+pub struct Module { pub id: &'static str,  pub group: &'static str, pub title: &'static str,  pub tagline: &'static str, pub blurb: &'static str,  pub tabs: &'static [&'static str],  pub ext: &'static str }
+
+pub const GROUPS: &[(&str, &str)] = &[("art", "ART"), ("3d", "3D"), ("levels", "LEVELS"), ("sound", "SOUND"), ("game", "GAME"), ("writing", "WRITING"), ("planning", "PLANNING"), ("kiln", "KILN")];
+pub const MODULES: &[Module] = &[
+    Module { id: "rig", group: "art", title: "Rig", tagline: "Rig and animate 2D", blurb: "Turn layered character art (PSD, CLIP) into a rigged, animated 2D character for your game", tabs: &["rig2d"], ext: "krig" },
+    Module { id: "model", group: "3d", title: "Model", tagline: "Model, rig, animate", blurb: "A 3D modeller: shape meshes, lay out UVs, add bones, paint and animate walk cycles, attacks and cutscenes; export glTF. Pose figures for drawing references and render room backgrounds", tabs: &["model", "pose", "rooms"], ext: "kmodel" },
+    Module { id: "level", group: "levels", title: "Level", tagline: "Brush level editor", blurb: "Block out 3D levels with brushes and rooms, texture faces, add colliders, fog and lights, export to Godot or Unity", tabs: &["level"], ext: "klevel" },
+    Module { id: "paint", group: "art", title: "Paint", tagline: "Textures and sprites", blurb: "Paint and touch up textures, sprites and backgrounds", tabs: &["paint"], ext: "kpaint" },
+    Module { id: "texture", group: "art", title: "Texture", tagline: "Tiling textures", blurb: "Generate seamless textures, patterns and shaders without painting them by hand", tabs: &["texmix", "generate", "patterns", "shaders", "nodes"], ext: "ktex" },
+    Module { id: "story", group: "writing", title: "Story", tagline: "Branching dialogue", blurb: "Write branching conversations and choices, and export them for your game", tabs: &["dialogue"], ext: "kstory" },
+    Module { id: "fonts", group: "art", title: "Fonts", tagline: "Draw your own font", blurb: "Make your own font: draw the letters here, or print a sheet, fill it in by hand and scan it", tabs: &["font"], ext: "kfont" },
+    Module { id: "audio", group: "sound", title: "Audio", tagline: "Voice, music, mixing", blurb: "Edit sounds, record voice lines, keep a shelf of short sounds, make game sound effects, compose music and mix tracks", tabs: &["studio", "wavedit", "foley", "music", "daw", "soundfx"], ext: "kaudio" },
+    Module { id: "assets", group: "3d", title: "Assets", tagline: "Export everything", blurb: "Browse everything a project has produced and export it in one go", tabs: &["library"], ext: "kassets" },
+    Module { id: "scribe", group: "writing", title: "Scribe", tagline: "Write documents", blurb: "Write documents such as design docs and scripts, with headings and page headers", tabs: &["scribe"], ext: "kscribe" },
+    Module { id: "present", group: "writing", title: "Present", tagline: "Build slide decks", blurb: "Build a slide deck for a pitch or a devlog and present it full screen", tabs: &["present"], ext: "kslides" },
+    Module { id: "cut", group: "sound", title: "Cut", tagline: "Trailers, cutscenes", blurb: "Edit video: cut clips into a trailer or cutscene and export an MP4. Needs ffmpeg", tabs: &["cut"], ext: "kcut" },
+    Module { id: "pixel", group: "art", title: "Pixel", tagline: "Pixel art, sprites", blurb: "Draw pixel art and animate sprites frame by frame", tabs: &["pixel"], ext: "kpixel" },
+    Module { id: "board", group: "planning", title: "Board", tagline: "Plan tasks", blurb: "Plan the work on several boards: task cards with types, priorities, sub-tasks and due dates, in columns, swimlanes, a list or a calendar", tabs: &["board"], ext: "kboard" },
+    Module { id: "notes", group: "planning", title: "Notes", tagline: "Lore and design notes", blurb: "Keep linked notes: a private wiki for lore, characters and design decisions", tabs: &["notes"], ext: "knotes" },
+    Module { id: "mind", group: "planning", title: "Mind", tagline: "Maps and flowcharts", blurb: "Map out ideas: mind maps, flowcharts and quest trees on an endless canvas", tabs: &["mind"], ext: "kmind" },
+    Module { id: "particles", group: "art", title: "Particles", tagline: "Fire, smoke, magic FX", blurb: "Make 2D effects from layered emitters with a live preview; export to Godot, a sprite sheet or a GIF", tabs: &["particles"], ext: "kfx" },
+    Module { id: "brushes", group: "art", title: "Brushes", tagline: "Brushes for 3 apps", blurb: "Make a brush and see it as Clip Studio Paint, Photoshop and Procreate draw it; export .sut, .abr, .brush and packs", tabs: &["brushes"], ext: "kbrushes" },
+    Module { id: "customize", group: "kiln", title: "Settings", tagline: "Looks and storage", blurb: "Wallpapers and looks for every module, and what you imported with the space it takes", tabs: &["customize"], ext: "" },
+    Module { id: "ref", group: "art", title: "Ref", tagline: "Reference board", blurb: "Pin reference pictures on an endless board, pick colours off them, keep it floating over your drawing app", tabs: &["ref"], ext: "kref" },
+    Module { id: "tiles", group: "levels", title: "Tiles", tagline: "2D tile maps", blurb: "Paint 2D levels from tilesets in layers, mark solid tiles, export to Godot, PNG, JSON or CSV", tabs: &["tiles"], ext: "ktiles" },
+    Module { id: "photo", group: "art", title: "Photo", tagline: "Crop, resize, mark up", blurb: "Edit pictures: paste screenshots, crop, resize, draw arrows and text, hide private parts and adjust colours", tabs: &["photo"], ext: "kphoto" },
+    Module { id: "vector", group: "art", title: "Vector", tagline: "SVG drawing", blurb: "Draw shapes and curves that stay sharp at any size: pen tool, points, align, group; opens and saves SVG", tabs: &["vector"], ext: "kvector" },
+    Module { id: "team", group: "planning", title: "Team", tagline: "Who does what", blurb: "Keep your teammates in one list: the Board offers them as card owners, and commit history shows them by name", tabs: &["team"], ext: "" },
+    Module { id: "playtest", group: "planning", title: "Playtest", tagline: "Bugs and feedback", blurb: "Log tester feedback and bugs with screenshots, and send them to the Board as cards", tabs: &["playtest"], ext: "kplay" },
+    Module { id: "jams", group: "planning", title: "Jams", tagline: "Game jam tracker", blurb: "Track the game jams you are in: paste an itch.io link for the dates, theme and rules, see which deadline needs you first", tabs: &["jams"], ext: "" },
+    Module { id: "projects", group: "planning", title: "Git Tracker", tagline: "Changes and history", blurb: "What changed in the project you are working in: commit, pull and push, branches and history. It can also list every repository on your PC", tabs: &["projects"], ext: "" },
+    Module { id: "engine", group: "game", title: "Forge", tagline: "2D and 3D games", blurb: "A general-purpose game engine: build scenes on the Stage, write scripts, play and export for every platform", tabs: &["engine"], ext: "" },
+    Module { id: "ui", group: "game", title: "UI", tagline: "Menus for Godot", blurb: "Design title, pause and options menus and HUDs, with working buttons, and export them as Godot Control scenes", tabs: &["uidesign"], ext: "kui" },
+    Module { id: "scenes", group: "game", title: "Scenes", tagline: "Click-through scenes", blurb: "Assemble small games fast: a main menu and scenes where a Rig character plays clip after clip with next / back buttons, dialogue and sounds; export a ready Godot project", tabs: &["scenes"], ext: "kscenes" },
+    Module { id: "database", group: "planning", title: "Database", tagline: "Tables and formulas", blurb: "Keep tables of data (items, stats, budgets) with formulas, sorting and CSV", tabs: &["database"], ext: "kdata" },
+];
+pub const ALL_TABS: &[&str] = &["customize", "rig2d", "model", "level", "paint", "generate", "patterns", "shaders", "nodes", "dialogue", "studio", "music", "daw", "font", "scribe", "present", "database", "board", "notes", "mind", "pixel", "cut", "particles", "brushes", "ref", "tiles", "rooms", "pose", "foley", "playtest", "jams", "projects", "engine", "uidesign", "scenes", "library", "soundfx", "team", "photo", "texmix", "vector", "wavedit"];
+
+pub fn built(id: &str) -> bool { let id = base_id(id); (compiled(id) && !crate::plugins::separate(id)) || crate::plugins::loaded(id) }
+fn compiled(id: &str) -> bool {
+    match id {
+        "customize" => true, "rig" => cfg!(feature = "m-rig"), "engine" => cfg!(feature = "m-engine"), "model" | "level" => cfg!(feature = "m-build"), "particles" | "brushes" | "ref" | "tiles" | "rooms" | "pose" | "foley" | "playtest" | "jams" | "projects" | "ui" | "scenes" | "team" | "photo" | "vector" => true, "paint" => cfg!(feature = "m-paint"),
+        "texture" => cfg!(feature = "m-texture"), "story" => cfg!(feature = "m-story"), "fonts" => cfg!(feature = "m-fonts"), "audio" => cfg!(feature = "m-audio"),
+        "assets" => cfg!(feature = "m-assets"), "scribe" => cfg!(feature = "m-scribe"), "present" => cfg!(feature = "m-present"), "database" => cfg!(feature = "m-database"), "cut" => cfg!(feature = "m-cut"), "pixel" => cfg!(feature = "m-pixel"), "board" => cfg!(feature = "m-board"), "notes" => cfg!(feature = "m-notes"), "mind" => cfg!(feature = "m-mind"), _ => false,
+    }
+}
+pub fn renamed(id: &str) -> &str { match id { "foley" | "sfx" => "audio", "animate" | "pose" | "rooms" => "model", other => other } }
+pub fn module(id: &str) -> Option<&'static Module> { let id = renamed(id); MODULES.iter().find(|m| m.id == id).or_else(|| INSTANCES.lock().ok().and_then(|v| v.iter().find(|m| m.id == id).copied())) }
+static INSTANCES: std::sync::Mutex<Vec<&'static Module>> = std::sync::Mutex::new(Vec::new());
+pub fn register_instance(m: &'static Module) { if let Ok(mut v) = INSTANCES.lock() { if !v.iter().any(|x| x.id == m.id) { v.push(m); } } }
+pub fn base_id(id: &str) -> &str { id.split(':').next().unwrap_or(id) }
+pub fn is_instance(id: &str) -> bool { id.contains(':') }
+pub fn multi(id: &str) -> bool { matches!(base_id(id), "rig" | "engine") }
+
+static CURRENT: std::sync::Mutex<Option<&'static Module>> = std::sync::Mutex::new(None);
+pub fn set_current(m: Option<&'static Module>) { if let Ok(mut c) = CURRENT.lock() { *c = m; } }
+pub fn current() -> Option<&'static Module> { CURRENT.lock().ok().and_then(|c| *c) }
+pub fn tab_ids() -> Vec<&'static str> { ALL_TABS.to_vec() }
+pub fn ext() -> &'static str { current().map_or("kiln", |m| m.ext) }
+pub fn module_for(p: &Path) -> Option<&'static Module> { let e = p.extension()?.to_str()?.to_ascii_lowercase(); let e = match e.as_str() { "kbuild" => "klevel".to_string(), "kfoley" | "ksfx" => "kaudio".to_string(), "kanim" | "kpose" | "kroom" => "kmodel".to_string(), _ => e }; MODULES.iter().find(|m| m.ext == e && built(m.id)) }
+pub fn tab_for(p: &Path) -> Option<&'static str> { match p.extension()?.to_str()?.to_ascii_lowercase().as_str() { "kpose" => Some("pose"), "kroom" => Some("rooms"), "kanim" | "kmodel" => Some("model"), _ => None } }
+pub fn is_project(p: &Path) -> bool { module_for(p).is_some() || p.extension().and_then(|e| e.to_str()).is_some_and(|e| e.eq_ignore_ascii_case("kiln")) }
+pub fn window_title() -> String { current().map_or("Kiln".to_string(), |m| format!("Kiln {}", m.title)) }
+pub fn own_asset() -> String { if cfg!(windows) { "kiln-windows-x86_64.exe".into() } else { "kiln-linux-x86_64".into() } }
+
+#[cfg(test)]
+#[path = "../../tests/unit/app/suite/tests.rs"]
+mod tests;

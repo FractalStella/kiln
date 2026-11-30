@@ -2,6 +2,8 @@
 
 Grep-only archive. When Kiln went comment-free (2026-11-23), the code comments that explained a reason, trap or workaround were kept here, grouped by file. Read only the section for the file you are editing. Full old comments: `git show c5f90ed:<path>`.
 
+**2026-11-30 folder move:** entries below may name old paths. Top-level files now sit in `src/{app,ui,project,formats,gfx,audio,lang,services,platform,util}/` under the same names; tests moved to `tests/unit/`.
+
 ## src/doc.rs
 - Triangle list and uvs of the current mesh (cached; computed on the fly if the caches were never filled).
 

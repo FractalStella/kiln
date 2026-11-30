@@ -5,12 +5,12 @@
 - `modules/*`: each re-includes one module's sources with `#[path]` and exports it as a loadable file. Only `./install.sh --split` uses them.
 
 ## The shell and its tabs
-- `src/shell.rs` owns the window, the open project, the tab strip, undo and saving.
+- `src/app/shell.rs` owns the window, the open project, the tab strip, undo and saving.
 - Every module screen implements `Tab` (`src/tabs/mod.rs`). The required methods are `id`, `title` and `ui`. The rest have defaults: save and load, undo, opening files, commands, examples.
-- `src/suite.rs` lists the modules shown on the home wall and which tabs each one opens.
+- `src/app/suite.rs` lists the modules shown on the home wall and which tabs each one opens.
 - Tabs share data through the `TabCtx` they are handed (`cx.shared`, the texture library) and pass messages with `tabs::mailbox`. `tabs::request_tab` asks the shell to switch.
-- A `.kiln` project is a zip: each tab's `save_entries` plus the shared textures and a `manifest.json` (`src/project.rs`). `src/shell/renumber.rs` renumbers textures when projects are combined.
-- Some state is global. `start_clean` in `src/shell/projects_ui.rs` is where a new project clears it.
+- A `.kiln` project is a zip: each tab's `save_entries` plus the shared textures and a `manifest.json` (`src/project/mod.rs`). `src/app/shell/renumber.rs` renumbers textures when projects are combined.
+- Some state is global. `start_clean` in `src/app/shell/projects_ui.rs` is where a new project clears it.
 
 ## Undo
 A tab with `shell_undo() == true` uses the shell's snapshot undo (`undo_entries` / `undo_restore`). The others keep their own history and answer `undo_step`.
@@ -20,13 +20,22 @@ A tab with `shell_undo() == true` uses the shell's snapshot undo (`undo_entries`
 - Rebuilding the engine is described in `docs/vault/Brain/Gotchas.md`.
 - Cargo features: `full` (default) = `kiln` + `m-engine`. The `kiln` feature alone is the edition without the engine, so check both after touching shared code.
 
-## Other parts
-| Path | Job |
+## Folders under `src/`
+| Folder | Holds |
 |---|---|
-| `src/gpu/`, `src/screenfx/`, `src/texgen/` | GPU passes, screen effects, generated textures |
-| `src/ember/`, `src/lsp*.rs`, `src/csharp/` | the Ember language, script checking, optional C# |
-| `src/export.rs`, `src/import/`, `src/unity/` | file formats and export to Godot and Unity |
-| `src/util.rs` | small helpers shared by many modules |
+| `app/` | the shell, home wall, module list, wallpaper and loading screens |
+| `tabs/` | the module screens |
+| `ui/` | theme, the shared widget kit (`forge_ui`), accessible names |
+| `project/` | the project file, workspace, team, automatic export |
+| `formats/` | export, import, PSD writing, rig assets |
+| `gfx/` | GPU passes, screen effects, generated textures |
+| `audio/` | sound synthesis |
+| `lang/` | the Ember language and script checking |
+| `services/` | the `--serve` server, optional C#, the Godot/Unity export switch |
+| `platform/` | operating system and network: commands, secrets, updates, ffmpeg, plugin loading |
+| `util/` | small helpers with no interface: geometry, image formats, text, files |
+
+`src/lib.rs` re-exports the moved modules under their old names, so `crate::theme` and `crate::ui::theme` are the same thing. The 2D rig runtime (`doc.rs`, `model.rs`, `rig.rs`, `rig/`) is still at the top.
 
 ## Adding a module
-Touch each of these: `src/suite.rs` (the list), `make_tab_id` and the tab descriptions in `src/shell.rs`, `src/tabs/mod.rs`, the `m-*` features in `Cargo.toml`, `tabs::origin_label`, `src/tabs/library/insight.rs`, and `modules/` if it should be downloadable. Add a note in `docs/vault/Modules/`.
+Touch each of these: `src/app/suite.rs` (the list), `make_tab_id` and the tab descriptions in `src/app/shell.rs`, `src/tabs/mod.rs`, the `m-*` features in `Cargo.toml`, `tabs::origin_label`, `src/tabs/library/insight.rs`, and `modules/` if it should be downloadable. Add a note in `docs/vault/Modules/`.

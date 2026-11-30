@@ -14,7 +14,7 @@
 - The code has no comments. Put reasons in `docs/vault/Brain/` (`Gotchas.md`, `Why.md`, `Decisions.md`).
 - Tests go in `tests/unit/`, hooked up with `#[cfg(test)] #[path = "…"] mod name;`. See `tests/unit/README.md`.
 - File pickers use `tabs::fd::Dialog`, not `rfd`.
-- Writing over a file the user owns: use `util::save_file` or `project::write_bytes_atomic`, never `std::fs::write`.
+- Writing over a file the user owns: use `util::save_file` or `project::write_bytes_atomic` (`src/project/mod.rs`), never `std::fs::write`.
 - Exported files and exported names must stay byte-identical across refactors. Do not merge or change noise, hash or random functions: it changes generated art.
 - Run `python3 tools/third_party.py` after changing dependencies.
 - Text must never overlap in the interface.
