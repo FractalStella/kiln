@@ -53,3 +53,21 @@ fn live_edits_reach_a_running_game() {
     let _ = std::fs::remove_dir_all(&folder);
     assert!(seen.contains("(7.0, 9.0)") && seen.contains("Added"), "{seen}");
 }
+
+#[test]
+fn duplicates_and_inner_edits_reach_the_running_game() {
+    let tree = json!({"n": "Main", "p": ".", "k": [{"n": "Box", "p": "Box", "k": []}, {"n": "Box2", "p": "Box2", "k": []}]});
+    assert_eq!(copy_name(&tree, "Box"), Some("Box3".to_string()));
+    assert_eq!(copy_name(&tree, "Nope"), None);
+    let mut id = 0;
+    let names = |list: Vec<(&'static str, Vec<Var>)>| list.into_iter().map(|m| m.0).collect::<Vec<_>>();
+    assert_eq!(names(messages("dup", &json!(["Box", "Box3"]), &mut id)), vec!["scene:live_duplicate_node"]);
+    assert_eq!(
+        names(messages("set", &json!(["Box", ["material"], "albedo_color", "Color(1, 0, 0, 1)"]), &mut id)),
+        vec!["scene:live_node_path", "scene:live_node_call"]
+    );
+    assert_eq!(
+        names(messages("set", &json!(["@res:res://a.tres", [], "radius", "3"]), &mut id)),
+        vec!["scene:live_res_path", "scene:live_res_prop"]
+    );
+}

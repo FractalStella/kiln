@@ -1292,6 +1292,8 @@ func _api_dup(a):
 	if n == null or n == scene:
 		return _err("Cannot duplicate this")
 	var d := n.duplicate()
+	if a.size() > 1 and str(a[1]) != "" and n.get_parent().get_node_or_null(str(a[1])) == null:
+		d.name = str(a[1])
 	n.get_parent().add_child(d, true)
 	_own_tree(d)
 	_record({"k": "tree", "node": d, "parent": n.get_parent(), "idx": d.get_index(), "present": true, "owned": []})
