@@ -3,10 +3,10 @@
 ## State
 - Released: 0.29.2 = commit 274a0c0. Later work is now in local commits (checkpoint 00b8f8e onward), not pushed. Never git checkout/reset/stash/clean here without asking.
 - Installed binary: built before the user's 2026-11-30 day requests. Not in it: key map, export/colour cards, lost-work fix, Animate merge, other later work.
-- Housekeeping pass 2 done and committed: dead code removed, tests now in `tests/unit/`, `src/` grouped in folders (see ARCHITECTURE.md). **Run `tools/test.sh` before trusting it.**
+- Housekeeping pass 2 done and committed: dead code removed, tests now in `tests/unit/`, `src/` grouped in folders (see ARCHITECTURE.md).
 - Code is now `rustfmt` formatted (step 16). Run `cargo fmt --all` before each commit (a second run if `--check` still differs). Old worktree branches will conflict if merged. Both editions compile.
 - 2026-11-30 refactor (steps 18-29): `src/tabs` is now `src/modules`; undo for 10 modules goes through `ui/history.rs`. **Hand-test undo/redo and cursor zoom** ([[Gaps]]).
-- Source compiles (`tools/check.sh`). **No tests run** for any 2026-11-30 work. Tests run only before a publish.
+- **Full run 2026-11-30 passed:** 1201 unit + 151 window/engine tests (`tools/test.sh full`). It found and we fixed real bugs (sculpt detail, animated textures, gacha package script). `tools/test_windows.sh` not run.
 - Built, compiled only: Model parity list ([[ModelParity]]); Animate is now part of Model (Model | Animate switch, .kanim opens in Model; [[ModuleMerge]]).
 - Unreviewed: four stopped agent runs may have left half-done work in `src/lang/ember/`, `src/modules/pose*`, `src/formats/import/`, `src/modules/cut*`, `assets/kit/`, `src/modules/engine*`, `src/services/csharp/`. Review before ticking any of those gaps.
 - Board: Review 4 (#282 #302 #307 #322), Doing #295 (needs real Windows), Backlog #225 (tentative, do not build). Overnight Model work has **no cards yet**.
@@ -18,20 +18,20 @@
 - Blender: **hybrid**, built 2026-11-30: GPL scripts in `tools/blender/`, setup window with in-app download (5.2.5 pinned, `src/blender/get.rs`), dimmed features. Compiles only. [[BlenderBackend]].
 - **Closed source** (owner, 2026-11-30). EULA.md is final (owner removed the draft label; no lawyer has read it).
 - Merges approved: Sound FX into Audio, World into Level, Pose, Rooms. **Story stays separate**; leave Scenes. Photo into Paint not asked.
-- 2026-11-30 merges **all four built** (compiles, no tests, not tried by hand): Sound FX into Audio, World into Level, Pose and Rooms as tabs of Model (owner chose tabs; the deep merge in [[ModuleMerge]] 7, 8 is not planned).
+- 2026-11-30 merges **all four built** (tests pass, not tried by hand): Sound FX into Audio, World into Level, Pose and Rooms as tabs of Model (owner chose tabs; the deep merge in [[ModuleMerge]] 7, 8 is not planned).
 - No agents. Do not install yet (owner said "not yet").
 
 ## Next
 - **Owner orders 2026-11-30** ([[Decisions]]), one session each, in this order:
-  1. DONE 2026-11-30 (compiles, not run): Save to assets library in the export window (`fd/inbox.rs`); first save already needs no dialog. Hand test in [[Gaps]].
-  2. DONE 2026-11-30 (compiles, tests written, not run): lossless C#-style conversion ([[Modules/Ember]]).
+  1. DONE 2026-11-30 (tests pass, not tried by hand): Save to assets library in the export window (`fd/inbox.rs`); first save already needs no dialog. Hand test in [[Gaps]].
+  2. DONE 2026-11-30 (tests pass): lossless C#-style conversion ([[Modules/Ember]]).
   3. STARTED: renders approved; GUI on DP-2 approved ([[Decisions]]). Done: centred button labels, one pop-up width, even wrapped tab rows, 2 cut-off labels. Open: [[Gaps]] "Redesign audit", then [[Redesign]], then [[Dogfood]].
 - Owner 2026-11-30: "finish all the gaps". Next: [[GapTriage]] class B, checking the code first (several are already built). Done so far: second copies restored, Fire/Anvil wording, save window in popped-out modules, greyed-button reasons, Vector/Particles button grids, Story value, Rig drop hint. Left in class B: mostly medium and large.
 - Render screens: test binary, `app::shell::shots::ui_shots` with `KILN_SHOTS=dir KILN_SHOT_SAMPLE=1 KILN_SHOT_TABS=a,b`, throwaway HOME, no WAYLAND_DISPLAY/DISPLAY.
 - Never give `add_sized` a width smaller than the label: it wraps letter by letter or clips both sides.
 - Card #225 (user-made modules by scripting) stays tentative: do not build. F7/F8 stay as they are (owner).
 - Gap pass 1 done 2026-11-30 (4 commits). [[GapTriage]] is **stale**: check the code before building a class B item. Already there: embedded close warning, Output times, Rig and Cut export on save.
-**Owner 2026-11-30: finish all the gaps before adding new features** ([[Gaps]], buildable ones: [[GapTriage]] class B). Also open: hand tests of the merges, the Blender bake and the cleanup (owner). Tests were not run (owner: "not yet"). [[Housekeeping]] §6 is done (parts of 21, 27, 28 left on purpose).
+**Owner 2026-11-30: finish all the gaps before adding new features** ([[Gaps]], buildable ones: [[GapTriage]] class B). Also open: hand tests of the merges, the Blender bake and the cleanup (owner). [[Housekeeping]] §6 is done (parts of 21, 27, 28 left on purpose).
 - Not verified: downloading, unpacking and running 5.2.5 inside Kiln (the permission check stopped a manual run; URL, size, checksum, archive layout checked). Scripts ran with system 5.3.0: USD, Alembic, .blend figure OK; Blender 5+ has no .dae.
 - Fixed: Kiln edition (no engine) did not compile (`svgprev.rs` moved to `src/`).
 - Pre-cleanup source copy: `~/.cache/kiln-snapshots/pre-cleanup-2026-11-30.tgz`.
