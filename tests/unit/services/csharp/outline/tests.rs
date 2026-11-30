@@ -38,3 +38,17 @@ fn half_typed_code_does_not_panic() {
     }
     let _ = symbols("}}}} ) ] class");
 }
+
+#[test]
+fn outline_stays_quick_on_a_very_long_file() {
+    let method = "    public void Step{N}(int amount)\n    {\n        var total = amount * 2;\n        if (total > 3) { GD.Print($\"step {total}\"); }\n    }\n\n";
+    let body: String = (0..1500).map(|n| method.replace("{N}", &n.to_string())).collect();
+    let text = format!("using Godot;\n\npublic partial class Big : Node\n{{\n{body}}}\n");
+    let lines = text.lines().count();
+    let start = std::time::Instant::now();
+    let found = symbols(&text);
+    let took = start.elapsed();
+    println!("CSTYPING outline of {lines} lines: {took:?}");
+    assert!(lines > 8000 && found.members.len() >= 1500, "{lines} lines, {} members", found.members.len());
+    assert!(took < std::time::Duration::from_millis(700), "outline took {took:?}");
+}
