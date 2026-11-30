@@ -9,12 +9,13 @@ pub struct P {
     last_line: u32,
     base_var: bool,
     no_null: bool,
+    lost: Vec<String>,
 }
 
 impl P {
     pub fn new_expr(src: &str, style: Style) -> Option<Expr> {
         let toks = lex(src, style).ok()?;
-        let mut p = P { toks, i: 0, style, last_line: 0, base_var: false, no_null: false };
+        let mut p = P { toks, i: 0, style, last_line: 0, base_var: false, no_null: false, lost: vec![] };
         let e = p.expr().ok()?;
         if matches!(p.t(), T::Eof | T::Nl) { Some(e) } else { None }
     }
@@ -42,7 +43,7 @@ const MODS: &[&str] = &[
 
 pub fn parse(src: &str, style: Style) -> Result<Script, Diag> {
     let toks = lex(src, style)?;
-    let mut p = P { toks, i: 0, style, last_line: 0, base_var: false, no_null: false };
+    let mut p = P { toks, i: 0, style, last_line: 0, base_var: false, no_null: false, lost: vec![] };
     match style {
         Style::Gd => p.gd_script(),
         Style::Cs => p.cs_script(),
@@ -204,8 +205,15 @@ impl P {
         self.expr()
     }
     fn skip_comments(&mut self) {
-        while matches!(self.t(), T::Comment(_)) {
+        while let T::Comment(c) = self.t().clone() {
+            self.lost.push(c);
             self.next();
+        }
+    }
+    fn lost_items(&mut self, items: &mut Vec<Item>) {
+        let at = items.len().saturating_sub(1);
+        for (k, c) in std::mem::take(&mut self.lost).into_iter().enumerate() {
+            items.insert(at + k, Item::Comment(c));
         }
     }
     fn ident(&mut self) -> R<(String, Pos)> {
@@ -376,8 +384,8 @@ impl P {
             if matches!(self.t(), T::Eof) {
                 return self.err(format!("Expected '{close}'"));
             }
-            if let T::Comment(_) = self.t() {
-                self.next();
+            if matches!(self.t(), T::Comment(_)) {
+                self.skip_comments();
                 continue;
             }
             if self.style == Style::Cs && ((self.is_id("ref") || self.is_id("out")) && matches!(self.at(1), T::Id(_))) {
@@ -549,9 +557,7 @@ impl P {
                 self.next();
                 let mut v = vec![];
                 loop {
-                    while let T::Comment(_) = self.t() {
-                        self.next();
-                    }
+                    self.skip_comments();
                     if self.is_op("}") {
                         break;
                     }
@@ -576,9 +582,7 @@ impl P {
                         break;
                     }
                 }
-                while let T::Comment(_) = self.t() {
-                    self.next();
-                }
+                self.skip_comments();
                 self.expect_op("}")?;
                 Ok(Expr::Dict(v))
             }
@@ -731,7 +735,7 @@ impl P {
                     let whole: String = cs[i + 1..j].iter().collect();
                     let (inner, spec) = split_format(&whole);
                     let mut sub =
-                        P { toks: lex(&inner, Style::Cs)?, i: 0, style: Style::Cs, last_line: 0, base_var: false, no_null: false };
+                        P { toks: lex(&inner, Style::Cs)?, i: 0, style: Style::Cs, last_line: 0, base_var: false, no_null: false, lost: vec![] };
                     let e = sub.expr().map_err(|d| Diag { line, col: d.col, ..d })?;
                     args.push(e);
                     fmt.push_str(&spec);
@@ -760,9 +764,7 @@ impl P {
     fn params(&mut self, close: &str) -> R<Vec<Param>> {
         let mut ps = vec![];
         while !self.is_op(close) {
-            while let T::Comment(_) = self.t() {
-                self.next();
-            }
+            self.skip_comments();
             if self.is_op(close) {
                 break;
             }
@@ -833,6 +835,7 @@ impl P {
     fn gd_items(&mut self, items: &mut Vec<Item>, inner: bool) -> R<()> {
         let mut any = false;
         loop {
+            self.lost_items(items);
             while matches!(self.t(), T::Nl) {
                 self.next();
             }
@@ -1014,6 +1017,7 @@ impl P {
                 _ => return self.err(format!("Unexpected '{w}' at the top level")),
             }
         }
+        self.lost_items(items);
         Ok(())
     }
     fn gd_end(&mut self) -> R<()> {
@@ -1237,7 +1241,11 @@ impl P {
                 }
                 continue;
             }
+            let outer = std::mem::take(&mut self.lost);
             let s = self.gd_stmt()?;
+            for c in std::mem::replace(&mut self.lost, outer) {
+                v.push(Stmt { kind: SK::Comment(c), line, trail: None });
+            }
             v.push(s);
         }
         Ok(v)
@@ -1532,6 +1540,7 @@ impl P {
     fn cs_members(&mut self, items: &mut Vec<Item>, top: bool) -> R<()> {
         let mut any = false;
         loop {
+            self.lost_items(items);
             if self.is_op("}") {
                 self.next();
                 break;
@@ -1740,6 +1749,7 @@ impl P {
             }));
         }
         let _ = top;
+        self.lost_items(items);
         Ok(())
     }
     fn cs_accessors(&mut self, acc: &mut Vec<Accessor>) -> R<()> {
@@ -1833,7 +1843,11 @@ impl P {
                 }
                 continue;
             }
+            let outer = std::mem::take(&mut self.lost);
             let s = self.cs_stmt()?;
+            for c in std::mem::replace(&mut self.lost, outer) {
+                v.push(Stmt { kind: SK::Comment(c), line, trail: None });
+            }
             v.push(s);
         }
         Ok(v)

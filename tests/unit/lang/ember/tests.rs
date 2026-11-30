@@ -479,3 +479,10 @@ fn csharp_style_formats_events_tasks_and_enum_names_become_gdscript() {
         assert_eq!(split_format(inside), (value.to_string(), spec.to_string()), "{inside}");
     }
 }
+
+#[test]
+fn comments_inside_a_multi_line_list_survive_conversion() {
+    let source = "func f():\n\tvar a = [\n\t\t1, # first\n\t\t2,\n\t]\n\treturn a\n";
+    let converted = convert(source, Style::Gd, "Hero").unwrap();
+    assert!(converted.contains("first"), "{converted}");
+}
