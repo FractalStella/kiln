@@ -237,7 +237,7 @@ Every item above is assigned to R8–R17 in [[Engine]] ("Roadmap 2"). Items belo
 - [ ] First-start examples question not tried by hand.
 - [ ] C#: nothing tried by hand; never run on a real Windows PC (Wine only). The in-app download of the SDK and checker was not run on Windows.
 - [ ] C#: no breakpoints or step debugging.
-- [ ] C#: exports are release only (no debug export, never web, no macOS).
+- [ ] C#: debug export works in code and tools/package_csharp.sh now packs debug templates when built; they have not been built (long Mono engine build). Never web; no macOS.
 - [ ] C#: new [Export] fields show in the Inspector only after Play builds the scripts and the scene is reopened.
 - [ ] C#: the editor's find-in-project, outline and minimap symbols are not C#-aware; typing speed with a big project untested.
 - [ ] Windows setup program never run on a Windows PC by us (a friend tested the Windows build).

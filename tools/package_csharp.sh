@@ -21,5 +21,8 @@ for f in LICENSE.txt COPYRIGHT.txt AUTHORS.md DONORS.md; do install -m644 "$SRC/
 cp "$NUPKGS"/*.nupkg "$OUT/nupkgs/"
 install -m755 "$LT" "$OUT/templates/linux_release.x86_64"; strip "$OUT/templates/linux_release.x86_64"
 install -m755 "$WT" "$OUT/templates/windows_release_x86_64.exe"; "$TC/bin/llvm-strip" "$OUT/templates/windows_release_x86_64.exe"
+LD="$SRC/bin/godot.linuxbsd.template_debug.x86_64.mono"; WD="$WSRC/bin/godot.windows.template_debug.x86_64.llvm.mono.exe"
+if [ -f "$LD" ]; then install -m755 "$LD" "$OUT/templates/linux_debug.x86_64"; strip "$OUT/templates/linux_debug.x86_64"; else echo "note: no Linux debug template, C# debug export to Linux will be refused"; fi
+if [ -f "$WD" ]; then install -m755 "$WD" "$OUT/templates/windows_debug_x86_64.exe"; "$TC/bin/llvm-strip" "$OUT/templates/windows_debug_x86_64.exe"; else echo "note: no Windows debug template, C# debug export to Windows will be refused"; fi
 tar -C "$OUT" -czf "dist/kiln-csharp-$TARGET-x86_64.tar.gz" $(ls "$OUT")
 rm -rf "$OUT"; ls -la "dist/kiln-csharp-$TARGET-x86_64.tar.gz"; sha256sum "dist/kiln-csharp-$TARGET-x86_64.tar.gz"
