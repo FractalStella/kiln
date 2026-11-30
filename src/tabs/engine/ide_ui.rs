@@ -115,7 +115,7 @@ impl Engine {
         let p = original.with_extension("kn"); let backup = PathBuf::from(format!("{}.bak", original.display()));
         if p.exists() { notify(Level::Warn, "A .kn file with that name exists already"); return; }
         if backup.exists() { notify(Level::Warn, format!("{} exists already: remove it first", name(&backup))); return; }
-        if std::fs::write(&p, t).is_err() { return; }
+        if crate::util::save_file(&p, t).is_err() { return; }
         let moved = std::fs::rename(&original, &backup).is_ok();
         match self.compile_kn(&p, t) {
             Ok(_) => { notify(Level::Success, if moved { format!("Made {}: Kiln now writes {} from it; your original is kept as {}", name(&p), name(&original), name(&backup)) } else { "Made the C#-like Ember version next to it".to_string() }); acts.push(Act::CloseFile(original)); acts.push(Act::OpenFile(p)); acts.push(Act::RefreshFiles); }

@@ -127,7 +127,7 @@ impl ProjSet {
     }
     fn edit(&mut self, proj: &Path, f: impl FnOnce(&str) -> String) {
         let p = proj.join("project.godot"); let t = std::fs::read_to_string(&p).unwrap_or_default(); let n = f(&t);
-        if n != t { match std::fs::write(&p, n) { Ok(_) => { self.msg = "Saved. Restart the engine to apply".into(); self.g.restart_needed = true; } Err(e) => self.msg = e.to_string() } }
+        if n != t { match crate::util::save_file(&p, n) { Ok(_) => { self.msg = "Saved. Restart the engine to apply".into(); self.g.restart_needed = true; } Err(e) => self.msg = e.to_string() } }
         self.load(proj); self.g.loaded = false;
     }
 }

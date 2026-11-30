@@ -22,3 +22,25 @@ fn crc32_matches_the_check_value() {
     assert_eq!(crc32(b"123456789"), 0xCBF4_3926);
     assert_eq!(crc32(b""), 0);
 }
+
+#[test]
+fn save_file_replaces_in_place_and_leaves_no_temp_file() {
+    let dir = std::env::temp_dir().join(format!("kiln-save-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("scene.tscn");
+    save_file(&file, "one").unwrap();
+    save_file(&file, "two").unwrap();
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), "two");
+    assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1);
+    #[cfg(unix)] {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let link = dir.join("link.tscn");
+        std::os::unix::fs::symlink(&file, &link).unwrap();
+        save_file(&link, "three").unwrap();
+        assert!(std::fs::symlink_metadata(&link).unwrap().file_type().is_symlink());
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "three");
+        assert_eq!(std::fs::metadata(&file).unwrap().permissions().mode() & 0o777, 0o755);
+    }
+    std::fs::remove_dir_all(&dir).unwrap();
+}

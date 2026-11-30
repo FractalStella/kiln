@@ -303,7 +303,7 @@ pub(super) struct Installed { pub id: String, pub version: u32, pub root: String
 
 pub(super) fn registry_path(project: &Path) -> PathBuf { project.join("kiln").join("parts.json") }
 pub(super) fn registry(project: &Path) -> BTreeMap<String, Installed> { std::fs::read_to_string(registry_path(project)).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default() }
-fn save_registry(project: &Path, r: &BTreeMap<String, Installed>) -> Result<(), String> { let _ = std::fs::create_dir_all(project.join("kiln")); std::fs::write(registry_path(project), serde_json::to_string_pretty(r).map_err(|e| e.to_string())? + "\n").map_err(|e| e.to_string()) }
+fn save_registry(project: &Path, r: &BTreeMap<String, Installed>) -> Result<(), String> { let _ = std::fs::create_dir_all(project.join("kiln")); crate::util::save_file(registry_path(project), serde_json::to_string_pretty(r).map_err(|e| e.to_string())? + "\n").map_err(|e| e.to_string()) }
 
 pub(super) fn installed_for(project: &Path, id: &str) -> Option<(String, Installed)> { registry(project).into_iter().find(|(_, i)| i.id == id) }
 pub(super) fn part_of_path(project: &Path, res: &str) -> Option<(String, Installed)> { registry(project).into_iter().find(|(_, i)| res.trim_start_matches("res://").starts_with(&format!("{}/", i.root))) }

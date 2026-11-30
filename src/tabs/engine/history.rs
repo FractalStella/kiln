@@ -132,7 +132,7 @@ impl Engine {
     fn write_text(&mut self, path: &Path, text: &str) -> bool {
         if let Some(i) = self.open_files.iter().position(|f| f.path == path) {
             let mut f = self.open_files.remove(i); f.text = text.to_string(); self.save_open_file(&mut f); self.open_files.insert(i, f); true
-        } else { std::fs::write(path, text).is_ok() }
+        } else { crate::util::save_file(path, text).is_ok() }
     }
 
     fn apply_step(&mut self, step: &mut Step, undo: bool) -> bool {

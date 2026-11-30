@@ -97,7 +97,7 @@ impl FolderColors {
     pub fn set_icon(&mut self, dir: &Path, icon: Option<&str>) {
         let key = self.key_of(dir); match icon { Some(i) => { self.icons.insert(key, i.to_string()); } None => { self.icons.remove(&key); } } self.save();
     }
-    fn save(&self) { let p = meta_path(&self.proj); if let Some(d) = p.parent() { let _ = std::fs::create_dir_all(d); } let old = std::fs::read_to_string(&p).unwrap_or_default(); let _ = std::fs::write(&p, write_sections(&old, &[("folder_colors", &self.map), ("kiln_folder_icons", &self.icons)])); }
+    fn save(&self) { let p = meta_path(&self.proj); if let Some(d) = p.parent() { let _ = std::fs::create_dir_all(d); } let old = std::fs::read_to_string(&p).unwrap_or_default(); let _ = crate::util::save_file(&p, write_sections(&old, &[("folder_colors", &self.map), ("kiln_folder_icons", &self.icons)])); }
     pub fn color_of(&self, proj: &Path, dir: &Path) -> Color32 {
         if dir == proj { return self.map.get("res://").and_then(|n| palette_color(n)).unwrap_or(FOLDER_DEFAULT); }
         let mut cur = Some(dir); while let Some(d) = cur { if d == proj { break; } let key = folder_key(proj, d); if let Some(c) = self.map.get(&key).and_then(|n| palette_color(n)) { return c; } cur = d.parent(); } FOLDER_DEFAULT

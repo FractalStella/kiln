@@ -152,7 +152,7 @@ impl PSet {
     fn write(&mut self, proj: &Path, name: &str, val: Option<&str>) {
         let p = proj.join("project.godot"); let t = std::fs::read_to_string(&p).unwrap_or_default();
         let n = match val { Some(v) => pcfg::set(&t, name, v), None => pcfg::remove(&t, name) };
-        if n != t { match std::fs::write(&p, n) { Ok(_) => { self.restart_needed = true; self.msg.clear(); } Err(e) => self.msg = e.to_string() } }
+        if n != t { match crate::util::save_file(&p, n) { Ok(_) => { self.restart_needed = true; self.msg.clear(); } Err(e) => self.msg = e.to_string() } }
     }
 
     fn text_field(&mut self, ui: &mut egui::Ui, name: &str, cur: &str, width: f32) -> Option<String> {

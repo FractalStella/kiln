@@ -75,7 +75,7 @@ pub(super) fn read_table(project: &Path, lang: &str) -> BTreeMap<String, String>
 }
 pub(super) fn write_table(project: &Path, lang: &str, t: &BTreeMap<String, String>) -> Result<(), String> {
     let d = project.join("kiln").join("i18n"); std::fs::create_dir_all(&d).map_err(|e| e.to_string())?;
-    std::fs::write(d.join(format!("{lang}.json")), serde_json::to_string_pretty(t).map_err(|e| e.to_string())? + "\n").map_err(|e| e.to_string())
+    crate::util::save_file(d.join(format!("{lang}.json")), serde_json::to_string_pretty(t).map_err(|e| e.to_string())? + "\n").map_err(|e| e.to_string())
 }
 
 fn csv_cell(s: &str) -> String { if s.contains([',', '"', '\n', '\r']) { format!("\"{}\"", s.replace('"', "\"\"")) } else { s.to_string() } }

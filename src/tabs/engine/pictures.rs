@@ -71,7 +71,7 @@ pub(super) fn thumbnails(project: &Path, width: u32, height: u32, force: bool) -
             Err(e) => notes.push(format!("{id}: {source}: {e}")),
         }
     }
-    if made > 0 { let _ = std::fs::write(&file, serde_json::to_string_pretty(&moments).unwrap_or_default() + "\n"); }
+    if made > 0 { let _ = crate::util::save_file(&file, serde_json::to_string_pretty(&moments).unwrap_or_default() + "\n"); }
     (made, notes)
 }
 
@@ -117,7 +117,7 @@ pub(super) fn batch_import_value(project: &Path, folder: &Path, key: &str, value
     let mut n = 0;
     for f in pictures_in(project, folder) {
         let sc = super::assets::sidecar(&f);
-        if let Ok(t) = std::fs::read_to_string(&sc) { let new = super::assets::write_value(&t, key, value); if new != t { let _ = std::fs::write(&sc, new); n += 1; } }
+        if let Ok(t) = std::fs::read_to_string(&sc) { let new = super::assets::write_value(&t, key, value); if new != t { let _ = crate::util::save_file(&sc, new); n += 1; } }
     }
     n
 }

@@ -93,14 +93,14 @@ pub(super) fn install_kits(project: &Path, sel: &HashSet<&'static str>) -> Resul
     let kd = project.join("kiln"); for (n, t) in [("cast.json", "[]\n"), ("moments.json", "[]\n"), ("fire.json", "[]\n")] { if sel.contains("hub") && !kd.join(n).exists() { let _ = std::fs::write(kd.join(n), t); } }
     let pg = project.join("project.godot"); let text = std::fs::read_to_string(&pg).map_err(|e| e.to_string())?;
     let entries: Vec<(String, String)> = KITS.iter().filter(|k| sel.contains(k.0)).filter_map(|k| k.4.map(|(n, f)| (n.to_string(), format!("res://addons/kiln_kit/{f}")))).collect();
-    let new = set_autoloads(&text, &entries, &[]); if new != text { std::fs::write(&pg, new).map_err(|e| e.to_string())?; }
+    let new = set_autoloads(&text, &entries, &[]); if new != text { crate::util::save_file(&pg, new).map_err(|e| e.to_string())?; }
     Ok(())
 }
 
 pub(super) fn remove_kit(project: &Path, kit: &str) -> Result<(), String> {
     let dir = kit_dir(project); for f in KIT_FILES { if f.kit == kit { let _ = std::fs::remove_file(dir.join(f.name)); } }
     if !KIT_FILES.iter().any(|f| dir.join(f.name).is_file()) { let _ = std::fs::remove_file(dir.join("README.md")); let _ = std::fs::remove_dir(&dir); }
-    if let Some((_, _, _, _, Some((n, _)))) = KITS.iter().find(|k| k.0 == kit) { let pg = project.join("project.godot"); if let Ok(t) = std::fs::read_to_string(&pg) { let _ = std::fs::write(&pg, set_autoloads(&t, &[], &[n.to_string()])); } }
+    if let Some((_, _, _, _, Some((n, _)))) = KITS.iter().find(|k| k.0 == kit) { let pg = project.join("project.godot"); if let Ok(t) = std::fs::read_to_string(&pg) { let _ = crate::util::save_file(&pg, set_autoloads(&t, &[], &[n.to_string()])); } }
     Ok(())
 }
 

@@ -356,7 +356,7 @@ impl Engine {
             acts.push(Act::Reimport);
         }
         if updated != text {
-            let _ = std::fs::write(&side, &updated);
+            let _ = crate::util::save_file(&side, &updated);
             self.xf.x.import_dirty = true;
         }
         if self.xf.x.import_dirty && theme::primary_button(ui, "", "Apply", "Import it again with these settings").clicked() {
@@ -398,7 +398,7 @@ impl Engine {
             if changed { updated = Some(write_importer_defaults(&text, importer, &edited)); }
         }
         if let Some(new_text) = updated {
-            if new_text != text { match std::fs::write(&path, new_text) { Ok(_) => notify(Level::Success, "Import defaults saved"), Err(error) => notify(Level::Error, error.to_string()) } }
+            if new_text != text { match crate::util::save_file(&path, new_text) { Ok(_) => notify(Level::Success, "Import defaults saved"), Err(error) => notify(Level::Error, error.to_string()) } }
         }
     }
 
@@ -408,7 +408,7 @@ impl Engine {
         let text: String = std::fs::read_to_string(&path).unwrap_or_default();
         let updated: String = ini_set(&text, section, key, value);
         if updated != text {
-            let _ = std::fs::write(&path, updated);
+            let _ = crate::util::save_file(&path, updated);
         }
     }
 
@@ -418,7 +418,7 @@ impl Engine {
         let text: String = std::fs::read_to_string(&path).unwrap_or_default();
         match set_import_default(&text, sidecar_text, params) {
             Some(updated) => {
-                let _ = std::fs::write(&path, updated);
+                let _ = crate::util::save_file(&path, updated);
                 notify(Level::Success, "Saved as the default for this type");
             }
             None => notify(Level::Info, "Nothing to save yet"),

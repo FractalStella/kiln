@@ -94,7 +94,7 @@ impl Engine {
             .map(|n| folder.join(if n == 1 { "new_shader.gdshader".to_string() } else { format!("new_shader{n}.gdshader") }))
             .find(|path| !path.exists())?;
         let text: &str = "shader_type spatial;\n\nuniform vec4 tint : source_color = vec4(0.9, 0.5, 0.25, 1.0);\n\nvoid fragment() {\n\tALBEDO = tint.rgb;\n}\n";
-        if let Err(error) = std::fs::write(&target, text) {
+        if let Err(error) = crate::util::save_file(&target, text) {
             notify(Level::Error, format!("Could not make the shader: {error}"));
             return None;
         }

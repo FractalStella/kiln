@@ -41,7 +41,7 @@ pub fn move_references(project: &Path, old_res: &str, new_res: &str) -> usize {
             continue;
         }
         let updated: String = replace_path_in_text(&text, old_res, new_res);
-        if updated != text && std::fs::write(&file, updated).is_ok() {
+        if updated != text && crate::util::save_file(&file, updated).is_ok() {
             changed += 1;
         }
     }
@@ -56,7 +56,7 @@ pub fn rename_method_in_scenes(project: &Path, old: &str, new: &str) -> usize {
     let mut changed: usize = 0;
     for file in files.into_iter().filter(|path| path.extension().is_some_and(|extension| extension == "tscn" || extension == "tres")) {
         let Ok(text) = std::fs::read_to_string(&file) else { continue };
-        if text.contains(&from) && std::fs::write(&file, text.replace(&from, &to)).is_ok() {
+        if text.contains(&from) && crate::util::save_file(&file, text.replace(&from, &to)).is_ok() {
             changed += 1;
         }
     }
@@ -111,7 +111,7 @@ pub fn replace_picks(picks: &[(PathBuf, u32)], find: &str, with: &str) -> (usize
                 lines_changed += 1;
             }
         }
-        if touched && std::fs::write(&file, text).is_ok() {
+        if touched && crate::util::save_file(&file, text).is_ok() {
             files_changed += 1;
         }
     }

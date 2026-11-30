@@ -71,7 +71,7 @@ pub fn ensure_default_icon(project: &Path) {
     let file: PathBuf = project.join("project.godot");
     let Ok(text) = std::fs::read_to_string(&file) else { return };
     if super::refs::ini_get(&text, "application", "config/icon").is_some() { return; }
-    if let Some(res) = use_kiln_icon(project) { let _ = std::fs::write(&file, super::pcfg::set(&text, "application/config/icon", &format!("\"{res}\""))); }
+    if let Some(res) = use_kiln_icon(project) { let _ = crate::util::save_file(&file, super::pcfg::set(&text, "application/config/icon", &format!("\"{res}\""))); }
 }
 
 pub fn clean_name(name: &str) -> String {

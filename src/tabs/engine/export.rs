@@ -12,7 +12,7 @@ pub(super) fn add_preset(project: &Path, platform: &str) -> Result<String, Strin
     let (_, path, _) = PLATFORMS.iter().find(|p| p.0 == platform).ok_or("Unknown platform")?; let f = project.join("export_presets.cfg"); let old = std::fs::read_to_string(&f).unwrap_or_default();
     if old.contains(&format!("name=\"{platform}\"")) { return Err(format!("There is already a {platform} preset")); }
     let n = old.lines().filter(|l| l.starts_with("[preset.") && !l.contains(".options")).count(); let mut t = old.trim_end().to_string(); if !t.is_empty() { t.push_str("\n\n"); } t.push_str(&preset_text(n, platform, path));
-    std::fs::write(&f, t).map_err(|e| e.to_string())?; Ok(format!("Added the {platform} preset"))
+    crate::util::save_file(&f, t).map_err(|e| e.to_string())?; Ok(format!("Added the {platform} preset"))
 }
 
 pub(super) fn export_args(debug: bool, pack: &str) -> &'static str { if !pack.is_empty() { "--export-pack" } else if debug { "--export-debug" } else { "--export-release" } }

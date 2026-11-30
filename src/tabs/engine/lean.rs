@@ -39,7 +39,7 @@ pub(super) fn apply(project: &Path) -> Result<usize, String> {
     for line in text.lines() {
         if let Some(rest) = line.strip_prefix("exclude_filter=") { let old = rest.trim().trim_matches('"'); let new = merged_filter(project, old); if new != old { changed += 1; } out.push(format!("exclude_filter=\"{new}\"")); } else { out.push(line.to_string()); }
     }
-    if changed > 0 { let mut t = out.join("\n"); if text.ends_with('\n') { t.push('\n'); } std::fs::write(&f, t).map_err(|e| e.to_string())?; }
+    if changed > 0 { let mut t = out.join("\n"); if text.ends_with('\n') { t.push('\n'); } crate::util::save_file(&f, t).map_err(|e| e.to_string())?; }
     Ok(changed)
 }
 

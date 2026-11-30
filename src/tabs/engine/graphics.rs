@@ -73,7 +73,7 @@ pub(super) fn detect(project: &Path) -> Option<(usize, f32)> {
 pub(super) fn apply(project: &Path, preset: usize) -> Result<usize, String> {
     let f = project.join("project.godot"); let mut text = std::fs::read_to_string(&f).map_err(|e| e.to_string())?; let mut n = 0;
     for (full, _, _, values) in ROWS { let v = values[preset]; if v.is_empty() { continue; } let (sec, key) = section_key(full); let new = super::refs::ini_set(&text, sec, key, v); if new != text { n += 1; text = new; } }
-    std::fs::write(&f, text).map_err(|e| e.to_string())?;
+    crate::util::save_file(&f, text).map_err(|e| e.to_string())?;
     write_json(project)?; Ok(n)
 }
 
@@ -82,7 +82,7 @@ pub(super) fn write_json(project: &Path) -> Result<(), String> {
     let mut presets = serde_json::Map::new();
     for (i, (name, ..)) in PRESETS.iter().enumerate() { let mut m = serde_json::Map::new(); for (full, _, _, values) in ROWS { if !values[i].is_empty() { m.insert(full.to_string(), serde_json::Value::String(values[i].trim_matches('"').to_string())); } } presets.insert(name.to_string(), serde_json::Value::Object(m)); }
     let _ = std::fs::create_dir_all(project.join("kiln"));
-    std::fs::write(project.join("kiln").join("graphics.json"), serde_json::to_string_pretty(&serde_json::json!({"presets": presets})).unwrap_or_default() + "\n").map_err(|e| e.to_string())
+    crate::util::save_file(project.join("kiln").join("graphics.json"), serde_json::to_string_pretty(&serde_json::json!({"presets": presets})).unwrap_or_default() + "\n").map_err(|e| e.to_string())
 }
 
 #[derive(Clone, Debug, Default)]

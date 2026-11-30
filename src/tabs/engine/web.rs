@@ -71,7 +71,7 @@ pub(super) fn load(project: &Path) -> WebOpts {
 }
 
 pub(super) fn save(project: &Path, o: &WebOpts) -> Result<(), String> {
-    let _ = std::fs::create_dir_all(project.join("kiln")); std::fs::write(config_path(project), serde_json::to_string_pretty(o).map_err(|e| e.to_string())? + "\n").map_err(|e| e.to_string())
+    let _ = std::fs::create_dir_all(project.join("kiln")); crate::util::save_file(config_path(project), serde_json::to_string_pretty(o).map_err(|e| e.to_string())? + "\n").map_err(|e| e.to_string())
 }
 
 pub(super) use crate::util::xml_attr as esc;
@@ -170,7 +170,7 @@ pub(super) fn option_values(o: &WebOpts, has_icon: bool) -> Vec<(&'static str, S
 pub(super) fn prepare(project: &Path) -> Result<(), String> {
     let o = load(project); let dir = project.join("kiln").join("web"); std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     std::fs::write(dir.join("shell.html"), shell(&o)).map_err(|e| e.to_string())?;
-    let f = project.join("export_presets.cfg"); if let Ok(t) = std::fs::read_to_string(&f) { let n = set_web_options(&t, &option_values(&o, project_info(project).has_icon)); if n != t { std::fs::write(&f, n).map_err(|e| e.to_string())?; } }
+    let f = project.join("export_presets.cfg"); if let Ok(t) = std::fs::read_to_string(&f) { let n = set_web_options(&t, &option_values(&o, project_info(project).has_icon)); if n != t { crate::util::save_file(&f, n).map_err(|e| e.to_string())?; } }
     Ok(())
 }
 

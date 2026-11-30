@@ -150,7 +150,7 @@ pub fn ignore(project: &Path, commit_outputs: bool) -> Result<(), String> {
     if !project.join(".git").exists() { return Ok(()); }
     let paths: BTreeSet<String> = if commit_outputs { BTreeSet::new() } else { list(project).sources.iter().filter(|(source, _)| project.join(source).is_file()).flat_map(|(_, outputs)| outputs.iter().cloned()).collect() };
     let file = project.join(".gitignore"); let old = std::fs::read_to_string(&file).unwrap_or_default(); let new = with_block(&old, &paths);
-    if new != old { std::fs::write(file, new).map_err(|e| e.to_string())?; }
+    if new != old { crate::util::save_file(file, new).map_err(|e| e.to_string())?; }
     Ok(())
 }
 

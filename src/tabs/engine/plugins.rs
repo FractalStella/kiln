@@ -28,7 +28,7 @@ pub(super) fn set_enabled(project: &Path, id: &str, on: bool) -> Result<(), Stri
     }
     let pg = project.join("project.godot"); let text = std::fs::read_to_string(&pg).map_err(|e| e.to_string())?;
     let new = if on { super::hub::set_autoloads(&text, &p.autoloads, &[]) } else { super::hub::set_autoloads(&text, &[], &p.autoloads.iter().map(|a| a.0.clone()).collect::<Vec<_>>()) };
-    if new != text { std::fs::write(&pg, new).map_err(|e| e.to_string())?; } Ok(())
+    if new != text { crate::util::save_file(&pg, new).map_err(|e| e.to_string())?; } Ok(())
 }
 
 pub(super) fn valid_id(id: &str) -> bool { !id.is_empty() && id.len() <= 40 && id.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_') && !id.starts_with(|c: char| c.is_ascii_digit()) && id != "kiln_kit" }

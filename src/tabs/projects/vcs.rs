@@ -137,7 +137,7 @@ pub const LICENSES: &[(&str, &str)] = &[
     ("Proprietary", "Copyright (c) {year} {name}. All rights reserved.\n\nNo part of this project may be copied, modified or distributed without written permission from the copyright holder.\n"),
 ];
 pub fn add_ignore_and_license(p: &Path, ignore: Option<&str>, license: Option<&str>, owner: &str) -> Result<(), String> {
-    if let Some(i) = ignore { let t = GITIGNORES.iter().find(|g| g.0 == i).ok_or("Unknown .gitignore template")?.1; let f = p.join(".gitignore"); let old = std::fs::read_to_string(&f).unwrap_or_default(); let mut out = old.clone(); for l in t.lines() { if !old.lines().any(|x| x == l) { out.push_str(l); out.push('\n'); } } std::fs::write(f, out).map_err(|x| x.to_string())?; }
+    if let Some(i) = ignore { let t = GITIGNORES.iter().find(|g| g.0 == i).ok_or("Unknown .gitignore template")?.1; let f = p.join(".gitignore"); let old = std::fs::read_to_string(&f).unwrap_or_default(); let mut out = old.clone(); for l in t.lines() { if !old.lines().any(|x| x == l) { out.push_str(l); out.push('\n'); } } crate::util::save_file(f, out).map_err(|x| x.to_string())?; }
     if let Some(l) = license { let t = LICENSES.iter().find(|g| g.0 == l).ok_or("Unknown licence")?.1; let year = 1970 + std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0) / 31_556_952; std::fs::write(p.join("LICENSE"), t.replace("{year}", &year.to_string()).replace("{name}", owner)).map_err(|x| x.to_string())?; }
     Ok(())
 }
