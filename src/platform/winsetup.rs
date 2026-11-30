@@ -128,6 +128,14 @@ pub fn handle(what: Asked, version: &str) -> bool {
             }
             match install(version) {
                 Ok(program) => {
+                    if let Err(e) = crate::blender_scripts::fetch(&crate::blender_scripts::url_for(version)) {
+                        say(
+                            "One extra part is missing",
+                            &format!(
+                                "Kiln is installed, but the Blender helper scripts could not be downloaded. Only the Blender features need them. Run setup again when you are online.\n\n{e}"
+                            ),
+                        );
+                    }
                     if confirm("Kiln is installed", "Open Kiln now?") {
                         let _ = std::process::Command::new(program).spawn();
                     }

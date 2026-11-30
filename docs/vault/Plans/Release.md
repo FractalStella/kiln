@@ -5,6 +5,7 @@ Not done until the user says Release (master push + site deploy are outward-faci
 - [ ] `./install.sh`, `tools/package.sh` and `tools/package.sh studio`; check the archives start
 - [ ] Website (kiln-site): VERSION, CHANGES entry, EXTRA[engine] features, Engine page, screenshots; `./deploy.sh fractal`
 - [ ] GitHub release with the two Linux archives (Windows/macOS from CI once the engine patch series exists)
+- [ ] Every kiln-releases release must also carry dist/kiln-blender-scripts.zip (made by tools/build_windows.sh): the self-updater and Windows setup download it by that name
 - [ ] Legal review of EULA.md
 
 ## 2026-11-26 notes

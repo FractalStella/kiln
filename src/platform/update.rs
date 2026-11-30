@@ -11,7 +11,7 @@ pub enum State {
     Idle,
     Checking,
     UpToDate,
-    Available { ver: String, url: String, notes: String },
+    Available { ver: String, url: String, scripts: Option<String>, notes: String },
     Downloading { ver: String },
     Ready { ver: String },
     Failed(String),
@@ -65,13 +65,20 @@ pub fn check(ctx: &eframe::egui::Context) {
             if !newer(&ver, VERSION) {
                 return Ok(State::UpToDate);
             }
-            let url = v["assets"]
-                .as_array()
-                .and_then(|a| a.iter().find(|x| x["name"] == asset.as_str()))
-                .and_then(|x| x["browser_download_url"].as_str())
-                .ok_or(format!("release {ver} has no {asset}"))?
-                .to_string();
-            Ok(State::Available { ver, url, notes: v["body"].as_str().unwrap_or("").chars().take(600).collect() })
+            let link = |name: &str| {
+                v["assets"]
+                    .as_array()
+                    .and_then(|a| a.iter().find(|x| x["name"] == name))
+                    .and_then(|x| x["browser_download_url"].as_str())
+                    .map(str::to_string)
+            };
+            let url = link(&asset).ok_or(format!("release {ver} has no {asset}"))?;
+            Ok(State::Available {
+                ver,
+                url,
+                scripts: link(crate::blender_scripts::ASSET),
+                notes: v["body"].as_str().unwrap_or("").chars().take(600).collect(),
+            })
         })();
         set(r.unwrap_or_else(State::Failed));
         ctx.request_repaint();
@@ -79,7 +86,7 @@ pub fn check(ctx: &eframe::egui::Context) {
 }
 
 pub fn install(ctx: &eframe::egui::Context) {
-    let State::Available { ver, url, .. } = state() else { return };
+    let State::Available { ver, url, scripts, .. } = state() else { return };
     set(State::Downloading { ver: ver.clone() });
     PROGRESS.store(0, Ordering::Relaxed);
     let ctx = ctx.clone();
@@ -111,6 +118,9 @@ pub fn install(ctx: &eframe::egui::Context) {
             {
                 use std::os::unix::fs::PermissionsExt;
                 std::fs::set_permissions(&new, std::fs::Permissions::from_mode(0o755)).map_err(|e| e.to_string())?;
+            }
+            if let Some(scripts) = &scripts {
+                crate::blender_scripts::fetch(scripts)?;
             }
             #[cfg(windows)]
             {
