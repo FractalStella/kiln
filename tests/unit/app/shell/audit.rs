@@ -937,3 +937,56 @@ fn lists_that_shrink_to_nothing_never_crash() {
     assert!(typed_into > 40, "only {typed_into} text fields were found");
     assert!(crashes.is_empty(), "{}", crashes.join("\n"));
 }
+#[test]
+#[ignore]
+fn e2e_what_modules_export_on_save_loads_in_a_real_game() {
+    let Ok(engine) = std::env::var("KILN_GODOT") else { return };
+    let (_ctx, rs, mut app, _frame) = setup();
+    let game = std::env::temp_dir().join(format!("kiln_export_load_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&game);
+    std::fs::create_dir_all(&game).unwrap();
+    std::fs::write(game.join("project.godot"), "config_version=5\n[application]\nconfig/name=\"loads\"\n").unwrap();
+    let mut empty = vec![];
+    for id in ["uidesign", "particles", "tiles", "model", "level", "wavedit", "paint", "pixel", "vector", "shaders", "font"] {
+        let Some(i) = app.tabs.iter().position(|t| t.id() == id) else { continue };
+        if app.tabs[i].placeholder() {
+            app.tabs[i] = make_tab(i, &app.gpu, &rs);
+        }
+        let gpu = app.gpu.clone();
+        let mut cx = TabCtx { gpu: &gpu, rs: &rs, shared: &mut app.shared, dt: 0.016 };
+        app.tabs[i].test_scenario(&mut cx);
+        let files = app.tabs[i].forge_files("proof", &mut cx);
+        let mut files = crate::auto_export::ForgeFile::expand(files).unwrap_or_else(|e| panic!("{id}: {e}"));
+        let mut written = 0;
+        for file in &mut files {
+            file.make();
+            if file.bytes.is_empty() {
+                continue;
+            }
+            let to = game.join("kiln").join(file.kind).join(&file.name);
+            std::fs::create_dir_all(to.parent().unwrap()).unwrap();
+            std::fs::write(to, &file.bytes).unwrap();
+            written += 1;
+        }
+        if written == 0 {
+            empty.push(id);
+        }
+    }
+    std::fs::write(
+        game.join("check.gd"),
+        "extends SceneTree\n\nfunc _init() -> void:\n\tvar seen := _walk(\"res://kiln\")\n\tprint(\"CHECKED \", seen)\n\tquit()\n\nfunc _walk(folder: String) -> int:\n\tvar count := 0\n\tfor name in DirAccess.get_files_at(folder):\n\t\tvar path := folder.path_join(name)\n\t\tif name.get_extension() in [\"png\", \"svg\", \"gltf\", \"glb\", \"tscn\", \"tres\", \"wav\", \"ogg\", \"gd\", \"gdshader\", \"ttf\", \"otf\", \"fnt\"]:\n\t\t\tcount += 1\n\t\t\tvar thing: Resource = load(path)\n\t\t\tif thing == null:\n\t\t\t\tprint(\"UNLOADABLE \", path)\n\t\t\telif thing is PackedScene:\n\t\t\t\tvar made: Node = thing.instantiate()\n\t\t\t\tif made == null:\n\t\t\t\t\tprint(\"UNLOADABLE \", path)\n\t\t\t\telse:\n\t\t\t\t\tmade.free()\n\tfor sub in DirAccess.get_directories_at(folder):\n\t\tcount += _walk(folder.path_join(sub))\n\treturn count\n",
+    )
+    .unwrap();
+    let run = |args: &[&str]| {
+        let out = std::process::Command::new(&engine).arg("--headless").arg("--path").arg(&game).args(args).output().unwrap();
+        format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr))
+    };
+    run(&["--import"]);
+    let said = run(&["--script", "res://check.gd"]);
+    let bad: Vec<&str> =
+        said.lines().filter(|l| l.starts_with("UNLOADABLE") || l.contains("SCRIPT ERROR") || l.contains("Parse Error")).collect();
+    println!("EXPORTED nothing from: {empty:?}\n{said}");
+    assert!(said.contains("CHECKED ") && !said.contains("CHECKED 0"), "{said}");
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
+    let _ = std::fs::remove_dir_all(&game);
+}
