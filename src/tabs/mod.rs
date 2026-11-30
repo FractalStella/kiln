@@ -9,7 +9,8 @@ use std::{
 
 pub mod animate;
 pub mod brushes;
-pub mod build;
+pub mod scene3d;
+pub use scene3d as build;
 pub mod customize;
 #[cfg(not(feature = "plugins"))]
 pub mod cut;
