@@ -569,7 +569,7 @@ func refresh_store() -> void:
 		var note := left_text(time_left(b))
 		var row := _row("%s\n%s" % [str(b.get("name", id)), note] if note != "" else str(b.get("name", id)))
 		for count in [1, 10]:
-			var price := int(cost.get("amount", 160)) * count
+			var price: int = int(cost.get("amount", 160)) * int(count)
 			_action(row, "Pull_%s_%d" % [id, count], "Pull %d: %d %s" % [count, price, currency_name(money)], "" if balance(money) >= price else "currency", func() -> void: _store_pull(id, count))
 		if spark_ready(id):
 			for wanted in b.get("featured", {}).get(str(b.get("top", "5")), []):
