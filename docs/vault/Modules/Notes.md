@@ -14,3 +14,10 @@ Note list/tree left, editor, backlinks.
 
 ## Status
 - 2026-11-17: redesigned. Notebook buttons moved from the right panel into ⋯; view switch moved to the top bar; empty state offers New note / Import.
+
+## Changes from the 2026-11-29 sweeps
+
+- F1: deleting a note asks first or can be undone.
+- F2: same for Team people, Sound FX sounds and Particle emitters.
+- G12: one way to do each thing on empty screens.
+- Source: the board cards 238-290 and Plans/AimCheck, AimCheck2. Written 2026-11-30 from those lists; each line was not re-checked in the code.

@@ -26,3 +26,13 @@ Not supported (reported as errors): properties with get/set, generics beyond cal
 With an engine running, problems are Godot's own (`modules/engine/engine_lint.rs`, Brain/Gotchas.md "Script problems come from Godot's own analyzer"); the Rust checker below is the instant first answer and the fallback.
 `ember/lint.rs` (checks), `ember/warnings.rs` (Godot's warning codes, default levels, project settings, `@warning_ignore`), `ember/types.rs` (type checks and unsafe access), `ember/conversions.rs` (implicit conversions from Godot). Behaviour and measurements: Brain/Gotchas.md "Kiln lint follows Godot's warning model". Tests: `src/ember/conformance.rs` against Godot's own GDScript tests.
 - 2026-11-30 conversion rules: `var x := 1;` and `(a := 1)` keep inference. Return type `void` = `-> void`; `var` = no declared type (an old `void` method that returns a value stays untyped). A script's own constants keep their exact names both ways (old `[KeepName]` lines are ignored). A comment on an opening line stays on that line (`SK::Head`). `names.rs`, `parse.rs`, `emit.rs`.
+
+## Changes from the 2026-11-29 sweeps
+
+- Card 248: Creating a C# script no longer opens a blank terminal.
+- Card 249: C# checker on Windows (cause inferred, not reproduced).
+- Card 250: Namespace warning in new C# scripts.
+- Card 251: Why new C# scripts use a partial class.
+- Card 259: Completion after Vector2. and similar.
+- Card 260: Running a game no longer opens terminal windows.
+- Source: the board cards 238-290 and Plans/AimCheck, AimCheck2. Written 2026-11-30 from those lists; each line was not re-checked in the code.

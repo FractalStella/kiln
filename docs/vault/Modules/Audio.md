@@ -41,3 +41,9 @@ OWNER: 'pretty much unusable'. Mode switch Record / Compose (tracker) / Arrange+
   button (records onto the selected track, latency compensation), audio device sheet Apply, export folder / zip dialogs.
 
 - 2026-11-28: Edit tab (src/modules/wavedit.rs, Audacity keys). Foley is now the Sounds tab here.
+
+## Changes from the 2026-11-29 sweeps
+
+- Card 255: Sound FX no longer autoplays loudly.
+- Card 256: Sound FX play button works.
+- Source: the board cards 238-290 and Plans/AimCheck, AimCheck2. Written 2026-11-30 from those lists; each line was not re-checked in the code.

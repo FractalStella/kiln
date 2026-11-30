@@ -17,3 +17,14 @@ Top bar: kind filter (All, Godot, Web, Software, Other, Not cloned), search | **
 
 ## R9 additions
 vcs.rs = local git (all tested on temp repos); remote.rs = GitHub writes, device flow, steamcmd; tools.rs = the Git tools window (Files, Branches & tags, Merge, GitHub, Setup). net.rs credentials try ssh-agent then ~/.ssh keys.
+
+## Changes from the 2026-11-29 sweeps
+
+- Card 239: Now called Git Tracker and follows the current project.
+- Card 286: Sign-in offered when GitHub refuses.
+- Card 287: Import from a Git address.
+- Card 289: Fetches when a tracked project opens.
+- G4: a failed save no longer marks a conflict resolved.
+- G16: Open in editor on Windows (not run on Windows).
+- G17: a failed password-store read is remembered.
+- Source: the board cards 238-290 and Plans/AimCheck, AimCheck2. Written 2026-11-30 from those lists; each line was not re-checked in the code.

@@ -14,3 +14,11 @@ Sheet tabs, formula bar, grid; primary Export CSV.
 
 ## Status
 - 2026-11-17: redesigned. Six row/column buttons replaced by right-click menus, + cells and ⋯; sheet tabs moved from the bottom bar to the top bar; sample data formulas fixed (they were off by one row).
+
+## Changes from the 2026-11-29 sweeps
+
+- Card 265: Entering a number keeps the cell box.
+- Card 266: Clicking cells while writing a formula.
+- Card 267: Cursor goes to the end of the formula after a multi-select.
+- Card 268: Charts placed with the cells.
+- Source: the board cards 238-290 and Plans/AimCheck, AimCheck2. Written 2026-11-30 from those lists; each line was not re-checked in the code.

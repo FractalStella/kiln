@@ -22,3 +22,8 @@ Mode switch Generate / Pattern / Shader / Nodes; preview (2D + 3D) prominent; pa
 - Hand-test: Export popups in all four (save dialogs, Add / Update texture, Replace / Overlay submenus from a Paint "send to Generate"), Animation section + preview playback, Draw undo/redo in the top bar, shader Code toggle + edit as code, Screen effects mode, node Presets / + Add node / Del key.
 
 - 2026-11-28: Build tab (src/modules/texmix.rs): layered seamless textures.
+
+## Changes from the 2026-11-29 sweeps
+
+- G20: sub-tab names no longer shrink to ellipses.
+- Source: the board cards 238-290 and Plans/AimCheck, AimCheck2. Written 2026-11-30 from those lists; each line was not re-checked in the code.

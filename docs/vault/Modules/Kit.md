@@ -31,3 +31,37 @@ Host Play adds the scene to the root window and captures the root viewport, so c
 - **KilnBattle** (battle.gd), **KilnTime** (time.gd), **KilnQuests** (quests.gd), **KilnRelations** (relations.gd), **KilnCutscene** (cutscene.gd), **KilnMods** (mods.gd): data in kiln/*.json, each mirrors its state into KilnSave variables or flags so event conditions work; event commands battle, quest, relation, advance_time, set_time, cutscene. **KilnJiggle** (jiggle.gd) and **KilnLipSync** (lipsync.gd) are classes, not autoloads. KilnGallery gained silhouettes/options/image viewer/unlock-all and KilnMusicRoom (music_room.gd). Details and data shapes: assets/kit/README.md. Tests: 130+ checks in tests/kit_fixture/tests/runner.gd.
 - **Plugins, not built in (owner rule 2026-11-25):** the engine stays blank; every kit is an opt-in plugin, a new project has none, exports carry only what is switched on. Event commands are registered by the plugin that owns them (`KilnEvents.register_command`), not written into events.gd. Own plugins: `addons/<id>/kiln_plugin.json` (src/modules/engine/plugins.rs; Hub tab "Plugins", + New plugin scaffolds a starter). Exports: src/modules/engine/lean.rs adds an exclude filter for editor-only files and switched-off plugin folders to every export preset before a build and shows the numbers in the presets window.
 
+
+## Changes from the 2026-11-29 sweeps
+
+- Card 238: Shows which modules a project uses.
+- Card 240: Larger Add a module window.
+- Card 246: No repeated asking where to save or whether to use Git.
+- Card 257: Moving and reordering modules on the wall.
+- Card 269: Tabs can be reordered and grouped.
+- Card 270: Recent files only from the current project.
+- Card 282: Clearer colour use.
+- Card 283: Better next steps after importing.
+- Card 284: Left-aligned text in the beginner guide.
+- Card 285: Project overview on Home.
+- Card 288: Forge loads for projects that can use it.
+- Card 290: Home widgets per module.
+- F5: rename a saved file from the File menu.
+- F7: sign-in waits for a click.
+- F11 (partly): shared key map in the main lists.
+- F12: Ctrl+Z works while a control has focus.
+- F13: popup lists keep a usable height.
+- F14: app-wide volume and mute.
+- F15: Home counts say when they stop early.
+- F19: module groups can be reordered.
+- F20: GitHub key kept in the system password store where there is one.
+- F21: Home re-reads only changed boards.
+- G1: top bar no longer overlaps.
+- G3: a new project no longer lists built-ins as yours.
+- G9: no second File menu.
+- G10: one Export button and window.
+- G11: on-screen instructions trimmed.
+- G13: settings in one place.
+- G14 (partly): Undo and Redo placement.
+- G21 (partly): greyed buttons say why.
+- Source: the board cards 238-290 and Plans/AimCheck, AimCheck2. Written 2026-11-30 from those lists; each line was not re-checked in the code.

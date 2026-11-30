@@ -19,3 +19,8 @@ Brush list left, settings categories middle, drawing pad right; primary Export s
 
 ## Status
 - 2026-11-17: redesigned to the Brush Studio layout. Exports untested in real apps (see note in memory).
+
+## Changes from the 2026-11-29 sweeps
+
+- G22: export reports side pictures that failed.
+- Source: the board cards 238-290 and Plans/AimCheck, AimCheck2. Written 2026-11-30 from those lists; each line was not re-checked in the code.

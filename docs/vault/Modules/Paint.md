@@ -24,3 +24,8 @@ over the canvas; primary Export PNG.
 - Hand-test: picker popover (open, double-click rename, right-click menu, New/Import cards), colour popover (secondary, hex), palette bar Shift+click remove, Adjust live preview + Apply in the card, Animate preview in the card, 1280x720 top bar fit.
 
 - 2026-11-28: Smooth brush (paint/soft.rs) and layers (paint/layers.rs).
+
+## Changes from the 2026-11-29 sweeps
+
+- G2: brush bar no longer overlaps at 1100 wide.
+- Source: the board cards 238-290 and Plans/AimCheck, AimCheck2. Written 2026-11-30 from those lists; each line was not re-checked in the code.

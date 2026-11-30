@@ -93,3 +93,28 @@ Host changes of the same night: READY 2 protocol version, input via `Input.parse
 
 ## Panels (2026-11-29)
 - inspector_pages.rs (page rail), dock_tabs.rs (six bottom tabs), console.rs (messages), problems.rs, library.rs + library_bar.rs, anim_panel.rs (toolbar, list, tracks, curves, picked key, easy start), frame_strip.rs, state_editor.rs.
+
+## Changes from the 2026-11-29 sweeps
+
+- Card 245: Forge listed first in Add a module.
+- Card 247: One export flow: to Forge or to a file.
+- Card 258: A new script from a node attaches to it.
+- Card 261: Play controls moved to the middle.
+- Card 262: Fixed the invalid UID warning.
+- Card 271: The getting-started guide moves on past Play.
+- Card 272: File previews and colours in Forge.
+- Card 273: Choosing the editor that opens files.
+- Card 274: Text files open in the code editor.
+- Card 275: Files with a module open in that module.
+- Card 276: Ctrl+click opens documentation.
+- Card 277: Show references and similar editor actions.
+- Card 278: Delete and keys work in the Files list.
+- Card 279: Simpler Windows and Linux export.
+- Card 280: Icons on Play, step and friends.
+- Card 281: Clearer mark for C# versus GDScript games.
+- F6: modules export on save, or say why not.
+- F8 (partly at the time; finished 2026-11-30): export work off the screen thread.
+- F9: Git history read in the background.
+- G6: Forge data reports failed saves.
+- G15: FBX and video reading in the background.
+- Source: the board cards 238-290 and Plans/AimCheck, AimCheck2. Written 2026-11-30 from those lists; each line was not re-checked in the code.

@@ -19,3 +19,10 @@ Node canvas, node text editor on selection, characters list; play-through previe
 - 2026-11-17 (later): ink export (unit-tested; inklecate not installed, so not compiled). Hand-test: Export → Ink script on the sample story, open it in Inky.
 
 - 2026-11-28: script_lines() is what Scenes uses.
+
+## Changes from the 2026-11-29 sweeps
+
+- Card 242: Ligatures can be turned off.
+- Card 243: The graph updates while typing.
+- Card 244: Editing happens on the nodes, not a right panel.
+- Source: the board cards 238-290 and Plans/AimCheck, AimCheck2. Written 2026-11-30 from those lists; each line was not re-checked in the code.

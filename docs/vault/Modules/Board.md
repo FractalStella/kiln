@@ -17,3 +17,8 @@ Board tabs, columns, card detail on the right.
 - 2026-11-17: top bar rebuilt: it wrapped and overlapped at 1280 (Split over the quick filters). Quick filters, owner and types moved into one Filter popover; swimlanes into Display.
 
 - 2026-11-28: Roadmap view; waits-for shown in all views; owners come from Team.
+
+## Changes from the 2026-11-29 sweeps
+
+- F3 (partly): undo for lists; Audio Studio still has none.
+- Source: the board cards 238-290 and Plans/AimCheck, AimCheck2. Written 2026-11-30 from those lists; each line was not re-checked in the code.
