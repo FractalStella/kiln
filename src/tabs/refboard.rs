@@ -449,8 +449,8 @@ impl Tab for RefBoard {
                 if it.w == 0 { p.rect_filled(r, 6.0, Color32::from_rgb(232, 206, 128)); if self.editing != Some(it.id) { p.text(r.min + vec2(10.0, 8.0) * self.zoom, egui::Align2::LEFT_TOP, &it.text, egui::FontId::proportional(15.0 * it.scale * self.zoom), hearth_ink()); } }
                 else if let Some(pic) = self.pics.get_mut(&it.id) {
                     let size = [it.w as usize, it.h as usize]; let rgba = pic.rgba.clone();
-                    let tex = if it.grey { pic.grey.get_or_insert_with(|| { let g: Vec<u8> = rgba.chunks_exact(4).flat_map(|c| { let l = (0.299 * c[0] as f32 + 0.587 * c[1] as f32 + 0.114 * c[2] as f32) as u8; [l, l, l, c[3]] }).collect(); ctx.load_texture(format!("ref_g{}", it.id), egui::ColorImage::from_rgba_unmultiplied(size, &g), egui::TextureOptions::LINEAR) }) }
-                        else { pic.tex.get_or_insert_with(|| ctx.load_texture(format!("ref_{}", it.id), egui::ColorImage::from_rgba_unmultiplied(size, &rgba), egui::TextureOptions::LINEAR)) };
+                    let tex = if it.grey { pic.grey.get_or_insert_with(|| { let g: Vec<u8> = rgba.chunks_exact(4).flat_map(|c| { let l = (0.299 * c[0] as f32 + 0.587 * c[1] as f32 + 0.114 * c[2] as f32) as u8; [l, l, l, c[3]] }).collect(); crate::ui::texture::upload(&ctx, format!("ref_g{}", it.id), size, &g, egui::TextureOptions::LINEAR) }) }
+                        else { pic.tex.get_or_insert_with(|| crate::ui::texture::upload(&ctx, format!("ref_{}", it.id), size, &rgba, egui::TextureOptions::LINEAR)) };
                     let mut uv = [pos2(0.0, 0.0), pos2(1.0, 0.0), pos2(1.0, 1.0), pos2(0.0, 1.0)]; if it.flip { uv.swap(0, 1); uv.swap(2, 3); } uv.rotate_left((4 - it.turn as usize % 4) % 4);
                     let tint = Color32::WHITE.gamma_multiply(it.opacity);
                     let mut mesh = egui::Mesh::with_texture(tex.id()); let corners = [r.left_top(), r.right_top(), r.right_bottom(), r.left_bottom()];

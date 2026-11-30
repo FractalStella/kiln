@@ -936,9 +936,11 @@ impl Board {
     fn tex(&mut self, ctx: &egui::Context, id: u32) {
         if let Some(s) = self.imgs.get_mut(&id) {
             if s.tex.is_none() {
-                s.tex = Some(ctx.load_texture(
+                s.tex = Some(crate::ui::texture::upload(
+                    ctx,
                     format!("board_{id}"),
-                    egui::ColorImage::from_rgba_unmultiplied([s.w as usize, s.h as usize], &s.rgba),
+                    [s.w as usize, s.h as usize],
+                    &s.rgba,
                     egui::TextureOptions::LINEAR,
                 ));
             }

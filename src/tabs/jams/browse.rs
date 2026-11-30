@@ -516,9 +516,11 @@ impl Browse {
         }
         for (k, m) in self.thumbs.iter_mut() {
             if m.tex.is_none() {
-                m.tex = Some(ctx.load_texture(
+                m.tex = Some(crate::ui::texture::upload(
+                    &ctx,
                     format!("browse_{k}"),
-                    egui::ColorImage::from_rgba_unmultiplied([m.w as usize, m.h as usize], &m.rgba),
+                    [m.w as usize, m.h as usize],
+                    &m.rgba,
                     egui::TextureOptions::LINEAR,
                 ));
             }

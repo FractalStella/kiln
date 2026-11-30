@@ -162,9 +162,11 @@ fn thumb(ctx: &egui::Context, proj: &Path, rel: &str) -> Option<egui::TextureId>
     let path = proj.join(rel.trim_start_matches("res://"));
     let tex = crate::imgfmt::open(&path).ok().map(|im| {
         let im = im.thumbnail(220, 150).to_rgba8();
-        ctx.load_texture(
+        crate::ui::texture::upload(
+            ctx,
             format!("wall:{rel}"),
-            egui::ColorImage::from_rgba_unmultiplied([im.width() as usize, im.height() as usize], im.as_raw()),
+            [im.width() as usize, im.height() as usize],
+            im.as_raw(),
             egui::TextureOptions::LINEAR,
         )
     });

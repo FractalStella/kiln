@@ -645,9 +645,11 @@ impl UiDesign {
         Some(
             i.tex
                 .get_or_insert_with(|| {
-                    ctx.load_texture(
+                    crate::ui::texture::upload(
+                        ctx,
                         format!("ui_img_{id}"),
-                        egui::ColorImage::from_rgba_unmultiplied([i.w as usize, i.h as usize], &i.rgba),
+                        [i.w as usize, i.h as usize],
+                        &i.rgba,
                         egui::TextureOptions::LINEAR,
                     )
                 })

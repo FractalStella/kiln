@@ -189,11 +189,7 @@ impl Mind {
                 let (w, h) = i.dimensions();
                 self.tex.insert(
                     o.img,
-                    ctx.load_texture(
-                        format!("mind-{}", o.img),
-                        egui::ColorImage::from_rgba_unmultiplied([w as usize, h as usize], &i),
-                        egui::TextureOptions::LINEAR,
-                    ),
+                    crate::ui::texture::upload(ctx, format!("mind-{}", o.img), [w as usize, h as usize], &i, egui::TextureOptions::LINEAR),
                 );
             }
         }

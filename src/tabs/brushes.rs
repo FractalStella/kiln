@@ -584,9 +584,11 @@ impl Brushes {
         }
         let m = if slot == 0 { b.tip_picture() } else { b.mask(slot) };
         let px: Vec<u8> = m.a.iter().flat_map(|v| [235, 228, 218, *v]).collect();
-        let t = ctx.load_texture(
+        let t = crate::ui::texture::upload(
+            ctx,
             format!("brush_pic_{slot}_{}", self.pic_tex.len()),
-            egui::ColorImage::from_rgba_unmultiplied([m.w, m.h], &px),
+            [m.w, m.h],
+            &px,
             egui::TextureOptions::LINEAR,
         );
         let id = t.id();

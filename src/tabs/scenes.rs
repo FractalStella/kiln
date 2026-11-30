@@ -220,9 +220,11 @@ impl Scenes {
                         rigasset::sheet(&asset, c).map(|(w, h, px)| {
                             (
                                 c.name.clone(),
-                                ctx.load_texture(
+                                crate::ui::texture::upload(
+                                    ctx,
                                     format!("sc_{name}_{}", c.name),
-                                    egui::ColorImage::from_rgba_unmultiplied([w as usize, h as usize], &px),
+                                    [w as usize, h as usize],
+                                    &px,
                                     egui::TextureOptions::LINEAR,
                                 ),
                             )
@@ -243,11 +245,7 @@ impl Scenes {
             .entry(path.to_string())
             .or_insert_with(|| {
                 std::fs::read(path).ok().and_then(|b| crate::project::decode_rgba(&b)).map(|(w, h, px)| {
-                    ctx.load_texture(
-                        format!("sc_img_{path}"),
-                        egui::ColorImage::from_rgba_unmultiplied([w as usize, h as usize], &px),
-                        egui::TextureOptions::LINEAR,
-                    )
+                    crate::ui::texture::upload(ctx, format!("sc_img_{path}"), [w as usize, h as usize], &px, egui::TextureOptions::LINEAR)
                 })
             })
             .clone()
@@ -1305,10 +1303,7 @@ impl Tab for Scenes {
         }
     }
     fn save_entries(&self, _cx: &mut TabCtx) -> Vec<(String, Vec<u8>)> {
-        if self.g == Game::default() {
-            return vec![];
-        }
-        vec![("scenes.json".into(), serde_json::to_vec(&self.g).unwrap_or_default())]
+        crate::tabs::json_entry("scenes.json", &self.g, &Game::default())
     }
     fn load_entries(&mut self, e: &HashMap<String, Vec<u8>>, _cx: &mut TabCtx) {
         let rev = self.rev + 1;

@@ -1279,9 +1279,11 @@ impl Tab for Jams {
         ctx.request_repaint_after(std::time::Duration::from_secs(30));
         for (k, m) in self.imgs.iter_mut() {
             if m.tex.is_none() {
-                m.tex = Some(ctx.load_texture(
+                m.tex = Some(crate::ui::texture::upload(
+                    &ctx,
                     format!("jam_{k}"),
-                    egui::ColorImage::from_rgba_unmultiplied([m.w as usize, m.h as usize], &m.rgba),
+                    [m.w as usize, m.h as usize],
+                    &m.rgba,
                     egui::TextureOptions::LINEAR,
                 ));
             }

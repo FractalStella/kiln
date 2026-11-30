@@ -875,11 +875,8 @@ impl Editor {
         if !self.tex.contains_key(&k) {
             let img = crate::imgfmt::load(data).ok()?.to_rgba8();
             let (w, h) = img.dimensions();
-            let t = ctx.load_texture(
-                format!("scribe-img-{k}"),
-                egui::ColorImage::from_rgba_unmultiplied([w as usize, h as usize], &img),
-                egui::TextureOptions::LINEAR,
-            );
+            let t =
+                crate::ui::texture::upload(ctx, format!("scribe-img-{k}"), [w as usize, h as usize], &img, egui::TextureOptions::LINEAR);
             self.tex.insert(k, t);
         }
         self.tex.get(&k).map(|t| t.id())

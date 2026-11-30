@@ -589,11 +589,7 @@ impl Particles {
                     .texs
                     .entry(5)
                     .or_insert_with(|| {
-                        ctx.load_texture(
-                            "fx_custom",
-                            egui::ColorImage::from_rgba_unmultiplied([w as usize, h as usize], &px),
-                            egui::TextureOptions::LINEAR,
-                        )
+                        crate::ui::texture::upload(ctx, "fx_custom", [w as usize, h as usize], &px, egui::TextureOptions::LINEAR)
                     })
                     .id();
             }
@@ -602,9 +598,7 @@ impl Particles {
         let px = self.looks[l as usize].clone();
         self.texs
             .entry(l)
-            .or_insert_with(|| {
-                ctx.load_texture(format!("fx_{l}"), egui::ColorImage::from_rgba_unmultiplied([TEX, TEX], &px), egui::TextureOptions::LINEAR)
-            })
+            .or_insert_with(|| crate::ui::texture::upload(ctx, format!("fx_{l}"), [TEX, TEX], &px, egui::TextureOptions::LINEAR))
             .id()
     }
     fn render_loop(&self, size: usize) -> Vec<Vec<u8>> {
@@ -646,11 +640,7 @@ impl Particles {
                 }
             }
             let px = raster(&fx, &best, &self.looks, None, s, s, vec2(s as f32 * 0.5, s as f32 * 0.62), s as f32 / 170.0);
-            self.thumbs.push(ctx.load_texture(
-                format!("fx_preset_{n}"),
-                egui::ColorImage::from_rgba_unmultiplied([s, s], &px),
-                egui::TextureOptions::LINEAR,
-            ));
+            self.thumbs.push(crate::ui::texture::upload(ctx, format!("fx_preset_{n}"), [s, s], &px, egui::TextureOptions::LINEAR));
         }
     }
     fn file_name(&self) -> String {

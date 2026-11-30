@@ -382,11 +382,7 @@ impl Present {
                 let (w, h) = img.dimensions();
                 self.tex.insert(
                     k.clone(),
-                    ctx.load_texture(
-                        format!("present-{k}"),
-                        egui::ColorImage::from_rgba_unmultiplied([w as usize, h as usize], &img),
-                        egui::TextureOptions::LINEAR,
-                    ),
+                    crate::ui::texture::upload(ctx, format!("present-{k}"), [w as usize, h as usize], &img, egui::TextureOptions::LINEAR),
                 );
             }
         }

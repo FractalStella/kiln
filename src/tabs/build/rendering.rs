@@ -678,9 +678,11 @@ impl BuildTab {
                     if let Some(t) = &mut self.rendering.tracing {
                         if t.picture.is_none() {
                             if let Some(px) = &t.latest {
-                                t.picture = Some(ui.ctx().load_texture(
+                                t.picture = Some(crate::ui::texture::upload(
+                                    &ui.ctx(),
                                     "traced_preview",
-                                    egui::ColorImage::from_rgba_unmultiplied([t.size.0 as usize, t.size.1 as usize], px),
+                                    [t.size.0 as usize, t.size.1 as usize],
+                                    px,
                                     egui::TextureOptions::LINEAR,
                                 ));
                             }

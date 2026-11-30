@@ -17,7 +17,7 @@ thread_local! { static ATLAS_CELL: RefCell<Option<Atlas>> = const { RefCell::new
 fn load(ctx: &egui::Context) -> Option<Atlas> {
     let img = image::load_from_memory(ATLAS).ok()?.to_rgba8();
     let (w, h) = (img.width() as usize, img.height() as usize);
-    let tex = ctx.load_texture("godot_icons", egui::ColorImage::from_rgba_unmultiplied([w, h], img.as_raw()), TextureOptions::LINEAR);
+    let tex = crate::ui::texture::upload(ctx, "godot_icons", [w, h], img.as_raw(), TextureOptions::LINEAR);
     let index = NAMES.lines().enumerate().map(|(i, n)| (n, i)).collect();
     Some(Atlas { tex, index, rows: h / 32 })
 }

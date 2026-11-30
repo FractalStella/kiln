@@ -1214,11 +1214,7 @@ impl Rooms {
                 };
                 let (tw, th) = (128usize, 96usize);
                 let (px, _) = render(&doc, &[], tw, th);
-                ctx.load_texture(
-                    format!("rooms_thumb_{k}"),
-                    egui::ColorImage::from_rgba_unmultiplied([tw, th], &px),
-                    egui::TextureOptions::LINEAR,
-                )
+                crate::ui::texture::upload(ctx, format!("rooms_thumb_{k}"), [tw, th], &px, egui::TextureOptions::LINEAR)
             })
             .collect();
     }

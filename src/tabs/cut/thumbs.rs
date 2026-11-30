@@ -179,9 +179,11 @@ impl Thumbs {
         if let Some(rx) = &self.rx {
             while let Ok((id, img)) = rx.try_recv() {
                 let tex = img.map(|i| {
-                    ctx.load_texture(
+                    crate::ui::texture::upload(
+                        ctx,
                         format!("cut_thumb_{id}"),
-                        egui::ColorImage::from_rgba_unmultiplied([i.width() as usize, i.height() as usize], i.as_raw()),
+                        [i.width() as usize, i.height() as usize],
+                        i.as_raw(),
                         egui::TextureOptions::LINEAR,
                     )
                 });

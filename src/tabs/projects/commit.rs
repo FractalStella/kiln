@@ -69,9 +69,11 @@ fn look(ctx: &egui::Context, project: &Path, file: &FileState) -> Preview {
         let img = if img.width().max(img.height()) > side { img.thumbnail(side, side) } else { img };
         let rgba = img.to_rgba8();
         return Preview::Picture(
-            ctx.load_texture(
+            crate::ui::texture::upload(
+                ctx,
                 "projects_preview",
-                egui::ColorImage::from_rgba_unmultiplied([rgba.width() as usize, rgba.height() as usize], &rgba),
+                [rgba.width() as usize, rgba.height() as usize],
+                &rgba,
                 egui::TextureOptions::LINEAR,
             ),
             size,

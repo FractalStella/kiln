@@ -162,11 +162,7 @@ impl Notes {
         let i = if i.width().max(i.height()) > max { i.thumbnail(max, max) } else { i };
         let i = i.to_rgba8();
         let (w, h) = i.dimensions();
-        let t = ctx.load_texture(
-            format!("note-{id}"),
-            egui::ColorImage::from_rgba_unmultiplied([w as usize, h as usize], &i),
-            egui::TextureOptions::LINEAR,
-        );
+        let t = crate::ui::texture::upload(ctx, format!("note-{id}"), [w as usize, h as usize], &i, egui::TextureOptions::LINEAR);
         tex.insert(id, t.clone());
         Some(t)
     }

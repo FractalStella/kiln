@@ -320,9 +320,11 @@ impl PhotoTab {
                 } else {
                     (**image).clone()
                 };
-                ctx.load_texture(
+                crate::ui::texture::upload(
+                    ctx,
                     format!("photo_{key}"),
-                    egui::ColorImage::from_rgba_unmultiplied([shown.width() as usize, shown.height() as usize], shown.as_raw()),
+                    [shown.width() as usize, shown.height() as usize],
+                    shown.as_raw(),
                     egui::TextureOptions { magnification: egui::TextureFilter::Nearest, ..egui::TextureOptions::LINEAR },
                 )
             })

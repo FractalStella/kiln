@@ -619,7 +619,7 @@ impl Tab for TexMix {
         "Stack layers of noise, cells, bricks, lines and colour; each mixes with what is under it\nEverything tiles seamlessly. Pick a layer to change its size, warp, colours and mixing\nStart from Rock, Brick wall and others, or Blank\nSave PNG, save a normal map for 3D lighting, or send it to Assets"
     }
     fn save_entries(&self, _cx: &mut TabCtx) -> Vec<(String, Vec<u8>)> {
-        if self.mix == start(1) { vec![] } else { vec![("texmix.json".to_string(), serde_json::to_vec(&self.mix).unwrap_or_default())] }
+        crate::tabs::json_entry("texmix.json", &self.mix, &start(1))
     }
     fn load_entries(&mut self, e: &HashMap<String, Vec<u8>>, _cx: &mut TabCtx) {
         let rev = self.rev + 1;

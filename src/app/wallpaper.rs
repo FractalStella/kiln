@@ -130,9 +130,11 @@ pub fn builtin_texture(ctx: &egui::Context, id: &str) -> Option<TextureHandle> {
                 .or_insert_with(|| {
                     crate::imgfmt::open(&path).ok().map(|img| {
                         let rgba = fit_to_gpu(ctx, img).to_rgba8();
-                        ctx.load_texture(
+                        crate::ui::texture::upload(
+                            ctx,
                             format!("own_wallpaper_{id}"),
-                            egui::ColorImage::from_rgba_unmultiplied([rgba.width() as usize, rgba.height() as usize], rgba.as_raw()),
+                            [rgba.width() as usize, rgba.height() as usize],
+                            rgba.as_raw(),
                             TextureOptions::LINEAR,
                         )
                     })
@@ -157,13 +159,15 @@ pub fn builtin_texture(ctx: &egui::Context, id: &str) -> Option<TextureHandle> {
                     px.push(255);
                 }
             }
-            Some(ctx.load_texture(format!("builtin_{id}"), egui::ColorImage::from_rgba_unmultiplied([w, h], &px), TextureOptions::LINEAR))
+            Some(crate::ui::texture::upload(ctx, format!("builtin_{id}"), [w, h], &px, TextureOptions::LINEAR))
         } else {
             BUILTIN.iter().find(|b| b.0 == id).and_then(|b| crate::imgfmt::load(b.2).ok()).map(|img| {
                 let rgba = fit_to_gpu(ctx, img).to_rgba8();
-                ctx.load_texture(
+                crate::ui::texture::upload(
+                    ctx,
                     format!("builtin_{id}"),
-                    egui::ColorImage::from_rgba_unmultiplied([rgba.width() as usize, rgba.height() as usize], rgba.as_raw()),
+                    [rgba.width() as usize, rgba.height() as usize],
+                    rgba.as_raw(),
                     TextureOptions::LINEAR,
                 )
             })
@@ -337,9 +341,11 @@ pub fn texture(ctx: &egui::Context, key: &str) -> Option<TextureHandle> {
         let tex: Option<TextureHandle> = if stamp.is_some() {
             crate::imgfmt::open(&path).ok().map(|img| {
                 let rgba = fit_to_gpu(ctx, img).to_rgba8();
-                ctx.load_texture(
+                crate::ui::texture::upload(
+                    ctx,
                     format!("wallpaper_{key}"),
-                    egui::ColorImage::from_rgba_unmultiplied([rgba.width() as usize, rgba.height() as usize], rgba.as_raw()),
+                    [rgba.width() as usize, rgba.height() as usize],
+                    rgba.as_raw(),
                     TextureOptions::LINEAR,
                 )
             })

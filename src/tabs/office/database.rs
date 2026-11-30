@@ -1332,11 +1332,7 @@ impl Tab for Database {
         }
     }
     fn save_entries(&self, _cx: &mut TabCtx) -> Vec<(String, Vec<u8>)> {
-        if self.book == Book::default() {
-            vec![]
-        } else {
-            vec![("book.json".to_string(), serde_json::to_vec(&self.book).unwrap_or_default())]
-        }
+        crate::tabs::json_entry("book.json", &self.book, &Book::default())
     }
     fn load_entries(&mut self, e: &HashMap<String, Vec<u8>>, _cx: &mut TabCtx) {
         self.book = e.get("book.json").and_then(|b| crate::project::parse(b)).unwrap_or_default();

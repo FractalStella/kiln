@@ -513,9 +513,11 @@ impl Engine {
             if let Some(proj) = self.project() {
                 if let Ok(img) = crate::imgfmt::open(proj.join(tex_now.trim_start_matches("res://"))) {
                     let rgba = img.to_rgba8();
-                    let t = ui.ctx().load_texture(
+                    let t = crate::ui::texture::upload(
+                        &ui.ctx(),
                         "tile_palette",
-                        egui::ColorImage::from_rgba_unmultiplied([rgba.width() as usize, rgba.height() as usize], rgba.as_raw()),
+                        [rgba.width() as usize, rgba.height() as usize],
+                        rgba.as_raw(),
                         egui::TextureOptions::NEAREST,
                     );
                     self.xf.ttex = Some((tex_now.clone(), t));
@@ -551,9 +553,11 @@ impl Engine {
             if let Some(proj) = self.project() {
                 if let Ok(img) = crate::imgfmt::open(proj.join(tex_path.trim_start_matches("res://"))) {
                     let rgba = img.to_rgba8();
-                    let t = ui.ctx().load_texture(
+                    let t = crate::ui::texture::upload(
+                        &ui.ctx(),
                         "tile_palette",
-                        egui::ColorImage::from_rgba_unmultiplied([rgba.width() as usize, rgba.height() as usize], rgba.as_raw()),
+                        [rgba.width() as usize, rgba.height() as usize],
+                        rgba.as_raw(),
                         egui::TextureOptions::NEAREST,
                     );
                     self.xf.ttex = Some((tex_path.clone(), t));

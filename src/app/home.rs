@@ -201,9 +201,11 @@ impl Home {
             }
         }
         let tex = std::fs::read(&path).ok().and_then(|b| crate::project::decode_rgba(&b)).map(|(w, h, px)| {
-            ctx.load_texture(
+            crate::ui::texture::upload(
+                ctx,
                 format!("thumb_{}", path.display()),
-                egui::ColorImage::from_rgba_unmultiplied([w as usize, h as usize], &px),
+                [w as usize, h as usize],
+                &px,
                 egui::TextureOptions::LINEAR,
             )
         });
@@ -1078,9 +1080,11 @@ impl Home {
                 .or_insert_with(|| {
                     picture_of(m.id).and_then(|b| crate::imgfmt::load(b).ok()).map(|i| {
                         let i = i.to_rgba8();
-                        ui.ctx().load_texture(
+                        crate::ui::texture::upload(
+                            &ui.ctx(),
                             format!("module_{}", m.id),
-                            egui::ColorImage::from_rgba_unmultiplied([i.width() as usize, i.height() as usize], &i),
+                            [i.width() as usize, i.height() as usize],
+                            &i,
                             egui::TextureOptions::LINEAR,
                         )
                     })

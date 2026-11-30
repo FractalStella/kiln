@@ -536,3 +536,7 @@ pub fn origin_label(id: &str) -> String {
     }
     .to_string()
 }
+
+pub fn json_entry<T: serde::Serialize + PartialEq>(name: &str, doc: &T, empty: &T) -> Vec<(String, Vec<u8>)> {
+    if doc == empty { Vec::new() } else { vec![(name.to_string(), serde_json::to_vec(doc).unwrap_or_default())] }
+}

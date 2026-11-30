@@ -1165,11 +1165,7 @@ impl Tab for Vector {
         "V select, A points, P pen, M box, L oval, Y polygon or star, - line, T text\nPen: click for corners, drag for curves; click the first point to close\nPoints: drag anchors and handles, click a line to add one, double-click to switch corner and curve\nCtrl+D duplicate, Ctrl+G group, Ctrl+C and Ctrl+V, arrows nudge, wheel zooms, Space or middle-drag pans\nOpens and saves SVG; exports PNG"
     }
     fn save_entries(&self, _cx: &mut TabCtx) -> Vec<(String, Vec<u8>)> {
-        if self.art == Art::default() {
-            vec![]
-        } else {
-            vec![("vector.json".to_string(), serde_json::to_vec(&self.art).unwrap_or_default())]
-        }
+        crate::tabs::json_entry("vector.json", &self.art, &Art::default())
     }
     fn load_entries(&mut self, e: &HashMap<String, Vec<u8>>, _cx: &mut TabCtx) {
         let rev = self.rev + 1;

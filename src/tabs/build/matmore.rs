@@ -649,9 +649,11 @@ impl BuildTab {
                 ball.renderer.forget_frame();
                 let _ = ball.renderer.render(&fp);
                 if let Some((w, h, px)) = ball.renderer.read_pixels() {
-                    ball.picture = Some(ui.ctx().load_texture(
+                    ball.picture = Some(crate::ui::texture::upload(
+                        &ui.ctx(),
                         "material_ball",
-                        egui::ColorImage::from_rgba_unmultiplied([w as usize, h as usize], &px),
+                        [w as usize, h as usize],
+                        &px,
                         egui::TextureOptions::LINEAR,
                     ));
                 }

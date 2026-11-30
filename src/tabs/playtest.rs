@@ -611,11 +611,7 @@ impl Playtest {
         Some(
             s.tex
                 .get_or_insert_with(|| {
-                    ctx.load_texture(
-                        format!("pt_{id}"),
-                        egui::ColorImage::from_rgba_unmultiplied([s.w as usize, s.h as usize], &s.rgba),
-                        egui::TextureOptions::LINEAR,
-                    )
+                    crate::ui::texture::upload(ctx, format!("pt_{id}"), [s.w as usize, s.h as usize], &s.rgba, egui::TextureOptions::LINEAR)
                 })
                 .clone(),
         )

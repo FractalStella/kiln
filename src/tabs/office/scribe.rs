@@ -725,11 +725,7 @@ impl Tab for Scribe {
         }
     }
     fn save_entries(&self, _cx: &mut TabCtx) -> Vec<(String, Vec<u8>)> {
-        if self.ed.doc == Doc::default() {
-            vec![]
-        } else {
-            vec![("doc.json".to_string(), serde_json::to_vec(&self.ed.doc).unwrap_or_default())]
-        }
+        crate::tabs::json_entry("doc.json", &self.ed.doc, &Doc::default())
     }
     fn load_entries(&mut self, e: &HashMap<String, Vec<u8>>, _cx: &mut TabCtx) {
         let d = e.get("doc.json").and_then(|b| crate::project::parse::<Doc>(b)).unwrap_or_default();

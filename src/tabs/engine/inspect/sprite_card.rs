@@ -27,9 +27,11 @@ fn picture(ctx: &egui::Context, file: &Path) -> Option<egui::TextureHandle> {
         let side = ctx.input(|i| i.max_texture_side).min(2048) as u32;
         let img = if img.width().max(img.height()) > side { img.thumbnail(side, side) } else { img };
         let rgba = img.to_rgba8();
-        ctx.load_texture(
+        crate::ui::texture::upload(
+            ctx,
             format!("sprite_card_{}", file.display()),
-            egui::ColorImage::from_rgba_unmultiplied([rgba.width() as usize, rgba.height() as usize], &rgba),
+            [rgba.width() as usize, rgba.height() as usize],
+            &rgba,
             egui::TextureOptions::NEAREST,
         )
     });

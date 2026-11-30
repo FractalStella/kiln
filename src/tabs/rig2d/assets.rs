@@ -254,11 +254,7 @@ impl Rig2d {
                 px.push(255);
             }
         }
-        let h = ctx.load_texture(
-            format!("asset{}", t.id),
-            egui::ColorImage::from_rgba_unmultiplied([tw, th], &px),
-            egui::TextureOptions::LINEAR,
-        );
+        let h = crate::ui::texture::upload(ctx, format!("asset{}", t.id), [tw, th], &px, egui::TextureOptions::LINEAR);
         self.ext_ui.thumbs.insert(t.id, (t.rev, h.clone()));
         h
     }
