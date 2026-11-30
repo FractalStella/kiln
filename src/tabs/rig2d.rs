@@ -2118,9 +2118,7 @@ fn heat(w: f32) -> Color32 {
 fn wrap_deg(a: f32) -> f32 {
     ((a + 540.0) % 360.0) - 180.0
 }
-fn seg_dist(p: Pos2, a: Pos2, b: Pos2) -> f32 {
-    crate::geom::segment_distance([p.x, p.y], [a.x, a.y], [b.x, b.y])
-}
+use crate::util::shared::seg_dist;
 
 pub struct RigSnap {
     gpu: Gpu,

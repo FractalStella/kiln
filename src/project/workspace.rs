@@ -395,9 +395,7 @@ pub fn menu(ui: &mut egui::Ui, ws: &Workspace) -> Option<Ask> {
     ask
 }
 
-pub fn rgb(c: [u8; 3]) -> egui::Color32 {
-    egui::Color32::from_rgb(c[0], c[1], c[2])
-}
+pub use crate::util::shared::rgb;
 
 #[cfg(test)]
 #[path = "../../tests/unit/project/workspace/tests.rs"]

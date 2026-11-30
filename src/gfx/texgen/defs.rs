@@ -1062,7 +1062,4 @@ pub fn hex_rgb(h: &str) -> [u8; 3] {
     let n = u32::from_str_radix(h, 16).unwrap_or(0);
     [(n >> 16) as u8, (n >> 8) as u8, n as u8]
 }
-#[cfg(test)]
-pub fn rgb_hex(c: [u8; 3]) -> String {
-    format!("#{:02x}{:02x}{:02x}", c[0], c[1], c[2])
-}
+pub use crate::util::shared::rgb_hex;

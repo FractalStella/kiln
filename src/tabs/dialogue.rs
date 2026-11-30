@@ -65,10 +65,8 @@ impl Images {
 }
 
 use crate::util::b64;
+use crate::util::shared::rgb_hex as color_hex;
 pub(crate) use crate::util::unb64_lossy as unb64;
-fn color_hex(c: [u8; 3]) -> String {
-    format!("#{:02x}{:02x}{:02x}", c[0], c[1], c[2])
-}
 fn parse_hex(s: &str) -> [u8; 3] {
     canvas::hex_color(s).map(|c| [c.r(), c.g(), c.b()]).unwrap_or([232, 64, 12])
 }

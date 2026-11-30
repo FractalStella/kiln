@@ -29,9 +29,7 @@ pub fn hex2rgb(h: &str) -> Option<[u8; 3]> {
     let n = u32::from_str_radix(&h, 16).ok()?;
     Some([(n >> 16) as u8, (n >> 8) as u8, n as u8])
 }
-pub fn rgb2hex(c: [u8; 3]) -> String {
-    format!("#{:02x}{:02x}{:02x}", c[0], c[1], c[2])
-}
+pub use crate::util::shared::rgb_hex as rgb2hex;
 
 pub fn palette_presets() -> Vec<(&'static str, Vec<&'static str>)> {
     vec![

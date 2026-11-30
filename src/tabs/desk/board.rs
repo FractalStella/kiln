@@ -287,9 +287,7 @@ pub fn new() -> Box<dyn Tab> {
     Box::new(Board::fresh())
 }
 
-fn rgb(c: [u8; 3]) -> Color32 {
-    Color32::from_rgb(c[0], c[1], c[2])
-}
+use crate::util::shared::rgb;
 fn key(bd: &Bd, id: u32) -> String {
     format!("{}-{id}", bd.key)
 }

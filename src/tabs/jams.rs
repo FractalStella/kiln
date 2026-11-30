@@ -157,9 +157,7 @@ fn store() -> Option<std::path::PathBuf> {
         .map(|d| d.join("jams"))
 }
 
-fn now() -> i64 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64)
-}
+use crate::util::shared::unix_now as now;
 fn offset() -> i64 {
     static O: OnceLock<i64> = OnceLock::new();
     *O.get_or_init(|| {
@@ -316,9 +314,7 @@ fn pill(ui: &mut egui::Ui, text: &str, c: Color32, tip: &str) {
     let tip = if t != text { format!("{text}\n{tip}") } else { tip.to_string() };
     resp.on_hover_text(tip);
 }
-fn rgb(c: [u8; 3]) -> Color32 {
-    Color32::from_rgb(c[0], c[1], c[2])
-}
+use crate::util::shared::rgb;
 fn focus(jams: &[Jam], t: i64) -> Option<&Jam> {
     jams.iter().filter(|j| running(j, t) && j.submitted == 0 && j.status < 3).max_by_key(|j| (j.priority, -j.end))
 }

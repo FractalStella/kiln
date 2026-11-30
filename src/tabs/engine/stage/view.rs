@@ -117,9 +117,7 @@ fn godot_key(k: egui::Key) -> Option<i64> {
     })
 }
 
-fn seg_dist(p: Pos2, a: Pos2, b: Pos2) -> f32 {
-    crate::geom::segment_distance([p.x, p.y], [a.x, a.y], [b.x, b.y])
-}
+use crate::util::shared::seg_dist;
 
 impl Engine {
     pub(super) fn draw_center(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {

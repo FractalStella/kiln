@@ -41,9 +41,7 @@ pub fn port_pos(n: &Node, i: usize) -> Pos2 {
 pub fn in_pos(n: &Node) -> Pos2 {
     pos2(n.x, n.y + HDR / 2.0)
 }
-fn rgb(c: [u8; 3]) -> Color32 {
-    Color32::from_rgb(c[0], c[1], c[2])
-}
+use crate::util::shared::rgb;
 
 fn glyph(t: Ty) -> &'static str {
     match t {
@@ -1195,9 +1193,7 @@ impl DialogueTab {
     }
 }
 
-fn dist_seg(p: Pos2, a: Pos2, b: Pos2) -> f32 {
-    crate::geom::segment_distance([p.x, p.y], [a.x, a.y], [b.x, b.y])
-}
+use crate::util::shared::seg_dist as dist_seg;
 
 #[allow(clippy::too_many_arguments)]
 fn draw_node(painter: &egui::Painter, ctx: &egui::Context, images: &mut Images, d: &Dialogue, n: &Node, r: Rect, z: f32, sel: bool) {

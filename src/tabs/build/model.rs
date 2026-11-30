@@ -655,9 +655,7 @@ pub struct Env {
     pub glow: bool,
     pub glow_intensity: f32,
 }
-fn hex(h: u32) -> [f32; 3] {
-    [(h >> 16 & 255) as f32 / 255.0, (h >> 8 & 255) as f32 / 255.0, (h & 255) as f32 / 255.0]
-}
+use crate::util::shared::hex_to_f32 as hex;
 impl Default for Env {
     fn default() -> Self {
         Env {

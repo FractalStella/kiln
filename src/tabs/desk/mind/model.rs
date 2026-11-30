@@ -405,9 +405,7 @@ impl Obj {
         }
     }
 }
-pub fn seg_dist(p: Pos2, a: Pos2, b: Pos2) -> f32 {
-    crate::geom::segment_distance([p.x, p.y], [a.x, a.y], [b.x, b.y])
-}
+pub use crate::util::shared::seg_dist;
 pub fn poly_dist(p: Pos2, pts: &[Pos2]) -> f32 {
     pts.windows(2).map(|w| seg_dist(p, w[0], w[1])).fold(f32::MAX, f32::min)
 }
