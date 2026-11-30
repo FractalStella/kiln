@@ -5239,7 +5239,8 @@ fn e2e_an_instance_lists_what_it_changed_and_can_put_it_back() {
         })
     };
     until(&mut h, 30, "the rotation is listed", |h| changed(h).is_some_and(|c| c.contains(&"rotation".to_string())));
-    assert!(has(&h, "Changed from the original"));
+    wait_frames(&mut h, 1);
+    assert!(has(&h, "Put back"), "the window is not on screen: {:?}", labels(&h));
     h.state_mut().eng.call("override_revert", json!(["Part", ".", "rotation"]), Rk::Overrides("Part".to_string()));
     until(&mut h, 30, "it is back to the original", |h| changed(h).is_some_and(|c| !c.contains(&"rotation".to_string())));
 }
