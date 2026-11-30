@@ -219,24 +219,9 @@ pub fn display_hz() -> u32 {
 }
 
 #[cfg(test)]
-mod uid_tests {
-    use super::*;
-    #[test] fn a_scene_takes_the_uid_its_script_really_has() {
-        let d = std::env::temp_dir().join(format!("kiln-uidfix-{}", std::process::id())); let _ = std::fs::remove_dir_all(&d); std::fs::create_dir_all(d.join("scripts")).unwrap(); std::fs::write(d.join("scripts/camera.gd.uid"), "uid://right\n").unwrap();
-        let scene = "[gd_scene format=3]\n[ext_resource type=\"Script\" uid=\"uid://wrong\" path=\"res://scripts/camera.gd\" id=\"1\"]\n[node name=\"A\" type=\"Node\"]\n";
-        let fixed = matching_uids(scene, &d).unwrap(); assert!(fixed.contains("uid=\"uid://right\" path") && fixed.ends_with("type=\"Node\"]\n")); assert!(matching_uids(&fixed, &d).is_none());
-        let _ = std::fs::remove_dir_all(d);
-    }
-}
+#[path = "../../../tests/unit/tabs/engine/host/uid_tests.rs"]
+mod uid_tests;
 
 #[cfg(test)]
-mod stamp_tests {
-    use super::*;
-    #[test] fn every_repeat_keeps_its_own_time() {
-        let line = "stamp-test-line-only";
-        stamp(line); std::thread::sleep(std::time::Duration::from_millis(20)); stamp(line);
-        let (first, last) = (stamp_of(line, 1).unwrap(), stamp_of(line, 0).unwrap());
-        assert!(first < last);
-        assert_eq!(stamp_of(line, 2), None);
-    }
-}
+#[path = "../../../tests/unit/tabs/engine/host/stamp_tests.rs"]
+mod stamp_tests;

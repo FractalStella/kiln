@@ -357,79 +357,13 @@ fn plugins_ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    const T: &str = "config_version=5\n\n[application]\n\nconfig/name=\"X\"\n\n[input]\n\njump={\n\"deadzone\": 0.5,\n\"events\": [Object(InputEventKey,\"resource_local_to_scene\":false,\"physical_keycode\":32,\"keycode\":0,\"script\":null)\n, Object(InputEventJoypadButton,\"button_index\":0,\"script\":null)]\n}\n\n[layer_names]\n\n2d_physics/layer_1=\"Walls\"\n3d_physics/layer_2=\"Foes\"\n\n[rendering]\n\nx=1\n";
-    #[test] fn actions_parse_and_roundtrip() {
-        let a = read_actions(T); assert_eq!(a.len(), 1); assert_eq!(a[0].keys, vec![32]); assert_eq!(a[0].other, 1); assert_eq!(write_actions(T, &a), T.to_string().replacen("\n\n[layer_names]", "\n\n[layer_names]", 1));
-        let mut b = a.clone(); b[0].keys.push(65); b.push(Action { name: "run".into(), deadzone: 0.5, keys: vec![4194325], ..Default::default() }); let w = write_actions(T, &b); let back = read_actions(&w); assert_eq!(back.len(), 2); assert_eq!(back[0].keys, vec![32, 65]); assert_eq!(back[0].other, 1); assert_eq!(back[1].keys, vec![4194325]); assert!(w.contains("[application]") && w.contains("[rendering]") && w.contains("Walls"));
-    }
-    #[test] fn layers_roundtrip() { let v = read_layers(T, "2d_physics"); assert_eq!(v[0], "Walls"); assert_eq!(read_layers(T, "3d_physics")[1], "Foes"); let mut n = v.clone(); n[2] = "Coins".into(); let w = write_layers(T, "2d_physics", &n); assert_eq!(read_layers(&w, "2d_physics")[2], "Coins"); assert_eq!(read_layers(&w, "3d_physics")[1], "Foes"); assert!(w.contains("[rendering]")); let e = write_layers("a=1\n", "2d_render", &["Sky".into()]); assert!(e.contains("[layer_names]") && e.contains("2d_render/layer_1=\"Sky\"")); }
-    #[test] fn autoloads_read() { let t = "[autoload]\n\nKilnSave=\"*res://addons/kiln_kit/save.gd\"\n"; assert_eq!(read_autoloads(t), vec![("KilnSave".to_string(), "res://addons/kiln_kit/save.gd".to_string())]); }
-    #[test] #[ignore] fn dump_sample_project() { let d = std::path::PathBuf::from(std::env::var("KILN_DUMP").unwrap()); std::fs::create_dir_all(&d).unwrap(); let acts = vec![Action { name: "jump".into(), deadzone: 0.5, keys: vec![32, 65], ..Default::default() }]; std::fs::write(d.join("project.godot"), write_actions("config_version=5\n", &acts)).unwrap(); }
-}
+#[path = "../../../tests/unit/tabs/engine/projset/tests.rs"]
+mod tests;
 
 #[cfg(test)]
-mod more_tests {
-    use super::*;
-    const T: &str = "config_version=5\n\n[autoload]\n\nA=\"*res://a.gd\"\nB=\"res://b.tscn\"\n\n[input]\n\nfire={\n\"deadzone\": 0.3,\n\"events\": [Object(InputEventMouseButton,\"button_index\":1,\"pressed\":true,\"script\":null)\n, Object(InputEventJoypadMotion,\"axis\":4,\"axis_value\":1.0,\"script\":null)\n, Object(InputEventJoypadButton,\"button_index\":2,\"pressed\":true,\"script\":null)]\n}\n";
-    #[test] fn autoloads_keep_order_and_singleton() { let l = read_autoloads3(T); assert_eq!(l, vec![("A".into(), "res://a.gd".into(), true), ("B".into(), "res://b.tscn".into(), false)]); let mut n = l.clone(); n.swap(0, 1); n[0].2 = true; let w = write_autoloads3(T, &n); assert_eq!(read_autoloads3(&w), vec![("B".into(), "res://b.tscn".into(), true), ("A".into(), "res://a.gd".into(), true)]); assert!(w.contains("[input]")); }
-    #[test] fn groups_and_lists_roundtrip() { let w = write_groups("a=1\n", &[("enemies".into(), "Foes".into())]); assert_eq!(read_groups(&w), vec![("enemies".into(), "Foes".into())]); let w = write_list(&w, TRANS_KEY, &["res://t.csv".into()]); assert_eq!(read_list(&w, TRANS_KEY), vec!["res://t.csv"]); let w = write_list(&w, TRANS_KEY, &[]); assert!(read_list(&w, TRANS_KEY).is_empty()); assert!(read_groups(&w).len() == 1); }
-    #[test] fn pad_and_mouse_events_parse_edit_write() {
-        let a = read_actions(T); assert_eq!(a[0].ev, vec![Ev::Mouse(1), Ev::JoyAxis(4, 1), Ev::JoyBtn(2)]); assert_eq!(a[0].deadzone, 0.3);
-        let mut b = a.clone(); b[0].ev.remove(0); b[0].ev.push(Ev::JoyAxis(0, -1)); b[0].deadzone = 0.2; let w = write_actions(T, &b); let back = read_actions(&w); assert_eq!(back[0].ev, vec![Ev::JoyAxis(4, 1), Ev::JoyBtn(2), Ev::JoyAxis(0, -1)]); assert_eq!(back[0].deadzone, 0.2);
-        let mut c = a.clone(); c[0].deadzone = 0.9; assert_eq!(read_actions(&write_actions(T, &c))[0].deadzone, 0.9);
-    }
-}
+#[path = "../../../tests/unit/tabs/engine/projset/more_tests.rs"]
+mod more_tests;
 
 #[cfg(test)]
-mod e2e_keyboard {
-    use super::*;
-    use egui_kittest::{kittest::Queryable, Harness};
-    use egui::accesskit::Role;
-    type H<'a> = Harness<'a, (ProjSet, PathBuf)>;
-    static INPUT: std::sync::Mutex<()> = std::sync::Mutex::new(());
-    fn page(sub: Sub, name: &str) -> H<'static> {
-        let d = std::env::temp_dir().join(format!("kiln-kbd-{name}-{}", std::process::id())); let _ = std::fs::remove_dir_all(&d); std::fs::create_dir_all(&d).unwrap(); std::fs::write(d.join("project.godot"), "config_version=5\n").unwrap();
-        let mut st = ProjSet::default(); st.sub = sub;
-        let mut h = Harness::builder().with_size(egui::vec2(900.0, 600.0)).with_context_setup(|c| theme::apply(c)).build_ui_state(|ui, s: &mut (ProjSet, PathBuf)| { let p = s.1.clone(); super::ui(ui, &mut s.0, &p); }, (st, d)); h.run_steps(3); h
-    }
-    fn last_field(h: &mut H) { let n = h.query_all_by_role(Role::TextInput).last().expect("a text field"); n.focus(); h.run_steps(2); }
-    fn text(h: &mut H, t: &str) { h.query_all_by_role(Role::TextInput).last().unwrap().type_text(t); h.run_steps(2); }
-    fn key(h: &mut H, k: egui::Key) { h.key_press(k); h.run_steps(3); }
-    fn saved(h: &H) -> String { std::fs::read_to_string(h.state().1.join("project.godot")).unwrap() }
-
-    #[test] fn e2e_input_three_actions_by_keyboard_only() {
-        let _turn = INPUT.lock().unwrap_or_else(|e| e.into_inner());
-        let mut h = page(Sub::Input, "input"); last_field(&mut h);
-        for (name, k, code) in [("jump", egui::Key::Space, 32i64), ("fire", egui::Key::F, 70), ("dash", egui::Key::Q, 81)] {
-            text(&mut h, name); key(&mut h, egui::Key::Tab); key(&mut h, k); key(&mut h, egui::Key::Enter);
-            assert!(h.state().0.actions.iter().any(|a| a.name == name && a.keys == vec![code]), "{name} missing after keyboard add: {:?}", h.state().0.actions.iter().map(|a| (&a.name, &a.keys)).collect::<Vec<_>>());
-        }
-        let a = read_actions(&saved(&h)); assert_eq!(a.iter().map(|a| a.name.as_str()).collect::<Vec<_>>(), vec!["jump", "fire", "dash"]);
-        assert!(h.state().0.new_action.is_empty());
-    }
-    #[test] fn e2e_input_map_listens_for_a_controller_button() {
-        let _turn = INPUT.lock().unwrap_or_else(|e| e.into_inner());
-        let mut h = page(Sub::Input, "padlisten");
-        h.state_mut().0.actions.push(Action { name: "jump".into(), deadzone: 0.5, ..Default::default() }); h.state_mut().0.listen_pad = Some(0); h.run_steps(2);
-        assert!(h.query_all_by_label_contains("Press a button or push a stick").next().is_some(), "no hint while listening for a controller");
-        crate::tabs::engine::pad::inject(crate::tabs::engine::pad::PadEv::Button(0, 2, true)); h.run_steps(3);
-        assert_eq!(h.state().0.actions[0].ev, vec![Ev::JoyBtn(2)], "the pressed controller button was not added to the action"); assert!(h.state().0.listen_pad.is_none());
-        let text = std::fs::read_to_string(h.state().1.join("project.godot")).unwrap(); assert!(text.contains("InputEventJoypadButton") && text.contains("button_index\":2"), "{text}");
-    }
-    #[test] fn e2e_autoloads_name_path_enter_adds_and_refocuses() {
-        let mut h = page(Sub::Autoloads, "auto"); last_field(&mut h);
-        let n = h.query_all_by_role(Role::TextInput).count(); assert!(n >= 2); let first = h.query_all_by_role(Role::TextInput).nth(n - 2).unwrap(); first.focus(); h.run_steps(2);
-        for (name, path) in [("Game", "res://game.gd"), ("Audio", "audio.gd")] { text_at(&mut h, n - 2, name); key(&mut h, egui::Key::Enter); text_at(&mut h, n - 1, path); key(&mut h, egui::Key::Enter); }
-        assert_eq!(h.state().0.autoloads.iter().map(|a| (a.0.as_str(), a.1.as_str())).collect::<Vec<_>>(), vec![("Game", "res://game.gd"), ("Audio", "res://audio.gd")]); assert!(saved(&h).contains("[autoload]"));
-    }
-    fn text_at(h: &mut H, i: usize, t: &str) { let n = h.query_all_by_role(Role::TextInput).count(); let _ = n; let node = h.query_all_by_role(Role::TextInput).nth(i).unwrap(); if !node.is_focused() { node.focus(); h.run_steps(2); } h.query_all_by_role(Role::TextInput).nth(i).unwrap().type_text(t); h.run_steps(2); }
-    #[test] fn e2e_groups_and_translations_enter_adds() {
-        let mut h = page(Sub::Groups, "groups"); let n = h.query_all_by_role(Role::TextInput).count(); h.query_all_by_role(Role::TextInput).nth(n - 2).unwrap().focus(); h.run_steps(2);
-        text_at(&mut h, n - 2, "enemies"); key(&mut h, egui::Key::Enter); text_at(&mut h, n - 1, "hostile"); key(&mut h, egui::Key::Enter);
-        assert_eq!(h.state().0.groups, vec![("enemies".to_string(), "hostile".to_string())]);
-        let mut h = page(Sub::Locale, "loc"); last_field(&mut h); let n = h.query_all_by_role(Role::TextInput).count(); text_at(&mut h, n - 1, "i18n/text.csv"); key(&mut h, egui::Key::Enter);
-        assert_eq!(h.state().0.trans, vec!["res://i18n/text.csv".to_string()]);
-    }
-}
+#[path = "../../../tests/unit/tabs/engine/projset/e2e_keyboard.rs"]
+mod e2e_keyboard;

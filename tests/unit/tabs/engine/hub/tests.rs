@@ -1,0 +1,32 @@
+    use super::*;
+    #[test] fn autoload_editing() {
+        let t = "config_version=5\n\n[application]\n\nconfig/name=\"X\"\n\n[display]\n\nwindow/size/viewport_width=640\n";
+        let a = set_autoloads(t, &[("KilnSave".into(), "res://addons/kiln_kit/save.gd".into())], &[]); assert!(a.contains("[autoload]\n\nKilnSave=\"*res://addons/kiln_kit/save.gd\""), "{a}");
+        let b = set_autoloads(&a, &[("KilnUI".into(), "res://addons/kiln_kit/ui.gd".into()), ("KilnSave".into(), "res://addons/kiln_kit/save.gd".into())], &[]); assert_eq!(b.matches("KilnSave=").count(), 1); assert!(b.contains("KilnUI="));
+        let c = set_autoloads(&b, &[], &["KilnUI".into()]); assert!(!c.contains("KilnUI") && c.contains("KilnSave"));
+        assert!(c.contains("[display]") && c.contains("window/size/viewport_width=640"));
+    }
+    #[test] fn install_and_state() {
+        let d = std::env::temp_dir().join(format!("kiln-kit-test-{}", std::process::id())); let _ = std::fs::remove_dir_all(&d); std::fs::create_dir_all(&d).unwrap(); std::fs::write(d.join("project.godot"), "config_version=5\n\n[application]\n\nconfig/name=\"T\"\n").unwrap();
+        let sel: HashSet<&'static str> = ["maps"].into_iter().collect(); assert!(with_deps(&sel).contains("save") && with_deps(&sel).contains("ui") && with_deps(&sel).contains("events"));
+        install_kits(&d, &sel).unwrap(); assert!(d.join("addons/kiln_kit/maps.gd").is_file() && d.join("addons/kiln_kit/save.gd").is_file()); assert_eq!(kit_state(&d, "maps"), "Installed"); assert_eq!(kit_state(&d, "hub"), "Not installed");
+        let pg = std::fs::read_to_string(d.join("project.godot")).unwrap(); assert!(pg.contains("KilnMaps=\"*res://addons/kiln_kit/maps.gd\"") && pg.contains("KilnEvents="));
+        std::fs::write(d.join("addons/kiln_kit/maps.gd"), "x").unwrap(); assert_eq!(kit_state(&d, "maps"), "Incomplete".replace("Incomplete", "Update available"));
+        remove_kit(&d, "maps").unwrap(); assert!(!d.join("addons/kiln_kit/maps.gd").exists()); assert!(!std::fs::read_to_string(d.join("project.godot")).unwrap().contains("KilnMaps"));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+    #[test] fn ledger_finds_problems() {
+        let d = std::env::temp_dir().join(format!("kiln-ledger-test-{}", std::process::id())); let _ = std::fs::remove_dir_all(&d); std::fs::create_dir_all(d.join("events")).unwrap();
+        std::fs::write(d.join("events/a.json"), r#"{"pages":[{"commands":[{"c":"if","then":[{"c":"unlock","moment":"cg1"}]},{"c":"unlock","moment":"ghost"}]}]}"#).unwrap();
+        let moments = vec![json!({"id": "cg1", "title": "One", "tags": ["x"]}), json!({"id": "cg2", "title": "Two"})];
+        let (rows, problems) = build_ledger(&d, &moments); assert_eq!(rows[0].3.len(), 1); assert!(problems.iter().any(|p| p.contains("ghost")) && problems.iter().any(|p| p.contains("'cg2' is never unlocked")), "{problems:?}");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+    #[test] fn patch_is_the_difference() {
+        let d = std::env::temp_dir().join(format!("kiln-patch-{}", std::process::id())); let _ = std::fs::remove_dir_all(&d); let (a, b) = (d.join("a"), d.join("b")); std::fs::create_dir_all(a.join("x")).unwrap(); std::fs::create_dir_all(b.join("x")).unwrap();
+        std::fs::write(a.join("same.txt"), "1").unwrap(); std::fs::write(b.join("same.txt"), "1").unwrap(); std::fs::write(a.join("x/c.png"), "mosaic").unwrap(); std::fs::write(b.join("x/c.png"), "clear").unwrap(); std::fs::write(b.join("x/new.png"), "n").unwrap();
+        let mut f = patch_files(&a, &b); f.sort(); assert_eq!(f, vec![PathBuf::from("x/c.png"), PathBuf::from("x/new.png")]); let _ = std::fs::remove_dir_all(&d);
+    }
+    #[test] fn steam_files() { let (a, d) = steam_vdf("480", "481", Path::new("/b/out"), "1.2"); assert!(a.contains("\"AppID\" \"480\"") && a.contains("depot_build_481.vdf") && d.contains("\"DepotID\" \"481\"")); }
+    #[test] fn plugin_commands_name_a_real_kit_and_only_show_with_it() { for c in ["battle", "shop", "inventory", "quest", "relation", "advance_time", "set_time", "cutscene"] { let k = command_kit(c).unwrap(); assert!(KITS.iter().any(|x| x.0 == k), "{c}"); assert!(CMDS.iter().any(|x| x.0 == c), "{c}"); } assert!(command_kit("text").is_none()); let d = std::env::temp_dir().join(format!("kiln-have-{}", std::process::id())); let _ = std::fs::remove_dir_all(&d); std::fs::create_dir_all(&d).unwrap(); std::fs::write(d.join("project.godot"), "config_version=5\n").unwrap(); assert!(installed_kits(&d).is_empty()); let mut sel = HashSet::new(); sel.insert("battle"); install_kits(&d, &sel).unwrap(); let have = installed_kits(&d); assert!(have.contains(&"battle".to_string()) && have.contains(&"save".to_string()) && !have.contains(&"items".to_string())); let _ = std::fs::remove_dir_all(&d); }
+    #[test] fn every_kit_file_has_a_kit() { for f in KIT_FILES { assert!(KITS.iter().any(|k| k.0 == f.kit), "{}", f.name); } for (_, _, _, deps, _) in KITS { for d in *deps { assert!(KITS.iter().any(|k| k.0 == *d), "{d}"); } } }

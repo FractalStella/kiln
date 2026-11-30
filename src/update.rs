@@ -59,6 +59,5 @@ pub fn relaunch_if_requested() { if RELAUNCH.load(Ordering::Relaxed) { if let Ok
 pub fn cleanup() { if let Ok(exe) = std::env::current_exe() { let _ = std::fs::remove_file(exe.with_extension("old")); } }
 
 #[cfg(test)]
-mod tests {
-    #[test] fn versions() { assert!(super::newer("v0.2.0", "0.1.9")); assert!(super::newer("1.0.10", "1.0.9")); assert!(!super::newer("v0.1.0", "0.1.0")); assert!(!super::newer("0.0.9", "0.1.0")); }
-}
+#[path = "../tests/unit/update/tests.rs"]
+mod tests;

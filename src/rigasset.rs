@@ -74,10 +74,5 @@ pub fn sprite_frames(a: &Asset, rel: &str, res: &str) -> Result<(Vec<(String, Ve
 pub fn num(v: f32) -> String { let s = format!("{v:.4}"); let s = s.trim_end_matches('0'); if s.ends_with('.') { format!("{s}0") } else { s.to_string() } }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    #[test] fn frames_tres_has_every_clip() {
-        let a = Asset { name: "Tree".into(), fw: 4, fh: 4, origin: [2.0, 4.0], clips: vec![Clip { name: "sway".into(), file: "sway.png".into(), frames: 3, cols: 2, fps: 12.0, looping: true }] };
-        assert_eq!(num(12.0), "12.0"); assert_eq!(a.clip("sway").map(|c| c.frames), Some(3)); assert!(a.clip("x").is_none());
-    }
-}
+#[path = "../tests/unit/rigasset/tests.rs"]
+mod tests;

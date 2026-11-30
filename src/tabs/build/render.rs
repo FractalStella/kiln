@@ -667,9 +667,5 @@ trait FaceNormal { fn normal_for(&self, m: &super::emesh::EMesh) -> [f32; 3]; }
 impl FaceNormal for super::emesh::Face { fn normal_for(&self, m: &super::emesh::EMesh) -> [f32; 3] { m.face_normal(self).to_array() } }
 
 #[cfg(test)]
-mod skin_tests {
-    #[test] fn skin_wgsl_validates() {
-        let m = naga::front::wgsl::parse_str(include_str!("shaders/skin.wgsl")).expect("parse");
-        naga::valid::Validator::new(naga::valid::ValidationFlags::all(), naga::valid::Capabilities::all()).validate(&m).expect("validate");
-    }
-}
+#[path = "../../../tests/unit/tabs/build/render/skin_tests.rs"]
+mod skin_tests;

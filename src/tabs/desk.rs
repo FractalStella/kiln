@@ -15,4 +15,5 @@ pub fn days(s: &str) -> Option<i64> {
 pub fn is_date(s: &str) -> bool { let b = s.as_bytes(); b.len() == 10 && b[4] == b'-' && b[7] == b'-' && b.iter().enumerate().all(|(i, c)| i == 4 || i == 7 || c.is_ascii_digit()) }
 
 #[cfg(test)]
-mod tests { #[test] fn dates() { assert_eq!(super::civil(0), (1970, 1, 1)); assert_eq!(super::civil(19782), (2024, 2, 29)); assert_eq!(super::civil(20770), (2026, 11, 13)); assert!(super::is_date("2026-11-13") && !super::is_date("13/11/2026")); } }
+#[path = "../../tests/unit/tabs/desk/tests.rs"]
+mod tests;

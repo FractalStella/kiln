@@ -271,16 +271,5 @@ impl Engine {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn every_default_shortcut_parses_and_is_used_once() {
-        let mut seen: Vec<Combo> = vec![];
-        for (id, _, text) in COMMANDS {
-            let combo: Combo = parse(text).unwrap_or_else(|| panic!("{id} uses {text}"));
-            assert!(!seen.contains(&combo), "{id} shares {text}");
-            seen.push(combo);
-        }
-    }
-}
+#[path = "../../../tests/unit/tabs/engine/keymap/tests.rs"]
+mod tests;

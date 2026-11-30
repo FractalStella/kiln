@@ -1,0 +1,41 @@
+    use super::*;
+    fn titles(b: &Board, bd: usize, col: usize) -> Vec<String> { b.doc.boards[bd].columns[col].cards.iter().map(|c| c.title.clone()).collect() }
+    #[test] fn cards_move_and_export() {
+        let mut b = Board::fresh(); let ids: Vec<u32> = ["a", "b", "c"].iter().map(|t| b.new_card(0, 0, t, 0, None)).collect();
+        b.move_cards(0, &[ids[0]], 0, 0, None, None); assert_eq!(titles(&b, 0, 0), vec!["b", "c", "a"]);
+        b.move_cards(0, &[ids[2]], 0, 0, Some(ids[1]), None); assert_eq!(titles(&b, 0, 0), vec!["c", "b", "a"]);
+        b.move_cards(0, &[ids[2]], 0, 3, None, None); assert_eq!(titles(&b, 0, 3), vec!["c"]); assert_eq!(b.picked, vec![ids[2]]);
+        assert!(card(&b.doc.boards[0], ids[2]).unwrap().log.iter().any(|l| l.1 == "Backlog → Review"));
+        { let c = card_mut(&mut b.doc.boards[0], ids[2]).unwrap(); c.labels = vec![4]; c.checks = vec![(true, "x".into()), (false, "y, z".into())]; c.priority = 3; }
+        let csv = b.csv(0); assert!(csv.contains("KLN-3,Task,c,Review,High,,Bug,,,,1/2,,,"), "{csv}");
+        b.filter = "bug".into(); let f = b.flt(); let bd = &b.doc.boards[0]; let bl = blocked_set(bd); assert!(shows(&f, bd, &bd.columns[3], &bd.columns[3].cards[0], &bl) && !shows(&f, bd, &bd.columns[0], &bd.columns[0].cards[0], &bl));
+        b.picked = vec![ids[2]]; b.run("delete"); assert!(b.doc.boards[0].columns[3].cards.is_empty());
+        let mut b = Board::fresh(); let ids: Vec<u32> = (0..4).map(|i| b.new_card(0, 0, &i.to_string(), 0, None)).collect();
+        b.click(0, ids[0], egui::Modifiers::NONE, &ids); b.click(0, ids[2], egui::Modifiers::SHIFT, &ids); assert_eq!(b.picked.len(), 3);
+        b.click(0, ids[1], egui::Modifiers::COMMAND, &ids); assert_eq!(b.picked.len(), 2); b.add_image(2, 2, vec![255; 16]); assert!(b.imgs.is_empty());
+        b.move_cards(0, &b.picked_ids(), 0, 2, None, None); assert_eq!(titles(&b, 0, 2), vec!["0", "2"]);
+        b.picked = vec![ids[1]]; b.add_image(2, 2, vec![255; 16]); assert_eq!(card(&b.doc.boards[0], ids[1]).unwrap().images.len(), 1);
+    }
+    #[test] fn boards_tabs_and_transfer() {
+        let mut b = Board::fresh(); let a = b.new_card(0, 1, "art", 0, None); let kid = b.new_card(0, 1, "kid", a, None); card_mut(&mut b.doc.boards[0], a).unwrap().labels = vec![0];
+        b.run("board"); assert_eq!((b.doc.boards.len(), b.open.clone(), b.active), (2, vec![0, 1], 1));
+        b.doc.boards[1].labels.clear(); b.move_cards(0, &[a], 1, 0, None, None);
+        let moved = &b.doc.boards[1].columns[0].cards[0]; assert_eq!((moved.id, moved.title.as_str(), moved.labels.clone()), (1, "art", vec![0])); assert_eq!(b.doc.boards[1].labels[0].0, "Art");
+        assert_eq!(card(&b.doc.boards[0], kid).unwrap().parent, 0, "link to a card on another board is dropped");
+        b.delete_board(0); assert_eq!((b.doc.boards.len(), b.open.clone(), b.active), (1, vec![0], 0));
+        let mut b = Board::fresh(); b.run("board"); b.new_card(1, 0, "x", 0, None);
+        let e: HashMap<String, Vec<u8>> = b.board_entries(&[0, 1]).into_iter().chain([("view.json".to_string(), serde_json::to_vec(&Open { open: vec![1, 0], active: 1, split: Some(0) }).unwrap())]).collect();
+        let mut c = Board::fresh(); let n = c.import(&e); assert_eq!((n, c.doc.boards.len()), (2, 3));
+        let mut d = Board::fresh(); d.doc = Doc::default(); let e2 = e.clone(); { let mut doc: Doc = serde_json::from_slice(&e2["boards.json"]).unwrap(); repair(&mut doc); d.doc = doc; } assert_eq!(titles(&d, 1, 0), vec!["x"]);
+    }
+    #[test] fn old_files_migrate() {
+        let old = r#"{"columns":[{"name":"Backlog","cards":[{"title":"a","priority":2},{"title":"b"}]},{"name":"Done","cards":[{"title":"c"}]}],"labels":[["Art",[1,2,3]]],"next_img":0}"#;
+        let doc = migrate(serde_json::from_str(old).unwrap()); let bd = &doc.boards[0];
+        assert_eq!(bd.columns[0].cards.iter().map(|c| (c.id, c.priority)).collect::<Vec<_>>(), vec![(1, 3), (2, 1)]); assert_eq!((bd.columns[1].state, bd.next_id), (3, 3));
+        assert_eq!(days("2026-11-16"), Some(20773)); assert_eq!(ymd(20773), "2026-11-16"); assert_eq!(shift("2026-12-30", 3), "2027-01-02");
+    }
+    #[test] fn lanes_set_values() {
+        let mut c = Card::default(); set_lane(&mut c, 1, "Kit"); set_lane(&mut c, 2, "4"); set_lane(&mut c, 3, "1"); set_lane(&mut c, 5, "2");
+        assert_eq!((c.who.as_str(), c.priority, c.kind, c.labels.clone()), ("Kit", 4, 1, vec![2])); assert_eq!(lane_val(&c, 1), "Kit");
+        let mut v = vec!["".to_string(), "b".into(), "A".into()]; v.sort_by_key(|x| lane_sort(1, x)); assert_eq!(v, vec!["A", "b", ""]);
+    }

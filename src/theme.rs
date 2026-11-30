@@ -595,24 +595,8 @@ pub fn scroll_list<R>(ui: &mut egui::Ui, id: &str, max_h: f32, add: impl FnOnce(
 }
 
 #[cfg(test)]
-mod glyph_tests {
-    #[test] fn every_ui_character_has_a_glyph() {
-        use ab_glyph::Font;
-        let defs = egui::FontDefinitions::default();
-        let mut fonts: Vec<Vec<u8>> = [&include_bytes!("../assets/fonts/KilnIcons.ttf")[..], include_bytes!("../assets/fonts/Inter-Regular.ttf"), include_bytes!("../assets/fonts/Inter-Medium.ttf"), include_bytes!("../assets/fonts/ChakraPetch-Regular.ttf"), include_bytes!("../assets/fonts/JetBrainsMono.ttf")].iter().map(|b| b.to_vec()).collect();
-        for d in defs.font_data.values() { fonts.push((*d.font).as_ref().to_vec()); }
-        let parsed: Vec<ab_glyph::FontRef> = fonts.iter().filter_map(|b| ab_glyph::FontRef::try_from_slice(b).ok()).collect();
-        let has = |c: char| parsed.iter().any(|f| f.glyph_id(c).0 != 0);
-        let mut missing: std::collections::BTreeMap<char, String> = Default::default();
-        fn walk(d: &std::path::Path, out: &mut Vec<std::path::PathBuf>) { for e in std::fs::read_dir(d).into_iter().flatten().flatten() { let p = e.path(); if p.is_dir() { walk(&p, out); } else if p.extension().is_some_and(|x| x == "rs") { out.push(p); } } }
-        let mut files = vec![]; walk(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src"), &mut files);
-        for p in files { let Ok(t) = std::fs::read_to_string(&p) else { continue };
-            for (ln, line) in t.lines().enumerate() { let mut inside = false; let mut esc = false;
-                for c in line.chars() { if inside { if esc { esc = false; } else if c == '\\' { esc = true; } else if c == '"' { inside = false; } else if (c as u32) > 127 && !c.is_control() && c != '\u{fe0f}' && c != '\u{200d}' && !has(c) { missing.entry(c).or_insert_with(|| format!("{}:{}", p.display(), ln + 1)); } }
-                    else if c == '"' { inside = true; } else if c == '/' && line.contains("//") && !inside { break; } } } }
-        assert!(missing.is_empty(), "characters with no glyph (they draw as empty boxes): {:?}", missing);
-    }
-}
+#[path = "../tests/unit/theme/glyph_tests.rs"]
+mod glyph_tests;
 
 pub fn elide(p: &egui::Painter, text: &str, font: &egui::FontId, max_w: f32, middle: bool) -> String {
     let width = |s: &str| p.layout_no_wrap(s.to_string(), font.clone(), Color32::WHITE).size().x;
@@ -729,31 +713,8 @@ pub fn text_cropped(out: &egui::FullOutput) -> Vec<String> {
 pub fn run_headless(ctx: &egui::Context, input: egui::RawInput, f: impl FnMut(&mut egui::Ui)) -> egui::FullOutput { let mut out = ctx.run_ui(input, f); out.textures_delta.clear(); out }
 
 #[cfg(test)]
-mod overlap_tests {
-    use super::*;
-    fn frame(f: impl Fn(&Painter)) -> egui::FullOutput {
-        let ctx = egui::Context::default(); let input = egui::RawInput { screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(400.0, 200.0))), ..Default::default() };
-        let _ = crate::theme::run_headless(&ctx, input.clone(), |ui| { f(ui.painter()); }); crate::theme::run_headless(&ctx, input, |ui| { f(ui.painter()); })
-    }
-    #[test] fn the_detector_sees_overflowing_text_and_the_elider_prevents_it() {
-        let long = "a_really_long_scene_file_name_that_cannot_fit_in_one_tile.tscn"; let font = FontId::proportional(11.5);
-        let bad = frame(|p| { p.text(pos2(10.0, 10.0), egui::Align2::LEFT_TOP, long, font.clone(), Color32::WHITE); p.text(pos2(70.0, 10.0), egui::Align2::LEFT_TOP, "neighbour.tscn", font.clone(), Color32::WHITE); });
-        assert!(!text_overlaps(&bad).is_empty(), "the detector missed an obvious overlap");
-        let good = frame(|p| { text_fit(p, pos2(10.0, 10.0), egui::Align2::LEFT_TOP, long, font.clone(), Color32::WHITE, 50.0, true); p.text(pos2(70.0, 10.0), egui::Align2::LEFT_TOP, "neighbour.tscn", font.clone(), Color32::WHITE); });
-        assert!(text_overlaps(&good).is_empty(), "elided text still overlaps: {:?}", text_overlaps(&good));
-    }
-    #[test] fn elide_keeps_the_extension_in_the_middle_and_fits() {
-        let ctx = egui::Context::default(); let input = egui::RawInput { screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(400.0, 200.0))), ..Default::default() };
-        let font = FontId::proportional(12.0);
-        let _ = crate::theme::run_headless(&ctx, input.clone(), |_| {}); let _ = crate::theme::run_headless(&ctx, input, |ui| {
-            let p = ui.painter(); let long = "painting_with_a_long_name.tscn";
-            let s = elide(p, long, &font, 80.0, true); assert!(s.ends_with(".tscn") && s.contains('…') && s.len() < long.len(), "{s}");
-            assert!(p.layout_no_wrap(s, font.clone(), Color32::WHITE).size().x <= 80.5);
-            assert_eq!(elide(p, "short", &font, 200.0, true), "short"); assert_eq!(elide(p, "", &font, 10.0, false), "");
-            assert_eq!(elide(p, long, &font, 1.0, false), "");
-        });
-    }
-}
+#[path = "../tests/unit/theme/overlap_tests.rs"]
+mod overlap_tests;
 
 pub const GAP: f32 = 8.0;
 pub const ROW_H: f32 = 28.0;
@@ -775,17 +736,5 @@ pub fn autofocus(r: &egui::Response) { if r.ctx.memory(|m| m.focused().is_none()
 pub fn focus(ctx: &egui::Context, id: egui::Id) { ctx.memory_mut(|m| m.request_focus(id)); }
 
 #[cfg(test)]
-mod spacing_tests {
-    use super::*;
-    #[test] fn segmented_choices_wrap_instead_of_being_cut() { assert_eq!(super::segmented_rows(&[50.0, 50.0, 50.0], 120.0), vec![(0, 0.0, 0), (1, 50.0, 0), (2, 0.0, 1)]); assert_eq!(super::segmented_rows(&[200.0], 100.0), vec![(0, 0.0, 0)]); }
-    #[test] fn spacing_rules_keep_a_minimum_gap_and_row_height() { let mut s = egui::Style::default(); spacing_rules(&mut s); assert!(s.spacing.item_spacing.x >= 8.0 && s.spacing.item_spacing.y >= 8.0); assert!(s.spacing.interact_size.y >= 28.0); assert!(s.spacing.button_padding.x >= 10.0); }
-    #[test] fn adjacent_buttons_never_touch() {
-        let mut h = egui_kittest::Harness::builder().with_size(vec2(500.0, 120.0)).with_context_setup(|c| apply(c)).build_ui(|ui| { row(ui, |ui| { ui.label("path"); let _ = sbtn(ui, "Browse"); let _ = sbtn(ui, "Clear"); let _ = ui.button("Reset"); }); });
-        h.run();
-        use egui_kittest::kittest::Queryable;
-        let r = |h: &egui_kittest::Harness<'_>, l: &str| h.get_by_label(l).rect();
-        let (b, c, d) = (r(&h, "Browse"), r(&h, "Clear"), r(&h, "Reset"));
-        assert!(c.min.x - b.max.x >= 8.0 - 0.01 && d.min.x - c.max.x >= 8.0 - 0.01, "{b:?} {c:?} {d:?}");
-        assert!(h.get_by_label("path").rect().max.x + 7.99 <= b.min.x);
-    }
-}
+#[path = "../tests/unit/theme/spacing_tests.rs"]
+mod spacing_tests;

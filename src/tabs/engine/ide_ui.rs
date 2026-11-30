@@ -81,22 +81,8 @@ fn empty_pair(text: &str, at: usize) -> bool {
 pub(super) fn highlight(text: &str, style: Style, plain: bool, font: FontId) -> LayoutJob { highlight_as(text, style, plain, font, false) }
 
 #[cfg(test)]
-mod typing_tests {
-    use super::*;
-    #[test] fn brackets_stay_in_pairs() {
-        assert_eq!(completed("print(", None), ("print()".to_string(), 6)); assert_eq!(completed("print(", Some('(')), ("print".to_string(), 5)); assert_eq!(completed("print(", Some('x')), ("print(".to_string(), 6)); assert_eq!(completed("speed", None), ("speed".to_string(), 5));
-        assert!(empty_pair("f()", 2) && empty_pair("a[]", 2) && !empty_pair("f(x)", 2) && !empty_pair("()", 0));
-    }
-    #[test] fn a_new_ember_script_has_no_stray_semicolons_and_still_compiles() {
-        let kn = ember::convert("extends Node2D\n\n\nfunc _ready() -> void:\n\tpass\n\n\nfunc _process(delta: float) -> void:\n\tpass\n", Style::Gd, "Player").unwrap();
-        assert!(!kn.lines().any(|l| l.trim() == ";"), "{kn}");
-        let (gd, _) = ember::compile(&kn, ember::detect(&kn)).unwrap_or_else(|d| panic!("{d:?}\n{kn}")); assert_eq!(gd.matches("pass").count(), 2, "{gd}");
-    }
-    #[test] fn ember_suggests_names_inside_a_method() {
-        let db = ide::Db::new(); let src = "public partial class A : Node2D {\n    private int speed = 2;\n    public void Ready() {\n        spe\n    }\n}\n";
-        let (start, items) = ide::complete(src, Style::Cs, 3, 11, &db, &[]); assert_eq!(start, 8); assert!(items.iter().any(|i| i.label == "speed"), "{:?}", items.iter().map(|i| &i.label).collect::<Vec<_>>());
-    }
-}
+#[path = "../../../tests/unit/tabs/engine/ide_ui/typing_tests.rs"]
+mod typing_tests;
 
 impl Engine {
     pub(super) fn new_open_file(&self, path: PathBuf, text: String) -> OpenFile {
@@ -511,14 +497,5 @@ impl Engine {
 }
 
 #[cfg(test)]
-mod save_safety_tests {
-    #[test] fn an_outside_edit_is_copied_before_it_is_overwritten() {
-        let dir = std::env::temp_dir().join(format!("kiln-conflict-{}", std::process::id())); let _ = std::fs::remove_dir_all(&dir); std::fs::create_dir_all(&dir).unwrap();
-        let file = dir.join("a.gd"); std::fs::write(&file, "old").unwrap();
-        assert!(super::keep_outside_copy(Some(&dir), &file, "old", "mine").unwrap().is_none());
-        std::fs::write(&file, "outside").unwrap();
-        let copy = super::keep_outside_copy(Some(&dir), &file, "old", "mine").unwrap().expect("no copy");
-        assert_eq!(std::fs::read_to_string(copy).unwrap(), "outside");
-        let _ = std::fs::remove_dir_all(&dir);
-    }
-}
+#[path = "../../../tests/unit/tabs/engine/ide_ui/save_safety_tests.rs"]
+mod save_safety_tests;

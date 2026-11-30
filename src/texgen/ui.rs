@@ -74,7 +74,8 @@ pub fn save_text(name: &str, ext: &str, text: &str) -> Option<String> {
     let n = format!("{name}.{ext}"); crate::tabs::fd::save_bytes(move || crate::tabs::fd::Dialog::new().set_file_name(&n), text.as_bytes().to_vec()); None
 }
 pub fn slug(s: &str) -> String { let mut r = String::new(); for c in s.to_lowercase().chars() { if c.is_ascii_alphanumeric() { r.push(c); } else if !r.ends_with('_') { r.push('_'); } } let r = r.trim_matches('_'); if r.is_empty() { "texture".into() } else { r.into() } }
-#[cfg(test)] mod slug_tests { #[test] fn slug_collapses_runs() { assert_eq!(super::slug("Clouds / fbm"), "clouds_fbm"); assert_eq!(super::slug("  "), "texture"); assert_eq!(super::slug("Leaf cluster (bush / canopy)"), "leaf_cluster_bush_canopy"); } }
+#[cfg(test)] #[path = "../../tests/unit/texgen/ui/slug_tests.rs"]
+mod slug_tests;
 
 pub fn alpha_over(dst: &mut [u8], src: &[u8]) {
     use rayon::prelude::*;

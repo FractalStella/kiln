@@ -95,8 +95,11 @@ pub fn demo_scene(w: u32, h: u32) -> Vec<u8> {
 }
 
 #[cfg(test)]
+#[path = "../../tests/unit/screenfx/tests.rs"]
 pub(crate) mod tests;
 #[cfg(test)]
+#[path = "../../tests/unit/screenfx/timetests.rs"]
 mod timetests;
 #[cfg(test)]
+#[path = "../../tests/unit/screenfx/timetests2.rs"]
 mod timetests2;

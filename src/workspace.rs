@@ -154,34 +154,5 @@ pub fn menu(ui: &mut egui::Ui, ws: &Workspace) -> Option<Ask> {
 pub fn rgb(c: [u8; 3]) -> egui::Color32 { egui::Color32::from_rgb(c[0], c[1], c[2]) }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    fn temp(name: &str) -> PathBuf { let d = std::env::temp_dir().join(format!("kiln-ws-{name}-{}", std::process::id())); let _ = std::fs::remove_dir_all(&d); std::fs::create_dir_all(&d).unwrap(); d }
-    #[test] fn a_godot_project_is_imported_where_it_is() {
-        let base = temp("import"); let game = base.join("holder").join("MyGame"); std::fs::create_dir_all(&game).unwrap();
-        std::fs::write(game.join("project.godot"), "config_version=5\n\n[application]\n\nconfig/name=\"Moss Tower\"\n").unwrap();
-        let mut ws = Workspace::default();
-        assert!(ws.import_godot(&base.join("nothing")).is_err());
-        let made = ws.import_godot(&game.join("project.godot")).unwrap(); assert_eq!(made, game);
-        assert_eq!(ws.projects[0].about.name, "Moss Tower"); assert_eq!(games_in(&made), vec![game.clone()]);
-        assert_eq!(ws.import_godot(&base.join("holder")).unwrap(), game); assert_eq!(ws.projects.len(), 1);
-        let _ = std::fs::remove_dir_all(base);
-    }
-    #[test] fn a_project_is_a_folder_that_travels_with_its_name() {
-        let root = temp("make"); let mut ws = Workspace { save_root: Some(root.clone()), ..Default::default() };
-        assert_eq!(ws.save_dir("Mind"), root.join("Mind"));
-        let folder = ws.create("Moth: Garden", &root, true).unwrap(); assert_eq!(folder, root.join("Moth_ Garden")); assert!(folder.join(".git").is_dir() && folder.join(MARK).is_file());
-        assert!(ws.create("Moth: Garden", &root, false).is_err());
-        ws.current = Some(folder.clone()); assert_eq!(ws.save_dir("Mind"), folder); assert_eq!(ws.active().unwrap().about.name, "Moth: Garden");
-        ws.save(&root).unwrap(); let back = Workspace::load(&root); assert_eq!(back, ws);
-        let mut other = Workspace::default(); other.adopt(&folder).unwrap(); assert_eq!(other.projects[0].about.name, "Moth: Garden", "the name comes from the folder's own file");
-        ws.forget(&folder); assert!(ws.active().is_none() && folder.is_dir()); let _ = std::fs::remove_dir_all(root);
-    }
-    #[test] fn files_are_found_by_module_and_sessions_are_per_project() {
-        let root = temp("files"); std::fs::create_dir_all(root.join("art")).unwrap(); std::fs::create_dir_all(root.join(".git")).unwrap();
-        for f in ["plan.kmind", "art/hero.kpixel", "notes.txt", ".git/x.kmind", MARK] { std::fs::write(root.join(f), "x").unwrap(); }
-        let found: Vec<(&str, String)> = files(&root).into_iter().map(|(_, p, m)| (m.id, p.file_name().unwrap().to_string_lossy().to_string())).collect(); assert_eq!(found.len(), 2, "{found:?}"); assert!(found.contains(&("mind", "plan.kmind".into())) && found.contains(&("pixel", "hero.kpixel".into())));
-        let mut ws = Workspace::default(); ws.set_session(Session { open: vec![("mind".into(), None)], active: None }); ws.current = Some(root.clone()); ws.set_session(Session { open: vec![("pixel".into(), None)], active: None });
-        assert_eq!(ws.session(None).open[0].0, "mind"); assert_eq!(ws.session(Some(&root)).open[0].0, "pixel"); let _ = std::fs::remove_dir_all(root);
-    }
-}
+#[path = "../tests/unit/workspace/tests.rs"]
+mod tests;

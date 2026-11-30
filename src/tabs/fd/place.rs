@@ -191,68 +191,9 @@ pub fn window(ctx: &egui::Context) {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    fn temp(name: &str) -> PathBuf { let d = std::env::temp_dir().join(format!("kiln-place-{name}-{}", std::process::id())); let _ = std::fs::remove_dir_all(&d); std::fs::create_dir_all(&d).unwrap(); d }
-
-    #[test] fn exports_go_by_kind_and_module_files_to_source() {
-        let project = temp("plain");
-        let ask = describe(&project, "Export", "art.png", vec!["png".into()], false, None, "paint");
-        assert_eq!(ask.folder, "assets/sprites"); assert!(ask.suggestions.iter().any(|s| s == &("UI".to_string(), "assets/ui".to_string())));
-        assert_eq!(target(&ask, &ask.folder, "art.png").unwrap(), project.join("assets/sprites/art.png"));
-        assert_eq!(describe(&project, "", "x.kpaint", vec!["kpaint".into()], false, Some(&project), "paint").folder, "source/art");
-        std::fs::create_dir_all(project.join("art/mine")).unwrap();
-        assert_eq!(describe(&project, "", "x.kpaint", vec!["kpaint".into()], false, Some(&project.join("art/mine")), "paint").folder, "art/mine", "Save As beside the open file stays beside it");
-        let _ = std::fs::remove_dir_all(project);
-    }
-    #[test] fn a_project_with_a_game_keeps_assets_where_the_game_can_see_them() {
-        let project = temp("game"); std::fs::create_dir_all(project.join("MyGame")).unwrap(); std::fs::write(project.join("MyGame/project.godot"), "config_version=5\n").unwrap();
-        assert_eq!(describe(&project, "", "a.png", vec![], false, None, "paint").folder, "MyGame/assets/sprites");
-        assert_eq!(super::super::res_prefix(&project.join("MyGame/assets/sprites")), "res://assets/sprites/");
-        assert_eq!(describe(&project, "", "", vec![], true, Some(&project.join("MyGame")), "scenes").folder, "MyGame");
-        assert_eq!(describe(&project, "", "", vec![], true, Some(Path::new("/somewhere/else")), "particles").folder, "MyGame/assets/effects", "a folder outside the project is ignored");
-        let _ = std::fs::remove_dir_all(project);
-    }
-    #[test] fn names_and_folders_stay_inside_the_project() {
-        let project = temp("safe"); let ask = describe(&project, "", "", vec!["png".into(), "jpg".into()], false, None, "paint");
-        for bad in ["../out", "a/../../out", "/etc", "C:/Windows"] { assert!(inside(&project, bad).is_err(), "{bad}"); }
-        for bad in ["", "..", "a/b", "a\\b"] { assert!(target(&ask, "art", bad).is_err(), "{bad:?}"); }
-        assert_eq!(target(&ask, "art//x/", "photo.JPG").unwrap(), project.join("art/x/photo.JPG"));
-        assert_eq!(target(&ask, "", "photo").unwrap(), project.join("photo.png"));
-        assert_eq!(with_extension("story.kmus.json", &[]), "story.kmus.json");
-        let _ = std::fs::remove_dir_all(project);
-    }
-    #[test] fn nothing_is_replaced_without_asking() {
-        let d = temp("num"); std::fs::write(d.join("a.png"), "1").unwrap(); std::fs::write(d.join("a_2.png"), "2").unwrap();
-        assert_eq!(numbered(&d.join("a.png")), d.join("a_3.png"));
-        std::fs::write(d.join("dialogue.ink"), "x").unwrap(); assert_eq!(numbered(&d.join("dialogue.ink")), d.join("dialogue_2.ink"));
-        let _ = std::fs::remove_dir_all(d);
-    }
-}
+#[path = "../../../tests/unit/tabs/fd/place/tests.rs"]
+mod tests;
 
 #[cfg(test)]
-mod window_test {
-    use super::*;
-    use egui_kittest::{kittest::Queryable, Harness};
-
-    #[test] #[ignore] fn e2e_save_window_puts_files_in_the_project() {
-        let project = std::env::temp_dir().join(format!("kiln-savewin-{}", std::process::id())); let _ = std::fs::remove_dir_all(&project); std::fs::create_dir_all(&project).unwrap();
-        struct Reset; impl Drop for Reset { fn drop(&mut self) { crate::workspace::announce(&Default::default()); } } let _reset = Reset;
-        crate::workspace::announce(&crate::workspace::Workspace { current: Some(project.clone()), ..Default::default() });
-        let mut h = Harness::builder().with_size(egui::vec2(900.0, 600.0)).build_ui(|ui| window(ui.ctx()));
-        let ask = || std::thread::spawn(|| crate::tabs::fd::Dialog::new().set_title("Export the picture").set_file_name("art.png").add_filter("PNG", &["png"]).save_file());
-        let shown = |h: &mut Harness| { for _ in 0..200 { h.run_steps(2); if h.query_all_by_label("Export to computer…").next().is_some() { return; } std::thread::sleep(std::time::Duration::from_millis(10)); } panic!("the window did not open"); };
-        let first = ask(); shown(&mut h); h.run_steps(3);
-        assert!(h.query_all_by_label_contains("/assets/").next().is_some(), "the full place is shown");
-        h.get_by_label("Save").click(); h.run_steps(4);
-        let path = first.join().unwrap().expect("saved"); assert!(path == project.join("assets/sprites/art.png"), "{}", path.display()); assert!(path.parent().unwrap().is_dir());
-        std::fs::write(&path, "first").unwrap();
-        let second = ask(); shown(&mut h); h.run_steps(3);
-        assert!(h.query_all_by_label("Save").next().is_none(), "a plain Save is not offered over a file"); h.get_by_label("Keep both").click(); h.run_steps(4);
-        assert_eq!(second.join().unwrap().unwrap(), path.with_file_name("art_2.png")); assert_eq!(std::fs::read_to_string(&path).unwrap(), "first");
-        let third = ask(); shown(&mut h); h.run_steps(3); h.get_by_label("Replace").click(); h.run_steps(4); assert_eq!(third.join().unwrap(), Some(path.clone()));
-        let fourth = ask(); shown(&mut h); h.run_steps(3); h.get_by_label("Cancel").click(); h.run_steps(4); assert_eq!(fourth.join().unwrap(), None);
-        let folder = std::thread::spawn(|| crate::tabs::fd::Dialog::new().set_title("Folder for the sheet").export_folder()); shown(&mut h); h.run_steps(3); h.get_by_label("Project folder").click(); h.run_steps(3); h.get_by_label("Save here").click(); h.run_steps(4); assert_eq!(folder.join().unwrap(), Some(project.clone()));
-        assert!(pending().is_none()); let _ = std::fs::remove_dir_all(project);
-    }
-}
+#[path = "../../../tests/unit/tabs/fd/place/window_test.rs"]
+mod window_test;

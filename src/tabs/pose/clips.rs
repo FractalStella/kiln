@@ -24,11 +24,5 @@ pub fn save_all(poses: &BTreeMap<String, PoseV>, clips: &BTreeMap<String, Keys>)
 pub fn clean(keys: &Keys) -> Keys { let mut k = keys.clone(); k.sort_by(|a, b| a.0.total_cmp(&b.0)); k.dedup_by(|b, a| (a.0 - b.0).abs() < 1e-4); k }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    #[test] fn library_roundtrip_and_clean() {
-        let mut poses = BTreeMap::new(); poses.insert("wave".to_string(), vec![[1.0, 2.0, 3.0]; 17]); let mut clips = BTreeMap::new(); clips.insert("c".to_string(), vec![(0.5, vec![[0.0; 3]; 17]), (0.0, vec![[1.0; 3]; 17])]);
-        save_all(&poses, &clips).unwrap(); let (p, c) = load_all(); assert_eq!(p["wave"][3], [1.0, 2.0, 3.0]); assert_eq!(c["c"].len(), 2);
-        let k = clean(&vec![(1.0, vec![]), (0.0, vec![]), (1.00001, vec![])]); assert_eq!(k.len(), 2); assert!(k[0].0 < k[1].0);
-    }
-}
+#[path = "../../../tests/unit/tabs/pose/clips/tests.rs"]
+mod tests;

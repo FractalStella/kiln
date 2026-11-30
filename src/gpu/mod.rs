@@ -5,9 +5,12 @@ use std::sync::Arc;
 pub mod procs;
 pub mod maskmix;
 pub mod liq2;
-#[cfg(test)] pub(crate) mod blend_test;
-#[cfg(test)] mod mask_fx_test;
-#[cfg(test)] mod group_test;
+#[cfg(test)] #[path = "../../tests/unit/gpu/blend_test.rs"]
+pub(crate) mod blend_test;
+#[cfg(test)] #[path = "../../tests/unit/gpu/mask_fx_test.rs"]
+mod mask_fx_test;
+#[cfg(test)] #[path = "../../tests/unit/gpu/group_test.rs"]
+mod group_test;
 
 #[derive(Clone)]
 pub struct Gpu { pub device: wgpu::Device, pub queue: wgpu::Queue }

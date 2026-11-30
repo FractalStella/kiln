@@ -1403,20 +1403,21 @@ fn tabs_that_fit(widths: &[f32], current: Option<usize>, room: f32, more: f32) -
 }
 
 #[cfg(test)]
-#[path = "shell/tests/tab_fit.rs"]
+#[path = "../tests/unit/shell/tab_fit.rs"]
 mod tab_fit;
 
 #[cfg(test)]
-#[path = "shell/tests/shots.rs"]
+#[path = "../tests/unit/shell/shots.rs"]
 mod shots;
 
 #[cfg(all(test, feature = "m-engine"))]
+#[path = "../tests/unit/shell/dogfood/dogfood.rs"]
 pub(crate) mod dogfood;
 
 #[cfg(test)]
-#[path = "shell/tests/audit.rs"]
+#[path = "../tests/unit/shell/audit.rs"]
 mod audit;
 
 #[cfg(test)]
-#[path = "shell/tests/tutorial.rs"]
+#[path = "../tests/unit/shell/tutorial.rs"]
 mod tutorial;

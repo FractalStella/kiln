@@ -384,56 +384,13 @@ pub fn carve_room(scene: &mut BuildScene, new: ObjId) -> Result<Option<ObjId>, S
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    #[test] fn a_moved_room_still_knows_where_its_inside_is() {
-        let mut s = BuildScene::default(); let mut sel = Sel::default();
-        let id = add_block(&mut s, &mut sel, Vec3::ZERO, Vec3::new(4.0, 3.0, 4.0), true, None, 0.2, true).unwrap();
-        let before = room_boxes(s.obj(id).unwrap(), "room_in")[0];
-        { let o = s.obj_mut(id).unwrap(); o.pos[0] += 10.0; o.scl = [2.0, 1.0, 1.0]; }
-        let after = room_boxes(s.obj(id).unwrap(), "room_in")[0];
-        assert!((after.0.x - (12.0 + (before.0.x - 2.0) * 2.0)).abs() < 1e-4 && (after.1.x - after.0.x - (before.1.x - before.0.x) * 2.0).abs() < 1e-4, "{before:?} {after:?}");
-    }
-    #[test] fn rooms_have_walls_and_join() {
-        let mut s = BuildScene::default(); let mut sel = Sel::default();
-        let a = add_block(&mut s, &mut sel, Vec3::new(0.0, 0.0, 0.0), Vec3::new(6.0, 3.0, 6.0), true, None, 0.25, true).unwrap();
-        assert!(csg::boolean(&s.obj(a).unwrap().mesh, &make_box(1.0, 1.0, 1.0), Mat4::from_translation(Vec3::new(0.0, 0.0, 3.0)), csg::BoolOp::Subtract).is_ok());
-        let b = add_block(&mut s, &mut sel, Vec3::new(4.0, 0.0, 1.0), Vec3::new(10.0, 3.0, 5.0), true, None, 0.25, false).unwrap();
-        let r = carve_room(&mut s, b).unwrap(); assert!(r.is_some()); assert_eq!(s.objects.iter().filter(|o| o.props.contains_key("room_in")).count(), 1);
-    }
-    #[test] fn extrude_and_undo_share() {
-        let mut s = BuildScene::default(); let mut sel = Sel::default(); let id = s.add_mesh_object("b", make_box(1.0, 1.0, 1.0)); sel.set_objs(vec![id], &s); set_mode(&s, &mut sel, Mode::Face).unwrap(); sel.faces.insert(4);
-        let snap = s.clone(); extrude(&mut s, &mut sel, 1.0).unwrap(); assert_eq!(s.obj(id).unwrap().mesh.faces.len(), 10); assert_eq!(snap.obj(id).unwrap().mesh.faces.len(), 6);
-    }
-    #[test] fn join_and_separate() {
-        let mut s = BuildScene::default(); let mut sel = Sel::default(); let a = s.add_mesh_object("a", make_box(1.0, 1.0, 1.0)); let b = s.add_mesh_object("b", make_box(1.0, 1.0, 1.0)); s.obj_mut(b).unwrap().pos = [3.0, 0.0, 0.0];
-        sel.set_objs(vec![b, a], &s); join(&mut s, &mut sel).unwrap(); assert_eq!(s.objects.len(), 1); assert_eq!(s.obj(a).unwrap().mesh.faces.len(), 12);
-        set_mode(&s, &mut sel, Mode::Face).unwrap(); sel.faces = (6..12).collect(); separate(&mut s, &mut sel).unwrap(); assert_eq!(s.objects.len(), 2);
-    }
-    #[test] fn paint_changes_colors() { let mut s = BuildScene::default(); let id = s.add_mesh_object("a", make_box(2.0, 2.0, 2.0)); paint_at(&mut s, id, Vec3::new(1.0, 1.0, 1.0), 1.5, [1.0, 0.0, 0.0], 1.0); assert!(s.obj(id).unwrap().mesh.faces.iter().any(|f| f.c.is_some())); }
-    #[test] fn humanoid_is_parented() { let mut s = BuildScene::default(); let mut sel = Sel::default(); let mut sh = Shared::default(); let id = add_primitive(&mut s, &mut sel, &mut sh, "humanoid", &Place { x: 0.0, y: 0.0, z: 0.0, rot_y: 0.0, snap: true }, None).unwrap(); assert_eq!(s.objects.len(), 17); assert!(s.objects.iter().filter(|o| o.parent.is_none()).count() == 1 && s.obj(id).is_some()); }
-}
+#[path = "../../../tests/unit/tabs/build/ops/tests.rs"]
+mod tests;
 
 #[cfg(test)]
-mod individual_tests {
-    use super::*;
-    #[test] fn extrude_individual_pulls_each_face_on_its_own() {
-        let mut s = BuildScene::default(); let id = s.add_mesh_object("Box", super::super::emesh::make_box(1.0, 1.0, 1.0)); let mut sel = Sel::default(); sel.set_objs(vec![id], &s); set_mode(&s, &mut sel, Mode::Face).unwrap(); sel.faces = [0usize, 1].into_iter().collect();
-        let (v0, f0) = { let m = &s.obj(id).unwrap().mesh; (m.verts.len(), m.faces.len()) }; extrude_individual(&mut s, &mut sel, 0.3).unwrap(); let m = &s.obj(id).unwrap().mesh; assert_eq!(m.verts.len(), v0 + 8, "each face gets its own four new points"); assert_eq!(m.faces.len(), f0 + 8, "and four wall faces each");
-    }
-}
+#[path = "../../../tests/unit/tabs/build/ops/individual_tests.rs"]
+mod individual_tests;
 
 #[cfg(test)]
-mod anchor_tests {
-    use super::*;
-    #[test] fn moving_the_anchor_leaves_the_shape_and_its_children_where_they_are() {
-        let mut scene = BuildScene::default(); let mut sel = Sel::default();
-        let id = scene.add_mesh_object("Box", super::super::shapes::build("ramp", &super::super::shapes::params("ramp").iter().map(|p| p.2).collect::<Vec<_>>()).unwrap()); { let o = scene.obj_mut(id).unwrap(); o.pos = [3.0, 1.0, 0.0]; o.rot = [0.0, 90.0, 0.0]; o.scl = [1.0, 2.0, 1.0]; }
-        let kid = scene.add_object("Mark", ObjKind::Empty); { let k = scene.obj_mut(kid).unwrap(); k.parent = Some(id); k.pos = [1.0, 0.0, 0.0]; }
-        let points = |s: &BuildScene| -> Vec<glam::Vec3> { let w = s.world_of(id); let mut v: Vec<_> = s.obj(id).unwrap().mesh.verts.iter().map(|p| w.transform_point3(glam::Vec3::from(*p))).collect(); v.push(s.world_of(kid).transform_point3(glam::Vec3::ZERO)); v };
-        sel.set_objs(vec![id], &scene); let before = points(&scene);
-        for at in [Anchor::Bottom, Anchor::Corner, Anchor::World, Anchor::Top, Anchor::Centre] { set_anchor(&mut scene, &sel, at).unwrap(); for (a, b) in before.iter().zip(points(&scene)) { assert!(a.distance(b) < 1e-3, "{at:?} moved {a} to {b}"); } }
-        set_anchor(&mut scene, &sel, Anchor::Bottom).unwrap(); assert!(scene.obj(id).unwrap().mesh.bounds().min.y.abs() < 1e-4);
-        assert!(set_anchor(&mut scene, &sel, Anchor::Selection).is_err());
-    }
-}
+#[path = "../../../tests/unit/tabs/build/ops/anchor_tests.rs"]
+mod anchor_tests;

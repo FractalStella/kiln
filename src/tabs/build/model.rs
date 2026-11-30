@@ -459,23 +459,8 @@ pub fn normal_from_height(w: u32, h: u32, rgba: &[u8], depth: f32) -> Vec<u8> {
     out
 }
 #[cfg(test)]
-mod normal_tests {
-    use super::*;
-    #[test] fn flat_height_points_straight_out_and_slopes_lean_away() {
-        let flat = normal_from_height(4, 4, &[100u8; 64], 2.0); assert!(flat.chunks(4).all(|p| p == [128, 128, 255, 255]));
-        let ramp: Vec<u8> = (0..16 * 16).flat_map(|i| { let v = ((i % 16) * 16) as u8; [v, v, v, 255] }).collect();
-        let out = normal_from_height(16, 16, &ramp, 4.0); let at = |x: usize, y: usize| &out[(y * 16 + x) * 4..(y * 16 + x) * 4 + 3];
-        assert!(at(8, 8)[0] < 110 && at(8, 8)[1] == 128, "rising to the right leans left: {:?}", at(8, 8));
-        let down: Vec<u8> = (0..16 * 16).flat_map(|i| { let v = ((i / 16) * 16) as u8; [v, v, v, 255] }).collect();
-        assert!(normal_from_height(16, 16, &down, 4.0)[(8 * 16 + 8) * 4 + 1] > 146, "rising towards the bottom of the picture leans up in the map");
-    }
-    #[test] fn a_normal_map_is_kept_where_both_engines_look() {
-        let mut m = Material::new(1, "m", None); assert_eq!((m.normal_map(), m.normal_strength()), (None, 1.0));
-        m.set_normal_map(Some(7)); m.set_normal_strength(0.5); assert_eq!((m.normal_map(), m.normal_strength()), (Some(7), 0.5));
-        assert_eq!(m.links.get("Material._BumpMap").map(String::as_str), Some("7")); assert!(m.engine.contains_key("BaseMaterial3D.normal_enabled"));
-        m.set_normal_map(None); assert!(m.links.is_empty() && m.engine.is_empty());
-    }
-}
+#[path = "../../../tests/unit/tabs/build/model/normal_tests.rs"]
+mod normal_tests;
 
 pub fn encode_mesh(m: &EMesh, morphs: &[Morph]) -> Vec<u8> {
     let mut raw = Vec::with_capacity(m.verts.len() * 12 + m.faces.len() * 64);
@@ -548,22 +533,5 @@ impl BuildScene {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    #[test] fn hierarchy_and_delete_keep_world() {
-        let mut s = BuildScene::default(); let a = s.add_object("A", ObjKind::Empty); let b = s.add_object("B", ObjKind::Empty); let c = s.add_object("C", ObjKind::Empty);
-        s.obj_mut(a).unwrap().pos = [1.0, 0.0, 0.0]; s.obj_mut(b).unwrap().pos = [0.0, 2.0, 0.0]; s.obj_mut(c).unwrap().pos = [0.0, 0.0, 3.0];
-        assert!(s.set_parent(b, Some(a))); assert!(s.set_parent(c, Some(b))); assert!(!s.set_parent(a, Some(c)));
-        let w = s.world_of(c).transform_point3(Vec3::ZERO); assert!((w - Vec3::new(0.0, 0.0, 3.0)).length() < 1e-5);
-        s.delete_objects(&[b].into()); let w2 = s.world_of(c).transform_point3(Vec3::ZERO); assert!((w2 - w).length() < 1e-5); assert_eq!(s.obj(c).unwrap().parent, Some(a));
-        assert_eq!(s.world_matrices()[s.idx(c).unwrap()].transform_point3(Vec3::ZERO), w);
-    }
-    #[test] fn unique_names() { let mut s = BuildScene::default(); s.add_object("Box", ObjKind::Mesh); s.add_object("Box", ObjKind::Mesh); s.add_object("Box", ObjKind::Mesh); let n: Vec<_> = s.objects.iter().map(|o| o.name.clone()).collect(); assert_eq!(n, ["Box", "Box.001", "Box.002"]); }
-    #[test] fn entries_roundtrip() {
-        let mut s = BuildScene::default(); let m = s.new_material("m", Some(3)); let id = s.add_mesh_object("Floor", make_box(2.0, 1.0, 2.0)); s.obj_mut(id).unwrap().mesh_mut().faces[0].m = Some(m);
-        s.obj_mut(id).unwrap().mesh_mut().faces[1].c = Some(vec![[0.5, 0.25, 1.0]; 4]);
-        let e: HashMap<String, Vec<u8>> = s.to_entries().into_iter().collect(); let r = BuildScene::from_entries(&e).unwrap();
-        let o = r.obj(id).unwrap(); assert_eq!(o.mesh.faces.len(), 6); assert_eq!(o.mesh.faces[0].m, Some(m)); assert_eq!(o.mesh.faces[1].c.as_ref().unwrap()[2], [0.5, 0.25, 1.0]); assert_eq!(r.materials[0].tex, Some(3));
-    }
-    #[test] fn clone_shares_meshes() { let mut s = BuildScene::default(); let id = s.add_mesh_object("a", make_box(1.0, 1.0, 1.0)); let c = s.clone(); assert!(Arc::ptr_eq(&s.obj(id).unwrap().mesh, &c.obj(id).unwrap().mesh)); s.obj_mut(id).unwrap().mesh_mut(); assert!(!Arc::ptr_eq(&s.obj(id).unwrap().mesh, &c.obj(id).unwrap().mesh)); }
-}
+#[path = "../../../tests/unit/tabs/build/model/tests.rs"]
+mod tests;

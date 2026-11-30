@@ -93,55 +93,21 @@ fn build_inner(p: &Prop, vrm: bool, name: &str, clip: Option<(&str, clips::Keys)
 }
 
 #[cfg(test)]
-mod clip_tests {
-    use super::*;
-    #[test] fn animated_export_has_one_clip_with_moving_arms() {
-        let p = figure_prop(1, 0.0, 0.0); let mut a = vec![[0.0f32; 3]; 17]; let mut b = a.clone(); for (j, e) in preset(2) { a[j] = e; } b[5] = [0.0, 0.0, 5.0]; b[8] = [0.0, 0.0, -5.0];
-        let keys: clips::Keys = vec![(0.0, a), (1.5, b)]; let g = build_clip(&p, false, "T", "wave", &keys).expect("export"); let gl = gltf::Gltf::from_slice(&g).expect("loads again"); let blob = gl.blob.clone().unwrap(); let doc = gl.document;
-        assert_eq!(doc.animations().count(), 1); let an = doc.animations().next().unwrap(); assert_eq!(an.name(), Some("wave")); assert_eq!(an.channels().count(), 18);
-        let ch = an.channels().find(|c| c.target().node().name() == Some("LeftUpperArm") && matches!(c.target().property(), gltf::animation::Property::Rotation)).unwrap(); let r = ch.reader(|_| Some(&blob[..])); let t: Vec<f32> = r.read_inputs().unwrap().collect(); assert_eq!(t, vec![0.0, 1.5]);
-        let gltf::animation::util::ReadOutputs::Rotations(rot) = r.read_outputs().unwrap() else { panic!("rotations") }; let q: Vec<[f32; 4]> = rot.into_f32().collect(); let d: f32 = q[0].iter().zip(&q[1]).map(|(x, y)| (x - y).abs()).sum(); assert!(d > 0.2, "the arm must move: {d} {:?}", q);
-        assert!(build_clip(&p, false, "T", "x", &vec![]).is_err());
-    }
-}
+#[path = "../../../tests/unit/tabs/pose/glbfig/clip_tests.rs"]
+mod clip_tests;
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    #[test] fn exports_a_valid_skinned_glb_and_vrm() {
-        for fig in [1u8, 2, 3] {
-            let mut p = figure_prop(fig, 0.0, 0.0); p.look.hair_style = 4; p.look.eyes_on = true; p.look.top = 3; p.look.bottom = 3; p.look.shoes = 2;
-            let g = build(&p, true, "Test").expect("export"); let gl = gltf::Gltf::from_slice(&g).expect("the exported glb must load again"); let blob = gl.blob.clone().expect("bin chunk"); let doc = gl.document;
-            assert_eq!(doc.skins().count(), 1); assert_eq!(doc.skins().next().unwrap().joints().count(), 17); let prims: usize = doc.meshes().map(|m| m.primitives().count()).sum(); assert!(prims >= 6, "figure {fig}: {prims} primitives");
-            let mut verts = 0; for m in doc.meshes() { for pr in m.primitives() { let r = pr.reader(|_| Some(&blob[..])); verts += r.read_positions().map(|p| p.count()).unwrap_or(0); assert!(r.read_joints(0).is_some() && r.read_weights(0).is_some()); } } assert!(verts > 2000, "{verts}");
-            let txt = std::str::from_utf8(&g[20..20 + u32::from_le_bytes(g[12..16].try_into().unwrap()) as usize]).unwrap(); assert!(txt.contains("VRMC_vrm") && txt.contains("\"leftUpperArm\"") && txt.contains("\"rightFoot\""));
-        }
-    }
-}
+#[path = "../../../tests/unit/tabs/pose/glbfig/tests.rs"]
+mod tests;
 
 #[cfg(test)]
-mod sample {
-    use super::*;
-    #[test] #[ignore] fn write_sample() {
-        let Ok(dir) = std::env::var("KILN_EXPORT_OUT") else { return };
-        for (fig, name, hair, top, bottom, shoes) in [(1u8, "woman", 4u8, 3u8, 3u8, 2u8), (2, "man", 2, 1, 2, 1)] { let mut p = figure_prop(fig, 0.0, 0.0); p.look.hair_style = hair; p.look.hair = [120, 70, 40]; p.look.eyes_on = true; p.look.top = top; p.look.bottom = bottom; p.look.shoes = shoes; std::fs::write(format!("{dir}/{name}.glb"), build(&p, true, name).unwrap()).unwrap(); }
-    }
-}
+#[path = "../../../tests/unit/tabs/pose/glbfig/sample.rs"]
+mod sample;
 
 #[cfg(test)]
-mod debug_counts {
-    use super::*;
-    #[test] #[ignore] fn counts() {
-        let mut p = figure_prop(1, 0.0, 0.0); p.look.top = 3; p.look.bottom = 2; p.look.shoes = 2; p.look.hair_style = 4;
-        let h = body_of(&p).unwrap(); let rest = bulged(&p, h);
-        let mut hist = [0usize; 17]; for d in &h.dom { hist[*d as usize] += 1; } eprintln!("dom histogram {:?} verts {} tris {}", hist, h.v.len(), h.t.len());
-        eprintln!("jy {:?}", (0..17).map(|j| (j, (h.inv_bind[j].inverse().w_axis.y * 100.0).round() / 100.0)).collect::<Vec<_>>());
-        for pc in look::pieces(&p, h, &rest) { eprintln!("{} tris {}", pc.name, pc.t.len()); }
-    }
-}
+#[path = "../../../tests/unit/tabs/pose/glbfig/debug_counts.rs"]
+mod debug_counts;
 
 #[cfg(test)]
-mod clip_sample {
-    use super::*;
-    #[test] #[ignore] fn write_clip_sample() { let Ok(d) = std::env::var("KILN_DUMP") else { return }; let p = figure_prop(1, 0.0, 0.0); let mut a = vec![[0.0f32; 3]; 17]; for (j, e) in preset(2) { a[j] = e; } let mut b = vec![[0.0f32; 3]; 17]; b[5] = [0.0, 0.0, 5.0]; b[8] = [0.0, 0.0, -5.0]; let g = build_clip(&p, false, "T", "lower", &vec![(0.0, a), (1.0, b)]).unwrap(); std::fs::create_dir_all(&d).unwrap(); std::fs::write(format!("{d}/clip.glb"), g).unwrap(); }
-}
+#[path = "../../../tests/unit/tabs/pose/glbfig/clip_sample.rs"]
+mod clip_sample;

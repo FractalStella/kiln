@@ -234,21 +234,5 @@ impl Engine {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    fn prop(name: &str, changed: bool) -> PropItem { PropItem { n: name.into(), r: changed, ..Default::default() } }
-
-    #[test] fn rail_names_are_short_and_say_what_the_part_does() {
-        assert_eq!(short_name("Node2D"), "Move"); assert_eq!(short_name("CanvasItem"), "Draw"); assert_eq!(short_name("Sprite2D"), "Sprite"); assert_eq!(short_name("CharacterBody2D"), "Walker"); assert_eq!(short_name("CollisionObject3D"), "Collide"); assert_eq!(short_name("AudioStreamPlayer"), "Sound"); assert_eq!(short_name("ParallaxBackground"), "Parallax"); assert_eq!(short_name("NavigationAgent2D"), "Navigat…");
-    }
-    #[test] fn main_shows_changes_first_then_pins_then_everyday_without_repeats() {
-        let props = [prop("position", true), prop("rotation", false), prop("z_index", false), prop("light_mask", false), prop("hframes", true)];
-        let sections: Vec<Section> = vec![("Sprite".into(), "Sprite2D".into(), vec![(String::new(), vec![&props[4]])]), ("Node".into(), "Node2D".into(), vec![(String::new(), vec![&props[0], &props[1]])]), ("Canvas".into(), "CanvasItem".into(), vec![(String::new(), vec![&props[2], &props[3]])]), ("Empty".into(), "Node".into(), vec![])];
-        let (changed, pinned, everyday) = main_rows(&sections, &["light_mask".to_string(), "position".to_string(), "not_here".to_string()]);
-        let names = |v: &[&PropItem]| v.iter().map(|p| p.n.clone()).collect::<Vec<_>>();
-        assert_eq!(names(&changed), ["hframes", "position"]); assert_eq!(names(&pinned), ["light_mask"]); assert_eq!(names(&everyday), ["rotation", "z_index"]);
-        let rail = stops(&sections);
-        assert_eq!(rail.iter().map(|s| s.name.as_str()).collect::<Vec<_>>(), ["Main", "Sprite", "Move", "Draw", "Script"], "a part with nothing in it has no stop");
-        assert_eq!(rail.iter().map(|s| s.changed).collect::<Vec<_>>(), [2, 1, 1, 0, 0]);
-    }
-}
+#[path = "../../../tests/unit/tabs/engine/inspector_pages/tests.rs"]
+mod tests;

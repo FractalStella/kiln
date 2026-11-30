@@ -1,0 +1,18 @@
+    use super::*;
+    #[test] fn every_listed_format_that_kiln_can_write_reads_back() {
+        let img = image::RgbaImage::from_fn(9, 5, |x, y| image::Rgba([(x * 20) as u8, (y * 40) as u8, 90, 255]));
+        let dir = std::env::temp_dir().join(format!("kiln-imgfmt-{}", std::process::id())); std::fs::create_dir_all(&dir).unwrap();
+        for ext in ["png", "bmp", "tga", "tiff", "ico", "ppm"] {
+            let path = dir.join(format!("a.{ext}"));
+            if ext == "ppm" { DynamicImage::ImageRgb8(DynamicImage::ImageRgba8(img.clone()).to_rgb8()).save(&path).unwrap(); } else { img.save(&path).unwrap(); }
+            let back = open(&path).unwrap_or_else(|e| panic!("{ext}: {e}")).to_rgba8(); assert_eq!(back, img, "{ext}"); assert!(is_image(&path));
+            let bytes = std::fs::read(&path).unwrap(); assert_eq!(load(&web_bytes(bytes)).unwrap().to_rgba8(), img, "{ext} stored in a document");
+        }
+        let _ = std::fs::remove_dir_all(dir);
+    }
+    #[test] fn gifs_open_with_their_see_through_colour() {
+        let frames = crate::texgen::animenc::Clip::fixed_fps(3, 2, vec![vec![255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 0, 0, 0, 0, 255, 255, 255, 0, 0, 255, 0, 255, 0, 255]], 8.0);
+        let bytes = crate::texgen::animenc::gif(&frames).unwrap(); let back = load(&bytes).unwrap().to_rgba8();
+        assert_eq!(back.dimensions(), (3, 2)); assert_eq!(back.get_pixel(0, 0).0, [255, 0, 0, 255]); assert_eq!(back.get_pixel(2, 0).0[3], 0); assert_eq!(back.get_pixel(0, 1).0, [0, 0, 255, 255]);
+        assert!(load(b"GIF89a\x01\x00").is_err());
+    }

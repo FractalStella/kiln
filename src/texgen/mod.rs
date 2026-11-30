@@ -8,4 +8,5 @@ pub mod ui;
 pub use lab::{AnimDraw, Family, Lab, LabTex};
 
 #[cfg(test)]
+#[path = "../../tests/unit/texgen/tests.rs"]
 mod tests;

@@ -173,47 +173,9 @@ impl BuildTab {
 impl Default for PolyTool { fn default() -> Self { PolyTool { pts: vec![], h: 3.0, room: false, top: false } } }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    #[test] fn a_polygon_room_has_solid_walls() {
-        let outline = [Vec3::new(0.0, 0.0, 0.0), Vec3::new(6.0, 0.0, 0.0), Vec3::new(6.0, 0.0, 3.0), Vec3::new(3.0, 0.0, 3.0), Vec3::new(3.0, 0.0, 6.0), Vec3::new(0.0, 0.0, 6.0)];
-        for top in [false, true] {
-            let (m, _) = poly_room(&outline, 3.0, top, 0.2).unwrap();
-            let mut used: std::collections::HashMap<(u32, u32), i32> = Default::default();
-            for f in &m.faces { for k in 0..f.v.len() { let (a, b) = (f.v[k], f.v[(k + 1) % f.v.len()]); *used.entry((a.min(b), a.max(b))).or_insert(0) += 1; } }
-            assert!(used.values().all(|n| *n == 2), "closed solid with ceiling {top}");
-        }
-    }
-    #[test] fn library_shapes_build_and_face_out() {
-        for (k, _) in LIBRARY { let v: Vec<f32> = params(k).iter().map(|p| p.1).collect(); let m = build(k, &v).unwrap_or_else(|| panic!("{k}")); assert!(!m.faces.is_empty(), "{k}"); assert!(m.bounds().min.y > -1e-3, "{k} stands on the floor"); }
-        let l = triangulate(&[Vec2::new(0.0, 0.0), Vec2::new(4.0, 0.0), Vec2::new(4.0, 4.0), Vec2::new(2.0, 1.0), Vec2::new(0.0, 4.0)]); assert_eq!(l.len(), 3);
-        let (m, _) = poly_mesh(&[Vec3::ZERO, Vec3::new(4.0, 0.0, 0.0), Vec3::new(4.0, 0.0, 4.0), Vec3::new(0.0, 0.0, 4.0)], 2.0, false, false).unwrap(); assert_eq!(m.faces.len(), 8);
-    }
-}
+#[path = "../../../tests/unit/tabs/build/shapes/tests.rs"]
+mod tests;
 
 #[cfg(test)]
-mod winding_tests {
-    use super::*;
-    fn piece_volumes(m: &EMesh) -> Vec<f32> {
-        let mut root: Vec<usize> = (0..m.verts.len()).collect();
-        fn find(r: &mut [usize], i: usize) -> usize { let mut i = i; while r[i] != i { r[i] = r[r[i]]; i = r[i]; } i }
-        for f in &m.faces { for &v in f.v.iter().skip(1) { let (a, b) = (find(&mut root, f.v[0] as usize), find(&mut root, v as usize)); root[a] = b; } }
-        let mut volume: std::collections::BTreeMap<usize, f32> = Default::default();
-        for f in &m.faces { let p: Vec<Vec3> = f.v.iter().map(|&i| Vec3::from(m.verts[i as usize])).collect(); let k = find(&mut root, f.v[0] as usize);
-            for i in 1..p.len().saturating_sub(1) { *volume.entry(k).or_default() += p[0].dot(p[i].cross(p[i + 1])) / 6.0; } }
-        volume.into_values().collect()
-    }
-    #[test] fn every_library_shape_and_primitive_faces_outward() {
-        let mut bad = vec![];
-        for (kind, _) in LIBRARY { let m = build(kind, &[]).unwrap(); let total: f32 = piece_volumes(&m).iter().sum(); if total <= 0.0 { bad.push(format!("shape {kind}: {total}")); } }
-        for p in emesh::PRIMS.iter().filter(|p| p.group.is_empty() && !p.compound && !matches!(p.key, "room" | "plane" | "tunnel")) { let Some(m) = emesh::make_prim(p.key) else { continue }; let total: f32 = piece_volumes(&m).iter().sum(); if total < -1e-4 { bad.push(format!("primitive {}: {total}", p.key)); } }
-        assert!(bad.is_empty(), "inside out: {bad:?}");
-    }
-    #[test] fn level_path_boxes_are_not_mirrored() {
-        use super::super::level::{path_pieces, PathKind, PathTool};
-        for kind in [PathKind::Stairs, PathKind::Wall, PathKind::Corridor] {
-            let p = PathTool { kind, ..Default::default() };
-            for pts in [[Vec3::ZERO, Vec3::new(4.0, 0.0, 0.0)], [Vec3::ZERO, Vec3::new(-1.0, 0.0, -5.0)]] { for m in path_pieces(&p, &pts) { assert!(m.determinant() > 0.0, "{kind:?} piece is mirrored"); } }
-        }
-    }
-}
+#[path = "../../../tests/unit/tabs/build/shapes/winding_tests.rs"]
+mod winding_tests;

@@ -94,12 +94,5 @@ impl GitTools {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    #[test] fn every_page_draws() {
-        let d = std::env::temp_dir().join(format!("kiln-tools-{}", std::process::id())); let _ = std::fs::remove_dir_all(&d); std::fs::create_dir_all(&d).unwrap(); let r = git2::Repository::init(&d).unwrap(); r.config().unwrap().set_str("user.name", "T").unwrap(); r.config().unwrap().set_str("user.email", "t@t").unwrap(); std::fs::write(d.join("a.txt"), "x").unwrap();
-        let ctx = egui::Context::default(); let mut t = GitTools { open: true, ..Default::default() }; let mut cfg = net::Cfg::default();
-        for tab in [TTab::Files, TTab::Branches, TTab::Merge, TTab::GitHub, TTab::Setup] { t.tab = tab; for _ in 0..2 { let _ = crate::theme::run_headless(&ctx, egui::RawInput::default(), |ui| { t.show(ui.ctx(), &d, "main", Some("a/b"), &mut cfg); }); } }
-        let _ = std::fs::remove_dir_all(&d);
-    }
-}
+#[path = "../../../tests/unit/tabs/projects/tools/tests.rs"]
+mod tests;
