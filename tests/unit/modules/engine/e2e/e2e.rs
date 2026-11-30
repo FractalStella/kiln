@@ -5167,3 +5167,25 @@ fn e2e_several_picked_library_files_move_together() {
     assert!(proj.join("art/one.txt").is_file() && proj.join("art/two.txt").is_file() && proj.join("three.txt").is_file());
     assert!(h.state().eng.xf.x.lib.picked.is_empty());
 }
+
+#[test]
+#[ignore]
+fn e2e_an_event_can_be_tried_in_the_game() {
+    if !need_engine() {
+        return;
+    }
+    let mut h = app();
+    let proj = new_game(&mut h, "2D project", "TryEvent");
+    super::hub::install_kits(&proj, &super::hub::with_deps(&["events"].into_iter().collect())).unwrap();
+    std::fs::create_dir_all(proj.join("events")).unwrap();
+    let event = proj.join("events/hello.json");
+    std::fs::write(&event, "{\"commands\": [{\"c\": \"set_var\", \"name\": \"n\", \"op\": \"=\", \"value\": 3}, {\"c\": \"eval\", \"code\": \"1 + 1\", \"into\": \"two\"}]}").unwrap();
+    let scene = super::hub::write_event_preview(&proj, &event).unwrap();
+    station(&mut h, STAGE);
+    until(&mut h, 60, "host ready", |h| h.state().eng.host.as_ref().is_some_and(|x| x.is_ready()));
+    h.state_mut().eng.play(Some(scene));
+    until(&mut h, 90, "the event ran in the game", |h| h.state().eng.visible_log().iter().any(|l| l.contains("Event preview finished")));
+    let bad: Vec<String> = h.state().eng.visible_log().iter().filter(|l| l.contains("SCRIPT ERROR")).cloned().collect();
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
+    h.state_mut().eng.stop();
+}

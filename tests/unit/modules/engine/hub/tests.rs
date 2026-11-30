@@ -115,3 +115,30 @@ fn every_kit_file_has_a_kit() {
         }
     }
 }
+
+#[test]
+fn every_command_the_kit_runs_can_be_added_in_the_editor() {
+    let kit = include_str!("../../../../../assets/kit/events.gd");
+    let from = kit.find("func _exec(").unwrap();
+    let body = &kit[from..];
+    let body = &body[..body.find("\nfunc ").unwrap()];
+    let mut missing = vec![];
+    for line in body.lines() {
+        let Some(arm) = line.strip_prefix("\t\t\t\"") else { continue };
+        let Some(end) = arm.rfind("\":") else { continue };
+        for name in arm[..end].split("\", \"") {
+            if !CMDS.iter().any(|c| c.0 == name) {
+                missing.push(name.to_string());
+            }
+        }
+    }
+    assert!(missing.is_empty(), "the editor cannot add: {missing:?}");
+}
+
+#[test]
+fn several_conditions_keep_what_was_there() {
+    let one = serde_json::json!({"switch": ["door", true]});
+    assert_eq!(parts_of(&one), vec![one.clone()]);
+    assert_eq!(parts_of(&serde_json::json!({"any": [one.clone(), one.clone()]})).len(), 2);
+    assert!(parts_of(&serde_json::Value::Null).is_empty());
+}

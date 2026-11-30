@@ -397,6 +397,7 @@ pub(super) fn command_kit(command: &str) -> Option<&'static str> {
         "quest" => Some("quests"),
         "relation" => Some("relations"),
         "advance_time" | "set_time" => Some("time"),
+        "timer" | "background" | "tint" | "weather" | "picture" | "screen_clear" | "move_route" | "eval" => Some("events"),
         "cutscene" => Some("cutscene"),
         _ => None,
     }
@@ -537,6 +538,54 @@ const CMDS: &[(&str, &str, &[Field])] = &[
     ("common", "Run a common event", &[f("name", "Name", K::Text)]),
     ("emit", "Send a signal", &[f("name", "Name", K::Text)]),
     ("comment", "Comment", &[f("text", "Note", K::Multi)]),
+    (
+        "timer",
+        "Timer",
+        &[
+            f("id", "Timer id", K::Text),
+            f("op", "What", K::Pick(&["start", "wait", "stop"])),
+            f("seconds", "Seconds", K::Num),
+            f("common", "Common event when it ends", K::Text),
+        ],
+    ),
+    (
+        "background",
+        "Repeat in the background",
+        &[
+            f("id", "Id", K::Text),
+            f("op", "What", K::Pick(&["start", "stop"])),
+            f("every", "Every how many seconds", K::Num),
+            f("common", "Common event to run", K::Text),
+        ],
+    ),
+    ("tint", "Tint the screen", &[f("color", "Colour like #00000080, empty clears", K::Text), f("time", "Seconds", K::Num)]),
+    ("weather", "Weather", &[f("kind", "Kind", K::Pick(&["none", "rain", "snow", "leaves", "fog"])), f("amount", "Amount", K::Num)]),
+    (
+        "picture",
+        "Picture on screen",
+        &[
+            f("op", "What", K::Pick(&["show", "move", "hide"])),
+            f("id", "Picture id", K::Text),
+            f("path", "File", K::Path),
+            f("x", "Across (0 to 1)", K::Num),
+            f("y", "Down (0 to 1)", K::Num),
+            f("scale", "Scale", K::Num),
+            f("opacity", "Opacity (0 to 1)", K::Num),
+            f("time", "Seconds", K::Num),
+        ],
+    ),
+    ("screen_clear", "Clear tint, weather and pictures", &[]),
+    (
+        "move_route",
+        "Move a character on the map",
+        &[
+            f("who", "Node path or group:name", K::Text),
+            f("route", "Steps, like: up 2, wait 1, left 3", K::Multi),
+            f("speed", "Speed (leave empty for the usual)", K::Num),
+            f("wait", "Wait until it arrives", K::Bool),
+        ],
+    ),
+    ("eval", "Run an expression", &[f("code", "Expression", K::Multi), f("into", "Keep the answer in variable", K::Text)]),
     ("end", "End event", &[]),
 ];
 
@@ -683,6 +732,10 @@ pub(super) fn cond_ui(ui: &mut egui::Ui, c: &mut Value) {
         "moment"
     } else if c.get("flag").is_some() {
         "flag"
+    } else if c.get("all").is_some() {
+        "all of"
+    } else if c.get("any").is_some() {
+        "any of"
     } else if c.is_null() || c.as_object().is_some_and(|o| o.is_empty()) {
         "always"
     } else {
@@ -691,7 +744,7 @@ pub(super) fn cond_ui(ui: &mut egui::Ui, c: &mut Value) {
     theme::row(ui, |ui| {
         let mut k = kind.to_string();
         egui::ComboBox::from_id_salt(("cond", ui.id())).selected_text(kind).width(90.0).show_ui(ui, |ui| {
-            for o in ["always", "switch", "var", "item", "moment", "flag", "raw"] {
+            for o in ["always", "switch", "var", "item", "moment", "flag", "all of", "any of", "raw"] {
                 ui.selectable_value(&mut k, o.to_string(), o);
             }
         });
@@ -702,7 +755,9 @@ pub(super) fn cond_ui(ui: &mut egui::Ui, c: &mut Value) {
                 "item" => json!({"item": ["", 1]}),
                 "moment" => json!({"moment": ""}),
                 "flag" => json!({"flag": ""}),
-                "raw" => json!({"all": []}),
+                "all of" => json!({"all": parts_of(c)}),
+                "any of" => json!({"any": parts_of(c)}),
+                "raw" => json!({"not": c.clone()}),
                 _ => Value::Null,
             };
         }
@@ -719,6 +774,7 @@ pub(super) fn cond_ui(ui: &mut egui::Ui, c: &mut Value) {
                         a.resize(2, json!(true));
                     }
                     txt(ui, &mut a[0], 140.0);
+                    known_menu(ui, "switch", &mut a[0]);
                     let mut b = a[1].as_bool().unwrap_or(true);
                     if crate::forge_ui::toggle(ui, &mut b, "is on", "") {
                         a[1] = json!(b);
@@ -731,6 +787,7 @@ pub(super) fn cond_ui(ui: &mut egui::Ui, c: &mut Value) {
                         a.resize(3, json!(0));
                     }
                     txt(ui, &mut a[0], 120.0);
+                    known_menu(ui, "var", &mut a[0]);
                     let cur = show_val(&a[1]);
                     egui::ComboBox::from_id_salt(("cmp", ui.id())).selected_text(cur.clone()).width(54.0).show_ui(ui, |ui| {
                         for o in CMP {
@@ -770,6 +827,68 @@ pub(super) fn cond_ui(ui: &mut egui::Ui, c: &mut Value) {
             }
             _ => {}
         }
+    });
+    let key = match kind {
+        "all of" => "all",
+        "any of" => "any",
+        _ => return,
+    };
+    let mut list: Vec<Value> = c[key].as_array().cloned().unwrap_or_default();
+    ui.indent(("conditions", ui.id()), |ui| {
+        let mut gone = None;
+        for (i, part) in list.iter_mut().enumerate() {
+            ui.push_id(i, |ui| {
+                ui.horizontal_top(|ui| {
+                    if theme::sbtn(ui, "x").on_hover_text("Remove this condition").clicked() {
+                        gone = Some(i);
+                    }
+                    ui.vertical(|ui| cond_ui(ui, part));
+                });
+            });
+        }
+        if let Some(i) = gone {
+            list.remove(i);
+        }
+        if theme::sbtn(ui, "+ Condition").clicked() {
+            list.push(json!({"switch": ["", true]}));
+        }
+    });
+    c[key] = json!(list);
+}
+
+fn parts_of(c: &Value) -> Vec<Value> {
+    for key in ["all", "any"] {
+        if let Some(list) = c[key].as_array() {
+            return list.clone();
+        }
+    }
+    if c.is_null() { vec![] } else { vec![c.clone()] }
+}
+
+fn known_id() -> egui::Id {
+    egui::Id::new("kiln_known_names")
+}
+
+fn known_menu(ui: &mut egui::Ui, kind: &str, target: &mut Value) {
+    let known: Vec<(String, String)> = ui.data(|d| d.get_temp(known_id())).unwrap_or_default();
+    let typed = target.as_str().unwrap_or("").to_lowercase();
+    let mut names: Vec<&String> = known.iter().filter(|k| k.1 == kind).map(|k| &k.0).collect();
+    let exact = names.iter().any(|n| n.to_lowercase() == typed);
+    if !exact && !typed.is_empty() {
+        names.retain(|n| n.to_lowercase().contains(&typed));
+    }
+    if names.is_empty() {
+        return;
+    }
+    ui.menu_button("Names", |ui| {
+        egui::ScrollArea::vertical().max_height(240.0).show(ui, |ui| {
+            for name in names.into_iter().take(200) {
+                if ui.button(name).clicked() {
+                    *target = json!(name);
+                    ui.close();
+                }
+            }
+        });
     });
 }
 
@@ -816,6 +935,14 @@ fn cmd_list(ui: &mut egui::Ui, list: &mut Vec<Value>, files: &[String], depth: u
                 for fd in fields {
                     field_ui(ui, &mut list[i], fd, files);
                 }
+            }
+            let named = match id.as_str() {
+                "set_switch" | "toggle_switch" => Some("switch"),
+                "set_var" => Some("var"),
+                _ => None,
+            };
+            if let Some(kind) = named {
+                theme::row(ui, |ui| known_menu(ui, kind, &mut list[i]["name"]));
             }
             match id.as_str() {
                 "if" => {
@@ -1167,6 +1294,7 @@ impl Engine {
         let Some(mut hs) = self.hub.take() else { return };
         let mut open = true;
         let mut do_save = false;
+        let mut try_event: Option<PathBuf> = None;
         let embedded = embed.is_some();
         let station = self.xf.station;
         if let Some(rx) = &hs.job {
@@ -2084,7 +2212,20 @@ impl Engine {
                                 .show(ui, |ui| {
                                     ui.vertical(|ui| {
                                         hs.history.follow(hs.ev_sel.as_deref());
+                                        if let Some((rows, _, _)) = &self.xf.flags {
+                                            let known: Vec<(String, String)> =
+                                                rows.iter().map(|r| (r.name.clone(), r.kind.to_string())).collect();
+                                            ui.data_mut(|d| d.insert_temp(known_id(), known));
+                                        }
                                         theme::row(ui, |ui| {
+                                            if ui
+                                                .button("Try it in the game")
+                                                .on_hover_text("Saves, then plays a blank scene that runs this event")
+                                                .clicked()
+                                            {
+                                                try_event = hs.ev_sel.clone();
+                                                do_save = true;
+                                            }
                                             let undo = ui
                                                 .add_enabled(hs.history.can_undo(), egui::Button::new("Undo"))
                                                 .on_disabled_hover_text("No change to this event yet");
@@ -2203,6 +2344,12 @@ impl Engine {
             self.save_hub();
             hs = self.hub.take().unwrap_or_else(|| unreachable_hub());
         }
+        if let Some(event) = try_event {
+            match write_event_preview(&proj, &event) {
+                Ok(scene) => self.play(Some(scene)),
+                Err(why) => notify(Level::Error, format!("Could not set up the preview: {why}")),
+            }
+        }
         if open {
             self.hub = Some(hs);
         } else {
@@ -2223,6 +2370,20 @@ impl Engine {
             }
         }
     }
+}
+
+pub(super) fn write_event_preview(project: &Path, event: &Path) -> Result<String, String> {
+    let folder = project.join(".kiln_preview");
+    std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
+    let resource = res_path(project, event);
+    let script = format!(
+        "extends Node\n\nfunc _ready() -> void:\n\tvar events := get_node_or_null(\"/root/KilnEvents\")\n\tif events == null:\n\t\tpush_error(\"Install the Events kit first\")\n\t\treturn\n\tawait events.run_file({})\n\tprint(\"Event preview finished\")\n",
+        serde_json::to_string(&resource).map_err(|e| e.to_string())?
+    );
+    crate::util::save_file(folder.join("event.gd"), script.as_bytes()).map_err(|e| e.to_string())?;
+    let scene = "[gd_scene format=3]\n\n[ext_resource type=\"Script\" path=\"res://.kiln_preview/event.gd\" id=\"1\"]\n\n[node name=\"EventPreview\" type=\"Node\"]\nscript = ExtResource(\"1\")\n";
+    crate::util::save_file(folder.join("event.tscn"), scene.as_bytes()).map_err(|e| e.to_string())?;
+    Ok("res://.kiln_preview/event.tscn".to_string())
 }
 
 fn unreachable_hub() -> HubState {
