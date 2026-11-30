@@ -10,6 +10,13 @@
 #include "scene/main/scene_tree.h"
 #include "scene/main/window.h"
 
+#if defined(GLES3_ENABLED) && defined(EGL_ENABLED)
+#include "drivers/gles3/rasterizer_gles3.h"
+#include <platform_egl.h>
+#ifndef EGL_PLATFORM_SURFACELESS_MESA
+#define EGL_PLATFORM_SURFACELESS_MESA 0x31DD
+#endif
+#endif
 #include "drivers/vulkan/rendering_context_driver_vulkan.h"
 #include "servers/rendering/renderer_rd/renderer_compositor_rd.h"
 #include "servers/rendering/rendering_device.h"
@@ -24,6 +31,10 @@
 Vector<String> DisplayServerKiln::get_rendering_drivers_func() {
 	Vector<String> drivers;
 	drivers.push_back("vulkan");
+#if defined(GLES3_ENABLED) && defined(EGL_ENABLED)
+	drivers.push_back("opengl3");
+	drivers.push_back("opengl3_es");
+#endif
 	return drivers;
 }
 
@@ -188,7 +199,69 @@ Error DisplayServerKiln::dialog_input_text(String p_title, String p_description,
 	return OK;
 }
 
+#if defined(GLES3_ENABLED) && defined(EGL_ENABLED)
+static EGLDisplay g_gl_display = EGL_NO_DISPLAY;
+static EGLContext g_gl_context = EGL_NO_CONTEXT;
+static EGLSurface g_gl_surface = EGL_NO_SURFACE;
+
+static void kiln_close_gl() {
+	if (g_gl_display == EGL_NO_DISPLAY) {
+		return;
+	}
+	eglMakeCurrent(g_gl_display, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
+	if (g_gl_surface != EGL_NO_SURFACE) {
+		eglDestroySurface(g_gl_display, g_gl_surface);
+	}
+	if (g_gl_context != EGL_NO_CONTEXT) {
+		eglDestroyContext(g_gl_display, g_gl_context);
+	}
+	eglTerminate(g_gl_display);
+	g_gl_display = EGL_NO_DISPLAY;
+	g_gl_context = EGL_NO_CONTEXT;
+	g_gl_surface = EGL_NO_SURFACE;
+}
+
+static Error kiln_open_gl(bool p_es) {
+	ERR_FAIL_COND_V_MSG(!gladLoaderLoadEGL(nullptr), ERR_UNAVAILABLE, "The EGL library could not be loaded.");
+	if (eglGetPlatformDisplay) {
+		g_gl_display = eglGetPlatformDisplay(EGL_PLATFORM_SURFACELESS_MESA, (void *)EGL_DEFAULT_DISPLAY, nullptr);
+	}
+	EGLint major = 0;
+	EGLint minor = 0;
+	if (g_gl_display == EGL_NO_DISPLAY || !eglInitialize(g_gl_display, &major, &minor)) {
+		g_gl_display = eglGetDisplay(EGL_DEFAULT_DISPLAY);
+		ERR_FAIL_COND_V_MSG(g_gl_display == EGL_NO_DISPLAY || !eglInitialize(g_gl_display, &major, &minor), ERR_UNAVAILABLE, "No EGL display for off-screen OpenGL.");
+	}
+	ERR_FAIL_COND_V(!gladLoaderLoadEGL(g_gl_display), ERR_UNAVAILABLE);
+	ERR_FAIL_COND_V(!eglBindAPI(p_es ? EGL_OPENGL_ES_API : EGL_OPENGL_API), ERR_UNAVAILABLE);
+	const EGLint wanted[] = { EGL_SURFACE_TYPE, EGL_PBUFFER_BIT, EGL_RENDERABLE_TYPE, p_es ? EGL_OPENGL_ES3_BIT : EGL_OPENGL_BIT, EGL_RED_SIZE, 8, EGL_GREEN_SIZE, 8, EGL_BLUE_SIZE, 8, EGL_ALPHA_SIZE, 8, EGL_NONE };
+	EGLConfig config = nullptr;
+	EGLint found = 0;
+	ERR_FAIL_COND_V_MSG(!eglChooseConfig(g_gl_display, wanted, &config, 1, &found) || found < 1, ERR_UNAVAILABLE, "No matching EGL setup.");
+	const EGLint desktop[] = { EGL_CONTEXT_MAJOR_VERSION, 3, EGL_CONTEXT_MINOR_VERSION, 3, EGL_CONTEXT_OPENGL_PROFILE_MASK, EGL_CONTEXT_OPENGL_CORE_PROFILE_BIT, EGL_NONE };
+	const EGLint embedded[] = { EGL_CONTEXT_MAJOR_VERSION, 3, EGL_NONE };
+	g_gl_context = eglCreateContext(g_gl_display, config, EGL_NO_CONTEXT, p_es ? embedded : desktop);
+	ERR_FAIL_COND_V_MSG(g_gl_context == EGL_NO_CONTEXT, ERR_UNAVAILABLE, "OpenGL 3.3 is not available.");
+	const EGLint size[] = { EGL_WIDTH, 16, EGL_HEIGHT, 16, EGL_NONE };
+	g_gl_surface = eglCreatePbufferSurface(g_gl_display, config, size);
+	ERR_FAIL_COND_V(!eglMakeCurrent(g_gl_display, g_gl_surface, g_gl_surface, g_gl_context), ERR_UNAVAILABLE);
+	return OK;
+}
+#endif
+
 Error DisplayServerKiln::init(const String &p_driver) {
+#if defined(GLES3_ENABLED) && defined(EGL_ENABLED)
+	if (p_driver.begins_with("opengl3")) {
+		bool embedded = p_driver == "opengl3_es";
+		Error opened = kiln_open_gl(embedded);
+		if (opened != OK) {
+			kiln_close_gl();
+			return opened;
+		}
+		RasterizerGLES3::make_current(!embedded);
+		return OK;
+	}
+#endif
 	context = memnew(RenderingContextDriverVulkan);
 	Error err = context->initialize();
 	if (err != OK) {
@@ -210,6 +283,9 @@ Error DisplayServerKiln::init(const String &p_driver) {
 }
 
 DisplayServerKiln::~DisplayServerKiln() {
+#if defined(GLES3_ENABLED) && defined(EGL_ENABLED)
+	kiln_close_gl();
+#endif
 	if (device) {
 		memdelete(device);
 	}

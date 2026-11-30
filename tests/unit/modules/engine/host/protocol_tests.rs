@@ -43,3 +43,35 @@ fn e2e_a_running_game_gets_its_own_windows_and_dialogs_inside_the_view() {
     assert!(text.contains("PICKED 1"), "{text}");
     let _ = std::fs::remove_dir_all(root);
 }
+
+#[test]
+#[ignore]
+fn e2e_a_compatibility_game_is_drawn_with_opengl() {
+    let Some(engine) = crate::lint_worker::engine_binary() else { return };
+    let root = std::env::temp_dir().join(format!("kiln-gl-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(&root).unwrap();
+    std::fs::write(root.join("project.godot"), "config_version=5\n\n[rendering]\n\nrenderer/rendering_method=\"gl_compatibility\"\n").unwrap();
+    std::fs::write(
+        root.join("main.tscn"),
+        "[gd_scene format=3]\n\n[node name=\"Main\" type=\"ColorRect\"]\noffset_right = 640.0\noffset_bottom = 360.0\ncolor = Color(1, 0, 0, 1)\n",
+    )
+    .unwrap();
+    import_project(&engine, &root, true).unwrap();
+    let log: std::sync::Arc<std::sync::Mutex<Vec<String>>> = Default::default();
+    let mut host = Host::start_game(&engine, &root, "res://main.tscn", (640, 360), None, None, log.clone()).unwrap();
+    let started = std::time::Instant::now();
+    let mut picture = None;
+    while picture.is_none() && started.elapsed().as_secs() < 40 {
+        std::thread::sleep(std::time::Duration::from_millis(200));
+        picture = host.frame().filter(|f| {
+            let at = (f.h / 2 * f.w + f.w / 2) * 4;
+            f.rgba[at] > 200 && f.rgba[at + 1] < 40
+        });
+    }
+    let text = log.lock().map(|l| l.join("\n")).unwrap_or_default();
+    drop(host);
+    assert!(picture.is_some(), "{text}");
+    assert!(text.contains("OpenGL"), "{text}");
+    let _ = std::fs::remove_dir_all(root);
+}

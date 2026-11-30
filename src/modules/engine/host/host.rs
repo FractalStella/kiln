@@ -240,8 +240,16 @@ pub(super) fn asked_renderer(project: &Path) -> String {
         .unwrap_or_else(|| "forward_plus".into())
 }
 
-pub(super) fn renderer_for(project: &Path) -> Option<&'static str> {
-    matches!(asked_renderer(project).as_str(), "mobile" | "gl_compatibility").then_some("mobile")
+pub fn draws_with_opengl() -> bool {
+    cfg!(target_os = "linux") && std::env::var("KILN_GL").map_or(true, |v| v != "0")
+}
+
+pub(super) fn renderer_for(project: &Path) -> (Option<&'static str>, &'static str) {
+    match asked_renderer(project).as_str() {
+        "gl_compatibility" if draws_with_opengl() => (Some("gl_compatibility"), "opengl3"),
+        "mobile" | "gl_compatibility" => (Some("mobile"), "vulkan"),
+        _ => (None, "vulkan"),
+    }
 }
 
 fn parse_peaks(text: &str) -> Vec<(String, f32, f32)> {
@@ -355,10 +363,11 @@ impl Host {
         if let Some((_, (w, h))) = game {
             cmd.env("KILN_WIN", format!("{w}x{h}"));
         }
-        if let Some(method) = renderer_for(project) {
+        let (method, driver) = renderer_for(project);
+        if let Some(method) = method {
             cmd.args(["--rendering-method", method]);
         }
-        let mut child = cmd.args(["--display-driver", "kiln", "--rendering-driver", "vulkan"]);
+        let mut child = cmd.args(["--display-driver", "kiln", "--rendering-driver", driver]);
         if game.is_none() {
             child = child.args(["--max-fps", &display_hz().to_string()]);
         }

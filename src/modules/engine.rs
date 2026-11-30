@@ -665,7 +665,7 @@ impl Engine {
                 if let Some(msg) = pcfg::version_warning(&pr) {
                     notify(Level::Warn, msg);
                 }
-                if host::asked_renderer(&pr) == "gl_compatibility" {
+                if host::asked_renderer(&pr) == "gl_compatibility" && !host::draws_with_opengl() {
                     notify(
                         Level::Info,
                         "This game uses the Compatibility renderer. Kiln draws it with the Mobile renderer, so check the look in an exported build too.",
