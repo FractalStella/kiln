@@ -1,0 +1,452 @@
+use super::*;
+
+pub fn a_ember(al: u8) -> Color32 {
+    a(EMBER, al)
+}
+
+pub fn tool_button(ui: &mut egui::Ui, id: &str, selected: bool, title: &str, shortcut: &str, desc: &str) -> egui::Response {
+    let (rect, resp) = ui.allocate_exact_size(vec2(30.0, 28.0), egui::Sense::click());
+    resp.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, ui.is_enabled(), selected, title));
+    let p = ui.painter();
+    let on = ui.is_enabled();
+    let hot = resp.hovered() && on;
+    let down = resp.is_pointer_button_down_on() && on;
+    if selected {
+        p.rect_filled(rect, 6.0, a(EMBER, 30));
+        p.rect_stroke(rect, 6.0, Stroke::new(1.0, a(EMBER, 110)), StrokeKind::Inside);
+    } else if down {
+        p.rect_filled(rect, 6.0, Color32::from_rgb(74, 57, 51));
+    } else if hot {
+        p.rect_filled(rect, 6.0, INK3);
+    }
+    if resp.has_focus() {
+        p.rect_stroke(rect, 6.0, Stroke::new(1.0, BONE), StrokeKind::Inside);
+    }
+    let col = if !on {
+        a(BONE3, 150)
+    } else if selected {
+        EMBER_HI
+    } else if hot {
+        Color32::WHITE
+    } else {
+        BONE2
+    };
+    glyph(p, id, rect.center() - vec2(0.0, 0.5), col);
+    resp.on_hover_ui(|ui| {
+        ui.horizontal(|ui| {
+            ui.label(egui::RichText::new(title).font(FontId::new(13.0, semibold())).color(BONE));
+            if !shortcut.is_empty() {
+                ui.label(egui::RichText::new(shortcut).monospace().color(BONE3));
+            }
+        });
+        if !desc.is_empty() {
+            ui.label(egui::RichText::new(desc).small().color(BONE2));
+        }
+    })
+}
+
+pub fn icon_text_button(ui: &mut egui::Ui, id: &str, text: &str, selected: bool, tip: &str) -> egui::Response {
+    let gal = ui.painter().layout_no_wrap(text.to_string(), FontId::new(13.0, semibold()), BONE);
+    let w = 35.0 + gal.size().x;
+    let (rect, resp) = ui.allocate_exact_size(vec2(w, 28.0), egui::Sense::click());
+    resp.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, true, selected, text));
+    let p = ui.painter();
+    let hot = resp.hovered();
+    let down = resp.is_pointer_button_down_on();
+    if selected {
+        p.rect_filled(rect, 6.0, a(EMBER, 30));
+        p.rect_stroke(rect, 6.0, Stroke::new(1.0, a(EMBER, 110)), StrokeKind::Inside);
+    } else if down {
+        p.rect_filled(rect, 6.0, Color32::from_rgb(74, 57, 51));
+    } else if hot {
+        p.rect_filled(rect, 6.0, INK3);
+    }
+    if resp.has_focus() {
+        p.rect_stroke(rect, 6.0, Stroke::new(1.0, BONE), StrokeKind::Inside);
+    }
+    let col = if selected {
+        EMBER_HI
+    } else if hot {
+        Color32::WHITE
+    } else {
+        BONE2
+    };
+    glyph(p, id, pos2(rect.min.x + 15.0, rect.center().y - 0.5), col);
+    p.text(
+        pos2(rect.min.x + 28.0, rect.center().y),
+        egui::Align2::LEFT_CENTER,
+        text,
+        FontId::new(13.0, semibold()),
+        if selected { BONE } else { col },
+    );
+    if tip.is_empty() { resp } else { resp.on_hover_text(tip) }
+}
+
+pub const PANEL_BG: Color32 = Color32::from_rgb(14, 11, 10);
+
+pub const CARD: Color32 = Color32::from_rgb(22, 17, 16);
+
+pub const CARD_HOVER: Color32 = Color32::from_rgb(33, 26, 24);
+
+pub const CARD_SEL: Color32 = Color32::from_rgb(62, 35, 22);
+
+pub const WELL: Color32 = Color32::from_rgb(27, 21, 20);
+
+pub const FRAME: Color32 = Color32::from_rgb(86, 67, 59);
+
+pub const GOLD: Color32 = Color32::from_rgb(232, 182, 94);
+
+pub const DANGER: Color32 = Color32::from_rgb(240, 96, 74);
+
+pub const WARN: Color32 = Color32::from_rgb(240, 184, 64);
+
+pub const SUCCESS: Color32 = Color32::from_rgb(136, 200, 104);
+
+pub const ACTION_FILL: Color32 = Color32::from_rgb(220, 92, 32);
+
+pub fn parse_number(text: &str) -> Option<f64> {
+    let t: String = text
+        .chars()
+        .filter(|c| !c.is_whitespace())
+        .map(|c| match c {
+            '\u{2212}' => '-',
+            ',' => '.',
+            c => c,
+        })
+        .collect();
+    t.parse::<f64>().ok().filter(|v| v.is_finite())
+}
+
+pub fn drag_value<'a, N: egui::emath::Numeric>(v: &'a mut N) -> egui::DragValue<'a> {
+    egui::DragValue::new(v).custom_parser(parse_number)
+}
+
+pub fn slider<'a, N: egui::emath::Numeric>(v: &'a mut N, range: std::ops::RangeInclusive<N>) -> egui::Slider<'a> {
+    egui::Slider::new(v, range).custom_parser(parse_number)
+}
+
+pub fn color_rgb(ui: &mut egui::Ui, c: &mut [f32; 3]) -> egui::Response {
+    let to = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
+    let mut b = [to(c[0]), to(c[1]), to(c[2])];
+    let r = ui.color_edit_button_srgb(&mut b);
+    if r.changed() {
+        *c = [b[0] as f32 / 255.0, b[1] as f32 / 255.0, b[2] as f32 / 255.0];
+    }
+    r
+}
+
+pub fn color_rgba(ui: &mut egui::Ui, c: &mut [f32; 4]) -> egui::Response {
+    let to = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
+    let mut b = egui::Color32::from_rgba_unmultiplied(to(c[0]), to(c[1]), to(c[2]), to(c[3]));
+    let r = egui::color_picker::color_edit_button_srgba(ui, &mut b, egui::color_picker::Alpha::OnlyBlend);
+    if r.changed() {
+        let u = b.to_srgba_unmultiplied();
+        *c = [u[0] as f32 / 255.0, u[1] as f32 / 255.0, u[2] as f32 / 255.0, u[3] as f32 / 255.0];
+    }
+    r
+}
+
+pub const EXPORT_WIDTH: f32 = 300.0;
+
+pub fn export_window(button: &egui::Response, add: impl FnOnce(&mut egui::Ui)) {
+    egui::Popup::menu(button).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| {
+        ui.set_width(EXPORT_WIDTH);
+        section(ui, "Export");
+        add(ui);
+    });
+}
+
+pub fn main_button(text: &str) -> egui::Button<'static> {
+    egui::Button::new(egui::RichText::new(text.to_string()).strong().color(Color32::WHITE)).fill(ACTION_FILL)
+}
+
+pub fn primary_button(ui: &mut egui::Ui, glyph_id: &str, text: &str, tip: &str) -> egui::Response {
+    let gal = ui.painter().layout_no_wrap(text.to_string(), FontId::new(13.0, semibold()), Color32::WHITE);
+    let gw = if glyph_id.is_empty() { 0.0 } else { 22.0 };
+    let (rect, resp) = ui.allocate_exact_size(vec2(gal.size().x + 24.0 + gw, 28.0), egui::Sense::click());
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, ui.is_enabled(), text));
+    let p = ui.painter();
+    let on = ui.is_enabled();
+    let fill = if !on {
+        a(ACTION_FILL, 90)
+    } else if resp.is_pointer_button_down_on() {
+        EMBER_DIM
+    } else if resp.hovered() {
+        EMBER
+    } else {
+        ACTION_FILL
+    };
+    p.rect_filled(rect, 6.0, fill);
+    p.line_segment([rect.left_top() + vec2(6.0, 0.5), rect.right_top() + vec2(-6.0, 0.5)], Stroke::new(1.0, a(EMBER_HI, 120)));
+    if !glyph_id.is_empty() {
+        glyph(p, glyph_id, pos2(rect.min.x + 16.0, rect.center().y - 0.5), Color32::WHITE);
+    }
+    p.galley(pos2(rect.min.x + 12.0 + gw, rect.center().y - gal.size().y / 2.0), gal, Color32::WHITE);
+    if tip.is_empty() { resp } else { resp.on_hover_text(tip) }
+}
+
+pub fn quiet_button(ui: &mut egui::Ui, text: &str, tip: &str) -> egui::Response {
+    let r = ui.add(egui::Button::new(egui::RichText::new(text).color(BONE)).frame_when_inactive(false).min_size(vec2(0.0, 28.0)));
+    if tip.is_empty() { r } else { r.on_hover_text(tip) }
+}
+
+pub fn small(ui: &mut egui::Ui, text: impl Into<egui::WidgetText>) -> egui::Response {
+    let padding = ui.spacing().button_padding;
+    ui.spacing_mut().button_padding = vec2(6.0, 2.0);
+    let response = ui.add(egui::Button::new(text).min_size(vec2(20.0, 20.0)));
+    ui.spacing_mut().button_padding = padding;
+    response
+}
+
+pub fn segmented_rows(widths: &[f32], room: f32) -> Vec<(usize, f32, usize)> {
+    let mut out = vec![];
+    let (mut x, mut row) = (0.0f32, 0usize);
+    for (index, width) in widths.iter().enumerate() {
+        if x > 0.0 && x + width > room + 0.5 {
+            row += 1;
+            x = 0.0;
+        }
+        out.push((index, x, row));
+        x += width;
+    }
+    out
+}
+
+pub fn segmented<T: PartialEq + Copy>(ui: &mut egui::Ui, value: &mut T, items: &[(T, &str, &str)]) -> bool {
+    let font = FontId::new(12.5, semibold());
+    let natural: Vec<f32> =
+        items.iter().map(|(_, t, _)| ui.painter().layout_no_wrap(t.to_string(), font.clone(), BONE).size().x + 22.0).collect();
+    let avail: f32 = ui.available_width();
+    let room: f32 = (avail - 4.0).max(40.0);
+    let shown: Vec<String> = items
+        .iter()
+        .zip(&natural)
+        .map(
+            |((_, t, _), w)| {
+                if *w > room && avail > 60.0 { elide(ui.painter(), t, &font, (room - 22.0).max(14.0), false) } else { t.to_string() }
+            },
+        )
+        .collect();
+    let ws: Vec<f32> = shown.iter().map(|t| ui.painter().layout_no_wrap(t.clone(), font.clone(), BONE).size().x + 22.0).collect();
+    let places = segmented_rows(&ws, if avail > 60.0 { room } else { f32::INFINITY });
+    let rows = places.last().map_or(1, |p| p.2 + 1);
+    let wide = places.iter().map(|(i, x, _)| x + ws[*i]).fold(0.0f32, f32::max);
+    let (rect, _) = ui.allocate_exact_size(vec2(wide + 4.0, rows as f32 * 24.0 + 4.0), egui::Sense::hover());
+    let p = ui.painter().clone();
+    p.rect_filled(rect, 7.0, INK0);
+    p.rect_stroke(rect, 7.0, Stroke::new(1.0, LINE), StrokeKind::Inside);
+    let mut changed = false;
+    for (i, (v, t, tip)) in items.iter().enumerate() {
+        let (_, x, row) = places[i];
+        let r = Rect::from_min_size(pos2(rect.min.x + 2.0 + x, rect.min.y + 2.0 + row as f32 * 24.0), vec2(ws[i], 24.0));
+        let resp = ui.interact(r, ui.scope_id().with(("seg", i, *t)), egui::Sense::click());
+        let on = *value == *v;
+        resp.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, true, on, *t));
+        if on {
+            p.rect_filled(r, 5.0, INK3);
+            p.rect_stroke(r, 5.0, Stroke::new(1.0, a(EMBER, 120)), StrokeKind::Inside);
+        } else if resp.hovered() {
+            p.rect_filled(r, 5.0, INK2);
+        }
+        p.text(
+            r.center(),
+            egui::Align2::CENTER_CENTER,
+            &shown[i],
+            font.clone(),
+            if on {
+                BONE
+            } else if resp.hovered() {
+                Color32::WHITE
+            } else {
+                BONE2
+            },
+        );
+        let resp = if tip.is_empty() { resp } else { resp.on_hover_text(*tip) };
+        if resp.clicked() && !on {
+            *value = *v;
+            changed = true;
+        }
+    }
+    changed
+}
+
+pub fn segmented_str(ui: &mut egui::Ui, value: &mut String, items: &[(&str, &str, &str)], changed: &mut bool) {
+    let mut idx = items.iter().position(|i| i.0 == value.as_str()).unwrap_or(0);
+    let list: Vec<(usize, &str, &str)> = items.iter().enumerate().map(|(i, it)| (i, it.1, it.2)).collect();
+    if segmented(ui, &mut idx, &list) {
+        *value = items[idx].0.to_string();
+        *changed = true;
+    }
+}
+
+pub fn more_menu(ui: &mut egui::Ui, tip: &str, add: impl FnOnce(&mut egui::Ui)) {
+    let r = tool_button(ui, "menu", false, if tip.is_empty() { "More" } else { tip }, "", "");
+    egui::Popup::menu(&r).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| {
+        ui.set_min_width(220.0);
+        add(ui);
+    });
+}
+
+/// Gives a control an accessible name (screen readers and UI tests): the name is the label that sits next to it.
+pub fn named(resp: egui::Response, label: &str) -> egui::Response {
+    let id = resp.id;
+    resp.ctx.accesskit_node_builder(id, |n| n.set_label(label));
+    resp
+}
+
+pub fn icon_btn(ui: &mut egui::Ui, id: &str, tip: &str) -> egui::Response {
+    let (rect, resp) = ui.allocate_exact_size(vec2(24.0, 24.0), egui::Sense::click());
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, ui.is_enabled(), if tip.is_empty() { id } else { tip }));
+    let on = ui.is_enabled();
+    let hot = resp.hovered() && on;
+    if ui.is_rect_visible(rect) {
+        let p = ui.painter();
+        if resp.is_pointer_button_down_on() && on {
+            p.rect_filled(rect, 5.0, INK2);
+        } else if hot {
+            p.rect_filled(rect, 5.0, INK3);
+        }
+        glyph(
+            p,
+            id,
+            rect.center(),
+            if !on {
+                a(BONE3, 90)
+            } else if hot {
+                BONE
+            } else {
+                BONE2
+            },
+        );
+    }
+    let resp = if hot { resp.on_hover_cursor(egui::CursorIcon::PointingHand) } else { resp };
+    if tip.is_empty() { resp } else { resp.on_hover_text(tip) }
+}
+
+pub fn icon_btn_if(ui: &mut egui::Ui, enabled: bool, id: &str, tip: &str) -> egui::Response {
+    ui.add_enabled_ui(enabled, |ui| icon_btn(ui, id, tip)).inner
+}
+
+pub fn icon_menu(ui: &mut egui::Ui, id: &str, tip: &str, add: impl FnOnce(&mut egui::Ui)) -> egui::InnerResponse<()> {
+    let r = icon_btn(ui, id, tip);
+    egui::Popup::menu(&r).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| {
+        ui.set_min_width(160.0);
+        add(ui);
+    });
+    egui::InnerResponse::new((), r)
+}
+
+pub fn disclosure(ui: &mut egui::Ui, open: bool, text: egui::RichText) -> egui::Response {
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 4.0;
+        let (r, a0) = ui.allocate_exact_size(vec2(16.0, 20.0), egui::Sense::click());
+        let b = ui.add(egui::Label::new(text).sense(egui::Sense::click()));
+        let hot = a0.hovered() || b.hovered();
+        glyph(ui.painter(), if open { "down" } else { "right" }, r.center(), if hot { BONE } else { BONE2 });
+        a0.union(b)
+    })
+    .inner
+}
+
+pub fn group() -> egui::Frame {
+    egui::Frame::new().fill(INK2).corner_radius(3).inner_margin(egui::Margin { left: 12, right: 10, top: 8, bottom: 10 })
+}
+
+pub(super) static ACCENT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
+pub fn set_accent(colour: Option<Color32>) {
+    ACCENT.store(colour.map_or(0, |c| u32::from_be_bytes([255, c.r(), c.g(), c.b()])), std::sync::atomic::Ordering::Relaxed);
+}
+
+pub fn accent() -> Color32 {
+    let [on, r, g, b] = ACCENT.load(std::sync::atomic::Ordering::Relaxed).to_be_bytes();
+    if on == 0 { EMBER } else { Color32::from_rgb(r, g, b) }
+}
+
+pub fn section(ui: &mut egui::Ui, title: &str) {
+    if ui.layout().main_dir().is_horizontal() {
+        ui.spacing_mut().item_spacing.x = 8.0;
+        let (notch, _) = ui.allocate_exact_size(vec2(3.0, 12.0), egui::Sense::hover());
+        ui.painter().rect_filled(notch, 1.5, accent());
+        ui.add(egui::Label::new(egui::RichText::new(title.to_uppercase()).size(11.0).extra_letter_spacing(1.4).color(BONE2)).truncate());
+        return;
+    }
+    ui.add_space(10.0);
+    let w = ui.available_width();
+    let galley = ui.painter().layout_no_wrap(title.to_uppercase(), FontId::new(11.0, semibold()), BONE2);
+    let (rect, _) = ui.allocate_exact_size(vec2(w, 24.0), egui::Sense::hover());
+    let p = ui.painter();
+    p.rect_filled(rect, 7.0, INK2);
+    p.line_segment([rect.left_top() + vec2(7.0, 0.5), rect.right_top() + vec2(-7.0, 0.5)], Stroke::new(1.0, Color32::from_white_alpha(18)));
+    p.line_segment(
+        [rect.left_bottom() + vec2(7.0, -0.5), rect.right_bottom() + vec2(-7.0, -0.5)],
+        Stroke::new(1.0, Color32::from_black_alpha(140)),
+    );
+    p.rect_filled(Rect::from_min_size(rect.left_top() + vec2(8.0, 6.0), vec2(3.0, 12.0)), 1.5, accent());
+    let max_w = (w - 28.0).max(20.0);
+    let shown = if galley.size().x > max_w {
+        elide(p, &title.to_uppercase(), &FontId::new(11.0, semibold()), max_w, false)
+    } else {
+        title.to_uppercase()
+    };
+    p.text(rect.left_center() + vec2(18.0, 0.0), egui::Align2::LEFT_CENTER, shown, FontId::new(11.0, semibold()), BONE2);
+    ui.add_space(4.0);
+}
+
+pub fn bar_row(
+    ui: &mut egui::Ui,
+    id: impl std::hash::Hash + std::fmt::Debug,
+    left: impl FnOnce(&mut egui::Ui),
+    right: impl FnOnce(&mut egui::Ui),
+) {
+    let key = ui.id().with(("kiln_bar_row_widths", id));
+    let avail: f32 = ui.available_width();
+    let (nat_l, nat_r): (f32, f32) = ui.data(|d| d.get_temp(key)).unwrap_or((0.0, 0.0));
+    if nat_l + nat_r + 14.0 > avail && nat_l > 0.0 {
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing = vec2(6.0, 4.0);
+            left(ui);
+        });
+        ui.add_space(2.0);
+        ui.horizontal(|ui| {
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.spacing_mut().item_spacing.x = 6.0;
+                right(ui);
+            });
+        });
+        if avail > nat_l + nat_r + 14.0 {
+            ui.data_mut(|d| d.remove_temp::<(f32, f32)>(key));
+            ui.ctx().request_repaint();
+        }
+    } else {
+        let mut widths: (f32, f32) = (0.0, 0.0);
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 6.0;
+            let x0 = ui.cursor().left();
+            left(ui);
+            widths.0 = ui.cursor().left() - x0;
+            let r = ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.spacing_mut().item_spacing.x = 6.0;
+                right(ui);
+            });
+            widths.1 = r.response.rect.width().min(avail);
+        });
+        if widths.0 + widths.1 + 14.0 > avail && widths.0 > 0.0 {
+            ui.data_mut(|d| d.insert_temp(key, widths));
+            ui.ctx().request_discard("a bar did not fit: wrapping it");
+        }
+    }
+}
+
+pub fn top_bar(ui: &mut egui::Ui, id: &str, left: impl FnOnce(&mut egui::Ui), right: impl FnOnce(&mut egui::Ui)) {
+    egui::Panel::top(egui::Id::unique(id).with("kiln_top_bar")).frame(bar_card()).show(ui, |ui| {
+        heat_lines(ui, ui.max_rect().expand2(vec2(10.0, 6.0)), 0.4);
+        bar_row(ui, id, left, right);
+        let under = ui.min_rect().expand2(vec2(10.0, 5.0));
+        ui.painter().with_clip_rect(under.expand(2.0)).rect_filled(
+            Rect::from_min_max(pos2(under.left(), under.bottom() - 2.0), under.max),
+            0.0,
+            accent().gamma_multiply(0.75),
+        );
+    });
+}

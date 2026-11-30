@@ -1,0 +1,324 @@
+use super::*;
+
+impl Shell {
+    pub(super) fn dirty_modules(&mut self) -> Vec<&'static Module> {
+        let mut out = vec![];
+        if self.data_dir.is_none() {
+            return out;
+        }
+        if let Some(m) = self.module {
+            if self.dirty(true) {
+                out.push(m);
+            }
+        }
+        let ids: Vec<&'static str> = self.docs.keys().copied().collect();
+        for id in ids {
+            if self.module_dirty(id) {
+                if let Some(m) = suite::module(id) {
+                    out.push(m);
+                }
+            }
+        }
+        out
+    }
+
+    pub(super) fn collect_entries(&mut self) -> (Vec<(String, Vec<u8>)>, PendingPng) {
+        let scope = self.scope();
+        self.collect_for(&scope)
+    }
+
+    pub(super) fn collect_for(&mut self, scope: &[usize]) -> (Vec<(String, Vec<u8>)>, PendingPng) {
+        self.unsavable.clear();
+        let mut entries: Vec<(String, Vec<u8>)> = vec![];
+        for &i in scope {
+            let mut cx = cx!(self, 0.0);
+            let id = self.tabs[i].id();
+            let tab = &mut self.tabs[i];
+            match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| tab.save_entries(&mut cx))) {
+                Ok(list) => {
+                    for (n, b) in list {
+                        entries.push((format!("{id}/{n}"), b));
+                    }
+                }
+                Err(_) => self.unsavable.push(tab.title().to_string()),
+            }
+        }
+        let meta: Vec<serde_json::Value> =
+            self.shared.textures.iter().map(|t| serde_json::json!({"id": t.id, "name": t.name, "w": t.w, "h": t.h})).collect();
+        entries.push((
+            "shared.json".into(),
+            serde_json::to_vec(&serde_json::json!({"textures": meta, "next_id": self.shared.next_id})).unwrap_or_default(),
+        ));
+        entries.extend(crate::sfx::bank().save_entries());
+        (entries, self.shared.textures.iter().map(|t| (t.id, t.w, t.h, t.rgba.clone())).collect())
+    }
+
+    pub(super) fn current_fp(&mut self, full: bool) -> u64 {
+        let scope = self.scope();
+        self.fp_of(&scope, full)
+    }
+
+    pub(super) fn fp_of(&mut self, scope: &[usize], full: bool) -> u64 {
+        let mut h = 0xcbf29ce484222325u64;
+        for &i in scope {
+            if let Some(r) = self.tabs[i].revision() {
+                self.tab_fp[i] = mix64(1, r);
+            } else if full {
+                let mut cx = cx!(self, 0.0);
+                let e = self.tabs[i].save_entries(&mut cx);
+                self.tab_fp[i] = canon_fingerprint(&e);
+            }
+            h = mix64(h, self.tab_fp[i]);
+        }
+        h
+    }
+
+    pub(super) fn tab_work(&self, m: &'static Module) -> bool {
+        self.tabs_of(m).iter().any(|i| self.tabs[*i].unsaved_work())
+    }
+
+    pub(super) fn finish_saving_work(&mut self, ctx: &egui::Context) {
+        let Some((act, since)) = self.saving_work.clone() else { return };
+        let left = suite::MODULES
+            .iter()
+            .filter(|m| match act {
+                Act::CloseTab(id) => m.id == id,
+                Act::Close | Act::Recover(_) | Act::Project(_) => true,
+                _ => self.module.is_some_and(|c| c.id == m.id),
+            })
+            .any(|m| self.tab_work(m));
+        if !left {
+            self.saving_work = None;
+            if !matches!(act, Act::Close | Act::Recover(_) | Act::Project(_)) || self.dirty_modules().is_empty() {
+                self.perform(act, ctx);
+            }
+        } else if since.elapsed().as_secs() >= 10 {
+            self.saving_work = None;
+            notify(Level::Error, "Nothing was closed because a file could not be saved. Check the message above, then save with Save as");
+        } else {
+            ctx.request_repaint_after(std::time::Duration::from_millis(100));
+        }
+    }
+
+    pub(super) fn dirty(&mut self, full: bool) -> bool {
+        if self.data_dir.is_some() && self.module.is_some_and(|m| self.tab_work(m)) {
+            return true;
+        }
+        if self.data_dir.is_none() || !self.touched || self.module.is_none() {
+            return false;
+        }
+        let Some(b) = self.baseline else { return false };
+        self.current_fp(full) != b
+    }
+
+    pub(super) fn mark_clean_soon(&mut self) {
+        self.baseline = None;
+        self.baseline_frame = self.frame + 30;
+        self.touched = false;
+    }
+
+    pub(super) fn module_dirty(&mut self, id: &str) -> bool {
+        if self.module.is_some_and(|m| m.id == id) {
+            return self.dirty(true);
+        }
+        if self.data_dir.is_none() {
+            return false;
+        }
+        if suite::module(id).is_some_and(|m| self.tab_work(m)) {
+            return true;
+        }
+        let Some(m) = suite::module(id) else { return false };
+        let Some(b) = self.docs.get(id).filter(|d| d.touched).and_then(|d| d.baseline) else { return false };
+        let idx = self.tabs_of(m);
+        self.fp_of(&idx, true) != b
+    }
+
+    pub(super) fn remove_own_autosave(&self) {
+        if let Some(s) = &self.session {
+            let _ = std::fs::remove_file(&s.own);
+        }
+    }
+
+    pub(super) fn autosave(&mut self) {
+        self.autosave_now(false);
+    }
+
+    pub(super) fn autosave_now(&mut self, force: bool) {
+        let Some(path) = self.session.as_ref().map(|s| s.own.clone()) else { return };
+        if force {
+            self.poll_autosave(true);
+        }
+        if self.autosave_job.is_some() || (!force && self.dirty_modules().is_empty()) {
+            return;
+        }
+        let (mut entries, texs) = self.autosave_entries();
+        if !self.unsavable.is_empty() {
+            notify(
+                Level::Error,
+                format!("Autosave skipped: {} hit an internal error. The last autosave is kept", self.unsavable.join(", ")),
+            );
+            return;
+        }
+        let (tx, rx) = mpsc::channel();
+        let handle = std::thread::Builder::new()
+            .name("kiln-autosave".into())
+            .spawn(move || {
+                entries.extend(encode_shared(texs));
+                let _ = tx.send(project::write_zip(&path, &entries).map_err(|e| e.to_string()));
+            })
+            .ok();
+        if handle.is_none() {
+            notify(Level::Error, "Autosave failed: could not start the worker thread");
+            return;
+        }
+        self.autosave_job = Some(AutosaveJob { rx, handle });
+    }
+
+    pub(super) fn autosave_entries(&mut self) -> (Vec<(String, Vec<u8>)>, PendingPng) {
+        let mut copies: Vec<(&'static str, Vec<usize>)> =
+            self.inst_tabs.iter().filter(|(id, _)| self.open.iter().any(|m| m.id == **id)).map(|(id, idx)| (*id, idx.clone())).collect();
+        copies.sort_by_key(|c| c.0);
+        let (mut extra, mut failed): (Vec<(String, Vec<u8>)>, Vec<String>) = (vec![], vec![]);
+        for (id, idx) in copies {
+            let prefixes: Vec<String> = idx.iter().map(|i| format!("{}/", self.tabs[*i].id())).collect();
+            let (more, _) = self.collect_for(&idx);
+            failed.append(&mut self.unsavable);
+            extra.extend(
+                more.into_iter()
+                    .filter(|(name, _)| prefixes.iter().any(|p| name.starts_with(p.as_str())))
+                    .map(|(name, bytes)| (format!("copy/{id}/{name}"), bytes)),
+            );
+        }
+        let main: Vec<usize> = (0..n_tabs()).filter(|i| !self.tabs[*i].placeholder()).collect();
+        let (mut entries, textures) = self.collect_for(&main);
+        self.unsavable.append(&mut failed);
+        entries.append(&mut extra);
+        entries.push((AUTOSAVE_PROJECT.into(), self.autosave_project()));
+        (entries, textures)
+    }
+
+    pub(super) fn recover_copies(&mut self, all: &HashMap<String, Vec<u8>>) {
+        let mut copies: std::collections::BTreeMap<&str, HashMap<String, Vec<u8>>> = Default::default();
+        for (name, bytes) in all {
+            if let Some((id, rest)) = name.strip_prefix("copy/").and_then(|n| n.split_once('/')) {
+                copies.entry(id).or_default().insert(rest.to_string(), bytes.clone());
+            }
+        }
+        for (id, mine) in copies {
+            let Some(base) = suite::module(suite::base_id(id)).filter(|m| suite::built(m.id)) else { continue };
+            self.new_instance(base);
+            let Some(copy) = self.module else { continue };
+            let idx = self.tabs_of(copy);
+            self.reset_tabs(&idx);
+            self.load_tabs(&idx, &mine);
+            self.switch_to(None);
+            self.docs.insert(
+                copy.id,
+                ModDoc {
+                    path: None,
+                    baseline: Some(0),
+                    baseline_frame: u64::MAX,
+                    cur: idx.first().copied().unwrap_or(0),
+                    touched: true,
+                    unsaved: true,
+                },
+            );
+        }
+    }
+
+    pub(super) fn poll_autosave(&mut self, wait: bool) {
+        let Some(j) = &mut self.autosave_job else { return };
+        let r = if wait { j.rx.recv().map_err(|_| mpsc::TryRecvError::Disconnected) } else { j.rx.try_recv() };
+        match r {
+            Ok(Ok(())) => {}
+            Ok(Err(e)) => notify(Level::Error, format!("Autosave failed: {e}")),
+            Err(mpsc::TryRecvError::Disconnected) => notify(Level::Error, "Autosave failed: the worker stopped unexpectedly"),
+            Err(mpsc::TryRecvError::Empty) => return,
+        }
+        if let Some(h) = j.handle.take() {
+            let _ = h.join();
+        }
+        self.autosave_job = None;
+    }
+
+    pub(super) fn request(&mut self, a: Act, ctx: &egui::Context) {
+        if self.unsaved.is_some() {
+            return;
+        }
+        let dirty = match a {
+            Act::Close | Act::Recover(_) | Act::Project(_) => !self.dirty_modules().is_empty(),
+            Act::CloseTab(id) => self.module_dirty(id),
+            _ => self.dirty(true),
+        };
+        if dirty {
+            self.unsaved = Some(a);
+        } else {
+            self.perform(a, ctx);
+        }
+    }
+
+    pub(super) fn perform(&mut self, a: Act, ctx: &egui::Context) {
+        match a {
+            Act::New => {
+                self.poll_autosave(true);
+                self.reset_scope();
+                self.project_path = None;
+                if let Some(m) = self.module {
+                    self.forget_last_file(m.id);
+                }
+                self.mark_clean_soon();
+            }
+            Act::Example => {
+                self.open_example();
+            }
+            Act::Open(p) => {
+                self.poll_autosave(true);
+                if self.open_project(&p, true) {
+                    self.remove_own_autosave();
+                }
+            }
+            Act::Recover(p) => {
+                self.poll_autosave(true);
+                if self.recover_all(&p, ctx) {
+                    if let Some(s) = &self.session {
+                        if std::fs::rename(&p, &s.own).is_err() {
+                            let _ = std::fs::copy(&p, &s.own);
+                        }
+                        s.forget(&p);
+                    }
+                    notify(Level::Success, "Recovered unsaved work. Each module it touched shows Unsaved until you save it");
+                }
+            }
+            Act::Close => {
+                self.allow_close = true;
+                ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+            }
+            Act::Project(to) => {
+                if cfg!(test) {
+                    self.switch_project(to, ctx);
+                } else {
+                    self.switching = Some((to, 0));
+                    ctx.request_repaint();
+                }
+            }
+            Act::CloseTab(id) => {
+                crate::wallpaper::module_closed(id);
+                let k = self.open.iter().position(|o| o.id == id);
+                if self.module.is_some_and(|m| m.id == id) {
+                    let next = k.and_then(|k| if k > 0 { self.open.get(k - 1) } else { self.open.get(k + 1) }).copied();
+                    self.switch_to(next);
+                }
+                self.open.retain(|o| o.id != id);
+                self.docs.remove(id);
+                self.popped.retain(|p| p.m.id != id);
+                if let Some(m) = suite::module(id) {
+                    let idx = self.tabs_of(m);
+                    self.reset_tabs(&idx);
+                    if suite::is_instance(id) && !self.inst_free.iter().any(|x| x.id == id) {
+                        self.inst_free.push(m);
+                    }
+                }
+            }
+        }
+    }
+}

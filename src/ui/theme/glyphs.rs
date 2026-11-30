@@ -1,0 +1,1063 @@
+use super::*;
+
+pub(super) fn icon(p: &Painter, id: &str, c: Pos2, col: Color32) {
+    let st = Stroke::new(1.6, col);
+    let l = |a: (f32, f32), b: (f32, f32)| p.line_segment([pos2(c.x + a.0, c.y + a.1), pos2(c.x + b.0, c.y + b.1)], st);
+    let pt = |x: f32, y: f32| pos2(c.x + x, c.y + y);
+    match id {
+        "rig2d" => {
+            p.circle_stroke(pt(-6.0, 6.0), 3.0, st);
+            p.circle_stroke(pt(6.0, -6.0), 2.4, st);
+            l((-4.0, 4.0), (4.0, -4.0));
+            l((1.0, 8.0), (7.0, 4.0));
+        }
+        "build" => {
+            p.add(Shape::closed_line(vec![pt(0.0, -9.0), pt(8.0, -4.5), pt(8.0, 4.5), pt(0.0, 9.0), pt(-8.0, 4.5), pt(-8.0, -4.5)], st));
+            l((0.0, 0.0), (0.0, 9.0));
+            l((0.0, 0.0), (8.0, -4.5));
+            l((0.0, 0.0), (-8.0, -4.5));
+        }
+        "world" => {
+            p.circle_stroke(pt(0.0, 1.0), 4.2, st);
+            for k in 0..8 {
+                let t = k as f32 * std::f32::consts::FRAC_PI_4;
+                l((t.cos() * 6.5, 1.0 + t.sin() * 6.5), (t.cos() * 9.0, 1.0 + t.sin() * 9.0));
+            }
+        }
+        "animate" => {
+            l((-9.0, 5.0), (9.0, 5.0));
+            for x in [-6.0f32, 0.0, 6.0] {
+                p.add(Shape::convex_polygon(
+                    vec![pt(x, -4.0), pt(x + 3.0, -1.0), pt(x, 2.0), pt(x - 3.0, -1.0)],
+                    if x == 0.0 { col } else { a(col, 120) },
+                    st,
+                ));
+            }
+        }
+        "paint" => {
+            for (i, j, f) in [
+                (0, 0, true),
+                (1, 0, false),
+                (2, 0, false),
+                (0, 1, false),
+                (1, 1, true),
+                (2, 1, false),
+                (0, 2, false),
+                (1, 2, false),
+                (2, 2, true),
+            ] {
+                let r = Rect::from_min_size(pt(-8.0 + i as f32 * 6.0, -8.0 + j as f32 * 6.0), vec2(5.0, 5.0));
+                if f {
+                    p.rect_filled(r, 0.0, col);
+                } else {
+                    p.rect_stroke(r, 0.0, Stroke::new(1.0, a(col, 150)), StrokeKind::Inside);
+                }
+            }
+        }
+        "generate" => {
+            let pts: Vec<Pos2> = (0..=16)
+                .map(|i| {
+                    let x = -9.0 + i as f32 * 1.125;
+                    pt(x, (i as f32 * 0.9).sin() * 4.0 * (1.0 - (i as f32 - 8.0).abs() / 12.0))
+                })
+                .collect();
+            p.add(Shape::line(pts, st));
+            for (x, y) in [(-6.0, 7.0), (0.0, -8.0), (6.0, 7.0)] {
+                p.circle_filled(pt(x, y), 1.4, col);
+            }
+        }
+        "patterns" => {
+            for (i, j) in [(0, 0), (1, 1)] {
+                p.rect_filled(Rect::from_min_size(pt(-8.0 + i as f32 * 8.5, -8.0 + j as f32 * 8.5), vec2(7.5, 7.5)), 0.0, col);
+            }
+            for (i, j) in [(1, 0), (0, 1)] {
+                p.rect_stroke(
+                    Rect::from_min_size(pt(-8.0 + i as f32 * 8.5, -8.0 + j as f32 * 8.5), vec2(7.5, 7.5)),
+                    0.0,
+                    st,
+                    StrokeKind::Inside,
+                );
+            }
+        }
+        "shaders" => {
+            p.circle_stroke(pt(0.0, 0.0), 8.0, st);
+            p.add(Shape::line(
+                (0..=6)
+                    .map(|i| {
+                        let t = 3.6 + i as f32 * 0.35;
+                        pt(t.cos() * 5.0, t.sin() * 5.0)
+                    })
+                    .collect(),
+                Stroke::new(1.4, col),
+            ));
+            p.circle_filled(pt(-2.5, -2.5), 1.4, col);
+        }
+        "nodes" => {
+            p.rect_stroke(Rect::from_min_size(pt(-9.0, -8.0), vec2(7.0, 5.0)), 1.0, st, StrokeKind::Inside);
+            p.rect_stroke(Rect::from_min_size(pt(2.0, 3.0), vec2(7.0, 5.0)), 1.0, st, StrokeKind::Inside);
+            p.add(Shape::line(vec![pt(-2.0, -5.5), pt(1.0, -5.5), pt(0.0, 5.5), pt(2.0, 5.5)], Stroke::new(1.2, col)));
+        }
+        "dialogue" => {
+            p.add(Shape::closed_line(
+                vec![pt(-9.0, -7.0), pt(9.0, -7.0), pt(9.0, 3.0), pt(0.0, 3.0), pt(-5.0, 8.0), pt(-4.0, 3.0), pt(-9.0, 3.0)],
+                st,
+            ));
+            for x in [-4.0, 0.0, 4.0] {
+                p.circle_filled(pt(x, -2.0), 1.1, col);
+            }
+        }
+        "music" => {
+            p.add(Shape::ellipse_filled(pt(-3.0, 6.0), vec2(4.0, 3.0), col));
+            l((0.5, 6.0), (0.5, -8.0));
+            l((0.5, -8.0), (7.0, -4.0));
+        }
+        "studio" => {
+            p.rect_stroke(Rect::from_min_size(pt(-3.5, -9.0), vec2(7.0, 11.0)), 3.5, st, StrokeKind::Inside);
+            l((-6.5, -1.0), (-6.5, 1.0));
+            l((6.5, -1.0), (6.5, 1.0));
+            p.add(Shape::line(vec![pt(-6.5, 1.0), pt(-4.5, 4.5), pt(0.0, 5.5), pt(4.5, 4.5), pt(6.5, 1.0)], st));
+            l((0.0, 5.5), (0.0, 9.0));
+            l((-4.0, 9.0), (4.0, 9.0));
+        }
+        "daw" => {
+            for (i, (x, w)) in [(-9.0f32, 7.0f32), (-1.0, 10.0), (-6.0, 6.0)].iter().enumerate() {
+                p.rect_filled(Rect::from_min_size(pt(*x, -8.0 + i as f32 * 6.0), vec2(*w, 4.0)), 1.0, col);
+            }
+            l((3.0, -9.0), (3.0, 9.0));
+        }
+        "font" => {
+            l((-8.0, 7.0), (-2.5, -8.0));
+            l((-2.5, -8.0), (3.0, 7.0));
+            l((-6.0, 2.0), (1.0, 2.0));
+            p.circle_stroke(pt(6.5, 4.0), 2.6, st);
+            l((9.2, 1.0), (9.2, 7.0));
+        }
+        "library" => {
+            for (i, (h, w)) in [(15.0, 4.5), (11.0, 4.5), (17.0, 4.5)].iter().enumerate() {
+                let x = -8.0 + i as f32 * 6.0;
+                p.rect_stroke(Rect::from_min_size(pt(x, 8.0 - h), vec2(*w, *h)), 0.0, st, StrokeKind::Inside);
+            }
+        }
+        _ => {
+            p.circle_stroke(c, 7.0, st);
+        }
+    }
+}
+
+pub fn kind_icon(ui: &mut egui::Ui, kind: &str, col: Color32) {
+    let (rect, _) = ui.allocate_exact_size(vec2(16.0, 16.0), egui::Sense::hover());
+    let p = ui.painter();
+    let c = rect.center();
+    let st = Stroke::new(1.3, col);
+    let pt = |x: f32, y: f32| pos2(c.x + x, c.y + y);
+    match kind {
+        "mesh" => {
+            p.add(Shape::closed_line(vec![pt(0.0, -6.5), pt(5.6, -3.2), pt(5.6, 3.2), pt(0.0, 6.5), pt(-5.6, 3.2), pt(-5.6, -3.2)], st));
+            p.line_segment([pt(0.0, 0.0), pt(0.0, 6.5)], st);
+            p.line_segment([pt(0.0, 0.0), pt(5.6, -3.2)], st);
+            p.line_segment([pt(0.0, 0.0), pt(-5.6, -3.2)], st);
+        }
+        "light" => {
+            p.circle_filled(c, 2.6, col);
+            for k in 0..8 {
+                let t = k as f32 * std::f32::consts::FRAC_PI_4;
+                p.line_segment([pt(t.cos() * 4.4, t.sin() * 4.4), pt(t.cos() * 6.8, t.sin() * 6.8)], st);
+            }
+        }
+        "spawn" => {
+            p.add(Shape::convex_polygon(vec![pt(0.0, -6.5), pt(5.0, 6.0), pt(0.0, 3.0), pt(-5.0, 6.0)], a(col, 90), st));
+        }
+        "bone" => {
+            p.circle_stroke(pt(-4.5, 4.5), 2.4, st);
+            p.circle_stroke(pt(4.5, -4.5), 1.8, st);
+            p.line_segment([pt(-3.0, 3.0), pt(3.2, -3.2)], st);
+        }
+        "camera" => {
+            p.rect_stroke(Rect::from_center_size(pt(-1.0, 0.0), vec2(9.0, 7.0)), 1.0, st, StrokeKind::Inside);
+            p.add(Shape::closed_line(vec![pt(3.5, -1.5), pt(7.0, -3.5), pt(7.0, 3.5), pt(3.5, 1.5)], st));
+        }
+        _ => {
+            p.add(Shape::closed_line(vec![pt(0.0, -6.0), pt(6.0, 0.0), pt(0.0, 6.0), pt(-6.0, 0.0)], st));
+        }
+    }
+}
+
+pub(super) fn icon_button(ui: &mut egui::Ui, tip: &str, draw: impl FnOnce(&Painter, Pos2, bool)) -> egui::Response {
+    let (rect, resp) = ui.allocate_exact_size(vec2(20.0, 18.0), egui::Sense::click());
+    let hot = resp.hovered();
+    if hot {
+        ui.painter().rect_filled(rect, 4.0, INK3);
+    }
+    draw(ui.painter(), rect.center(), hot);
+    resp.on_hover_text(tip)
+}
+
+pub fn eye_toggle(ui: &mut egui::Ui, on: bool) -> egui::Response {
+    icon_button(ui, "Show / hide", |p, c, hot| {
+        let col = if on { if hot { Color32::WHITE } else { BONE2 } } else { BONE3 };
+        let st = Stroke::new(1.3, col);
+        if on {
+            let pts: Vec<Pos2> = (0..=12)
+                .map(|i| {
+                    let t = i as f32 / 12.0;
+                    pos2(c.x - 7.0 + 14.0 * t, c.y - (t * std::f32::consts::PI).sin() * 4.2)
+                })
+                .chain((0..=12).rev().map(|i| {
+                    let t = i as f32 / 12.0;
+                    pos2(c.x - 7.0 + 14.0 * t, c.y + (t * std::f32::consts::PI).sin() * 4.2)
+                }))
+                .collect();
+            p.add(Shape::closed_line(pts, st));
+            p.circle_filled(c, 2.2, col);
+        } else {
+            p.line_segment([pos2(c.x - 7.0, c.y), pos2(c.x + 7.0, c.y)], st);
+            p.line_segment([pos2(c.x - 5.0, c.y + 3.0), pos2(c.x + 5.0, c.y + 3.0)], Stroke::new(1.0, a(col, 120)));
+        }
+    })
+}
+
+pub fn collider_toggle(ui: &mut egui::Ui, role: u8, tip: &str) -> egui::Response {
+    icon_button(ui, tip, |p, c, hot| {
+        let green = Color32::from_rgb(90, 225, 130);
+        let col = match role {
+            0 => {
+                if hot {
+                    BONE2
+                } else {
+                    Color32::from_rgb(102, 81, 76)
+                }
+            }
+            _ => green,
+        };
+        let st = Stroke::new(1.3, col);
+        let r = Rect::from_center_size(c, vec2(10.0, 10.0));
+        p.rect_stroke(r, 1.0, st, StrokeKind::Inside);
+        if role == 1 {
+            p.rect_filled(r.shrink(2.5), 0.5, col);
+        }
+        if role == 2 {
+            p.line_segment([r.left_top(), r.right_bottom()], Stroke::new(1.0, col));
+            p.line_segment([r.right_top(), r.left_bottom()], Stroke::new(1.0, col));
+        }
+    })
+}
+
+pub fn fixed_panel<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
+    let rect = ui.max_rect();
+    let mut child = ui.new_child(egui::UiBuilder::new().max_rect(rect).layout(*ui.layout()));
+    child.set_clip_rect(rect.intersect(ui.clip_rect()));
+    let sw = (rect.width() - 150.0).min(child.spacing().slider_width).max(50.0);
+    child.spacing_mut().slider_width = sw;
+    let r = add(&mut child);
+    #[cfg(test)]
+    {
+        let over = child.min_rect().width() - rect.width();
+        if over > 1.0 {
+            if let Ok(mut l) = PANEL_OVERFLOW.lock() {
+                l.push((rect.left(), over));
+            }
+        }
+    }
+    ui.advance_cursor_after_rect(rect);
+    r
+}
+
+#[cfg(test)]
+pub static PANEL_OVERFLOW: std::sync::Mutex<Vec<(f32, f32)>> = std::sync::Mutex::new(Vec::new());
+
+pub fn tab_bar(ui: &mut egui::Ui, items: &[&str], cur: usize) -> Option<usize> {
+    let mut out = None;
+    let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 30.0), egui::Sense::hover());
+    let line = ui.painter();
+    line.line_segment([rect.left_bottom(), rect.right_bottom()], Stroke::new(1.0, LINE));
+    let mut size = 13.0f32;
+    let measure = |size: f32| -> Vec<f32> {
+        items.iter().map(|l| line.layout_no_wrap(l.to_string(), FontId::new(size, semibold()), BONE).size().x).collect()
+    };
+    let mut texts = measure(size);
+    while size > 10.0 && texts.iter().sum::<f32>() + 10.0 * items.len() as f32 > rect.width() {
+        size -= 0.5;
+        texts = measure(size);
+    }
+    let spare = (rect.width() - texts.iter().sum::<f32>()).max(0.0) / items.len().max(1) as f32;
+    let mut left = rect.left();
+    for (i, l) in items.iter().enumerate() {
+        let w = texts[i] + spare;
+        let r = Rect::from_min_size(pos2(left, rect.top()), vec2(w, 30.0));
+        left += w;
+        let resp = ui.interact(r, ui.scope_id().with(("tab_bar", i)), egui::Sense::click());
+        let on = i == cur;
+        ui.painter().text(
+            r.center(),
+            egui::Align2::CENTER_CENTER,
+            *l,
+            FontId::new(size, if on { semibold() } else { FontFamily::Proportional }),
+            if on {
+                BONE
+            } else if resp.hovered() {
+                BONE
+            } else {
+                BONE2
+            },
+        );
+        if on {
+            ui.painter().rect_filled(Rect::from_min_max(pos2(r.min.x + 6.0, r.max.y - 2.0), pos2(r.max.x - 6.0, r.max.y)), 1.0, EMBER);
+        } else if resp.hovered() {
+            ui.painter().rect_filled(r.shrink2(vec2(2.0, 3.0)), 6.0, a(BONE, 10));
+        }
+        if resp.has_focus() {
+            ui.painter().rect_stroke(r, 3.0, Stroke::new(1.0, BONE), StrokeKind::Inside);
+        }
+        if resp.clicked() {
+            out = Some(i);
+        }
+    }
+    out
+}
+
+pub fn lock_toggle(ui: &mut egui::Ui, on: bool) -> egui::Response {
+    icon_button(ui, "Lock / unlock: locked items cannot be picked or moved on the canvas", |p, c, hot| {
+        let col = if on {
+            EMBER_HI
+        } else if hot {
+            BONE2
+        } else {
+            Color32::from_rgb(102, 81, 76)
+        };
+        let st = Stroke::new(1.3, col);
+        p.rect_stroke(Rect::from_min_size(pos2(c.x - 4.5, c.y - 1.0), vec2(9.0, 6.5)), 1.0, st, StrokeKind::Inside);
+        if on {
+            p.rect_filled(Rect::from_min_size(pos2(c.x - 4.5, c.y - 1.0), vec2(9.0, 6.5)), 1.0, a(col, 90));
+        }
+        let top = if on { c.y - 5.5 } else { c.y - 6.5 };
+        p.line_segment([pos2(c.x - 2.8, c.y - 1.0), pos2(c.x - 2.8, top + 1.5)], st);
+        p.line_segment([pos2(c.x + 2.8, c.y - 1.0), pos2(c.x + 2.8, if on { top + 1.5 } else { c.y - 3.5 })], st);
+        p.line_segment([pos2(c.x - 2.8, top + 1.5), pos2(c.x + 2.8, top + 1.5)], st);
+    })
+}
+
+pub fn radio_eye(ui: &mut egui::Ui, on: bool) -> egui::Response {
+    icon_button(ui, "show this option", |p, c, hot| {
+        let col = if on {
+            EMBER_HI
+        } else if hot {
+            BONE2
+        } else {
+            BONE3
+        };
+        p.circle_stroke(c, 5.5, Stroke::new(1.3, col));
+        if on {
+            p.circle_filled(c, 3.0, col);
+        }
+    })
+}
+
+pub fn switch_icon(ui: &mut egui::Ui, col: Color32) {
+    let (rect, resp) = ui.allocate_exact_size(vec2(18.0, 16.0), egui::Sense::hover());
+    let p = ui.painter();
+    let c = rect.center();
+    let st = Stroke::new(1.3, col);
+    let pt = |x: f32, y: f32| pos2(c.x + x, c.y + y);
+    p.add(Shape::closed_line(vec![pt(-8.0, 6.0), pt(-8.0, -5.0), pt(-3.0, -5.0), pt(-1.5, -3.0), pt(8.0, -3.0), pt(8.0, 6.0)], st));
+    for (i, x) in [-4.5f32, 0.0, 4.5].iter().enumerate() {
+        if i == 1 {
+            p.circle_filled(pt(*x, 1.5), 1.9, col);
+        } else {
+            p.circle_stroke(pt(*x, 1.5), 1.6, Stroke::new(1.0, a(col, 150)));
+        }
+    }
+    resp.on_hover_text("Swap set: exactly one option is shown");
+}
+
+pub fn drive_icon(ui: &mut egui::Ui, col: Color32) {
+    let (rect, _) = ui.allocate_exact_size(vec2(16.0, 16.0), egui::Sense::hover());
+    let p = ui.painter();
+    let c = rect.center();
+    let st = Stroke::new(1.3, col);
+    p.line_segment([pos2(c.x - 6.5, c.y), pos2(c.x + 6.5, c.y)], st);
+    p.rect_filled(Rect::from_center_size(pos2(c.x + 2.0, c.y), vec2(4.0, 9.0)), 0.0, col);
+}
+
+pub fn glyph(p: &Painter, id: &str, c: Pos2, col: Color32) {
+    use std::f32::consts::{FRAC_PI_2, PI, TAU};
+    let st = Stroke::new(1.5, col);
+    let thin = Stroke::new(1.1, col);
+    let soft = a(col, 70);
+    let pt = |x: f32, y: f32| pos2(c.x + x, c.y + y);
+    let l = |p0: (f32, f32), p1: (f32, f32), s: Stroke| p.line_segment([pt(p0.0, p0.1), pt(p1.0, p1.1)], s);
+    let arc = |cx: f32, cy: f32, r: f32, a0: f32, a1: f32| -> Vec<Pos2> {
+        (0..=16)
+            .map(|i| {
+                let t = a0 + (a1 - a0) * i as f32 / 16.0;
+                pt(cx + r * t.cos(), cy + r * t.sin())
+            })
+            .collect()
+    };
+    match id {
+        "select" => {
+            p.add(Shape::convex_polygon(
+                vec![pt(-4.5, -7.5), pt(-4.5, 5.5), pt(-1.2, 2.4), pt(1.2, 7.8), pt(3.4, 6.8), pt(1.0, 1.8), pt(5.6, 1.8)],
+                soft,
+                st,
+            ));
+        }
+        "light" | "lamp" => {
+            p.circle_stroke(pt(0.0, -1.5), 4.2, st);
+            l((-2.0, 3.6), (2.0, 3.6), thin);
+            l((-1.5, 5.6), (1.5, 5.6), thin);
+            for k in 0..5 {
+                let t = -PI + 0.35 + k as f32 * 0.6;
+                p.line_segment([pt(t.cos() * 6.0, -1.5 + t.sin() * 6.0), pt(t.cos() * 7.8, -1.5 + t.sin() * 7.8)], thin);
+            }
+        }
+        "cube" | "obj" => {
+            let (f, t, r) = (
+                [pt(-6.0, -2.0), pt(1.0, -2.0), pt(1.0, 6.0), pt(-6.0, 6.0)],
+                [pt(-6.0, -2.0), pt(-2.0, -6.5), pt(5.0, -6.5), pt(1.0, -2.0)],
+                [pt(1.0, -2.0), pt(5.0, -6.5), pt(5.0, 1.5), pt(1.0, 6.0)],
+            );
+            if id == "cube" {
+                p.add(Shape::convex_polygon(f.to_vec(), soft, st));
+                p.add(Shape::convex_polygon(t.to_vec(), a(col, 40), st));
+                p.add(Shape::convex_polygon(r.to_vec(), a(col, 25), st));
+            } else {
+                for q in [f, t, r] {
+                    p.add(Shape::closed_line(q.to_vec(), thin));
+                }
+            }
+        }
+        "extrude" => {
+            l((-6.0, 6.0), (6.0, 6.0), st);
+            l((-6.0, 6.0), (-6.0, 2.0), thin);
+            l((6.0, 6.0), (6.0, 2.0), thin);
+            l((-6.0, 2.0), (6.0, 2.0), thin);
+            l((0.0, 2.0), (0.0, -7.0), st);
+            l((0.0, -7.0), (-3.0, -4.0), st);
+            l((0.0, -7.0), (3.0, -4.0), st);
+        }
+        "inset" => {
+            for (a, b, s) in [(6.5, 6.5, st), (3.0, 3.0, thin)] {
+                l((-a, -b), (a, -b), s);
+                l((a, -b), (a, b), s);
+                l((a, b), (-a, b), s);
+                l((-a, b), (-a, -b), s);
+            }
+        }
+        "bevel" => {
+            l((-7.0, 6.0), (-1.0, 6.0), st);
+            l((-1.0, 6.0), (6.0, -1.0), st);
+            l((6.0, -1.0), (6.0, -7.0), st);
+            l((-1.0, 6.0), (6.0, 6.0), thin);
+            l((6.0, 6.0), (6.0, -1.0), thin);
+        }
+        "loopcut" => {
+            l((-6.5, -6.0), (6.5, -6.0), thin);
+            l((-6.5, 6.0), (6.5, 6.0), thin);
+            l((-6.5, -6.0), (-6.5, 6.0), thin);
+            l((6.5, -6.0), (6.5, 6.0), thin);
+            l((0.0, -8.0), (0.0, 8.0), st);
+        }
+        "hole" => {
+            l((-6.5, -6.5), (6.5, -6.5), thin);
+            l((6.5, -6.5), (6.5, 6.5), thin);
+            l((6.5, 6.5), (-6.5, 6.5), thin);
+            l((-6.5, 6.5), (-6.5, -6.5), thin);
+            p.circle_stroke(pt(0.0, 0.0), 3.6, st);
+        }
+        "subdiv" => {
+            l((-6.5, -6.5), (6.5, -6.5), st);
+            l((6.5, -6.5), (6.5, 6.5), st);
+            l((6.5, 6.5), (-6.5, 6.5), st);
+            l((-6.5, 6.5), (-6.5, -6.5), st);
+            l((0.0, -6.5), (0.0, 6.5), thin);
+            l((-6.5, 0.0), (6.5, 0.0), thin);
+        }
+        "collider" => {
+            for (a, b) in [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)] {
+                l((a * 7.0, b * 7.0), (a * 3.0, b * 7.0), st);
+                l((a * 7.0, b * 7.0), (a * 7.0, b * 3.0), st);
+            }
+            p.circle_stroke(pt(0.0, 0.0), 2.2, thin);
+        }
+        "fog" => {
+            l((-7.0, -4.0), (3.0, -4.0), st);
+            l((-4.0, 0.0), (7.0, 0.0), st);
+            l((-7.0, 4.0), (4.0, 4.0), st);
+        }
+        "merge" => {
+            l((-6.5, -6.5), (0.0, 1.0), st);
+            l((6.5, -6.5), (0.0, 1.0), st);
+            l((0.0, 1.0), (0.0, 7.0), st);
+            p.circle_stroke(pt(0.0, 1.0), 2.0, thin);
+        }
+        "separate" => {
+            for (x, y) in [(-3.5, -3.5), (3.5, 3.5)] {
+                l((x - 3.0, y - 3.0), (x + 3.0, y - 3.0), st);
+                l((x + 3.0, y - 3.0), (x + 3.0, y + 3.0), st);
+                l((x + 3.0, y + 3.0), (x - 3.0, y + 3.0), st);
+                l((x - 3.0, y + 3.0), (x - 3.0, y - 3.0), st);
+            }
+        }
+        "mirror" => {
+            l((0.0, -8.0), (0.0, 8.0), thin);
+            l((-2.5, -5.0), (-2.5, 5.0), st);
+            l((-2.5, 5.0), (-7.0, 5.0), st);
+            l((-7.0, 5.0), (-2.5, -5.0), st);
+            l((2.5, -5.0), (2.5, 5.0), thin);
+            l((2.5, 5.0), (7.0, 5.0), thin);
+            l((7.0, 5.0), (2.5, -5.0), thin);
+        }
+        "linked" => {
+            p.circle_stroke(pt(-3.5, 0.0), 3.5, st);
+            p.circle_stroke(pt(3.5, 0.0), 3.5, st);
+        }
+        "grow" => {
+            l((-2.5, -2.5), (2.5, -2.5), st);
+            l((2.5, -2.5), (2.5, 2.5), st);
+            l((2.5, 2.5), (-2.5, 2.5), st);
+            l((-2.5, 2.5), (-2.5, -2.5), st);
+            for (a, b) in [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)] {
+                l((a * 4.0, b * 4.0), (a * 7.0, b * 7.0), thin);
+            }
+        }
+        "invert" => {
+            p.circle_stroke(pt(0.0, 0.0), 6.5, st);
+            p.circle_filled(pt(-2.0, 0.0), 3.5, col);
+            l((0.0, -6.5), (0.0, 6.5), thin);
+        }
+        "uv" => {
+            l((-6.5, -6.5), (6.5, -6.5), thin);
+            l((6.5, -6.5), (6.5, 6.5), thin);
+            l((6.5, 6.5), (-6.5, 6.5), thin);
+            l((-6.5, 6.5), (-6.5, -6.5), thin);
+            l((-3.5, 3.5), (3.5, 2.0), st);
+            l((3.5, 2.0), (1.5, -3.5), st);
+            l((1.5, -3.5), (-3.5, 3.5), st);
+        }
+        "knife" => {
+            l((-7.0, 7.0), (-2.0, 2.0), Stroke::new(2.4, col));
+            l((-2.0, 2.0), (7.0, -7.0), st);
+            l((-2.0, 2.0), (2.0, 3.5), thin);
+            l((2.0, 3.5), (7.0, -7.0), thin);
+        }
+        "room" => {
+            p.add(Shape::line(vec![pt(-7.0, -5.0), pt(-7.0, 6.0), pt(7.0, 6.0), pt(7.0, -5.0)], st));
+            p.add(Shape::line(vec![pt(-7.0, 6.0), pt(-3.0, 2.0), pt(3.0, 2.0), pt(7.0, 6.0)], thin));
+            l((-3.0, 2.0), (-3.0, -6.0), thin);
+            l((3.0, 2.0), (3.0, -6.0), thin);
+        }
+        "move" => {
+            for (dx, dy) in [(1.0f32, 0.0f32), (-1.0, 0.0), (0.0, 1.0), (0.0, -1.0)] {
+                l((0.0, 0.0), (dx * 7.0, dy * 7.0), st);
+                let (ex, ey) = (dx * 7.0, dy * 7.0);
+                p.add(Shape::convex_polygon(
+                    vec![
+                        pt(ex, ey),
+                        pt(ex - dx * 3.0 - dy * 2.5, ey - dy * 3.0 - dx * 2.5),
+                        pt(ex - dx * 3.0 + dy * 2.5, ey - dy * 3.0 + dx * 2.5),
+                    ],
+                    col,
+                    Stroke::NONE,
+                ));
+            }
+        }
+        "rotate" => {
+            p.add(Shape::line(arc(0.0, 0.0, 6.0, -0.4, PI * 1.55), st));
+            let e = pt(6.0 * (-0.4f32).cos(), 6.0 * (-0.4f32).sin());
+            p.add(Shape::convex_polygon(vec![e + vec2(-3.4, -1.0), e + vec2(2.6, -2.6), e + vec2(0.6, 3.2)], col, Stroke::NONE));
+        }
+        "scale" => {
+            p.rect_stroke(Rect::from_min_max(pt(-7.0, -1.0), pt(1.0, 7.0)), 0.0, thin, StrokeKind::Inside);
+            l((-2.0, 2.0), (6.5, -6.5), st);
+            p.add(Shape::convex_polygon(vec![pt(7.0, -7.0), pt(1.5, -6.5), pt(6.5, -1.5)], col, Stroke::NONE));
+        }
+        "pose" => {
+            p.circle_stroke(pt(0.0, -5.5), 2.2, st);
+            l((0.0, -3.2), (0.0, 2.5), st);
+            l((0.0, -1.5), (-5.0, -4.0), st);
+            l((0.0, -1.5), (5.0, 0.5), st);
+            l((0.0, 2.5), (-3.5, 7.5), st);
+            l((0.0, 2.5), (4.0, 7.0), st);
+        }
+        "brush" | "paint3d" => {
+            l((5.5, -7.0), (-1.0, 0.5), Stroke::new(2.2, col));
+            p.add(Shape::convex_polygon(vec![pt(-1.5, 0.0), pt(1.0, 2.2), pt(-2.5, 7.0), pt(-6.5, 6.5)], soft, st));
+            if id == "paint3d" {
+                p.circle_stroke(pt(3.5, 4.0), 3.2, thin);
+            }
+        }
+        "vcolor" => {
+            p.add(Shape::closed_line(vec![pt(0.0, -6.5), pt(6.5, 5.5), pt(-6.5, 5.5)], thin));
+            p.circle_filled(pt(0.0, -6.5), 2.3, Color32::from_rgb(240, 96, 74));
+            p.circle_filled(pt(6.5, 5.5), 2.3, Color32::from_rgb(110, 200, 120));
+            p.circle_filled(pt(-6.5, 5.5), 2.3, Color32::from_rgb(90, 140, 240));
+        }
+        "face" => {
+            p.add(Shape::convex_polygon(vec![pt(-6.0, -4.0), pt(5.0, -6.0), pt(6.0, 5.0), pt(-5.0, 6.0)], a(col, 120), thin));
+        }
+        "edge" => {
+            p.add(Shape::closed_line(vec![pt(-6.0, -4.0), pt(5.0, -6.0), pt(6.0, 5.0), pt(-5.0, 6.0)], Stroke::new(1.0, a(col, 90))));
+            l((5.0, -6.0), (6.0, 5.0), Stroke::new(2.4, col));
+        }
+        "vertex" => {
+            p.add(Shape::closed_line(vec![pt(-6.0, -4.0), pt(5.0, -6.0), pt(6.0, 5.0), pt(-5.0, 6.0)], Stroke::new(1.0, a(col, 90))));
+            for q in [pt(-6.0, -4.0), pt(5.0, -6.0), pt(6.0, 5.0), pt(-5.0, 6.0)] {
+                p.circle_filled(q, 2.0, col);
+            }
+        }
+        "bone" | "bones" => {
+            p.add(Shape::convex_polygon(vec![pt(-6.0, 6.0), pt(-2.2, 0.8), pt(6.0, -6.0), pt(0.8, 2.2)], soft, thin));
+            p.circle_filled(pt(-6.0, 6.0), 2.4, col);
+            p.circle_stroke(pt(6.0, -6.0), 1.6, thin);
+        }
+        "mesh" => {
+            p.add(Shape::closed_line(vec![pt(0.0, -7.5), pt(7.5, 6.0), pt(-7.5, 6.0)], st));
+            l((-3.7, -0.8), (3.7, -0.8), thin);
+            l((-3.7, -0.8), (0.0, 6.0), thin);
+            l((3.7, -0.8), (0.0, 6.0), thin);
+            for (x, y) in [(0.0, -7.5), (7.5, 6.0), (-7.5, 6.0)] {
+                p.circle_filled(pt(x, y), 1.5, col);
+            }
+        }
+        "weights" => {
+            p.circle_stroke(pt(0.0, 0.0), 7.0, thin);
+            p.circle_filled(pt(0.0, 0.0), 4.6, a(col, 55));
+            p.circle_filled(pt(0.0, 0.0), 2.4, col);
+        }
+        "pivot" => {
+            p.circle_stroke(pt(0.0, 0.0), 4.0, st);
+            l((0.0, -8.0), (0.0, -5.0), st);
+            l((0.0, 5.0), (0.0, 8.0), st);
+            l((-8.0, 0.0), (-5.0, 0.0), st);
+            l((5.0, 0.0), (8.0, 0.0), st);
+            p.circle_filled(pt(0.0, 0.0), 1.2, col);
+        }
+        "liquid" => {
+            let mut v = vec![pt(0.0, -8.0)];
+            v.extend(arc(0.0, 2.2, 5.2, -0.45, PI + 0.45).into_iter().rev());
+            p.add(Shape::convex_polygon(v, soft, st));
+            p.circle_filled(pt(-1.8, 3.2), 1.1, a(col, 160));
+        }
+        "text" => {
+            l((-6.0, -6.0), (6.0, -6.0), st);
+            l((0.0, -6.0), (0.0, 6.0), st);
+            l((-2.5, 6.0), (2.5, 6.0), thin);
+        }
+        "mask" => {
+            p.rect_stroke(Rect::from_center_size(c, vec2(15.0, 12.0)), 1.0, st, StrokeKind::Inside);
+            p.circle_filled(c, 4.2, soft);
+            p.circle_stroke(c, 4.2, thin);
+        }
+        "assets" => {
+            p.rect_stroke(Rect::from_center_size(c, vec2(15.0, 12.0)), 1.0, st, StrokeKind::Inside);
+            p.add(Shape::line(vec![pt(-6.5, 4.0), pt(-2.5, -1.0), pt(0.5, 2.5), pt(3.0, 0.0), pt(6.5, 4.0)], thin));
+            p.circle_filled(pt(3.5, -2.8), 1.3, col);
+        }
+        "onion" => {
+            p.circle_stroke(pt(-3.0, 0.0), 5.2, Stroke::new(1.2, a(col, 120)));
+            p.circle_stroke(pt(3.0, 0.0), 5.2, st);
+        }
+        "play" => {
+            p.add(Shape::convex_polygon(vec![pt(-4.5, -6.5), pt(6.0, 0.0), pt(-4.5, 6.5)], col, Stroke::NONE));
+        }
+        "stop" => {
+            p.rect_filled(Rect::from_center_size(c, vec2(11.0, 11.0)), 0.0, col);
+        }
+        "pause" => {
+            for x in [-3.5f32, 3.5] {
+                p.rect_filled(Rect::from_center_size(pt(x, 0.0), vec2(3.6, 12.0)), 1.0, col);
+            }
+        }
+        "step_frame" => {
+            p.add(Shape::convex_polygon(vec![pt(-6.0, -6.0), pt(2.5, 0.0), pt(-6.0, 6.0)], col, Stroke::NONE));
+            p.rect_filled(Rect::from_center_size(pt(5.0, 0.0), vec2(3.0, 12.0)), 1.0, col);
+        }
+        "step_into" => {
+            l((0.0, -8.0), (0.0, 0.0), st);
+            p.add(Shape::line(vec![pt(-4.0, -4.0), pt(0.0, 0.5), pt(4.0, -4.0)], st));
+            p.circle_filled(pt(0.0, 5.5), 2.4, col);
+        }
+        "step_out" => {
+            l((0.0, 1.0), (0.0, -7.0), st);
+            p.add(Shape::line(vec![pt(-4.0, -3.0), pt(0.0, -7.5), pt(4.0, -3.0)], st));
+            p.circle_filled(pt(0.0, 5.5), 2.4, col);
+        }
+        "step_over" => {
+            p.add(Shape::line(arc(0.0, 1.0, 6.5, PI, TAU), st));
+            p.add(Shape::line(vec![pt(2.8, -1.0), pt(6.5, 1.5), pt(8.5, -2.8)], st));
+            p.circle_filled(pt(0.0, 5.0), 2.4, col);
+        }
+        "play_scene" => {
+            p.rect_stroke(Rect::from_center_size(c, vec2(17.0, 15.0)), 2.0, st, StrokeKind::Inside);
+            l((-8.0, -3.5), (8.0, -3.5), thin);
+            p.add(Shape::convex_polygon(vec![pt(-2.5, -1.0), pt(3.5, 2.3), pt(-2.5, 5.6)], col, Stroke::NONE));
+        }
+        "key" => {
+            p.add(Shape::convex_polygon(vec![pt(0.0, -6.5), pt(5.5, 0.0), pt(0.0, 6.5), pt(-5.5, 0.0)], soft, st));
+        }
+        "loop" => {
+            p.add(Shape::line(arc(0.0, 0.0, 5.6, -0.6, TAU - 1.0), st));
+            let e = pt(5.6 * (-0.6f32).cos(), 5.6 * (-0.6f32).sin());
+            p.add(Shape::convex_polygon(vec![e + vec2(-3.0, -2.6), e + vec2(3.2, -1.2), e + vec2(-0.6, 3.4)], col, Stroke::NONE));
+        }
+        "curve" => {
+            p.add(Shape::line(
+                (0..=16)
+                    .map(|i| {
+                        let t = i as f32 / 16.0;
+                        pt(-7.0 + 14.0 * t, 6.0 - 12.0 * (t * t * (3.0 - 2.0 * t)))
+                    })
+                    .collect(),
+                st,
+            ));
+            p.circle_filled(pt(-7.0, 6.0), 1.6, col);
+            p.circle_filled(pt(7.0, -6.0), 1.6, col);
+        }
+        "dope" => {
+            for (i, y) in [-5.5f32, 0.0, 5.5].iter().enumerate() {
+                l((-8.0, *y), (8.0, *y), Stroke::new(1.0, a(col, 90)));
+                let x = [-3.5f32, 2.5, -0.5][i];
+                p.add(Shape::convex_polygon(vec![pt(x, y - 2.8), pt(x + 2.8, *y), pt(x, y + 2.8), pt(x - 2.8, *y)], col, Stroke::NONE));
+            }
+        }
+        "lock" => {
+            p.rect_filled(Rect::from_min_size(pt(-5.0, -0.5), vec2(10.0, 7.5)), 1.0, soft);
+            p.rect_stroke(Rect::from_min_size(pt(-5.0, -0.5), vec2(10.0, 7.5)), 1.0, st, StrokeKind::Inside);
+            p.add(Shape::line(arc(0.0, -1.0, 3.2, PI, TAU), st));
+        }
+        "eye" => {
+            let top: Vec<Pos2> = (0..=12)
+                .map(|i| {
+                    let t = i as f32 / 12.0;
+                    pt(-8.0 + 16.0 * t, -(t * PI).sin() * 5.0)
+                })
+                .collect();
+            let bot: Vec<Pos2> = (0..=12)
+                .rev()
+                .map(|i| {
+                    let t = i as f32 / 12.0;
+                    pt(-8.0 + 16.0 * t, (t * PI).sin() * 5.0)
+                })
+                .collect();
+            p.add(Shape::closed_line(top.into_iter().chain(bot).collect(), thin));
+            p.circle_filled(c, 2.4, col);
+        }
+        "group" => {
+            p.add(Shape::convex_polygon(
+                vec![pt(-8.0, -5.0), pt(-3.0, -5.0), pt(-1.5, -3.0), pt(8.0, -3.0), pt(8.0, 6.0), pt(-8.0, 6.0)],
+                soft,
+                st,
+            ));
+        }
+        "effect" => {
+            p.add(Shape::convex_polygon(
+                vec![pt(0.0, -8.0), pt(1.9, -1.9), pt(8.0, 0.0), pt(1.9, 1.9), pt(0.0, 8.0), pt(-1.9, 1.9), pt(-8.0, 0.0), pt(-1.9, -1.9)],
+                soft,
+                thin,
+            ));
+            p.circle_filled(pt(5.5, -5.5), 1.2, col);
+        }
+        "open" => {
+            p.add(Shape::closed_line(vec![pt(-8.0, -5.0), pt(-3.0, -5.0), pt(-1.5, -3.0), pt(6.0, -3.0), pt(6.0, 6.0), pt(-8.0, 6.0)], st));
+            p.add(Shape::line(vec![pt(-8.0, 6.0), pt(-5.0, 0.0), pt(8.5, 0.0), pt(6.0, 6.0)], thin));
+        }
+        "fit" => {
+            for (sx, sy) in [(-1.0f32, -1.0f32), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)] {
+                p.add(Shape::line(vec![pt(sx * 7.0, sy * 3.0), pt(sx * 7.0, sy * 7.0), pt(sx * 3.0, sy * 7.0)], st));
+            }
+            p.rect_filled(Rect::from_center_size(c, vec2(5.0, 5.0)), 0.0, soft);
+        }
+        "export" => {
+            l((0.0, 3.5), (0.0, -7.0), st);
+            p.add(Shape::line(vec![pt(-3.5, -3.5), pt(0.0, -7.2), pt(3.5, -3.5)], st));
+            p.add(Shape::line(vec![pt(-7.0, 1.0), pt(-7.0, 7.0), pt(7.0, 7.0), pt(7.0, 1.0)], st));
+        }
+        "import" => {
+            l((0.0, -7.0), (0.0, 3.5), st);
+            p.add(Shape::line(vec![pt(-3.5, 0.2), pt(0.0, 3.8), pt(3.5, 0.2)], st));
+            p.add(Shape::line(vec![pt(-7.0, 1.0), pt(-7.0, 7.0), pt(7.0, 7.0), pt(7.0, 1.0)], st));
+        }
+        "setup" => {
+            p.circle_stroke(pt(0.0, -5.5), 2.4, st);
+            l((0.0, -3.0), (0.0, 3.0), st);
+            l((-5.0, -0.5), (5.0, -0.5), st);
+            l((0.0, 3.0), (-3.5, 8.0), st);
+            l((0.0, 3.0), (3.5, 8.0), st);
+        }
+        "animate" => icon(p, "animate", c, col),
+        "undo" | "redo" => {
+            let f = if id == "redo" { -1.0 } else { 1.0 };
+            let v: Vec<Pos2> =
+                arc(0.0, 1.0, 5.5, -FRAC_PI_2 * 1.2, FRAC_PI_2 * 1.0).into_iter().map(|q| pos2(c.x + (q.x - c.x) * f, q.y)).collect();
+            p.add(Shape::line(v, st));
+            let tip = pt(-5.0 * f, -4.0);
+            p.add(Shape::convex_polygon(
+                vec![tip + vec2(2.0 * f, -3.2), tip + vec2(-2.2 * f, 0.4), tip + vec2(2.8 * f, 2.6)],
+                col,
+                Stroke::NONE,
+            ));
+        }
+        "delete" => {
+            l((-5.5, -3.5), (5.5, -3.5), st);
+            l((-2.0, -5.5), (2.0, -5.5), st);
+            p.add(Shape::closed_line(vec![pt(-4.5, -3.5), pt(-3.8, 7.0), pt(3.8, 7.0), pt(4.5, -3.5)], st));
+            l((-1.4, -1.0), (-1.2, 4.5), thin);
+            l((1.4, -1.0), (1.2, 4.5), thin);
+        }
+        "duplicate" => {
+            p.rect_stroke(Rect::from_min_size(pt(-7.0, -7.0), vec2(9.5, 9.5)), 0.0, thin, StrokeKind::Inside);
+            p.rect_filled(Rect::from_min_size(pt(-2.5, -2.5), vec2(9.5, 9.5)), 0.0, soft);
+            p.rect_stroke(Rect::from_min_size(pt(-2.5, -2.5), vec2(9.5, 9.5)), 0.0, st, StrokeKind::Inside);
+        }
+        "layers" => {
+            for (k, o) in [4.0f32, 0.0, -4.0].iter().enumerate() {
+                let cl = if k == 2 { col } else { a(col, 150) };
+                p.add(Shape::closed_line(vec![pt(0.0, o - 3.2), pt(7.5, *o), pt(0.0, o + 3.2), pt(-7.5, *o)], Stroke::new(1.2, cl)));
+            }
+        }
+        "box" => {
+            p.rect_filled(Rect::from_center_size(c, vec2(13.0, 10.0)), 0.0, a(col, 40));
+            p.rect_stroke(Rect::from_center_size(c, vec2(13.0, 10.0)), 0.0, Stroke::new(1.3, col), StrokeKind::Inside);
+        }
+        "physics" => {
+            p.add(Shape::line(
+                (0..=14)
+                    .map(|i| {
+                        let t = i as f32 / 14.0;
+                        pt(-7.0 + 14.0 * t, (t * 3.0 * PI).sin() * 4.5 * (1.0 - t * 0.5))
+                    })
+                    .collect(),
+                st,
+            ));
+        }
+        "grid" => {
+            for k in [-4.0f32, 0.0, 4.0] {
+                l((k, -7.0), (k, 7.0), thin);
+                l((-7.0, k), (7.0, k), thin);
+            }
+        }
+        "plus" => {
+            l((0.0, -6.0), (0.0, 6.0), st);
+            l((-6.0, 0.0), (6.0, 0.0), st);
+        }
+        "up" | "down" | "left" | "right" => {
+            let k = |x: f32, y: f32| match id {
+                "up" => (x, -y),
+                "left" => (-y, x),
+                "right" => (y, x),
+                _ => (x, y),
+            };
+            p.add(Shape::line(
+                vec![pt(k(-4.5, -2.2).0, k(-4.5, -2.2).1), pt(k(0.0, 2.6).0, k(0.0, 2.6).1), pt(k(4.5, -2.2).0, k(4.5, -2.2).1)],
+                Stroke::new(1.7, col),
+            ));
+        }
+        "close" => {
+            l((-4.2, -4.2), (4.2, 4.2), Stroke::new(1.7, col));
+            l((4.2, -4.2), (-4.2, 4.2), Stroke::new(1.7, col));
+        }
+        "minus" => {
+            l((-6.0, 0.0), (6.0, 0.0), st);
+        }
+        "clip" => {
+            p.add(Shape::closed_line(vec![pt(-7.0, -6.0), pt(7.0, -6.0), pt(7.0, 6.0), pt(-7.0, 6.0)], thin));
+            for k in 0..4 {
+                let t = k as f32 / 4.0;
+                let (x0, y0) = (-9.0 + 18.0 * t, 9.0 - 18.0 * t);
+                l((x0, y0), (x0 + 2.6, y0 - 2.6), st);
+            }
+        }
+        "measure" => {
+            p.rect_stroke(Rect::from_min_size(pt(-8.0, -3.0), vec2(16.0, 6.0)), 1.0, st, StrokeKind::Inside);
+            for k in 0..5 {
+                let x = -6.0 + k as f32 * 3.0;
+                l((x, -3.0), (x, if k % 2 == 0 { 0.5 } else { -0.8 }), thin);
+            }
+        }
+        "poly" => {
+            let q = [pt(-7.0, 5.0), pt(-5.0, -6.0), pt(3.0, -4.0), pt(7.0, 2.0), pt(1.0, 6.5)];
+            p.add(Shape::closed_line(q.to_vec(), st));
+            for v in q {
+                p.circle_filled(v, 1.7, col);
+            }
+        }
+        "sculpt" => {
+            p.add(Shape::line(
+                (0..=14)
+                    .map(|i| {
+                        let t = i as f32 / 14.0;
+                        pt(-8.0 + 16.0 * t, 5.0 - (t * PI).sin().powf(1.6) * 9.0)
+                    })
+                    .collect(),
+                st,
+            ));
+            l((-8.0, 6.0), (8.0, 6.0), thin);
+        }
+        "scatter" => {
+            for (x, y, r) in
+                [(-5.0f32, -4.0f32, 1.8f32), (3.0, -6.0, 1.4), (6.0, 1.0, 1.8), (-1.0, 2.0, 2.2), (-6.5, 5.0, 1.3), (3.5, 6.0, 1.3)]
+            {
+                p.circle_filled(pt(x, y), r, col);
+            }
+        }
+        "entity" => {
+            p.add(Shape::convex_polygon(vec![pt(0.0, -7.5), pt(7.0, 0.0), pt(0.0, 7.5), pt(-7.0, 0.0)], soft, st));
+            p.circle_filled(c, 1.8, col);
+        }
+        "trigger" => {
+            for (a0, b0) in [
+                ((-7.0, -7.0), (-2.0, -7.0)),
+                ((2.0, -7.0), (7.0, -7.0)),
+                ((7.0, -7.0), (7.0, -2.0)),
+                ((7.0, 2.0), (7.0, 7.0)),
+                ((7.0, 7.0), (2.0, 7.0)),
+                ((-2.0, 7.0), (-7.0, 7.0)),
+                ((-7.0, 7.0), (-7.0, 2.0)),
+                ((-7.0, -2.0), (-7.0, -7.0)),
+            ] {
+                l(a0, b0, st);
+            }
+            p.circle_filled(c, 2.0, col);
+        }
+        "decal" => {
+            p.rect_stroke(Rect::from_center_size(c, vec2(14.0, 14.0)), 1.0, thin, StrokeKind::Inside);
+            p.circle_filled(pt(-1.0, 1.0), 4.0, soft);
+            p.circle_stroke(pt(-1.0, 1.0), 4.0, st);
+            p.circle_filled(pt(4.0, -4.0), 1.4, col);
+        }
+        "menu" => {
+            for y in [-4.5f32, 0.0, 4.5] {
+                l((-6.5, y), (6.5, y), st);
+            }
+        }
+        "wind" => {
+            for (y, len) in [(-4.5f32, 12.0f32), (0.0, 15.0), (4.5, 10.0)] {
+                p.add(Shape::line(
+                    (0..=10)
+                        .map(|i| {
+                            let t = i as f32 / 10.0;
+                            pt(-7.5 + len * t, y - (t * 5.0).sin() * 1.4)
+                        })
+                        .collect(),
+                    st,
+                ));
+            }
+            p.circle_filled(pt(6.0, -4.5), 1.1, col);
+        }
+        "camera" => {
+            p.rect_stroke(Rect::from_center_size(pt(-1.5, 0.0), vec2(11.0, 9.0)), 1.5, st, StrokeKind::Inside);
+            p.add(Shape::convex_polygon(vec![pt(4.5, -1.5), pt(8.5, -4.0), pt(8.5, 4.0), pt(4.5, 1.5)], soft, thin));
+            p.circle_filled(pt(-1.5, 0.0), 1.7, col);
+        }
+        "camview" => {
+            for (sx, sy) in [(-1.0f32, -1.0f32), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)] {
+                p.add(Shape::line(vec![pt(sx * 7.5, sy * 3.0), pt(sx * 7.5, sy * 5.5), pt(sx * 4.5, sy * 5.5)], st));
+            }
+            p.circle_stroke(c, 2.0, thin);
+        }
+        "anchor" => {
+            p.circle_stroke(pt(0.0, -5.0), 2.0, st);
+            l((0.0, -3.0), (0.0, 6.0), st);
+            l((-3.0, -0.5), (3.0, -0.5), thin);
+            p.add(Shape::line(arc(0.0, 1.0, 6.0, 0.2, PI - 0.2), st));
+        }
+        "fxlayer" => {
+            p.rect_stroke(Rect::from_min_size(pt(-8.0, -1.0), vec2(16.0, 7.5)), 1.0, thin, StrokeKind::Inside);
+            p.add(Shape::convex_polygon(
+                vec![
+                    pt(0.0, -8.5),
+                    pt(1.4, -4.4),
+                    pt(5.5, -3.0),
+                    pt(1.4, -1.6),
+                    pt(0.0, 2.5),
+                    pt(-1.4, -1.6),
+                    pt(-5.5, -3.0),
+                    pt(-1.4, -4.4),
+                ],
+                soft,
+                st,
+            ));
+        }
+        "filter" => {
+            p.circle_stroke(pt(-2.5, 0.0), 5.5, st);
+            p.circle_filled(pt(2.5, 0.0), 5.5, soft);
+            p.circle_stroke(pt(2.5, 0.0), 5.5, thin);
+        }
+        "blend" => {
+            p.circle_filled(pt(-2.5, 0.0), 4.8, a(col, 110));
+            p.circle_stroke(pt(2.5, 0.0), 4.8, thin);
+        }
+        "switch" => {
+            p.add(Shape::closed_line(
+                vec![pt(-8.0, 6.0), pt(-8.0, -5.0), pt(-3.0, -5.0), pt(-1.5, -3.0), pt(8.0, -3.0), pt(8.0, 6.0)],
+                thin,
+            ));
+            for (i, x) in [-4.5f32, 0.0, 4.5].iter().enumerate() {
+                if i == 1 {
+                    p.circle_filled(pt(*x, 1.5), 1.9, col);
+                } else {
+                    p.circle_stroke(pt(*x, 1.5), 1.6, Stroke::new(1.0, a(col, 150)));
+                }
+            }
+        }
+        "create" => {
+            p.rect_stroke(Rect::from_center_size(c, vec2(14.0, 14.0)), 2.0, thin, StrokeKind::Inside);
+            l((0.0, -4.0), (0.0, 4.0), st);
+            l((-4.0, 0.0), (4.0, 0.0), st);
+        }
+        "overlays" => {
+            p.rect_stroke(Rect::from_min_size(pt(-7.5, -7.5), vec2(11.0, 11.0)), 1.0, thin, StrokeKind::Inside);
+            p.rect_filled(Rect::from_min_size(pt(-3.5, -3.5), vec2(11.0, 11.0)), 1.0, soft);
+            p.rect_stroke(Rect::from_min_size(pt(-3.5, -3.5), vec2(11.0, 11.0)), 1.0, st, StrokeKind::Inside);
+        }
+        "wire" => {
+            p.add(Shape::closed_line(vec![pt(-7.0, -6.0), pt(7.0, -6.0), pt(7.0, 6.0), pt(-7.0, 6.0)], thin));
+            l((-7.0, -6.0), (7.0, 6.0), thin);
+            l((0.0, -6.0), (0.0, 6.0), thin);
+            l((-7.0, 0.0), (7.0, 0.0), thin);
+            for (x, y) in [(-7.0, -6.0), (7.0, 6.0), (0.0, 0.0)] {
+                p.circle_filled(pt(x, y), 1.5, col);
+            }
+        }
+        "pen" => {
+            p.add(Shape::closed_line(vec![pt(-7.0, 7.0), pt(-6.0, 2.5), pt(3.0, -6.5), pt(6.5, -3.0), pt(-2.5, 6.0)], thin));
+            l((0.5, -4.0), (4.0, -0.5), thin);
+        }
+        "nib" => {
+            p.add(Shape::closed_line(vec![pt(0.0, 8.0), pt(-5.0, -0.5), pt(-3.0, -7.5), pt(3.0, -7.5), pt(5.0, -0.5)], thin));
+            l((0.0, 8.0), (0.0, 1.0), thin);
+            p.circle_filled(pt(0.0, -0.5), 1.5, col);
+        }
+        "eraser" => {
+            p.add(Shape::closed_line(vec![pt(-8.0, 2.0), pt(0.0, -6.0), pt(7.0, 1.0), pt(1.0, 7.0), pt(-3.0, 7.0)], thin));
+            l((-4.0, -2.0), (3.0, 5.0), thin);
+            l((-3.0, 7.0), (8.0, 7.0), thin);
+        }
+        "bucket" => {
+            p.add(Shape::closed_line(vec![pt(-6.0, -2.5), pt(5.0, -2.5), pt(3.5, 7.0), pt(-4.5, 7.0)], thin));
+            p.add(Shape::line(vec![pt(-6.0, -2.5), pt(-0.5, -8.0), pt(5.0, -2.5)], thin));
+            p.rect_filled(Rect::from_min_max(pt(-5.0, 2.0), pt(4.2, 6.5)), 0.0, soft);
+        }
+        "sparkle" => {
+            for (x, y, r) in [(-3.0f32, -2.0f32, 5.0f32), (4.5, 4.0, 3.0)] {
+                p.add(Shape::convex_polygon(
+                    vec![
+                        pt(x, y - r),
+                        pt(x + r * 0.28, y - r * 0.28),
+                        pt(x + r, y),
+                        pt(x + r * 0.28, y + r * 0.28),
+                        pt(x, y + r),
+                        pt(x - r * 0.28, y + r * 0.28),
+                        pt(x - r, y),
+                        pt(x - r * 0.28, y - r * 0.28),
+                    ],
+                    soft,
+                    thin,
+                ));
+            }
+        }
+        _ => {
+            p.circle_stroke(c, 5.0, st);
+        }
+    }
+}

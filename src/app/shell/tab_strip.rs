@@ -1,0 +1,668 @@
+use super::*;
+
+impl Shell {
+    pub(super) fn tab_strip(&mut self, ui: &mut egui::Ui) {
+        let busy = self.unsaved.is_some() || !self.recover.is_empty();
+        let (mut go, mut close): (Option<Option<&'static Module>>, Option<&'static str>) = (None, None);
+        let (mut pop, mut dock): (Option<&'static Module>, Option<&'static str>) = (None, None);
+        let mut newtab: Option<&'static Module> = None;
+        let ctx = ui.ctx().clone();
+        crate::unity::set_engine(0);
+        egui::Panel::top("tabs").exact_size(TAB_H).resizable(false).show_separator_line(false).frame(egui::Frame::NONE.fill(HEADER)).show(
+            ui,
+            |ui| {
+                let full = ui.max_rect();
+                theme::heat_lines(ui, full, 0.5);
+                let p = ui.painter().clone();
+                p.line_segment(
+                    [full.left_bottom() - vec2(0.0, 0.5), full.right_bottom() - vec2(0.0, 0.5)],
+                    egui::Stroke::new(1.0, egui::Color32::from_rgba_unmultiplied(255, 122, 46, 60)),
+                );
+                let (top, bot) = (full.top() + 7.0, full.bottom() - 7.0);
+                let font = egui::FontId::new(13.0, theme::semibold());
+                let module = self.module;
+                let has_file = module.is_some_and(|m| !m.ext.is_empty());
+                let right = ui.scope_builder(
+                    egui::UiBuilder::new()
+                        .max_rect(egui::Rect::from_min_max(egui::pos2(full.left() + 200.0, top), egui::pos2(full.right() - 10.0, bot)))
+                        .layout(egui::Layout::right_to_left(egui::Align::Center)),
+                    |ui| {
+                        ui.spacing_mut().item_spacing.x = 4.0;
+                        if theme::quiet_button(ui, "Help", "Shortcuts and tips (F1)").clicked() {
+                            self.help = !self.help;
+                        }
+                        if ui
+                            .add(
+                                egui::Button::new(egui::RichText::new("Search   Ctrl K").color(theme::BONE2))
+                                    .fill(theme::INK1)
+                                    .corner_radius(8.0)
+                                    .min_size(vec2(0.0, 28.0)),
+                            )
+                            .on_hover_text("Jump to a module, a workspace or a command (Ctrl+K)")
+                            .clicked()
+                        {
+                            self.palette = Some(Palette::default());
+                        }
+                        update_ui(ui);
+                        if module.is_some() {
+                            if let Some(p) = self.ws.active().cloned() {
+                                let mut ask = None;
+                                ui.menu_button(
+                                    egui::RichText::new(format!("● {}", p.about.name.chars().take(16).collect::<String>()))
+                                        .color(crate::workspace::rgb(p.about.colour)),
+                                    |ui| {
+                                        ask = crate::workspace::menu(ui, &self.ws);
+                                    },
+                                )
+                                .response
+                                .on_hover_text("The project you are working in");
+                                if let Some(a) = ask {
+                                    self.project_ask(a, &ctx);
+                                }
+                            }
+                            ui.add_space(8.0);
+                            if !has_file {
+                                ui.label(egui::RichText::new("Saved automatically").small().color(theme::BONE3))
+                                    .on_hover_text("This module keeps its data in Kiln's data folder; there is no file to save");
+                            } else {
+                                let name = self
+                                    .project_path
+                                    .as_ref()
+                                    .and_then(|p| p.file_name())
+                                    .map_or("Untitled".to_string(), |n| n.to_string_lossy().to_string());
+                                let dirty = self.dirty_shown;
+                                let tip = match &self.project_path {
+                                    Some(p) => format!(
+                                        "{}\n{}",
+                                        p.display(),
+                                        if dirty { "Unsaved changes. Click to save (Ctrl+S)" } else { "All changes saved" }
+                                    ),
+                                    None => "Not saved yet. Click to choose where (Ctrl+S)".to_string(),
+                                };
+                                if dirty {
+                                    let (d, _) = ui.allocate_exact_size(vec2(8.0, 8.0), egui::Sense::hover());
+                                    ui.painter().circle_filled(d.center(), 3.5, theme::EMBER_HI);
+                                }
+                                let shown = theme::elide(
+                                    ui.painter(),
+                                    &name,
+                                    &egui::TextStyle::Button.resolve(ui.style()),
+                                    if full.width() < 1250.0 { 76.0 } else { 150.0 },
+                                    false,
+                                );
+                                let r = ui
+                                    .add(
+                                        egui::Button::new(egui::RichText::new(shown).color(if dirty { theme::BONE } else { theme::BONE2 }))
+                                            .frame(false)
+                                            .min_size(vec2(0.0, 28.0)),
+                                    )
+                                    .on_hover_text(tip);
+                                if r.clicked() && !busy {
+                                    self.save_project(&ctx, false);
+                                }
+                                ui.add_enabled_ui(!busy, |ui| {
+                                    let b = egui::containers::menu::MenuButton::from_button(
+                                        egui::Button::new(egui::RichText::new("File").strong())
+                                            .corner_radius(8.0)
+                                            .min_size(vec2(0.0, 28.0)),
+                                    );
+                                    b.ui(ui, |ui| {
+                                        self.file_menu(ui, &ctx, busy);
+                                    });
+                                })
+                                .response
+                                .on_hover_text("File: new, open and save");
+                            }
+                            if module.is_some_and(|m| has_undo_buttons(m.id)) {
+                                for (redo, glyph, tip) in [(true, "redo", "Redo (Ctrl+Shift+Z)"), (false, "undo", "Undo (Ctrl+Z)")] {
+                                    let r = theme::icon_btn(ui, glyph, "").on_hover_text(tip);
+                                    r.widget_info(|| {
+                                        egui::WidgetInfo::labeled(egui::WidgetType::Button, !busy, if redo { "Redo" } else { "Undo" })
+                                    });
+                                    if r.clicked() && !busy {
+                                        self.undo_redo(&ctx, redo);
+                                    }
+                                }
+                            }
+                        }
+                    },
+                );
+                let right_w = full.right() - right.response.rect.left();
+                let idx: Vec<usize> = module.map(|m| self.tabs_of(m)).unwrap_or_default();
+                let seg_font = egui::FontId::new(12.5, theme::semibold());
+                let titles: Vec<String> = idx.iter().map(|i| nice_title(self.tabs[*i].title())).collect();
+                let width_of = |ts: &[String]| {
+                    ts.iter().map(|t| p.layout_no_wrap(t.clone(), seg_font.clone(), theme::BONE).size().x + 22.0).sum::<f32>() + 4.0
+                };
+                let own_tab =
+                    module.map_or(0.0, |m| p.layout_no_wrap(m.title.to_string(), font.clone(), theme::BONE).size().x + TAB_ACTIVE_EXTRA);
+                let least = 100.0 + own_tab + if self.open.len() > 1 { 62.0 } else { 0.0 };
+                let wanted: f32 = 100.0 + 78.0 * self.open.len().clamp(1, 3) as f32;
+                let reserve: f32 =
+                    if (full.right() - right_w - 12.0) - (full.left() + wanted) >= width_of(&titles) { wanted } else { wanted.min(least) };
+                let room: f32 = ((full.right() - right_w - 12.0) - (full.left() + reserve)).max(60.0);
+                let folded = idx.len() > 1 && width_of(&titles) > room;
+                let picked = idx.iter().position(|i| *i == self.cur).unwrap_or(0);
+                let seg_w: f32 = if folded {
+                    (p.layout_no_wrap(titles.get(picked).cloned().unwrap_or_default(), seg_font.clone(), theme::BONE).size().x + 46.0)
+                        .min(room)
+                } else {
+                    width_of(&titles)
+                };
+                let seg = (idx.len() > 1).then(|| {
+                    let lo = full.left() + reserve + seg_w * 0.5;
+                    let cx = full.center().x.clamp(lo, (full.right() - right_w - 12.0 - seg_w * 0.5).max(lo));
+                    egui::Rect::from_center_size(egui::pos2(cx, full.center().y), vec2(seg_w, 28.0))
+                });
+                let tabs_end = seg.map_or(full.right() - right_w, |r| r.left() - 14.0);
+                let mut x = full.left() + 8.0;
+                let wall = egui::Rect::from_min_max(egui::pos2(x, top), egui::pos2(x + 84.0, bot));
+                x = wall.right() + 4.0;
+                let r = ui.interact(wall, ui.scope_id().with("tab_wall"), egui::Sense::click());
+                let on = module.is_none();
+                tab_shape(&p, wall, on, r.hovered(), theme::EMBER);
+                theme::kiln_mark(&p, egui::pos2(wall.left() + 20.0, wall.center().y), 0.5, 0.0);
+                p.text(
+                    egui::pos2(wall.left() + 36.0, wall.center().y),
+                    egui::Align2::LEFT_CENTER,
+                    "Kiln",
+                    font.clone(),
+                    if on { theme::BONE } else { theme::BONE2 },
+                );
+                if r.on_hover_text("Home: your modules and recent files (Alt+Left)").clicked() && !busy {
+                    go = Some(None);
+                }
+                let mut ops: Vec<tab_groups::TabOp> = vec![];
+                let mut spots: Vec<(String, egui::Rect)> = vec![];
+                let mut chips: Vec<(usize, egui::Rect)> = vec![];
+                let groups = self.prefs.tab_groups.clone();
+                let hidden = |m: &Module| {
+                    tab_groups::group_of(&groups, m.id).is_some_and(|k| groups[k].collapsed) && module.is_none_or(|c| c.id != m.id)
+                };
+                let chip_text = |k: usize| {
+                    let g = &groups[k];
+                    let n = if g.name.is_empty() { String::new() } else { g.name.clone() };
+                    if g.collapsed { format!("{n} {}", g.members.len()).trim().to_string() } else { n }
+                };
+                let chip_w = |k: usize| (p.layout_no_wrap(chip_text(k), seg_font.clone(), theme::BONE).size().x + 16.0).max(16.0);
+                let listed: Vec<&'static Module> = self.open.iter().copied().filter(|m| !hidden(m)).collect();
+                let chips_room: f32 = (0..groups.len())
+                    .filter(|k| self.open.iter().any(|m| groups[*k].members.iter().any(|x| x == m.id)))
+                    .map(|k| chip_w(k) + 4.0)
+                    .sum();
+                let widths: Vec<f32> = listed
+                    .iter()
+                    .map(|m| {
+                        let text = p.layout_no_wrap(m.title.to_string(), font.clone(), theme::BONE).size().x;
+                        let extra = if module.is_some_and(|c| c.id == m.id) || self.popped.iter().any(|o| o.m.id == m.id) {
+                            TAB_ACTIVE_EXTRA
+                        } else {
+                            TAB_IDLE_EXTRA
+                        };
+                        text + extra
+                    })
+                    .collect();
+                let current = module.and_then(|c| listed.iter().position(|o| o.id == c.id));
+                let shown = tabs_that_fit(&widths, current, tabs_end - x - chips_room, 58.0);
+                let visible: Vec<&'static Module> = shown.iter().map(|i| listed[*i]).collect();
+                let spilled: Vec<&'static Module> =
+                    listed.iter().enumerate().filter(|(i, _)| !shown.contains(i)).map(|(_, m)| *m).collect();
+                let end = if spilled.is_empty() { tabs_end } else { tabs_end - 58.0 };
+                let clip = p.with_clip_rect(egui::Rect::from_min_max(full.min, egui::pos2(tabs_end, full.max.y)));
+                let mut chipped: Vec<usize> = vec![];
+                let strip: Vec<&'static Module> = self
+                    .open
+                    .iter()
+                    .copied()
+                    .filter(|m| {
+                        visible.iter().any(|v| v.id == m.id)
+                            || (hidden(m) && tab_groups::group_of(&groups, m.id).is_some_and(|k| groups[k].members.first().is_some()))
+                    })
+                    .collect();
+                for m in strip {
+                    if let Some(k) = tab_groups::group_of(&groups, m.id)
+                        && !chipped.contains(&k)
+                    {
+                        chipped.push(k);
+                        let w = chip_w(k);
+                        let cr = egui::Rect::from_min_size(egui::pos2(x, top + 6.0), vec2(w, bot - top - 12.0));
+                        if cr.right() <= tabs_end {
+                            let tint = crate::workspace::rgb(crate::workspace::COLOURS[groups[k].colour as usize % 8]);
+                            let chip = ui.interact(cr, ui.scope_id().with(("tab_group", k)), egui::Sense::click()).on_hover_text(
+                                if groups[k].collapsed {
+                                    "Show this group's tabs. Right-click to rename"
+                                } else {
+                                    "Fold this group away. Right-click to rename"
+                                },
+                            );
+                            clip.rect_filled(cr, 5.0, tint.gamma_multiply(if chip.hovered() { 0.55 } else { 0.38 }));
+                            clip.rect_stroke(cr, 5.0, egui::Stroke::new(1.0, tint), egui::StrokeKind::Inside);
+                            clip.text(cr.center(), egui::Align2::CENTER_CENTER, chip_text(k), seg_font.clone(), theme::BONE);
+                            chip.widget_info(|| {
+                                egui::WidgetInfo::labeled(egui::WidgetType::Button, true, format!("Tab group {}", groups[k].name))
+                            });
+                            if chip.clicked() {
+                                ops.push(tab_groups::TabOp::Toggle(k));
+                            }
+                            chip.context_menu(|ui| {
+                                ui.set_min_width(190.0);
+                                let mut name = groups[k].name.clone();
+                                if ui
+                                    .add(
+                                        egui::TextEdit::singleline(&mut name)
+                                            .id(egui::Id::new(("tab_group_name", k)))
+                                            .hint_text("Name this group")
+                                            .desired_width(180.0),
+                                    )
+                                    .changed()
+                                {
+                                    ops.push(tab_groups::TabOp::Rename(k, name));
+                                }
+                                ui.horizontal(|ui| {
+                                    for (c, col) in crate::workspace::COLOURS.iter().enumerate() {
+                                        let (r, resp) = ui.allocate_exact_size(vec2(18.0, 18.0), egui::Sense::click());
+                                        ui.painter().circle_filled(r.center(), 7.0, crate::workspace::rgb(*col));
+                                        if groups[k].colour as usize == c {
+                                            ui.painter().circle_stroke(r.center(), 8.5, egui::Stroke::new(1.5, theme::BONE));
+                                        }
+                                        if resp.clicked() {
+                                            ops.push(tab_groups::TabOp::Colour(k, c as u8));
+                                        }
+                                    }
+                                });
+                                ui.separator();
+                                if ui.button("Ungroup").clicked() {
+                                    ops.push(tab_groups::TabOp::Ungroup(k));
+                                    ui.close();
+                                }
+                                if ui.button("Close group").clicked() {
+                                    ops.push(tab_groups::TabOp::CloseGroup(k));
+                                    ui.close();
+                                }
+                            });
+                            chips.push((k, cr));
+                            x += w + 4.0;
+                        }
+                    }
+                    if hidden(m) {
+                        continue;
+                    }
+                    let on = module.is_some_and(|c| c.id == m.id);
+                    let extra = if on || self.popped.iter().any(|o| o.m.id == m.id) { TAB_ACTIVE_EXTRA } else { TAB_IDLE_EXTRA };
+                    let natural = clip.layout_no_wrap(m.title.to_string(), font.clone(), theme::BONE).size().x;
+                    let w = (natural + extra).min((end - x).max(extra + 24.0));
+                    let name =
+                        if w + 0.5 < natural + extra { theme::elide(&clip, m.title, &font, w - extra, false) } else { m.title.to_string() };
+                    let g = clip.layout_no_wrap(name, font.clone(), theme::BONE);
+                    let r = egui::Rect::from_min_max(egui::pos2(x, top), egui::pos2(x + w, bot));
+                    x += w + 4.0;
+                    if r.left() > tabs_end {
+                        break;
+                    }
+                    let resp = ui.interact(r, ui.scope_id().with(("tab", m.id)), egui::Sense::click_and_drag());
+                    let glaze = hearth::glaze(m.id);
+                    spots.push((m.id.to_string(), r));
+                    if resp.drag_started_by(egui::PointerButton::Primary) {
+                        self.tab_drag = Some(m.id);
+                    }
+                    tab_shape(&clip, r, on, resp.hovered(), glaze);
+                    if let Some(k) = tab_groups::group_of(&groups, m.id) {
+                        clip.rect_filled(
+                            egui::Rect::from_min_max(egui::pos2(r.left() + 4.0, r.bottom() - 2.5), egui::pos2(r.right() - 4.0, r.bottom())),
+                            1.0,
+                            crate::workspace::rgb(crate::workspace::COLOURS[groups[k].colour as usize % 8]),
+                        );
+                    }
+                    hearth::glazed_brick(
+                        &clip,
+                        egui::Rect::from_center_size(egui::pos2(r.left() + 18.0, r.center().y), vec2(15.0, 10.0)),
+                        glaze,
+                        0.8,
+                    );
+                    clip.galley(
+                        egui::pos2(r.left() + 33.0, r.center().y - g.size().y * 0.5),
+                        g,
+                        if on { theme::BONE } else { theme::BONE2 },
+                    );
+                    let popped = self.popped.iter().find(|p| p.m.id == m.id).map(|p| p.dirty_shown);
+                    let unsaved = if let Some(d) = popped {
+                        d
+                    } else if on {
+                        self.dirty_shown
+                    } else {
+                        self.docs.get(m.id).is_some_and(|d| d.unsaved)
+                    };
+                    let pr = if on || popped.is_some() {
+                        egui::Rect::from_center_size(egui::pos2(r.right() - 34.0, r.center().y), vec2(18.0, 18.0))
+                    } else {
+                        egui::Rect::NOTHING
+                    };
+                    let pb =
+                        ui.interact(pr, ui.scope_id().with(("tab_pop", m.id)), egui::Sense::click()).on_hover_text(if popped.is_some() {
+                            "In its own window: click to bring it forward"
+                        } else {
+                            "Pop out to its own window (Ctrl+Shift+P)"
+                        });
+                    if pb.hovered() {
+                        clip.rect_filled(pr, 5.0, egui::Color32::from_white_alpha(22));
+                    }
+                    if popped.is_some() || (on && (pb.hovered() || resp.hovered())) {
+                        pop_glyph(
+                            &clip,
+                            pr.center(),
+                            if popped.is_some() {
+                                glaze
+                            } else if pb.hovered() {
+                                theme::BONE
+                            } else {
+                                theme::BONE3
+                            },
+                        );
+                    }
+                    if pb.clicked() && !busy {
+                        pop = Some(m);
+                    }
+                    let xr = egui::Rect::from_center_size(egui::pos2(r.right() - 14.0, r.center().y), vec2(18.0, 18.0));
+                    let xb = ui.interact(xr, ui.scope_id().with(("tab_x", m.id)), egui::Sense::click()).on_hover_text("Close (Ctrl+W)");
+                    if xb.hovered() {
+                        clip.rect_filled(xr, 5.0, egui::Color32::from_white_alpha(22));
+                    }
+                    if unsaved && !xb.hovered() {
+                        clip.circle_filled(xr.center(), 3.5, theme::EMBER_HI);
+                    } else if on || resp.hovered() || xb.hovered() {
+                        let c = xr.center();
+                        let col = if xb.hovered() { theme::BONE } else { theme::BONE3 };
+                        for d in [vec2(4.0, 4.0), vec2(4.0, -4.0)] {
+                            clip.line_segment([c - d, c + d], egui::Stroke::new(1.4, col));
+                        }
+                    }
+                    let resp = resp.on_hover_text(m.blurb);
+                    resp.context_menu(|ui| {
+                        if popped.is_some() {
+                            if ui.button("Focus window").clicked() {
+                                pop = Some(m);
+                                ui.close();
+                            }
+                            if ui.button("Dock back").clicked() {
+                                dock = Some(m.id);
+                                ui.close();
+                            }
+                        } else if ui.add(egui::Button::new("Pop out to window").shortcut_text("Ctrl+Shift+P")).clicked() {
+                            pop = Some(m);
+                            ui.close();
+                        }
+                        if suite::multi(m.id)
+                            && ui
+                                .button(format!("New {} tab", suite::module(suite::base_id(m.id)).map_or(m.title, |b| b.title)))
+                                .on_hover_text("Another tab of this module, to work on two files at once")
+                                .clicked()
+                        {
+                            newtab = Some(m);
+                            ui.close();
+                        }
+                        ui.separator();
+                        if ui.button("Add to new group").clicked() {
+                            ops.push(tab_groups::TabOp::NewGroup(m.id.to_string()));
+                            ui.close();
+                        }
+                        let mine = tab_groups::group_of(&groups, m.id);
+                        if groups.iter().enumerate().any(|(k, _)| mine != Some(k)) {
+                            ui.menu_button("Add to group", |ui| {
+                                for (k, g) in groups.iter().enumerate() {
+                                    if mine == Some(k) {
+                                        continue;
+                                    }
+                                    let label = if g.name.is_empty() {
+                                        g.members
+                                            .iter()
+                                            .filter_map(|x| suite::module(x))
+                                            .map(|x| x.title)
+                                            .take(2)
+                                            .collect::<Vec<_>>()
+                                            .join(", ")
+                                    } else {
+                                        g.name.clone()
+                                    };
+                                    if ui
+                                        .button(
+                                            egui::RichText::new(label)
+                                                .color(crate::workspace::rgb(crate::workspace::COLOURS[g.colour as usize % 8])),
+                                        )
+                                        .clicked()
+                                    {
+                                        ops.push(tab_groups::TabOp::JoinGroup(m.id.to_string(), k));
+                                        ui.close();
+                                    }
+                                }
+                            });
+                        }
+                        if mine.is_some()
+                            && ui.button(eframe::egui::RichText::new("Remove from group").color(crate::theme::DANGER)).clicked()
+                        {
+                            ops.push(tab_groups::TabOp::Leave(m.id.to_string()));
+                            ui.close();
+                        }
+                        ui.separator();
+                        if ui.add(egui::Button::new("Close").shortcut_text("Ctrl+W")).clicked() {
+                            close = Some(m.id);
+                            ui.close();
+                        }
+                        if ui.button("Close other tabs").clicked() {
+                            ops.push(tab_groups::TabOp::CloseOthers(m.id.to_string()));
+                            ui.close();
+                        }
+                        if ui.button("Close tabs to the right").clicked() {
+                            ops.push(tab_groups::TabOp::CloseRight(m.id.to_string()));
+                            ui.close();
+                        }
+                    });
+                    if xb.clicked() || resp.middle_clicked() {
+                        close = Some(m.id);
+                    } else if resp.clicked() && !busy {
+                        go = Some(Some(m));
+                    }
+                }
+                if let Some(dragged) = self.tab_drag {
+                    if let Some(at) = ui.input(|i| i.pointer.latest_pos()) {
+                        let onto = chips.iter().find(|c| c.1.expand(2.0).contains(at)).map(|c| c.0);
+                        let before = spots.iter().find(|s| at.x < s.1.center().x).map(|s| s.0.clone());
+                        let mark = match (onto, &before) {
+                            (Some(_), _) => None,
+                            (None, Some(b)) => spots.iter().find(|s| &s.0 == b).map(|s| s.1.left() - 2.0),
+                            (None, None) => spots.last().map(|s| s.1.right() + 2.0),
+                        };
+                        if let Some(mx) = mark {
+                            p.line_segment([egui::pos2(mx, top), egui::pos2(mx, bot)], egui::Stroke::new(2.5, theme::EMBER_HI));
+                        }
+                        if let Some((_, cr)) = onto.and_then(|k| chips.iter().find(|c| c.0 == k)) {
+                            p.rect_stroke(cr.expand(2.0), 6.0, egui::Stroke::new(2.0, theme::EMBER_HI), egui::StrokeKind::Outside);
+                        }
+                        ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
+                        if ui.input(|i| i.pointer.any_released()) {
+                            ops.push(tab_groups::TabOp::Drop { tab: dragged.to_string(), before, onto_group: onto });
+                            self.tab_drag = None;
+                        }
+                    }
+                    if !ui.input(|i| i.pointer.any_down() || i.pointer.any_released()) {
+                        self.tab_drag = None;
+                    }
+                }
+                for op in ops {
+                    let mut order: Vec<String> = self.open.iter().map(|m| m.id.to_string()).collect();
+                    let closing = tab_groups::apply(&mut order, &mut self.prefs.tab_groups, &op);
+                    self.open.sort_by_key(|m| order.iter().position(|o| o == m.id).unwrap_or(usize::MAX));
+                    for id in closing {
+                        if let Some(m) = self.open.iter().find(|o| o.id == id) {
+                            self.tab_closing.push(m.id);
+                        }
+                    }
+                }
+                if !spilled.is_empty() {
+                    let at = x.min(tabs_end - 52.0);
+                    let more = egui::Rect::from_min_max(egui::pos2(at, top + 5.0), egui::pos2(at + 52.0, bot - 3.0));
+                    let dirty = spilled.iter().any(|m| self.docs.get(m.id).is_some_and(|d| d.unsaved));
+                    ui.scope_builder(egui::UiBuilder::new().max_rect(more), |ui| {
+                        ui.menu_button(format!("+{}{}", spilled.len(), if dirty { " •" } else { "" }), |ui| {
+                            ui.set_min_width(190.0);
+                            for m in &spilled {
+                                let mark = if self.docs.get(m.id).is_some_and(|d| d.unsaved) { "  •" } else { "" };
+                                ui.horizontal(|ui| {
+                                    if ui
+                                        .add(egui::Button::new(format!("{}{mark}", m.title)).min_size(vec2(150.0, 24.0)))
+                                        .on_hover_text(m.blurb)
+                                        .clicked()
+                                        && !busy
+                                    {
+                                        go = Some(Some(*m));
+                                        ui.close();
+                                    }
+                                    if theme::icon_btn(ui, "close", "").on_hover_text("Close").clicked() {
+                                        close = Some(m.id);
+                                        ui.close();
+                                    }
+                                });
+                            }
+                        })
+                        .response
+                        .on_hover_text("More open modules");
+                    });
+                }
+                if let Some(sr) = seg {
+                    let mut cur = self.cur;
+                    let items: Vec<(usize, &str, &str)> =
+                        idx.iter().zip(titles.iter()).map(|(i, t)| (*i, t.as_str(), tab_blurb(self.tabs[*i].id()))).collect();
+                    ui.scope_builder(egui::UiBuilder::new().max_rect(sr), |ui| {
+                        if folded {
+                            ui.menu_button(egui::RichText::new(format!("{} ▾", titles[picked])).font(seg_font.clone()), |ui| {
+                                ui.set_min_width(170.0);
+                                for (i, title, tip) in &items {
+                                    if ui.selectable_label(*i == cur, *title).on_hover_text(*tip).clicked() {
+                                        cur = *i;
+                                        ui.close();
+                                    }
+                                }
+                            })
+                            .response
+                            .on_hover_text("The other parts of this module");
+                            if cur != self.cur {
+                                self.cur = cur;
+                            }
+                        } else if theme::segmented(ui, &mut cur, &items) {
+                            self.cur = cur;
+                        }
+                    });
+                }
+            },
+        );
+        if let Some(id) = close {
+            if !busy {
+                self.request(Act::CloseTab(id), ui.ctx());
+            }
+        } else if !busy && self.unsaved.is_none() && !self.tab_closing.is_empty() {
+            let id = self.tab_closing.remove(0);
+            if self.open.iter().any(|o| o.id == id) {
+                self.request(Act::CloseTab(id), ui.ctx());
+            }
+            ui.ctx().request_repaint();
+        }
+        if let Some(t) = go {
+            self.switch_to(t);
+        }
+        if let Some(m) = pop {
+            if !busy {
+                self.pop_out(m, &ctx);
+            }
+        }
+        if let Some(m) = newtab {
+            if !busy {
+                self.new_instance(m);
+            }
+        }
+        if let Some(id) = dock {
+            self.dock(id, !busy);
+        }
+    }
+
+    pub(super) fn file_menu(&mut self, ui: &mut egui::Ui, ctx: &egui::Context, _busy: bool) {
+        ui.set_min_width(210.0);
+        let m = self.module;
+        let row = |ui: &mut egui::Ui, l: &str, k: &str| ui.add(egui::Button::new(l).shortcut_text(k)).clicked();
+        if row(ui, &format!("New {}", m.map_or("project", |m| m.title)), "Ctrl+N") {
+            self.request(Act::New, ctx);
+            ui.close();
+        }
+        if row(ui, "Open…", "Ctrl+O") {
+            self.open_dialog(ctx);
+            ui.close();
+        }
+        if m.is_some_and(|m| self.example_ids().contains(&suite::base_id(m.id)))
+            && ui.button("Open an example").on_hover_text("A filled-in file that shows what this module can do").clicked()
+        {
+            self.request(Act::Example, ctx);
+            ui.close();
+        }
+        let recent = m.map(|m| self.recent_here(m.id)).unwrap_or_default();
+        ui.add_enabled_ui(!recent.is_empty(), |ui| {
+            ui.menu_button("Open recent", |ui| {
+                let mut pick = None;
+                for p in &recent {
+                    let n = p.file_name().map_or_else(|| p.display().to_string(), |n| n.to_string_lossy().to_string());
+                    if ui.button(n).on_hover_text(p.display().to_string()).clicked() {
+                        pick = Some(p.clone());
+                        ui.close();
+                    }
+                }
+                ui.separator();
+                if ui.button("Clear list").clicked() {
+                    if let Some(m) = m {
+                        self.prefs.recent_by.remove(m.id);
+                    }
+                    ui.close();
+                }
+                if let Some(p) = pick {
+                    self.open_file(p, ctx);
+                }
+            });
+        });
+        ui.separator();
+        if row(ui, "Undo", "Ctrl+Z") {
+            self.undo_redo(ctx, false);
+            ui.close();
+        }
+        if row(ui, "Redo", "Ctrl+Shift+Z") {
+            self.undo_redo(ctx, true);
+            ui.close();
+        }
+        ui.separator();
+        if row(ui, "Save", "Ctrl+S") {
+            self.save_project(ctx, false);
+            ui.close();
+        }
+        if row(ui, "Save as…", "Ctrl+Shift+S") {
+            self.save_project(ctx, true);
+            ui.close();
+        }
+        if ui
+            .add_enabled(self.project_path.is_some(), egui::Button::new("Rename…"))
+            .on_disabled_hover_text("Save it first")
+            .on_hover_text("Renames the file itself, and the game files made from it")
+            .clicked()
+        {
+            self.begin_rename();
+            ui.close();
+        }
+        ui.separator();
+        if ui.button("Preferences").clicked() {
+            self.show_prefs = true;
+            ui.close();
+        }
+        if ui.add(egui::Button::new("Help").shortcut_text("F1")).clicked() {
+            self.help = true;
+            ui.close();
+        }
+        if ui.button("About Kiln").clicked() {
+            self.open_about();
+            ui.close();
+        }
+    }
+}

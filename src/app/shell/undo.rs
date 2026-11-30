@@ -1,0 +1,342 @@
+use super::*;
+
+#[derive(Default)]
+pub(super) struct ShellUndo {
+    pub(super) seen: Option<u64>,
+    pub(super) cur: Option<(u64, Vec<(String, Vec<u8>)>)>,
+    pub(super) undo: Vec<Vec<(String, Vec<u8>)>>,
+    pub(super) redo: Vec<Vec<(String, Vec<u8>)>>,
+}
+
+impl Shell {
+    pub(crate) fn undo_redo(&mut self, ctx: &egui::Context, redo: bool) {
+        ctx.request_repaint();
+        let i = self.cur;
+        if self.tabs[i].undo_step(redo) {
+            return;
+        }
+        if self.tabs[i].shell_undo() {
+            self.shell_step(i, if redo { 1 } else { -1 });
+            return;
+        }
+        self.send_keys = Some(if redo { egui::Modifiers::COMMAND | egui::Modifiers::SHIFT } else { egui::Modifiers::COMMAND });
+    }
+
+    pub(super) fn shell_undo_tick(&mut self, ctx: &egui::Context) {
+        let i = self.cur;
+        if !self.tabs[i].shell_undo() {
+            return;
+        }
+        let typing = ctx.text_edit_focused();
+        let (z, y) = if typing {
+            (false, false)
+        } else {
+            let redo_z = take_key(ctx, egui::Modifiers::COMMAND | egui::Modifiers::SHIFT, egui::Key::Z);
+            let undo = take_key(ctx, egui::Modifiers::COMMAND, egui::Key::Z);
+            (undo, redo_z || take_key(ctx, egui::Modifiers::COMMAND, egui::Key::Y))
+        };
+        let settled = ctx.input(|inp| {
+            inp.pointer.any_released()
+                || inp.events.iter().any(|e| matches!(e, egui::Event::Key { pressed: false, .. }))
+                || (self.frame % 30 == 0 && !inp.pointer.any_down())
+        });
+        let first = self.sundo.get(&i).is_none_or(|s| s.cur.is_none());
+        let revision = self.tabs[i].revision().filter(|r| *r != 0);
+        let unchanged = !first && revision.is_some() && self.sundo.get(&i).is_some_and(|s| s.seen == revision);
+        if (settled && !unchanged) || z || y || first {
+            let mut cx = cx!(self, 0.0);
+            let e = self.tabs[i].undo_entries(&mut cx);
+            let h = canon_fingerprint(&e);
+            let st = self.sundo.entry(i).or_default();
+            st.seen = revision;
+            match &st.cur {
+                None => st.cur = Some((h, e)),
+                Some((ch, _)) if *ch != h => {
+                    let old = st.cur.replace((h, e)).unwrap().1;
+                    st.undo.push(old);
+                    st.redo.clear();
+                    let mut b: usize = st.undo.iter().map(|s| s.iter().map(|x| x.1.len()).sum::<usize>()).sum();
+                    while st.undo.len() > 1 && (st.undo.len() > 100 || b > 64 << 20) {
+                        b -= st.undo.remove(0).iter().map(|x| x.1.len()).sum::<usize>();
+                    }
+                }
+                _ => {}
+            }
+        }
+        let step = if z {
+            -1
+        } else if y {
+            1
+        } else {
+            0
+        };
+        if step != 0 {
+            self.shell_step(i, step);
+        }
+    }
+
+    pub(super) fn shell_step(&mut self, i: usize, step: i32) {
+        let st = self.sundo.entry(i).or_default();
+        let next = if step < 0 { st.undo.pop() } else { st.redo.pop() };
+        let Some(next) = next else {
+            notify(Level::Info, if step < 0 { "Nothing to undo" } else { "Nothing to redo" });
+            return;
+        };
+        if let Some((_, cur)) = st.cur.take() {
+            if step < 0 {
+                st.redo.push(cur);
+            } else {
+                st.undo.push(cur);
+            }
+        }
+        st.cur = Some((canon_fingerprint(&next), next.clone()));
+        let map: HashMap<String, Vec<u8>> = next.into_iter().collect();
+        let mut cx = cx!(self, 0.0);
+        self.tabs[i].undo_restore(&map, &mut cx);
+        if let Some(st) = self.sundo.get_mut(&i) {
+            st.seen = None;
+        }
+    }
+}
+
+impl Shell {
+    pub(super) fn autosave_tick(&mut self) {
+        self.poll_autosave(false);
+        if self.session.is_some() && (self.baseline.is_some() || !self.popped.is_empty()) && self.autosave_at.elapsed() >= AUTOSAVE_EVERY {
+            self.autosave();
+            self.autosave_at = Instant::now();
+        }
+    }
+
+    pub(super) fn popped_windows(&mut self, ctx: &egui::Context, dt: f32) {
+        #[cfg(test)]
+        if crate::dev_env("KILN_MONKEY_NO_WINDOWS").is_ok() {
+            self.popped.clear();
+        }
+        let list: Vec<(&'static Module, [f32; 2])> = self.popped.iter().map(|p| (p.m, p.size)).collect();
+        for (m, size) in list {
+            let b = egui::ViewportBuilder::default()
+                .with_title(format!("{} \u{2014} Kiln", m.title))
+                .with_inner_size(size)
+                .with_min_inner_size([480.0, 320.0]);
+            let dock = ctx.show_viewport_immediate(pop_vid(m.id), b, |ui, _| self.popped_ui(ui, m, dt));
+            if dock {
+                self.dock(m.id, true);
+            }
+        }
+    }
+
+    pub(super) fn popped_ui(&mut self, ui: &mut egui::Ui, m: &'static Module, dt: f32) -> bool {
+        let ctx = ui.ctx().clone();
+        let Some(k) = self.popped.iter().position(|p| p.m.id == m.id) else { return true };
+        if ctx.input(|i| i.viewport().close_requested()) {
+            ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+            self.request(Act::CloseTab(m.id), &ctx);
+            return false;
+        }
+        if let Some(r) = ctx.input(|i| i.viewport().inner_rect) {
+            if r.width() >= 320.0 && r.height() >= 240.0 {
+                self.prefs.popped_size.insert(m.id.to_string(), [r.width().round(), r.height().round()]);
+            }
+        }
+        {
+            let p = &mut self.popped[k];
+            release_focus(&ctx, &mut p.last_focus, &mut p.focus_by_key);
+        }
+        let busy = self.unsaved.is_some() || !self.recover.is_empty();
+        let mut dock = false;
+        let mut close = false;
+        self.with_module(m, |s| {
+            if !s.touched
+                && s.baseline.is_some()
+                && ctx.input(|i| {
+                    !i.raw.dropped_files.is_empty()
+                        || i.events.iter().any(|e| {
+                            matches!(
+                                e,
+                                egui::Event::Key { pressed: true, .. }
+                                    | egui::Event::Text(_)
+                                    | egui::Event::Paste(_)
+                                    | egui::Event::PointerButton { pressed: true, .. }
+                            )
+                        })
+                })
+            {
+                s.touched = true;
+            }
+            if !busy {
+                for p in ctx.input(|i| i.raw.dropped_files.iter().map(|f| f.path().to_path_buf()).collect::<Vec<_>>()) {
+                    s.drop_popped(m, p);
+                }
+            }
+            let has_file = !m.ext.is_empty();
+            let game_keys = tabs::raw_keys_focused(&ctx);
+            let (kss, ks, kf1) = if game_keys {
+                (false, false, false)
+            } else {
+                (
+                    has_file && take_key(&ctx, egui::Modifiers::COMMAND | egui::Modifiers::SHIFT, egui::Key::S),
+                    has_file && take_key(&ctx, egui::Modifiers::COMMAND, egui::Key::S),
+                    take_key(&ctx, egui::Modifiers::NONE, egui::Key::F1),
+                )
+            };
+            if !busy && has_file {
+                if kss {
+                    s.save_project(&ctx, true);
+                } else if ks {
+                    s.save_project(&ctx, false);
+                }
+            }
+            if !game_keys && take_key(&ctx, egui::Modifiers::COMMAND, egui::Key::W) {
+                close = true;
+            }
+            if kf1 {
+                s.help = !s.help;
+            }
+            if !game_keys && take_key(&ctx, egui::Modifiers::COMMAND | egui::Modifiers::SHIFT, egui::Key::P) {
+                dock = true;
+            }
+            let dirty = s.popped[k].dirty_shown;
+            egui::Panel::top("pop_head")
+                .exact_size(40.0)
+                .resizable(false)
+                .show_separator_line(false)
+                .frame(egui::Frame::NONE.fill(HEADER).inner_margin(egui::Margin::symmetric(10, 0)))
+                .show(ui, |ui| {
+                    let full = ui.max_rect();
+                    theme::heat_lines(ui, full, 0.5);
+                    ui.painter().line_segment(
+                        [full.left_bottom() - vec2(0.0, 0.5), full.right_bottom() - vec2(0.0, 0.5)],
+                        egui::Stroke::new(1.0, egui::Color32::from_rgba_unmultiplied(255, 122, 46, 60)),
+                    );
+                    ui.horizontal_centered(|ui| {
+                        let (br, _) = ui.allocate_exact_size(vec2(18.0, 12.0), egui::Sense::hover());
+                        hearth::glazed_brick(ui.painter(), br.shrink(1.0), hearth::glaze(m.id), 0.8);
+                        ui.label(egui::RichText::new(m.title).strong().color(theme::BONE));
+                        let idx = s.tabs_of(m);
+                        if idx.len() > 1 {
+                            ui.add_space(10.0);
+                            let titles: Vec<String> = idx.iter().map(|i| nice_title(s.tabs[*i].title())).collect();
+                            let items: Vec<(usize, &str, &str)> =
+                                idx.iter().zip(titles.iter()).map(|(i, t)| (*i, t.as_str(), tab_blurb(s.tabs[*i].id()))).collect();
+                            let mut cur = s.cur;
+                            if theme::segmented(ui, &mut cur, &items) {
+                                s.cur = cur;
+                            }
+                        }
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            ui.spacing_mut().item_spacing.x = 4.0;
+                            if theme::quiet_button(ui, "Dock back", "Put this module back into the main window").clicked() {
+                                dock = true;
+                            }
+                            if theme::quiet_button(
+                                ui,
+                                "Close",
+                                "Close this module (Ctrl+W); you are asked to save first if it has unsaved changes",
+                            )
+                            .clicked()
+                            {
+                                close = true;
+                            }
+                            if has_file {
+                                ui.add_space(6.0);
+                                if ui
+                                    .add_enabled(
+                                        !busy,
+                                        egui::Button::new(egui::RichText::new("Save").strong())
+                                            .corner_radius(8.0)
+                                            .min_size(vec2(0.0, 28.0)),
+                                    )
+                                    .on_disabled_hover_text("Wait until the current job is done")
+                                    .on_hover_text("Save this module's file (Ctrl+S here)")
+                                    .clicked()
+                                {
+                                    s.save_project(&ctx, false);
+                                }
+                                let name = s
+                                    .project_path
+                                    .as_ref()
+                                    .and_then(|p| p.file_name())
+                                    .map_or("Untitled".to_string(), |n| n.to_string_lossy().to_string());
+                                let tip = match &s.project_path {
+                                    Some(p) => format!("{}\n{}", p.display(), if dirty { "Unsaved changes" } else { "All changes saved" }),
+                                    None => "Not saved yet".to_string(),
+                                };
+                                ui.add(
+                                    egui::Label::new(egui::RichText::new(&name).color(if dirty { theme::BONE } else { theme::BONE2 }))
+                                        .truncate(),
+                                )
+                                .on_hover_text(tip);
+                                if dirty {
+                                    let (d, _) = ui.allocate_exact_size(vec2(8.0, 8.0), egui::Sense::hover());
+                                    ui.painter().circle_filled(d.center(), 3.5, theme::EMBER_HI);
+                                }
+                            } else {
+                                ui.label(egui::RichText::new("Saved automatically").small().color(theme::BONE3));
+                            }
+                        });
+                    });
+                });
+            s.shared.sync_events();
+            let cur = s.cur;
+            let tint = hearth::glaze(s.popped[k].m.id);
+            let crashed = s.popped[k].crashed.clone();
+            let (mut crash_now, mut card) = (false, 0u8);
+            {
+                let mut cx = cx!(s, dt);
+                let all = &mut s.tabs;
+                egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::INK0)).show(ui, |ui| {
+                    theme::heat_lines(ui, ui.max_rect(), 0.6);
+                    match &crashed {
+                        Some(msg) => card = crash_card(ui, all[cur].title(), msg),
+                        None => {
+                            let tab = &mut all[cur];
+                            tabs::set_current_tab(tab.id());
+                            theme::set_accent(Some(tint));
+                            crash_now = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| tab.ui(ui, &mut cx))).is_err();
+                            theme::set_accent(None);
+                        }
+                    }
+                });
+            }
+            if crashed.is_none() && !crash_now {
+                s.shell_undo_tick(&ctx);
+            }
+            if crash_now {
+                let msg = LAST_PANIC.lock().ok().and_then(|mut g| g.take()).unwrap_or_else(|| "unknown error".into());
+                s.popped[k].crashed = Some(msg);
+                s.autosave_now(true);
+                notify(
+                    Level::Error,
+                    format!(
+                        "{} hit a problem. Your project was saved for recovery; the other workspaces keep working.",
+                        s.tabs[cur].title()
+                    ),
+                );
+            }
+            match card {
+                1 => s.popped[k].crashed = None,
+                2 => {
+                    s.tabs[cur] = s.fresh_tab(cur);
+                    s.popped[k].crashed = None;
+                }
+                _ => {}
+            }
+            s.shared.sync_events();
+            tabs::set_current_tab("");
+            if s.baseline.is_none() && s.frame >= s.baseline_frame {
+                s.baseline = Some(s.current_fp(true));
+            }
+            if s.popped[k].dirty_at.elapsed() > Duration::from_millis(700) {
+                s.popped[k].dirty_at = Instant::now();
+                s.popped[k].dirty_shown = s.dirty(false);
+            }
+        });
+        if close {
+            self.request(Act::CloseTab(m.id), &ctx);
+            return false;
+        }
+        self.toasts(&ctx);
+        dock
+    }
+}

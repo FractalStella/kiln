@@ -1,0 +1,122 @@
+use super::*;
+
+#[derive(Serialize, Deserialize, Default, Clone, Debug, PartialEq)]
+#[serde(default)]
+pub struct Prefs {
+    pub open_tabs: Vec<String>,
+    pub still: bool,
+    pub no_heat: bool,
+    pub size: Option<[f32; 2]>,
+    pub pos: Option<[f32; 2]>,
+    pub maximized: bool,
+    pub monitor: Option<[f32; 2]>,
+    pub tab: Option<String>,
+    pub last_project: Option<String>,
+    pub recent: Vec<String>,
+    pub engine: u8,
+    pub ui_scale: f32,
+    pub rail_small: bool,
+    pub wall: Vec<String>,
+    pub recent_by: BTreeMap<String, Vec<String>>,
+    pub last_by: BTreeMap<String, String>,
+    pub examples_asked: bool,
+    pub popped: Vec<String>,
+    pub popped_size: BTreeMap<String, [f32; 2]>,
+    pub collections: Vec<String>,
+    pub collection: usize,
+    pub pins: Option<Vec<String>>,
+    pub hidden_widgets: Vec<String>,
+    pub volume_down: f32,
+    pub muted: bool,
+    pub group_order: Vec<String>,
+    pub shelf_of: BTreeMap<String, String>,
+    pub tab_groups: Vec<tab_groups::TabGroup>,
+}
+
+impl Prefs {
+    pub fn load(dir: &Path) -> Prefs {
+        std::fs::read(dir.join("prefs.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+    }
+
+    pub fn save(&self, dir: &Path) -> anyhow::Result<()> {
+        project::write_bytes_atomic(&dir.join("prefs.json"), &serde_json::to_vec_pretty(self)?)
+    }
+
+    pub(super) fn add_recent(&mut self, module: &str, p: &Path) {
+        let s = p.display().to_string();
+        let r = self.recent_by.entry(module.to_string()).or_default();
+        r.retain(|x| *x != s);
+        r.insert(0, s.clone());
+        r.truncate(RECENT_MAX);
+        self.last_by.insert(module.to_string(), s);
+    }
+
+    pub fn recent(&self, module: &str) -> Vec<PathBuf> {
+        self.recent_by.get(module).map(|r| r.iter().map(PathBuf::from).filter(|p| p.exists()).collect()).unwrap_or_default()
+    }
+}
+
+pub fn restore_geometry(p: &Prefs) -> ([f32; 2], Option<[f32; 2]>) {
+    let mut size = p.size.unwrap_or([1600.0, 900.0]);
+    size = [size[0].max(640.0), size[1].max(400.0)];
+    if let Some(m) = p.monitor {
+        size = [size[0].min(m[0].max(640.0)), size[1].min(m[1].max(400.0))];
+    }
+    let pos = p.pos.filter(|q| q[0].is_finite() && q[1].is_finite()).map(|q| {
+        let x = q[0].max(160.0 - size[0]);
+        let y = match p.monitor {
+            Some(m) => q[1].clamp(0.0, (m[1] - 80.0).max(0.0)),
+            None => q[1].max(0.0),
+        };
+        [x, y]
+    });
+    (size, pos)
+}
+
+pub fn data_dir(test_mode: bool) -> Option<PathBuf> {
+    if let Ok(d) = std::env::var("KILN_DATA_DIR") {
+        return Some(PathBuf::from(d));
+    }
+    if test_mode {
+        return None;
+    }
+    #[cfg(windows)]
+    {
+        return std::env::var("APPDATA").ok().map(|h| PathBuf::from(h).join("Kiln"));
+    }
+    #[cfg(not(windows))]
+    {
+        std::env::var("HOME").ok().map(|h| PathBuf::from(h).join(".local/share/kiln-native"))
+    }
+}
+
+pub(super) fn file_time(p: &Path) -> Option<std::time::SystemTime> {
+    std::fs::metadata(p).and_then(|m| m.modified()).ok()
+}
+
+pub(super) fn fingerprint(entries: &[(String, Vec<u8>)]) -> u64 {
+    let mut h = 0xcbf29ce484222325u64;
+    let mut mix = |w: u64| {
+        h = (h ^ w).wrapping_mul(0x100000001b3);
+        h ^= h >> 29;
+    };
+    for (n, b) in entries {
+        for c in n.bytes() {
+            mix(c as u64);
+        }
+        mix(b.len() as u64);
+        let mut ch = b.chunks_exact(8);
+        for c in &mut ch {
+            mix(u64::from_le_bytes(c.try_into().unwrap_or_default()));
+        }
+        for &c in ch.remainder() {
+            mix(c as u64);
+        }
+    }
+    h
+}
+
+pub(super) fn mix64(h: u64, w: u64) -> u64 {
+    let h = (h ^ w).wrapping_mul(0x100000001b3);
+    h ^ (h >> 29)
+}
