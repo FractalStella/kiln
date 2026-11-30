@@ -1312,25 +1312,29 @@ impl Engine {
         let mut body = |ui: &mut egui::Ui| {
             theme::row(ui, |ui| {
                 if !embedded {
-                    theme::segmented(
-                        ui,
-                        &mut hs.tab,
-                        &[
-                            (HTab::Kits, "Plugins", "Switch plugins on for this project: the engine is blank until you do"),
-                            (HTab::Cast, "Cast", "Characters"),
-                            (HTab::Moments, "Moments", "CGs, scenes and replays"),
-                            (HTab::Ledger, "Ledger", "What unlocks what"),
-                            (HTab::Fire, "Build", "Build profiles"),
-                            (HTab::Events, "Events", "Event command lists"),
-                            (HTab::Skins, "Text boxes", "Looks for the dialogue box"),
-                            (HTab::Regions, "Areas", "Paint censor and touch areas on a picture"),
-                            (HTab::Gacha, "Gacha", "Banners, pity and odds"),
-                            (HTab::Online, "Online", "Server, accounts, cloud saves"),
-                            (HTab::Text, "Text", "Translations"),
-                            (HTab::Project, "Project", "Input actions, autoloads, layer names"),
-                            (HTab::Goals, "Goals", "Achievements"),
-                        ],
-                    );
+                    let wide = (ui.available_width() - 120.0).max(160.0);
+                    ui.vertical(|ui| {
+                        ui.set_max_width(wide);
+                        ui.horizontal_wrapped(|ui| {
+                            for (tab, label, tip) in [
+                                (HTab::Kits, "Plugins", "Switch plugins on for this project: the engine is blank until you do"),
+                                (HTab::Cast, "Cast", "Characters"),
+                                (HTab::Moments, "Moments", "CGs, scenes and replays"),
+                                (HTab::Ledger, "Ledger", "What unlocks what"),
+                                (HTab::Fire, "Build", "Build profiles"),
+                                (HTab::Events, "Events", "Event command lists"),
+                                (HTab::Skins, "Text boxes", "Looks for the dialogue box"),
+                                (HTab::Regions, "Areas", "Paint censor and touch areas on a picture"),
+                                (HTab::Gacha, "Gacha", "Banners, pity and odds"),
+                                (HTab::Online, "Online", "Server, accounts, cloud saves"),
+                                (HTab::Text, "Text", "Translations"),
+                                (HTab::Project, "Project", "Input actions, autoloads, layer names"),
+                                (HTab::Goals, "Goals", "Achievements"),
+                            ] {
+                                ui.selectable_value(&mut hs.tab, tab, label).on_hover_text(tip);
+                            }
+                        });
+                    });
                 } else {
                     match station {
                         super::forge::Station::Systems => {
@@ -1339,6 +1343,12 @@ impl Engine {
                                 (HTab::Project, "Project", "Input actions, autoloads, layer names"),
                                 (HTab::Kits, "Packages", "Optional packages for this project"),
                             ];
+                            if has("ui") {
+                                tabs.push((HTab::Skins, "Text boxes", "Looks for the dialogue box"));
+                            }
+                            if has("censor") || has("scene_player") {
+                                tabs.push((HTab::Regions, "Areas", "Paint censor and touch areas on a picture"));
+                            }
                             if has("gacha") {
                                 tabs.push((HTab::Gacha, "Gacha", "Banners, pity and odds"));
                             }

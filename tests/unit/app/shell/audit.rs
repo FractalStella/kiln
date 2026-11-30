@@ -1027,7 +1027,23 @@ fn dragging_around_in_cut_paint_model_and_rig_never_crashes() {
         for _ in 0..4 {
             step(&mut app, vec![]);
         }
-        let before = app.tabs[t].revision();
+        if id == "paint" {
+            for key in [egui::Key::Escape, egui::Key::P] {
+                step(
+                    &mut app,
+                    vec![egui::Event::Key { key, physical_key: None, pressed: true, repeat: false, modifiers: Default::default() }],
+                );
+                step(&mut app, vec![]);
+            }
+        }
+        let pictures = |app: &Shell| {
+            app.shared
+                .textures
+                .iter()
+                .map(|t| (t.id, t.rev, t.rgba.iter().fold(0u64, |h, v| h.wrapping_mul(31).wrapping_add(*v as u64))))
+                .collect::<Vec<_>>()
+        };
+        let (before, painted_before) = (app.tabs[t].revision(), pictures(&app));
         let mut seed = 0x2545_f491_4f6c_dd1d_u64;
         let mut pick = |low: f32, high: f32| {
             seed ^= seed << 13;
@@ -1072,9 +1088,16 @@ fn dragging_around_in_cut_paint_model_and_rig_never_crashes() {
             crashes.push(format!("{id}: {}", c.1.lines().take(3).collect::<Vec<_>>().join(" | ")));
         }
         if id == "paint" {
-            paint_changed = app.tabs[t].revision() != before;
+            println!(
+                "DRAG paint revision {before:?} -> {:?}, textures {} -> {}",
+                app.tabs[t].revision(),
+                painted_before.len(),
+                app.shared.textures.len()
+            );
+            paint_changed = app.tabs[t].revision() != before || pictures(&app) != painted_before;
         }
     }
+    println!("DRAG crashes {crashes:?} painted {paint_changed}");
     assert!(crashes.is_empty(), "{}", crashes.join("\n"));
     assert!(paint_changed, "the simulated drags never painted anything");
 }
