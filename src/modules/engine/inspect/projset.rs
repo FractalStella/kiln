@@ -824,7 +824,7 @@ fn input_ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
             _ => "Key (Tab)".to_string(),
         };
         let cap = ui
-            .add_sized([120.0, 24.0], egui::Button::new(label).min_size(egui::vec2(120.0, 24.0)).sense(egui::Sense::click()))
+            .add(egui::Button::new(label).min_size(egui::vec2(120.0, 24.0)).sense(egui::Sense::click()))
             .on_hover_text("Tab here from the name, then press the key. Enter adds the action");
         if cap.clicked() {
             cap.request_focus();

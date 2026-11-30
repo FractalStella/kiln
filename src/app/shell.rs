@@ -1291,21 +1291,30 @@ fn crash_card(ui: &mut egui::Ui, title: &str, msg: &str) -> u8 {
             if ui
                 .add_sized(
                     [110.0, 30.0],
-                    egui::Button::new(egui::RichText::new("Try again").strong()).fill(theme::ACTION_FILL).min_size(vec2(110.0, 30.0)),
+                    egui::Button::new(egui::RichText::new("Try again").strong())
+                        .wrap_mode(egui::TextWrapMode::Extend)
+                        .fill(theme::ACTION_FILL)
+                        .min_size(vec2(110.0, 30.0)),
                 )
                 .clicked()
             {
                 out = 1;
             }
             if ui
-                .add_sized([160.0, 30.0], egui::Button::new("Reset this workspace").min_size(vec2(160.0, 30.0)))
+                .add_sized(
+                    [160.0, 30.0],
+                    egui::Button::new("Reset this workspace").wrap_mode(egui::TextWrapMode::Extend).min_size(vec2(160.0, 30.0)),
+                )
                 .on_hover_text("Start this workspace fresh (its unsaved changes are lost; the recovery file keeps them)")
                 .clicked()
             {
                 out = 2;
             }
             if ui
-                .add_sized([110.0, 30.0], egui::Button::new("Copy details").min_size(vec2(110.0, 30.0)))
+                .add_sized(
+                    [110.0, 30.0],
+                    egui::Button::new("Copy details").wrap_mode(egui::TextWrapMode::Extend).min_size(vec2(110.0, 30.0)),
+                )
                 .on_hover_text("For a bug report")
                 .clicked()
             {
@@ -1335,14 +1344,17 @@ fn popped_card(ui: &mut egui::Ui, title: &str) -> u8 {
             if ui
                 .add_sized(
                     [120.0, 30.0],
-                    egui::Button::new(egui::RichText::new("Focus window").strong()).fill(theme::ACTION_FILL).min_size(vec2(120.0, 30.0)),
+                    egui::Button::new(egui::RichText::new("Focus window").strong())
+                        .wrap_mode(egui::TextWrapMode::Extend)
+                        .fill(theme::ACTION_FILL)
+                        .min_size(vec2(120.0, 30.0)),
                 )
                 .clicked()
             {
                 out = 1;
             }
             if ui
-                .add_sized([120.0, 30.0], egui::Button::new("Dock back").min_size(vec2(120.0, 30.0)))
+                .add_sized([120.0, 30.0], egui::Button::new("Dock back").wrap_mode(egui::TextWrapMode::Extend).min_size(vec2(120.0, 30.0)))
                 .on_hover_text("Show it in this window again")
                 .clicked()
             {

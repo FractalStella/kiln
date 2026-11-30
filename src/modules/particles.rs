@@ -967,6 +967,7 @@ impl Tab for Particles {
                                     } else {
                                         theme::BONE3
                                     }))
+                                    .wrap_mode(egui::TextWrapMode::Extend)
                                     .frame(false)
                                     .min_size(egui::vec2(22.0, 26.0)),
                                 )
@@ -1282,7 +1283,9 @@ impl Tab for Particles {
                     if ui
                         .add_sized(
                             [64.0, 26.0],
-                            egui::Button::new(if self.playing { "Pause" } else { "Play" }).min_size(egui::vec2(64.0, 26.0)),
+                            egui::Button::new(if self.playing { "Pause" } else { "Play" })
+                                .wrap_mode(egui::TextWrapMode::Extend)
+                                .min_size(egui::vec2(64.0, 26.0)),
                         )
                         .on_hover_text("Space")
                         .clicked()
@@ -1290,7 +1293,7 @@ impl Tab for Particles {
                         self.playing = !self.playing;
                     }
                     if ui
-                        .add_sized([0.0, 26.0], egui::Button::new("Restart").min_size(egui::vec2(0.0, 26.0)))
+                        .add(egui::Button::new("Restart").min_size(egui::vec2(0.0, 26.0)))
                         .on_hover_text("Start the loop again (bursts fire)")
                         .clicked()
                     {

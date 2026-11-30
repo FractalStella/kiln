@@ -316,7 +316,7 @@ impl Engine {
                         if matches!(it.status, PullStatus::Conflict | PullStatus::Merge) { let mut t = dlg.theirs.contains(&it.rel); if crate::forge_ui::toggle(ui, &mut t, "use the library's instead", "") { if t { dlg.theirs.insert(it.rel.clone()); } else { dlg.theirs.remove(&it.rel); } } } }); }
                 });
                 if !dlg.error.is_empty() { ui.colored_label(crate::theme::DANGER, &dlg.error); }
-                theme::row(ui, |ui| { if theme::primary_button(ui, "", "Update", "Brings the library's newer version into this game").clicked() { match parts::apply_pull(&project, &store, &dlg.slug, &dlg.theirs) { Ok(n) => { applied = Some(n); done = true; } Err(e) => dlg.error = e } } if ui.add_sized([0.0, 30.0], egui::Button::new("Cancel").min_size(egui::vec2(0.0, 30.0))).clicked() { done = true; } });
+                theme::row(ui, |ui| { if theme::primary_button(ui, "", "Update", "Brings the library's newer version into this game").clicked() { match parts::apply_pull(&project, &store, &dlg.slug, &dlg.theirs) { Ok(n) => { applied = Some(n); done = true; } Err(e) => dlg.error = e } } if ui.add(egui::Button::new("Cancel").min_size(egui::vec2(0.0, 30.0))).clicked() { done = true; } });
             });
             if let Some(n) = applied {
                 notify(Level::Success, format!("Updated {n} file(s) from the library. Reload the scene to see them"));
@@ -336,7 +336,7 @@ impl Engine {
                 egui::ScrollArea::vertical().id_salt("push_items").max_height(240.0).show(ui, |ui| { for it in dlg.items.clone() { let mut on = !dlg.skip.contains(&it.rel); ui.horizontal(|ui| { if ui.checkbox(&mut on, RichText::new(&it.rel).size(12.0)).changed() { if on { dlg.skip.remove(&it.rel); } else { dlg.skip.insert(it.rel.clone()); } } ui.label(RichText::new(match it.change { "new" => "new file", "removed" => "deleted: will be removed from the asset", _ => "changed" }).size(11.0).color(if it.change == "removed" { amber() } else { theme::BONE2 })); }); } });
                 theme::row(ui, |ui| { label(ui, "What changed"); ui.add(egui::TextEdit::singleline(&mut dlg.note).desired_width(420.0).hint_text("Optional note for the version history")); });
                 if !dlg.error.is_empty() { ui.colored_label(crate::theme::DANGER, &dlg.error); }
-                theme::row(ui, |ui| { if theme::primary_button(ui, "", "Update the saved asset", "Sends this game's improvements back to the library").clicked() { match parts::push(&project, &store, &dlg.slug, &dlg.skip, &dlg.note, &title) { Ok(p) => { pushed = Some(p); done = true; } Err(e) => dlg.error = e } } if ui.add_sized([0.0, 30.0], egui::Button::new("Cancel").min_size(egui::vec2(0.0, 30.0))).clicked() { done = true; } });
+                theme::row(ui, |ui| { if theme::primary_button(ui, "", "Update the saved asset", "Sends this game's improvements back to the library").clicked() { match parts::push(&project, &store, &dlg.slug, &dlg.skip, &dlg.note, &title) { Ok(p) => { pushed = Some(p); done = true; } Err(e) => dlg.error = e } } if ui.add(egui::Button::new("Cancel").min_size(egui::vec2(0.0, 30.0))).clicked() { done = true; } });
             });
             if let Some(p) = pushed {
                 notify(Level::Success, format!("\"{}\" is now v{} in your library", p.name, p.version));

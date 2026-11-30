@@ -349,7 +349,10 @@ impl Mind {
                     if ui
                         .add_sized(
                             [38.0, 34.0],
-                            egui::Button::new(egui::RichText::new(g).size(17.0)).selected(*cur == t).min_size(vec2(38.0, 34.0)),
+                            egui::Button::new(egui::RichText::new(g).size(17.0))
+                                .wrap_mode(egui::TextWrapMode::Extend)
+                                .selected(*cur == t)
+                                .min_size(vec2(38.0, 34.0)),
                         )
                         .on_hover_text(tip)
                         .clicked()
@@ -366,7 +369,10 @@ impl Mind {
                 let r = ui
                     .add_sized(
                         [38.0, 34.0],
-                        egui::Button::new(egui::RichText::new("◆").size(17.0)).selected(shape_on).min_size(vec2(38.0, 34.0)),
+                        egui::Button::new(egui::RichText::new("◆").size(17.0))
+                            .wrap_mode(egui::TextWrapMode::Extend)
+                            .selected(shape_on)
+                            .min_size(vec2(38.0, 34.0)),
                     )
                     .on_hover_text("Shapes (S)");
                 if r.clicked() {
@@ -400,14 +406,24 @@ impl Mind {
                 b(ui, &mut tool, Tool::Frame, "⬚", "Frame (F): a named area that carries what is in it");
                 b(ui, &mut tool, Tool::Stamp, STAMPS[self.stamp], "Stamp: click to place; right-click to choose");
                 let r = ui
-                    .add_sized([38.0, 34.0], egui::Button::new(egui::RichText::new("▣").size(17.0)).min_size(vec2(38.0, 34.0)))
+                    .add_sized(
+                        [38.0, 34.0],
+                        egui::Button::new(egui::RichText::new("▣").size(17.0))
+                            .wrap_mode(egui::TextWrapMode::Extend)
+                            .min_size(vec2(38.0, 34.0)),
+                    )
                     .on_hover_text("Picture (or drop / paste one)");
                 if r.clicked() {
                     self.todo.push("picture");
                 }
                 ui.separator();
                 let r = ui
-                    .add_sized([38.0, 34.0], egui::Button::new(egui::RichText::new("⊞").size(17.0)).min_size(vec2(38.0, 34.0)))
+                    .add_sized(
+                        [38.0, 34.0],
+                        egui::Button::new(egui::RichText::new("⊞").size(17.0))
+                            .wrap_mode(egui::TextWrapMode::Extend)
+                            .min_size(vec2(38.0, 34.0)),
+                    )
                     .on_hover_text("Templates");
                 egui::Popup::menu(&r).align(egui::RectAlign::RIGHT_START).show(|ui| {
                     ui.set_min_width(220.0);
@@ -422,14 +438,23 @@ impl Mind {
                     ui.separator();
                     let col = if tool == Tool::Sticky { self.sticky_col } else { self.pen_col };
                     let r = ui
-                        .add_sized([38.0, 22.0], egui::Button::new("").fill(draw::c32(col)).min_size(vec2(38.0, 22.0)))
+                        .add_sized(
+                            [38.0, 22.0],
+                            egui::Button::new("").wrap_mode(egui::TextWrapMode::Extend).fill(draw::c32(col)).min_size(vec2(38.0, 22.0)),
+                        )
                         .on_hover_text("Colour");
                     egui::Popup::menu(&r).align(egui::RectAlign::RIGHT_START).show(|ui| {
                         ui.horizontal_wrapped(|ui| {
                             ui.set_max_width(180.0);
                             for (n, c) in PALETTE.iter().skip(1) {
                                 if ui
-                                    .add_sized([24.0, 24.0], egui::Button::new("").fill(draw::c32(*c)).min_size(vec2(24.0, 24.0)))
+                                    .add_sized(
+                                        [24.0, 24.0],
+                                        egui::Button::new("")
+                                            .wrap_mode(egui::TextWrapMode::Extend)
+                                            .fill(draw::c32(*c))
+                                            .min_size(vec2(24.0, 24.0)),
+                                    )
                                     .on_hover_text(*n)
                                     .clicked()
                                 {
@@ -562,6 +587,7 @@ impl Mind {
                                         .add_sized(
                                             [24.0, 24.0],
                                             egui::Button::new(if *c == NONE { "∅" } else { "" })
+                                                .wrap_mode(egui::TextWrapMode::Extend)
                                                 .fill(draw::c32(*c))
                                                 .min_size(vec2(24.0, 24.0)),
                                         )
@@ -599,7 +625,13 @@ impl Mind {
                                 }
                             });
                             let r = ui
-                                .add_sized([22.0, 22.0], egui::Button::new("").fill(draw::c32(c.color)).min_size(vec2(22.0, 22.0)))
+                                .add_sized(
+                                    [22.0, 22.0],
+                                    egui::Button::new("")
+                                        .wrap_mode(egui::TextWrapMode::Extend)
+                                        .fill(draw::c32(c.color))
+                                        .min_size(vec2(22.0, 22.0)),
+                                )
                                 .on_hover_text("Colour");
                             egui::Popup::menu(&r).show(|ui| {
                                 if let Some(col) = swatches(ui, false) {
@@ -628,6 +660,7 @@ impl Mind {
                                 .add_sized(
                                     [22.0, 22.0],
                                     egui::Button::new("")
+                                        .wrap_mode(egui::TextWrapMode::Extend)
                                         .fill(draw::c32(if first.kind == Kind::Pen { first.stroke } else { first.fill }))
                                         .min_size(vec2(22.0, 22.0)),
                                 )

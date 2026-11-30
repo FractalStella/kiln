@@ -281,7 +281,7 @@ Every item above is assigned to R8–R17 in [[Engine]] ("Roadmap 2"). Items belo
 
 ## Work stays in its project (2026-11-29)
 - [ ] Not tried by hand: switching, reopening and recovery are covered by shell tests.
-- [ ] Second copies of a module are not restored as copies after a switch (unchanged).
+- [~] Second copies of a module are restored as copies after a switch (2026-11-30, compiles, not tried by hand)
 
 ## 0.29.0
 - [ ] Not tried by hand before release. The Windows build was compiled but not run (not even under Wine) for this release.
@@ -349,3 +349,12 @@ Every item above is assigned to R8–R17 in [[Engine]] ("Roadmap 2"). Items belo
 - [ ] Not tried by hand: export > Save to assets library (one file, sprite frames folder, Cut video render, Rig export), then check the Assets file in kiln/assets/.
 - [ ] With no project open, exports use the system dialog, which has no library button.
 - [ ] A file that pauses over 3 s while being written is added early, then replaced when it finishes.
+
+## Redesign audit (2026-11-30, offscreen renders at 1440 and 1280)
+- [ ] Ragged button grids: Vector align row, Particles look row.
+- [ ] Rig empty screen: the drop hint, "No animation yet" and "Nothing open" boxes do not line up with their neighbours.
+- [ ] The background pattern runs behind dense panels and empty screens and lowers contrast (it is a setting; decide the default).
+- [ ] Story at 1280: the "starts at" value of a bool variable is cut off ("fal").
+- [ ] Not looked at: engine screens with a project open, windows and popups, empty states at 1280, after-change renders of most modules.
+- [ ] Button centring and even tab rows: run tools/test.sh full before publishing (layout tests may need new numbers).
+

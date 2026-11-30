@@ -87,7 +87,7 @@ impl Cut {
                         }
                     }
                     if ui
-                        .add_sized([0.0, 26.0], egui::Button::new("Close gaps").min_size(vec2(0.0, 26.0)))
+                        .add(egui::Button::new("Close gaps").min_size(vec2(0.0, 26.0)))
                         .on_hover_text("Move the V1 clips together so nothing black shows between them")
                         .clicked()
                     {
@@ -561,7 +561,7 @@ impl Cut {
                                 .color(theme::BONE2),
                             );
                             ui.add_space(6.0);
-                            if ui.add_sized([0.0, 28.0], egui::Button::new("Add media…").min_size(vec2(0.0, 28.0))).clicked() {
+                            if ui.add(egui::Button::new("Add media…").min_size(vec2(0.0, 28.0))).clicked() {
                                 self.todo.push("import");
                             }
                             return;
@@ -1072,7 +1072,9 @@ impl Cut {
                 let cw = 5.0 * 36.0 + 200.0;
                 ui.add_space(((ui.available_width() - cw) / 2.0).max(0.0));
                 let b = |ui: &mut egui::Ui, t: &str, tip: &str| {
-                    ui.add_sized([32.0, 28.0], egui::Button::new(t).min_size(vec2(32.0, 28.0))).on_hover_text(tip).clicked()
+                    ui.add_sized([32.0, 28.0], egui::Button::new(t).wrap_mode(egui::TextWrapMode::Extend).min_size(vec2(32.0, 28.0)))
+                        .on_hover_text(tip)
+                        .clicked()
                 };
                 if b(ui, "|◀", "Home - to the start") {
                     self.head = 0.0;
@@ -1085,6 +1087,7 @@ impl Cut {
                     .add_sized(
                         [40.0, 30.0],
                         egui::Button::new(egui::RichText::new(if playing { "⏸" } else { "▶" }).size(15.0).color(Color32::WHITE))
+                            .wrap_mode(egui::TextWrapMode::Extend)
                             .fill(theme::EMBER)
                             .min_size(vec2(40.0, 30.0)),
                     )

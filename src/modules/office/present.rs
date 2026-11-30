@@ -588,7 +588,14 @@ impl Present {
             for i in 0..5u8 {
                 let c = Col::T(i);
                 if ui
-                    .add_sized([22.0, 22.0], egui::Button::new("").fill(c32(c.rgba(th))).min_size(vec2(22.0, 22.0)).selected(cur == c))
+                    .add_sized(
+                        [22.0, 22.0],
+                        egui::Button::new("")
+                            .wrap_mode(egui::TextWrapMode::Extend)
+                            .fill(c32(c.rgba(th)))
+                            .min_size(vec2(22.0, 22.0))
+                            .selected(cur == c),
+                    )
                     .on_hover_text(SLOTS[i as usize])
                     .clicked()
                 {
@@ -612,7 +619,13 @@ impl Present {
                 [140, 90, 200],
             ] {
                 if ui
-                    .add_sized([22.0, 22.0], egui::Button::new("").fill(Color32::from_rgb(c[0], c[1], c[2])).min_size(vec2(22.0, 22.0)))
+                    .add_sized(
+                        [22.0, 22.0],
+                        egui::Button::new("")
+                            .wrap_mode(egui::TextWrapMode::Extend)
+                            .fill(Color32::from_rgb(c[0], c[1], c[2]))
+                            .min_size(vec2(22.0, 22.0)),
+                    )
                     .clicked()
                 {
                     out = Some(Col::C([c[0], c[1], c[2], 255]));
@@ -1626,7 +1639,7 @@ impl Tab for Present {
                 .on_hover_text("New slide after this one");
                 ui.separator();
                 let tb = |ui: &mut egui::Ui, on: bool, t: &str, tip: &str| {
-                    ui.add_sized([0.0, 26.0], egui::Button::new(t).selected(on).min_size(vec2(0.0, 26.0))).on_hover_text(tip).clicked()
+                    ui.add(egui::Button::new(t).selected(on).min_size(vec2(0.0, 26.0))).on_hover_text(tip).clicked()
                 };
                 if tb(ui, self.tool == Some(Kind::Text), "T  Text", "T - drag on the slide for a text box") {
                     self.tool = Some(Kind::Text);

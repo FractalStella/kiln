@@ -634,6 +634,7 @@ impl Engine {
                         .add_sized(
                             [170.0, 34.0],
                             egui::Button::new(RichText::new("Play the game").size(14.0).color(Color32::WHITE))
+                                .wrap_mode(egui::TextWrapMode::Extend)
                                 .fill(theme::EMBER)
                                 .min_size(vec2(170.0, 34.0)),
                         )

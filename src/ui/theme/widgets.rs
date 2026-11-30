@@ -186,17 +186,14 @@ pub fn primary_button(ui: &mut egui::Ui, glyph_id: &str, text: &str, tip: &str) 
 }
 
 pub fn quiet_button(ui: &mut egui::Ui, text: &str, tip: &str) -> egui::Response {
-    let r = ui.add_sized(
-        [0.0, 28.0],
-        egui::Button::new(egui::RichText::new(text).color(BONE)).frame_when_inactive(false).min_size(vec2(0.0, 28.0)),
-    );
+    let r = ui.add(egui::Button::new(egui::RichText::new(text).color(BONE)).frame_when_inactive(false).min_size(vec2(0.0, 28.0)));
     if tip.is_empty() { r } else { r.on_hover_text(tip) }
 }
 
 pub fn small(ui: &mut egui::Ui, text: impl Into<egui::WidgetText>) -> egui::Response {
     let padding = ui.spacing().button_padding;
     ui.spacing_mut().button_padding = vec2(6.0, 2.0);
-    let response = ui.add_sized([20.0, 20.0], egui::Button::new(text).min_size(vec2(20.0, 20.0)));
+    let response = ui.add(egui::Button::new(text).min_size(vec2(20.0, 20.0)));
     ui.spacing_mut().button_padding = padding;
     response
 }

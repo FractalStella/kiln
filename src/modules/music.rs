@@ -925,10 +925,7 @@ impl Music {
             if daw { "daw_top" } else { "mus_top" },
             |ui| {
                 let r = ui
-                    .add_sized(
-                        [0.0, 28.0],
-                        egui::Button::new(egui::RichText::new(format!("{song_name}  ▾")).strong()).min_size(vec2(0.0, 28.0)),
-                    )
+                    .add(egui::Button::new(egui::RichText::new(format!("{song_name}  ▾")).strong()).min_size(vec2(0.0, 28.0)))
                     .on_hover_text("Songs: pick, rename, new, duplicate, delete");
                 egui::Popup::menu(&r).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| self.song_menu_items(ui));
                 ui.add_space(4.0);
@@ -1674,7 +1671,7 @@ impl Music {
                 ui.label(egui::RichText::new(format!("Instrument - {}", ty.label())).strong());
                 ui.horizontal(|ui| { ui.label("name"); let r = ui.text_edit_singleline(&mut inst.name); if r.lost_focus() && r.changed() { f.commit = true; } });
                 slider_row(ui, "volume", &mut inst.p.gain, 0.0..=1.5, &mut f);
-                if ui.horizontal(|ui| ui.add_sized([0.0, 26.0], egui::Button::new("▶  Play C-4").min_size(vec2(0.0, 26.0)))).inner.clicked() { aud = Some(60 + 12 * (oct - 4)); }
+                if ui.horizontal(|ui| ui.add(egui::Button::new("▶  Play C-4").min_size(vec2(0.0, 26.0)))).inner.clicked() { aud = Some(60 + 12 * (oct - 4)); }
                 if ty.is_osc() {
                     ui.separator(); ui.label(egui::RichText::new("Envelope").strong()); let p = &mut inst.p;
                     let (rc, _) = ui.allocate_exact_size(vec2(ui.available_width().min(320.0), 90.0), Sense::hover()); let pa = ui.painter_at(rc); pa.rect_filled(rc, 2.0, panel_bg());
@@ -1840,14 +1837,14 @@ impl Music {
                         wav = true;
                     }
                     if ui
-                        .add_sized([0.0, 28.0], egui::Button::new("MIDI…").min_size(vec2(0.0, 28.0)))
+                        .add(egui::Button::new("MIDI…").min_size(vec2(0.0, 28.0)))
                         .on_hover_text("Notes for any other music program")
                         .clicked()
                     {
                         mid = true;
                     }
                     if ui
-                        .add_sized([0.0, 28.0], egui::Button::new("Song file…").min_size(vec2(0.0, 28.0)))
+                        .add(egui::Button::new("Song file…").min_size(vec2(0.0, 28.0)))
                         .on_hover_text("A .kmus.json song file (re-importable, works with the web version)")
                         .clicked()
                     {
@@ -1865,15 +1862,12 @@ impl Music {
             ui.horizontal(|ui| {
                 ui.add_enabled_ui(self.job.is_none(), |ui| {
                     if ui
-                        .add_sized(
-                            [0.0, 28.0],
-                            egui::Button::new(egui::RichText::new("Export all to a folder…").strong()).min_size(vec2(0.0, 28.0)),
-                        )
+                        .add(egui::Button::new(egui::RichText::new("Export all to a folder…").strong()).min_size(vec2(0.0, 28.0)))
                         .clicked()
                     {
                         all = Some(false);
                     }
-                    if ui.add_sized([0.0, 28.0], egui::Button::new("Save as zip…").min_size(vec2(0.0, 28.0))).clicked() {
+                    if ui.add(egui::Button::new("Save as zip…").min_size(vec2(0.0, 28.0))).clicked() {
                         all = Some(true);
                     }
                 });
@@ -2059,12 +2053,24 @@ fn slider_row(ui: &mut egui::Ui, label: &str, v: &mut f32, r: std::ops::RangeInc
     });
 }
 fn mute_solo(ui: &mut egui::Ui, m: &mut Mix, commit: &mut bool) {
-    if ui.add_sized([24.0, 20.0], egui::Button::new("M").selected(m.mute).min_size(egui::vec2(24.0, 20.0))).on_hover_text("mute").clicked()
+    if ui
+        .add_sized(
+            [24.0, 20.0],
+            egui::Button::new("M").wrap_mode(egui::TextWrapMode::Extend).selected(m.mute).min_size(egui::vec2(24.0, 20.0)),
+        )
+        .on_hover_text("mute")
+        .clicked()
     {
         m.mute = !m.mute;
         *commit = true;
     }
-    if ui.add_sized([24.0, 20.0], egui::Button::new("S").selected(m.solo).min_size(egui::vec2(24.0, 20.0))).on_hover_text("solo").clicked()
+    if ui
+        .add_sized(
+            [24.0, 20.0],
+            egui::Button::new("S").wrap_mode(egui::TextWrapMode::Extend).selected(m.solo).min_size(egui::vec2(24.0, 20.0)),
+        )
+        .on_hover_text("solo")
+        .clicked()
     {
         m.solo = !m.solo;
         *commit = true;

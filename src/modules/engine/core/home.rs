@@ -193,7 +193,10 @@ impl Engine {
                             if ui
                                 .add_sized(
                                     [90.0, 36.0],
-                                    egui::Button::new(RichText::new("Export...").size(14.0)).min_size(vec2(90.0, 36.0)).corner_radius(8.0),
+                                    egui::Button::new(RichText::new("Export...").size(14.0))
+                                        .wrap_mode(egui::TextWrapMode::Extend)
+                                        .min_size(vec2(90.0, 36.0))
+                                        .corner_radius(8.0),
                                 )
                                 .on_hover_text("Build the game for a platform")
                                 .clicked()
@@ -203,7 +206,10 @@ impl Engine {
                             if ui
                                 .add_sized(
                                     [120.0, 36.0],
-                                    egui::Button::new(RichText::new("Games").size(14.0)).min_size(vec2(120.0, 36.0)).corner_radius(8.0),
+                                    egui::Button::new(RichText::new("Games").size(14.0))
+                                        .wrap_mode(egui::TextWrapMode::Extend)
+                                        .min_size(vec2(120.0, 36.0))
+                                        .corner_radius(8.0),
                                 )
                                 .on_hover_text("Open another project or create a new one")
                                 .clicked()
@@ -270,10 +276,7 @@ impl Engine {
                                 ui.set_min_height(28.0);
                                 heading(ui, "Scenes");
                                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                    if ui
-                                        .add_sized([0.0, 26.0], egui::Button::new("+ New scene  Ctrl N").min_size(vec2(0.0, 26.0)))
-                                        .clicked()
-                                    {
+                                    if ui.add(egui::Button::new("+ New scene  Ctrl N").min_size(vec2(0.0, 26.0))).clicked() {
                                         new_scene = true;
                                     }
                                 });
@@ -327,7 +330,7 @@ impl Engine {
                                 ui.set_min_height(28.0);
                                 heading(ui, "Scripts");
                                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                    if ui.add_sized([0.0, 26.0], egui::Button::new("+ New script").min_size(vec2(0.0, 26.0))).clicked() {
+                                    if ui.add(egui::Button::new("+ New script").min_size(vec2(0.0, 26.0))).clicked() {
                                         new_script = true;
                                     }
                                 });
@@ -573,8 +576,7 @@ impl Engine {
                                         ui.horizontal(|ui| {
                                             heading(ui, "Getting started");
                                             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                                if ui.add_sized([0.0, 26.0], egui::Button::new("Hide").min_size(vec2(0.0, 26.0))).clicked()
-                                                {
+                                                if ui.add(egui::Button::new("Hide").min_size(vec2(0.0, 26.0))).clicked() {
                                                     hide_steps = true;
                                                 }
                                             });

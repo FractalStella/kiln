@@ -568,14 +568,14 @@ impl Tab for Cut {
             "cut_top",
             |ui| {
                 if ui
-                    .add_sized([0.0, 28.0], egui::Button::new("Add media…").min_size(vec2(0.0, 28.0)))
+                    .add(egui::Button::new("Add media…").min_size(vec2(0.0, 28.0)))
                     .on_hover_text("Video, audio or pictures (needs ffmpeg)")
                     .clicked()
                 {
                     act = Some("import");
                 }
                 if ui
-                    .add_sized([0.0, 28.0], egui::Button::new("+ Title").min_size(vec2(0.0, 28.0)))
+                    .add(egui::Button::new("+ Title").min_size(vec2(0.0, 28.0)))
                     .on_hover_text("Text over the video, starting at the playhead")
                     .clicked()
                 {

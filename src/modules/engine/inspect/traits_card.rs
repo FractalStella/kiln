@@ -96,7 +96,7 @@ impl Engine {
                     .scope(|ui| {
                         ui.spacing_mut().button_padding.x = 3.0;
                         ui.spacing_mut().interact_size.x = 22.0;
-                        ui.add_sized([24.0, 24.0], egui::Button::new("↺").min_size(vec2(24.0, 24.0)))
+                        ui.add_sized([24.0, 24.0], egui::Button::new("↺").wrap_mode(egui::TextWrapMode::Extend).min_size(vec2(24.0, 24.0)))
                             .on_hover_text("Back to the default")
                             .clicked()
                     })

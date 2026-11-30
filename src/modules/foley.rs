@@ -385,7 +385,7 @@ impl Foley {
                 }
                 ui.add_space(8.0);
                 if ui
-                    .add_sized([0.0, 28.0], egui::Button::new("Add sounds…").min_size(vec2(0.0, 28.0)))
+                    .add(egui::Button::new("Add sounds…").min_size(vec2(0.0, 28.0)))
                     .on_hover_text("WAV, OGG, MP3 or FLAC files (or drop them on the window)")
                     .clicked()
                 {
@@ -671,6 +671,7 @@ impl Foley {
                         } else {
                             theme::BONE3
                         }))
+                        .wrap_mode(egui::TextWrapMode::Extend)
                         .frame(false)
                         .min_size(egui::vec2(22.0, 22.0)),
                     )
@@ -736,7 +737,7 @@ impl Foley {
                 }
                 ui.add_space(4.0);
                 if ui
-                    .add_sized([0.0, 28.0], egui::Button::new("Send to the project's sound bank").min_size(vec2(0.0, 28.0)))
+                    .add(egui::Button::new("Send to the project's sound bank").min_size(vec2(0.0, 28.0)))
                     .on_hover_text("Rig, Model, Story and Audio can then use them")
                     .clicked()
                 {

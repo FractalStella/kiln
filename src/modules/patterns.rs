@@ -1604,7 +1604,7 @@ impl PatternsTab {
                 ui,
                 |ui| {
                     if ui
-                        .add_sized([0.0, 24.0], egui::Button::new("Recentre").min_size(egui::vec2(0.0, 24.0)))
+                        .add(egui::Button::new("Recentre").min_size(egui::vec2(0.0, 24.0)))
                         .on_hover_text("Fit the tile in view (F)")
                         .clicked()
                     {

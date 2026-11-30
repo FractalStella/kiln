@@ -317,7 +317,11 @@ pub(super) fn window(
             {
                 created = Some(selected.clone());
             }
-            if ui.add_sized([96.0, 30.0], egui::Button::new("Cancel").min_size(vec2(96.0, 30.0))).clicked() || theme::esc_pressed(ctx) {
+            if ui
+                .add_sized([96.0, 30.0], egui::Button::new("Cancel").wrap_mode(egui::TextWrapMode::Extend).min_size(vec2(96.0, 30.0)))
+                .clicked()
+                || theme::esc_pressed(ctx)
+            {
                 close = true;
             }
         });

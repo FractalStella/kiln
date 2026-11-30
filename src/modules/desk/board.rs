@@ -583,7 +583,10 @@ fn icon_grid(ui: &mut egui::Ui, cur: &mut String, allow_none: bool) -> bool {
             if ui
                 .add_sized(
                     [26.0, 26.0],
-                    egui::Button::new(egui::RichText::new(*i).size(16.0)).selected(cur == i).min_size(vec2(26.0, 26.0)),
+                    egui::Button::new(egui::RichText::new(*i).size(16.0))
+                        .wrap_mode(egui::TextWrapMode::Extend)
+                        .selected(cur == i)
+                        .min_size(vec2(26.0, 26.0)),
                 )
                 .clicked()
             {
@@ -1787,7 +1790,9 @@ impl Board {
                         if over { theme::DANGER } else { rgb(col.color) },
                     );
                 }
-                let add = ui.add_sized([32.0, 32.0], egui::Button::new("+").min_size(vec2(32.0, 32.0))).on_hover_text("Add a column");
+                let add = ui
+                    .add_sized([32.0, 32.0], egui::Button::new("+").wrap_mode(egui::TextWrapMode::Extend).min_size(vec2(32.0, 32.0)))
+                    .on_hover_text("Add a column");
                 add.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, "+ Column"));
                 if add.clicked() {
                     acts.push(Act::Cmd("column"));
@@ -2864,7 +2869,10 @@ impl Board {
                         for k in (0..5u8).rev() {
                             let on = cards.iter().all(|c| c.priority == k);
                             let r = ui
-                                .add_sized([26.0, 22.0], egui::Button::new("    ").selected(on).min_size(vec2(26.0, 22.0)))
+                                .add_sized(
+                                    [26.0, 22.0],
+                                    egui::Button::new("    ").wrap_mode(egui::TextWrapMode::Extend).selected(on).min_size(vec2(26.0, 22.0)),
+                                )
                                 .on_hover_text(PRIORITY[k as usize]);
                             paint_prio(ui.painter(), r.rect, k);
                             if r.clicked() {
@@ -2877,7 +2885,10 @@ impl Board {
                         for (k, t) in KINDS.iter().enumerate() {
                             let on = cards.iter().all(|c| c.kind == k as u8);
                             let r = ui
-                                .add_sized([26.0, 22.0], egui::Button::new("    ").selected(on).min_size(vec2(26.0, 22.0)))
+                                .add_sized(
+                                    [26.0, 22.0],
+                                    egui::Button::new("    ").wrap_mode(egui::TextWrapMode::Extend).selected(on).min_size(vec2(26.0, 22.0)),
+                                )
                                 .on_hover_text(t.0);
                             paint_kind(ui.painter(), Rect::from_center_size(r.rect.center(), vec2(15.0, 15.0)), k as u8);
                             if r.clicked() {

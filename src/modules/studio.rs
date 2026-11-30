@@ -1083,7 +1083,7 @@ impl Studio {
             ui.add_space(2.0);
             ui.label(RichText::new("Paste lines to name takes after them, or just record.").color(BONE2));
             ui.add_space(8.0);
-            if ui.add_sized([0.0, 30.0], egui::Button::new(RichText::new("Paste a script").strong()).min_size(vec2(0.0, 30.0))).clicked() {
+            if ui.add(egui::Button::new(RichText::new("Paste a script").strong()).min_size(vec2(0.0, 30.0))).clicked() {
                 self.script_edit = Some(String::new());
             }
             if theme::quiet_button(ui, "Load a .txt file…", "A text file: one line per take, 'NAME: text' sets the character").clicked() {
@@ -1230,7 +1230,7 @@ impl Studio {
         let next = Rect::from_min_size(pos2(c.x + d / 2.0 + 24.0, c.y - 16.0), vec2(bw, 32.0));
         let nav = |ui: &mut egui::Ui, r: Rect, t: &str| {
             ui.scope_builder(egui::UiBuilder::new().max_rect(r), |ui| {
-                ui.add_enabled_ui(can, |ui| ui.add_sized(r.size(), egui::Button::new(t)))
+                ui.add_enabled_ui(can, |ui| ui.add_sized(r.size(), egui::Button::new(t).wrap_mode(egui::TextWrapMode::Extend)))
                     .inner
                     .on_disabled_hover_text("Needs a script, and no recording running")
             })

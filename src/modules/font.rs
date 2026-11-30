@@ -1357,8 +1357,7 @@ impl FontTab {
                 ui.horizontal(|ui| {
                     let first = self.list.first().copied().unwrap_or('A');
                     if ui
-                        .add_sized(
-                            [0.0, 28.0],
+                        .add(
                             egui::Button::new(egui::RichText::new(format!("Draw {}", self.label(first))).strong())
                                 .min_size(vec2(0.0, 28.0)),
                         )
@@ -1367,13 +1366,7 @@ impl FontTab {
                         self.sel = first;
                         go = Some(View::Draw);
                     }
-                    if ui
-                        .add_sized(
-                            [0.0, 28.0],
-                            egui::Button::new(egui::RichText::new("Print a template").strong()).min_size(vec2(0.0, 28.0)),
-                        )
-                        .clicked()
-                    {
+                    if ui.add(egui::Button::new(egui::RichText::new("Print a template").strong()).min_size(vec2(0.0, 28.0))).clicked() {
                         go = Some(View::Paper);
                     }
                 });
@@ -1731,7 +1724,7 @@ impl FontTab {
                     ui.add_space(6.0);
                     crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "No printer? Open the PNGs in any paint program and draw on top.");
                     ui.add_space(12.0);
-                    if ui.add_sized([0.0, 30.0], egui::Button::new(egui::RichText::new("Save template pages…").strong()).min_size(vec2(0.0, 30.0))).on_hover_text("PNG pages at 300 dpi, kept together in one new folder").clicked() { want = Some("template"); }
+                    if ui.add(egui::Button::new(egui::RichText::new("Save template pages…").strong()).min_size(vec2(0.0, 30.0))).on_hover_text("PNG pages at 300 dpi, kept together in one new folder").clicked() { want = Some("template"); }
                 });
                 step(ui, 3, "Bring them back", &mut |ui| {
                     crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Scan or photograph the filled pages (flat, in good light), then import them. Dropping the files on the window works too.");

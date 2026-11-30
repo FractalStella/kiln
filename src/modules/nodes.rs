@@ -718,7 +718,7 @@ impl Tab for NodesTab {
                     egui::Frame::NONE.inner_margin(egui::Margin::symmetric(10, 4)).show(ui, |ui| {
                         ui.horizontal(|ui| {
                             if ui
-                                .add_sized([0.0, 24.0], egui::Button::new("Fit view").min_size(vec2(0.0, 24.0)))
+                                .add(egui::Button::new("Fit view").min_size(vec2(0.0, 24.0)))
                                 .on_hover_text("Show the whole graph")
                                 .clicked()
                             {

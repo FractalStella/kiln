@@ -594,8 +594,7 @@ impl Database {
                 for i in 0..self.book.sheets.len() {
                     let on = i == self.sheet;
                     let r = ui
-                        .add_sized(
-                            [0.0, 28.0],
+                        .add(
                             egui::Button::new(
                                 egui::RichText::new(&self.book.sheets[i].name)
                                     .font(egui::FontId::new(13.0, theme::semibold()))

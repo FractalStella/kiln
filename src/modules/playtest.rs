@@ -461,10 +461,7 @@ impl Playtest {
                 });
                 ui.add_space(12.0);
                 if ui
-                    .add_sized(
-                        [0.0, 26.0],
-                        egui::Button::new(if r.sent { "Send to Board again" } else { "Send to Board" }).min_size(vec2(0.0, 26.0)),
-                    )
+                    .add(egui::Button::new(if r.sent { "Send to Board again" } else { "Send to Board" }).min_size(vec2(0.0, 26.0)))
                     .on_hover_text("Becomes a card in the Board's first column")
                     .clicked()
                 {

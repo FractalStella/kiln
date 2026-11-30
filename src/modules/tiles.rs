@@ -1268,6 +1268,7 @@ impl Tiles {
                             } else {
                                 theme::BONE3
                             }))
+                            .wrap_mode(egui::TextWrapMode::Extend)
                             .frame(false)
                             .min_size(vec2(22.0, 26.0)),
                         )
