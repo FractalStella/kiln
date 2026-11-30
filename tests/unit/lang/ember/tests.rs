@@ -454,3 +454,13 @@ fn a_hand_written_constant_keeps_the_name_it_was_given() {
     let (gd, _) = compile(cs, Style::Cs).expect("compile");
     assert!(gd.contains("const MaxHp") && gd.contains("MaxHp, self.MaxHp") && !gd.contains("MAX_HP"), "{gd}");
 }
+
+#[test]
+fn any_shape_of_for_loop_compiles_and_continue_still_steps() {
+    let cs = "using Godot;\n\npublic partial class P : Node\n{\n    public void F()\n    {\n        for (int i = 10; i > 0; i -= 2)\n        {\n            if (i == 4)\n            {\n                continue;\n            }\n            GD.Print(i);\n        }\n        for (var j = 1; j < 100; j *= 3)\n        {\n            GD.Print(j);\n        }\n        for (;;)\n        {\n            break;\n        }\n        for (int k = 0; k < 3; k++)\n        {\n            GD.Print(k);\n        }\n    }\n}\n";
+    let (gd, _) = compile(cs, Style::Cs).expect("compile");
+    assert!(gd.contains("if true:") && gd.contains("while i > 0:"), "{gd}");
+    assert_eq!(gd.matches("i -= 2").count(), 2, "the step must run before continue too:\n{gd}");
+    assert!(gd.contains("j *= 3") && gd.contains("while true:") && gd.contains("for k in range(3):"), "{gd}");
+    no_errors(&gd);
+}

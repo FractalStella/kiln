@@ -1876,35 +1876,14 @@ impl P {
                 "for" => {
                     self.next();
                     self.expect_op("(")?;
-                    let _ = if self.is_id("var") {
-                        self.next();
-                    } else {
-                        self.ty()?;
-                    };
-                    let (n, _) = self.ident()?;
-                    self.expect_op("=")?;
-                    let a = self.expr()?;
-                    self.expect_op(";")?;
-                    let (cn, _) = self.ident()?;
-                    let cmp = if let T::Op(o) = self.next().t { o } else { String::new() };
-                    let b = self.expr()?;
-                    self.expect_op(";")?;
-                    let (sn, _) = self.ident()?;
-                    let step_ok = self.eat_op("++")
-                        || (self.eat_op("+=") && matches!(self.t(), T::Num(x) if x == "1") && {
-                            self.next();
-                            true
-                        });
-                    if cn != n || sn != n || !step_ok || !(cmp == "<" || cmp == "<=") {
-                        return self.err("Only counting loops (for (int i = a; i < b; i++)) are supported: otherwise use foreach or while");
+                    let from = (self.i, self.last_line);
+                    match self.cs_counting_head() {
+                        Some((n, range)) => SK::For(n, None, range, self.cs_body()?),
+                        None => {
+                            (self.i, self.last_line) = from;
+                            self.cs_general_for(line)?
+                        }
                     }
-                    self.expect_op(")")?;
-                    let hi = if cmp == "<=" { Expr::Binary(Box::new(b), "+".into(), Box::new(Expr::Num("1".into()))) } else { b };
-                    let range = Expr::Call(
-                        Box::new(Expr::Ident("range".into(), Pos::default())),
-                        if matches!(&a, Expr::Num(z) if z == "0") { vec![hi] } else { vec![a, hi] },
-                    );
-                    SK::For(n, None, range, self.cs_body()?)
                 }
                 "switch" => {
                     self.next();
@@ -1995,6 +1974,78 @@ impl P {
         };
         Ok(Stmt { kind, line, trail })
     }
+    fn cs_counting_head(&mut self) -> Option<(String, Expr)> {
+        if self.is_id("var") {
+            self.next();
+        } else {
+            self.ty().ok()?;
+        }
+        let (n, _) = self.ident().ok()?;
+        self.expect_op("=").ok()?;
+        let a = self.expr().ok()?;
+        self.expect_op(";").ok()?;
+        let (cn, _) = self.ident().ok()?;
+        let cmp = if let T::Op(o) = self.next().t { o } else { return None };
+        let b = self.expr().ok()?;
+        self.expect_op(";").ok()?;
+        let (sn, _) = self.ident().ok()?;
+        let step_ok = self.eat_op("++")
+            || (self.eat_op("+=") && matches!(self.t(), T::Num(x) if x == "1") && {
+                self.next();
+                true
+            });
+        if cn != n || sn != n || !step_ok || !(cmp == "<" || cmp == "<=") || !self.eat_op(")") {
+            return None;
+        }
+        let hi = if cmp == "<=" { Expr::Binary(Box::new(b), "+".into(), Box::new(Expr::Num("1".into()))) } else { b };
+        let args = if matches!(&a, Expr::Num(z) if z == "0") { vec![hi] } else { vec![a, hi] };
+        Some((n, Expr::Call(Box::new(Expr::Ident("range".into(), Pos::default())), args)))
+    }
+    fn cs_step(&mut self) -> R<SK> {
+        let by_one = |o: &str| if o == "++" { "+=".to_string() } else { "-=".to_string() };
+        if self.is_op("++") || self.is_op("--") {
+            let o = by_one(if self.is_op("++") { "++" } else { "--" });
+            self.next();
+            let e = self.expr()?;
+            return Ok(SK::Assign(e, o, Expr::Num("1".into())));
+        }
+        let e = self.expr()?;
+        if self.is_op("++") || self.is_op("--") {
+            let o = by_one(if self.is_op("++") { "++" } else { "--" });
+            self.next();
+            return Ok(SK::Assign(e, o, Expr::Num("1".into())));
+        }
+        if let T::Op(o) = self.t().clone()
+            && matches!(o.as_str(), "=" | "+=" | "-=" | "*=" | "/=" | "%=" | "**=" | "&=" | "|=" | "^=" | "<<=" | ">>=")
+        {
+            self.next();
+            let v = self.expr()?;
+            return Ok(SK::Assign(e, o, v));
+        }
+        Ok(SK::Expr(e))
+    }
+    fn cs_general_for(&mut self, line: u32) -> R<SK> {
+        let start = if self.eat_op(";") { None } else { Some(Stmt { kind: self.cs_simple()?, line, trail: None }) };
+        let condition = if self.is_op(";") { Expr::Bool(true) } else { self.expr()? };
+        self.expect_op(";")?;
+        let step = if self.is_op(")") { None } else { Some(Stmt { kind: self.cs_step()?, line, trail: None }) };
+        self.expect_op(")")?;
+        let mut body = self.cs_body()?;
+        if let Some(step) = step {
+            step_before_continue(&mut body, &step);
+            if !matches!(body.last().map(|s| &s.kind), Some(SK::Break | SK::Continue | SK::Return(_))) {
+                body.push(step);
+            }
+        }
+        if body.is_empty() {
+            body.push(Stmt { kind: SK::Pass, line, trail: None });
+        }
+        let repeat = Stmt { kind: SK::While(condition, body), line, trail: None };
+        match start {
+            Some(start) => Ok(SK::If(vec![(Expr::Bool(true), vec![start, repeat])], None)),
+            None => Ok(repeat.kind),
+        }
+    }
     fn cs_simple(&mut self) -> R<SK> {
         if self.is_id("var") || self.is_id("const") || self.looks_like_decl() {
             let is_const = self.eat_id("const");
@@ -2046,6 +2097,33 @@ impl P {
         }
         self.expect_op(";")?;
         Ok(SK::Expr(e))
+    }
+}
+
+fn step_before_continue(body: &mut Vec<Stmt>, step: &Stmt) {
+    let mut at = 0;
+    while at < body.len() {
+        match &mut body[at].kind {
+            SK::Continue => {
+                body.insert(at, step.clone());
+                at += 1;
+            }
+            SK::If(arms, otherwise) => {
+                for (_, inner) in arms.iter_mut() {
+                    step_before_continue(inner, step);
+                }
+                if let Some(inner) = otherwise {
+                    step_before_continue(inner, step);
+                }
+            }
+            SK::Match(_, arms) => {
+                for (_, inner) in arms.iter_mut() {
+                    step_before_continue(inner, step);
+                }
+            }
+            _ => {}
+        }
+        at += 1;
     }
 }
 
