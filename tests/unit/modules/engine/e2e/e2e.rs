@@ -5380,3 +5380,30 @@ fn e2e_a_sub_resource_can_be_read_and_changed_in_place() {
     h.state_mut().eng.call("save", json!([]), Rk::Saved(false));
     until(&mut h, 30, "the change is saved", |_| std::fs::read_to_string(proj.join("glow.tscn")).unwrap().contains("light_mode = 2"));
 }
+
+#[test]
+#[ignore]
+fn e2e_every_station_with_a_real_project_never_overlaps_text() {
+    if !need_engine() {
+        return;
+    }
+    let mut h = app();
+    new_game(&mut h, "2D project", "A project with a rather long name");
+    let mut bad = vec![];
+    for place in [STAGE, CODE, PLAY, BUILD, PROJECT] {
+        station(&mut h, place);
+        wait_frames(&mut h, 3);
+        if place == STAGE {
+            add_node_via_dialog(&mut h, "Sprite2D");
+            wait_frames(&mut h, 2);
+        }
+        for size in [egui::vec2(1600.0, 900.0), egui::vec2(1280.0, 760.0)] {
+            h.set_size(size);
+            h.run_steps(6);
+            bad.extend(theme::text_overlaps(h.output()).into_iter().map(|line| format!("{place} at {size:?}: {line}")));
+        }
+        h.set_size(egui::vec2(1600.0, 900.0));
+        h.run_steps(3);
+    }
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
+}

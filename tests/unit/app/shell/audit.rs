@@ -1130,6 +1130,22 @@ fn shape_texts(shape: &egui::epaint::Shape, out: &mut Vec<(String, egui::Rect)>)
         _ => {}
     }
 }
+fn overlaps_in(area: egui::Rect, out: &egui::FullOutput) -> Option<Vec<String>> {
+    let inside = area.expand(2.0);
+    let start = out.shapes.iter().rposition(|c| {
+        matches!(&c.shape, egui::epaint::Shape::Rect(r) if [0.0f32, 7.0].iter().any(|inset| { let want = area.shrink(*inset); (r.rect.min - want.min).length() < 3.0 && (r.rect.max - want.max).length() < 3.0 }))
+    })?;
+    let own: Vec<egui::epaint::ClippedShape> = out.shapes[start..]
+        .iter()
+        .filter(|c| {
+            let mut texts = vec![];
+            shape_texts(&c.shape, &mut texts);
+            !texts.is_empty() && inside.contains_rect(c.clip_rect.intersect(texts[0].1)) && inside.contains(texts[0].1.min)
+        })
+        .cloned()
+        .collect();
+    (own.len() >= 2).then(|| crate::theme::text_overlaps(&egui::FullOutput { shapes: own, ..Default::default() }))
+}
 #[test]
 #[ignore]
 fn text_inside_open_menus_and_popups_never_overlaps() {
@@ -1139,6 +1155,7 @@ fn text_inside_open_menus_and_popups_never_overlaps() {
     let mut when = 0.0;
     let mut bad = std::collections::BTreeSet::new();
     let mut opened = 0usize;
+    let (mut tips, mut deeper) = (0usize, 0usize);
     for t in 0..app.tabs.len() {
         let id = app.tabs[t].id();
         if id == "engine" {
@@ -1176,7 +1193,7 @@ fn text_inside_open_menus_and_popups_never_overlaps() {
                 m.areas()
                     .visible_layer_ids()
                     .into_iter()
-                    .filter(|l| l.order == egui::Order::Foreground)
+                    .filter(|l| matches!(l.order, egui::Order::Foreground | egui::Order::Tooltip))
                     .filter_map(|l| m.area_rect(l.id).map(|r| (l, r)))
                     .collect()
             })
@@ -1217,32 +1234,43 @@ fn text_inside_open_menus_and_popups_never_overlaps() {
                 app.tabs[t] = make_tab(t, &app.gpu, &rs);
                 continue;
             }
+            let mut inner: Vec<egui::Pos2> = vec![];
             for (_, area) in menus(&ctx).into_iter().filter(|m| !before.contains(&m.0) && m.1.width() > 80.0 && m.1.height() > 40.0) {
-                let inside = area.expand(2.0);
-                let frame_at = after.shapes.iter().rposition(|c| {
-                    matches!(&c.shape, egui::epaint::Shape::Rect(r) if [0.0f32, 7.0].iter().any(|inset| { let want = area.shrink(*inset); (r.rect.min - want.min).length() < 3.0 && (r.rect.max - want.max).length() < 3.0 }))
-                });
-                let Some(start) = frame_at else { continue };
-                let own: Vec<egui::epaint::ClippedShape> = after.shapes[start..]
-                    .iter()
-                    .filter(|c| {
-                        let mut texts = vec![];
-                        shape_texts(&c.shape, &mut texts);
-                        !texts.is_empty() && inside.contains_rect(c.clip_rect.intersect(texts[0].1)) && inside.contains(texts[0].1.min)
-                    })
-                    .cloned()
-                    .collect();
-                if own.len() < 2 {
-                    continue;
+                if let Some(found) = overlaps_in(area, &after) {
+                    opened += 1;
+                    bad.extend(found.into_iter().map(|line| format!("{id} after {label:?}: {line}")));
                 }
-                opened += 1;
-                for line in crate::theme::text_overlaps(&egui::FullOutput { shapes: own, ..Default::default() }) {
-                    bad.insert(format!("{id} after {label:?}: {line}"));
+                if let Some(update) = &after.platform_output.accesskit_update {
+                    inner.extend(update.nodes.iter().filter_map(|(_, node)| {
+                        let b = node.bounds()?;
+                        let at = egui::pos2(((b.x0 + b.x1) / 2.0) as f32, ((b.y0 + b.y1) / 2.0) as f32);
+                        (area.contains(at) && node.role() == egui::accesskit::Role::Button).then_some(at)
+                    }));
+                }
+            }
+            let shown: Vec<egui::LayerId> = menus(&ctx).into_iter().map(|m| m.0).collect();
+            for at in inner.into_iter().take(14) {
+                let hovered = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                    step(&mut app, vec![egui::Event::PointerMoved(at)]);
+                    step(&mut app, vec![]);
+                    step(&mut app, vec![]);
+                    step(&mut app, vec![])
+                }));
+                let Ok(out) = hovered else { break };
+                for (layer, area) in menus(&ctx).into_iter().filter(|m| !shown.contains(&m.0) && m.1.width() > 60.0 && m.1.height() > 16.0) {
+                    if let Some(found) = overlaps_in(area, &out) {
+                        if layer.order == egui::Order::Tooltip {
+                            tips += 1;
+                        } else {
+                            deeper += 1;
+                        }
+                        bad.extend(found.into_iter().map(|line| format!("{id} inside {label:?}: {line}")));
+                    }
                 }
             }
         }
     }
-    println!("POPUPS checked {opened}");
+    println!("POPUPS checked {opened}, tooltips {tips}, deeper menus {deeper}");
     for line in bad.iter().take(30) {
         println!("POPUP-OVERLAP {line}");
     }
