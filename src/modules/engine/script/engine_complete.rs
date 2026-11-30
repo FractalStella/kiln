@@ -20,6 +20,7 @@ pub(super) struct CompleteTarget {
     pub start: usize,
     pub manual: bool,
     pub dot: bool,
+    pub csharp: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -42,6 +43,7 @@ pub(super) struct LookupTarget {
     pub hash: u64,
     pub idx: usize,
     pub purpose: LookupPurpose,
+    pub csharp: Option<String>,
 }
 
 #[derive(Default)]
@@ -53,6 +55,22 @@ pub(crate) struct CompleteState {
     pub hint_key: Option<(PathBuf, u64, usize)>,
     pub hover_info: Option<(PathBuf, u64, usize, String)>,
     pub hover_key: Option<(PathBuf, u64, usize)>,
+}
+
+pub(super) fn csharp_names(items: &Value) -> Value {
+    let mut out = items.clone();
+    for item in out.as_array_mut().into_iter().flatten() {
+        if matches!(item["kind"].as_i64(), Some(1..=4)) {
+            for key in ["display", "insert"] {
+                if let Some(name) = item[key].as_str() {
+                    let split = name.find(['(', ')']).unwrap_or(name.len());
+                    let renamed = format!("{}{}", ember::names::api_name_in_csharp(&name[..split]), &name[split..]);
+                    item[key] = Value::String(renamed);
+                }
+            }
+        }
+    }
+    out
 }
 
 pub(super) fn completion_kind(kind: i64) -> char {
@@ -229,6 +247,16 @@ pub(super) fn draw_hint(ui: &mut egui::Ui, hint: &str) {
 }
 
 impl Engine {
+    fn engine_point(&self, path: &Path, kind: FKind, text: &str, cursor: usize) -> Option<(String, String, usize, usize)> {
+        let (line, column) = line_col(text, cursor);
+        if kind == FKind::Kn && ember::detect(text) == Style::Cs {
+            let point = ember::cs_bridge::cursor_in_gdscript(text, line, column)?;
+            return Some((point.source, self.res_of(&path.with_extension("gd")), point.line, point.column));
+        }
+        let res = self.engine_source(path, kind, text)?;
+        Some((text.to_string(), res, line, column))
+    }
+
     fn engine_source(&self, path: &Path, kind: FKind, text: &str) -> Option<String> {
         if !path.exists()
             && matches!(kind, FKind::Gd | FKind::Kn)
@@ -252,8 +280,7 @@ impl Engine {
         if !self.engine_ide_ready() || self.xf.x.complete.complete_missing {
             return false;
         }
-        let Some(res) = self.engine_source(path, kind, text) else { return false };
-        let (line, column) = line_col(text, cursor);
+        let Some((source, res, line, column)) = self.engine_point(path, kind, text, cursor) else { return false };
         let before: String = text.chars().take(cursor).collect();
         if ember::detect(text) == Style::Gd
             && let Some((typed, quoted)) = crate::lsp_engine::node_prefix(&before)
@@ -283,8 +310,8 @@ impl Engine {
             start -= 1;
         }
         let dot: bool = start > 0 && characters[start - 1] == '.';
-        let target: CompleteTarget = CompleteTarget { path: path.to_path_buf(), hash: hash_of(text), cursor, start, manual, dot };
-        self.call("complete", json!([text, res, line, column]), Rk::Complete(target));
+        let target: CompleteTarget = CompleteTarget { path: path.to_path_buf(), hash: hash_of(text), cursor, start, manual, dot, csharp: kind == FKind::Kn && ember::detect(text) == Style::Cs };
+        self.call("complete", json!([source, res, line, column]), Rk::Complete(target));
         true
     }
 
@@ -300,7 +327,8 @@ impl Engine {
             return;
         }
         let prefix: String = file.text.chars().skip(target.start).take(target.cursor.saturating_sub(target.start)).collect();
-        let mut items: Vec<eide::Item2> = engine_items(&reply["result"]["items"], &prefix);
+        let offered: Value = if target.csharp { csharp_names(&reply["result"]["items"]) } else { reply["result"]["items"].clone() };
+        let mut items: Vec<eide::Item2> = engine_items(&offered, &prefix);
         add_type_members(&mut items, &file.text, target.start, &prefix);
         if items.is_empty() {
             self.rust_completion(&target);
@@ -347,10 +375,9 @@ impl Engine {
         if self.xf.x.complete.hint_key.as_ref() == Some(&key) {
             return true;
         }
-        let Some(res) = self.engine_source(path, kind, text) else { return false };
-        let (line, column) = line_col(text, cursor);
+        let Some((source, res, line, column)) = self.engine_point(path, kind, text, cursor) else { return false };
         self.xf.x.complete.hint_key = Some(key);
-        self.call("hint", json!([text, res, line, column]), Rk::Hint(HintTarget { path: path.to_path_buf(), hash: hash_of(text), cursor }));
+        self.call("hint", json!([source, res, line, column]), Rk::Hint(HintTarget { path: path.to_path_buf(), hash: hash_of(text), cursor }));
         true
     }
 
@@ -398,10 +425,18 @@ impl Engine {
             }
             self.xf.x.complete.hover_key = Some(key);
         }
-        let Some(res) = self.engine_source(path, kind, text) else { return false };
         let (line, column) = line_col(text, idx);
-        let target: LookupTarget = LookupTarget { path: path.to_path_buf(), own_res: res.clone(), hash, idx, purpose };
-        self.call("lookup", json!([text, res, line, column, symbol]), Rk::Lookup(target));
+        let cs = kind == FKind::Kn && ember::detect(text) == Style::Cs;
+        let (source, res, line, column, symbol) = if cs {
+            let Some((point, named)) = ember::cs_bridge::symbol_in_gdscript(text, line, column) else { return false };
+            (point.source, self.res_of(&path.with_extension("gd")), point.line, point.column.saturating_sub(1), named)
+        } else {
+            let Some(res) = self.engine_source(path, kind, text) else { return false };
+            (text.to_string(), res, line, column, symbol)
+        };
+        let target: LookupTarget =
+            LookupTarget { path: path.to_path_buf(), own_res: res.clone(), hash, idx, purpose, csharp: cs.then(|| text.to_string()) };
+        self.call("lookup", json!([source, res, line, column, symbol]), Rk::Lookup(target));
         true
     }
 
@@ -451,7 +486,13 @@ impl Engine {
                     None => return false,
                 }
             };
-            self.run(Act::OpenAt(file, (location - 1) as u32, 0));
+            let mut line = (location - 1) as usize;
+            if path == target.own_res
+                && let Some(own) = &target.csharp
+            {
+                line = ember::cs_bridge::source_line_of(own, line).unwrap_or(line);
+            }
+            self.run(Act::OpenAt(file, line as u32, 0));
             return true;
         }
         let class: &str = result["class_name"].as_str().unwrap_or("");

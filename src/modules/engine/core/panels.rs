@@ -395,7 +395,11 @@ pub(super) fn prop_edit(
 
 impl Engine {
     pub(super) fn draw_left(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
-        self.dock_panel(ui, super::docking::Dock::Parts, |this, ui| {
+        self.dock_panel(ui, super::docking::Dock::Parts, acts);
+    }
+
+    pub(super) fn parts_body(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
+        let this: &mut Engine = self;
             let h = ui.available_height();
             let dirty = this.scene.as_ref().is_some_and(|s| s.dirty);
             if !this.xf.tabs.is_empty() {
@@ -449,7 +453,6 @@ impl Engine {
                     }
                 }
             });
-        });
     }
 
     fn image_files(&self) -> Vec<String> {
@@ -990,7 +993,11 @@ impl Engine {
     }
 
     pub(super) fn draw_right(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
-        self.dock_panel(ui, super::docking::Dock::Traits, |this, ui| {
+        self.dock_panel(ui, super::docking::Dock::Traits, acts);
+    }
+
+    pub(super) fn traits_body(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
+        let this: &mut Engine = self;
             {
                 let current: String = this.sel.clone();
                 let x = &mut this.xf.x;
@@ -1084,7 +1091,6 @@ impl Engine {
                     acts.push(Act::Call("resclasses", json!([b.clone()]), Rk::ResClasses(b)));
                 }
             }
-        });
     }
 
     fn node_tab(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
@@ -1243,7 +1249,11 @@ impl Engine {
         if self.bottom == Bottom::Anim {
             self.anim_sync(acts);
         }
-        self.dock_panel(ui, super::docking::Dock::Shelf, |this, ui| {
+        self.dock_panel(ui, super::docking::Dock::Shelf, acts);
+    }
+
+    pub(super) fn shelf_body(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
+        let this: &mut Engine = self;
             this.dock_tabs(ui);
             match this.bottom {
                 Bottom::Debug | Bottom::Profiler => {
@@ -1407,7 +1417,6 @@ impl Engine {
                     });
                 }
             }
-        });
     }
 
     fn remote_row(&mut self, ui: &mut egui::Ui, n: &Value, depth: usize) {

@@ -1,5 +1,6 @@
 pub mod ast;
 pub mod conversions;
+pub mod cs_bridge;
 pub mod docs;
 pub mod emit;
 pub mod engine_diag;

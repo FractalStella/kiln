@@ -158,6 +158,7 @@ pub struct Layout {
     pub sizes: [f32; 3],
     pub salt: u32,
     pub tabbed: [bool; 3],
+    pub split: [bool; 3],
     pub front: [usize; 3],
 }
 
@@ -173,6 +174,7 @@ impl Default for Layout {
             sizes: [0.0; 3],
             salt: 0,
             tabbed: [false; 3],
+            split: [false; 3],
             front: [0; 3],
         }
     }
@@ -220,6 +222,15 @@ impl Layout {
         Some((group, front))
     }
 
+    pub fn split_for(&self, dock: Dock, present: &[Dock]) -> Option<Vec<Dock>> {
+        let side = self.side(dock);
+        if self.mode(dock) != Mode::Docked || !self.split[side as usize] || self.tabbed[side as usize] {
+            return None;
+        }
+        let group = self.group(side, present);
+        (group.len() > 1).then_some(group)
+    }
+
     pub fn set_side(&mut self, dock: Dock, side: Side) {
         match dock {
             Dock::Parts => self.parts_side = side,
@@ -229,7 +240,7 @@ impl Layout {
     }
 
     pub fn to_json(&self) -> Value {
-        json!({"parts": self.parts.name(), "traits": self.traits.name(), "shelf": self.shelf.name(), "sides": {"parts": self.parts_side.name(), "traits": self.traits_side.name(), "shelf": self.shelf_side.name()}, "sizes": self.sizes, "salt": self.salt, "tabbed": self.tabbed, "front": self.front})
+        json!({"parts": self.parts.name(), "traits": self.traits.name(), "shelf": self.shelf.name(), "sides": {"parts": self.parts_side.name(), "traits": self.traits_side.name(), "shelf": self.shelf_side.name()}, "sizes": self.sizes, "salt": self.salt, "tabbed": self.tabbed, "split": self.split, "front": self.front})
     }
 
     pub fn from_json(value: &Value) -> Layout {
@@ -246,6 +257,7 @@ impl Layout {
             },
             salt: value["salt"].as_u64().unwrap_or(0) as u32,
             tabbed: std::array::from_fn(|i| value["tabbed"][i].as_bool().unwrap_or(false)),
+            split: std::array::from_fn(|i| value["split"][i].as_bool().unwrap_or(false)),
             front: std::array::from_fn(|i| value["front"][i].as_u64().unwrap_or(0) as usize),
         }
     }
@@ -342,13 +354,26 @@ impl Engine {
         }
     }
 
-    pub(super) fn dock_panel(&mut self, ui: &mut egui::Ui, dock: Dock, body: impl FnOnce(&mut Engine, &mut egui::Ui)) {
+    fn dock_body(&mut self, ui: &mut egui::Ui, dock: Dock, acts: &mut Vec<Act>) {
+        match dock {
+            Dock::Parts if self.xf.station == forge::Station::Code => self.script_list_body(ui, acts),
+            Dock::Parts => self.parts_body(ui, acts),
+            Dock::Traits => self.traits_body(ui, acts),
+            Dock::Shelf => self.shelf_body(ui, acts),
+        }
+    }
+
+    pub(super) fn dock_panel(&mut self, ui: &mut egui::Ui, dock: Dock, acts: &mut Vec<Act>) {
         let mode: Mode = if self.xf.x.zen { Mode::Hidden } else { self.xf.x.layout.mode(dock) };
         let side: Side = self.xf.x.layout.side(dock);
         let salt: u32 = self.xf.x.layout.salt;
         let present: &[Dock] = if self.xf.station == forge::Station::Code { &[Dock::Parts, Dock::Shelf] } else { &Dock::ALL };
         let tabs = self.xf.x.layout.tabs_for(dock, present);
         if mode == Mode::Docked && tabs.as_ref().is_some_and(|t| t.1 != dock) {
+            return;
+        }
+        let split = self.xf.x.layout.split_for(dock, present);
+        if mode == Mode::Docked && split.as_ref().is_some_and(|group| group[0] != dock) {
             return;
         }
         match mode {
@@ -394,7 +419,26 @@ impl Engine {
                                 }
                             });
                         }
-                        body(self, ui)
+                        match &split {
+                            Some(group) => {
+                                let stacked = side != Side::Bottom;
+                                let room = if stacked { ui.available_height() } else { ui.available_width() };
+                                for (place, other) in group.iter().enumerate().skip(1).rev() {
+                                    let id = egui::Id::new(("dock_split", other.id(), salt, side.name()));
+                                    let inner = if stacked { egui::Panel::bottom(id) } else { egui::Panel::right(id) };
+                                    inner
+                                        .resizable(true)
+                                        .default_size(room / group.len() as f32)
+                                        .size_range(60.0..=(room - 60.0 * place as f32).max(61.0))
+                                        .show(ui, |ui| {
+                                            self.dock_grip(ui, *other);
+                                            self.dock_body(ui, *other, acts)
+                                        });
+                                }
+                                egui::CentralPanel::default().frame(egui::Frame::NONE).show(ui, |ui| self.dock_body(ui, dock, acts));
+                            }
+                            None => self.dock_body(ui, dock, acts),
+                        }
                     })
                 });
                 let card: Rect = shown.response.rect.shrink(4.0);
@@ -444,7 +488,7 @@ impl Engine {
                 }
                 window.show(ui.ctx(), |ui| {
                     self.dock_grip(ui, dock);
-                    body(self, ui)
+                    self.dock_body(ui, dock, acts)
                 });
                 if !open {
                     self.xf.x.layout.set(dock, Mode::Hidden);
@@ -541,7 +585,18 @@ impl Engine {
                     .clicked()
             {
                 self.xf.x.layout.tabbed[slot] ^= true;
+                self.xf.x.layout.split[slot] = false;
                 self.xf.x.layout.front[slot] = dock.index();
+                ui.close();
+            }
+            if mode == Mode::Docked
+                && ui
+                    .selectable_label(self.xf.x.layout.split[slot], "Split this side with a divider")
+                    .on_hover_text("Panels on the same side share one column or strip, and you drag the line between them")
+                    .clicked()
+            {
+                self.xf.x.layout.split[slot] ^= true;
+                self.xf.x.layout.tabbed[slot] = false;
                 ui.close();
             }
             if ui.selectable_label(mode == Mode::Floating, "Float in a window").clicked() {

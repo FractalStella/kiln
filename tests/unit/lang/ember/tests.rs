@@ -486,3 +486,11 @@ fn comments_inside_a_multi_line_list_survive_conversion() {
     let converted = convert(source, Style::Gd, "Hero").unwrap();
     assert!(converted.contains("first"), "{converted}");
 }
+
+#[test]
+fn generic_classes_and_methods_compile_with_their_type_names_erased() {
+    let source = "public partial class Bag<T> : RefCounted\n{\n    private Array<T> items = new Array<T>();\n    public T First<U>(U fallback) where U : Node\n    {\n        T found = items[0];\n        return found;\n    }\n}\n";
+    let (made, _) = compile(source, Style::Cs).unwrap();
+    assert!(made.contains("func first(fallback: Variant) -> Variant:"), "{made}");
+    assert!(made.contains("var found: Variant = items[0]"), "{made}");
+}

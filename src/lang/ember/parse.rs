@@ -10,12 +10,13 @@ pub struct P {
     base_var: bool,
     no_null: bool,
     lost: Vec<String>,
+    generics: Vec<String>,
 }
 
 impl P {
     pub fn new_expr(src: &str, style: Style) -> Option<Expr> {
         let toks = lex(src, style).ok()?;
-        let mut p = P { toks, i: 0, style, last_line: 0, base_var: false, no_null: false, lost: vec![] };
+        let mut p = P { toks, i: 0, style, last_line: 0, base_var: false, no_null: false, lost: vec![], generics: vec![] };
         let e = p.expr().ok()?;
         if matches!(p.t(), T::Eof | T::Nl) { Some(e) } else { None }
     }
@@ -43,7 +44,7 @@ const MODS: &[&str] = &[
 
 pub fn parse(src: &str, style: Style) -> Result<Script, Diag> {
     let toks = lex(src, style)?;
-    let mut p = P { toks, i: 0, style, last_line: 0, base_var: false, no_null: false, lost: vec![] };
+    let mut p = P { toks, i: 0, style, last_line: 0, base_var: false, no_null: false, lost: vec![], generics: vec![] };
     match style {
         Style::Gd => p.gd_script(),
         Style::Cs => p.cs_script(),
@@ -250,6 +251,15 @@ impl P {
             n = format!("{n}.{m}");
         }
         let n = if self.style == Style::Cs { norm_ty(&n) } else { n };
+        if self.generics.contains(&n) {
+            while self.eat_op("?") {}
+            if self.is_op("[") && self.is_op_at(1, "]") {
+                self.next();
+                self.next();
+                return Ok("Array".into());
+            }
+            return Ok("Variant".into());
+        }
         let close = if self.style == Style::Cs { Some(("<", ">")) } else { Some(("[", "]")) };
         if let Some((o, c)) = close {
             if self.is_op(o) && !(self.style == Style::Cs && self.is_op_at(1, "]")) {
@@ -742,6 +752,7 @@ impl P {
                         base_var: false,
                         no_null: false,
                         lost: vec![],
+                        generics: self.generics.clone(),
                     };
                     let e = sub.expr().map_err(|d| Diag { line, col: d.col, ..d })?;
                     args.push(e);
@@ -1516,9 +1527,58 @@ impl P {
         }
         (st, cn)
     }
+    fn generic_method_names(&self) -> Option<Vec<String>> {
+        let mut angle = None;
+        for k in 0..24 {
+            match self.at(k) {
+                T::Op(o) if o == "(" || o == ";" || o == "{" || o == "=" => {
+                    let start = angle?;
+                    if !matches!(self.at(k.checked_sub(1)?), T::Op(o) if o == ">") {
+                        return None;
+                    }
+                    if !matches!(self.at(k), T::Op(o) if o == "(") {
+                        return None;
+                    }
+                    let mut names = vec![];
+                    for j in start + 1..k - 1 {
+                        if let T::Id(n) = self.at(j) {
+                            names.push(n.clone());
+                        }
+                    }
+                    return Some(names);
+                }
+                T::Op(o) if o == "<" => angle = Some(k),
+                T::Eof => return None,
+                _ => {}
+            }
+        }
+        None
+    }
+    fn type_parameters(&mut self) -> R<usize> {
+        let kept = self.generics.len();
+        if self.eat_op("<") {
+            loop {
+                let (name, _) = self.ident()?;
+                self.generics.push(name);
+                if !self.eat_op(",") {
+                    break;
+                }
+            }
+            self.expect_op(">")?;
+        }
+        Ok(kept)
+    }
+    fn skip_constraints(&mut self) {
+        if self.is_id("where") {
+            while !self.is_op("{") && !self.is_op("=>") && !self.is_op(";") && !matches!(self.t(), T::Eof) {
+                self.next();
+            }
+        }
+    }
     fn cs_class(&mut self, items: &mut Vec<Item>, annots: Vec<Annot>) -> R<()> {
         self.next();
         let (name, _) = self.ident()?;
+        let outer_generics = self.type_parameters()?;
         let nested = !items.is_empty() && false;
         let _ = nested;
         let mut extends = None;
@@ -1528,6 +1588,7 @@ impl P {
                 self.ty()?;
             }
         }
+        self.skip_constraints();
         self.expect_op("{")?;
         items.push(Item::CsName(name.clone()));
         for a in &annots {
@@ -1542,6 +1603,7 @@ impl P {
             items.push(Item::Extends(e));
         }
         self.cs_members(items, true)?;
+        self.generics.truncate(outer_generics);
         Ok(())
     }
     fn cs_members(&mut self, items: &mut Vec<Item>, top: bool) -> R<()> {
@@ -1602,10 +1664,13 @@ impl P {
                 let l = self.tok().line;
                 self.next();
                 let (name, _) = self.ident()?;
+                let outer_generics = self.type_parameters()?;
                 let extends = if self.eat_op(":") { Some(self.ty()?) } else { None };
+                self.skip_constraints();
                 self.expect_op("{")?;
                 let mut sub = vec![];
                 self.cs_members(&mut sub, false)?;
+                self.generics.truncate(outer_generics);
                 items.push(Item::Inner(Inner { name, extends, items: sub, line: l }));
                 continue;
             }
@@ -1678,6 +1743,10 @@ impl P {
             if top && false {
                 return self.err("Unexpected");
             }
+            let method_generics = self.generics.len();
+            if let Some(names) = self.generic_method_names() {
+                self.generics.extend(names);
+            }
             let declared = if self.is_id("void") {
                 self.next();
                 "void".to_string()
@@ -1685,9 +1754,11 @@ impl P {
                 self.ty()?
             };
             let (name, p) = self.ident()?;
+            self.type_parameters()?;
             if self.is_op("(") {
                 self.next();
                 let params = self.params(")")?;
+                self.skip_constraints();
                 let body = if self.opens_block() {
                     self.cs_block()?
                 } else if self.eat_op("=>") {
@@ -1709,6 +1780,7 @@ impl P {
                     "void" if returns_a_value(&body) => None,
                     _ => Some(declared),
                 };
+                self.generics.truncate(method_generics);
                 items.push(Item::Func(Func {
                     name,
                     params,

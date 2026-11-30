@@ -81,6 +81,19 @@ pub fn completion_items(result: &Value) -> Vec<Value> {
         .collect()
 }
 
+fn csharp_item(item: &Value) -> Value {
+    let mut out = item.clone();
+    if matches!(item["detail"].as_str(), Some("function" | "signal" | "variable" | "member")) {
+        for key in ["label", "insertText"] {
+            if let Some(name) = item[key].as_str() {
+                let split = name.find(['(', ')']).unwrap_or(name.len());
+                out[key] = json!(format!("{}{}", crate::ember::names::api_name_in_csharp(&name[..split]), &name[split..]));
+            }
+        }
+    }
+    out
+}
+
 pub fn signature_help(hint: &str) -> Option<Value> {
     if hint.is_empty() {
         return None;
@@ -229,7 +242,7 @@ impl EngineBridge {
 
     fn prepare(&self, uri: &str, text: &str, style: Style) -> Option<Prepared> {
         self.engine.as_ref()?;
-        if uri.ends_with(".kn") && style != Style::Gd || !(uri.ends_with(".gd") || uri.ends_with(".kn")) {
+        if style != Style::Gd || !(uri.ends_with(".gd") || uri.ends_with(".kn")) {
             return None;
         }
         let path: PathBuf = path_of_uri(uri)?;
@@ -266,12 +279,24 @@ impl EngineBridge {
     }
 
     pub fn diagnostics(&mut self, uri: &str, text: &str, style: Style) -> Option<Vec<Diag>> {
+        if style == Style::Cs {
+            let (made, map) = crate::ember::compile(text, Style::Cs).ok()?;
+            let prepared: Prepared = self.prepare(uri, &made, Style::Gd)?;
+            let answer: Value = self.ask(&prepared, "validate", json!([made, prepared.res]))?;
+            return Some(diagnostics_from_engine(&answer, text, &prepared.res, Some(&map)));
+        }
         let prepared: Prepared = self.prepare(uri, text, style)?;
         let answer: Value = self.ask(&prepared, "validate", json!([text, prepared.res]))?;
         Some(diagnostics_from_engine(&answer, text, &prepared.res, None))
     }
 
     pub fn completion(&mut self, uri: &str, text: &str, style: Style, line: usize, column: usize) -> Option<Value> {
+        if style == Style::Cs {
+            let point = crate::ember::cs_bridge::cursor_in_gdscript(text, line, column)?;
+            let found = self.completion(uri, &point.source, Style::Gd, point.line, point.column)?;
+            let renamed: Vec<Value> = found.as_array()?.iter().map(csharp_item).collect();
+            return Some(json!(renamed));
+        }
         let prepared: Prepared = self.prepare(uri, text, style)?;
         let before: String = {
             let current = text.split('\n').nth(line).unwrap_or("");
@@ -294,6 +319,10 @@ impl EngineBridge {
     }
 
     pub fn signature(&mut self, uri: &str, text: &str, style: Style, line: usize, column: usize) -> Option<Option<Value>> {
+        if style == Style::Cs {
+            let point = crate::ember::cs_bridge::cursor_in_gdscript(text, line, column)?;
+            return self.signature(uri, &point.source, Style::Gd, point.line, point.column);
+        }
         let prepared: Prepared = self.prepare(uri, text, style)?;
         let answer: Value = self.ask(&prepared, "hint", json!([text, prepared.res, line, column]))?;
         Some(signature_help(answer.as_str().unwrap_or("")))
@@ -311,6 +340,10 @@ impl EngineBridge {
     }
 
     pub fn hover(&mut self, uri: &str, text: &str, style: Style, line: usize, column: usize) -> Option<Option<Value>> {
+        if style == Style::Cs {
+            let (point, _) = crate::ember::cs_bridge::symbol_in_gdscript(text, line, column)?;
+            return self.hover(uri, &point.source, Style::Gd, point.line, point.column.saturating_sub(1));
+        }
         let (_, answer) = self.lookup(uri, text, style, line, column)?;
         let summary: Option<String> = if answer["ok"] == Value::Bool(true) { lookup_summary(&answer) } else { None };
         Some(
@@ -320,6 +353,19 @@ impl EngineBridge {
     }
 
     pub fn definition(&mut self, uri: &str, text: &str, style: Style, line: usize, column: usize) -> Option<Option<Value>> {
+        if style == Style::Cs {
+            let (point, _) = crate::ember::cs_bridge::symbol_in_gdscript(text, line, column)?;
+            let found = self.definition(uri, &point.source, Style::Gd, point.line, point.column.saturating_sub(1))?;
+            return Some(found.map(|mut at| {
+                if at["uri"] == uri
+                    && let Some(own) =
+                        at["range"]["start"]["line"].as_u64().and_then(|l| crate::ember::cs_bridge::source_line_of(text, l as usize))
+                {
+                    at["range"] = json!({"start": {"line": own, "character": 0}, "end": {"line": own, "character": 0}});
+                }
+                at
+            }));
+        }
         let (prepared, answer) = self.lookup(uri, text, style, line, column)?;
         if answer["ok"] != Value::Bool(true) {
             return Some(None);

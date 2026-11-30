@@ -359,6 +359,14 @@ struct Rn {
     locals: HashSet<String>,
 }
 
+pub fn api_name_in_csharp(n: &str) -> String {
+    if !is_lower_api(n) || is_builtin_fn(n) {
+        return n.to_string();
+    }
+    let p = to_pascal(n);
+    if p != n && is_type(&p) { n.to_string() } else { p }
+}
+
 fn is_lower_api(n: &str) -> bool {
     n.chars().next().is_some_and(|c| c.is_lowercase() || c == '_')
 }

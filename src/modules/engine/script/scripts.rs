@@ -438,12 +438,16 @@ impl Engine {
     }
 
     pub(super) fn code_files(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
+        self.dock_panel(ui, super::docking::Dock::Parts, acts);
+    }
+
+    pub(super) fn script_list_body(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
         let project: PathBuf = self.project().unwrap_or_default();
         let entries: Vec<ScriptEntry> = script_entries(&self.files);
         let selected: Option<PathBuf> = self.open_files.get(self.center.saturating_sub(1)).map(|file| file.path.clone());
         let (part, class): (String, String) = self.selected_part_attach();
         let has_part: bool = !self.sel.is_empty() && self.scene.is_some();
-        self.dock_panel(ui, super::docking::Dock::Parts, |this, ui| {
+        let this: &mut Engine = self;
             ui.horizontal(|ui| {
                 theme::section(ui, "Scripts");
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -548,7 +552,6 @@ impl Engine {
                 }
             });
             let _ = (&part, &class);
-        });
     }
 }
 

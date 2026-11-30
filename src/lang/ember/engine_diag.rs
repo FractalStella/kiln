@@ -93,6 +93,9 @@ fn exact_span(entry: &Value, lines: &[&str], line: u32, message: &str, is_error:
 pub fn diagnostics_from_engine(entries: &Value, display_text: &str, own_res: &str, line_map: Option<&[u32]>) -> Vec<Diag> {
     let lines: Vec<&str> = display_text.lines().collect();
     let mut diagnostics: Vec<Diag> = Vec::new();
+    let generated: String =
+        line_map.and_then(|_| super::compile(display_text, super::Style::Cs).ok()).map(|made| made.0).unwrap_or_default();
+    let generated_lines: Vec<&str> = generated.split('\n').collect();
     for entry in entries.as_array().map(|items| items.as_slice()).unwrap_or(&[]) {
         let message: &str = entry["message"].as_str().unwrap_or("");
         let kind: &str = entry["kind"].as_str().unwrap_or("");
@@ -112,7 +115,17 @@ pub fn diagnostics_from_engine(entries: &Value, display_text: &str, own_res: &st
             None => generated_line,
         };
         let (col, end): (u32, u32) = if line_map.is_some() {
-            mapped_span(&lines, line, message)
+            let made: &str = generated_lines.get(generated_line as usize).copied().unwrap_or("");
+            let own: &str = lines.get(line as usize).copied().unwrap_or("");
+            entry["column"]
+                .as_i64()
+                .filter(|column| *column > 0)
+                .and_then(|column| {
+                    let at = super::cs_bridge::index_of_visual_column(made, column as usize - 1, 4);
+                    super::cs_bridge::matching_word(made, at, own)
+                })
+                .map(|(from, to)| (from as u32, to as u32))
+                .unwrap_or_else(|| mapped_span(&lines, line, message))
         } else {
             exact_span(entry, &lines, generated_line, message, is_error)
         };
