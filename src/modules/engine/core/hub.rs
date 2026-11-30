@@ -21,6 +21,7 @@ pub(super) const KIT_FILES: &[KitFile] = &[
     KitFile { kit: "maps", name: "path.gd", text: include_str!("../../../../assets/kit/path.gd") },
     KitFile { kit: "achievements", name: "achievements.gd", text: include_str!("../../../../assets/kit/achievements.gd") },
     KitFile { kit: "touch", name: "touch.gd", text: include_str!("../../../../assets/kit/touch.gd") },
+    KitFile { kit: "hub", name: "character_creator.gd", text: include_str!("../../../../assets/kit/character_creator.gd") },
     KitFile { kit: "hub", name: "hub.gd", text: include_str!("../../../../assets/kit/hub.gd") },
     KitFile { kit: "hub", name: "gallery.gd", text: include_str!("../../../../assets/kit/gallery.gd") },
     KitFile { kit: "hub", name: "music_room.gd", text: include_str!("../../../../assets/kit/music_room.gd") },
@@ -1505,7 +1506,7 @@ impl Engine {
                                         pch |= ui.add(egui::TextEdit::singleline(v).desired_width(300.0)).changed();
                                         ui.menu_button("…", |ui| {
                                             egui::ScrollArea::vertical().max_height(220.0).min_scrolled_height(220.0).show(ui, |ui| {
-                                                for p in files.iter().filter(|p| p.ends_with(".png") || p.ends_with(".webp")) {
+                                                for p in files.iter().filter(|p| p.ends_with(".png") || p.ends_with(".webp") || p.ends_with(".tscn")) {
                                                     if ui.button(p).clicked() {
                                                         *v = p.clone();
                                                         pch = true;

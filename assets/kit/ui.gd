@@ -459,6 +459,7 @@ func say(who: String, text: String, opts: Dictionary = {}) -> void:
 	_shown = 0.0
 	_arrow.visible = false
 	_typing = true
+	_talk(true)
 	_waiting = false
 	_speed = float(_setting("text_speed", 40.0))
 	var key := "line:" + str(hash(who + "|" + text))
@@ -477,7 +478,14 @@ func _wait_advance() -> void:
 	await advanced
 
 
+func _talk(talking: bool) -> void:
+	var hub := get_node_or_null("/root/KilnHub")
+	if hub != null and _portrait != null and _portrait.visible:
+		hub.portrait_talking(_portrait.texture, talking)
+
+
 func _finish_typing() -> void:
+	_talk(false)
 	_typing = false
 	_text.visible_characters = -1
 	_arrow.visible = true

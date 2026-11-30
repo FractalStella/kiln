@@ -45,6 +45,13 @@ func _ready() -> void:
 	await C.send(room, {"move": "e4"})
 	await get_tree().create_timer(1.2).timeout
 	ok("room message relayed", got.size() >= 1 and got[0][0] == other and got[0][1]["move"] == "e4")
+	got.clear()
+	ok("websocket opens", await A.open_socket(room))
+	await get_tree().create_timer(0.5).timeout
+	await C.send(room, {"move": "d4"})
+	await get_tree().create_timer(1.2).timeout
+	ok("websocket delivers a room message", got.any(func(m: Array) -> bool: return m[1] is Dictionary and m[1].get("move") == "d4"))
+	A.close_socket(room)
 	await A.leave_room(room)
 	var r1: Dictionary = await A.submit_score("speed", 90.0, "low")
 	var r2: Dictionary = await C.submit_score("speed", 70.0, "low")

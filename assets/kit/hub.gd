@@ -85,10 +85,120 @@ func portrait(id: String, expression: String = "default") -> Texture2D:
 	var worn: Dictionary = outfits(id).get(outfit(id), {})
 	if not (worn.get("portraits", {}) as Dictionary).is_empty():
 		ports = worn["portraits"]
+	if not _made.get(id, {}).is_empty() and _made[id].has("picture"):
+		return _made[id]["picture"]
 	var path := str(ports.get(expression, ports.get("default", "")))
+	if path != "" and (path.ends_with(".tscn") or path.ends_with(".scn")) and ResourceLoader.exists(path):
+		return animated_portrait(path, expression)
 	if path != "" and ResourceLoader.exists(path):
 		return load(path) as Texture2D
 	return null
+
+
+# ---- animated and player-made portraits ------------------------------------------
+const STAGE := Vector2i(512, 512)
+
+var _stages := {}
+var _made := {}
+
+
+## A portrait drawn live from a scene (a rigged character from Kiln's Rig or Model). Its "idle" animation plays, "talk" while a line types, and an animation named after the expression wins over idle.
+func animated_portrait(path: String, expression: String = "default") -> Texture2D:
+	var stage: SubViewport = _stages.get(path)
+	if stage == null:
+		var scene := load(path) as PackedScene
+		if scene == null:
+			return null
+		stage = SubViewport.new()
+		stage.size = STAGE
+		stage.transparent_bg = true
+		stage.own_world_3d = true
+		stage.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+		add_child(stage)
+		var actor := scene.instantiate()
+		stage.add_child(actor)
+		_frame_actor(stage, actor)
+		_stages[path] = stage
+	stage.set_meta("mood", expression)
+	_play_on(stage, false)
+	return stage.get_texture()
+
+
+func _frame_actor(stage: SubViewport, actor: Node) -> void:
+	if actor is Node3D:
+		var box := AABB()
+		var first := true
+		for mesh in actor.find_children("*", "MeshInstance3D", true, false):
+			var part: AABB = (actor as Node3D).global_transform.affine_inverse() * mesh.global_transform * mesh.get_aabb()
+			box = part if first else box.merge(part)
+			first = false
+		if first:
+			box = AABB(Vector3(-0.5, 0.0, -0.5), Vector3(1.0, 1.7, 1.0))
+		var camera := Camera3D.new()
+		camera.projection = Camera3D.PROJECTION_ORTHOGONAL
+		camera.size = maxf(box.size.y, box.size.x) * 1.08
+		stage.add_child(camera)
+		camera.position = box.get_center() + Vector3(0.0, 0.0, box.size.length() * 2.0)
+		camera.look_at(box.get_center())
+		var light := DirectionalLight3D.new()
+		light.rotation_degrees = Vector3(-35.0, 30.0, 0.0)
+		stage.add_child(light)
+		return
+	var area := Rect2()
+	var empty := true
+	for item in [actor] + actor.find_children("*", "CanvasItem", true, false):
+		var local := Rect2()
+		if item is Sprite2D and item.texture != null:
+			local = item.get_rect()
+		elif item is Polygon2D and not item.polygon.is_empty():
+			local = Rect2(item.polygon[0], Vector2.ZERO)
+			for point in item.polygon:
+				local = local.expand(point)
+		else:
+			continue
+		var placed: Rect2 = item.get_global_transform() * local
+		area = placed if empty else area.merge(placed)
+		empty = false
+	if not empty and actor is Node2D:
+		var fit := minf(STAGE.x / maxf(area.size.x, 1.0), STAGE.y / maxf(area.size.y, 1.0))
+		stage.canvas_transform = Transform2D(0.0, Vector2(fit, fit), 0.0, Vector2(STAGE) * 0.5 - area.get_center() * fit)
+
+
+func _play_on(stage: SubViewport, talking: bool) -> void:
+	var players := stage.find_children("*", "AnimationPlayer", true, false)
+	if players.is_empty():
+		return
+	var player: AnimationPlayer = players[0]
+	var mood := str(stage.get_meta("mood", "default"))
+	var wanted: Array = ["talk_" + mood, "talk"] if talking else [mood, "idle"]
+	for name in wanted:
+		if player.has_animation(name):
+			if player.current_animation != name:
+				player.play(name)
+			return
+	if player.has_animation("idle"):
+		player.play("idle")
+
+
+## Starts or stops the talking animation of an animated portrait. The text box calls this while a line types.
+func portrait_talking(picture: Texture2D, talking: bool) -> void:
+	for stage in _stages.values():
+		if stage.get_texture() == picture:
+			_play_on(stage, talking)
+			for mouth in stage.find_children("*", "Node", true, false):
+				if mouth.has_method("start_text"):
+					if talking:
+						mouth.start_text("la la la la la la la la la la la la la la la la")
+					else:
+						mouth.stop_text()
+
+
+## Gives a character a picture made while the game runs (see KilnCharacterCreator). Pass null to go back to the cast file.
+func set_custom_portrait(id: String, picture: Texture2D) -> void:
+	if picture == null:
+		_made.erase(id)
+	else:
+		_made[id] = {"picture": picture}
 
 
 # ---- wardrobe and voice clips ----------------------------------------------------

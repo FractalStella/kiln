@@ -1020,4 +1020,39 @@ func _ready() -> void:
 	var turns: Array = KilnScenePlayer.pose_at([[0.0, [[0.0, 0.0, 0.0]]], [2.0, [[90.0, 0.0, 0.0]]]], 1.0, false)
 	ok("a pose clip blends between its keys", turns.size() == 1 and absf((turns[0] as Quaternion).angle_to(Quaternion.IDENTITY) - PI / 4.0) < 0.01)
 	toucher.queue_free()
+	var maker := KilnCharacterCreator.new()
+	maker.build_ui = false
+	maker.parts_file = ""
+	var layers := {"size": [8, 8], "parts": [{"id": "body", "choices": [{"name": "A"}, {"name": "B"}]}, {"id": "hat", "optional": true, "tint": true, "choices": [{"name": "Cap"}]}]}
+	ok("the character creator reads its parts", maker.load_parts(layers) and maker.choices["hat"]["pick"] == -1)
+	maker.step_choice("hat", 1)
+	maker.step_choice("body", -1)
+	ok("choices step and wrap", maker.choices["hat"]["pick"] == 0 and maker.choices["body"]["pick"] == 1)
+	maker.step_choice("hat", 1)
+	maker.set_choices({"body": {"pick": 7}, "hat": {"pick": 0, "tint": "ff0000"}})
+	ok("saved choices come back and bad ones are ignored", maker.choices["body"]["pick"] == 1 and maker.choices["hat"]["tint"] == "ff0000")
+	ok("a picture of the right size is composed", maker.compose_image().get_size() == Vector2i(8, 8))
+	maker.free()
+	var puppet := Node2D.new()
+	var dot := Polygon2D.new()
+	dot.polygon = PackedVector2Array([Vector2(0, 0), Vector2(40, 0), Vector2(40, 80), Vector2(0, 80)])
+	puppet.add_child(dot)
+	dot.owner = puppet
+	var mover := AnimationPlayer.new()
+	puppet.add_child(mover)
+	mover.owner = puppet
+	var library := AnimationLibrary.new()
+	library.add_animation("idle", Animation.new())
+	library.add_animation("talk", Animation.new())
+	mover.add_animation_library("", library)
+	var packed := PackedScene.new()
+	packed.pack(puppet)
+	puppet.free()
+	ResourceSaver.save(packed, "user://puppet.tscn")
+	var live: Texture2D = H.animated_portrait("user://puppet.tscn")
+	H.portrait_talking(live, true)
+	var actor: AnimationPlayer = H.get_children().filter(func(n: Node) -> bool: return n is SubViewport)[0].find_children("*", "AnimationPlayer", true, false)[0]
+	var talking := actor.current_animation == "talk"
+	H.portrait_talking(live, false)
+	ok("an animated portrait talks while a line types and rests after", live != null and talking and actor.current_animation == "idle")
 	print("KITTEST DONE fails=", fails)
