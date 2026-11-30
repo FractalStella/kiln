@@ -83,7 +83,6 @@ The user wants FULL coverage. Rule: whenever something is skipped, deferred, stu
 
 ## R7 Add-ons: left out
 - [~] 2026-11-23 VN: NVL mode, choice timers and .ogv/.webm video backgrounds done (engine-tested) and in the event editor (VN commands were missing there too, now added). Left: sprite animation presets beyond move/fade/shake, no Live2D/Spine, text speed per character, save thumbnails of the VN layer stack in the hub UI
-- [ ] Scene player: no editor for scene files (stages, voice banks and sound times are JSON written by hand).
 - [~] 2026-11-23 Online: leaderboards, friends, password change, admin password reset + stats (KILN_ADMIN_TOKEN), data export and account delete added (server test + client checks against the real server). Left: websockets (polling relay), email password reset, anti-cheat, TLS (reverse proxy), in-memory rooms lost on restart, basic rate limiting, admin UI (API only)
 - [~] 2026-11-23 Localisation: extraction now also covers cast names/expressions, moment titles, goals, gacha names; plural rules (CLDR for en/fr/ja/ru/pl/cs/ar...) with tn(), RTL via locale, per-language fallback fonts (_fonts.json), pseudo-language (all engine-tested). Left: UI strings of your own scenes, .kdlg, scenes' Label text, gender rules, machine translation (needs an outside service), a font picker UI
 - [~] 2026-11-23 Store builds: store art checks (Steam capsule/hero/logo and itch cover sizes), build history viewer, Upload to Steam via steamcmd (never run against Steam). Left: code signing, notarisation, installers, DRM

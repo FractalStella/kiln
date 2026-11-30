@@ -1057,6 +1057,7 @@ pub(super) enum HTab {
     Events,
     Skins,
     Regions,
+    Staging,
     Gacha,
     Online,
     Text,
@@ -1079,6 +1080,7 @@ pub(super) struct HubState {
     pub ev_dirty: bool,
     pub history: super::hub_history::EventHistory,
     pub kit: super::kit_editors::KitEditors,
+    pub staging: super::scene_def::SceneDefs,
     pub page: usize,
     pub new_ev: String,
     pub ledger: Vec<(String, String, Vec<String>, Vec<String>)>,
@@ -1258,6 +1260,7 @@ impl Engine {
             ev_dirty: false,
             history: Default::default(),
             kit: Default::default(),
+            staging: Default::default(),
             page: 0,
             new_ev: String::new(),
             ledger: vec![],
@@ -1325,6 +1328,7 @@ impl Engine {
                                 (HTab::Events, "Events", "Event command lists"),
                                 (HTab::Skins, "Text boxes", "Looks for the dialogue box"),
                                 (HTab::Regions, "Areas", "Paint censor and touch areas on a picture"),
+                                (HTab::Staging, "Animated", "Scene player files: stages, voices, sounds"),
                                 (HTab::Gacha, "Gacha", "Banners, pity and odds"),
                                 (HTab::Online, "Online", "Server, accounts, cloud saves"),
                                 (HTab::Text, "Text", "Translations"),
@@ -1345,6 +1349,9 @@ impl Engine {
                             ];
                             if has("ui") {
                                 tabs.push((HTab::Skins, "Text boxes", "Looks for the dialogue box"));
+                            }
+                            if has("scene_player") {
+                                tabs.push((HTab::Staging, "Animated scenes", "Scene player files: stages, voices, sounds"));
                             }
                             if has("censor") || has("scene_player") {
                                 tabs.push((HTab::Regions, "Areas", "Paint censor and touch areas on a picture"));
@@ -2104,6 +2111,9 @@ impl Engine {
                 }
                 HTab::Skins => hs.kit.skins_ui(ui, &proj),
                 HTab::Regions => hs.kit.regions_ui(ui, &proj),
+                HTab::Staging => {
+                    egui::ScrollArea::vertical().id_salt("hub_staging").max_height(470.0).show(ui, |ui| hs.staging.ui(ui, &proj));
+                }
                 HTab::Text => {
                     if !hs.st.loaded {
                         hs.st.load(&proj);
@@ -2421,6 +2431,7 @@ fn unreachable_hub() -> HubState {
         ev_dirty: false,
         history: Default::default(),
         kit: Default::default(),
+        staging: Default::default(),
         page: 0,
         new_ev: String::new(),
         ledger: vec![],

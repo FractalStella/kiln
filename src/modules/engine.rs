@@ -115,6 +115,8 @@ mod projset_more;
 mod psettings;
 #[path = "engine/host/runtime_xform.rs"]
 mod runtime_xform;
+#[path = "engine/core/scene_def.rs"]
+mod scene_def;
 #[cfg(test)]
 #[path = "../../tests/unit/modules/engine/shots.rs"]
 mod shots;
