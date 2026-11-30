@@ -301,7 +301,6 @@ Every item above is assigned to R8–R17 in [[Engine]] ("Roadmap 2"). Items belo
 ## AimCheck F1 to F21 (2026-11-29)
 - [ ] Nothing tried by hand. Linux full run and Wine run pass. Headless screenshots looked at: arrange mode, Preferences, Rename window.
 - [ ] F4: Windows tests run under Wine only. Never on a real Windows PC; the window was never opened there.
-- [ ] F8: Model and Level bundles are still built on the screen thread.
 - [ ] F6: Rig, Pose and Cut do not export on save (a one-time message says so).
 - [ ] F17: only fixed font sizes under 10 raised. Computed sizes not checked.
 - [ ] F18: only some long hints trimmed.

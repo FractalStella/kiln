@@ -3094,9 +3094,8 @@ impl Tab for BuildTab {
             Kind::Level => "levels",
         };
         let res = crate::auto_export::res_dir(&project, &game, kind);
-        super::glb::godot_bundle(scene, cx.shared, &res)
-            .map(|files| files.into_iter().map(|(name, bytes)| crate::auto_export::ForgeFile::new(kind, name, bytes)).collect())
-            .unwrap_or_default()
+        let (copy, textures) = (scene.clone(), Shared { textures: cx.shared.textures.clone(), next_id: cx.shared.next_id });
+        vec![crate::auto_export::ForgeFile::set(kind, move || super::glb::godot_bundle(&copy, &textures, &res).map_err(|e| e.to_string()))]
     }
     fn id(&self) -> &'static str {
         match self.kind {

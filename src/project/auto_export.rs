@@ -10,13 +10,28 @@ pub struct ForgeFile {
     pub name: String,
     pub bytes: Vec<u8>,
     later: Option<Box<dyn FnOnce() -> Vec<u8> + Send>>,
+    many: Option<Many>,
 }
+type Many = Box<dyn FnOnce() -> Result<Vec<(String, Vec<u8>)>, String> + Send>;
 impl ForgeFile {
     pub fn new(kind: &'static str, name: impl Into<String>, bytes: Vec<u8>) -> ForgeFile {
-        ForgeFile { kind, name: name.into(), bytes, later: None }
+        ForgeFile { kind, name: name.into(), bytes, later: None, many: None }
     }
     pub fn later(kind: &'static str, name: impl Into<String>, make: impl FnOnce() -> Vec<u8> + Send + 'static) -> ForgeFile {
-        ForgeFile { kind, name: name.into(), bytes: vec![], later: Some(Box::new(make)) }
+        ForgeFile { kind, name: name.into(), bytes: vec![], later: Some(Box::new(make)), many: None }
+    }
+    pub fn set(kind: &'static str, make: impl FnOnce() -> Result<Vec<(String, Vec<u8>)>, String> + Send + 'static) -> ForgeFile {
+        ForgeFile { kind, name: String::new(), bytes: vec![], later: None, many: Some(Box::new(make)) }
+    }
+    pub fn expand(files: Vec<ForgeFile>) -> Result<Vec<ForgeFile>, String> {
+        let mut out = Vec::with_capacity(files.len());
+        for mut file in files {
+            match file.many.take() {
+                Some(make) => out.extend(make()?.into_iter().map(|(name, bytes)| ForgeFile::new(file.kind, name, bytes))),
+                None => out.push(file),
+            }
+        }
+        Ok(out)
     }
     pub fn make(&mut self) {
         if let Some(make) = self.later.take() {
@@ -63,6 +78,7 @@ pub fn finished() -> Vec<Done> {
 fn run(mut job: Job) {
     let name = job.source.file_stem().map_or_else(String::new, |n| n.to_string_lossy().into_owned());
     let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        job.files = ForgeFile::expand(std::mem::take(&mut job.files))?;
         for file in &mut job.files {
             file.make();
         }
@@ -545,3 +561,14 @@ pub fn settings(project: &Path) -> (bool, bool) {
 #[cfg(test)]
 #[path = "../../tests/unit/project/auto_export/tests.rs"]
 mod tests;
+
+#[cfg(test)]
+mod set_tests {
+    use super::ForgeFile;
+    #[test]
+    fn a_set_opens_into_its_files_and_keeps_its_errors() {
+        let files = ForgeFile::expand(vec![ForgeFile::set("meshes", || Ok(vec![("a.glb".into(), vec![1]), ("a.tscn".into(), vec![2])])), ForgeFile::new("sfx", "b.wav", vec![3])]).unwrap();
+        assert_eq!(files.iter().map(|f| (f.kind, f.name.as_str())).collect::<Vec<_>>(), [("meshes", "a.glb"), ("meshes", "a.tscn"), ("sfx", "b.wav")]);
+        assert!(ForgeFile::expand(vec![ForgeFile::set("meshes", || Err("no".into()))]).is_err());
+    }
+}

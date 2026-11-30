@@ -207,3 +207,4 @@
 - [x] Cleanup: full test suite not run after dead-code removal and cargo fix; the test that creates `./\\` junk is not fixed. -> closed 2026-11-30: full run passed 2026-11-30; no junk file left in the project folder
 - [x] Housekeeping pass 2 (2026-11-30) is compile-checked only: no tests run, including the new tests/unit/util/tests.rs. (Split-build module crates all compile again.) -> closed 2026-11-30: full run passed 2026-11-30
 - [x] Button centring and even tab rows: run tools/test.sh full before publishing (layout tests may need new numbers). -> closed 2026-11-30: full run passed 2026-11-30
+- [x] F8: Model and Level bundles are still built on the screen thread. Closed 2026-11-30: ForgeFile::set builds them on the export worker. Compiles; test written, not run.
