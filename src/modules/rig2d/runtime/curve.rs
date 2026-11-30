@@ -135,5 +135,5 @@ pub fn elastic_out(x: f32) -> f32 {
 }
 
 #[cfg(test)]
-#[path = "../../tests/unit/rig/curve/tests.rs"]
+#[path = "../../../../tests/unit/rig/curve/tests.rs"]
 mod tests;

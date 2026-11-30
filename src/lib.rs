@@ -20,11 +20,14 @@ pub use ui::a11y;
 pub use ui::{forge_ui, theme};
 pub use util::{geom, imgfmt};
 pub mod blender;
+#[path = "modules/rig2d/doc.rs"]
 pub mod doc;
 pub mod inject;
+#[path = "modules/rig2d/import_types.rs"]
 pub mod model;
 pub mod modules;
 pub mod project;
+#[path = "modules/rig2d/runtime/mod.rs"]
 pub mod rig;
 pub use modules as tabs;
 #[cfg(test)]

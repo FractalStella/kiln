@@ -949,5 +949,5 @@ pub fn preset(doc: &mut Doc, kind: &str, target: Option<usize>) -> u32 {
 }
 
 #[cfg(test)]
-#[path = "../../tests/unit/rig/drive/tests.rs"]
+#[path = "../../../../tests/unit/rig/drive/tests.rs"]
 mod tests;

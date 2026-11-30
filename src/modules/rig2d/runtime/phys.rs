@@ -349,5 +349,5 @@ impl Doc {
 }
 
 #[cfg(test)]
-#[path = "../../tests/unit/rig/phys/tests.rs"]
+#[path = "../../../../tests/unit/rig/phys/tests.rs"]
 mod tests;
