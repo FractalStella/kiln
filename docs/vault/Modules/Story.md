@@ -1,7 +1,7 @@
 # Story
 
 - Tab ids: `dialogue`
-- Source: src/tabs/dialogue.rs + dialogue/
+- Source: src/modules/dialogue.rs + dialogue/
 - Reference apps: Twine, Yarn Spinner, articy
 - See [[Design system]] · [[Workflow]] · [[Kiln]]
 
@@ -9,7 +9,7 @@
 Node canvas, node text editor on selection, characters list; play-through preview; primary Export.
 
 ## Code map
-- `src/tabs/dialogue.rs`: `DialogueTab` (`new()`), `Tab::ui` builds the panels; `top_bar()` (Add node popup, Undo/Redo, Tidy, Fit | Play test, ⋯, Export), `left_ui()` (navigator), `inspector()` (node), `character_ui()` (character + portraits), `playtest()`, `export_window()` (Godot/Unity project or .zip), `prompt_window()`.
+- `src/modules/dialogue.rs`: `DialogueTab` (`new()`), `Tab::ui` builds the panels; `top_bar()` (Add node popup, Undo/Redo, Tidy, Fit | Play test, ⋯, Export), `left_ui()` (navigator), `inspector()` (node), `character_ui()` (character + portraits), `playtest()`, `export_window()` (Godot/Unity project or .zip), `prompt_window()`.
 - `dialogue/canvas.rs` node canvas, `model.rs` data + `ADD_ORDER`, `runner.rs` play-through, `expr.rs` conditions, `addon.rs` + `addon/` the Godot addon files.
 - Layout: top bar (full width) / left navigator: Conversations (+, right-click rename/delete), Characters (+), Variables, Custom functions / canvas + status line / right inspector with a segmented switch `side`: Node | Character | Play test.
 - Export: primary button popup -> "Godot (Unity) project…" opens `export_window`, "JSON file…", "Ink script (.ink)…" (`dialogue/ink.rs` `to_ink`: knot per conversation, stitch per branch target/merge, sticky `+` choices with a fallback, `{cond}`, VAR (undeclared vars added), `~` sets, EXTERNAL + fallback functions for Call, weighted RANDOM for Random, Wait = comment + `#wait:` tag, notes as comments; `Name: text` + `#expression`/`#side`/line tags). Import JSON, sample story and panel toggles in ⋯.

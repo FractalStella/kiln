@@ -304,6 +304,16 @@ Measure with `cargo build --timings` before and after (when no one else is build
 - Done: 11 (no new warnings left except deprecations), 12 (b64, XML escape, crc32, PNG; home dir and block_on left, their copies differ), 13, 14 (the walkers with matching skip rules: 7), 15, 19 (12 scripts, byte-compared), 22 (42 in-place writes of project files), 23 M2-M9 (old paths re-exported).
 - Extra (owner): all test modules moved to `tests/unit/`. Small `#[cfg(test)]` helper methods stay in `src/`.
 - Done later on 2026-11-30: 16 (`rustfmt.toml`, format-only commit, listed in `.git-blame-ignore-revs`; both editions compile, tests not run).
+- Later still on 2026-11-30 (compiles in both editions and the whole workspace; **no tests run, nothing tried by hand**):
+  - 18: `gilrs`, `md5` engine-only. `dylib` left (only the split build needs it: step 30).
+  - 20: only the identical helper copies merged (`src/util/shared.rs`).
+  - 21: **not done on purpose**. No two slug functions are alike; one shared rule set would save ~30 lines and risk renaming users' exported files.
+  - 22 done earlier. 24: five big files split; engine files grouped in folders (M11).
+  - 25: `src/app/shell/tab_table.rs` holds constructor + description. `suite.rs`, features, `origin_label` stay separate.
+  - 26: `ui/history.rs` in the ten plain-snapshot modules. Pixel-delta and text stores left.
+  - 27: only `ui/texture.rs` and `json_entry`. Confirm dialogs and waveforms **left**: they differ in look and wording.
+  - 28: only `ui/view2d.rs::zoom_about` (six canvases). Full `View2d` and shared timeline **left**: coordinates, limits and rulers all differ.
+  - 29 and M10, M12-M14: done. `tabs` is now `modules` (alias `crate::tabs` kept), `build` is `scene3d` (alias kept), root `modules/` is `plugin-crates/`. M13: Rig 2D runtime files sit in `modules/rig2d/` under their old module names.
 - Open: 17 and 30 (owner), 18 (skipped: tiny win, and gating the server removes `--serve` from the Kiln edition), 20, 21 (needs golden tests run), 24-29 (splits and shared UI; 26-28 need hand tests), M10-M14.
 
 **2026-11-30: steps 3, 6, 7 done** (both editions compile, no tests run). Step 6: `as_any_mut_` and `MAX_PRIMS` kept (live code uses them).

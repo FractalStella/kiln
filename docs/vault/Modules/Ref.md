@@ -1,7 +1,7 @@
 # Ref
 
 - Tab ids: `ref`
-- Source: src/tabs/refboard.rs
+- Source: src/modules/refboard.rs
 - Reference apps: PureRef
 - See [[Design system]] · [[Workflow]] · [[Kiln]]
 

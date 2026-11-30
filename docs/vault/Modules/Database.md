@@ -1,7 +1,7 @@
 # Database
 
 - Tab ids: `database`
-- Source: src/tabs/office/database.rs, csv.rs
+- Source: src/modules/office/database.rs, csv.rs
 - Reference apps: Airtable, Apple Numbers
 - See [[Design system]] · [[Workflow]] · [[Kiln]]
 
@@ -9,7 +9,7 @@
 Sheet tabs, formula bar, grid; primary Export CSV.
 
 ## Code map
-- `src/tabs/office/database.rs`: `Database` (`new()`), `Sheet` (cells, `shown()` evaluates formulas via `Calc`), `Tab::ui`; `run()` row/col/sort/sheet/import/export. `csv.rs` parse/write.
+- `src/modules/office/database.rs`: `Database` (`new()`), `Sheet` (cells, `shown()` evaluates formulas via `Calc`), `Tab::ui`; `run()` row/col/sort/sheet/import/export. `csv.rs` parse/write.
 - Layout (Numbers/Airtable): top bar = sheet tabs (+, right-click rename/delete) | ⋯ (row/column/sheet actions), Import CSV…, Export CSV (primary). Formula bar: cell ref, column name, fx field, Sort ▾, Filter. Grid with right-click menus on cells, row numbers and headers, a + header cell (new column) and a "+ New row" line.
 
 ## Status

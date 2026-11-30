@@ -4,7 +4,7 @@ Grep-only archive. When Kiln went comment-free (2026-11-23), the code comments t
 
 **2026-11-30 folder move:** entries below may name old paths. Top-level files now sit in `src/{app,ui,project,formats,gfx,audio,lang,services,platform,util}/` under the same names; tests moved to `tests/unit/`.
 
-## src/doc.rs
+## src/modules/rig2d/doc.rs
 - Triangle list and uvs of the current mesh (cached; computed on the fly if the caches were never filled).
 
 ## src/export.rs
@@ -62,13 +62,13 @@ Grep-only archive. When Kiln went comment-free (2026-11-23), the code comments t
 ## src/project.rs
 - Read a piece of a project. A failure is recorded instead of silently dropping the data.
 
-## src/rig.rs
+## src/modules/rig2d/runtime/mod.rs
 - World <- layer-local matrix of every vertex of layer `id` at `pose` (the linear-blend skin matrix for a bound layer, the node world otherwise).
 
-## src/rig/phys.rs
+## src/modules/rig2d/runtime/phys.rs
 - evaluating in another order must not change anything
 
-## src/rig/scene.rs
+## src/modules/rig2d/runtime/scene.rs
 - a node cannot ride a bone that is driven by... itself: bones never depend on nodes, so no cycle is possible
 
 ## src/rigasset.rs
@@ -111,50 +111,50 @@ Grep-only archive. When Kiln went comment-free (2026-11-23), the code comments t
 - Whatever is on disk must never take the app down: a damaged project, wrong files, empty files.
 - Save, load, save again: every workspace must come back with what it had.
 
-## src/tabs/animate.rs
+## src/modules/animate.rs
 -   the animated objects of that clone (never the real scene), so Build always shows / edits the rest pose. Scrubbing and playing are
 - export: clips must be in the GLB, named with -loop for the looping one
 
-## src/tabs/brushes/procreate.rs
+## src/modules/brushes/procreate.rs
 - key set (`pc_defaults.rs`) because Procreate 5 crashes on brushes that miss keys or curve objects.
 
-## src/tabs/brushes/sut.rs
+## src/modules/brushes/sut.rs
 - blob layouts and the rule that `VariantShowParam` must be present come from the csp-format project's writer, which was
 
-## src/tabs/build.rs
+## src/modules/scene3d.rs
 - Snap moves to the vertex under the pointer instead of the grid; menu opened by a key at the pointer (0 merge, 1 extrude).
 
-## src/tabs/build/atlas.rs
+## src/modules/scene3d/atlas.rs
 - so every face owns unique texels (paint never bleeds between faces). Island building is parallel over meshes.
 
-## src/tabs/build/bvh.rs
+## src/modules/scene3d/bvh.rs
 - Bounding-volume hierarchy for ray picking: O(log n) per ray instead of testing every triangle.
 - leaf `a` must be offset into `prims`: build_rec leaves a=0, so patch afterwards by walking in order
 
-## src/tabs/build/checker.rs
+## src/modules/scene3d/checker.rs
 - Do two convex-ish polygons on the same plane overlap with some area? (separating axes in the plane, small margin so touching edges do not count)
 
-## src/tabs/build/csg.rs
+## src/modules/scene3d/csg.rs
 - it gets an opening, with no walls because it has no thickness.
 
-## src/tabs/build/entities.rs
+## src/modules/scene3d/entities.rs
 - Invisible volume entity (its mesh is never exported or collided with).
 
-## src/tabs/build/gizmo.rs
+## src/modules/scene3d/gizmo.rs
 - `snap`: grid step for translation (0 = off); rotation snaps to 15 degrees and scale to 0.25 whenever `snap != 0`.
 
-## src/tabs/build/glb.rs
+## src/modules/scene3d/glb.rs
 - because Godot drops the suffix on import ("Door-col" and "Door" would clash).
 - Unique file stems for the exported materials and textures (two materials called "Glass" must not share one .tres).
 - otherwise a StandardMaterial3D with the engine settings and links. `tex` = the texture's path (relative), `stem` = unique file stem.
 - Godot import settings written beside a new bundle (never over the user's own): the post-import script, textures embedded
 - materials on painted faces need a .tres too: Godot's glTF import never uses vertex colours as albedo
 
-## src/tabs/build/helpers.rs
+## src/modules/scene3d/helpers.rs
 - Rebuilt only when the scene or selection changes, never per frame.
 - the exported volume is the mesh's bounds, so that is what gets drawn
 
-## src/tabs/build/model.rs
+## src/modules/scene3d/model.rs
 - * Meshes live in `Arc<EMesh>` so undo snapshots / clones of the whole scene are O(objects), never O(vertices).
 -   Anything that mutates the public fields directly must call [`BuildScene::touch`] (structure) or [`BuildScene::touch_xf`].
 - * Materials point at textures of the shared library (`Shared::textures`, by id) - Build never owns pixels.
@@ -166,76 +166,76 @@ Grep-only archive. When Kiln went comment-free (2026-11-23), the code comments t
 - (moved vertices keep their own weights, a plain move must not re-skin them)
 - Never leaves a vertex unweighted while any old vertex is weighted (falls back to the nearest weighted old vertex, no search cap).
 
-## src/tabs/build/modifiers.rs
+## src/modules/scene3d/modifiers.rs
 - the *evaluated* mesh, computed once per (mesh revision, stack, shape-key weights) and cached here, never per frame.
 
-## src/tabs/build/ops.rs
+## src/modules/scene3d/ops.rs
 - Skinned copies (`ids`, `map` = original -> copy) must not share bones with their originals: the skin cancels the mesh transform, so a copy
 - Selected faces in face mode; otherwise the whole mesh (every selected mesh in object mode). Smooth always works on the whole mesh.
 
-## src/tabs/build/picker.rs
+## src/modules/scene3d/picker.rs
 - culled with per-object world boxes (tested in parallel). Used on clicks / tool placement, never per mouse-move over big meshes.
 - A helper hidden behind a mesh is only taken when it lies inside that mesh's bounds (a bone inside its character), never through a wall.
 
-## src/tabs/build/play.rs
+## src/modules/scene3d/play.rs
 - Esc stops; so does any Ctrl / Alt shortcut, so switching modules never leaves the mouse captured
 - fixed small steps so fast moves never tunnel through thin walls
 
-## src/tabs/build/render.rs
+## src/modules/scene3d/render.rs
 - What each view slot last drew: an unchanged frame (idle repaints, hovering the UI) reuses the picture instead of re-rendering.
 - the key only holds the skin *layout* (pose changes re-run the skin compute pass, never a CPU rebuild)
 - same size, unskinned: rewrite the buffer in place (a vertex drag then never re-records the scene bundle)
 
-## src/tabs/build/render/ext.rs
+## src/modules/scene3d/render/ext.rs
 - Per-frame time / fog update of the custom materials (cost: O(custom materials), never O(scene)).
 - Start painting texture `t` on the GPU: the viewport immediately shows the canvas instead of the uploaded texture.
 
-## src/tabs/build/sel.rs
+## src/modules/scene3d/sel.rs
 - Why a mode button is locked.
 
-## src/tabs/build/shaders/helper.wgsl
+## src/modules/scene3d/shaders/helper.wgsl
 - the fog colors are linear and the scene is tonemapped: the sky goes the same way, or fog never meets the horizon
 
-## src/tabs/build/tools.rs
+## src/modules/scene3d/tools.rs
 - Direct-manipulation modelling tools: drag on the mesh instead of pressing panel buttons. Drags edit a preview rebuilt from the object as it was
 
-## src/tabs/build/viewport.rs
+## src/modules/scene3d/viewport.rs
 - a tool keeps the selection mode it works in, so a mode it cannot use is never current
 - Where the knife would land: a corner of the face under the cursor if close on screen, otherwise the nearest point on its edges (local space).
 - Alt-click = material eyedropper: meshes only (a bone in front must not swallow the click)
 - Tab (focus navigation) would otherwise park focus on the first button and kill every shortcut: drop non-text focus
 - RMB held = fly mode: W/A/S/D/Q/E move the camera, they must not switch tools / select all
 
-## src/tabs/cut/render.rs
+## src/modules/cut/render.rs
 - `atempo` steps for a speed (each step must stay within 0.5..2).
 
-## src/tabs/desk/mind/render.rs
+## src/modules/desk/mind/render.rs
 - Shapes must have been laid out on an earlier frame so their glyphs and pictures are already on the GPU.
 
-## src/tabs/dialogue/expr.rs
+## src/modules/dialogue/expr.rs
 - "" when fine, otherwise the problem (empty text, syntax error, unknown variable or function).
 
-## src/tabs/dialogue/ink.rs
+## src/modules/dialogue/ink.rs
 - is a branch target or is reached from more than one place; straight runs of nodes stay inline. Choices are sticky (`+`) because
 
-## src/tabs/foley.rs
+## src/modules/foley.rs
 - Min / max peaks of a sound in `n` columns (cached: a sound's audio never changes).
 
-## src/tabs/generate.rs
+## src/modules/generate.rs
 - The shared texture lab / UI toolkit used by GENERATE, PATTERNS and NODES lives in `src/texgen/` (mounted here because `main.rs` is not ours to edit).
 
-## src/tabs/jams.rs
+## src/modules/jams.rs
 - A one-line rounded tag that never wraps its text: in a wrapped row it moves to the next line as a whole.
 - Jams live in the data folder (see `store`), so they never go into project files and never count as unsaved.
 
-## src/tabs/library.rs
+## src/modules/library.rs
 - never keep (and let Delete / Export act on) selected assets that the current filter hides
 - the export thread panicked: clear the job instead of showing progress forever
 
-## src/tabs/library/thumbs.rs
+## src/modules/library/thumbs.rs
 - A cell reserved for GPU-drawn (animated) content. Returns the slot; `fresh` is true when the caller must draw it.
 
-## src/tabs/mod.rs
+## src/modules/mod.rs
 - files when the engine is built with the `plugins` feature (see `plugins.rs`). Fonts is loaded by path so that its sub-files resolve
 - The change log lives outside `Shared` so that `Shared { textures, next_id }` literals elsewhere keep compiling; there is one live library per process.
 - tests never open native dialogs
@@ -245,44 +245,44 @@ Grep-only archive. When Kiln went comment-free (2026-11-23), the code comments t
 - dialogue whose Set node adds a number to a text variable: the runner must warn and skip, not stop with a script error
 - expressions Kiln accepts must run in Godot's Expression, and the ones Kiln flags must fail there too
 
-## src/tabs/music.rs
+## src/modules/music.rs
 - Starter instruments + sounds: only for a brand-new project (deleting the last sound must not bring the starters back).
 - the worker panicked (dropped its sender without a result): clear the job instead of showing progress forever
 
-## src/tabs/music/arrange.rs
+## src/modules/music/arrange.rs
 - Output and input delays come from the drivers' timestamps; the Studio's "extra latency" setting covers what they do not report.
 
-## src/tabs/music/engine.rs
+## src/modules/music/engine.rs
 - Hand a finished player to the UI thread for freeing. Only when both the queue and the reserve are full is it dropped here (never in practice).
 - the chosen device when it still exists, otherwise the system default (graceful fallback)
 
-## src/tabs/music/export.rs
+## src/modules/music/export.rs
 - rendering in 64 vs 4096 frame blocks (audio callback sizes) must match: sample-accurate scheduling
 
-## src/tabs/music/model.rs
+## src/modules/music/model.rs
 - DAW audio track (plays `clips` instead of notes)
 
-## src/tabs/music/tracker.rs
+## src/modules/music/tracker.rs
 - the widget must be registered under `id` (not the allocator's auto id) or egui drops keyboard focus at the end of the frame
 
-## src/tabs/office.rs
+## src/modules/office.rs
 - engine because other modules use them too; the three workspaces are separate module files in the `plugins` build.
 
-## src/tabs/office/present.rs
+## src/modules/office/present.rs
 - decks saved before the object slides have no "v": they hold Markdown and must be converted
 
-## src/tabs/office/rich/doc.rs
+## src/modules/office/rich/doc.rs
 - Scribe's old Markdown text: converted into `blocks` on load, never written
 
-## src/tabs/paint/buf.rs
+## src/modules/paint/buf.rs
 - GPU uploads scale with what was painted, never with the canvas size.
 - Size changed since the last GPU upload (texture must be recreated).
 - Write one pixel (must be inside the canvas); the tile is saved on first touch.
 
-## src/tabs/particles.rs
+## src/modules/particles.rs
 - Advance by `dt` seconds. Bursts fire whenever the effect loops round.
 
-## src/tabs/patterns.rs
+## src/modules/patterns.rs
 - Pixels unchanged but the bake (layout / repeat) must be redone, which also refreshes the Animate source and the cube.
 - the home tile is never changed (it is where the guides are).
 - Anti-aliased round pencil / eraser: drawn as one smooth capsule from the last pointer position to the new one instead of separate dabs.
@@ -290,23 +290,23 @@ Grep-only archive. When Kiln went comment-free (2026-11-23), the code comments t
 - one lower zoom bound for fit and wheel: a tile never gets smaller than ~6 screen px (and never below 0.05x)
 - picking mid-stroke ends the stroke (what was painted so far stays) instead of painting and picking at once
 
-## src/tabs/patterns_hd.rs
+## src/modules/patterns_hd.rs
 - Pattern brush / pattern fill designs: (label, needs an even repeat count per tile because rows are offset by half).
 
-## src/tabs/playtest.rs
+## src/modules/playtest.rs
 - Playtest: tester feedback and bugs in one list. Each report has a kind, severity and status, the build and tester, steps to
 - quick capture line, pictures pasted into it, focus request */ quick: String, quick_shots: Vec<(u32, u32, Vec<u8>)>, focus_quick: bool, flash: Option<(u32, f64)>, /** kanban board instead of the list */ board: bool }
 - Quick capture: the line typed in "Report a bug…" becomes a report with the last report's kind, severity, build and tester,
 - The "Report a bug…" line with its preview of what Enter adds.
 - Parses a quick-capture line: `!high` severity (any prefix of Low/Normal/High/Blocker), `#bug #feedback #idea #crash` kind
 
-## src/tabs/pose.rs
+## src/modules/pose.rs
 - Turn joint `j` so that a direction of its part, `from` in the world, points along `to` instead.
 - skin weights: nearest bones by distance to each bone's segment; a side's limbs never take the other side
 - smooth the weights over the surface (a few Laplacian passes), so joints bend in soft bands instead of tearing where the nearest
 - bone flips; each side's limbs still never take the other side's skin
 
-## src/tabs/rig2d.rs
+## src/modules/rig2d.rs
 - history is capped by steps and by memory: big rigs (tens of MB per snapshot) keep fewer steps instead of eating gigabytes
 - Undo / redo during a canvas drag: drop the drag so its stale start state is never committed on release.
 - existing mesh offsets / rest vertices stay in the same image position because only the origin moved
@@ -316,78 +316,78 @@ Grep-only archive. When Kiln went comment-free (2026-11-23), the code comments t
 - glTF / GLB rigs (Moho exports) open here only while this tab is showing; otherwise the Build tab keeps claiming them as 3D models
 - a rig is open: ask (add the picture as a layer, or replace the rig) instead of doing either silently
 
-## src/tabs/rig2d/bend.rs
+## src/modules/rig2d/bend.rs
 - control points of the path (world, y up); `smooth` runs a Catmull-Rom spline through them, otherwise it is a polyline
 - the tip is at `s0` instead of `s1`
 
-## src/tabs/rig2d/chrome.rs
+## src/modules/rig2d/chrome.rs
 - Export is the one ember button, pinned right-most outside the scrolling row so it never slides out of sight
 - centred, but never above the top of the canvas when the window is short
 
-## src/tabs/rig2d/exportui.rs
+## src/modules/rig2d/exportui.rs
 - destination for the next export instead of asking (re-export after save) */ pub forced: Option<std::path::PathBuf>, /** what the last finished export wrote to: (kind, path) */ pub rec: Arc<std::sync::Mutex<Option<(u8, std::path::PathBuf)>>> }
 
-## src/tabs/rig2d/ext.rs
+## src/modules/rig2d/ext.rs
 - paths in the source file that are not wanted in the rig (left out when it was linked): sync never adds them
 - Editor-only: set while ghost (onion) lists are built so they do not overwrite the live liquid textures.
 
-## src/tabs/rig2d/fx_layers.rs
+## src/modules/rig2d/fx_layers.rs
 - Write one value: as a keyframe when the parameter is animated (in ANIMATE / play view), otherwise into the stack.
 
-## src/tabs/rig2d/fx_tracks.rs
+## src/modules/rig2d/fx_tracks.rs
 - True when the curves view should show effect parameters instead of channels.
 
-## src/tabs/rig2d/liquid.rs
+## src/modules/rig2d/liquid.rs
 - Centre of the bounds in local coordinates; `recenter` moves the path so that this becomes the origin and returns the shift.
 
-## src/tabs/rig2d/liquid2.rs
+## src/modules/rig2d/liquid2.rs
 - bursts instead of one continuous stream: bursts per second and the length of each (s)
 - Every preset x mode x extreme parameters (zero viscosity, zero drops, zero length, extreme gravity ...) must neither panic nor produce NaN / inf.
 - and run the solver + packing + sanitiser each time; nothing may panic and sizes must stay inside texture limits.
 
-## src/tabs/rig2d/meshui.rs
+## src/modules/rig2d/meshui.rs
 - weights may sum to less than 1 (the rest of the vertex stays in its rest position), so add / subtract trade weight with the other bones instead of renormalising (renormalising pinned a lone bone at 1)
 
-## src/tabs/rig2d/minipv.rs
+## src/modules/rig2d/minipv.rs
 - frozen: the preview's own time must not re-render the live liquid textures the canvas shows
 
-## src/tabs/rig2d/qa.rs
+## src/modules/rig2d/qa.rs
 - Animate: dragging a bone bends its chain to follow the mouse (IK); `ik_full` = up to the root bone instead of bone + parent
 - Switch Simple mode: tools and panels it hides are left (tool back to Select, dope sheet instead of curves) and the choice is saved.
 - Opening a file while a rig is open: ask instead of silently adding layers or replacing the rig.
 
-## src/tabs/rig2d/selection.rs
+## src/modules/rig2d/selection.rs
 - bumped whenever the undo history changes the document (cheap change token for the Library export closures)
 - Delete key (canvas, trees, lists): keys win while the timeline is hovered (or the pointer is off the scene); otherwise the whole selection.
 - over the timeline Del only ever deletes keys (effect keys are handled by fx_tracks in the same frame): never the selected layers
 
-## src/tabs/rig2d/text.rs
+## src/modules/rig2d/text.rs
 - Lettering coverage + outline, cached on the fields that shape them, so tail / bubble / colour edits do not lay out and dilate the text again.
 - re-fitted to the new shape (re-skinned with `sharp`); otherwise (undo / load) the stored mesh is authoritative and only rebuilt.
 - below the layer's screen bounds (the tail included), so the box never covers the bubble being edited; kept inside the canvas
 
-## src/tabs/rig2d/timeline.rs
+## src/modules/rig2d/timeline.rs
 - Setup: the timeline is read-only and teal-washed; any click explains why and offers Animate
 
-## src/tabs/rig2d/visib.rs
+## src/modules/rig2d/visib.rs
 - visibility of the node itself (key at the playhead in ANIMATE mode / playback, base otherwise)
 
-## src/tabs/shaders/preview.rs
+## src/modules/shaders/preview.rs
 - Number of pipeline (re)builds so far (observable in tests: parameter edits must not bump it).
 
-## src/tabs/shaders/wgsl.rs
+## src/modules/shaders/wgsl.rs
 - One module per stack *structure*: parameter values are never baked into the text, they live in the uniform block
 
-## src/tabs/studio.rs
+## src/modules/studio.rs
 - extra recording latency (ms) the drivers do not report (USB converters ...); the DAW shifts recordings earlier by this much
 
-## src/tabs/studio/kit.rs
+## src/modules/studio/kit.rs
 - between the two sides it gets its own row underneath instead of overlapping them.
 
-## src/tabs/studio/rec.rs
+## src/modules/studio/rec.rs
 - frames that do not fit (drain thread stalled) are dropped whole, so the frame count stays true to what was kept
 
-## src/tabs/world.rs
+## src/modules/world.rs
 - commit once the pointer is up: one undo step, one transform-counter bump (never per drag frame)
 - round-trip the export text: the .tres must reflect the edited environment
 

@@ -1,7 +1,7 @@
 # Foley
 
 - Tab ids: `foley`
-- Source: src/tabs/foley.rs (uses `src/tabs/studio/kit.rs` widgets and `studio::rec::Recorder`)
+- Source: src/modules/foley.rs (uses `src/modules/studio/kit.rs` widgets and `studio::rec::Recorder`)
 - Reference apps: Soundly, Splice
 - See [[Design system]] · [[Workflow]] · [[Kiln]]
 

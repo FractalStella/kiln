@@ -1,7 +1,7 @@
 # Paint
 
 - Tab ids: `paint`
-- Source: src/tabs/paint.rs + paint/
+- Source: src/modules/paint.rs + paint/
 - Reference apps: Krita, Procreate
 - See [[Design system]] · [[Workflow]] · [[Kiln]]
 

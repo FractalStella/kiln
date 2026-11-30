@@ -1,7 +1,7 @@
 # UI
 
 - Tab ids: `uidesign` · module `ui` (shelf GAME, ext .kui)
-- Source: src/tabs/uidesign.rs, src/tabs/uidesign/unity.rs (Unity export)
+- Source: src/modules/uidesign.rs, src/modules/uidesign/unity.rs (Unity export)
 - Reference apps: Figma, Godot 2D editor
 - See [[Design system]] · [[Workflow]] · [[Kiln]]
 

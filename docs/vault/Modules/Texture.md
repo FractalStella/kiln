@@ -1,7 +1,7 @@
 # Texture
 
 - Tab ids: `generate, patterns, shaders, nodes`
-- Source: src/tabs/generate.rs, patterns.rs, patterns_hd.rs, shaders.rs + shaders/, nodes.rs
+- Source: src/modules/generate.rs, patterns.rs, patterns_hd.rs, shaders.rs + shaders/, nodes.rs
 - Reference apps: Substance Designer, Material Maker
 - See [[Design system]] · [[Workflow]] · [[Kiln]]
 
@@ -21,4 +21,4 @@ Mode switch Generate / Pattern / Shader / Nodes; preview (2D + 3D) prominent; pa
 - 2026-11-17: redesigned. Mode/export clutter out of the panels: every workspace has one Export popup (PNG, project texture, animation exports, engine files) and the panels only hold parameters. Animation moved from a separate mini preview into the inspector; the main preview plays it. Generate gained Save PNG and sprite sheet export. Shaders: code panel hidden behind a Code toggle, floating preview toolbar became a view bar. Nodes: left texture/preset panel became top-bar menus, graph is wider. Windowless shots leave the 3D cube off (`!cfg!(test)`): the test renderer cannot build the cube pipeline (pre-existing).
 - Hand-test: Export popups in all four (save dialogs, Add / Update texture, Replace / Overlay submenus from a Paint "send to Generate"), Animation section + preview playback, Draw undo/redo in the top bar, shader Code toggle + edit as code, Screen effects mode, node Presets / + Add node / Del key.
 
-- 2026-11-28: Build tab (src/tabs/texmix.rs): layered seamless textures.
+- 2026-11-28: Build tab (src/modules/texmix.rs): layered seamless textures.

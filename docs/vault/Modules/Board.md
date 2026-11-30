@@ -1,7 +1,7 @@
 # Board
 
 - Tab ids: `board`
-- Source: src/tabs/desk/board.rs
+- Source: src/modules/desk/board.rs
 - Reference apps: Linear, Jira, Trello
 - See [[Design system]] · [[Workflow]] · [[Kiln]]
 
@@ -9,7 +9,7 @@
 Board tabs, columns, card detail on the right.
 
 ## Code map
-- `src/tabs/desk/board.rs`: `Board` (`fresh()`), `Tab::ui` -> `tab_strip()` (board tabs), the top bar, then `card_panel()` / `bulk_panel()` (right), and `board_view` / `list_view` / `calendar_view` / `archive_view` per pane (Split shows two). `apply()` runs `Act`s, `run()` commands, `settings_window()`.
+- `src/modules/desk/board.rs`: `Board` (`fresh()`), `Tab::ui` -> `tab_strip()` (board tabs), the top bar, then `card_panel()` / `bulk_panel()` (right), and `board_view` / `list_view` / `calendar_view` / `archive_view` per pane (Split shows two). `apply()` runs `Act`s, `run()` commands, `settings_window()`.
 - Layout (Linear/Jira): board tabs row; top bar = segmented Board/List/Calendar/Archive, Search (/), Filter popover (quick filters, owner, types, count on the button), Clear | Split, Display popover (swimlanes + card fields), ⋯ (board settings, new/duplicate board, CSV, save/open board files), New card (primary). Card detail on the right when one card is picked.
 
 ## Status

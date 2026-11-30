@@ -1,6 +1,6 @@
 # Projects
 - Tab ids: `projects` · module `projects` (shelf PLANNING, no file extension)
-- Source: src/tabs/projects.rs (UI), projects/core.rs (scan, git status/commit/graph, templates), projects/net.rs (config, GitHub API, clone/pull/push, branches, changelog, `run`), projects/release.rs (Godot build, butler, zip, Steam files), projects/cloud.rs (which GitHub repos count as already on this PC, pure and tested), projects/cloud_ui.rs (the Not cloned list section and detail pane)
+- Source: src/modules/projects.rs (UI), projects/core.rs (scan, git status/commit/graph, templates), projects/net.rs (config, GitHub API, clone/pull/push, branches, changelog, `run`), projects/release.rs (Godot build, butler, zip, Steam files), projects/cloud.rs (which GitHub repos count as already on this PC, pure and tested), projects/cloud_ui.rs (the Not cloned list section and detail pane)
 - Reference apps: GitHub Desktop, Fork. Ported from the user's ProjMan (~/Projects/base/projman, Python), which is still there.
 - See [[Design system]] · [[Workflow]] · [[Kiln]] · [[Engine]]
 ## What

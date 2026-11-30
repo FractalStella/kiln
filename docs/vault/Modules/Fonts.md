@@ -1,7 +1,7 @@
 # Fonts
 
 - Tab ids: `font`
-- Source: src/tabs/font.rs + font/
+- Source: src/modules/font.rs + font/
 - Reference apps: Glyphs, FontForge, Calligraphr
 - See [[Design system]] · [[Workflow]] · [[Kiln]]
 

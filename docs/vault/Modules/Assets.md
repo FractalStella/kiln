@@ -1,7 +1,7 @@
 # Assets
 
 - Tab ids: `library`
-- Source: src/tabs/library.rs + library/
+- Source: src/modules/library.rs + library/
 - Reference apps: Eagle, macOS Finder
 - See [[Design system]] · [[Workflow]] · [[Kiln]]
 

@@ -1,7 +1,7 @@
 # Brushes
 
 - Tab ids: `brushes`
-- Source: src/tabs/brushes.rs + brushes/
+- Source: src/modules/brushes.rs + brushes/
 - Reference apps: Procreate Brush Studio
 - See [[Design system]] · [[Workflow]] · [[Kiln]]
 

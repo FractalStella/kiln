@@ -1,7 +1,7 @@
 # Rig
 
 - Tab ids: `rig2d`
-- Source: src/tabs/rig2d.rs + src/tabs/rig2d/*
+- Source: src/modules/rig2d.rs + src/modules/rig2d/*
 - Reference apps: Spine, Moho, Live2D
 - See [[Design system]] · [[Workflow]] · [[Kiln]]
 

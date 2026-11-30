@@ -1,7 +1,7 @@
 # Notes
 
 - Tab ids: `notes`
-- Source: src/tabs/desk/notes.rs
+- Source: src/modules/desk/notes.rs
 - Reference apps: Obsidian
 - See [[Design system]] · [[Workflow]] · [[Kiln]]
 
@@ -9,7 +9,7 @@
 Note list/tree left, editor, backlinks.
 
 ## Code map
-- `src/tabs/desk/notes.rs`: `Notes` (`fresh()`), `Tab::ui`; `run()` new/import/export/delete, `links()`, `tags()`, `backlinks()`.
+- `src/modules/desk/notes.rs`: `Notes` (`fresh()`), `Tab::ui`; `run()` new/import/export/delete, `links()`, `tags()`, `backlinks()`.
 - Layout (Obsidian): top bar = segmented Write / Split / Read | note count, ⋯ (import folder, export files, delete), New note (primary). Left: search, tag chips, notes by folder (right-click: pin, delete). Centre: big title + editor/preview. Right: Properties (folder, pinned), links out, Mentioned in (backlinks), tags.
 
 ## Status

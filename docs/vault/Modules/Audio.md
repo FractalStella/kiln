@@ -1,7 +1,7 @@
 # Audio
 
 - Tab ids: `studio, music, daw` (shown as **Record · Compose · Arrange** in the module bar: the tab titles are the mode switch)
-- Source: src/tabs/studio.rs + studio/, src/tabs/music.rs + music/ (tracker.rs, arrange.rs, roll.rs...)
+- Source: src/modules/studio.rs + studio/, src/modules/music.rs + music/ (tracker.rs, arrange.rs, roll.rs...)
 - Reference apps: GarageBand, Audacity, Reaper, Renoise
 - See [[Design system]] · [[Workflow]] · [[Kiln]]
 
@@ -9,7 +9,7 @@
 OWNER: 'pretty much unusable'. Mode switch Record / Compose (tracker) / Arrange+Mix. Record = script line + big record button + takes + waveform. Arrange = tracks with clips, transport centred. Primary Export.
 
 ## Code map
-- Shared sound widgets: `src/tabs/studio/kit.rs` — `bar3` (top bar with a centred transport zone that drops to a 2nd row instead of
+- Shared sound widgets: `src/modules/studio/kit.rs` — `bar3` (top bar with a centred transport zone that drops to a 2nd row instead of
   overlapping), `record_button`, `play_button`, `icon_button`/`icon_toggle` (+ `draw_rewind`, `draw_metronome`), `lcd` (gold time
   display), `mini_meter`, `toggle`, `label_w` (left-aligned form label), `side_w` (panel width relative to the window). Foley uses it too.
 - **Record** = `Studio` (studio.rs, `impl Tab`, title "RECORD"). `ui` → `top_bar` (kit::bar3: segmented Record/Clips/Sound bank + mic
@@ -40,4 +40,4 @@ OWNER: 'pretty much unusable'. Mode switch Record / Compose (tracker) / Arrange+
 - Hand-test: live mic (Record view meter, record / stop / Esc, countdown, push-to-talk, room tone), Arrange's new transport record
   button (records onto the selected track, latency compensation), audio device sheet Apply, export folder / zip dialogs.
 
-- 2026-11-28: Edit tab (src/tabs/wavedit.rs, Audacity keys). Foley is now the Sounds tab here.
+- 2026-11-28: Edit tab (src/modules/wavedit.rs, Audacity keys). Foley is now the Sounds tab here.

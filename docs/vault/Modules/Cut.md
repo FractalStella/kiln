@@ -1,7 +1,7 @@
 # Cut
 
 - Tab ids: `cut`
-- Source: src/tabs/cut.rs (also built as the `modules/cut` plugin crate: keep it self-contained, only `kiln_rs` public items)
+- Source: src/modules/cut.rs (also built as the `modules/cut` plugin crate: keep it self-contained, only `kiln_rs` public items)
 - Reference apps: iMovie, DaVinci Resolve Cut page
 - See [[Design system]] · [[Workflow]] · [[Kiln]]
 

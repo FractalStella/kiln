@@ -1,7 +1,7 @@
 # Model
 
 - Tab ids: `model (+ build tab internals)`
-- Source: src/tabs/build.rs + src/tabs/build/*
+- Source: src/modules/scene3d.rs + src/modules/scene3d/*
 - Reference apps: Blender 4
 - See [[Design system]] · [[Workflow]] · [[Kiln]]
 
@@ -9,7 +9,7 @@
 Left tool column, top header with mode (Object/Edit) + select modes, outliner top-right, properties (N-panel) right, viewport fills.
 
 ## Code map
-- `src/tabs/build.rs`: `BuildTab` (shared by Model and Level, `Kind`), `new_model` / `new_level`, undo, gizmo math. Scene data: `build/model.rs`; ops: `build/ops.rs`.
+- `src/modules/scene3d.rs`: `BuildTab` (shared by Model and Level, `Kind`), `new_model` / `new_level`, undo, gizmo math. Scene data: `build/model.rs`; ops: `build/ops.rs`.
 - `build/panels.rs`: `Tab::ui` (layout), `top_bar` (header), `export_menu`, `view_menu_bar`, `select_menu`, `add_menu_bar`, `object_items`/`obj_op` (`ObjOp`), `mesh_items`/`mesh_op` (`MeshOp`), `tool_panel` (tool column), `strip` (shelf: `shapes_shelf`, `texture_shelf`), `side_panel` (outliner `scene_list` + Object / Material / Scene tabs), `write_bundle`.
 - `build/modifiers.rs`: modifier stack (`Modifier`/`ModKind`: Mirror, Subdivision Surface, Solidify, Bevel, Array, Decimate, Triangulate, Weld, Smooth, Smooth by Angle), `eval`/`shown` (cached evaluated mesh, keyed by mesh rev + stack + shape keys; skin weights transferred), `BuildScene::with_modifiers` (exports), `apply`, `clip_axes`. UI: `build/modpanel.rs` (side panel Modifiers tab). Renderer, picker (base face for tools), outlines and glTF/bundle exports use the evaluated mesh.
 - `build/tools.rs`: tool input + `tool_options` (tool settings strip under the header). `build/viewport.rs`: view, status bar `coach`, right-click `view_menu`, Shift+A menu, keys (`handle_keys`). `build/uv_editor.rs`: UV window. `build/mpaint.rs`: Paint 3D panel.
@@ -29,5 +29,5 @@ Left tool column, top header with mode (Object/Edit) + select modes, outliner to
 - Not done: vertex snapping, extrude along normals, edge slide, per-face smooth.
 - Hand-test: add each modifier on a cube/sphere (view + glTF export), Apply / Apply all, undo of modifier edits, Mirror clipping while moving middle vertices, New low-poly character, vertex/edge hover + loop cut/bevel/merge picking (x-ray on and off), smooth idle view, Level export unchanged.
 - 2026-11-18 (Godot export audit): `glb::godot_paths` predicts Godot's imported node paths (Skeleton3D under the root bone's parent, skinned meshes moved under it, one BoneAttachment3D per bone named after it, collision suffixes dropped) for the .tscn overrides; collision meshes with children get a plain parent node (`wrapped`) so child tracks resolve. Materials: unique `mat_stems`/`tex_stems`, `material_godot` (shared with Library) writes every .tres; painted vertex colours force a .tres (`vertex_color_use_as_albedo`); KHR_materials_emissive_strength; animated-texture shaders honour cull/unshaded/cutout/blend/emission (`GodotLook`). Shape keys go through the modifier stack (`modifiers::with_morphs`; position-dependent stacks bake them and warn). New bundles get `<name>.glb.import` (post-import script, textures embedded uncompressed) and `textures/*.png.import` (lossless), written only when missing (`glb::write_files`). Harness: "extras" scene + `check_3d_extras`.
-- 2026-11-23 (R6): **Sculpt mesh** tool (Shift+Q, Model only; src/tabs/build/sculptmesh.rs + brush.rs): Draw, Inflate, Smooth, Flatten, Pinch, Grab, size/strength, Shift reverses, Mirror X, `[ ]` size; strokes commit as one undo step. Mesh menu > **Extrude individually**. UV editor > **Cylinder** and **Sphere** projections. Import accepts `.vrm` (reports humanoid bones/expressions) and `.fbx` (converted to glTF by Kiln's engine: src/import/convert.rs, assets/engine/convert_model.gd; needs the engine installed). Hand-test: sculpt on a subdivided mesh, undo, mirror, grab; FBX import of a rigged file.
+- 2026-11-23 (R6): **Sculpt mesh** tool (Shift+Q, Model only; src/modules/scene3d/sculptmesh.rs + brush.rs): Draw, Inflate, Smooth, Flatten, Pinch, Grab, size/strength, Shift reverses, Mirror X, `[ ]` size; strokes commit as one undo step. Mesh menu > **Extrude individually**. UV editor > **Cylinder** and **Sphere** projections. Import accepts `.vrm` (reports humanoid bones/expressions) and `.fbx` (converted to glTF by Kiln's engine: src/import/convert.rs, assets/engine/convert_model.gd; needs the engine installed). Hand-test: sculpt on a subdivided mesh, undo, mirror, grab; FBX import of a rigged file.
 - 2026-11-30: Object menu > **Bake normal map (Blender)…** (`build/normalbake.rs`, `src/blender.rs`, script `tools/blender/kiln_bake_normal.py`). Select detailed, Shift+click simple. The simple one must be unwrapped (automatic texture placing is rejected: it bakes flat).

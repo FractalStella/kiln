@@ -1,7 +1,7 @@
 # Pixel
 
 - Tab ids: `pixel`
-- Source: src/tabs/pixel.rs
+- Source: src/modules/pixel.rs
 - Reference apps: Aseprite
 - See [[Design system]] · [[Workflow]] · [[Kiln]]
 

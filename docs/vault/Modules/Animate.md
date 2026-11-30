@@ -1,7 +1,7 @@
 # Animate
 
 - Tab ids: `animate, model`
-- Source: src/tabs/animate.rs
+- Source: src/modules/animate.rs
 - Reference apps: Blender dope sheet, Maya timeline
 - See [[Design system]] · [[Workflow]] · [[Kiln]]
 
@@ -9,7 +9,7 @@
 Viewport, timeline across the bottom with transport centred, keyframe tracks; Export clip as primary.
 
 ## Code map
-- `src/tabs/animate.rs`: `AnimateTab` (`new`), `Tab::ui` (layout), `top_bar` (clip picker, + new clip, ⋯ clip menu, W/E/R gizmo tools, View menu | Export), `export_menu` + free `write_bundle`, `transport` (timeline header), `transport_btn`, `key_dot`, `outliner`, `inspector` (pose + keys), `timeline` (tracks, keys, sounds lane), `handle_keys`, `viewport`.
+- `src/modules/animate.rs`: `AnimateTab` (`new`), `Tab::ui` (layout), `top_bar` (clip picker, + new clip, ⋯ clip menu, W/E/R gizmo tools, View menu | Export), `export_menu` + free `write_bundle`, `transport` (timeline header), `transport_btn`, `key_dot`, `outliner`, `inspector` (pose + keys), `timeline` (tracks, keys, sounds lane), `handle_keys`, `viewport`.
 - Clips: `animate/clip.rs`; export sampling: `animate/export.rs` (used by `build::glb`).
 - Export: primary Export → glTF (.glb) with every clip, or the engine bundle (`glb::engine_bundle`), file dialog key `anim_bundle`.
 

@@ -1,7 +1,7 @@
 # Present
 
 - Tab ids: `present`
-- Source: src/tabs/office/present.rs
+- Source: src/modules/office/present.rs
 - Reference apps: Keynote
 - See [[Design system]] · [[Workflow]] · [[Kiln]]
 
@@ -9,7 +9,7 @@
 Slide strip left, slide centre, format inspector right; primary Play (present) + Export.
 
 ## Code map
-- `src/tabs/office/present.rs`: `Present` (`new()`), `Tab::ui`; `draw()` renders a slide (in a child Ui that takes no layout space), `fit()` 16:9 box, `run()` slide actions + play + `html` export, `slide_menu()` shared by ⋯ and the thumbnail right-click.
+- `src/modules/office/present.rs`: `Present` (`new()`), `Tab::ui`; `draw()` renders a slide (in a child Ui that takes no layout space), `fit()` 16:9 box, `run()` slide actions + play + `html` export, `slide_menu()` shared by ⋯ and the thumbnail right-click.
 - Layout (Keynote): top bar = + Slide, "Slide n of m" | ⋯ (slide actions), Export…, Play (primary, F5). Left: numbered slide navigator (right-click: new/duplicate/move/delete; Up/Down keys pick). Centre: the slide. Below it: presenter notes. Right: inspector = slide text (Markdown), Layout segmented, deck Theme swatches.
 
 ## Status

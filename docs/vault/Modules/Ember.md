@@ -1,5 +1,5 @@
 # Ember (Kiln's game language) and the IDE
-- Source: src/ember/ (lex.rs, parse.rs both styles, ast.rs, names.rs, emit.rs, ide.rs analysis, mod.rs), src/tabs/engine/ide_ui.rs (editor), engine/dbg.rs (debugger protocol), assets/engine/classes.txt (Godot class list), kiln_host.gd `class_info`/`check_script`.
+- Source: src/ember/ (lex.rs, parse.rs both styles, ast.rs, names.rs, emit.rs, ide.rs analysis, mod.rs), src/modules/engine/ide_ui.rs (editor), engine/dbg.rs (debugger protocol), assets/engine/classes.txt (Godot class list), kiln_host.gd `class_info`/`check_script`.
 - See [[Engine]] · [[Modules/Engine]] · [[Gaps]]
 
 ## What it is
@@ -23,5 +23,5 @@ Not supported (reported as errors): properties with get/set, generics beyond cal
 - Problems tab: open scripts live + "Check whole project".
 
 ## Lint (2026-11-26)
-With an engine running, problems are Godot's own (`tabs/engine/engine_lint.rs`, Brain/Gotchas.md "Script problems come from Godot's own analyzer"); the Rust checker below is the instant first answer and the fallback.
+With an engine running, problems are Godot's own (`modules/engine/engine_lint.rs`, Brain/Gotchas.md "Script problems come from Godot's own analyzer"); the Rust checker below is the instant first answer and the fallback.
 `ember/lint.rs` (checks), `ember/warnings.rs` (Godot's warning codes, default levels, project settings, `@warning_ignore`), `ember/types.rs` (type checks and unsafe access), `ember/conversions.rs` (implicit conversions from Godot). Behaviour and measurements: Brain/Gotchas.md "Kiln lint follows Godot's warning model". Tests: `src/ember/conformance.rs` against Godot's own GDScript tests.

@@ -1,7 +1,7 @@
 # Jams
 
 - Tab ids: `jams`
-- Source: src/tabs/jams.rs
+- Source: src/modules/jams.rs
 - Reference apps: itch.io jam pages
 - See [[Design system]] · [[Workflow]] · [[Kiln]]
 
@@ -9,7 +9,7 @@
 Focus card, jam list + timeline, detail.
 
 ## Code map
-- `src/tabs/jams.rs`: `Jams` (`fresh()`, saved in the data dir, not the project), `Tab::ui`; `timeline()`, `card()`, `detail()` (right panel), `ics()`. `jams/browse.rs`: the Browse page (`Browse::ui`, its own filter bar and detail).
+- `src/modules/jams.rs`: `Jams` (`fresh()`, saved in the data dir, not the project), `Tab::ui`; `timeline()`, `card()`, `detail()` (right panel), `ics()`. `jams/browse.rs`: the Browse page (`Browse::ui`, its own filter bar and detail).
 - Layout (itch.io): top bar = segmented My jams / Browse jams; on My jams also Active/Upcoming/Past/All + sort | link box, ⋯ (add by hand, refresh all, export .ics), Add jam (primary). Body: focus card, timeline, jam cards; detail panel on the right.
 
 ## Status

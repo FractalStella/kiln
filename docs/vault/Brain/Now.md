@@ -5,9 +5,10 @@
 - Installed binary: built before the user's 2026-11-30 day requests. Not in it: key map, export/colour cards, lost-work fix, Animate merge, other later work.
 - Housekeeping pass 2 done and committed: dead code removed, tests now in `tests/unit/`, `src/` grouped in folders (see ARCHITECTURE.md). **Run `tools/test.sh` before trusting it.**
 - Code is now `rustfmt` formatted (step 16). Run `cargo fmt --all` before each commit (a second run if `--check` still differs). Old worktree branches will conflict if merged. Both editions compile.
+- 2026-11-30 refactor (steps 18-29): `src/tabs` is now `src/modules`; undo for 10 modules goes through `ui/history.rs`. **Hand-test undo/redo and cursor zoom** ([[Gaps]]).
 - Source compiles (`tools/check.sh`). **No tests run** for any 2026-11-30 work. Tests run only before a publish.
 - Built, compiled only: Model parity list ([[ModelParity]]); Animate is now part of Model (Model | Animate switch, .kanim opens in Model; [[ModuleMerge]]).
-- Unreviewed: four stopped agent runs may have left half-done work in `src/ember/`, `src/tabs/pose*`, `src/import/`, `src/tabs/cut*`, `assets/kit/`, `tabs/engine*`, `src/csharp/`. Review before ticking any of those gaps.
+- Unreviewed: four stopped agent runs may have left half-done work in `src/lang/ember/`, `src/modules/pose*`, `src/formats/import/`, `src/modules/cut*`, `assets/kit/`, `src/modules/engine*`, `src/services/csharp/`. Review before ticking any of those gaps.
 - Board: Review 4 (#282 #302 #307 #322), Doing #295 (needs real Windows), Backlog #225 (tentative, do not build). Overnight Model work has **no cards yet**.
 
 ## Decided by the owner
@@ -16,8 +17,8 @@
 - 2026-11-30 merges **all four built** (compiles, no tests, not tried by hand): Sound FX into Audio, World into Level, Pose and Rooms as tabs of Model (owner chose tabs; the deep merge in [[ModuleMerge]] 7, 8 is not planned).
 - No agents. Do not install yet (owner said "not yet").
 
-## Next (ask the owner which)
-1. Hand-test the merges and Model > Object > "Bake normal map (Blender)…" (owner). 2. Rest of [[Housekeeping]] §6 (status at the top of §6): next safe one is 24 (split the biggest files); 17/30 need the owner; 21 and 26-28 need tests or hand tests. 3. Open gaps ([[GapTriage]] class B).
+## Next
+1. Hand-test the merges and Model > Object > "Bake normal map (Blender)…" (owner). 2. [[Housekeeping]] §6 is finished apart from 17/30 (owner) and the parts of 21, 27, 28 left on purpose. 3. Open gaps ([[GapTriage]] class B).
 - Blender: `src/blender.rs` (find, choose, run), `build/normalbake.rs`, `tools/blender/kiln_bake_normal.py`. Real headless bake passed here (5.3.0). "Get Blender" opens the web page: no in-app download (blender.org refused fetches, no pinned hash).
 - Fixed: Kiln edition (no engine) did not compile (`svgprev.rs` moved to `src/`).
 - Pre-cleanup source copy: `~/.cache/kiln-snapshots/pre-cleanup-2026-11-30.tgz`.
