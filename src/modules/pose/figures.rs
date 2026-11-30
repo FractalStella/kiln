@@ -845,16 +845,21 @@ pub(super) fn bulged(p: &Prop, h: &Human) -> Vec<Vec3> {
     let y = &p.body;
     let amt =
         [y.bust.clamp(0.0, 3.0) * 0.045, (y.glutes.clamp(0.0, 3.0) - 1.0) * 0.045, y.groin.clamp(0.0, 3.0) * 0.02].map(|a| a * h.h / 1.7);
-    h.v.iter()
+    let mut out = h
+        .v
+        .iter()
         .enumerate()
         .map(|(i, x)| {
             let mut x = *x;
             for (k, c, r) in &h.bulges {
                 let a = amt[*k as usize];
+                let d = x - *c;
+                if *k == 0 && p.look.bounce && p.sway != [0.0; 3] && y.bust > 0.0 {
+                    x += Vec3::from_array(p.sway) * (-d.length_squared() / (r * r)).exp() * 0.2 * y.bust.min(2.0);
+                }
                 if a == 0.0 {
                     continue;
                 }
-                let d = x - *c;
                 if *k == 2 {
                     let d2 = d.length_squared();
                     if d2 < 9.0 * r * r {
@@ -876,7 +881,9 @@ pub(super) fn bulged(p: &Prop, h: &Human) -> Vec<Vec3> {
             }
             x
         })
-        .collect()
+        .collect::<Vec<Vec3>>();
+    look::detail::morph_face(&p.look, h, &mut out);
+    out
 }
 
 pub(super) fn skin(p: &Prop, h: &Human) -> (Vec<Vec3>, Vec<Vec3>) {

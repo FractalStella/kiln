@@ -1,5 +1,8 @@
 use super::*;
 
+pub mod detail;
+pub mod library;
+
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
 #[serde(default)]
 pub struct Look {
@@ -13,6 +16,32 @@ pub struct Look {
     pub bottom_col: [u8; 3],
     pub shoes: u8,
     pub shoes_col: [u8; 3],
+    pub face: [f32; 10],
+    pub expression: u8,
+    pub mouth_on: bool,
+    pub lip: [u8; 3],
+    pub lipstick: bool,
+    pub blush: bool,
+    pub eyeshadow: bool,
+    pub freckles: bool,
+    pub hands: [u8; 2],
+    pub nails: bool,
+    pub nail_col: [u8; 3],
+    pub outer: u8,
+    pub outer_col: [u8; 3],
+    pub socks: u8,
+    pub socks_col: [u8; 3],
+    pub gloves: u8,
+    pub gloves_col: [u8; 3],
+    pub pattern: [u8; 2],
+    pub pattern_col: [[u8; 3]; 2],
+    pub accessories: u32,
+    pub acc_col: [u8; 3],
+    pub tattoo: u8,
+    pub tattoo_col: [u8; 3],
+    pub body_hair: u8,
+    pub bounce: bool,
+    pub seed: u64,
 }
 impl Default for Look {
     fn default() -> Self {
@@ -27,15 +56,42 @@ impl Default for Look {
             bottom_col: [62, 74, 112],
             shoes: 0,
             shoes_col: [44, 38, 36],
+            face: [0.0; 10],
+            expression: 0,
+            mouth_on: false,
+            lip: [176, 56, 72],
+            lipstick: false,
+            blush: false,
+            eyeshadow: false,
+            freckles: false,
+            hands: [0, 0],
+            nails: false,
+            nail_col: [182, 52, 66],
+            outer: 0,
+            outer_col: [58, 66, 84],
+            socks: 0,
+            socks_col: [230, 228, 222],
+            gloves: 0,
+            gloves_col: [52, 40, 34],
+            pattern: [0, 0],
+            pattern_col: [[236, 232, 220], [36, 40, 56]],
+            accessories: 0,
+            acc_col: [40, 36, 36],
+            tattoo: 0,
+            tattoo_col: [38, 58, 72],
+            body_hair: 0,
+            bounce: true,
+            seed: 1,
         }
     }
 }
-pub const HAIR: [&str; 7] = ["None", "Buzz cut", "Short", "Bob", "Long", "Ponytail", "Twin tails"];
+pub const HAIR: [&str; 12] =
+    ["None", "Buzz cut", "Short", "Bob", "Long", "Ponytail", "Twin tails", "Afro", "Mohawk", "Bun", "Spiky", "Long strands"];
 pub const TOPS: [&str; 6] = ["None", "T-shirt", "Tank top", "Long sleeve", "Crop top", "Hoodie"];
 pub const BOTTOMS: [&str; 6] = ["None", "Shorts", "Pants", "Skirt", "Underwear", "Leggings"];
 pub const SHOES: [&str; 3] = ["None", "Sneakers", "Boots"];
 
-/// One skinned piece of the character (body shell, hair, eyes), in the rest pose of the figure.
+#[derive(Clone)]
 pub struct Piece {
     pub name: &'static str,
     pub color: [f32; 3],
@@ -45,6 +101,36 @@ pub struct Piece {
     pub w: Vec<[(u8, f32); 3]>,
     pub src: Vec<u8>,
     pub double: bool,
+    pub base: Vec<Vec3>,
+}
+
+impl Piece {
+    fn empty(name: &'static str, color: [u8; 3]) -> Piece {
+        Piece { name, color: rgbf(color), v: vec![], n: vec![], t: vec![], w: vec![], src: vec![], double: false, base: vec![] }
+    }
+    pub fn posed(&self, mats: &[Mat4; 17]) -> (Vec<Vec3>, Vec<Vec3>) {
+        let n: Vec<Vec3> = self
+            .n
+            .iter()
+            .zip(&self.w)
+            .map(|(x, w)| {
+                w.iter()
+                    .filter(|q| q.1 > 0.0)
+                    .fold(Vec3::ZERO, |a, (b, wt)| a + Mat3::from_mat4(mats[*b as usize]) * *x * *wt)
+                    .normalize_or_zero()
+            })
+            .collect();
+        let skin = |x: Vec3, w: &[(u8, f32); 3]| {
+            w.iter().filter(|q| q.1 > 0.0).fold(Vec3::ZERO, |a, (b, wt)| a + mats[*b as usize].transform_point3(x) * *wt)
+        };
+        let v = (0..self.v.len())
+            .map(|i| match self.base.get(i) {
+                Some(under) => skin(*under, &self.w[i]) + n[i] * self.v[i].distance(*under),
+                None => skin(self.v[i], &self.w[i]),
+            })
+            .collect();
+        (v, n)
+    }
 }
 
 fn jy(h: &Human, j: usize) -> f32 {
@@ -61,7 +147,7 @@ fn shell(
     keep: &dyn Fn([usize; 3]) -> bool,
 ) -> Piece {
     let mut map: HashMap<usize, u32> = HashMap::new();
-    let mut p = Piece { name, color: rgbf(color), v: vec![], n: vec![], t: vec![], w: vec![], src: vec![], double: false };
+    let mut p = Piece::empty(name, color);
     for t in &h.t {
         let t3 = t.map(|i| i as usize);
         if !keep(t3) {
@@ -71,6 +157,7 @@ fn shell(
         for (k, i) in t3.iter().enumerate() {
             idx[k] = *map.entry(*i).or_insert_with(|| {
                 p.v.push(rest[*i] + nrm[*i] * thick);
+                p.base.push(rest[*i]);
                 p.n.push(nrm[*i]);
                 p.w.push(h.w[*i]);
                 (p.v.len() - 1) as u32
@@ -142,7 +229,7 @@ fn head_frame(h: &Human, rest: &[Vec3]) -> (Vec3, Vec3) {
     let mut any = false;
     let base_y = jy(h, 4) - 0.01 * h.h / 1.7;
     for (i, v) in rest.iter().enumerate() {
-        if h.dom[i] == 4 && v.y > base_y {
+        if h.w[i][0].0 == 4 && v.y > base_y {
             lo = lo.min(*v);
             hi = hi.max(*v);
             any = true;
@@ -166,6 +253,7 @@ fn rigid(name: &'static str, color: [u8; 3], m: Mb, joint: u8, double: bool) -> 
         w: vec![[(joint, 1.0), (0, 0.0), (0, 0.0)]; n],
         src: vec![joint; m.t.len()],
         double,
+        base: vec![],
     }
 }
 
@@ -229,15 +317,19 @@ pub fn pieces(p: &Prop, h: &Human, rest: &[Vec3]) -> Vec<Piece> {
         })),
         _ => {}
     }
-    if l.hair_style > 0 || l.eyes_on {
+    if l.hair_style > 0 {
         let (c, r) = head_frame(h, rest);
-        if l.hair_style > 0 {
+        {
             let mut m = Mb::new();
             let big = r * 1.07;
             let style = l.hair_style;
             let cap_keep = move |u: Vec3| !(u.z > 0.2 && u.y < 0.5) && if style == 1 { u.y > 0.25 } else { u.y > -0.15 };
-            m.ellipsoid(c + Vec3::new(0.0, r.y * 0.04, -r.z * 0.04), big, &cap_keep);
-            if style >= 2 {
+            if style <= 6 {
+                m.ellipsoid(c + Vec3::new(0.0, r.y * 0.04, -r.z * 0.04), big, &cap_keep);
+            } else {
+                detail::strand_hair(&detail::Face::new(h, rest), style, &mut m);
+            }
+            if (2..=6).contains(&style) {
                 m.cuboid(
                     Vec3::new(c.x - r.x * 0.92, c.y + r.y * 0.5, c.z + r.z * 0.7),
                     Vec3::new(c.x + r.x * 0.92, c.y + r.y * 0.88, c.z + r.z * 1.08),
@@ -296,23 +388,35 @@ pub fn pieces(p: &Prop, h: &Human, rest: &[Vec3]) -> Vec<Piece> {
             }
             out.push(rigid("hair", l.hair, m, 4, true));
         }
-        if l.eyes_on {
-            for (nm, col, f, sz) in
-                [("sclera", [245u8, 245, 245], 0.0f32, 1.0f32), ("iris", l.eyes, 0.07, 0.56), ("pupil", [20, 18, 18], 0.12, 0.26)]
-            {
-                let mut m = Mb::new();
-                for sx in [-1.0f32, 1.0] {
-                    m.ellipsoid(
-                        Vec3::new(c.x + sx * r.x * 0.38, c.y + r.y * 0.06, c.z + r.z * (0.9 + f * 0.1)),
-                        Vec3::new(r.x * 0.15 * sz, r.y * 0.12 * sz, r.z * 0.07),
-                        &|_| true,
-                    );
-                }
-                out.push(rigid(nm, col, m, 4, false));
-            }
+    }
+    let face = detail::Face::new(h, rest);
+    if l.eyes_on {
+        detail::eyes(l, p.color, &face, &mut out);
+    }
+    if l.mouth_on {
+        detail::mouth(l, p.color, &face, &mut out);
+    }
+    detail::makeup(l, p.color, &face, &mut out);
+    detail::layers(l, h, rest, &nrm, &mut out);
+    detail::tattoo(l, h, rest, &nrm, &mut out);
+    detail::body_hair(l, h, rest, &nrm, &mut out);
+    detail::accessories(l, h, rest, &face, &mut out);
+    for (slot, joint) in [detail::HAND_L, detail::HAND_R].into_iter().enumerate() {
+        if l.hands[slot] > 0 {
+            let glove = (l.gloves > 0).then_some(l.gloves_col);
+            out.extend(detail::finger_hand(h, joint, l.hands[slot], p.color, l.nails.then_some(l.nail_col), glove));
         }
     }
-    out
+    let mut done = vec![];
+    for piece in out {
+        match piece.name {
+            "top" => done.extend(detail::patterned(piece, l.pattern[0], l.pattern_col[0], s)),
+            "bottom" => done.extend(detail::patterned(piece, l.pattern[1], l.pattern_col[1], s)),
+            _ => done.push(piece),
+        }
+    }
+    done.retain(|p| !p.t.is_empty());
+    done
 }
 
 pub fn randomize(l: &mut Look, seed: u64) {
@@ -325,7 +429,7 @@ pub fn randomize(l: &mut Look, seed: u64) {
     };
     let hairs = [[40, 28, 22], [92, 60, 38], [190, 150, 90], [24, 22, 26], [170, 60, 50], [210, 200, 210], [60, 80, 150]];
     let tint = |r: &mut dyn FnMut(u64) -> u8| [60 + r(170), 60 + r(170), 60 + r(170)];
-    l.hair_style = 1 + r(6);
+    l.hair_style = 1 + r(11);
     l.hair = hairs[r(7) as usize];
     l.eyes_on = true;
     l.eyes = [40 + r(100), 80 + r(110), 90 + r(150)];
@@ -335,6 +439,12 @@ pub fn randomize(l: &mut Look, seed: u64) {
     l.bottom_col = tint(&mut r);
     l.shoes = 1 + r(2);
     l.shoes_col = [30 + r(60), 30 + r(50), 30 + r(50)];
+    l.mouth_on = true;
+    l.expression = r(2);
+    l.pattern = [if r(4) == 0 { 1 + r(4) } else { 0 }, 0];
+    l.outer = if r(4) == 0 { 1 + r(3) } else { 0 };
+    l.accessories = if r(2) == 0 { 1 << r(10) } else { 0 };
+    l.freckles = r(6) == 0;
 }
 
 pub fn ui(ui: &mut egui::Ui, p: &mut Prop, todo: &mut Vec<&'static str>) {
@@ -388,6 +498,7 @@ pub fn ui(ui: &mut egui::Ui, p: &mut Prop, todo: &mut Vec<&'static str>) {
             p.look = Look::default();
         }
     });
+    detail::controls(ui, p);
     theme::section(ui, "Character");
     ui.horizontal_wrapped(|ui| {
         if ui.button("Save character…").on_hover_text("The figure, body and look as a .kchar file").clicked() {
@@ -414,3 +525,7 @@ pub fn ui(ui: &mut egui::Ui, p: &mut Prop, todo: &mut Vec<&'static str>) {
     });
     ui.label(egui::RichText::new("Exports use a T-pose.").small().color(theme::BONE3));
 }
+
+#[cfg(test)]
+#[path = "../../../tests/unit/modules/pose/look/tests.rs"]
+mod tests;

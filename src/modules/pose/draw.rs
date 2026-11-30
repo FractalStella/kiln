@@ -120,6 +120,9 @@ pub(super) fn prop_tris(out: &mut Vec<T>, p: &Prop, pi: usize, meshes: &[Arc<Mes
             let (v, n) = skin(p, h);
             let plain = p.color == [255, 255, 255];
             for (k, t) in h.t.iter().enumerate() {
+                if look::detail::replaces(&p.look, h, k) {
+                    continue;
+                }
                 let id = idp | (h.dom[k] as u32 + 1);
                 let own = h.cols.as_ref().map(|c| rgbf(c[k]));
                 let b0 = match own {
@@ -133,23 +136,8 @@ pub(super) fn prop_tris(out: &mut Vec<T>, p: &Prop, pi: usize, meshes: &[Arc<Mes
             let rest = bulged(p, h);
             let (_, m) = human_mats(p, h);
             for pc in look::pieces(p, h, &rest) {
-                let sv: Vec<Vec3> =
-                    pc.v.iter()
-                        .zip(&pc.w)
-                        .map(|(x, w)| {
-                            w.iter().filter(|q| q.1 > 0.0).fold(Vec3::ZERO, |a, (b, wt)| a + m[*b as usize].transform_point3(*x) * *wt)
-                        })
-                        .collect();
-                let sn: Vec<Vec3> =
-                    pc.n.iter()
-                        .zip(&pc.w)
-                        .map(|(x, w)| {
-                            w.iter()
-                                .filter(|q| q.1 > 0.0)
-                                .fold(Vec3::ZERO, |a, (b, wt)| a + Mat3::from_mat4(m[*b as usize]) * *x * *wt)
-                                .normalize_or_zero()
-                        })
-                        .collect();
+                let (mut sv, sn) = pc.posed(&m);
+                look::detail::sway(p, h, &pc, &m, &mut sv);
                 for (k, t) in pc.t.iter().enumerate() {
                     let id = idp | (pc.src[k] as u32 + 1);
                     let c = if id == sel_id { mix(pc.color, EMBER, 0.5) } else { pc.color };

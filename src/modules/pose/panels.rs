@@ -315,7 +315,14 @@ impl Pose {
                             if let Some(shown) = clips::pose_at(&st.keys, st.t) {
                                 p.pose = shown;
                             }
+                            if let Some(h) = figures::body_of(p)
+                                && let Some(before) = clips::pose_at(&st.keys, (st.t - 0.09).max(0.0))
+                            {
+                                p.sway = look::detail::lag(p, h, &before);
+                            }
                             ui.ctx().request_repaint();
+                        } else {
+                            p.sway = [0.0; 3];
                         }
                         ui.horizontal(|ui| {
                             ui.add(theme::drag_value(&mut st.t).range(0.0..=600.0).speed(0.05).suffix(" s"));

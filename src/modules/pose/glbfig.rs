@@ -174,7 +174,7 @@ fn build_inner(p: &Prop, vrm: bool, name: &str, clip: Option<(&str, clips::Keys)
             col,
             base: if own { [1.0; 3] } else { lin(base) },
             w: h.w.clone(),
-            idx: Some(h.t.iter().flatten().copied().collect()),
+            idx: Some(h.t.iter().enumerate().filter(|(k, _)| !look::detail::replaces(&q.look, h, *k)).flat_map(|(_, t)| *t).collect()),
             double: false,
         });
     }

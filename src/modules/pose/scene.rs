@@ -264,6 +264,8 @@ pub(super) struct Prop {
     pub(super) figure: u8,
     pub(super) custom: u64,
     pub(super) look: Look,
+    #[serde(skip)]
+    pub(super) sway: [f32; 3],
 }
 
 impl Default for Prop {
@@ -282,6 +284,7 @@ impl Default for Prop {
             figure: 0,
             custom: 0,
             look: Look::default(),
+            sway: [0.0; 3],
         }
     }
 }

@@ -182,7 +182,7 @@ impl Tab for Pose {
                 Err(_) => {}
             }
         }
-        if let Some(path) = fd::take("pose_char") {
+        if let Some(path) = fd::take("pose_char").or_else(look::library::take_picked) {
             match std::fs::read_to_string(&path).ok().and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok()) {
                 Some(c) if c["kiln_character"].is_number() => {
                     if let Some(k) = self.sel {
