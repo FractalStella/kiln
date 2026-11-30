@@ -131,7 +131,8 @@ impl Rig2d {
     }
     fn empty_inspector(&mut self, ui: &mut egui::Ui) {
         let Some(d) = &self.doc else {
-            crate::forge_ui::empty(ui, "open", "Nothing open", "");
+            ui.add_space(6.0);
+            ui.vertical_centered(|ui| crate::forge_ui::empty(ui, "open", "Nothing open", "A layer's settings show here."));
             return;
         };
         let (mut layers, mut groups) = (0, 0);

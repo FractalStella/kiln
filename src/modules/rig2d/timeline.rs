@@ -535,7 +535,9 @@ impl Rig2d {
     fn dope(&mut self, ui: &mut egui::Ui) {
         let Some(a) = self.cur_anim().cloned() else {
             ui.add_space(6.0);
-            crate::forge_ui::empty(ui, "dope", "No animation yet", "Switch to Animate (Tab) and move something, or press +.");
+            ui.vertical_centered(|ui| {
+                crate::forge_ui::empty(ui, "dope", "No animation yet", "Switch to Animate (Tab) and move something, or press +.")
+            });
             return;
         };
         struct Row {

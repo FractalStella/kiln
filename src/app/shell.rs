@@ -345,6 +345,7 @@ fn nice_title(t: &str) -> String {
     match t {
         "DAW" => "DAW".into(),
         "RIG 2D" => "Rig 2D".into(),
+        "SOUND FX" => "Sound FX".into(),
         _ => {
             let l = t.to_lowercase();
             let mut c = l.chars();

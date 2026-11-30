@@ -336,7 +336,6 @@ Every item above is assigned to R8–R17 in [[Engine]] ("Roadmap 2"). Items belo
 - [ ] A file that pauses over 3 s while being written is added early, then replaced when it finishes.
 
 ## Redesign audit (2026-11-30, offscreen renders at 1440 and 1280)
-- [ ] Rig empty screen: the "No animation yet" and "Nothing open" boxes do not line up with their neighbours.
 - [ ] The background pattern runs behind dense panels and empty screens and lowers contrast (it is a setting; decide the default).
-- [ ] Not looked at: engine screens with a project open, windows and popups, empty states at 1280, after-change renders of most modules.
+- [ ] Not looked at: engine screens with a project open, windows and popups, empty states at 1280, after-change renders of most modules. (2026-11-30 later: looked at Model, Level, Rig, Audio at 1600x900. Model shows two switches that both start with "Model" (Model/Pose/Rooms tabs and Model/Animate): owner call whether to rename.)
 

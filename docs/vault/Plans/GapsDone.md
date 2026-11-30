@@ -210,3 +210,4 @@
 - [x] F8: Model and Level bundles are still built on the screen thread. Closed 2026-11-30: ForgeFile::set builds them on the export worker. Compiles; test written, not run.
 - [x] F6: Rig, Pose and Cut do not export on save (a one-time message says so). Closed 2026-11-30: Rig and Cut already did; Pose now writes its current scene picture into the game on save. Compiles; test written, not run.
 - [x] G10 Puzzle/board kit: built and installable from the Hub (KilnPuzzle). Kit tests written but NOT run (2026-11-30: engine run blocked by the permission check). Run: KILN_GODOT=<engine> tools/kit_test.sh. Closed 2026-11-30: Built, installable from the Hub; kit tests pass in the headless engine. Not played by hand.
+- [x] Rig empty screen boxes line up. Closed 2026-11-30 (checked by off-screen render).
