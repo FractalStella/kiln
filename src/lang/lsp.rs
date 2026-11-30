@@ -37,12 +37,30 @@ fn send<W: Write>(w: &mut W, v: &Value) {
     let _ = w.flush();
 }
 
+pub fn char_column(text: &str, line: usize, units: usize) -> usize {
+    let mut seen = 0;
+    let row = text.split('\n').nth(line).unwrap_or("");
+    for (at, c) in row.chars().enumerate() {
+        if seen >= units {
+            return at;
+        }
+        seen += c.len_utf16();
+    }
+    row.chars().count() + units.saturating_sub(seen)
+}
+
+pub fn unit_column(text: &str, line: usize, column: usize) -> usize {
+    let row = text.split('\n').nth(line).unwrap_or("");
+    let inside: usize = row.chars().take(column).map(char::len_utf16).sum();
+    inside + column.saturating_sub(row.chars().count())
+}
+
 fn diags(uri: &str, text: &str, db: &ide::Db, bridge: &mut EngineBridge) -> Value {
     let st = style_of(uri, text);
     let from_engine = bridge.diagnostics(uri, text, st);
     let source = if from_engine.is_some() { "godot" } else { "kiln" };
     let found = from_engine.unwrap_or_else(|| ide::lint(text, st, db, &[]));
-    let d: Vec<Value> = found.into_iter().map(|d| json!({"range": {"start": {"line": d.line, "character": d.col}, "end": {"line": d.line, "character": d.end}}, "severity": if d.warn { 2 } else { 1 }, "source": source, "message": d.msg})).collect();
+    let d: Vec<Value> = found.into_iter().map(|d| json!({"range": {"start": {"line": d.line, "character": unit_column(text, d.line as usize, d.col as usize)}, "end": {"line": d.line, "character": unit_column(text, d.line as usize, d.end as usize)}}, "severity": if d.warn { 2 } else { 1 }, "source": source, "message": d.msg})).collect();
     json!({"jsonrpc": "2.0", "method": "textDocument/publishDiagnostics", "params": {"uri": uri, "diagnostics": d}})
 }
 
@@ -58,7 +76,9 @@ pub fn serve_with<R: BufRead, W: Write>(mut r: R, mut w: W, mut bridge: EngineBr
         let id = m.get("id").cloned();
         let p = &m["params"];
         let uri = p["textDocument"]["uri"].as_str().unwrap_or("").to_string();
-        let (line, col) = (p["position"]["line"].as_u64().unwrap_or(0) as usize, p["position"]["character"].as_u64().unwrap_or(0) as usize);
+        let (line, units) =
+            (p["position"]["line"].as_u64().unwrap_or(0) as usize, p["position"]["character"].as_u64().unwrap_or(0) as usize);
+        let col = docs.get(&uri).map_or(units, |text| char_column(text, line, units));
         let reply = |w: &mut W, res: Value| {
             if let Some(i) = &id {
                 send(w, &json!({"jsonrpc": "2.0", "id": i, "result": res}));
@@ -113,7 +133,15 @@ pub fn serve_with<R: BufRead, W: Write>(mut r: R, mut w: W, mut bridge: EngineBr
                     reply(&mut w, answer.unwrap_or(Value::Null));
                     continue;
                 }
-                reply(&mut w, ide::definition(&t, style_of(&uri, &t), line, col).map(|(l, c)| json!({"uri": uri, "range": {"start": {"line": l, "character": c}, "end": {"line": l, "character": c}}})).unwrap_or(Value::Null));
+                reply(
+                    &mut w,
+                    ide::definition(&t, style_of(&uri, &t), line, col)
+                        .map(|(l, c)| {
+                            let c = unit_column(&t, l as usize, c as usize);
+                            json!({"uri": uri, "range": {"start": {"line": l, "character": c}, "end": {"line": l, "character": c}}})
+                        })
+                        .unwrap_or(Value::Null),
+                );
             }
             "textDocument/signatureHelp" => {
                 let t = docs.get(&uri).cloned().unwrap_or_default();

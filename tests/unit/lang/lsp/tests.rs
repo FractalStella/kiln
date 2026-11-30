@@ -61,3 +61,12 @@ fn answers_a_session() {
     assert_eq!(msgs.iter().find(|m| m["id"] == 3).unwrap()["result"]["signatures"][0]["label"], "add(a: int) -> int");
     assert!(msgs.iter().find(|m| m["id"] == 4).unwrap()["result"].as_array().unwrap().len() >= 2);
 }
+
+#[test]
+fn columns_are_counted_in_utf16_units_at_the_edge() {
+    let text = "var a\nvar s = \"🔥\" + b";
+    assert_eq!(char_column(text, 1, 13), 12);
+    assert_eq!(unit_column(text, 1, 12), 13);
+    assert_eq!((char_column(text, 0, 3), unit_column(text, 0, 3)), (3, 3));
+    assert_eq!((char_column(text, 0, 9), unit_column(text, 0, 9)), (9, 9));
+}
