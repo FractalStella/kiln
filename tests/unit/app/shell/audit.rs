@@ -844,3 +844,96 @@ fn top_bar_and_text_size_hold_on_every_screen() {
     }
     assert!(small.is_empty() && clash.is_empty(), "{} small texts, {} top bar overlaps", small.len(), clash.len());
 }
+#[test]
+#[ignore]
+fn lists_that_shrink_to_nothing_never_crash() {
+    let (ctx, rs, mut app, mut frame) = setup();
+    ctx.enable_accesskit();
+    let mut when = 0.0;
+    let mut typed_into = 0usize;
+    let mut crashes = vec![];
+    for t in 0..app.tabs.len() {
+        let id = app.tabs[t].id();
+        if id == "engine" {
+            continue;
+        }
+        if let Some(m) = suite::MODULES.iter().find(|m| m.tabs.contains(&id)) {
+            app.switch_to(Some(m));
+        }
+        {
+            let g = app.gpu.clone();
+            let mut cx = TabCtx { gpu: &g, rs: &rs, shared: &mut app.shared, dt: 0.016 };
+            let tab = &mut app.tabs[t];
+            let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| tab.test_scenario(&mut cx)));
+        }
+        for size in [egui::vec2(520.0, 380.0), egui::vec2(900.0, 560.0)] {
+            let mut step = |app: &mut Shell, events: Vec<egui::Event>| {
+                when += 0.3;
+                app.cur = t;
+                app.unsaved = None;
+                let input = egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
+                    time: Some(when),
+                    events,
+                    ..Default::default()
+                };
+                let mut out = ctx.run_ui(input, |ui| app.ui(ui, &mut frame));
+                out.textures_delta.clear();
+                out
+            };
+            let mut fields = vec![];
+            for _ in 0..3 {
+                let out = step(&mut app, vec![]);
+                if let Some(update) = out.platform_output.accesskit_update {
+                    fields = update
+                        .nodes
+                        .iter()
+                        .filter(|(_, n)| matches!(n.role(), egui::accesskit::Role::TextInput))
+                        .filter_map(|(_, n)| n.bounds())
+                        .map(|b| egui::pos2(((b.x0 + b.x1) / 2.0) as f32, ((b.y0 + b.y1) / 2.0) as f32))
+                        .filter(|p| egui::Rect::from_min_size(egui::Pos2::ZERO, size).contains(*p))
+                        .collect();
+                }
+            }
+            for at in fields.into_iter().take(12) {
+                let run = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                    let press = |pressed| egui::Event::PointerButton {
+                        pos: at,
+                        button: egui::PointerButton::Primary,
+                        pressed,
+                        modifiers: Default::default(),
+                    };
+                    step(&mut app, vec![egui::Event::PointerMoved(at), press(true)]);
+                    step(&mut app, vec![press(false)]);
+                    let key =
+                        |key| egui::Event::Key { key, physical_key: None, pressed: true, repeat: false, modifiers: Default::default() };
+                    for text in ["z", "zzzzzzzzqqq"] {
+                        step(&mut app, vec![egui::Event::Text(text.into())]);
+                        step(&mut app, vec![key(egui::Key::ArrowDown)]);
+                        step(&mut app, vec![key(egui::Key::ArrowDown), key(egui::Key::ArrowUp)]);
+                    }
+                    for _ in 0..12 {
+                        step(&mut app, vec![key(egui::Key::Backspace)]);
+                    }
+                    step(&mut app, vec![egui::Event::Text("a".into())]);
+                    step(&mut app, vec![key(egui::Key::Escape)]);
+                    step(&mut app, vec![]);
+                }));
+                typed_into += 1;
+                if run.is_err() {
+                    crashes.push(format!(
+                        "{id} {size:?} at {at:?}: {}",
+                        LAST_PANIC.lock().ok().and_then(|mut g| g.take()).unwrap_or_default()
+                    ));
+                }
+                if let Some(c) = app.crashed.take() {
+                    crashes.push(format!("{id} {size:?} at {at:?}: {}", c.1.lines().take(3).collect::<Vec<_>>().join(" | ")));
+                    app.tabs[c.0] = make_tab(c.0, &app.gpu, &rs);
+                }
+            }
+        }
+    }
+    println!("SHRINK typed into {typed_into} text fields");
+    assert!(typed_into > 40, "only {typed_into} text fields were found");
+    assert!(crashes.is_empty(), "{}", crashes.join("\n"));
+}

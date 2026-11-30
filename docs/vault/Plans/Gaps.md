@@ -222,7 +222,6 @@ Every item above is assigned to R8–R17 in [[Engine]] ("Roadmap 2"). Items belo
 - [ ] The monkey test is not repeatable for a given seed (it depends on timing and what ran before).
 
 ## 0.29.2
-- [ ] Other lists that shrink to their results could hit the same egui crash; only the command search was seen doing it.
 
 ## QA cards 238-290 (2026-11-29)
 - [ ] Auto-export on save covers Story, Paint, Pixel, Photo, Vector, Sound FX, Fonts, Shaders, Database, Texture mix, Wave, UI, Particles, Tiles, Model and Level. Not Rig, Rooms, Pose, Music, Audio Studio, Foley, Cut, Scenes, World, Generate, Patterns, Nodes (247). The six added last were compiled but never run inside a real game.
