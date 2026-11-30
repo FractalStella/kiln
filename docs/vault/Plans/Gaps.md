@@ -230,7 +230,6 @@ Every item above is assigned to R8–R17 in [[Engine]] ("Roadmap 2"). Items belo
 - [ ] Module vault notes not updated for this sweep.
 
 ## AimCheck F1 to F21 (2026-11-29)
-- [ ] F18: only some long hints trimmed.
 - [ ] Module vault notes not updated for the F1 to F21 changes.
 
 ## Used-module marking and second hunt (2026-11-29)
@@ -241,7 +240,6 @@ Every item above is assigned to R8–R17 in [[Engine]] ("Roadmap 2"). Items belo
 - [ ] Module vault notes not updated.
 
 ## Blender bake and cleanup (2026-11-30)
-- [ ] Blender bake: no version check.
 
 ## Gap pass (2026-11-30, compile only)
 - [ ] C# debug export: still needs debug export templates built into the C# download (tools/package_csharp.sh ships release only).

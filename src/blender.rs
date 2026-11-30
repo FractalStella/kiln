@@ -109,6 +109,17 @@ pub fn version(program: &Path) -> Option<String> {
     String::from_utf8_lossy(&ran.stdout).lines().find(|l| l.starts_with("Blender ")).map(|l| l.trim().to_string())
 }
 
+pub const OLDEST_FOR_BAKE: (u32, u32) = (4, 2);
+
+pub fn too_old(said: &str) -> Option<String> {
+    let mut parts = said.strip_prefix("Blender ")?.split(|c: char| !c.is_ascii_digit()).map(|n| n.parse::<u32>().ok());
+    let found = (parts.next()??, parts.next()??);
+    (found < OLDEST_FOR_BAKE).then(|| {
+        let (major, minor) = OLDEST_FOR_BAKE;
+        format!("Baking needs Blender {major}.{minor} or newer. This one is {}.{}", found.0, found.1)
+    })
+}
+
 pub fn script(name: &str) -> Option<PathBuf> {
     let beside = std::env::current_exe().ok().and_then(|e| e.parent().map(|d| d.join("blender")));
     let installed = crate::shell::data_dir(false).map(|d| d.join("blender"));

@@ -129,6 +129,9 @@ impl BuildTab {
     fn start_normal_bake(&mut self, scene: &BuildScene, shared: &Shared) -> Result<(), String> {
         let (low, high) = self.bake_pair(scene).ok_or("Select the detailed model, then Shift+click the simple one")?;
         let program = crate::blender::find().ok_or(crate::blender::MISSING)?;
+        if let Some(why) = crate::blender::ready_version().as_deref().and_then(crate::blender::too_old) {
+            return Err(why);
+        }
         let script = crate::blender::script("kiln_bake_normal.py").ok_or("Kiln's Blender script is missing. Install Kiln again")?;
         if let Some(why) = scene.obj(low).and_then(|o| uv_problem(&o.mesh)) {
             return Err(why.into());
