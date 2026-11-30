@@ -383,6 +383,14 @@ impl Pose {
                                 todo.push("clip_vrm");
                             }
                         });
+                        if ui
+                            .add_enabled(!st.keys.is_empty(), egui::Button::new("Send to Animate"))
+                            .on_hover_text("Opens this figure with the clip in Model, ready to animate")
+                            .on_disabled_hover_text("Add keyframes first")
+                            .clicked()
+                        {
+                            todo.push("clip_animate");
+                        }
                         if !st.msg.is_empty() {
                             ui.label(egui::RichText::new(&st.msg).small().color(theme::BONE3));
                         }

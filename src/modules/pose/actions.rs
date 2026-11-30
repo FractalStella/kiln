@@ -245,6 +245,24 @@ impl Pose {
                     }
                 }
             }
+            "clip_animate" => {
+                if let Some(k) = self.sel
+                    && let Some(p) = self.sc().props.get(k).cloned()
+                {
+                    let (cname, keys) = clips::STATE
+                        .lock()
+                        .ok()
+                        .and_then(|g| {
+                            g.as_ref()
+                                .map(|s| (if s.clip_name.is_empty() { "clip".to_string() } else { s.clip_name.clone() }, s.keys.clone()))
+                        })
+                        .unwrap_or_default();
+                    match hand_to_animate(&p, &cname, &keys) {
+                        Ok(file) => crate::tabs::mailbox::post("workspace", "animate", file.display().to_string()),
+                        Err(why) => notify(Level::Warn, why),
+                    }
+                }
+            }
             "clip_glb" | "clip_vrm" => {
                 if let Some(k) = self.sel {
                     if let Some(p) = self.sc().props.get(k).cloned() {
@@ -383,4 +401,17 @@ pub(super) fn picture(sc: &Scene, meshes: &[Arc<Mesh>], w: u32, h: u32) -> Resul
     let big = image::RgbaImage::from_raw(w * 2, h * 2, px).ok_or("render failed")?;
     let small = image::imageops::resize(&big, w, h, image::imageops::FilterType::Triangle);
     crate::project::png(w, h, small.as_raw(), image::ExtendedColorType::Rgba8).map_err(|e| e.to_string())
+}
+
+pub(super) fn hand_to_animate(p: &Prop, clip: &str, keys: &clips::Keys) -> Result<std::path::PathBuf, String> {
+    if p.figure == 9 || body_of(p).is_none() {
+        return Err("Pick Woman, Man or a stylised figure first".into());
+    }
+    let safe: String = clip.chars().map(|c| if c.is_alphanumeric() || c == '-' { c } else { '_' }).collect();
+    let bytes = glbfig::build_clip(p, false, &safe, clip, keys)?;
+    let folder = std::env::temp_dir().join(format!("kiln_to_animate_{}", std::process::id()));
+    std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
+    let file = folder.join(format!("{safe}.glb"));
+    std::fs::write(&file, bytes).map_err(|e| e.to_string())?;
+    Ok(file)
 }

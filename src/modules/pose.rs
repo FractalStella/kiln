@@ -1139,3 +1139,8 @@ mod speed_tests;
 #[cfg(test)]
 #[path = "../../tests/unit/modules/pose/picture_tests.rs"]
 mod picture_tests;
+
+#[cfg(test)]
+pub(crate) fn hand_to_animate_for_test(p: &Prop, clip: &str, keys: &clips::Keys) -> Result<std::path::PathBuf, String> {
+    actions::hand_to_animate(p, clip, keys)
+}

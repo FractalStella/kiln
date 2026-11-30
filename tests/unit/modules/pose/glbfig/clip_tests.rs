@@ -31,3 +31,18 @@ fn animated_export_has_one_clip_with_moving_arms() {
     assert!(d > 0.2, "the arm must move: {d} {:?}", q);
     assert!(build_clip(&p, false, "T", "x", &vec![]).is_err());
 }
+
+#[test]
+fn a_clip_sent_to_animate_arrives_in_model_with_its_keys() {
+    let p = figure_prop(1, 0.0, 0.0);
+    let mut moved = vec![[0.0f32; 3]; 17];
+    moved[5] = [0.0, 0.0, 40.0];
+    let keys: clips::Keys = vec![(0.0, vec![[0.0f32; 3]; 17]), (1.5, moved)];
+    let file = crate::tabs::pose::hand_to_animate_for_test(&p, "my wave", &keys).expect("written");
+    let mut scene = crate::tabs::build::model::BuildScene::default();
+    let mut shared = crate::tabs::Shared::default();
+    crate::tabs::build::import::import_file(&mut scene, &mut shared, &file).expect("Model reads it");
+    assert_eq!(scene.anims.len(), 1, "one clip");
+    assert!((scene.anims[0].length - 1.5).abs() < 0.05, "{}", scene.anims[0].length);
+    assert!(!scene.anims[0].tracks.is_empty());
+}

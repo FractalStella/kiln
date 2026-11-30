@@ -4896,6 +4896,26 @@ fn e2e_csharp_game_exports_for_linux_and_the_export_runs() {
         .unwrap();
     let printed = format!("{}{}", String::from_utf8_lossy(&run.stdout), String::from_utf8_lossy(&run.stderr));
     assert!(printed.contains("exported csharp runs"), "{printed}\n{}", lines.lock().unwrap().join("\n"));
+    if setup.root.join("templates").join(crate::csharp::template_file(&platform, true).unwrap()).is_file() {
+        let again = crate::tabs::projects::core::godot_presets(&root).into_iter().find(|p| p.platform == platform).unwrap();
+        let out = super::export::build(&root, &again, &serde_json::json!({"debug": true}), &|_| {})
+            .unwrap_or_else(|e| panic!("debug export: {e}"));
+        let game = std::fs::read_dir(&out)
+            .unwrap()
+            .flatten()
+            .map(|e| e.path())
+            .find(|p| p.extension().is_some_and(|x| x == "x86_64"))
+            .unwrap_or_else(|| panic!("no debug game in {}", out.display()));
+        let run = std::process::Command::new(&game)
+            .current_dir(&out)
+            .args(["--headless", "--quit-after", "600"])
+            .env_remove("DOTNET_ROOT")
+            .output()
+            .unwrap();
+        let printed = format!("{}{}", String::from_utf8_lossy(&run.stdout), String::from_utf8_lossy(&run.stderr));
+        assert!(printed.contains("exported csharp runs"), "debug game: {printed}");
+        println!("CSDEBUG ran {}", game.display());
+    }
     let web = super::web::build_web(&root, &|_| {}).unwrap_err();
     assert!(web.contains("cannot be exported to the web"), "{web}");
 }
