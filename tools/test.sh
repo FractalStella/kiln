@@ -10,6 +10,7 @@ if [ "${1:-}" = "--one" ]; then
   mkdir -p "$home" "$tmp" "$run"; chmod 700 "$run"
   for s in pulse pipewire-0; do [ -e "$REAL_RUNTIME/$s" ] && ln -sfn "$REAL_RUNTIME/$s" "$run/$s"; done
   log="$LOGS/${name//:/_}.log"; start=$SECONDS
+  [ -d "$ROOT/target/csdata/dotnet" ] && export KILN_CSHARP_DATA="${KILN_CSHARP_DATA:-$ROOT/target/csdata}"
   env -u WAYLAND_DISPLAY -u DISPLAY -u DBUS_SESSION_BUS_ADDRESS -u HYPRLAND_INSTANCE_SIGNATURE \
     HOME="$home" TMPDIR="$tmp" XDG_RUNTIME_DIR="$run" KILN_AUDIO=off KILN_GODOT="$ENGINE_BIN" \
     timeout --kill-after=10 "$LIMIT" "$TEST_BIN" "$name" --exact --ignored --nocapture --test-threads=1 > "$log" 2>&1 </dev/null

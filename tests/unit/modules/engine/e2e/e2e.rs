@@ -5013,3 +5013,68 @@ fn e2e_surface_snap_lands_on_a_csg_shape() {
     h.state_mut().eng.call("save", json!([]), Rk::Saved(false));
     until(&mut h, 30, "the mark on top of the box", |_| height(&read()).is_some_and(|y| (y - 0.5).abs() < 0.05));
 }
+
+#[test]
+#[ignore]
+fn e2e_csharp_attaching_a_script_and_adding_an_export_shows_in_the_inspector() {
+    if !need_engine() || std::env::var_os("KILN_CSHARP_DATA").is_none() {
+        return;
+    }
+    let mut h = app();
+    let root = new_game(&mut h, "2D project", "FieldGame");
+    let script = super::csharp_ui::add_script(&root, &root.join("scripts"), "Mover", 1, "Node").expect("add script");
+    std::fs::write(root.join("field.tscn"), "[gd_scene format=3]\n\n[node name=\"Field\" type=\"Node\"]\n").unwrap();
+    {
+        let eng = &mut h.state_mut().eng;
+        eng.xf.x.cs.looked = None;
+        eng.run(Act::OpenFile(script.clone()));
+    }
+    until(&mut h, 150, "the C# engine takes over", |h| {
+        h.state().eng.bin.as_ref().is_some_and(|b| b.ends_with(if cfg!(windows) { crate::csharp::ENGINE_BINARY } else { "kiln-godot-cs" }))
+            && h.state().eng.host.as_ref().is_some_and(|x| x.is_ready())
+    });
+    until(&mut h, 150, "the C# checker is ready", |h| h.state().eng.cs_status() == "C#: ready");
+    station(&mut h, STAGE);
+    wait_frames(&mut h, 2);
+    h.state_mut().eng.call("open", json!(["res://field.tscn"]), Rk::Open("res://field.tscn".to_string()));
+    wait_frames(&mut h, 3);
+    let save_with = |h: &mut H, from: &str, to: &str| {
+        let eng = &mut h.state_mut().eng;
+        let i = eng.open_files.iter().position(|f| f.path == script).unwrap();
+        let mut f = eng.open_files.remove(i);
+        assert!(f.text.contains(from), "{}", f.text);
+        f.text = f.text.replacen(from, to, 1);
+        eng.save_open_file(&mut f);
+        eng.open_files.insert(i, f);
+    };
+    let shows = |h: &H, name: &str| h.state().eng.props.iter().any(|p| p.n == name);
+    save_with(&mut h, "public override void _Ready()", "[Export] public int Speed { get; set; } = 3;\n\n    public override void _Ready()");
+    until(&mut h, 120, "the first build", |_| crate::csharp::assembly_is_current(&root));
+    wait_frames(&mut h, 3);
+    h.state_mut().eng.call("set", json!([".", [], "script", "res://scripts/Mover.cs"]), Rk::Mut);
+    wait_frames(&mut h, 2);
+    h.state_mut().eng.call("save", json!([]), Rk::Saved(false));
+    until(&mut h, 30, "the script is saved on the node", |_| {
+        std::fs::read_to_string(root.join("field.tscn")).unwrap().contains("Mover.cs")
+    });
+    until(&mut h, 120, "the attached script's field is in the Inspector", |h| {
+        if h.state().eng.host.as_ref().is_some_and(|x| x.is_ready()) && h.state().eng.props.is_empty() {
+            return false;
+        }
+        shows(h, "Speed")
+    });
+    save_with(
+        &mut h,
+        "public override void _Ready()",
+        "[Export] public float Height { get; set; } = 2f;\n\n    public override void _Ready()",
+    );
+    let end = Instant::now() + Duration::from_secs(150);
+    while !shows(&h, "Height") {
+        assert!(Instant::now() < end, "no Height: {:?}", h.state().eng.props.iter().map(|p| p.n.clone()).collect::<Vec<_>>());
+        h.run_steps(2);
+        std::thread::sleep(Duration::from_millis(200));
+        if h.state().eng.sel != "." && h.state().eng.host.as_ref().is_some_and(|x| x.is_ready()) {
+            h.state_mut().eng.select(".".to_string());
+        }
+    }
+}

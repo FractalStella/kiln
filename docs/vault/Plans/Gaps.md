@@ -233,7 +233,6 @@ Every item above is assigned to R8–R17 in [[Engine]] ("Roadmap 2"). Items belo
 - [ ] C#: nothing tried by hand; never run on a real Windows PC (Wine only). The in-app download of the SDK and checker was not run on Windows.
 - [ ] C#: no breakpoints or step debugging.
 - [ ] C#: debug export works in code and tools/package_csharp.sh now packs debug templates when built; they have not been built (long Mono engine build). Never web; no macOS.
-- [ ] C#: new [Export] fields show in the Inspector only after Play builds the scripts and the scene is reopened.
 - [ ] C#: the editor's find-in-project, outline and minimap symbols are not C#-aware; typing speed with a big project untested.
 - [ ] Windows setup program never run on a Windows PC by us (a friend tested the Windows build).
 - [ ] Forge/projects: not tried by hand. Forge's old start page (search, git pull/push per game, play from list) is gone from the app; git stays in the Projects module.
@@ -285,7 +284,6 @@ Every item above is assigned to R8–R17 in [[Engine]] ("Roadmap 2"). Items belo
 ## QA cards 238-290 (2026-11-29)
 - [ ] Nothing tried by hand. Tests: unit, window and engine tests pass; four screens looked at in headless screenshots (home, add window, tab groups, Story node).
 - [ ] Windows never run. The blank C# terminal and "checker stopped" (248, 249) are fixed by hiding console windows; that cause is inferred from the code, not reproduced.
-- [ ] Attaching a new C# script to a node not tried with a C# build (258).
 - [ ] GitHub sign-in window, import from a Git address, fetch and Update project not tried against a real remote (286, 287, 289). Code sign-in needs an OAuth app client id.
 - [ ] One-button Windows/Linux export not run, including the template download (279).
 - [ ] Auto-export on save covers Story, Paint, Pixel, Photo, Vector, Sound FX, Fonts, Shaders, Database, Texture mix, Wave, UI, Particles, Tiles, Model and Level. Not Rig, Rooms, Pose, Music, Audio Studio, Foley, Cut, Scenes, World, Generate, Patterns, Nodes (247). The six added last were compiled but never run inside a real game.
