@@ -28,7 +28,7 @@
 - Pre-cleanup source copy: `~/.cache/kiln-snapshots/pre-cleanup-2026-11-30.tgz`.
 
 ## Waiting for the owner
-- libmypaint test for Paint (explained to the owner 2026-11-30; waiting for yes or no; Krita as back end: no, [[Backends]]). Old worktrees deleted; their leftovers are in `~/.cache/kiln-snapshots/worktrees-2026-11-30/`.
+- GPU brushes (owner, 2026-11-30: wants GPU, not libmypaint). Researched: build our own in wgpu, test plan in [[Backends]] "GPU brush engines"; waiting for yes or no. Old worktree leftovers: `~/.cache/kiln-snapshots/worktrees-2026-11-30/`.
 
 ## Behaviour changes to mention at release (old tests may fail on them)
 Sound FX tile gone (Audio tab; edits change the sound at once, rolling copies a sound an instrument uses) · World tab gone (Level > Scene > Environment, Game look button, env-only export in Export) · Pose and Rooms tiles are Model tabs (New in Model clears all three) ·

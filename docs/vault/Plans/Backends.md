@@ -301,3 +301,20 @@ Checked 2026-11-30.
 82. [Inochi Creator](https://store.steampowered.com/app/2108550/Inochi_Creator/), [inox2d](https://github.com/Inochi2D/inox2d)
 83. [gitoxide](https://github.com/GitoxideLabs/gitoxide), [push check](https://github.com/wyrd-company/beholder/issues/29)
 84. [egui-snarl](https://crates.io/crates/egui-snarl)
+
+## GPU brush engines (checked 2026-11-30)
+Owner wants GPU brushes, so libmypaint (CPU) is out. Checked on GitHub: licence, size, age, crate layout, READMEs. **Nothing was built or tried.**
+
+**Pick: Kiln's own GPU brush in wgpu**, using ProCraft's brush shaders as a reference (MIT or Apache: keep the notice for anything copied).
+
+| Project | Licence | Facts | Verdict |
+|---|---|---|---|
+| [ProCraft](https://github.com/artcraft-android/procraft) | MIT/Apache | wgpu 30 (same as Kiln). `gpu` crate has `stamp.wgsl`, `smudge.wgsl`. About 1,200 stars, beta 0.0.8, repo since 2026-10-23, nearly all one author. `engine` + `gpu` (about 4.8 MB of source) hold its own document, layers and canvas | Reference and small borrowings. Not as a dependency. **Not its stock brushes**: they are modelled on familiar default brushes with each value moved 1 to 3% |
+| [Capy Canvas](https://github.com/capyatelier/capycanvas) | MIT/Apache, names reserved | wgpu 30, wet paint on the GPU. Since 2026-09-07, 75 stars, one main author. Brush code tied to its own large layer and render crates | Reference for wet mixing |
+| [wetpaint](https://github.com/bgyss/wetpaint) | MIT/Apache | Wet media simulation. 6 commits, quiet since 2026-11-10 | No |
+| [Ciallo](https://github.com/ShenCiao/Ciallo) | **AGPL** | GPU stroke research. Its tutorial repo has no licence | No code. Read the paper for ideas |
+| darkly, Lapiz, onepaint | AGPL / GPL (from search results) | | No |
+
+All the permissive ones are weeks or months old, so where their code came from cannot be fully checked.
+
+**Test plan:** one stamp brush (pressure, tip, grain) drawn on the GPU into a stroke texture over the canvas; on pen lift, read back only the touched rectangle into `PixBuf`, so layers, undo and saving stay as they are. Owner compares the feel and speed with today's brush. Smudge comes second.
