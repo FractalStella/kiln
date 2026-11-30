@@ -290,7 +290,7 @@ impl Rig2d {
                             {
                                 self.open_dialog(ui.ctx());
                             }
-                            crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "or drop a PSD, CLIP or PNG anywhere on this window");
+                            ui.label(egui::RichText::new("or drop a PSD, CLIP or PNG on this window").size(12.0).color(theme::BONE3));
                         });
                     }
                     ui.add_space(12.0);

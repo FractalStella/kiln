@@ -813,14 +813,17 @@ impl Vector {
                 ui.label(RichText::new(format!("{:.0} × {:.0}", b.width(), b.height())).color(theme::BONE3));
             }
             theme::section(ui, if self.sel.len() > 1 { "Align to each other" } else { "Align on the page" });
-            ui.horizontal_wrapped(|ui| {
-                for (k, label) in ["Left", "Middle ↔", "Right", "Top", "Middle ↕", "Bottom"].iter().enumerate() {
-                    if ui.button(*label).clicked() {
-                        let ids = self.sel.clone();
-                        self.art.align(&ids, k as u8);
+            let each = ((ui.available_width() - 2.0 * ui.spacing().item_spacing.x) / 3.0).floor();
+            for (row, labels) in [["Left", "Middle ↔", "Right"], ["Top", "Middle ↕", "Bottom"]].iter().enumerate() {
+                ui.horizontal(|ui| {
+                    for (k, label) in labels.iter().enumerate() {
+                        if ui.add_sized([each, 26.0], egui::Button::new(*label)).clicked() {
+                            let ids = self.sel.clone();
+                            self.art.align(&ids, (row * 3 + k) as u8);
+                        }
                     }
-                }
-            });
+                });
+            }
             theme::section(ui, "Arrange");
             ui.horizontal_wrapped(|ui| {
                 if ui.button("To front").clicked() {

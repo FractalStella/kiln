@@ -351,10 +351,8 @@ Every item above is assigned to R8–R17 in [[Engine]] ("Roadmap 2"). Items belo
 - [ ] A file that pauses over 3 s while being written is added early, then replaced when it finishes.
 
 ## Redesign audit (2026-11-30, offscreen renders at 1440 and 1280)
-- [ ] Ragged button grids: Vector align row, Particles look row.
-- [ ] Rig empty screen: the drop hint, "No animation yet" and "Nothing open" boxes do not line up with their neighbours.
+- [ ] Rig empty screen: the "No animation yet" and "Nothing open" boxes do not line up with their neighbours.
 - [ ] The background pattern runs behind dense panels and empty screens and lowers contrast (it is a setting; decide the default).
-- [ ] Story at 1280: the "starts at" value of a bool variable is cut off ("fal").
 - [ ] Not looked at: engine screens with a project open, windows and popups, empty states at 1280, after-change renders of most modules.
 - [ ] Button centring and even tab rows: run tools/test.sh full before publishing (layout tests may need new numbers).
 

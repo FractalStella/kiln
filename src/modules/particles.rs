@@ -1166,17 +1166,24 @@ impl Tab for Particles {
                         )
                         .on_hover_text("Emitter name");
                         marks.push(ui.scope(|ui| theme::section(ui, "Look")).response.rect);
-                        ui.horizontal_wrapped(|ui| {
-                            for (i, l) in LOOKS.iter().enumerate() {
-                                if i == 5 {
-                                    if ui.selectable_label(e.look == 5, "Picture…").on_hover_text("Use your own PNG").clicked() {
-                                        pick = true;
+                        let each = ((ui.available_width() - 2.0 * ui.spacing().item_spacing.x) / 3.0).floor();
+                        let looks: Vec<(usize, &str)> = LOOKS.iter().copied().enumerate().collect();
+                        for row in looks.chunks(3) {
+                            ui.horizontal(|ui| {
+                                for &(i, l) in row {
+                                    let picture = i == 5;
+                                    let button = egui::Button::selectable(e.look == i as u8, if picture { "Picture…" } else { l });
+                                    let made = ui.add_sized([each, 26.0], button);
+                                    if picture {
+                                        if made.on_hover_text("Use your own PNG").clicked() {
+                                            pick = true;
+                                        }
+                                    } else if made.clicked() {
+                                        e.look = i as u8;
                                     }
-                                } else {
-                                    ui.selectable_value(&mut e.look, i as u8, *l);
                                 }
-                            }
-                        });
+                            });
+                        }
                         crate::forge_ui::toggle(
                             ui,
                             &mut e.additive,
