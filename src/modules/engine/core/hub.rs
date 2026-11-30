@@ -2584,6 +2584,17 @@ pub(super) fn steam_vdf(app: &str, depot: &str, content: &Path, version: &str) -
     )
 }
 
+pub(super) fn base_profile(project: &Path, name: &str) -> Result<Value, String> {
+    let mut found = read_array(&project.join("kiln/fire.json"))
+        .into_iter()
+        .find(|p| p["name"].as_str() == Some(name))
+        .ok_or_else(|| format!("There is no profile called \"{name}\" to make the patch from"))?;
+    if let Some(fields) = found.as_object_mut() {
+        fields.remove("patch_from");
+    }
+    Ok(found)
+}
+
 fn ship(project: &Path, stage: &Path, out: &Path, profile: &Value, log: &(dyn Fn(String) + Sync)) -> Result<(), String> {
     use crate::tabs::projects::release as rel;
     let name = profile["name"].as_str().unwrap_or("profile");
@@ -2607,7 +2618,9 @@ fn ship(project: &Path, stage: &Path, out: &Path, profile: &Value, log: &(dyn Fn
         let bslug: String = base.chars().map(|c| if c.is_alphanumeric() { c.to_ascii_lowercase() } else { '-' }).collect();
         let bstage = stage.parent().map(|p| p.join(&bslug)).unwrap_or_default();
         if !bstage.is_dir() {
-            return Err(format!("Build the profile \"{base}\" first: the patch is the difference from it"));
+            log(format!("Building {base} first: the patch is the difference from it"));
+            let wanted = base_profile(project, base)?;
+            fire_profile(project, &wanted, &read_array(&project.join("kiln/moments.json")), log)?;
         }
         let files = patch_files(&bstage, stage);
         let pd = parent.join(format!("{slug}-{version}{tag}-patch"));

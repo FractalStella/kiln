@@ -142,3 +142,14 @@ fn several_conditions_keep_what_was_there() {
     assert_eq!(parts_of(&serde_json::json!({"any": [one.clone(), one.clone()]})).len(), 2);
     assert!(parts_of(&serde_json::Value::Null).is_empty());
 }
+
+#[test]
+fn a_patch_finds_its_base_profile_and_cannot_loop() {
+    let project = std::env::temp_dir().join(format!("kiln-base-profile-{}", std::process::id()));
+    std::fs::create_dir_all(project.join("kiln")).unwrap();
+    std::fs::write(project.join("kiln/fire.json"), r#"[{"name": "Full", "patch_from": "Full", "version": "1"}]"#).unwrap();
+    let base = base_profile(&project, "Full").unwrap();
+    assert_eq!((base["version"].as_str(), base.get("patch_from")), (Some("1"), None));
+    assert!(base_profile(&project, "Gone").unwrap_err().contains("Gone"));
+    let _ = std::fs::remove_dir_all(&project);
+}
