@@ -154,7 +154,6 @@ Every item above is assigned to R8–R17 in [[Engine]] ("Roadmap 2"). Items belo
 
 ## 2026-11-27 Whole-board sweep (all cards, not released yet)
 - [ ] Compatibility renderer is drawn with the Mobile renderer (no OpenGL in Kiln's display). An exported build can look different.
-- [ ] **BUG** Lightmap bake crashes the engine (signal 11), Kiln restarts it. Reproduced 2026-11-30 headless: BoxMesh with add_uv2, one static DirectionalLight3D, LightmapGI quality 0, with and without denoiser. The .exr is written, no .lmbake. Crash is inside kiln_bake_lightmap; the engine binary is stripped, so finding it needs an engine build with debug symbols. Lead: the bake calls ResourceLoader::import, which only the editor sets up (guess, not proven).
 ## 2026-11-28 Solidness pass (partial: engine saving and Play only, from reading code)
 ## 2026-11-28 Full audit
 

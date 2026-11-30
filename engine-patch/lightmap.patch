@@ -1,0 +1,37 @@
+diff --git a/scene/3d/lightmap_gi.cpp b/scene/3d/lightmap_gi.cpp
+index 241bfe8..d2ca339 100644
+--- a/scene/3d/lightmap_gi.cpp
++++ b/scene/3d/lightmap_gi.cpp
+@@ -30,6 +30,8 @@
+ 
+ #include "lightmap_gi.h"
+ 
++#include "core/io/dir_access.h"
++
+ #include "core/config/engine.h"
+ #include "core/config/project_settings.h"
+ #include "core/io/config_file.h"
+@@ -896,6 +898,23 @@ LightmapGI::BakeError LightmapGI::_save_and_reimport_atlas_textures(const Ref<Li
+ 
+ 		ERR_FAIL_COND_V(save_err, LightmapGI::BAKE_ERROR_CANT_CREATE_IMAGE);
+ 
++		if (ResourceLoader::import == nullptr) {
++			Vector<Ref<Image>> slices;
++			for (int j = 0; j < texture_slice_count; j++) {
++				slices.push_back(texture_image->get_region(Rect2i(0, texture_image->get_height() / texture_slice_count * j, texture_image->get_width(), texture_image->get_height() / texture_slice_count)));
++			}
++			Ref<Texture2DArray> made;
++			made.instantiate();
++			ERR_FAIL_COND_V(made->create_from_images(slices) != OK, LightmapGI::BAKE_ERROR_CANT_CREATE_IMAGE);
++			const String made_path = atlas_path.get_basename() + ".atlas.res";
++			ERR_FAIL_COND_V(ResourceSaver::save(made, made_path) != OK, LightmapGI::BAKE_ERROR_CANT_CREATE_IMAGE);
++			made->set_path(made_path, true);
++			DirAccess::remove_absolute(atlas_path);
++			DirAccess::remove_absolute(config_path);
++			r_textures[i] = made;
++			continue;
++		}
++
+ 		// Reimport the file.
+ 		ResourceLoader::import(atlas_path);
+ 		Ref<TextureLayered> t = ResourceLoader::load(atlas_path); // If already loaded, it will be updated on refocus?

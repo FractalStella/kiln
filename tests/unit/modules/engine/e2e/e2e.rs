@@ -5244,3 +5244,45 @@ fn e2e_an_instance_lists_what_it_changed_and_can_put_it_back() {
     h.state_mut().eng.call("override_revert", json!(["Part", ".", "rotation"]), Rk::Overrides("Part".to_string()));
     until(&mut h, 30, "it is back to the original", |h| changed(h).is_some_and(|c| !c.contains(&"rotation".to_string())));
 }
+
+#[test]
+#[ignore]
+fn e2e_a_lightmap_bake_finishes_on_a_mesh_with_a_second_uv_set() {
+    if !need_engine() {
+        return;
+    }
+    let mut h = app();
+    let proj = new_game(&mut h, "3D project", "BakeGame");
+    std::fs::write(
+        proj.join("bake.tscn"),
+        "[gd_scene format=3]\n\n[sub_resource type=\"BoxMesh\" id=\"1\"]\nadd_uv2 = true\nsize = Vector3(4, 0.5, 4)\n\n[node name=\"Bake\" type=\"Node3D\"]\n\n[node name=\"Floor\" type=\"MeshInstance3D\" parent=\".\"]\nmesh = SubResource(\"1\")\n\n[node name=\"Sun\" type=\"DirectionalLight3D\" parent=\".\"]\ntransform = Transform3D(1, 0, 0, 0, 0.5, 0.866, 0, -0.866, 0.5, 0, 4, 0)\nlight_bake_mode = 1\n\n[node name=\"Baked\" type=\"LightmapGI\" parent=\".\"]\nquality = 0\n",
+    )
+    .unwrap();
+    station(&mut h, STAGE);
+    until(&mut h, 90, "host ready", |h| h.state().eng.host.as_ref().is_some_and(|x| x.is_ready()));
+    wait_frames(&mut h, 2);
+    h.state_mut().eng.call("open", json!(["res://bake.tscn"]), Rk::Open("res://bake.tscn".to_string()));
+    wait_frames(&mut h, 4);
+    h.state_mut().eng.call("bake", json!(["Baked"]), Rk::Mut);
+    let end = Instant::now() + Duration::from_secs(90);
+    while !proj.join("bake_baked.lmbake").is_file() {
+        assert!(Instant::now() < end, "notes {:?}", crate::tabs::take_notes());
+        h.run_steps(2);
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    std::fs::write(
+        proj.join("check_bake.gd"),
+        "extends SceneTree\n\nfunc _init() -> void:\n\tvar data: LightmapGIData = load(\"res://bake_baked.lmbake\")\n\tvar textures: Array = data.lightmap_textures if data != null else []\n\tprint(\"BAKED \", textures.size(), \" \", textures[0].get_width() if textures.size() > 0 else 0)\n\tquit()\n",
+    )
+    .unwrap();
+    let out = std::process::Command::new(bin_path().unwrap())
+        .arg("--headless")
+        .arg("--path")
+        .arg(&proj)
+        .args(["--script", "res://check_bake.gd"])
+        .output()
+        .unwrap();
+    let said = String::from_utf8_lossy(&out.stdout).to_string();
+    let line = said.lines().find(|l| l.starts_with("BAKED ")).unwrap_or("");
+    assert!(line.starts_with("BAKED 1 ") && !line.ends_with(" 0"), "{said}{}", String::from_utf8_lossy(&out.stderr));
+}
