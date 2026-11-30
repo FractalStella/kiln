@@ -1,8 +1,5 @@
-#[cfg(not(feature = "plugins"))]
 pub mod board;
-#[cfg(not(feature = "plugins"))]
 pub mod mind;
-#[cfg(not(feature = "plugins"))]
 pub mod notes;
 
 pub fn today() -> (i32, u32, u32) {

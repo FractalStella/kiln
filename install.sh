@@ -2,7 +2,6 @@
 # Builds Kiln and installs it for the current user as `kiln-native`: one program, one window, every module inside it.
 #   ./install.sh          Kiln Studio, the all-in-one program: every creative module plus the game engine (default, 43 MB)
 #   ./install.sh --kiln   Kiln: every creative module, no game engine (smaller)
-#   ./install.sh --split  engine + separately downloaded module files (Linux; see the comment below)
 #   ./install.sh --accessible  the all-in-one program with screen reader support (adds about 3.5 MB; names every control, see src/ui/a11y.rs)
 #   KILN_VERIFY_LINT=1 ./install.sh   also checks the installed engine against Godot's own GDScript tests (needs a Godot source checkout, KILN_GODOT_SRC)
 set -eo pipefail
@@ -12,32 +11,21 @@ JOBS="${KILN_BUILD_JOBS:-$(( ($(nproc) + 1) / 2 ))}"
 LOW="nice -n 19 ionice -c3"
 source "$HOME/.cargo/env" 2>/dev/null || true
 SHARE="$HOME/.local/share/kiln-native"
-# Kiln keeps prefs.json, recent files, module files and crash-recovery autosaves in this folder too: only program files are replaced
+# Kiln keeps prefs.json, recent files and crash-recovery autosaves in this folder too: only program files are replaced
 mkdir -p "$SHARE" "$HOME/.local/bin" "$HOME/.local/share/applications"
 mkdir -p "$SHARE/blender"; cp "$SRC"/tools/blender/*.py "$SHARE/blender/"
-if [ "$1" = "--split" ]; then
-  # The split build: the engine as a shared library, and Fonts, Scribe, Present, Database, Board, Notes, Mind, Pixel and Cut as
-  # module files loaded into the window. Only the modules on your wall are installed; the others download when you add them.
-  # About 80 MB before any module, against 43 MB for the all-in-one program, because a shared engine keeps all of its code.
-  (cd "$SRC" && RUSTFLAGS="-C prefer-dynamic -C link-args=-Wl,-rpath,\$ORIGIN" $LOW cargo build -j $JOBS --profile dyn --workspace --target-dir target/dyn 2>&1 | grep -E "^(error|warning)|Finished" | tail -3)
-  D="$SRC/target/dyn/dyn"
-  install -m755 "$D/kiln-rs" "$SHARE/kiln"; install -m644 "$D/libkiln_rs.so" "$SHARE/"
-  install -m644 "$(find "$(rustc --print sysroot)" -name 'libstd-*.so' | head -1)" "$SHARE/"
-  mkdir -p "$SHARE/plugins"; rm -f "$SHARE"/plugins/libkiln_*.so
-  WALL=$(python3 -c "import json,sys; print(' '.join(json.load(open(sys.argv[1])).get('wall', [])))" "$SHARE/prefs.json" 2>/dev/null || true)
-  for m in $WALL; do [ -f "$D/libkiln_$m.so" ] && install -m644 "$D/libkiln_$m.so" "$SHARE/plugins/"; done
-elif [ "$1" = "--kiln" ]; then
+if [ "$1" = "--kiln" ]; then
   # Kiln edition: every creative module, no game engine (Engine tab shows "not built")
   (cd "$SRC" && $LOW cargo build -j $JOBS --release --no-default-features --features kiln 2>&1 | grep -E "^(error|warning)|Finished" | tail -3)
   install -m755 "$SRC/target/release/kiln-rs" "$SHARE/kiln"
-  rm -f "$SHARE"/libkiln_rs.so "$SHARE"/libstd-*.so
   rm -rf "$SHARE/engine"; SKIP_ENGINE=1
 else
   FEAT=""; [ "$1" = "--accessible" ] && FEAT="--features accesskit" # --studio is the same as the default
   (cd "$SRC" && $LOW cargo build -j $JOBS --release $FEAT 2>&1 | grep -E "^(error|warning)|Finished" | tail -3)
   install -m755 "$SRC/target/release/kiln-rs" "$SHARE/kiln"
-  rm -f "$SHARE"/libkiln_rs.so "$SHARE"/libstd-*.so
 fi
+# left over from the retired split build
+rm -rf "$SHARE"/libkiln_rs.so "$SHARE"/libstd-*.so "$SHARE"/plugins/libkiln_*.so
 GODOT_BIN="${KILN_GODOT_BUILD:-$HOME/Projects/base/godot-src/bin/godot.linuxbsd.editor.x86_64}"
 if [ -z "$SKIP_ENGINE" ] && [ -f "$GODOT_BIN" ]; then
   GSRC0="$(dirname "$(dirname "$GODOT_BIN")")"

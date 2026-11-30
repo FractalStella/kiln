@@ -7,7 +7,8 @@ The user wants FULL coverage. Rule: whenever something is skipped, deferred, stu
 ## Untested by hand (built and compiled, never used with a real mouse/keyboard)
 - [ ] 2026-11-30 refactor: Undo/Redo in UI, Vector, Scenes (undo only), Pose, Texture mix, Mind, Present, Database, Cut, Rooms (Rooms: switching view mode adds no undo step)
 - [ ] 2026-11-30 refactor: zoom at the cursor in Vector, Photo, Paint, Tiles, Ref, Mind; pictures still show in modules that load images
-- [ ] 2026-11-30 refactor: no tests run (new ones: History, zoom_about, tab table); `./install.sh --split` not tried after the `plugin-crates/` rename
+- [ ] 2026-11-30 refactor: no tests run (new ones: History, zoom_about, tab table)
+- [ ] 2026-11-30 split build and old start page removed: `./install.sh` not run since (script only syntax-checked); Home "+ Add" on a module not clicked; engine e2e tests (changed to use a temp Kiln project) not run
 - [ ] R1 Projects: every button (commit, history, clone, pull, push, publish, branches, issues, tasks, build, itch, zip, Steam, new project)
 - [ ] R2/R3 Engine tab: mouse/keyboard in the view, gizmo drags, Play, tree drag-drop, dialogs, typing in the inspector
 - [~] Engine audio in Play: the game process uses the same PulseAudio driver, device list and mix rate as plain Godot (checked 2026-11-25); never listened to by a person

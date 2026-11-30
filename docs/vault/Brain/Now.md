@@ -18,7 +18,7 @@
 - No agents. Do not install yet (owner said "not yet").
 
 ## Next
-1. Hand-test the merges and Model > Object > "Bake normal map (Blender)…" (owner). 2. [[Housekeeping]] §6 is finished apart from 17/30 (owner) and the parts of 21, 27, 28 left on purpose. 3. Open gaps ([[GapTriage]] class B).
+1. Hand-test the merges and Model > Object > "Bake normal map (Blender)…" (owner). 2. [[Housekeeping]] §6 is finished (parts of 21, 27, 28 left on purpose; 17 and 30 done: old start page and split build removed). Owner said "not yet" to running the tests. 3. Open gaps ([[GapTriage]] class B).
 - Blender: `src/blender.rs` (find, choose, run), `build/normalbake.rs`, `tools/blender/kiln_bake_normal.py`. Real headless bake passed here (5.3.0). "Get Blender" opens the web page: no in-app download (blender.org refused fetches, no pinned hash).
 - Fixed: Kiln edition (no engine) did not compile (`svgprev.rs` moved to `src/`).
 - Pre-cleanup source copy: `~/.cache/kiln-snapshots/pre-cleanup-2026-11-30.tgz`.

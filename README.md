@@ -30,7 +30,6 @@ That compiles everything, tests included, and prints errors only. `tools/test.sh
 | `tests/unit/` | all test code, in the same layout as `src/` |
 | `tests/` (other folders) | test data and checks against real Godot and Unity |
 | `assets/` | fonts, icons, shaders, and the scripts Kiln writes into games |
-| `modules/` | thin crates for the split build (separately downloaded modules) |
 | `tools/` | scripts, listed in `tools/README.md` |
 | `docs/USER_GUIDE.md` | for people using Kiln |
 | `docs/vault/` | notes for people working on Kiln; start at `Kiln.md` |

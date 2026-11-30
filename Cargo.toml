@@ -6,45 +6,21 @@ edition = "2024"
 [lib]
 name = "kiln_rs"
 path = "src/lib.rs"
-# rlib for the all-in-one program; dylib so separately downloaded module files can share one copy of the engine
-crate-type = ["rlib", "dylib"]
 
 [[bin]]
 name = "kiln-rs"
 path = "src/main.rs"
 
 [workspace]
-members = [".", "plugin-crates/*"]
-default-members = ["."]
 
 [features]
 default = ["full"]
 # Screen readers (AT-SPI, +3.5 MB): egui builds its accessibility tree only while an assistive tool is connected. Opt in with ./install.sh --accessible; not verified on a real desktop yet
 accesskit = ["eframe/accesskit"]
-# Every module in the one program (the default). The m-* features stay so modules can become separate downloads later.
 full = ["m-engine", "kiln"]
 # Kiln: every creative module without the game engine (smaller; Kiln Studio is Kiln plus the engine)
-kiln = ["m-rig", "m-build", "m-animate", "m-paint", "m-texture", "m-story", "m-fonts", "m-audio", "m-assets", "m-scribe", "m-present", "m-database", "m-cut", "m-pixel", "m-board", "m-notes", "m-mind"]
+kiln = []
 m-engine = ["dep:gilrs", "dep:md5"]
-m-rig = []
-m-build = []
-m-animate = []
-m-paint = []
-m-texture = []
-m-story = []
-m-fonts = []
-m-audio = []
-m-assets = []
-m-scribe = []
-m-present = []
-m-database = []
-m-cut = []
-m-pixel = []
-m-board = []
-m-notes = []
-m-mind = []
-# Build the engine for separately downloaded modules: the modules in `plugins::SEPARATE` are left out of it and load from files.
-plugins = []
 # Test and scripting hooks (KILN_* variables, --shot, --probe, --auto-shot). Off in shipped builds.
 dev = []
 
@@ -70,7 +46,6 @@ rayon = "1.12.0"
 rfd = "0.17.2"
 rtrb = "0.4.1"
 ureq = { version = "3", features = ["json"] }
-libloading = "0.8"
 # reading pictures from the clipboard (Ref, Playtest); the version egui already uses
 arboard = "3"
 rusqlite = { version = "0.41.0", features = ["bundled"] }
@@ -105,11 +80,6 @@ incremental = true
 codegen-units = 256
 strip = false
 debug = "line-tables-only"
-
-# The split build (engine as a shared library + module files): link-time optimisation cannot cross shared libraries.
-[profile.dyn]
-inherits = "release"
-lto = false
 
 [build-dependencies]
 winresource = "0.1"

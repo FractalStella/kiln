@@ -40,7 +40,6 @@ pub struct Home {
     pub shelf_of: std::collections::BTreeMap<String, String>,
     pub overview: crate::overview::Overview,
     pub hidden_widgets: Vec<String>,
-    pub downloading: Vec<&'static suite::Module>,
     pub embers: bool,
     pub thumbs: Option<PathBuf>,
     pub pins: Option<Vec<String>>,
@@ -70,7 +69,6 @@ impl Default for Home {
             shelf_of: Default::default(),
             overview: Default::default(),
             hidden_widgets: vec![],
-            downloading: vec![],
             embers: true,
             thumbs: None,
             pins: None,
@@ -228,10 +226,8 @@ impl Home {
             None => {}
         }
         self.examples = examples;
-        let missing: Vec<&'static suite::Module> = suite::MODULES
-            .iter()
-            .filter(|m| (suite::built(m.id) || crate::plugins::separate(m.id)) && !wall.iter().any(|w| w.id == m.id))
-            .collect();
+        let missing: Vec<&'static suite::Module> =
+            suite::MODULES.iter().filter(|m| suite::built(m.id) && !wall.iter().any(|w| w.id == m.id)).collect();
         let hole = !missing.is_empty() || wall.is_empty();
         let p = ui.painter().clone();
         theme::heat_lines(ui, rect, 0.9);
@@ -1071,8 +1067,6 @@ impl Home {
             ui.painter().layout_job(job)
         };
         let (r, resp) = ui.allocate_exact_size(vec2(w, 100.0), egui::Sense::click());
-        let downloading = self.downloading.iter().any(|d| d.id == m.id);
-        let dl = !suite::built(m.id);
         if ui.is_rect_visible(r) {
             let picture = self
                 .shots
@@ -1119,19 +1113,13 @@ impl Home {
             p.text(
                 pos2(r.right() - 12.0, r.top() + 19.0),
                 egui::Align2::RIGHT_CENTER,
-                if downloading {
-                    "Downloading…"
-                } else if dl {
-                    "Download"
-                } else {
-                    "+ Add"
-                },
+                "+ Add",
                 egui::FontId::new(13.5, theme::semibold()),
                 if hot { Color32::WHITE } else { theme::EMBER_HI },
             );
         }
         resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, format!("Add {}", m.title)));
-        if resp.on_hover_text(m.blurb).on_hover_cursor(egui::CursorIcon::PointingHand).clicked() && !downloading {
+        if resp.on_hover_text(m.blurb).on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
             acts.push(Act::Add(m));
         }
     }

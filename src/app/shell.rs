@@ -79,10 +79,7 @@ pub(crate) fn make_tab_id(id: &str, g: &Gpu, rs: &egui_wgpu::RenderState) -> Box
     let unbuilt = || -> Box<dyn Tab> { Box::new(Unbuilt(suite::ALL_TABS.iter().copied().find(|t| *t == id).unwrap_or("unknown"))) };
     match tab_table::find(id) {
         Some(t) if t.needs.is_none_or(suite::built) => (t.make)(g, rs),
-        _ => match crate::plugins::maker(id) {
-            Some(make) => make(g, rs),
-            None => unbuilt(),
-        },
+        _ => unbuilt(),
     }
 }
 struct Unbuilt(&'static str);
@@ -282,8 +279,6 @@ pub struct Shell {
     content_rect: Option<egui::Rect>,
     thumb_at: u64,
     thumb_last: Instant,
-    fetching: HashMap<&'static str, mpsc::Receiver<Result<(), String>>>,
-    fetch_tried: bool,
     auto_shot: Option<(PathBuf, u32)>,
     scenario_done: bool,
     last: Instant,
@@ -496,8 +491,6 @@ impl Shell {
             content_rect: None,
             thumb_at: u64::MAX,
             thumb_last: Instant::now(),
-            fetching: HashMap::new(),
-            fetch_tried: false,
             auto_shot: auto_shot.map(|p| (p, 0)),
             scenario_done: false,
             last: Instant::now(),
@@ -816,15 +809,12 @@ impl eframe::App for Shell {
         {
             self.touched = true;
         }
-        self.poll_fetches(ctx);
         crate::sfx::play::set_master(if self.prefs.muted { 0.0 } else { 1.0 - self.prefs.volume_down });
         self.tab_strip(ui);
         self.rebuild_tick(ctx);
         let Some(_module) = self.module else {
             let wall: Vec<&'static Module> =
                 self.prefs.wall.iter().filter_map(|w| suite::module(w)).filter(|m| suite::built(m.id)).collect();
-            let downloading: Vec<&'static Module> = self.fetching.keys().filter_map(|id| suite::module(id)).collect();
-            self.home.downloading = downloading;
             let mut recent: Vec<(std::time::SystemTime, PathBuf, &'static Module)> =
                 wall.iter().flat_map(|m| self.recent_here(m.id).into_iter().map(move |f| (mtime(&f), f, *m))).collect();
             recent.sort_by(|a, b| b.0.cmp(&a.0));
@@ -944,12 +934,8 @@ impl eframe::App for Shell {
                         }
                     }
                     home::Act::Add(m) => {
-                        if suite::built(m.id) {
-                            if !self.prefs.wall.iter().any(|w| w == m.id) {
-                                self.prefs.wall.push(m.id.to_string());
-                            }
-                        } else {
-                            self.fetch_module(m, ctx);
+                        if !self.prefs.wall.iter().any(|w| w == m.id) {
+                            self.prefs.wall.push(m.id.to_string());
                         }
                     }
                     home::Act::Remove(m) => {

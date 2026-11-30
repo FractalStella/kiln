@@ -1,6 +1,6 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 use eframe::wgpu;
-use kiln_rs::{import, model, plugins, shell, shot};
+use kiln_rs::{import, model, shell, shot};
 
 fn main() -> anyhow::Result<()> {
     let args: Vec<String> = std::env::args().collect();
@@ -49,24 +49,6 @@ fn main() -> anyhow::Result<()> {
         for n in doc.notes.iter().take(5) {
             println!("note: {n}");
         }
-        return Ok(());
-    }
-    if args.len() >= 3 && args[1] == "--check-modules" {
-        let mut n = 0;
-        for e in std::fs::read_dir(&args[2])?.flatten() {
-            let p = e.path();
-            if p.extension().is_some_and(|x| x == "so" || x == "dll") {
-                match plugins::load(&p) {
-                    Ok(id) => {
-                        n += 1;
-                        println!("ok    {id:<9} {}", p.display());
-                    }
-                    Err(e) => println!("FAIL  {}: {e}", p.display()),
-                }
-            }
-        }
-        let built: Vec<&str> = kiln_rs::suite::MODULES.iter().filter(|m| kiln_rs::suite::built(m.id)).map(|m| m.id).collect();
-        println!("{n} module files loaded; modules available: {}", built.join(" "));
         return Ok(());
     }
     let (mut open, mut auto, mut tab) = (None, None, None);
@@ -118,11 +100,6 @@ fn main() -> anyhow::Result<()> {
     let test_mode = auto.is_some() || kiln_rs::dev_env("KILN_INPUT").is_ok();
     let data_dir = shell::data_dir(test_mode);
     shell::install_panic_hook(data_dir.clone().or_else(|| shell::data_dir(false)));
-    if let Some(d) = &data_dir {
-        for (file, why) in plugins::load_all(d) {
-            eprintln!("module {file}: {why}");
-        }
-    }
     let prefs = data_dir.as_deref().map(shell::Prefs::load).unwrap_or_default();
     let mut options = eframe::NativeOptions::default();
     let (size, pos) = shell::restore_geometry(&prefs);

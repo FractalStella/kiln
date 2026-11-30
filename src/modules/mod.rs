@@ -12,7 +12,6 @@ pub mod brushes;
 pub mod scene3d;
 pub use scene3d as build;
 pub mod customize;
-#[cfg(not(feature = "plugins"))]
 pub mod cut;
 pub mod desk;
 pub mod dialogue;
@@ -20,7 +19,6 @@ pub mod dialogue;
 pub mod engine;
 pub mod fd;
 pub mod foley;
-#[cfg(not(feature = "plugins"))]
 pub mod font;
 pub mod generate;
 pub mod jams;
@@ -34,7 +32,6 @@ pub mod patterns;
 #[path = "patterns/hd.rs"]
 mod patterns_hd;
 pub mod photo;
-#[cfg(not(feature = "plugins"))]
 pub mod pixel;
 pub mod playtest;
 pub mod pose;

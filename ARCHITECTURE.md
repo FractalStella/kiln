@@ -2,7 +2,6 @@
 
 ## Crates
 - `kiln-rs` (this folder): library `src/lib.rs` plus the program `src/main.rs`.
-- `plugin-crates/*`: each re-includes one module's sources with `#[path]` and exports it as a loadable file. Only `./install.sh --split` uses them.
 
 ## The shell and its tabs
 - `src/app/shell.rs` owns the window, the open project, the tab strip, undo and saving.
@@ -32,10 +31,10 @@ A tab with `shell_undo() == true` uses the shell's snapshot undo (`undo_entries`
 | `audio/` | sound synthesis |
 | `lang/` | the Ember language and script checking |
 | `services/` | the `--serve` server, optional C#, the Godot/Unity export switch |
-| `platform/` | operating system and network: commands, secrets, updates, ffmpeg, plugin loading |
+| `platform/` | operating system and network: commands, secrets, updates, ffmpeg |
 | `util/` | small helpers with no interface: geometry, image formats, text, files |
 
-`src/lib.rs` re-exports the moved modules under their old names, so `crate::theme` and `crate::ui::theme` are the same thing. The 2D rig runtime (`doc.rs`, `model.rs`, `rig.rs`, `rig/`) is still at the top.
+`src/lib.rs` re-exports the moved modules under their old names, so `crate::theme` and `crate::ui::theme` are the same thing. The 2D rig runtime (`crate::doc`, `crate::model`, `crate::rig`) lives in `modules/rig2d/`.
 
 ## Adding a module
-Touch each of these: `src/app/suite.rs` (the list), the tab table (`src/app/shell/tab_table.rs`: constructor and description), `src/modules/mod.rs`, the `m-*` features in `Cargo.toml`, `tabs::origin_label`, `src/modules/library/insight.rs`, and `plugin-crates/` if it should be downloadable. Add a note in `docs/vault/Modules/`.
+Touch each of these: `src/app/suite.rs` (the list), the tab table (`src/app/shell/tab_table.rs`: constructor and description), `src/modules/mod.rs`, `tabs::origin_label`, `src/modules/library/insight.rs`. Add a note in `docs/vault/Modules/`.

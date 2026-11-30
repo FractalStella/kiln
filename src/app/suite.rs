@@ -347,32 +347,10 @@ pub const ALL_TABS: &[&str] = &[
 ];
 
 pub fn built(id: &str) -> bool {
-    let id = base_id(id);
-    (compiled(id) && !crate::plugins::separate(id)) || crate::plugins::loaded(id)
-}
-fn compiled(id: &str) -> bool {
-    match id {
-        "customize" => true,
-        "rig" => cfg!(feature = "m-rig"),
+    match base_id(id) {
         "engine" => cfg!(feature = "m-engine"),
-        "model" | "level" => cfg!(feature = "m-build"),
-        "particles" | "brushes" | "ref" | "tiles" | "rooms" | "pose" | "foley" | "playtest" | "jams" | "projects" | "ui" | "scenes"
-        | "team" | "photo" | "vector" => true,
-        "paint" => cfg!(feature = "m-paint"),
-        "texture" => cfg!(feature = "m-texture"),
-        "story" => cfg!(feature = "m-story"),
-        "fonts" => cfg!(feature = "m-fonts"),
-        "audio" => cfg!(feature = "m-audio"),
-        "assets" => cfg!(feature = "m-assets"),
-        "scribe" => cfg!(feature = "m-scribe"),
-        "present" => cfg!(feature = "m-present"),
-        "database" => cfg!(feature = "m-database"),
-        "cut" => cfg!(feature = "m-cut"),
-        "pixel" => cfg!(feature = "m-pixel"),
-        "board" => cfg!(feature = "m-board"),
-        "notes" => cfg!(feature = "m-notes"),
-        "mind" => cfg!(feature = "m-mind"),
-        _ => false,
+        "foley" | "pose" | "rooms" => true,
+        id => MODULES.iter().any(|m| m.id == id),
     }
 }
 pub fn renamed(id: &str) -> &str {

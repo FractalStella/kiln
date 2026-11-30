@@ -314,7 +314,8 @@ Measure with `cargo build --timings` before and after (when no one else is build
   - 27: only `ui/texture.rs` and `json_entry`. Confirm dialogs and waveforms **left**: they differ in look and wording.
   - 28: only `ui/view2d.rs::zoom_about` (six canvases). Full `View2d` and shared timeline **left**: coordinates, limits and rulers all differ.
   - 29 and M10, M12-M14: done. `tabs` is now `modules` (alias `crate::tabs` kept), `build` is `scene3d` (alias kept), root `modules/` is `plugin-crates/`. M13: Rig 2D runtime files sit in `modules/rig2d/` under their old module names.
-- Open: 17 and 30 (owner), 18 (skipped: tiny win, and gating the server removes `--serve` from the Kiln edition), 20, 21 (needs golden tests run), 24-29 (splits and shared UI; 26-28 need hand tests), M10-M14.
+- 17 and 30 done (owner: "remove all that's deprecated"): old start page and `hosted()` gone; split build gone (`plugin-crates/`, module loader and download, `dylib`, `libloading`, `profile.dyn`, `install.sh --split`, the `plugins` and per-module `m-*` features; `m-engine` stays).
+- Open: none, apart from the parts of 21, 27, 28 left on purpose. Was: 17 and 30 (owner), 18 (skipped: tiny win, and gating the server removes `--serve` from the Kiln edition), 20, 21 (needs golden tests run), 24-29 (splits and shared UI; 26-28 need hand tests), M10-M14.
 
 **2026-11-30: steps 3, 6, 7 done** (both editions compile, no tests run). Step 6: `as_any_mut_` and `MAX_PRIMS` kept (live code uses them).
 

@@ -2122,119 +2122,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e2db585e1d738fc771bf08a151420d3ed193d9d895a36df7f6f8a9456b911ddc"
 
 [[package]]
-name = "kiln-board"
-version = "0.8.0"
-dependencies = [
- "ab_glyph",
- "arboard",
- "eframe",
- "image",
- "kiln-rs",
- "rayon",
- "rfd",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "kiln-cut"
-version = "0.8.0"
-dependencies = [
- "ab_glyph",
- "eframe",
- "image",
- "kiln-rs",
- "rayon",
- "rfd",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "kiln-database"
-version = "0.8.0"
-dependencies = [
- "ab_glyph",
- "eframe",
- "image",
- "kiln-rs",
- "rayon",
- "rfd",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "kiln-fonts"
-version = "0.8.0"
-dependencies = [
- "ab_glyph",
- "eframe",
- "image",
- "kiln-rs",
- "rayon",
- "rfd",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "kiln-mind"
-version = "0.8.0"
-dependencies = [
- "ab_glyph",
- "eframe",
- "image",
- "kiln-rs",
- "rayon",
- "rfd",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "kiln-notes"
-version = "0.8.0"
-dependencies = [
- "ab_glyph",
- "eframe",
- "image",
- "kiln-rs",
- "rayon",
- "rfd",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "kiln-pixel"
-version = "0.8.0"
-dependencies = [
- "ab_glyph",
- "eframe",
- "image",
- "kiln-rs",
- "rayon",
- "rfd",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "kiln-present"
-version = "0.8.0"
-dependencies = [
- "ab_glyph",
- "eframe",
- "image",
- "kiln-rs",
- "rayon",
- "rfd",
- "serde",
- "serde_json",
-]
-
-[[package]]
 name = "kiln-rs"
 version = "0.29.2"
 dependencies = [
@@ -2256,7 +2143,6 @@ dependencies = [
  "glam",
  "gltf",
  "image",
- "libloading",
  "md5",
  "naga",
  "rayon",
@@ -2273,22 +2159,6 @@ dependencies = [
  "ureq",
  "weezl 0.2.1",
  "winresource",
- "zip",
-]
-
-[[package]]
-name = "kiln-scribe"
-version = "0.8.0"
-dependencies = [
- "ab_glyph",
- "eframe",
- "image",
- "kiln-rs",
- "rayon",
- "rfd",
- "serde",
- "serde_json",
- "ttf-parser",
  "zip",
 ]
 

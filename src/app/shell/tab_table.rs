@@ -72,33 +72,24 @@ pub(super) const TABS: &[TabDef] = &[
         blurb: "A game engine for 2D and 3D: scenes, scripts, play and export",
         make: |_, _| engine::new(),
     },
-    #[cfg(not(feature = "plugins"))]
     TabDef {
         id: "font",
         needs: None,
         blurb: "Make a font: draw each character here, or print a template, fill it in and scan it. Exports .ttf",
         make: font::new,
     },
-    #[cfg(not(feature = "plugins"))]
     TabDef {
         id: "scribe",
         needs: None,
         blurb: "Write documents in Markdown with a page header and footer",
         make: |_, _| office::scribe::new(),
     },
-    #[cfg(not(feature = "plugins"))]
     TabDef { id: "present", needs: None, blurb: "Slides and a presenter view", make: |_, _| office::present::new() },
-    #[cfg(not(feature = "plugins"))]
     TabDef { id: "database", needs: None, blurb: "Tables with formulas, sorting and CSV", make: |_, _| office::database::new() },
-    #[cfg(not(feature = "plugins"))]
     TabDef { id: "board", needs: None, blurb: "Task board: cards, labels, due dates", make: |_, _| desk::board::new() },
-    #[cfg(not(feature = "plugins"))]
     TabDef { id: "notes", needs: None, blurb: "Linked notes and a project wiki", make: |_, _| desk::notes::new() },
-    #[cfg(not(feature = "plugins"))]
     TabDef { id: "mind", needs: None, blurb: "Mind maps and idea boards", make: |_, _| desk::mind::new() },
-    #[cfg(not(feature = "plugins"))]
     TabDef { id: "pixel", needs: None, blurb: "Pixel art and sprite animation", make: |_, _| pixel::new() },
-    #[cfg(not(feature = "plugins"))]
     TabDef { id: "cut", needs: None, blurb: "Video editor for trailers and cutscenes", make: |_, _| cut::new() },
 ];
 

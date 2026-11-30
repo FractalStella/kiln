@@ -51,14 +51,6 @@ Grep-only archive. When Kiln went comment-free (2026-11-23), the code comments t
 - window geometry comes only from our prefs (eframe's own window persistence is off so the two never fight)
 - end the process right here: worker threads (audio, file watchers, exports) or a slow GPU / audio driver teardown must never keep an
 
-## src/plugins.rs
-- A module file must say it was built for exactly this engine.
-- Loaded libraries are never closed: their code may be running in the window at any time.
-- Safety: module files are built from this repository against this exact engine (checked by `ABI` below and by the dynamic linker,
-- which refuses a file whose engine symbols do not match). Loading runs no code besides the entry point.
-- Load every module file in the data folder; files that do not fit this engine are left for `fetch` to replace.
-- written beside its final name and renamed, so a half-written file is never loaded
-
 ## src/project.rs
 - Read a piece of a project. A failure is recorded instead of silently dropping the data.
 
@@ -236,7 +228,6 @@ Grep-only archive. When Kiln went comment-free (2026-11-23), the code comments t
 - A cell reserved for GPU-drawn (animated) content. Returns the slot; `fresh` is true when the caller must draw it.
 
 ## src/modules/mod.rs
-- files when the engine is built with the `plugins` feature (see `plugins.rs`). Fonts is loaded by path so that its sub-files resolve
 - The change log lives outside `Shared` so that `Shared { textures, next_id }` literals elsewhere keep compiling; there is one live library per process.
 - tests never open native dialogs
 - The project was just written by an explicit save (never autosave).

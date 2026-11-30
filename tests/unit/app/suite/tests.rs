@@ -31,7 +31,5 @@ fn table_is_consistent() {
     assert_eq!(module("animate").map(|m| m.id), Some("model"));
     assert_eq!(module("pose").map(|m| m.id), Some("model"));
     assert_eq!(tab_for(Path::new("a.KROOM")), Some("rooms"));
-    if cfg!(feature = "m-audio") {
-        assert_eq!(module_for(Path::new("jump.ksfx")).map(|m| m.id), Some("audio"));
-    }
+    assert_eq!(module_for(Path::new("jump.ksfx")).map(|m| m.id), Some("audio"));
 }

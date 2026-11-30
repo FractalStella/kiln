@@ -347,51 +347,6 @@ impl Shell {
         }
     }
 
-    pub(super) fn fetch_module(&mut self, m: &'static Module, ctx: &egui::Context) {
-        if suite::built(m.id) || !crate::plugins::separate(m.id) || self.fetching.contains_key(m.id) {
-            return;
-        }
-        let Some(d) = self.data_dir.clone() else {
-            notify(Level::Warn, format!("Kiln {} is not part of this build", m.title));
-            return;
-        };
-        self.fetching.insert(m.id, crate::plugins::fetch(m.id, d, ctx.clone()));
-    }
-
-    pub(super) fn poll_fetches(&mut self, ctx: &egui::Context) {
-        if !self.fetch_tried {
-            self.fetch_tried = true;
-            let want: Vec<&'static Module> = self
-                .prefs
-                .wall
-                .iter()
-                .filter_map(|w| suite::module(w))
-                .filter(|m| crate::plugins::separate(m.id) && !suite::built(m.id))
-                .collect();
-            for m in want {
-                self.fetch_module(m, ctx);
-            }
-        }
-        let done: Vec<(&'static str, Result<(), String>)> =
-            self.fetching.iter().filter_map(|(id, rx)| rx.try_recv().ok().map(|r| (*id, r))).collect();
-        for (id, r) in done {
-            self.fetching.remove(id);
-            let t = suite::module(id).map_or(id, |m| m.title);
-            match r {
-                Ok(()) => {
-                    if !self.prefs.wall.iter().any(|w| w == id) {
-                        self.prefs.wall.push(id.to_string());
-                    }
-                    notify(Level::Success, format!("Kiln {t} is downloaded and on your wall"));
-                }
-                Err(e) => notify(Level::Warn, format!("Kiln {t} could not be downloaded: {e}")),
-            }
-        }
-        if !self.fetching.is_empty() {
-            ctx.request_repaint_after(Duration::from_millis(250));
-        }
-    }
-
     pub(super) fn capture_thumb(&mut self, ctx: &egui::Context) {
         let (Some(file), Some(rect), Some(dir)) =
             (self.project_path.clone(), self.content_rect, self.data_dir.as_ref().map(|d| d.join("thumbs")))

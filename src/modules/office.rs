@@ -1,9 +1,6 @@
 pub mod csv;
-#[cfg(not(feature = "plugins"))]
 pub mod database;
 pub mod formula;
 pub mod md;
-#[cfg(not(feature = "plugins"))]
 pub mod present;
-#[cfg(not(feature = "plugins"))]
 pub mod scribe;
