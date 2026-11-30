@@ -26,7 +26,7 @@
   1. Saving: new assets save into the project with as few file dialogs as possible; every export button also has "Save to assets library". Project first.
   2. C#-style conversion lossless: keep `:=`, `-> void`, lambda-header comments; no breaking const renames.
   3. Redesign everything, current panels included: audit positions/docks/small rounded boxes (misaligned, hard to read), then fix. Then finish [[Redesign]] and the [[Dogfood]] game (needs ydotool; GUI on DP-2 only).
-- Card #225 = user-made custom modules through a scripting module (tentative; owner asked what it was). F7/F8 question open: `keymap.rs` gives Stop F8 and `settings.rs` gives Step F8; check which wins.
+- Card #225 (user-made modules by scripting) stays tentative: do not build. F7/F8 stay as they are (owner).
 - Gap pass 1 done 2026-11-30 (4 commits). [[GapTriage]] is **stale**: check the code before building a class B item. Already there: embedded close warning, Output times, Rig and Cut export on save.
 **Owner 2026-11-30: finish all the gaps before adding new features** ([[Gaps]], buildable ones: [[GapTriage]] class B). Also open: hand tests of the merges, the Blender bake and the cleanup (owner). Tests were not run (owner: "not yet"). [[Housekeeping]] §6 is done (parts of 21, 27, 28 left on purpose).
 - Not verified: downloading, unpacking and running 5.2.5 inside Kiln (the permission check stopped a manual run; URL, size, checksum, archive layout checked). Scripts ran with system 5.3.0: USD, Alembic, .blend figure OK; Blender 5+ has no .dae.

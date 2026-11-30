@@ -35,3 +35,5 @@
 - C# download: upload it to the releases if missing.
 - C#-style conversion: make it lossless.
 - Redesign everything, current panels included: positions, docks, the small rounded boxes (often misaligned, hard to read). Audit, then fix.
+- Card #225 stays tentative.
+- F7/F8 keys: keep as they are (told of the F8 Stop/Step default overlap).
