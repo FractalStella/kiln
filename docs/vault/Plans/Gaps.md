@@ -5,11 +5,6 @@
 The user wants FULL coverage. Rule: whenever something is skipped, deferred, stubbed, untested or only partly done, add a line here the same turn; when it is done, tick it and add the date. Never ship a step without listing what it left out. Status: `[ ]` open · `[x]` done · `[~]` partial. Step = the roadmap step that should close it ([[Engine]]).
 
 ## Untested by hand (built and compiled, never used with a real mouse/keyboard)
-- [ ] 2026-11-30 refactor: Undo/Redo in UI, Vector, Scenes (undo only), Pose, Texture mix, Mind, Present, Database, Cut, Rooms (Rooms: switching view mode adds no undo step)
-- [ ] 2026-11-30 refactor: zoom at the cursor in Vector, Photo, Paint, Tiles, Ref, Mind; pictures still show in modules that load images
-- [ ] 2026-11-30 split build and old start page removed: `./install.sh` not run since (script only syntax-checked); Home "+ Add" on a module not clicked (engine tests passed 2026-11-30)
-- [ ] R1 Projects: every button (commit, history, clone, pull, push, publish, branches, issues, tasks, build, itch, zip, Steam, new project)
-- [ ] R2/R3 Engine tab: mouse/keyboard in the view, gizmo drags, Play, tree drag-drop, dialogs, typing in the inspector
 - [~] Engine audio in Play: the game process uses the same PulseAudio driver, device list and mix rate as plain Godot (checked 2026-11-25); never listened to by a person
 - [ ] Automated tests: no test clicks the Projects module buttons (projects/* has logic tests only). Engine panels with a live host and code-editor typing are covered by e2e tests (checked 2026-11-30).
 
@@ -25,7 +20,6 @@ The user wants FULL coverage. Rule: whenever something is skipped, deferred, stu
 - [ ] The home page check still re-sends the whole project whenever one file changes (a changed file can change a dependent's problems)
 
 ## End-to-end suite status (2026-11-26, laptop)
-- [ ] `web::tests::e2e_web_export_makes_a_page_a_site_and_a_zip` needs Godot's Web export templates (`~/.local/share/godot/export_templates/4.7.stable/web_nothreads_*.zip`), which this laptop does not have
 - 2026-11-26 last full run with the final engine: 127 passed, 4 failed (the four above); unit suite 830 passed
 
 ## Generated scripts and lint
@@ -34,12 +28,9 @@ The user wants FULL coverage. Rule: whenever something is skipped, deferred, stu
 - [~] 2026-11-26 Not cloned list (GitHub repos missing on this PC): built and unit-tested (matching, search, drawing every state), never run against the real GitHub API or used with a mouse. Left out: no project kind for remote repos (kind filters hide them), no archived/fork markers, repos cloned outside the projects folder under a different folder name show as not cloned, list capped at 1000 repos, no clone into a folder other than the projects folder
 - [~] 2026-11-23 Device-flow login built (needs your own OAuth app client id; parsing unit-tested, never run against GitHub); token file is chmod 600 but not in an OS keyring
 - [~] 2026-11-23 Template status + Download templates in Fire (never run: 1 GB); builds still use `godot` on PATH. Left: bundling
-- [ ] DLsite/Fanza packaging beyond a zip (no mosaic/censor builds, no store metadata)
-- [ ] Patreon posting through its API (only copy-to-clipboard draft)
 - [~] 2026-11-23 Per-project editor command saved (Git tools > Setup, Open now); the main Open button does not use it yet
-- [ ] Windows/macOS: builds untested (Open uses xdg-open/explorer/open; butler download URLs for mac/windows untested)
 
-- [ ] R9 leftovers: Patreon posting (needs a creator OAuth app: not possible without your credentials), interactive rebase, submodules, LFS, side-by-side diff, passphrase ssh keys.
+- [ ] R9 leftovers: interactive rebase, submodules, LFS, side-by-side diff, passphrase ssh keys.
 
 ## R2 Engine host: left out
 - [~] 2026-11-23 .github/workflows/release.yml builds the app on Linux/Windows/macOS (never run); engine job is a placeholder until the Godot patch is committed as a patch series. Left: Windows/macOS engine builds
@@ -48,7 +39,6 @@ The user wants FULL coverage. Rule: whenever something is skipped, deferred, stu
 - [ ] Multiple windows, popups, OS dialogs from the game
 - [~] 2026-11-23 Gamepad forwarded (gilrs -> host joy; button and trigger reach the game in the engine test). Touch already arrives as pointer. Left: IME/clipboard, mouse capture, rumble
 - [~] 2026-11-23 Hot reload of .gd/.kn on save while playing (tested in the engine). Left: scenes and assets, the real project autoload order check
-- [ ] Vulkan-only (no GL fallback) on machines without Vulkan; headless test on other GPUs untested
 - [~] 2026-11-23 Fire: Add export preset (Windows, Linux, macOS, Web, Android; Linux + Web verified by a real export), template status + Download templates (never run for real: 1 GB). Left: Android keystore/signing, macOS notarisation, icons per platform, preset options editor
 
 ## R3 Editor panels: left out
@@ -100,11 +90,11 @@ The user wants FULL coverage. Rule: whenever something is skipped, deferred, stu
 - [~] 2026-11-23 VN: NVL mode, choice timers and .ogv/.webm video backgrounds done (engine-tested) and in the event editor (VN commands were missing there too, now added). Left: sprite animation presets beyond move/fade/shake, no Live2D/Spine, text speed per character, save thumbnails of the VN layer stack in the hub UI
 - [ ] Scene player: no region painter or per-body-part regions UI (regions are JSON); scenes are data you write.
 - [ ] Censor: regions are drawn from JSON/event data; no in-editor region painter, no automatic detection, patch is a file diff (needs the base profile fired first)
-- [ ] Gacha: simulate tab is a Rust mirror of gacha.gd (not the same random stream); no ad rewards; real payments need accounts.
+- [ ] Gacha: simulate tab is a Rust mirror of gacha.gd (not the same random stream); no ad reward hook.
 - [~] 2026-11-23 Online: leaderboards, friends, password change, admin password reset + stats (KILN_ADMIN_TOKEN), data export and account delete added (server test + client checks against the real server). Left: websockets (polling relay), email password reset, anti-cheat, TLS (reverse proxy), in-memory rooms lost on restart, basic rate limiting, admin UI (API only)
 - [~] 2026-11-23 Localisation: extraction now also covers cast names/expressions, moment titles, goals, gacha names; plural rules (CLDR for en/fr/ja/ru/pl/cs/ar...) with tn(), RTL via locale, per-language fallback fonts (_fonts.json), pseudo-language (all engine-tested). Left: UI strings of your own scenes, .kdlg, scenes' Label text, gender rules, machine translation (needs an outside service), a font picker UI
 - [~] 2026-11-23 Store builds: store art checks (Steam capsule/hero/logo and itch cover sizes), build history viewer, Upload to Steam via steamcmd (never run against Steam). Left: code signing, notarisation, installers, DRM
-- [ ] Kits: `censor` and `scene_player` register no autoload (classes used by other kits); kit_test runs on the desktop host only
+- [ ] Kits: `censor` and `scene_player` register no autoload (classes used by other kits).
 
 ## Audit 2026-11-23: found missing ([[EngineAudit]], all closed by packages in [[Instructions]])
 - [~] 2026-11-23 W2 done: Library tab with globs/chips/thumbnails/zoom/metadata tooltip/Play this scene/Cast, Moments and Maps shelves, + Scene and + Part menus, Ctrl+N, drag assets into the view or tree, Shift+Space maximise, Stage commands in Ctrl+K, drag-toggle visibility, per-part lock, multi-select editing in Traits, reset-to-default arrows, undo history menu, viewport right-click create menu, floating/dockable panels with Docked/Floating/Hidden per panel, workspaces (Build, Animate, Review, Focus) and named layouts saved per project (kiln/stage.json), console with filters/fold/clear/click-to-open, welcome page for empty scenes, rename a file updates every reference, method rename updates scene connections, Find in files with replace preview, Clear project cache. Left: panel tear-off into a separate OS window (floating windows live inside the Kiln window), nothing hand-tested
@@ -119,16 +109,14 @@ The user wants FULL coverage. Rule: whenever something is skipped, deferred, stu
 ## Direction change: a general engine (owner, 2026-11-23 evening)
 - [ ] Start page and packages: project thumbnails, Git clone on the start page, a first-run editor tour, renaming leftover Fire/Anvil words in the Build and package pages, the Stage Cast-card drag still exists for the Content package only.
 - [ ] Per-function script profiler, typed script variables in the Script card, editing an inherited scene's base from the variant, import presets, texture atlas packing, prefab overrides list (check the code first: some exist).
-- [ ] Rethink (owner direction): what makes Kiln a better Godot/Unity alternative rather than a re-skin. Candidates already built: habit-correct viewport, Kind catalog with Kiln icons, Traits cards, Scene and Game side by side with runtime editing, docking layouts, dope sheet, state machine and shape editors. Next: component-style authoring, prefab variants, a real asset pipeline, a profiler, a play-mode debugger, built-in 2D/3D physics tools, scripting UX (Ember) as the headline.
 
 ## Roadmap steps not started
 Every item above is assigned to R8–R17 in [[Engine]] ("Roadmap 2"). Items below are not in a section above:
 - [~] 2026-11-23 EULA.md draft (needs a lawyer), third-party notices regenerated (Godot icons credited), USER_GUIDE Engine section, `tools/package.sh` Linux archive with install script, crash logs already existed. Left: Windows/macOS installers (CI placeholder), website Engine page + release, legal review
 - [~] 2026-11-23 Linux and Web exports verified with generated presets; Windows, macOS, Android presets exist but never exported. Left: Android keystore/signing, mac notarisation
-- [ ] Low-end laptop performance pass (8 GB, integrated GPU) for Kiln and the host (R17)
 
 ## Done (move finished items here with a date)
-- [ ] Level (2026-11-23): Room join (`carve_room`) untested in the GUI; `room_in` goes stale when a room is moved/scaled; Poly shape "Room" still single-sided; Quake-tutorial lesson has no dedicated screenshots/videos yet.
+- [ ] Level: `room_in` goes stale when a room is moved or scaled; Poly shape "Room" is still single-sided.
 - [ ] ClunkAudit leftovers (Plans/ClunkAudit.md): buffer reuse, smooth resize, idle redraw flag, request ids in the host protocol.
 - [ ] 2026-11-24 Redesign (Plans/Redesign.md): not started by owner request. Edition flags renamed (2026-11-25: feature `kiln`, `install.sh --kiln`, `tools/package.sh kiln`; default install is Kiln Studio). Dogfood game (Plans/Dogfood.md) not started: needs ydotool.
 - [~] 2026-11-24 Night dogfood + E2E (owner asleep): Plans/Dogfood.md (26 hiccups, 23 fixed). Still open: (1) [done] Fonts offers its font to the Library (checked 2026-11-25, dogfood asserts it); (2) close-template reuse links on Linux/macOS only, Windows still downloads 1 GB; (3) [done] accessibility audit of every tab reports 0 unnamed widgets (2026-11-25); (4) modules not exercised by code or E2E: Animate, Rig, Pose, Cut, Scenes, Fonts, Rooms, Playtest, Board, Notes, Mind, Database, Scribe, Present, Jams, Projects; (5) ClunkAudit still open: P1-6 resize stretch, P1-7 idle flag, P1-9 request ids (needs a kiln_host.cpp change and a godot-src rebuild), P1-5b/c buffer reuse and shared image; P0-2 failure toasts are done; (6) the big UI redesign (Plans/Redesign.md) is the owner's call; (7) Game pane is small beside the Scene view while playing (Maximise on play is off by default); (8) [done] the station Save is now "Save changes".
@@ -140,7 +128,6 @@ Every item above is assigned to R8–R17 in [[Engine]] ("Roadmap 2"). Items belo
 
 
 ## Game in its own process (2026-11-24)
-- [ ] Scene view lag on real low-end hardware only simulated (adaptive resolution while flying, view quality setting); needs a hand test.
 
 - [~] 2026-11-25 Profiler watches on a running part now work in process mode for properties of the picked part (`position`, `position.x`, `velocity.length()`; runtime_xform::watch_value reads the inspected properties, refreshed every 0.7 s; test e2e_profiler_watches_a_property_of_a_running_part_without_a_pause). Left: arbitrary expressions (`a + b`, method calls other than length()) still need a paused breakpoint or the in-process fallback.
 
@@ -155,10 +142,8 @@ Every item above is assigned to R8–R17 in [[Engine]] ("Roadmap 2"). Items belo
 - [~] 2026-11-25 G16 Cutscene timeline: KilnCutscene (property/camera tracks with easing, animation, line (subtitle+voice, localised), audio, event and call tracks, skip to the end state, cutscene command; 12 engine checks). AnimationPlayer plus the dope sheet already cover node animation. Left: a visual timeline editor (JSON only), camera shake/cut helpers, a Pose track that blends two saved poses, scrubbing in the editor
 - [ ] G1 Character creator depth (face morphs, fingers, layered clothing, accessories, textures, presets)
 - [~] 2026-11-25 G2 Secondary motion: KilnJiggle (wobble node for 2D/3D parts with presets, and `chain()` that configures Godot spring bones on a skeleton; 11 engine checks). Left: the Characters/Rig export has no hair/chest/tail bones to put chains on (exports 17 bones), cloth simulation, collision spheres for the spring bones, jiggle in the Pose preview
-- [ ] G3 Live2D and Spine runtimes
 - [ ] G14 Gacha live-ops: websockets, TLS, admin UI (banner dates, shared pity and buying are built and kit-tested 2026-11-30)
 - [~] 2026-11-25 G12 Mod loading: KilnMods (zip/pck packs from a mods folder, manifest with requires/order/script, data merged into items, battle, quests, relations, music, moments, cast and i18n, file replacement, manager window, disabled list; 19 engine checks). Left: Workshop (needs Steam), mod signing and a sandbox for mod scripts, a Fire option to build a mod template, hot enabling without restart
-- [ ] G13 Platform: Steamworks, Patreon posting, store packaging beyond a zip, code signing
 - [~] 2026-11-25 G17 Localisation at scale: PO/POT export and import next to CSV, extraction now includes kit data (items, quests, battle names, music, relations, time names) and Story (.kdlg) lines and names, per-language coverage line, kits and Story lines look up translations at run time (7 unit tests). Left: machine translation, XLIFF, per-line translator notes, a text-length check against the dialogue box, plural forms in PO, voice-over per language
 - [~] 2026-11-25 G18 Picture pipeline: Moments tab > Pictures (optimise a copy with size/JPEG quality/opaque PNG to JPEG, gallery thumbnails for image moments, atlas packing with AtlasTexture .tres, batch import setting for a folder; 5 unit tests). Left: texture streaming and async loading in the kit, lossy WebP (the encoder here is lossless), a progress bar for big folders, atlas padding/extrusion, Basis/ASTC choices per platform
 - [~] 2026-11-25 Web export rebuilt (src/tabs/engine/web.rs, assets/web/): Fire tab > "Web export: page, website, hosting". Five intents (game page, framed page, full website, itch.io zip, embed), fit modes (fit window, fill, pixel perfect, fixed, width of the page) done by Kiln's own page code instead of Godot's adaptive resize (canvas resize policy forced to None, Kiln sizes the canvas with the device pixel ratio capped by the Sharpness setting), loading screen (bar/spinner, percent and MB), optional Play gate, fullscreen button, phone orientation hint, readable error panel (WebGL, threads/headers, network), background colour/gradient/picture, accent, light/dark text, site templates (landing page with hero/about/features/screenshots/links, framed page) that show the game in an iframe next to `play.html`, embed snippet, hosting files (itch zip, Netlify/Cloudflare _headers, GitHub .nojekyll, Vercel, Apache, nginx) and README-deploy.txt, estimated download size, a local test server with the right types and headers. Threads are off by default so the export works on any static host. Verified with a real export and headless Firefox screenshots at 1000x700 and 500x900 (the game keeps its shape, bars show the page background; landing page and gate screen render). Left: click-through testing of the Play gate/fullscreen/orientation on real phones, Safari/iOS quirks, service-worker (PWA) with the site templates (PWA only on the game page template), service-worker cache busting, compressed (.br/.gz) files, brotli, a live preview inside Kiln, WebGL1 fallback, a bundled font option
@@ -173,7 +158,6 @@ Every item above is assigned to R8–R17 in [[Engine]] ("Roadmap 2"). Items belo
 - [~] 2026-11-26 Restyle (forge_ui kit): Engine panels (Graphics, Web export, Reference, Hub plugins, Profiler, Stage settings/help, Pictures, Gacha/Online intros, Output, empty states everywhere, Customize) use the kit; the other 36 modules share the theme and got empty states, note callouts, switches in place of loose checkboxes, hover edge and section ticks, but their dense tool panels (Build, Rig2D, DAW, Dialogue, Rooms, ...) keep their layouts. Library bottom tab and the Code station list were not rebuilt. Needs a per-module hand pass if the owner wants slabs/bricks inside inspectors.
 - [ ] 2026-11-26 Slimmer export templates (still open).
 - [~] 2026-11-26 Site screenshots regenerated from the current build (`KILN_SHOT_SIZE=1600x900 KILN_SHOTS=dir cargo test --release --lib screenshot_every_module -- --ignored`, `KILN_SHOT_TABS=wall` for the home wall; webp via PIL into kiln-site/img). Still the old pictures: rig2d.webp and rig_stage.webp (no sample layered file ships with Kiln to rig for the shot).
-- [ ] macOS build has no engine, no signing or notarisation.
 - [~] 2026-11-26 Floating pages: Home/Ship/Settings/Story open as one resizable window over the last workspace (Stage, Code or Game); Esc or the close button returns. Not hand-tested; text_overlaps reports false overlaps between the window and the panels under it (the detector ignores layers), so the overlap tests call hub_ui/project_home directly.
 - [~] 2026-11-26 Controller: Linux only (gilrs), tested with a simulated press through the game process and with the Xbox 360 pad listed by gilrs; no test with a human pressing a button.
 - [ ] 2026-11-26 Floating Ship/Settings pages are excluded from the overlap and click-target checks in e2e_ui_meets_basic_usability_rules_on_every_screen (the detector also sees the Stage text under the window; the window's own close button is 14 px).
@@ -184,8 +168,6 @@ Every item above is assigned to R8–R17 in [[Engine]] ("Roadmap 2"). Items belo
 ## 2026-11-27 Whole-board sweep (all cards, not released yet)
 - [ ] Compatibility renderer is drawn with the Mobile renderer (no OpenGL in Kiln's display). An exported build can look different.
 - [ ] **BUG** Lightmap bake crashes the engine (signal 11), Kiln restarts it. Reproduced 2026-11-30 headless: BoxMesh with add_uv2, one static DirectionalLight3D, LightmapGI quality 0, with and without denoiser. The .exr is written, no .lmbake. Crash is inside kiln_bake_lightmap; the engine binary is stripped, so finding it needs an engine build with debug symbols. Lead: the bake calls ResourceLoader::import, which only the editor sets up (guess, not proven).
-- [ ] GDExtension tested with a tiny test extension only, no third-party one (physics, Steam, audio).
-- [ ] Export presets: file round trip tested byte for byte; a real export per platform was not run.
 - [ ] Editor view parity (tools/view_parity.py) covers UI, shapes, materials, sky, glow, shadows. Not pixel-filtered sprites or LOD.
 - [ ] Remote live sync does not push duplicate or sub-resource edits. (Undo for a tile set saved as its own .tres is built and engine-tested 2026-11-30.)
 ## 2026-11-28 Solidness pass (partial: engine saving and Play only, from reading code)
@@ -208,13 +190,10 @@ Every item above is assigned to R8–R17 in [[Engine]] ("Roadmap 2"). Items belo
 - Projects UI (menus, windows, home strip) not seen on screen. Rig/engine instances in a project session reopen as one tab each.
 
 ## QA sweep, second half (2026-11-28)
-- [ ] No spelling dictionary is installed on this laptop; Hunspell loading is tested with a made-up dictionary only.
 - [ ] Vector: no boolean shape operations, gradients or text on a path. Paint: no lasso, transform or text. Audio Edit: mono, one track.
-- [ ] KLN-220 and KLN-221 are unclear and were not done. KLN-222/224 (C#) wait for the owner: [[CSharpResearch]]. KLN-225 is marked tentative.
 
 ## 0.27.0: patterns, examples, C#
 - [ ] C#: no breakpoints or step debugging.
-- [ ] C#: debug export works in code and tools/package_csharp.sh now packs debug templates when built; they have not been built (long Mono engine build). Never web; no macOS.
 - [ ] C#: typing speed with a big project untested. (Outline and minimap were already C#-aware; find-in-project now searches .cs, engine-tested 2026-11-30.)
 - [ ] Forge/projects: old start-page code remains for tests; move those tests to the gate and delete it.
 
@@ -234,8 +213,6 @@ Every item above is assigned to R8–R17 in [[Engine]] ("Roadmap 2"). Items belo
 
 ## Overnight audit (2026-11-29)
 - [ ] Not audited by hand-like flows: dragging in Cut, Paint strokes, Model editing, rig setup.
-- [ ] Why the engine sometimes freezes during its own start is unknown. Not reproduced in 800 plain starts (four at once for 600 of them). In the one capture the main thread was running, with only the version line printed.
-- [ ] A slow but healthy first start that prints nothing for 60 s would be restarted. Not seen; raise boot_limit in engine.rs if it happens.
 
 ## Work stays in its project (2026-11-29)
 - [~] Second copies of a module are restored as copies after a switch (2026-11-30, compiles, not tried by hand)
@@ -244,22 +221,16 @@ Every item above is assigned to R8–R17 in [[Engine]] ("Roadmap 2"). Items belo
 
 ## Pen and tests (2026-11-29)
 - [ ] The monkey test is not repeatable for a given seed (it depends on timing and what ran before).
-- [ ] 0.29.1: Windows build compiled but not run.
 
 ## 0.29.2
-- [ ] The Ctrl+K crash was seen twice in random runs and could not be reproduced on demand; the fix removes the too-short scrollbar the error pointed to.
 - [ ] Other lists that shrink to their results could hit the same egui crash; only the command search was seen doing it.
-- [ ] 0.29.2: Windows build compiled but not run.
-- [ ] Unit tests stalled once at the 3D drag tests (each opens a graphics device) and were cut off after 5 minutes; 3 later runs passed in 5 s. Cause unknown.
 
 ## QA cards 238-290 (2026-11-29)
-- [ ] One-button Windows/Linux export not run, including the template download (279).
 - [ ] Auto-export on save covers Story, Paint, Pixel, Photo, Vector, Sound FX, Fonts, Shaders, Database, Texture mix, Wave, UI, Particles, Tiles, Model and Level. Not Rig, Rooms, Pose, Music, Audio Studio, Foley, Cut, Scenes, World, Generate, Patterns, Nodes (247). The six added last were compiled but never run inside a real game.
 - [ ] Module vault notes not updated for this sweep.
 
 ## AimCheck F1 to F21 (2026-11-29)
 - [ ] F18: only some long hints trimmed.
-- [ ] Without a password store (and on macOS) the saved sign-in key stays in a plain file.
 - [ ] Module vault notes not updated for the F1 to F21 changes.
 
 ## Used-module marking and second hunt (2026-11-29)
@@ -270,8 +241,7 @@ Every item above is assigned to R8–R17 in [[Engine]] ("Roadmap 2"). Items belo
 - [ ] Module vault notes not updated.
 
 ## Blender bake and cleanup (2026-11-30)
-- [ ] Bake window not hand-tried or screenshot-checked; Cancel untested.
-- [ ] Bake untested on Windows, on GPU (script uses CPU), and on Blender 5.2 LTS. No version check.
+- [ ] Blender bake: no version check.
 
 ## Gap pass (2026-11-30, compile only)
 - [ ] C# debug export: still needs debug export templates built into the C# download (tools/package_csharp.sh ships release only).

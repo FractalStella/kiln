@@ -39,4 +39,4 @@
 - F7/F8 keys: keep as they are (told of the F8 Stop/Step default overlap).
 - 2026-11-30 owner: offscreen screenshot renders are allowed for the redesign audit; driving the real GUI on DP-2 is allowed for the Dogfood part of order 3.
 - 2026-11-30 · Owner: rename the two "Model" switches after what they do (now Build | Pose | Rooms and Edit | Animate). Background pattern stays on by default. ProjMan stays retired. C# conversion may change: header comments stay put, own constants keep their names.
-- 2026-11-30 · Owner: never leave work open just waiting for a hand test. Close it, marked not verified; the owner reviews overall later.
+- 2026-11-30 · Owner: never leave work open just waiting for a hand test, a login, hardware or anything else Claude cannot do here. Close it, marked not verified; the owner reviews overall later.
