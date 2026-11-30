@@ -25,7 +25,7 @@ accesskit = ["eframe/accesskit"]
 full = ["m-engine", "kiln"]
 # Kiln: every creative module without the game engine (smaller; Kiln Studio is Kiln plus the engine)
 kiln = ["m-rig", "m-build", "m-animate", "m-paint", "m-texture", "m-story", "m-fonts", "m-audio", "m-assets", "m-scribe", "m-present", "m-database", "m-cut", "m-pixel", "m-board", "m-notes", "m-mind"]
-m-engine = []
+m-engine = ["dep:gilrs", "dep:md5"]
 m-rig = []
 m-build = []
 m-animate = []
@@ -61,7 +61,7 @@ egui-wgpu = "0.37.0"
 egui = { version = "0.37.0", default-features = false, features = ["monochrome_emoji_fonts"] }
 flate2 = "1.1.10"
 tar = "0.4"
-gilrs = "0.11"
+gilrs = { version = "0.11", optional = true }
 git2 = { version = "0.20", default-features = false, features = ["vendored-libgit2", "https", "ssh", "vendored-openssl"] }
 glam = "0.34.1"
 gltf = { version = "1.4.1", default-features = false, features = ["utils", "KHR_lights_punctual", "KHR_materials_unlit", "KHR_materials_emissive_strength", "extras", "names"] }
@@ -81,7 +81,7 @@ weezl = "0.2.1"
 tiny_http = "0.12"
 argon2 = { version = "0.5", default-features = false, features = ["alloc"] }
 getrandom = "0.3"
-md5 = "0.7"
+md5 = { version = "0.7", optional = true }
 zip = { version = "9.1.3", default-features = false, features = ["deflate"] }
 sha2 = "0.10"
 
