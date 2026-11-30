@@ -18,6 +18,7 @@ pub mod geonodes;
 pub mod graph;
 pub mod matmore;
 pub mod matnodes;
+pub mod mtoon;
 pub mod meshcut;
 pub mod meshplus;
 pub mod meshtools;

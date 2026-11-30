@@ -128,7 +128,7 @@ pub fn ui(ui: &mut egui::Ui, p: &Prop) {
         ui.add(egui::TextEdit::singleline(&mut name).hint_text("Name").desired_width(120.0));
         if ui.button("Keep in library").clicked() {
             if let Err(why) = keep(&folder, &name, p) {
-                crate::notifications::notify(crate::notifications::Level::Warn, why);
+                crate::tabs::notify(crate::tabs::Level::Warn, why);
             }
             ui.ctx().forget_all_images();
         }

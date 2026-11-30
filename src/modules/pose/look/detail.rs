@@ -838,7 +838,7 @@ pub fn controls(ui: &mut egui::Ui, p: &mut Prop) {
         ui.label(egui::RichText::new("Outfit").color(theme::BONE2));
         ui.horizontal_wrapped(|ui| {
             for (i, n) in OUTFITS.iter().enumerate() {
-                if crate::theme::small(ui, n).clicked() {
+                if crate::theme::small(ui, *n).clicked() {
                     outfit(&mut p.look, i);
                 }
             }
@@ -846,7 +846,7 @@ pub fn controls(ui: &mut egui::Ui, p: &mut Prop) {
         ui.label(egui::RichText::new("Age").color(theme::BONE2));
         ui.horizontal_wrapped(|ui| {
             for (i, n) in AGES.iter().enumerate() {
-                if crate::theme::small(ui, n).clicked() {
+                if crate::theme::small(ui, *n).clicked() {
                     age(p, i);
                 }
             }

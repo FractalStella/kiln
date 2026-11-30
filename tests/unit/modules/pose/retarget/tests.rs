@@ -13,7 +13,7 @@ fn an_exported_character_clip_comes_back_as_the_same_pose_on_the_same_figure() {
     raised[11] = [-40.0, 0.0, 0.0];
     p.pose = still.clone();
     let keys = vec![(0.0, still.clone()), (1.0, raised.clone())];
-    let bytes = glbfig::build_clip(&p, "again", "wave", &keys).unwrap();
+    let bytes = glbfig::build_clip(&p, false, "again", "wave", &keys).unwrap();
     let back = clips_from_glb(&bytes, h).unwrap();
     let end = back[0].1.last().unwrap().1.clone();
     for (want, got) in [(still, back[0].1[0].1.clone()), (raised, end)] {
