@@ -428,7 +428,11 @@ fn make() -> Engine {
     Engine {
         crash: Crash::default(),
         fcol: Default::default(),
-        xf: Xf::default(),
+        xf: {
+            let mut xf = Xf::default();
+            xf.x.gate.picked = shot.is_some();
+            xf
+        },
         bin: bin_path(),
         proj: projects.first().cloned(),
         projects,

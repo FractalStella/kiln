@@ -346,17 +346,13 @@ impl Music {
                     for k in 0..self.d.sfx.len() {
                         ui.horizontal(|ui| {
                             let (id, name) = (self.d.sfx[k].id.clone(), self.d.sfx[k].name.clone());
-                            if ui
-                                .add(
-                                    egui::Button::selectable(
-                                        self.sfx_id.as_ref() == Some(&id),
-                                        if name.is_empty() { "Untitled".to_string() } else { name },
-                                    )
-                                    .truncate()
-                                    .min_size(vec2((ui.available_width() - 26.0).max(40.0), 22.0)),
-                                )
-                                .clicked()
-                            {
+                            let wide = (ui.available_width() - 40.0).max(40.0);
+                            let button = egui::Button::selectable(
+                                self.sfx_id.as_ref() == Some(&id),
+                                if name.is_empty() { "Untitled".to_string() } else { name },
+                            )
+                            .truncate();
+                            if ui.add_sized([wide, 22.0], button).clicked() {
                                 self.sfx_id = Some(id);
                                 self.sx.play_soon = self.sx.auto;
                             }
