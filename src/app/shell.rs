@@ -23,9 +23,11 @@ macro_rules! cx {
 }
 
 mod prefs;
+mod tab_table;
 #[allow(unused_imports)]
 use prefs::*;
 pub use prefs::{Prefs, data_dir, restore_geometry};
+use tab_table::tab_blurb;
 mod modules;
 #[allow(unused_imports)]
 use modules::*;
@@ -74,69 +76,9 @@ pub(crate) fn make_tab(i: usize, g: &Gpu, rs: &egui_wgpu::RenderState) -> Box<dy
     make_tab_id(crate::suite::tab_ids()[i], g, rs)
 }
 pub(crate) fn make_tab_id(id: &str, g: &Gpu, rs: &egui_wgpu::RenderState) -> Box<dyn Tab> {
-    use crate::suite::built as on;
     let unbuilt = || -> Box<dyn Tab> { Box::new(Unbuilt(suite::ALL_TABS.iter().copied().find(|t| *t == id).unwrap_or("unknown"))) };
-    match id {
-        "rig2d" if on("rig") => Box::new(rig2d::Rig2d::new(g, rs)),
-        "model" if on("model") => build::new_model(g, rs),
-        "level" if on("level") => build::new_level(g, rs),
-        "paint" if on("paint") => paint::new(g, rs),
-        "generate" if on("texture") => generate::new(g, rs),
-        "patterns" if on("texture") => patterns::new(g, rs),
-        "shaders" if on("texture") => shaders::new(g, rs),
-        "nodes" if on("texture") => nodes::new(g, rs),
-        "dialogue" if on("story") => dialogue::new(g, rs),
-        "studio" if on("audio") => studio::new(g, rs),
-        "music" if on("audio") => music::new(g, rs),
-        "daw" if on("audio") => music::new_daw(g, rs),
-        "library" if on("assets") => library::new(g, rs),
-        "particles" => particles::new(),
-        "brushes" => brushes::new(),
-        "ref" => refboard::new(),
-        "customize" => customize::new(),
-        "tiles" => tiles::new(),
-        "rooms" => rooms::new(),
-        "pose" => pose::new(),
-        "foley" => foley::new(),
-        "playtest" => playtest::new(),
-        "jams" => jams::new(),
-        "projects" => projects::new(),
-        "engine" => {
-            #[cfg(feature = "m-engine")]
-            {
-                engine::new()
-            }
-            #[cfg(not(feature = "m-engine"))]
-            {
-                unbuilt()
-            }
-        }
-        "uidesign" => uidesign::new(),
-        "scenes" => scenes::new(),
-        "team" => crate::tabs::teamtab::new(),
-        "photo" => crate::tabs::photo::new(),
-        "texmix" => crate::tabs::texmix::new(),
-        "vector" => crate::tabs::vector::new(),
-        "wavedit" => crate::tabs::wavedit::new(),
-        "soundfx" if on("audio") => music::new_sfx(),
-        #[cfg(not(feature = "plugins"))]
-        "font" => font::new(g, rs),
-        #[cfg(not(feature = "plugins"))]
-        "scribe" => office::scribe::new(),
-        #[cfg(not(feature = "plugins"))]
-        "present" => office::present::new(),
-        #[cfg(not(feature = "plugins"))]
-        "database" => office::database::new(),
-        #[cfg(not(feature = "plugins"))]
-        "board" => desk::board::new(),
-        #[cfg(not(feature = "plugins"))]
-        "notes" => desk::notes::new(),
-        #[cfg(not(feature = "plugins"))]
-        "mind" => desk::mind::new(),
-        #[cfg(not(feature = "plugins"))]
-        "pixel" => pixel::new(),
-        #[cfg(not(feature = "plugins"))]
-        "cut" => cut::new(),
+    match tab_table::find(id) {
+        Some(t) if t.needs.is_none_or(suite::built) => (t.make)(g, rs),
         _ => match crate::plugins::maker(id) {
             Some(make) => make(g, rs),
             None => unbuilt(),
@@ -404,53 +346,6 @@ pub struct Shell {
     ready: bool,
 }
 
-fn tab_blurb(id: &str) -> &'static str {
-    match id {
-        "model" => "3D modelling: meshes, edit modes, UVs, bones, painting",
-        "team" => "Your teammates",
-        "photo" => "Edit pictures and screenshots",
-        "texmix" => "Build your own textures from layers",
-        "vector" => "SVG drawing",
-        "wavedit" => "Edit sounds like in Audacity",
-        "soundfx" => "Retro game sound maker",
-        "particles" => "2D particle effects",
-        "brushes" => "Brush maker for Clip Studio, Photoshop and Procreate",
-        "ref" => "Reference pictures on a board",
-        "tiles" => "2D tile maps",
-        "pose" => "Posing stage with a mannequin",
-        "rooms" => "Room backgrounds for visual novels",
-        "foley" => "A library of short sounds",
-        "playtest" => "Tester feedback and bugs",
-        "uidesign" => "Game menus and HUDs, exported as Godot Control scenes",
-        "scenes" => "Click-through scene viewers: menu, Rig characters, clips, dialogue, sounds",
-        "level" => "Brush level editor: blocks, rooms, face textures, colliders, fog, lights",
-        "world" => "3D world / terrain layout",
-        "rig2d" => "2D character rigging and animation (PSD / CLIP layers, bones, meshes, timeline), Moho / Spine style",
-        "paint" => "Paint textures",
-        "generate" => "Generate textures procedurally",
-        "patterns" => "Tileable patterns",
-        "shaders" => "Shaders and screen effects",
-        "nodes" => "Animation node graphs",
-        "scribe" => "Write documents in Markdown with a page header and footer",
-        "present" => "Slides and a presenter view",
-        "database" => "Tables with formulas, sorting and CSV",
-        "board" => "Task board: cards, labels, due dates",
-        "jams" => "Game jams: deadlines, themes, rules and your entries",
-        "projects" => "Your projects: git status, commits, history, new projects",
-        "engine" => "A game engine for 2D and 3D: scenes, scripts, play and export",
-        "notes" => "Linked notes and a project wiki",
-        "mind" => "Mind maps and idea boards",
-        "pixel" => "Pixel art and sprite animation",
-        "cut" => "Video editor for trailers and cutscenes",
-        "dialogue" => "Branching dialogue",
-        "font" => "Make a font: draw each character here, or print a template, fill it in and scan it. Exports .ttf",
-        "studio" => "Record and clean up voice lines",
-        "music" => "Tracker: compose music and sounds",
-        "daw" => "Arrange audio tracks and mix",
-        "library" => "Every asset made in Kiln, ready to export",
-        _ => "",
-    }
-}
 fn nice_title(t: &str) -> String {
     match t {
         "DAW" => "DAW".into(),
