@@ -11,6 +11,22 @@ pub struct Dragging {
     pub plane_n: Vec3,
 }
 
+pub const SCULPT_LAYER: &str = "Sculpt layer ";
+
+pub fn keep_layer(o: &mut Object, before: Vec<[f32; 3]>) -> bool {
+    if before.len() != o.mesh.verts.len() {
+        return false;
+    }
+    let sculpted = o.mesh.verts.clone();
+    let name = (1..)
+        .map(|k| format!("{SCULPT_LAYER}{k}"))
+        .find(|n| !o.morphs.iter().any(|m| m.name == *n))
+        .unwrap_or_else(|| SCULPT_LAYER.to_string());
+    o.mesh_mut().verts = before;
+    o.morphs.push(Morph { name, weight: 1.0, verts: sculpted });
+    true
+}
+
 #[derive(Default)]
 pub struct SculptState {
     pub pen: Option<f32>,
@@ -21,6 +37,7 @@ pub struct SculptState {
     filter_strength: Option<f32>,
     seed: u32,
     boxing: Option<egui::Pos2>,
+    layer_from: Option<(ObjId, Vec<[f32; 3]>)>,
 }
 
 impl BuildTab {
@@ -374,8 +391,69 @@ impl BuildTab {
                     self.sculpt_edit(scene, "mesh filter", |m| sm::filter(m, f, strength, seed));
                 }
             });
+            self.layer_rows(ui, scene);
             self.multires_rows(ui, scene);
         });
+    }
+
+    fn layer_rows(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene) {
+        let Some(id) = self.sel.active().filter(|i| scene.obj(*i).is_some_and(|o| o.is_mesh())) else { return };
+        let open = self.sculpt.layer_from.as_ref().is_some_and(|l| l.0 == id);
+        let mut act = 0;
+        ui.horizontal_wrapped(|ui| {
+            ui.label("Layers");
+            if open {
+                if ui.button("Keep as layer").on_hover_text("What you sculpted since Start becomes a layer with its own strength").clicked() {
+                    act = 2;
+                }
+                if ui.button("Drop it").on_hover_text("Keeps the strokes in the mesh without making a layer").clicked() {
+                    act = 3;
+                }
+            } else if ui.button("Start layer").on_hover_text("Sculpt, then keep the change as a layer you can fade or delete").clicked() {
+                act = 1;
+            }
+        });
+        let layers: Vec<usize> = scene
+            .obj(id)
+            .map(|o| (0..o.morphs.len()).filter(|i| o.morphs[*i].name.starts_with(SCULPT_LAYER)).collect())
+            .unwrap_or_default();
+        let (mut changed, mut gone) = (false, None);
+        for i in layers {
+            let Some(o) = scene.obj_mut(id) else { break };
+            let m = &mut o.morphs[i];
+            ui.horizontal(|ui| {
+                ui.label(&m.name);
+                let slider = ui.add(crate::theme::slider(&mut m.weight, 0.0..=1.0));
+                changed |= slider.drag_stopped() || (slider.changed() && !slider.dragged());
+                if crate::theme::icon_btn(ui, "close", "Delete this layer").clicked() {
+                    gone = Some(i);
+                }
+            });
+        }
+        if let Some(i) = gone
+            && let Some(o) = scene.obj_mut(id)
+        {
+            o.morphs.remove(i);
+            changed = true;
+        }
+        match act {
+            1 => self.sculpt.layer_from = scene.obj(id).map(|o| (id, o.mesh.verts.clone())),
+            2 => {
+                if let (Some((_, before)), Some(o)) = (self.sculpt.layer_from.take(), scene.obj_mut(id)) {
+                    if keep_layer(o, before) {
+                        changed = true;
+                    } else {
+                        self.toast("The mesh gained or lost points (dynamic detail or remesh), so no layer could be made");
+                    }
+                }
+            }
+            3 => self.sculpt.layer_from = None,
+            _ => {}
+        }
+        if changed {
+            scene.touch();
+            self.commit(scene, "sculpt layer");
+        }
     }
 
     fn sculpt_edit(&mut self, scene: &mut BuildScene, what: &'static str, change: impl FnOnce(&mut emesh::EMesh)) {

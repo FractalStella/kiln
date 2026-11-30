@@ -28,9 +28,10 @@ pub enum Kind {
     Rotate,
     SlideRelax,
     Pose,
+    Cloth,
     Mask,
 }
-pub const KINDS: [(Kind, &str, &str); 23] = [
+pub const KINDS: [(Kind, &str, &str); 24] = [
     (Kind::Draw, "Draw", "Push the surface along its normal (Shift digs in)"),
     (Kind::DrawSharp, "Draw Sharp", "A thin, hard stroke: folds and cuts"),
     (Kind::Clay, "Clay", "Builds up flat layers, like pressing clay on"),
@@ -52,6 +53,7 @@ pub const KINDS: [(Kind, &str, &str); 23] = [
     (Kind::Nudge, "Nudge", "Pushes points along the stroke"),
     (Kind::Rotate, "Rotate", "Twists what is under the brush"),
     (Kind::SlideRelax, "Slide Relax", "Evens out the points without changing the shape"),
+    (Kind::Cloth, "Cloth", "Drags like fabric: the surface keeps its size and folds"),
     (Kind::Pose, "Pose", "Bends a limb round the edge of the brush"),
     (Kind::Mask, "Mask", "Paint where brushes cannot reach (Shift erases)"),
 ];
@@ -60,7 +62,7 @@ impl Kind {
         matches!(self, Kind::Grab | Kind::ElasticGrab | Kind::Thumb | Kind::Pose | Kind::Rotate)
     }
     pub fn follows(self) -> bool {
-        matches!(self, Kind::SnakeHook | Kind::Nudge | Kind::ClayThumb)
+        matches!(self, Kind::SnakeHook | Kind::Nudge | Kind::ClayThumb | Kind::Cloth)
     }
 }
 
@@ -351,7 +353,7 @@ pub fn stroke(m: &mut EMesh, b: &BrushSet, kind: Kind, stamp: Stamp, memory: &mu
                     let sideways = to - normal * to.dot(normal);
                     p + sideways * (amount * 3.0 * w).min(1.0) * sign
                 }
-                Kind::SnakeHook => p + travel * w,
+                Kind::SnakeHook | Kind::Cloth => p + travel * w,
                 Kind::Nudge => p + (travel - normals[i] * travel.dot(normals[i])) * w,
                 Kind::SlideRelax => {
                     let ns = &links[i];
@@ -374,7 +376,55 @@ pub fn stroke(m: &mut EMesh, b: &BrushSet, kind: Kind, stamp: Stamp, memory: &mu
     if let Some(values) = new_mask {
         store_mask(m, &values);
     }
+    if kind == Kind::Cloth && memory.base.len() == m.verts.len() {
+        for image in images(b) {
+            keep_lengths(m, &memory.base, image.point(stamp.center), stamp.radius * 2.0, &mask, &hidden, 12);
+        }
+    }
     touched
+}
+
+pub fn keep_lengths(
+    m: &mut EMesh,
+    rest: &[Vec3],
+    centre: Vec3,
+    reach: f32,
+    mask: &[f32],
+    hidden: &HashSet<u32>,
+    rounds: usize,
+) {
+    let free: Vec<f32> = (0..m.verts.len())
+        .map(|i| {
+            if hidden.contains(&(i as u32)) {
+                return 0.0;
+            }
+            let d = rest[i].distance(centre) / reach.max(1e-6);
+            (1.0 - mask.get(i).copied().unwrap_or(0.0)) * (1.0 - d * d).clamp(0.0, 1.0)
+        })
+        .collect();
+    let edges: Vec<Edge> =
+        m.all_edges().into_iter().filter(|e| free[e.0 as usize] > 0.0 || free[e.1 as usize] > 0.0).collect();
+    let mut now: Vec<Vec3> = m.verts.iter().map(|p| v3(*p)).collect();
+    for _ in 0..rounds {
+        for e in &edges {
+            let (a, b) = (e.0 as usize, e.1 as usize);
+            let want = rest[a].distance(rest[b]);
+            let apart = now[b] - now[a];
+            let length = apart.length();
+            let share = free[a] + free[b];
+            if length < 1e-7 || share < 1e-6 {
+                continue;
+            }
+            let fix = apart * ((length - want) / length) * 0.5;
+            now[a] += fix * (free[a] / share) * free[a].min(1.0).sqrt();
+            now[b] -= fix * (free[b] / share) * free[b].min(1.0).sqrt();
+        }
+    }
+    for (i, p) in now.into_iter().enumerate() {
+        if free[i] > 0.0 && p.is_finite() {
+            m.verts[i] = p.to_array();
+        }
+    }
 }
 
 pub struct Held {

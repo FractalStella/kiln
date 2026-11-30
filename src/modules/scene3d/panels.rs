@@ -538,6 +538,25 @@ impl BuildTab {
             self.commit(scene, "rename scene");
         }
         crate::theme::section(ui, "Export as");
+        if self.kind == Kind::Model
+            && scene.objects.iter().any(|o| o.skin.is_some())
+            && ui.button("VRM character (.vrm)…").on_hover_text("VRM 1.0: needs a humanoid skeleton. Shape keys become expressions").clicked()
+        {
+            let made = glb::export_glb_plain(scene, cx.shared)
+                .map_err(|e| e.to_string())
+                .and_then(|bytes| crate::export::vrm::wrap(&bytes, &scene.name, "", &crate::tabs::pose::humanoid_role));
+            match made {
+                Ok(bytes) => {
+                    let n = format!("{}.vrm", glb::slug(&scene.name));
+                    crate::tabs::fd::save_bytes(
+                        move || crate::tabs::fd::Dialog::new().for_module(owner).add_filter("VRM", &["vrm"]).set_file_name(&n),
+                        bytes,
+                    );
+                    ui.close();
+                }
+                Err(why) => self.toast(why),
+            }
+        }
         let bundle = |ui: &mut egui::Ui| {
             let r = ui.add(egui::Button::new(egui::RichText::new(format!("{engine} bundle…")).strong()).min_size(vec2(ui.available_width(), 26.0))).on_hover_text(if crate::unity::is_unity() { "Pick a folder inside your project's Assets: glb + data file that Kiln's editor scripts turn into a ready-to-drag prefab with colliders, fog walls, materials, sounds and environment" } else { "Pick a folder inside your Godot project: glb + textures + environment + ready-to-drag scene + post-import script (paths follow the folder you pick)" });
             ui.label(

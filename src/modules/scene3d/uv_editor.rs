@@ -354,6 +354,7 @@ pub fn pick_corners(
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum UvOp {
     Cube,
+    ByAngle,
     Follow,
     Reset,
     Stitch,
@@ -371,7 +372,7 @@ pub enum UvOp {
 impl BuildTab {
     pub(super) fn uv_do(&mut self, scene: &mut BuildScene, id: ObjId, faces: &[usize], size: (u32, u32), op: UvOp) {
         let picked: HashSet<Corner> = self.uv.sel.clone();
-        let needs = !matches!(op, UvOp::Cube | UvOp::Follow | UvOp::Reset | UvOp::Relax);
+        let needs = !matches!(op, UvOp::Cube | UvOp::ByAngle | UvOp::Follow | UvOp::Reset | UvOp::Relax);
         if needs && picked.is_empty() {
             self.toast("Select something in the layout first");
             return;
@@ -399,6 +400,7 @@ impl BuildTab {
                 uv_tools::cube_project(m, faces);
                 Ok(None)
             }
+            UvOp::ByAngle => Ok(Some(format!("{} island(s), split where faces turn more than 66° or at seams", uv_tools::by_angle(m, faces, 66.0)))),
             UvOp::Reset => {
                 uv_tools::reset(m, faces);
                 Ok(None)
@@ -535,6 +537,7 @@ impl BuildTab {
         ui.horizontal_wrapped(|ui| {
             for (o, l, tip) in [
                 (UvOp::Cube, "Cube", "Project from six sides"),
+                (UvOp::ByAngle, "Auto by angle", "Cuts islands at sharp turns and seams, flattens and packs them"),
                 (UvOp::Follow, "Follow quads", "Unroll quads so they continue the active one in a straight grid"),
                 (UvOp::Reset, "Reset", "Each face fills the whole texture"),
                 (UvOp::Relax, "Relax", "Reduce stretching. Pinned points and island edges stay put"),

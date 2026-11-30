@@ -56,6 +56,106 @@ pub fn cube_project(m: &mut EMesh, faces: &[usize]) {
     }
 }
 
+pub fn by_angle(m: &mut EMesh, faces: &[usize], degrees: f32) -> usize {
+    let wanted: HashSet<usize> = faces.iter().copied().filter(|f| *f < m.faces.len()).collect();
+    let edges_of = |f: usize| {
+        let v = &m.faces[f].v;
+        (0..v.len()).map(|k| emesh::edge_key(v[k], v[(k + 1) % v.len()])).collect::<Vec<_>>()
+    };
+    let mut sides: HashMap<emesh::Edge, Vec<usize>> = HashMap::new();
+    for &f in &wanted {
+        for e in edges_of(f) {
+            sides.entry(e).or_default().push(f);
+        }
+    }
+    let seams: HashSet<emesh::Edge> = m.seams.iter().map(|s| emesh::edge_key(s[0], s[1])).collect();
+    let normals: HashMap<usize, Vec3> = wanted.iter().map(|&f| (f, m.face_normal(&m.faces[f]))).collect();
+    let limit = degrees.clamp(1.0, 89.0).to_radians().cos();
+    let mut order: Vec<usize> = wanted.iter().copied().collect();
+    order.sort_unstable();
+    let mut seen: HashSet<usize> = HashSet::new();
+    let mut islands: Vec<(Vec<usize>, Vec3)> = vec![];
+    for &start in &order {
+        if !seen.insert(start) {
+            continue;
+        }
+        let facing = normals[&start];
+        let (mut members, mut queue) = (vec![start], vec![start]);
+        while let Some(at) = queue.pop() {
+            for e in edges_of(at) {
+                if seams.contains(&e) {
+                    continue;
+                }
+                for &next in sides.get(&e).into_iter().flatten() {
+                    if !seen.contains(&next) && normals[&next].dot(facing) >= limit {
+                        seen.insert(next);
+                        members.push(next);
+                        queue.push(next);
+                    }
+                }
+            }
+        }
+        islands.push((members, facing));
+    }
+    let mut flat: Vec<(Vec<(usize, Vec<Vec2>)>, Vec2)> = islands
+        .iter()
+        .map(|(members, facing)| {
+            let n = facing.normalize_or(Vec3::Y);
+            let up = if n.y.abs() > 0.9 { Vec3::Z } else { Vec3::Y };
+            let x = up.cross(n).normalize_or(Vec3::X);
+            let y = n.cross(x);
+            let mut low = Vec2::splat(f32::MAX);
+            let mut high = Vec2::splat(f32::MIN);
+            let mut out: Vec<(usize, Vec<Vec2>)> = members
+                .iter()
+                .map(|&f| {
+                    let points = m.faces[f]
+                        .v
+                        .iter()
+                        .map(|&v| {
+                            let p = v3(m.verts[v as usize]);
+                            let q = Vec2::new(p.dot(x), p.dot(y));
+                            low = low.min(q);
+                            high = high.max(q);
+                            q
+                        })
+                        .collect();
+                    (f, points)
+                })
+                .collect();
+            for (_, points) in &mut out {
+                for q in points {
+                    *q -= low;
+                }
+            }
+            (out, (high - low).max(Vec2::splat(1e-6)))
+        })
+        .collect();
+    flat.sort_by(|a, b| b.1.y.total_cmp(&a.1.y));
+    let gap = flat.iter().map(|i| i.1.x * i.1.y).sum::<f32>().sqrt() * 0.01;
+    let widest = flat.iter().map(|i| i.1.x + gap).fold(0.0f32, f32::max);
+    let side = (flat.iter().map(|i| (i.1.x + gap) * (i.1.y + gap)).sum::<f32>().sqrt() * 1.15).max(widest);
+    let mut spots = vec![];
+    let (mut at, mut row) = (Vec2::ZERO, 0.0f32);
+    for (_, size) in &flat {
+        if at.x + size.x + gap > side + 1e-6 {
+            at = Vec2::new(0.0, at.y + row);
+            row = 0.0;
+        }
+        spots.push(at);
+        at.x += size.x + gap;
+        row = row.max(size.y + gap);
+    }
+    let whole = side.max(at.y + row).max(1e-6);
+    for ((members, _), spot) in flat.iter().zip(&spots) {
+        for (f, points) in members {
+            m.faces[*f].uv = points.iter().map(|q| ((*q + *spot) / whole).to_array()).collect();
+            m.faces[*f].tx.auto = false;
+        }
+    }
+    flat.len()
+}
+
 pub fn reset(m: &mut EMesh, faces: &[usize]) {
     for &f in faces {
         let n = m.faces[f].v.len();

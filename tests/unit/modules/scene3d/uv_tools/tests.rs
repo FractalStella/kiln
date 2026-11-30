@@ -88,3 +88,29 @@ fn weld_align_pin_and_relax() {
     assert_eq!(checker_pixels(64).len(), 64 * 64 * 4);
     assert_ne!(heat(0.0), heat(1.0));
 }
+
+#[test]
+fn auto_uv_by_angle_cuts_a_box_into_six_islands_that_stay_inside_the_square() {
+    let mut m = emesh::make_box(2.0, 3.0, 1.0);
+    let faces: Vec<usize> = (0..m.faces.len()).collect();
+    assert_eq!(by_angle(&mut m, &faces, 66.0), m.faces.len());
+    assert!(m.faces.iter().flat_map(|f| f.uv.iter()).all(|u| u.iter().all(|x| (-0.001..=1.001).contains(x))));
+}
+
+#[test]
+fn a_cloth_stroke_keeps_edge_lengths_closer_than_a_plain_pull() {
+    use super::super::sculptmesh as sm;
+    let stretched = |kind: sm::Kind| {
+        let mut m = emesh::make_plane(2.0, 2.0, 16, 16);
+        let rest: Vec<Vec3> = m.verts.iter().map(|p| v3(*p)).collect();
+        let mut memory = sm::Stroke::start(&m);
+        let brush = sm::BrushSet { kind, radius: 0.4, ..Default::default() };
+        let stamp = sm::Stamp { center: Vec3::ZERO, radius: 0.4, amount: 0.1, invert: false, travel: Vec3::new(0.2, 0.2, 0.2) };
+        assert!(sm::stroke(&mut m, &brush, kind, stamp, &mut memory) > 0);
+        m.all_edges()
+            .iter()
+            .map(|e| (v3(m.verts[e.0 as usize]).distance(v3(m.verts[e.1 as usize])) - rest[e.0 as usize].distance(rest[e.1 as usize])).abs())
+            .sum::<f32>()
+    };
+    assert!(stretched(sm::Kind::Cloth) < stretched(sm::Kind::SnakeHook) * 0.8);
+}

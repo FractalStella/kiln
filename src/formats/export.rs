@@ -7,6 +7,7 @@ use anyhow::{Result, bail};
 use rayon::prelude::*;
 use serde_json::{Value, json};
 mod gltf;
+pub mod vrm;
 pub use gltf::glb_for;
 #[allow(unused_imports)]
 use gltf::*;

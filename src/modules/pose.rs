@@ -23,6 +23,9 @@ mod scene;
 use scene::*;
 mod figures;
 pub use figures::Rig;
+pub fn humanoid_role(name: &str) -> Option<(u8, i8)> {
+    figures::bone_role(name)
+}
 #[allow(unused_imports)]
 use figures::*;
 mod draw;
