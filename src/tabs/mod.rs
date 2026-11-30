@@ -20,7 +20,6 @@ pub mod engine;
 pub mod fd;
 pub mod foley;
 #[cfg(not(feature = "plugins"))]
-#[path = "font.rs"]
 pub mod font;
 pub mod generate;
 pub mod jams;
@@ -31,6 +30,7 @@ pub mod office;
 pub mod paint;
 pub mod particles;
 pub mod patterns;
+#[path = "patterns/hd.rs"]
 mod patterns_hd;
 pub mod photo;
 #[cfg(not(feature = "plugins"))]

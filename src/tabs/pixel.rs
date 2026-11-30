@@ -7,7 +7,7 @@ use eframe::egui::{self, Color32, Rect, Vec2, pos2, vec2};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
-#[path = "pixel_retro.rs"]
+#[path = "pixel/retro.rs"]
 mod retro;
 
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
