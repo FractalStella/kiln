@@ -34,7 +34,7 @@ pub(super) fn icon_button(ui: &mut egui::Ui, name: &str, on: bool, tip: &str) ->
 }
 
 
-pub(super) fn file_icon(path: &Path) -> &'static str {
+#[cfg(test)] pub(super) fn file_icon(path: &Path) -> &'static str {
     match path.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase().as_str() {
         "tscn" | "scn" | "glb" | "gltf" | "fbx" | "obj" => "PackedScene", "gd" => "GDScript", "kn" => "GDScript", "tres" | "res" => "Object",
         "png" | "jpg" | "jpeg" | "webp" | "svg" | "bmp" | "tga" | "exr" | "hdr" => "ImageTexture", "gdshader" | "gdshaderinc" | "shader" => "Shader",
@@ -72,9 +72,9 @@ fn write_sections(text: &str, sections: &[(&str, &BTreeMap<String, String>)]) ->
     out.trim_end().to_string() + "\n"
 }
 
-pub(super) fn parse_folder_colors(text: &str) -> BTreeMap<String, String> { parse_section(text, "folder_colors") }
+#[cfg(test)] pub(super) fn parse_folder_colors(text: &str) -> BTreeMap<String, String> { parse_section(text, "folder_colors") }
 
-pub(super) fn write_folder_colors(text: &str, map: &BTreeMap<String, String>) -> String { write_sections(text, &[("folder_colors", map)]) }
+#[cfg(test)] pub(super) fn write_folder_colors(text: &str, map: &BTreeMap<String, String>) -> String { write_sections(text, &[("folder_colors", map)]) }
 
 pub(super) const FOLDER_ICONS: &[(&str, &str)] = &[("Folder", "Plain folder"), ("PackedScene", "Scenes"), ("ImageTexture", "Pictures"), ("Sprite2D", "Sprites"), ("MeshInstance3D", "3D models"), ("AudioStreamPlayer", "Sounds"), ("GDScript", "Scripts"), ("Shader", "Shaders"), ("Font", "Fonts"), ("Control", "Interface"), ("Animation", "Animations"), ("TileMapLayer", "Maps and tiles"), ("CharacterBody2D", "Characters"), ("Camera3D", "Cameras"), ("Environment", "Worlds"), ("GPUParticles2D", "Effects"), ("Skeleton3D", "Rigs"), ("Theme", "Themes"), ("Heart", "Favourites"), ("Key", "Data and keys"), ("Tools", "Tools"), ("Lock", "Locked")];
 

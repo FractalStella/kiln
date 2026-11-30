@@ -74,7 +74,7 @@ pub struct Quantized { pub palette: Vec<[u8; 3]>, pub transparent: Option<u8>, p
 
 const BAYER4: [[i32; 4]; 4] = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]];
 
-pub fn quantize(c: &Clip, dither: bool) -> Quantized { quantize_n(c, dither, 256, false) }
+#[cfg(test)] pub fn quantize(c: &Clip, dither: bool) -> Quantized { quantize_n(c, dither, 256, false) }
 pub fn quantize_n(c: &Clip, dither: bool, max: usize, reserve: bool) -> Quantized {
     let has_alpha = c.frames.par_iter().any(|f| f.chunks_exact(4).any(|p| p[3] < 128));
     let ncol = (max.clamp(8, 256) - (has_alpha || reserve) as usize).min(255 + !(has_alpha || reserve) as usize);

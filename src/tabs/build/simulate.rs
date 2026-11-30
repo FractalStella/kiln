@@ -99,7 +99,7 @@ pub fn step_bodies(bodies: &mut [Body], air: &Air, dt: f32) {
     }
 }
 
-pub fn run_bodies(bodies: &mut Vec<Body>, air: &Air, frames: u32, fps: f32, substeps: u32) -> Vec<Vec<(Vec3, Quat)>> {
+#[cfg(test)] pub fn run_bodies(bodies: &mut Vec<Body>, air: &Air, frames: u32, fps: f32, substeps: u32) -> Vec<Vec<(Vec3, Quat)>> {
     let mut out: Vec<Vec<(Vec3, Quat)>> = vec![bodies.iter().map(|b| (b.at, b.turn)).collect()];
     let steps = substeps.clamp(1, 64); let dt = 1.0 / fps.max(1.0) / steps as f32;
     for _ in 1..=frames.min(10_000) { for _ in 0..steps { step_bodies(bodies, air, dt); } out.push(bodies.iter().map(|b| (b.at, b.turn)).collect()); }
@@ -163,7 +163,7 @@ fn best_turn(rest: &[Vec3], now: &[Vec3], rest_middle: Vec3, middle: Vec3, start
     q
 }
 
-pub fn run_cloth(m: &EMesh, pins: &[f32], air: &Air, fabric: &Fabric, obstacles: &Obstacles, frames: u32, fps: f32) -> Vec<Vec<P3>> {
+#[cfg(test)] pub fn run_cloth(m: &EMesh, pins: &[f32], air: &Air, fabric: &Fabric, obstacles: &Obstacles, frames: u32, fps: f32) -> Vec<Vec<P3>> {
     run_cloth_driven(m, pins, air, fabric, obstacles, frames, fps, &mut |_| Some(Drive::default()))
 }
 

@@ -212,7 +212,7 @@ pub fn flatten_faces(m: &mut EMesh, faces: &HashSet<usize>, factor: f32, repeat:
     }
 }
 
-pub fn warp_of(m: &EMesh, f: &Face) -> f32 { let c = m.face_center(f); let n = m.face_normal(f); f.v.iter().map(|&v| (v3(m.verts[v as usize]) - c).dot(n).abs()).fold(0.0, f32::max) }
+#[cfg(test)] pub fn warp_of(m: &EMesh, f: &Face) -> f32 { let c = m.face_center(f); let n = m.face_normal(f); f.v.iter().map(|&v| (v3(m.verts[v as usize]) - c).dot(n).abs()).fold(0.0, f32::max) }
 
 #[cfg(test)]
 mod tests {

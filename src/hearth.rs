@@ -63,7 +63,7 @@ pub fn mark(p: &Painter, id: &str, c: Pos2, s: f32, col: Color32) {
 fn sh(c: [f32; 3], k: f32, fire: f32) -> [f32; 3] { [c[0] * k + FIRE[0] * fire, c[1] * k + FIRE[1] * fire, c[2] * k + FIRE[2] * fire] }
 fn rgb(c: [f32; 3]) -> Color32 { Color32::from_rgb(c[0].clamp(0.0, 255.0) as u8, c[1].clamp(0.0, 255.0) as u8, c[2].clamp(0.0, 255.0) as u8) }
 fn f3(c: Color32) -> [f32; 3] { [c.r() as f32, c.g() as f32, c.b() as f32] }
-fn face(dt: f32, db: f32, dl: f32, dr: f32, b: f32) -> usize { let m = dt.min(db).min(dl).min(dr); if m >= b { 4 } else if m == db { 1 } else if m == dt { 0 } else if m == dl { 2 } else { 3 } }
+#[cfg(test)] fn face(dt: f32, db: f32, dl: f32, dr: f32, b: f32) -> usize { let m = dt.min(db).min(dl).min(dr); if m >= b { 4 } else if m == db { 1 } else if m == dt { 0 } else if m == dl { 2 } else { 3 } }
 fn faces(l: f32) -> [(f32, f32); 5] { [(0.50, 0.0), (0.95, 0.30 * l), (0.82, 0.06 * l), (0.70, 0.02 * l), (0.66 + 0.30 * l, 0.07 * l)] }
 
 pub fn glazed_brick(p: &Painter, r: Rect, col: Color32, l: f32) {

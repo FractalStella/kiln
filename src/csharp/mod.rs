@@ -29,7 +29,7 @@ impl Setup {
          ("The engine's C# packages", has_package(&self.nupkgs(), "Godot.NET.Sdk"))]
     }
     pub fn ready(&self) -> bool { self.parts().iter().all(|p| p.1) }
-    pub fn can_edit(&self) -> bool { self.dotnet_binary().is_file() && self.language_server().is_file() }
+    #[cfg(test)] pub fn can_edit(&self) -> bool { self.dotnet_binary().is_file() && self.language_server().is_file() }
 
     pub fn env(&self) -> Vec<(&'static str, String)> {
         let sep = if cfg!(windows) { ';' } else { ':' };

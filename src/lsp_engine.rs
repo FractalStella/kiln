@@ -113,7 +113,7 @@ impl EngineBridge {
         EngineBridge { engine: engine_binary(), workers: HashMap::new(), failed: HashSet::new() }
     }
 
-    pub fn without_engine() -> EngineBridge {
+    #[cfg(test)] pub fn without_engine() -> EngineBridge {
         EngineBridge { engine: None, workers: HashMap::new(), failed: HashSet::new() }
     }
 

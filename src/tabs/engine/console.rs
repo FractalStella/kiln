@@ -56,7 +56,7 @@ pub(super) fn group_source(lines: &[String]) -> Option<(String, u32)> {
     lines.iter().skip(1).find_map(|line| source_of(line)).or_else(|| lines.first().and_then(|line| source_of(line)))
 }
 
-pub(super) fn collapse(lines: &[String]) -> Vec<(String, usize)> {
+#[cfg(test)] pub(super) fn collapse(lines: &[String]) -> Vec<(String, usize)> {
     let mut out: Vec<(String, usize)> = Vec::new();
     for line in lines {
         match out.last_mut() {

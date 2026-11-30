@@ -149,7 +149,7 @@ fn parent_map() -> &'static HashMap<&'static str, &'static str> {
     MAP.get_or_init(|| CLASS_LIST.lines().filter_map(|line| line.split_once(':')).collect())
 }
 
-pub fn class_exists(class: &str) -> bool {
+#[cfg(test)] pub fn class_exists(class: &str) -> bool {
     parent_map().contains_key(class)
 }
 

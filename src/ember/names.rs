@@ -4,7 +4,7 @@ use std::{collections::{HashMap, HashSet}, sync::OnceLock};
 static GLOBALS: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
 pub fn set_globals(names: Vec<String>) { if let Ok(mut g) = GLOBALS.lock() { *g = names; } }
 static PASCAL: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
-pub fn pascal_members() -> Vec<String> { PASCAL.lock().map(|g| g.clone()).unwrap_or_default() }
+#[cfg(test)] pub fn pascal_members() -> Vec<String> { PASCAL.lock().map(|g| g.clone()).unwrap_or_default() }
 pub fn globals() -> Vec<String> { GLOBALS.lock().map(|g| g.clone()).unwrap_or_default() }
 pub fn set_pascal_members(names: Vec<String>) { if let Ok(mut g) = PASCAL.lock() { *g = names; } }
 fn is_pascal_member(n: &str) -> bool { PASCAL.lock().map(|g| g.iter().any(|x| x == n)).unwrap_or(false) }

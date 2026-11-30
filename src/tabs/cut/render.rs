@@ -151,7 +151,7 @@ impl Doc {
         args.extend(["-c:v".into(), "libx264".into(), "-crf".into(), "19".into(), "-pix_fmt".into(), "yuv420p".into(), "-r".into(), self.fps.max(1).to_string(), "-movflags".into(), "+faststart".into(), "-t".into(), f3(g.dur), out.into()]);
         Ok((args, g.masks))
     }
-    pub fn ffmpeg_args(&self, out: &str) -> Result<Vec<String>, String> { Ok(self.export_plan(out, &mask_dir("export"))?.0) }
+    #[cfg(test)] pub fn ffmpeg_args(&self, out: &str) -> Result<Vec<String>, String> { Ok(self.export_plan(out, &mask_dir("export"))?.0) }
     pub fn preview_plan(&self, t: f32, w: u32, raw: Option<(usize, u8)>, dir: &str) -> Result<(Vec<String>, Vec<MaskJob>), String> {
         let h = ((w as f32 * self.h as f32 / self.w.max(1) as f32 / 2.0).round() as u32 * 2).max(2);
         let g = self.graph(&Opts { w, h, at: Some(t), audio: false, titles: false, raw, dir: dir.into() })?;

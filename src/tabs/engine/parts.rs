@@ -125,7 +125,7 @@ fn placeholder(s: &mut Section, hint: &str) {
     s.body.retain(|l| { let k = l.split('=').next().unwrap_or("").trim(); ["transform", "position", "rotation", "scale", "rotation_degrees", "visible"].contains(&k) });
 }
 
-pub(super) fn strip_nodes(doc: &mut Doc, excluded: &BTreeSet<String>, keep_placeholders: bool) { strip_nodes_in(doc, excluded, keep_placeholders, None) }
+#[cfg(test)] pub(super) fn strip_nodes(doc: &mut Doc, excluded: &BTreeSet<String>, keep_placeholders: bool) { strip_nodes_in(doc, excluded, keep_placeholders, None) }
 
 pub(super) fn strip_nodes_in(doc: &mut Doc, excluded: &BTreeSet<String>, keep_placeholders: bool, project: Option<&Path>) {
     let ext = ext_paths(doc);
@@ -176,7 +176,7 @@ pub(super) fn res_strings(text: &str) -> Vec<String> {
 
 pub(super) fn res_file(project: &Path, res: &str) -> PathBuf { project.join(res.trim_start_matches("res://")) }
 
-pub(super) fn dependencies(project: &Path, roots: &[String]) -> (Vec<Dep>, Vec<String>) { dependencies_with(project, roots, &HashMap::new(), &BTreeSet::new()) }
+#[cfg(test)] pub(super) fn dependencies(project: &Path, roots: &[String]) -> (Vec<Dep>, Vec<String>) { dependencies_with(project, roots, &HashMap::new(), &BTreeSet::new()) }
 
 pub(super) fn dependencies_with(project: &Path, roots: &[String], overrides: &HashMap<String, String>, excluded: &BTreeSet<String>) -> (Vec<Dep>, Vec<String>) {
     let mut seen: BTreeMap<String, &'static str> = BTreeMap::new(); let mut queue: Vec<String> = roots.to_vec(); let mut kits: BTreeSet<String> = BTreeSet::new();
@@ -421,7 +421,7 @@ fn dependencies_of_store(store: &Path, p: &Part) -> (Vec<String>, Vec<String>) {
     (vec![], kits.into_iter().collect())
 }
 
-pub(super) fn history_zip(store: &Path, id: &str, version: u32) -> PathBuf { store.join(id).join("history").join(format!("v{version}.zip")) }
+#[cfg(test)] pub(super) fn history_zip(store: &Path, id: &str, version: u32) -> PathBuf { store.join(id).join("history").join(format!("v{version}.zip")) }
 
 #[cfg(test)]
 mod tests {
