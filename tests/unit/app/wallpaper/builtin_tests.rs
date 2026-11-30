@@ -48,4 +48,5 @@ fn every_builtin_picture_decodes_at_full_size() {
         assert_eq!((picture.width(), picture.height()), (2560, 1440), "{name}");
     }
     assert!(BUILTIN.iter().any(|b| b.1 == "Ember by MissPauline"));
+    assert!(BUILTIN.iter().any(|b| b.1 == "Ember by SweaterWeather"));
 }

@@ -20,9 +20,10 @@ pub const SLOTS: [(&str, &str); 10] = [
     ("engine_story", "Engine story pages (Content package)"),
     ("loading", "Boot screen while a game loads"),
 ];
-pub const BUILTIN: [(&str, &str, &[u8]); 4] = [
+pub const BUILTIN: [(&str, &str, &[u8]); 5] = [
     ("forge_smith", "Ember by Fractal", include_bytes!("../../assets/backgrounds/forge_smith.jpg")),
     ("ember_pauline", "Ember by MissPauline", include_bytes!("../../assets/backgrounds/ember_pauline.jpg")),
+    ("ember_sweaterweather", "Ember by SweaterWeather", include_bytes!("../../assets/backgrounds/ember_sweaterweather.jpg")),
     ("ember_glow", "Ember glow", &[]),
     ("deep_slate", "Deep slate", &[]),
 ];
