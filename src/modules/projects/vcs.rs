@@ -440,7 +440,10 @@ pub fn auto_combine(p: &Path) -> usize {
         .conflicts()
         .map(|c| c.flatten().filter_map(|c| c.our.or(c.their).and_then(|x| String::from_utf8(x.path).ok())).collect())
         .unwrap_or_default();
-    files.iter().filter(|f| f.ends_with(".kboard") && combine_board_conflict(p, f).is_ok()).count()
+    files.iter().filter(|f| can_combine(f) && combine_board_conflict(p, f).is_ok()).count()
+}
+pub fn can_combine(file: &str) -> bool {
+    file.ends_with(".kboard") || file.ends_with(".kstory")
 }
 pub fn combine_board_conflict(p: &Path, file: &str) -> Result<(), String> {
     rescue(p, Some(file))?;
@@ -451,7 +454,11 @@ pub fn combine_board_conflict(p: &Path, file: &str) -> Result<(), String> {
         Ok(repo.find_blob(entry.id).map_err(e)?.content().to_vec())
     };
     let (mine, theirs) = (side(2)?, side(3)?);
-    let merged = super::board_merge::combine_boards(&mine, &theirs)?;
+    let merged = if file.ends_with(".kstory") {
+        super::story_merge::combine_stories(side(1).ok().as_deref(), &mine, &theirs)?
+    } else {
+        super::board_merge::combine_boards(&mine, &theirs)?
+    };
     crate::util::save_file(p.join(file), &merged).map_err(|x| x.to_string())?;
     idx.conflict_remove(Path::new(file)).map_err(e)?;
     idx.add_path(Path::new(file)).map_err(e)?;

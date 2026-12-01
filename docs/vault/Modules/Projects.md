@@ -34,3 +34,5 @@ vcs.rs = local git (all tested on temp repos); remote.rs = GitHub writes, device
 - 2026-12-01: Board conflicts combine by themselves on pull and merge; no Combine button.
 
 - 2026-12-01: Git Tracker tools file list refreshes every 3 s; Refresh button removed.
+
+- 2026-12-01: Story conflicts combine by themselves on pull/merge (projects/story_merge.rs): 3-way by graph/node/character id, functions/variables by name; clashing portrait pictures renumbered.

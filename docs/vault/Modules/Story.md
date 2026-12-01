@@ -28,3 +28,5 @@ Node canvas, node text editor on selection, characters list; play-through previe
 - Source: the board cards 238-290 and Plans/AimCheck, AimCheck2. Written 2026-11-30 from those lists; each line was not re-checked in the code.
 
 - 2026-12-01: Ink text follows the graph by itself (no Re-read button).
+
+- 2026-12-01: Story conflicts combine by themselves on pull/merge (projects/story_merge.rs): 3-way by graph/node/character id, functions/variables by name; clashing portrait pictures renumbered.

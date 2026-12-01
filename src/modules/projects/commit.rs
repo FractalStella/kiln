@@ -193,8 +193,8 @@ impl Commit {
             *self = Commit { project: project.to_path_buf(), ..Default::default() };
         }
         let mut files = vcs::file_states(project);
-        if files.iter().any(|f| f.conflicted && f.path.ends_with(".kboard")) && vcs::auto_combine(project) > 0 {
-            notify(Level::Success, "Boards combined: everyone's cards are kept");
+        if files.iter().any(|f| f.conflicted && vcs::can_combine(&f.path)) && vcs::auto_combine(project) > 0 {
+            notify(Level::Success, "Combined: everyone's work is kept");
             files = vcs::file_states(project);
         }
         self.take(files);
@@ -302,7 +302,7 @@ impl Commit {
                 ui.label(RichText::new("You and a teammate changed the same files").strong().color(theme::WARN));
                 ui.label(RichText::new("Pick whose version to keep for each one. The other version is saved in .git/kiln-rescue.").color(theme::BONE2));
                 if clashing.iter().any(|f| crate::suite::module_for(Path::new(f)).is_some()) {
-                    ui.label(RichText::new("Story and art files cannot be combined line by line. Keep one, then copy your changes over from the saved version.").color(theme::WARN));
+                    ui.label(RichText::new("Art and other Kiln files cannot be combined line by line. Keep one, then copy your changes over from the saved version.").color(theme::WARN));
                 }
                 egui::ScrollArea::vertical().id_salt("commit_conflicts").max_height(150.0).show(ui, |ui| {
                     for file in &clashing {

@@ -16,6 +16,7 @@ pub mod net;
 pub(crate) mod release;
 pub mod remote;
 pub mod board_merge;
+pub mod story_merge;
 mod tools;
 pub mod vcs;
 use core::{Kind, Project, Row};
