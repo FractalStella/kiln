@@ -136,7 +136,11 @@ func refresh() -> void:
 		b.disabled = not open
 		var thumb := str(m.get("thumb", ""))
 		if thumb != "" and ResourceLoader.exists(thumb) and (open or silhouettes):
-			b.icon = load(thumb)
+			var gfx := get_node_or_null("/root/KilnGraphics")
+			if gfx != null and not ResourceLoader.has_cached(thumb):
+				_icon_later(b, thumb, gfx)
+			else:
+				b.icon = load(thumb)
 			b.expand_icon = true
 			b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			b.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
@@ -145,6 +149,12 @@ func refresh() -> void:
 		b.pressed.connect(func() -> void: open_moment(id))
 		_grid.add_child(b)
 	_count.text = "%d%% unlocked   " % int(round(hub.completion() * 100.0))
+
+
+func _icon_later(button: Button, path: String, gfx: Node) -> void:
+	var tex: Resource = await gfx.load_async(path)
+	if is_instance_valid(button) and tex is Texture2D:
+		button.icon = tex
 
 
 func open_moment(id: String) -> void:

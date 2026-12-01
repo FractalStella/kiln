@@ -32,11 +32,56 @@ pub(super) struct Opts {
     pub max_edge: u32,
     pub jpeg_quality: u8,
     pub opaque_to_jpeg: bool,
+    pub lossy_webp: bool,
 }
 impl Default for Opts {
     fn default() -> Self {
-        Opts { max_edge: 2048, jpeg_quality: 88, opaque_to_jpeg: false }
+        Opts { max_edge: 2048, jpeg_quality: 88, opaque_to_jpeg: false, lossy_webp: false }
     }
+}
+
+pub(super) static JOB: std::sync::Mutex<Option<(usize, usize, Option<String>)>> = std::sync::Mutex::new(None);
+
+fn progress(done: usize, total: usize) {
+    if let Ok(mut j) = JOB.lock() {
+        *j = Some((done, total, None));
+    }
+}
+
+const WEBP: &str = include_str!("../../../../assets/engine/kiln_webp.gd");
+
+/// Re-encodes PNG copies as lossy WebP through the engine (Image.save_webp). Returns how many were made.
+pub(super) fn lossy_webp(files: &[PathBuf], quality: u8) -> Result<usize, String> {
+    if files.is_empty() {
+        return Ok(0);
+    }
+    let engine = crate::lint_worker::engine_binary().ok_or("Lossy WebP needs the engine")?;
+    let dir = std::env::temp_dir();
+    let script = dir.join(format!("kiln-webp-{}.gd", std::process::id()));
+    let list = dir.join(format!("kiln-webp-{}.txt", std::process::id()));
+    std::fs::write(&script, WEBP).map_err(|e| e.to_string())?;
+    let lines: Vec<String> = files.iter().map(|f| format!("{}\t{}", f.display(), f.with_extension("webp").display())).collect();
+    std::fs::write(&list, lines.join("\n")).map_err(|e| e.to_string())?;
+    let out = crate::engine_command::engine_command(&engine)
+        .args(["--headless", "-s"])
+        .arg(&script)
+        .arg("--")
+        .arg(&list)
+        .arg(format!("{:.2}", quality as f32 / 100.0))
+        .output()
+        .map_err(|e| e.to_string())?;
+    let text = String::from_utf8_lossy(&out.stdout);
+    let made = text
+        .lines()
+        .find_map(|l| l.strip_prefix("KILNWEBP OK "))
+        .and_then(|n| n.trim().parse().ok())
+        .ok_or("The engine did not convert the pictures")?;
+    for f in files {
+        if f.with_extension("webp").is_file() {
+            let _ = std::fs::remove_file(f);
+        }
+    }
+    Ok(made)
 }
 
 fn save_jpeg(img: &DynamicImage, path: &Path, quality: u8) -> Result<(), String> {
@@ -47,7 +92,11 @@ fn save_jpeg(img: &DynamicImage, path: &Path, quality: u8) -> Result<(), String>
 
 pub(super) fn optimise(project: &Path, folder: &Path, out_dir: &Path, opts: Opts) -> Report {
     let mut report = Report::default();
-    for file in pictures_in(project, folder) {
+    let all = pictures_in(project, folder);
+    let total = all.len();
+    let mut for_webp: Vec<PathBuf> = vec![];
+    for (index, file) in all.into_iter().enumerate() {
+        progress(index, total);
         let rel = file.strip_prefix(folder).unwrap_or(&file).to_path_buf();
         let Ok(bytes) = std::fs::metadata(&file).map(|m| m.len()) else { continue };
         let result = (|| -> Result<u64, String> {
@@ -65,7 +114,11 @@ pub(super) fn optimise(project: &Path, folder: &Path, out_dir: &Path, opts: Opts
             if let Some(parent) = target.parent() {
                 std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
             }
-            if jpeg {
+            if opts.lossy_webp && !jpeg {
+                target.set_extension("png");
+                img.save_with_format(&target, ImageFormat::Png).map_err(|e| e.to_string())?;
+                for_webp.push(target.clone());
+            } else if jpeg {
                 save_jpeg(&img, &target, opts.jpeg_quality)?;
             } else if ext == "webp" {
                 img.save_with_format(&target, ImageFormat::WebP).map_err(|e| e.to_string())?;
@@ -83,6 +136,17 @@ pub(super) fn optimise(project: &Path, folder: &Path, out_dir: &Path, opts: Opts
             Err(e) => report.failed.push(format!("{}: {e}", rel.display())),
         }
     }
+    if !for_webp.is_empty() {
+        let before: u64 = for_webp.iter().filter_map(|f| std::fs::metadata(f).ok()).map(|m| m.len()).sum();
+        match lossy_webp(&for_webp, opts.jpeg_quality) {
+            Ok(_) => {
+                let after: u64 = for_webp.iter().filter_map(|f| std::fs::metadata(f.with_extension("webp")).ok()).map(|m| m.len()).sum();
+                report.after = report.after + after - before.min(report.after);
+            }
+            Err(e) => report.failed.push(e),
+        }
+    }
+    progress(total, total);
     report
 }
 
@@ -190,7 +254,59 @@ pub(super) fn shelf_pack(sizes: &[(String, u32, u32)], page: u32, pad: u32) -> R
     Ok(out)
 }
 
+/// Copies each picture's outer pixels into its padding so filtering never bleeds in a neighbour.
+pub(super) fn extrude(sheet: &mut image::RgbaImage, x: u32, y: u32, w: u32, h: u32, pad: u32) {
+    let (sw, sh) = sheet.dimensions();
+    for d in 1..=pad {
+        for i in 0..w {
+            let top = *sheet.get_pixel(x + i, y);
+            let bottom = *sheet.get_pixel(x + i, y + h - 1);
+            if y >= d {
+                sheet.put_pixel(x + i, y - d, top);
+            }
+            if y + h - 1 + d < sh {
+                sheet.put_pixel(x + i, y + h - 1 + d, bottom);
+            }
+        }
+        for j in 0..h {
+            let left = *sheet.get_pixel(x, y + j);
+            let right = *sheet.get_pixel(x + w - 1, y + j);
+            if x >= d {
+                sheet.put_pixel(x - d, y + j, left);
+            }
+            if x + w - 1 + d < sw {
+                sheet.put_pixel(x + w - 1 + d, y + j, right);
+            }
+        }
+    }
+    for (cx, cy) in [(x, y), (x + w - 1, y), (x, y + h - 1), (x + w - 1, y + h - 1)] {
+        let c = *sheet.get_pixel(cx, cy);
+        for dx in 0..=pad {
+            for dy in 0..=pad {
+                let px = if cx == x { cx.checked_sub(dx) } else { Some(cx + dx).filter(|v| *v < sw) };
+                let py = if cy == y { cy.checked_sub(dy) } else { Some(cy + dy).filter(|v| *v < sh) };
+                if let (Some(px), Some(py)) = (px, py) {
+                    if (px < x || px >= x + w) && (py < y || py >= y + h) {
+                        sheet.put_pixel(px, py, c);
+                    }
+                }
+            }
+        }
+    }
+}
+
 pub(super) fn pack_atlas(project: &Path, folder: &Path, name: &str, page: u32) -> Result<(usize, usize), String> {
+    pack_atlas_with(project, folder, name, page, 2, false)
+}
+
+pub(super) fn pack_atlas_with(
+    project: &Path,
+    folder: &Path,
+    name: &str,
+    page: u32,
+    pad: u32,
+    extrude_edges: bool,
+) -> Result<(usize, usize), String> {
     let files = pictures_in(project, folder);
     if files.is_empty() {
         return Err("no pictures in that folder".into());
@@ -201,7 +317,7 @@ pub(super) fn pack_atlas(project: &Path, folder: &Path, name: &str, page: u32) -
         images.push((stem, crate::imgfmt::open(f).map_err(|e| format!("{}: {e}", f.display()))?));
     }
     let sizes: Vec<(String, u32, u32)> = images.iter().map(|(n, i)| (n.clone(), i.width(), i.height())).collect();
-    let placed = shelf_pack(&sizes, page, 2)?;
+    let placed = shelf_pack(&sizes, page, pad)?;
     let pages = placed.iter().map(|p| p.page).max().unwrap_or(0) + 1;
     let out_dir = project.join("atlas");
     std::fs::create_dir_all(&out_dir).map_err(|e| e.to_string())?;
@@ -210,6 +326,9 @@ pub(super) fn pack_atlas(project: &Path, folder: &Path, name: &str, page: u32) -
     for p in &placed {
         let img = &images.iter().find(|(n, _)| n == &p.name).unwrap().1;
         image::imageops::overlay(&mut sheets[p.page], &img.to_rgba8(), p.x as i64, p.y as i64);
+        if extrude_edges && pad > 0 && p.w > 0 && p.h > 0 {
+            extrude(&mut sheets[p.page], p.x, p.y, p.w, p.h, pad);
+        }
         index.insert(p.name.clone(), json!({"page": p.page, "x": p.x, "y": p.y, "w": p.w, "h": p.h}));
         let sheet = res_path(project, &out_dir.join(format!("{name}_{}.png", p.page)));
         let tres = format!(
@@ -224,6 +343,27 @@ pub(super) fn pack_atlas(project: &Path, folder: &Path, name: &str, page: u32) -
     std::fs::write(out_dir.join(format!("{name}.json")), serde_json::to_string_pretty(&Value::Object(index)).unwrap_or_default() + "\n")
         .map_err(|e| e.to_string())?;
     Ok((placed.len(), pages))
+}
+
+/// Import settings and project switches for a target platform: desktop (VRAM S3TC/BPTC), mobile (ETC2/ASTC),
+/// web (Basis Universal, small downloads) or small (lossy, smallest files, no GPU compression).
+pub(super) fn platform_compression(project: &Path, folder: &Path, target: &str) -> Result<usize, String> {
+    let (mode, high) = match target {
+        "desktop" => ("2", "true"),
+        "mobile" => ("2", "false"),
+        "web" => ("4", "false"),
+        "small" => ("1", "false"),
+        _ => return Err("Unknown platform".into()),
+    };
+    let mut n = batch_import_value(project, folder, "compress/mode", mode);
+    n += batch_import_value(project, folder, "compress/high_quality", high);
+    if target == "mobile" || target == "web" {
+        let file = project.join("project.godot");
+        let text = std::fs::read_to_string(&file).map_err(|e| e.to_string())?;
+        let text = super::pcfg::set(&text, "rendering/textures/vram_compression/import_etc2_astc", "true");
+        crate::util::save_file(&file, text).map_err(|e| e.to_string())?;
+    }
+    Ok(n)
 }
 
 pub(super) fn batch_import_value(project: &Path, folder: &Path, key: &str, value: &str) -> usize {
@@ -251,6 +391,9 @@ pub(crate) struct PicState {
     pub msg: String,
     pub key: String,
     pub value: String,
+    pub webp: bool,
+    pub pad: String,
+    pub extrude: bool,
 }
 impl Default for PicState {
     fn default() -> Self {
@@ -263,6 +406,9 @@ impl Default for PicState {
             msg: String::new(),
             key: "compress/mode".into(),
             value: "2".into(),
+            webp: false,
+            pad: "2".into(),
+            extrude: true,
         }
     }
 }
@@ -296,24 +442,52 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut PicState, proj: &Path) {
             "Turn pictures without transparency into JPEG",
             "Smaller files. Pictures with see-through parts stay PNG.",
         );
+        f::toggle(ui, &mut st.webp, "Lossy WebP for the rest", "Much smaller than PNG; uses the JPEG quality above. Made by the engine.");
         ui.add_space(4.0);
+        let job = JOB.lock().ok().and_then(|j| j.clone());
+        if let Some((done, total, result)) = &job {
+            if let Some(text) = result {
+                st.msg = text.clone();
+                if let Ok(mut j) = JOB.lock() {
+                    *j = None;
+                }
+            } else {
+                ui.add(
+                    egui::ProgressBar::new(*done as f32 / (*total).max(1) as f32).text(format!("{done} of {total}")).desired_width(260.0),
+                );
+                ui.ctx().request_repaint_after(std::time::Duration::from_millis(150));
+            }
+        }
         ui.horizontal(|ui| {
-            if theme::primary_button(ui, "", "Make smaller copies", "Writes the copies, leaves the originals where they are").clicked() {
+            let running = job.as_ref().is_some_and(|j| j.2.is_none());
+            if ui
+                .add_enabled(!running, egui::Button::new("Make smaller copies"))
+                .on_hover_text("Writes the copies, leaves the originals where they are")
+                .clicked()
+            {
                 let opts = Opts {
                     max_edge: st.max_edge.trim().parse().unwrap_or(2048),
                     jpeg_quality: st.quality.trim().parse().unwrap_or(88),
                     opaque_to_jpeg: st.to_jpeg,
+                    lossy_webp: st.webp,
                 };
                 let out = proj.join(format!("{}_optimised", st.folder.trim()));
-                let r = optimise(proj, &folder, &out, opts);
-                st.msg = format!(
-                    "{} picture(s) went from {:.1} MB to {:.1} MB. The copies are in {}{}",
-                    r.files,
-                    r.before as f64 / 1e6,
-                    r.after as f64 / 1e6,
-                    out.display(),
-                    if r.failed.is_empty() { String::new() } else { format!(" ({} failed: {})", r.failed.len(), r.failed[0]) }
-                );
+                let (p, src) = (proj.to_path_buf(), folder.clone());
+                progress(0, 1);
+                std::thread::spawn(move || {
+                    let r = optimise(&p, &src, &out, opts);
+                    let text = format!(
+                        "{} picture(s) went from {:.1} MB to {:.1} MB. The copies are in {}{}",
+                        r.files,
+                        r.before as f64 / 1e6,
+                        r.after as f64 / 1e6,
+                        out.display(),
+                        if r.failed.is_empty() { String::new() } else { format!(" ({} failed: {})", r.failed.len(), r.failed[0]) }
+                    );
+                    if let Ok(mut j) = JOB.lock() {
+                        *j = Some((1, 1, Some(text)));
+                    }
+                });
             }
             ui.label(RichText::new(format!("Result: {}_optimised", st.folder.trim())).size(12.0).color(theme::BONE3));
         });
@@ -341,6 +515,15 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut PicState, proj: &Path) {
             f::field(ui, "Atlas name", "The sheets are called <name>_0.png, <name>_1.png and so on, inside the atlas folder.", |ui| {
                 ui.add(egui::TextEdit::singleline(&mut st.atlas).desired_width(160.0).hint_text("sprites"));
             });
+            f::field(ui, "Padding (pixels)", "Space around each picture on the sheet.", |ui| {
+                ui.add(egui::TextEdit::singleline(&mut st.pad).desired_width(50.0).hint_text("2"));
+            });
+            f::toggle(
+                ui,
+                &mut st.extrude,
+                "Extrude edges",
+                "Repeats each picture's border pixels into its padding, so scaled sprites never show seams",
+            );
             if theme::primary_button(
                 ui,
                 "",
@@ -349,7 +532,7 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut PicState, proj: &Path) {
             )
             .clicked()
             {
-                st.msg = match pack_atlas(proj, &folder, st.atlas.trim(), 2048) {
+                st.msg = match pack_atlas_with(proj, &folder, st.atlas.trim(), 2048, st.pad.trim().parse().unwrap_or(2), st.extrude) {
                     Ok((n, p)) => format!("Packed {n} picture(s) into {p} sheet(s) in the atlas folder"),
                     Err(e) => e,
                 };
@@ -376,6 +559,29 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut PicState, proj: &Path) {
             st.msg = format!("Changed {n} import file(s). The engine imports them again.");
         }
     });
+    f::slab(
+        ui,
+        "5. Compression for a platform",
+        "Sets the folder's import compression and the project switches for where the game runs",
+        "setup",
+        |ui| {
+            ui.horizontal_wrapped(|ui| {
+                for (target, label, tip) in [
+                    ("desktop", "Desktop", "VRAM compressed, high quality (S3TC/BPTC)"),
+                    ("mobile", "Phones", "VRAM compressed with ETC2/ASTC switched on"),
+                    ("web", "Web", "Basis Universal: small downloads that the browser's GPU unpacks"),
+                    ("small", "Smallest files", "Lossy, no GPU compression"),
+                ] {
+                    if ui.button(label).on_hover_text(tip).clicked() {
+                        st.msg = match platform_compression(proj, &folder, target) {
+                            Ok(n) => format!("{label}: changed {n} import setting(s). The engine imports them again."),
+                            Err(e) => e,
+                        };
+                    }
+                }
+            });
+        },
+    );
     if !st.msg.is_empty() {
         f::callout(ui, Tone::Moss, &st.msg.clone());
     }

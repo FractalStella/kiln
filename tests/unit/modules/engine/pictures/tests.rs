@@ -18,7 +18,12 @@ fn optimise_shrinks_into_a_copy_and_leaves_originals() {
     let d = project("opt");
     make(&d.join("cg/a.png"), 400, 200, false);
     make(&d.join("cg/sub/b.png"), 100, 100, true);
-    let r = optimise(&d, &d.join("cg"), &d.join("cg_optimised"), Opts { max_edge: 200, jpeg_quality: 80, opaque_to_jpeg: true });
+    let r = optimise(
+        &d,
+        &d.join("cg"),
+        &d.join("cg_optimised"),
+        Opts { max_edge: 200, jpeg_quality: 80, opaque_to_jpeg: true, lossy_webp: false },
+    );
     assert_eq!(r.files, 2);
     assert!(r.failed.is_empty());
     assert_eq!(image::image_dimensions(d.join("cg/a.png")).unwrap(), (400, 200));
@@ -99,4 +104,19 @@ fn scene_moments_take_their_cover_or_the_first_picture_they_use() {
     assert_eq!(cover_source(&d, &json!({"path": "res://art/bg.png"})).as_deref(), Some("res://art/bg.png"));
     assert_eq!(cover_source(&d, &json!({"path": "res://none.tscn"})), None);
     let _ = std::fs::remove_dir_all(&d);
+}
+
+#[test]
+fn extrusion_repeats_border_pixels_into_the_padding() {
+    let mut sheet = image::RgbaImage::new(10, 10);
+    for x in 3..6 {
+        for y in 3..6 {
+            sheet.put_pixel(x, y, image::Rgba([200, 10, 10, 255]));
+        }
+    }
+    extrude(&mut sheet, 3, 3, 3, 3, 2);
+    assert_eq!(sheet.get_pixel(1, 4)[0], 200);
+    assert_eq!(sheet.get_pixel(4, 7)[0], 200);
+    assert_eq!(sheet.get_pixel(1, 1)[0], 200);
+    assert_eq!(sheet.get_pixel(9, 9)[0], 0);
 }

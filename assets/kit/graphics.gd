@@ -165,3 +165,28 @@ func warm_up_scenes(scene_paths: Array, frames: int = 2) -> int:
 			if not all.has(m):
 				all.append(m)
 	return await warm_up(all, frames)
+
+
+## Loads a resource on a background thread and returns it when ready (await it). Falls back to a normal load.
+func load_async(path: String) -> Resource:
+	if path == "" or not ResourceLoader.exists(path):
+		return null
+	if ResourceLoader.has_cached(path):
+		return ResourceLoader.get_cached_ref(path)
+	if ResourceLoader.load_threaded_request(path) != OK:
+		return load(path)
+	while ResourceLoader.load_threaded_get_status(path) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+		await get_tree().process_frame
+	if ResourceLoader.load_threaded_get_status(path) == ResourceLoader.THREAD_LOAD_LOADED:
+		return ResourceLoader.load_threaded_get(path)
+	return load(path)
+
+
+## Starts loading several resources in the background so they are ready later (scene changes, galleries).
+func preload_paths(paths: Array) -> int:
+	var started := 0
+	for path in paths:
+		var p := str(path)
+		if p != "" and ResourceLoader.exists(p) and not ResourceLoader.has_cached(p) and ResourceLoader.load_threaded_request(p) == OK:
+			started += 1
+	return started
