@@ -2825,7 +2825,10 @@ func _api_groups(a):
 			if c.flags & CONNECT_PERSIST:
 				var t = c.callable.get_object()
 				var sc = t.get_script() if t != null else null
-				conns.append({"to": _path(t) if t is Node and scene.is_ancestor_of(t) or t == scene else "?", "m": str(c.callable.get_method()), "f": int(c.flags), "sc": sc.resource_path if sc != null else ""})
+				var bound := []
+				for value in c.callable.get_bound_arguments():
+					bound.append(var_to_str(value))
+				conns.append({"to": _path(t) if t is Node and scene.is_ancestor_of(t) or t == scene else "?", "m": str(c.callable.get_method()), "f": int(c.flags), "b": ", ".join(PackedStringArray(bound)), "sc": sc.resource_path if sc != null else ""})
 		sigs.append({"n": s.name, "c": conns})
 	return {"groups": g, "signals": sigs}
 
@@ -2844,31 +2847,83 @@ func _api_group_set(a):
 		_record_call("groups", n, "add_to_group", [a[1], true], "remove_from_group", [a[1]])
 	return _ok()
 
+func _find_link(source: Node, signal_name: String, target: Object, method: String):
+	for link in source.get_signal_connection_list(signal_name):
+		if link.callable.get_object() == target and str(link.callable.get_method()) == method:
+			return link
+	return null
+
 func _api_connect(a):
 	var n = _node(a[0])
 	var t = _node(a[2])
 	if n == null or t == null:
 		return _err("Pick two nodes")
-	var c := Callable(t, a[3])
+	var extra := 0
 	if a[4]:
-		if not n.is_connected(a[1], c):
+		var binds := []
+		if a.size() > 6 and str(a[6]).strip_edges() != "":
+			var parsed = str_to_var("[" + str(a[6]) + "]")
+			if not (parsed is Array) or parsed.is_empty():
+				return _err("Extra values must look like: 1, \"fire\", true")
+			binds = parsed
+		extra = binds.size()
+		if _find_link(n, a[1], t, a[3]) == null:
+			var c := Callable(t, a[3])
+			if not binds.is_empty():
+				c = c.bindv(binds)
 			var flags: int = CONNECT_PERSIST | (int(a[5]) if a.size() > 5 else 0)
 			n.connect(a[1], c, flags)
 			_record_call("signals", n, "disconnect", [a[1], c], "connect", [a[1], c, flags])
-	elif n.is_connected(a[1], c):
-		var had := CONNECT_PERSIST
-		for link in n.get_signal_connection_list(a[1]):
-			if link.callable == c:
-				had = int(link.flags)
-		n.disconnect(a[1], c)
-		_record_call("signals", n, "connect", [a[1], c, had], "disconnect", [a[1], c])
+	else:
+		var link = _find_link(n, a[1], t, a[3])
+		if link != null:
+			n.disconnect(a[1], link.callable)
+			_record_call("signals", n, "connect", [a[1], link.callable, int(link.flags)], "disconnect", [a[1], link.callable])
 	var args := []
 	for s in n.get_signal_list():
 		if str(s.name) == str(a[1]):
 			for arg in s.args:
 				args.append(str(arg.name))
+	for i in extra:
+		args.append("extra%d" % (i + 1))
 	var sc = t.get_script()
 	return _ok({"sc": sc.resource_path if sc != null else "", "args": ", ".join(PackedStringArray(args))})
+
+func _scene_members() -> Dictionary:
+	var out := {}
+	if scene == null:
+		return out
+	for n in _all_nodes():
+		if n != scene and n.owner != scene:
+			continue
+		for g in n.get_groups():
+			if str(g).begins_with("_"):
+				continue
+			if not out.has(str(g)):
+				out[str(g)] = []
+			out[str(g)].append(_path(n))
+	return out
+
+func _api_scene_groups(_a):
+	return _ok({"scene_groups": _scene_members()})
+
+func _api_scene_group_change(a):
+	var from := str(a[0])
+	var to := str(a[1]).strip_edges()
+	var members: Array = _scene_members().get(from, [])
+	if members.is_empty():
+		return _err("No node is in that group")
+	if to != "" and (to.begins_with("_") or to == from):
+		return _err("Type another name that does not start with _")
+	for path in members:
+		var n: Node = _node(path)
+		n.remove_from_group(from)
+		_record_call("groups", n, "add_to_group", [from, true], "remove_from_group", [from])
+		if to != "" and not n.is_in_group(to):
+			n.add_to_group(to, true)
+			_record_call("groups", n, "remove_from_group", [to], "add_to_group", [to, true])
+	dirty = true
+	return _ok({"scene_groups": _scene_members()})
 
 func _player(path: String) -> AnimationPlayer:
 	var n = _node(path)

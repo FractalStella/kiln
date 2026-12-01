@@ -1194,17 +1194,23 @@ impl Engine {
             ui.checkbox(&mut picked.1, "One shot").on_hover_text("Disconnect after the first time");
             ui.checkbox(&mut picked.2, "Add the method").on_hover_text("Write an empty method into the script when it is missing");
             ui.data_mut(|d| d.insert_temp(options, picked));
+            let binds_id: egui::Id = egui::Id::new("connect_binds");
+            let mut binds: String = ui.data(|d| d.get_temp(binds_id)).unwrap_or_default();
+            ui.add(egui::TextEdit::singleline(&mut binds).hint_text("extra values: 1, \"fire\"").desired_width(150.0))
+                .on_hover_text("Passed to the method after the signal's own values");
+            ui.data_mut(|d| d.insert_temp(binds_id, binds.clone()));
             if ui.button("Connect").clicked() && !self.connect_form.0.is_empty() {
                 let f = self.connect_form.clone();
                 let extra: i32 = picked.0 as i32 + if picked.1 { 4 } else { 0 };
                 let method: String = if f.2.trim().is_empty() { super::wiring::default_method(&f.1, &f.0) } else { f.2.trim().to_string() };
                 let after: Rk = if picked.2 { Rk::Connected(method.clone()) } else { Rk::Quiet };
-                acts.push(Act::Call("connect", json!([sel.clone(), f.0, f.1, method, true, extra]), after));
+                acts.push(Act::Call("connect", json!([sel.clone(), f.0, f.1, method, true, extra, binds]), after));
             }
         });
         if target_changed {
             acts.push(Act::Call("node_methods", json!([self.connect_form.1.clone()]), Rk::Methods));
         }
+        self.scene_group_manager(ui, acts);
         egui::ScrollArea::vertical().id_salt("eng_sigs").auto_shrink([false, false]).show(ui, |ui| {
             for s in &sigs {
                 let name = s["n"].as_str().unwrap_or("");
@@ -1225,6 +1231,8 @@ impl Engine {
                             (false, true) => "  (one shot)",
                             _ => "",
                         };
+                        let bound: &str = c["b"].as_str().unwrap_or("");
+                        let note = if bound.is_empty() { note.to_string() } else { format!("  ({bound}){note}") };
                         let script: &str = c["sc"].as_str().unwrap_or("");
                         if ui
                             .link(egui::RichText::new(format!("→ {to}.{m}{note}")).color(theme::BONE3).size(12.0))
@@ -1247,6 +1255,41 @@ impl Engine {
                 }
             }
         });
+    }
+
+    fn scene_group_manager(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
+        let open = egui::CollapsingHeader::new("All groups in this scene").id_salt("scene_groups").show(ui, |ui| {
+            let groups = self.groups["scene_groups"].as_object().cloned().unwrap_or_default();
+            if groups.is_empty() {
+                ui.label(egui::RichText::new("No node of this scene is in a group").size(12.0).color(theme::BONE3));
+            }
+            for (name, members) in &groups {
+                let paths: Vec<String> = members.as_array().into_iter().flatten().filter_map(|p| p.as_str().map(String::from)).collect();
+                egui::CollapsingHeader::new(format!("{name} ({})", paths.len())).id_salt(("scene_group", name)).show(ui, |ui| {
+                    for path in &paths {
+                        let shown = if path == "." { "the scene root" } else { path.as_str() };
+                        if ui.link(egui::RichText::new(shown).size(12.0)).on_hover_text("Select this node").clicked() {
+                            acts.push(Act::Select(path.clone()));
+                        }
+                    }
+                    let id = egui::Id::new(("scene_group_name", name));
+                    let mut typed: String = ui.data(|d| d.get_temp(id)).unwrap_or_else(|| name.clone());
+                    ui.horizontal(|ui| {
+                        ui.add(egui::TextEdit::singleline(&mut typed).desired_width(110.0));
+                        if theme::sbtn(ui, "Rename").clicked() && typed.trim() != name.as_str() && !typed.trim().is_empty() {
+                            acts.push(Act::Call("scene_group_change", json!([name, typed.trim()]), Rk::SceneGroups));
+                        }
+                        if theme::sbtn(ui, "Dissolve").on_hover_text("Take every node out of this group").clicked() {
+                            acts.push(Act::Call("scene_group_change", json!([name, ""]), Rk::SceneGroups));
+                        }
+                    });
+                    ui.data_mut(|d| d.insert_temp(id, typed));
+                });
+            }
+        });
+        if open.header_response.clicked() {
+            acts.push(Act::Call("scene_groups", json!([]), Rk::SceneGroups));
+        }
     }
 
     pub(super) fn draw_bottom(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {

@@ -5567,3 +5567,39 @@ fn e2e_audio_buses_route_and_effect_settings_change_in_the_engine() {
             })
     });
 }
+
+#[test]
+#[ignore]
+fn e2e_signals_keep_extra_values_and_scene_groups_can_be_managed() {
+    if !need_engine() {
+        return;
+    }
+    let mut h = app();
+    let proj = new_game(&mut h, "2D project", "Binds");
+    std::fs::write(proj.join("main.gd"), "extends Node2D\nfunc on_done(a, b):\n\tpass\n").unwrap();
+    std::fs::write(proj.join("scenes/wired.tscn"), "[gd_scene load_steps=2 format=3]\n\n[ext_resource type=\"Script\" path=\"res://main.gd\" id=\"1\"]\n\n[node name=\"Main\" type=\"Node2D\"]\nscript = ExtResource(\"1\")\n\n[node name=\"Clock\" type=\"Timer\" parent=\".\" groups=[\"ticking\"]]\n\n[node name=\"Other\" type=\"Node\" parent=\".\" groups=[\"ticking\"]]\n").unwrap();
+    station(&mut h, STAGE);
+    wait_frames(&mut h, 2);
+    until(&mut h, 40, "scene open", |h| h.state().eng.scene.is_some());
+    h.state_mut().eng.open_scene("res://scenes/wired.tscn".into());
+    until(&mut h, 30, "wired scene", |h| h.state().eng.scene.as_ref().is_some_and(|s| s.path.ends_with("wired.tscn")));
+    wait_frames(&mut h, 8);
+    h.state_mut().eng.call("connect", json!(["Clock", "timeout", ".", "on_done", true, 0, "7, \"fire\""]), Rk::Quiet);
+    wait_frames(&mut h, 4);
+    h.state_mut().eng.call("scene_group_change", json!(["ticking", "clocks"]), Rk::SceneGroups);
+    until(&mut h, 20, "renamed group", |h| h.state().eng.groups["scene_groups"]["clocks"].as_array().is_some_and(|a| a.len() == 2));
+    assert!(h.state().eng.groups["scene_groups"]["ticking"].is_null());
+    h.state_mut().eng.call("groups", json!(["Clock"]), Rk::Groups);
+    until(&mut h, 20, "the connection with its values", |h| {
+        h.state().eng.groups["signals"].as_array().is_some_and(|s| s.iter().any(|s| s["n"] == "timeout" && s["c"][0]["b"] == "7, \"fire\""))
+    });
+    h.state_mut().eng.call("save", json!([]), Rk::Saved(false));
+    let read = || std::fs::read_to_string(proj.join("scenes/wired.tscn")).unwrap();
+    until(&mut h, 20, "saved binds", |_| read().contains("binds= [7, \"fire\"]") && read().contains("\"clocks\""));
+    h.state_mut().eng.call("connect", json!(["Clock", "timeout", ".", "on_done", false]), Rk::Quiet);
+    wait_frames(&mut h, 4);
+    h.state_mut().eng.call("save", json!([]), Rk::Saved(false));
+    until(&mut h, 20, "disconnected", |_| !read().contains("[connection"));
+    h.state_mut().eng.call("scene_group_change", json!(["clocks", ""]), Rk::SceneGroups);
+    until(&mut h, 20, "dissolved", |h| h.state().eng.groups["scene_groups"].as_object().is_some_and(|g| g.is_empty()));
+}

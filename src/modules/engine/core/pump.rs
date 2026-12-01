@@ -609,6 +609,13 @@ impl Engine {
                 self.groups["methods"] = methods;
             }
             Rk::Methods => self.groups["methods"] = v["methods"].clone(),
+            Rk::SceneGroups => {
+                if v["ok"] == Value::Bool(true) {
+                    self.groups["scene_groups"] = v["scene_groups"].clone();
+                } else {
+                    notify(Level::Warn, v["err"].as_str().unwrap_or("The groups could not be changed"));
+                }
+            }
             Rk::Saved(then_play) => {
                 if v["ok"] == Value::Bool(true) {
                     self.xf.x.self_write_at = Instant::now();
