@@ -525,7 +525,7 @@ pub fn pattern_for(cfg: &Config, module: &str) -> String {
 
 pub fn draw_pattern_overlay(ctx: &egui::Context, module: &str, area: Rect, holes: &[Rect]) {
     let cfg = config();
-    if !cfg.heat || !crate::theme::heat_on() || !cfg.pattern_inside || module == "home" || area.width() < 40.0 || area.height() < 40.0 {
+    if !cfg.heat || !crate::theme::heat_on() || !cfg.pattern_inside || module == "home" || module == "engine" || area.width() < 40.0 || area.height() < 40.0 {
         return;
     }
     let pattern = pattern_for(&cfg, module);
