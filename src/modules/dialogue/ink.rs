@@ -235,7 +235,7 @@ pub fn to_ink(d: &Dialogue, name: &str, first: &str) -> String {
     for g in &d.graphs {
         let hs = heads(g, &ext);
         for h in hs.iter().skip(1) {
-            let n = g.node(h).unwrap();
+            let Some(n) = g.node(h) else { continue };
             let base = match n.ty {
                 Ty::Line if !n.text.trim().is_empty() => ident(&runner_words(&n.text)),
                 t => t.name().to_string(),
