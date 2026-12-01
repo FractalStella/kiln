@@ -255,6 +255,69 @@ func move_character(id: String, pos: String, time: float = 0.3) -> void:
 	stage_changed.emit()
 
 
+const ANIMS := ["hop", "bounce", "nod", "shake_no", "tremble", "sway", "breathe", "zoom_in", "zoom_out", "flash", "spin", "slide_in_left", "slide_in_right", "drop_in", "shrink_out"]
+
+
+## Plays a sprite animation on a shown character: hop, bounce, nod, shake_no, tremble, sway, breathe, zoom_in,
+## zoom_out, flash, spin, slide_in_left, slide_in_right, drop_in, shrink_out. Await it to wait until it ends.
+func animate_character(id: String, preset: String, time: float = 0.4, times: int = 1) -> void:
+	var n: TextureRect = _nodes.get(id)
+	if n == null or not is_instance_valid(n) or _fast():
+		return
+	n.pivot_offset = n.size * Vector2(0.5, 1.0)
+	var home := n.position
+	var t := maxf(time, 0.05)
+	var tween := create_tween()
+	for _i in maxi(times, 1):
+		match preset:
+			"hop":
+				tween.tween_property(n, "position:y", home.y - 40.0, t * 0.4).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+				tween.tween_property(n, "position:y", home.y, t * 0.6).set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT)
+			"bounce":
+				tween.tween_property(n, "scale", Vector2(1.06, 0.94), t * 0.3)
+				tween.tween_property(n, "scale", Vector2(0.97, 1.04), t * 0.3)
+				tween.tween_property(n, "scale", Vector2.ONE, t * 0.4)
+			"nod":
+				tween.tween_property(n, "position:y", home.y + 14.0, t * 0.5)
+				tween.tween_property(n, "position:y", home.y, t * 0.5)
+			"shake_no":
+				for k in 4:
+					tween.tween_property(n, "position:x", home.x + (14.0 if k % 2 == 0 else -14.0), t / 5.0)
+				tween.tween_property(n, "position:x", home.x, t / 5.0)
+			"tremble":
+				for k in 10:
+					tween.tween_property(n, "position", home + Vector2(randf_range(-3, 3), randf_range(-2, 2)), t / 11.0)
+				tween.tween_property(n, "position", home, t / 11.0)
+			"sway":
+				tween.tween_property(n, "rotation", deg_to_rad(4.0), t * 0.25)
+				tween.tween_property(n, "rotation", deg_to_rad(-4.0), t * 0.5)
+				tween.tween_property(n, "rotation", 0.0, t * 0.25)
+			"breathe":
+				tween.tween_property(n, "scale", Vector2(1.0, 1.025), t * 0.5).set_trans(Tween.TRANS_SINE)
+				tween.tween_property(n, "scale", Vector2.ONE, t * 0.5).set_trans(Tween.TRANS_SINE)
+			"zoom_in":
+				tween.tween_property(n, "scale", Vector2(1.25, 1.25), t).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+			"zoom_out":
+				tween.tween_property(n, "scale", Vector2.ONE, t).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+			"flash":
+				tween.tween_property(n, "modulate", Color(2.0, 2.0, 2.0, 1.0), t * 0.3)
+				tween.tween_property(n, "modulate", Color.WHITE, t * 0.7)
+			"spin":
+				tween.tween_property(n, "rotation", TAU, t)
+				tween.tween_callback(func() -> void: n.rotation = 0.0)
+			"slide_in_left", "slide_in_right":
+				var from := -n.size.x if preset == "slide_in_left" else (_stage.size.x if _stage.size.x > 1.0 else 1280.0)
+				n.position.x = from
+				tween.tween_property(n, "position:x", home.x, t).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+			"drop_in":
+				n.position.y = home.y - 300.0
+				tween.tween_property(n, "position:y", home.y, t).set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT)
+			"shrink_out":
+				tween.tween_property(n, "scale", Vector2(0.01, 0.01), t)
+				tween.parallel().tween_property(n, "modulate:a", 0.0, t)
+	await tween.finished
+
+
 # ---- voice ---------------------------------------------------------------------
 ## Plays a voice file and keeps it for the next line, which saves it in the backlog.
 func set_voice(path: String) -> void:
@@ -293,6 +356,8 @@ func run_command(c: Dictionary) -> bool:
 			hide_character(str(c.get("who", "")), float(c.get("time", 0.25)))
 		"move":
 			move_character(str(c.get("who", "")), str(c.get("pos", "center")), float(c.get("time", 0.3)))
+		"anim":
+			await animate_character(str(c.get("who", "")), str(c.get("name", "hop")), float(c.get("time", 0.4)), int(c.get("times", 1)))
 		"expression":
 			var id := str(c.get("who", ""))
 			if chars.has(id):

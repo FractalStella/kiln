@@ -461,7 +461,7 @@ func say(who: String, text: String, opts: Dictionary = {}) -> void:
 	_typing = true
 	_talk(true)
 	_waiting = false
-	_speed = float(_setting("text_speed", 40.0))
+	_speed = float(_setting("text_speed", 40.0)) * float(opts.get("speed", 1.0))
 	var key := "line:" + str(hash(who + "|" + text))
 	var seen: bool = _save() != null and _save().was_seen(key)
 	var may_skip: bool = skip_mode and (seen or bool(_setting("skip_unseen", false)))
@@ -760,6 +760,10 @@ func open_settings() -> void:
 ## Shows a list of save slots. mode "save" writes to the chosen slot, "load" loads it. Returns the panel.
 func open_slots(mode: String = "load", count: int = 12) -> PanelContainer:
 	var save := _save()
+	if mode == "save" and save != null and save._next_picture == null:
+		var shot := save._grab_thumbnail()
+		if shot != null:
+			save.set_next_picture(shot)
 	var panel := PanelContainer.new()
 	panel.name = "SlotScreen"
 	panel.set_anchors_preset(Control.PRESET_CENTER)

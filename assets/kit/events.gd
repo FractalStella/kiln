@@ -214,6 +214,10 @@ func _exec(cmds: Array) -> int:
 						for key in ["blip", "blip_pitch"]:
 							if entry.has(key):
 								opts[key] = entry[key]
+						if entry.has("text_speed"):
+							opts["speed"] = float(entry["text_speed"])
+					if c.has("speed"):
+						opts["speed"] = float(c["speed"])
 					var shown_who := who
 					opts["retranslate"] = func() -> Array: return [shown_who, _shown(body)]
 					await ui.say(who, templates.render(shown) if templates != null else shown, opts)

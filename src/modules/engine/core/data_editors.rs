@@ -213,7 +213,10 @@ const MOUTH: &[Fl] = &[
     fl("O", "O", T::Path),
     fl("U", "U", T::Path),
 ];
-pub(super) const CAST_EXTRA: &[Fl] = &[fl("mouths", "Mouth pictures per face (lip sync)", T::ObjMap("face, such as default", MOUTH))];
+pub(super) const CAST_EXTRA: &[Fl] = &[
+    fl("text_speed", "Text speed (1 = normal, 0.5 = slow)", T::Real),
+    fl("mouths", "Mouth pictures per face (lip sync)", T::ObjMap("face, such as default", MOUTH)),
+];
 
 pub(super) const MOMENT_EXTRA: &[Fl] = &[
     fl("cast", "Characters (gallery pages)", T::Tags),
