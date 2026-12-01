@@ -54,7 +54,6 @@ Every item above is assigned to R8–R17 in [[Engine]] ("Roadmap 2"). Items belo
 
 - [~] 2026-11-25 Performance pass ([[Perf]]): project walks moved off the UI thread (watch.rs watcher, bg.rs cache), file list no longer cut at 4,000 rows, thumbnails decoded in the background and refreshed on change, outside changes to assets/scenes/scripts picked up by themselves (the "reload the project" problem), new class_name scripts seen without a restart. Left: script checks before Play still block, engine start serialises import and host, 74 MB binary, slim export templates. Tests: watch.rs (3), bg.rs, e2e_files_changed_outside_kiln_show_up_by_themselves_without_a_hitch
 
-- [~] 2026-11-26 Site screenshots regenerated from the current build (`KILN_SHOT_SIZE=1600x900 KILN_SHOTS=dir cargo test --release --lib screenshot_every_module -- --ignored`, `KILN_SHOT_TABS=wall` for the home wall; webp via PIL into kiln-site/img). Still the old pictures: rig2d.webp and rig_stage.webp (no sample layered file ships with Kiln to rig for the shot).
 
 ## 2026-11-27 Godot parity sweep (tracked on the Kiln board)
 

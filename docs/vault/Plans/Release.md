@@ -3,6 +3,7 @@ Not done until the user says Release (master push + site deploy are outward-faci
 - [x] Version bump (Cargo.toml 0.21.0 -> 0.22.0), `src/update.rs` picks it up (2026-11-26)
 - [x] 2026-11-27 engine merged into master and the branch deleted; run `cargo test --release --lib` (known failing and not from this work: shaders golden_plain, texgen GPU tests need a device)
 - [ ] `./install.sh`, `tools/package.sh` and `tools/package.sh studio`; check the archives start
+- [ ] Rig screenshots: `cargo test --release --lib make_sample_layered_character -- --ignored`, then `KILN_SHOT_FILE=assets/examples/character.psd KILN_SHOT_TABS=rig2d KILN_SHOT_SIZE=1600x900 KILN_SHOTS=dir cargo test --release --lib screenshot_every_module -- --ignored` for rig2d.webp and rig_stage.webp
 - [ ] Website (kiln-site): VERSION, CHANGES entry, EXTRA[engine] features, Engine page, screenshots; `./deploy.sh fractal`
 - [ ] GitHub release with the two Linux archives (Windows/macOS from CI once the engine patch series exists)
 - [ ] Every kiln-releases release must also carry dist/kiln-blender-scripts.zip (made by tools/build_windows.sh): the self-updater and Windows setup download it by that name
