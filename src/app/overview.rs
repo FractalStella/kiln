@@ -41,6 +41,55 @@ pub struct Task {
     pub who: String,
     pub due: String,
     pub file: PathBuf,
+    pub line: u32,
+}
+
+pub fn todo_in(line: &str, hash_comments: bool) -> Option<(String, String)> {
+    let at = line.find("TODO")?;
+    let before = line[..at].trim_end();
+    let marker = if hash_comments { before.ends_with('#') } else { before.ends_with("//") || before.ends_with("/*") || before.ends_with('*') };
+    if !marker && !before.ends_with("//") {
+        return None;
+    }
+    let rest = &line[at + 4..];
+    if rest.starts_with(|c: char| c.is_alphanumeric() || c == '_') {
+        return None;
+    }
+    let (who, rest) = match rest.strip_prefix('(').and_then(|r| r.split_once(')')) {
+        Some((who, rest)) => (who.trim().to_string(), rest),
+        None => (String::new(), rest),
+    };
+    let text = rest.trim_start_matches([':', '-', ' ']).trim_end_matches("*/").trim();
+    Some((if text.is_empty() { "TODO".to_string() } else { text.chars().take(100).collect() }, who))
+}
+
+fn code_todos(file: &Path, out: &mut Vec<Task>) {
+    let ext = file.extension().and_then(|x| x.to_str()).unwrap_or("");
+    if !matches!(ext, "gd" | "kn" | "cs" | "gdshader") || std::fs::metadata(file).is_ok_and(|m| m.len() > 600_000) {
+        return;
+    }
+    if ext == "gd" && file.with_extension("kn").is_file() {
+        return;
+    }
+    let Ok(text) = std::fs::read_to_string(file) else { return };
+    let name = file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    for (i, line) in text.lines().enumerate() {
+        if out.len() >= 200 {
+            break;
+        }
+        let found = todo_in(line, matches!(ext, "gd" | "kn")).or_else(|| if ext == "kn" { todo_in(line, false) } else { None });
+        if let Some((title, who)) = found {
+            out.push(Task {
+                title,
+                column: format!("{name}:{}", i + 1),
+                state: 1,
+                who,
+                due: String::new(),
+                file: file.to_path_buf(),
+                line: i as u32 + 1,
+            });
+        }
+    }
 }
 #[derive(Clone, Default, Debug)]
 pub struct Data {
@@ -62,6 +111,7 @@ pub enum Do {
     Hidden(Vec<String>),
     CloseWelcome,
     FromGit,
+    OpenCode(PathBuf, u32),
 }
 
 #[derive(Default)]
@@ -136,6 +186,7 @@ pub fn tasks_in(doc: &serde_json::Value, file: &Path) -> Vec<Task> {
             }
             for card in column["cards"].as_array().into_iter().flatten().filter(|c| c["archived"] != true) {
                 out.push(Task {
+                    line: 0,
                     title: card["title"].as_str().unwrap_or("").to_string(),
                     column: column["name"].as_str().unwrap_or("").to_string(),
                     state,
@@ -179,7 +230,7 @@ pub fn gather(folder: &Path, jam: &str) -> Data {
     data.tasks.sort_by(|a, b| b.state.cmp(&a.state).then_with(|| (a.due.is_empty(), &a.due).cmp(&(b.due.is_empty(), &b.due))));
     data.bugs.sort_by(|a, b| b.1.cmp(&a.1));
     if let Some(game) = workspace::games_in(folder).into_iter().next() {
-        fn count(dir: &Path, depth: u8, out: &mut (usize, usize)) {
+        fn count(dir: &Path, depth: u8, out: &mut (usize, usize), todos: &mut Vec<Task>) {
             for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
                 let p = e.path();
                 let name = e.file_name().to_string_lossy().into_owned();
@@ -188,19 +239,24 @@ pub fn gather(folder: &Path, jam: &str) -> Data {
                 }
                 if p.is_dir() {
                     if depth < 5 {
-                        count(&p, depth + 1, out);
+                        count(&p, depth + 1, out, todos);
                     }
                 } else {
                     match p.extension().and_then(|x| x.to_str()) {
                         Some("tscn") => out.0 += 1,
-                        Some("gd" | "cs" | "kn") => out.1 += 1,
-                        _ => {}
+                        Some("gd" | "cs" | "kn") => {
+                            out.1 += 1;
+                            code_todos(&p, todos);
+                        }
+                        _ => code_todos(&p, todos),
                     }
                 }
             }
         }
         let mut found = (0, 0);
-        count(&game, 0, &mut found);
+        let mut todos = vec![];
+        count(&game, 0, &mut found, &mut todos);
+        data.tasks.extend(todos);
         data.game = Some((game, found.0, found.1));
     }
     if !jam.is_empty()
@@ -438,7 +494,9 @@ impl Overview {
         cards.push((
             "tasks",
             Box::new(|ui, acts| {
-                for t in data.tasks.iter().take(5) {
+                let cards = data.tasks.iter().filter(|t| t.line == 0).take(5);
+                let todos = data.tasks.iter().filter(|t| t.line > 0).take(5);
+                for t in cards.chain(todos) {
                     if row(
                         ui,
                         if t.state >= 2 { theme::EMBER } else { theme::GOLD },
@@ -446,9 +504,12 @@ impl Overview {
                         if t.due.is_empty() { &t.column } else { &t.due },
                     )
                     .clicked()
-                        && let Some(m) = suite::module("board")
                     {
-                        acts.push(Do::OpenFile(m, t.file.clone()));
+                        if t.line > 0 {
+                            acts.push(Do::OpenCode(t.file.clone(), t.line));
+                        } else if let Some(m) = suite::module("board") {
+                            acts.push(Do::OpenFile(m, t.file.clone()));
+                        }
                     }
                 }
                 if data.tasks.is_empty() {
@@ -475,10 +536,12 @@ impl Overview {
                 quiet(ui, &format!("You are {}", me.name));
                 let cards: Vec<&Task> = data.tasks.iter().filter(|t| mine(&who, &t.who, "")).collect();
                 for t in cards.iter().take(4) {
-                    if row(ui, theme::EMBER, &t.title, &t.column).clicked()
-                        && let Some(m) = suite::module("board")
-                    {
-                        acts.push(Do::OpenFile(m, t.file.clone()));
+                    if row(ui, theme::EMBER, &t.title, &t.column).clicked() {
+                        if t.line > 0 {
+                            acts.push(Do::OpenCode(t.file.clone(), t.line));
+                        } else if let Some(m) = suite::module("board") {
+                            acts.push(Do::OpenFile(m, t.file.clone()));
+                        }
                     }
                 }
                 if cards.is_empty() {

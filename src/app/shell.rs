@@ -940,6 +940,12 @@ impl eframe::App for Shell {
                         }
                         self.prefs.collection = 0;
                     }
+                    home::Act::OpenCode(p, line) => {
+                        if let Some(m) = suite::module("engine") {
+                            self.switch_to(Some(m));
+                            tabs::mailbox::post("engine_code", "open", format!("{line}\n{}", p.display()));
+                        }
+                    }
                     home::Act::OpenFile(m, p) => {
                         self.switch_to(Some(m));
                         if self.project_path.as_deref() != Some(p.as_path()) {

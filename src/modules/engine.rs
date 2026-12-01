@@ -651,12 +651,25 @@ impl Tab for Engine {
         let ctx = ui.ctx().clone();
         self.rest(false);
         self.follow_kiln_project();
+        self.take_code_requests();
         self.ui_frame(ui, cx);
         self.game_input_guard(&ctx);
     }
 }
 
 impl Engine {
+    fn take_code_requests(&mut self) {
+        if !self.host.as_ref().is_some_and(|h| h.is_ready()) {
+            return;
+        }
+        for (_, payload) in crate::tabs::mailbox::take("engine_code") {
+            if let Some((line, path)) = payload.split_once('\n') {
+                let line = line.parse::<u32>().unwrap_or(1);
+                self.run(Act::OpenAt(PathBuf::from(path), line.saturating_sub(1), 0));
+            }
+        }
+    }
+
     fn ui_frame(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
         let ctx = ui.ctx().clone();
         if self.emb_host.is_none() {
