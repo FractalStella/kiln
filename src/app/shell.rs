@@ -824,6 +824,7 @@ impl eframe::App for Shell {
             self.touched = true;
         }
         crate::sfx::play::set_master(if self.prefs.muted { 0.0 } else { 1.0 - self.prefs.volume_down });
+        self.home.overview.relaxed = self.module.is_some();
         if self.module.is_some() {
             let jam = self.ws.active().map_or_else(String::new, |p| p.about.jam.clone());
             let folder = self.ws.current.clone();

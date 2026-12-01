@@ -122,6 +122,7 @@ pub struct Overview {
     fetching: Option<mpsc::Receiver<Result<(), String>>>,
     fetched: Option<PathBuf>,
     fetched_at: Option<Instant>,
+    pub relaxed: bool,
     pulling: Option<mpsc::Receiver<Result<String, String>>>,
     pub welcome: Option<PathBuf>,
     pub changed: u64,
@@ -350,7 +351,8 @@ impl Overview {
                 Err(mpsc::TryRecvError::Empty) => {}
             }
         }
-        if self.loading.is_none() && self.loaded_at.is_none_or(|t| t.elapsed().as_secs() >= 8) {
+        let every = if self.relaxed { 30 } else { 8 };
+        if self.loading.is_none() && self.loaded_at.is_none_or(|t| t.elapsed().as_secs() >= every) {
             let (tx, rx) = mpsc::channel();
             self.loading = Some(rx);
             self.loaded_at = Some(Instant::now());
