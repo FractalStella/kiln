@@ -766,6 +766,7 @@ impl PhotoTab {
                 } else if ui
                     .add(
                         egui::Button::selectable(false, l.name.as_str())
+                            .right_text("")
                             .truncate()
                             .min_size(vec2((ui.available_width() - 4.0).max(40.0), 22.0)),
                     )
