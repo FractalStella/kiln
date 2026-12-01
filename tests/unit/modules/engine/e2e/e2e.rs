@@ -5887,3 +5887,34 @@ fn e2e_a_games_rumble_reaches_kiln() {
             .is_some_and(|r| r.dev == 0 && (r.weak - 0.25).abs() < 0.01 && (r.strong - 0.75).abs() < 0.01 && (r.seconds - 0.5).abs() < 0.01)
     });
 }
+
+#[test]
+#[ignore]
+fn e2e_alt_dragging_a_node_onto_another_puts_it_under_that_node() {
+    if !need_engine() {
+        return;
+    }
+    let mut h = app();
+    let proj = new_game(&mut h, "2D project", "DropInto");
+    let path = proj.join("scenes/drop.tscn");
+    std::fs::write(&path, "[gd_scene format=3]\n\n[node name=\"Main\" type=\"Node2D\"]\n\n[node name=\"Box\" type=\"Node2D\" parent=\".\"]\nposition = Vector2(300, 200)\n\n[node name=\"Coin\" type=\"Node2D\" parent=\".\"]\nposition = Vector2(40, 40)\n").unwrap();
+    station(&mut h, STAGE);
+    wait_frames(&mut h, 2);
+    until(&mut h, 40, "scene open", |h| h.state().eng.scene.is_some());
+    h.state_mut().eng.open_scene("res://scenes/drop.tscn".into());
+    until(&mut h, 30, "drop scene", |h| h.state().eng.scene.as_ref().is_some_and(|s| s.path.ends_with("drop.tscn")));
+    wait_frames(&mut h, 8);
+    let asked = h.state_mut().eng.host.as_mut().unwrap().eval("extends RefCounted\nfunc run():\n\tvar host = Engine.get_main_loop()\n\tvar at = host.view.canvas_transform * host.scene.get_node(\"Box\").global_position\n\treturn \"%f %f\" % [at.x, at.y]\n");
+    wait_frames(&mut h, 4);
+    let reply = asked.recv_timeout(Duration::from_secs(20)).unwrap();
+    let at: Vec<f64> = reply.split_whitespace().map(|v| v.parse().unwrap()).collect();
+    h.state_mut().eng.select("Coin".into());
+    wait_frames(&mut h, 4);
+    h.state_mut().eng.call("drop_into", json!(["Coin", at[0], at[1]]), Rk::Dropped);
+    until(&mut h, 20, "Coin under Box", |h| h.state().eng.sel == "Box/Coin");
+    h.state_mut().eng.call("save", json!([]), Rk::Saved(false));
+    let read = || std::fs::read_to_string(&path).unwrap();
+    wait_frames(&mut h, 30);
+    until(&mut h, 20, "saved", |_| read().contains("[node name=\"Coin\" type=\"Node2D\" parent=\"Box\""));
+    assert!(read().contains("position = Vector2(-260, -160)"), "the coin must stay where it was on screen:\n{}", read());
+}

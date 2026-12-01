@@ -1360,6 +1360,20 @@ func _api_reparent(a):
 	_record({"k": "reparent", "node": n, "old_parent": e1["parent"], "old_idx": e1["idx"], "new_parent": np, "new_idx": n.get_index()})
 	return _ok({"path": _path(n)})
 
+func _api_drop_into(a):
+	var n = _node(a[0])
+	if n == null or n == scene:
+		return _err("Pick a node below the root")
+	var hit: String = _api_pick([a[1], a[2], a[0]])["path"]
+	var target = _node(hit) if hit != "" else scene
+	if target == null or target == n.get_parent():
+		return _ok({"path": _path(n), "same": true})
+	var kept = n.global_transform if (n is Node3D or n is Node2D) else null
+	var result = _api_reparent([a[0], _path(target)])
+	if kept != null and result.get("ok", false):
+		n.global_transform = kept
+	return result
+
 func _api_move(a):
 	var n = _node(a[0])
 	if n == null or n == scene:
@@ -1638,6 +1652,10 @@ func _api_pick(a):
 	var sx: float = a[0]
 	var sy: float = a[1]
 	var nodes := _all_nodes()
+	if a.size() > 2:
+		var left_out = _node(str(a[2]))
+		if left_out != null:
+			nodes = nodes.filter(func(n): return n != left_out and not left_out.is_ancestor_of(n))
 	if scene is Node3D and cam3 != null and not mode2d:
 		var ro := cam3.project_ray_origin(Vector2(sx, sy))
 		var rd := cam3.project_ray_normal(Vector2(sx, sy))

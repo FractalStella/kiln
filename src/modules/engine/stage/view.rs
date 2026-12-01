@@ -1299,6 +1299,13 @@ impl Engine {
                 )
             ) {
                 self.call("xend", Value::Null, Rk::Quiet);
+                let into =
+                    ctx.input(|i| i.modifiers.alt) && matches!(self.view_drag, Some(Drag::Move2d | Drag::Move3d(_) | Drag::Plane3d(_)));
+                if let (true, Some(at)) = (into, resp.interact_pointer_pos().or(ctx.input(|i| i.pointer.latest_pos()))) {
+                    let (vx, vy) = to_view(at);
+                    let s = self.sel.clone();
+                    self.call("drop_into", json!([s, vx, vy]), Rk::Dropped);
+                }
                 self.need_refresh = true;
                 self.record_keys();
             }

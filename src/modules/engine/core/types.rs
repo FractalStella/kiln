@@ -31,6 +31,7 @@ pub(super) enum Rk {
     ResClasses(String),
     Anims,
     Groups,
+    Dropped,
     SceneGroups,
     Methods,
     Saved(bool),

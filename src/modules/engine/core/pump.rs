@@ -505,6 +505,17 @@ impl Engine {
                     }
                 }
             }
+            Rk::Dropped => {
+                if v["ok"] == Value::Bool(true) && v["same"] != Value::Bool(true) {
+                    if let Some(path) = v["path"].as_str() {
+                        self.select(path.to_string());
+                    }
+                    self.need_refresh = true;
+                    notify(Level::Info, "Moved under the node it was dropped on (Ctrl+Z undoes)");
+                } else if v["ok"] == Value::Bool(false) {
+                    notify(Level::Warn, v["err"].as_str().unwrap_or("It cannot go there"));
+                }
+            }
             Rk::Mut => {
                 if let Some(position) = self.xf.place_at.take() {
                     if let Some(created) = v["path"].as_str() {
