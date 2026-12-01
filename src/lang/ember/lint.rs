@@ -607,7 +607,15 @@ fn collect(source: &str, style: Style, db: &Db, extra: &[String], style_hints: b
     };
     checker.visit(&script.items);
     let mut out: Vec<Diag> = checker.out;
+    let syntax_ok = !out.iter().any(|d| !d.warn && d.code.is_none());
     out.extend(super::types::check(&script, style, &syms, db));
+    if style == Style::Gd && syntax_ok {
+        for found in super::strict::check(&script, source, db, extra) {
+            if !out.iter().any(|d| !d.warn && d.line == found.line) {
+                out.push(found);
+            }
+        }
+    }
     out.sort_by_key(|diagnostic| (diagnostic.line, diagnostic.col));
     out
 }
