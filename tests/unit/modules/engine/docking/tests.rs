@@ -39,3 +39,9 @@ fn modes_are_set_per_dock() {
     assert_eq!(layout.mode(Dock::Parts), Mode::Hidden);
     assert_eq!(layout.mode(Dock::Traits), Mode::Docked);
 }
+
+#[test]
+fn torn_off_panels_keep_their_mode_by_name() {
+    assert_eq!(Mode::from_name(Mode::Window.name()), Mode::Window);
+    assert_eq!(Mode::from_name("nonsense"), Mode::Docked);
+}

@@ -66,6 +66,7 @@ pub fn zone_at(area: Rect, point: egui::Pos2) -> Zone {
 pub enum Mode {
     Docked,
     Floating,
+    Window,
     Hidden,
 }
 
@@ -134,6 +135,7 @@ impl Mode {
         match self {
             Mode::Docked => "docked",
             Mode::Floating => "floating",
+            Mode::Window => "window",
             Mode::Hidden => "hidden",
         }
     }
@@ -141,6 +143,7 @@ impl Mode {
     pub fn from_name(name: &str) -> Mode {
         match name {
             "floating" => Mode::Floating,
+            "window" => Mode::Window,
             "hidden" => Mode::Hidden,
             _ => Mode::Docked,
         }
@@ -495,6 +498,28 @@ impl Engine {
                     self.xf.x.layout.set(dock, Mode::Hidden);
                 }
             }
+            Mode::Window => {
+                let id = egui::ViewportId::from_hash_of(("kiln_dock_window", dock.id()));
+                let size = dock.float_size();
+                let builder = egui::ViewportBuilder::default()
+                    .with_title(format!("Kiln: {}", self.dock_title(dock)))
+                    .with_inner_size([size.x.max(320.0), size.y.max(240.0)]);
+                let mut back = false;
+                ui.ctx().show_viewport_immediate(id, builder, |ctx, _class| {
+                    egui::CentralPanel::default().frame(theme::card()).show(ctx, |ui| {
+                        if ui.small_button("Back into Kiln").clicked() {
+                            back = true;
+                        }
+                        self.dock_body(ui, dock, acts);
+                    });
+                    if ctx.input(|i| i.viewport().close_requested()) {
+                        back = true;
+                    }
+                });
+                if back {
+                    self.xf.x.layout.set(dock, Mode::Docked);
+                }
+            }
         }
     }
 
@@ -602,6 +627,14 @@ impl Engine {
             }
             if ui.selectable_label(mode == Mode::Floating, "Float in a window").clicked() {
                 self.xf.x.layout.set(dock, Mode::Floating);
+                ui.close();
+            }
+            if ui
+                .selectable_label(mode == Mode::Window, "Tear off into its own window")
+                .on_hover_text("A separate window you can move to another screen")
+                .clicked()
+            {
+                self.xf.x.layout.set(dock, Mode::Window);
                 ui.close();
             }
             if ui.button("Hide (Layout menu brings it back)").clicked() {
