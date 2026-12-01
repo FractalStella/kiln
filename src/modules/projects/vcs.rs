@@ -430,6 +430,22 @@ pub fn resolve(p: &Path, file: &str, side: &str) -> Result<(), String> {
     idx.add_path(Path::new(file)).map_err(e)?;
     idx.write().map_err(e)
 }
+pub fn combine_board_conflict(p: &Path, file: &str) -> Result<(), String> {
+    rescue(p, Some(file))?;
+    let repo = open(p)?;
+    let mut idx = repo.index().map_err(e)?;
+    let side = |stage: i32| -> Result<Vec<u8>, String> {
+        let entry = idx.get_path(Path::new(file), stage).ok_or("Both versions are needed to combine")?;
+        Ok(repo.find_blob(entry.id).map_err(e)?.content().to_vec())
+    };
+    let (mine, theirs) = (side(2)?, side(3)?);
+    let merged = super::board_merge::combine_boards(&mine, &theirs)?;
+    crate::util::save_file(p.join(file), &merged).map_err(|x| x.to_string())?;
+    idx.conflict_remove(Path::new(file)).map_err(e)?;
+    idx.add_path(Path::new(file)).map_err(e)?;
+    idx.write().map_err(e)
+}
+
 pub fn conflict_text(p: &Path, file: &str) -> String {
     std::fs::read_to_string(p.join(file)).unwrap_or_default()
 }

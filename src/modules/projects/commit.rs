@@ -23,6 +23,7 @@ pub(super) enum Danger {
     Discard(String),
     ResetAll,
     Side(String, &'static str),
+    Combine(String),
     AbortMerge,
     ResetTo { hash: String, subject: String },
     Revert { hash: String, subject: String },
@@ -290,6 +291,9 @@ impl Commit {
                             }
                             if ui.button("Use theirs").clicked() {
                                 self.ask = Some(Danger::Side(file.clone(), "theirs"));
+                            }
+                            if file.ends_with(".kboard") && ui.add(theme::main_button("Combine both boards")).on_hover_text("Keeps everyone's cards").clicked() {
+                                self.ask = Some(Danger::Combine(file.clone()));
                             }
                         });
                     }
@@ -649,6 +653,11 @@ impl Commit {
                 format!("{file} becomes that version. The other version is saved in .git/kiln-rescue, so nothing is lost."),
                 "Keep this version",
             ),
+            Danger::Combine(file) => (
+                "Combine both boards?".to_string(),
+                format!("{file} gets every card from both versions. Where you both changed the same card, the one with more history wins. Your version as it is now is kept in .git/kiln-rescue."),
+                "Combine",
+            ),
             Danger::AbortMerge => ("Cancel the merge?".to_string(), "The pull is undone. Anything you fixed during the merge is copied to .git/kiln-rescue.".to_string(), "Cancel the merge"),
             Danger::ResetTo { hash, subject } => (format!("Reset to {hash}?"), format!("The branch moves back to “{subject}” and the files match it (git reset --hard). Later commits leave this branch and uncommitted changes are lost."), "Reset hard"),
             Danger::Revert { hash, subject } => (format!("Revert {hash}?"), format!("A new commit is made that undoes “{subject}”. History is kept."), "Revert"),
@@ -679,6 +688,7 @@ impl Commit {
                 }
                 Danger::ResetAll => vcs::discard_all(&project).map(|_| "All changes discarded. Copies are in .git/kiln-rescue".to_string()),
                 Danger::Side(file, side) => vcs::resolve(&project, file, side).map(|_| format!("Solved {file}")),
+                Danger::Combine(file) => vcs::combine_board_conflict(&project, file).map(|_| format!("Combined {file}")),
                 Danger::AbortMerge => vcs::merge_abort(&project).map(|_| "Merge cancelled".to_string()),
                 Danger::ResetTo { hash, .. } => vcs::reset_hard(&project, hash).map(|_| format!("Reset to {hash}")),
                 Danger::Revert { hash, .. } => vcs::revert_commit(&project, hash).map(|new| format!("Reverted in {new}")),

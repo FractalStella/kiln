@@ -27,3 +27,4 @@ Owner: "dont stop until I tell you". Keep picking the next polish item; never en
 - TEAM: teammates' new commits show in the top bar everywhere (fetch every 3 min), yellow "Get the team's work"; Board "My cards"; removing a plugin keeps edited scripts; every commit path uses the Kiln identity.
 - FIXED: engine-stopped screen was one cut-off line; now a panel with reason, Try again, crash log, Copy details.
 - Windows engine rebuilt 21:40 (dist tarball). Print traces on Windows not verified (game process needs Kiln to drive it).
+- TEAM: board conflicts can be combined (every card kept; same card -> more history wins; clashing ids renumbered; renamed-on-both-sides cards kept twice).
