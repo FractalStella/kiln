@@ -367,7 +367,7 @@ impl Engine {
         if steps.len() < 2 || area.width() < 360.0 {
             return;
         }
-        let strip = Rect::from_min_size(area.left_bottom() + vec2(100.0, -58.0), vec2(area.width() - 240.0, 24.0));
+        let strip = Rect::from_min_size(area.left_bottom() + vec2(100.0, -74.0), vec2(area.width() - 240.0, 24.0));
         let mut row = ui.new_child(egui::UiBuilder::new().max_rect(strip));
         row.set_clip_rect(strip.intersect(area));
         let mut go: Option<String> = None;

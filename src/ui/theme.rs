@@ -212,7 +212,7 @@ pub fn apply(ctx: &egui::Context) {
     style.spacing.scroll.interact_handle_opacity = 1.0;
     style.spacing.menu_margin = egui::Margin::same(6);
     style.spacing.window_margin = egui::Margin::same(12);
-    style.animation_time = 0.09;
+    style.animation_time = 0.15;
 
     let v = &mut style.visuals;
     *v = egui::Visuals::dark();
