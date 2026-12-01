@@ -703,7 +703,10 @@ impl Drop for Host {
     fn drop(&mut self) {
         let _ = self.stdin.write_all(b"quit\n");
         let _ = self.stdin.flush();
-        std::thread::sleep(std::time::Duration::from_millis(150));
+        let asked = std::time::Instant::now();
+        while asked.elapsed() < std::time::Duration::from_millis(700) && matches!(self.child.try_wait(), Ok(None)) {
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
         let _ = self.child.kill();
         let _ = self.child.wait();
         let _ = std::fs::remove_file(&self.shm);

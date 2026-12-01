@@ -7,7 +7,6 @@ The user wants FULL coverage. Rule: whenever something is skipped, deferred, stu
 ## Untested by hand (built and compiled, never used with a real mouse/keyboard)
 
 ## Known Godot messages (Output)
-- [~] 2026-11-26 Hidden by default with a settings toggle: built and unit-tested (filter, labelled lines, setting persistence, reset); never seen in the real Output panel or settings window with a mouse. Left out: only the exit-time leak family is recognised (resources, RIDs, ObjectDB); other noisy engine lines are not classified; no count of hidden lines is shown; the cause (audio playing at exit) is not fixed in the engine, only hidden
 
 ## Lint parity with Godot
 - [~] 2026-11-27 Windows engine: built with llvm-mingw (cross build, tools/build_engine_windows.sh, see Gotchas for the flags) and run under Wine 11.22: the host starts on Vulkan, answers commands, and the lint (8), script problems and play (4) end-to-end tests pass against it; the app builds as a Windows exe (`x86_64-pc-windows-gnullvm`, 66 MB). Not yet run on real Windows: the app window, the engine inside it, the engine-windows CI job (MSVC build) and install.ps1. macOS still has no engine patch.

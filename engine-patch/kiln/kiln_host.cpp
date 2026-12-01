@@ -181,6 +181,28 @@ static void kiln_joy_connect(int p_dev) {
 	}
 }
 
+static void kiln_stop_sounds(Node *p_node) {
+	if (p_node->is_class("AudioStreamPlayer") || p_node->is_class("AudioStreamPlayer2D") || p_node->is_class("AudioStreamPlayer3D")) {
+		p_node->call("stop");
+		p_node->call("set_stream", Variant());
+	}
+	for (int i = 0; i < p_node->get_child_count(true); i++) {
+		kiln_stop_sounds(p_node->get_child(i, true));
+	}
+}
+
+static void kiln_hush() {
+	SceneTree *tree = Object::cast_to<SceneTree>(OS::get_singleton()->get_main_loop());
+	if (!tree || !tree->get_root()) {
+		return;
+	}
+	kiln_stop_sounds(tree->get_root());
+	for (int i = 0; i < 4; i++) {
+		OS::get_singleton()->delay_usec(15000);
+		AudioServer::get_singleton()->update();
+	}
+}
+
 static void handle_commands(std::string &p_buf, bool &r_quit) {
 	for (;;) {
 		size_t nl = p_buf.find('\n');
@@ -532,6 +554,7 @@ int kiln_host_loop(const char *p_shm_path) {
 			g_settle--;
 		}
 	}
+	kiln_hush();
 	loop->finalize();
 	(void)map;
 	(void)map2;

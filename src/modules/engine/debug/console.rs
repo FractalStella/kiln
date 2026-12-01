@@ -232,6 +232,16 @@ impl Engine {
             });
         }
         ui.add_space(4.0);
+        let hidden = self.hidden_messages();
+        if hidden > 0 {
+            ui.horizontal(|ui| {
+                let words = format!("{hidden} known engine message{} hidden", if hidden == 1 { "" } else { "s" });
+                ui.label(egui::RichText::new(words).size(11.0).color(theme::BONE3));
+                if ui.small_button("Show").on_hover_text("Also in Settings > Editor").clicked() {
+                    self.xf.x.ep.prefs.show_known_godot_messages = true;
+                }
+            });
+        }
         let needle = self.xf.x.out_find.trim().to_lowercase();
         let shown: Vec<Row> = later_repeats(groups)
             .into_iter()

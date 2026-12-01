@@ -69,3 +69,19 @@ fn an_empty_or_ordinary_log_is_unchanged_either_way() {
     let log: Vec<String> = lines(&["a", "b"]);
     assert_eq!(visible(log.clone(), true), log);
 }
+
+#[test]
+fn hidden_messages_are_counted_and_driver_noise_is_one_of_them() {
+    let lines: Vec<String> = [
+        "hello from the game",
+        "ALSA lib pcm.c:2721:(snd_pcm_open_noupdate) Unknown PCM surround51",
+        "WARNING: 2 ObjectDB instances were leaked at exit (run with `--verbose` for details).",
+        "     at: cleanup (core/object/object.cpp:2641)",
+        "ERROR: something real went wrong",
+    ]
+    .map(String::from)
+    .to_vec();
+    assert_eq!(hidden_count(&lines), 2);
+    assert_eq!(visible(lines.clone(), false), vec![lines[0].clone(), lines[4].clone()]);
+    assert_eq!(visible(lines, true).len(), 4);
+}

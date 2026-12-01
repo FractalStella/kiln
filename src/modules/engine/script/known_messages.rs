@@ -6,8 +6,15 @@ const LABEL: &str = "Known Godot issue";
 const LEVEL_PREFIXES: [&str; 2] = ["ERROR: ", "WARNING: "];
 const LOG_VIEW_LIMIT: usize = 600;
 
+const DRIVER_NOISE: [&str; 4] = ["ALSA lib ", "MESA-LOADER: ", "libdecor-gtk", "Failed to load module \"canberra-gtk-module\""];
+
 fn is_known_start(line: &str) -> bool {
-    (line.contains("ERROR") || line.contains("WARNING")) && KNOWN_MARKERS.iter().any(|marker| line.contains(marker))
+    ((line.contains("ERROR") || line.contains("WARNING")) && KNOWN_MARKERS.iter().any(|marker| line.contains(marker)))
+        || DRIVER_NOISE.iter().any(|start| line.trim_start().starts_with(start))
+}
+
+pub(super) fn hidden_count(lines: &[String]) -> usize {
+    split_groups(lines).iter().filter(|group| group.0).count()
 }
 
 fn split_groups(lines: &[String]) -> Vec<(bool, Vec<String>)> {
@@ -50,6 +57,13 @@ pub(super) fn visible(lines: Vec<String>, show_known: bool) -> Vec<String> {
 }
 
 impl Engine {
+    pub(super) fn hidden_messages(&self) -> usize {
+        if self.xf.x.ep.prefs.show_known_godot_messages {
+            return 0;
+        }
+        self.host.as_ref().and_then(|host| host.log.lock().ok().map(|log| hidden_count(&log))).unwrap_or(0)
+    }
+
     pub(super) fn visible_log(&self) -> Vec<String> {
         let raw: Vec<String> = self.host.as_ref().and_then(|host| host.log.lock().ok().map(|log| log.clone())).unwrap_or_default();
         let lines: Vec<String> = visible(raw, self.xf.x.ep.prefs.show_known_godot_messages);
