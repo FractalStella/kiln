@@ -184,8 +184,8 @@ impl Engine {
     }
 
     fn library_new(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>, here: &Path) {
-        let button = egui::Button::new(RichText::new("+ New").font(FontId::new(12.0, theme::semibold())).color(theme::INK0))
-            .fill(theme::EMBER)
+        let button = egui::Button::new(RichText::new("+ New").font(FontId::new(12.0, theme::semibold())).color(theme::BONE))
+            .fill(theme::INK3)
             .min_size(vec2(0.0, 26.0));
         egui::containers::menu::MenuButton::from_button(button).ui(ui, |ui| {
             super::library::new_scene_menu(ui, here, acts);

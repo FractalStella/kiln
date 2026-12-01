@@ -355,7 +355,7 @@ impl Engine {
             });
             ui.add(egui::Label::new(RichText::new(item.rp.clone()).size(11.0).color(theme::BONE3)).truncate());
             ui.horizontal_wrapped(|ui| {
-                if theme::primary_button(ui, "", "Edit", "Open the script in the editor").clicked() {
+                if ui.button("Edit script").on_hover_text("Open the script in the editor").clicked() {
                     acts.push(Act::OpenFile(source.clone()));
                 }
                 self.attach_menu(ui, acts, &project);
