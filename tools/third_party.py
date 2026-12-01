@@ -19,6 +19,11 @@ out = ["Kiln includes the following third-party software and fonts. Thanks to th
 out.append("FONTS\n=====\nInter, Chakra Petch and JetBrains Mono, SIL Open Font License 1.1\n")
 out.append("ICONS\n=====\nThe node, file and tool icons in the Engine tab come from the Godot editor icon set, Creative Commons Attribution 4.0 (c) Godot Engine contributors, https://godotengine.org/license\n")
 out.append("GAME ENGINE\n===========\nGodot Engine 4.7, MIT License. Copyright (c) 2014-present Godot Engine contributors. Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur. Runs inside Kiln's Engine module (https://godotengine.org). Its own bundled third-party notices ship with the engine (Godot: Help > Copyright / COPYRIGHT.txt).\n")
+authors = "../godot-src/AUTHORS.md"
+if os.path.exists(authors):
+    out.append("GAME ENGINE AUTHORS\n===================\n" + open(authors, errors="replace").read().strip() + "\n")
+else:
+    raise SystemExit("the engine sources are needed for the credit list: " + authors)
 out.append("3D MODELS\n=========\nHuman Base Meshes v1.4.1 by Blender Studio (blender.org), CC0 1.0 Universal (public domain). Used by Pose (assets/humans).\nUniversal Base Characters by Quaternius (quaternius.com), CC0 1.0 Universal (public domain). Pose's stylised figures.\n")
 for f in ["assets/fonts/Inter-LICENSE.txt", "assets/fonts/OFL.txt"]:
     out.append(open(f, errors="replace").read())
