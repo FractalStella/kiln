@@ -755,6 +755,20 @@ impl Engine {
             })));
             ui.close();
         }
+        if ui
+            .button("Save branch as a reusable asset…")
+            .on_hover_text("Saves this node and its children as their own scene, then opens the asset dialog for it")
+            .clicked()
+        {
+            let name = path.rsplit('/').next().unwrap_or("branch").trim_matches('.').to_lowercase();
+            let to = format!("res://scenes/{}.tscn", if name.is_empty() { "branch".to_string() } else { name });
+            if let Some(proj) = self.project() {
+                let _ = std::fs::create_dir_all(proj.join("scenes"));
+            }
+            acts.push(Act::Call("save_branch", json!([path, to.clone()]), Rk::Quiet));
+            acts.push(Act::Part(super::parts_ui::PartCmd::SaveBranch(to)));
+            ui.close();
+        }
         if ui.button("Merge from scene…").clicked() {
             acts.push(Act::Ops(Cmd::Ask(Ask::Pick {
                 title: "Merge nodes from scene".into(),

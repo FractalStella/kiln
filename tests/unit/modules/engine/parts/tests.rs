@@ -429,3 +429,36 @@ fn path_rewriting_respects_name_boundaries() {
         "load(\"res://p/a.gd\") load(\"res://p/a.gdshader\") res://a.gdx"
     );
 }
+
+#[test]
+fn an_asset_moves_between_libraries_and_old_versions_come_back() {
+    let d = std::env::temp_dir().join(format!("kiln-kasset-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&d);
+    let (store, other) = (d.join("store"), d.join("other"));
+    std::fs::create_dir_all(store.join("chest").join("files")).unwrap();
+    std::fs::create_dir_all(&other).unwrap();
+    std::fs::write(store.join("chest/files/chest.gd"), "extends Node\n# v1\n").unwrap();
+    let mut part = Part {
+        id: "chest".into(),
+        name: "Chest".into(),
+        version: 1,
+        files: vec![PartFile { rel: "chest.gd".into(), kind: "script".into(), hash: String::new() }],
+        ..Default::default()
+    };
+    write_part(&store, &part).unwrap();
+    snapshot(&store, &part).unwrap();
+    std::fs::write(store.join("chest/files/chest.gd"), "extends Node\n# v2\n").unwrap();
+    part.version = 2;
+    write_part(&store, &part).unwrap();
+    assert_eq!(history_versions(&store, "chest"), vec![1]);
+    let back = restore_version(&store, "chest", 1).unwrap();
+    assert_eq!(back.version, 3);
+    assert!(std::fs::read_to_string(store.join("chest/files/chest.gd")).unwrap().contains("v1"));
+    let file = d.join("chest.kasset");
+    export_kasset(&store, "chest", &file).unwrap();
+    let got = import_kasset(&other, &file).unwrap();
+    assert_eq!((got.id.as_str(), got.version), ("chest", 3));
+    assert!(other.join("chest/files/chest.gd").is_file());
+    assert!(import_kasset(&other, &file).is_err(), "the same version is not imported twice");
+    let _ = std::fs::remove_dir_all(&d);
+}

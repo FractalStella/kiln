@@ -560,13 +560,19 @@ impl Engine {
         let query: String = self.xf.lib_q.clone();
         let mut entries: Vec<Entry> = Vec::new();
         if chip == 9 {
+            let store = self.parts_store();
             for (id, title, sub, hot) in self.part_entries(project, &query) {
+                let preview = store
+                    .as_ref()
+                    .map(|st| st.join(&id).join("preview.png"))
+                    .filter(|p| p.is_file())
+                    .map(|p| p.to_string_lossy().into_owned());
                 entries.push(Entry {
                     payload: format!("part:{id}"),
                     title,
                     sub,
                     glyph: Glyph::Scene,
-                    thumb: None,
+                    thumb: preview,
                     path: None,
                     class: FileClass::Other,
                     hot,
@@ -1362,6 +1368,17 @@ Double-click to open. Drop files on it to move them in.",
                                                 &mut folder_cmd,
                                             );
                                             ui.separator();
+                                            if ui
+                                                .button("Save its scripts as a reusable asset…")
+                                                .on_hover_text(
+                                                    "Every .gd, .cs and .kn script in this folder, kept together in your library",
+                                                )
+                                                .clicked()
+                                            {
+                                                acts.push(Act::Part(super::parts_ui::PartCmd::SaveFolder(relative.clone())));
+                                                ui.close();
+                                            }
+                                            ui.separator();
                                             if ui.button("New folder inside...").clicked() {
                                                 acts.push(Act::Dlg(Dlg::NewFolder { dir: path.clone(), name: "folder".into() }));
                                                 ui.close();
@@ -1447,7 +1464,7 @@ Double-click to open. Drop files on it to move them in.",
                                                 acts.push(Act::OpenFile(path.clone()));
                                                 ui.close();
                                             }
-                                            if path.extension().is_some_and(|e| e == "gd") {
+                                            if path.extension().is_some_and(|e| e == "gd" || e == "cs" || e == "kn") {
                                                 super::parts_ui::scene_part_items(ui, &project, &relative, acts);
                                             }
                                         }

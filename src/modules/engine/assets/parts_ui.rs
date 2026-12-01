@@ -3,6 +3,9 @@ use super::*;
 use eframe::egui::{Color32, RichText};
 use std::collections::BTreeSet;
 
+static PENDING_EXPORT: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+static PENDING_BRANCH: std::sync::Mutex<Option<(String, std::time::Instant)>> = std::sync::Mutex::new(None);
+
 #[derive(Clone, Debug)]
 pub(super) enum PartCmd {
     SaveScene(String),
@@ -11,6 +14,11 @@ pub(super) enum PartCmd {
     Pull(String),
     Push(String),
     Delete(String),
+    Restore(String, u32),
+    Export(String),
+    Import,
+    SaveBranch(String),
+    SaveFolder(String),
 }
 
 struct SaveDlg {
@@ -111,7 +119,7 @@ fn kind_hint(kind: &str) -> bool {
 }
 
 impl Engine {
-    fn parts_store(&self) -> Option<PathBuf> {
+    pub(super) fn parts_store(&self) -> Option<PathBuf> {
         parts::store_dir()
     }
     fn project_title(&self) -> String {
@@ -125,6 +133,26 @@ impl Engine {
             return;
         };
         match cmd {
+            PartCmd::SaveFolder(folder) => {
+                let dir = project.join(folder.trim_start_matches("res://"));
+                let mut found = vec![];
+                super::hub::walk_files_pub(&project, &dir, &mut found, &["gd", "cs", "kn"]);
+                found.sort();
+                let scripts: Vec<String> = found
+                    .iter()
+                    .map(|f| format!("res://{}", f.strip_prefix(&project).unwrap_or(f).to_string_lossy().replace('\\', "/")))
+                    .collect();
+                let Some(first) = scripts.first().cloned() else {
+                    notify(Level::Info, "That folder has no scripts");
+                    return;
+                };
+                self.part_cmd(PartCmd::SaveScript(first));
+                if let Some(dlg) = self.xf.parts.save.as_mut() {
+                    dlg.scripts = scripts;
+                    dlg.name =
+                        Path::new(&folder).file_name().map(|n| n.to_string_lossy().replace(['_', '-'], " ")).unwrap_or(dlg.name.clone());
+                }
+            }
             PartCmd::SaveScene(res) | PartCmd::SaveScript(res) => {
                 let is_scene = res.ends_with(".tscn");
                 if is_scene && self.scene.as_ref().is_some_and(|s| s.path == res && s.dirty) {
@@ -223,6 +251,35 @@ impl Engine {
                 (Err(e), _) => notify(Level::Error, e),
                 _ => notify(Level::Error, "The saved asset is gone from the library"),
             },
+            PartCmd::Restore(id, version) => {
+                match parts::restore_version(&store, &id, version) {
+                    Ok(p) => notify(Level::Success, format!("{} is back at version {version} (saved as version {})", p.name, p.version)),
+                    Err(e) => notify(Level::Error, e),
+                }
+                self.xf.x.lib_cache = None;
+            }
+            PartCmd::Export(id) => {
+                let name = parts::get(&store, &id).map(|p| parts::slug(&p.name)).unwrap_or_else(|| id.clone());
+                if let Ok(mut g) = PENDING_EXPORT.lock() {
+                    *g = Some(id);
+                }
+                crate::tabs::fd::ask_save("kasset_export", move || {
+                    crate::tabs::fd::Dialog::new()
+                        .outside_projects()
+                        .set_file_name(format!("{name}.kasset"))
+                        .add_filter("Kiln asset", &["kasset"])
+                });
+            }
+            PartCmd::Import => {
+                crate::tabs::fd::pick("kasset_import", || {
+                    crate::tabs::fd::Dialog::new().outside_projects().add_filter("Kiln asset", &["kasset"])
+                });
+            }
+            PartCmd::SaveBranch(res) => {
+                if let Ok(mut g) = PENDING_BRANCH.lock() {
+                    *g = Some((res, std::time::Instant::now()));
+                }
+            }
             PartCmd::Delete(id) => {
                 match parts::delete_part(&store, &id) {
                     Ok(_) => notify(Level::Info, "Removed from the library. Games that already added it keep their copy"),
@@ -252,6 +309,37 @@ impl Engine {
     }
 
     pub(super) fn parts_windows(&mut self, ctx: &egui::Context) {
+        if let (Some(target), Some(store)) = (crate::tabs::fd::take("kasset_export"), self.parts_store()) {
+            if let Some(id) = PENDING_EXPORT.lock().ok().and_then(|mut g| g.take()) {
+                match parts::export_kasset(&store, &id, &target) {
+                    Ok(()) => notify(Level::Success, format!("Exported {}", target.display())),
+                    Err(e) => notify(Level::Error, e),
+                }
+            }
+        }
+        if let (Some(file), Some(store)) = (crate::tabs::fd::take("kasset_import"), self.parts_store()) {
+            match parts::import_kasset(&store, &file) {
+                Ok(p) => notify(Level::Success, format!("Added {} (version {}) to your library", p.name, p.version)),
+                Err(e) => notify(Level::Error, e),
+            }
+            self.xf.x.lib_cache = None;
+        }
+        let waiting = PENDING_BRANCH.lock().ok().and_then(|g| g.clone());
+        if let (Some((res, since)), Some(project)) = (waiting, self.project()) {
+            if project.join(res.trim_start_matches("res://")).is_file() {
+                if let Ok(mut g) = PENDING_BRANCH.lock() {
+                    *g = None;
+                }
+                self.part_cmd(PartCmd::SaveScene(res));
+            } else if since.elapsed().as_secs() > 8 {
+                if let Ok(mut g) = PENDING_BRANCH.lock() {
+                    *g = None;
+                }
+                notify(Level::Error, "The branch could not be saved as a scene");
+            } else {
+                ctx.request_repaint_after(std::time::Duration::from_millis(200));
+            }
+        }
         let Some(project) = self.project() else { return };
         let Some(store) = self.parts_store() else { return };
         let title = self.project_title();
@@ -397,6 +485,27 @@ pub(super) fn part_menu(ui: &mut egui::Ui, id: &str, project: &Path, acts: &mut 
             acts.push(Act::Part(PartCmd::Push(slug)));
             ui.close();
         }
+    }
+    if let Some(store) = &store {
+        let versions = parts::history_versions(store, id);
+        if !versions.is_empty() {
+            ui.menu_button("Restore an older version", |ui| {
+                for v in versions.iter().rev() {
+                    if ui.button(format!("Version {v}")).clicked() {
+                        acts.push(Act::Part(PartCmd::Restore(id.into(), *v)));
+                        ui.close();
+                    }
+                }
+            });
+        }
+    }
+    if ui.button("Export as a .kasset file…").on_hover_text("One file with the asset and its history, for another computer").clicked() {
+        acts.push(Act::Part(PartCmd::Export(id.into())));
+        ui.close();
+    }
+    if ui.button("Import a .kasset file…").clicked() {
+        acts.push(Act::Part(PartCmd::Import));
+        ui.close();
     }
     ui.separator();
     if ui

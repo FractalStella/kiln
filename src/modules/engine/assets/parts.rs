@@ -474,7 +474,7 @@ pub(super) struct Dep {
 pub(super) fn kind_of(res: &str) -> &'static str {
     match res.rsplit('.').next().unwrap_or("").to_lowercase().as_str() {
         "tscn" | "scn" => "scene",
-        "gd" | "kn" => "script",
+        "gd" | "kn" | "cs" => "script",
         "gdshader" | "gdshaderinc" | "shader" => "shader",
         "tres" | "res" => "resource",
         "png" | "jpg" | "jpeg" | "webp" | "svg" | "bmp" | "tga" | "exr" | "hdr" => "picture",
@@ -667,6 +667,7 @@ pub(super) struct Part {
     pub placeholders: bool,
     pub history: Vec<HistoryEntry>,
     pub source: String,
+    pub needs_assets: Vec<String>,
 }
 
 pub(super) fn store_dir() -> Option<PathBuf> {
@@ -861,8 +862,10 @@ pub(super) fn save_part(project: &Path, store: &Path, spec: &SaveSpec) -> Result
         placeholders: spec.placeholders,
         history,
         source: spec.project_name.clone(),
+        needs_assets: asset_dependencies(project, &deps.iter().map(|d| d.res.clone()).collect::<Vec<_>>()),
     };
     write_part(store, &part)?;
+    let _ = make_preview(store, &part.id);
     Ok(part)
 }
 
@@ -945,6 +948,11 @@ fn incoming(store: &Path, part: &Part, root: &str) -> Result<Vec<(String, Vec<u8
 
 pub(super) fn install(project: &Path, store: &Path, id: &str) -> Result<Installed, String> {
     let part = get(store, id).ok_or("That asset is not in the library")?;
+    for needed in &part.needs_assets {
+        if needed != id && !registry(project).values().any(|i| &i.id == needed) {
+            install(project, store, needed).map_err(|e| format!("It needs another saved asset that could not be added: {e}"))?;
+        }
+    }
     let mut reg = registry(project);
     if reg.values().any(|i| i.id == id) {
         return Err("This game already has that asset: use Update instead".into());
@@ -1027,8 +1035,8 @@ fn try_merge(project: &Path, store: &Path, part: &Part, inst: &Installed, rel: &
     let local = String::from_utf8(std::fs::read(project.join(&inst.root).join(rel)).ok()?).ok()?;
     let theirs = String::from_utf8(incoming_bytes.to_vec()).ok()?;
     let base = String::from_utf8(base_bytes(store, part, inst, rel)?).ok()?;
-    if rel.ends_with(".tscn") {
-        let m = super::merge::merge_scene(&base, &local, &theirs).ok()?;
+    let sectioned = rel.ends_with(".tscn") || rel.ends_with(".tres");
+    if let Some(m) = sectioned.then(|| super::merge::merge_scene(&base, &local, &theirs).ok()).flatten() {
         let mut bits = vec![];
         if m.added > 0 {
             bits.push(format!("{} node(s) added", m.added));
@@ -1319,7 +1327,151 @@ fn dependencies_of_store(store: &Path, p: &Part) -> (Vec<String>, Vec<String>) {
     (vec![], kits.into_iter().collect())
 }
 
-#[cfg(test)]
+/// Puts an older version back as the newest one: the current files are kept in history first, the old files and
+/// description come back, the version number goes up and the history says which version was restored.
+pub(super) fn restore_version(store: &Path, id: &str, version: u32) -> Result<Part, String> {
+    let mut current = get(store, id).ok_or("No such saved asset")?;
+    let zip_path = history_zip(store, id, version);
+    let file = std::fs::File::open(&zip_path).map_err(|_| format!("Version {version} is not in the history"))?;
+    let mut old = zip::ZipArchive::new(file).map_err(|e| e.to_string())?;
+    snapshot(store, &current)?;
+    let files_dir = store.join(id).join("files");
+    let _ = std::fs::remove_dir_all(&files_dir);
+    for i in 0..old.len() {
+        let mut f = old.by_index(i).map_err(|e| e.to_string())?;
+        let Some(name) = f.enclosed_name() else { continue };
+        let target = files_dir.join(name);
+        std::fs::create_dir_all(target.parent().unwrap_or(&files_dir)).map_err(|e| e.to_string())?;
+        let mut bytes = vec![];
+        std::io::Read::read_to_end(&mut f, &mut bytes).map_err(|e| e.to_string())?;
+        std::fs::write(&target, bytes).map_err(|e| e.to_string())?;
+    }
+    let old_meta: Option<Part> = std::fs::read_to_string(store.join(id).join("history").join(format!("v{version}.json")))
+        .ok()
+        .and_then(|t| serde_json::from_str(&t).ok());
+    if let Some(meta) = old_meta {
+        current.files = meta.files;
+        current.scene = meta.scene;
+        current.requires = meta.requires;
+        current.excluded_nodes = meta.excluded_nodes;
+        current.excluded_files = meta.excluded_files;
+    }
+    current.version += 1;
+    current.history.push(HistoryEntry {
+        version: current.version,
+        date: now(),
+        note: format!("Restored version {version}"),
+        project: String::new(),
+    });
+    write_part(store, &current)?;
+    Ok(current)
+}
+
+/// The versions kept in an asset's history (oldest first).
+pub(super) fn history_versions(store: &Path, id: &str) -> Vec<u32> {
+    let mut out: Vec<u32> = std::fs::read_dir(store.join(id).join("history"))
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|e| e.file_name().to_string_lossy().strip_prefix('v')?.strip_suffix(".zip")?.parse().ok())
+        .collect();
+    out.sort();
+    out
+}
+
+/// Packs a saved asset (its files, description, history and preview) into one .kasset file to take to another computer.
+pub(super) fn export_kasset(store: &Path, id: &str, target: &Path) -> Result<(), String> {
+    let root = store.join(id);
+    if !root.join("part.json").is_file() {
+        return Err("No such saved asset".into());
+    }
+    let mut z = zip::ZipWriter::new(std::fs::File::create(target).map_err(|e| e.to_string())?);
+    let o = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
+    fn add(z: &mut zip::ZipWriter<std::fs::File>, root: &Path, dir: &Path, o: zip::write::SimpleFileOptions) -> Result<(), String> {
+        for e in std::fs::read_dir(dir).map_err(|e| e.to_string())?.flatten() {
+            let p = e.path();
+            if p.is_dir() {
+                add(z, root, &p, o)?;
+            } else {
+                let rel = p.strip_prefix(root).unwrap_or(&p).to_string_lossy().replace('\\', "/");
+                z.start_file(rel, o).map_err(|e| e.to_string())?;
+                z.write_all(&std::fs::read(&p).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+            }
+        }
+        Ok(())
+    }
+    add(&mut z, &root, &root, o)?;
+    z.finish().map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+/// Unpacks a .kasset file into the library. An asset with the same id is replaced only when the file is newer.
+pub(super) fn import_kasset(store: &Path, file: &Path) -> Result<Part, String> {
+    let mut z =
+        zip::ZipArchive::new(std::fs::File::open(file).map_err(|e| e.to_string())?).map_err(|_| "Not a .kasset file".to_string())?;
+    let meta: Part = {
+        let mut f = z.by_name("part.json").map_err(|_| "This .kasset has no part.json".to_string())?;
+        let mut t = String::new();
+        std::io::Read::read_to_string(&mut f, &mut t).map_err(|e| e.to_string())?;
+        serde_json::from_str(&t).map_err(|e| e.to_string())?
+    };
+    if meta.id.is_empty() || meta.id.contains(['/', '\\', '.']) {
+        return Err("The asset id in this file is not usable".into());
+    }
+    if let Some(have) = get(store, &meta.id) {
+        if have.version >= meta.version {
+            return Err(format!(
+                "Your library already has {} version {} (this file has version {})",
+                have.name, have.version, meta.version
+            ));
+        }
+    }
+    let root = store.join(&meta.id);
+    let _ = std::fs::remove_dir_all(&root);
+    for i in 0..z.len() {
+        let mut f = z.by_index(i).map_err(|e| e.to_string())?;
+        let Some(name) = f.enclosed_name() else { continue };
+        if f.is_dir() {
+            continue;
+        }
+        let target = root.join(name);
+        std::fs::create_dir_all(target.parent().unwrap_or(&root)).map_err(|e| e.to_string())?;
+        let mut bytes = vec![];
+        std::io::Read::read_to_end(&mut f, &mut bytes).map_err(|e| e.to_string())?;
+        std::fs::write(&target, bytes).map_err(|e| e.to_string())?;
+    }
+    Ok(meta)
+}
+
+/// Makes preview.png for an asset from the first picture among its files (or an icon.png beside its scene).
+pub(super) fn make_preview(store: &Path, id: &str) -> Option<PathBuf> {
+    let part = get(store, id)?;
+    let files = store.join(id).join("files");
+    let picture = part.files.iter().find(|f| {
+        let r = f.rel.to_lowercase();
+        r.ends_with(".png") || r.ends_with(".jpg") || r.ends_with(".jpeg") || r.ends_with(".webp")
+    })?;
+    let img = crate::imgfmt::open(&files.join(&picture.rel)).ok()?;
+    let out = store.join(id).join("preview.png");
+    img.thumbnail(256, 256).save(&out).ok()?;
+    Some(out)
+}
+
+/// Saved assets this one needs (files under another installed asset's shared folder), by id.
+pub(super) fn asset_dependencies(project: &Path, files: &[String]) -> Vec<String> {
+    let reg = registry(project);
+    let mut out: Vec<String> = vec![];
+    for f in files {
+        for (slug, inst) in &reg {
+            let root = format!("res://shared/{slug}/");
+            if f.starts_with(&root) && !out.contains(&inst.id) {
+                out.push(inst.id.clone());
+            }
+        }
+    }
+    out
+}
+
 pub(super) fn history_zip(store: &Path, id: &str, version: u32) -> PathBuf {
     store.join(id).join("history").join(format!("v{version}.zip"))
 }
