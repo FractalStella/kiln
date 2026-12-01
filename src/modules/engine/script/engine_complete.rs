@@ -170,6 +170,43 @@ pub(super) fn add_type_members(items: &mut Vec<eide::Item2>, text: &str, start: 
     items.splice(0..0, missing);
 }
 
+const SNIPPETS: [(&str, &str, &str); 9] = [
+    ("for", "for i in range(10):\n\tpass", "loop over a range"),
+    ("fore", "for item in items:\n\tpass", "loop over a list"),
+    ("while", "while true:\n\tpass", "loop while true"),
+    ("if", "if true:\n\tpass", "if block"),
+    ("ifelse", "if true:\n\tpass\nelse:\n\tpass", "if and else"),
+    ("match", "match value:\n\t_:\n\t\tpass", "match block"),
+    ("func", "func name() -> void:\n\tpass", "new function"),
+    ("signal", "signal changed", "new signal"),
+    ("ready", "func _ready() -> void:\n\tpass", "runs once when the node enters the scene"),
+];
+
+pub(super) fn snippets_for(text: &str, start: usize, prefix: &str) -> Vec<eide::Item2> {
+    if prefix.chars().count() < 2 {
+        return Vec::new();
+    }
+    let chars: Vec<char> = text.chars().collect();
+    let mut line_start = start.min(chars.len());
+    while line_start > 0 && chars[line_start - 1] != '\n' {
+        line_start -= 1;
+    }
+    let lead: String = chars[line_start..start.min(chars.len())].iter().collect();
+    if !lead.chars().all(|c| c == ' ' || c == '\t') {
+        return Vec::new();
+    }
+    SNIPPETS
+        .iter()
+        .filter(|(word, _, _)| word.starts_with(prefix))
+        .map(|(word, body, about)| eide::Item2 {
+            label: format!("{word} (snippet)"),
+            insert: body.replace('\n', &format!("\n{lead}")),
+            detail: about.to_string(),
+            kind: 's',
+        })
+        .collect()
+}
+
 pub(super) fn docs_for(text: &str, idx: usize) -> Option<docs::Target> {
     let all = docs::blocking();
     let chars: Vec<char> = text.chars().collect();
@@ -257,6 +294,20 @@ impl Engine {
         Some((text.to_string(), res, line, column))
     }
 
+    fn with_node_type(&self, path: &Path, source: &str, before: &str, line: usize, column: usize) -> (String, usize) {
+        let unchanged = (source.to_string(), column);
+        if ember::detect(source) != Style::Gd || !source.starts_with(before) {
+            return unchanged;
+        }
+        let Some((start, access, node)) = crate::lsp_engine::node_access_before(before) else { return unchanged };
+        let Some(root) = self.project() else { return unchanged };
+        let Some(kind) = crate::lsp_engine::node_type_in_project(&root, &self.res_of(path), &node) else { return unchanged };
+        let typed = format!("({access} as {kind})");
+        let rewritten = format!("{}{typed}{}", &source[..start], &source[start + access.len()..]);
+        let _ = line;
+        (rewritten, column + typed.chars().count() - access.chars().count())
+    }
+
     fn engine_source(&self, path: &Path, kind: FKind, text: &str) -> Option<String> {
         if !path.exists()
             && matches!(kind, FKind::Gd | FKind::Kn)
@@ -319,6 +370,7 @@ impl Engine {
             dot,
             csharp: kind == FKind::Kn && ember::detect(text) == Style::Cs,
         };
+        let (source, column) = self.with_node_type(path, &source, &before, line, column);
         self.call("complete", json!([source, res, line, column]), Rk::Complete(target));
         true
     }
@@ -338,6 +390,9 @@ impl Engine {
         let offered: Value = if target.csharp { csharp_names(&reply["result"]["items"]) } else { reply["result"]["items"].clone() };
         let mut items: Vec<eide::Item2> = engine_items(&offered, &prefix);
         add_type_members(&mut items, &file.text, target.start, &prefix);
+        if !target.dot && !target.csharp {
+            items.extend(snippets_for(&file.text, target.start, &prefix));
+        }
         if items.is_empty() {
             self.rust_completion(&target);
             return;

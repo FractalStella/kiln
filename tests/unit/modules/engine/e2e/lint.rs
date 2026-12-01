@@ -335,3 +335,67 @@ fn e2e_built_in_movement_properties_are_not_reported_as_missing() {
     let local = crate::ember::lint::lint(&source, crate::ember::ast::Style::Gd, &crate::ember::ide::Db::new(), &[]);
     assert!(local.iter().all(|d| !d.msg.contains("velocity") && !d.msg.contains("global_position") && !d.msg.contains("transform")));
 }
+
+fn complete_at(h: &mut H, path: &Path, text: &str) -> Vec<String> {
+    let cursor: usize = text.chars().count();
+    {
+        let eng = &mut h.state_mut().eng;
+        let file = eng.open_files.iter_mut().find(|file| file.path == path).unwrap();
+        file.text = text.to_string();
+        file.cursor = cursor;
+        file.comp = None;
+        assert!(eng.request_engine_completion(path, FKind::Gd, text, cursor, false));
+    }
+    let wanted = path.to_path_buf();
+    until(h, 30, "completion", |h| {
+        h.state().eng.open_files.iter().find(|file| file.path == wanted).is_some_and(|file| file.comp.is_some())
+    });
+    h.state()
+        .eng
+        .open_files
+        .iter()
+        .find(|file| file.path == path)
+        .and_then(|file| file.comp.as_ref())
+        .map(|comp| comp.items.iter().map(|item| item.label.clone()).collect())
+        .unwrap_or_default()
+}
+
+#[test]
+#[ignore]
+fn e2e_engine_completion_knows_enums_inner_classes_preloads_scene_nodes_and_array_elements() {
+    if !need_engine() {
+        return;
+    }
+    let mut h = app();
+    let proj = new_game(&mut h, "2D project", "CompleteMore");
+    std::fs::write(proj.join("helper.gd"), "extends RefCounted\nconst LIMIT := 3\nfunc shout() -> void:\n\tpass\n").unwrap();
+    std::fs::write(proj.join("scenes/hud.tscn"), "[gd_scene load_steps=2 format=3]\n\n[ext_resource type=\"Script\" path=\"res://hud.gd\" id=\"1\"]\n\n[node name=\"Hud\" type=\"Control\"]\nscript = ExtResource(\"1\")\n\n[node name=\"Score\" type=\"Label\" parent=\".\"]\n").unwrap();
+    let head = "extends Control\nenum Mood { HAPPY, GRUMPY }\nclass Inner:\n\tvar depth := 1\n\tfunc dive() -> void:\n\t\tpass\nconst Helper = preload(\"res://helper.gd\")\nvar words: Array[String] = []\n\nfunc f() -> void:\n\t";
+    let path: PathBuf = proj.join("hud.gd");
+    std::fs::write(&path, format!("{head}pass\n")).unwrap();
+    open_script(&mut h, &path);
+    until(&mut h, 60, "the engine checks the script", engine_works_in);
+    let cases = [("Mood.", "GRUMPY"), ("Inner.new().", "dive"), ("Helper.", "LIMIT"), ("$Score.", "text"), ("words[0].", "to_upper")];
+    for (typed, wanted) in cases {
+        let labels = complete_at(&mut h, &path, &format!("{head}{typed}"));
+        assert!(labels.iter().any(|l| l.starts_with(wanted)), "{typed} offered no {wanted}: {:?}", &labels[..labels.len().min(12)]);
+    }
+}
+
+#[test]
+#[ignore]
+fn e2e_the_engine_checks_arguments_to_engine_methods_and_typed_collections() {
+    if !need_engine() {
+        return;
+    }
+    let mut h = app();
+    let proj = new_game(&mut h, "2D project", "ArgTypes");
+    let path: PathBuf = proj.join("args.gd");
+    std::fs::write(&path, "extends Node\nfunc f() -> void:\n\tadd_child(5)\n\tvar names: Array[String] = []\n\tnames.append(3)\n\tvar x = get_node(\"a\")\n\tif x is Label:\n\t\tx.text = 4\n").unwrap();
+    open_script(&mut h, &path);
+    until(&mut h, 60, "the engine's errors", |h| diags_of(h, &path).iter().filter(|d| !d.warn).count() >= 1);
+    std::thread::sleep(Duration::from_millis(1500));
+    wait_frames(&mut h, 6);
+    let found: Vec<(u32, String)> = diags_of(&h, &path).iter().map(|d| (d.line, d.msg.clone())).collect();
+    assert!(found.iter().any(|(l, m)| *l == 2 && m.contains("add_child")), "{found:?}");
+}

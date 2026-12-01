@@ -105,3 +105,16 @@ fn e2e_csharp_style_scripts_are_completed_defined_and_marked_by_the_engine() {
     assert!(marks.iter().any(|d| d.line == 4 && !d.warn), "{marks:?}");
     let _ = std::fs::remove_dir_all(folder);
 }
+
+#[test]
+fn node_access_and_scene_types_are_found_for_typed_completion() {
+    assert_eq!(node_access_before("func f():\n\t$Score."), Some((11, "$Score".into(), "Score".into())));
+    assert_eq!(node_access_before("\tvar a = $Hud/Score."), Some((9, "$Hud/Score".into(), "Hud/Score".into())));
+    assert_eq!(node_access_before("\t$\"My Node\"."), Some((1, "$\"My Node\"".into(), "My Node".into())));
+    assert_eq!(node_access_before("\tget_node(\"Score\")."), Some((1, "get_node(\"Score\")".into(), "Score".into())));
+    assert_eq!(node_access_before("\tscore."), None);
+    assert_eq!(node_access_before("\t$../Other."), None);
+    let scene = "[gd_scene format=3]\n\n[ext_resource type=\"Script\" path=\"res://hud.gd\" id=\"1\"]\n\n[node name=\"Root\" type=\"Node\"]\n\n[node name=\"Hud\" type=\"Control\" parent=\".\"]\nscript = ExtResource(\"1\")\n\n[node name=\"Score\" type=\"Label\" parent=\"Hud\"]\n\n[node name=\"Box\" type=\"VBoxContainer\" parent=\"Hud\"]\n\n[node name=\"Name\" type=\"Label\" parent=\"Hud/Box\"]\n\n[node name=\"Away\" type=\"Node\" parent=\".\"]\n";
+    let found = scene_node_types(scene, "res://hud.gd");
+    assert_eq!(found, vec![("Score".into(), "Label".into()), ("Box".into(), "VBoxContainer".into()), ("Box/Name".into(), "Label".into())]);
+}

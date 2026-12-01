@@ -181,3 +181,7 @@ mod snippet_probe;
 #[cfg(test)]
 #[path = "../../../tests/unit/lang/ember/rewrite_probe.rs"]
 mod rewrite_probe;
+
+#[cfg(test)]
+#[path = "../../../tests/unit/lang/ember/engine_types.rs"]
+mod engine_types;

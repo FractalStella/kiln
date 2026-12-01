@@ -149,6 +149,55 @@ impl C<'_> {
         };
         self.out.push(diagnostic);
     }
+    fn wrong_argument(&mut self, line: u32, arg: &Expr, function: &str, index: usize, wanted: &str) {
+        let Some(given) = self.ty(arg) else { return };
+        if assignable(self.db, wanted, &given) == Some(false) {
+            let pos = Self::pos(arg);
+            self.mismatch(
+                line,
+                pos,
+                format!(
+                    "Invalid argument for \"{function}()\" function: argument {} should be \"{wanted}\" but is \"{given}\".",
+                    index + 1
+                ),
+            );
+        }
+    }
+    fn engine_call_check(&mut self, callee: &Expr, args: &[Expr], line: u32) {
+        let (class, name): (String, &str) = match callee {
+            Expr::Member(base, name, _) => match self.ty(base) {
+                Some(t) => (t, name.as_str()),
+                None => return,
+            },
+            Expr::Ident(name, _) if !self.funcs.iter().any(|f| f.name == *name) && self.sc.find_local(name).is_none() => {
+                (self.sc.syms.extends.clone(), name.as_str())
+            }
+            _ => return,
+        };
+        let snake: String = if self.sc.style == Style::Cs { super::names::to_snake(name) } else { name.to_string() };
+        if let Some(element) = class.strip_prefix("Array[").and_then(|x| x.strip_suffix(']')) {
+            let at = match snake.as_str() {
+                "append" | "push_back" | "push_front" | "has" | "erase" | "count" | "find" | "rfind" | "fill" | "bsearch" => 0,
+                "insert" => 1,
+                _ => return,
+            };
+            if let Some(arg) = args.get(at) {
+                self.wrong_argument(line, arg, &snake, at, &element.to_string());
+            }
+            return;
+        }
+        if class.starts_with("class:") || PRIMS.contains(&base_of(&class)) || !self.db.loaded(&class) {
+            return;
+        }
+        let Some((_, method)) = self.db.method(&class, &snake) else { return };
+        for (index, (arg, spec)) in args.iter().zip(method.args.iter()).enumerate() {
+            let wanted = spec.split_once(':').map_or("", |(_, t)| t.trim());
+            if wanted.is_empty() || wanted == "Variant" || wanted.contains('.') {
+                continue;
+            }
+            self.wrong_argument(line, arg, &snake, index, wanted);
+        }
+    }
     fn narrow(&mut self, cond: &Expr, truth: bool, line: u32) {
         let mut found = vec![];
         facts(cond, truth, &mut found);
@@ -171,6 +220,7 @@ impl C<'_> {
                         }
                     }
                 }
+                self.engine_call_check(c, args, line);
                 if let Expr::Member(base, name, position) = &**c {
                     self.expr(base, line);
                     self.member_check(base, name, position, true);
@@ -283,6 +333,20 @@ impl C<'_> {
                 SK::Assign(a, op, b) => {
                     self.expr(a, s.line);
                     self.expr(b, s.line);
+                    if let (Expr::Index(holder, key), "=") = (a, op.as_str()) {
+                        if let Some((key_type, _)) = self.ty(holder).as_deref().and_then(super::ide::dict_types) {
+                            if let Some(given) = self.ty(key) {
+                                if assignable(self.db, &key_type, &given) == Some(false) {
+                                    let pos = Self::pos(key);
+                                    self.mismatch(
+                                        s.line,
+                                        pos,
+                                        format!("Invalid index type \"{given}\" for a dictionary of keys \"{key_type}\"."),
+                                    );
+                                }
+                            }
+                        }
+                    }
                     if op == "=" {
                         if let (Some(x), Some(y)) = (self.ty(a), self.ty(b)) {
                             if !matches!(a, Expr::Member(..) | Expr::Index(..)) || x != "float" {

@@ -513,7 +513,7 @@ fn base_name(style: Style, n: &str) -> String {
 }
 
 impl Scope<'_> {
-    fn find_local(&self, n: &str) -> Option<&Sym> {
+    pub fn find_local(&self, n: &str) -> Option<&Sym> {
         self.locals.iter().rev().find(|s| s.name == n)
     }
     fn find_member(&self, n: &str) -> Option<&Sym> {
@@ -592,6 +592,9 @@ impl Scope<'_> {
                 if let Some(x) = t.strip_prefix("Array[").and_then(|x| x.strip_suffix(']')) {
                     return Some(x.to_string());
                 }
+                if let Some((_, value)) = dict_types(&t) {
+                    return Some(value);
+                }
                 if let Some(e) = packed_element(&t) {
                     return Some(e.into());
                 }
@@ -601,6 +604,20 @@ impl Scope<'_> {
         }
     }
 }
+pub fn dict_types(t: &str) -> Option<(String, String)> {
+    let inner = t.strip_prefix("Dictionary[")?.strip_suffix(']')?;
+    let mut depth = 0;
+    for (i, c) in inner.char_indices() {
+        match c {
+            '[' => depth += 1,
+            ']' => depth -= 1,
+            ',' if depth == 0 => return Some((inner[..i].trim().to_string(), inner[i + 1..].trim().to_string())),
+            _ => {}
+        }
+    }
+    None
+}
+
 fn vec2_field(t: &str, f: &str) -> Option<String> {
     match t {
         "Vector2" | "Vector3" | "Vector4" | "Color" | "Quaternion" if f.len() == 1 || matches!(f, "r" | "g" | "b" | "a") => {

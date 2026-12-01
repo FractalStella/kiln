@@ -171,6 +171,89 @@ pub fn scene_node_paths(scene: &str, script: &str) -> Vec<String> {
     out
 }
 
+pub fn scene_node_types(scene: &str, script: &str) -> Vec<(String, String)> {
+    let mut ids: HashSet<String> = HashSet::new();
+    let mut nodes: Vec<(Vec<String>, String, bool)> = vec![];
+    for line in scene.lines() {
+        if line.starts_with("[ext_resource") && attribute(line, "path").as_deref() == Some(script) {
+            ids.extend(attribute(line, "id"));
+        } else if line.starts_with("[node ") {
+            let Some(name) = attribute(line, "name") else { continue };
+            let path = match attribute(line, "parent").as_deref() {
+                None => vec![],
+                Some(".") => vec![name],
+                Some(parent) => parent.split('/').map(str::to_string).chain([name]).collect(),
+            };
+            nodes.push((path, attribute(line, "type").unwrap_or_default(), false));
+        } else if let Some(id) = line.strip_prefix("script = ExtResource(\"").and_then(|r| r.split('"').next())
+            && ids.contains(id)
+            && let Some(last) = nodes.last_mut()
+        {
+            last.2 = true;
+        }
+    }
+    let mut out = vec![];
+    for (owner, _, _) in nodes.iter().filter(|n| n.2) {
+        for (other, kind, _) in &nodes {
+            if other == owner || kind.is_empty() || !other.starts_with(owner) {
+                continue;
+            }
+            out.push((other[owner.len()..].join("/"), kind.clone()));
+        }
+    }
+    out
+}
+
+pub fn node_type_in_project(root: &Path, res: &str, wanted: &str) -> Option<String> {
+    let mut folders = vec![root.to_path_buf()];
+    let mut looked = 0;
+    while let Some(folder) = folders.pop() {
+        for entry in std::fs::read_dir(folder).into_iter().flatten().flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                if !entry.file_name().to_string_lossy().starts_with('.') {
+                    folders.push(path);
+                }
+            } else if path.extension().is_some_and(|e| e == "tscn") && looked < 2000 {
+                looked += 1;
+                let Ok(scene) = std::fs::read_to_string(&path) else { continue };
+                if scene.contains(res) {
+                    if let Some((_, kind)) = scene_node_types(&scene, res).into_iter().find(|(path, _)| path == wanted) {
+                        return Some(kind);
+                    }
+                }
+            }
+        }
+    }
+    None
+}
+
+pub fn node_access_before(before: &str) -> Option<(usize, String, String)> {
+    let line_start = before.rfind('\n').map_or(0, |i| i + 1);
+    let line = &before[line_start..];
+    let body = line.strip_suffix('.')?;
+    let tail_of = |text: &str| -> usize {
+        text.char_indices()
+            .rev()
+            .take_while(|(_, c)| c.is_alphanumeric() || matches!(c, '_' | '/' | '$'))
+            .last()
+            .map_or(text.len(), |(i, _)| i)
+    };
+    let (start, path) = if let Some(inner) = body.strip_suffix("\")").and_then(|b| b.rsplit_once("get_node(\"")) {
+        (body.len() - inner.1.len() - "get_node(\"".len() - 2, inner.1.to_string())
+    } else if let Some(quoted) = body.strip_suffix('"').and_then(|b| b.rsplit_once("$\"")) {
+        (quoted.0.len(), quoted.1.to_string())
+    } else {
+        let start = tail_of(body);
+        let word = &body[start..];
+        (start, word.strip_prefix('$')?.to_string())
+    };
+    if path.is_empty() || path.contains("..") {
+        return None;
+    }
+    Some((line_start + start, body[start..].to_string(), path))
+}
+
 pub fn node_prefix(before: &str) -> Option<(String, bool)> {
     let line = before.rsplit('\n').next().unwrap_or("");
     let tail = |from: usize| &line[from..];
