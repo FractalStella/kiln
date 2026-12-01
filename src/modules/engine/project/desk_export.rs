@@ -132,15 +132,17 @@ pub fn ui(ui: &mut egui::Ui, st: &mut DeskUi, project: &Path, ctx: &egui::Contex
     let sharp = crate::csharp::is_csharp_project(project);
     f::slab(ui, "Export to your computer", "", "export", |ui| {
         crate::theme::enabled_group(ui, !st.busy(), "An export is running", |ui| {
+            let titles: Vec<String> = TARGETS.iter().map(|t| if st.picked.contains(&t.0) { format!("✔  {}", t.1) } else { t.1.to_string() }).collect();
             let items: Vec<Brick> = TARGETS
                 .iter()
-                .map(|t| Brick {
-                    title: t.1,
+                .enumerate()
+                .map(|(i, t)| Brick {
+                    title: &titles[i],
                     tagline: t.2,
                     icon: "export",
                     glaze: if st.picked.contains(&t.0) { theme::EMBER } else { theme::TEAL },
                     tip_title: t.1,
-                    tip_body: "Click to include or leave out",
+                    tip_body: "Click to include it in the build, or leave it out",
                 })
                 .collect();
             if let Some(i) = f::bricks(ui, 240.0, &items, None) {
@@ -151,16 +153,6 @@ pub fn ui(ui: &mut egui::Ui, st: &mut DeskUi, project: &Path, ctx: &egui::Contex
                     st.picked.push(id);
                 }
             }
-            ui.horizontal_wrapped(|ui| {
-                for t in TARGETS {
-                    let on = st.picked.contains(&t.0);
-                    ui.label(RichText::new(format!("{} {}", if on { "✔" } else { "○" }, t.1)).color(if on {
-                        theme::EMBER_HI
-                    } else {
-                        theme::BONE3
-                    }));
-                }
-            });
         });
         ui.add_space(6.0);
         ui.horizontal_wrapped(|ui| {

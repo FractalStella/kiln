@@ -7,3 +7,7 @@ Rule for each finding: write it here, fix it, add a test when it can lose work.
 - FIXED git: pull merged FETCH_HEAD's first entry (could be another branch); push ignored a server refusal; cancel-merge and discard destroyed work with no copy; non-ff pull/merge mixed staged work into the merge; failed commit left files staged, then "Discard all" deleted new ones; conflicts had no way out on the Changes page.
 - FIXED linked game file: New/Open kept the link, so Ctrl+S could overwrite the game's art.
 - OLD DAMAGE: repos pulled with Kiln <= 0.30.0 may hold "changes" that undo teammates' work (see report to owner).
+- FIXED crash: capture_thumb cropped with last frame's rect (real crash log 29-11). Release keeps symbols.
+- FIXED lag: Output per-frame work, per-frame git open, 2 s game walk.
+- FIXED unsafe writes: game assets atomic; scene/plugin overwrite keeps a copy. Scripts already did.
+- FIXED Forge: three view switchers -> one; one Play colour; Save yellow when unsaved; bigger work area; no pattern over Forge; 2D view framed on the game window.
