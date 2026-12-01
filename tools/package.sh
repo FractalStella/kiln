@@ -12,6 +12,7 @@ if [ "$ED" != kiln ]; then
   GODOT="${KILN_GODOT_BUILD:-$HOME/Projects/base/godot-src/bin/godot.linuxbsd.editor.x86_64}"; [ -f "$GODOT" ] || { echo "engine build not found: $GODOT"; exit 1; }
   install -m755 "$GODOT" "$OUT/engine/kiln-godot"; G="$(dirname "$(dirname "$GODOT")")"
   for f in LICENSE.txt COPYRIGHT.txt AUTHORS.md DONORS.md; do [ -f "$G/$f" ] && install -m644 "$G/$f" "$OUT/engine/godot-$f"; done
+  [ -d dist/templates ] && { mkdir -p "$OUT/engine/templates"; cp -r dist/templates/. "$OUT/engine/templates/"; }
 else rmdir "$OUT/engine"; fi
 mkdir -p "$OUT/blender"; cp tools/blender/* "$OUT/blender/"
 install -m644 EULA.md "$OUT/EULA.md"; install -m644 assets/kiln.svg "$OUT/kiln.svg"

@@ -59,3 +59,18 @@ fn presets_are_added_once_and_numbered() {
     assert_eq!(found.iter().map(|p| p.name.as_str()).collect::<Vec<_>>(), vec!["Linux", "Web"]);
     let _ = std::fs::remove_dir_all(&d);
 }
+
+#[test]
+fn bundled_templates_are_linked_into_the_godot_templates_folder() {
+    let d = std::env::temp_dir().join(format!("kiln-bundled-tpl-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&d);
+    let bundled = d.join("engine/templates/4.8.beta");
+    std::fs::create_dir_all(&bundled).unwrap();
+    std::fs::write(bundled.join("version.txt"), "4.8.beta").unwrap();
+    std::fs::write(bundled.join("linux_release.x86_64"), "x").unwrap();
+    let want = d.join("godot/export_templates/4.8.beta");
+    assert!(adopt_bundled(&bundled, &want));
+    assert!(want.join("linux_release.x86_64").is_file());
+    assert!(adopt_bundled(&bundled, &want));
+    let _ = std::fs::remove_dir_all(&d);
+}

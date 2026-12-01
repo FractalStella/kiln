@@ -16,7 +16,6 @@ The user wants FULL coverage. Rule: whenever something is skipped, deferred, stu
 ## Generated scripts and lint
 
 ## R1 Projects (ProjMan port): left out
-- [~] 2026-11-23 Template status + Download templates in Fire (never run: 1 GB); builds still use `godot` on PATH. Left: bundling
 
 
 ## R2 Engine host: left out

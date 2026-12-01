@@ -166,7 +166,25 @@ fn has_templates(dir: &Path) -> bool {
 pub(super) fn adopt_close_templates(version: &str) -> bool {
     let Some(want) = templates_dir(version) else { return false };
     let Some(parent) = want.parent() else { return false };
+    if let Some(bundled) = bundled_templates(version) {
+        if adopt_bundled(&bundled, &want) {
+            return true;
+        }
+    }
     adopt_in(parent, version)
+}
+
+pub(super) fn bundled_templates(version: &str) -> Option<PathBuf> {
+    let base = crate::shell::data_dir(false)?.join("engine").join("templates").join(version);
+    has_templates(&base).then_some(base)
+}
+
+pub(super) fn adopt_bundled(bundled: &Path, want: &Path) -> bool {
+    if has_templates(want) {
+        return true;
+    }
+    let _ = std::fs::remove_dir_all(want);
+    link_tree(bundled, want).is_ok() && has_templates(want)
 }
 fn adopt_in(parent: &Path, version: &str) -> bool {
     let want = parent.join(version);
