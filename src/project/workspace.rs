@@ -307,7 +307,7 @@ pub fn godot_folder(picked: &Path) -> Result<PathBuf, String> {
     }
     let games = games_in(picked);
     match games.len() {
-        0 => Err(format!("{} has no Godot project in it (there is no project.godot)", picked.display())),
+        0 => Err(format!("{} has no game in it. Pick the game's own folder", picked.display())),
         1 => Ok(games[0].clone()),
         n => Err(format!("{} holds {n} Godot projects. Pick the folder of the one you want", picked.display())),
     }
@@ -371,7 +371,7 @@ pub fn menu(ui: &mut egui::Ui, ws: &Workspace) -> Option<Ask> {
     }
     if ui
         .button("Import a Godot project…")
-        .on_hover_text("Pick the folder that has project.godot. It becomes a Kiln project and its files stay where they are")
+        .on_hover_text("Pick the game's folder. It becomes a Kiln project and its files stay where they are")
         .clicked()
     {
         ask = Some(Ask::ImportGodot);

@@ -935,7 +935,7 @@ impl Home {
             }
             if ui
                 .button("Import Godot project…")
-                .on_hover_text("Pick the folder that has project.godot. It becomes a Kiln project and its files stay where they are")
+                .on_hover_text("Pick the game's folder. It becomes a Kiln project and its files stay where they are")
                 .clicked()
             {
                 acts.push(Act::Project(crate::workspace::Ask::ImportGodot));

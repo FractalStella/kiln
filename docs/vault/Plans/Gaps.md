@@ -24,7 +24,6 @@ The user wants FULL coverage. Rule: whenever something is skipped, deferred, stu
 ## R3 Editor panels: left out
 - [~] 2026-11-25 Editor gizmos: 3D lights, cameras, colliders, audio, markers, paths and rays and 2D colliders, markers, cameras, point lights, ray casts, paths and visibility notifiers are drawn. Left: particles/emission shapes, navigation, 2D joints, skeleton bones in the view, gizmo handles to edit them (only through Traits)
 
-- [~] Identity (user 2026-11-23): Kiln keeps its own forge look; Godot is hidden. Done: engine starts by itself (no Start button), Engine-tab wording has no Godot, familiar icons + folder colours kept. Still to do (R10): Kiln-styled toolbar polish, fire gauge/heat states, rename remaining engine-log Godot banner in Output, project picker without project.godot wording, Play/Pause/Stop icons
 
 ## R4 Language + IDE: left out
 - [~] 2026-11-23 Ember type checker (ember/types.rs): wrong types in `var x: T = ...`, assignments, returns, arguments to your own functions, string/number operators, unknown members of known classes (warning); 3 tests incl. no false positives on all kit scripts. Left: arguments to engine methods, generics beyond the base type, flow typing (is/as narrowing), unions, inference through lambdas
