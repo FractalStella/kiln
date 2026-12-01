@@ -94,6 +94,10 @@ pub(super) struct Pause {
     pub(super) frame_sel: usize,
     pub(super) error: String,
     pub(super) cond: Option<String>,
+    pub(super) raw: Vec<super::dbg::Var>,
+    pub(super) thread: i64,
+    pub(super) inside: std::collections::HashMap<u64, Vec<(String, super::dbg::Var)>>,
+    pub(super) editing: Option<(String, String)>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -134,6 +138,7 @@ pub(super) enum EditorAct {
     Breakpoint,
     Callers,
     Implementations,
+    StopInFunction,
 }
 
 pub(super) struct OpenFile {

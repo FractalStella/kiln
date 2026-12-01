@@ -25,7 +25,6 @@ The user wants FULL coverage. Rule: whenever something is skipped, deferred, stu
 
 
 ## R4 Language + IDE: left out
-- [~] 2026-11-25 Debugger: conditional breakpoints work (right-click the gutter dot, amber when conditional; evaluated by the game at the stop; test e2e_conditional_breakpoint_stops_only_when_the_condition_is_true). Still missing: data/function breakpoints, hover values while paused (hover a variable in the editor; not covered by a test), watches while the game runs (evaluate while paused exists: type an expression in the Debugger), editing variables, expanding objects/arrays in the Variables list, break on errors toggle (breaks on all errors), pause button while running, hot reload of scripts while playing, step into engine code, multi-thread, remote debugging of exported builds, a profiler, performance monitors
 - [~] 2026-11-23 `kiln-rs --lsp` stdio language server (diagnostics, completion, hover, definition, signature help, document symbols; tested with a scripted session; completion knows engine classes only by inheritance, not members, because the engine is not attached). Left: DAP server, test runner, task runner, code metrics, snippets manager
 
 ## R5 General kits: left out

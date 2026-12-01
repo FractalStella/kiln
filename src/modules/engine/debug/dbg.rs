@@ -367,6 +367,7 @@ pub struct Dbg {
     pub rx: mpsc::Receiver<Msg>,
     stream: Arc<Mutex<Option<TcpStream>>>,
     pub connected: Arc<Mutex<bool>>,
+    thread: Arc<std::sync::atomic::AtomicI64>,
 }
 
 impl Dbg {
@@ -432,14 +433,18 @@ impl Dbg {
                 }
             }
         });
-        Some(Dbg { port, rx, stream, connected })
+        Some(Dbg { port, rx, stream, connected, thread: Arc::new(std::sync::atomic::AtomicI64::new(1)) })
     }
     pub fn is_connected(&self) -> bool {
         self.connected.lock().map(|c| *c).unwrap_or(false)
     }
+    pub fn set_thread(&self, id: i64) {
+        self.thread.store(id, std::sync::atomic::Ordering::Release);
+    }
     pub fn send(&self, cmd: &str, data: Vec<Var>) {
         let mut body = vec![];
-        encode(&Var::Arr(vec![Var::Str(cmd.into()), Var::Int(1), Var::Arr(data)]), &mut body);
+        let thread = self.thread.load(std::sync::atomic::Ordering::Acquire);
+        encode(&Var::Arr(vec![Var::Str(cmd.into()), Var::Int(thread), Var::Arr(data)]), &mut body);
         if let Ok(mut g) = self.stream.lock() {
             if let Some(s) = g.as_mut() {
                 let _ = s.write_all(&(body.len() as u32).to_le_bytes());
@@ -457,3 +462,34 @@ mod tests;
 #[cfg(test)]
 #[path = "../../../../tests/unit/modules/engine/dbg/live.rs"]
 mod live;
+
+pub fn object_fields(data: &[Var]) -> Vec<(u64, Vec<(String, Var)>)> {
+    let one = |entry: &[Var]| -> Option<(u64, Vec<(String, Var)>)> {
+        let id = match entry.first()? {
+            Var::Int(i) => *i as u64,
+            Var::Obj(i) => *i,
+            _ => return None,
+        };
+        let Var::Arr(props) = entry.get(2)? else { return None };
+        let fields = props
+            .iter()
+            .filter_map(|p| match p {
+                Var::Arr(parts) if parts.len() >= 6 => {
+                    let usage = parts[4].int();
+                    let shown = usage & (2 | 4 | 4096) != 0 && usage & (64 | 128 | 256) == 0;
+                    (shown && !parts[0].text().is_empty())
+                        .then(|| (parts[0].text().trim_start_matches("Members/").to_string(), parts[5].clone()))
+                }
+                _ => None,
+            })
+            .collect();
+        Some((id, fields))
+    };
+    match data.first() {
+        Some(Var::Arr(first)) if matches!(first.first(), Some(Var::Arr(_))) => {
+            first.iter().filter_map(|e| if let Var::Arr(entry) = e { one(entry) } else { None }).collect()
+        }
+        Some(Var::Arr(_)) => data.iter().filter_map(|e| if let Var::Arr(entry) = e { one(entry) } else { None }).collect(),
+        _ => one(data).into_iter().collect(),
+    }
+}

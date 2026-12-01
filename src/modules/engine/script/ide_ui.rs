@@ -703,6 +703,46 @@ impl Engine {
             }
         }
     }
+    pub(super) fn stop_in_function(&mut self, f: &OpenFile, name: &str) -> Option<String> {
+        let first_line = |text: &str| -> Option<u32> {
+            let lines: Vec<&str> = text.split('\n').collect();
+            let at = lines.iter().position(|l| super::code_extras::defines(l, name))?;
+            lines
+                .iter()
+                .enumerate()
+                .skip(at + 1)
+                .find(|(_, l)| !l.trim().is_empty() && !l.trim_start().starts_with('#'))
+                .map(|(i, _)| i as u32)
+        };
+        let (path, line, text) = if let Some(line) = first_line(&f.text) {
+            (f.path.clone(), line, f.text.clone())
+        } else {
+            let root = self.project()?;
+            let mut files = vec![];
+            crate::util::files_into(&root, &crate::util::hidden, &|p| p.extension().is_some_and(|x| x == "gd" || x == "kn"), &mut files);
+            files.into_iter().find_map(|p| {
+                let text = std::fs::read_to_string(&p).ok()?;
+                first_line(&text).map(|line| (p, line, text))
+            })?
+        };
+        self.breakpoints.entry(path.clone()).or_default().insert(line);
+        if path == f.path {
+            if let (Some((res, gl)), Some(d)) = (self.bp_target(f, line), &self.dbg) {
+                if d.is_connected() {
+                    d.send("breakpoint", vec![dbg::Var::Str(res), dbg::Var::Int(gl), dbg::Var::Bool(true)]);
+                }
+            }
+        } else {
+            let other = self.new_open_file(path.clone(), text);
+            if let (Some((res, gl)), Some(d)) = (self.bp_target(&other, line), &self.dbg) {
+                if d.is_connected() {
+                    d.send("breakpoint", vec![dbg::Var::Str(res), dbg::Var::Int(gl), dbg::Var::Bool(true)]);
+                }
+            }
+        }
+        Some(format!("{}:{}", path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(), line + 1))
+    }
+
     pub(super) fn sync_breakpoints(&mut self) {
         let Some(d) = &self.dbg else { return };
         let mut sends = vec![];
@@ -1704,6 +1744,15 @@ impl Engine {
                         acts.push(Act::Dlg(Dlg::Refs(format!("References to {w}"), rows)));
                     }
                 }
+                EditorAct::StopInFunction => {
+                    let (l, c) = line_col(&f.text, f.cursor);
+                    if let Some((w, _, _)) = ide::word_at(&f.text, l, c) {
+                        match self.stop_in_function(f, &w) {
+                            Some(place) => notify(Level::Info, format!("The game stops when {w}() starts ({place})")),
+                            None => notify(Level::Warn, format!("No function called {w} was found in the game's scripts")),
+                        }
+                    }
+                }
                 EditorAct::Callers | EditorAct::Implementations => {
                     let (l, c) = line_col(&f.text, f.cursor);
                     if let Some((w, _, _)) = ide::word_at(&f.text, l, c) {
@@ -1785,6 +1834,7 @@ impl Engine {
             row(ui, named, "Rename everywhere…", "F2", EditorAct::Rename);
             row(ui, named, "Who calls this", "", EditorAct::Callers);
             row(ui, named, "Where it is written", "", EditorAct::Implementations);
+            row(ui, named, "Stop when it starts", "", EditorAct::StopInFunction);
             ui.separator();
             row(ui, true, "Format the file", "Alt+Shift+F", EditorAct::Format);
             row(ui, true, "Find in this file", "Ctrl+F", EditorAct::Find(false));

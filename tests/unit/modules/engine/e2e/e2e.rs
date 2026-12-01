@@ -6072,3 +6072,135 @@ fn e2e_two_scripts_can_be_edited_side_by_side() {
     assert!(shown.iter().any(|t| t.contains("left_only")) && shown.iter().any(|t| t.contains("right_only")), "{shown:?}");
     assert!(h.query_all_by_label("Close the side view").next().is_some() || h.query_all_by_label("×").next().is_some());
 }
+
+#[test]
+#[ignore]
+fn e2e_paused_values_can_be_opened_changed_and_a_function_stop_works() {
+    if !need_engine() {
+        return;
+    }
+    let mut h = app();
+    let proj = new_game(&mut h, "2D project", "DebugMore");
+    std::fs::write(proj.join("main.gd"), "extends Node2D\nvar hp := 5\nvar bag := [1, [2, 3]]\nvar buddy: Node\nfunc _ready():\n\tbuddy = Node.new()\n\tbuddy.name = \"Buddy\"\n\tadd_child(buddy)\nfunc tick(n):\n\tvar seen = n\n\tprint(\"HP \", hp, \" \", seen)\nfunc _process(_d):\n\ttick(1)\n").unwrap();
+    std::fs::write(proj.join("scenes/main.tscn"), "[gd_scene load_steps=2 format=3]\n\n[ext_resource type=\"Script\" path=\"res://main.gd\" id=\"1\"]\n\n[node name=\"Main\" type=\"Node2D\"]\nscript = ExtResource(\"1\")\n").unwrap();
+    let path = proj.join("main.gd");
+    h.state_mut().eng.run(Act::OpenFile(path.clone()));
+    wait_frames(&mut h, 3);
+    let opened = h.state().eng.open_files.iter().position(|f| f.path == path).unwrap();
+    let file = h.state_mut().eng.open_files.remove(opened);
+    let place = h.state_mut().eng.stop_in_function(&file, "tick");
+    h.state_mut().eng.open_files.insert(opened, file);
+    assert_eq!(place.as_deref(), Some("main.gd:10"));
+    station(&mut h, PLAY);
+    wait_frames(&mut h, 2);
+    click(&mut h, "Play");
+    until(&mut h, 40, "game host", |h| h.state().eng.game_host.is_some());
+    until(&mut h, 40, "stopped in tick", |h| {
+        h.state()
+            .eng
+            .paused
+            .as_ref()
+            .is_some_and(|p| p.frames.first().is_some_and(|f| f.1 == 10) && p.vars.iter().any(|v| v.0.ends_with("buddy")))
+    });
+    let p = h.state().eng.paused.clone().unwrap();
+    assert_eq!(p.thread, 1);
+    let bag = p.vars.iter().position(|v| v.0.ends_with("bag")).unwrap();
+    assert!(matches!(&p.raw[bag], dbg::Var::Arr(items) if items.len() == 2 && matches!(&items[1], dbg::Var::Arr(_))));
+    let buddy = p.vars.iter().position(|v| v.0.ends_with("buddy")).unwrap();
+    let dbg::Var::Obj(id) = p.raw[buddy] else { panic!("buddy is not an object: {:?}", p.raw[buddy]) };
+    h.state()
+        .eng
+        .dbg
+        .as_ref()
+        .unwrap()
+        .send("scene:inspect_objects", vec![dbg::Var::Arr(vec![dbg::Var::Int(id as i64)]), dbg::Var::Bool(false)]);
+    until(&mut h, 20, "inside the buddy node", |h| {
+        h.state()
+            .eng
+            .paused
+            .as_ref()
+            .is_some_and(|p| p.inside.get(&id).is_some_and(|f| f.iter().any(|(n, v)| n == "Node/path" && v.text().ends_with("Buddy"))))
+    });
+    let hp = p.vars.iter().find(|v| v.0.ends_with("hp")).unwrap().0.clone();
+    let d = h.state().eng.dbg.as_ref().unwrap();
+    d.send("evaluate", vec![dbg::Var::Str(crate::modules::engine::debug_more::member_setter(&hp, "42")), dbg::Var::Int(0)]);
+    d.send("get_stack_frame_vars", vec![dbg::Var::Int(0)]);
+    until(&mut h, 20, "hp changed", |h| {
+        h.state().eng.paused.as_ref().is_some_and(|p| p.vars.iter().any(|v| v.0.ends_with("hp") && v.2 == "42"))
+    });
+}
+
+#[test]
+#[ignore]
+fn e2e_a_built_debug_game_stops_at_kilns_breakpoints() {
+    if !need_engine() {
+        return;
+    }
+    let mut h = app();
+    let proj = new_game(&mut h, "2D project", "BuiltDebug");
+    std::fs::write(
+        proj.join("main.gd"),
+        "extends Node2D\nvar n := 0\nfunc _process(_d):\n\tn += 1\n\tvar now = n\n\tif n > 100000:\n\t\tprint(now)\n",
+    )
+    .unwrap();
+    std::fs::write(proj.join("scenes/main.tscn"), "[gd_scene load_steps=2 format=3]\n\n[ext_resource type=\"Script\" path=\"res://main.gd\" id=\"1\"]\n\n[node name=\"Main\" type=\"Node2D\"]\nscript = ExtResource(\"1\")\n").unwrap();
+    let platform = crate::tabs::projects::core::godot_presets(&proj)
+        .into_iter()
+        .find(|p| p.platform.starts_with("Linux"))
+        .map(|p| p.platform)
+        .unwrap_or_else(|| "Linux".into());
+    let _ = crate::modules::engine::export::add_preset(&proj, &platform);
+    let preset = crate::tabs::projects::core::godot_presets(&proj).into_iter().find(|p| p.platform == platform).expect("a Linux preset");
+    let built = crate::modules::engine::export::build(&proj, &preset, &serde_json::json!({"debug": true}), &|_| {})
+        .unwrap_or_else(|e| panic!("debug export: {e}"));
+    let real = if built.is_dir() { built.join("BuiltDebug.x86_64") } else { built.clone() };
+    assert!(real.is_file(), "{built:?}");
+    let program = real.with_file_name("headless-run.sh");
+    std::fs::write(&program, format!("#!/bin/sh\nexec '{}' --headless \"$@\"\n", real.display())).unwrap();
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    h.state_mut().eng.breakpoints.entry(proj.join("main.gd")).or_default().insert(4);
+    station(&mut h, STAGE);
+    wait_frames(&mut h, 4);
+    until(&mut h, 30, "debugger ready", |h| h.state().eng.dbg.is_some());
+    h.state_mut().eng.debug_built_game(&program).unwrap();
+    until(&mut h, 40, "the built game connects", |h| h.state().eng.dbg.as_ref().is_some_and(|d| d.is_connected()));
+    h.state_mut().eng.sync_breakpoints();
+    until(&mut h, 40, "stopped in the built game", |h| {
+        h.state().eng.paused.as_ref().is_some_and(|p| p.frames.first().is_some_and(|f| f.0 == "res://main.gd" && f.1 == 5))
+    });
+    h.state().eng.dbg.as_ref().unwrap().send("continue", vec![]);
+    let _ = std::process::Command::new("pkill").arg("-f").arg(real.to_string_lossy().to_string()).status();
+}
+
+#[test]
+#[ignore]
+fn e2e_a_watch_can_pause_the_game_when_its_value_changes() {
+    if !need_engine() {
+        return;
+    }
+    let mut h = app();
+    let proj = new_game(&mut h, "2D project", "WatchStop");
+    std::fs::write(
+        proj.join("main.gd"),
+        "extends Node2D\nvar ticks := 0\nfunc _process(_d):\n\tticks += 1\n\tif ticks == 120:\n\t\tposition.x = 50\n",
+    )
+    .unwrap();
+    std::fs::write(proj.join("scenes/main.tscn"), "[gd_scene load_steps=2 format=3]\n\n[ext_resource type=\"Script\" path=\"res://main.gd\" id=\"1\"]\n\n[node name=\"Main\" type=\"Node2D\"]\nscript = ExtResource(\"1\")\n").unwrap();
+    station(&mut h, PLAY);
+    wait_frames(&mut h, 2);
+    click(&mut h, "Play");
+    until(&mut h, 40, "game host", |h| h.state().eng.game_host.is_some());
+    h.state_mut().eng.xf.x.prof.watches = vec!["position.x".into()];
+    h.state_mut().eng.xf.x.prof.stop_on_change.insert("position.x".into());
+    h.state_mut().eng.bottom = Bottom::Profiler;
+    h.state_mut().eng.show_bottom = true;
+    until(&mut h, 30, "remote tree", |h| h.state().eng.remote["k"].as_array().is_some_and(|k| k.iter().any(|n| n["n"] == "Main")));
+    h.state_mut().eng.remote_sel = "Main".into();
+    until(&mut h, 30, "the first value", |h| h.state().eng.xf.x.prof.results.get("position.x").is_some_and(|r| r.0));
+    assert!(!h.state().eng.xf.paused_game);
+    until(&mut h, 30, "paused when x changed", |h| h.state().eng.xf.paused_game);
+    assert!(h.state().eng.xf.x.prof.results.get("position.x").is_some_and(|r| r.1.starts_with("50")));
+}

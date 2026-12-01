@@ -234,3 +234,8 @@ impl Engine {
 #[cfg(test)]
 #[path = "../../../../tests/unit/modules/engine/debug_more/tests.rs"]
 mod tests;
+
+pub(super) fn member_setter(name: &str, value: &str) -> String {
+    let field = name.rsplit('/').next().unwrap_or(name);
+    format!("set({}, {})", serde_json::to_string(field).unwrap_or_default(), value.trim())
+}

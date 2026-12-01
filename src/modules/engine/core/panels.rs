@@ -1360,10 +1360,17 @@ impl Engine {
             Bottom::Debug if this.paused.is_some() => {
                 let p = this.paused.clone().unwrap_or_default();
                 let mut sel_frame: Option<usize> = None;
+                let mut look_inside: Option<u64> = None;
+                let mut edit_text: Option<(String, String)> = None;
+                let mut var_edit: Option<(String, String)> = None;
                 theme::row(ui, |ui| {
                     ui.label(
-                        egui::RichText::new(format!("Paused{}", if p.error.is_empty() { String::new() } else { format!(": {}", p.error) }))
-                            .color(theme::EMBER_HI),
+                        egui::RichText::new(format!(
+                            "Paused{}{}",
+                            if p.thread > 1 { format!(" in thread {}", p.thread) } else { String::new() },
+                            if p.error.is_empty() { String::new() } else { format!(": {}", p.error) }
+                        ))
+                        .color(theme::EMBER_HI),
                     );
                     for (glyph, label, keys, what) in super::menubar::DEBUG_STEPS {
                         if super::menubar::transport_button(ui, glyph, label, &format!("{label} ({keys})"), what == "continue").clicked() {
@@ -1409,23 +1416,75 @@ impl Engine {
                     cols[1].label(egui::RichText::new("Variables").color(theme::BONE2));
                     egui::ScrollArea::vertical().id_salt("eng_vars").auto_shrink([false, false]).show(&mut cols[1], |ui| {
                         for (title, kind) in [("Locals", 0), ("Members", 1), ("Globals", 2)] {
-                            let items: Vec<&(String, i64, String)> = p.vars.iter().filter(|v| v.1 == kind).collect();
+                            let items: Vec<usize> = (0..p.vars.len()).filter(|i| p.vars[*i].1 == kind).collect();
                             if items.is_empty() {
                                 continue;
                             }
                             ui.label(egui::RichText::new(title).color(theme::EMBER_HI).size(12.0));
-                            for (n, _, v) in items {
+                            for i in items {
+                                let (n, _, v) = &p.vars[i];
+                                let raw = p.raw.get(i).cloned().unwrap_or(super::dbg::Var::Nil);
+                                let editing = p.editing.as_ref().filter(|e| e.0 == *n).map(|e| e.1.clone());
                                 theme::row(ui, |ui| {
                                     ui.add_sized(
                                         [120.0, 16.0],
                                         egui::Label::new(egui::RichText::new(n).size(12.0).color(theme::BONE2)).truncate(),
                                     );
-                                    ui.label(egui::RichText::new(v).monospace().size(11.0));
+                                    if let Some(mut typed) = editing {
+                                        let field = ui.add(
+                                            egui::TextEdit::singleline(&mut typed).desired_width(140.0).font(egui::TextStyle::Monospace),
+                                        );
+                                        if field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
+                                            var_edit = Some((n.clone(), typed.clone()));
+                                        } else if field.lost_focus() {
+                                            var_edit = Some((String::new(), String::new()));
+                                        } else {
+                                            field.request_focus();
+                                            edit_text = Some((n.clone(), typed));
+                                        }
+                                    } else {
+                                        let shown = ui.label(egui::RichText::new(v).monospace().size(11.0));
+                                        if kind == 1 && shown.on_hover_text("Double-click to change it").double_clicked() {
+                                            edit_text = Some((n.clone(), v.clone()));
+                                        }
+                                    }
+                                    if let super::dbg::Var::Obj(id) = raw {
+                                        if id != 0 && theme::sbtn(ui, "look inside").clicked() {
+                                            look_inside = Some(id);
+                                        }
+                                    }
                                 });
+                                value_children(ui, &raw, &p.inside, n, 0, &mut look_inside);
                             }
                         }
                     });
                 });
+                if let Some(id) = look_inside {
+                    if let Some(d) = &this.dbg {
+                        d.send(
+                            "scene:inspect_objects",
+                            vec![super::dbg::Var::Arr(vec![super::dbg::Var::Int(id as i64)]), super::dbg::Var::Bool(false)],
+                        );
+                    }
+                }
+                if let (Some(edit), Some(pp)) = (edit_text, &mut this.paused) {
+                    pp.editing = Some(edit);
+                }
+                if let Some((name, value)) = var_edit {
+                    if let Some(pp) = &mut this.paused {
+                        pp.editing = None;
+                    }
+                    if !name.is_empty() {
+                        if let Some(d) = &this.dbg {
+                            let frame = this.paused.as_ref().map_or(0, |pp| pp.frame_sel as i64);
+                            d.send(
+                                "evaluate",
+                                vec![super::dbg::Var::Str(super::debug_more::member_setter(&name, &value)), super::dbg::Var::Int(frame)],
+                            );
+                            d.send("get_stack_frame_vars", vec![super::dbg::Var::Int(frame)]);
+                        }
+                    }
+                }
                 if let Some(i) = sel_frame {
                     acts.push(Act::Call("noop", Value::Null, Rk::Quiet));
                     if let Some(pp) = &mut this.paused {
@@ -2115,4 +2174,43 @@ fn effect_button(ui: &mut egui::Ui, acts: &mut Vec<Act>, bus: usize, slot: usize
             ui.close();
         }
     });
+}
+
+fn value_children(
+    ui: &mut egui::Ui,
+    value: &super::dbg::Var,
+    inside: &std::collections::HashMap<u64, Vec<(String, super::dbg::Var)>>,
+    salt: &str,
+    depth: usize,
+    look: &mut Option<u64>,
+) {
+    use super::dbg::Var;
+    if depth > 6 {
+        return;
+    }
+    let rows: Vec<(String, Var)> = match value {
+        Var::Arr(items) if !items.is_empty() => items.iter().take(200).enumerate().map(|(i, v)| (format!("[{i}]"), v.clone())).collect(),
+        Var::Dict(pairs) if !pairs.is_empty() => pairs.iter().take(200).map(|(k, v)| (k.show(), v.clone())).collect(),
+        Var::Obj(id) => match inside.get(id) {
+            Some(fields) => fields.clone(),
+            None => return,
+        },
+        _ => return,
+    };
+    egui::CollapsingHeader::new(egui::RichText::new(format!("{} inside", rows.len())).size(11.0).color(theme::BONE3))
+        .id_salt(("var_inside", salt, depth))
+        .show(ui, |ui| {
+            for (name, child) in rows {
+                theme::row(ui, |ui| {
+                    ui.add_sized([110.0, 16.0], egui::Label::new(egui::RichText::new(&name).size(11.0).color(theme::BONE2)).truncate());
+                    ui.label(egui::RichText::new(child.show()).monospace().size(11.0));
+                    if let Var::Obj(id) = child {
+                        if id != 0 && !inside.contains_key(&id) && theme::sbtn(ui, "look inside").clicked() {
+                            *look = Some(id);
+                        }
+                    }
+                });
+                value_children(ui, &child, inside, &format!("{salt}/{name}"), depth + 1, look);
+            }
+        });
 }

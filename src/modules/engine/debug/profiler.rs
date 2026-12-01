@@ -111,6 +111,7 @@ pub struct Prof {
     pub paused: bool,
     pub watches: Vec<String>,
     pub results: HashMap<String, (bool, String)>,
+    pub stop_on_change: std::collections::HashSet<String>,
     pub input: String,
     pub watch_at: Instant,
     waiting: Option<(Vec<String>, std::sync::mpsc::Receiver<String>)>,
@@ -129,6 +130,7 @@ impl Default for Prof {
             input: String::new(),
             watch_at: Instant::now(),
             waiting: None,
+            stop_on_change: Default::default(),
             functions: Default::default(),
         }
     }
@@ -285,8 +287,19 @@ impl Engine {
                 Ok(reply) => {
                     let asked = waiting.0.clone();
                     self.xf.x.prof.waiting = None;
+                    let mut changed: Option<(String, String, String)> = None;
                     for (expression, result) in asked.into_iter().zip(watch_answers(&reply)) {
+                        let before = self.xf.x.prof.results.get(&expression).cloned();
+                        if self.xf.x.prof.stop_on_change.contains(&expression) && result.0 {
+                            if let Some((true, old)) = before.filter(|b| b.1 != result.1) {
+                                changed.get_or_insert((expression.clone(), old, result.1.clone()));
+                            }
+                        }
                         self.xf.x.prof.results.insert(expression, result);
+                    }
+                    if let Some((expression, old, new)) = changed.filter(|_| !self.xf.paused_game) {
+                        self.toggle_pause();
+                        crate::tabs::notify(crate::tabs::Level::Warn, format!("Paused: {expression} changed from {old} to {new}"));
                     }
                 }
                 Err(std::sync::mpsc::TryRecvError::Empty) => return,
@@ -555,6 +568,7 @@ impl Engine {
             }
         });
         let mut remove: Option<usize> = None;
+        let mut toggled: Option<(String, bool)> = None;
         for (index, expression) in self.xf.x.prof.watches.iter().enumerate() {
             ui.horizontal(|ui| {
                 crate::forge_ui::left_label(ui, expression, 240.0, theme::ROW_H, theme::BONE2);
@@ -569,10 +583,21 @@ impl Engine {
                         ui.label(RichText::new("...").color(theme::BONE3));
                     }
                 };
+                let mut stop = self.xf.x.prof.stop_on_change.contains(expression);
+                if ui.checkbox(&mut stop, "pause when it changes").changed() {
+                    toggled = Some((expression.clone(), stop));
+                }
                 if crate::forge_ui::tip(theme::sbtn(ui, "x"), "Stop watching", "Removes this expression.").clicked() {
                     remove = Some(index);
                 }
             });
+        }
+        if let Some((expression, on)) = toggled {
+            if on {
+                self.xf.x.prof.stop_on_change.insert(expression);
+            } else {
+                self.xf.x.prof.stop_on_change.remove(&expression);
+            }
         }
         if let Some(index) = remove {
             let gone: String = self.xf.x.prof.watches.remove(index);

@@ -42,6 +42,13 @@ impl Engine {
     }
 
     pub(super) fn pump_debug(&mut self) {
+        if let Some(program) = fd::take_many("debug_built_game").and_then(|mut f| f.pop()) {
+            match self.debug_built_game(&program) {
+                Ok(()) => notify(Level::Info, "Started the built game with the debugger: breakpoints and the Debugger panel work on it"),
+                Err(why) => notify(Level::Error, why),
+            }
+        }
+
         let mut msgs = vec![];
         let mut connected = false;
         if let Some(d) = &self.dbg {
@@ -88,8 +95,10 @@ impl Engine {
                         }
                         continue;
                     }
-                    self.paused = Some(Pause { error: m.data.get(1).map(|x| x.text()).unwrap_or_default(), ..Default::default() });
+                    let thread: i64 = m.data.get(3).map(|x| x.int()).unwrap_or(1);
+                    self.paused = Some(Pause { error: m.data.get(1).map(|x| x.text()).unwrap_or_default(), thread, ..Default::default() });
                     if let Some(d) = &self.dbg {
+                        d.set_thread(thread);
                         d.send("get_stack_dump", vec![]);
                     }
                 }
@@ -172,6 +181,7 @@ impl Engine {
                 "stack_frame_vars" => {
                     if let Some(p) = &mut self.paused {
                         p.vars.clear();
+                        p.raw.clear();
                         p.want_vars = m.data.first().map(|x| x.int()).unwrap_or(0) as usize;
                     }
                 }
@@ -179,6 +189,14 @@ impl Engine {
                     if let Some(p) = &mut self.paused {
                         if m.data.len() >= 4 {
                             p.vars.push((m.data[0].text(), m.data[1].int(), m.data[3].show()));
+                            p.raw.push(m.data[3].clone());
+                        }
+                    }
+                }
+                "scene:inspect_objects" | "scene:inspect_object" => {
+                    if let Some(p) = &mut self.paused {
+                        for (id, fields) in dbg::object_fields(&m.data) {
+                            p.inside.insert(id, fields);
                         }
                     }
                 }

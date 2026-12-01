@@ -116,7 +116,26 @@ impl Engine {
         }
     }
 
+    pub(super) fn debug_built_game(&mut self, program: &Path) -> Result<(), String> {
+        let port = self.dbg.as_ref().map(|d| d.port).ok_or("The debugger is not ready yet")?;
+        if self.dbg.as_ref().is_some_and(|d| d.is_connected()) {
+            return Err("Stop the running game first: the debugger takes one game at a time".into());
+        }
+        crate::engine_command::engine_command(program)
+            .args(["--remote-debug", &format!("tcp://127.0.0.1:{port}")])
+            .current_dir(program.parent().unwrap_or(Path::new(".")))
+            .spawn()
+            .map(|_| ())
+            .map_err(|e| format!("Could not start {}: {e}", program.display()))
+    }
+
     pub(super) fn menu_debug_more(&mut self, ui: &mut egui::Ui, _acts: &mut Vec<Act>) {
+        if ui.button("Debug a built game…").on_hover_text("Run an exported debug build and stop at breakpoints, like Play does").clicked()
+        {
+            let dir = self.project().map(|p| p.join("builds")).unwrap_or_default();
+            fd::pick_many("debug_built_game", move || crate::tabs::fd::Dialog::new().outside_projects().set_directory(dir));
+            ui.close();
+        }
         let mut o = opts();
         let before = (o.collisions, o.paths, o.navigation, o.sync_scene, o.keep_server, o.break_on_errors, o.on_top, o.no_debugger);
         ui.separator();
