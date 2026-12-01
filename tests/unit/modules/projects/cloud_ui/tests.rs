@@ -8,6 +8,7 @@ fn sample_repo(full: &str, private: bool) -> Repo {
         url: format!("https://github.com/{full}.git"),
         html: format!("https://github.com/{full}"),
         updated: "2026-11-20".into(),
+        ..Default::default()
     }
 }
 

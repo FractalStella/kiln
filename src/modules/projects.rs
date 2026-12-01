@@ -28,6 +28,17 @@ enum Filter {
     Other,
     Cloud,
 }
+impl Filter {
+    fn takes(self, kind: Kind) -> bool {
+        match self {
+            Filter::All | Filter::Cloud => true,
+            Filter::Godot => kind == Kind::Godot,
+            Filter::Web => kind == Kind::Web,
+            Filter::Software => kind == Kind::Software,
+            Filter::Other => matches!(kind, Kind::Other | Kind::Blender),
+        }
+    }
+}
 #[derive(Clone, Copy, PartialEq)]
 enum Page {
     Changes,
@@ -288,7 +299,9 @@ impl Projects {
         self.reading = None;
     }
     fn open(&self, p: &Project) {
+        let editor = self.pcfg(&p.path).editor;
         let r = match p.kind {
+            _ if !editor.trim().is_empty() => remote::open_with(&editor, &p.path).map_err(std::io::Error::other),
             Kind::Godot => crate::engine_command::engine_command("godot").args(["--editor", "--path"]).arg(&p.path).spawn().map(|_| ()),
             _ => {
                 open_url(&p.path.to_string_lossy());
@@ -604,21 +617,12 @@ impl Tab for Projects {
             .list
             .iter()
             .enumerate()
-            .filter(|(_, p)| {
-                (match f {
-                    Filter::All => true,
-                    Filter::Godot => p.kind == Kind::Godot,
-                    Filter::Web => p.kind == Kind::Web,
-                    Filter::Software => p.kind == Kind::Software,
-                    Filter::Other => matches!(p.kind, Kind::Other | Kind::Blender),
-                    Filter::Cloud => false,
-                }) && (q.is_empty() || p.name().to_lowercase().contains(&q))
-            })
+            .filter(|(_, p)| f != Filter::Cloud && f.takes(p.kind) && (q.is_empty() || p.name().to_lowercase().contains(&q)))
             .map(|(i, _)| i)
             .collect();
         let mut pick: Option<PathBuf> = None;
         let mut pick_cloud: Option<String> = None;
-        let list_has_cloud: bool = matches!(f, Filter::All | Filter::Cloud);
+        let list_has_cloud: bool = matches!(f, Filter::All | Filter::Cloud) || !self.cloud_matches().is_empty();
         if let Some(all) = show_all {
             self.everything = all;
             self.shown = None;

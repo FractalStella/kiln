@@ -3,6 +3,7 @@ use super::{
     net::{self, Repo},
     open_url,
 };
+use crate::tabs::{Level, fd, notify};
 use crate::{forge_ui, theme};
 use eframe::egui::{self, Color32, Rect, vec2};
 use std::path::PathBuf;
@@ -15,14 +16,20 @@ impl Projects {
             return;
         }
         self.cloud = match &self.repos {
-            Some(Ok(repos)) => cloud::not_cloned(repos, &self.list, &self.root),
+            Some(Ok(repos)) => cloud::not_cloned(repos, &self.list, &self.root, &self.cfg.elsewhere),
             _ => vec![],
         };
     }
 
     pub(super) fn cloud_matches(&self) -> Vec<usize> {
         let lowercase_query: String = self.search.to_lowercase();
-        self.cloud.iter().enumerate().filter(|(_, repo)| cloud::matches_search(repo, &lowercase_query)).map(|(index, _)| index).collect()
+        self.cloud
+            .iter()
+            .enumerate()
+            .filter(|(_, repo)| cloud::matches_search(repo, &lowercase_query))
+            .filter(|(_, repo)| self.filter.takes(cloud::likely_kind(repo)))
+            .map(|(index, _)| index)
+            .collect()
     }
 
     pub(super) fn cloud_section(&self, ui: &mut egui::Ui, with_header: bool) -> Option<String> {
@@ -127,6 +134,24 @@ impl Projects {
         let destination: PathBuf = self.root.join(&folder_name);
         let name_error: Option<String> = core::valid_name(&folder_name).err();
         let busy: bool = self.job.is_some();
+        if let Some(parent) = fd::take_many("cloud_clone_into").and_then(|mut picked| picked.pop()) {
+            let target: PathBuf = parent.join(&folder_name);
+            if target.exists() {
+                notify(Level::Warn, format!("{} already exists", target.display()));
+            } else {
+                self.remember_elsewhere(&repo.full, target.clone());
+                self.clone_into(repo, target);
+            }
+        }
+        if let Some(folder) = fd::take_many("cloud_have").and_then(|mut picked| picked.pop()) {
+            if cloud::folder_has_remote(&folder, &repo.full) {
+                self.remember_elsewhere(&repo.full, folder);
+                self.sel_cloud = None;
+                self.update_cloud();
+                return;
+            }
+            notify(Level::Warn, format!("That folder is not a clone of {}", repo.full));
+        }
         let mut want_clone: bool = false;
         let mut want_open: bool = false;
         egui::Frame::NONE.inner_margin(14.0).show(ui, |ui| {
@@ -140,6 +165,14 @@ impl Projects {
                                 want_clone = true;
                             }
                         });
+                        ui.add_enabled_ui(!busy && name_error.is_none(), |ui| {
+                            if theme::quiet_button(ui, "Clone into…", "Download it into another folder").clicked() {
+                                fd::pick_folder("cloud_clone_into", || crate::tabs::fd::Dialog::new().outside_projects());
+                            }
+                        });
+                        if theme::quiet_button(ui, "I already have it…", "Point to the folder where you cloned it").clicked() {
+                            fd::pick_folder("cloud_have", || crate::tabs::fd::Dialog::new().outside_projects());
+                        }
                         if !repo.html.is_empty()
                             && theme::quiet_button(ui, "Open on GitHub", "Open the repository page in the browser").clicked()
                         {
@@ -171,13 +204,20 @@ impl Projects {
             open_url(&repo.html);
         }
         if want_clone {
-            let clone_url: String = repo.url.clone();
-            let token: String = self.cfg.token.clone();
-            let clone_target: PathBuf = destination.clone();
-            self.spawn("Cloning…", After::Cloned(destination), move |_| {
-                net::clone(&clone_url, &clone_target, &token).map(|_| "Cloned".into())
-            });
+            self.clone_into(repo, destination);
         }
+    }
+
+    fn remember_elsewhere(&mut self, full: &str, folder: PathBuf) {
+        self.cfg.elsewhere.insert(full.to_lowercase(), folder);
+        net::save(&self.cfg);
+    }
+
+    fn clone_into(&mut self, repo: &Repo, target: PathBuf) {
+        let clone_url: String = repo.url.clone();
+        let token: String = self.cfg.token.clone();
+        let clone_target: PathBuf = target.clone();
+        self.spawn("Cloning…", After::Cloned(target), move |_| net::clone(&clone_url, &clone_target, &token).map(|_| "Cloned".into()));
     }
 }
 

@@ -34,6 +34,7 @@ pub struct Cfg {
     pub login: String,
     pub itch_key: String,
     pub projects: HashMap<String, ProjCfg>,
+    pub elsewhere: HashMap<String, PathBuf>,
 }
 
 pub fn dir() -> Option<PathBuf> {
@@ -248,10 +249,28 @@ pub struct Repo {
     pub url: String,
     pub html: String,
     pub updated: String,
+    pub language: String,
+    pub archived: bool,
+    pub fork: bool,
 }
+
+pub fn repo_from(r: &Value) -> Repo {
+    Repo {
+        full: r["full_name"].as_str().unwrap_or("").into(),
+        desc: r["description"].as_str().unwrap_or("").into(),
+        private: r["private"].as_bool().unwrap_or(false),
+        url: r["clone_url"].as_str().unwrap_or("").into(),
+        html: r["html_url"].as_str().unwrap_or("").into(),
+        updated: r["updated_at"].as_str().unwrap_or("").chars().take(10).collect(),
+        language: r["language"].as_str().unwrap_or("").into(),
+        archived: r["archived"].as_bool().unwrap_or(false),
+        fork: r["fork"].as_bool().unwrap_or(false),
+    }
+}
+
 pub fn repos(token: &str) -> Result<Vec<Repo>, String> {
     let mut out = vec![];
-    for page in 1..=10 {
+    for page in 1..=200 {
         let v = api(
             token,
             "GET",
@@ -262,14 +281,7 @@ pub fn repos(token: &str) -> Result<Vec<Repo>, String> {
         )?;
         let a = v.as_array().cloned().unwrap_or_default();
         let n = a.len();
-        out.extend(a.iter().map(|r| Repo {
-            full: r["full_name"].as_str().unwrap_or("").into(),
-            desc: r["description"].as_str().unwrap_or("").into(),
-            private: r["private"].as_bool().unwrap_or(false),
-            url: r["clone_url"].as_str().unwrap_or("").into(),
-            html: r["html_url"].as_str().unwrap_or("").into(),
-            updated: r["updated_at"].as_str().unwrap_or("").chars().take(10).collect(),
-        }));
+        out.extend(a.iter().map(repo_from));
         if n < 100 {
             break;
         }

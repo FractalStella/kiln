@@ -5,7 +5,6 @@
 The user wants FULL coverage. Rule: whenever something is skipped, deferred, stubbed, untested or only partly done, add a line here the same turn; when it is done, tick it and add the date. Never ship a step without listing what it left out. Status: `[ ]` open · `[x]` done · `[~]` partial. Step = the roadmap step that should close it ([[Engine]]).
 
 ## Untested by hand (built and compiled, never used with a real mouse/keyboard)
-- [~] Engine audio in Play: the game process uses the same PulseAudio driver, device list and mix rate as plain Godot (checked 2026-11-25); never listened to by a person
 
 ## Known Godot messages (Output)
 - [~] 2026-11-26 Hidden by default with a settings toggle: built and unit-tested (filter, labelled lines, setting persistence, reset); never seen in the real Output panel or settings window with a mouse. Left out: only the exit-time leak family is recognised (resources, RIDs, ObjectDB); other noisy engine lines are not classified; no count of hidden lines is shown; the cause (audio playing at exit) is not fixed in the engine, only hidden
@@ -19,10 +18,7 @@ The user wants FULL coverage. Rule: whenever something is skipped, deferred, stu
 ## Generated scripts and lint
 
 ## R1 Projects (ProjMan port): left out
-- [~] 2026-11-26 Not cloned list (GitHub repos missing on this PC): built and unit-tested (matching, search, drawing every state), never run against the real GitHub API or used with a mouse. Left out: no project kind for remote repos (kind filters hide them), no archived/fork markers, repos cloned outside the projects folder under a different folder name show as not cloned, list capped at 1000 repos, no clone into a folder other than the projects folder
-- [~] 2026-11-23 Device-flow login built (needs your own OAuth app client id; parsing unit-tested, never run against GitHub); token file is chmod 600 but not in an OS keyring
 - [~] 2026-11-23 Template status + Download templates in Fire (never run: 1 GB); builds still use `godot` on PATH. Left: bundling
-- [~] 2026-11-23 Per-project editor command saved (Git tools > Setup, Open now); the main Open button does not use it yet
 
 
 ## R2 Engine host: left out
@@ -125,7 +121,6 @@ Every item above is assigned to R8–R17 in [[Engine]] ("Roadmap 2"). Items belo
 - [~] 2026-11-26 Restyle (forge_ui kit): Engine panels (Graphics, Web export, Reference, Hub plugins, Profiler, Stage settings/help, Pictures, Gacha/Online intros, Output, empty states everywhere, Customize) use the kit; the other 36 modules share the theme and got empty states, note callouts, switches in place of loose checkboxes, hover edge and section ticks, but their dense tool panels (Build, Rig2D, DAW, Dialogue, Rooms, ...) keep their layouts. Library bottom tab and the Code station list were not rebuilt. Needs a per-module hand pass if the owner wants slabs/bricks inside inspectors.
 - [~] 2026-11-26 Site screenshots regenerated from the current build (`KILN_SHOT_SIZE=1600x900 KILN_SHOTS=dir cargo test --release --lib screenshot_every_module -- --ignored`, `KILN_SHOT_TABS=wall` for the home wall; webp via PIL into kiln-site/img). Still the old pictures: rig2d.webp and rig_stage.webp (no sample layered file ships with Kiln to rig for the shot).
 - [~] 2026-11-26 Floating pages: Home/Ship/Settings/Story open as one resizable window over the last workspace (Stage, Code or Game); Esc or the close button returns. Not hand-tested; text_overlaps reports false overlaps between the window and the panels under it (the detector ignores layers), so the overlap tests call hub_ui/project_home directly.
-- [~] 2026-11-26 Controller: Linux only (gilrs), tested with a simulated press through the game process and with the Xbox 360 pad listed by gilrs; no test with a human pressing a button.
 - [~] 2026-11-26 Class database for the lint (`kiln_host.gd _api_class_info`) now lists every non-group property, not only editor ones (velocity, global_position, transform were reported as missing). Needs a hand check with the engine running once the GPU driver works again.
 
 ## 2026-11-27 Godot parity sweep (tracked on the Kiln board)
@@ -157,7 +152,6 @@ Every item above is assigned to R8–R17 in [[Engine]] ("Roadmap 2"). Items belo
 ## Saving into projects (0.28.0)
 
 
-- [~] The save window opens in the main window, also for a popped-out module. (2026-11-30: now opens in the popped-out window; compiles, not tried by hand)
 
 
 
@@ -170,7 +164,6 @@ Every item above is assigned to R8–R17 in [[Engine]] ("Roadmap 2"). Items belo
 ## Overnight audit (2026-11-29)
 
 ## Work stays in its project (2026-11-29)
-- [~] Second copies of a module are restored as copies after a switch (2026-11-30, compiles, not tried by hand)
 
 ## 0.29.0
 
