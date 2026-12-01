@@ -1644,6 +1644,14 @@ impl Engine {
                                     c["portraits"] = Value::Object(o);
                                     ch = true;
                                 }
+                                {
+                                    let files = hs.files.clone();
+                                    let before = c.clone();
+                                    super::data_editors::edit_fields(ui, c, super::data_editors::CAST_EXTRA, &files);
+                                    if *c != before {
+                                        ch = true;
+                                    }
+                                }
                                 if ui.button(eframe::egui::RichText::new("Delete this character").color(crate::theme::DANGER)).clicked() {
                                     del = true;
                                 }

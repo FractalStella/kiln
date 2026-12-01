@@ -173,3 +173,66 @@ static func apply(skeleton: Skeleton3D, chains: Array) -> int:
 		if entry is Dictionary and chain(skeleton, str(entry.get("root", "")), str(entry.get("end", "")), str(entry.get("preset", "hair")), entry) != null:
 			made += 1
 	return made
+
+
+## Adds a collision sphere around [param bone] that the skeleton's spring bones bounce off. Returns it, or null.
+static func collider(skeleton: Skeleton3D, bone: String, radius: float, offset: Vector3 = Vector3.ZERO) -> Node:
+	if not available() or skeleton == null or skeleton.find_bone(bone) < 0 or not ClassDB.class_exists("SpringBoneCollisionSphere3D"):
+		return null
+	var sim: Node = skeleton.get_node_or_null("KilnSpringBones")
+	if sim == null:
+		sim = ClassDB.instantiate("SpringBoneSimulator3D")
+		sim.name = "KilnSpringBones"
+		skeleton.add_child(sim)
+	var sphere: Node = ClassDB.instantiate("SpringBoneCollisionSphere3D")
+	sphere.name = "Collide_" + bone
+	sphere.set("bone_name", bone)
+	sphere.set("radius", radius)
+	sphere.set("position_offset", offset)
+	sim.add_child(sphere)
+	return sphere
+
+
+## Sets up the bones a Kiln character export has: hair chain, bust, and collision spheres on the head, chest and upper arms.
+## Returns how many chains were made.
+static func auto(skeleton: Skeleton3D, height: float = 1.7) -> int:
+	if skeleton == null:
+		return 0
+	var made := 0
+	if chain(skeleton, "Hair1", "Hair3", "hair") != null:
+		made += 1
+	for side in ["LeftBust", "RightBust"]:
+		if skeleton.find_bone(side) >= 0 and chain(skeleton, side, side, "chest") != null:
+			made += 1
+	for entry in [["Head", 0.09], ["Chest", 0.15], ["LeftUpperArm", 0.07], ["RightUpperArm", 0.07]]:
+		collider(skeleton, str(entry[0]), float(entry[1]) * height / 1.7)
+	return made
+
+
+## Turns a mesh (a skirt, a cape, a flag) into cloth: a SoftBody3D with the same mesh whose top part is pinned to
+## [param holder] (the parent when empty). [param pin_above] is the share of the height that stays fixed (0.9 = top 10%).
+static func cloth(mesh_node: MeshInstance3D, pin_above: float = 0.9, stiffness: float = 0.5, holder: NodePath = NodePath("")) -> Node:
+	if mesh_node == null or mesh_node.mesh == null:
+		return null
+	var body := SoftBody3D.new()
+	body.name = mesh_node.name + "Cloth"
+	body.mesh = mesh_node.mesh
+	body.transform = mesh_node.transform
+	body.linear_stiffness = clampf(stiffness, 0.0, 1.0)
+	body.simulation_precision = 8
+	var parent := mesh_node.get_parent()
+	parent.add_child(body)
+	var anchor := holder if not holder.is_empty() else body.get_path_to(parent)
+	var arrays := mesh_node.mesh.surface_get_arrays(0)
+	var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var low := INF
+	var high := -INF
+	for p in points:
+		low = minf(low, p.y)
+		high = maxf(high, p.y)
+	var cut := low + (high - low) * clampf(pin_above, 0.0, 1.0)
+	for i in points.size():
+		if points[i].y >= cut:
+			body.set_point_pinned(i, true, anchor)
+	mesh_node.visible = false
+	return body

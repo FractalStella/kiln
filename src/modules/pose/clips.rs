@@ -104,6 +104,36 @@ pub fn save_all(poses: &BTreeMap<String, PoseV>, clips: &BTreeMap<String, Keys>)
     crate::util::save_file(d.join("clips.json"), serde_json::to_string_pretty(clips).map_err(|e| e.to_string())?).map_err(|e| e.to_string())
 }
 
+/// Keys resampled at a fixed frame rate; `smooth` eases in and out between the original keys.
+pub fn sample(keys: &Keys, fps: u32, smooth: bool) -> Keys {
+    let k = clean(keys);
+    let (Some(first), Some(last)) = (k.first(), k.last()) else { return k };
+    if k.len() < 2 {
+        return k;
+    }
+    let step = 1.0 / fps.clamp(1, 240) as f32;
+    let mut out = vec![];
+    let mut t = first.0;
+    loop {
+        let at = if smooth {
+            let next = k.iter().position(|x| x.0 >= t).unwrap_or(k.len() - 1).max(1);
+            let (t0, t1) = (k[next - 1].0, k[next].0);
+            let f = ((t - t0) / (t1 - t0).max(1e-6)).clamp(0.0, 1.0);
+            t0 + f * f * (3.0 - 2.0 * f) * (t1 - t0)
+        } else {
+            t
+        };
+        if let Some(p) = pose_at(&k, at) {
+            out.push((t, p));
+        }
+        if t >= last.0 {
+            break;
+        }
+        t = (t + step).min(last.0);
+    }
+    out
+}
+
 /// Keys sorted by time with equal times merged; at least one key is needed.
 pub fn clean(keys: &Keys) -> Keys {
     let mut k = keys.clone();

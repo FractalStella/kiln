@@ -29,3 +29,14 @@ fn a_clip_blends_between_keys_and_travels_with_the_character() {
     assert_eq!(take_from_character(&file, &mut other), 2);
     assert_eq!((other.clips["wave"].len(), other.poses.len()), (2, 1));
 }
+
+#[test]
+fn baked_samples_cover_the_clip_at_the_frame_rate() {
+    let keys: Keys = vec![(0.0, vec![[0.0, 0.0, 0.0]]), (1.0, vec![[90.0, 0.0, 0.0]])];
+    let baked = sample(&keys, 10, false);
+    assert_eq!(baked.len(), 11);
+    assert!((baked[5].1[0][0] - 45.0).abs() < 0.5);
+    let smooth = sample(&keys, 10, true);
+    assert!(smooth[2].1[0][0] < baked[2].1[0][0]);
+    assert!((smooth[5].1[0][0] - 45.0).abs() < 0.5);
+}

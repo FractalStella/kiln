@@ -29,6 +29,7 @@ var speaker := ""
 var lip_sync := true
 var _lip_level := 0.0
 var _lip_step := 0
+var _lip_vowel := ""
 
 
 func _ready() -> void:
@@ -68,18 +69,27 @@ func _process(delta: float) -> void:
 func _set_mouth(wanted: float, delta: float) -> void:
 	_lip_level = move_toward(_lip_level, wanted, (18.0 if wanted > _lip_level else 10.0) * delta)
 	var step := _Lip.quantize(_lip_level, 3)
-	if step == _lip_step:
+	var vowel_now := _Lip.bus_viseme(_voice.bus) if step > 0 and _voice.playing else ""
+	if step == _lip_step and vowel_now == _lip_vowel:
 		return
 	_lip_step = step
+	_lip_vowel = vowel_now
 	var hub := _hub()
 	var node: TextureRect = _nodes.get(speaker)
 	if hub == null or node == null or not is_instance_valid(node):
 		return
 	var face := str(chars[speaker].get("face", "default"))
 	var tex: Texture2D = null
-	if step == 1:
+	var mouths: Dictionary = hub.character(speaker).get("mouths", {}).get(face, {})
+	if step > 0 and not mouths.is_empty():
+		var pick := str(mouths.get(vowel_now, "")) if vowel_now != "" else ""
+		if pick == "":
+			pick = str(mouths.get("half" if step == 1 else "open", ""))
+		if pick != "" and ResourceLoader.exists(pick):
+			tex = load(pick)
+	if tex == null and step == 1:
 		tex = hub.portrait(speaker, face + "_half")
-	elif step == 2:
+	elif tex == null and step == 2:
 		tex = hub.portrait(speaker, face + "_open")
 	if tex == null:
 		tex = hub.portrait(speaker, face)

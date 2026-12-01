@@ -267,13 +267,55 @@ impl Pose {
                     }
                 }
             }
-            "clip_glb" | "clip_vrm" => {
+            "pose_glb" | "pose_vrm" | "pose_fbx" => {
+                if let Some(p) = self.sel.and_then(|k| self.sc().props.get(k).cloned()) {
+                    if p.figure == 9 || body_of(&p).is_none() {
+                        notify(Level::Warn, "Pick Woman, Man or a stylised figure first");
+                    } else {
+                        let vrm = what == "pose_vrm";
+                        let fbx = what == "pose_fbx";
+                        let nm = format!(
+                            "pose.{}",
+                            if vrm {
+                                "vrm"
+                            } else if fbx {
+                                "fbx"
+                            } else {
+                                "glb"
+                            }
+                        );
+                        fd::save(
+                            move || {
+                                let d =
+                                    crate::tabs::fd::Dialog::new().for_module(Some("pose")).set_title("Export this pose").set_file_name(nm);
+                                if vrm {
+                                    d.add_filter("VRM", &["vrm"])
+                                } else if fbx {
+                                    d.add_filter("FBX", &["fbx"])
+                                } else {
+                                    d.add_filter("glTF", &["glb"])
+                                }
+                            },
+                            move |path| {
+                                let name = path.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
+                                let mut bytes = glbfig::build_pose(&p, vrm, &name)?;
+                                if fbx {
+                                    bytes = crate::export::fbx::from_glb(&bytes)?.into_bytes();
+                                }
+                                std::fs::write(path, bytes).map(|_| format!("Exported {}", path.display())).map_err(|e| e.to_string())
+                            },
+                        );
+                    }
+                }
+            }
+            "clip_glb" | "clip_vrm" | "clip_fbx" => {
                 if let Some(k) = self.sel {
                     if let Some(p) = self.sc().props.get(k).cloned() {
                         if p.figure == 9 || body_of(&p).is_none() {
                             notify(Level::Warn, "Pick Woman, Man or a stylised figure first");
                         } else {
                             let vrm = what == "clip_vrm";
+                            let fbx = what == "clip_fbx";
                             let (cname, keys) = clips::STATE
                                 .lock()
                                 .ok()
@@ -283,18 +325,36 @@ impl Pose {
                                     })
                                 })
                                 .unwrap_or_default();
-                            let nm = format!("{cname}.{}", if vrm { "vrm" } else { "glb" });
+                            let nm = format!(
+                                "{cname}.{}",
+                                if vrm {
+                                    "vrm"
+                                } else if fbx {
+                                    "fbx"
+                                } else {
+                                    "glb"
+                                }
+                            );
                             fd::save(
                                 move || {
                                     let d = crate::tabs::fd::Dialog::new()
                                         .for_module(Some("pose"))
                                         .set_title("Export the animation")
                                         .set_file_name(nm);
-                                    if vrm { d.add_filter("VRM", &["vrm"]) } else { d.add_filter("glTF", &["glb"]) }
+                                    if vrm {
+                                        d.add_filter("VRM", &["vrm"])
+                                    } else if fbx {
+                                        d.add_filter("FBX", &["fbx"])
+                                    } else {
+                                        d.add_filter("glTF", &["glb"])
+                                    }
                                 },
                                 move |path| {
                                     let name = path.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
-                                    let bytes = glbfig::build_clip(&p, vrm, &name, &cname, &keys)?;
+                                    let mut bytes = glbfig::build_clip(&p, vrm, &name, &cname, &keys)?;
+                                    if fbx {
+                                        bytes = crate::export::fbx::from_glb(&bytes)?.into_bytes();
+                                    }
                                     std::fs::write(path, bytes).map(|_| format!("Exported {}", path.display())).map_err(|e| e.to_string())
                                 },
                             );

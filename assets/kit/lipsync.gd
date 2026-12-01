@@ -6,7 +6,9 @@ extends Node
 #   mouth pictures) or at a MeshInstance3D (set `blend_shape` to the mouth shape's name, such as "aa", "A" or "mouth_open").
 #   It listens to the audio bus the voice plays on, or to `player`, and moves smoothly.
 # In the visual novel kit, a character's portraits named "<face>_half" and "<face>_open" are used while that character speaks.
-# Static helpers: level_from_db, quantize, text_timeline, envelope_from_wav.
+# Visemes: turn on `visemes` and fill `viseme_textures` ({"A": tex, "E": ..., "I", "O", "U"}) or `viseme_shapes`
+#   ({"A": "aa", "E": "ee", ...}); the vowel comes from a spectrum analyzer on the voice bus (added when missing) or the text.
+# Static helpers: level_from_db, quantize, text_timeline, envelope_from_wav, viseme_from_bands, bus_viseme, letter_viseme.
 
 ## Emitted when the mouth moves to another step.
 signal level_changed(level: float, step: int)
@@ -21,6 +23,12 @@ signal level_changed(level: float, step: int)
 @export var steps := 3
 @export var floor_db := -48.0
 @export var ceiling_db := -10.0
+@export var visemes := false
+@export var viseme_textures: Dictionary = {}
+@export var viseme_shapes: Dictionary = {}
+
+const VOWEL_BANDS := [[200.0, 800.0], [800.0, 1600.0], [1600.0, 3200.0]]
+var viseme := ""
 
 var level := 0.0
 var step_now := 0
@@ -43,6 +51,62 @@ static func quantize(value: float, count: int = 3) -> int:
 	return mini(1 + int((value - 0.08) / (0.92 / float(count - 1)) ), count - 1)
 
 
+## The vowel shape (A, E, I, O, U, or "" when quiet) from the energy in three formant bands.
+static func viseme_from_bands(low: float, mid: float, high: float) -> String:
+	var total := low + mid + high
+	if total < 0.0005:
+		return ""
+	var l := low / total
+	var m := mid / total
+	var h := high / total
+	if h > 0.38:
+		return "I"
+	if m + h > 0.55:
+		return "E"
+	if l > 0.6 and m < 0.25:
+		return "U" if total < 0.02 else "O"
+	return "A"
+
+
+## The spectrum analyzer on a bus, added when the bus has none.
+static func analyzer(bus_name: String) -> AudioEffectSpectrumAnalyzerInstance:
+	var index := AudioServer.get_bus_index(bus_name)
+	if index < 0:
+		return null
+	for i in AudioServer.get_bus_effect_count(index):
+		if AudioServer.get_bus_effect(index, i) is AudioEffectSpectrumAnalyzer:
+			return AudioServer.get_bus_effect_instance(index, i)
+	AudioServer.add_bus_effect(index, AudioEffectSpectrumAnalyzer.new())
+	return AudioServer.get_bus_effect_instance(index, AudioServer.get_bus_effect_count(index) - 1)
+
+
+## The vowel the voice on a bus is making now.
+static func bus_viseme(bus_name: String) -> String:
+	var a := analyzer(bus_name)
+	if a == null:
+		return ""
+	var e: Array = []
+	for band in VOWEL_BANDS:
+		e.append(a.get_magnitude_for_frequency_range(band[0], band[1]).length())
+	return viseme_from_bands(e[0], e[1], e[2])
+
+
+## The vowel shape for a written letter ("" for consonants and spaces).
+static func letter_viseme(c: String) -> String:
+	var lower := c.to_lower()
+	if "aáàäâ".contains(lower):
+		return "A"
+	if "eéèëê".contains(lower):
+		return "E"
+	if "iíìïîy".contains(lower):
+		return "I"
+	if "oóòöô".contains(lower):
+		return "O"
+	if "uúùüû".contains(lower):
+		return "U"
+	return ""
+
+
 # Mouth levels over time for a written line: vowels open, consonants half, spaces and punctuation close.
 ## A mouth timeline made from written text.
 static func text_timeline(text: String, chars_per_second: float = 14.0) -> Array:
@@ -60,7 +124,7 @@ static func text_timeline(text: String, chars_per_second: float = 14.0) -> Array
 			value = 0.8
 		else:
 			value = 0.45
-		out.append({"t": t, "level": value})
+		out.append({"t": t, "level": value, "v": letter_viseme(c)})
 		t += gap * (2.0 if c == "," else (3.0 if c == "." or c == "!" or c == "?" else 1.0))
 	out.append({"t": t, "level": 0.0})
 	return out
@@ -128,6 +192,7 @@ func _source_level(delta: float) -> float:
 		for entry in _timeline:
 			if float(entry["t"]) <= _timeline_time:
 				value = float(entry["level"])
+				viseme = str(entry.get("v", ""))
 			else:
 				break
 		if _timeline_time > float(_timeline[-1]["t"]):
@@ -140,7 +205,10 @@ func _source_level(delta: float) -> float:
 
 
 func _process(delta: float) -> void:
-	feed(_source_level(delta), delta)
+	var wanted := _source_level(delta)
+	if visemes and not _timeline_on:
+		viseme = bus_viseme(player.bus if player != null and is_instance_valid(player) else bus) if wanted > 0.05 else ""
+	feed(wanted, delta)
 
 
 # Moves the mouth toward `wanted` (0 to 1) and applies it. Public so a scene player can drive it from an envelope.
@@ -157,6 +225,18 @@ func feed(wanted: float, delta: float = 0.016) -> void:
 
 func _apply() -> void:
 	if target == null or not is_instance_valid(target):
+		return
+	if visemes and target is MeshInstance3D and not viseme_shapes.is_empty():
+		var face_mesh: MeshInstance3D = target
+		for vowel in viseme_shapes:
+			var shape_index := face_mesh.find_blend_shape_by_name(str(viseme_shapes[vowel]))
+			if shape_index >= 0:
+				face_mesh.set_blend_shape_value(shape_index, level if vowel == viseme else 0.0)
+		return
+	if visemes and viseme != "" and quantize(level, 3) > 0 and viseme_textures.has(viseme):
+		var vowel_tex: Texture2D = viseme_textures[viseme]
+		if target is TextureRect or target is Sprite2D or target is Sprite3D:
+			target.texture = vowel_tex
 		return
 	if blend_shape != "" and target is MeshInstance3D:
 		var mesh_node: MeshInstance3D = target

@@ -63,11 +63,36 @@ fn bone_name(role: u8, side: i8) -> Option<String> {
         9 => sided("Foot"),
         10 => sided("Toes"),
         11 => sided("Shoulder"),
+        12 => Some("jaw".into()),
+        13 => sided("Eye"),
+        14 => sided("ThumbMetacarpal"),
+        15 => sided("MiddleProximal"),
+        16 => Some("upperChest".into()),
         _ => None,
     }
 }
 
+#[derive(Clone, Debug, Default)]
+pub struct Meta {
+    pub title: String,
+    pub author: String,
+    pub licence_url: String,
+    pub avatar_permission: String,
+    pub commercial: String,
+    pub modification: String,
+    pub credit: bool,
+    pub redistribution: bool,
+}
+
 pub fn wrap(glb: &[u8], title: &str, author: &str, role: &dyn Fn(&str) -> Option<(u8, i8)>) -> Result<Vec<u8>, String> {
+    let meta = Meta { title: title.into(), author: author.into(), ..Default::default() };
+    wrap_with(glb, &meta, role, Value::Null, Value::Null)
+}
+
+/// Turns a skinned GLB into a VRM 1.0: humanoid bones by role, expressions from morph target names, the meta block,
+/// plus optional extra VRMC_vrm members (lookAt, firstPerson) and a VRMC_springBone extension.
+pub fn wrap_with(glb: &[u8], meta: &Meta, role: &dyn Fn(&str) -> Option<(u8, i8)>, extra: Value, spring: Value) -> Result<Vec<u8>, String> {
+    let (title, author) = (meta.title.as_str(), meta.author.as_str());
     let (mut j, tail) = parts(glb).ok_or("The model could not be read back as glTF")?;
     let nodes = j["nodes"].as_array().cloned().unwrap_or_default();
     let mut bones = serde_json::Map::new();
@@ -103,19 +128,43 @@ pub fn wrap(glb: &[u8], title: &str, author: &str, role: &dyn Fn(&str) -> Option
         }
     }
     let author = if author.trim().is_empty() { "Unknown" } else { author };
-    let extension = json!({
+    let pick =
+        |v: &str, allowed: &[&str], fallback: &str| -> String { if allowed.contains(&v) { v.to_string() } else { fallback.to_string() } };
+    let licence =
+        if meta.licence_url.trim().is_empty() { "https://vrm.dev/licenses/1.0/".to_string() } else { meta.licence_url.trim().to_string() };
+    let mut extension = json!({
         "specVersion": "1.0",
-        "meta": {"name": title, "authors": [author], "licenseUrl": "https://vrm.dev/licenses/1.0/"},
+        "meta": {
+            "name": if title.is_empty() { "Character" } else { title },
+            "version": "1.0",
+            "authors": [author],
+            "licenseUrl": licence,
+            "avatarPermission": pick(&meta.avatar_permission, &["onlyAuthor", "onlySeparatelyLicensedPerson", "everyone"], "onlyAuthor"),
+            "commercialUsage": pick(&meta.commercial, &["personalNonProfit", "personalProfit", "corporation"], "personalNonProfit"),
+            "creditNotation": if meta.credit { "required" } else { "unnecessary" },
+            "allowRedistribution": meta.redistribution,
+            "modification": pick(&meta.modification, &["prohibited", "allowModification", "allowModificationRedistribution"], "prohibited"),
+        },
         "humanoid": {"humanBones": bones},
         "expressions": {"preset": preset, "custom": custom},
     });
-    j["extensions"]["VRMC_vrm"] = extension;
-    let used = j["extensionsUsed"].as_array().cloned().unwrap_or_default();
-    if !used.iter().any(|u| u == "VRMC_vrm") {
-        let mut used = used;
-        used.push(json!("VRMC_vrm"));
-        j["extensionsUsed"] = Value::Array(used);
+    if let Value::Object(more) = extra {
+        for (k, v) in more {
+            extension[k] = v;
+        }
     }
+    j["extensions"]["VRMC_vrm"] = extension;
+    let mut used = j["extensionsUsed"].as_array().cloned().unwrap_or_default();
+    if !used.iter().any(|u| u == "VRMC_vrm") {
+        used.push(json!("VRMC_vrm"));
+    }
+    if !spring.is_null() {
+        j["extensions"]["VRMC_springBone"] = spring;
+        if !used.iter().any(|u| u == "VRMC_springBone") {
+            used.push(json!("VRMC_springBone"));
+        }
+    }
+    j["extensionsUsed"] = Value::Array(used);
     let mut text = serde_json::to_vec(&j).map_err(|e| e.to_string())?;
     while text.len() % 4 != 0 {
         text.push(b' ');

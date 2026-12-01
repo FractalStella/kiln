@@ -20,6 +20,7 @@ pub(super) enum T {
     Cmds,
     Objs(&'static [Fl]),
     Obj(&'static [Fl]),
+    ObjMap(&'static str, &'static [Fl]),
     ListMap(&'static [Fl]),
 }
 
@@ -203,6 +204,17 @@ const TRACKS: &[Fl] = &[
 ];
 
 const OPTION: &[Fl] = &[fl("label", "Label", T::Text), fl("vars", "Sets variables", T::Vars)];
+const MOUTH: &[Fl] = &[
+    fl("half", "Half open", T::Path),
+    fl("open", "Open", T::Path),
+    fl("A", "A", T::Path),
+    fl("E", "E", T::Path),
+    fl("I", "I", T::Path),
+    fl("O", "O", T::Path),
+    fl("U", "U", T::Path),
+];
+pub(super) const CAST_EXTRA: &[Fl] = &[fl("mouths", "Mouth pictures per face (lip sync)", T::ObjMap("face, such as default", MOUTH))];
+
 pub(super) const MOMENT_EXTRA: &[Fl] = &[
     fl("cast", "Characters (gallery pages)", T::Tags),
     fl("free_look", "Free camera in the replay", T::Bool),
@@ -440,6 +452,38 @@ fn edit_field(ui: &mut egui::Ui, obj: &mut Value, fd: &Fl, files: &[String], id:
                     set_or_remove(obj, fd.key, (!empty).then_some(sub));
                 }
             });
+        }
+        T::ObjMap(hint, fields) => {
+            ui.label(RichText::new(fd.label).size(12.0).color(theme::BONE2));
+            let mut map: serde_json::Map<String, Value> = obj[fd.key].as_object().cloned().unwrap_or_default();
+            let before = map.clone();
+            let mut remove: Option<String> = None;
+            for key in map.keys().cloned().collect::<Vec<_>>() {
+                ui.collapsing(&key, |ui| {
+                    let mut sub = if map[&key].is_object() { map[&key].clone() } else { json!({}) };
+                    ui.push_id(("objmap", &key), |ui| edit_fields(ui, &mut sub, fields, files));
+                    map.insert(key.clone(), sub);
+                    if theme::sbtn(ui, "Remove").clicked() {
+                        remove = Some(key.clone());
+                    }
+                });
+            }
+            if let Some(key) = remove {
+                map.remove(&key);
+            }
+            let new_id = id.with("new_key");
+            let mut name: String = ui.data(|d| d.get_temp(new_id)).unwrap_or_default();
+            theme::row(ui, |ui| {
+                ui.add(egui::TextEdit::singleline(&mut name).hint_text(hint).desired_width(140.0));
+                if ui.add_enabled(!name.trim().is_empty() && !map.contains_key(name.trim()), egui::Button::new("+ Add")).clicked() {
+                    map.insert(name.trim().to_string(), json!({}));
+                    name.clear();
+                }
+            });
+            ui.data_mut(|d| d.insert_temp(new_id, name));
+            if map != before {
+                set_or_remove(obj, fd.key, (!map.is_empty()).then(|| Value::Object(map)));
+            }
         }
         T::ListMap(fields) => {
             ui.label(RichText::new(fd.label).size(12.0).color(theme::BONE2));

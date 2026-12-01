@@ -13,7 +13,9 @@ fn exports_a_valid_skinned_glb_and_vrm() {
         let blob = gl.blob.clone().expect("bin chunk");
         let doc = gl.document;
         assert_eq!(doc.skins().count(), 1);
-        assert_eq!(doc.skins().next().unwrap().joints().count(), 17);
+        assert!(doc.skins().next().unwrap().joints().count() >= 20, "jaw, eyes, toes and hair bones join the 17");
+        assert!(doc.nodes().any(|n| n.name() == Some("Jaw")) && doc.nodes().any(|n| n.name() == Some("Hair1")));
+        assert!(doc.nodes().any(|n| n.name() == Some("Collider")));
         let prims: usize = doc.meshes().map(|m| m.primitives().count()).sum();
         assert!(prims >= 6, "figure {fig}: {prims} primitives");
         let mut verts = 0;
@@ -27,6 +29,9 @@ fn exports_a_valid_skinned_glb_and_vrm() {
         assert!(verts > 2000, "{verts}");
         let txt = std::str::from_utf8(&g[20..20 + u32::from_le_bytes(g[12..16].try_into().unwrap()) as usize]).unwrap();
         assert!(txt.contains("VRMC_vrm") && txt.contains("\"leftUpperArm\"") && txt.contains("\"rightFoot\""));
+        assert!(txt.contains("\"jaw\"") && txt.contains("\"leftEye\"") && txt.contains("lookAt") && txt.contains("firstPerson"));
+        assert!(txt.contains("targetNames") && txt.contains("\"aa\"") && txt.contains("morphTargetBinds"));
+        assert!(txt.contains("VRMC_springBone") && txt.contains("allowRedistribution") && txt.contains("OMI_physics_shape"));
     }
 }
 
@@ -78,4 +83,26 @@ fn a_skin_picture_is_wrapped_on_the_body_and_exported_as_a_texture() {
     let blob = read.blob.as_ref().expect("binary chunk");
     assert!(read.document.views().all(|v| v.offset() + v.length() <= blob.len()));
     let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn a_kiln_character_turns_into_fbx_with_skin_and_animation() {
+    let p = figure_prop(1, 0.0, 0.0);
+    let keys = vec![(0.0, vec![[0.0f32; 3]; 17]), (1.0, vec![[0.0, 30.0, 0.0]; 17])];
+    let glb = build_clip(&p, false, "Hero", "wave", &keys).expect("glb");
+    let fbx = crate::export::fbx::from_glb(&glb).expect("fbx");
+    assert!(fbx.starts_with("; FBX 7.4.0 project file"));
+    for needle in [
+        "\"Model::Hips\", \"LimbNode\"",
+        "\"Geometry::",
+        "\"Deformer::Skin\"",
+        "\"Cluster\"",
+        "BindPose",
+        "AnimStack::wave",
+        "KeyTime",
+        "C: \"OP\"",
+    ] {
+        assert!(fbx.contains(needle), "missing {needle}");
+    }
+    assert_eq!(fbx.matches('{').count(), fbx.matches('}').count());
 }

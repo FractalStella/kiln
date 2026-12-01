@@ -397,6 +397,90 @@ impl Pose {
                             {
                                 todo.push("clip_vrm");
                             }
+                            if ui
+                                .add_enabled(!st.keys.is_empty(), egui::Button::new("(.fbx)"))
+                                .on_disabled_hover_text("Add keyframes first")
+                                .clicked()
+                            {
+                                todo.push("clip_fbx");
+                            }
+                        });
+                        ui.horizontal(|ui| {
+                            if ui
+                                .button("Export this pose (.glb)")
+                                .on_hover_text("The figure with its current pose as a one-frame animation")
+                                .clicked()
+                            {
+                                todo.push("pose_glb");
+                            }
+                            if ui.button("(.vrm)").clicked() {
+                                todo.push("pose_vrm");
+                            }
+                            if ui.button("(.fbx)").clicked() {
+                                todo.push("pose_fbx");
+                            }
+                        });
+                        egui::CollapsingHeader::new("Export settings").id_salt("pose_export_settings").show(ui, |ui| {
+                            let mut o = glbfig::options();
+                            let before = o.clone();
+                            crate::forge_ui::toggle(
+                                ui,
+                                &mut o.bake,
+                                "Bake every frame",
+                                "Samples the animation at a fixed frame rate instead of only the keys",
+                            );
+                            if o.bake {
+                                ui.horizontal(|ui| {
+                                    ui.label("Frames per second");
+                                    ui.add(egui::DragValue::new(&mut o.fps).range(5..=120));
+                                });
+                                crate::forge_ui::toggle(ui, &mut o.smooth, "Ease in and out between keys", "");
+                            }
+                            crate::forge_ui::toggle(
+                                ui,
+                                &mut o.collision,
+                                "Collision capsule",
+                                "Adds a capsule the engine turns into a collision shape",
+                            );
+                            ui.separator();
+                            ui.label(egui::RichText::new("VRM details").small().color(theme::BONE3));
+                            ui.horizontal(|ui| {
+                                ui.label("Author");
+                                ui.add(egui::TextEdit::singleline(&mut o.author).desired_width(140.0));
+                            });
+                            ui.horizontal(|ui| {
+                                ui.label("Licence link");
+                                ui.add(
+                                    egui::TextEdit::singleline(&mut o.licence_url)
+                                        .hint_text("https://vrm.dev/licenses/1.0/")
+                                        .desired_width(160.0),
+                                );
+                            });
+                            for (label, value, choices) in [
+                                ("Who may use it", &mut o.avatar, &["onlyAuthor", "onlySeparatelyLicensedPerson", "everyone"][..]),
+                                ("Commercial use", &mut o.commercial, &["personalNonProfit", "personalProfit", "corporation"][..]),
+                                (
+                                    "Changes",
+                                    &mut o.modification,
+                                    &["prohibited", "allowModification", "allowModificationRedistribution"][..],
+                                ),
+                            ] {
+                                ui.horizontal(|ui| {
+                                    ui.label(label);
+                                    egui::ComboBox::from_id_salt(("vrm_meta", label)).selected_text(value.as_str()).show_ui(ui, |ui| {
+                                        for c in choices {
+                                            if ui.selectable_label(value == c, *c).clicked() {
+                                                *value = c.to_string();
+                                            }
+                                        }
+                                    });
+                                });
+                            }
+                            crate::forge_ui::toggle(ui, &mut o.credit, "Credit required", "");
+                            crate::forge_ui::toggle(ui, &mut o.redistribute, "Others may share the file", "");
+                            if o != before {
+                                glbfig::set_options(&o);
+                            }
                         });
                         if ui
                             .add_enabled(!st.keys.is_empty(), egui::Button::new("Send to Animate"))
