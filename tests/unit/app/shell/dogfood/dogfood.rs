@@ -1136,6 +1136,64 @@ fn e2e_home_wall_is_usable_when_full_sparse_and_empty() {
     h.state_mut().app.home.find = "zzzznothing".into();
     h.run_steps(4);
     assert!(h.query_all_by_label_contains("No module matches").next().is_some(), "no empty-search message");
+    h.state_mut().app.home.find.clear();
+    h.run_steps(4);
+    let spots: Vec<(String, egui::Pos2)> = suite::MODULES
+        .iter()
+        .filter(|m| suite::built(m.id))
+        .filter_map(|m| {
+            let label = format!("{} {}", m.title, m.tagline);
+            let centre = h.query_all_by_label(&label).next().map(|n| n.rect().center());
+            centre.map(|c| (label, c))
+        })
+        .collect();
+    let focused = |h: &Harness<Rig>| spots.iter().find(|s| h.query_all_by_label(&s.0).next().is_some_and(|n| n.is_focused())).cloned();
+    h.query_all_by_role(egui::accesskit::Role::TextInput).next().expect("no search box").focus();
+    h.run_steps(3);
+    h.key_press(egui::Key::ArrowDown);
+    h.run_steps(1);
+    h.run_steps(3);
+    let mut seen = std::collections::HashSet::new();
+    seen.insert(focused(&h).expect("the brick did not take focus").0);
+    for key in [egui::Key::ArrowDown, egui::Key::ArrowRight, egui::Key::ArrowUp, egui::Key::ArrowLeft] {
+        let from = focused(&h).expect("focus left the wall");
+        h.key_press(key);
+        h.run_steps(3);
+        let to = focused(&h).unwrap_or_else(|| panic!("{key:?} from {} left the wall", from.0));
+        let delta = to.1 - from.1;
+        let right_way = match key {
+            egui::Key::ArrowDown => delta.y > 1.0,
+            egui::Key::ArrowUp => delta.y < -1.0,
+            egui::Key::ArrowRight => delta.x > 1.0,
+            _ => delta.x < -1.0,
+        };
+        assert!(right_way, "{key:?}: {} -> {} moved {delta:?}", from.0, to.0);
+        seen.insert(to.0);
+    }
+    assert!(seen.len() >= 3);
+    h.query_all_by_label("Arrange modules").next().expect("no Arrange button").click();
+    h.run_steps(4);
+    let at = |h: &Harness<Rig>, id: &str| {
+        let m = suite::MODULES.iter().find(|m| m.id == id).unwrap();
+        h.get_by_label(&format!("{} {}", m.title, m.tagline)).rect().center()
+    };
+    let wall_now = h.state().app.prefs.wall.clone();
+    let shelf = |id: &str| crate::shell::home::shelf_for(suite::MODULES.iter().find(|m| m.id == id).unwrap(), &Default::default());
+    let (first, second) = wall_now
+        .iter()
+        .enumerate()
+        .find_map(|(i, a)| wall_now[i + 1..].iter().find(|b| shelf(b) == shelf(a)).map(|b| (a.clone(), b.clone())))
+        .expect("no two modules share a shelf");
+    let (from, onto) = (at(&h, &second), at(&h, &first));
+    h.drag_at(from);
+    h.run_steps(2);
+    h.hover_at(onto);
+    h.run_steps(3);
+    h.drop_at(onto);
+    h.run_steps(4);
+    let after = h.state().app.prefs.wall.clone();
+    let place = |id: &String| after.iter().position(|x| x == id).unwrap();
+    assert!(place(&second) < place(&first), "dragging did not reorder: {after:?}");
     let mut h = build(all.clone(), 480.0, 600.0);
     h.run_steps(4);
     assert!(h.query_all_by_label_contains("What are you making").next().is_some(), "narrow window broke the Home");

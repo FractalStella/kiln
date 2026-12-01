@@ -1159,19 +1159,25 @@ fn take_key(ctx: &egui::Context, mods: egui::Modifiers, key: egui::Key) -> bool 
 }
 fn release_focus(ctx: &egui::Context, last: &mut Option<egui::Id>, by_key: &mut bool) {
     let focused = ctx.memory(|m| m.focused());
+    let pass = ctx.cumulative_pass_nr();
+    let seen = egui::Id::unique(("nav_key_pass", ctx.viewport_id()));
+    let navigated = ctx.input(|i| {
+        i.raw.events.iter().any(|e| {
+            matches!(
+                e,
+                egui::Event::Key {
+                    key: egui::Key::Tab | egui::Key::ArrowUp | egui::Key::ArrowDown | egui::Key::ArrowLeft | egui::Key::ArrowRight,
+                    pressed: true,
+                    ..
+                }
+            )
+        })
+    });
+    if navigated {
+        ctx.data_mut(|d| d.insert_temp(seen, pass));
+    }
     if focused != *last {
-        *by_key = ctx.input(|i| {
-            i.raw.events.iter().any(|e| {
-                matches!(
-                    e,
-                    egui::Event::Key {
-                        key: egui::Key::Tab | egui::Key::ArrowUp | egui::Key::ArrowDown | egui::Key::ArrowLeft | egui::Key::ArrowRight,
-                        pressed: true,
-                        ..
-                    }
-                )
-            })
-        });
+        *by_key = ctx.data(|d| d.get_temp::<u64>(seen)).is_some_and(|at| pass.saturating_sub(at) <= 2);
         *last = focused;
     }
     let Some(id) = focused else { return };
