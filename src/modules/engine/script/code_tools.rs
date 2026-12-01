@@ -110,7 +110,7 @@ fn write_json<T: Serialize>(path: &Path, value: &T) -> Result<(), String> {
     if let Some(folder) = path.parent() {
         std::fs::create_dir_all(folder).map_err(|e| e.to_string())?;
     }
-    std::fs::write(path, serde_json::to_vec_pretty(value).map_err(|e| e.to_string())?).map_err(|e| e.to_string())
+    crate::util::save_file(path, serde_json::to_vec_pretty(value).map_err(|e| e.to_string())?).map_err(|e| e.to_string())
 }
 
 pub fn run_task(project: &Path, task: &Task) -> std::sync::mpsc::Receiver<String> {

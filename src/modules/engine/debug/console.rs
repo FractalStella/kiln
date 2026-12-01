@@ -29,6 +29,7 @@ pub(super) fn source_of(line: &str) -> Option<(String, u32)> {
 }
 
 const TRACE: &str = "[trace] ";
+const SHOWN_LINES: usize = 4000;
 
 type LineMaps = std::sync::Mutex<HashMap<PathBuf, (std::time::SystemTime, std::sync::Arc<Vec<u32>>)>>;
 static LINE_MAPS: std::sync::LazyLock<LineMaps> = std::sync::LazyLock::new(Default::default);
@@ -216,7 +217,9 @@ impl Engine {
     }
 
     pub(super) fn output_view(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>, tabbed: bool) {
-        let all: Vec<String> = self.visible_log();
+        let mut all: Vec<String> = self.visible_log();
+        let older = all.len().saturating_sub(SHOWN_LINES);
+        all.drain(..older);
         let groups: Vec<Vec<String>> = group(&all);
         let mut counts: [usize; 3] = [0, 0, 0];
         for g in &groups {
@@ -302,11 +305,12 @@ impl Engine {
                 let mono = egui::FontId::monospace(12.0);
                 for (index, Row { lines, count, later, nth }) in rows.iter().enumerate() {
                     let level: Level = level_of(&lines[0]);
-                    let source: Option<(String, u32)> =
-                        group_source(lines).map(|(p, n)| written_source(&project, &p, n).unwrap_or((p, n)));
                     let key = format!("{nth}\u{2}{}", lines[0]);
                     let expanded = opened.as_ref() == Some(&key);
                     let (rect, row) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 25.0), egui::Sense::click());
+                    let source: Option<(String, u32)> = group_source(lines)
+                        .filter(|_| ui.is_rect_visible(rect))
+                        .map(|(p, n)| written_source(&project, &p, n).unwrap_or((p, n)));
                     let text = plain_message(&lines[0]).to_string();
                     row.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, &text));
                     let shade = match level {

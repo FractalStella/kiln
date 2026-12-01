@@ -63,7 +63,7 @@ static void kiln_print_trace(void *, const String &, bool p_error, bool) {
 		if (trace.is_null()) {
 			continue;
 		}
-		for (int i = 0; i < MIN(trace->get_frame_count(), 16); i++) {
+		for (int i = 0; i < MIN(trace->get_frame_count(), 6); i++) {
 			printf("\t[trace] %s (%s:%d)\n", trace->get_frame_function(i).utf8().get_data(), trace->get_frame_file(i).utf8().get_data(), trace->get_frame_line(i));
 		}
 	}

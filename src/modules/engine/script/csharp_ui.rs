@@ -132,7 +132,7 @@ impl Engine {
         }
         let changed = self.xf.x.cs.looked.as_ref().is_none_or(|(p, _)| *p != project);
         let is_cs = project.as_deref().is_some_and(csharp::is_csharp_project);
-        self.xf.x.cs.has_ember = project.as_deref().is_some_and(|p| has_ember(p, 0));
+        self.xf.x.cs.has_ember = self.files.iter().any(|(path, _, dir)| !dir && path.extension().is_some_and(|x| x == "kn"));
         let setup = if cfg!(test) && std::env::var_os("KILN_CSHARP_DATA").is_none() { None } else { csharp::setup() };
         let ready = is_cs && setup.as_ref().is_some_and(|s| s.ready()) && !matches!(install::job(), install::Job::Working(_));
         let rebin = is_cs != self.xf.x.cs.is_cs || ready != self.xf.x.cs.ready;
@@ -739,21 +739,6 @@ fn badge(ui: &mut egui::Ui, text: &str, tint: egui::Color32, tip: &str) {
     ui.painter().rect_stroke(rect, 11.0, egui::Stroke::new(1.0, tint), egui::StrokeKind::Inside);
     ui.painter().galley(rect.center() - galley.size() * 0.5, galley, theme::BONE);
     resp.on_hover_text(tip);
-}
-
-fn has_ember(folder: &Path, depth: usize) -> bool {
-    let Ok(entries) = std::fs::read_dir(folder) else { return false };
-    entries.flatten().any(|e| {
-        let path = e.path();
-        let name = e.file_name();
-        if name.to_string_lossy().starts_with('.') || name == "addons" {
-            return false;
-        }
-        match e.file_type() {
-            Ok(t) if t.is_dir() => depth < 6 && has_ember(&path, depth + 1),
-            _ => path.extension().is_some_and(|x| x == "kn"),
-        }
-    })
 }
 
 fn text_for(class: &str, base: &str, template: u8) -> String {

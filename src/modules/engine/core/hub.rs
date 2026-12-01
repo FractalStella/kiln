@@ -305,7 +305,11 @@ pub(super) fn install_kits(project: &Path, sel: &HashSet<&'static str>) -> Resul
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     for f in KIT_FILES {
         if sel.contains(f.kit) {
-            std::fs::write(dir.join(f.name), f.text).map_err(|e| e.to_string())?;
+            let file = dir.join(f.name);
+            if std::fs::read_to_string(&file).is_ok_and(|old| old != f.text) && super::watch::keep_their_version(project, &file).is_none() {
+                return Err(format!("{} was changed and a copy of it could not be kept, so nothing more was updated", f.name));
+            }
+            crate::util::save_file(file, f.text).map_err(|e| e.to_string())?;
         }
     }
     std::fs::write(dir.join("README.md"), KIT_README).map_err(|e| e.to_string())?;

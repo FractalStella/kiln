@@ -103,6 +103,7 @@ pub(super) struct Commit {
     pub(super) body: String,
     with: Vec<String>,
     skip: std::collections::BTreeSet<String>,
+    merging: bool,
     profile: Option<mpsc::Receiver<Result<crate::team::Member, String>>>,
     pub(super) branch: String,
     picked: Option<String>,
@@ -178,6 +179,7 @@ impl Commit {
     }
 
     fn take(&mut self, files: Vec<FileState>) {
+        self.merging = !self.project.as_os_str().is_empty() && vcs::in_merge(&self.project);
         if files != self.files {
             self.preview = None;
         }
@@ -289,7 +291,7 @@ impl Commit {
     }
 
     fn side(&mut self, ui: &mut egui::Ui, list_height: f32, suggest: &mut bool, did: &mut Option<Result<(), String>>) {
-        let merging = vcs::in_merge(&self.project);
+        let merging = self.merging;
         let list_height = if merging {
             self.skip.clear();
             let before = ui.cursor().top();

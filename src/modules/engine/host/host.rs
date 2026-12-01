@@ -299,7 +299,7 @@ const STAMPS_PER_LINE: usize = 600;
 static STAMPS: std::sync::LazyLock<Mutex<(std::time::Instant, std::collections::HashMap<String, VecDeque<f32>>)>> =
     std::sync::LazyLock::new(|| Mutex::new((std::time::Instant::now(), std::collections::HashMap::new())));
 
-pub const LOG_KEPT: usize = 20_000;
+pub const LOG_KEPT: usize = 10_000;
 
 pub fn stamp_restart() {
     if let Ok(mut stamps) = STAMPS.lock() {
