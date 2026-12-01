@@ -177,6 +177,7 @@ impl BuildTab {
                 }
             }
             self.selftest = 1;
+            self.selftest_shown = scene.objects.iter().filter(|o| o.is_mesh() && o.visible).count();
             scene.touch();
         }
         if let Some(n) = crate::dev_env("KILN_STRESS").ok().and_then(|v| v.parse::<usize>().ok()) {

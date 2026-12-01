@@ -448,110 +448,108 @@ impl Engine {
         let (part, class): (String, String) = self.selected_part_attach();
         let has_part: bool = !self.sel.is_empty() && self.scene.is_some();
         let this: &mut Engine = self;
-            ui.horizontal(|ui| {
-                theme::section(ui, "Scripts");
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if theme::primary_button(ui, "", "+ New", "Write a new script").clicked() {
-                        acts.push(Act::NewScript(None));
-                    }
-                });
-            });
-            ui.add(egui::TextEdit::singleline(&mut this.xf.x.code_q).hint_text("Find a script").desired_width(f32::INFINITY));
-            let needle: String = this.xf.x.code_q.to_lowercase();
-            if entries.is_empty() {
-                ui.add_space(10.0);
-                crate::forge_ui::empty(ui, "text", "No scripts yet", "");
-            }
-            egui::ScrollArea::vertical().id_salt("code_files_scroll").auto_shrink([false, false]).show(ui, |ui| {
-                for entry in
-                    entries.iter().filter(|entry| needle.is_empty() || entry.path.to_string_lossy().to_lowercase().contains(&needle))
-                {
-                    let relative: String = entry.path.strip_prefix(&project).unwrap_or(&entry.path).to_string_lossy().into_owned();
-                    let (rect, response): (Rect, egui::Response) =
-                        ui.allocate_exact_size(vec2(ui.available_width(), 30.0), egui::Sense::click());
-                    let painter: egui::Painter = ui.painter().clone();
-                    let active: bool = selected.as_ref() == Some(&entry.path);
-                    painter.rect_filled(
-                        rect,
-                        6.0,
-                        if active {
-                            theme::INK3
-                        } else if response.hovered() {
-                            theme::INK2
-                        } else {
-                            theme::INK1
-                        },
-                    );
-                    if active {
-                        painter.rect_stroke(rect, 6.0, Stroke::new(1.0, theme::EMBER_DIM), StrokeKind::Inside);
-                    }
-                    kind_glyphs::paint(&painter, rect.left_center() + vec2(16.0, 0.0), Glyph::Script, super::file_kinds::tint(&entry.path));
-                    painter.rect_filled(
-                        Rect::from_min_size(rect.left_top() + vec2(1.0, 4.0), vec2(3.0, rect.height() - 8.0)),
-                        1.0,
-                        super::file_kinds::tint(&entry.path),
-                    );
-                    let badge: String = language_label(&entry.path).to_string();
-                    let badge_font: FontId = FontId::proportional(10.0);
-                    let badge_w: f32 = painter.layout_no_wrap(badge.clone(), badge_font.clone(), theme::BONE3).size().x;
-                    let name_font: FontId = FontId::proportional(12.0);
-                    let max_w: f32 = (rect.width() - 36.0 - badge_w - 20.0).max(40.0);
-                    let (folder_part, file_part): (String, String) = match relative.rsplit_once('/') {
-                        Some((d, f)) => (d.to_string(), f.to_string()),
-                        None => (String::new(), relative.clone()),
-                    };
-                    let name: String = theme::elide(&painter, &file_part, &name_font, max_w, true);
-                    if folder_part.is_empty() {
-                        painter.text(rect.left_center() + vec2(36.0, 0.0), Align2::LEFT_CENTER, name, name_font, theme::BONE);
-                    } else {
-                        let small: FontId = FontId::proportional(10.0);
-                        let folder_text: String = theme::elide(&painter, &folder_part, &small, max_w, true);
-                        painter.text(rect.left_center() + vec2(36.0, -6.0), Align2::LEFT_CENTER, name, name_font, theme::BONE);
-                        painter.text(rect.left_center() + vec2(36.0, 8.0), Align2::LEFT_CENTER, folder_text, small, theme::BONE3);
-                    }
-                    painter.text(rect.right_center() + vec2(-8.0, 0.0), Align2::RIGHT_CENTER, badge, badge_font, theme::BONE3);
-                    if response.clicked() || response.secondary_clicked() {
-                        this.files_pick(&entry.path);
-                    }
-                    if response.clicked() {
-                        acts.push(Act::OpenFile(entry.path.clone()));
-                    }
-                    let response = response.on_hover_ui(|ui| super::file_kinds::hover_preview(ui, &entry.path));
-                    response.context_menu(|ui| {
-                        if ui.button("Open").clicked() {
-                            acts.push(Act::OpenFile(entry.path.clone()));
-                            ui.close();
-                        }
-                        if ui
-                            .add_enabled(has_part, egui::Button::new("Attach to the selected node"))
-                            .on_disabled_hover_text("Select a node in the scene first")
-                            .clicked()
-                        {
-                            match runtime_for(&entry.path) {
-                                Ok(runtime) => acts.push(Act::SetProp("script".into(), res_path(&project, &runtime))),
-                                Err(error) => notify(Level::Error, error),
-                            }
-                            ui.close();
-                        }
-                        if ui.button("Rename...").clicked() {
-                            acts.push(Act::Dlg(Dlg::RenameFile {
-                                path: entry.path.clone(),
-                                name: entry.path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(),
-                            }));
-                            ui.close();
-                        }
-                        if ui.button("Find where it is used").clicked() {
-                            acts.push(Act::FindUses(res_path(&project, &runtime_for(&entry.path).unwrap_or_else(|_| entry.path.clone()))));
-                            ui.close();
-                        }
-                        if ui.button(eframe::egui::RichText::new("Delete...").color(crate::theme::DANGER)).clicked() {
-                            acts.push(Act::Dlg(Dlg::DeleteFile(entry.path.clone())));
-                            ui.close();
-                        }
-                    });
+        ui.horizontal(|ui| {
+            theme::section(ui, "Scripts");
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if theme::primary_button(ui, "", "+ New", "Write a new script").clicked() {
+                    acts.push(Act::NewScript(None));
                 }
             });
-            let _ = (&part, &class);
+        });
+        ui.add(egui::TextEdit::singleline(&mut this.xf.x.code_q).hint_text("Find a script").desired_width(f32::INFINITY));
+        let needle: String = this.xf.x.code_q.to_lowercase();
+        if entries.is_empty() {
+            ui.add_space(10.0);
+            crate::forge_ui::empty(ui, "text", "No scripts yet", "");
+        }
+        egui::ScrollArea::vertical().id_salt("code_files_scroll").auto_shrink([false, false]).show(ui, |ui| {
+            for entry in entries.iter().filter(|entry| needle.is_empty() || entry.path.to_string_lossy().to_lowercase().contains(&needle)) {
+                let relative: String = entry.path.strip_prefix(&project).unwrap_or(&entry.path).to_string_lossy().into_owned();
+                let (rect, response): (Rect, egui::Response) =
+                    ui.allocate_exact_size(vec2(ui.available_width(), 30.0), egui::Sense::click());
+                let painter: egui::Painter = ui.painter().clone();
+                let active: bool = selected.as_ref() == Some(&entry.path);
+                painter.rect_filled(
+                    rect,
+                    6.0,
+                    if active {
+                        theme::INK3
+                    } else if response.hovered() {
+                        theme::INK2
+                    } else {
+                        theme::INK1
+                    },
+                );
+                if active {
+                    painter.rect_stroke(rect, 6.0, Stroke::new(1.0, theme::EMBER_DIM), StrokeKind::Inside);
+                }
+                kind_glyphs::paint(&painter, rect.left_center() + vec2(16.0, 0.0), Glyph::Script, super::file_kinds::tint(&entry.path));
+                painter.rect_filled(
+                    Rect::from_min_size(rect.left_top() + vec2(1.0, 4.0), vec2(3.0, rect.height() - 8.0)),
+                    1.0,
+                    super::file_kinds::tint(&entry.path),
+                );
+                let badge: String = language_label(&entry.path).to_string();
+                let badge_font: FontId = FontId::proportional(10.0);
+                let badge_w: f32 = painter.layout_no_wrap(badge.clone(), badge_font.clone(), theme::BONE3).size().x;
+                let name_font: FontId = FontId::proportional(12.0);
+                let max_w: f32 = (rect.width() - 36.0 - badge_w - 20.0).max(40.0);
+                let (folder_part, file_part): (String, String) = match relative.rsplit_once('/') {
+                    Some((d, f)) => (d.to_string(), f.to_string()),
+                    None => (String::new(), relative.clone()),
+                };
+                let name: String = theme::elide(&painter, &file_part, &name_font, max_w, true);
+                if folder_part.is_empty() {
+                    painter.text(rect.left_center() + vec2(36.0, 0.0), Align2::LEFT_CENTER, name, name_font, theme::BONE);
+                } else {
+                    let small: FontId = FontId::proportional(10.0);
+                    let folder_text: String = theme::elide(&painter, &folder_part, &small, max_w, true);
+                    painter.text(rect.left_center() + vec2(36.0, -6.0), Align2::LEFT_CENTER, name, name_font, theme::BONE);
+                    painter.text(rect.left_center() + vec2(36.0, 8.0), Align2::LEFT_CENTER, folder_text, small, theme::BONE3);
+                }
+                painter.text(rect.right_center() + vec2(-8.0, 0.0), Align2::RIGHT_CENTER, badge, badge_font, theme::BONE3);
+                if response.clicked() || response.secondary_clicked() {
+                    this.files_pick(&entry.path);
+                }
+                if response.clicked() {
+                    acts.push(Act::OpenFile(entry.path.clone()));
+                }
+                let response = response.on_hover_ui(|ui| super::file_kinds::hover_preview(ui, &entry.path));
+                response.context_menu(|ui| {
+                    if ui.button("Open").clicked() {
+                        acts.push(Act::OpenFile(entry.path.clone()));
+                        ui.close();
+                    }
+                    if ui
+                        .add_enabled(has_part, egui::Button::new("Attach to the selected node"))
+                        .on_disabled_hover_text("Select a node in the scene first")
+                        .clicked()
+                    {
+                        match runtime_for(&entry.path) {
+                            Ok(runtime) => acts.push(Act::SetProp("script".into(), res_path(&project, &runtime))),
+                            Err(error) => notify(Level::Error, error),
+                        }
+                        ui.close();
+                    }
+                    if ui.button("Rename...").clicked() {
+                        acts.push(Act::Dlg(Dlg::RenameFile {
+                            path: entry.path.clone(),
+                            name: entry.path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(),
+                        }));
+                        ui.close();
+                    }
+                    if ui.button("Find where it is used").clicked() {
+                        acts.push(Act::FindUses(res_path(&project, &runtime_for(&entry.path).unwrap_or_else(|_| entry.path.clone()))));
+                        ui.close();
+                    }
+                    if ui.button(eframe::egui::RichText::new("Delete...").color(crate::theme::DANGER)).clicked() {
+                        acts.push(Act::Dlg(Dlg::DeleteFile(entry.path.clone())));
+                        ui.close();
+                    }
+                });
+            }
+        });
+        let _ = (&part, &class);
     }
 }
 

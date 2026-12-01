@@ -1,6 +1,7 @@
 use super::*;
 
-const SOURCE: &str = "public partial class Hero : Node2D\n{\n    public void Walk()\n    {\n        var speed = 2;\n        Position.\n    }\n}\n";
+const SOURCE: &str =
+    "public partial class Hero : Node2D\n{\n    public void Walk()\n    {\n        var speed = 2;\n        Position.\n    }\n}\n";
 
 #[test]
 fn a_half_typed_line_still_gives_a_gdscript_cursor_after_the_dot() {
@@ -11,7 +12,8 @@ fn a_half_typed_line_still_gives_a_gdscript_cursor_after_the_dot() {
 
 #[test]
 fn a_symbol_is_found_on_the_generated_line_it_came_from() {
-    let source = "public partial class Hero : Node2D\n{\n    public void Walk()\n    {\n        var speed = 2;\n        QueueRedraw();\n    }\n}\n";
+    let source =
+        "public partial class Hero : Node2D\n{\n    public void Walk()\n    {\n        var speed = 2;\n        QueueRedraw();\n    }\n}\n";
     let (point, symbol) = symbol_in_gdscript(source, 5, 10).unwrap();
     assert_eq!(symbol, "queue_redraw");
     assert!(point.source.split('\n').nth(point.line).unwrap().contains("queue_redraw()"));

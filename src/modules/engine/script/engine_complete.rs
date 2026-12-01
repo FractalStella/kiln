@@ -310,7 +310,15 @@ impl Engine {
             start -= 1;
         }
         let dot: bool = start > 0 && characters[start - 1] == '.';
-        let target: CompleteTarget = CompleteTarget { path: path.to_path_buf(), hash: hash_of(text), cursor, start, manual, dot, csharp: kind == FKind::Kn && ember::detect(text) == Style::Cs };
+        let target: CompleteTarget = CompleteTarget {
+            path: path.to_path_buf(),
+            hash: hash_of(text),
+            cursor,
+            start,
+            manual,
+            dot,
+            csharp: kind == FKind::Kn && ember::detect(text) == Style::Cs,
+        };
         self.call("complete", json!([source, res, line, column]), Rk::Complete(target));
         true
     }
@@ -377,7 +385,11 @@ impl Engine {
         }
         let Some((source, res, line, column)) = self.engine_point(path, kind, text, cursor) else { return false };
         self.xf.x.complete.hint_key = Some(key);
-        self.call("hint", json!([source, res, line, column]), Rk::Hint(HintTarget { path: path.to_path_buf(), hash: hash_of(text), cursor }));
+        self.call(
+            "hint",
+            json!([source, res, line, column]),
+            Rk::Hint(HintTarget { path: path.to_path_buf(), hash: hash_of(text), cursor }),
+        );
         true
     }
 

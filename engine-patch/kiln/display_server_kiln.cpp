@@ -16,6 +16,9 @@
 #ifndef EGL_PLATFORM_SURFACELESS_MESA
 #define EGL_PLATFORM_SURFACELESS_MESA 0x31DD
 #endif
+#ifndef EGL_PLATFORM_DEVICE_EXT
+#define EGL_PLATFORM_DEVICE_EXT 0x313F
+#endif
 #endif
 #include "drivers/vulkan/rendering_context_driver_vulkan.h"
 #include "servers/rendering/renderer_rd/renderer_compositor_rd.h"
@@ -159,7 +162,7 @@ static AcceptDialog *kiln_new_dialog(const String &p_title, const String &p_text
 	dialog->set_title(p_title);
 	dialog->set_text(p_text);
 	dialog->set_process_mode(Node::PROCESS_MODE_ALWAYS);
-	root->add_child(dialog);
+	root->call_deferred(SNAME("add_child"), dialog);
 	return dialog;
 }
 
@@ -176,7 +179,7 @@ Error DisplayServerKiln::dialog_show(String p_title, String p_description, Vecto
 	}
 	dialog->connect("custom_action", callable_mp_static(&kiln_dialog_button).bind(dialog, p_callback), Object::CONNECT_DEFERRED);
 	dialog->connect("canceled", callable_mp_static(&kiln_finish_dialog).bind(dialog, p_callback, Variant()), Object::CONNECT_DEFERRED);
-	dialog->popup_centered();
+	dialog->call_deferred(SNAME("popup_centered"));
 	return OK;
 }
 
@@ -195,7 +198,7 @@ Error DisplayServerKiln::dialog_input_text(String p_title, String p_description,
 	dialog->register_text_enter(edit);
 	dialog->connect("confirmed", callable_mp_static(&kiln_dialog_typed).bind(dialog, edit, p_callback), Object::CONNECT_DEFERRED);
 	dialog->connect("canceled", callable_mp_static(&kiln_finish_dialog).bind(dialog, p_callback, Variant()), Object::CONNECT_DEFERRED);
-	dialog->popup_centered();
+	dialog->call_deferred(SNAME("popup_centered"));
 	return OK;
 }
 
@@ -223,15 +226,36 @@ static void kiln_close_gl() {
 
 static Error kiln_open_gl(bool p_es) {
 	ERR_FAIL_COND_V_MSG(!gladLoaderLoadEGL(nullptr), ERR_UNAVAILABLE, "The EGL library could not be loaded.");
-	if (eglGetPlatformDisplay) {
-		g_gl_display = eglGetPlatformDisplay(EGL_PLATFORM_SURFACELESS_MESA, (void *)EGL_DEFAULT_DISPLAY, nullptr);
-	}
 	EGLint major = 0;
 	EGLint minor = 0;
-	if (g_gl_display == EGL_NO_DISPLAY || !eglInitialize(g_gl_display, &major, &minor)) {
-		g_gl_display = eglGetDisplay(EGL_DEFAULT_DISPLAY);
-		ERR_FAIL_COND_V_MSG(g_gl_display == EGL_NO_DISPLAY || !eglInitialize(g_gl_display, &major, &minor), ERR_UNAVAILABLE, "No EGL display for off-screen OpenGL.");
+	auto usable = [&](EGLDisplay p_display) {
+		if (p_display == EGL_NO_DISPLAY || !eglInitialize(p_display, &major, &minor)) {
+			return false;
+		}
+		g_gl_display = p_display;
+		return true;
+	};
+	typedef EGLBoolean (*KilnQueryDevices)(EGLint, void **, EGLint *);
+	KilnQueryDevices query = (KilnQueryDevices)eglGetProcAddress("eglQueryDevicesEXT");
+	bool ready = false;
+	typedef EGLDisplay (*KilnPlatformDisplay)(EGLenum, void *, const EGLint *);
+	KilnPlatformDisplay platform_display = (KilnPlatformDisplay)eglGetProcAddress("eglGetPlatformDisplayEXT");
+	if (platform_display) {
+		ready = usable(platform_display(EGL_PLATFORM_SURFACELESS_MESA, (void *)EGL_DEFAULT_DISPLAY, nullptr));
+		if (!ready && query) {
+			void *devices[16] = {};
+			EGLint count = 0;
+			if (query(16, devices, &count)) {
+				for (EGLint i = 0; i < count && !ready; i++) {
+					ready = usable(platform_display(EGL_PLATFORM_DEVICE_EXT, devices[i], nullptr));
+				}
+			}
+		}
 	}
+	if (!ready) {
+		ready = usable(eglGetDisplay(EGL_DEFAULT_DISPLAY));
+	}
+	ERR_FAIL_COND_V_MSG(!ready, ERR_UNAVAILABLE, "No EGL display for off-screen OpenGL.");
 	ERR_FAIL_COND_V(!gladLoaderLoadEGL(g_gl_display), ERR_UNAVAILABLE);
 	ERR_FAIL_COND_V(!eglBindAPI(p_es ? EGL_OPENGL_ES_API : EGL_OPENGL_API), ERR_UNAVAILABLE);
 	const EGLint wanted[] = { EGL_SURFACE_TYPE, EGL_PBUFFER_BIT, EGL_RENDERABLE_TYPE, p_es ? EGL_OPENGL_ES3_BIT : EGL_OPENGL_BIT, EGL_RED_SIZE, 8, EGL_GREEN_SIZE, 8, EGL_BLUE_SIZE, 8, EGL_ALPHA_SIZE, 8, EGL_NONE };

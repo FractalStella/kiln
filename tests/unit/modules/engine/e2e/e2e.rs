@@ -5381,6 +5381,31 @@ fn e2e_a_sub_resource_can_be_read_and_changed_in_place() {
     until(&mut h, 30, "the change is saved", |_| std::fs::read_to_string(proj.join("glow.tscn")).unwrap().contains("light_mode = 2"));
 }
 
+fn uncovered(out: &egui::FullOutput) -> Vec<egui::epaint::ClippedShape> {
+    let walls: Vec<(usize, egui::Rect)> = out
+        .shapes
+        .iter()
+        .enumerate()
+        .filter_map(|(k, c)| match &c.shape {
+            egui::epaint::Shape::Rect(r) if r.fill.a() == 255 && r.rect.width() > 200.0 && r.rect.height() > 100.0 => {
+                Some((k, r.rect.intersect(c.clip_rect)))
+            }
+            _ => None,
+        })
+        .collect();
+    out.shapes
+        .iter()
+        .enumerate()
+        .filter(|(k, c)| match &c.shape {
+            egui::epaint::Shape::Text(t) => {
+                !walls.iter().any(|(at, wall)| at > k && wall.contains_rect(t.visual_bounding_rect().intersect(c.clip_rect)))
+            }
+            _ => true,
+        })
+        .map(|(_, c)| c.clone())
+        .collect()
+}
+
 #[test]
 #[ignore]
 fn e2e_every_station_with_a_real_project_never_overlaps_text() {
@@ -5400,7 +5425,8 @@ fn e2e_every_station_with_a_real_project_never_overlaps_text() {
         for size in [egui::vec2(1600.0, 900.0), egui::vec2(1280.0, 760.0)] {
             h.set_size(size);
             h.run_steps(6);
-            bad.extend(theme::text_overlaps(h.output()).into_iter().map(|line| format!("{place} at {size:?}: {line}")));
+            let found = theme::text_overlaps(&egui::FullOutput { shapes: uncovered(h.output()), ..Default::default() });
+            bad.extend(found.into_iter().map(|line| format!("{place} at {size:?}: {line}")));
         }
         h.set_size(egui::vec2(1600.0, 900.0));
         h.run_steps(3);

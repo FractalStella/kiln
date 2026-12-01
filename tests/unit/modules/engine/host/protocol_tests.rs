@@ -21,7 +21,7 @@ fn e2e_a_running_game_gets_its_own_windows_and_dialogs_inside_the_view() {
     std::fs::write(root.join("project.godot"), "config_version=5\n").unwrap();
     std::fs::write(
         root.join("main.gd"),
-        "extends Node\nfunc _ready():\n\tvar w = Window.new()\n\tw.title = \"Second\"\n\tadd_child(w)\n\tw.popup_centered(Vector2i(200, 120))\n\tvar menu = PopupMenu.new()\n\tadd_child(menu)\n\tmenu.add_item(\"One\")\n\tmenu.popup(Rect2i(10, 10, 80, 40))\n\tvar said = DisplayServer.dialog_show(\"Quit?\", \"Really\", [\"Yes\", \"No\"], func(i): print(\"PICKED \", i))\n\tawait get_tree().process_frame\n\tvar dialogs = get_tree().root.find_children(\"*\", \"AcceptDialog\", false, false)\n\tprint(\"WINDOWS \", w.visible, \" \", w.is_embedded(), \" \", menu.visible, \" \", said, \" \", dialogs.size())\n\tif dialogs.size() > 0:\n\t\tdialogs[0].custom_action.emit(\"1\")\n",
+        "extends Node\nfunc _ready():\n\tvar w = Window.new()\n\tw.title = \"Second\"\n\tadd_child(w)\n\tw.popup_centered(Vector2i(200, 120))\n\tvar menu = PopupMenu.new()\n\tadd_child(menu)\n\tmenu.add_item(\"One\")\n\tmenu.popup(Rect2i(10, 10, 80, 40))\n\tvar said = DisplayServer.dialog_show(\"Quit?\", \"Really\", [\"Yes\", \"No\"], func(i): print(\"PICKED \", i))\n\tawait get_tree().process_frame\n\tawait get_tree().process_frame\n\tvar dialogs = get_tree().root.find_children(\"*\", \"AcceptDialog\", false, false)\n\tprint(\"WINDOWS \", w.visible, \" \", w.is_embedded(), \" \", menu.visible, \" \", said, \" \", dialogs.size())\n\tif dialogs.size() > 0:\n\t\tdialogs[0].custom_action.emit(\"1\")\n",
     )
     .unwrap();
     std::fs::write(

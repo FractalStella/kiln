@@ -400,59 +400,59 @@ impl Engine {
 
     pub(super) fn parts_body(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
         let this: &mut Engine = self;
-            let h = ui.available_height();
-            let dirty = this.scene.as_ref().is_some_and(|s| s.dirty);
-            if !this.xf.tabs.is_empty() {
-                egui::ScrollArea::horizontal()
-                    .id_salt("eng_scene_tabs")
-                    .auto_shrink([false, true])
-                    .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
-                    .show(ui, |ui| {
-                        ui.horizontal(|ui| {
-                            this.scene_tabs(ui, acts, dirty);
-                        });
+        let h = ui.available_height();
+        let dirty = this.scene.as_ref().is_some_and(|s| s.dirty);
+        if !this.xf.tabs.is_empty() {
+            egui::ScrollArea::horizontal()
+                .id_salt("eng_scene_tabs")
+                .auto_shrink([false, true])
+                .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
+                .show(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        this.scene_tabs(ui, acts, dirty);
                     });
-                let line = ui.cursor().top();
-                ui.painter().hline(ui.max_rect().x_range(), line, Stroke::new(1.0, theme::LINE));
-                ui.add_space(4.0);
-            }
-            let add_parent: String = if this.sel.is_empty() { ".".into() } else { this.sel.clone() };
-            let scene_dir: PathBuf = this.project().unwrap_or_default();
-            ui.horizontal(|ui| {
-                if theme::primary_button(ui, "", "+ Node", "Add a node under the selected one  Ctrl+A").clicked() {
-                    acts.push(Act::Dlg(Dlg::AddNode { parent: add_parent.clone(), q: String::new(), name: String::new() }));
-                }
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    ui.menu_button("⋯", |ui| {
-                        ui.menu_button("+ Scene", |ui| super::library::new_scene_menu(ui, &scene_dir, acts))
-                            .response
-                            .on_hover_text("Make a new scene  Ctrl+N");
-                        if ui.button("Open every branch").clicked() {
-                            if let Some(s) = &this.scene {
-                                all_paths(&s.tree, &mut this.expanded);
-                            }
-                            ui.close();
-                        }
-                        if ui.button("Close every branch").clicked() {
-                            this.expanded.retain(|p| p == ".");
-                            ui.close();
-                        }
-                    })
-                    .response
-                    .on_hover_text("New scene, open or close every branch");
-                    ui.add(egui::TextEdit::singleline(&mut this.xf.filter).hint_text("Find a node").desired_width(f32::INFINITY));
                 });
-            });
-            ui.add_space(2.0);
-            egui::ScrollArea::vertical().id_salt("eng_tree").max_height(h).auto_shrink([false, false]).show(ui, |ui| {
-                ui.spacing_mut().item_spacing.y = 0.0;
-                match &this.scene {
-                    Some(s) if !s.tree.is_null() => this.tree_row(ui, &s.tree, 0, 0, 1, acts),
-                    _ => {
-                        crate::forge_ui::empty(ui, "nodes", "No scene open", "Open one from Files.");
+            let line = ui.cursor().top();
+            ui.painter().hline(ui.max_rect().x_range(), line, Stroke::new(1.0, theme::LINE));
+            ui.add_space(4.0);
+        }
+        let add_parent: String = if this.sel.is_empty() { ".".into() } else { this.sel.clone() };
+        let scene_dir: PathBuf = this.project().unwrap_or_default();
+        ui.horizontal(|ui| {
+            if theme::primary_button(ui, "", "+ Node", "Add a node under the selected one  Ctrl+A").clicked() {
+                acts.push(Act::Dlg(Dlg::AddNode { parent: add_parent.clone(), q: String::new(), name: String::new() }));
+            }
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.menu_button("⋯", |ui| {
+                    ui.menu_button("+ Scene", |ui| super::library::new_scene_menu(ui, &scene_dir, acts))
+                        .response
+                        .on_hover_text("Make a new scene  Ctrl+N");
+                    if ui.button("Open every branch").clicked() {
+                        if let Some(s) = &this.scene {
+                            all_paths(&s.tree, &mut this.expanded);
+                        }
+                        ui.close();
                     }
-                }
+                    if ui.button("Close every branch").clicked() {
+                        this.expanded.retain(|p| p == ".");
+                        ui.close();
+                    }
+                })
+                .response
+                .on_hover_text("New scene, open or close every branch");
+                ui.add(egui::TextEdit::singleline(&mut this.xf.filter).hint_text("Find a node").desired_width(f32::INFINITY));
             });
+        });
+        ui.add_space(2.0);
+        egui::ScrollArea::vertical().id_salt("eng_tree").max_height(h).auto_shrink([false, false]).show(ui, |ui| {
+            ui.spacing_mut().item_spacing.y = 0.0;
+            match &this.scene {
+                Some(s) if !s.tree.is_null() => this.tree_row(ui, &s.tree, 0, 0, 1, acts),
+                _ => {
+                    crate::forge_ui::empty(ui, "nodes", "No scene open", "Open one from Files.");
+                }
+            }
+        });
     }
 
     fn image_files(&self) -> Vec<String> {
@@ -998,99 +998,99 @@ impl Engine {
 
     pub(super) fn traits_body(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
         let this: &mut Engine = self;
-            {
-                let current: String = this.sel.clone();
-                let x = &mut this.xf.x;
-                if !current.is_empty() && x.sel_hist.get(x.sel_pos) != Some(&current) {
-                    if x.sel_nav {
-                        x.sel_nav = false;
-                    } else {
-                        if !x.sel_hist.is_empty() {
-                            x.sel_hist.truncate(x.sel_pos + 1);
-                        }
-                        x.sel_hist.push(current);
-                        if x.sel_hist.len() > 60 {
-                            x.sel_hist.remove(0);
-                        }
-                        x.sel_pos = x.sel_hist.len() - 1;
+        {
+            let current: String = this.sel.clone();
+            let x = &mut this.xf.x;
+            if !current.is_empty() && x.sel_hist.get(x.sel_pos) != Some(&current) {
+                if x.sel_nav {
+                    x.sel_nav = false;
+                } else {
+                    if !x.sel_hist.is_empty() {
+                        x.sel_hist.truncate(x.sel_pos + 1);
                     }
+                    x.sel_hist.push(current);
+                    if x.sel_hist.len() > 60 {
+                        x.sel_hist.remove(0);
+                    }
+                    x.sel_pos = x.sel_hist.len() - 1;
                 }
-                let (can_back, can_forward): (bool, bool) = (x.sel_pos > 0, x.sel_pos + 1 < x.sel_hist.len());
-                let _ = (can_back, can_forward);
             }
+            let (can_back, can_forward): (bool, bool) = (x.sel_pos > 0, x.sel_pos + 1 < x.sel_hist.len());
+            let _ = (can_back, can_forward);
+        }
+        egui::Frame::NONE.inner_margin(egui::Margin::symmetric(8, 0)).show(ui, |ui| {
+            this.inspector_bar(ui, acts);
+            let mut tab = this.insp_tab;
+            theme::segmented(
+                ui,
+                &mut tab,
+                &[(InspTab::Props, "Traits", "Properties of the selected node"), (InspTab::Node, "Wiring", "Groups and signals")],
+            );
+            this.insp_tab = tab;
+        });
+        ui.add_space(4.0);
+        if this.sel.is_empty() || this.scene.is_none() {
             egui::Frame::NONE.inner_margin(egui::Margin::symmetric(8, 0)).show(ui, |ui| {
-                this.inspector_bar(ui, acts);
-                let mut tab = this.insp_tab;
-                theme::segmented(
-                    ui,
-                    &mut tab,
-                    &[(InspTab::Props, "Traits", "Properties of the selected node"), (InspTab::Node, "Wiring", "Groups and signals")],
+                crate::forge_ui::empty(ui, "select", "Nothing selected", "");
+            });
+            return;
+        }
+        if this.insp_tab == InspTab::Node {
+            egui::Frame::NONE.inner_margin(egui::Margin::symmetric(8, 0)).show(ui, |ui| {
+                this.node_tab(ui, acts);
+            });
+            return;
+        }
+        egui::Frame::NONE.inner_margin(egui::Margin::symmetric(8, 0)).show(ui, |ui| {
+            if !this.sub.is_empty() {
+                ui.horizontal_wrapped(|ui| {
+                    if ui.link("‹ The node").clicked() {
+                        acts.push(Act::PopSub(0));
+                    }
+                    for (i, s) in this.sub.iter().enumerate() {
+                        ui.label("›");
+                        if ui.link(s).clicked() {
+                            acts.push(Act::PopSub(i + 1));
+                        }
+                    }
+                });
+            }
+            if this.xf.multi.len() > 1 {
+                ui.label(
+                    egui::RichText::new(format!("{} nodes selected: edits apply to all", this.xf.multi.len()))
+                        .color(theme::EMBER_HI)
+                        .size(11.5),
                 );
-                this.insp_tab = tab;
-            });
-            ui.add_space(4.0);
-            if this.sel.is_empty() || this.scene.is_none() {
-                egui::Frame::NONE.inner_margin(egui::Margin::symmetric(8, 0)).show(ui, |ui| {
-                    crate::forge_ui::empty(ui, "select", "Nothing selected", "");
-                });
-                return;
             }
-            if this.insp_tab == InspTab::Node {
-                egui::Frame::NONE.inner_margin(egui::Margin::symmetric(8, 0)).show(ui, |ui| {
-                    this.node_tab(ui, acts);
-                });
-                return;
+            ui.add(egui::TextEdit::singleline(&mut this.prop_filter).hint_text("Filter properties").desired_width(f32::INFINITY));
+        });
+        let q = this.prop_filter.to_lowercase();
+        let salt = format!("{}|{:?}", this.sel, this.sub);
+        let mut want_classes: Option<String> = None;
+        let proj_dir = this.project().unwrap_or_default();
+        let sel_now = this.sel.clone();
+        let pins = this.inspector_pins();
+        ui.data_mut(|d| d.insert_temp(egui::Id::new("insp_pins"), pins.clone()));
+        let props = this.props.clone();
+        let go = {
+            let sections = this.property_sections(&props, &q);
+            let stops = super::inspector_pages::stops(&sections);
+            let page = this.page_state(&stops);
+            let pk = Pk { files: &this.files, proj: &proj_dir, tree: this.scene.as_ref().map(|s| &s.tree), sel: &sel_now };
+            this.inspector_pages(ui, &sections, &stops, &page, &pins, !q.is_empty(), &salt, &mut want_classes, &pk, acts)
+        };
+        if let Some(page) = go {
+            this.xf.x.insp.page = page;
+            this.prop_filter.clear();
+        }
+        if let Some(name) = ui.data_mut(|d| d.remove_temp::<String>(egui::Id::new("insp_pin_ask"))) {
+            this.toggle_pin(&name);
+        }
+        if let Some(b) = want_classes {
+            if !this.resclasses.contains_key(&b) {
+                acts.push(Act::Call("resclasses", json!([b.clone()]), Rk::ResClasses(b)));
             }
-            egui::Frame::NONE.inner_margin(egui::Margin::symmetric(8, 0)).show(ui, |ui| {
-                if !this.sub.is_empty() {
-                    ui.horizontal_wrapped(|ui| {
-                        if ui.link("‹ The node").clicked() {
-                            acts.push(Act::PopSub(0));
-                        }
-                        for (i, s) in this.sub.iter().enumerate() {
-                            ui.label("›");
-                            if ui.link(s).clicked() {
-                                acts.push(Act::PopSub(i + 1));
-                            }
-                        }
-                    });
-                }
-                if this.xf.multi.len() > 1 {
-                    ui.label(
-                        egui::RichText::new(format!("{} nodes selected: edits apply to all", this.xf.multi.len()))
-                            .color(theme::EMBER_HI)
-                            .size(11.5),
-                    );
-                }
-                ui.add(egui::TextEdit::singleline(&mut this.prop_filter).hint_text("Filter properties").desired_width(f32::INFINITY));
-            });
-            let q = this.prop_filter.to_lowercase();
-            let salt = format!("{}|{:?}", this.sel, this.sub);
-            let mut want_classes: Option<String> = None;
-            let proj_dir = this.project().unwrap_or_default();
-            let sel_now = this.sel.clone();
-            let pins = this.inspector_pins();
-            ui.data_mut(|d| d.insert_temp(egui::Id::new("insp_pins"), pins.clone()));
-            let props = this.props.clone();
-            let go = {
-                let sections = this.property_sections(&props, &q);
-                let stops = super::inspector_pages::stops(&sections);
-                let page = this.page_state(&stops);
-                let pk = Pk { files: &this.files, proj: &proj_dir, tree: this.scene.as_ref().map(|s| &s.tree), sel: &sel_now };
-                this.inspector_pages(ui, &sections, &stops, &page, &pins, !q.is_empty(), &salt, &mut want_classes, &pk, acts)
-            };
-            if let Some(page) = go {
-                this.xf.x.insp.page = page;
-                this.prop_filter.clear();
-            }
-            if let Some(name) = ui.data_mut(|d| d.remove_temp::<String>(egui::Id::new("insp_pin_ask"))) {
-                this.toggle_pin(&name);
-            }
-            if let Some(b) = want_classes {
-                if !this.resclasses.contains_key(&b) {
-                    acts.push(Act::Call("resclasses", json!([b.clone()]), Rk::ResClasses(b)));
-                }
-            }
+        }
     }
 
     fn node_tab(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
@@ -1254,169 +1254,160 @@ impl Engine {
 
     pub(super) fn shelf_body(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
         let this: &mut Engine = self;
-            this.dock_tabs(ui);
-            match this.bottom {
-                Bottom::Debug | Bottom::Profiler => {
-                    this.sub_tabs(ui);
-                    ui.add_space(4.0);
-                }
-                _ => {}
+        this.dock_tabs(ui);
+        match this.bottom {
+            Bottom::Debug | Bottom::Profiler => {
+                this.sub_tabs(ui);
+                ui.add_space(4.0);
             }
-            match this.bottom {
-                Bottom::Library => this.library_tab(ui, acts),
-                Bottom::States => this.states_panel(ui, acts),
-                Bottom::Profiler => {
-                    this.profiler_panel(ui);
-                    ui.separator();
-                    this.watches_panel(ui, acts);
-                }
-                Bottom::Output => this.output_view(ui, acts, true),
-                Bottom::Tiles => this.tiles_panel(ui, acts),
-                Bottom::Frames => this.frames_panel(ui, acts),
-                Bottom::Audio => this.audio_panel(ui, acts),
-                Bottom::Anim => this.anim_panel(ui, acts),
-                Bottom::Problems => this.problems_view(ui, acts),
-                Bottom::Git => this.git_panel(ui, acts),
-                Bottom::Debug if this.paused.is_some() => {
-                    let p = this.paused.clone().unwrap_or_default();
-                    let mut sel_frame: Option<usize> = None;
-                    theme::row(ui, |ui| {
-                        ui.label(
-                            egui::RichText::new(format!(
-                                "Paused{}",
-                                if p.error.is_empty() { String::new() } else { format!(": {}", p.error) }
-                            ))
+            _ => {}
+        }
+        match this.bottom {
+            Bottom::Library => this.library_tab(ui, acts),
+            Bottom::States => this.states_panel(ui, acts),
+            Bottom::Profiler => {
+                this.profiler_panel(ui);
+                ui.separator();
+                this.watches_panel(ui, acts);
+            }
+            Bottom::Output => this.output_view(ui, acts, true),
+            Bottom::Tiles => this.tiles_panel(ui, acts),
+            Bottom::Frames => this.frames_panel(ui, acts),
+            Bottom::Audio => this.audio_panel(ui, acts),
+            Bottom::Anim => this.anim_panel(ui, acts),
+            Bottom::Problems => this.problems_view(ui, acts),
+            Bottom::Git => this.git_panel(ui, acts),
+            Bottom::Debug if this.paused.is_some() => {
+                let p = this.paused.clone().unwrap_or_default();
+                let mut sel_frame: Option<usize> = None;
+                theme::row(ui, |ui| {
+                    ui.label(
+                        egui::RichText::new(format!("Paused{}", if p.error.is_empty() { String::new() } else { format!(": {}", p.error) }))
                             .color(theme::EMBER_HI),
-                        );
-                        for (glyph, label, keys, what) in super::menubar::DEBUG_STEPS {
-                            if super::menubar::transport_button(ui, glyph, label, &format!("{label} ({keys})"), what == "continue")
-                                .clicked()
-                            {
-                                acts.push(Act::Debug(what));
-                            }
-                        }
-                    });
-                    theme::row(ui, |ui| {
-                        let edit = ui.add(
-                            egui::TextEdit::singleline(&mut this.xf.x.eval_q)
-                                .hint_text("Evaluate an expression here, like health * 2")
-                                .desired_width(ui.available_width() - 150.0)
-                                .font(egui::TextStyle::Monospace),
-                        );
-                        let go: bool =
-                            ui.button("Evaluate").clicked() || (edit.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)));
-                        if go && !this.xf.x.eval_q.trim().is_empty() {
-                            if let Some(d) = &this.dbg {
-                                d.send(
-                                    "evaluate",
-                                    vec![
-                                        super::dbg::Var::Str(this.xf.x.eval_q.trim().to_string()),
-                                        super::dbg::Var::Int(p.frame_sel as i64),
-                                    ],
-                                );
-                            }
-                        }
-                        ui.label(egui::RichText::new(this.xf.x.eval_out.clone()).monospace().color(theme::EMBER_HI));
-                    });
-                    ui.columns(2, |cols| {
-                        cols[0].label(egui::RichText::new("Call stack").color(theme::BONE2));
-                        egui::ScrollArea::vertical().id_salt("eng_stack").auto_shrink([false, false]).show(&mut cols[0], |ui| {
-                            for (i, (file, line, func)) in p.frames.iter().enumerate() {
-                                if ui
-                                    .selectable_label(
-                                        i == p.frame_sel,
-                                        egui::RichText::new(format!("{func}   {}:{line}", file.trim_start_matches("res://")))
-                                            .monospace()
-                                            .size(11.5),
-                                    )
-                                    .clicked()
-                                {
-                                    sel_frame = Some(i);
-                                }
-                            }
-                        });
-                        cols[1].label(egui::RichText::new("Variables").color(theme::BONE2));
-                        egui::ScrollArea::vertical().id_salt("eng_vars").auto_shrink([false, false]).show(&mut cols[1], |ui| {
-                            for (title, kind) in [("Locals", 0), ("Members", 1), ("Globals", 2)] {
-                                let items: Vec<&(String, i64, String)> = p.vars.iter().filter(|v| v.1 == kind).collect();
-                                if items.is_empty() {
-                                    continue;
-                                }
-                                ui.label(egui::RichText::new(title).color(theme::EMBER_HI).size(11.5));
-                                for (n, _, v) in items {
-                                    theme::row(ui, |ui| {
-                                        ui.add_sized(
-                                            [120.0, 16.0],
-                                            egui::Label::new(egui::RichText::new(n).size(11.5).color(theme::BONE2)).truncate(),
-                                        );
-                                        ui.label(egui::RichText::new(v).monospace().size(11.0));
-                                    });
-                                }
-                            }
-                        });
-                    });
-                    if let Some(i) = sel_frame {
-                        acts.push(Act::Call("noop", Value::Null, Rk::Quiet));
-                        if let Some(pp) = &mut this.paused {
-                            pp.frame_sel = i;
-                        }
-                        if let Some(f) = p.frames.get(i) {
-                            let (file, line) = (f.0.clone(), f.1);
-                            this.pending_locate = Some((file, line));
-                        }
-                        if let Some(d) = &this.dbg {
-                            d.send("get_stack_frame_vars", vec![super::dbg::Var::Int(i as i64)]);
+                    );
+                    for (glyph, label, keys, what) in super::menubar::DEBUG_STEPS {
+                        if super::menubar::transport_button(ui, glyph, label, &format!("{label} ({keys})"), what == "continue").clicked() {
+                            acts.push(Act::Debug(what));
                         }
                     }
-                }
-                Bottom::Debug => {
-                    let errs: Vec<String> =
-                        this.visible_log().into_iter().filter(|x| x.contains("ERROR") || x.contains("WARNING")).rev().take(80).collect();
-                    ui.columns(2, |cols| {
-                        if this.playing {
-                            cols[0].label(egui::RichText::new("Running game").color(theme::BONE3));
-                        } else {
-                            crate::forge_ui::empty(&mut cols[0], "play", "The game is not running", "Press Play to inspect it.");
+                });
+                theme::row(ui, |ui| {
+                    let edit = ui.add(
+                        egui::TextEdit::singleline(&mut this.xf.x.eval_q)
+                            .hint_text("Evaluate an expression here, like health * 2")
+                            .desired_width(ui.available_width() - 150.0)
+                            .font(egui::TextStyle::Monospace),
+                    );
+                    let go: bool = ui.button("Evaluate").clicked() || (edit.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)));
+                    if go && !this.xf.x.eval_q.trim().is_empty() {
+                        if let Some(d) = &this.dbg {
+                            d.send(
+                                "evaluate",
+                                vec![super::dbg::Var::Str(this.xf.x.eval_q.trim().to_string()), super::dbg::Var::Int(p.frame_sel as i64)],
+                            );
                         }
-                        egui::ScrollArea::vertical().id_salt("eng_rtree").auto_shrink([false, false]).show(&mut cols[0], |ui| {
-                            if !this.remote.is_null() {
-                                let rt = this.remote.clone();
-                                this.remote_row(ui, &rt, 0);
-                            } else {
-                                for e in &errs {
-                                    ui.label(egui::RichText::new(e).monospace().size(11.0).color(crate::theme::DANGER));
-                                }
+                    }
+                    ui.label(egui::RichText::new(this.xf.x.eval_out.clone()).monospace().color(theme::EMBER_HI));
+                });
+                ui.columns(2, |cols| {
+                    cols[0].label(egui::RichText::new("Call stack").color(theme::BONE2));
+                    egui::ScrollArea::vertical().id_salt("eng_stack").auto_shrink([false, false]).show(&mut cols[0], |ui| {
+                        for (i, (file, line, func)) in p.frames.iter().enumerate() {
+                            if ui
+                                .selectable_label(
+                                    i == p.frame_sel,
+                                    egui::RichText::new(format!("{func}   {}:{line}", file.trim_start_matches("res://")))
+                                        .monospace()
+                                        .size(11.5),
+                                )
+                                .clicked()
+                            {
+                                sel_frame = Some(i);
                             }
-                        });
-                        egui::ScrollArea::vertical().id_salt("eng_rprops").auto_shrink([false, false]).show(&mut cols[1], |ui| {
-                            let rprops = this.remote_props.clone();
-                            let rsel = this.remote_sel.clone();
-                            for (n, v) in &rprops {
+                        }
+                    });
+                    cols[1].label(egui::RichText::new("Variables").color(theme::BONE2));
+                    egui::ScrollArea::vertical().id_salt("eng_vars").auto_shrink([false, false]).show(&mut cols[1], |ui| {
+                        for (title, kind) in [("Locals", 0), ("Members", 1), ("Globals", 2)] {
+                            let items: Vec<&(String, i64, String)> = p.vars.iter().filter(|v| v.1 == kind).collect();
+                            if items.is_empty() {
+                                continue;
+                            }
+                            ui.label(egui::RichText::new(title).color(theme::EMBER_HI).size(11.5));
+                            for (n, _, v) in items {
                                 theme::row(ui, |ui| {
                                     ui.add_sized(
-                                        [110.0, 16.0],
+                                        [120.0, 16.0],
                                         egui::Label::new(egui::RichText::new(n).size(11.5).color(theme::BONE2)).truncate(),
                                     );
-                                    let eid = egui::Id::new(("rprop", &rsel, n));
-                                    let mut buf: String = ui.data(|d| d.get_temp::<String>(eid)).unwrap_or_else(|| v.clone());
-                                    let r = ui.add(
-                                        egui::TextEdit::singleline(&mut buf).font(egui::TextStyle::Monospace).desired_width(f32::INFINITY),
-                                    );
-                                    if r.has_focus() {
-                                        ui.data_mut(|d| d.insert_temp(eid, buf.clone()));
-                                    } else {
-                                        ui.data_mut(|d| d.remove::<String>(eid));
-                                    }
-                                    if r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) && buf != *v {
-                                        acts.push(Act::Call("play_set", json!([rsel.clone(), n.clone(), buf.clone()]), Rk::Quiet));
-                                        this.remote_at = Instant::now() - Duration::from_secs(5);
-                                    }
+                                    ui.label(egui::RichText::new(v).monospace().size(11.0));
                                 });
                             }
-                        });
+                        }
                     });
+                });
+                if let Some(i) = sel_frame {
+                    acts.push(Act::Call("noop", Value::Null, Rk::Quiet));
+                    if let Some(pp) = &mut this.paused {
+                        pp.frame_sel = i;
+                    }
+                    if let Some(f) = p.frames.get(i) {
+                        let (file, line) = (f.0.clone(), f.1);
+                        this.pending_locate = Some((file, line));
+                    }
+                    if let Some(d) = &this.dbg {
+                        d.send("get_stack_frame_vars", vec![super::dbg::Var::Int(i as i64)]);
+                    }
                 }
             }
+            Bottom::Debug => {
+                let errs: Vec<String> =
+                    this.visible_log().into_iter().filter(|x| x.contains("ERROR") || x.contains("WARNING")).rev().take(80).collect();
+                ui.columns(2, |cols| {
+                    if this.playing {
+                        cols[0].label(egui::RichText::new("Running game").color(theme::BONE3));
+                    } else {
+                        crate::forge_ui::empty(&mut cols[0], "play", "The game is not running", "Press Play to inspect it.");
+                    }
+                    egui::ScrollArea::vertical().id_salt("eng_rtree").auto_shrink([false, false]).show(&mut cols[0], |ui| {
+                        if !this.remote.is_null() {
+                            let rt = this.remote.clone();
+                            this.remote_row(ui, &rt, 0);
+                        } else {
+                            for e in &errs {
+                                ui.label(egui::RichText::new(e).monospace().size(11.0).color(crate::theme::DANGER));
+                            }
+                        }
+                    });
+                    egui::ScrollArea::vertical().id_salt("eng_rprops").auto_shrink([false, false]).show(&mut cols[1], |ui| {
+                        let rprops = this.remote_props.clone();
+                        let rsel = this.remote_sel.clone();
+                        for (n, v) in &rprops {
+                            theme::row(ui, |ui| {
+                                ui.add_sized(
+                                    [110.0, 16.0],
+                                    egui::Label::new(egui::RichText::new(n).size(11.5).color(theme::BONE2)).truncate(),
+                                );
+                                let eid = egui::Id::new(("rprop", &rsel, n));
+                                let mut buf: String = ui.data(|d| d.get_temp::<String>(eid)).unwrap_or_else(|| v.clone());
+                                let r = ui.add(
+                                    egui::TextEdit::singleline(&mut buf).font(egui::TextStyle::Monospace).desired_width(f32::INFINITY),
+                                );
+                                if r.has_focus() {
+                                    ui.data_mut(|d| d.insert_temp(eid, buf.clone()));
+                                } else {
+                                    ui.data_mut(|d| d.remove::<String>(eid));
+                                }
+                                if r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) && buf != *v {
+                                    acts.push(Act::Call("play_set", json!([rsel.clone(), n.clone(), buf.clone()]), Rk::Quiet));
+                                    this.remote_at = Instant::now() - Duration::from_secs(5);
+                                }
+                            });
+                        }
+                    });
+                });
+            }
+        }
     }
 
     fn remote_row(&mut self, ui: &mut egui::Ui, n: &Value, depth: usize) {
