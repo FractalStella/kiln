@@ -179,6 +179,10 @@ fn look(ctx: &egui::Context, project: &Path, file: &FileState) -> Preview {
 }
 
 impl Commit {
+    pub(crate) fn picked(&self) -> Option<&str> {
+        self.picked.as_deref()
+    }
+
     pub(crate) fn follow(&mut self, project: &Path) {
         if self.project != project {
             self.open(project);

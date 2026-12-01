@@ -7,6 +7,30 @@ pub struct GitView {
     pub branches: Vec<(String, bool)>,
     pub branches_at: Option<Instant>,
     pub page: crate::tabs::projects::commit::Commit,
+    pub blame: Option<(String, String)>,
+    pub blame_on: bool,
+}
+
+fn blame_text(project: &Path, file: &str) -> Result<String, String> {
+    let repository = git2::Repository::open(project).map_err(|error| error.message().to_string())?;
+    let blame = repository.blame_file(Path::new(file), None).map_err(|_| "This file has no history yet".to_string())?;
+    let current: Vec<u8> = std::fs::read(project.join(file)).map_err(|error| error.to_string())?;
+    let blame = blame.blame_buffer(&current).map_err(|error| error.message().to_string())?;
+    let team = crate::team::load();
+    let mut out: String = String::new();
+    for (number, line) in String::from_utf8_lossy(&current).lines().enumerate() {
+        let who: String = match blame.get_line(number + 1) {
+            Some(hunk) if !hunk.final_commit_id().is_zero() => {
+                let sig = hunk.final_signature();
+                let (name, email) = (sig.name().unwrap_or("").to_string(), sig.email().unwrap_or("").to_string());
+                let shown = team.who(&email).or_else(|| team.who(&name)).map_or(name, |m| if m.name == team.me { "you".into() } else { m.name.clone() });
+                format!("{:<14.14}", shown)
+            }
+            _ => format!("{:<14}", "not committed"),
+        };
+        out.push_str(&format!("{who} │ {line}\n"));
+    }
+    Ok(out)
 }
 
 impl Engine {
@@ -49,6 +73,11 @@ impl Engine {
                     ui.close();
                 }
             });
+            let picked = self.xf.x.gitv.page.picked().map(String::from);
+            if picked.is_some() {
+                ui.selectable_value(&mut self.xf.x.gitv.blame_on, false, "Changes");
+                ui.selectable_value(&mut self.xf.x.gitv.blame_on, true, "Who wrote each line");
+            }
             if theme::quiet_button(ui, "Open Git Tracker", "History, branches, push and pull").clicked()
                 && let Some(m) = crate::suite::module("projects")
             {
@@ -56,6 +85,21 @@ impl Engine {
             }
         });
         ui.add_space(4.0);
+        if self.xf.x.gitv.blame_on
+            && let Some(file) = self.xf.x.gitv.page.picked().map(String::from)
+        {
+            if self.xf.x.gitv.blame.as_ref().is_none_or(|b| b.0 != file) {
+                let text = blame_text(&root, &file).unwrap_or_else(|e| e);
+                self.xf.x.gitv.blame = Some((file.clone(), text));
+            }
+            if let Some((_, text)) = &self.xf.x.gitv.blame {
+                egui::ScrollArea::both().id_salt("eng_git_blame").auto_shrink([false, false]).show(ui, |ui| {
+                    ui.add(egui::Label::new(egui::RichText::new(text).monospace().size(12.0).color(theme::BONE2)).extend());
+                });
+            }
+            return;
+        }
+        self.xf.x.gitv.blame = None;
         let page = &mut self.xf.x.gitv.page;
         page.follow(&root);
         page.branch = branches.iter().find(|b| b.1).map(|b| b.0.clone()).unwrap_or_default();
