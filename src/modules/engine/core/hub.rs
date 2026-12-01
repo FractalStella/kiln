@@ -341,7 +341,11 @@ pub(super) fn remove_kit(project: &Path, kit: &str) -> Result<(), String> {
     let dir = kit_dir(project);
     for f in KIT_FILES {
         if f.kit == kit {
-            let _ = std::fs::remove_file(dir.join(f.name));
+            let file = dir.join(f.name);
+            if std::fs::read_to_string(&file).is_ok_and(|old| old != f.text) && super::watch::keep_their_version(project, &file).is_none() {
+                return Err(format!("{} was changed and a copy of it could not be kept, so it was not removed", f.name));
+            }
+            let _ = std::fs::remove_file(file);
         }
     }
     if !KIT_FILES.iter().any(|f| dir.join(f.name).is_file()) {
