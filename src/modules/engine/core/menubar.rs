@@ -196,6 +196,9 @@ pub(super) fn transport_button(ui: &mut egui::Ui, glyph: &str, label: &str, tip:
     let on = ui.is_enabled();
     let fill = if !on {
         theme::INK2
+    } else if glyph == "play" || glyph == "stop" {
+        let base = if glyph == "play" { egui::Color32::from_rgb(74, 128, 62) } else { egui::Color32::from_rgb(166, 62, 48) };
+        if resp.hovered() { base.gamma_multiply(1.25) } else { base }
     } else if primary {
         if resp.hovered() { theme::EMBER } else { theme::ACTION_FILL }
     } else if resp.hovered() {
@@ -210,11 +213,12 @@ pub(super) fn transport_button(ui: &mut egui::Ui, glyph: &str, label: &str, tip:
         rect.center(),
         if !on {
             theme::BONE3
-        } else if primary {
+        } else if primary || glyph == "play" || glyph == "stop" {
             egui::Color32::WHITE
         } else {
             match glyph {
                 "play_scene" => theme::MOSS,
+                "pause" => theme::WARN,
                 _ => theme::BONE,
             }
         },

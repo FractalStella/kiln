@@ -969,7 +969,11 @@ impl Board {
         bd.next_id += 1;
         let id = bd.next_id;
         let t = today_s();
-        let mut c = Card { id, title: title.to_string(), parent, created: t.clone(), log: vec![(t, "Created".into())], ..Card::default() };
+        let made = match crate::team::load().mine() {
+            Some(me) => format!("Created by {}", me.name),
+            None => "Created".to_string(),
+        };
+        let mut c = Card { id, title: title.to_string(), parent, created: t.clone(), log: vec![(t, made)], ..Card::default() };
         if let Some(l) = lane {
             set_lane(&mut c, g, l);
         }
@@ -995,6 +999,8 @@ impl Board {
         } else {
             idx
         };
+        let me = crate::team::load().mine().map(|m| m.name.clone()).filter(|_| !cfg!(test));
+        let by = me.as_ref().map_or_else(String::new, |n| format!(" by {n}"));
         let mut moving = vec![];
         for id in &order {
             let Some((c, i)) = find(&self.doc.boards[b], *id) else { continue };
@@ -1003,7 +1009,13 @@ impl Board {
             if b != to {
                 card.log.push((t.clone(), format!("Moved from board {} to {}", self.doc.boards[b].name, self.doc.boards[to].name)));
             } else if c != col {
-                card.log.push((t.clone(), format!("{from_name} → {to_name}")));
+                card.log.push((t.clone(), format!("{from_name} → {to_name}{by}")));
+                if self.doc.boards[to].columns[col].state == 2
+                    && card.who.trim().is_empty()
+                    && let Some(me) = &me
+                {
+                    card.who = me.clone();
+                }
             }
             if let Some(l) = lane {
                 set_lane(&mut card, g, l);

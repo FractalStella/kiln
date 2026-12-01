@@ -1794,7 +1794,7 @@ impl Engine {
                             unsaved = Some((target.clone(), 1));
                             close = true;
                         }
-                        if ui.button("Discard").clicked() {
+                        if ui.button(eframe::egui::RichText::new("Discard").color(crate::theme::DANGER)).clicked() {
                             unsaved = Some((target.clone(), 2));
                             close = true;
                         }
@@ -2200,7 +2200,7 @@ fn effect_button(ui: &mut egui::Ui, acts: &mut Vec<Act>, bus: usize, slot: usize
                 }
             });
         }
-        if ui.button("Remove effect").clicked() {
+        if ui.button(eframe::egui::RichText::new("Remove effect").color(crate::theme::DANGER)).clicked() {
             acts.push(Act::Call("bus_set", json!([bus, "fx_remove", slot]), Rk::Quiet));
             ui.close();
         }

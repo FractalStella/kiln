@@ -1072,7 +1072,7 @@ impl BuildTab {
                 finish_edit(scene);
                 self.commit(scene, "duplicate bones");
             }
-            if ui.button("Delete").on_hover_text("X. Painted weights move to the parent bone").clicked() {
+            if ui.button(eframe::egui::RichText::new("Delete").color(crate::theme::DANGER)).on_hover_text("X. Painted weights move to the parent bone").clicked() {
                 self.bone_edit(scene, "delete bones", |s, sel| {
                     delete_bones(s, &chosen.iter().copied().collect());
                     sel.objs.clear();

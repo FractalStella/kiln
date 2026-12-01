@@ -81,7 +81,7 @@ impl Shell {
                                 };
                                 if dirty {
                                     let (d, _) = ui.allocate_exact_size(vec2(8.0, 8.0), egui::Sense::hover());
-                                    ui.painter().circle_filled(d.center(), 3.5, theme::EMBER_HI);
+                                    ui.painter().circle_filled(d.center(), 3.5, theme::WARN);
                                 }
                                 let shown = theme::elide(
                                     ui.painter(),

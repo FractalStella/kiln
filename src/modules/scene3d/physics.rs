@@ -1211,7 +1211,7 @@ impl BuildTab {
                 self.phys.job = Some(Job { from, share, sgen: scene.sgen });
                 self.phys.status.clear();
             }
-            if ui.button("Remove bake").on_hover_text("Takes the simulated movement out of the clip").clicked() {
+            if ui.button(eframe::egui::RichText::new("Remove bake").color(crate::theme::DANGER)).on_hover_text("Takes the simulated movement out of the clip").clicked() {
                 let n = clear_bake(scene, self.phys.clip);
                 self.phys.preview = None;
                 self.phys.playing = false;
