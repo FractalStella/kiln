@@ -831,8 +831,9 @@ impl Engine {
                             ui.spacing_mut().item_spacing.x = 0.0;
                             self.menubar(ui, &mut acts, &mut bar, compact);
                         });
-                    } else if !self.status.is_empty() {
-                        ui.label(egui::RichText::new(&self.status).color(theme::BONE3));
+                    } else if !self.status.is_empty() && self.crash.count <= 3 {
+                        let short = self.status.lines().next().unwrap_or("").to_string();
+                        ui.add(egui::Label::new(egui::RichText::new(short).color(theme::BONE3)).truncate());
                     }
                 },
             );
@@ -863,10 +864,6 @@ impl Engine {
                         ui.add_space(8.0);
                         self.language_badge(ui);
                         work_chips(ui);
-                    } else if self.crash.count > 3 {
-                        if theme::primary_button(ui, "", "Try again", "The engine stopped several times in a row").clicked() {
-                            want_start = true;
-                        }
                     }
                 },
             );
@@ -1037,13 +1034,57 @@ impl Engine {
                     crate::loader::paint(ui, avail, "Warming up the kiln…", &status);
                 } else {
                     let why: String = if self.status.is_empty() { "The engine is off".into() } else { self.status.clone() };
-                    ui.painter().text(
-                        avail.center(),
-                        egui::Align2::CENTER_CENTER,
-                        theme::elide(ui.painter(), &why, &egui::FontId::proportional(13.0), (avail.width() - 24.0).max(40.0), false),
-                        egui::FontId::proportional(13.0),
-                        theme::BONE3,
-                    );
+                    let log = self.proj.as_ref().map(|p| p.join(".kiln").join("engine-crash.log")).filter(|f| f.is_file());
+                    let (mut again, mut open_log, mut copy) = (false, false, false);
+                    let width = (avail.width() - 48.0).clamp(240.0, 620.0);
+                    let card = egui::Rect::from_center_size(avail.center(), egui::vec2(width, 240.0));
+                    ui.scope_builder(egui::UiBuilder::new().max_rect(card), |ui| {
+                        egui::Frame::new().fill(theme::INK1).corner_radius(10.0).inner_margin(egui::Margin::same(18)).show(ui, |ui| {
+                            ui.set_width(width - 36.0);
+                            let stopped = self.crash.count > 0;
+                            ui.label(
+                                egui::RichText::new(if stopped { "The engine stopped" } else { "The engine is off" })
+                                    .size(18.0)
+                                    .color(if stopped { theme::DANGER } else { theme::BONE }),
+                            );
+                            ui.add_space(6.0);
+                            ui.add(egui::Label::new(egui::RichText::new(&why).color(theme::BONE2)).wrap());
+                            ui.add_space(6.0);
+                            ui.label(
+                                egui::RichText::new("Your scenes and scripts on disk are safe. Unsaved scene changes are offered back when it starts.")
+                                    .small()
+                                    .color(theme::BONE3),
+                            );
+                            ui.add_space(10.0);
+                            ui.horizontal_wrapped(|ui| {
+                                again = ui.add(theme::main_button("Try again")).clicked();
+                                if log.is_some() {
+                                    open_log = ui.button("Open the crash log").clicked();
+                                }
+                                copy = ui.button("Copy details").on_hover_text("For a bug report").clicked();
+                            });
+                        });
+                    });
+                    if again {
+                        self.crash = Crash::default();
+                        self.start(&ctx);
+                    }
+                    if open_log && let Some(f) = &log {
+                        let _ = crate::open_target::open_target(&f.display().to_string());
+                    }
+                    if copy {
+                        let tail = log.as_ref().and_then(|f| std::fs::read_to_string(f).ok()).map(|t| {
+                            let lines: Vec<&str> = t.lines().collect();
+                            lines[lines.len().saturating_sub(60)..].join("\n")
+                        });
+                        ctx.copy_text(format!(
+                            "Kiln {} on {}\n{why}\n\n{}",
+                            crate::update::VERSION,
+                            std::env::consts::OS,
+                            tail.unwrap_or_default()
+                        ));
+                        notify(Level::Info, "Copied. Paste it into your bug report");
+                    }
                 }
                 return;
             }
@@ -1170,6 +1211,14 @@ impl Engine {
             if ready_at.is_some_and(|t| t.elapsed() > Duration::from_secs(2)) {
                 if let Some(w) = workspace {
                     self.apply_workspace(w);
+                }
+                if crate::dev_env("KILN_ENGINE_SHOT_CRASH").is_ok() {
+                    self.stop();
+                    self.crash.count = 4;
+                    self.crash.retry_at = None;
+                    self.status = "The engine stopped 4 times in a row, so it stays off. ERROR: Vulkan device lost.\nThe full log is in /home/you/game/.kiln/engine-crash.log".into();
+                    self.xf.station = forge::Station::Stage;
+                    break;
                 }
                 if crate::dev_env("KILN_ENGINE_SHOT_ADD").is_ok() {
                     self.dlg = Some(Dlg::AddNode { parent: ".".into(), q: String::new(), name: String::new() });
