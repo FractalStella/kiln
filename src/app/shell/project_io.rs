@@ -553,6 +553,7 @@ impl Shell {
                 if let Some(t) = file_time(&path) {
                     self.live_seen.insert(path.clone(), t);
                 }
+                self.live_told.remove(&path);
                 if let Some(root) = self.ws.current.clone() {
                     let _ = crate::auto_export::forget_missing(&root);
                 }

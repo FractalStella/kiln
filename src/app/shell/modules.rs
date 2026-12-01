@@ -276,11 +276,12 @@ impl Shell {
     }
 
     pub(super) fn live_board(&mut self, ctx: &egui::Context) {
-        if !self.module.is_some_and(|m| m.id == "board") || self.unsaved.is_some() || !self.recover.is_empty() {
+        if self.module.is_none() || self.unsaved.is_some() || !self.recover.is_empty() || self.saving_work.is_some() {
             return;
         }
         let Some(path) = self.project_path.clone() else { return };
         if path.extension().and_then(|e| e.to_str()) != Some("kboard") {
+            self.live_other(&path);
             return;
         }
         let every = Duration::from_millis(700);
@@ -323,6 +324,34 @@ impl Shell {
             self.quiet_save = true;
             self.open_project(&path, true);
             self.quiet_save = false;
+        }
+    }
+
+    fn live_other(&mut self, path: &std::path::Path) {
+        if self.live_poll.elapsed() < Duration::from_secs(2) {
+            return;
+        }
+        self.live_poll = Instant::now();
+        let Some(now) = file_time(path) else { return };
+        let Some(known) = self.live_seen.get(path).copied() else {
+            self.live_seen.insert(path.to_path_buf(), now);
+            return;
+        };
+        if now == known || self.live_told.contains(path) {
+            return;
+        }
+        let name = path.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned());
+        if self.dirty(false) {
+            self.live_told.insert(path.to_path_buf());
+            notify(
+                Level::Warn,
+                format!("{name} was changed outside Kiln (a pull?) while you have unsaved edits. Saving keeps a copy of that version"),
+            );
+        } else {
+            self.quiet_save = true;
+            self.open_project(path, true);
+            self.quiet_save = false;
+            notify(Level::Info, format!("{name} changed outside Kiln, so the new version is loaded"));
         }
     }
 

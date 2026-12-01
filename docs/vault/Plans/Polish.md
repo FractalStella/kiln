@@ -17,3 +17,4 @@ Rule for each finding: write it here, fix it, add a test when it can lose work.
 ## Standing order (2026-12-01)
 Owner: "dont stop until I tell you". Keep picking the next polish item; never end the turn. No push/release.
 - FIXED team: conflict "keep one" now saves the other version too; game .kiln folder (crash logs, backups, recovery) kept out of git.
+- FIXED team: saving a Kiln file (story, art, ...) after a pull changed it kept no copy (only boards were protected). Now every save keeps it in .kiln/overwritten.
