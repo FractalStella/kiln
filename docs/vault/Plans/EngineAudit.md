@@ -1,6 +1,6 @@
 # Engine audit: why Kiln still reads as Godot (2026-11-23)
 
-Written on the laptop from a static read: `engine.rs`, `engine/view.rs`, `engine/panels.rs`, `engine/forge.rs`, `assets/engine/kiln_host.gd`, [[Engine]], [[UX]], [[Gaps]], [[Handoff]], `docs/archive/UX_VISION.md`, `docs/archive/AUDIT.md`. Nothing was built or run (this machine has no Rust and no engine binary). Tags: **[code]** read in source, **[gaps]** taken from Gaps.md, **[none]** grepped and not found. Follow-up work: [[Instructions]].
+Written on the laptop from a static read: `engine.rs`, `engine/view.rs`, `engine/panels.rs`, `engine/forge.rs`, `assets/engine/kiln_host.gd`, [[Engine]], [[UX]], [[Gaps]], the old handoff (deleted 2026-12-01), `docs/archive/UX_VISION.md`, `docs/archive/AUDIT.md`. Nothing was built or run (this machine has no Rust and no engine binary). Tags: **[code]** read in source, **[gaps]** taken from Gaps.md, **[none]** grepped and not found. Follow-up work: [[Instructions]].
 
 ## Verdict
 The owner's reading is right. The Stage is Godot's editor redrawn in egui: same panel anatomy, same object model, same property list, Godot's icon set, Godot's class names, Godot's settings keys, and a Godot-rendered frame with a thin gizmo overlay. The Kiln-only ideas (Cast, Moments, Flow, Ledger, Fire, Anvil, heat) exist, but as separate stations that the Stage does not know about. On top of that, many habits every Unity or Godot user has in their hands are missing or bound differently.

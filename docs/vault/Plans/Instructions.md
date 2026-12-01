@@ -1,6 +1,6 @@
 # Instructions: make the Stage a Kiln engine (2026-11-23)
 
-Supersedes the "C. Still TO DO" part of [[Handoff]]. Evidence and the full parity list: [[EngineAudit]]. Owner standing orders in [[Handoff]], CLAUDE.md and [[Gaps]] still apply (own engine, Kiln UX, no Godot wording, whole tasks, no multi-agent, windowless tests, `./install.sh` after edits, track every gap).
+Supersedes the "C. Still TO DO" part of the old handoff (deleted 2026-12-01). Evidence and the full parity list: [[EngineAudit]]. Owner standing orders in the old handoff (deleted 2026-12-01), CLAUDE.md and [[Gaps]] still apply (own engine, Kiln UX, no Godot wording, whole tasks, no multi-agent, windowless tests, `./install.sh` after edits, track every gap).
 
 ## The goal in one line
 Someone who has never seen Godot must not recognise Godot. Someone who lives in Unity or Godot must find every habit still works, under Kiln's names.

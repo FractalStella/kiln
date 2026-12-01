@@ -24,4 +24,4 @@ Cost = context size x number of steps. A long chat re-sends everything every ste
 - [[Now]] under 40 lines. Finished items go to the Log.
 - [[Gaps]] holds only open lines; ticked ones go to GapsDone.md.
 - Reasons go in Decisions/Gotchas once; link, do not copy.
-- Worth doing later (cleanup): split the biggest source files, so a search or read costs less ([[Housekeeping]]).
+- Worth doing later (cleanup): split the biggest source files, so a search or read costs less.

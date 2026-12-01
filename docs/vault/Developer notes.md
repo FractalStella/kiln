@@ -131,7 +131,7 @@ Every side panel's contents go through `theme::fixed_panel`, so content can neve
 `./install.sh` installs **Kiln Studio** (every module plus the game engine). `./install.sh --kiln` installs **Kiln** (modules only, no engine). The engine is a patched Godot 4.7; the patches are in `engine-patch/` and rebuilding it is described in `docs/vault/Brain/Gotchas.md`.
 
 ## Known gaps and caveats
-Full list and handover: `docs/archive/HANDOVER.md` (what works, how to verify, rebuild steps) and `docs/vault/Plans/Gaps.md` (line-by-line open items). In short:
+Full list: `docs/vault/Plans/Gaps.md` (line-by-line open items). In short:
 - Games run in their own engine process. They always attach the debugger (about 12% slower on script-heavy games; Debug menu > Run without the debugger turns it off, which also turns off the live inspector, breakpoints and profiler numbers).
 - Live reload while playing covers scripts and pictures. Sounds, models and scenes need Play again. Move/Rotate/Scale in the Game tab and profiler watch expressions only exist in the old in-process fallback (`KILN_GAME_INPROC=1`).
 - Vulkan renderer only (GL Compatibility projects run on it; 2D matched Godot in a check). Scripts are GDScript or Ember; C#/.NET is not supported and is not planned. Windows and macOS are untested (the Windows engine port is written but has not been built yet). Linux/Hyprland is the tested desktop (refresh rate is read with `hyprctl`, else 60 or `KILN_GAME_HZ`).

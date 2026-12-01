@@ -1,59 +1,22 @@
-# Now (2026-11-30) - the handoff. Read this, then [[Tokens]]. Keep it under 40 lines; overwrite.
+# Now (2026-12-01) - the handoff. Read this, then [[Tokens]]. Keep it under 40 lines; overwrite.
 
-## 2026-12-01 gap session (read this first)
-- OWNER ORDER (overnight): work until 0 open gaps. Only then test, deploy and publish for Linux AND Windows, no need to ask. Also hunt for more gaps and close them. Never fake a zero.
-- All `- [ ]` lines are closed (0). `[~]` lines left: 46 (was 82). They count: not published, not installed.
-- Owner dropped the unbuildable items, DRM, AI assistant, iOS, Live2D/Spine ([[Decisions]]). Live share and extensions dropped too. Keep: a Windows installer.
-- Largest buildable groups left: code editor (multi-cursor, folding, split, refactors), debugger extras, Ember types and completion, kit features plus Hub editors, tiles/bones/gizmos.
-- Before publishing: REBUILD the Windows engine and both engine packs (kiln_host.cpp and display server changed after the last Windows build). Then tools/test.sh full, tools/kit_test.sh, tools/view_parity.py, tools/test_windows.sh, version bump + CHANGES, site, install, publish both.
-- Only targeted tests ran since the last full suite.
+## Current order (owner, 2026-12-01)
+- Finish every `[~]` line in [[Gaps]] (46 on 2026-12-01). Work list with what already exists: [[Audit51]] (old numbering). Check the code before building anything ([[Decisions]]).
+- Only at 0 gaps: rebuild the Windows engine and both engine packs, tools/test.sh full, tools/kit_test.sh, tools/view_parity.py, tools/test_windows.sh, version bump + CHANGES, site, install, publish Linux and Windows. Owner gave permission for this release.
+- Dropped by the owner (never list again): iOS, macOS engine and installers, notarisation, code signing, DRM, Steam Workshop, legal review, machine translation, password reset email, AI assistant, live share, extensions, Live2D, Spine. Keep: Windows installer.
+- Known duplicate to merge: VRM writers in `pose/glbfig.rs` and `formats/export/vrm.rs`.
 
 ## State
-- Released: 0.29.2 = commit 274a0c0. Later work is now in local commits (checkpoint 00b8f8e onward), not pushed. Never git checkout/reset/stash/clean here without asking.
-- Installed binary: current as of the "later session" below.
-- Housekeeping pass 2 done and committed: dead code removed, tests now in `tests/unit/`, `src/` grouped in folders (see ARCHITECTURE.md).
-- Code is now `rustfmt` formatted (step 16). Run `cargo fmt --all` before each commit (a second run if `--check` still differs). Old worktree branches will conflict if merged. Both editions compile.
-- 2026-11-30 refactor (steps 18-29): `src/tabs` is now `src/modules`; undo for 10 modules goes through `ui/history.rs`. 
-- **Full run 2026-11-30 passed:** 1201 unit + 151 window/engine tests (`tools/test.sh full`). It found and we fixed real bugs (sculpt detail, animated textures, gacha package script). `tools/test_windows.sh` also passed (1200, Wine, unit tests only).
-- Built, compiled only: Model parity list ([[ModelParity]]); Animate is now part of Model (Model | Animate switch, .kanim opens in Model; [[ModuleMerge]]).
-- Unreviewed: four stopped agent runs may have left half-done work in `src/lang/ember/`, `src/modules/pose*`, `src/formats/import/`, `src/modules/cut*`, `assets/kit/`, `src/modules/engine*`, `src/services/csharp/`. Review before ticking any of those gaps.
-- Board: Review 4 (#282 #302 #307 #322), Doing #295 (needs real Windows), Backlog #225 (tentative, do not build). Overnight Model work has **no cards yet**.
+- Released: 0.29.2. All later work is in local commits on master, not pushed, not installed. Never git checkout/reset/stash/clean without asking.
+- Last full suite: 2026-11-30. Since then only targeted tests.
+- Run `cargo fmt --all` before each commit. Builds may use full power (24 cores).
+- Card #225 stays tentative; F7/F8 stay. GPU brushes: later.
+- Blender hybrid: scripts in `tools/blender/`; attach `dist/kiln-blender-scripts.zip` to every release ([[Release]]).
 
-## 2026-11-30, gap session ("finish all gaps")
-- All committed. **All green on the rebuilt engine:** 1248 unit, every window and engine test, 336 kit checks, 4 view parity scenes at 0 pixels.
-- Open gap lines: **27** ([[Gaps]]); what is left is mostly large work.
-- Engine changed: `engine-patch/lightmap.patch` (bake crash fixed) and a guard in `scene_tree.patch` for 3D-off builds. `../godot-src` rebuilt; old binary `target/engine.before-lightmap`. `../godot-src-debug` is a debug copy (safe to delete). The Windows engine is not rebuilt.
-- New C# packs with debug templates in `dist/kiln-csharp-*.tar.gz`, not published. `tools/slim_templates.sh` for small export templates.
-- **Install not done:** the permission check denied `./install.sh` once (no backup had been taken first). Do not retry without the owner's yes. Installed Kiln lacks nearly all of this session.
-- Owner 2026-11-30: builds may use full power. C# tests need `target/csdata/` (its templates now include linux_debug).
-
-## Release note
-- Blender scripts delivery is built (not run): attach `dist/kiln-blender-scripts.zip` to every kiln-releases release ([[Release]]).
-
-## Decided by the owner
-- Blender: **hybrid**, built 2026-11-30: GPL scripts in `tools/blender/`, setup window with in-app download (5.2.5 pinned, `src/blender/get.rs`), dimmed features. Compiles only. [[BlenderBackend]].
-- **Closed source** (owner, 2026-11-30). EULA.md is final (owner removed the draft label; no lawyer has read it).
-- Merges approved: Sound FX into Audio, World into Level, Pose, Rooms. **Story stays separate**; leave Scenes. Photo into Paint not asked.
-- 2026-11-30 merges **all four built** (tests pass, not tried by hand): Sound FX into Audio, World into Level, Pose and Rooms as tabs of Model (owner chose tabs; the deep merge in [[ModuleMerge]] 7, 8 is not planned).
-- No agents.
-
-## Next
-- **Owner orders 2026-11-30** ([[Decisions]]), one session each, in this order:
-  1. DONE 2026-11-30 (tests pass, not tried by hand): Save to assets library in the export window (`fd/inbox.rs`); first save already needs no dialog. Hand test in [[Gaps]].
-  2. DONE 2026-11-30 (tests pass): lossless C#-style conversion ([[Modules/Ember]]).
-  3. STARTED: renders approved; GUI on DP-2 approved ([[Decisions]]). Done: centred button labels, one pop-up width, even wrapped tab rows, 2 cut-off labels. Open: [[Gaps]] "Redesign audit", then [[Redesign]], then [[Dogfood]].
-- Owner 2026-11-30: "finish all the gaps". Next: [[GapTriage]] class B, checking the code first (several are already built). Done so far: second copies restored, Fire/Anvil wording, save window in popped-out modules, greyed-button reasons, Vector/Particles button grids, Story value, Rig drop hint. Left in class B: mostly medium and large.
-- Render screens: test binary, `app::shell::shots::ui_shots` with `KILN_SHOTS=dir KILN_SHOT_SAMPLE=1 KILN_SHOT_TABS=a,b`, throwaway HOME, no WAYLAND_DISPLAY/DISPLAY.
-- Never give `add_sized` a width smaller than the label: it wraps letter by letter or clips both sides.
-- Card #225 (user-made modules by scripting) stays tentative: do not build. F7/F8 stay as they are (owner).
-- Gap pass 1 done 2026-11-30 (4 commits). [[GapTriage]] is **stale**: check the code before building a class B item. Already there: embedded close warning, Output times, Rig and Cut export on save.
-**Owner 2026-11-30: finish all the gaps before adding new features** ([[Gaps]], buildable ones: [[GapTriage]] class B). Also open: hand tests of the merges, the Blender bake and the cleanup (owner). [[Housekeeping]] §6 is done (parts of 21, 27, 28 left on purpose).
-- Not verified: downloading, unpacking and running 5.2.5 inside Kiln (the permission check stopped a manual run; URL, size, checksum, archive layout checked). Scripts ran with system 5.3.0: USD, Alembic, .blend figure OK; Blender 5+ has no .dae.
-- Fixed: Kiln edition (no engine) did not compile (`svgprev.rs` moved to `src/`).
-- Pre-cleanup source copy: `~/.cache/kiln-snapshots/pre-cleanup-2026-11-30.tgz`.
-
-## Waiting for the owner
-- GPU brushes: **later** (owner, 2026-11-30: finish all open gaps before adding new things). Plan when its turn comes: own wgpu brush, one-brush test first, nothing imported ([[Backends]] "GPU brush engines"). Old worktree leftovers: `~/.cache/kiln-snapshots/worktrees-2026-11-30/`.
+## Handy
+- One test with the engine: build tests with `cargo test --profile quick --lib --no-run`, run the binary with `HOME=target/testhome/one KILN_GODOT=../godot-src/bin/godot.linuxbsd.editor.x86_64 KILN_AUDIO=off`, unset WAYLAND_DISPLAY and DISPLAY, `--exact --include-ignored`.
+- Render screens: `app::shell::dogfood::screenshot_every_module` with `KILN_SHOTS=dir`.
+- Never give `add_sized` a width smaller than the label.
 
 ## Behaviour changes to mention at release (old tests may fail on them)
 Brushes, rig assets, pose library and saved engine parts now live in each project (`kiln/library/`), starting as a copy of the old shared set ·

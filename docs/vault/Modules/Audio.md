@@ -46,4 +46,4 @@ OWNER: 'pretty much unusable'. Mode switch Record / Compose (tracker) / Arrange+
 
 - Card 255: Sound FX no longer autoplays loudly.
 - Card 256: Sound FX play button works.
-- Source: the board cards 238-290 and Plans/AimCheck, AimCheck2. Written 2026-11-30 from those lists; each line was not re-checked in the code.
+- Source: the board cards 238-290. Written 2026-11-30 from those lists; each line was not re-checked in the code.

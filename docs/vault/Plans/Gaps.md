@@ -1,6 +1,6 @@
 # Gaps: everything not done yet (full coverage tracker)
 
-> Open items only. Finished ones: [[GapsDone]]. Line numbers in [[GapTriage]] refer to the old file: match by the item text.
+> Open items only. Finished ones: [[GapsDone]].
 
 The user wants FULL coverage. Rule: whenever something is skipped, deferred, stubbed, untested or only partly done, add a line here the same turn; when it is done, tick it and add the date. Never ship a step without listing what it left out. Status: `[ ]` open · `[x]` done · `[~]` partial. Step = the roadmap step that should close it ([[Engine]]).
 
@@ -70,7 +70,7 @@ Every item above is assigned to R8–R17 in [[Engine]] ("Roadmap 2"). Items belo
 ## Game in its own process (2026-11-24)
 
 
-## Genre study 2026-11-25 ([[GenreStudy]]: ten popular adult games checked against Kiln)
+## Genre study 2026-11-25 (ten popular adult games checked against Kiln)
 - [~] 2026-11-25 G5 Battle kit: KilnBattle done (actors, enemies, skills, status effects with damage over time/skip/stat changes/wake on hit/confuse, element weakness, troops, exp/levels/gold/drops, win/lose/escape event lists, battle command, a battle window with menus; 36 engine checks). Left: a battle database editor in the Hub (JSON only today), animated battlers, side-view, party formation, summon/combo skills, boss phases beyond `hp_below`, battle backgrounds and music, sound per skill
 - [~] 2026-11-25 G11 Gallery: silhouettes for locked cards, unlock-all switch, scene options (outfit/version picker before replay), image viewer with pages, music room (KilnMusicRoom, kiln/music.json, unlock by moment or event), mods can add moments/tracks. Left: voice room, per-character gallery pages, replay with a camera/free-look, a Hub editor for options and tracks (JSON only), thumbnails from the Pictures tool need an image moment
 - [~] 2026-11-25 G6 Inventory/shop: KilnItems kit done (item list, money, buy/sell, equipment and stats, usable items, shop and bag windows, shop/inventory event commands; 24 engine checks). Left: crafting, item editor in the Hub, icons and descriptions in the windows, item categories and sorting, gamepad focus tuning, per-item rarity and tags, party/multiple owners UI, never seen in a real window
@@ -158,4 +158,4 @@ Every item above is assigned to R8–R17 in [[Engine]] ("Roadmap 2"). Items belo
 ## Save to assets library (2026-11-30, compile only)
 
 ## Redesign audit (2026-11-30, offscreen renders at 1440 and 1280)
-
+- [ ] 2026-12-01 (from the old Todo list) Per-plugin "used or not" check: warn when a switched-on kit plugin has no data and none of its commands are used.
