@@ -21,6 +21,6 @@ fn a_symbol_is_found_on_the_generated_line_it_came_from() {
 
 #[test]
 fn columns_map_to_the_same_occurrence_of_the_same_name() {
-    assert_eq!(matching_word("\ta_b = a_b + other_one", 7, "    AB = AB + OtherOne;"), Some((9, 11)));
+    assert_eq!(matching_word("\tmy_hp = my_hp + 1", 10, "    MyHp = MyHp + 1;"), Some((11, 15)));
     assert_eq!(index_of_visual_column("\t\tfoo", 8, 4), 2);
 }

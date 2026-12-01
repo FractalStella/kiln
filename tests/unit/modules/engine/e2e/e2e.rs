@@ -5398,7 +5398,7 @@ fn uncovered(out: &egui::FullOutput) -> Vec<egui::epaint::ClippedShape> {
         .enumerate()
         .filter(|(k, c)| match &c.shape {
             egui::epaint::Shape::Text(t) => {
-                !walls.iter().any(|(at, wall)| at > k && wall.contains_rect(t.visual_bounding_rect().intersect(c.clip_rect)))
+                !walls.iter().any(|(at, wall)| at > k && wall.intersects(t.visual_bounding_rect().intersect(c.clip_rect).shrink(2.0)))
             }
             _ => true,
         })

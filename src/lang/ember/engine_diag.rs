@@ -117,15 +117,17 @@ pub fn diagnostics_from_engine(entries: &Value, display_text: &str, own_res: &st
         let (col, end): (u32, u32) = if line_map.is_some() {
             let made: &str = generated_lines.get(generated_line as usize).copied().unwrap_or("");
             let own: &str = lines.get(line as usize).copied().unwrap_or("");
-            entry["column"]
-                .as_i64()
-                .filter(|column| *column > 0)
-                .and_then(|column| {
-                    let at = super::cs_bridge::index_of_visual_column(made, column as usize - 1, 4);
-                    super::cs_bridge::matching_word(made, at, own)
-                })
-                .map(|(from, to)| (from as u32, to as u32))
-                .unwrap_or_else(|| mapped_span(&lines, line, message))
+            quoted_name(message).and_then(|name| find_mapped_name(own, name)).unwrap_or_else(|| {
+                entry["column"]
+                    .as_i64()
+                    .filter(|column| *column > 0)
+                    .and_then(|column| {
+                        let at = super::cs_bridge::index_of_visual_column(made, column as usize - 1, 4);
+                        super::cs_bridge::matching_word(made, at, own)
+                    })
+                    .map(|(from, to)| (from as u32, to as u32))
+                    .unwrap_or_else(|| mapped_span(&lines, line, message))
+            })
         } else {
             exact_span(entry, &lines, generated_line, message, is_error)
         };
