@@ -23,3 +23,4 @@ Owner: "dont stop until I tell you". Keep picking the next polish item; never en
 - NOT REPRODUCED: Windows engine crash (opened, saved and played under Wine). Message now names the error and saves .kiln/engine-crash.log.
 - Full suite passed 2026-12-01 ~20:30 after the git/team work; later changes compile and their area tests pass.
 - FIXED team: pull merges, reverts, stashes and history rewrites used git config only (fail on a fresh PC) - now all use the Kiln identity.
+- Suite 2026-12-01 ~21:40: all window and engine tests pass (one passed on retry: per-function timing); unit 1360/1360 when run alone. Installed.
