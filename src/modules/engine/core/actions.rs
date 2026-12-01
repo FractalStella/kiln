@@ -370,6 +370,7 @@ impl Engine {
                     notify(Level::Info, "Importing the project's assets…");
                     let c = fd::ctx();
                     std::thread::spawn(move || {
+                        let _working = crate::tabs::working("Importing assets");
                         let r = host::import_project(&bin, &p, true);
                         notify(
                             if r.is_ok() { Level::Success } else { Level::Error },

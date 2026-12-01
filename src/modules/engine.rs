@@ -825,6 +825,7 @@ impl Engine {
                         }
                         ui.add_space(8.0);
                         self.language_badge(ui);
+                        work_chips(ui);
                     } else if self.crash.count > 3 {
                         if theme::primary_button(ui, "", "Try again", "The engine stopped several times in a row").clicked() {
                             want_start = true;
@@ -1326,6 +1327,17 @@ impl Engine {
 #[cfg(test)]
 #[path = "../../tests/unit/modules/engine/crash_tests.rs"]
 mod crash_tests;
+
+fn work_chips(ui: &mut egui::Ui) {
+    let now = crate::tabs::work_now();
+    if now.is_empty() {
+        return;
+    }
+    let shown = if now.len() == 1 { now[0].clone() } else { format!("{} and {} more", now[0], now.len() - 1) };
+    ui.add(egui::Spinner::new().size(12.0).color(theme::EMBER_HI)).on_hover_text(now.join("\n"));
+    ui.label(egui::RichText::new(shown).size(11.0).color(theme::BONE2));
+    ui.ctx().request_repaint_after(std::time::Duration::from_millis(250));
+}
 
 pub(crate) fn inproc() -> bool {
     std::env::var_os("KILN_GAME_INPROC").is_some()

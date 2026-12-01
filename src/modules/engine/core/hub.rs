@@ -1937,6 +1937,7 @@ impl Engine {
                                             hs.log.clear();
                                             let ctx2 = ctx.clone();
                                             std::thread::spawn(move || {
+                                                let _working = crate::tabs::working("Building");
                                                 let log = |l: String| {
                                                     let _ = tx.send(l);
                                                     ctx2.request_repaint();
@@ -1972,6 +1973,7 @@ impl Engine {
                                                     hs.log.clear();
                                                     let (p2, app2, ctx2) = (proj.clone(), app.clone(), ctx.clone());
                                                     std::thread::spawn(move || {
+                                                        let _working = crate::tabs::working("Building");
                                                         let log = |l: String| {
                                                             let _ = tx.send(l);
                                                             ctx2.request_repaint();
@@ -2083,6 +2085,7 @@ impl Engine {
                         let proj2 = proj.clone();
                         let ctx2 = ctx.clone();
                         std::thread::spawn(move || {
+                            let _working = crate::tabs::working("Building");
                             let log = |l: String| {
                                 let _ = tx.send(l);
                                 ctx2.request_repaint();

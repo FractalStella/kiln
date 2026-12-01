@@ -319,6 +319,35 @@ pub fn set_project_path(p: Option<std::path::PathBuf>) {
         *x = p;
     }
 }
+static WORK: Mutex<Vec<(u64, String)>> = Mutex::new(Vec::new());
+static WORK_ID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+
+#[must_use]
+pub struct Working(u64);
+
+impl Drop for Working {
+    fn drop(&mut self) {
+        if let Ok(mut list) = WORK.lock() {
+            list.retain(|(id, _)| *id != self.0);
+        }
+        if let Some(ctx) = fd::ctx() {
+            ctx.request_repaint();
+        }
+    }
+}
+
+pub fn working(label: impl Into<String>) -> Working {
+    let id = WORK_ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    if let Ok(mut list) = WORK.lock() {
+        list.push((id, label.into()));
+    }
+    Working(id)
+}
+
+pub fn work_now() -> Vec<String> {
+    WORK.lock().map(|list| list.iter().map(|(_, label)| label.clone()).collect()).unwrap_or_default()
+}
+
 pub fn notify(level: Level, msg: impl Into<String>) {
     let m = msg.into();
     if m.trim().is_empty() {

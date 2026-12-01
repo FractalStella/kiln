@@ -5954,3 +5954,21 @@ fn e2e_frames_come_from_separate_pictures_and_can_be_reordered() {
         names == ["res://b.png", "res://c.png", "res://a.png", "res://a.png"]
     });
 }
+
+#[test]
+#[ignore]
+fn e2e_long_jobs_show_in_the_top_bar() {
+    if !need_engine() {
+        return;
+    }
+    let mut h = app();
+    new_game(&mut h, "2D project", "Busy");
+    station(&mut h, STAGE);
+    wait_frames(&mut h, 3);
+    let _job = crate::tabs::working("Exporting for the test");
+    wait_frames(&mut h, 3);
+    assert!(h.query_all_by_label("Exporting for the test").next().is_some(), "no busy chip in the top bar");
+    drop(_job);
+    wait_frames(&mut h, 3);
+    assert!(h.query_all_by_label("Exporting for the test").next().is_none());
+}

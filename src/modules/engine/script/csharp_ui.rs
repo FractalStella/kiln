@@ -254,6 +254,7 @@ impl Engine {
             let (flag, built, wake) = (self.xf.x.cs.building.clone(), self.xf.x.cs.built.clone(), ctx.clone());
             flag.store(true, std::sync::atomic::Ordering::Release);
             std::thread::spawn(move || {
+                let _working = crate::tabs::working("Building C#");
                 let result = csharp::build(&setup, &root);
                 if let Ok(mut slot) = built.lock() {
                     *slot = Some(result);

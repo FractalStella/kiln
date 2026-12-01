@@ -194,6 +194,7 @@ impl Engine {
         self.xf.x.assets.message.clear();
         let ctx: egui::Context = ctx.clone();
         std::thread::spawn(move || {
+            let _working = crate::tabs::working("Asset library");
             let _ = send.send(job());
             ctx.request_repaint();
         });

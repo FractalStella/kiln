@@ -29,3 +29,18 @@ fn downcast_and_requests() {
     assert_eq!(mailbox::take("t"), vec![("k".to_string(), "p".to_string())]);
     assert!(mailbox::take("t").is_empty());
 }
+
+#[test]
+fn work_shows_while_it_runs_and_goes_when_it_ends() {
+    let first = working("Exporting for the test");
+    let second = std::thread::spawn(|| {
+        let _job = working("Importing for the test");
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    });
+    std::thread::sleep(std::time::Duration::from_millis(10));
+    assert!(work_now().iter().any(|w| w == "Importing for the test") && work_now().iter().any(|w| w == "Exporting for the test"));
+    second.join().unwrap();
+    assert!(!work_now().iter().any(|w| w == "Importing for the test"));
+    drop(first);
+    assert!(!work_now().iter().any(|w| w == "Exporting for the test"));
+}
