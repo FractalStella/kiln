@@ -648,7 +648,9 @@ impl Music {
                     }
                 } else {
                     let cur = insts.iter().find(|x| x.0 == tm.inst).map_or("?".to_string(), |x| x.1.clone());
-                    egui::ComboBox::from_id_salt(("arr_inst", ti)).width(130.0).selected_text(cur).show_ui(ui, |ui| {
+                    let wide = (ui.available_width() - 10.0).max(90.0);
+                    ui.spacing_mut().interact_size.x = wide;
+                    egui::ComboBox::from_id_salt(("arr_inst", ti)).width(wide).truncate().selected_text(cur).show_ui(ui, |ui| {
                         for (id, nm) in &insts {
                             if ui.selectable_label(&tm.inst == id, nm).clicked() {
                                 tm.inst = id.clone();

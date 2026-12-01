@@ -16,7 +16,7 @@ def pump(t, want=None):
             i=buf.find(b"\n")
             if i<0: break
             if buf.startswith(b"\x01KILN R "):
-                n=int(buf[8:i]); 
+                n=int(buf[8:i].split()[0]); 
                 if len(buf)-i-1<n: break
                 replies.append(buf[i+1:i+1+n].decode()); buf=buf[i+1+n:]
                 if want is not None and len(replies)>=want: return

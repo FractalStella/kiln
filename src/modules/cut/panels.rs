@@ -910,10 +910,13 @@ impl Cut {
                                 num(ui, "Length", &mut c.len, 0.1, maxl, 0.05, " s");
                                 if !m.still {
                                     theme::section(ui, "Speed");
-                                    ui.horizontal_wrapped(|ui| {
+                                    ui.horizontal(|ui| {
                                         ui.spacing_mut().item_spacing.x = 3.0;
+                                        ui.spacing_mut().button_padding.x = 2.0;
+                                        let each = ((ui.available_width() - 12.0) / 5.0).floor().max(24.0);
                                         for (v, l) in [(0.25, "¼x"), (0.5, "½x"), (1.0, "1x"), (2.0, "2x"), (4.0, "4x")] {
-                                            if ui.selectable_label((c.speed - v).abs() < 0.001, l).clicked() {
+                                            let on = (c.speed - v).abs() < 0.001;
+                                            if ui.add_sized(egui::vec2(each, 22.0), egui::Button::selectable(on, l)).clicked() {
                                                 c.speed = v;
                                             }
                                         }
