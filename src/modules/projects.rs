@@ -1012,11 +1012,13 @@ impl Tab for Projects {
                                 }
                             });
                         });
-                        crate::forge_ui::callout(
-                            ui,
-                            crate::forge_ui::Tone::Teal,
-                            "Merging branches isn't in Kiln yet: do it on GitHub with a pull request.",
-                        );
+                        ui.add_space(6.0);
+                        ui.horizontal_wrapped(|ui| {
+                            ui.label(egui::RichText::new("To bring a branch into this one:").color(theme::BONE2));
+                            if ui.button("Merge a branch…").clicked() {
+                                self.tools.open_at(tools::TTab::Merge);
+                            }
+                        });
                     }
                     Page::Issues => {
                         if self.cfg.token.is_empty() {

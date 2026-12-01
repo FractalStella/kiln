@@ -102,6 +102,10 @@ fn badge(c: Option<char>) -> RichText {
 }
 
 impl GitTools {
+    pub fn open_at(&mut self, tab: TTab) {
+        self.open = true;
+        self.tab = tab;
+    }
     fn reload(&mut self, p: &Path) {
         self.files = vcs::file_states(p);
         self.loaded_for = p.to_string_lossy().into_owned();
