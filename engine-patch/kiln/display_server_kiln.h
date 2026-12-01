@@ -41,7 +41,7 @@ public:
 	int window_get_current_screen(DisplayServerEnums::WindowID p_window = DisplayServerEnums::MAIN_WINDOW_ID) const override { return 0; }
 	void window_set_mode(DisplayServerEnums::WindowMode p_mode, DisplayServerEnums::WindowID p_window = DisplayServerEnums::MAIN_WINDOW_ID) override;
 	DisplayServerEnums::WindowMode window_get_mode(DisplayServerEnums::WindowID p_window = DisplayServerEnums::MAIN_WINDOW_ID) const override { return kiln_mode; }
-	void clipboard_set(const String &p_text) override { kiln_clip = p_text; }
+	void clipboard_set(const String &p_text) override;
 	String clipboard_get() const override { return kiln_clip; }
 	bool clipboard_has() const override { return !kiln_clip.is_empty(); }
 	bool window_can_draw(DisplayServerEnums::WindowID p_window = DisplayServerEnums::MAIN_WINDOW_ID) const override { return true; }

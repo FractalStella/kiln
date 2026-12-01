@@ -2,6 +2,11 @@ use super::*;
 use glam::Vec3;
 
 impl Engine {
+    #[cfg(test)]
+    pub(crate) fn stage_tool(&self) -> u8 {
+        self.xf.tool
+    }
+
     pub(super) fn view_keys(&mut self, ctx: &egui::Context, response: &egui::Response, is3d: bool) {
         let focus_ok: bool = ctx.memory(|memory| memory.focused().is_none() || memory.has_focus(response.id));
         if !response.hovered() || !focus_ok {

@@ -5276,6 +5276,10 @@ func _api_play_set(a):
 	play_undo.append({"obj": o, "name": str(a[1]), "old": old})
 	return {"s": _show(o.get(str(a[1])), typeof(o.get(str(a[1]))))}
 
+func _play_canvas_point(n: CanvasItem, shown: Vector2) -> Vector2:
+	var shown_by: Transform2D = n.get_viewport().get_final_transform() * n.get_viewport().get_canvas_transform()
+	return shown_by.affine_inverse() * shown
+
 func _api_play_pick(a):
 	if not playing or current_scene == null:
 		return {"path": ""}
@@ -5289,9 +5293,9 @@ func _api_play_pick(a):
 			continue
 		var hit: bool = false
 		if n is Control:
-			hit = n.get_global_rect().has_point(n.get_viewport().get_canvas_transform().affine_inverse() * p)
+			hit = n.get_global_rect().has_point(_play_canvas_point(n, p))
 		elif n is Node2D and n.has_method("get_rect"):
-			var local: Vector2 = n.get_global_transform().affine_inverse() * (n.get_viewport().get_canvas_transform().affine_inverse() * p)
+			var local: Vector2 = n.get_global_transform().affine_inverse() * _play_canvas_point(n, p)
 			hit = n.get_rect().has_point(local)
 		if hit:
 			found = str(current_scene.get_path_to(n))
@@ -5312,7 +5316,7 @@ func _api_play_xdrag(a):
 	if mode == "move":
 		var d: Vector2 = Vector2(float(a[1]), float(a[2]))
 		var par = n.get_parent()
-		var canvas: Transform2D = n.get_viewport().get_canvas_transform()
+		var canvas: Transform2D = n.get_viewport().get_final_transform() * n.get_viewport().get_canvas_transform()
 		d = canvas.affine_inverse().basis_xform(d)
 		if par is CanvasItem:
 			d = par.get_global_transform().affine_inverse().basis_xform(d)

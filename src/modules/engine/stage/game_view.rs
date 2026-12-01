@@ -619,8 +619,22 @@ impl Engine {
                     game.down.retain(|code| *code != out.code);
                 }
             }
+            if let Some(text) = &out.clipboard {
+                host.set_clipboard(text);
+            }
             host.key_full(out.code, out.phys, out.unicode, out.pressed, out.mods);
         }
+        if let Some(text) = host.take_clipboard() {
+            ctx.copy_text(text);
+        }
+        ctx.output_mut(|output| {
+            output.ime = Some(egui::output::IMEOutput {
+                rect: response.rect,
+                cursor_rect: response.rect,
+                should_interrupt_composition: false,
+                purpose: egui::IMEPurpose::Normal,
+            });
+        });
         for (code, bit) in MODIFIER_KEYS {
             if newly_up & bit != 0 {
                 host.key_full(code, code, 0, false, now);
@@ -686,6 +700,12 @@ pub struct KeyOut {
     pub unicode: u32,
     pub pressed: bool,
     pub mods: i32,
+    pub clipboard: Option<String>,
+}
+
+fn control_chord(out: &mut Vec<KeyOut>, code: i64, clipboard: Option<String>) {
+    out.push(KeyOut { code, phys: code, unicode: 0, pressed: true, mods: 2, clipboard });
+    out.push(KeyOut { code, phys: code, unicode: 0, pressed: false, mods: 2, clipboard: None });
 }
 
 pub fn wheel_ticks(unit: egui::MouseWheelUnit, amount: f32) -> f32 {
@@ -731,16 +751,19 @@ pub fn translate_keys(events: &[egui::Event]) -> Vec<KeyOut> {
                             | ((modifiers.ctrl as i32) << 1)
                             | ((modifiers.alt as i32) << 2)
                             | if *repeat && *pressed { 8 } else { 0 };
-                        out.push(KeyOut { code, phys, unicode, pressed: *pressed, mods });
+                        out.push(KeyOut { code, phys, unicode, pressed: *pressed, mods, clipboard: None });
                     }
                 }
             }
-            egui::Event::Text(text) => {
-                for letter in text.chars() {
-                    out.push(KeyOut { code: 0, phys: 0, unicode: letter as u32, pressed: true, mods: 0 });
-                    out.push(KeyOut { code: 0, phys: 0, unicode: letter as u32, pressed: false, mods: 0 });
+            egui::Event::Text(text) | egui::Event::Ime(egui::ImeEvent::Commit(text)) => {
+                for letter in text.chars().filter(|letter| !letter.is_control()) {
+                    out.push(KeyOut { code: 0, phys: 0, unicode: letter as u32, pressed: true, mods: 0, clipboard: None });
+                    out.push(KeyOut { code: 0, phys: 0, unicode: letter as u32, pressed: false, mods: 0, clipboard: None });
                 }
             }
+            egui::Event::Copy => control_chord(&mut out, 67, None),
+            egui::Event::Cut => control_chord(&mut out, 88, None),
+            egui::Event::Paste(text) => control_chord(&mut out, 86, Some(text.clone())),
             _ => {}
         }
         index += 1;

@@ -1,4 +1,5 @@
 #include "core/config/engine.h"
+#include "core/crypto/crypto_core.h"
 #include "kiln_host.h"
 #include <cstdlib>
 
@@ -257,6 +258,14 @@ static void handle_commands(std::string &p_buf, bool &r_quit) {
 					sc->set_source_code(FileAccess::get_file_as_string(rp));
 					sc->reload(true);
 				}
+			}
+		} else if (line.rfind("clip ", 0) == 0) {
+			CharString coded = String::utf8(line.c_str() + 5).strip_edges().ascii();
+			Vector<uint8_t> bytes;
+			bytes.resize(coded.length() + 1);
+			size_t made = 0;
+			if (CryptoCore::b64_decode(bytes.ptrw(), bytes.size(), &made, (const unsigned char *)coded.get_data(), coded.length()) == OK) {
+				DisplayServerKiln::kiln_self()->kiln_clip = String::utf8((const char *)bytes.ptr(), (int)made);
 			}
 		} else if (line == "mexit") {
 			if (g_mouse_inside) {

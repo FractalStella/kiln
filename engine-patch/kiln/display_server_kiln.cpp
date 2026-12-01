@@ -1,3 +1,4 @@
+#include "core/crypto/crypto_core.h"
 #include "display_server_kiln.h"
 
 #include "core/object/callable_mp.h"
@@ -122,6 +123,19 @@ void DisplayServerKiln::window_set_mode(DisplayServerEnums::WindowMode p_mode, D
 	kiln_mode = p_mode;
 	fprintf(stdout, "\x01KILN WINDOWMODE %d\n", (int)p_mode);
 	fflush(stdout);
+}
+
+void DisplayServerKiln::clipboard_set(const String &p_text) {
+	if (p_text == kiln_clip) {
+		return;
+	}
+	kiln_clip = p_text;
+	CharString utf = p_text.utf8();
+	if (utf.length() > 0 && utf.length() < 1 << 20) {
+		String coded = CryptoCore::b64_encode_str((const uint8_t *)utf.get_data(), utf.length());
+		printf("\x01KILN CLIP %s\n", coded.utf8().get_data());
+		fflush(stdout);
+	}
 }
 
 bool DisplayServerKiln::has_feature(DisplayServerEnums::Feature p_feature) const {

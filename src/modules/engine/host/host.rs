@@ -37,6 +37,7 @@ pub struct Host {
     pub ready: Arc<AtomicBool>,
     pub proto: Arc<std::sync::atomic::AtomicU32>,
     pub game_quit: Arc<AtomicBool>,
+    clipboard: Arc<Mutex<Option<String>>>,
     pub quit_events: Arc<std::sync::atomic::AtomicU32>,
     pub mouse_mode: Arc<std::sync::atomic::AtomicU32>,
     pub window_mode: Arc<std::sync::atomic::AtomicU32>,
@@ -415,6 +416,8 @@ impl Host {
         let ci2 = cursor_img.clone();
         let log: Arc<Mutex<Vec<String>>> = shared_log.unwrap_or_default();
         let (w2, r2, l2, c2) = (waiting.clone(), ready.clone(), log.clone(), ctx.clone());
+        let clipboard: Arc<Mutex<Option<String>>> = Default::default();
+        let clip2 = clipboard.clone();
         std::thread::spawn(move || {
             let mut rd = BufReader::new(out);
             let mut line = vec![];
@@ -455,6 +458,13 @@ impl Host {
                             }
                         } else if let Ok(mut c) = ci2.lock() {
                             *c = None;
+                        }
+                        if let Some(c) = &c2 {
+                            c.request_repaint();
+                        }
+                    } else if let Some(v) = rest.strip_prefix("CLIP ") {
+                        if let Ok(mut copied) = clip2.lock() {
+                            *copied = String::from_utf8(crate::util::unb64_lossy(v.trim())).ok();
                         }
                         if let Some(c) = &c2 {
                             c.request_repaint();
@@ -529,6 +539,7 @@ impl Host {
             file2: None,
             seq2: 0,
             is_game: game.is_some(),
+            clipboard,
         })
     }
     pub fn pid(&self) -> u32 {
@@ -631,6 +642,12 @@ impl Host {
     }
     pub fn game_frame(&mut self) -> Option<Frame> {
         if self.is_game { self.frame() } else { self.frame_game() }
+    }
+    pub fn set_clipboard(&mut self, text: &str) {
+        self.send(format!("clip {}\n", crate::util::b64(text.as_bytes())));
+    }
+    pub fn take_clipboard(&self) -> Option<String> {
+        self.clipboard.lock().ok().and_then(|mut copied| copied.take())
     }
     pub fn gsize(&mut self, w: u32, h: u32) {
         self.send(format!("gsize {w} {h}\n"));

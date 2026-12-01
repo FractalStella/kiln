@@ -1060,6 +1060,99 @@ fn e2e_shell_keyboard_reaches_the_game_through_the_real_shell() {
 
 #[test]
 #[ignore]
+fn e2e_shell_clipboard_and_composed_text_reach_the_running_game() {
+    use crate::tabs::engine::newgame;
+    use egui_kittest::{Harness, kittest::Queryable};
+    let Some(bin) = std::env::var_os("KILN_GODOT") else {
+        eprintln!("skipped: set KILN_GODOT");
+        return;
+    };
+    let dir = std::env::temp_dir().join(format!("kiln-shellclip-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let t = newgame::TEMPLATES.iter().find(|t| t.id == "two_d").unwrap();
+    let proj = newgame::create(&dir, "ShellClip", t, false).unwrap();
+    let marker = dir.join("keys.txt");
+    std::fs::write(proj.join("k.gd"), format!("extends Node2D\nvar typed := \"\"\nfunc note(n):\n\tvar f = FileAccess.open(\"{m}\", FileAccess.READ_WRITE if FileAccess.file_exists(\"{m}\") else FileAccess.WRITE)\n\tf.seek_end()\n\tf.store_line(n)\n\tf.close()\nfunc _unhandled_input(e):\n\tif e is InputEventKey and e.pressed:\n\t\tif e.ctrl_pressed and e.keycode == KEY_V: note(\"PASTE \" + DisplayServer.clipboard_get())\n\t\telif e.ctrl_pressed and e.keycode == KEY_C:\n\t\t\tDisplayServer.clipboard_set(\"from the game \u{e9}\")\n\t\t\tnote(\"COPY\")\n\t\telif e.unicode > 0:\n\t\t\ttyped += char(e.unicode)\n\t\t\tnote(\"TYPED \" + typed)\n", m = marker.display())).unwrap();
+    std::fs::write(proj.join("scenes/main.tscn"), "[gd_scene load_steps=2 format=3]\n\n[ext_resource type=\"Script\" path=\"res://k.gd\" id=\"1\"]\n\n[node name=\"Main\" type=\"Node2D\"]\nscript = ExtResource(\"1\")\n").unwrap();
+    unsafe {
+        std::env::set_var("KILN_ENGINE_SHOT", &proj);
+        std::env::set_var("KILN_GODOT", &bin);
+    }
+    let _env = input::EnvGuard;
+    let mut r = rig();
+    r.app.switch_to(suite::module("engine"));
+    let mut h = Harness::builder()
+        .with_size(egui::vec2(1600.0, 900.0))
+        .with_context_setup(|ctx| theme::apply(ctx))
+        .allow_missing_glyphs()
+        .with_accessibility_check(false)
+        .build_ui_state(
+            move |ui, r: &mut Rig| {
+                let mut frame = eframe::Frame::_new_kittest();
+                eframe::App::ui(&mut r.app, ui, &mut frame);
+            },
+            r,
+        );
+    let step = |h: &mut Harness<Rig>, secs: u64| {
+        let t = std::time::Instant::now();
+        while t.elapsed().as_secs() < secs {
+            h.run_steps(2);
+            std::thread::sleep(std::time::Duration::from_millis(40));
+        }
+    };
+    let t0 = std::time::Instant::now();
+    while h.query_all_by_label("Play").next().is_none() {
+        h.run_steps(2);
+        std::thread::sleep(std::time::Duration::from_millis(50));
+        assert!(t0.elapsed().as_secs() < 90, "the Engine never became ready inside the Shell");
+    }
+    h.query_all_by_label("Play").next().unwrap().click();
+    h.run_steps(3);
+    step(&mut h, 6);
+    h.event(egui::Event::Paste("from kiln \u{e5} \"quoted\"".into()));
+    step(&mut h, 1);
+    h.event(egui::Event::Ime(egui::ImeEvent::Commit("\u{65e5}\u{672c}".into())));
+    step(&mut h, 1);
+    h.event(egui::Event::Copy);
+    let mut copied = None;
+    let started = std::time::Instant::now();
+    while started.elapsed().as_secs() < 5 && copied.is_none() {
+        h.run_steps(1);
+        std::thread::sleep(std::time::Duration::from_millis(30));
+        copied = h.output().platform_output.commands.iter().find_map(|c| match c {
+            egui::OutputCommand::CopyText(text) => Some(text.clone()),
+            _ => None,
+        });
+    }
+    let seen = std::fs::read_to_string(&marker).unwrap_or_default();
+    for want in ["PASTE from kiln \u{e5} \"quoted\"", "TYPED \u{65e5}\u{672c}", "COPY"] {
+        assert!(seen.lines().any(|l| l == want), "missing {want:?} in {seen:?}");
+    }
+    assert_eq!(copied.as_deref(), Some("from the game \u{e9}"));
+    let tool = |h: &mut Harness<Rig>| {
+        let tab = h.state_mut().app.tabs.iter_mut().find(|t| t.id() == "engine").expect("engine tab");
+        tab.as_any_mut().downcast_mut::<crate::modules::engine::Engine>().expect("engine").stage_tool()
+    };
+    h.query_all_by_label("Scene").next().expect("no Scene workspace button").click();
+    step(&mut h, 2);
+    h.hover_at(egui::pos2(800.0, 330.0));
+    step(&mut h, 1);
+    for (key, want) in [(egui::Key::W, 1u8), (egui::Key::E, 2), (egui::Key::R, 3), (egui::Key::Q, 0)] {
+        h.key_press(key);
+        h.run_steps(3);
+        assert_eq!(tool(&mut h), want, "{key:?} did not change the Stage tool inside the Shell");
+    }
+    h.query_all_by_label("Game").next().expect("no Game workspace button").click();
+    step(&mut h, 2);
+    h.event(egui::Event::Paste("back again".into()));
+    step(&mut h, 2);
+    let seen = std::fs::read_to_string(&marker).unwrap_or_default();
+    assert!(seen.lines().any(|l| l == "PASTE back again"), "the game did not get the keyboard back: {seen:?}");
+}
+
+#[test]
+#[ignore]
 fn e2e_quick_open_finds_a_recent_document_of_any_module() {
     use egui_kittest::Harness;
     let dir = std::env::temp_dir().join(format!("kiln-qo-{}", std::process::id()));
