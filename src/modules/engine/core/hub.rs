@@ -404,8 +404,9 @@ pub(super) fn command_kit(command: &str) -> Option<&'static str> {
         "battle" => Some("battle"),
         "shop" | "inventory" => Some("items"),
         "quest" => Some("quests"),
-        "relation" => Some("relations"),
-        "advance_time" | "set_time" => Some("time"),
+        "relation" | "relations" => Some("relations"),
+        "advance_time" | "set_time" | "clock" | "calendar" => Some("time"),
+        "craft" => Some("items"),
         "timer" | "background" | "tint" | "weather" | "picture" | "screen_clear" | "move_route" | "eval" => Some("events"),
         "cutscene" => Some("cutscene"),
         _ => None,
@@ -471,6 +472,10 @@ pub(super) fn unused_kits(project: &Path) -> Vec<&'static str> {
             "relation",
             "advance_time",
             "set_time",
+            "clock",
+            "calendar",
+            "craft",
+            "relations",
             "timer",
             "background",
             "tint",
@@ -592,6 +597,10 @@ const CMDS: &[(&str, &str, &[Field])] = &[
     ),
     ("advance_time", "Pass time", &[f("minutes", "Minutes", K::Num), f("to", "Until (HH:MM)", K::Text), f("days", "Days", K::Num)]),
     ("set_time", "Set the time", &[f("day", "Day", K::Num), f("time", "Time (HH:MM)", K::Text)]),
+    ("clock", "Show or hide the clock", &[f("show", "Show", K::Bool)]),
+    ("calendar", "Open the calendar", &[]),
+    ("relations", "Open the relationship window", &[]),
+    ("craft", "Open the crafting window", &[f("station", "Station (empty = anywhere)", K::Text), f("title", "Title", K::Text)]),
     ("save", "Autosave", &[]),
     ("common", "Run a common event", &[f("name", "Name", K::Text)]),
     ("emit", "Send a signal", &[f("name", "Name", K::Text)]),
@@ -968,7 +977,7 @@ fn known_menu(ui: &mut egui::Ui, kind: &str, target: &mut Value) {
     });
 }
 
-fn cmd_list(ui: &mut egui::Ui, list: &mut Vec<Value>, files: &[String], depth: usize) {
+pub(super) fn cmd_list(ui: &mut egui::Ui, list: &mut Vec<Value>, files: &[String], depth: usize) {
     let mut del: Option<usize> = None;
     let mut mv: Option<(usize, i32)> = None;
     let mut dup: Option<usize> = None;
@@ -1139,6 +1148,7 @@ pub(super) enum HTab {
     Text,
     Project,
     Goals,
+    Data,
 }
 pub(super) struct HubState {
     pub tab: HTab,
@@ -1156,6 +1166,7 @@ pub(super) struct HubState {
     pub ev_dirty: bool,
     pub history: super::hub_history::EventHistory,
     pub kit: super::kit_editors::KitEditors,
+    pub data: super::data_editors::DataEditors,
     pub staging: super::scene_def::SceneDefs,
     pub page: usize,
     pub new_ev: String,
@@ -1336,6 +1347,7 @@ impl Engine {
             ev_dirty: false,
             history: Default::default(),
             kit: Default::default(),
+            data: Default::default(),
             staging: Default::default(),
             page: 0,
             new_ev: String::new(),
@@ -1410,6 +1422,7 @@ impl Engine {
                                 (HTab::Text, "Text", "Translations"),
                                 (HTab::Project, "Project", "Input actions, autoloads, layer names"),
                                 (HTab::Goals, "Goals", "Achievements"),
+                                (HTab::Data, "Data", "Items, battles, quests, people, time, music"),
                             ] {
                                 ui.selectable_value(&mut hs.tab, tab, label).on_hover_text(tip);
                             }
@@ -1443,6 +1456,9 @@ impl Engine {
                             }
                             if has("achievements") {
                                 tabs.push((HTab::Goals, "Achievements", "Goals that unlock by themselves"));
+                            }
+                            if !super::data_editors::DataEditors::available(&proj).is_empty() {
+                                tabs.push((HTab::Data, "Game data", "Items, battles, quests, people, time, music"));
                             }
                             if !tabs.iter().any(|t| t.0 == hs.tab) {
                                 hs.tab = HTab::Project;
@@ -1711,6 +1727,13 @@ impl Engine {
                                         ch = true;
                                     }
                                 });
+                                {
+                                    let before = m.clone();
+                                    super::data_editors::edit_fields(ui, m, super::data_editors::MOMENT_EXTRA, &files);
+                                    if *m != before {
+                                        ch = true;
+                                    }
+                                }
                                 theme::section(ui, "Censor variants (build profiles with a censor mode use these)");
                                 let mut vars: Vec<(String, String)> = m["variants"]
                                     .as_object()
@@ -2197,6 +2220,10 @@ impl Engine {
                     super::studio::online_ui(ui, &mut hs.st, &proj, ctx);
                 }
                 HTab::Skins => hs.kit.skins_ui(ui, &proj),
+                HTab::Data => {
+                    let files = hs.files.clone();
+                    hs.data.ui(ui, &proj, &files)
+                }
                 HTab::Regions => hs.kit.regions_ui(ui, &proj),
                 HTab::Staging => {
                     egui::ScrollArea::vertical().id_salt("hub_staging").max_height(470.0).show(ui, |ui| hs.staging.ui(ui, &proj));
@@ -2518,6 +2545,7 @@ fn unreachable_hub() -> HubState {
         ev_dirty: false,
         history: Default::default(),
         kit: Default::default(),
+        data: Default::default(),
         staging: Default::default(),
         page: 0,
         new_ev: String::new(),

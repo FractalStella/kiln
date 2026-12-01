@@ -435,6 +435,10 @@ func play_moment(id: String, option: int = -1) -> void:
 	match str(m.get("kind", "scene")):
 		"scene":
 			get_tree().change_scene_to_file(path)
+			if bool(m.get("free_look", false)):
+				await get_tree().process_frame
+				await get_tree().process_frame
+				add_free_look(get_tree().current_scene)
 		"events":
 			var ev := get_node_or_null("/root/KilnEvents")
 			if ev != null:
@@ -443,3 +447,68 @@ func play_moment(id: String, option: int = -1) -> void:
 			var ev2 := get_node_or_null("/root/KilnEvents")
 			if ev2 != null:
 				await ev2._dialogue({"file": path, "graph": str(m.get("graph", ""))})
+
+
+## Adds a free camera to a replayed scene: drag or arrow keys to look around, wheel or +/- to zoom (2D and 3D).
+func add_free_look(scene: Node) -> Node:
+	if scene == null:
+		return null
+	var look := KilnFreeLook.new()
+	look.name = "KilnFreeLook"
+	scene.add_child(look)
+	return look
+
+
+class KilnFreeLook extends Node:
+	var cam2d: Camera2D = null
+	var cam3d: Camera3D = null
+	var yaw := 0.0
+	var pitch := 0.0
+
+	func _ready() -> void:
+		var scene := get_parent()
+		if scene is Node3D:
+			cam3d = Camera3D.new()
+			scene.add_child.call_deferred(cam3d)
+			var old := get_viewport().get_camera_3d()
+			if old != null:
+				cam3d.global_transform = old.global_transform
+			cam3d.make_current.call_deferred()
+		else:
+			cam2d = Camera2D.new()
+			var old2 := get_viewport().get_camera_2d()
+			cam2d.position = old2.global_position if old2 != null else get_viewport().get_visible_rect().size / 2.0
+			scene.add_child.call_deferred(cam2d)
+			cam2d.make_current.call_deferred()
+
+	func _process(delta: float) -> void:
+		var move := Input.get_vector("ui_left", "ui_right", "ui_up", "ui_down")
+		if cam2d != null:
+			cam2d.position += move * 400.0 * delta / cam2d.zoom.x
+		elif cam3d != null:
+			cam3d.translate(Vector3(move.x, 0, move.y) * 4.0 * delta)
+
+	func _unhandled_input(event: InputEvent) -> void:
+		if event is InputEventMouseMotion and event.button_mask & MOUSE_BUTTON_MASK_LEFT:
+			if cam2d != null:
+				cam2d.position -= event.relative / cam2d.zoom.x
+			elif cam3d != null:
+				yaw -= event.relative.x * 0.005
+				pitch = clampf(pitch - event.relative.y * 0.005, -1.4, 1.4)
+				cam3d.rotation = Vector3(pitch, yaw, 0)
+		elif event is InputEventMouseButton and event.pressed:
+			if event.button_index == MOUSE_BUTTON_WHEEL_UP:
+				_zoom(1.1)
+			elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+				_zoom(1.0 / 1.1)
+		elif event is InputEventKey and event.pressed:
+			if event.keycode == KEY_EQUAL or event.keycode == KEY_KP_ADD:
+				_zoom(1.1)
+			elif event.keycode == KEY_MINUS or event.keycode == KEY_KP_SUBTRACT:
+				_zoom(1.0 / 1.1)
+
+	func _zoom(factor: float) -> void:
+		if cam2d != null:
+			cam2d.zoom = (cam2d.zoom * factor).clamp(Vector2(0.2, 0.2), Vector2(8, 8))
+		elif cam3d != null:
+			cam3d.fov = clampf(cam3d.fov / factor, 10.0, 120.0)

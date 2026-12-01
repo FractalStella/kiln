@@ -395,6 +395,17 @@ func _ready() -> void:
 	S.set_var("hp", 5)
 	ok("use runs the item commands", await I2.use("potion") and S.get_var("hp") == 15 and I2.count("potion") == 2)
 	ok("items without a use command cannot be used", not await I2.use("sword"))
+	I2.items["flour"] = {"id": "flour", "name": "Flour", "max": 9}
+	I2.items["bread"] = {"id": "bread", "name": "Bread", "category": "Food", "rarity": "rare", "tags": ["food"], "craft": {"ingredients": {"flour": 2}, "yields": 2}}
+	ok("rarity colours the name", I2.rarity_color("bread") == I2.RARITY["rare"] and I2.rarity_color("potion") == I2.RARITY["common"])
+	ok("tags and categories", I2.has_tag("bread", "food") and I2.items_with_tag("food") == ["bread"] and I2.category_of("bread") == "Food" and I2.category_of("potion") == "Items")
+	ok("crafting needs ingredients", not I2.can_craft("bread") and not I2.craft("bread")["ok"])
+	I2.give("flour", 3)
+	ok("crafting uses ingredients", I2.craft("bread")["ok"] and I2.count("flour") == 1 and I2.count("bread") == 2)
+	ok("bag is sorted by category then name", I2.sorted_ids(["potion", "bread", "flour"]) == ["bread", "flour", "potion"])
+	I2.take("bread", 2)
+	I2.take("flour", 1)
+	I2.reload()
 	S.set_var("gold", 100)
 	(func() -> void: await I2.open_shop({"title": "Smithy", "stock": ["potion", {"item": "sword", "price": 40, "stock": 1}]})).call()
 	await get_tree().process_frame
@@ -457,6 +468,34 @@ func _ready() -> void:
 	ok("not enough mp blocks a skill", (func() -> bool:
 		hero["mp"] = 1
 		return not B.can_use(hero, "fire")).call())
+	B.skills["duet"] = {"name": "Duet", "target": "one_foe", "type": "damage", "stat": "magic", "base": 4, "scale": 1.0, "hit": 1.0, "combo": ["mend"]}
+	B.skills["call"] = {"name": "Call", "target": "self", "type": "states", "summon": "bat"}
+	B.begin("slimes", ["hero", "mira"])
+	var lead: Dictionary = B.party[0]
+	ok("combo needs a partner who knows the skill", B.combo_partners(lead, B.skills["duet"]).size() == 1)
+	B.party[1]["hp"] = 0
+	ok("a fallen partner cannot join a combo", B.combo_partners(lead, B.skills["duet"]).is_empty())
+	B.party[1]["hp"] = 10
+	B.set_formation(["mira", "hero"])
+	ok("formation reorders the party", B.party[0]["id"] == "mira" and B.party[1]["id"] == "hero")
+	B.foes.clear()
+	ok("summon adds an enemy", B.summon("bat") and B.foes.size() == 1 and not B.summon("nobody"))
+	B.use_skill(B.party[1], "call", B.party[1])
+	ok("a skill with summon brings a foe", B.foes.size() == 2)
+	var boss: Dictionary = B.make_enemy("brute", "Brute")
+	boss["data"] = {"hp": 100, "phases": [{"hp_below": 0.5, "actions": [{"skill": "venom"}], "say": "Enough!", "commands": [{"c": "set_var", "name": "phase_two", "value": 1}]}]}
+	boss["max_hp"] = 100
+	boss["hp"] = 100
+	B.hurt(boss, 60)
+	ok("a boss changes phase once below the threshold", boss["phase"] == 1 and boss["actions"][0]["skill"] == "venom" and B._pending_commands.size() == 1)
+	B.hurt(boss, 5)
+	ok("a phase triggers only once", B._pending_commands.size() == 1)
+	B._pending_commands.clear()
+	var melee_back: Dictionary = B.make_enemy("slime", "S")
+	melee_back["data"] = {"row": "back", "hp": 20}
+	ok("the row comes from the fighter data", B._row_of(melee_back) == "back")
+	B.skills.erase("duet")
+	B.skills.erase("call")
 	var bat: Dictionary = B.make_enemy("bat", "Bat")
 	ok("immune enemies refuse a state", not B.add_state(bat, "poison") and B.add_state(bat, "sleep"))
 	bat["hp"] = 12
@@ -595,6 +634,19 @@ func _ready() -> void:
 	K.set_time(3, 23 * 60)
 	ok("overnight schedule entries wrap", K.where("mira")["map"] == "home" and K.where("mira", 3, 2 * 60)["map"] == "home")
 	ok("npcs_in lists who is there", K.npcs_in("home") == ["mira"] and K.npcs_in("shop").is_empty())
+	K.tints = {"Night": Color(0.3, 0.3, 0.6)}
+	ok("light colour follows the part of the day", K.light_color("Night") == Color(0.3, 0.3, 0.6) and K.light_color("Morning") == Color.WHITE)
+	K.tints = {}
+	ok("clock line shows weekday, time and phase", K.clock_line().contains(K.clock_text()) and K.clock_line().contains(K.phase_label()))
+	ok("month length comes from the months", K.month_length() == 10)
+	K.show_clock(true)
+	ok("clock shows in the corner", K.find_child("KilnClock", true, false) != null and K._hud_label.text == K.clock_line())
+	K.show_clock(false)
+	(func() -> void: await K.open_calendar()).call()
+	await get_tree().process_frame
+	ok("calendar marks today", K._calendar != null and K._calendar.find_child("Days", true, false).get_child_count() == K.weekdays.size() + K.weekdays.find(K.weekday(K.day() - K.day_of_month() + 1)) + 10)
+	K.close_calendar()
+	ok("calendar closes", K._calendar == null)
 	await E.run([{"c": "advance_time", "minutes": 120}, {"c": "set_var", "name": "after", "value": 1}], "tm")
 	ok("advance_time command", K.clock_text() == "01:00" and S.get_var("time.day") == 4)
 	await E.run([{"c": "advance_time", "to": "18:00"}], "tm2")
@@ -617,6 +669,11 @@ func _ready() -> void:
 	ok("first step is current", Q.current_step("cat")["id"] == "ask")
 	ok("finishing a step moves on", Q.finish_step("cat") and Q.current_step("cat")["id"] == "find" and S.get_var("quest.cat.step") == 1)
 	ok("unknown step is refused", not Q.finish_step("cat", "nope"))
+	Q.quests["cat"]["steps"][1]["map"] = "town"
+	Q.quests["cat"]["steps"][1]["marker"] = "well"
+	ok("quest markers follow the current step", Q.markers_for("res://maps/town.tscn") == [{"quest": "cat", "spawn": "well", "text": "Find the cat"}] and Q.markers_for("res://maps/other.tscn").is_empty())
+	Q.quests["cat"]["steps"][1].erase("map")
+	Q.quests["cat"]["steps"][1].erase("marker")
 	var done_ids: Array = []
 	Q.completed.connect(func(i: String) -> void: done_ids.append(i))
 	Q.finish_step("cat", "find")
@@ -653,6 +710,12 @@ func _ready() -> void:
 	ok("next level threshold", R.next_level_at("mira") == 50)
 	R.add("mira", 500)
 	ok("points stop at the maximum", R.points("mira") == 100 and R.level("mira") == "Close" and R.next_level_at("mira") == -1)
+	ok("met lists people with points", R.met() == ["mira"] or R.met()[0] == "mira")
+	(func() -> void: await R.open_window()).call()
+	await get_tree().process_frame
+	ok("relationship window lists people", R.window_open and R.find_child("Person_mira", true, false) != null)
+	R.close_window()
+	ok("relationship window closes", not R.window_open)
 	R.set_points("mira", 10)
 	ok("talking gives points once a day", R.talk("mira") == 2 and R.talk("mira") == 0 and R.points("mira") == 12)
 	K.set_time(K.day() + 1, 480)

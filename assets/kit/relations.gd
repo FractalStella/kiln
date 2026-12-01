@@ -6,6 +6,7 @@ extends Node
 #             "likes": ["flower"], "dislikes": ["junk"], "gift": 5, "talk": 2}}
 # Points are stored in the save as the variable rel.<id> and the level name as rel.<id>.level, so conditions on variables work.
 # Event command: {"c": "relation", "who": "mira", "add": 5} or {"set": 30} or {"talk": true} or {"gift": "flower"}
+#                {"c": "relations"} opens the relationship window (everyone met, level, points to the next level).
 
 ## Emitted when a character's points change.
 signal changed(id: String, points: int)
@@ -15,6 +16,11 @@ signal level_changed(id: String, level: String)
 const DATA_PATH := "res://kiln/relations.json"
 
 var people := {}
+var window_open := false
+var _layer: CanvasLayer = null
+
+## Emitted when the relationship window closes.
+signal window_closed
 
 
 func _ready() -> void:
@@ -27,6 +33,7 @@ func _register_commands() -> void:
 	if events == null:
 		return
 	events.register_command("relation", func(c: Dictionary) -> void: run_command(c))
+	events.register_command("relations", func(_c: Dictionary) -> void: await open_window())
 
 
 ## Re-reads kiln/relations.json (and mods).
@@ -170,3 +177,97 @@ func run_command(c: Dictionary) -> void:
 		talk(id)
 	if c.has("gift"):
 		gift(id, str(c["gift"]))
+
+
+## People with any points, or every person when [param everyone] is true, sorted by points.
+func met(everyone: bool = false) -> Array:
+	var out: Array = []
+	for id in people:
+		if everyone or points(str(id)) > 0:
+			out.append(str(id))
+	out.sort_custom(func(a: String, b: String) -> bool: return points(a) > points(b))
+	return out
+
+
+## Opens the relationship window. Await it.
+func open_window(everyone: bool = false) -> void:
+	if window_open:
+		return
+	window_open = true
+	_layer = CanvasLayer.new()
+	_layer.name = "KilnRelationsWindow"
+	_layer.layer = 60
+	var dim := ColorRect.new()
+	dim.color = Color(0, 0, 0, 0.55)
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_layer.add_child(dim)
+	var centre := CenterContainer.new()
+	centre.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_layer.add_child(centre)
+	var panel := PanelContainer.new()
+	panel.custom_minimum_size = Vector2(520, 360)
+	centre.add_child(panel)
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", 8)
+	panel.add_child(column)
+	var title := Label.new()
+	title.text = "Relationships"
+	title.add_theme_font_size_override("font_size", 22)
+	column.add_child(title)
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	column.add_child(scroll)
+	var list := VBoxContainer.new()
+	list.name = "People"
+	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(list)
+	var ids := met(everyone)
+	for id in ids:
+		var row := HBoxContainer.new()
+		row.name = "Person_" + id
+		row.add_theme_constant_override("separation", 12)
+		var who := Label.new()
+		who.text = person_name(id)
+		who.custom_minimum_size = Vector2(140, 0)
+		row.add_child(who)
+		var bar := ProgressBar.new()
+		bar.max_value = maxi(max_points(id), 1)
+		bar.value = points(id)
+		bar.show_percentage = false
+		bar.custom_minimum_size = Vector2(160, 16)
+		bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(bar)
+		var info := Label.new()
+		var next := next_level_at(id)
+		info.text = level_label(id) + ("" if next < 0 else "  (%d to go)" % (next - points(id)))
+		row.add_child(info)
+		list.add_child(row)
+	if ids.is_empty():
+		var none := Label.new()
+		none.text = "Nobody yet."
+		list.add_child(none)
+	var close := Button.new()
+	close.name = "Close"
+	close.text = "Close"
+	close.pressed.connect(close_window)
+	column.add_child(close)
+	add_child(_layer)
+	close.grab_focus.call_deferred()
+	await window_closed
+
+
+## Closes the relationship window.
+func close_window() -> void:
+	if not window_open:
+		return
+	window_open = false
+	if _layer != null:
+		_layer.queue_free()
+		_layer = null
+	window_closed.emit()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if window_open and event.is_action_pressed("ui_cancel"):
+		get_viewport().set_input_as_handled()
+		close_window()

@@ -10,6 +10,8 @@ signal closed
 @export var title_text := "Gallery"
 @export var silhouettes := true
 @export var show_unlock_all := false
+## Show only moments with this cast member (a moment's "cast" list). Empty shows a "Who" picker when moments name any.
+@export var character := ""
 
 
 func _hub_t(text: String) -> String:
@@ -19,6 +21,7 @@ func _hub_t(text: String) -> String:
 
 var _grid: GridContainer
 var _filter: OptionButton
+var _who: OptionButton
 var _count: Label
 var _page := 0
 var _pages_total := 0
@@ -48,6 +51,10 @@ func _ready() -> void:
 	_filter = OptionButton.new()
 	_filter.item_selected.connect(func(_i: int) -> void: refresh())
 	head.add_child(_filter)
+	_who = OptionButton.new()
+	_who.name = "Who"
+	_who.item_selected.connect(func(_i: int) -> void: refresh())
+	head.add_child(_who)
 	if show_unlock_all:
 		var all := CheckButton.new()
 		all.name = "UnlockAll"
@@ -80,7 +87,29 @@ func _ready() -> void:
 				tags[t] = true
 	for t in tags:
 		_filter.add_item(str(t))
+	_who.add_item("Everyone")
+	var people := {}
+	if hub != null:
+		for id in hub.visible_ids():
+			for who in hub.moments[id].get("cast", []):
+				people[str(who)] = true
+	for who in people:
+		var label := str(who)
+		if hub != null and hub.has_method("character"):
+			label = str(hub.character(str(who)).get("name", who))
+		_who.add_item(_hub_t(label))
+		_who.set_item_metadata(_who.item_count - 1, str(who))
+	_who.visible = character == "" and not people.is_empty()
 	refresh()
+
+
+## The cast member the gallery shows now ("" = everyone).
+func who() -> String:
+	if character != "":
+		return character
+	if _who == null or _who.selected <= 0:
+		return ""
+	return str(_who.get_item_metadata(_who.selected))
 
 
 func refresh() -> void:
@@ -95,6 +124,8 @@ func refresh() -> void:
 	for id in hub.visible_ids():
 		var m: Dictionary = hub.moments[id]
 		if tag != "" and not (m.get("tags", []) as Array).has(tag):
+			continue
+		if who() != "" and not (m.get("cast", []) as Array).has(who()):
 			continue
 		shown += 1
 		var open: bool = hub.is_unlocked(id)

@@ -1,6 +1,7 @@
 extends CanvasLayer
 
 # Quests and a journal window.
+# Quest markers: "map" and "marker" (a KilnSpawn name) on a quest or a step put a "!" there while it is the current step.
 # Data in res://kiln/quests.json: {"find_cat": {"title": "Lost cat", "desc": "...", "steps": [{"id": "ask", "text": "Ask around"}, {"id": "find", "text": "Find the cat"}],
 #   "reward": {"gold": 50, "items": {"potion": 2}, "commands": [event commands]}}}
 # State is stored in the save and mirrored in the variable quest.<id> ("active", "done", "failed", or "" before it starts) and
@@ -108,6 +109,20 @@ func current_step(id: String) -> Dictionary:
 		if not done.has(str(step["id"])):
 			return step
 	return {}
+
+
+## Active quests that point at [param map] (a scene path or its file name without extension):
+## [{"quest", "spawn", "text"}]. A step's own "map"/"marker" wins over the quest's.
+func markers_for(map: String) -> Array:
+	var out := []
+	for id in list("active"):
+		var step := current_step(id)
+		var q: Dictionary = quests.get(id, {})
+		var where := str(step.get("map", q.get("map", "")))
+		if where == "" or (where != map and where != map.get_file().get_basename()):
+			continue
+		out.append({"quest": id, "spawn": str(step.get("marker", q.get("marker", ""))), "text": _t(str(step.get("text", q.get("title", id))))})
+	return out
 
 
 func _write(id: String, rec: Dictionary) -> void:

@@ -16,6 +16,13 @@ enum Mode { STAND, ROUTE, WANDER, FOLLOW_PATH }
 @export var route: Array[Vector2] = []
 @export var schedule_id := ""
 @export var schedule_map := ""
+## Optional KilnPath used when walking in or out for a schedule change.
+@export var path_grid: NodePath
+
+var _entry := {}
+var _scheduled := false
+var _leaving := false
+var _mode_before: Mode = Mode.STAND
 
 var path: Array[Vector2] = []
 var _wait := 0.0
@@ -34,21 +41,69 @@ func _ready() -> void:
 			apply_schedule()
 
 
-## Shows the character only while KilnTime puts them on this map, and moves them to the spawn the entry names.
+## Shows the character only while KilnTime puts them on this map. A changed entry walks the character to its new spot,
+## and the entry's "leave" / "enter" spawn points make them walk out of or into the map instead of popping.
 func apply_schedule() -> void:
 	var clock := get_node_or_null("/root/KilnTime")
 	if clock == null or schedule_id == "":
 		return
 	var entry: Dictionary = clock.where(schedule_id)
+	if _scheduled and entry == _entry:
+		return
+	var first := not _scheduled
+	var old := _entry
 	var here: bool = str(entry.get("map", "")) == schedule_map
+	var was_here: bool = str(old.get("map", "")) == schedule_map
+	_entry = entry
+	_scheduled = true
+	var goal := _spawn_point(str(entry.get("spawn", "")))
+	if not first:
+		if was_here and not here and visible:
+			var exit := _spawn_point(str(old.get("leave", "")))
+			if exit != null:
+				_leaving = true
+				_go(exit.global_position)
+				return
+		if here and not was_here:
+			var door := _spawn_point(str(entry.get("enter", "")))
+			if door != null:
+				_leaving = false
+				visible = true
+				set_physics_process(true)
+				global_position = door.global_position
+				if goal != null:
+					_home = goal.global_position
+					_go(goal.global_position)
+				return
+		if here and was_here and goal != null and visible:
+			_home = goal.global_position
+			_go(goal.global_position)
+			return
+	_leaving = false
 	visible = here
 	set_physics_process(here)
-	if here and str(entry.get("spawn", "")) != "":
-		for m in get_tree().get_nodes_in_group("kiln_spawn"):
-			if str(m.get("spawn_name")) == str(entry["spawn"]) or m.name == str(entry["spawn"]):
-				global_position = m.global_position
-				_home = global_position
-				break
+	if here and goal != null:
+		global_position = goal.global_position
+		_home = global_position
+
+
+func _spawn_point(spawn: String) -> Node2D:
+	if spawn == "":
+		return null
+	for m in get_tree().get_nodes_in_group("kiln_spawn"):
+		if str(m.get("spawn_name")) == spawn or m.name == spawn:
+			return m
+	return null
+
+
+func _go(target: Vector2) -> void:
+	if mode != Mode.FOLLOW_PATH:
+		_mode_before = mode
+	var grid := get_node_or_null(path_grid) if not path_grid.is_empty() else null
+	if grid is KilnPath and walk_to(grid, target):
+		return
+	var points: Array[Vector2] = [target]
+	walk_path(points)
 
 
 func _physics_process(delta: float) -> void:
@@ -76,7 +131,12 @@ func _physics_process(delta: float) -> void:
 				_wait = wait_time
 		Mode.FOLLOW_PATH:
 			if path.is_empty():
-				mode = Mode.STAND
+				mode = _mode_before
+				_mode_before = Mode.STAND
+				if _leaving:
+					_leaving = false
+					visible = false
+					set_physics_process(false)
 				arrived.emit()
 				return
 			if _step_to(path[0], delta):

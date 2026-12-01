@@ -7,6 +7,10 @@ extends Node
 #    "phases": [{"name": "Morning", "from": "06:00"}, {"name": "Night", "from": "21:00"}],
 #    "holidays": [{"name": "Festival", "month": 2, "day": 14}],
 #    "schedules": {"mira": [{"days": ["Mon", "Tue"], "from": "09:00", "to": "17:00", "map": "shop", "spawn": "counter", "doing": "works"}]}}
+# Also: "tint": [{"phase": "Night", "color": "#5060a0"}] tints 2D maps by part of the day (CanvasModulate "KilnDayLight"),
+#   "clock": true shows a clock in the corner from the start. Schedule entries may name "enter"/"leave" spawn points:
+#   a KilnNPC then walks in from / out to them instead of popping in and out.
+# Event commands: {"c": "clock", "show": true}, {"c": "calendar"} (opens the calendar window).
 # The clock is stored in the save (variables time.day, time.hour, time.minute, time.weekday, time.phase, time.month,
 # time.holiday), so event conditions on variables work for "after dark" or "on Fridays".
 # Event commands: {"c": "advance_time", "minutes": 30} or {"to": "18:00"} or {"days": 1}; {"c": "set_time", "day": 3, "time": "07:00"}
@@ -34,6 +38,15 @@ var year_start := 1
 var _day := 1
 var _minute := 480
 var _ready_done := false
+var tints := {}
+var lighting := true
+var clock_on_start := false
+var _hud: CanvasLayer = null
+var _hud_label: Label = null
+var _calendar: CanvasLayer = null
+
+## Emitted when the calendar window closes.
+signal calendar_closed
 
 
 func _ready() -> void:
@@ -48,6 +61,13 @@ func _ready() -> void:
 	_sync()
 	_ready_done = true
 	_register_commands.call_deferred()
+	minute_changed.connect(func(_m: int) -> void: _update_clock())
+	phase_changed.connect(func(_p: String) -> void: apply_light(true))
+	if get_tree().has_signal("scene_changed"):
+		get_tree().connect("scene_changed", func() -> void: apply_light(false))
+	apply_light.call_deferred(false)
+	if clock_on_start:
+		show_clock.call_deferred(true)
 
 
 func _register_commands() -> void:
@@ -61,6 +81,8 @@ func _register_commands() -> void:
 			advance_days(int(c["days"]), str(c.get("at", "")))
 		else:
 			advance(int(c.get("minutes", 0))))
+	events.register_command("clock", func(c: Dictionary) -> void: show_clock(bool(c.get("show", true))))
+	events.register_command("calendar", func(_c: Dictionary) -> void: await open_calendar())
 	events.register_command("set_time", func(c: Dictionary) -> void: set_time(int(c.get("day", _day)), parse_time(str(c.get("time", clock_text())))))
 
 
@@ -83,6 +105,16 @@ func reload() -> void:
 	if parsed.has("holidays"):
 		holidays = parsed["holidays"]
 	schedules = parsed.get("schedules", {})
+	clock_on_start = bool(parsed.get("clock", false))
+	tints.clear()
+	var tint: Variant = parsed.get("tint", [])
+	if tint is Dictionary:
+		for key in tint:
+			tints[str(key)] = Color.from_string(str(tint[key]), Color.WHITE)
+	elif tint is Array:
+		for entry in tint:
+			if entry is Dictionary:
+				tints[str(entry.get("phase", ""))] = Color.from_string(str(entry.get("color", "#ffffff")), Color.WHITE)
 
 
 func _save() -> Node:
@@ -334,3 +366,155 @@ func npcs_in(map_id: String) -> Array:
 ## True when the character's schedule puts them on that map now.
 func scheduled_here(npc_id: String, map_id: String) -> bool:
 	return str(where(npc_id).get("map", "")) == map_id
+
+
+# ---- light, clock and calendar ------------------------------------------------------
+## The tint for a part of the day (white when none is set).
+func light_color(phase_name: String = "") -> Color:
+	return tints.get(phase() if phase_name == "" else phase_name, Color.WHITE)
+
+
+## Tints the current 2D map for the part of the day. Does nothing without "tint" data or with [member lighting] off.
+func apply_light(animate: bool = true) -> void:
+	if not lighting or tints.is_empty() or not is_inside_tree():
+		return
+	var scene := get_tree().current_scene
+	if scene == null or not (scene is Node2D):
+		return
+	var mod := scene.get_node_or_null("KilnDayLight") as CanvasModulate
+	if mod == null:
+		mod = CanvasModulate.new()
+		mod.name = "KilnDayLight"
+		mod.color = light_color()
+		scene.add_child(mod)
+		return
+	if animate:
+		create_tween().tween_property(mod, "color", light_color(), 1.5)
+	else:
+		mod.color = light_color()
+
+
+## The line the clock shows: weekday, time, part of the day and any holiday.
+func clock_line() -> String:
+	var line := "%s %s  %s" % [weekday_label(), clock_text(), phase_label()]
+	if holiday() != "":
+		line += "  " + _t(holiday())
+	return line
+
+
+## Shows or hides the clock in the top right corner.
+func show_clock(on: bool = true) -> void:
+	if not on:
+		if _hud != null:
+			_hud.queue_free()
+		_hud = null
+		_hud_label = null
+		return
+	if _hud != null:
+		return
+	_hud = CanvasLayer.new()
+	_hud.name = "KilnClock"
+	_hud.layer = 55
+	var panel := PanelContainer.new()
+	panel.anchor_left = 1.0
+	panel.anchor_right = 1.0
+	panel.offset_left = -260
+	panel.offset_right = -12
+	panel.offset_top = 12
+	panel.offset_bottom = 44
+	_hud.add_child(panel)
+	_hud_label = Label.new()
+	_hud_label.name = "Clock"
+	_hud_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	panel.add_child(_hud_label)
+	add_child(_hud)
+	_update_clock()
+
+
+func _update_clock() -> void:
+	if _hud_label != null:
+		_hud_label.text = clock_line()
+
+
+## Days in the month that [param at_day] falls in (7 when no months are set).
+func month_length(at_day: int = -1) -> int:
+	if months.is_empty():
+		return 7
+	return int(months[_month_and_day(_day if at_day < 0 else at_day)[0]]["days"])
+
+
+## Opens a calendar of this month with today and holidays marked. Await it.
+func open_calendar() -> void:
+	if _calendar != null:
+		return
+	_calendar = CanvasLayer.new()
+	_calendar.name = "KilnCalendar"
+	_calendar.layer = 62
+	var dim := ColorRect.new()
+	dim.color = Color(0, 0, 0, 0.55)
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_calendar.add_child(dim)
+	var centre := CenterContainer.new()
+	centre.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_calendar.add_child(centre)
+	var panel := PanelContainer.new()
+	centre.add_child(panel)
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", 8)
+	panel.add_child(column)
+	var title := Label.new()
+	title.name = "Title"
+	title.text = ("%s, year %d" % [month_label(), year()]) if not months.is_empty() else "Week of day %d" % _day
+	title.add_theme_font_size_override("font_size", 22)
+	column.add_child(title)
+	var grid := GridContainer.new()
+	grid.name = "Days"
+	grid.columns = weekdays.size()
+	column.add_child(grid)
+	for w in weekdays:
+		var head := Label.new()
+		head.text = _t(str(w))
+		head.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		head.custom_minimum_size = Vector2(44, 24)
+		grid.add_child(head)
+	var first := _day - day_of_month() + 1 if not months.is_empty() else _day - weekdays.find(weekday())
+	for i in weekdays.find(weekday(maxi(first, 1))):
+		grid.add_child(Control.new())
+	for d in month_length():
+		var at := first + d
+		var cell := Label.new()
+		cell.name = "Day_%d" % (d + 1)
+		cell.text = str(day_of_month(at)) if not months.is_empty() else str(at)
+		cell.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		cell.custom_minimum_size = Vector2(44, 28)
+		var feast := holiday(at)
+		if feast != "":
+			cell.add_theme_color_override("font_color", Color(1.0, 0.7, 0.2))
+			cell.tooltip_text = _t(feast)
+		if at == _day:
+			cell.add_theme_color_override("font_color", Color(0.45, 1.0, 0.55))
+			cell.text = "[" + cell.text + "]"
+		grid.add_child(cell)
+	var close := Button.new()
+	close.name = "Close"
+	close.text = "Close"
+	close.pressed.connect(close_calendar)
+	column.add_child(close)
+	add_child(_calendar)
+	close.grab_focus.call_deferred()
+	await calendar_closed
+
+
+## Closes the calendar window.
+func close_calendar() -> void:
+	if _calendar == null:
+		return
+	_calendar.queue_free()
+	_calendar = null
+	calendar_closed.emit()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if _calendar != null and event.is_action_pressed("ui_cancel"):
+		get_viewport().set_input_as_handled()
+		close_calendar()

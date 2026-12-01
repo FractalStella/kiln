@@ -86,3 +86,17 @@ fn batch_import_edits_only_existing_sidecars() {
     assert!(!d.join("cg/b.png.import").exists());
     let _ = std::fs::remove_dir_all(&d);
 }
+
+#[test]
+fn scene_moments_take_their_cover_or_the_first_picture_they_use() {
+    let d = std::env::temp_dir().join(format!("kiln-cover-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&d);
+    std::fs::create_dir_all(d.join("art")).unwrap();
+    image::RgbaImage::new(4, 4).save(d.join("art/bg.png")).unwrap();
+    std::fs::write(d.join("a.tscn"), "[ext_resource type=\"Texture2D\" path=\"res://missing.png\" id=\"1\"]\n[ext_resource type=\"Texture2D\" path=\"res://art/bg.png\" id=\"2\"]\n").unwrap();
+    assert_eq!(cover_source(&d, &json!({"path": "res://a.tscn"})).as_deref(), Some("res://art/bg.png"));
+    assert_eq!(cover_source(&d, &json!({"path": "res://a.tscn", "cover": "res://art/c.webp"})).as_deref(), Some("res://art/c.webp"));
+    assert_eq!(cover_source(&d, &json!({"path": "res://art/bg.png"})).as_deref(), Some("res://art/bg.png"));
+    assert_eq!(cover_source(&d, &json!({"path": "res://none.tscn"})), None);
+    let _ = std::fs::remove_dir_all(&d);
+}

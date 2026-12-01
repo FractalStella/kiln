@@ -93,6 +93,28 @@ fn from_res(project: &Path, r: &str) -> PathBuf {
     project.join(r.trim_start_matches("res://"))
 }
 
+pub(super) fn cover_source(project: &Path, m: &Value) -> Option<String> {
+    let direct = m["pages"].as_array().and_then(|a| a.first()).and_then(|v| v.as_str()).or_else(|| m["path"].as_str()).unwrap_or("");
+    if !direct.is_empty() && is_picture(Path::new(direct)) {
+        return Some(direct.to_string());
+    }
+    if let Some(cover) = m["cover"].as_str().filter(|c| !c.is_empty() && is_picture(Path::new(c))) {
+        return Some(cover.to_string());
+    }
+    let text = std::fs::read_to_string(from_res(project, direct)).ok()?;
+    let mut rest = text.as_str();
+    while let Some(at) = rest.find("res://") {
+        let tail = &rest[at..];
+        let end = tail.find(|c: char| c == '"' || c == '\'' || c.is_whitespace() || c == ')').unwrap_or(tail.len());
+        let candidate = &tail[..end];
+        if is_picture(Path::new(candidate)) && from_res(project, candidate).is_file() {
+            return Some(candidate.to_string());
+        }
+        rest = &tail[end.max(6)..];
+    }
+    None
+}
+
 pub(super) fn thumbnails(project: &Path, width: u32, height: u32, force: bool) -> (usize, Vec<String>) {
     let file = project.join("kiln").join("moments.json");
     let Some(mut moments) = std::fs::read_to_string(&file).ok().and_then(|t| serde_json::from_str::<Vec<Value>>(&t).ok()) else {
@@ -106,11 +128,7 @@ pub(super) fn thumbnails(project: &Path, width: u32, height: u32, force: bool) -
         if id.is_empty() || (!force && m["thumb"].as_str().is_some_and(|t| !t.is_empty())) {
             continue;
         }
-        let source =
-            m["pages"].as_array().and_then(|a| a.first()).and_then(|v| v.as_str()).or_else(|| m["path"].as_str()).unwrap_or("").to_string();
-        if source.is_empty() || !is_picture(Path::new(&source)) {
-            continue;
-        }
+        let Some(source) = cover_source(project, m) else { continue };
         let path = from_res(project, &source);
         match crate::imgfmt::open(&path) {
             Ok(img) => {

@@ -14,6 +14,10 @@ extends CanvasLayer
 #    "troops":  {"slimes": {"enemies": ["slime", "slime"], "can_escape": true, "win": [event commands], "lose": [event commands]}}}
 # Skill types: damage, heal, revive, states (only status changes). Targets: one_foe, all_foes, one_ally, all_allies, self.
 # "attack" and "guard" exist without being declared. An item with a "skill" field uses that skill in battle.
+# More fields: actor "row" (front/back), "portrait", "sprite" (+ enemy "frames" = frames in a horizontal strip);
+#   skill "sound", "animation" (picture), "ranged": true, "summon": enemy id, "combo": [skill ids partners must know];
+#   enemy "phases": [{"hp_below": 0.5, "actions": [...], "say": "text", "music": path, "commands": [event commands]}];
+#   troop "background", "music", "layout": "side" (foes left, party right). Back row takes and deals 25% less melee damage.
 # Event command: {"c": "battle", "troop": "slimes", "party": ["hero"], "can_lose": false}
 #   Runs the battle, stores "win", "lose" or "escape" in the variable battle_result, then the command's (or troop's)
 #   on_win / on_lose / on_escape lists. Losing without a lose list and without can_lose sets the switch game_over.
@@ -47,6 +51,10 @@ var _party_box: VBoxContainer = null
 var _menu_box: VBoxContainer = null
 var _log_label: Label = null
 var _choice: Variant = null
+var side_view := false
+var _pending_commands: Array = []
+var _music: AudioStreamPlayer = null
+var _paused_music: Node = null
 
 signal _menu_done
 
@@ -292,7 +300,12 @@ func targets_for(user: Dictionary, skill: Dictionary) -> Array:
 	var theirs: Array = foes if user["side"] == "party" else party
 	match str(skill.get("target", "one_foe")):
 		"one_foe", "all_foes":
-			return alive(theirs)
+			var living := alive(theirs)
+			if str(skill.get("target", "")) == "one_foe" and not bool(skill.get("ranged", false)):
+				var front := living.filter(func(b: Dictionary) -> bool: return str(b["data"].get("row", "front")) != "back")
+				if not front.is_empty() and user["side"] == "foes":
+					return front
+			return living
 		"one_ally", "all_allies":
 			return mine if str(skill.get("type", "")) == "revive" else alive(mine)
 		"self":
@@ -331,6 +344,27 @@ func hurt(target: Dictionary, amount: int) -> void:
 		for id in target["states"].keys():
 			if bool(state_info(id).get("wake_on_hit", false)):
 				remove_state(target, id)
+		_check_phases(target)
+
+
+func _check_phases(b: Dictionary) -> void:
+	if b["side"] != "foes":
+		return
+	var phases: Array = b["data"].get("phases", [])
+	var reached := int(b.get("phase", 0))
+	for i in range(reached, phases.size()):
+		var entry: Dictionary = phases[i]
+		if float(b["hp"]) / float(b["max_hp"]) >= float(entry.get("hp_below", 0.5)):
+			break
+		b["phase"] = i + 1
+		if entry.has("actions"):
+			b["actions"] = entry["actions"]
+		if str(entry.get("say", "")) != "":
+			message("%s: %s" % [b["name"], _t(str(entry["say"]))])
+		if str(entry.get("music", "")) != "":
+			_play_music(str(entry["music"]))
+		if entry.has("commands"):
+			_pending_commands.append(entry["commands"])
 
 
 ## Restores hp up to the maximum.
@@ -351,6 +385,13 @@ func resolve(user: Dictionary, skill_id: String, target: Dictionary) -> Dictiona
 			return out
 		var power := float(skill.get("base", 0)) + float(skill.get("scale", 1.0)) * stat(user, str(skill.get("stat", "attack")))
 		var guard := 0.0 if bool(skill.get("pierce", false)) else float(skill.get("defense_factor", 0.5)) * stat(target, "defense")
+		if skill.has("combo"):
+			power *= 1.0 + 0.5 * combo_partners(user, skill).size()
+		if not bool(skill.get("ranged", false)) and str(skill.get("type", "damage")) == "damage":
+			if _row_of(user) == "back":
+				power *= 0.75
+			if _row_of(target) == "back":
+				power *= 0.75
 		var raw := maxf(power - guard, 1.0)
 		raw *= rng.randf_range(0.9, 1.1) * _element_factor(target, str(skill.get("element", "")))
 		if bool(target["guarding"]):
@@ -387,11 +428,52 @@ func can_use(user: Dictionary, skill_id: String) -> bool:
 	var skill := skill_info(skill_id)
 	if skill.is_empty() or int(user["mp"]) < int(skill.get("mp", 0)):
 		return false
+	if skill.has("combo") and combo_partners(user, skill).size() < skill["combo"].size():
+		return false
 	if skill_id != "attack":
 		for id in user["states"]:
 			if bool(state_info(id).get("no_skills", false)):
 				return false
 	return true
+
+
+## Living allies who each know one of the skills a combo needs (one ally per listed skill).
+func combo_partners(user: Dictionary, skill: Dictionary) -> Array:
+	var out: Array = []
+	var mine: Array = party if user["side"] == "party" else foes
+	for need in skill.get("combo", []):
+		for b in alive(mine):
+			if b != user and b not in out and str(need) in b["skills"]:
+				out.append(b)
+				break
+	return out
+
+
+## Puts a copy of enemy [param id] into the fight. Returns false when the field is full (six foes).
+func summon(id: String) -> bool:
+	if not enemies.has(id) or foes.size() >= 6:
+		return false
+	var label := _t(str(enemies[id].get("name", id)))
+	foes.append(make_enemy(id, label))
+	message("%s joins the fight." % label)
+	return true
+
+
+## Changes the front/back order of the party; ids not listed keep their place after the listed ones.
+func set_formation(ids: Array) -> void:
+	var ordered: Array = []
+	for id in ids:
+		for b in party:
+			if b["id"] == id:
+				ordered.append(b)
+	for b in party:
+		if b not in ordered:
+			ordered.append(b)
+	party = ordered
+
+
+func _row_of(b: Dictionary) -> String:
+	return str(b["data"].get("row", "front"))
 
 
 ## Spends mp and applies a skill to its targets. Returns the results.
@@ -411,8 +493,12 @@ func use_skill(user: Dictionary, skill_id: String, target: Dictionary) -> Array:
 			var pool := targets_for(user, skill)
 			chosen = [pool[0]] if not pool.is_empty() else []
 	var results: Array = []
+	_sfx(str(skill.get("sound", "")))
+	_effect(str(skill.get("animation", "")))
 	for t in chosen:
 		results.append(resolve(user, skill_id, t))
+	if skill.has("summon"):
+		summon(str(skill["summon"]))
 	return results
 
 
@@ -509,7 +595,7 @@ func confused(b: Dictionary) -> bool:
 func enemy_action(b: Dictionary) -> Dictionary:
 	var pool: Array = []
 	var total := 0.0
-	for entry in b["data"].get("actions", [{"skill": "attack", "weight": 1}]):
+	for entry in b.get("actions", b["data"].get("actions", [{"skill": "attack", "weight": 1}])):
 		if entry.has("hp_below") and float(b["hp"]) / float(b["max_hp"]) >= float(entry["hp_below"]):
 			continue
 		if entry.has("turn_min") and turn < int(entry["turn_min"]):
@@ -587,7 +673,10 @@ func run(troop: String, party_override: Array = []) -> String:
 	if foes.is_empty() or party.is_empty():
 		active = false
 		return "win" if party.size() > 0 else "lose"
+	var layout := str(troops.get(troop, {}).get("layout", ""))
+	side_view = layout == "side"
 	_build_ui()
+	_play_music(str(troops.get(troop, {}).get("music", "")))
 	message("%s appear." % ", ".join(foes.map(func(b: Dictionary) -> String: return b["name"])))
 	var outcome := ""
 	while outcome == "":
@@ -609,6 +698,7 @@ func run(troop: String, party_override: Array = []) -> String:
 				action = await _choose_action(b)
 			outcome = perform(b, action)
 			end_turn_of(b)
+			await _run_pending()
 			await _beat()
 			if outcome == "":
 				outcome = result()
@@ -617,9 +707,69 @@ func run(troop: String, party_override: Array = []) -> String:
 		_give_rewards()
 	store_party()
 	await _beat()
+	_stop_music()
 	_close_ui()
 	finished.emit(outcome)
 	return outcome
+
+
+func _run_pending() -> void:
+	var events := get_node_or_null("/root/KilnEvents")
+	while not _pending_commands.is_empty():
+		var list: Array = _pending_commands.pop_front()
+		if events != null:
+			await events.run(list, "battle:phase")
+
+
+func _play_music(path: String) -> void:
+	if path == "" or not ResourceLoader.exists(path):
+		return
+	if _music == null:
+		_paused_music = get_node_or_null("/root/KilnEvents/KilnMusic")
+		if _paused_music != null:
+			_paused_music.stream_paused = true
+		_music = AudioStreamPlayer.new()
+		_music.bus = "Music" if AudioServer.get_bus_index("Music") >= 0 else "Master"
+		add_child(_music)
+	var stream = load(path)
+	if "loop" in stream:
+		stream.loop = true
+	_music.stream = stream
+	_music.play()
+
+
+func _stop_music() -> void:
+	if _music != null:
+		_music.queue_free()
+		_music = null
+	if _paused_music != null and is_instance_valid(_paused_music):
+		_paused_music.stream_paused = false
+	_paused_music = null
+
+
+func _sfx(path: String) -> void:
+	if path == "" or not ResourceLoader.exists(path) or not show_ui:
+		return
+	var player := AudioStreamPlayer.new()
+	player.stream = load(path)
+	player.bus = "SFX" if AudioServer.get_bus_index("SFX") >= 0 else "Master"
+	player.finished.connect(player.queue_free)
+	add_child(player)
+	player.play()
+
+
+func _effect(path: String) -> void:
+	if path == "" or _root == null or not ResourceLoader.exists(path):
+		return
+	var pic := TextureRect.new()
+	pic.name = "Effect"
+	pic.texture = load(path)
+	pic.set_anchors_preset(Control.PRESET_CENTER)
+	pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.add_child(pic)
+	var tween := create_tween()
+	tween.tween_property(pic, "modulate:a", 0.0, 0.5)
+	tween.tween_callback(pic.queue_free)
 
 
 func _beat() -> void:
@@ -708,8 +858,17 @@ func _build_ui() -> void:
 	_root = Control.new()
 	_root.name = "KilnBattleWindow"
 	_root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	var backdrop := str(troops.get(troop_id, {}).get("background", ""))
+	if backdrop != "" and ResourceLoader.exists(backdrop):
+		var wall := TextureRect.new()
+		wall.name = "Background"
+		wall.texture = load(backdrop)
+		wall.set_anchors_preset(Control.PRESET_FULL_RECT)
+		wall.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		wall.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		_root.add_child(wall)
 	var dim := ColorRect.new()
-	dim.color = Color(0, 0, 0, 0.65)
+	dim.color = Color(0, 0, 0, 0.65 if backdrop == "" else 0.3)
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_root.add_child(dim)
 	var column := VBoxContainer.new()
@@ -784,6 +943,34 @@ func _bar_row(b: Dictionary, with_mp: bool) -> HBoxContainer:
 	return row
 
 
+func _battler_view(b: Dictionary) -> Control:
+	var path := str(b["data"].get("sprite", ""))
+	if path == "" or not ResourceLoader.exists(path):
+		return null
+	var texture: Texture2D = load(path)
+	var frames := maxi(int(b["data"].get("frames", 1)), 1)
+	var holder := TextureRect.new()
+	holder.name = "Battler_" + str(b["id"])
+	holder.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	holder.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	holder.custom_minimum_size = Vector2(96, 96)
+	if frames > 1:
+		var atlas := AtlasTexture.new()
+		atlas.atlas = texture
+		var width := texture.get_width() / frames
+		atlas.region = Rect2(0, 0, width, texture.get_height())
+		holder.texture = atlas
+		var tween := holder.create_tween().set_loops()
+		for i in frames:
+			tween.tween_callback(func() -> void: atlas.region = Rect2(i * width, 0, width, texture.get_height()))
+			tween.tween_interval(0.15)
+	else:
+		holder.texture = texture
+	if not is_alive(b):
+		holder.modulate = Color(1, 1, 1, 0.3)
+	return holder
+
+
 func _refresh_ui() -> void:
 	if _root == null:
 		return
@@ -791,6 +978,28 @@ func _refresh_ui() -> void:
 		for child in box.get_children():
 			box.remove_child(child)
 			child.queue_free()
+	var stage := HBoxContainer.new()
+	stage.name = "Stage"
+	stage.add_theme_constant_override("separation", 16)
+	stage.alignment = BoxContainer.ALIGNMENT_BEGIN if not side_view else BoxContainer.ALIGNMENT_CENTER
+	var foe_sprites := HBoxContainer.new()
+	var party_sprites := HBoxContainer.new()
+	var spacer := Control.new()
+	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	for b in foes:
+		var view := _battler_view(b)
+		if view != null:
+			foe_sprites.add_child(view)
+	for b in party:
+		var view := _battler_view(b)
+		if view != null and side_view:
+			party_sprites.add_child(view)
+	if foe_sprites.get_child_count() > 0 or party_sprites.get_child_count() > 0:
+		stage.add_child(foe_sprites)
+		if side_view:
+			stage.add_child(spacer)
+			stage.add_child(party_sprites)
+		_foe_box.add_child(stage)
 	for b in foes:
 		var row := _bar_row(b, false)
 		if not is_alive(b):
