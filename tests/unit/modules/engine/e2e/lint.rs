@@ -314,3 +314,24 @@ fn e2e_the_project_check_only_asks_the_engine_again_when_something_changed() {
         h.state().eng.project_lint_pending == 0 && !h.state().eng.project_diags.iter().any(|(owner, _)| *owner == path)
     });
 }
+
+#[test]
+#[ignore]
+fn e2e_built_in_movement_properties_are_not_reported_as_missing() {
+    if !need_engine() {
+        return;
+    }
+    let mut h = app();
+    let proj = new_game(&mut h, "2D project", "ClassDb");
+    let path: PathBuf = proj.join("mover.gd");
+    std::fs::write(&path, "extends CharacterBody2D\n\nfunc f(other: Node2D, body: Node3D) -> void:\n\tvelocity.x += 1.0\n\tglobal_position += transform.x\n\tother.global_position = global_position\n\tbody.global_transform = body.transform\n\tvar unused_thing: int = 3\n").unwrap();
+    open_script(&mut h, &path);
+    until(&mut h, 60, "the engine's answer", |h| has_engine_warning(h, &path));
+    std::thread::sleep(Duration::from_millis(1500));
+    wait_frames(&mut h, 6);
+    let found = diags_of(&h, &path);
+    assert!(found.iter().all(|d| d.msg.contains("UNUSED_")), "{:?}", found.iter().map(|d| &d.msg).collect::<Vec<_>>());
+    let source = std::fs::read_to_string(&path).unwrap();
+    let local = crate::ember::lint::lint(&source, crate::ember::ast::Style::Gd, &crate::ember::ide::Db::new(), &[]);
+    assert!(local.iter().all(|d| !d.msg.contains("velocity") && !d.msg.contains("global_position") && !d.msg.contains("transform")));
+}
