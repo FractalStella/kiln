@@ -1171,6 +1171,9 @@ impl Engine {
                 if let Some(w) = workspace {
                     self.apply_workspace(w);
                 }
+                if crate::dev_env("KILN_ENGINE_SHOT_ADD").is_ok() {
+                    self.dlg = Some(Dlg::AddNode { parent: ".".into(), q: String::new(), name: String::new() });
+                }
                 if let Ok(fp) = crate::dev_env("KILN_ENGINE_SHOT_FILE") {
                     let p = PathBuf::from(fp);
                     self.run(Act::OpenFile(p.clone()));

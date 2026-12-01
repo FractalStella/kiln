@@ -67,6 +67,16 @@ fn chain(tree: &[(String, String, bool)], class: &str) -> Vec<String> {
     out
 }
 
+pub(super) fn not_for_games(class: &str) -> bool {
+    class.starts_with("Editor")
+        || class.starts_with("ScriptEditor")
+        || class.starts_with("GridMapEditor")
+        || matches!(
+            class,
+            "MissingNode" | "InstancePlaceholder" | "FileSystemDock" | "ScriptCreateDialog" | "OpenXRBindingModifierEditor" | "OpenXRInteractionProfileEditorBase"
+        )
+}
+
 fn create_class(parent: &str, class: &str) -> Act {
     match kinds::KINDS.iter().find(|k| k.class == class && !k.preset.is_empty()) {
         Some(k) => create(parent, k),
@@ -141,6 +151,8 @@ pub(super) fn window(
         .data_mut(|d| d.get_temp::<std::collections::HashSet<String>>(open_id))
         .unwrap_or_else(|| ["Node".to_string()].into_iter().collect());
     let mut children: HashMap<&str, Vec<&(String, String, bool)>> = HashMap::new();
+    let tree: Vec<(String, String, bool)> = tree.iter().filter(|e| !not_for_games(&e.0)).cloned().collect();
+    let tree: &[(String, String, bool)] = &tree;
     for entry in tree {
         if !entry.1.is_empty() {
             children.entry(entry.1.as_str()).or_default().push(entry);
