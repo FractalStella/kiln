@@ -4,6 +4,12 @@
 - Owner: no new features; stability, UX, colour, Forge usability, team ownership visible everywhere. "dont stop until I tell you" = keep going, never end the turn.
 - Findings and fixes are logged in Plans/Polish.md. Commit per piece; installed after the last full suite; no push/release.
 
+## This session (2026-12-01 late)
+- Owner: Settings/Git/Team are not modules -> panels over the work (Decisions "Panels, not modules"). Anything Kiln can do itself must be automatic, no extra buttons.
+- Done + committed: panels; board and Story conflicts auto-combine on pull/merge; Story ink follows graph; Forge Rescan/Refresh, Git Refresh, Scenes Reload assets removed.
+- Owner: test ONCE at the end; re-run only to check fixes.
+- Next: one tools/test.sh quick run, then ./install.sh. Ideas left: more auto-instead-of-button sweeps (rig2d Sync now / Refresh options, pose Rebuild skeleton).
+
 ## State
 - **Released 0.30.0** (2026-12-01, Linux + Windows on kiln-releases, site deployed, installed locally). 0 open Gaps lines.
 - Source commits are local on master, not pushed. Never git checkout/reset/stash/clean without asking.
