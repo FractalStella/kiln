@@ -3599,6 +3599,12 @@ impl Tab for Board {
                         .desired_width(170.0),
                 )
                 .on_hover_text("Text, key (KLN-12), owner or label");
+                if let Some(me) = crate::team::load().mine().map(|m| m.name.clone()) {
+                    let on = self.quick.who.eq_ignore_ascii_case(&me);
+                    if theme::icon_text_button(ui, "pose", "My cards", on, "Show only the cards with your name").clicked() {
+                        self.quick.who = if on { String::new() } else { me };
+                    }
+                }
                 let q = &mut self.quick;
                 let n = [q.overdue, q.soon, q.high, q.blocked, q.hide_done].iter().filter(|x| **x).count()
                     + (!q.who.is_empty()) as usize

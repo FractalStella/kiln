@@ -22,3 +22,4 @@ Owner: "dont stop until I tell you". Keep picking the next polish item; never en
 - FIXED Forge: Create node hides editor-only types; one orange action per screen (Scene: + Node); export pill gone from the inspector.
 - NOT REPRODUCED: Windows engine crash (opened, saved and played under Wine). Message now names the error and saves .kiln/engine-crash.log.
 - Full suite passed 2026-12-01 ~20:30 after the git/team work; later changes compile and their area tests pass.
+- FIXED team: pull merges, reverts, stashes and history rewrites used git config only (fail on a fresh PC) - now all use the Kiln identity.
