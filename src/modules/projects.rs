@@ -593,7 +593,7 @@ impl Tab for Projects {
                 ui.add(egui::TextEdit::singleline(&mut self.search).hint_text("Search").desired_width(160.0));
             },
             |ui| {
-                if theme::primary_button(ui, "plus", "New project", "Start a project from a template").clicked() {
+                if theme::quiet_button(ui, "+ New project", "Start a project from a template").clicked() {
                     want_new = true;
                 }
                 theme::more_menu(ui, "More", |ui| {
