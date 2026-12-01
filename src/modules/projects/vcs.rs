@@ -170,21 +170,26 @@ pub fn has_tracked_changes(p: &Path) -> bool {
 }
 
 pub fn author(repo: &Repository) -> Result<git2::Signature<'static>, String> {
-    let configured = repo.signature().ok();
-    if let Some(me) = crate::team::identity().filter(|m| !m.name.trim().is_empty()) {
+    let configured = repo.signature().ok().map(|s| (s.name().unwrap_or("").to_string(), s.email().unwrap_or("").to_string()));
+    let (name, email) = who_commits(crate::team::identity(), configured)?;
+    git2::Signature::now(&name, &email).map_err(e)
+}
+
+pub fn who_commits(me: Option<crate::team::Member>, configured: Option<(String, String)>) -> Result<(String, String), String> {
+    if let Some(me) = me.filter(|m| !m.name.trim().is_empty()) {
         let handle = me.github.trim().trim_start_matches('@').to_string();
         let email = if !me.email.trim().is_empty() {
             me.email.trim().to_string()
-        } else if let Some(mail) = configured.as_ref().and_then(|s| s.email().map(String::from)).filter(|m| !m.is_empty()) {
+        } else if let Some(mail) = configured.as_ref().map(|c| c.1.clone()).filter(|m| !m.is_empty()) {
             mail
         } else if !handle.is_empty() {
             format!("{handle}@users.noreply.github.com")
         } else {
             return Err(format!("Add your e-mail to {} in Team, so your commits can be matched to you", me.name.trim()));
         };
-        return git2::Signature::now(me.name.trim(), &email).map_err(e);
+        return Ok((me.name.trim().to_string(), email));
     }
-    configured.ok_or_else(|| "Choose who you are first: press “Who are you?” at the top of Kiln".to_string())
+    configured.filter(|c| !c.0.is_empty()).ok_or_else(|| "Choose who you are first: press “Who are you?” at the top of Kiln".to_string())
 }
 
 pub fn commit_staged(p: &Path, msg: &str, amend: bool) -> Result<String, String> {

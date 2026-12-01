@@ -26,3 +26,4 @@ Owner: "dont stop until I tell you". Keep picking the next polish item; never en
 - Suite 2026-12-01 ~21:40: all window and engine tests pass (one passed on retry: per-function timing); unit 1360/1360 when run alone. Installed.
 - TEAM: teammates' new commits show in the top bar everywhere (fetch every 3 min), yellow "Get the team's work"; Board "My cards"; removing a plugin keeps edited scripts; every commit path uses the Kiln identity.
 - FIXED: engine-stopped screen was one cut-off line; now a panel with reason, Try again, crash log, Copy details.
+- Windows engine rebuilt 21:40 (dist tarball). Print traces on Windows not verified (game process needs Kiln to drive it).

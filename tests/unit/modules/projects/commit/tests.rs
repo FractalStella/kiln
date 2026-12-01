@@ -233,21 +233,11 @@ fn changes_page_screenshots() {
 }
 #[test]
 fn commits_use_who_you_are_in_kiln_even_without_git_setup() {
-    let d = std::env::temp_dir().join(format!("kiln-commit-noconfig-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&d);
-    std::fs::create_dir_all(&d).unwrap();
-    let r = git2::Repository::init(&d).unwrap();
-    let mut c = r.config().unwrap();
-    let _ = c.remove("user.name");
-    let _ = c.remove("user.email");
-    let before = crate::team::identity();
-    crate::team::set_identity(Some(&crate::team::Member { name: "Rae Ito".into(), github: "@raeito".into(), ..Default::default() })).unwrap();
-    std::fs::write(d.join("a.txt"), "x").unwrap();
-    vcs::stage_all(&d).unwrap();
-    let made = vcs::commit_staged(&d, "first", false);
-    crate::team::set_identity(before.as_ref()).unwrap();
-    made.unwrap();
-    let head = r.head().unwrap().peel_to_commit().unwrap();
-    assert_eq!(head.author().name(), Some("Rae Ito"));
-    let _ = std::fs::remove_dir_all(d);
+    use crate::team::Member;
+    let rae = |email: &str, github: &str| Some(Member { name: "Rae Ito".into(), email: email.into(), github: github.into(), ..Default::default() });
+    assert_eq!(vcs::who_commits(rae("rae@x.dev", ""), None).unwrap(), ("Rae Ito".into(), "rae@x.dev".into()));
+    assert_eq!(vcs::who_commits(rae("", "@raeito"), None).unwrap().1, "raeito@users.noreply.github.com");
+    assert_eq!(vcs::who_commits(rae("", ""), Some(("git".into(), "g@x.dev".into()))).unwrap(), ("Rae Ito".into(), "g@x.dev".into()));
+    assert!(vcs::who_commits(rae("", ""), None).unwrap_err().contains("e-mail"));
+    assert!(vcs::who_commits(None, None).unwrap_err().contains("Who are you"));
 }
