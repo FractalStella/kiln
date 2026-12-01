@@ -343,7 +343,7 @@ impl CutsceneEditor {
                 pos2(x + 2.0, rect.top() + 12.0),
                 egui::Align2::LEFT_CENTER,
                 format!("{s:.0}"),
-                egui::FontId::proportional(10.0),
+                egui::FontId::proportional(11.0),
                 theme::BONE3,
             );
             s += step;

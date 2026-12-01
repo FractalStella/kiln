@@ -130,7 +130,7 @@ impl Engine {
                             }
                         });
                     });
-                    let drop = ui.label(RichText::new("drop here").size(10.0).color(theme::BONE3));
+                    let drop = ui.label(RichText::new("drop here").size(11.0).color(theme::BONE3));
                     if let Some(path) = drop.dnd_release_payload::<String>() {
                         if path.starts_with("res://") {
                             self.set_material(acts, name, (*path).clone());

@@ -513,7 +513,7 @@ pub(super) fn character_scene(project: &Path, card: &Value) -> Result<PathBuf, S
     let has = |kit: &str| kit_state(project, kit) == "Installed";
     let picture = card["portraits"]["default"].as_str().filter(|p| !p.is_empty() && project.join(p.trim_start_matches("res://")).is_file());
     let mut ext = vec![];
-    if has("npc") {
+    if has("maps") {
         ext.push("[ext_resource type=\"Script\" path=\"res://addons/kiln_kit/npc.gd\" id=\"npc\"]".to_string());
     }
     if has("events") {
@@ -528,7 +528,7 @@ pub(super) fn character_scene(project: &Path, card: &Value) -> Result<PathBuf, S
         ext.join("\n")
     );
     text.push_str(&format!("[node name=\"{}\" type=\"CharacterBody2D\"]\n", name.replace(' ', "")));
-    if has("npc") {
+    if has("maps") {
         text.push_str("script = ExtResource(\"npc\")\n");
     }
     text.push_str(&format!("metadata/kiln_cast = \"{id}\"\n\n"));

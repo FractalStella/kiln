@@ -16,8 +16,8 @@ enum Mode { STAND, ROUTE, WANDER, FOLLOW_PATH }
 @export var route: Array[Vector2] = []
 @export var schedule_id := ""
 @export var schedule_map := ""
-## Optional KilnPath used when walking in or out for a schedule change.
-@export var path_grid: NodePath
+## Optional KilnPath used when walking in or out for a schedule change (set it from code).
+var walk_grid: KilnPath = null
 
 var _entry := {}
 var _scheduled := false
@@ -99,8 +99,7 @@ func _spawn_point(spawn: String) -> Node2D:
 func _go(target: Vector2) -> void:
 	if mode != Mode.FOLLOW_PATH:
 		_mode_before = mode
-	var grid := get_node_or_null(path_grid) if not path_grid.is_empty() else null
-	if grid is KilnPath and walk_to(grid, target):
+	if walk_grid != null and walk_to(walk_grid, target):
 		return
 	var points: Array[Vector2] = [target]
 	walk_path(points)

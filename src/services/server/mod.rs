@@ -297,9 +297,19 @@ fn handle(st: &State, mut req: Request) {
     if method == Method::Options {
         return reply(req, 204, vec![], "text/plain", vec![]);
     }
-    let ip = req.remote_addr().map(|a| a.ip().to_string()).unwrap_or_default();
+    let remote = req.remote_addr().map(|a| a.ip());
+    let forwarded = req
+        .headers()
+        .iter()
+        .find(|h| h.field.equiv("X-Forwarded-For"))
+        .map(|h| h.value.as_str().split(',').next().unwrap_or("").trim().to_string());
+    let local_only = remote.is_some_and(|ip| ip.is_loopback()) && forwarded.is_none();
+    let ip = match (remote, forwarded) {
+        (Some(r), Some(f)) if r.is_loopback() && !f.is_empty() => f,
+        (r, _) => r.map(|a| a.to_string()).unwrap_or_default(),
+    };
     let strict = matches!(segs.as_slice(), ["api", "login"] | ["api", "register"] | ["api", "password"]);
-    if !allow(st, &ip, 20.0, 60.0) || (strict && !allow(st, &format!("auth:{ip}"), 0.1, 6.0)) {
+    if !local_only && (!allow(st, &ip, 20.0, 60.0) || (strict && !allow(st, &format!("auth:{ip}"), 0.1, 6.0))) {
         return err(req, 429, "too many requests, slow down");
     }
     let mut body = vec![];

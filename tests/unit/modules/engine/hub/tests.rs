@@ -177,7 +177,7 @@ fn a_cast_card_becomes_a_character_scene() {
     std::fs::create_dir_all(d.join("art")).unwrap();
     std::fs::write(d.join("project.godot"), "config_version=5\n[application]\nconfig/name=\"x\"\n").unwrap();
     std::fs::write(d.join("art/mira.png"), b"png").unwrap();
-    install_kits(&d, &with_deps(&HashSet::from(["npc", "events"]))).unwrap();
+    install_kits(&d, &with_deps(&HashSet::from(["maps", "events"]))).unwrap();
     let card = serde_json::json!({"id": "mira", "name": "Mira", "portraits": {"default": "res://art/mira.png"}});
     let out = character_scene(&d, &card).unwrap();
     let text = std::fs::read_to_string(out).unwrap();

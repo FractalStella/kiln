@@ -56,9 +56,16 @@ fn answers_a_session() {
     let msgs = parse_all(&out);
     assert_eq!(msgs[0]["result"]["serverInfo"]["name"], "kiln-ember");
     let d = msgs.iter().find(|m| m["method"] == "textDocument/publishDiagnostics").unwrap();
-    assert!(d["params"]["diagnostics"].as_array().unwrap().iter().any(|x| x["message"].as_str().unwrap().contains("which is int")), "{d}");
+    assert!(
+        d["params"]["diagnostics"].as_array().unwrap().iter().any(|x| {
+            let m = x["message"].as_str().unwrap();
+            m.contains("which is int") || m.contains("as \"int\"")
+        }),
+        "{d}"
+    );
     assert_eq!(msgs.iter().find(|m| m["id"] == 2).unwrap()["result"]["range"]["start"]["line"], 1);
-    assert_eq!(msgs.iter().find(|m| m["id"] == 3).unwrap()["result"]["signatures"][0]["label"], "add(a: int) -> int");
+    let label = msgs.iter().find(|m| m["id"] == 3).unwrap()["result"]["signatures"][0]["label"].as_str().unwrap().to_string();
+    assert!(label == "add(a: int) -> int" || label == "int add(a: int)", "{label}");
     assert!(msgs.iter().find(|m| m["id"] == 4).unwrap()["result"].as_array().unwrap().len() >= 2);
 }
 

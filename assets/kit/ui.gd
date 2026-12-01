@@ -767,7 +767,7 @@ func open_settings() -> void:
 func open_slots(mode: String = "load", count: int = 12) -> PanelContainer:
 	var save := _save()
 	if mode == "save" and save != null and save._next_picture == null:
-		var shot := save._grab_thumbnail()
+		var shot: Image = save._grab_thumbnail()
 		if shot != null:
 			save.set_next_picture(shot)
 	var panel := PanelContainer.new()

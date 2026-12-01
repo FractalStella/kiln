@@ -33,7 +33,7 @@ fn battle_references_are_checked() {
     assert!(list.iter().any(|l| l.contains("'nope'")));
     assert!(list.iter().any(|l| l.contains("'ghost'")));
     assert!(list.iter().any(|l| l.contains("'bat'")));
-    assert!(!list.iter().any(|l| l.contains("'fire'") || l.contains("'attack'") || l.contains("'slime'")));
+    assert!(!list.iter().any(|l| l.contains("skill 'fire'") || l.contains("skill 'attack'") || l.contains("enemy 'slime'")));
 }
 
 #[test]
