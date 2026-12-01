@@ -1449,3 +1449,7 @@ fn top_button(ui: &mut egui::Ui, label: &str, on: bool, tip: &str) -> egui::Resp
     response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, label));
     response.on_hover_text(tip).on_hover_cursor(egui::CursorIcon::PointingHand)
 }
+
+#[cfg(test)]
+#[path = "../../tests/unit/modules/engine/new_checks.rs"]
+mod new_checks;

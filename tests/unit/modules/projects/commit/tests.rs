@@ -55,3 +55,38 @@ fn revert_makes_a_new_commit_and_reset_hard_goes_back() {
     assert_eq!(vcs::amend_message(&d), "first");
     let _ = std::fs::remove_dir_all(d);
 }
+#[test]
+fn pulled_commits_change_the_files_and_leave_nothing_to_commit() {
+    let theirs = repo("pull-origin");
+    commit(&theirs, "one", "first");
+    let mine = std::env::temp_dir().join(format!("kiln-commit-pull-mine-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&mine);
+    git2::Repository::clone(theirs.to_str().unwrap(), &mine).unwrap();
+    commit(&theirs, "two", "teammate");
+    crate::tabs::projects::net::pull(&mine, "").unwrap();
+    assert_eq!(std::fs::read_to_string(mine.join("a.txt")).unwrap(), "two");
+    assert!(vcs::file_states(&mine).is_empty(), "{:?}", vcs::file_states(&mine));
+    commit(&theirs, "three", "again");
+    std::fs::write(mine.join("a.txt"), "my own edit").unwrap();
+    assert!(crate::tabs::projects::net::pull(&mine, "").is_err());
+    assert_eq!(std::fs::read_to_string(mine.join("a.txt")).unwrap(), "my own edit");
+    let _ = std::fs::remove_dir_all(theirs);
+    let _ = std::fs::remove_dir_all(mine);
+}
+#[test]
+fn shared_github_addresses_become_the_repository() {
+    use crate::tabs::projects::net;
+    for url in ["https://github.com/dee/game/invitations", "https://github.com/dee/game", "https://github.com/dee/game.git", "https://github.com/dee/game/tree/main/src"] {
+        assert_eq!(net::tidy_url(url), "https://github.com/dee/game.git", "{url}");
+        assert_eq!(net::repo_name(url), "game", "{url}");
+    }
+    assert_eq!(net::web_url("git@github.com:dee/game.git").as_deref(), Some("https://github.com/dee/game"));
+    assert_eq!(net::web_url("https://x-token@github.com/dee/game.git").as_deref(), Some("https://github.com/dee/game"));
+}
+#[test]
+fn a_patch_becomes_numbered_rows_without_the_git_headers() {
+    let patch: Vec<String> = ["diff --git a/a b/a", "--- a/a", "+++ b/a", "@@ -2,2 +2,2 @@", " same", "-old", "+new"].map(String::from).to_vec();
+    let rows = diff_rows(&patch);
+    assert_eq!(rows.iter().map(|r| r.kind).collect::<String>(), "@ -+");
+    assert_eq!((rows[2].old, rows[2].new, rows[3].new), (Some(3), None, Some(3)));
+}

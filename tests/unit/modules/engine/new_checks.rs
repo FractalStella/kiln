@@ -1,0 +1,55 @@
+#[test]
+fn common_csharp_methods_work_in_ember() {
+    let source = "public partial class A : Node\n{\n    public override void _Ready()\n    {\n        var n = 5;\n        var items = new Array();\n        Console.WriteLine(n.ToString());\n        if (items.Contains(n))\n        {\n            Console.WriteLine(\"hi\".ToUpper());\n        }\n    }\n}\n";
+    let out = crate::ember::compile(source, crate::ember::Style::Cs).unwrap().0;
+    assert!(out.contains("print(str(n))"), "{out}");
+    assert!(out.contains("n in items"), "{out}");
+    assert!(out.contains(".to_upper()"), "{out}");
+}
+#[test]
+fn nothing_is_suggested_inside_strings_or_comments() {
+    use super::ide_ui::quiet_spot;
+    assert!(quiet_spot("print(\"hel", false) && quiet_spot("var a = 1 # no", false) && quiet_spot("x(); // no", true));
+    assert!(!quiet_spot("print(\"a\", va", false) && !quiet_spot("pri", true));
+}
+#[test]
+fn todo_comments_are_found() {
+    use crate::overview::todo_in;
+    assert_eq!(todo_in("\t# TODO: fix jump", true), Some(("fix jump".into(), String::new())));
+    assert_eq!(todo_in("x(); // TODO(Dee) tidy", false), Some(("tidy".into(), "Dee".into())));
+    assert_eq!(todo_in("var TODOS = 1", true), None);
+    assert_eq!(todo_in("print(\"TODO\")", true), None);
+}
+#[test]
+#[ignore = "needs KILN_GODOT"]
+fn e2e_every_plugin_sample_loads_in_the_engine() {
+    let Some(bin) = std::env::var_os("KILN_GODOT") else { return };
+    let project = std::env::temp_dir().join(format!("kiln-samples-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&project);
+    std::fs::create_dir_all(&project).unwrap();
+    std::fs::write(project.join("project.godot"), "config_version=5\n\n[application]\n\nconfig/name=\"samples\"\n").unwrap();
+    let all = super::hub::KITS.iter().map(|k| k.0).collect();
+    super::hub::install_kits(&project, &all).unwrap();
+    let mut script = "extends SceneTree\n\nfunc _initialize() -> void:\n\t_run()\n\nfunc _run() -> void:\n\tawait process_frame\n".to_string();
+    for kit in super::hub::KITS {
+        script += &format!(
+            "\tvar s_{0}: PackedScene = load(\"res://kiln_samples/{0}_sample.tscn\")\n\tvar n_{0} := s_{0}.instantiate()\n\troot.add_child(n_{0})\n\tif n_{0}.get_script() == null or not n_{0}.get_script().can_instantiate():\n\t\tprint(\"SAMPLEFAIL {0}\")\n",
+            kit.0
+        );
+        if matches!(kit.0, "save" | "time" | "relations" | "achievements") {
+            script += &format!("\tn_{0}._try()\n\tawait process_frame\n\tprint(\"SAMPLERAN {0}: \", n_{0}._result.text)\n", kit.0);
+        }
+        script += &format!("\tn_{0}.queue_free()\n", kit.0);
+    }
+    script += "\tprint(\"SAMPLEDONE\")\n\tquit()\n";
+    std::fs::write(project.join("check.gd"), script).unwrap();
+    let run = |args: &[&str]| {
+        let out = std::process::Command::new(&bin).arg("--headless").arg("--path").arg(&project).args(args).output().unwrap();
+        format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr))
+    };
+    run(&["--import"]);
+    let out = run(&["--script", "res://check.gd"]);
+    assert!(out.contains("SAMPLEDONE") && !out.contains("SAMPLEFAIL") && !out.contains("SCRIPT ERROR") && !out.contains("Parse Error"), "{out}");
+    println!("{}", out.lines().filter(|l| l.starts_with("SAMPLERAN")).collect::<Vec<_>>().join("\n"));
+    let _ = std::fs::remove_dir_all(project);
+}
