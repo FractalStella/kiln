@@ -28,3 +28,6 @@ Owner: "dont stop until I tell you". Keep picking the next polish item; never en
 - FIXED: engine-stopped screen was one cut-off line; now a panel with reason, Try again, crash log, Copy details.
 - Windows engine rebuilt 21:40 (dist tarball). Print traces on Windows not verified (game process needs Kiln to drive it).
 - TEAM: board conflicts can be combined (every card kept; same card -> more history wins; clashing ids renumbered; renamed-on-both-sides cards kept twice).
+
+## Owner rules (2026-12-01 evening)
+- All heavy commands throttled (CPUQuota 400%, idle, -j 4). Compile only while working. ONE test run at the very end (screenshots included); a second only to check fixes for bugs it found.

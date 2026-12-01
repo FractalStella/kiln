@@ -1040,7 +1040,7 @@ impl Engine {
                             let stopped = self.crash.count > 0;
                             ui.label(
                                 egui::RichText::new(if stopped { "The engine stopped" } else { "The engine is off" })
-                                    .size(18.0)
+                                    .size(16.0)
                                     .color(if stopped { theme::DANGER } else { theme::BONE }),
                             );
                             ui.add_space(6.0);
