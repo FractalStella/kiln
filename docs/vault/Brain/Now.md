@@ -1,5 +1,12 @@
 # Now (2026-11-30) - the handoff. Read this, then [[Tokens]]. Keep it under 40 lines; overwrite.
 
+## 2026-12-01 gap session (read this first)
+- All gap work is committed locally. Gaps.md: 18 open.
+- Last full run: 3 failures, fixed and passed one at a time. No clean full run since, so NOT installed. Older "install" notes below are stale.
+- After that: kit 341 checks + online OK, view parity 2d/3d/sprites/lod 0 differing pixels.
+- Linux engine rebuilt (request ids, in-game dialogs, off-screen OpenGL). Windows engine not rebuilt.
+- Still to verify or build: script checker vs Godot, C#-style round trip (277/337), unsaved-script lookup with the engine, IK pins, split docks on screen, sound bank/takes per project, stacked graph nodes overlap, language/layout leftovers.
+
 ## State
 - Released: 0.29.2 = commit 274a0c0. Later work is now in local commits (checkpoint 00b8f8e onward), not pushed. Never git checkout/reset/stash/clean here without asking.
 - Installed binary: current as of the "later session" below.
