@@ -966,7 +966,6 @@ impl Tab for Projects {
                                 pa.galley(br.min + vec2(5.0, 2.0), g, theme::BONE);
                                 tx = br.right() + 5.0;
                             }
-                            pa.text(pos2(tx, mid), egui::Align2::LEFT_CENTER, &r.subject, egui::FontId::proportional(13.0), theme::BONE);
                             let person = team.who(&r.email).or_else(|| team.who(&r.author));
                             let name = match person {
                                 Some(m) if m.name == team.me => "You",
@@ -979,11 +978,9 @@ impl Tab for Projects {
                                 theme::BONE3,
                             );
                             let left = rect.right() - 6.0 - who.size().x;
-                            pa.rect_filled(
-                                Rect::from_min_max(pos2(left - 20.0, rect.top()), rect.max),
-                                0.0,
-                                if hit.hovered() { theme::INK2 } else { theme::INK0 },
-                            );
+                            let room = (left - 20.0 - tx).max(30.0);
+                            let subject = theme::elide(pa, &r.subject, &egui::FontId::proportional(13.0), room, false);
+                            pa.text(pos2(tx, mid), egui::Align2::LEFT_CENTER, subject, egui::FontId::proportional(13.0), theme::BONE);
                             pa.galley(pos2(left, mid - who.size().y / 2.0), who, theme::BONE3);
                             if let Some(m) = person {
                                 pa.circle_filled(pos2(left - 9.0, mid), 4.5, Color32::from_rgb(m.colour[0], m.colour[1], m.colour[2]));
