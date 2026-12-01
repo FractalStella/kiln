@@ -196,7 +196,7 @@ impl Engine {
                         }
                     }
                 }
-                "scene:inspect_objects" | "scene:inspect_object" => {
+                "scene:inspect_objects" | "scene:inspect_object" if self.paused.is_some() => {
                     if let Some(p) = &mut self.paused {
                         for (id, fields) in dbg::object_fields(&m.data) {
                             p.inside.insert(id, fields);

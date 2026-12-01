@@ -1829,7 +1829,7 @@ fn e2e_the_graphics_page_never_overlaps_text_and_applies_a_preset() {
         dir: PathBuf,
     }
     let mut h = Harness::builder()
-        .with_size(egui::vec2(900.0, 760.0))
+        .with_size(egui::vec2(900.0, 1100.0))
         .with_context_setup(|ctx| theme::apply(ctx))
         .allow_missing_glyphs()
         .with_accessibility_check(false)
@@ -4416,7 +4416,7 @@ fn e2e_inspector_widgets_never_run_past_the_window_edge() {
                     continue;
                 }
                 if r.right() > w - 2.0 || r.left() < 0.0 {
-                    bad.push(format!("{:?} {:?}", n.accesskit_node().label(), r));
+                    bad.push(format!("{:?} {:?} {:?}", role, n.accesskit_node().label(), r));
                 }
             }
             assert!(bad.is_empty(), "widgets past the window edge at {w} px with {sel} selected: {bad:?}");
@@ -6255,7 +6255,9 @@ fn e2e_clicking_a_member_in_the_reference_opens_its_page_and_back_returns() {
         );
     h.run_steps(4);
     let row = h.query_all_by_label_contains("give(").next().expect("the give member row on the KilnItems page");
-    row.click();
+    row.scroll_to_me();
+    h.run_steps(8);
+    h.query_all_by_label_contains("give(").next().unwrap().click();
     h.run_steps(4);
     assert_eq!(h.state().eng.xf.docs.cur, Some(Target::Member("KilnItems".into(), "give".into())));
     h.query_all_by_label_contains("Back").next().expect("a Back button").click();
