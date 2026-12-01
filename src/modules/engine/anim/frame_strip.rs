@@ -51,6 +51,36 @@ impl Engine {
                     self.xf.poll_at = None;
                 }
             });
+            let images = ["png", "jpg", "jpeg", "webp", "svg"];
+            if let Some(picked) = fd::take_many("frames_from_pictures") {
+                let mut paths: Vec<String> = picked.iter().filter(|p| p.starts_with(&project)).map(|p| res_path(&project, p)).collect();
+                paths.sort();
+                let target: String = ui.data(|d| d.get_temp::<String>(egui::Id::new("frames_pick_for"))).unwrap_or_default();
+                if paths.is_empty() {
+                    crate::tabs::notify(crate::tabs::Level::Warn, "Pick pictures inside the project");
+                } else if target.is_empty() {
+                    acts.push(Act::Call(
+                        "frames_from_pictures",
+                        json!([sel.clone(), paths, self.xf.fname.trim(), self.xf.ffps]),
+                        Rk::Toast,
+                    ));
+                } else {
+                    acts.push(Act::Call("frames_set", json!([sel.clone(), target, "add_pictures", paths]), Rk::Quiet));
+                }
+                self.xf.poll_at = None;
+            }
+            ui.horizontal(|ui| {
+                ui.label(RichText::new("or make it from separate pictures").size(12.0).color(theme::BONE3));
+                if theme::quiet_button(ui, "Pick pictures…", "One picture per frame, in file name order").clicked()
+                    && !self.xf.fname.trim().is_empty()
+                {
+                    ui.data_mut(|d| d.insert_temp(egui::Id::new("frames_pick_for"), String::new()));
+                    let dir = project.clone();
+                    fd::pick_many("frames_from_pictures", move || {
+                        crate::tabs::fd::Dialog::new().set_directory(dir).add_filter("Pictures", &images)
+                    });
+                }
+            });
             for item in &anims {
                 let name = item["n"].as_str().unwrap_or("").to_string();
                 let cells: Vec<Value> = item["cells"].as_array().cloned().unwrap_or_default();
@@ -73,6 +103,13 @@ impl Engine {
                     let mut repeat = item["loop"].as_bool().unwrap_or(true);
                     if crate::forge_ui::toggle(ui, &mut repeat, "loop", "") {
                         send(acts, "loop", json!(repeat));
+                    }
+                    if theme::quiet_button(ui, "Add pictures…", "Add one frame per picture at the end").clicked() {
+                        ui.data_mut(|d| d.insert_temp(egui::Id::new("frames_pick_for"), name.clone()));
+                        let dir = project.clone();
+                        fd::pick_many("frames_from_pictures", move || {
+                            crate::tabs::fd::Dialog::new().set_directory(dir).add_filter("Pictures", &["png", "jpg", "jpeg", "webp", "svg"])
+                        });
                     }
                     for (text, action, tip) in [
                         ("Use", "use", "Show this animation on the node"),
@@ -123,11 +160,21 @@ impl Engine {
                             FontId::proportional(11.0),
                             theme::BONE3,
                         );
-                        let response = response.on_hover_text("Right-click to copy or remove this frame");
+                        let response = response.on_hover_text("Right-click to move, copy or remove this frame");
                         if response.clicked() {
                             self.xf.x.frame_pick = (name.clone(), index);
                         }
                         response.context_menu(|ui| {
+                            if index > 0 && ui.button("Move earlier").clicked() {
+                                send(acts, "frame_move", json!([index, index - 1]));
+                                self.xf.poll_at = None;
+                                ui.close();
+                            }
+                            if index + 1 < cells.len() && ui.button("Move later").clicked() {
+                                send(acts, "frame_move", json!([index, index + 1]));
+                                self.xf.poll_at = None;
+                                ui.close();
+                            }
                             if ui.button("Make a copy").clicked() {
                                 send(acts, "frame_dup", json!(index));
                                 self.xf.poll_at = None;

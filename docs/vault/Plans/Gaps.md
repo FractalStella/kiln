@@ -22,7 +22,6 @@ The user wants FULL coverage. Rule: whenever something is skipped, deferred, stu
 ## R2 Engine host: left out
 
 ## R3 Editor panels: left out
-- [~] 2026-11-23 Done: Tiles panel (make a tile set from a sheet, palette, paint/erase in the view with undo) and Frames panel (sprite sheet to animation, fps/loop/play). Left: terrains/autotiles, multiple atlas sources, tile collision/physics layers, scene tiles, SpriteFrames from separate images, frame reorder, polygon/collision shape editing, Skeleton2D/bones, particles editor, navigation
 - [~] 2026-11-25 Editor gizmos: 3D lights, cameras, colliders, audio, markers, paths and rays and 2D colliders, markers, cameras, point lights, ray casts, paths and visibility notifiers are drawn. Left: particles/emission shapes, navigation, 2D joints, skeleton bones in the view, gizmo handles to edit them (only through Traits)
 
 - [~] Identity (user 2026-11-23): Kiln keeps its own forge look; Godot is hidden. Done: engine starts by itself (no Start button), Engine-tab wording has no Godot, familiar icons + folder colours kept. Still to do (R10): Kiln-styled toolbar polish, fire gauge/heat states, rename remaining engine-log Godot banner in Output, project picker without project.godot wording, Play/Pause/Stop icons

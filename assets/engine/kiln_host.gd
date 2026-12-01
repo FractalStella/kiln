@@ -2634,6 +2634,38 @@ func _api_frames_make(a):
 	_record({"k": "prop", "obj": n, "name": "sprite_frames", "old": old, "new": sf})
 	return _ok({"frames": cols * rows})
 
+func _frames_from(paths) -> Array:
+	var out := []
+	for path in paths:
+		var picture = load(str(path)) if ResourceLoader.exists(str(path)) else null
+		if picture is Texture2D:
+			out.append(picture)
+	return out
+
+func _api_frames_from_pictures(a):
+	var n = _node(a[0])
+	if not (n is AnimatedSprite2D):
+		return _err("Pick a Frames node")
+	var pictures := _frames_from(a[1])
+	if pictures.is_empty():
+		return _err("None of those pictures could be read. Pick pictures inside the project")
+	var name := str(a[2])
+	var old = n.sprite_frames
+	var sf: SpriteFrames = old.duplicate() if old != null else SpriteFrames.new()
+	if old == null and sf.has_animation("default"):
+		sf.remove_animation("default")
+	if sf.has_animation(name):
+		sf.remove_animation(name)
+	sf.add_animation(name)
+	sf.set_animation_speed(name, float(a[3]))
+	sf.set_animation_loop(name, true)
+	for picture in pictures:
+		sf.add_frame(name, picture)
+	n.sprite_frames = sf
+	n.animation = name
+	_record({"k": "prop", "obj": n, "name": "sprite_frames", "old": old, "new": sf, "nomerge": true})
+	return _ok({"frames": pictures.size()})
+
 func _api_frames_set(a):
 	var n = _node(a[0])
 	if n == null or not (n is AnimatedSprite2D) or n.sprite_frames == null:
@@ -2642,6 +2674,26 @@ func _api_frames_set(a):
 	var name := str(a[1])
 	if not sf.has_animation(name):
 		return _err("No such animation")
+	if str(a[2]) == "frame_move" or str(a[2]) == "add_pictures":
+		var next: SpriteFrames = sf.duplicate()
+		if str(a[2]) == "add_pictures":
+			var pictures := _frames_from(a[3])
+			if pictures.is_empty():
+				return _err("None of those pictures could be read")
+			for picture in pictures:
+				next.add_frame(name, picture)
+		else:
+			var from: int = int(a[3][0])
+			var to: int = clampi(int(a[3][1]), 0, sf.get_frame_count(name) - 1)
+			if from < 0 or from >= sf.get_frame_count(name) or from == to:
+				return _ok()
+			var texture = sf.get_frame_texture(name, from)
+			var length: float = sf.get_frame_duration(name, from)
+			next.remove_frame(name, from)
+			next.add_frame(name, texture, length, to)
+		n.sprite_frames = next
+		_record({"k": "prop", "obj": n, "name": "sprite_frames", "old": sf, "new": next, "nomerge": true})
+		return _ok()
 	if str(a[2]) == "frame_dup" or str(a[2]) == "frame_del":
 		var at: int = int(a[3])
 		if at < 0 or at >= sf.get_frame_count(name):

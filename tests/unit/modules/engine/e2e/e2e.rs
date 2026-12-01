@@ -5918,3 +5918,39 @@ fn e2e_alt_dragging_a_node_onto_another_puts_it_under_that_node() {
     until(&mut h, 20, "saved", |_| read().contains("[node name=\"Coin\" type=\"Node2D\" parent=\"Box\""));
     assert!(read().contains("position = Vector2(-260, -160)"), "the coin must stay where it was on screen:\n{}", read());
 }
+
+#[test]
+#[ignore]
+fn e2e_frames_come_from_separate_pictures_and_can_be_reordered() {
+    if !need_engine() {
+        return;
+    }
+    let mut h = app();
+    let proj = new_game(&mut h, "2D project", "FramePics");
+    let png = |rgb: [u8; 3]| crate::project::png(4, 4, &[rgb[0], rgb[1], rgb[2], 255].repeat(16), image::ExtendedColorType::Rgba8).unwrap();
+    for (name, rgb) in [("a", [255, 0, 0]), ("b", [0, 255, 0]), ("c", [0, 0, 255])] {
+        std::fs::write(proj.join(format!("{name}.png")), png(rgb)).unwrap();
+    }
+    let path = proj.join("scenes/hero.tscn");
+    std::fs::write(&path, "[gd_scene format=3]\n\n[node name=\"Hero\" type=\"AnimatedSprite2D\"]\n").unwrap();
+    h.state_mut().eng.run(Act::Reimport);
+    std::thread::sleep(Duration::from_secs(8));
+    station(&mut h, STAGE);
+    wait_frames(&mut h, 2);
+    until(&mut h, 40, "scene open", |h| h.state().eng.scene.is_some());
+    h.state_mut().eng.open_scene("res://scenes/hero.tscn".into());
+    until(&mut h, 30, "hero scene", |h| h.state().eng.scene.as_ref().is_some_and(|s| s.path.ends_with("hero.tscn")));
+    wait_frames(&mut h, 8);
+    h.state_mut().eng.call("frames_from_pictures", json!([".", ["res://a.png", "res://b.png", "res://c.png"], "walk", 6]), Rk::Quiet);
+    wait_frames(&mut h, 6);
+    h.state_mut().eng.call("frames_set", json!([".", "walk", "frame_move", [0, 2]]), Rk::Quiet);
+    wait_frames(&mut h, 6);
+    h.state_mut().eng.call("frames_set", json!([".", "walk", "add_pictures", ["res://a.png"]]), Rk::Quiet);
+    wait_frames(&mut h, 6);
+    h.state_mut().eng.call("frames_info", json!(["."]), Rk::FramesInfo);
+    until(&mut h, 20, "four frames in the new order", |h| {
+        let cells = h.state().eng.xf.finfo["anims"][0]["cells"].as_array().cloned().unwrap_or_default();
+        let names: Vec<String> = cells.iter().map(|c| c[0].as_str().unwrap_or("").to_string()).collect();
+        names == ["res://b.png", "res://c.png", "res://a.png", "res://a.png"]
+    });
+}
