@@ -73,8 +73,18 @@ pub fn identity() -> Option<Member> {
     let saved = identity_file().and_then(|f| std::fs::read(f).ok());
     match saved {
         Some(bytes) => serde_json::from_slice::<Member>(&bytes).ok().filter(|m| !m.name.trim().is_empty()),
-        None => read(shared_file().as_deref()).mine().cloned(),
+        None => read(shared_file().as_deref()).mine().cloned().or_else(from_git),
     }
+}
+
+fn from_git() -> Option<Member> {
+    if cfg!(test) {
+        return None;
+    }
+    let config = git2::Config::open_default().ok()?;
+    let name = config.get_string("user.name").ok().filter(|n| !n.trim().is_empty())?;
+    let email = config.get_string("user.email").unwrap_or_default();
+    Some(Member { name, email, ..Default::default() })
 }
 
 pub fn set_identity(me: Option<&Member>) -> Result<(), String> {
