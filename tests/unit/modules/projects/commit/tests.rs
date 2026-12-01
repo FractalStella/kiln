@@ -241,3 +241,8 @@ fn commits_use_who_you_are_in_kiln_even_without_git_setup() {
     assert!(vcs::who_commits(rae("", ""), None).unwrap_err().contains("e-mail"));
     assert!(vcs::who_commits(None, None).unwrap_err().contains("Who are you"));
 }
+#[test]
+fn being_offline_is_said_plainly() {
+    assert!(net::friendly("failed to resolve address for github.com: Name or service not known").starts_with("Could not reach the server"));
+    assert_eq!(net::friendly("authentication required"), "authentication required");
+}

@@ -71,7 +71,16 @@ pub fn save(c: &Cfg) {
 }
 
 fn e(x: git2::Error) -> String {
-    x.message().to_string()
+    friendly(x.message())
+}
+
+pub fn friendly(message: &str) -> String {
+    let m = message.to_lowercase();
+    let offline = ["failed to resolve", "could not resolve", "failed to connect", "network is unreachable", "timed out", "connection refused", "no route to host"];
+    if offline.iter().any(|w| m.contains(w)) {
+        return format!("Could not reach the server. Check the internet connection, then try again ({message})");
+    }
+    message.to_string()
 }
 pub fn ssh_key_files() -> Vec<PathBuf> {
     let h = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")).map(PathBuf::from).unwrap_or_default().join(".ssh");
