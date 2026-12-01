@@ -972,7 +972,8 @@ fn layers_ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
         theme::grid("ps_layer_grid").show(ui, |ui| {
             for i in 0..32 {
                 ui.add_sized([28.0, theme::ROW_H], egui::Label::new(RichText::new(format!("{}", i + 1)).color(theme::BONE3).size(11.0)));
-                let r = ui.add(egui::TextEdit::singleline(&mut st.layers[i]).id(egui::Id::new(("ps_layer", i))).desired_width(260.0));
+                let field = egui::TextEdit::singleline(&mut st.layers[i]).id(egui::Id::new(("ps_layer", i))).desired_width(250.0);
+                let r = ui.add_sized([260.0, theme::ROW_H], field);
                 if theme::submitted(ui, &r) {
                     save = true;
                     if i < 31 {

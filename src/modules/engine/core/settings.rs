@@ -257,7 +257,7 @@ impl Engine {
                         })
                         .collect();
                     let current: Option<usize> = styles.iter().position(|st| *st == self.xf.x.settings.style);
-                    if let Some(i) = f::bricks(ui, 130.0, &items, current) {
+                    if let Some(i) = f::bricks(ui, 200.0, &items, current) {
                         self.xf.x.settings.style = styles[i];
                     }
                     ui.add_space(4.0);

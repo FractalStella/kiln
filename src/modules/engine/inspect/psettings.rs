@@ -739,8 +739,11 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut PSet, proj: &Path) {
                                 ui.vertical(|ui| {
                                     ui.set_width(300.0);
                                     ui.horizontal(|ui| {
-                                        ui.label(RichText::new(if r.changed() { "●" } else { " " }).color(theme::EMBER).size(11.0))
-                                            .on_hover_text("Changed from the default");
+                                        let (spot, mark) = ui.allocate_exact_size(egui::vec2(8.0, 14.0), egui::Sense::hover());
+                                        if r.changed() {
+                                            ui.painter().circle_filled(spot.center(), 3.5, theme::EMBER);
+                                            mark.on_hover_text("Changed from the default");
+                                        }
                                         let name = if adv && !r.basic {
                                             r.name.rsplit('/').next().unwrap_or(&r.name).replace('_', " ")
                                         } else {

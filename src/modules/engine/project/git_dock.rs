@@ -95,6 +95,7 @@ impl Engine {
         ui.columns(3, |columns| {
             let left: &mut egui::Ui = &mut columns[0];
             left.horizontal(|ui| {
+                ui.set_min_height(theme::ROW_H);
                 let current: String =
                     branches.iter().find(|branch| branch.1).map(|branch| branch.0.clone()).unwrap_or_else(|| "no branch".into());
                 ui.menu_button(format!("⎇ {current} ▾"), |ui| {
@@ -131,7 +132,7 @@ impl Engine {
             });
             egui::ScrollArea::vertical()
                 .id_salt("eng_git_changes")
-                .max_height((left.available_height() - 62.0).max(40.0))
+                .max_height((left.available_height() - 2.0 * theme::ROW_H - 4.0 * left.spacing().item_spacing.y - 12.0).max(20.0))
                 .auto_shrink([false, false])
                 .show(left, |ui| {
                     if states.is_empty() {
@@ -190,6 +191,7 @@ impl Engine {
             });
             let middle: &mut egui::Ui = &mut columns[1];
             middle.horizontal(|ui| {
+                ui.set_min_height(theme::ROW_H);
                 ui.label(
                     RichText::new(if self.xf.x.gitv.file.is_empty() { "Pick a file".to_string() } else { self.xf.x.gitv.file.clone() })
                         .color(theme::BONE2),
@@ -222,7 +224,10 @@ impl Engine {
                 }
             });
             let right: &mut egui::Ui = &mut columns[2];
-            right.label(RichText::new("History").color(theme::BONE2));
+            right.horizontal(|ui| {
+                ui.set_min_height(theme::ROW_H);
+                ui.label(RichText::new("History").color(theme::BONE2));
+            });
             egui::ScrollArea::vertical().id_salt("eng_git_log").auto_shrink([false, false]).show(right, |ui| {
                 for row in &self.git_rows {
                     ui.horizontal_wrapped(|ui| {

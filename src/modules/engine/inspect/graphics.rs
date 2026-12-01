@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 pub(super) const PRESETS: [(&str, &str, &str); 7] = [
     (
         "Low",
-        "Old laptops and integrated graphics",
+        "Old and built-in graphics",
         "Light on the graphics card: the compatibility renderer, no anti-aliasing, hard shadows, 3D drawn at 75% size and upscaled.",
     ),
     ("Medium", "Most computers", "The mobile renderer with 2x anti-aliasing, soft shadows and basic ambient occlusion."),
