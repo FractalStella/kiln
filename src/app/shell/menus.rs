@@ -38,6 +38,17 @@ impl Shell {
             .show(ctx, |ui| {
                 theme::window_heat(ui);
                 egui::Grid::new("prefs").num_columns(2).spacing([16.0, 8.0]).show(ui, |ui| {
+                    ui.label("Layout");
+                    ui.horizontal(|ui| {
+                        for (kind, name, zoom, tip) in theme::DENSITIES {
+                            if ui.selectable_label(self.prefs.density == kind, name).on_hover_text(tip).clicked() {
+                                self.prefs.density = kind;
+                                theme::set_density(ctx, kind);
+                                ctx.set_zoom_factor(zoom);
+                            }
+                        }
+                    });
+                    ui.end_row();
                     ui.label("Interface size");
                     let mut z = ctx.zoom_factor();
                     if ui

@@ -15,6 +15,7 @@ pub struct Prefs {
     pub recent: Vec<String>,
     pub engine: u8,
     pub ui_scale: f32,
+    pub density: u8,
     pub rail_small: bool,
     pub wall: Vec<String>,
     pub off_wall: Vec<String>,

@@ -32,6 +32,7 @@ pub use textcheck::{long_text, run_headless, small_text, text_cropped, text_over
 mod spacing;
 #[allow(unused_imports)]
 use spacing::*;
+pub use spacing::{DENSITIES, density, set_density};
 pub use spacing::{
     GAP, LABEL_W, ROW_H, autofocus, cell_label, enter_ctx, enter_pressed, esc_pressed, focus, grid, hit_rules, row, sbtn, sbtn_on,
     spacing_rules, submitted,

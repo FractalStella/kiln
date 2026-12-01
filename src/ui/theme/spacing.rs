@@ -15,10 +15,34 @@ pub fn hit_rules(style: &mut egui::Style) {
     style.spacing.scroll.handle_min_length = 24.0;
 }
 
+pub const DENSITIES: [(u8, &str, f32, &str); 3] = [
+    (1, "Compact", 0.9, "Smaller text and tighter rows: more fits on screen"),
+    (0, "Comfortable", 1.0, "The usual Kiln"),
+    (2, "Large", 1.15, "Bigger text and more room between things"),
+];
+
+static DENSITY: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+
+pub fn density() -> u8 {
+    DENSITY.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+pub fn set_density(ctx: &egui::Context, kind: u8) {
+    DENSITY.store(kind, std::sync::atomic::Ordering::Relaxed);
+    let mut style = (*ctx.global_style()).clone();
+    spacing_rules(&mut style);
+    ctx.set_global_style(style);
+}
+
 pub fn spacing_rules(style: &mut egui::Style) {
-    style.spacing.item_spacing = vec2(GAP, GAP);
-    style.spacing.button_padding = vec2(12.0, 5.0);
-    style.spacing.interact_size = vec2(32.0, ROW_H);
+    let (gap, pad, row) = match density() {
+        1 => (GAP * 0.65, vec2(8.0, 2.0), ROW_H - 4.0),
+        2 => (GAP * 1.35, vec2(14.0, 7.0), ROW_H + 4.0),
+        _ => (GAP, vec2(12.0, 5.0), ROW_H),
+    };
+    style.spacing.item_spacing = vec2(gap, gap);
+    style.spacing.button_padding = pad;
+    style.spacing.interact_size = vec2(32.0, row);
     style.spacing.combo_height = 320.0;
 }
 
