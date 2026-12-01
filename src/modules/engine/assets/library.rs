@@ -1318,6 +1318,33 @@ Double-click to open. Drop files on it to move them in.",
                                     super::parts_ui::part_menu(ui, id, &project, acts);
                                     return;
                                 }
+                                if relative.ends_with(".tmj") || relative.ends_with(".json") && relative.contains("map") {
+                                    if ui
+                                        .button("Import as a map")
+                                        .on_hover_text(
+                                            "Makes a scene with tile layers, spawn points, warps and events from this Tiled map (in maps/)",
+                                        )
+                                        .clicked()
+                                    {
+                                        let source = project.join(relative.trim_start_matches("res://"));
+                                        let target = super::map_import::default_target(&project, &source);
+                                        match super::map_import::import_tiled(&project, &source, &target) {
+                                            Ok(n) => {
+                                                crate::tabs::notify(
+                                                    crate::tabs::Level::Info,
+                                                    format!("Imported {n} tiles and objects into {}", target.display()),
+                                                );
+                                                acts.push(Act::OpenScene(format!(
+                                                    "res://{}",
+                                                    target.strip_prefix(&project).unwrap_or(&target).to_string_lossy().replace('\\', "/")
+                                                )));
+                                            }
+                                            Err(e) => crate::tabs::notify(crate::tabs::Level::Error, e),
+                                        }
+                                        ui.close();
+                                    }
+                                    ui.separator();
+                                }
                                 match entry.class {
                                     FileClass::Folder => {
                                         if ui.button("Open").clicked() {

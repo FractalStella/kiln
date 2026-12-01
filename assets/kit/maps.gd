@@ -123,3 +123,55 @@ func map_rect(root: Node) -> Rect2:
 			rect = r if first else rect.merge(r)
 			first = false
 	return rect
+
+
+## Sets up drawing order for a top-down map: the root and every TileMapLayer named like objects/walls/props sort by
+## Y (things lower on screen draw in front), layers named ground/floor/below draw under, above/roof/top draw over.
+## Returns how many layers were changed.
+func setup_layers(root: Node = null) -> int:
+	var scene := root if root != null else get_tree().current_scene
+	if scene == null:
+		return 0
+	if scene is Node2D:
+		scene.y_sort_enabled = true
+	var changed := 0
+	for layer in scene.find_children("*", "TileMapLayer", true, false):
+		var n := String(layer.name).to_lower()
+		if n.contains("ground") or n.contains("floor") or n.contains("below") or n.contains("base"):
+			layer.z_index = -1
+			layer.y_sort_enabled = false
+		elif n.contains("above") or n.contains("roof") or n.contains("top") or n.contains("over"):
+			layer.z_index = 1
+			layer.y_sort_enabled = false
+		else:
+			layer.z_index = 0
+			layer.y_sort_enabled = true
+		changed += 1
+	return changed
+
+
+## Gives every tile whose custom data "solid" is true (or whose atlas id is in [param solid_ids]) a full-size
+## collision square on physics layer 0 of the tile set, so painted walls block without drawing shapes by hand.
+func make_solid_tiles(layer: TileMapLayer, solid_ids: Array = []) -> int:
+	if layer == null or layer.tile_set == null:
+		return 0
+	var tiles := layer.tile_set
+	if tiles.get_physics_layers_count() == 0:
+		tiles.add_physics_layer()
+	var has_flag := tiles.get_custom_data_layer_by_name("solid") >= 0
+	var made := 0
+	for source_index in tiles.get_source_count():
+		var source := tiles.get_source(tiles.get_source_id(source_index)) as TileSetAtlasSource
+		if source == null:
+			continue
+		var half := Vector2(tiles.tile_size) / 2.0
+		for i in source.get_tiles_count():
+			var coords := source.get_tile_id(i)
+			var data := source.get_tile_data(coords, 0)
+			var solid: bool = (has_flag and bool(data.get_custom_data("solid"))) or solid_ids.has(coords)
+			if not solid or data.get_collision_polygons_count(0) > 0:
+				continue
+			data.add_collision_polygon(0)
+			data.set_collision_polygon_points(0, 0, PackedVector2Array([-half, Vector2(half.x, -half.y), half, Vector2(-half.x, half.y)]))
+			made += 1
+	return made

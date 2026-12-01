@@ -94,6 +94,8 @@ mod live_sync;
 mod loc_extra;
 #[path = "engine/core/main_screen.rs"]
 mod main_screen;
+#[path = "engine/project/map_import.rs"]
+mod map_import;
 #[path = "engine/project/merge.rs"]
 mod merge;
 #[path = "engine/core/mod_tools.rs"]
