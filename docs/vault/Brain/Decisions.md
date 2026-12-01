@@ -42,3 +42,4 @@
 - 2026-11-30 · Owner: never leave work open just waiting for a hand test, a login, hardware or anything else Claude cannot do here. Close it, marked not verified; the owner reviews overall later.
 - 2026-12-01 · Owner: Kiln will never do iOS. Do not list iOS work as a gap.
 - 2026-12-01 · Owner: drop Live2D and Spine support. Do not list them as gaps.
+- 2026-12-01 · Owner: drop what cannot be built here (macOS engine and installers, notarisation, code signing, Steam Workshop, legal review, machine translation, password reset emails) plus DRM and the AI assistant. Not gaps.
