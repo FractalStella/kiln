@@ -34,3 +34,4 @@ Owner: "dont stop until I tell you". Keep picking the next polish item; never en
 - Later batch: Forge Changes tab = shared Changes page (+ who wrote each line); short-panel scrolling; offline errors plain; Git Tracker private to-dos labelled; two empty-screen hints; board conflict combine.
 - Final single test run started ~22:20, throttled.
 - FINAL RUN 2026-12-01 ~23:20: unit 1364/1364; all window and engine tests pass; screenshots checked; installed.
+- TEAM: identity falls back to git config user.name/email (not saved) so teammates with git set up are recognised.
