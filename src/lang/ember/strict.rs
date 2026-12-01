@@ -1,7 +1,10 @@
-use super::{ast::*, ide::Db, names};
+use super::{ast::*, ide::Db, names, warnings::Code};
 use std::collections::{HashMap, HashSet};
 
 const ENGINE_ENUMS: &str = include_str!("../../../assets/engine/enums.txt");
+const READONLY: &str = include_str!("../../../assets/engine/readonly_props.txt");
+const PACKED_PROPS: &str = include_str!("../../../assets/engine/packed_props.txt");
+const MUTATORS: &[&str] = &["append", "append_array", "clear", "push_back", "resize", "reverse", "sort", "fill", "insert", "remove_at", "set"];
 const SINGLETONS: &[&str] = &["Time", "Engine", "OS", "Input", "ProjectSettings", "ResourceLoader", "RenderingServer", "ClassDB", "IP"];
 const NOT_NODES: &[&str] = &["RefCounted", "Resource", "Object"];
 const ENUM_EXPORTS: &[&str] =
@@ -23,6 +26,7 @@ struct Class<'a> {
     funcs: HashMap<String, &'a Func>,
     inner: HashSet<String>,
     enums: HashMap<String, Vec<String>>,
+    enum_values: HashMap<String, Vec<i64>>,
     is_abstract: bool,
     outer: Option<String>,
 }
@@ -31,12 +35,16 @@ struct Check<'a> {
     db: &'a Db,
     extra: &'a [String],
     source: Vec<&'a str>,
+    file_name: &'a str,
+    own_name: String,
+    below: Vec<HashSet<String>>,
     classes: HashMap<String, Class<'a>>,
     locals: Vec<(String, Var)>,
     current: String,
     in_static: bool,
     returns: Option<String>,
     in_lambda: usize,
+    lambda_floor: Vec<usize>,
     later_constants: HashSet<String>,
     out: Vec<Diag>,
 }
@@ -90,6 +98,46 @@ fn element_of(ty: &str) -> Option<&str> {
 
 fn pair_of(ty: &str) -> Option<(&str, &str)> {
     ty.strip_prefix("Dictionary[").and_then(|r| r.strip_suffix(']'))?.split_once(", ")
+}
+
+fn constant_number(e: &Expr) -> Option<f64> {
+    match e {
+        Expr::Num(n) => n.parse().ok(),
+        Expr::Unary(op, inner) if op == "-" => constant_number(inner).map(|n| -n),
+        Expr::Binary(a, op, b) => {
+            let (x, y) = (constant_number(a)?, constant_number(b)?);
+            match op.as_str() {
+                "+" => Some(x + y),
+                "-" => Some(x - y),
+                "*" => Some(x * y),
+                _ => None,
+            }
+        }
+        _ => None,
+    }
+}
+
+fn constant_truth(e: &Expr) -> Option<bool> {
+    match e {
+        Expr::Bool(b) => Some(*b),
+        Expr::Null => Some(false),
+        Expr::Num(n) => n.parse::<f64>().ok().map(|n| n != 0.0),
+        Expr::Str(s) => Some(s.len() > 2),
+        Expr::Unary(op, inner) if op == "-" => constant_truth(inner),
+        Expr::Binary(a, op, b) => {
+            let (x, y) = (constant_number(a)?, constant_number(b)?);
+            match op.as_str() {
+                "==" => Some(x == y),
+                "!=" => Some(x != y),
+                "<" => Some(x < y),
+                ">" => Some(x > y),
+                "<=" => Some(x <= y),
+                ">=" => Some(x >= y),
+                _ => None,
+            }
+        }
+        _ => None,
+    }
 }
 
 fn array_of_literals(e: &Expr) -> Option<String> {
@@ -156,6 +204,16 @@ fn collect_class<'a>(name: &str, parent: &str, items: &'a [Item], abstract_names
             }
             Item::Enum(e) => match &e.name {
                 Some(n) => {
+                    let mut next = 0i64;
+                    let mut values = vec![];
+                    for (_, v) in &e.items {
+                        if let Some(Expr::Num(written)) = v {
+                            next = written.parse().unwrap_or(next);
+                        }
+                        values.push(next);
+                        next += 1;
+                    }
+                    class.enum_values.insert(n.clone(), values);
                     class.enums.insert(n.clone(), e.items.iter().map(|i| i.0.clone()).collect());
                 }
                 None => {
@@ -179,6 +237,204 @@ fn collect_class<'a>(name: &str, parent: &str, items: &'a [Item], abstract_names
 }
 
 impl<'a> Check<'a> {
+    fn values_of(&self, name: &str) -> Option<&Vec<i64>> {
+        let mut at = Some(self.current.clone());
+        while let Some(c) = at {
+            if let Some(v) = self.classes.get(&c).and_then(|c| c.enum_values.get(name)) {
+                return Some(v);
+            }
+            at = self.classes.get(&c).and_then(|c| c.outer.clone());
+        }
+        None
+    }
+
+    fn native_property(&self, base: Option<&Expr>, name: &str) -> Option<String> {
+        let class = match base {
+            None | Some(Expr::SelfE) => self.current.clone(),
+            Some(Expr::Ident(n, _)) if n == "self" => self.current.clone(),
+            Some(e) => self.type_of(e)?,
+        };
+        if self.classes.contains_key(&class)
+            && std::iter::once(class.clone()).chain(self.ancestors(&class)).any(|c| self.classes.get(&c).is_some_and(|c| c.members.contains_key(name)))
+        {
+            return None;
+        }
+        let mut at = if self.classes.contains_key(&class) { self.native_base(&class) } else { class };
+        for _ in 0..32 {
+            let wanted = format!("{at} {name}");
+            if PACKED_PROPS.lines().any(|l| l == wanted) {
+                return Some(at);
+            }
+            at = self.db.parents.get(&at)?.clone();
+        }
+        None
+    }
+
+    fn temporary(&self, target: &Expr) -> Option<(String, String)> {
+        match target {
+            Expr::Ident(n, _) if !self.locals.iter().any(|l| l.0 == *n) => {
+                self.native_property(None, n).map(|class| (n.clone(), class))
+            }
+            Expr::Member(base, n, _) => self.native_property(Some(base), n).map(|class| (n.clone(), class)).or_else(|| self.temporary(base)),
+            Expr::Index(base, _) => self.temporary(base),
+            _ => None,
+        }
+    }
+
+    fn read_only(&self, target: &Expr) -> bool {
+        match target {
+            Expr::Member(base, name, _) => {
+                if let Some(class) = self.type_of(base)
+                    && !self.classes.contains_key(&class)
+                {
+                    let mut at = class;
+                    for _ in 0..32 {
+                        let wanted = format!("{at} {name}");
+                        if READONLY.lines().any(|l| l == wanted) {
+                            return true;
+                        }
+                        match self.db.parents.get(&at) {
+                            Some(parent) => at = parent.clone(),
+                            None => break,
+                        }
+                    }
+                }
+                matches!(name.as_str(), "x" | "y" | "z" | "w") && self.read_only(base)
+            }
+            _ => false,
+        }
+    }
+
+    fn warn(&mut self, code: Code, line: u32, message: impl Into<String>) {
+        if !self.out.iter().any(|d| d.line == line && d.code == Some(code)) {
+            self.out.push(Diag::coded(code, line, 0, 80, message));
+        }
+    }
+
+    fn uses(&self, name: &str) -> usize {
+        self.source
+            .iter()
+            .map(|text| {
+                let code = text.split('#').next().unwrap_or("");
+                code.split(|c: char| !(c.is_alphanumeric() || c == '_')).filter(|w| *w == name).count()
+            })
+            .sum()
+    }
+
+    fn signal_uses(&self, name: &str) -> usize {
+        self.source
+            .iter()
+            .map(|text| {
+                let code = text.split('#').next().unwrap_or("");
+                let by_name = ["emit_signal(", "connect(", "disconnect(", "Signal("].iter().any(|call| code.contains(call));
+                let mut quoted = false;
+                let bare: String = code
+                    .chars()
+                    .filter(|c| {
+                        if matches!(c, '"' | '\'') {
+                            quoted = !quoted;
+                            return by_name;
+                        }
+                        by_name || !quoted
+                    })
+                    .collect();
+                bare.split(|c: char| !(c.is_alphanumeric() || c == '_')).filter(|w| *w == name).count()
+            })
+            .sum()
+    }
+
+    fn coroutine(&self, name: &str) -> Option<bool> {
+        let f = self.function(&self.current, name)?;
+        Some(self.source.iter().skip(f.line as usize).take((f.end_line.saturating_sub(f.line) + 1) as usize).any(|l| {
+            l.split('#').next().unwrap_or("").split(|c: char| !(c.is_alphanumeric() || c == '_')).any(|w| w == "await")
+        }))
+    }
+
+    fn standalone(&mut self, e: &Expr, line: u32) {
+        match e {
+            Expr::Ternary(..) => self.warn(Code::StandaloneTernary, line, "Standalone ternary operator (the return value is being discarded)."),
+            Expr::Call(callee, _) => {
+                if let Expr::Ident(name, _) = &**callee
+                    && name == "preload"
+                {
+                    self.warn(Code::ReturnValueDiscarded, line, "The function \"preload()\" returns a value that will be discarded if not used.");
+                }
+                if let Expr::Ident(name, _) = &**callee
+                    && let Some(f) = self.function(&self.current, name)
+                {
+                    if self.coroutine(name) == Some(true) {
+                        self.warn(Code::MissingAwait, line, "\"await\" keyword might be desired because the expression is a coroutine.");
+                    } else if f.ret.as_deref().is_some_and(|r| r != "void" && r != ":=") {
+                        self.warn(Code::ReturnValueDiscarded, line, format!("The function \"{name}()\" returns a value that will be discarded if not used."));
+                    }
+                }
+            }
+            Expr::Await(_) | Expr::Str(_) | Expr::Lambda(..) => {}
+            _ => self.warn(Code::StandaloneExpression, line, "Standalone expression (the line may have no effect)."),
+        }
+    }
+
+    fn unassigned(&mut self, name: &str, rest: &[Stmt]) {
+        for s in rest {
+            match &s.kind {
+                SK::Assign(target, op, value) => {
+                    let on_it = matches!(target, Expr::Ident(n, _) if n == name);
+                    if on_it && op != "=" {
+                        self.warn(Code::UnassignedVariableOpAssign, s.line, format!("The variable \"{name}\" is modified with the compound-assignment operator \"{op}\" but was not initialized."));
+                        return;
+                    }
+                    if mentions(value, name) {
+                        self.warn(Code::UnassignedVariable, s.line, format!("The variable \"{name}\" is used before being assigned a value."));
+                        return;
+                    }
+                    if on_it || mentions(target, name) {
+                        return;
+                    }
+                }
+                SK::Expr(e) | SK::Return(Some(e)) => {
+                    if mentions(e, name) {
+                        self.warn(Code::UnassignedVariable, s.line, format!("The variable \"{name}\" is used before being assigned a value."));
+                        return;
+                    }
+                }
+                SK::Var(d) => {
+                    if d.init.as_ref().is_some_and(|i| mentions(i, name)) {
+                        self.warn(Code::UnassignedVariable, s.line, format!("The variable \"{name}\" is used before being assigned a value."));
+                        return;
+                    }
+                }
+                SK::Comment(_) | SK::Blank | SK::Pass | SK::Head(_) | SK::Annot(_) => {}
+                _ => return,
+            }
+        }
+    }
+
+    fn declaration_warnings(&mut self, d: &VarDecl, line: u32) {
+        match d.ty.as_deref() {
+            None if d.kind != VarKind::Const => self.warn(Code::UntypedDeclaration, line, format!("Variable \"{}\" has no static type.", d.name)),
+            Some(":=") => {
+                self.warn(Code::InferredDeclaration, line, format!("Variable \"{}\" has an implicitly inferred static type.", d.name));
+                if let Some(Expr::Call(callee, _)) = &d.init
+                    && let Expr::Ident(n, _) = &**callee
+                    && self.function(&self.current, n).is_some_and(|f| f.ret.as_deref() == Some("Variant"))
+                {
+                    self.warn(Code::InferenceOnVariant, line, "The variable type is being inferred from a Variant value, so it will be typed as Variant.");
+                }
+            }
+            Some(ty) if self.enum_named(&self.current, ty) => {
+                if d.init.is_none() && self.values_of(ty).is_some_and(|v| !v.contains(&0)) {
+                    self.warn(Code::EnumVariableWithoutDefault, line, format!("The variable \"{}\" has an enum type and does not set an explicit default value. The default will be set to \"0\".", d.name));
+                } else if d.init.as_ref().and_then(literal) == Some("int") {
+                    self.warn(Code::IntAsEnumWithoutCast, line, "Integer used when an enum value is expected. If this is intended, cast the integer to the enum type using the \"as\" keyword.");
+                }
+            }
+            _ => {}
+        }
+        if !d.name.is_ascii() && d.name.chars().any(|c| c.is_ascii_alphabetic()) {
+            self.warn(Code::ConfusableIdentifier, line, format!("The identifier \"{}\" has misleading characters and might be confused with something else.", d.name));
+        }
+    }
+
     fn error(&mut self, line: u32, message: impl Into<String>) {
         self.out.push(Diag { line, col: 0, end: 80, msg: message.into(), warn: false, code: None });
     }
@@ -264,8 +520,9 @@ impl<'a> Check<'a> {
                     Some(n.clone())
                 }
                 Expr::Ident(n, _) => self.function(&self.current, n).and_then(|f| f.ret.clone()).filter(|t| t != ":="),
+                Expr::Member(base, n, _) if n == "new" && matches!(&**base, Expr::Ident(c, _) if *c == self.own_name) => Some("\u{0}script".to_string()),
                 Expr::Member(base, n, _) if n == "new" => match &**base {
-                    Expr::Ident(c, _) if self.classes.contains_key(c) => Some(c.clone()),
+                    Expr::Ident(c, _) if self.classes.contains_key(c) || (names::is_type(c) && self.db.parents.contains_key(c)) => Some(c.clone()),
                     _ => None,
                 },
                 _ => None,
@@ -325,6 +582,12 @@ impl<'a> Check<'a> {
             }
         }
         let Some(got) = self.type_of(value) else { return };
+        if want == "int" && got == "float" {
+            self.warn(Code::NarrowingConversion, line, "Narrowing conversion (float is converted to int and loses precision).");
+        }
+        if self.enum_named(&self.current, want) && literal(value) == Some("int") {
+            self.warn(Code::IntAsEnumWithoutCast, line, "Integer used when an enum value is expected. If this is intended, cast the integer to the enum type using the \"as\" keyword.");
+        }
         if let Some(from) = got.strip_prefix("enum:") {
             if self.enum_named(&self.current, want) && from != want {
                 self.error(line, format!("Cannot assign a value of type \"{from}\" as \"{want}\"."));
@@ -416,6 +679,9 @@ impl<'a> Check<'a> {
             Expr::Binary(a, op, b) => {
                 self.expr(a, line);
                 self.expr(b, line);
+                if op == "/" && self.type_of(a).as_deref() == Some("int") && self.type_of(b).as_deref() == Some("int") {
+                    self.warn(Code::IntegerDivision, line, "Integer division. Decimal part will be discarded.");
+                }
                 if let (Some(x), Some(y)) = (self.type_of(a), self.type_of(b))
                     && invalid_operands(op, &x, &y)
                 {
@@ -438,6 +704,27 @@ impl<'a> Check<'a> {
             Expr::Call(callee, args) => {
                 match &**callee {
                     Expr::Ident(n, _) => {
+                        if self.function(&self.current, n).is_none()
+                            && let Some(v) = self.lookup(n)
+                            && !self.locals.iter().any(|l| l.0 == *n)
+                            && v.ty.as_deref() != Some("Callable")
+                        {
+                            if v.constant {
+                                self.warn(Code::ConstantUsedAsFunction, line, format!("\"{n}\" is a constant, not a function."));
+                            } else {
+                                self.warn(Code::PropertyUsedAsFunction, line, format!("\"{n}\" is a property, not a function."));
+                            }
+                        }
+                        if let Some(f) = self.function(&self.current, n) {
+                            for (k, (a, p)) in args.iter().zip(&f.params).enumerate() {
+                                if p.ty.as_deref() == Some("int") && self.type_of(a).as_deref() == Some("float") {
+                                    self.warn(Code::NarrowingConversion, line, "Narrowing conversion (float is converted to int and loses precision).");
+                                }
+                                if p.ty.as_deref().is_some_and(|t| t != ":=" && t != "Variant") && self.weak(a) {
+                                    self.warn(Code::UnsafeCallArgument, line, format!("The argument {} of the function \"{n}()\" requires the subtype \"{}\" but the supertype \"Variant\" was provided.", k + 1, p.ty.clone().unwrap_or_default()));
+                                }
+                            }
+                        }
                         if n == "Object" && !self.classes.contains_key(n) {
                             self.error(line, "Invalid constructor \"Object()\", use \"Object.new()\" instead.");
                         }
@@ -455,6 +742,19 @@ impl<'a> Check<'a> {
                         }
                     }
                     Expr::Member(base, name, _) => {
+                        if MUTATORS.contains(&name.as_str())
+                            && let Some((property, class)) = self.temporary(base)
+                        {
+                            self.warn(Code::ConfusableTemporaryModification, line, format!("The built-in property \"{property}\" will not be modified as a result of calling the method \"{name}()\". Consider assigning the desired value to the property instead, or check the \"{class}\" class for a specialized API."));
+                        }
+                        if let Some(held) = self.type_of(base)
+                            && matches!(&**base, Expr::Ident(n, _) if !self.classes.contains_key(n))
+                            && ((self.classes.contains_key(&held) && self.function(&held, name).is_some_and(|f| f.is_static))
+                                || (held == "String" && matches!(name.as_str(), "num" | "num_int64" | "num_uint64" | "chr" | "humanize_size")))
+                        {
+                            self.warn(Code::StaticCalledOnInstance, line, format!("The function \"{name}()\" is a static function but was called from an instance. Instead, it should be directly called from the type: \"{held}.{name}()\"."));
+                        }
+                        if matches!(&**base, Expr::Call(..)) && name.starts_with("append") && false {}
                         if let Expr::Ident(class, _) = &**base {
                             if name == "new" {
                                 self.construct(line, class);
@@ -521,6 +821,15 @@ impl<'a> Check<'a> {
             }
             Expr::As(a, ty) => {
                 self.expr(a, line);
+                if self.weak(a) && ty != "Variant" {
+                    self.warn(Code::UnsafeCast, line, format!("Casting \"Variant\" to \"{ty}\" is unsafe."));
+                }
+                if let Expr::Num(n) = &**a
+                    && let Ok(n) = n.parse::<i64>()
+                    && self.values_of(ty).is_some_and(|v| !v.contains(&n))
+                {
+                    self.warn(Code::IntAsEnumWithoutMatch, line, format!("Cannot cast {n} as Enum \"{}.{ty}\": no enum member has matching value.", self.file_name));
+                }
                 self.type_exists(line, ty);
                 if let Some(from) = self.type_of(a)
                     && clashes(ty, &from)
@@ -546,8 +855,35 @@ impl<'a> Check<'a> {
                     && self.lookup(n).is_some_and(|v| v.constant)
                 {}
             }
-            Expr::Unary(_, a) | Expr::Await(a) => self.expr(a, line),
+            Expr::Await(a) => {
+                let void_function = |n: &str| self.function(&self.current, n).is_some_and(|f| f.ret.as_deref() == Some("void")) && self.coroutine(n) == Some(false);
+                let needless = match &**a {
+                    Expr::Null => false,
+                    x if literal(x).is_some() => true,
+                    Expr::Ident(n, _) => match self.lookup(n) {
+                        Some(v) => v.constant || v.ty.as_deref().is_some_and(|t| !matches!(t, "Signal" | "Variant" | "Array")),
+                        None => self.function(&self.current, n).is_some(),
+                    },
+                    Expr::Call(c, _) => match &**c {
+                        Expr::Ident(n, _) => void_function(n),
+                        Expr::Member(base, n, _) if matches!(&**base, Expr::SelfE) || matches!(&**base, Expr::Ident(b, _) if b == "self") => void_function(n),
+                        Expr::Member(_, n, _) => n == "get_method",
+                        _ => false,
+                    },
+                    _ => false,
+                };
+                if needless {
+                    self.warn(Code::RedundantAwait, line, "\"await\" keyword is unnecessary because the expression isn't a coroutine nor a signal.");
+                }
+                self.expr(a, line);
+            }
+            Expr::Unary(_, a) => self.expr(a, line),
             Expr::Ternary(a, b, c) => {
+                if let (Some(one), Some(two)) = (self.type_of(b), self.type_of(c))
+                    && clashes(&one, &two)
+                {
+                    self.warn(Code::IncompatibleTernary, line, "Values of the ternary operator are not mutually compatible.");
+                }
                 self.expr(a, line);
                 self.expr(b, line);
                 self.expr(c, line);
@@ -561,10 +897,12 @@ impl<'a> Check<'a> {
                 let mark = self.locals.len();
                 let saved = self.returns.take();
                 self.in_lambda += 1;
+                self.lambda_floor.push(mark);
                 for p in params {
                     self.locals.push((p.name.clone(), Var { ty: p.ty.clone(), constant: false, line, loose: p.ty.is_none() }));
                 }
                 self.body(body);
+                self.lambda_floor.pop();
                 self.in_lambda -= 1;
                 self.returns = saved;
                 self.locals.truncate(mark);
@@ -631,6 +969,12 @@ impl<'a> Check<'a> {
     fn body(&mut self, body: &'a [Stmt]) {
         let mark = self.locals.len();
         for (k, s) in body.iter().enumerate() {
+            if k > 0 {
+                self.below.pop();
+            }
+            self.below.push(
+                body[k + 1..].iter().filter_map(|s| if let SK::Var(v) = &s.kind { Some(v.name.clone()) } else { None }).collect(),
+            );
             let line = s.line;
             match &s.kind {
                 SK::Var(d) => {
@@ -651,10 +995,53 @@ impl<'a> Check<'a> {
                         other => other.map(str::to_string),
                     };
                     let ty = if d.kind == VarKind::Const { d.init.as_ref().and_then(array_of_literals).or(ty) } else { ty };
+                    self.declaration_warnings(d, line);
+                    if !self.locals.iter().any(|l| l.0 == d.name) && self.lookup(&d.name).is_some() {
+                        let used: Vec<u32> = body[..k]
+                            .iter()
+                            .filter(|earlier| statement_mentions(earlier, &d.name))
+                            .map(|earlier| earlier.line)
+                            .chain(d.init.as_ref().filter(|i| mentions(i, &d.name)).map(|_| line))
+                            .collect();
+                        for at in used {
+                            self.warn(Code::ConfusableLocalUsage, at, format!("The identifier \"{}\" will be shadowed below in the block.", d.name));
+                        }
+                    }
+                    if d.init.is_none() && d.kind != VarKind::Const {
+                        self.unassigned(&d.name, &body[k + 1..]);
+                    }
+                    if self.in_lambda == 0 && self.below.iter().any(|later| later.contains(&d.name)) {
+                        self.warn(Code::ConfusableLocalDeclaration, line, format!("The variable \"{}\" is declared below in the parent block.", d.name));
+                    }
                     self.locals.push((d.name.clone(), Var { ty, constant: d.kind == VarKind::Const, line, loose: d.ty.is_none() }));
                 }
-                SK::Expr(e) => self.expr(e, line),
+                SK::Expr(e) => {
+                    self.standalone(e, line);
+                    self.expr(e, line);
+                }
                 SK::Assign(target, op, value) => {
+                    let captured = match target {
+                        Expr::Ident(n, _) => Some((n, false)),
+                        Expr::Member(base, _, _) => match &**base {
+                            Expr::Ident(n, _) => Some((n, true)),
+                            _ => None,
+                        },
+                        _ => None,
+                    };
+                    if self.in_lambda > 0
+                        && let Some((n, through)) = captured
+                        && let Some(at) = self.locals.iter().rposition(|l| l.0 == *n)
+                        && self.lambda_floor.last().is_some_and(|floor| at < *floor)
+                        && (!through || self.locals[at].1.ty.as_deref().is_some_and(|t| t.starts_with("Vector") || t == "Color"))
+                    {
+                        self.warn(Code::ConfusableCaptureReassignment, line, format!("Reassigning lambda capture does not modify the outer local variable \"{n}\"."));
+                    }
+                    if let Expr::Member(base, _, _) = target
+                        && let Expr::Call(callee, _) = &**base
+                        && matches!(&**callee, Expr::Ident(n, _) if matches!(n.as_str(), "Vector2" | "Vector3" | "Color" | "Rect2"))
+                    {
+                        self.warn(Code::ConfusableTemporaryModification, line, "Assigning to a member of a temporary value has no effect.");
+                    }
                     self.expr(target, line);
                     self.expr(value, line);
                     let mut root = target;
@@ -665,6 +1052,16 @@ impl<'a> Check<'a> {
                         && self.lookup(n).is_some_and(|v| v.constant)
                     {
                         self.error(line, "Cannot assign a new value to a constant.");
+                    }
+                    if self.read_only(target) {
+                        self.error(line, "Cannot assign a new value to a read-only property.");
+                    }
+                    let chain = match target {
+                        Expr::Member(base, _, _) | Expr::Index(base, _) => self.temporary(base),
+                        _ => None,
+                    };
+                    if let Some((property, class)) = chain {
+                        self.warn(Code::ConfusableTemporaryModification, line, format!("The built-in property \"{property}\" will not be modified in the assignment chain. Consider using a temporary variable and assigning it back instead, or check the \"{class}\" class for a specialized API."));
                     }
                     if let Expr::Member(base, name, _) = target
                         && let Expr::Ident(n, _) = &**base
@@ -719,6 +1116,14 @@ impl<'a> Check<'a> {
                 }
                 SK::Match(value, arms) => {
                     self.expr(value, line);
+                    let mut caught = false;
+                    for (patterns, inner) in arms {
+                        let arm_line = inner.first().map_or(line, |s| s.line.saturating_sub(1));
+                        if caught {
+                            self.warn(Code::UnreachablePattern, arm_line, "Unreachable pattern (pattern after wildcard or bind).");
+                        }
+                        caught |= patterns.iter().any(|p| matches!(p, Expr::Wildcard | Expr::Bind(..)));
+                    }
                     for (patterns, inner) in arms {
                         let arm_line = inner.first().map_or(line, |s| s.line.saturating_sub(1));
                         for pattern in patterns {
@@ -743,6 +1148,9 @@ impl<'a> Check<'a> {
                         && let Some(want) = self.returns.clone()
                         && let Some(v) = value
                     {
+                        if want == "void" && matches!(v, Expr::Call(..)) && self.void_call(v).is_none() {
+                            self.warn(Code::UnsafeVoidReturn, line, "The method returns \"void\" but it's trying to return a call that can't be proven to return \"void\".");
+                        }
                         if want == "void" {
                             if !matches!(v, Expr::Call(..)) {
                                 self.error(line, "A void function cannot return a value.");
@@ -753,12 +1161,24 @@ impl<'a> Check<'a> {
                     }
                 }
                 SK::Assert(parts) => {
+                    if let Some(first) = parts.first()
+                        && let Some(held) = constant_truth(first)
+                    {
+                        if held {
+                            self.warn(Code::AssertAlwaysTrue, line, "Assert statement is redundant because the expression is always true.");
+                        } else if !matches!(first, Expr::Bool(_)) {
+                            self.warn(Code::AssertAlwaysFalse, line, "Assert statement will raise an error because the expression is always false.");
+                        }
+                    }
                     for p in parts {
                         self.expr(p, line);
                     }
                 }
                 _ => {}
             }
+        }
+        if !body.is_empty() {
+            self.below.pop();
         }
         self.locals.truncate(mark);
     }
@@ -837,7 +1257,36 @@ impl<'a> Check<'a> {
         let class = self.current.clone();
         for item in items {
             match item {
+                Item::Signal(sig) => {
+                    if self.signal_uses(&sig.name) <= 1 {
+                        self.warn(Code::UnusedSignal, sig.line, format!("The signal \"{}\" is declared but never explicitly used in the class.", sig.name));
+                    }
+                }
                 Item::Var(d) => {
+                    if d.name.starts_with('_') && self.uses(&d.name) <= 1 {
+                        self.warn(Code::UnusedPrivateClassVariable, d.line, format!("The class variable \"{}\" is declared but never used in the class.", d.name));
+                    }
+                    self.declaration_warnings(d, d.line);
+                    if d.onready && d.annots.iter().any(|a| a.name == "export") {
+                        self.warn(Code::OnreadyWithExport, d.line, "\"@onready\" will set the default value after \"@export\" takes effect and will override it.");
+                    }
+                    let held = match &d.init {
+                        Some(Expr::As(inner, _)) => Some(&**inner),
+                        other => other.as_ref(),
+                    };
+                    let reaches = matches!(held, Some(Expr::NodePath(_) | Expr::Unique(_)))
+                        || matches!(held, Some(Expr::Call(c, _)) if matches!(&**c, Expr::Member(b, n, _) if n == "get_node" && matches!(&**b, Expr::SelfE | Expr::Ident(..))))
+                        || matches!(&d.init, Some(Expr::Call(c, _)) if matches!(&**c, Expr::Ident(n, _) if n == "get_node"))
+                        || matches!(&d.init, Some(Expr::As(inner, _)) if matches!(&**inner, Expr::NodePath(_) | Expr::Unique(_)));
+                    if reaches && !d.onready {
+                        let how = match held {
+                            Some(Expr::Unique(_)) => "%",
+                            Some(Expr::NodePath(p)) if p.starts_with('%') => "%",
+                            Some(Expr::NodePath(_)) => "$",
+                            _ => "get_node()",
+                        };
+                        self.warn(Code::GetNodeDefaultWithoutOnready, d.line, format!("The default value uses \"{how}\" which won't return nodes in the scene tree before \"_ready()\" is called. Use the \"@onready\" annotation to solve this."));
+                    }
                     self.annotations(d, tool);
                     self.member_clash(&d.name, d.line);
                     if d.name == "script" && self.native_base(&class) != "RefCounted" {
@@ -875,6 +1324,14 @@ impl<'a> Check<'a> {
                     self.in_static = false;
                 }
                 Item::Func(f) => {
+                    let native = self.native_base(&class);
+                    const OBJECT_METHODS: &[&str] = &["get", "set", "call", "connect", "disconnect", "emit_signal", "has_method", "has_signal", "get_class", "is_class", "get_meta", "set_meta", "has_meta", "free", "notification", "to_string", "get_script", "set_script"];
+                    if !f.name.starts_with('_')
+                        && (OBJECT_METHODS.contains(&f.name.as_str())
+                            || (self.db.loaded(&native) && self.db.has_member(&native, &f.name) && !matches!(native.as_str(), "RefCounted" | "Object")))
+                    {
+                        self.warn(Code::NativeMethodOverride, f.line, format!("The method \"{}()\" overrides a method from native class \"{native}\". This won't be called by the engine and may not work as expected.", f.name));
+                    }
                     self.signature_matches(f);
                     if f.name == "_static_init" && f.ret.as_deref().is_some_and(|r| r != "void") {
                         self.error(f.line, "Static constructor cannot have an explicit return type.");
@@ -970,6 +1427,15 @@ fn mentions(e: &Expr, name: &str) -> bool {
     }
 }
 
+fn statement_mentions(s: &Stmt, name: &str) -> bool {
+    match &s.kind {
+        SK::Expr(e) | SK::Return(Some(e)) => mentions(e, name),
+        SK::Assign(a, _, b) => mentions(a, name) || mentions(b, name),
+        SK::Var(d) => d.init.as_ref().is_some_and(|i| mentions(i, name)),
+        _ => false,
+    }
+}
+
 fn abstract_classes(source: &str) -> HashSet<String> {
     let mut out = HashSet::new();
     let mut pending = false;
@@ -994,7 +1460,7 @@ fn abstract_classes(source: &str) -> HashSet<String> {
     out
 }
 
-pub fn check<'a>(script: &'a Script, source: &'a str, db: &'a Db, extra: &'a [String]) -> Vec<Diag> {
+pub fn check<'a>(script: &'a Script, source: &'a str, db: &'a Db, extra: &'a [String], file_name: &'a str) -> Vec<Diag> {
     const ROOT: &str = "\u{0}script";
     let abstract_names = abstract_classes(source);
     let mut classes = HashMap::new();
@@ -1004,15 +1470,37 @@ pub fn check<'a>(script: &'a Script, source: &'a str, db: &'a Db, extra: &'a [St
         db,
         extra,
         source: source.lines().collect(),
+        file_name,
+        own_name: script.items.iter().find_map(|i| if let Item::ClassName(n) = i { Some(n.clone()) } else { None }).unwrap_or_default(),
+        below: vec![],
         classes,
         locals: vec![],
         current: ROOT.to_string(),
         in_static: false,
         returns: None,
         in_lambda: 0,
+        lambda_floor: vec![],
         later_constants: HashSet::new(),
         out: vec![],
     };
     check.items(&script.items, tool);
+    if script.items.iter().all(|i| matches!(i, Item::Comment(_) | Item::Blank)) {
+        check.warn(Code::EmptyFile, 0, "Empty script file.");
+    }
+    if source.lines().any(|l| l.trim_start().starts_with("@static_unload")) && !source.lines().any(|l| l.trim_start().starts_with("static var")) {
+        let at = source.lines().position(|l| l.trim_start().starts_with("@static_unload")).unwrap_or(0) as u32;
+        check.warn(Code::RedundantStaticUnload, at, "The \"@static_unload\" annotation is redundant because the file does not have a class with static variables.");
+    }
+    if !tool
+        && let Some(base) = script.items.iter().find_map(|i| if let Item::Extends(b) = i { Some(b.trim_matches('"').to_string()) } else { None })
+        && db.tool_classes.contains(&base)
+    {
+        check.warn(Code::MissingTool, 0, "The base class script has the \"@tool\" annotation, but this script does not have it.");
+    }
+    for keyword in ["yield", "setget", "onready var"] {
+        if let Some(at) = source.lines().position(|l| l.trim_start().starts_with(keyword)) {
+            check.warn(Code::DeprecatedKeyword, at as u32, format!("\"{keyword}\" is deprecated and will be removed in the future."));
+        }
+    }
     check.out
 }

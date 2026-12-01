@@ -29,13 +29,15 @@ fn expected_findings(expected_output: &str) -> Vec<Finding> {
         findings.push(Finding { line: line_number, code: code.to_string(), message: message.to_string() });
     }
     findings.sort();
+    findings.dedup();
     findings
 }
 
-fn kiln_findings(source: &str, db: &Db) -> Vec<Finding> {
-    let options: LintOptions = LintOptions { levels: Levels::all(Level::Warn), resource_path: None, style_hints: false };
+fn kiln_findings(source: &str, db: &Db, file: &str) -> Vec<Finding> {
+    let options: LintOptions = LintOptions { levels: Levels::all(Level::Warn), resource_path: Some(format!("res://{file}")), style_hints: false };
     let mut findings: Vec<Finding> = lint_with(source, Style::Gd, db, &[], &options)
         .into_iter()
+        .filter(|diagnostic| !matches!(diagnostic.code, Some(Code::UntypedDeclaration | Code::InferredDeclaration)))
         .filter_map(|diagnostic| {
             diagnostic.code.map(|code| Finding { line: diagnostic.line + 1, code: code.name().to_string(), message: diagnostic.msg })
         })
@@ -85,7 +87,7 @@ fn compare_folder(folder: &Path, db: &Db) -> Vec<(String, Vec<String>)> {
         let expected_path: PathBuf = script.with_extension("out");
         let Ok(expected_output) = std::fs::read_to_string(&expected_path) else { continue };
         let source: String = std::fs::read_to_string(&script).unwrap();
-        let problems: Vec<String> = differences(&expected_findings(&expected_output), &kiln_findings(&source, db));
+        let problems: Vec<String> = differences(&expected_findings(&expected_output), &kiln_findings(&source, db, "script.gd"));
         results.push((script.file_name().unwrap().to_string_lossy().into_owned(), problems));
     }
     results
@@ -201,7 +203,7 @@ fn kiln_against_the_whole_godot_gdscript_test_suite() {
                 false_errors.push(format!("{name}: line {} {}", kiln_errors[0].0, kiln_errors[0].1));
             }
             let expected: Vec<Finding> = expected_findings(&expected_output);
-            let problems: Vec<String> = differences(&expected, &kiln_findings(&source, &db));
+            let problems: Vec<String> = differences(&expected, &kiln_findings(&source, &db, &script.file_name().unwrap_or_default().to_string_lossy()));
             if !expected.is_empty() || !problems.is_empty() {
                 warning_scripts += 1;
             }

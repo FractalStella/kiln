@@ -23,7 +23,8 @@ pub fn lint(source: &str, style: Style, db: &Db, extra: &[String]) -> Vec<Diag> 
 }
 
 pub fn lint_with(source: &str, style: Style, db: &Db, extra: &[String], options: &LintOptions) -> Vec<Diag> {
-    let raw: Vec<Diag> = collect(source, style, db, extra, options.style_hints);
+    let file_name = options.resource_path.as_deref().and_then(|p| p.rsplit('/').next()).unwrap_or("");
+    let raw: Vec<Diag> = collect(source, style, db, extra, options.style_hints, file_name);
     apply_levels(raw, source, options)
 }
 
@@ -572,7 +573,7 @@ fn report_duplicates(items: &[Item], out: &mut Vec<Diag>) {
     }
 }
 
-fn collect(source: &str, style: Style, db: &Db, extra: &[String], style_hints: bool) -> Vec<Diag> {
+fn collect(source: &str, style: Style, db: &Db, extra: &[String], style_hints: bool, file_name: &str) -> Vec<Diag> {
     let mut out: Vec<Diag> = Vec::new();
     let (mut script, syntax) = parse_lenient(source, style);
     out.extend(syntax.into_iter().take(6));
@@ -610,8 +611,14 @@ fn collect(source: &str, style: Style, db: &Db, extra: &[String], style_hints: b
     let syntax_ok = !out.iter().any(|d| !d.warn && d.code.is_none());
     out.extend(super::types::check(&script, style, &syms, db));
     if style == Style::Gd && syntax_ok {
-        for found in super::strict::check(&script, source, db, extra) {
-            if !out.iter().any(|d| !d.warn && d.line == found.line) {
+        for found in super::strict::check(&script, source, db, extra, file_name) {
+            let error = !found.warn && found.code.is_none();
+            let repeated = if error {
+                out.iter().any(|d| !d.warn && d.code.is_none() && d.line == found.line)
+            } else {
+                out.iter().any(|d| d.line == found.line && d.code == found.code)
+            };
+            if !repeated {
                 out.push(found);
             }
         }

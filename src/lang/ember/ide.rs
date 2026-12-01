@@ -28,6 +28,7 @@ pub struct Db {
     pub needed: RefCell<Vec<String>>,
     pub user_classes: HashMap<String, String>,
     pub autoloads: HashSet<String>,
+    pub tool_classes: HashSet<String>,
 }
 
 impl Db {
