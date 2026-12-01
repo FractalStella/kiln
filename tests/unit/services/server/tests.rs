@@ -265,3 +265,49 @@ fn a_room_message_arrives_over_a_live_socket() {
     h.stop();
     let _ = std::fs::remove_dir_all(&d);
 }
+
+#[test]
+fn score_rules_refuse_out_of_range_and_flag_jumps() {
+    let rules = json!({"run": {"min": 0, "max": 1000, "every_seconds": 5, "jump": 10}});
+    assert!(score_problem(&rules, "run", 5000.0, None, None).is_some_and(|p| p.0));
+    assert!(score_problem(&rules, "run", 50.0, Some(10.0), Some(1)).is_some_and(|p| p.0));
+    assert!(score_problem(&rules, "run", 500.0, Some(10.0), Some(60)).is_some_and(|p| !p.0));
+    assert!(score_problem(&rules, "run", 50.0, Some(10.0), Some(60)).is_none());
+    assert!(score_problem(&rules, "other", 1e9, None, None).is_none());
+}
+
+#[test]
+fn rooms_survive_a_restart() {
+    let d = std::env::temp_dir().join(format!("kiln-rooms-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&d);
+    std::fs::create_dir_all(&d).unwrap();
+    let st = State {
+        db: Mutex::new(Connection::open_in_memory().unwrap()),
+        rooms: Mutex::new(HashMap::new()),
+        reports: d.join("reports"),
+        data: d.clone(),
+        buckets: Mutex::new(HashMap::new()),
+    };
+    let mut rooms = HashMap::new();
+    rooms.insert(
+        "ab12".to_string(),
+        Room {
+            name: "Lobby".into(),
+            max: 4,
+            members: vec!["sam".into()],
+            msgs: vec![(1, "sam".into(), json!("hi"))],
+            next: 2,
+            last: Instant::now(),
+            listeners: vec![],
+        },
+    );
+    save_rooms(&st, &rooms);
+    let back = load_rooms(&d);
+    assert_eq!(back["ab12"].members, vec!["sam".to_string()]);
+    assert_eq!(back["ab12"].msgs[0].2, json!("hi"));
+    for _ in 0..5 {
+        assert!(allow(&st, "ip", 0.0, 5.0));
+    }
+    assert!(!allow(&st, "ip", 0.0, 5.0));
+    let _ = std::fs::remove_dir_all(&d);
+}

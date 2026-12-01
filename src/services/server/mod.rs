@@ -32,6 +32,88 @@ struct State {
     db: Mutex<Connection>,
     rooms: Mutex<HashMap<String, Room>>,
     reports: std::path::PathBuf,
+    data: std::path::PathBuf,
+    buckets: Mutex<HashMap<String, (f64, Instant)>>,
+}
+
+/// Token bucket per key: `rate` requests a second on average, bursts up to `burst`. False when the caller must wait.
+fn allow(st: &State, key: &str, rate: f64, burst: f64) -> bool {
+    let mut b = st.buckets.lock().unwrap_or_else(|e| e.into_inner());
+    if b.len() > 50_000 {
+        b.retain(|_, v| v.1.elapsed() < Duration::from_secs(600));
+    }
+    let entry = b.entry(key.to_string()).or_insert((burst, Instant::now()));
+    let refill = entry.1.elapsed().as_secs_f64() * rate;
+    entry.0 = (entry.0 + refill).min(burst);
+    entry.1 = Instant::now();
+    if entry.0 >= 1.0 {
+        entry.0 -= 1.0;
+        true
+    } else {
+        false
+    }
+}
+
+/// Score rules from boards.json in the data folder: {"board": {"min": 0, "max": 99999, "every_seconds": 5, "jump": 10}}.
+fn score_problem(rules: &Value, board: &str, score: f64, previous: Option<f64>, seconds_since: Option<i64>) -> Option<(bool, String)> {
+    let r = rules.get(board).or_else(|| rules.get("*"))?;
+    if let Some(min) = r["min"].as_f64().filter(|m| score < *m) {
+        return Some((true, format!("score below the minimum {min}")));
+    }
+    if let Some(max) = r["max"].as_f64().filter(|m| score > *m) {
+        return Some((true, format!("score above the maximum {max}")));
+    }
+    if let (Some(every), Some(since)) = (r["every_seconds"].as_i64(), seconds_since) {
+        if since < every {
+            return Some((true, format!("scores for this board at most every {every} s")));
+        }
+    }
+    if let (Some(jump), Some(prev)) = (r["jump"].as_f64(), previous) {
+        if prev > 0.0 && score > prev * jump {
+            return Some((false, format!("jumped from {prev} to {score}")));
+        }
+    }
+    None
+}
+
+fn save_rooms(st: &State, rooms: &HashMap<String, Room>) {
+    let list: Vec<Value> = rooms
+        .iter()
+        .map(|(id, r)| {
+            let tail = r.msgs.len().saturating_sub(50);
+            json!({"id": id, "name": r.name, "max": r.max, "members": r.members, "next": r.next,
+                "msgs": r.msgs[tail..].iter().map(|m| json!([m.0, m.1, m.2])).collect::<Vec<_>>()})
+        })
+        .collect();
+    let _ = std::fs::write(st.data.join("rooms.json"), Value::Array(list).to_string());
+}
+
+fn load_rooms(data: &Path) -> HashMap<String, Room> {
+    let list: Value =
+        std::fs::read_to_string(data.join("rooms.json")).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or(Value::Null);
+    let mut out = HashMap::new();
+    for r in list.as_array().into_iter().flatten() {
+        let Some(id) = r["id"].as_str() else { continue };
+        let msgs = r["msgs"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|m| Some((m[0].as_u64()?, m[1].as_str()?.to_string(), m[2].clone())))
+            .collect();
+        out.insert(
+            id.to_string(),
+            Room {
+                name: r["name"].as_str().unwrap_or("room").into(),
+                max: r["max"].as_u64().unwrap_or(4) as usize,
+                members: r["members"].as_array().into_iter().flatten().filter_map(|m| m.as_str().map(String::from)).collect(),
+                msgs,
+                next: r["next"].as_u64().unwrap_or(1),
+                last: Instant::now(),
+                listeners: vec![],
+            },
+        );
+    }
+    out
 }
 
 pub struct Handle {
@@ -69,10 +151,16 @@ fn same(a: &[u8], b: &[u8]) -> bool {
 pub fn spawn(addr: &str, data_dir: &Path) -> Result<Handle, String> {
     std::fs::create_dir_all(data_dir).map_err(|e| e.to_string())?;
     let db = Connection::open(data_dir.join("kiln-server.db")).map_err(|e| e.to_string())?;
-    db.execute_batch("CREATE TABLE IF NOT EXISTS users(name TEXT PRIMARY KEY, salt BLOB, hash BLOB, created INTEGER); CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY, user TEXT, expires INTEGER); CREATE TABLE IF NOT EXISTS saves(user TEXT, slot INTEGER, data BLOB, updated INTEGER, PRIMARY KEY(user, slot)); CREATE TABLE IF NOT EXISTS scores(board TEXT, user TEXT, score REAL, updated INTEGER, PRIMARY KEY(board, user)); CREATE TABLE IF NOT EXISTS friends(user TEXT, friend TEXT, PRIMARY KEY(user, friend));").map_err(|e| e.to_string())?;
+    db.execute_batch("CREATE TABLE IF NOT EXISTS users(name TEXT PRIMARY KEY, salt BLOB, hash BLOB, created INTEGER); CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY, user TEXT, expires INTEGER); CREATE TABLE IF NOT EXISTS saves(user TEXT, slot INTEGER, data BLOB, updated INTEGER, PRIMARY KEY(user, slot)); CREATE TABLE IF NOT EXISTS scores(board TEXT, user TEXT, score REAL, updated INTEGER, PRIMARY KEY(board, user)); CREATE TABLE IF NOT EXISTS friends(user TEXT, friend TEXT, PRIMARY KEY(user, friend)); CREATE TABLE IF NOT EXISTS flagged(board TEXT, user TEXT, score REAL, why TEXT, at INTEGER);").map_err(|e| e.to_string())?;
     let server = Arc::new(Server::http(addr).map_err(|e| e.to_string())?);
     let port = server.server_addr().to_ip().map_or(0, |a| a.port());
-    let st = Arc::new(State { db: Mutex::new(db), rooms: Mutex::new(HashMap::new()), reports: data_dir.join("reports") });
+    let st = Arc::new(State {
+        db: Mutex::new(db),
+        rooms: Mutex::new(load_rooms(data_dir)),
+        reports: data_dir.join("reports"),
+        data: data_dir.to_path_buf(),
+        buckets: Mutex::new(HashMap::new()),
+    });
     let srv = server.clone();
     let host = addr.rsplit_once(':').map_or("127.0.0.1", |a| a.0);
     let wanted = if addr.ends_with(":0") { 0 } else { port.wrapping_add(1) };
@@ -187,6 +275,11 @@ fn handle(st: &State, mut req: Request) {
     if method == Method::Options {
         return reply(req, 204, vec![], "text/plain", vec![]);
     }
+    let ip = req.remote_addr().map(|a| a.ip().to_string()).unwrap_or_default();
+    let strict = matches!(segs.as_slice(), ["api", "login"] | ["api", "register"] | ["api", "password"]);
+    if !allow(st, &ip, 20.0, 60.0) || (strict && !allow(st, &format!("auth:{ip}"), 0.1, 6.0)) {
+        return err(req, 429, "too many requests, slow down");
+    }
     let mut body = vec![];
     if matches!(method, Method::Post | Method::Put) {
         if req.as_reader().take(MAX_BODY as u64 + 1).read_to_end(&mut body).is_err() {
@@ -259,7 +352,10 @@ fn handle(st: &State, mut req: Request) {
                 }
             }
         }
-        (Method::Get, ["api", "admin", "stats"]) | (Method::Get, ["api", "admin", "users"]) | (Method::Post, ["api", "admin", "reset"]) => {
+        (Method::Get, ["api", "admin", "stats"])
+        | (Method::Get, ["api", "admin", "users"])
+        | (Method::Get, ["api", "admin", "flagged"])
+        | (Method::Post, ["api", "admin", "reset"]) => {
             let want = std::env::var("KILN_ADMIN_TOKEN").unwrap_or_default();
             let got =
                 req.headers().iter().find(|h| h.field.equiv("X-Admin-Token")).map(|h| h.value.as_str().to_string()).unwrap_or_default();
@@ -268,6 +364,18 @@ fn handle(st: &State, mut req: Request) {
                 return err(req, 403, "admin token missing or wrong (set KILN_ADMIN_TOKEN on the server)");
             }
             let db = st.db.lock().unwrap_or_else(|e| e.into_inner());
+            if method == Method::Get && segs.last() == Some(&"flagged") {
+                let found: Vec<Value> = db
+                    .prepare("SELECT board, user, score, why, at FROM flagged ORDER BY at DESC LIMIT 500")
+                    .and_then(|mut q| {
+                        q.query_map([], |r| {
+                            Ok(json!({"board": r.get::<_, String>(0)?, "user": r.get::<_, String>(1)?, "score": r.get::<_, f64>(2)?, "why": r.get::<_, String>(3)?, "at": r.get::<_, i64>(4)?}))
+                        })?
+                        .collect()
+                    })
+                    .unwrap_or_default();
+                return jr(req, 200, json!({"flagged": found}));
+            }
             if method == Method::Get && segs.last() == Some(&"users") {
                 let found: Vec<Value> = db
                     .prepare("SELECT name, (SELECT count(*) FROM saves WHERE saves.user = users.name) FROM users ORDER BY name LIMIT 2000")
@@ -393,6 +501,25 @@ fn handle(st: &State, mut req: Request) {
                         .optional()
                         .ok()
                         .flatten();
+                    let last: Option<i64> = db
+                        .query_row("SELECT updated FROM scores WHERE board = ?1 AND user = ?2", params![board, user], |r| r.get(0))
+                        .optional()
+                        .ok()
+                        .flatten();
+                    let rules: Value = std::fs::read_to_string(st.data.join("boards.json"))
+                        .ok()
+                        .and_then(|t| serde_json::from_str(&t).ok())
+                        .unwrap_or(Value::Null);
+                    if let Some((refuse, why)) = score_problem(&rules, board, sc, cur, last.map(|l| now() - l)) {
+                        let _ = db.execute(
+                            "INSERT INTO flagged(board, user, score, why, at) VALUES(?1, ?2, ?3, ?4, ?5)",
+                            params![board, user, sc, why, now()],
+                        );
+                        if refuse {
+                            drop(db);
+                            return err(req, 422, &format!("score refused: {why}"));
+                        }
+                    }
                     let better = match cur {
                         None => true,
                         Some(c) => {
@@ -522,6 +649,7 @@ fn handle(st: &State, mut req: Request) {
                         id.clone(),
                         Room { name, max, members: vec![user], msgs: vec![], next: 1, last: Instant::now(), listeners: vec![] },
                     );
+                    save_rooms(st, &rooms);
                     drop(rooms);
                     jr(req, 200, json!({"id": id}))
                 }
@@ -542,6 +670,7 @@ fn handle(st: &State, mut req: Request) {
                                 r.members.push(user);
                             }
                             let m = r.members.clone();
+                            save_rooms(st, &rooms);
                             drop(rooms);
                             jr(req, 200, json!({"members": m}))
                         }
@@ -551,6 +680,7 @@ fn handle(st: &State, mut req: Request) {
                             if gone {
                                 rooms.remove(*id);
                             }
+                            save_rooms(st, &rooms);
                             drop(rooms);
                             jr(req, 200, json!({"ok": true}))
                         }

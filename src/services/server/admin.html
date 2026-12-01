@@ -21,6 +21,8 @@ td,th{border-bottom:1px solid #3a2c24;padding:.35rem .5rem;text-align:left}
 <table id="stats"></table>
 <h2>Players</h2>
 <table id="users"></table>
+<h2>Suspicious scores</h2>
+<table id="flagged"></table>
 <h2>Set a new password</h2>
 <div class="row"><input id="user" placeholder="Player name"><input id="pass" type="password" placeholder="New password" autocomplete="new-password"><button id="reset">Set password</button></div>
 <script>
@@ -46,6 +48,8 @@ el("show").onclick = async () => {
     fill(el("stats"), Object.entries(await call("/api/admin/stats")));
     const list = (await call("/api/admin/users")).users;
     fill(el("users"), list.map(u => [u.name, u.saves + " saves"]));
+    const flagged = (await call("/api/admin/flagged")).flagged;
+    fill(el("flagged"), flagged.map(f => [f.board, f.user, String(f.score), f.why, new Date(f.at * 1000).toLocaleString()]));
     say(list.length ? "" : "No players yet.");
   } catch (error) { say(error.message); }
 };

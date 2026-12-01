@@ -30,7 +30,6 @@ The user wants FULL coverage. Rule: whenever something is skipped, deferred, stu
 ## R6 3D: left out
 
 ## R7 Add-ons: left out
-- [~] 2026-11-23 Online: leaderboards, friends, password change, admin password reset + stats (KILN_ADMIN_TOKEN), data export and account delete added (server test + client checks against the real server). Left: websockets (polling relay), anti-cheat, TLS (reverse proxy), in-memory rooms lost on restart, basic rate limiting, admin UI (API only)
 - [~] 2026-11-23 Store builds: store art checks (Steam capsule/hero/logo and itch cover sizes), build history viewer, Upload to Steam via steamcmd (never run against Steam). Left: Windows installer
 
 ## Audit 2026-11-23: found missing ([[EngineAudit]], all closed by packages in [[Instructions]])
