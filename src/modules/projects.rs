@@ -899,7 +899,7 @@ impl Tab for Projects {
                     }
                     Page::History => {
                         if self.rows.is_empty() {
-                            crate::forge_ui::empty(ui, "plus", "No commits yet", "");
+                            crate::forge_ui::empty(ui, "plus", "No commits yet", "Tick files on the Changes page and commit them.");
                             return;
                         }
                         let lw = 14.0;
@@ -1158,7 +1158,7 @@ impl Tab for Projects {
                             ui.label(egui::RichText::new(l).color(theme::BONE2));
                         }
                         if self.changelog.1.is_empty() {
-                            crate::forge_ui::empty(ui, "plus", "No commits yet", "");
+                            crate::forge_ui::empty(ui, "plus", "No commits yet", "Tick files on the Changes page and commit them.");
                         }
                         let text = self.changelog.1.join("\n");
                         let ver = net::version(&p.path);

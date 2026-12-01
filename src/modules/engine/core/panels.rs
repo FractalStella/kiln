@@ -1068,7 +1068,7 @@ impl Engine {
         ui.add_space(4.0);
         if this.sel.is_empty() || this.scene.is_none() {
             egui::Frame::NONE.inner_margin(egui::Margin::symmetric(8, 0)).show(ui, |ui| {
-                crate::forge_ui::empty(ui, "select", "Nothing selected", "");
+                crate::forge_ui::empty(ui, "select", "Nothing selected", "Click a node in the view or in the Nodes list.");
             });
             return;
         }
