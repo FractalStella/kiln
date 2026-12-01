@@ -77,9 +77,12 @@ impl Engine {
             && self.xf.nav.look_through.is_empty()
             && !self.playing
             && !self.xf.mode2d
-            && self.sel_class() == "Camera3D"
         {
-            wanted.pip = self.sel.clone();
+            if self.sel_class() == "Camera3D" {
+                wanted.pip = self.sel.clone();
+            } else if let Some(path) = self.scene.as_ref().and_then(|s| first_camera(&s.tree)) {
+                wanted.pip = path;
+            }
         }
         if self.xf.nav.sent.as_ref() != Some(&wanted) {
             let args: Value = json!([{
@@ -120,4 +123,11 @@ impl Engine {
         }
         vec![self.sel.clone()]
     }
+}
+
+fn first_camera(node: &Value) -> Option<String> {
+    if node["c"].as_str() == Some("Camera3D") {
+        return node["p"].as_str().map(String::from);
+    }
+    node["k"].as_array()?.iter().find_map(first_camera)
 }

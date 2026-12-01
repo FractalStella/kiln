@@ -245,7 +245,7 @@ impl Engine {
                 }
             });
             crate::forge_ui::toggle(ui, &mut self.xf.nav.cinematic, "Cinematic preview", "Show what the scene's current camera sees, with no editor lines");
-            crate::forge_ui::toggle(ui, &mut self.xf.nav.preview, "Preview the selected camera", "A small picture in the corner while a camera is selected");
+            crate::forge_ui::toggle(ui, &mut self.xf.nav.preview, "Camera preview", "A small picture in the corner: the selected camera, or the scene's first camera");
             crate::forge_ui::toggle(ui, &mut self.xf.nav.tool, "Run @tool scripts in the view", "Scripts marked @tool run here like in the Godot editor (Engine.is_editor_hint() is true). Other scripts stay switched off. Turn off if a tool script misbehaves.");
             ui.collapsing("Preview sun", |ui| {
                 ui.label(egui::RichText::new("Only for looking around; the scene's own lights replace it.").size(11.0).color(theme::BONE3));

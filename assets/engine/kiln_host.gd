@@ -63,6 +63,8 @@ func _initialize():
 	if OS.get_environment("KILN_GAME") == "" and OS.get_environment("KILN_NO_TOOL") == "" and has_method("kiln_set_editor_hint"):
 		tool_mode = true
 		kiln_set_editor_hint(true)
+	if OS.get_environment("KILN_GAME") == "":
+		OS.set_use_file_access_save_and_swap(true)
 	if has_method("kiln_load_uid_cache"):
 		kiln_load_uid_cache()
 	if has_method("kiln_keep_missing_classes"):
