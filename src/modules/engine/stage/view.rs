@@ -256,23 +256,14 @@ impl Engine {
                 .show(ui, |ui| {
                     ui.horizontal(|ui| {
                         let dirty = self.scene.as_ref().is_some_and(|s| s.dirty);
-                        self.main_screen_switcher(ui);
-                        ui.separator();
+                        if self.xf.station != forge::Station::Code {
+                            self.main_screen_switcher(ui, dirty);
+                            if !self.open_files.is_empty() || !self.emb.is_empty() {
+                                ui.separator();
+                            }
+                        }
                         if self.xf.x.zen || self.xf.x.layout.mode(super::docking::Dock::Parts) == super::docking::Mode::Hidden {
                             self.scene_tabs(ui, acts, dirty);
-                        }
-                        let view_name = format!(
-                            "{}{}",
-                            if self.scene.as_ref().is_some_and(|s| s.is3d) { "3D" } else { "2D" },
-                            if dirty { " •" } else { "" }
-                        );
-                        let view_name = egui::RichText::new(view_name);
-                        if ui
-                            .selectable_label(center == 0, if dirty { view_name.color(theme::WARN) } else { view_name })
-                            .on_hover_text("The scene view")
-                            .clicked()
-                        {
-                            self.center = 0;
                         }
                         for (i, f) in self.open_files.iter().enumerate() {
                             let n = f.path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
@@ -301,7 +292,6 @@ impl Engine {
                         if let Some(k) = close_emb {
                             self.close_embedded(k);
                         }
-                        self.add_editor_menu(ui);
                     });
                 });
         });

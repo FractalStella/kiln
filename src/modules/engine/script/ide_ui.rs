@@ -901,7 +901,9 @@ impl Engine {
                     FKind::Plain => "text".into(),
                 };
                 ui.label(egui::RichText::new(badge).color(theme::EMBER_HI).size(12.0));
-                if theme::quiet_button(ui, "Save", "Ctrl+S").clicked() {
+                let unsaved = f.text != f.saved;
+                let save = egui::RichText::new(if unsaved { "Save •" } else { "Save" }).color(if unsaved { theme::WARN } else { theme::BONE });
+                if ui.add(egui::Button::new(save).frame_when_inactive(unsaved)).on_hover_text("Ctrl+S").clicked() {
                     do_save = true;
                 }
                 if cs {
@@ -918,24 +920,6 @@ impl Engine {
                     if theme::quiet_button(ui, "Format", "Re-lay the code out (Shift+Alt+F)").clicked() {
                         do_format = true;
                     }
-                    if theme::quiet_button(
-                        ui,
-                        match f.kind {
-                            FKind::Kn => {
-                                if style == Style::Cs {
-                                    "To GDScript-like"
-                                } else {
-                                    "To C#-like"
-                                }
-                            }
-                            _ => "To Ember C#-like",
-                        },
-                        "Rewrite this script in the other style",
-                    )
-                    .clicked()
-                    {
-                        do_convert = true;
-                    }
                 }
                 if shader
                     && f.path.extension().is_some_and(|e| e == "gdshader")
@@ -950,9 +934,6 @@ impl Engine {
                 if theme::quiet_button(ui, "Find", "Ctrl+F").clicked() {
                     do_find = true;
                 }
-                if theme::quiet_button(ui, "Go to line", "Ctrl+G").clicked() {
-                    do_goline = true;
-                }
                 if theme::quiet_button(ui, "Outline", "Show the symbols of this script").clicked() {
                     do_outline = true;
                 }
@@ -964,7 +945,12 @@ impl Engine {
                             (a.min(b), a.max(b))
                         })
                         .unwrap_or((f.cursor, f.cursor));
-                    self.code_more_menu(ui, f, chosen, acts);
+                    let convert = match f.kind {
+                        FKind::Kn if style == Style::Cs => "Rewrite as GDScript-like",
+                        FKind::Kn => "Rewrite as C#-like",
+                        _ => "Rewrite as Ember C#-like",
+                    };
+                    self.code_more_menu(ui, f, chosen, acts, (convert, &mut do_convert, &mut do_goline));
                 }
                 if f.kind == FKind::Gd || f.kind == FKind::Kn {
                     let _ = paused;

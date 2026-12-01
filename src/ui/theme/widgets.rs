@@ -104,6 +104,10 @@ pub const WARN: Color32 = Color32::from_rgb(240, 184, 64);
 
 pub const SUCCESS: Color32 = Color32::from_rgb(136, 200, 104);
 
+pub const PLAY_FILL: Color32 = Color32::from_rgb(74, 128, 62);
+
+pub const STOP_FILL: Color32 = Color32::from_rgb(166, 62, 48);
+
 pub const ACTION_FILL: Color32 = Color32::from_rgb(220, 92, 32);
 
 pub fn parse_number(text: &str) -> Option<f64> {

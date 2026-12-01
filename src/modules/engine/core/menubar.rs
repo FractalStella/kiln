@@ -197,7 +197,7 @@ pub(super) fn transport_button(ui: &mut egui::Ui, glyph: &str, label: &str, tip:
     let fill = if !on {
         theme::INK2
     } else if glyph == "play" || glyph == "stop" {
-        let base = if glyph == "play" { egui::Color32::from_rgb(74, 128, 62) } else { egui::Color32::from_rgb(166, 62, 48) };
+        let base = if glyph == "play" { theme::PLAY_FILL } else { theme::STOP_FILL };
         if resp.hovered() { base.gamma_multiply(1.25) } else { base }
     } else if primary {
         if resp.hovered() { theme::EMBER } else { theme::ACTION_FILL }

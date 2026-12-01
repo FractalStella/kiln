@@ -194,6 +194,7 @@ impl Engine {
                 acts.push(Act::Dlg(Dlg::NewFolder { dir: here.to_path_buf(), name: "folder".into() }));
                 ui.close();
             }
+            self.add_editor_menu(ui);
             if ui.button("Script...").on_hover_text("Write a new script in Ember or GDScript").clicked() {
                 acts.push(Act::NewScript(None));
                 ui.close();

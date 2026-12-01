@@ -394,10 +394,26 @@ impl Engine {
         }
     }
 
-    pub(super) fn code_more_menu(&mut self, ui: &mut egui::Ui, f: &mut OpenFile, selection: (usize, usize), acts: &mut Vec<Act>) {
+    pub(super) fn code_more_menu(
+        &mut self,
+        ui: &mut egui::Ui,
+        f: &mut OpenFile,
+        selection: (usize, usize),
+        acts: &mut Vec<Act>,
+        (convert_name, convert, go_to_line): (&str, &mut bool, &mut bool),
+    ) {
         let width: usize = self.xf.x.ep.prefs.tab_size as usize;
         let (line, _) = ide_ui::line_col(&f.text, f.cursor);
         ui.menu_button("More ▾", |ui| {
+            if ui.add(egui::Button::new("Go to line").shortcut_text("Ctrl+G")).clicked() {
+                *go_to_line = true;
+                ui.close();
+            }
+            if ui.button(convert_name).on_hover_text("Rewrite this script in the other style").clicked() {
+                *convert = true;
+                ui.close();
+            }
+            ui.separator();
             if ui.button("Fold all").clicked() {
                 self.fold_all(&f.path, &f.text, true);
                 ui.close();

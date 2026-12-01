@@ -141,7 +141,7 @@ impl Engine {
     pub(super) fn add_editor_menu(&mut self, ui: &mut egui::Ui) {
         let Some(project) = self.project() else { return };
         let mut chosen: Option<(&'static str, &'static str)> = None;
-        ui.menu_button("+ Editor", |ui| {
+        ui.menu_button("File from a Kiln module", |ui| {
             egui::ScrollArea::vertical().max_height(360.0).show(ui, |ui| {
                 for (title, ext) in addable_editors() {
                     if ui.button(title).clicked() {

@@ -185,8 +185,8 @@ impl Engine {
                             if ui
                                 .add_enabled(
                                     engine_ready,
-                                    egui::Button::new(RichText::new("Play").size(13.0).strong().color(Color32::from_rgb(27, 15, 8)))
-                                        .fill(theme::EMBER)
+                                    egui::Button::new(RichText::new("▶  Play").size(13.0).strong().color(Color32::WHITE))
+                                        .fill(theme::PLAY_FILL)
                                         .min_size(vec2(110.0, 36.0))
                                         .corner_radius(8.0),
                                 )
@@ -256,7 +256,7 @@ impl Engine {
                                             RichText::new(format!("Edited {}", forge::ago(now, edited))).size(12.0).color(theme::BONE3),
                                         );
                                         ui.add_space(8.0);
-                                        if theme::primary_button(ui, "", "Open in Stage", "Open this scene on the Stage").clicked() {
+                                        if theme::primary_button(ui, "", "Open scene", "Open this scene on the Stage").clicked() {
                                             open_scene = Some(relative);
                                         }
                                     } else {
@@ -459,7 +459,7 @@ impl Engine {
                             ui.add_space(10.0);
                             card(
                                 ui,
-                                "Unbuilt changes",
+                                "Changed since last export",
                                 &format!("{} file{}", heat.hot.len(), if heat.hot.len() == 1 { "" } else { "s" }),
                                 |ui| {
                                     forge::gauge(ui, heat.level(), ui.available_width().clamp(120.0, 600.0));
