@@ -6229,3 +6229,36 @@ fn e2e_game_tests_run_in_the_engine_and_report_failures() {
     assert!(results.iter().any(|r| r.test == "test_adds" && r.problems.is_empty()));
     assert!(results.iter().any(|r| r.test == "test_wrong" && r.problems == vec!["doubling: got 4, wanted 5".to_string()]), "{results:?}");
 }
+
+#[test]
+#[ignore]
+fn e2e_clicking_a_member_in_the_reference_opens_its_page_and_back_returns() {
+    let _ = crate::ember::docs::blocking();
+    use crate::ember::docs::Target;
+    struct W {
+        eng: Engine,
+    }
+    let mut eng = make();
+    eng.xf.x.ep.doc_open = true;
+    eng.xf.docs.go(Target::Class("KilnItems".into()));
+    let mut h = Harness::builder()
+        .with_size(egui::vec2(1100.0, 760.0))
+        .with_context_setup(|ctx| theme::apply(ctx))
+        .allow_missing_glyphs()
+        .with_accessibility_check(false)
+        .build_ui_state(
+            |ui, st: &mut W| {
+                let c = ui.ctx().clone();
+                st.eng.docs_window(&c);
+            },
+            W { eng },
+        );
+    h.run_steps(4);
+    let row = h.query_all_by_label_contains("give(").next().expect("the give member row on the KilnItems page");
+    row.click();
+    h.run_steps(4);
+    assert_eq!(h.state().eng.xf.docs.cur, Some(Target::Member("KilnItems".into(), "give".into())));
+    h.query_all_by_label_contains("Back").next().expect("a Back button").click();
+    h.run_steps(4);
+    assert_eq!(h.state().eng.xf.docs.cur, Some(Target::Class("KilnItems".into())));
+}

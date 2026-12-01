@@ -112,6 +112,7 @@ func who() -> String:
 	return str(_who.get_item_metadata(_who.selected))
 
 
+## Rebuilds the grid for the current filters.
 func refresh() -> void:
 	for c in _grid.get_children():
 		_grid.remove_child(c)
@@ -157,6 +158,7 @@ func _icon_later(button: Button, path: String, gfx: Node) -> void:
 		button.icon = tex
 
 
+## Opens a moment: its choices, then the picture viewer or the replay.
 func open_moment(id: String) -> void:
 	var hub := get_node_or_null("/root/KilnHub")
 	if hub == null or not hub.is_unlocked(id):

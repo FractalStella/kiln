@@ -75,6 +75,7 @@ func _ready() -> void:
 	refresh()
 
 
+## Rebuilds the track list.
 func refresh() -> void:
 	for child in _list.get_children():
 		_list.remove_child(child)
@@ -94,6 +95,7 @@ func refresh() -> void:
 		_list.add_child(row)
 
 
+## Plays the track [param id] if it is unlocked. Returns false when it cannot.
 func play(id: String) -> bool:
 	var hub := _hub()
 	if hub == null or not _is_open(hub, id):
@@ -109,6 +111,7 @@ func play(id: String) -> bool:
 	return true
 
 
+## Stops playback.
 func stop_music() -> void:
 	_player.stop()
 	current = ""
@@ -116,6 +119,7 @@ func stop_music() -> void:
 		_now.text = ""
 
 
+## Plays the next (or with -1 the previous) unlocked track.
 func next_track(step: int = 1) -> void:
 	var hub := _hub()
 	if hub == null:

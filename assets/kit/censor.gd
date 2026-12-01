@@ -36,6 +36,7 @@ void fragment() {
 static var _shader: Shader
 
 
+## The censor boxes stored for a picture or scene [param key].
 static func regions_for(key: String) -> Array:
 	if key == "" or not FileAccess.file_exists(FILE):
 		return []
@@ -45,6 +46,7 @@ static func regions_for(key: String) -> Array:
 	return parsed.get(key, [])
 
 
+## Where a picture of size [param picture] lands inside [param box] (cover or fit).
 static func picture_rect(box: Vector2, picture: Vector2, cover: bool) -> Rect2:
 	if picture.x <= 0.0 or picture.y <= 0.0 or box.x <= 0.0 or box.y <= 0.0:
 		return Rect2(Vector2.ZERO, box)
@@ -53,6 +55,7 @@ static func picture_rect(box: Vector2, picture: Vector2, cover: bool) -> Rect2:
 	return Rect2((box - drawn) * 0.5, drawn)
 
 
+## The rectangle the censor covers inside [param parent].
 static func area_of(parent: Control) -> Rect2:
 	if parent is TextureRect and parent.texture != null:
 		if parent.stretch_mode == TextureRect.STRETCH_KEEP_ASPECT_CENTERED:
@@ -62,6 +65,7 @@ static func area_of(parent: Control) -> Rect2:
 	return Rect2(Vector2.ZERO, parent.size)
 
 
+## The rectangle of one stored region, in 0..1 picture space.
 static func bounds_of(entry: Dictionary) -> Rect2:
 	var points: Array = entry.get("points", [])
 	if not points.is_empty():
@@ -73,6 +77,7 @@ static func bounds_of(entry: Dictionary) -> Rect2:
 	return Rect2(float(r[0]), float(r[1]), float(r[2]), float(r[3]))
 
 
+## Draws the censor boxes for [param key] over [param parent].
 static func apply_regions(parent: Control, key: String, list: Array = []) -> int:
 	for child in parent.get_children():
 		if child.has_meta(META):
@@ -104,6 +109,7 @@ static func _follow(parent: Control) -> void:
 			child.size = part.size * area.size
 
 
+## The censor style to use for mode [param m] (mosaic, bar, blur or none).
 static func resolve(m: String) -> String:
 	if m != "build":
 		return m
@@ -126,6 +132,7 @@ func _ready() -> void:
 	refresh()
 
 
+## Redraws every censor box after the mode or the window changed.
 func refresh() -> void:
 	var m := resolve(mode)
 	visible = m != "off"

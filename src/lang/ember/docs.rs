@@ -358,8 +358,30 @@ fn split_args(s: &str) -> Vec<Arg> {
         .collect()
 }
 
+/// One doc comment line without its marker: `## text` (GDScript) or `/// text` (C# style, XML tags tidied).
+pub fn doc_line(line: &str) -> Option<String> {
+    let t = line.trim();
+    if let Some(rest) = t.strip_prefix("///") {
+        let rest = rest.strip_prefix(' ').unwrap_or(rest);
+        let mut out = rest
+            .replace("<summary>", "")
+            .replace("</summary>", "")
+            .replace("</param>", "")
+            .replace("<returns>", "Returns ")
+            .replace("</returns>", "");
+        while let Some(at) = out.find("<param name=\"") {
+            let tail = &out[at + 13..];
+            let Some(end) = tail.find("\">") else { break };
+            let name = tail[..end].to_string();
+            out = format!("{}[param {name}]: {}", &out[..at], &tail[end + 2..]);
+        }
+        return Some(out.trim().to_string());
+    }
+    t.strip_prefix("##").map(|d| d.strip_prefix(' ').unwrap_or(d).to_string())
+}
+
 fn doc_text(lines: &[String]) -> String {
-    lines.iter().map(|l| l.strip_prefix("## ").or_else(|| l.strip_prefix("##")).unwrap_or(l)).collect::<Vec<_>>().join("\n")
+    lines.iter().filter_map(|l| doc_line(l)).filter(|l| !l.is_empty()).collect::<Vec<_>>().join("\n")
 }
 
 /// Reads declarations and their `##` doc comments from a GDScript (or Ember, GDScript style) source. Members whose names start with `_` are skipped.
@@ -381,7 +403,7 @@ pub fn from_script(name: &str, src: &str, origin: Origin, file: &str) -> ClassDo
         let line = raw.trim_end();
         let t = line.trim_start();
         let top = line.len() == t.len();
-        if t.starts_with("##") {
+        if t.starts_with("##") || t.starts_with("///") {
             pending.push(t.to_string());
             continue;
         }
@@ -499,14 +521,16 @@ pub fn from_script(name: &str, src: &str, origin: Origin, file: &str) -> ClassDo
 /// The `##` comment lines directly above a line (0-based), for hover on your own functions and variables.
 pub fn doc_above(src: &str, line: usize) -> String {
     let lines: Vec<&str> = src.lines().collect();
-    let mut out: Vec<&str> = vec![];
+    let mut out: Vec<String> = vec![];
     let mut i = line;
     while i > 0 {
         let t = lines[i - 1].trim();
-        if let Some(d) = t.strip_prefix("##") {
-            out.push(d.strip_prefix(' ').unwrap_or(d));
+        if let Some(d) = doc_line(t) {
+            if !d.is_empty() {
+                out.push(d);
+            }
             i -= 1;
-        } else if t.starts_with('@') && i > 0 {
+        } else if (t.starts_with('@') || t.starts_with('[')) && i > 0 {
             i -= 1;
         } else {
             break;

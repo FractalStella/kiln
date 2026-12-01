@@ -30,6 +30,7 @@ func _process(_delta: float) -> void:
 		go()
 
 
+## Moves the player to the target map and spawn point.
 func go() -> void:
 	var maps := get_node_or_null("/root/KilnMaps")
 	if maps != null and target_scene != "":

@@ -207,12 +207,14 @@ func outfits(id: String) -> Dictionary:
 	return character(id).get("outfits", {})
 
 
+## True when the outfit is free or has been unlocked.
 func is_outfit_unlocked(id: String, outfit_name: String) -> bool:
 	if not outfits(id).has(outfit_name):
 		return false
 	return _open_by(str(outfits(id)[outfit_name].get("unlock", "")))
 
 
+## The outfit the character wears now.
 func outfit(id: String) -> String:
 	var s := _save()
 	if s == null:
@@ -240,6 +242,7 @@ func voice_ids() -> Array:
 	return out
 
 
+## A voice clip by its key (who/clip id), with the character's name as artist.
 func voice_clip(key: String) -> Dictionary:
 	var parts := key.split("/", true, 1)
 	if parts.size() != 2:
@@ -252,6 +255,7 @@ func voice_clip(key: String) -> Dictionary:
 	return {}
 
 
+## True when the voice clip may be played in the voice room.
 func is_voice_unlocked(key: String) -> bool:
 	return not voice_clip(key).is_empty() and _open_by(str(voice_clip(key).get("unlock", "")))
 

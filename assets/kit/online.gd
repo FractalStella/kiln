@@ -228,6 +228,7 @@ var live_url := ""
 var _sockets := {}
 
 
+## The websocket address for live rooms on the server at [param web].
 func live_address(web: String) -> String:
 	if live_url != "":
 		return live_url.trim_suffix("/")

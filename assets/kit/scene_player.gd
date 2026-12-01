@@ -98,6 +98,7 @@ func _setup_mouth() -> void:
 	_lip.player = _voice_player
 
 
+## The KilnLipSync driving the mouth, or null.
 func mouth() -> KilnLipSync:
 	return _lip
 
@@ -110,6 +111,7 @@ func _ensure_voice() -> AudioStreamPlayer:
 	return _voice_player
 
 
+## The file for a voice line: voice_dir plus the name, in the current language.
 func voice_path(line: String) -> String:
 	var path := line
 	if not (line == "" or line.begins_with("res://") or line.begins_with("user://")):
@@ -119,6 +121,7 @@ func voice_path(line: String) -> String:
 	return i18n.voice_path(path) if i18n != null else path
 
 
+## Plays a voice line and moves the mouth.
 func speak(line: String) -> void:
 	var path := voice_path(line)
 	var heard := ResourceLoader.exists(path)
@@ -147,11 +150,13 @@ func _setup_censor() -> void:
 		KilnCensorRegion.apply_regions(surface, str(spec.get("key", def.get("picture", ""))), spec.get("regions", []))
 
 
+## The touch regions of the current stage.
 func regions() -> Array:
 	var own: Array = current().get("regions", [])
 	return own if not own.is_empty() else def.get("regions", [])
 
 
+## True when a point lies inside a region.
 static func region_hit(region: Dictionary, point: Vector2) -> bool:
 	var points: Array = region.get("points", [])
 	if points.size() >= 3:
@@ -171,6 +176,7 @@ static func region_hit(region: Dictionary, point: Vector2) -> bool:
 	return true
 
 
+## The region under a point, or an empty Dictionary.
 func region_at(point: Vector2) -> Dictionary:
 	var list := regions()
 	for i in range(list.size() - 1, -1, -1):
@@ -179,6 +185,7 @@ func region_at(point: Vector2) -> Dictionary:
 	return {}
 
 
+## Feeds a pointer event (press, move, release) into the regions.
 func pointer(phase: String, point: Vector2) -> void:
 	if phase == "down":
 		var region := region_at(point)
@@ -216,6 +223,7 @@ func _fire_region(region: Dictionary, gesture: String) -> void:
 	region_touched.emit(label, gesture)
 
 
+## The rectangle the scene draws into.
 func surface_rect() -> Rect2:
 	var surface := _near(str(def.get("surface", "")))
 	if surface is Control:
@@ -262,11 +270,13 @@ func _setup_pose(st: Dictionary) -> void:
 	_pose_keys = keys
 
 
+## A rotation from euler degrees.
 static func joint_rotation(degrees: Array) -> Quaternion:
 	var turn := Vector3(deg_to_rad(float(degrees[0])), deg_to_rad(float(degrees[1])), deg_to_rad(float(degrees[2])))
 	return Basis.from_euler(turn, EULER_ORDER_YXZ).get_rotation_quaternion()
 
 
+## The blended pose of keys at a time.
 static func pose_at(keys: Array, at: float, loop: bool = true) -> Array:
 	if keys.is_empty():
 		return []
@@ -286,6 +296,7 @@ static func pose_at(keys: Array, at: float, loop: bool = true) -> Array:
 	return out
 
 
+## Poses the figure at a time of the current animation.
 func apply_pose(at: float) -> void:
 	if _pose_skeleton == null or not is_instance_valid(_pose_skeleton):
 		return
@@ -434,6 +445,7 @@ func zone_action(action: String) -> void:
 		set_overlay(parts[0], parts.size() < 2 or parts[1] != "off")
 
 
+## Advances the scene by [param delta] seconds.
 func tick(delta: float) -> void:
 	_clock += delta
 	if _touch.is_empty():

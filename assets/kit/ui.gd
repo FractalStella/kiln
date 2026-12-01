@@ -73,6 +73,7 @@ func _connect_kits() -> void:
 		events.register_command("skin", func(c: Dictionary) -> void: apply_skin(str(c.get("name", ""))))
 
 
+## Re-reads kiln/ui_skins.json.
 func load_skins() -> void:
 	skins = {}
 	var active := ""
@@ -113,6 +114,7 @@ func _skin_box(fill: String, textured: bool) -> StyleBox:
 	return flat
 
 
+## Uses a text box look by name or Dictionary.
 func apply_skin(which: Variant) -> bool:
 	var chosen := {}
 	var label := ""
@@ -153,6 +155,7 @@ func apply_skin(which: Variant) -> bool:
 	return true
 
 
+## Turns Kiln markup into BBCode for the text box.
 func format_markup(text: String) -> String:
 	if not text.contains("[ruby="):
 		return text
@@ -162,12 +165,14 @@ func format_markup(text: String) -> String:
 	return _ruby.sub(text, "[table=1,baseline,baseline,1][cell][center][font_size=%d]$1[/font_size][/center][/cell][cell][center]$2[/center][/cell][/table]" % small, true)
 
 
+## The text without markup.
 func plain_text(text: String) -> String:
 	if _tags == null:
 		_tags = RegEx.create_from_string("\\[[^\\]]*\\]")
 	return _tags.sub(text, "", true)
 
 
+## A short beep used as the default typing blip.
 func tone_stream() -> AudioStreamWAV:
 	if _tone != null:
 		return _tone
@@ -221,6 +226,7 @@ func _blip_to(visible_count: int) -> void:
 	blipped.emit(visible_count)
 
 
+## Re-translates the open text box after the language changed.
 func relabel() -> void:
 	if _relabel_line.is_valid() and (_box.visible or (_nvl_panel != null and _nvl_panel.visible)):
 		var fresh: Array = _relabel_line.call()

@@ -26,10 +26,12 @@ func _ready() -> void:
 		fit_camera.call_deferred()
 
 
+## Turns the player to look up, down, left or right.
 func face(dir: String) -> void:
 	facing = dir
 
 
+## Sets the camera limits to the map's tiles.
 func fit_camera() -> void:
 	var maps := get_node_or_null("/root/KilnMaps")
 	if camera == null or maps == null or get_tree().current_scene == null:

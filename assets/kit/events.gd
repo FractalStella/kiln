@@ -385,6 +385,7 @@ func _exec(cmds: Array) -> int:
 	return 0
 
 
+## The KilnScreen node (tint, weather, pictures), or null.
 func screen() -> Node:
 	if _screen_node == null or not is_instance_valid(_screen_node):
 		_screen_node = load(SCREEN_SCRIPT).new()
@@ -406,6 +407,7 @@ func _process(delta: float) -> void:
 		tick(delta)
 
 
+## Advances timers and background events by [param delta] seconds.
 func tick(delta: float) -> void:
 	var s := _save()
 	if s == null:
@@ -424,16 +426,19 @@ func _store(key: String) -> Dictionary:
 	return flags[key]
 
 
+## Starts a countdown [param id]; [param on_end] commands run when it reaches zero.
 func start_timer(id: String, seconds: float, on_end: Array = []) -> void:
 	_store(TIMERS)[id] = {"left": maxf(seconds, 0.0), "commands": on_end.duplicate(true)}
 	_save().set_var("timer." + id, int(ceil(seconds)))
 
 
+## Stops the countdown [param id] without running its commands.
 func stop_timer(id: String) -> void:
 	_store(TIMERS).erase(id)
 	_save().set_var("timer." + id, 0)
 
 
+## Seconds left on the countdown [param id] (0 when none).
 func timer_left(id: String) -> float:
 	return float(_store(TIMERS).get(id, {}).get("left", 0.0))
 
@@ -471,14 +476,17 @@ func _timer_command(c: Dictionary) -> void:
 			start_timer(id, float(c.get("seconds", 10.0)), on_end)
 
 
+## Runs [param commands] every [param every] seconds while [param cond] holds.
 func start_background(id: String, every: float, commands: Array, cond: Variant = null) -> void:
 	_store(BACKGROUND)[id] = {"every": maxf(every, 0.0), "wait": 0.0, "commands": commands.duplicate(true), "cond": cond}
 
 
+## Stops the background event [param id].
 func stop_background(id: String) -> void:
 	_store(BACKGROUND).erase(id)
 
 
+## True while the background event [param id] runs.
 func has_background(id: String) -> bool:
 	return _store(BACKGROUND).has(id)
 
@@ -515,6 +523,7 @@ func _run_background(id: String, commands: Array) -> void:
 	_busy_background.erase(id)
 
 
+## Turns a route text such as "up 2, left 1" into steps of [param step_size] pixels.
 func route_steps(route: String, step_size: float) -> Array:
 	var out := []
 	var dirs := {"up": Vector2(0, -1), "down": Vector2(0, 1), "left": Vector2(-1, 0), "right": Vector2(1, 0)}
@@ -537,6 +546,7 @@ func route_steps(route: String, step_size: float) -> Array:
 	return out
 
 
+## Runs the move_route command: walks a character along a route.
 func move_route(c: Dictionary) -> void:
 	var node := _find(str(c.get("who", "")))
 	if not (node is Node2D or node is Node3D):
@@ -572,6 +582,7 @@ func move_route(c: Dictionary) -> void:
 		node.mode = npc_mode
 
 
+## Runs a GDScript expression for the eval command and returns its value.
 func evaluate(code: String) -> Variant:
 	if code.strip_edges() == "":
 		return null

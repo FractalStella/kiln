@@ -46,6 +46,7 @@ func _screen_size() -> Vector2:
 	return size if size.x > 1.0 else Vector2(1280, 720)
 
 
+## Handles the screen commands (tint, weather, picture, screen_clear). Returns false for others.
 func run_command(c: Dictionary) -> void:
 	match str(c.get("c", "")):
 		"tint":
@@ -64,6 +65,7 @@ func run_command(c: Dictionary) -> void:
 			clear()
 
 
+## Tints the screen to a colour over [param time] seconds.
 func tint(hex: String, time: float = 0.5) -> void:
 	var target := Color(0, 0, 0, 0)
 	if hex != "" and hex != "clear" and Color.html_is_valid(hex):
@@ -81,10 +83,12 @@ func tint(hex: String, time: float = 0.5) -> void:
 	await tw.finished
 
 
+## The current tint.
 func tint_color() -> Color:
 	return _tint.color
 
 
+## Starts rain, snow, fog or none at an amount.
 func set_weather(kind: String, amount: float = 1.0) -> void:
 	if _weather != null and is_instance_valid(_weather):
 		_weather.queue_free()
@@ -141,6 +145,7 @@ func _place(node: TextureRect, spec: Dictionary) -> Dictionary:
 	return {"size": box, "position": centre - box * 0.5, "alpha": float(spec.get("opacity", 1.0))}
 
 
+## Shows a picture [param id] with position, size and fade settings.
 func show_picture(id: String, path: String, spec: Dictionary = {}, time: float = 0.3) -> void:
 	var node: TextureRect = pictures.get(id)
 	if node == null or not is_instance_valid(node):
@@ -166,6 +171,7 @@ func show_picture(id: String, path: String, spec: Dictionary = {}, time: float =
 	await tw.finished
 
 
+## Moves or fades a shown picture.
 func move_picture(id: String, spec: Dictionary, time: float = 0.3) -> void:
 	var node: TextureRect = pictures.get(id)
 	var saved: Dictionary = _state()["pictures"].get(id, {})
@@ -187,6 +193,7 @@ func move_picture(id: String, spec: Dictionary, time: float = 0.3) -> void:
 	await tw.finished
 
 
+## Fades out and removes a picture.
 func hide_picture(id: String, time: float = 0.3) -> void:
 	var node: TextureRect = pictures.get(id)
 	pictures.erase(id)
@@ -213,6 +220,7 @@ func _drop_pictures() -> void:
 	pictures.clear()
 
 
+## Removes the tint, weather and pictures.
 func clear() -> void:
 	tint("", 0.0)
 	set_weather("none")
@@ -220,6 +228,7 @@ func clear() -> void:
 	_state()["pictures"].clear()
 
 
+## Puts the tint, weather and pictures back after loading a save.
 func restore() -> void:
 	var state: Dictionary = _state().duplicate(true)
 	_drop_pictures()

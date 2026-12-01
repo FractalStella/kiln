@@ -18,6 +18,7 @@ var cells: Array = []
 var rng := RandomNumberGenerator.new()
 
 
+## Builds a board from a config (width, height, colours) and a seed.
 func setup(config: Dictionary = {}, seed_value: int = 0) -> void:
 	width = clampi(int(config.get("width", 8)), 3, 16)
 	height = clampi(int(config.get("height", 8)), 3, 16)
@@ -46,16 +47,19 @@ func setup(config: Dictionary = {}, seed_value: int = 0) -> void:
 		shuffle()
 
 
+## The cell index of column [param x], row [param y].
 func index_of(x: int, y: int) -> int:
 	return y * width + x
 
 
+## The piece at column [param x], row [param y].
 func at(x: int, y: int) -> int:
 	if x < 0 or y < 0 or x >= width or y >= height:
 		return WALL
 	return int(cells[y * width + x])
 
 
+## Fills the board from rows of piece numbers.
 func set_rows(rows: Array) -> void:
 	height = rows.size()
 	width = str(rows[0]).length()
@@ -65,6 +69,7 @@ func set_rows(rows: Array) -> void:
 			cells.append(WALL if ch == "#" else (EMPTY if ch == "." else int(ch)))
 
 
+## The board as rows of piece numbers.
 func rows() -> Array:
 	var out := []
 	for y in range(height):
@@ -80,6 +85,7 @@ func _makes_run(x: int, y: int, color: int) -> bool:
 	return (at(x - 1, y) == color and at(x - 2, y) == color) or (at(x, y - 1) == color and at(x, y - 2) == color)
 
 
+## Fills the board randomly without any ready-made matches.
 func fill_without_matches() -> void:
 	for y in range(height):
 		for x in range(width):
@@ -114,6 +120,7 @@ func _runs() -> Array:
 	return out
 
 
+## Every group of three or more in a line.
 func find_matches() -> Array:
 	var groups := []
 	for run in _runs():
@@ -133,12 +140,14 @@ func find_matches() -> Array:
 	return groups
 
 
+## Points for a matched group at chain step [param chain].
 func group_points(group: Dictionary, chain: int) -> int:
 	var count: int = (group["cells"] as Array).size()
 	var base := count * points + maxi(count - 3, 0) * long_bonus
 	return int(round(float(base) * (1.0 + cascade_bonus * float(maxi(chain - 1, 0)))))
 
 
+## Drops pieces into gaps and fills the top.
 func collapse() -> void:
 	for x in range(width):
 		var bottom := height - 1
@@ -161,6 +170,7 @@ func collapse() -> void:
 			bottom = top - 1
 
 
+## Clears matches and collapses until the board is still. Returns the points.
 func resolve() -> Array:
 	var steps := []
 	var chain := 0
@@ -184,12 +194,14 @@ func resolve() -> Array:
 	return steps
 
 
+## True when two cells touch.
 func adjacent(a: int, b: int) -> bool:
 	if a < 0 or b < 0 or a >= cells.size() or b >= cells.size():
 		return false
 	return absi(a % width - b % width) + absi(a / width - b / width) == 1
 
 
+## True when two cells may be swapped.
 func can_swap(a: int, b: int) -> bool:
 	return adjacent(a, b) and int(cells[a]) >= 0 and int(cells[b]) >= 0
 
@@ -200,6 +212,7 @@ func _exchange(a: int, b: int) -> void:
 	cells[b] = held
 
 
+## True when swapping the two cells makes a match.
 func swap_matches(a: int, b: int) -> bool:
 	if not can_swap(a, b):
 		return false
@@ -209,6 +222,7 @@ func swap_matches(a: int, b: int) -> bool:
 	return good
 
 
+## Swaps two cells and resolves the board. Returns the result.
 func swap(a: int, b: int) -> Dictionary:
 	if finished() or not swap_matches(a, b):
 		return {"ok": false, "steps": [], "points": 0}
@@ -221,6 +235,7 @@ func swap(a: int, b: int) -> Dictionary:
 	return {"ok": true, "steps": steps, "points": score - before}
 
 
+## A swap that makes a match, or an empty Array.
 func hint() -> Array:
 	for y in range(height):
 		for x in range(width):
@@ -232,10 +247,12 @@ func hint() -> Array:
 	return []
 
 
+## True when any swap makes a match.
 func has_move() -> bool:
 	return not hint().is_empty()
 
 
+## Shuffles the pieces until a move exists.
 func shuffle() -> bool:
 	var places := []
 	var pieces := []
@@ -262,10 +279,12 @@ func shuffle() -> bool:
 	return false
 
 
+## True when the goal is reached or no moves are left.
 func finished() -> bool:
 	return (target > 0 and score >= target) or moves_left <= 0
 
 
+## A Dictionary with the board, score and moves for saving.
 func state() -> String:
 	if target > 0 and score >= target:
 		return "won"

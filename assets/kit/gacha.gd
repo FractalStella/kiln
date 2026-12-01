@@ -33,6 +33,7 @@ func _register_commands() -> void:
 		events.register_command("gacha_shop", func(_c: Dictionary) -> void: await open_store())
 
 
+## Re-reads kiln/gacha.json.
 func load_data() -> void:
 	if FileAccess.file_exists(FILE):
 		var p = JSON.parse_string(FileAccess.get_file_as_string(FILE))
@@ -76,10 +77,12 @@ func owned(item_id: String) -> int:
 	return _save().item_count("own:" + item_id)
 
 
+## The current time in seconds (Unix time).
 func now_time() -> float:
 	return now_override if now_override >= 0.0 else Time.get_unix_time_from_system()
 
 
+## Reads a date like 2026-12-24 or 2026-12-24 18:00; [param end_of_day] moves a bare date to 23:59:59.
 static func parse_time(text: String, end_of_day: bool = false) -> float:
 	var clean := text.strip_edges().replace(" ", "T").trim_suffix("Z")
 	if clean == "":
@@ -91,6 +94,7 @@ static func parse_time(text: String, end_of_day: bool = false) -> float:
 	return float(Time.get_unix_time_from_datetime_string(clean))
 
 
+## "soon", "open" or "closed" for an entry with start and end dates.
 func window_state(entry: Dictionary, at: float = -1.0) -> String:
 	var now := at if at >= 0.0 else now_time()
 	var start := parse_time(str(entry.get("start", "")))
@@ -102,15 +106,18 @@ func window_state(entry: Dictionary, at: float = -1.0) -> String:
 	return "open"
 
 
+## True when the banner [param banner_id] can be pulled now.
 func is_open(banner_id: String, at: float = -1.0) -> bool:
 	var b := banner(banner_id)
 	return not b.is_empty() and window_state(b, at) == "open"
 
 
+## The ids of every banner open at that time.
 func open_banners(at: float = -1.0) -> Array:
 	return (data["banners"] as Array).filter(func(b: Dictionary) -> bool: return window_state(b, at) == "open")
 
 
+## Seconds until the entry closes (or opens when it is not open yet).
 func time_left(entry: Dictionary, at: float = -1.0) -> float:
 	var finish := parse_time(str(entry.get("end", "")), true)
 	return -1.0 if finish < 0.0 else maxf(0.0, finish - (at if at >= 0.0 else now_time()))
@@ -136,6 +143,7 @@ func pity_state(banner_id: String) -> Dictionary:
 	return _state_of(_store(), banner_id if group == "" else "group:" + group)
 
 
+## Pity, pulls and the next guarantee for the banner.
 func banner_state(banner_id: String) -> Dictionary:
 	return _state_of(_store(), banner_id)
 
@@ -364,10 +372,12 @@ func spend_stamina(amount: int, now_override: float = -1.0) -> bool:
 
 
 # ---- shop ----------------------------------------------------------------------
+## Every shop offer as a list of Dictionaries.
 func offers() -> Array:
 	return data.get("shop", [])
 
 
+## The shop offer [param offer_id].
 func offer(offer_id: String) -> Dictionary:
 	for entry in offers():
 		if str(entry.get("id", "")) == offer_id:
@@ -384,11 +394,13 @@ func _period(entry: Dictionary) -> String:
 	return "ever"
 
 
+## How many times the player bought the offer.
 func times_bought(offer_id: String) -> int:
 	var record: Dictionary = _save().get_flag("shop:" + offer_id, {})
 	return int(record.get("count", 0)) if str(record.get("period", "")) == _period(offer(offer_id)) else 0
 
 
+## Why the offer cannot be bought now ("" when it can).
 func buy_block(offer_id: String) -> String:
 	var entry := offer(offer_id)
 	if entry.is_empty():
@@ -407,6 +419,7 @@ func buy_block(offer_id: String) -> String:
 	return ""
 
 
+## A sentence for a buy_block reason.
 static func block_text(reason: String) -> String:
 	return {"": "", "unknown": "Not sold here", "soon": "Not open yet", "ended": "No longer sold", "limit": "Sold out for now", "no_payment": "Payments are not set up in this game", "currency": "Not enough to pay", "declined": "The payment did not go through", "busy": "A purchase is already running"}.get(reason, reason)
 
@@ -414,6 +427,7 @@ static func block_text(reason: String) -> String:
 var _buying := false
 
 
+## Buys the offer: pays its price and grants what it gives. Returns a result Dictionary.
 func buy(offer_id: String) -> Dictionary:
 	if _buying:
 		return {"ok": false, "reason": "busy"}
@@ -439,6 +453,7 @@ func buy(offer_id: String) -> Dictionary:
 	return {"ok": true, "reason": ""}
 
 
+## Grants [param reward] for watching an ad, up to [param daily_limit] times a day.
 func watch_ad(reward: Dictionary, daily_limit: int = 5) -> Dictionary:
 	if not ad_handler.is_valid():
 		return {"ok": false, "reason": "no_ads"}
@@ -457,6 +472,7 @@ func watch_ad(reward: Dictionary, daily_limit: int = 5) -> Dictionary:
 	return {"ok": true, "left": daily_limit - int(seen["count"])}
 
 
+## Gives currencies and items from a gives Dictionary.
 func grant(gives: Dictionary) -> void:
 	var money: Dictionary = gives.get("currency", {})
 	for key in money:
@@ -466,6 +482,7 @@ func grant(gives: Dictionary) -> void:
 		_save().add_item("own:" + str(key), int(things[key]))
 
 
+## A short text for a time span, such as 2d 4h.
 static func left_text(seconds: float) -> String:
 	if seconds < 0.0:
 		return ""
@@ -476,6 +493,7 @@ static func left_text(seconds: float) -> String:
 	return "%d minutes left" % maxi(1, int(seconds / 60.0))
 
 
+## Opens the store window.
 func open_store() -> void:
 	var ui := get_node_or_null("/root/KilnUI")
 	if ui != null and ui.test_mode:
@@ -485,6 +503,7 @@ func open_store() -> void:
 	await store_closed
 
 
+## Closes the store window.
 func close_store() -> void:
 	if _store_layer == null:
 		return
@@ -535,6 +554,7 @@ func _build_store() -> void:
 	scroll.add_child(_store_list)
 
 
+## The display name of the currency [param id].
 func currency_name(id: String) -> String:
 	return str(data["currencies"].get(id, {}).get("name", id))
 
@@ -570,6 +590,7 @@ func _action(row: HBoxContainer, id: String, text: String, reason: String, run: 
 	row.add_child(button)
 
 
+## Rebuilds the store window.
 func refresh_store() -> void:
 	if _store_layer == null:
 		return

@@ -35,6 +35,7 @@ func _register_commands() -> void:
 		events.register_command("puzzle", func(c: Dictionary) -> void: await run_command(c))
 
 
+## Re-reads the puzzle data.
 func reload() -> void:
 	puzzles = {}
 	var parsed: Variant = null
@@ -56,6 +57,7 @@ func _headless() -> bool:
 	return ui != null and ui.test_mode
 
 
+## Starts the puzzle [param id]; [param overrides] change its settings.
 func start(id: String, overrides: Dictionary = {}, seed_value: int = 0) -> BOARD:
 	var config: Dictionary = (puzzles.get(id, {}) as Dictionary).duplicate(true)
 	config.merge(overrides, true)
@@ -67,6 +69,7 @@ func start(id: String, overrides: Dictionary = {}, seed_value: int = 0) -> BOARD
 	return board
 
 
+## Swaps two cells as the player's move.
 func play(a: int, b: int) -> Dictionary:
 	if board == null:
 		return {"ok": false, "steps": [], "points": 0}
@@ -76,6 +79,7 @@ func play(a: int, b: int) -> Dictionary:
 	return result
 
 
+## The best score kept for the puzzle.
 func best(id: String) -> int:
 	var s := _save()
 	return int(s.get_flag("puzzle_best:" + id, 0)) if s != null else 0
@@ -91,6 +95,7 @@ func _record(result: String) -> void:
 		s.set_flag("puzzle_best:" + current_id, board.score)
 
 
+## Ends the puzzle with "win", "lose" or "quit".
 func end(result: String) -> void:
 	_record(result)
 	_open = false
@@ -98,6 +103,7 @@ func end(result: String) -> void:
 	finished.emit(current_id, result)
 
 
+## Starts the puzzle in its window and waits for the result.
 func run(id: String) -> String:
 	if not puzzles.has(id):
 		push_warning("KilnPuzzle: no puzzle called '%s' in kiln/puzzles.json" % id)
@@ -121,6 +127,7 @@ func run(id: String) -> String:
 	return str(reply[1])
 
 
+## Runs the puzzle event command.
 func run_command(c: Dictionary) -> void:
 	var id := str(c.get("id", ""))
 	var outcome := await run(id)
@@ -216,6 +223,7 @@ func _show_hint() -> void:
 	(_grid.get_child(move[1]) as Button).grab_focus()
 
 
+## Presses a cell (selects it, or swaps with the selected one).
 func press(index: int) -> void:
 	if _animating or board == null:
 		return

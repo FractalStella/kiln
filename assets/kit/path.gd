@@ -7,6 +7,7 @@ var cell := Vector2i(16, 16)
 var origin := Vector2.ZERO
 
 
+## Sets the grid size in cells and the cell size in pixels.
 func setup(size: Vector2i, cell_size: Vector2i = Vector2i(16, 16), top_left: Vector2 = Vector2.ZERO, diagonal := false) -> KilnPath:
 	cell = cell_size
 	origin = top_left
@@ -26,16 +27,19 @@ func block_from_layer(layer: TileMapLayer) -> void:
 			grid.set_point_solid(c, true)
 
 
+## Blocks or frees one cell.
 func set_blocked(c: Vector2i, blocked := true) -> void:
 	if grid.region.has_point(c):
 		grid.set_point_solid(c, blocked)
 
 
+## The cell under a point in map pixels.
 func to_cell(p: Vector2) -> Vector2i:
 	var l := p - origin
 	return Vector2i(int(floor(l.x / cell.x)), int(floor(l.y / cell.y)))
 
 
+## The centre of a cell in map pixels.
 func to_point(c: Vector2i) -> Vector2:
 	return origin + Vector2(c) * Vector2(cell) + Vector2(cell) * 0.5
 

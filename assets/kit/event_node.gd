@@ -44,6 +44,7 @@ func _load() -> void:
 		_pages = [{"trigger": "action", "commands": parsed}]
 
 
+## The first page whose conditions pass, or an empty Dictionary.
 func active_page() -> Dictionary:
 	var ev := _events()
 	for i in range(_pages.size() - 1, -1, -1):
@@ -84,6 +85,7 @@ func _process(_delta: float) -> void:
 		run()
 
 
+## Runs the active page's commands.
 func run() -> void:
 	var ev := _events()
 	var page := active_page()
