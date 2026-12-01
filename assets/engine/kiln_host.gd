@@ -2621,9 +2621,28 @@ func _api_bus_list(_a):
 	for i in AudioServer.bus_count:
 		var fx := []
 		for k in AudioServer.get_bus_effect_count(i):
-			fx.append(AudioServer.get_bus_effect(i, k).get_class())
+			var effect := AudioServer.get_bus_effect(i, k)
+			fx.append({"c": effect.get_class(), "on": AudioServer.is_bus_effect_enabled(i, k), "p": _effect_params(effect)})
 		out.append({"n": AudioServer.get_bus_name(i), "db": AudioServer.get_bus_volume_db(i), "mute": AudioServer.is_bus_mute(i), "solo": AudioServer.is_bus_solo(i), "send": str(AudioServer.get_bus_send(i)), "fx": fx})
 	return _ok({"buses": out})
+
+func _effect_params(effect: AudioEffect) -> Array:
+	var out := []
+	for info in effect.get_property_list():
+		if not (int(info.usage) & PROPERTY_USAGE_EDITOR) or str(info.name).begins_with("resource_") or str(info.name) == "script":
+			continue
+		var value = effect.get(info.name)
+		var entry := {"n": str(info.name), "t": int(info.type), "v": value if int(info.type) != TYPE_OBJECT else null}
+		if int(info.hint) == PROPERTY_HINT_RANGE:
+			var parts := str(info.hint_string).split(",")
+			if parts.size() >= 2:
+				entry["min"] = float(parts[0])
+				entry["max"] = float(parts[1])
+		elif int(info.hint) == PROPERTY_HINT_ENUM:
+			entry["names"] = Array(str(info.hint_string).split(","))
+		if int(info.type) in [TYPE_BOOL, TYPE_INT, TYPE_FLOAT]:
+			out.append(entry)
+	return out
 
 func _api_bus_set(a):
 	var i := int(a[0])
@@ -2650,6 +2669,17 @@ func _api_bus_set(a):
 			AudioServer.add_bus_effect(i, ClassDB.instantiate(str(a[2])))
 		"fx_remove":
 			AudioServer.remove_bus_effect(i, int(a[2]))
+		"fx_on":
+			AudioServer.set_bus_effect_enabled(i, int(a[2]), bool(a[3]))
+		"fx_set":
+			var k := int(a[2])
+			if k < 0 or k >= AudioServer.get_bus_effect_count(i):
+				return _err("No such effect")
+			var effect := AudioServer.get_bus_effect(i, k)
+			var now = effect.get(str(a[3]))
+			if now == null:
+				return _err("No such setting")
+			effect.set(str(a[3]), type_convert(a[4], typeof(now)))
 	return _ok()
 
 func _api_bus_add(a):

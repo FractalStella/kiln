@@ -5533,3 +5533,37 @@ fn e2e_a_computer_without_opengl_falls_back_to_the_mobile_renderer() {
     unsafe { std::env::set_var("KILN_GODOT", real) };
     std::fs::remove_file(wrapper).ok();
 }
+
+#[test]
+#[ignore]
+fn e2e_audio_buses_route_and_effect_settings_change_in_the_engine() {
+    if !need_engine() {
+        return;
+    }
+    let mut h = app();
+    new_game(&mut h, "2D project", "BusRoute");
+    station(&mut h, PLAY);
+    wait_frames(&mut h, 3);
+    let call = |h: &mut H, method: &str, args: serde_json::Value| {
+        h.state_mut().eng.run(Act::Call(method.to_string().leak(), args, Rk::Quiet));
+        wait_frames(h, 3);
+    };
+    call(&mut h, "bus_add", serde_json::json!(["Music"]));
+    call(&mut h, "bus_add", serde_json::json!(["Voices"]));
+    call(&mut h, "bus_set", serde_json::json!([2, "send", "Music"]));
+    call(&mut h, "bus_set", serde_json::json!([2, "fx_add", "AudioEffectReverb"]));
+    call(&mut h, "bus_set", serde_json::json!([2, "fx_set", 0, "room_size", 0.9]));
+    call(&mut h, "bus_set", serde_json::json!([2, "fx_on", 0, false]));
+    h.state_mut().eng.bottom = super::Bottom::Audio;
+    until(&mut h, 30, "the bus list", |h| {
+        let bus = &h.state().eng.xf.ainfo["buses"][2];
+        bus["send"] == "Music"
+            && bus["fx"][0]["c"] == "AudioEffectReverb"
+            && bus["fx"][0]["on"] == false
+            && bus["fx"][0]["p"].as_array().is_some_and(|p| {
+                p.iter().any(|s| {
+                    s["n"] == "room_size" && (s["v"].as_f64().unwrap_or(0.0) - 0.9).abs() < 0.001 && s["max"].as_f64() == Some(1.0)
+                })
+            })
+    });
+}

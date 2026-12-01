@@ -619,14 +619,22 @@ impl Engine {
                     if crate::forge_ui::toggle(ui, &mut so, "solo", "") {
                         acts.push(Act::Call("bus_set", json!([i, "solo", so]), Rk::Quiet));
                     }
-                    ui.label(egui::RichText::new(format!("→ {}", b["send"].as_str().unwrap_or(""))).color(theme::BONE3).size(11.0));
+                    if i > 0 {
+                        let send = b["send"].as_str().unwrap_or("");
+                        ui.menu_button(format!("→ {send}"), |ui| {
+                            for earlier in buses.iter().take(i) {
+                                let name = earlier["n"].as_str().unwrap_or("");
+                                if ui.selectable_label(name == send, name).clicked() {
+                                    acts.push(Act::Call("bus_set", json!([i, "send", name]), Rk::Quiet));
+                                    ui.close();
+                                }
+                            }
+                        })
+                        .response
+                        .on_hover_text("Which bus this one feeds into");
+                    }
                     for (k, f) in b["fx"].as_array().into_iter().flatten().enumerate() {
-                        if theme::sbtn(ui, format!("{} ×", f.as_str().unwrap_or("").trim_start_matches("AudioEffect")))
-                            .on_hover_text("Remove effect")
-                            .clicked()
-                        {
-                            acts.push(Act::Call("bus_set", json!([i, "fx_remove", k]), Rk::Quiet));
-                        }
+                        effect_button(ui, acts, i, k, f);
                     }
                     ui.menu_button("+ effect", |ui| {
                         for e in [
@@ -1983,4 +1991,56 @@ fn all_paths(node: &Value, into: &mut std::collections::HashSet<String>) {
     for child in node["k"].as_array().into_iter().flatten() {
         all_paths(child, into);
     }
+}
+
+fn effect_button(ui: &mut egui::Ui, acts: &mut Vec<Act>, bus: usize, slot: usize, effect: &Value) {
+    let name = effect["c"].as_str().unwrap_or("").trim_start_matches("AudioEffect").to_string();
+    let enabled = effect["on"].as_bool().unwrap_or(true);
+    let title = if enabled { format!("{name} ▾") } else { format!("{name} (off) ▾") };
+    let button = egui::containers::menu::MenuButton::new(title)
+        .config(egui::containers::menu::MenuConfig::new().close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside));
+    button.ui(ui, |ui| {
+        ui.set_min_width(300.0);
+        let mut on = enabled;
+        if ui.checkbox(&mut on, "On").changed() {
+            acts.push(Act::Call("bus_set", json!([bus, "fx_on", slot, on]), Rk::Quiet));
+        }
+        for setting in effect["p"].as_array().into_iter().flatten() {
+            let key = setting["n"].as_str().unwrap_or("");
+            let label = key.replace(['_', '/'], " ");
+            let send = |value: Value| Act::Call("bus_set", json!([bus, "fx_set", slot, key, value]), Rk::Quiet);
+            ui.horizontal(|ui| {
+                ui.add_sized([120.0, 18.0], egui::Label::new(egui::RichText::new(&label).size(12.0)).truncate());
+                if setting["t"].as_i64() == Some(1) {
+                    let mut flag = setting["v"].as_bool().unwrap_or(false);
+                    if ui.checkbox(&mut flag, "").changed() {
+                        acts.push(send(json!(flag)));
+                    }
+                } else if let Some(names) = setting["names"].as_array() {
+                    let at = setting["v"].as_f64().unwrap_or(0.0) as usize;
+                    let text = |i: usize| names.get(i).and_then(|n| n.as_str()).map_or("?", |n| n.split(':').next().unwrap_or(n));
+                    egui::ComboBox::from_id_salt(("fx_enum", bus, slot, key)).selected_text(text(at)).show_ui(ui, |ui| {
+                        for i in 0..names.len() {
+                            if ui.selectable_label(i == at, text(i)).clicked() {
+                                acts.push(send(json!(i)));
+                            }
+                        }
+                    });
+                } else {
+                    let mut number = setting["v"].as_f64().unwrap_or(0.0);
+                    let changed = match (setting["min"].as_f64(), setting["max"].as_f64()) {
+                        (Some(low), Some(high)) => ui.add(egui::Slider::new(&mut number, low..=high)).changed(),
+                        _ => ui.add(egui::DragValue::new(&mut number).speed(0.01)).changed(),
+                    };
+                    if changed {
+                        acts.push(send(json!(number)));
+                    }
+                }
+            });
+        }
+        if ui.button("Remove effect").clicked() {
+            acts.push(Act::Call("bus_set", json!([bus, "fx_remove", slot]), Rk::Quiet));
+            ui.close();
+        }
+    });
 }
