@@ -447,6 +447,9 @@ impl Tab for Notes {
         self.cur = self.cur.min(self.doc.notes.len().saturating_sub(1));
         let mut go: Option<String> = None;
         let has = !self.doc.notes.is_empty();
+        let roomy = ui.available_width() >= 900.0;
+        let details_id = egui::Id::new("notes_details");
+        let mut details: bool = ui.data(|d| d.get_temp(details_id)).unwrap_or(roomy);
         theme::top_bar(
             ui,
             "notes",
@@ -461,6 +464,7 @@ impl Tab for Notes {
                             (2, "Read", "Only the finished note; links are bold"),
                         ],
                     );
+                    crate::forge_ui::toggle(ui, &mut details, "Details", "Folder, links and tags beside the note. Off gives the note more room");
                 }
             },
             |ui| {
@@ -654,7 +658,9 @@ impl Tab for Notes {
         } else {
             let (out, back) = (links(&self.doc.notes[self.cur].text), self.backlinks(self.cur));
             let my_tags = tags(&self.doc.notes[self.cur].text);
-            egui::Panel::right("notes_right").default_size(220.0).size_range(170.0..=360.0).frame(theme::card()).show(ui, |ui| {
+            let widest = (ui.available_width() - 360.0).clamp(170.0, 360.0);
+            if details {
+            egui::Panel::right("notes_right").default_size(220.0).size_range(170.0..=widest).frame(theme::card()).show(ui, |ui| {
                 theme::fixed_panel(ui, |ui| {
                     egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
                         let head = |ui: &mut egui::Ui, t: &str| {
@@ -703,6 +709,7 @@ impl Tab for Notes {
                     });
                 })
             });
+            }
             egui::CentralPanel::default().frame(egui::Frame::new().fill(theme::INK0).inner_margin(egui::Margin::symmetric(16, 10))).show(
                 ui,
                 |ui| {
@@ -742,6 +749,7 @@ impl Tab for Notes {
                     };
                     let read = |ui: &mut egui::Ui, s: &mut Self| {
                         egui::ScrollArea::vertical().id_salt("notes_read").auto_shrink([false, false]).show(ui, |ui| {
+                            ui.set_max_width(ui.available_width());
                             let t = s.doc.notes[cur].text.replace("[[", "**").replace("]]", "**");
                             let ctx = ui.ctx().clone();
                             let (imgs, tex) = (&s.imgs, &mut s.tex);
@@ -755,7 +763,8 @@ impl Tab for Notes {
                             }
                         });
                     };
-                    match self.view {
+                    let view = if self.view == 1 && ui.available_width() < 560.0 { 0 } else { self.view };
+                    match view {
                         0 => edit(ui, self),
                         2 => read(ui, self),
                         _ => {
@@ -768,6 +777,7 @@ impl Tab for Notes {
                 },
             );
         }
+        ui.data_mut(|d| d.insert_temp(details_id, details));
         if let Some(t) = go {
             self.open(&t);
         }
