@@ -238,7 +238,7 @@ pub fn lex(src: &str, style: Style) -> Result<Vec<Tok>, Diag> {
             continue;
         }
         if (c.is_alphabetic() || c == '_' || (!c.is_ascii() && !c.is_whitespace()))
-            && !(style == Style::Gd && c == 'r' && i + 1 < n && (chars[i + 1] == '"' || chars[i + 1] == '\''))
+            && !(c == 'r' && i + 1 < n && (chars[i + 1] == '"' || chars[i + 1] == '\''))
         {
             let start = i;
             while i < n && (chars[i].is_alphanumeric() || chars[i] == '_' || (!chars[i].is_ascii() && !chars[i].is_whitespace())) {
@@ -266,6 +266,12 @@ pub fn lex(src: &str, style: Style) -> Result<Vec<Tok>, Diag> {
                     while i < n && (chars[i].is_ascii_digit() || chars[i] == '_') {
                         i += 1;
                     }
+                } else if i + 2 < n
+                    && chars[i] == '.'
+                    && matches!(chars[i + 1], 'e' | 'E')
+                    && (chars[i + 2].is_ascii_digit() || (matches!(chars[i + 2], '+' | '-') && i + 3 < n && chars[i + 3].is_ascii_digit()))
+                {
+                    i += 1;
                 } else if i < n
                     && chars[i] == '.'
                     && !(i + 1 < n && (chars[i + 1].is_alphabetic() || chars[i + 1] == '_' || chars[i + 1] == '.'))
@@ -327,7 +333,7 @@ pub fn lex(src: &str, style: Style) -> Result<Vec<Tok>, Diag> {
                         i += 1;
                     }
                     if i < n && chars[i] == '\n' {
-                        if style != Style::Gd {
+                        if style != Style::Gd && pre == 0 {
                             return Err(Diag::err(line, c0, "Unterminated string"));
                         }
                         line += 1;

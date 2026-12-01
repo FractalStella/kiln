@@ -82,3 +82,26 @@ fn e2e_a_loose_script_and_an_unsaved_script_are_answered_by_the_engine() {
     assert_eq!((at["uri"].as_str(), at["range"]["start"]["line"].as_u64()), (Some(unsaved.as_str()), Some(1)));
     let _ = std::fs::remove_dir_all(folder);
 }
+
+#[test]
+#[ignore]
+fn e2e_csharp_style_scripts_are_completed_defined_and_marked_by_the_engine() {
+    if crate::lint_worker::engine_binary().is_none() {
+        return;
+    }
+    let mut bridge = EngineBridge::new();
+    let folder = std::env::temp_dir().join(format!("kiln-cs-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join("project.godot"), "config_version=5\n").unwrap();
+    let uri = uri_of_path(&folder.join("hero.kn"));
+    let typing = "public partial class Hero : Node2D\n{\n    public void Walk()\n    {\n        Position.\n    }\n}\n";
+    let found = bridge.completion(&uri, typing, Style::Cs, 4, 17).expect("completion");
+    assert!(found.as_array().unwrap().iter().any(|i| i["label"] == "Length()" || i["label"] == "X"), "{found}");
+    let code = "public partial class Hero : Node2D\n{\n    private int speed = 2;\n    public int Walk()\n    {\n        return speed;\n    }\n}\n";
+    let at = bridge.definition(&uri, code, Style::Cs, 5, 16).expect("engine").expect("found");
+    assert_eq!(at["range"]["start"]["line"], 2, "{at}");
+    let wrong = "public partial class Hero : Node2D\n{\n    public void Walk()\n    {\n        int count = \"many\";\n    }\n}\n";
+    let marks = bridge.diagnostics(&uri, wrong, Style::Cs).expect("diagnostics");
+    assert!(marks.iter().any(|d| d.line == 4 && !d.warn), "{marks:?}");
+    let _ = std::fs::remove_dir_all(folder);
+}

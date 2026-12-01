@@ -71,6 +71,9 @@ fn is_global(n: &str) -> bool {
 }
 
 pub fn to_snake(s: &str) -> String {
+    if !s.is_ascii() {
+        return s.to_string();
+    }
     let c: Vec<char> = s.chars().collect();
     let mut o = String::new();
     for (i, &ch) in c.iter().enumerate() {
@@ -89,6 +92,23 @@ pub fn to_snake(s: &str) -> String {
     }
     o
 }
+fn bound_names(pattern: &Expr, into: &mut HashSet<String>) {
+    match pattern {
+        Expr::Bind(name, _) => {
+            into.insert(name.clone());
+        }
+        Expr::Array(v) => v.iter().for_each(|x| bound_names(x, into)),
+        Expr::Dict(v) => v.iter().for_each(|(_, x)| bound_names(x, into)),
+        Expr::Binary(a, _, _) => bound_names(a, into),
+        _ => {}
+    }
+}
+
+fn reversible_pascal(n: &str) -> String {
+    let p = to_pascal(n);
+    if to_snake(&p) == n { p } else { n.to_string() }
+}
+
 pub fn is_screaming(s: &str) -> bool {
     s.chars().count() >= 2 && s.chars().any(|c| c.is_uppercase()) && s.chars().all(|c| c.is_uppercase() || c.is_ascii_digit() || c == '_')
 }
@@ -96,6 +116,9 @@ pub fn to_upper_snake(s: &str) -> String {
     if s.chars().all(|c| c.is_uppercase() || c.is_ascii_digit() || c == '_') { s.to_string() } else { to_snake(s).to_uppercase() }
 }
 pub fn to_pascal(s: &str) -> String {
+    if !s.is_ascii() {
+        return s.to_string();
+    }
     let lead: String = s.chars().take_while(|c| *c == '_').collect();
     let rest: Vec<char> = s[lead.len()..].chars().collect();
     let screaming = rest.iter().all(|c| c.is_uppercase() || c.is_ascii_digit() || *c == '_');
@@ -253,6 +276,40 @@ const ENUM_PREFIXES: &[(&str, &str)] = &[
     ("MethodFlags", "METHOD_FLAG_"),
 ];
 
+const SINGLETON_CLASSES: &[&str] = &[
+    "AudioServer",
+    "CameraServer",
+    "ClassDB",
+    "DisplayServer",
+    "Engine",
+    "EngineDebugger",
+    "Geometry2D",
+    "Geometry3D",
+    "IP",
+    "Input",
+    "InputMap",
+    "JavaClassWrapper",
+    "Marshalls",
+    "NavigationServer2D",
+    "NavigationServer3D",
+    "OS",
+    "Performance",
+    "PhysicsServer2D",
+    "PhysicsServer3D",
+    "ProjectSettings",
+    "RenderingServer",
+    "ResourceLoader",
+    "ResourceSaver",
+    "ResourceUID",
+    "TextServerManager",
+    "ThemeDB",
+    "Time",
+    "TranslationServer",
+    "WorkerThreadPool",
+    "XRServer",
+];
+const ENGINE_ENUMS: &str = include_str!("../../../assets/engine/enums.txt");
+
 const GD_FUNCS: &[(&str, &str)] = &[
     ("Color8", "Color8"),
     ("Print", "print"),
@@ -388,7 +445,11 @@ impl Rn {
     }
     fn pascal_or_keep(&self, n: &str) -> String {
         let p = to_pascal(n);
-        if p != n && (is_type(&p) || self.d.enums.contains(&p) || self.d.classes.contains(&p)) { n.to_string() } else { p }
+        if is_screaming(&p) || to_snake(&p) != n || (p != n && (is_type(&p) || self.d.enums.contains(&p) || self.d.classes.contains(&p))) {
+            n.to_string()
+        } else {
+            p
+        }
     }
     fn decl_name(&self, n: &str) -> String {
         if self.d.consts.contains(n) {
@@ -504,6 +565,9 @@ impl Rn {
                 SK::Match(e, arms) => {
                     self.expr(e, false);
                     for (p, b) in arms {
+                        for x in p.iter() {
+                            bound_names(x, &mut self.locals);
+                        }
                         for x in p.iter_mut() {
                             self.expr(x, false);
                         }
@@ -559,7 +623,7 @@ impl Rn {
                 *n = self.ident(n);
             }
             Expr::Member(b, n, _) => {
-                let base_type = matches!(&**b, Expr::Ident(t, _) if !self.locals.contains(t) && (is_type(t) || self.d.enums.contains(t) || self.d.classes.contains(t)));
+                let base_type = matches!(&**b, Expr::Ident(t, _) if !self.locals.contains(t) && (is_type(t) || self.d.enums.contains(t) || self.d.classes.contains(t) || (is_screaming(n) && ENGINE_ENUMS.lines().any(|e| e == t))));
                 if let Expr::Ident(t, _) = &**b {
                     if base_type && self.dir == Dir::ToGd {
                         if self.d.enums.contains(t) || self.d.classes.contains(t) {
@@ -569,7 +633,7 @@ impl Rn {
                             } else {
                                 *n = to_upper_snake(n);
                             }
-                        } else if let Some((_, prefix)) = ENUM_PREFIXES.iter().find(|(e, _)| e == t) {
+                        } else if let Some((_, prefix)) = ENUM_PREFIXES.iter().find(|(e, _)| e == t).filter(|_| !is_screaming(n)) {
                             *n = format!("{prefix}{}", to_upper_snake(n));
                             *b = Box::new(Expr::Ident(String::new(), Pos::default()));
                         } else if t == "Error" {
@@ -589,6 +653,9 @@ impl Rn {
                         } else if callee {
                             *n = to_snake(n);
                         } else if is_screaming(n) {
+                        } else if ENGINE_ENUMS.lines().any(|e| e == n)
+                            && (t == "Variant" || (is_type(t) && !SINGLETON_CLASSES.contains(&t.as_str())))
+                        {
                         } else if let Some(c) = engine_const(t, n) {
                             *n = c;
                         } else if BUILTIN_TYPES.contains(&t.as_str()) {
@@ -601,9 +668,9 @@ impl Rn {
                     if base_type && self.dir == Dir::ToCs {
                         if self.d.enums.contains(t) || self.d.classes.contains(t) {
                         } else if callee {
-                            *n = to_pascal(n);
+                            *n = reversible_pascal(n);
                         } else {
-                            *n = to_pascal(n);
+                            *n = reversible_pascal(n);
                         }
                         return;
                     }
@@ -627,7 +694,7 @@ impl Rn {
                     }
                     Dir::ToCs => {
                         if is_lower_api(n) && !n.is_empty() && !is_pascal_member(&to_pascal(n)) {
-                            *n = to_pascal(n);
+                            *n = reversible_pascal(n);
                         }
                     }
                 }
@@ -646,6 +713,16 @@ impl Rn {
                                 }
                             }
                         }
+                    }
+                    if let Expr::Ident(n, _) = &**c
+                        && let Some((_, g)) = GD_FUNCS.iter().find(|(a, g)| a == n && a == g)
+                    {
+                        let kept = g.to_string();
+                        for a in args.iter_mut() {
+                            self.expr(a, false);
+                        }
+                        **c = Expr::Ident(kept, Pos::default());
+                        return;
                     }
                     if let Expr::Ident(n, _) = &**c {
                         if n == "EmitSignal" {

@@ -11,12 +11,14 @@ pub struct P {
     no_null: bool,
     lost: Vec<String>,
     generics: Vec<String>,
+    inline_lambdas: usize,
 }
 
 impl P {
     pub fn new_expr(src: &str, style: Style) -> Option<Expr> {
         let toks = lex(src, style).ok()?;
-        let mut p = P { toks, i: 0, style, last_line: 0, base_var: false, no_null: false, lost: vec![], generics: vec![] };
+        let mut p =
+            P { toks, i: 0, style, last_line: 0, base_var: false, no_null: false, lost: vec![], generics: vec![], inline_lambdas: 0 };
         let e = p.expr().ok()?;
         if matches!(p.t(), T::Eof | T::Nl) { Some(e) } else { None }
     }
@@ -44,7 +46,7 @@ const MODS: &[&str] = &[
 
 pub fn parse(src: &str, style: Style) -> Result<Script, Diag> {
     let toks = lex(src, style)?;
-    let mut p = P { toks, i: 0, style, last_line: 0, base_var: false, no_null: false, lost: vec![], generics: vec![] };
+    let mut p = P { toks, i: 0, style, last_line: 0, base_var: false, no_null: false, lost: vec![], generics: vec![], inline_lambdas: 0 };
     match style {
         Style::Gd => p.gd_script(),
         Style::Cs => p.cs_script(),
@@ -151,7 +153,7 @@ impl P {
         self.is_op(".") && self.is_op_at(1, ".")
     }
     fn pattern(&mut self) -> R<Expr> {
-        if self.is_id("_") {
+        if self.is_id("_") || (self.style == Style::Cs && self.is_id("default")) {
             self.next();
             return Ok(Expr::Wildcard);
         }
@@ -205,6 +207,12 @@ impl P {
         }
         self.expr()
     }
+    fn slash_touches(&self) -> bool {
+        let slash = self.tok();
+        let before = &self.toks[self.i.saturating_sub(1)];
+        let after = &self.toks[(self.i + 1).min(self.toks.len() - 1)];
+        before.end == slash.col && after.col == slash.end && after.line == slash.line
+    }
     fn skip_comments(&mut self) {
         while let T::Comment(c) = self.t().clone() {
             self.lost.push(c);
@@ -244,7 +252,14 @@ impl P {
     }
 
     fn ty(&mut self) -> R<String> {
-        let (mut n, _) = self.ident()?;
+        let (mut n, _) = if self.style == Style::Cs
+            && let T::Str(path) = self.t().clone()
+        {
+            let k = self.next();
+            (path, Pos { line: k.line, col: k.col })
+        } else {
+            self.ident()?
+        };
         while self.is_op(".") {
             self.next();
             let (m, _) = self.ident()?;
@@ -276,6 +291,18 @@ impl P {
                 }
                 return Ok(format!("{n}[{}]", args.join(", ")));
             }
+        }
+        if self.style == Style::Cs && matches!(n.as_str(), "Array" | "Dictionary") && self.is_op("[") && matches!(self.at(1), T::Id(_)) {
+            self.next();
+            let mut args = vec![];
+            loop {
+                args.push(self.ty()?);
+                if !self.eat_op(",") {
+                    break;
+                }
+            }
+            self.expect_op("]")?;
+            return Ok(format!("{n}[{}]", args.join(", ")));
         }
         if self.style == Style::Cs && self.is_op("[") && self.is_op_at(1, "]") {
             self.next();
@@ -482,13 +509,18 @@ impl P {
             if self.eat_inferred() {
                 let default = Some(self.expr()?);
                 ps.push(Param { name: a, ty: Some(":=".into()), default });
+            } else if self.eat_op("=") {
+                let default = Some(self.expr()?);
+                ps.push(Param { name: a, ty: None, default });
             } else if self.is_op(",") || self.is_op(")") {
                 ps.push(Param { name: a, ty: None, default: None });
             } else {
                 self.i = save;
                 let t = self.ty()?;
+                let rest = self.eat_op("...");
                 let (n, _) = self.ident()?;
-                ps.push(Param { name: n, ty: Some(t), default: None });
+                let default = if self.eat_op("=") { Some(self.expr()?) } else { None };
+                ps.push(Param { name: if rest { format!("...{n}") } else { n }, ty: Some(t), default });
             }
             if !self.eat_op(",") {
                 break;
@@ -597,16 +629,54 @@ impl P {
                 Ok(Expr::Dict(v))
             }
             T::Op(o) if o.starts_with('$') => {
-                self.next();
-                Ok(Expr::NodePath(o))
+                let first = self.next();
+                let mut path = o;
+                while self.is_op("/") && self.tok().line == first.line && (self.style == Style::Gd || self.slash_touches()) {
+                    let next = self.toks[(self.i + 1).min(self.toks.len() - 1)].clone();
+                    let percent = matches!(&next.t, T::Op(o) if o == "%");
+                    if !percent && !matches!(next.t, T::Str(_) | T::Id(_)) {
+                        break;
+                    }
+                    self.next();
+                    let prefix = if percent && self.eat_op("%") { "%" } else { "" };
+                    let part = self.next();
+                    if let T::Str(text) | T::Id(text) = part.t {
+                        let text = format!("{prefix}{}", text.trim_matches(['"', '\'']));
+                        if path.ends_with(['"', '\'']) {
+                            let quote = path.pop().unwrap_or('"');
+                            path = format!("{path}/{text}{quote}");
+                        } else {
+                            path = format!("{path}/{text}");
+                        }
+                    }
+                }
+                Ok(Expr::NodePath(path))
             }
             T::Op(o) if o == "%" => {
                 self.next();
-                if let T::Str(s) = self.t().clone() {
+                let (mut n, p) = if let T::Str(text) = self.t().clone() {
+                    let k = self.next();
+                    (text.trim_matches(|c| c == '"' || c == '\'').to_string(), Pos { line: k.line, col: k.col })
+                } else {
+                    self.ident()?
+                };
+                let at = (p.line,);
+                while self.is_op("/") && self.tok().line == at.0 && (self.style == Style::Gd || self.slash_touches()) {
+                    let next = &self.toks[(self.i + 1).min(self.toks.len() - 1)];
+                    if !matches!(next.t, T::Str(_) | T::Id(_)) && !matches!(&next.t, T::Op(o) if o == "%") {
+                        break;
+                    }
                     self.next();
-                    return Ok(Expr::Unique(s.trim_matches(|c| c == '"' || c == '\'').to_string()));
+                    let prefix = if self.eat_op("%") { "%" } else { "" };
+                    let part = match self.t().clone() {
+                        T::Str(text) => {
+                            self.next();
+                            text.trim_matches(['"', '\'']).to_string()
+                        }
+                        _ => self.ident()?.0,
+                    };
+                    n = format!("{n}/{prefix}{part}");
                 }
-                let (n, _) = self.ident()?;
                 Ok(Expr::Unique(n))
             }
             T::Op(o) if o == "." && matches!(self.at(1), T::Id(_)) => {
@@ -679,16 +749,18 @@ impl P {
                             return Ok(Expr::Lambda(ps, body));
                         }
                         let mut body = vec![];
+                        self.inline_lambdas += 1;
                         loop {
                             let line = self.tok().line;
                             let s = self.gd_simple()?;
                             body.push(Stmt { kind: s, line, trail: None });
-                            if self.is_op(";") && !matches!(self.at(1), T::Nl | T::Eof | T::Op(_)) {
+                            if self.inline_lambdas < 2 && self.is_op(";") && !matches!(self.at(1), T::Nl | T::Eof | T::Op(_)) {
                                 self.next();
                             } else {
                                 break;
                             }
                         }
+                        self.inline_lambdas -= 1;
                         Ok(Expr::Lambda(ps, body))
                     }
                     "new" if self.style == Style::Cs => {
@@ -753,6 +825,7 @@ impl P {
                         no_null: false,
                         lost: vec![],
                         generics: self.generics.clone(),
+                        inline_lambdas: 0,
                     };
                     let e = sub.expr().map_err(|d| Diag { line, col: d.col, ..d })?;
                     args.push(e);
@@ -799,6 +872,10 @@ impl P {
                     None
                 };
                 (n, ty)
+            } else if self.is_op("...") {
+                self.next();
+                let (n, _) = self.ident()?;
+                (format!("...{n}"), None)
             } else {
                 let save = self.i;
                 let (a, _) = self.ident()?;
@@ -809,8 +886,9 @@ impl P {
                 } else {
                     self.i = save;
                     let t = self.ty()?;
+                    let rest = self.eat_op("...");
                     let (n, _) = self.ident()?;
-                    (n, Some(t))
+                    (if rest { format!("...{n}") } else { n }, Some(t))
                 }
             };
             let default = if ty.as_deref() == Some(":=") {
@@ -994,6 +1072,9 @@ impl P {
                     let extends = if self.eat_id("extends") { Some(self.extends_target()?) } else { None };
                     self.expect_op(":")?;
                     let mut sub = vec![];
+                    if let Some(mark) = annots.iter().find(|a| a.name == "abstract") {
+                        items.push(Item::Annot(mark.clone()));
+                    }
                     if self.is_id("pass") {
                         self.next();
                     }
@@ -1140,6 +1221,7 @@ impl P {
                 }
                 _ => return self.err("Expected 'get' or 'set'"),
             };
+            self.skip_comments();
             let mut param = None;
             if kind == "set" && self.eat_op("(") {
                 let (n, _) = self.ident()?;
@@ -1653,7 +1735,13 @@ impl P {
                 .filter(|a| {
                     matches!(
                         a.name.as_str(),
-                        "export_group" | "export_subgroup" | "export_category" | "warning_ignore_start" | "warning_ignore_restore"
+                        "export_group"
+                            | "export_subgroup"
+                            | "export_category"
+                            | "warning_ignore_start"
+                            | "warning_ignore_restore"
+                            | "icon"
+                            | "static_unload"
                     )
                 })
                 .cloned()
@@ -1668,6 +1756,9 @@ impl P {
                 }
             }
             if self.is_id("class") {
+                if let Some(mark) = annots.iter().find(|a| a.name == "abstract") {
+                    items.push(Item::Annot(mark.clone()));
+                }
                 let l = self.tok().line;
                 self.next();
                 let (name, _) = self.ident()?;
@@ -1843,9 +1934,7 @@ impl P {
     fn cs_accessors(&mut self, acc: &mut Vec<Accessor>) -> R<()> {
         self.expect_op("{")?;
         loop {
-            while let T::Comment(_) = self.t() {
-                self.next();
-            }
+            self.skip_comments();
             if self.eat_op("}") {
                 break;
             }
@@ -1862,6 +1951,7 @@ impl P {
                 }
                 _ => return self.err("Expected 'get' or 'set'"),
             };
+            self.skip_comments();
             let mut param = None;
             if kind == "set" && self.eat_op("(") {
                 let (n, _) = self.ident()?;
@@ -1925,7 +2015,7 @@ impl P {
                 }
                 continue;
             }
-            if self.is_op("[") {
+            if self.is_op("[") && matches!(self.at(1), T::Id(w) if !matches!(w.as_str(), "true" | "false" | "null" | "this")) {
                 for a in self.cs_attrs()? {
                     v.push(Stmt { kind: SK::Annot(a), line, trail: None });
                 }
@@ -1952,6 +2042,12 @@ impl P {
         }
     }
     fn looks_like_decl(&mut self) -> bool {
+        let kept = self.base_var;
+        let found = self.reads_like_decl();
+        self.base_var = kept;
+        found
+    }
+    fn reads_like_decl(&mut self) -> bool {
         if !matches!(self.t(), T::Id(_)) {
             return false;
         }
@@ -2047,7 +2143,13 @@ impl P {
                         let mut pats = vec![];
                         loop {
                             if self.eat_id("case") {
-                                pats.push(self.expr()?);
+                                let found = self.pattern()?;
+                                if self.eat_id("when") {
+                                    let guard = self.expr()?;
+                                    pats.push(Expr::Binary(Box::new(found), "when".to_string(), Box::new(guard)));
+                                } else {
+                                    pats.push(found);
+                                }
                                 self.expect_op(":")?;
                             } else if self.eat_id("default") {
                                 self.expect_op(":")?;
@@ -2066,6 +2168,12 @@ impl P {
                         while !(self.is_id("case") || self.is_id("default") || self.is_op("}")) {
                             if matches!(self.t(), T::Eof) {
                                 return self.err("Expected '}'");
+                            }
+                            if let T::Comment(text) = self.t().clone() {
+                                let line = self.tok().line;
+                                self.next();
+                                body.push(Stmt { kind: SK::Comment(text), line, trail: None });
+                                continue;
                             }
                             if self.is_op("{") {
                                 body.extend(self.cs_block()?);
@@ -2273,7 +2381,7 @@ fn step_before_continue(body: &mut Vec<Stmt>, step: &Stmt) {
 
 fn returns_a_value(body: &[Stmt]) -> bool {
     body.iter().any(|s| match &s.kind {
-        SK::Return(value) => value.is_some(),
+        SK::Return(value) => value.as_ref().is_some_and(|v| !matches!(v, Expr::Call(..))),
         SK::If(arms, otherwise) => arms.iter().any(|(_, b)| returns_a_value(b)) || otherwise.as_ref().is_some_and(|b| returns_a_value(b)),
         SK::While(_, b) | SK::For(_, _, _, b) => returns_a_value(b),
         SK::Match(_, arms) => arms.iter().any(|(_, b)| returns_a_value(b)),

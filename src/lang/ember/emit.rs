@@ -132,7 +132,8 @@ fn ex(e: &Expr, min: u8, st: Style) -> String {
             if o == "not" {
                 format!("{}{}", if st == Style::Gd { "not " } else { "!" }, ex(a, 4, st))
             } else {
-                format!("{o}{}", ex(a, 11, st))
+                let inner = ex(a, 11, st);
+                if inner.starts_with(['+', '-']) { format!("{o}({inner})") } else { format!("{o}{inner}") }
             }
         }
         Expr::Binary(a, o, b) => {
@@ -161,12 +162,20 @@ fn ex(e: &Expr, min: u8, st: Style) -> String {
             if v.is_empty() {
                 "{}".into()
             } else {
-                format!("{{ {} }}", v.iter().map(|(k, x)| format!("{}: {}", ex(k, 0, st), ex(x, 0, st))).collect::<Vec<_>>().join(", "))
+                let entry = |(k, x): &(Expr, Expr)| {
+                    if matches!((k, x), (Expr::Rest, Expr::Rest)) {
+                        "..".to_string()
+                    } else {
+                        format!("{}: {}", ex(k, 0, st), ex(x, 0, st))
+                    }
+                };
+                format!("{{ {} }}", v.iter().map(entry).collect::<Vec<_>>().join(", "))
             }
         }
         Expr::Lambda(ps, body) => {
             let pp: Vec<String> = ps.iter().map(|p| param(p, st)).collect();
-            let simple = body.iter().all(|s| matches!(s.kind, SK::Return(_) | SK::Expr(_) | SK::Assign(..) | SK::Pass | SK::Var(_)));
+            let simple = body.iter().all(|s| matches!(s.kind, SK::Return(_) | SK::Expr(_) | SK::Assign(..) | SK::Pass | SK::Var(_)))
+                && (body.len() < 2 || !body.iter().any(|s| matches!(&s.kind, SK::Var(v) if matches!(v.init, Some(Expr::Lambda(..))))));
             if st == Style::Gd {
                 if simple {
                     let b: Vec<String> = body.iter().map(|s| inline_stmt(s, st)).collect();
@@ -180,7 +189,12 @@ fn ex(e: &Expr, min: u8, st: Style) -> String {
                 }
             } else if simple && body.len() == 1 {
                 if let SK::Return(Some(e)) = &body[0].kind {
-                    format!("({}) => {}", pp.join(", "), ex(e, 0, st))
+                    let made = ex(e, 0, st);
+                    if made.starts_with('{') {
+                        format!("({}) => ({made})", pp.join(", "))
+                    } else {
+                        format!("({}) => {made}", pp.join(", "))
+                    }
                 } else {
                     format!("({}) => {{ {}; }}", pp.join(", "), inline_stmt(&body[0], st))
                 }
@@ -249,7 +263,20 @@ fn inline_stmt(s: &Stmt, st: Style) -> String {
 // ---------------- GDScript
 pub fn gd(s: &Script) -> (String, Vec<u32>) {
     let mut w = W { out: String::new(), map: vec![], ind: 0, src: 0, tab: "\t" };
-    gd_items(&mut w, &s.items);
+    let mut items = s.items.clone();
+    let first = |i: &Item| {
+        matches!(i, Item::Tool) || matches!(i, Item::Annot(a) if matches!(a.name.as_str(), "icon" | "static_unload" | "abstract"))
+    };
+    if let Some(declared) = items.iter().position(|i| matches!(i, Item::Extends(_) | Item::ClassName(_)))
+        && items.iter().skip(declared).any(first)
+    {
+        let moved: Vec<Item> = items.iter().filter(|i| first(i)).cloned().collect();
+        items.retain(|i| !first(i));
+        for (k, item) in moved.into_iter().enumerate() {
+            items.insert(k, item);
+        }
+    }
+    gd_items(&mut w, &items);
     (w.out, w.map)
 }
 
@@ -361,10 +388,15 @@ fn gd_items(w: &mut W, items: &[Item]) {
                     f.params.iter().map(|p| param(p, Style::Gd)).collect::<Vec<_>>().join(", "),
                     f.ret.as_ref().map(|r| format!(" -> {r}")).unwrap_or_default()
                 );
-                w.line(&head, &None, "#");
-                w.ind += 1;
-                gd_stmts(w, &f.body);
-                w.ind -= 1;
+                let bodyless = f.body.is_empty() && f.annots.iter().any(|a| a.name == "abstract");
+                if bodyless {
+                    w.line(head.trim_end_matches(':'), &None, "#");
+                } else {
+                    w.line(&head, &None, "#");
+                    w.ind += 1;
+                    gd_stmts(w, &f.body);
+                    w.ind -= 1;
+                }
             }
             Item::Inner(i) => {
                 w.src = i.line;
@@ -450,6 +482,9 @@ fn gd_stmt(w: &mut W, s: &Stmt) {
         SK::Match(e, arms) => {
             w.line(&format!("match {}:", ex(e, 0, Style::Gd)), t, "#");
             w.ind += 1;
+            if arms.is_empty() {
+                w.line("pass", &None, "#");
+            }
             for (p, b) in arms {
                 w.line(&format!("{}:", p.iter().map(|x| ex(x, 0, Style::Gd)).collect::<Vec<_>>().join(", ")), &None, "#");
                 w.ind += 1;
@@ -514,7 +549,7 @@ fn cs_attrs(a: &[Annot], onready: bool) -> String {
         let n = &x.name;
         match n.as_str() {
             "export" => parts.push("Export".to_string()),
-            "export_range" => parts.push(format!(
+            "export_range" if x.args.iter().all(|e| matches!(e, Expr::Num(_) | Expr::Str(_) | Expr::Unary(..))) => parts.push(format!(
                 "Export(PropertyHint.Range, \"{}\")",
                 x.args.iter().map(|e| ex(e, 0, Style::Cs).trim_matches('"').to_string()).collect::<Vec<_>>().join(",")
             )),

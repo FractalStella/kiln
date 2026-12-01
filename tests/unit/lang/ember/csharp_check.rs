@@ -95,7 +95,10 @@ fn csharp_style_round_trips_godots_valid_scripts_without_new_errors() {
             println!("NOT COMPILED {name}");
             continue;
         };
-        let new_errors: Vec<String> = errors_of(&mut worker, &back, &resource);
+        let message = |e: &String| e.split_once(": ").map(|m| m.1.to_string()).unwrap_or_default();
+        let before: Vec<String> = errors_of(&mut worker, &source, &resource).iter().map(message).collect();
+        let new_errors: Vec<String> =
+            errors_of(&mut worker, &back, &resource).into_iter().filter(|e| !before.contains(&message(e))).collect();
         if new_errors.is_empty() {
             fine += 1;
         } else {
@@ -106,6 +109,7 @@ fn csharp_style_round_trips_godots_valid_scripts_without_new_errors() {
     println!(
         "--- valid scripts: {valid}, round trip fine: {fine}, could not convert: {not_converted}, could not compile back: {not_compiled}, engine reports an error afterwards: {broken}"
     );
+    assert_eq!(fine, valid, "every valid script survives the C#-style round trip");
 }
 
 #[test]
