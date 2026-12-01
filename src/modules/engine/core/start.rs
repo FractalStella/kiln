@@ -37,6 +37,7 @@ impl Engine {
             self.projects.insert(0, path.clone());
         }
         super::newgame::ensure_default_icon(&path);
+        super::newgame::keep_kiln_folder_private(&path);
         if self.proj.as_ref() != Some(&path) {
             if self.host.is_some() {
                 self.stop();

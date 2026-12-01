@@ -392,6 +392,18 @@ pub fn resolve(p: &Path, file: &str, side: &str) -> Result<(), String> {
     let repo = open(p)?;
     let mut idx = repo.index().map_err(e)?;
     let want = if side == "theirs" { 3 } else { 2 };
+    if let Some(other) = idx.get_path(Path::new(file), 5 - want)
+        && let Ok(blob) = repo.find_blob(other.id)
+    {
+        let label = if want == 3 { "mine" } else { "theirs" };
+        let name = Path::new(file).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis());
+        let folder = repo.path().join(RESCUE).join(format!("{stamp}-not-kept"));
+        let to = folder.join(Path::new(file).parent().unwrap_or(Path::new(""))).join(format!("{label}-{name}"));
+        to.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|_| std::fs::write(&to, blob.content())).map_err(|x| {
+            format!("Nothing was changed: the other version of {file} could not be kept ({x})")
+        })?;
+    }
     let Some(entry) = idx.get_path(Path::new(file), want) else {
         if p.join(file).is_file() {
             std::fs::remove_file(p.join(file)).map_err(|x| x.to_string())?;

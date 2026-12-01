@@ -163,6 +163,12 @@ fn a_clash_never_loses_work_and_can_be_solved_or_cancelled() {
     assert_eq!(std::fs::read_to_string(mine.join("a.txt")).unwrap(), "mine");
     assert!(net::pull(&mine, "").is_err());
     vcs::resolve(&mine, "a.txt", "theirs").unwrap();
+    let saved: Vec<String> = std::fs::read_dir(mine.join(".git").join(vcs::RESCUE))
+        .unwrap()
+        .flatten()
+        .filter_map(|e| std::fs::read_to_string(e.path().join("mine-a.txt")).ok())
+        .collect();
+    assert_eq!(saved, ["mine"], "the version not kept is saved");
     vcs::finish_merge(&mine, "merged").unwrap();
     assert_eq!(std::fs::read_to_string(mine.join("a.txt")).unwrap(), "theirs");
     assert!(vcs::file_states(&mine).is_empty() && !vcs::in_merge(&mine));

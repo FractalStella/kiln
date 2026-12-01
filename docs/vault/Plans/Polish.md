@@ -13,3 +13,7 @@ Rule for each finding: write it here, fix it, add a test when it can lose work.
 - FIXED Forge: three view switchers -> one; one Play colour; Save yellow when unsaved; bigger work area; no pattern over Forge; 2D view framed on the game window.
 - TEAM (ownership everywhere): "you" chip in the top bar (opens Team); Team shows every person's open cards and commits; empty Team offers GitHub; pull says whose commits arrived; Forge file hover says who last changed it; cards record creator/mover and auto-assign on start; history shows people's colours.
 - FIXED: Ship/Settings windows covered the toolbar; build targets said which are chosen.
+
+## Standing order (2026-12-01)
+Owner: "dont stop until I tell you". Keep picking the next polish item; never end the turn. No push/release.
+- FIXED team: conflict "keep one" now saves the other version too; game .kiln folder (crash logs, backups, recovery) kept out of git.

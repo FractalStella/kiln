@@ -110,12 +110,25 @@ fn scene_text(starter: Starter) -> String {
     }
 }
 
+pub fn keep_kiln_folder_private(game: &Path) {
+    let folder = game.join(".kiln");
+    if std::fs::create_dir_all(&folder).is_err() {
+        return;
+    }
+    for (name, text) in [(".gitignore", "*\n"), (".gdignore", "")] {
+        let file = folder.join(name);
+        if !file.exists() {
+            let _ = std::fs::write(file, text);
+        }
+    }
+}
+
 pub fn files_for(name: &str, template: &Template) -> Vec<(String, String)> {
     vec![
         ("project.godot".into(), project_file(name, template)),
         ("scenes/main.tscn".into(), scene_text(template.starter)),
         ("icon.svg".into(), KILN_LOGO.into()),
-        (".gitignore".into(), ".godot/\nbuilds/\n".into()),
+        (".gitignore".into(), ".godot/\nbuilds/\n.kiln/\n".into()),
         ("README.md".into(), format!("# {name}\n\nMade with Kiln.\n")),
     ]
 }

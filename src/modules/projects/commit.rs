@@ -277,7 +277,10 @@ impl Commit {
                 ui.label(RichText::new("All conflicts are solved. Write a summary and commit to finish the merge.").color(theme::SUCCESS));
             } else {
                 ui.label(RichText::new("You and a teammate changed the same files").strong().color(theme::WARN));
-                ui.label(RichText::new("Pick whose version to keep for each one. A copy of the file as it is now is kept.").color(theme::BONE2));
+                ui.label(RichText::new("Pick whose version to keep for each one. The other version is saved in .git/kiln-rescue.").color(theme::BONE2));
+                if clashing.iter().any(|f| crate::suite::module_for(Path::new(f)).is_some()) {
+                    ui.label(RichText::new("Kiln files (board, story, art) cannot be combined line by line. Keep one, then copy your changes over from the saved version.").color(theme::WARN));
+                }
                 egui::ScrollArea::vertical().id_salt("commit_conflicts").max_height(150.0).show(ui, |ui| {
                     for file in &clashing {
                         ui.add(egui::Label::new(RichText::new(file).color(theme::BONE)).truncate()).on_hover_text(file);
@@ -643,7 +646,7 @@ impl Commit {
             Danger::ResetAll => ("Discard all changes?".to_string(), "Every changed file goes back to the last commit, and new files are deleted. Kiln keeps a copy of them in .git/kiln-rescue.".to_string(), "Discard everything"),
             Danger::Side(file, side) => (
                 format!("Keep {} version?", if *side == "ours" { "your" } else { "their" }),
-                format!("The other version of {file} is dropped. A copy of the file as it is now is kept in .git/kiln-rescue."),
+                format!("{file} becomes that version. The other version is saved in .git/kiln-rescue, so nothing is lost."),
                 "Keep this version",
             ),
             Danger::AbortMerge => ("Cancel the merge?".to_string(), "The pull is undone. Anything you fixed during the merge is copied to .git/kiln-rescue.".to_string(), "Cancel the merge"),
