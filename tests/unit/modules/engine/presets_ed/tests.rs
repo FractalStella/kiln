@@ -80,3 +80,33 @@ fn template_status_looks_for_the_platform_files() {
     assert!(template_ready(&d, "Linux"));
     assert!(!template_ready(&d, "Web"));
 }
+
+#[test]
+fn release_signing_goes_to_the_credentials_file_of_its_preset() {
+    let old = "[preset.0]\n\nname=\"Web\"\n\n[preset.1.options]\n\nkeystore/release=\"old\"\nkeystore/release_user=\"a\"\nkeystore/release_password=\"b\"\nother=1\n\n[preset.2.options]\nx=1\n";
+    let next = with_signing(old, 1, "/keys/my \"game\".keystore", "release", "pw");
+    assert_eq!(signing_of(&next, 1), Some(("/keys/my \"game\".keystore".into(), "release".into())));
+    assert!(next.contains("other=1") && next.contains("[preset.2.options]\nx=1") && !next.contains("\"old\""));
+    assert_eq!(next.matches("keystore/release=").count(), 1);
+    let fresh = with_signing("", 3, "/k.keystore", "r", "p");
+    assert_eq!(signing_of(&fresh, 3), Some(("/k.keystore".into(), "r".into())));
+    assert!(signing_of(&fresh, 0).is_none());
+    let password = new_password();
+    assert_eq!(password.len(), 18);
+    assert_ne!(password, new_password());
+}
+
+#[test]
+fn keytool_makes_a_release_key_when_java_is_there() {
+    let found = std::process::Command::new("keytool").arg("-help").output().is_ok();
+    if !found {
+        eprintln!("skipped: no keytool");
+        return;
+    }
+    let dir = std::env::temp_dir().join(format!("kiln-key-{}", std::process::id()));
+    let target = dir.join("game-release.keystore");
+    make_release_key(&target, "release", &new_password(), "My Game").unwrap();
+    assert!(std::fs::metadata(&target).unwrap().len() > 500);
+    assert!(make_release_key(&target, "release", "x12345678", "x").is_err());
+    std::fs::remove_dir_all(&dir).ok();
+}

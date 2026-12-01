@@ -228,6 +228,200 @@ struct Ed {
     msg: String,
     icon_for: Option<String>,
     templates: Option<(Option<String>, bool, std::time::Instant)>,
+    key_path: String,
+    key_user: String,
+    key_password: String,
+    picking_key: bool,
+}
+
+const SIGNING: [&str; 3] = ["keystore/release", "keystore/release_user", "keystore/release_password"];
+
+pub(super) fn signing_of(credentials: &str, index: usize) -> Option<(String, String)> {
+    let head = format!("[preset.{index}.options]");
+    let mut inside = false;
+    let (mut path, mut user) = (None, None);
+    for line in credentials.lines() {
+        let line = line.trim();
+        if line.starts_with('[') {
+            inside = line == head;
+            continue;
+        }
+        if !inside {
+            continue;
+        }
+        if let Some((key, value)) = line.split_once('=') {
+            let value = pcfg::unquote(value.trim());
+            match key.trim() {
+                "keystore/release" if !value.is_empty() => path = Some(value),
+                "keystore/release_user" => user = Some(value),
+                _ => {}
+            }
+        }
+    }
+    path.map(|p| (p, user.unwrap_or_default()))
+}
+
+pub(super) fn with_signing(credentials: &str, index: usize, path: &str, user: &str, password: &str) -> String {
+    let head = format!("[preset.{index}.options]");
+    let wanted = [(SIGNING[0], path), (SIGNING[1], user), (SIGNING[2], password)];
+    let mut out: Vec<String> = Vec::new();
+    let mut inside = false;
+    let mut found = false;
+    let mut written = false;
+    let mut flush = |out: &mut Vec<String>| {
+        for (key, value) in wanted {
+            out.push(format!("{key}={}", quote(value)));
+        }
+    };
+    for line in credentials.lines() {
+        let trimmed = line.trim();
+        if trimmed.starts_with('[') {
+            if inside && !written {
+                flush(&mut out);
+                written = true;
+            }
+            inside = trimmed == head;
+            found |= inside;
+        } else if inside && SIGNING.iter().any(|key| trimmed.split_once('=').is_some_and(|(k, _)| k.trim() == *key)) {
+            continue;
+        }
+        out.push(line.to_string());
+    }
+    if inside && !written {
+        flush(&mut out);
+    }
+    if !found {
+        if out.last().is_some_and(|l| !l.trim().is_empty()) {
+            out.push(String::new());
+        }
+        out.push(head);
+        flush(&mut out);
+    }
+    out.join("\n") + "\n"
+}
+
+fn quote(text: &str) -> String {
+    format!("\"{}\"", text.replace('\\', "\\\\").replace('"', "\\\""))
+}
+
+pub(super) fn new_password() -> String {
+    let mut bytes = [0u8; 18];
+    if getrandom::fill(&mut bytes).is_err() {
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(7);
+        bytes.iter_mut().enumerate().for_each(|(i, b)| *b = (now >> (i % 16 * 8)) as u8 ^ i as u8);
+    }
+    const LETTERS: &[u8] = b"ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789";
+    bytes.iter().map(|b| LETTERS[*b as usize % LETTERS.len()] as char).collect()
+}
+
+pub(super) fn make_release_key(target: &Path, alias: &str, password: &str, who: &str) -> Result<(), String> {
+    if target.exists() {
+        return Err(format!("{} already exists", target.display()));
+    }
+    if let Some(folder) = target.parent() {
+        std::fs::create_dir_all(folder).map_err(|e| e.to_string())?;
+    }
+    let keytool = std::env::var_os("JAVA_HOME")
+        .map(|home| PathBuf::from(home).join("bin").join(if cfg!(windows) { "keytool.exe" } else { "keytool" }))
+        .filter(|p| p.is_file())
+        .unwrap_or_else(|| PathBuf::from("keytool"));
+    let name = who.replace([',', '=', '"', '\\'], " ");
+    let out = crate::engine_command::engine_command(keytool)
+        .args(["-genkeypair", "-keystore"])
+        .arg(target)
+        .args(["-alias", alias, "-keyalg", "RSA", "-keysize", "2048", "-validity", "10000", "-storepass", password, "-keypass", password])
+        .args(["-dname", &format!("CN={}", if name.trim().is_empty() { "Kiln game" } else { name.trim() })])
+        .output()
+        .map_err(|_| "Java's keytool was not found. Install a Java JDK (for example OpenJDK 17), then try again".to_string())?;
+    if out.status.success() && target.is_file() {
+        Ok(())
+    } else {
+        Err(String::from_utf8_lossy(&out.stderr).lines().last().unwrap_or("keytool could not make the key").to_string())
+    }
+}
+
+fn signing_ui(ui: &mut egui::Ui, proj: &Path, ed: &mut Ed, index: usize, game: &str) {
+    let file = proj.join(".godot").join("export_credentials.cfg");
+    let credentials = std::fs::read_to_string(&file).unwrap_or_default();
+    let current = signing_of(&credentials, index);
+    let mut store = |path: &str, user: &str, password: &str| -> Result<(), String> {
+        std::fs::create_dir_all(file.parent().unwrap_or(proj)).map_err(|e| e.to_string())?;
+        crate::util::save_file(&file, &with_signing(&credentials, index, path, user, password)).map_err(|e| e.to_string())
+    };
+    crate::forge_ui::slab(ui, "Release signing", "The key the stores use to know updates come from you", "lock", |ui| {
+        match &current {
+            Some((path, user)) if Path::new(path).is_file() => {
+                ui.label(RichText::new(format!("Signed with {path} ({user})")).size(12.0).color(theme::MOSS));
+            }
+            Some((path, _)) => {
+                ui.label(RichText::new(format!("The key file is missing: {path}")).size(12.0).color(theme::DANGER));
+            }
+            None => {
+                ui.label(
+                    RichText::new("No release key yet. Builds are signed with a test key that stores refuse.")
+                        .size(12.0)
+                        .color(theme::BONE3),
+                );
+            }
+        }
+        crate::forge_ui::callout(
+            ui,
+            crate::forge_ui::Tone::Gold,
+            "Keep a backup of the key file. A store refuses updates signed with a different key. The password is kept in the project's .godot folder, which is not shared.",
+        );
+        ui.horizontal(|ui| {
+            if ui
+                .button("Make a release key")
+                .on_hover_text("Uses Java's keytool; the key is kept in Kiln's data folder, outside the project")
+                .clicked()
+            {
+                let stem: String = game.chars().map(|c| if c.is_ascii_alphanumeric() { c.to_ascii_lowercase() } else { '_' }).collect();
+                let folder = crate::shell::data_dir(false).unwrap_or_else(|| proj.join(".godot")).join("keys");
+                let target = (1..100)
+                    .map(|n| folder.join(if n == 1 { format!("{stem}-release.keystore") } else { format!("{stem}-release-{n}.keystore") }))
+                    .find(|p| !p.exists())
+                    .unwrap_or_else(|| folder.join("release.keystore"));
+                let password = new_password();
+                ed.msg = match make_release_key(&target, "release", &password, game)
+                    .and_then(|_| store(&target.display().to_string(), "release", &password))
+                {
+                    Ok(()) => format!("Made {}. Back it up somewhere safe.", target.display()),
+                    Err(why) => why,
+                };
+            }
+            if ui.button("Use my own key…").clicked() {
+                ed.picking_key = !ed.picking_key;
+            }
+        });
+        if ed.picking_key {
+            if let Some(picked) = fd::take_many("pe_key").and_then(|mut f| f.pop()) {
+                ed.key_path = picked.display().to_string();
+            }
+            ui.horizontal(|ui| {
+                ui.add(egui::TextEdit::singleline(&mut ed.key_path).hint_text("key file (.keystore or .jks)").desired_width(260.0));
+                if theme::sbtn(ui, "Browse").clicked() {
+                    fd::pick_many("pe_key", || crate::tabs::fd::Dialog::new().add_filter("Key files", &["keystore", "jks"]));
+                }
+            });
+            ui.horizontal(|ui| {
+                ui.add(egui::TextEdit::singleline(&mut ed.key_user).hint_text("key name (alias)").desired_width(150.0));
+                ui.add(egui::TextEdit::singleline(&mut ed.key_password).password(true).hint_text("password").desired_width(150.0));
+                let ready = Path::new(&ed.key_path).is_file() && !ed.key_user.trim().is_empty() && !ed.key_password.is_empty();
+                if ui
+                    .add_enabled(ready, egui::Button::new("Save"))
+                    .on_disabled_hover_text("Pick the file and fill in both fields")
+                    .clicked()
+                {
+                    ed.msg = match store(&ed.key_path, ed.key_user.trim(), &ed.key_password) {
+                        Ok(()) => "Saved".into(),
+                        Err(why) => why,
+                    };
+                    ed.key_password.clear();
+                    ed.picking_key = false;
+                }
+            });
+        }
+    });
 }
 
 fn save(proj: &Path, ed: &mut Ed) -> bool {
@@ -458,6 +652,10 @@ pub(super) fn ui(ui: &mut egui::Ui, proj: &Path) -> Option<(String, String)> {
                 });
             }
         });
+        if p.platform == "Android" {
+            let game = opt(&p, "package/name").map(pcfg::unquote).filter(|n| !n.is_empty()).unwrap_or_else(|| p.name.clone());
+            signing_ui(ui, proj, &mut ed, sel, &game);
+        }
         let _ = qv("");
         if p != before {
             if let Some(slot) = ed.list.get_mut(sel) {
