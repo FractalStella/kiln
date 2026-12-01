@@ -390,7 +390,7 @@ impl Engine {
                         if self.xf.x.anim_view {
                             (ui.max_rect().height() * 0.46).clamp(300.0, 620.0)
                         } else {
-                            (ui.max_rect().height() * 0.30).clamp(190.0, 420.0)
+                            (ui.max_rect().height() * 0.35).clamp(240.0, 440.0)
                         },
                         120.0,
                         640.0,

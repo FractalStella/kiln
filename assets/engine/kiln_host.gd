@@ -1547,8 +1547,10 @@ func _api_cam3(a):
 	return _ok()
 
 func _frame_bounds2() -> Rect2:
-	var have := false
+	var have := scene is Node2D
 	var out := Rect2()
+	if have:
+		out = Rect2(0.0, 0.0, float(ProjectSettings.get_setting("display/window/size/viewport_width", 1152)), float(ProjectSettings.get_setting("display/window/size/viewport_height", 648)))
 	for n in _all_nodes():
 		var local := Rect2()
 		var ok := false
