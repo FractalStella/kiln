@@ -973,6 +973,18 @@ func _ready() -> void:
 	CT.skip()
 	CT.seek(2.0)
 	ok("seek sets the property tracks at that time", mark.position.is_equal_approx(Vector2(20, 10)))
+	var pose_track := {"type": "pose", "keys": [{"t": 0, "bones": {"Head": [0, 0, 0]}}, {"t": 2, "bones": {"Head": [0, 90, 0]}}]}
+	var mid: Dictionary = CT.pose_at(pose_track, 1.0)
+	ok("pose tracks blend two poses", mid.has("Head") and is_equal_approx(rad_to_deg(mid["Head"].get_euler().y), 45.0))
+	ok("pose tracks hold the last pose", is_equal_approx(rad_to_deg(CT.pose_at(pose_track, 9.0)["Head"].get_euler().y), 90.0))
+	var skel := Skeleton3D.new()
+	skel.name = "CutSkel"
+	skel.add_bone("Head")
+	get_tree().root.add_child(skel)
+	CT.data = {"length": 2.0, "tracks": [{"type": "pose", "node": "/root/CutSkel", "keys": pose_track["keys"]}]}
+	CT.apply_poses(2.0)
+	ok("pose tracks turn the skeleton's bones", is_equal_approx(rad_to_deg(skel.get_bone_pose_rotation(0).get_euler().y), 90.0))
+	skel.queue_free()
 	S.reset_data()
 	(func() -> void: await E.run([{"c": "cutscene", "id": "intro"}, {"c": "set_var", "name": "after_cut", "value": 1}], "cs")).call()
 	await get_tree().process_frame

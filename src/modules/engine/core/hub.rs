@@ -1150,6 +1150,7 @@ pub(super) enum HTab {
     Goals,
     Data,
     Templates,
+    Cutscenes,
 }
 pub(super) struct HubState {
     pub tab: HTab,
@@ -1169,6 +1170,7 @@ pub(super) struct HubState {
     pub kit: super::kit_editors::KitEditors,
     pub data: super::data_editors::DataEditors,
     pub templates: super::text_tpl::TextTemplates,
+    pub cutscenes: super::cutscene_ed::CutsceneEditor,
     pub staging: super::scene_def::SceneDefs,
     pub page: usize,
     pub new_ev: String,
@@ -1351,6 +1353,7 @@ impl Engine {
             kit: Default::default(),
             data: Default::default(),
             templates: Default::default(),
+            cutscenes: Default::default(),
             staging: Default::default(),
             page: 0,
             new_ev: String::new(),
@@ -1427,6 +1430,7 @@ impl Engine {
                                 (HTab::Goals, "Goals", "Achievements"),
                                 (HTab::Data, "Data", "Items, battles, quests, people, time, music"),
                                 (HTab::Templates, "Templates", "Text templates: try lines, find problems"),
+                                (HTab::Cutscenes, "Cutscenes", "Timeline editor for cutscenes"),
                             ] {
                                 ui.selectable_value(&mut hs.tab, tab, label).on_hover_text(tip);
                             }
@@ -1460,6 +1464,9 @@ impl Engine {
                             }
                             if has("achievements") {
                                 tabs.push((HTab::Goals, "Achievements", "Goals that unlock by themselves"));
+                            }
+                            if has("cutscene") {
+                                tabs.push((HTab::Cutscenes, "Cutscenes", "Camera, lines, sounds and poses on a timeline"));
                             }
                             if has("text") {
                                 tabs.push((HTab::Templates, "Text templates", "Try lines with sample values and find problems"));
@@ -2228,6 +2235,10 @@ impl Engine {
                 }
                 HTab::Skins => hs.kit.skins_ui(ui, &proj),
                 HTab::Templates => hs.templates.ui(ui, &proj),
+                HTab::Cutscenes => {
+                    let files = hs.files.clone();
+                    hs.cutscenes.ui(ui, &proj, &files)
+                }
                 HTab::Data => {
                     let files = hs.files.clone();
                     hs.data.ui(ui, &proj, &files)
@@ -2558,6 +2569,7 @@ fn unreachable_hub() -> HubState {
         kit: Default::default(),
         data: Default::default(),
         templates: Default::default(),
+        cutscenes: Default::default(),
         staging: Default::default(),
         page: 0,
         new_ev: String::new(),

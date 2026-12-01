@@ -13,8 +13,8 @@ use std::{
     collections::HashMap,
     sync::{Arc, OnceLock},
 };
-mod clips;
-mod glbfig;
+pub(crate) mod clips;
+pub(crate) mod glbfig;
 mod look;
 mod retarget;
 use look::Look;

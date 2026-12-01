@@ -9,7 +9,11 @@ extends CanvasLayer
 #     {"type": "line", "keys": [{"t": 2.0, "who": "mira", "text": "Hello.", "voice": "res://voice/hi.ogg", "hold": 2.5}]},
 #     {"type": "audio", "keys": [{"t": 0, "path": "res://music/theme.ogg", "bus": "Music"}]},
 #     {"type": "event", "keys": [{"t": 6, "commands": [{"c": "set_switch", "name": "seen_intro"}]}]},
-#     {"type": "call", "node": "Door", "keys": [{"t": 8, "method": "open", "args": []}]}]}
+#     {"type": "call", "node": "Door", "keys": [{"t": 8, "method": "open", "args": []}]},
+#     {"type": "camera", "keys": [{"t": 3, "cut": "CloseUp"}, {"t": 5, "shake": 8.0, "time": 0.4}]},
+#     {"type": "pose", "node": "Hero/Skeleton3D", "ease": "in_out",
+#      "keys": [{"t": 0, "name": "idle", "bones": {"Head": [0, 20, 0]}}, {"t": 2, "name": "wave", "bones": {"RightUpperArm": [0, 0, -120]}}]}]}
+# Camera: "cut" makes that camera current, "shake" shakes the current one. Pose: bones are euler degrees (YXZ), blended between keys.
 # Node paths are relative to the current scene (or absolute). Values: numbers, [x, y] / [x, y, z] / [r, g, b, a] arrays, "#rrggbb", booleans.
 # Ease: linear, in, out, in_out, step. Subtitles take their text through KilnI18n and KilnText when they are installed.
 # Event command: {"c": "cutscene", "id": "intro"} waits until it ends. Escape skips a skippable cutscene to its end state.
@@ -140,6 +144,7 @@ func value_at(keys: Array, at: float, like: Variant, kind: String) -> Variant:
 # Sets every continuous track to its value at `at` (properties), without firing one-shot keys.
 ## Sets every property track to its value at a time.
 func apply_properties(at: float) -> void:
+	apply_poses(at)
 	for track in data.get("tracks", []):
 		if str(track.get("type", "")) != "property":
 			continue
@@ -158,7 +163,7 @@ func apply_properties(at: float) -> void:
 func fire_between(from: float, to: float) -> void:
 	for track in data.get("tracks", []):
 		var type := str(track.get("type", ""))
-		if type == "property":
+		if type == "property" or type == "pose":
 			continue
 		for key in track.get("keys", []):
 			var t := float(key.get("t", 0.0))
@@ -183,10 +188,91 @@ func _fire(type: String, track: Dictionary, key: Dictionary) -> void:
 			var events := get_node_or_null("/root/KilnEvents")
 			if events != null:
 				events.run(key.get("commands", []), "cutscene:" + current_id)
+		"camera":
+			if str(key.get("cut", "")) != "":
+				var cam := _node(str(key["cut"]))
+				if cam is Camera2D or cam is Camera3D:
+					cam.make_current()
+			if float(key.get("shake", 0.0)) > 0.0:
+				shake(float(key["shake"]), float(key.get("time", 0.4)))
 		"call":
 			var node2 := _node(str(track.get("node", "")))
 			if node2 != null and node2.has_method(str(key.get("method", ""))):
 				node2.callv(str(key["method"]), key.get("args", []))
+
+
+## Shakes the current camera by [param strength] pixels (or centimetres in 3D) for [param seconds].
+func shake(strength: float, seconds: float = 0.4) -> void:
+	var cam2 := get_viewport().get_camera_2d()
+	var cam3 := get_viewport().get_camera_3d()
+	var tween := create_tween()
+	var steps := maxi(int(seconds / 0.04), 1)
+	for i in steps:
+		var fade := 1.0 - float(i) / float(steps)
+		var off := Vector2(randf_range(-1, 1), randf_range(-1, 1)) * strength * fade
+		if cam2 != null:
+			tween.tween_property(cam2, "offset", off, 0.04)
+		elif cam3 != null:
+			tween.tween_property(cam3, "h_offset", off.x * 0.01, 0.04)
+			tween.parallel().tween_property(cam3, "v_offset", off.y * 0.01, 0.04)
+	if cam2 != null:
+		tween.tween_property(cam2, "offset", Vector2.ZERO, 0.04)
+	elif cam3 != null:
+		tween.tween_property(cam3, "h_offset", 0.0, 0.04)
+		tween.parallel().tween_property(cam3, "v_offset", 0.0, 0.04)
+
+
+static func _bone_quat(degrees: Variant) -> Quaternion:
+	if degrees is Array and degrees.size() == 3:
+		return Quaternion.from_euler(Vector3(deg_to_rad(float(degrees[0])), deg_to_rad(float(degrees[1])), deg_to_rad(float(degrees[2]))))
+	return Quaternion.IDENTITY
+
+
+## The blended bone rotations of a pose track at a time: {bone name: Quaternion}.
+func pose_at(track: Dictionary, at: float) -> Dictionary:
+	var keys: Array = track.get("keys", [])
+	if keys.is_empty():
+		return {}
+	var a: Dictionary = keys[0]
+	var b: Dictionary = keys[0]
+	var f := 0.0
+	if at >= float(keys[-1]["t"]):
+		a = keys[-1]
+		b = keys[-1]
+	else:
+		for i in range(1, keys.size()):
+			if at <= float(keys[i]["t"]):
+				a = keys[i - 1]
+				b = keys[i]
+				var t0 := float(a["t"])
+				var t1 := float(b["t"])
+				f = 0.0 if t1 <= t0 else clampf((at - t0) / (t1 - t0), 0.0, 1.0)
+				f = _ease(f, str(b.get("ease", track.get("ease", "linear"))))
+				break
+	var out := {}
+	var names := {}
+	for bone in a.get("bones", {}):
+		names[bone] = true
+	for bone in b.get("bones", {}):
+		names[bone] = true
+	for bone in names:
+		out[bone] = _bone_quat(a.get("bones", {}).get(bone, [0, 0, 0])).slerp(_bone_quat(b.get("bones", {}).get(bone, [0, 0, 0])), f)
+	return out
+
+
+## Sets every pose track's skeleton to its blended pose at a time.
+func apply_poses(at: float) -> void:
+	for track in data.get("tracks", []):
+		if str(track.get("type", "")) != "pose":
+			continue
+		var skeleton := _node(str(track.get("node", ""))) as Skeleton3D
+		if skeleton == null:
+			continue
+		var pose := pose_at(track, at)
+		for bone in pose:
+			var index := skeleton.find_bone(str(bone))
+			if index >= 0:
+				skeleton.set_bone_pose_rotation(index, pose[bone])
 
 
 func _localised(text: String) -> String:

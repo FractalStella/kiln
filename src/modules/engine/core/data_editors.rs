@@ -16,6 +16,7 @@ pub(super) enum T {
     Tags,
     Stats,
     Vars,
+    Json,
     Cmds,
     Objs(&'static [Fl]),
     Obj(&'static [Fl]),
@@ -392,6 +393,22 @@ fn edit_field(ui: &mut egui::Ui, obj: &mut Value, fd: &Fl, files: &[String], id:
                     }
                 }
             });
+        }),
+        T::Json => theme::row(ui, |ui| {
+            caption(ui, fd.label);
+            let current = match &obj[fd.key] {
+                Value::Null => String::new(),
+                Value::String(s) => s.clone(),
+                other => other.to_string(),
+            };
+            if let Some(text) = buffered(ui, id, current, 220.0, "1.5, [x, y], \"text\"", false) {
+                let value = if text.trim().is_empty() {
+                    None
+                } else {
+                    Some(serde_json::from_str::<Value>(&text).unwrap_or_else(|_| scalar(&text)))
+                };
+                set_or_remove(obj, fd.key, value);
+            }
         }),
         T::Tags => theme::row(ui, |ui| {
             caption(ui, fd.label);

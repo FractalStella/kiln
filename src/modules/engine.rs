@@ -30,6 +30,8 @@ mod code_extras;
 mod code_tools;
 #[path = "engine/script/csharp_ui.rs"]
 mod csharp_ui;
+#[path = "engine/core/cutscene_ed.rs"]
+mod cutscene_ed;
 #[path = "engine/core/data_editors.rs"]
 mod data_editors;
 #[path = "engine/debug/dbg.rs"]

@@ -1,7 +1,7 @@
 use super::*;
 use serde_json::{Value, json};
 
-const BONES: [&str; 17] = [
+pub(crate) const BONES: [&str; 17] = [
     "Hips",
     "Spine",
     "Chest",
