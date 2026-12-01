@@ -60,7 +60,6 @@ The user wants FULL coverage. Rule: whenever something is skipped, deferred, stu
 ## R5 General kits: left out
 - [~] 2026-11-23 Done: KilnPath (A* grid pathfinding, blocks from tile collisions) and KilnNPC (route, wander, walk-to; engine-tested). Left: Y-sort/layers helpers, animated player sprites, side-view mode, the map editor/importer: no map editor or importer inside the Engine (use the Tiles module's "Godot scene" export, then add KilnSpawn/KilnWarp/KilnEvent nodes by hand); no Y-sort/layers helpers, no pathfinding/NPC movement, no animated player sprites, no top-down vs side-view switch, no tile-based collision authoring beyond the Tiles "solid" flag
 - [~] 2026-11-23 Saves: encryption (key), checksum with corrupt signal, profiles, slot screen (KilnUI.open_slots) done and tested; cloud sync was R7. Left: per-slot screenshot override from Kiln, autosave triggers other than the Autosave command
-- [ ] Hub: cast portraits are static pictures (no animation or lip sync from Rig or Model); no in-game character creator.
 - [~] 2026-11-23 Achievements (KilnAchievements + Hub > Goals: variable/switch/item/gallery count/completion conditions, all/any, toast, tested). Left: Steam achievements export, completion % per tag, unlock rules beyond events
 - [~] 2026-11-23 Hot reload of scripts while playing (R13). Left: Anvil for module saves (scenes, art, audio) into the running game
 - [~] 2026-11-23 Every module Save/Folder dialog now starts inside the open game project (fd.rs). Left: true one-click Send to project buttons per module
@@ -70,8 +69,6 @@ The user wants FULL coverage. Rule: whenever something is skipped, deferred, stu
 - [ ] Character creator: no face morphs/shape keys (eyes, nose, mouth, jaw), no skin textures/makeup/tattoos, no body hair, no teeth/tongue/inner mouth, no nails, no fingers (hands are one block), no breast/body physics, no clothing that follows pose better than a shell (shells clip when posed hard), no clothing layers (one top, one bottom, one pair of shoes), no accessories (glasses, hats, jewellery, bags), no hairstyles beyond 6 blocky ones (no hair cards/strands/physics), clothing is flat-coloured (no patterns/textures), eyes are basic spheres, no expression/blendshape system, no outfit presets library, no age/race presets, no random-by-seed button for body shape, no character thumbnails in a library
 - [~] 2026-11-23 Export: animated GLB/VRM from pose keyframes (one rotation channel per bone + hips translation, linear; loads in the engine; Pose tab > Animation). Left: current-pose export, easing curves, baked per-frame sampling, no , single material colours (no textures), no LODs, no collision, no VRM expressions/lookAt/spring bones/first-person meta, VRM licence fields are fixed placeholders, 17 bones only (no fingers/toes/jaw/eyes), no FBX export, no bake-to-Model button (open the GLB in Model)
 - [ ] Import: VRM expressions (blendshapes) are listed but not usable in Pose; VRM materials (MToon) are not read; FBX needs the Kiln engine installed; .blend/.dae still need Blender; FBX animation clips are converted but untested; no retargeting of animations between characters, no humanoid auto-rig for arbitrary meshes beyond the existing fit
-- [ ] Posing: no hands or fingers, no face poses, no IK targets beyond the reach drag.
-- [ ] Model: sculpt has no dynamic topology/remesh, no masks, no layers/stamps, no multires, no undo of a single stroke inside a drag (one undo per stroke), no pressure support, no crease/clay/snake-hook/cloth brushes, no vertex-colour sculpt paint; no proportional editing, vertex snapping or edge slide yet; no retopology tools; no auto-UV by angle/seam (existing Packed/grid/view only); no weight-paint upgrades; no VRM export from Model
 
 ## R7 Add-ons: left out
 - [~] 2026-11-23 VN: NVL mode, choice timers and .ogv/.webm video backgrounds done (engine-tested) and in the event editor (VN commands were missing there too, now added). Left: sprite animation presets beyond move/fade/shake, no Live2D/Spine, text speed per character, save thumbnails of the VN layer stack in the hub UI
@@ -97,7 +94,6 @@ Every item above is assigned to R8–R17 in [[Engine]] ("Roadmap 2"). Items belo
 - [~] 2026-11-23 Linux and Web exports verified with generated presets; Windows, macOS, Android presets exist but never exported. Left: Android keystore/signing, mac notarisation
 
 ## Done (move finished items here with a date)
-- [ ] ClunkAudit leftovers (Plans/ClunkAudit.md): buffer reuse, smooth resize, idle redraw flag, request ids in the host protocol.
 - [ ] 2026-11-24 Redesign (Plans/Redesign.md): not started by owner request. Edition flags renamed (2026-11-25: feature `kiln`, `install.sh --kiln`, `tools/package.sh kiln`; default install is Kiln Studio). Dogfood game (Plans/Dogfood.md) not started: needs ydotool.
 - [~] 2026-11-24 Night dogfood + E2E (owner asleep): Plans/Dogfood.md (26 hiccups, 23 fixed). Still open: (1) [done] Fonts offers its font to the Library (checked 2026-11-25, dogfood asserts it); (2) close-template reuse links on Linux/macOS only, Windows still downloads 1 GB; (3) [done] accessibility audit of every tab reports 0 unnamed widgets (2026-11-25); (4) modules not exercised by code or E2E: Animate, Rig, Pose, Cut, Scenes, Fonts, Rooms, Playtest, Board, Notes, Mind, Database, Scribe, Present, Jams, Projects; (5) ClunkAudit still open: P1-6 resize stretch, P1-7 idle flag, P1-9 request ids (needs a kiln_host.cpp change and a godot-src rebuild), P1-5b/c buffer reuse and shared image; P0-2 failure toasts are done; (6) the big UI redesign (Plans/Redesign.md) is the owner's call; (7) Game pane is small beside the Scene view while playing (Maximise on play is off by default); (8) [done] the station Save is now "Save changes".
 - [ ] Docks: panels cannot be stacked as tabs inside one dock, no split-resize between docks beyond the panel edges, the Code station only has the Library dock, dock handles are mouse only (Layout menu has Side buttons as the keyboard route).
@@ -171,7 +167,6 @@ Every item above is assigned to R8–R17 in [[Engine]] ("Roadmap 2"). Items belo
 - [~] The save window opens in the main window, also for a popped-out module. (2026-11-30: now opens in the popped-out window; compiles, not tried by hand)
 
 
-- [ ] Kiln libraries (sound bank, studio takes, saved parts, rig assets, pose figures, brushes) still live in the Kiln data folder, shared between projects.
 
 
 

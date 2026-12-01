@@ -3,7 +3,7 @@ use super::*;
 #[test]
 fn an_exported_character_clip_comes_back_as_the_same_pose_on_the_same_figure() {
     let mut p = Prop { kind: 0, figure: 1, ..Default::default() };
-    let Some(h) = body_of(&p) else { return };
+    let h = body_of(&p).expect("the built-in figures load in tests");
     let mut still = vec![[0.0f32; 3]; 17];
     for (j, e) in preset(2) {
         still[j] = e;

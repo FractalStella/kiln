@@ -8,7 +8,7 @@ fn woman() -> Prop {
 #[test]
 fn face_sliders_move_the_head_and_nothing_below_it() {
     let mut p = woman();
-    let Some(h) = body_of(&p) else { return };
+    let h = body_of(&p).expect("the built-in figures load in tests");
     let plain = bulged(&p, h);
     p.look.face = [0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0];
     let shaped = bulged(&p, h);
@@ -20,7 +20,7 @@ fn face_sliders_move_the_head_and_nothing_below_it() {
 #[test]
 fn every_creator_choice_makes_pieces_with_sound_indices() {
     let mut p = woman();
-    let Some(h) = body_of(&p) else { return };
+    let h = body_of(&p).expect("the built-in figures load in tests");
     p.look.mouth_on = true;
     p.look.eyes_on = true;
     p.look.nails = true;
@@ -55,7 +55,7 @@ fn every_creator_choice_makes_pieces_with_sound_indices() {
 #[test]
 fn finger_hands_replace_the_block_hand_and_curl() {
     let mut p = woman();
-    let Some(h) = body_of(&p) else { return };
+    let h = body_of(&p).expect("the built-in figures load in tests");
     p.look.hands = [2, 0];
     assert!((0..h.t.len()).any(|k| detail::replaces(&p.look, h, k)));
     let reach = |pose: u8| {
@@ -69,7 +69,7 @@ fn finger_hands_replace_the_block_hand_and_curl() {
 #[test]
 fn a_pattern_keeps_every_triangle_in_one_of_two_colours() {
     let mut p = woman();
-    let Some(h) = body_of(&p) else { return };
+    let h = body_of(&p).expect("the built-in figures load in tests");
     p.look.top = 3;
     let rest = bulged(&p, h);
     let count = |p: &Prop| pieces(p, h, &rest).iter().filter(|c| c.name.starts_with("top")).map(|c| c.t.len()).sum::<usize>();
@@ -99,9 +99,7 @@ fn presets_and_seeded_bodies_are_repeatable() {
 fn a_kept_character_has_a_file_and_a_picture_and_old_looks_still_load() {
     let dir = std::env::temp_dir().join(format!("kiln-characters-{}", std::process::id()));
     let mut p = woman();
-    if body_of(&p).is_none() {
-        return;
-    }
+    assert!(body_of(&p).is_some(), "the built-in figures load in tests");
     detail::outfit(&mut p.look, 2);
     let file = library::keep(&dir, "Test / one", &p).unwrap();
     assert!(file.exists() && file.with_extension("png").exists());

@@ -126,3 +126,19 @@ fn retopology_gets_near_the_asked_face_count_and_lies_on_the_original() {
     let onto = voxel::Nearest::new(&original).unwrap();
     assert!(made.verts.iter().all(|p| onto.find(Vec3::from(*p)).0.distance(Vec3::from(*p)) < 1e-3));
 }
+
+#[test]
+fn a_sculpt_layer_puts_the_mesh_back_and_keeps_the_change_as_a_shape_with_strength() {
+    use super::super::{brush, model::BuildScene};
+    let mut scene = BuildScene::default();
+    let id = scene.add_mesh_object("blob", emesh::make_box(1.0, 1.0, 1.0));
+    let o = scene.obj_mut(id).unwrap();
+    let before = o.mesh.verts.clone();
+    o.mesh_mut().verts[0][1] += 0.5;
+    let sculpted = o.mesh.verts.clone();
+    assert!(brush::keep_layer(o, before.clone()));
+    assert_eq!(o.mesh.verts, before);
+    assert_eq!((o.morphs[0].verts.clone(), o.morphs[0].weight), (sculpted, 1.0));
+    assert!(o.morphs[0].name.starts_with(brush::SCULPT_LAYER));
+    assert!(!brush::keep_layer(o, before[1..].to_vec()));
+}

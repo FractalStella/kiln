@@ -35,9 +35,7 @@ fn exports_a_valid_skinned_glb_and_vrm() {
 fn e2e_an_exported_character_is_retargeted_by_the_engine() {
     let Some(engine) = crate::lint_worker::engine_binary() else { return };
     let p = crate::modules::pose::Prop { kind: 0, figure: 1, ..Default::default() };
-    if crate::modules::pose::body_of(&p).is_none() {
-        return;
-    }
+    assert!(crate::modules::pose::body_of(&p).is_some(), "the built-in figures load in tests");
     let root = std::env::temp_dir().join(format!("kiln-retarget-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     std::fs::create_dir_all(&root).unwrap();
