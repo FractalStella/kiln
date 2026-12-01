@@ -44,3 +44,4 @@
 - 2026-12-01 · Owner: drop Live2D and Spine support. Do not list them as gaps.
 - 2026-12-01 · Owner: drop what cannot be built here (macOS engine and installers, notarisation, code signing, Steam Workshop, legal review, machine translation, password reset emails) plus DRM and the AI assistant. Not gaps.
 - 2026-12-01 · Owner: drop live share and extensions. Keep the installer (Windows only; macOS installers are dropped).
+- 2026-12-01 · Owner: before building anything, check whether Kiln already has it. Never duplicate.
