@@ -302,6 +302,7 @@ impl Shell {
                 }
             }
             Act::CloseTab(id) => {
+                self.links.remove(id);
                 crate::wallpaper::module_closed(id);
                 let k = self.open.iter().position(|o| o.id == id);
                 if self.module.is_some_and(|m| m.id == id) {

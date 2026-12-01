@@ -727,6 +727,10 @@ impl Shell {
                     self.project_ask(Ask::ImportGodot, ctx);
                     continue;
                 }
+                "link" => {
+                    self.open_linked(std::path::PathBuf::from(&payload), ctx);
+                    continue;
+                }
                 "module" => {
                     if let Some(m) = suite::module(&payload) {
                         self.switch_to(Some(m));

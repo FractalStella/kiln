@@ -364,7 +364,7 @@ impl Engine {
             let file = found["file"].as_str().unwrap_or("").to_string();
             ui.label(egui::RichText::new(&file).color(theme::BONE3).size(11.0));
             if ui.button("Open the original scene").clicked() {
-                acts.push(Act::Call("open", json!([file]), Rk::Open(file.clone())));
+                acts.push(Act::OpenScene(file.clone()));
             }
             let list = found["list"].as_array().cloned().unwrap_or_default();
             if list.is_empty() {
@@ -613,6 +613,9 @@ impl Engine {
                     }
                 }
                 if self.scene.as_ref().is_some_and(|s| s.path == from) {
+                    if self.scene.as_ref().is_some_and(|s| s.dirty) {
+                        self.call("save", json!([to.clone()]), Rk::Saved(false));
+                    }
                     self.call("open", json!([to.clone()]), Rk::Open(to));
                 }
                 acts.push(Act::RefreshFiles);
@@ -805,7 +808,7 @@ impl Engine {
                 if let Some(file) = n["f"].as_str()
                     && ui.button("Open the original scene").on_hover_text(file).clicked()
                 {
-                    acts.push(Act::Call("open", json!([file]), Rk::Open(file.to_string())));
+                    acts.push(Act::OpenScene(file.to_string()));
                     ui.close();
                 }
                 if ui.button("What was changed here").on_hover_text("Values that differ from the original scene").clicked() {

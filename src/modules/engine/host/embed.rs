@@ -44,7 +44,7 @@ pub(super) struct EmbedHost {
 }
 
 /// Which module edits a file: (module title, tab id, writes back).
-pub(super) fn editor_for(path: &Path) -> Option<(String, &'static str, bool)> {
+pub(crate) fn editor_for(path: &Path) -> Option<(String, &'static str, bool)> {
     let ext: String = path.extension().and_then(|e| e.to_str())?.to_ascii_lowercase();
     match ext.as_str() {
         "png" => return Some(("Pixel".into(), "pixel", true)),
@@ -72,7 +72,12 @@ impl Engine {
             crate::tabs::request_open_file(&path);
             return true;
         }
-        self.open_editor_tab(path)
+        if editor_for(&path).is_none() {
+            notify(Level::Info, "Kiln has no editor for this kind of file");
+            return false;
+        }
+        crate::tabs::mailbox::post("workspace", "link", path.display().to_string());
+        true
     }
 
     pub(super) fn open_editor_tab(&mut self, path: PathBuf) -> bool {
@@ -147,12 +152,12 @@ impl Engine {
             });
         })
         .response
-        .on_hover_text("Open any module here on a new file in this game");
+        .on_hover_text("Make a new file in this game and open it in its module’s own tab");
         if let Some((title, ext)) = chosen {
             match new_editor_file(&project, title, ext) {
                 Ok(path) => {
                     self.files_at = Instant::now() - Duration::from_secs(60);
-                    if !self.open_editor_tab(path.clone()) {
+                    if !self.open_asset(path.clone()) {
                         let _ = std::fs::remove_file(path);
                     }
                 }
@@ -206,45 +211,9 @@ impl Engine {
             e.changed_at = None;
             return;
         }
-        let ext: String = e.path.extension().and_then(|x| x.to_str()).unwrap_or("").to_ascii_lowercase();
-        let result: Result<usize, String> = if ext == "png" {
-            e.tab
-                .assets()
-                .iter()
-                .flat_map(|p| (p.files)())
-                .find(|f| f.0.ends_with(".png") && f.0 != "pixel_sheet.png")
-                .map(|f| std::fs::write(&e.path, &f.1).map(|_| f.1.len()).map_err(|er| er.to_string()))
-                .unwrap_or_else(|| write_blank_like(&e.path))
-        } else if ext == "wav" {
+        let result: Result<usize, String> = {
             let mut cx = TabCtx { gpu: &host.gpu, rs: &host.rs, shared: &mut host.shared, dt: 0.016 };
-            e.tab
-                .forge_files("sound", &mut cx)
-                .into_iter()
-                .next()
-                .map(|mut made| {
-                    made.make();
-                    std::fs::write(&e.path, &made.bytes).map(|_| made.bytes.len()).map_err(|er| er.to_string())
-                })
-                .unwrap_or(Err("there is no sound to save".into()))
-        } else if ext == "glb" {
-            let mut cx = TabCtx { gpu: &host.gpu, rs: &host.rs, shared: &mut host.shared, dt: 0.016 };
-            e.tab.asset_bytes("glb", &mut cx).unwrap_or(Err("this editor cannot write a model".into())).and_then(|bytes| {
-                keep_original(&e.path)?;
-                std::fs::write(&e.path, &bytes).map(|_| bytes.len()).map_err(|er| er.to_string())
-            })
-        } else if ext == "kdlg" {
-            e.tab
-                .assets()
-                .iter()
-                .flat_map(|p| (p.files)())
-                .find(|f| f.0.ends_with(".kdlg"))
-                .map(|f| std::fs::write(&e.path, &f.1).map(|_| f.1.len()).map_err(|er| er.to_string()))
-                .unwrap_or(Err("no dialogue to save yet".into()))
-        } else {
-            let mut cx = TabCtx { gpu: &host.gpu, rs: &host.rs, shared: &mut host.shared, dt: 0.016 };
-            let mut entries = e.tab.save_entries(&mut cx);
-            entries.insert(0, ("manifest.json".into(), crate::project::manifest()));
-            crate::project::write_zip(&e.path, &entries).map(|_| entries.len()).map_err(|er| er.to_string())
+            write_back(e.tab.as_mut(), &mut cx, &e.path)
         };
         match result {
             Ok(_) => {
@@ -303,6 +272,46 @@ impl Engine {
             self.save_embedded_next = Some(index);
         }
     }
+}
+
+pub(crate) fn write_back(tab: &mut dyn Tab, cx: &mut TabCtx, path: &Path) -> Result<usize, String> {
+        let ext: String = path.extension().and_then(|x| x.to_str()).unwrap_or("").to_ascii_lowercase();
+        if ext == "png" {
+            tab
+                .assets()
+                .iter()
+                .flat_map(|p| (p.files)())
+                .find(|f| f.0.ends_with(".png") && f.0 != "pixel_sheet.png")
+                .map(|f| std::fs::write(&path, &f.1).map(|_| f.1.len()).map_err(|er| er.to_string()))
+                .unwrap_or_else(|| write_blank_like(&path))
+        } else if ext == "wav" {
+            tab
+                .forge_files("sound", cx)
+                .into_iter()
+                .next()
+                .map(|mut made| {
+                    made.make();
+                    std::fs::write(&path, &made.bytes).map(|_| made.bytes.len()).map_err(|er| er.to_string())
+                })
+                .unwrap_or(Err("there is no sound to save".into()))
+        } else if ext == "glb" {
+            tab.asset_bytes("glb", cx).unwrap_or(Err("this editor cannot write a model".into())).and_then(|bytes| {
+                keep_original(&path)?;
+                std::fs::write(&path, &bytes).map(|_| bytes.len()).map_err(|er| er.to_string())
+            })
+        } else if ext == "kdlg" {
+            tab
+                .assets()
+                .iter()
+                .flat_map(|p| (p.files)())
+                .find(|f| f.0.ends_with(".kdlg"))
+                .map(|f| std::fs::write(&path, &f.1).map(|_| f.1.len()).map_err(|er| er.to_string()))
+                .unwrap_or(Err("no dialogue to save yet".into()))
+        } else {
+            let mut entries = tab.save_entries(cx);
+            entries.insert(0, ("manifest.json".into(), crate::project::manifest()));
+            crate::project::write_zip(&path, &entries).map(|_| entries.len()).map_err(|er| er.to_string())
+        }
 }
 
 fn write_blank_like(path: &Path) -> Result<usize, String> {

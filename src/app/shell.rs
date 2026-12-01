@@ -248,6 +248,8 @@ struct ModDoc {
 
 #[path = "shell/projects_ui.rs"]
 mod projects_ui;
+#[path = "shell/linked.rs"]
+mod linked;
 #[path = "shell/renumber.rs"]
 mod renumber;
 pub mod tab_groups;
@@ -322,6 +324,7 @@ pub struct Shell {
     ws_files: Option<(Instant, PathBuf, Vec<(std::time::SystemTime, PathBuf, &'static Module)>)>,
     projects_ui: projects_ui::ProjectUi,
     drop_choice: Option<PathBuf>,
+    links: std::collections::HashMap<&'static str, PathBuf>,
     recover: Vec<PathBuf>,
     unsaved: Option<Act>,
     allow_close: bool,
@@ -560,6 +563,7 @@ impl Shell {
             projects_ui: Default::default(),
             ws_files: None,
             drop_choice: None,
+            links: Default::default(),
             crashed: None,
             popped: vec![],
             switching: None,
@@ -748,7 +752,7 @@ impl eframe::App for Shell {
                 }
                 if kss {
                     self.save_project(ctx, true);
-                } else if ks {
+                } else if ks && !self.save_linked() {
                     self.save_project(ctx, false);
                 }
             }
@@ -816,6 +820,7 @@ impl eframe::App for Shell {
         }
         crate::sfx::play::set_master(if self.prefs.muted { 0.0 } else { 1.0 - self.prefs.volume_down });
         self.tab_strip(ui);
+        self.link_bar(ui);
         self.rebuild_tick(ctx);
         let Some(_module) = self.module else {
             let wall: Vec<&'static Module> =

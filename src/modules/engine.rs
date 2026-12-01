@@ -194,6 +194,7 @@ mod drawer;
 mod editor_prefs;
 #[path = "engine/host/embed.rs"]
 mod embed;
+pub(crate) use embed::{editor_for, write_back};
 #[path = "engine/script/engine_complete.rs"]
 mod engine_complete;
 #[path = "engine/host/engine_lint.rs"]

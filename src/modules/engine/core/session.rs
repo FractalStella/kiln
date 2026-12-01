@@ -376,6 +376,10 @@ impl Engine {
     }
 
     pub(super) fn open_scene(&mut self, res: String) {
+        if self.scene.as_ref().is_some_and(|s| s.path == res) {
+            self.center = 0;
+            return;
+        }
         if self.scene.as_ref().is_some_and(|s| s.dirty) {
             if self.xf.x.ep.prefs.confirm_discard {
                 self.dlg = Some(Dlg::Unsaved(res));
