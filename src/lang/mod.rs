@@ -1,3 +1,4 @@
+pub mod dap;
 pub mod ember;
 pub mod lint_worker;
 pub mod lsp;

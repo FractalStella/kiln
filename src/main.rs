@@ -58,6 +58,10 @@ fn main() -> anyhow::Result<()> {
         kiln_rs::lsp::serve(stdin.lock(), std::io::stdout());
         return Ok(());
     }
+    if args.len() >= 2 && args[1] == "--dap" {
+        kiln_rs::dap::serve(std::io::BufReader::new(std::io::stdin()), std::io::stdout());
+        return Ok(());
+    }
     if args.len() >= 2 && args[1] == "--serve" {
         let mut port = 8787u16;
         let mut data = std::env::var_os("HOME").map(std::path::PathBuf::from).unwrap_or_default().join(".local/share/kiln-server");
