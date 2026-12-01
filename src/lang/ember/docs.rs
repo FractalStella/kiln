@@ -39,6 +39,7 @@ pub struct Member {
     pub doc: String,
     pub line: u32,
     pub group: String,
+    pub deprecated: String,
 }
 
 #[derive(Clone, Debug)]
@@ -136,6 +137,7 @@ struct JMethod {
     a: Vec<JArg>,
     q: String,
     d: String,
+    x: String,
 }
 #[derive(Deserialize, Default)]
 #[serde(default)]
@@ -145,6 +147,7 @@ struct JProp {
     v: String,
     e: String,
     d: String,
+    x: String,
 }
 #[derive(Deserialize, Default)]
 #[serde(default)]
@@ -191,6 +194,7 @@ fn mem(name: String, kind: Kind) -> Member {
         doc: String::new(),
         line: 0,
         group: String::new(),
+        deprecated: String::new(),
     }
 }
 
@@ -207,6 +211,7 @@ fn godot_classes() -> HashMap<String, ClassDoc> {
             m.default = p.v;
             m.doc = p.d;
             m.group = p.e;
+            m.deprecated = p.x;
             members.push(m);
         }
         for x in c.m {
@@ -215,6 +220,7 @@ fn godot_classes() -> HashMap<String, ClassDoc> {
             m.ret = x.r;
             m.q = x.q;
             m.doc = x.d;
+            m.deprecated = x.x;
             members.push(m);
         }
         for x in c.s {

@@ -55,3 +55,23 @@ fn picks_are_applied_per_line() {
     assert_eq!(std::fs::read_to_string(&file).unwrap(), "var speed = 1\nvar pace2 = pace\n");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn renaming_an_export_rewrites_saved_values_only_on_nodes_with_that_script() {
+    assert!(exports_var("@export var speed := 3.0\n", "speed"));
+    assert!(exports_var("@export_range(0, 10)\nvar speed := 3\n", "speed"));
+    assert!(!exports_var("var speed := 3\n", "speed"));
+    assert!(!exports_var("@export var speedy := 3\n", "speed"));
+    let d = std::env::temp_dir().join(format!("kiln-exprename-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&d);
+    std::fs::create_dir_all(&d).unwrap();
+    std::fs::write(
+        d.join("a.tscn"),
+        "[gd_scene format=3]\n\n[ext_resource type=\"Script\" path=\"res://hero.gd\" id=\"1_a\"]\n\n[node name=\"Hero\" type=\"Node2D\"]\nscript = ExtResource(\"1_a\")\nspeed = 5.0\n\n[node name=\"Other\" type=\"Node2D\" parent=\".\"]\nspeed = 1.0\n",
+    )
+    .unwrap();
+    assert_eq!(rename_property_in_scenes(&d, &["res://hero.gd".into()], "speed", "pace"), 1);
+    let text = std::fs::read_to_string(d.join("a.tscn")).unwrap();
+    assert!(text.contains("pace = 5.0") && text.contains("speed = 1.0"));
+    let _ = std::fs::remove_dir_all(&d);
+}

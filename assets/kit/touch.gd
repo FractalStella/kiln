@@ -28,6 +28,18 @@ var _stick_pos := Vector2.ZERO
 var _pressed := {}
 var _button_at := {}
 var _held := {}
+## How long a finger must stay still to count as a long press, in seconds.
+@export var long_press_time := 0.5
+## How far (pixels) a finger may move and still count as held still.
+@export var long_press_slop := 12.0
+## A long press anywhere outside the buttons and stick presses this action too ("" for none).
+@export var long_press_action := ""
+var _downs := {}
+
+## Emitted when a finger stays still for long_press_time; [param position] is where it is.
+signal long_press(position: Vector2)
+## Emitted for a quick tap (pressed and released before a long press).
+signal tapped(position: Vector2)
 
 
 func _ready() -> void:
@@ -70,6 +82,16 @@ func _button_centres() -> Dictionary:
 func _input(event: InputEvent) -> void:
 	if not visible:
 		return
+	if event is InputEventScreenTouch:
+		if event.pressed:
+			_downs[event.index] = {"at": event.position, "time": Time.get_ticks_msec() / 1000.0, "fired": false}
+		else:
+			var down: Dictionary = _downs.get(event.index, {})
+			if not down.is_empty() and not down["fired"] and down["at"].distance_to(event.position) <= long_press_slop:
+				tapped.emit(event.position)
+			_downs.erase(event.index)
+	if event is InputEventScreenDrag and _downs.has(event.index) and _downs[event.index]["at"].distance_to(event.position) > long_press_slop:
+		_downs.erase(event.index)
 	if event is InputEventScreenTouch:
 		if event.pressed:
 			var hit := ""
@@ -126,3 +148,20 @@ func _draw() -> void:
 		draw_circle(centres[act], button_radius, Color(1, 1, 1, 0.35 if down else 0.15))
 		var f := ThemeDB.fallback_font
 		draw_string(f, centres[act] + Vector2(-8, 8), str(buttons[act]), HORIZONTAL_ALIGNMENT_CENTER, 24, 24)
+
+
+func _process(_delta: float) -> void:
+	var now := Time.get_ticks_msec() / 1000.0
+	for index in _downs:
+		var down: Dictionary = _downs[index]
+		if not down["fired"] and now - float(down["time"]) >= long_press_time:
+			down["fired"] = true
+			long_press.emit(down["at"])
+			if long_press_action != "" and not _button_at.has(index) and index != _stick_id:
+				_press(long_press_action, 1.0)
+				get_tree().create_timer(0.1).timeout.connect(func() -> void: _press(long_press_action, 0.0))
+
+
+## True while some finger is down and has not moved (a long press may be coming).
+func is_holding() -> bool:
+	return not _downs.is_empty()

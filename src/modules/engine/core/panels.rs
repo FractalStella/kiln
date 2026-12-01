@@ -2039,6 +2039,19 @@ impl Engine {
             let mut files: Vec<PathBuf> = rows.into_iter().map(|r| r.0).collect();
             files.sort();
             files.dedup();
+            if let Some(root) = self.project() {
+                let defining: Vec<String> = files
+                    .iter()
+                    .filter(|p| std::fs::read_to_string(p).is_ok_and(|t| super::refs::exports_var(&t, old)))
+                    .map(|p| format!("res://{}", p.strip_prefix(&root).unwrap_or(p).to_string_lossy().replace('\\', "/")))
+                    .collect();
+                if !defining.is_empty() {
+                    let n = super::refs::rename_property_in_scenes(&root, &defining, old, new);
+                    if n > 0 {
+                        notify(Level::Info, format!("Renamed the saved {old} values in {n} scene(s)"));
+                    }
+                }
+            }
             for p in files {
                 if let Ok(t) = std::fs::read_to_string(&p) {
                     let st = if p.extension().is_some_and(|x| x == "kn") { crate::ember::detect(&t) } else { crate::ember::Style::Gd };

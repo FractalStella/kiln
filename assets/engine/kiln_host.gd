@@ -1037,7 +1037,11 @@ func _vs_graph(kind: int) -> Dictionary:
 			for p in node.get_property_list():
 				if str(p.name) == str(key):
 					props.append({"n": key, "t": p.type, "h": p.hint, "hs": p.hint_string, "s": _show(node.get(key), p.type)})
-		nodes.append({"id": id, "x": at.x, "y": at.y, "class": node.get_class(), "caption": info.get("caption", node.get_class()), "inputs": inputs, "outputs": info.get("outputs", []), "props": props})
+		var entry := {"id": id, "x": at.x, "y": at.y, "class": node.get_class(), "caption": info.get("caption", node.get_class()), "inputs": inputs, "outputs": info.get("outputs", []), "props": props}
+		if node is VisualShaderNodeFrame:
+			entry["frame"] = {"title": node.title, "w": node.size.x, "h": node.size.y, "tint": var_to_str(node.tint_color) if node.tint_color_enabled else ""}
+		entry["in_frame"] = int(node.linked_parent_graph_frame) if "linked_parent_graph_frame" in node else -1
+		nodes.append(entry)
 	vs_res.call("_update_shader")
 	return _ok({"path": vs_path, "mode": vs_res.get_mode(), "type": kind, "types": types, "nodes": nodes, "links": vs_res.get_node_connections(kind), "code": vs_res.code, "can_undo": vs_undo.size() > 0})
 
@@ -1094,6 +1098,28 @@ func _api_vs_edit(a):
 				return _err("Cannot make " + str(a[2]))
 			_vs_keep()
 			vs_res.add_node(kind, made, Vector2(a[3], a[4]), vs_res.get_valid_node_id(kind))
+		"frame_add":
+			var frame := VisualShaderNodeFrame.new()
+			frame.title = str(a[2])
+			frame.size = Vector2(float(a[5]), float(a[6]))
+			_vs_keep()
+			vs_res.add_node(kind, frame, Vector2(a[3], a[4]), vs_res.get_valid_node_id(kind))
+		"frame_set":
+			var f = vs_res.get_node(kind, int(a[2]))
+			if not (f is VisualShaderNodeFrame):
+				return _err("Not a group")
+			_vs_keep()
+			f.title = str(a[3])
+			f.size = Vector2(float(a[4]), float(a[5]))
+			if str(a[6]) != "":
+				f.tint_color_enabled = true
+				f.tint_color = Color.from_string(str(a[6]), Color(0.3, 0.3, 0.3, 0.75))
+		"attach":
+			_vs_keep()
+			vs_res.attach_node_to_frame(kind, int(a[2]), int(a[3]))
+		"detach":
+			_vs_keep()
+			vs_res.detach_node_from_frame(kind, int(a[2]))
 		"remove":
 			if int(a[2]) < 2:
 				return _err("The output node stays")
@@ -5921,6 +5947,37 @@ func _api_bone_set(a):
 	n.set_bone_pose_rotation(idx, nq)
 	_record({"k": "call", "obj": n, "label": "bone pose", "old_method": "set_bone_pose_rotation", "old_args": [idx, old], "new_method": "set_bone_pose_rotation", "new_args": [idx, nq]})
 	return _ok()
+
+func _upgrade_walk(dir: String, out: Array) -> void:
+	var d := DirAccess.open(dir)
+	if d == null:
+		return
+	for f in d.get_files():
+		if f.get_extension() in ["tscn", "tres", "scn", "res"]:
+			out.append(dir.path_join(f))
+	for sub in d.get_directories():
+		if not sub.begins_with(".") and sub != "addons" and sub != "builds":
+			_upgrade_walk(dir.path_join(sub), out)
+
+## Loads and saves every scene and resource so they are written in this engine's format.
+func _api_upgrade_project(_a):
+	var files: Array = []
+	_upgrade_walk("res://", files)
+	var saved := 0
+	var failed: Array = []
+	for path in files:
+		var res := ResourceLoader.load(path, "", ResourceLoader.CACHE_MODE_IGNORE)
+		if res == null:
+			failed.append(path)
+			continue
+		if ResourceSaver.save(res, path) == OK:
+			saved += 1
+		else:
+			failed.append(path)
+	var msg := "Upgraded %d file(s)" % saved
+	if not failed.is_empty():
+		msg += "; %d could not be read: %s" % [failed.size(), ", ".join(failed.slice(0, 3))]
+	return _ok({"msg": msg})
 
 func _api_bone_move(a):
 	var n = _node(a[0])

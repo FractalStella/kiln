@@ -655,6 +655,7 @@ pub(super) fn ui(ui: &mut egui::Ui, proj: &Path) -> Option<(String, String)> {
         if p.platform == "Android" {
             let game = opt(&p, "package/name").map(pcfg::unquote).filter(|n| !n.is_empty()).unwrap_or_else(|| p.name.clone());
             signing_ui(ui, proj, &mut ed, sel, &game);
+            super::android_setup::panel(ui);
         }
         let _ = qv("");
         if p != before {

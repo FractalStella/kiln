@@ -220,6 +220,8 @@ func _ready() -> void:
 	S.set_profile("")
 	S.delete_slot(7)
 	S.delete_slot(8)
+	var empty_world := World2D.new()
+	ok("typed rays report no hit in an empty world", not KilnPath.ray_2d(empty_world, Vector2.ZERO, Vector2(100, 0))["hit"] and KilnPath.can_see_2d(empty_world, Vector2.ZERO, Vector2(50, 50)) and KilnPath.overlap_circle_2d(empty_world, Vector2.ZERO, 10.0).is_empty())
 	var kp := KilnPath.new().setup(Vector2i(12, 12), Vector2i(16, 16))
 	for y in range(0, 10):
 		kp.set_blocked(Vector2i(5, y))

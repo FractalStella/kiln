@@ -901,6 +901,7 @@ pub(crate) struct WebUi {
     pub new_link: (String, String),
     pub folds: Option<[bool; 4]>,
     pub picture: Option<egui::TextureHandle>,
+    pub https: Option<u16>,
     pub picture_job: Option<std::sync::mpsc::Receiver<Result<PathBuf, String>>>,
 }
 
@@ -1268,10 +1269,23 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut WebUi, proj: &Path, ctx: &egui::Con
                         st.picture_job = Some(rx);
                     }
                 }
+                if let (Some(p), None) = (&st.preview, st.https) {
+                    if theme::quiet_button(ui, "Also over HTTPS", "For phones on the same network: installable apps, threads and the camera need HTTPS. Uses a self-signed certificate (the phone asks you to trust it once)").clicked() {
+                        let dir = crate::shell::data_dir(false).unwrap_or_else(std::env::temp_dir).join("web-test");
+                        st.msg = match crate::server::self_signed(&dir).and_then(|(c, k)| crate::server::https_front(&c, &k, "0.0.0.0:0", p.port)) {
+                            Ok(port) => {
+                                st.https = Some(port);
+                                format!("HTTPS on port {port}: open https://<this computer's address>:{port}/ on the phone")
+                            }
+                            Err(e) => e,
+                        };
+                    }
+                }
                 if st.preview.is_some() && theme::quiet_button(ui, "Stop the test server", "Closes the local test server").clicked() {
                     if let Some(p) = st.preview.take() {
                         p.stop();
                     }
+                    st.https = None;
                     st.msg = "Stopped".into();
                 }
             }

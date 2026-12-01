@@ -64,6 +64,80 @@ pub fn rename_method_in_scenes(project: &Path, old: &str, new: &str) -> usize {
     changed
 }
 
+/// True when the script source declares `old` as an exported variable.
+pub fn exports_var(source: &str, name: &str) -> bool {
+    let mut exported = false;
+    for line in source.lines() {
+        let t = line.trim();
+        let declares = |rest: &str| {
+            let rest = rest.trim_start();
+            rest.strip_prefix(name).is_some_and(|after| after.starts_with([' ', ':', '=']) || after.is_empty())
+        };
+        if t.starts_with("@export") {
+            if let Some(at) = t.find("var ") {
+                if declares(&t[at + 4..]) {
+                    return true;
+                }
+            }
+            exported = true;
+            continue;
+        }
+        if exported && t.strip_prefix("var ").is_some_and(declares) {
+            return true;
+        }
+        exported = false;
+    }
+    false
+}
+
+/// Renames the saved value `old = ...` to `new = ...` on every scene node that uses one of `scripts` (res:// paths).
+pub fn rename_property_in_scenes(project: &Path, scripts: &[String], old: &str, new: &str) -> usize {
+    let mut files: Vec<PathBuf> = Vec::new();
+    walk(project, &mut files);
+    let mut changed = 0;
+    for file in files.into_iter().filter(|p| p.extension().is_some_and(|x| x == "tscn")) {
+        let Ok(text) = std::fs::read_to_string(&file) else { continue };
+        let ids: Vec<String> = text
+            .lines()
+            .filter(|l| l.starts_with("[ext_resource") && scripts.iter().any(|s| l.contains(&format!("path=\"{s}\""))))
+            .filter_map(|l| l.split("id=\"").nth(1).and_then(|r| r.split('"').next()).map(String::from))
+            .collect();
+        if ids.is_empty() {
+            continue;
+        }
+        let blocks: Vec<&str> = text.split_inclusive('\n').collect();
+        let mut out = String::with_capacity(text.len());
+        let mut in_node = false;
+        let mut uses = false;
+        let mut block: Vec<String> = vec![];
+        let flush = |block: &mut Vec<String>, uses: bool, out: &mut String| {
+            for l in block.drain(..) {
+                if uses && l.starts_with(&format!("{old} = ")) {
+                    out.push_str(&l.replacen(&format!("{old} = "), &format!("{new} = "), 1));
+                } else {
+                    out.push_str(&l);
+                }
+            }
+        };
+        for line in blocks {
+            if line.starts_with('[') {
+                flush(&mut block, in_node && uses, &mut out);
+                in_node = line.starts_with("[node ");
+                uses = false;
+            }
+            if in_node && ids.iter().any(|id| line.trim() == format!("script = ExtResource(\"{id}\")")) {
+                uses = true;
+            }
+            block.push(line.to_string());
+        }
+        flush(&mut block, in_node && uses, &mut out);
+        if out != text && crate::util::save_file(&file, out).is_ok() {
+            changed += 1;
+        }
+    }
+    changed
+}
+
 pub fn replace_all_ci(text: &str, find: &str, with: &str) -> String {
     if find.is_empty() {
         return text.to_string();

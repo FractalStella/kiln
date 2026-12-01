@@ -83,6 +83,9 @@ pub(super) fn is_visual_shader(path: &Path) -> bool {
 }
 
 fn node_size(node: &Value) -> Vec2 {
+    if node["frame"].is_object() {
+        return vec2(node["frame"]["w"].as_f64().unwrap_or(300.0) as f32, node["frame"]["h"].as_f64().unwrap_or(200.0) as f32);
+    }
     let rows: usize = node["inputs"].as_array().map_or(0, |a| a.len()) + node["outputs"].as_array().map_or(0, |a| a.len());
     vec2(NODE_WIDTH, HEAD + rows.max(1) as f32 * ROW + 6.0)
 }
@@ -337,6 +340,23 @@ impl Engine {
             board.min + pan + base
         };
         let find = |id: i64| nodes.iter().find(|node| node["id"].as_i64() == Some(id));
+        for frame in nodes.iter().filter(|n| n["frame"].is_object()) {
+            let rect = Rect::from_min_size(place(frame, &self.xf.x.vs.dragging), node_size(frame));
+            let tint = frame["frame"]["tint"]
+                .as_str()
+                .and_then(super::special_cards::parse_color)
+                .map(|c| Color32::from_rgba_unmultiplied((c[0] * 255.0) as u8, (c[1] * 255.0) as u8, (c[2] * 255.0) as u8, 50))
+                .unwrap_or(Color32::from_white_alpha(14));
+            painter.rect_filled(rect, 8.0, tint);
+            painter.rect_stroke(rect, 8.0, Stroke::new(1.0, Color32::from_white_alpha(40)), egui::StrokeKind::Inside);
+            painter.text(
+                rect.min + vec2(10.0, 8.0),
+                egui::Align2::LEFT_TOP,
+                frame["frame"]["title"].as_str().unwrap_or("Group"),
+                egui::FontId::proportional(13.0),
+                theme::BONE2,
+            );
+        }
         for link in graph["links"].as_array().into_iter().flatten() {
             let value = |key: &str| link[key].as_i64().unwrap_or(0);
             let (Some(from), Some(to)) = (find(value("from_node")), find(value("to_node"))) else { continue };
@@ -498,6 +518,11 @@ impl Engine {
                     .desired_width(f32::INFINITY),
             );
             theme::autofocus(&search);
+            if ui.button("Group (a titled box around nodes)").clicked() {
+                edits.push(("frame_add", vec![json!("Group"), json!(at.x), json!(at.y), json!(320.0), json!(220.0)]));
+                ui.close();
+            }
+            ui.separator();
             let wanted: String = self.xf.x.vs.search.to_lowercase();
             egui::ScrollArea::vertical().max_height(300.0).min_scrolled_height(240.0).show(ui, |ui| {
                 for class in self.xf.x.vs.classes.iter().filter(|class| short_class(class).to_lowercase().contains(&wanted)) {
@@ -517,6 +542,51 @@ impl Engine {
         };
         let Some(node) = graph["nodes"].as_array().into_iter().flatten().find(|node| node["id"].as_i64() == Some(chosen)) else { return };
         theme::section(ui, node["caption"].as_str().unwrap_or("Node"));
+        if node["frame"].is_object() {
+            let id = egui::Id::new(("vs_frame_edit", chosen));
+            let mut data: (String, f32, f32, String) = ui.data(|d| d.get_temp(id)).unwrap_or_else(|| {
+                (
+                    node["frame"]["title"].as_str().unwrap_or("").to_string(),
+                    node["frame"]["w"].as_f64().unwrap_or(300.0) as f32,
+                    node["frame"]["h"].as_f64().unwrap_or(200.0) as f32,
+                    node["frame"]["tint"].as_str().unwrap_or("").to_string(),
+                )
+            });
+            ui.add(egui::TextEdit::singleline(&mut data.0).hint_text("group title"));
+            ui.horizontal(|ui| {
+                ui.add(egui::DragValue::new(&mut data.1).range(80.0..=4000.0).prefix("w "));
+                ui.add(egui::DragValue::new(&mut data.2).range(60.0..=4000.0).prefix("h "));
+            });
+            ui.add(egui::TextEdit::singleline(&mut data.3).hint_text("tint, such as #3a5a8a"));
+            if ui.button("Apply").clicked() {
+                edits.push(("frame_set", vec![json!(chosen), json!(data.0), json!(data.1), json!(data.2), json!(data.3)]));
+                ui.data_mut(|d| d.remove::<(String, f32, f32, String)>(id));
+            } else {
+                ui.data_mut(|d| d.insert_temp(id, data));
+            }
+            return;
+        }
+        let frames: Vec<(i64, String)> = graph["nodes"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|n| n["frame"].is_object())
+            .map(|n| (n["id"].as_i64().unwrap_or(0), n["frame"]["title"].as_str().unwrap_or("Group").to_string()))
+            .collect();
+        if !frames.is_empty() {
+            let current = node["in_frame"].as_i64().unwrap_or(-1);
+            let shown = frames.iter().find(|f| f.0 == current).map(|f| f.1.clone()).unwrap_or_else(|| "no group".into());
+            egui::ComboBox::from_id_salt(("vs_in_frame", chosen)).selected_text(format!("Group: {shown}")).show_ui(ui, |ui| {
+                if ui.selectable_label(current < 0, "No group").clicked() {
+                    edits.push(("detach", vec![json!(chosen)]));
+                }
+                for (fid, title) in &frames {
+                    if ui.selectable_label(current == *fid, title).clicked() {
+                        edits.push(("attach", vec![json!(chosen), json!(fid)]));
+                    }
+                }
+            });
+        }
         let field = |ui: &mut egui::Ui, key: String, label: String, current: &str| -> Option<String> {
             ui.label(RichText::new(label).size(12.0).color(theme::BONE2));
             let id: egui::Id = egui::Id::new(("vs_field", chosen, key));

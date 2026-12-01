@@ -54,3 +54,40 @@ func find(from: Vector2, to: Vector2) -> Array[Vector2]:
 	for c in grid.get_id_path(a, b):
 		out.append(to_point(c))
 	return out
+
+
+## Casts a ray in a 2D world from [param from] to [param to]. Returns {"hit": bool, "position", "normal", "collider"}.
+static func ray_2d(world: World2D, from: Vector2, to: Vector2, mask: int = 0xFFFFFFFF, exclude: Array[RID] = []) -> Dictionary:
+	var query := PhysicsRayQueryParameters2D.create(from, to, mask, exclude)
+	var found := world.direct_space_state.intersect_ray(query)
+	if found.is_empty():
+		return {"hit": false, "position": to, "normal": Vector2.ZERO, "collider": null}
+	return {"hit": true, "position": found["position"], "normal": found["normal"], "collider": found["collider"]}
+
+
+## Casts a ray in a 3D world. Returns {"hit": bool, "position", "normal", "collider"}.
+static func ray_3d(world: World3D, from: Vector3, to: Vector3, mask: int = 0xFFFFFFFF, exclude: Array[RID] = []) -> Dictionary:
+	var query := PhysicsRayQueryParameters3D.create(from, to, mask, exclude)
+	var found := world.direct_space_state.intersect_ray(query)
+	if found.is_empty():
+		return {"hit": false, "position": to, "normal": Vector3.ZERO, "collider": null}
+	return {"hit": true, "position": found["position"], "normal": found["normal"], "collider": found["collider"]}
+
+
+## Every collider whose shape overlaps a circle at [param centre] in a 2D world (up to [param most]).
+static func overlap_circle_2d(world: World2D, centre: Vector2, radius: float, mask: int = 0xFFFFFFFF, most: int = 32) -> Array[Object]:
+	var shape := CircleShape2D.new()
+	shape.radius = radius
+	var query := PhysicsShapeQueryParameters2D.new()
+	query.shape = shape
+	query.transform = Transform2D(0.0, centre)
+	query.collision_mask = mask
+	var out: Array[Object] = []
+	for hit in world.direct_space_state.intersect_shape(query, most):
+		out.append(hit["collider"])
+	return out
+
+
+## True when nothing blocks the straight line between two points (line of sight) in a 2D world.
+static func can_see_2d(world: World2D, from: Vector2, to: Vector2, mask: int = 1) -> bool:
+	return not ray_2d(world, from, to, mask)["hit"]

@@ -2358,6 +2358,11 @@ impl Engine {
                     super::studio::goals_ui(ui, &mut hs.st, &proj);
                 }
                 HTab::Project => {
+                    theme::row(ui, |ui| {
+                        if ui.button("Upgrade project files").on_hover_text("Opens and saves every scene and resource with this engine version, so old formats and renamed properties are rewritten. Commit or back up first.").clicked() {
+                            self.call("upgrade_project", json!([]), Rk::Toast);
+                        }
+                    });
                     super::projset::ui(ui, &mut hs.ps, &proj);
                 }
                 HTab::Events => {

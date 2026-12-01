@@ -12,6 +12,8 @@ use std::{
 };
 #[path = "engine/assets/addons.rs"]
 mod addons;
+#[path = "engine/project/android_setup.rs"]
+mod android_setup;
 #[path = "engine/anim/anim_ed.rs"]
 mod anim_ed;
 #[path = "engine/anim/anim_panel.rs"]

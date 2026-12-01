@@ -148,6 +148,28 @@ fn same(a: &[u8], b: &[u8]) -> bool {
     a.len() == b.len() && a.iter().zip(b).fold(0u8, |d, (x, y)| d | (x ^ y)) == 0
 }
 
+/// An HTTPS front on `address` that forwards to a plain local port (used to test web exports on phones).
+pub fn https_front(certificate: &Path, key: &Path, address: &str, to: u16) -> Result<u16, String> {
+    tls::front(tls::config(certificate, key)?, address, to)
+}
+
+/// A self-signed certificate for this machine (made with the openssl command once, kept in Kiln's data folder).
+pub fn self_signed(dir: &Path) -> Result<(std::path::PathBuf, std::path::PathBuf), String> {
+    let (cert, key) = (dir.join("test-cert.pem"), dir.join("test-key.pem"));
+    if cert.is_file() && key.is_file() {
+        return Ok((cert, key));
+    }
+    std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    let status = std::process::Command::new("openssl")
+        .args(["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "825", "-subj", "/CN=Kiln test server", "-keyout"])
+        .arg(&key)
+        .arg("-out")
+        .arg(&cert)
+        .output()
+        .map_err(|_| "HTTPS testing needs the openssl command (or put test-cert.pem and test-key.pem in Kiln's data folder)".to_string())?;
+    if status.status.success() && cert.is_file() { Ok((cert, key)) } else { Err("openssl could not make a certificate".into()) }
+}
+
 pub fn spawn(addr: &str, data_dir: &Path) -> Result<Handle, String> {
     std::fs::create_dir_all(data_dir).map_err(|e| e.to_string())?;
     let db = Connection::open(data_dir.join("kiln-server.db")).map_err(|e| e.to_string())?;

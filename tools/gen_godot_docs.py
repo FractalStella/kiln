@@ -30,6 +30,7 @@ for f in files:
     for m in root.findall("methods/method"):
         ret = m.find("return"); args = [[a.get("name"), a.get("type"), a.get("default", "")] for a in m.findall("param")]
         c["m"].append({"n": m.get("name"), "r": ret.get("type") if ret is not None else "", "a": args, "q": m.get("qualifiers", ""), "d": text(m.find("description"))})
+        if m.get("deprecated") is not None: c["m"][-1]["x"] = m.get("deprecated") or "Deprecated."
     for m in root.findall("constructors/constructor"):
         args = [[a.get("name"), a.get("type"), a.get("default", "")] for a in m.findall("param")]
         c["c"].append({"n": m.get("name"), "r": name, "a": args, "q": "", "d": text(m.find("description"))})
@@ -38,6 +39,7 @@ for f in files:
         c["o"].append({"n": m.get("name"), "r": ret.get("type") if ret is not None else "", "a": args, "q": "", "d": text(m.find("description"))})
     for p in root.findall("members/member"):
         c["p"].append({"n": p.get("name"), "t": p.get("type", ""), "v": p.get("default", ""), "e": p.get("enum", ""), "d": text(p)})
+        if p.get("deprecated") is not None: c["p"][-1]["x"] = p.get("deprecated") or "Deprecated."
     for s in root.findall("signals/signal"):
         c["s"].append({"n": s.get("name"), "a": [[a.get("name"), a.get("type"), ""] for a in s.findall("param")], "d": text(s.find("description"))})
     for k in root.findall("constants/constant"):

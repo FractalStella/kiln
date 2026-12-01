@@ -53,7 +53,17 @@ impl Engine {
             ui.allocate_ui_with_layout(vec2(width, theme::ROW_H), egui::Layout::left_to_right(egui::Align::Center), |ui| {
                 ui.set_min_width(width);
                 let room = if linkable { width - 22.0 } else { width };
-                let ink = if changed { theme::EMBER_HI } else { theme::BONE2 };
+                let old_note: Option<String> = crate::ember::docs::get()
+                    .and_then(|d| d.member(&self.sel_class(), &item.n))
+                    .map(|(_, m)| m.deprecated.clone())
+                    .filter(|x| !x.is_empty());
+                let ink = if old_note.is_some() {
+                    theme::DANGER
+                } else if changed {
+                    theme::EMBER_HI
+                } else {
+                    theme::BONE2
+                };
                 let label = ui
                     .allocate_ui_with_layout(vec2(room, theme::ROW_H), egui::Layout::left_to_right(egui::Align::Center), |ui| {
                         ui.set_min_width(room);
@@ -62,6 +72,10 @@ impl Engine {
                         )
                     })
                     .inner;
+                let label = match &old_note {
+                    Some(note) => label.on_hover_text(format!("Deprecated: {}", crate::ember::docs::tooltip(note, "", false))),
+                    None => label,
+                };
                 label.context_menu(|ui| {
                     if ui.button(if pinned { "Unpin from Main" } else { "Pin to Main" }).clicked() {
                         ui.data_mut(|d| d.insert_temp(egui::Id::new("insp_pin_ask"), item.n.clone()));
@@ -143,7 +157,7 @@ impl Engine {
                     }
                     if item.t == 24 && !item.res.is_empty() {
                         let id = self.inline_flag(&item.n);
-                        let open: bool = ui.data(|d| d.get_temp(id)).unwrap_or(false);
+                        let open: bool = ui.data(|d| d.get_temp(id)).unwrap_or(!item.rp.starts_with("res://"));
                         if crate::theme::small(ui, if open { "▾ here" } else { "▸ here" })
                             .on_hover_text("Show its values under this row")
                             .clicked()
@@ -160,7 +174,10 @@ impl Engine {
                 }
             });
         }
-        if item.t == 24 && !item.res.is_empty() && ui.data(|d| d.get_temp::<bool>(self.inline_flag(&item.n))).unwrap_or(false) {
+        if item.t == 24
+            && !item.res.is_empty()
+            && ui.data(|d| d.get_temp::<bool>(self.inline_flag(&item.n))).unwrap_or(!item.rp.starts_with("res://"))
+        {
             self.inline_values(ui, item, acts);
         }
         if revert {
