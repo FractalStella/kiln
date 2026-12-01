@@ -45,3 +45,6 @@
 - 2026-12-01 · Owner: drop what cannot be built here (macOS engine and installers, notarisation, code signing, Steam Workshop, legal review, machine translation, password reset emails) plus DRM and the AI assistant. Not gaps.
 - 2026-12-01 · Owner: drop live share and extensions. Keep the installer (Windows only; macOS installers are dropped).
 - 2026-12-01 · Owner: before building anything, check whether Kiln already has it. Never duplicate.
+
+## Export templates download (2026-12-01)
+Owner: what GitHub downloads cannot include is hosted on the owner's server with a download button in Kiln. File: kiln.genofrac.com/downloads/ (deploy.sh excludes /downloads/ from rsync --delete). New templates: zip dist/templates/{4.7.stable,slim} + Godot licences, upload under a new name, update URL and SHA256 in src/modules/engine/project/export.rs.

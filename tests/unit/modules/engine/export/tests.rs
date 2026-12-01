@@ -74,3 +74,49 @@ fn bundled_templates_are_linked_into_the_godot_templates_folder() {
     assert!(adopt_bundled(&bundled, &want));
     let _ = std::fs::remove_dir_all(&d);
 }
+
+#[test]
+fn kiln_templates_unpack_without_writing_through_hard_links() {
+    use std::io::Write;
+    let d = std::env::temp_dir().join(format!("kiln-tpl-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&d);
+    std::fs::create_dir_all(d.join("out/4.7.stable")).unwrap();
+    std::fs::write(d.join("original"), "old").unwrap();
+    std::fs::hard_link(d.join("original"), d.join("out/4.7.stable/version.txt")).unwrap();
+    let mut z = zip::ZipWriter::new(std::fs::File::create(d.join("t.zip")).unwrap());
+    z.start_file("4.7.stable/version.txt", zip::write::SimpleFileOptions::default()).unwrap();
+    z.write_all(b"4.7.stable").unwrap();
+    z.finish().unwrap();
+    assert_eq!(super::unpack_kiln_templates(&d.join("t.zip"), &d.join("out")).unwrap(), 1);
+    assert_eq!(std::fs::read_to_string(d.join("out/4.7.stable/version.txt")).unwrap(), "4.7.stable");
+    assert_eq!(std::fs::read_to_string(d.join("original")).unwrap(), "old");
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+#[test]
+#[ignore]
+fn net_kiln_templates_download_and_export_a_game_that_runs() {
+    let d = std::path::PathBuf::from(std::env::var("KILN_NET_DIR").expect("KILN_NET_DIR"));
+    let said = super::install_kiln_templates(&|l| eprintln!("{l}"), &|_| {}).unwrap();
+    eprintln!("{said}");
+    let proj = d.join("game");
+    std::fs::create_dir_all(&proj).unwrap();
+    std::fs::write(
+        proj.join("project.godot"),
+        "config_version=5\n\n[application]\n\nconfig/name=\"Tpl\"\nrun/main_scene=\"res://main.tscn\"\n",
+    )
+    .unwrap();
+    std::fs::write(proj.join("main.gd"), "extends Node\nfunc _ready():\n\tprint(\"TEMPLATE-RUNS\")\n\tget_tree().quit()\n").unwrap();
+    std::fs::write(proj.join("main.tscn"), "[gd_scene load_steps=2 format=3]\n\n[ext_resource type=\"Script\" path=\"res://main.gd\" id=\"1\"]\n\n[node name=\"Main\" type=\"Node\"]\nscript = ExtResource(\"1\")\n").unwrap();
+    for platform in ["Linux", "Windows Desktop"] {
+        super::add_preset(&proj, platform).unwrap();
+        let preset = crate::tabs::projects::core::godot_presets(&proj).into_iter().find(|p| p.platform == platform).unwrap();
+        let built = super::build(&proj, &preset, &serde_json::json!({}), &|l| eprintln!("{l}")).unwrap();
+        eprintln!("BUILT {built:?}");
+        if platform == "Linux" {
+            let program = if built.is_dir() { built.join("Tpl.x86_64") } else { built };
+            let out = std::process::Command::new(program).arg("--headless").output().unwrap();
+            assert!(String::from_utf8_lossy(&out.stdout).contains("TEMPLATE-RUNS"), "{out:?}");
+        }
+    }
+}

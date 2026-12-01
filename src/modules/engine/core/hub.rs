@@ -2141,7 +2141,20 @@ impl Engine {
                                             .color(if ok { theme::BONE3 } else { crate::theme::WARN })
                                             .size(12.0),
                                         );
-                                        if v.is_some() && !ok && !busy && ui.button("Download templates").clicked() {
+                                        let mut pick = None;
+                                        let desktop = v.as_deref() == Some(super::export::KILN_TEMPLATES_VERSION);
+                                        if desktop && !ok && !busy && ui.button("Download for Linux and Windows (138 MB)").clicked() {
+                                            pick = Some(false);
+                                        }
+                                        let full = v.as_deref().is_some_and(super::export::has_all_templates);
+                                        if v.is_some()
+                                            && !full
+                                            && !busy
+                                            && ui.button("All templates, with web and Android (1 GB)").clicked()
+                                        {
+                                            pick = Some(true);
+                                        }
+                                        if let Some(all) = pick {
                                             let (tx, rx) = mpsc::channel();
                                             hs.job = Some(rx);
                                             hs.log.clear();
@@ -2152,7 +2165,12 @@ impl Engine {
                                                     let _ = tx.send(l);
                                                     ctx2.request_repaint();
                                                 };
-                                                match super::export::install_templates(&log) {
+                                                let done = if all {
+                                                    super::export::install_templates(&log)
+                                                } else {
+                                                    super::export::install_kiln_templates(&log, &|_| {})
+                                                };
+                                                match done {
                                                     Ok(m) => log(format!("DONE {m}")),
                                                     Err(e) => log(format!("FAILED {e}")),
                                                 }

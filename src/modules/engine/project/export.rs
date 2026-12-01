@@ -174,6 +174,90 @@ pub(super) fn adopt_close_templates(version: &str) -> bool {
     adopt_in(parent, version)
 }
 
+pub(super) const KILN_TEMPLATES_VERSION: &str = "4.7.stable";
+const KILN_TEMPLATES_URL: &str = "https://kiln.genofrac.com/downloads/kiln-templates-4.7.stable-0.30.0.zip";
+const KILN_TEMPLATES_SHA256: &str = "b6653e42669ba4a834a668981e205c5a1325e1aa664a22e0a139286d492ba819";
+
+pub(super) fn has_all_templates(version: &str) -> bool {
+    templates_dir(version)
+        .is_some_and(|d| ["web_release.zip", "web_nothreads_release.zip", "android_release.apk"].iter().any(|f| d.join(f).exists()))
+}
+
+pub(super) fn unpack_kiln_templates(zip: &Path, dest: &Path) -> Result<usize, String> {
+    let mut z = zip::ZipArchive::new(std::fs::File::open(zip).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+    let mut count = 0;
+    for i in 0..z.len() {
+        let mut f = z.by_index(i).map_err(|e| e.to_string())?;
+        let Some(name) = f.enclosed_name() else { continue };
+        if f.is_dir() {
+            continue;
+        }
+        let out = dest.join(&name);
+        if let Some(p) = out.parent() {
+            std::fs::create_dir_all(p).map_err(|e| e.to_string())?;
+        }
+        let _ = std::fs::remove_file(&out);
+        let mut to = std::fs::File::create(&out).map_err(|e| e.to_string())?;
+        std::io::copy(&mut f, &mut to).map_err(|e| e.to_string())?;
+        #[cfg(unix)]
+        if name.extension().is_some_and(|x| x == "x86_64") {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&out, std::fs::Permissions::from_mode(0o755)).map_err(|e| e.to_string())?;
+        }
+        count += 1;
+    }
+    Ok(count)
+}
+
+fn file_sha256(path: &Path) -> std::io::Result<String> {
+    use sha2::{Digest, Sha256};
+    let mut f = std::fs::File::open(path)?;
+    let mut hash = Sha256::new();
+    let mut buffer = vec![0u8; 1 << 16];
+    loop {
+        let n = f.read(&mut buffer)?;
+        if n == 0 {
+            break;
+        }
+        hash.update(&buffer[..n]);
+    }
+    Ok(hash.finalize().iter().map(|b| format!("{b:02x}")).collect())
+}
+
+pub(super) fn install_kiln_templates(log: &(dyn Fn(String) + Sync), progress: &(dyn Fn(f32) + Sync)) -> Result<String, String> {
+    let v = tool_version().ok_or("Kiln's own engine program was not found (reinstall Kiln)")?;
+    if v != KILN_TEMPLATES_VERSION {
+        return Err(format!("Kiln's templates are for {KILN_TEMPLATES_VERSION}, this engine is {v}"));
+    }
+    let want = templates_dir(&v).ok_or("No templates folder")?;
+    if adopt_close_templates(&v) {
+        return Ok(format!("Templates for {v} are already installed"));
+    }
+    let base = crate::shell::data_dir(false).ok_or("No data folder")?.join("engine").join("templates");
+    log(format!("Downloading {KILN_TEMPLATES_URL} (138 MB)…"));
+    let mut r = ureq::get(KILN_TEMPLATES_URL).call().map_err(|e| format!("Download failed: {e}"))?;
+    let tmp = std::env::temp_dir().join(format!("kiln-desktop-templates-{}.zip", std::process::id()));
+    let done = (|| {
+        {
+            let mut f = std::fs::File::create(&tmp).map_err(|e| e.to_string())?;
+            let total: u64 = r.headers().get("content-length").and_then(|v| v.to_str().ok()).and_then(|v| v.parse().ok()).unwrap_or(0);
+            let mut rd = r.body_mut().with_config().limit(400_000_000).reader();
+            copy_reporting(&mut rd, &mut f, total, progress).map_err(|e| format!("The download stopped: {e}"))?;
+        }
+        if file_sha256(&tmp).map_err(|e| e.to_string())? != KILN_TEMPLATES_SHA256 {
+            return Err("The download is damaged (checksum differs). Try again".to_string());
+        }
+        log("Unpacking…".into());
+        unpack_kiln_templates(&tmp, &base)
+    })();
+    let _ = std::fs::remove_file(&tmp);
+    done?;
+    if !adopt_bundled(&base.join(&v), &want) {
+        return Err("The templates were downloaded but could not be put in place".into());
+    }
+    Ok(format!("Installed templates for {v} (Linux and Windows)"))
+}
+
 pub(super) fn bundled_templates(version: &str) -> Option<PathBuf> {
     let base = crate::shell::data_dir(false)?.join("engine").join("templates").join(version);
     has_templates(&base).then_some(base)
@@ -264,8 +348,11 @@ fn copy_reporting(from: &mut dyn Read, to: &mut dyn std::io::Write, total: u64, 
 pub(super) fn install_templates_with(log: &(dyn Fn(String) + Sync), progress: &(dyn Fn(f32) + Sync)) -> Result<String, String> {
     let v = tool_version().ok_or("Kiln's own engine program was not found (reinstall Kiln)")?;
     let dir = templates_dir(&v).ok_or("No templates folder")?;
-    if adopt_close_templates(&v) {
+    if adopt_close_templates(&v) && has_all_templates(&v) {
         return Ok(format!("Templates for {v} are already installed"));
+    }
+    if std::fs::symlink_metadata(&dir).is_ok_and(|m| m.file_type().is_symlink()) {
+        std::fs::remove_file(&dir).map_err(|e| e.to_string())?;
     }
     let url = template_url(&v).ok_or("Could not work out the download address")?;
     log(format!("Downloading {url} (about 1 GB)…"));
@@ -293,6 +380,7 @@ pub(super) fn install_templates_with(log: &(dyn Fn(String) + Sync), progress: &(
         if let Some(p) = out.parent() {
             let _ = std::fs::create_dir_all(p);
         }
+        let _ = std::fs::remove_file(&out);
         let mut to = std::fs::File::create(&out).map_err(|e| e.to_string())?;
         std::io::copy(&mut f, &mut to).map_err(|e| e.to_string())?;
     }

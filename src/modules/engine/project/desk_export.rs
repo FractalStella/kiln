@@ -96,8 +96,14 @@ fn run(project: &Path, targets: &[&str], tell: &(dyn Fn(Msg) + Sync)) -> Result<
         if version.is_none() {
             return Err("Kiln's own engine program was not found. Reinstall Kiln".into());
         }
-        tell(Msg::Stage("Downloading the export templates (about 1 GB, only the first time)".into()));
-        super::export::install_templates_with(&|l| tell(Msg::Stage(l)), &|p| tell(Msg::Progress(p)))?;
+        tell(Msg::Stage("Downloading the export templates (138 MB, only the first time)".into()));
+        let stage = |l: String| tell(Msg::Stage(l));
+        let progress = |p: f32| tell(Msg::Progress(p));
+        if let Err(why) = super::export::install_kiln_templates(&stage, &progress) {
+            tell(Msg::Log(why));
+            tell(Msg::Stage("Downloading Godot's export templates instead (about 1 GB)".into()));
+            super::export::install_templates_with(&stage, &progress)?;
+        }
     }
     for platform in targets {
         let find = || crate::tabs::projects::core::godot_presets(project).into_iter().find(|p| p.platform == *platform);
