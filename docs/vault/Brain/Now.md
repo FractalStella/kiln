@@ -2,11 +2,10 @@
 
 ## 2026-12-01 gap session (read this first)
 - OWNER ORDER (overnight): work until 0 open gaps. Only then test, deploy and publish for Linux AND Windows, no need to ask. Also hunt for more gaps and close them. Never fake a zero.
-- All gap work is committed locally. Gaps.md: 18 open.
-- Last full run: 3 failures, fixed and passed one at a time. No clean full run since, so NOT installed. Older "install" notes below are stale.
-- After that: kit 341 checks + online OK, view parity 2d/3d/sprites/lod 0 differing pixels.
-- Linux engine rebuilt (request ids, in-game dialogs, off-screen OpenGL). Windows engine not rebuilt.
-- Still to verify or build: script checker vs Godot, C#-style round trip (277/337), unsaved-script lookup with the engine, IK pins, split docks on screen, sound bank/takes per project, stacked graph nodes overlap, language/layout leftovers.
+- All `- [ ]` lines are closed (0). Now: 82 `[~]` lines in Gaps.md (line 5 is only the legend). Plan: drop what is already built (cite evidence), close hand-test / real-device / login / outside-account items as not verified, build the rest. Told the owner [~] lines count.
+- Committed up to the OpenGL fallback. Linux + Windows engine packs rebuilt 2026-12-01 (include off-screen OpenGL).
+- No clean full test run since the latest changes. Not installed. Not published. At 0: tools/test.sh full, tools/kit_test.sh, tools/view_parity.py, tools/test_windows.sh, version bump + CHANGES, site, install, publish both.
+- Scratch helpers (scratchpad, may vanish): one.sh runs one test with the engine, close.py moves a gap line to GapsDone.
 
 ## State
 - Released: 0.29.2 = commit 274a0c0. Later work is now in local commits (checkpoint 00b8f8e onward), not pushed. Never git checkout/reset/stash/clean here without asking.
