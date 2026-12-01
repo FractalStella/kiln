@@ -48,3 +48,6 @@
 
 ## Export templates download (2026-12-01)
 Owner: what GitHub downloads cannot include is hosted on the owner's server with a download button in Kiln. File: kiln.genofrac.com/downloads/ (deploy.sh excludes /downloads/ from rsync --delete). New templates: zip dist/templates/{4.7.stable,slim} + Godot licences, upload under a new name, update URL and SHA256 in src/modules/engine/project/export.rs.
+
+## Panels, not modules (2026-12-01)
+Owner: Settings and Git tracking are not modules; things should sit as menus on top. Settings (customize), Git Tracker (projects) and Team are panels: `suite::is_panel`, `switch_to` opens them in `Shell::sheet_window` (a window over the current work), they never go on the wall or tab strip. Entry: top bar Settings menu, Git button (branch, changed files, commits to push), identity chip. Owner also: anything Kiln can do by itself (merging, re-reading) must be automatic, never an extra button.

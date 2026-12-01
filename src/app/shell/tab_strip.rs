@@ -31,6 +31,26 @@ impl Shell {
                         if theme::quiet_button(ui, "Help", "Shortcuts and tips (F1)").clicked() {
                             self.help = !self.help;
                         }
+                        let mut panel: Option<&'static str> = None;
+                        ui.menu_button(egui::RichText::new("Settings").color(theme::BONE2), |ui| {
+                            if ui.button("Looks and storage").on_hover_text("Wallpapers, looks and what you imported").clicked() {
+                                panel = Some("customize");
+                            }
+                            if ui.button("Preferences").on_hover_text("Layout, interface size and how Kiln behaves").clicked() {
+                                self.show_prefs = true;
+                            }
+                            if ui.button("Team").on_hover_text("Who is on the team and who you are").clicked() {
+                                panel = Some("team");
+                            }
+                            if ui.button("Git Tracker").on_hover_text("Changes, history, branches and repositories").clicked() {
+                                panel = Some("projects");
+                            }
+                        })
+                        .response
+                        .on_hover_text("Settings, team and Git");
+                        if let Some(m) = panel.and_then(suite::module) {
+                            self.switch_to(Some(m));
+                        }
                         if self.ws.current.is_some() {
                             let team = crate::team::load();
                             let (text, tip, ink) = match team.mine() {
@@ -69,6 +89,29 @@ impl Shell {
                             .clicked()
                         {
                             self.palette = Some(Palette::default());
+                        }
+                        if self.ws.current.is_some()
+                            && let Some(g) = self.home.overview.data.git.as_ref()
+                        {
+                            let mut text = format!("Git  {}", g.branch.chars().take(14).collect::<String>());
+                            if g.dirty > 0 {
+                                text.push_str(&format!("  ● {}", g.dirty));
+                            }
+                            if g.ahead > 0 {
+                                text.push_str(&format!("  ↑{}", g.ahead));
+                            }
+                            let tip = match (g.dirty, g.ahead) {
+                                (0, 0) => "Everything is committed. Click for changes and history".to_string(),
+                                (d, a) => format!("{d} changed files, {a} commits not on the server yet. Click to commit, pull and push"),
+                            };
+                            if ui
+                                .add(egui::Button::new(egui::RichText::new(text).color(if g.dirty > 0 { theme::WARN } else { theme::BONE2 })).frame_when_inactive(false).min_size(vec2(0.0, 28.0)))
+                                .on_hover_text(tip)
+                                .clicked()
+                                && let Some(m) = suite::module("projects")
+                            {
+                                self.switch_to(Some(m));
+                            }
                         }
                         update_ui(ui);
                         if module.is_some() {

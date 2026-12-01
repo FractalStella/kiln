@@ -346,6 +346,9 @@ pub const ALL_TABS: &[&str] = &[
     "wavedit",
 ];
 
+pub fn is_panel(id: &str) -> bool {
+    matches!(base_id(id), "customize" | "projects" | "team")
+}
 pub fn built(id: &str) -> bool {
     match base_id(id) {
         "engine" => cfg!(feature = "m-engine"),

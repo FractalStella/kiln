@@ -28,3 +28,5 @@ vcs.rs = local git (all tested on temp repos); remote.rs = GitHub writes, device
 - G16: Open in editor on Windows (not run on Windows).
 - G17: a failed password-store read is remembered.
 - Source: the board cards 238-290 and Plans/AimCheck, AimCheck2. Written 2026-11-30 from those lists; each line was not re-checked in the code.
+
+- 2026-12-01: now a panel over the current work (Settings menu / top bar), not a wall module. See Decisions "Panels, not modules".

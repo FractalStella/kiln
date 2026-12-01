@@ -25,6 +25,46 @@ impl Shell {
         }
     }
 
+    pub(super) fn sheet_window(&mut self, ctx: &egui::Context) {
+        let Some(m) = self.sheet else { return };
+        let Some(i) = self.tabs_of(m).first().copied() else {
+            self.sheet = None;
+            return;
+        };
+        let screen = ctx.content_rect();
+        let size = vec2((screen.width() * 0.86).clamp(480.0, 1280.0), (screen.height() * 0.82).clamp(360.0, 900.0));
+        let mut open = true;
+        let mut cx = cx!(self, ctx.input(|i| i.stable_dt).min(0.1));
+        let tab = &mut self.tabs[i];
+        let mut crashed = false;
+        egui::Window::new(m.title)
+            .id(egui::Id::new(("kiln_sheet", m.id)))
+            .open(&mut open)
+            .collapsible(false)
+            .resizable(false)
+            .fixed_size(size)
+            .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
+            .show(ctx, |ui| {
+                theme::window_heat(ui);
+                ui.set_min_size(size);
+                tabs::set_current_tab(tab.id());
+                theme::set_accent(Some(hearth::glaze(m.id)));
+                crashed = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| tab.ui(ui, &mut cx))).is_err();
+                theme::set_accent(None);
+            });
+        if let Some(cur) = self.module.and_then(|_| self.tabs.get(self.cur)) {
+            tabs::set_current_tab(cur.id());
+        }
+        let esc = !ctx.egui_wants_keyboard_input() && ctx.input(|i| i.key_pressed(egui::Key::Escape));
+        if crashed {
+            self.tabs[i] = self.fresh_tab(i);
+            tabs::notify(tabs::Level::Error, format!("{} hit a problem and was reopened", m.title));
+        }
+        if !open || esc {
+            self.sheet = None;
+        }
+    }
+
     pub(super) fn prefs_window(&mut self, ctx: &egui::Context) {
         if !self.show_prefs {
             return;

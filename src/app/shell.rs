@@ -291,6 +291,7 @@ pub struct Shell {
     asset_rev: HashMap<&'static str, u64>,
     switching: Option<(Option<PathBuf>, u8)>,
     show_prefs: bool,
+    sheet: Option<&'static Module>,
     about: Option<Vec<String>>,
     palette: Option<Palette>,
     data_dir: Option<PathBuf>,
@@ -420,6 +421,9 @@ impl Shell {
         }
         for id in prefs.popped.iter_mut() {
             *id = suite::renamed(id).to_string();
+        }
+        for list in [&mut prefs.wall, &mut prefs.open_tabs, &mut prefs.popped] {
+            list.retain(|id| !suite::is_panel(id));
         }
         if let Some(r) = prefs.recent_by.remove("animate") {
             let list = prefs.recent_by.entry("model".into()).or_default();
@@ -554,6 +558,7 @@ impl Shell {
             rebuild_seen: 0,
             ids_checked: Instant::now(),
             show_prefs: false,
+            sheet: None,
             about: None,
             palette: None,
             script,
@@ -835,7 +840,7 @@ impl eframe::App for Shell {
         self.rebuild_tick(ctx);
         let Some(_module) = self.module else {
             let wall: Vec<&'static Module> =
-                self.prefs.wall.iter().filter_map(|w| suite::module(w)).filter(|m| suite::built(m.id)).collect();
+                self.prefs.wall.iter().filter_map(|w| suite::module(w)).filter(|m| suite::built(m.id) && !suite::is_panel(m.id)).collect();
             let mut recent: Vec<(std::time::SystemTime, PathBuf, &'static Module)> =
                 wall.iter().flat_map(|m| self.recent_here(m.id).into_iter().map(move |f| (mtime(&f), f, *m))).collect();
             recent.sort_by(|a, b| b.0.cmp(&a.0));
@@ -980,6 +985,7 @@ impl eframe::App for Shell {
             self.popped_windows(ctx, dt);
             self.palette_window(ctx);
             self.prefs_window(ctx);
+        self.sheet_window(ctx);
             self.about_window(ctx);
             self.help_window(ctx);
             self.session_windows(ctx);
@@ -1112,6 +1118,7 @@ impl eframe::App for Shell {
         self.popped_windows(ctx, dt);
         self.palette_window(ctx);
         self.prefs_window(ctx);
+        self.sheet_window(ctx);
         self.about_window(ctx);
         self.help_window(ctx);
         self.session_windows(ctx);

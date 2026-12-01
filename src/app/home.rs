@@ -228,7 +228,7 @@ impl Home {
         }
         self.examples = examples;
         let missing: Vec<&'static suite::Module> =
-            suite::MODULES.iter().filter(|m| suite::built(m.id) && !wall.iter().any(|w| w.id == m.id)).collect();
+            suite::MODULES.iter().filter(|m| suite::built(m.id) && !suite::is_panel(m.id) && !wall.iter().any(|w| w.id == m.id)).collect();
         let hole = !missing.is_empty() || wall.is_empty();
         let p = ui.painter().clone();
         theme::heat_lines(ui, rect, 0.9);

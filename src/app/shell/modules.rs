@@ -121,6 +121,12 @@ impl Shell {
     }
 
     pub(super) fn switch_to(&mut self, m: Option<&'static Module>) {
+        if let Some(p) = m.filter(|p| suite::is_panel(p.id)) {
+            self.ensure_built(p);
+            self.sheet = Some(p);
+            self.palette = None;
+            return;
+        }
         if self.module.map(|x| x.id) == m.map(|x| x.id) {
             return;
         }
