@@ -52,3 +52,47 @@ fn flow_links_events_moments_and_maps() {
     assert!(!e.iter().any(|x| x.to == id(2, "lonely")));
     let _ = std::fs::remove_dir_all(&d);
 }
+
+fn story_project(name: &str) -> PathBuf {
+    let d = std::env::temp_dir().join(format!("kiln-flow-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&d);
+    std::fs::create_dir_all(d.join("events")).unwrap();
+    std::fs::write(d.join("project.godot"), "config_version=5\n[application]\nconfig/name=\"Flow\"\n").unwrap();
+    std::fs::write(
+        d.join("events/a.json"),
+        r#"[{"c": "battle", "troop": "slimes"}, {"c": "shop", "id": "smithy"}, {"c": "quest", "id": "cat", "op": "start"}, {"c": "cutscene", "id": "intro"}]"#,
+    )
+    .unwrap();
+    std::fs::write(
+        d.join("talk.kdlg"),
+        r#"{"graphs": [{"id": "g1", "name": "Gate", "start": "s", "nodes": {"s": {"type": "start", "next": "l"}, "l": {"type": "line", "text": "Hi", "next": "j"}, "j": {"type": "jump", "graph": "g2"}}},
+                       {"id": "g2", "name": "Yard", "start": "s2", "nodes": {"s2": {"type": "start", "next": "c"}, "c": {"type": "call", "fn": "open_gate", "next": ""}}}]}"#,
+    )
+    .unwrap();
+    d
+}
+
+#[test]
+fn story_map_shows_systems_and_story_jumps() {
+    let d = story_project("map");
+    let (nodes, edges) = build_flow(&d);
+    let has = |name: &str| nodes.iter().position(|n| n.name == name);
+    for name in ["battle: slimes", "shop: smithy", "quest: cat", "cutscene: intro", "call: open_gate"] {
+        assert!(has(name).is_some(), "{name}");
+    }
+    let (gate, yard) = (has("talk.kdlg · Gate").unwrap(), has("talk.kdlg · Yard").unwrap());
+    assert!(edges.iter().any(|e| e.from == gate && e.to == yard && e.why == "jumps to"));
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+#[test]
+fn story_coverage_counts_reached_nodes() {
+    let d = story_project("cov");
+    let seen = serde_json::json!({"res://talk.kdlg": {"g1": ["l"]}});
+    let list = story_coverage(&d, &seen);
+    let gate = list.iter().find(|c| c.graph == "Gate").unwrap();
+    assert_eq!((gate.seen, gate.total), (1, 2));
+    assert!(gate.missed.iter().any(|m| m.starts_with("jump")));
+    assert!(user_dir(&d).unwrap().ends_with("app_userdata/Flow") || cfg!(windows));
+    let _ = std::fs::remove_dir_all(&d);
+}

@@ -11,6 +11,8 @@ extends Node
 #   {#coins:coin|coins}         plural by the number in a variable (uses KilnI18n.tn when it is installed)
 #   {~red|green|blue}           one of the options at random
 #   \{ and \}                   literal braces
+# Other languages: res://kiln/pronouns.json = {"fr": {"pronouns": {"she": ["elle", "la", "sa", "la sienne", "elle-même"], ...},
+#   "verbs": {"is": ["est", "sont"]}}} replaces the English words while KilnI18n speaks that language (extra pronoun sets allowed).
 # Conditions: name, not name, name == x, name != x, name > n, >=, <, <=, item:id >= n, joined by `and` / `or`.
 
 const PRONOUNS := {
@@ -33,10 +35,51 @@ const VERBS := {
 
 var rng := RandomNumberGenerator.new()
 var warnings: Array = []
+var language_tables := {}
+const TABLES_PATH := "res://kiln/pronouns.json"
 
 
 func _ready() -> void:
 	rng.randomize()
+	reload_tables()
+
+
+## Re-reads kiln/pronouns.json.
+func reload_tables() -> void:
+	language_tables = {}
+	if FileAccess.file_exists(TABLES_PATH):
+		var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(TABLES_PATH))
+		if parsed is Dictionary:
+			language_tables = parsed
+
+
+func _language() -> String:
+	var i18n := get_node_or_null("/root/KilnI18n")
+	return str(i18n.language) if i18n != null else TranslationServer.get_locale().substr(0, 2)
+
+
+## Pronoun sets for the current language: English merged with the language's own table.
+func pronoun_table() -> Dictionary:
+	var out := PRONOUNS.duplicate()
+	var own: Dictionary = language_tables.get(_language(), {}).get("pronouns", {})
+	for key in own:
+		if own[key] is Array and (own[key] as Array).size() == 5:
+			out[str(key)] = own[key]
+	return out
+
+
+## Agreeing verbs for the current language.
+func verb_table() -> Dictionary:
+	var out := VERBS.duplicate()
+	var own: Dictionary = language_tables.get(_language(), {}).get("verbs", {})
+	for key in own:
+		var forms: Variant = own[key]
+		if forms is String:
+			forms = (forms as String).split("|")
+		if forms is Array or forms is PackedStringArray:
+			if forms.size() == 2:
+				out[str(key)] = [str(forms[0]), str(forms[1])]
+	return out
 
 
 func _save() -> Node:
@@ -73,7 +116,7 @@ func value_of(name: String, ctx: Dictionary) -> Variant:
 func pronoun_set(who: String, ctx: Dictionary) -> String:
 	var raw: Variant = value_of(who, ctx)
 	var key := str(raw).to_lower() if raw != null else "they"
-	return key if PRONOUNS.has(key) else "they"
+	return key if pronoun_table().has(key) else "they"
 
 
 func _capital(text: String) -> String:
@@ -264,11 +307,13 @@ func _tag(tag: String, ctx: Dictionary) -> String:
 		var who := tag.substr(colon_at + 1).strip_edges()
 		var lower := head.to_lower()
 		var set_key := pronoun_set(who, ctx)
+		var table := pronoun_table()
+		var verbs := verb_table()
 		if PRONOUN_TAGS.has(lower):
-			var word: String = PRONOUNS[set_key][PRONOUN_TAGS.find(lower)]
+			var word: String = table[set_key][PRONOUN_TAGS.find(lower)]
 			return _capital(word) if head != lower else word
-		if VERBS.has(lower):
-			var verb: String = VERBS[lower][1 if set_key == "they" else 0]
+		if verbs.has(lower):
+			var verb: String = verbs[lower][1 if set_key == "they" else 0]
 			return _capital(verb) if head != lower else verb
 		if lower == "s":
 			return "" if set_key == "they" else "s"

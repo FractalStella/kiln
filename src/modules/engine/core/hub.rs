@@ -1149,6 +1149,7 @@ pub(super) enum HTab {
     Project,
     Goals,
     Data,
+    Templates,
 }
 pub(super) struct HubState {
     pub tab: HTab,
@@ -1167,6 +1168,7 @@ pub(super) struct HubState {
     pub history: super::hub_history::EventHistory,
     pub kit: super::kit_editors::KitEditors,
     pub data: super::data_editors::DataEditors,
+    pub templates: super::text_tpl::TextTemplates,
     pub staging: super::scene_def::SceneDefs,
     pub page: usize,
     pub new_ev: String,
@@ -1348,6 +1350,7 @@ impl Engine {
             history: Default::default(),
             kit: Default::default(),
             data: Default::default(),
+            templates: Default::default(),
             staging: Default::default(),
             page: 0,
             new_ev: String::new(),
@@ -1423,6 +1426,7 @@ impl Engine {
                                 (HTab::Project, "Project", "Input actions, autoloads, layer names"),
                                 (HTab::Goals, "Goals", "Achievements"),
                                 (HTab::Data, "Data", "Items, battles, quests, people, time, music"),
+                                (HTab::Templates, "Templates", "Text templates: try lines, find problems"),
                             ] {
                                 ui.selectable_value(&mut hs.tab, tab, label).on_hover_text(tip);
                             }
@@ -1456,6 +1460,9 @@ impl Engine {
                             }
                             if has("achievements") {
                                 tabs.push((HTab::Goals, "Achievements", "Goals that unlock by themselves"));
+                            }
+                            if has("text") {
+                                tabs.push((HTab::Templates, "Text templates", "Try lines with sample values and find problems"));
                             }
                             if !super::data_editors::DataEditors::available(&proj).is_empty() {
                                 tabs.push((HTab::Data, "Game data", "Items, battles, quests, people, time, music"));
@@ -2220,6 +2227,7 @@ impl Engine {
                     super::studio::online_ui(ui, &mut hs.st, &proj, ctx);
                 }
                 HTab::Skins => hs.kit.skins_ui(ui, &proj),
+                HTab::Templates => hs.templates.ui(ui, &proj),
                 HTab::Data => {
                     let files = hs.files.clone();
                     hs.data.ui(ui, &proj, &files)
@@ -2259,6 +2267,9 @@ impl Engine {
                                 egui::ScrollArea::both().id_salt("flow_scroll").max_height(280.0).show(ui, |ui| {
                                     super::forge::flow_ui(ui, &n, &e, &mut self.xf.flow_open, ui.id().with("flow_hover"));
                                 });
+                            });
+                            egui::CollapsingHeader::new("Story coverage").default_open(false).show(ui, |ui| {
+                                super::forge::coverage_ui(ui, &proj);
                             });
                         }
                         if embedded {
@@ -2546,6 +2557,7 @@ fn unreachable_hub() -> HubState {
         history: Default::default(),
         kit: Default::default(),
         data: Default::default(),
+        templates: Default::default(),
         staging: Default::default(),
         page: 0,
         new_ev: String::new(),

@@ -622,6 +622,30 @@ func _has_var(name: String) -> bool:
 	return _save().data["vars"].has(name)
 
 
+const STORY_SEEN := "user://kiln_story_seen.json"
+var _story_seen := {}
+
+
+## Remembers which Story nodes a playthrough reached (debug builds only), so Kiln can show coverage.
+func _note_story(file: String, graph_id: String, node_id: String) -> void:
+	if not OS.is_debug_build() or file == "" or node_id == "":
+		return
+	if _story_seen.is_empty() and FileAccess.file_exists(STORY_SEEN):
+		var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(STORY_SEEN))
+		if parsed is Dictionary:
+			_story_seen = parsed
+	var per_file: Dictionary = _story_seen.get(file, {})
+	var seen: Array = per_file.get(graph_id, [])
+	if node_id in seen:
+		return
+	seen.append(node_id)
+	per_file[graph_id] = seen
+	_story_seen[file] = per_file
+	var f := FileAccess.open(STORY_SEEN, FileAccess.WRITE)
+	if f != null:
+		f.store_string(JSON.stringify(_story_seen))
+
+
 func _shown(text: String) -> String:
 	var i18n := get_node_or_null("/root/KilnI18n")
 	var out: String = i18n.t(text) if i18n != null else text
@@ -657,6 +681,9 @@ func _dialogue(c: Dictionary) -> void:
 			if _has_var(str(key)):
 				runner.set_variable(str(key), _save().get_var(str(key)))
 		runner.variable_changed.connect(func(var_name: String, value: Variant) -> void: _save().set_var(var_name, value))
+	var story_file := str(c.get("file", ""))
+	if runner.has_signal("node_entered"):
+		runner.node_entered.connect(func(graph_id: String, node_id: String) -> void: _note_story(story_file, graph_id, node_id))
 	runner.dialogue_finished.connect(func() -> void: done[0] = true)
 	runner.start(str(c.get("graph", "")))
 	var guard := 0

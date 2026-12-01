@@ -17,6 +17,8 @@ signal function_called(function_name: String, args: Array)
 signal variable_changed(variable_name: String, value: Variant)
 signal wait_started(seconds: float)
 signal dialogue_finished()
+## Emitted for every node the conversation passes through (for coverage).
+signal node_entered(graph_id: String, node_id: String)
 
 enum State { IDLE, LINE, CHOICE, WAIT }
 
@@ -247,6 +249,7 @@ func _run() -> void:
 			_finish()
 			return
 		var n: Dictionary = nodes[_node_id]
+		node_entered.emit(str(_graph.get("id", "")), _node_id)
 		match str(n.get("type", "")):
 			"start":
 				_node_id = str(n.get("next", ""))

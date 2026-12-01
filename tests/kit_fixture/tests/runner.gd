@@ -350,6 +350,13 @@ func _ready() -> void:
 	ok("text variable", T.render("You have {gold} gold") == "You have 12 gold")
 	ok("text pronouns", T.render("{They:hero} drop{s:hero} {their:hero} sword and {is:hero} done.") == "She drops her sword and is done.")
 	ok("text he and it", T.render("{they:hero}", {"hero": "he"}) == "he" and T.render("{their:x} {themself:x}", {"x": "it"}) == "its itself")
+	var lang_before = get_node("/root/KilnI18n").language
+	T.language_tables = {"fr": {"pronouns": {"she": ["elle", "la", "sa", "la sienne", "elle-même"]}, "verbs": {"is": "est|sont"}}}
+	get_node("/root/KilnI18n").language = "fr"
+	ok("pronouns follow the language table", T.render("{They:hero} {is:hero}") == "Elle est")
+	get_node("/root/KilnI18n").language = lang_before
+	T.language_tables = {}
+	ok("english is back without the table", T.render("{They:hero} {is:hero}") == "She is")
 	S.set_var("hero", "they")
 	ok("text they agrees", T.render("{They:hero} drop{s:hero} {their:hero} sword and {are:hero} done.") == "They drop their sword and are done.")
 	ok("text unknown pronoun var means they", T.render("{they:nobody}") == "they")

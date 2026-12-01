@@ -770,6 +770,23 @@ impl Engine {
         }
     }
 
+    pub(super) fn template_diags(&mut self, root: &Path) {
+        self.project_diags.retain(|(path, _)| !path.extension().is_some_and(|x| x == "json" || x == "kdlg"));
+        if super::hub::kit_state(root, "text") == "Not installed" {
+            return;
+        }
+        for line in super::text_tpl::scan(root) {
+            let file_text = std::fs::read_to_string(&line.file).unwrap_or_default();
+            let at = super::text_tpl::line_of(&file_text, &line.text);
+            for problem in &line.problems {
+                self.project_diags.push((
+                    line.file.clone(),
+                    ember::ast::Diag { line: at, col: 1, end: 1, msg: format!("Text template: {problem}"), warn: true, code: None },
+                ));
+            }
+        }
+    }
+
     /// Opens the source for a Godot location (res:// path and 1-based line), mapping generated GDScript back to the Ember file.
     pub(super) fn locate_and_open(&mut self, res: &str, line: i64) {
         let Some(root) = self.project() else { return };
@@ -2327,6 +2344,7 @@ impl Engine {
                 self.project_diags.push((p.clone(), d));
             }
         }
+        self.template_diags(&root);
         if engine_ready {
             self.xf.x.lint.project_signature = signature;
         }

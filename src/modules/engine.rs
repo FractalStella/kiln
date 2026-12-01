@@ -128,6 +128,8 @@ mod shots;
 mod store;
 #[path = "engine/core/studio.rs"]
 mod studio;
+#[path = "engine/core/text_tpl.rs"]
+mod text_tpl;
 #[path = "engine/stage/tile_ed.rs"]
 mod tile_ed;
 #[path = "engine/core/types.rs"]

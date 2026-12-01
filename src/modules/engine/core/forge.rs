@@ -441,7 +441,60 @@ pub(super) fn build_flow(project: &Path) -> (Vec<FlowNode>, Vec<FlowEdge>) {
                         edges.push(FlowEdge { from: me, to: n, why: "plays dialogue" });
                     }
                 }
+                "battle" => {
+                    let troop = c["troop"].as_str().unwrap_or("");
+                    let n = get(&mut nodes, 4, format!("battle: {troop}"), None);
+                    edges.push(FlowEdge { from: me, to: n, why: "fights" });
+                }
+                "shop" => {
+                    let name = c["id"].as_str().or_else(|| c["title"].as_str()).unwrap_or("shop");
+                    let n = get(&mut nodes, 4, format!("shop: {name}"), None);
+                    edges.push(FlowEdge { from: me, to: n, why: "opens shop" });
+                }
+                "quest" => {
+                    let id = c["id"].as_str().unwrap_or("");
+                    let n = get(&mut nodes, 4, format!("quest: {id}"), None);
+                    edges.push(FlowEdge { from: me, to: n, why: "quest" });
+                }
+                "cutscene" => {
+                    let id = c["id"].as_str().or_else(|| c["file"].as_str()).unwrap_or("");
+                    let n = get(&mut nodes, 4, format!("cutscene: {}", id.rsplit('/').next().unwrap_or(id)), None);
+                    edges.push(FlowEdge { from: me, to: n, why: "plays cutscene" });
+                }
                 _ => {}
+            }
+        }
+    }
+    let mut stories = vec![];
+    super::hub::walk_files_pub(project, project, &mut stories, &["kdlg"]);
+    stories.sort();
+    for file in &stories {
+        let Some(v) = std::fs::read_to_string(file).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok()) else { continue };
+        let short = file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        let file_node = get(&mut nodes, 3, short.clone(), Some(file.clone()));
+        let graphs = v["graphs"].as_array().cloned().unwrap_or_default();
+        let label = |g: &Value| g["name"].as_str().or_else(|| g["id"].as_str()).unwrap_or("").to_string();
+        for g in &graphs {
+            let me = get(&mut nodes, 3, format!("{short} · {}", label(g)), Some(file.clone()));
+            edges.push(FlowEdge { from: file_node, to: me, why: "has" });
+            for n in g["nodes"].as_object().into_iter().flat_map(|o| o.values()) {
+                match n["type"].as_str().unwrap_or("") {
+                    "jump" => {
+                        let target = n["graph"].as_str().unwrap_or("");
+                        if let Some(t) = graphs.iter().find(|x| x["id"].as_str() == Some(target) || x["name"].as_str() == Some(target)) {
+                            let to = get(&mut nodes, 3, format!("{short} · {}", label(t)), Some(file.clone()));
+                            edges.push(FlowEdge { from: me, to, why: "jumps to" });
+                        }
+                    }
+                    "call" => {
+                        let name = n["fn"].as_str().unwrap_or("");
+                        if !name.is_empty() {
+                            let to = get(&mut nodes, 4, format!("call: {name}"), None);
+                            edges.push(FlowEdge { from: me, to, why: "calls" });
+                        }
+                    }
+                    _ => {}
+                }
             }
         }
     }
@@ -450,15 +503,105 @@ pub(super) fn build_flow(project: &Path) -> (Vec<FlowNode>, Vec<FlowEdge>) {
     (nodes, edges)
 }
 
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Coverage {
+    pub file: String,
+    pub graph: String,
+    pub seen: usize,
+    pub total: usize,
+    pub missed: Vec<String>,
+}
+
+pub(super) fn user_dir(project: &Path) -> Option<PathBuf> {
+    let text = std::fs::read_to_string(project.join("project.godot")).ok()?;
+    let name = text.lines().find_map(|l| l.trim().strip_prefix("config/name=")).map(|v| v.trim().trim_matches('"').to_string())?;
+    let custom =
+        text.lines().find_map(|l| l.trim().strip_prefix("config/custom_user_dir_name=")).map(|v| v.trim().trim_matches('"').to_string());
+    let use_custom = text.lines().any(|l| l.trim() == "config/use_custom_user_dir=true");
+    let base = if cfg!(windows) {
+        std::env::var_os("APPDATA").map(PathBuf::from)?
+    } else {
+        std::env::var_os("XDG_DATA_HOME")
+            .map(PathBuf::from)
+            .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/share")))?
+    };
+    Some(match (use_custom, custom) {
+        (true, Some(c)) if !c.is_empty() => base.join(c),
+        _ => base.join(if cfg!(windows) { "Godot" } else { "godot" }).join("app_userdata").join(name),
+    })
+}
+
+pub(super) fn story_coverage(project: &Path, seen: &Value) -> Vec<Coverage> {
+    let mut out = vec![];
+    let mut stories = vec![];
+    super::hub::walk_files_pub(project, project, &mut stories, &["kdlg"]);
+    stories.sort();
+    for file in &stories {
+        let Some(v) = std::fs::read_to_string(file).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok()) else { continue };
+        let res = format!("res://{}", file.strip_prefix(project).unwrap_or(file).to_string_lossy().replace('\\', "/"));
+        for g in v["graphs"].as_array().into_iter().flatten() {
+            let id = g["id"].as_str().unwrap_or("").to_string();
+            let reached: Vec<String> =
+                seen[&res][&id].as_array().map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect()).unwrap_or_default();
+            let mut total = 0;
+            let mut missed = vec![];
+            for (node_id, n) in g["nodes"].as_object().into_iter().flatten() {
+                let kind = n["type"].as_str().unwrap_or("");
+                if matches!(kind, "comment" | "start") {
+                    continue;
+                }
+                total += 1;
+                if !reached.contains(node_id) {
+                    let text = n["text"].as_str().or_else(|| n["expr"].as_str()).unwrap_or(kind);
+                    missed.push(format!("{kind}: {}", text.chars().take(60).collect::<String>()));
+                }
+            }
+            out.push(Coverage {
+                file: file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(),
+                graph: g["name"].as_str().unwrap_or(&id).to_string(),
+                seen: total - missed.len(),
+                total,
+                missed,
+            });
+        }
+    }
+    out
+}
+
+pub(super) fn coverage_ui(ui: &mut egui::Ui, project: &Path) {
+    let file = user_dir(project).map(|d| d.join("kiln_story_seen.json"));
+    let seen: Value =
+        file.as_ref().and_then(|f| std::fs::read_to_string(f).ok()).and_then(|t| serde_json::from_str(&t).ok()).unwrap_or(Value::Null);
+    if seen.is_null() {
+        ui.label(RichText::new("Play the game (debug build) to record which Story lines are reached.").color(theme::BONE3));
+        return;
+    }
+    for c in story_coverage(project, &seen) {
+        let share = if c.total == 0 { 100 } else { c.seen * 100 / c.total };
+        egui::CollapsingHeader::new(format!("{} · {}   {}% ({} of {})", c.file, c.graph, share, c.seen, c.total))
+            .id_salt(("cov", &c.file, &c.graph))
+            .show(ui, |ui| {
+                for m in c.missed.iter().take(40) {
+                    ui.label(RichText::new(format!("not reached: {m}")).size(11.0).color(theme::BONE3));
+                }
+            });
+    }
+    if let Some(f) = &file {
+        if ui.button("Forget what was reached").clicked() {
+            let _ = std::fs::remove_file(f);
+        }
+    }
+}
+
 pub(super) fn flow_ui(ui: &mut egui::Ui, nodes: &[FlowNode], edges: &[FlowEdge], open: &mut Option<PathBuf>, hover_id: egui::Id) {
-    let cols = [("Maps", 0u8), ("Events", 1), ("Moments", 2), ("Dialogues", 3)];
+    let cols = [("Maps", 0u8), ("Events", 1), ("Moments", 2), ("Dialogues", 3), ("Systems", 4)];
     let h = 26.0;
     let gap = 8.0;
-    let colw = (ui.available_width() / 4.0).clamp(150.0, 230.0);
+    let colw = (ui.available_width() / 5.0).clamp(150.0, 230.0);
     let per: Vec<Vec<usize>> =
         cols.iter().map(|c| nodes.iter().enumerate().filter(|(_, n)| n.kind == c.1).map(|(i, _)| i).collect()).collect();
     let rows = per.iter().map(|p| p.len()).max().unwrap_or(1).max(1);
-    let (rect, resp) = ui.allocate_exact_size(vec2(colw * 4.0 + 30.0, 30.0 + rows as f32 * (h + gap) + 10.0), egui::Sense::click());
+    let (rect, resp) = ui.allocate_exact_size(vec2(colw * 5.0 + 30.0, 30.0 + rows as f32 * (h + gap) + 10.0), egui::Sense::click());
     let pa = ui.painter();
     let mut pos: HashMap<usize, Rect> = HashMap::new();
     for (ci, (title, _)) in cols.iter().enumerate() {
@@ -481,7 +624,8 @@ pub(super) fn flow_ui(ui: &mut egui::Ui, nodes: &[FlowNode], edges: &[FlowEdge],
         0 => Color32::from_rgb(130, 150, 170),
         1 => Color32::from_rgb(120, 170, 240),
         2 => theme::EMBER,
-        _ => Color32::from_rgb(170, 130, 220),
+        3 => Color32::from_rgb(170, 130, 220),
+        _ => Color32::from_rgb(120, 200, 160),
     };
     for e in edges {
         let (Some(a), Some(b)) = (pos.get(&e.from), pos.get(&e.to)) else { continue };
