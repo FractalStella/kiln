@@ -889,7 +889,8 @@ impl DialogueTab {
         if let Some(i) = sel_idx {
             let n = &g.nodes[i];
             let r = Rect::from_min_size(w2s(pos2(n.x, n.y)), vec2(node_w(n.ty), node_h(n)) * z);
-            draw_node(&painter, &ctx, images, &self.d, n, r, z, true);
+            let outline = self.cv.card.as_deref() != Some(n.id.as_str());
+            draw_node(&painter, &ctx, images, &self.d, n, r, z, outline);
             drawn += 1;
         }
         self.cv.drawn = (drawn, wires);
@@ -998,14 +999,14 @@ impl DialogueTab {
             return;
         }
         let ctx = ui.ctx().clone();
-        let width = (node_w(n.ty) * z).clamp(330.0, 420.0).min(view.width() - 16.0);
+        let width = 360.0f32.min(view.width() - 16.0);
         let at = origin + vec2(n.x, n.y) * z;
         let room = (view.height() - 70.0).max(80.0);
         let corner = pos2(
             at.x.clamp(view.left() + 8.0, (view.right() - width - 8.0).max(view.left() + 8.0)),
-            at.y.clamp(view.top() + 8.0, (view.bottom() - 220.0).max(view.top() + 8.0)),
+            at.y.clamp(view.top() + 8.0, (view.bottom() - 420.0).max(view.top() + 8.0)),
         );
-        let tall = (view.bottom() - corner.y - 56.0).clamp(60.0, room);
+        let tall = 360.0f32.min(room);
         let mut close = false;
         let mut drag = Vec2::ZERO;
         let mut child: Option<Ty> = None;
@@ -1052,8 +1053,8 @@ impl DialogueTab {
                         egui::ScrollArea::vertical()
                             .id_salt(("story_card_scroll", &id))
                             .max_height(tall)
-                            .min_scrolled_height(tall.min(200.0))
-                            .auto_shrink([false, true])
+                            .min_scrolled_height(tall)
+                            .auto_shrink([false, false])
                             .show(ui, |ui| {
                                 if matches!(n.ty, Ty::Choice | Ty::Condition | Ty::Random)
                                     && let Some((who, line)) = asked_by(&self.d, &self.d.graphs[gi], &id)
