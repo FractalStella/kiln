@@ -299,12 +299,61 @@ fn member_detail(ui: &mut egui::Ui, owner: &docs::ClassDoc, m: &docs::Member, na
             f::tip(ui.label(RichText::new(&owner.name).size(12.0).color(theme::BONE3)), "Defined in", "Class it comes from");
         });
         ui.add_space(4.0);
-        ui.label(RichText::new(m.signature()).monospace().size(13.0).strong().color(theme::BONE));
+        spans(ui, &signature_spans(m), nav, 13.0);
         if !m.default.is_empty() && m.kind == Kind::Property { ui.label(RichText::new(format!("Default: {}", m.default)).size(12.0).color(theme::BONE3)); }
         ui.add_space(4.0);
         if m.doc.trim().is_empty() { ui.label(RichText::new("No description yet.").size(12.0).color(theme::BONE3)); } else { render(ui, &blocks_for(&m.doc, &owner.name), nav); }
         if owner.origin == Origin::Kiln && m.line > 0 { ui.label(RichText::new(format!("Defined in {} at line {}", owner.file, m.line + 1)).size(11.0).color(theme::BONE3)); }
     });
+}
+
+fn type_span(ty: &str) -> Vec<Span> {
+    let inner = ty.strip_prefix("Array[").and_then(|t| t.strip_suffix(']'));
+    if let Some(inner) = inner {
+        let mut out = type_span("Array");
+        out.push(Span::Code("[".into()));
+        out.extend(type_span(inner));
+        out.push(Span::Code("]".into()));
+        return out;
+    }
+    if ty.is_empty() || ty == "void" || !ty.chars().all(|c| c.is_alphanumeric() || c == '_') {
+        return vec![Span::Code(ty.to_string())];
+    }
+    vec![Span::Link(ty.to_string(), Target::Class(ty.to_string()))]
+}
+
+fn signature_spans(m: &docs::Member) -> Vec<Span> {
+    let code = |t: &str| Span::Code(t.to_string());
+    match m.kind {
+        Kind::Method | Kind::Operator | Kind::Constructor | Kind::Signal => {
+            let mut out = vec![code(&format!("{}(", if m.kind == Kind::Constructor { &m.ret } else { &m.name }))];
+            for (i, a) in m.args.iter().enumerate() {
+                if i > 0 {
+                    out.push(code(", "));
+                }
+                out.push(code(&a.name));
+                if !a.ty.is_empty() {
+                    out.push(code(": "));
+                    out.extend(type_span(&a.ty));
+                }
+                if !a.default.is_empty() {
+                    out.push(code(&format!(" = {}", a.default)));
+                }
+            }
+            out.push(code(")"));
+            if m.kind == Kind::Method && !m.ret.is_empty() && m.ret != "void" {
+                out.push(code(" -> "));
+                out.extend(type_span(&m.ret));
+            }
+            out
+        }
+        _ if !m.ty.is_empty() => {
+            let mut out = vec![code(&format!("{}: ", m.name))];
+            out.extend(type_span(&m.ty));
+            out
+        }
+        _ => vec![code(&m.signature())],
+    }
 }
 
 fn entry_page(ui: &mut egui::Ui, e: &docs::Entry, nav: &mut Option<Target>) {
