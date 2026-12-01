@@ -362,6 +362,34 @@ impl Engine {
         }
     }
 
+    fn selection_crumbs(&mut self, ui: &mut egui::Ui, area: Rect) {
+        let steps = crumbs(self.scene.as_ref().map_or("", |s| s.path.as_str()), &self.sel);
+        if steps.len() < 2 || area.width() < 360.0 {
+            return;
+        }
+        let strip = Rect::from_min_size(area.left_bottom() + vec2(100.0, -58.0), vec2(area.width() - 240.0, 24.0));
+        let mut row = ui.new_child(egui::UiBuilder::new().max_rect(strip));
+        row.set_clip_rect(strip.intersect(area));
+        let mut go: Option<String> = None;
+        row.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 3.0;
+            let skip = steps.len().saturating_sub(5);
+            for (i, (name, path)) in steps.iter().enumerate().skip(skip) {
+                if i > skip {
+                    ui.label(RichText::new("›").size(12.0).color(theme::BONE3));
+                }
+                let last = i + 1 == steps.len();
+                let text = RichText::new(name).size(12.0).color(if last { theme::EMBER_HI } else { theme::BONE2 });
+                if ui.add(egui::Button::new(text).fill(theme::INK1.gamma_multiply(0.9))).on_hover_text("Select").clicked() {
+                    go = Some(path.clone());
+                }
+            }
+        });
+        if let Some(path) = go {
+            self.select(path);
+        }
+    }
+
     fn language_menu(&mut self, ui: &mut egui::Ui) {
         let shown: String = if self.xf.x.preview_locale.is_empty() {
             "Preview language: off".to_string()
@@ -424,6 +452,9 @@ impl Engine {
                 }
                 None => {}
             }
+        }
+        if !self.playing {
+            self.selection_crumbs(ui, area);
         }
         let hint: &str = if is3d {
             "Hold right mouse: look + WASD fly (Q E down up, Shift fast, wheel speed)  ·  Alt+left orbit  ·  middle pan  ·  wheel zoom  ·  F focus"
@@ -493,4 +524,21 @@ impl Engine {
             });
         }
     }
+}
+
+pub(super) fn crumbs(scene: &str, selected: &str) -> Vec<(String, String)> {
+    if selected.is_empty() {
+        return Vec::new();
+    }
+    let root = scene.rsplit('/').next().unwrap_or(scene).trim_end_matches(".tscn").trim_end_matches(".scn");
+    let mut steps = vec![(root.to_string(), ".".to_string())];
+    let mut path = String::new();
+    for part in selected.split('/').filter(|p| !p.is_empty() && *p != ".") {
+        if !path.is_empty() {
+            path.push('/');
+        }
+        path.push_str(part);
+        steps.push((part.to_string(), path.clone()));
+    }
+    steps
 }

@@ -302,6 +302,7 @@ impl Engine {
                         if let Some(k) = close_emb {
                             self.close_embedded(k);
                         }
+                        self.add_editor_menu(ui);
                     });
                 });
         });

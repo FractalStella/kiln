@@ -72,6 +72,10 @@ impl Engine {
             crate::tabs::request_open_file(&path);
             return true;
         }
+        self.open_editor_tab(path)
+    }
+
+    pub(super) fn open_editor_tab(&mut self, path: PathBuf) -> bool {
         let Some((title, tab_id, _)) = editor_for(&path) else {
             notify(Level::Info, "Kiln has no editor for this kind of file");
             return false;
@@ -129,9 +133,39 @@ impl Engine {
         true
     }
 
+    pub(super) fn add_editor_menu(&mut self, ui: &mut egui::Ui) {
+        let Some(project) = self.project() else { return };
+        let mut chosen: Option<(&'static str, &'static str)> = None;
+        ui.menu_button("+ Editor", |ui| {
+            egui::ScrollArea::vertical().max_height(360.0).show(ui, |ui| {
+                for (title, ext) in addable_editors() {
+                    if ui.button(title).clicked() {
+                        chosen = Some((title, ext));
+                        ui.close();
+                    }
+                }
+            });
+        })
+        .response
+        .on_hover_text("Open any module here on a new file in this game");
+        if let Some((title, ext)) = chosen {
+            match new_editor_file(&project, title, ext) {
+                Ok(path) => {
+                    self.files_at = Instant::now() - Duration::from_secs(60);
+                    if !self.open_editor_tab(path.clone()) {
+                        let _ = std::fs::remove_file(path);
+                    }
+                }
+                Err(error) => notify(Level::Error, error),
+            }
+        }
+    }
+
     pub(super) fn close_embedded(&mut self, i: usize) {
         if i < self.emb.len() {
-            self.save_embedded(i);
+            if self.emb[i].unsaved() || self.probe_embedded(i) {
+                self.save_embedded(i);
+            }
             if self.emb[i].failed {
                 return;
             }
@@ -180,7 +214,7 @@ impl Engine {
                 .flat_map(|p| (p.files)())
                 .find(|f| f.0.ends_with(".png") && f.0 != "pixel_sheet.png")
                 .map(|f| std::fs::write(&e.path, &f.1).map(|_| f.1.len()).map_err(|er| er.to_string()))
-                .unwrap_or(Err("the editor has nothing to save yet".into()))
+                .unwrap_or_else(|| write_blank_like(&e.path))
         } else if ext == "wav" {
             let mut cx = TabCtx { gpu: &host.gpu, rs: &host.rs, shared: &mut host.shared, dt: 0.016 };
             e.tab
@@ -269,6 +303,40 @@ impl Engine {
             self.save_embedded_next = Some(index);
         }
     }
+}
+
+fn write_blank_like(path: &Path) -> Result<usize, String> {
+    let (w, h) = image::image_dimensions(path).map_err(|e| e.to_string())?;
+    let empty = vec![0u8; w as usize * h as usize * 4];
+    let bytes = crate::project::png(w, h, &empty, image::ExtendedColorType::Rgba8).map_err(|e| e.to_string())?;
+    std::fs::write(path, &bytes).map(|_| bytes.len()).map_err(|e| e.to_string())
+}
+
+pub(super) fn addable_editors() -> Vec<(&'static str, &'static str)> {
+    let mut list = vec![("Pixel", "png")];
+    list.extend(
+        crate::suite::MODULES
+            .iter()
+            .filter(|m| !m.ext.is_empty() && m.id != "engine" && crate::suite::built(m.id) && !m.tabs.is_empty())
+            .map(|m| (m.title, m.ext)),
+    );
+    list
+}
+
+pub(super) fn new_editor_file(project: &Path, title: &str, ext: &str) -> Result<PathBuf, String> {
+    let folder = project.join("kiln").join("editors");
+    std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
+    let stem: String = title.to_lowercase().chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '_' }).collect();
+    let target =
+        (1..1000).map(|n| folder.join(format!("{stem}_{n}.{ext}"))).find(|p| !p.exists()).ok_or("too many files of this kind already")?;
+    if ext == "png" {
+        let blank = crate::project::png(32, 32, &[0u8; 32 * 32 * 4], image::ExtendedColorType::Rgba8).map_err(|e| e.to_string())?;
+        std::fs::write(&target, blank).map_err(|e| e.to_string())?;
+    } else {
+        let entries = vec![("manifest.json".to_string(), crate::project::manifest())];
+        crate::project::write_zip(&target, &entries).map_err(|e| e.to_string())?;
+    }
+    Ok(target)
 }
 
 pub(super) fn keep_original(path: &Path) -> Result<(), String> {

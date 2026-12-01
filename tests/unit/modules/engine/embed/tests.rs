@@ -53,3 +53,19 @@ fn a_model_file_opens_in_the_model_editor_and_writes_back_as_glb() {
     assert_eq!(editor_for(&glb), Some(("Model".to_string(), "model", true)));
     std::fs::remove_dir_all(&dir).ok();
 }
+
+#[test]
+fn every_addable_editor_gets_a_new_file_it_can_edit() {
+    let dir = std::env::temp_dir().join(format!("kiln-add-editor-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let list = addable_editors();
+    assert!(list.len() > 8, "{list:?}");
+    for (title, ext) in &list {
+        let path = new_editor_file(&dir, title, ext).unwrap();
+        let again = new_editor_file(&dir, title, ext).unwrap();
+        assert_ne!(path, again);
+        let (module, _, writes) = editor_for(&path).unwrap_or_else(|| panic!("no editor for {ext}"));
+        assert!(writes, "{module} cannot write {ext}");
+    }
+    std::fs::remove_dir_all(&dir).ok();
+}

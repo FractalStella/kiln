@@ -5472,3 +5472,31 @@ fn e2e_play_heat_follows_the_player_and_marks_a_death_in_a_real_game() {
     assert_eq!(heat.dims, 2);
     assert!(heat.path.iter().all(|p| (30.0..300.0).contains(&p[0]) && (p[1] - 60.0).abs() < 0.1), "{:?}", &heat.path[..4]);
 }
+
+#[test]
+#[ignore]
+fn e2e_any_module_can_be_added_as_an_editor_and_the_selection_has_a_breadcrumb() {
+    if !need_engine() {
+        return;
+    }
+    let mut h = app();
+    let proj = new_game(&mut h, "2D project", "AddEditor");
+    station(&mut h, PLAY);
+    wait_frames(&mut h, 4);
+    until(&mut h, 60, "editors ready", |h| h.state().eng.emb_host.is_some());
+    for (title, ext) in crate::modules::engine::embed::addable_editors() {
+        let path = crate::modules::engine::embed::new_editor_file(&proj, title, ext).unwrap();
+        assert!(h.state_mut().eng.open_editor_tab(path), "{title} did not open");
+        wait_frames(&mut h, 3);
+        let index = h.state().eng.emb.len() - 1;
+        h.state_mut().eng.close_embedded(index);
+        wait_frames(&mut h, 2);
+        let note = h.state().eng.emb.get(index).map(|e| e.note.clone());
+        assert_eq!(h.state().eng.emb.len(), index, "{title} did not close: {note:?}");
+    }
+    let steps = crate::modules::engine::stage_overlay::crumbs("res://scenes/main.tscn", "Player/Sprite");
+    assert_eq!(
+        steps,
+        vec![("main".to_string(), ".".to_string()), ("Player".into(), "Player".into()), ("Sprite".into(), "Player/Sprite".into())]
+    );
+}
