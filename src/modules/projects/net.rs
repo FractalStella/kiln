@@ -296,7 +296,7 @@ pub fn pull(path: &Path, token: &str) -> Result<String, String> {
             return Err(format!("You and a teammate both changed {}. Open Git Tracker and pick which version to keep", c.join(", ")));
         }
         let tree = repo.find_tree(idx.write_tree().map_err(e)?).map_err(e)?;
-        let sig = repo.signature().map_err(|_| "Set your name and email first".to_string())?;
+        let sig = super::vcs::author(&repo)?;
         let head = repo.head().map_err(e)?.peel_to_commit().map_err(e)?;
         let theirs = repo.find_commit(fh.id()).map_err(e)?;
         let news = arrived(&repo, head.id(), theirs.id());

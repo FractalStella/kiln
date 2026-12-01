@@ -251,7 +251,7 @@ pub fn commit_all(path: &Path, msg: &str) -> Result<String, String> {
     idx.update_all(["*"].iter(), None).map_err(e)?;
     idx.write().map_err(e)?;
     let tree = repo.find_tree(idx.write_tree().map_err(e)?).map_err(e)?;
-    let sig = repo.signature().map_err(|_| "Set your name and email first (git user.name / user.email)".to_string())?;
+    let sig = super::vcs::author(&repo)?;
     let parent = repo.head().ok().and_then(|h| h.peel_to_commit().ok());
     if let Some(p) = &parent {
         if p.tree_id() == tree.id() {

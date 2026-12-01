@@ -58,7 +58,7 @@ pub fn rewrite(p: &Path, steps: &[Step]) -> Result<String, String> {
     let first = repo.find_commit(Oid::from_str(&before[0].id).map_err(e)?).map_err(e)?;
     let mut tip: Commit = first.parent(0).map_err(e)?;
     let base = tip.id();
-    let who = repo.signature().map_err(|_| "Set your name and email first (git user.name / user.email)".to_string())?;
+    let who = super::vcs::author(&repo)?;
     for step in steps {
         if step.action == Action::Drop {
             continue;

@@ -170,13 +170,21 @@ pub fn has_tracked_changes(p: &Path) -> bool {
 }
 
 pub fn author(repo: &Repository) -> Result<git2::Signature<'static>, String> {
-    if let Some(me) = crate::team::identity()
-        && !me.name.trim().is_empty()
-        && !me.email.trim().is_empty()
-    {
-        return git2::Signature::now(me.name.trim(), me.email.trim()).map_err(e);
+    let configured = repo.signature().ok();
+    if let Some(me) = crate::team::identity().filter(|m| !m.name.trim().is_empty()) {
+        let handle = me.github.trim().trim_start_matches('@').to_string();
+        let email = if !me.email.trim().is_empty() {
+            me.email.trim().to_string()
+        } else if let Some(mail) = configured.as_ref().and_then(|s| s.email().map(String::from)).filter(|m| !m.is_empty()) {
+            mail
+        } else if !handle.is_empty() {
+            format!("{handle}@users.noreply.github.com")
+        } else {
+            return Err(format!("Add your e-mail to {} in Team, so your commits can be matched to you", me.name.trim()));
+        };
+        return git2::Signature::now(me.name.trim(), &email).map_err(e);
     }
-    repo.signature().map_err(|_| "Choose who you are first: press “Who are you?” next to the commit button".to_string())
+    configured.ok_or_else(|| "Choose who you are first: press “Who are you?” at the top of Kiln".to_string())
 }
 
 pub fn commit_staged(p: &Path, msg: &str, amend: bool) -> Result<String, String> {
@@ -272,7 +280,7 @@ pub fn cherry_pick(p: &Path, rev: &str) -> Result<String, String> {
 
 pub fn stash_save(p: &Path, msg: &str) -> Result<(), String> {
     let mut repo = open(p)?;
-    let sig = repo.signature().map_err(e)?;
+    let sig = author(&repo)?;
     repo.stash_save(&sig, msg, Some(git2::StashFlags::INCLUDE_UNTRACKED)).map(|_| ()).map_err(e)
 }
 pub fn stash_list(p: &Path) -> Vec<String> {
@@ -302,7 +310,7 @@ pub fn tag_create(p: &Path, name: &str, msg: &str) -> Result<(), String> {
     if msg.trim().is_empty() {
         repo.tag_lightweight(name, &obj, false).map(|_| ()).map_err(e)
     } else {
-        let sig = repo.signature().map_err(e)?;
+        let sig = author(&repo)?;
         repo.tag(name, &obj, &sig, msg, false).map(|_| ()).map_err(e)
     }
 }
@@ -371,7 +379,7 @@ pub fn merge(p: &Path, branch: &str) -> Result<Merged, String> {
         return Ok(Merged::Conflicts(c));
     }
     let tree = repo.find_tree(idx.write_tree().map_err(e)?).map_err(e)?;
-    let sig = repo.signature().map_err(e)?;
+    let sig = author(&repo)?;
     let head = repo.head().map_err(e)?.peel_to_commit().map_err(e)?;
     let id = repo.commit(Some("HEAD"), &sig, &sig, &format!("Merge branch '{branch}'"), &tree, &[&head, &their]).map_err(e)?;
     repo.cleanup_state().map_err(e)?;
@@ -434,7 +442,7 @@ pub fn finish_merge(p: &Path, msg: &str) -> Result<String, String> {
     }
     let mut idx = repo.index().map_err(e)?;
     let tree = repo.find_tree(idx.write_tree().map_err(e)?).map_err(e)?;
-    let sig = repo.signature().map_err(e)?;
+    let sig = author(&repo)?;
     let head = repo.head().map_err(e)?.peel_to_commit().map_err(e)?;
     let mut parents = vec![head];
     if let Ok(m) = repo.find_reference("MERGE_HEAD").and_then(|r| r.peel_to_commit()) {
@@ -451,7 +459,7 @@ pub fn rebase(p: &Path, onto: &str) -> Result<String, String> {
     let up = repo.find_branch(onto, BranchType::Local).map_err(e)?.get().peel_to_commit().map_err(e)?;
     let upa = repo.find_annotated_commit(up.id()).map_err(e)?;
     let mut rb = repo.rebase(None, Some(&upa), None, None).map_err(e)?;
-    let sig = repo.signature().map_err(e)?;
+    let sig = author(&repo)?;
     let mut n = 0;
     while let Some(op) = rb.next() {
         op.map_err(e)?;
