@@ -11,6 +11,12 @@ extends CanvasLayer
 # (res://events/..., res://scenes/...) replace those files. An optional script is instanced and gets `mod_ready(mods)`.
 # New mods start enabled; the ones a player switches off are kept in the KilnSave setting mods_disabled.
 # Mods can run code: only install packs from people you trust.
+# Signing: a zip may carry kiln_mods/<id>/mod.sig, an RSA-SHA256 signature (base64) of every other file in the pack
+#   (sorted by name, name + bytes). With res://kiln/mods_key.pub in the game, `signed` is checked; `require_signed`
+#   refuses unsigned or tampered packs. Kiln signs packs in Build > Mods.
+# Script check: with `check_scripts` on, a mod script that touches files, the network, the OS, threads or loads other
+#   code is refused. GDScript has no real sandbox; this is a source check that stops the obvious cases.
+# Hot enabling: set_enabled(id, on, true) applies at once; packs that replace game files need a restart to turn off.
 
 ## Emitted after mods were loaded, with the ids that are active.
 signal loaded(ids: Array)
@@ -25,6 +31,13 @@ var _root: Control = null
 var _list: VBoxContainer = null
 var _mounted := {}
 var _extra := {}
+var require_signed := false
+var check_scripts := true
+var needs_restart := false
+const KEY_PATH := "res://kiln/mods_key.pub"
+const BANNED := ["OS.", "FileAccess", "DirAccess", "HTTPRequest", "HTTPClient", "StreamPeer", "PacketPeer", "TCPServer",
+	"UDPServer", "WebSocket", "ENet", "ProjectSettings", "ClassDB", "Engine.get_singleton", "Expression", "JavaScriptBridge",
+	"ResourceLoader", "set_script", "Thread", "Mutex", "Semaphore", "GDExtension", "load(\"user://", "Crypto", "quit("]
 
 
 func _ready() -> void:
@@ -64,6 +77,10 @@ func scan() -> Dictionary:
 				errors.append("%s has no mod.json under kiln_mods" % file_name)
 				continue
 			info["path"] = path
+			info["signed"] = verify(path, str(info["folder"])) if ext == "zip" else false
+			if require_signed and not info["signed"]:
+				errors.append("%s is not signed by this game's maker, so it was not loaded" % file_name)
+				continue
 			if found.has(info["id"]):
 				errors.append("%s uses the id %s that %s already has" % [file_name, info["id"], found[info["id"]]["path"].get_file()])
 				continue
@@ -76,11 +93,15 @@ func _peek(path: String) -> Dictionary:
 		var zip := ZIPReader.new()
 		if zip.open(path) != OK:
 			return {}
+		var replaces := Array(zip.get_files()).any(func(n: String) -> bool: return not n.begins_with("kiln_mods/"))
 		for entry in zip.get_files():
 			if entry.begins_with("kiln_mods/") and entry.ends_with("/mod.json"):
 				var parsed: Variant = JSON.parse_string(zip.read_file(entry).get_string_from_utf8())
 				zip.close()
-				return _clean(parsed, entry.split("/")[1])
+				var info := _clean(parsed, entry.split("/")[1])
+				if not info.is_empty():
+					info["replaces_files"] = replaces
+				return info
 		zip.close()
 		return {}
 	var sidecar := path.get_basename() + ".json"
@@ -115,7 +136,7 @@ func is_enabled(id: String) -> bool:
 
 
 ## Switches a mod on or off from the next start.
-func set_enabled(id: String, on: bool) -> void:
+func set_enabled(id: String, on: bool, live: bool = false) -> void:
 	var ids: Array = disabled_ids().duplicate()
 	if on:
 		ids.erase(id)
@@ -124,6 +145,8 @@ func set_enabled(id: String, on: bool) -> void:
 	var s := _save()
 	if s != null:
 		s.set_setting("mods_disabled", ids)
+	if live:
+		apply_now()
 
 
 ## Enabled mods sorted by [code]order[/code] then id.
@@ -180,13 +203,77 @@ func _mount(id: String) -> bool:
 	return true
 
 
+## The banned names a script source uses (empty when it passes the check).
+static func script_problems(source: String) -> Array:
+	var out: Array = []
+	for word in BANNED:
+		if source.contains(word):
+			out.append(word)
+	return out
+
+
+## The bytes a signature covers: every file but mod.sig, sorted, each as name then content.
+static func signed_bytes(path: String, folder: String) -> PackedByteArray:
+	var zip := ZIPReader.new()
+	var out := PackedByteArray()
+	if zip.open(path) != OK:
+		return out
+	var names: Array = Array(zip.get_files()).filter(func(n: String) -> bool: return n != "kiln_mods/%s/mod.sig" % folder and not n.ends_with("/"))
+	names.sort()
+	for n in names:
+		out.append_array(n.to_utf8_buffer())
+		out.append_array(zip.read_file(n))
+	zip.close()
+	return out
+
+
+## True when the pack's mod.sig matches this game's public key.
+func verify(path: String, folder: String) -> bool:
+	if not FileAccess.file_exists(KEY_PATH):
+		return false
+	var zip := ZIPReader.new()
+	if zip.open(path) != OK:
+		return false
+	var sig_name := "kiln_mods/%s/mod.sig" % folder
+	if not zip.file_exists(sig_name):
+		zip.close()
+		return false
+	var signature := Marshalls.base64_to_raw(zip.read_file(sig_name).get_string_from_utf8().strip_edges())
+	zip.close()
+	var key := CryptoKey.new()
+	if key.load(KEY_PATH, true) != OK:
+		return false
+	var hashing := HashingContext.new()
+	hashing.start(HashingContext.HASH_SHA256)
+	hashing.update(signed_bytes(path, folder))
+	return Crypto.new().verify(HashingContext.HASH_SHA256, hashing.finish(), signature, key)
+
+
+## Applies the enabled/disabled list now: stops scripts of mods turned off and reloads every mod's data.
+func apply_now() -> void:
+	var before: Array = active.duplicate()
+	for id in before:
+		if not is_enabled(id):
+			var node := get_node_or_null("Script_" + id)
+			if node != null:
+				node.queue_free()
+			if bool(found.get(id, {}).get("replaces_files", false)):
+				needs_restart = true
+	load_all()
+
+
 func _start_script(id: String) -> void:
 	var path := str(found[id].get("script", ""))
-	if path == "":
+	if path == "" or has_node("Script_" + id):
 		return
 	if not ResourceLoader.exists(path):
 		errors.append("%s: script %s is missing" % [id, path])
 		return
+	if check_scripts:
+		var problems := script_problems(FileAccess.get_file_as_string(path))
+		if not problems.is_empty():
+			errors.append("%s: the script uses %s, which mods may not use" % [id, ", ".join(problems)])
+			return
 	var script: Variant = load(path)
 	if script == null or not (script is GDScript):
 		errors.append("%s: script %s does not load" % [id, path])
@@ -358,7 +445,7 @@ func _refresh_window() -> void:
 		row.name = "Mod_" + id
 		row.text = "%s  v%s%s" % [info["name"], info["version"], ("  by " + str(info["author"])) if info.has("author") else ""]
 		row.button_pressed = is_enabled(id)
-		row.toggled.connect(func(on: bool) -> void: set_enabled(id, on))
+		row.toggled.connect(func(on: bool) -> void: set_enabled(id, on, true))
 		_list.add_child(row)
 	if found.is_empty():
 		var none := Label.new()

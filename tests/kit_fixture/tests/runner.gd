@@ -784,6 +784,8 @@ func _ready() -> void:
 	room.queue_free()
 	# --- mods
 	var MD = get_node("/root/KilnMods")
+	ok("mod scripts that touch files or the network are refused", MD.script_problems("var f = FileAccess.open(p, 1)\nvar h = HTTPRequest.new()").size() == 2 and MD.script_problems("func mod_ready(m):\n\tprint(1)").is_empty())
+	ok("unsigned packs are not trusted without a key", not MD.verify("user://none.zip", "x"))
 	S.set_setting("mods_disabled", [])
 	S.reset_data()
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("user://mods"))

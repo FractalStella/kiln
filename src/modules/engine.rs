@@ -94,6 +94,8 @@ mod live_sync;
 mod main_screen;
 #[path = "engine/project/merge.rs"]
 mod merge;
+#[path = "engine/core/mod_tools.rs"]
+mod mod_tools;
 #[path = "engine/debug/pad.rs"]
 mod pad;
 #[path = "engine/assets/parts.rs"]

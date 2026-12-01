@@ -1924,6 +1924,9 @@ impl Engine {
                 }
                 HTab::Fire => {
                     super::desk_export::ui(ui, &mut self.xf.desk, &proj, ctx);
+                    if kit_state(&proj, "mods") != "Not installed" {
+                        super::mod_tools::ui(ui, &proj);
+                    }
                     if embedded {
                         self.budget_card(ui, &proj);
                     }
