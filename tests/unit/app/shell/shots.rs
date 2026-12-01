@@ -111,6 +111,27 @@ fn ui_shots() {
         }
         image::save_buffer(format!("{dir}/{name}.png"), &px, w, h, image::ExtendedColorType::Rgba8).unwrap();
     };
+    if let Ok(folder) = crate::dev_env("KILN_SHOT_PROJECT") {
+        let folder = std::path::PathBuf::from(folder);
+        let f = app.ws.adopt(&folder).unwrap();
+        app.ws.current = Some(f);
+        crate::team::forget();
+        app.switch_to(None);
+        for _ in 0..6 {
+            render(&mut app, "project_home", &mut frame);
+            std::thread::sleep(std::time::Duration::from_millis(400));
+        }
+        for t in crate::dev_env("KILN_SHOT_TABS").unwrap_or_default().split(',').filter(|t| !t.is_empty()) {
+            if let Some(m) = suite::module(t) {
+                app.switch_to(Some(m));
+                for _ in 0..3 {
+                    render(&mut app, t, &mut frame);
+                    std::thread::sleep(std::time::Duration::from_millis(400));
+                }
+            }
+        }
+        return;
+    }
     if crate::dev_env("KILN_SHOT_WALL").is_ok() {
         app.prefs.wall =
             crate::dev_env("KILN_SHOT_WALL").unwrap_or_default().split(',').filter(|x| !x.is_empty()).map(String::from).collect();

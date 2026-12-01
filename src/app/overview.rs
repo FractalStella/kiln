@@ -14,8 +14,8 @@ use std::{
     time::Instant,
 };
 
-pub const WIDGETS: [(&str, &str); 5] =
-    [("git", "Latest changes"), ("tasks", "Tasks"), ("mine", "Mine"), ("bugs", "Playtest bugs"), ("jam", "Jam deadline")];
+pub const WIDGETS: [(&str, &str); 6] =
+    [("git", "Latest changes"), ("tasks", "Tasks"), ("team", "Team"), ("mine", "Mine"), ("bugs", "Playtest bugs"), ("jam", "Jam deadline")];
 
 #[derive(Clone, Default, Debug)]
 pub struct Commit {
@@ -461,6 +461,7 @@ impl Overview {
         };
         let mut cards: Vec<(&str, Box<dyn FnOnce(&mut egui::Ui, &mut Vec<Do>) + '_>)> = vec![];
         if let Some(git) = &data.git {
+            let people = people.clone();
             cards.push((
                 "git",
                 Box::new(move |ui, acts| {
@@ -478,7 +479,9 @@ impl Overview {
                         ),
                     );
                     for c in git.commits.iter().take(4) {
-                        if row(ui, theme::TEAL, &c.summary, &since(c.at)).on_hover_text(format!("{}\n{}", c.summary, c.who)).clicked() {
+                        let (who, tint) = name_of(&people, &c.who, &c.email).unwrap_or((c.who.clone(), theme::TEAL));
+                        let side = format!("{who} · {}", since(c.at));
+                        if row(ui, tint, &c.summary, &side).on_hover_text(format!("{}\nby {}", c.summary, c.who)).clicked() {
                             open(acts, "projects");
                         }
                     }
@@ -491,18 +494,23 @@ impl Overview {
                 }),
             ));
         }
+        let tasks_team = people.clone();
         cards.push((
             "tasks",
-            Box::new(|ui, acts| {
+            Box::new(move |ui, acts| {
+                let people = &tasks_team;
                 let cards = data.tasks.iter().filter(|t| t.line == 0).take(5);
                 let todos = data.tasks.iter().filter(|t| t.line > 0).take(5);
                 for t in cards.chain(todos) {
-                    if row(
-                        ui,
-                        if t.state >= 2 { theme::EMBER } else { theme::GOLD },
-                        &t.title,
-                        if t.due.is_empty() { &t.column } else { &t.due },
-                    )
+                    let owner = name_of(people, &t.who, "");
+                    let place = if t.due.is_empty() { t.column.clone() } else { t.due.clone() };
+                    let side = match &owner {
+                        Some((n, _)) => format!("{n} · {place}"),
+                        None if !t.who.trim().is_empty() => format!("{} · {place}", t.who.trim()),
+                        None => place,
+                    };
+                    let tint = owner.map_or(if t.state >= 2 { theme::EMBER } else { theme::GOLD }, |o| o.1);
+                    if row(ui, tint, &t.title, &side)
                     .clicked()
                     {
                         if t.line > 0 {
@@ -522,15 +530,47 @@ impl Overview {
                 }
             }),
         ));
+        if people.members.len() > 1 {
+            let team_now = people.clone();
+            cards.push((
+                "team",
+                Box::new(move |ui, acts| {
+                    for m in team_now.members.iter().filter(|m| !m.name.trim().is_empty()).take(8) {
+                        let solo = team::Team { members: vec![m.clone()], me: m.name.clone() };
+                        let open_cards = data.tasks.iter().filter(|t| mine(&solo, &t.who, "")).count();
+                        let commits = data.git.as_ref().map_or(0, |g| g.commits.iter().filter(|c| mine(&solo, &c.who, &c.email)).count());
+                        let name = if m.name == team_now.me { format!("{} (you)", m.name) } else { m.name.clone() };
+                        let side = format!("{open_cards} open · {commits} commit{}", if commits == 1 { "" } else { "s" });
+                        if row(ui, egui::Color32::from_rgb(m.colour[0], m.colour[1], m.colour[2]), &name, &side)
+                            .on_hover_text(if m.role.is_empty() { "Open Team".to_string() } else { format!("{}. Open Team", m.role) })
+                            .clicked()
+                        {
+                            open(acts, "team");
+                        }
+                    }
+                }),
+            ));
+        }
         let who = people.clone();
         cards.push((
             "mine",
             Box::new(move |ui, acts| {
                 let Some(me) = who.mine() else {
-                    quiet(ui, "Say who you are in Team to see your own work here.");
-                    if ui.button("Open Team").clicked() {
-                        open(acts, "team");
-                    }
+                    quiet(ui, "Who are you? Your commits and cards will carry your name.");
+                    ui.horizontal_wrapped(|ui| {
+                        for m in who.members.iter().filter(|m| !m.name.trim().is_empty()).take(6) {
+                            if ui.button(format!("I'm {}", m.name)).clicked() {
+                                let mut picked = who.clone();
+                                picked.me = m.name.clone();
+                                if let Err(e) = team::set_identity(picked.mine()).and_then(|_| team::store(&picked)) {
+                                    crate::tabs::notify(crate::tabs::Level::Error, e);
+                                }
+                            }
+                        }
+                        if ui.button("Someone else…").clicked() {
+                            open(acts, "team");
+                        }
+                    });
                     return;
                 };
                 quiet(ui, &format!("You are {}", me.name));
@@ -671,6 +711,12 @@ impl Overview {
 fn quiet(ui: &mut egui::Ui, text: &str) {
     ui.add(egui::Label::new(RichText::new(text).small().color(theme::BONE3)).wrap());
 }
+fn name_of(team: &team::Team, text: &str, email: &str) -> Option<(String, egui::Color32)> {
+    let m = team.who(email).or_else(|| team.who(text))?;
+    let name = if m.name == team.me { "you".to_string() } else { m.name.split_whitespace().next().unwrap_or(&m.name).to_string() };
+    Some((name, egui::Color32::from_rgb(m.colour[0], m.colour[1], m.colour[2])))
+}
+
 fn row(ui: &mut egui::Ui, tint: egui::Color32, title: &str, side: &str) -> egui::Response {
     let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 22.0), egui::Sense::click());
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, format!("{title} {side}")));

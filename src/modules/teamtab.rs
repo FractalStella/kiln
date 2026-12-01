@@ -212,6 +212,8 @@ impl Tab for TeamTab {
                 egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
                     for (k, m) in self.team.members.iter().enumerate() {
                         ui.horizontal(|ui| {
+                            ui.visuals_mut().selection.bg_fill = theme::INK3;
+                            ui.visuals_mut().selection.stroke = egui::Stroke::new(1.0, theme::BONE);
                             let (r, _) = ui.allocate_exact_size(vec2(22.0, 22.0), egui::Sense::hover());
                             ui.painter().circle_filled(r.center(), 10.0, egui::Color32::from_rgb(m.colour[0], m.colour[1], m.colour[2]));
                             ui.painter().text(
