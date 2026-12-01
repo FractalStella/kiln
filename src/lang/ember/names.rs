@@ -708,6 +708,11 @@ impl Rn {
             }
             Expr::Call(c, args) => {
                 if self.dir == Dir::ToGd {
+                    if let Some(shortcut) = csharp_shortcut(c, args, &self.d.members) {
+                        *e = shortcut;
+                        self.expr(e, callee);
+                        return;
+                    }
                     if let Expr::Member(b, n, _) = &**c {
                         if let Expr::Ident(t, _) = &**b {
                             if t == "GD" {
@@ -829,6 +834,46 @@ impl Rn {
                 }
             }
         }
+    }
+}
+
+fn csharp_shortcut<S: std::hash::BuildHasher>(callee: &Expr, args: &[Expr], own: &std::collections::HashSet<String, S>) -> Option<Expr> {
+    let ident = |n: &str| Expr::Ident(n.to_string(), Pos::default());
+    let member = |on: &Expr, n: &str| Expr::Member(Box::new(on.clone()), n.to_string(), Pos::default());
+    let call = |on: Expr, with: Vec<Expr>| Expr::Call(Box::new(on), with);
+    let Expr::Member(base, name, _) = callee else { return None };
+    if own.contains(name.as_str()) {
+        return None;
+    }
+    if let Expr::Ident(kind, _) = &**base {
+        match (kind.as_str(), name.as_str(), args.len()) {
+            ("Console", "WriteLine" | "Write", _) | ("Debug", "Log", _) => return Some(call(ident("print"), args.to_vec())),
+            ("int", "Parse", 1) => return Some(call(ident("int"), args.to_vec())),
+            ("float" | "double", "Parse", 1) => return Some(call(ident("float"), args.to_vec())),
+            ("Convert", "ToInt32", 1) => return Some(call(ident("int"), args.to_vec())),
+            ("Convert", "ToSingle" | "ToDouble", 1) => return Some(call(ident("float"), args.to_vec())),
+            ("Convert", "ToString", 1) => return Some(call(ident("str"), args.to_vec())),
+            ("string" | "String", "IsNullOrEmpty", 1) => return Some(Expr::Unary("not ".into(), Box::new(args[0].clone()))),
+            ("string" | "String", "Join", 2) => return Some(call(member(&args[0], "join"), vec![args[1].clone()])),
+            ("GD" | "Mathf", _, _) => return None,
+            _ => {}
+        }
+    }
+    let renamed = |to: &str| Some(call(member(base, to), args.to_vec()));
+    match (name.as_str(), args.len()) {
+        ("ToString", 0) => Some(call(ident("str"), vec![(**base).clone()])),
+        ("Contains", 1) => Some(Expr::Binary(Box::new(args[0].clone()), "in".into(), base.clone())),
+        ("ContainsKey", 1) => renamed("has"),
+        ("ToUpper", 0) => renamed("to_upper"),
+        ("ToLower", 0) => renamed("to_lower"),
+        ("StartsWith", 1) => renamed("begins_with"),
+        ("EndsWith", 1) => renamed("ends_with"),
+        ("Trim", 0) => renamed("strip_edges"),
+        ("IndexOf", 1) => renamed("find"),
+        ("Substring", 1 | 2) => renamed("substr"),
+        ("First", 0) => renamed("front"),
+        ("Last", 0) => renamed("back"),
+        _ => None,
     }
 }
 

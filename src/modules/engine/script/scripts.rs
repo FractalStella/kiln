@@ -190,6 +190,18 @@ pub fn language_label(path: &Path) -> &'static str {
     }
 }
 
+fn language_file() -> Option<PathBuf> {
+    crate::shell::data_dir(cfg!(test)).map(|d| d.join("script_language.txt"))
+}
+pub(super) fn last_language() -> u8 {
+    language_file().and_then(|f| std::fs::read_to_string(f).ok()).and_then(|t| t.trim().parse().ok()).filter(|k| *k <= SHARP).unwrap_or(2)
+}
+fn remember_language(kind: u8) {
+    if let Some(f) = language_file() {
+        let _ = std::fs::write(f, kind.to_string());
+    }
+}
+
 pub(super) fn new_script_window(
     ctx: &egui::Context,
     dir: &Path,
@@ -211,6 +223,8 @@ pub(super) fn new_script_window(
         let mut languages: Vec<(u8, &str, &str)> = LANGUAGES.to_vec();
         if sharp_ready { languages.push((SHARP, "C#", "Real C#, with completion and error checking as you type. Desktop only: C# games cannot be exported to the web.")); }
         else if *kind == SHARP { *kind = LANGUAGES[0].0; }
+        let last = last_language();
+        languages.sort_by_key(|l| l.0 != last);
         let items: Vec<crate::forge_ui::Brick> = languages.iter().map(|(_, label, blurb)| crate::forge_ui::Brick { title: label, tagline: "", icon: "text", glaze: theme::EMBER, tip_title: label, tip_body: blurb }).collect();
         let current: Option<usize> = languages.iter().position(|(value, _, _)| value == kind);
         if let Some(i) = crate::forge_ui::bricks(ui, 190.0, &items, current) { *kind = languages[i].0; }
@@ -260,6 +274,7 @@ pub(super) fn new_script_window(
                     let made = if *kind == SHARP { super::csharp_ui::add_script(project, dir, name, *template, &base).map(|source| (source.clone(), source)) } else { create_script(dir, name, *kind, *template, &base) };
                     match made {
                         Ok((source, runtime)) => {
+                            remember_language(*kind);
                             if let Some((part, _)) = attach.as_ref() {
                                 acts.push(Act::Select(part.clone()));
                                 acts.push(Act::SetProp("script".into(), res_path(project, &runtime)));
@@ -305,7 +320,7 @@ impl Engine {
             })
             .unwrap_or_else(|| "new_script".into());
         let template: u8 = if attach.is_some() { 1 } else { 0 };
-        self.dlg = Some(Dlg::NewScript { dir: self.scripts_dir(), name: stem, attach, kind: 2, template });
+        self.dlg = Some(Dlg::NewScript { dir: self.scripts_dir(), name: stem, attach, kind: last_language(), template });
     }
 
     pub(super) fn selected_part_attach(&self) -> (String, String) {

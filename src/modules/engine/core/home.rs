@@ -639,7 +639,7 @@ impl Engine {
             self.dlg = Some(Dlg::NewScene { dir: project.clone(), name: "new_scene".into(), root: if kind == "3D" { 1 } else { 0 } });
         }
         if new_script {
-            self.dlg = Some(Dlg::NewScript { dir: project.clone(), name: "new_script".into(), attach: None, kind: 0, template: 0 });
+            self.dlg = Some(Dlg::NewScript { dir: project.clone(), name: "new_script".into(), attach: None, kind: super::scripts::last_language(), template: 0 });
         }
         if switch {
             self.xf.x.start_open = true;
