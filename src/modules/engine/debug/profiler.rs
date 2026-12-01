@@ -113,6 +113,7 @@ pub struct Prof {
     pub results: HashMap<String, (bool, String)>,
     pub input: String,
     pub watch_at: Instant,
+    waiting: Option<(Vec<String>, std::sync::mpsc::Receiver<String>)>,
     pub functions: super::fn_profile::Functions,
 }
 
@@ -127,6 +128,7 @@ impl Default for Prof {
             results: HashMap::new(),
             input: String::new(),
             watch_at: Instant::now(),
+            waiting: None,
             functions: Default::default(),
         }
     }
@@ -239,6 +241,20 @@ fn chart(ui: &mut egui::Ui, title: &str, about: &str, unit: &str, values: &[f32]
     }
 }
 
+pub(super) fn watch_script(node: &str, expressions: &[String]) -> String {
+    let quoted = |text: &str| serde_json::to_string(text).unwrap_or_else(|_| "\"\"".into());
+    let list: Vec<String> = expressions.iter().map(|e| quoted(e)).collect();
+    format!(
+        "extends RefCounted\nfunc run():\n\tvar tree = Engine.get_main_loop()\n\tvar path := {}\n\tvar node: Node = null\n\tif path.begins_with(\"/\"):\n\t\tnode = tree.root.get_node_or_null(path)\n\telif tree.current_scene != null:\n\t\tnode = tree.current_scene if path == \".\" else tree.current_scene.get_node_or_null(path)\n\tif node == null:\n\t\tnode = tree.root.get_node_or_null(path)\n\tvar out := []\n\tfor text in [{}]:\n\t\tvar asked := Expression.new()\n\t\tif node == null:\n\t\t\tout.append([false, \"That node is gone\"])\n\t\telif asked.parse(text) != OK:\n\t\t\tout.append([false, asked.get_error_text()])\n\t\telse:\n\t\t\tvar value = asked.execute([], node, false)\n\t\t\tif asked.has_execute_failed():\n\t\t\t\tout.append([false, asked.get_error_text()])\n\t\t\telse:\n\t\t\t\tout.append([true, str(value)])\n\treturn JSON.stringify(out)\n",
+        quoted(node),
+        list.join(", ")
+    )
+}
+
+pub(super) fn watch_answers(reply: &str) -> Vec<(bool, String)> {
+    serde_json::from_str::<Vec<(bool, String)>>(reply.trim()).unwrap_or_default()
+}
+
 impl Engine {
     pub(super) fn profiler_active(&self) -> bool {
         self.bottom == Bottom::Profiler && self.playing && !self.xf.x.prof.paused
@@ -254,22 +270,33 @@ impl Engine {
         }
         self.xf.x.prof.watch_at = Instant::now();
         if self.game_host.is_some() {
-            for expression in self.xf.x.prof.watches.clone() {
-                let result: (bool, String) = match super::runtime_xform::watch_value(&expression, &self.remote_props) {
-                    Some(text) => (true, text),
-                    None => (
-                        false,
-                        "Not a property of this node. A running game can watch properties like position, position.x or velocity.length()"
-                            .to_string(),
-                    ),
-                };
-                self.xf.x.prof.results.insert(expression, result);
-            }
+            self.watch_in_game();
             return;
         }
         let selected: String = self.remote_sel.clone();
         for expression in self.xf.x.prof.watches.clone() {
             self.call("play_eval", json!([selected.clone(), expression.clone()]), Rk::Watch(expression));
+        }
+    }
+
+    fn watch_in_game(&mut self) {
+        if let Some(waiting) = &self.xf.x.prof.waiting {
+            match waiting.1.try_recv() {
+                Ok(reply) => {
+                    let asked = waiting.0.clone();
+                    self.xf.x.prof.waiting = None;
+                    for (expression, result) in asked.into_iter().zip(watch_answers(&reply)) {
+                        self.xf.x.prof.results.insert(expression, result);
+                    }
+                }
+                Err(std::sync::mpsc::TryRecvError::Empty) => return,
+                Err(std::sync::mpsc::TryRecvError::Disconnected) => self.xf.x.prof.waiting = None,
+            }
+        }
+        let expressions = self.xf.x.prof.watches.clone();
+        let script = watch_script(&self.remote_sel, &expressions);
+        if let Some(game) = &mut self.game_host {
+            self.xf.x.prof.waiting = Some((expressions, game.eval(&script)));
         }
     }
 

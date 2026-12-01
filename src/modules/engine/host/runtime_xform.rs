@@ -65,27 +65,6 @@ fn short(value: f64) -> String {
     text.trim_end_matches('0').trim_end_matches('.').to_string()
 }
 
-pub(super) fn watch_value(expression: &str, props: &[(String, String)]) -> Option<String> {
-    let expression: &str = expression.trim();
-    let find = |name: &str| props.iter().find(|(prop, _)| prop == name).map(|(_, value)| value.as_str());
-    if let Some(value) = find(expression) {
-        return Some(value.to_string());
-    }
-    let (name, tail): (&str, &str) = expression.rsplit_once('.')?;
-    let value: &str = find(name)?;
-    let parts: Vec<f64> = numbers_in(value);
-    if !value.contains('(') || parts.is_empty() {
-        return None;
-    }
-    match tail {
-        "x" => parts.first().map(|n| short(*n)),
-        "y" => parts.get(1).map(|n| short(*n)),
-        "z" => parts.get(2).map(|n| short(*n)),
-        "length()" => Some(short(parts.iter().map(|n| n * n).sum::<f64>().sqrt())),
-        _ => None,
-    }
-}
-
 #[cfg(test)]
 #[path = "../../../../tests/unit/modules/engine/runtime_xform/tests.rs"]
 mod tests;

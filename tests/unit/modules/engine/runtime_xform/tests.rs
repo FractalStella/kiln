@@ -47,21 +47,6 @@ fn scaling_never_flips_or_vanishes() {
 }
 
 #[test]
-fn watches_read_a_property_or_a_component_of_it() {
-    let mut list: Vec<(String, String)> = props();
-    list.push(("velocity".into(), "Vector2(3, 4)".into()));
-    list.push(("health".into(), "12".into()));
-    assert_eq!(watch_value("health", &list).as_deref(), Some("12"));
-    assert_eq!(watch_value(" position ", &list).as_deref(), Some("Vector2(7, 9)"));
-    assert_eq!(watch_value("position.y", &list).as_deref(), Some("9"));
-    assert_eq!(watch_value("scale.x", &list).as_deref(), Some("1.5"));
-    assert_eq!(watch_value("velocity.length()", &list).as_deref(), Some("5"));
-    assert_eq!(watch_value("health.x", &list), None);
-    assert_eq!(watch_value("missing", &list), None);
-    assert_eq!(watch_value("velocity.w", &list), None);
-}
-
-#[test]
 fn the_original_value_can_be_written_back() {
     let base: Base = base_from("Main", &props()).unwrap();
     assert_eq!(original(&base, "position").as_deref(), Some("Vector2(7.0000, 9.0000)"));

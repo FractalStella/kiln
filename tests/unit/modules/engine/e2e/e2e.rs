@@ -3705,8 +3705,19 @@ fn e2e_profiler_watches_a_property_of_a_running_part_without_a_pause() {
     until(&mut h, 30, "remote tree", |h| h.state().eng.remote["k"].as_array().is_some_and(|k| k.iter().any(|n| n["n"] == "Main")));
     h.state_mut().eng.remote_sel = "Main".into();
     h.state_mut().eng.remote_at = Instant::now() - Duration::from_secs(5);
-    until(&mut h, 30, "the watch answered", |h| h.state().eng.xf.x.prof.results.get("position.y").is_some_and(|r| r.0 && r.1 == "9"));
+    until(&mut h, 30, "the watch answered", |h| {
+        h.state().eng.xf.x.prof.results.get("position.y").is_some_and(|r| r.0 && r.1.trim_end_matches(".0") == "9")
+    });
     assert!(h.state().eng.xf.x.prof.results.get("nothing_here").is_some_and(|r| !r.0));
+    for expression in ["position.y * 2 + 1", "get_child_count() + 10", "str(name).to_upper()"] {
+        h.state_mut().eng.xf.x.prof.watches.push(expression.to_string());
+    }
+    until(&mut h, 30, "worked out expressions", |h| {
+        let results = &h.state().eng.xf.x.prof.results;
+        results.get("position.y * 2 + 1").is_some_and(|r| r.0 && r.1.starts_with("19"))
+            && results.get("get_child_count() + 10").is_some_and(|r| r.0)
+            && results.get("str(name).to_upper()").is_some_and(|r| r.0 && r.1 == r.1.to_uppercase())
+    });
 }
 
 #[test]

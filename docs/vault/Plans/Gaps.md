@@ -76,7 +76,6 @@ Every item above is assigned to R8–R17 in [[Engine]] ("Roadmap 2"). Items belo
 
 ## Game in its own process (2026-11-24)
 
-- [~] 2026-11-25 Profiler watches on a running part now work in process mode for properties of the picked part (`position`, `position.x`, `velocity.length()`; runtime_xform::watch_value reads the inspected properties, refreshed every 0.7 s; test e2e_profiler_watches_a_property_of_a_running_part_without_a_pause). Left: arbitrary expressions (`a + b`, method calls other than length()) still need a paused breakpoint or the in-process fallback.
 
 ## Genre study 2026-11-25 ([[GenreStudy]]: ten popular adult games checked against Kiln)
 - [~] 2026-11-25 G5 Battle kit: KilnBattle done (actors, enemies, skills, status effects with damage over time/skip/stat changes/wake on hit/confuse, element weakness, troops, exp/levels/gold/drops, win/lose/escape event lists, battle command, a battle window with menus; 36 engine checks). Left: a battle database editor in the Hub (JSON only today), animated battlers, side-view, party formation, summon/combo skills, boss phases beyond `hp_below`, battle backgrounds and music, sound per skill
