@@ -404,13 +404,14 @@ impl Overview {
                 acts.push(Do::SignIn);
             }
         } else if git.behind > 0 {
-            if theme::primary_button(
-                ui,
-                "import",
-                &format!("Get the team's work ({} new)", git.behind),
-                "Your teammates pushed commits you don't have yet. This pulls them",
-            )
-            .clicked()
+            if ui
+                .add(
+                    egui::Button::new(RichText::new(format!("↓  Get the team's work ({} new)", git.behind)).strong().color(theme::INK0))
+                        .fill(theme::WARN)
+                        .min_size(egui::vec2(0.0, 28.0)),
+                )
+                .on_hover_text("Your teammates pushed commits you don't have yet. This pulls them")
+                .clicked()
             {
                 acts.push(Do::Pull);
             }
