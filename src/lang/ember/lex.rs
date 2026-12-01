@@ -121,7 +121,7 @@ pub fn lex(src: &str, style: Style) -> Result<Vec<Tok>, Diag> {
             }
             if depth > 0 {
                 if let Some(&(_, base)) = lam.last() {
-                    if w <= base {
+                    if w <= base || (w < *indents.last().unwrap_or(&0) && !indents.contains(&w)) {
                         lam.pop();
                         while *indents.last().unwrap_or(&0) > base {
                             indents.pop();
@@ -152,6 +152,9 @@ pub fn lex(src: &str, style: Style) -> Result<Vec<Tok>, Diag> {
             continue;
         }
         let c = chars[i];
+        if !matches!(c, '\n' | '\r' | ' ' | '\t') {
+            line_start = false;
+        }
         if c == '\n' && style == Style::Gd && depth > 0 && lam.last().is_none_or(|l| l.0 != depth) && lambda_header_ends_here(&toks) {
             lam.push((depth, *indents.last().unwrap_or(&0)));
             push!(T::Nl, line, col, col + 1, false);
@@ -190,6 +193,20 @@ pub fn lex(src: &str, style: Style) -> Result<Vec<Tok>, Diag> {
             i += 1;
             line += 1;
             col = 0;
+            loop {
+                let mut j = i;
+                while j < n && (chars[j] == ' ' || chars[j] == '\t') {
+                    j += 1;
+                }
+                if j >= n || chars[j] != '#' {
+                    break;
+                }
+                while j < n && chars[j] != '\n' {
+                    j += 1;
+                }
+                i = (j + 1).min(n);
+                line += 1;
+            }
             continue;
         }
         let (l0, c0) = (line, col);
@@ -375,6 +392,22 @@ pub fn lex(src: &str, style: Style) -> Result<Vec<Tok>, Diag> {
             None => c.to_string(),
         };
         let w = s.chars().count() as u32;
+        if c == ',' && lam.last().is_some_and(|l| l.0 == depth) {
+            let mut j = i + 1;
+            while j < n && (chars[j] == ' ' || chars[j] == '\t' || chars[j] == '\r') {
+                j += 1;
+            }
+            if j >= n || chars[j] == '\n' || chars[j] == '#' {
+                let base = lam.pop().map(|l| l.1).unwrap_or(0);
+                if !matches!(toks.last().map(|t| &t.t), Some(T::Nl) | None) {
+                    push!(T::Nl, line, col, col, false);
+                }
+                while *indents.last().unwrap_or(&0) > base {
+                    indents.pop();
+                    push!(T::Dedent, line, 0, 0, false);
+                }
+            }
+        }
         match c {
             '(' | '[' | '{' => depth += 1,
             ')' | ']' | '}' => {

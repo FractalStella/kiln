@@ -69,3 +69,19 @@ fn human_bodies_load_pose_and_reach() {
         assert!(ids.iter().any(|i| *i >> 5 == 1));
     }
 }
+
+#[test]
+fn a_pinned_hand_stays_put_while_the_body_moves() {
+    let mut p = Prop { kind: 0, ..Default::default() };
+    for (j, e) in preset(1) {
+        p.pose.resize(17, [0.0; 3]);
+        p.pose[j] = e;
+    }
+    pin(&mut p, 7);
+    let target = Vec3::from_array(p.pins[0].1);
+    p.pose[1] = [12.0, 0.0, 0.0];
+    let drifted = joint_pos(&fk(&p), 7).distance(target);
+    assert!(hold_pins(&mut p));
+    let held = joint_pos(&fk(&p), 7).distance(target);
+    assert!(drifted > 0.02 && held < drifted * 0.2, "{drifted} {held}");
+}

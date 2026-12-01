@@ -215,6 +215,12 @@ fn kiln_against_the_whole_godot_gdscript_test_suite() {
                 error_scripts += 1;
                 if wanted.iter().any(|line| kiln_errors.iter().any(|(found, _)| found == line)) {
                     errors_found += 1;
+                } else {
+                    let first = expected_output
+                        .lines()
+                        .find(|l| l.contains("ERROR at line"))
+                        .unwrap_or_default();
+                    println!("MISSED {} {first}", name.rsplit('/').next().unwrap_or(""));
                 }
             }
         }
@@ -228,4 +234,36 @@ fn kiln_against_the_whole_godot_gdscript_test_suite() {
         println!("WARNING DIFF {problem}");
     }
     println!("--- scripts where Godot reports an error: {error_scripts}, Kiln reports one on the same line: {errors_found}");
+}
+
+#[test]
+#[ignore]
+fn probe_first_parse_error() {
+    let Ok(root) = std::env::var("KILN_GODOT_SRC") else { return };
+    let base = PathBuf::from(root).join("modules/gdscript/tests/scripts");
+    for name in [
+        "analyzer/features/lambda_cyclic_ref_body",
+        "parser/features/annotations",
+        "parser/features/continuation_lines_comments.bin",
+        "parser/features/if_after_lambda",
+        "parser/features/match",
+        "parser/features/match_array",
+        "parser/features/match_dictionary",
+        "parser/features/multiline_if",
+        "parser/features/super",
+    ] {
+        let Ok(source) = std::fs::read_to_string(base.join(format!("{name}.gd"))) else { continue };
+        match crate::ember::parse(&source, Style::Gd) {
+            Ok(_) => println!("PROBE ok {name}"),
+            Err(d) => {
+                let tokens = crate::ember::lex::lex(&source, Style::Gd).unwrap_or_default();
+                let near: Vec<String> = tokens
+                    .iter()
+                    .filter(|t| t.line + 3 >= d.line && t.line <= d.line)
+                    .map(|t| format!("{:?}", t.t))
+                    .collect();
+                println!("PROBE {name} line {} col {} {} :: {}", d.line + 1, d.col, d.msg, near.join(" "));
+            }
+        }
+    }
 }

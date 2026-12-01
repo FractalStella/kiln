@@ -328,7 +328,7 @@ impl P {
             let b = self.expr()?;
             return Ok(Expr::Ternary(Box::new(e), Box::new(a), Box::new(b)));
         }
-        if self.style == Style::Gd && self.is_id("if") {
+        if self.style == Style::Gd && self.is_id("if") && !(self.i > 0 && matches!(self.toks[self.i - 1].t, T::Dedent)) {
             self.next();
             let c = self.bin(1)?;
             if !self.eat_id("else") {
@@ -1006,7 +1006,10 @@ impl P {
                         }
                         while self.eat_op(";") {}
                     }
-                    if matches!(self.t(), T::Nl) {
+                    while let T::Nl | T::Comment(_) = self.t() {
+                        if let T::Comment(c) = self.t().clone() {
+                            sub.push(Item::Comment(c));
+                        }
                         self.next();
                     }
                     if matches!(self.t(), T::Indent) {
@@ -1351,6 +1354,10 @@ impl P {
                     }
                     if matches!(self.t(), T::Eof) {
                         break;
+                    }
+                    if self.is_id("pass") && matches!(self.at(1), T::Nl | T::Dedent | T::Eof) {
+                        self.next();
+                        continue;
                     }
                     let mut pats = vec![];
                     loop {
