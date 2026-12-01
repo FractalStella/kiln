@@ -241,7 +241,7 @@ pub(super) fn asked_renderer(project: &Path) -> String {
 }
 
 pub fn draws_with_opengl() -> bool {
-    cfg!(target_os = "linux") && std::env::var("KILN_GL").map_or(true, |v| v != "0")
+    std::env::var("KILN_GL").map_or(true, |v| v != "0")
 }
 
 pub(super) fn renderer_for(project: &Path) -> (Option<&'static str>, &'static str) {

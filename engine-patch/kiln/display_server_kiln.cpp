@@ -20,6 +20,11 @@
 #define EGL_PLATFORM_DEVICE_EXT 0x313F
 #endif
 #endif
+#if defined(GLES3_ENABLED) && defined(WINDOWS_ENABLED) && !defined(EGL_ENABLED)
+#include "drivers/gles3/rasterizer_gles3.h"
+#include <windows.h>
+#define KILN_WGL
+#endif
 #include "drivers/vulkan/rendering_context_driver_vulkan.h"
 #include "servers/rendering/renderer_rd/renderer_compositor_rd.h"
 #include "servers/rendering/rendering_device.h"
@@ -37,6 +42,9 @@ Vector<String> DisplayServerKiln::get_rendering_drivers_func() {
 #if defined(GLES3_ENABLED) && defined(EGL_ENABLED)
 	drivers.push_back("opengl3");
 	drivers.push_back("opengl3_es");
+#endif
+#ifdef KILN_WGL
+	drivers.push_back("opengl3");
 #endif
 	return drivers;
 }
@@ -273,7 +281,94 @@ static Error kiln_open_gl(bool p_es) {
 }
 #endif
 
+#ifdef KILN_WGL
+static HWND g_wgl_window = nullptr;
+static HDC g_wgl_dc = nullptr;
+static HGLRC g_wgl_context = nullptr;
+
+typedef HGLRC(WINAPI *KilnWglCreate)(HDC);
+typedef BOOL(WINAPI *KilnWglCurrent)(HDC, HGLRC);
+typedef BOOL(WINAPI *KilnWglDelete)(HGLRC);
+typedef PROC(WINAPI *KilnWglProc)(LPCSTR);
+static KilnWglCreate kiln_wgl_create = nullptr;
+static KilnWglCurrent kiln_wgl_current = nullptr;
+static KilnWglDelete kiln_wgl_delete = nullptr;
+static KilnWglProc kiln_wgl_proc = nullptr;
+
+static bool kiln_load_wgl() {
+	HMODULE library = LoadLibraryW(L"opengl32.dll");
+	if (!library) {
+		return false;
+	}
+	kiln_wgl_create = (KilnWglCreate)(void *)GetProcAddress(library, "wglCreateContext");
+	kiln_wgl_current = (KilnWglCurrent)(void *)GetProcAddress(library, "wglMakeCurrent");
+	kiln_wgl_delete = (KilnWglDelete)(void *)GetProcAddress(library, "wglDeleteContext");
+	kiln_wgl_proc = (KilnWglProc)(void *)GetProcAddress(library, "wglGetProcAddress");
+	return kiln_wgl_create && kiln_wgl_current && kiln_wgl_delete && kiln_wgl_proc;
+}
+
+static void kiln_close_wgl() {
+	if (g_wgl_context) {
+		kiln_wgl_current(nullptr, nullptr);
+		kiln_wgl_delete(g_wgl_context);
+		g_wgl_context = nullptr;
+	}
+	if (g_wgl_window) {
+		if (g_wgl_dc) {
+			ReleaseDC(g_wgl_window, g_wgl_dc);
+		}
+		DestroyWindow(g_wgl_window);
+		g_wgl_window = nullptr;
+		g_wgl_dc = nullptr;
+	}
+}
+
+static Error kiln_open_wgl() {
+	ERR_FAIL_COND_V_MSG(!kiln_load_wgl(), ERR_UNAVAILABLE, "opengl32.dll could not be loaded.");
+	WNDCLASSW kind = {};
+	kind.lpfnWndProc = DefWindowProcW;
+	kind.hInstance = GetModuleHandleW(nullptr);
+	kind.lpszClassName = L"KilnOffscreenGL";
+	kind.style = CS_OWNDC;
+	RegisterClassW(&kind);
+	g_wgl_window = CreateWindowExW(0, kind.lpszClassName, L"Kiln", WS_OVERLAPPEDWINDOW, 0, 0, 16, 16, nullptr, nullptr, kind.hInstance, nullptr);
+	ERR_FAIL_NULL_V_MSG(g_wgl_window, ERR_UNAVAILABLE, "The hidden OpenGL window could not be made.");
+	g_wgl_dc = GetDC(g_wgl_window);
+	PIXELFORMATDESCRIPTOR wanted = {};
+	wanted.nSize = sizeof(wanted);
+	wanted.nVersion = 1;
+	wanted.dwFlags = PFD_DRAW_TO_WINDOW | PFD_SUPPORT_OPENGL | PFD_DOUBLEBUFFER;
+	wanted.iPixelType = PFD_TYPE_RGBA;
+	wanted.cColorBits = 32;
+	wanted.cDepthBits = 24;
+	int format = ChoosePixelFormat(g_wgl_dc, &wanted);
+	ERR_FAIL_COND_V_MSG(!format || !SetPixelFormat(g_wgl_dc, format, &wanted), ERR_UNAVAILABLE, "No OpenGL pixel format.");
+	HGLRC first = kiln_wgl_create(g_wgl_dc);
+	ERR_FAIL_COND_V_MSG(!first || !kiln_wgl_current(g_wgl_dc, first), ERR_UNAVAILABLE, "OpenGL could not be started.");
+	typedef HGLRC(APIENTRY * KilnCreateContext)(HDC, HGLRC, const int *);
+	KilnCreateContext create = (KilnCreateContext)(void *)kiln_wgl_proc("wglCreateContextAttribsARB");
+	const int core[] = { 0x2091, 3, 0x2092, 3, 0x9126, 0x00000001, 0 };
+	g_wgl_context = create ? create(g_wgl_dc, nullptr, core) : nullptr;
+	kiln_wgl_current(nullptr, nullptr);
+	kiln_wgl_delete(first);
+	ERR_FAIL_NULL_V_MSG(g_wgl_context, ERR_UNAVAILABLE, "OpenGL 3.3 is not available.");
+	ERR_FAIL_COND_V(!kiln_wgl_current(g_wgl_dc, g_wgl_context), ERR_UNAVAILABLE);
+	return OK;
+}
+#endif
+
 Error DisplayServerKiln::init(const String &p_driver) {
+#ifdef KILN_WGL
+	if (p_driver.begins_with("opengl3")) {
+		Error opened = kiln_open_wgl();
+		if (opened != OK) {
+			kiln_close_wgl();
+			return opened;
+		}
+		RasterizerGLES3::make_current(true);
+		return OK;
+	}
+#endif
 #if defined(GLES3_ENABLED) && defined(EGL_ENABLED)
 	if (p_driver.begins_with("opengl3")) {
 		bool embedded = p_driver == "opengl3_es";
@@ -307,6 +402,9 @@ Error DisplayServerKiln::init(const String &p_driver) {
 }
 
 DisplayServerKiln::~DisplayServerKiln() {
+#ifdef KILN_WGL
+	kiln_close_wgl();
+#endif
 #if defined(GLES3_ENABLED) && defined(EGL_ENABLED)
 	kiln_close_gl();
 #endif
