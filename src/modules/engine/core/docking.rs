@@ -432,7 +432,8 @@ impl Engine {
                                         .size_range(60.0..=(room - 60.0 * place as f32).max(61.0))
                                         .show(ui, |ui| {
                                             self.dock_grip(ui, *other);
-                                            self.dock_body(ui, *other, acts)
+                                            self.dock_body(ui, *other, acts);
+                                            ui.take_available_space();
                                         });
                                 }
                                 egui::CentralPanel::default().frame(egui::Frame::NONE).show(ui, |ui| self.dock_body(ui, dock, acts));

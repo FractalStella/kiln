@@ -2621,6 +2621,48 @@ fn e2e_docks_can_be_dragged_to_any_side_or_floated_and_never_overlap_text() {
     );
     let bad = theme::text_overlaps(h.output());
     assert!(bad.is_empty(), "text overlaps after the reset: {bad:?}");
+    let left = docking::Side::Left as usize;
+    {
+        let layout = &mut h.state_mut().eng.xf.x.layout;
+        layout.set_side(docking::Dock::Traits, docking::Side::Left);
+        layout.split[left] = true;
+    }
+    h.run_steps(4);
+    let upper = grab(&mut h, "Move the Nodes panel");
+    let lower = grab(&mut h, "Move the Traits panel");
+    assert!(lower.y > upper.y + 100.0 && (lower.x - upper.x).abs() < 60.0, "split panels are not stacked: {upper:?} {lower:?}");
+    let bad = theme::text_overlaps(h.output());
+    assert!(bad.is_empty(), "text overlaps in a split side: {bad:?}");
+    println!("SPLIT grips {upper:?} {lower:?}");
+    let divider = (4..40)
+        .map(|up| egui::pos2(lower.x, lower.y - up as f32))
+        .find(|at| {
+            h.event(egui::Event::PointerMoved(*at));
+            h.run_steps(2);
+            h.output().platform_output.cursor_icon == egui::CursorIcon::ResizeVertical
+        })
+        .expect("a divider sits above the lower panel");
+    drag(&mut h, divider, divider + egui::vec2(0.0, -120.0), true);
+    let moved = grab(&mut h, "Move the Traits panel");
+    assert!(moved.y < lower.y - 60.0, "dragging the divider did not resize the split: {lower:?} {moved:?}");
+    {
+        let layout = &mut h.state_mut().eng.xf.x.layout;
+        layout.split[left] = false;
+        layout.tabbed[left] = true;
+    }
+    h.run_steps(4);
+    assert!(h.query_all_by_label("Move the Traits panel").next().is_none(), "the back tab still draws its handle");
+    assert_eq!(h.query_all_by_label_contains("Move the ").count(), 2, "only the front tab and the Library show handles");
+    h.get_by_label("Traits").click();
+    h.run_steps(4);
+    assert_eq!(h.state().eng.xf.x.layout.front[left], docking::Dock::Traits.index(), "clicking the tab did not bring Traits forward");
+    let bad = theme::text_overlaps(h.output());
+    assert!(bad.is_empty(), "text overlaps in a tabbed side: {bad:?}");
+    h.get_by_label("Move the Traits panel").focus();
+    h.run_steps(2);
+    h.key_press(egui::Key::ArrowRight);
+    h.run_steps(4);
+    assert_eq!(h.state().eng.xf.x.layout.side(docking::Dock::Traits), docking::Side::Right, "the keyboard did not move the panel");
 }
 
 #[test]
