@@ -308,6 +308,7 @@ pub(super) struct Studio {
     pub msg: String,
     pub goals: Vec<Value>,
     pub source: BTreeMap<String, String>,
+    pub source_rev: Option<u64>,
     pub langs: Vec<String>,
     pub lang: String,
     pub table: BTreeMap<String, String>,
@@ -655,9 +656,6 @@ fn export_for_steam(project: &Path, goals: &[Value]) -> Result<PathBuf, String> 
 pub(super) fn text_ui(ui: &mut egui::Ui, st: &mut Studio, proj: &Path) {
     crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Translations are saved in kiln/i18n/<language>.json.");
     theme::row(ui, |ui| {
-        if theme::quiet_button(ui, "Rescan events", "Find new and changed lines").clicked() {
-            st.source = extract_texts(proj);
-        }
         ui.label(RichText::new(format!("{} lines", st.source.len())).color(theme::BONE2).size(12.0));
         ui.separator();
         let cur = st.lang.clone();

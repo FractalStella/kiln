@@ -156,10 +156,6 @@ impl Engine {
                 self.xf.x.assets.open = true;
                 ui.close();
             }
-            if ui.button("Rescan").on_hover_text("Look at the folder again").clicked() {
-                acts.push(Act::RefreshFiles);
-                ui.close();
-            }
             ui.separator();
             ui.menu_button("Sort by", |ui| {
                 for (index, name) in super::libx::SORTS.iter().enumerate() {

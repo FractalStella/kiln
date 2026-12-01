@@ -1961,10 +1961,10 @@ impl Engine {
                             }
                         });
                     } else {
+                        let rev = self.xf.x.watch_rev;
                         theme::row(ui, |ui| {
-                            if theme::quiet_button(ui, "Refresh", "Scan events for Unlock commands").clicked()
-                                || hs.ledger.is_empty() && !hs.moments.is_empty()
-                            {
+                            if (hs.ledger.is_empty() || hs.ledger_rev != rev) && !hs.moments.is_empty() {
+                                hs.ledger_rev = rev;
                                 let (r, p) = build_ledger(&proj, &hs.moments);
                                 hs.ledger = r;
                                 hs.ledger_problems = p;
@@ -2400,6 +2400,10 @@ impl Engine {
                 HTab::Text => {
                     if !hs.st.loaded {
                         hs.st.load(&proj);
+                    }
+                    if hs.st.source_rev != Some(self.xf.x.watch_rev) {
+                        hs.st.source_rev = Some(self.xf.x.watch_rev);
+                        hs.st.source = super::studio::extract_texts(&proj);
                     }
                     super::studio::text_ui(ui, &mut hs.st, &proj);
                 }

@@ -30,3 +30,5 @@ vcs.rs = local git (all tested on temp repos); remote.rs = GitHub writes, device
 - Source: the board cards 238-290 and Plans/AimCheck, AimCheck2. Written 2026-11-30 from those lists; each line was not re-checked in the code.
 
 - 2026-12-01: now a panel over the current work (Settings menu / top bar), not a wall module. See Decisions "Panels, not modules".
+
+- 2026-12-01: Board conflicts combine by themselves on pull and merge; no Combine button.

@@ -53,9 +53,9 @@ fn a_board_conflict_in_git_is_combined() {
     commit(&origin, "theirs");
     std::fs::write(mine.join("plan.kboard"), kboard(&board(vec![("To do", vec![card(1, "Base", 1), card(2, "Mine", 1)])], 2))).unwrap();
     commit(&mine, "mine");
-    assert!(net::pull(&mine, "").is_err());
-    vcs::combine_board_conflict(&mine, "plan.kboard").unwrap();
-    vcs::finish_merge(&mine, "merged").unwrap();
+    let pulled = net::pull(&mine, "");
+    assert!(pulled.is_ok(), "{pulled:?}");
+    assert!(!vcs::in_merge(&mine));
     let bytes = std::fs::read(mine.join("plan.kboard")).unwrap();
     let entries = unzip(&bytes).unwrap();
     let doc: Value = serde_json::from_slice(&entries.iter().find(|e| e.0 == "board/boards.json").unwrap().1).unwrap();

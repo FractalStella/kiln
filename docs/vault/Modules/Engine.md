@@ -118,3 +118,5 @@ Host changes of the same night: READY 2 protocol version, input via `Input.parse
 - G6: Forge data reports failed saves.
 - G15: FBX and video reading in the background.
 - Source: the board cards 238-290 and Plans/AimCheck, AimCheck2. Written 2026-11-30 from those lists; each line was not re-checked in the code.
+
+- 2026-12-01: Library Rescan, Text Rescan events and Ledger Refresh removed: they follow the file watcher.

@@ -295,6 +295,9 @@ pub fn pull(path: &Path, token: &str) -> Result<String, String> {
             return Err(format!("The pull could not be merged. Nothing was changed ({})", x.message()));
         }
         let mut idx = repo.index().map_err(e)?;
+        if idx.has_conflicts() && super::vcs::auto_combine(path) > 0 {
+            idx.read(true).map_err(e)?;
+        }
         if idx.has_conflicts() {
             let c: Vec<String> = idx
                 .conflicts()

@@ -374,6 +374,9 @@ pub fn merge(p: &Path, branch: &str) -> Result<Merged, String> {
         return Err(format!("The merge could not start. Nothing was changed ({})", x.message()));
     }
     let mut idx = repo.index().map_err(e)?;
+    if idx.has_conflicts() && auto_combine(p) > 0 {
+        idx.read(true).map_err(e)?;
+    }
     if idx.has_conflicts() {
         let c: Vec<String> = idx
             .conflicts()
@@ -429,6 +432,15 @@ pub fn resolve(p: &Path, file: &str, side: &str) -> Result<(), String> {
     idx.conflict_remove(Path::new(file)).map_err(e)?;
     idx.add_path(Path::new(file)).map_err(e)?;
     idx.write().map_err(e)
+}
+pub fn auto_combine(p: &Path) -> usize {
+    let Ok(repo) = open(p) else { return 0 };
+    let Ok(idx) = repo.index() else { return 0 };
+    let files: Vec<String> = idx
+        .conflicts()
+        .map(|c| c.flatten().filter_map(|c| c.our.or(c.their).and_then(|x| String::from_utf8(x.path).ok())).collect())
+        .unwrap_or_default();
+    files.iter().filter(|f| f.ends_with(".kboard") && combine_board_conflict(p, f).is_ok()).count()
 }
 pub fn combine_board_conflict(p: &Path, file: &str) -> Result<(), String> {
     rescue(p, Some(file))?;

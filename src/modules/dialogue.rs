@@ -177,6 +177,7 @@ pub struct DialogueTab {
     ink_text: Option<(String, Vec<String>)>,
     look: Option<std::sync::Arc<egui::Style>>,
     ink_typed: Option<std::time::Instant>,
+    ink_seen: (u64, Option<std::time::Instant>),
 }
 
 impl DialogueTab {
@@ -218,6 +219,7 @@ impl DialogueTab {
             ink_text: None,
             look: None,
             ink_typed: None,
+            ink_seen: (0, None),
         }
     }
     fn mark_struct(&mut self) {
@@ -1727,7 +1729,7 @@ impl DialogueTab {
 
     fn ink_editor(&mut self, ui: &mut egui::Ui) {
         let Some((mut text, mut errors)) = self.ink_text.take() else { return };
-        let (mut close, mut reread) = (false, false);
+        let mut close = false;
         let mut changed = false;
         ui.horizontal_wrapped(|ui| {
             ui.label(RichText::new("Ink").strong());
@@ -1740,13 +1742,6 @@ impl DialogueTab {
                 .small()
                 .color(if errors.is_empty() { crate::theme::MOSS } else { crate::theme::WARN }),
             );
-            if ui
-                .button("Re-read from the graph")
-                .on_hover_text("Write the text again from the graph, after changing nodes by hand")
-                .clicked()
-            {
-                reread = true;
-            }
             if ui.button("Close").clicked() {
                 close = true;
             }
@@ -1771,6 +1766,7 @@ impl DialogueTab {
                 )
                 .changed();
         });
+        let typing = ui.ctx().memory(|m| m.has_focus(egui::Id::new("story_ink_text")));
         if changed {
             self.ink_typed = Some(std::time::Instant::now());
         }
@@ -1778,16 +1774,30 @@ impl DialogueTab {
             if at.elapsed().as_millis() >= 250 {
                 self.ink_typed = None;
                 match self.apply_ink_live(&text) {
-                    Ok(()) => errors.clear(),
+                    Ok(()) => {
+                        errors.clear();
+                        self.ink_seen.1 = None;
+                    }
                     Err(e) => errors = e,
                 }
             } else {
                 ui.ctx().request_repaint_after(std::time::Duration::from_millis(260));
             }
         }
-        if reread {
-            text = ink::to_ink(&self.d, "story", &self.gid);
-            errors.clear();
+        let sig = |s: &str| {
+            use std::hash::{Hash, Hasher};
+            let mut h = std::collections::hash_map::DefaultHasher::new();
+            s.hash(&mut h);
+            h.finish()
+        };
+        if self.ink_seen.1.is_none_or(|t| t.elapsed().as_millis() >= 400) && self.ink_typed.is_none() {
+            let now = ink::to_ink(&self.d, "story", &self.gid);
+            let s = sig(&now);
+            if self.ink_seen.1.is_some() && s != self.ink_seen.0 && !typing && errors.is_empty() {
+                text = now;
+            }
+            self.ink_seen = (s, Some(std::time::Instant::now()));
+            ui.ctx().request_repaint_after(std::time::Duration::from_millis(450));
         }
         if !close {
             self.ink_text = Some((text, errors));
