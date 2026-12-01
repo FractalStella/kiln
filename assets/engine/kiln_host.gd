@@ -1820,6 +1820,36 @@ func _api_snap(a):
 
 var xlist := []
 
+func _inside_any(n: Node, paths: Array) -> bool:
+	for other in paths:
+		var holder = _node(other)
+		if holder != null and holder != n and holder.is_ancestor_of(n):
+			return true
+	return false
+
+func _around_shared_middle(mode: String):
+	if xlist.size() < 2 or not (mode in ["rotate", "scale"]) or bool(xsnap.get("own", false)):
+		return
+	var flat := not (xlist[0]["node"] is Node3D)
+	var total = Vector2.ZERO if flat else Vector3.ZERO
+	var counted := 0
+	for e in xlist:
+		if (e["node"] is Node3D) != flat:
+			total += e["state"]["at"]
+			counted += 1
+	var middle = total / float(counted)
+	for e in xlist:
+		var n = e["node"]
+		if (n is Node3D) == flat:
+			continue
+		var offset = e["state"]["at"] - middle
+		if flat:
+			var turned: Transform2D = n.get_global_transform() * e["state"]["gt"].affine_inverse()
+			n.global_position = middle + turned.basis_xform(offset)
+		else:
+			var changed: Basis = n.global_transform.basis * e["state"]["g"].basis.inverse()
+			n.global_position = middle + changed * offset
+
 func _api_xbegin(a):
 	surface_faces.clear()
 	xlist = []
@@ -1835,7 +1865,12 @@ func _api_xbegin(a):
 			st = {"position": n.position, "rotation": n.rotation, "scale": n.scale}
 			if n is Control:
 				st["size"] = n.size
-		if not st.is_empty():
+		if not st.is_empty() and not _inside_any(n, paths):
+			if n is Node3D:
+				st["at"] = n.global_position
+			elif n is CanvasItem:
+				st["at"] = n.get_global_transform().origin
+				st["gt"] = n.get_global_transform()
 			xlist.append({"node": n, "state": st})
 	xnode = xlist[0]["node"] if xlist.size() > 0 else null
 	return _ok()
@@ -1929,6 +1964,7 @@ func _api_xdrag(a):
 		return _ok()
 	for e in xlist:
 		_xdrag_one(e["node"], e["state"], a)
+	_around_shared_middle(str(a[0]))
 	return _ok()
 
 func _xdrag_one(n, xstate: Dictionary, a):

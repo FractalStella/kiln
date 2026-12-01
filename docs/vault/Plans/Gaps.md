@@ -26,7 +26,6 @@ The user wants FULL coverage. Rule: whenever something is skipped, deferred, stu
 - [~] 2026-11-23 Fire: Add export preset (Windows, Linux, macOS, Web, Android; Linux + Web verified by a real export), template status + Download templates (never run for real: 1 GB). Left: Android keystore/signing, macOS notarisation, icons per platform, preset options editor
 
 ## R3 Editor panels: left out
-- [~] 2026-11-23 Done: rotate/scale gizmos 2D+3D, snapping, local/global axes, box select, multi-select (Ctrl-click, move/rotate/scale together), group (xform_test.sh, 15 checks). Left: grid drawing/guides/rulers, shared pivot for multi rotate/scale, multi-select in the Inspector (edits only the primary)
 - [~] 2026-11-23 Files drag onto tree rows (scenes/models instance, images add sprites). Left: drop into the viewport at the cursor, drag nodes in the viewport to reparent
 - [~] 2026-11-23 Done: Tiles panel (make a tile set from a sheet, palette, paint/erase in the view with undo) and Frames panel (sprite sheet to animation, fps/loop/play). Left: terrains/autotiles, multiple atlas sources, tile collision/physics layers, scene tiles, SpriteFrames from separate images, frame reorder, polygon/collision shape editing, Skeleton2D/bones, particles editor, navigation
 - [~] 2026-11-23 Done: NodePath picker (relative paths), file picker for resources, Array/Dictionary/Packed arrays as editable text. Left: structured array/dict editors, resource save/load as file, flags/layers editors, unit sliders, undo for sub-resource edits

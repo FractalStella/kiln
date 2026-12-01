@@ -5706,3 +5706,45 @@ fn e2e_saved_scenes_sounds_and_resources_reload_in_the_running_game() {
     assert!(wait_for(&mut h, 40, |h| log_count(h, "LIVE 1 3 8") > 0), "the scene did not restart with the new node");
     assert!(h.state().eng.playing);
 }
+
+#[test]
+#[ignore]
+fn e2e_several_nodes_turn_and_grow_around_their_shared_middle() {
+    if !need_engine() {
+        return;
+    }
+    let mut h = app();
+    let proj = new_game(&mut h, "2D project", "SharedPivot");
+    let path = proj.join("scenes/pivot.tscn");
+    std::fs::write(&path, "[gd_scene format=3]\n\n[node name=\"Main\" type=\"Node2D\"]\n\n[node name=\"Left\" type=\"Node2D\" parent=\".\"]\nposition = Vector2(0, 0)\n\n[node name=\"Right\" type=\"Node2D\" parent=\".\"]\nposition = Vector2(100, 0)\n\n[node name=\"Kid\" type=\"Node2D\" parent=\"Right\"]\nposition = Vector2(10, 0)\n").unwrap();
+    station(&mut h, STAGE);
+    wait_frames(&mut h, 2);
+    until(&mut h, 40, "scene open", |h| h.state().eng.scene.is_some());
+    h.state_mut().eng.open_scene("res://scenes/pivot.tscn".into());
+    until(&mut h, 30, "pivot scene", |h| h.state().eng.scene.as_ref().is_some_and(|s| s.path.ends_with("pivot.tscn")));
+    wait_frames(&mut h, 8);
+    let drag = |h: &mut H, args: serde_json::Value| {
+        h.state_mut().eng.call("xbegin", json!([["Left", "Right", "Right/Kid"]]), Rk::Quiet);
+        h.state_mut().eng.call("xdrag", args, Rk::Quiet);
+        h.state_mut().eng.call("xend", json!([]), Rk::Mut);
+        wait_frames(h, 4);
+        h.state_mut().eng.call("save", json!([]), Rk::Saved(false));
+        wait_frames(h, 30);
+        std::fs::read_to_string(h.state().eng.project().unwrap().join("scenes/pivot.tscn")).unwrap()
+    };
+    let turned = drag(&mut h, json!(["rotate", std::f64::consts::PI]));
+    let place = |text: &str, node: &str| -> (f32, f32) {
+        let body = text.split(&format!("name=\"{node}\"")).nth(1).unwrap().split("[node").next().unwrap();
+        let Some(line) = body.lines().find(|l| l.starts_with("position")) else { return (0.0, 0.0) };
+        let numbers: Vec<f32> = line.split(['(', ',', ')']).filter_map(|p| p.trim().parse().ok()).collect();
+        (numbers[0], numbers[1])
+    };
+    let near = |a: (f32, f32), b: (f32, f32)| (a.0 - b.0).abs() < 0.01 && (a.1 - b.1).abs() < 0.01;
+    assert!(near(place(&turned, "Left"), (100.0, 0.0)) && near(place(&turned, "Right"), (0.0, 0.0)), "{turned}");
+    assert!(near(place(&turned, "Kid"), (10.0, 0.0)), "a child of a selected node must not move twice:\n{turned}");
+    let grown = drag(&mut h, json!(["scale", 2.0, 2.0]));
+    assert!(near(place(&grown, "Left"), (150.0, 0.0)) && near(place(&grown, "Right"), (-50.0, 0.0)), "{grown}");
+    h.state_mut().eng.call("snap", json!([{"own": true}]), Rk::Quiet);
+    let alone = drag(&mut h, json!(["rotate", std::f64::consts::PI]));
+    assert!(near(place(&alone, "Left"), (150.0, 0.0)) && near(place(&alone, "Right"), (-50.0, 0.0)), "{alone}");
+}

@@ -13,6 +13,7 @@ pub struct Arrange {
     pub surface: bool,
     pub smart: bool,
     pub smart_sent: bool,
+    pub own_origins: bool,
     pub pivot_next: bool,
 }
 
@@ -29,6 +30,7 @@ impl Default for Arrange {
             surface: false,
             smart: false,
             smart_sent: false,
+            own_origins: false,
             pivot_next: false,
         }
     }
@@ -91,6 +93,14 @@ impl Engine {
             {
                 calls.push(("floor", json!([targets.clone()])));
                 ui.close();
+            }
+            if ui
+                .checkbox(&mut self.xf.x.arrange.own_origins, "Turn and resize each around itself")
+                .on_hover_text("Off: several selected nodes turn and grow around their shared middle")
+                .changed()
+            {
+                let own: bool = self.xf.x.arrange.own_origins;
+                calls.push(("snap", json!([{"own": own}])));
             }
             if !is3d {
                 ui.checkbox(&mut self.xf.x.arrange.smart, "Smart snap")
