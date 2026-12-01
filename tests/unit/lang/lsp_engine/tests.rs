@@ -57,3 +57,24 @@ fn node_paths_are_offered_relative_to_the_node_that_has_the_script() {
     assert_eq!(insertion_for_node("../Sun", false), "\"../Sun\"");
     assert_eq!(insertion_for_node("Arm", false), "Arm");
 }
+
+#[test]
+#[ignore]
+fn e2e_a_loose_script_and_an_unsaved_script_are_answered_by_the_engine() {
+    if crate::lint_worker::engine_binary().is_none() {
+        return;
+    }
+    let mut bridge = EngineBridge::new();
+    let folder = std::env::temp_dir().join(format!("kiln-loose-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    let loose = uri_of_path(&folder.join("alone.gd"));
+    let wrong = "extends Node\nfunc f():\n\tvar n: int = \"words\"\n";
+    let found = bridge.diagnostics(&loose, wrong, Style::Gd).expect("the engine answers outside a project");
+    assert!(found.iter().any(|d| d.line == 2 && !d.warn), "{found:?}");
+    std::fs::write(folder.join("project.godot"), "config_version=5\n").unwrap();
+    let unsaved = uri_of_path(&folder.join("never_saved.gd"));
+    let text = "extends Node\nvar speed := 2\nfunc f():\n\treturn speed\n";
+    let at = bridge.definition(&unsaved, text, Style::Gd, 3, 10).expect("engine").expect("found");
+    assert_eq!((at["uri"].as_str(), at["range"]["start"]["line"].as_u64()), (Some(unsaved.as_str()), Some(1)));
+    let _ = std::fs::remove_dir_all(folder);
+}

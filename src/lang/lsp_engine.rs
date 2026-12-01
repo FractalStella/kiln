@@ -219,6 +219,16 @@ pub fn insertion_for_node(path: &str, quoted: bool) -> String {
     if quoted || (plain && !path.starts_with("..")) { path.to_string() } else { format!("\"{path}\"") }
 }
 
+pub fn loose_project(base: &Path) -> Option<PathBuf> {
+    let root = base.join("kiln-loose-scripts");
+    std::fs::create_dir_all(&root).ok()?;
+    let settings = root.join("project.godot");
+    if !settings.is_file() {
+        std::fs::write(settings, "config_version=5\n\n[application]\n\nconfig/name=\"Loose scripts\"\n").ok()?;
+    }
+    Some(root)
+}
+
 pub struct EngineBridge {
     engine: Option<PathBuf>,
     workers: HashMap<PathBuf, LintWorker>,
@@ -246,8 +256,11 @@ impl EngineBridge {
             return None;
         }
         let path: PathBuf = path_of_uri(uri)?;
-        let root: PathBuf = project_root(&path)?;
-        let res: String = if path.exists() { resource_path(&root, &path.with_extension("gd")) } else { shadow_res(&root, &path, text)? };
+        let (root, inside): (PathBuf, bool) = match project_root(&path) {
+            Some(root) => (root, true),
+            None => (loose_project(&crate::shell::data_dir(cfg!(test)).unwrap_or_else(std::env::temp_dir))?, false),
+        };
+        let res: String = if inside && path.exists() { resource_path(&root, &path.with_extension("gd")) } else { shadow_res(&root, &path, text)? };
         Some(Prepared { root, res })
     }
 
@@ -260,6 +273,9 @@ impl EngineBridge {
             self.workers.remove(root);
         }
         if !self.workers.contains_key(root) {
+            if !root.join(".godot").join("global_script_class_cache.cfg").is_file() {
+                let _ = crate::tabs::engine::host::import_project(&engine, root, false);
+            }
             match LintWorker::start(&engine, root) {
                 Ok(worker) => {
                     self.workers.insert(root.to_path_buf(), worker);
