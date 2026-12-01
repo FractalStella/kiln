@@ -28,6 +28,9 @@ pub struct EditorPrefs {
     pub confirm_discard: bool,
     pub show_known_godot_messages: bool,
     pub wrap_lines: bool,
+    pub code_theme: u8,
+    pub spell_check: bool,
+    pub undo_pause: f32,
     pub external_on_open: bool,
     pub clear_output_on_play: bool,
     pub restore_scenes: bool,
@@ -59,6 +62,9 @@ impl Default for EditorPrefs {
             confirm_discard: true,
             show_known_godot_messages: false,
             wrap_lines: false,
+            code_theme: 0,
+            spell_check: true,
+            undo_pause: 1.0,
             external_on_open: false,
             clear_output_on_play: true,
             restore_scenes: true,
@@ -115,7 +121,15 @@ const ACCENTS: [(&str, Color32); 4] = [
     ("Violet", Color32::from_rgb(150, 110, 210)),
 ];
 
-const ITEMS: [(usize, &str, &str, &str); 26] = [
+const ITEMS: [(usize, &str, &str, &str); 29] = [
+    (1, "code_theme", "Code colours", "How keywords, names, strings and comments are coloured"),
+    (
+        1,
+        "spell_check",
+        "Check spelling in comments and text",
+        "Underlines unknown words in comments and strings (needs a dictionary, as in Scribe)",
+    ),
+    (1, "undo_pause", "Undo step length (seconds)", "Typing without a pause this long becomes one undo step"),
     (1, "wrap_lines", "Wrap long lines", "Long lines continue underneath instead of scrolling sideways"),
     (1, "external_on_open", "Open files with", "The program a script or text file opens in when you double-click it"),
     (6, "clear_output_on_play", "Clear the output on Play", "Start every run with an empty Output panel"),
@@ -174,6 +188,9 @@ pub(super) fn reset_item(prefs: &mut EditorPrefs, defaults: &EditorPrefs, id: &s
         "autosave_minutes" => prefs.autosave_minutes = defaults.autosave_minutes,
         "show_known_godot_messages" => prefs.show_known_godot_messages = defaults.show_known_godot_messages,
         "wrap_lines" => prefs.wrap_lines = defaults.wrap_lines,
+        "code_theme" => prefs.code_theme = defaults.code_theme,
+        "spell_check" => prefs.spell_check = defaults.spell_check,
+        "undo_pause" => prefs.undo_pause = defaults.undo_pause,
         "external_on_open" => prefs.external_on_open = defaults.external_on_open,
         "clear_output_on_play" => prefs.clear_output_on_play = defaults.clear_output_on_play,
         "restore_scenes" => prefs.restore_scenes = defaults.restore_scenes,
@@ -215,6 +232,13 @@ fn control(prefs: &mut EditorPrefs, ui: &mut egui::Ui, id: &str) {
         "autosave_minutes" => drop(ui.add(egui::DragValue::new(&mut prefs.autosave_minutes).range(0..=240))),
         "show_known_godot_messages" => drop(ui.checkbox(&mut prefs.show_known_godot_messages, "")),
         "wrap_lines" => drop(ui.checkbox(&mut prefs.wrap_lines, "")),
+        "code_theme" => {
+            for (i, name) in super::ide_ui::CODE_THEMES.iter().enumerate() {
+                ui.selectable_value(&mut prefs.code_theme, i as u8, *name);
+            }
+        }
+        "spell_check" => drop(ui.checkbox(&mut prefs.spell_check, "")),
+        "undo_pause" => drop(ui.add(egui::DragValue::new(&mut prefs.undo_pause).speed(0.05).range(0.2..=5.0))),
         "external_on_open" => super::ide_pick::picker(ui, &mut prefs.external_editor, &mut prefs.external_on_open),
         "clear_output_on_play" => drop(ui.checkbox(&mut prefs.clear_output_on_play, "")),
         "restore_scenes" => drop(ui.checkbox(&mut prefs.restore_scenes, "")),

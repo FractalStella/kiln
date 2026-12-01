@@ -132,6 +132,8 @@ pub(super) enum EditorAct {
     Save,
     GotoLine,
     Breakpoint,
+    Callers,
+    Implementations,
 }
 
 pub(super) struct OpenFile {

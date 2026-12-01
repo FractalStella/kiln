@@ -83,6 +83,9 @@ fn every_setting_can_be_reset_and_new_ones_persist() {
         external_on_open: true,
         clear_output_on_play: false,
         restore_scenes: false,
+        code_theme: 2,
+        spell_check: false,
+        undo_pause: 2.5,
     };
     for (_, id, _, _) in ITEMS {
         reset_item(&mut prefs, &defaults, id);

@@ -7,6 +7,38 @@ use eframe::egui::{
 };
 use std::hash::{Hash, Hasher};
 
+pub(super) const CODE_THEMES: [&str; 3] = ["Kiln", "Calm", "High contrast"];
+const CODE_COLOURS: [[Color32; 7]; 3] = [
+    [
+        Color32::from_rgb(240, 140, 90),
+        Color32::from_rgb(110, 175, 240),
+        Color32::from_rgb(150, 205, 120),
+        Color32::from_rgb(220, 180, 110),
+        Color32::from_rgb(120, 108, 100),
+        Color32::from_rgb(235, 220, 170),
+        Color32::from_rgb(190, 150, 230),
+    ],
+    [
+        Color32::from_rgb(200, 160, 220),
+        Color32::from_rgb(130, 190, 200),
+        Color32::from_rgb(170, 200, 150),
+        Color32::from_rgb(210, 190, 150),
+        Color32::from_rgb(110, 115, 120),
+        Color32::from_rgb(210, 210, 200),
+        Color32::from_rgb(160, 170, 220),
+    ],
+    [
+        Color32::from_rgb(255, 170, 60),
+        Color32::from_rgb(90, 200, 255),
+        Color32::from_rgb(140, 240, 110),
+        Color32::from_rgb(255, 220, 90),
+        Color32::from_rgb(170, 160, 150),
+        Color32::from_rgb(255, 255, 255),
+        Color32::from_rgb(230, 140, 255),
+    ],
+];
+pub(super) static CODE_THEME: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+
 pub(super) fn hash_of(s: &str) -> u64 {
     let mut h = std::collections::hash_map::DefaultHasher::new();
     s.hash(&mut h);
@@ -169,13 +201,8 @@ pub(super) fn highlight_as(text: &str, style: Style, plain: bool, font: FontId, 
     } else {
         ide::KEYWORDS_CS
     };
-    let col_kw = Color32::from_rgb(240, 140, 90);
-    let col_ty = Color32::from_rgb(110, 175, 240);
-    let col_str = Color32::from_rgb(150, 205, 120);
-    let col_num = Color32::from_rgb(220, 180, 110);
-    let col_cm = Color32::from_rgb(120, 108, 100);
-    let col_fn = Color32::from_rgb(235, 220, 170);
-    let col_an = Color32::from_rgb(190, 150, 230);
+    let [col_kw, col_ty, col_str, col_num, col_cm, col_fn, col_an] =
+        CODE_COLOURS[(CODE_THEME.load(std::sync::atomic::Ordering::Relaxed) as usize).min(CODE_COLOURS.len() - 1)];
     let mut push = |s: &str, c: Color32| {
         job.append(s, 0.0, TextFormat { font_id: font.clone(), color: c, ..Default::default() });
     };
@@ -735,9 +762,34 @@ impl Engine {
             self.center = 0;
             return;
         }
-        let mut f = self.open_files.remove(i);
-        self.edit_file(ui, &mut f, acts);
-        self.open_files.insert(i, f);
+        let current = self.open_files[i].path.clone();
+        let beside = self.xf.x.code.split.clone().filter(|p| *p != current).and_then(|p| self.open_files.iter().position(|o| o.path == p));
+        let Some(other) = beside.filter(|_| ui.available_width() > 700.0) else {
+            let mut f = self.open_files.remove(i);
+            self.edit_file(ui, &mut f, acts);
+            self.open_files.insert(i, f);
+            return;
+        };
+        let (first, second) = if i < other { (i, other) } else { (other, i) };
+        let mut b = self.open_files.remove(second);
+        let mut a = self.open_files.remove(first);
+        let (main, side) = if i < other { (&mut a, &mut b) } else { (&mut b, &mut a) };
+        ui.columns(2, |columns| {
+            self.edit_file(&mut columns[0], main, acts);
+            columns[1].horizontal(|ui| {
+                ui.label(
+                    egui::RichText::new(side.path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default())
+                        .size(12.0)
+                        .color(theme::BONE2),
+                );
+                if theme::sbtn(ui, "×").on_hover_text("Close the side view").clicked() {
+                    self.xf.x.code.split = None;
+                }
+            });
+            self.edit_file(&mut columns[1], side, acts);
+        });
+        self.open_files.insert(first, a);
+        self.open_files.insert(second, b);
     }
 
     fn edit_file(&mut self, ui: &mut egui::Ui, f: &mut OpenFile, acts: &mut Vec<Act>) {
@@ -1065,6 +1117,8 @@ impl Engine {
         let id = egui::Id::new(("ide_edit", &f.path));
         let focused = ctx.memory(|m| m.has_focus(id));
         let prefs: super::editor_prefs::EditorPrefs = self.xf.x.ep.prefs.clone();
+        CODE_THEME.store(prefs.code_theme, std::sync::atomic::Ordering::Relaxed);
+        super::code_extras::undo_steps(&ctx, id, prefs.undo_pause);
         let before_text: Option<String> = (self.xf.x.code.folds.get(&f.path).is_some_and(|s| !s.is_empty())
             || self.xf.x.code.bookmarks.get(&f.path).is_some_and(|s| !s.is_empty()))
         .then(|| f.text.clone());
@@ -1135,7 +1189,11 @@ impl Engine {
                         let top = out.galley_pos;
                         let galley = out.galley.clone();
                         let painter = ui.painter();
-                        if let Some(r) = out.cursor_range {
+                        if let Some(moved) =
+                            super::code_extras::drag_text(&ctx, id, &out.response, &galley, top, &mut f.text, out.cursor_range)
+                        {
+                            f.cursor = moved;
+                        } else if let Some(r) = out.cursor_range {
                             f.cursor = r.primary.index.0;
                         }
                         if let Some((l, c)) = f.goto.take() {
@@ -1317,6 +1375,15 @@ impl Engine {
                                     top + vec2(rb.min.x.max(ra.min.x + 6.0), ra.max.y - 1.0),
                                     if d.warn { crate::theme::WARN } else { crate::theme::DANGER },
                                 );
+                            }
+                        }
+                        if prefs.spell_check && code {
+                            for (a, b) in super::code_extras::spelling_marks(&ctx, &f.text, style) {
+                                let (ra, rb) = (galley.pos_from_cursor(CCursor::new(a)), galley.pos_from_cursor(CCursor::new(b)));
+                                let (la, _) = line_col(&f.text, a);
+                                if (ra.min.y - rb.min.y).abs() < 1.0 && !hidden.contains(&la) {
+                                    zig(painter, top + vec2(ra.min.x, ra.max.y - 1.0), top + vec2(rb.min.x, ra.max.y - 1.0), theme::TEAL);
+                                }
                             }
                         }
                         if focused && code {
@@ -1637,6 +1704,22 @@ impl Engine {
                         acts.push(Act::Dlg(Dlg::Refs(format!("References to {w}"), rows)));
                     }
                 }
+                EditorAct::Callers | EditorAct::Implementations => {
+                    let (l, c) = line_col(&f.text, f.cursor);
+                    if let Some((w, _, _)) = ide::word_at(&f.text, l, c) {
+                        let mut rows: Vec<(PathBuf, u32, u32, String)> = ide::references(&f.text, style, &w, None)
+                            .into_iter()
+                            .map(|(a, b, _)| (f.path.clone(), a, b, f.text.split('\n').nth(a as usize).unwrap_or("").trim().to_string()))
+                            .collect();
+                        rows.extend(self.project_refs(&w, &f.path, style));
+                        let callers = matches!(a, EditorAct::Callers);
+                        rows.retain(
+                            |row| if callers { super::code_extras::calls(&row.3, &w) } else { super::code_extras::defines(&row.3, &w) },
+                        );
+                        let title = if callers { format!("Calls to {w}") } else { format!("Where {w} is written") };
+                        acts.push(Act::Dlg(Dlg::Refs(title, rows)));
+                    }
+                }
                 EditorAct::Rename => {
                     let (l, c) = line_col(&f.text, f.cursor);
                     if let Some((w, _, _)) = ide::word_at(&f.text, l, c) {
@@ -1700,6 +1783,8 @@ impl Engine {
             row(ui, named, "Show documentation", "F1", EditorAct::Docs);
             row(ui, named, "Find all references", "Shift+F12", EditorAct::References);
             row(ui, named, "Rename everywhere…", "F2", EditorAct::Rename);
+            row(ui, named, "Who calls this", "", EditorAct::Callers);
+            row(ui, named, "Where it is written", "", EditorAct::Implementations);
             ui.separator();
             row(ui, true, "Format the file", "Alt+Shift+F", EditorAct::Format);
             row(ui, true, "Find in this file", "Ctrl+F", EditorAct::Find(false));

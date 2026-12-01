@@ -11,6 +11,7 @@ pub struct CodeState {
     pub carets_for: PathBuf,
     pub scripts_open: bool,
     pub scripts_filter: String,
+    pub split: Option<PathBuf>,
 }
 
 fn indent_of(line: &str) -> usize {
@@ -442,6 +443,42 @@ impl Engine {
                 acts.push(Act::Call("evaluate", json!([selected]), Rk::Evaluated(f.path.clone(), selection.0, selection.1)));
                 ui.close();
             }
+            let gd = Engine::style_of(f) == crate::ember::Style::Gd && f.kind != FKind::Cs;
+            if ui
+                .add_enabled(gd && !selected.trim().is_empty(), egui::Button::new("Make a function from the selection"))
+                .on_disabled_hover_text("Select whole lines inside a function of a GDScript-style script")
+                .clicked()
+            {
+                let mut n = 1;
+                while f.text.contains(&format!("func extracted_{n}(")) {
+                    n += 1;
+                }
+                match extract_function(&f.text, selection.0, selection.1, &format!("extracted_{n}")) {
+                    Ok(next) => {
+                        f.text = next;
+                        crate::tabs::notify(crate::tabs::Level::Info, format!("Made extracted_{n}(). Rename it with F2"));
+                    }
+                    Err(why) => crate::tabs::notify(crate::tabs::Level::Warn, why),
+                }
+                ui.close();
+            }
+            ui.menu_button("Show another script beside it", |ui| {
+                let others: Vec<PathBuf> = self.open_files.iter().map(|o| o.path.clone()).filter(|p| *p != f.path).collect();
+                if others.is_empty() {
+                    ui.label("Open a second script first");
+                }
+                for other in others {
+                    let name = other.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                    if ui.selectable_label(self.xf.x.code.split.as_ref() == Some(&other), name).clicked() {
+                        self.xf.x.code.split = Some(other);
+                        ui.close();
+                    }
+                }
+                if self.xf.x.code.split.is_some() && ui.button("Close the side view").clicked() {
+                    self.xf.x.code.split = None;
+                    ui.close();
+                }
+            });
             if ui
                 .add_enabled(!self.xf.x.ep.prefs.external_editor.trim().is_empty(), egui::Button::new("Open in the external editor"))
                 .on_disabled_hover_text("Set an external editor in Preferences first")
@@ -570,3 +607,300 @@ fn ide_word(text: &str, cursor: usize) -> String {
 #[cfg(test)]
 #[path = "../../../../tests/unit/modules/engine/code_extras/tests.rs"]
 mod tests;
+
+pub(super) fn undo_steps(ctx: &egui::Context, id: egui::Id, pause: f32) {
+    let applied = id.with("undo_pause");
+    if ctx.data(|d| d.get_temp::<f32>(applied)) == Some(pause) {
+        return;
+    }
+    let mut state = egui::text_edit::TextEditState::load(ctx, id).unwrap_or_default();
+    let settings = egui::util::undoer::Settings { stable_time: pause.clamp(0.2, 5.0), ..Default::default() };
+    state.set_undoer(egui::util::undoer::Undoer::with_settings(settings));
+    state.store(ctx, id);
+    ctx.data_mut(|d| d.insert_temp(applied, pause));
+}
+
+fn dictionary() -> Option<&'static crate::tabs::office::scribe::rich::proof::Dictionary> {
+    static WORDS: std::sync::OnceLock<Option<crate::tabs::office::scribe::rich::proof::Dictionary>> = std::sync::OnceLock::new();
+    WORDS
+        .get_or_init(|| {
+            let own = crate::shell::data_dir(false).map(|d| d.join("dictionaries"));
+            crate::tabs::office::scribe::rich::proof::installed(own.as_deref())
+                .into_iter()
+                .find_map(|p| crate::tabs::office::scribe::rich::proof::Dictionary::load(&p).ok())
+        })
+        .as_ref()
+}
+
+pub(super) fn spelling_marks(ctx: &egui::Context, text: &str, style: crate::ember::Style) -> Vec<(usize, usize)> {
+    let Some(words) = dictionary() else { return Vec::new() };
+    let key = egui::Id::new(("spelling", super::ide_ui::hash_of(text)));
+    if let Some(found) = ctx.data(|d| d.get_temp::<std::sync::Arc<Vec<(usize, usize)>>>(key)) {
+        return found.to_vec();
+    }
+    let found = misspelled(text, style, words);
+    ctx.data_mut(|d| d.insert_temp(key, std::sync::Arc::new(found.clone())));
+    found
+}
+
+pub(super) fn prose_spans(line: &str, style: crate::ember::Style) -> Vec<(usize, usize)> {
+    let chars: Vec<char> = line.chars().collect();
+    let mut spans = Vec::new();
+    let mut i = 0;
+    while i < chars.len() {
+        let c = chars[i];
+        let comment = if style == crate::ember::Style::Cs { c == '/' && chars.get(i + 1) == Some(&'/') } else { c == '#' };
+        if comment {
+            spans.push((i + if style == crate::ember::Style::Cs { 2 } else { 1 }, chars.len()));
+            break;
+        }
+        if c == '"' || c == '\'' {
+            let mut j = i + 1;
+            while j < chars.len() && chars[j] != c {
+                if chars[j] == '\\' {
+                    j += 1;
+                }
+                j += 1;
+            }
+            spans.push((i + 1, j.min(chars.len())));
+            i = j + 1;
+            continue;
+        }
+        i += 1;
+    }
+    spans
+}
+
+pub(super) fn misspelled(
+    text: &str,
+    style: crate::ember::Style,
+    words: &crate::tabs::office::scribe::rich::proof::Dictionary,
+) -> Vec<(usize, usize)> {
+    let mut out = Vec::new();
+    let mut base = 0;
+    for line in text.split('\n') {
+        let chars: Vec<char> = line.chars().collect();
+        for (from, to) in prose_spans(line, style) {
+            let mut k = from;
+            while k < to {
+                if !chars[k].is_alphabetic() {
+                    k += 1;
+                    continue;
+                }
+                let start = k;
+                while k < to && (chars[k].is_alphanumeric() || chars[k] == '_' || chars[k] == '\'') {
+                    k += 1;
+                }
+                let word: String = chars[start..k].iter().collect();
+                let plain = word.chars().all(|c| c.is_alphabetic() || c == '\'')
+                    && word.chars().skip(1).all(|c| !c.is_uppercase())
+                    && word.chars().count() >= 3
+                    && !(start > 0 && matches!(chars[start - 1], '.' | '/' | '%' | '$' | '@' | ':'))
+                    && !(k < chars.len() && matches!(chars[k], '.' | '(' | '/' | ':'));
+                if plain && !words.knows(&word) {
+                    out.push((base + start, base + k));
+                }
+            }
+        }
+        base += chars.len() + 1;
+    }
+    out
+}
+
+pub(super) fn calls(line: &str, name: &str) -> bool {
+    let trimmed = line.trim_start();
+    if defines(line, name) || trimmed.starts_with('#') {
+        return false;
+    }
+    let mut from = 0;
+    while let Some(at) = line[from..].find(name) {
+        let start = from + at;
+        let end = start + name.len();
+        let before_ok = line[..start].chars().last().is_none_or(|c| !(c.is_alphanumeric() || c == '_'));
+        let after = line[end..].trim_start();
+        if before_ok && (after.starts_with('(') || after.starts_with(".call(") || after.starts_with(".rpc(")) {
+            return true;
+        }
+        from = end;
+    }
+    false
+}
+
+pub(super) fn defines(line: &str, name: &str) -> bool {
+    let trimmed = line.trim_start().trim_start_matches("static ").trim_start();
+    let after_func = trimmed.strip_prefix("func ").map(str::trim_start);
+    let csharp = trimmed
+        .split('(')
+        .next()
+        .is_some_and(|head| head.split_whitespace().last() == Some(name) && head.split_whitespace().count() >= 2 && !head.contains('='));
+    after_func.is_some_and(|rest| rest.strip_prefix(name).is_some_and(|r| r.trim_start().starts_with('('))) || csharp
+}
+
+pub(super) fn extract_function(text: &str, from: usize, to: usize, name: &str) -> Result<String, String> {
+    if !name.chars().all(|c| c.is_alphanumeric() || c == '_') || name.is_empty() || name.starts_with(|c: char| c.is_ascii_digit()) {
+        return Err("Use a name made of letters, digits and _".into());
+    }
+    let lines: Vec<&str> = text.split('\n').collect();
+    let (first, _) = super::ide_ui::line_col(text, from);
+    let (mut last, last_col) = super::ide_ui::line_col(text, to);
+    if last > first && last_col == 0 {
+        last -= 1;
+    }
+    let (start, end) =
+        crate::ember::ide::function_range(text, crate::ember::Style::Gd, first as u32).ok_or("Select lines inside a function")?;
+    let (start, end) = (start as usize, end as usize);
+    if first <= start || last > end {
+        return Err("Select whole lines inside one function body".into());
+    }
+    let picked: Vec<&str> = lines[first..=last].to_vec();
+    let indent: String =
+        picked.iter().find(|l| !l.trim().is_empty()).map(|l| l.chars().take_while(|c| c.is_whitespace()).collect()).unwrap_or_default();
+    if picked.iter().any(|l| !l.trim().is_empty() && !l.starts_with(&indent)) {
+        return Err("The selection must not start inside a block it leaves".into());
+    }
+    let word_in = |hay: &[&str], word: &str| {
+        hay.iter().any(|l| {
+            let code = l.split('#').next().unwrap_or("");
+            code.match_indices(word).any(|(at, _)| {
+                let before = code[..at].chars().last();
+                let after = code[at + word.len()..].chars().next();
+                before.is_none_or(|c| !(c.is_alphanumeric() || c == '_' || c == '.'))
+                    && after.is_none_or(|c| !(c.is_alphanumeric() || c == '_'))
+            })
+        })
+    };
+    let declared_inside: Vec<String> = picked
+        .iter()
+        .filter_map(|l| l.trim_start().strip_prefix("var ").map(|r| r.split([':', '=', ' ']).next().unwrap_or("").to_string()))
+        .collect();
+    if declared_inside.iter().any(|v| word_in(&lines[last + 1..=end], v)) {
+        return Err("A variable made in the selection is used after it. Move that use into the selection first".into());
+    }
+    let header = lines[start];
+    let mut known: Vec<String> = Vec::new();
+    if let Some(args) = header.split_once('(').and_then(|(_, r)| r.rsplit_once(')')).map(|(a, _)| a) {
+        known.extend(args.split(',').map(|p| p.split([':', '=']).next().unwrap_or("").trim().to_string()).filter(|p| !p.is_empty()));
+    }
+    for l in &lines[start + 1..first] {
+        if let Some(rest) = l.trim_start().strip_prefix("var ") {
+            known.push(rest.split([':', '=', ' ']).next().unwrap_or("").to_string());
+        }
+        if let Some(rest) = l.trim_start().strip_prefix("for ") {
+            known.push(rest.split_whitespace().next().unwrap_or("").to_string());
+        }
+    }
+    let mut params: Vec<String> = Vec::new();
+    for k in known {
+        if !k.is_empty() && !params.contains(&k) && word_in(&picked, &k) {
+            params.push(k);
+        }
+    }
+    let list = params.join(", ");
+    let mut body: Vec<String> =
+        picked.iter().map(|l| if l.trim().is_empty() { String::new() } else { format!("\t{}", &l[indent.len()..]) }).collect();
+    if body.iter().all(|l| l.trim().is_empty()) {
+        return Err("Select some code first".into());
+    }
+    let tail = if lines[end].trim().is_empty() { end } else { end + 1 };
+    let mut out: Vec<String> = Vec::new();
+    out.extend(lines[..first].iter().map(|l| l.to_string()));
+    out.push(format!("{indent}{name}({list})"));
+    out.extend(lines[last + 1..tail].iter().map(|l| l.to_string()));
+    if out.last().is_some_and(|l| !l.trim().is_empty()) {
+        out.push(String::new());
+    }
+    out.push(String::new());
+    out.push(format!("func {name}({list}) -> void:"));
+    out.append(&mut body);
+    if tail < lines.len() {
+        out.push(String::new());
+        out.extend(lines[tail..].iter().map(|l| l.to_string()));
+    }
+    Ok(out.join("\n"))
+}
+
+pub(super) fn moved_text(text: &str, from: usize, to: usize, drop: usize) -> Option<(String, usize, usize)> {
+    if to <= from || (drop >= from && drop <= to) {
+        return None;
+    }
+    let chars: Vec<char> = text.chars().collect();
+    if to > chars.len() || drop > chars.len() {
+        return None;
+    }
+    let piece: Vec<char> = chars[from..to].to_vec();
+    let mut rest: Vec<char> = chars[..from].to_vec();
+    rest.extend_from_slice(&chars[to..]);
+    let at = if drop > to { drop - piece.len() } else { drop };
+    let mut out: Vec<char> = rest[..at].to_vec();
+    out.extend_from_slice(&piece);
+    out.extend_from_slice(&rest[at..]);
+    Some((out.into_iter().collect(), at, at + piece.len()))
+}
+
+pub(super) fn drag_text(
+    ctx: &egui::Context,
+    id: egui::Id,
+    response: &egui::Response,
+    galley: &std::sync::Arc<egui::Galley>,
+    top: egui::Pos2,
+    text: &mut String,
+    now: Option<egui::text::CCursorRange>,
+) -> Option<usize> {
+    use egui::text::{CCursor, CCursorRange};
+    let before_key = id.with("selection_before");
+    let drag_key = id.with("moving_text");
+    let before: Option<(usize, usize)> = ctx.data(|d| d.get_temp(before_key));
+    let moving: Option<(usize, usize)> = ctx.data(|d| d.get_temp(drag_key));
+    let pointer = ctx.input(|i| i.pointer.latest_pos());
+    let index_at = |p: egui::Pos2| galley.cursor_from_pos(p - top).index.0;
+    let keep = |range: (usize, usize)| {
+        let mut state = egui::text_edit::TextEditState::load(ctx, id).unwrap_or_default();
+        state.cursor.set_char_range(Some(CCursorRange::two(CCursor::new(range.0), CCursor::new(range.1))));
+        state.store(ctx, id);
+    };
+    let mut result = None;
+    let pressed = ctx.input(|i| i.pointer.primary_pressed());
+    if moving.is_none() && pressed {
+        if let (Some((a, b)), Some(p)) = (before.filter(|(a, b)| b > a), ctx.input(|i| i.pointer.press_origin())) {
+            let at = index_at(p);
+            if response.rect.contains(p) && at > a && at < b {
+                ctx.data_mut(|d| d.insert_temp(drag_key, (a, b)));
+                ctx.data_mut(|d| d.insert_temp(id.with("moving_from"), p));
+                keep((a, b));
+            }
+        }
+    } else if let Some((a, b)) = moving {
+        if ctx.input(|i| i.pointer.primary_down()) {
+            keep((a, b));
+            if let Some(p) = pointer {
+                let at = galley.pos_from_cursor(CCursor::new(index_at(p)));
+                response.ctx.layer_painter(response.layer_id).line_segment(
+                    [top + at.min.to_vec2(), top + egui::vec2(at.min.x, at.max.y)],
+                    egui::Stroke::new(2.0, crate::theme::EMBER_HI),
+                );
+            }
+        } else {
+            ctx.data_mut(|d| d.remove::<(usize, usize)>(drag_key));
+            let drop = pointer.map(index_at).unwrap_or(a);
+            let start: Option<egui::Pos2> = ctx.data(|d| d.get_temp(id.with("moving_from")));
+            let travelled = start.zip(pointer).map_or(0.0, |(x, y)| x.distance(y));
+            if travelled < 4.0 {
+                keep((drop, drop));
+                result = Some(drop);
+            } else if let Some((next, x, y)) = moved_text(text, a, b, drop) {
+                *text = next;
+                keep((x, y));
+                result = Some(y);
+            } else {
+                keep((a, b));
+            }
+        }
+    }
+    let selected = ctx
+        .data(|d| d.get_temp::<(usize, usize)>(drag_key))
+        .or_else(|| now.map(|r| (r.primary.index.0.min(r.secondary.index.0), r.primary.index.0.max(r.secondary.index.0))));
+    if let Some(range) = selected {
+        ctx.data_mut(|d| d.insert_temp(before_key, range));
+    }
+    result
+}

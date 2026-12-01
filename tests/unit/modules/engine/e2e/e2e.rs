@@ -6049,3 +6049,26 @@ fn e2e_2d_joints_navigation_and_emitters_draw_without_errors() {
         .unwrap_or_default();
     assert!(errors.is_empty(), "{errors:?}");
 }
+
+#[test]
+#[ignore]
+fn e2e_two_scripts_can_be_edited_side_by_side() {
+    if !need_engine() {
+        return;
+    }
+    let mut h = app();
+    let proj = new_game(&mut h, "2D project", "SideBySide");
+    std::fs::write(proj.join("left.gd"), "extends Node\nvar left_only := 1\n").unwrap();
+    std::fs::write(proj.join("right.gd"), "extends Node\nvar right_only := 2\n").unwrap();
+    h.state_mut().eng.scan_files();
+    h.state_mut().eng.run(Act::OpenFile(proj.join("right.gd")));
+    h.state_mut().eng.run(Act::OpenFile(proj.join("left.gd")));
+    station(&mut h, CODE);
+    wait_frames(&mut h, 4);
+    h.state_mut().eng.xf.x.code.split = Some(proj.join("right.gd"));
+    wait_frames(&mut h, 4);
+    let shown: Vec<String> =
+        h.query_all(egui_kittest::kittest::By::new().role(egui::accesskit::Role::MultilineTextInput)).filter_map(|n| n.value()).collect();
+    assert!(shown.iter().any(|t| t.contains("left_only")) && shown.iter().any(|t| t.contains("right_only")), "{shown:?}");
+    assert!(h.query_all_by_label("Close the side view").next().is_some() || h.query_all_by_label("×").next().is_some());
+}
