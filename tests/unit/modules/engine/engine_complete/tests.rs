@@ -90,10 +90,10 @@ fn the_start_of_a_line_is_counted_in_characters() {
 fn snippets_appear_at_the_start_of_a_line_with_its_indent() {
     let text = "func f():\n\t\tfo";
     let start = text.chars().count() - 2;
-    let found = snippets_for(text, start, "fo");
+    let found = snippets_for(text, start, "fo", &[]);
     assert_eq!(found.iter().map(|s| s.label.as_str()).collect::<Vec<_>>(), vec!["for (snippet)", "fore (snippet)"]);
     assert_eq!(found[0].insert, "for i in range(10):\n\t\t\tpass");
     let inline = "var x = fo";
-    assert!(snippets_for(inline, inline.chars().count() - 2, "fo").is_empty());
-    assert!(snippets_for(text, start + 1, "f").is_empty());
+    assert!(snippets_for(inline, inline.chars().count() - 2, "fo", &[]).is_empty());
+    assert!(snippets_for(text, start + 1, "f", &[]).is_empty());
 }

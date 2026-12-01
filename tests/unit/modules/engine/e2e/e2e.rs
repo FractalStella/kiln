@@ -6204,3 +6204,28 @@ fn e2e_a_watch_can_pause_the_game_when_its_value_changes() {
     until(&mut h, 30, "paused when x changed", |h| h.state().eng.xf.paused_game);
     assert!(h.state().eng.xf.x.prof.results.get("position.x").is_some_and(|r| r.1.starts_with("50")));
 }
+
+#[test]
+#[ignore]
+fn e2e_game_tests_run_in_the_engine_and_report_failures() {
+    if !need_engine() {
+        return;
+    }
+    let mut h = app();
+    let proj = new_game(&mut h, "2D project", "GameTests");
+    std::fs::create_dir_all(proj.join("addons/kiln_kit")).unwrap();
+    std::fs::write(proj.join("addons/kiln_kit/test.gd"), include_str!("../../../../../assets/kit/test.gd")).unwrap();
+    std::fs::create_dir_all(proj.join("tests")).unwrap();
+    std::fs::write(proj.join("tests/test_rules.gd"), "extends \"res://addons/kiln_kit/test.gd\"\nfunc test_adds():\n\tcheck(1 + 1 == 2)\nfunc test_wrong():\n\tcheck_equal(2 * 2, 5, \"doubling\")\n").unwrap();
+    station(&mut h, STAGE);
+    wait_frames(&mut h, 4);
+    until(&mut h, 40, "engine ready", |h| h.state().eng.host.as_ref().is_some_and(|x| x.is_ready()));
+    let scripts = crate::modules::engine::code_tools::test_scripts(&proj);
+    assert_eq!(scripts, vec!["res://tests/test_rules.gd".to_string()]);
+    let rx = h.state_mut().eng.host.as_mut().unwrap().eval(&crate::modules::engine::code_tools::test_runner(&scripts));
+    wait_frames(&mut h, 4);
+    let results = crate::modules::engine::code_tools::read_test_results(&rx.recv_timeout(Duration::from_secs(30)).unwrap());
+    assert_eq!(results.len(), 2, "{results:?}");
+    assert!(results.iter().any(|r| r.test == "test_adds" && r.problems.is_empty()));
+    assert!(results.iter().any(|r| r.test == "test_wrong" && r.problems == vec!["doubling: got 4, wanted 5".to_string()]), "{results:?}");
+}

@@ -34,6 +34,7 @@ pub(super) const KIT_FILES: &[KitFile] = &[
     KitFile { kit: "quests", name: "quests.gd", text: include_str!("../../../../assets/kit/quests.gd") },
     KitFile { kit: "relations", name: "relations.gd", text: include_str!("../../../../assets/kit/relations.gd") },
     KitFile { kit: "jiggle", name: "jiggle.gd", text: include_str!("../../../../assets/kit/jiggle.gd") },
+    KitFile { kit: "tests", name: "test.gd", text: include_str!("../../../../assets/kit/test.gd") },
     KitFile { kit: "vn", name: "lipsync.gd", text: include_str!("../../../../assets/kit/lipsync.gd") },
     KitFile { kit: "cutscene", name: "cutscene.gd", text: include_str!("../../../../assets/kit/cutscene.gd") },
     KitFile { kit: "report", name: "report.gd", text: include_str!("../../../../assets/kit/report.gd") },
@@ -144,6 +145,13 @@ pub(super) const KITS: &[(&str, &str, &str, &[&str], Option<(&str, &str)>)] = &[
         "Points per character with named levels, gifts that depend on tastes, once-a-day talking and the relation event command.",
         &["save"],
         Some(("KilnRelations", "relations.gd")),
+    ),
+    (
+        "tests",
+        "Game tests",
+        "Test scripts for your game: files named test_*.gd whose test_ functions use check(). Run them from Project > Code tools > Tests.",
+        &[],
+        None,
     ),
     (
         "jiggle",

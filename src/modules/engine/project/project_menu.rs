@@ -4,6 +4,10 @@ impl Engine {
     pub(super) fn menu_project_more(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
         let project = self.project();
         ui.separator();
+        if ui.button("Code tools…").on_hover_text("Tasks, tests, script sizes and your own snippets").clicked() {
+            self.xf.x.tools.open = true;
+            ui.close();
+        }
         if ui.add_enabled(project.is_some(), egui::Button::new("Open project folder")).on_disabled_hover_text("Open a game first").clicked()
         {
             if let Some(p) = &project {

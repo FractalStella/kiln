@@ -26,10 +26,12 @@ mod bg;
 mod brackets;
 #[path = "engine/script/code_extras.rs"]
 mod code_extras;
+#[path = "engine/script/code_tools.rs"]
+mod code_tools;
 #[path = "engine/script/csharp_ui.rs"]
 mod csharp_ui;
 #[path = "engine/debug/dbg.rs"]
-mod dbg;
+pub(crate) mod dbg;
 #[path = "engine/debug/debug_more.rs"]
 mod debug_more;
 #[path = "engine/core/dock_tabs.rs"]
@@ -660,6 +662,7 @@ impl Engine {
         self.theme_editor_window(&ctx);
         self.import_editor_window(&ctx);
         self.find_replace_window(&ctx);
+        self.code_tools_window(&ctx);
         self.visual_shader_window(&ctx);
         self.asset_library_window(&ctx);
         if let Some(pr) = self.project() {

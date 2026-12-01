@@ -182,7 +182,7 @@ const SNIPPETS: [(&str, &str, &str); 9] = [
     ("ready", "func _ready() -> void:\n\tpass", "runs once when the node enters the scene"),
 ];
 
-pub(super) fn snippets_for(text: &str, start: usize, prefix: &str) -> Vec<eide::Item2> {
+pub(super) fn snippets_for(text: &str, start: usize, prefix: &str, own: &[super::code_tools::Snippet]) -> Vec<eide::Item2> {
     if prefix.chars().count() < 2 {
         return Vec::new();
     }
@@ -195,8 +195,8 @@ pub(super) fn snippets_for(text: &str, start: usize, prefix: &str) -> Vec<eide::
     if !lead.chars().all(|c| c == ' ' || c == '\t') {
         return Vec::new();
     }
-    SNIPPETS
-        .iter()
+    let mine = own.iter().map(|s| (s.word.as_str(), s.body.as_str(), s.about.as_str()));
+    mine.chain(SNIPPETS.iter().copied())
         .filter(|(word, _, _)| word.starts_with(prefix))
         .map(|(word, body, about)| eide::Item2 {
             label: format!("{word} (snippet)"),
@@ -382,6 +382,7 @@ impl Engine {
             self.rust_completion(&target);
             return;
         }
+        let own = self.project().map(|p| super::code_tools::read_snippets(&p)).unwrap_or_default();
         let Some(file) = self.open_files.iter_mut().find(|file| file.path == target.path) else { return };
         if hash_of(&file.text) != target.hash || file.cursor != target.cursor {
             return;
@@ -391,7 +392,7 @@ impl Engine {
         let mut items: Vec<eide::Item2> = engine_items(&offered, &prefix);
         add_type_members(&mut items, &file.text, target.start, &prefix);
         if !target.dot && !target.csharp {
-            items.extend(snippets_for(&file.text, target.start, &prefix));
+            items.extend(snippets_for(&file.text, target.start, &prefix, &own));
         }
         if items.is_empty() {
             self.rust_completion(&target);
