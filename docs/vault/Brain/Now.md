@@ -1,6 +1,7 @@
 # Now (2026-11-30) - the handoff. Read this, then [[Tokens]]. Keep it under 40 lines; overwrite.
 
 ## 2026-12-01 gap session (read this first)
+- OWNER ORDER (overnight): work until 0 open gaps. Only then test, deploy and publish for Linux AND Windows, no need to ask. Also hunt for more gaps and close them. Never fake a zero.
 - All gap work is committed locally. Gaps.md: 18 open.
 - Last full run: 3 failures, fixed and passed one at a time. No clean full run since, so NOT installed. Older "install" notes below are stale.
 - After that: kit 341 checks + online OK, view parity 2d/3d/sprites/lod 0 differing pixels.

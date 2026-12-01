@@ -260,7 +260,8 @@ impl EngineBridge {
             Some(root) => (root, true),
             None => (loose_project(&crate::shell::data_dir(cfg!(test)).unwrap_or_else(std::env::temp_dir))?, false),
         };
-        let res: String = if inside && path.exists() { resource_path(&root, &path.with_extension("gd")) } else { shadow_res(&root, &path, text)? };
+        let res: String =
+            if inside && path.exists() { resource_path(&root, &path.with_extension("gd")) } else { shadow_res(&root, &path, text)? };
         Some(Prepared { root, res })
     }
 

@@ -29,11 +29,36 @@ pub struct Db {
     pub user_classes: HashMap<String, String>,
     pub autoloads: HashSet<String>,
     pub tool_classes: HashSet<String>,
+    pub script_members: HashMap<String, Vec<(String, &'static str, u32)>>,
 }
 
 impl Db {
     pub fn new() -> Db {
         Db { parents: names::class_parents(), ..Default::default() }
+    }
+    pub fn learn_script(&mut self, key: &str, source: &str) {
+        let Ok(script) = super::parse::parse(source, super::Style::Gd) else { return };
+        let mut names = vec![key.to_string()];
+        let mut members = vec![];
+        let mut tool = false;
+        for item in &script.items {
+            match item {
+                super::ast::Item::ClassName(n) => names.push(n.clone()),
+                super::ast::Item::Tool => tool = true,
+                super::ast::Item::Var(v) => {
+                    let kind = if v.kind == super::ast::VarKind::Const { "constant" } else { "variable" };
+                    members.push((v.name.clone(), kind, v.line));
+                }
+                super::ast::Item::Func(f) => members.push((f.name.clone(), "function", f.line)),
+                _ => {}
+            }
+        }
+        for name in names {
+            if tool {
+                self.tool_classes.insert(name.clone());
+            }
+            self.script_members.insert(name, members.clone());
+        }
     }
     pub fn want(&self, c: &str) {
         if !self.info.contains_key(c) && self.parents.contains_key(c) {

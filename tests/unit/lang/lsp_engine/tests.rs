@@ -43,7 +43,11 @@ fn without_an_engine_or_a_project_nothing_is_asked() {
     assert!(bridge.completion("file:///tmp/a.gd", "x", Style::Gd, 0, 0).is_none());
     let with_engine_but_no_project: EngineBridge =
         EngineBridge { engine: Some(PathBuf::from("/does/not/exist")), workers: HashMap::new(), failed: HashSet::new() };
-    assert!(with_engine_but_no_project.prepare("file:///tmp/nowhere/a.gd", "", Style::Gd).is_none());
+    assert!(
+        with_engine_but_no_project
+            .prepare("file:///tmp/nowhere/a.gd", "", Style::Gd)
+            .is_some_and(|p| p.root.ends_with("kiln-loose-scripts"))
+    );
     assert!(with_engine_but_no_project.prepare("file:///tmp/a.txt", "", Style::Gd).is_none());
 }
 

@@ -34,7 +34,8 @@ fn expected_findings(expected_output: &str) -> Vec<Finding> {
 }
 
 fn kiln_findings(source: &str, db: &Db, file: &str) -> Vec<Finding> {
-    let options: LintOptions = LintOptions { levels: Levels::all(Level::Warn), resource_path: Some(format!("res://{file}")), style_hints: false };
+    let options: LintOptions =
+        LintOptions { levels: Levels::all(Level::Warn), resource_path: Some(format!("res://{file}")), style_hints: false };
     let mut findings: Vec<Finding> = lint_with(source, Style::Gd, db, &[], &options)
         .into_iter()
         .filter(|diagnostic| !matches!(diagnostic.code, Some(Code::UntypedDeclaration | Code::InferredDeclaration)))
@@ -135,7 +136,7 @@ fn the_comparison_notices_missing_extra_and_reworded_findings() {
 
 #[test]
 fn expected_output_parsing_keeps_only_implemented_codes() {
-    let output: &str = "GDTEST_OK\n~~ WARNING at line 2: (UNUSED_VARIABLE) The local variable \"a\" is declared but never used in the block. If this is intended, prefix it with an underscore: \"_a\".\n~~ WARNING at line 3: (CONFUSABLE_IDENTIFIER) something else\n>> ERROR at line 4: ignored\n";
+    let output: &str = "GDTEST_OK\n~~ WARNING at line 2: (UNUSED_VARIABLE) The local variable \"a\" is declared but never used in the block. If this is intended, prefix it with an underscore: \"_a\".\n~~ WARNING at line 3: (NOT_A_REAL_WARNING) something else\n>> ERROR at line 4: ignored\n";
     let findings: Vec<Finding> = expected_findings(output);
     assert_eq!(findings.len(), 1);
     assert_eq!((findings[0].line, findings[0].code.as_str()), (2, "UNUSED_VARIABLE"));
@@ -193,6 +194,18 @@ fn kiln_against_the_whole_godot_gdscript_test_suite() {
         let Ok(expected_output) = std::fs::read_to_string(script.with_extension("out")) else { continue };
         let Ok(source) = std::fs::read_to_string(script) else { continue };
         let name: String = script.strip_prefix(&root).unwrap_or(script).to_string_lossy().into_owned();
+        let mut db: Db = db_from_json(CLASS_TABLE);
+        for sibling in script.parent().and_then(|folder| std::fs::read_dir(folder).ok()).into_iter().flatten().flatten() {
+            let file = sibling.file_name().to_string_lossy().into_owned();
+            if file.ends_with(".notest.gd")
+                && let Ok(text) = std::fs::read_to_string(sibling.path())
+            {
+                let named = text.lines().filter_map(|l| l.strip_prefix("class_name ")).any(|c| source.contains(c.trim()));
+                if named || source.contains(&file) {
+                    db.learn_script(&format!("./{file}"), &text);
+                }
+            }
+        }
         let expects_ok: bool = expected_output.lines().next().is_some_and(|first| first.starts_with("GDTEST_OK"));
         let mut kiln_errors: Vec<(u32, String)> = error_lines(&source, &db);
         kiln_errors.sort();
@@ -203,7 +216,8 @@ fn kiln_against_the_whole_godot_gdscript_test_suite() {
                 false_errors.push(format!("{name}: line {} {}", kiln_errors[0].0, kiln_errors[0].1));
             }
             let expected: Vec<Finding> = expected_findings(&expected_output);
-            let problems: Vec<String> = differences(&expected, &kiln_findings(&source, &db, &script.file_name().unwrap_or_default().to_string_lossy()));
+            let problems: Vec<String> =
+                differences(&expected, &kiln_findings(&source, &db, &script.file_name().unwrap_or_default().to_string_lossy()));
             if !expected.is_empty() || !problems.is_empty() {
                 warning_scripts += 1;
             }
@@ -218,10 +232,7 @@ fn kiln_against_the_whole_godot_gdscript_test_suite() {
                 if wanted.iter().any(|line| kiln_errors.iter().any(|(found, _)| found == line)) {
                     errors_found += 1;
                 } else {
-                    let first = expected_output
-                        .lines()
-                        .find(|l| l.contains("ERROR at line"))
-                        .unwrap_or_default();
+                    let first = expected_output.lines().find(|l| l.contains("ERROR at line")).unwrap_or_default();
                     println!("MISSED {} {first}", name.rsplit('/').next().unwrap_or(""));
                 }
             }
@@ -236,36 +247,7 @@ fn kiln_against_the_whole_godot_gdscript_test_suite() {
         println!("WARNING DIFF {problem}");
     }
     println!("--- scripts where Godot reports an error: {error_scripts}, Kiln reports one on the same line: {errors_found}");
-}
-
-#[test]
-#[ignore]
-fn probe_first_parse_error() {
-    let Ok(root) = std::env::var("KILN_GODOT_SRC") else { return };
-    let base = PathBuf::from(root).join("modules/gdscript/tests/scripts");
-    for name in [
-        "analyzer/features/lambda_cyclic_ref_body",
-        "parser/features/annotations",
-        "parser/features/continuation_lines_comments.bin",
-        "parser/features/if_after_lambda",
-        "parser/features/match",
-        "parser/features/match_array",
-        "parser/features/match_dictionary",
-        "parser/features/multiline_if",
-        "parser/features/super",
-    ] {
-        let Ok(source) = std::fs::read_to_string(base.join(format!("{name}.gd"))) else { continue };
-        match crate::ember::parse(&source, Style::Gd) {
-            Ok(_) => println!("PROBE ok {name}"),
-            Err(d) => {
-                let tokens = crate::ember::lex::lex(&source, Style::Gd).unwrap_or_default();
-                let near: Vec<String> = tokens
-                    .iter()
-                    .filter(|t| t.line + 3 >= d.line && t.line <= d.line)
-                    .map(|t| format!("{:?}", t.t))
-                    .collect();
-                println!("PROBE {name} line {} col {} {} :: {}", d.line + 1, d.col, d.msg, near.join(" "));
-            }
-        }
-    }
+    assert!(false_errors.is_empty(), "false errors: {false_errors:?}");
+    assert!(warning_problems.is_empty(), "warning differences: {warning_problems:?}");
+    assert_eq!(errors_found, error_scripts, "Godot errors Kiln does not report");
 }

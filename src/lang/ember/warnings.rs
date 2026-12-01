@@ -174,8 +174,17 @@ impl Code {
 
     pub fn default_level(self) -> Level {
         match self {
-            Code::UnsafePropertyAccess | Code::UnsafeMethodAccess | Code::UntypedDeclaration | Code::InferredDeclaration | Code::UnsafeCast | Code::UnsafeCallArgument | Code::ReturnValueDiscarded | Code::MissingAwait => Level::Ignore,
-            Code::InferenceOnVariant | Code::NativeMethodOverride | Code::GetNodeDefaultWithoutOnready | Code::OnreadyWithExport => Level::Error,
+            Code::UnsafePropertyAccess
+            | Code::UnsafeMethodAccess
+            | Code::UntypedDeclaration
+            | Code::InferredDeclaration
+            | Code::UnsafeCast
+            | Code::UnsafeCallArgument
+            | Code::ReturnValueDiscarded
+            | Code::MissingAwait => Level::Ignore,
+            Code::InferenceOnVariant | Code::NativeMethodOverride | Code::GetNodeDefaultWithoutOnready | Code::OnreadyWithExport => {
+                Level::Error
+            }
             _ => Level::Warn,
         }
     }

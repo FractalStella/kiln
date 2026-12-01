@@ -598,8 +598,12 @@ impl Engine {
         let mut files = vec![];
         walk(&root, &mut files);
         let mut pascal: Vec<String> = vec![];
+        self.db.tool_classes.clear();
+        self.db.script_members.clear();
         for p in files {
             if let Ok(t) = std::fs::read_to_string(&p) {
+                let inside = p.strip_prefix(&root).unwrap_or(&p).to_string_lossy().replace('\\', "/");
+                self.db.learn_script(&format!("res://{inside}"), &t);
                 pascal.extend(ember::names::scan_pascal_members(&t));
                 let mut name = None;
                 let mut ext = String::new();
