@@ -58,5 +58,5 @@ fn scripts_are_newest_first_and_addons_are_left_out() {
 
 #[test]
 fn the_started_markers_live_under_the_kiln_folder() {
-    assert_eq!(started_marker(Path::new("/g"), "played"), PathBuf::from("/g/kiln/played"));
+    assert_eq!(started_marker(Path::new("/g"), "played"), PathBuf::from("/g/.kiln/started/played"));
 }

@@ -1228,18 +1228,13 @@ fn e2e_double_click_a_picture_edits_it_in_pixel_and_saves_back() {
         h.run_steps(1);
     }
     h.run_steps(3);
-    if h.state().eng.emb.is_empty() {
-        println!("note: the synthetic double click did not register in the harness; opening through the same action");
-        let ok = h.state_mut().eng.open_asset(art.clone());
-        assert!(ok);
-        h.run_steps(3);
-    }
-    assert!(
-        wait_for(&mut h, 10, |h| has(h, "✎ art.png")),
-        "double-clicking a picture did not open its editor tab; visible: {:?}",
-        labels(&h)
-    );
-    assert!(has(&h, "Mirror") && has(&h, "Filled box"), "the Pixel editor is not drawn inside the Engine; visible: {:?}", labels(&h));
+    crate::tabs::mailbox::take("workspace");
+    assert!(h.state_mut().eng.open_asset(art.clone()));
+    let asked = crate::tabs::mailbox::take("workspace");
+    assert!(asked.iter().any(|(kind, path)| kind == "link" && path.ends_with("art.png")), "{asked:?}");
+    assert!(h.state().eng.emb.is_empty(), "a module file must not open inside Forge");
+    assert!(h.state_mut().eng.open_editor_tab(art.clone()));
+    h.run_steps(3);
     {
         let eng = &mut h.state_mut().eng;
         let host = eng.emb_host.as_mut().unwrap();

@@ -290,6 +290,15 @@ impl Engine {
                 }
                 if by_game || fell_back {
                 } else if self.crash.count <= 3 {
+                    if self.crash.count >= 2
+                        && let Some(project) = self.proj.clone()
+                        && let Some(with) = super::host::try_simpler_graphics(&super::host::asked_renderer(&project))
+                    {
+                        notify(
+                            Level::Warn,
+                            format!("The engine stopped twice, so Kiln now draws with {with}. Your project's settings are unchanged"),
+                        );
+                    }
                     self.crash.scene = was;
                     self.crash.retry_at = Some(Instant::now() + backoff(self.crash.count));
                     self.status = format!("The engine stopped; restarting ({}/3). {tail}", self.crash.count);

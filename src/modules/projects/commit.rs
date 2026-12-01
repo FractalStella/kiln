@@ -80,7 +80,7 @@ fn draw_row(ui: &mut egui::Ui, row: &DiffRow) {
     paint.rect_filled(rect, 0.0, fill);
     for (n, x) in [(row.old, 36.0), (row.new, 74.0)] {
         if let Some(n) = n {
-            paint.text(rect.left_center() + vec2(x, 0.0), egui::Align2::RIGHT_CENTER, n, egui::FontId::monospace(10.5), theme::BONE3);
+            paint.text(rect.left_center() + vec2(x, 0.0), egui::Align2::RIGHT_CENTER, n, egui::FontId::monospace(11.0), theme::BONE3);
         }
     }
     paint.galley(rect.left_top() + vec2(gutter, (17.0 - text.size().y) / 2.0), text, ink);
@@ -90,7 +90,7 @@ pub(super) fn dot(ui: &mut egui::Ui, m: &crate::team::Member) {
     let (r, _) = ui.allocate_exact_size(vec2(20.0, 20.0), egui::Sense::hover());
     ui.painter().circle_filled(r.center(), 9.0, Color32::from_rgb(m.colour[0], m.colour[1], m.colour[2]));
     let initials: String = m.name.split_whitespace().filter_map(|w| w.chars().next()).take(2).collect();
-    ui.painter().text(r.center(), egui::Align2::CENTER_CENTER, initials.to_uppercase(), egui::FontId::new(10.0, theme::semibold()), Color32::WHITE);
+    ui.painter().text(r.center(), egui::Align2::CENTER_CENTER, initials.to_uppercase(), egui::FontId::new(11.0, theme::semibold()), Color32::WHITE);
 }
 
 #[derive(Default)]

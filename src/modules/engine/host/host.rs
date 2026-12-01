@@ -251,12 +251,37 @@ pub fn give_up_on_opengl(asked: &str) -> bool {
     asked == "gl_compatibility" && draws_with_opengl() && !OPENGL_FAILED.swap(true, Ordering::AcqRel)
 }
 
-pub(super) fn renderer_for(project: &Path) -> (Option<&'static str>, &'static str) {
-    match asked_renderer(project).as_str() {
-        "gl_compatibility" if draws_with_opengl() => (Some("gl_compatibility"), "opengl3"),
-        "mobile" | "gl_compatibility" => (Some("mobile"), "vulkan"),
-        _ => (None, "vulkan"),
+static SIMPLER: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+
+pub fn graphics_steps(asked: &str) -> &'static [(Option<&'static str>, &'static str, &'static str)] {
+    const MOBILE: (Option<&str>, &str, &str) = (Some("mobile"), "vulkan", "the Mobile renderer");
+    const OPENGL: (Option<&str>, &str, &str) = (Some("gl_compatibility"), "opengl3", "OpenGL");
+    match asked {
+        "gl_compatibility" => &[OPENGL, MOBILE],
+        "mobile" => &[(Some("mobile"), "vulkan", "the Mobile renderer"), OPENGL],
+        _ => &[(None, "vulkan", "the full renderer"), MOBILE, OPENGL],
     }
+}
+
+pub fn try_simpler_graphics(asked: &str) -> Option<&'static str> {
+    let steps = graphics_steps(asked);
+    let next = SIMPLER.load(Ordering::Acquire) as usize + 1;
+    let step = steps.get(next)?;
+    if step.1 == "opengl3" && !draws_with_opengl() {
+        return None;
+    }
+    SIMPLER.store(next as u8, Ordering::Release);
+    Some(step.2)
+}
+
+pub(super) fn renderer_for(project: &Path) -> (Option<&'static str>, &'static str) {
+    let asked = asked_renderer(project);
+    let steps = graphics_steps(&asked);
+    let (method, driver, _) = steps[(SIMPLER.load(Ordering::Acquire) as usize).min(steps.len() - 1)];
+    if driver == "opengl3" && !draws_with_opengl() {
+        return (Some("mobile"), "vulkan");
+    }
+    (method, driver)
 }
 
 fn parse_peaks(text: &str) -> Vec<(String, f32, f32)> {

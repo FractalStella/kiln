@@ -68,3 +68,9 @@ fn a_crash_message_names_the_error_not_the_end_of_the_dump() {
     assert_eq!(super::play::crash_reason(&log), "ERROR: Vulkan device lost.");
     assert_eq!(super::play::crash_reason(&[]), "It gave no reason.");
 }
+#[test]
+fn a_crashing_engine_has_simpler_graphics_to_fall_back_to() {
+    let used: Vec<&str> = super::host::graphics_steps("forward_plus").iter().map(|s| s.1).collect();
+    assert_eq!(used, ["vulkan", "vulkan", "opengl3"]);
+    assert_eq!(super::host::graphics_steps("gl_compatibility")[0].1, "opengl3");
+}

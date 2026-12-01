@@ -457,7 +457,12 @@ pub(super) fn unused_kits(project: &Path) -> Vec<&'static str> {
     walk_files(project, project, &mut files, &["gd", "kn", "cs", "json", "tscn", "kdlg"]);
     let skip: PathBuf = kit_dir(project);
     let mut texts: Vec<(bool, String)> = vec![];
-    for file in files.iter().filter(|f| !f.starts_with(&skip) && !f.starts_with(project.join("addons"))) {
+    for file in files.iter().filter(|f| {
+        !f.starts_with(&skip)
+            && !f.starts_with(project.join("addons"))
+            && !f.starts_with(project.join(super::kit_samples::FOLDER))
+            && *f != &project.join("events/common/hello.json")
+    }) {
         let json: bool = file.extension().is_some_and(|x| x == "json" || x == "kdlg");
         if let Ok(text) = std::fs::read_to_string(file) {
             texts.push((json, if json { text.chars().filter(|c| !c.is_whitespace()).collect() } else { text }));
