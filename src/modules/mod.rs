@@ -446,6 +446,12 @@ pub trait Tab: AsAnyMut {
     fn doc_name(&self) -> Option<String> {
         None
     }
+    fn asset_bytes(&mut self, _ext: &str, _cx: &mut TabCtx) -> Option<Result<Vec<u8>, String>> {
+        None
+    }
+    fn open_asset_file(&mut self, p: &Path, cx: &mut TabCtx) -> bool {
+        self.open_path_active(p, cx)
+    }
     fn forge_files(&mut self, _stem: &str, _cx: &mut TabCtx) -> Vec<crate::auto_export::ForgeFile> {
         vec![]
     }

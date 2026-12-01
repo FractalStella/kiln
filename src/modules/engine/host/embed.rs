@@ -52,6 +52,8 @@ pub(super) fn editor_for(path: &Path) -> Option<(String, &'static str, bool)> {
         "wav" => return Some(("Audio".into(), "wavedit", true)),
         "ogg" | "mp3" | "flac" => return Some(("Foley".into(), "foley", false)),
         "kdlg" => return Some(("Story".into(), "dialogue", true)),
+        "glb" => return Some(("Model".into(), "model", true)),
+        "gltf" | "obj" | "stl" | "ply" => return Some(("Model".into(), "model", false)),
         _ => {}
     }
     crate::suite::MODULES.iter().find(|m| m.ext == ext).and_then(|m| m.tabs.first().map(|t| (m.title.to_string(), *t, true)))
@@ -99,7 +101,7 @@ impl Engine {
                     }
                 }
             } else {
-                tab.open_path_active(&path, &mut cx)
+                tab.open_asset_file(&path, &mut cx)
             }
         };
         if !ok {
@@ -190,6 +192,12 @@ impl Engine {
                     std::fs::write(&e.path, &made.bytes).map(|_| made.bytes.len()).map_err(|er| er.to_string())
                 })
                 .unwrap_or(Err("there is no sound to save".into()))
+        } else if ext == "glb" {
+            let mut cx = TabCtx { gpu: &host.gpu, rs: &host.rs, shared: &mut host.shared, dt: 0.016 };
+            e.tab.asset_bytes("glb", &mut cx).unwrap_or(Err("this editor cannot write a model".into())).and_then(|bytes| {
+                keep_original(&e.path)?;
+                std::fs::write(&e.path, &bytes).map(|_| bytes.len()).map_err(|er| er.to_string())
+            })
         } else if ext == "kdlg" {
             e.tab
                 .assets()
@@ -229,7 +237,9 @@ impl Engine {
             ui.horizontal(|ui| {
                 ui.label(egui::RichText::new(format!("{} editing {name}", e.module)).color(theme::EMBER_HI).size(12.0));
                 ui.label(
-                    egui::RichText::new(if e.note.is_empty() {
+                    egui::RichText::new(if e.note.is_empty() && e.path.extension().is_some_and(|x| x.eq_ignore_ascii_case("glb")) {
+                        "changes rewrite the model file; the first original is kept beside it as .orig".to_string()
+                    } else if e.note.is_empty() {
                         "changes are saved back to the file a moment after you stop".to_string()
                     } else {
                         e.note.clone()
@@ -259,6 +269,16 @@ impl Engine {
             self.save_embedded_next = Some(index);
         }
     }
+}
+
+pub(super) fn keep_original(path: &Path) -> Result<(), String> {
+    let mut name = path.file_name().unwrap_or_default().to_os_string();
+    name.push(".orig");
+    let kept = path.with_file_name(name);
+    if kept.exists() || !path.exists() {
+        return Ok(());
+    }
+    std::fs::copy(path, kept).map(|_| ()).map_err(|er| format!("could not keep a copy of the original: {er}"))
 }
 
 fn chrono_free_now() -> String {

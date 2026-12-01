@@ -3234,6 +3234,34 @@ impl Tab for BuildTab {
         }
         self.open_path(p, cx)
     }
+    fn open_asset_file(&mut self, p: &std::path::Path, cx: &mut TabCtx) -> bool {
+        {
+            let mut g = self.handle.write().unwrap_or_else(|e| e.into_inner());
+            g.objects.clear();
+            g.materials.clear();
+        }
+        self.sel.touch();
+        let ok = self.open_path(p, cx);
+        {
+            let mut g = self.handle.write().unwrap_or_else(|e| e.into_inner());
+            let used: std::collections::HashSet<super::model::MatId> =
+                g.objects.iter().flat_map(|o| o.mesh.faces.iter().filter_map(|f| f.m)).collect();
+            g.materials.retain(|m| used.contains(&m.id));
+        }
+        self.undo.clear();
+        self.initialized = true;
+        ok
+    }
+    fn asset_bytes(&mut self, ext: &str, cx: &mut TabCtx) -> Option<Result<Vec<u8>, String>> {
+        if ext != "glb" {
+            return None;
+        }
+        let g = self.handle.read().unwrap_or_else(|e| e.into_inner());
+        if !g.objects.iter().any(|o| o.is_mesh() && !o.mesh.faces.is_empty()) {
+            return Some(Err("the model is empty, so the file is left as it was".into()));
+        }
+        Some(super::glb::export_glb_plain(&g, cx.shared).map_err(|e| e.to_string()))
+    }
     fn open_path(&mut self, p: &std::path::Path, cx: &mut TabCtx) -> bool {
         if !p.extension().and_then(|e| e.to_str()).is_some_and(|e| {
             ["glb", "gltf", "vrm", "fbx", "obj", "stl", "ply", "dae", "usd", "usda", "usdc", "usdz", "abc"]

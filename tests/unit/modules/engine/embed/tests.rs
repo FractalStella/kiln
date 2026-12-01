@@ -18,3 +18,38 @@ fn the_entry_stamp_ignores_order_and_sees_changes() {
     b[0].1.push(3);
     assert_ne!(entries_stamp(&a), entries_stamp(&b));
 }
+
+#[test]
+fn a_model_file_opens_in_the_model_editor_and_writes_back_as_glb() {
+    let (gpu, rs) = crate::test_support::gpu::headless();
+    let mut shared = crate::tabs::Shared::default();
+    let dir = std::env::temp_dir().join(format!("kiln-asset-model-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let obj = dir.join("tri.obj");
+    std::fs::write(&obj, "v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n").unwrap();
+    let mut tab = crate::shell::make_tab_id("model", &gpu, &rs);
+    let mut cx = TabCtx { gpu: &gpu, rs: &rs, shared: &mut shared, dt: 0.016 };
+    assert!(tab.open_asset_file(&obj, &mut cx));
+    let first = tab.asset_bytes("glb", &mut cx).unwrap().unwrap();
+    assert_eq!(&first[..4], b"glTF");
+    let glb = dir.join("tri.glb");
+    std::fs::write(&glb, &first).unwrap();
+    let mut again = crate::shell::make_tab_id("model", &gpu, &rs);
+    assert!(again.open_asset_file(&glb, &mut cx));
+    let stamp = stamp_tab(again.as_ref(), &mut cx);
+    assert_eq!(stamp, stamp_tab(again.as_ref(), &mut cx));
+    let second = again.asset_bytes("glb", &mut cx).unwrap().unwrap();
+    let mut fresh = crate::shell::make_tab_id("model", &gpu, &rs);
+    let kept = dir.join("again.glb");
+    std::fs::write(&kept, &second).unwrap();
+    assert!(fresh.open_asset_file(&kept, &mut cx));
+    let third = fresh.asset_bytes("glb", &mut cx).unwrap().unwrap();
+
+    assert_eq!(third.len(), second.len());
+    keep_original(&glb).unwrap();
+    std::fs::write(&glb, b"changed").unwrap();
+    keep_original(&glb).unwrap();
+    assert_eq!(std::fs::read(dir.join("tri.glb.orig")).unwrap(), first);
+    assert_eq!(editor_for(&glb), Some(("Model".to_string(), "model", true)));
+    std::fs::remove_dir_all(&dir).ok();
+}
