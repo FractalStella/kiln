@@ -1,7 +1,7 @@
 use super::{history, net, remote, vcs};
 use crate::theme;
 use eframe::egui::{self, RichText};
-use std::{path::Path, sync::mpsc, time::Duration};
+use std::{path::Path, sync::mpsc, time::{Duration, Instant}};
 
 #[derive(Clone, Copy, PartialEq, Default)]
 pub enum TTab {
@@ -20,6 +20,7 @@ pub struct GitTools {
     tab: TTab,
     files: Vec<vcs::FileState>,
     loaded_for: String,
+    loaded_at: Option<Instant>,
     diff: Option<(String, bool, String)>,
     split_view: bool,
     steps: Vec<history::Step>,
@@ -109,6 +110,7 @@ impl GitTools {
     fn reload(&mut self, p: &Path) {
         self.files = vcs::file_states(p);
         self.loaded_for = p.to_string_lossy().into_owned();
+        self.loaded_at = Some(Instant::now());
     }
     fn run(&mut self, p: &Path, r: Result<String, String>) {
         self.out = match r {
@@ -195,6 +197,12 @@ impl GitTools {
         let mut cfg_changed = false;
         let mut open = true;
         let key = path.to_string_lossy().into_owned();
+        if self.loaded_for == key && self.loaded_at.is_some_and(|t| t.elapsed() >= Duration::from_secs(3)) {
+            self.reload(path);
+        }
+        if self.open {
+            ctx.request_repaint_after(Duration::from_secs(3));
+        }
         if self.loaded_for != key {
             self.reload(path);
             self.out.clear();
@@ -291,9 +299,6 @@ impl GitTools {
                         if ui.button("Stage all").clicked() {
                             let r = vcs::stage_all(path).map(|_| "Staged everything".into());
                             self.run(path, r);
-                        }
-                        if ui.button("Refresh").clicked() {
-                            self.reload(path);
                         }
                     });
                     egui::ScrollArea::vertical().id_salt("gt_files").max_height(170.0).show(ui, |ui| {

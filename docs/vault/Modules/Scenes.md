@@ -18,3 +18,5 @@ Empty folder → full Godot 4 project (project.godot, main menu.tscn, canvas_ite
 - 2026-11-18: new. Godot 4.7 headless: menu + viewer + fake rig SpriteFrames load clean. Not hand tested.
 
 - 2026-11-28: From Story… imports dialogue lines.
+
+- 2026-12-01: Rig asset pictures reload when asset.json changes; Reload assets button removed.

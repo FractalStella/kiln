@@ -135,6 +135,7 @@ pub struct Scenes {
     t0: f64,
     fired: Vec<bool>,
     sheets: HashMap<String, Option<Sheet>>,
+    sheet_seen: HashMap<String, Option<std::time::SystemTime>>,
     imgs: HashMap<String, Option<egui::TextureHandle>>,
     pcm: HashMap<String, Option<Arc<crate::sfx::bank::Pcm>>>,
     pick_for: Option<(String, Sel, usize)>,
@@ -165,6 +166,7 @@ impl Scenes {
             t0: 0.0,
             fired: vec![],
             sheets: HashMap::new(),
+            sheet_seen: HashMap::new(),
             imgs: HashMap::new(),
             pcm: HashMap::new(),
             pick_for: None,
@@ -211,6 +213,13 @@ impl Scenes {
         true
     }
     fn sheet(&mut self, ctx: &egui::Context, name: &str) -> Option<&Sheet> {
+        let stamp = rigasset::root()
+            .and_then(|r| std::fs::metadata(r.join(crate::export::slug(name)).join("asset.json")).ok())
+            .and_then(|m| m.modified().ok());
+        if self.sheet_seen.get(name).is_some_and(|s| *s != stamp) {
+            self.sheets.remove(name);
+        }
+        self.sheet_seen.insert(name.to_string(), stamp);
         if !self.sheets.contains_key(name) {
             let s = rigasset::load(name).map(|asset| {
                 let clips = asset
@@ -477,9 +486,6 @@ impl Scenes {
         }
         for a in list {
             ui.label(egui::RichText::new(format!("{}  ·  {} clips", a.name, a.clips.len())).small().color(theme::BONE2));
-        }
-        if crate::theme::small(ui, "Reload assets").on_hover_text("After saving a Rig asset again").clicked() {
-            self.sheets.clear();
         }
     }
     fn inspector(&mut self, ui: &mut egui::Ui) {

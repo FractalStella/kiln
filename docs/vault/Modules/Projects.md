@@ -32,3 +32,5 @@ vcs.rs = local git (all tested on temp repos); remote.rs = GitHub writes, device
 - 2026-12-01: now a panel over the current work (Settings menu / top bar), not a wall module. See Decisions "Panels, not modules".
 
 - 2026-12-01: Board conflicts combine by themselves on pull and merge; no Combine button.
+
+- 2026-12-01: Git Tracker tools file list refreshes every 3 s; Refresh button removed.
