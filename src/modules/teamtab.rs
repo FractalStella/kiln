@@ -161,6 +161,13 @@ impl Tab for TeamTab {
         if ui.data_mut(|d| d.remove_temp::<bool>(egui::Id::new("team_add"))).is_some() {
             add = true;
         }
+        if ui.data_mut(|d| d.remove_temp::<bool>(egui::Id::new("team_github"))).is_some() {
+            if slug.is_some() {
+                from_github = true;
+            } else {
+                connect = true;
+            }
+        }
         if connect || from_github {
             let token = crate::tabs::projects::net::load().token;
             if token.is_empty() {
@@ -237,8 +244,15 @@ impl Tab for TeamTab {
             egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
                 let Some(m) = self.team.members.get_mut(self.sel) else {
                     let r = ui.max_rect();
-                    if theme::empty_state(ui, r, "Nobody here yet", "", &["Add person"]).is_some() {
-                        ui.data_mut(|d| d.insert_temp(egui::Id::new("team_add"), true));
+                    let shown = if self.slug.1.is_some() { &["Add people from GitHub", "Add person"][..] } else { &["Connect GitHub", "Add person"][..] };
+                    match theme::empty_state(ui, r, "Nobody here yet", "Add yourself and your teammates so cards, commits and files show whose work they are.", shown) {
+                        Some(0) => {
+                            ui.data_mut(|d| d.insert_temp(egui::Id::new("team_github"), true));
+                        }
+                        Some(_) => {
+                            ui.data_mut(|d| d.insert_temp(egui::Id::new("team_add"), true));
+                        }
+                        None => {}
                     }
                     return;
                 };
@@ -296,42 +310,54 @@ impl Tab for TeamTab {
                             claim = Some(String::new());
                         }
                     });
-                    if let Some(folder) = crate::workspace::current_folder() {
-                        let id = egui::Id::new(("team_mine", &folder, &m.name));
-                        let now = ui.input(|i| i.time);
-                        type Slot = std::sync::Arc<std::sync::Mutex<Option<std::sync::Arc<crate::overview::Data>>>>;
-                        let mut held: (f64, Slot, std::sync::Arc<crate::overview::Data>) =
-                            ui.data(|d| d.get_temp(id)).unwrap_or((f64::NEG_INFINITY, Default::default(), Default::default()));
-                        if let Some(fresh) = held.1.lock().ok().and_then(|mut s| s.take()) {
-                            held.2 = fresh;
-                        }
-                        if now - held.0 > 20.0 {
-                            held.0 = now;
-                            let (slot, folder, ctx) = (held.1.clone(), folder.clone(), ui.ctx().clone());
-                            std::thread::spawn(move || {
-                                let made = std::sync::Arc::new(crate::overview::gather(&folder, ""));
-                                if let Ok(mut s) = slot.lock() {
-                                    *s = Some(made);
-                                }
-                                ctx.request_repaint();
-                            });
-                        }
-                        ui.data_mut(|d| d.insert_temp(id, held.clone()));
-                        let data = held.2;
-                        let me = Team { members: vec![m.clone()], me: m.name.clone() };
-                        let cards: Vec<&crate::overview::Task> =
-                            data.tasks.iter().filter(|t| crate::overview::mine(&me, &t.who, "")).collect();
-                        theme::section(ui, &format!("Your open cards in this project: {}", cards.len()));
-                        for t in cards.iter().take(12) {
-                            ui.label(format!("• {}  ({})", t.title, t.column));
-                        }
-                        if let Some(git) = &data.git {
-                            let own: Vec<&crate::overview::Commit> =
-                                git.commits.iter().filter(|c| crate::overview::mine(&me, &c.who, &c.email)).collect();
-                            theme::section(ui, &format!("Your recent commits: {}", own.len()));
-                            for c in own.iter().take(10) {
-                                ui.label(format!("• {}", c.summary));
+                }
+                if !m.name.trim().is_empty()
+                    && let Some(folder) = crate::workspace::current_folder()
+                {
+                    let id = egui::Id::new(("team_work", &folder));
+                    let now = ui.input(|i| i.time);
+                    type Slot = std::sync::Arc<std::sync::Mutex<Option<std::sync::Arc<crate::overview::Data>>>>;
+                    let mut held: (f64, Slot, std::sync::Arc<crate::overview::Data>) =
+                        ui.data(|d| d.get_temp(id)).unwrap_or((f64::NEG_INFINITY, Default::default(), Default::default()));
+                    if let Some(fresh) = held.1.lock().ok().and_then(|mut s| s.take()) {
+                        held.2 = fresh;
+                    }
+                    if now - held.0 > 20.0 {
+                        held.0 = now;
+                        let (slot, folder, ctx) = (held.1.clone(), folder.clone(), ui.ctx().clone());
+                        std::thread::spawn(move || {
+                            let made = std::sync::Arc::new(crate::overview::gather(&folder, ""));
+                            if let Ok(mut s) = slot.lock() {
+                                *s = Some(made);
                             }
+                            ctx.request_repaint();
+                        });
+                    }
+                    ui.data_mut(|d| d.insert_temp(id, held.clone()));
+                    let data = held.2;
+                    let you = self.team.me == m.name;
+                    let first = m.name.split_whitespace().next().unwrap_or(&m.name).to_string();
+                    let whose = if you { "Your".to_string() } else { format!("{first}'s") };
+                    let person = Team { members: vec![m.clone()], me: m.name.clone() };
+                    let cards: Vec<&crate::overview::Task> =
+                        data.tasks.iter().filter(|t| crate::overview::mine(&person, &t.who, "")).collect();
+                    ui.add_space(8.0);
+                    theme::section(ui, &format!("{whose} open cards in this project: {}", cards.len()));
+                    if cards.is_empty() {
+                        ui.label(egui::RichText::new("None. Give them a card on the Board to make the work theirs.").color(theme::BONE3));
+                    }
+                    for t in cards.iter().take(12) {
+                        ui.label(format!("• {}  ({})", t.title, t.column));
+                    }
+                    if let Some(git) = &data.git {
+                        let own: Vec<&crate::overview::Commit> =
+                            git.commits.iter().filter(|c| crate::overview::mine(&person, &c.who, &c.email)).collect();
+                        theme::section(ui, &format!("{whose} recent commits: {}", own.len()));
+                        if own.is_empty() && m.email.trim().is_empty() {
+                            ui.label(egui::RichText::new("Add the e-mail their commits use, or Connect GitHub, to match their commits.").color(theme::BONE3));
+                        }
+                        for c in own.iter().take(10) {
+                            ui.label(format!("• {}", c.summary));
                         }
                     }
                 }

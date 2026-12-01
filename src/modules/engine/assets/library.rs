@@ -1347,6 +1347,7 @@ Double-click to open. Drop files on it to move them in.",
                                     } else {
                                         super::file_kinds::hover_preview(ui, path);
                                     }
+                                    super::library_bar::owner_line(ui, path);
                                 }
                             });
                             response.context_menu(|ui| {

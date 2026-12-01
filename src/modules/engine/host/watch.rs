@@ -210,6 +210,9 @@ impl Engine {
             self.xf.x.classes_due = None;
             self.scan_project_classes();
         }
+        if structural || !modified.is_empty() {
+            super::library_bar::forget_owners();
+        }
         if modified.is_empty() {
             self.after_imports(&root);
             return;

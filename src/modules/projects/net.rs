@@ -231,6 +231,30 @@ pub fn fetch(path: &Path, token: &str) -> Result<(), String> {
     remote.fetch(&[] as &[&str], Some(&mut options), None).map_err(e)
 }
 
+fn arrived(repo: &Repository, from: git2::Oid, to: git2::Oid) -> String {
+    let Ok(mut walk) = repo.revwalk() else { return String::new() };
+    if walk.push(to).is_err() || walk.hide(from).is_err() {
+        return String::new();
+    }
+    let team = crate::team::load();
+    let mut people: Vec<String> = vec![];
+    let mut count = 0;
+    for id in walk.flatten().take(500) {
+        count += 1;
+        let Ok(c) = repo.find_commit(id) else { continue };
+        let (name, email) = (c.author().name().unwrap_or("").to_string(), c.author().email().unwrap_or("").to_string());
+        let who = team.who(&email).or_else(|| team.who(&name)).map_or(name, |m| if m.name == team.me { "you".to_string() } else { m.name.clone() });
+        if !people.contains(&who) {
+            people.push(who);
+        }
+    }
+    if count == 0 {
+        return String::new();
+    }
+    let s = if count == 1 { "" } else { "s" };
+    format!("{count} commit{s} from {}", people.join(", "))
+}
+
 pub fn pull(path: &Path, token: &str) -> Result<String, String> {
     let repo = Repository::open(path).map_err(e)?;
     let mut r = repo.find_remote("origin").map_err(|_| "No remote named origin")?;
@@ -275,14 +299,16 @@ pub fn pull(path: &Path, token: &str) -> Result<String, String> {
         let sig = repo.signature().map_err(|_| "Set your name and email first".to_string())?;
         let head = repo.head().map_err(e)?.peel_to_commit().map_err(e)?;
         let theirs = repo.find_commit(fh.id()).map_err(e)?;
+        let news = arrived(&repo, head.id(), theirs.id());
         repo.commit(Some("HEAD"), &sig, &sig, "Merge remote changes", &tree, &[&head, &theirs]).map_err(e)?;
         repo.cleanup_state().map_err(e)?;
-        return Ok("Pulled and merged".into());
+        return Ok(format!("Pulled and merged {news}"));
     }
     let head = repo.head().map_err(e)?;
     let name = head.name().ok_or("Detached HEAD")?.to_string();
+    let news = head.target().map(|from| arrived(&repo, from, fh.id())).unwrap_or_default();
     forward(&repo, &name, fh.id(), "pull")?;
-    Ok("Pulled new commits".into())
+    Ok(if news.is_empty() { "Pulled new commits".into() } else { format!("Pulled {news}") })
 }
 
 pub fn forward(repo: &Repository, branch: &str, to: git2::Oid, why: &str) -> Result<(), String> {

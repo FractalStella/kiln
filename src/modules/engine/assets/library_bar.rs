@@ -430,3 +430,58 @@ pub(super) fn module_badge(painter: &egui::Painter, at: egui::Pos2, size: f32, p
     crate::app::hearth::mark(painter, m.id, at, size * 1.3, glaze);
     true
 }
+
+type Owners = std::sync::Mutex<std::collections::HashMap<PathBuf, Option<Option<(String, i64)>>>>;
+static OWNERS: std::sync::LazyLock<Owners> = std::sync::LazyLock::new(Default::default);
+
+fn last_change(file: &Path) -> Option<(String, i64)> {
+    let repo = git2::Repository::discover(file).ok()?;
+    let root = repo.workdir()?.to_path_buf();
+    let rel = file.strip_prefix(std::fs::canonicalize(&root).unwrap_or(root.clone())).or_else(|_| file.strip_prefix(&root)).ok()?.to_path_buf();
+    let mut walk = repo.revwalk().ok()?;
+    walk.push_head().ok()?;
+    for id in walk.flatten().take(400) {
+        let commit = repo.find_commit(id).ok()?;
+        let tree = commit.tree().ok()?;
+        let mine = tree.get_path(&rel).ok().map(|e| e.id());
+        let before = commit.parent(0).ok().and_then(|p| p.tree().ok()).and_then(|t| t.get_path(&rel).ok().map(|e| e.id()));
+        if mine.is_some() && mine != before {
+            let team = crate::team::load();
+            let (name, email) = (commit.author().name().unwrap_or("").to_string(), commit.author().email().unwrap_or("").to_string());
+            let who = team.who(&email).or_else(|| team.who(&name)).map_or(name, |m| if m.name == team.me { "you".to_string() } else { m.name.clone() });
+            return Some((who, commit.time().seconds()));
+        }
+    }
+    None
+}
+
+pub(super) fn owner_line(ui: &mut egui::Ui, file: &Path) {
+    let key = file.to_path_buf();
+    let known = OWNERS.lock().ok().and_then(|o| o.get(&key).cloned());
+    match known {
+        None => {
+            if let Ok(mut o) = OWNERS.lock() {
+                o.insert(key.clone(), None);
+            }
+            let ctx = ui.ctx().clone();
+            std::thread::spawn(move || {
+                let found = last_change(&key);
+                if let Ok(mut o) = OWNERS.lock() {
+                    o.insert(key, Some(found));
+                }
+                ctx.request_repaint();
+            });
+        }
+        Some(Some(Some((who, at)))) => {
+            let when = crate::home::ago(std::time::UNIX_EPOCH + std::time::Duration::from_secs(at.max(0) as u64));
+            ui.label(RichText::new(format!("Last changed by {who}, {when}")).small().color(theme::BONE2));
+        }
+        _ => {}
+    }
+}
+
+pub(super) fn forget_owners() {
+    if let Ok(mut o) = OWNERS.lock() {
+        o.clear();
+    }
+}

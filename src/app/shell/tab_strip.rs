@@ -31,6 +31,33 @@ impl Shell {
                         if theme::quiet_button(ui, "Help", "Shortcuts and tips (F1)").clicked() {
                             self.help = !self.help;
                         }
+                        if self.ws.current.is_some() {
+                            let team = crate::team::load();
+                            let (text, tip, ink) = match team.mine() {
+                                Some(me) => (
+                                    me.name.split_whitespace().next().unwrap_or(&me.name).to_string(),
+                                    format!("You are {}. Your commits, cards and work carry this name. Click to see the team", me.name),
+                                    egui::Color32::from_rgb(me.colour[0], me.colour[1], me.colour[2]),
+                                ),
+                                None => (
+                                    "Who are you?".to_string(),
+                                    "Pick who you are so your commits, cards and work show your name".to_string(),
+                                    theme::WARN,
+                                ),
+                            };
+                            let chip = ui
+                                .add(
+                                    egui::Button::new(egui::RichText::new(format!("●  {text}")).color(ink))
+                                        .frame_when_inactive(false)
+                                        .min_size(vec2(0.0, 28.0)),
+                                )
+                                .on_hover_text(tip);
+                            if chip.clicked()
+                                && let Some(m) = suite::module("team")
+                            {
+                                self.switch_to(Some(m));
+                            }
+                        }
                         if ui
                             .add(
                                 egui::Button::new(egui::RichText::new("Search   Ctrl K").color(theme::BONE2))

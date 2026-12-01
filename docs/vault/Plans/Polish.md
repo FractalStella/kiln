@@ -11,3 +11,5 @@ Rule for each finding: write it here, fix it, add a test when it can lose work.
 - FIXED lag: Output per-frame work, per-frame git open, 2 s game walk.
 - FIXED unsafe writes: game assets atomic; scene/plugin overwrite keeps a copy. Scripts already did.
 - FIXED Forge: three view switchers -> one; one Play colour; Save yellow when unsaved; bigger work area; no pattern over Forge; 2D view framed on the game window.
+- TEAM (ownership everywhere): "you" chip in the top bar (opens Team); Team shows every person's open cards and commits; empty Team offers GitHub; pull says whose commits arrived; Forge file hover says who last changed it; cards record creator/mover and auto-assign on start; history shows people's colours.
+- FIXED: Ship/Settings windows covered the toolbar; build targets said which are chosen.
