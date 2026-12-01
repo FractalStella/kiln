@@ -152,6 +152,14 @@ fn look(ctx: &egui::Context, project: &Path, file: &FileState) -> Preview {
     if length > 1_500_000 {
         return Preview::Note(format!("A large file ({:.1} MB), not shown", length as f64 / 1_048_576.0));
     }
+    if file.conflicted {
+        return match std::fs::read(&full) {
+            Ok(bytes) if !bytes.contains(&0) => Preview::Text(
+                format!("Both versions are below, between the <<<<<<< and >>>>>>> lines.\nPick one with “Keep mine” or “Use theirs”.\n\n{}", String::from_utf8_lossy(&bytes)),
+            ),
+            _ => Preview::Note("Pick “Keep mine” or “Use theirs” for this file".into()),
+        };
+    }
     let mut patch = vcs::diff(project, &file.path, false).unwrap_or_default();
     if patch.trim().is_empty() {
         patch = vcs::diff(project, &file.path, true).unwrap_or_default();
@@ -336,6 +344,8 @@ impl Commit {
             |ui, range| {
                 for f in &self.files[range] {
                     ui.horizontal(|ui| {
+                        ui.visuals_mut().selection.bg_fill = theme::INK3;
+                        ui.visuals_mut().selection.stroke = egui::Stroke::new(1.0, theme::BONE);
                         let mut on = !self.skip.contains(&f.path);
                         if ui
                             .add_enabled(!merging, egui::Checkbox::new(&mut on, ""))

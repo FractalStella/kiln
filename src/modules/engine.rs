@@ -135,7 +135,7 @@ mod runtime_xform;
 mod scene_def;
 #[cfg(test)]
 #[path = "../../tests/unit/modules/engine/shots.rs"]
-mod shots;
+pub(crate) mod shots;
 #[path = "engine/assets/store.rs"]
 mod store;
 #[path = "engine/core/studio.rs"]

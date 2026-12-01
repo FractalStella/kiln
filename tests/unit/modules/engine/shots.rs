@@ -3,7 +3,7 @@ use crate::tabs::Shared;
 use egui_wgpu::wgpu;
 use std::sync::Arc;
 
-pub(super) fn png(rs: &egui_wgpu::RenderState, ctx: &egui::Context, size: (u32, u32), path: &Path, mut draw: impl FnMut(&mut egui::Ui)) {
+pub(crate) fn png(rs: &egui_wgpu::RenderState, ctx: &egui::Context, size: (u32, u32), path: &Path, mut draw: impl FnMut(&mut egui::Ui)) {
     let (width, height): (u32, u32) = size;
     let mut output: Option<egui::FullOutput> = None;
     for frame in 0..8 {

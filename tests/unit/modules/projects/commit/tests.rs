@@ -186,3 +186,42 @@ fn a_push_after_a_teammate_says_so_instead_of_pretending() {
         let _ = std::fs::remove_dir_all(d);
     }
 }
+#[test]
+#[ignore = "renders pictures into KILN_SHOTS"]
+fn changes_page_screenshots() {
+    let Ok(out) = std::env::var("KILN_SHOTS") else { return };
+    std::fs::create_dir_all(&out).unwrap();
+    let shoot = |name: &str, dir: &Path, w: f32, h: f32| {
+        let mut page = Commit::default();
+        page.open(dir);
+        page.branch = "main".into();
+        let mut suggest = false;
+        let (_gpu, rs) = crate::shell::dogfood::headless_rs();
+        let ctx = egui::Context::default();
+        theme::apply(&ctx);
+        crate::tabs::engine::shots::png(&rs, &ctx, (w as u32, h as u32), &Path::new(&out).join(format!("{name}.png")), |ui| {
+            egui::Frame::new().fill(theme::INK1).inner_margin(egui::Margin::same(10)).show(ui, |ui| {
+                page.ui(ui, &mut suggest);
+            });
+        });
+    };
+    let origin = repo("shot-origin");
+    std::fs::create_dir_all(origin.join("scripts")).unwrap();
+    std::fs::write(origin.join("scripts/player.gd"), "extends Node\n\nvar speed = 100\n\nfunc _ready():\n\tpass\n").unwrap();
+    commit(&origin, "base\n", "first");
+    std::fs::write(origin.join("scripts/player.gd"), "extends Node\n\nvar speed = 240\nvar jump = 12\n\nfunc _ready():\n\tprint(\"hi\")\n").unwrap();
+    std::fs::write(origin.join("scripts/enemy_with_a_very_long_name.gd"), "extends Node\n").unwrap();
+    std::fs::write(origin.join("a.txt"), "changed\n").unwrap();
+    shoot("changes_wide", &origin, 1250.0, 640.0);
+    shoot("changes_narrow", &origin, 620.0, 760.0);
+    vcs::stage_all(&origin).unwrap();
+    vcs::commit_staged(&origin, "work", false).unwrap();
+    let mine = clone_of(&origin, "shot-clash");
+    commit(&origin, "theirs\n", "team");
+    commit(&mine, "mine\n", "me");
+    let _ = net::pull(&mine, "");
+    shoot("changes_conflict", &mine, 1250.0, 640.0);
+    for d in [origin, mine] {
+        let _ = std::fs::remove_dir_all(d);
+    }
+}
