@@ -7,6 +7,7 @@ pub mod engine_diag;
 pub mod ide;
 pub mod lex;
 pub mod lint;
+pub mod lower;
 pub mod names;
 pub mod parse;
 pub mod strict;
@@ -94,6 +95,7 @@ pub fn compile(src: &str, style: Style) -> Result<(String, Vec<u32>), Diag> {
         }
         Style::Cs => {
             let mut s = parse::parse(src, Style::Cs)?;
+            lower::lower(&mut s);
             names::cs_to_gd(&mut s);
             Ok(emit::gd(&s))
         }
@@ -101,13 +103,14 @@ pub fn compile(src: &str, style: Style) -> Result<(String, Vec<u32>), Diag> {
 }
 
 pub fn convert(src: &str, from: Style, class_hint: &str) -> Result<String, Diag> {
-    let mut s = parse::parse(src, from)?;
+    let mut s = parse::parse_keeping_layout(src, from)?;
     match from {
         Style::Gd => {
             names::gd_to_cs(&mut s);
             Ok(emit::cs(&s, class_hint).0)
         }
         Style::Cs => {
+            lower::lower(&mut s);
             names::cs_to_gd(&mut s);
             Ok(emit::gd(&s).0)
         }

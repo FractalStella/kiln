@@ -494,3 +494,33 @@ fn generic_classes_and_methods_compile_with_their_type_names_erased() {
     assert!(made.contains("func first(fallback: Variant) -> Variant:"), "{made}");
     assert!(made.contains("var found: Variant = items[0]"), "{made}");
 }
+
+#[test]
+#[ignore]
+fn e2e_ref_out_and_operator_overloads_run_in_the_engine() {
+    let Some(engine) = crate::lint_worker::engine_binary() else { return };
+    let source = "public partial class Check : SceneTree\n{\n    public class Money\n    {\n        public int cents = 0;\n        public static Money Of(int c)\n        {\n            var m = new Money();\n            m.cents = c;\n            return m;\n        }\n        public static Money operator +(Money a, Money b)\n        {\n            return Money.Of(a.cents + b.cents);\n        }\n        public static bool operator ==(Money a, Money b)\n        {\n            return a.cents == b.cents;\n        }\n    }\n    public void Swap(ref int a, ref int b)\n    {\n        var held = a;\n        a = b;\n        b = held;\n    }\n    public bool TryHalf(int n, out int half)\n    {\n        half = n / 2;\n        return n % 2 == 0;\n    }\n    public void _Initialize()\n    {\n        var x = 1;\n        var y = 2;\n        Swap(ref x, ref y);\n        if (TryHalf(8, out var h))\n        {\n            GD.Print(\"HALF \", h);\n        }\n        Money total = Money.Of(5);\n        total += Money.Of(7);\n        var same = total == Money.Of(12);\n        GD.Print(\"RESULT \", x, \" \", y, \" \", total.cents, \" \", same);\n        Quit();\n    }\n}\n";
+    let (made, _) = compile(source, Style::Cs).unwrap();
+    let folder = std::env::temp_dir().join(format!("kiln-lower-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join("project.godot"), "config_version=5\n").unwrap();
+    std::fs::write(folder.join("check.gd"), &made).unwrap();
+    let out = crate::engine_command::engine_command(&engine)
+        .args(["--headless", "--path"])
+        .arg(&folder)
+        .args(["--script", "res://check.gd"])
+        .output()
+        .unwrap();
+    let text = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+    assert!(text.contains("HALF 4") && text.contains("RESULT 2 1 12 true"), "{text}\n{made}");
+    let _ = std::fs::remove_dir_all(folder);
+}
+
+#[test]
+fn a_list_written_over_several_lines_stays_that_way_through_both_conversions() {
+    let source = "func f():\n\tvar cast = [\n\t\t\"ana\",\n\t\t\"bo\",\n\t]\n\tvar table = {\n\t\t\"hp\": 3,\n\t\t\"mp\": 4,\n\t}\n\treturn call_it(\n\t\tcast,\n\t\ttable\n\t)\n";
+    let cs = convert(source, Style::Gd, "Hero").unwrap();
+    assert!(cs.contains("[\n"), "{cs}");
+    let back = convert(&cs, Style::Cs, "Hero").unwrap();
+    assert!(back.contains("var cast = [\n") && back.contains("\"hp\": 3,\n"), "{back}");
+}

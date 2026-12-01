@@ -618,6 +618,13 @@ impl Rn {
         }
     }
     fn expr(&mut self, e: &mut Expr, callee: bool) {
+        if let Expr::Multi(inner) = e {
+            self.expr(inner, callee);
+            if !matches!(**inner, Expr::Array(_) | Expr::Dict(_) | Expr::Call(..)) {
+                *e = std::mem::replace(&mut **inner, Expr::Null);
+            }
+            return;
+        }
         match e {
             Expr::Ident(n, _) => {
                 *n = self.ident(n);

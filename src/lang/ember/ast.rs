@@ -155,6 +155,7 @@ pub enum Expr {
     Await(Box<Expr>),
     NodePath(String),
     Unique(String),
+    Multi(Box<Expr>),
     Wildcard,
     Bind(String, Pos),
     Rest,

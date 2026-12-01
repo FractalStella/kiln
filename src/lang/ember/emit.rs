@@ -81,8 +81,59 @@ pub struct Ctx {
     pub style: Style,
 }
 
+fn spread_out(inner: &Expr, st: Style) -> String {
+    let flat = ex(inner, 0, st);
+    let (parts, head, close): (Vec<String>, String, &str) = match inner {
+        Expr::Array(v) if flat.starts_with('[') => {
+            let depth = DEPTH.with(|c| c.get());
+            DEPTH.with(|c| c.set(depth + 1));
+            let parts = v.iter().map(|x| ex(x, 0, st)).collect();
+            DEPTH.with(|c| c.set(depth));
+            (parts, "[".into(), "]")
+        }
+        Expr::Dict(v) if flat.starts_with('{') => {
+            let depth = DEPTH.with(|c| c.get());
+            DEPTH.with(|c| c.set(depth + 1));
+            let parts = v
+                .iter()
+                .map(|(k, x)| {
+                    if matches!((k, x), (Expr::Rest, Expr::Rest)) {
+                        "..".to_string()
+                    } else {
+                        format!("{}: {}", ex(k, 0, st), ex(x, 0, st))
+                    }
+                })
+                .collect();
+            DEPTH.with(|c| c.set(depth));
+            (parts, "{".into(), "}")
+        }
+        Expr::Call(_, args) if flat.ends_with(')') && !args.is_empty() => {
+            let depth = DEPTH.with(|c| c.get());
+            DEPTH.with(|c| c.set(depth + 1));
+            let parts: Vec<String> = args.iter().map(|x| ex(x, 0, st)).collect();
+            DEPTH.with(|c| c.set(depth));
+            let tail = format!("{})", parts.join(", "));
+            match flat.strip_suffix(&tail) {
+                Some(head) => (parts, head.to_string(), ")"),
+                None => return flat,
+            }
+        }
+        _ => return flat,
+    };
+    if parts.is_empty() || parts.iter().any(|p| p.contains('\n') && p.trim_start().starts_with("func")) {
+        return flat;
+    }
+    let unit = if st == Style::Gd { "\t" } else { "    " };
+    let depth = DEPTH.with(|c| c.get());
+    let inside = unit.repeat(depth + 1);
+    let trailing = if close == ")" { "" } else { "," };
+    let lines: Vec<String> = parts.iter().map(|p| format!("{inside}{p}")).collect();
+    format!("{head}\n{}{trailing}\n{}{close}", lines.join(",\n"), unit.repeat(depth))
+}
+
 fn ex(e: &Expr, min: u8, st: Style) -> String {
     let s = match e {
+        Expr::Multi(inner) => spread_out(inner, st),
         Expr::Num(n) => n.clone(),
         Expr::Str(s) => s.clone(),
         Expr::Bool(b) => b.to_string(),

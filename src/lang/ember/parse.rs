@@ -12,13 +12,24 @@ pub struct P {
     lost: Vec<String>,
     generics: Vec<String>,
     inline_lambdas: usize,
+    keep_layout: bool,
 }
 
 impl P {
     pub fn new_expr(src: &str, style: Style) -> Option<Expr> {
         let toks = lex(src, style).ok()?;
-        let mut p =
-            P { toks, i: 0, style, last_line: 0, base_var: false, no_null: false, lost: vec![], generics: vec![], inline_lambdas: 0 };
+        let mut p = P {
+            toks,
+            i: 0,
+            style,
+            last_line: 0,
+            base_var: false,
+            no_null: false,
+            lost: vec![],
+            generics: vec![],
+            inline_lambdas: 0,
+            keep_layout: false,
+        };
         let e = p.expr().ok()?;
         if matches!(p.t(), T::Eof | T::Nl) { Some(e) } else { None }
     }
@@ -44,9 +55,28 @@ const MODS: &[&str] = &[
     "const",
 ];
 
+pub fn parse_keeping_layout(src: &str, style: Style) -> Result<Script, Diag> {
+    parse_with(src, style, true)
+}
+
 pub fn parse(src: &str, style: Style) -> Result<Script, Diag> {
+    parse_with(src, style, false)
+}
+
+fn parse_with(src: &str, style: Style, keep_layout: bool) -> Result<Script, Diag> {
     let toks = lex(src, style)?;
-    let mut p = P { toks, i: 0, style, last_line: 0, base_var: false, no_null: false, lost: vec![], generics: vec![], inline_lambdas: 0 };
+    let mut p = P {
+        toks,
+        i: 0,
+        style,
+        last_line: 0,
+        base_var: false,
+        no_null: false,
+        lost: vec![],
+        generics: vec![],
+        inline_lambdas: 0,
+        keep_layout,
+    };
     match style {
         Style::Gd => p.gd_script(),
         Style::Cs => p.cs_script(),
@@ -426,9 +456,23 @@ impl P {
                 continue;
             }
             if self.style == Style::Cs && ((self.is_id("ref") || self.is_id("out")) && matches!(self.at(1), T::Id(_))) {
-                self.next();
+                let word = if self.eat_id("ref") {
+                    "ref"
+                } else {
+                    self.next();
+                    "out"
+                };
+                if word == "out" && !matches!(self.at(1), T::Op(o) if o == "," || o == ")" || o == "." || o == "[") {
+                    let ty = self.ty()?;
+                    let (declared, at) = self.ident()?;
+                    v.push(Expr::Unary(format!("outdecl:{ty}"), Box::new(Expr::Ident(declared, at))));
+                } else {
+                    let target = self.expr()?;
+                    v.push(Expr::Unary(word.to_string(), Box::new(target)));
+                }
+            } else {
+                v.push(self.expr()?);
             }
-            v.push(self.expr()?);
             if !self.eat_op(",") {
                 break;
             }
@@ -436,17 +480,26 @@ impl P {
         self.expect_op(close)?;
         Ok(v)
     }
+    fn spread(&self, from: u32, made: Expr) -> Expr {
+        let closed = self.toks[self.i.saturating_sub(1)].line;
+        if self.keep_layout && closed > from { Expr::Multi(Box::new(made)) } else { made }
+    }
     fn postfix(&mut self) -> R<Expr> {
+        let opened = self.tok().line;
+        let literal = self.is_op("[") || self.is_op("{");
         let mut e = self.primary()?;
+        if literal && matches!(e, Expr::Array(_) | Expr::Dict(_)) {
+            e = self.spread(opened, e);
+        }
         loop {
             if self.is_op(".") {
                 self.next();
                 let (n, p) = self.ident()?;
                 e = Expr::Member(Box::new(e), n, p);
             } else if self.is_op("(") {
-                self.next();
+                let from = self.next().line;
                 let a = self.args(")")?;
-                e = Expr::Call(Box::new(e), a);
+                e = self.spread(from, Expr::Call(Box::new(e), a));
             } else if self.is_op("[") {
                 self.next();
                 let i = self.expr()?;
@@ -826,6 +879,7 @@ impl P {
                         lost: vec![],
                         generics: self.generics.clone(),
                         inline_lambdas: 0,
+                        keep_layout: false,
                     };
                     let e = sub.expr().map_err(|d| Diag { line, col: d.col, ..d })?;
                     args.push(e);
@@ -859,6 +913,12 @@ impl P {
             if self.is_op(close) {
                 break;
             }
+            let by_reference = self.style == Style::Cs
+                && (self.is_id("ref") || self.is_id("out") || self.is_id("in"))
+                && matches!(self.at(1), T::Id(_))
+                && matches!(self.at(2), T::Id(_) | T::Op(_))
+                && !matches!(self.at(2), T::Op(o) if o == "," || o == ")" || o == "=")
+                && self.next().t != T::Id("in".into());
             let (name, ty) = if self.style == Style::Gd {
                 let rest = self.eat_op("...");
                 let (n, _) = self.ident()?;
@@ -902,6 +962,7 @@ impl P {
             } else {
                 None
             };
+            let name = if by_reference { format!("&{name}") } else { name };
             ps.push(Param { name, ty, default });
             if !self.eat_op(",") {
                 break;
@@ -1851,12 +1912,25 @@ impl P {
             } else {
                 self.ty()?
             };
-            let (name, p) = self.ident()?;
+            let (mut name, p) = self.ident()?;
+            let mut overloaded = None;
+            if name == "operator"
+                && let T::Op(token) = self.t().clone()
+            {
+                self.next();
+                overloaded = Some(token);
+            }
             self.type_parameters()?;
             if self.is_op("(") {
                 self.next();
                 let params = self.params(")")?;
                 self.skip_constraints();
+                if let Some(token) = &overloaded {
+                    let Some(found) = super::lower::OPERATORS.iter().find(|o| o.0 == token) else {
+                        return self.err(format!("The operator {token} cannot be overloaded"));
+                    };
+                    name = if params.len() == 1 { found.2.to_string() } else { found.1.to_string() };
+                }
                 let body = if self.opens_block() {
                     self.cs_block()?
                 } else if self.eat_op("=>") {
