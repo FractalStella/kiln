@@ -167,6 +167,14 @@ impl Shell {
                     let mut working = false;
                     for m in todo {
                         self.switch_to(Some(m));
+                        if let Some(saved) = self.save_linked() {
+                            if saved {
+                                continue;
+                            }
+                            self.unsaved = None;
+                            waiting = true;
+                            break;
+                        }
                         if self.tab_work(m) {
                             for i in self.tabs_of(m) {
                                 self.tabs[i].save_work();

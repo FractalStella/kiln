@@ -755,7 +755,7 @@ impl eframe::App for Shell {
                 }
                 if kss {
                     self.save_project(ctx, true);
-                } else if ks && !self.save_linked() {
+                } else if ks && self.save_linked().is_none() {
                     self.save_project(ctx, false);
                 }
             }

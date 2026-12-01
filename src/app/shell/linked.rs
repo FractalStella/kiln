@@ -31,12 +31,16 @@ impl Shell {
         ctx.request_repaint();
     }
 
-    pub(super) fn save_linked(&mut self) -> bool {
-        let Some(m) = self.module else { return false };
-        let Some(path) = self.links.get(m.id).cloned() else { return false };
+    pub(super) fn save_linked(&mut self) -> Option<bool> {
+        let m = self.module?;
+        let path = self.links.get(m.id).cloned()?;
         if !crate::tabs::engine::editor_for(&path).is_some_and(|(_, _, writes)| writes) {
             notify(Level::Info, "This kind of file cannot be written back. Use the module's Export instead");
-            return true;
+            return Some(false);
+        }
+        if let Err(e) = keep_copy(&path) {
+            notify(Level::Error, format!("Not saved, because a copy of the old file could not be kept: {e}"));
+            return Some(false);
         }
         let i = self.cur;
         let gpu = self.gpu.clone();
@@ -46,10 +50,13 @@ impl Shell {
                 self.mark_clean_soon();
                 let name = path.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned());
                 notify(Level::Success, format!("Saved to the game: {name}"));
+                Some(true)
             }
-            Err(e) => notify(Level::Error, format!("Could not save to the game: {e}")),
+            Err(e) => {
+                notify(Level::Error, format!("Could not save to the game: {e}"));
+                Some(false)
+            }
         }
-        true
     }
 
     pub(super) fn link_bar(&mut self, ui: &mut egui::Ui) {
@@ -76,4 +83,25 @@ impl Shell {
             self.links.remove(m.id);
         }
     }
+}
+
+const COPIES_KEPT: usize = 10;
+
+fn keep_copy(path: &std::path::Path) -> std::io::Result<()> {
+    if !path.is_file() {
+        return Ok(());
+    }
+    let Some(game) = path.ancestors().skip(1).find(|a| a.join("project.godot").is_file()) else { return Ok(()) };
+    let relative = path.strip_prefix(game).unwrap_or(path).to_string_lossy().replace(['/', '\\'], "__");
+    let folder = game.join(".kiln").join("before-edit").join(relative);
+    std::fs::create_dir_all(&folder)?;
+    let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis());
+    let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    std::fs::copy(path, folder.join(format!("{stamp}-{name}")))?;
+    let mut old: Vec<PathBuf> = std::fs::read_dir(&folder)?.flatten().map(|e| e.path()).collect();
+    old.sort();
+    for extra in old.iter().take(old.len().saturating_sub(COPIES_KEPT)) {
+        let _ = std::fs::remove_file(extra);
+    }
+    Ok(())
 }

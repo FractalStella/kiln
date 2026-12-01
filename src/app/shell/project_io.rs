@@ -126,6 +126,11 @@ impl Shell {
     }
 
     pub(super) fn reset_tabs(&mut self, scope: &[usize]) {
+        let replaced: Vec<&'static str> =
+            self.links.keys().copied().filter(|id| suite::module(id).is_some_and(|m| self.tabs_of(m).iter().any(|i| scope.contains(i)))).collect();
+        for id in replaced {
+            self.links.remove(id);
+        }
         self.sundo.retain(|i, _| !scope.contains(i));
         for &i in scope {
             let mut cx = cx!(self, 0.0);
@@ -299,6 +304,9 @@ impl Shell {
     }
 
     pub fn open_path(&mut self, p: PathBuf) {
+        if let Some(m) = self.module {
+            self.links.remove(m.id);
+        }
         if self.module.is_some() {
             {
                 let i = self.cur;
