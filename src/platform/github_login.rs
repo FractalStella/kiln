@@ -13,6 +13,12 @@ use std::{
     time::Instant,
 };
 
+pub const BUILT_IN_CLIENT: Option<&str> = option_env!("KILN_GITHUB_CLIENT_ID");
+
+pub fn client_id(saved: &str) -> String {
+    if saved.trim().is_empty() { BUILT_IN_CLIENT.unwrap_or("").trim().to_string() } else { saved.trim().to_string() }
+}
+
 pub const TOKEN_PAGE: &str = "https://github.com/settings/tokens/new?scopes=repo&description=Kiln";
 
 #[derive(Default)]
@@ -24,6 +30,7 @@ struct State {
     device: Option<(remote::Device, Instant)>,
     polling: Option<mpsc::Receiver<Result<remote::Poll, String>>>,
     starting: Option<mpsc::Receiver<Result<remote::Device, String>>>,
+    other_ways: bool,
 }
 
 static OPEN: Mutex<Option<State>> = Mutex::new(None);
@@ -153,7 +160,7 @@ pub fn window(ctx: &egui::Context) {
         let (tx, rx) = mpsc::channel();
         state.polling = Some(rx);
         let (client, device) = (
-            cfg.oauth_client.clone(),
+            client_id(&cfg.oauth_client),
             remote::Device {
                 device_code: d.device_code.clone(),
                 user_code: d.user_code.clone(),
@@ -186,65 +193,76 @@ pub fn window(ctx: &egui::Context) {
                 }
             });
         } else {
-            ui.label(RichText::new("1. Make a key on GitHub").strong());
-            if theme::primary_button(
-                ui,
-                "",
-                "Open GitHub to make a key",
-                "Opens the page with the right box already ticked. Press 'Generate token' there, then copy it",
-            )
-            .clicked()
-            {
-                open_page(TOKEN_PAGE);
-            }
-            ui.add_space(4.0);
-            ui.label(RichText::new("2. Paste it here").strong());
-            let field = ui.add(
-                egui::TextEdit::singleline(&mut state.token)
-                    .id(egui::Id::new("github_login_token"))
-                    .password(true)
-                    .hint_text("ghp_…")
-                    .desired_width(f32::INFINITY),
-            );
-            let enter = field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-            if (ui
-                .add_enabled(!busy && !state.token.trim().is_empty(), crate::theme::main_button("Sign in"))
-                .on_disabled_hover_text("Paste a token first, or wait for the check to finish")
-                .clicked()
-                || enter)
-                && !state.token.trim().is_empty()
-            {
-                let t = state.token.trim().to_string();
-                check(t, state, ctx);
+            let client = client_id(&cfg.oauth_client);
+            let mut start_browser = false;
+            let mut use_cli = false;
+            if !client.is_empty() {
+                ui.label("Your browser opens GitHub, where you sign in as usual.");
+                ui.add_space(6.0);
+                start_browser = ui
+                    .add_enabled(!busy, crate::theme::main_button("Sign in with your browser"))
+                    .on_disabled_hover_text("Wait until the current job is done")
+                    .clicked();
+            } else {
+                ui.label("Already signed in with the GitHub CLI? Use that, with nothing to copy.");
+                ui.add_space(6.0);
+                use_cli = ui
+                    .add_enabled(!busy, crate::theme::main_button("Use my GitHub CLI sign-in"))
+                    .on_disabled_hover_text("Wait until the current job is done")
+                    .clicked();
             }
             ui.add_space(8.0);
             ui.separator();
-            ui.horizontal_wrapped(|ui| {
+            if ui.selectable_label(state.other_ways, "Other ways to sign in").clicked() {
+                state.other_ways = !state.other_ways;
+            }
+            if state.other_ways {
+                if !client.is_empty() && ui.add_enabled(!busy, egui::Button::new("Use my GitHub CLI sign-in")).clicked() {
+                    use_cli = true;
+                }
+                ui.label("Or use an access key:");
                 if ui
-                    .add_enabled(!busy, egui::Button::new("Use my GitHub CLI sign-in"))
-                    .on_disabled_hover_text("Wait until the current job is done")
-                    .on_hover_text("If you have already run 'gh auth login' on this computer")
+                    .button("Open GitHub to make a key")
+                    .on_hover_text("Opens the page with the right box already ticked. Press 'Generate token' there, then copy it")
                     .clicked()
                 {
-                    match from_command_line() {
-                        Some(t) => check(t, state, ctx),
-                        None => state.problem = "The GitHub CLI is not installed or not signed in".into(),
+                    open_page(TOKEN_PAGE);
+                }
+                let field = ui.add(
+                    egui::TextEdit::singleline(&mut state.token)
+                        .id(egui::Id::new("github_login_token"))
+                        .password(true)
+                        .hint_text("Paste the key here")
+                        .desired_width(f32::INFINITY),
+                );
+                let enter = field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+                if (ui
+                    .add_enabled(!busy && !state.token.trim().is_empty(), egui::Button::new("Sign in with this key"))
+                    .on_disabled_hover_text("Paste a key first, or wait for the check to finish")
+                    .clicked()
+                    || enter)
+                    && !state.token.trim().is_empty()
+                {
+                    let t = state.token.trim().to_string();
+                    check(t, state, ctx);
+                }
+            }
+            if use_cli {
+                match from_command_line() {
+                    Some(t) => check(t, state, ctx),
+                    None => {
+                        state.problem = "The GitHub CLI is not installed or not signed in. Use “Other ways to sign in”".into();
+                        state.other_ways = true;
                     }
                 }
-                if !cfg.oauth_client.trim().is_empty()
-                    && ui
-                        .add_enabled(!busy, egui::Button::new("Sign in with a code"))
-                        .on_disabled_hover_text("Wait until the current job is done")
-                        .clicked()
-                {
-                    let (tx, rx) = mpsc::channel();
-                    state.starting = Some(rx);
-                    let client = cfg.oauth_client.clone();
-                    std::thread::spawn(move || {
-                        let _ = tx.send(remote::device_start(&client));
-                    });
-                }
-            });
+            }
+            if start_browser {
+                let (tx, rx) = mpsc::channel();
+                state.starting = Some(rx);
+                std::thread::spawn(move || {
+                    let _ = tx.send(remote::device_start(&client));
+                });
+            }
         }
         if busy {
             ui.horizontal(|ui| {

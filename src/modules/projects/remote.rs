@@ -71,6 +71,54 @@ pub fn close_issue(token: &str, slug: &str, number: u64) -> Result<String, Strin
     send(token, "PATCH", close_request(slug, number)?)
 }
 
+pub fn person_from(v: &Value) -> crate::team::Member {
+    let login = v["login"].as_str().unwrap_or("").to_string();
+    let id = v["id"].as_u64().unwrap_or(0);
+    let name = v["name"].as_str().filter(|n| !n.trim().is_empty()).unwrap_or(&login).to_string();
+    let email = v["email"]
+        .as_str()
+        .filter(|m| !m.trim().is_empty())
+        .map(String::from)
+        .unwrap_or_else(|| format!("{id}+{login}@users.noreply.github.com"));
+    crate::team::Member { name, email, github: format!("@{login}"), ..Default::default() }
+}
+pub fn my_profile(token: &str) -> Result<crate::team::Member, String> {
+    let v = api(token, "GET", "https://api.github.com/user", None)?;
+    if v["login"].as_str().is_none() {
+        return Err("GitHub did not say who you are".into());
+    }
+    Ok(person_from(&v))
+}
+pub fn project_people(token: &str, slug: &str) -> Result<Vec<crate::team::Member>, String> {
+    slug_ok(slug)?;
+    let list = |what: &str| api(token, "GET", &format!("https://api.github.com/repos/{slug}/{what}?per_page=100"), None);
+    let found = list("collaborators").or_else(|_| list("contributors"))?;
+    Ok(found.as_array().cloned().unwrap_or_default().iter().filter(|v| v["type"].as_str() != Some("Bot")).map(person_from).collect())
+}
+pub fn add_collaborator(token: &str, slug: &str, user: &str) -> Result<String, String> {
+    slug_ok(slug)?;
+    let user = user.trim().trim_start_matches('@');
+    if user.is_empty() || !user.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') {
+        return Err("Type a GitHub username, such as octocat".into());
+    }
+    if token.is_empty() {
+        return Err("Authentication required: sign in to GitHub".into());
+    }
+    let url = format!("https://api.github.com/repos/{slug}/collaborators/{user}");
+    let answer = ureq::put(&url)
+        .header("Authorization", &format!("Bearer {token}"))
+        .header("User-Agent", "kiln")
+        .header("Accept", "application/vnd.github+json")
+        .send_json(json!({}));
+    match answer {
+        Ok(r) if r.status().as_u16() == 204 => Ok(format!("{user} already has access")),
+        Ok(_) => Ok(format!("Invitation sent to {user}. They accept it from the e-mail GitHub sends")),
+        Err(ureq::Error::StatusCode(404)) => Err(format!("GitHub has no user called {user}, or you may not invite people here")),
+        Err(ureq::Error::StatusCode(403)) => Err("Only someone who manages this repository can add people".into()),
+        Err(e) => Err(e.to_string()),
+    }
+}
+
 pub struct Device {
     pub device_code: String,
     pub user_code: String,

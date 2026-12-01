@@ -129,7 +129,31 @@ fn cb(token: String) -> RemoteCallbacks<'static> {
 pub fn clone_ok(url: &str) -> bool {
     (url.starts_with("https://") || url.starts_with("ssh://") || url.starts_with("git@")) && !url.contains(char::is_whitespace)
 }
+pub fn tidy_url(url: &str) -> String {
+    let url = url.trim();
+    for host in ["https://github.com/", "https://www.github.com/", "http://github.com/", "github.com/"] {
+        if let Some(rest) = url.strip_prefix(host) {
+            let mut parts = rest.split(['?', '#']).next().unwrap_or("").split('/').filter(|p| !p.is_empty());
+            if let (Some(owner), Some(name)) = (parts.next(), parts.next()) {
+                return format!("https://github.com/{owner}/{}.git", name.trim_end_matches(".git"));
+            }
+        }
+    }
+    url.to_string()
+}
+pub fn web_url(remote: &str) -> Option<String> {
+    let r = remote.trim().trim_end_matches('/').trim_end_matches(".git");
+    if r.starts_with("https://") || r.starts_with("http://") {
+        let (scheme, rest) = r.split_once("://")?;
+        let rest = rest.rsplit_once('@').map_or(rest, |x| x.1);
+        return Some(format!("{scheme}://{rest}"));
+    }
+    let r = r.strip_prefix("ssh://").unwrap_or(r).strip_prefix("git@")?;
+    let (host, path) = r.split_once([':', '/'])?;
+    Some(format!("https://{host}/{path}"))
+}
 pub fn repo_name(url: &str) -> String {
+    let url = tidy_url(url);
     url.split(['?', '#'])
         .next()
         .unwrap_or("")
@@ -142,12 +166,61 @@ pub fn repo_name(url: &str) -> String {
 }
 
 pub fn clone(url: &str, dest: &Path, token: &str) -> Result<(), String> {
+    clone_logged(url, dest, token, &|_| {})
+}
+pub fn clone_logged(url: &str, dest: &Path, token: &str, log: &(dyn Fn(String) + Sync)) -> Result<(), String> {
+    let url = &tidy_url(url);
     if !clone_ok(url) {
         return Err("Use an https:// or ssh (git@host:user/repo) URL".into());
     }
+    log(format!("$ git clone {url} \"{}\"", dest.display()));
+    log("Connecting…".into());
+    let mut calls = cb(token.to_string());
+    let (mut shown, mut said) = (0usize, 0usize);
+    calls.sideband_progress(|bytes| {
+        for line in String::from_utf8_lossy(bytes).split(['\r', '\n']).filter(|l| !l.trim().is_empty()) {
+            if line.contains("done") || !line.contains('%') {
+                log(format!("remote: {}", line.trim()));
+            }
+        }
+        true
+    });
+    calls.transfer_progress(|p| {
+        let total = p.total_objects().max(1);
+        let got = p.received_objects() * 100 / total;
+        if got >= shown + 5 || (got == 100 && shown < 100) {
+            shown = got;
+            log(format!(
+                "Receiving objects: {got}% ({}/{}), {:.1} MB",
+                p.received_objects(),
+                p.total_objects(),
+                p.received_bytes() as f64 / 1_048_576.0
+            ));
+        }
+        let deltas = p.total_deltas();
+        if deltas > 0 {
+            let done = p.indexed_deltas() * 100 / deltas;
+            if done >= said + 20 || (done == 100 && said < 100) {
+                said = done;
+                log(format!("Resolving deltas: {done}%"));
+            }
+        }
+        true
+    });
     let mut f = FetchOptions::new();
-    f.remote_callbacks(cb(token.to_string()));
-    RepoBuilder::new().fetch_options(f).clone(url, dest).map(|_| ()).map_err(e)
+    f.remote_callbacks(calls);
+    let mut files = git2::build::CheckoutBuilder::new();
+    let mut step = 0usize;
+    files.progress(move |_, done, total| {
+        let at = done * 100 / total.max(1);
+        if at >= step + 25 || (at == 100 && step < 100) {
+            step = at;
+            log(format!("Checking out files: {at}% ({done}/{total})"));
+        }
+    });
+    RepoBuilder::new().fetch_options(f).with_checkout(files).clone(url, dest).map_err(e)?;
+    log("Done.".into());
+    Ok(())
 }
 
 pub fn fetch(path: &Path, token: &str) -> Result<(), String> {
@@ -191,9 +264,17 @@ pub fn pull(path: &Path, token: &str) -> Result<String, String> {
     }
     let head = repo.head().map_err(e)?;
     let name = head.name().ok_or("Detached HEAD")?.to_string();
-    repo.find_reference(&name).map_err(e)?.set_target(fh.id(), "pull").map_err(e)?;
-    repo.checkout_head(Some(git2::build::CheckoutBuilder::new().safe())).map_err(e)?;
+    forward(&repo, &name, fh.id(), "pull")?;
     Ok("Pulled new commits".into())
+}
+
+pub fn forward(repo: &Repository, branch: &str, to: git2::Oid, why: &str) -> Result<(), String> {
+    let target = repo.find_object(to, None).map_err(e)?;
+    repo.checkout_tree(&target, Some(git2::build::CheckoutBuilder::new().safe())).map_err(|x| {
+        format!("Your uncommitted changes touch the same files. Commit them first, then try again. Nothing was changed ({})", x.message())
+    })?;
+    repo.find_reference(branch).map_err(e)?.set_target(to, why).map_err(e)?;
+    Ok(())
 }
 
 pub fn push(path: &Path, token: &str) -> Result<String, String> {

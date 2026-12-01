@@ -227,7 +227,7 @@ impl Projects {
         let clone_url: String = repo.url.clone();
         let token: String = self.cfg.token.clone();
         let clone_target: PathBuf = target.clone();
-        self.spawn("Cloning…", After::Cloned(target), move |_| net::clone(&clone_url, &clone_target, &token).map(|_| "Cloned".into()));
+        self.spawn("Cloning…", After::Cloned(target), move |log| net::clone_logged(&clone_url, &clone_target, &token, log).map(|_| "Cloned".into()));
     }
 }
 

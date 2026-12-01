@@ -50,6 +50,18 @@ pub struct GitTools {
     ignore_pick: usize,
     license_pick: usize,
     owner: String,
+    sure: Option<Sure>,
+}
+
+#[derive(Clone)]
+pub enum Sure {
+    Discard(String),
+    DropStash(usize, String),
+    DeleteBranch(String),
+    DeleteTag(String),
+    Side(String, &'static str),
+    AbortMerge,
+    Rewrite,
 }
 
 fn action_name(a: history::Action) -> &'static str {
@@ -109,6 +121,67 @@ impl GitTools {
             let _ = tx.send(f());
             c.request_repaint();
         });
+    }
+
+    fn confirm(&mut self, ctx: &egui::Context, path: &Path) {
+        let Some(sure) = self.sure.clone() else { return };
+        let (title, warning, button) = match &sure {
+            Sure::Discard(f) => ("Discard changes?".to_string(), format!("Your edits to {f} are thrown away. New files are deleted."), "Discard"),
+            Sure::DropStash(_, s) => ("Delete this stash?".to_string(), format!("The changes saved in “{s}” are lost."), "Delete stash"),
+            Sure::DeleteBranch(b) => (format!("Delete branch {b}?"), "Commits that are only on this branch can be lost.".to_string(), "Delete branch"),
+            Sure::DeleteTag(t) => (format!("Delete tag {t}?"), "The commit stays; only the tag goes.".to_string(), "Delete tag"),
+            Sure::Side(f, side) => (
+                format!("Keep {} version of {f}?", if *side == "ours" { "your" } else { "their" }),
+                "The other side's changes to this file are thrown away.".to_string(),
+                "Keep this version",
+            ),
+            Sure::AbortMerge => ("Stop the merge?".to_string(), "Anything you fixed during this merge is lost.".to_string(), "Stop the merge"),
+            Sure::Rewrite => (
+                "Rewrite history?".to_string(),
+                "Dropped and joined commits are changed for good. Only do this to commits you have not pushed.".to_string(),
+                "Rewrite",
+            ),
+        };
+        let (mut go, mut close) = (false, false);
+        let window = egui::Modal::new(egui::Id::new("gt_confirm")).show(ctx, |ui| {
+            ui.set_width(420.0);
+            ui.heading(title);
+            ui.label(warning);
+            ui.label(RichText::new("This cannot be undone.").color(theme::BONE2));
+            ui.add_space(10.0);
+            ui.horizontal(|ui| {
+                if ui.button(RichText::new(button).color(theme::DANGER)).clicked() {
+                    go = true;
+                }
+                if ui.button("Cancel").clicked() {
+                    close = true;
+                }
+            });
+        });
+        if go {
+            let r = match &sure {
+                Sure::Discard(f) => {
+                    self.diff = None;
+                    vcs::discard(path, f).map(|_| format!("Discarded {f}"))
+                }
+                Sure::DropStash(i, _) => vcs::stash_drop(path, *i).map(|_| "Dropped".into()),
+                Sure::DeleteBranch(b) => vcs::branch_delete(path, b).map(|_| format!("Deleted {b}")),
+                Sure::DeleteTag(t) => vcs::tag_delete(path, t).map(|_| "Deleted".into()),
+                Sure::Side(f, side) => vcs::resolve(path, f, side).map(|_| format!("Resolved {f}")),
+                Sure::AbortMerge => vcs::merge_abort(path).map(|_| "Merge stopped".into()),
+                Sure::Rewrite => {
+                    let r = history::rewrite(path, &self.steps);
+                    if r.is_ok() {
+                        self.steps_for.clear();
+                    }
+                    r
+                }
+            };
+            self.run(path, r);
+        }
+        if go || close || window.should_close() {
+            self.sure = None;
+        }
     }
 
     pub fn show(&mut self, ctx: &egui::Context, path: &Path, branch: &str, slug: Option<&str>, cfg: &mut net::Cfg) -> bool {
@@ -239,9 +312,7 @@ impl GitTools {
                                     self.diff = Some((f.path.clone(), staged, d));
                                 }
                                 if crate::theme::small(ui, "Discard").on_hover_text("Throw away your edits to this file").clicked() {
-                                    let r = vcs::discard(path, &f.path).map(|_| format!("Discarded {}", f.path));
-                                    self.run(path, r);
-                                    self.diff = None;
+                                    self.sure = Some(Sure::Discard(f.path.clone()));
                                 }
                             });
                         }
@@ -302,8 +373,7 @@ impl GitTools {
                                 self.run(path, r);
                             }
                             if crate::theme::small(ui, "Drop").clicked() {
-                                let r = vcs::stash_drop(path, idx).map(|_| "Dropped".into());
-                                self.run(path, r);
+                                self.sure = Some(Sure::DropStash(idx, s.clone()));
                             }
                         });
                     }
@@ -322,8 +392,7 @@ impl GitTools {
                                     self.run(path, r);
                                 }
                                 if crate::theme::small(ui, "Delete").clicked() {
-                                    let r = vcs::branch_delete(path, &b).map(|_| format!("Deleted {b}"));
-                                    self.run(path, r);
+                                    self.sure = Some(Sure::DeleteBranch(b.clone()));
                                 }
                                 if crate::theme::small(ui, "Rebase current onto it").clicked() {
                                     let r = vcs::rebase(path, &b);
@@ -360,8 +429,7 @@ impl GitTools {
                         ui.horizontal(|ui| {
                             ui.label(RichText::new(&t).monospace());
                             if crate::theme::small(ui, "Delete").clicked() {
-                                let r = vcs::tag_delete(path, &t).map(|_| "Deleted".into());
-                                self.run(path, r);
+                                self.sure = Some(Sure::DeleteTag(t.clone()));
                             }
                         });
                     }
@@ -415,8 +483,7 @@ impl GitTools {
                             self.run(path, r);
                         }
                         if vcs::in_merge(path) && ui.button("Abort merge").clicked() {
-                            let r = vcs::merge_abort(path).map(|_| "Merge aborted".into());
-                            self.run(path, r);
+                            self.sure = Some(Sure::AbortMerge);
                         }
                     });
                     let conflicted: Vec<String> = self.files.iter().filter(|f| f.conflicted).map(|f| f.path.clone()).collect();
@@ -424,12 +491,10 @@ impl GitTools {
                         ui.horizontal(|ui| {
                             ui.label(RichText::new(&f).color(crate::theme::DANGER));
                             if crate::theme::small(ui, "Keep mine").clicked() {
-                                let r = vcs::resolve(path, &f, "ours").map(|_| format!("Resolved {f} with your version"));
-                                self.run(path, r);
+                                self.sure = Some(Sure::Side(f.clone(), "ours"));
                             }
                             if crate::theme::small(ui, "Take theirs").clicked() {
-                                let r = vcs::resolve(path, &f, "theirs").map(|_| format!("Resolved {f} with theirs"));
-                                self.run(path, r);
+                                self.sure = Some(Sure::Side(f.clone(), "theirs"));
                             }
                             if crate::theme::small(ui, "Edit by hand").clicked() {
                                 self.conflict = Some((f.clone(), vcs::conflict_text(path, &f)));
@@ -519,11 +584,7 @@ impl GitTools {
                     }
                     ui.horizontal(|ui| {
                         if ui.button("Rewrite history").clicked() {
-                            let r = history::rewrite(path, &self.steps);
-                            if r.is_ok() {
-                                self.steps_for.clear();
-                            }
-                            self.run(path, r);
+                            self.sure = Some(Sure::Rewrite);
                         }
                         if ui.button("Reload list").clicked() {
                             self.steps_for.clear();
@@ -693,6 +754,7 @@ impl GitTools {
                 }));
             }
         });
+        self.confirm(ctx, path);
         if !open {
             self.open = false;
         }

@@ -75,6 +75,7 @@ enum Act {
     Reread,
     Suggest,
     Pull,
+    Fetch,
     Push,
     Publish(bool),
     Init,
@@ -124,6 +125,7 @@ pub struct Projects {
     sel_cloud: Option<String>,
     everything: bool,
     local: Option<PathBuf>,
+    invite: Option<String>,
     signed: u64,
     reading: Option<(Option<(PathBuf, Page)>, mpsc::Receiver<(Vec<Row>, Vec<(String, bool)>)>)>,
 }
@@ -171,6 +173,7 @@ fn with_root(root: PathBuf) -> Projects {
         sel_cloud: None,
         everything: false,
         local: None,
+        invite: None,
         signed: crate::github_login::generation(),
         reading: None,
     }
@@ -407,6 +410,46 @@ impl Projects {
             }
         }
     }
+    fn invite_window(&mut self, ctx: &egui::Context, slug: Option<String>) {
+        let Some(mut name) = self.invite.take() else { return };
+        let Some(slug) = slug else { return };
+        let (mut go, mut close) = (false, false);
+        let window = egui::Modal::new(egui::Id::new("projects_invite")).show(ctx, |ui| {
+            ui.set_width(380.0);
+            ui.heading("Add a collaborator");
+            ui.label(egui::RichText::new(format!("They will be able to push to {slug}.")).color(theme::BONE2));
+            let field = ui.add(egui::TextEdit::singleline(&mut name).hint_text("Their GitHub username").desired_width(f32::INFINITY));
+            crate::theme::autofocus(&field);
+            ui.add_space(8.0);
+            ui.horizontal(|ui| {
+                let ready = !name.trim().is_empty() && self.job.is_none();
+                if ui
+                    .add_enabled(ready, crate::theme::main_button("Send invitation"))
+                    .on_disabled_hover_text("Type a username, or wait for the running task")
+                    .clicked()
+                    || (ready && crate::theme::enter_ctx(ui.ctx()))
+                {
+                    go = true;
+                }
+                if ui.button("Cancel").clicked() {
+                    close = true;
+                }
+            });
+        });
+        if go {
+            let (token, who) = (self.cfg.token.clone(), name.trim().to_string());
+            self.spawn("Sending the invitation…", After::None, move |_| {
+                let done = remote::add_collaborator(&token, &slug, &who)?;
+                let mut team = crate::team::load();
+                let login = who.trim_start_matches('@').to_string();
+                team.add(crate::team::Member { name: login.clone(), github: format!("@{login}"), ..Default::default() });
+                crate::team::store(&team)?;
+                Ok(done)
+            });
+        } else if !(close || window.should_close()) {
+            self.invite = Some(name);
+        }
+    }
     fn refresh_selected(&mut self) {
         if let Some(s) = self.sel.clone() {
             if let Some(pp) = self.list.iter_mut().find(|x| x.path == s) {
@@ -593,7 +636,11 @@ impl Tab for Projects {
             self.load_repos();
         }
         if want_account {
-            self.account = Some(String::new());
+            if self.cfg.token.is_empty() {
+                crate::github_login::ask("");
+            } else {
+                self.account = Some(String::new());
+            }
         }
         if want_key {
             self.key_edit = Some(self.cfg.itch_key.clone());
@@ -749,41 +796,60 @@ impl Tab for Projects {
         let busy = self.job.is_some();
         egui::Frame::NONE.inner_margin(14.0).show(ui, |ui| {
             egui::ScrollArea::vertical().id_salt("proj_detail").auto_shrink([false, false]).show(ui, |ui| {
-                ui.horizontal(|ui| {
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if theme::quiet_button(ui, "Open", "Open the project in its tool").clicked() {
-                            acts.push(Act::Open);
-                        }
-                        if p.is_git
-                            && theme::quiet_button(ui, "Git tools", "Stage files, diffs, stash, tags, merge, conflicts, pull requests")
-                                .clicked()
-                        {
-                            self.tools.open = true;
-                        }
-                        if p.is_git {
-                            crate::theme::enabled_group(ui, !busy, "Another task is still running", |ui| {
-                                if p.remote.is_empty() {
-                                    if theme::quiet_button(ui, "Publish to GitHub", "Create a GitHub repository and push").clicked() {
-                                        acts.push(Act::Publish(self.private));
-                                    }
-                                    crate::forge_ui::toggle(ui, &mut self.private, "private", "");
-                                } else {
-                                    if theme::quiet_button(ui, "Push", "Send your commits to origin").clicked() {
-                                        acts.push(Act::Push);
-                                    }
-                                    if theme::quiet_button(ui, "Pull", "Fetch and fast-forward from origin").clicked() {
-                                        acts.push(Act::Pull);
-                                    }
+                ui.horizontal_wrapped(|ui| {
+                    ui.add(egui::Label::new(egui::RichText::new(p.name()).heading()).truncate());
+                    ui.label(egui::RichText::new(p.label()).color(kind_col(p.kind)));
+                });
+                ui.horizontal_wrapped(|ui| {
+                    if p.is_git {
+                        crate::theme::enabled_group(ui, !busy, "Another task is still running", |ui| {
+                            if p.remote.is_empty() {
+                                if theme::primary_button(ui, "", "Publish to GitHub", "Create a GitHub repository and push").clicked() {
+                                    acts.push(Act::Publish(self.private));
                                 }
-                            });
-                        }
-                        ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                            ui.allocate_ui(egui::vec2((ui.available_width() - 90.0).max(60.0), 26.0), |ui| {
-                                ui.add(egui::Label::new(egui::RichText::new(p.name()).heading()).truncate());
-                            });
-                            ui.add(egui::Label::new(egui::RichText::new(p.label()).color(kind_col(p.kind))).truncate());
+                                crate::forge_ui::toggle(ui, &mut self.private, "Private", "Only people you add can see it");
+                            } else if p.behind > 0 {
+                                let label = format!("Pull {} commit{}", p.behind, if p.behind == 1 { "" } else { "s" });
+                                if theme::primary_button(ui, "", &label, "Get your teammates' work").clicked() {
+                                    acts.push(Act::Pull);
+                                }
+                            } else if p.ahead > 0 {
+                                let label = format!("Push {} commit{}", p.ahead, if p.ahead == 1 { "" } else { "s" });
+                                if theme::primary_button(ui, "", &label, "Share your commits").clicked() {
+                                    acts.push(Act::Push);
+                                }
+                            } else if theme::quiet_button(ui, "Check for new work", "Fetch from the server without changing your files")
+                                .clicked()
+                            {
+                                acts.push(Act::Fetch);
+                            }
+                            if !p.remote.is_empty() && (p.behind > 0 || p.ahead > 0) {
+                                if p.behind > 0 && p.ahead > 0 && theme::quiet_button(ui, "Push", "Send your commits").clicked() {
+                                    acts.push(Act::Push);
+                                }
+                            } else if !p.remote.is_empty() && theme::quiet_button(ui, "Pull", "Get new commits from the server").clicked() {
+                                acts.push(Act::Pull);
+                            }
                         });
-                    });
+                    }
+                    if let Some(url) = net::web_url(&p.remote)
+                        && theme::quiet_button(ui, "Open in browser", "Open the repository's web page").clicked()
+                    {
+                        acts.push(Act::Url(url));
+                    }
+                    if net::github_slug(&p.remote).is_some()
+                        && theme::quiet_button(ui, "Add collaborator", "Invite someone on GitHub to this repository").clicked()
+                    {
+                        self.invite = Some(String::new());
+                    }
+                    if p.is_git
+                        && theme::quiet_button(ui, "Git tools", "Branches, stash, tags, merge, conflicts, pull requests").clicked()
+                    {
+                        self.tools.open = true;
+                    }
+                    if theme::quiet_button(ui, "Open", "Open the project in its tool").clicked() {
+                        acts.push(Act::Open);
+                    }
                 });
                 ui.add(egui::Label::new(egui::RichText::new(p.path.to_string_lossy()).color(theme::BONE3).size(12.0)).truncate());
                 if p.is_git {
@@ -822,6 +888,7 @@ impl Tab for Projects {
                             return;
                         }
                         let mut suggest = false;
+                        self.commit.branch = p.branch.clone();
                         if self.commit.ui(ui, &mut suggest) {
                             acts.push(Act::Reread);
                         }
@@ -900,13 +967,27 @@ impl Tab for Projects {
                                 tx = br.right() + 5.0;
                             }
                             pa.text(pos2(tx, mid), egui::Align2::LEFT_CENTER, &r.subject, egui::FontId::proportional(13.0), theme::BONE);
-                            pa.text(
-                                pos2(rect.right() - 6.0, mid),
-                                egui::Align2::RIGHT_CENTER,
-                                format!("{} · {} · {}", team.who(&r.author).map_or(r.author.as_str(), |m| m.name.as_str()), r.when, r.hash),
+                            let person = team.who(&r.email).or_else(|| team.who(&r.author));
+                            let name = match person {
+                                Some(m) if m.name == team.me => "You",
+                                Some(m) => m.name.as_str(),
+                                None => r.author.as_str(),
+                            };
+                            let who = pa.layout_no_wrap(
+                                format!("{name} · {} · {}", r.when, r.hash),
                                 egui::FontId::monospace(11.0),
                                 theme::BONE3,
                             );
+                            let left = rect.right() - 6.0 - who.size().x;
+                            pa.rect_filled(
+                                Rect::from_min_max(pos2(left - 20.0, rect.top()), rect.max),
+                                0.0,
+                                if hit.hovered() { theme::INK2 } else { theme::INK0 },
+                            );
+                            pa.galley(pos2(left, mid - who.size().y / 2.0), who, theme::BONE3);
+                            if let Some(m) = person {
+                                pa.circle_filled(pos2(left - 9.0, mid), 4.5, Color32::from_rgb(m.colour[0], m.colour[1], m.colour[2]));
+                            }
                         }
                         if let Some(danger) = undo {
                             self.commit.open(&p.path);
@@ -1098,6 +1179,7 @@ impl Tab for Projects {
             });
         });
         self.page = page;
+        self.invite_window(ui.ctx(), net::github_slug(&p.remote));
         if self.commit.confirm_window(ui.ctx()) {
             self.refresh_selected();
         }
@@ -1124,14 +1206,17 @@ impl Tab for Projects {
                     let (pa, tk) = (path.clone(), tok.clone());
                     self.spawn("Pulling…", After::Refresh, move |_| net::pull(&pa, &tk));
                 }
+                Act::Fetch => {
+                    let (pa, tk) = (path.clone(), tok.clone());
+                    self.spawn("Checking for new work…", After::Refresh, move |_| net::fetch(&pa, &tk).map(|_| "Checked".into()));
+                }
                 Act::Push => {
                     let (pa, tk) = (path.clone(), tok.clone());
                     self.spawn("Pushing…", After::Refresh, move |_| net::push(&pa, &tk));
                 }
                 Act::Publish(private) => {
                     if tok.is_empty() {
-                        notify(Level::Warn, "Sign in to GitHub first (More)");
-                        self.account = Some(String::new());
+                        crate::github_login::ask("Sign in to publish this project");
                     } else {
                         let (pa, tk) = (path.clone(), tok.clone());
                         self.spawn("Creating the GitHub repository…", After::Refresh, move |_| {
@@ -1372,33 +1457,20 @@ impl Projects {
                 if let Some(f) = &self.clone {
                     let (url, dest, tok) = (f.url.clone(), self.root.join(&f.name), self.cfg.token.clone());
                     let d2 = dest.clone();
-                    self.spawn("Cloning…", After::Cloned(d2), move |_| net::clone(&url, &dest, &tok).map(|_| "Cloned".into()));
+                    self.spawn("Cloning…", After::Cloned(d2), move |log| net::clone_logged(&url, &dest, &tok, log).map(|_| "Cloned".into()));
                 }
             } else if cancel {
                 self.clone = None;
             }
         }
-        if let Some(t) = &mut self.account {
-            let (mut go, mut cancel) = (false, false);
+        if self.account.is_some() {
+            let mut cancel = false;
             egui::Window::new("GitHub").collapsible(false).resizable(false).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(
                 &ctx,
                 |ui| {
-                    if !self.cfg.login.is_empty() {
-                        ui.label(format!("Signed in as {}", self.cfg.login));
-                    }
-                    crate::forge_ui::callout(
-                        ui,
-                        crate::forge_ui::Tone::Teal,
-                        "GitHub > Settings > Developer settings > Tokens, with repo scope.",
-                    );
-                    ui.add(egui::TextEdit::singleline(t).password(true).hint_text("ghp_…").desired_width(320.0));
+                    ui.label(format!("Signed in as {}", self.cfg.login));
                     ui.horizontal(|ui| {
-                        crate::theme::enabled_group(ui, !t.trim().is_empty(), "Type something first", |ui| {
-                            if theme::primary_button(ui, "", "Sign in", "Check the token and remember it").clicked() {
-                                go = true;
-                            }
-                        });
-                        if !self.cfg.token.is_empty() && ui.button("Sign out").clicked() {
+                        if ui.button(egui::RichText::new("Sign out").color(theme::DANGER)).clicked() {
                             self.cfg.token.clear();
                             self.cfg.login.clear();
                             net::save(&self.cfg);
@@ -1412,16 +1484,9 @@ impl Projects {
                             cancel = true;
                         }
                     });
-                    if ui.link("Open the token page").clicked() {
-                        open_url("https://github.com/settings/tokens/new?scopes=repo&description=Kiln");
-                    }
                 },
             );
-            if go {
-                let tok = t.trim().to_string();
-                let t2 = tok.clone();
-                self.spawn("Checking the token…", After::Login(tok), move |_| net::login(&t2));
-            } else if cancel {
+            if cancel {
                 self.account = None;
             }
         }

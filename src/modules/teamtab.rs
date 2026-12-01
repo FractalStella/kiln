@@ -5,16 +5,19 @@ use crate::{
 };
 use eframe::egui::{self, vec2};
 
-fn who_am_i() -> Option<Member> {
+fn git_identity() -> Option<Member> {
     let config = git2::Config::open_default().ok()?;
     let name = config.get_string("user.name").ok().filter(|n| !n.trim().is_empty())?;
-    let login = crate::tabs::projects::net::load().login;
-    Some(Member {
-        name,
-        email: config.get_string("user.email").unwrap_or_default(),
-        github: if login.is_empty() { String::new() } else { format!("@{login}") },
-        ..Default::default()
-    })
+    Some(Member { name, email: config.get_string("user.email").unwrap_or_default(), ..Default::default() })
+}
+
+type Fetched = std::sync::mpsc::Receiver<Result<(Option<Member>, Vec<Member>), String>>;
+
+fn project_slug() -> Option<String> {
+    let folder = crate::workspace::current_folder()?;
+    let repo = git2::Repository::open(folder).ok()?;
+    let url = repo.find_remote("origin").ok()?.url()?.to_string();
+    crate::tabs::projects::net::github_slug(&url)
 }
 
 pub struct TeamTab {
@@ -22,9 +25,11 @@ pub struct TeamTab {
     sel: usize,
     error: String,
     from: Option<std::path::PathBuf>,
+    fetching: Option<Fetched>,
+    slug: (Option<std::path::PathBuf>, Option<String>),
 }
 pub fn new() -> Box<dyn Tab> {
-    Box::new(TeamTab { team: team::load(), sel: 0, error: String::new(), from: team::source() })
+    Box::new(TeamTab { team: team::load(), sel: 0, error: String::new(), from: team::source(), fetching: None, slug: (None, None) })
 }
 
 impl Tab for TeamTab {
@@ -54,8 +59,43 @@ impl Tab for TeamTab {
             self.error.clear();
         }
         let project = crate::workspace::current_folder();
-        let mut own = project.as_deref().is_some_and(|p| team::own_file(p).is_file());
-        let mut switch_own = false;
+        if self.slug.0 != project {
+            self.slug = (project.clone(), project_slug());
+        }
+        if let Some(rx) = &self.fetching {
+            match rx.try_recv() {
+                Ok(done) => {
+                    self.fetching = None;
+                    match done {
+                        Ok((me, people)) => {
+                            self.error.clear();
+                            if let Some(me) = me {
+                                let at = self.team.add(me);
+                                self.team.me = self.team.members[at].name.clone();
+                                self.sel = at;
+                                self.error = team::set_identity(Some(&self.team.members[at])).err().unwrap_or_default();
+                            }
+                            for p in people {
+                                self.team.add(p);
+                            }
+                            self.error = team::store(&self.team).err().unwrap_or_default();
+                        }
+                        Err(e) => {
+                            if !crate::github_login::ask_if_auth(&e) {
+                                self.error = e;
+                            }
+                        }
+                    }
+                }
+                Err(_) => ui.ctx().request_repaint_after(std::time::Duration::from_millis(250)),
+            }
+        }
+        let mut connect = false;
+        let mut from_github = false;
+        let mut bring = false;
+        let busy = self.fetching.is_some();
+        let slug = self.slug.1.clone();
+        let earlier = project.is_some() && self.team.members.len() < 2 && !team::earlier_people().is_empty();
         {
             let (delete, rename) = theme::list_keys(ui.ctx());
             if delete && self.sel < self.team.members.len() {
@@ -81,30 +121,35 @@ impl Tab for TeamTab {
             ui,
             "team",
             |ui| {
-                match &project {
-                    Some(_) => {
-                        if crate::forge_ui::toggle(
-                            ui,
-                            &mut own,
-                            "Only for this project",
-                            "On: this project keeps its own people, saved in its folder. Off: one team for every project",
-                        ) {
-                            switch_own = true;
-                        }
+                ui.label(
+                    egui::RichText::new(match &project {
+                        Some(_) => "People on this project",
+                        None => "Your contacts",
+                    })
+                    .color(theme::BONE2),
+                );
+                theme::enabled_group(ui, !busy, "Asking GitHub…", |ui| {
+                    if theme::quiet_button(ui, "Connect GitHub", "Fills in your own name, e-mail and handle, and marks that person as you")
+                        .clicked()
+                    {
+                        connect = true;
                     }
-                    None => {
-                        ui.label(egui::RichText::new("Shared by every project").color(theme::BONE2));
+                    if slug.is_some()
+                        && theme::quiet_button(ui, "Add people from GitHub", "Everyone with access to this repository").clicked()
+                    {
+                        from_github = true;
                     }
-                }
+                });
                 if !known_me
-                    && theme::quiet_button(
-                        ui,
-                        "Add me from my git sign-in",
-                        "Uses the name and e-mail your commits already have, and your GitHub name if you are signed in",
-                    )
-                    .clicked()
+                    && theme::quiet_button(ui, "Use my git name", "Uses the name and e-mail your commits already have").clicked()
                 {
                     add_me = true;
+                }
+                if earlier && theme::quiet_button(ui, "Bring my earlier list", "Copies the people you saved before").clicked() {
+                    bring = true;
+                }
+                if busy {
+                    ui.spinner();
                 }
             },
             |ui| {
@@ -116,36 +161,36 @@ impl Tab for TeamTab {
         if ui.data_mut(|d| d.remove_temp::<bool>(egui::Id::new("team_add"))).is_some() {
             add = true;
         }
-        if switch_own {
-            if let Some(p) = &project {
-                match team::set_own(p, own) {
-                    Ok(()) => {
-                        self.team = team::load();
-                        self.from = team::source();
-                        self.sel = 0;
-                    }
-                    Err(e) => self.error = e,
-                }
-                return;
+        if connect || from_github {
+            let token = crate::tabs::projects::net::load().token;
+            if token.is_empty() {
+                crate::github_login::ask("Sign in first, then press the button again");
+            } else {
+                let (tx, rx) = std::sync::mpsc::channel();
+                self.fetching = Some(rx);
+                let (ctx, slug) = (ui.ctx().clone(), if from_github { slug.clone() } else { None });
+                std::thread::spawn(move || {
+                    use crate::tabs::projects::remote;
+                    let done = match slug {
+                        Some(s) => remote::project_people(&token, &s).map(|p| (None, p)),
+                        None => remote::my_profile(&token).map(|m| (Some(m), vec![])),
+                    };
+                    let _ = tx.send(done);
+                    ctx.request_repaint();
+                });
+            }
+        }
+        if bring {
+            for p in team::earlier_people() {
+                self.team.add(p);
             }
         }
         if add_me {
-            match who_am_i() {
+            match git_identity() {
                 Some(me) => {
-                    let at = self.team.members.iter().position(|m| {
-                        (!me.email.is_empty() && m.email.eq_ignore_ascii_case(&me.email))
-                            || (!me.name.is_empty() && m.name.eq_ignore_ascii_case(&me.name))
-                    });
-                    self.sel = match at {
-                        Some(k) => k,
-                        None => {
-                            let mut made = me;
-                            made.colour = team::COLOURS[self.team.members.len() % team::COLOURS.len()];
-                            self.team.members.push(made);
-                            self.team.members.len() - 1
-                        }
-                    };
+                    self.sel = self.team.add(me);
                     self.team.me = self.team.members[self.sel].name.clone();
+                    claim = Some(self.team.me.clone());
                 }
                 None => self.error = "Git has no name set on this computer. Add yourself with 'Add person', then press 'This is me'".into(),
             }
@@ -305,6 +350,7 @@ impl Tab for TeamTab {
         });
         if let Some(name) = claim {
             self.team.me = name;
+            self.error = team::set_identity(self.team.mine()).err().unwrap_or_default();
         }
         if let Some(k) = remove {
             crate::tabs::notify(crate::tabs::Level::Info, "Removed from the team. Ctrl+Z brings them back");
@@ -318,7 +364,7 @@ impl Tab for TeamTab {
         }
     }
     fn help(&self) -> &'static str {
-        "Add the people you work with. The Board offers them as card owners in their colour, and commit history in Projects shows their names when the e-mail or name on a commit matches"
+        "The people on this project, saved inside it so teammates get the same list. The Board offers them as card owners in their colour, and the Git Tracker marks who made each commit"
     }
     fn revision(&self) -> Option<u64> {
         Some(0)

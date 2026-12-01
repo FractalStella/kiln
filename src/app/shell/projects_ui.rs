@@ -8,6 +8,7 @@ pub(super) struct FromGit {
     pub(super) url: String,
     pub(super) error: String,
     pub(super) job: Option<std::sync::mpsc::Receiver<Result<PathBuf, String>>>,
+    pub(super) log: std::sync::Arc<std::sync::Mutex<Vec<String>>>,
 }
 
 #[derive(Default)]
@@ -35,7 +36,7 @@ impl Shell {
                 }
             }
             Ask::New => self.projects_ui.new = Some((String::new(), self.ws.root().join("Projects"), true)),
-            Ask::FromGit => self.projects_ui.from_git = Some(FromGit { url: String::new(), error: String::new(), job: None }),
+            Ask::FromGit => self.projects_ui.from_git = Some(FromGit { url: String::new(), error: String::new(), job: None, log: Default::default() }),
             Ask::AddFolder => crate::tabs::fd::pick_folder("workspace_add", || {
                 crate::tabs::fd::Dialog::new().outside_projects().set_title("A folder to use as a project")
             }),
@@ -628,6 +629,10 @@ impl Shell {
                     ui.label("Downloading… a large project can take a few minutes");
                 });
             }
+            let lines = form.log.lock().map(|l| l.clone()).unwrap_or_default();
+            if !lines.is_empty() {
+                theme::terminal(ui, "from_git_terminal", &lines, 170.0);
+            }
             ui.add_space(8.0);
             ui.horizontal(|ui| {
                 if ui
@@ -647,11 +652,26 @@ impl Shell {
             form.error.clear();
             let (tx, rx) = std::sync::mpsc::channel();
             form.job = Some(rx);
+            if let Ok(mut l) = form.log.lock() {
+                l.clear();
+            }
+            let lines = form.log.clone();
             let ctx = ctx.clone();
             let _ = std::fs::create_dir_all(&parent);
             std::thread::spawn(move || {
                 let token = crate::tabs::projects::net::load().token;
-                let _ = tx.send(crate::tabs::projects::net::clone(&url, &target, &token).map(|_| target));
+                let wake = ctx.clone();
+                let log = move |line: String| {
+                    if let Ok(mut l) = lines.lock() {
+                        l.push(line);
+                    }
+                    wake.request_repaint();
+                };
+                let done = crate::tabs::projects::net::clone_logged(&url, &target, &token, &log);
+                if let Err(e) = &done {
+                    log(format!("fatal: {e}"));
+                }
+                let _ = tx.send(done.map(|_| target));
                 ctx.request_repaint();
             });
         }
@@ -705,6 +725,15 @@ impl Shell {
                 }
                 "import" => {
                     self.project_ask(Ask::ImportGodot, ctx);
+                    continue;
+                }
+                "module" => {
+                    if let Some(m) = suite::module(&payload) {
+                        self.switch_to(Some(m));
+                    }
+                    if let Some(i) = self.tabs.iter().position(|t| t.id() == payload) {
+                        self.cur = i;
+                    }
                     continue;
                 }
                 "animate" => {

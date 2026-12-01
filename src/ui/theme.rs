@@ -327,6 +327,18 @@ pub fn logo(ui: &mut egui::Ui) {
     );
 }
 
+pub fn terminal(ui: &mut egui::Ui, id: &str, lines: &[String], height: f32) {
+    egui::Frame::new().fill(INK0).corner_radius(6.0).inner_margin(egui::Margin::same(8)).show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        egui::ScrollArea::vertical().id_salt(id).max_height(height).stick_to_bottom(true).auto_shrink([false, true]).show(ui, |ui| {
+            for line in lines.iter().rev().take(300).rev() {
+                let colour = if line.starts_with("fatal") { DANGER } else if line.starts_with('$') { EMBER_HI } else { BONE2 };
+                ui.add(egui::Label::new(egui::RichText::new(line).monospace().size(11.5).color(colour)).wrap());
+            }
+        });
+    });
+}
+
 pub fn enabled_group<R>(ui: &mut egui::Ui, enabled: bool, why: &str, add: impl FnOnce(&mut egui::Ui) -> R) -> egui::InnerResponse<R> {
     let shown = ui.add_enabled_ui(enabled, add);
     if !enabled {

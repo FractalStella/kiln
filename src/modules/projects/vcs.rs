@@ -116,11 +116,21 @@ pub fn discard(p: &Path, file: &str) -> Result<(), String> {
     repo.checkout_head(Some(&mut co)).map_err(e)
 }
 
+pub fn author(repo: &Repository) -> Result<git2::Signature<'static>, String> {
+    if let Some(me) = crate::team::identity()
+        && !me.name.trim().is_empty()
+        && !me.email.trim().is_empty()
+    {
+        return git2::Signature::now(me.name.trim(), me.email.trim()).map_err(e);
+    }
+    repo.signature().map_err(|_| "Choose who you are first: press “Who are you?” next to the commit button".to_string())
+}
+
 pub fn commit_staged(p: &Path, msg: &str, amend: bool) -> Result<String, String> {
     let repo = open(p)?;
     let mut idx = repo.index().map_err(e)?;
     let tree = repo.find_tree(idx.write_tree().map_err(e)?).map_err(e)?;
-    let sig = repo.signature().map_err(|_| "Set your name and email first (git user.name / user.email)".to_string())?;
+    let sig = author(&repo)?;
     let head = repo.head().ok().and_then(|h| h.peel_to_commit().ok());
     if amend {
         let c = head.ok_or("Nothing to amend")?;
@@ -285,9 +295,8 @@ pub fn merge(p: &Path, branch: &str) -> Result<Merged, String> {
         return Ok(Merged::UpToDate);
     }
     if an.is_fast_forward() {
-        let mut r = repo.head().map_err(e)?;
-        r.set_target(their.id(), "fast-forward").map_err(e)?;
-        repo.checkout_head(Some(git2::build::CheckoutBuilder::new().force())).map_err(e)?;
+        let name = repo.head().map_err(e)?.name().ok_or("Detached HEAD")?.to_string();
+        super::net::forward(&repo, &name, their.id(), "fast-forward")?;
         return Ok(Merged::FastForward);
     }
     repo.merge(&[&ann], None, Some(git2::build::CheckoutBuilder::new().safe())).map_err(e)?;

@@ -11,10 +11,6 @@ use std::{
 };
 
 const WATCH_EVERY: Duration = Duration::from_millis(1500);
-const GREEN: Color32 = Color32::from_rgb(130, 196, 100);
-const AMBER: Color32 = Color32::from_rgb(232, 180, 80);
-const RED: Color32 = Color32::from_rgb(230, 105, 90);
-
 enum Preview {
     Picture(egui::TextureHandle, [usize; 2]),
     Diff(Vec<String>),
@@ -30,6 +26,73 @@ pub(super) enum Danger {
     Revert { hash: String, subject: String },
 }
 
+pub(super) struct DiffRow {
+    pub kind: char,
+    pub old: Option<u32>,
+    pub new: Option<u32>,
+    pub text: String,
+}
+
+pub(super) fn diff_rows(lines: &[String]) -> Vec<DiffRow> {
+    let (mut old, mut new, mut inside) = (0u32, 0u32, false);
+    let mut out = vec![];
+    for line in lines {
+        if let Some(rest) = line.strip_prefix("@@ -") {
+            let number = |t: &str| t.split([',', ' ']).next().and_then(|n| n.parse::<u32>().ok()).unwrap_or(0);
+            old = number(rest);
+            new = rest.split_once('+').map_or(0, |x| number(x.1));
+            inside = true;
+            out.push(DiffRow { kind: '@', old: None, new: None, text: format!("From line {}", new.max(1)) });
+            continue;
+        }
+        if !inside || line.is_empty() {
+            continue;
+        }
+        let mut chars = line.chars();
+        let kind = chars.next().unwrap_or(' ');
+        let text = chars.as_str().replace('\t', "    ");
+        let (a, b) = match kind {
+            '+' => (None, Some(new)),
+            '-' => (Some(old), None),
+            ' ' => (Some(old), Some(new)),
+            _ => continue,
+        };
+        old += u32::from(a.is_some());
+        new += u32::from(b.is_some());
+        out.push(DiffRow { kind, old: a, new: b, text });
+    }
+    out
+}
+
+fn draw_row(ui: &mut egui::Ui, row: &DiffRow) {
+    let font = egui::FontId::monospace(12.0);
+    let (fill, ink) = match row.kind {
+        '+' => (theme::a(theme::SUCCESS, 30), theme::BONE),
+        '-' => (theme::a(theme::DANGER, 30), theme::BONE),
+        '@' => (theme::INK2, theme::BONE3),
+        _ => (Color32::TRANSPARENT, theme::BONE2),
+    };
+    let text = ui.painter().layout_no_wrap(row.text.clone(), font.clone(), ink);
+    let gutter = 84.0;
+    let width = (gutter + text.size().x + 12.0).max(ui.available_width());
+    let (rect, _) = ui.allocate_exact_size(vec2(width, 17.0), egui::Sense::hover());
+    let paint = ui.painter();
+    paint.rect_filled(rect, 0.0, fill);
+    for (n, x) in [(row.old, 36.0), (row.new, 74.0)] {
+        if let Some(n) = n {
+            paint.text(rect.left_center() + vec2(x, 0.0), egui::Align2::RIGHT_CENTER, n, egui::FontId::monospace(10.5), theme::BONE3);
+        }
+    }
+    paint.galley(rect.left_top() + vec2(gutter, (17.0 - text.size().y) / 2.0), text, ink);
+}
+
+pub(super) fn dot(ui: &mut egui::Ui, m: &crate::team::Member) {
+    let (r, _) = ui.allocate_exact_size(vec2(20.0, 20.0), egui::Sense::hover());
+    ui.painter().circle_filled(r.center(), 9.0, Color32::from_rgb(m.colour[0], m.colour[1], m.colour[2]));
+    let initials: String = m.name.split_whitespace().filter_map(|w| w.chars().next()).take(2).collect();
+    ui.painter().text(r.center(), egui::Align2::CENTER_CENTER, initials.to_uppercase(), egui::FontId::new(10.0, theme::semibold()), Color32::WHITE);
+}
+
 #[derive(Default)]
 pub(super) struct Commit {
     project: PathBuf,
@@ -37,6 +100,9 @@ pub(super) struct Commit {
     pub(super) summary: String,
     pub(super) body: String,
     with: Vec<String>,
+    skip: std::collections::BTreeSet<String>,
+    profile: Option<mpsc::Receiver<Result<crate::team::Member, String>>>,
+    pub(super) branch: String,
     picked: Option<String>,
     preview: Option<Preview>,
     watch: Option<mpsc::Receiver<Vec<FileState>>>,
@@ -153,72 +219,107 @@ impl Commit {
 
     pub(super) fn ui(&mut self, ui: &mut egui::Ui, suggest: &mut bool) -> bool {
         let mut changed = self.watch(ui.ctx());
-        let ready = self.files.iter().filter(|f| f.staged.is_some()).count();
-        let project = self.project.clone();
+        self.skip.retain(|p| self.files.iter().any(|f| &f.path == p));
+        if !self.picked.as_ref().is_some_and(|p| self.files.iter().any(|f| &f.path == p)) {
+            self.picked = self.files.first().map(|f| f.path.clone());
+            self.preview = None;
+        }
         let mut did: Option<Result<(), String>> = None;
-        ui.horizontal(|ui| {
-            theme::section(ui, &format!("{} changed · {ready} in the commit", self.files.len()));
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if !self.files.is_empty()
-                    && theme::quiet_button(ui, "Discard all…", "Put every file back to the last commit (git reset --hard)").clicked()
-                {
-                    self.ask = Some(Danger::ResetAll);
-                }
-                if ready > 0
-                    && theme::quiet_button(ui, "Unstage all", "Take everything out of the commit; your files are not touched").clicked()
-                {
-                    did = Some(self.files.iter().filter(|f| f.staged.is_some()).try_for_each(|f| vcs::unstage(&project, &f.path)));
-                }
-                if self.files.iter().any(|f| f.unstaged.is_some())
-                    && theme::quiet_button(ui, "Stage all", "Put every change into the commit").clicked()
-                {
-                    did = Some(vcs::stage_all(&project));
-                }
+        let full = ui.available_width();
+        let height = (ui.clip_rect().bottom() - ui.cursor().top() - 6.0).clamp(430.0, 4000.0);
+        if full >= 660.0 {
+            ui.horizontal_top(|ui| {
+                let left = (full * 0.34).clamp(290.0, 400.0);
+                ui.allocate_ui_with_layout(vec2(left, height), egui::Layout::top_down(egui::Align::Min), |ui| {
+                    ui.set_width(left);
+                    self.side(ui, height - 235.0, suggest, &mut did);
+                });
+                ui.add_space(6.0);
+                let right = ui.available_width();
+                ui.allocate_ui_with_layout(vec2(right, height), egui::Layout::top_down(egui::Align::Min), |ui| {
+                    ui.set_width(right);
+                    self.look_at(ui, height);
+                });
             });
+        } else {
+            self.side(ui, 200.0, suggest, &mut did);
+            ui.add_space(8.0);
+            self.look_at(ui, 340.0);
+        }
+        if let Some(result) = did {
+            if let Err(e) = result {
+                notify(Level::Error, e);
+            }
+            self.preview = None;
+            self.open(&self.project.clone());
+            changed = true;
+        }
+        changed
+    }
+
+    fn side(&mut self, ui: &mut egui::Ui, list_height: f32, suggest: &mut bool, did: &mut Option<Result<(), String>>) {
+        let ticked = self.files.iter().filter(|f| !self.skip.contains(&f.path)).count();
+        let conflicts = self.files.iter().filter(|f| f.conflicted).count();
+        ui.horizontal(|ui| {
+            let mut all = ticked == self.files.len() && ticked > 0;
+            let some = ticked > 0 && !all;
+            if ui
+                .add_enabled(!self.files.is_empty(), egui::Checkbox::new(&mut all, "").indeterminate(some))
+                .on_hover_text("Tick or untick every file")
+                .on_disabled_hover_text("Nothing has changed")
+                .changed()
+            {
+                self.skip = if all { Default::default() } else { self.files.iter().map(|f| f.path.clone()).collect() };
+            }
+            let count = self.files.len();
+            ui.label(
+                RichText::new(format!("{count} changed file{}", if count == 1 { "" } else { "s" }))
+                    .strong()
+                    .color(if count == 0 { theme::BONE2 } else { theme::WARN }),
+            );
+            if !self.files.is_empty()
+                && ui
+                    .button(RichText::new("Discard all…").color(theme::DANGER))
+                    .on_hover_text("Put every file back to the last commit. You are asked first")
+                    .clicked()
+            {
+                self.ask = Some(Danger::ResetAll);
+            }
         });
         let mut click = None;
-        egui::ScrollArea::vertical().id_salt("commit_files").max_height(230.0).auto_shrink([false, true]).show_rows(
+        egui::ScrollArea::vertical().id_salt("commit_files").max_height(list_height.max(90.0)).min_scrolled_height(90.0).auto_shrink([false, false]).show_rows(
             ui,
             24.0,
             self.files.len(),
             |ui, range| {
                 for f in &self.files[range] {
                     ui.horizontal(|ui| {
-                        let mut on = f.staged.is_some();
-                        let part = f.staged.is_some() && f.unstaged.is_some();
-                        if ui
-                            .add(egui::Checkbox::new(&mut on, "").indeterminate(part))
-                            .on_hover_text(if part {
-                                "Changed again after it was added: tick to add the newest version"
+                        let mut on = !self.skip.contains(&f.path);
+                        if ui.checkbox(&mut on, "").on_hover_text("Ticked files go in the commit").changed() {
+                            if on {
+                                self.skip.remove(&f.path);
                             } else {
-                                "In the commit"
-                            })
-                            .changed()
-                        {
-                            did = Some(if on || part { vcs::stage(&project, &f.path) } else { vcs::unstage(&project, &f.path) });
+                                self.skip.insert(f.path.clone());
+                            }
                         }
-                        let c = letter(f);
-                        ui.label(RichText::new(c.to_string()).monospace().color(match c {
-                            'A' => GREEN,
-                            'D' | '!' => RED,
-                            _ => AMBER,
-                        }))
-                        .on_hover_text(match c {
-                            'A' => "New file",
-                            'D' => "Deleted",
-                            'R' => "Renamed",
-                            '!' => "Conflict",
-                            _ => "Changed",
-                        });
+                        let (c, word, colour) = match letter(f) {
+                            'A' => ('+', "New file", theme::SUCCESS),
+                            'D' => ('−', "Deleted", theme::DANGER),
+                            '!' => ('!', "Conflict: both sides changed it", theme::DANGER),
+                            'R' => ('→', "Renamed", theme::WARN),
+                            _ => ('•', "Changed", theme::WARN),
+                        };
+                        ui.label(RichText::new(c.to_string()).monospace().strong().color(colour)).on_hover_text(word);
+                        let (folder, name) = f.path.rsplit_once('/').map_or(("", f.path.as_str()), |(a, b)| (a, b));
+                        let mut text = egui::text::LayoutJob::default();
+                        let font = egui::TextStyle::Button.resolve(ui.style());
+                        text.append(name, 0.0, egui::TextFormat::simple(font.clone(), theme::BONE));
+                        if !folder.is_empty() {
+                            text.append(folder, 8.0, egui::TextFormat::simple(egui::FontId::proportional(11.0), theme::BONE3));
+                        }
                         let row = ui
-                            .add(
-                                egui::Button::selectable(
-                                    self.picked.as_deref() == Some(f.path.as_str()),
-                                    RichText::new(&f.path).color(theme::BONE2),
-                                )
-                                .truncate(),
-                            )
-                            .on_hover_text("Click to look at it");
+                            .add(egui::Button::selectable(self.picked.as_deref() == Some(f.path.as_str()), text).truncate())
+                            .on_hover_text(&f.path);
                         if row.clicked() {
                             click = Some(f.path.clone());
                         }
@@ -232,90 +333,36 @@ impl Commit {
                 }
             },
         );
-        if self.files.is_empty() {
-            ui.label(RichText::new("Everything is committed.").color(theme::BONE3));
-        }
         if let Some(path) = click {
-            self.picked = if self.picked.as_ref() == Some(&path) { None } else { Some(path) };
+            self.picked = Some(path);
             self.preview = None;
         }
-        if let Some(path) = self.picked.clone()
-            && let Some(file) = self.files.iter().find(|f| f.path == path).cloned()
-        {
-            if self.preview.is_none() {
-                self.preview = Some(look(ui.ctx(), &project, &file));
-            }
-            ui.add_space(6.0);
-            egui::Frame::new().fill(theme::INK0).corner_radius(6.0).inner_margin(egui::Margin::same(8)).show(ui, |ui| {
-                ui.set_width(ui.available_width());
-                ui.horizontal(|ui| {
-                    ui.add(egui::Label::new(RichText::new(&path).strong().color(theme::BONE)).truncate());
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if theme::icon_btn(ui, "close", "").on_hover_text("Close the preview").clicked() {
-                            self.picked = None;
-                        }
-                    });
-                });
-                match &self.preview {
-                    Some(Preview::Picture(t, size)) => {
-                        let s = t.size_vec2();
-                        let k = (ui.available_width() / s.x).min(320.0 / s.y).min(1.0);
-                        ui.add(egui::Image::new(t).fit_to_exact_size(vec2(s.x * k, s.y * k)));
-                        ui.label(RichText::new(format!("{} × {} px", size[0], size[1])).small().color(theme::BONE3));
-                    }
-                    Some(Preview::Diff(lines)) => {
-                        egui::ScrollArea::both().id_salt("commit_diff").max_height(320.0).auto_shrink([false, true]).show_rows(
-                            ui,
-                            15.0,
-                            lines.len(),
-                            |ui, range| {
-                                for l in &lines[range] {
-                                    let col = match l.chars().next() {
-                                        Some('+') => GREEN,
-                                        Some('-') => RED,
-                                        _ => theme::BONE3,
-                                    };
-                                    ui.add(egui::Label::new(RichText::new(l).monospace().size(12.0).color(col)).extend());
-                                }
-                            },
-                        );
-                    }
-                    Some(Preview::Text(text)) => {
-                        egui::ScrollArea::both().id_salt("commit_text").max_height(320.0).auto_shrink([false, true]).show(ui, |ui| {
-                            ui.add(egui::Label::new(RichText::new(text).monospace().size(12.0).color(theme::BONE2)).extend());
-                        });
-                    }
-                    Some(Preview::Note(note)) => {
-                        ui.label(RichText::new(note).color(theme::BONE3));
-                    }
-                    None => {}
-                }
-            });
-        }
-        ui.add_space(8.0);
+        ui.separator();
+        let team = crate::team::load();
+        self.identity(ui, &team);
         ui.add(
             egui::TextEdit::singleline(&mut self.summary)
                 .id(egui::Id::new("commit_summary"))
                 .desired_width(f32::INFINITY)
-                .hint_text("Summary: what changed, in one line"),
+                .hint_text("Summary: what changed"),
         );
         ui.add(
             egui::TextEdit::multiline(&mut self.body)
                 .id(egui::Id::new("commit_body"))
-                .desired_rows(3)
+                .desired_rows(2)
                 .desired_width(f32::INFINITY)
-                .hint_text("Description (optional): why, and anything else worth knowing"),
+                .hint_text("Description (optional)"),
         );
         ui.horizontal(|ui| {
             if theme::quiet_button(ui, "Suggest summary", "Write a line from the changes").clicked() {
                 *suggest = true;
             }
-            let team = crate::team::load();
-            self.with.retain(|n| team.who(n).is_some());
-            if !team.names().is_empty() {
-                let label = if self.with.is_empty() { "Made with…".to_string() } else { format!("With {}", self.with.join(", ")) };
+            self.with.retain(|n| team.who(n).is_some() && *n != team.me);
+            let others: Vec<String> = team.names().into_iter().filter(|n| *n != team.me).collect();
+            if !others.is_empty() {
+                let label = if self.with.is_empty() { "Co-authors".to_string() } else { format!("{} co-authors", self.with.len()) };
                 ui.menu_button(label, |ui| {
-                    for name in team.names() {
+                    for name in others {
                         let mut on = self.with.contains(&name);
                         if ui.checkbox(&mut on, &name).changed() {
                             if on {
@@ -327,48 +374,197 @@ impl Commit {
                     }
                 })
                 .response
-                .on_hover_text(
-                    "Teammates who also worked on this; they are added to the commit as co-authors (people come from the Team module)",
-                );
+                .on_hover_text("Teammates who also worked on this commit");
             }
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let can = ready > 0 && !self.summary.trim().is_empty();
-                let label = format!("Commit {ready} file{}", if ready == 1 { "" } else { "s" });
-                crate::theme::enabled_group(ui, can, "Tick files and write a message first", |ui| {
-                    if theme::primary_button(
-                        ui,
-                        "",
-                        &label,
-                        if ready == 0 { "Tick the files to put in the commit, or press Stage all" } else { "Commit the ticked files" },
-                    )
-                    .clicked()
-                    {
-                        match vcs::commit_staged(&project, &with_people(&full_message(&self.summary, &self.body), &team, &self.with), false)
-                        {
-                            Ok(hash) => {
-                                notify(Level::Success, format!("Committed {hash}"));
-                                self.summary.clear();
-                                self.body.clear();
-                                self.with.clear();
-                                did = Some(Ok(()));
+        });
+        let why = if conflicts > 0 {
+            "Some files have conflicts. Open Git tools, then Merge"
+        } else if ticked == 0 {
+            "Tick the files to put in the commit"
+        } else {
+            "Write a summary first"
+        };
+        let can = ticked > 0 && conflicts == 0 && !self.summary.trim().is_empty();
+        let on = if self.branch.is_empty() { String::new() } else { format!(" to {}", self.branch) };
+        let label = format!("Commit {ticked} file{}{on}", if ticked == 1 { "" } else { "s" });
+        crate::theme::enabled_group(ui, can, why, |ui| {
+            if theme::primary_button(ui, "", &label, "Save the ticked files as one step in the history").clicked() {
+                let message = with_people(&full_message(&self.summary, &self.body), &team, &self.with);
+                match self.commit_ticked(&message) {
+                    Ok(hash) => {
+                        notify(Level::Success, format!("Committed {hash}. Press Push to share it"));
+                        self.summary.clear();
+                        self.body.clear();
+                        self.with.clear();
+                        self.skip.clear();
+                        *did = Some(Ok(()));
+                    }
+                    Err(e) => *did = Some(Err(e)),
+                }
+            }
+        });
+    }
+
+    fn commit_ticked(&self, message: &str) -> Result<String, String> {
+        let p = &self.project;
+        vcs::stage_all(p)?;
+        if vcs::in_merge(p) {
+            return vcs::finish_merge(p, message);
+        }
+        for f in self.files.iter().filter(|f| self.skip.contains(&f.path)) {
+            vcs::unstage(p, &f.path)?;
+        }
+        vcs::commit_staged(p, message, false)
+    }
+
+    fn identity(&mut self, ui: &mut egui::Ui, team: &crate::team::Team) {
+        if let Some(rx) = &self.profile {
+            match rx.try_recv() {
+                Ok(done) => {
+                    self.profile = None;
+                    match done {
+                        Ok(me) => {
+                            let mut team = team.clone();
+                            let at = team.add(me);
+                            team.me = team.members[at].name.clone();
+                            let saved = crate::team::set_identity(Some(&team.members[at])).and_then(|_| crate::team::store(&team));
+                            if let Err(e) = saved {
+                                notify(Level::Error, e);
                             }
-                            Err(e) => did = Some(Err(e)),
+                        }
+                        Err(e) => {
+                            if !crate::github_login::ask_if_auth(&e) {
+                                notify(Level::Error, e);
+                            }
                         }
                     }
-                });
-                if ready == 0 && !self.files.is_empty() {
-                    ui.label(RichText::new("Nothing ticked yet").small().color(theme::BONE3));
                 }
-            });
+                Err(_) => ui.ctx().request_repaint_after(Duration::from_millis(250)),
+            }
+        }
+        let mine = team.mine().cloned();
+        let mut pick: Option<String> = None;
+        let mut connect = false;
+        let mut open_team = false;
+        ui.horizontal(|ui| {
+            let label = match &mine {
+                Some(m) => {
+                    dot(ui, m);
+                    RichText::new(format!("Committing as {}", m.name)).color(theme::BONE)
+                }
+                None => RichText::new("Who are you?").color(theme::WARN).strong(),
+            };
+            ui.menu_button(label, |ui| {
+                for m in team.members.iter().filter(|m| !m.name.trim().is_empty()) {
+                    if ui.selectable_label(m.name == team.me, format!("I am {}", m.name)).clicked() {
+                        pick = Some(m.name.clone());
+                        ui.close();
+                    }
+                }
+                if ui.button("Connect GitHub").on_hover_text("Fills in your name, e-mail and handle").clicked() {
+                    connect = true;
+                    ui.close();
+                }
+                if ui.button("Manage people…").clicked() {
+                    open_team = true;
+                    ui.close();
+                }
+            })
+            .response
+            .on_hover_text("Your commits carry this person's name and e-mail");
+            if self.profile.is_some() {
+                ui.spinner();
+            }
         });
-        if let Some(result) = did {
-            if let Err(e) = result {
+        if let Some(name) = pick {
+            let mut team = team.clone();
+            team.me = name;
+            let saved = crate::team::set_identity(team.mine()).and_then(|_| crate::team::store(&team));
+            if let Err(e) = saved {
                 notify(Level::Error, e);
             }
-            self.open(&project);
-            changed = true;
         }
-        changed
+        if connect {
+            let token = super::net::load().token;
+            if token.is_empty() {
+                crate::github_login::ask("Sign in first, then choose Connect GitHub again");
+            } else {
+                let (tx, rx) = mpsc::channel();
+                self.profile = Some(rx);
+                let ctx = ui.ctx().clone();
+                std::thread::spawn(move || {
+                    let _ = tx.send(super::remote::my_profile(&token));
+                    ctx.request_repaint();
+                });
+            }
+        }
+        if open_team {
+            crate::tabs::mailbox::post("workspace", "module", "team".to_string());
+        }
+    }
+
+    fn look_at(&mut self, ui: &mut egui::Ui, height: f32) {
+        let file = self.picked.as_ref().and_then(|p| self.files.iter().find(|f| &f.path == p)).cloned();
+        egui::Frame::new().fill(theme::INK0).corner_radius(6.0).inner_margin(egui::Margin::same(8)).show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.set_min_height(height - 18.0);
+            let Some(file) = file else {
+                ui.add_space(height * 0.3);
+                ui.vertical_centered(|ui| {
+                    ui.label(RichText::new("No changes").heading().color(theme::BONE));
+                    ui.label(RichText::new("Everything is committed. Edit something and it shows up here.").color(theme::BONE3));
+                });
+                return;
+            };
+            if self.preview.is_none() {
+                self.preview = Some(look(ui.ctx(), &self.project, &file));
+            }
+            let rows = match &self.preview {
+                Some(Preview::Diff(lines)) => diff_rows(lines),
+                _ => vec![],
+            };
+            ui.horizontal(|ui| {
+                let added = rows.iter().filter(|r| r.kind == '+').count();
+                let removed = rows.iter().filter(|r| r.kind == '-').count();
+                if added + removed > 0 {
+                    ui.label(RichText::new(format!("{added} added")).color(theme::SUCCESS));
+                    ui.label(RichText::new(format!("{removed} removed")).color(theme::DANGER));
+                }
+                ui.add(egui::Label::new(RichText::new(&file.path).strong().color(theme::BONE)).truncate());
+            });
+            ui.separator();
+            let room = height - 70.0;
+            match &self.preview {
+                Some(Preview::Picture(t, size)) => {
+                    let s = t.size_vec2();
+                    let k = (ui.available_width() / s.x).min(room / s.y).min(1.0);
+                    ui.add(egui::Image::new(t).fit_to_exact_size(vec2(s.x * k, s.y * k)));
+                    ui.label(RichText::new(format!("{} × {} px", size[0], size[1])).small().color(theme::BONE3));
+                }
+                Some(Preview::Diff(_)) => {
+                    egui::ScrollArea::both().id_salt("commit_diff").max_height(room).auto_shrink([false, false]).show_rows(
+                        ui,
+                        17.0,
+                        rows.len(),
+                        |ui, range| {
+                            ui.spacing_mut().item_spacing.y = 0.0;
+                            for r in &rows[range] {
+                                draw_row(ui, r);
+                            }
+                        },
+                    );
+                }
+                Some(Preview::Text(text)) => {
+                    egui::ScrollArea::both().id_salt("commit_text").max_height(room).auto_shrink([false, false]).show(ui, |ui| {
+                        ui.add(egui::Label::new(RichText::new(text).monospace().size(12.0).color(theme::BONE2)).extend());
+                    });
+                }
+                Some(Preview::Note(note)) => {
+                    ui.label(RichText::new(note).color(theme::BONE3));
+                }
+                None => {}
+            }
+        });
     }
 
     pub(super) fn ask(&mut self, danger: Danger) {
