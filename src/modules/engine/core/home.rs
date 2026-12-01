@@ -19,14 +19,20 @@ pub(super) fn main_scene(project: &Path) -> Option<String> {
 }
 
 pub(super) fn mark_played(project: &Path) {
+    let old = project.join("kiln").join("played");
+    if std::fs::metadata(&old).is_ok_and(|m| m.len() == 0) {
+        let _ = std::fs::remove_file(old);
+    }
     let marker = started_marker(project, "played");
     if !marker.exists() {
-        let _ = std::fs::create_dir_all(project.join("kiln"));
-        let _ = std::fs::write(marker, "");
+        let folder = project.join(".kiln").join("started");
+        let _ = std::fs::create_dir_all(&folder);
+        let _ = std::fs::write(project.join(".kiln").join(".gdignore"), "");
+        let _ = std::fs::write(marker, "yes\n");
     }
 }
 pub(super) fn started_marker(project: &Path, name: &str) -> PathBuf {
-    project.join("kiln").join(name)
+    project.join(".kiln").join("started").join(name)
 }
 
 fn script_files(files: &[(PathBuf, usize, bool)]) -> Vec<(std::time::SystemTime, PathBuf)> {

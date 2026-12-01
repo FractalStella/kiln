@@ -418,3 +418,14 @@ impl Engine {
 #[cfg(test)]
 #[path = "../../../../tests/unit/modules/engine/library_bar/tests.rs"]
 mod tests;
+
+pub(super) fn module_badge(painter: &egui::Painter, at: egui::Pos2, size: f32, path: &Path) -> bool {
+    let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
+    let module = if ext == "kdlg" { crate::suite::module("story") } else { crate::suite::module_for(path) };
+    let Some(m) = module.filter(|m| m.id != "engine") else { return false };
+    let glaze = crate::app::hearth::glaze(m.id);
+    painter.circle_filled(at, size, theme::INK0);
+    painter.circle_stroke(at, size, egui::Stroke::new(1.0, glaze));
+    crate::app::hearth::mark(painter, m.id, at, size * 1.3, glaze);
+    true
+}

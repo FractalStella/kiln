@@ -303,6 +303,7 @@ struct TreeRow<'a> {
     label: &'a str,
     depth: usize,
     kids: bool,
+    file: bool,
     open: bool,
     current: bool,
     tint: Color32,
@@ -340,9 +341,16 @@ fn tree_row(ui: &mut egui::Ui, row: &TreeRow, target: &str, acts: &mut Vec<Act>,
         painter.add(egui::Shape::convex_polygon(points, color, Stroke::NONE));
     }
     let glyph_at: egui::Pos2 = pos2(caret.right() + 9.0, rect.center().y);
-    kind_glyphs::paint(&painter, glyph_at, Glyph::Folder, row.tint);
+    if row.file {
+        if !super::library_bar::module_badge(&painter, glyph_at, 7.0, row.path) {
+            let class = file_class(row.path);
+            kind_glyphs::paint(&painter, glyph_at, glyph_for(class), theme::BONE3);
+        }
+    } else {
+        kind_glyphs::paint(&painter, glyph_at, Glyph::Folder, row.tint);
+    }
     let mut text_x: f32 = glyph_at.x + 14.0;
-    if row.icon != "Folder" {
+    if row.icon != "Folder" && !row.file {
         super::icons::paint(
             ui.ctx(),
             &painter,
@@ -363,7 +371,9 @@ fn tree_row(ui: &mut egui::Ui, row: &TreeRow, target: &str, acts: &mut Vec<Act>,
         true,
     );
     response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, format!("Folder {}", row.label)));
-    response.context_menu(|ui| folder_menu(ui, row.path, row.has_color, row.has_icon, row.icon, cmd));
+    if !row.file {
+        response.context_menu(|ui| folder_menu(ui, row.path, row.has_color, row.has_icon, row.icon, cmd));
+    }
     if let Some(payload) = response.dnd_release_payload::<String>() {
         if payload.starts_with("res://") {
             acts.push(Act::MoveFile((*payload).clone(), target.to_string()));
@@ -738,37 +748,47 @@ impl Engine {
         entries
     }
 
-    fn library_dirs(&self, project: &Path) -> Vec<(String, usize, bool)> {
-        let mut dirs: Vec<String> = Vec::new();
+    fn library_dirs(&self, project: &Path) -> Vec<(String, usize, bool, bool)> {
+        let mut found: Vec<(String, bool)> = Vec::new();
         for (path, _, is_dir) in &self.files {
-            if !*is_dir {
-                continue;
-            }
             let relative: String = res_path(project, path);
             let short: String = relative.trim_start_matches("res://").to_string();
-            if !short.is_empty() && !hidden_folder(&short) {
-                dirs.push(short);
+            let name = short.rsplit('/').next().unwrap_or("");
+            if short.is_empty() || hidden_folder(&short) || name.starts_with('.') || name.ends_with(".import") || name.ends_with(".uid") {
+                continue;
             }
+            found.push((short, !*is_dir));
         }
         let parents: std::collections::HashSet<String> =
-            dirs.iter().filter_map(|dir| dir.rsplit_once('/').map(|(parent, _)| parent.to_string())).collect();
-        dirs.iter()
-            .filter(|dir| {
-                let mut at: &str = dir;
-                while let Some((parent, _)) = at.rsplit_once('/') {
-                    if !self.xf.x.lib_open.contains(parent) {
-                        return false;
-                    }
-                    at = parent;
+            found.iter().filter_map(|(one, _)| one.rsplit_once('/').map(|(parent, _)| parent.to_string())).collect();
+        found.retain(|(one, _)| {
+            let mut at: &str = one;
+            while let Some((parent, _)) = at.rsplit_once('/') {
+                if !self.xf.x.lib_open.contains(parent) {
+                    return false;
                 }
-                true
+                at = parent;
+            }
+            true
+        });
+        found.retain(|(one, is_file)| !*is_file || one.contains('/'));
+        found.sort_by_cached_key(|(one, is_file)| {
+            let parts: Vec<&str> = one.split('/').collect();
+            let last = parts.len() - 1;
+            parts.iter().enumerate().map(|(i, p)| (i == last && *is_file, p.to_lowercase())).collect::<Vec<_>>()
+        });
+        found
+            .into_iter()
+            .map(|(one, is_file)| {
+                let depth = one.matches('/').count() + 1;
+                let kids = !is_file && parents.contains(&one);
+                (one, depth, kids, is_file)
             })
-            .map(|dir| (dir.clone(), dir.matches('/').count() + 1, parents.contains(dir)))
             .collect()
     }
 
     fn library_tree(&mut self, ui: &mut egui::Ui, project: &Path, acts: &mut Vec<Act>, cmd: &mut Option<FolderCmd>) {
-        let rows: Vec<(String, usize, bool)> = self.library_dirs(project);
+        let rows: Vec<(String, usize, bool, bool)> = self.library_dirs(project);
         let current: String = self.xf.x.lib_dir.clone();
         let mut go: Option<String> = None;
         self.load_favorites(project);
@@ -829,6 +849,7 @@ impl Engine {
                 label: "Project",
                 depth: 0,
                 kids: false,
+                file: false,
                 open: true,
                 current: current.is_empty(),
                 tint: root_tint,
@@ -836,7 +857,7 @@ impl Engine {
             if !matches!(tree_row(ui, &root, "", acts, cmd), TreeHit::None) {
                 go = Some(String::new());
             }
-            for (relative, depth, kids) in rows {
+            for (relative, depth, kids, file) in rows {
                 let name: &str = relative.rsplit('/').next().unwrap_or(&relative);
                 let open: bool = self.xf.x.lib_open.contains(&relative);
                 let tint: Color32 = self.fcol.color_of(project, &project.join(&relative));
@@ -849,10 +870,17 @@ impl Engine {
                     label: name,
                     depth,
                     kids,
+                    file,
                     open,
                     current: current == relative,
                     tint,
                 };
+                if file {
+                    if !matches!(tree_row(ui, &row, &relative, acts, cmd), TreeHit::None) {
+                        show = Some(format!("res://{relative}"));
+                    }
+                    continue;
+                }
                 match tree_row(ui, &row, &relative, acts, cmd) {
                     TreeHit::Caret => {
                         if !self.xf.x.lib_open.remove(&relative) {
@@ -1124,6 +1152,9 @@ impl Engine {
                                             tint,
                                         );
                                     }
+                                }
+                                if !is_folder && let Some(path) = entry.path.as_deref() {
+                                    super::library_bar::module_badge(&painter, picture.left_top() + vec2(13.0, 13.0), 10.0, path);
                                 }
                                 let room: f32 = rect.width() - 12.0;
                                 theme::text_fit(
