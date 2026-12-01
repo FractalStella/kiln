@@ -523,6 +523,30 @@ impl Shell {
             return false;
         }
         entries.push(("kiln.json".into(), serde_json::to_vec(&serde_json::json!({"version": crate::update::VERSION})).unwrap_or_default()));
+        if let (Some(known), Some(now)) = (self.live_seen.get(&path).copied(), file_time(&path))
+            && known != now
+        {
+            let name = path.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned());
+            let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+            let folder = self.ws.current.clone().unwrap_or_else(|| path.parent().map(Path::to_path_buf).unwrap_or_default()).join(".kiln").join("overwritten");
+            let kept = folder.join(format!("{stamp}-{name}"));
+            if let Some(private) = folder.parent() {
+                let _ = std::fs::create_dir_all(private);
+                if !private.join(".gitignore").exists() {
+                    let _ = std::fs::write(private.join(".gitignore"), "*\n");
+                }
+            }
+            match std::fs::create_dir_all(&folder).and_then(|_| std::fs::copy(&path, &kept)) {
+                Ok(_) => notify(
+                    Level::Warn,
+                    format!("{name} was changed outside Kiln (a pull, or another program) since you opened it. Your version is saved; the other one is kept in {}", kept.display()),
+                ),
+                Err(e) => {
+                    notify(Level::Error, format!("Not saved: {name} changed outside Kiln and a copy of that version could not be made ({e})"));
+                    return false;
+                }
+            }
+        }
         project::keep_backup(&path);
         match project::write_zip(&path, &entries) {
             Ok(_) => {
