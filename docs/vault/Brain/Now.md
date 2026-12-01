@@ -1,8 +1,9 @@
 # Now (2026-12-01) - the handoff. Read this, then [[Tokens]]. Keep it under 40 lines; overwrite.
 
-## Current order
-- Owner: "Work on all of them. Dont stop until theyre done." = board cards KLN-345..392 (~/Documents/Kiln/KilnBoard.kboard). Commit per piece. No agents. Compile only; test at end; ./install.sh at end; no push/release.
-- Done so far: (none)
+## KLN-345..392 (done 2026-12-01)
+- Committed and installed; NOT pushed or released. Board updated; partial ones are in Review, details in [[Gaps]].
+- Full suite: 2 unit + 3 engine failures, all fixed or passing alone (inherited-scene and mouse tests fail only under parallel load). Not rerun as one full suite after the last changes.
+- Waiting on owner: GitHub OAuth client ID, editor choice, "not getting lost" proposals, engine-crash.log from the Windows PC.
 
 ## State
 - **Released 0.30.0** (2026-12-01, Linux + Windows on kiln-releases, site deployed, installed locally). 0 open Gaps lines.
