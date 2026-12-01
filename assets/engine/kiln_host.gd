@@ -5907,7 +5907,8 @@ func _api_bones(a):
 	var out: Array = []
 	for i in n.get_bone_count():
 		var e: Vector3 = n.get_bone_pose_rotation(i).get_euler() * 180.0 / PI
-		out.append({"n": n.get_bone_name(i), "p": n.get_bone_parent(i), "r": [e.x, e.y, e.z]})
+		var t: Vector3 = n.get_bone_pose_position(i)
+		out.append({"n": n.get_bone_name(i), "p": n.get_bone_parent(i), "r": [e.x, e.y, e.z], "t": [t.x, t.y, t.z]})
 	return _ok({"has": true, "bones": out})
 
 func _api_bone_set(a):
@@ -5919,6 +5920,17 @@ func _api_bone_set(a):
 	var nq: Quaternion = Quaternion.from_euler(Vector3(deg_to_rad(float(a[2])), deg_to_rad(float(a[3])), deg_to_rad(float(a[4]))))
 	n.set_bone_pose_rotation(idx, nq)
 	_record({"k": "call", "obj": n, "label": "bone pose", "old_method": "set_bone_pose_rotation", "old_args": [idx, old], "new_method": "set_bone_pose_rotation", "new_args": [idx, nq]})
+	return _ok()
+
+func _api_bone_move(a):
+	var n = _node(a[0])
+	if not (n is Skeleton3D):
+		return _err("Pick a skeleton")
+	var idx: int = int(a[1])
+	var old: Vector3 = n.get_bone_pose_position(idx)
+	var nv := Vector3(float(a[2]), float(a[3]), float(a[4]))
+	n.set_bone_pose_position(idx, nv)
+	_record({"k": "call", "obj": n, "label": "bone place", "old_method": "set_bone_pose_position", "old_args": [idx, old], "new_method": "set_bone_pose_position", "new_args": [idx, nv]})
 	return _ok()
 
 const ENV_PRESETS: Dictionary = {

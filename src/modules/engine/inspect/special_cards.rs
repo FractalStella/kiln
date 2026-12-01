@@ -87,6 +87,60 @@ impl Engine {
                     }
                 });
             }
+            ui.label(RichText::new("Pictures").color(theme::BONE3).size(11.0));
+            let pictures: Vec<String> = self
+                .project()
+                .map(|p| {
+                    let mut found = vec![];
+                    super::hub::walk_files_pub(&p, &p, &mut found, &["png", "jpg", "jpeg", "webp", "exr", "hdr"]);
+                    found
+                        .iter()
+                        .filter(|f| !f.starts_with(p.join("addons")) && !f.starts_with(p.join(".godot")))
+                        .map(|f| format!("res://{}", f.strip_prefix(&p).unwrap_or(f).to_string_lossy().replace('\\', "/")))
+                        .collect()
+                })
+                .unwrap_or_default();
+            for (label, name, switch) in [
+                ("Colour map", "albedo_texture", ""),
+                ("Normal map", "normal_texture", "normal_enabled"),
+                ("Roughness map", "roughness_texture", ""),
+                ("Metal map", "metallic_texture", ""),
+                ("Glow map", "emission_texture", "emission_enabled"),
+                ("Shadow map (AO)", "ao_texture", "ao_enabled"),
+                ("Height map", "heightmap_texture", "heightmap_enabled"),
+            ] {
+                let current: String = self.material_value(name).filter(|v| v.starts_with("res://")).unwrap_or_default();
+                theme::row(ui, |ui| {
+                    ui.add_sized([96.0, theme::ROW_H], egui::Label::new(RichText::new(label).color(theme::BONE2).size(12.0)));
+                    let shown = if current.is_empty() { "none".to_string() } else { current.rsplit('/').next().unwrap_or("").to_string() };
+                    ui.menu_button(shown, |ui| {
+                        if ui.button("None").clicked() {
+                            self.set_material(acts, name, String::new());
+                            ui.close();
+                        }
+                        egui::ScrollArea::vertical().max_height(240.0).show(ui, |ui| {
+                            for p in &pictures {
+                                if ui.button(p).clicked() {
+                                    self.set_material(acts, name, p.clone());
+                                    if !switch.is_empty() {
+                                        self.set_material(acts, switch, "true".into());
+                                    }
+                                    ui.close();
+                                }
+                            }
+                        });
+                    });
+                    let drop = ui.label(RichText::new("drop here").size(10.0).color(theme::BONE3));
+                    if let Some(path) = drop.dnd_release_payload::<String>() {
+                        if path.starts_with("res://") {
+                            self.set_material(acts, name, (*path).clone());
+                            if !switch.is_empty() {
+                                self.set_material(acts, switch, "true".into());
+                            }
+                        }
+                    }
+                });
+            }
             ui.horizontal_wrapped(|ui| {
                 for (name, metal, rough) in [("Matte", 0.0, 1.0), ("Shiny", 0.1, 0.2), ("Metal", 1.0, 0.25), ("Rubber", 0.0, 0.85)] {
                     if ui.button(name).clicked() {
@@ -172,6 +226,19 @@ impl Engine {
                             acts.push(Act::Call("bone_set", json!([self.sel.clone(), index, angles[0], angles[1], angles[2]]), Rk::Mut));
                         }
                     });
+                    if let Some(at) = bone["t"].as_array().filter(|t| t.len() == 3) {
+                        let mut place: [f32; 3] = [0, 1, 2].map(|i| at[i].as_f64().unwrap_or(0.0) as f32);
+                        theme::row(ui, |ui| {
+                            ui.add_sized([84.0, theme::ROW_H], egui::Label::new(RichText::new("  place").color(theme::BONE3).size(11.0)));
+                            let mut moved = false;
+                            for v in place.iter_mut() {
+                                moved |= ui.add(egui::DragValue::new(v).speed(0.005).max_decimals(3)).changed();
+                            }
+                            if moved {
+                                acts.push(Act::Call("bone_move", json!([self.sel.clone(), index, place[0], place[1], place[2]]), Rk::Mut));
+                            }
+                        });
+                    }
                 }
             });
         });
