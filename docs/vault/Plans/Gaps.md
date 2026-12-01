@@ -131,7 +131,6 @@ Every item above is assigned to R8–R17 in [[Engine]] ("Roadmap 2"). Items belo
 ## 2026-11-27 Godot parity sweep (tracked on the Kiln board)
 
 ## 2026-11-27 Whole-board sweep (all cards, not released yet)
-- [ ] Compatibility renderer is drawn with the Mobile renderer (no OpenGL in Kiln's display). An exported build can look different.
 ## 2026-11-28 Solidness pass (partial: engine saving and Play only, from reading code)
 ## 2026-11-28 Full audit
 

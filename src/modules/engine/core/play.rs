@@ -277,16 +277,18 @@ impl Engine {
                     })
                     .unwrap_or_default();
                 let was = self.scene.as_ref().map(|s| s.path.clone());
+                let never_ready = self.host.as_ref().is_some_and(|h| !h.is_ready());
                 self.stop();
+                let fell_back = !by_game && never_ready && self.retry_without_opengl(was.clone());
                 if by_game {
                     self.crash.scene = was.clone();
                     self.crash.retry_at = Some(Instant::now());
                     self.status = "The game quit; restarting the engine…".into();
                     notify(Level::Info, "The game quit. Restarting the engine for the next run");
-                } else {
+                } else if !fell_back {
                     self.crash.count += 1;
                 }
-                if by_game {
+                if by_game || fell_back {
                 } else if self.crash.count <= 3 {
                     self.crash.scene = was;
                     self.crash.retry_at = Some(Instant::now() + backoff(self.crash.count));

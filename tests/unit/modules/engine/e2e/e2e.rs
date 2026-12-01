@@ -5500,3 +5500,36 @@ fn e2e_any_module_can_be_added_as_an_editor_and_the_selection_has_a_breadcrumb()
         vec![("main".to_string(), ".".to_string()), ("Player".into(), "Player".into()), ("Sprite".into(), "Player/Sprite".into())]
     );
 }
+
+#[test]
+#[ignore]
+fn e2e_a_computer_without_opengl_falls_back_to_the_mobile_renderer() {
+    if !need_engine() {
+        return;
+    }
+    use std::os::unix::fs::PermissionsExt;
+    let real = std::env::var("KILN_GODOT").unwrap();
+    let wrapper = std::env::temp_dir().join(format!("kiln-no-opengl-{}.sh", std::process::id()));
+    let script = format!(
+        "#!/bin/sh\ncase \"$*\" in *\"--rendering-driver opengl3\"*) exit 1;; esac\nexec '{}' \"$@\"\n",
+        std::fs::canonicalize(&real).unwrap().display()
+    );
+    std::fs::write(&wrapper, script).unwrap();
+    std::fs::set_permissions(&wrapper, std::fs::Permissions::from_mode(0o755)).unwrap();
+    unsafe { std::env::set_var("KILN_GODOT", &wrapper) };
+    let mut h = app();
+    let proj = new_game(&mut h, "2D project", "NoOpenGl");
+    let config = std::fs::read_to_string(proj.join("project.godot")).unwrap();
+    let config = config.replace("renderer/rendering_method=\"forward_plus\"", "").replace("renderer/rendering_method=\"mobile\"", "");
+    std::fs::write(proj.join("project.godot"), format!("{config}\n[rendering]\n\nrenderer/rendering_method=\"gl_compatibility\"\n"))
+        .unwrap();
+    assert!(crate::modules::engine::host::draws_with_opengl());
+    h.state_mut().eng.stop();
+    wait_frames(&mut h, 2);
+    h.state_mut().eng.open_game(proj.clone());
+    until(&mut h, 90, "an engine without OpenGL", |h| {
+        !crate::modules::engine::host::draws_with_opengl() && h.state().eng.host.as_ref().is_some_and(|x| x.is_ready())
+    });
+    unsafe { std::env::set_var("KILN_GODOT", real) };
+    std::fs::remove_file(wrapper).ok();
+}

@@ -240,8 +240,14 @@ pub(super) fn asked_renderer(project: &Path) -> String {
         .unwrap_or_else(|| "forward_plus".into())
 }
 
+static OPENGL_FAILED: AtomicBool = AtomicBool::new(false);
+
 pub fn draws_with_opengl() -> bool {
-    std::env::var("KILN_GL").map_or(true, |v| v != "0")
+    !OPENGL_FAILED.load(Ordering::Acquire) && std::env::var("KILN_GL").map_or(true, |v| v != "0")
+}
+
+pub fn give_up_on_opengl(asked: &str) -> bool {
+    asked == "gl_compatibility" && draws_with_opengl() && !OPENGL_FAILED.swap(true, Ordering::AcqRel)
 }
 
 pub(super) fn renderer_for(project: &Path) -> (Option<&'static str>, &'static str) {

@@ -14,6 +14,9 @@ impl Engine {
         let scene: Option<String> = self.crash.scene.take();
         self.stop();
         self.crash.booting = None;
+        if self.retry_without_opengl(scene.clone()) {
+            return;
+        }
         self.crash.count += 1;
         if self.crash.count <= 3 {
             self.crash.scene = scene;
@@ -24,6 +27,18 @@ impl Engine {
             self.status = "The engine froze while starting 3 times in a row. Press Try again".into();
             notify(Level::Error, "The engine will not start. Open the Output panel to see why, then use Debug, Restart the engine");
         }
+    }
+
+    pub(super) fn retry_without_opengl(&mut self, scene: Option<String>) -> bool {
+        let Some(project) = self.project() else { return false };
+        if !super::host::give_up_on_opengl(&super::host::asked_renderer(&project)) {
+            return false;
+        }
+        self.crash.scene = scene;
+        self.crash.retry_at = Some(Instant::now());
+        self.status = "OpenGL did not start here; starting again with the Mobile renderer".into();
+        notify(Level::Warn, "OpenGL did not start on this computer, so Kiln draws this game with the Mobile renderer");
+        true
     }
 
     pub(super) fn pump_debug(&mut self) {
