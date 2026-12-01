@@ -764,6 +764,14 @@ impl Engine {
             })));
             ui.close();
         }
+        if !root
+            && node.is_some_and(|n| n["i"].as_bool() != Some(true))
+            && ui.button("Make scene root").on_hover_text("This node becomes the root; the old root moves under it").clicked()
+        {
+            acts.push(Act::Call("make_root", json!([path]), Rk::Mut));
+            acts.push(Act::Select(".".into()));
+            ui.close();
+        }
         if let Some(n) = node {
             if !root && n["i"].as_bool() == Some(true) {
                 let mut editable: bool = n["e"].as_bool() == Some(true);
@@ -961,4 +969,28 @@ impl Engine {
             ui.close();
         }
     }
+}
+
+pub(super) fn inherited_scene_text(base_res: &str, root_name: &str) -> String {
+    let name = root_name.replace(['"', '\\', '/', ':', '.', '@', '%'], "_");
+    format!(
+        "[gd_scene load_steps=2 format=3]\n\n[ext_resource type=\"PackedScene\" path=\"{base_res}\" id=\"1_base\"]\n\n[node name=\"{name}\" instance=ExtResource(\"1_base\")]\n"
+    )
+}
+
+pub(super) fn make_inherited_scene(base: &Path, base_res: &str) -> Result<PathBuf, String> {
+    let stem = base.file_stem().map(|s| s.to_string_lossy().into_owned()).ok_or("that is not a scene file")?;
+    let folder = base.parent().ok_or("that is not a scene file")?;
+    let target = (1..1000)
+        .map(|n| folder.join(if n == 1 { format!("{stem}_inherited.tscn") } else { format!("{stem}_inherited_{n}.tscn") }))
+        .find(|p| !p.exists())
+        .ok_or("too many inherited copies already")?;
+    let root = std::fs::read_to_string(base)
+        .ok()
+        .and_then(|text| {
+            text.lines().find(|line| line.starts_with("[node name=\"")).and_then(|line| line.split('"').nth(1).map(String::from))
+        })
+        .unwrap_or_else(|| stem.clone());
+    std::fs::write(&target, inherited_scene_text(base_res, &root)).map_err(|e| e.to_string())?;
+    Ok(target)
 }

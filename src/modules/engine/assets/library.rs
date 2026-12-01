@@ -1354,6 +1354,25 @@ Double-click to open. Drop files on it to move them in.",
                                             acts.push(Act::PlayPath(relative.clone()));
                                             ui.close();
                                         }
+                                        if ui
+                                            .button("New inherited scene")
+                                            .on_hover_text("A copy that keeps following this one; change only what differs")
+                                            .clicked()
+                                        {
+                                            if let Some(project) = self.project() {
+                                                let base = project.join(relative.trim_start_matches("res://"));
+                                                let base_res = format!("res://{}", relative.trim_start_matches("res://"));
+                                                match super::scene_ops::make_inherited_scene(&base, &base_res) {
+                                                    Ok(made) => {
+                                                        acts.push(Act::Created(vec![made.clone()]));
+                                                        acts.push(Act::RefreshFiles);
+                                                        acts.push(Act::OpenScene(super::res_path(&project, &made)));
+                                                    }
+                                                    Err(why) => notify(Level::Error, why),
+                                                }
+                                            }
+                                            ui.close();
+                                        }
                                         let is_main: bool = self.main_scene().as_deref() == Some(relative.as_str());
                                         if ui
                                             .add_enabled(

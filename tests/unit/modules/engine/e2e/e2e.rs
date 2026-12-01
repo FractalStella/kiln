@@ -5603,3 +5603,53 @@ fn e2e_signals_keep_extra_values_and_scene_groups_can_be_managed() {
     h.state_mut().eng.call("scene_group_change", json!(["clocks", ""]), Rk::SceneGroups);
     until(&mut h, 20, "dissolved", |h| h.state().eng.groups["scene_groups"].as_object().is_some_and(|g| g.is_empty()));
 }
+
+#[test]
+#[ignore]
+fn e2e_a_node_can_become_the_root_and_a_scene_can_be_inherited() {
+    if !need_engine() {
+        return;
+    }
+    let mut h = app();
+    let proj = new_game(&mut h, "2D project", "Roots");
+    let source = "[gd_scene format=3]\n\n[node name=\"Main\" type=\"Node2D\"]\n\n[node name=\"Holder\" type=\"Node2D\" parent=\".\"]\n\n[node name=\"Hero\" type=\"Node2D\" parent=\"Holder\"]\nposition = Vector2(3, 4)\n\n[node name=\"Hat\" type=\"Node2D\" parent=\"Holder/Hero\"]\n\n[node name=\"Wall\" type=\"Node2D\" parent=\".\"]\n";
+    let path = proj.join("scenes/rooted.tscn");
+    std::fs::write(&path, source).unwrap();
+    station(&mut h, STAGE);
+    wait_frames(&mut h, 2);
+    until(&mut h, 40, "scene open", |h| h.state().eng.scene.is_some());
+    h.state_mut().eng.open_scene("res://scenes/rooted.tscn".into());
+    until(&mut h, 30, "rooted scene", |h| h.state().eng.scene.as_ref().is_some_and(|s| s.path.ends_with("rooted.tscn")));
+    wait_frames(&mut h, 8);
+    let names = |h: &H| {
+        h.state().eng.scene.as_ref().map(|s| (s.tree["n"].as_str().unwrap_or("").to_string(), s.tree.to_string())).unwrap_or_default()
+    };
+    h.state_mut().eng.run(Act::Call("make_root", json!(["Holder/Hero"]), Rk::Mut));
+    until(&mut h, 20, "Hero is the root", |h| names(h).0 == "Hero");
+    h.state_mut().eng.call("save", json!([]), Rk::Saved(false));
+    let read = || std::fs::read_to_string(&path).unwrap();
+    wait_frames(&mut h, 40);
+    let saved = read();
+    for line in [
+        "[node name=\"Hat\" type=\"Node2D\" parent=\".\"",
+        "[node name=\"Main\" type=\"Node2D\" parent=\".\"",
+        "[node name=\"Holder\" type=\"Node2D\" parent=\"Main\"",
+        "[node name=\"Wall\" type=\"Node2D\" parent=\"Main\"",
+    ] {
+        assert!(saved.contains(line), "{line} missing in\n{saved}");
+    }
+    h.state_mut().eng.call("undo", json!([]), Rk::Mut);
+    until(&mut h, 20, "undone", |h| names(h).0 == "Main");
+    h.state_mut().eng.call("save", json!([]), Rk::Saved(false));
+    until(&mut h, 20, "saved as before", |_| read().contains("[node name=\"Hat\" type=\"Node2D\" parent=\"Holder/Hero\""));
+    let made = crate::modules::engine::scene_ops::make_inherited_scene(&path, "res://scenes/rooted.tscn").unwrap();
+    assert!(made.ends_with("scenes/rooted_inherited.tscn"));
+    h.state_mut().eng.open_scene("res://scenes/rooted_inherited.tscn".into());
+    until(&mut h, 30, "the inherited scene", |h| {
+        h.state().eng.scene.as_ref().is_some_and(|s| s.path.ends_with("rooted_inherited.tscn")) && names(h).1.contains("Hat")
+    });
+    h.state_mut().eng.call("save", json!([]), Rk::Saved(false));
+    wait_frames(&mut h, 20);
+    let child = std::fs::read_to_string(&made).unwrap();
+    assert!(child.contains("instance=ExtResource") && !child.contains("name=\"Hat\""), "{child}");
+}

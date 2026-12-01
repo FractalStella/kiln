@@ -5876,6 +5876,62 @@ func _ct_swap(from: Node, to: Node):
 	for d in owned:
 		d.owner = scene
 
+func _owned_by(root_node: Node) -> Array:
+	var all := []
+	_desc(root_node, all)
+	var owned := []
+	for d in all:
+		if d != root_node and d.owner == root_node:
+			owned.append(d)
+	return owned
+
+func _swap_root(new_root: Node, old_root: Node, old_parent: Node, _index: int):
+	var owned := _owned_by(old_root)
+	old_parent.remove_child(new_root)
+	view.remove_child(old_root)
+	view.add_child(new_root)
+	new_root.add_child(old_root)
+	scene = new_root
+	new_root.scene_file_path = old_root.scene_file_path
+	old_root.scene_file_path = ""
+	new_root.owner = null
+	old_root.owner = new_root
+	for d in owned:
+		if d != new_root:
+			d.owner = new_root
+
+func _unswap_root(new_root: Node, old_root: Node, old_parent: Node, index: int):
+	var owned := _owned_by(new_root)
+	new_root.remove_child(old_root)
+	view.remove_child(new_root)
+	view.add_child(old_root)
+	old_parent.add_child(new_root)
+	old_parent.move_child(new_root, index)
+	scene = old_root
+	old_root.scene_file_path = new_root.scene_file_path
+	new_root.scene_file_path = ""
+	old_root.owner = null
+	new_root.owner = old_root
+	for d in owned:
+		if d != old_root:
+			d.owner = old_root
+
+func _api_make_root(a):
+	var n = _node(a[0])
+	if n == null or n == scene:
+		return _err("Pick a node below the root")
+	if n.owner != scene or n.scene_file_path != "":
+		return _err("A node from another scene cannot become the root. Use Make local first")
+	if scene_packed != null and scene_packed.get_state().get_base_scene_state() != null:
+		return _err("The root of an inherited scene cannot change")
+	var old_root: Node = scene
+	var old_parent: Node = n.get_parent()
+	var index: int = n.get_index()
+	_swap_root(n, old_root, old_parent, index)
+	_record({"k": "call", "obj": self, "label": "make root", "old_method": "_unswap_root", "old_args": [n, old_root, old_parent, index], "new_method": "_swap_root", "new_args": [n, old_root, old_parent, index]})
+	sel_paths = []
+	return _ok()
+
 func _api_change_type(a):
 	var n = _node(a[0])
 	if n == null or n == scene:
