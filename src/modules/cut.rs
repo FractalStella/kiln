@@ -402,10 +402,11 @@ impl Cut {
             }
             ui.add_space(10.0);
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui
-                    .add_enabled_ui(ready, |ui| theme::primary_button(ui, "export", "Export MP4…", "Pick where to save the video"))
-                    .inner
-                    .clicked()
+                if crate::theme::enabled_group(ui, ready, "Put a clip on the timeline first", |ui| {
+                    theme::primary_button(ui, "export", "Export MP4…", "Pick where to save the video")
+                })
+                .inner
+                .clicked()
                 {
                     go = true;
                 }

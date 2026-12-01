@@ -334,7 +334,7 @@ impl Commit {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let can = ready > 0 && !self.summary.trim().is_empty();
                 let label = format!("Commit {ready} file{}", if ready == 1 { "" } else { "s" });
-                ui.add_enabled_ui(can, |ui| {
+                crate::theme::enabled_group(ui, can, "Tick files and write a message first", |ui| {
                     if theme::primary_button(
                         ui,
                         "",

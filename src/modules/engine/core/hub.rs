@@ -1392,7 +1392,7 @@ impl Engine {
                     }
                 }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    ui.add_enabled_ui(hs.dirty || hs.ev_dirty, |ui| {
+                    crate::theme::enabled_group(ui, hs.dirty || hs.ev_dirty, "There is nothing to save", |ui| {
                         if theme::primary_button(ui, "", "Save changes", "Write the JSON files in the project").clicked() {
                             do_save = true;
                         }
@@ -2008,18 +2008,23 @@ impl Engine {
                                         }
                                     });
                                     theme::row(ui, |ui| {
-                                        ui.add_enabled_ui(!busy && !show_val(&p["preset"]).is_empty(), |ui| {
-                                            if theme::primary_button(
-                                                ui,
-                                                "",
-                                                "Build",
-                                                "Stage a copy of the project for this profile and export it with Godot",
-                                            )
-                                            .clicked()
-                                            {
-                                                fire_idx = Some(sel);
-                                            }
-                                        });
+                                        crate::theme::enabled_group(
+                                            ui,
+                                            !busy && !show_val(&p["preset"]).is_empty(),
+                                            "Pick a preset, and wait for any running build",
+                                            |ui| {
+                                                if theme::primary_button(
+                                                    ui,
+                                                    "",
+                                                    "Build",
+                                                    "Stage a copy of the project for this profile and export it with Godot",
+                                                )
+                                                .clicked()
+                                                {
+                                                    fire_idx = Some(sel);
+                                                }
+                                            },
+                                        );
                                         if ui.button(eframe::egui::RichText::new("Delete profile").color(crate::theme::DANGER)).clicked() {
                                             del = true;
                                         }

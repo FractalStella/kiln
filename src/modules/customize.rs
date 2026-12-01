@@ -373,7 +373,7 @@ fn pick_builtin(ui: &mut egui::Ui, cfg: &mut wallpaper::Config, key: &str, enabl
     } else {
         builtin_name(&current)
     };
-    ui.add_enabled_ui(enabled, |ui| {
+    crate::theme::enabled_group(ui, enabled, "This choice is not available here", |ui| {
         egui::ComboBox::from_id_salt(("builtin_for", key)).selected_text(shown).width(190.0).show_ui(ui, |ui| {
             if ui.selectable_label(current.is_empty(), "Default").clicked() {
                 cfg.builtin_by.remove(key);

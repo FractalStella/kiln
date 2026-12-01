@@ -124,7 +124,7 @@ pub fn ui(ui: &mut egui::Ui, st: &mut DeskUi, project: &Path, ctx: &egui::Contex
     st.poll();
     let sharp = crate::csharp::is_csharp_project(project);
     f::slab(ui, "Export to your computer", "", "export", |ui| {
-        ui.add_enabled_ui(!st.busy(), |ui| {
+        crate::theme::enabled_group(ui, !st.busy(), "An export is running", |ui| {
             let items: Vec<Brick> = TARGETS
                 .iter()
                 .map(|t| Brick {
@@ -162,7 +162,7 @@ pub fn ui(ui: &mut egui::Ui, st: &mut DeskUi, project: &Path, ctx: &egui::Contex
             } else {
                 format!("Build for {}", st.picked.first().and_then(|p| TARGETS.iter().find(|t| t.0 == *p)).map_or("…", |t| t.1))
             };
-            ui.add_enabled_ui(!st.busy() && !st.picked.is_empty(), |ui| {
+            crate::theme::enabled_group(ui, !st.busy() && !st.picked.is_empty(), "Pick a target, and wait for any running export", |ui| {
                 if theme::primary_button(ui, "export", &label, "Builds a release version into the project's builds folder").clicked() {
                     st.start(project, ctx);
                 }

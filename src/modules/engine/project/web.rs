@@ -955,7 +955,7 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut WebUi, proj: &Path, ctx: &egui::Con
     f::slab(ui, "Build", "Exports the game and writes the page, the site and the hosting files", "export", |ui| {
         let building = st.job.is_some();
         ui.horizontal(|ui| {
-            ui.add_enabled_ui(!building, |ui| {
+            crate::theme::enabled_group(ui, !building, "A build is running", |ui| {
                 if theme::primary_button(
                     ui,
                     "export",

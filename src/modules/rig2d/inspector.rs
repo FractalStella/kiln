@@ -266,7 +266,7 @@ impl Rig2d {
                 let mut gp = gp0;
                 let mut b = gp.blend();
                 ui.horizontal(|ui| { ui.add_sized([62.0, 18.0], egui::Label::new("Blend"));
-                    ui.add_enabled_ui(gp.isolated, |ui| { egui::ComboBox::from_id_salt(("gblend", id)).selected_text(b.label()).show_ui(ui, |ui| { for x in Blend::ALL { ui.selectable_value(&mut b, x, x.label()); } }); });
+                    crate::theme::enabled_group(ui, gp.isolated, "Turn Isolate on to give the group a blend mode", |ui| { egui::ComboBox::from_id_salt(("gblend", id)).selected_text(b.label()).show_ui(ui, |ui| { for x in Blend::ALL { ui.selectable_value(&mut b, x, x.label()); } }); });
                     crate::forge_ui::toggle(ui, &mut gp.isolated, "Isolate", "On: the children are combined first, then the group's opacity and blend mode apply to the result (Photoshop / Clip Studio folders). Off: children draw straight onto what is below (pass through)."); });
                 gp.blend = b.index();
                 if gp != gp0 {

@@ -1355,10 +1355,11 @@ impl Paint {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.spacing_mut().item_spacing.x = 6.0;
                 let has = doc.is_some();
-                if ui
-                    .add_enabled_ui(has, |ui| crate::theme::primary_button(ui, "export", "Export", "Save this texture as a PNG file"))
-                    .inner
-                    .clicked()
+                if crate::theme::enabled_group(ui, has, "There is no texture to export yet", |ui| {
+                    crate::theme::primary_button(ui, "export", "Export", "Save this texture as a PNG file")
+                })
+                .inner
+                .clicked()
                 {
                     if let Some(d) = doc.as_ref() {
                         self.export_png(d, if name.is_empty() { "texture" } else { &name });
@@ -1381,7 +1382,7 @@ impl Paint {
                         ui.close();
                     }
                     ui.separator();
-                    ui.add_enabled_ui(has, |ui| {
+                    crate::theme::enabled_group(ui, has, "There is no texture yet", |ui| {
                         if ui.button("Rename…").clicked() {
                             act = Some("rename");
                             ui.close();
@@ -1415,7 +1416,7 @@ impl Paint {
                         ui.close();
                     }
                 });
-                ui.add_enabled_ui(has, |ui| {
+                crate::theme::enabled_group(ui, has, "There is no texture yet", |ui| {
                     ui.separator();
                     if crate::theme::icon_text_button(
                         ui,
@@ -2367,7 +2368,9 @@ impl Paint {
                     });
                     ui.horizontal(|ui| {
                         ui.selectable_value(&mut into, false, "As new texture");
-                        ui.add_enabled_ui(doc.is_some(), |ui| ui.selectable_value(&mut into, true, "Into current texture"));
+                        crate::theme::enabled_group(ui, doc.is_some(), "No texture is open", |ui| {
+                            ui.selectable_value(&mut into, true, "Into current texture")
+                        });
                     });
                     size_ui(ui, &mut w, &mut h);
                     if ui.button("Source size").clicked() {

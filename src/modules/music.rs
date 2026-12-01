@@ -1832,7 +1832,7 @@ impl Music {
             crate::forge_ui::toggle(ui, &mut self.exp.mark_loop, "Write loop points into the WAV (Godot reads them)", "");
             ui.add_space(4.0);
             ui.horizontal_wrapped(|ui| {
-                ui.add_enabled_ui(si.is_some() && self.job.is_none(), |ui| {
+                crate::theme::enabled_group(ui, si.is_some() && self.job.is_none(), "Pick a song, and wait for any running export", |ui| {
                     if crate::theme::primary_button(ui, "export", "Export WAV…", "The song as a WAV file").clicked() {
                         wav = true;
                     }
@@ -1860,7 +1860,7 @@ impl Music {
                 "Writes audio/music/<song>.wav (+ .mid) and audio/sfx/<sound>.wav. Pick your game project folder, or save a zip.",
             );
             ui.horizontal(|ui| {
-                ui.add_enabled_ui(self.job.is_none(), |ui| {
+                crate::theme::enabled_group(ui, self.job.is_none(), "Wait for the running export", |ui| {
                     if ui
                         .add(egui::Button::new(egui::RichText::new("Export all to a folder…").strong()).min_size(vec2(0.0, 28.0)))
                         .clicked()

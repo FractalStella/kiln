@@ -136,7 +136,7 @@ impl Engine {
     }
 
     pub(super) fn transport(&mut self, ui: &mut egui::Ui, ready: bool, cmds: &mut Transport) {
-        ui.add_enabled_ui(ready, |ui| {
+        crate::theme::enabled_group(ui, ready, "The engine is still starting", |ui| {
             ui.spacing_mut().item_spacing.x = 4.0;
             if self.playing {
                 if transport_button(ui, "stop", "Stop", "Stop the game (Esc)", true).clicked() {

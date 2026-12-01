@@ -336,7 +336,7 @@ impl Animator {
                 self.ex.after = 2;
                 self.ex.every = 4;
             }
-            ui.add_enabled_ui(self.ex.onion, |ui| {
+            crate::theme::enabled_group(ui, self.ex.onion, "Turn onion skin on first", |ui| {
                 for (label, v, max) in [
                     ("Ghosts before", &mut self.ex.before, 8u32),
                     ("Ghosts after", &mut self.ex.after, 8),

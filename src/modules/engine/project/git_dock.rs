@@ -170,24 +170,29 @@ impl Engine {
                     self.git_msg = core::suggest_message(&project);
                 }
                 let has_staged: bool = states.iter().any(|state| state.staged.is_some());
-                ui.add_enabled_ui(!self.git_msg.trim().is_empty() && !states.is_empty(), |ui| {
-                    let label: &str = if has_staged { "Commit ticked" } else { "Commit all" };
-                    if theme::primary_button(ui, "", label, "Commit the ticked files, or everything when none is ticked").clicked() {
-                        let result: Result<String, String> = if has_staged {
-                            vcs::commit_staged(&project, self.git_msg.trim(), false)
-                        } else {
-                            core::commit_all(&project, self.git_msg.trim())
-                        };
-                        match result {
-                            Ok(hash) => {
-                                notify(Level::Success, format!("Committed {hash}"));
-                                self.git_msg.clear();
+                crate::theme::enabled_group(
+                    ui,
+                    !self.git_msg.trim().is_empty() && !states.is_empty(),
+                    "Write a commit message; there must be changes",
+                    |ui| {
+                        let label: &str = if has_staged { "Commit ticked" } else { "Commit all" };
+                        if theme::primary_button(ui, "", label, "Commit the ticked files, or everything when none is ticked").clicked() {
+                            let result: Result<String, String> = if has_staged {
+                                vcs::commit_staged(&project, self.git_msg.trim(), false)
+                            } else {
+                                core::commit_all(&project, self.git_msg.trim())
+                            };
+                            match result {
+                                Ok(hash) => {
+                                    notify(Level::Success, format!("Committed {hash}"));
+                                    self.git_msg.clear();
+                                }
+                                Err(error) => notify(Level::Error, error),
                             }
-                            Err(error) => notify(Level::Error, error),
+                            reload = true;
                         }
-                        reload = true;
-                    }
-                });
+                    },
+                );
             });
             let middle: &mut egui::Ui = &mut columns[1];
             middle.horizontal(|ui| {

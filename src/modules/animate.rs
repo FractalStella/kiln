@@ -1221,7 +1221,7 @@ impl Animator {
                 .layout(egui::Layout::left_to_right(egui::Align::Center)),
         );
         mid.spacing_mut().item_spacing.x = 2.0;
-        mid.add_enabled_ui(has, |ui| {
+        crate::theme::enabled_group(&mut mid, has, "There is no clip to play yet", |ui| {
             if transport_btn(ui, 0, false, "Jump to start  Shift+Left").clicked() {
                 self.time = 0.0;
                 self.playing = false;

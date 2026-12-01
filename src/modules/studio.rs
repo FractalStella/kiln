@@ -1230,9 +1230,11 @@ impl Studio {
         let next = Rect::from_min_size(pos2(c.x + d / 2.0 + 24.0, c.y - 16.0), vec2(bw, 32.0));
         let nav = |ui: &mut egui::Ui, r: Rect, t: &str| {
             ui.scope_builder(egui::UiBuilder::new().max_rect(r), |ui| {
-                ui.add_enabled_ui(can, |ui| ui.add_sized(r.size(), egui::Button::new(t).wrap_mode(egui::TextWrapMode::Extend)))
-                    .inner
-                    .on_disabled_hover_text("Needs a script, and no recording running")
+                crate::theme::enabled_group(ui, can, "Needs a script, and no recording running", |ui| {
+                    ui.add_sized(r.size(), egui::Button::new(t).wrap_mode(egui::TextWrapMode::Extend))
+                })
+                .inner
+                .on_disabled_hover_text("Needs a script, and no recording running")
             })
             .inner
         };
@@ -1278,12 +1280,11 @@ impl Studio {
         let recording = self.recording();
         ui.horizontal(|ui| {
             let playing = self.playhead().is_some();
-            if ui
-                .add_enabled_ui(!recording, |ui| {
-                    kit::play_button(ui, playing, 32.0, "Space - play the selection, the picked clip or the take")
-                })
-                .inner
-                .clicked()
+            if crate::theme::enabled_group(ui, !recording, "Stop the recording first", |ui| {
+                kit::play_button(ui, playing, 32.0, "Space - play the selection, the picked clip or the take")
+            })
+            .inner
+            .clicked()
             {
                 self.play_toggle();
             }
@@ -1848,7 +1849,7 @@ impl Studio {
             ui.label(RichText::new("Export clips").size(16.0).strong().color(BONE));
             ui.add_space(8.0);
             theme::section(ui, "Which clips");
-            ui.add_enabled_ui(!self.sel.is_empty(), |ui| {
+            crate::theme::enabled_group(ui, !self.sel.is_empty(), "Pick a line first", |ui| {
                 ui.radio_value(&mut self.export_scope, 0, format!("The selected clips ({})", self.sel.len()))
             });
             ui.radio_value(&mut self.export_scope, 1, format!("Every clip of this session ({})", session.len()));
@@ -1874,17 +1875,16 @@ impl Studio {
                         1 => session.len(),
                         _ => every.len(),
                     };
-                    if ui
-                        .add_enabled_ui(n > 0, |ui| {
-                            theme::primary_button(
-                                ui,
-                                "export",
-                                &format!("Export {n} WAV file{}…", if n == 1 { "" } else { "s" }),
-                                "Pick a folder",
-                            )
-                        })
-                        .inner
-                        .clicked()
+                    if crate::theme::enabled_group(ui, n > 0, "There is nothing to export yet", |ui| {
+                        theme::primary_button(
+                            ui,
+                            "export",
+                            &format!("Export {n} WAV file{}…", if n == 1 { "" } else { "s" }),
+                            "Pick a folder",
+                        )
+                    })
+                    .inner
+                    .clicked()
                     {
                         go = true;
                     }

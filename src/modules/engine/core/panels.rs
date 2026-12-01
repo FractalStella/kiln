@@ -1532,7 +1532,7 @@ impl Engine {
                     let ok = !name.trim().is_empty() && !dir.join(&file).exists();
                     ui.label(egui::RichText::new(res_path(&proj, &dir.join(&file))).color(theme::BONE3).size(12.0));
                     theme::row(ui, |ui| {
-                        ui.add_enabled_ui(ok, |ui| {
+                        crate::theme::enabled_group(ui, ok, "Type a name that is free and allowed", |ui| {
                             if theme::primary_button(ui, "", "Create", "Enter").clicked() || (enter && ok) {
                                 let res = res_path(&proj, &dir.join(&file));
                                 let rn: String = name
@@ -1692,7 +1692,7 @@ impl Engine {
                     }
                     let ok = !new.trim().is_empty() && *new != *old && new.chars().all(|c| c.is_alphanumeric() || c == '_');
                     theme::row(ui, |ui| {
-                        ui.add_enabled_ui(ok, |ui| {
+                        crate::theme::enabled_group(ui, ok, "Type a new name that is free and allowed", |ui| {
                             if theme::primary_button(ui, "", "Rename", "Enter").clicked()
                                 || (ok && r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)))
                             {

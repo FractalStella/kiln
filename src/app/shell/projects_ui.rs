@@ -820,7 +820,7 @@ impl Shell {
                     ui.label("Pinned"); ui.checkbox(&mut pinned, ""); ui.end_row();
                     ui.label("Game files"); ui.vertical(|ui| {
                         let mut auto = !about.no_auto_export; if ui.checkbox(&mut auto, "Update the game's assets when I save in Kiln").on_hover_text("Needs a Forge game in the project").changed() { about.no_auto_export = !auto; }
-                        ui.add_enabled_ui(auto, |ui| {
+                        crate::theme::enabled_group(ui, auto, "Turn on updating the game's assets first", |ui| {
                             ui.add_space(4.0); ui.label(egui::RichText::new("Git").small().color(theme::BONE3));
                             ui.radio_value(&mut about.commit_exports, false, "Make them again on each computer").on_hover_text("Git skips the files Kiln makes. Their Godot IDs and import settings are saved in kiln/godot_ids.json, which stays in Git. Kiln rebuilds the files after a pull");
                             ui.radio_value(&mut about.commit_exports, true, "Put them in Git too").on_hover_text("Safest when someone builds or edits the game without Kiln");

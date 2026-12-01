@@ -249,12 +249,11 @@ impl BuildTab {
                     ] {
                         let ok = this.tool.modes().contains(&m);
                         let note = this.tool.mode_note();
-                        let r = ui
-                            .add_enabled_ui(ok, |ui| {
-                                crate::theme::tool_button(ui, icon, this.sel.mode == m, l, k, "Pick and edit this part of the mesh")
-                                    .on_disabled_hover_text(note)
-                            })
-                            .inner;
+                        let r = crate::theme::enabled_group(ui, ok, "This part cannot be picked on this object", |ui| {
+                            crate::theme::tool_button(ui, icon, this.sel.mode == m, l, k, "Pick and edit this part of the mesh")
+                                .on_disabled_hover_text(note)
+                        })
+                        .inner;
                         if r.clicked() {
                             this.set_mode(scene, m);
                         }
@@ -1023,7 +1022,7 @@ impl BuildTab {
         );
         let picked = self.sel.sub_count() > 0;
         let mut anchor = None;
-        ui.add_enabled_ui(meshes > 0, |ui| {
+        crate::theme::enabled_group(ui, meshes > 0, "The scene has no meshes yet", |ui| {
             ui.menu_button("Anchor point", |ui| {
                 use ops::Anchor as A;
                 for (a, label, tip, on) in [
@@ -1639,7 +1638,7 @@ impl BuildTab {
             }
         });
         let any = scene.objects.iter().any(|o| o.reference);
-        ui.add_enabled_ui(any, |ui| {
+        crate::theme::enabled_group(ui, any, "There are no reference objects yet", |ui| {
             ui.horizontal_wrapped(|ui| {
                 ui.label("Opacity");
                 let r = ui.add(crate::theme::slider(&mut self.ref_opacity, 0.05..=1.0).show_value(false));

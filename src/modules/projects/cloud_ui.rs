@@ -160,16 +160,26 @@ impl Projects {
                     ui.heading(folder_name.clone());
                     ui.label(egui::RichText::new("GitHub").color(GITHUB_ACCENT));
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        ui.add_enabled_ui(!busy && name_error.is_none(), |ui| {
-                            if theme::primary_button(ui, "", "Clone", "Download the repository into the projects folder").clicked() {
-                                want_clone = true;
-                            }
-                        });
-                        ui.add_enabled_ui(!busy && name_error.is_none(), |ui| {
-                            if theme::quiet_button(ui, "Clone into…", "Download it into another folder").clicked() {
-                                fd::pick_folder("cloud_clone_into", || crate::tabs::fd::Dialog::new().outside_projects());
-                            }
-                        });
+                        crate::theme::enabled_group(
+                            ui,
+                            !busy && name_error.is_none(),
+                            "Wait for the running task, or fix the folder name",
+                            |ui| {
+                                if theme::primary_button(ui, "", "Clone", "Download the repository into the projects folder").clicked() {
+                                    want_clone = true;
+                                }
+                            },
+                        );
+                        crate::theme::enabled_group(
+                            ui,
+                            !busy && name_error.is_none(),
+                            "Wait for the running task, or fix the folder name",
+                            |ui| {
+                                if theme::quiet_button(ui, "Clone into…", "Download it into another folder").clicked() {
+                                    fd::pick_folder("cloud_clone_into", || crate::tabs::fd::Dialog::new().outside_projects());
+                                }
+                            },
+                        );
                         if theme::quiet_button(ui, "I already have it…", "Point to the folder where you cloned it").clicked() {
                             fd::pick_folder("cloud_have", || crate::tabs::fd::Dialog::new().outside_projects());
                         }

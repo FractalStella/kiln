@@ -1038,7 +1038,7 @@ impl Tab for Particles {
                         if theme::quiet_button(ui, "Duplicate", "A copy of the selected emitter").clicked() {
                             self.todo.push("dup");
                         }
-                        ui.add_enabled_ui(n > 1, |ui| {
+                        crate::theme::enabled_group(ui, n > 1, "There is only one to work with", |ui| {
                             if theme::quiet_button(ui, "Delete", "Remove the selected emitter").clicked() {
                                 self.todo.push("del");
                             }

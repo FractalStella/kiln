@@ -327,6 +327,14 @@ pub fn logo(ui: &mut egui::Ui) {
     );
 }
 
+pub fn enabled_group<R>(ui: &mut egui::Ui, enabled: bool, why: &str, add: impl FnOnce(&mut egui::Ui) -> R) -> egui::InnerResponse<R> {
+    let shown = ui.add_enabled_ui(enabled, add);
+    if !enabled {
+        ui.interact(shown.response.rect, shown.response.id.with("why_greyed"), egui::Sense::hover()).on_hover_text(why);
+    }
+    shown
+}
+
 #[cfg(test)]
 #[path = "../../tests/unit/ui/theme/glyph_tests.rs"]
 mod glyph_tests;

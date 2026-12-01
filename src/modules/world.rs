@@ -153,7 +153,7 @@ pub fn env_ui(ui: &mut egui::Ui, scene: &mut BuildScene, shared: &mut Shared) ->
         if unity {
             ui.small("Unity's fog has only these settings, and it does not cover the sky. The options below stay for Godot.");
         }
-        ui.add_enabled_ui(!unity, |ui| {
+        crate::theme::enabled_group(ui, !unity, "Unity's fog has none of these settings", |ui| {
             if !e.fog.exp {
                 ui.horizontal_wrapped(|ui| {
                     ch |= drag(ui, "strength", &mut e.fog.strength, 0.01, 0.0..=1.0);
@@ -176,7 +176,7 @@ pub fn env_ui(ui: &mut egui::Ui, scene: &mut BuildScene, shared: &mut Shared) ->
     });
     egui::CollapsingHeader::new(RichText::new("Volumetric fog").strong()).default_open(e.vol.on).show(ui, |ui| {
                 ch |= ui.checkbox(&mut e.vol.on, "enabled").on_hover_text(if crate::unity::is_unity() { "Unity has no volumetric fog on URP or Built-in: with normal fog off, it exports as exponential fog of this density and color" } else { "Real volumetric fog in Godot. Needs the Forward+ renderer. The preview here is a close match: Godot's reacts to every light and blends over time" }).changed();
-                ui.add_enabled_ui(e.vol.on, |ui| {
+                crate::theme::enabled_group(ui, e.vol.on, "Turn volumetric fog on first", |ui| {
                     ui.horizontal_wrapped(|ui| { ch |= drag(ui, "density", &mut e.vol.density, 0.002, 0.0..=8.0); ch |= drag(ui, "length", &mut e.vol.length, 0.5, 0.0..=1024.0); });
                     ch |= color_row(ui, "albedo", &mut e.vol.albedo); ch |= color_row(ui, "emission", &mut e.vol.emission);
                     ui.horizontal_wrapped(|ui| { ch |= drag(ui, "emission energy", &mut e.vol.emission_energy, 0.02, 0.0..=1024.0); ch |= drag(ui, "anisotropy", &mut e.vol.anisotropy, 0.01, -0.9..=0.9); });

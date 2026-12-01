@@ -761,7 +761,7 @@ impl Tab for Projects {
                             self.tools.open = true;
                         }
                         if p.is_git {
-                            ui.add_enabled_ui(!busy, |ui| {
+                            crate::theme::enabled_group(ui, !busy, "Another task is still running", |ui| {
                                 if p.remote.is_empty() {
                                     if theme::quiet_button(ui, "Publish to GitHub", "Create a GitHub repository and push").clicked() {
                                         acts.push(Act::Publish(self.private));
@@ -928,7 +928,7 @@ impl Tab for Projects {
                         ui.add_space(8.0);
                         ui.horizontal(|ui| {
                             ui.add(egui::TextEdit::singleline(&mut self.branch_in).hint_text("New branch name").desired_width(200.0));
-                            ui.add_enabled_ui(!self.branch_in.trim().is_empty(), |ui| {
+                            crate::theme::enabled_group(ui, !self.branch_in.trim().is_empty(), "Type a branch name first", |ui| {
                                 if theme::quiet_button(ui, "Create and switch", "").clicked() {
                                     acts.push(Act::NewBranch);
                                 }
@@ -1019,12 +1019,12 @@ impl Tab for Projects {
                             ui.horizontal(|ui| {
                                 ui.label(egui::RichText::new(&pr.name).color(theme::BONE));
                                 ui.label(egui::RichText::new(&pr.platform).color(theme::BONE3));
-                                ui.add_enabled_ui(!busy, |ui| {
+                                crate::theme::enabled_group(ui, !busy, "Another task is still running", |ui| {
                                     if theme::quiet_button(ui, "Build", "Export this preset with Godot").clicked() {
                                         acts.push(Act::Build(i));
                                     }
                                     let has = built.as_ref().is_some_and(|b| Path::new(b).exists());
-                                    ui.add_enabled_ui(has, |ui| {
+                                    crate::theme::enabled_group(ui, has, "Build it first", |ui| {
                                         if theme::quiet_button(ui, "Push to itch", "Upload the last build with butler").clicked() {
                                             acts.push(Act::Itch(i));
                                         }
@@ -1057,7 +1057,7 @@ impl Tab for Projects {
                             ui.add(egui::TextEdit::singleline(&mut self.steam_user).desired_width(120.0));
                         });
                         ui.horizontal(|ui| {
-                            ui.add_enabled_ui(!busy, |ui| {
+                            crate::theme::enabled_group(ui, !busy, "Another task is still running", |ui| {
                                 if theme::quiet_button(ui, "Write build files", "Make the SteamPipe .vdf files for the last build")
                                     .clicked()
                                 {
@@ -1255,7 +1255,7 @@ impl Projects {
                         ui.label(egui::RichText::new(e).color(RED));
                     }
                     ui.horizontal(|ui| {
-                        ui.add_enabled_ui(err.is_none(), |ui| {
+                        crate::theme::enabled_group(ui, err.is_none(), "Fix the problem shown above first", |ui| {
                             if theme::primary_button(ui, "", "Create", "Make the folder, starter files and a git repository").clicked() {
                                 create = true;
                             }
@@ -1351,11 +1351,17 @@ impl Projects {
                             }
                         }
                         ui.horizontal(|ui| {
-                            ui.add_enabled_ui(err.is_none() && !busy, |ui| {
-                                if theme::primary_button(ui, "", "Clone", "Download the repository into your projects folder").clicked() {
-                                    go = true;
-                                }
-                            });
+                            crate::theme::enabled_group(
+                                ui,
+                                err.is_none() && !busy,
+                                "Fix the problem shown above, or wait for the running task",
+                                |ui| {
+                                    if theme::primary_button(ui, "", "Clone", "Download the repository into your projects folder").clicked()
+                                    {
+                                        go = true;
+                                    }
+                                },
+                            );
                             if ui.button("Cancel").clicked() {
                                 cancel = true;
                             }
@@ -1387,7 +1393,7 @@ impl Projects {
                     );
                     ui.add(egui::TextEdit::singleline(t).password(true).hint_text("ghp_…").desired_width(320.0));
                     ui.horizontal(|ui| {
-                        ui.add_enabled_ui(!t.trim().is_empty(), |ui| {
+                        crate::theme::enabled_group(ui, !t.trim().is_empty(), "Type something first", |ui| {
                             if theme::primary_button(ui, "", "Sign in", "Check the token and remember it").clicked() {
                                 go = true;
                             }

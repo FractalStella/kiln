@@ -183,7 +183,7 @@ impl Rig2d {
                 }); }
             });
         }));
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { ui.add_space(4.0); ui.add_enabled_ui(has, |ui| {
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { ui.add_space(4.0); crate::theme::enabled_group(ui, has, "Open a file first", |ui| {
                 if theme::primary_button(ui, "export", "Export", "Open the Export window: Godot / glTF model, sprite sheet, PNG frames, GIF, APNG or video, with their settings (open a file first)").clicked() { self.open_export(); } }); });
         });
     }

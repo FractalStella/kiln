@@ -497,7 +497,7 @@ impl ShadersTab {
                 ui.close();
             }
         }
-        ui.add_enabled_ui(!self.shaders.is_empty(), |ui| {
+        crate::theme::enabled_group(ui, !self.shaders.is_empty(), "There are no shaders yet", |ui| {
             if ui
                 .button(format!("All {} shaders into a folder…", self.shaders.len()))
                 .on_hover_text(format!("One .{ext} file per shader"))
@@ -695,7 +695,7 @@ impl Tab for ShadersTab {
                             }
                         }
                     });
-                    ui.add_enabled_ui(cur.is_some(), |ui| {
+                    crate::theme::enabled_group(ui, cur.is_some(), "Pick a shader first", |ui| {
                         for (l, a) in [("Rename", "rename"), ("Duplicate", "dup"), ("Delete", "del")] {
                             if ui.button(l).clicked() {
                                 act = Some(a);
@@ -704,7 +704,7 @@ impl Tab for ShadersTab {
                         }
                     });
                     ui.separator();
-                    ui.add_enabled_ui(cur.as_ref().is_some_and(|c| c.1), |ui| {
+                    crate::theme::enabled_group(ui, cur.as_ref().is_some_and(|c| c.1), "The code has not been changed by hand", |ui| {
                         if ui.button("Reset to generated code").clicked() {
                             act = Some("reset");
                             ui.close();

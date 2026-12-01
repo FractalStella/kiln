@@ -577,7 +577,7 @@ impl Tab for NodesTab {
                     .response
                     .on_hover_text("The project texture this animation belongs to");
                 ui.add_space(6.0);
-                ui.add_enabled_ui(has_tex, |ui| {
+                crate::theme::enabled_group(ui, has_tex, "Pick a texture first", |ui| {
                     ui.menu_button("Presets", |ui| {
                         ui.label(egui::RichText::new("Start from").small().color(theme::BONE3));
                         for (k, l) in PRESETS {
@@ -590,7 +590,7 @@ impl Tab for NodesTab {
                     .response
                     .on_hover_text("Replace the graph with a ready-made animation");
                 });
-                ui.add_enabled_ui(has_graph, |ui| {
+                crate::theme::enabled_group(ui, has_graph, "Open or start a graph first", |ui| {
                     ui.menu_button("+ Add node", |ui| {
                         for ty in ADDABLE {
                             if ui.button(anim::ndef(*ty).label).clicked() {
@@ -604,7 +604,7 @@ impl Tab for NodesTab {
                 });
             },
             |ui| {
-                ui.add_enabled_ui(has_graph, |ui| {
+                crate::theme::enabled_group(ui, has_graph, "Open or start a graph first", |ui| {
                     exp = Some(theme::primary_button(ui, "export", "Export", "Sprite sheet, animated image or video, or an engine shader"));
                 });
                 theme::more_menu(ui, "Animation", |ui| {

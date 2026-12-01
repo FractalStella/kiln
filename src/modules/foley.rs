@@ -420,7 +420,7 @@ impl Foley {
                 {
                     act_r = Some("export_sheet");
                 }
-                ui.add_enabled_ui(n > 0, |ui| {
+                crate::theme::enabled_group(ui, n > 0, "There are no sounds yet", |ui| {
                     theme::more_menu(ui, "More", |ui| {
                         if ui
                             .button("Send to the sound bank")
@@ -731,7 +731,7 @@ impl Foley {
                 act = Some("all");
             }
             ui.add_space(10.0);
-            ui.add_enabled_ui(n > 0, |ui| {
+            crate::theme::enabled_group(ui, n > 0, "There are no sounds yet", |ui| {
                 if theme::primary_button(ui, "export", "Save as WAV files…", "Pick a folder; one WAV per sound").clicked() {
                     act = Some("export");
                 }

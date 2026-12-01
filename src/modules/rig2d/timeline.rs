@@ -369,7 +369,7 @@ impl Rig2d {
             ui.close();
         }
         ui.separator();
-        ui.add_enabled_ui(n > 0, |ui| {
+        crate::theme::enabled_group(ui, n > 0, "Select some keys first", |ui| {
             ui.horizontal(|ui| {
                 ui.add(crate::theme::drag_value(&mut self.x.tscale).speed(0.01).range(0.1..=8.0).prefix("x "));
                 if ui

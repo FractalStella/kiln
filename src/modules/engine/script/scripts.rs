@@ -254,7 +254,7 @@ pub(super) fn new_script_window(
         let enter: bool = theme::enter_ctx(ctx) && !stem.is_empty() && !clash;
         if theme::esc_pressed(ctx) { close = true; }
         theme::row(ui, |ui| {
-            ui.add_enabled_ui(!stem.is_empty() && !clash, |ui| {
+            crate::theme::enabled_group(ui, !stem.is_empty() && !clash, "Type a name that is not taken", |ui| {
                 if theme::primary_button(ui, "", "Create", "Create the file and open it (Enter)").clicked() || enter {
                     let base: String = attach.as_ref().map(|entry| entry.1.clone()).unwrap_or_else(|| "Node".into());
                     let made = if *kind == SHARP { super::csharp_ui::add_script(project, dir, name, *template, &base).map(|source| (source.clone(), source)) } else { create_script(dir, name, *kind, *template, &base) };

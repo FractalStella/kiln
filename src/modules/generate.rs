@@ -198,7 +198,7 @@ impl GenerateTab {
         let names: Vec<(u32, String)> = cx.shared.textures.iter().map(|t| (t.id, format!("{} ({}px)", t.name, t.w))).collect();
         let ov = self.def().overlay;
         let mut go: Option<(u32, bool)> = None;
-        ui.add_enabled_ui(!names.is_empty(), |ui| {
+        crate::theme::enabled_group(ui, !names.is_empty(), "There is nothing to pick yet", |ui| {
             for (overlay, label, tip) in [
                 (false, "Replace…", "Render at that texture's size and replace its pixels"),
                 (true, "Overlay onto…", "Lay this (it has transparent parts) over that texture"),

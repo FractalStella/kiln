@@ -100,7 +100,7 @@ impl Shell {
                                 if r.clicked() && !busy {
                                     self.save_project(&ctx, false);
                                 }
-                                ui.add_enabled_ui(!busy, |ui| {
+                                crate::theme::enabled_group(ui, !busy, "Kiln is busy. Wait a moment", |ui| {
                                     let b = egui::containers::menu::MenuButton::from_button(
                                         egui::Button::new(egui::RichText::new("File").strong())
                                             .corner_radius(8.0)
@@ -607,7 +607,7 @@ impl Shell {
             ui.close();
         }
         let recent = m.map(|m| self.recent_here(m.id)).unwrap_or_default();
-        ui.add_enabled_ui(!recent.is_empty(), |ui| {
+        crate::theme::enabled_group(ui, !recent.is_empty(), "Nothing opened here yet", |ui| {
             ui.menu_button("Open recent", |ui| {
                 let mut pick = None;
                 for p in &recent {

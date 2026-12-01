@@ -99,7 +99,7 @@ impl Engine {
             ui.horizontal(|ui| {
                 crate::forge_ui::left_label(ui, "Replace with", 70.0, theme::ROW_H, theme::BONE2);
                 ui.add(egui::TextEdit::singleline(&mut state.replace).desired_width(300.0));
-                ui.add_enabled_ui(!state.hits.is_empty(), |ui| {
+                crate::theme::enabled_group(ui, !state.hits.is_empty(), "Search first: there are no matches to replace", |ui| {
                     if theme::sbtn(ui, "Replace all")
                         .on_hover_text("Changes every match in every file listed. Files are written straight away, so commit first.")
                         .clicked()

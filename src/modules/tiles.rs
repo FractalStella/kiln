@@ -1350,7 +1350,7 @@ impl Tiles {
             ui.label(egui::RichText::new("tiles").color(theme::BONE3));
         });
         let changed = (self.size.0, self.size.1) != (self.map.w, self.map.h);
-        ui.add_enabled_ui(changed, |ui| {
+        crate::theme::enabled_group(ui, changed, "The size is what the map already has", |ui| {
             if ui.button("Resize the map").on_hover_text("Keeps the tiles at the top left; cuts what falls outside").clicked() {
                 self.todo.push("resize");
             }

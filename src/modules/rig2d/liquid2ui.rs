@@ -405,7 +405,7 @@ impl Rig2d {
                     moved = true;
                     done = true;
                 }
-                ui.add_enabled_ui(!k.glow_follow, |ui| {
+                crate::theme::enabled_group(ui, !k.glow_follow, "Turn off Glow follows the liquid first", |ui| {
                     if col3(ui, &mut k.glow_col, "glow color") {
                         moved = true;
                         done = true;
