@@ -353,6 +353,7 @@ impl Commit {
                     .color(if count == 0 { theme::BONE2 } else { theme::WARN }),
             );
             if !self.files.is_empty()
+                && !merging
                 && ui
                     .button(RichText::new("Discard all…").color(theme::DANGER))
                     .on_hover_text("Put every file back to the last commit. You are asked first")
