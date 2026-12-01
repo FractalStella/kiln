@@ -87,7 +87,7 @@ impl Engine {
         if trace {
             eprintln!("PLAYTRACE import {:?}", t_play.elapsed());
         }
-        if self.xf.x.ep.prefs.clear_output_on_play {
+        if self.xf.x.ep.prefs.clear_output_each_run {
             if let Some(h) = &self.host {
                 if let Ok(mut log) = h.log.lock() {
                     log.clear();

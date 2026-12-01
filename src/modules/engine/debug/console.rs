@@ -28,6 +28,29 @@ pub(super) fn source_of(line: &str) -> Option<(String, u32)> {
     Some((path.to_string(), line_number))
 }
 
+const TRACE: &str = "[trace] ";
+
+type LineMaps = std::sync::Mutex<HashMap<PathBuf, (std::time::SystemTime, std::sync::Arc<Vec<u32>>)>>;
+static LINE_MAPS: std::sync::LazyLock<LineMaps> = std::sync::LazyLock::new(Default::default);
+
+pub(super) fn written_source(project: &Path, res: &str, line: u32) -> Option<(String, u32)> {
+    let ember = format!("{}.kn", res.strip_suffix(".gd")?);
+    let file = project.join(ember.trim_start_matches("res://"));
+    let changed = std::fs::metadata(&file).ok()?.modified().ok()?;
+    let mut maps = LINE_MAPS.lock().unwrap_or_else(|e| e.into_inner());
+    let map = match maps.get(&file) {
+        Some((at, map)) if *at == changed => map.clone(),
+        _ => {
+            let text = std::fs::read_to_string(&file).ok()?;
+            let map = std::sync::Arc::new(crate::ember::compile(&text, crate::ember::detect(&text)).ok()?.1);
+            maps.insert(file, (changed, map.clone()));
+            map
+        }
+    };
+    let at = *map.get(line.checked_sub(1)? as usize)?;
+    Some((ember, at + 1))
+}
+
 pub(super) fn is_continuation(line: &str) -> bool {
     let trimmed: &str = line.trim_start();
     (line.starts_with(char::is_whitespace)
@@ -44,7 +67,7 @@ pub(super) fn group(lines: &[String]) -> Vec<Vec<String>> {
         }
         if is_continuation(line) {
             if let Some(last) = out.last_mut() {
-                if level_of(&last[0]) != Level::Info {
+                if level_of(&last[0]) != Level::Info || line.trim_start().starts_with(TRACE) {
                     last.push(line.clone());
                     continue;
                 }
@@ -75,6 +98,7 @@ struct Row {
     lines: Vec<String>,
     count: usize,
     later: usize,
+    nth: usize,
 }
 
 fn later_repeats(groups: Vec<Vec<String>>) -> Vec<Row> {
@@ -88,9 +112,15 @@ fn later_repeats(groups: Vec<Vec<String>>) -> Vec<Row> {
             }
             *seen.entry(line.clone()).or_insert(0) += 1;
         }
-        out.push(Row { lines, count: 1, later });
+        out.push(Row { lines, count: 1, later, nth: 0 });
     }
     out.reverse();
+    let mut before: HashMap<String, usize> = HashMap::new();
+    for row in &mut out {
+        let count = before.entry(row.lines[0].clone()).or_insert(0);
+        row.nth = *count;
+        *count += 1;
+    }
     out
 }
 
@@ -232,6 +262,7 @@ impl Engine {
             });
         }
         ui.add_space(4.0);
+        ui.set_min_height(ui.available_height());
         let hidden = self.hidden_messages();
         if hidden > 0 {
             ui.horizontal(|ui| {
@@ -269,10 +300,12 @@ impl Engine {
             egui::ScrollArea::vertical().id_salt("eng_out").stick_to_bottom(true).auto_shrink([false, false]).show(ui, |ui| {
                 ui.spacing_mut().item_spacing.y = 0.0;
                 let mono = egui::FontId::monospace(12.0);
-                for (index, Row { lines, count, later }) in rows.iter().enumerate() {
+                for (index, Row { lines, count, later, nth }) in rows.iter().enumerate() {
                     let level: Level = level_of(&lines[0]);
-                    let source: Option<(String, u32)> = group_source(lines);
-                    let expanded = opened.as_ref() == Some(&lines[0]);
+                    let source: Option<(String, u32)> =
+                        group_source(lines).map(|(p, n)| written_source(&project, &p, n).unwrap_or((p, n)));
+                    let key = format!("{nth}\u{2}{}", lines[0]);
+                    let expanded = opened.as_ref() == Some(&key);
                     let (rect, row) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 25.0), egui::Sense::click());
                     let text = plain_message(&lines[0]).to_string();
                     row.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, &text));
@@ -342,10 +375,10 @@ impl Engine {
                         mono.clone(),
                         if level == Level::Info { theme::BONE2 } else { theme::BONE },
                     );
-                    let row = row.on_hover_text(if lines[0].starts_with("Godot Engine v") {
-                        "The engine started".to_string()
+                    let row = row.on_hover_text(if lines.len() > 1 {
+                        format!("Click to see where it came from ({} more lines)", lines.len() - 1)
                     } else {
-                        lines.join("\n")
+                        "Click to see the whole message".to_string()
                     });
                     row.context_menu(|ui| {
                         if ui.button("Copy this message").clicked() {
@@ -354,11 +387,28 @@ impl Engine {
                         }
                     });
                     if row.clicked() {
-                        opened = if expanded { None } else { Some(lines[0].clone()) };
+                        opened = if expanded { None } else { Some(key.clone()) };
                     }
                     if expanded {
                         egui::Frame::NONE.inner_margin(egui::Margin { left: 82, right: 8, top: 3, bottom: 6 }).show(ui, |ui| {
                             for line in lines {
+                                let at = source_of(line);
+                                let mapped = at.as_ref().and_then(|(p, n)| written_source(&project, p, *n));
+                                if let Some((path, number)) = mapped.clone().or(at.clone()).filter(|_| level == Level::Info || is_continuation(line)) {
+                                    let name = line.trim_start().trim_start_matches(TRACE).trim_start_matches("at: ");
+                                    let text = match &mapped {
+                                        Some((kn, k)) => format!("{name}\n    written in {kn}:{k}"),
+                                        None => name.to_string(),
+                                    };
+                                    let link = ui
+                                        .add(egui::Label::new(RichText::new(text).font(mono.clone()).color(theme::TEAL)).wrap().sense(egui::Sense::click()))
+                                        .on_hover_cursor(egui::CursorIcon::PointingHand)
+                                        .on_hover_text(format!("Open {path} at line {number}"));
+                                    if link.clicked() {
+                                        acts.push(Act::OpenAt(project.join(path.trim_start_matches("res://")), number.saturating_sub(1), 0));
+                                    }
+                                    continue;
+                                }
                                 ui.add(
                                     egui::Label::new(
                                         RichText::new(if line.starts_with("Godot Engine v") {

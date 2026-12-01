@@ -81,7 +81,7 @@ fn every_setting_can_be_reset_and_new_ones_persist() {
         show_known_godot_messages: true,
         wrap_lines: true,
         external_on_open: true,
-        clear_output_on_play: false,
+        clear_output_each_run: false,
         restore_scenes: false,
         code_theme: 2,
         spell_check: false,

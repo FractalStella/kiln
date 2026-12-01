@@ -32,7 +32,7 @@ pub struct EditorPrefs {
     pub spell_check: bool,
     pub undo_pause: f32,
     pub external_on_open: bool,
-    pub clear_output_on_play: bool,
+    pub clear_output_each_run: bool,
     pub restore_scenes: bool,
 }
 
@@ -66,7 +66,7 @@ impl Default for EditorPrefs {
             spell_check: true,
             undo_pause: 1.0,
             external_on_open: false,
-            clear_output_on_play: true,
+            clear_output_each_run: false,
             restore_scenes: true,
         }
     }
@@ -132,7 +132,7 @@ const ITEMS: [(usize, &str, &str, &str); 29] = [
     (1, "undo_pause", "Undo step length (seconds)", "Typing without a pause this long becomes one undo step"),
     (1, "wrap_lines", "Wrap long lines", "Long lines continue underneath instead of scrolling sideways"),
     (1, "external_on_open", "Open files with", "The program a script or text file opens in when you double-click it"),
-    (6, "clear_output_on_play", "Clear the output on Play", "Start every run with an empty Output panel"),
+    (6, "clear_output_each_run", "Clear the output on Play", "Off keeps earlier messages until you press Clear"),
     (6, "restore_scenes", "Reopen scene tabs", "Open the scenes you had open when the project was last used"),
     (0, "ui_scale", "Interface scale", "Makes every panel bigger or smaller"),
     (0, "compact", "Compact density", "Tighter spacing between controls"),
@@ -192,7 +192,7 @@ pub(super) fn reset_item(prefs: &mut EditorPrefs, defaults: &EditorPrefs, id: &s
         "spell_check" => prefs.spell_check = defaults.spell_check,
         "undo_pause" => prefs.undo_pause = defaults.undo_pause,
         "external_on_open" => prefs.external_on_open = defaults.external_on_open,
-        "clear_output_on_play" => prefs.clear_output_on_play = defaults.clear_output_on_play,
+        "clear_output_each_run" => prefs.clear_output_each_run = defaults.clear_output_each_run,
         "restore_scenes" => prefs.restore_scenes = defaults.restore_scenes,
         _ => {}
     }
@@ -240,7 +240,7 @@ fn control(prefs: &mut EditorPrefs, ui: &mut egui::Ui, id: &str) {
         "spell_check" => drop(ui.checkbox(&mut prefs.spell_check, "")),
         "undo_pause" => drop(ui.add(egui::DragValue::new(&mut prefs.undo_pause).speed(0.05).range(0.2..=5.0))),
         "external_on_open" => super::ide_pick::picker(ui, &mut prefs.external_editor, &mut prefs.external_on_open),
-        "clear_output_on_play" => drop(ui.checkbox(&mut prefs.clear_output_on_play, "")),
+        "clear_output_each_run" => drop(ui.checkbox(&mut prefs.clear_output_each_run, "")),
         "restore_scenes" => drop(ui.checkbox(&mut prefs.restore_scenes, "")),
         _ => {}
     }

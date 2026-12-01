@@ -274,6 +274,8 @@ const STAMPS_PER_LINE: usize = 600;
 static STAMPS: std::sync::LazyLock<Mutex<(std::time::Instant, std::collections::HashMap<String, VecDeque<f32>>)>> =
     std::sync::LazyLock::new(|| Mutex::new((std::time::Instant::now(), std::collections::HashMap::new())));
 
+pub const LOG_KEPT: usize = 20_000;
+
 pub fn stamp_restart() {
     if let Ok(mut stamps) = STAMPS.lock() {
         stamps.0 = std::time::Instant::now();
@@ -495,8 +497,8 @@ impl Host {
                         }
                     }
                 } else if let Ok(mut l) = l2.lock() {
-                    if l.len() > 600 {
-                        l.drain(..200);
+                    if l.len() > LOG_KEPT {
+                        l.drain(..LOG_KEPT / 10);
                     }
                     stamp(&t);
                     l.push(t);
@@ -510,8 +512,8 @@ impl Host {
         std::thread::spawn(move || {
             for t in BufReader::new(err).lines().map_while(Result::ok) {
                 if let Ok(mut l) = l3.lock() {
-                    if l.len() > 600 {
-                        l.drain(..200);
+                    if l.len() > LOG_KEPT {
+                        l.drain(..LOG_KEPT / 10);
                     }
                     stamp(&t);
                     l.push(t);

@@ -2,6 +2,9 @@
 #include "display_server_kiln.h"
 
 #include "core/object/callable_mp.h"
+#include "core/object/script_backtrace.h"
+#include "core/object/script_language.h"
+#include "core/string/print_string.h"
 #include "core/os/os.h"
 #include "scene/gui/box_container.h"
 #include "scene/gui/button.h"
@@ -52,8 +55,42 @@ Vector<String> DisplayServerKiln::get_rendering_drivers_func() {
 	return drivers;
 }
 
+static void kiln_print_trace(void *, const String &, bool p_error, bool) {
+	if (p_error) {
+		return;
+	}
+	for (const Ref<ScriptBacktrace> &trace : ScriptServer::capture_script_backtraces(false)) {
+		if (trace.is_null()) {
+			continue;
+		}
+		for (int i = 0; i < MIN(trace->get_frame_count(), 16); i++) {
+			printf("\t[trace] %s (%s:%d)\n", trace->get_frame_function(i).utf8().get_data(), trace->get_frame_file(i).utf8().get_data(), trace->get_frame_line(i));
+		}
+	}
+	fflush(stdout);
+}
+
+static PrintHandlerList kiln_print_hook;
+static bool kiln_print_hooked = false;
+
+static void kiln_hook_prints() {
+	if (!kiln_print_hooked && getenv("KILN_GAME") != nullptr) {
+		kiln_print_hook.printfunc = kiln_print_trace;
+		add_print_handler(&kiln_print_hook);
+		kiln_print_hooked = true;
+	}
+}
+
+static void kiln_unhook_prints() {
+	if (kiln_print_hooked) {
+		remove_print_handler(&kiln_print_hook);
+		kiln_print_hooked = false;
+	}
+}
+
 DisplayServer *DisplayServerKiln::create_func(const String &p_rendering_driver, DisplayServerEnums::WindowMode p_mode, DisplayServerEnums::VSyncMode p_vsync_mode, uint32_t p_flags, const Vector2i *p_position, const Vector2i &p_resolution, int p_screen, DisplayServerEnums::Context p_context, int64_t p_parent_window, Error &r_error) {
 	DisplayServerKiln *ds = memnew(DisplayServerKiln);
+	kiln_hook_prints();
 	r_error = ds->init(p_rendering_driver);
 	if (r_error != OK) {
 		memdelete(ds);
@@ -418,6 +455,7 @@ Error DisplayServerKiln::init(const String &p_driver) {
 }
 
 DisplayServerKiln::~DisplayServerKiln() {
+	kiln_unhook_prints();
 #ifdef KILN_WGL
 	kiln_close_wgl();
 #endif
