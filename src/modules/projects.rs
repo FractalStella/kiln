@@ -873,7 +873,7 @@ impl Tab for Projects {
                 if net::github_slug(&p.remote).is_some() {
                     tabs.push((Page::Issues, "Issues & PRs", "Open issues and pull requests on GitHub"));
                 }
-                tabs.push((Page::Tasks, "Tasks", "To-dos and milestones"));
+                tabs.push((Page::Tasks, "My to-dos", "Private to-dos on this computer only. Team tasks belong on the Board"));
                 if p.kind == Kind::Godot {
                     tabs.push((Page::Release, "Release", "Build, itch.io, stores, changelog"));
                 }
@@ -1054,6 +1054,13 @@ impl Tab for Projects {
                         }
                     }
                     Page::Tasks => {
+                        ui.horizontal_wrapped(|ui| {
+                            ui.label(egui::RichText::new("Only you see these, on this computer. For work the team shares, use the Board.").color(theme::BONE3));
+                            if ui.button("Open Board").clicked() {
+                                crate::tabs::mailbox::post("workspace", "module", "board".to_string());
+                            }
+                        });
+                        ui.add_space(6.0);
                         for (title, is_ms) in [("Tasks", false), ("Milestones", true)] {
                             let list = if is_ms { &mut pc.milestones } else { &mut pc.tasks };
                             let done = list.iter().filter(|t| t.done).count();
