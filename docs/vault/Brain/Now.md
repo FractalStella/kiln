@@ -3,7 +3,7 @@
 ## 2026-12-01 gap session (read this first)
 - OWNER ORDER (overnight): work until 0 open gaps. Only then test, deploy and publish for Linux AND Windows, no need to ask. Also hunt for more gaps and close them. Never fake a zero.
 - All `- [ ]` lines are closed (0). `[~]` lines left: 51 (was 82). They count: not published, not installed.
-- Owner dropped the unbuildable items, DRM, AI assistant, iOS, Live2D/Spine ([[Decisions]]). Still undecided: live share, extensions, installers.
+- Owner dropped the unbuildable items, DRM, AI assistant, iOS, Live2D/Spine ([[Decisions]]). Live share and extensions dropped too. Keep: a Windows installer.
 - Largest buildable groups left: code editor (multi-cursor, folding, split, refactors), debugger extras, Ember types and completion, kit features plus Hub editors, tiles/bones/gizmos.
 - Before publishing: REBUILD the Windows engine and both engine packs (kiln_host.cpp and display server changed after the last Windows build). Then tools/test.sh full, tools/kit_test.sh, tools/view_parity.py, tools/test_windows.sh, version bump + CHANGES, site, install, publish both.
 - Only targeted tests ran since the last full suite.
