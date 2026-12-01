@@ -503,6 +503,54 @@ pub(super) fn unused_kits(project: &Path) -> Vec<&'static str> {
         .collect()
 }
 
+/// Writes characters/<id>.tscn for a Cast card: a KilnNPC (or plain CharacterBody2D) with the card's default picture,
+/// a capsule collision shape and, with the Events plugin, a talk event that says a first line in the card's name.
+pub(super) fn character_scene(project: &Path, card: &Value) -> Result<PathBuf, String> {
+    let id: String = card["id"].as_str().unwrap_or("").chars().filter(|c| c.is_ascii_alphanumeric() || *c == '_').collect();
+    if id.is_empty() {
+        return Err("Give the character an id first".into());
+    }
+    let has = |kit: &str| kit_state(project, kit) == "Installed";
+    let picture = card["portraits"]["default"].as_str().filter(|p| !p.is_empty() && project.join(p.trim_start_matches("res://")).is_file());
+    let mut ext = vec![];
+    if has("npc") {
+        ext.push("[ext_resource type=\"Script\" path=\"res://addons/kiln_kit/npc.gd\" id=\"npc\"]".to_string());
+    }
+    if has("events") {
+        ext.push("[ext_resource type=\"Script\" path=\"res://addons/kiln_kit/event_node.gd\" id=\"event\"]".to_string());
+    }
+    if let Some(p) = picture {
+        ext.push(format!("[ext_resource type=\"Texture2D\" path=\"{p}\" id=\"picture\"]"));
+    }
+    let name = card["name"].as_str().unwrap_or(&id).replace('"', "'");
+    let mut text = format!(
+        "[gd_scene format=3]\n\n{}\n\n[sub_resource type=\"CapsuleShape2D\" id=\"body\"]\nradius = 8.0\nheight = 24.0\n\n[sub_resource type=\"CircleShape2D\" id=\"talk\"]\nradius = 20.0\n\n",
+        ext.join("\n")
+    );
+    text.push_str(&format!("[node name=\"{}\" type=\"CharacterBody2D\"]\n", name.replace(' ', "")));
+    if has("npc") {
+        text.push_str("script = ExtResource(\"npc\")\n");
+    }
+    text.push_str(&format!("metadata/kiln_cast = \"{id}\"\n\n"));
+    if picture.is_some() {
+        text.push_str(
+            "[node name=\"Picture\" type=\"Sprite2D\" parent=\".\"]\ntexture = ExtResource(\"picture\")\noffset = Vector2(0, -16)\n\n",
+        );
+    }
+    text.push_str("[node name=\"Body\" type=\"CollisionShape2D\" parent=\".\"]\nshape = SubResource(\"body\")\n\n");
+    if has("events") {
+        let event = serde_json::json!({"pages": [{"trigger": "action", "commands": [{"c": "text", "who": id, "text": format!("Hello, I am {name}.")}]}]}).to_string();
+        text.push_str(&format!(
+            "[node name=\"Talk\" type=\"Area2D\" parent=\".\"]\nscript = ExtResource(\"event\")\nevent_json = {}\n\n[node name=\"Reach\" type=\"CollisionShape2D\" parent=\"Talk\"]\nshape = SubResource(\"talk\")\n",
+            serde_json::to_string(&event).unwrap_or_default()
+        ));
+    }
+    let out = project.join("characters").join(format!("{id}.tscn"));
+    std::fs::create_dir_all(out.parent().unwrap_or(project)).map_err(|e| e.to_string())?;
+    std::fs::write(&out, text).map_err(|e| e.to_string())?;
+    Ok(out)
+}
+
 pub(super) fn installed_kits(project: &Path) -> Vec<String> {
     let dir = kit_dir(project);
     KITS.iter().filter(|k| KIT_FILES.iter().filter(|f| f.kit == k.0).all(|f| dir.join(f.name).is_file())).map(|k| k.0.to_string()).collect()
@@ -1201,6 +1249,7 @@ pub(super) struct HubState {
     pub data: super::data_editors::DataEditors,
     pub templates: super::text_tpl::TextTemplates,
     pub cutscenes: super::cutscene_ed::CutsceneEditor,
+    pub ledger_rev: u64,
     pub staging: super::scene_def::SceneDefs,
     pub page: usize,
     pub new_ev: String,
@@ -1384,6 +1433,7 @@ impl Engine {
             data: Default::default(),
             templates: Default::default(),
             cutscenes: Default::default(),
+            ledger_rev: 0,
             staging: Default::default(),
             page: 0,
             new_ev: String::new(),
@@ -1682,6 +1732,12 @@ impl Engine {
                                         ch = true;
                                     }
                                 }
+                                if ui.button("Make a character scene").on_hover_text("characters/<id>.tscn: a walking NPC with its picture, a collision shape and a talk event, ready to drop into a map").clicked() {
+                                    match character_scene(&proj, c) {
+                                        Ok(path) => crate::tabs::notify(crate::tabs::Level::Info, format!("Made {}", path.display())),
+                                        Err(e) => crate::tabs::notify(crate::tabs::Level::Error, e),
+                                    }
+                                }
                                 if ui.button(eframe::egui::RichText::new("Delete this character").color(crate::theme::DANGER)).clicked() {
                                     del = true;
                                 }
@@ -1852,7 +1908,8 @@ impl Engine {
                 }
                 HTab::Ledger => {
                     if embedded {
-                        if hs.ledger.is_empty() && !hs.moments.is_empty() {
+                        if (hs.ledger.is_empty() || hs.ledger_rev != self.xf.x.watch_rev) && !hs.moments.is_empty() {
+                            hs.ledger_rev = self.xf.x.watch_rev;
                             let (r, p) = build_ledger(&proj, &hs.moments);
                             hs.ledger = r;
                             hs.ledger_problems = p;
@@ -2611,6 +2668,7 @@ fn unreachable_hub() -> HubState {
         data: Default::default(),
         templates: Default::default(),
         cutscenes: Default::default(),
+        ledger_rev: 0,
         staging: Default::default(),
         page: 0,
         new_ev: String::new(),
