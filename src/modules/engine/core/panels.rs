@@ -1064,16 +1064,6 @@ impl Engine {
                 &[(InspTab::Props, "Traits", "Properties of the selected node"), (InspTab::Node, "Wiring", "Groups and signals")],
             );
             this.insp_tab = tab;
-            if let Some(scene) = this.scene.as_ref().map(|s| s.path.trim_start_matches("res://").to_string()) {
-                if let Some(hot) = this.xf.heat.hot.iter().find(|h| h.0.trim_start_matches("res://") == scene || h.0.ends_with(&scene)) {
-                    let mins = (forge::secs(std::time::SystemTime::now()).saturating_sub(hot.2) / 60).max(1);
-                    crate::forge_ui::tip(
-                        crate::forge_ui::chip(ui, "Changed since the last build", crate::forge_ui::Tone::Gold),
-                        "Heat",
-                        &format!("This scene changed {mins} min ago, after the last Fire. Build again to ship it."),
-                    );
-                }
-            }
         });
         ui.add_space(4.0);
         if this.sel.is_empty() || this.scene.is_none() {
