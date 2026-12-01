@@ -5450,3 +5450,25 @@ fn e2e_every_station_with_a_real_project_never_overlaps_text() {
     }
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
+
+#[test]
+#[ignore]
+fn e2e_play_heat_follows_the_player_and_marks_a_death_in_a_real_game() {
+    if !need_engine() {
+        return;
+    }
+    let mut h = app();
+    let proj = new_game(&mut h, "2D project", "HeatRun");
+    std::fs::write(proj.join("main.gd"), "extends Node2D\nvar n := 0\nfunc spawn():\n\tvar p := Node2D.new()\n\tp.name = \"Hero\"\n\tp.position = Vector2(40, 60)\n\tp.add_to_group(\"kiln_player\")\n\tadd_child(p)\nfunc _ready():\n\tspawn()\nfunc _process(d):\n\tn += 1\n\tvar p = get_child(get_child_count() - 1)\n\tp.position.x += 120.0 * d\n\tif p.position.x > 260.0:\n\t\tp.free()\n\t\tspawn()\n").unwrap();
+    std::fs::write(proj.join("scenes/main.tscn"), "[gd_scene load_steps=2 format=3]\n\n[ext_resource type=\"Script\" path=\"res://main.gd\" id=\"1\"]\n\n[node name=\"Main\" type=\"Node2D\"]\nscript = ExtResource(\"1\")\n").unwrap();
+    station(&mut h, PLAY);
+    wait_frames(&mut h, 2);
+    click(&mut h, "Play");
+    until(&mut h, 40, "game host", |h| h.state().eng.game_host.is_some());
+    until(&mut h, 40, "a recorded death", |h| {
+        h.state().eng.xf.x.play_heat.scenes.get("res://scenes/main.tscn").is_some_and(|s| !s.deaths.is_empty() && s.path.len() > 6)
+    });
+    let heat = h.state().eng.xf.x.play_heat.scenes["res://scenes/main.tscn"].clone();
+    assert_eq!(heat.dims, 2);
+    assert!(heat.path.iter().all(|p| (30.0..300.0).contains(&p[0]) && (p[1] - 60.0).abs() < 0.1), "{:?}", &heat.path[..4]);
+}

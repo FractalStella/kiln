@@ -53,7 +53,7 @@ impl Engine {
         let err: String = self.xf.x.theme_ed.err.clone();
         let mut calls: Vec<(&'static str, Value)> = Vec::new();
         egui::Window::new("Theme editor").open(&mut open).default_size(vec2(680.0, 480.0)).show(ctx, |ui| { theme::dialog_look(ui);
-            ui.label(RichText::new(&path).size(11.5).color(theme::BONE3));
+            ui.label(RichText::new(&path).size(12.0).color(theme::BONE3));
             if !err.is_empty() {
                 ui.label(RichText::new(&err).color(crate::theme::DANGER));
             }

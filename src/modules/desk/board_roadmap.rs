@@ -250,7 +250,7 @@ impl Board {
                     pos2(label.left() + 8.0, label.center().y),
                     egui::Align2::LEFT_CENTER,
                     &text,
-                    egui::FontId::proportional(12.5),
+                    egui::FontId::proportional(12.0),
                     if done { theme::BONE3 } else { theme::BONE },
                     LABEL - 20.0,
                     false,
@@ -298,7 +298,7 @@ impl Board {
                         pos2(label.left() + 8.0, label.center().y),
                         egui::Align2::LEFT_CENTER,
                         &format!("{}  {}", key(bd, *id), c.title),
-                        egui::FontId::proportional(12.5),
+                        egui::FontId::proportional(12.0),
                         theme::BONE2,
                         LABEL - 20.0,
                         false,
@@ -325,7 +325,7 @@ impl Board {
                         pos2(x + 2.0, head_y + 2.0),
                         egui::Align2::LEFT_TOP,
                         MONTHS[(m as usize).clamp(1, 12) - 1],
-                        egui::FontId::new(11.5, theme::semibold()),
+                        egui::FontId::new(12.0, theme::semibold()),
                         theme::BONE2,
                     );
                 }

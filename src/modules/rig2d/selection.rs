@@ -692,7 +692,7 @@ impl Rig2d {
                 r.right_bottom() + vec2(6.0, 4.0),
                 egui::Align2::LEFT_TOP,
                 if b.inside { "fully inside" } else { "touching (Alt: inside)" },
-                egui::FontId::proportional(10.5),
+                egui::FontId::proportional(11.0),
                 theme::EMBER_HI,
             );
         }

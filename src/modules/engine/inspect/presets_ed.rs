@@ -260,7 +260,7 @@ pub(super) fn ui(ui: &mut egui::Ui, proj: &Path) -> Option<(String, String)> {
                 super::lean::ui(ui, &rep);
             }
             None => {
-                ui.label(RichText::new("Counting what goes into the export…").size(11.5).color(theme::BONE3));
+                ui.label(RichText::new("Counting what goes into the export…").size(12.0).color(theme::BONE3));
             }
         }
         ui.add_space(6.0);
@@ -314,7 +314,7 @@ pub(super) fn ui(ui: &mut egui::Ui, proj: &Path) -> Option<(String, String)> {
             ed.loaded = false;
         }
         if !ed.msg.is_empty() {
-            ui.label(RichText::new(&ed.msg).size(11.5).color(theme::BONE3));
+            ui.label(RichText::new(&ed.msg).size(12.0).color(theme::BONE3));
         }
     });
     if ed.list.is_empty() {

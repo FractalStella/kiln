@@ -533,7 +533,7 @@ impl Engine {
                     pane.left_top() + vec2(6.0, 4.0),
                     egui::Align2::LEFT_TOP,
                     SIDE_NAMES[*view_id as usize],
-                    egui::FontId::proportional(11.5),
+                    egui::FontId::proportional(12.0),
                     theme::BONE2,
                 );
                 if hit.clicked() {
@@ -643,7 +643,7 @@ impl Engine {
                 resp.rect.left_top() + vec2(8.0, 6.0),
                 egui::Align2::LEFT_TOP,
                 "Playing: click the view to give it the keyboard, Esc stops",
-                egui::FontId::proportional(11.5),
+                egui::FontId::proportional(12.0),
                 theme::BONE3,
             );
             return;
@@ -659,6 +659,21 @@ impl Engine {
                 let cross = painter.with_clip_rect(resp.rect);
                 cross.line_segment([pos2(ox - 14.0, oy), pos2(ox + 14.0, oy)], Stroke::new(2.0, Color32::from_rgb(230, 80, 80)));
                 cross.line_segment([pos2(ox, oy - 14.0), pos2(ox, oy + 14.0)], Stroke::new(2.0, Color32::from_rgb(90, 200, 90)));
+            }
+        }
+        if self.xf.x.play_heat.show {
+            if let Some(scene) = self.scene.as_ref().map(|s| s.path.clone()) {
+                let size = (self.frame_size.0 as f32, self.frame_size.1 as f32);
+                let (camera, ortho) = (self.cam3, self.xf.nav.ortho);
+                let scene = if scene.starts_with("res://") { scene } else { format!("res://{scene}") };
+                self.xf.x.play_heat.draw(&painter.with_clip_rect(resp.rect), &scene, if is3d { 3 } else { 2 }, |at| {
+                    if is3d {
+                        gizmo_live::project(&camera, ortho, size, glam::Vec3::from_array(at)).map(|p| to_screen(p[0], p[1]))
+                    } else {
+                        let (x, y) = mapper.to_screen(at[0], at[1]);
+                        Some(pos2(x, y))
+                    }
+                });
             }
         }
         if !is3d && self.xf.nav.rulers && resp.hovered() && self.view_drag.is_none() {
@@ -1424,7 +1439,7 @@ fn tab_chip(ui: &mut egui::Ui, selected: bool, text: &str, close_hint: &str) -> 
         close_rect.center(),
         egui::Align2::CENTER_CENTER,
         "×",
-        egui::FontId::proportional(14.0),
+        egui::FontId::proportional(13.0),
         if close_response.hovered() { theme::EMBER_HI } else { theme::BONE3 },
     );
     let closed: bool = close_response.clicked() || response.middle_clicked();

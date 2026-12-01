@@ -799,7 +799,7 @@ fn meter_ui(ui: &mut egui::Ui, m: &Meter, clipped: bool, w: f32) -> egui::Respon
             pos2(xx, rect.bottom()),
             if db == 0.0 { Align2::RIGHT_BOTTOM } else { Align2::CENTER_BOTTOM },
             format!("{db:.0}"),
-            FontId::monospace(10.0),
+            FontId::monospace(11.0),
             BONE3,
         );
     }
@@ -1030,7 +1030,7 @@ impl Studio {
 
     fn script_panel(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
-            ui.label(RichText::new("Script").size(15.0).strong().color(BONE));
+            ui.label(RichText::new("Script").size(16.0).strong().color(BONE));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.add(
                     egui::TextEdit::singleline(&mut self.s.name).desired_width(ui.available_width().min(150.0)).hint_text("session name"),
@@ -1079,7 +1079,7 @@ impl Studio {
         };
         if self.s.lines.is_empty() {
             ui.add_space(10.0);
-            ui.label(RichText::new("No script yet").size(15.0).color(BONE));
+            ui.label(RichText::new("No script yet").size(16.0).color(BONE));
             ui.add_space(2.0);
             ui.label(RichText::new("Paste lines to name takes after them, or just record.").color(BONE2));
             ui.add_space(8.0);
@@ -1137,7 +1137,7 @@ impl Studio {
                             r.right_top() + vec2(-8.0, 12.0),
                             Align2::RIGHT_CENTER,
                             format!("{} takes", l.takes.len()),
-                            FontId::proportional(10.5),
+                            FontId::proportional(11.0),
                             BONE3,
                         );
                     }
@@ -1287,7 +1287,7 @@ impl Studio {
             {
                 self.play_toggle();
             }
-            ui.label(RichText::new("Takes").size(14.0).strong().color(BONE));
+            ui.label(RichText::new("Takes").size(13.0).strong().color(BONE));
             let mut star = None;
             for (k, t) in takes.iter().enumerate() {
                 let (st, name) = bank().get(*t).map_or((false, String::new()), |s| (s.star, s.name.clone()));
@@ -1360,7 +1360,7 @@ impl Studio {
                 rect.center(),
                 Align2::CENTER_CENTER,
                 "Drag on the waveform to make a clip.",
-                FontId::proportional(14.0),
+                FontId::proportional(13.0),
                 BONE3,
             );
             return;
@@ -1457,7 +1457,7 @@ impl Studio {
     }
 
     fn chain_panel(&mut self, ui: &mut egui::Ui) {
-        ui.label(RichText::new("Effects").size(15.0).strong().color(BONE));
+        ui.label(RichText::new("Effects").size(16.0).strong().color(BONE));
         ui.add_space(4.0);
         if self.focus.is_some() {
             theme::segmented(
@@ -1727,7 +1727,7 @@ impl Studio {
         let w = kit::side_w(ui, 0.16, 190.0, 260.0);
         egui::Panel::left("st_folders").default_size(w).size_range(160.0..=330.0).frame(crate::theme::card()).show(ui, |ui| {
             crate::theme::fixed_panel(ui, |ui| {
-                ui.label(RichText::new("Folders").size(15.0).strong().color(BONE));
+                ui.label(RichText::new("Folders").size(16.0).strong().color(BONE));
                 ui.add_space(4.0);
                 if ui.selectable_label(self.folder.is_none(), "All clips").clicked() {
                     self.folder = None;
@@ -1845,7 +1845,7 @@ impl Studio {
         let mut close = false;
         let m = egui::Modal::new(egui::Id::unique("st_export_modal")).show(ctx, |ui| {
             ui.set_width(420.0);
-            ui.label(RichText::new("Export clips").size(18.0).strong().color(BONE));
+            ui.label(RichText::new("Export clips").size(16.0).strong().color(BONE));
             ui.add_space(8.0);
             theme::section(ui, "Which clips");
             ui.add_enabled_ui(!self.sel.is_empty(), |ui| {

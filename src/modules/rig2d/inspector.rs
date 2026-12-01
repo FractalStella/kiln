@@ -55,7 +55,7 @@ pub fn card(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui)) {
     ui.add_space(4.0);
 }
 pub fn chip(ui: &mut egui::Ui, text: &str) {
-    let g = ui.painter().layout_no_wrap(text.to_string(), egui::FontId::proportional(10.0), theme::EMBER_HI);
+    let g = ui.painter().layout_no_wrap(text.to_string(), egui::FontId::proportional(11.0), theme::EMBER_HI);
     let (r, _) = ui.allocate_exact_size(g.size() + vec2(10.0, 6.0), egui::Sense::hover());
     ui.painter().rect_filled(r, 3.0, theme::a_ember(40));
     ui.painter().galley(r.min + vec2(5.0, 3.0), g, theme::EMBER_HI);
@@ -156,7 +156,7 @@ impl Rig2d {
         });
         crate::forge_ui::empty(ui, "select", "Nothing selected", "Click a layer or bone on the canvas or in the lists.");
         ui.add_space(6.0);
-        ui.label(RichText::new("Shortcuts").size(10.0).extra_letter_spacing(1.4).color(theme::BONE3));
+        ui.label(RichText::new("Shortcuts").size(11.0).extra_letter_spacing(1.4).color(theme::BONE3));
         ui.add_space(2.0);
         {
             let tools: &[(&str, &str)] = if self.qa.simple {
@@ -180,7 +180,7 @@ impl Rig2d {
             ]) {
                 ui.horizontal_top(|ui| {
                     crate::forge_ui::value(ui, k, true);
-                    ui.add(egui::Label::new(RichText::new(t).size(11.5).color(theme::BONE2)).wrap());
+                    ui.add(egui::Label::new(RichText::new(t).size(12.0).color(theme::BONE2)).wrap());
                 });
             }
         }
@@ -224,7 +224,7 @@ impl Rig2d {
                         egui::TextEdit::singleline(&mut nm)
                             .id(egui::Id::new("rig_name"))
                             .desired_width(ui.available_width())
-                            .font(egui::FontId::new(14.0, theme::semibold())),
+                            .font(egui::FontId::new(13.0, theme::semibold())),
                     );
                     if r.changed() {
                         if let Some(d) = self.doc.as_mut() {
@@ -518,7 +518,7 @@ impl Rig2d {
                         egui::TextEdit::singleline(&mut nm)
                             .id(egui::Id::new("rig_name"))
                             .desired_width(ui.available_width())
-                            .font(egui::FontId::new(14.0, theme::semibold())),
+                            .font(egui::FontId::new(13.0, theme::semibold())),
                     );
                     if r.changed() {
                         if let Some(x) = self.doc.as_mut().and_then(|d| d.bones.iter_mut().find(|x| x.id == b)) {

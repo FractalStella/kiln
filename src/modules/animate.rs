@@ -759,7 +759,7 @@ impl Animator {
     fn outliner(&mut self, ui: &mut egui::Ui, real: &mut BuildScene, h: f32) {
         let top = ui.cursor().top();
         ui.horizontal(|ui| {
-            ui.label(egui::RichText::new("OUTLINER").size(10.0).extra_letter_spacing(1.4).color(crate::theme::BONE3));
+            ui.label(egui::RichText::new("OUTLINER").size(11.0).extra_letter_spacing(1.4).color(crate::theme::BONE3));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.add(egui::TextEdit::singleline(&mut self.filter).hint_text("Find…").desired_width(110.0));
             });
@@ -1347,7 +1347,7 @@ impl Animator {
                         pos2(x + 3.0, rect.top() + 4.0),
                         egui::Align2::LEFT_TOP,
                         format!("{t:.2}s"),
-                        egui::FontId::monospace(10.0),
+                        egui::FontId::monospace(11.0),
                         Color32::from_gray(170),
                     );
                 }
@@ -1382,7 +1382,7 @@ impl Animator {
                         pos2(rect.left() + 22.0, y + RH / 2.0),
                         egui::Align2::LEFT_CENTER,
                         c.label(),
-                        egui::FontId::monospace(10.5),
+                        egui::FontId::monospace(11.0),
                         Color32::from_gray(140),
                     );
                 }
@@ -1422,7 +1422,7 @@ impl Animator {
             }
         }
         painter.rect_filled(Rect::from_min_size(rect.min, vec2(LW, TOP)), 0.0, Color32::from_rgb(29, 23, 21));
-        painter.text(rect.min + vec2(8.0, 6.0), egui::Align2::LEFT_TOP, "TRACKS", egui::FontId::monospace(10.0), Color32::from_gray(120));
+        painter.text(rect.min + vec2(8.0, 6.0), egui::Align2::LEFT_TOP, "TRACKS", egui::FontId::monospace(11.0), Color32::from_gray(120));
         let px = t2x(self.time);
         if px >= rect.left() + LW - 1.0 && px <= rect.right() {
             painter.line_segment([pos2(px, rect.top()), pos2(px, rect.bottom())], Stroke::new(1.5, Color32::from_rgb(185, 227, 75)));
@@ -1431,7 +1431,7 @@ impl Animator {
                 pos2(px, rect.top() + 8.0),
                 egui::Align2::CENTER_CENTER,
                 format!("{:.2}", self.time),
-                egui::FontId::monospace(10.0),
+                egui::FontId::monospace(11.0),
                 Color32::BLACK,
             );
         }

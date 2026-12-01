@@ -200,7 +200,7 @@ impl Engine {
         ui.add_space(ui.available_height() * 0.18);
         ui.vertical_centered(|ui| {
             ui.set_max_width(w);
-            ui.label(RichText::new("Kiln Engine").font(egui::FontId::new(26.0, theme::display())).color(theme::BONE));
+            ui.label(RichText::new("Kiln Engine").font(egui::FontId::new(28.0, theme::display())).color(theme::BONE));
             ui.add_space(4.0);
             ui.label(RichText::new("Make games here: scenes, scripts, play and export, with Godot inside.").color(theme::BONE2));
             ui.add_space(14.0);

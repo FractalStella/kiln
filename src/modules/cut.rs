@@ -359,7 +359,7 @@ impl Cut {
         let ready = self.doc.clips.iter().any(|c| c.track == 0);
         let m = egui::Modal::new(egui::Id::unique("cut_export")).show(ctx, |ui| {
             ui.set_width(400.0);
-            ui.label(egui::RichText::new("Export video").size(18.0).strong());
+            ui.label(egui::RichText::new("Export video").size(16.0).strong());
             ui.add_space(4.0);
             ui.label(egui::RichText::new(format!("MP4 (H.264 video, AAC sound), {} long.", clock(self.doc.end()))).color(theme::BONE2));
             theme::section(ui, "Format");

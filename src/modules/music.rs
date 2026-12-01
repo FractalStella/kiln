@@ -1207,7 +1207,7 @@ impl Music {
     }
     fn instruments_list(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
-            ui.label(egui::RichText::new("Instruments").size(15.0).strong());
+            ui.label(egui::RichText::new("Instruments").size(16.0).strong());
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let mut add = None;
                 let mut sf = false;
@@ -1806,7 +1806,7 @@ impl Music {
         let mut close = false;
         let m = egui::Modal::new(egui::Id::unique("mus_export_modal")).show(ctx, |ui| {
             ui.set_width(460.0);
-            ui.label(egui::RichText::new("Export").size(18.0).strong());
+            ui.label(egui::RichText::new("Export").size(16.0).strong());
             ui.add_space(6.0);
             crate::theme::section(ui, "This song");
             ui.label(egui::RichText::new(si.map_or("No song selected".to_string(), |i| self.d.songs[i].name.clone())).strong());
@@ -1949,7 +1949,7 @@ impl Music {
         let mut apply_audio = false;
         let mut close = false;
         let m = egui::Modal::new(egui::Id::unique("mus_audio_modal")).show(ctx, |ui| { ui.set_width(420.0);
-            ui.label(egui::RichText::new("Audio output").size(18.0).strong()); ui.add_space(6.0);
+            ui.label(egui::RichText::new("Audio output").size(16.0).strong()); ui.add_space(6.0);
             if self.devices.is_empty() { self.devices = engine::list_devices(); }
             let cur = self.audio.device.as_ref().and_then(|d| self.devices.iter().find(|x| &x.0 == d)).map_or("System default".to_string(), |x| x.1.clone());
             ui.horizontal(|ui| { ui.label("Device"); egui::ComboBox::from_id_salt("audev").selected_text(cur).width(260.0).show_ui(ui, |ui| { ui.selectable_value(&mut self.audio.device, None, "System default"); for (id, n) in self.devices.clone() { ui.selectable_value(&mut self.audio.device, Some(id), n); } }); if crate::theme::small(ui, "Rescan").clicked() { self.devices = engine::list_devices(); } });
@@ -2111,7 +2111,7 @@ fn piano(ui: &mut egui::Ui, from: i32, to: i32) -> Option<i32> {
     for (m, r, blk) in keys.iter().filter(|k| !k.2).chain(keys.iter().filter(|k| k.2)) {
         p.rect_filled(*r, 1.0, if *blk { Color32::from_rgb(33, 26, 25) } else { Color32::from_rgb(232, 222, 196) });
         if !blk && m % 12 == 0 {
-            p.text(pos2(r.min.x + 3.0, r.max.y - 9.0), Align2::LEFT_CENTER, note_name(*m), FontId::monospace(10.0), Color32::BLACK);
+            p.text(pos2(r.min.x + 3.0, r.max.y - 9.0), Align2::LEFT_CENTER, note_name(*m), FontId::monospace(11.0), Color32::BLACK);
         }
     }
     hit

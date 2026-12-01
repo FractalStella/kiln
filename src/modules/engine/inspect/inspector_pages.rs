@@ -146,8 +146,8 @@ fn page_head(ui: &mut egui::Ui, title: &str, colour: Color32, changed: usize) {
         painter.layout_no_wrap(note.clone(), FontId::proportional(11.0), theme::EMBER_HI).size().x + 10.0
     };
     let room = (rect.width() - 20.0 - note_width).max(20.0);
-    let name = theme::elide(&painter, title, &FontId::new(15.0, theme::semibold()), room, false);
-    painter.text(pos2(left, rect.center().y), egui::Align2::LEFT_CENTER, name, FontId::new(15.0, theme::semibold()), colour);
+    let name = theme::elide(&painter, title, &FontId::new(16.0, theme::semibold()), room, false);
+    painter.text(pos2(left, rect.center().y), egui::Align2::LEFT_CENTER, name, FontId::new(16.0, theme::semibold()), colour);
     if !note.is_empty() {
         painter.text(
             pos2(rect.right() - 10.0, rect.center().y),
@@ -183,8 +183,8 @@ fn rail_stop(ui: &mut egui::Ui, stop: &Stop, on: bool) -> bool {
     painter.text(
         rect.center() + vec2(0.0, 15.0),
         egui::Align2::CENTER_CENTER,
-        theme::elide(&painter, &stop.name, &FontId::proportional(10.5), RAIL_WIDTH - 6.0, false),
-        FontId::proportional(10.5),
+        theme::elide(&painter, &stop.name, &FontId::proportional(11.0), RAIL_WIDTH - 6.0, false),
+        FontId::proportional(11.0),
         ink,
     );
     if stop.changed > 0 && stop.which != Which::Main {

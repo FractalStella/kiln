@@ -20,7 +20,7 @@ pub(super) fn card(ui: &mut egui::Ui, title: &str, glyph: Glyph, add_rows: impl 
         ui.horizontal(|ui| {
             let (rect, _) = ui.allocate_exact_size(vec2(18.0, 18.0), egui::Sense::hover());
             kind_glyphs::paint(ui.painter(), rect.center(), glyph, theme::EMBER_HI);
-            ui.label(RichText::new(title).strong().size(12.5).color(theme::EMBER_HI));
+            ui.label(RichText::new(title).strong().size(12.0).color(theme::EMBER_HI));
         });
         ui.add_space(4.0);
         add_rows(ui);
@@ -244,7 +244,7 @@ impl Engine {
                     ui.horizontal(|ui| {
                         ui.add_sized(
                             [110.0, theme::ROW_H],
-                            egui::Label::new(RichText::new(friendly(&value.n)).color(theme::BONE3).size(11.5)).truncate(),
+                            egui::Label::new(RichText::new(friendly(&value.n)).color(theme::BONE3).size(12.0)).truncate(),
                         );
                         let salt = format!("inline {key} {index}");
                         let mut no_classes = None;

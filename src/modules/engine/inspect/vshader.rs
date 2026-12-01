@@ -512,13 +512,13 @@ impl Engine {
 
     fn shader_node_form(&mut self, ui: &mut egui::Ui, graph: &Value, edits: &mut Vec<(&'static str, Vec<Value>)>) {
         let Some(chosen) = self.xf.x.vs.selected else {
-            ui.label(RichText::new("Click a node to change its values.").size(11.5).color(theme::BONE3));
+            ui.label(RichText::new("Click a node to change its values.").size(12.0).color(theme::BONE3));
             return;
         };
         let Some(node) = graph["nodes"].as_array().into_iter().flatten().find(|node| node["id"].as_i64() == Some(chosen)) else { return };
         theme::section(ui, node["caption"].as_str().unwrap_or("Node"));
         let field = |ui: &mut egui::Ui, key: String, label: String, current: &str| -> Option<String> {
-            ui.label(RichText::new(label).size(11.5).color(theme::BONE2));
+            ui.label(RichText::new(label).size(12.0).color(theme::BONE2));
             let id: egui::Id = egui::Id::new(("vs_field", chosen, key));
             let mut buffer: String = ui.data_mut(|d| d.get_temp::<String>(id)).unwrap_or_else(|| current.to_string());
             let shown = ui.add(egui::TextEdit::singleline(&mut buffer).id(id).desired_width(f32::INFINITY));
@@ -536,7 +536,7 @@ impl Engine {
             if prop["t"].as_i64() == Some(2) && prop["h"].as_i64() == Some(2) && !hint.is_empty() {
                 let options: Vec<&str> = hint.split(',').map(|part| part.split(':').next().unwrap_or(part)).collect();
                 let now: usize = current.parse().unwrap_or(0);
-                ui.label(RichText::new(label).size(11.5).color(theme::BONE2));
+                ui.label(RichText::new(label).size(12.0).color(theme::BONE2));
                 egui::ComboBox::from_id_salt(("vs_enum", chosen, &name)).selected_text(options.get(now).copied().unwrap_or("?")).show_ui(
                     ui,
                     |ui| {
@@ -548,7 +548,7 @@ impl Engine {
                     },
                 );
             } else if name == "input_name" {
-                ui.label(RichText::new(label).size(11.5).color(theme::BONE2));
+                ui.label(RichText::new(label).size(12.0).color(theme::BONE2));
                 egui::ComboBox::from_id_salt(("vs_input", chosen)).selected_text(current.clone()).show_ui(ui, |ui| {
                     for option in INPUT_NAMES {
                         if ui.selectable_label(option == current, option).clicked() {

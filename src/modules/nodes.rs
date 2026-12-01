@@ -451,7 +451,7 @@ impl NodesTab {
                         pos2(x + 12.0, row_y + ROW / 2.0),
                         egui::Align2::LEFT_CENTER,
                         "cols x rows > 1 = flipbook",
-                        egui::FontId::proportional(10.0),
+                        egui::FontId::proportional(11.0),
                         Color32::from_gray(120),
                     );
                 }

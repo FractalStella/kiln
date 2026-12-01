@@ -121,7 +121,7 @@ pub(super) fn hide_lines(job: &mut LayoutJob, hidden: &BTreeSet<usize>) {
         start += part.len() + 1;
     }
     let tiny: TextFormat =
-        TextFormat { font_id: FontId::monospace(0.5), color: Color32::TRANSPARENT, line_height: Some(0.01), ..Default::default() };
+        TextFormat { font_id: FontId::monospace(11.0), color: Color32::TRANSPARENT, line_height: Some(0.01), ..Default::default() };
     let mut sections: Vec<LayoutSection> = vec![];
     for section in std::mem::take(&mut job.sections) {
         let (from, to): (usize, usize) = (section.byte_range.start.0, section.byte_range.end.0);

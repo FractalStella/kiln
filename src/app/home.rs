@@ -320,7 +320,7 @@ impl Home {
                         egui::TextEdit::singleline(text)
                             .hint_text(hint)
                             .desired_width(w)
-                            .font(egui::FontId::proportional(15.0))
+                            .font(egui::FontId::proportional(16.0))
                             .margin(egui::Margin::symmetric(12, 8)),
                     )
                 };
@@ -329,7 +329,7 @@ impl Home {
                     let (r, _) = ui.allocate_exact_size(vec2(26.0, 14.0), egui::Sense::hover());
                     theme::brick_motif(&q, Rect::from_center_size(r.center(), vec2(24.0, 12.0)), hearth::BRICK);
                     ui.label(
-                        egui::RichText::new("What are you making?").font(egui::FontId::new(26.0, theme::logo_font())).color(theme::BONE),
+                        egui::RichText::new("What are you making?").font(egui::FontId::new(28.0, theme::logo_font())).color(theme::BONE),
                     );
                     if wide {
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -498,7 +498,7 @@ impl Home {
                             pos2(tx, r.center().y - 10.0),
                             egui::Align2::LEFT_CENTER,
                             &file.file_stem().map_or_else(|| file_name(file), |n| n.to_string_lossy().to_string()),
-                            egui::FontId::new(13.5, theme::semibold()),
+                            egui::FontId::new(13.0, theme::semibold()),
                             theme::BONE,
                             room,
                             true,
@@ -712,7 +712,7 @@ impl Home {
                     let mut inner = ui.new_child(egui::UiBuilder::new().max_rect(rr.shrink(22.0)));
                     inner.label(
                         egui::RichText::new(if missing.is_empty() { "No modules are installed" } else { "Nothing on the wall yet" })
-                            .font(egui::FontId::new(18.0, theme::logo_font()))
+                            .font(egui::FontId::new(16.0, theme::logo_font()))
                             .color(theme::BONE),
                     );
                     inner.add_space(4.0);
@@ -753,7 +753,7 @@ impl Home {
                     ui.add_space(20.0);
                     ui.label(
                         egui::RichText::new("No module matches that. Press Enter to look for a file with that name.")
-                            .size(14.0)
+                            .size(13.0)
                             .color(theme::BONE3),
                     );
                 }
@@ -883,7 +883,7 @@ impl Home {
                             pos2(tx, r.top() + 23.0),
                             egui::Align2::LEFT_CENTER,
                             file.file_stem().map_or_else(|| file_name(file), |n| n.to_string_lossy().to_string()),
-                            egui::FontId::new(14.0, theme::semibold()),
+                            egui::FontId::new(13.0, theme::semibold()),
                             theme::BONE,
                         );
                         clip.text(
@@ -1112,7 +1112,7 @@ impl Home {
                 pos2(x, r.top() + 19.0),
                 egui::Align2::LEFT_CENTER,
                 m.title,
-                egui::FontId::new(16.5, theme::semibold()),
+                egui::FontId::new(16.0, theme::semibold()),
                 theme::BONE,
                 text_w - 92.0,
                 false,
@@ -1122,7 +1122,7 @@ impl Home {
                 pos2(r.right() - 12.0, r.top() + 19.0),
                 egui::Align2::RIGHT_CENTER,
                 "+ Add",
-                egui::FontId::new(13.5, theme::semibold()),
+                egui::FontId::new(13.0, theme::semibold()),
                 if hot { Color32::WHITE } else { theme::EMBER_HI },
             );
         }
@@ -1225,7 +1225,7 @@ fn project_card(p: &Painter, r: Rect, m: &suite::Module, words: &str, hot: bool)
         pos2(tx, r.center().y - 10.0),
         egui::Align2::LEFT_CENTER,
         m.title,
-        egui::FontId::new(15.0, theme::semibold()),
+        egui::FontId::new(16.0, theme::semibold()),
         theme::BONE,
         room,
         true,
@@ -1247,7 +1247,7 @@ fn heading(ui: &mut egui::Ui, p: &Painter, w: f32, title: &str, hint: &str) {
         pos2(r.left() + 2.0, r.center().y),
         egui::Align2::LEFT_CENTER,
         title,
-        egui::FontId::new(13.5, theme::logo_font()),
+        egui::FontId::new(13.0, theme::logo_font()),
         theme::EMBER_HI,
     );
     if !hint.is_empty() {
@@ -1304,7 +1304,7 @@ fn shelf_row(p: &Painter, r: Rect, m: &suite::Module, hot: bool, down: bool, lit
         pos2(well.right() + 10.0, r.center().y),
         egui::Align2::LEFT_CENTER,
         m.title,
-        egui::FontId::new(14.0, theme::medium()),
+        egui::FontId::new(13.0, theme::medium()),
         if hot || lit { Color32::WHITE } else { theme::BONE },
         r.right() - well.right() - 16.0,
         false,
@@ -1321,7 +1321,7 @@ fn pin_tile(p: &Painter, r: Rect, m: &suite::Module, k: usize, hot: bool, down: 
         pos2(r.center().x, r.bottom() - 19.0),
         egui::Align2::CENTER_CENTER,
         m.title,
-        egui::FontId::new(14.5, theme::medium()),
+        egui::FontId::new(16.0, theme::medium()),
         if hot { Color32::WHITE } else { theme::BONE },
         r.width() - 12.0,
         false,
@@ -1387,7 +1387,7 @@ fn module_menu(
     resp.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_ui(|ui| {
         ui.set_max_width(320.0);
         ui.label(
-            egui::RichText::new(format!("Kiln {}", m.title)).font(egui::FontId::new(14.0, theme::logo_font())).color(hearth::glaze(m.id)),
+            egui::RichText::new(format!("Kiln {}", m.title)).font(egui::FontId::new(13.0, theme::logo_font())).color(hearth::glaze(m.id)),
         );
         ui.label(m.blurb);
         let keys = at.map_or(String::new(), |k| format!("Ctrl+{} · ", k + 1));

@@ -969,7 +969,7 @@ impl Tab for Pixel {
                 ui.spacing_mut().item_spacing.x = 8.0;
                 ui.label(
                     egui::RichText::new(format!("{} × {}", self.meta.w, self.meta.h))
-                        .font(egui::FontId::new(15.0, theme::semibold()))
+                        .font(egui::FontId::new(16.0, theme::semibold()))
                         .color(theme::BONE),
                 )
                 .on_hover_text("Sprite size in pixels. ⋯ > New sprite changes it");

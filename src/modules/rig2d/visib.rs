@@ -359,7 +359,7 @@ pub fn draw_row(
             ));
         }
         if let Some(l) = label {
-            painter.text(p + vec2(7.0, 0.0), egui::Align2::LEFT_CENTER, l, egui::FontId::proportional(10.0), theme::BONE);
+            painter.text(p + vec2(7.0, 0.0), egui::Align2::LEFT_CENTER, l, egui::FontId::proportional(11.0), theme::BONE);
         }
         out.push((p, ks));
     }

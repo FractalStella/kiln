@@ -127,7 +127,7 @@ impl Engine {
         graph(ui, &self.xf.x.netdbg.bandwidth);
         egui::ScrollArea::vertical().id_salt("eng_net_rpc").auto_shrink([false, false]).show(ui, |ui| {
             if self.xf.x.netdbg.rpc.is_empty() {
-                ui.label(RichText::new("No remote calls yet.").size(11.5).color(theme::BONE3));
+                ui.label(RichText::new("No remote calls yet.").size(12.0).color(theme::BONE3));
             }
             egui::Grid::new("rpc_table").num_columns(5).striped(true).show(ui, |ui| {
                 for head in ["Node", "Calls in", "Size in", "Calls out", "Size out"] {
@@ -219,7 +219,7 @@ impl Engine {
     }
 
     fn click_page(&mut self, ui: &mut egui::Ui) {
-        ui.label(RichText::new("The interface node under each click in the running game, newest first.").size(11.5).color(theme::BONE3));
+        ui.label(RichText::new("The interface node under each click in the running game, newest first.").size(12.0).color(theme::BONE3));
         egui::ScrollArea::vertical().id_salt("eng_clicks").auto_shrink([false, false]).show(ui, |ui| {
             for (path, class) in &self.xf.x.netdbg.clicked {
                 ui.horizontal(|ui| {

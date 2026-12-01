@@ -349,7 +349,7 @@ impl Mind {
                     if ui
                         .add_sized(
                             [38.0, 34.0],
-                            egui::Button::new(egui::RichText::new(g).size(17.0))
+                            egui::Button::new(egui::RichText::new(g).size(16.0))
                                 .wrap_mode(egui::TextWrapMode::Extend)
                                 .selected(*cur == t)
                                 .min_size(vec2(38.0, 34.0)),
@@ -369,7 +369,7 @@ impl Mind {
                 let r = ui
                     .add_sized(
                         [38.0, 34.0],
-                        egui::Button::new(egui::RichText::new("◆").size(17.0))
+                        egui::Button::new(egui::RichText::new("◆").size(16.0))
                             .wrap_mode(egui::TextWrapMode::Extend)
                             .selected(shape_on)
                             .min_size(vec2(38.0, 34.0)),
@@ -408,7 +408,7 @@ impl Mind {
                 let r = ui
                     .add_sized(
                         [38.0, 34.0],
-                        egui::Button::new(egui::RichText::new("▣").size(17.0))
+                        egui::Button::new(egui::RichText::new("▣").size(16.0))
                             .wrap_mode(egui::TextWrapMode::Extend)
                             .min_size(vec2(38.0, 34.0)),
                     )
@@ -420,7 +420,7 @@ impl Mind {
                 let r = ui
                     .add_sized(
                         [38.0, 34.0],
-                        egui::Button::new(egui::RichText::new("⊞").size(17.0))
+                        egui::Button::new(egui::RichText::new("⊞").size(16.0))
                             .wrap_mode(egui::TextWrapMode::Extend)
                             .min_size(vec2(38.0, 34.0)),
                     )

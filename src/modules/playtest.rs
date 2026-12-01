@@ -404,7 +404,7 @@ impl Playtest {
                     .id(egui::Id::new("playtest_title"))
                     .hint_text("What happened, in a few words")
                     .desired_width(f32::INFINITY)
-                    .font(egui::FontId::new(18.0, theme::semibold())),
+                    .font(egui::FontId::new(16.0, theme::semibold())),
             );
             ui.add_space(8.0);
             let side = if ui.available_width() > 640.0 { 230.0 } else { 0.0 };
@@ -892,11 +892,11 @@ impl Tab for Playtest {
                                 theme::elide(
                                     &clip,
                                     if r.title.is_empty() { "Untitled" } else { &r.title },
-                                    &egui::FontId::new(14.0, theme::semibold()),
+                                    &egui::FontId::new(13.0, theme::semibold()),
                                     rect.width() - 24.0,
                                     false,
                                 ),
-                                egui::FontId::new(14.0, theme::semibold()),
+                                egui::FontId::new(13.0, theme::semibold()),
                                 if r.status >= 2 { theme::BONE3 } else { theme::BONE },
                             );
                             clip.text(

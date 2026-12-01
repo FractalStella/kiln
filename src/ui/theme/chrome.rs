@@ -221,7 +221,7 @@ pub fn scroll_list<R>(ui: &mut egui::Ui, id: &str, max_h: f32, add: impl FnOnce(
             if b(ui, "⤓", "To the end", off < maxo - 0.5) {
                 want = Some(maxo);
             }
-            ui.label(egui::RichText::new(format!("{:.0}%", off / maxo * 100.0)).size(10.5).color(BONE3));
+            ui.label(egui::RichText::new(format!("{:.0}%", off / maxo * 100.0)).size(11.0).color(BONE3));
         });
         if let Some(w) = want {
             ui.data_mut(|d| d.insert_temp(key, w));

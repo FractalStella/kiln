@@ -804,7 +804,7 @@ impl Scenes {
                         r.min + vec2(8.0, 26.0),
                         egui::Align2::LEFT_TOP,
                         &line,
-                        egui::FontId::proportional(10.0),
+                        egui::FontId::proportional(11.0),
                         theme::BONE3,
                         room,
                         false,
@@ -819,7 +819,7 @@ impl Scenes {
                             if st.auto && !st.looping { " · auto" } else { "" },
                             if st.sounds.is_empty() { String::new() } else { format!(" · {} sound", st.sounds.len()) }
                         ),
-                        egui::FontId::proportional(10.0),
+                        egui::FontId::proportional(11.0),
                         theme::TEAL,
                         room,
                         false,
@@ -1245,7 +1245,7 @@ impl Tab for Scenes {
             ui,
             "scenes",
             |ui| {
-                ui.label(egui::RichText::new(&self.g.title).font(egui::FontId::new(15.0, theme::semibold())).color(theme::BONE));
+                ui.label(egui::RichText::new(&self.g.title).font(egui::FontId::new(16.0, theme::semibold())).color(theme::BONE));
                 ui.add_space(8.0);
                 if theme::segmented(
                     ui,

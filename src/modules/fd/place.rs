@@ -284,7 +284,7 @@ pub fn window_for(ctx: &egui::Context, here: impl Fn(&str) -> bool) {
         };
         if let Some(path) = &full {
             let shown = relative(&ask.project, path).unwrap_or_default();
-            ui.add(egui::Label::new(RichText::new(format!("{project}/{shown}")).monospace().size(11.5).color(theme::EMBER_HI)).wrap());
+            ui.add(egui::Label::new(RichText::new(format!("{project}/{shown}")).monospace().size(12.0).color(theme::EMBER_HI)).wrap());
             if exists {
                 ui.add(egui::Label::new(RichText::new("A file with this name is already there.").color(theme::WARN)).wrap());
             } else if ask.folder_only && std::fs::read_dir(path).is_ok_and(|mut d| d.next().is_some()) {

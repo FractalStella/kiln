@@ -25,7 +25,7 @@ impl Engine {
         let anims: Vec<Value> = self.xf.finfo["anims"].as_array().cloned().unwrap_or_default();
         let mut budget: u32 = 3;
         egui::ScrollArea::vertical().id_salt("eng_frames").auto_shrink([false, false]).show(ui, |ui| {
-            ui.label(RichText::new("CUT FRAMES FROM A SPRITE SHEET").font(FontId::new(10.5, theme::semibold())).color(theme::BONE3));
+            ui.label(RichText::new("CUT FRAMES FROM A SPRITE SHEET").font(FontId::new(11.0, theme::semibold())).color(theme::BONE3));
             ui.horizontal_wrapped(|ui| {
                 self.img_combo(ui, "frames_img");
                 ui.add(egui::DragValue::new(&mut self.xf.fcols.0).range(1..=64).prefix("columns "));
@@ -65,7 +65,7 @@ impl Engine {
                             .font(FontId::new(12.0, theme::semibold()))
                             .color(theme::EMBER_HI),
                     );
-                    ui.label(RichText::new(format!("{total} frames")).color(theme::BONE3).size(11.5));
+                    ui.label(RichText::new(format!("{total} frames")).color(theme::BONE3).size(12.0));
                     let mut speed = item["fps"].as_f64().unwrap_or(8.0);
                     if ui.add(egui::DragValue::new(&mut speed).range(1.0..=120.0).suffix(" per second")).changed() {
                         send(acts, "fps", json!(speed));
@@ -120,7 +120,7 @@ impl Engine {
                             pos2(rect.center().x, rect.bottom() - 9.0),
                             Align2::CENTER_CENTER,
                             format!("{}", index + 1),
-                            FontId::proportional(10.5),
+                            FontId::proportional(11.0),
                             theme::BONE3,
                         );
                         let response = response.on_hover_text("Right-click to copy or remove this frame");

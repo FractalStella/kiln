@@ -357,7 +357,7 @@ fn tree_row(ui: &mut egui::Ui, row: &TreeRow, target: &str, acts: &mut Vec<Act>,
         pos2(text_x, rect.center().y),
         Align2::LEFT_CENTER,
         row.label,
-        FontId::proportional(12.5),
+        FontId::proportional(12.0),
         color,
         rect.right() - text_x - 6.0,
         true,
@@ -780,7 +780,7 @@ impl Engine {
                 head.left_center() + vec2(26.0, 0.0),
                 Align2::LEFT_CENTER,
                 "Favourites",
-                FontId::proportional(12.5),
+                FontId::proportional(12.0),
                 theme::BONE2,
                 head.width() - 32.0,
                 true,
@@ -903,7 +903,7 @@ impl Engine {
                     ui.label(RichText::new("›").color(theme::BONE3));
                 }
                 let response: egui::Response = ui.add(
-                    egui::Button::new(RichText::new(name).color(if index == last { theme::BONE } else { theme::BONE2 }).size(12.5))
+                    egui::Button::new(RichText::new(name).color(if index == last { theme::BONE } else { theme::BONE2 }).size(12.0))
                         .frame(false),
                 );
                 if response.hovered() && response.dnd_hover_payload::<String>().is_some_and(|payload| payload.starts_with("res://")) {
@@ -1125,7 +1125,7 @@ impl Engine {
                                     rect.center_bottom() + vec2(0.0, -21.0),
                                     Align2::CENTER_CENTER,
                                     &entry.title,
-                                    FontId::proportional(11.5),
+                                    FontId::proportional(12.0),
                                     theme::BONE,
                                     room,
                                     true,
@@ -1136,7 +1136,7 @@ impl Engine {
                                         rect.center_bottom() + vec2(0.0, -9.0),
                                         Align2::CENTER_CENTER,
                                         &entry.sub,
-                                        FontId::proportional(10.5),
+                                        FontId::proportional(11.0),
                                         theme::BONE3,
                                         room,
                                         false,
@@ -1178,7 +1178,7 @@ impl Engine {
                                         None => kind_glyphs::paint(&painter, rect.left_center() + vec2(16.0, 0.0), entry.glyph, tint),
                                     }
                                 }
-                                let sub_font: FontId = FontId::proportional(10.5);
+                                let sub_font: FontId = FontId::proportional(11.0);
                                 let sub_text: String =
                                     theme::elide(&painter, &entry.sub, &sub_font, (rect.width() * 0.4).min(240.0), false);
                                 let sub_width: f32 = painter.layout_no_wrap(sub_text.clone(), sub_font.clone(), theme::BONE3).size().x;
@@ -1203,7 +1203,7 @@ impl Engine {
                                         ),
                                     Align2::LEFT_CENTER,
                                     &entry.title,
-                                    FontId::proportional(12.5),
+                                    FontId::proportional(12.0),
                                     theme::BONE,
                                     rect.width() - 50.0 - sub_width - dot_room - 22.0,
                                     true,

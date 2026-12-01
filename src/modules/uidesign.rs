@@ -1723,7 +1723,7 @@ impl Tab for UiDesign {
             "uidesign",
             |ui| {
                 let name = self.doc.screens.get(self.scr).map_or("No screen".to_string(), |s| s.name.clone());
-                ui.label(egui::RichText::new(name).font(egui::FontId::new(15.0, theme::semibold())).color(theme::BONE));
+                ui.label(egui::RichText::new(name).font(egui::FontId::new(16.0, theme::semibold())).color(theme::BONE));
                 ui.add_space(8.0);
                 theme::segmented(
                     ui,

@@ -518,7 +518,7 @@ impl Rig2d {
                 } else {
                     "drip fall (dots every 0.25 s) · blue arrow = gravity"
                 },
-                egui::FontId::proportional(10.0),
+                egui::FontId::proportional(11.0),
                 Color32::from_gray(150),
             );
         }

@@ -783,7 +783,7 @@ impl Engine {
                     FKind::Cs => "C#".to_string(),
                     FKind::Plain => "text".into(),
                 };
-                ui.label(egui::RichText::new(badge).color(theme::EMBER_HI).size(11.5));
+                ui.label(egui::RichText::new(badge).color(theme::EMBER_HI).size(12.0));
                 if theme::quiet_button(ui, "Save", "Ctrl+S").clicked() {
                     do_save = true;
                 }
@@ -795,7 +795,7 @@ impl Engine {
                         self.cs_fixes(f);
                     }
                     let status = self.cs_status();
-                    ui.label(egui::RichText::new(status).color(theme::BONE3).size(11.5));
+                    ui.label(egui::RichText::new(status).color(theme::BONE3).size(12.0));
                 }
                 if code && !cs {
                     if theme::quiet_button(ui, "Format", "Re-lay the code out (Shift+Alt+F)").clicked() {
@@ -863,7 +863,7 @@ impl Engine {
                         if warns == 1 { "" } else { "s" }
                     ))
                     .color(if errs > 0 { crate::theme::DANGER } else { theme::BONE3 })
-                    .size(11.5),
+                    .size(12.0),
                 );
             });
         });
@@ -959,7 +959,7 @@ impl Engine {
                     } else {
                         f.text.to_lowercase().matches(&fb.q.to_lowercase()).count()
                     };
-                    ui.label(egui::RichText::new(format!("{n} found")).color(theme::BONE3).size(11.5));
+                    ui.label(egui::RichText::new(format!("{n} found")).color(theme::BONE3).size(12.0));
                     if ui.button("x").clicked() {
                         close_find = true;
                     }
@@ -1186,7 +1186,7 @@ impl Engine {
                                         pos2(gx + 57.0, y + row.height() * 0.5),
                                         egui::Align2::CENTER_CENTER,
                                         mark,
-                                        FontId::monospace(10.0),
+                                        FontId::monospace(11.0),
                                         if folds.contains(&at) { theme::EMBER_HI } else { theme::BONE3 },
                                     );
                                 }
@@ -1237,7 +1237,7 @@ impl Engine {
                                     pos2(gx + 50.0, y + row.height() * 0.5),
                                     egui::Align2::RIGHT_CENTER,
                                     (line + 1).to_string(),
-                                    FontId::monospace(11.5),
+                                    FontId::monospace(12.0),
                                     if line as usize == cur_line { theme::BONE } else { theme::BONE3 },
                                 );
                             }
@@ -1502,7 +1502,7 @@ impl Engine {
                                     }
                                     if let Some(it) = cp.items.get(cp.sel) {
                                         ui.separator();
-                                        ui.label(egui::RichText::new(&it.detail).size(11.5).color(theme::BONE3));
+                                        ui.label(egui::RichText::new(&it.detail).size(12.0).color(theme::BONE3));
                                     }
                                 });
                             });

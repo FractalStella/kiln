@@ -159,9 +159,9 @@ impl Engine {
                         ui.add_space((ui.available_height() * 0.14).clamp(20.0, 120.0));
                         ui.set_max_width(720.0);
                         let title = |ui: &mut egui::Ui, head: &str, about: &str| {
-                            ui.label(RichText::new(head).size(24.0).strong().color(theme::BONE));
+                            ui.label(RichText::new(head).size(22.0).strong().color(theme::BONE));
                             ui.add_space(6.0);
-                            ui.add(egui::Label::new(RichText::new(about).size(14.0).color(theme::BONE2)).wrap());
+                            ui.add(egui::Label::new(RichText::new(about).size(13.0).color(theme::BONE2)).wrap());
                             ui.add_space(18.0);
                         };
                         if project.is_none() {
@@ -232,7 +232,7 @@ impl Engine {
                                         })
                                     })
                                     .clone();
-                                let label = RichText::new(name).size(15.0);
+                                let label = RichText::new(name).size(16.0);
                                 let button = match &picture {
                                     Some(texture) => {
                                         let shown = egui::Image::new(texture).fit_to_exact_size(egui::vec2(28.0, 28.0));

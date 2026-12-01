@@ -190,7 +190,7 @@ impl Engine {
                 rect.center() + vec2(0.0, 10.0),
                 Align2::CENTER_CENTER,
                 if animation.is_empty() { "no animation" } else { animation.as_str() },
-                FontId::proportional(10.5),
+                FontId::proportional(11.0),
                 theme::BONE2,
                 BOX.x - 14.0,
                 true,

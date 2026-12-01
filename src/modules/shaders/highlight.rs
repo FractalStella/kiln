@@ -195,7 +195,7 @@ pub fn color(t: Tok) -> Color32 {
 
 pub fn layout_job(src: &str) -> LayoutJob {
     let mut job = LayoutJob::default();
-    let font = FontId::monospace(12.5);
+    let font = FontId::monospace(12.0);
     for (t, r) in tokenize(src) {
         job.append(&src[r], 0.0, TextFormat { font_id: font.clone(), color: color(t), ..Default::default() });
     }

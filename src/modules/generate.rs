@@ -405,12 +405,12 @@ pub(super) fn stage_frame() -> egui::Frame {
     egui::Frame::NONE.fill(theme::INK0).inner_margin(egui::Margin::symmetric(12, 6))
 }
 pub(super) fn name_field(ui: &mut egui::Ui, name: &mut String) {
-    ui.add(egui::TextEdit::singleline(name).desired_width(170.0).hint_text("name").font(egui::FontId::new(14.0, theme::semibold())))
+    ui.add(egui::TextEdit::singleline(name).desired_width(170.0).hint_text("name").font(egui::FontId::new(13.0, theme::semibold())))
         .on_hover_text("Name of the texture: used for exported files and in the project");
 }
 pub(super) fn linked_chip(ui: &mut egui::Ui, linked: Option<&str>, live: bool) {
     let Some(l) = linked else { return };
-    ui.label(egui::RichText::new(format!("●  In project as \"{l}\"")).size(11.5).color(if live { theme::MOSS } else { theme::BONE3 }))
+    ui.label(egui::RichText::new(format!("●  In project as \"{l}\"")).size(12.0).color(if live { theme::MOSS } else { theme::BONE3 }))
         .on_hover_text(if live {
             "Changes update this project texture when you let go of a slider"
         } else {
@@ -438,7 +438,7 @@ pub(super) fn view_bar(ui: &mut egui::Ui, left: impl FnOnce(&mut egui::Ui), info
             left(ui);
         },
         |ui| {
-            ui.label(egui::RichText::new(info).size(11.5).color(theme::BONE3));
+            ui.label(egui::RichText::new(info).size(12.0).color(theme::BONE3));
         },
     );
     ui.add_space(4.0);

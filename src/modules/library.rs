@@ -716,7 +716,7 @@ impl Library {
                     refilter = true;
                 }
                 ui.add_space(6.0);
-                ui.label(RichText::new(title).strong().size(14.0));
+                ui.label(RichText::new(title).strong().size(13.0));
                 ui.label(RichText::new(format!("{shown} shown")).color(crate::theme::BONE3));
                 ui.separator();
                 let cur = filter.sort;
@@ -846,7 +846,7 @@ impl Library {
                     } else {
                         "Nothing matches the filter."
                     })
-                    .size(15.0)
+                    .size(16.0)
                     .color(Color32::GRAY),
                 );
             });
@@ -914,11 +914,11 @@ impl Library {
             tr.left_bottom() + vec2(3.0, -2.0),
             Align2::LEFT_BOTTOM,
             tag,
-            FontId::proportional(10.0),
+            FontId::proportional(11.0),
             Color32::from_rgba_unmultiplied(255, 220, 140, 220),
         );
         if animated {
-            p.text(tr.right_top() + vec2(-3.0, 2.0), Align2::RIGHT_TOP, "ANIM", FontId::proportional(10.0), accent());
+            p.text(tr.right_top() + vec2(-3.0, 2.0), Align2::RIGHT_TOP, "ANIM", FontId::proportional(11.0), accent());
         }
         p.text(
             pos2(rect.min.x + 6.0, tr.bottom() + 4.0),
@@ -930,8 +930,8 @@ impl Library {
         p.text(
             pos2(rect.min.x + 6.0, tr.bottom() + 19.0),
             Align2::LEFT_TOP,
-            crate::theme::elide(&p, &it.sub, &FontId::proportional(10.0), rect.width() - 12.0, false),
-            FontId::proportional(10.0),
+            crate::theme::elide(&p, &it.sub, &FontId::proportional(11.0), rect.width() - 12.0, false),
+            FontId::proportional(11.0),
             Color32::GRAY,
         );
         if !it.origin.is_empty() {
@@ -939,7 +939,7 @@ impl Library {
                 tr.right_bottom() + vec2(-3.0, -2.0),
                 Align2::RIGHT_BOTTOM,
                 crate::tabs::origin_label(&it.origin),
-                FontId::proportional(10.0),
+                FontId::proportional(11.0),
                 Color32::from_rgba_unmultiplied(120, 220, 200, 220),
             );
         }
@@ -948,7 +948,7 @@ impl Library {
                 tr.right_top() + vec2(-3.0, if animated { 13.0 } else { 2.0 }),
                 Align2::RIGHT_TOP,
                 format!("#{}", it.tags.join(" #")),
-                FontId::proportional(10.0),
+                FontId::proportional(11.0),
                 GOLD,
             );
         }
@@ -986,13 +986,13 @@ impl Library {
         let nsel = self.sel.len();
         let Some(it) = self.focus.and_then(|k| self.item(k)).cloned() else {
             ui.add_space(6.0);
-            ui.label(RichText::new("Details").size(15.0).strong().color(crate::theme::BONE));
+            ui.label(RichText::new("Details").size(16.0).strong().color(crate::theme::BONE));
             ui.label(RichText::new("Click an asset. Ctrl or Shift click picks several.").color(crate::theme::BONE3));
             return;
         };
         egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
             ui.add_space(4.0);
-            ui.label(RichText::new(it.kind.label().to_uppercase()).size(10.0).extra_letter_spacing(1.2).color(accent()));
+            ui.label(RichText::new(it.kind.label().to_uppercase()).size(11.0).extra_letter_spacing(1.2).color(accent()));
             if self.rename_buf.0 != Some(it.key) {
                 self.rename_buf = (Some(it.key), it.name.clone());
             }
@@ -1775,7 +1775,7 @@ impl Tab for Library {
             if ctx.input(|i| !i.raw.hovered_files.is_empty()) {
                 let r = ui.max_rect();
                 ui.painter().rect_filled(r, 0.0, Color32::from_rgba_unmultiplied(255, 138, 42, 40));
-                ui.painter().text(r.center(), Align2::CENTER_CENTER, "Drop to import", FontId::proportional(24.0), Color32::WHITE);
+                ui.painter().text(r.center(), Align2::CENTER_CENTER, "Drop to import", FontId::proportional(22.0), Color32::WHITE);
             }
         });
         self.export_dialog(&ctx, cx);

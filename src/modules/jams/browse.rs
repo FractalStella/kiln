@@ -458,7 +458,7 @@ impl Browse {
                     pos2(label_from, bar.center().y),
                     egui::Align2::LEFT_CENTER,
                     &l.title,
-                    egui::FontId::proportional(11.5),
+                    egui::FontId::proportional(12.0),
                     Color32::WHITE,
                 );
                 if resp
@@ -806,9 +806,9 @@ impl Browse {
                         tx += 98.0;
                     }
                     let tw = text_w - (tx - x0);
-                    let tf = egui::FontId::new(14.0, theme::semibold());
+                    let tf = egui::FontId::new(13.0, theme::semibold());
                     p.text(pos2(tx, r.min.y + 8.0), egui::Align2::LEFT_TOP, elide(ui, &l.title, &tf, tw), tf, theme::BONE);
-                    let sf = egui::FontId::proportional(11.5);
+                    let sf = egui::FontId::proportional(12.0);
                     let host = info.map(|i| i.host.as_str()).filter(|h| !h.is_empty()).map(|h| format!("by {h}  ·  ")).unwrap_or_default();
                     p.text(
                         pos2(tx, r.min.y + 27.0),

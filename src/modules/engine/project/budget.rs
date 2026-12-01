@@ -96,7 +96,7 @@ impl Engine {
         let Some((_, b)) = self.xf.x.budget.clone() else { return };
         theme::card().show(ui, |ui| {
             theme::row(ui, |ui| {
-                ui.label(RichText::new("Budget").strong().size(14.0).color(theme::BONE));
+                ui.label(RichText::new("Budget").strong().size(13.0).color(theme::BONE));
                 ui.label(
                     RichText::new(format!("{} in the project; the exported program adds about 73 MB", mb(b.total)))
                         .size(12.0)
@@ -112,18 +112,18 @@ impl Engine {
                     ui.painter().rect_filled(rect, 3.0, theme::INK0);
                     let w = rect.width() * (*size as f32 / total);
                     ui.painter().rect_filled(egui::Rect::from_min_size(rect.min, vec2(w.max(2.0), rect.height())), 3.0, theme::EMBER);
-                    ui.label(RichText::new(mb(*size)).size(11.5).color(theme::BONE3));
+                    ui.label(RichText::new(mb(*size)).size(12.0).color(theme::BONE3));
                 });
             }
             if !b.biggest.is_empty() {
                 ui.add_space(4.0);
-                ui.label(RichText::new("Biggest files").size(11.5).color(theme::BONE2));
+                ui.label(RichText::new("Biggest files").size(12.0).color(theme::BONE2));
                 for (name, size) in &b.biggest {
-                    ui.label(RichText::new(format!("{name}   {}", mb(*size))).size(11.5).color(theme::BONE3));
+                    ui.label(RichText::new(format!("{name}   {}", mb(*size))).size(12.0).color(theme::BONE3));
                 }
             }
             for w in &b.warnings {
-                ui.label(RichText::new(format!("• {w}")).size(11.5).color(theme::WARN));
+                ui.label(RichText::new(format!("• {w}")).size(12.0).color(theme::WARN));
             }
         });
         ui.add_space(8.0);

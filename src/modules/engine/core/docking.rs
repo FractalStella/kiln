@@ -651,14 +651,14 @@ impl Engine {
                 rect.center(),
                 egui::Align2::CENTER_CENTER,
                 label,
-                egui::FontId::proportional(15.0),
+                egui::FontId::proportional(16.0),
                 if on { egui::Color32::WHITE } else { theme::BONE2 },
             );
         }
         if let Some(point) = pointer {
             let text: String =
                 format!("{}  {}", dock.title(), if hot == Zone::Float { "(release to float)" } else { "(release to dock here)" });
-            let galley = painter.layout_no_wrap(text, egui::FontId::proportional(12.5), theme::BONE);
+            let galley = painter.layout_no_wrap(text, egui::FontId::proportional(12.0), theme::BONE);
             let at: Rect = Rect::from_min_size(point + vec2(14.0, 14.0), galley.size() + vec2(16.0, 10.0));
             painter.rect_filled(at, 8.0, theme::INK1);
             painter.rect_stroke(at, 8.0, egui::Stroke::new(1.0, theme::EMBER), egui::StrokeKind::Inside);

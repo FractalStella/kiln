@@ -1181,7 +1181,7 @@ impl Rig2d {
                     t1 + vec2(p.rx * self.zoom + 8.0, -8.0),
                     egui::Align2::LEFT_BOTTOM,
                     label,
-                    egui::FontId::proportional(11.5),
+                    egui::FontId::proportional(12.0),
                     pc,
                 );
                 let (link, nm) = match (p.anchor_bone, p.anchor) {

@@ -1026,7 +1026,7 @@ impl FontTab {
                 egui::TextEdit::singleline(&mut self.doc.name)
                     .hint_text("Font name")
                     .desired_width(150.0)
-                    .font(egui::FontId::new(15.0, theme::semibold())),
+                    .font(egui::FontId::new(16.0, theme::semibold())),
             )
             .on_hover_text("The font's name, as it will show in font menus");
             theme::segmented(
@@ -1091,7 +1091,7 @@ impl FontTab {
     }
     fn export_sheet(&mut self, ui: &mut egui::Ui) {
         ui.set_width(310.0);
-        ui.label(egui::RichText::new("Export font").font(egui::FontId::new(15.0, theme::semibold())).color(theme::BONE));
+        ui.label(egui::RichText::new("Export font").font(egui::FontId::new(16.0, theme::semibold())).color(theme::BONE));
         let n = self.masks.len();
         ui.label(
             egui::RichText::new(format!("{}.ttf · {n} drawn {}", slug(&self.doc.name), if n == 1 { "character" } else { "characters" }))
@@ -1217,7 +1217,7 @@ impl FontTab {
                             let n = s.chars.chars().count();
                             let mut job = egui::text::LayoutJob::default();
                             job.wrap.max_width = ui.available_width() - 26.0;
-                            job.append(s.name, 0.0, egui::TextFormat::simple(egui::FontId::proportional(14.0), theme::BONE2));
+                            job.append(s.name, 0.0, egui::TextFormat::simple(egui::FontId::proportional(13.0), theme::BONE2));
                             job.append(&format!("  {n}"), 0.0, egui::TextFormat::simple(egui::FontId::proportional(11.0), theme::BONE3));
                             if ui.checkbox(&mut on, job).on_hover_text(s.chars).changed() {
                                 if on {
@@ -1352,7 +1352,7 @@ impl FontTab {
             let mut go: Option<View> = None;
             theme::card().fill(theme::INK2).corner_radius(8.0).show(ui, |ui| {
                 ui.set_width(ui.available_width());
-                ui.label(egui::RichText::new("Start your font").font(egui::FontId::new(15.0, theme::semibold())).color(theme::BONE));
+                ui.label(egui::RichText::new("Start your font").font(egui::FontId::new(16.0, theme::semibold())).color(theme::BONE));
                 ui.add_space(4.0);
                 ui.horizontal(|ui| {
                     let first = self.list.first().copied().unwrap_or('A');
@@ -1696,7 +1696,7 @@ impl FontTab {
           let pad = ((ui.available_width() - 1280.0) / 2.0).max(0.0);
           ui.horizontal_top(|ui| { ui.add_space(pad); ui.vertical(|ui| { ui.set_max_width(ui.available_width() - pad);
             ui.add_space(6.0);
-            ui.label(egui::RichText::new("Make the font on paper").font(egui::FontId::new(20.0, theme::semibold())).color(theme::BONE));
+            ui.label(egui::RichText::new("Make the font on paper").font(egui::FontId::new(22.0, theme::semibold())).color(theme::BONE));
             crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Print the boxes, fill them in, then scan or photograph them.");
             ui.add_space(12.0);
             let gap = 12.0; let w = ui.available_width(); let wide = w >= 840.0; let cw = if wide { ((w - 2.0 * gap) / 3.0).floor() } else { w };
@@ -1707,7 +1707,7 @@ impl FontTab {
                         ui.horizontal(|ui| {
                             let (r, _) = ui.allocate_exact_size(vec2(26.0, 26.0), Sense::hover()); ui.painter().circle_filled(r.center(), 13.0, theme::a_ember(40)); ui.painter().circle_stroke(r.center(), 12.5, Stroke::new(1.0, theme::EMBER));
                             ui.painter().text(r.center(), egui::Align2::CENTER_CENTER, n.to_string(), egui::FontId::new(13.0, theme::semibold()), theme::EMBER_HI);
-                            ui.label(egui::RichText::new(title).font(egui::FontId::new(15.0, theme::semibold())).color(theme::BONE));
+                            ui.label(egui::RichText::new(title).font(egui::FontId::new(16.0, theme::semibold())).color(theme::BONE));
                         });
                         ui.add_space(8.0); body(ui);
                     });
@@ -1886,7 +1886,7 @@ impl FontTab {
                 pos2(rect.left() + 8.0, y - 2.0),
                 egui::Align2::LEFT_BOTTOM,
                 names[i],
-                egui::FontId::proportional(10.5),
+                egui::FontId::proportional(11.0),
                 theme::BONE3.gamma_multiply(0.8),
             );
         }
@@ -1922,7 +1922,7 @@ impl FontTab {
                 pos2(rect.center().x, rect.bottom() - 14.0),
                 egui::Align2::CENTER_BOTTOM,
                 "Draw the character here, sitting on the baseline",
-                egui::FontId::proportional(12.5),
+                egui::FontId::proportional(12.0),
                 theme::BONE3,
             );
         }

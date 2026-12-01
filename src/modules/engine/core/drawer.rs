@@ -38,10 +38,10 @@ impl Engine {
                         ui.set_width(width);
                         ui.set_height(height);
                         ui.horizontal(|ui| {
-                            ui.label(egui::RichText::new("Content drawer").size(14.0).strong().color(theme::BONE));
+                            ui.label(egui::RichText::new("Content drawer").size(13.0).strong().color(theme::BONE));
                             ui.label(
                                 egui::RichText::new("Drag an asset into the scene. Esc or Ctrl+Space closes.")
-                                    .size(11.5)
+                                    .size(12.0)
                                     .color(theme::BONE3),
                             );
                             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {

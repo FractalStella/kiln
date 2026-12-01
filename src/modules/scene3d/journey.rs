@@ -276,7 +276,7 @@ impl BuildTab {
                 text.append(
                     glyph,
                     0.0,
-                    egui::TextFormat { color: colour, font_id: egui::FontId::proportional(10.0), ..Default::default() },
+                    egui::TextFormat { color: colour, font_id: egui::FontId::proportional(11.0), ..Default::default() },
                 );
                 text.append(
                     s.name,

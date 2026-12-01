@@ -342,7 +342,7 @@ impl PhotoTab {
                 theme::card().show(ui, |ui| {
                     ui.set_width(card.width() - 24.0);
                     ui.vertical_centered(|ui| {
-                        ui.label(RichText::new("Start with a picture").size(17.0).strong());
+                        ui.label(RichText::new("Start with a picture").size(16.0).strong());
                         if ui.add_sized([240.0, 28.0], egui::Button::new("Open a picture…")).clicked() {
                             self.todo.push("open");
                         }

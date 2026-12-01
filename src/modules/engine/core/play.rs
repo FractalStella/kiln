@@ -131,6 +131,18 @@ impl Engine {
         }
     }
 
+    pub(super) fn record_play_heat(&mut self, ctx: &egui::Context) {
+        let Some(project) = self.project() else { return };
+        self.xf.x.play_heat.open(&project);
+        if !self.playing {
+            self.xf.x.play_heat.stopped();
+            return;
+        }
+        let Some(host) = self.game_host.as_mut().or(self.host.as_mut()) else { return };
+        self.xf.x.play_heat.tick(|| host.eval(super::playheat::PROBE));
+        ctx.request_repaint_after(Duration::from_millis(250));
+    }
+
     pub(super) fn live_assets(&mut self) {
         if self.game_host.is_none() {
             self.xf.x.play_changed.clear();
@@ -194,6 +206,7 @@ impl Engine {
                 }
             }
         }
+        self.record_play_heat(ctx);
         self.live_assets();
         if let Some(rx) = &self.starting {
             if let Ok(r) = rx.try_recv() {

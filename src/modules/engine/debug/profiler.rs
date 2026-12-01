@@ -202,7 +202,7 @@ fn chart(ui: &mut egui::Ui, title: &str, about: &str, unit: &str, values: &[f32]
         painter.add(egui::Shape::line(points, Stroke::new(1.6, color)));
     }
     let latest: f32 = values.last().copied().unwrap_or(0.0);
-    painter.text(rect.left_top() + vec2(10.0, 7.0), Align2::LEFT_TOP, title, FontId::new(11.5, theme::medium()), theme::BONE);
+    painter.text(rect.left_top() + vec2(10.0, 7.0), Align2::LEFT_TOP, title, FontId::new(12.0, theme::medium()), theme::BONE);
     painter.text(
         rect.right_top() + vec2(-10.0, 7.0),
         Align2::RIGHT_TOP,
@@ -210,13 +210,13 @@ fn chart(ui: &mut egui::Ui, title: &str, about: &str, unit: &str, values: &[f32]
         FontId::monospace(11.0),
         color,
     );
-    painter.text(plot.right_top() + vec2(-3.0, 2.0), Align2::RIGHT_TOP, format!("{top}"), FontId::monospace(10.0), theme::BONE3);
+    painter.text(plot.right_top() + vec2(-3.0, 2.0), Align2::RIGHT_TOP, format!("{top}"), FontId::monospace(11.0), theme::BONE3);
     let (low, mean, high): (f32, f32, f32) = stats(values);
     painter.text(
         pos2(rect.left() + 10.0, rect.bottom() - 6.0),
         Align2::LEFT_BOTTOM,
         format!("min {low:.1}   avg {mean:.1}   max {high:.1}"),
-        FontId::monospace(10.0),
+        FontId::monospace(11.0),
         theme::BONE3,
     );
     if let Some(pointer) = response.hover_pos().filter(|pos| plot.contains(*pos)) {
@@ -230,7 +230,7 @@ fn chart(ui: &mut egui::Ui, title: &str, about: &str, unit: &str, values: &[f32]
                 pos2(pointer.x, plot.bottom() - 2.0),
                 Align2::CENTER_BOTTOM,
                 format!("{value:.1} {unit}"),
-                FontId::monospace(10.0),
+                FontId::monospace(11.0),
                 Color32::WHITE,
             );
         }
@@ -290,9 +290,9 @@ impl Engine {
             };
             tip(chip(ui, word, tone), word, why);
             if self.playing {
-                ui.label(RichText::new(format!("{} samples", self.xf.x.prof.samples.len())).color(theme::BONE3).size(11.5));
+                ui.label(RichText::new(format!("{} samples", self.xf.x.prof.samples.len())).color(theme::BONE3).size(12.0));
             } else {
-                ui.label(RichText::new("Play the game to record. Charts fill while it runs.").color(theme::BONE3).size(11.5));
+                ui.label(RichText::new("Play the game to record. Charts fill while it runs.").color(theme::BONE3).size(12.0));
             }
             if tip(
                 theme::quiet_button(ui, if paused { "Resume" } else { "Pause recording" }, ""),
@@ -389,7 +389,7 @@ impl Engine {
         let notes = |ui: &mut egui::Ui| {
             ui.label(
                 RichText::new(format!("{total:.0} pipelines compiled in this run, {late} after the first {LOADING_SECONDS:.0} s"))
-                    .size(11.5)
+                    .size(12.0)
                     .color(if late > 0 { crate::theme::WARN } else { theme::BONE2 }),
             );
             if late == 0 {
@@ -506,7 +506,7 @@ impl Engine {
                     format!("Watching on {}", self.remote_sel)
                 })
                 .color(theme::BONE3)
-                .size(11.5),
+                .size(12.0),
             )
             .wrap(),
         );

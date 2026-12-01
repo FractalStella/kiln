@@ -830,7 +830,7 @@ impl WaveEdit {
                 theme::card().show(ui, |ui| {
                     ui.set_width(card.width() - 24.0);
                     ui.vertical_centered(|ui| {
-                        ui.label(RichText::new("Edit a sound").size(17.0).strong());
+                        ui.label(RichText::new("Edit a sound").size(16.0).strong());
                         if ui.add_sized([240.0, 28.0], egui::Button::new("Open audio…")).clicked() {
                             self.todo.push("open");
                         }
@@ -974,7 +974,7 @@ impl WaveEdit {
                     pos2(x + 3.0, rect.top() + 3.0),
                     egui::Align2::LEFT_TOP,
                     if step < 1.0 { format!("{t:.3}") } else { clock(t) },
-                    egui::FontId::proportional(10.5),
+                    egui::FontId::proportional(11.0),
                     theme::BONE3,
                 );
             }

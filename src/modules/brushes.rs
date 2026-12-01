@@ -176,7 +176,7 @@ impl Brushes {
     fn draw_pad(&mut self, ui: &mut egui::Ui, b: &Brush, scale: f32) {
         let app = APPS[self.pad.app.min(APPS.len() - 1)].0;
         ui.horizontal_wrapped(|ui| {
-            ui.label(egui::RichText::new("Try it yourself").font(egui::FontId::new(14.0, theme::semibold())).color(theme::BONE));
+            ui.label(egui::RichText::new("Try it yourself").font(egui::FontId::new(13.0, theme::semibold())).color(theme::BONE));
             for (k, (_, name)) in APPS.iter().enumerate() {
                 if ui.selectable_label(self.pad.app == k, *name).on_hover_text("Paint the way this app would").clicked() {
                     self.pad.app = k;
@@ -780,7 +780,7 @@ impl Tab for Brushes {
                     egui::TextEdit::singleline(&mut b.name)
                         .id(egui::Id::new("brushes_name"))
                         .desired_width(170.0)
-                        .font(egui::FontId::new(15.0, theme::semibold())),
+                        .font(egui::FontId::new(16.0, theme::semibold())),
                 )
                 .on_hover_text("Brush name");
                 ui.add(egui::TextEdit::singleline(&mut b.author).desired_width(110.0).hint_text("Author"))
@@ -1108,7 +1108,7 @@ impl Tab for Brushes {
                         }
                         let (r, _) = ui.allocate_exact_size(vec2(22.0, 22.0), egui::Sense::hover());
                         badge(ui.painter(), app, r, self.show_apps[k]);
-                        ui.label(egui::RichText::new(name).font(egui::FontId::new(14.0, theme::semibold())).color(if self.show_apps[k] {
+                        ui.label(egui::RichText::new(name).font(egui::FontId::new(13.0, theme::semibold())).color(if self.show_apps[k] {
                             theme::BONE
                         } else {
                             theme::BONE3
@@ -1145,7 +1145,7 @@ impl Tab for Brushes {
                             pos2(r.left() + 6.0, r.top() + r.height() * y),
                             egui::Align2::LEFT_TOP,
                             t,
-                            egui::FontId::new(10.5, theme::medium()),
+                            egui::FontId::new(11.0, theme::medium()),
                             Color32::from_rgba_unmultiplied(120, 110, 104, 200),
                         );
                     };

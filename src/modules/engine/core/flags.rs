@@ -346,7 +346,7 @@ pub(super) fn ui(
     if !probs.is_empty() {
         theme::section(ui, &format!("{} problem{}", probs.len(), if probs.len() == 1 { "" } else { "s" }));
         for p in probs {
-            ui.label(RichText::new(p).size(11.5).color(crate::theme::WARN));
+            ui.label(RichText::new(p).size(12.0).color(crate::theme::WARN));
         }
     }
     theme::row(ui, |ui| {
@@ -375,7 +375,7 @@ pub(super) fn ui(
             theme::row(ui, |ui| {
                 ui.add_sized([170.0, theme::ROW_H], egui::Label::new(RichText::new(&r.name).size(12.0).color(theme::BONE)).truncate());
                 ui.add_sized([56.0, theme::ROW_H], egui::Label::new(RichText::new(r.kind).size(11.0).color(theme::BONE3)));
-                ui.label(RichText::new(format!("set in {}   read in {}", r.sets.len(), r.reads.len())).size(11.5).color(theme::BONE2))
+                ui.label(RichText::new(format!("set in {}   read in {}", r.sets.len(), r.reads.len())).size(12.0).color(theme::BONE2))
                     .on_hover_text(format!("Set: {}\nRead: {}", r.sets.join(", "), r.reads.join(", ")));
             });
         }

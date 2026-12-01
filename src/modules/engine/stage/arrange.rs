@@ -315,7 +315,7 @@ impl Engine {
         for end in [a, b] {
             painter.circle_filled(end, 3.5, theme::EMBER_HI);
         }
-        let galley = painter.layout_no_wrap(length, egui::FontId::monospace(11.5), theme::BONE);
+        let galley = painter.layout_no_wrap(length, egui::FontId::monospace(12.0), theme::BONE);
         let middle: Pos2 = a + (b - a) * 0.5 + vec2(0.0, -16.0);
         let backing: Rect = Rect::from_center_size(middle, galley.size() + vec2(10.0, 6.0));
         painter.rect_filled(backing, 3.0, theme::INK0);

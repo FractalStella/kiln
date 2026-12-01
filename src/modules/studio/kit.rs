@@ -162,10 +162,10 @@ pub fn lcd(ui: &mut egui::Ui, main: &str, sub: &str, w: f32) -> egui::Response {
     p.rect_filled(rect, 6.0, INK0);
     p.rect_stroke(rect, 6.0, Stroke::new(1.0, LINE), StrokeKind::Inside);
     if sub.is_empty() {
-        p.text(rect.center(), Align2::CENTER_CENTER, main, FontId::monospace(15.0), GOLD);
+        p.text(rect.center(), Align2::CENTER_CENTER, main, FontId::monospace(16.0), GOLD);
     } else {
-        p.text(pos2(rect.center().x, rect.top() + 11.0), Align2::CENTER_CENTER, main, FontId::monospace(14.0), GOLD);
-        p.text(pos2(rect.center().x, rect.bottom() - 7.0), Align2::CENTER_CENTER, sub, FontId::proportional(10.0), BONE3);
+        p.text(pos2(rect.center().x, rect.top() + 11.0), Align2::CENTER_CENTER, main, FontId::monospace(13.0), GOLD);
+        p.text(pos2(rect.center().x, rect.bottom() - 7.0), Align2::CENTER_CENTER, sub, FontId::proportional(11.0), BONE3);
     }
     resp
 }

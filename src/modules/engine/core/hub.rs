@@ -609,7 +609,7 @@ fn kit_cards(ui: &mut egui::Ui, proj: &Path, sel: &mut HashSet<&'static str>, re
                         sel.remove(id);
                     }
                 }
-                ui.label(RichText::new(*name).font(egui::FontId::new(13.5, theme::semibold())).color(theme::BONE));
+                ui.label(RichText::new(*name).font(egui::FontId::new(13.0, theme::semibold())).color(theme::BONE));
                 tip(
                     chip(ui, st, tone),
                     st,
@@ -631,10 +631,10 @@ fn kit_cards(ui: &mut egui::Ui, proj: &Path, sel: &mut HashSet<&'static str>, re
                     *remove = Some(id);
                 }
             });
-            ui.add(egui::Label::new(RichText::new(*desc).color(theme::BONE2).size(11.5)).wrap());
+            ui.add(egui::Label::new(RichText::new(*desc).color(theme::BONE2).size(12.0)).wrap());
             if !deps.is_empty() {
                 ui.horizontal_wrapped(|ui| {
-                    ui.label(RichText::new("Needs").size(10.5).color(theme::BONE3));
+                    ui.label(RichText::new("Needs").size(11.0).color(theme::BONE3));
                     for d in deps.iter() {
                         chip(ui, d, Tone::Teal);
                     }
@@ -913,7 +913,7 @@ fn cmd_list(ui: &mut egui::Ui, list: &mut Vec<Value>, files: &[String], depth: u
         egui::Frame::NONE.fill(theme::INK1).corner_radius(4.0).inner_margin(egui::Margin::symmetric(8, 4)).show(ui, |ui| {
             theme::row(ui, |ui| {
                 ui.label(RichText::new(label).color(theme::EMBER_HI).strong());
-                ui.label(RichText::new(summary).color(theme::BONE3).size(11.5));
+                ui.label(RichText::new(summary).color(theme::BONE3).size(12.0));
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if theme::sbtn(ui, "x").on_hover_text("Delete").clicked() {
                         del = Some(i);
@@ -947,11 +947,11 @@ fn cmd_list(ui: &mut egui::Ui, list: &mut Vec<Value>, files: &[String], depth: u
             }
             match id.as_str() {
                 "if" => {
-                    ui.label(RichText::new("Condition").color(theme::BONE2).size(11.5));
+                    ui.label(RichText::new("Condition").color(theme::BONE2).size(12.0));
                     cond_ui(ui, &mut list[i]["cond"]);
-                    ui.label(RichText::new("Then").color(theme::BONE2).size(11.5));
+                    ui.label(RichText::new("Then").color(theme::BONE2).size(12.0));
                     sub_list(ui, &mut list[i], "then", files, depth + 1);
-                    ui.label(RichText::new("Else").color(theme::BONE2).size(11.5));
+                    ui.label(RichText::new("Else").color(theme::BONE2).size(12.0));
                     sub_list(ui, &mut list[i], "else", files, depth + 1);
                 }
                 "loop" => sub_list(ui, &mut list[i], "commands", files, depth + 1),
@@ -960,7 +960,7 @@ fn cmd_list(ui: &mut egui::Ui, list: &mut Vec<Value>, files: &[String], depth: u
                     let mut rm: Option<usize> = None;
                     for (k, o) in opts.iter_mut().enumerate() {
                         theme::row(ui, |ui| {
-                            ui.label(RichText::new(format!("Option {}", k + 1)).color(theme::BONE2).size(11.5));
+                            ui.label(RichText::new(format!("Option {}", k + 1)).color(theme::BONE2).size(12.0));
                             let mut s = show_val(&o["text"]);
                             if ui.add(egui::TextEdit::singleline(&mut s).desired_width(240.0).hint_text("Text")).changed() {
                                 o["text"] = json!(s);
@@ -1755,7 +1755,7 @@ impl Engine {
                                 theme::row(ui, |ui| {
                                     ui.add_sized(
                                         [140.0, theme::ROW_H],
-                                        egui::Label::new(RichText::new(id).monospace().color(theme::EMBER_HI).size(11.5)),
+                                        egui::Label::new(RichText::new(id).monospace().color(theme::EMBER_HI).size(12.0)),
                                     );
                                     ui.add_sized([150.0, theme::ROW_H], egui::Label::new(RichText::new(t).size(12.0)));
                                     ui.add_sized(
@@ -1911,7 +1911,7 @@ impl Engine {
                                         }
                                     });
                                     ui.label(
-                                        RichText::new("Changelog (goes into CHANGELOG.txt in the build):").color(theme::BONE2).size(11.5),
+                                        RichText::new("Changelog (goes into CHANGELOG.txt in the build):").color(theme::BONE2).size(12.0),
                                     );
                                     {
                                         let mut s = show_val(&p["notes"]);
@@ -1929,7 +1929,7 @@ impl Engine {
                                                 _ => "export tool not found".into(),
                                             })
                                             .color(if ok { theme::BONE3 } else { crate::theme::WARN })
-                                            .size(11.5),
+                                            .size(12.0),
                                         );
                                         if v.is_some() && !ok && !busy && ui.button("Download templates").clicked() {
                                             let (tx, rx) = mpsc::channel();
@@ -1985,7 +1985,7 @@ impl Engine {
                                             });
                                         }
                                     });
-                                    ui.label(RichText::new("Leave out moments with these tags:").color(theme::BONE2).size(11.5));
+                                    ui.label(RichText::new("Leave out moments with these tags:").color(theme::BONE2).size(12.0));
                                     ui.horizontal_wrapped(|ui| {
                                         let mut ex: Vec<String> = p["exclude_tags"]
                                             .as_array()
@@ -2032,7 +2032,7 @@ impl Engine {
                             if hs.fire.is_empty() {
                                 ui.vertical(|ui| {
                             ui.add_space(6.0);
-                            ui.label(RichText::new("No build profile yet").size(15.0).color(theme::BONE));
+                            ui.label(RichText::new("No build profile yet").size(16.0).color(theme::BONE));
                             crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Add a profile, give it an export preset, then press Build.");
                             ui.add_space(6.0);
                             if theme::primary_button(ui, "", "Add a profile", "Make the first build profile").clicked() { hs.fire.push(json!({"name": "profile1", "preset": "", "exclude_tags": [], "censor": "none", "languages": ["en"], "tier": ""})); hs.fire_sel = 0; hs.dirty = true; }
@@ -2296,7 +2296,7 @@ impl Engine {
                                             let pi = hs.page.min(n.saturating_sub(1));
                                             let page = &mut hs.ev["pages"][pi];
                                             theme::row(ui, |ui| {
-                                                ui.label(RichText::new("Starts when").color(theme::BONE2).size(11.5));
+                                                ui.label(RichText::new("Starts when").color(theme::BONE2).size(12.0));
                                                 let cur = show_val(&page["trigger"]);
                                                 egui::ComboBox::from_id_salt("ev_trigger")
                                                     .selected_text(if cur.is_empty() { "action".into() } else { cur.clone() })
@@ -2314,7 +2314,7 @@ impl Engine {
                                                     });
                                             });
                                             theme::row(ui, |ui| {
-                                                ui.label(RichText::new("Page applies when").color(theme::BONE2).size(11.5));
+                                                ui.label(RichText::new("Page applies when").color(theme::BONE2).size(12.0));
                                                 cond_ui(ui, &mut page["conditions"]);
                                             });
                                             ui.separator();

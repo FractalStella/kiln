@@ -75,7 +75,7 @@ impl Engine {
             StrokeKind::Inside,
         );
         kind_glyphs::paint(&painter, rect.left_top() + vec2(28.0, 28.0), template.glyph, theme::EMBER_HI);
-        painter.text(rect.left_top() + vec2(16.0, 54.0), Align2::LEFT_CENTER, template.title, FontId::proportional(15.0), theme::BONE);
+        painter.text(rect.left_top() + vec2(16.0, 54.0), Align2::LEFT_CENTER, template.title, FontId::proportional(16.0), theme::BONE);
         painter.text(rect.left_top() + vec2(16.0, 73.0), Align2::LEFT_CENTER, template.short, FontId::proportional(11.0), theme::BONE3);
         response.clicked()
     }
@@ -165,7 +165,7 @@ impl Engine {
                         "Creates {}",
                         Path::new(&self.xf.x.wizard.folder).join(newgame::clean_name(&self.xf.x.wizard.name)).display()
                     ))
-                    .size(11.5)
+                    .size(12.0)
                     .color(theme::BONE3),
                 );
                 if !self.xf.x.wizard.error.is_empty() {

@@ -214,7 +214,7 @@ impl Scribe {
             .response
             .on_hover_text("Paragraph style (Ctrl+Alt+0..3)");
         word::font_menu(ui, ed, &st, &mut self.font_search);
-        if ib(ui, RichText::new("−").size(15.0), false, "Smaller text (Ctrl+[)") {
+        if ib(ui, RichText::new("−").size(16.0), false, "Smaller text (Ctrl+[)") {
             ed.size_step(-1);
         }
         let size = st.size.unwrap_or(rich::layout::base(pa.kind).size);
@@ -228,20 +228,20 @@ impl Scribe {
         })
         .response
         .on_hover_text("Text size (points)");
-        if ib(ui, RichText::new("+").size(15.0), false, "Bigger text (Ctrl+])") {
+        if ib(ui, RichText::new("+").size(16.0), false, "Bigger text (Ctrl+])") {
             ed.size_step(1);
         }
         sep(ui);
         if ib(ui, RichText::new("B").font(f(14.0)), ed.is_on(|s| s.bold), "Bold (Ctrl+B)") {
             ed.toggle(|s| s.bold, |s, v| s.bold = v);
         }
-        if ib(ui, RichText::new("I").italics().size(14.0), ed.is_on(|s| s.italic), "Italic (Ctrl+I)") {
+        if ib(ui, RichText::new("I").italics().size(13.0), ed.is_on(|s| s.italic), "Italic (Ctrl+I)") {
             ed.toggle(|s| s.italic, |s, v| s.italic = v);
         }
-        if ib(ui, RichText::new("U").underline().size(14.0), ed.is_on(|s| s.underline), "Underline (Ctrl+U)") {
+        if ib(ui, RichText::new("U").underline().size(13.0), ed.is_on(|s| s.underline), "Underline (Ctrl+U)") {
             ed.toggle(|s| s.underline, |s, v| s.underline = v);
         }
-        if ib(ui, RichText::new("S").strikethrough().size(14.0), ed.is_on(|s| s.strike), "Strikethrough (Alt+Shift+5)") {
+        if ib(ui, RichText::new("S").strikethrough().size(13.0), ed.is_on(|s| s.strike), "Strikethrough (Alt+Shift+5)") {
             ed.toggle(|s| s.strike, |s, v| s.strike = v);
         }
         if ib(ui, RichText::new("x²").size(13.0), st.script == 1, "Superscript") {
@@ -290,7 +290,7 @@ impl Scribe {
             .add_sized(
                 [28.0, 26.0],
                 egui::Button::new(
-                    RichText::new("▮").size(15.0).color(st.highlight.map_or(Color32::from_rgb(255, 230, 90), rich::layout::rgb)),
+                    RichText::new("▮").size(16.0).color(st.highlight.map_or(Color32::from_rgb(255, 230, 90), rich::layout::rgb)),
                 )
                 .wrap_mode(egui::TextWrapMode::Extend)
                 .min_size(vec2(28.0, 26.0))
@@ -338,7 +338,7 @@ impl Scribe {
         let r = ui
             .add_sized(
                 [28.0, 26.0],
-                egui::Button::new(RichText::new("↕").size(14.0))
+                egui::Button::new(RichText::new("↕").size(13.0))
                     .wrap_mode(egui::TextWrapMode::Extend)
                     .min_size(vec2(28.0, 26.0))
                     .frame_when_inactive(false),
@@ -374,13 +374,13 @@ impl Scribe {
         if ib(ui, RichText::new("1≡").size(13.0), pa.list == Some(ListKind::Number), "Numbered list (Ctrl+Shift+7)") {
             ed.toggle_list(ListKind::Number);
         }
-        if ib(ui, RichText::new("☑").size(14.0), pa.list == Some(ListKind::Check), "Checklist (Ctrl+Shift+9)") {
+        if ib(ui, RichText::new("☑").size(13.0), pa.list == Some(ListKind::Check), "Checklist (Ctrl+Shift+9)") {
             ed.toggle_list(ListKind::Check);
         }
-        if ib(ui, RichText::new("⇤").size(14.0), false, "Decrease indent (Shift+Tab)") {
+        if ib(ui, RichText::new("⇤").size(13.0), false, "Decrease indent (Shift+Tab)") {
             ed.indent(-1);
         }
-        if ib(ui, RichText::new("⇥").size(14.0), false, "Increase indent (Tab)") {
+        if ib(ui, RichText::new("⇥").size(13.0), false, "Increase indent (Tab)") {
             ed.indent(1);
         }
         sep(ui);
@@ -413,7 +413,7 @@ impl Scribe {
         })
         .response
         .on_hover_text("Pictures, tables, links, lines, page breaks");
-        if ib(ui, RichText::new("T̸").size(14.0), false, "Clear formatting (Ctrl+\\)") {
+        if ib(ui, RichText::new("T̸").size(13.0), false, "Clear formatting (Ctrl+\\)") {
             ed.clear_format();
         }
     }
@@ -552,7 +552,7 @@ impl Tab for Scribe {
                         egui::TextEdit::singleline(&mut title)
                             .hint_text("Untitled document")
                             .desired_width(240.0)
-                            .font(egui::FontId::new(15.0, theme::semibold())),
+                            .font(egui::FontId::new(16.0, theme::semibold())),
                     )
                     .changed();
                 ui.label(RichText::new(format!("{w} {}", if w == 1 { "word" } else { "words" }))).on_hover_text(format!("{c} characters"));

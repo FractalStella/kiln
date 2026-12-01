@@ -275,14 +275,14 @@ impl Commit {
                                         Some('-') => RED,
                                         _ => theme::BONE3,
                                     };
-                                    ui.add(egui::Label::new(RichText::new(l).monospace().size(11.5).color(col)).extend());
+                                    ui.add(egui::Label::new(RichText::new(l).monospace().size(12.0).color(col)).extend());
                                 }
                             },
                         );
                     }
                     Some(Preview::Text(text)) => {
                         egui::ScrollArea::both().id_salt("commit_text").max_height(320.0).auto_shrink([false, true]).show(ui, |ui| {
-                            ui.add(egui::Label::new(RichText::new(text).monospace().size(11.5).color(theme::BONE2)).extend());
+                            ui.add(egui::Label::new(RichText::new(text).monospace().size(12.0).color(theme::BONE2)).extend());
                         });
                     }
                     Some(Preview::Note(note)) => {

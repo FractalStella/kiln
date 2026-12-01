@@ -117,7 +117,7 @@ fn row(ui: &mut egui::Ui, glyph: &str, text: &str, on: bool, enabled: bool) -> e
 }
 fn head(ui: &mut egui::Ui, t: &str) {
     ui.add_space(6.0);
-    ui.label(RichText::new(t).size(10.0).extra_letter_spacing(1.4).color(theme::BONE3));
+    ui.label(RichText::new(t).size(11.0).extra_letter_spacing(1.4).color(theme::BONE3));
 }
 fn tip(ui: &mut egui::Ui, t: &str) {
     ui.label(RichText::new(t).small().color(theme::BONE3));
@@ -150,7 +150,7 @@ impl Rig2d {
             return;
         }
         let mut open = true;
-        egui::Window::new(RichText::new("Export").font(FontId::new(15.0, theme::semibold())))
+        egui::Window::new(RichText::new("Export").font(FontId::new(16.0, theme::semibold())))
             .id(egui::Id::unique("rig2d_export"))
             .open(&mut open)
             .collapsible(false)
@@ -191,7 +191,7 @@ impl Rig2d {
     fn export_options(&mut self, ui: &mut egui::Ui) {
         let k = self.ex.s.kind;
         let fmt = fmt_of(k);
-        ui.label(RichText::new(name(k)).font(FontId::new(17.0, theme::semibold())).color(theme::BONE));
+        ui.label(RichText::new(name(k)).font(FontId::new(16.0, theme::semibold())).color(theme::BONE));
         ui.label(RichText::new(about(k)).color(theme::BONE2));
         ui.add_space(4.0);
         let Some(doc) = &self.doc else {

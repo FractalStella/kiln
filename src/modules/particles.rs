@@ -877,7 +877,7 @@ impl Tab for Particles {
                     egui::TextEdit::singleline(&mut self.fx.name)
                         .desired_width(170.0)
                         .hint_text("effect name")
-                        .font(egui::FontId::new(14.0, theme::semibold())),
+                        .font(egui::FontId::new(13.0, theme::semibold())),
                 )
                 .on_hover_text("Name of the effect: used for the exported files");
                 ui.label(
@@ -886,7 +886,7 @@ impl Tab for Particles {
                         self.fx.emitters.len(),
                         if self.fx.emitters.len() == 1 { "" } else { "s" }
                     ))
-                    .size(11.5)
+                    .size(12.0)
                     .color(theme::BONE3),
                 );
             },
@@ -937,7 +937,7 @@ impl Tab for Particles {
             |ui| {
                 theme::fixed_panel(ui, |ui| {
                     ui.horizontal(|ui| {
-                        ui.label(egui::RichText::new("EMITTERS").size(10.0).extra_letter_spacing(1.4).color(theme::BONE3));
+                        ui.label(egui::RichText::new("EMITTERS").size(11.0).extra_letter_spacing(1.4).color(theme::BONE3));
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                             if theme::tool_button(
                                 ui,
@@ -984,7 +984,7 @@ impl Tab for Particles {
                                 LOOKS[(e.look as usize).min(5)],
                                 8.0,
                                 egui::TextFormat::simple(
-                                    egui::FontId::proportional(11.5),
+                                    egui::FontId::proportional(12.0),
                                     if i == self.cur { theme::BONE2 } else { theme::BONE3 },
                                 ),
                             );
@@ -1099,7 +1099,7 @@ impl Tab for Particles {
                                     pos2(rect.min.x + 2.0, img.max.y + 10.0),
                                     egui::Align2::LEFT_CENTER,
                                     *name,
-                                    egui::FontId::proportional(12.5),
+                                    egui::FontId::proportional(12.0),
                                     if r.hovered() { theme::BONE } else { theme::BONE2 },
                                 );
                                 if r.clicked() {
@@ -1162,7 +1162,7 @@ impl Tab for Particles {
                             egui::TextEdit::singleline(&mut e.name)
                                 .id(egui::Id::new("particles_emitter_name"))
                                 .desired_width(f32::INFINITY)
-                                .font(egui::FontId::new(15.0, theme::semibold())),
+                                .font(egui::FontId::new(16.0, theme::semibold())),
                         )
                         .on_hover_text("Emitter name");
                         marks.push(ui.scope(|ui| theme::section(ui, "Look")).response.rect);

@@ -72,7 +72,7 @@ fn stage_ui(ui: &mut egui::Ui, stage: &mut Value, banks: &[String]) {
             }
         }
     });
-    ui.label(RichText::new("Sounds on a timeline").color(theme::BONE2).size(11.5));
+    ui.label(RichText::new("Sounds on a timeline").color(theme::BONE2).size(12.0));
     let sounds = array(stage, "sfx");
     let mut gone = None;
     for (i, sound) in sounds.iter_mut().enumerate() {
@@ -153,7 +153,7 @@ impl SceneDefs {
             egui::CollapsingHeader::new(format!("Bank {bank}")).id_salt(("bank", bank)).show(ui, |ui| {
                 let tiers = array(&mut self.document["voice_banks"], bank);
                 for (i, tier) in tiers.iter_mut().enumerate() {
-                    ui.label(RichText::new(format!("Level {i}: one file per line")).size(11.5).color(theme::BONE3));
+                    ui.label(RichText::new(format!("Level {i}: one file per line")).size(12.0).color(theme::BONE3));
                     let mut text = text_of(tier);
                     if ui.add(egui::TextEdit::multiline(&mut text).desired_rows(2).desired_width(360.0)).changed() {
                         *tier = Value::Array(lines_of(&text));

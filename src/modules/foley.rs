@@ -553,7 +553,7 @@ impl Foley {
                     pos2(tx, r.top() + 15.0),
                     egui::Align2::LEFT_CENTER,
                     &s.name,
-                    egui::FontId::new(13.5, theme::semibold()),
+                    egui::FontId::new(13.0, theme::semibold()),
                     theme::BONE,
                 );
                 clip.text(
@@ -565,7 +565,7 @@ impl Foley {
                         s.len - s.trim[0] - s.trim[1],
                         if s.tags.is_empty() { String::new() } else { format!(" · {}", s.tags.join(", ")) }
                     ),
-                    egui::FontId::proportional(11.5),
+                    egui::FontId::proportional(12.0),
                     theme::BONE3,
                 );
                 if s.rating > 0 {
@@ -617,7 +617,7 @@ impl Foley {
                 egui::TextEdit::singleline(&mut self.doc.sounds[k].name)
                     .id(egui::Id::new("foley_name"))
                     .desired_width(f32::INFINITY)
-                    .font(egui::FontId::new(18.0, theme::semibold())),
+                    .font(egui::FontId::new(16.0, theme::semibold())),
             );
         });
         ui.add_space(8.0);
@@ -717,7 +717,7 @@ impl Foley {
         let mut act = None;
         let m = egui::Modal::new(egui::Id::unique("foley_export")).show(ctx, |ui| {
             ui.set_width(400.0);
-            ui.label(egui::RichText::new("Export sounds").size(18.0).strong());
+            ui.label(egui::RichText::new("Export sounds").size(16.0).strong());
             ui.add_space(4.0);
             ui.label(
                 egui::RichText::new(if n > 0 {

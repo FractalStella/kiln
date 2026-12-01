@@ -154,11 +154,11 @@ pub(super) fn fmt_time(secs: u64) -> String {
 }
 
 pub(super) fn checks_ui(ui: &mut egui::Ui, project: &Path, title: &str, specs: &[Spec]) {
-    ui.label(RichText::new(title).color(theme::BONE2).size(11.5));
+    ui.label(RichText::new(title).color(theme::BONE2).size(12.0));
     for (what, ok, note) in check(project, specs) {
         theme::row(ui, |ui| {
             ui.label(RichText::new(if ok { "✓" } else { "✗" }).color(if ok { crate::theme::SUCCESS } else { crate::theme::DANGER }));
-            ui.label(RichText::new(format!("{what}   {note}")).size(11.5).color(theme::BONE3));
+            ui.label(RichText::new(format!("{what}   {note}")).size(12.0).color(theme::BONE3));
         });
     }
 }

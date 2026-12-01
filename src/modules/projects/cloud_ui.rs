@@ -100,7 +100,7 @@ impl Projects {
             rect.min + vec2(12.0, 14.0),
             egui::Align2::LEFT_CENTER,
             &repo.full,
-            egui::FontId::proportional(14.0),
+            egui::FontId::proportional(13.0),
             theme::BONE,
             text_width,
             true,
@@ -111,7 +111,7 @@ impl Projects {
             rect.min + vec2(12.0, 32.0),
             egui::Align2::LEFT_CENTER,
             &subtitle,
-            egui::FontId::proportional(11.5),
+            egui::FontId::proportional(12.0),
             theme::BONE3,
             text_width,
             false,
@@ -147,7 +147,7 @@ impl Projects {
                         }
                     });
                 });
-                ui.label(egui::RichText::new(&repo.full).color(theme::BONE3).size(11.5));
+                ui.label(egui::RichText::new(&repo.full).color(theme::BONE3).size(12.0));
                 ui.label(
                     egui::RichText::new(format!("Not cloned  ·  {}  ·  Updated {}", cloud::visibility_label(repo), repo.updated))
                         .color(theme::BONE2),

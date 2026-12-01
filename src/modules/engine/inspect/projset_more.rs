@@ -136,7 +136,7 @@ pub(super) fn globals_ui(ui: &mut egui::Ui, more: &mut More, project: &Path) -> 
     theme::grid("ps_globals_grid").show(ui, |ui| {
         for (index, (name, kind, value)) in list.iter().enumerate() {
             ui.label(RichText::new(name).monospace().color(theme::EMBER_HI));
-            ui.label(RichText::new(kind).size(11.5).color(theme::BONE3));
+            ui.label(RichText::new(kind).size(12.0).color(theme::BONE3));
             let id: egui::Id = egui::Id::new(("ps_global_value", name));
             let mut buffer: String = ui.data_mut(|d| d.get_temp::<String>(id)).unwrap_or_else(|| value.clone());
             let field = ui.add(egui::TextEdit::singleline(&mut buffer).desired_width(280.0));
@@ -159,7 +159,7 @@ pub(super) fn globals_ui(ui: &mut egui::Ui, more: &mut More, project: &Path) -> 
     });
     if list.is_empty() {
         ui.label(
-            RichText::new("No shader globals yet. A shader reads one with: global uniform float name;").size(11.5).color(theme::BONE3),
+            RichText::new("No shader globals yet. A shader reads one with: global uniform float name;").size(12.0).color(theme::BONE3),
         );
     }
     theme::row(ui, |ui| {
@@ -195,13 +195,13 @@ pub(super) fn overrides_ui(ui: &mut egui::Ui, more: &mut More, project: &Path, s
     egui::CollapsingHeader::new(title).id_salt("ps_overrides").show(ui, |ui| {
         ui.label(
             RichText::new("A different value for one platform or build type, such as a lighter renderer on mobile.")
-                .size(11.5)
+                .size(12.0)
                 .color(theme::BONE3),
         );
         theme::grid("ps_override_grid").show(ui, |ui| {
             for (name, value) in &list {
-                ui.label(RichText::new(name).monospace().size(11.5));
-                ui.add(egui::Label::new(RichText::new(value).size(11.5).color(theme::BONE2)).truncate());
+                ui.label(RichText::new(name).monospace().size(12.0));
+                ui.add(egui::Label::new(RichText::new(value).size(12.0).color(theme::BONE2)).truncate());
                 if theme::sbtn(ui, "Remove").clicked() {
                     let name: String = name.clone();
                     out = Some(Box::new(move |text: &str| pcfg::remove(text, &name)));
@@ -260,9 +260,9 @@ pub(super) fn remaps_ui(ui: &mut egui::Ui, more: &mut More, project: &Path) -> O
     theme::grid("ps_remap_grid").show(ui, |ui| {
         for (at, remap) in list.iter().enumerate() {
             for (to_at, (path, locale)) in remap.to.iter().enumerate() {
-                ui.add(egui::Label::new(RichText::new(&remap.from).size(11.5)).truncate());
-                ui.label(RichText::new(format!("{locale} →")).size(11.5).color(theme::EMBER_HI));
-                ui.add(egui::Label::new(RichText::new(path).size(11.5).color(theme::BONE2)).truncate());
+                ui.add(egui::Label::new(RichText::new(&remap.from).size(12.0)).truncate());
+                ui.label(RichText::new(format!("{locale} →")).size(12.0).color(theme::EMBER_HI));
+                ui.add(egui::Label::new(RichText::new(path).size(12.0).color(theme::BONE2)).truncate());
                 if theme::sbtn(ui, "Remove").clicked() {
                     let mut changed = list.clone();
                     changed[at].to.remove(to_at);

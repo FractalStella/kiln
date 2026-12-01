@@ -17,7 +17,7 @@ fn resp_wheel_zoom(ui: &egui::Ui, rect: Rect) -> f32 {
     ui.input(|i| if i.pointer.hover_pos().is_some_and(|q| rect.contains(q)) { i.zoom_delta() } else { 1.0 })
 }
 fn head(ui: &mut egui::Ui, t: &str) {
-    ui.add(egui::Label::new(egui::RichText::new(t).font(egui::FontId::new(15.0, theme::semibold())).color(theme::BONE)).truncate());
+    ui.add(egui::Label::new(egui::RichText::new(t).font(egui::FontId::new(16.0, theme::semibold())).color(theme::BONE)).truncate());
     ui.add_space(4.0);
 }
 
@@ -95,7 +95,7 @@ impl Cut {
                     }
                     ui.separator();
                     ui.toggle_value(&mut self.snapping, "Snap").on_hover_text("N - edges stick to other edges and the playhead");
-                    ui.label(egui::RichText::new(clock(self.head)).monospace().size(14.0).color(theme::EMBER_HI))
+                    ui.label(egui::RichText::new(clock(self.head)).monospace().size(13.0).color(theme::EMBER_HI))
                         .on_hover_text("Where the playhead is");
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if ui.button("Fit").on_hover_text("Show the whole timeline").clicked() {
@@ -131,7 +131,7 @@ impl Cut {
                             pos2(x + 4.0, rect.top() + 2.0),
                             egui::Align2::LEFT_TOP,
                             clock(t),
-                            egui::FontId::proportional(10.5),
+                            egui::FontId::proportional(11.0),
                             theme::BONE3,
                         );
                         t += step;
@@ -145,7 +145,7 @@ impl Cut {
                             pos2(rect.left() + 6.0, r.center().y),
                             egui::Align2::LEFT_CENTER,
                             n,
-                            egui::FontId::proportional(11.5),
+                            egui::FontId::proportional(12.0),
                             theme::BONE3,
                         );
                     }
@@ -193,7 +193,7 @@ impl Cut {
                             r.left_center() + vec2(6.0 + c.trans.as_ref().map_or(0.0, |tr| (tr.dur * pps).max(6.0)), -4.0),
                             egui::Align2::LEFT_CENTER,
                             label,
-                            egui::FontId::proportional(11.5),
+                            egui::FontId::proportional(12.0),
                             theme::BONE,
                         );
                         for kf in &c.keys {
@@ -303,7 +303,7 @@ impl Cut {
                             r.left_center() + vec2(6.0, 0.0),
                             egui::Align2::LEFT_CENTER,
                             fx_def(&a.fx.kind).map_or("Effect", |d| d.name),
-                            egui::FontId::proportional(11.5),
+                            egui::FontId::proportional(12.0),
                             theme::BONE,
                         );
                         if resp.clicked() {
@@ -363,7 +363,7 @@ impl Cut {
                             r.left_center() + vec2(6.0, 0.0),
                             egui::Align2::LEFT_CENTER,
                             &t.text,
-                            egui::FontId::proportional(11.5),
+                            egui::FontId::proportional(12.0),
                             theme::BONE,
                         );
                         if resp.clicked() {
@@ -595,7 +595,7 @@ impl Cut {
                                 } else {
                                     "AUDIO"
                                 },
-                                egui::FontId::proportional(10.0),
+                                egui::FontId::proportional(11.0),
                                 theme::BONE,
                             );
                             let c = p.with_clip_rect(Rect::from_min_max(pos2(thr.right() + 8.0, r.top()), r.max - vec2(30.0, 0.0)));
@@ -603,7 +603,7 @@ impl Cut {
                                 pos2(thr.right() + 8.0, r.top() + 14.0),
                                 egui::Align2::LEFT_CENTER,
                                 name(m),
-                                egui::FontId::new(12.5, theme::semibold()),
+                                egui::FontId::new(12.0, theme::semibold()),
                                 theme::BONE,
                             );
                             c.text(
@@ -1089,7 +1089,7 @@ impl Cut {
                 if ui
                     .add_sized(
                         [40.0, 30.0],
-                        egui::Button::new(egui::RichText::new(if playing { "⏸" } else { "▶" }).size(15.0).color(Color32::WHITE))
+                        egui::Button::new(egui::RichText::new(if playing { "⏸" } else { "▶" }).size(16.0).color(Color32::WHITE))
                             .wrap_mode(egui::TextWrapMode::Extend)
                             .fill(theme::EMBER)
                             .min_size(vec2(40.0, 30.0)),
@@ -1106,7 +1106,7 @@ impl Cut {
                     lr.center(),
                     egui::Align2::CENTER_CENTER,
                     format!("{}  /  {}", clock(self.head), clock(end)),
-                    egui::FontId::monospace(14.0),
+                    egui::FontId::monospace(13.0),
                     theme::GOLD,
                 );
                 if b(ui, "›", "Right arrow - one frame on") {

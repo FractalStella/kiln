@@ -245,7 +245,7 @@ impl Engine {
                         e.note.clone()
                     })
                     .color(theme::BONE3)
-                    .size(11.5),
+                    .size(12.0),
                 );
             });
         });

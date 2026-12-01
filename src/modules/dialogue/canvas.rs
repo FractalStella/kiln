@@ -67,13 +67,13 @@ pub fn type_row(ui: &mut egui::Ui, t: Ty) -> bool {
     }
     let tile = Rect::from_min_size(r.min + vec2(5.0, 5.0), vec2(30.0, 30.0));
     p.rect_filled(tile, 6.0, rgb(t.color()));
-    p.text(tile.center(), Align2::CENTER_CENTER, glyph(t), FontId::proportional(15.0), Color32::WHITE);
+    p.text(tile.center(), Align2::CENTER_CENTER, glyph(t), FontId::proportional(16.0), Color32::WHITE);
     crate::theme::text_fit(
         p,
         pos2(tile.right() + 10.0, r.top() + 12.0),
         Align2::LEFT_CENTER,
         t.label(),
-        FontId::new(13.5, crate::theme::semibold()),
+        FontId::new(13.0, crate::theme::semibold()),
         crate::theme::BONE,
         r.right() - tile.right() - 14.0,
         false,

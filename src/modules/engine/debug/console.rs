@@ -258,7 +258,7 @@ impl Engine {
         egui::Frame::NONE.fill(theme::INK0).corner_radius(6).show(ui, |ui| {
             egui::ScrollArea::vertical().id_salt("eng_out").stick_to_bottom(true).auto_shrink([false, false]).show(ui, |ui| {
                 ui.spacing_mut().item_spacing.y = 0.0;
-                let mono = egui::FontId::monospace(11.5);
+                let mono = egui::FontId::monospace(12.0);
                 for (index, Row { lines, count, later }) in rows.iter().enumerate() {
                     let level: Level = level_of(&lines[0]);
                     let source: Option<(String, u32)> = group_source(lines);
@@ -285,7 +285,7 @@ impl Engine {
                             egui::pos2(rect.left() + 8.0, rect.center().y),
                             egui::Align2::LEFT_CENTER,
                             time,
-                            egui::FontId::monospace(10.5),
+                            egui::FontId::monospace(11.0),
                             theme::BONE3,
                         );
                         level_mark(painter, level, egui::pos2(rect.left() + 66.0, rect.center().y));

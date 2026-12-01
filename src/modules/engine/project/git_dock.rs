@@ -220,7 +220,7 @@ impl Engine {
                         Some('@') if !self.xf.x.gitv.blame => theme::EMBER_HI,
                         _ => theme::BONE2,
                     };
-                    ui.add(egui::Label::new(RichText::new(line).monospace().size(11.5).color(color)).extend());
+                    ui.add(egui::Label::new(RichText::new(line).monospace().size(12.0).color(color)).extend());
                 }
             });
             let right: &mut egui::Ui = &mut columns[2];
@@ -231,12 +231,12 @@ impl Engine {
             egui::ScrollArea::vertical().id_salt("eng_git_log").auto_shrink([false, false]).show(right, |ui| {
                 for row in &self.git_rows {
                     ui.horizontal_wrapped(|ui| {
-                        ui.label(RichText::new(&row.hash).monospace().color(theme::EMBER_HI).size(11.5));
+                        ui.label(RichText::new(&row.hash).monospace().color(theme::EMBER_HI).size(12.0));
                         for name in &row.refs {
-                            ui.label(RichText::new(name).size(10.5).color(theme::BONE3));
+                            ui.label(RichText::new(name).size(11.0).color(theme::BONE3));
                         }
                         ui.label(RichText::new(&row.subject).size(12.0));
-                        ui.label(RichText::new(format!("{} · {}", row.author, row.when)).size(10.5).color(theme::BONE3));
+                        ui.label(RichText::new(format!("{} · {}", row.author, row.when)).size(11.0).color(theme::BONE3));
                     });
                 }
             });

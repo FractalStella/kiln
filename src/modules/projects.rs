@@ -511,7 +511,7 @@ impl Tab for Projects {
             "projects",
             |ui| {
                 if let Some(name) = &scoped {
-                    ui.label(egui::RichText::new(name).font(egui::FontId::new(14.0, theme::semibold())).color(theme::BONE));
+                    ui.label(egui::RichText::new(name).font(egui::FontId::new(13.0, theme::semibold())).color(theme::BONE));
                     if theme::quiet_button(ui, "See every project on this computer", "Leave this project's history and list all of them")
                         .clicked()
                     {
@@ -651,7 +651,7 @@ impl Tab for Projects {
                                 rect.min + vec2(12.0, 14.0),
                                 egui::Align2::LEFT_CENTER,
                                 p.name(),
-                                egui::FontId::proportional(14.0),
+                                egui::FontId::proportional(13.0),
                                 theme::BONE,
                             );
                             let st = if !p.is_git {
@@ -667,7 +667,7 @@ impl Tab for Projects {
                                 rect.min + vec2(12.0, 32.0),
                                 egui::Align2::LEFT_CENTER,
                                 format!("{} · {}", p.label(), p.status()),
-                                egui::FontId::proportional(11.5),
+                                egui::FontId::proportional(12.0),
                                 st,
                             );
                             if resp.clicked() {
@@ -703,7 +703,7 @@ impl Tab for Projects {
                     });
                     egui::ScrollArea::vertical().stick_to_bottom(true).auto_shrink([false, false]).show(ui, |ui| {
                         for l in self.log.iter().rev().take(400).rev() {
-                            ui.label(egui::RichText::new(l).monospace().size(11.5).color(theme::BONE2));
+                            ui.label(egui::RichText::new(l).monospace().size(12.0).color(theme::BONE2));
                         }
                     });
                 })
@@ -781,7 +781,7 @@ impl Tab for Projects {
                         });
                     });
                 });
-                ui.add(egui::Label::new(egui::RichText::new(p.path.to_string_lossy()).color(theme::BONE3).size(11.5)).truncate());
+                ui.add(egui::Label::new(egui::RichText::new(p.path.to_string_lossy()).color(theme::BONE3).size(12.0)).truncate());
                 if p.is_git {
                     ui.label(
                         egui::RichText::new(format!(
@@ -1246,7 +1246,7 @@ impl Projects {
                             ui.selectable_value(&mut f.template, i, t.1);
                         }
                     });
-                    ui.label(egui::RichText::new(format!("Goes in {}", self.root.display())).color(theme::BONE3).size(11.5));
+                    ui.label(egui::RichText::new(format!("Goes in {}", self.root.display())).color(theme::BONE3).size(12.0));
                     if let (Some(e), false) = (&err, f.name.is_empty()) {
                         ui.label(egui::RichText::new(e).color(RED));
                     }

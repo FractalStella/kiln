@@ -297,14 +297,14 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut PicState, proj: &Path) {
                     if r.failed.is_empty() { String::new() } else { format!(" ({} failed: {})", r.failed.len(), r.failed[0]) }
                 );
             }
-            ui.label(RichText::new(format!("Result: {}_optimised", st.folder.trim())).size(11.5).color(theme::BONE3));
+            ui.label(RichText::new(format!("Result: {}_optimised", st.folder.trim())).size(12.0).color(theme::BONE3));
         });
     });
     f::slab(ui, "2. Thumbnails for the gallery", "Gives every gallery picture that has no thumbnail a small one", "grid", |ui| {
         ui.add(
             egui::Label::new(
                 RichText::new("Makes a 320×200 thumbnail for each moment without one. Ignores the folder above.")
-                    .size(11.5)
+                    .size(12.0)
                     .color(theme::BONE2),
             )
             .wrap(),

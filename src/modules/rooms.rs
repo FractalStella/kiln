@@ -1362,7 +1362,7 @@ impl Rooms {
                 let name = self.label(&self.doc.items[k]);
                 let mut todo = vec![];
                 ui.horizontal(|ui| {
-                    ui.label(egui::RichText::new(&name).size(15.0).strong().color(theme::BONE));
+                    ui.label(egui::RichText::new(&name).size(16.0).strong().color(theme::BONE));
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         ui.spacing_mut().item_spacing.x = 2.0;
                         if theme::tool_button(ui, "delete", false, "Delete", "Del", "Take this piece out of the room").clicked() {
@@ -1439,7 +1439,7 @@ impl Rooms {
                 self.todo.extend(todo);
             }
             None => {
-                ui.label(egui::RichText::new("Room").size(15.0).strong().color(theme::BONE));
+                ui.label(egui::RichText::new("Room").size(16.0).strong().color(theme::BONE));
                 crate::forge_ui::empty(ui, "select", "Nothing selected", "Click a piece on the plan or in the 3D view to edit it.");
                 let d = &mut self.doc;
                 theme::section(ui, "Size");
@@ -1549,7 +1549,7 @@ impl Rooms {
             let ctr = pos2(pts.iter().map(|q| q.x).sum::<f32>() / 4.0, pts.iter().map(|q| q.y).sum::<f32>() / 4.0);
             let box_w = (pts[0] - pts[1]).length().max((pts[1] - pts[2]).length());
             if box_w > 46.0 {
-                p.text(ctr, egui::Align2::CENTER_CENTER, &name, egui::FontId::proportional(10.5), crate::hearth::INK);
+                p.text(ctr, egui::Align2::CENTER_CENTER, &name, egui::FontId::proportional(11.0), crate::hearth::INK);
             }
             if let Some(q) = ptr {
                 if inside(from(q), &fp) {

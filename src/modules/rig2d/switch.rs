@@ -237,7 +237,7 @@ impl Rig2d {
                         rect.center() - vec2(0.0, 6.0),
                         egui::Align2::CENTER_CENTER,
                         "group",
-                        egui::FontId::proportional(10.0),
+                        egui::FontId::proportional(11.0),
                         theme::BONE3,
                     );
                 }
@@ -245,7 +245,7 @@ impl Rig2d {
                     rect.center_bottom() - vec2(0.0, 7.0),
                     egui::Align2::CENTER_CENTER,
                     format!("{} {}", i + 1, names[i].chars().take(9).collect::<String>()),
-                    egui::FontId::proportional(10.0),
+                    egui::FontId::proportional(11.0),
                     if i == cur { theme::EMBER_HI } else { theme::BONE2 },
                 );
                 if r.on_hover_text(format!("{} (key {})", names[i], i + 1)).clicked() {

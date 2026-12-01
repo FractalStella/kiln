@@ -128,7 +128,7 @@ impl Engine {
                 }
                 let (status, tip) = self.lint_status();
                 if ui.available_width() > 70.0 {
-                    ui.add(egui::Label::new(RichText::new(status).color(theme::BONE3).size(11.5)).truncate())
+                    ui.add(egui::Label::new(RichText::new(status).color(theme::BONE3).size(12.0)).truncate())
                         .on_hover_text(format!("{tip}\nOpen scripts update as they are edited."));
                 }
             });
@@ -177,7 +177,7 @@ impl Engine {
                     }
                 }
                 let room = (rect.width() - 40.0).max(20.0);
-                let font = FontId::new(12.5, theme::semibold());
+                let font = FontId::new(12.0, theme::semibold());
                 let title = theme::elide(painter, &problem.title, &font, room, false);
                 painter.text(egui::pos2(rect.left() + 32.0, rect.top() + 14.0), egui::Align2::LEFT_CENTER, title, font, theme::BONE);
                 let name = problem.path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
@@ -197,7 +197,7 @@ impl Engine {
             ui.label(RichText::new("What happened").font(FontId::new(13.0, theme::semibold())).color(theme::BONE));
             let explained = explain(&problem.said).map(|(_, body)| body);
             let body = explained.clone().unwrap_or_else(|| problem.title.clone());
-            ui.add(egui::Label::new(RichText::new(body).size(12.5).color(theme::BONE2)).wrap());
+            ui.add(egui::Label::new(RichText::new(body).size(12.0).color(theme::BONE2)).wrap());
             if explained.is_some() || problem.title != problem.said {
                 ui.add(egui::Label::new(RichText::new(format!("The engine says: {}", problem.said)).size(11.0).color(theme::BONE3)).wrap());
             }
@@ -211,13 +211,13 @@ impl Engine {
                         ui.horizontal(|ui| {
                             ui.add_sized(
                                 [30.0, 16.0],
-                                egui::Label::new(RichText::new(format!("{}", number + 1)).monospace().size(11.5).color(if bad {
+                                egui::Label::new(RichText::new(format!("{}", number + 1)).monospace().size(12.0).color(if bad {
                                     theme::RUST
                                 } else {
                                     theme::BONE3
                                 })),
                             );
-                            let mut text = RichText::new(code).monospace().size(11.5).color(if bad { theme::BONE } else { theme::BONE2 });
+                            let mut text = RichText::new(code).monospace().size(12.0).color(if bad { theme::BONE } else { theme::BONE2 });
                             if bad {
                                 text = text.background_color(theme::a(theme::RUST, 45));
                             }

@@ -549,7 +549,7 @@ impl Engine {
                     self.xf.tinfo["cells"].as_i64().unwrap_or(0)
                 ))
                 .color(theme::BONE3)
-                .size(11.5),
+                .size(12.0),
             );
         });
         if self.xf.ttex.as_ref().map(|t| t.0.as_str()) != Some(tex_path.as_str()) && !tex_path.is_empty() {
@@ -881,7 +881,7 @@ impl Engine {
             );
             let room: f32 = limit - name_w - 10.0;
             if sel && room > 34.0 {
-                let kind_font = egui::FontId::proportional(10.5);
+                let kind_font = egui::FontId::proportional(11.0);
                 let kind_text: String = theme::elide(ui.painter(), &super::kinds::label(&class), &kind_font, room, false);
                 ui.painter().text(
                     pos2(label_x + name_w + 8.0, rect.center().y),
@@ -1059,7 +1059,7 @@ impl Engine {
                 ui.label(
                     egui::RichText::new(format!("{} nodes selected: edits apply to all", this.xf.multi.len()))
                         .color(theme::EMBER_HI)
-                        .size(11.5),
+                        .size(12.0),
                 );
             }
             ui.add(egui::TextEdit::singleline(&mut this.prop_filter).hint_text("Filter properties").desired_width(f32::INFINITY));
@@ -1219,7 +1219,7 @@ impl Engine {
                         };
                         let script: &str = c["sc"].as_str().unwrap_or("");
                         if ui
-                            .link(egui::RichText::new(format!("→ {to}.{m}{note}")).color(theme::BONE3).size(11.5))
+                            .link(egui::RichText::new(format!("→ {to}.{m}{note}")).color(theme::BONE3).size(12.0))
                             .on_hover_text("Open the script at this method")
                             .clicked()
                             && script.ends_with(".gd")
@@ -1318,7 +1318,7 @@ impl Engine {
                                     i == p.frame_sel,
                                     egui::RichText::new(format!("{func}   {}:{line}", file.trim_start_matches("res://")))
                                         .monospace()
-                                        .size(11.5),
+                                        .size(12.0),
                                 )
                                 .clicked()
                             {
@@ -1333,12 +1333,12 @@ impl Engine {
                             if items.is_empty() {
                                 continue;
                             }
-                            ui.label(egui::RichText::new(title).color(theme::EMBER_HI).size(11.5));
+                            ui.label(egui::RichText::new(title).color(theme::EMBER_HI).size(12.0));
                             for (n, _, v) in items {
                                 theme::row(ui, |ui| {
                                     ui.add_sized(
                                         [120.0, 16.0],
-                                        egui::Label::new(egui::RichText::new(n).size(11.5).color(theme::BONE2)).truncate(),
+                                        egui::Label::new(egui::RichText::new(n).size(12.0).color(theme::BONE2)).truncate(),
                                     );
                                     ui.label(egui::RichText::new(v).monospace().size(11.0));
                                 });
@@ -1386,7 +1386,7 @@ impl Engine {
                             theme::row(ui, |ui| {
                                 ui.add_sized(
                                     [110.0, 16.0],
-                                    egui::Label::new(egui::RichText::new(n).size(11.5).color(theme::BONE2)).truncate(),
+                                    egui::Label::new(egui::RichText::new(n).size(12.0).color(theme::BONE2)).truncate(),
                                 );
                                 let eid = egui::Id::new(("rprop", &rsel, n));
                                 let mut buf: String = ui.data(|d| d.get_temp::<String>(eid)).unwrap_or_else(|| v.clone());
@@ -1470,11 +1470,11 @@ impl Engine {
                             "The game cannot run until the errors in your scripts are fixed.{}",
                             if *count > 0 { "" } else { "" }
                         ))
-                        .size(14.0)
+                        .size(13.0)
                         .color(theme::BONE),
                     );
                     ui.add_space(4.0);
-                    ui.label(egui::RichText::new(first.clone()).monospace().size(11.5).color(theme::BONE2));
+                    ui.label(egui::RichText::new(first.clone()).monospace().size(12.0).color(theme::BONE2));
                     ui.add_space(8.0);
                     theme::row(ui, |ui| {
                         if theme::primary_button(ui, "", "Show problems", "Open the Problems panel").clicked() || enter {
@@ -1530,7 +1530,7 @@ impl Engine {
                         });
                     let file = format!("{}.tscn", name.trim().trim_end_matches(".tscn"));
                     let ok = !name.trim().is_empty() && !dir.join(&file).exists();
-                    ui.label(egui::RichText::new(res_path(&proj, &dir.join(&file))).color(theme::BONE3).size(11.5));
+                    ui.label(egui::RichText::new(res_path(&proj, &dir.join(&file))).color(theme::BONE3).size(12.0));
                     theme::row(ui, |ui| {
                         ui.add_enabled_ui(ok, |ui| {
                             if theme::primary_button(ui, "", "Create", "Enter").clicked() || (enter && ok) {
@@ -1667,7 +1667,7 @@ impl Engine {
                                     acts.push(Act::OpenAt(p.clone(), *l, *c));
                                     close = true;
                                 }
-                                ui.label(egui::RichText::new(t).monospace().size(11.5));
+                                ui.label(egui::RichText::new(t).monospace().size(12.0));
                             });
                         }
                     });
@@ -1684,11 +1684,11 @@ impl Engine {
                         r.request_focus();
                     }
                     if super::csharp_ui::is_cs_path(path) {
-                        ui.label(egui::RichText::new("Every use in your C# code is renamed.").color(theme::BONE3).size(11.5));
+                        ui.label(egui::RichText::new("Every use in your C# code is renamed.").color(theme::BONE3).size(12.0));
                     } else if local_line.is_none() {
                         ui.checkbox(project, "Also in the other scripts of the project (text match)");
                     } else {
-                        ui.label(egui::RichText::new("A local name: only this function changes.").color(theme::BONE3).size(11.5));
+                        ui.label(egui::RichText::new("A local name: only this function changes.").color(theme::BONE3).size(12.0));
                     }
                     let ok = !new.trim().is_empty() && *new != *old && new.chars().all(|c| c.is_alphanumeric() || c == '_');
                     theme::row(ui, |ui| {
@@ -1760,7 +1760,7 @@ impl Engine {
                                         acts.push(Act::OpenAt(p.clone(), *l, 0));
                                         close = true;
                                     }
-                                    ui.label(egui::RichText::new(t).monospace().size(11.5));
+                                    ui.label(egui::RichText::new(t).monospace().size(12.0));
                                 });
                                 if !repl.is_empty() && picked[i] {
                                     ui.label(

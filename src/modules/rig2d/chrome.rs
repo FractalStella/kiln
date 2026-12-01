@@ -17,7 +17,7 @@ pub fn sec(ui: &mut egui::Ui, id: &str, title: &str, default_open: bool) -> bool
         vec![c + vec2(-2.5, -4.0), c + vec2(3.0, 0.0), c + vec2(-2.5, 4.0)]
     };
     p.add(egui::Shape::convex_polygon(tri, col, Stroke::NONE));
-    p.text(pos2(rect.min.x + 24.0, rect.center().y), Align2::LEFT_CENTER, title, FontId::new(12.5, theme::semibold()), theme::BONE);
+    p.text(pos2(rect.min.x + 24.0, rect.center().y), Align2::LEFT_CENTER, title, FontId::new(12.0, theme::semibold()), theme::BONE);
     if resp.clicked() {
         open = !open;
         ui.data_mut(|d| d.insert_persisted(key, open));
@@ -42,7 +42,7 @@ pub fn menu_item(ui: &mut egui::Ui, glyph: &str, text: &str, tip: &str) -> egui:
         pos2(rect.min.x + 30.0, rect.center().y),
         Align2::LEFT_CENTER,
         text,
-        FontId::proportional(13.5),
+        FontId::proportional(13.0),
         if hot { Color32::WHITE } else { theme::BONE },
     );
     if tip.is_empty() { resp } else { resp.on_hover_text(tip) }
@@ -294,7 +294,7 @@ impl Rig2d {
                         });
                     }
                     ui.add_space(12.0);
-                    ui.label(RichText::new("First steps").size(10.0).extra_letter_spacing(1.4).color(theme::BONE3));
+                    ui.label(RichText::new("First steps").size(11.0).extra_letter_spacing(1.4).color(theme::BONE3));
                     for (n, g, head, body) in [
                         ("1", "open", "Open a layered file", "PSD, CLIP or PNG. Each layer becomes a part."),
                         ("2", "bone", "Draw bones (B) in Setup", "Then pin or skin layers to them."),
@@ -302,7 +302,7 @@ impl Rig2d {
                         ("4", "export", "Export", "Godot model, sprite sheet, GIF, APNG or video."),
                     ] {
                         ui.horizontal_top(|ui| {
-                            ui.label(RichText::new(n).font(FontId::new(14.0, theme::semibold())).color(theme::EMBER_HI));
+                            ui.label(RichText::new(n).font(FontId::new(13.0, theme::semibold())).color(theme::EMBER_HI));
                             chrome_glyph(ui, g);
                             ui.vertical(|ui| {
                                 ui.label(RichText::new(head).strong().color(theme::BONE));

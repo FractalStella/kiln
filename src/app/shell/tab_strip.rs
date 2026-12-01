@@ -129,7 +129,7 @@ impl Shell {
                 );
                 let right_w = full.right() - right.response.rect.left();
                 let idx: Vec<usize> = module.map(|m| self.tabs_of(m)).unwrap_or_default();
-                let seg_font = egui::FontId::new(12.5, theme::semibold());
+                let seg_font = egui::FontId::new(12.0, theme::semibold());
                 let titles: Vec<String> = idx.iter().map(|i| workspace_title(self.tabs[*i].id(), self.tabs[*i].title())).collect();
                 let width_of = |ts: &[String]| {
                     ts.iter().map(|t| p.layout_no_wrap(t.clone(), seg_font.clone(), theme::BONE).size().x + 22.0).sum::<f32>() + 4.0

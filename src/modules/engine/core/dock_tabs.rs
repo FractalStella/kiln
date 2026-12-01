@@ -135,7 +135,7 @@ impl Engine {
     pub(super) fn dock_tabs(&mut self, ui: &mut egui::Ui) {
         let errors = self.error_count();
         let active = family_of(self.bottom);
-        let font = FontId::new(12.5, theme::semibold());
+        let font = FontId::new(12.0, theme::semibold());
         let mut picked: Option<Family> = None;
         let widths: Vec<f32> = FAMILIES
             .iter()
@@ -180,7 +180,7 @@ impl Engine {
                         badge.center(),
                         egui::Align2::CENTER_CENTER,
                         if errors > 99 { "99".to_string() } else { errors.to_string() },
-                        FontId::new(10.5, theme::semibold()),
+                        FontId::new(11.0, theme::semibold()),
                         theme::INK0,
                     );
                 }

@@ -111,7 +111,7 @@ impl Engine {
             ui.horizontal(|ui| {
                 ui.checkbox(&mut state.case, "Match case");
                 ui.checkbox(&mut state.whole_word, "Whole words");
-                ui.label(RichText::new(&state.msg).size(11.5).color(theme::BONE2));
+                ui.label(RichText::new(&state.msg).size(12.0).color(theme::BONE2));
             });
             ui.separator();
             egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {

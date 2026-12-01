@@ -216,6 +216,8 @@ mod nav;
 pub(crate) mod newgame;
 #[path = "engine/core/panels.rs"]
 mod panels;
+#[path = "engine/stage/playheat.rs"]
+mod playheat;
 #[path = "engine/stage/poly_edit.rs"]
 mod poly_edit;
 #[path = "engine/debug/profiler.rs"]
@@ -838,7 +840,7 @@ impl Engine {
                 let natural: f32 = items
                     .iter()
                     .map(|(_, t, _)| {
-                        ui.painter().layout_no_wrap(t.to_string(), egui::FontId::new(12.5, theme::semibold()), theme::BONE).size().x + 22.0
+                        ui.painter().layout_no_wrap(t.to_string(), egui::FontId::new(12.0, theme::semibold()), theme::BONE).size().x + 22.0
                     })
                     .sum::<f32>()
                     + 4.0;
@@ -998,8 +1000,8 @@ impl Engine {
                     ui.painter().text(
                         avail.center(),
                         egui::Align2::CENTER_CENTER,
-                        theme::elide(ui.painter(), &why, &egui::FontId::proportional(14.0), (avail.width() - 24.0).max(40.0), false),
-                        egui::FontId::proportional(14.0),
+                        theme::elide(ui.painter(), &why, &egui::FontId::proportional(13.0), (avail.width() - 24.0).max(40.0), false),
+                        egui::FontId::proportional(13.0),
                         theme::BONE3,
                     );
                 }

@@ -844,14 +844,14 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut WebUi, proj: &Path, ctx: &egui::Con
     }).is_some() {}
     if o.template == "landing" {
         f::slab(ui, "Website content", "What the landing page says", "text", |ui| {
-            ui.label(RichText::new("About").size(11.5).color(theme::BONE2));
+            ui.label(RichText::new("About").size(12.0).color(theme::BONE2));
             ui.add(egui::TextEdit::multiline(&mut o.description).desired_rows(3).desired_width(f32::INFINITY));
-            ui.label(RichText::new("Features (one per line)").size(11.5).color(theme::BONE2));
+            ui.label(RichText::new("Features (one per line)").size(12.0).color(theme::BONE2));
             let mut feats = o.features.join("\n");
             if ui.add(egui::TextEdit::multiline(&mut feats).desired_rows(3).desired_width(f32::INFINITY)).changed() {
                 o.features = feats.lines().map(|l| l.trim().to_string()).filter(|l| !l.is_empty()).collect();
             }
-            ui.label(RichText::new("Screenshots (project picture paths, one per line)").size(11.5).color(theme::BONE2));
+            ui.label(RichText::new("Screenshots (project picture paths, one per line)").size(12.0).color(theme::BONE2));
             let mut shots = o.screenshots.join("\n");
             if ui
                 .add(egui::TextEdit::multiline(&mut shots).desired_rows(2).desired_width(f32::INFINITY).hint_text("res://art/shot1.png"))
@@ -919,7 +919,7 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut WebUi, proj: &Path, ctx: &egui::Con
         if !site {
             f::toggle(ui, &mut o.pwa, "Installable app", "Lets players add the game to their home screen; it also works offline.");
         }
-        ui.label(RichText::new("Extra code for the page head (analytics, fonts)").size(11.5).color(theme::BONE2));
+        ui.label(RichText::new("Extra code for the page head (analytics, fonts)").size(12.0).color(theme::BONE2));
         ui.add(egui::TextEdit::multiline(&mut o.head).desired_rows(2).desired_width(f32::INFINITY).code_editor());
     });
     f::slab_fold(ui, &mut folds[2], "Hosting files", "The small config file each host needs", "export", |ui| {

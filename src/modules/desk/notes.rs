@@ -712,7 +712,7 @@ impl Tab for Notes {
                             .hint_text("Title")
                             .desired_width(f32::INFINITY)
                             .frame(egui::Frame::NONE)
-                            .font(egui::FontId::new(20.0, theme::semibold())),
+                            .font(egui::FontId::new(22.0, theme::semibold())),
                     );
                     ui.separator();
                     let cur = self.cur;
@@ -723,7 +723,7 @@ impl Tab for Notes {
                                 .desired_width(f32::INFINITY)
                                 .desired_rows(26)
                                 .frame(egui::Frame::NONE)
-                                .font(egui::FontId::monospace(13.5))
+                                .font(egui::FontId::monospace(13.0))
                                 .hint_text("Markdown. [[Another note]] links, #tag tags")
                                 .show(ui);
                             if out.response.changed()

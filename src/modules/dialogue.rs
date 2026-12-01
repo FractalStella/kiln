@@ -978,7 +978,7 @@ impl DialogueTab {
                     });
                     ui.horizontal(|ui| {
                         egui::ComboBox::from_id_salt(("vty", i)).width(70.0).selected_text(&v.ty).show_ui(ui, |ui| { for t in ["int", "float", "bool", "string"] { if ui.selectable_value(&mut v.ty, t.to_string(), t).changed() { ch = true; } } });
-                        ui.label(RichText::new("start").size(11.5).color(DIM));
+                        ui.label(RichText::new("start").size(12.0).color(DIM));
                         ch |= ui.add(egui::TextEdit::singleline(&mut v.default).desired_width((ui.available_width() - 6.0).max(36.0)).hint_text("default")).changed();
                     });
                 }); }

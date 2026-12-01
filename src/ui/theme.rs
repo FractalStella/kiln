@@ -70,7 +70,7 @@ pub fn empty_state(ui: &mut egui::Ui, rect: Rect, title: &str, body: &str, butto
     let r = Rect::from_center_size(rect.center(), vec2(w, 150.0));
     ui.scope_builder(egui::UiBuilder::new().max_rect(r), |ui| {
         ui.vertical_centered(|ui| {
-            ui.label(egui::RichText::new(title).size(20.0).color(BONE));
+            ui.label(egui::RichText::new(title).size(22.0).color(BONE));
             if !body.is_empty() {
                 ui.add_space(4.0);
                 ui.label(egui::RichText::new(body).color(BONE2));
@@ -185,10 +185,10 @@ pub fn apply(ctx: &egui::Context) {
 
     let mut style = (*ctx.global_style()).clone();
     style.text_styles = [
-        (TextStyle::Heading, FontId::new(14.0, semibold())),
+        (TextStyle::Heading, FontId::new(13.0, semibold())),
         (TextStyle::Body, FontId::new(13.0, FontFamily::Proportional)),
         (TextStyle::Button, FontId::new(13.0, FontFamily::Name("medium".into()))),
-        (TextStyle::Small, FontId::new(11.5, FontFamily::Proportional)),
+        (TextStyle::Small, FontId::new(12.0, FontFamily::Proportional)),
         (TextStyle::Monospace, FontId::new(12.0, FontFamily::Monospace)),
     ]
     .into();
@@ -322,7 +322,7 @@ pub fn logo(ui: &mut egui::Ui) {
         pos2(rect.min.x + 38.0, rect.center().y),
         egui::Align2::LEFT_CENTER,
         "KILN",
-        FontId::new(16.5, FontFamily::Name("logo".into())),
+        FontId::new(16.0, FontFamily::Name("logo".into())),
         BONE,
     );
 }
@@ -338,3 +338,6 @@ mod overlap_tests;
 #[cfg(test)]
 #[path = "../../tests/unit/ui/theme/spacing_tests.rs"]
 mod spacing_tests;
+#[cfg(test)]
+#[path = "../../tests/unit/ui/type_scale.rs"]
+mod type_scale_tests;

@@ -323,7 +323,7 @@ pub(super) fn ruler(ui: &mut egui::Ui, ed: &mut Editor) {
                 pos2(x, rect.center().y),
                 egui::Align2::CENTER_CENTER,
                 format!("{:.0}", from_margin.round().abs()),
-                egui::FontId::proportional(10.0),
+                egui::FontId::proportional(11.0),
                 theme::BONE3,
             );
         } else {

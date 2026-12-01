@@ -162,7 +162,7 @@ impl Engine {
                     theme::row(ui, |ui| {
                         ui.add_sized(
                             [84.0, theme::ROW_H],
-                            egui::Label::new(RichText::new(bone["n"].as_str().unwrap_or("bone")).color(theme::BONE2).size(11.5)).truncate(),
+                            egui::Label::new(RichText::new(bone["n"].as_str().unwrap_or("bone")).color(theme::BONE2).size(12.0)).truncate(),
                         );
                         let mut changed: bool = false;
                         for angle in angles.iter_mut() {

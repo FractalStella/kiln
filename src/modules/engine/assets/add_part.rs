@@ -115,7 +115,7 @@ fn class_row(
         pos2(x + 44.0, rect.center().y),
         Align2::LEFT_CENTER,
         class,
-        FontId::proportional(12.5),
+        FontId::proportional(12.0),
         colour,
         rect.right() - x - 52.0,
         false,
@@ -157,7 +157,7 @@ pub(super) fn window(
         ui.label(
             RichText::new(format!("Adds a node under {}", if parent == "." { "the root".to_string() } else { parent.to_string() }))
                 .color(theme::BONE3)
-                .size(11.5),
+                .size(12.0),
         );
         ui.add_space(4.0);
         let height: f32 = (screen.y - 300.0).min(410.0).max(180.0);
@@ -167,7 +167,7 @@ pub(super) fn window(
                 ui.set_width(190.0);
                 theme::section(ui, "Recent");
                 if recent.is_empty() {
-                    ui.label(RichText::new("Nothing yet").size(11.5).color(theme::BONE3));
+                    ui.label(RichText::new("Nothing yet").size(12.0).color(theme::BONE3));
                 }
                 for class in recent.iter().take(8) {
                     let (resp, _) = class_row(ui, class, true, 0, false, false, selected == class);
@@ -291,8 +291,8 @@ pub(super) fn window(
                 if selected.is_empty() {
                     ui.label(RichText::new("Pick a node on the left or search. Double click to create it.").color(theme::BONE3).size(12.0));
                 } else {
-                    ui.label(RichText::new(selected.as_str()).size(15.0).strong().color(theme::BONE));
-                    ui.label(RichText::new(format!("Inherits: {}", chain(tree, selected).join(" → "))).size(11.5).color(theme::BONE3));
+                    ui.label(RichText::new(selected.as_str()).size(16.0).strong().color(theme::BONE));
+                    ui.label(RichText::new(format!("Inherits: {}", chain(tree, selected).join(" → "))).size(12.0).color(theme::BONE3));
                     if let Some(kind) = kinds::KINDS.iter().find(|k| k.class == selected.as_str()) {
                         ui.label(RichText::new(kind.blurb).size(12.0).color(theme::BONE2));
                     }

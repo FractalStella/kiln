@@ -552,7 +552,7 @@ fn avatar(ui: &mut egui::Ui, name: &str) -> egui::Response {
     let ini: String = name.split_whitespace().filter_map(|w| w.chars().next()).take(2).collect::<String>().to_uppercase();
     let colour = crate::team::load().who(name).map_or(PALETTE[h as usize % PALETTE.len()], |m| m.colour);
     ui.painter().circle_filled(r.center(), 9.0, rgb(colour).gamma_multiply(0.85));
-    ui.painter().text(r.center(), egui::Align2::CENTER_CENTER, ini, egui::FontId::new(10.0, theme::semibold()), Color32::WHITE);
+    ui.painter().text(r.center(), egui::Align2::CENTER_CENTER, ini, egui::FontId::new(11.0, theme::semibold()), Color32::WHITE);
     resp.on_hover_text(name)
 }
 fn swatches(ui: &mut egui::Ui, cur: &mut [u8; 3]) -> bool {
@@ -692,7 +692,7 @@ fn card_ui(
                                 .corner_radius(8.0)
                                 .inner_margin(egui::Margin::symmetric(6, 0))
                                 .show(ui, |ui| {
-                                    ui.label(egui::RichText::new(n).size(10.5).color(rgb(*col)));
+                                    ui.label(egui::RichText::new(n).size(11.0).color(rgb(*col)));
                                 });
                         }
                     }
@@ -1712,7 +1712,7 @@ impl Board {
                                     egui::TextEdit::singleline(&mut col.name)
                                         .desired_width(w - 120.0)
                                         .frame(egui::Frame::NONE)
-                                        .font(egui::FontId::new(13.5, theme::semibold())),
+                                        .font(egui::FontId::new(13.0, theme::semibold())),
                                 );
                                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                                     ui.menu_button("•••", |ui| {
@@ -2122,7 +2122,7 @@ impl Board {
             }
             ui.label(
                 egui::RichText::new(format!("{} {y}", MONTHS[(m as usize).clamp(1, 12) - 1]))
-                    .font(egui::FontId::new(15.0, theme::semibold())),
+                    .font(egui::FontId::new(16.0, theme::semibold())),
             );
             if ui.button("›").clicked() {
                 self.month = if m == 12 { (y + 1, 1) } else { (y, m + 1) };
@@ -2225,7 +2225,7 @@ impl Board {
                                 rr.left_center() + vec2(22.0, 0.0),
                                 egui::Align2::LEFT_CENTER,
                                 t,
-                                egui::FontId::proportional(11.5),
+                                egui::FontId::proportional(12.0),
                                 if col.state >= 3 { theme::BONE3 } else { theme::BONE },
                             );
                             order.push(c.id);
@@ -2561,7 +2561,7 @@ impl Board {
                             .horizontal(|ui| {
                                 let grip = ui
                                     .add(
-                                        egui::Label::new(egui::RichText::new("≡").size(15.0).color(theme::BONE3))
+                                        egui::Label::new(egui::RichText::new("≡").size(16.0).color(theme::BONE3))
                                             .selectable(false)
                                             .sense(egui::Sense::drag()),
                                     )
@@ -3131,7 +3131,7 @@ impl Board {
                                     ui.horizontal(|ui| {
                                         ui.spacing_mut().item_spacing.x = 6.0;
                                         if !bd.icon.is_empty() {
-                                            ui.label(egui::RichText::new(&bd.icon).size(14.0));
+                                            ui.label(egui::RichText::new(&bd.icon).size(13.0));
                                         }
                                         ui.label(
                                             egui::RichText::new(&bd.name)

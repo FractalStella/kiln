@@ -60,7 +60,7 @@ impl Rig2d {
         cnt.into_iter().filter(|(_, c)| *c == 1).filter_map(|((a, b), _)| Some((*v.get(a as usize)?, *v.get(b as usize)?))).collect()
     }
     fn tag(painter: &egui::Painter, at: Pos2, text: &str, col: Color32) {
-        let g = painter.layout_no_wrap(text.to_string(), egui::FontId::proportional(12.5), Color32::WHITE);
+        let g = painter.layout_no_wrap(text.to_string(), egui::FontId::proportional(12.0), Color32::WHITE);
         let r = Rect::from_min_size(at, g.size()).expand2(vec2(6.0, 3.0));
         painter.rect_filled(r, 3.0, Color32::from_rgba_unmultiplied(14, 12, 10, 225));
         painter.rect_stroke(r, 3.0, Stroke::new(1.0, col), egui::StrokeKind::Inside);

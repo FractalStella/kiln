@@ -407,7 +407,7 @@ impl Engine {
                     self.remote_sel.clone()
                 }
             ),
-            egui::FontId::proportional(11.5),
+            egui::FontId::proportional(12.0),
             theme::EMBER_HI,
         );
         if response.clicked() && self.game_host.is_none() {
@@ -775,7 +775,7 @@ pub(super) fn boot_screen(painter: &egui::Painter, rect: Rect, time: f64, projec
     crate::wallpaper::draw_on(painter, &painter.ctx().clone(), rect, "loading");
     let c = rect.center();
     theme::kiln_mark(painter, c + vec2(0.0, -58.0), 1.5, ((time as f32 * 4.0).sin() * 0.5 + 0.5).clamp(0.0, 1.0));
-    painter.text(c + vec2(0.0, -6.0), egui::Align2::CENTER_CENTER, "KILN", egui::FontId::new(30.0, theme::logo_font()), theme::BONE);
+    painter.text(c + vec2(0.0, -6.0), egui::Align2::CENTER_CENTER, "KILN", egui::FontId::new(28.0, theme::logo_font()), theme::BONE);
     let text: String = if waited >= 45 {
         "The game is taking very long to start. Look at the Output panel for a script or asset error.".to_string()
     } else if project.is_empty() {

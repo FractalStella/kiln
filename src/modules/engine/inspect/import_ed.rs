@@ -46,8 +46,8 @@ impl Engine {
         let importer: String = pcfg::get(&text, "remap/importer").map(|v| pcfg::unquote(&v)).unwrap_or_default();
         egui::Window::new("Import settings").open(&mut open).default_size(vec2(520.0, 520.0)).show(ctx, |ui| {
             theme::dialog_look(ui);
-            ui.label(RichText::new(&res).size(11.5).color(theme::BONE3));
-            ui.label(RichText::new(format!("Importer: {importer}")).size(11.5).color(theme::BONE2));
+            ui.label(RichText::new(&res).size(12.0).color(theme::BONE3));
+            ui.label(RichText::new(format!("Importer: {importer}")).size(12.0).color(theme::BONE2));
             let rows: Vec<(String, String)> = pcfg::section(&text, "params");
             if rows.is_empty() {
                 ui.label("This file has no import settings.");
@@ -154,7 +154,7 @@ impl Engine {
                     default_wanted = true;
                 }
                 if !msg.is_empty() {
-                    ui.label(RichText::new(&msg).size(11.5).color(theme::BONE2));
+                    ui.label(RichText::new(&msg).size(12.0).color(theme::BONE2));
                 }
             });
         });

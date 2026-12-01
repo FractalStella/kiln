@@ -380,7 +380,7 @@ impl Overview {
             ui.add_space(10.0);
         }
         ui.horizontal(|ui| {
-            ui.label(RichText::new("OVERVIEW").font(egui::FontId::new(13.5, theme::logo_font())).color(theme::EMBER_HI));
+            ui.label(RichText::new("OVERVIEW").font(egui::FontId::new(13.0, theme::logo_font())).color(theme::EMBER_HI));
             ui.menu_button(RichText::new("Widgets ▾").small(), |ui| {
                 for (id, title) in WIDGETS {
                     let mut on = !hidden.iter().any(|h| h == id);
@@ -523,7 +523,7 @@ impl Overview {
                         } else {
                             format!("{} hours left", left / 3600)
                         })
-                        .size(20.0)
+                        .size(22.0)
                         .color(if left < 86_400 { theme::WARN } else { theme::BONE }),
                     );
                     quiet(ui, title);
@@ -570,7 +570,7 @@ impl Overview {
             .inner_margin(egui::Margin::same(14))
             .show(ui, |ui| {
                 ui.set_width(width - 30.0);
-                ui.label(RichText::new(format!("✔ {name} is in Kiln. What next?")).size(17.0).strong().color(theme::BONE));
+                ui.label(RichText::new(format!("✔ {name} is in Kiln. What next?")).size(16.0).strong().color(theme::BONE));
                 let found = match &data.game {
                     Some((_, scenes, scripts)) => {
                         format!("It is a game with {scenes} scenes and {scripts} scripts. Forge is loaded in the tabs above.")
@@ -624,7 +624,7 @@ fn row(ui: &mut egui::Ui, tint: egui::Color32, title: &str, side: &str) -> egui:
         rect.left_center() + vec2(11.0, 0.0),
         egui::Align2::LEFT_CENTER,
         title,
-        egui::FontId::proportional(12.5),
+        egui::FontId::proportional(12.0),
         theme::BONE,
         (rect.width() - side_width - 26.0).max(20.0),
         false,

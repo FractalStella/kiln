@@ -445,7 +445,7 @@ impl Engine {
         }
         let side: PathBuf = sidecar(&path);
         let Ok(text) = std::fs::read_to_string(&side) else {
-            ui.label(RichText::new("Not imported yet. Run Import first.").color(theme::BONE3).size(11.5));
+            ui.label(RichText::new("Not imported yet. Run Import first.").color(theme::BONE3).size(12.0));
             if theme::quiet_button(ui, "Import", "Import new files").clicked() {
                 acts.push(Act::Reimport);
             }

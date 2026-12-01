@@ -128,7 +128,7 @@ impl Engine {
                 button.center(),
                 egui::Align2::CENTER_CENTER,
                 *label,
-                egui::FontId::proportional(10.5),
+                egui::FontId::proportional(11.0),
                 if *on { theme::BONE } else { theme::BONE2 },
             );
             if response.on_hover_text(*tip).clicked() {
@@ -159,7 +159,7 @@ impl Engine {
                 button.center(),
                 egui::Align2::CENTER_CENTER,
                 *name,
-                egui::FontId::proportional(12.5),
+                egui::FontId::proportional(12.0),
                 if active { theme::BONE } else { theme::BONE2 },
             );
             let tip: &str = if *want_flat { "The flat layer: UI and 2D nodes of this scene" } else { "The 3D world" };
@@ -188,6 +188,17 @@ impl Engine {
             crate::forge_ui::toggle(ui, &mut self.xf.nav.inertia, "Smooth fly (inertia)", "");
             crate::forge_ui::toggle(ui, &mut self.xf.nav.gizmos, "Gizmos (lights, cameras, shapes)", "");
             crate::forge_ui::toggle(ui, &mut self.xf.stats, "Statistics (fps, draws, memory)", "");
+            crate::forge_ui::toggle(
+                ui,
+                &mut self.xf.x.play_heat.show,
+                "Play heat",
+                "Where the player went, stopped and died while you played. Needs a node in the kiln_player or player group",
+            );
+            if self.xf.x.play_heat.show && ui.button("Clear this scene's play heat").clicked() {
+                if let Some(scene) = self.scene.as_ref().map(|s| s.path.clone()) {
+                    self.xf.x.play_heat.clear(&scene);
+                }
+            }
             crate::forge_ui::toggle(ui, &mut self.xf.x.zen, "Focus mode: hide the panels  Ctrl+Shift+F11", "");
             crate::forge_ui::toggle(ui, &mut self.xf.x.pseudoloc, "Preview pseudo-language text", "");
             self.language_menu(ui);
@@ -455,7 +466,7 @@ impl Engine {
                     area.center_bottom() + vec2(0.0, -44.0),
                     egui::Align2::CENTER_BOTTOM,
                     text,
-                    egui::FontId::proportional(14.0),
+                    egui::FontId::proportional(13.0),
                     theme::EMBER_HI,
                 );
                 ctx.request_repaint_after(Duration::from_millis(100));

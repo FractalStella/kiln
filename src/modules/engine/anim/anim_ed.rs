@@ -369,7 +369,7 @@ impl Engine {
                 at + vec2(0.0, -12.0),
                 Align2::CENTER_CENTER,
                 point["anim"].as_str().unwrap_or(""),
-                FontId::proportional(10.5),
+                FontId::proportional(11.0),
                 theme::BONE2,
                 90.0,
                 true,

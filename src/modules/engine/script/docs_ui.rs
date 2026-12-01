@@ -108,7 +108,7 @@ fn render(ui: &mut egui::Ui, blocks: &[Block], nav: &mut Option<Target>) {
         match b {
             Block::Heading(h) => {
                 ui.add_space(6.0);
-                ui.label(RichText::new(h).size(15.0).strong().color(theme::BONE));
+                ui.label(RichText::new(h).size(16.0).strong().color(theme::BONE));
             }
             Block::Para(s) => {
                 spans(ui, s, nav, 13.0);
@@ -176,11 +176,11 @@ fn member_row(ui: &mut egui::Ui, class: &docs::ClassDoc, m: &docs::Member, nav: 
             *nav = Some(Target::Member(class.name.clone(), m.name.clone()));
         }
         if !m.q.is_empty() {
-            ui.label(RichText::new(&m.q).size(10.5).color(theme::BONE3));
+            ui.label(RichText::new(&m.q).size(11.0).color(theme::BONE3));
         }
         if !brief.is_empty() {
             let first: String = brief.split('\n').next().unwrap_or("").chars().take(110).collect();
-            ui.label(RichText::new(format!("  {first}")).size(11.5).color(theme::BONE3));
+            ui.label(RichText::new(format!("  {first}")).size(12.0).color(theme::BONE3));
         }
     });
 }
@@ -209,7 +209,7 @@ fn class_page(ui: &mut egui::Ui, d: &Docs, c: &docs::ClassDoc, selected: Option<
     if c.origin == Origin::Kiln && !c.file.is_empty() {
         ui.label(
             RichText::new(format!("Script: addons/kiln_kit/{}  ·  switch the plugin on in Engine > Plugins", c.file))
-                .size(11.5)
+                .size(12.0)
                 .color(theme::BONE3),
         );
     }
@@ -296,11 +296,11 @@ fn member_detail(ui: &mut egui::Ui, owner: &docs::ClassDoc, m: &docs::Member, na
         ui.horizontal(|ui| {
             f::chip(ui, match m.kind { Kind::Method => "method", Kind::Property => "property", Kind::Signal => "signal", Kind::Constant => "constant", Kind::Constructor => "constructor", Kind::Operator => "operator" }, Tone::Teal);
             if !m.q.is_empty() { f::tip(f::chip(ui, &m.q, Tone::Gold), &m.q, "A qualifier from the class reference: const methods do not change the object, static ones belong to the class, vararg takes any number of arguments."); }
-            f::tip(ui.label(RichText::new(&owner.name).size(11.5).color(theme::BONE3)), "Defined in", "Class it comes from");
+            f::tip(ui.label(RichText::new(&owner.name).size(12.0).color(theme::BONE3)), "Defined in", "Class it comes from");
         });
         ui.add_space(4.0);
-        ui.label(RichText::new(m.signature()).monospace().size(14.0).strong().color(theme::BONE));
-        if !m.default.is_empty() && m.kind == Kind::Property { ui.label(RichText::new(format!("Default: {}", m.default)).size(11.5).color(theme::BONE3)); }
+        ui.label(RichText::new(m.signature()).monospace().size(13.0).strong().color(theme::BONE));
+        if !m.default.is_empty() && m.kind == Kind::Property { ui.label(RichText::new(format!("Default: {}", m.default)).size(12.0).color(theme::BONE3)); }
         ui.add_space(4.0);
         if m.doc.trim().is_empty() { ui.label(RichText::new("No description yet.").size(12.0).color(theme::BONE3)); } else { render(ui, &blocks_for(&m.doc, &owner.name), nav); }
         if owner.origin == Origin::Kiln && m.line > 0 { ui.label(RichText::new(format!("Defined in {} at line {}", owner.file, m.line + 1)).size(11.0).color(theme::BONE3)); }
@@ -308,14 +308,14 @@ fn member_detail(ui: &mut egui::Ui, owner: &docs::ClassDoc, m: &docs::Member, na
 }
 
 fn entry_page(ui: &mut egui::Ui, e: &docs::Entry, nav: &mut Option<Target>) {
-    ui.label(RichText::new(e.group.to_uppercase()).size(10.5).extra_letter_spacing(1.4).color(theme::EMBER_HI));
-    ui.label(RichText::new(&e.title).font(egui::FontId::new(24.0, theme::display())).color(theme::BONE));
+    ui.label(RichText::new(e.group.to_uppercase()).size(11.0).extra_letter_spacing(1.4).color(theme::EMBER_HI));
+    ui.label(RichText::new(&e.title).font(egui::FontId::new(22.0, theme::display())).color(theme::BONE));
     if !e.sig.is_empty() {
         ui.add_space(4.0);
         code_box(ui, &e.sig);
     }
     if !e.aliases.is_empty() {
-        ui.label(RichText::new(format!("Also: {}", e.aliases.join(", "))).size(11.5).color(theme::BONE3));
+        ui.label(RichText::new(format!("Also: {}", e.aliases.join(", "))).size(12.0).color(theme::BONE3));
     }
     ui.add_space(4.0);
     render(ui, &docs::blocks_md(&e.body), nav);
@@ -323,8 +323,8 @@ fn entry_page(ui: &mut egui::Ui, e: &docs::Entry, nav: &mut Option<Target>) {
 
 fn home(ui: &mut egui::Ui, d: &Docs, nav: &mut Option<Target>) {
     use crate::forge_ui::{self as f, Tone};
-    ui.label(RichText::new("Reference").font(egui::FontId::new(26.0, theme::display())).color(theme::BONE));
-    ui.label(RichText::new("F1 on a word in the code editor opens its page.").size(12.5).color(theme::BONE2));
+    ui.label(RichText::new("Reference").font(egui::FontId::new(28.0, theme::display())).color(theme::BONE));
+    ui.label(RichText::new("F1 on a word in the code editor opens its page.").size(12.0).color(theme::BONE2));
     ui.add_space(10.0);
     let icons: [(&str, &str); 6] = [
         ("Guide", "book"),
@@ -343,7 +343,7 @@ fn home(ui: &mut egui::Ui, d: &Docs, nav: &mut Option<Target>) {
             ui.horizontal_wrapped(|ui| {
                 for e in list.iter().take(70) {
                     let r = ui
-                        .add(egui::Label::new(RichText::new(&e.title).size(12.5).color(accent())).sense(egui::Sense::click()))
+                        .add(egui::Label::new(RichText::new(&e.title).size(12.0).color(accent())).sense(egui::Sense::click()))
                         .on_hover_cursor(egui::CursorIcon::PointingHand);
                     if f::tip(r, &e.title, &e.summary).clicked() {
                         *nav = Some(Target::Entry(e.id.clone()));
@@ -359,7 +359,7 @@ fn home(ui: &mut egui::Ui, d: &Docs, nav: &mut Option<Target>) {
         ui.horizontal_wrapped(|ui| {
             for c in kiln {
                 let r = ui
-                    .add(egui::Label::new(RichText::new(&c.name).size(12.5).color(theme::EMBER_HI)).sense(egui::Sense::click()))
+                    .add(egui::Label::new(RichText::new(&c.name).size(12.0).color(theme::EMBER_HI)).sense(egui::Sense::click()))
                     .on_hover_cursor(egui::CursorIcon::PointingHand);
                 if f::tip(r, &c.name, &c.brief).clicked() {
                     *nav = Some(Target::Class(c.name.clone()));
@@ -397,7 +397,7 @@ fn home(ui: &mut egui::Ui, d: &Docs, nav: &mut Option<Target>) {
             ] {
                 if let Some(c) = d.class(n) {
                     let r = ui
-                        .add(egui::Label::new(RichText::new(n).size(12.5).color(accent())).sense(egui::Sense::click()))
+                        .add(egui::Label::new(RichText::new(n).size(12.0).color(accent())).sense(egui::Sense::click()))
                         .on_hover_cursor(egui::CursorIcon::PointingHand);
                     if f::tip(r, n, &docs::tooltip(&c.brief, n, false)).clicked() {
                         *nav = Some(Target::Class(n.to_string()));
@@ -454,7 +454,7 @@ impl Engine {
                         for g in GROUPS { let list: Vec<&docs::Entry> = d.entries.iter().filter(|e| e.group == *g).collect(); if list.is_empty() { continue; } egui::CollapsingHeader::new(*g).default_open(*g == "Guide" || *g == "Language").show(ui, |ui| { for e in list { let on = st.cur == Some(Target::Entry(e.id.clone())); if ui.selectable_label(on, &e.title).clicked() { nav = Some(Target::Entry(e.id.clone())); } } }); }
                         let mut kiln: Vec<&docs::ClassDoc> = d.classes.values().filter(|c| c.origin == Origin::Kiln).collect(); kiln.sort_by(|a, b| a.name.cmp(&b.name));
                         egui::CollapsingHeader::new(format!("Kiln plugins ({})", kiln.len())).show(ui, |ui| { for c in kiln { let on = matches!(&st.cur, Some(Target::Class(n)) | Some(Target::Member(n, _)) if *n == c.name); if ui.selectable_label(on, &c.name).clicked() { nav = Some(Target::Class(c.name.clone())); } } });
-                        ui.label(RichText::new("Godot classes: use the search box").size(11.5).color(theme::BONE3));
+                        ui.label(RichText::new("Godot classes: use the search box").size(12.0).color(theme::BONE3));
                     } else {
                         let hits = d.search(&st.query, 80); let mut last = String::new();
                         for h in &hits { if h.group != last { heading(ui, &h.group); last = h.group.clone(); } let r = ui.selectable_label(st.cur == Some(h.target.clone()), &h.label); if !h.detail.is_empty() { r.clone().on_hover_text(&h.detail); } if r.clicked() { nav = Some(h.target.clone()); } }
@@ -475,7 +475,7 @@ impl Engine {
                         Some(Target::Member(c, m)) => match d.member(&c, &m) { Some((owner, _)) => { let owner = owner.name.clone(); match d.class(&c) { Some(cl) => class_page(ui, d, cl, Some(&m), &mut st.filter, &mut nav), None => { if let Some(o) = d.class(&owner) { class_page(ui, d, o, Some(&m), &mut st.filter, &mut nav); } } } } None => { ui.label(RichText::new(format!("{c}.{m} is not in the reference")).color(theme::BONE3)); if let Some(cl) = d.class(&c) { class_page(ui, d, cl, None, &mut st.filter, &mut nav); } } },
                         Some(Target::Url(u)) => { ui.ctx().open_url(egui::OpenUrl::new_tab(u)); st.cur = None; }
                     }
-                    ui.add_space(14.0); ui.label(RichText::new("Godot class text: Godot Engine documentation, CC BY 3.0 (godotengine.org). Ember, event command and Kiln plugin text: Kiln.").size(10.5).color(theme::BONE3));
+                    ui.add_space(14.0); ui.label(RichText::new("Godot class text: Godot Engine documentation, CC BY 3.0 (godotengine.org). Ember, event command and Kiln plugin text: Kiln.").size(11.0).color(theme::BONE3));
                 });
                 });
             });

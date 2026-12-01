@@ -248,7 +248,7 @@ impl GitTools {
                     });
                     if let Some((f, staged, d)) = &self.diff {
                         ui.label(
-                            RichText::new(format!("{f} ({})", if *staged { "staged" } else { "unstaged" })).color(theme::BONE2).size(11.5),
+                            RichText::new(format!("{f} ({})", if *staged { "staged" } else { "unstaged" })).color(theme::BONE2).size(12.0),
                         );
                         crate::forge_ui::toggle(ui, &mut self.split_view, "Side by side", "Old text on the left, new on the right");
                         egui::ScrollArea::vertical().id_salt("gt_diff").max_height(170.0).show(ui, |ui| {
@@ -296,7 +296,7 @@ impl GitTools {
                     for s in vcs::stash_list(path) {
                         let idx: usize = s.split(':').next().and_then(|n| n.parse().ok()).unwrap_or(0);
                         ui.horizontal(|ui| {
-                            ui.label(RichText::new(&s).size(11.5));
+                            ui.label(RichText::new(&s).size(12.0));
                             if crate::theme::small(ui, "Pop").clicked() {
                                 let r = vcs::stash_pop(path, idx).map(|_| "Applied the stash".into());
                                 self.run(path, r);
@@ -440,7 +440,7 @@ impl GitTools {
                     if let Some((f, t)) = &mut self.conflict {
                         ui.label(
                             RichText::new(format!("{f}: remove the <<<<<<< ======= >>>>>>> lines you do not want"))
-                                .size(11.5)
+                                .size(12.0)
                                 .color(theme::BONE2),
                         );
                         egui::ScrollArea::vertical().id_salt("gt_conf").max_height(200.0).show(ui, |ui| {
@@ -480,7 +480,7 @@ impl GitTools {
                         self.steps = history::editable(path, 15);
                         self.steps_for = key;
                     }
-                    ui.label(RichText::new("Oldest first. Only rewrite commits you have not pushed.").color(theme::BONE2).size(11.5));
+                    ui.label(RichText::new("Oldest first. Only rewrite commits you have not pushed.").color(theme::BONE2).size(12.0));
                     let count = self.steps.len();
                     let mut moved: Option<(usize, usize)> = None;
                     egui::ScrollArea::vertical().id_salt("gt_history").max_height(300.0).show(ui, |ui| {
@@ -622,7 +622,7 @@ impl GitTools {
                     if !modules.is_empty() {
                         for (name, present) in &modules {
                             let state = if *present { "fetched" } else { "not fetched yet" };
-                            ui.label(RichText::new(format!("Submodule {name}: {state}")).size(11.5));
+                            ui.label(RichText::new(format!("Submodule {name}: {state}")).size(12.0));
                         }
                         if ui.button("Fetch submodules").clicked() {
                             let (p, token) = (path.to_path_buf(), cfg.token.clone());
@@ -680,7 +680,7 @@ impl GitTools {
                         if ui.button("Download steamcmd").on_hover_text("From Valve's own download").clicked() {
                             self.bg(ctx, || remote::steamcmd(&|_| {}).map(|p| format!("steamcmd ready at {}", p.display())));
                         }
-                        ui.label(RichText::new("SSH remotes use your ssh-agent or ~/.ssh keys").color(theme::BONE3).size(11.5));
+                        ui.label(RichText::new("SSH remotes use your ssh-agent or ~/.ssh keys").color(theme::BONE3).size(12.0));
                     });
                 }
             }

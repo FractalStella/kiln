@@ -197,7 +197,7 @@ pub(super) fn wall(ui: &mut egui::Ui, hs: &hub::HubState, proj: &Path, heat: &He
         }
         if !hs.fire.is_empty() {
             ui.separator();
-            ui.label(RichText::new("as a player of").color(theme::BONE3).size(11.5));
+            ui.label(RichText::new("as a player of").color(theme::BONE3).size(12.0));
             egui::ComboBox::from_id_salt("wall_profile")
                 .selected_text(if profile == 0 {
                     "everything".to_string()
@@ -233,7 +233,7 @@ pub(super) fn wall(ui: &mut egui::Ui, hs: &hub::HubState, proj: &Path, heat: &He
     ui.label(
         RichText::new(format!("{} of {} lit: the rest have no event that unlocks them", lit_n, hs.ledger.len()))
             .color(theme::BONE3)
-            .size(11.5),
+            .size(12.0),
     );
     ui.add_space(4.0);
     egui::ScrollArea::vertical().id_salt("wall_scroll").auto_shrink([false, false]).show(ui, |ui| {
@@ -270,7 +270,7 @@ pub(super) fn wall(ui: &mut egui::Ui, hs: &hub::HubState, proj: &Path, heat: &He
                             img_rect.center(),
                             egui::Align2::CENTER_CENTER,
                             title.chars().next().unwrap_or('?').to_uppercase().to_string(),
-                            egui::FontId::proportional(30.0),
+                            egui::FontId::proportional(28.0),
                             if lit { theme::BONE2 } else { theme::INK3 },
                         );
                     }
@@ -281,7 +281,7 @@ pub(super) fn wall(ui: &mut egui::Ui, hs: &hub::HubState, proj: &Path, heat: &He
                         img_rect.center() + vec2(0.0, 22.0),
                         egui::Align2::CENTER_CENTER,
                         if hidden { "left out of this build" } else { "never unlocked" },
-                        egui::FontId::proportional(10.5),
+                        egui::FontId::proportional(11.0),
                         theme::BONE3,
                     );
                 }
@@ -300,7 +300,7 @@ pub(super) fn wall(ui: &mut egui::Ui, hs: &hub::HubState, proj: &Path, heat: &He
                 );
                 let mut x = rect.left() + 8.0;
                 for t in tgs.iter().take(2) {
-                    let g = pa.layout_no_wrap(t.clone(), egui::FontId::proportional(10.0), theme::BONE3);
+                    let g = pa.layout_no_wrap(t.clone(), egui::FontId::proportional(11.0), theme::BONE3);
                     let w = g.size().x;
                     pa.rect_filled(Rect::from_min_size(pos2(x, rect.bottom() - 15.0), vec2(w + 8.0, 12.0)), 3.0, theme::INK1);
                     pa.galley(pos2(x + 4.0, rect.bottom() - 14.0), g, theme::BONE3);
@@ -311,7 +311,7 @@ pub(super) fn wall(ui: &mut egui::Ui, hs: &hub::HubState, proj: &Path, heat: &He
                         rect.right_bottom() + vec2(-8.0, -9.0),
                         egui::Align2::RIGHT_CENTER,
                         tier,
-                        egui::FontId::proportional(10.0),
+                        egui::FontId::proportional(11.0),
                         theme::EMBER_HI,
                     );
                 }
@@ -467,7 +467,7 @@ pub(super) fn flow_ui(ui: &mut egui::Ui, nodes: &[FlowNode], edges: &[FlowEdge],
             pos2(x + 4.0, rect.top() + 12.0),
             egui::Align2::LEFT_CENTER,
             title.to_uppercase(),
-            egui::FontId::proportional(10.5),
+            egui::FontId::proportional(11.0),
             theme::BONE3,
         );
         for (ri, ni) in per[ci].iter().enumerate() {
@@ -612,7 +612,7 @@ impl Engine {
                 .frame(egui::Frame::NONE.fill(theme::INK1).inner_margin(egui::Margin::symmetric(8, 4)))
                 .show_inside(ui, |ui| {
                     ui.horizontal(|ui| {
-                        ui.label(RichText::new("Output").size(11.5).color(theme::BONE2));
+                        ui.label(RichText::new("Output").size(12.0).color(theme::BONE2));
                     });
                     self.output_panel(ui, acts);
                 });
@@ -628,12 +628,12 @@ impl Engine {
                 let mut start: bool = false;
                 ui.vertical_centered(|ui| {
                     ui.add_space((ui.available_height() * 0.42).max(40.0));
-                    ui.label(RichText::new("The game shows here while it runs.").size(14.0).color(theme::BONE3));
+                    ui.label(RichText::new("The game shows here while it runs.").size(13.0).color(theme::BONE3));
                     ui.add_space(10.0);
                     if ui
                         .add_sized(
                             [170.0, 34.0],
-                            egui::Button::new(RichText::new("Play the game").size(14.0).color(Color32::WHITE))
+                            egui::Button::new(RichText::new("Play the game").size(13.0).color(Color32::WHITE))
                                 .wrap_mode(egui::TextWrapMode::Extend)
                                 .fill(theme::EMBER)
                                 .min_size(vec2(170.0, 34.0)),

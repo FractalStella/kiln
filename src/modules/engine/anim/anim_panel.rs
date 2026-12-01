@@ -401,7 +401,7 @@ impl Engine {
             ui.add_space(14.0);
             ui.vertical_centered(|ui| {
                 let heading = if player.is_some() { "No animations here yet".to_string() } else { format!("{name} has no animations yet") };
-                ui.add(egui::Label::new(RichText::new(heading).font(FontId::new(17.0, theme::semibold())).color(theme::BONE)).wrap());
+                ui.add(egui::Label::new(RichText::new(heading).font(FontId::new(16.0, theme::semibold())).color(theme::BONE)).wrap());
             });
             ui.add_space(12.0);
             let cards: [(u8, &str, &str, Color32); 3] = [
@@ -793,7 +793,7 @@ impl Engine {
             ui.add_space(4.0);
             ui.horizontal(|ui| {
                 ui.add_space(10.0);
-                ui.label(RichText::new("ANIMATIONS").font(FontId::new(10.5, theme::semibold())).color(theme::BONE3));
+                ui.label(RichText::new("ANIMATIONS").font(FontId::new(11.0, theme::semibold())).color(theme::BONE3));
             });
             for item in list {
                 let full = item["n"].as_str().unwrap_or("").to_string();
@@ -813,14 +813,14 @@ impl Engine {
                     pos2(rect.right() - 8.0, rect.center().y),
                     Align2::RIGHT_CENTER,
                     format!("{} s", text_of("", &[length as f32])),
-                    FontId::proportional(10.5),
+                    FontId::proportional(11.0),
                     theme::BONE3,
                 );
                 let mut right = used.left() - 6.0;
                 if auto {
                     let tag = Rect::from_min_max(pos2(right - 34.0, rect.center().y - 7.5), pos2(right, rect.center().y + 7.5));
                     painter.rect_stroke(tag, 7.5, Stroke::new(1.0, theme::EMBER_DIM), StrokeKind::Inside);
-                    painter.text(tag.center(), Align2::CENTER_CENTER, "auto", FontId::proportional(10.0), theme::EMBER_HI);
+                    painter.text(tag.center(), Align2::CENTER_CENTER, "auto", FontId::proportional(11.0), theme::EMBER_HI);
                     right = tag.left() - 6.0;
                 }
                 theme::text_fit(
@@ -828,7 +828,7 @@ impl Engine {
                     pos2(rect.left() + 12.0, rect.center().y),
                     Align2::LEFT_CENTER,
                     &full,
-                    FontId::proportional(12.5),
+                    FontId::proportional(12.0),
                     if on { theme::BONE } else { theme::BONE2 },
                     (right - rect.left() - 12.0).max(16.0),
                     true,
@@ -927,7 +927,7 @@ impl Engine {
                 pos2(x, ruler.top() + 8.0),
                 Align2::CENTER_CENTER,
                 format!("{}s", text_of("", &[tick])),
-                FontId::monospace(10.0),
+                FontId::monospace(11.0),
                 theme::BONE3,
             );
             for minor in 1..5 {
@@ -983,7 +983,7 @@ impl Engine {
                     pos2(rect.left() + 28.0, rect.center().y),
                     Align2::LEFT_CENTER,
                     &shown,
-                    FontId::new(12.5, theme::semibold()),
+                    FontId::new(12.0, theme::semibold()),
                     theme::BONE,
                     label_width - 36.0,
                     true,
@@ -1318,7 +1318,7 @@ impl Engine {
                 pos2(lane.left() - 6.0, y_of(value)),
                 Align2::RIGHT_CENTER,
                 format!("{value:.0}"),
-                FontId::monospace(10.0),
+                FontId::monospace(11.0),
                 theme::BONE3,
             );
         }
@@ -1329,7 +1329,7 @@ impl Engine {
                 pos2(rect.left() + 52.0, y),
                 Align2::LEFT_CENTER,
                 part_name(&head, part),
-                FontId::proportional(11.5),
+                FontId::proportional(12.0),
                 theme::BONE2,
             );
         }
@@ -1338,7 +1338,7 @@ impl Engine {
             pos2(rect.left() + 38.0, rect.top() + 24.0 + count as f32 * 18.0),
             Align2::LEFT_CENTER,
             "Drag a dot",
-            FontId::proportional(10.5),
+            FontId::proportional(11.0),
             theme::BONE3,
             label_width - 44.0,
             false,
@@ -1439,7 +1439,7 @@ impl Engine {
         }
         let Some((_, mut time, mut numbers)) = self.xf.x.dope.edit.clone() else { return };
         egui::ScrollArea::vertical().id_salt("anim_key_scroll").auto_shrink([false, true]).show(ui, |ui| {
-            ui.label(RichText::new("PICKED KEY").font(FontId::new(10.5, theme::semibold())).color(theme::BONE3));
+            ui.label(RichText::new("PICKED KEY").font(FontId::new(11.0, theme::semibold())).color(theme::BONE3));
             let row = |ui: &mut egui::Ui, label: &str, add: &mut dyn FnMut(&mut egui::Ui)| {
                 ui.horizontal(|ui| {
                     ui.add_sized([46.0, 22.0], egui::Label::new(RichText::new(label).size(12.0).color(theme::BONE2)));

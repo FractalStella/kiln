@@ -101,7 +101,7 @@ pub fn show(ui: &mut egui::Ui, st: &mut WaveUi, m: &Mip, key: (u32, usize), regi
             pos2(x + 3.0, rect.bottom() - 2.0),
             Align2::LEFT_BOTTOM,
             if step < 1.0 { format!("{t:.2}s") } else { format!("{}:{:02}", (t / 60.0) as u32, t as u32 % 60) },
-            FontId::monospace(10.0),
+            FontId::monospace(11.0),
             BONE3,
         );
         t += step;

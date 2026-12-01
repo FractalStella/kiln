@@ -944,7 +944,7 @@ impl Jams {
                     pos2(xx + 3.0, r.min.y + 4.0),
                     egui::Align2::LEFT_TOP,
                     format!("{dd}/{m}"),
-                    egui::FontId::proportional(10.0),
+                    egui::FontId::proportional(11.0),
                     theme::BONE3,
                 );
             }
@@ -1004,7 +1004,7 @@ impl Jams {
         }
         let nx = x(t);
         p.line_segment([pos2(nx, r.min.y + 14.0), pos2(nx, r.max.y)], Stroke::new(2.0, theme::EMBER));
-        p.text(pos2(nx, r.max.y - 1.0), egui::Align2::CENTER_BOTTOM, "now", egui::FontId::proportional(10.0), theme::EMBER_HI);
+        p.text(pos2(nx, r.max.y - 1.0), egui::Align2::CENTER_BOTTOM, "now", egui::FontId::proportional(11.0), theme::EMBER_HI);
         if let Some(id) = pick {
             self.sel = Some(id);
         }
@@ -1065,7 +1065,7 @@ impl Jams {
                         if j.priority >= 3 {
                             let g = p.layout_no_wrap(
                                 PRIORITY[j.priority as usize].to_uppercase(),
-                                egui::FontId::new(10.5, theme::semibold()),
+                                egui::FontId::new(11.0, theme::semibold()),
                                 Color32::WHITE,
                             );
                             let rr = Rect::from_min_size(pos2(br.max.x - g.size().x - 20.0, br.min.y + 8.0), g.size() + vec2(12.0, 6.0));
@@ -1074,7 +1074,7 @@ impl Jams {
                         }
                         egui::Frame::new().inner_margin(egui::Margin { left: 10, right: 10, top: 2, bottom: 9 }).show(ui, |ui| {
                             ui.set_width(270.0);
-                            ui.label(egui::RichText::new(&j.title).font(egui::FontId::new(14.5, theme::semibold())).color(theme::BONE));
+                            ui.label(egui::RichText::new(&j.title).font(egui::FontId::new(16.0, theme::semibold())).color(theme::BONE));
                             if !j.host.is_empty() {
                                 ui.label(egui::RichText::new(format!("by {}", j.host)).small().color(theme::BONE3));
                             }
@@ -1120,7 +1120,7 @@ impl Jams {
                                             .desired_height(4.0)
                                             .fill(theme::MOSS),
                                     );
-                                    ui.label(egui::RichText::new(format!("{dn}/{} done", j.checks.len())).size(10.5).color(theme::BONE3));
+                                    ui.label(egui::RichText::new(format!("{dn}/{} done", j.checks.len())).size(11.0).color(theme::BONE3));
                                 });
                             }
                         });
@@ -1153,7 +1153,7 @@ impl Jams {
                 if ui.button("Make it a project").on_hover_text("A project folder for this jam's game, with its boards, art, sound and story together. If it already has one, this opens it").clicked() { mailbox::post("workspace", "jam", serde_json::json!({ "name": j.title, "url": j.url }).to_string()); }
                 if j.end > 0 && ui.button("Deadline to Board").on_hover_text("Send a \"Submit\" card with this deadline to the Board").clicked() { act = Some("board"); } });
             if !j.host.is_empty() || j.fetched > 0 { ui.label(egui::RichText::new(format!("{}{}", if j.host.is_empty() { String::new() } else { format!("Hosted by {}  ·  ", j.host) }, if j.fetched > 0 { format!("read {}", nice(j.fetched)) } else { String::new() })).small().color(theme::BONE3)); }
-            let (ph, pc, _) = phase(j, t); ui.label(egui::RichText::new(ph).font(egui::FontId::new(15.0, theme::semibold())).color(pc));
+            let (ph, pc, _) = phase(j, t); ui.label(egui::RichText::new(ph).font(egui::FontId::new(16.0, theme::semibold())).color(pc));
             ui.add_space(4.0);
             egui::Grid::new("jam_props").num_columns(2).spacing(vec2(10.0, 6.0)).show(ui, |ui| {
                 ui.label(soft("Status")); egui::ComboBox::from_id_salt("jam_status").selected_text(STATUS[j.status as usize % 7]).width(160.0).show_ui(ui, |ui| { for (n, s) in STATUS.iter().enumerate() { ui.selectable_value(&mut j.status, n as u8, *s); } }); ui.end_row();
@@ -1165,7 +1165,7 @@ impl Jams {
                     if !j.nsfw_hint.is_empty() { ui.label(egui::RichText::new(format!("“{}”", j.nsfw_hint)).small().italics().color(theme::BONE3)); } }); ui.end_row();
             });
             ui.add_space(6.0); ui.label(head(&format!("DATES  (your time, UTC{}{:02}:{:02})", if offset() < 0 { "-" } else { "+" }, offset().abs() / 3600, offset().abs() / 60 % 60)));
-            for (n, (lab, fld)) in [("Starts", 0usize), ("Submissions close", 1), ("Voting ends", 2)].iter().enumerate() { ui.horizontal(|ui| { ui.allocate_ui_with_layout(vec2(106.0, 22.0), egui::Layout::left_to_right(egui::Align::Center), |ui| { ui.set_min_width(106.0); ui.add(egui::Label::new(soft(lab)).truncate()); }); let ok = from_local(&self.buf[*fld]).is_some();
+            for (n, (lab, fld)) in [("Starts", 0usize), ("Submissions close", 1), ("Voting ends", 2)].iter().enumerate() { ui.horizontal(|ui| { ui.allocate_ui_with_layout(vec2(124.0, 22.0), egui::Layout::left_to_right(egui::Align::Center), |ui| { ui.set_min_width(124.0); ui.add(egui::Label::new(soft(lab)).truncate()); }); let ok = from_local(&self.buf[*fld]).is_some();
                 let e = ui.add_sized(vec2(140.0, 22.0), egui::TextEdit::singleline(&mut self.buf[*fld]).hint_text("YYYY-MM-DD HH:MM").text_color(if ok { theme::BONE } else { theme::EMBER_HI }));
                 if e.lost_focus() { if let Some(v) = from_local(&self.buf[*fld]) { match n { 0 => j.start = v, 1 => j.end = v, _ => j.voting = v } } }
                 let v = match n { 0 => j.start, 1 => j.end, _ => j.voting }; if v != 0 { ui.add(egui::Label::new(egui::RichText::new(nice(v)).small().color(theme::BONE3)).truncate()); } }); }
@@ -1405,7 +1405,7 @@ impl Tab for Jams {
                 if self.doc.jams.is_empty() {
                     ui.add_space(60.0);
                     ui.vertical_centered(|ui| {
-                        ui.label(egui::RichText::new("No jams yet").font(egui::FontId::new(18.0, theme::semibold())).color(theme::BONE2));
+                        ui.label(egui::RichText::new("No jams yet").font(egui::FontId::new(16.0, theme::semibold())).color(theme::BONE2));
                         crate::forge_ui::callout(
                             ui,
                             crate::forge_ui::Tone::Teal,
@@ -1429,7 +1429,7 @@ impl Tab for Jams {
                                 ui.label(
                                     egui::RichText::new("FOCUS").font(egui::FontId::new(11.0, theme::semibold())).color(theme::EMBER_HI),
                                 );
-                                ui.label(egui::RichText::new(&title).font(egui::FontId::new(15.0, theme::semibold())).color(theme::BONE));
+                                ui.label(egui::RichText::new(&title).font(egui::FontId::new(16.0, theme::semibold())).color(theme::BONE));
                                 ui.label(
                                     egui::RichText::new(format!(
                                         "{} priority · {} left{}",
