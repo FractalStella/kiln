@@ -326,7 +326,6 @@ impl Engine {
                     let fresh_scene: bool = self.scene.as_ref().map(|s| s.path.clone()).as_ref() != Some(&path);
                     if fresh_scene {
                         self.anim_for.clear();
-                        self.call("frame_all", Value::Null, Rk::Quiet);
                     }
                     self.xf.mode2d = false;
                     self.xf.x.view_open_at = Some(Instant::now());
@@ -360,6 +359,9 @@ impl Engine {
                     self.cam2 = [1.0, 0.0, 0.0];
                     self.cam3 = [0.6, 0.5, 8.0, 0.0, 0.0, 0.0];
                     self.send_cams();
+                    if fresh_scene {
+                        self.call("frame_all", Value::Null, Rk::Quiet);
+                    }
                     self.last_pos = None;
                 } else {
                     let why: String = v["err"].as_str().unwrap_or("The scene could not be opened").to_string();

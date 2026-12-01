@@ -779,7 +779,7 @@ impl Engine {
                             [170.0, 34.0],
                             egui::Button::new(RichText::new("Play the game").size(13.0).color(Color32::WHITE))
                                 .wrap_mode(egui::TextWrapMode::Extend)
-                                .fill(theme::EMBER)
+                                .fill(theme::PLAY_FILL)
                                 .min_size(vec2(170.0, 34.0)),
                         )
                         .on_hover_text("Run the game (F5)")
