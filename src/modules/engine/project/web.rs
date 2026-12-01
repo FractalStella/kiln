@@ -50,6 +50,10 @@ pub(crate) struct WebOpts {
     pub screenshots: Vec<String>,
     pub hosts: Vec<String>,
     pub zip: bool,
+    pub precompress: bool,
+    pub font: String,
+    pub fallback_image: String,
+    pub fallback_text: String,
 }
 
 impl Default for WebOpts {
@@ -88,6 +92,10 @@ impl Default for WebOpts {
             screenshots: vec![],
             hosts: vec![],
             zip: false,
+            precompress: true,
+            font: String::new(),
+            fallback_image: String::new(),
+            fallback_text: "This game needs a browser with WebGL 2.".into(),
         }
     }
 }
@@ -245,6 +253,26 @@ fn site_template(o: &WebOpts) -> bool {
     o.template == "framed" || o.template == "landing"
 }
 
+pub(super) fn font_css(o: &WebOpts) -> String {
+    if o.font.trim().is_empty() {
+        return String::new();
+    }
+    format!(
+        "@font-face{{font-family:KilnPage;src:url(media/{});font-display:swap}}html,body,.btn{{font-family:KilnPage,system-ui,sans-serif}}",
+        media_name(&o.font)
+    )
+}
+
+/// A check before the engine starts: without WebGL 2 the page shows the fallback picture and text instead.
+pub(super) fn fallback_head(o: &WebOpts) -> String {
+    let picture = if o.fallback_image.trim().is_empty() { String::new() } else { format!("media/{}", media_name(&o.fallback_image)) };
+    format!(
+        "<script>(function(){{var c=document.createElement('canvas');if(c.getContext&&c.getContext('webgl2'))return;window.KILN_NO_WEBGL2=true;document.addEventListener('DOMContentLoaded',function(){{var d=document.createElement('div');d.id='kiln-fallback';d.style.cssText='position:fixed;inset:0;z-index:99;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;background:inherit;text-align:center;padding:24px';var p={};if(p){{var i=document.createElement('img');i.src=p;i.style.cssText='max-width:90vw;max-height:60vh;border-radius:12px';d.appendChild(i);}}var t=document.createElement('div');t.textContent={};t.style.cssText='font-size:18px;max-width:30em';d.appendChild(t);document.body.appendChild(d);}});}})();</script>",
+        js(&picture),
+        js(&o.fallback_text)
+    )
+}
+
 pub(super) fn shell(o: &WebOpts) -> String {
     let (ink, panel, _) = palette(o);
     let site = site_template(o);
@@ -270,8 +298,8 @@ pub(super) fn shell(o: &WebOpts) -> String {
         .replace("{{BG_CSS}}", &bg_css(o))
         .replace("{{OVERFLOW}}", if fit == "responsive" { "auto" } else { "hidden" })
         .replace("{{ALIGN}}", if fit == "responsive" { "flex-start" } else { "center" })
-        .replace("{{CSS_EXTRA}}", "")
-        .replace("{{HEAD}}", &o.head)
+        .replace("{{CSS_EXTRA}}", &font_css(o))
+        .replace("{{HEAD}}", &(fallback_head(o) + &o.head))
         .replace("{{LOGO_IMG}}", logo_img)
         .replace("{{GATE_TEXT}}", &esc(&o.gate_text))
         .replace("{{LOADING_TEXT}}", &esc(&o.loading_text))
@@ -575,6 +603,11 @@ pub(super) fn finish(project: &Path, out: &Path, log: &(dyn Fn(String) + Sync)) 
     if o.bg_mode == "image" && !o.bg_image.trim().is_empty() {
         media.push(o.bg_image.clone());
     }
+    for extra in [&o.font, &o.fallback_image] {
+        if !extra.trim().is_empty() {
+            media.push(extra.clone());
+        }
+    }
     if !media.is_empty() {
         let _ = std::fs::create_dir_all(out.join("media"));
         for m in &media {
@@ -600,6 +633,18 @@ pub(super) fn finish(project: &Path, out: &Path, log: &(dyn Fn(String) + Sync)) 
         std::fs::write(out.join(&name), text).map_err(|e| e.to_string())?;
         log(format!("Wrote {name}"));
     }
+    if o.pwa && site_template(&o) {
+        let (sw, manifest) = site_pwa(&o, out);
+        std::fs::write(out.join("sw.js"), sw).map_err(|e| e.to_string())?;
+        std::fs::write(out.join("manifest.webmanifest"), manifest).map_err(|e| e.to_string())?;
+        let index = std::fs::read_to_string(out.join("index.html")).unwrap_or_default();
+        std::fs::write(out.join("index.html"), with_pwa_tags(&index, &cache_version(out))).map_err(|e| e.to_string())?;
+        log("Wrote sw.js and manifest.webmanifest: the site installs and works offline".into());
+    }
+    if o.precompress {
+        let n = precompress(out)?;
+        log(format!("Wrote .gz and .br copies of {n} file(s) for servers that send them"));
+    }
     std::fs::write(out.join("README-deploy.txt"), deploy_notes(&o)).map_err(|e| e.to_string())?;
     if o.zip {
         let target = out.parent().unwrap_or(out).join(format!("{}-web.zip", slug(&o.title)));
@@ -609,6 +654,166 @@ pub(super) fn finish(project: &Path, out: &Path, log: &(dyn Fn(String) + Sync)) 
     }
     log(format!("Web export ready: {:.1} MB on disk, about {:.1} MB to download", dir_size(out) as f64 / 1_048_576.0, mb));
     Ok(notes)
+}
+
+fn files_under(root: &Path, dir: &Path, out: &mut Vec<String>) {
+    for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+        let p = e.path();
+        if p.is_dir() {
+            files_under(root, &p, out);
+        } else if let Ok(rel) = p.strip_prefix(root) {
+            out.push(rel.to_string_lossy().replace('\\', "/"));
+        }
+    }
+}
+
+/// A short hash of every file's name, size and change time: a new export gets a new cache name.
+pub(super) fn cache_version(out: &Path) -> String {
+    let mut names = vec![];
+    files_under(out, out, &mut names);
+    names.sort();
+    let mut text = String::new();
+    for n in names.iter().filter(|n| !n.ends_with(".gz") && !n.ends_with(".br") && *n != "sw.js") {
+        let meta = std::fs::metadata(out.join(n)).ok();
+        let stamp = meta
+            .as_ref()
+            .and_then(|m| m.modified().ok())
+            .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+            .map(|d| d.as_secs())
+            .unwrap_or(0);
+        text.push_str(&format!("{n}:{}:{stamp};", meta.map(|m| m.len()).unwrap_or(0)));
+    }
+    format!("{:x}", md5::compute(text.as_bytes()))[..10].to_string()
+}
+
+pub(super) fn site_pwa(o: &WebOpts, out: &Path) -> (String, String) {
+    let mut names = vec![];
+    files_under(out, out, &mut names);
+    names.sort();
+    let list: Vec<String> = names
+        .iter()
+        .filter(|n| {
+            !n.ends_with(".gz")
+                && !n.ends_with(".br")
+                && *n != "sw.js"
+                && !n.ends_with(".txt")
+                && !n.starts_with('_')
+                && !n.starts_with('.')
+        })
+        .map(|n| format!("'./{n}'"))
+        .collect();
+    let version = cache_version(out);
+    let sw = format!(
+        "const CACHE = 'kiln-{version}';\nconst FILES = ['./', {}];\nself.addEventListener('install', e => {{ self.skipWaiting(); e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES))); }});\nself.addEventListener('activate', e => {{ e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k.startsWith('kiln-') && k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())); }});\nself.addEventListener('fetch', e => {{ if (e.request.method !== 'GET') return; e.respondWith(caches.match(e.request).then(hit => hit || fetch(e.request))); }});\n",
+        list.join(", ")
+    );
+    let icon = if out.join("index.icon.png").is_file() || out.join("play.icon.png").is_file() {
+        let name = if out.join("index.icon.png").is_file() { "index.icon.png" } else { "play.icon.png" };
+        format!(",\"icons\":[{{\"src\":\"{name}\",\"sizes\":\"256x256\",\"type\":\"image/png\"}}]")
+    } else {
+        String::new()
+    };
+    let manifest = format!(
+        "{{\"name\":{},\"short_name\":{},\"start_url\":\"./\",\"display\":\"standalone\",\"background_color\":{},\"theme_color\":{}{icon}}}\n",
+        serde_json::to_string(&o.title).unwrap_or_default(),
+        serde_json::to_string(&o.title.chars().take(12).collect::<String>()).unwrap_or_default(),
+        serde_json::to_string(&color(&o.bg, "#0d0f12")).unwrap_or_default(),
+        serde_json::to_string(&color(&o.accent, "#ff7a2e")).unwrap_or_default()
+    );
+    (sw, manifest)
+}
+
+pub(super) fn with_pwa_tags(index: &str, version: &str) -> String {
+    let tags = format!(
+        "<link rel=\"manifest\" href=\"manifest.webmanifest\"><script>if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js?v={version}');</script>"
+    );
+    match index.find("</head>") {
+        Some(at) => format!("{}{tags}{}", &index[..at], &index[at..]),
+        None => format!("{tags}{index}"),
+    }
+}
+
+/// Writes name.gz and name.br next to the big text and binary files (wasm, pck, js, html, json, css, svg).
+pub(super) fn precompress(out: &Path) -> Result<usize, String> {
+    let mut names = vec![];
+    files_under(out, out, &mut names);
+    let mut made = 0;
+    for n in names {
+        let ext = n.rsplit('.').next().unwrap_or("").to_lowercase();
+        if !matches!(ext.as_str(), "wasm" | "pck" | "js" | "html" | "json" | "css" | "svg") {
+            continue;
+        }
+        let path = out.join(&n);
+        let bytes = std::fs::read(&path).map_err(|e| e.to_string())?;
+        if bytes.len() < 1024 {
+            continue;
+        }
+        let mut gz = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::best());
+        std::io::Write::write_all(&mut gz, &bytes).map_err(|e| e.to_string())?;
+        std::fs::write(format!("{}.gz", path.display()), gz.finish().map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+        let mut br = Vec::new();
+        {
+            let mut w = brotli::CompressorWriter::new(&mut br, 4096, 9, 22);
+            std::io::Write::write_all(&mut w, &bytes).map_err(|e| e.to_string())?;
+        }
+        std::fs::write(format!("{}.br", path.display()), br).map_err(|e| e.to_string())?;
+        made += 1;
+    }
+    Ok(made)
+}
+
+/// A picture of the page, taken by a headless browser if one is installed (Firefox, Chromium or Chrome).
+pub(super) fn page_picture(url: &str, width: u32, height: u32, target: &Path) -> Result<(), String> {
+    let size = format!("{width},{height}");
+    let tries: [(&str, Vec<String>); 4] = [
+        (
+            "firefox",
+            vec![
+                "--headless".into(),
+                "--window-size".into(),
+                size.clone(),
+                "--screenshot".into(),
+                target.display().to_string(),
+                url.into(),
+            ],
+        ),
+        (
+            "chromium",
+            vec![
+                "--headless".into(),
+                format!("--window-size={size}"),
+                format!("--screenshot={}", target.display()),
+                "--virtual-time-budget=8000".into(),
+                url.into(),
+            ],
+        ),
+        (
+            "chromium-browser",
+            vec![
+                "--headless".into(),
+                format!("--window-size={size}"),
+                format!("--screenshot={}", target.display()),
+                "--virtual-time-budget=8000".into(),
+                url.into(),
+            ],
+        ),
+        (
+            "google-chrome",
+            vec![
+                "--headless".into(),
+                format!("--window-size={size}"),
+                format!("--screenshot={}", target.display()),
+                "--virtual-time-budget=8000".into(),
+                url.into(),
+            ],
+        ),
+    ];
+    for (program, args) in tries {
+        if std::process::Command::new(program).args(&args).output().is_ok() && target.is_file() {
+            return Ok(());
+        }
+    }
+    Err("No headless browser found (Firefox, Chromium or Chrome)".into())
 }
 
 fn mime(path: &Path) -> &'static str {
@@ -627,6 +832,10 @@ fn mime(path: &Path) -> &'static str {
         "mp3" => "audio/mpeg",
         "wav" => "audio/wav",
         "txt" => "text/plain; charset=utf-8",
+        "webmanifest" => "application/manifest+json",
+        "woff2" => "font/woff2",
+        "ttf" => "font/ttf",
+        "otf" => "font/otf",
         _ => "application/octet-stream",
     }
 }
@@ -691,6 +900,8 @@ pub(crate) struct WebUi {
     pub out: Option<PathBuf>,
     pub new_link: (String, String),
     pub folds: Option<[bool; 4]>,
+    pub picture: Option<egui::TextureHandle>,
+    pub picture_job: Option<std::sync::mpsc::Receiver<Result<PathBuf, String>>>,
 }
 
 fn text_row(ui: &mut egui::Ui, label: &str, tip: &str, value: &mut String, width: f32, hint: &str) -> bool {
@@ -918,6 +1129,29 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut WebUi, proj: &Path, ctx: &egui::Con
         }
         if !site {
             f::toggle(ui, &mut o.pwa, "Installable app", "Lets players add the game to their home screen; it also works offline.");
+            f::toggle(
+                ui,
+                &mut o.precompress,
+                "Compressed copies (.gz, .br)",
+                "Smaller downloads on servers that send precompressed files (nginx gzip_static/brotli_static, Netlify, Cloudflare)",
+            );
+            text_row(
+                ui,
+                "Page font",
+                "A .ttf/.otf/.woff2 file in your project for the page's own text (loading screen, website)",
+                &mut o.font,
+                220.0,
+                "res://fonts/page.woff2",
+            );
+            text_row(
+                ui,
+                "No-WebGL picture",
+                "Shown with the message below on browsers without WebGL 2",
+                &mut o.fallback_image,
+                220.0,
+                "res://art/trailer.png",
+            );
+            text_row(ui, "No-WebGL message", "", &mut o.fallback_text, 260.0, "");
         }
         ui.label(RichText::new("Extra code for the page head (analytics, fonts)").size(12.0).color(theme::BONE2));
         ui.add(egui::TextEdit::multiline(&mut o.head).desired_rows(2).desired_width(f32::INFINITY).code_editor());
@@ -1018,7 +1252,23 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut WebUi, proj: &Path, ctx: &egui::Con
                             Err(e) => st.msg = e,
                         }
                     }
-                } else if theme::quiet_button(ui, "Stop the test server", "Closes the local test server").clicked() {
+                } else if st.picture_job.is_none()
+                    && theme::quiet_button(ui, "Preview here", "Takes a picture of the page with a headless browser and shows it in Kiln")
+                        .clicked()
+                {
+                    if let Some(p) = &st.preview {
+                        let url = format!("http://127.0.0.1:{}/", p.port);
+                        let target = std::env::temp_dir().join(format!("kiln-web-preview-{}.png", std::process::id()));
+                        let _ = std::fs::remove_file(&target);
+                        let (w, h) = (o.width.max(320), o.height.max(240));
+                        let (tx, rx) = std::sync::mpsc::channel();
+                        std::thread::spawn(move || {
+                            let _ = tx.send(page_picture(&url, w, h, &target).map(|_| target));
+                        });
+                        st.picture_job = Some(rx);
+                    }
+                }
+                if st.preview.is_some() && theme::quiet_button(ui, "Stop the test server", "Closes the local test server").clicked() {
                     if let Some(p) = st.preview.take() {
                         p.stop();
                     }
@@ -1026,6 +1276,22 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut WebUi, proj: &Path, ctx: &egui::Con
                 }
             }
         });
+        if let Some(Ok(result)) = st.picture_job.as_ref().map(|rx| rx.try_recv()) {
+            st.picture_job = None;
+            match result.and_then(|path| crate::imgfmt::open(&path).map_err(|e| e.to_string())) {
+                Ok(img) => {
+                    let rgba = img.to_rgba8();
+                    let image = egui::ColorImage::from_rgba_unmultiplied([rgba.width() as usize, rgba.height() as usize], rgba.as_raw());
+                    st.picture = Some(ctx.load_texture("web_preview", image, egui::TextureOptions::LINEAR));
+                }
+                Err(e) => st.msg = e,
+            }
+        }
+        if let Some(tex) = &st.picture {
+            let size = tex.size_vec2();
+            let scale = (ui.available_width() / size.x).min(1.0);
+            ui.image((tex.id(), size * scale));
+        }
         if let Some(rx) = &st.job {
             while let Ok(l) = rx.try_recv() {
                 if let Some(p) = l.strip_prefix("DONE ") {

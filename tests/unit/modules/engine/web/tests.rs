@@ -271,3 +271,25 @@ fn the_preview_server_sends_the_right_types_and_headers() {
     s.stop();
     let _ = std::fs::remove_dir_all(&d);
 }
+
+#[test]
+fn site_exports_get_a_versioned_service_worker_and_compressed_copies() {
+    let d = std::env::temp_dir().join(format!("kiln-webx-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&d);
+    std::fs::create_dir_all(&d).unwrap();
+    std::fs::write(d.join("index.html"), "<html><head></head><body>hi</body></html>").unwrap();
+    std::fs::write(d.join("play.wasm"), vec![7u8; 5000]).unwrap();
+    let o = WebOpts { title: "Quest".into(), template: "landing".into(), pwa: true, ..Default::default() };
+    let (sw, manifest) = site_pwa(&o, &d);
+    let v = cache_version(&d);
+    assert!(sw.contains(&format!("kiln-{v}")) && sw.contains("'./play.wasm'"));
+    assert!(manifest.contains("\"name\":\"Quest\""));
+    let tagged = with_pwa_tags("<html><head></head></html>", &v);
+    assert!(tagged.contains("manifest.webmanifest") && tagged.contains(&format!("sw.js?v={v}")));
+    assert_eq!(precompress(&d).unwrap(), 1);
+    assert!(d.join("play.wasm.gz").is_file() && d.join("play.wasm.br").is_file());
+    std::fs::write(d.join("play.wasm"), vec![8u8; 5001]).unwrap();
+    assert_ne!(cache_version(&d), v);
+    assert!(fallback_head(&o).contains("webgl2"));
+    let _ = std::fs::remove_dir_all(&d);
+}
