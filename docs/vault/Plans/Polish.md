@@ -19,3 +19,6 @@ Owner: "dont stop until I tell you". Keep picking the next polish item; never en
 - FIXED team: conflict "keep one" now saves the other version too; game .kiln folder (crash logs, backups, recovery) kept out of git.
 - FIXED team: saving a Kiln file (story, art, ...) after a pull changed it kept no copy (only boards were protected). Now every save keeps it in .kiln/overwritten.
 - FIXED team: every open Kiln file (not only boards) reloads when changed outside; with unsaved edits it warns once.
+- FIXED Forge: Create node hides editor-only types; one orange action per screen (Scene: + Node); export pill gone from the inspector.
+- NOT REPRODUCED: Windows engine crash (opened, saved and played under Wine). Message now names the error and saves .kiln/engine-crash.log.
+- Full suite passed 2026-12-01 ~20:30 after the git/team work; later changes compile and their area tests pass.

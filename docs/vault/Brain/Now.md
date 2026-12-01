@@ -1,9 +1,8 @@
 # Now (2026-12-01) - the handoff. Read this, then [[Tokens]]. Keep it under 40 lines; overwrite.
 
-## KLN-345..392 (done 2026-12-01)
-- Committed and installed; NOT pushed or released. Board updated; partial ones are in Review, details in [[Gaps]].
-- Full suite: 2 unit + 3 engine failures, all fixed or passing alone (inherited-scene and mouse tests fail only under parallel load). Not rerun as one full suite after the last changes.
-- Waiting on owner: GitHub OAuth client ID, editor choice, "not getting lost" proposals, engine-crash.log from the Windows PC.
+## Current order: jam polish (Plans/Polish.md)
+- Owner: no new features; stability, UX, colour, Forge usability, team ownership visible everywhere. "dont stop until I tell you" = keep going, never end the turn.
+- Findings and fixes are logged in Plans/Polish.md. Commit per piece; installed after the last full suite; no push/release.
 
 ## State
 - **Released 0.30.0** (2026-12-01, Linux + Windows on kiln-releases, site deployed, installed locally). 0 open Gaps lines.
