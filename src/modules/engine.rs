@@ -1154,6 +1154,7 @@ impl Engine {
             };
         }
         self.start(ctx);
+        let workspace: Option<usize> = crate::dev_env("KILN_ENGINE_SHOT_WORKSPACE").ok().and_then(|w| w.parse().ok());
         let t0 = Instant::now();
         let mut ready_at: Option<Instant> = None;
         while t0.elapsed() < Duration::from_secs(60) {
@@ -1167,6 +1168,9 @@ impl Engine {
                 ready_at = Some(Instant::now());
             }
             if ready_at.is_some_and(|t| t.elapsed() > Duration::from_secs(2)) {
+                if let Some(w) = workspace {
+                    self.apply_workspace(w);
+                }
                 if let Ok(fp) = crate::dev_env("KILN_ENGINE_SHOT_FILE") {
                     let p = PathBuf::from(fp);
                     self.run(Act::OpenFile(p.clone()));

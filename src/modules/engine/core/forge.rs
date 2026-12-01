@@ -690,7 +690,8 @@ impl Engine {
     pub(super) fn page_window(&mut self, ctx: &egui::Context) {
         let st: Station = self.xf.station;
         let title: &str = super::docking::WORKSPACES[self.workspace_now().min(6)].0;
-        let area: egui::Rect = ctx.content_rect();
+        let whole: egui::Rect = ctx.content_rect();
+        let area: egui::Rect = egui::Rect::from_min_max(egui::pos2(whole.left(), whole.top() + 100.0), whole.max);
         let default: egui::Vec2 = self.xf.x.page_size.map(|v| vec2(v.x.min(1200.0), v.y)).unwrap_or_else(|| {
             vec2(
                 (area.width() * 0.6).clamp(520.0, 1100.0).min(area.width() - 24.0),
