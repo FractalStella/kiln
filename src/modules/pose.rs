@@ -203,7 +203,10 @@ impl Tab for Pose {
         }
         if let Some(path) = fd::take("pose_retarget") {
             let figure = self.sel.and_then(|k| self.sc().props.get(k)).and_then(body_of);
-            let found = std::fs::read(&path).map_err(|e| e.to_string()).and_then(|bytes| match figure {
+            let ext = path.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
+            let readable =
+                if crate::import::convert::engine_reads(&ext) { crate::import::convert::to_glb(&path) } else { Ok(path.clone()) };
+            let found = readable.and_then(|file| std::fs::read(file).map_err(|e| e.to_string())).and_then(|bytes| match figure {
                 Some(h) => retarget::clips_from_glb(&bytes, h),
                 None => Err("Pick a figure first".into()),
             });

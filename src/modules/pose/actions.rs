@@ -306,7 +306,7 @@ impl Pose {
                 crate::tabs::fd::Dialog::new()
                     .for_module(Some("pose"))
                     .set_title("An animated model to take clips from")
-                    .add_filter("glTF or VRM", &["glb", "vrm"])
+                    .add_filter("Animated models", &["glb", "vrm", "fbx", "dae"])
             }),
             "char_load" => fd::pick("pose_char", || {
                 crate::tabs::fd::Dialog::new()

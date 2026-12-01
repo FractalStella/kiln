@@ -1012,8 +1012,8 @@ pub(super) fn skin(p: &Prop, h: &Human) -> (Vec<Vec3>, Vec<Vec3>) {
 
 pub(super) fn figure_needs_blender(p: &std::path::Path) -> bool {
     match p.extension().map(|e| e.to_string_lossy().to_lowercase()).as_deref() {
-        Some("blend" | "dae") => true,
-        Some("fbx") => crate::import::convert::engine_bin().is_none(),
+        Some("blend") => true,
+        Some(ext @ ("fbx" | "dae")) => !crate::import::convert::engine_reads(ext),
         _ => false,
     }
 }
@@ -1022,8 +1022,8 @@ pub(super) fn import_figure(p: &std::path::Path) -> Result<(Rig, u64), String> {
     let ext = p.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
     let mut tmp = None;
     let name = p.file_stem().map_or_else(|| "Figure".into(), |s| s.to_string_lossy().to_string());
-    let src = if ext == "fbx" && crate::import::convert::engine_bin().is_some() {
-        let out = crate::import::convert::fbx_to_glb(p)?;
+    let src = if crate::import::convert::engine_reads(&ext) {
+        let out = crate::import::convert::to_glb(p)?;
         tmp = Some(out.clone());
         out
     } else if matches!(ext.as_str(), "fbx" | "blend" | "dae") {

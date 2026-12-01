@@ -28,3 +28,33 @@ fn an_exported_character_clip_comes_back_as_the_same_pose_on_the_same_figure() {
         }
     }
 }
+
+#[test]
+#[ignore]
+fn e2e_an_animated_fbx_is_converted_by_the_engine_and_its_clip_moves_a_figure() {
+    if crate::import::convert::engine_bin().is_none() {
+        return;
+    }
+    let dir = std::env::temp_dir().join(format!("kiln-fbx-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let fbx = dir.join("wave.fbx");
+    let script = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/make_animated_fbx.py");
+    let made = std::process::Command::new("blender").args(["-b", "--factory-startup", "--python"]).arg(script).arg("--").arg(&fbx).output();
+    if made.is_err() || !fbx.is_file() {
+        println!("skipped: Blender is needed to make the sample");
+        return;
+    }
+    let glb = crate::import::convert::to_glb(&fbx).unwrap();
+    let figure = Prop { kind: 0, figure: 1, ..Default::default() };
+    let h = body_of(&figure).expect("the built-in figures load in tests");
+    let clips = clips_from_glb(&std::fs::read(&glb).unwrap(), h).unwrap();
+    let (name, keys) = &clips[0];
+    assert!(keys.len() > 5, "{name} has {} keys", keys.len());
+    let hand = |pose: &clips::PoseV| {
+        let mut posed = figure.clone();
+        posed.pose = pose.clone();
+        figures::human_mats(&posed, h).0[7].w_axis.truncate()
+    };
+    assert!(hand(&keys[0].1).distance(hand(&keys.last().unwrap().1)) > 0.15, "the left hand did not move");
+    let _ = std::fs::remove_dir_all(dir);
+}

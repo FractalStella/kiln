@@ -666,9 +666,10 @@ pub fn import_into(
 
 pub fn import_file(scene: &mut BuildScene, shared: &mut Shared, p: &Path) -> Result<(Report, Vec<ObjId>)> {
     let stem = p.file_stem().and_then(|s| s.to_str()).unwrap_or("import").to_string();
-    let is_fbx = p.extension().is_some_and(|e| e.eq_ignore_ascii_case("fbx"));
-    let src = if is_fbx { crate::import::convert::fbx_to_glb(p).map_err(|e| anyhow::anyhow!(e))? } else { p.to_path_buf() };
-    if is_fbx {
+    let ext = p.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
+    let by_engine = ext == "fbx" || crate::import::convert::engine_reads(&ext);
+    let src = if by_engine { crate::import::convert::to_glb(p).map_err(|e| anyhow::anyhow!(e))? } else { p.to_path_buf() };
+    if by_engine {
         return import_converted(scene, shared, p, &src);
     }
     let kind = p.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();

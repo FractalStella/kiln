@@ -85,3 +85,19 @@ fn a_pinned_hand_stays_put_while_the_body_moves() {
     let held = joint_pos(&fk(&p), 7).distance(target);
     assert!(drifted > 0.02 && held < drifted * 0.2, "{drifted} {held}");
 }
+
+#[test]
+fn moving_a_joint_marker_rebuilds_a_skeleton_that_still_loads_and_follows_it() {
+    let human = figures::human(1).expect("the built-in figures load in tests");
+    let rig = fit_rig(human.v.clone(), human.t.clone(), vec![[200, 160, 140]; human.t.len()], "marked".into())
+        .expect("a standing figure can be fitted");
+    let mut wanted = rig.clone();
+    wanted.p[6][1] += 0.04;
+    wanted.p[9] = [-wanted.p[6][0], wanted.p[6][1], wanted.p[6][2]];
+    let made = refit(&wanted).expect("rebuilt");
+    assert_eq!(made.p[6], wanted.p[6]);
+    assert_eq!(made.ends[5], wanted.p[6], "the upper arm ends at the elbow marker");
+    assert!(made.w != rig.w, "weights follow the new joints");
+    assert!(made.w.iter().all(|w| (w.iter().map(|q| q.1).sum::<f32>() - 1.0).abs() < 0.01));
+    assert!(register(&made).is_some());
+}
