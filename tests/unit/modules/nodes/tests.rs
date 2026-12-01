@@ -8,3 +8,26 @@ fn paint_graph_message_decodes() {
     assert!(g.compile().is_some());
     assert!(parse_graph_msg("{}").is_none());
 }
+
+#[test]
+fn shader_nodes_stacked_on_each_other_hide_what_is_under_them() {
+    let (gpu, rs) = crate::shell::dogfood::headless_rs();
+    let tab = NodesTab::new(&gpu, &rs);
+    let mut graph = crate::tabs::nodes::Graph::new_empty();
+    for (k, ty) in [Ty::Time, Ty::Wave, Ty::Const].into_iter().enumerate() {
+        graph.add(ty, 40.0 + k as f32 * 22.0, 40.0 + k as f32 * 16.0);
+    }
+    let mut h = egui_kittest::Harness::builder()
+        .with_size(egui::vec2(900.0, 640.0))
+        .with_context_setup(|c| crate::theme::apply(c))
+        .allow_missing_glyphs()
+        .build_ui_state(
+            |ui, state: &mut (NodesTab, Graph)| {
+                state.0.editor(ui, &mut state.1);
+            },
+            (tab, graph),
+        );
+    h.run_steps(4);
+    let bad = crate::theme::text_overlaps(&crate::theme::uncovered(h.output(), 80.0, 30.0));
+    assert!(bad.is_empty(), "text of a covered node shows through: {bad:?}");
+}

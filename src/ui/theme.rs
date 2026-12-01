@@ -28,7 +28,7 @@ mod textcheck;
 use textcheck::*;
 pub use textcheck::{elide, text_fit};
 #[cfg(test)]
-pub use textcheck::{long_text, run_headless, small_text, text_cropped, text_overlaps};
+pub use textcheck::{long_text, run_headless, small_text, text_cropped, text_overlaps, uncovered};
 mod spacing;
 #[allow(unused_imports)]
 use spacing::*;

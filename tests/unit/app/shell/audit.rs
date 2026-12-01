@@ -1216,6 +1216,21 @@ fn text_inside_open_menus_and_popups_never_overlaps() {
             });
             let Some((label, at)) = next else { break };
             tried.insert(label.clone());
+            let rested = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                step(&mut app, vec![egui::Event::PointerMoved(at)]);
+                for _ in 0..3 {
+                    step(&mut app, vec![]);
+                }
+                step(&mut app, vec![])
+            }));
+            if let Ok(out) = rested {
+                for (_, area) in menus(&ctx).into_iter().filter(|m| m.0.order == egui::Order::Tooltip && m.1.width() > 20.0) {
+                    tips += 1;
+                    if let Some(found) = overlaps_in(area, &out) {
+                        bad.extend(found.into_iter().map(|line| format!("{id} tooltip of {label:?}: {line}")));
+                    }
+                }
+            }
             let press = |pressed| egui::Event::PointerButton {
                 pos: at,
                 button: egui::PointerButton::Primary,
@@ -1276,5 +1291,6 @@ fn text_inside_open_menus_and_popups_never_overlaps() {
         println!("POPUP-OVERLAP {line}");
     }
     assert!(opened > 20, "only {opened} menus or popups opened");
+    assert!(tips > 20, "only {tips} tooltips appeared");
     assert!(bad.is_empty(), "{} overlaps in popups", bad.len());
 }

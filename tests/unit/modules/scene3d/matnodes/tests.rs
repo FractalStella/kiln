@@ -40,3 +40,25 @@ fn baking_gives_the_material_textures_and_updates_them_in_place() {
     assert!(m.normal_map().is_none());
     assert!((m.roughness - 0.8).abs() < 1e-5);
 }
+
+#[test]
+fn material_nodes_stacked_on_each_other_hide_what_is_under_them() {
+    use crate::tabs::build::{graph, nodeui};
+    let mut made = graph::Graph::default();
+    for (k, def) in BOOK.defs.iter().take(3).enumerate() {
+        made.add(&BOOK, def.key, [40.0 + k as f32 * 24.0, 40.0 + k as f32 * 18.0]);
+    }
+    let mut h = egui_kittest::Harness::builder()
+        .with_size(egui::vec2(900.0, 640.0))
+        .with_context_setup(|c| crate::theme::apply(c))
+        .allow_missing_glyphs()
+        .build_ui_state(
+            |ui, state: &mut (graph::Graph, nodeui::View)| {
+                nodeui::show(ui, &mut state.0, &BOOK, &mut state.1, &[]);
+            },
+            (made, Default::default()),
+        );
+    h.run_steps(4);
+    let bad = crate::theme::text_overlaps(&crate::theme::uncovered(h.output(), 80.0, 30.0));
+    assert!(bad.is_empty(), "text of a covered node shows through: {bad:?}");
+}

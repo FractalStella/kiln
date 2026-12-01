@@ -50,6 +50,33 @@ pub fn text_fit(
 }
 
 #[cfg(test)]
+pub fn uncovered(out: &egui::FullOutput, wide: f32, tall: f32) -> egui::FullOutput {
+    let walls: Vec<(usize, egui::Rect)> = out
+        .shapes
+        .iter()
+        .enumerate()
+        .filter_map(|(k, c)| match &c.shape {
+            egui::epaint::Shape::Rect(r) if r.fill.a() == 255 && r.rect.width() > wide && r.rect.height() > tall => {
+                Some((k, r.rect.intersect(c.clip_rect)))
+            }
+            _ => None,
+        })
+        .collect();
+    let shapes = out
+        .shapes
+        .iter()
+        .enumerate()
+        .filter(|(k, c)| match &c.shape {
+            egui::epaint::Shape::Text(t) => {
+                !walls.iter().any(|(at, wall)| at > k && wall.intersects(t.visual_bounding_rect().intersect(c.clip_rect).shrink(2.0)))
+            }
+            _ => true,
+        })
+        .map(|(_, c)| c.clone())
+        .collect();
+    egui::FullOutput { shapes, ..Default::default() }
+}
+
 pub fn text_overlaps(out: &egui::FullOutput) -> Vec<String> {
     fn collect(shape: &Shape, clip: Rect, found: &mut Vec<(Rect, String)>, cropped: &mut Vec<String>) {
         match shape {

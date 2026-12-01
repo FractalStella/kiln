@@ -103,3 +103,18 @@ fn a_line_drawn_from_a_line_keeps_the_speaker() {
     let id = h.state_mut().add_node_at(Ty::Line, pos2(400.0, 400.0), Some((a.clone(), 0))).unwrap();
     assert_eq!(node(&h, &id).speaker, "mira");
 }
+
+#[test]
+fn nodes_dragged_on_top_of_each_other_hide_what_is_under_them() {
+    let (mut h, a, b) = setup();
+    let spot = {
+        let first = node(&h, &a);
+        (first.x + 24.0, first.y + 18.0)
+    };
+    let graph = &mut h.state_mut().d.graphs[0];
+    let second = graph.node_mut(&b).unwrap();
+    (second.x, second.y) = spot;
+    h.run_steps(4);
+    let bad = crate::theme::text_overlaps(&crate::theme::uncovered(h.output(), 80.0, 30.0));
+    assert!(bad.is_empty(), "text of a covered node shows through: {bad:?}");
+}
