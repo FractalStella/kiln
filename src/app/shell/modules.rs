@@ -358,7 +358,11 @@ impl Shell {
         let out = home::thumb_path(&dir, &file);
         ctx.request_screenshot(move |img| {
             std::thread::spawn(move || {
-                let part = img.region(&rect, Some(ppp));
+                let inside = rect.intersect(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(img.size[0] as f32, img.size[1] as f32) / ppp));
+                if !inside.is_positive() {
+                    return;
+                }
+                let part = img.region(&inside, Some(ppp));
                 let (w, h) = (part.size[0] as u32, part.size[1] as u32);
                 if w < 8 || h < 8 {
                     return;
