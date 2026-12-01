@@ -446,7 +446,7 @@ impl GitTools {
                     ui.horizontal(|ui| {
                         ui.add(egui::TextEdit::singleline(&mut self.num).hint_text("commit hash").desired_width(160.0));
                         if ui.button("Revert that commit").clicked() {
-                            let r = vcs::revert(path, self.num.trim()).map(|_| "Reverted: review and commit".into());
+                            let r = vcs::revert_commit(path, self.num.trim()).map(|new| format!("Reverted in {new}"));
                             self.run(path, r);
                         }
                         if ui

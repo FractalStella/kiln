@@ -22,6 +22,8 @@ enum Preview {
 pub(super) enum Danger {
     Discard(String),
     ResetAll,
+    Side(String, &'static str),
+    AbortMerge,
     ResetTo { hash: String, subject: String },
     Revert { hash: String, subject: String },
 }
@@ -257,7 +259,45 @@ impl Commit {
         changed
     }
 
+    fn conflict_panel(&mut self, ui: &mut egui::Ui) {
+        let clashing: Vec<String> = self.files.iter().filter(|f| f.conflicted).map(|f| f.path.clone()).collect();
+        egui::Frame::new().stroke(egui::Stroke::new(1.5, theme::WARN)).corner_radius(6.0).inner_margin(egui::Margin::same(8)).show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            if clashing.is_empty() {
+                ui.label(RichText::new("All conflicts are solved. Write a summary and commit to finish the merge.").color(theme::SUCCESS));
+            } else {
+                ui.label(RichText::new("You and a teammate changed the same files").strong().color(theme::WARN));
+                ui.label(RichText::new("Pick whose version to keep for each one. A copy of the file as it is now is kept.").color(theme::BONE2));
+                egui::ScrollArea::vertical().id_salt("commit_conflicts").max_height(150.0).show(ui, |ui| {
+                    for file in &clashing {
+                        ui.add(egui::Label::new(RichText::new(file).color(theme::BONE)).truncate()).on_hover_text(file);
+                        ui.horizontal(|ui| {
+                            if ui.button("Keep mine").clicked() {
+                                self.ask = Some(Danger::Side(file.clone(), "ours"));
+                            }
+                            if ui.button("Use theirs").clicked() {
+                                self.ask = Some(Danger::Side(file.clone(), "theirs"));
+                            }
+                        });
+                    }
+                });
+            }
+            if ui.button(theme::danger("Cancel the merge")).on_hover_text("Go back to how things were before the pull").clicked() {
+                self.ask = Some(Danger::AbortMerge);
+            }
+        });
+    }
+
     fn side(&mut self, ui: &mut egui::Ui, list_height: f32, suggest: &mut bool, did: &mut Option<Result<(), String>>) {
+        let merging = vcs::in_merge(&self.project);
+        let list_height = if merging {
+            self.skip.clear();
+            let before = ui.cursor().top();
+            self.conflict_panel(ui);
+            list_height - (ui.cursor().top() - before)
+        } else {
+            list_height
+        };
         let ticked = self.files.iter().filter(|f| !self.skip.contains(&f.path)).count();
         let conflicts = self.files.iter().filter(|f| f.conflicted).count();
         ui.horizontal(|ui| {
@@ -295,7 +335,12 @@ impl Commit {
                 for f in &self.files[range] {
                     ui.horizontal(|ui| {
                         let mut on = !self.skip.contains(&f.path);
-                        if ui.checkbox(&mut on, "").on_hover_text("Ticked files go in the commit").changed() {
+                        if ui
+                            .add_enabled(!merging, egui::Checkbox::new(&mut on, ""))
+                            .on_hover_text("Ticked files go in the commit")
+                            .on_disabled_hover_text("While finishing a merge every file goes in the commit")
+                            .changed()
+                        {
                             if on {
                                 self.skip.remove(&f.path);
                             } else {
@@ -378,7 +423,7 @@ impl Commit {
             }
         });
         let why = if conflicts > 0 {
-            "Some files have conflicts. Open Git tools, then Merge"
+            "Solve the conflicts above first"
         } else if ticked == 0 {
             "Tick the files to put in the commit"
         } else {
@@ -411,10 +456,18 @@ impl Commit {
         if vcs::in_merge(p) {
             return vcs::finish_merge(p, message);
         }
-        for f in self.files.iter().filter(|f| self.skip.contains(&f.path)) {
-            vcs::unstage(p, &f.path)?;
+        let done = self
+            .files
+            .iter()
+            .filter(|f| self.skip.contains(&f.path))
+            .try_for_each(|f| vcs::unstage(p, &f.path))
+            .and_then(|_| vcs::commit_staged(p, message, false));
+        if done.is_err() {
+            for f in vcs::file_states(p).iter().filter(|f| f.staged.is_some()) {
+                let _ = vcs::unstage(p, &f.path);
+            }
         }
-        vcs::commit_staged(p, message, false)
+        done
     }
 
     fn identity(&mut self, ui: &mut egui::Ui, team: &crate::team::Team) {
@@ -574,8 +627,14 @@ impl Commit {
     pub(super) fn confirm_window(&mut self, ctx: &egui::Context) -> bool {
         let Some(danger) = self.ask.clone() else { return false };
         let (title, warning, button) = match &danger {
-            Danger::Discard(file) => ("Discard changes?".to_string(), format!("{file} goes back to how it was in the last commit. New files are deleted. This cannot be undone."), "Discard"),
-            Danger::ResetAll => ("Discard all changes?".to_string(), "Every changed file goes back to the last commit (git reset --hard). New files that were never staged are kept. This cannot be undone.".to_string(), "Discard everything"),
+            Danger::Discard(file) => ("Discard changes?".to_string(), format!("{file} goes back to how it was in the last commit. New files are deleted. Kiln keeps a copy in .git/kiln-rescue."), "Discard"),
+            Danger::ResetAll => ("Discard all changes?".to_string(), "Every changed file goes back to the last commit, and new files are deleted. Kiln keeps a copy of them in .git/kiln-rescue.".to_string(), "Discard everything"),
+            Danger::Side(file, side) => (
+                format!("Keep {} version?", if *side == "ours" { "your" } else { "their" }),
+                format!("The other version of {file} is dropped. A copy of the file as it is now is kept in .git/kiln-rescue."),
+                "Keep this version",
+            ),
+            Danger::AbortMerge => ("Cancel the merge?".to_string(), "The pull is undone. Anything you fixed during the merge is copied to .git/kiln-rescue.".to_string(), "Cancel the merge"),
             Danger::ResetTo { hash, subject } => (format!("Reset to {hash}?"), format!("The branch moves back to “{subject}” and the files match it (git reset --hard). Later commits leave this branch and uncommitted changes are lost."), "Reset hard"),
             Danger::Revert { hash, subject } => (format!("Revert {hash}?"), format!("A new commit is made that undoes “{subject}”. History is kept."), "Revert"),
         };
@@ -601,12 +660,11 @@ impl Commit {
             let project = self.project.clone();
             let result = match &danger {
                 Danger::Discard(file) => {
-                    if self.files.iter().any(|f| &f.path == file && f.staged.is_some()) {
-                        let _ = vcs::unstage(&project, file);
-                    }
                     vcs::discard(&project, file).map(|_| "Discarded".to_string())
                 }
-                Danger::ResetAll => vcs::reset_hard(&project, "HEAD").map(|_| "All changes discarded".to_string()),
+                Danger::ResetAll => vcs::discard_all(&project).map(|_| "All changes discarded. Copies are in .git/kiln-rescue".to_string()),
+                Danger::Side(file, side) => vcs::resolve(&project, file, side).map(|_| format!("Solved {file}")),
+                Danger::AbortMerge => vcs::merge_abort(&project).map(|_| "Merge cancelled".to_string()),
                 Danger::ResetTo { hash, .. } => vcs::reset_hard(&project, hash).map(|_| format!("Reset to {hash}")),
                 Danger::Revert { hash, .. } => vcs::revert_commit(&project, hash).map(|new| format!("Reverted in {new}")),
             };

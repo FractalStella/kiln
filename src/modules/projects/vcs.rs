@@ -105,15 +105,68 @@ pub fn diff(p: &Path, file: &str, staged: bool) -> Result<String, String> {
     Ok(out)
 }
 
-pub fn discard(p: &Path, file: &str) -> Result<(), String> {
+pub const RESCUE: &str = "kiln-rescue";
+const RESCUES_KEPT: usize = 30;
+
+pub fn rescue(p: &Path, only: Option<&str>) -> Result<Option<std::path::PathBuf>, String> {
     let repo = open(p)?;
-    let st = repo.status_file(Path::new(file)).map_err(e)?;
-    if st.contains(Status::WT_NEW) {
-        return std::fs::remove_file(p.join(file)).map_err(|x| x.to_string());
+    let files: Vec<String> = file_states(p)
+        .into_iter()
+        .map(|f| f.path)
+        .filter(|f| only.is_none_or(|o| o == f) && p.join(f).is_file())
+        .collect();
+    if files.is_empty() {
+        return Ok(None);
     }
+    let root = repo.path().join(RESCUE);
+    let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis());
+    let folder = (0..).map(|n| root.join(format!("{stamp}-{n:03}"))).find(|f| !f.exists()).ok_or("No free rescue folder")?;
+    for file in files {
+        let to = folder.join(&file);
+        let copied = to.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|_| std::fs::copy(p.join(&file), &to).map(|_| ()));
+        copied.map_err(|x| format!("Nothing was changed: a safety copy of {file} could not be made ({x})"))?;
+    }
+    let mut old: Vec<std::path::PathBuf> = std::fs::read_dir(&root).map_err(|x| x.to_string())?.flatten().map(|e| e.path()).collect();
+    old.sort();
+    for extra in old.iter().take(old.len().saturating_sub(RESCUES_KEPT)) {
+        let _ = std::fs::remove_dir_all(extra);
+    }
+    Ok(Some(folder))
+}
+
+fn restore(p: &Path, file: &str) -> Result<(), String> {
+    let repo = open(p)?;
+    let head = repo.head().ok().and_then(|h| h.peel_to_tree().ok());
+    let committed = head.as_ref().is_some_and(|t| t.get_path(Path::new(file)).is_ok());
+    unstage(p, file)?;
+    if !committed {
+        let full = p.join(file);
+        return if full.is_file() { std::fs::remove_file(full).map_err(|x| x.to_string()) } else { Ok(()) };
+    }
+    let repo = open(p)?;
     let mut co = git2::build::CheckoutBuilder::new();
-    co.force().path(file);
+    co.force().disable_pathspec_match(true).path(file);
     repo.checkout_head(Some(&mut co)).map_err(e)
+}
+
+pub fn discard(p: &Path, file: &str) -> Result<(), String> {
+    rescue(p, Some(file))?;
+    restore(p, file)
+}
+
+pub fn discard_all(p: &Path) -> Result<(), String> {
+    if in_merge(p) {
+        return merge_abort(p);
+    }
+    rescue(p, None)?;
+    for f in file_states(p) {
+        restore(p, &f.path)?;
+    }
+    Ok(())
+}
+
+pub fn has_tracked_changes(p: &Path) -> bool {
+    file_states(p).iter().any(|f| !(f.staged.is_none() && f.unstaged == Some('A')))
 }
 
 pub fn author(repo: &Repository) -> Result<git2::Signature<'static>, String> {
@@ -160,6 +213,7 @@ pub fn revert(p: &Path, hash: &str) -> Result<(), String> {
 }
 
 pub fn reset_hard(p: &Path, rev: &str) -> Result<(), String> {
+    rescue(p, None)?;
     let repo = open(p)?;
     let target = repo.revparse_single(rev).map_err(e)?.peel(git2::ObjectType::Commit).map_err(e)?;
     repo.reset(&target, git2::ResetType::Hard, None).map_err(e)?;
@@ -299,7 +353,13 @@ pub fn merge(p: &Path, branch: &str) -> Result<Merged, String> {
         super::net::forward(&repo, &name, their.id(), "fast-forward")?;
         return Ok(Merged::FastForward);
     }
-    repo.merge(&[&ann], None, Some(git2::build::CheckoutBuilder::new().safe())).map_err(e)?;
+    if has_tracked_changes(p) {
+        return Err("Commit your changes first, then merge. Nothing was changed".into());
+    }
+    if let Err(x) = repo.merge(&[&ann], None, Some(git2::build::CheckoutBuilder::new().safe())) {
+        let _ = repo.cleanup_state();
+        return Err(format!("The merge could not start. Nothing was changed ({})", x.message()));
+    }
     let mut idx = repo.index().map_err(e)?;
     if idx.has_conflicts() {
         let c: Vec<String> = idx
@@ -318,6 +378,7 @@ pub fn merge(p: &Path, branch: &str) -> Result<Merged, String> {
     Ok(Merged::Merged(id.to_string()[..7].to_string()))
 }
 pub fn merge_abort(p: &Path) -> Result<(), String> {
+    rescue(p, None)?;
     let repo = open(p)?;
     repo.cleanup_state().map_err(e)?;
     repo.checkout_head(Some(git2::build::CheckoutBuilder::new().force())).map_err(e)
@@ -327,10 +388,17 @@ pub fn in_merge(p: &Path) -> bool {
 }
 
 pub fn resolve(p: &Path, file: &str, side: &str) -> Result<(), String> {
+    rescue(p, Some(file))?;
     let repo = open(p)?;
     let mut idx = repo.index().map_err(e)?;
     let want = if side == "theirs" { 3 } else { 2 };
-    let entry = idx.get_path(Path::new(file), want).ok_or("That side has no version of the file (deleted there)")?;
+    let Some(entry) = idx.get_path(Path::new(file), want) else {
+        if p.join(file).is_file() {
+            std::fs::remove_file(p.join(file)).map_err(|x| x.to_string())?;
+        }
+        idx.conflict_remove(Path::new(file)).map_err(e)?;
+        return idx.write().map_err(e);
+    };
     let blob = repo.find_blob(entry.id).map_err(e)?;
     std::fs::write(p.join(file), blob.content()).map_err(|x| x.to_string())?;
     idx.conflict_remove(Path::new(file)).map_err(e)?;

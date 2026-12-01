@@ -4,3 +4,6 @@ Order: 1 own recent changes, 2 git, 3 saves/overwrites/deletes, 4 crashes/freeze
 Rule for each finding: write it here, fix it, add a test when it can lose work.
 
 ## Findings
+- FIXED git: pull merged FETCH_HEAD's first entry (could be another branch); push ignored a server refusal; cancel-merge and discard destroyed work with no copy; non-ff pull/merge mixed staged work into the merge; failed commit left files staged, then "Discard all" deleted new ones; conflicts had no way out on the Changes page.
+- FIXED linked game file: New/Open kept the link, so Ctrl+S could overwrite the game's art.
+- OLD DAMAGE: repos pulled with Kiln <= 0.30.0 may hold "changes" that undo teammates' work (see report to owner).

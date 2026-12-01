@@ -1,4 +1,5 @@
 use super::*;
+use crate::tabs::projects::net;
 fn repo(name: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("kiln-commit-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
@@ -89,4 +90,99 @@ fn a_patch_becomes_numbered_rows_without_the_git_headers() {
     let rows = diff_rows(&patch);
     assert_eq!(rows.iter().map(|r| r.kind).collect::<String>(), "@ -+");
     assert_eq!((rows[2].old, rows[2].new, rows[3].new), (Some(3), None, Some(3)));
+}
+fn clone_of(origin: &Path, name: &str) -> PathBuf {
+    let mine = std::env::temp_dir().join(format!("kiln-commit-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&mine);
+    let r = git2::Repository::clone(origin.to_str().unwrap(), &mine).unwrap();
+    let mut c = r.config().unwrap();
+    c.set_str("user.name", "m").unwrap();
+    c.set_str("user.email", "m@example.com").unwrap();
+    mine
+}
+fn rescued(dir: &Path, file: &str) -> Vec<String> {
+    std::fs::read_dir(dir.join(".git").join(vcs::RESCUE))
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|e| std::fs::read_to_string(e.path().join(file)).ok())
+        .collect()
+}
+#[test]
+fn pull_takes_your_own_branch_not_whichever_the_server_listed_first() {
+    let origin = repo("branches-origin");
+    commit(&origin, "base", "first");
+    let main = net::branches(&origin)[0].0.clone();
+    net::new_branch(&origin, "aaa-experiment").unwrap();
+    commit(&origin, "experiment", "someone else's branch");
+    net::checkout(&origin, &main).unwrap();
+    let mine = clone_of(&origin, "branches-mine");
+    commit(&origin, "team", "team work");
+    net::pull(&mine, "").unwrap();
+    assert_eq!(std::fs::read_to_string(mine.join("a.txt")).unwrap(), "team");
+    net::new_branch(&mine, "only-here").unwrap();
+    assert!(net::pull(&mine, "").unwrap_err().contains("not on the server"));
+    for d in [origin, mine] {
+        let _ = std::fs::remove_dir_all(d);
+    }
+}
+#[test]
+fn work_thrown_away_is_kept_in_the_rescue_folder() {
+    let d = repo("rescue");
+    commit(&d, "saved", "first");
+    std::fs::write(d.join("a.txt"), "edited").unwrap();
+    std::fs::write(d.join("new.txt"), "brand new").unwrap();
+    std::fs::write(d.join("[1].txt"), "odd name").unwrap();
+    vcs::stage(&d, "new.txt").unwrap();
+    vcs::discard_all(&d).unwrap();
+    assert_eq!(std::fs::read_to_string(d.join("a.txt")).unwrap(), "saved");
+    assert!(vcs::file_states(&d).is_empty());
+    assert_eq!(rescued(&d, "new.txt"), ["brand new"]);
+    assert_eq!(rescued(&d, "a.txt"), ["edited"]);
+    assert_eq!(rescued(&d, "[1].txt"), ["odd name"]);
+    let _ = std::fs::remove_dir_all(d);
+}
+#[test]
+fn a_clash_never_loses_work_and_can_be_solved_or_cancelled() {
+    let origin = repo("clash-origin");
+    commit(&origin, "base", "first");
+    let mine = clone_of(&origin, "clash-mine");
+    commit(&origin, "theirs", "team");
+    std::fs::write(mine.join("a.txt"), "not committed").unwrap();
+    assert!(net::pull(&mine, "").is_err());
+    assert_eq!(std::fs::read_to_string(mine.join("a.txt")).unwrap(), "not committed");
+    commit(&mine, "mine", "my work");
+    std::fs::write(mine.join("other.txt"), "x").unwrap();
+    vcs::stage_all(&mine).unwrap();
+    assert!(net::pull(&mine, "").unwrap_err().contains("Commit your changes first"));
+    vcs::commit_staged(&mine, "other", false).unwrap();
+    assert!(net::pull(&mine, "").is_err());
+    assert!(vcs::in_merge(&mine));
+    vcs::merge_abort(&mine).unwrap();
+    assert!(!vcs::in_merge(&mine));
+    assert_eq!(std::fs::read_to_string(mine.join("a.txt")).unwrap(), "mine");
+    assert!(net::pull(&mine, "").is_err());
+    vcs::resolve(&mine, "a.txt", "theirs").unwrap();
+    vcs::finish_merge(&mine, "merged").unwrap();
+    assert_eq!(std::fs::read_to_string(mine.join("a.txt")).unwrap(), "theirs");
+    assert!(vcs::file_states(&mine).is_empty() && !vcs::in_merge(&mine));
+    for d in [origin, mine] {
+        let _ = std::fs::remove_dir_all(d);
+    }
+}
+#[test]
+fn a_push_after_a_teammate_says_so_instead_of_pretending() {
+    let bare = std::env::temp_dir().join(format!("kiln-commit-bare-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&bare);
+    let seed = repo("push-seed");
+    commit(&seed, "base", "first");
+    git2::build::RepoBuilder::new().bare(true).clone(seed.to_str().unwrap(), &bare).unwrap();
+    let (one, two) = (clone_of(&bare, "push-one"), clone_of(&bare, "push-two"));
+    commit(&one, "one", "one");
+    net::push(&one, "").unwrap();
+    commit(&two, "two", "two");
+    assert!(net::push(&two, "").is_err());
+    for d in [bare, seed, one, two] {
+        let _ = std::fs::remove_dir_all(d);
+    }
 }

@@ -237,13 +237,30 @@ pub fn pull(path: &Path, token: &str) -> Result<String, String> {
     let mut f = FetchOptions::new();
     f.remote_callbacks(cb(token.to_string()));
     r.fetch(&[] as &[&str], Some(&mut f), None).map_err(e)?;
-    let fh = repo.find_reference("FETCH_HEAD").and_then(|r| repo.reference_to_annotated_commit(&r)).map_err(e)?;
+    let fh = {
+        let head = repo.head().map_err(e)?;
+        let branch = head.shorthand().ok_or("Detached HEAD")?.to_string();
+        let tracked = repo
+            .find_branch(&branch, git2::BranchType::Local)
+            .ok()
+            .and_then(|b| b.upstream().ok())
+            .map(|u| u.into_reference())
+            .or_else(|| repo.find_reference(&format!("refs/remotes/origin/{branch}")).ok())
+            .ok_or_else(|| format!("The branch {branch} is not on the server yet. Press Push to put it there"))?;
+        repo.reference_to_annotated_commit(&tracked).map_err(e)?
+    };
     let (an, _) = repo.merge_analysis(&[&fh]).map_err(e)?;
     if an.is_up_to_date() {
         return Ok("Already up to date".into());
     }
     if !an.is_fast_forward() {
-        repo.merge(&[&fh], None, Some(git2::build::CheckoutBuilder::new().safe())).map_err(e)?;
+        if super::vcs::has_tracked_changes(path) {
+            return Err("You and your team both have new work. Commit your changes first, then pull. Nothing was changed".into());
+        }
+        if let Err(x) = repo.merge(&[&fh], None, Some(git2::build::CheckoutBuilder::new().safe())) {
+            let _ = repo.cleanup_state();
+            return Err(format!("The pull could not be merged. Nothing was changed ({})", x.message()));
+        }
         let mut idx = repo.index().map_err(e)?;
         if idx.has_conflicts() {
             let c: Vec<String> = idx
@@ -252,7 +269,7 @@ pub fn pull(path: &Path, token: &str) -> Result<String, String> {
                 .flatten()
                 .filter_map(|c| c.our.or(c.their).and_then(|x| String::from_utf8(x.path).ok()))
                 .collect();
-            return Err(format!("Both sides changed {}. Open the Changes page to resolve it", c.join(", ")));
+            return Err(format!("You and a teammate both changed {}. Open Git Tracker and pick which version to keep", c.join(", ")));
         }
         let tree = repo.find_tree(idx.write_tree().map_err(e)?).map_err(e)?;
         let sig = repo.signature().map_err(|_| "Set your name and email first".to_string())?;
@@ -282,9 +299,27 @@ pub fn push(path: &Path, token: &str) -> Result<String, String> {
     let mut r = repo.find_remote("origin").map_err(|_| "No remote yet: use Publish to GitHub")?;
     let head = repo.head().map_err(e)?;
     let b = head.shorthand().ok_or("Detached HEAD")?.to_string();
+    let refused = std::sync::Arc::new(std::sync::Mutex::new(None::<String>));
+    let heard = refused.clone();
+    let mut calls = cb(token.to_string());
+    calls.push_update_reference(move |_, why| {
+        if let (Some(why), Ok(mut slot)) = (why, heard.lock()) {
+            *slot = Some(why.to_string());
+        }
+        Ok(())
+    });
     let mut o = PushOptions::new();
-    o.remote_callbacks(cb(token.to_string()));
-    r.push(&[format!("refs/heads/{b}:refs/heads/{b}")], Some(&mut o)).map_err(e)?;
+    o.remote_callbacks(calls);
+    r.push(&[format!("refs/heads/{b}:refs/heads/{b}")], Some(&mut o)).map_err(|x| {
+        if x.code() == git2::ErrorCode::NotFastForward || x.message().contains("not present locally") {
+            "Your team pushed first. Pull their work, then push again".to_string()
+        } else {
+            e(x)
+        }
+    })?;
+    if let Some(why) = refused.lock().ok().and_then(|s| s.clone()) {
+        return Err(format!("The server refused the push, so your commits are not shared yet: {why}"));
+    }
     if let Ok(mut br) = repo.find_branch(&b, git2::BranchType::Local) {
         let _ = br.set_upstream(Some(&format!("origin/{b}")));
     }
