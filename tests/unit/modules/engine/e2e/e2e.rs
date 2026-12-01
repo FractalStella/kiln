@@ -5808,3 +5808,56 @@ fn e2e_inspector_gets_flags_layers_ranges_lists_and_undoes_sub_resource_edits() 
     h.state_mut().eng.need_refresh = true;
     until(&mut h, 20, "the sub-resource edit undone", |h| h.state().eng.props.iter().any(|p| p.n == "interpolation_mode" && p.s == before));
 }
+
+#[test]
+#[ignore]
+fn e2e_network_page_measures_a_running_multiplayer_game() {
+    if !need_engine() {
+        return;
+    }
+    let mut h = app();
+    let proj = new_game(&mut h, "2D project", "NetLive");
+    std::fs::write(proj.join("peer.gd"), "extends Node\n@rpc(\"any_peer\") func poke(_data: PackedByteArray):\n\tpass\n").unwrap();
+    std::fs::write(proj.join("main.gd"), "extends Node\nvar ends := []\nfunc _ready():\n\tfor side in [\"Server\", \"Client\"]:\n\t\tvar branch := Node.new()\n\t\tbranch.name = side\n\t\tadd_child(branch)\n\t\tvar api := SceneMultiplayer.new()\n\t\tget_tree().set_multiplayer(api, branch.get_path())\n\t\tvar peer := ENetMultiplayerPeer.new()\n\t\tif side == \"Server\":\n\t\t\tpeer.create_server(47231, 4)\n\t\telse:\n\t\t\tpeer.create_client(\"127.0.0.1\", 47231)\n\t\tapi.multiplayer_peer = peer\n\t\tvar talker := Node.new()\n\t\ttalker.name = \"Talker\"\n\t\ttalker.set_script(load(\"res://peer.gd\"))\n\t\tbranch.add_child(talker)\n\t\tends.append(talker)\nfunc _process(_d):\n\tvar client: Node = ends[1]\n\tif client.multiplayer.multiplayer_peer.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED:\n\t\tclient.poke.rpc_id(1, PackedByteArray(range(200)))\n").unwrap();
+    std::fs::write(proj.join("scenes/main.tscn"), "[gd_scene load_steps=2 format=3]\n\n[ext_resource type=\"Script\" path=\"res://main.gd\" id=\"1\"]\n\n[node name=\"Main\" type=\"Node\"]\nscript = ExtResource(\"1\")\n").unwrap();
+    station(&mut h, PLAY);
+    wait_frames(&mut h, 2);
+    click(&mut h, "Play");
+    until(&mut h, 40, "game host", |h| h.state().eng.game_host.is_some());
+    station(&mut h, STAGE);
+    wait_frames(&mut h, 2);
+    h.state_mut().eng.bottom = Bottom::Profiler;
+    h.state_mut().eng.show_bottom = true;
+    h.state_mut().eng.xf.x.netdbg.page = 1;
+    until(&mut h, 60, "traffic and remote calls", |h| {
+        let seen = &h.state().eng.xf.x.netdbg;
+        seen.bandwidth.iter().any(|b| b.0 > 100 || b.1 > 100) && seen.rpc.keys().any(|path| path.contains("Talker"))
+    });
+}
+
+#[test]
+#[ignore]
+fn e2e_selecting_a_camera_shows_its_picture_in_the_corner() {
+    if !need_engine() {
+        return;
+    }
+    let mut h = app();
+    let proj = new_game(&mut h, "3D project", "CornerCam");
+    std::fs::write(proj.join("scenes/cams.tscn"), "[gd_scene format=3]\n\n[node name=\"Main\" type=\"Node3D\"]\n\n[node name=\"Eye\" type=\"Camera3D\" parent=\".\"]\ntransform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 5)\n").unwrap();
+    station(&mut h, STAGE);
+    wait_frames(&mut h, 2);
+    until(&mut h, 40, "scene open", |h| h.state().eng.scene.is_some());
+    h.state_mut().eng.open_scene("res://scenes/cams.tscn".into());
+    until(&mut h, 30, "camera scene", |h| h.state().eng.scene.as_ref().is_some_and(|s| s.path.ends_with("cams.tscn")));
+    wait_frames(&mut h, 8);
+    let asked = |h: &mut H| {
+        h.state_mut().eng.host.as_mut().unwrap().eval("extends RefCounted\nfunc run():\n\tvar host = Engine.get_main_loop()\n\treturn \"%s|%s\" % [host.pip_path, str(host.pip_rect != null and host.pip_rect.visible)]\n")
+    };
+    h.state_mut().eng.select("Eye".into());
+    until(&mut h, 20, "the corner picture asked for", |h| h.state().eng.xf.nav.sent.as_ref().is_some_and(|s| s.pip == "Eye"));
+    wait_frames(&mut h, 10);
+    let waiting = asked(&mut h);
+    wait_frames(&mut h, 20);
+    let reply = waiting.recv_timeout(Duration::from_secs(20)).expect("no answer from the engine");
+    assert_eq!(reply.trim(), "Eye|true");
+}
