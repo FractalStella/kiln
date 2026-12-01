@@ -5512,6 +5512,7 @@ fn e2e_any_module_can_be_added_as_an_editor_and_the_selection_has_a_breadcrumb()
     );
 }
 
+#[cfg(unix)]
 #[test]
 #[ignore]
 fn e2e_a_computer_without_opengl_falls_back_to_the_mobile_renderer() {
@@ -6130,6 +6131,7 @@ fn e2e_paused_values_can_be_opened_changed_and_a_function_stop_works() {
     });
 }
 
+#[cfg(unix)]
 #[test]
 #[ignore]
 fn e2e_a_built_debug_game_stops_at_kilns_breakpoints() {

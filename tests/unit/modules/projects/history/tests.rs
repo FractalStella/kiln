@@ -62,6 +62,10 @@ fn a_clash_or_a_stale_list_changes_nothing() {
     let _ = std::fs::remove_dir_all(&d);
 }
 
+fn file_url(p: &Path) -> String {
+    format!("file:///{}", p.display().to_string().replace('\\', "/").trim_start_matches('/'))
+}
+
 #[test]
 fn a_submodule_is_listed_and_fetched_into_a_fresh_clone() {
     let part = repo("part");
@@ -70,7 +74,7 @@ fn a_submodule_is_listed_and_fetched_into_a_fresh_clone() {
     commit(&whole, "base", "0", "base");
     {
         let r = Repository::open(&whole).unwrap();
-        let url = format!("file://{}", part.display());
+        let url = file_url(&part);
         let mut module = r.submodule(&url, Path::new("lib"), true).unwrap();
         module.clone(None).unwrap();
         module.add_finalize().unwrap();
@@ -79,7 +83,7 @@ fn a_submodule_is_listed_and_fetched_into_a_fresh_clone() {
     commit_staged(&whole, "add lib", false).unwrap();
     let copy = std::env::temp_dir().join(format!("kiln-history-copy-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&copy);
-    Repository::clone(&format!("file://{}", whole.display()), &copy).unwrap();
+    Repository::clone(&file_url(&whole), &copy).unwrap();
     assert_eq!(submodules(&copy), vec![("lib".to_string(), false)]);
     update_submodules(&copy, "").unwrap();
     assert_eq!(std::fs::read_to_string(copy.join("lib/inside.txt")).unwrap(), "x");

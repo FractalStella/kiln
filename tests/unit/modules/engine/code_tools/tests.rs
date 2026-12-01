@@ -12,7 +12,8 @@ fn tasks_run_in_the_project_folder_and_their_output_comes_back() {
     let dir = std::env::temp_dir().join(format!("kiln-task-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join("marker.txt"), "here").unwrap();
-    let rx = run_task(&dir, &Task { name: "list".into(), command: "cat marker.txt".into() });
+    let rx =
+        run_task(&dir, &Task { name: "list".into(), command: if cfg!(windows) { "type marker.txt" } else { "cat marker.txt" }.into() });
     let lines: Vec<String> = rx.iter().collect();
     assert!(lines.iter().any(|l| l == "here") && lines.last().map(String::as_str) == Some("Finished"), "{lines:?}");
     write_json(&tasks_file(&dir), &vec![Task { name: "a".into(), command: "b".into() }]).unwrap();
