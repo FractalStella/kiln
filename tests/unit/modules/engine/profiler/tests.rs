@@ -70,3 +70,11 @@ fn chart_tops_are_round_numbers() {
     assert_eq!(nice_top(&[320.0]), 500.0);
     assert_eq!(nice_top(&[]), 0.001);
 }
+
+#[test]
+fn scene_cost_counts_the_expensive_things() {
+    let text = "[gd_scene format=3]\n[ext_resource type=\"Texture2D\" path=\"res://a.png\" id=\"1\"]\n[node name=\"R\" type=\"Node3D\"]\n[node name=\"Sun\" type=\"DirectionalLight3D\" parent=\".\"]\nshadow_enabled = true\n[node name=\"M\" type=\"MeshInstance3D\" parent=\".\"]\n[node name=\"P\" type=\"GPUParticles3D\" parent=\".\"]\namount = 300\n";
+    let c = scene_cost(text);
+    assert_eq!((c.nodes, c.meshes, c.lights, c.shadow_lights, c.particles, c.textures), (4, 1, 1, 1, 300, 1));
+    assert!(c.score > 50);
+}

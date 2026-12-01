@@ -233,6 +233,32 @@ pub(super) fn detect(project: &Path) -> Option<(usize, f32)> {
     best.filter(|b| b.1 >= 0.85)
 }
 
+/// Scene look switches the Graphics plugin sets on every WorldEnvironment (not project settings):
+/// Low, Medium, High, Ultra, Mobile, Web, Pixel art.
+pub(super) const ENV_ROWS: &[(&str, &str, [bool; 7])] = &[
+    ("kiln/env/ssao", "Ambient occlusion", [false, true, true, true, false, false, false]),
+    ("kiln/env/glow", "Glow", [false, true, true, true, true, false, false]),
+    ("kiln/env/ssr", "Screen-space reflections", [false, false, true, true, false, false, false]),
+    ("kiln/env/ssil", "Indirect light (SSIL)", [false, false, false, true, false, false, false]),
+    ("kiln/env/sdfgi", "Global illumination (SDFGI)", [false, false, false, true, false, false, false]),
+    ("kiln/env/volumetric_fog", "Volumetric fog", [false, false, true, true, false, false, false]),
+];
+
+pub(super) static PREVIEW_REQUEST: std::sync::Mutex<Option<serde_json::Value>> = std::sync::Mutex::new(None);
+
+pub(super) fn preset_settings(preset: usize) -> serde_json::Value {
+    let mut m = serde_json::Map::new();
+    for (full, _, _, values) in ROWS {
+        if !values[preset].is_empty() {
+            m.insert(full.to_string(), serde_json::Value::String(values[preset].trim_matches('"').to_string()));
+        }
+    }
+    for (key, _, on) in ENV_ROWS {
+        m.insert(key.to_string(), serde_json::Value::String(on[preset].to_string()));
+    }
+    serde_json::Value::Object(m)
+}
+
 pub(super) fn apply(project: &Path, preset: usize) -> Result<usize, String> {
     let f = project.join("project.godot");
     let mut text = std::fs::read_to_string(&f).map_err(|e| e.to_string())?;
@@ -263,6 +289,9 @@ pub(super) fn write_json(project: &Path) -> Result<(), String> {
             if !values[i].is_empty() {
                 m.insert(full.to_string(), serde_json::Value::String(values[i].trim_matches('"').to_string()));
             }
+        }
+        for (key, _, on) in ENV_ROWS {
+            m.insert(key.to_string(), serde_json::Value::String(on[i].to_string()));
         }
         presets.insert(name.to_string(), serde_json::Value::Object(m));
     }
@@ -375,6 +404,14 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut GfxUi, proj: &Path) {
                             f::value(ui, values[p].trim_matches('"'), diff);
                         });
                     }
+                    for (_, label, on) in ENV_ROWS {
+                        ui.horizontal(|ui| {
+                            f::left_label(ui, label, 230.0, 24.0, theme::BONE);
+                            f::value(ui, "scene's choice", false);
+                            ui.add_space(20.0);
+                            f::value(ui, if on[p] { "scene's choice" } else { "off in the game" }, !on[p]);
+                        });
+                    }
                 },
             );
         });
@@ -399,6 +436,24 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut GfxUi, proj: &Path) {
             "Adds the Graphics plugin with every preset, so the game can offer Low, Medium, High or Ultra in its own settings screen and remember the choice.",
         );
         ui.add_space(6.0);
+        ui.horizontal(|ui| {
+            if ui
+                .button(format!("Preview {} in the Stage", PRESETS[p].0))
+                .on_hover_text(
+                    "Shows anti-aliasing, 3D scale and scene effects of this preset in the Stage view without changing the project",
+                )
+                .clicked()
+            {
+                if let Ok(mut r) = PREVIEW_REQUEST.lock() {
+                    *r = Some(preset_settings(p));
+                }
+            }
+            if ui.button("End preview").clicked() {
+                if let Ok(mut r) = PREVIEW_REQUEST.lock() {
+                    *r = Some(serde_json::Value::Null);
+                }
+            }
+        });
         ui.horizontal(|ui| {
             if theme::primary_button(ui, "", &format!("Apply {}", PRESETS[p].0), "Writes these settings into project.godot").clicked() {
                 st.msg = match apply(proj, p) {

@@ -16,6 +16,8 @@ var presets := {}
 
 
 func _ready() -> void:
+	if get_tree().has_signal("scene_changed"):
+		get_tree().connect("scene_changed", func() -> void: apply_environment())
 	reload()
 	var save := get_node_or_null("/root/KilnSave")
 	var chosen := str(save.get_setting(SETTING, "")) if save != null else ""
@@ -97,12 +99,44 @@ func apply(name: String, remember: bool = true) -> bool:
 		RenderingServer.environment_set_volumetric_fog_volume_size(int(_number(s, env + "volumetric_fog/volume_size", 64)), int(_number(s, env + "volumetric_fog/volume_depth", 64)))
 	if s.has("rendering/global_illumination/sdfgi/probe_ray_count"):
 		RenderingServer.environment_set_sdfgi_ray_count(int(_number(s, "rendering/global_illumination/sdfgi/probe_ray_count", 1)) as RenderingServer.EnvironmentSDFGIRayCount)
+	_environment_settings = {}
+	for key in ["ssao", "glow", "ssr", "ssil", "sdfgi", "volumetric_fog"]:
+		if s.has("kiln/env/" + key):
+			_environment_settings[key] = _flag(s, "kiln/env/" + key, true)
+	apply_environment()
 	if remember:
 		var save := get_node_or_null("/root/KilnSave")
 		if save != null:
 			save.set_setting(SETTING, name)
 	applied.emit(name)
 	return true
+
+
+var _environment_settings := {}
+
+
+## Switches ambient occlusion, glow, reflections, SSIL, SDFGI and volumetric fog on every WorldEnvironment of the
+## current scene to match the chosen preset (only effects a preset turns off are turned off; on keeps your scene's choice).
+func apply_environment(root: Node = null) -> int:
+	if _environment_settings.is_empty():
+		return 0
+	var scene := root if root != null else (get_tree().current_scene if is_inside_tree() else null)
+	if scene == null:
+		return 0
+	var changed := 0
+	var holders: Array = scene.find_children("*", "WorldEnvironment", true, false)
+	if scene is WorldEnvironment:
+		holders.append(scene)
+	for holder in holders:
+		var env: Environment = holder.environment
+		if env == null:
+			continue
+		for key in _environment_settings:
+			var prop: String = key + "_enabled"
+			if not _environment_settings[key] and env.get(prop) == true:
+				env.set(prop, false)
+				changed += 1
+	return changed
 
 
 ## Every material a scene (and what it loads) uses, found without loading the scene into the tree.

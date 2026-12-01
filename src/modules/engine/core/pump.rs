@@ -42,6 +42,9 @@ impl Engine {
     }
 
     pub(super) fn pump_debug(&mut self) {
+        if let Some(request) = super::graphics::PREVIEW_REQUEST.lock().ok().and_then(|mut r| r.take()) {
+            self.call("graphics_preview", json!([request]), Rk::Quiet);
+        }
         if let Some(program) = fd::take_many("debug_built_game").and_then(|mut f| f.pop()) {
             match self.debug_built_game(&program) {
                 Ok(()) => notify(Level::Info, "Started the built game with the debugger: breakpoints and the Debugger panel work on it"),

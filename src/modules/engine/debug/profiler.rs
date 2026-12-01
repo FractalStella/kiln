@@ -48,6 +48,70 @@ pub fn sample_from(value: &Value) -> Sample {
     }
 }
 
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct SceneCost {
+    pub nodes: usize,
+    pub meshes: usize,
+    pub lights: usize,
+    pub shadow_lights: usize,
+    pub particles: u64,
+    pub sub_scenes: usize,
+    pub textures: usize,
+    pub score: u64,
+    pub notes: Vec<String>,
+}
+
+/// A rough cost of a scene from its .tscn text: what it holds and the usual expensive things.
+pub fn scene_cost(text: &str) -> SceneCost {
+    let mut c = SceneCost::default();
+    let mut kind = String::new();
+    for line in text.lines() {
+        let t = line.trim();
+        if t.starts_with("[node ") {
+            c.nodes += 1;
+            kind = t.split("type=\"").nth(1).and_then(|r| r.split('"').next()).unwrap_or("").to_string();
+            if t.contains("instance=") {
+                c.sub_scenes += 1;
+            }
+            if kind.contains("MeshInstance") || kind == "MultiMeshInstance3D" || kind == "CSGMesh3D" {
+                c.meshes += 1;
+            }
+            if kind.ends_with("Light3D") || kind.ends_with("Light2D") {
+                c.lights += 1;
+            }
+        } else if t.starts_with("[ext_resource") && (t.contains("Texture2D") || t.contains("CompressedTexture")) {
+            c.textures += 1;
+        } else if t.starts_with("shadow_enabled = true") && (kind.ends_with("Light3D") || kind.ends_with("Light2D")) {
+            c.shadow_lights += 1;
+        } else if let Some(n) = t.strip_prefix("amount = ").filter(|_| kind.contains("Particles")) {
+            c.particles += n.trim().parse::<u64>().unwrap_or(0);
+        }
+    }
+    if text.contains("[node ") && !text.lines().any(|l| l.trim().starts_with("amount = ")) {
+        let defaults = text.lines().filter(|l| l.contains("Particles") && l.trim().starts_with("[node ")).count() as u64;
+        c.particles += defaults * 8;
+    }
+    c.score = c.nodes as u64
+        + c.meshes as u64 * 4
+        + c.lights as u64 * 10
+        + c.shadow_lights as u64 * 40
+        + c.particles / 10
+        + c.textures as u64 * 2;
+    if c.shadow_lights > 4 {
+        c.notes.push(format!("{} lights cast shadows: each one draws the scene again. Keep it to a few.", c.shadow_lights));
+    }
+    if c.particles > 5000 {
+        c.notes.push(format!("{} particles in total: heavy on phones and the web.", c.particles));
+    }
+    if c.nodes > 3000 {
+        c.notes.push(format!("{} nodes: consider MultiMesh, TileMap layers or splitting the scene.", c.nodes));
+    }
+    if c.meshes > 500 {
+        c.notes.push(format!("{} meshes: each is a draw call unless they share materials and use MultiMesh.", c.meshes));
+    }
+    c
+}
+
 pub fn nice_top(values: &[f32]) -> f32 {
     let peak: f32 = values.iter().copied().fold(0.0_f32, f32::max).max(1e-3);
     let magnitude: f32 = 10.0_f32.powf(peak.log10().floor());
@@ -318,6 +382,32 @@ impl Engine {
             return;
         }
         egui::CollapsingHeader::new("Script functions").id_salt("script_functions").show(ui, |ui| self.functions_panel(ui));
+        if let (Some(scene), Some(project)) = (self.scene.as_ref().map(|s| s.path.clone()), self.project()) {
+            let file = project.join(scene.trim_start_matches("res://"));
+            if let Ok(text) = std::fs::read_to_string(&file) {
+                let cost = scene_cost(&text);
+                egui::CollapsingHeader::new(format!("Scene cost: {} ({})", cost.score, scene.rsplit('/').next().unwrap_or("")))
+                    .id_salt("scene_cost")
+                    .show(ui, |ui| {
+                        ui.label(
+                            RichText::new(format!(
+                                "{} nodes, {} meshes, {} lights ({} with shadows), {} particles, {} pictures, {} sub-scenes",
+                                cost.nodes, cost.meshes, cost.lights, cost.shadow_lights, cost.particles, cost.textures, cost.sub_scenes
+                            ))
+                            .size(12.0)
+                            .color(theme::BONE2),
+                        );
+                        for n in &cost.notes {
+                            crate::forge_ui::callout(ui, crate::forge_ui::Tone::Gold, n);
+                        }
+                        ui.label(
+                            RichText::new("An estimate from the scene file; Play and watch the charts for the real cost.")
+                                .size(11.0)
+                                .color(theme::BONE3),
+                        );
+                    });
+            }
+        }
         ui.horizontal_wrapped(|ui| {
             use crate::forge_ui::{Tone, chip, tip};
             let paused: bool = self.xf.x.prof.paused;
@@ -326,7 +416,7 @@ impl Engine {
             } else if paused {
                 ("Paused", Tone::Gold, "Recording is paused, so the charts hold still.")
             } else {
-                ("Recording", Tone::Moss, "Sampling the running game once a second.")
+                ("Recording", Tone::Moss, "Sampling the running game five times a second.")
             };
             tip(chip(ui, word, tone), word, why);
             if self.playing {

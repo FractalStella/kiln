@@ -1,0 +1,13 @@
+diff --git a/core/debugger/remote_debugger.cpp b/core/debugger/remote_debugger.cpp
+index 4764bbc..e0b503b 100644
+--- a/core/debugger/remote_debugger.cpp
++++ b/core/debugger/remote_debugger.cpp
+@@ -58,7 +58,7 @@ public:
+ 		}
+ 
+ 		uint64_t pt = OS::get_singleton()->get_ticks_msec();
+-		if (pt - last_perf_time < 1000) {
++		if (pt - last_perf_time < 200) {
+ 			return;
+ 		}
+ 		last_perf_time = pt;

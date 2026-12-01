@@ -3553,6 +3553,42 @@ func _refresh_scripts() -> void:
 					sc.source_code = src
 					sc.reload()
 
+var graphics_before := {}
+
+## Shows a graphics preset in the Stage view: anti-aliasing, 3D scale and the scene's environment effects. Null restores.
+func _api_graphics_preview(a):
+	var settings = a[0] if a.size() > 0 else null
+	if view == null:
+		return _err("No view")
+	var env_nodes: Array = view.find_children("*", "WorldEnvironment", true, false)
+	if settings == null or not (settings is Dictionary):
+		if not graphics_before.is_empty():
+			view.msaa_3d = graphics_before["msaa_3d"]
+			view.screen_space_aa = graphics_before["screen_space_aa"]
+			view.use_taa = graphics_before["use_taa"]
+			view.scaling_3d_scale = graphics_before["scale"]
+			for entry in graphics_before.get("env", []):
+				if is_instance_valid(entry[0]) and entry[0].environment != null:
+					entry[0].environment.set(entry[1], entry[2])
+			graphics_before = {}
+		return _ok()
+	if graphics_before.is_empty():
+		graphics_before = {"msaa_3d": view.msaa_3d, "screen_space_aa": view.screen_space_aa, "use_taa": view.use_taa, "scale": view.scaling_3d_scale, "env": []}
+	var aa := "rendering/anti_aliasing/quality/"
+	view.msaa_3d = int(float(settings.get(aa + "msaa_3d", 0))) as Viewport.MSAA
+	view.screen_space_aa = int(float(settings.get(aa + "screen_space_aa", 0))) as Viewport.ScreenSpaceAA
+	view.use_taa = str(settings.get(aa + "use_taa", "false")) == "true"
+	view.scaling_3d_scale = clampf(float(settings.get("rendering/scaling_3d/scale", 1.0)), 0.25, 2.0)
+	for holder in env_nodes:
+		var env: Environment = holder.environment
+		if env == null:
+			continue
+		for key in ["ssao", "glow", "ssr", "ssil", "sdfgi", "volumetric_fog"]:
+			if settings.has("kiln/env/" + key) and str(settings["kiln/env/" + key]) == "false" and env.get(key + "_enabled") == true:
+				graphics_before["env"].append([holder, key + "_enabled", true])
+				env.set(key + "_enabled", false)
+	return _ok()
+
 var run_opts: Dictionary = {}
 
 func _api_run_opts(a):
