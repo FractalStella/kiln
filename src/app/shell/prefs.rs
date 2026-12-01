@@ -17,6 +17,7 @@ pub struct Prefs {
     pub ui_scale: f32,
     pub rail_small: bool,
     pub wall: Vec<String>,
+    pub off_wall: Vec<String>,
     pub recent_by: BTreeMap<String, Vec<String>>,
     pub last_by: BTreeMap<String, String>,
     pub examples_asked: bool,

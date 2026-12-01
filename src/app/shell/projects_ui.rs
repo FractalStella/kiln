@@ -17,6 +17,7 @@ pub(super) struct ProjectUi {
     pub(super) games: Option<(Instant, PathBuf, Vec<PathBuf>)>,
     pub(super) new: Option<(String, PathBuf, bool)>,
     pub(super) settings: Option<PathBuf>,
+    pub(super) confirm_off: bool,
 }
 
 impl Shell {
@@ -142,7 +143,7 @@ impl Shell {
     }
     pub(super) fn load_forge(&mut self) {
         let Some(m) = suite::module("engine").filter(|m| suite::built(m.id)) else { return };
-        if !self.prefs.wall.iter().any(|w| w == m.id) {
+        if !self.prefs.wall.iter().any(|w| w == m.id) && !self.prefs.off_wall.iter().any(|w| w == m.id) {
             self.prefs.wall.insert(0, m.id.to_string());
         }
         if !self.open.iter().any(|o| o.id == m.id) {
@@ -896,7 +897,15 @@ impl Shell {
                 ui.add(egui::Label::new(egui::RichText::new(folder.display().to_string()).small().color(theme::BONE3)).truncate());
                 ui.add_space(8.0);
                 ui.horizontal(|ui| { if ui.add(crate::theme::main_button("Done")).clicked() { close = true; }
-                    if ui.button("Take off the list").on_hover_text("The folder and its files are not touched. Add it again any time").clicked() { forget = true; } });
+                    if !self.projects_ui.confirm_off && ui.button(egui::RichText::new("Take off the list…").color(theme::DANGER)).on_hover_text("You are asked first. The folder and its files are not touched").clicked() { self.projects_ui.confirm_off = true; } });
+                if self.projects_ui.confirm_off {
+                    ui.add_space(6.0);
+                    ui.label(egui::RichText::new("Take this project off the list? Its folder and files stay on your computer.").color(theme::WARN));
+                    ui.horizontal(|ui| {
+                        if ui.button(egui::RichText::new("Yes, take it off").color(theme::DANGER)).clicked() { forget = true; }
+                        if ui.button("Keep it").clicked() { self.projects_ui.confirm_off = false; }
+                    });
+                }
             });
             if about != p.about || pinned != p.pinned {
                 if about != p.about
@@ -922,7 +931,9 @@ impl Shell {
                 }
                 self.ws.forget(&folder);
                 self.save_workspace();
+                self.projects_ui.confirm_off = false;
             } else if close || window.should_close() {
+                self.projects_ui.confirm_off = false;
                 self.projects_ui.settings = None;
             }
         }

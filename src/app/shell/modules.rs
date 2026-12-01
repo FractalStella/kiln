@@ -149,7 +149,7 @@ impl Shell {
             self.baseline_frame = u64::MAX;
             return;
         };
-        if !suite::is_instance(m.id) && !self.prefs.wall.iter().any(|w| w == m.id) {
+        if !suite::is_instance(m.id) && !self.prefs.wall.iter().chain(&self.prefs.off_wall).any(|w| w == m.id) {
             self.prefs.wall.push(m.id.to_string());
         }
         if !self.open.iter().any(|o| o.id == m.id) {

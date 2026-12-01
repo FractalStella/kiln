@@ -163,7 +163,7 @@ impl Shell {
             let idx = self.tabs_of(m);
             self.reset_tabs(&idx);
             self.load_tabs(&idx, &all);
-            if !suite::is_instance(m.id) && !self.prefs.wall.iter().any(|w| w == m.id) {
+            if !suite::is_instance(m.id) && !self.prefs.wall.iter().chain(&self.prefs.off_wall).any(|w| w == m.id) {
                 self.prefs.wall.push(m.id.to_string());
             }
             if !self.open.iter().any(|o| o.id == m.id) {

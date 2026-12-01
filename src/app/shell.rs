@@ -921,7 +921,10 @@ impl eframe::App for Shell {
                     home::Act::Move(from, to) => {
                         move_on_wall(&mut self.prefs.wall, from.id, to.id);
                     }
-                    home::Act::RemoveMany(ids) => self.prefs.wall.retain(|w| !ids.iter().any(|i| i == w)),
+                    home::Act::RemoveMany(ids) => {
+                        self.prefs.wall.retain(|w| !ids.iter().any(|i| i == w));
+                        self.prefs.off_wall.extend(ids.iter().map(|i| i.to_string()));
+                    }
                     home::Act::AddCollection => crate::tabs::fd::pick_folder("collection_add", || {
                         crate::tabs::fd::Dialog::new().outside_projects().set_title("Folder to gather Kiln documents from")
                     }),
@@ -944,11 +947,13 @@ impl eframe::App for Shell {
                         }
                     }
                     home::Act::Add(m) => {
+                        self.prefs.off_wall.retain(|w| w != m.id);
                         if !self.prefs.wall.iter().any(|w| w == m.id) {
                             self.prefs.wall.push(m.id.to_string());
                         }
                     }
                     home::Act::Remove(m) => {
+                        self.prefs.off_wall.push(m.id.to_string());
                         self.prefs.wall.retain(|w| w != m.id);
                     }
                     home::Act::OpenDialog => self.open_dialog(ctx),
