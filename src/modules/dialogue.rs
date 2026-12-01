@@ -82,6 +82,7 @@ struct Stage {
     wait: Option<f32>,
     active: bool,
 }
+#[derive(Clone, Copy)]
 enum PromptKind {
     NewGraph,
     RenameGraph,
@@ -158,6 +159,7 @@ pub struct DialogueTab {
     status: String,
     export: Option<String>,
     prompt: Option<Prompt>,
+    reopen: Option<(PromptKind, &'static str)>,
     pick: Option<PickTex>,
     canvas_ms: f32,
     test_result: String,
@@ -198,6 +200,7 @@ impl DialogueTab {
             status: String::new(),
             export: None,
             prompt: None,
+            reopen: None,
             pick: None,
             canvas_ms: 0.0,
             test_result: String::new(),
@@ -1802,6 +1805,11 @@ impl DialogueTab {
     }
 
     fn prompt_window(&mut self, ctx: &egui::Context) {
+        if self.prompt.is_none()
+            && let Some((kind, title)) = self.reopen.take()
+        {
+            self.prompt = Some(Prompt { kind, title, text: String::new() });
+        }
         let Some(p) = &mut self.prompt else { return };
         let mut open = true;
         let mut ok = false;
@@ -1828,7 +1836,11 @@ impl DialogueTab {
             return;
         }
         if ok {
+            let again = ctx.input(|i| i.modifiers.command);
             let p = self.prompt.take().unwrap();
+            if again && !p.text.trim().is_empty() && !matches!(p.kind, PromptKind::RenameGraph) {
+                self.reopen = Some((p.kind, p.title));
+            }
             let name = p.text.trim().to_string();
             if name.is_empty() {
                 return;

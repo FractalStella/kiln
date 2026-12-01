@@ -432,6 +432,21 @@ impl DialogueTab {
             self.cv.card_fresh = true;
         }
     }
+    fn add_after_selected(&mut self, rect: Rect) {
+        let Some(n) = self.d.graphs.iter().find(|g| g.id == self.gid).and_then(|g| g.node(&self.sel)).cloned() else { return };
+        let free = (0..n.port_count()).find(|k| n.port_target(&n.port_id(*k)).is_empty());
+        let world = pos2(n.x, n.y + node_h(&n) + DOCK_GAP);
+        let origin = rect.min + self.cv.pan;
+        let at = origin + world.to_vec2() * self.cv.zoom;
+        let pos = pos2(
+            at.x.clamp(rect.left() + 8.0, (rect.right() - 270.0).max(rect.left() + 8.0)),
+            at.y.clamp(rect.top() + 8.0, (rect.bottom() - 360.0).max(rect.top() + 8.0)),
+        );
+        self.inline = None;
+        self.cv.card = None;
+        self.cv.menu = Some(Menu { pos, world: world + vec2(20.0, 10.0), from: free.map(|k| (n.id.clone(), k)) });
+    }
+
     pub(super) fn add_node_at(&mut self, ty: Ty, world: Pos2, from: Option<(String, usize)>) -> Option<String> {
         let gi = self.d.graphs.iter().position(|g| g.id == self.gid)?;
         let mut n = Node::new(ty, world.x.round(), world.y.round());
@@ -479,6 +494,9 @@ impl DialogueTab {
         #[cfg(test)]
         ui.data_mut(|d| d.insert_temp(egui::Id::new("story_canvas_for_tests"), rect));
         let ctx = ui.ctx().clone();
+        if self.prompt.is_none() && !self.sel.is_empty() && ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::Enter)) {
+            self.add_after_selected(rect);
+        }
         let Some(gi) = self.d.graphs.iter().position(|g| g.id == self.gid) else {
             if crate::theme::empty_state(ui, rect, "No conversation yet", "", &["New conversation"]).is_some() {
                 self.prompt = Some(super::Prompt {
@@ -935,9 +953,21 @@ impl DialogueTab {
                 egui::Area::new(egui::Id::NULL.with("dlg_add_menu")).order(egui::Order::Foreground).fixed_pos(pos).show(&ctx, |ui| {
                     egui::Frame::popup(ui.style()).show(ui, |ui| {
                         ui.set_min_width(250.0);
-                        ui.label(egui::RichText::new("Add node").small().color(DIM));
-                        for t in ADD_ORDER {
-                            if type_row(ui, t) {
+                        ui.label(egui::RichText::new("Add node: click, or press its number. Ctrl+Enter adds another").small().color(DIM));
+                        let numbers = [
+                            egui::Key::Num1,
+                            egui::Key::Num2,
+                            egui::Key::Num3,
+                            egui::Key::Num4,
+                            egui::Key::Num5,
+                            egui::Key::Num6,
+                            egui::Key::Num7,
+                            egui::Key::Num8,
+                            egui::Key::Num9,
+                        ];
+                        for (i, t) in ADD_ORDER.into_iter().enumerate() {
+                            let pressed = numbers.get(i).is_some_and(|k| ui.input_mut(|x| x.consume_key(egui::Modifiers::NONE, *k)));
+                            if type_row(ui, t) || pressed {
                                 pick = Some(t);
                             }
                         }
@@ -950,7 +980,13 @@ impl DialogueTab {
                 close = true;
             }
             if let Some(t) = pick {
-                self.add_node_at(t, world - vec2(20.0, 10.0), from);
+                let made = self.add_node_at(t, world - vec2(20.0, 10.0), from);
+                if let Some(id) = made {
+                    self.sel = id.clone();
+                    self.more.clear();
+                    self.cv.card = Some(id);
+                    self.cv.card_fresh = true;
+                }
                 self.cv.menu = None;
             } else if close {
                 self.cv.menu = None;
