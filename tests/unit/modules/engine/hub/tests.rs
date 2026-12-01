@@ -153,3 +153,19 @@ fn a_patch_finds_its_base_profile_and_cannot_loop() {
     assert!(base_profile(&project, "Gone").unwrap_err().contains("Gone"));
     let _ = std::fs::remove_dir_all(&project);
 }
+
+#[test]
+fn installed_kit_nobody_uses_is_flagged_until_a_script_or_event_uses_it() {
+    let d = std::env::temp_dir().join(format!("kiln-unused-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&d);
+    std::fs::create_dir_all(&d).unwrap();
+    std::fs::write(d.join("project.godot"), "config_version=5\n[application]\nconfig/name=\"x\"\n").unwrap();
+    let sel: HashSet<&'static str> = HashSet::from(["battle"]);
+    install_kits(&d, &with_deps(&sel)).unwrap();
+    assert!(unused_kits(&d).contains(&"battle"));
+    std::fs::write(d.join("ev.json"), "[{ \"command\": \"battle\", \"troop\": \"a\" }]").unwrap();
+    let after = unused_kits(&d);
+    assert!(!after.contains(&"battle"));
+    assert!(!after.contains(&"save"));
+    let _ = std::fs::remove_dir_all(&d);
+}

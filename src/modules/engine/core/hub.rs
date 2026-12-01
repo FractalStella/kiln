@@ -449,6 +449,55 @@ pub(super) fn command_docs() -> Vec<crate::ember::docs::Entry> {
         .collect()
 }
 
+pub(super) fn unused_kits(project: &Path) -> Vec<&'static str> {
+    let installed: Vec<String> = installed_kits(project);
+    let mut files: Vec<PathBuf> = vec![];
+    walk_files(project, project, &mut files, &["gd", "kn", "cs", "json", "tscn", "kdlg"]);
+    let skip: PathBuf = kit_dir(project);
+    let mut texts: Vec<(bool, String)> = vec![];
+    for file in files.iter().filter(|f| !f.starts_with(&skip) && !f.starts_with(project.join("addons"))) {
+        let json: bool = file.extension().is_some_and(|x| x == "json" || x == "kdlg");
+        if let Ok(text) = std::fs::read_to_string(file) {
+            texts.push((json, if json { text.chars().filter(|c| !c.is_whitespace()).collect() } else { text }));
+        }
+    }
+    let used_directly = |kit: &str| -> bool {
+        let class: Option<&str> = KITS.iter().find(|k| k.0 == kit).and_then(|k| k.4).map(|a| a.0);
+        let commands: Vec<String> = [
+            "battle",
+            "shop",
+            "inventory",
+            "quest",
+            "relation",
+            "advance_time",
+            "set_time",
+            "timer",
+            "background",
+            "tint",
+            "weather",
+            "picture",
+            "screen_clear",
+            "move_route",
+            "eval",
+            "cutscene",
+        ]
+        .iter()
+        .filter(|c| command_kit(c) == Some(kit))
+        .map(|c| format!("\"command\":\"{c}\""))
+        .collect();
+        texts.iter().any(|(json, text)| {
+            (!json && class.is_some_and(|c| text.contains(c))) || (*json && commands.iter().any(|c| text.contains(c.as_str())))
+        })
+    };
+    let direct: Vec<&'static str> = KITS.iter().map(|k| k.0).filter(|k| installed.iter().any(|i| i == k) && used_directly(k)).collect();
+    KITS.iter()
+        .filter(|k| installed.iter().any(|i| i == k.0))
+        .filter(|k| !direct.contains(&k.0))
+        .filter(|k| !KITS.iter().any(|other| direct.contains(&other.0) && with_deps(&HashSet::from([other.0])).contains(k.0)))
+        .map(|k| k.0)
+        .collect()
+}
+
 pub(super) fn installed_kits(project: &Path) -> Vec<String> {
     let dir = kit_dir(project);
     KITS.iter().filter(|k| KIT_FILES.iter().filter(|f| f.kit == k.0).all(|f| dir.join(f.name).is_file())).map(|k| k.0.to_string()).collect()
@@ -600,6 +649,17 @@ const CMDS: &[(&str, &str, &[Field])] = &[
 
 fn kit_cards(ui: &mut egui::Ui, proj: &Path, sel: &mut HashSet<&'static str>, remove: &mut Option<&'static str>) {
     use crate::forge_ui::{Tone, card, chip, tip};
+    let cache_id = egui::Id::new("kit_unused").with(proj);
+    let now = std::time::Instant::now();
+    let cached: Option<(std::time::Instant, Vec<&'static str>)> = ui.ctx().data(|d| d.get_temp(cache_id));
+    let unused: Vec<&'static str> = match cached {
+        Some((at, list)) if now.duration_since(at).as_secs() < 5 => list,
+        _ => {
+            let list = unused_kits(proj);
+            ui.ctx().data_mut(|d| d.insert_temp(cache_id, (now, list.clone())));
+            list
+        }
+    };
     for (id, name, desc, deps, _) in KITS {
         let st = kit_state(proj, id);
         let tone = match st {
@@ -628,6 +688,13 @@ fn kit_cards(ui: &mut egui::Ui, proj: &Path, sel: &mut HashSet<&'static str>, re
                         _ => "Not in this project. Tick it and press Install / update selected.",
                     },
                 );
+                if unused.contains(id) {
+                    tip(
+                        chip(ui, "Not used yet", Tone::Gold),
+                        "Not used yet",
+                        "No script, scene or event in this project uses this plugin, and no other plugin in use needs it. Use it or remove it.",
+                    );
+                }
                 if st != "Not installed"
                     && tip(
                         theme::sbtn(ui, "Remove"),
