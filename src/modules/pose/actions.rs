@@ -302,6 +302,31 @@ impl Pose {
                     }
                 }
             }
+            "skin_image" => fd::pick("pose_skin", || {
+                crate::tabs::fd::Dialog::new()
+                    .for_module(Some("pose"))
+                    .set_title("A picture for the skin")
+                    .add_filter("Pictures", &["png", "jpg", "jpeg", "webp"])
+            }),
+            "skin_template" => {
+                if let Some(p) = self.sel.and_then(|k| self.sc().props.get(k).cloned())
+                    && let Some(h) = body_of(&p)
+                {
+                    let drawn = look::skin::template(&h.v, &h.t, h.h, 1024);
+                    let mut bytes = std::io::Cursor::new(vec![]);
+                    if drawn.write_to(&mut bytes, image::ImageFormat::Png).is_ok() {
+                        crate::tabs::fd::save_bytes(
+                            || {
+                                crate::tabs::fd::Dialog::new()
+                                    .for_module(Some("pose"))
+                                    .add_filter("PNG", &["png"])
+                                    .set_file_name("skin_template.png")
+                            },
+                            bytes.into_inner(),
+                        );
+                    }
+                }
+            }
             "clip_from_model" => fd::pick("pose_retarget", || {
                 crate::tabs::fd::Dialog::new()
                     .for_module(Some("pose"))

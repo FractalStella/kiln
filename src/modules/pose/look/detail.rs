@@ -14,6 +14,9 @@ pub const ACCESSORIES: [&str; 10] =
 pub const OUTFITS: [&str; 7] = ["Casual", "Sporty", "Office", "Winter", "Beach", "Adventurer", "Night out"];
 pub const AGES: [&str; 5] = ["Child", "Teen", "Young adult", "Adult", "Elder"];
 pub const HAND_L: usize = 7;
+const EYE_GAP: f32 = 0.36;
+const EYE_HIGH: f32 = -0.025;
+const MOUTH_HIGH: f32 = -0.69;
 pub const HAND_R: usize = 10;
 
 pub fn outfit(l: &mut Look, i: usize) {
@@ -141,16 +144,16 @@ pub fn morph_face(l: &Look, h: &Human, v: &mut [Vec3]) {
         }
         let u = (*p - c) / r;
         let mut d = Vec3::ZERO;
-        let nose = bump(u, Vec3::new(0.0, -0.18, 1.0), Vec3::new(0.2, 0.22, 0.3));
+        let nose = bump(u, Vec3::new(0.0, -0.38, 1.0), Vec3::new(0.2, 0.22, 0.3));
         d.z += nose * f[3] * 0.12;
         d.x += u.x * nose * f[3] * 0.5;
-        d.z += bump(u, Vec3::new(0.0, -0.18, 1.0), Vec3::new(0.14, 0.14, 0.25)) * f[4] * 0.2;
-        d.x += u.x * bump(u, Vec3::new(0.0, -0.48, 0.85), Vec3::new(0.45, 0.14, 0.4)) * f[5] * 0.28;
-        let jaw = bump(Vec3::new(0.0, u.y, u.z), Vec3::new(0.0, -0.62, 0.35), Vec3::new(1.0, 0.3, 0.8));
+        d.z += bump(u, Vec3::new(0.0, -0.38, 1.0), Vec3::new(0.14, 0.14, 0.25)) * f[4] * 0.2;
+        d.x += u.x * bump(u, Vec3::new(0.0, MOUTH_HIGH, 0.85), Vec3::new(0.45, 0.14, 0.4)) * f[5] * 0.28;
+        let jaw = bump(Vec3::new(0.0, u.y, u.z), Vec3::new(0.0, -0.76, 0.35), Vec3::new(1.0, 0.3, 0.8));
         d.x += u.x * jaw * f[6] * 0.24;
-        d.y -= bump(u, Vec3::new(0.0, -0.9, 0.7), Vec3::new(0.35, 0.25, 0.45)) * f[7] * 0.2;
+        d.y -= bump(u, Vec3::new(0.0, -0.96, 0.7), Vec3::new(0.35, 0.25, 0.45)) * f[7] * 0.2;
         for sx in [-1.0f32, 1.0] {
-            let cheek = bump(u, Vec3::new(sx * 0.58, -0.28, 0.72), Vec3::new(0.28, 0.24, 0.35));
+            let cheek = bump(u, Vec3::new(sx * 0.58, -0.42, 0.72), Vec3::new(0.28, 0.24, 0.35));
             d += Vec3::new(sx * 0.6, 0.0, 0.8) * cheek * f[8] * 0.12;
             let ear = bump(u, Vec3::new(sx * 1.0, -0.05, -0.05), Vec3::new(0.2, 0.28, 0.28));
             d.x += sx * ear * f[9] * 0.2;
@@ -223,17 +226,21 @@ fn mix_u8(a: [u8; 3], b: [u8; 3], t: f32) -> [u8; 3] {
 
 pub fn eyes(l: &Look, skin: [u8; 3], face: &Face, out: &mut Vec<Piece>) {
     let mo = mood(l.expression);
-    let (size, gap, high) = (1.0 + l.face[0] * 0.35, 0.38 + l.face[1] * 0.09, 0.06 + l.face[2] * 0.1);
+    let (size, gap, high) = (1.0 + l.face[0] * 0.35, EYE_GAP + l.face[1] * 0.08, EYE_HIGH + l.face[2] * 0.08);
     let r = face.r;
-    let spot = |sx: f32| face.c + Vec3::new(sx * r.x * gap, r.y * high, r.z * 0.9);
-    let rad = Vec3::new(r.x * 0.15 * size, r.y * 0.12 * size, r.z * 0.07);
+    let spot = |sx: f32| face.at(sx * gap, high) + Vec3::new(0.0, 0.0, -r.z * 0.012);
+    let rad = Vec3::new(r.x * 0.125 * size, r.y * 0.058 * size, r.z * 0.035);
     for (name, col, forward, sz) in
         [("sclera", [245u8, 245, 245], 0.0f32, 1.0f32), ("iris", l.eyes, 0.07, 0.56), ("pupil", [20, 18, 18], 0.12, 0.26)]
     {
         let mut m = Mb::new();
         for (k, sx) in [1.0f32, -1.0].into_iter().enumerate() {
             if mo.lids[k] < 1.0 {
-                m.ellipsoid(spot(sx) + Vec3::Z * r.z * forward * 0.1, rad * Vec3::new(sz, sz, 1.0), &|_| true);
+                m.ellipsoid(
+                    spot(sx) + Vec3::Z * rad.z * forward * 3.0,
+                    rad * Vec3::new(sz * if sz < 1.0 { 0.62 } else { 1.0 }, sz.min(1.0) * if sz < 1.0 { 1.35 } else { 1.0 }, 1.0),
+                    &|_| true,
+                );
             }
         }
         head_piece(out, name, col, m, false);
@@ -243,18 +250,18 @@ pub fn eyes(l: &Look, skin: [u8; 3], face: &Face, out: &mut Vec<Piece>) {
         let at = spot(sx);
         let shut = mo.lids[k];
         if shut < 1.0 {
-            glint.ellipsoid(at + Vec3::new(rad.x * 0.16, rad.y * 0.2, r.z * 0.088), rad * 0.11, &|_| true);
+            glint.ellipsoid(at + Vec3::new(rad.x * 0.12, rad.y * 0.2, rad.z * 1.5), rad * 0.1, &|_| true);
         }
         if shut > 0.0 {
             let edge = 1.0 - shut * 2.0;
-            lid.ellipsoid(at + Vec3::Z * r.z * 0.018, rad * 1.1, &|u| u.y >= edge.min(0.92) || shut >= 1.0);
+            lid.ellipsoid(at + Vec3::Z * rad.z * 0.5, rad * 1.1, &|u| u.y >= edge.min(0.92) || shut >= 1.0);
         }
         let top = at.y + rad.y * (1.0 - shut * 1.5).max(-0.1);
         for s in 0..6 {
             let t = (s as f32 + 0.5) / 6.0 * 2.0 - 1.0;
             lash.ellipsoid(
-                Vec3::new(at.x + t * rad.x, top - t * t * rad.y * 0.45, at.z + r.z * 0.1),
-                Vec3::new(rad.x * 0.22, rad.y * 0.12, rad.z * 0.4),
+                Vec3::new(at.x + t * rad.x, top - t * t * rad.y * 0.45, at.z + rad.z * 1.45 - t * t * rad.z * 0.8),
+                Vec3::new(rad.x * 0.2, rad.y * 0.16, rad.z * 0.4),
                 &|_| true,
             );
         }
@@ -268,7 +275,7 @@ pub fn eyes(l: &Look, skin: [u8; 3], face: &Face, out: &mut Vec<Piece>) {
         for s in 0..7 {
             let t = (s as f32 + 0.5) / 7.0 * 2.0 - 1.0;
             let inward = -sx * t;
-            let y = (at.y - face.c.y) / r.y + 0.19 + mo.brow_lift - inward * mo.brow_tilt - t * t * 0.025;
+            let y = high + 0.13 + mo.brow_lift - inward * mo.brow_tilt - t * t * 0.025;
             let x = sx * gap + t * 0.2 * size;
             brow.ellipsoid(face.at(x, y) + Vec3::Z * r.z * 0.025, Vec3::new(r.x * 0.045, r.y * 0.022, r.z * 0.025), &|_| true);
         }
@@ -280,7 +287,7 @@ pub fn mouth(l: &Look, skin: [u8; 3], face: &Face, out: &mut Vec<Piece>) {
     let mo = mood(l.expression);
     let r = face.r;
     let half = 0.26 * (1.0 + l.face[5] * 0.28);
-    let y0 = -0.5;
+    let y0 = MOUTH_HIGH;
     let lip_col = if l.lipstick { l.lip } else { mix_u8(skin, [150, 60, 62], 0.45) };
     let mut lips = Mb::new();
     for lower in [false, true] {
@@ -323,18 +330,18 @@ pub fn makeup(l: &Look, skin: [u8; 3], face: &Face, out: &mut Vec<Piece>) {
     if l.blush {
         let mut m = Mb::new();
         for sx in [-1.0f32, 1.0] {
-            m.ellipsoid(face.at(sx * 0.56, -0.26) - Vec3::Z * r.z * 0.012, Vec3::new(r.x * 0.15, r.y * 0.075, r.z * 0.024), &|_| true);
+            m.ellipsoid(face.at(sx * 0.52, -0.38) - Vec3::Z * r.z * 0.012, Vec3::new(r.x * 0.15, r.y * 0.075, r.z * 0.024), &|_| true);
         }
         head_piece(out, "blush", mix_u8(skin, [220, 90, 100], 0.42), m, false);
     }
     if l.eyeshadow {
-        let (gap, high) = (0.38 + l.face[1] * 0.09, 0.06 + l.face[2] * 0.1);
+        let (gap, high) = (EYE_GAP + l.face[1] * 0.08, EYE_HIGH + l.face[2] * 0.08);
         let mut m = Mb::new();
         for sx in [-1.0f32, 1.0] {
             for s in 0..5 {
                 let t = (s as f32 + 0.5) / 5.0 * 2.0 - 1.0;
                 m.ellipsoid(
-                    face.at(sx * gap + t * 0.15, high + 0.12 - t * t * 0.035),
+                    face.at(sx * gap + t * 0.13, high + 0.075 - t * t * 0.03),
                     Vec3::new(r.x * 0.06, r.y * 0.035, r.z * 0.022),
                     &|_| true,
                 );
@@ -347,7 +354,7 @@ pub fn makeup(l: &Look, skin: [u8; 3], face: &Face, out: &mut Vec<Piece>) {
         let mut m = Mb::new();
         for k in 0..36 {
             let sx = if k % 2 == 0 { -1.0 } else { 1.0 };
-            let (x, y) = (sx * d.range(0.14, 0.62), d.range(-0.3, -0.08));
+            let (x, y) = (sx * d.range(0.14, 0.58), d.range(-0.38, -0.2));
             m.ellipsoid(face.at(x, y) + Vec3::Z * r.z * 0.004, Vec3::new(r.x * 0.014, r.y * 0.011, r.z * 0.012), &|_| true);
         }
         head_piece(out, "freckles", mix_u8(skin, [120, 70, 40], 0.55), m, false);
@@ -449,10 +456,36 @@ pub fn replaces(l: &Look, h: &Human, tri: usize) -> bool {
     (d == HAND_L && l.hands[0] > 0) || (d == HAND_R && l.hands[1] > 0)
 }
 
+fn refined(mut piece: Piece) -> Piece {
+    let mut middle: HashMap<(u32, u32), u32> = HashMap::new();
+    let triangles = std::mem::take(&mut piece.t);
+    let sources = std::mem::take(&mut piece.src);
+    let mut half = |piece: &mut Piece, a: u32, b: u32| {
+        *middle.entry((a.min(b), a.max(b))).or_insert_with(|| {
+            let (i, j) = (a as usize, b as usize);
+            piece.v.push((piece.v[i] + piece.v[j]) * 0.5);
+            piece.n.push((piece.n[i] + piece.n[j]).normalize_or_zero());
+            piece.w.push(piece.w[i]);
+            if !piece.base.is_empty() {
+                piece.base.push((piece.base[i] + piece.base[j]) * 0.5);
+            }
+            piece.v.len() as u32 - 1
+        })
+    };
+    for (t, from) in triangles.iter().zip(sources) {
+        let [a, b, c] = *t;
+        let (ab, bc, ca) = (half(&mut piece, a, b), half(&mut piece, b, c), half(&mut piece, c, a));
+        piece.t.extend([[a, ab, ca], [ab, b, bc], [ca, bc, c], [ab, bc, ca]]);
+        piece.src.extend([from; 4]);
+    }
+    piece
+}
+
 pub fn patterned(piece: Piece, pattern: u8, color: [u8; 3], unit: f32) -> Vec<Piece> {
     if pattern == 0 || piece.t.is_empty() {
         return vec![piece];
     }
+    let piece = refined(refined(piece));
     let (mut lo, mut hi) = (f32::MAX, f32::MIN);
     for v in &piece.v {
         lo = lo.min(v.y);
@@ -609,10 +642,10 @@ pub fn accessories(l: &Look, h: &Human, rest: &[Vec3], face: &Face, out: &mut Ve
     let (c, r) = (face.c, face.r);
     let has = |n: &str| ACCESSORIES.iter().position(|a| *a == n).is_some_and(|i| l.accessories & (1 << i) != 0);
     let col = l.acc_col;
-    let (gap, high) = (0.38 + l.face[1] * 0.09, 0.06 + l.face[2] * 0.1);
+    let (gap, high) = (EYE_GAP + l.face[1] * 0.08, EYE_HIGH + l.face[2] * 0.08);
     if has("Glasses") || has("Sunglasses") {
         let (mut frame, mut lens) = (Mb::new(), Mb::new());
-        let z = c.z + r.z * 1.07;
+        let z = face.at(gap, high).z.max(face.at(0.0, high - 0.1).z) + r.z * 0.05;
         for sx in [-1.0f32, 1.0] {
             let mid = Vec3::new(c.x + sx * r.x * gap, c.y + r.y * high, z);
             let n = 18;
@@ -700,12 +733,13 @@ pub fn accessories(l: &Look, h: &Human, rest: &[Vec3], face: &Face, out: &mut Ve
         let at = wrist - along * 0.025 * s;
         let x = along.any_orthonormal_vector();
         let y = along.cross(x);
-        let wide = rest
+        let around: Vec<f32> = rest
             .iter()
             .enumerate()
             .filter(|(i, v)| h.w[*i][0].0 == 6 && (**v - at).dot(along).abs() < 0.02 * s)
             .map(|(_, v)| ((*v - at) - along * (*v - at).dot(along)).length())
-            .fold(0.018 * s, f32::max);
+            .collect();
+        let wide = if around.is_empty() { 0.026 * s } else { around.iter().sum::<f32>() / around.len() as f32 }.clamp(0.018 * s, 0.036 * s);
         let mut m = Mb::new();
         let n = 18;
         let pt = |k: usize| {
@@ -717,6 +751,26 @@ pub fn accessories(l: &Look, h: &Human, rest: &[Vec3], face: &Face, out: &mut Ve
         }
         m.ellipsoid(at + Vec3::Z * wide * 1.1, Vec3::splat(0.017 * s), &|_| true);
         out.push(rigid("watch", col, m, 6, false));
+    }
+}
+
+pub fn curtain(m: &mut Mb, c: Vec3, r: Vec3, drop: f32, flare: f32) {
+    let (around, down) = (30, 9);
+    let point = |k: usize, row: usize| {
+        let a = 0.5 + (std::f32::consts::TAU - 1.0) * k as f32 / around as f32;
+        let t = row as f32 / down as f32;
+        let wide = 1.06 + (flare - 1.06) * t;
+        let sweep = if t > 0.75 { 1.0 - (t - 0.75) * 0.35 } else { 1.0 };
+        Vec3::new(
+            c.x + a.sin() * r.x * wide * sweep,
+            c.y + r.y * 0.25 - r.y * drop * t,
+            c.z + a.cos() * r.z * wide * 0.98 * sweep - r.z * 0.05,
+        )
+    };
+    for row in 0..down {
+        for k in 0..around {
+            m.quad(point(k, row), point(k, row + 1), point(k + 1, row + 1), point(k + 1, row));
+        }
     }
 }
 
@@ -763,7 +817,7 @@ pub fn strand_hair(face: &Face, style: u8, m: &mut Mb) {
         }
         _ => {
             m.ellipsoid(c + Vec3::new(0.0, r.y * 0.04, -r.z * 0.04), r * 1.05, &|u| !(u.z > 0.2 && u.y < 0.5) && u.y > 0.0);
-            let strands = 150;
+            let strands = 320;
             for k in 0..strands {
                 let a = 2.2 + (k as f32 / strands as f32) * 5.0;
                 let (y, wave) = (d.range(0.15, 0.85), d.range(0.0, std::f32::consts::TAU));
@@ -774,7 +828,7 @@ pub fn strand_hair(face: &Face, style: u8, m: &mut Mb) {
                 }
                 let mut at = c + u * r * 1.06;
                 let drop = r.y * d.range(1.7, 2.6) / 7.0;
-                let flat = Vec3::new(-u.z, 0.0, u.x).normalize_or(Vec3::X) * r.x * 0.055;
+                let flat = Vec3::new(-u.z, 0.0, u.x).normalize_or(Vec3::X) * r.x * 0.1;
                 for seg in 0..7 {
                     let out = if seg < 2 { Vec3::new(u.x, 0.0, u.z) * r.x * 0.14 } else { Vec3::ZERO };
                     let swing = Vec3::new(u.x, 0.0, u.z) * (wave + seg as f32).sin() * r.x * 0.035;
@@ -811,7 +865,7 @@ pub fn lag(p: &Prop, h: &Human, before: &[[f32; 3]]) -> [f32; 3] {
     (head(&earlier) - head(p)).clamp_length_max(0.12 * h.h / 1.7).to_array()
 }
 
-pub fn controls(ui: &mut egui::Ui, p: &mut Prop) {
+pub fn controls(ui: &mut egui::Ui, p: &mut Prop, todo: &mut Vec<&'static str>) {
     fn pick(ui: &mut egui::Ui, id: &str, label: &str, names: &[&str], v: &mut u8) {
         ui.horizontal(|ui| {
             ui.add_sized([76.0, 20.0], egui::Label::new(egui::RichText::new(label).color(theme::BONE2)));
@@ -862,6 +916,19 @@ pub fn controls(ui: &mut egui::Ui, p: &mut Prop) {
         crate::forge_ui::toggle(ui, &mut p.look.mouth_on, "draw mouth", "Lips, teeth and tongue");
     });
     part(ui, "Makeup and skin", |ui| {
+        ui.horizontal_wrapped(|ui| {
+            if ui.button("Skin picture…").on_hover_text("A picture wrapped round the body: see-through parts keep the skin tone").clicked()
+            {
+                super::skin::forget(&p.look.skin_image);
+                todo.push("skin_image");
+            }
+            if ui.button("Save template…").on_hover_text("The body's outline to paint over").clicked() {
+                todo.push("skin_template");
+            }
+            if !p.look.skin_image.is_empty() && crate::theme::small(ui, "Remove").clicked() {
+                p.look.skin_image.clear();
+            }
+        });
         let l = &mut p.look;
         ui.horizontal(|ui| {
             ui.checkbox(&mut l.lipstick, "Lipstick");

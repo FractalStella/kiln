@@ -59,3 +59,23 @@ fn e2e_an_exported_character_is_retargeted_by_the_engine() {
     assert!(text.contains("SKELETON") && text.contains("GeneralSkeleton"), "{text}");
     let _ = std::fs::remove_dir_all(root);
 }
+
+#[test]
+fn a_skin_picture_is_wrapped_on_the_body_and_exported_as_a_texture() {
+    let dir = std::env::temp_dir().join(format!("kiln-skin-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("paint.png");
+    image::RgbaImage::from_pixel(8, 8, image::Rgba([10, 200, 30, 255])).save(&file).unwrap();
+    let mut p = crate::modules::pose::Prop { kind: 0, figure: 1, ..Default::default() };
+    assert!(crate::modules::pose::body_of(&p).is_some(), "the built-in figures load in tests");
+    p.look.skin_image = file.display().to_string();
+    let bytes = super::build(&p, false, "Painted").unwrap();
+    let read = gltf::Gltf::from_slice(&bytes).unwrap();
+    let body = read.document.meshes().next().unwrap().primitives().next().unwrap();
+    assert!(body.material().pbr_metallic_roughness().base_color_texture().is_some());
+    assert!(body.get(&gltf::Semantic::TexCoords(0)).is_some());
+    assert_eq!(read.document.images().count(), 1);
+    let blob = read.blob.as_ref().expect("binary chunk");
+    assert!(read.document.views().all(|v| v.offset() + v.length() <= blob.len()));
+    let _ = std::fs::remove_dir_all(dir);
+}

@@ -201,6 +201,12 @@ impl Tab for Pose {
                 Err(_) => {}
             }
         }
+        if let Some(path) = fd::take("pose_skin")
+            && let Some(k) = self.sel
+            && let Some(prop) = self.sc_mut().props.get_mut(k)
+        {
+            prop.look.skin_image = path.display().to_string();
+        }
         if let Some(path) = fd::take("pose_retarget") {
             let figure = self.sel.and_then(|k| self.sc().props.get(k)).and_then(body_of);
             let ext = path.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();

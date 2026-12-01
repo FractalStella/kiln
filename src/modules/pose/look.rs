@@ -2,6 +2,7 @@ use super::*;
 
 pub mod detail;
 pub mod library;
+pub mod skin;
 
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
 #[serde(default)]
@@ -42,6 +43,7 @@ pub struct Look {
     pub body_hair: u8,
     pub bounce: bool,
     pub seed: u64,
+    pub skin_image: String,
 }
 impl Default for Look {
     fn default() -> Self {
@@ -82,6 +84,7 @@ impl Default for Look {
             body_hair: 0,
             bounce: true,
             seed: 1,
+            skin_image: String::new(),
         }
     }
 }
@@ -239,7 +242,11 @@ fn head_frame(h: &Human, rest: &[Vec3]) -> (Vec3, Vec3) {
         let y = jy(h, 4);
         return (Vec3::new(0.0, y + 0.1, 0.0), Vec3::new(0.09, 0.11, 0.1));
     }
-    ((lo + hi) * 0.5, (hi - lo) * 0.5)
+    let mut half = (hi - lo) * 0.5;
+    let mut centre = (lo + hi) * 0.5;
+    half.y = half.y.min(half.x * 1.22);
+    centre.y = hi.y - half.y;
+    (centre, half)
 }
 
 fn rigid(name: &'static str, color: [u8; 3], m: Mb, joint: u8, double: bool) -> Piece {
@@ -289,8 +296,8 @@ pub fn pieces(p: &Prop, h: &Human, rest: &[Vec3]) -> Vec<Piece> {
         5 => out.push(shell("bottom", l.bottom_col, h, rest, &nrm, thick * 0.7, &|t| hip_low(t) || all(t, &[11, 12, 14, 15]))),
         3 => {
             let (mut lo, mut hi) = (Vec3::splat(f32::MAX), Vec3::splat(f32::MIN));
-            for v in rest.iter() {
-                if v.y > y0 - 0.06 * s && v.y < y0 + 0.1 * s {
+            for (i, v) in rest.iter().enumerate() {
+                if matches!(h.w[i][0].0, 0 | 1 | 11 | 14) && v.y > y0 - 0.06 * s && v.y < y0 + 0.1 * s {
                     lo = lo.min(*v);
                     hi = hi.max(*v);
                 }
@@ -302,7 +309,7 @@ pub fn pieces(p: &Prop, h: &Human, rest: &[Vec3]) -> Vec<Piece> {
             for k in 0..n {
                 let (a0, a1) = (k as f32 / n as f32 * std::f32::consts::TAU, (k + 1) as f32 / n as f32 * std::f32::consts::TAU);
                 let pt = |a: f32, y: f32, f: f32| Vec3::new(c.x + a.cos() * r.x * f, y, c.z + a.sin() * r.z * f * 1.05);
-                let (t0, t1, b0, b1) = (pt(a0, top, 1.03), pt(a1, top, 1.03), pt(a0, bot, 1.35), pt(a1, bot, 1.35));
+                let (t0, t1, b0, b1) = (pt(a0, top, 1.03), pt(a1, top, 1.03), pt(a0, bot, 1.22), pt(a1, bot, 1.22));
                 m.quad(t0, b0, b1, t1);
                 m.quad(t0, t1, b1, b0);
             }
@@ -323,45 +330,18 @@ pub fn pieces(p: &Prop, h: &Human, rest: &[Vec3]) -> Vec<Piece> {
             let mut m = Mb::new();
             let big = r * 1.07;
             let style = l.hair_style;
-            let cap_keep = move |u: Vec3| !(u.z > 0.2 && u.y < 0.5) && if style == 1 { u.y > 0.25 } else { u.y > -0.15 };
+            let cap_keep = move |u: Vec3| {
+                let face = u.z > 0.15 && u.y < 0.6 - (u.x.abs() - 0.45).max(0.0) * 0.9;
+                !face && if style == 1 { u.y > 0.2 } else { u.y > -0.15 }
+            };
             if style <= 6 {
-                m.ellipsoid(c + Vec3::new(0.0, r.y * 0.04, -r.z * 0.04), big, &cap_keep);
+                m.ellipsoid(c + Vec3::new(0.0, r.y * 0.03, -r.z * 0.03), big, &cap_keep);
             } else {
                 detail::strand_hair(&detail::Face::new(h, rest), style, &mut m);
             }
-            if (2..=6).contains(&style) {
-                m.cuboid(
-                    Vec3::new(c.x - r.x * 0.92, c.y + r.y * 0.5, c.z + r.z * 0.7),
-                    Vec3::new(c.x + r.x * 0.92, c.y + r.y * 0.88, c.z + r.z * 1.08),
-                );
-            }
             match style {
-                3 => {
-                    m.cuboid(
-                        Vec3::new(c.x - r.x * 1.08, c.y - r.y * 0.85, c.z - r.z * 1.1),
-                        Vec3::new(c.x + r.x * 1.08, c.y + r.y * 0.2, c.z - r.z * 0.25),
-                    );
-                    for sx in [-1.0f32, 1.0] {
-                        let (a, b) = (c.x + sx * r.x * 1.12, c.x + sx * r.x * 0.82);
-                        m.cuboid(
-                            Vec3::new(a.min(b), c.y - r.y * 0.85, c.z - r.z * 1.1),
-                            Vec3::new(a.max(b), c.y + r.y * 0.1, c.z + r.z * 0.35),
-                        );
-                    }
-                }
-                4 => {
-                    m.cuboid(
-                        Vec3::new(c.x - r.x * 1.1, c.y - r.y * 3.3, c.z - r.z * 1.15),
-                        Vec3::new(c.x + r.x * 1.1, c.y + r.y * 0.2, c.z - r.z * 0.3),
-                    );
-                    for sx in [-1.0f32, 1.0] {
-                        let (a, b) = (c.x + sx * r.x * 1.14, c.x + sx * r.x * 0.84);
-                        m.cuboid(
-                            Vec3::new(a.min(b), c.y - r.y * 2.3, c.z - r.z * 1.0),
-                            Vec3::new(a.max(b), c.y + r.y * 0.1, c.z + r.z * 0.3),
-                        );
-                    }
-                }
+                3 => detail::curtain(&mut m, c, r, 0.95, 1.08),
+                4 => detail::curtain(&mut m, c, r, 2.7, 1.22),
                 5 => {
                     for k in 0..6 {
                         let f = k as f32;
@@ -498,7 +478,7 @@ pub fn ui(ui: &mut egui::Ui, p: &mut Prop, todo: &mut Vec<&'static str>) {
             p.look = Look::default();
         }
     });
-    detail::controls(ui, p);
+    detail::controls(ui, p, todo);
     theme::section(ui, "Character");
     ui.horizontal_wrapped(|ui| {
         if ui.button("Save character…").on_hover_text("The figure, body and look as a .kchar file").clicked() {

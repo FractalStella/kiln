@@ -107,6 +107,8 @@ struct Prim {
     w: Vec<[(u8, f32); 3]>,
     idx: Option<Vec<u32>>,
     double: bool,
+    uv: Option<Vec<[f32; 2]>>,
+    picture: Option<Vec<u8>>,
 }
 
 /// A skinned glTF (GLB bytes) of the figure: skeleton, body, clothes, hair. The figure is exported in a T-pose with its proportions baked in, standing on the floor.
@@ -176,7 +178,25 @@ fn build_inner(p: &Prop, vrm: bool, name: &str, clip: Option<(&str, clips::Keys)
             w: h.w.clone(),
             idx: Some(h.t.iter().enumerate().filter(|(k, _)| !look::detail::replaces(&q.look, h, *k)).flat_map(|(_, t)| *t).collect()),
             double: false,
+            uv: None,
+            picture: None,
         });
+    }
+    if let Some(painted) = look::skin::picture(&q.look.skin_image)
+        && let Some(body) = prims.last_mut().filter(|p| p.name == "body")
+    {
+        let shown: Vec<[u32; 3]> = body.idx.as_deref().unwrap_or_default().chunks(3).map(|c| [c[0], c[1], c[2]]).collect();
+        let (source, uv, made) = look::skin::unwrap_body(&rest, &shown, h.h);
+        body.v = source.iter().map(|i| body.v[*i]).collect();
+        body.n = source.iter().map(|i| body.n[*i]).collect();
+        body.w = source.iter().map(|i| body.w[*i]).collect();
+        body.col = None;
+        body.base = [1.0; 3];
+        body.idx = Some(made.into_iter().flatten().collect());
+        body.uv = Some(uv);
+        let mut bytes = std::io::Cursor::new(vec![]);
+        look::skin::flattened(&painted, q.color).write_to(&mut bytes, image::ImageFormat::Png).map_err(|e| e.to_string())?;
+        body.picture = Some(bytes.into_inner());
     }
     for pc in look::pieces(&q, h, &rest) {
         let v: Vec<Vec3> = pc.v.iter().zip(&pc.w).map(|(x, w)| skin_v(x, w) + Vec3::new(0.0, dy, 0.0)).collect();
@@ -190,11 +210,14 @@ fn build_inner(p: &Prop, vrm: bool, name: &str, clip: Option<(&str, clips::Keys)
             w: pc.w,
             idx: Some(pc.t.iter().flatten().copied().collect()),
             double: pc.double,
+            uv: None,
+            picture: None,
         });
     }
     let mut bin = Bin { data: vec![], views: vec![], accs: vec![] };
     let mut primitives = vec![];
     let mut materials = vec![];
+    let mut images = vec![];
     for (mi, pr) in prims.iter().enumerate() {
         let n = pr.v.len();
         let pos: Vec<f32> = pr.v.iter().flat_map(|p| p.to_array()).collect();
@@ -236,8 +259,18 @@ fn build_inner(p: &Prop, vrm: bool, name: &str, clip: Option<(&str, clips::Keys)
             let ib: Vec<u8> = ix.iter().flat_map(|i| i.to_le_bytes()).collect();
             prim["indices"] = json!(bin.acc(&ib, Some(34963), 5125, ix.len(), "SCALAR", None, false));
         }
+        if let Some(uv) = &pr.uv {
+            let flat: Vec<f32> = uv.iter().flatten().copied().collect();
+            prim["attributes"]["TEXCOORD_0"] = json!(bin.f32s(&flat, Some(34962), n, "VEC2", None));
+        }
         primitives.push(prim);
-        materials.push(json!({"name": pr.name, "pbrMetallicRoughness": {"baseColorFactor": [pr.base[0], pr.base[1], pr.base[2], 1.0], "metallicFactor": 0.0, "roughnessFactor": 0.85}, "doubleSided": pr.double}));
+        let mut material = json!({"name": pr.name, "pbrMetallicRoughness": {"baseColorFactor": [pr.base[0], pr.base[1], pr.base[2], 1.0], "metallicFactor": 0.0, "roughnessFactor": 0.85}, "doubleSided": pr.double});
+        if let Some(bytes) = &pr.picture {
+            let view = bin.view(bytes, None);
+            material["pbrMetallicRoughness"]["baseColorTexture"] = json!({"index": images.len()});
+            images.push(json!({"bufferView": view, "mimeType": "image/png"}));
+        }
+        materials.push(material);
     }
     let w_final: Vec<Mat4> = wp.iter().map(|w| shift * *w).collect();
     let mut nodes: Vec<Value> = vec![];
@@ -303,6 +336,12 @@ fn build_inner(p: &Prop, vrm: bool, name: &str, clip: Option<(&str, clips::Keys)
     }
     let mut doc = json!({"asset": {"version": "2.0", "generator": "Kiln"}, "scene": 0, "scenes": [{"nodes": [0, 17]}], "nodes": nodes, "meshes": [{"name": "Body", "primitives": primitives}], "materials": materials,
         "skins": [{"name": "Armature", "joints": (0..17).collect::<Vec<_>>(), "inverseBindMatrices": a_ibm, "skeleton": 0}], "accessors": bin.accs, "bufferViews": bin.views, "buffers": [{"byteLength": bin.data.len()}]});
+    if !images.is_empty() {
+        doc["textures"] = Value::Array((0..images.len()).map(|k| json!({"source": k})).collect());
+        doc["images"] = Value::Array(images);
+        doc["bufferViews"] = json!(bin.views);
+        doc["buffers"] = json!([{"byteLength": bin.data.len()}]);
+    }
     if !animations.is_empty() {
         doc["animations"] = json!(animations);
     }

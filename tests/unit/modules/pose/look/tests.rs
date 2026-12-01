@@ -75,7 +75,7 @@ fn a_pattern_keeps_every_triangle_in_one_of_two_colours() {
     let count = |p: &Prop| pieces(p, h, &rest).iter().filter(|c| c.name.starts_with("top")).map(|c| c.t.len()).sum::<usize>();
     let plain = count(&p);
     p.look.pattern = [2, 0];
-    assert_eq!(count(&p), plain);
+    assert_eq!(count(&p), plain * 16);
     assert!(pieces(&p, h, &rest).iter().any(|c| c.name == "top_pattern"));
 }
 
@@ -109,4 +109,73 @@ fn a_kept_character_has_a_file_and_a_picture_and_old_looks_still_load() {
     let old: Look = serde_json::from_str("{\"hair_style\":2,\"top\":1}").unwrap();
     assert_eq!((old.hair_style, old.top, old.accessories), (2, 1, 0));
     let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+#[ignore]
+fn picture_sheet_of_the_creator() {
+    let Ok(out) = std::env::var("KILN_SHOT_DIR") else { return };
+    let (w, h) = (360u32, 600u32);
+    let mut sheet = image::RgbaImage::new(w * 6, h * 2);
+    for i in 0..12u8 {
+        let mut p = woman();
+        detail::outfit(&mut p.look, (i % 7) as usize);
+        p.look.hair_style = i % 12;
+        p.look.eyes_on = true;
+        p.look.mouth_on = true;
+        p.look.expression = i % 9;
+        p.look.hands = [1 + i % 7, 1 + (i + 2) % 7];
+        p.look.pattern = [i % 5, 0];
+        p.look.lipstick = i % 2 == 0;
+        let human = body_of(&p).unwrap();
+        let (body, body_n) = skin(&p, human);
+        let rest = bulged(&p, human);
+        let (_, mats) = human_mats(&p, human);
+        let mut tris: Vec<([Vec3; 3], Vec3, [f32; 3])> = vec![];
+        for (k, t) in human.t.iter().enumerate() {
+            if detail::replaces(&p.look, human, k) {
+                continue;
+            }
+            tris.push((t.map(|v| body[v as usize]), body_n[t[0] as usize], rgbf(p.color)));
+        }
+        for piece in pieces(&p, human, &rest) {
+            let (v, n) = piece.posed(&mats);
+            for t in &piece.t {
+                tris.push((t.map(|i| v[i as usize]), n[t[0] as usize], piece.color));
+            }
+        }
+        let shot = library::raster(&tris, w, h);
+        image::imageops::overlay(&mut sheet, &shot, ((i % 6) as u32 * w) as i64, ((i / 6) as u32 * h) as i64);
+    }
+    sheet.save(std::path::Path::new(&out).join("creator.png")).unwrap();
+    let mut close = image::RgbaImage::new(500 * 4, 500);
+    for (k, (hair, face)) in [(2u8, 0u8), (7, 1), (11, 4), (9, 7)].into_iter().enumerate() {
+        let mut p = woman();
+        p.look.hair_style = hair;
+        p.look.expression = face;
+        p.look.eyes_on = true;
+        p.look.mouth_on = true;
+        p.look.accessories = if k == 1 { 1 } else { 0 };
+        let human = body_of(&p).unwrap();
+        let (body, body_n) = skin(&p, human);
+        let rest = bulged(&p, human);
+        let (_, mats) = human_mats(&p, human);
+        let low = rest.iter().map(|v| v.y).fold(f32::MIN, f32::max) - 0.36;
+        let mut tris: Vec<([Vec3; 3], Vec3, [f32; 3])> = vec![];
+        for t in &human.t {
+            if t.iter().all(|v| body[*v as usize].y > low) {
+                tris.push((t.map(|v| body[v as usize]), body_n[t[0] as usize], rgbf(p.color)));
+            }
+        }
+        for piece in pieces(&p, human, &rest) {
+            let (v, n) = piece.posed(&mats);
+            for t in &piece.t {
+                if t.iter().all(|i| v[*i as usize].y > low) {
+                    tris.push((t.map(|i| v[i as usize]), n[t[0] as usize], piece.color));
+                }
+            }
+        }
+        image::imageops::overlay(&mut close, &library::raster(&tris, 500, 500), k as i64 * 500, 0);
+    }
+    close.save(std::path::Path::new(&out).join("faces.png")).unwrap();
 }

@@ -119,6 +119,7 @@ pub(super) fn prop_tris(out: &mut Vec<T>, p: &Prop, pi: usize, meshes: &[Arc<Mes
         if let Some(h) = body_of(p) {
             let (v, n) = skin(p, h);
             let plain = p.color == [255, 255, 255];
+            let painted = look::skin::picture(&p.look.skin_image);
             for (k, t) in h.t.iter().enumerate() {
                 if look::detail::replaces(&p.look, h, k) {
                     continue;
@@ -129,6 +130,13 @@ pub(super) fn prop_tris(out: &mut Vec<T>, p: &Prop, pi: usize, meshes: &[Arc<Mes
                     Some(o) if plain => o,
                     Some(o) => [0, 1, 2].map(|i| o[i] * base[i]),
                     None => base,
+                };
+                let b0 = match &painted {
+                    Some(picture) => {
+                        let middle = (h.v[t[0] as usize] + h.v[t[1] as usize] + h.v[t[2] as usize]) / 3.0;
+                        look::skin::colour_at(picture, look::skin::wrap_point(middle, h.h), b0)
+                    }
+                    None => b0,
                 };
                 let c = if id == sel_id { mix(b0, EMBER, 0.5) } else { b0 };
                 out.push(T { v: t.map(|i| v[i as usize]), n: t.map(|i| n[i as usize]), c, id, env: 0 });
