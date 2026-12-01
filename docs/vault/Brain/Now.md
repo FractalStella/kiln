@@ -2,10 +2,11 @@
 
 ## 2026-12-01 gap session (read this first)
 - OWNER ORDER (overnight): work until 0 open gaps. Only then test, deploy and publish for Linux AND Windows, no need to ask. Also hunt for more gaps and close them. Never fake a zero.
-- All `- [ ]` lines are closed (0). `[~]` lines left: 52 (was 82). Plan: drop what is already built (cite evidence), close hand-test / real-device / login / outside-account items as not verified, build the rest. Told the owner [~] lines count.
-- Committed up to the exit-sound fix. REBUILD the Windows engine and both engine packs before publishing (kiln_host.cpp changed after the last pack build).
-- No clean full test run since the latest changes. Not installed. Not published. At 0: tools/test.sh full, tools/kit_test.sh, tools/view_parity.py, tools/test_windows.sh, version bump + CHANGES, site, install, publish both.
-- Scratch helpers (scratchpad, may vanish): one.sh runs one test with the engine, close.py moves a gap line to GapsDone.
+- All `- [ ]` lines are closed (0). `[~]` lines left: 52 (was 82). They count: not published, not installed.
+- True 0 needs an owner decision: some `[~]` items cannot be built here (macOS engine and notarisation, code signing and installers, DRM, Steam Workshop, Live2D/Spine, machine translation, email password reset, AI assistant, live share, extensions, legal review). Ask which to drop.
+- Largest buildable groups left: code editor (multi-cursor, folding, split, refactors), debugger extras, Ember types and completion, kit features plus Hub editors, tiles/bones/gizmos.
+- Before publishing: REBUILD the Windows engine and both engine packs (kiln_host.cpp and display server changed after the last Windows build). Then tools/test.sh full, tools/kit_test.sh, tools/view_parity.py, tools/test_windows.sh, version bump + CHANGES, site, install, publish both.
+- Only targeted tests ran since the last full suite.
 
 ## State
 - Released: 0.29.2 = commit 274a0c0. Later work is now in local commits (checkpoint 00b8f8e onward), not pushed. Never git checkout/reset/stash/clean here without asking.
