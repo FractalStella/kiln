@@ -72,6 +72,19 @@ impl Shell {
                         }
                         update_ui(ui);
                         if module.is_some() {
+                            let mut acts = vec![];
+                            if self.home.overview.data.git.as_ref().is_some_and(|g| g.behind > 0) || self.home.overview.busy().1 {
+                                self.home.overview.update_button(ui, &mut acts);
+                            }
+                            for a in acts {
+                                match a {
+                                    crate::overview::Do::Pull => self.home.overview.pull(&ctx),
+                                    crate::overview::Do::SignIn => {
+                                        crate::github_login::ask(self.home.overview.needs_sign_in.as_deref().unwrap_or(""))
+                                    }
+                                    _ => {}
+                                }
+                            }
                             if let Some(p) = self.ws.active().cloned() {
                                 let mut ask = None;
                                 ui.menu_button(

@@ -121,6 +121,7 @@ pub struct Overview {
     loaded_at: Option<Instant>,
     fetching: Option<mpsc::Receiver<Result<(), String>>>,
     fetched: Option<PathBuf>,
+    fetched_at: Option<Instant>,
     pulling: Option<mpsc::Receiver<Result<String, String>>>,
     pub welcome: Option<PathBuf>,
     pub changed: u64,
@@ -306,6 +307,7 @@ impl Overview {
         let (tx, rx) = mpsc::channel();
         self.fetching = Some(rx);
         self.fetched = Some(self.data.folder.clone());
+        self.fetched_at = Some(Instant::now());
         let folder = self.data.folder.clone();
         let ctx = ctx.clone();
         std::thread::spawn(move || {
@@ -358,7 +360,8 @@ impl Overview {
                 ctx.request_repaint();
             });
         }
-        if self.fetched.as_deref() != Some(folder) && self.data.git.as_ref().is_some_and(|g| !g.remote.is_empty()) && !cfg!(test) {
+        let stale = self.fetched_at.is_some_and(|t| t.elapsed().as_secs() >= 180) && self.needs_sign_in.is_none();
+        if (self.fetched.as_deref() != Some(folder) || stale) && self.data.git.as_ref().is_some_and(|g| !g.remote.is_empty()) && !cfg!(test) {
             self.fetch(ctx);
         }
         if let Some(rx) = &self.fetching
@@ -404,8 +407,8 @@ impl Overview {
             if theme::primary_button(
                 ui,
                 "import",
-                &format!("Update project ({} new {})", git.behind, if git.behind == 1 { "change" } else { "changes" }),
-                "Pull the new commits from the server",
+                &format!("Get the team's work ({} new)", git.behind),
+                "Your teammates pushed commits you don't have yet. This pulls them",
             )
             .clicked()
             {
