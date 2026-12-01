@@ -30,7 +30,6 @@ The user wants FULL coverage. Rule: whenever something is skipped, deferred, stu
 ## R6 3D: left out
 
 ## R7 Add-ons: left out
-- [~] 2026-11-23 Store builds: store art checks (Steam capsule/hero/logo and itch cover sizes), build history viewer, Upload to Steam via steamcmd (never run against Steam). Left: Windows installer
 
 ## Audit 2026-11-23: found missing ([[EngineAudit]], all closed by packages in [[Instructions]])
 - [~] 2026-11-23 W2 done: Library tab with globs/chips/thumbnails/zoom/metadata tooltip/Play this scene/Cast, Moments and Maps shelves, + Scene and + Part menus, Ctrl+N, drag assets into the view or tree, Shift+Space maximise, Stage commands in Ctrl+K, drag-toggle visibility, per-part lock, multi-select editing in Traits, reset-to-default arrows, undo history menu, viewport right-click create menu, floating/dockable panels with Docked/Floating/Hidden per panel, workspaces (Build, Animate, Review, Focus) and named layouts saved per project (kiln/stage.json), console with filters/fold/clear/click-to-open, welcome page for empty scenes, rename a file updates every reference, method rename updates scene connections, Find in files with replace preview, Clear project cache. Left: panel tear-off into a separate OS window (floating windows live inside the Kiln window), nothing hand-tested
@@ -42,7 +41,6 @@ The user wants FULL coverage. Rule: whenever something is skipped, deferred, stu
 
 ## Roadmap steps not started
 Every item above is assigned to R8–R17 in [[Engine]] ("Roadmap 2"). Items below are not in a section above:
-- [~] 2026-11-23 EULA.md draft, third-party notices regenerated (Godot icons credited), USER_GUIDE Engine section, `tools/package.sh` Linux archive with install script, crash logs already existed. Left: Windows installer (CI placeholder), website Engine page + release
 
 ## Done (move finished items here with a date)
 
