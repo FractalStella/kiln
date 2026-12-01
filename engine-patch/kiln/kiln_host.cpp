@@ -250,8 +250,21 @@ static void handle_commands(std::string &p_buf, bool &r_quit) {
 			String rp = String::utf8(line.c_str() + 8).strip_edges();
 			Ref<Resource> cached = ResourceCache::get_ref(rp);
 			Ref<CompressedTexture2D> ctex = cached;
+			SceneTree *tree = Object::cast_to<SceneTree>(OS::get_singleton()->get_main_loop());
 			if (ctex.is_valid()) {
 				ctex->load(ResourceFormatImporter::get_singleton()->get_internal_resource_path(rp));
+			} else if (!rp.ends_with(".gd") && cached.is_valid()) {
+				cached->reload_from_file();
+				if (g_game && tree && tree->get_current_scene() && tree->get_current_scene()->get_scene_file_path() == rp) {
+					tree->reload_current_scene();
+				}
+			} else if (rp.ends_with(".tscn") || rp.ends_with(".scn")) {
+				if (g_game && tree && tree->get_current_scene() && tree->get_current_scene()->get_scene_file_path() == rp) {
+					Ref<Resource> fresh = ResourceLoader::load(rp, "", ResourceFormatLoader::CACHE_MODE_REPLACE);
+					if (fresh.is_valid()) {
+						tree->reload_current_scene();
+					}
+				}
 			} else {
 				Ref<GDScript> sc = ResourceLoader::load(rp);
 				if (sc.is_valid() && FileAccess::exists(rp)) {

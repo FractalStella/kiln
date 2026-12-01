@@ -169,6 +169,12 @@ impl Engine {
         let changed: Vec<PathBuf> = std::mem::take(&mut self.xf.x.play_changed);
         for p in changed.into_iter().take(4) {
             let res: String = res_path(&root, &p);
+            if p.extension().and_then(|e| e.to_str()).is_some_and(|e| super::watch::AS_WRITTEN.contains(&e)) {
+                if let Some(g) = &mut self.game_host {
+                    g.greload(&res);
+                }
+                continue;
+            }
             let (tx, rx) = std::sync::mpsc::channel();
             let (b, r2) = (bin.clone(), root.clone());
             std::thread::spawn(move || {

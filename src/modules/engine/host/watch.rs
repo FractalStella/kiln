@@ -125,6 +125,7 @@ impl Drop for Watch {
     }
 }
 
+pub(super) const AS_WRITTEN: [&str; 3] = ["tscn", "scn", "tres"];
 pub(super) const IMPORTED: [&str; 14] =
     ["png", "jpg", "jpeg", "webp", "svg", "wav", "ogg", "mp3", "glb", "gltf", "ttf", "otf", "hdr", "exr"];
 fn ext(p: &Path) -> String {
@@ -223,7 +224,10 @@ impl Engine {
         }
         self.xf.x.lib_cache = None;
         if self.game_host.is_some() {
-            self.xf.x.play_changed.extend(modified.iter().filter(|p| IMPORTED.contains(&ext(p).as_str())).cloned());
+            self.xf
+                .x
+                .play_changed
+                .extend(modified.iter().filter(|p| IMPORTED.contains(&ext(p).as_str()) || AS_WRITTEN.contains(&ext(p).as_str())).cloned());
         }
         self.on_external_changes(&root, &modified);
     }

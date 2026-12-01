@@ -5653,3 +5653,56 @@ fn e2e_a_node_can_become_the_root_and_a_scene_can_be_inherited() {
     let child = std::fs::read_to_string(&made).unwrap();
     assert!(child.contains("instance=ExtResource") && !child.contains("name=\"Hat\""), "{child}");
 }
+
+#[test]
+#[ignore]
+fn e2e_saved_scenes_sounds_and_resources_reload_in_the_running_game() {
+    if !need_engine() {
+        return;
+    }
+    let mut h = app();
+    let proj = new_game(&mut h, "2D project", "LiveScene");
+    let wav = |seconds: u32| {
+        let rate = 8000u32;
+        let bytes = rate * seconds * 2;
+        let mut out = Vec::new();
+        out.extend(b"RIFF");
+        out.extend((36 + bytes).to_le_bytes());
+        out.extend(b"WAVEfmt ");
+        out.extend(16u32.to_le_bytes());
+        out.extend(1u16.to_le_bytes());
+        out.extend(1u16.to_le_bytes());
+        out.extend(rate.to_le_bytes());
+        out.extend((rate * 2).to_le_bytes());
+        out.extend(2u16.to_le_bytes());
+        out.extend(16u16.to_le_bytes());
+        out.extend(b"data");
+        out.extend(bytes.to_le_bytes());
+        out.resize(44 + bytes as usize, 0);
+        out
+    };
+    std::fs::write(proj.join("beep.wav"), wav(1)).unwrap();
+    std::fs::write(proj.join("stats.tres"), "[gd_resource type=\"Curve\" format=3]\n\n[resource]\nmin_value = 0.0\nmax_value = 3.0\n")
+        .unwrap();
+    std::fs::write(proj.join("main.gd"), "extends Node2D\nvar n := 0\nvar sound = preload(\"res://beep.wav\")\nvar stats = preload(\"res://stats.tres\")\nfunc _process(_d):\n\tn += 1\n\tif n % 20 == 0:\n\t\tprint(\"LIVE \", get_child_count(), \" \", int(sound.get_length()), \" \", int(stats.max_value))\n").unwrap();
+    let scene = |extra: &str| {
+        format!(
+            "[gd_scene load_steps=2 format=3]\n\n[ext_resource type=\"Script\" path=\"res://main.gd\" id=\"1\"]\n\n[node name=\"Main\" type=\"Node2D\"]\nscript = ExtResource(\"1\")\n{extra}"
+        )
+    };
+    std::fs::write(proj.join("scenes/main.tscn"), scene("")).unwrap();
+    station(&mut h, PLAY);
+    wait_frames(&mut h, 2);
+    click(&mut h, "Play");
+    until(&mut h, 40, "game host", |h| h.state().eng.game_host.is_some());
+    until(&mut h, 30, "first values", |h| log_count(h, "LIVE 0 1 3") > 0);
+    wait_frames(&mut h, 20);
+    std::fs::write(proj.join("beep.wav"), wav(3)).unwrap();
+    assert!(wait_for(&mut h, 40, |h| log_count(h, "LIVE 0 3 3") > 0), "the sound did not update");
+    std::fs::write(proj.join("stats.tres"), "[gd_resource type=\"Curve\" format=3]\n\n[resource]\nmin_value = 0.0\nmax_value = 8.0\n")
+        .unwrap();
+    assert!(wait_for(&mut h, 40, |h| log_count(h, "LIVE 0 3 8") > 0), "the resource did not update");
+    std::fs::write(proj.join("scenes/main.tscn"), scene("\n[node name=\"Added\" type=\"Node2D\" parent=\".\"]\n")).unwrap();
+    assert!(wait_for(&mut h, 40, |h| log_count(h, "LIVE 1 3 8") > 0), "the scene did not restart with the new node");
+    assert!(h.state().eng.playing);
+}
