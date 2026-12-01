@@ -249,13 +249,21 @@ impl Commit {
         }
         let mut did: Option<Result<(), String>> = None;
         let full = ui.available_width();
-        let height = (ui.clip_rect().bottom() - ui.cursor().top() - 6.0).clamp(430.0, 4000.0);
+        let room = ui.clip_rect().bottom() - ui.cursor().top() - 6.0;
+        let height = room.clamp(200.0, 4000.0);
+        let short = room < 430.0;
         if full >= 660.0 {
             ui.horizontal_top(|ui| {
                 let left = (full * 0.34).clamp(290.0, 400.0);
                 ui.allocate_ui_with_layout(vec2(left, height), egui::Layout::top_down(egui::Align::Min), |ui| {
                     ui.set_width(left);
-                    self.side(ui, height - 235.0, suggest, &mut did);
+                    if short {
+                        egui::ScrollArea::vertical().id_salt("commit_side").max_height(height).auto_shrink([false, false]).show(ui, |ui| {
+                            self.side(ui, 120.0, suggest, &mut did);
+                        });
+                    } else {
+                        self.side(ui, height - 235.0, suggest, &mut did);
+                    }
                 });
                 ui.add_space(6.0);
                 let right = ui.available_width();
