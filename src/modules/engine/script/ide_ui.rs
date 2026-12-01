@@ -1125,17 +1125,19 @@ impl Engine {
         if close_find {
             f.find = None;
         }
+        let selecting = egui::text_edit::TextEditState::load(&ctx, egui::Id::new(("ide_edit", &f.path)))
+            .and_then(|s| s.cursor.char_range())
+            .is_some_and(|r| r.primary.index.0 != r.secondary.index.0);
         if cs
+            && !selecting
             && ctx.memory(|m| m.has_focus(egui::Id::new(("ide_edit", &f.path))))
             && let Some(hint) = self.cs_signature(f)
         {
-            egui::Frame::NONE.inner_margin(egui::Margin::symmetric(8, 2)).show(ui, |ui| {
-                ui.add(
-                    egui::Label::new(egui::RichText::new(hint.replace('\n', "    ")).monospace().size(12.0).color(theme::EMBER_HI)).wrap(),
-                );
+            float_hint(&ctx, &f.path, |ui| {
+                ui.label(egui::RichText::new(hint.replace('\n', "    ")).monospace().size(12.0).color(theme::EMBER_HI));
             });
         }
-        if code && !cs && ctx.memory(|m| m.has_focus(egui::Id::new(("ide_edit", &f.path)))) {
+        if code && !cs && !selecting && ctx.memory(|m| m.has_focus(egui::Id::new(("ide_edit", &f.path)))) {
             let (l, c) = line_col(&f.text, f.cursor);
             let key = egui::Id::new(("sig", &f.path));
             let h = hash_of(&f.text) ^ (f.cursor as u64).wrapping_mul(0x9E37);
@@ -1154,9 +1156,9 @@ impl Engine {
             }
             let engine_hint: Option<String> = if sent_hint { self.engine_hint_for(&f.path) } else { None };
             if let Some(hint_text) = &engine_hint {
-                super::engine_complete::draw_hint(ui, hint_text);
+                float_hint(&ctx, &f.path, |ui| super::engine_complete::draw_hint(ui, hint_text));
             } else if let Some(sg) = sig {
-                ui.horizontal(|ui| {
+                float_hint(&ctx, &f.path, |ui| {
                     ui.spacing_mut().item_spacing.x = 0.0;
                     ui.label(egui::RichText::new(format!("{}(", sg.name)).monospace().size(12.0).color(theme::BONE2));
                     for (i, p) in sg.params.iter().enumerate() {
@@ -1580,6 +1582,11 @@ impl Engine {
                         if code {
                             self.symbol_menu(&out.response, f);
                         }
+                        {
+                            let at = galley.pos_from_cursor(CCursor::new(f.cursor));
+                            let spot = top + at.left_top().to_vec2();
+                            ctx.data_mut(|d| d.insert_temp(egui::Id::new(("ide_hint_at", &f.path)), spot));
+                        }
                         // completion popup
                         if out.response.changed() && focused && cs {
                             self.cs_typed(f);
@@ -1587,7 +1594,8 @@ impl Engine {
                         if out.response.changed() && focused && code && !cs {
                             let (l, c) = line_col(&f.text, f.cursor);
                             let before: String = f.text.split('\n').nth(l).unwrap_or("").chars().take(c).collect();
-                            let trig = before.chars().last().is_some_and(|ch| ch.is_alphanumeric() || ch == '_' || ch == '.');
+                            let trig = before.chars().last().is_some_and(|ch| ch.is_alphanumeric() || ch == '_' || ch == '.')
+                                && !quiet_spot(&before, style == ember::Style::Cs);
                             if trig && self.request_engine_completion(&f.path, f.kind, &f.text, f.cursor, false) {
                             } else if trig {
                                 let (start, items) = ide::complete(&f.text, style, l, c, &self.db, &self.project_classes);
@@ -2371,3 +2379,40 @@ impl Engine {
 #[cfg(test)]
 #[path = "../../../../tests/unit/modules/engine/ide_ui/save_safety_tests.rs"]
 mod save_safety_tests;
+
+fn float_hint(ctx: &egui::Context, path: &Path, add: impl FnOnce(&mut egui::Ui)) {
+    let Some(at) = ctx.data(|d| d.get_temp::<egui::Pos2>(egui::Id::new(("ide_hint_at", path)))) else { return };
+    egui::Area::new(egui::Id::new(("ide_hint", path)))
+        .order(egui::Order::Foreground)
+        .pivot(egui::Align2::LEFT_BOTTOM)
+        .fixed_pos(at - egui::vec2(0.0, 3.0))
+        .interactable(false)
+        .show(ctx, |ui| {
+            egui::Frame::popup(ui.style()).show(ui, |ui| {
+                ui.horizontal(add);
+            });
+        });
+}
+
+pub(super) fn quiet_spot(before: &str, braces: bool) -> bool {
+    let mut quote: Option<char> = None;
+    let mut chars = before.chars().peekable();
+    while let Some(c) = chars.next() {
+        match quote {
+            Some(q) => {
+                if c == '\\' {
+                    chars.next();
+                } else if c == q {
+                    quote = None;
+                }
+            }
+            None => match c {
+                '"' | '\'' => quote = Some(c),
+                '#' if !braces => return true,
+                '/' if braces && chars.peek() == Some(&'/') => return true,
+                _ => {}
+            },
+        }
+    }
+    quote.is_some()
+}

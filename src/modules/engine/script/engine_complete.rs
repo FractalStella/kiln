@@ -87,12 +87,18 @@ pub(super) fn completion_kind(kind: i64) -> char {
 
 fn prefix_rank(candidate: &str, prefix: &str) -> Option<u8> {
     if prefix.is_empty() {
+        return Some(2);
+    }
+    if candidate == prefix {
         return Some(0);
+    }
+    if candidate.starts_with(prefix) {
+        return Some(1);
     }
     let candidate: String = candidate.to_lowercase();
     let prefix: String = prefix.to_lowercase();
     if candidate.starts_with(&prefix) {
-        return Some(0);
+        return Some(2);
     }
     let mut wanted = prefix.chars().peekable();
     for character in candidate.chars() {
@@ -100,11 +106,11 @@ fn prefix_rank(candidate: &str, prefix: &str) -> Option<u8> {
             wanted.next();
         }
     }
-    if wanted.peek().is_none() { Some(1) } else { None }
+    if wanted.peek().is_none() { Some(3) } else { None }
 }
 
 pub(super) fn engine_items(items: &Value, prefix: &str) -> Vec<eide::Item2> {
-    let mut ranked: Vec<(u8, i64, eide::Item2)> = Vec::new();
+    let mut ranked: Vec<(u8, i64, usize, eide::Item2)> = Vec::new();
     for item in items.as_array().map(|list| list.as_slice()).unwrap_or(&[]) {
         let display: &str = item["display"].as_str().unwrap_or("");
         let insert: &str = item["insert"].as_str().unwrap_or(display);
@@ -119,12 +125,13 @@ pub(super) fn engine_items(items: &Value, prefix: &str) -> Vec<eide::Item2> {
         ranked.push((
             rank,
             item["location"].as_i64().unwrap_or(1024),
+            if prefix.is_empty() { 0 } else { matchable.chars().count() },
             eide::Item2 { label: display.to_string(), insert: insert.to_string(), detail, kind: completion_kind(kind) },
         ));
     }
-    ranked.sort_by(|first, second| (first.0, first.1, &first.2.label).cmp(&(second.0, second.1, &second.2.label)));
+    ranked.sort_by(|first, second| (first.0, first.1, first.2, &first.3.label).cmp(&(second.0, second.1, second.2, &second.3.label)));
     let mut seen: std::collections::HashSet<String> = std::collections::HashSet::new();
-    ranked.into_iter().filter(|(_, _, item)| seen.insert(item.label.clone())).take(MAX_ITEMS).map(|(_, _, item)| item).collect()
+    ranked.into_iter().filter(|(_, _, _, item)| seen.insert(item.label.clone())).take(MAX_ITEMS).map(|(_, _, _, item)| item).collect()
 }
 
 pub(super) fn type_receiver(text: &str, start: usize) -> Option<String> {

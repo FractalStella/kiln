@@ -907,7 +907,7 @@ pub fn complete(src: &str, style: Style, line: usize, col: usize, db: &Db, extra
             Some((s + if i.kind == 'v' { 3 } else { 0 }, i))
         })
         .collect();
-    scored.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.label.cmp(&b.1.label)));
+    scored.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.label.len().cmp(&b.1.label.len())).then(a.1.label.cmp(&b.1.label)));
     let mut seen = HashSet::new();
     let mut res = vec![];
     for (_, i) in scored {
