@@ -6,8 +6,8 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 ED="${1:-full}"; VER=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2); NAME="kiln-$VER-$ED-linux-x86_64"; OUT="dist/$NAME"
 rm -rf "$OUT"; mkdir -p "$OUT/engine"
-if [ "$ED" = kiln ]; then cargo build --release --no-default-features --features kiln; else cargo build --release; fi
-install -m755 target/release/kiln-rs "$OUT/kiln"
+if [ "$ED" = kiln ]; then nice -n 19 cargo build --profile dist --no-default-features --features kiln; else nice -n 19 cargo build --profile dist; fi
+install -m755 target/dist/kiln-rs "$OUT/kiln"
 if [ "$ED" != kiln ]; then
   GODOT="${KILN_GODOT_BUILD:-$HOME/Projects/base/godot-src/bin/godot.linuxbsd.editor.x86_64}"; [ -f "$GODOT" ] || { echo "engine build not found: $GODOT"; exit 1; }
   install -m755 "$GODOT" "$OUT/engine/kiln-godot"; G="$(dirname "$(dirname "$GODOT")")"

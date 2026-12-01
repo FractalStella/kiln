@@ -24,3 +24,6 @@ for target in template_release template_debug; do
 done
 echo "$VERSION" > "$OUT/version.txt"
 du -sh "$OUT"
+if [ "${KILN_TEMPLATES_SLIM:-1}" = 1 ]; then
+  KILN_SLIM_OUT="$KILN/dist/templates/slim" "$KILN/tools/slim_templates.sh" 2d
+fi

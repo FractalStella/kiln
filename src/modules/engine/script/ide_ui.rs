@@ -571,6 +571,14 @@ impl Engine {
         let mut files = vec![];
         walk(&root, &mut files);
         files.retain(|p| std::fs::metadata(p).and_then(|m| m.modified()).is_ok_and(|t| t > since));
+        if self.engine_lint_ready() {
+            files.retain(|p| {
+                let text = std::fs::read_to_string(p).unwrap_or_default();
+                let checked = self.xf.x.lint.seen.get(&self.res_of(p)).is_some_and(|s| s.stamp == hash_of(&text));
+                let has_error = self.project_diags.iter().any(|(path, d)| path == p && !d.warn);
+                !checked || has_error
+            });
+        }
         files
     }
 

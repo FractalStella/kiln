@@ -657,6 +657,26 @@ pub(super) fn ui(ui: &mut egui::Ui, proj: &Path) -> Option<(String, String)> {
             signing_ui(ui, proj, &mut ed, sel, &game);
             super::android_setup::panel(ui);
         }
+        if p.platform == "Linux" || p.platform == "Linux/X11" {
+            let slim =
+                crate::shell::data_dir(false).map(|d| d.join("engine").join("templates").join("slim").join("linux_release_2d.x86_64"));
+            if let Some(slim) = slim.filter(|s| s.is_file()) {
+                let using = opt(&p, "custom_template/release").is_some_and(|v| v.contains("linux_release_2d"));
+                let mut on = using;
+                if crate::forge_ui::toggle(
+                    ui,
+                    &mut on,
+                    "Small 2D-only engine",
+                    "Kiln's slim template without 3D or XR: a much smaller game download for 2D games",
+                ) {
+                    set_opt(
+                        &mut p,
+                        "custom_template/release",
+                        if on { format!("\"{}\"", slim.to_string_lossy().replace('\\', "/")) } else { "\"\"".into() },
+                    );
+                }
+            }
+        }
         let _ = qv("");
         if p != before {
             if let Some(slot) = ed.list.get_mut(sel) {

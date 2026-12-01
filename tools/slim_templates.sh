@@ -9,7 +9,7 @@ case "$KIND" in
   small) EXTRA="module_openxr_enabled=no module_mobile_vr_enabled=no module_webxr_enabled=no module_camera_enabled=no module_webrtc_enabled=no" ;;
   *) echo "usage: $0 [2d|small]"; exit 2 ;;
 esac
-OUT="$PWD/dist/templates"
+OUT="${KILN_SLIM_OUT:-$PWD/dist/templates/slim}"
 mkdir -p "$OUT"
 cd "$SRC"
 "$SCONS" platform=linuxbsd target=template_release debug_symbols=no module_mono_enabled=no optimize=size extra_suffix="kiln_$KIND" $EXTRA -j"${KILN_BUILD_JOBS:-$(nproc)}"
