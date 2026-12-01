@@ -2,6 +2,8 @@
 
 Method: code search across `src/`, `assets/`, `engine-patch/`, `tools/`, plus reading the main hits. Nothing was run for this audit. "Found" means the code exists, not that it was tested. "Not found" means my searches missed it, so it may exist under another name. Numbers follow the order of `- [~]` lines in [[Gaps]] on 2026-12-01.
 
+Lines 2, 7, 10, 25 and 51 were closed on 2026-12-01 (owner order). Numbers below still follow the old list of 51.
+
 ## Already there (3)
 - 2 Windows engine CI job: `.github/workflows/release.yml` `engine-windows` (never run).
 - 7 Project settings: settings page with Advanced, plugins tab, `inspect/presets_ed.rs`, `inspect/import_ed.rs`, pad and mouse events in `inspect/projset.rs`.
