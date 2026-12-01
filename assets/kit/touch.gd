@@ -36,6 +36,19 @@ func _ready() -> void:
 	visible = always_show or DisplayServer.is_touchscreen_available()
 
 
+## Keeps a full-screen Control inside the safe area, in the game's own units, whatever the stretch settings.
+static func apply_safe_area(control: Control, margins: Dictionary = {}) -> void:
+	var found := margins if not margins.is_empty() else safe_margins()
+	var window := Vector2(DisplayServer.window_get_size())
+	var shown := control.get_viewport_rect().size
+	var scale_by := Vector2(shown.x / maxf(window.x, 1.0), shown.y / maxf(window.y, 1.0))
+	control.set_anchors_preset(Control.PRESET_FULL_RECT)
+	control.offset_left = float(found["left"]) * scale_by.x
+	control.offset_top = float(found["top"]) * scale_by.y
+	control.offset_right = -float(found["right"]) * scale_by.x
+	control.offset_bottom = -float(found["bottom"]) * scale_by.y
+
+
 ## The safe area (notches, rounded corners) as margins you can apply to your UI roots.
 static func safe_margins() -> Dictionary:
 	var win := DisplayServer.window_get_size()

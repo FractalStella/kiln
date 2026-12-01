@@ -1,7 +1,8 @@
 extends Node
 ## Kiln Kit: achievements driven by data. Autoload name: KilnAchievements. Data: res://kiln/achievements.json
 ## [{"id": "rich", "name": "Rich", "desc": "Hold 100 gold", "hidden": false, "cond": {"var": ["gold", ">=", 100]}}]
-## A condition can also be {"unlocked_count": [">=", 5]}, {"completion": [">=", 0.5]}, {"all": [cond, ...]} or {"any": [cond, ...]}.
+## A condition can also be {"unlocked_count": [">=", 5]}, {"completion": [">=", 0.5]}, {"playtime": [">=", 3600]} (seconds played),
+## {"achieved": "other_id"}, {"not": cond}, {"all": [cond, ...]} or {"any": [cond, ...]}. Give goals a "tag" to group them.
 
 signal achieved(id: String)
 
@@ -51,9 +52,32 @@ func done_ids() -> Array:
 	return out
 
 
-## Share of achievements earned, from 0.0 to 1.0.
-func percent() -> float:
-	return float(done_ids().size()) / float(list.size()) if list.size() > 0 else 0.0
+## Share of achievements earned, from 0.0 to 1.0. With a tag, only goals carrying that tag count.
+func percent(tag: String = "") -> float:
+	var total := 0
+	var done := 0
+	for a in list:
+		if tag == "" or str(a.get("tag", "")) == tag:
+			total += 1
+			if is_done(str(a["id"])):
+				done += 1
+	return float(done) / float(total) if total > 0 else 0.0
+
+
+## Share earned for every tag in use, as {tag: 0.0 to 1.0}. Goals without a tag are listed under "".
+func percent_by_tag() -> Dictionary:
+	var out := {}
+	for a in list:
+		var tag := str(a.get("tag", ""))
+		if not out.has(tag):
+			var total := 0
+			var done := 0
+			for b in list:
+				if str(b.get("tag", "")) == tag:
+					total += 1
+					done += int(is_done(str(b["id"])))
+			out[tag] = float(done) / float(total)
+	return out
 
 
 func _tr(text: String) -> String:
@@ -110,8 +134,14 @@ func _eval(cond: Variant) -> bool:
 			if _eval(c):
 				return true
 		return false
+	if cond.has("not"):
+		return cond["not"] is Dictionary and not _eval(cond["not"])
+	if cond.has("achieved"):
+		return is_done(str(cond["achieved"]))
 	var hub := get_node_or_null("/root/KilnHub")
 	var s := _save()
+	if cond.has("playtime") and s != null:
+		return _cmp(float(s.play_time), str(cond["playtime"][0]), float(cond["playtime"][1]))
 	if cond.has("unlocked_count") and hub != null:
 		return _cmp(hub.unlocked_ids().size(), str(cond["unlocked_count"][0]), cond["unlocked_count"][1])
 	if cond.has("completion") and hub != null:

@@ -507,7 +507,7 @@ pub(super) fn goals_ui(ui: &mut egui::Ui, st: &mut Studio, proj: &Path) {
         for i in 0..st.goals.len() {
             ui.group(|ui| {
                 let g = &mut st.goals[i];
-                for (k, l, w) in [("id", "Id", 120.0), ("name", "Name", 200.0), ("desc", "Description", 320.0)] {
+                for (k, l, w) in [("id", "Id", 120.0), ("name", "Name", 200.0), ("desc", "Description", 320.0), ("tag", "Tag", 120.0)] {
                     row(ui, l, |ui| {
                         let mut s = g[k].as_str().unwrap_or("").to_string();
                         if ui.add(egui::TextEdit::singleline(&mut s).desired_width(w)).changed() {
@@ -516,7 +516,7 @@ pub(super) fn goals_ui(ui: &mut egui::Ui, st: &mut Studio, proj: &Path) {
                         }
                     });
                 }
-                let kind = ["var", "switch", "item", "unlocked_count", "completion"]
+                let kind = ["var", "switch", "item", "unlocked_count", "completion", "playtime", "achieved"]
                     .iter()
                     .find(|k| g["cond"].get(**k).is_some())
                     .copied()
@@ -528,6 +528,8 @@ pub(super) fn goals_ui(ui: &mut egui::Ui, st: &mut Studio, proj: &Path) {
                             "switch" => "a switch is on",
                             "item" => "you hold an item",
                             "unlocked_count" => "gallery unlocks",
+                            "playtime" => "seconds played",
+                            "achieved" => "another goal is done",
                             _ => "gallery completion",
                         })
                         .show_ui(ui, |ui| {
@@ -537,6 +539,8 @@ pub(super) fn goals_ui(ui: &mut egui::Ui, st: &mut Studio, proj: &Path) {
                                 ("item", "you hold an item"),
                                 ("unlocked_count", "gallery unlocks"),
                                 ("completion", "gallery completion"),
+                                ("playtime", "seconds played"),
+                                ("achieved", "another goal is done"),
                             ] {
                                 if ui.selectable_label(kind == k, l).clicked() && kind != k {
                                     g["cond"] = match k {
@@ -544,6 +548,8 @@ pub(super) fn goals_ui(ui: &mut egui::Ui, st: &mut Studio, proj: &Path) {
                                         "switch" => json!({"switch": "door"}),
                                         "item" => json!({"item": ["key", ">=", 1]}),
                                         "unlocked_count" => json!({"unlocked_count": [">=", 5]}),
+                                        "playtime" => json!({"playtime": [">=", 3600]}),
+                                        "achieved" => json!({"achieved": "other_goal"}),
                                         _ => json!({"completion": [">=", 0.5]}),
                                     };
                                     save = true;
@@ -551,11 +557,11 @@ pub(super) fn goals_ui(ui: &mut egui::Ui, st: &mut Studio, proj: &Path) {
                             }
                         });
                 });
-                if kind == "switch" {
-                    row(ui, "Switch", |ui| {
-                        let mut s = g["cond"]["switch"].as_str().unwrap_or("").to_string();
+                if matches!(kind, "switch" | "achieved") {
+                    row(ui, if kind == "switch" { "Switch" } else { "Goal id" }, |ui| {
+                        let mut s = g["cond"][kind].as_str().unwrap_or("").to_string();
                         if ui.add(egui::TextEdit::singleline(&mut s).desired_width(160.0)).changed() {
-                            g["cond"]["switch"] = json!(s);
+                            g["cond"][kind] = json!(s);
                             save = true;
                         }
                     });
@@ -599,6 +605,12 @@ pub(super) fn goals_ui(ui: &mut egui::Ui, st: &mut Studio, proj: &Path) {
         st.goals.remove(i);
         save = true;
     }
+    if ui.button("Export for Steam").on_hover_text("A list to type into Steamworks and the translation file it accepts").clicked() {
+        match export_for_steam(proj, &st.goals) {
+            Ok(folder) => notify(Level::Success, format!("Written to {}", folder.display())),
+            Err(why) => notify(Level::Error, why),
+        }
+    }
     if ui.button("+ Goal").clicked() {
         let n = st.goals.len() + 1;
         st.goals.push(json!({"id": format!("goal{n}"), "name": format!("Goal {n}"), "desc": "", "cond": {"var": ["gold", ">=", 100]}}));
@@ -607,6 +619,32 @@ pub(super) fn goals_ui(ui: &mut egui::Ui, st: &mut Studio, proj: &Path) {
     if save {
         super::hub::save_json(&proj.join("kiln").join("achievements.json"), &json!(st.goals));
     }
+}
+
+pub(super) fn steam_files(goals: &[Value]) -> (String, String) {
+    let quoted = |text: &str| text.replace('\\', "\\\\").replace('"', "\\\"").replace('\n', " ");
+    let cell = |text: &str| format!("\"{}\"", text.replace('"', "\"\""));
+    let mut table = String::from("api_name,display_name,description,hidden\n");
+    let mut tokens = String::new();
+    for goal in goals {
+        let id = goal["id"].as_str().unwrap_or("").to_uppercase().replace(|c: char| !c.is_ascii_alphanumeric(), "_");
+        let name = goal["name"].as_str().unwrap_or("");
+        let about = goal["desc"].as_str().unwrap_or("");
+        let hidden = goal["hidden"].as_bool().unwrap_or(false);
+        table.push_str(&format!("{id},{},{},{}\n", cell(name), cell(about), u8::from(hidden)));
+        tokens.push_str(&format!("\t\t\t\"{id}_NAME\"\t\"{}\"\n\t\t\t\"{id}_DESC\"\t\"{}\"\n", quoted(name), quoted(about)));
+    }
+    let localisation = format!("\"lang\"\n{{\n\t\"Language\"\t\"english\"\n\t\"Tokens\"\n\t{{\n{tokens}\t}}\n}}\n");
+    (table, localisation)
+}
+
+fn export_for_steam(project: &Path, goals: &[Value]) -> Result<PathBuf, String> {
+    let folder = project.join("store").join("steam");
+    std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
+    let (table, localisation) = steam_files(goals);
+    std::fs::write(folder.join("achievements.csv"), table).map_err(|e| e.to_string())?;
+    std::fs::write(folder.join("achievements_english.vdf"), localisation).map_err(|e| e.to_string())?;
+    Ok(folder)
 }
 
 pub(super) fn text_ui(ui: &mut egui::Ui, st: &mut Studio, proj: &Path) {

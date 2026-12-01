@@ -1055,4 +1055,46 @@ func _ready() -> void:
 	var talking := actor.current_animation == "talk"
 	H.portrait_talking(live, false)
 	ok("an animated portrait talks while a line types and rests after", live != null and talking and actor.current_animation == "idle")
+	await _goals_saves_and_safe_area()
 	print("KITTEST DONE fails=", fails)
+
+
+func _goals_saves_and_safe_area() -> void:
+	var A = get_node("/root/KilnAchievements")
+	var S = get_node("/root/KilnSave")
+	var kept = A.list
+	A.list = [{"id": "t_a", "tag": "story", "cond": {"switch": "t_never"}}, {"id": "t_b", "tag": "story", "cond": {"playtime": [">=", 0]}}, {"id": "t_c", "tag": "side", "cond": {"not": {"switch": "t_never"}}}, {"id": "t_d", "cond": {"achieved": "t_c"}}]
+	A.check_all()
+	A.check_all()
+	ok("playtime, not and achieved rules", A.is_done("t_b") and A.is_done("t_c") and A.is_done("t_d") and not A.is_done("t_a"))
+	var by_tag: Dictionary = A.percent_by_tag()
+	ok("completion per tag", is_equal_approx(A.percent("story"), 0.5) and is_equal_approx(by_tag["side"], 1.0) and is_equal_approx(A.percent(), 0.75))
+	A.list = kept
+	var mine := Image.create(8, 6, false, Image.FORMAT_RGBA8)
+	mine.fill(Color(1, 0, 0))
+	ok("own slot picture taken", S.set_next_picture(mine) and S.save_game(7, {}))
+	var stored := Image.load_from_file(S.thumb_file(7))
+	ok("own slot picture kept", stored != null and stored.get_width() == 8 and stored.get_pixel(2, 2).r > 0.9)
+	var rules := "user://t_autosave.json"
+	var f := FileAccess.open(rules, FileAccess.WRITE)
+	f.store_string(JSON.stringify({"autosave": {"every_minutes": 0.001, "on_quit": true}}))
+	f.close()
+	S.load_autosave_rules(rules)
+	S.delete_slot(0)
+	for i in 30:
+		await get_tree().create_timer(0.02).timeout
+		if S.has_slot(0):
+			break
+	ok("timed autosave", S.has_slot(0))
+	S.autosave_every_minutes = 0.0
+	S.delete_slot(0)
+	S.notification(NOTIFICATION_WM_CLOSE_REQUEST)
+	ok("autosave on closing the window", S.has_slot(0))
+	S.autosave_on_quit = false
+	S.delete_slot(0)
+	S.delete_slot(7)
+	var box := Control.new()
+	add_child(box)
+	load("res://addons/kiln_kit/touch.gd").apply_safe_area(box, {"left": 40, "top": 20, "right": 0, "bottom": 10})
+	ok("safe area applied to a control", box.offset_left > 0.0 and box.offset_top > 0.0 and box.offset_right == 0.0 and box.offset_bottom < 0.0)
+	box.free()

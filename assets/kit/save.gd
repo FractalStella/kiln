@@ -26,6 +26,16 @@ var play_time := 0.0
 var data := {}
 var settings := {}
 
+## Saves to the autosave slot every so many minutes of play. 0 is off. Also read from res://kiln/save.json.
+var autosave_every_minutes := 0.0
+## Saves to the autosave slot after the running scene changes.
+var autosave_on_scene_change := false
+## Saves to the autosave slot when the player closes the game window.
+var autosave_on_quit := false
+var _since_autosave := 0.0
+var _last_scene := ""
+var _next_picture: Image = null
+
 var _collectors: Array[Callable] = []
 var _restorers: Array[Callable] = []
 var _migrations := {}
@@ -40,10 +50,56 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	DirAccess.make_dir_recursive_absolute(dir)
 	load_settings()
+	load_autosave_rules()
+
+
+## Reads {"autosave": {"every_minutes": 5, "on_scene_change": true, "on_quit": true}} from res://kiln/save.json.
+func load_autosave_rules(path: String = "res://kiln/save.json") -> void:
+	if not FileAccess.file_exists(path):
+		return
+	var parsed = JSON.parse_string(FileAccess.get_file_as_string(path))
+	if not (parsed is Dictionary) or not (parsed.get("autosave") is Dictionary):
+		return
+	var rules: Dictionary = parsed["autosave"]
+	autosave_every_minutes = maxf(0.0, float(rules.get("every_minutes", 0)))
+	autosave_on_scene_change = bool(rules.get("on_scene_change", false))
+	autosave_on_quit = bool(rules.get("on_quit", false))
+
+
+## The picture the next save keeps for its slot, instead of a grab of the screen. Takes an Image or a picture's path.
+func set_next_picture(picture: Variant) -> bool:
+	if picture is Image:
+		_next_picture = picture
+	elif picture is String and ResourceLoader.exists(picture):
+		var loaded_picture = load(picture)
+		_next_picture = loaded_picture.get_image() if loaded_picture is Texture2D else null
+	else:
+		_next_picture = null
+	return _next_picture != null
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST and autosave_on_quit:
+		autosave({"why": "quit"})
+
+
+func _autosave_rules(delta: float) -> void:
+	if autosave_every_minutes > 0.0 and not get_tree().paused:
+		_since_autosave += delta
+		if _since_autosave >= autosave_every_minutes * 60.0:
+			_since_autosave = 0.0
+			autosave({"why": "timer"})
+	var current := get_tree().current_scene
+	var path := current.scene_file_path if current != null else ""
+	if path != "" and path != _last_scene:
+		if _last_scene != "" and autosave_on_scene_change:
+			autosave({"why": "scene"})
+		_last_scene = path
 
 
 func _process(delta: float) -> void:
 	play_time += delta
+	_autosave_rules(delta)
 
 
 func _default_settings() -> Dictionary:
@@ -198,7 +254,8 @@ func save_game(slot: int, meta: Dictionary = {}, thumbnail: Image = null) -> boo
 		return false
 	f.store_string("KSAVE1 %s\n%s" % [body.md5_text(), body])
 	f.close()
-	var img := thumbnail if thumbnail != null else _grab_thumbnail()
+	var img := thumbnail if thumbnail != null else (_next_picture if _next_picture != null else _grab_thumbnail())
+	_next_picture = null
 	if img != null:
 		img.save_png(thumb_file(slot))
 	saved.emit(slot)

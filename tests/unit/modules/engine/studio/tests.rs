@@ -52,3 +52,13 @@ fn extracts_text_and_choices() {
     assert_eq!(o.len(), 3);
     assert!(o.contains_key(&text_key("Sí")));
 }
+
+#[test]
+fn steam_gets_a_table_and_a_translation_file() {
+    let goals = vec![serde_json::json!({"id": "first win!", "name": "The \"first\"", "desc": "Win\nonce, then stop", "hidden": true})];
+    let (table, tokens) = steam_files(&goals);
+    assert_eq!(table, "api_name,display_name,description,hidden\nFIRST_WIN_,\"The \"\"first\"\"\",\"Win\nonce, then stop\",1\n");
+    assert!(tokens.starts_with("\"lang\"\n{\n"));
+    assert!(tokens.contains("\"FIRST_WIN__NAME\"\t\"The \\\"first\\\"\""));
+    assert!(tokens.contains("\"FIRST_WIN__DESC\"\t\"Win once, then stop\""));
+}
