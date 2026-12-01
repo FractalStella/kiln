@@ -16,3 +16,16 @@ fn maps_to_godot_indices() {
     assert_eq!(translate(0, &EventType::Connected), None);
     assert_eq!(from_press(0, Button::C, true), None);
 }
+
+#[test]
+fn rumble_lines_become_weak_and_strong_motor_effects() {
+    let asked = parse_rumble("1 0.25 1.5 0.5").unwrap();
+    assert_eq!(asked, Rumble { dev: 1, weak: 0.25, strong: 1.0, seconds: 0.5 });
+    assert!(parse_rumble("-1 0 0 0").is_none() && parse_rumble("x").is_none());
+    let parts = effect_parts(&asked);
+    assert_eq!(parts.len(), 2);
+    assert!(matches!(parts[0].kind, gilrs::ff::BaseEffectType::Weak { magnitude } if magnitude > 16000 && magnitude < 17000));
+    assert!(matches!(parts[1].kind, gilrs::ff::BaseEffectType::Strong { magnitude: u16::MAX }));
+    assert_eq!(parts[0].scheduling.play_for, gilrs::ff::Ticks::from_ms(500));
+    assert!(effect_parts(&Rumble { dev: 0, weak: 0.0, strong: 0.0, seconds: 0.0 }).is_empty());
+}

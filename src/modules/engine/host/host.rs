@@ -462,6 +462,10 @@ impl Host {
                         if let Some(c) = &c2 {
                             c.request_repaint();
                         }
+                    } else if let Some(v) = rest.strip_prefix("RUMBLE ") {
+                        if let Some(asked) = super::pad::parse_rumble(v) {
+                            super::pad::rumble(asked);
+                        }
                     } else if let Some(v) = rest.strip_prefix("CLIP ") {
                         if let Ok(mut copied) = clip2.lock() {
                             *copied = String::from_utf8(crate::util::unb64_lossy(v.trim())).ok();

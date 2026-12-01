@@ -5861,3 +5861,29 @@ fn e2e_selecting_a_camera_shows_its_picture_in_the_corner() {
     let reply = waiting.recv_timeout(Duration::from_secs(20)).expect("no answer from the engine");
     assert_eq!(reply.trim(), "Eye|true");
 }
+
+#[test]
+#[ignore]
+fn e2e_a_games_rumble_reaches_kiln() {
+    if !need_engine() {
+        return;
+    }
+    let mut h = app();
+    let proj = new_game(&mut h, "2D project", "Rumble");
+    std::fs::write(proj.join("main.gd"), "extends Node\nfunc _input(e):\n\tif e is InputEventJoypadButton and e.pressed:\n\t\tInput.start_joy_vibration(e.device, 0.25, 0.75, 0.5)\n").unwrap();
+    std::fs::write(proj.join("scenes/main.tscn"), "[gd_scene load_steps=2 format=3]\n\n[ext_resource type=\"Script\" path=\"res://main.gd\" id=\"1\"]\n\n[node name=\"Main\" type=\"Node\"]\nscript = ExtResource(\"1\")\n").unwrap();
+    station(&mut h, PLAY);
+    wait_frames(&mut h, 2);
+    click(&mut h, "Play");
+    until(&mut h, 40, "game host", |h| h.state().eng.game_host.is_some());
+    wait_frames(&mut h, 20);
+    for _ in 0..3 {
+        h.state_mut().eng.game_host.as_mut().unwrap().joy_button(0, 0, true);
+        h.state_mut().eng.game_host.as_mut().unwrap().joy_button(0, 0, false);
+        wait_frames(&mut h, 10);
+    }
+    until(&mut h, 20, "the rumble", |_| {
+        crate::modules::engine::pad::last_rumble()
+            .is_some_and(|r| r.dev == 0 && (r.weak - 0.25).abs() < 0.01 && (r.strong - 0.75).abs() < 0.01 && (r.seconds - 0.5).abs() < 0.01)
+    });
+}

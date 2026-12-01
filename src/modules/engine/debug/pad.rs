@@ -71,6 +71,80 @@ pub fn translate(dev: i32, e: &EventType) -> Option<PadEv> {
 static QUEUE: Mutex<VecDeque<PadEv>> = Mutex::new(VecDeque::new());
 static LAST: Mutex<Option<(PadEv, Instant)>> = Mutex::new(None);
 static NAMES: Mutex<Vec<String>> = Mutex::new(Vec::new());
+static RUMBLES: Mutex<VecDeque<Rumble>> = Mutex::new(VecDeque::new());
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Rumble {
+    pub dev: i32,
+    pub weak: f32,
+    pub strong: f32,
+    pub seconds: f32,
+}
+
+pub fn parse_rumble(text: &str) -> Option<Rumble> {
+    let parts: Vec<f32> = text.split_whitespace().filter_map(|p| p.parse().ok()).collect();
+    match parts.as_slice() {
+        [dev, weak, strong, seconds] if *dev >= 0.0 => {
+            Some(Rumble { dev: *dev as i32, weak: weak.clamp(0.0, 1.0), strong: strong.clamp(0.0, 1.0), seconds: seconds.max(0.0) })
+        }
+        _ => None,
+    }
+}
+
+static LAST_RUMBLE: Mutex<Option<Rumble>> = Mutex::new(None);
+
+pub fn last_rumble() -> Option<Rumble> {
+    LAST_RUMBLE.lock().ok().and_then(|r| *r)
+}
+
+pub fn rumble(asked: Rumble) {
+    if let Ok(mut last) = LAST_RUMBLE.lock() {
+        *last = Some(asked);
+    }
+    if let Ok(mut q) = RUMBLES.lock() {
+        if q.len() > 64 {
+            q.pop_front();
+        }
+        q.push_back(asked);
+    }
+}
+
+pub fn effect_parts(asked: &Rumble) -> Vec<gilrs::ff::BaseEffect> {
+    use gilrs::ff::{BaseEffect, BaseEffectType, Replay, Ticks};
+    let length = if asked.seconds > 0.0 { asked.seconds } else { 600.0 };
+    let replay = Replay { play_for: Ticks::from_ms((length * 1000.0) as u32), ..Default::default() };
+    let mut parts = Vec::new();
+    for (level, strong) in [(asked.weak, false), (asked.strong, true)] {
+        if level > 0.0 {
+            let magnitude = (level * u16::MAX as f32) as u16;
+            let kind = if strong { BaseEffectType::Strong { magnitude } } else { BaseEffectType::Weak { magnitude } };
+            parts.push(BaseEffect { kind, scheduling: replay, ..Default::default() });
+        }
+    }
+    parts
+}
+
+fn play_rumbles(g: &mut Gilrs, playing: &mut std::collections::HashMap<i32, gilrs::ff::Effect>) {
+    let asked: Vec<Rumble> = RUMBLES.lock().map(|mut q| q.drain(..).collect()).unwrap_or_default();
+    for one in asked {
+        playing.remove(&one.dev);
+        let parts = effect_parts(&one);
+        if parts.is_empty() {
+            continue;
+        }
+        let Some(id) = g.gamepads().map(|(id, _)| id).find(|id| usize::from(*id) as i32 == one.dev) else { continue };
+        let mut builder = gilrs::ff::EffectBuilder::new();
+        for part in parts {
+            builder.add_effect(part);
+        }
+        if let Ok(effect) = builder.gamepads(&[id]).finish(g) {
+            if effect.play().is_ok() {
+                playing.insert(one.dev, effect);
+            }
+        }
+    }
+}
+
 static STARTED: AtomicBool = AtomicBool::new(false);
 static WORKS: AtomicBool = AtomicBool::new(false);
 
@@ -93,8 +167,10 @@ pub fn ensure(ctx: &eframe::egui::Context) {
         if let Ok(mut n) = NAMES.lock() {
             *n = names(&g);
         }
+        let mut playing = std::collections::HashMap::new();
         loop {
-            while let Some(ev) = g.next_event_blocking(Some(std::time::Duration::from_millis(200))) {
+            play_rumbles(&mut g, &mut playing);
+            while let Some(ev) = g.next_event_blocking(Some(std::time::Duration::from_millis(30))) {
                 if matches!(ev.event, EventType::Connected | EventType::Disconnected) {
                     if let Ok(mut n) = NAMES.lock() {
                         *n = names(&g);

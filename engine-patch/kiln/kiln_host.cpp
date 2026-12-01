@@ -25,6 +25,7 @@
 #include "servers/audio/audio_server.h"
 
 #include <set>
+#include <map>
 #include <atomic>
 #include <cstdio>
 #include <cstring>
@@ -179,6 +180,21 @@ static std::set<int> g_pads;
 static void kiln_joy_connect(int p_dev) {
 	if (g_pads.insert(p_dev).second) {
 		Input::get_singleton()->joy_connection_changed(p_dev, true, "Kiln gamepad " + itos(p_dev));
+	}
+}
+
+static std::map<int, uint64_t> g_rumble_seen;
+static void kiln_report_rumble() {
+	Input *input = Input::get_singleton();
+	for (int dev : g_pads) {
+		uint64_t stamp = input->get_joy_vibration_timestamp(dev);
+		if (g_rumble_seen[dev] == stamp) {
+			continue;
+		}
+		g_rumble_seen[dev] = stamp;
+		Vector2 strength = input->get_joy_vibration_strength(dev);
+		printf("\x01KILN RUMBLE %d %f %f %f\n", dev, strength.x, strength.y, input->get_joy_vibration_duration(dev));
+		fflush(stdout);
 	}
 }
 
@@ -569,6 +585,7 @@ int kiln_host_loop(const char *p_shm_path) {
 			break;
 		}
 		idle_ticks++;
+		kiln_report_rumble();
 		if (busy || idle_ticks % 100 == 0 || (idle_ticks % 10 == 0 && RenderingServer::get_singleton()->has_changed())) {
 			capture_all(shm, shm2);
 		}

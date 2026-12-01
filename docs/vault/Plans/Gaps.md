@@ -20,7 +20,6 @@ The user wants FULL coverage. Rule: whenever something is skipped, deferred, stu
 
 
 ## R2 Engine host: left out
-- [~] 2026-11-23 Gamepad forwarded (gilrs -> host joy; button and trigger reach the game in the engine test). Touch already arrives as pointer. Left: IME/clipboard, mouse capture, rumble
 - [~] 2026-11-23 Fire: Add export preset (Windows, Linux, macOS, Web, Android; Linux + Web verified by a real export), template status + Download templates (never run for real: 1 GB). Left: Android keystore/signing, icons per platform, preset options editor
 
 ## R3 Editor panels: left out
