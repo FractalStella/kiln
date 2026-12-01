@@ -72,6 +72,7 @@ func _ready() -> void:
 	ok("current scene changed", get_tree().current_scene != null and get_tree().current_scene.name == "MapB")
 	# --- i18n
 	var I = get_node("/root/KilnI18n")
+	ok("voice stays the same in the default language", I.voice_path("res://voice/hi.ogg") == "res://voice/hi.ogg")
 	ok("i18n key matches md5", I.key_of("hello") == "t_5d41402abc4b")
 	ok("i18n default passthrough", I.t("Hello there") == "Hello there")
 	I.set_language("es")

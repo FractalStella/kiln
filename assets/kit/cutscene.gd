@@ -322,6 +322,9 @@ func _build_label() -> void:
 
 
 func _play_voice(path: String) -> void:
+	var i18n := get_node_or_null("/root/KilnI18n")
+	if i18n != null:
+		path = i18n.voice_path(path)
 	if test_mode or not ResourceLoader.exists(path):
 		return
 	if _voice == null:

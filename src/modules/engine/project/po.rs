@@ -43,6 +43,16 @@ fn quoted(label: &str, text: &str) -> String {
 }
 
 pub(super) fn to_po(lang: &str, source: &BTreeMap<String, String>, table: &BTreeMap<String, String>, template: bool) -> String {
+    to_po_notes(lang, source, table, template, &BTreeMap::new())
+}
+
+pub(super) fn to_po_notes(
+    lang: &str,
+    source: &BTreeMap<String, String>,
+    table: &BTreeMap<String, String>,
+    template: bool,
+    notes: &BTreeMap<String, String>,
+) -> String {
     let mut out = String::from(
         "msgid \"\"\nmsgstr \"\"\n\"Project-Id-Version: Kiln\\n\"\n\"MIME-Version: 1.0\\n\"\n\"Content-Type: text/plain; charset=UTF-8\\n\"\n\"Content-Transfer-Encoding: 8bit\\n\"\n",
     );
@@ -51,6 +61,9 @@ pub(super) fn to_po(lang: &str, source: &BTreeMap<String, String>, table: &BTree
     }
     out.push('\n');
     for (key, text) in source {
+        if let Some(n) = notes.get(key) {
+            out.push_str(&format!("#. {n}\n"));
+        }
         out.push_str(&format!("msgctxt \"{key}\"\n"));
         out.push_str(&quoted("msgid", text));
         out.push_str(&quoted("msgstr", if template { "" } else { table.get(key).map(String::as_str).unwrap_or("") }));

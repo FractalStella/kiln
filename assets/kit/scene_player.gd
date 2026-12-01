@@ -111,10 +111,12 @@ func _ensure_voice() -> AudioStreamPlayer:
 
 
 func voice_path(line: String) -> String:
-	if line == "" or line.begins_with("res://") or line.begins_with("user://"):
-		return line
-	var folder := str(def.get("voice_dir", ""))
-	return line if folder == "" else folder.path_join(line)
+	var path := line
+	if not (line == "" or line.begins_with("res://") or line.begins_with("user://")):
+		var folder := str(def.get("voice_dir", ""))
+		path = line if folder == "" else folder.path_join(line)
+	var i18n := get_node_or_null("/root/KilnI18n")
+	return i18n.voice_path(path) if i18n != null else path
 
 
 func speak(line: String) -> void:

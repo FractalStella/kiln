@@ -13,6 +13,7 @@ var tables := {}
 
 func _ready() -> void:
 	load_all()
+	_install_translations.call_deferred()
 	var s := get_node_or_null("/root/KilnSave")
 	if s != null:
 		language = str(s.get_setting("language", default_language))
@@ -164,6 +165,41 @@ func apply_fonts() -> void:
 	var base: Font = ThemeDB.fallback_font
 	if f is Font and base != null:
 		base.fallbacks = [f]
+
+
+class KilnTranslation extends Translation:
+	var source: Node = null
+
+	func _get_message(src_message: StringName, _context: StringName) -> StringName:
+		return StringName(source.t(String(src_message))) if source != null else src_message
+
+	func _get_plural_message(src_message: StringName, src_plural_message: StringName, n: int, _context: StringName) -> StringName:
+		return StringName(source.tn(String(src_message), String(src_plural_message), n)) if source != null else src_message
+
+
+## Lets Godot's own auto-translation (Label, Button and tr() in your scenes) use these tables.
+func _install_translations() -> void:
+	for lang in tables.keys():
+		if str(lang).begins_with("_") or lang == default_language:
+			continue
+		var tr_obj := KilnTranslation.new()
+		tr_obj.source = self
+		tr_obj.locale = str(lang)
+		TranslationServer.add_translation(tr_obj)
+	TranslationServer.set_locale(language if language != "pseudo" else default_language)
+
+
+## The voice file for the current language: <folder>/<lang>/<file> or <name>_<lang>.<ext> when one exists, else the original.
+func voice_path(path: String) -> String:
+	if path == "" or language == default_language:
+		return path
+	var by_folder := path.get_base_dir().path_join(language).path_join(path.get_file())
+	if ResourceLoader.exists(by_folder):
+		return by_folder
+	var by_name := "%s_%s.%s" % [path.get_basename(), language, path.get_extension()]
+	if ResourceLoader.exists(by_name):
+		return by_name
+	return path
 
 
 ## The text in the current language, or the original when there is none.

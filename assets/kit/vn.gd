@@ -321,6 +321,9 @@ func animate_character(id: String, preset: String, time: float = 0.4, times: int
 # ---- voice ---------------------------------------------------------------------
 ## Plays a voice file and keeps it for the next line, which saves it in the backlog.
 func set_voice(path: String) -> void:
+	var i18n := get_node_or_null("/root/KilnI18n")
+	if i18n != null:
+		path = i18n.voice_path(path)
 	_pending_voice = path
 	voice_path = path
 	if path != "" and not _fast() and ResourceLoader.exists(path):

@@ -90,6 +90,8 @@ mod library_bar;
 mod libx;
 #[path = "engine/host/live_sync.rs"]
 mod live_sync;
+#[path = "engine/project/loc_extra.rs"]
+mod loc_extra;
 #[path = "engine/core/main_screen.rs"]
 mod main_screen;
 #[path = "engine/project/merge.rs"]

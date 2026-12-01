@@ -201,6 +201,11 @@ pub(super) fn extract_texts(project: &Path) -> BTreeMap<String, String> {
     }
     super::po::extract_kit_texts(project, &mut out);
     super::po::extract_story_texts(project, &mut out);
+    for text in super::pot::strings(project) {
+        if !text.trim().is_empty() && text.chars().any(char::is_alphabetic) {
+            out.insert(text_key(&text), text);
+        }
+    }
     out
 }
 
@@ -716,14 +721,24 @@ pub(super) fn text_ui(ui: &mut egui::Ui, st: &mut Studio, proj: &Path) {
         }
         if ui.button("Export PO").on_hover_text("Standard gettext file for translators: kiln/i18n/<language>.po").clicked() {
             let out = proj.join("kiln").join("i18n").join(format!("{}.po", st.lang));
-            st.msg = match std::fs::write(&out, super::po::to_po(&st.lang, &st.source, &st.table, false)) {
+            let pairs = super::loc_extra::plural_pairs(proj, &st.source);
+            let body =
+                super::po::to_po_notes(&st.lang, &st.source, &st.table, false, &super::loc_extra::read_map(proj, "_notes.json")).replacen(
+                    "\"Content-Transfer-Encoding: 8bit\\n\"\n",
+                    &format!("\"Content-Transfer-Encoding: 8bit\\n\"\n{}", super::loc_extra::plural_header(&st.lang)),
+                    1,
+                ) + &super::loc_extra::po_plurals(&st.lang, &pairs, &st.table, false);
+            st.msg = match std::fs::write(&out, body) {
                 Ok(_) => format!("Wrote {}", out.display()),
                 Err(e) => e.to_string(),
             };
         }
         if ui.button("Export POT").on_hover_text("An empty template to hand to a new translator: kiln/i18n/template.pot").clicked() {
             let out = proj.join("kiln").join("i18n").join("template.pot");
-            st.msg = match std::fs::write(&out, super::po::to_po(&st.lang, &st.source, &st.table, true)) {
+            let pairs = super::loc_extra::plural_pairs(proj, &st.source);
+            let body = super::po::to_po_notes(&st.lang, &st.source, &st.table, true, &super::loc_extra::read_map(proj, "_notes.json"))
+                + &super::loc_extra::po_plurals(&st.lang, &pairs, &st.table, true);
+            st.msg = match std::fs::write(&out, body) {
                 Ok(_) => format!("Wrote {}", out.display()),
                 Err(e) => e.to_string(),
             };
@@ -732,7 +747,8 @@ pub(super) fn text_ui(ui: &mut egui::Ui, st: &mut Studio, proj: &Path) {
             let f = proj.join("kiln").join("i18n").join(format!("{}.po", st.lang));
             st.msg = match std::fs::read_to_string(&f) {
                 Ok(t) => {
-                    let n = super::po::import_po(&t, &st.source, &mut st.table);
+                    let n = super::po::import_po(&t, &st.source, &mut st.table)
+                        + super::loc_extra::import_po_plurals(&st.lang, &t, &mut st.table);
                     st.tdirty = true;
                     format!("Imported {n} translation(s) from {}", f.display())
                 }
@@ -764,6 +780,50 @@ pub(super) fn text_ui(ui: &mut egui::Ui, st: &mut Studio, proj: &Path) {
             st.cover = super::po::coverage(proj, &st.source, &st.langs);
         }
     });
+    theme::row(ui, |ui| {
+        if ui.button("Export XLIFF").on_hover_text("For translation tools: kiln/i18n/<language>.xlf, with your notes").clicked() {
+            let out = proj.join("kiln").join("i18n").join(format!("{}.xlf", st.lang));
+            let notes = super::loc_extra::read_map(proj, "_notes.json");
+            st.msg = match std::fs::write(&out, super::loc_extra::to_xliff(&st.lang, &st.source, &st.table, &notes)) {
+                Ok(_) => format!("Wrote {}", out.display()),
+                Err(e) => e.to_string(),
+            };
+        }
+        if ui.button("Import XLIFF").clicked() {
+            let f = proj.join("kiln").join("i18n").join(format!("{}.xlf", st.lang));
+            st.msg = match std::fs::read_to_string(&f) {
+                Ok(t) => {
+                    let n = super::loc_extra::import_xliff(&t, &st.source, &mut st.table);
+                    st.tdirty = true;
+                    format!("Imported {n} translation(s) from {}", f.display())
+                }
+                Err(_) => format!("Put the XLIFF file at {}", f.display()),
+            };
+        }
+        let mut fonts = super::loc_extra::read_map(proj, "_fonts.json");
+        let mut font = fonts.get(&st.lang).cloned().unwrap_or_default();
+        ui.label("Font for this language");
+        if ui.add(egui::TextEdit::singleline(&mut font).hint_text("res://fonts/….ttf").desired_width(200.0)).changed() {
+            if font.trim().is_empty() {
+                fonts.remove(&st.lang);
+            } else {
+                fonts.insert(st.lang.clone(), font.trim().to_string());
+            }
+            super::loc_extra::write_map(proj, "_fonts.json", &fonts);
+        }
+    });
+    let capacity = super::loc_extra::box_capacity(proj);
+    let long = super::loc_extra::too_long(&st.table, capacity);
+    if !long.is_empty() {
+        crate::forge_ui::callout(
+            ui,
+            crate::forge_ui::Tone::Gold,
+            &format!(
+                "{} translation(s) are longer than the dialogue box holds (about {capacity} characters); they are marked below.",
+                long.len()
+            ),
+        );
+    }
     if !st.msg.is_empty() {
         ui.label(RichText::new(&st.msg).size(12.0).color(theme::BONE3));
     }
@@ -795,10 +855,27 @@ pub(super) fn text_ui(ui: &mut egui::Ui, st: &mut Studio, proj: &Path) {
                     egui::Label::new(RichText::new(&st.source[&k]).size(12.0).color(theme::BONE2)).truncate(),
                 );
                 let mut t = st.table.get(&k).cloned().unwrap_or_default();
-                if ui.add(egui::TextEdit::singleline(&mut t).desired_width(320.0)).changed() {
-                    st.table.insert(k.clone(), t);
+                let edit = ui.add(egui::TextEdit::singleline(&mut t).desired_width(320.0));
+                if edit.changed() {
+                    st.table.insert(k.clone(), t.clone());
                     st.tdirty = true;
                 }
+                if t.chars().count() > capacity {
+                    ui.label(RichText::new("too long").size(11.0).color(theme::DANGER));
+                }
+                let note_id = egui::Id::new(("txt_notes", proj));
+                let mut notes: BTreeMap<String, String> =
+                    ui.data(|d| d.get_temp(note_id)).unwrap_or_else(|| super::loc_extra::read_map(proj, "_notes.json"));
+                let mut note = notes.get(&k).cloned().unwrap_or_default();
+                if ui.add(egui::TextEdit::singleline(&mut note).hint_text("note for translators").desired_width(160.0)).changed() {
+                    if note.is_empty() {
+                        notes.remove(&k);
+                    } else {
+                        notes.insert(k.clone(), note);
+                    }
+                    super::loc_extra::write_map(proj, "_notes.json", &notes);
+                }
+                ui.data_mut(|d| d.insert_temp(note_id, notes));
             });
         }
     });

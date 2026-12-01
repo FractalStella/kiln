@@ -124,6 +124,46 @@ pub fn render(entries: &BTreeMap<String, Vec<String>>, name: &str) -> String {
     out
 }
 
+/// Every quoted string in the project's own scripts and every Label/Button text in its scenes.
+pub fn strings(project: &Path) -> Vec<String> {
+    let mut paths: Vec<PathBuf> = Vec::new();
+    files(project, &mut paths);
+    let mut out: Vec<String> = vec![];
+    for path in paths {
+        let Ok(source) = std::fs::read_to_string(&path) else { continue };
+        let found = match path.extension().and_then(|e| e.to_str()) {
+            Some("gd" | "kn") => script_strings(&source),
+            _ => scene_strings(&source),
+        };
+        out.extend(found.into_iter().map(|f| f.0));
+    }
+    out.sort();
+    out.dedup();
+    out
+}
+
+/// The singular/plural pairs of tn("one", "many", n) calls in scripts.
+pub fn plural_pairs(project: &Path) -> Vec<(String, String)> {
+    let mut paths: Vec<PathBuf> = Vec::new();
+    files(project, &mut paths);
+    let mut out = vec![];
+    for path in paths.iter().filter(|p| matches!(p.extension().and_then(|e| e.to_str()), Some("gd" | "kn"))) {
+        let Ok(source) = std::fs::read_to_string(path) else { continue };
+        let mut rest = source.as_str();
+        while let Some(at) = rest.find("tn(") {
+            rest = rest[at + 3..].trim_start();
+            let Some((one, used)) = quoted_at(rest) else { continue };
+            let after = rest[used..].trim_start().strip_prefix(',').unwrap_or("").trim_start();
+            if let Some((many, _)) = quoted_at(after) {
+                out.push((one, many));
+            }
+        }
+    }
+    out.sort();
+    out.dedup();
+    out
+}
+
 pub fn generate(project: &Path) -> (String, usize) {
     let mut paths: Vec<PathBuf> = Vec::new();
     files(project, &mut paths);
