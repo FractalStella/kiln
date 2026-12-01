@@ -26,6 +26,8 @@ pub struct About {
     pub folders: BTreeMap<String, String>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub own_kinds: Vec<(String, String)>,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub kiln_version: String,
 }
 
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug, Default)]

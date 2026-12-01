@@ -18,6 +18,7 @@ pub(super) struct ProjectUi {
     pub(super) new: Option<(String, PathBuf, bool)>,
     pub(super) settings: Option<PathBuf>,
     pub(super) confirm_off: bool,
+    pub(super) backing_up: Option<std::sync::mpsc::Receiver<Result<PathBuf, String>>>,
     pub(super) story_ready: Option<String>,
 }
 
@@ -740,6 +741,7 @@ impl Shell {
             }
         }
         crate::github_login::window(ctx);
+        self.version_window(ctx);
         self.from_git_window(ctx);
         self.rename_window(ctx);
         if let Some(folder) = crate::tabs::fd::take("workspace_godot") {

@@ -250,6 +250,8 @@ struct ModDoc {
 mod projects_ui;
 #[path = "shell/linked.rs"]
 mod linked;
+#[path = "shell/pinned_version.rs"]
+mod pinned_version;
 #[path = "shell/renumber.rs"]
 mod renumber;
 pub mod tab_groups;
