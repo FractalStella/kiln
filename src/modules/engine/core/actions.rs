@@ -36,13 +36,6 @@ impl Engine {
         {
             self.scan_project_classes();
         }
-        if self.bottom == Bottom::Git && self.git_at.elapsed() > Duration::from_secs(2) {
-            self.git_at = Instant::now();
-            if let Some(p) = self.project() {
-                self.git_changes = super::super::projects::core::changes(&p);
-                self.git_rows = super::super::projects::core::graph(&p, 12);
-            }
-        }
         if self.need_refresh && self.scene.is_some() {
             self.need_refresh = false;
             let sel = self.sel.clone();

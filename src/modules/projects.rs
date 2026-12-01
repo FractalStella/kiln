@@ -9,7 +9,7 @@ use std::{
 };
 mod cloud;
 mod cloud_ui;
-mod commit;
+pub(crate) mod commit;
 pub(crate) mod core;
 pub mod history;
 pub mod net;

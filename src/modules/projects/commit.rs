@@ -97,16 +97,16 @@ pub(super) fn dot(ui: &mut egui::Ui, m: &crate::team::Member) {
 }
 
 #[derive(Default)]
-pub(super) struct Commit {
+pub(crate) struct Commit {
     project: PathBuf,
     files: Vec<FileState>,
-    pub(super) summary: String,
+    pub(crate) summary: String,
     pub(super) body: String,
     with: Vec<String>,
     skip: std::collections::BTreeSet<String>,
     merging: bool,
     profile: Option<mpsc::Receiver<Result<crate::team::Member, String>>>,
-    pub(super) branch: String,
+    pub(crate) branch: String,
     picked: Option<String>,
     preview: Option<Preview>,
     watch: Option<mpsc::Receiver<Vec<FileState>>>,
@@ -179,7 +179,13 @@ fn look(ctx: &egui::Context, project: &Path, file: &FileState) -> Preview {
 }
 
 impl Commit {
-    pub(super) fn open(&mut self, project: &Path) {
+    pub(crate) fn follow(&mut self, project: &Path) {
+        if self.project != project {
+            self.open(project);
+        }
+    }
+
+    pub(crate) fn open(&mut self, project: &Path) {
         if self.project != project {
             *self = Commit { project: project.to_path_buf(), ..Default::default() };
         }
@@ -230,7 +236,7 @@ impl Commit {
         changed
     }
 
-    pub(super) fn ui(&mut self, ui: &mut egui::Ui, suggest: &mut bool) -> bool {
+    pub(crate) fn ui(&mut self, ui: &mut egui::Ui, suggest: &mut bool) -> bool {
         let mut changed = self.watch(ui.ctx());
         self.skip.retain(|p| self.files.iter().any(|f| &f.path == p));
         if !self.picked.as_ref().is_some_and(|p| self.files.iter().any(|f| &f.path == p)) {
@@ -643,7 +649,7 @@ impl Commit {
         self.ask = Some(danger);
     }
 
-    pub(super) fn confirm_window(&mut self, ctx: &egui::Context) -> bool {
+    pub(crate) fn confirm_window(&mut self, ctx: &egui::Context) -> bool {
         let Some(danger) = self.ask.clone() else { return false };
         let (title, warning, button) = match &danger {
             Danger::Discard(file) => ("Discard changes?".to_string(), format!("{file} goes back to how it was in the last commit. New files are deleted. Kiln keeps a copy in .git/kiln-rescue."), "Discard"),
