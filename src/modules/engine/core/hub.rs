@@ -309,8 +309,9 @@ pub(super) fn install_kits(project: &Path, sel: &HashSet<&'static str>) -> Resul
         }
     }
     std::fs::write(dir.join("README.md"), KIT_README).map_err(|e| e.to_string())?;
-    for d in ["kiln", "events", "events/common"] {
-        let _ = std::fs::create_dir_all(project.join(d));
+    let _ = std::fs::create_dir_all(project.join("kiln"));
+    for k in KITS.iter().filter(|k| sel.contains(k.0)) {
+        super::kit_samples::write(project, k.0, k.1, k.2)?;
     }
     let kd = project.join("kiln");
     for (n, t) in [("cast.json", "[]\n"), ("moments.json", "[]\n"), ("fire.json", "[]\n")] {
@@ -1597,6 +1598,7 @@ impl Engine {
                     );
                     let mut install = false;
                     let mut plug_changed = false;
+                    let mut sample: Option<String> = None;
                     let mut remove: Option<&'static str> = None;
                     theme::row(ui, |ui| {
                         if theme::primary_button(ui, "", "Install / update selected", "Copies the files and registers the autoloads")
@@ -1613,6 +1615,22 @@ impl Engine {
                         .max_height(ui.available_height().max(240.0) - 8.0)
                         .auto_shrink([false, true])
                         .show(ui, |ui| {
+                            let ready: Vec<(&str, &str)> = KITS
+                                .iter()
+                                .filter(|k| proj.join(super::kit_samples::path(k.0)).is_file())
+                                .map(|k| (k.0, k.1))
+                                .collect();
+                            if !ready.is_empty() {
+                                theme::section(ui, "How to use: open a sample, then press Play this scene");
+                                ui.horizontal_wrapped(|ui| {
+                                    for (kit, title) in ready {
+                                        if ui.button(format!("{title} sample")).clicked() {
+                                            sample = Some(format!("res://{}", super::kit_samples::path(kit)));
+                                        }
+                                    }
+                                });
+                                ui.add_space(6.0);
+                            }
                             kit_cards(ui, &proj, &mut hs.sel_kits, &mut remove);
                             if super::plugins::ui(ui, &mut self.xf.plug, &proj) {
                                 plug_changed = true;
@@ -1621,10 +1639,13 @@ impl Engine {
                     if plug_changed {
                         self.scan_files();
                     }
+                    if let Some(scene) = sample {
+                        crate::tabs::mailbox::post("engine_scene", "open", scene);
+                    }
                     if install {
                         match install_kits(&proj, &hs.sel_kits) {
                             Ok(_) => {
-                                notify(Level::Success, "Kit installed: restart the engine (Shut down, then Start) so the autoloads load");
+                                notify(Level::Success, "Plugins added. Each has a sample scene: open “How to use” below to try it");
                                 self.scan_files();
                             }
                             Err(e) => notify(Level::Error, e),

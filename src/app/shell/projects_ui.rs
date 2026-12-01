@@ -18,6 +18,7 @@ pub(super) struct ProjectUi {
     pub(super) new: Option<(String, PathBuf, bool)>,
     pub(super) settings: Option<PathBuf>,
     pub(super) confirm_off: bool,
+    pub(super) story_ready: Option<String>,
 }
 
 impl Shell {
@@ -394,10 +395,51 @@ impl Shell {
             tell: !self.quiet_save,
         });
     }
+    fn story_ready_window(&mut self, ctx: &egui::Context) {
+        let Some(sample) = self.projects_ui.story_ready.clone() else { return };
+        let name = sample.trim_start_matches("kiln_samples/story_").trim_end_matches(".tscn").to_string();
+        let (mut open, mut close) = (false, false);
+        let window = egui::Modal::new(egui::Id::new("kiln_story_ready")).show(ctx, |ui| {
+            theme::window_heat(ui);
+            ui.set_width(480.0f32.min(ui.ctx().content_rect().width() - 60.0));
+            ui.heading("Your Story is in the game");
+            ui.label("Kiln added what the game needs. Every save keeps it up to date.");
+            ui.add_space(6.0);
+            for (what, at) in [
+                ("The conversation", format!("res://dialogue/{name}.kdlg")),
+                ("The dialogue plugin", "res://addons/kiln_dialogue/".to_string()),
+                ("A scene that plays it", format!("res://{sample}")),
+            ] {
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(egui::RichText::new(what).color(theme::BONE2));
+                    ui.label(egui::RichText::new(at).monospace().color(theme::EMBER_HI));
+                });
+            }
+            ui.add_space(6.0);
+            ui.label("Open that scene and press “Play this scene” to hear it.");
+            ui.add_space(10.0);
+            ui.horizontal(|ui| {
+                open = ui.add(crate::theme::main_button("Open it in Forge")).clicked();
+                close = ui.button("Later").clicked();
+            });
+        });
+        if open && let Some(m) = suite::module("engine") {
+            self.switch_to(Some(m));
+            crate::tabs::mailbox::post("engine_scene", "open", format!("res://{sample}"));
+        }
+        if open || close || window.should_close() {
+            self.projects_ui.story_ready = None;
+        }
+    }
     fn export_results(&mut self, ctx: &egui::Context) {
+        self.story_ready_window(ctx);
         for done in crate::auto_export::finished() {
             match done.result {
                 Ok(report) => {
+                    if let Some(sample) = report.written.iter().find(|p| p.contains("kiln_samples/story_") && p.ends_with(".tscn")) {
+                        let at = sample.find("kiln_samples/").unwrap_or(0);
+                        self.projects_ui.story_ready = Some(sample[at..].to_string());
+                    }
                     if !report.written.is_empty() && done.tell {
                         notify(
                             Level::Success,

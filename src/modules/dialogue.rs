@@ -1894,7 +1894,11 @@ impl Tab for DialogueTab {
             return vec![];
         }
         let name = addon::slug(stem);
-        self.files(&name).into_iter().map(|(path, bytes)| crate::auto_export::ForgeFile::new("", path, bytes)).collect()
+        let mut files = self.files(&name);
+        if !crate::unity::is_unity() {
+            files.push((format!("kiln_samples/story_{name}.tscn"), addon::sample_scene(&name).into_bytes()));
+        }
+        files.into_iter().map(|(path, bytes)| crate::auto_export::ForgeFile::new("", path, bytes)).collect()
     }
     fn assets(&self) -> Vec<library::Provided> {
         if self.d.graphs.is_empty() {

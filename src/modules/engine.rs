@@ -84,6 +84,8 @@ mod inspector_pages;
 mod keymap;
 #[path = "engine/core/kit_editors.rs"]
 mod kit_editors;
+#[path = "engine/core/kit_samples.rs"]
+mod kit_samples;
 #[path = "engine/project/lean.rs"]
 mod lean;
 #[path = "engine/assets/library_bar.rs"]
@@ -661,6 +663,10 @@ impl Engine {
     fn take_code_requests(&mut self) {
         if !self.host.as_ref().is_some_and(|h| h.is_ready()) {
             return;
+        }
+        for (_, scene) in crate::tabs::mailbox::take("engine_scene") {
+            self.run(Act::OpenScene(scene));
+            self.xf.station = forge::Station::Anvil;
         }
         for (_, payload) in crate::tabs::mailbox::take("engine_code") {
             if let Some((line, path)) = payload.split_once('\n') {
