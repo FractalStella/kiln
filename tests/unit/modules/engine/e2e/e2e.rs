@@ -5972,3 +5972,80 @@ fn e2e_long_jobs_show_in_the_top_bar() {
     wait_frames(&mut h, 3);
     assert!(h.query_all_by_label("Exporting for the test").next().is_none());
 }
+
+#[test]
+#[ignore]
+fn e2e_joints_navigation_emitters_draw_and_a_bone_turns_by_its_handle() {
+    if !need_engine() {
+        return;
+    }
+    let mut h = app();
+    let proj = new_game(&mut h, "3D project", "Helpers");
+    std::fs::write(proj.join("scenes/rig.tscn"), "[gd_scene load_steps=3 format=3]\n\n[sub_resource type=\"ParticleProcessMaterial\" id=\"m\"]\nemission_shape = 3\nemission_box_extents = Vector3(2, 1, 1)\n\n[sub_resource type=\"NavigationMesh\" id=\"n\"]\nvertices = PackedVector3Array(0, 0, 0, 4, 0, 0, 4, 0, 4, 0, 0, 4)\npolygons = [PackedInt32Array(0, 1, 2, 3)]\n\n[node name=\"Main\" type=\"Node3D\"]\n\n[node name=\"Arm\" type=\"Skeleton3D\" parent=\".\"]\nbones/0/name = \"upper\"\nbones/0/parent = -1\nbones/0/rest = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)\nbones/0/enabled = true\nbones/0/position = Vector3(0, 0, 0)\nbones/0/rotation = Quaternion(0, 0, 0, 1)\nbones/0/scale = Vector3(1, 1, 1)\nbones/1/name = \"lower\"\nbones/1/parent = 0\nbones/1/rest = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0)\nbones/1/enabled = true\nbones/1/position = Vector3(0, 1, 0)\nbones/1/rotation = Quaternion(0, 0, 0, 1)\nbones/1/scale = Vector3(1, 1, 1)\n\n[node name=\"A\" type=\"RigidBody3D\" parent=\".\"]\n\n[node name=\"B\" type=\"RigidBody3D\" parent=\".\"]\nposition = Vector3(2, 0, 0)\n\n[node name=\"Hinge\" type=\"HingeJoint3D\" parent=\".\"]\nnode_a = NodePath(\"../A\")\nnode_b = NodePath(\"../B\")\n\n[node name=\"Floor\" type=\"NavigationRegion3D\" parent=\".\"]\nnavigation_mesh = SubResource(\"n\")\n\n[node name=\"Sparks\" type=\"GPUParticles3D\" parent=\".\"]\nprocess_material = SubResource(\"m\")\n").unwrap();
+    station(&mut h, STAGE);
+    wait_frames(&mut h, 2);
+    until(&mut h, 40, "scene open", |h| h.state().eng.scene.is_some());
+    h.state_mut().eng.open_scene("res://scenes/rig.tscn".into());
+    until(&mut h, 30, "rig scene", |h| h.state().eng.scene.as_ref().is_some_and(|s| s.path.ends_with("rig.tscn")));
+    h.state_mut().eng.select("Sparks".into());
+    wait_frames(&mut h, 12);
+    let errors = |h: &H| {
+        h.state()
+            .eng
+            .host
+            .as_ref()
+            .map(|x| x.log.lock().map(|l| l.iter().filter(|s| s.contains("SCRIPT ERROR")).cloned().collect::<Vec<_>>()).unwrap_or_default())
+            .unwrap_or_default()
+    };
+    assert!(errors(&h).is_empty(), "{:?}", errors(&h));
+    let count = h.state_mut().eng.host.as_mut().unwrap().eval("extends RefCounted\nfunc run():\n\tvar host = Engine.get_main_loop()\n\treturn str(host.helpers_mesh.surface_get_array_len(0) if host.helpers_mesh.get_surface_count() > 0 else 0)\n");
+    wait_frames(&mut h, 4);
+    let lines: usize = count.recv_timeout(Duration::from_secs(20)).unwrap().trim().parse().unwrap();
+    assert!(lines > 40, "helper lines: {lines}");
+    h.state_mut().eng.select("Arm".into());
+    wait_frames(&mut h, 6);
+    h.state_mut().eng.call("handles", json!(["Arm"]), Rk::Handles);
+    let bone = |h: &H| h.state().eng.xf.x.handles.list["handles"].as_array().and_then(|l| l.iter().find(|x| x["id"] == "bone:1").cloned());
+    until(&mut h, 20, "a bone handle", |h| bone(h).is_some());
+    let found = bone(&h).unwrap();
+    let (hx, hy) = (found["x"].as_f64().unwrap(), found["y"].as_f64().unwrap());
+    h.state_mut().eng.call("handle_begin", json!(["Arm", "bone:1"]), Rk::Quiet);
+    h.state_mut().eng.call("handle_drag", json!(["Arm", "bone:1", hx + 80.0, hy]), Rk::Quiet);
+    h.state_mut().eng.call("handle_end", json!(["Arm", "bone:1"]), Rk::Mut);
+    wait_frames(&mut h, 6);
+    let turned = h.state_mut().eng.host.as_mut().unwrap().eval("extends RefCounted\nfunc run():\n\tvar host = Engine.get_main_loop()\n\treturn str(snappedf(host.scene.get_node(\"Arm\").get_bone_pose_rotation(0).get_angle(), 0.01))\n");
+    wait_frames(&mut h, 4);
+    let angle: f64 = turned.recv_timeout(Duration::from_secs(20)).unwrap().trim().parse().unwrap();
+    assert!(angle > 0.05, "the upper bone did not turn: {angle}");
+}
+
+#[test]
+#[ignore]
+fn e2e_2d_joints_navigation_and_emitters_draw_without_errors() {
+    if !need_engine() {
+        return;
+    }
+    let mut h = app();
+    let proj = new_game(&mut h, "2D project", "Helpers2D");
+    std::fs::write(proj.join("scenes/h2.tscn"), "[gd_scene load_steps=3 format=3]\n\n[sub_resource type=\"ParticleProcessMaterial\" id=\"m\"]\nemission_shape = 3\nemission_box_extents = Vector3(20, 10, 1)\n\n[sub_resource type=\"NavigationPolygon\" id=\"n\"]\nvertices = PackedVector2Array(0, 0, 100, 0, 100, 100, 0, 100)\npolygons = [PackedInt32Array(0, 1, 2, 3)]\nouter_outlines = [PackedVector2Array(0, 0, 100, 0, 100, 100, 0, 100)]\n\n[node name=\"Main\" type=\"Node2D\"]\n\n[node name=\"A\" type=\"RigidBody2D\" parent=\".\"]\n\n[node name=\"B\" type=\"RigidBody2D\" parent=\".\"]\nposition = Vector2(50, 0)\n\n[node name=\"Pin\" type=\"PinJoint2D\" parent=\".\"]\nnode_a = NodePath(\"../A\")\nnode_b = NodePath(\"../B\")\n\n[node name=\"Walk\" type=\"NavigationRegion2D\" parent=\".\"]\nnavigation_polygon = SubResource(\"n\")\n\n[node name=\"Sparks\" type=\"GPUParticles2D\" parent=\".\"]\nprocess_material = SubResource(\"m\")\n").unwrap();
+    station(&mut h, STAGE);
+    wait_frames(&mut h, 2);
+    until(&mut h, 40, "scene open", |h| h.state().eng.scene.is_some());
+    h.state_mut().eng.open_scene("res://scenes/h2.tscn".into());
+    until(&mut h, 30, "2d scene", |h| h.state().eng.scene.as_ref().is_some_and(|s| s.path.ends_with("h2.tscn")));
+    h.state_mut().eng.select("Sparks".into());
+    wait_frames(&mut h, 15);
+    let errors: Vec<String> = h
+        .state()
+        .eng
+        .host
+        .as_ref()
+        .map(|x| {
+            x.log
+                .lock()
+                .map(|l| l.iter().filter(|s| s.contains("SCRIPT ERROR") || s.contains("Invalid")).cloned().collect())
+                .unwrap_or_default()
+        })
+        .unwrap_or_default();
+    assert!(errors.is_empty(), "{errors:?}");
+}

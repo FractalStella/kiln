@@ -22,7 +22,6 @@ The user wants FULL coverage. Rule: whenever something is skipped, deferred, stu
 ## R2 Engine host: left out
 
 ## R3 Editor panels: left out
-- [~] 2026-11-25 Editor gizmos: 3D lights, cameras, colliders, audio, markers, paths and rays and 2D colliders, markers, cameras, point lights, ray casts, paths and visibility notifiers are drawn. Left: particles/emission shapes, navigation, 2D joints, skeleton bones in the view, gizmo handles to edit them (only through Traits)
 
 
 ## R4 Language + IDE: left out

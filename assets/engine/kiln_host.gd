@@ -4187,6 +4187,45 @@ func _gizmo_node(n: Node3D, is_sel: bool, vs: PackedVector3Array, cs: PackedColo
 			_line(vs, cs, xf * pts[i - 1], xf * pts[i], Color(0.95, 0.65, 0.25, 0.95))
 	elif n is RayCast3D:
 		_line(vs, cs, pos, xf * n.target_position, Color(0.95, 0.4, 0.4, 0.95))
+	elif n is Joint3D:
+		var joint_col := Color(0.95, 0.85, 0.3, 0.95)
+		for side in [n.node_a, n.node_b]:
+			var body = n.get_node_or_null(side) if str(side) != "" else null
+			if body is Node3D:
+				_line(vs, cs, pos, body.global_position, joint_col)
+		_circle(vs, cs, pos, right, up, 0.12, joint_col, 12)
+	elif n is NavigationRegion3D and n.navigation_mesh != null:
+		_navmesh_lines(n, vs, cs)
+
+func _navmesh_lines(n: NavigationRegion3D, vs: PackedVector3Array, cs: PackedColorArray):
+	var mesh: NavigationMesh = n.navigation_mesh
+	var points: PackedVector3Array = mesh.get_vertices()
+	var xf: Transform3D = n.global_transform
+	var col := Color(0.3, 0.85, 1.0, 0.8)
+	for i in mesh.get_polygon_count():
+		var poly: PackedInt32Array = mesh.get_polygon(i)
+		for k in poly.size():
+			_line(vs, cs, xf * points[poly[k]], xf * points[poly[(k + 1) % poly.size()]], col)
+
+func _emission_lines(n: Node3D, vs: PackedVector3Array, cs: PackedColorArray):
+	var source: Object = n.process_material if n is GPUParticles3D else n
+	if not (source is ParticleProcessMaterial or source is CPUParticles3D):
+		return
+	var xf: Transform3D = n.global_transform
+	var col := Color(1.0, 0.75, 0.3, 0.9)
+	var shape: int = source.emission_shape
+	if shape == ParticleProcessMaterial.EMISSION_SHAPE_BOX:
+		var extents: Vector3 = source.emission_box_extents
+		_box_lines(vs, cs, xf, AABB(-extents, extents * 2.0), col)
+	elif shape == ParticleProcessMaterial.EMISSION_SHAPE_SPHERE or shape == ParticleProcessMaterial.EMISSION_SHAPE_SPHERE_SURFACE:
+		var radius: float = source.emission_sphere_radius
+		var pos: Vector3 = xf.origin
+		_circle(vs, cs, pos, xf.basis.x.normalized(), xf.basis.y.normalized(), radius, col, 32)
+		_circle(vs, cs, pos, xf.basis.x.normalized(), xf.basis.z.normalized(), radius, col, 32)
+		_circle(vs, cs, pos, xf.basis.y.normalized(), xf.basis.z.normalized(), radius, col, 32)
+	elif shape == ParticleProcessMaterial.EMISSION_SHAPE_RING:
+		_circle(vs, cs, xf.origin, xf.basis.x.normalized(), xf.basis.z.normalized(), source.emission_ring_radius, col, 32)
+		_circle(vs, cs, xf.origin, xf.basis.x.normalized(), xf.basis.z.normalized(), source.emission_ring_inner_radius, col, 32)
 
 func _shape_lines(n: CollisionShape3D, vs: PackedVector3Array, cs: PackedColorArray):
 	if n.shape == null:
@@ -4229,6 +4268,7 @@ func _volume_lines(n: Node3D, vs: PackedVector3Array, cs: PackedColorArray):
 	elif n is GPUParticles3D or n is CPUParticles3D:
 		var bounds: AABB = n.visibility_aabb if n is GPUParticles3D else n.get_aabb()
 		_box_lines(vs, cs, xf, bounds, Color(0.8, 0.65, 1.0, 0.8))
+		_emission_lines(n, vs, cs)
 	elif n is VisibleOnScreenNotifier3D:
 		_box_lines(vs, cs, xf, n.aabb, Color(0.8, 0.8, 0.3, 0.9))
 
@@ -4330,6 +4370,45 @@ class Gizmo2D extends Node2D:
 				var rr: float = maxf(n.texture.get_width(), n.texture.get_height()) * 0.5 * n.texture_scale
 				draw_arc(n.offset, rr, 0.0, TAU, 48, Color(1.0, 0.85, 0.35, 0.8), lw)
 				draw_circle(n.offset, 4.0 / maxf(zoom, 0.02), Color(1.0, 0.85, 0.35, 0.9))
+			elif n is Joint2D:
+				draw_set_transform_matrix(Transform2D.IDENTITY)
+				for side in [n.node_a, n.node_b]:
+					var body = n.get_node_or_null(side) if str(side) != "" else null
+					if body is Node2D:
+						draw_line(n.global_position, body.global_position, Color(0.95, 0.85, 0.3, 0.95), lw)
+				draw_circle(n.global_position, 4.0 / maxf(zoom, 0.02), Color(0.95, 0.85, 0.3, 1.0))
+			elif n is NavigationRegion2D and n.navigation_polygon != null:
+				draw_set_transform_matrix(n.get_global_transform())
+				var nav: NavigationPolygon = n.navigation_polygon
+				var corners: PackedVector2Array = nav.get_vertices()
+				for i in nav.get_polygon_count():
+					var poly: PackedInt32Array = nav.get_polygon(i)
+					var area := PackedVector2Array()
+					for k in poly:
+						area.append(corners[k])
+					if area.size() > 2:
+						draw_colored_polygon(area, Color(0.3, 0.85, 1.0, 0.12))
+						area.append(area[0])
+						draw_polyline(area, Color(0.3, 0.85, 1.0, 0.8), lw)
+				for k in nav.get_outline_count():
+					var outline: PackedVector2Array = nav.get_outline(k)
+					if outline.size() > 1:
+						outline.append(outline[0])
+						draw_polyline(outline, Color(0.3, 0.85, 1.0, 0.95), lw)
+			elif (n is GPUParticles2D or n is CPUParticles2D) and host.sel_paths.has(host._path(n)):
+				draw_set_transform_matrix(n.get_global_transform())
+				var source: Object = n.process_material if n is GPUParticles2D else n
+				if source is ParticleProcessMaterial or source is CPUParticles2D:
+					var shape: int = source.emission_shape
+					var spark := Color(1.0, 0.75, 0.3, 0.9)
+					if source is ParticleProcessMaterial and shape == ParticleProcessMaterial.EMISSION_SHAPE_BOX:
+						var box: Vector3 = source.emission_box_extents
+						draw_rect(Rect2(-box.x, -box.y, box.x * 2.0, box.y * 2.0), spark, false, lw)
+					elif source is CPUParticles2D and shape == CPUParticles2D.EMISSION_SHAPE_RECTANGLE:
+						var half: Vector2 = source.emission_rect_extents
+						draw_rect(Rect2(-half, half * 2.0), spark, false, lw)
+					elif shape == ParticleProcessMaterial.EMISSION_SHAPE_SPHERE or shape == ParticleProcessMaterial.EMISSION_SHAPE_SPHERE_SURFACE:
+						draw_arc(Vector2.ZERO, source.emission_sphere_radius, 0.0, TAU, 48, spark, lw)
 			elif n is RayCast2D:
 				draw_set_transform_matrix(n.get_global_transform())
 				draw_line(Vector2.ZERO, n.target_position, Color(0.95, 0.5, 0.2, 0.95), lw)
@@ -4920,6 +4999,10 @@ func _handle_list(n: Node) -> Array:
 		out.append({"id": "height", "at": base * Vector3(0, shape.height * 0.5, 0), "tip": "Height"})
 	elif shape is SpotLight3D:
 		out.append({"id": "reach", "at": base * Vector3(0, 0, -shape.spot_range), "tip": "Range"})
+	elif shape is Skeleton3D:
+		for i in shape.get_bone_count():
+			if shape.get_bone_parent(i) >= 0:
+				out.append({"id": "bone:" + str(i), "at": base * shape.get_bone_global_pose(i).origin, "tip": "Drag to turn " + shape.get_bone_name(shape.get_bone_parent(i))})
 	return out
 
 func _api_handles(a):
@@ -4960,6 +5043,9 @@ func _api_handle_begin(a):
 	var which: String = a[1]
 	if target is Curve3D:
 		handle_old = {"key": "point", "value": target.get_point_position(int(which.get_slice(":", 1)))}
+	elif target is Skeleton3D and which.begins_with("bone:"):
+		var turned: int = target.get_bone_parent(int(which.get_slice(":", 1)))
+		handle_old = {"key": "bone", "bone": turned, "value": target.get_bone_pose_rotation(turned)}
 	elif which.begins_with("size"):
 		handle_old = {"key": "size", "value": target.size}
 	elif which == "radius":
@@ -4979,7 +5065,22 @@ func _api_handle_drag(a):
 	var which: String = a[1]
 	var at := Vector2(a[2], a[3])
 	var base: Transform3D = n.global_transform
-	if target is Curve3D:
+	if target is Skeleton3D and which.begins_with("bone:"):
+		var tip_bone: int = int(which.get_slice(":", 1))
+		var turned: int = target.get_bone_parent(tip_bone)
+		if turned < 0:
+			return _err("No bone to turn")
+		var joint: Vector3 = base * target.get_bone_global_pose(turned).origin
+		var tip: Vector3 = base * target.get_bone_global_pose(tip_bone).origin
+		var plane := Plane(cam3.global_transform.basis.z.normalized(), tip)
+		var hit = plane.intersects_ray(cam3.project_ray_origin(at), cam3.project_ray_normal(at))
+		if hit != null and (hit - joint).length() > 0.0001 and (tip - joint).length() > 0.0001:
+			var swing := Quaternion((tip - joint).normalized(), (hit - joint).normalized())
+			var parent_global: Basis = base.basis * (target.get_bone_global_pose(target.get_bone_parent(turned)).basis if target.get_bone_parent(turned) >= 0 else Basis())
+			var now_global: Basis = base.basis * target.get_bone_global_pose(turned).basis
+			var wanted: Basis = Basis(swing) * now_global
+			target.set_bone_pose_rotation(turned, (parent_global.inverse() * wanted).orthonormalized().get_rotation_quaternion())
+	elif target is Curve3D:
 		var index: int = int(which.get_slice(":", 1))
 		var now: Vector3 = base * target.get_point_position(index)
 		var plane := Plane(cam3.global_transform.basis.z.normalized(), now)
@@ -5017,7 +5118,10 @@ func _api_handle_end(a):
 	if target == null or handle_old == null:
 		return _ok()
 	var which: String = a[1]
-	if target is Curve3D:
+	if target is Skeleton3D and handle_old["key"] == "bone":
+		var bone: int = handle_old["bone"]
+		_record({"k": "call", "obj": target, "label": "bone pose", "old_method": "set_bone_pose_rotation", "old_args": [bone, handle_old["value"]], "new_method": "set_bone_pose_rotation", "new_args": [bone, target.get_bone_pose_rotation(bone)]})
+	elif target is Curve3D:
 		var index: int = int(which.get_slice(":", 1))
 		_record({"k": "call", "obj": target, "label": "path point", "old_method": "set_point_position", "old_args": [index, handle_old["value"]], "new_method": "set_point_position", "new_args": [index, target.get_point_position(index)]})
 	else:

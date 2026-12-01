@@ -1,7 +1,7 @@
 # Now (2026-12-01) - the handoff. Read this, then [[Tokens]]. Keep it under 40 lines; overwrite.
 
 ## Current order (owner, 2026-12-01)
-- Finish every `[~]` line in [[Gaps]] (46 on 2026-12-01). Work list with what already exists: [[Audit51]] (old numbering). Check the code before building anything ([[Decisions]]).
+- Finish every open line in [[Gaps]] (37 left). Work list with what already exists: [[Audit51]] (old numbering). Check the code before building anything ([[Decisions]]).
 - Only at 0 gaps: rebuild the Windows engine and both engine packs, tools/test.sh full, tools/kit_test.sh, tools/view_parity.py, tools/test_windows.sh, version bump + CHANGES, site, install, publish Linux and Windows. Owner gave permission for this release.
 - Dropped by the owner (never list again): iOS, macOS engine and installers, notarisation, code signing, DRM, Steam Workshop, legal review, machine translation, password reset email, AI assistant, live share, extensions, Live2D, Spine. Keep: Windows installer.
 - Known duplicate to merge: VRM writers in `pose/glbfig.rs` and `formats/export/vrm.rs`.

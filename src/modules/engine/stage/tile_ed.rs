@@ -37,7 +37,10 @@ pub struct Handles {
 }
 
 pub(super) fn has_handles(class: &str) -> bool {
-    matches!(class, "Path3D" | "CSGBox3D" | "CSGSphere3D" | "CSGCylinder3D" | "CollisionShape3D" | "OmniLight3D" | "SpotLight3D")
+    matches!(
+        class,
+        "Skeleton3D" | "Path3D" | "CSGBox3D" | "CSGSphere3D" | "CSGCylinder3D" | "CollisionShape3D" | "OmniLight3D" | "SpotLight3D"
+    )
 }
 
 impl Engine {
