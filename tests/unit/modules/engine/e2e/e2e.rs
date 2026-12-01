@@ -5748,3 +5748,52 @@ fn e2e_several_nodes_turn_and_grow_around_their_shared_middle() {
     let alone = drag(&mut h, json!(["rotate", std::f64::consts::PI]));
     assert!(near(place(&alone, "Left"), (150.0, 0.0)) && near(place(&alone, "Right"), (-50.0, 0.0)), "{alone}");
 }
+
+#[test]
+#[ignore]
+fn e2e_inspector_gets_flags_layers_ranges_lists_and_undoes_sub_resource_edits() {
+    if !need_engine() {
+        return;
+    }
+    let mut h = app();
+    let proj = new_game(&mut h, "2D project", "Editors");
+    std::fs::write(proj.join("thing.gd"), "extends Node2D\n@export_flags(\"Fire\", \"Water\", \"Wind\") var elements := 0\n@export_flags_2d_physics var mask := 1\n@export_range(0, 10) var amount := 3\n@export var names: Array = [\"a\"]\n@export var table: Dictionary = {\"hp\": 5}\n@export var tint: Gradient = Gradient.new()\n").unwrap();
+    std::fs::write(proj.join("scenes/thing.tscn"), "[gd_scene load_steps=3 format=3]\n\n[ext_resource type=\"Script\" path=\"res://thing.gd\" id=\"1\"]\n\n[sub_resource type=\"Gradient\" id=\"g1\"]\n\n[node name=\"Main\" type=\"Node2D\"]\nscript = ExtResource(\"1\")\ntint = SubResource(\"g1\")\n").unwrap();
+    station(&mut h, STAGE);
+    wait_frames(&mut h, 2);
+    until(&mut h, 40, "scene open", |h| h.state().eng.scene.is_some());
+    h.state_mut().eng.open_scene("res://scenes/thing.tscn".into());
+    until(&mut h, 30, "thing scene", |h| h.state().eng.scene.as_ref().is_some_and(|s| s.path.ends_with("thing.tscn")));
+    wait_frames(&mut h, 8);
+    h.state_mut().eng.select(".".into());
+    until(&mut h, 20, "properties", |h| h.state().eng.props.iter().any(|p| p.n == "elements"));
+    let find = |h: &H, name: &str| h.state().eng.props.iter().find(|p| p.n == name).map(|p| (p.t, p.h, p.hs.clone(), p.s.clone())).unwrap();
+    let flags = find(&h, "elements");
+    assert_eq!(flags.1, 6, "{flags:?}");
+    assert_eq!(crate::modules::engine::list_edit::flag_names(&flags.2).len(), 3);
+    assert_eq!(find(&h, "mask").1, 8);
+    let ranged = find(&h, "amount");
+    assert!(ranged.1 == 1 && crate::modules::engine::panels::range_of(&ranged.2) == Some((0.0, 10.0)), "{ranged:?}");
+    for name in ["names", "table"] {
+        let shown = find(&h, name).3;
+        let mut literal = crate::modules::engine::list_edit::read(&shown).unwrap_or_else(|| panic!("{name}: {shown}"));
+        literal.items.push(if literal.keyed { "\"mp\": 9".to_string() } else { "\"b\"".to_string() });
+        let next = crate::modules::engine::list_edit::write(&literal);
+        h.state_mut().eng.run(Act::SetProp(name.into(), next));
+        until(&mut h, 20, "the longer list", |h| {
+            crate::modules::engine::list_edit::read(&h.state().eng.props.iter().find(|p| p.n == name).unwrap().s)
+                .is_some_and(|l| l.items.len() == 2)
+        });
+        wait_frames(&mut h, 6);
+    }
+    h.state_mut().eng.run(Act::PushSub("tint".into()));
+    until(&mut h, 20, "inside the gradient", |h| h.state().eng.props.iter().any(|p| p.n == "interpolation_mode"));
+    let before = find(&h, "interpolation_mode").3;
+    h.state_mut().eng.run(Act::SetProp("interpolation_mode".into(), "1".into()));
+    until(&mut h, 20, "changed", |h| h.state().eng.props.iter().any(|p| p.n == "interpolation_mode" && p.s == "1"));
+    wait_frames(&mut h, 6);
+    h.state_mut().eng.call("undo", json!([]), Rk::Mut);
+    wait_frames(&mut h, 4);
+    h.state_mut().eng.need_refresh = true;
+    until(&mut h, 20, "the sub-resource edit undone", |h| h.state().eng.props.iter().any(|p| p.n == "interpolation_mode" && p.s == before));
+}

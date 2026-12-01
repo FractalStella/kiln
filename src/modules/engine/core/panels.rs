@@ -113,6 +113,13 @@ pub(super) fn class_exts(hs: &str) -> Vec<&'static str> {
     v
 }
 
+pub(super) fn range_of(hint: &str) -> Option<(f64, f64)> {
+    let mut parts = hint.split(',');
+    let low: f64 = parts.next()?.trim().parse().ok()?;
+    let high: f64 = parts.next()?.trim().parse().ok()?;
+    (high > low && (high - low) <= 100_000.0).then_some((low, high))
+}
+
 pub(super) fn prop_edit(
     ui: &mut egui::Ui,
     it: &PropItem,
@@ -134,7 +141,21 @@ pub(super) fn prop_edit(
         }
         2 => {
             let cur: i64 = it.s.trim().parse().unwrap_or(0);
-            if it.h == 2 && !it.hs.is_empty() {
+            if it.h == 6 && !it.hs.is_empty() {
+                if let Some(next) = super::list_edit::flags_editor(ui, cur, &super::list_edit::flag_names(&it.hs)) {
+                    out = Out::Set(next.to_string());
+                }
+            } else if (7..=12).contains(&it.h) {
+                if let Some(next) = super::list_edit::layers_editor(ui, cur) {
+                    out = Out::Set(next.to_string());
+                }
+            } else if it.h == 1 && range_of(&it.hs).is_some() {
+                let (low, high) = range_of(&it.hs).unwrap_or((0.0, 1.0));
+                let mut v = cur;
+                if theme::named(ui.add(theme::slider(&mut v, low as i64..=high as i64)), &label).changed() {
+                    out = Out::Set(v.to_string());
+                }
+            } else if it.h == 2 && !it.hs.is_empty() {
                 let mut idx = 0i64;
                 let items: Vec<(String, i64)> = it
                     .hs
@@ -168,16 +189,21 @@ pub(super) fn prop_edit(
             let factor: f64 = if factor == 1.0 { 1.0 } else { 180.0 / std::f64::consts::PI };
             let mut v: f64 = it.s.trim().parse::<f64>().unwrap_or(0.0) * factor;
             let step: f64 = it.hs.split(',').nth(2).and_then(|x| x.trim().parse().ok()).unwrap_or(0.0);
-            let mut dv = egui::DragValue::new(&mut v).speed(if step > 0.0 { step.max(0.001) } else { 0.02 });
-            if it.h == 1 {
-                let mut p = it.hs.split(',');
-                if let (Some(a), Some(b)) =
-                    (p.next().and_then(|x| x.trim().parse::<f64>().ok()), p.next().and_then(|x| x.trim().parse::<f64>().ok()))
-                {
-                    dv = dv.range(a..=b);
+            let range = range_of(&it.hs).filter(|_| it.h == 1);
+            let open_ended = it.hs.contains("or_greater") || it.hs.contains("or_less");
+            let shown = match range {
+                Some((low, high)) if !open_ended => {
+                    let slider = theme::slider(&mut v, low..=high).suffix(suffix.clone()).max_decimals(3);
+                    theme::named(ui.add(slider), &label)
                 }
-            }
-            let shown = theme::named(ui.add(dv.suffix(suffix.clone()).max_decimals(3)), &label);
+                _ => {
+                    let mut dv = egui::DragValue::new(&mut v).speed(if step > 0.0 { step.max(0.001) } else { 0.02 });
+                    if let Some((low, high)) = range.filter(|_| !open_ended) {
+                        dv = dv.range(low..=high);
+                    }
+                    theme::named(ui.add(dv.suffix(suffix.clone()).max_decimals(3)), &label)
+                }
+            };
             let changed: bool = shown.changed();
             if suffix == "°" {
                 turn_line(ui, shown.rect, v as f32, theme::EMBER_HI);
@@ -210,6 +236,9 @@ pub(super) fn prop_edit(
             });
         }
         27 | 28 | 29..=38 => {
+            if let Some(t) = super::list_edit::editor(ui, id.with("items"), &label, &it.s) {
+                out = Out::Set(t);
+            }
             if let Some(t) = text_field(ui, id, &it.s, true) {
                 out = Out::Set(t);
             }

@@ -208,6 +208,8 @@ mod library;
 mod lint_scope;
 #[path = "engine/inspect/lint_settings.rs"]
 mod lint_settings;
+#[path = "engine/inspect/list_edit.rs"]
+mod list_edit;
 #[path = "engine/core/menubar.rs"]
 mod menubar;
 #[path = "engine/stage/nav.rs"]
