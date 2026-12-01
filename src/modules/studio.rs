@@ -1559,7 +1559,7 @@ impl Studio {
                                 if crate::theme::small(ui, "Learn from selection").clicked() {
                                     learn = Some(i);
                                 }
-                                if !f.profile.is_empty() && crate::theme::small(ui, "Forget").clicked() {
+                                if !f.profile.is_empty() && crate::theme::small(ui, crate::theme::danger("Forget")).clicked() {
                                     f.profile.clear();
                                 }
                             });

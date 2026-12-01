@@ -12,7 +12,7 @@ mod widgets;
 use widgets::*;
 pub use widgets::{
     ACTION_FILL, CARD, CARD_HOVER, CARD_SEL, DANGER, EXPORT_WIDTH, FRAME, GOLD, PANEL_BG, SUCCESS, WARN, WELL, a_ember, accent, bar_row,
-    color_rgb, color_rgba, disclosure, drag_value, export_window, group, icon_btn, icon_btn_if, icon_menu, icon_text_button, main_button,
+    color_rgb, color_rgba, danger, destroys, disclosure, drag_value, export_window, group, icon_btn, icon_btn_if, icon_menu, icon_text_button, main_button,
     more_menu, named, parse_number, primary_button, quiet_button, section, segmented, segmented_rows, segmented_str, set_accent, slider,
     small, tool_button, top_bar,
 };

@@ -66,11 +66,63 @@ fn quoted(text: &str) -> String {
     text.replace('\\', "\\\\").replace('"', "\\\"").replace('\n', "\\n")
 }
 
-pub(super) fn script(title: &str, about: &str, kit: &str) -> String {
+fn guide(readme: &str, name: &str) -> String {
+    let mut inside = false;
+    let mut out = String::new();
+    for line in readme.lines() {
+        if let Some(heading) = line.strip_prefix("## ") {
+            inside = heading.contains(name);
+            continue;
+        }
+        if inside {
+            out.push_str(line);
+            out.push('\n');
+        }
+    }
+    out.trim().chars().take(1800).collect()
+}
+
+fn setup(kit: &str, autoload: Option<(&str, &str)>, readme: &str) -> String {
+    let mut steps = vec![];
+    match autoload {
+        Some((name, file)) => {
+            steps.push(format!("1. The plugin is the script res://addons/kiln_kit/{file}."));
+            steps.push(format!(
+                "2. Kiln added it as the autoload “{name}” (Project settings, Autoload), so every scene can use {name}."
+            ));
+        }
+        None => steps.push("1. The plugin's scripts are in res://addons/kiln_kit/. Add its nodes to your own scene.".to_string()),
+    }
+    if let Some((file, _)) = data(kit) {
+        steps.push(format!("{}. Its data is the file res://{file}, shown below. Edit it to make it yours.", steps.len() + 1));
+    }
+    if demo(kit).is_some() {
+        steps.push(format!("{}. “Try it” runs the code shown below. Copy it into your own script.", steps.len() + 1));
+    } else if let Some((name, _)) = autoload {
+        let more = guide(readme, name);
+        if !more.is_empty() {
+            steps.push(more);
+        }
+    }
+    steps.join("\n")
+}
+
+pub(super) fn script(title: &str, about: &str, kit: &str, autoload: Option<(&str, &str)>, readme: &str) -> String {
     let (how, body) = match demo(kit) {
         Some((how, body)) => (how.to_string(), Some(body)),
         None => (format!("{about}\n\nThe full guide is in res://addons/kiln_kit/README.md."), None),
     };
+    let mut blocks = format!("\t_heading(box, \"How it is set up\")\n\t_add(box, \"{}\")\n", quoted(&setup(kit, autoload, readme)));
+    if let Some((file, _)) = data(kit) {
+        blocks += &format!(
+            "\t_heading(box, \"res://{file}\")\n\t_code(box, FileAccess.get_file_as_string(\"res://{file}\"))\n"
+        );
+    }
+    if let Some(code) = body {
+        let shown = code.replace("_plugin(\"", "").replace("\")", "").replace("_say(", "print(");
+        let shown = if autoload.is_some() { shown } else { code.to_string() };
+        blocks += &format!("\t_heading(box, \"The code\")\n\t_code(box, \"{}\")\n", quoted(&shown));
+    }
     let button = if body.is_some() {
         "\tvar button := Button.new()\n\tbutton.text = \"Try it\"\n\tbutton.pressed.connect(_try)\n\tbox.add_child(button)\n"
     } else {
@@ -80,10 +132,50 @@ pub(super) fn script(title: &str, about: &str, kit: &str) -> String {
         let lines: String = b.lines().map(|l| format!("\t{l}\n")).collect();
         format!("\n\nfunc _try() -> void:\n{lines}")
     });
+    let (title, how) = (quoted(title), quoted(&how));
     format!(
-        "extends Control\n## A sample made by Kiln. Change or delete it freely.\n\nvar _result: Label\n\n\nfunc _ready() -> void:\n\tvar box := VBoxContainer.new()\n\tbox.position = Vector2(24, 24)\n\tbox.custom_minimum_size = Vector2(560, 0)\n\tadd_child(box)\n\t_add(box, \"{}\")\n\t_add(box, \"{}\")\n{button}\t_result = _add(box, \"\")\n\n\nfunc _add(box: VBoxContainer, text: String) -> Label:\n\tvar label := Label.new()\n\tlabel.text = text\n\tlabel.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART\n\tlabel.custom_minimum_size = Vector2(560, 0)\n\tbox.add_child(label)\n\treturn label\n\n\nfunc _plugin(name: String) -> Node:\n\treturn get_node(\"/root/\" + name)\n\n\nfunc _say(text: String) -> void:\n\t_result.text = text\n{run}",
-        quoted(title),
-        quoted(&how)
+        r#"extends Control
+## A sample made by Kiln. Change or delete it freely.
+
+var _result: Label
+
+
+func _ready() -> void:
+	var scroll := ScrollContainer.new()
+	scroll.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 24)
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	add_child(scroll)
+	var box := VBoxContainer.new()
+	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(box)
+	_heading(box, "{title}")
+	_add(box, "{how}")
+{button}	_result = _add(box, "")
+{blocks}
+
+func _add(box: VBoxContainer, text: String) -> Label:
+	var label := Label.new()
+	label.text = text
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	box.add_child(label)
+	return label
+
+
+func _heading(box: VBoxContainer, text: String) -> void:
+	_add(box, text).modulate = Color(1.0, 0.7, 0.35)
+
+
+func _code(box: VBoxContainer, text: String) -> void:
+	_add(box, text).modulate = Color(0.65, 0.85, 1.0)
+
+
+func _plugin(name: String) -> Node:
+	return get_node("/root/" + name)
+
+
+func _say(text: String) -> void:
+	_result.text = text
+{run}"#
     )
 }
 
@@ -97,8 +189,15 @@ pub(super) fn path(kit: &str) -> String {
     format!("{FOLDER}/{kit}_sample.tscn")
 }
 
-pub(super) fn write(project: &Path, kit: &str, title: &str, about: &str) -> Result<PathBuf, String> {
-    let mut files = vec![(format!("{FOLDER}/{kit}_sample.gd"), script(title, about, kit)), (path(kit), scene(kit))];
+pub(super) fn write(
+    project: &Path,
+    kit: &str,
+    title: &str,
+    about: &str,
+    autoload: Option<(&str, &str)>,
+    readme: &str,
+) -> Result<PathBuf, String> {
+    let mut files = vec![(format!("{FOLDER}/{kit}_sample.gd"), script(title, about, kit, autoload, readme)), (path(kit), scene(kit))];
     if let Some((name, text)) = data(kit) {
         files.push((name.to_string(), text.to_string()));
     }

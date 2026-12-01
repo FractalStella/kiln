@@ -157,7 +157,7 @@ impl Storage {
             });
             ui.add(egui::Label::new(RichText::new("One per module, in Documents/Kiln/Examples.").small().color(theme::BONE3)).wrap());
             ui.horizontal_wrapped(|ui| {
-                if have > 0 && ui.button("Erase all examples…").clicked() {
+                if have > 0 && ui.button(crate::theme::danger("Erase all examples…")).clicked() {
                     self.erase_examples = true;
                 }
                 if have < all && ui.button("Put the examples back").clicked() {
@@ -387,7 +387,7 @@ impl Storage {
                     if self.open.contains(&shelf.title) {
                         for item in shelf.items.iter().take(200) {
                             ui.horizontal(|ui| {
-                                if shelf.removable && crate::theme::small(ui, "Remove…").clicked() {
+                                if shelf.removable && crate::theme::small(ui, crate::theme::danger("Remove…")).clicked() {
                                     self.asked = Some(item.clone());
                                 }
                                 ui.label(RichText::new(human(item.bytes)).monospace().color(theme::BONE3));

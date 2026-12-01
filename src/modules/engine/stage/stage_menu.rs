@@ -74,7 +74,7 @@ impl Engine {
                 acts.push(Act::Call("dup", json!([self.sel.clone()]), Rk::Mut));
                 ui.close();
             }
-            if ui.add_enabled(has_selection, egui::Button::new("Delete   Del")).on_disabled_hover_text("Select a node first").clicked() {
+            if ui.add_enabled(has_selection, egui::Button::new(crate::theme::danger("Delete   Del"))).on_disabled_hover_text("Select a node first").clicked() {
                 acts.push(Act::Call("delete", json!([self.sel.clone()]), Rk::Mut));
                 acts.push(Act::Select(".".into()));
                 ui.close();

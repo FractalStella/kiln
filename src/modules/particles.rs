@@ -1019,7 +1019,7 @@ impl Tab for Particles {
                                     ui.close();
                                 }
                                 if ui
-                                    .add_enabled(n > 1, egui::Button::new("Delete"))
+                                    .add_enabled(n > 1, egui::Button::new(crate::theme::danger("Delete")))
                                     .on_disabled_hover_text("The last emitter has to stay")
                                     .clicked()
                                 {

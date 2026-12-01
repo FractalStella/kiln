@@ -67,7 +67,7 @@ impl Cut {
                         self.todo.push("split");
                     }
                     if ui
-                        .add_enabled(!matches!(self.sel, Sel::None), egui::Button::new("Delete").min_size(vec2(0.0, 26.0)))
+                        .add_enabled(!matches!(self.sel, Sel::None), egui::Button::new(crate::theme::danger("Delete")).min_size(vec2(0.0, 26.0)))
                         .on_disabled_hover_text("Select something first")
                         .on_hover_text("Delete - remove the selected clip or title")
                         .clicked()

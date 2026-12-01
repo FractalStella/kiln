@@ -187,7 +187,7 @@ impl Engine {
                             let stem: &str = if title.is_empty() { "animation" } else { &title };
                             calls.push(json!([player, "save", title, "", format!("res://{stem}_library.tres")]));
                         }
-                        if crate::theme::small(ui, "Remove").clicked() {
+                        if crate::theme::small(ui, crate::theme::danger("Remove")).clicked() {
                             calls.push(json!([player, "remove", title, "", ""]));
                         }
                     });
@@ -224,7 +224,7 @@ impl Engine {
                                     }
                                 });
                             }
-                            if crate::theme::small(ui, "Delete").clicked() {
+                            if crate::theme::small(ui, crate::theme::danger("Delete")).clicked() {
                                 calls.push(json!([player, "delete", title, item, ""]));
                             }
                         });

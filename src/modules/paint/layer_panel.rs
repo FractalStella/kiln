@@ -22,7 +22,7 @@ impl Paint {
                 act = Some(2);
             }
             if ui
-                .add_enabled(d.stack.list.len() > 1, egui::Button::new("Delete"))
+                .add_enabled(d.stack.list.len() > 1, egui::Button::new(crate::theme::danger("Delete")))
                 .on_disabled_hover_text("The last one has to stay")
                 .clicked()
             {

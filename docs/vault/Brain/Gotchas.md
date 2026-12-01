@@ -183,3 +183,9 @@ Windows engine (2026-11-27): shared host code lives in `engine-patch/kiln/` and 
 - Tests: tools/test.sh (auto picks quick or full; full adds the engine tests). It uses the quick build profile and runs each window and engine test in its own sealed process, four at a time. Logs: target/test-logs. The sealed runtime folder links the sound sockets, or engine tests fail with ERR_CANT_OPEN.
 
 - Lightmap bake crashed the engine (2026-11-30): `ResourceLoader::import` is a function pointer only the editor sets, so calling it outside the editor jumps to null. `engine-patch/lightmap.patch` saves the baked layers as a `.atlas.res` Texture2DArray when there is no importer. To find an engine crash: copy godot-src without bin and *.o, build with `debug_symbols=yes optimize=none` (about 3 min on 24 cores), then gdb the core from `coredumpctl dump`.
+
+## Git fast-forward order (2026-12-01)
+Check out the target tree first, move the branch after (net::forward). The other order leaves old files on disk that look like the user's own changes.
+
+## Scene save without safe-save (2026-12-01)
+The text saver opens the .tscn for writing, then reads it for its uid. kiln_host turns on OS.set_use_file_access_save_and_swap so the old file is still there.

@@ -24,6 +24,8 @@ pub fn tool_button(ui: &mut egui::Ui, id: &str, selected: bool, title: &str, sho
     }
     let col = if !on {
         a(BONE3, 150)
+    } else if id == "delete" {
+        DANGER
     } else if selected {
         EMBER_HI
     } else if hot {
@@ -185,8 +187,19 @@ pub fn primary_button(ui: &mut egui::Ui, glyph_id: &str, text: &str, tip: &str) 
     if tip.is_empty() { resp } else { resp.on_hover_text(tip) }
 }
 
+pub fn destroys(label: &str) -> bool {
+    ["Delete", "Remove", "Discard", "Clear all", "Erase", "Uninstall", "Sign out", "Reset all", "Wipe", "Forget"]
+        .iter()
+        .any(|w| label.starts_with(w))
+}
+
+pub fn danger(text: &str) -> egui::RichText {
+    egui::RichText::new(text).color(DANGER)
+}
+
 pub fn quiet_button(ui: &mut egui::Ui, text: &str, tip: &str) -> egui::Response {
-    let r = ui.add(egui::Button::new(egui::RichText::new(text).color(BONE)).frame_when_inactive(false).min_size(vec2(0.0, 28.0)));
+    let ink = if destroys(text) { DANGER } else { BONE };
+    let r = ui.add(egui::Button::new(egui::RichText::new(text).color(ink)).frame_when_inactive(false).min_size(vec2(0.0, 28.0)));
     if tip.is_empty() { r } else { r.on_hover_text(tip) }
 }
 

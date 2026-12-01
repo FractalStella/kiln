@@ -638,7 +638,7 @@ pub fn order_panel(ui: &mut egui::Ui, st: &mut TrackerUi, song: &mut Song, out: 
             st.ord += 1;
             out.commit = true;
         }
-        if crate::theme::small(ui, "Remove").clicked() && t.order.len() > 1 {
+        if crate::theme::small(ui, crate::theme::danger("Remove")).clicked() && t.order.len() > 1 {
             t.order.remove(st.ord);
             st.ord = st.ord.min(t.order.len() - 1);
             out.commit = true;

@@ -502,7 +502,8 @@ impl Shell {
                     let more = egui::Rect::from_min_max(egui::pos2(at, top + 5.0), egui::pos2(at + 52.0, bot - 3.0));
                     let dirty = spilled.iter().any(|m| self.docs.get(m.id).is_some_and(|d| d.unsaved));
                     ui.scope_builder(egui::UiBuilder::new().max_rect(more), |ui| {
-                        ui.menu_button(format!("+{}{}", spilled.len(), if dirty { " •" } else { "" }), |ui| {
+                        let more = egui::RichText::new(format!("+{}{}", spilled.len(), if dirty { " •" } else { "" }));
+                        ui.menu_button(if dirty { more.color(theme::WARN) } else { more }, |ui| {
                             ui.set_min_width(190.0);
                             for m in &spilled {
                                 let mark = if self.docs.get(m.id).is_some_and(|d| d.unsaved) { "  •" } else { "" };

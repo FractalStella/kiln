@@ -311,7 +311,7 @@ impl GitTools {
                                     let d = vcs::diff(path, &f.path, staged).unwrap_or_else(|e| e);
                                     self.diff = Some((f.path.clone(), staged, d));
                                 }
-                                if crate::theme::small(ui, "Discard").on_hover_text("Throw away your edits to this file").clicked() {
+                                if crate::theme::small(ui, crate::theme::danger("Discard")).on_hover_text("Throw away your edits to this file").clicked() {
                                     self.sure = Some(Sure::Discard(f.path.clone()));
                                 }
                             });
@@ -391,7 +391,7 @@ impl GitTools {
                                     let r = net::checkout(path, &b).map(|_| format!("On {b}"));
                                     self.run(path, r);
                                 }
-                                if crate::theme::small(ui, "Delete").clicked() {
+                                if crate::theme::small(ui, crate::theme::danger("Delete")).clicked() {
                                     self.sure = Some(Sure::DeleteBranch(b.clone()));
                                 }
                                 if crate::theme::small(ui, "Rebase current onto it").clicked() {
@@ -428,7 +428,7 @@ impl GitTools {
                     for t in vcs::tags(path) {
                         ui.horizontal(|ui| {
                             ui.label(RichText::new(&t).monospace());
-                            if crate::theme::small(ui, "Delete").clicked() {
+                            if crate::theme::small(ui, crate::theme::danger("Delete")).clicked() {
                                 self.sure = Some(Sure::DeleteTag(t.clone()));
                             }
                         });

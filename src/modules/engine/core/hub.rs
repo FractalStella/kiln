@@ -311,7 +311,7 @@ pub(super) fn install_kits(project: &Path, sel: &HashSet<&'static str>) -> Resul
     std::fs::write(dir.join("README.md"), KIT_README).map_err(|e| e.to_string())?;
     let _ = std::fs::create_dir_all(project.join("kiln"));
     for k in KITS.iter().filter(|k| sel.contains(k.0)) {
-        super::kit_samples::write(project, k.0, k.1, k.2)?;
+        super::kit_samples::write(project, k.0, k.1, k.2, k.4, KIT_README)?;
     }
     let kd = project.join("kiln");
     for (n, t) in [("cast.json", "[]\n"), ("moments.json", "[]\n"), ("fire.json", "[]\n")] {

@@ -364,7 +364,7 @@ impl KitEditors {
         theme::row(ui, |ui| {
             ui.label(RichText::new(format!("{count} area(s)")).color(theme::BONE3));
             remove = ui
-                .add_enabled(self.selected < count, egui::Button::new("Delete area"))
+                .add_enabled(self.selected < count, egui::Button::new(crate::theme::danger("Delete area")))
                 .on_disabled_hover_text("Click an area first")
                 .clicked();
         });

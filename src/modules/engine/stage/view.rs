@@ -261,15 +261,14 @@ impl Engine {
                         if self.xf.x.zen || self.xf.x.layout.mode(super::docking::Dock::Parts) == super::docking::Mode::Hidden {
                             self.scene_tabs(ui, acts, dirty);
                         }
+                        let view_name = format!(
+                            "{}{}",
+                            if self.scene.as_ref().is_some_and(|s| s.is3d) { "3D" } else { "2D" },
+                            if dirty { " •" } else { "" }
+                        );
+                        let view_name = egui::RichText::new(view_name);
                         if ui
-                            .selectable_label(
-                                center == 0,
-                                format!(
-                                    "{}{}",
-                                    if self.scene.as_ref().is_some_and(|s| s.is3d) { "3D" } else { "2D" },
-                                    if dirty { " •" } else { "" }
-                                ),
-                            )
+                            .selectable_label(center == 0, if dirty { view_name.color(theme::WARN) } else { view_name })
                             .on_hover_text("The scene view")
                             .clicked()
                         {
@@ -1438,7 +1437,13 @@ fn tab_chip(ui: &mut egui::Ui, selected: bool, text: &str, close_hint: &str) -> 
         egui::Align2::LEFT_CENTER,
         text,
         font,
-        if selected { theme::BONE } else { theme::BONE2 },
+        if text.ends_with('•') {
+            theme::WARN
+        } else if selected {
+            theme::BONE
+        } else {
+            theme::BONE2
+        },
     );
     if close_response.hovered() {
         ui.painter().rect_filled(close_rect, 2.0, theme::INK0);

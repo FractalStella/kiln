@@ -324,7 +324,7 @@ impl BuildTab {
                 self.mk.note_color = Some(colour);
             }
             if ui
-                .add_enabled(!scene.notes.is_empty(), egui::Button::new("Clear all notes"))
+                .add_enabled(!scene.notes.is_empty(), egui::Button::new(crate::theme::danger("Clear all notes")))
                 .on_disabled_hover_text("There are none")
                 .clicked()
             {

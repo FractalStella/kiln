@@ -53,3 +53,18 @@ fn e2e_every_plugin_sample_loads_in_the_engine() {
     println!("{}", out.lines().filter(|l| l.starts_with("SAMPLERAN")).collect::<Vec<_>>().join("\n"));
     let _ = std::fs::remove_dir_all(project);
 }
+#[test]
+fn a_crash_message_names_the_error_not_the_end_of_the_dump() {
+    let log: Vec<String> = [
+        "ERROR: Vulkan device lost.",
+        "================================================================",
+        "CrashHandlerException: Program crashed with signal 11",
+        "[17] 1234 (ntdll.dll+1) - no debug info in PE/COFF executable",
+        "-- END OF C++ BACKTRACE --",
+        "================================================================",
+    ]
+    .map(String::from)
+    .to_vec();
+    assert_eq!(super::play::crash_reason(&log), "ERROR: Vulkan device lost.");
+    assert_eq!(super::play::crash_reason(&[]), "It gave no reason.");
+}

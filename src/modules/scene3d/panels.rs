@@ -1821,7 +1821,7 @@ impl BuildTab {
                     ui.close();
                 }
                 if ui
-                    .add_enabled(scene.materials.len() > 1, egui::Button::new("Delete"))
+                    .add_enabled(scene.materials.len() > 1, egui::Button::new(crate::theme::danger("Delete")))
                     .on_disabled_hover_text("The last one has to stay")
                     .clicked()
                 {

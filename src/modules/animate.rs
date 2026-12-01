@@ -1009,7 +1009,7 @@ impl Animator {
                 }
                 ui.close();
             }
-            if ui.add_enabled(has, egui::Button::new("Delete")).on_disabled_hover_text("Make a clip first").clicked() {
+            if ui.add_enabled(has, egui::Button::new(crate::theme::danger("Delete"))).on_disabled_hover_text("Make a clip first").clicked() {
                 if let Some(c) = self.cur {
                     real.anims.retain(|a| a.id != c);
                     self.cur = real.anims.first().map(|a| a.id);
@@ -1159,7 +1159,7 @@ impl Animator {
                 ui.close();
             }
             if ui
-                .add_enabled(nk > 0, egui::Button::new("Delete").shortcut_text("Del"))
+                .add_enabled(nk > 0, egui::Button::new(crate::theme::danger("Delete")).shortcut_text("Del"))
                 .on_disabled_hover_text("Select keys on the timeline first")
                 .clicked()
             {

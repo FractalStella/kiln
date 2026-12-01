@@ -814,7 +814,7 @@ impl Home {
                                         }
                                     }
                                 });
-                            if crate::theme::small(ui, "Remove").on_hover_text("Forget this collection (the files stay)").clicked() {
+                            if crate::theme::small(ui, crate::theme::danger("Remove")).on_hover_text("Forget this collection (the files stay)").clicked() {
                                 acts.push(Act::RemoveCollection(cur));
                             }
                         }
@@ -1378,7 +1378,7 @@ fn module_menu(
         }
         ui.separator();
         if ui
-            .button("Take off the wall")
+            .button(crate::theme::danger("Take off the wall"))
             .on_hover_text("Hides this module from the wall. Its files stay where they are; add it back any time")
             .clicked()
         {

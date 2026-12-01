@@ -271,19 +271,11 @@ impl Engine {
         if let Some(h) = &mut self.host {
             if !h.alive() {
                 let by_game: bool = h.game_quit.load(std::sync::atomic::Ordering::Acquire);
-                let tail = h
-                    .log
-                    .lock()
-                    .map(|l| {
-                        known_messages::visible(l.clone(), show_known_messages)
-                            .iter()
-                            .rev()
-                            .take(3)
-                            .cloned()
-                            .collect::<Vec<_>>()
-                            .join(" | ")
-                    })
-                    .unwrap_or_default();
+                let full = h.log.lock().map(|l| l.clone()).unwrap_or_default();
+                let mut tail = crash_reason(&known_messages::visible(full.clone(), show_known_messages));
+                if !by_game && let Some(saved) = save_crash_log(&h.project, &full) {
+                    tail = format!("{tail}\nThe full log is in {}", saved.display());
+                }
                 let was = self.scene.as_ref().map(|s| s.path.clone());
                 let never_ready = self.host.as_ref().is_some_and(|h| !h.is_ready());
                 self.stop();
@@ -369,4 +361,30 @@ impl Engine {
             self.locate_and_open(&f, l);
         }
     }
+}
+
+pub(super) fn crash_reason(lines: &[String]) -> String {
+    let noise = |l: &str| {
+        let t = l.trim();
+        t.is_empty() || t.starts_with("===") || t.starts_with('[') || t.contains("BACKTRACE") || t.contains("no debug info")
+    };
+    let telling = ["CrashHandlerException", "Program crashed", "handle_crash", "ERROR:", "FATAL", "error:"];
+    let start = lines.iter().rposition(|l| l.contains("CrashHandlerException") || l.contains("Program crashed"));
+    let before = start.map_or(lines, |at| &lines[..=at]);
+    let found = before
+        .iter()
+        .rev()
+        .take(40)
+        .find(|l| l.contains("ERROR:") || l.contains("FATAL"))
+        .or_else(|| lines.iter().rev().find(|l| telling.iter().any(|w| l.contains(w))))
+        .or_else(|| lines.iter().rev().find(|l| !noise(l)));
+    found.map_or_else(|| "It gave no reason.".to_string(), |l| l.trim().chars().take(300).collect())
+}
+
+fn save_crash_log(project: &Path, lines: &[String]) -> Option<PathBuf> {
+    let folder = project.join(".kiln");
+    std::fs::create_dir_all(&folder).ok()?;
+    let file = folder.join("engine-crash.log");
+    std::fs::write(&file, lines.join("\n")).ok()?;
+    Some(file)
 }

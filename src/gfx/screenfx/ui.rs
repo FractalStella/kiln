@@ -41,7 +41,7 @@ fn key_ui(ui: &mut egui::Ui, anim: &mut dyn ParamAnim, uid: u32, key: &str, v: f
             *rel = true;
             ui.close();
         }
-        if ui.add_enabled(on, egui::Button::new("Remove keys")).on_disabled_hover_text("This setting has no keys").clicked() {
+        if ui.add_enabled(on, egui::Button::new(crate::theme::danger("Remove keys"))).on_disabled_hover_text("This setting has no keys").clicked() {
             anim.clear(uid, key);
             *rel = true;
             ui.close();

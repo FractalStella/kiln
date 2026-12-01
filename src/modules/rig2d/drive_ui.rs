@@ -653,7 +653,7 @@ impl Rig2d {
                         changed = true;
                         committed = true;
                     }
-                    if crate::theme::small(ui, "Remove binding").clicked() {
+                    if crate::theme::small(ui, crate::theme::danger("Remove binding")).clicked() {
                         kill = Some(bi);
                     }
                 });

@@ -83,7 +83,7 @@ impl Engine {
                 self.xf.x.states.new_name.clear();
             }
             if ui
-                .add_enabled(!self.xf.x.states.sel.is_empty(), egui::Button::new("Remove picked"))
+                .add_enabled(!self.xf.x.states.sel.is_empty(), egui::Button::new(crate::theme::danger("Remove picked")))
                 .on_disabled_hover_text("Pick states first")
                 .clicked()
             {

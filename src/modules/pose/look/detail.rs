@@ -925,7 +925,7 @@ pub fn controls(ui: &mut egui::Ui, p: &mut Prop, todo: &mut Vec<&'static str>) {
             if ui.button("Save template…").on_hover_text("The body's outline to paint over").clicked() {
                 todo.push("skin_template");
             }
-            if !p.look.skin_image.is_empty() && crate::theme::small(ui, "Remove").clicked() {
+            if !p.look.skin_image.is_empty() && crate::theme::small(ui, crate::theme::danger("Remove")).clicked() {
                 p.look.skin_image.clear();
             }
         });
