@@ -60,7 +60,7 @@ pub fn fraction() -> f32 {
     PERCENT.load(Ordering::Relaxed) as f32 / 1000.0
 }
 
-fn fetch(url: &str, to: &Path) -> Result<(), String> {
+pub(crate) fn fetch(url: &str, to: &Path) -> Result<(), String> {
     let mut response = ureq::get(url).header("User-Agent", "kiln-csharp").call().map_err(|e| format!("Could not download {url}: {e}"))?;
     let total: u64 = response.headers().get("content-length").and_then(|v| v.to_str().ok()).and_then(|v| v.parse().ok()).unwrap_or(0);
     let mut reader = response.body_mut().with_config().limit(2_000_000_000).reader();
@@ -83,7 +83,7 @@ fn fetch(url: &str, to: &Path) -> Result<(), String> {
 }
 
 use crate::util::shared::hex_bytes as hex;
-fn file_digest<D: Digest>(path: &Path) -> Result<String, String> {
+pub(crate) fn file_digest<D: Digest>(path: &Path) -> Result<String, String> {
     let mut file = std::fs::File::open(path).map_err(|e| e.to_string())?;
     let mut digest = D::new();
     let mut buffer = vec![0u8; 1 << 16];
@@ -141,7 +141,7 @@ pub fn unpack_zip(archive: &Path, into: &Path) -> Result<(), String> {
     Ok(())
 }
 
-fn staged(final_dir: &Path, fill: impl FnOnce(&Path) -> Result<(), String>) -> Result<(), String> {
+pub(crate) fn staged(final_dir: &Path, fill: impl FnOnce(&Path) -> Result<(), String>) -> Result<(), String> {
     let stage = final_dir.with_extension("new");
     let _ = std::fs::remove_dir_all(&stage);
     std::fs::create_dir_all(&stage).map_err(|e| e.to_string())?;

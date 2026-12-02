@@ -1,3 +1,4 @@
+pub mod debugger;
 pub mod install;
 pub mod outline;
 pub mod server;
