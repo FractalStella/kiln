@@ -6,7 +6,7 @@ impl Shell {
         egui::Window::new("Help and shortcuts").open(&mut open).default_width(580.0).default_height(540.0).collapsible(false).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(ctx, |ui| { theme::window_heat(ui);
             egui::ScrollArea::vertical().show(ui, |ui| {
                 ui.strong("Project (everywhere)");
-                ui.monospace("Ctrl+K - go to a workspace, tool or command        Ctrl + / Ctrl - - interface size");
+                ui.monospace("Ctrl+K - go to a workspace, tool or command        Ctrl + / Ctrl - - interface size\nCtrl+, - Preferences (Settings is at the top right, next to your account and Help)");
                 ui.monospace("Ctrl+N - new file in this module    Ctrl+O - open a file\nCtrl+S - save                      Ctrl+Shift+S - save as\nAlt+Left - the Kiln tab             F1 - this help\nCtrl+Shift+P - pop the module out into its own window (again: dock it back)\nEsc - release keyboard focus from a button / field\nDrop files onto the window - a Kiln file opens in its module, anything else in the module that can use it");
                 ui.label("Undo / redo belong to each workspace: Ctrl+Z undoes, Ctrl+Y or Ctrl+Shift+Z redoes, in the tab you are looking at. Opening or creating a project clears undo history.");
                 ui.label("Pop out: right-click a module's tab (or its small window button) to move it into its own window, e.g. onto a second screen. Shortcuts typed there act on that module; Dock back or closing that window puts it back. Its file, Save and unsaved changes stay its own.");
