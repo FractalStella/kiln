@@ -21,7 +21,7 @@ Rules: compile only; ONE full test run at the end; commit and push each fix; ico
 - [ ] Q18 Breakpoints: colour what they affect.
 - [ ] Q19 Wrong "The name 'ServiceCollection' does not exist in the current context" (C# analysis).
 - [ ] Q20 Code and Forge must use the SAME editor. No shortcuts.
-- [ ] Q21 Samples and plugins must not be pushed to git; Forge prompts when a package is missing and shows where to enable it. Find other things that should not be pushed.
+- [x] Q21 (2026-12-02: opening a git project ignores Kiln's own folders; a missing kit or dialogue package is announced with where to install it) Samples and plugins must not be pushed to git; Forge prompts when a package is missing and shows where to enable it. Find other things that should not be pushed.
 - [ ] Q22 Scene is the default Forge screen when coming from an external module.
 - [ ] Q23 Clicking outside a floating window closes it.
 - [ ] Q24 "New ..." dialogs: Enter confirms; Escape closes elsewhere.

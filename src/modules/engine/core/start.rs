@@ -38,6 +38,12 @@ impl Engine {
         }
         super::newgame::ensure_default_icon(&path);
         super::newgame::keep_kiln_folder_private(&path);
+        if super::newgame::keep_generated_out_of_git(&path) {
+            notify(Level::Info, "Kiln's own files (packages, samples, builds) are now ignored by git, so they are not pushed");
+        }
+        for (what, where_) in super::newgame::missing_packages(&path) {
+            notify(Level::Warn, format!("This project uses {what}, which is not installed on this computer (Kiln keeps it out of git). Install it in {where_}"));
+        }
         if self.proj.as_ref() != Some(&path) {
             if self.host.is_some() {
                 self.stop();

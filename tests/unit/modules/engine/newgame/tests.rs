@@ -80,3 +80,21 @@ fn every_new_project_gets_the_kiln_logo_as_its_icon_and_old_ones_without_an_icon
     assert!(!custom.join("kiln_icon.svg").exists(), "an explicit icon must be left alone");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn kiln_files_are_kept_out_of_git_once_and_missing_packages_are_named() {
+    let dir = std::env::temp_dir().join(format!("kiln-ignore-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(dir.join(".git")).unwrap();
+    std::fs::write(dir.join(".gitignore"), ".godot/\n").unwrap();
+    std::fs::write(dir.join("project.godot"), "[autoload]\nKilnSave=\"*res://addons/kiln_kit/save.gd\"\n").unwrap();
+    assert!(keep_generated_out_of_git(&dir));
+    let text = std::fs::read_to_string(dir.join(".gitignore")).unwrap();
+    assert!(text.contains("addons/kiln_kit/") && text.contains("kiln_samples/") && text.contains("builds/"), "{text}");
+    assert_eq!(text.matches(".godot/").count(), 1, "{text}");
+    assert!(!keep_generated_out_of_git(&dir), "second call must change nothing");
+    assert_eq!(missing_packages(&dir).len(), 1);
+    std::fs::create_dir_all(dir.join("addons/kiln_kit")).unwrap();
+    assert!(missing_packages(&dir).is_empty());
+    let _ = std::fs::remove_dir_all(&dir);
+}
