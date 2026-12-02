@@ -93,3 +93,15 @@ fn a_script_lists_its_variables_with_their_types() {
     assert_eq!(short, vec![("speed", "float"), ("loose", "no declared type")]);
     assert!(script_variables(Path::new("a.cs"), "int x;").is_empty());
 }
+
+#[test]
+fn templates_raise_no_unused_parameter_warning() {
+    let db = crate::ember::ide::Db::new();
+    for base in ["Node", "Node2D", "Node3D", "CharacterBody2D", "CharacterBody3D", "Sprite2D", "Control"] {
+        for template in 0..TEMPLATES.len() as u8 {
+            let gd: String = gd_template(base, template);
+            let found = crate::ember::lint::lint(&gd, crate::ember::Style::Gd, &db, &[]);
+            assert!(!found.iter().any(|d| d.msg.contains("never used")), "{base} template {template}: {found:?}");
+        }
+    }
+}

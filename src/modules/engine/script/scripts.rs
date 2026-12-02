@@ -24,15 +24,15 @@ pub fn gd_template(base: &str, template: u8) -> String {
     let two_d: bool = kinds::family(base) == kinds::Family::TwoD || base == "CharacterBody2D";
     let three_d: bool = kinds::family(base) == kinds::Family::ThreeD || base == "CharacterBody3D";
     match template {
-        1 => format!("extends {base}\n\n\nfunc _ready() -> void:\n\tpass\n\n\nfunc _process(delta: float) -> void:\n\tpass\n"),
+        1 => format!("extends {base}\n\n\nfunc _ready() -> void:\n\tpass\n\n\nfunc _process(_delta: float) -> void:\n\tpass\n"),
         2 => format!(
-            "extends {base}\n\n\nfunc _process(delta: float) -> void:\n\tif Input.is_action_just_pressed(\"ui_accept\"):\n\t\tprint(\"pressed\")\n"
+            "extends {base}\n\n\nfunc _process(_delta: float) -> void:\n\tif Input.is_action_just_pressed(\"ui_accept\"):\n\t\tprint(\"pressed\")\n"
         ),
         3 => {
             if base == "CharacterBody2D" {
-                "extends CharacterBody2D\n\n@export var speed: float = 220.0\n\n\nfunc _physics_process(delta: float) -> void:\n\tvar direction: Vector2 = Input.get_vector(\"ui_left\", \"ui_right\", \"ui_up\", \"ui_down\")\n\tvelocity = direction * speed\n\tmove_and_slide()\n".to_string()
+                "extends CharacterBody2D\n\n@export var speed: float = 220.0\n\n\nfunc _physics_process(_delta: float) -> void:\n\tvar direction: Vector2 = Input.get_vector(\"ui_left\", \"ui_right\", \"ui_up\", \"ui_down\")\n\tvelocity = direction * speed\n\tmove_and_slide()\n".to_string()
             } else if base == "CharacterBody3D" {
-                "extends CharacterBody3D\n\n@export var speed: float = 4.0\n\n\nfunc _physics_process(delta: float) -> void:\n\tvar direction: Vector2 = Input.get_vector(\"ui_left\", \"ui_right\", \"ui_up\", \"ui_down\")\n\tvelocity = Vector3(direction.x, 0.0, direction.y) * speed\n\tmove_and_slide()\n".to_string()
+                "extends CharacterBody3D\n\n@export var speed: float = 4.0\n@export var jump_velocity: float = 4.5\n\n\nfunc _physics_process(delta: float) -> void:\n\tif not is_on_floor():\n\t\tvelocity += get_gravity() * delta\n\tif Input.is_action_just_pressed(\"ui_accept\") and is_on_floor():\n\t\tvelocity.y = jump_velocity\n\tvar input_dir: Vector2 = Input.get_vector(\"ui_left\", \"ui_right\", \"ui_up\", \"ui_down\")\n\tvar direction: Vector3 = (transform.basis * Vector3(input_dir.x, 0.0, input_dir.y)).normalized()\n\tvelocity.x = direction.x * speed\n\tvelocity.z = direction.z * speed\n\tmove_and_slide()\n".to_string()
             } else if two_d {
                 format!(
                     "extends {base}\n\n@export var speed: float = 220.0\n\n\nfunc _process(delta: float) -> void:\n\tvar direction: Vector2 = Input.get_vector(\"ui_left\", \"ui_right\", \"ui_up\", \"ui_down\")\n\tposition += direction * speed * delta\n"
@@ -42,7 +42,7 @@ pub fn gd_template(base: &str, template: u8) -> String {
                     "extends {base}\n\n@export var speed: float = 4.0\n\n\nfunc _process(delta: float) -> void:\n\tvar direction: Vector2 = Input.get_vector(\"ui_left\", \"ui_right\", \"ui_up\", \"ui_down\")\n\tposition += Vector3(direction.x, 0.0, direction.y) * speed * delta\n"
                 )
             } else {
-                format!("extends {base}\n\n\nfunc _process(delta: float) -> void:\n\tpass\n")
+                format!("extends {base}\n\n\nfunc _process(_delta: float) -> void:\n\tpass\n")
             }
         }
         4 => format!(
