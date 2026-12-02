@@ -109,6 +109,7 @@ impl Engine {
             size: Option<(i64, i64)>,
             played: bool,
             hidden_steps: bool,
+            scripts: Vec<(std::time::SystemTime, PathBuf)>,
         }
         let facts: DiskFacts = {
             let key = egui::Id::new(("home_disk_facts", &project, self.files.len()));
@@ -123,6 +124,7 @@ impl Engine {
                         size: window_size(&project),
                         played: started_marker(&project, "played").exists(),
                         hidden_steps: started_marker(&project, "hide_start").exists(),
+                        scripts: script_files(&self.files),
                     };
                     ui.data_mut(|d| d.insert_temp(key, (at, facts.clone())));
                     facts
@@ -143,7 +145,7 @@ impl Engine {
                 )
             })
             .unwrap_or_default();
-        let scripts: Vec<(std::time::SystemTime, PathBuf)> = script_files(&self.files);
+        let scripts: Vec<(std::time::SystemTime, PathBuf)> = facts.scripts.clone();
         let main: Option<String> = facts.main.clone();
         let size: Option<(i64, i64)> = facts.size;
         let kind: &'static str = super::start::project_kind(&project);
