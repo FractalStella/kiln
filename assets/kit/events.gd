@@ -633,8 +633,8 @@ func _play(path: String, bus: String, loop: bool = false) -> void:
 	p.play()
 
 
-func _has_var(name: String) -> bool:
-	return _save().data["vars"].has(name)
+func _has_var(key: String) -> bool:
+	return _save().data["vars"].has(key)
 
 
 const STORY_SEEN := "user://kiln_story_seen.json"

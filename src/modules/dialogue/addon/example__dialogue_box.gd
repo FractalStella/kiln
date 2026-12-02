@@ -66,11 +66,11 @@ func _ready() -> void:
 ## Plays a conversation and returns when it is over.
 func play(file: String = "", graph: String = "") -> void:
 	var path := file if file != "" else dialogue_file
-	var name := graph if graph != "" else graph_name
+	var conversation := graph if graph != "" else graph_name
 	if path == "":
 		_show_problem("play() needs a dialogue file.")
 		return
-	if not _begin(path, name):
+	if not _begin(path, conversation):
 		return
 	await finished
 
@@ -109,11 +109,14 @@ func _show_problem(message: String) -> void:
 
 func _fit() -> void:
 	# A Control inside a Node2D, a CanvasLayer or another Control always covers the whole game window.
-	if not (get_parent() is Container):
+	if get_parent() is Container:
+		return
+	if get_parent() is Control:
 		set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		if not (get_parent() is Control):
-			size = get_viewport_rect().size
-			position = Vector2.ZERO
+	else:
+		set_anchors_preset(Control.PRESET_TOP_LEFT)
+		position = Vector2.ZERO
+		size = get_viewport_rect().size
 
 
 func _build_ui() -> void:

@@ -393,8 +393,8 @@ func set_variant(v: String) -> void:
 
 
 ## Shows or hides one of the named overlay nodes.
-func set_overlay(name: String, on: bool) -> void:
-	var path := str((def.get("overlays", {}) as Dictionary).get(name, ""))
+func set_overlay(key: String, on: bool) -> void:
+	var path := str((def.get("overlays", {}) as Dictionary).get(key, ""))
 	var n := get_node_or_null(path)
 	if n == null:
 		n = get_parent().get_node_or_null(path)

@@ -161,7 +161,7 @@ func _instanced_times(root: Node) -> Dictionary:
 		var file: String = n.scene_file_path
 		if file != "" and not out.has(file):
 			out[file] = FileAccess.get_modified_time(file)
-		var inherited = n.get_scene_inherited_state() if n == root else null
+		var inherited = n.get_scene_inherited_state() if (n == root and n.has_method("get_scene_inherited_state")) else null
 		if inherited != null and inherited.get_path() != "":
 			out[inherited.get_path()] = FileAccess.get_modified_time(inherited.get_path())
 	return out

@@ -114,23 +114,23 @@ func reset_data() -> void:
 
 # ---- shared state ----------------------------------------------------------
 ## Returns true when the switch [param name] is on. Unknown switches are off.
-func get_switch(name: String) -> bool:
-	return bool(data["switches"].get(name, false))
+func get_switch(key: String) -> bool:
+	return bool(data["switches"].get(key, false))
 
 
-## Turns the switch [param name] on or off (on by default).
-func set_switch(name: String, value: bool = true) -> void:
-	data["switches"][name] = value
+## Turns the switch [param key] on or off (on by default).
+func set_switch(key: String, value: bool = true) -> void:
+	data["switches"][key] = value
 
 
-## Returns the variable [param name], or [param default_value] when it was never set.
-func get_var(name: String, default_value: Variant = 0) -> Variant:
-	return data["vars"].get(name, default_value)
+## Returns the variable [param key], or [param default_value] when it was never set.
+func get_var(key: String, default_value: Variant = 0) -> Variant:
+	return data["vars"].get(key, default_value)
 
 
-## Sets the variable [param name] to any value. Variables are saved with the game.
-func set_var(name: String, value: Variant) -> void:
-	data["vars"][name] = value
+## Sets the variable [param key] to any value. Variables are saved with the game.
+func set_var(key: String, value: Variant) -> void:
+	data["vars"][key] = value
 
 
 ## Adds [param count] of the item [param id] to the inventory. Counts at or below zero remove the entry.
@@ -164,13 +164,13 @@ func was_seen(key: String) -> bool:
 
 
 ## Stores any value under [param name] that is saved with the game. Plugins keep their own state here.
-func set_flag(name: String, value: Variant = true) -> void:
-	data["flags"][name] = value
+func set_flag(key: String, value: Variant = true) -> void:
+	data["flags"][key] = value
 
 
 ## Reads a flag stored with [method set_flag], or [param default_value].
-func get_flag(name: String, default_value: Variant = false) -> Variant:
-	return data["flags"].get(name, default_value)
+func get_flag(key: String, default_value: Variant = false) -> Variant:
+	return data["flags"].get(key, default_value)
 
 
 # ---- slots -------------------------------------------------------------------
@@ -189,8 +189,8 @@ func thumb_file(slot: int) -> String:
 
 
 ## Switches to another player profile; each profile has its own slots.
-func set_profile(name: String) -> void:
-	profile = name.validate_filename()
+func set_profile(key: String) -> void:
+	profile = key.validate_filename()
 	DirAccess.make_dir_recursive_absolute(_root())
 
 

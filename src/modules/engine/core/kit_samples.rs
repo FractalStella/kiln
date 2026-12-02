@@ -238,8 +238,8 @@ func _code(box: VBoxContainer, text: String) -> void:
 	_add(box, text).modulate = Color(0.65, 0.85, 1.0)
 
 
-func _plugin(name: String) -> Node:
-	return get_node("/root/" + name)
+func _plugin(autoload: String) -> Node:
+	return get_node("/root/" + autoload)
 
 
 func _say(text: String) -> void:
