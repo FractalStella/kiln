@@ -189,3 +189,6 @@ Check out the target tree first, move the branch after (net::forward). The other
 
 ## Scene save without safe-save (2026-12-01)
 The text saver opens the .tscn for writing, then reads it for its uid. kiln_host turns on OS.set_use_file_access_save_and_swap so the old file is still there.
+
+## Godot games read class_name only from the class cache (2026-12-02)
+A running game (and the engine checker) knows global classes only from .godot/global_script_class_cache.cfg, which only the Godot editor or --import rewrites. Kiln keeps it in sync itself (project/class_cache.rs, called from scan_project_classes and Play) and starts a fresh engine for Play when it changed. Do not refresh the live editor engine with load_resource_pack: mounting a pack switches res:// directory access to the read-only pack mode.
