@@ -91,7 +91,7 @@ Workspace: open folder, file tree with the Library's folder colours, new file fr
 - [~] Phase 3 (2026-12-02, first cut: folder, tree, tabs, Ctrl+P, find/go to line, run + input file + clickable output, Problems, C# hover/definition/references; see Modules/Code.md): the Code module: suite entry (id "code"), open folder, file tree, tabs, Problems, Output, quick open, command palette, Run (`dotnet run`). File kinds: .cs .csproj .sln .json .md .txt .gd .kn, plus a plain-text fallback.
 - [ ] Phase 4: debugger: `DebugSession` trait, DAP client, netcoredbg install, breakpoint UI shared with Forge's Godot debugger.
 - [ ] Phase 5: navigation and refactoring (peek, implementations, hierarchies, rename preview, code actions, inlay hints, semantic colours, "old C#" .editorconfig).
-- [ ] Phase 6: Advent of Code flow.
+- [~] Phase 6 (2026-12-02: folder, inputs, run per day, answers + sample ticks; missing: Home card, memory use, "Debug this day" waits for Phase 4): Advent of Code flow.
 - [ ] Phase 7: terminal (portable-pty + vt100 crates, both MIT), Git gutter and blame, test runner with inline results.
 - [ ] Phase 8: other languages through `servers.rs` (rust-analyzer, clangd, basedpyright, typescript-language-server; DAP: debugpy, lldb-dap). Download on demand. Check each licence first.
 - [ ] Final: ONE unthrottled `tools/test.sh full` run including screenshots of the Code module (empty, with a folder, debugging, AoC). Fix, re-run only the fixes, `./install.sh`. Gaps.md for anything left.

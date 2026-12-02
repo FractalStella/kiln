@@ -62,3 +62,5 @@
 - C#: Roslyn Server starts when the folder has a .csproj and dotnet + language server are installed (not the Godot parts). Diags, hover, definition, references.
 - Shared editor: src/ui/code/widget.rs `code_view(ui, &mut CodeDoc, &ViewPrefs, exec, tips) -> ViewOut`.
 - Tests: tests/unit/modules/code/{run,tree}_tests.rs, tests/unit/ui/code/{widget,brackets}_tests.rs. Not run yet.
+- C# extras (code/cs.rs): completion popup, signature help, Alt+Shift+F format, Ctrl+. / Alt+Enter fixes, F2 rename.
+- Advent of Code (code/aoc.rs, aoc_ui.rs): AdventOfCode<year> folder; Program.cs prints `AOC|day|part|sample/input|answer|ms`; F5 in an AoC folder passes `-- <day>`; inputs fetched once (never early), cookie/contact in <data>/code (KILN_AOC_DIR overrides); samples/dayNN.expected holds typed sample answers.
