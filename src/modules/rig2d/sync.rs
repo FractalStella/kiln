@@ -316,6 +316,12 @@ fn refresh_layer(doc: &mut Doc, g: &Gpu, e: Id, fl: LayerData, clip: Option<Id>)
 
 impl Rig2d {
     pub(super) fn sync_tick(&mut self, ctx: &egui::Context) {
+        if self.doc.as_ref().is_some_and(|d| !d.ext.rigx.switches.is_empty()) && self.doc.as_mut().is_some_and(|d| d.sync_switches()) {
+            bump_rev();
+            self.dirty = true;
+            self.refresh_pose();
+            self.commit();
+        }
         if let Some(rx) = &self.qa.sync.pick_rx {
             match rx.try_recv() {
                 Ok(p) => {
@@ -417,14 +423,6 @@ impl Rig2d {
                     .color(if missing { crate::theme::EMBER_HI } else { crate::theme::BONE3 }),
                 );
                 ui.horizontal(|ui| {
-                    if ui
-                        .add_enabled(!missing, egui::Button::new("Sync now"))
-                        .on_disabled_hover_text("The source file is missing")
-                        .on_hover_text("Read the file again right away")
-                        .clicked()
-                    {
-                        self.sync_now();
-                    }
                     if ui.button("Change…").clicked() {
                         self.pick_source(ui.ctx());
                     }

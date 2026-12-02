@@ -111,5 +111,4 @@ Every item above is assigned to R8–R17 in [[Engine]] ("Roadmap 2"). Items belo
 - [ ] KLN-386: print stack traces need the rebuilt engine; Windows engine not rebuilt.
 
 ## Panels and automatic merging (2026-12-02)
-- [ ] Still manual buttons that could be automatic: Rig "Sync now" and "Refresh options", Pose "Rebuild the skeleton".
 - [ ] Full suite (engine tests) not run after this batch; quick suite only.

@@ -53,6 +53,8 @@ pub(super) fn marker_ui(ui: &mut egui::Ui, key: u64) {
     egui::CollapsingHeader::new("Joint markers").id_salt("pose_markers").show(ui, |ui| {
         let slot = egui::Id::new(("pose_marker_edit", key));
         let mut at = ui.data_mut(|d| d.get_temp::<Vec<[f32; 3]>>(slot)).unwrap_or_else(|| source.p.clone());
+        let when = slot.with("changed");
+        let mut edited = false;
         for (name, joints) in MARKERS {
             let first = joints[0];
             ui.horizontal(|ui| {
@@ -66,6 +68,7 @@ pub(super) fn marker_ui(ui: &mut egui::Ui, key: u64) {
                     changed |= ui.add(theme::drag_value(&mut moved[axis]).speed(0.005).prefix(prefix)).changed();
                 }
                 if changed {
+                    edited = true;
                     at[first] = moved;
                     if let Some(mirror) = joints.get(1) {
                         at[*mirror] = [-moved[0], moved[1], moved[2]];
@@ -73,7 +76,17 @@ pub(super) fn marker_ui(ui: &mut egui::Ui, key: u64) {
                 }
             });
         }
-        if ui.button("Rebuild the skeleton").on_hover_text("Weights the mesh again around these joints").clicked() {
+        let now = ui.input(|i| i.time);
+        if edited {
+            ui.data_mut(|d| d.insert_temp(when, now));
+        }
+        let pending = ui.data(|d| d.get_temp::<f64>(when));
+        if pending.is_some() {
+            ui.label(egui::RichText::new("The skeleton follows the markers…").small().color(theme::BONE3));
+            ui.ctx().request_repaint_after(std::time::Duration::from_millis(200));
+        }
+        if pending.is_some_and(|t| now - t >= 0.4 && !ui.ctx().dragged_id().is_some()) {
+            ui.data_mut(|d| d.remove::<f64>(when));
             let wanted = Rig { p: at.clone(), ..source.clone() };
             if let Some(made) = refit(&wanted)
                 && let Ok(mut held) = REFIT.lock()
