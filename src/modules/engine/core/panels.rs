@@ -385,9 +385,102 @@ pub(super) fn prop_edit(
             }
         }
         4 | 21 => {
-            let ml = it.t == 4 && it.h == 18;
-            if let Some(t) = text_field(ui, id, &it.s, ml) {
-                out = Out::Set(t);
+            let options: Vec<&str> = it.hs.split(',').map(|o| o.trim()).filter(|o| !o.is_empty()).collect();
+            match it.h {
+                2 if !options.is_empty() => {
+                    let shown = if it.s.is_empty() { "<empty>".to_string() } else { it.s.clone() };
+                    let resp = super::list_edit::field_menu(ui, &shown, |ui| {
+                        for o in &options {
+                            let value = o.split_once(':').map_or(*o, |(name, _)| name);
+                            if ui.selectable_label(it.s == value, value).clicked() {
+                                out = Out::Set(value.to_string());
+                                ui.close();
+                            }
+                        }
+                    });
+                    theme::named(resp, &label);
+                }
+                3 if !options.is_empty() => {
+                    theme::row(ui, |ui| {
+                        let w = (ui.available_width() - 30.0).max(40.0);
+                        ui.allocate_ui(vec2(w, theme::ROW_H), |ui| {
+                            if let Some(t) = text_field(ui, id, &it.s, false) {
+                                out = Out::Set(t);
+                            }
+                        });
+                        ui.menu_button("▾", |ui| {
+                            for o in &options {
+                                if ui.selectable_label(it.s == *o, *o).clicked() {
+                                    out = Out::Set(o.to_string());
+                                    ui.close();
+                                }
+                            }
+                        });
+                    });
+                }
+                13 | 14 | 27 => {
+                    let dirs = it.h == 14;
+                    let patterns: Vec<String> = options.iter().map(|o| o.trim_start_matches('*').trim_start_matches('.').to_ascii_lowercase()).filter(|o| !o.is_empty()).collect();
+                    let shown = if it.s.is_empty() { "<empty>".to_string() } else { it.s.rsplit('/').find(|x| !x.is_empty()).unwrap_or(&it.s).to_string() };
+                    let resp = super::list_edit::field_menu(ui, &shown, |ui| {
+                        let find_id = id.with("find");
+                        let mut find: String = ui.data(|d| d.get_temp(find_id)).unwrap_or_default();
+                        ui.add(egui::TextEdit::singleline(&mut find).hint_text("Filter").desired_width(f32::INFINITY));
+                        ui.data_mut(|d| d.insert_temp(find_id, find.clone()));
+                        let find = find.to_lowercase();
+                        egui::ScrollArea::vertical().max_height(260.0).show(ui, |ui| {
+                            for (p, _, is_dir) in pk.files {
+                                if *is_dir != dirs {
+                                    continue;
+                                }
+                                if !dirs && !patterns.is_empty() {
+                                    let e = p.extension().and_then(|x| x.to_str()).unwrap_or("").to_ascii_lowercase();
+                                    if !patterns.iter().any(|pat| *pat == e) {
+                                        continue;
+                                    }
+                                }
+                                let r = res_path(pk.proj, p);
+                                if !find.is_empty() && !r.to_lowercase().contains(&find) {
+                                    continue;
+                                }
+                                if ui.selectable_label(it.s == r, &r).clicked() {
+                                    out = Out::Set(r);
+                                    ui.close();
+                                }
+                            }
+                        });
+                        ui.separator();
+                        if let Some(t) = text_field(ui, id, &it.s, false) {
+                            out = Out::Set(t);
+                        }
+                        if !it.s.is_empty() && ui.button("Clear").clicked() {
+                            out = Out::Set(String::new());
+                            ui.close();
+                        }
+                    });
+                    theme::named(resp.on_hover_text(&it.s), &label);
+                }
+                20 | 36 => {
+                    let mut buf = ui.data_mut(|d| d.get_temp::<String>(id)).unwrap_or_else(|| it.s.clone());
+                    if !ui.memory(|m| m.has_focus(id)) {
+                        buf = it.s.clone();
+                    }
+                    let mut field = egui::TextEdit::singleline(&mut buf).id(id).desired_width(f32::INFINITY).password(it.h == 36);
+                    if it.h == 20 {
+                        field = field.hint_text(it.hs.as_str());
+                    }
+                    let r = theme::named(ui.add(field), &label);
+                    ui.data_mut(|d| d.insert_temp(id, buf.clone()));
+                    if r.lost_focus() && buf != it.s {
+                        out = Out::Set(buf);
+                    }
+                }
+                _ => {
+                    let ml = it.t == 4 && matches!(it.h, 18 | 19);
+                    if let Some(t) = text_field(ui, id, &it.s, ml) {
+                        out = Out::Set(t);
+                    }
+                }
             }
         }
         5 | 6 | 7 | 8 | 9 | 10 | 12 | 13 | 15 => {
@@ -497,7 +590,14 @@ pub(super) fn prop_edit(
                     let w = ui.available_width().max(40.0);
                     let picked = ui.scope(|ui| {
                         ui.spacing_mut().interact_size = vec2(w, theme::ROW_H - 6.0);
-                        ui.color_edit_button_rgba_unmultiplied(&mut c)
+                        if it.h == 21 {
+                            let mut rgb = [c[0], c[1], c[2]];
+                            let r = ui.color_edit_button_rgb(&mut rgb);
+                            c = [rgb[0], rgb[1], rgb[2], 1.0];
+                            r
+                        } else {
+                            ui.color_edit_button_rgba_unmultiplied(&mut c)
+                        }
                     });
                     if picked.inner.changed() {
                         out = Out::Set(format!("Color({}, {}, {}, {})", c[0], c[1], c[2], c[3]));
