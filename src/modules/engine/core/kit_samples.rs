@@ -250,12 +250,12 @@ func _say(text: String) -> void:
 
 pub(super) fn scene(kit: &str) -> String {
     format!(
-        "[gd_scene load_steps=2 format=3]\n\n[ext_resource type=\"Script\" path=\"res://{FOLDER}/{kit}_sample.gd\" id=\"1\"]\n\n[node name=\"Sample\" type=\"Control\"]\nlayout_mode = 3\nanchors_preset = 15\nanchor_right = 1.0\nanchor_bottom = 1.0\nscript = ExtResource(\"1\")\n"
+        "[gd_scene load_steps=2 format=3]\n\n[ext_resource type=\"Script\" path=\"res://{FOLDER}/{kit}/sample.gd\" id=\"1\"]\n\n[node name=\"Sample\" type=\"Control\"]\nlayout_mode = 3\nanchors_preset = 15\nanchor_right = 1.0\nanchor_bottom = 1.0\nscript = ExtResource(\"1\")\n"
     )
 }
 
 pub(super) fn path(kit: &str) -> String {
-    format!("{FOLDER}/{kit}_sample.tscn")
+    format!("{FOLDER}/{kit}/sample.tscn")
 }
 
 pub(super) fn write(
@@ -266,7 +266,10 @@ pub(super) fn write(
     autoload: Option<(&str, &str)>,
     readme: &str,
 ) -> Result<PathBuf, String> {
-    let mut files = vec![(format!("{FOLDER}/{kit}_sample.gd"), script(title, about, kit, autoload, readme)), (path(kit), scene(kit))];
+    let mut files = vec![
+        (format!("{FOLDER}/{kit}/sample.gd"), script(title, about, kit, autoload, readme)),
+        (path(kit), scene(kit)),
+        (format!("{FOLDER}/{kit}/WHAT_IS_THIS.txt"), format!("{title}: a sample scene\n\n{about}\n\nOpen sample.tscn and press Play this scene. Delete this folder whenever you like: it is not part of your game, and Kiln does not push it to git.\n"))];
     if let Some((name, text)) = data(kit) {
         files.push((name.to_string(), text.to_string()));
     }

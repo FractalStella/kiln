@@ -1948,7 +1948,7 @@ impl Tab for DialogueTab {
         let name = addon::slug(stem);
         let mut files = self.files(&name);
         if !crate::unity::is_unity() {
-            files.push((format!("kiln_samples/story_{name}.tscn"), addon::sample_scene(&name).into_bytes()));
+            files.push((format!("kiln_samples/story/{name}.tscn"), addon::sample_scene(&name).into_bytes()));
         }
         files.into_iter().map(|(path, bytes)| crate::auto_export::ForgeFile::new("", path, bytes)).collect()
     }

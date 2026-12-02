@@ -28,6 +28,7 @@ var is_running := false
 var _panel: PanelContainer
 var _portrait: TextureRect
 var _name_label: Label
+var _hint: Label
 var _text: RichTextLabel
 var _choices: VBoxContainer
 var _typing := false
@@ -127,16 +128,24 @@ func _build_ui() -> void:
 	_panel.anchor_top = 0.68
 	_panel.anchor_bottom = 0.96
 	_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	var card := StyleBoxFlat.new()
+	card.bg_color = Color(0.078, 0.059, 0.055)
+	card.set_corner_radius_all(10)
+	card.border_color = Color(0.34, 0.26, 0.23)
+	card.set_border_width_all(1)
+	_panel.add_theme_stylebox_override("panel", card)
 	add_child(_panel)
 	var margin := MarginContainer.new()
-	for side in ["left", "right", "top", "bottom"]:
-		margin.add_theme_constant_override("margin_" + side, 16)
+	margin.add_theme_constant_override("margin_left", 16)
+	margin.add_theme_constant_override("margin_right", 16)
+	margin.add_theme_constant_override("margin_top", 12)
+	margin.add_theme_constant_override("margin_bottom", 12)
 	_panel.add_child(margin)
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 16)
+	row.add_theme_constant_override("separation", 14)
 	margin.add_child(row)
 	_portrait = TextureRect.new()
-	_portrait.custom_minimum_size = Vector2(120, 120)
+	_portrait.custom_minimum_size = Vector2(88, 88)
 	_portrait.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	_portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
@@ -147,7 +156,7 @@ func _build_ui() -> void:
 	col.add_theme_constant_override("separation", 6)
 	row.add_child(col)
 	_name_label = Label.new()
-	_name_label.add_theme_font_size_override("font_size", 20)
+	_name_label.add_theme_font_size_override("font_size", 14)
 	col.add_child(_name_label)
 	_text = RichTextLabel.new()
 	_text.bbcode_enabled = true
@@ -157,6 +166,13 @@ func _build_ui() -> void:
 	_text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_text.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	col.add_child(_text)
+	_hint = Label.new()
+	_hint.text = "click, Space or Enter"
+	_hint.add_theme_font_size_override("font_size", 11)
+	_hint.modulate = Color(0.62, 0.55, 0.5)
+	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_hint.visible = false
+	col.add_child(_hint)
 	_choices = VBoxContainer.new()
 	_choices.add_theme_constant_override("separation", 4)
 	col.add_child(_choices)
@@ -176,10 +192,14 @@ func _on_line(speaker: Dictionary, text: String, _expression: String, portrait: 
 
 func _on_choices(options: Array) -> void:
 	_clear_choices()
+	_hint.visible = false
+	var number := 1
 	for o in options:
 		var index := int((o as Dictionary).get("index", 0))
 		var b := Button.new()
-		b.text = str((o as Dictionary).get("text", ""))
+		b.text = "%d   %s" % [number, str((o as Dictionary).get("text", ""))]
+		number += 1
+		b.custom_minimum_size = Vector2(0, 30)
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		b.pressed.connect(_choose.bind(index))
 		_choices.add_child(b)
@@ -215,6 +235,9 @@ func _process(delta: float) -> void:
 		if _text.visible_characters >= _text.get_total_character_count():
 			_text.visible_characters = -1
 			_typing = false
+	_hint.visible = is_running and not _typing and _choices.get_child_count() == 0
+	if _hint.visible:
+		_hint.modulate.a = 1.0 if int(Time.get_ticks_msec() / 500) % 2 == 0 else 0.35
 
 
 func _unhandled_input(event: InputEvent) -> void:

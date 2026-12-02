@@ -3,8 +3,8 @@ Rules: compile only; ONE full test run at the end; commit and push each fix; ico
 
 - [x] Q1 (2026-12-02: the 'uses Kiln X' dialog is four coloured icon choices, backup recommended) Opening a project made with an older version shows too many options: make it simpler and colour coded.
 - [x] Q2 (2026-12-02) Windows: SCRIPT ERROR Nonexistent function 'get_scene_inherited_state' in base 'Node2D' (kiln_host.gd:164 _instanced_times via _stash_current/_api_open). Also a "local function parameter name shadows Node.name" warning in the sample (dialogue_box.gd).
-- [ ] Q3 Samples: separate things by folder; a pile of files with no explanation.
-- [ ] Q4 The exported Story file should use the same UI as the sample's.
+- [x] Q3 (2026-12-02) Samples: separate things by folder; a pile of files with no explanation.
+- [x] Q4 (2026-12-02) The exported Story file should use the same UI as the sample's.
 - [x] Q5 (2026-12-02) Lots of errors when playing the sample (anchors "size overridden after _ready" at dialogue_box.gd:115 _fit).
 - [x] Q6 (2026-12-02: F frames the selection anywhere on the Scene screen while not typing, and in 2D zooms to fit it like Unity) F focuses the selection in Forge like Unity.
 - [x] Q7 (2026-12-02: inspector class headers fold on click, with a caret) Clicking an inspector header collapses it.

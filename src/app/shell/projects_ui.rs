@@ -399,7 +399,7 @@ impl Shell {
     }
     fn story_ready_window(&mut self, ctx: &egui::Context) {
         let Some(sample) = self.projects_ui.story_ready.clone() else { return };
-        let name = sample.trim_start_matches("kiln_samples/story_").trim_end_matches(".tscn").to_string();
+        let name = sample.trim_start_matches("kiln_samples/story/").trim_end_matches(".tscn").to_string();
         let (mut open, mut close) = (false, false);
         let window = egui::Modal::new(egui::Id::new("kiln_story_ready")).show(ctx, |ui| {
             theme::window_heat(ui);
@@ -438,7 +438,7 @@ impl Shell {
         for done in crate::auto_export::finished() {
             match done.result {
                 Ok(report) => {
-                    if let Some(sample) = report.written.iter().find(|p| p.contains("kiln_samples/story_") && p.ends_with(".tscn")) {
+                    if let Some(sample) = report.written.iter().find(|p| p.contains("kiln_samples/story/") && p.ends_with(".tscn")) {
                         let at = sample.find("kiln_samples/").unwrap_or(0);
                         self.projects_ui.story_ready = Some(sample[at..].to_string());
                     }
