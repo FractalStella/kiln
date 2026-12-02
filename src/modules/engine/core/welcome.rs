@@ -5,6 +5,19 @@ use eframe::egui::{Align2, FontId, Rect, RichText, Stroke, StrokeKind, vec2};
 
 impl Engine {
     pub(super) fn recent_scenes(&self) -> Vec<PathBuf> {
+        // Asked every frame by Home and the welcome screen; each answer stats every scene file, so keep it for 1.5 seconds.
+        thread_local! {
+            static RECENT: std::cell::RefCell<Option<(Instant, usize, Option<PathBuf>, Vec<PathBuf>)>> = const { std::cell::RefCell::new(None) };
+        }
+        if let Some(list) = RECENT.with(|c| c.borrow().as_ref().filter(|(at, n, project, _)| *n == self.files.len() && *project == self.project() && at.elapsed() < Duration::from_millis(1500)).map(|e| e.3.clone())) {
+            return list;
+        }
+        let list = self.recent_scenes_from_disk();
+        RECENT.with(|c| *c.borrow_mut() = Some((Instant::now(), self.files.len(), self.project(), list.clone())));
+        list
+    }
+
+    fn recent_scenes_from_disk(&self) -> Vec<PathBuf> {
         let mut found: Vec<(std::time::SystemTime, PathBuf)> = self
             .files
             .iter()
