@@ -322,6 +322,7 @@ pub(crate) fn kiln_extra_diags(project: &Path, file: &Path, text: &str) -> Vec<D
         out.extend(unknown_action_diags(text, &actions));
     }
     out.extend(missing_file_diags(project, text));
+    out.extend(unknown_group_diags(project, text));
     let runtime = if file.extension().is_some_and(|e| e == "kn") { file.with_extension("gd") } else { file.to_path_buf() };
     if file.extension().is_some_and(|e| e == "gd" || e == "kn")
         && let Ok(rel) = runtime.strip_prefix(project)
@@ -330,6 +331,81 @@ pub(crate) fn kiln_extra_diags(project: &Path, file: &Path, text: &str) -> Vec<D
         out.extend(crate::lsp_engine::missing_node_diags(project, &res, text));
         out.extend(crate::lsp_engine::missing_connection_diags(project, &res, text));
         out.extend(crate::lsp_engine::cyclic_preload_diags(project, &res, text));
+    }
+    out
+}
+
+const GROUP_CALLS: [&str; 10] = [
+    "get_nodes_in_group(",
+    "get_first_node_in_group(",
+    "is_in_group(",
+    "call_group(",
+    "set_group(",
+    "notify_group(",
+    "GetNodesInGroup(",
+    "GetFirstNodeInGroup(",
+    "IsInGroup(",
+    "CallGroup(",
+];
+
+fn group_candidates(text: &str) -> Vec<(u32, u32, String)> {
+    let mut out = vec![];
+    for (line_no, line) in text.lines().enumerate() {
+        for call in GROUP_CALLS {
+            let mut from = 0;
+            while let Some(found) = line[from..].find(call) {
+                let start = from + found;
+                let open = start + call.len();
+                from = open;
+                if start > 0 && line[..start].chars().last().is_some_and(|c| c.is_alphanumeric() || c == '_') {
+                    continue;
+                }
+                let rest = line[open..].trim_start();
+                let Some(after) = rest.strip_prefix('"') else { continue };
+                let Some(close) = after.find('"') else { continue };
+                let name = &after[..close];
+                if name.is_empty() || name.contains(['%', '{']) {
+                    continue;
+                }
+                let at = line.len() - after.len();
+                let col = line[..at].chars().count() as u32;
+                out.push((line_no as u32, col, name.to_string()));
+            }
+        }
+    }
+    out
+}
+
+fn group_used_in_scripts(project: &Path, name: &str) -> bool {
+    let mut files = vec![];
+    super::hub::walk_files_pub(project, project, &mut files, &["gd", "kn", "cs"]);
+    let wanted = format!("\"{name}\"");
+    files.iter().any(|f| {
+        std::fs::read_to_string(f).is_ok_and(|t| t.lines().any(|l| l.contains(&wanted) && (l.contains("add_to_group") || l.contains("AddToGroup") || l.contains("groups"))))
+    })
+}
+
+/// Warnings for `get_nodes_in_group("enemys")` when no scene or script puts a node in that group: it just returns nothing.
+pub(crate) fn unknown_group_diags(project: &Path, text: &str) -> Vec<Diag> {
+    let candidates = group_candidates(text);
+    if candidates.is_empty() {
+        return vec![];
+    }
+    let known: std::collections::HashSet<String> = super::scene_ops::project_groups(project).into_iter().collect();
+    let mut checked: std::collections::HashMap<String, bool> = Default::default();
+    let mut out = vec![];
+    for (line, col, name) in candidates {
+        let used = *checked.entry(name.clone()).or_insert_with(|| known.contains(&name) || group_used_in_scripts(project, &name));
+        if !used {
+            out.push(Diag {
+                line,
+                col,
+                end: col + name.chars().count() as u32,
+                msg: format!("No scene or script puts a node in the group \"{name}\", so this finds nothing. Check the spelling"),
+                warn: true,
+                code: None,
+            });
+        }
     }
     out
 }
