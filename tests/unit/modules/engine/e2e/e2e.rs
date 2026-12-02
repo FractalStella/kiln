@@ -5432,6 +5432,39 @@ fn e2e_a_sub_resource_can_be_read_and_changed_in_place() {
 
 #[test]
 #[ignore]
+fn e2e_collision_is_made_from_a_mesh_and_from_a_sprite_outline() {
+    if !need_engine() {
+        return;
+    }
+    let mut h = app();
+    let proj = new_game(&mut h, "2D project", "MakeCollision");
+    std::fs::write(proj.join("box.tscn"), "[gd_scene format=3]\n\n[sub_resource type=\"BoxMesh\" id=\"1\"]\n\n[node name=\"World\" type=\"Node3D\"]\n\n[node name=\"Box\" type=\"MeshInstance3D\" parent=\".\"]\nmesh = SubResource(\"1\")\n").unwrap();
+    std::fs::write(proj.join("sprite.tscn"), "[gd_scene format=3]\n\n[ext_resource type=\"Texture2D\" path=\"res://icon.svg\" id=\"1\"]\n\n[node name=\"Level\" type=\"Node2D\"]\n\n[node name=\"Rock\" type=\"Sprite2D\" parent=\".\"]\ntexture = ExtResource(\"1\")\n").unwrap();
+    station(&mut h, STAGE);
+    until(&mut h, 60, "host ready", |h| h.state().eng.host.as_ref().is_some_and(|x| x.is_ready()));
+    h.state_mut().eng.call("open", json!(["res://box.tscn"]), Rk::Open("res://box.tscn".to_string()));
+    wait_frames(&mut h, 3);
+    h.state_mut().eng.call("mesh_collision", json!(["Box", "static"]), Rk::Mut);
+    h.state_mut().eng.call("mesh_collision", json!(["Box", "convex"]), Rk::Mut);
+    wait_frames(&mut h, 3);
+    h.state_mut().eng.call("save", json!([]), Rk::Saved(false));
+    until(&mut h, 30, "the bodies are saved", |_| {
+        let t = std::fs::read_to_string(proj.join("box.tscn")).unwrap();
+        t.contains("type=\"StaticBody3D\" parent=\"Box\"") && t.contains("ConcavePolygonShape3D") && t.contains("ConvexPolygonShape3D")
+    });
+    h.state_mut().eng.call("open", json!(["res://sprite.tscn"]), Rk::Open("res://sprite.tscn".to_string()));
+    wait_frames(&mut h, 3);
+    h.state_mut().eng.call("sprite_collision", json!(["Rock"]), Rk::Mut);
+    wait_frames(&mut h, 3);
+    h.state_mut().eng.call("save", json!([]), Rk::Saved(false));
+    until(&mut h, 30, "the outline is saved", |_| {
+        let t = std::fs::read_to_string(proj.join("sprite.tscn")).unwrap();
+        t.contains("type=\"CollisionPolygon2D\"") && t.contains("polygon = PackedVector2Array(")
+    });
+}
+
+#[test]
+#[ignore]
 fn e2e_a_tool_button_shows_and_runs_its_callable() {
     if !need_engine() {
         return;

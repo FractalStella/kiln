@@ -323,6 +323,28 @@ impl Engine {
         if class == "Skeleton3D" {
             self.bones_card(ui, acts);
         }
+        if kinds::is_a(class, "MeshInstance3D") {
+            card(ui, "Collision", Glyph::Shape, |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    for (label, mode, tip) in [
+                        ("Static body", "static", "A StaticBody3D child with the exact shape of this mesh"),
+                        ("Exact shape sibling", "trimesh", "A CollisionShape3D next to this mesh with its exact shape (for static things)"),
+                        ("Convex shape sibling", "convex", "A simpler wrapped shape that also works on moving bodies"),
+                    ] {
+                        if ui.button(label).on_hover_text(tip).clicked() {
+                            acts.push(Act::Call("mesh_collision", json!([self.sel.clone(), mode]), Rk::Mut));
+                        }
+                    }
+                });
+            });
+        }
+        if kinds::is_a(class, "Sprite2D") {
+            card(ui, "Collision", Glyph::Shape, |ui| {
+                if ui.button("Outline as collision sibling").on_hover_text("A CollisionPolygon2D next to this sprite that follows the solid pixels").clicked() {
+                    acts.push(Act::Call("sprite_collision", json!([self.sel.clone()]), Rk::Mut));
+                }
+            });
+        }
         if class == "NavigationRegion3D" || class == "NavigationRegion2D" {
             card(ui, "Navigation", Glyph::Path, |ui| {
                 if ui.button("Bake the walkable area").on_hover_text("Builds the navigation mesh from the scene").clicked() {

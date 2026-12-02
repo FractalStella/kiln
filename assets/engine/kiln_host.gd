@@ -1335,6 +1335,76 @@ func _toggle(e: Dictionary):
 			d.owner = scene
 		e["present"] = true
 
+func _api_mesh_collision(a):
+	var n = _node(a[0])
+	if not (n is MeshInstance3D) or n.mesh == null:
+		return _err("Pick a mesh with a shape first")
+	var mode: String = str(a[1])
+	var shape: Shape3D = n.mesh.create_convex_shape(true, false) if mode == "convex" else n.mesh.create_trimesh_shape()
+	if shape == null:
+		return _err("This mesh has no faces to build a shape from")
+	var cs := CollisionShape3D.new()
+	cs.shape = shape
+	var made: Node3D
+	var parent: Node
+	if mode == "static":
+		var body := StaticBody3D.new()
+		body.name = "StaticBody3D"
+		body.add_child(cs, true)
+		parent = n
+		made = body
+	else:
+		if n == scene:
+			return _err("The scene root has no parent to put a sibling in")
+		cs.transform = n.transform
+		parent = n.get_parent()
+		made = cs
+	cs.name = "CollisionShape3D"
+	parent.add_child(made, true)
+	made.owner = scene
+	cs.owner = scene
+	_record({"k": "tree", "node": made, "parent": parent, "idx": made.get_index(), "present": true, "owned": [cs] if made != cs else []})
+	dirty = true
+	return _ok({"path": _path(made)})
+
+func _api_sprite_collision(a):
+	var n = _node(a[0])
+	if not (n is Sprite2D) or n.texture == null:
+		return _err("Pick a sprite with a picture first")
+	if n == scene:
+		return _err("The scene root has no parent to put a sibling in")
+	var image: Image = n.texture.get_image()
+	if image == null:
+		return _err("Could not read the picture")
+	if image.is_compressed():
+		image.decompress()
+	var rect := n.get_rect()
+	if n.region_enabled:
+		image = image.get_region(Rect2i(n.region_rect))
+	var bits := BitMap.new()
+	bits.create_from_image_alpha(image, 0.1)
+	var outlines: Array[PackedVector2Array] = bits.opaque_to_polygons(Rect2i(Vector2i.ZERO, image.get_size()), 2.0)
+	if outlines.is_empty():
+		return _err("The picture has no solid pixels")
+	var outline: PackedVector2Array = outlines[0]
+	for o in outlines:
+		if o.size() > outline.size():
+			outline = o
+	var scale_to := rect.size / Vector2(image.get_size())
+	var points := PackedVector2Array()
+	for p in outline:
+		points.append(rect.position + p * scale_to)
+	var poly := CollisionPolygon2D.new()
+	poly.name = "CollisionPolygon2D"
+	poly.polygon = points
+	poly.transform = n.transform
+	var parent: Node = n.get_parent()
+	parent.add_child(poly, true)
+	poly.owner = scene
+	_record({"k": "tree", "node": poly, "parent": parent, "idx": poly.get_index(), "present": true, "owned": []})
+	dirty = true
+	return _ok({"path": _path(poly)})
+
 func _api_add(a):
 	var parent = _node(a[0])
 	if parent == null:
