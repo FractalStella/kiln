@@ -1,3 +1,9 @@
 pub mod brackets;
+pub mod carets;
+pub mod drag;
+pub mod fold;
 pub mod highlight;
+pub mod outline;
+pub mod refactor;
+pub mod spelling;
 pub mod text;

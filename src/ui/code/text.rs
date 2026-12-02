@@ -66,3 +66,35 @@ pub fn empty_pair(text: &str, at: usize) -> bool {
         (Some('('), Some(')')) | (Some('['), Some(']')) | (Some('{'), Some('}')) | (Some('"'), Some('"')) | (Some('\''), Some('\''))
     )
 }
+
+pub fn convert_indent(text: &str, to_tabs: bool, width: usize) -> String {
+    let width: usize = width.max(1);
+    text.split('\n')
+        .map(|line| {
+            let lead: usize = line.chars().take_while(|c| *c == ' ' || *c == '\t').count();
+            let columns: usize = line.chars().take(lead).map(|c| if c == '\t' { width } else { 1 }).sum();
+            let indent: String =
+                if to_tabs { format!("{}{}", "\t".repeat(columns / width), " ".repeat(columns % width)) } else { " ".repeat(columns) };
+            format!("{indent}{}", &line[lead..])
+        })
+        .collect::<Vec<String>>()
+        .join("\n")
+}
+
+pub fn trim_lines(text: &str) -> String {
+    text.split('\n').map(|line| line.trim_end_matches([' ', '\t', '\r'])).collect::<Vec<&str>>().join("\n")
+}
+
+pub fn ide_word(text: &str, cursor: usize) -> String {
+    let chars: Vec<char> = text.chars().collect();
+    let is_word = |c: char| c.is_alphanumeric() || c == '_';
+    let mut a: usize = cursor.min(chars.len());
+    let mut b: usize = a;
+    while a > 0 && is_word(chars[a - 1]) {
+        a -= 1;
+    }
+    while b < chars.len() && is_word(chars[b]) {
+        b += 1;
+    }
+    chars[a..b].iter().collect()
+}

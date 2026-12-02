@@ -53,4 +53,4 @@
 
 ## Status
 - Phase 0 done (this note).
-- Phase 1a done: src/ui/code/{text,highlight,brackets}.rs (pure helpers; ide_ui re-exports them). Next: the CodeView widget (gutter, layouter, squiggles, folds, minimap) out of ide_ui::edit_file.
+- Phase 1a/1b done: src/ui/code/{text,highlight,brackets,fold,outline,carets,spelling,refactor,drag}.rs (pure helpers; ide_ui and code_extras re-export them). Next: CodeView painting (gutter, squiggles, lens, carets, brackets) out of ide_ui::edit_file.
