@@ -131,11 +131,19 @@ mod csharp_check;
 mod tests;
 
 pub fn format(src: &str, style: Style, class_hint: &str) -> Result<String, Diag> {
-    let s = parse::parse(src, style)?;
-    Ok(match style {
+    let s = parse::parse_keeping_layout(src, style)?;
+    let out = match style {
         Style::Gd => emit::gd(&s).0,
         Style::Cs => emit::cs(&s, class_hint).0,
-    })
+    };
+    let same = match style {
+        Style::Cs => compile(src, style).ok().map(|c| c.0) == compile(&out, style).ok().map(|c| c.0),
+        Style::Gd => same_tokens(src, &out),
+    };
+    if !same {
+        return Err(Diag::err(0, 0, "Formatting would change what this code does, so the file was left as it is"));
+    }
+    Ok(out)
 }
 
 /// (class name, file name, source) of the Kiln plugin scripts, for the API reference.
@@ -185,3 +193,25 @@ mod rewrite_probe;
 #[cfg(test)]
 #[path = "../../../tests/unit/lang/ember/engine_types.rs"]
 mod engine_types;
+
+/// True when two GDScript texts have the same tokens, ignoring comments, line breaks and how numbers are written.
+fn same_tokens(a: &str, b: &str) -> bool {
+    use lex::T;
+    let norm = |text: &str| -> Option<Vec<T>> {
+        let toks = lex::lex(text, Style::Gd).ok()?;
+        Some(
+            toks.into_iter()
+                .map(|t| t.t)
+                .filter(|t| !matches!(t, T::Comment(_) | T::Nl | T::Eof))
+                .map(|t| match t {
+                    T::Num(n) => T::Num(n.replace('_', "").parse::<f64>().map(|v| v.to_string()).unwrap_or(n)),
+                    other => other,
+                })
+                .collect(),
+        )
+    };
+    match (norm(a), norm(b)) {
+        (Some(x), Some(y)) => x == y,
+        _ => false,
+    }
+}
