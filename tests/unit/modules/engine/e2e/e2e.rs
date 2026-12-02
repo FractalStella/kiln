@@ -5432,6 +5432,42 @@ fn e2e_a_sub_resource_can_be_read_and_changed_in_place() {
 
 #[test]
 #[ignore]
+fn e2e_renaming_or_moving_a_node_keeps_node_paths_and_animation_tracks_pointing_at_it() {
+    if !need_engine() {
+        return;
+    }
+    let mut h = app();
+    let proj = new_game(&mut h, "2D project", "PathsFollow");
+    let scene = "[gd_scene format=3]\n\n[sub_resource type=\"Animation\" id=\"a1\"]\nresource_name = \"move\"\ntracks/0/type = \"value\"\ntracks/0/imported = false\ntracks/0/enabled = true\ntracks/0/path = NodePath(\"Target:position\")\ntracks/0/interp = 1\ntracks/0/loop_wrap = true\ntracks/0/keys = {\n\"times\": PackedFloat32Array(0, 1),\n\"transitions\": PackedFloat32Array(1, 1),\n\"update\": 0,\n\"values\": [Vector2(0, 0), Vector2(10, 0)]\n}\n\n[sub_resource type=\"AnimationLibrary\" id=\"l1\"]\n_data = {\n&\"move\": SubResource(\"a1\")\n}\n\n[node name=\"Level\" type=\"Node2D\"]\n\n[node name=\"Target\" type=\"Node2D\" parent=\".\"]\n\n[node name=\"Arm\" type=\"RemoteTransform2D\" parent=\".\"]\nremote_path = NodePath(\"../Target\")\n\n[node name=\"Holder\" type=\"Node2D\" parent=\".\"]\n\n[node name=\"Anim\" type=\"AnimationPlayer\" parent=\".\"]\nlibraries = {\n&\"\": SubResource(\"l1\")\n}\n";
+    std::fs::write(proj.join("paths.tscn"), scene).unwrap();
+    station(&mut h, STAGE);
+    until(&mut h, 60, "host ready", |h| h.state().eng.host.as_ref().is_some_and(|x| x.is_ready()));
+    h.state_mut().eng.call("open", json!(["res://paths.tscn"]), Rk::Open("res://paths.tscn".to_string()));
+    wait_frames(&mut h, 3);
+    h.state_mut().eng.call("rename", json!(["Target", "Goal"]), Rk::Mut);
+    h.state_mut().eng.call("reparent", json!(["Goal", "Holder"]), Rk::Mut);
+    wait_frames(&mut h, 3);
+    h.state_mut().eng.call("save", json!([]), Rk::Saved(false));
+    let read = || std::fs::read_to_string(proj.join("paths.tscn")).unwrap();
+    until(&mut h, 30, "the paths follow the node", |_| {
+        let t = read();
+        t.contains("remote_path = NodePath(\"../Holder/Goal\")") && t.contains("NodePath(\"Holder/Goal:position\")")
+    });
+    h.state_mut().eng.call("undo", json!([]), Rk::Mut);
+    h.state_mut().eng.call("undo", json!([]), Rk::Mut);
+    wait_frames(&mut h, 3);
+    h.state_mut().eng.call("save", json!([]), Rk::Saved(false));
+    until(&mut h, 30, "undo puts the paths back", |_| {
+        let t = read();
+        t.contains("remote_path = NodePath(\"../Target\")") && t.contains("NodePath(\"Target:position\")")
+    });
+    h.state_mut().eng.call("rename", json!(["Holder", "Arm"]), Rk::Mut);
+    wait_frames(&mut h, 3);
+    assert!(read().contains("[node name=\"Holder\""), "a clashing name must be refused");
+}
+
+#[test]
+#[ignore]
 fn e2e_collision_is_made_from_a_mesh_and_from_a_sprite_outline() {
     if !need_engine() {
         return;

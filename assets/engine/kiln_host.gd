@@ -805,6 +805,111 @@ func _parse(o: Object, name: String, text: String):
 		_:
 			return str_to_var(text)
 
+var records_made := 0
+
+func _path_snapshot() -> Dictionary:
+	var props := []
+	var tracks := []
+	if scene == null:
+		return {"props": props, "tracks": tracks}
+	var all := [scene]
+	_desc(scene, all)
+	for x in all:
+		if x != scene and x.owner != scene:
+			continue
+		for p in x.get_property_list():
+			if not (p.usage & PROPERTY_USAGE_STORAGE):
+				continue
+			if p.type == TYPE_NODE_PATH:
+				var np: NodePath = x.get(p.name)
+				var t = _path_target(x, np)
+				if t != null:
+					props.append([x, p.name, t, np.get_concatenated_subnames(), -1])
+			elif p.type == TYPE_ARRAY:
+				var arr = x.get(p.name)
+				if arr is Array:
+					for i in arr.size():
+						if arr[i] is NodePath:
+							var t2 = _path_target(x, arr[i])
+							if t2 != null:
+								props.append([x, p.name, t2, arr[i].get_concatenated_subnames(), i])
+		if x is AnimationMixer:
+			var root = x.get_node_or_null(x.root_node)
+			if root == null:
+				continue
+			for lib_name in x.get_animation_library_list():
+				var lib: AnimationLibrary = x.get_animation_library(lib_name)
+				if lib == null or (lib.resource_path != "" and not lib.resource_path.contains("::")):
+					continue
+				for anim_name in lib.get_animation_list():
+					var anim: Animation = lib.get_animation(anim_name)
+					if anim == null or (anim.resource_path != "" and not anim.resource_path.contains("::")):
+						continue
+					for i in anim.get_track_count():
+						var tp: NodePath = anim.track_get_path(i)
+						var t3 = _path_target(root, tp)
+						if t3 != null:
+							tracks.append([anim, i, t3, tp.get_concatenated_subnames(), root])
+	return {"props": props, "tracks": tracks}
+
+func _path_target(from: Node, np: NodePath):
+	if np.is_empty() or np.is_absolute() or np.get_name_count() == 0:
+		return null
+	var names := []
+	for i in np.get_name_count():
+		names.append(str(np.get_name(i)))
+	return from.get_node_or_null(NodePath("/".join(names)))
+
+func _path_with(from: Node, to: Node, sub: String) -> NodePath:
+	var text := str(from.get_path_to(to))
+	if sub != "":
+		text += ":" + sub
+	return NodePath(text)
+
+func _path_fix(snap: Dictionary) -> Array:
+	var out := []
+	for e in snap["props"]:
+		var x = e[0]
+		var t = e[2]
+		if not is_instance_valid(x) or not is_instance_valid(t) or not x.is_inside_tree() or not t.is_inside_tree():
+			continue
+		var now := _path_with(x, t, e[3])
+		if e[4] < 0:
+			var old = x.get(e[1])
+			if old != now:
+				x.set(e[1], now)
+				out.append({"k": "prop", "obj": x, "name": e[1], "old": old, "new": now, "nomerge": true})
+		else:
+			var old_arr: Array = x.get(e[1])
+			if e[4] < old_arr.size() and old_arr[e[4]] != now:
+				var arr: Array = old_arr.duplicate()
+				arr[e[4]] = now
+				x.set(e[1], arr)
+				out.append({"k": "prop", "obj": x, "name": e[1], "old": old_arr, "new": arr, "nomerge": true})
+	for e in snap["tracks"]:
+		var anim: Animation = e[0]
+		var t = e[2]
+		var root = e[4]
+		if not is_instance_valid(t) or not is_instance_valid(root) or not t.is_inside_tree() or not root.is_inside_tree():
+			continue
+		var before: NodePath = anim.track_get_path(e[1])
+		var now := _path_with(root, t, e[3])
+		if before != now:
+			anim.track_set_path(e[1], now)
+			out.append({"k": "call", "obj": anim, "old_method": "track_set_path", "old_args": [e[1], before], "new_method": "track_set_path", "new_args": [e[1], now]})
+	return out
+
+func _paths_follow(made_before: int, snap: Dictionary):
+	var fixes := _path_fix(snap)
+	if fixes.is_empty():
+		return
+	var done := []
+	var count := mini(records_made - made_before, undo_stack.size())
+	for i in count:
+		done.push_front(undo_stack.pop_back())
+	done.append_array(fixes)
+	_record({"k": "multi", "entries": done})
+
 func _record(entry: Dictionary):
 	var now := Time.get_ticks_msec()
 	if entry["k"] == "prop" and undo_stack.size() > 0 and not entry.get("nomerge", false):
@@ -816,6 +921,7 @@ func _record(entry: Dictionary):
 			dirty = true
 			return
 	entry["t"] = now
+	records_made += 1
 	undo_stack.append(entry)
 	if undo_stack.size() > 200:
 		undo_stack.pop_front()
@@ -1471,8 +1577,19 @@ func _api_rename(a):
 	if n == null:
 		return _err("No node")
 	var old := str(n.name)
+	var wanted := str(a[1]).strip_edges().validate_node_name()
+	if wanted == "":
+		return _err("A node needs a name")
+	if wanted == old:
+		return _ok({"path": _path(n)})
+	if n != scene and n.get_parent().get_node_or_null(NodePath(wanted)) != null:
+		return _err("Another node here is already called " + wanted)
+	a[1] = wanted
+	var snap := _path_snapshot()
+	var made := records_made
 	n.name = a[1]
-	_record({"k": "prop", "obj": n, "name": "name", "old": old, "new": str(n.name)})
+	_record({"k": "prop", "obj": n, "name": "name", "old": old, "new": str(n.name), "nomerge": true})
+	_paths_follow(made, snap)
 	return _ok({"path": _path(n)})
 
 func _api_dup(a):
@@ -1492,12 +1609,15 @@ func _api_reparent(a):
 	var np = _node(a[1])
 	if n == null or np == null or n == scene or np == n or n.is_ancestor_of(np):
 		return _err("Cannot move it there")
+	var snap := _path_snapshot()
+	var made := records_made
 	var e1 := _rm(n)
 	np.add_child(n, true)
 	_own_tree(n)
 	if a.size() > 2 and int(a[2]) >= 0:
 		np.move_child(n, min(int(a[2]), np.get_child_count() - 1))
 	_record({"k": "reparent", "node": n, "old_parent": e1["parent"], "old_idx": e1["idx"], "new_parent": np, "new_idx": n.get_index()})
+	_paths_follow(made, snap)
 	return _ok({"path": _path(n)})
 
 func _api_drop_into(a):
@@ -2343,6 +2463,8 @@ func _api_group(a):
 	var first = _node(a[0][0])
 	if first == null or first == scene:
 		return _err("Pick nodes first")
+	var snap := _path_snapshot()
+	var made := records_made
 	var par: Node = first.get_parent()
 	var cls := "Node3D" if first is Node3D else ("Node2D" if first is Node2D else ("Control" if first is Control else "Node"))
 	var g: Node = ClassDB.instantiate(cls)
@@ -2358,23 +2480,32 @@ func _api_group(a):
 		g.add_child(n, true)
 		_own_tree(n)
 		_record({"k": "reparent", "node": n, "old_parent": e1["parent"], "old_idx": e1["idx"], "new_parent": g, "new_idx": n.get_index()})
+	_paths_follow(made, snap)
 	return _ok({"path": _path(g)})
 
 func _api_ungroup(a):
 	var g = _node(a[0])
 	if g == null or g == scene:
 		return _err("Pick a group inside the scene")
+	var snap := _path_snapshot()
+	var made := records_made
 	var par: Node = g.get_parent()
 	var idx := g.get_index()
 	var kids := g.get_children()
 	for k in kids:
+		var kept = k.global_transform if ((k is Node2D and g is Node2D and par is Node2D) or (k is Node3D and g is Node3D and par is Node3D)) else null
 		var e1 := _rm(k)
 		par.add_child(k, true)
 		_own_tree(k)
 		par.move_child(k, min(idx, par.get_child_count() - 1))
 		idx += 1
 		_record({"k": "reparent", "node": k, "old_parent": e1["parent"], "old_idx": e1["idx"], "new_parent": par, "new_idx": k.get_index()})
+		if kept != null and k.global_transform != kept:
+			var before = k.transform
+			k.global_transform = kept
+			_record({"k": "prop", "obj": k, "name": "transform", "old": before, "new": k.transform, "nomerge": true})
 	_record(_rm(g))
+	_paths_follow(made, snap)
 	return _ok()
 
 var tile_old = null
