@@ -69,3 +69,6 @@ Samsung/netcoredbg (MIT) speaks DAP (`--interpreter=vscode`), ~3.5 MB. Pinned 3.
 
 ## Terminal crates (2026-12-02)
 portable-pty 0.9 (wezterm, MIT) for the pseudo-terminal on Linux and Windows (ConPTY), vt100 0.18 (MIT) to parse the screen. Both small, pure Rust. Used by src/ui/code/terminal.rs (Code module Terminal tab).
+
+## Other languages in the Code module (2026-12-02)
+One LSP client for all languages: csharp::server::Server (Roslyn path via start, any other server via start_generic). src/lang/servers.rs lists servers. Downloads only where a single pinned, checksummed archive exists: rust-analyzer (MIT/Apache) and clangd (Apache-2.0 with LLVM exception). Python, TypeScript and Go servers need their own toolchains, so Kiln uses them from PATH and says how to install them. Debug adapters: netcoredbg (C#), lldb-dap from PATH (Rust/C/C++), debugpy via python (Python).

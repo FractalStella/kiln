@@ -345,6 +345,40 @@ pub fn symbols_of(v: &Value) -> Vec<(String, String, Spot)> {
         .unwrap_or_default()
 }
 
+fn marks_of(items: &Value, text: &str) -> Vec<Mark> {
+    let mut marks: Vec<Mark> = items
+        .as_array()
+        .map(|a| {
+            a.iter()
+                .filter_map(|d| {
+                    let severity = d["severity"].as_u64().unwrap_or(1) as u8;
+                    if severity > 3 || QUIET_CODES.iter().any(|q| d["code"].as_str() == Some(q)) {
+                        return None;
+                    }
+                    let (line, a) = position(&d["range"]["start"]);
+                    let (end_line, b) = position(&d["range"]["end"]);
+                    let code = d["code"]
+                        .as_str()
+                        .map(String::from)
+                        .unwrap_or_else(|| d["code"].as_i64().map(|n| n.to_string()).unwrap_or_default());
+                    Some(Mark {
+                        line,
+                        col: from_utf16(&text, line, a),
+                        end_line,
+                        end: from_utf16(&text, end_line, b),
+                        severity,
+                        code,
+                        message: d["message"].as_str().unwrap_or_default().to_string(),
+                        raw: d.clone(),
+                    })
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    marks.sort_by_key(|m| (m.severity, m.line, m.col));
+    marks
+}
+
 fn capabilities() -> Value {
     json!({"workspace": {"configuration": true, "workspaceFolders": true, "diagnostics": {"refreshSupport": true}, "workspaceEdit": {"documentChanges": true}},
         "textDocument": {"diagnostic": {"dynamicRegistration": true}, "synchronization": {"didSave": true},
@@ -395,6 +429,9 @@ pub struct Server {
     replies: Vec<Reply>,
     project: PathBuf,
     pub fresh_marks: Vec<PathBuf>,
+    pub language: String,
+    pub name: String,
+    roslyn: bool,
 }
 
 impl Drop for Server {
@@ -511,6 +548,80 @@ impl Server {
             replies: vec![],
             project,
             fresh_marks: vec![],
+            language: "csharp".into(),
+            name: "C#".into(),
+            roslyn: true,
+        }
+    }
+
+    pub fn start_generic(
+        program: PathBuf,
+        args: Vec<String>,
+        root: PathBuf,
+        language: &str,
+        name: &str,
+        wake: impl Fn() + Send + 'static,
+    ) -> Server {
+        let (tx, rx) = mpsc::channel();
+        let folder = root.clone();
+        std::thread::spawn(move || {
+            let tell = |s: Start| {
+                let ok = tx.send(s).is_ok();
+                wake();
+                ok
+            };
+            tell(Start::State(State::Starting));
+            let mut command = crate::engine_command::engine_command(&program);
+            command.current_dir(&folder).args(&args).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null());
+            let mut child = match command.spawn() {
+                Ok(c) => c,
+                Err(e) => {
+                    tell(Start::Error(format!("Could not start {}: {e}", program.display())));
+                    tell(Start::Closed);
+                    return;
+                }
+            };
+            let (Some(mut stdin), Some(stdout)) = (child.stdin.take(), child.stdout.take()) else {
+                let _ = child.kill();
+                return;
+            };
+            let (send, sends) = mpsc::channel::<Value>();
+            std::thread::spawn(move || {
+                for message in sends {
+                    let body = message.to_string();
+                    if write!(stdin, "Content-Length: {}\r\n\r\n{}", body.len(), body).and_then(|_| stdin.flush()).is_err() {
+                        break;
+                    }
+                }
+            });
+            if !tell(Start::Running(child, send)) {
+                return;
+            }
+            let mut reader = BufReader::new(stdout);
+            while let Some(m) = read_message(&mut reader) {
+                if !tell(Start::Message(m)) {
+                    return;
+                }
+            }
+            tell(Start::Closed);
+        });
+        Server {
+            root: root.clone(),
+            state: State::Starting,
+            error: None,
+            child: None,
+            out: None,
+            inbox: rx,
+            next: 0,
+            wanted: HashMap::new(),
+            docs: HashMap::new(),
+            queued: vec![],
+            replies: vec![],
+            project: root,
+            fresh_marks: vec![],
+            language: language.to_string(),
+            name: name.to_string(),
+            roslyn: false,
         }
     }
 
@@ -545,14 +656,14 @@ impl Server {
         if let Some(e) = &self.error {
             return e.clone();
         }
-        match self.state {
-            State::Restoring => "C#: getting packages…",
-            State::Starting => "C#: starting the checker…",
-            State::Loading => "C#: reading your game…",
-            State::Ready => "C#: ready",
-            State::Stopped => "C#: the checker stopped",
-        }
-        .to_string()
+        let what = match self.state {
+            State::Restoring => "getting packages…",
+            State::Starting => "starting the checker…",
+            State::Loading => "reading your code…",
+            State::Ready => "ready",
+            State::Stopped => "the checker stopped",
+        };
+        format!("{}: {what}", self.name)
     }
 
     pub fn sync(&mut self, file: &Path, text: &str) {
@@ -562,7 +673,7 @@ impl Server {
                 self.docs.insert(file.to_path_buf(), Doc { version: 1, text: text.to_string(), marks: vec![], due: Some(Instant::now()) });
                 self.notify(
                     "textDocument/didOpen",
-                    json!({"textDocument": {"uri": target, "languageId": "csharp", "version": 1, "text": text}}),
+                    json!({"textDocument": {"uri": target, "languageId": self.language.clone(), "version": 1, "text": text}}),
                 );
             }
             Some(d) if d.text != text => {
@@ -728,7 +839,7 @@ impl Server {
                 Start::Message(m) => self.receive(m),
             }
         }
-        if self.ready() {
+        if self.ready() && self.roslyn {
             let now = Instant::now();
             let due: Vec<(PathBuf, i64)> = self
                 .docs
@@ -767,6 +878,13 @@ impl Server {
                 if method == "workspace/diagnostic/refresh" {
                     self.recheck();
                 }
+            } else if method == "textDocument/publishDiagnostics" {
+                let Some(file) = m["params"]["uri"].as_str().and_then(path_of) else { return };
+                if let Some(doc) = self.docs.get_mut(&file) {
+                    let text = doc.text.clone();
+                    doc.marks = marks_of(&m["params"]["diagnostics"], &text);
+                    self.fresh_marks.push(file);
+                }
             } else if method == "workspace/projectInitializationComplete" {
                 self.state = State::Ready;
                 self.recheck();
@@ -792,8 +910,12 @@ impl Server {
         match want {
             Want::Initialize => {
                 self.send(json!({"method": "initialized", "params": {}}));
-                self.send(json!({"method": "project/open", "params": {"projects": [uri(&self.project)]}}));
-                self.state = State::Loading;
+                if self.roslyn {
+                    self.send(json!({"method": "project/open", "params": {"projects": [uri(&self.project)]}}));
+                    self.state = State::Loading;
+                } else {
+                    self.state = State::Ready;
+                }
                 for queued in std::mem::take(&mut self.queued) {
                     self.send(queued);
                 }
@@ -804,35 +926,7 @@ impl Server {
                     return;
                 }
                 let text = doc.text.clone();
-                doc.marks = r["items"]
-                    .as_array()
-                    .map(|a| {
-                        a.iter()
-                            .filter_map(|d| {
-                                let severity = d["severity"].as_u64().unwrap_or(1) as u8;
-                                if severity > 3 || QUIET_CODES.iter().any(|q| d["code"].as_str() == Some(q)) {
-                                    return None;
-                                }
-                                let (line, a) = position(&d["range"]["start"]);
-                                let (end_line, b) = position(&d["range"]["end"]);
-                                let code = d["code"]
-                                    .as_str()
-                                    .map(String::from)
-                                    .unwrap_or_else(|| d["code"].as_i64().map(|n| n.to_string()).unwrap_or_default());
-                                Some(Mark {
-                                    line,
-                                    col: from_utf16(&text, line, a),
-                                    end_line,
-                                    end: from_utf16(&text, end_line, b),
-                                    severity,
-                                    code,
-                                    message: d["message"].as_str().unwrap_or_default().to_string(),
-                                    raw: d.clone(),
-                                })
-                            })
-                            .collect()
-                    })
-                    .unwrap_or_default();
+                doc.marks = marks_of(&r["items"], &text);
                 doc.marks.sort_by_key(|m| (m.severity, m.line, m.col));
                 self.fresh_marks.push(file);
             }

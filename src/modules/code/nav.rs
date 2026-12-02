@@ -440,7 +440,7 @@ impl Code {
             Ok(true) => {
                 self.output.push("Added modern C# suggestions to .editorconfig".into());
                 self.refresh_tree();
-                if let Some(s) = &mut self.cs {
+                if let Some(s) = self.servers.get_mut("csharp") {
                     s.recheck();
                 }
             }

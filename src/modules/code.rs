@@ -10,6 +10,7 @@ use crate::csharp::server::{Server, Suggestion};
 use crate::ui::code::widget::{self, CodeDoc, ViewPrefs};
 use crate::ui::theme;
 use eframe::egui::{self, Key, Modifiers, RichText, vec2};
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
@@ -47,8 +48,11 @@ pub struct Code {
     pub found: Vec<Row>,
     pub found_title: String,
     pub stdin_file: Option<PathBuf>,
-    cs: Option<Server>,
-    cs_root: Option<PathBuf>,
+    servers: HashMap<String, Server>,
+    tried: HashMap<String, Instant>,
+    tried_download: Vec<String>,
+    notes_in: std::sync::Arc<std::sync::Mutex<Vec<String>>>,
+    server_root: Option<PathBuf>,
     hover: Option<((u64, usize), Option<String>)>,
     hover_asked: Option<(u64, usize)>,
     pub find: Option<String>,
@@ -93,8 +97,11 @@ impl Code {
             found: Vec::new(),
             found_title: String::new(),
             stdin_file: None,
-            cs: None,
-            cs_root: None,
+            servers: HashMap::new(),
+            tried: HashMap::new(),
+            tried_download: Vec::new(),
+            notes_in: Default::default(),
+            server_root: None,
             hover: None,
             hover_asked: None,
             find: None,
@@ -129,8 +136,9 @@ impl Code {
         self.runner = None;
         self.docs.retain(|d| d.dirty());
         self.cur = 0;
-        self.cs = None;
-        self.cs_root = None;
+        self.servers.clear();
+        self.tried.clear();
+        self.server_root = None;
         self.term = None;
         self.root = Some(dir.clone());
         self.refresh_tree();
@@ -179,7 +187,7 @@ impl Code {
         crate::project::write_bytes_atomic(&d.path, d.text.as_bytes()).map_err(|e| e.to_string())?;
         d.saved = d.text.clone();
         let path = d.path.clone();
-        if let Some(s) = &mut self.cs {
+        if let Some(s) = self.server_mut(&path) {
             s.saved(&path);
         }
         self.git_saved(&path);
@@ -202,7 +210,7 @@ impl Code {
     pub fn close(&mut self, i: usize) {
         if i < self.docs.len() {
             let path = self.docs.remove(i).path;
-            if let Some(s) = &mut self.cs {
+            if let Some(s) = self.server_mut(&path) {
                 s.close(&path);
             }
             self.cur = self.cur.min(self.docs.len().saturating_sub(1));
@@ -746,6 +754,9 @@ impl Tab for Code {
             self.open_folder(dir);
         }
         self.pump_runner();
+        if let Ok(mut n) = self.notes_in.lock() {
+            self.output.extend(n.drain(..));
+        }
         self.pump_debug(&ctx);
         self.pump_tests(&ctx);
         self.pump_cs(&ctx);

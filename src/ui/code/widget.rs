@@ -17,6 +17,7 @@ pub enum Lang {
     Kn,
     Cs,
     CLike,
+    Script,
 }
 
 pub fn lang_of(path: &Path) -> Lang {
@@ -24,8 +25,9 @@ pub fn lang_of(path: &Path) -> Lang {
         "gd" => Lang::Gd,
         "kn" => Lang::Kn,
         "cs" | "csx" => Lang::Cs,
-        "rs" | "c" | "h" | "cpp" | "hpp" | "cc" | "java" | "js" | "ts" | "go" | "gdshader" | "gdshaderinc" | "shader" | "glsl" | "hlsl"
+        "rs" | "c" | "h" | "cpp" | "hpp" | "cc" | "cxx" | "hh" | "java" | "js" | "mjs" | "jsx" | "ts" | "tsx" | "go" | "gdshader" | "gdshaderinc" | "shader" | "glsl" | "hlsl"
         | "json" | "kt" | "swift" | "zig" => Lang::CLike,
+        "py" | "rb" | "sh" | "bash" | "toml" | "yaml" | "yml" | "cfg" | "ini" => Lang::Script,
         _ => Lang::Plain,
     }
 }
@@ -33,7 +35,7 @@ pub fn lang_of(path: &Path) -> Lang {
 impl Lang {
     pub fn style(self, text: &str) -> Style {
         match self {
-            Lang::Gd | Lang::Plain => Style::Gd,
+            Lang::Gd | Lang::Plain | Lang::Script => Style::Gd,
             Lang::Kn => crate::ember::detect(text),
             Lang::Cs | Lang::CLike => Style::Cs,
         }

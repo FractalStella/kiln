@@ -1,11 +1,13 @@
 use super::{Bottom, Code, Row};
 use crate::csharp::server::{self, FileEdits, Reply, Server, Suggestion};
 use crate::ember::Diag;
+use crate::lang::servers;
 use crate::ui::code::text::{char_idx, completed, hash_of, ide_word, in_string_or_comment, line_col, splice, word_start};
 use crate::ui::code::widget::Lang;
 use crate::ui::theme;
 use eframe::egui::{self, Key, Modifiers, RichText};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
 
 const SHOWN: usize = 60;
 
@@ -17,45 +19,115 @@ pub struct Comp {
 }
 
 impl Code {
+    pub(super) fn key_of(path: &Path) -> Option<String> {
+        if crate::ui::code::widget::lang_of(path) == Lang::Cs {
+            return Some("csharp".into());
+        }
+        servers::spec_for(path).map(|s| s.key.to_string())
+    }
+
+    pub(super) fn server_mut(&mut self, path: &Path) -> Option<&mut Server> {
+        let key = Code::key_of(path)?;
+        self.servers.get_mut(&key)
+    }
+
     pub(super) fn cs_here(&self) -> Option<(usize, PathBuf, String, usize)> {
-        let d = self.docs.get(self.cur).filter(|d| d.lang() == Lang::Cs)?;
+        let d = self.docs.get(self.cur).filter(|d| Code::key_of(&d.path).is_some())?;
         Some((self.cur, d.path.clone(), d.text.clone(), d.cursor))
     }
 
     pub(super) fn cs_server(&mut self, ctx: &egui::Context) -> Option<&mut Server> {
         let root = self.root.clone()?;
-        if self.cs_root.as_ref() != Some(&root) {
-            self.cs_root = Some(root.clone());
-            self.cs = None;
-            if let (Some(setup), Some(project)) = (crate::csharp::setup(), crate::csharp::project_file(&root)) {
-                if setup.dotnet_binary().is_file() && setup.language_server().is_file() {
-                    let wake = ctx.clone();
-                    self.cs = Some(Server::start(setup, root, project, move || wake.request_repaint()));
+        if self.server_root.as_ref() != Some(&root) {
+            self.server_root = Some(root.clone());
+            self.servers.clear();
+            self.tried.clear();
+        }
+        let path = self.docs.get(self.cur)?.path.clone();
+        let key = Code::key_of(&path)?;
+        let retry = self.tried.get(&key).is_none_or(|t| t.elapsed() > Duration::from_secs(3));
+        if !self.servers.contains_key(&key) && retry {
+            self.tried.insert(key.clone(), Instant::now());
+            let wake = ctx.clone();
+            if key == "csharp" {
+                if let (Some(setup), Some(project)) = (crate::csharp::setup(), crate::csharp::project_file(&root)) {
+                    if setup.dotnet_binary().is_file() && setup.language_server().is_file() {
+                        self.servers.insert(key.clone(), Server::start(setup, root, project, move || wake.request_repaint()));
+                    }
+                }
+            } else if let Some(spec) = servers::spec_for(&path) {
+                match servers::find(spec) {
+                    Some(bin) => {
+                        let args = spec.args.iter().map(|a| a.to_string()).collect();
+                        let server = Server::start_generic(bin, args, root, servers::language_id(spec, &path), spec.name, move || {
+                            wake.request_repaint()
+                        });
+                        self.servers.insert(key.clone(), server);
+                    }
+                    None if spec.download.is_some() && !servers::installing(spec) && !self.tried_download.contains(&key) => {
+                        self.tried_download.push(key.clone());
+                        self.output.push(format!("Getting the {} language server", spec.name));
+                        let notes = self.notes_in.clone();
+                        let name = spec.name;
+                        servers::start_install(spec, move |r| {
+                            if let Ok(mut n) = notes.lock() {
+                                n.push(match r {
+                                    Ok(_) => format!("The {name} language server is ready"),
+                                    Err(e) => format!("Could not get the {name} language server: {e}"),
+                                });
+                            }
+                            wake.request_repaint();
+                        });
+                    }
+                    None => {}
                 }
             }
         }
-        self.cs.as_mut()
+        self.servers.get_mut(&key)
     }
 
     pub(super) fn cs_ready(&mut self) -> Option<&mut Server> {
-        self.cs.as_mut().filter(|s| s.ready())
+        let path = self.docs.get(self.cur)?.path.clone();
+        self.server_mut(&path).filter(|s| s.ready())
     }
 
     pub(super) fn cs_status(&self) -> Option<String> {
-        let d = self.docs.get(self.cur).filter(|d| d.lang() == Lang::Cs)?;
-        let _ = d;
-        Some(match &self.cs {
-            Some(s) => s.status(),
-            None if self.root.as_deref().and_then(crate::csharp::project_file).is_none() => "C#: no .csproj in this folder".into(),
-            None => "C#: not installed. Settings, under Storage, can add it".into(),
+        let d = self.docs.get(self.cur)?;
+        let key = Code::key_of(&d.path)?;
+        if let Some(s) = self.servers.get(&key) {
+            return Some(s.status());
+        }
+        if key == "csharp" {
+            return Some(if self.root.as_deref().and_then(crate::csharp::project_file).is_none() {
+                "C#: no .csproj in this folder".into()
+            } else {
+                "C#: not installed. Settings, under Storage, can add it".into()
+            });
+        }
+        let spec = servers::spec_for(&d.path)?;
+        Some(if servers::installing(spec) {
+            format!("{}: getting the language server", spec.name)
+        } else if spec.install.is_empty() {
+            format!("{}: no language server", spec.name)
+        } else {
+            format!("{}: no language server ({})", spec.name, spec.install)
         })
     }
 
     pub(super) fn pump_cs(&mut self, ctx: &egui::Context) {
-        let Some((i, path, text, _)) = self.cs_here() else {
-            if let Some(s) = &mut self.cs {
-                let _ = s.poll();
+        let current = self.cs_here().and_then(|h| Code::key_of(&h.1));
+        let mut stray: Vec<Reply> = Vec::new();
+        for (k, s) in self.servers.iter_mut() {
+            if Some(k) != current.as_ref() {
+                stray.extend(
+                    s.poll().into_iter().filter(|r| !matches!(r, Reply::Completion { .. } | Reply::Hover { .. } | Reply::Signature { .. })),
+                );
             }
+        }
+        for r in stray {
+            self.cs_reply(r);
+        }
+        let Some((i, path, text, _)) = self.cs_here() else {
             return;
         };
         let Some(server) = self.cs_server(ctx) else { return };
@@ -234,7 +306,7 @@ impl Code {
             Some(list) => self.show_comp(start, &typed, list),
             None => {
                 self.comp = None;
-                if let Some(s) = &mut self.cs
+                if let Some(s) = self.server_mut(&path)
                     && (dot || !s.completing())
                 {
                     s.sync(&path, &text);
@@ -247,7 +319,7 @@ impl Code {
     pub(super) fn ask_completion(&mut self) {
         let Some((_, path, text, cursor)) = self.cs_here() else { return };
         let (line, col) = line_col(&text, cursor);
-        match self.cs.as_mut() {
+        match self.server_mut(&path) {
             Some(s) => {
                 s.sync(&path, &text);
                 s.complete(&path, line, col, cursor, None);
@@ -273,7 +345,7 @@ impl Code {
         d.select = Some((at, at));
         let (path, text) = (d.path.clone(), d.text.clone());
         self.pool = None;
-        if let Some(s) = &mut self.cs {
+        if let Some(s) = self.server_mut(&path) {
             s.sync(&path, &text);
             s.resolve(&path, &item.raw);
         }
