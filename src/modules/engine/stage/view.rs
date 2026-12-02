@@ -1440,7 +1440,16 @@ fn tab_chip(ui: &mut egui::Ui, selected: bool, text: &str, close_hint: &str) -> 
     let font: egui::FontId = egui::FontId::proportional(13.0);
     let galley = ui.painter().layout_no_wrap(text.to_string(), font.clone(), theme::BONE);
     let (pad, close_w): (f32, f32) = (10.0, 22.0);
-    let (rect, response) = ui.allocate_exact_size(vec2(galley.size().x + pad * 2.0 + close_w, 26.0), egui::Sense::click());
+    let clean: &str = text.trim_start_matches("✎ ").trim_end_matches(" •");
+    let kind: Option<(&str, egui::Color32)> = if clean.ends_with(".tscn") || clean.ends_with(".scn") {
+        Some(("play_scene", egui::Color32::from_rgb(236, 122, 62)))
+    } else if clean.ends_with(".gd") || clean.ends_with(".kn") || clean.ends_with(".cs") || clean.ends_with(".gdshader") {
+        Some(("text", egui::Color32::from_rgb(72, 170, 180)))
+    } else {
+        None
+    };
+    let icon_w: f32 = if kind.is_some() { 20.0 } else { 0.0 };
+    let (rect, response) = ui.allocate_exact_size(vec2(galley.size().x + pad * 2.0 + close_w + icon_w, 26.0), egui::Sense::click());
     let close_rect: Rect = Rect::from_center_size(pos2(rect.right() - pad - 4.0, rect.center().y), vec2(20.0, 20.0));
     let close_response = ui.interact(close_rect, response.id.with("close"), egui::Sense::click()).on_hover_text(close_hint);
     if selected {
@@ -1452,8 +1461,11 @@ fn tab_chip(ui: &mut egui::Ui, selected: bool, text: &str, close_hint: &str) -> 
     } else if response.hovered() {
         ui.painter().rect_filled(rect, 2.0, theme::INK2);
     }
+    if let Some((glyph_id, tint)) = kind {
+        theme::glyph(ui.painter(), glyph_id, pos2(rect.left() + pad + 7.0, rect.center().y), if selected { tint } else { tint.gamma_multiply(0.8) });
+    }
     ui.painter().text(
-        pos2(rect.left() + pad, rect.center().y),
+        pos2(rect.left() + pad + icon_w, rect.center().y),
         egui::Align2::LEFT_CENTER,
         text,
         font,
