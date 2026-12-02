@@ -498,3 +498,4 @@
 - [x] 2026-12-02 Levels saved before the fix keep mirrored boxes. | repaired on open: inside-out closed pieces of Corridor/Wall/Stairs objects are flipped (journey::flip_inverted_pieces, unit test)
 - [x] 2026-12-02 Flaky: e2e_input_three_actions_by_keyboard_only in parallel runs. | it and the controller e2e test share pad::TEST_TURN (fake controller presses went into the same global queue)
 - [x] 2026-12-02 Known flaky: ember csharp_check round trip shares global name lists with parallel tests (failed once in about five parallel runs). | already fixed: names.rs keeps per-thread lists in tests (test a_call_on_a_project_class_survives...)
+- [x] 2026-12-02 Projects UI (menus, windows, home strip) not seen on screen. Rig/engine instances in a project session reopen as one tab each. | second copies restored since 478779c (2026-11-30); screen part closed NOT verified by hand

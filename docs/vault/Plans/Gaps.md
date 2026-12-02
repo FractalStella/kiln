@@ -56,7 +56,6 @@ Every item above is assigned to R8–R17 in [[Engine]] ("Roadmap 2"). Items belo
 
 ## 2026-11-28 QA sweep, batch 1
 - KLN-141/144/116 done for Story only.
-- Projects UI (menus, windows, home strip) not seen on screen. Rig/engine instances in a project session reopen as one tab each.
 
 ## QA sweep, second half (2026-11-28)
 
