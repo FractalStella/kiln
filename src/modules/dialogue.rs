@@ -2167,13 +2167,14 @@ impl Tab for DialogueTab {
             notify(Level::Error, "Could not read the Dialogue data of this project");
             return;
         };
-        let d = match serde_json::from_value::<Dialogue>(v["dialogue"].clone()) {
+        let mut d = match serde_json::from_value::<Dialogue>(v["dialogue"].clone()) {
             Ok(d) => d,
             Err(er) => {
                 notify(Level::Error, format!("Could not load the Dialogue data of this project: {er}"));
                 return;
             }
         };
+        d.drop_broken_links();
         let mut images = Images { list: vec![], next: v["next_img"].as_u64().unwrap_or(0) as u32 };
         for im in v["images"].as_array().cloned().unwrap_or_default() {
             let id = im["id"].as_u64().unwrap_or(0) as u32;

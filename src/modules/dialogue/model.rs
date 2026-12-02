@@ -445,6 +445,32 @@ pub struct Dialogue {
     pub variables: Vec<Var>,
 }
 impl Dialogue {
+    pub fn drop_broken_links(&mut self) -> usize {
+        let mut dropped = 0;
+        for g in &mut self.graphs {
+            let ids: std::collections::HashSet<String> = g.nodes.iter().map(|n| n.id.clone()).collect();
+            for n in &mut g.nodes {
+                for i in 0..n.port_count() {
+                    let p = n.port_id(i);
+                    let to = n.port_target(&p).to_string();
+                    if !to.is_empty() && !ids.contains(&to) {
+                        n.set_port(&p, "");
+                        dropped += 1;
+                    }
+                }
+            }
+            if g.node(&g.start).is_none()
+                && let Some(s) = g.nodes.iter().find(|n| n.ty == Ty::Start)
+            {
+                g.start = s.id.clone();
+            }
+            for grp in &mut g.groups {
+                grp.members.retain(|m| ids.contains(m));
+            }
+            g.groups.retain(|grp| !grp.members.is_empty());
+        }
+        dropped
+    }
     pub fn graph(&self, key: &str) -> Option<&Graph> {
         self.graphs.iter().find(|g| g.id == key || g.name == key)
     }

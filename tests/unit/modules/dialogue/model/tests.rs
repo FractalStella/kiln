@@ -107,3 +107,18 @@ fn face_is_opaque() {
     assert_eq!(p.len(), 4096);
     assert!(p.chunks(4).all(|c| c[3] == 255));
 }
+
+#[test]
+fn links_to_missing_nodes_are_cleared_on_open() {
+    let mut d = Dialogue::default();
+    let mut g = Graph::new("Intro");
+    let mut line = Node::new(Ty::Line, 0.0, 0.0);
+    line.next = "gone".into();
+    let start = g.start.clone();
+    g.node_mut(&start).unwrap().next = line.id.clone();
+    g.nodes.push(line);
+    d.graphs.push(g);
+    assert_eq!(d.drop_broken_links(), 1);
+    assert_eq!(d.graphs[0].nodes[1].next, "");
+    assert!(!d.graphs[0].nodes[0].next.is_empty());
+}
