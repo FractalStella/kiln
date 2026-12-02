@@ -33,4 +33,4 @@ Notes: not tested on purpose (owner: build only, keep QAing). 1 loader paints th
 - [x] 340 plain `ui.button(...)` call sites now go through `theme::btn_any`, so every plain text button gets its icon and colour from its label (Collapse, Deselect, Reset, Cut, Merge, Up, Down, None and more got icons)
 - [x] Settings and other module sheets now dim the page behind them (scrim) so the window stands out
 - [x] Forge panels keep the wallpaper at 30% (owner asked not to remove it)
-- Not done: buttons whose label gives no icon word still show text only; the three stacked buttons on the Forge "Open a project first" page have different widths
+- Done after review: icon words widened so about 300 more labels get an icon; stacked buttons on the Forge no-project page share one width. Left plain: symbol-only buttons and Cancel (by design)

@@ -238,6 +238,90 @@ pub fn infer_glyph(text: &str) -> &'static str {
         "open"
     } else if has(&["delete", "remove"]) {
         "delete"
+    } else if has(&["no thanks", "not now", "not me", "later"]) {
+        "close"
+    } else if has(&["ok", "done", "got it", "finish", "keep", "use", "submit", "stage", "evaluate", "accept"]) {
+        "check"
+    } else if has(&["throw away", "drop", "clean up", "clean"]) {
+        "delete"
+    } else if has(&["browse", "pick", "look inside", "look through", "link"]) {
+        "open"
+    } else if has(&["load", "fetch", "bring", "i already have", "put back", "put the"]) {
+        "import"
+    } else if has(&["write", "upload", "send", "png", "jpg", "gif", "webp", "pdf", "pptx", "docx", "csv", "svg", "obj", "fbx", "vrm", "wav", "sf2", "json file", "markdown", "plain text", "word document", "web page", "spreadsheet", "powerpoint", "zip", "(."]) {
+        "export"
+    } else if has(&["edit", "change", "override", "rename", "comment", "label"]) {
+        "pen"
+    } else if has(&["ungroup", "group"]) {
+        "group"
+    } else if has(&["fold", "unfold"]) {
+        "up"
+    } else if has(&["flip", "mirror", "symmetrize", "swap"]) {
+        "mirror"
+    } else if has(&["rotate", "turn"]) {
+        "rotate"
+    } else if has(&["lock", "unlock"]) {
+        "lock"
+    } else if has(&["hide", "show", "visible", "display"]) {
+        "eye"
+    } else if has(&["select", "pick all"]) {
+        "select"
+    } else if has(&["resize", "scale", "fit", "zoom", "frame", "focus", "normalize", "normalise"]) {
+        "fit"
+    } else if has(&["move", "to front", "to back", "send backward", "bring forward", "distribute"]) {
+        "move"
+    } else if has(&["tidy", "arrange", "pack", "grid", "align", "sort", "height gradient", "insert"]) {
+        "grid"
+    } else if has(&["key", "record"]) {
+        "key"
+    } else if has(&["preview", "listen", "test", "simulate", "play", "start layer", "loop"]) {
+        "play"
+    } else if has(&["measure"]) {
+        "measure"
+    } else if has(&["random", "reroll", "shuffle", "suggest", "glass", "fill", "hue-shifted", "shade ramp", "default colour", "colours", "flat color", "re-skin"]) {
+        "sparkle"
+    } else if has(&["bake", "build", "generate", "upgrade", "convert"]) {
+        "build"
+    } else if has(&["extrude"]) {
+        "extrude"
+    } else if has(&["dissolve", "subdivide", "smooth", "flatten"]) {
+        "subdiv"
+    } else if has(&["connect", "unlink", "detach", "parent", "follow"]) {
+        "linked"
+    } else if has(&["pin"]) {
+        "pivot"
+    } else if has(&["cylinder", "sphere", "3d text", "placeholder", "blockout", "empty brush"]) {
+        "cube"
+    } else if has(&["text", "indent", "trim"]) {
+        "text"
+    } else if has(&["back", "home", "prev"]) {
+        "left"
+    } else if has(&["next"]) {
+        "right"
+    } else if has(&["stash", "archive", "keep in library", "libraries", "asset library", "library"]) {
+        "library"
+    } else if has(&["report", "online", "docs", "about", "help"]) {
+        "help"
+    } else if has(&["plugins", "input map", "games in", "set ", "switch", "toggle", "auto", "automatic", "change projects", "setup", "set up"]) {
+        "gear"
+    } else if has(&["start tracking", "fetch submodules", "history", "rewrite history", "stash changes"]) {
+        "git"
+    } else if has(&["shader", "material", "surface", "visual shader", "edit the shader"]) {
+        "shaders"
+    } else if has(&["replace", "draw", "skin", "font info"]) {
+        "pen"
+    } else if has(&["reimport", "from project", "from view"]) {
+        "import"
+    } else if has(&["ignore", "none", "(none)"]) {
+        "close"
+    } else if has(&["unpin"]) {
+        "pivot"
+    } else if has(&["to floor", "to start", "shift", "match", "mesh deform"]) {
+        "move"
+    } else if has(&["script", "picture", "code tools", "plan the work", "deadline"]) {
+        "create"
+    } else if t.ends_with(" git") {
+        "git"
     } else {
         ""
     }
@@ -339,14 +423,19 @@ pub fn editor_entry(ui: &mut egui::Ui, glyph_id: &str, label: &str, keys: &str, 
 
 /// The ordinary button of every dialog and panel: with an icon and colour when its label says what it does, a plain egui button otherwise.
 pub fn btn(ui: &mut egui::Ui, text: &str) -> egui::Response {
+    btn_wide(ui, text, 0.0)
+}
+
+/// `btn` that is at least `min_width` wide, so a stack of buttons lines up.
+pub fn btn_wide(ui: &mut egui::Ui, text: &str, min_width: f32) -> egui::Response {
     let id = if destroys(text) { "delete" } else { infer_glyph(text) };
     if id.is_empty() || text.chars().count() > 30 {
-        return ui.button(text);
+        return ui.add(egui::Button::new(text).min_size(vec2(min_width, 0.0)));
     }
     let shown: &str = if id == "plus" { text.trim_start_matches('+').trim_start() } else { text };
     let pad = ui.spacing().button_padding;
     let gal = egui::WidgetText::from(shown).into_galley(ui, Some(egui::TextWrapMode::Extend), f32::INFINITY, egui::TextStyle::Button);
-    let size = vec2(gal.size().x + 22.0 + pad.x * 2.0, (gal.size().y + pad.y * 2.0).max(ui.spacing().interact_size.y));
+    let size = vec2((gal.size().x + 22.0 + pad.x * 2.0).max(min_width), (gal.size().y + pad.y * 2.0).max(ui.spacing().interact_size.y));
     let (rect, resp) = ui.allocate_exact_size(size, egui::Sense::click());
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, ui.is_enabled(), text));
     let visuals = ui.style().interact(&resp).clone();

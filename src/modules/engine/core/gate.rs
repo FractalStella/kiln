@@ -175,15 +175,15 @@ impl Engine {
                                 crate::tabs::mailbox::post("workspace", "home", String::new());
                             }
                             ui.add_space(8.0);
-                            if crate::theme::btn(ui, "New project…").clicked() {
+                            if crate::theme::btn_wide(ui, "New project…", 230.0).clicked() {
                                 crate::tabs::mailbox::post("workspace", "new", String::new());
                             }
-                            if crate::theme::btn(ui, "Import a Godot project…").clicked() {
+                            if crate::theme::btn_wide(ui, "Import a Godot project…", 230.0).clicked() {
                                 crate::tabs::mailbox::post("workspace", "import", String::new());
                             }
                             if let Some(open_now) = self.proj.clone() {
                                 ui.add_space(8.0);
-                                if crate::theme::btn(ui, "Back to the open game").clicked() {
+                                if crate::theme::btn_wide(ui, "Back to the open game", 230.0).clicked() {
                                     open = Some(open_now);
                                 }
                             }
