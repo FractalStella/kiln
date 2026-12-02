@@ -123,3 +123,15 @@ fn dropping_a_node_into_code_writes_its_path_or_an_onready_line() {
     let unique = NodeDrop { path: "%HealthBar".into(), name: "HealthBar".into(), class: "ProgressBar".into() };
     assert_eq!(node_drop_text(&unique, gd, true), "@onready var health_bar: ProgressBar = %HealthBar");
 }
+
+#[test]
+fn addon_scripts_are_hidden_unless_asked() {
+    let project = PathBuf::from("/g");
+    let mine = ScriptEntry { path: project.join("player.gd"), ember: false };
+    let theirs = ScriptEntry { path: project.join("addons").join("dialogue").join("box.gd"), ember: false };
+    assert!(is_addon(&project, &theirs.path));
+    assert!(!is_addon(&project, &mine.path));
+    let shown = user_scripts(&project, vec![mine.clone(), theirs.clone()], false);
+    assert_eq!(shown.len(), 1);
+    assert_eq!(user_scripts(&project, vec![mine, theirs], true).len(), 2);
+}

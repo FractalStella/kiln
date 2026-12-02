@@ -14,6 +14,7 @@ pub struct CodeState {
     pub bookmarks: BTreeMap<PathBuf, BTreeSet<usize>>,
     pub carets: Vec<usize>,
     pub carets_for: PathBuf,
+    pub addons: bool,
     pub scripts_open: bool,
     pub scripts_filter: String,
     pub split: Option<PathBuf>,
@@ -232,7 +233,8 @@ impl Engine {
 
     pub(super) fn script_list(&mut self, ui: &mut egui::Ui, current: &Path, height: f32, acts: &mut Vec<Act>) {
         let project: PathBuf = self.project().unwrap_or_default();
-        let entries: Vec<super::scripts::ScriptEntry> = super::scripts::script_entries(&self.files);
+        let entries: Vec<super::scripts::ScriptEntry> =
+            super::scripts::user_scripts(&project, super::scripts::script_entries(&self.files), self.xf.x.code.addons);
         egui::Frame::NONE.fill(theme::INK1).inner_margin(egui::Margin::same(4)).show(ui, |ui| {
             ui.set_width(180.0);
             ui.set_height(height);

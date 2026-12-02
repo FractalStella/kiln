@@ -17,7 +17,7 @@ Rule: work through these one by one, commit and push each fix, no tests until al
 - [x] Q30 (2026-12-02) Right-click menu items do not work and read oddly: match Visual Studio's names, order and shortcuts (Go To Definition F12, Peek Definition Alt+F12, Go To Implementation Ctrl+F12, Find All References, View Call Hierarchy, Rename, Quick Actions, Breakpoint, Run To Cursor, Cut/Copy/Paste, Outlining, ...). No AI items.
 
 ## Forge
-- [ ] Q7 Scripts outline: hide addon scripts (res://addons) by default, show only the user's scripts.
+- [x] Q7 (2026-12-02) Scripts outline: hide addon scripts (res://addons) by default, show only the user's scripts.
 - [ ] Q16 Drag a scene from the assets onto the scene tree to instance it.
 - [ ] Q17 Add scene list: do not list the scene you are in.
 - [ ] Q18 An instanced DialogueBox scene does not resize properly in the main scene.

@@ -168,6 +168,14 @@ pub fn script_entries(files: &[(PathBuf, usize, bool)]) -> Vec<ScriptEntry> {
     out
 }
 
+pub fn is_addon(project: &Path, path: &Path) -> bool {
+    path.strip_prefix(project).unwrap_or(path).components().next().is_some_and(|c| c.as_os_str() == "addons")
+}
+
+pub fn user_scripts(project: &Path, entries: Vec<ScriptEntry>, with_addons: bool) -> Vec<ScriptEntry> {
+    if with_addons { entries } else { entries.into_iter().filter(|e| !is_addon(project, &e.path)).collect() }
+}
+
 pub(super) fn script_variables(path: &Path, text: &str) -> Vec<(String, String, u32)> {
     if path.extension().is_some_and(|e| e == "cs") {
         return vec![];
@@ -393,7 +401,7 @@ impl Engine {
     }
 
     fn attach_menu(&self, ui: &mut egui::Ui, acts: &mut Vec<Act>, project: &Path) {
-        let entries: Vec<ScriptEntry> = script_entries(&self.files);
+        let entries: Vec<ScriptEntry> = user_scripts(project, script_entries(&self.files), false);
         ui.menu_button("Attach existing", |ui| {
             if entries.is_empty() {
                 crate::forge_ui::empty(ui, "text", "No scripts in the project yet", "");
@@ -458,7 +466,9 @@ impl Engine {
 
     pub(super) fn script_list_body(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
         let project: PathBuf = self.project().unwrap_or_default();
-        let entries: Vec<ScriptEntry> = script_entries(&self.files);
+        let all: Vec<ScriptEntry> = script_entries(&self.files);
+        let addon_count: usize = all.iter().filter(|e| is_addon(&project, &e.path)).count();
+        let entries: Vec<ScriptEntry> = user_scripts(&project, all, self.xf.x.code.addons);
         let selected: Option<PathBuf> = self.open_files.get(self.center.saturating_sub(1)).map(|file| file.path.clone());
         let (part, class): (String, String) = self.selected_part_attach();
         let has_part: bool = !self.sel.is_empty() && self.scene.is_some();
@@ -472,6 +482,9 @@ impl Engine {
             });
         });
         ui.add(egui::TextEdit::singleline(&mut this.xf.x.code_q).hint_text("Find a script").desired_width(f32::INFINITY));
+        if addon_count > 0 {
+            ui.checkbox(&mut this.xf.x.code.addons, format!("Show addon scripts ({addon_count})"));
+        }
         let needle: String = this.xf.x.code_q.to_lowercase();
         if entries.is_empty() {
             ui.add_space(10.0);
