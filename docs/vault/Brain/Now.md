@@ -8,7 +8,8 @@
 - Owner: every module must merge with git properly; cover ALL gaps; improve UX, make things obvious; clean internal md files. Do not stop. Tests ONCE at the very end (re-run only to check fixes). Report when owner is back.
 - Done: generic merge engine (Decisions "Every module merges with git"), pull/merge keep uncommitted work, Forge parts use it, Kiln-only edition compiles again.
 - Also done: Story broken links, Rig/Pose auto, old Level repair, flaky test locks, node editors (nodekit), plugin Try it demos.
-- Next: KLN-345, 362, 360/392, then UX pass. Gaps.md lines one by one -> UX pass -> md cleanup -> one test run (tools/test.sh quick + kiln_merge tests) -> install.
+- Also done: KLN-345 old Kiln side by side, red Clear buttons, notes cleanup (Plans/Archive, paths).
+- Now: the ONE final run `tools/test.sh full` (log in scratchpad), then screenshots for KLN-362 + panel window, fix, install.
 
 ## State
 - **Released 0.30.0** (2026-12-01, Linux + Windows on kiln-releases, site deployed, installed locally). Open Gaps: KLN-345..392 lines + 'Panels and automatic merging' (Plans/Gaps.md).
