@@ -68,7 +68,8 @@ pub fn install(setup: &super::Setup) -> Result<PathBuf, String> {
         let _ = std::fs::remove_file(&archive);
         return Err("The debugger download did not match its checksum".into());
     }
-    let unpacked = staged(&target, |stage| if ASSET.ends_with(".zip") { unpack_zip(&archive, stage) } else { unpack_tar_gz(&archive, stage) });
+    let unpacked =
+        staged(&target, |stage| if ASSET.ends_with(".zip") { unpack_zip(&archive, stage) } else { unpack_tar_gz(&archive, stage) });
     let _ = std::fs::remove_file(&archive);
     unpacked?;
     let bin = binary_in(&target).ok_or("The debugger package had no netcoredbg program")?;

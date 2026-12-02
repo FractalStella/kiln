@@ -63,3 +63,6 @@ src/ui/nodekit.rs: selection (Picks), groups and bend points (Layout, stored in 
 
 ## Forge looks familiar to Godot users (2026-12-02)
 Owner compared Forge with Godot and VS Code. Inspector values fill one aligned column (like Godot); a resource is one field (click to expand its values) plus a ▾ menu; node families use Godot's colours (2D blue, 3D red, UI green) because orange already means "selected" in Kiln; the code editor shows each line's problem at the end of the line (VS Code "error lens"); the Reference lists every Godot class by group and has a Jump bar.
+
+## netcoredbg for the Code module debugger (2026-12-02)
+Samsung/netcoredbg (MIT) speaks DAP (`--interpreter=vscode`), ~3.5 MB. Pinned 3.2.0-1092 with the sha256 from its GitHub release, downloaded on first F5 into <data>/csharp/netcoredbg (services/csharp/debugger.rs). Microsoft's vsdbg is not allowed outside VS products, so it is not an option.

@@ -1,0 +1,572 @@
+use super::{Bottom, Code, run};
+use crate::csharp::debugger;
+use crate::lang::dap_client::DapClient;
+use crate::lang::debug::{Breakpoint, Session, State, Var};
+use crate::ui::theme;
+use eframe::egui::{self, Key, Modifiers, RichText, vec2};
+use serde_json::json;
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+
+#[derive(Default)]
+pub struct DebugUi {
+    pub session: Option<Session>,
+    pub bps: HashMap<PathBuf, Vec<Breakpoint>>,
+    pub edit: Option<(PathBuf, Breakpoint)>,
+    pub watch: Vec<String>,
+    pub watch_input: String,
+    pub console: Vec<String>,
+    pub console_input: String,
+    pub on_exceptions: bool,
+    pub building: Option<run::Runner>,
+    pub build_lines: Vec<String>,
+    pub want: bool,
+    pub shown_stop: Option<(PathBuf, u32, usize)>,
+}
+
+pub fn dll_from_build(lines: &[String]) -> Option<PathBuf> {
+    lines.iter().rev().find_map(|l| {
+        let (_, path) = l.split_once(" -> ")?;
+        let path = path.trim();
+        path.to_ascii_lowercase().ends_with(".dll").then(|| PathBuf::from(path))
+    })
+}
+
+impl Code {
+    pub(super) fn debugging(&self) -> bool {
+        self.dbg.session.as_ref().is_some_and(|s| s.state != State::Ended) || self.dbg.building.is_some() || self.dbg.want
+    }
+
+    pub(super) fn debug_start(&mut self, ctx: &egui::Context) {
+        let Some(root) = self.root.clone() else { return };
+        let Some(project) = crate::csharp::project_file(&root) else {
+            self.output.push("Debugging needs a .csproj in this folder, so this runs without the debugger".into());
+            self.run(ctx);
+            return;
+        };
+        let Some(setup) = crate::csharp::setup() else { return };
+        if !setup.dotnet_binary().is_file() {
+            self.output.push("C# is not installed. Settings, under Storage, can add it".into());
+            self.bottom = Bottom::Output;
+            return;
+        }
+        if debugger::binary(&setup).is_none() {
+            self.dbg.want = true;
+            if debugger::job() != debugger::Job::Busy {
+                self.output.push(format!("Getting the debugger (netcoredbg {})", debugger::VERSION));
+                let wake = ctx.clone();
+                debugger::start_install(setup, move || wake.request_repaint());
+            }
+            self.bottom = Bottom::Output;
+            return;
+        }
+        self.debug_stop();
+        self.save_all();
+        self.output.clear();
+        self.output.push(format!("> dotnet build {}", project.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()));
+        let plan = run::Plan {
+            program: setup.dotnet_binary(),
+            args: vec!["build".into(), project.display().to_string(), "-c".into(), "Debug".into(), "-nologo".into()],
+            dir: root,
+            dotnet: true,
+            label: "dotnet build".into(),
+        };
+        let wake = ctx.clone();
+        match run::Runner::start(&plan, None, move || wake.request_repaint()) {
+            Ok(r) => {
+                self.dbg.building = Some(r);
+                self.dbg.build_lines.clear();
+                self.bottom = Bottom::Output;
+            }
+            Err(e) => self.output.push(format!("Could not build: {e}")),
+        }
+    }
+
+    fn debug_launch(&mut self, ctx: &egui::Context, dll: PathBuf) {
+        let (Some(root), Some(setup)) = (self.root.clone(), crate::csharp::setup()) else { return };
+        let Some(bin) = debugger::binary(&setup) else { return };
+        let env: Vec<(String, String)> = setup.env().into_iter().map(|(k, v)| (k.to_string(), v)).collect();
+        let wake = ctx.clone();
+        let client = match DapClient::spawn(bin, &["--interpreter=vscode".to_string()], env, move || wake.request_repaint()) {
+            Ok(c) => c,
+            Err(e) => {
+                self.output.push(format!("Could not start the debugger: {e}"));
+                return;
+            }
+        };
+        let launch = json!({
+            "name": ".NET", "type": "coreclr", "request": "launch", "program": dll, "args": [],
+            "cwd": root, "stopAtEntry": false, "console": "internalConsole", "justMyCode": true,
+        });
+        let bps = self.dbg.bps.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
+        let filters = if self.dbg.on_exceptions { vec!["all".to_string()] } else { vec!["user-unhandled".to_string()] };
+        self.dbg.session = Some(Session::start(client, "coreclr", launch, bps, filters));
+        self.dbg.shown_stop = None;
+        self.output.push(format!("> debugging {}", dll.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()));
+        self.bottom = Bottom::Debug;
+    }
+
+    pub(super) fn debug_stop(&mut self) {
+        if let Some(b) = &mut self.dbg.building {
+            b.stop();
+        }
+        self.dbg.building = None;
+        self.dbg.want = false;
+        if let Some(s) = &mut self.dbg.session {
+            s.stop();
+        }
+        self.dbg.session = None;
+    }
+
+    pub(super) fn pump_debug(&mut self, ctx: &egui::Context) {
+        if self.dbg.want {
+            match debugger::job() {
+                debugger::Job::Done => {
+                    self.dbg.want = false;
+                    self.output.push("The debugger is ready".into());
+                    self.debug_start(ctx);
+                }
+                debugger::Job::Failed(e) => {
+                    self.dbg.want = false;
+                    self.output.push(format!("Could not get the debugger: {e}"));
+                }
+                _ => ctx.request_repaint_after(std::time::Duration::from_millis(300)),
+            }
+        }
+        if let Some(b) = &mut self.dbg.building {
+            let more = b.take_lines();
+            self.dbg.build_lines.extend(more.iter().cloned());
+            self.output.extend(more);
+            if let Some(code) = b.finished() {
+                let more = b.take_lines();
+                self.dbg.build_lines.extend(more.iter().cloned());
+                self.output.extend(more);
+                self.dbg.building = None;
+                match (code, dll_from_build(&self.dbg.build_lines)) {
+                    (Some(0), Some(dll)) => self.debug_launch(ctx, dll),
+                    (Some(0), None) => self.output.push("The build did not say where the program is".into()),
+                    _ => {
+                        self.output.push("The build failed, see Problems".into());
+                        self.bottom = Bottom::Problems;
+                    }
+                }
+            } else {
+                ctx.request_repaint_after(std::time::Duration::from_millis(200));
+            }
+        }
+        let Some(s) = &mut self.dbg.session else { return };
+        s.pump();
+        for (cat, line) in std::mem::take(&mut s.output) {
+            if cat != "telemetry" {
+                self.output.push(line);
+            }
+        }
+        if s.state == State::Ended {
+            let code = s.exit_code;
+            self.dbg.session = None;
+            self.output.push(match code {
+                Some(c) => format!("The program ended with code {c}"),
+                None => "The debugger stopped".into(),
+            });
+            return;
+        }
+        if s.state == State::Paused {
+            let watch = self.dbg.watch.clone();
+            for w in &watch {
+                s.evaluate(w, "watch");
+            }
+            if let Some(f) = s.top().cloned() {
+                let key = (f.file.clone().unwrap_or_default(), f.line, s.frames.len());
+                if self.dbg.shown_stop.as_ref() != Some(&key) {
+                    self.dbg.shown_stop = Some(key);
+                    self.bottom = Bottom::Debug;
+                    if let Some(file) = f.file.filter(|p| p.is_file()) {
+                        self.open_file(&file, Some((f.line as usize, f.col as usize)));
+                    }
+                    ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
+                }
+            }
+        } else {
+            self.dbg.shown_stop = None;
+        }
+    }
+
+    pub(super) fn exec_line(&self, path: &Path) -> Option<u32> {
+        let s = self.dbg.session.as_ref().filter(|s| s.state == State::Paused)?;
+        let f = s.top()?;
+        (f.file.as_deref() == Some(path)).then_some(f.line)
+    }
+
+    pub(super) fn data_tip(&mut self, word: &str) -> Option<String> {
+        let s = self.dbg.session.as_mut().filter(|s| s.state == State::Paused)?;
+        if word.is_empty() {
+            return None;
+        }
+        s.evaluate(word, "hover");
+        s.evals.get(word).map(|v| format!("{word} = {v}"))
+    }
+
+    pub(super) fn sync_doc_breakpoints(&mut self) {
+        let Some(d) = self.docs.get_mut(self.cur) else { return };
+        let list = self.dbg.bps.get(&d.path).cloned().unwrap_or_default();
+        d.breakpoints = list.iter().map(|b| b.line).collect();
+        d.special = list.iter().filter(|b| b.special()).map(|b| b.line).collect();
+    }
+
+    pub(super) fn toggled_breakpoint(&mut self, line: u32) {
+        let Some(path) = self.docs.get(self.cur).map(|d| d.path.clone()) else { return };
+        let list = self.dbg.bps.entry(path.clone()).or_default();
+        if let Some(i) = list.iter().position(|b| b.line == line) {
+            list.remove(i);
+        } else {
+            list.push(Breakpoint::at(line));
+            list.sort_by_key(|b| b.line);
+        }
+        self.push_breakpoints(&path);
+    }
+
+    fn push_breakpoints(&mut self, path: &Path) {
+        let list = self.dbg.bps.get(path).cloned().unwrap_or_default();
+        if list.is_empty() {
+            self.dbg.bps.remove(path);
+        }
+        if let Some(s) = &mut self.dbg.session {
+            s.set_breakpoints(path, list);
+        }
+    }
+
+    pub(super) fn edit_breakpoint(&mut self, line: u32) {
+        let Some(path) = self.docs.get(self.cur).map(|d| d.path.clone()) else { return };
+        let b = self.dbg.bps.get(&path).and_then(|l| l.iter().find(|b| b.line == line)).cloned().unwrap_or_else(|| Breakpoint::at(line));
+        self.dbg.edit = Some((path, b));
+    }
+
+    pub(super) fn debug_keys(&mut self, ctx: &egui::Context) {
+        let kc = |m: Modifiers, k: Key| ctx.input_mut(|i| i.consume_key(m, k));
+        if kc(Modifiers::COMMAND | Modifiers::SHIFT, Key::F5) {
+            self.debug_stop();
+            self.debug_start(ctx);
+        }
+        if kc(Modifiers::SHIFT, Key::F5) {
+            if self.debugging() {
+                self.debug_stop();
+                self.output.push("Stopped".into());
+            } else {
+                self.stop();
+            }
+        }
+        if kc(Modifiers::COMMAND, Key::F5) {
+            self.run(ctx);
+        }
+        if kc(Modifiers::NONE, Key::F5) {
+            match &mut self.dbg.session {
+                Some(s) if s.state == State::Paused => s.go(),
+                Some(s) if s.state == State::Running => {}
+                _ => self.debug_start(ctx),
+            }
+        }
+        if kc(Modifiers::NONE, Key::F6) {
+            if let Some(s) = &mut self.dbg.session {
+                s.pause();
+            }
+        }
+        let Some(s) = self.dbg.session.as_mut().filter(|s| s.state == State::Paused) else { return };
+        if kc(Modifiers::NONE, Key::F10) {
+            s.step_over();
+        }
+        if kc(Modifiers::NONE, Key::F11) {
+            s.step_in();
+        }
+        if kc(Modifiers::SHIFT, Key::F11) {
+            s.step_out();
+        }
+        if kc(Modifiers::COMMAND, Key::F10) {
+            if let Some(d) = self.docs.get(self.cur) {
+                let (line, _) = crate::ui::code::text::line_col(&d.text, d.cursor);
+                let path = d.path.clone();
+                if let Some(s) = &mut self.dbg.session {
+                    s.run_to(&path, line as u32);
+                }
+            }
+        }
+    }
+
+    pub(super) fn breakpoint_window(&mut self, ctx: &egui::Context) {
+        let Some((path, mut b)) = self.dbg.edit.clone() else { return };
+        let mut save = false;
+        let mut remove = false;
+        let mut close = false;
+        egui::Window::new("Breakpoint").collapsible(false).resizable(false).anchor(egui::Align2::CENTER_TOP, [0.0, 80.0]).show(ctx, |ui| {
+            theme::dialog_look(ui);
+            ui.label(
+                RichText::new(format!(
+                    "{}  line {}",
+                    path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(),
+                    b.line + 1
+                ))
+                .color(theme::BONE2),
+            );
+            egui::Grid::new("bp_grid").num_columns(2).spacing(vec2(12.0, 6.0)).show(ui, |ui| {
+                ui.label("Only when").on_hover_text("An expression; the program stops only when it is true");
+                ui.add(egui::TextEdit::singleline(&mut b.condition).desired_width(260.0));
+                ui.end_row();
+                ui.label("After hits").on_hover_text("Stop only after the line ran this many times");
+                ui.add(egui::TextEdit::singleline(&mut b.hit).desired_width(260.0));
+                ui.end_row();
+                ui.label("Log message").on_hover_text("Print this instead of stopping. {name} shows a value");
+                ui.add(egui::TextEdit::singleline(&mut b.log).desired_width(260.0));
+                ui.end_row();
+            });
+            ui.horizontal(|ui| {
+                if ui.add(egui::Button::new("Save").fill(theme::ACTION_FILL)).clicked() || ui.input(|i| i.key_pressed(Key::Enter)) {
+                    save = true;
+                }
+                if ui.button("Remove").clicked() {
+                    remove = true;
+                }
+                if ui.button("Cancel").clicked() || ui.input(|i| i.key_pressed(Key::Escape)) {
+                    close = true;
+                }
+            });
+        });
+        if save || remove {
+            let list = self.dbg.bps.entry(path.clone()).or_default();
+            list.retain(|x| x.line != b.line);
+            if save {
+                list.push(b.clone());
+                list.sort_by_key(|x| x.line);
+            }
+            self.push_breakpoints(&path);
+            close = true;
+        }
+        self.dbg.edit = if close { None } else { Some((path, b)) };
+    }
+
+    pub(super) fn debug_ui(&mut self, ui: &mut egui::Ui) {
+        let state = self.dbg.session.as_ref().map(|s| s.state);
+        let ctx = ui.ctx().clone();
+        let mut act: Option<&str> = None;
+        ui.horizontal(|ui| {
+            let paused = state == Some(State::Paused);
+            let running = state == Some(State::Running);
+            if state.is_none() || state == Some(State::Ended) {
+                if self.dbg.building.is_some() || self.dbg.want {
+                    ui.label(RichText::new("Building").color(theme::BONE3));
+                } else if ui.button("Start debugging").on_hover_text("F5").clicked() {
+                    act = Some("start");
+                }
+            } else {
+                if paused && ui.button("Continue").on_hover_text("F5").clicked() {
+                    act = Some("go");
+                }
+                if running && ui.button("Pause").on_hover_text("F6").clicked() {
+                    act = Some("pause");
+                }
+                ui.add_enabled_ui(paused, |ui| {
+                    if ui.button("Step over").on_hover_text("F10").clicked() {
+                        act = Some("over");
+                    }
+                    if ui.button("Step into").on_hover_text("F11").clicked() {
+                        act = Some("in");
+                    }
+                    if ui.button("Step out").on_hover_text("Shift+F11").clicked() {
+                        act = Some("out");
+                    }
+                });
+                if ui.button("Restart").on_hover_text("Ctrl+Shift+F5").clicked() {
+                    act = Some("restart");
+                }
+                if ui.button("Stop").on_hover_text("Shift+F5").clicked() {
+                    act = Some("stop");
+                }
+            }
+            if ui.checkbox(&mut self.dbg.on_exceptions, "Stop on every exception").changed() {
+                let filters = if self.dbg.on_exceptions { vec!["all".to_string()] } else { vec!["user-unhandled".to_string()] };
+                if let Some(s) = &mut self.dbg.session {
+                    s.set_exceptions(filters);
+                }
+            }
+            if let Some(s) = self.dbg.session.as_ref().filter(|s| s.state == State::Paused && !s.reason.is_empty()) {
+                ui.label(RichText::new(&s.reason).color(theme::EMBER_HI));
+            }
+        });
+        match act {
+            Some("start") => self.debug_start(&ctx),
+            Some("restart") => {
+                self.debug_stop();
+                self.debug_start(&ctx);
+            }
+            Some("stop") => self.debug_stop(),
+            Some(a) => {
+                if let Some(s) = &mut self.dbg.session {
+                    match a {
+                        "go" => s.go(),
+                        "pause" => s.pause(),
+                        "over" => s.step_over(),
+                        "in" => s.step_in(),
+                        "out" => s.step_out(),
+                        _ => {}
+                    }
+                }
+            }
+            None => {}
+        }
+        let Some(s) = self.dbg.session.as_mut() else {
+            self.breakpoint_list(ui);
+            return;
+        };
+        let mut pick_frame: Option<usize> = None;
+        let mut expand: Vec<i64> = Vec::new();
+        let mut jump: Option<(PathBuf, usize)> = None;
+        let mut add_watch: Option<String> = None;
+        let mut remove_watch: Option<usize> = None;
+        let mut eval: Option<String> = None;
+        ui.columns(3, |cols| {
+            cols[0].label(RichText::new("Call stack").size(12.0).color(theme::BONE3));
+            egui::ScrollArea::vertical().id_salt("dbg_stack").show(&mut cols[0], |ui| {
+                for (i, f) in s.frames.iter().enumerate() {
+                    let file = f.file.as_ref().and_then(|p| p.file_name()).map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                    let text = if file.is_empty() { f.name.clone() } else { format!("{}  {file}:{}", f.name, f.line + 1) };
+                    if ui.selectable_label(i == s.frame_sel, RichText::new(text).size(12.0)).clicked() {
+                        pick_frame = Some(i);
+                        if let Some(p) = &f.file {
+                            jump = Some((p.clone(), f.line as usize));
+                        }
+                    }
+                }
+                if s.threads.len() > 1 {
+                    ui.label(RichText::new(format!("{} threads", s.threads.len())).size(11.0).color(theme::BONE3));
+                }
+            });
+            cols[1].label(RichText::new("Variables").size(12.0).color(theme::BONE3));
+            egui::ScrollArea::vertical().id_salt("dbg_vars").show(&mut cols[1], |ui| {
+                for (name, r) in &s.scopes {
+                    egui::CollapsingHeader::new(RichText::new(name).color(theme::BONE2)).id_salt(("dbg_scope", r)).default_open(true).show(
+                        ui,
+                        |ui| {
+                            var_tree(ui, &s.vars, *r, &mut expand, 0);
+                        },
+                    );
+                }
+            });
+            cols[2].label(RichText::new("Watch").size(12.0).color(theme::BONE3));
+            egui::ScrollArea::vertical().id_salt("dbg_watch").max_height(120.0).show(&mut cols[2], |ui| {
+                for (i, w) in self.dbg.watch.iter().enumerate() {
+                    ui.horizontal(|ui| {
+                        let value = s.evals.get(w).cloned().unwrap_or_default();
+                        ui.label(RichText::new(format!("{w} = {value}")).monospace().size(12.0));
+                        if theme::quiet_button(ui, "x", "Remove").clicked() {
+                            remove_watch = Some(i);
+                        }
+                    });
+                }
+            });
+            let r =
+                cols[2].add(egui::TextEdit::singleline(&mut self.dbg.watch_input).hint_text("Add to watch").desired_width(f32::INFINITY));
+            if r.lost_focus() && cols[2].input(|i| i.key_pressed(Key::Enter)) && !self.dbg.watch_input.trim().is_empty() {
+                add_watch = Some(self.dbg.watch_input.trim().to_string());
+            }
+            cols[2].label(RichText::new("Console").size(12.0).color(theme::BONE3));
+            egui::ScrollArea::vertical().id_salt("dbg_console").max_height(120.0).stick_to_bottom(true).show(&mut cols[2], |ui| {
+                for e in &self.dbg.console {
+                    let value = s.evals.get(e).cloned().unwrap_or_else(|| "...".into());
+                    ui.label(RichText::new(format!("> {e}\n{value}")).monospace().size(12.0));
+                }
+            });
+            let r = cols[2].add(egui::TextEdit::singleline(&mut self.dbg.console_input).hint_text("Evaluate").desired_width(f32::INFINITY));
+            if r.lost_focus() && cols[2].input(|i| i.key_pressed(Key::Enter)) && !self.dbg.console_input.trim().is_empty() {
+                eval = Some(self.dbg.console_input.trim().to_string());
+            }
+        });
+        for r in expand {
+            s.expand(r);
+        }
+        if let Some(i) = pick_frame {
+            s.select_frame(i);
+        }
+        if let Some(e) = &eval {
+            s.evaluate(e, "repl");
+        }
+        if let Some(w) = add_watch {
+            s.evaluate(&w, "watch");
+            self.dbg.watch.push(w);
+            self.dbg.watch_input.clear();
+        }
+        if let Some(i) = remove_watch {
+            self.dbg.watch.remove(i);
+        }
+        if let Some(e) = eval {
+            self.dbg.console.push(e);
+            self.dbg.console_input.clear();
+        }
+        if let Some((p, l)) = jump {
+            self.open_file(&p, Some((l, 0)));
+        }
+    }
+
+    fn breakpoint_list(&mut self, ui: &mut egui::Ui) {
+        let root = self.root.clone().unwrap_or_default();
+        let mut jump: Option<(PathBuf, usize)> = None;
+        let mut remove: Option<(PathBuf, u32)> = None;
+        ui.label(RichText::new("Breakpoints").size(12.0).color(theme::BONE3));
+        let mut all: Vec<(PathBuf, Breakpoint)> =
+            self.dbg.bps.iter().flat_map(|(p, l)| l.iter().map(move |b| (p.clone(), b.clone()))).collect();
+        all.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.line.cmp(&b.1.line)));
+        for (p, b) in all {
+            ui.horizontal(|ui| {
+                let mut text = format!("{}:{}", super::tree::relative(&root, &p), b.line + 1);
+                if !b.condition.is_empty() {
+                    text.push_str(&format!("  when {}", b.condition));
+                }
+                if !b.log.is_empty() {
+                    text.push_str(&format!("  log {}", b.log));
+                }
+                if ui.add(egui::Label::new(RichText::new(text).size(12.0)).sense(egui::Sense::click())).clicked() {
+                    jump = Some((p.clone(), b.line as usize));
+                }
+                if theme::quiet_button(ui, "x", "Remove").clicked() {
+                    remove = Some((p.clone(), b.line));
+                }
+            });
+        }
+        if let Some((p, l)) = remove {
+            if let Some(list) = self.dbg.bps.get_mut(&p) {
+                list.retain(|b| b.line != l);
+            }
+            self.push_breakpoints(&p);
+        }
+        if let Some((p, l)) = jump {
+            self.open_file(&p, Some((l, 0)));
+        }
+    }
+}
+
+fn var_tree(ui: &mut egui::Ui, vars: &HashMap<i64, Vec<Var>>, reference: i64, expand: &mut Vec<i64>, depth: usize) {
+    let Some(list) = vars.get(&reference) else {
+        expand.push(reference);
+        ui.label(RichText::new("...").color(theme::BONE3));
+        return;
+    };
+    for v in list {
+        let text = format!("{} = {}", v.name, v.value);
+        if v.children > 0 && depth < 12 {
+            let head = egui::CollapsingHeader::new(RichText::new(text).monospace().size(12.0))
+                .id_salt(("dbg_var", reference, &v.name))
+                .show(ui, |ui| {
+                    var_tree(ui, vars, v.children, expand, depth + 1);
+                });
+            if !v.kind.is_empty() {
+                head.header_response.on_hover_text(&v.kind);
+            }
+        } else {
+            let r = ui.label(RichText::new(text).monospace().size(12.0));
+            if !v.kind.is_empty() {
+                r.on_hover_text(&v.kind);
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+#[path = "../../../tests/unit/modules/code/debug_tests.rs"]
+mod tests;

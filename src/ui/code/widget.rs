@@ -53,6 +53,7 @@ pub struct CodeDoc {
     pub folds: BTreeSet<usize>,
     pub marks: BTreeSet<usize>,
     pub breakpoints: BTreeSet<u32>,
+    pub special: BTreeSet<u32>,
     pub goto: Option<(usize, usize)>,
     pub select: Option<(usize, usize)>,
 }
@@ -96,6 +97,7 @@ pub struct ViewOut {
     pub breakpoint_toggled: Option<u32>,
     pub rect: Option<Rect>,
     pub caret: Option<egui::Pos2>,
+    pub gutter_menu: Option<u32>,
 }
 
 pub fn code_view(ui: &mut egui::Ui, doc: &mut CodeDoc, prefs: &ViewPrefs, exec: Option<u32>, tips: &[String]) -> ViewOut {
@@ -175,7 +177,7 @@ pub fn code_view(ui: &mut egui::Ui, doc: &mut CodeDoc, prefs: &ViewPrefs, exec: 
             let gutter = view::gutter_rect(gx, out.response.rect);
             let (cur_line, _) = line_col(&doc.text, doc.cursor);
             let source_lines: Vec<&str> = doc.text.split('\n').collect();
-            let bp_of = |line: u32| doc.breakpoints.contains(&line).then_some(false);
+            let bp_of = |line: u32| doc.breakpoints.contains(&line).then(|| doc.special.contains(&line));
             let rail = Gutter {
                 hidden: &hidden,
                 marks: &doc.marks,
@@ -192,6 +194,7 @@ pub fn code_view(ui: &mut egui::Ui, doc: &mut CodeDoc, prefs: &ViewPrefs, exec: 
             view::paint_gutter(ui, &galley, top, gx, gutter, &rail);
             let hit = view::gutter_hit(ui, id.with("gutter"), &galley, top, gx, gutter, &hidden, &source_lines);
             fold_click = hit.fold;
+            res.gutter_menu = hit.rclick;
             if hit.click.is_some() {
                 res.breakpoint_toggled = hit.click;
             }

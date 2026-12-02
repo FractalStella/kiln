@@ -50,7 +50,10 @@ fn launch_sends_breakpoints_then_reads_a_stop() {
     let sink = Sink::default();
     let client = DapClient::over(Box::new(sink.clone()), Box::new(std::io::Cursor::new(bytes)), || {});
     let mut bps = Breakpoints::new();
-    bps.insert(PathBuf::from("/p/Program.cs"), vec![Breakpoint::at(4), Breakpoint { line: 9, condition: "x > 2".into(), ..Default::default() }]);
+    bps.insert(
+        PathBuf::from("/p/Program.cs"),
+        vec![Breakpoint::at(4), Breakpoint { line: 9, condition: "x > 2".into(), ..Default::default() }],
+    );
     let mut s = Session::start(client, "coreclr", json!({ "program": "/p/bin/a.dll" }), bps, vec![]);
     wait(&mut s, |s| s.vars.contains_key(&21));
     assert_eq!(s.state, State::Paused);

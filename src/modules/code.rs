@@ -1,4 +1,5 @@
 mod cs;
+mod debug;
 pub mod run;
 pub mod tree;
 
@@ -15,6 +16,7 @@ pub enum Bottom {
     Output,
     Problems,
     Found,
+    Debug,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -52,6 +54,7 @@ pub struct Code {
     sig_asked: Option<(PathBuf, u64, usize)>,
     pub actions: Option<(PathBuf, Vec<serde_json::Value>)>,
     pub rename: Option<String>,
+    pub dbg: debug::DebugUi,
 }
 
 pub fn new() -> Box<dyn Tab> {
@@ -90,6 +93,7 @@ impl Code {
             sig_asked: None,
             actions: None,
             rename: None,
+            dbg: debug::DebugUi::default(),
         };
         if !cfg!(test) {
             if let Some(dir) = state_file().and_then(|f| std::fs::read_to_string(f).ok()).map(|s| PathBuf::from(s.trim())) {
@@ -270,6 +274,7 @@ impl Code {
     }
 
     fn keys(&mut self, ctx: &egui::Context) {
+        self.debug_keys(ctx);
         let kc = |m: Modifiers, k: Key| ctx.input_mut(|i| i.consume_key(m, k));
         if kc(Modifiers::COMMAND, Key::P) {
             self.quick = Some((String::new(), 0));
@@ -284,12 +289,6 @@ impl Code {
         }
         if kc(Modifiers::COMMAND, Key::W) {
             self.close(self.cur);
-        }
-        if kc(Modifiers::COMMAND, Key::F5) || kc(Modifiers::NONE, Key::F5) {
-            self.run(ctx);
-        }
-        if kc(Modifiers::SHIFT, Key::F5) {
-            self.stop();
         }
         if kc(Modifiers::COMMAND, Key::G) {
             self.find = Some(":".into());
@@ -313,6 +312,8 @@ impl Code {
 
     fn top(&mut self, ui: &mut egui::Ui) {
         let running = self.running();
+        let debugging = self.debugging();
+        let mut debug = false;
         let mut open = false;
         let mut go = false;
         let mut stop = false;
@@ -331,12 +332,17 @@ impl Code {
                 }
             },
             |ui| {
-                if running {
+                if running || debugging {
                     if ui.button("Stop").on_hover_text("Shift+F5").clicked() {
                         stop = true;
                     }
-                } else if self.root.is_some() && theme::primary_button(ui, "play", "Run", "F5 or Ctrl+F5").clicked() {
-                    go = true;
+                } else if self.root.is_some() {
+                    if theme::primary_button(ui, "play", "Run", "Ctrl+F5").clicked() {
+                        go = true;
+                    }
+                    if theme::quiet_button(ui, "Debug", "F5").clicked() {
+                        debug = true;
+                    }
                 }
                 if let Some((code, took)) = self.last_run {
                     let ok = code == Some(0);
@@ -354,6 +360,10 @@ impl Code {
         }
         if stop {
             self.stop();
+            self.debug_stop();
+        }
+        if debug {
+            self.debug_start(ui.ctx());
         }
     }
 
@@ -455,6 +465,7 @@ impl Code {
             let chips = [
                 (Bottom::Output, "Output".to_string()),
                 (Bottom::Problems, if n > 0 { format!("Problems {n}") } else { "Problems".into() }),
+                (Bottom::Debug, "Debug".to_string()),
                 (Bottom::Found, if self.found_title.is_empty() { "Found".into() } else { self.found_title.clone() }),
             ];
             for (b, label) in chips {
@@ -482,6 +493,7 @@ impl Code {
             .auto_shrink([false, false])
             .stick_to_bottom(self.bottom == Bottom::Output)
             .show(ui, |ui| match self.bottom {
+                Bottom::Debug => self.debug_ui(ui),
                 Bottom::Output => {
                     let root = self.root.clone().unwrap_or_default();
                     for line in &self.output {
@@ -578,12 +590,26 @@ impl Code {
         self.prefs.font_size = font;
         let hover_tip = {
             let at = ui.ctx().data(|d| d.get_temp::<usize>(egui::Id::new("code_hover_at")));
-            at.and_then(|i| self.cs_hover_text(i)).into_iter().collect::<Vec<String>>()
+            let mut tips: Vec<String> = Vec::new();
+            if let Some(i) = at {
+                let word = self.docs.get(self.cur).map(|d| crate::ui::code::text::ide_word(&d.text, i)).unwrap_or_default();
+                tips.extend(self.data_tip(&word));
+                tips.extend(self.cs_hover_text(i));
+            }
+            tips
         };
+        self.sync_doc_breakpoints();
+        let exec = self.docs.get(self.cur).and_then(|d| self.exec_line(&d.path));
         let prefs = self.prefs.clone();
         self.comp_keys(ui.ctx());
         let Some(doc) = self.docs.get_mut(self.cur) else { return };
-        let out = widget::code_view(ui, doc, &prefs, None, &hover_tip);
+        let out = widget::code_view(ui, doc, &prefs, exec, &hover_tip);
+        if let Some(l) = out.breakpoint_toggled {
+            self.toggled_breakpoint(l);
+        }
+        if let Some(l) = out.gutter_menu {
+            self.edit_breakpoint(l);
+        }
         if out.changed {
             self.cs_typed();
         }
@@ -658,6 +684,7 @@ impl Tab for Code {
             self.open_folder(dir);
         }
         self.pump_runner();
+        self.pump_debug(&ctx);
         self.pump_cs(&ctx);
         self.keys(&ctx);
         if self.running() {
@@ -684,5 +711,6 @@ impl Tab for Code {
             }
         });
         self.quick_ui(&ctx);
+        self.breakpoint_window(&ctx);
     }
 }

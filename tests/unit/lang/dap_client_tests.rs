@@ -11,7 +11,8 @@ fn frames_round_trip() {
 
 #[test]
 fn messages_are_classified() {
-    let r = classify(&json!({ "type": "response", "request_seq": 4, "command": "threads", "success": true, "body": { "threads": [] } })).unwrap();
+    let r = classify(&json!({ "type": "response", "request_seq": 4, "command": "threads", "success": true, "body": { "threads": [] } }))
+        .unwrap();
     assert!(matches!(r, Msg::Response { seq: 4, success: true, .. }));
     let e = classify(&json!({ "type": "event", "event": "stopped", "body": { "threadId": 1 } })).unwrap();
     assert!(matches!(e, Msg::Event { ref event, .. } if event == "stopped"));

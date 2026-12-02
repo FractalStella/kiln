@@ -72,7 +72,12 @@ pub struct DapClient {
 }
 
 impl DapClient {
-    pub fn spawn(program: PathBuf, args: &[String], env: Vec<(String, String)>, wake: impl Fn() + Send + 'static) -> Result<DapClient, String> {
+    pub fn spawn(
+        program: PathBuf,
+        args: &[String],
+        env: Vec<(String, String)>,
+        wake: impl Fn() + Send + 'static,
+    ) -> Result<DapClient, String> {
         let mut command = crate::engine_command::engine_command(&program);
         command.args(args).envs(env).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null());
         let mut child = command.spawn().map_err(|e| format!("{}: {e}", program.display()))?;
@@ -112,7 +117,8 @@ impl DapClient {
 
     pub fn respond(&mut self, request_seq: i64, command: &str, body: Value) {
         self.seq += 1;
-        let v = json!({ "seq": self.seq, "type": "response", "request_seq": request_seq, "success": true, "command": command, "body": body });
+        let v =
+            json!({ "seq": self.seq, "type": "response", "request_seq": request_seq, "success": true, "command": command, "body": body });
         let _ = self.input.write_all(&frame(&v));
         let _ = self.input.flush();
     }
