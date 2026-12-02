@@ -220,7 +220,14 @@ pub fn paint_diags(
     for (line, d) in lens {
         let end = char_idx(text, line as usize, usize::MAX);
         let at = galley.pos_from_cursor(CCursor::new(end));
-        let x = top.x + at.max.x + 24.0;
+        // Start after the real right edge of the text on that row, whatever the cursor maths says, so the message can never sit on code.
+        let row_right = galley
+            .rows
+            .iter()
+            .filter(|row| (row.pos.y - at.min.y).abs() < 1.0)
+            .map(|row| row.pos.x + row.row.glyphs.last().map_or(0.0, |g| g.pos.x + g.advance_width))
+            .fold(at.max.x, f32::max);
+        let x = top.x + row_right + 24.0;
         let room = (painter.clip_rect().right() - x - 8.0).min(520.0);
         if room < 60.0 {
             continue;

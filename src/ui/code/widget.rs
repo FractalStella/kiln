@@ -474,6 +474,9 @@ pub fn code_view(ui: &mut egui::Ui, doc: &mut CodeDoc, prefs: &ViewPrefs, exec: 
                             .map(|d| d.display())
                             .collect();
                         tip.extend(tips.iter().cloned());
+                        let mut seen = std::collections::HashSet::new();
+                        tip.retain(|t| seen.insert(t.clone()));
+                        tip.truncate(6);
                         if !tip.is_empty() {
                             egui::Tooltip::always_open(ctx.clone(), ui.layer_id(), id.with("tip"), egui::PopupAnchor::Pointer).show(|ui| {
                                 ui.set_max_width(420.0);

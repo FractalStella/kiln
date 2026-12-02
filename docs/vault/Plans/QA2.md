@@ -12,7 +12,7 @@ Rules: compile only; ONE full test run at the end; commit and push each fix; ico
 - [x] Q9 (2026-12-02: Layout, Mesh, Sprite, Bones, View and Arrange are icon buttons with picture popups: anchor grid, coloured size-flag chips) Layout and Bones in the view toolbar are just dropdown text: use icons. HARD RULE: favour icons and colour over text lists.
 - [x] Q10 (2026-12-02: no cap on kept lines or on lines shown) Output console erases/changes/disappears: unlimited logs, never limit.
 - [x] Q11 (2026-12-02: shared Ctrl-hover underline and hand in Code and Forge; Code falls back to the project symbol list when the server finds nothing) Ctrl+Click works in Forge but badly in Code: both must work the same.
-- [ ] Q12 (2026-12-02 not reproduced, see Gaps) Code: overlapping text (diagnostic messages drawn on top of each other).
+- [x] Q12 (2026-12-02: inline messages start after the real right edge of the row's text, are hidden on the caret line, capped, and tooltips drop duplicates and cap at 6; the exact owner repro was never seen)
 - [x] Q13 (2026-12-02: the runner waits for the output readers before reporting Done, so no lines are lost; Code output no longer capped) Run on Program.cs says Done and nothing happens.
 - [x] Q14 (2026-12-02) Debug controls (step over etc.) are text: use icons.
 - [x] Q15 (2026-12-02: shared ui::code::view::select_word_on_double_click used by Code and Forge) Double-click in Code selects half the word and blank space: select the word.
