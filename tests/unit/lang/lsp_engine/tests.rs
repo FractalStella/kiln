@@ -118,3 +118,24 @@ fn node_access_and_scene_types_are_found_for_typed_completion() {
     let found = scene_node_types(scene, "res://hud.gd");
     assert_eq!(found, vec![("Score".into(), "Label".into()), ("Box".into(), "VBoxContainer".into()), ("Box/Name".into(), "Label".into())]);
 }
+
+#[test]
+fn node_paths_written_in_a_script_are_found_with_their_place() {
+    let text = "@onready var s = $Body/Sprite2D\nvar label = $\"Hud/Score Label\"\nvar bar = $%Health.value\nfunc f():\n\tget_node(\"../Door\").open()\n\tvar t = \"Cost: $5\" # $Nope in a comment\n\tvar up = $../Sibling\n";
+    let found: Vec<String> = super::node_paths_in_script(text).into_iter().map(|f| f.3).collect();
+    assert_eq!(found, vec!["Body/Sprite2D", "Hud/Score Label", "%Health", "../Door", "../Sibling"]);
+}
+
+#[test]
+fn a_node_path_that_no_scene_has_is_reported_and_instanced_scenes_are_trusted() {
+    let scene = "[gd_scene format=3]\n\n[ext_resource type=\"Script\" path=\"res://player.gd\" id=\"1\"]\n[ext_resource type=\"PackedScene\" path=\"res://gun.tscn\" id=\"2\"]\n\n[node name=\"Player\" type=\"CharacterBody2D\"]\nscript = ExtResource(\"1\")\n\n[node name=\"Body\" type=\"Node2D\" parent=\".\"]\n\n[node name=\"Sprite2D\" type=\"Sprite2D\" parent=\"Body\"]\n\n[node name=\"Health\" type=\"ProgressBar\" parent=\".\"]\nunique_name_in_owner = true\n\n[node name=\"Gun\" parent=\".\" instance=ExtResource(\"2\")]\n";
+    let uses = super::script_uses_in_scene("res://player.tscn", scene, "res://player.gd");
+    assert_eq!(uses.len(), 1);
+    let u = &uses[0];
+    assert_eq!(super::resolves(u, "Body/Sprite2D"), Some(true));
+    assert_eq!(super::resolves(u, "Body/Sprite"), Some(false));
+    assert_eq!(super::resolves(u, "%Health"), Some(true));
+    assert_eq!(super::resolves(u, "%Mana"), Some(false));
+    assert_eq!(super::resolves(u, "Gun/Muzzle"), None);
+    assert_eq!(super::resolves(u, "/root/Game"), None);
+}

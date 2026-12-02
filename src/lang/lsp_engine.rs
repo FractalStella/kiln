@@ -488,3 +488,253 @@ impl EngineBridge {
 #[cfg(test)]
 #[path = "../../tests/unit/lang/lsp_engine/tests.rs"]
 mod tests;
+
+/// One place a script is used: the scene file, the node holding the script, every node of that scene,
+/// the nodes that are instanced scenes (their insides are unknown here) and the unique (%) names.
+#[derive(Clone, Debug)]
+pub struct ScriptUse {
+    pub scene: String,
+    pub owner: Vec<String>,
+    pub nodes: Vec<Vec<String>>,
+    pub instanced: Vec<Vec<String>>,
+    pub unique: Vec<String>,
+}
+
+pub fn script_uses_in_scene(scene_res: &str, scene: &str, script: &str) -> Vec<ScriptUse> {
+    let mut ids: HashSet<String> = HashSet::new();
+    let mut nodes: Vec<Vec<String>> = vec![];
+    let mut instanced: Vec<Vec<String>> = vec![];
+    let mut unique: Vec<String> = vec![];
+    let mut owners: Vec<Vec<String>> = vec![];
+    let mut in_string = false;
+    for line in scene.lines() {
+        let was_in_string = in_string;
+        let mut escaped = false;
+        for c in line.chars() {
+            if escaped {
+                escaped = false;
+            } else if c == '\\' && in_string {
+                escaped = true;
+            } else if c == '"' {
+                in_string = !in_string;
+            }
+        }
+        if was_in_string {
+            continue;
+        }
+        if line.starts_with("[ext_resource") && attribute(line, "path").as_deref() == Some(script) {
+            ids.extend(attribute(line, "id"));
+        } else if line.starts_with("[node ") {
+            let Some(name) = attribute(line, "name") else { continue };
+            let path: Vec<String> = match attribute(line, "parent").as_deref() {
+                None => vec![],
+                Some(".") => vec![name],
+                Some(parent) => parent.split('/').map(str::to_string).chain([name]).collect(),
+            };
+            if line.contains(" instance=") || line.contains(" instance_placeholder=") {
+                instanced.push(path.clone());
+            }
+            nodes.push(path);
+        } else if line.trim() == "unique_name_in_owner = true" {
+            if let Some(last) = nodes.last() {
+                unique.extend(last.last().cloned());
+            }
+        } else if let Some(id) = line.strip_prefix("script = ExtResource(\"").and_then(|r| r.split('"').next())
+            && ids.contains(id)
+            && let Some(last) = nodes.last()
+        {
+            owners.push(last.clone());
+        }
+    }
+    owners
+        .into_iter()
+        .map(|owner| ScriptUse { scene: scene_res.to_string(), owner, nodes: nodes.clone(), instanced: instanced.clone(), unique: unique.clone() })
+        .collect()
+}
+
+fn script_uses(root: &Path, res: &str) -> Vec<ScriptUse> {
+    use std::sync::{Mutex, OnceLock};
+    use std::time::Instant;
+    static CACHE: OnceLock<Mutex<HashMap<(PathBuf, String), (Instant, Vec<ScriptUse>)>>> = OnceLock::new();
+    let key = (root.to_path_buf(), res.to_string());
+    let cache = CACHE.get_or_init(|| Mutex::new(HashMap::new()));
+    if let Ok(map) = cache.lock()
+        && let Some((at, uses)) = map.get(&key)
+        && at.elapsed() < Duration::from_secs(3)
+    {
+        return uses.clone();
+    }
+    let mut out: Vec<ScriptUse> = vec![];
+    let mut folders = vec![root.to_path_buf()];
+    let mut looked = 0;
+    while let Some(folder) = folders.pop() {
+        for entry in std::fs::read_dir(folder).into_iter().flatten().flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                if !entry.file_name().to_string_lossy().starts_with('.') {
+                    folders.push(path);
+                }
+            } else if path.extension().is_some_and(|e| e == "tscn") && looked < 2000 {
+                looked += 1;
+                let Ok(scene) = std::fs::read_to_string(&path) else { continue };
+                if scene.contains(res) {
+                    let scene_res = format!("res://{}", path.strip_prefix(root).unwrap_or(&path).to_string_lossy().replace('\\', "/"));
+                    out.extend(script_uses_in_scene(&scene_res, &scene, res));
+                }
+            }
+        }
+    }
+    if let Ok(mut map) = cache.lock() {
+        map.insert(key, (Instant::now(), out.clone()));
+    }
+    out
+}
+
+/// Node paths written in a script: `$A/B`, `$"A B"`, `$%Name`, `get_node("A/B")`, with their line and columns.
+pub fn node_paths_in_script(text: &str) -> Vec<(u32, u32, u32, String)> {
+    let mut out = vec![];
+    for (line_no, line) in text.lines().enumerate() {
+        let chars: Vec<char> = line.chars().collect();
+        let mut i = 0;
+        let mut quote: Option<char> = None;
+        while i < chars.len() {
+            let c = chars[i];
+            if let Some(q) = quote {
+                if c == '\\' {
+                    i += 2;
+                    continue;
+                }
+                if c == q {
+                    quote = None;
+                }
+                i += 1;
+                continue;
+            }
+            if c == '#' {
+                break;
+            }
+            if c == '"' || c == '\'' {
+                let starts_get_node = {
+                    let before: String = chars[..i].iter().collect();
+                    let trimmed = before.trim_end();
+                    trimmed.ends_with("get_node(") && !trimmed.ends_with("_get_node(")
+                };
+                if starts_get_node {
+                    let end = chars[i + 1..].iter().position(|x| *x == c).map(|p| i + 1 + p);
+                    if let Some(end) = end {
+                        let inner: String = chars[i + 1..end].iter().collect();
+                        out.push((line_no as u32, (i + 1) as u32, end as u32, inner));
+                        i = end + 1;
+                        continue;
+                    }
+                }
+                quote = Some(c);
+                i += 1;
+                continue;
+            }
+            if c == '$' {
+                let start = i + 1;
+                if chars.get(start) == Some(&'"') || chars.get(start) == Some(&'\'') {
+                    let q = chars[start];
+                    if let Some(p) = chars[start + 1..].iter().position(|x| *x == q) {
+                        let inner: String = chars[start + 1..start + 1 + p].iter().collect();
+                        out.push((line_no as u32, (start + 1) as u32, (start + 1 + p) as u32, inner));
+                        i = start + 2 + p;
+                        continue;
+                    }
+                } else {
+                    let mut j = start;
+                    if chars.get(j) == Some(&'%') {
+                        j += 1;
+                    }
+                    loop {
+                        if chars.get(j) == Some(&'.') && chars.get(j + 1) == Some(&'.') {
+                            j += 2;
+                        } else {
+                            let seg = j;
+                            while chars.get(j).is_some_and(|x| x.is_alphanumeric() || *x == '_') {
+                                j += 1;
+                            }
+                            if j == seg {
+                                break;
+                            }
+                        }
+                        if chars.get(j) == Some(&'/') && chars.get(j + 1).is_some_and(|x| x.is_alphanumeric() || *x == '_' || *x == '.') {
+                            j += 1;
+                        } else {
+                            break;
+                        }
+                    }
+                    if j > start {
+                        let inner: String = chars[start..j].iter().collect();
+                        out.push((line_no as u32, start as u32, j as u32, inner));
+                    }
+                    i = j.max(i + 1);
+                    continue;
+                }
+            }
+            i += 1;
+        }
+    }
+    out
+}
+
+/// None: cannot tell (absolute, through an instanced scene). Some(true): the node is there.
+fn resolves(using: &ScriptUse, path: &str) -> Option<bool> {
+    if path.is_empty() || path.starts_with('/') || path.contains(':') {
+        return None;
+    }
+    let mut at: Vec<String> = using.owner.clone();
+    let mut parts = path.split('/').peekable();
+    if let Some(first) = parts.peek()
+        && let Some(name) = first.strip_prefix('%')
+    {
+        if !using.unique.iter().any(|u| u == name) {
+            return Some(false);
+        }
+        let found = using.nodes.iter().find(|n| n.last().is_some_and(|l| l == name))?;
+        at = found.clone();
+        parts.next();
+    }
+    for part in parts {
+        if using.instanced.iter().any(|inst| at.starts_with(inst)) {
+            return None;
+        }
+        match part {
+            "" | "." => {}
+            ".." => {
+                at.pop()?;
+            }
+            name => at.push(name.to_string()),
+        }
+        if !using.nodes.contains(&at) {
+            return if using.instanced.iter().any(|inst| at.starts_with(inst) && at != *inst) { None } else { Some(false) };
+        }
+    }
+    Some(true)
+}
+
+/// Warnings for node paths in a script that point at nothing in any scene using the script.
+pub fn missing_node_diags(root: &Path, script_res: &str, text: &str) -> Vec<Diag> {
+    let uses = script_uses(root, script_res);
+    if uses.is_empty() {
+        return vec![];
+    }
+    let mut out = vec![];
+    for (line, col, end, path) in node_paths_in_script(text) {
+        let answers: Vec<Option<bool>> = uses.iter().map(|u| resolves(u, &path)).collect();
+        if answers.iter().all(|a| *a == Some(false)) {
+            let first = &uses[0];
+            let holder = first.owner.last().cloned().unwrap_or_else(|| "the root".to_string());
+            out.push(Diag {
+                line,
+                col,
+                end,
+                msg: format!("No node \"{path}\" from {holder} in {}. Unless the game adds it while running, this line stops the game", first.scene.trim_start_matches("res://")),
+                warn: true,
+                code: None,
+            });
+        }
+    }
+    out
+}

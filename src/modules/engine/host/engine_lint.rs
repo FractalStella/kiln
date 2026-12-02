@@ -131,8 +131,8 @@ impl Engine {
         };
         if target.project {
             self.project_diags.retain(|(path, _)| path != &target.path);
-            if let Some(actions) = self.project().and_then(|p| project_actions(&p)) {
-                for diagnostic in unknown_action_diags(&target.text, &actions) {
+            if let Some(project) = self.project() {
+                for diagnostic in kiln_extra_diags(&project, &target.path, &target.text) {
                     self.project_diags.push((target.path.clone(), diagnostic));
                 }
             }
@@ -157,12 +157,12 @@ impl Engine {
                 notify(Level::Info, format!("Checked: {} problems", self.project_diags.len()));
             }
         } else if usable {
-            let actions = self.project().and_then(|p| project_actions(&p));
+            let project = self.project();
             if let Some(file) = self.open_files.iter_mut().find(|file| file.path == target.path) {
                 if hash_of(&file.text) == target.hash {
                     let mut diagnostics = diagnostics;
-                    if let Some(actions) = &actions {
-                        diagnostics.extend(unknown_action_diags(&file.text, actions));
+                    if let Some(project) = &project {
+                        diagnostics.extend(kiln_extra_diags(project, &file.path, &file.text));
                     }
                     file.diags = diagnostics;
                     file.check_msg = None;
@@ -305,6 +305,22 @@ pub(crate) fn unknown_action_diags(text: &str, actions: &[String]) -> Vec<Diag> 
                 }
             }
         }
+    }
+    out
+}
+
+/// Kiln's own checks on top of the analyzer: unknown input actions and node paths that point at nothing.
+pub(crate) fn kiln_extra_diags(project: &Path, file: &Path, text: &str) -> Vec<Diag> {
+    let mut out = vec![];
+    if let Some(actions) = project_actions(project) {
+        out.extend(unknown_action_diags(text, &actions));
+    }
+    let runtime = if file.extension().is_some_and(|e| e == "kn") { file.with_extension("gd") } else { file.to_path_buf() };
+    if file.extension().is_some_and(|e| e == "gd" || e == "kn")
+        && let Ok(rel) = runtime.strip_prefix(project)
+    {
+        let res = format!("res://{}", rel.to_string_lossy().replace('\\', "/"));
+        out.extend(crate::lsp_engine::missing_node_diags(project, &res, text));
     }
     out
 }
