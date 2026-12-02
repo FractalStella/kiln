@@ -41,7 +41,7 @@ Rule: work through these one by one, commit and push each fix, no tests until al
 - [x] Q21 (2026-12-02) Dialogue box: a signal/method for "dialogue finished".
 
 ## Assets, files, git, board, look
-- [ ] Q3 Files panel: purple placeholder bars over file names in the tree and grid (missing icon/thumbnail drawing).
+- [x] Q3 (2026-12-02: module badge on .kdlg etc. was drawn 20x too big in the library; verified with a headless render) Files panel: purple placeholder bars over file names in the tree and grid (missing icon/thumbnail drawing).
 - [x] Q4 (2026-12-02: folder tree menu got Rename and Delete) Folders cannot be deleted.
 - [x] Q5 (2026-12-02: thumbnails fitted by aspect in grid, list, hover, details) Scene thumbnail previews are squashed (keep the aspect ratio).
 - [ ] Q27 Assets: the .gd generated from a .kn shows as a child of the .kn, not as its own file.

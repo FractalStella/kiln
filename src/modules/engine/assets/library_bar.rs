@@ -424,7 +424,7 @@ pub(super) fn module_badge(painter: &egui::Painter, at: egui::Pos2, size: f32, p
     let glaze = crate::app::hearth::glaze(m.id);
     painter.circle_filled(at, size, theme::INK0);
     painter.circle_stroke(at, size, egui::Stroke::new(1.0, glaze));
-    crate::app::hearth::mark(painter, m.id, at, size * 1.3, glaze);
+    crate::app::hearth::mark(painter, m.id, at, size * 0.045, glaze);
     true
 }
 
