@@ -709,6 +709,9 @@ impl Engine {
             let sub: String = if browse {
                 match super::library_bar::picture_size(path).filter(|_| class == FileClass::Picture) {
                     Some((w, h)) => format!("{w} × {h}"),
+                    None if path.extension().is_some_and(|e| e == "gd") && path.with_extension("kn").is_file() => {
+                        format!("made from {}.kn", path.file_stem().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default())
+                    }
                     None => class_label(class).to_string(),
                 }
             } else {
