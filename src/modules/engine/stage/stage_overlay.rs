@@ -544,7 +544,8 @@ fn tint(name: &str) -> Color32 {
         "select" | "list" | "local" => Color32::from_rgb(125, 170, 255),
         "move" => Color32::from_rgb(235, 105, 105),
         "rotate" | "grid" | "smart" => Color32::from_rgb(110, 205, 130),
-        "scale" | "lock" | "unlock" | "ruler" => Color32::from_rgb(240, 190, 80),
+        "scale" | "lock" | "ruler" => Color32::from_rgb(240, 190, 80),
+        "unlock" => Color32::from_rgb(160, 190, 215),
         "rect" | "bones" => Color32::from_rgb(175, 135, 240),
         "pan" | "group" | "ungroup" => Color32::from_rgb(100, 205, 200),
         _ => theme::BONE2,
@@ -555,11 +556,15 @@ fn small_glyph(p: &egui::Painter, c: Pos2, name: &str, col: Color32) {
     let st = Stroke::new(1.6, col);
     let sq = |d: Pos2, w: f32, h: f32| Rect::from_center_size(d, vec2(w, h));
     match name {
-        "lock" | "unlock" => {
+        "lock" => {
+            p.rect_filled(sq(c + vec2(0.0, 3.0), 12.0, 9.0), 1.5, col);
+            let top = c + vec2(0.0, -2.0);
+            p.add(egui::Shape::line(vec![top + vec2(-4.0, 0.0), top + vec2(-4.0, -4.0), top + vec2(0.0, -7.0), top + vec2(4.0, -4.0), top + vec2(4.0, 0.0)], st));
+        }
+        "unlock" => {
             p.rect_stroke(sq(c + vec2(0.0, 3.0), 12.0, 9.0), 1.5, st, egui::StrokeKind::Middle);
             let top = c + vec2(0.0, -2.0);
-            let right = if name == "lock" { 4.0 } else { 6.0 };
-            p.add(egui::Shape::line(vec![top + vec2(-4.0, 0.0), top + vec2(-4.0, -4.0), top + vec2(0.0, -7.0), top + vec2(right, -4.0)], st));
+            p.add(egui::Shape::line(vec![top + vec2(1.0, 0.0), top + vec2(1.0, -4.0), top + vec2(5.0, -7.0), top + vec2(9.0, -4.0), top + vec2(9.0, -2.0)], st));
         }
         "group" | "ungroup" => {
             let gap = if name == "group" { 0.0 } else { 3.0 };
