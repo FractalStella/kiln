@@ -154,6 +154,26 @@ pub fn line_keys(ctx: &egui::Context, id: egui::Id, text: &mut String, cursor: &
         *cursor = a - 1;
         return;
     }
+    if ctx.input(|i| i.modifiers.is_none() && (i.key_pressed(Key::Backspace) || i.key_pressed(Key::Delete))) {
+        let len = text.chars().count();
+        let back = kc(ctx, Modifiers::NONE, Key::Backspace);
+        let fwd = !back && kc(ctx, Modifiers::NONE, Key::Delete);
+        let (from, to) = if a != b {
+            (a, b)
+        } else if back && a > 0 {
+            (a - 1, a)
+        } else if fwd && a < len {
+            (a, a + 1)
+        } else {
+            (a, a)
+        };
+        if from != to {
+            splice(text, from, to, "");
+        }
+        set_cursor(ctx, &mut st, from, from);
+        *cursor = from;
+        return;
+    }
     if code && a == b {
         let typed: Option<String> =
             ctx.input(|i| i.events.iter().find_map(|e| if let egui::Event::Text(t) = e { Some(t.clone()) } else { None }));
