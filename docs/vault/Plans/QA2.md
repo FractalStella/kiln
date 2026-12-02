@@ -1,7 +1,7 @@
 # QA round 2 (owner, on 0.31.1, 2026-12-02). Tick each line when done and logged. Never skip an owner instruction.
 Rules: compile only; ONE full test run at the end; commit and push each fix; icons and colour over plain text lists (hard rule in CLAUDE.md).
 
-- [ ] Q1 Opening a project made with an older version shows too many options: make it simpler and colour coded.
+- [x] Q1 (2026-12-02: the 'uses Kiln X' dialog is four coloured icon choices, backup recommended) Opening a project made with an older version shows too many options: make it simpler and colour coded.
 - [x] Q2 (2026-12-02) Windows: SCRIPT ERROR Nonexistent function 'get_scene_inherited_state' in base 'Node2D' (kiln_host.gd:164 _instanced_times via _stash_current/_api_open). Also a "local function parameter name shadows Node.name" warning in the sample (dialogue_box.gd).
 - [ ] Q3 Samples: separate things by folder; a pile of files with no explanation.
 - [ ] Q4 The exported Story file should use the same UI as the sample's.
@@ -9,7 +9,7 @@ Rules: compile only; ONE full test run at the end; commit and push each fix; ico
 - [ ] Q6 F focuses the selection in Forge like Unity.
 - [ ] Q7 Clicking an inspector header collapses it.
 - [ ] Q8 The Attach thing takes a string and a list: terrible UI, show only selectable things, no text box.
-- [ ] Q9 Layout and Bones in the view toolbar are just dropdown text: use icons. HARD RULE: favour icons and colour over text lists.
+- [x] Q9 (2026-12-02: Layout, Mesh, Sprite, Bones, View and Arrange are icon buttons with picture popups: anchor grid, coloured size-flag chips) Layout and Bones in the view toolbar are just dropdown text: use icons. HARD RULE: favour icons and colour over text lists.
 - [x] Q10 (2026-12-02: no cap on kept lines or on lines shown) Output console erases/changes/disappears: unlimited logs, never limit.
 - [x] Q11 (2026-12-02: shared Ctrl-hover underline and hand in Code and Forge; Code falls back to the project symbol list when the server finds nothing) Ctrl+Click works in Forge but badly in Code: both must work the same.
 - [ ] Q12 Code: overlapping text (diagnostic messages drawn on top of each other).

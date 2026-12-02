@@ -176,14 +176,14 @@ impl Engine {
             pos2(area.center().x + 28.0, area.top() + 9.0),
             vec2(84.0, 30.0),
         );
-        let mut menu_ui: egui::Ui = ui.new_child(egui::UiBuilder::new().max_rect(button));
         let selected_is_camera: bool = is3d && self.sel_class() == "Camera3D";
         let selected: String = self.sel.clone();
         let current_cam: [f32; 6] = self.cam3;
         let mut recall: Option<[f32; 6]> = None;
         let mut remove: Option<usize> = None;
         let mut save_view: bool = false;
-        menu_ui.menu_button("View  ▾", |ui| {
+        let view_resp = toolbar_menu_icon(ui, button, "eye", Color32::from_rgb(235, 190, 90), "View: grid, gizmos, statistics, saved views and more");
+        egui::Popup::menu(&view_resp).show(|ui| {
             crate::forge_ui::toggle(ui, &mut self.xf.nav.grid, "Grid", "");
             crate::forge_ui::toggle(ui, &mut self.xf.nav.inertia, "Smooth fly (inertia)", "");
             crate::forge_ui::toggle(ui, &mut self.xf.nav.gizmos, "Gizmos (lights, cameras, shapes)", "");
@@ -435,9 +435,9 @@ impl Engine {
             x += 128.0;
         }
         self.view_menu(ui, at(x - 28.0), is3d);
-        x += 90.0;
+        x += 48.0;
         self.arrange_menu(ui, at(x - 118.0), is3d);
-        x += 100.0;
+        x += 48.0;
         if is3d {
             self.projection_button(ui, pos2(x, bar_top + 7.0));
         }
@@ -722,7 +722,7 @@ impl Engine {
         x + 8.0
     }
 
-    /// Menus that depend on the selected node, after the always-there ones.
+    /// Buttons that depend on the selected node: icons with a picture popup, after the always-there ones.
     fn toolbar_context(&mut self, ui: &mut egui::Ui, top: f32, mut x: f32, right: f32, is3d: bool) {
         let y: f32 = top + 6.0;
         let painter: egui::Painter = ui.painter().clone();
@@ -734,71 +734,173 @@ impl Engine {
         let class: String = self.sel_class();
         let sel: String = self.sel.clone();
         let mut later: Vec<Act> = vec![];
-        if !is3d && super::kinds::is_a(&class, "Control") && x + 80.0 < right {
+        let blue = Color32::from_rgb(125, 170, 255);
+        let teal = Color32::from_rgb(100, 205, 200);
+        let pink = Color32::from_rgb(232, 120, 170);
+        let violet = Color32::from_rgb(175, 135, 240);
+        if !is3d && super::kinds::is_a(&class, "Control") && x + 48.0 < right {
             sep(&mut x);
-            let button: Rect = Rect::from_min_size(pos2(x, y), vec2(70.0, 32.0));
-            let mut menu_ui: egui::Ui = ui.new_child(egui::UiBuilder::new().max_rect(button));
-            menu_ui.menu_button("Layout ▾", |ui| self.layout_menu(ui, &mut later, &sel));
-            x += 74.0;
+            let flags: Vec<(&str, i64)> = [("size_flags_horizontal", 0), ("size_flags_vertical", 1)]
+                .iter()
+                .map(|(prop, k)| (*prop, self.props.iter().find(|i| i.n == *prop).and_then(|i| i.s.trim().parse::<i64>().ok()).unwrap_or(-(1 + *k))))
+                .collect();
+            icon_popup(ui, x, y, "anchor", blue, "Layout: where this node sticks to its parent and how it grows", |ui| {
+                ui.label(RichText::new("Stick to the parent").size(12.0).color(theme::BONE3));
+                let grid: [[(i64, &str); 3]; 3] = [
+                    [(0, "Top left"), (5, "Top centre"), (1, "Top right")],
+                    [(4, "Middle left"), (8, "Centre"), (6, "Middle right")],
+                    [(2, "Bottom left"), (7, "Bottom centre"), (3, "Bottom right")],
+                ];
+                for (row, line) in grid.iter().enumerate() {
+                    ui.horizontal(|ui| {
+                        for (col, (value, tip)) in line.iter().enumerate() {
+                            let (rect, resp) = ui.allocate_exact_size(vec2(40.0, 30.0), egui::Sense::click());
+                            let p = ui.painter();
+                            p.rect_filled(rect, 5.0, if resp.hovered() { theme::a(blue, 50) } else { theme::INK1 });
+                            p.rect_stroke(rect, 5.0, Stroke::new(1.0, theme::a(blue, 90)), egui::StrokeKind::Inside);
+                            let dot = pos2(rect.left() + 7.0 + col as f32 * 13.0, rect.top() + 7.0 + row as f32 * 8.0);
+                            p.circle_filled(dot, 3.0, blue);
+                            if resp.on_hover_text(*tip).clicked() {
+                                later.push(Act::Call("anchors", json!([sel.clone(), value]), Rk::Mut));
+                                ui.close();
+                            }
+                        }
+                    });
+                }
+                ui.add_space(4.0);
+                ui.horizontal_wrapped(|ui| {
+                    for (value, label, tip, col) in [
+                        (9, "L", "Stretch down the left", teal),
+                        (11, "R", "Stretch down the right", teal),
+                        (10, "T", "Stretch along the top", pink),
+                        (12, "B", "Stretch along the bottom", pink),
+                        (13, "V", "Stretch the middle row", violet),
+                        (14, "H", "Stretch the middle column", violet),
+                        (15, "Fill", "Fill the whole parent", Color32::from_rgb(110, 205, 130)),
+                    ] {
+                        let (rect, resp) = ui.allocate_exact_size(vec2(if label == "Fill" { 46.0 } else { 30.0 }, 26.0), egui::Sense::click());
+                        let p = ui.painter();
+                        p.rect_filled(rect, 5.0, if resp.hovered() { theme::a(col, 70) } else { theme::a(col, 30) });
+                        p.text(rect.center(), egui::Align2::CENTER_CENTER, label, egui::FontId::new(12.0, theme::semibold()), col);
+                        if resp.on_hover_text(tip).clicked() {
+                            later.push(Act::Call("anchors", json!([sel.clone(), value]), Rk::Mut));
+                            ui.close();
+                        }
+                    }
+                });
+                ui.separator();
+                for (axis, (prop, current)) in [("Across", flags[0]), ("Down", flags[1])] {
+                    ui.horizontal(|ui| {
+                        ui.add_sized([46.0, 24.0], egui::Label::new(RichText::new(axis).size(12.0).color(theme::BONE3)));
+                        for (bit, label, tip, col) in [
+                            (1, "Fill", "Stretch to the room it is given", Color32::from_rgb(110, 205, 130)),
+                            (2, "Expand", "Take the spare room inside a container", blue),
+                            (4, "Centre", "Stay small, in the middle", Color32::from_rgb(240, 190, 80)),
+                            (8, "End", "Stay small, at the far end", violet),
+                        ] {
+                            let on = current >= 0 && current & bit != 0;
+                            let (rect, resp) = ui.allocate_exact_size(vec2(52.0, 26.0), egui::Sense::click());
+                            let p = ui.painter();
+                            p.rect_filled(rect, 13.0, if on { theme::a(col, 90) } else if resp.hovered() { theme::a(col, 36) } else { theme::INK1 });
+                            p.rect_stroke(rect, 13.0, Stroke::new(1.0, theme::a(col, if on { 220 } else { 80 })), egui::StrokeKind::Inside);
+                            p.text(rect.center(), egui::Align2::CENTER_CENTER, label, egui::FontId::new(11.0, theme::semibold()), if on { theme::BONE } else { col });
+                            if resp.on_hover_text(tip).clicked() && current >= 0 {
+                                later.push(Act::SetProp(prop.into(), (if on { current & !bit } else { current | bit }).to_string()));
+                            }
+                        }
+                    });
+                }
+            });
+            x += 46.0;
         }
-        if super::kinds::is_a(&class, "MeshInstance3D") && x + 80.0 < right {
+        if super::kinds::is_a(&class, "MeshInstance3D") && x + 48.0 < right {
             sep(&mut x);
-            let button: Rect = Rect::from_min_size(pos2(x, y), vec2(70.0, 32.0));
-            let mut menu_ui: egui::Ui = ui.new_child(egui::UiBuilder::new().max_rect(button));
-            menu_ui.menu_button("Mesh ▾", |ui| {
+            icon_popup(ui, x, y, "collider", teal, "Mesh: make colliders and outlines", |ui| {
                 for (label, mode, tip) in [
                     ("Static body", "static", "A StaticBody3D child with the exact shape of this mesh"),
-                    ("Exact shape sibling", "trimesh", "A CollisionShape3D next to this mesh with its exact shape (for static things)"),
-                    ("Convex shape sibling", "convex", "A simpler wrapped shape that also works on moving bodies"),
-                    ("Simplified convex sibling", "convex_simple", "A convex shape with far fewer points"),
+                    ("Exact shape", "trimesh", "A CollisionShape3D next to this mesh with its exact shape (for static things)"),
+                    ("Convex shape", "convex", "A simpler wrapped shape that also works on moving bodies"),
+                    ("Simple convex", "convex_simple", "A convex shape with far fewer points"),
                 ] {
-                    if ui.button(label).on_hover_text(tip).clicked() {
+                    if theme::icon_text_button(ui, "collider", label, false, tip).clicked() {
                         later.push(Act::Call("mesh_collision", json!([sel.clone(), mode]), Rk::Mut));
                         ui.close();
                     }
                 }
                 ui.separator();
-                if ui.button("Create outline mesh").on_hover_text("A MeshInstance3D next to this one that is slightly bigger: use it for an outline look").clicked() {
+                if theme::icon_text_button(ui, "inset", "Outline mesh", false, "A slightly bigger copy next to this mesh: an outline look").clicked() {
                     later.push(Act::Call("mesh_outline", json!([sel.clone(), 0.05]), Rk::Mut));
                     ui.close();
                 }
             });
-            x += 74.0;
+            x += 46.0;
         }
-        if super::kinds::is_a(&class, "Sprite2D") && x + 80.0 < right {
+        if super::kinds::is_a(&class, "Sprite2D") && x + 48.0 < right {
             sep(&mut x);
-            let button: Rect = Rect::from_min_size(pos2(x, y), vec2(70.0, 32.0));
-            let mut menu_ui: egui::Ui = ui.new_child(egui::UiBuilder::new().max_rect(button));
-            menu_ui.menu_button("Sprite ▾", |ui| {
-                if ui.button("Outline as collision sibling").on_hover_text("A CollisionPolygon2D next to this sprite that follows the solid pixels").clicked() {
+            icon_popup(ui, x, y, "collider", pink, "Sprite: make a collider from the picture", |ui| {
+                if theme::icon_text_button(ui, "collider", "Outline collider", false, "A CollisionPolygon2D next to this sprite that follows the solid pixels").clicked() {
                     later.push(Act::Call("sprite_collision", json!([sel.clone()]), Rk::Mut));
                     ui.close();
                 }
             });
-            x += 74.0;
+            x += 46.0;
         }
-        if !is3d && !targets.is_empty() && x + 80.0 < right {
+        if !is3d && !targets.is_empty() && x + 48.0 < right {
             sep(&mut x);
-            let button: Rect = Rect::from_min_size(pos2(x, y), vec2(70.0, 32.0));
-            let mut menu_ui: egui::Ui = ui.new_child(egui::UiBuilder::new().max_rect(button));
             let picked: Vec<String> = targets.clone();
-            menu_ui.menu_button(RichText::new("Bones ▾").color(tint("bones")), |ui| {
-                if ui.add_enabled(picked.len() > 1, egui::Button::new("Make bones from the selection"))
-                    .on_hover_text("Select the parts of a limb from its start to its end")
-                    .on_disabled_hover_text("Select two or more nodes first")
-                    .clicked()
-                {
-                    later.push(Act::Call("make_bones", json!([picked.clone()]), Rk::Mut));
-                    ui.close();
-                }
-                ui.checkbox(&mut self.xf.nav.gizmos, "Show bones and other helpers");
+            icon_popup(ui, x, y, "bone", violet, "Bones: build a skeleton from the selected parts", |ui| {
+                ui.add_enabled_ui(picked.len() > 1, |ui| {
+                    if theme::icon_text_button(ui, "bone", "Make bones", false, "Select the parts of a limb from its start to its end (two or more)").clicked() {
+                        later.push(Act::Call("make_bones", json!([picked.clone()]), Rk::Mut));
+                        ui.close();
+                    }
+                });
+                crate::forge_ui::toggle(ui, &mut self.xf.nav.gizmos, "Show bones and helpers", "");
             });
-            x += 74.0;
+            x += 46.0;
         }
+        let _ = x;
         for act in later {
             self.run(act);
         }
     }
+}
+
+/// A toolbar icon that opens a popup of pictures instead of a text list.
+pub(super) fn toolbar_menu_icon(ui: &mut egui::Ui, rect: Rect, glyph_id: &str, tint: Color32, tip: &str) -> egui::Response {
+    let rect = Rect::from_min_size(rect.min, vec2(42.0, 32.0));
+    let resp = ui.interact(rect, egui::Id::new(("toolbar_menu_icon", glyph_id)), egui::Sense::click());
+    let p = ui.painter();
+    if resp.hovered() {
+        p.rect_filled(rect, 7.0, theme::a(tint, 36));
+    }
+    theme::glyph(p, glyph_id, rect.center() + vec2(-5.0, 0.0), tint);
+    p.add(egui::Shape::convex_polygon(
+        vec![rect.center() + vec2(7.0, -1.0), rect.center() + vec2(13.0, -1.0), rect.center() + vec2(10.0, 3.0)],
+        tint,
+        Stroke::NONE,
+    ));
+    resp.on_hover_text(tip)
+}
+
+fn icon_popup(ui: &mut egui::Ui, x: f32, y: f32, glyph_id: &str, tint: Color32, tip: &str, add: impl FnOnce(&mut egui::Ui)) {
+    let rect = Rect::from_min_size(pos2(x, y), vec2(42.0, 32.0));
+    let resp = ui.interact(rect, egui::Id::new(("toolbar_popup", glyph_id, x as i32)), egui::Sense::click());
+    let p = ui.painter();
+    if resp.hovered() {
+        p.rect_filled(rect, 7.0, theme::a(tint, 36));
+    }
+    theme::glyph(p, glyph_id, rect.center() + vec2(-5.0, 0.0), tint);
+    p.add(egui::Shape::convex_polygon(
+        vec![rect.center() + vec2(7.0, -1.0), rect.center() + vec2(13.0, -1.0), rect.center() + vec2(10.0, 3.0)],
+        tint,
+        Stroke::NONE,
+    ));
+    let resp = resp.on_hover_text(tip);
+    egui::Popup::menu(&resp).show(|ui| {
+        ui.set_min_width(220.0);
+        add(ui);
+    });
 }
 
 pub(super) fn crumbs(scene: &str, selected: &str) -> Vec<(String, String)> {

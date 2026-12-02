@@ -60,13 +60,13 @@ impl Engine {
             pos2(area.center().x + 118.0, area.top() + 9.0),
             vec2(96.0, 30.0),
         );
-        let mut menu_ui: egui::Ui = ui.new_child(egui::UiBuilder::new().max_rect(button));
         let targets: Vec<String> = self.arrange_targets();
         let any: bool = !targets.is_empty();
         let mut calls: Vec<(&'static str, Value)> = vec![];
         let mut centre: bool = false;
         let mut full_size: bool = false;
-        menu_ui.menu_button("Arrange  ▾", |ui| {
+        let arrange_resp = super::stage_overlay::toolbar_menu_icon(ui, button, "layers", egui::Color32::from_rgb(100, 205, 200), "Arrange: lock, group, snap and measure");
+        egui::Popup::menu(&arrange_resp).show(|ui| {
             for (label, on) in [("Lock selected", true), ("Unlock selected", false)] {
                 if ui.add_enabled(any, egui::Button::new(label)).on_disabled_hover_text("Select one or more nodes first").clicked() {
                     for path in &targets {
