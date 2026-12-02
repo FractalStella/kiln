@@ -356,6 +356,7 @@ impl Engine {
             ui.checkbox(&mut self.xf.nav.grid, "Grid");
             ui.checkbox(&mut self.xf.stats, "Frame rate and statistics");
             ui.checkbox(&mut self.xf.nav.cinematic, "Cinematic preview");
+            ui.checkbox(&mut self.xf.nav.preview, "Camera preview (corner picture)");
         });
         if moved {
             self.send_cams();

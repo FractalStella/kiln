@@ -31,7 +31,7 @@ Rule: work through these one by one, commit and push each fix, no tests until al
 - [ ] Q34 Export: a template that is already selected cannot be selected again.
 - [ ] Q35 Exported games use the Kiln icon by default.
 - [x] Q36 (2026-12-02: the marker file now explains itself) The .kiln-build file next to exports: explain or stop writing it.
-- [ ] Q39 Camera preview is always visible (can be hidden, but easy to find again).
+- [x] Q39 (2026-12-02: Camera preview checkbox also in the view menu, next to Cinematic preview) Camera preview is always visible (can be hidden, but easy to find again).
 
 ## Story / dialogue
 - [x] Q6 (2026-12-02) The visual novel player from Story: margins, box size, input, overall look.
