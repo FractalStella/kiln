@@ -257,6 +257,8 @@ pub(super) fn drag_set(picked: &std::collections::BTreeSet<String>, dragged: &st
 enum FolderCmd {
     Color(PathBuf, Option<String>),
     Icon(PathBuf, Option<String>),
+    Rename(PathBuf),
+    Delete(PathBuf),
 }
 
 fn folder_menu(ui: &mut egui::Ui, path: &Path, has_color: bool, has_icon: bool, current_icon: &str, cmd: &mut Option<FolderCmd>) {
@@ -302,6 +304,15 @@ fn folder_menu(ui: &mut egui::Ui, path: &Path, has_color: bool, has_icon: bool, 
     });
     if has_icon && ui.button("Automatic icon").on_hover_text("Pick the icon from the folder name again").clicked() {
         *cmd = Some(FolderCmd::Icon(path.to_path_buf(), None));
+        ui.close();
+    }
+    ui.separator();
+    if ui.button("Rename...").clicked() {
+        *cmd = Some(FolderCmd::Rename(path.to_path_buf()));
+        ui.close();
+    }
+    if ui.button(RichText::new("Delete...").color(theme::DANGER)).clicked() {
+        *cmd = Some(FolderCmd::Delete(path.to_path_buf()));
         ui.close();
     }
 }
@@ -985,7 +996,7 @@ impl Engine {
                 .show_inside(ui, |ui| {
                     self.library_tree(ui, &project, acts, &mut tree_cmd);
                 });
-            self.apply_folder_cmd(tree_cmd);
+            self.apply_folder_cmd(tree_cmd, acts);
         }
         let picked: Option<PathBuf> = self.file_sel.clone().filter(|path| path.is_file() && path.starts_with(&project));
         if let Some(path) = picked {
@@ -1621,13 +1632,18 @@ Double-click to open. Drop files on it to move them in.",
         if let Some(dir) = enter {
             self.library_go(&dir);
         }
-        self.apply_folder_cmd(folder_cmd);
+        self.apply_folder_cmd(folder_cmd, acts);
     }
 
-    fn apply_folder_cmd(&mut self, cmd: Option<FolderCmd>) {
+    fn apply_folder_cmd(&mut self, cmd: Option<FolderCmd>, acts: &mut Vec<Act>) {
         match cmd {
             Some(FolderCmd::Color(path, name)) => self.fcol.set(&path, name.as_deref()),
             Some(FolderCmd::Icon(path, name)) => self.fcol.set_icon(&path, name.as_deref()),
+            Some(FolderCmd::Rename(path)) => {
+                let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                acts.push(Act::Dlg(Dlg::RenameFile { path, name }));
+            }
+            Some(FolderCmd::Delete(path)) => acts.push(Act::Dlg(Dlg::DeleteFile(path))),
             None => {}
         }
     }
