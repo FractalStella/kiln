@@ -77,3 +77,11 @@ fn an_animation_no_scene_has_is_warned_about_but_known_ones_are_not() {
     assert_eq!(&text.lines().nth(found[0].line as usize).unwrap()[found[0].col as usize..found[0].end as usize], "wlak");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn emit_signal_with_the_wrong_number_of_values_is_warned_about() {
+    let text = "signal hit(damage, who)\nsignal died\nfunc f():\n\temit_signal(\"hit\", 3, self)\n\temit_signal(\"hit\", 3)\n\temit_signal(\"died\")\n\temit_signal(\"died\", 1)\n\temit_signal(\"other\", 1)\n";
+    let found = super::signal_argument_diags(text);
+    let lines: Vec<u32> = found.iter().map(|d| d.line).collect();
+    assert_eq!(lines, vec![4, 6], "{found:?}");
+}

@@ -324,6 +324,7 @@ pub(crate) fn kiln_extra_diags(project: &Path, file: &Path, text: &str) -> Vec<D
     out.extend(missing_file_diags(project, text));
     out.extend(unknown_group_diags(project, text));
     out.extend(unknown_animation_diags(project, text));
+    out.extend(signal_argument_diags(text));
     let runtime = if file.extension().is_some_and(|e| e == "kn") { file.with_extension("gd") } else { file.to_path_buf() };
     if file.extension().is_some_and(|e| e == "gd" || e == "kn")
         && let Ok(rel) = runtime.strip_prefix(project)
@@ -488,6 +489,70 @@ pub(crate) fn unknown_animation_diags(project: &Path, text: &str) -> Vec<Diag> {
             warn: true,
             code: None,
         });
+    }
+    out
+}
+
+fn top_level_args(args: &str) -> usize {
+    let (mut depth, mut count, mut quote, mut any) = (0i32, 0usize, false, false);
+    for c in args.chars() {
+        match c {
+            '"' => {
+                quote = !quote;
+                any = true;
+            }
+            _ if quote => {}
+            '(' | '[' | '{' => {
+                depth += 1;
+                any = true;
+            }
+            ')' | ']' | '}' => depth -= 1,
+            ',' if depth == 0 => count += 1,
+            c if !c.is_whitespace() => any = true,
+            _ => {}
+        }
+    }
+    if any { count + 1 } else { 0 }
+}
+
+/// Warnings for `emit_signal("hit", 1, 2)` when the script's own `signal hit(damage)` takes a different number of values.
+pub(crate) fn signal_argument_diags(text: &str) -> Vec<Diag> {
+    let mut declared: std::collections::HashMap<String, usize> = Default::default();
+    for line in text.lines() {
+        let Some(rest) = line.trim_start().strip_prefix("signal ") else { continue };
+        let name = rest.split(['(', ' ', '\t']).next().unwrap_or("").trim();
+        let args = rest.find('(').and_then(|o| rest.rfind(')').map(|c| &rest[o + 1..c])).unwrap_or("");
+        if !name.is_empty() {
+            declared.insert(name.to_string(), top_level_args(args));
+        }
+    }
+    let mut out = vec![];
+    if declared.is_empty() {
+        return out;
+    }
+    for (line_no, line) in text.lines().enumerate() {
+        let Some(found) = line.find("emit_signal(") else { continue };
+        let open = found + "emit_signal(".len();
+        let Some(close) = line.rfind(')').filter(|c| *c >= open) else { continue };
+        let inner = &line[open..close];
+        let rest = inner.trim_start();
+        let Some(after) = rest.strip_prefix('"').or_else(|| rest.strip_prefix("&\"")) else { continue };
+        let Some(end) = after.find('"') else { continue };
+        let name = &after[..end];
+        let Some(&want) = declared.get(name) else { continue };
+        let tail = after[end + 1..].trim_start();
+        let given = tail.strip_prefix(',').map_or(0, top_level_args);
+        if given != want {
+            let col = line[..open].chars().count() as u32;
+            out.push(Diag {
+                line: line_no as u32,
+                col,
+                end: col + inner.chars().count() as u32,
+                msg: format!("The signal \"{name}\" takes {want} value(s) but this sends {given}. Receivers get the wrong values or an error"),
+                warn: true,
+                code: None,
+            });
+        }
     }
     out
 }
