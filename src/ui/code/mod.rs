@@ -1,6 +1,7 @@
 pub mod brackets;
 pub mod carets;
 pub mod drag;
+pub mod find;
 pub mod fold;
 pub mod git;
 pub mod highlight;

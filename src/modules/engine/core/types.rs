@@ -117,14 +117,7 @@ pub(super) struct Comp {
     pub at: usize,
 }
 
-#[derive(Clone)]
-pub(super) struct FindBar {
-    pub q: String,
-    pub repl: String,
-    pub replace: bool,
-    pub case: bool,
-    pub focus: bool,
-}
+pub(super) use crate::ui::code::find::FindBar;
 
 #[derive(Clone)]
 pub(crate) struct NodeDrop {

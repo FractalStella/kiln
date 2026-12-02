@@ -841,7 +841,7 @@ impl Engine {
             }
         }
         if do_find {
-            f.find = Some(FindBar { q: String::new(), repl: String::new(), replace: false, case: false, focus: true });
+            f.find = Some(FindBar::opened(false));
         }
         if do_goline {
             acts.push(Act::Dlg(Dlg::GotoLine(String::new())));
@@ -864,99 +864,18 @@ impl Engine {
                 });
             });
         }
-        // find bar
-        let mut find_next: Option<bool> = ui.ctx().data_mut(|d| d.remove_temp::<bool>(egui::Id::new("kiln_find_step")));
-        let mut replace_one = false;
-        let mut replace_all = false;
-        let mut close_find = false;
-        if let Some(fb) = &mut f.find {
+        // find bar: the same bar Code uses (ui::code::find)
+        if f.find.is_some() {
+            let mut picked: Option<(usize, usize)> = None;
             egui::Frame::NONE.inner_margin(egui::Margin::symmetric(8, 2)).show(ui, |ui| {
-                ui.horizontal(|ui| {
-                    let r = ui.add(egui::TextEdit::singleline(&mut fb.q).hint_text("Find").desired_width(180.0));
-                    if fb.focus {
-                        r.request_focus();
-                        fb.focus = false;
-                    }
-                    if r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
-                        find_next = Some(!ui.input(|i| i.modifiers.shift));
-                        r.request_focus();
-                    }
-                    if fb.replace {
-                        ui.add(egui::TextEdit::singleline(&mut fb.repl).hint_text("Replace").desired_width(160.0));
-                    }
-                    crate::forge_ui::toggle(ui, &mut fb.case, "Aa", "");
-                    if ui.button("↑").clicked() {
-                        find_next = Some(false);
-                    }
-                    if ui.button("↓").clicked() {
-                        find_next = Some(true);
-                    }
-                    if ui.button(if fb.replace { "Hide replace" } else { "Replace…" }).clicked() {
-                        fb.replace = !fb.replace;
-                    }
-                    if fb.replace {
-                        if ui.button("Replace").clicked() {
-                            replace_one = true;
-                        }
-                        if ui.button("All").clicked() {
-                            replace_all = true;
-                        }
-                    }
-                    let n = if fb.q.is_empty() {
-                        0
-                    } else if fb.case {
-                        f.text.matches(&fb.q).count()
-                    } else {
-                        f.text.to_lowercase().matches(&fb.q.to_lowercase()).count()
-                    };
-                    ui.label(egui::RichText::new(format!("{n} found")).color(theme::BONE3).size(12.0));
-                    if ui.button("x").clicked() {
-                        close_find = true;
-                    }
-                });
+                let mut t = crate::ui::code::find::Target { text: &mut f.text, cursor: &mut f.cursor, goto: &mut f.goto, select: &mut picked };
+                if let Some(message) = crate::ui::code::find::bar_ui(ui, &mut f.find, &mut t, egui::Id::new(("ide_find_bar", &f.path))) {
+                    notify(Level::Info, message);
+                }
             });
-        }
-        if let Some(fb) = f.find.clone() {
-            if !fb.q.is_empty() {
-                let hay = if fb.case { f.text.clone() } else { f.text.to_lowercase() };
-                let nd = if fb.case { fb.q.clone() } else { fb.q.to_lowercase() };
-                let nl = nd.chars().count();
-                let positions: Vec<usize> = hay.match_indices(&nd).map(|(b, _)| hay[..b].chars().count()).collect();
-                if let Some(fwd) = find_next {
-                    if !positions.is_empty() {
-                        let cur = f.cursor;
-                        let pick = if fwd {
-                            positions
-                                .iter()
-                                .find(|p| {
-                                    **p >= cur + if f.cursor > 0 { 0 } else { 0 }
-                                        && **p > cur.saturating_sub(0).min(usize::MAX).saturating_sub(if cur == 0 { 1 } else { 0 })
-                                })
-                                .or(positions.first())
-                        } else {
-                            positions.iter().rev().find(|p| **p + nl <= cur.saturating_sub(1)).or(positions.last())
-                        };
-                        if let Some(p) = pick {
-                            let (l, c) = line_col(&f.text, *p);
-                            f.goto = Some((l, c));
-                            self.pending_sel = Some((*p, *p + nl));
-                        }
-                    }
-                }
-                if replace_one {
-                    if let Some(p) = positions.iter().find(|p| **p >= f.cursor.saturating_sub(nl)) {
-                        splice(&mut f.text, *p, *p + nl, &fb.repl);
-                    }
-                }
-                if replace_all {
-                    for p in positions.iter().rev() {
-                        splice(&mut f.text, *p, *p + nl, &fb.repl);
-                    }
-                }
+            if picked.is_some() {
+                self.pending_sel = picked;
             }
-        }
-        if close_find {
-            f.find = None;
         }
         let selecting = egui::text_edit::TextEditState::load(&ctx, egui::Id::new(("ide_edit", &f.path)))
             .and_then(|s| s.cursor.char_range())
@@ -1291,15 +1210,19 @@ impl Engine {
                     }
                 }
                 EditorAct::Find(replace) => {
-                    f.find = Some(FindBar { q: String::new(), repl: String::new(), replace, case: false, focus: true });
+                    f.find = Some(FindBar::opened(replace));
                 }
-                EditorAct::FindNext(forward) => {
-                    if f.find.is_none() {
-                        f.find = Some(FindBar { q: String::new(), repl: String::new(), replace: false, case: false, focus: true });
-                    } else {
-                        ctx.data_mut(|d| d.insert_temp(egui::Id::new("kiln_find_step"), forward));
+                EditorAct::FindNext(forward) => match f.find.clone() {
+                    None => f.find = Some(FindBar::opened(false)),
+                    Some(fb) => {
+                        let mut picked: Option<(usize, usize)> = None;
+                        let mut t = crate::ui::code::find::Target { text: &mut f.text, cursor: &mut f.cursor, goto: &mut f.goto, select: &mut picked };
+                        crate::ui::code::find::step(&mut t, &fb.q, !forward);
+                        if picked.is_some() {
+                            self.pending_sel = picked;
+                        }
                     }
-                }
+                },
                 EditorAct::Format => {
                     if let Ok(t) = ember::format(&f.text, style, &Self::class_hint(f)) {
                         f.text = t;

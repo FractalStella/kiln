@@ -3,21 +3,7 @@ use crate::ui::theme;
 use eframe::egui::{self, Key, Modifiers, RichText};
 use std::path::{Path, PathBuf};
 
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct Query {
-    pub text: String,
-    pub with: String,
-    pub regex: bool,
-    pub case: bool,
-    pub word: bool,
-}
-
-#[derive(Clone, Debug, Default)]
-pub struct FindBar {
-    pub q: Query,
-    pub replacing: bool,
-    pub line_mode: bool,
-}
+pub use crate::ui::code::find::{FindBar, Query, find_all, pattern, replace_all};
 
 #[derive(Default)]
 pub struct FolderSearch {
@@ -25,34 +11,6 @@ pub struct FolderSearch {
     pub open: bool,
     pub rows: Vec<Row>,
     pub note: String,
-}
-
-pub fn pattern(q: &Query) -> Result<regex::Regex, String> {
-    let core = if q.regex { q.text.clone() } else { regex::escape(&q.text) };
-    let core = if q.word { format!(r"\b{core}\b") } else { core };
-    regex::RegexBuilder::new(&core).case_insensitive(!q.case).multi_line(true).build().map_err(|e| e.to_string())
-}
-
-fn char_at(text: &str, byte: usize) -> usize {
-    text[..byte].chars().count()
-}
-
-pub fn find_all(text: &str, q: &Query) -> Vec<(usize, usize)> {
-    if q.text.is_empty() {
-        return Vec::new();
-    }
-    let Ok(re) = pattern(q) else { return Vec::new() };
-    re.find_iter(text).filter(|m| m.end() > m.start()).map(|m| (char_at(text, m.start()), char_at(text, m.end()))).collect()
-}
-
-pub fn replace_all(text: &str, q: &Query) -> (String, usize) {
-    if q.text.is_empty() {
-        return (text.to_string(), 0);
-    }
-    let Ok(re) = pattern(q) else { return (text.to_string(), 0) };
-    let n = re.find_iter(text).filter(|m| m.end() > m.start()).count();
-    let with = if q.regex { q.with.clone() } else { q.with.replace('$', "$$") };
-    (re.replace_all(text, with.as_str()).into_owned(), n)
 }
 
 pub fn search_files(files: &[PathBuf], q: &Query, limit: usize) -> Vec<Row> {
@@ -129,130 +87,22 @@ impl Code {
         }
         if kc(Modifiers::COMMAND, Key::H) {
             let q = self.find.as_ref().map(|f| f.q.clone()).unwrap_or_default();
-            self.find = Some(FindBar { q, replacing: true, line_mode: false });
+            self.find = Some(FindBar { q, replacing: true, line_mode: false, focus: true });
         }
     }
 
     pub(super) fn step_find(&mut self, back: bool) {
         let Some(fb) = self.find.clone() else { return };
         let Some(d) = self.docs.get_mut(self.cur) else { return };
-        let hits = find_all(&d.text, &fb.q);
-        if hits.is_empty() {
-            return;
-        }
-        let at = d.cursor;
-        let pick = if back {
-            hits.iter().rev().find(|h| h.0 < at.saturating_sub(1)).or(hits.last())
-        } else {
-            hits.iter().find(|h| h.0 > at).or(hits.first())
-        };
-        if let Some(&(a, b)) = pick {
-            d.select = Some((a, b));
-            d.cursor = a;
-            let (l, c) = crate::ui::code::text::line_col(&d.text, a);
-            d.goto = Some((l, c));
-            d.select = Some((a, b));
-        }
+        let mut t = crate::ui::code::find::Target { text: &mut d.text, cursor: &mut d.cursor, goto: &mut d.goto, select: &mut d.select };
+        crate::ui::code::find::step(&mut t, &fb.q, back);
     }
 
     pub(super) fn find_bar(&mut self, ui: &mut egui::Ui) {
-        let Some(mut fb) = self.find.clone() else { return };
-        let mut close = false;
-        let mut next: Option<bool> = None;
-        let mut replace_one = false;
-        let mut replace_every = false;
-        let count = self.docs.get(self.cur).map(|d| find_all(&d.text, &fb.q).len()).unwrap_or(0);
-        ui.horizontal(|ui| {
-            let r = ui.add(
-                egui::TextEdit::singleline(&mut fb.q.text)
-                    .desired_width(240.0)
-                    .id(egui::Id::new("code_find_bar"))
-                    .hint_text(if fb.line_mode { ":line" } else { "Find" }),
-            );
-            if !r.has_focus() && !r.lost_focus() && ui.memory(|m| m.focused().is_none()) {
-                r.request_focus();
-            }
-            if r.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter)) {
-                next = Some(ui.input(|i| i.modifiers.shift));
-                r.request_focus();
-            }
-            ui.toggle_value(&mut fb.q.case, "Aa").on_hover_text("Match case");
-            ui.toggle_value(&mut fb.q.word, "W").on_hover_text("Whole word");
-            ui.toggle_value(&mut fb.q.regex, ".*").on_hover_text("Regular expression");
-            if fb.q.regex && pattern(&fb.q).is_err() && !fb.q.text.is_empty() {
-                ui.label(RichText::new("bad pattern").color(theme::DANGER));
-            } else if !fb.q.text.is_empty() && !fb.line_mode {
-                ui.label(RichText::new(format!("{count}")).color(theme::BONE3));
-            }
-            if ui.button("↑").on_hover_text("Shift+Enter or Shift+F3").clicked() {
-                next = Some(true);
-            }
-            if ui.button("↓").on_hover_text("Enter or F3").clicked() {
-                next = Some(false);
-            }
-            if theme::quiet_button(ui, "Replace", "Ctrl+H").clicked() {
-                fb.replacing = !fb.replacing;
-            }
-            if ui.input(|i| i.key_pressed(Key::Escape)) || theme::quiet_button(ui, "x", "Esc").clicked() {
-                close = true;
-            }
-        });
-        if fb.replacing {
-            ui.horizontal(|ui| {
-                ui.add(egui::TextEdit::singleline(&mut fb.q.with).desired_width(240.0).hint_text("Replace with"));
-                if ui.button("Replace").clicked() {
-                    replace_one = true;
-                }
-                if ui.button("Replace all").clicked() {
-                    replace_every = true;
-                }
-            });
-        }
-        if ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::F3)) {
-            next = Some(false);
-        }
-        if ui.input_mut(|i| i.consume_key(Modifiers::SHIFT, Key::F3)) {
-            next = Some(true);
-        }
-        fb.line_mode = fb.q.text.starts_with(':');
-        self.find = Some(fb.clone());
-        if let Some(back) = next {
-            if let Some(line) = fb.q.text.strip_prefix(':').and_then(|n| n.trim().parse::<usize>().ok()) {
-                if let Some(d) = self.docs.get_mut(self.cur) {
-                    d.goto = Some((line.saturating_sub(1), 0));
-                }
-                close = true;
-            } else {
-                self.step_find(back);
-            }
-        }
-        if replace_one {
-            if let Some(d) = self.docs.get_mut(self.cur) {
-                let hits = find_all(&d.text, &fb.q);
-                if let Some(&(a, b)) = hits.iter().find(|h| h.0 >= d.cursor).or(hits.first()) {
-                    let piece: String = d.text.chars().skip(a).take(b - a).collect();
-                    let one = Query { text: piece.clone(), ..fb.q.clone() };
-                    let with = if fb.q.regex {
-                        pattern(&fb.q).map(|re| re.replace(&piece, fb.q.with.as_str()).into_owned()).unwrap_or_default()
-                    } else {
-                        fb.q.with.clone()
-                    };
-                    let _ = one;
-                    crate::ui::code::text::splice(&mut d.text, a, b, &with);
-                    d.cursor = a + with.chars().count();
-                }
-            }
-            self.step_find(false);
-        }
-        if replace_every {
-            if let Some(d) = self.docs.get_mut(self.cur) {
-                let (t, n) = replace_all(&d.text, &fb.q);
-                d.text = t;
-                self.output.push(format!("Replaced {n}"));
-            }
-        }
-        if close {
-            self.find = None;
+        let Some(d) = self.docs.get_mut(self.cur) else { return };
+        let mut t = crate::ui::code::find::Target { text: &mut d.text, cursor: &mut d.cursor, goto: &mut d.goto, select: &mut d.select };
+        if let Some(message) = crate::ui::code::find::bar_ui(ui, &mut self.find, &mut t, egui::Id::new("code_find_bar")) {
+            self.output.push(message);
         }
     }
 

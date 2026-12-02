@@ -479,11 +479,11 @@ impl Code {
         }
         if kc(Modifiers::COMMAND, Key::G) {
             self.find =
-                Some(search::FindBar { q: search::Query { text: ":".into(), ..Default::default() }, replacing: false, line_mode: true });
+                Some(search::FindBar { q: search::Query { text: ":".into(), ..Default::default() }, replacing: false, line_mode: true, focus: true });
         }
         if kc(Modifiers::COMMAND, Key::F) {
             let q = self.find.as_ref().map(|f| f.q.clone()).unwrap_or_default();
-            self.find = Some(search::FindBar { q, replacing: false, line_mode: false });
+            self.find = Some(search::FindBar { q, replacing: false, line_mode: false, focus: true });
         }
         if kc(Modifiers::NONE, Key::F12) {
             if let Some(i) = self.current().map(|d| d.cursor) {
