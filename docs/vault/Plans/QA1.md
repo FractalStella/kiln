@@ -48,6 +48,6 @@ Rule: work through these one by one, commit and push each fix, no tests until al
 - [x] Q31 (2026-12-02: success toast "Connected to GitHub as ..." in Git and Team; sign-in prompt unchanged) "Connect GitHub" does nothing (maybe already logged in: then say so).
 - [x] Q32 (2026-12-02: Ctrl+Enter adds the card and keeps the box open) Board: Ctrl+Enter adds another card.
 - [ ] Q33 More icons and colour across Kiln; less dev-looking.
-- [ ] Q37 Git diff: highlight the changed characters inside changed lines.
+- [x] Q37 (2026-12-02: changed characters highlighted in paired -/+ lines) Git diff: highlight the changed characters inside changed lines.
 - [ ] Q38 Git tracker: no scrolling that hides the Push button; better layout.
 - [ ] Q40 Assets: good previews to find things fast.

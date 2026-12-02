@@ -33,6 +33,39 @@ pub(super) struct DiffRow {
     pub old: Option<u32>,
     pub new: Option<u32>,
     pub text: String,
+    pub changed: Option<(usize, usize)>,
+}
+
+fn mark_changes(rows: &mut [DiffRow]) {
+    let mut i = 0;
+    while i < rows.len() {
+        if rows[i].kind != '-' {
+            i += 1;
+            continue;
+        }
+        let start = i;
+        while i < rows.len() && rows[i].kind == '-' {
+            i += 1;
+        }
+        let mid = i;
+        while i < rows.len() && rows[i].kind == '+' {
+            i += 1;
+        }
+        if mid - start != i - mid {
+            continue;
+        }
+        for k in 0..mid - start {
+            let a: Vec<char> = rows[start + k].text.chars().collect();
+            let b: Vec<char> = rows[mid + k].text.chars().collect();
+            let pre = a.iter().zip(&b).take_while(|(x, y)| x == y).count();
+            let suf = a[pre..].iter().rev().zip(b[pre..].iter().rev()).take_while(|(x, y)| x == y).count();
+            if pre + suf >= a.len().min(b.len()) && a.len() == b.len() {
+                continue;
+            }
+            rows[start + k].changed = Some((pre, a.len() - suf));
+            rows[mid + k].changed = Some((pre, b.len() - suf));
+        }
+    }
 }
 
 pub(super) fn diff_rows(lines: &[String]) -> Vec<DiffRow> {
@@ -44,7 +77,7 @@ pub(super) fn diff_rows(lines: &[String]) -> Vec<DiffRow> {
             old = number(rest);
             new = rest.split_once('+').map_or(0, |x| number(x.1));
             inside = true;
-            out.push(DiffRow { kind: '@', old: None, new: None, text: format!("From line {}", new.max(1)) });
+            out.push(DiffRow { kind: '@', old: None, new: None, text: format!("From line {}", new.max(1)), changed: None });
             continue;
         }
         if !inside || line.is_empty() {
@@ -61,8 +94,9 @@ pub(super) fn diff_rows(lines: &[String]) -> Vec<DiffRow> {
         };
         old += u32::from(a.is_some());
         new += u32::from(b.is_some());
-        out.push(DiffRow { kind, old: a, new: b, text });
+        out.push(DiffRow { kind, old: a, new: b, text, changed: None });
     }
+    mark_changes(&mut out);
     out
 }
 
@@ -80,6 +114,13 @@ fn draw_row(ui: &mut egui::Ui, row: &DiffRow) {
     let (rect, _) = ui.allocate_exact_size(vec2(width, 17.0), egui::Sense::hover());
     let paint = ui.painter();
     paint.rect_filled(rect, 0.0, fill);
+    if let Some((from, to)) = row.changed.filter(|(a, b)| b > a) {
+        let a = text.pos_from_cursor(egui::text::CCursor::new(from));
+        let b = text.pos_from_cursor(egui::text::CCursor::new(to));
+        let strong = if row.kind == '+' { theme::SUCCESS } else { theme::DANGER };
+        let at = rect.left_top() + vec2(gutter, (17.0 - text.size().y) / 2.0);
+        paint.rect_filled(egui::Rect::from_min_max(at + vec2(a.min.x, 1.0), at + vec2(b.min.x.max(a.min.x + 3.0), 16.0)), 2.0, theme::a(strong, 90));
+    }
     for (n, x) in [(row.old, 36.0), (row.new, 74.0)] {
         if let Some(n) = n {
             paint.text(rect.left_center() + vec2(x, 0.0), egui::Align2::RIGHT_CENTER, n, egui::FontId::monospace(11.0), theme::BONE3);
