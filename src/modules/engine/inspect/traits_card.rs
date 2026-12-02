@@ -89,8 +89,14 @@ impl Engine {
                 if linkable {
                     let id: egui::Id = egui::Id::new(if item.n == "zoom" { "zoom_link" } else { "scale_link" });
                     let mut linked: bool = ui.data(|data| data.get_temp::<bool>(id)).unwrap_or(item.n == "zoom");
-                    if ui
-                        .add_sized([20.0, 20.0], egui::Button::selectable(linked, RichText::new("⇔").size(11.0)))
+                    let column = ui.max_rect();
+                    let spot = egui::Rect::from_center_size(egui::pos2(column.left() + width - 13.0, column.center().y), vec2(22.0, 20.0));
+                    let hit = ui.interact(spot, id.with("toggle"), egui::Sense::click());
+                    if linked || hit.hovered() {
+                        ui.painter().rect_filled(spot, 4.0, if linked { theme::EMBER.gamma_multiply(0.25) } else { theme::INK3 });
+                    }
+                    ui.painter().text(spot.center(), egui::Align2::CENTER_CENTER, "⇔", egui::FontId::proportional(12.0), if linked { theme::EMBER_HI } else { theme::BONE3 });
+                    if hit
                         .on_hover_text(if linked {
                             "Linked: all sizes change together. Click to unlink"
                         } else {

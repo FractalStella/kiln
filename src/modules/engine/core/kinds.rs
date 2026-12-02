@@ -217,9 +217,9 @@ pub fn family(class: &str) -> Family {
 
 pub fn family_color(family: Family) -> Color32 {
     match family {
-        Family::ThreeD => Color32::from_rgb(228, 150, 96),
-        Family::TwoD => Color32::from_rgb(108, 196, 196),
-        Family::Screen => Color32::from_rgb(160, 196, 116),
+        Family::ThreeD => Color32::from_rgb(240, 128, 128),
+        Family::TwoD => Color32::from_rgb(140, 168, 244),
+        Family::Screen => Color32::from_rgb(140, 224, 150),
         Family::Other => Color32::from_rgb(190, 184, 178),
     }
 }

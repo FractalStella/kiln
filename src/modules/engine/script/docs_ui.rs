@@ -526,7 +526,7 @@ impl Engine {
                 egui::ScrollArea::vertical().id_salt("docs_list").auto_shrink([false, false]).show(ui, |ui| {
                     ui.set_width(list_w - 14.0);
                     if st.query.trim().is_empty() {
-                        for g in GROUPS { let list: Vec<&docs::Entry> = d.entries.iter().filter(|e| e.group == *g).collect(); if list.is_empty() { continue; } egui::CollapsingHeader::new(*g).default_open(*g == "Guide" || *g == "Language").show(ui, |ui| { for e in list { let on = st.cur == Some(Target::Entry(e.id.clone())); if ui.selectable_label(on, &e.title).clicked() { nav = Some(Target::Entry(e.id.clone())); } } }); }
+                        for g in GROUPS { let list: Vec<&docs::Entry> = d.entries.iter().filter(|e| e.group == *g).collect(); if list.is_empty() { continue; } egui::CollapsingHeader::new(*g).default_open(*g == "Guide").show(ui, |ui| { for e in list { let on = st.cur == Some(Target::Entry(e.id.clone())); if ui.selectable_label(on, &e.title).clicked() { nav = Some(Target::Entry(e.id.clone())); } } }); }
                         let mut kiln: Vec<&docs::ClassDoc> = d.classes.values().filter(|c| c.origin == Origin::Kiln).collect(); kiln.sort_by(|a, b| a.name.cmp(&b.name));
                         egui::CollapsingHeader::new(format!("Kiln plugins ({})", kiln.len())).show(ui, |ui| { for c in kiln { let on = matches!(&st.cur, Some(Target::Class(n)) | Some(Target::Member(n, _)) if *n == c.name); if ui.selectable_label(on, &c.name).clicked() { nav = Some(Target::Class(c.name.clone())); } } });
                         let family = |name: &str| -> &'static str {

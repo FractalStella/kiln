@@ -60,3 +60,6 @@ Owner rule: every module works with git and merges properly, by Kiln, no extra s
 
 ## Node editors share one kit (2026-12-02)
 src/ui/nodekit.rs: selection (Picks), groups and bend points (Layout, stored in each graph with serde default), Shift+drag / Ctrl+click / Ctrl+G / double-click a line. Used by Model nodes (scene3d/nodeui.rs) and Texture Nodes (nodes.rs). Story keeps its own older version; Forge's visual shader uses Godot frames and reroute nodes so files stay Godot files.
+
+## Forge looks familiar to Godot users (2026-12-02)
+Owner compared Forge with Godot and VS Code. Inspector values fill one aligned column (like Godot); a resource is one field (click to expand its values) plus a ▾ menu; node families use Godot's colours (2D blue, 3D red, UI green) because orange already means "selected" in Kiln; the code editor shows each line's problem at the end of the line (VS Code "error lens"); the Reference lists every Godot class by group and has a Jump bar.
