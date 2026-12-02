@@ -100,6 +100,12 @@ pub struct Graph {
     pub links: Vec<Link>,
     #[serde(default)]
     pub next: u32,
+    #[serde(default, skip_serializing_if = "is_plain")]
+    pub layout: crate::ui::nodekit::Layout,
+}
+
+fn is_plain(l: &crate::ui::nodekit::Layout) -> bool {
+    l.groups.is_empty() && l.bends.is_empty()
 }
 
 impl Graph {
@@ -115,6 +121,7 @@ impl Graph {
     pub fn remove(&mut self, id: u32) {
         self.nodes.retain(|n| n.id != id);
         self.links.retain(|l| l.from != id && l.to != id);
+        self.layout.forget(id);
     }
     pub fn source(&self, to: u32, input: usize) -> Option<Link> {
         self.links.iter().find(|l| l.to == to && l.input == input).copied()

@@ -52,6 +52,8 @@ pub struct VsEd {
     pub selected: Option<i64>,
     pub pan: Vec2,
     pub dragging: Option<(i64, Vec2)>,
+    pub picks: std::collections::BTreeSet<i64>,
+    pub marquee: Option<Pos2>,
     pub wire: Option<(i64, i64, i64)>,
     pub add_at: Pos2,
     pub search: String,
@@ -275,7 +277,7 @@ impl Engine {
                     ui.checkbox(&mut self.xf.x.vs.show_code, "Show the code");
                     ui.label(
                         RichText::new(
-                            "Right-click the board to add a node. Drag from socket to socket. Right-click a wire's input to cut it.",
+                            "Right-click the board to add a node. Drag from socket to socket. Right-click a wire's input to cut it. Shift+drag selects several, Ctrl+click adds one, double-click a wire adds a bend point.",
                         )
                         .size(11.0)
                         .color(theme::BONE3),
@@ -331,15 +333,20 @@ impl Engine {
         painter.rect_filled(board, 4.0, theme::INK0);
         let pan: Vec2 = self.xf.x.vs.pan;
         let nodes: Vec<Value> = graph["nodes"].as_array().cloned().unwrap_or_default();
+        let find = |id: i64| nodes.iter().find(|node| node["id"].as_i64() == Some(id));
+        let spot = |node: &Value| vec2(node["x"].as_f64().unwrap_or(0.0) as f32, node["y"].as_f64().unwrap_or(0.0) as f32);
+        let picks = self.xf.x.vs.picks.clone();
         let place = |node: &Value, dragging: &Option<(i64, Vec2)>| -> Pos2 {
             let id: i64 = node["id"].as_i64().unwrap_or(0);
             let base: Vec2 = match dragging {
                 Some((moving, at)) if *moving == id => *at,
-                _ => vec2(node["x"].as_f64().unwrap_or(0.0) as f32, node["y"].as_f64().unwrap_or(0.0) as f32),
+                Some((moving, at)) if picks.contains(&id) && picks.contains(moving) => {
+                    spot(node) + find(*moving).map_or(Vec2::ZERO, |m| *at - spot(m))
+                }
+                _ => spot(node),
             };
             board.min + pan + base
         };
-        let find = |id: i64| nodes.iter().find(|node| node["id"].as_i64() == Some(id));
         for frame in nodes.iter().filter(|n| n["frame"].is_object()) {
             let rect = Rect::from_min_size(place(frame, &self.xf.x.vs.dragging), node_size(frame));
             let tint = frame["frame"]["tint"]
@@ -379,6 +386,14 @@ impl Engine {
             over_node |= body.hovered();
             if body.clicked() || body.drag_started() {
                 self.xf.x.vs.selected = Some(id);
+                let picks = &mut self.xf.x.vs.picks;
+                if ui.input(|i| i.modifiers.command) {
+                    if !picks.remove(&id) {
+                        picks.insert(id);
+                    }
+                } else if !picks.contains(&id) {
+                    *picks = std::collections::BTreeSet::from([id]);
+                }
             }
             if body.drag_started() {
                 self.xf.x.vs.dragging = Some((id, origin - board.min - pan));
@@ -393,6 +408,15 @@ impl Engine {
             if body.drag_stopped() {
                 if let Some((moving, at)) = self.xf.x.vs.dragging {
                     edits.push(("move", vec![json!(moving), json!(at.x), json!(at.y)]));
+                    if self.xf.x.vs.picks.contains(&moving) {
+                        let d = find(moving).map_or(Vec2::ZERO, |m| at - spot(m));
+                        for other in self.xf.x.vs.picks.iter().filter(|o| **o != moving) {
+                            if let Some(n) = find(*other) {
+                                let to = spot(n) + d;
+                                edits.push(("move", vec![json!(other), json!(to.x), json!(to.y)]));
+                            }
+                        }
+                    }
                 }
             }
             body.context_menu(|ui| {
@@ -401,7 +425,7 @@ impl Engine {
                     ui.close();
                 }
             });
-            let chosen: bool = self.xf.x.vs.selected == Some(id);
+            let chosen: bool = self.xf.x.vs.selected == Some(id) || self.xf.x.vs.picks.contains(&id);
             painter.rect_filled(rect, 5.0, theme::INK2);
             painter.rect_stroke(
                 rect,
@@ -491,8 +515,55 @@ impl Engine {
                 self.xf.x.vs.dragging = None;
             }
         }
-        if response.dragged() && !over_node && self.xf.x.vs.wire.is_none() {
+        let shift = ui.input(|i| i.modifiers.shift);
+        if response.drag_started() && shift && !over_node {
+            self.xf.x.vs.marquee = response.interact_pointer_pos();
+        }
+        if let (Some(from), Some(p)) = (self.xf.x.vs.marquee, pointer) {
+            let r = Rect::from_two_pos(from, p);
+            painter.rect(r, 2.0, Color32::from_rgba_unmultiplied(255, 140, 50, 24), Stroke::new(1.0, theme::EMBER_HI), StrokeKind::Inside);
+            if !ui.input(|i| i.pointer.primary_down()) {
+                if !ui.input(|i| i.modifiers.command) {
+                    self.xf.x.vs.picks.clear();
+                }
+                for node in &nodes {
+                    if r.intersects(Rect::from_min_size(place(node, &None), node_size(node))) {
+                        self.xf.x.vs.picks.insert(node["id"].as_i64().unwrap_or(0));
+                    }
+                }
+                self.xf.x.vs.marquee = None;
+            }
+        }
+        if response.dragged() && !over_node && self.xf.x.vs.wire.is_none() && self.xf.x.vs.marquee.is_none() && !shift {
             self.xf.x.vs.pan += response.drag_delta();
+        }
+        if response.double_clicked()
+            && !over_node
+            && let Some(p) = response.interact_pointer_pos()
+        {
+            let mut best: Option<(f32, [i64; 4])> = None;
+            for link in graph["links"].as_array().into_iter().flatten() {
+                let value = |key: &str| link[key].as_i64().unwrap_or(0);
+                let (Some(from), Some(to)) = (find(value("from_node")), find(value("to_node"))) else { continue };
+                let a = port_at(place(from, &None), from, true, value("from_port") as usize);
+                let b = port_at(place(to, &None), to, false, value("to_port") as usize);
+                let pts = wire_points(a, b);
+                let d = pts
+                    .windows(2)
+                    .map(|s| {
+                        let ab = s[1] - s[0];
+                        let t = if ab.length_sq() < 1e-6 { 0.0 } else { ((p - s[0]).dot(ab) / ab.length_sq()).clamp(0.0, 1.0) };
+                        p.distance(s[0] + ab * t)
+                    })
+                    .fold(f32::MAX, f32::min);
+                if best.is_none_or(|b| d < b.0) {
+                    best = Some((d, [value("from_node"), value("from_port"), value("to_node"), value("to_port")]));
+                }
+            }
+            if let Some((_, [f, fp, t, tp])) = best.filter(|b| b.0 < 10.0) {
+                let w = p - board.min - pan;
+                edits.push(("reroute", vec![json!(f), json!(fp), json!(t), json!(tp), json!(w.x - 20.0), json!(w.y - 10.0)]));
+            }
         }
         if response.hovered() && !over_node {
             let scroll: Vec2 = ui.input(|i| i.smooth_scroll_delta);
@@ -503,10 +574,11 @@ impl Engine {
                 self.xf.x.vs.add_at = pos2(at.x - board.min.x - pan.x, at.y - board.min.y - pan.y);
             }
         }
-        if let Some(chosen) = self.xf.x.vs.selected {
-            if response.hovered() && chosen > 1 && ui.input(|i| i.key_pressed(egui::Key::Delete)) && ui.memory(|m| m.focused().is_none()) {
-                edits.push(("remove", vec![json!(chosen)]));
-                self.xf.x.vs.selected = None;
+        if response.hovered() && ui.input(|i| i.key_pressed(egui::Key::Delete)) && ui.memory(|m| m.focused().is_none()) {
+            let mut gone: std::collections::BTreeSet<i64> = std::mem::take(&mut self.xf.x.vs.picks);
+            gone.extend(self.xf.x.vs.selected.take());
+            for id in gone.into_iter().filter(|id| *id > 1) {
+                edits.push(("remove", vec![json!(id)]));
             }
         }
         let at: Pos2 = self.xf.x.vs.add_at;

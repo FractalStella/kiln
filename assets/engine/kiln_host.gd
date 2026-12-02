@@ -1146,6 +1146,18 @@ func _api_vs_edit(a):
 		"disconnect":
 			_vs_keep()
 			vs_res.disconnect_nodes(kind, int(a[2]), int(a[3]), int(a[4]), int(a[5]))
+		"reroute":
+			var src = vs_res.get_node(kind, int(a[2]))
+			if src == null:
+				return _err("No such node")
+			var bend := VisualShaderNodeReroute.new()
+			bend.set("port_type", src.get_output_port_type(int(a[3])))
+			var rid := vs_res.get_valid_node_id(kind)
+			_vs_keep()
+			vs_res.add_node(kind, bend, Vector2(a[6], a[7]), rid)
+			vs_res.disconnect_nodes(kind, int(a[2]), int(a[3]), int(a[4]), int(a[5]))
+			vs_res.connect_nodes_forced(kind, int(a[2]), int(a[3]), rid, 0)
+			vs_res.connect_nodes_forced(kind, rid, 0, int(a[4]), int(a[5]))
 		"default":
 			var node = vs_res.get_node(kind, int(a[2]))
 			var value = str_to_var(str(a[4]))

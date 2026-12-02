@@ -6,6 +6,7 @@ use crate::texgen::{
     animenc::{self, Format},
     ui::{self, FlipSettings, PrevOpts, Preview, SharedGpu},
 };
+use crate::ui::nodekit::{self, Picks, Wire};
 use egui::{Color32, Pos2, Rect, Stroke, pos2, vec2};
 use serde::{Deserialize, Serialize};
 
@@ -55,6 +56,7 @@ struct NodesTab {
     flip: FlipSettings,
     fit_for: Option<u32>,
     out_fps: f32,
+    picks: Picks,
 }
 fn parse_graph_msg(payload: &str) -> Option<(u32, Graph)> {
     let v: serde_json::Value = serde_json::from_str(payload).ok()?;
@@ -112,6 +114,7 @@ impl NodesTab {
             flip: FlipSettings::default(),
             fit_for: None,
             out_fps: 12.0,
+            picks: Picks::default(),
         }
     }
     fn graph(&self) -> Option<Graph> {
@@ -194,16 +197,24 @@ impl NodesTab {
         sc.show(ui, &mut scene, |ui| {
             let ptr =
                 ui.ctx().layer_transform_from_global(ui.layer_id()).and_then(|tr| ui.input(|i| i.pointer.latest_pos()).map(|p| tr * p));
+            let same = |p: Pos2| p;
+            let rects: Vec<(u32, Rect)> = g.nodes.iter().map(|n| (n.id, Rect::from_min_size(pos2(n.x, n.y), vec2(NODE_W, node_h(g, n.id))))).collect();
+            let rect_of = |id: u32| rects.iter().find(|r| r.0 == id).map(|r| r.1);
+            let mut wires: Vec<Wire> = vec![];
             for n in &g.nodes {
-                let ty = n.ty;
-                for port in 0..anim::ndef(ty).inputs.len() {
-                    if let Some(s) = n.inp[port] {
-                        if g.node(s).is_some() {
-                            wire(ui.painter(), out_pos(g, s), in_pos(g, n.id, port), Stroke::new(3.0, Color32::from_rgb(189, 178, 168)));
-                        }
+                for port in 0..anim::ndef(n.ty).inputs.len() {
+                    if let Some(s) = n.inp[port].filter(|s| g.node(*s).is_some()) {
+                        wires.push(Wire {
+                            key: nodekit::link_key(s, 0, n.id, port),
+                            a: out_pos(g, s),
+                            b: in_pos(g, n.id, port),
+                            stroke: Stroke::new(3.0, Color32::from_rgb(189, 178, 168)),
+                        });
                     }
                 }
             }
+            nodekit::draw_frames(ui, &g.layout, &rect_of, &same);
+            nodekit::draw_wires(ui, &g.layout, &wires, &same);
             if let (Some(l), Some(p)) = (&link, ptr) {
                 wire(ui.painter(), out_pos(g, l.from), p, Stroke::new(3.0, ui::ACCENT));
             }
@@ -225,12 +236,13 @@ impl NodesTab {
                 ui.painter().rect_filled(r, 3.0, Color32::from_rgb(38, 30, 28));
                 let head = Rect::from_min_size(r.min, vec2(NODE_W, HEAD));
                 ui.painter().rect_filled(head, 3.0, Color32::from_rgb(d.color[0], d.color[1], d.color[2]));
+                let lit = sel == Some(id) || self.picks.set.contains(&id);
                 ui.painter().rect_stroke(
                     r,
                     3.0,
                     Stroke::new(
-                        if sel == Some(id) { 3.0 } else { 1.5 },
-                        if sel == Some(id) { Color32::from_rgb(140, 200, 80) } else { Color32::from_gray(15) },
+                        if lit { 3.0 } else { 1.5 },
+                        if lit { Color32::from_rgb(140, 200, 80) } else { Color32::from_gray(15) },
                     ),
                     egui::StrokeKind::Outside,
                 );
@@ -244,12 +256,16 @@ impl NodesTab {
                 let hr = ui.interact(head, egui::Id::unique(("nhead", id)), egui::Sense::click_and_drag());
                 if hr.clicked() || hr.drag_started() {
                     sel = Some(id);
+                    self.picks.click(id, ui.input(|i| i.modifiers.command));
                 }
                 if hr.dragged() {
                     let dl = hr.drag_delta();
-                    let n = g.node_mut(id).unwrap();
-                    n.x += dl.x;
-                    n.y += dl.y;
+                    for m in self.picks.moving(id) {
+                        if let Some(n) = g.node_mut(m) {
+                            n.x += dl.x;
+                            n.y += dl.y;
+                        }
+                    }
                     changed = true;
                 }
                 if ty != Ty::Out {
@@ -456,8 +472,22 @@ impl NodesTab {
                     );
                 }
             }
-            if let Some(i) = remove {
+            let area = ui.clip_rect();
+            let kit = nodekit::interact(ui, ("tex_nodes", self.sel_tex), area, &mut g.layout, &mut self.picks, &wires, &rects, &same, &same);
+            for (id, d) in kit.moves {
+                if let Some(n) = g.node_mut(id) {
+                    n.x += d.x;
+                    n.y += d.y;
+                }
+            }
+            changed |= kit.changed;
+            let mut gone: Vec<u32> = remove.into_iter().collect();
+            if ui.rect_contains_pointer(area) && !ui.ctx().egui_wants_keyboard_input() && ui.input(|i| i.key_pressed(egui::Key::Delete)) {
+                gone.extend(self.picks.set.iter().copied().filter(|id| *id != OUT_ID));
+            }
+            for i in gone {
                 g.remove(i);
+                self.picks.set.remove(&i);
                 if sel == Some(i) {
                     sel = None;
                 }
@@ -593,7 +623,8 @@ impl Tab for NodesTab {
                 crate::theme::enabled_group(ui, has_graph, "Open or start a graph first", |ui| {
                     ui.menu_button("+ Add node", |ui| {
                         for ty in ADDABLE {
-                            if ui.button(anim::ndef(*ty).label).clicked() {
+                            let d = anim::ndef(*ty);
+                            if nodekit::add_item(ui, d.label, d.group, Color32::from_rgb(d.color[0], d.color[1], d.color[2])).clicked() {
                                 add = Some(*ty);
                                 ui.close();
                             }
@@ -732,9 +763,17 @@ impl Tab for NodesTab {
                         })
                     });
                     let mut g2 = g.clone();
+                    let hint = ui.max_rect();
                     if self.editor(ui, &mut g2) {
                         self.set_graph(Some(g2));
                     }
+                    ui.painter().text(
+                        hint.left_bottom() + vec2(8.0, -6.0),
+                        egui::Align2::LEFT_BOTTOM,
+                        nodekit::HINT,
+                        egui::FontId::proportional(11.0),
+                        theme::BONE3,
+                    );
                 }
                 None => {
                     let r = ui.max_rect();

@@ -55,7 +55,6 @@ Every item above is assigned to R8–R17 in [[Engine]] ("Roadmap 2"). Items belo
 ## 2026-11-28 Full audit
 
 ## 2026-11-28 QA sweep, batch 1
-- KLN-141/144/116 done for Story only.
 
 ## QA sweep, second half (2026-11-28)
 

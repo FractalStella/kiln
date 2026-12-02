@@ -37,3 +37,5 @@ Left tool column, top header with mode (Object/Edit) + select modes, outliner to
 - F10: clearer error messages.
 - G7: side panel values no longer cut off.
 - Source: the board cards 238-290 and Plans/AimCheck, AimCheck2. Written 2026-11-30 from those lists; each line was not re-checked in the code.
+
+- 2026-12-02: node editor: Shift+drag select, Ctrl+G groups, double-click a line to bend it (see Decisions "Node editors share one kit").

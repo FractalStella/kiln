@@ -120,3 +120,5 @@ Host changes of the same night: READY 2 protocol version, input via `Input.parse
 - Source: the board cards 238-290 and Plans/AimCheck, AimCheck2. Written 2026-11-30 from those lists; each line was not re-checked in the code.
 
 - 2026-12-01: Library Rescan, Text Rescan events and Ledger Refresh removed: they follow the file watcher.
+
+- 2026-12-02: node editor: Shift+drag select, Ctrl+G groups, double-click a line to bend it (see Decisions "Node editors share one kit").

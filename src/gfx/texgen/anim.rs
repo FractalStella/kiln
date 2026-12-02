@@ -199,6 +199,8 @@ pub struct Graph {
     pub glow: [u8; 3],
     #[serde(default)]
     pub quick: Option<QuickOpts>,
+    #[serde(default)]
+    pub layout: crate::ui::nodekit::Layout,
 }
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Outs {
@@ -232,7 +234,7 @@ pub struct GodotLook {
 }
 impl Graph {
     pub fn new_empty() -> Graph {
-        let mut g = Graph { nodes: vec![], next_id: 1, cols: 1, rows: 1, glow: [255, 207, 106], quick: None };
+        let mut g = Graph { nodes: vec![], next_id: 1, cols: 1, rows: 1, glow: [255, 207, 106], quick: None, layout: Default::default() };
         g.nodes.push(Node { id: OUT_ID, ty: Ty::Out, x: 560.0, y: 40.0, p: [0.0; 5], sel: 0, inp: [None; 8] });
         g
     }
@@ -274,6 +276,7 @@ impl Graph {
             return;
         }
         self.nodes.retain(|n| n.id != id);
+        self.layout.forget(id);
         for n in &mut self.nodes {
             for s in n.inp.iter_mut() {
                 if *s == Some(id) {

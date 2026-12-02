@@ -1,4 +1,5 @@
 use super::graph::{Book, Edit, Graph, Link, Ty};
+use crate::ui::nodekit::{self, Picks, Wire};
 use egui::{Align2, Color32, FontId, Pos2, Rect, Sense, Stroke, StrokeKind, pos2, vec2};
 
 pub const WIDTH: f32 = 196.0;
@@ -14,6 +15,7 @@ pub struct View {
     adding: Option<Pos2>,
     search: String,
     pub framed: bool,
+    picks: Picks,
 }
 
 pub fn socket_colour(t: Ty) -> Color32 {
@@ -79,7 +81,7 @@ pub fn show(ui: &mut egui::Ui, graph: &mut Graph, book: &Book, view: &mut View, 
         let lo = graph.nodes.iter().fold([f32::MAX; 2], |a, n| [a[0].min(n.at[0]), a[1].min(n.at[1])]);
         view.pan = vec2(24.0 - lo[0], 24.0 - lo[1]);
     }
-    if back.dragged() && view.moving.is_none() && view.pulling.is_none() {
+    if back.dragged() && view.moving.is_none() && view.pulling.is_none() && !view.picks.busy() && !ui.input(|i| i.modifiers.shift) {
         view.pan += back.drag_delta();
     }
     if back.hovered() {
@@ -97,14 +99,30 @@ pub fn show(ui: &mut egui::Ui, graph: &mut Graph, book: &Book, view: &mut View, 
         painter.line_segment([pos2(area.left(), y), pos2(area.right(), y)], Stroke::new(1.0, Color32::from_white_alpha(8)));
         y += step;
     }
-    for l in &graph.links {
-        let Some(t) = graph.node(l.from).and_then(|n| book.def(&n.key)).and_then(|d| d.outputs.get(l.out)).map(|o| o.1) else { continue };
-        curve(
-            &painter,
-            socket_out(graph, origin, l.from, l.out),
-            socket_in(graph, book, origin, l.to, l.input),
-            Stroke::new(2.0, socket_colour(t)),
-        );
+    let to_screen = |p: Pos2| p + origin;
+    let to_world = |p: Pos2| p - origin;
+    let rects: Vec<(u32, Rect)> =
+        graph.nodes.iter().map(|n| (n.id, Rect::from_min_size(pos2(n.at[0], n.at[1]), vec2(WIDTH, height(graph, book, n.id))))).collect();
+    let rect_of = |id: u32| rects.iter().find(|r| r.0 == id).map(|r| r.1);
+    let wires: Vec<Wire> = graph
+        .links
+        .iter()
+        .filter_map(|l| {
+            let t = graph.node(l.from).and_then(|n| book.def(&n.key)).and_then(|d| d.outputs.get(l.out)).map(|o| o.1)?;
+            Some(Wire {
+                key: nodekit::link_key(l.from, l.out, l.to, l.input),
+                a: socket_out(graph, origin, l.from, l.out) - origin.to_pos2().to_vec2(),
+                b: socket_in(graph, book, origin, l.to, l.input) - origin.to_pos2().to_vec2(),
+                stroke: Stroke::new(2.0, socket_colour(t)),
+            })
+        })
+        .collect();
+    {
+        let clip = ui.new_child(egui::UiBuilder::new().max_rect(area));
+        let mut clip = clip;
+        clip.set_clip_rect(area);
+        nodekit::draw_frames(&clip, &graph.layout, &rect_of, &to_screen);
+        nodekit::draw_wires(&clip, &graph.layout, &wires, &to_screen);
     }
     let pointer = ui.input(|i| i.pointer.latest_pos());
     let released = ui.input(|i| i.pointer.primary_released());
@@ -128,8 +146,8 @@ pub fn show(ui: &mut egui::Ui, graph: &mut Graph, book: &Book, view: &mut View, 
             frame,
             6.0,
             Stroke::new(
-                if view.picked == Some(id) { 2.0 } else { 1.0 },
-                if view.picked == Some(id) { crate::theme::EMBER_HI } else { crate::theme::LINE },
+                if view.picked == Some(id) || view.picks.set.contains(&id) { 2.0 } else { 1.0 },
+                if view.picked == Some(id) || view.picks.set.contains(&id) { crate::theme::EMBER_HI } else { crate::theme::LINE },
             ),
             StrokeKind::Outside,
         );
@@ -137,6 +155,7 @@ pub fn show(ui: &mut egui::Ui, graph: &mut Graph, book: &Book, view: &mut View, 
         let grip = ui.interact(head.intersect(area), ui.id().with(("node_head", id)), Sense::click_and_drag()).on_hover_text(def.tip);
         if grip.clicked() || grip.drag_started() {
             view.picked = Some(id);
+            view.picks.click(id, ui.input(|i| i.modifiers.command));
         }
         if grip.drag_started() {
             if let Some(p) = pointer {
@@ -286,13 +305,18 @@ pub fn show(ui: &mut egui::Ui, graph: &mut Graph, book: &Book, view: &mut View, 
         view.pulling = Some(p);
     }
     if let Some((id, grab)) = view.moving {
-        if let Some(p) = pointer {
-            if let Some(n) = graph.nodes.iter_mut().find(|n| n.id == id) {
-                let to = p + grab - origin;
-                if n.at != [to.x, to.y] {
-                    n.at = [to.x, to.y];
-                    changed = true;
+        if let Some(p) = pointer
+            && let Some(old) = graph.node(id).map(|n| n.at)
+        {
+            let to = p + grab - origin;
+            let d = vec2(to.x - old[0], to.y - old[1]);
+            if d != vec2(0.0, 0.0) {
+                for m in view.picks.moving(id) {
+                    if let Some(n) = graph.nodes.iter_mut().find(|n| n.id == m) {
+                        n.at = [n.at[0] + d.x, n.at[1] + d.y];
+                    }
                 }
+                changed = true;
             }
         }
         if released {
@@ -314,18 +338,30 @@ pub fn show(ui: &mut egui::Ui, graph: &mut Graph, book: &Book, view: &mut View, 
         }
         ui.ctx().request_repaint();
     }
-    let delete =
-        back.hovered() && ui.input(|i| i.key_pressed(egui::Key::Delete) || i.key_pressed(egui::Key::X)) && !ui.ctx().text_edit_focused();
-    if delete {
-        if let Some(id) = view.picked.take() {
-            if graph.node(id).is_some_and(|n| n.key != book.output) {
-                remove = Some(id);
-            }
+    let kit = nodekit::interact(ui, ("model_nodes", book.output), area, &mut graph.layout, &mut view.picks, &wires, &rects, &to_screen, &to_world);
+    for (id, d) in kit.moves {
+        if let Some(n) = graph.nodes.iter_mut().find(|n| n.id == id) {
+            n.at = [n.at[0] + d.x, n.at[1] + d.y];
         }
     }
-    if let Some(id) = remove {
-        graph.remove(id);
-        changed = true;
+    changed |= kit.changed;
+    let delete =
+        back.hovered() && ui.input(|i| i.key_pressed(egui::Key::Delete) || i.key_pressed(egui::Key::X)) && !ui.ctx().text_edit_focused();
+    let mut gone: Vec<u32> = remove.into_iter().collect();
+    if delete {
+        gone.extend(view.picks.set.iter().copied());
+        gone.extend(view.picked.take());
+    }
+    for id in gone {
+        if graph.node(id).is_some_and(|n| n.key != book.output) {
+            graph.remove(id);
+            view.picks.set.remove(&id);
+            changed = true;
+        }
+    }
+    let live: std::collections::BTreeSet<String> = graph.links.iter().map(|l| nodekit::link_key(l.from, l.out, l.to, l.input)).collect();
+    if graph.layout.bends.keys().any(|k| !live.contains(k)) {
+        graph.layout.keep_links(&live);
     }
     if back.secondary_clicked() || back.hovered() && ui.input(|i| i.modifiers.shift && i.key_pressed(egui::Key::A)) {
         view.adding = pointer;
@@ -352,7 +388,8 @@ pub fn show(ui: &mut egui::Ui, graph: &mut Graph, book: &Book, view: &mut View, 
                                 group = d.group;
                                 crate::theme::section(ui, group);
                             }
-                            if ui.button(d.title).on_hover_text(d.tip).clicked() {
+                            let colour = d.outputs.first().map_or(crate::theme::BONE3, |o| socket_colour(o.1));
+                            if nodekit::add_item(ui, d.title, d.tip, colour).clicked() {
                                 add = Some(d.key);
                             }
                         }
@@ -382,7 +419,7 @@ pub fn show(ui: &mut egui::Ui, graph: &mut Graph, book: &Book, view: &mut View, 
     painter.text(
         area.left_bottom() + vec2(8.0, -6.0),
         Align2::LEFT_BOTTOM,
-        "Right click or Shift A adds a node. Drag from a socket to wire. Delete removes the chosen node.",
+        "Right click or Shift A adds a node · drag from a socket to wire · Delete removes · Shift+drag selects several · Ctrl+G groups · double-click a line to bend it",
         FontId::proportional(11.0),
         crate::theme::BONE3,
     );
