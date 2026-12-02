@@ -47,6 +47,15 @@ Forge, the Kiln game engine, is a general-purpose game engine for 2D and 3D. A n
 - Other editors can use the Ember language server: `kiln-native --lsp`.
 - Two editions: **Full** (with the engine) and **Studio** (every creative module, no engine). See the licence in EULA.md.
 
+## Working as a team with git
+- **Settings**, **Git Tracker** and **Team** are not modules: they open on top of your work from the top bar (the **Settings** menu, the **Git** button that shows your branch and changed files, and your name).
+- **Merging is automatic, for every module.** When you pull or merge and a teammate changed the same file, Kiln combines both: board cards, story lines, notes, data and settings item by item, pictures pixel by pixel, text line by line. Things you both added are both kept. Only where you both changed the very same value does Kiln keep yours, and it says so; both versions are kept in `.git/kiln-rescue`.
+- **You do not have to commit before pulling.** Kiln sets your unfinished work aside, pulls, and merges it back in.
+- A project made with an older Kiln asks what to do: back it up and move on, or **open it in that older Kiln**, which Kiln downloads once and keeps apart.
+
+## Node editors
+In Model's material and geometry nodes, Texture's animation nodes and Forge's visual shaders: **Shift+drag** selects several nodes, **Ctrl+click** adds one, **Ctrl+G** puts them in a named group you can drag by its title, and **double-click a line** adds a bend point you can drag (double-click it again to remove it).
+
 ## Your files
 - **Settings and autosaves:** `~/.local/share/kiln-native` on Linux, `%APPDATA%\Kiln` on Windows.
 - **Updates:** Kiln checks for a new version at start and shows **Update** under the rail. It only installs when you click it.
