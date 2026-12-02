@@ -6,10 +6,9 @@
 - Owner: no new features; stability, UX, colour, Forge usability, team ownership visible everywhere. "dont stop until I tell you" = keep going, never end the turn.
 - Findings and fixes are logged in Plans/Polish.md. Commit per piece; installed after the last full suite; no push/release.
 
-## Session 3 (2026-12-02, owner): build the Code module first (Plans/CodeModule.md), then carry on with the bug hunt.
-- Done (committed, untested): Code Phase 0 (Modules/Code.md), Phase 1 partial (src/ui/code: helpers, painting, line keys, CodeView widget), Phase 3 first cut (module "code": folder, tree, tabs, run, output, problems, C# hover/definition/references). Status + what is missing: Modules/Code.md, Gaps.md "Code module" line.
-- Also done: C# completion/signature/format/fixes/rename in the Code tab (code/cs.rs); Advent of Code was built then deleted on owner order (no AoC-specific features). Phase 4 debugger done (dap_client.rs, debug.rs, csharp/debugger.rs, code/debug.rs). Phase 5 done (code/nav.rs). Owner 2026-12-02: "finish the code module 100%", then install, deploy, then bug hunt. Done since: Phase 7 (terminal, git bars/blame, tests), Phase 8 (servers.rs, Rust/C++/Python/TS/Go LSP, lldb-dap + debugpy), generic LSP. Next: editor completeness (file ops, find in folder + regex replace, settings, split, diff, local history, palette, unsaved prompt, minimap/breadcrumbs/guides), Forge "Open in Code"; then ONE full test run, install, deploy (ask what deploy means), bug hunt.
-- Paused: inspector review renders of all nodes were made (166 PNG, 73 unique pages) but not looked at yet; install + Gaps review line still open. Redo with KILN_SHOTS in the final run.
+## Session 3 (2026-12-02): Code module built (Plans/CodeModule.md, Modules/Code.md). Owner: finish it 100%, then install, deploy, then bug hunt.
+- All Code work committed (master, local). Left: Gaps.md "Code module leftovers". AoC was deleted on owner order.
+- NOW: ONE full run `tools/test.sh full` (log: target/test-logs, summary in scratch full.log). Then Code screenshots (screenshot_every_module, KILN_SHOT_TABS=code, KILN_SHOT_SAMPLE=1) + look at inspector review renders, fix, re-run only fixes, ./install.sh, ask owner what "deploy" means (push? release?), then bug hunt.
 
 ## Next tasks (owner 2026-12-02): 1) continue the bug hunt: Plans/BugHunt.md. 2) build the Code module (IDE): Plans/CodeModule.md (one task per session).
 
