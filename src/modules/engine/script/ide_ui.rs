@@ -2364,6 +2364,11 @@ impl Engine {
         }
         let mut files: Vec<PathBuf> = vec![];
         walk(&root, &mut files);
+        files.retain(|p| {
+            !(p.extension().is_some_and(|x| x == "gd")
+                && p.with_extension("kn").is_file()
+                && std::fs::read_to_string(p).is_ok_and(|t| t.contains("# kiln-generated-from:")))
+        });
         let engine_ready: bool = self.engine_lint_ready();
         let signature: u64 = self.project_signature(&files);
         if engine_ready && !force && signature == self.xf.x.lint.project_signature {
