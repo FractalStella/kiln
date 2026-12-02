@@ -310,14 +310,16 @@ pub(super) fn prop_edit(
                 if let Some(next) = super::list_edit::flags_editor(ui, cur, &super::list_edit::flag_names(&it.hs)) {
                     out = Out::Set(next.to_string());
                 }
-            } else if (7..=12).contains(&it.h) {
+            } else if (7..=12).contains(&it.h) || it.h == 37 {
                 if let Some(next) = super::list_edit::layers_editor(ui, cur) {
                     out = Out::Set(next.to_string());
                 }
             } else if it.h == 1 && range_of(&it.hs).is_some() {
                 let mut v = cur as f64;
                 let w = ui.available_width().max(40.0);
-                if theme::named(spin(ui, id, &mut v, range_of(&it.hs), 1.0, 0, "", None, w), &label).changed() {
+                let step: f64 = it.hs.split(',').nth(2).and_then(|x| x.trim().parse::<f64>().ok()).filter(|x| *x >= 1.0).unwrap_or(1.0);
+                let open_ended = it.hs.contains("or_greater") || it.hs.contains("or_less");
+                if theme::named(spin(ui, id, &mut v, range_of(&it.hs).filter(|_| !open_ended), step, 0, "", None, w), &label).changed() {
                     out = Out::Set((v.round() as i64).to_string());
                 }
             } else if it.h == 2 && !it.hs.is_empty() {
