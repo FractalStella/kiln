@@ -200,6 +200,10 @@ pub fn infer_glyph(text: &str) -> &'static str {
         "help"
     } else if has(&["close", "quit", "exit"]) {
         "close"
+    } else if has(&["debug"]) {
+        "step_over"
+    } else if has(&["format", "terminal"]) {
+        "text"
     } else if has(&["play", "run"]) {
         "play"
     } else if has(&["stop"]) {
