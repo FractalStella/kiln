@@ -161,9 +161,12 @@ func _instanced_times(root: Node) -> Dictionary:
 		var file: String = n.scene_file_path
 		if file != "" and not out.has(file):
 			out[file] = FileAccess.get_modified_time(file)
-		var inherited = n.get_scene_inherited_state() if (n == root and n.has_method("get_scene_inherited_state")) else null
-		if inherited != null and inherited.get_path() != "":
-			out[inherited.get_path()] = FileAccess.get_modified_time(inherited.get_path())
+		if n == root and file != "":
+			var packed = ResourceLoader.load(file, "PackedScene", ResourceLoader.CACHE_MODE_REUSE)
+			if packed is PackedScene:
+				var base = packed.get_state().get_node_instance(0)
+				if base is PackedScene and base.resource_path != "":
+					out[base.resource_path] = FileAccess.get_modified_time(base.resource_path)
 	return out
 
 func _take_stash(path: String) -> bool:
