@@ -6,6 +6,7 @@ mod nav;
 mod prefs;
 pub mod run;
 mod sample;
+mod start;
 mod search;
 pub mod tree;
 
@@ -82,6 +83,7 @@ pub struct Code {
     save_after_format: Option<PathBuf>,
     pub views: history::Views,
     pub pinned: Vec<PathBuf>,
+    pub new_project: Option<start::NewProject>,
     stamps: HashMap<PathBuf, std::time::SystemTime>,
     stamp_at: Option<Instant>,
     tok_due: Option<(u64, Instant)>,
@@ -156,6 +158,7 @@ impl Code {
             save_after_format: None,
             views: history::Views::default(),
             pinned: Vec::new(),
+            new_project: None,
             stamps: HashMap::new(),
             stamp_at: None,
             tok_due: None,
@@ -189,6 +192,9 @@ impl Code {
         self.server_root = None;
         self.term = None;
         self.root = Some(dir.clone());
+        if !cfg!(test) {
+            self.remember_folder(&dir);
+        }
         self.refresh_tree();
         if !cfg!(test) {
             if let Some(f) = state_file() {
@@ -476,6 +482,7 @@ impl Code {
         let mut stop = false;
         let cs_status = self.cs_status();
         let mut settings = false;
+        let mut new_project = false;
         let title = self.root.as_ref().and_then(|r| r.file_name()).map(|n| n.to_string_lossy().into_owned());
         theme::top_bar(
             ui,
@@ -484,6 +491,9 @@ impl Code {
                 ui.label(RichText::new(title.clone().unwrap_or_else(|| "Code".into())).strong().color(theme::BONE));
                 if theme::quiet_button(ui, "Open folder", "Open a folder to work in").clicked() {
                     open = true;
+                }
+                if theme::quiet_button(ui, "New project", "Make a new folder with a starting project").clicked() {
+                    new_project = true;
                 }
                 if theme::quiet_button(ui, "Editor settings", "Font, keys, minimap, saving").clicked() {
                     settings = true;
@@ -525,6 +535,9 @@ impl Code {
         }
         if settings {
             self.settings_open = !self.settings_open;
+        }
+        if new_project {
+            self.start_new_project();
         }
         if debug {
             self.debug_start(ui.ctx());
@@ -1039,6 +1052,7 @@ impl Tab for Code {
     fn commands(&self) -> Vec<(String, String)> {
         vec![
             ("code_open_folder".into(), "Open folder".into()),
+            ("code_new_project".into(), "New project".into()),
             ("code_go_to_file".into(), "Go to file (Ctrl+P)".into()),
             ("code_save_all".into(), "Save all (Ctrl+Shift+S)".into()),
             ("code_refresh".into(), "Refresh the file list".into()),
@@ -1052,6 +1066,7 @@ impl Tab for Code {
             "code_open_folder" => crate::tabs::fd::pick_folder("code_open_folder", || {
                 crate::tabs::fd::Dialog::new().outside_projects().set_title("A folder to code in")
             }),
+            "code_new_project" => self.start_new_project(),
             "code_go_to_file" => self.quick = Some((String::new(), 0)),
             "code_save_all" => self.save_all(),
             "code_refresh" => self.refresh_tree(),
@@ -1123,10 +1138,8 @@ impl Tab for Code {
         }
         self.top(ui);
         if self.root.is_none() {
-            let rect = ui.available_rect_before_wrap();
-            if theme::empty_state(ui, rect, "Open a folder to start", "", &["Open folder"]) == Some(0) {
-                self.run_command("code_open_folder");
-            }
+            self.start_screen(ui);
+            self.new_project_window(&ctx);
             return;
         }
         egui::Panel::left(egui::Id::new("code_tree_panel")).resizable(true).default_size(220.0).show(ui, |ui| self.tree_ui(ui));
@@ -1145,6 +1158,7 @@ impl Tab for Code {
         self.breakpoint_window(&ctx);
         self.file_window(&ctx);
         self.settings_window(&ctx);
+        self.new_project_window(&ctx);
         self.leave_window(&ctx);
         self.palette_window(&ctx);
         self.views_windows(&ctx);

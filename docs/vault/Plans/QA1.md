@@ -8,7 +8,7 @@ Rule: work through these one by one, commit and push each fix, no tests until al
 - [ ] Q41 Forge: with a breakpoint set the game never launches (loads forever). When a breakpoint is hit, show where it stopped in the code, with the usual debugger behaviour.
 
 ## Code module
-- [ ] Q8 Code opens only a folder: offer the current project folder and "New folder" (make a folder/project on the fly, e.g. a C# console project).
+- [x] Q8 (2026-12-02) Code opens only a folder: offer the current project folder and "New folder" (make a folder/project on the fly, e.g. a C# console project).
 - [ ] Q9 File tree: icons per file type, colours, and Visual Studio-like tools (collapse all, new file/folder buttons, filter, reveal current file, git state colours).
 - [x] Q10 (2026-12-02) Delete at the end of a line removes the character before the caret (Delete/Backspace mix-up in a key path).
 - [ ] Q12 Highlighting for more formats: .csproj/.sln/XML, Dockerfile, .gitignore, JSON, YAML, TOML, Markdown, shell, INI, and more.

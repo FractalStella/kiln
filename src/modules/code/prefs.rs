@@ -22,6 +22,7 @@ pub struct Settings {
     pub guides: bool,
     pub whitespace: bool,
     pub jetbrains_keys: bool,
+    pub recent: Vec<String>,
 }
 
 impl Default for Settings {
@@ -39,6 +40,7 @@ impl Default for Settings {
             guides: true,
             whitespace: false,
             jetbrains_keys: false,
+            recent: Vec::new(),
         }
     }
 }
