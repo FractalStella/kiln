@@ -406,9 +406,12 @@ pub fn segmented<T: PartialEq + Copy>(ui: &mut egui::Ui, value: &mut T, items: &
         let resp = ui.interact(r, ui.scope_id().with(("seg", i, *t)), egui::Sense::click());
         let on = *value == *v;
         resp.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, true, on, *t));
+        let named = infer_glyph(t);
+        let accent_col = if named.is_empty() { EMBER } else { glyph_tint(named) };
         if on {
             p.rect_filled(r, 5.0, INK3);
-            p.rect_stroke(r, 5.0, Stroke::new(1.0, a(EMBER, 120)), StrokeKind::Inside);
+            p.rect_stroke(r, 5.0, Stroke::new(1.0, a(accent_col, 150)), StrokeKind::Inside);
+            p.rect_filled(Rect::from_min_size(pos2(r.left() + 6.0, r.bottom() - 3.0), vec2(r.width() - 12.0, 2.0)), 1.0, accent_col);
         } else if resp.hovered() {
             p.rect_filled(r, 5.0, INK2);
         }
