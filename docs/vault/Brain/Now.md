@@ -8,7 +8,7 @@
 
 ## Session 3 (2026-12-02, owner): build the Code module first (Plans/CodeModule.md), then carry on with the bug hunt.
 - Done (committed, untested): Code Phase 0 (Modules/Code.md), Phase 1 partial (src/ui/code: helpers, painting, line keys, CodeView widget), Phase 3 first cut (module "code": folder, tree, tabs, run, output, problems, C# hover/definition/references). Status + what is missing: Modules/Code.md, Gaps.md "Code module" line.
-- Also done: C# completion/signature/format/fixes/rename in the Code tab (code/cs.rs); Advent of Code (code/aoc.rs, aoc_ui.rs). Next: Phase 4 debugger (src/lang/dap_client.rs + netcoredbg), then the bug hunt.
+- Also done: C# completion/signature/format/fixes/rename in the Code tab (code/cs.rs); Advent of Code was built then deleted on owner order (no AoC-specific features). Next: Phase 4 debugger (src/lang/dap_client.rs + netcoredbg), then the bug hunt.
 - Paused: inspector review renders of all nodes were made (166 PNG, 73 unique pages) but not looked at yet; install + Gaps review line still open. Redo with KILN_SHOTS in the final run.
 
 ## Next tasks (owner 2026-12-02): 1) continue the bug hunt: Plans/BugHunt.md. 2) build the Code module (IDE): Plans/CodeModule.md (one task per session).

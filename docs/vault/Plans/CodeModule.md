@@ -71,7 +71,7 @@ Workspace: open folder, file tree with the Library's folder colours, new file fr
 - Debugging: netcoredbg (MIT, Samsung, GitHub releases) speaks DAP: `netcoredbg --interpreter=vscode`. Download on demand like Roslyn. Launch: build with `dotnet build`, then DAP `launch` with the built dll. Godot C# games: attach netcoredbg to the running engine process later.
 - Forge's C# tab (`csharp_ui.rs`) says "Breakpoints do not work in C# scripts yet": this plan fixes that too.
 
-## 6. Advent of Code flow (owner's reason for the module)
+## 6. Advent of Code flow (DROPPED by owner 2026-12-02: no AoC-specific features)
 - Home: "Advent of Code" card: pick year, Kiln makes a solution folder with one project and a `DayNN.cs` per day (Part1/Part2 methods, sample input, real input file).
 - Input: the user pastes their own session cookie once in the Code settings. Kiln stores it in Kiln's data folder (file readable only by the user) and fetches `https://adventofcode.com/<year>/day/<n>/input` once per day, then keeps the file. Follow AoC's automation rules: cache inputs, never re-download, throttle, and send a User-Agent the user fills in with their own contact. Never fetch before the puzzle unlocks. The agent must never type the cookie: the user enters it.
 - Run: one button runs Part 1 and Part 2 on the sample and the real input, shows answers, time and memory, and copies an answer on click. Sample answers can be typed in to get a green tick.
@@ -91,7 +91,7 @@ Workspace: open folder, file tree with the Library's folder colours, new file fr
 - [~] Phase 3 (2026-12-02, first cut: folder, tree, tabs, Ctrl+P, find/go to line, run + input file + clickable output, Problems, C# hover/definition/references; see Modules/Code.md): the Code module: suite entry (id "code"), open folder, file tree, tabs, Problems, Output, quick open, command palette, Run (`dotnet run`). File kinds: .cs .csproj .sln .json .md .txt .gd .kn, plus a plain-text fallback.
 - [ ] Phase 4: debugger: `DebugSession` trait, DAP client, netcoredbg install, breakpoint UI shared with Forge's Godot debugger.
 - [ ] Phase 5: navigation and refactoring (peek, implementations, hierarchies, rename preview, code actions, inlay hints, semantic colours, "old C#" .editorconfig).
-- [~] Phase 6 (2026-12-02: folder, inputs, run per day, answers + sample ticks; missing: Home card, memory use, "Debug this day" waits for Phase 4): Advent of Code flow.
+- [x] Phase 6 dropped (owner 2026-12-02: "dont do AoC specific things"). Built once, deleted the same day. No AoC-specific features; general run/input-file/output stays.
 - [ ] Phase 7: terminal (portable-pty + vt100 crates, both MIT), Git gutter and blame, test runner with inline results.
 - [ ] Phase 8: other languages through `servers.rs` (rust-analyzer, clangd, basedpyright, typescript-language-server; DAP: debugpy, lldb-dap). Download on demand. Check each licence first.
 - [ ] Final: ONE unthrottled `tools/test.sh full` run including screenshots of the Code module (empty, with a folder, debugging, AoC). Fix, re-run only the fixes, `./install.sh`. Gaps.md for anything left.
