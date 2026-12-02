@@ -90,7 +90,7 @@ fn kiln_files_are_kept_out_of_git_once_and_missing_packages_are_named() {
     std::fs::write(dir.join("project.godot"), "[autoload]\nKilnSave=\"*res://addons/kiln_kit/save.gd\"\n").unwrap();
     assert!(keep_generated_out_of_git(&dir));
     let text = std::fs::read_to_string(dir.join(".gitignore")).unwrap();
-    assert!(text.contains("addons/") && text.contains("kiln_samples/") && text.contains("builds/"), "{text}");
+    assert!(text.contains("addons/") && text.contains("kiln/builds.json") && text.contains("kiln/thumbs/") && text.contains("kiln_samples/") && text.contains("builds/"), "{text}");
     assert_eq!(text.matches(".godot/").count(), 1, "{text}");
     assert!(!keep_generated_out_of_git(&dir), "second call must change nothing");
     assert_eq!(missing_packages(&dir).len(), 1);
