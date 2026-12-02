@@ -16,7 +16,7 @@ Godot runs in EDIT mode: the opened scene is instantiated under `KilnView` with 
 - API: Kiln sends `api <len>\n<method>\n<json>` to the host, which calls `api()` on the host script (assets/engine/kiln_host.gd, `_api_<method>` functions). Edits use real Godot objects; scenes are saved with PackedScene.
 - Play / Play scene run a fresh copy in a second viewport `KilnPlay` (capture switches); Esc stops.
 - Verified windowless: Python harness (scratchpad apitest.py) for the API, and `KILN_ENGINE_SHOT=<project> KILN_GODOT=<bin> KILN_SHOTS=dir KILN_SHOT_TABS=engine cargo test --release ui_shots -- --ignored` (test-only boot hook; extra KILN_ENGINE_SHOT_SCENE/_SEL/_BOTTOM) for screenshots.
-- NOT done: tile-map painting inside the engine (use the Tiles module), 2D/3D rotate and scale gizmos (use the Inspector), box select, material/shader visual editors, GDScript syntax highlighting (R4), project reimport on rename, editing nodes of an instanced sub-scene in place.
+- (Checked 2026-12-02: tile painting (stage/tile_ed.rs), 2D/3D move/rotate/scale (kiln_host.gd xform), box select (pick_rect), visual shader editor (vshader.rs), highlighting and editable children all exist. The old NOT-done list was stale.)
 
 ## R4: language + IDE
 See [[Ember]]. The engine tab gained script editing with highlighting, IntelliSense, lint, refactoring, debugging (Godot remote-debugger protocol over TCP, `--remote-debug`), Problems, Source control. New host calls: `class_list`, `class_info`, `check_script`.
