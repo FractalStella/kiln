@@ -3,6 +3,7 @@ mod cs;
 mod debug;
 mod nav;
 pub mod run;
+mod search;
 pub mod tree;
 
 use super::{Tab, TabCtx};
@@ -22,6 +23,7 @@ pub enum Bottom {
     Debug,
     Terminal,
     Tests,
+    Search,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -55,7 +57,9 @@ pub struct Code {
     server_root: Option<PathBuf>,
     hover: Option<((u64, usize), Option<String>)>,
     hover_asked: Option<(u64, usize)>,
-    pub find: Option<String>,
+    pub find: Option<search::FindBar>,
+    pub folder: search::FolderSearch,
+    pub file_ask: Option<search::FileAsk>,
     pub comp: Option<cs::Comp>,
     pool: Option<(PathBuf, usize, Vec<Suggestion>)>,
     signature: Option<(PathBuf, String)>,
@@ -105,6 +109,8 @@ impl Code {
             hover: None,
             hover_asked: None,
             find: None,
+            folder: search::FolderSearch::default(),
+            file_ask: None,
             comp: None,
             pool: None,
             signature: None,
@@ -303,6 +309,7 @@ impl Code {
     fn keys(&mut self, ctx: &egui::Context) {
         self.debug_keys(ctx);
         self.nav_keys(ctx);
+        self.search_keys(ctx);
         let kc = |m: Modifiers, k: Key| ctx.input_mut(|i| i.consume_key(m, k));
         if kc(Modifiers::COMMAND, Key::Backtick) {
             self.bottom = if self.bottom == Bottom::Terminal { Bottom::Output } else { Bottom::Terminal };
@@ -322,10 +329,12 @@ impl Code {
             self.close(self.cur);
         }
         if kc(Modifiers::COMMAND, Key::G) {
-            self.find = Some(":".into());
+            self.find =
+                Some(search::FindBar { q: search::Query { text: ":".into(), ..Default::default() }, replacing: false, line_mode: true });
         }
         if kc(Modifiers::COMMAND, Key::F) {
-            self.find = Some(String::new());
+            let q = self.find.as_ref().map(|f| f.q.clone()).unwrap_or_default();
+            self.find = Some(search::FindBar { q, replacing: false, line_mode: false });
         }
         if kc(Modifiers::NONE, Key::F12) {
             if let Some(i) = self.current().map(|d| d.cursor) {
@@ -400,25 +409,69 @@ impl Code {
 
     fn tree_ui(&mut self, ui: &mut egui::Ui) {
         let mut open: Option<PathBuf> = None;
+        let mut pick: Option<(PathBuf, bool, &'static str)> = None;
         let current = self.current().map(|d| d.path.clone());
-        fn walk(ui: &mut egui::Ui, entries: &[tree::Entry], current: Option<&Path>, open: &mut Option<PathBuf>) {
+        fn menu(ui: &mut egui::Ui, path: &Path, dir: bool, pick: &mut Option<(PathBuf, bool, &'static str)>) {
+            for (id, label) in [
+                ("new_file", "New file"),
+                ("new_folder", "New folder"),
+                ("rename", "Rename"),
+                ("copy_path", "Copy path"),
+                ("delete", "Delete"),
+            ] {
+                if id == "delete" {
+                    ui.separator();
+                }
+                let text = if id == "delete" { theme::danger(label) } else { RichText::new(label) };
+                if ui.button(text).clicked() {
+                    *pick = Some((path.to_path_buf(), dir, id));
+                    ui.close();
+                }
+            }
+        }
+        fn walk(
+            ui: &mut egui::Ui,
+            entries: &[tree::Entry],
+            current: Option<&Path>,
+            open: &mut Option<PathBuf>,
+            pick: &mut Option<(PathBuf, bool, &'static str)>,
+        ) {
             for e in entries {
                 if e.dir {
-                    egui::CollapsingHeader::new(RichText::new(&e.name).color(theme::BONE2)).id_salt(("code_dir", &e.path)).show(ui, |ui| {
-                        walk(ui, &e.children, current, open);
-                    });
+                    let head = egui::CollapsingHeader::new(RichText::new(&e.name).color(theme::BONE2)).id_salt(("code_dir", &e.path)).show(
+                        ui,
+                        |ui| {
+                            walk(ui, &e.children, current, open, pick);
+                        },
+                    );
+                    head.header_response.context_menu(|ui| menu(ui, &e.path, true, pick));
                 } else {
                     let here = current == Some(e.path.as_path());
                     let r = ui.selectable_label(here, RichText::new(&e.name).color(if here { theme::BONE } else { theme::BONE2 }));
                     if r.clicked() {
                         *open = Some(e.path.clone());
                     }
+                    r.context_menu(|ui| menu(ui, &e.path, false, pick));
                 }
             }
         }
-        egui::ScrollArea::vertical().id_salt("code_tree_scroll").auto_shrink([false, false]).show(ui, |ui| {
-            walk(ui, &self.tree, current.as_deref(), &mut open);
+        let root = self.root.clone().unwrap_or_default();
+        let out = egui::ScrollArea::vertical().id_salt("code_tree_scroll").auto_shrink([false, false]).show(ui, |ui| {
+            walk(ui, &self.tree, current.as_deref(), &mut open, &mut pick);
+            ui.allocate_response(ui.available_size().max(egui::vec2(10.0, 40.0)), egui::Sense::click())
         });
+        out.inner.context_menu(|ui| {
+            for (id, label) in [("new_file", "New file"), ("new_folder", "New folder")] {
+                if ui.button(label).clicked() {
+                    pick = Some((root.clone(), true, id));
+                    ui.close();
+                }
+            }
+        });
+        if let Some((p, dir, id)) = pick {
+            let ctx = ui.ctx().clone();
+            self.tree_action(&ctx, &p, dir, id);
+        }
         if let Some(p) = open {
             if !self.open_file(&p, None) {
                 self.output.push(format!("{} is not a text file", p.display()));
@@ -452,43 +505,6 @@ impl Code {
         }
     }
 
-    fn find_ui(&mut self, ui: &mut egui::Ui) {
-        let Some(query) = self.find.clone() else { return };
-        let mut q = query;
-        let mut done = false;
-        let mut step = false;
-        ui.horizontal(|ui| {
-            let r = ui.add(egui::TextEdit::singleline(&mut q).desired_width(260.0).id(egui::Id::new("code_find_bar")));
-            if !r.has_focus() && !r.lost_focus() {
-                r.request_focus();
-            }
-            if r.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter)) {
-                step = true;
-            }
-            if ui.input(|i| i.key_pressed(Key::Escape)) || theme::quiet_button(ui, "x", "Close").clicked() {
-                done = true;
-            }
-        });
-        if step {
-            if let Some(d) = self.docs.get_mut(self.cur) {
-                if let Some(line) = q.strip_prefix(':').and_then(|n| n.trim().parse::<usize>().ok()) {
-                    d.goto = Some((line.saturating_sub(1), 0));
-                    done = true;
-                } else if !q.is_empty() {
-                    let chars: Vec<char> = d.text.chars().collect();
-                    let needle: Vec<char> = q.chars().collect();
-                    let from = d.cursor + 1;
-                    let hit = (from..chars.len()).chain(0..from.min(chars.len())).find(|&i| chars[i..].starts_with(&needle));
-                    if let Some(at) = hit {
-                        d.select = Some((at, at + needle.len()));
-                        d.cursor = at;
-                    }
-                }
-            }
-        }
-        self.find = if done { None } else { Some(q) };
-    }
-
     fn bottom_ui(&mut self, ui: &mut egui::Ui) {
         let problems = self.problems();
         ui.horizontal(|ui| {
@@ -499,6 +515,7 @@ impl Code {
                 (Bottom::Debug, "Debug".to_string()),
                 (Bottom::Terminal, "Terminal".to_string()),
                 (Bottom::Tests, "Tests".to_string()),
+                (Bottom::Search, "Search".to_string()),
                 (Bottom::Found, if self.found_title.is_empty() { "Found".into() } else { self.found_title.clone() }),
             ];
             for (b, label) in chips {
@@ -524,6 +541,14 @@ impl Code {
             self.terminal_ui(ui);
             return;
         }
+        if self.bottom == Bottom::Tests {
+            self.tests_ui(ui);
+            return;
+        }
+        if self.bottom == Bottom::Search {
+            self.folder_search_ui(ui);
+            return;
+        }
         let mut jump: Option<(PathBuf, usize, usize)> = None;
         egui::ScrollArea::vertical()
             .id_salt(("code_bottom", self.bottom as u8))
@@ -532,7 +557,8 @@ impl Code {
             .show(ui, |ui| match self.bottom {
                 Bottom::Debug => self.debug_ui(ui),
                 Bottom::Terminal => {}
-                Bottom::Tests => self.tests_ui(ui),
+                Bottom::Tests => {}
+                Bottom::Search => {}
                 Bottom::Output => {
                     let root = self.root.clone().unwrap_or_default();
                     for line in &self.output {
@@ -644,7 +670,7 @@ impl Code {
 
     fn editor_ui(&mut self, ui: &mut egui::Ui) {
         self.tabs_ui(ui);
-        self.find_ui(ui);
+        self.find_bar(ui);
         let font = ui.ctx().data(|d| d.get_temp::<f32>(egui::Id::new("ep_code_font"))).unwrap_or(13.5);
         self.prefs.font_size = font;
         let hover_tip = {
@@ -786,5 +812,6 @@ impl Tab for Code {
         });
         self.quick_ui(&ctx);
         self.breakpoint_window(&ctx);
+        self.file_window(&ctx);
     }
 }

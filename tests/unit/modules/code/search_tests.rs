@@ -1,0 +1,40 @@
+use super::*;
+
+fn q(text: &str) -> Query {
+    Query { text: text.into(), ..Default::default() }
+}
+
+#[test]
+fn plain_find_is_case_blind_and_counts_chars() {
+    assert_eq!(find_all("é Foo foo", &q("foo")), vec![(2, 5), (6, 9)]);
+    let case = Query { case: true, ..q("foo") };
+    assert_eq!(find_all("Foo foo", &case), vec![(4, 7)]);
+    assert!(find_all("x", &q("")).is_empty());
+}
+
+#[test]
+fn whole_words_and_patterns() {
+    let w = Query { word: true, ..q("in") };
+    assert_eq!(find_all("in inside in", &w).len(), 2);
+    let r = Query { regex: true, ..q(r"\d+") };
+    assert_eq!(find_all("a1 b22", &r), vec![(1, 2), (4, 6)]);
+    let bad = Query { regex: true, ..q("(") };
+    assert!(pattern(&bad).is_err());
+    assert!(find_all("((", &bad).is_empty());
+}
+
+#[test]
+fn replace_keeps_dollars_unless_regex() {
+    let plain = Query { with: "$1".into(), ..q("a") };
+    assert_eq!(replace_all("aXa", &plain), ("$1X$1".to_string(), 2));
+    let re = Query { regex: true, with: "<$1>".into(), ..q(r"(\w)x") };
+    assert_eq!(replace_all("ax bx", &re).0, "<a> <b>");
+}
+
+#[test]
+fn names_cannot_escape_the_folder() {
+    assert!(valid_name("Day1.cs"));
+    assert!(!valid_name("../x"));
+    assert!(!valid_name(" "));
+    assert!(!valid_name(".."));
+}
