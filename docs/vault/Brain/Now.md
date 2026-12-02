@@ -6,12 +6,11 @@
 - Owner: no new features; stability, UX, colour, Forge usability, team ownership visible everywhere. "dont stop until I tell you" = keep going, never end the turn.
 - Findings and fixes are logged in Plans/Polish.md. Commit per piece; installed after the last full suite; no push/release.
 
-## Last task (2026-12-02, session 2): Forge inspector + UI cleanup - DONE, tested, installed
-- Side tabs back (rail) with Godot look inside pages; Assign… node picker; one <empty> resource picker; inline sub-resources grouped; Copy/Paste Value; number drag fix; group-end markers no longer drawn as empty rows; Surface material override group.
-- Hint/subtitle lines removed across modules (slab subtitles now hover). Model: G/R/S switch mid-move. Script templates: _delta, 3D walker with gravity. Scene parser string-aware.
-- Final run 2026-12-02: unit 1384/1384, engine/window suite green after 3 fixes (see Log). Installed. Nothing pushed.
-- Review renders: e2e_inspector_review_every_node (KILN_SHOTS, KILN_REVIEW_NODES) now writes one PNG per side tab + a props .txt. Only Sprite2D, CharacterBody2D, Button, MeshInstance3D were reviewed this time.
-- Next idea: review the other ~24 nodes' pages the same way; KLN-362 density pass.
+## Current (2026-12-02 night, session 2 cont.): bug hunt in real game-dev scenarios (owner: "find as many as you can")
+- Owner: compile only; ONE unthrottled full run when ALL work is done (then review renders incl. KILN_REVIEW_NODES all).
+- Fixed so far (committed, untested, see Log 2026-12): node paths/anim tracks follow rename/move; clashing rename refused; file rename/move keeps open tabs + loaded resources + .kn's .gd + C# class; C# refs updated; delete warns users; Play and exports save/compile first; save-as/branch never overwrite; duplicate gets new UID/class_name; input map keeps modifiers; typed dicts; checker warns: unknown input action, missing $Node path, missing res:// file, missing _on_ method.
+- Features: string hints, transform grids, tool buttons, node menu items, collision from mesh/sprite, particles fit box, drag node into code, whitespace tools, Copy/Paste Properties.
+- New e2e tests to run: tool_button, collision, paths_follow, play_saves. Next ideas: more scenario hunting (autoload add/rename, export presets, TileSet edits, signals UI, scene inheritance edits).
 
 ## State
 - **Released 0.30.0** (2026-12-01, Linux + Windows on kiln-releases, site deployed, installed locally). Open Gaps: KLN-345..392 lines + 'Panels and automatic merging' (Plans/Gaps.md).
