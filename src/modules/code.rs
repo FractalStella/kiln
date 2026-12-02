@@ -1,7 +1,9 @@
 mod checks;
 mod cs;
 mod debug;
+mod history;
 mod nav;
+mod prefs;
 pub mod run;
 mod search;
 pub mod tree;
@@ -70,6 +72,14 @@ pub struct Code {
     pub nav: nav::NavUi,
     term: Option<crate::ui::code::terminal::Terminal>,
     pub checks: checks::Checks,
+    pub settings: prefs::Settings,
+    pub settings_open: bool,
+    typed_at: Option<Instant>,
+    pub leave: Option<prefs::Leave>,
+    pub palette: Option<prefs::Palette>,
+    pending: Option<&'static str>,
+    save_after_format: Option<PathBuf>,
+    pub views: history::Views,
 }
 
 pub fn now_unix() -> i64 {
@@ -121,7 +131,17 @@ impl Code {
             nav: nav::NavUi::default(),
             term: None,
             checks: checks::Checks::default(),
+            settings: prefs::Settings::default(),
+            settings_open: false,
+            typed_at: None,
+            leave: None,
+            palette: None,
+            pending: None,
+            save_after_format: None,
+            views: history::Views::default(),
         };
+        c.settings = prefs::load();
+        c.prefs = c.settings.view();
         if !cfg!(test) {
             if let Some(dir) = state_file().and_then(|f| std::fs::read_to_string(f).ok()).map(|s| PathBuf::from(s.trim())) {
                 if dir.is_dir() {
@@ -188,8 +208,24 @@ impl Code {
         true
     }
 
+    pub fn save_now(&mut self) {
+        if self.settings.format_on_save && self.cs_ready().is_some() {
+            if let Some(path) = self.current().map(|d| d.path.clone()) {
+                self.save_after_format = Some(path);
+                self.format();
+                return;
+            }
+        }
+        if let Err(e) = self.save(self.cur) {
+            self.output.push(format!("Could not save: {e}"));
+        }
+    }
+
     pub fn save(&mut self, i: usize) -> Result<(), String> {
         let Some(d) = self.docs.get_mut(i) else { return Ok(()) };
+        if d.saved != d.text {
+            history::keep(&d.path, &d.saved);
+        }
         crate::project::write_bytes_atomic(&d.path, d.text.as_bytes()).map_err(|e| e.to_string())?;
         d.saved = d.text.clone();
         let path = d.path.clone();
@@ -310,6 +346,7 @@ impl Code {
         self.debug_keys(ctx);
         self.nav_keys(ctx);
         self.search_keys(ctx);
+        self.jetbrains_keys(ctx);
         let kc = |m: Modifiers, k: Key| ctx.input_mut(|i| i.consume_key(m, k));
         if kc(Modifiers::COMMAND, Key::Backtick) {
             self.bottom = if self.bottom == Bottom::Terminal { Bottom::Output } else { Bottom::Terminal };
@@ -321,12 +358,13 @@ impl Code {
             self.save_all();
         }
         if kc(Modifiers::COMMAND, Key::S) {
-            if let Err(e) = self.save(self.cur) {
-                self.output.push(format!("Could not save: {e}"));
-            }
+            self.save_now();
         }
-        if kc(Modifiers::COMMAND, Key::W) {
-            self.close(self.cur);
+        if kc(Modifiers::COMMAND, Key::W) && !self.docs.is_empty() {
+            self.leave = Some(prefs::Leave::Close(self.cur));
+        }
+        if kc(Modifiers::COMMAND | Modifiers::SHIFT, Key::P) {
+            self.palette = Some(prefs::Palette { query: String::new(), sel: 0 });
         }
         if kc(Modifiers::COMMAND, Key::G) {
             self.find =
@@ -358,6 +396,7 @@ impl Code {
         let mut go = false;
         let mut stop = false;
         let cs_status = self.cs_status();
+        let mut settings = false;
         let title = self.root.as_ref().and_then(|r| r.file_name()).map(|n| n.to_string_lossy().into_owned());
         theme::top_bar(
             ui,
@@ -366,6 +405,9 @@ impl Code {
                 ui.label(RichText::new(title.clone().unwrap_or_else(|| "Code".into())).strong().color(theme::BONE));
                 if theme::quiet_button(ui, "Open folder", "Open a folder to work in").clicked() {
                     open = true;
+                }
+                if theme::quiet_button(ui, "Settings", "Code settings").clicked() {
+                    settings = true;
                 }
                 if let Some(status) = &cs_status {
                     ui.label(RichText::new(status).size(12.0).color(theme::BONE3));
@@ -401,6 +443,9 @@ impl Code {
         if stop {
             self.stop();
             self.debug_stop();
+        }
+        if settings {
+            self.settings_open = !self.settings_open;
         }
         if debug {
             self.debug_start(ui.ctx());
@@ -501,7 +546,7 @@ impl Code {
             }
         });
         if let Some(i) = close {
-            self.close(i);
+            self.leave = Some(prefs::Leave::Close(i));
         }
     }
 
@@ -671,8 +716,38 @@ impl Code {
     fn editor_ui(&mut self, ui: &mut egui::Ui) {
         self.tabs_ui(ui);
         self.find_bar(ui);
-        let font = ui.ctx().data(|d| d.get_temp::<f32>(egui::Id::new("ep_code_font"))).unwrap_or(13.5);
-        self.prefs.font_size = font;
+        let side = self.views.split.clone().and_then(|p| self.docs.iter().position(|d| d.path == p)).filter(|j| *j != self.cur);
+        let Some(j) = side else {
+            self.main_editor(ui);
+            return;
+        };
+        let (w, h) = (ui.available_width(), ui.available_height());
+        ui.horizontal_top(|ui| {
+            ui.allocate_ui(vec2((w * 0.5 - 6.0).max(100.0), h), |ui| self.main_editor(ui));
+            ui.separator();
+            ui.allocate_ui(vec2((w * 0.5 - 6.0).max(100.0), h), |ui| {
+                let prefs = self.prefs.clone();
+                let name = self.docs[j].path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new(name).color(theme::BONE2));
+                    if theme::quiet_button(ui, "x", "Close the side view").clicked() {
+                        self.views.split = None;
+                    }
+                });
+                if let Some(doc) = self.docs.get_mut(j) {
+                    let out = widget::code_view(ui, doc, &prefs, None, &[]);
+                    if let Some(r) = &out.response {
+                        if r.clicked() {
+                            self.views.split = self.docs.get(self.cur).map(|d| d.path.clone());
+                            self.cur = j;
+                        }
+                    }
+                }
+            });
+        });
+    }
+
+    fn main_editor(&mut self, ui: &mut egui::Ui) {
         let hover_tip = {
             let at = ui.ctx().data(|d| d.get_temp::<usize>(egui::Id::new("code_hover_at")));
             let mut tips: Vec<String> = Vec::new();
@@ -771,14 +846,40 @@ impl Tab for Code {
             "code_editorconfig" => self.add_editorconfig(),
             "code_blame" => self.checks.blame_on = !self.checks.blame_on,
             "code_tests" => self.bottom = Bottom::Tests,
+            "code_settings" => self.settings_open = true,
+            "code_terminal" => self.bottom = Bottom::Terminal,
+            "code_search" => self.bottom = Bottom::Search,
+            "code_debug" => self.pending = Some("debug"),
+            "code_run" => self.pending = Some("run"),
+            "code_split" => {
+                let other = self.docs.iter().enumerate().find(|(i, _)| *i != self.cur).map(|(_, d)| d.path.clone());
+                self.views.split = if self.views.split.is_some() { None } else { other };
+            }
+            "code_diff" => self.show_diff_head(),
+            "code_history" => {
+                self.views.history_for = self.current().map(|d| d.path.clone());
+                self.views.history_sel = 0;
+            }
             _ => {}
         }
     }
     fn ui(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
         let ctx = ui.ctx().clone();
         if let Some(dir) = crate::tabs::fd::take("code_open_folder") {
-            self.open_folder(dir);
+            if self.docs.iter().any(|d| d.dirty()) {
+                self.leave = Some(prefs::Leave::Folder(dir));
+            } else {
+                self.open_folder(dir);
+            }
         }
+        if let Some(p) = self.pending.take() {
+            match p {
+                "run" => self.run(&ctx),
+                "debug" => self.debug_start(&ctx),
+                _ => {}
+            }
+        }
+        self.auto_save_tick(&ctx);
         self.pump_runner();
         if let Ok(mut n) = self.notes_in.lock() {
             self.output.extend(n.drain(..));
@@ -813,5 +914,9 @@ impl Tab for Code {
         self.quick_ui(&ctx);
         self.breakpoint_window(&ctx);
         self.file_window(&ctx);
+        self.settings_window(&ctx);
+        self.leave_window(&ctx);
+        self.palette_window(&ctx);
+        self.views_windows(&ctx);
     }
 }

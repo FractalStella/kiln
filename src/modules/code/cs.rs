@@ -222,6 +222,14 @@ impl Code {
                 if let Some(d) = self.docs.iter_mut().find(|d| d.path == file) {
                     d.text = server::apply(&d.text, &edits);
                 }
+                if self.save_after_format.as_ref() == Some(&file) {
+                    self.save_after_format = None;
+                    if let Some(i) = self.docs.iter().position(|d| d.path == file) {
+                        if let Err(e) = self.save(i) {
+                            self.output.push(format!("Could not save: {e}"));
+                        }
+                    }
+                }
             }
             Reply::Actions { file, actions } => {
                 if actions.is_empty() {

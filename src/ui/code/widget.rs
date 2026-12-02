@@ -25,8 +25,8 @@ pub fn lang_of(path: &Path) -> Lang {
         "gd" => Lang::Gd,
         "kn" => Lang::Kn,
         "cs" | "csx" => Lang::Cs,
-        "rs" | "c" | "h" | "cpp" | "hpp" | "cc" | "cxx" | "hh" | "java" | "js" | "mjs" | "jsx" | "ts" | "tsx" | "go" | "gdshader" | "gdshaderinc" | "shader" | "glsl" | "hlsl"
-        | "json" | "kt" | "swift" | "zig" => Lang::CLike,
+        "rs" | "c" | "h" | "cpp" | "hpp" | "cc" | "cxx" | "hh" | "java" | "js" | "mjs" | "jsx" | "ts" | "tsx" | "go" | "gdshader"
+        | "gdshaderinc" | "shader" | "glsl" | "hlsl" | "json" | "kt" | "swift" | "zig" => Lang::CLike,
         "py" | "rb" | "sh" | "bash" | "toml" | "yaml" | "yml" | "cfg" | "ini" => Lang::Script,
         _ => Lang::Plain,
     }
@@ -85,12 +85,124 @@ pub struct ViewPrefs {
     pub auto_indent: bool,
     pub wrap: bool,
     pub theme: u8,
+    pub minimap: bool,
+    pub guides: bool,
+    pub whitespace: bool,
 }
 
 impl Default for ViewPrefs {
     fn default() -> Self {
-        ViewPrefs { font_size: 13.5, tab_size: 4, line_numbers: true, auto_indent: true, wrap: false, theme: 0 }
+        ViewPrefs {
+            font_size: 13.5,
+            tab_size: 4,
+            line_numbers: true,
+            auto_indent: true,
+            wrap: false,
+            theme: 0,
+            minimap: true,
+            guides: true,
+            whitespace: false,
+        }
     }
+}
+
+pub const MAP_W: f32 = 72.0;
+
+fn paint_guides(painter: &egui::Painter, galley: &std::sync::Arc<egui::Galley>, top: egui::Pos2, hidden: &BTreeSet<usize>, tab: usize) {
+    let clip = painter.clip_rect();
+    let mut line = 0usize;
+    let mut start = true;
+    let mut last_levels = 0usize;
+    for row in &galley.rows {
+        let y0 = top.y + row.pos.y;
+        let y1 = y0 + row.height();
+        if start && !hidden.contains(&line) && y1 >= clip.top() && y0 <= clip.bottom() {
+            let glyphs = &row.row.glyphs;
+            let lead: Vec<&egui::epaint::text::Glyph> = glyphs.iter().take_while(|g| g.chr == ' ' || g.chr == '\t').collect();
+            let blank = lead.len() == glyphs.len();
+            let cols: usize = lead.iter().map(|g| if g.chr == '\t' { tab } else { 1 }).sum();
+            let levels = if blank { last_levels } else { cols / tab.max(1) };
+            if !blank {
+                last_levels = levels;
+            }
+            let unit = glyphs
+                .iter()
+                .find(|g| g.chr == ' ')
+                .map(|g| g.advance_width)
+                .or_else(|| glyphs.first().map(|g| g.advance_width))
+                .unwrap_or(7.0);
+            for k in 1..levels {
+                let x = top.x + row.pos.x + unit * (k * tab) as f32;
+                painter.line_segment([egui::pos2(x, y0), egui::pos2(x, y1)], egui::Stroke::new(1.0, egui::Color32::from_white_alpha(14)));
+            }
+        }
+        if row.ends_with_newline {
+            line += 1;
+            start = true;
+        } else {
+            start = false;
+        }
+    }
+}
+
+fn paint_whitespace(painter: &egui::Painter, galley: &std::sync::Arc<egui::Galley>, top: egui::Pos2) {
+    let clip = painter.clip_rect();
+    let ink = egui::Color32::from_white_alpha(40);
+    for row in &galley.rows {
+        let y0 = top.y + row.pos.y;
+        if y0 + row.height() < clip.top() || y0 > clip.bottom() {
+            continue;
+        }
+        let mid = y0 + row.height() * 0.5;
+        for g in &row.row.glyphs {
+            let x = top.x + row.pos.x + g.pos.x;
+            if g.chr == ' ' {
+                painter.circle_filled(egui::pos2(x + g.advance_width * 0.5, mid), 1.0, ink);
+            } else if g.chr == '\t' {
+                painter.line_segment([egui::pos2(x + 2.0, mid), egui::pos2(x + g.advance_width - 2.0, mid)], egui::Stroke::new(1.0, ink));
+            }
+        }
+    }
+}
+
+fn paint_minimap(ui: &mut egui::Ui, doc: &CodeDoc, id: egui::Id, height: f32, offset: f32, content: f32, view: f32) -> Option<f32> {
+    let (rect, resp) = ui.allocate_exact_size(vec2(MAP_W, height), egui::Sense::click_and_drag());
+    let painter = ui.painter_at(rect);
+    painter.rect_filled(rect, 0.0, egui::Color32::from_black_alpha(40));
+    let lines: Vec<&str> = doc.text.split('\n').collect();
+    let n = lines.len().max(1);
+    let line_h = (rect.height() / n as f32).min(2.0);
+    let step = ((n as f32 * line_h / rect.height()).ceil() as usize).max(1);
+    for (i, l) in lines.iter().enumerate().step_by(step) {
+        let y = rect.top() + i as f32 * line_h;
+        let lead = l.chars().take_while(|c| c.is_whitespace()).count() as f32;
+        let len = l.trim_end().chars().count() as f32;
+        if len > lead {
+            let ink = if doc.diags.iter().any(|d| d.line as usize == i && !d.warn) {
+                crate::theme::DANGER
+            } else if doc.diags.iter().any(|d| d.line as usize == i) {
+                crate::theme::WARN
+            } else {
+                egui::Color32::from_white_alpha(46)
+            };
+            let x0 = rect.left() + 4.0 + lead * 0.6;
+            let x1 = (rect.left() + 4.0 + len * 0.6).min(rect.right() - 2.0);
+            painter.rect_filled(Rect::from_min_max(egui::pos2(x0, y), egui::pos2(x1.max(x0 + 1.0), y + line_h.max(1.0))), 0.0, ink);
+        }
+    }
+    let total = n as f32 * line_h;
+    if content > 0.0 {
+        let a = rect.top() + offset / content * total;
+        let h = (view / content * total).max(6.0);
+        painter.rect_filled(Rect::from_min_size(egui::pos2(rect.left(), a), vec2(MAP_W, h)), 2.0, egui::Color32::from_white_alpha(18));
+    }
+    let _ = id;
+    if (resp.clicked() || resp.dragged()) && content > 0.0 {
+        let p = resp.interact_pointer_pos()?;
+        let frac = ((p.y - rect.top()) / total.max(1.0)).clamp(0.0, 1.0);
+        return Some((frac * content - view * 0.5).max(0.0));
+    }
+    None
 }
 
 #[derive(Default)]
@@ -138,117 +250,143 @@ pub fn code_view(ui: &mut egui::Ui, doc: &mut CodeDoc, prefs: &ViewPrefs, exec: 
     };
     let avail = ui.available_size_before_wrap();
     let mut fold_click: Option<u32> = None;
-    egui::ScrollArea::new([!prefs.wrap, true]).id_salt(("code_view_scroll", &doc.path)).auto_shrink([false, false]).show(ui, |ui| {
-        ui.horizontal_top(|ui| {
-            let gx = ui.cursor().left();
-            ui.add_space(view::GUTTER_W);
-            let mut te = egui::TextEdit::multiline(&mut doc.text)
-                .id(id)
-                .font(egui::TextStyle::Monospace)
-                .layouter(&mut layouter)
-                .desired_width(if prefs.wrap { ui.available_width() } else { f32::INFINITY })
-                .desired_rows(((avail.y - 20.0) / 17.0).max(8.0) as usize)
-                .lock_focus(true)
-                .frame(egui::Frame::NONE);
-            if let Some((a, b)) = doc.select.take() {
-                let mut st = egui::text_edit::TextEditState::load(&ctx, id).unwrap_or_default();
-                st.cursor.set_char_range(Some(CCursorRange::two(CCursor::new(a), CCursor::new(b))));
-                st.store(&ctx, id);
-                ctx.memory_mut(|m| m.request_focus(id));
-                te = te.id(id);
-            }
-            let out = te.show(ui);
-            res.rect = Some(out.response.rect);
-            res.response = Some(out.response.response.clone());
-            let top = out.galley_pos;
-            let galley = out.galley.clone();
-            if let Some(moved) = super::drag::drag_text(&ctx, id, &out.response, &galley, top, &mut doc.text, out.cursor_range) {
-                doc.cursor = moved;
-            } else if let Some(r) = out.cursor_range {
-                doc.cursor = r.primary.index.0;
-            }
-            if let Some((l, c)) = doc.goto.take() {
-                let idx = char_idx(&doc.text, l, c);
-                let rc = galley.pos_from_cursor(CCursor::new(idx));
-                let target = Rect::from_min_size(top + rc.min.to_vec2(), vec2(10.0, 24.0));
-                ui.scroll_to_rect(target.expand2(vec2(0.0, 60.0)), Some(egui::Align::Center));
-                let mut st = egui::text_edit::TextEditState::load(&ctx, id).unwrap_or_default();
-                st.cursor.set_char_range(Some(CCursorRange::one(CCursor::new(idx))));
-                st.store(&ctx, id);
-                ctx.memory_mut(|m| m.request_focus(id));
-                doc.cursor = idx;
-            }
-            let caret_at = galley.pos_from_cursor(CCursor::new(doc.cursor));
-            res.caret = Some(top + caret_at.left_bottom().to_vec2());
-            let gutter = view::gutter_rect(gx, out.response.rect);
-            let (cur_line, _) = line_col(&doc.text, doc.cursor);
-            let source_lines: Vec<&str> = doc.text.split('\n').collect();
-            let bp_of = |line: u32| doc.breakpoints.contains(&line).then(|| doc.special.contains(&line));
-            let rail = Gutter {
-                hidden: &hidden,
-                marks: &doc.marks,
-                folds: &folds,
-                foldable: code,
-                source_lines: &source_lines,
-                cur_line,
-                focused,
-                line_numbers: prefs.line_numbers,
-                exec,
-                diags: &doc.diags,
-                breakpoint: &bp_of,
-                git: &doc.git,
-            };
-            view::paint_gutter(ui, &galley, top, gx, gutter, &rail);
-            let hit = view::gutter_hit(ui, id.with("gutter"), &galley, top, gx, gutter, &hidden, &source_lines);
-            fold_click = hit.fold;
-            res.gutter_menu = hit.rclick;
-            if hit.click.is_some() {
-                res.breakpoint_toggled = hit.click;
-            }
-            let painter = ui.painter();
-            view::paint_diags(painter, &galley, top, &doc.text, &doc.diags, &hidden);
-            for (line, (note, ink)) in &doc.notes {
-                if hidden.contains(&(*line as usize)) || doc.diags.iter().any(|d| d.line == *line) {
-                    continue;
+    let map = prefs.minimap && code;
+    let jump_key = id.with("map_jump");
+    let jump: Option<f32> = ctx.data_mut(|d| d.remove_temp::<f32>(jump_key));
+    let mut area = egui::ScrollArea::new([!prefs.wrap, true])
+        .id_salt(("code_view_scroll", &doc.path))
+        .auto_shrink([false, false])
+        .max_width((avail.x - if map { MAP_W } else { 0.0 }).max(100.0));
+    if let Some(y) = jump {
+        area = area.vertical_scroll_offset(y);
+    }
+    let row = ui.horizontal_top(|ui| {
+        let scrolled = area.show(ui, |ui| {
+            ui.horizontal_top(|ui| {
+                let gx = ui.cursor().left();
+                ui.add_space(view::GUTTER_W);
+                let mut te = egui::TextEdit::multiline(&mut doc.text)
+                    .id(id)
+                    .font(egui::TextStyle::Monospace)
+                    .layouter(&mut layouter)
+                    .desired_width(if prefs.wrap { ui.available_width() } else { f32::INFINITY })
+                    .desired_rows(((avail.y - 20.0) / 17.0).max(8.0) as usize)
+                    .lock_focus(true)
+                    .frame(egui::Frame::NONE);
+                if let Some((a, b)) = doc.select.take() {
+                    let mut st = egui::text_edit::TextEditState::load(&ctx, id).unwrap_or_default();
+                    st.cursor.set_char_range(Some(CCursorRange::two(CCursor::new(a), CCursor::new(b))));
+                    st.store(&ctx, id);
+                    ctx.memory_mut(|m| m.request_focus(id));
+                    te = te.id(id);
                 }
-                let end = char_idx(&doc.text, *line as usize, usize::MAX);
-                let at = galley.pos_from_cursor(CCursor::new(end));
-                let x = top.x + at.max.x + 24.0;
-                let y = top.y + (at.min.y + at.max.y) * 0.5;
-                painter.text(egui::pos2(x, y), egui::Align2::LEFT_CENTER, note, FontId::proportional(12.0), *ink);
-            }
-            if focused && code {
-                if let Some(pair) = super::brackets::matching(&doc.text, style, doc.cursor) {
-                    view::paint_brackets(painter, &galley, top, pair);
+                let out = te.show(ui);
+                res.rect = Some(out.response.rect);
+                res.response = Some(out.response.response.clone());
+                let top = out.galley_pos;
+                let galley = out.galley.clone();
+                if let Some(moved) = super::drag::drag_text(&ctx, id, &out.response, &galley, top, &mut doc.text, out.cursor_range) {
+                    doc.cursor = moved;
+                } else if let Some(r) = out.cursor_range {
+                    doc.cursor = r.primary.index.0;
                 }
-            }
-            if out.response.hovered() {
-                if let Some(pp) = ui.input(|i| i.pointer.hover_pos()) {
-                    let idx = galley.cursor_from_pos(pp - top).index.0;
-                    res.hover = Some(idx);
-                    if code && ui.input(|i| i.modifiers.command && i.pointer.primary_clicked()) {
-                        res.definition = Some(idx);
+                if let Some((l, c)) = doc.goto.take() {
+                    let idx = char_idx(&doc.text, l, c);
+                    let rc = galley.pos_from_cursor(CCursor::new(idx));
+                    let target = Rect::from_min_size(top + rc.min.to_vec2(), vec2(10.0, 24.0));
+                    ui.scroll_to_rect(target.expand2(vec2(0.0, 60.0)), Some(egui::Align::Center));
+                    let mut st = egui::text_edit::TextEditState::load(&ctx, id).unwrap_or_default();
+                    st.cursor.set_char_range(Some(CCursorRange::one(CCursor::new(idx))));
+                    st.store(&ctx, id);
+                    ctx.memory_mut(|m| m.request_focus(id));
+                    doc.cursor = idx;
+                }
+                let caret_at = galley.pos_from_cursor(CCursor::new(doc.cursor));
+                res.caret = Some(top + caret_at.left_bottom().to_vec2());
+                let gutter = view::gutter_rect(gx, out.response.rect);
+                let (cur_line, _) = line_col(&doc.text, doc.cursor);
+                let source_lines: Vec<&str> = doc.text.split('\n').collect();
+                let bp_of = |line: u32| doc.breakpoints.contains(&line).then(|| doc.special.contains(&line));
+                let rail = Gutter {
+                    hidden: &hidden,
+                    marks: &doc.marks,
+                    folds: &folds,
+                    foldable: code,
+                    source_lines: &source_lines,
+                    cur_line,
+                    focused,
+                    line_numbers: prefs.line_numbers,
+                    exec,
+                    diags: &doc.diags,
+                    breakpoint: &bp_of,
+                    git: &doc.git,
+                };
+                view::paint_gutter(ui, &galley, top, gx, gutter, &rail);
+                let hit = view::gutter_hit(ui, id.with("gutter"), &galley, top, gx, gutter, &hidden, &source_lines);
+                fold_click = hit.fold;
+                res.gutter_menu = hit.rclick;
+                if hit.click.is_some() {
+                    res.breakpoint_toggled = hit.click;
+                }
+                let painter = ui.painter();
+                view::paint_diags(painter, &galley, top, &doc.text, &doc.diags, &hidden);
+                for (line, (note, ink)) in &doc.notes {
+                    if hidden.contains(&(*line as usize)) || doc.diags.iter().any(|d| d.line == *line) {
+                        continue;
                     }
-                    let (hl, hc) = line_col(&doc.text, idx);
-                    let mut tip: Vec<String> = doc
-                        .diags
-                        .iter()
-                        .filter(|d| d.line as usize == hl && (d.col as usize) <= hc && hc <= d.end.max(d.col + 1) as usize)
-                        .map(|d| d.display())
-                        .collect();
-                    tip.extend(tips.iter().cloned());
-                    if !tip.is_empty() {
-                        egui::Tooltip::always_open(ctx.clone(), ui.layer_id(), id.with("tip"), egui::PopupAnchor::Pointer).show(|ui| {
-                            ui.set_max_width(420.0);
-                            for t in &tip {
-                                ui.label(egui::RichText::new(t).monospace().size(12.0));
-                            }
-                        });
+                    let end = char_idx(&doc.text, *line as usize, usize::MAX);
+                    let at = galley.pos_from_cursor(CCursor::new(end));
+                    let x = top.x + at.max.x + 24.0;
+                    let y = top.y + (at.min.y + at.max.y) * 0.5;
+                    painter.text(egui::pos2(x, y), egui::Align2::LEFT_CENTER, note, FontId::proportional(12.0), *ink);
+                }
+                if focused && code {
+                    if let Some(pair) = super::brackets::matching(&doc.text, style, doc.cursor) {
+                        view::paint_brackets(painter, &galley, top, pair);
                     }
                 }
-            }
+                if prefs.guides && code {
+                    paint_guides(painter, &galley, top, &hidden, prefs.tab_size.max(1) as usize);
+                }
+                if prefs.whitespace {
+                    paint_whitespace(painter, &galley, top);
+                }
+                if out.response.hovered() {
+                    if let Some(pp) = ui.input(|i| i.pointer.hover_pos()) {
+                        let idx = galley.cursor_from_pos(pp - top).index.0;
+                        res.hover = Some(idx);
+                        if code && ui.input(|i| i.modifiers.command && i.pointer.primary_clicked()) {
+                            res.definition = Some(idx);
+                        }
+                        let (hl, hc) = line_col(&doc.text, idx);
+                        let mut tip: Vec<String> = doc
+                            .diags
+                            .iter()
+                            .filter(|d| d.line as usize == hl && (d.col as usize) <= hc && hc <= d.end.max(d.col + 1) as usize)
+                            .map(|d| d.display())
+                            .collect();
+                        tip.extend(tips.iter().cloned());
+                        if !tip.is_empty() {
+                            egui::Tooltip::always_open(ctx.clone(), ui.layer_id(), id.with("tip"), egui::PopupAnchor::Pointer).show(|ui| {
+                                ui.set_max_width(420.0);
+                                for t in &tip {
+                                    ui.label(egui::RichText::new(t).monospace().size(12.0));
+                                }
+                            });
+                        }
+                    }
+                }
+            });
         });
+        if map {
+            let (offset, content, view) = (scrolled.state.offset().y, scrolled.content_size.y, scrolled.inner_rect.height());
+            if let Some(y) = paint_minimap(ui, doc, id, scrolled.inner_rect.height(), offset, content, view) {
+                ctx.data_mut(|d| d.insert_temp(jump_key, y));
+                ctx.request_repaint();
+            }
+        }
     });
+    let _ = row;
     if let Some(l) = fold_click {
         let l = l as usize;
         if !doc.folds.remove(&l) {
