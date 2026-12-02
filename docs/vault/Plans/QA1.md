@@ -49,5 +49,5 @@ Rule: work through these one by one, commit and push each fix, no tests until al
 - [x] Q32 (2026-12-02: Ctrl+Enter adds the card and keeps the box open) Board: Ctrl+Enter adds another card.
 - [ ] Q33 More icons and colour across Kiln; less dev-looking.
 - [x] Q37 (2026-12-02: changed characters highlighted in paired -/+ lines) Git diff: highlight the changed characters inside changed lines.
-- [ ] Q38 Git tracker: no scrolling that hides the Push button; better layout.
+- [x] Q38 (2026-12-02: project name, Push/Pull and the other action buttons stay pinned above the scrolling pages) Git tracker: no scrolling that hides the Push button; better layout.
 - [ ] Q40 Assets: good previews to find things fast.

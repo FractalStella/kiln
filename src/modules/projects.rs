@@ -796,7 +796,7 @@ impl Tab for Projects {
         let mut acts: Vec<Act> = vec![];
         let busy = self.job.is_some();
         egui::Frame::NONE.inner_margin(14.0).show(ui, |ui| {
-            egui::ScrollArea::vertical().id_salt("proj_detail").auto_shrink([false, false]).show(ui, |ui| {
+            {
                 ui.horizontal_wrapped(|ui| {
                     ui.add(egui::Label::new(egui::RichText::new(p.name()).heading()).truncate());
                     ui.label(egui::RichText::new(p.label()).color(kind_col(p.kind)));
@@ -865,6 +865,8 @@ impl Tab for Projects {
                     );
                 }
                 ui.add_space(6.0);
+            }
+            egui::ScrollArea::vertical().id_salt("proj_detail").auto_shrink([false, false]).show(ui, |ui| {
                 let mut tabs = vec![
                     (Page::Changes, "Changes", "Edited files and commit"),
                     (Page::History, "History", "The commit graph"),
