@@ -1489,7 +1489,13 @@ func _api_mesh_collision(a):
 	if not (n is MeshInstance3D) or n.mesh == null:
 		return _err("Pick a mesh with a shape first")
 	var mode: String = str(a[1])
-	var shape: Shape3D = n.mesh.create_convex_shape(true, false) if mode == "convex" else n.mesh.create_trimesh_shape()
+	var shape: Shape3D
+	if mode == "convex":
+		shape = n.mesh.create_convex_shape(true, false)
+	elif mode == "convex_simple":
+		shape = n.mesh.create_convex_shape(true, true)
+	else:
+		shape = n.mesh.create_trimesh_shape()
 	if shape == null:
 		return _err("This mesh has no faces to build a shape from")
 	var cs := CollisionShape3D.new()
@@ -1513,6 +1519,26 @@ func _api_mesh_collision(a):
 	made.owner = scene
 	cs.owner = scene
 	_record({"k": "tree", "node": made, "parent": parent, "idx": made.get_index(), "present": true, "owned": [cs] if made != cs else []})
+	dirty = true
+	return _ok({"path": _path(made)})
+
+func _api_mesh_outline(a):
+	var n = _node(a[0])
+	if not (n is MeshInstance3D) or n.mesh == null:
+		return _err("Pick a mesh with a shape first")
+	if n == scene:
+		return _err("The scene root has no parent to put a sibling in")
+	var outline: Mesh = n.mesh.create_outline(float(a[1]))
+	if outline == null:
+		return _err("This mesh has no faces to outline")
+	var made := MeshInstance3D.new()
+	made.name = "OutlineMesh"
+	made.mesh = outline
+	made.transform = n.transform
+	var parent: Node = n.get_parent()
+	parent.add_child(made, true)
+	made.owner = scene
+	_record({"k": "tree", "node": made, "parent": parent, "idx": made.get_index(), "present": true, "owned": []})
 	dirty = true
 	return _ok({"path": _path(made)})
 

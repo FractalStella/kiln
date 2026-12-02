@@ -15,6 +15,9 @@ pub struct Arrange {
     pub smart_sent: bool,
     pub own_origins: bool,
     pub pivot_next: bool,
+    pub pan_mode: bool,
+    pub list_select: bool,
+    pub list_at: Option<eframe::egui::Pos2>,
 }
 
 impl Default for Arrange {
@@ -32,6 +35,9 @@ impl Default for Arrange {
             smart_sent: false,
             own_origins: false,
             pivot_next: false,
+            pan_mode: false,
+            list_select: false,
+            list_at: None,
         }
     }
 }

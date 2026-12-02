@@ -923,6 +923,8 @@ impl Engine {
                 Some(Drag::Poly)
             } else if let Some(vertical) = guide_origin {
                 Some(Drag::Guide(vertical))
+            } else if self.xf.x.arrange.pan_mode && prim && !alt {
+                Some(if is3d { Drag::PanScene } else { Drag::Pan })
             } else if let Some(nav_drag) = nav::drag_for(
                 self.xf.x.settings.style,
                 prim,
@@ -1404,6 +1406,14 @@ impl Engine {
             self.call("focus", json!([s]), Rk::Focus);
         }
         self.fly(&ctx, is3d);
+        if self.xf.x.arrange.list_select && resp.clicked() {
+            if let Some(pt) = resp.interact_pointer_pos() {
+                let (vx, vy) = to_view(pt);
+                self.xf.x.arrange.under_mouse.clear();
+                self.xf.x.arrange.list_at = Some(pt);
+                self.call("pick_all", json!([vx, vy]), Rk::PickList);
+            }
+        }
         self.view_overlay(ui, &ctx, &resp, scene3, is3d);
         let menu_at: Option<(f32, f32)> = resp.hover_pos().map(|pt| to_view(pt));
         if !poly_on {
