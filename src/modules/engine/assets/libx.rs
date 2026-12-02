@@ -73,11 +73,47 @@ fn duplicate(path: &Path) -> std::io::Result<PathBuf> {
     let target: PathBuf = copy_name(path);
     if path.extension().is_some_and(|extension| extension == "tscn" || extension == "tres") {
         std::fs::write(&target, without_header_uid(&std::fs::read_to_string(path)?))?;
+    } else if path.extension().is_some_and(|extension| extension == "gd" || extension == "kn" || extension == "cs") {
+        let text = std::fs::read_to_string(path)?;
+        std::fs::write(&target, renamed_script_class(&text, path, &target))?;
+        super::scripts::ensure_uid(&target);
     } else {
         std::fs::copy(path, &target)?;
         super::scripts::ensure_uid(&target);
     }
     Ok(target)
+}
+
+/// A copied script must not claim the original's global class name (Godot refuses two), and a C# class must match its file name.
+pub(super) fn renamed_script_class(text: &str, from: &Path, to: &Path) -> String {
+    let stem = |p: &Path| p.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+    if from.extension().is_some_and(|e| e == "cs") {
+        return super::history::rename_csharp_class(text, &stem(from), &stem(to));
+    }
+    let mut out: Vec<String> = vec![];
+    for line in text.split('\n') {
+        let trimmed = line.trim_start();
+        let gd_name: Option<String> = trimmed
+            .strip_prefix("class_name ")
+            .map(|rest| rest.chars().take_while(|c| c.is_alphanumeric() || *c == '_').collect::<String>())
+            .filter(|n| !n.is_empty());
+        if let Some(name) = gd_name {
+            out.push(line.replacen(&format!("class_name {name}"), &format!("class_name {name}Copy"), 1));
+            continue;
+        }
+        out.push(line.to_string());
+    }
+    let joined = out.join("\n");
+    if joined != text || !from.extension().is_some_and(|e| e == "kn") || !text.contains("[GlobalClass]") {
+        return joined;
+    }
+    let class: Option<String> = text.lines().find_map(|l| {
+        l.split("class ").nth(1).map(|r| r.chars().take_while(|c| c.is_alphanumeric() || *c == '_').collect::<String>()).filter(|n| !n.is_empty())
+    });
+    match class {
+        Some(name) => super::history::rename_csharp_class(text, &name, &format!("{name}Copy")),
+        None => joined,
+    }
 }
 
 fn favorites_file(project: &Path) -> PathBuf {

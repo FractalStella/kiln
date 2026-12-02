@@ -78,3 +78,17 @@ fn folder_colours_and_icons_are_saved_in_the_project_and_come_back() {
     assert_eq!(eng.fcol.icon_of(&dir.join("art")), "ImageTexture");
     assert!(!eng.fcol.has_color_override(&dir.join("art")));
 }
+
+#[test]
+fn a_duplicated_script_gets_its_own_class_name() {
+    use super::super::libx::renamed_script_class;
+    use std::path::Path;
+    let gd = "class_name Player\nextends CharacterBody2D\n# class_name Player in a comment stays\n";
+    let out = renamed_script_class(gd, Path::new("player.gd"), Path::new("player_copy.gd"));
+    assert!(out.starts_with("class_name PlayerCopy\n"), "{out}");
+    assert!(out.contains("# class_name Player in a comment stays"), "{out}");
+    let cs = "public partial class Player : Node\n{\n}\n";
+    assert!(renamed_script_class(cs, Path::new("Player.cs"), Path::new("Player_copy.cs")).contains("partial class Player_copy : Node"));
+    let plain = "extends Node\n";
+    assert_eq!(renamed_script_class(plain, Path::new("a.gd"), Path::new("a_copy.gd")), plain);
+}

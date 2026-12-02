@@ -585,7 +585,8 @@ impl Engine {
                 if let Some(dir) = dst.parent() {
                     let _ = std::fs::create_dir_all(dir);
                 }
-                match std::fs::copy(&src, &dst) {
+                let copied = std::fs::read_to_string(&src).and_then(|text| std::fs::write(&dst, super::libx::without_header_uid(&text)));
+                match copied {
                     Ok(_) => {
                         notify(Level::Success, "Scene duplicated");
                         acts.push(Act::RefreshFiles);
