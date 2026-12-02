@@ -20,6 +20,7 @@ pub struct Gutter<'a> {
     pub exec: Option<u32>,
     pub diags: &'a [Diag],
     pub breakpoint: &'a dyn Fn(u32) -> Option<bool>,
+    pub git: &'a BTreeMap<u32, u8>,
 }
 
 #[derive(Default)]
@@ -48,6 +49,22 @@ pub fn paint_gutter(ui: &egui::Ui, galley: &Arc<egui::Galley>, top: egui::Pos2, 
         }
         if line_start {
             let at = line as usize;
+            if let Some(kind) = g.git.get(&line) {
+                let ink = match *kind {
+                    super::git::ADDED => theme::MOSS,
+                    super::git::CHANGED => theme::GOLD,
+                    _ => theme::RUST,
+                };
+                if *kind == super::git::REMOVED {
+                    painter.add(egui::Shape::convex_polygon(
+                        vec![pos2(gx + 3.0, y - 3.0), pos2(gx + 8.0, y), pos2(gx + 3.0, y + 3.0)],
+                        ink,
+                        Stroke::NONE,
+                    ));
+                } else {
+                    painter.rect_filled(Rect::from_min_size(pos2(gx + 4.0, y + 1.0), vec2(3.0, (row.height() - 2.0).max(2.0))), 0.0, ink);
+                }
+            }
             if g.marks.contains(&at) {
                 painter.rect_filled(
                     Rect::from_min_size(pos2(gx, y + 2.0), vec2(3.0, (row.height() - 4.0).max(2.0))),

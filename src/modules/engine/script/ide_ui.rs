@@ -1007,6 +1007,7 @@ impl Engine {
                             exec,
                             diags: &f.diags,
                             breakpoint: &bp_of,
+                            git: &Default::default(),
                         };
                         crate::ui::code::view::paint_gutter(ui, &galley, top, gx, gutter, &rail);
                         let hit = crate::ui::code::view::gutter_hit(ui, id.with("gutter"), &galley, top, gx, gutter, &hidden, &source_lines);

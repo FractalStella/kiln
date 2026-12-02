@@ -54,6 +54,8 @@ pub struct CodeDoc {
     pub marks: BTreeSet<usize>,
     pub breakpoints: BTreeSet<u32>,
     pub special: BTreeSet<u32>,
+    pub git: std::collections::BTreeMap<u32, u8>,
+    pub notes: std::collections::BTreeMap<u32, (String, egui::Color32)>,
     pub goto: Option<(usize, usize)>,
     pub select: Option<(usize, usize)>,
 }
@@ -192,6 +194,7 @@ pub fn code_view(ui: &mut egui::Ui, doc: &mut CodeDoc, prefs: &ViewPrefs, exec: 
                 exec,
                 diags: &doc.diags,
                 breakpoint: &bp_of,
+                git: &doc.git,
             };
             view::paint_gutter(ui, &galley, top, gx, gutter, &rail);
             let hit = view::gutter_hit(ui, id.with("gutter"), &galley, top, gx, gutter, &hidden, &source_lines);
@@ -202,6 +205,16 @@ pub fn code_view(ui: &mut egui::Ui, doc: &mut CodeDoc, prefs: &ViewPrefs, exec: 
             }
             let painter = ui.painter();
             view::paint_diags(painter, &galley, top, &doc.text, &doc.diags, &hidden);
+            for (line, (note, ink)) in &doc.notes {
+                if hidden.contains(&(*line as usize)) || doc.diags.iter().any(|d| d.line == *line) {
+                    continue;
+                }
+                let end = char_idx(&doc.text, *line as usize, usize::MAX);
+                let at = galley.pos_from_cursor(CCursor::new(end));
+                let x = top.x + at.max.x + 24.0;
+                let y = top.y + (at.min.y + at.max.y) * 0.5;
+                painter.text(egui::pos2(x, y), egui::Align2::LEFT_CENTER, note, FontId::proportional(12.0), *ink);
+            }
             if focused && code {
                 if let Some(pair) = super::brackets::matching(&doc.text, style, doc.cursor) {
                     view::paint_brackets(painter, &galley, top, pair);

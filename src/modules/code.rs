@@ -1,3 +1,4 @@
+mod checks;
 mod cs;
 mod debug;
 mod nav;
@@ -19,6 +20,7 @@ pub enum Bottom {
     Found,
     Debug,
     Terminal,
+    Tests,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -59,6 +61,11 @@ pub struct Code {
     pub dbg: debug::DebugUi,
     pub nav: nav::NavUi,
     term: Option<crate::ui::code::terminal::Terminal>,
+    pub checks: checks::Checks,
+}
+
+pub fn now_unix() -> i64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64)
 }
 
 pub fn new() -> Box<dyn Tab> {
@@ -100,6 +107,7 @@ impl Code {
             dbg: debug::DebugUi::default(),
             nav: nav::NavUi::default(),
             term: None,
+            checks: checks::Checks::default(),
         };
         if !cfg!(test) {
             if let Some(dir) = state_file().and_then(|f| std::fs::read_to_string(f).ok()).map(|s| PathBuf::from(s.trim())) {
@@ -174,6 +182,7 @@ impl Code {
         if let Some(s) = &mut self.cs {
             s.saved(&path);
         }
+        self.git_saved(&path);
         if self.tree_at.is_none_or(|t| t.elapsed() > Duration::from_secs(1)) {
             self.refresh_tree();
         }
@@ -481,6 +490,7 @@ impl Code {
                 (Bottom::Problems, if n > 0 { format!("Problems {n}") } else { "Problems".into() }),
                 (Bottom::Debug, "Debug".to_string()),
                 (Bottom::Terminal, "Terminal".to_string()),
+                (Bottom::Tests, "Tests".to_string()),
                 (Bottom::Found, if self.found_title.is_empty() { "Found".into() } else { self.found_title.clone() }),
             ];
             for (b, label) in chips {
@@ -514,6 +524,7 @@ impl Code {
             .show(ui, |ui| match self.bottom {
                 Bottom::Debug => self.debug_ui(ui),
                 Bottom::Terminal => {}
+                Bottom::Tests => self.tests_ui(ui),
                 Bottom::Output => {
                     let root = self.root.clone().unwrap_or_default();
                     for line in &self.output {
@@ -639,6 +650,7 @@ impl Code {
             tips
         };
         self.sync_doc_breakpoints();
+        self.refresh_git();
         let exec = self.docs.get(self.cur).and_then(|d| self.exec_line(&d.path));
         let prefs = self.prefs.clone();
         self.comp_keys(ui.ctx());
@@ -709,6 +721,8 @@ impl Tab for Code {
             ("code_go_to_file".into(), "Go to file (Ctrl+P)".into()),
             ("code_save_all".into(), "Save all (Ctrl+Shift+S)".into()),
             ("code_refresh".into(), "Refresh the file list".into()),
+            ("code_blame".into(), "Show who last changed each line".into()),
+            ("code_tests".into(), "Run tests".into()),
             ("code_editorconfig".into(), "Add modern C# suggestions (.editorconfig)".into()),
         ]
     }
@@ -721,6 +735,8 @@ impl Tab for Code {
             "code_save_all" => self.save_all(),
             "code_refresh" => self.refresh_tree(),
             "code_editorconfig" => self.add_editorconfig(),
+            "code_blame" => self.checks.blame_on = !self.checks.blame_on,
+            "code_tests" => self.bottom = Bottom::Tests,
             _ => {}
         }
     }
@@ -731,6 +747,7 @@ impl Tab for Code {
         }
         self.pump_runner();
         self.pump_debug(&ctx);
+        self.pump_tests(&ctx);
         self.pump_cs(&ctx);
         self.keys(&ctx);
         if self.running() {
