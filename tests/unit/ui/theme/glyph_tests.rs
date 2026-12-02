@@ -56,3 +56,26 @@ fn every_ui_character_has_a_glyph() {
     }
     assert!(missing.is_empty(), "characters with no glyph (they draw as empty boxes): {:?}", missing);
 }
+
+#[test]
+fn labels_pick_their_icon_and_colour() {
+    for (label, glyph) in [
+        ("+ New scene", "plus"),
+        ("Create", "plus"),
+        ("Save changes", "check"),
+        ("Clone", "import"),
+        ("Publish to GitHub", "git"),
+        ("Push 2 commits", "export"),
+        ("Restart the engine", "loop"),
+        ("Open scene", "open"),
+        ("Delete", "delete"),
+        ("Undo", "undo"),
+        ("Preferences", "gear"),
+        ("Search  Ctrl K", "search"),
+        ("Who are you?", "user"),
+        ("Cancel", ""),
+    ] {
+        assert_eq!(crate::theme::infer_glyph(label), glyph, "{label}");
+    }
+    assert_ne!(crate::theme::glyph_tint("plus"), crate::theme::glyph_tint("delete"));
+}
