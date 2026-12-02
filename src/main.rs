@@ -58,6 +58,7 @@ fn main() -> anyhow::Result<()> {
         kiln_rs::lsp::serve(stdin.lock(), std::io::stdout());
         return Ok(());
     }
+    #[cfg(feature = "m-engine")]
     if args.len() >= 2 && args[1] == "--dap" {
         kiln_rs::dap::serve(std::io::BufReader::new(std::io::stdin()), std::io::stdout());
         return Ok(());

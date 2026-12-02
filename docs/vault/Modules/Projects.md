@@ -36,3 +36,5 @@ vcs.rs = local git (all tested on temp repos); remote.rs = GitHub writes, device
 - 2026-12-01: Git Tracker tools file list refreshes every 3 s; Refresh button removed.
 
 - 2026-12-01: Story conflicts combine by themselves on pull/merge (projects/story_merge.rs): 3-way by graph/node/character id, functions/variables by name; clashing portrait pictures renumbered.
+
+- 2026-12-02: one merge engine for every module (kiln_merge.rs); board_merge/story_merge removed. Pull/merge keep uncommitted work. See Decisions "Every module merges with git".

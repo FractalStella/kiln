@@ -358,6 +358,7 @@ impl EngineBridge {
         }
         if !self.workers.contains_key(root) {
             if !root.join(".godot").join("global_script_class_cache.cfg").is_file() {
+                #[cfg(feature = "m-engine")]
                 let _ = crate::tabs::engine::host::import_project(&engine, root, false);
             }
             match LintWorker::start(&engine, root) {

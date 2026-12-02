@@ -1,0 +1,501 @@
+use serde_json::{Map, Value};
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::io::{Read, Write};
+
+const ID_KEYS: [&str; 6] = ["id", "uid", "guid", "key", "name", "title"];
+const LINKS: [&str; 8] = ["parent", "children", "members", "target", "targets", "from", "to", "owner"];
+const EXTRA_REFS: [(&str, &[&str]); 6] = [
+    ("images", &["tex", "img", "image", "picture"]),
+    ("textures", &["tex", "texture", "tex_id"]),
+    ("materials", &["mat", "material", "materials"]),
+    ("meshes", &["mesh"]),
+    ("clips", &["clip"]),
+    ("nodes", &["next", "goto", "port", "ports"]),
+];
+
+#[derive(Default, Debug)]
+pub struct Report {
+    pub both_changed: Vec<String>,
+    pub renumbered: usize,
+}
+
+impl Report {
+    pub fn summary(&self) -> String {
+        let mut s = String::new();
+        if self.renumbered > 0 {
+            s.push_str(&format!("{} new items from both of you kept side by side. ", self.renumbered));
+        }
+        if !self.both_changed.is_empty() {
+            s.push_str(&format!(
+                "{} spots were changed by both of you; yours were kept there and theirs is saved in .git/kiln-rescue ({})",
+                self.both_changed.len(),
+                self.both_changed.iter().take(4).cloned().collect::<Vec<_>>().join(", ")
+            ));
+        }
+        s.trim().to_string()
+    }
+}
+
+pub fn unzip(bytes: &[u8]) -> Result<Vec<(String, Vec<u8>)>, String> {
+    let mut z = zip::ZipArchive::new(std::io::Cursor::new(bytes)).map_err(|e| e.to_string())?;
+    let mut out = vec![];
+    for i in 0..z.len() {
+        let mut f = z.by_index(i).map_err(|e| e.to_string())?;
+        let mut b = vec![];
+        f.read_to_end(&mut b).map_err(|e| e.to_string())?;
+        out.push((f.name().map_err(|e| e.to_string())?.to_string(), b));
+    }
+    Ok(out)
+}
+
+pub fn zip(entries: &[(String, Vec<u8>)]) -> Result<Vec<u8>, String> {
+    let mut z = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+    let opt = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
+    for (n, b) in entries {
+        z.start_file(n, opt).map_err(|e| e.to_string())?;
+        z.write_all(b).map_err(|e| e.to_string())?;
+    }
+    Ok(z.finish().map_err(|e| e.to_string())?.into_inner())
+}
+
+fn is_zip(b: &[u8]) -> bool {
+    b.starts_with(b"PK\x03\x04") || b.starts_with(b"PK\x05\x06")
+}
+
+fn is_png(b: &[u8]) -> bool {
+    b.starts_with(b"\x89PNG")
+}
+
+pub fn merge_file(name: &str, base: Option<&[u8]>, mine: &[u8], theirs: &[u8]) -> Result<(Vec<u8>, Report), String> {
+    let mut r = Report::default();
+    let out = merge_bytes(name, base, mine, theirs, &mut r)?;
+    Ok((out, r))
+}
+
+fn merge_bytes(name: &str, base: Option<&[u8]>, mine: &[u8], theirs: &[u8], r: &mut Report) -> Result<Vec<u8>, String> {
+    if mine == theirs {
+        return Ok(mine.to_vec());
+    }
+    if base == Some(mine) {
+        return Ok(theirs.to_vec());
+    }
+    if base == Some(theirs) {
+        return Ok(mine.to_vec());
+    }
+    if is_zip(mine) && is_zip(theirs) {
+        return merge_zip(base.filter(|b| is_zip(b)), mine, theirs, r);
+    }
+    if let (Ok(m), Ok(t)) = (serde_json::from_slice::<Value>(mine), serde_json::from_slice::<Value>(theirs))
+        && (m.is_object() || m.is_array())
+    {
+        let b = base.and_then(|b| serde_json::from_slice::<Value>(b).ok());
+        let merged = merge_json(b.as_ref(), &m, t, name, r);
+        let pretty = mine.windows(2).any(|w| w == b"\n ");
+        return if pretty { serde_json::to_vec_pretty(&merged) } else { serde_json::to_vec(&merged) }.map_err(|e| e.to_string());
+    }
+    if is_png(mine) && is_png(theirs) {
+        if let Some(out) = base.and_then(|b| merge_pixels(b, mine, theirs)) {
+            return Ok(out);
+        }
+        r.both_changed.push(name.to_string());
+        return Ok(mine.to_vec());
+    }
+    if let (Ok(m), Ok(t)) = (std::str::from_utf8(mine), std::str::from_utf8(theirs)) {
+        let b = base.and_then(|b| std::str::from_utf8(b).ok()).unwrap_or("");
+        if let Some(text) = crate::util::textmerge::merge_text(b, m, t) {
+            return Ok(text.into_bytes());
+        }
+    }
+    r.both_changed.push(name.to_string());
+    Ok(mine.to_vec())
+}
+
+fn merge_pixels(base: &[u8], mine: &[u8], theirs: &[u8]) -> Option<Vec<u8>> {
+    let (bw, bh, b) = crate::project::decode_rgba(base)?;
+    let (mw, mh, m) = crate::project::decode_rgba(mine)?;
+    let (tw, th, t) = crate::project::decode_rgba(theirs)?;
+    if (bw, bh) != (mw, mh) || (mw, mh) != (tw, th) {
+        return None;
+    }
+    let mut out = m.clone();
+    for i in (0..out.len()).step_by(4) {
+        if m[i..i + 4] == b[i..i + 4] {
+            out[i..i + 4].copy_from_slice(&t[i..i + 4]);
+        }
+    }
+    crate::project::png(mw, mh, &out, image::ExtendedColorType::Rgba8).ok()
+}
+
+fn merge_zip(base: Option<&[u8]>, mine: &[u8], theirs: &[u8], r: &mut Report) -> Result<Vec<u8>, String> {
+    let m = unzip(mine)?;
+    let mut t = unzip(theirs)?;
+    let b: Vec<(String, Vec<u8>)> = base.and_then(|b| unzip(b).ok()).unwrap_or_default();
+    let has_base = base.is_some();
+    let bmap: HashMap<&str, &Vec<u8>> = b.iter().map(|(n, x)| (n.as_str(), x)).collect();
+    let mmap: HashMap<String, Vec<u8>> = m.iter().cloned().collect();
+    let mut tdocs: HashMap<String, Value> = HashMap::new();
+    let mut remap: Vec<Remap> = vec![];
+    for (name, bytes) in &t {
+        let (Some(mb), Ok(tv)) = (mmap.get(name), serde_json::from_slice::<Value>(bytes)) else { continue };
+        let Ok(mv) = serde_json::from_slice::<Value>(mb) else { continue };
+        let bv = bmap.get(name.as_str()).and_then(|x| serde_json::from_slice::<Value>(x).ok());
+        if has_base {
+            find_clashes(bv.as_ref(), &mv, &tv, "", &mut remap);
+        }
+        tdocs.insert(name.clone(), tv);
+    }
+    if !remap.is_empty() {
+        r.renumbered += remap.len();
+        for (name, tv) in tdocs.iter_mut() {
+            apply_remap(tv, "", &remap);
+            if let Some(e) = t.iter_mut().find(|e| &e.0 == name) {
+                e.1 = serde_json::to_vec(tv).map_err(|x| x.to_string())?;
+            }
+        }
+        rename_entries(&mut t, &bmap, &remap);
+    }
+    let tmap: HashMap<String, Vec<u8>> = t.iter().cloned().collect();
+    let mut out: Vec<(String, Vec<u8>)> = vec![];
+    for (name, mb) in &m {
+        let old = bmap.get(name.as_str()).map(|x| x.as_slice());
+        match tmap.get(name) {
+            Some(tb) => out.push((name.clone(), merge_bytes(name, old, mb, tb, r)?)),
+            None if old == Some(mb.as_slice()) => {}
+            None => {
+                if old.is_some() {
+                    r.both_changed.push(format!("{name} (they removed it, you changed it)"));
+                }
+                out.push((name.clone(), mb.clone()));
+            }
+        }
+    }
+    for (name, tb) in &t {
+        if mmap.contains_key(name) {
+            continue;
+        }
+        let old = bmap.get(name.as_str()).map(|x| x.as_slice());
+        if old == Some(tb.as_slice()) {
+            continue;
+        }
+        if old.is_some() {
+            r.both_changed.push(format!("{name} (you removed it, they changed it)"));
+        }
+        out.push((name.clone(), tb.clone()));
+    }
+    out.retain(|e| e.0 != "manifest.json");
+    if let Some(mf) = mmap.get("manifest.json") {
+        out.push(("manifest.json".into(), mf.clone()));
+    }
+    zip(&out)
+}
+
+#[derive(Debug, Clone)]
+struct Remap {
+    array: String,
+    old: Value,
+    new: Value,
+}
+
+fn id_key(lists: &[&[&Value]]) -> Option<&'static str> {
+    if lists.iter().all(|l| l.is_empty()) || !lists.iter().all(|l| l.iter().all(|v| v.is_object())) {
+        return None;
+    }
+    ID_KEYS.into_iter().find(|k| {
+        lists.iter().all(|l| {
+            let mut seen = HashSet::new();
+            l.iter().all(|v| v.get(*k).is_some_and(|x| x.is_string() || x.is_u64() || x.is_i64()) && seen.insert(key_of(v, k)))
+        })
+    })
+}
+
+fn key_of(v: &Value, k: &str) -> String {
+    v[k].as_str().map(str::to_string).unwrap_or_else(|| v[k].to_string())
+}
+
+fn last(path: &str) -> &str {
+    path.rsplit('/').next().unwrap_or(path)
+}
+
+fn find_clashes(b: Option<&Value>, m: &Value, t: &Value, path: &str, out: &mut Vec<Remap>) {
+    match (m, t) {
+        (Value::Object(mo), Value::Object(to)) => {
+            for (k, tv) in to {
+                if let Some(mv) = mo.get(k) {
+                    find_clashes(b.and_then(|b| b.get(k)), mv, tv, &format!("{path}/{k}"), out);
+                }
+            }
+        }
+        (Value::Array(ma), Value::Array(ta)) => {
+            let ba: Vec<&Value> = b.and_then(Value::as_array).map(|a| a.iter().collect()).unwrap_or_default();
+            let (mr, tr): (Vec<&Value>, Vec<&Value>) = (ma.iter().collect(), ta.iter().collect());
+            let Some(k) = id_key(&[&ba, &mr, &tr]) else { return };
+            let all: Vec<&Value> = mr.iter().chain(tr.iter()).chain(ba.iter()).copied().collect();
+            let bk: HashMap<String, &Value> = ba.iter().map(|v| (key_of(v, k), *v)).collect();
+            let mk: HashMap<String, &Value> = ma.iter().map(|v| (key_of(v, k), v)).collect();
+            let mut top = all.iter().filter_map(|v| v[k].as_u64()).max().unwrap_or(0);
+            let mut used: HashSet<String> = all.iter().map(|v| key_of(v, k)).collect();
+            for tv in ta {
+                let id = key_of(tv, k);
+                match (mk.get(&id), bk.get(&id)) {
+                    (Some(mv), None) if *mv != tv && !["name", "title"].contains(&k) => {
+                        let new = if tv[k].is_u64() || tv[k].is_i64() {
+                            top += 1;
+                            Value::from(top)
+                        } else {
+                            let mut n = 2;
+                            while used.contains(&format!("{id}-{n}")) {
+                                n += 1;
+                            }
+                            Value::from(format!("{id}-{n}"))
+                        };
+                        used.insert(key_of(&serde_json::json!({ "x": new.clone() }), "x"));
+                        out.push(Remap { array: last(path).to_string(), old: tv[k].clone(), new });
+                    }
+                    (Some(mv), Some(bv)) => find_clashes(Some(bv), mv, tv, &format!("{path}/{id}"), out),
+                    _ => {}
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
+fn ref_keys(array: &str) -> Vec<String> {
+    let one = array.strip_suffix("ies").map(|s| format!("{s}y")).or_else(|| array.strip_suffix('s').map(str::to_string)).unwrap_or(array.to_string());
+    let mut keys = vec![one.clone(), format!("{one}_id"), format!("{one}Id"), format!("{one}_ids"), format!("{one}s"), format!("{one}_ref")];
+    keys.extend(LINKS.iter().map(|s| s.to_string()));
+    for (a, extra) in EXTRA_REFS {
+        if a == array {
+            keys.extend(extra.iter().map(|s| s.to_string()));
+        }
+    }
+    keys
+}
+
+fn apply_remap(v: &mut Value, parent_key: &str, remap: &[Remap]) {
+    match v {
+        Value::Object(o) => {
+            for (k, x) in o.iter_mut() {
+                apply_remap(x, k, remap);
+            }
+            for r in remap {
+                for id in ID_KEYS {
+                    if o.get(id) == Some(&r.old) && parent_key == r.array && o.get("__kiln_new").is_none() {
+                        o.insert(id.to_string(), r.new.clone());
+                        o.insert("__kiln_new".into(), Value::Bool(true));
+                    }
+                }
+            }
+        }
+        Value::Array(a) => {
+            for x in a.iter_mut() {
+                apply_remap(x, parent_key, remap);
+            }
+        }
+        _ => {
+            if parent_key.starts_with("next")
+                && let Some(n) = v.as_u64()
+                && let Some(top) = remap.iter().filter_map(|r| r.new.as_u64()).max()
+                && n <= top
+            {
+                *v = Value::from(top + 1);
+                return;
+            }
+            for r in remap {
+                if *v != r.old {
+                    continue;
+                }
+                let strings = r.old.is_string() && r.old.as_str().is_some_and(|s| s.len() >= 6);
+                if strings || ref_keys(&r.array).iter().any(|k| k == parent_key) {
+                    *v = r.new.clone();
+                    break;
+                }
+            }
+        }
+    }
+}
+
+fn strip_marks(v: &mut Value) {
+    match v {
+        Value::Object(o) => {
+            o.remove("__kiln_new");
+            for x in o.values_mut() {
+                strip_marks(x);
+            }
+        }
+        Value::Array(a) => a.iter_mut().for_each(strip_marks),
+        _ => {}
+    }
+}
+
+fn rename_entries(t: &mut [(String, Vec<u8>)], base: &HashMap<&str, &Vec<u8>>, remap: &[Remap]) {
+    for e in t.iter_mut() {
+        if base.contains_key(e.0.as_str()) {
+            continue;
+        }
+        let (dir, file) = e.0.rsplit_once('/').map_or(("", e.0.as_str()), |(d, f)| (d, f));
+        let (stem, ext) = file.rsplit_once('.').unwrap_or((file, ""));
+        let (head, tail) = stem.split_once('_').map_or((stem, ""), |(h, t)| (h, t));
+        for r in remap {
+            let old = r.old.as_str().map(str::to_string).unwrap_or_else(|| r.old.to_string());
+            if head != old {
+                continue;
+            }
+            let new = r.new.as_str().map(str::to_string).unwrap_or_else(|| r.new.to_string());
+            let stem = if tail.is_empty() { new } else { format!("{new}_{tail}") };
+            let file = if ext.is_empty() { stem } else { format!("{stem}.{ext}") };
+            e.0 = if dir.is_empty() { file } else { format!("{dir}/{file}") };
+            break;
+        }
+    }
+}
+
+pub fn merge_json(base: Option<&Value>, mine: &Value, mut theirs: Value, name: &str, r: &mut Report) -> Value {
+    strip_marks(&mut theirs);
+    merge_val(base, mine, &theirs, name, "", r)
+}
+
+fn counter(key: &str) -> bool {
+    key.starts_with("next") || key.ends_with("_next") || key == "rev" || key.ends_with("_rev") || key == "version" || key == "seq"
+}
+
+fn merge_val(b: Option<&Value>, m: &Value, t: &Value, path: &str, key: &str, r: &mut Report) -> Value {
+    if m == t {
+        return m.clone();
+    }
+    if b == Some(m) {
+        return t.clone();
+    }
+    if b == Some(t) {
+        return m.clone();
+    }
+    match (m, t) {
+        (Value::Object(mo), Value::Object(to)) => Value::Object(merge_obj(b.and_then(Value::as_object), mo, to, path, r)),
+        (Value::Array(ma), Value::Array(ta)) => Value::Array(merge_arr(b.and_then(Value::as_array), ma, ta, path, key, r)),
+        (Value::Number(a), Value::Number(c)) if counter(key) => {
+            if a.as_f64().unwrap_or(0.0) >= c.as_f64().unwrap_or(0.0) { m.clone() } else { t.clone() }
+        }
+        (Value::String(a), Value::String(c)) if b.and_then(Value::as_str).is_some() && (a.contains('\n') || c.contains('\n')) => {
+            match crate::util::textmerge::merge_text(b.and_then(Value::as_str).unwrap_or(""), a, c) {
+                Some(s) => Value::String(s),
+                None => {
+                    r.both_changed.push(path.to_string());
+                    m.clone()
+                }
+            }
+        }
+        _ => {
+            r.both_changed.push(path.to_string());
+            m.clone()
+        }
+    }
+}
+
+fn merge_obj(b: Option<&Map<String, Value>>, m: &Map<String, Value>, t: &Map<String, Value>, path: &str, r: &mut Report) -> Map<String, Value> {
+    let mut out = Map::new();
+    for (k, mv) in m {
+        let bv = b.and_then(|b| b.get(k));
+        match t.get(k) {
+            Some(tv) => {
+                out.insert(k.clone(), merge_val(bv, mv, tv, &format!("{path}/{k}"), k, r));
+            }
+            None if bv == Some(mv) => {}
+            None => {
+                out.insert(k.clone(), mv.clone());
+            }
+        }
+    }
+    for (k, tv) in t {
+        if m.contains_key(k) {
+            continue;
+        }
+        let bv = b.and_then(|b| b.get(k));
+        if bv != Some(tv) {
+            out.insert(k.clone(), tv.clone());
+        }
+    }
+    out
+}
+
+fn merge_arr(b: Option<&Vec<Value>>, m: &[Value], t: &[Value], path: &str, key: &str, r: &mut Report) -> Vec<Value> {
+    let ba: Vec<&Value> = b.map(|a| a.iter().collect()).unwrap_or_default();
+    let (mr, tr): (Vec<&Value>, Vec<&Value>) = (m.iter().collect(), t.iter().collect());
+    if let Some(k) = id_key(&[&ba, &mr, &tr]) {
+        return merge_keyed(&ba, m, t, k, path, r);
+    }
+    let line = |v: &Value| serde_json::to_string(v).unwrap_or_default();
+    let join = |a: &[&Value]| a.iter().map(|v| line(v)).collect::<Vec<_>>().join("\n");
+    if let Some(text) = crate::util::textmerge::merge_text(&join(&ba), &join(&mr), &join(&tr))
+        && let Some(parsed) = text.lines().filter(|l| !l.is_empty()).map(|l| serde_json::from_str::<Value>(l).ok()).collect::<Option<Vec<_>>>()
+    {
+        return parsed;
+    }
+    if b.is_none() {
+        r.both_changed.push(format!("{path} ({key})"));
+        return m.to_vec();
+    }
+    let mut out: Vec<Value> = m.iter().filter(|v| !ba.contains(v) || t.contains(v)).cloned().collect();
+    for v in t {
+        if !ba.contains(&v) && !out.contains(v) {
+            out.push(v.clone());
+        }
+    }
+    out
+}
+
+fn merge_keyed(ba: &[&Value], m: &[Value], t: &[Value], k: &str, path: &str, r: &mut Report) -> Vec<Value> {
+    let bk: BTreeMap<String, &Value> = ba.iter().map(|v| (key_of(v, k), *v)).collect();
+    let tk: HashMap<String, &Value> = t.iter().map(|v| (key_of(v, k), v)).collect();
+    let mk: HashSet<String> = m.iter().map(|v| key_of(v, k)).collect();
+    let mut out = vec![];
+    for mv in m {
+        let id = key_of(mv, k);
+        let old = bk.get(&id).copied();
+        match tk.get(&id) {
+            Some(tv) => out.push(merge_val(old, mv, tv, &format!("{path}/{id}"), k, r)),
+            None if old == Some(mv) => {}
+            None => {
+                if old.is_some() {
+                    r.both_changed.push(format!("{path}/{id} (they removed it, you changed it)"));
+                }
+                out.push(mv.clone());
+            }
+        }
+    }
+    let mut after: Option<String> = None;
+    let mut inserts: Vec<(Option<String>, Value)> = vec![];
+    for tv in t {
+        let id = key_of(tv, k);
+        if mk.contains(&id) {
+            after = Some(id);
+            continue;
+        }
+        let old = bk.get(&id).copied();
+        if old == Some(tv) {
+            continue;
+        }
+        if old.is_some() {
+            r.both_changed.push(format!("{path}/{id} (you removed it, they changed it)"));
+        }
+        inserts.push((after.clone(), tv.clone()));
+        after = Some(id);
+    }
+    for (anchor, v) in inserts {
+        let mut at = match &anchor {
+            Some(a) => out.iter().position(|x| key_of(x, k) == *a).map_or(out.len(), |i| i + 1),
+            None => 0,
+        };
+        while at < out.len() && {
+            let id = key_of(&out[at], k);
+            !bk.contains_key(&id) && !tk.contains_key(&id)
+        } {
+            at += 1;
+        }
+        out.insert(at, v);
+    }
+    out
+}
+
+#[cfg(test)]
+#[path = "../../../tests/unit/modules/projects/kiln_merge/tests.rs"]
+mod tests;

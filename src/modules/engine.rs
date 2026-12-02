@@ -101,7 +101,7 @@ mod main_screen;
 #[path = "engine/project/map_import.rs"]
 mod map_import;
 #[path = "engine/project/merge.rs"]
-mod merge;
+pub(crate) mod merge;
 #[path = "engine/core/mod_tools.rs"]
 mod mod_tools;
 #[path = "engine/debug/pad.rs"]

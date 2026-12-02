@@ -2,6 +2,14 @@ use super::*;
 
 impl Shell {
     pub(super) fn open_linked(&mut self, path: PathBuf, ctx: &egui::Context) {
+        #[cfg(not(feature = "m-engine"))]
+        let _ = (path, ctx);
+        #[cfg(feature = "m-engine")]
+        self.open_linked_file(path, ctx);
+    }
+
+    #[cfg(feature = "m-engine")]
+    fn open_linked_file(&mut self, path: PathBuf, ctx: &egui::Context) {
         let Some((_, tab_id, _)) = crate::tabs::engine::editor_for(&path) else { return };
         let Some(m) = suite::MODULES.iter().find(|m| m.tabs.contains(&tab_id) && suite::built(m.id)) else {
             notify(Level::Warn, "Kiln has no module for this kind of file");
@@ -34,6 +42,17 @@ impl Shell {
     pub(super) fn save_linked(&mut self) -> Option<bool> {
         let m = self.module?;
         let path = self.links.get(m.id).cloned()?;
+        #[cfg(not(feature = "m-engine"))]
+        {
+            let _ = path;
+            None
+        }
+        #[cfg(feature = "m-engine")]
+        self.save_linked_file(path)
+    }
+
+    #[cfg(feature = "m-engine")]
+    fn save_linked_file(&mut self, path: PathBuf) -> Option<bool> {
         if !crate::tabs::engine::editor_for(&path).is_some_and(|(_, _, writes)| writes) {
             notify(Level::Info, "This kind of file cannot be written back. Use the module's Export instead");
             return Some(false);

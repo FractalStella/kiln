@@ -264,7 +264,118 @@ fn arrived(repo: &Repository, from: git2::Oid, to: git2::Oid) -> String {
     format!("{count} commit{s} from {}", people.join(", "))
 }
 
+pub struct Shelved {
+    file: String,
+    base: Option<Vec<u8>>,
+    mine: Option<Vec<u8>>,
+}
+
+pub fn shelve(path: &Path) -> Result<Vec<Shelved>, String> {
+    let repo = Repository::open(path).map_err(e)?;
+    let head = repo.head().map_err(e)?.peel_to_commit().map_err(e)?;
+    let tree = head.tree().map_err(e)?;
+    super::vcs::rescue(path, None)?;
+    let mut out = vec![];
+    for f in super::vcs::file_states(path) {
+        if f.conflicted || (f.staged.is_none() && f.unstaged == Some('A')) {
+            continue;
+        }
+        let base = tree.get_path(Path::new(&f.path)).ok().and_then(|x| repo.find_blob(x.id()).ok()).map(|b| b.content().to_vec());
+        let mine = std::fs::read(path.join(&f.path)).ok();
+        out.push(Shelved { file: f.path, base, mine });
+    }
+    for s in &out {
+        let to = path.join(&s.file);
+        match &s.base {
+            Some(b) => {
+                let _ = to.parent().map(std::fs::create_dir_all);
+                std::fs::write(&to, b).map_err(|x| format!("Could not set {} aside ({x}). Nothing was changed", s.file))?;
+            }
+            None => {
+                let _ = std::fs::remove_file(&to);
+            }
+        }
+    }
+    let paths: Vec<&str> = out.iter().map(|s| s.file.as_str()).collect();
+    if !paths.is_empty() {
+        repo.reset_default(Some(head.as_object()), paths.iter()).map_err(e)?;
+    }
+    Ok(out)
+}
+
+pub fn put_back(path: &Path, shelf: &[Shelved], merged: bool) -> Vec<String> {
+    let theirs_of = |file: &str| -> Option<Vec<u8>> {
+        let repo = Repository::open(path).ok()?;
+        let tree = repo.head().ok()?.peel_to_tree().ok()?;
+        let entry = tree.get_path(Path::new(file)).ok()?;
+        Some(repo.find_blob(entry.id()).ok()?.content().to_vec())
+    };
+    let mut notes = vec![];
+    for s in shelf {
+        let to = path.join(&s.file);
+        let theirs = if merged { theirs_of(&s.file) } else { s.base.clone() };
+        let keep: Option<Vec<u8>> = match (&s.mine, &theirs) {
+            (Some(m), Some(t)) if s.base.as_ref() == Some(t) => Some(m.clone()),
+            (Some(m), Some(t)) => match super::kiln_merge::merge_file(&s.file, s.base.as_deref(), m, t) {
+                Ok((bytes, r)) => {
+                    let note = r.summary();
+                    if !note.is_empty() {
+                        notes.push(format!("{}: {note}", s.file));
+                    }
+                    Some(bytes)
+                }
+                Err(_) => {
+                    notes.push(format!("{}: kept your version", s.file));
+                    Some(m.clone())
+                }
+            },
+            (Some(m), None) => {
+                if s.base.is_some() {
+                    notes.push(format!("{}: they deleted it, you changed it: kept yours", s.file));
+                }
+                Some(m.clone())
+            }
+            (None, Some(t)) if s.base.as_ref() != Some(t) => {
+                notes.push(format!("{}: you deleted it, they changed it: kept theirs", s.file));
+                Some(t.clone())
+            }
+            (None, _) => None,
+        };
+        match keep {
+            Some(b) => {
+                if std::fs::read(&to).ok().as_ref() != Some(&b) {
+                    let _ = to.parent().map(std::fs::create_dir_all);
+                    let _ = std::fs::write(&to, b);
+                }
+            }
+            None => {
+                let _ = std::fs::remove_file(&to);
+            }
+        }
+    }
+    notes
+}
+
 pub fn pull(path: &Path, token: &str) -> Result<String, String> {
+    let mut shelf: Option<Vec<Shelved>> = None;
+    let r = pull_with(path, token, &mut || {
+        if super::vcs::has_tracked_changes(path) {
+            shelf = Some(shelve(path)?);
+        }
+        Ok(())
+    });
+    let Some(s) = shelf else { return r };
+    if super::vcs::in_merge(path) {
+        return r.map_err(|x| format!("{x}. Your work in progress is saved in .git/kiln-rescue"));
+    }
+    let notes = put_back(path, &s, r.is_ok());
+    r.map(|m| {
+        let kept = "your work in progress was kept and combined with theirs";
+        if notes.is_empty() { format!("{m}; {kept}") } else { format!("{m}; {kept}: {}", notes.join(" · ")) }
+    })
+}
+
+fn pull_with(path: &Path, token: &str, before: &mut dyn FnMut() -> Result<(), String>) -> Result<String, String> {
     let repo = Repository::open(path).map_err(e)?;
     let mut r = repo.find_remote("origin").map_err(|_| "No remote named origin")?;
     let mut f = FetchOptions::new();
@@ -286,16 +397,16 @@ pub fn pull(path: &Path, token: &str) -> Result<String, String> {
     if an.is_up_to_date() {
         return Ok("Already up to date".into());
     }
+    before()?;
     if !an.is_fast_forward() {
-        if super::vcs::has_tracked_changes(path) {
-            return Err("You and your team both have new work. Commit your changes first, then pull. Nothing was changed".into());
-        }
         if let Err(x) = repo.merge(&[&fh], None, Some(git2::build::CheckoutBuilder::new().safe())) {
             let _ = repo.cleanup_state();
             return Err(format!("The pull could not be merged. Nothing was changed ({})", x.message()));
         }
         let mut idx = repo.index().map_err(e)?;
-        if idx.has_conflicts() && super::vcs::auto_combine(path) > 0 {
+        let mut combined = vec![];
+        if idx.has_conflicts() {
+            combined = super::vcs::combine_all(path).1;
             idx.read(true).map_err(e)?;
         }
         if idx.has_conflicts() {
@@ -314,7 +425,8 @@ pub fn pull(path: &Path, token: &str) -> Result<String, String> {
         let news = arrived(&repo, head.id(), theirs.id());
         repo.commit(Some("HEAD"), &sig, &sig, "Merge remote changes", &tree, &[&head, &theirs]).map_err(e)?;
         repo.cleanup_state().map_err(e)?;
-        return Ok(format!("Pulled and merged {news}"));
+        let extra = if combined.is_empty() { String::new() } else { format!(". Combined by Kiln: {}", combined.join(" · ")) };
+        return Ok(format!("Pulled and merged {news}{extra}"));
     }
     let head = repo.head().map_err(e)?;
     let name = head.name().ok_or("Detached HEAD")?.to_string();

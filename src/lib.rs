@@ -11,7 +11,9 @@ pub use app::{backdrop, examples, hearth, home, home_guide, loader, overview, sh
 pub use audio::sfx;
 pub use formats::{export, import, psd, rigasset};
 pub use gfx::{gpu, screenfx, texgen};
-pub use lang::{dap, ember, lint_worker, lsp, lsp_engine};
+#[cfg(feature = "m-engine")]
+pub use lang::dap;
+pub use lang::{ember, lint_worker, lsp, lsp_engine};
 pub use platform::{blender_scripts, engine_command, ffmpeg, github_login, open_target, secret, update, winsetup};
 pub use project::{auto_export, team, workspace};
 pub use services::{csharp, server, unity};

@@ -118,3 +118,4 @@ pub fn save_file(path: impl AsRef<Path>, bytes: impl AsRef<[u8]>) -> std::io::Re
 #[cfg(test)]
 #[path = "../../tests/unit/util/tests.rs"]
 mod tests;
+pub mod textmerge;

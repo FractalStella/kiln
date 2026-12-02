@@ -354,6 +354,18 @@ pub enum Merged {
 }
 
 pub fn merge(p: &Path, branch: &str) -> Result<Merged, String> {
+    if !has_tracked_changes(p) {
+        return merge_clean(p, branch);
+    }
+    let shelf = super::net::shelve(p)?;
+    let r = merge_clean(p, branch);
+    if !in_merge(p) {
+        super::net::put_back(p, &shelf, matches!(r, Ok(Merged::Merged(_) | Merged::FastForward)));
+    }
+    r
+}
+
+fn merge_clean(p: &Path, branch: &str) -> Result<Merged, String> {
     let repo = open(p)?;
     let their = repo.find_branch(branch, BranchType::Local).map_err(e)?.get().peel_to_commit().map_err(e)?;
     let ann = repo.find_annotated_commit(their.id()).map_err(e)?;
@@ -366,15 +378,13 @@ pub fn merge(p: &Path, branch: &str) -> Result<Merged, String> {
         super::net::forward(&repo, &name, their.id(), "fast-forward")?;
         return Ok(Merged::FastForward);
     }
-    if has_tracked_changes(p) {
-        return Err("Commit your changes first, then merge. Nothing was changed".into());
-    }
     if let Err(x) = repo.merge(&[&ann], None, Some(git2::build::CheckoutBuilder::new().safe())) {
         let _ = repo.cleanup_state();
         return Err(format!("The merge could not start. Nothing was changed ({})", x.message()));
     }
     let mut idx = repo.index().map_err(e)?;
-    if idx.has_conflicts() && auto_combine(p) > 0 {
+    if idx.has_conflicts() {
+        combine_all(p);
         idx.read(true).map_err(e)?;
     }
     if idx.has_conflicts() {
@@ -434,35 +444,75 @@ pub fn resolve(p: &Path, file: &str, side: &str) -> Result<(), String> {
     idx.write().map_err(e)
 }
 pub fn auto_combine(p: &Path) -> usize {
-    let Ok(repo) = open(p) else { return 0 };
-    let Ok(idx) = repo.index() else { return 0 };
-    let files: Vec<String> = idx
+    combine_all(p).0
+}
+pub fn combine_all(p: &Path) -> (usize, Vec<String>) {
+    let Ok(repo) = open(p) else { return (0, vec![]) };
+    let Ok(idx) = repo.index() else { return (0, vec![]) };
+    let mut files: Vec<String> = idx
         .conflicts()
-        .map(|c| c.flatten().filter_map(|c| c.our.or(c.their).and_then(|x| String::from_utf8(x.path).ok())).collect())
+        .map(|c| c.flatten().filter_map(|c| c.our.or(c.their).or(c.ancestor).and_then(|x| String::from_utf8(x.path).ok())).collect())
         .unwrap_or_default();
-    files.iter().filter(|f| can_combine(f) && combine_board_conflict(p, f).is_ok()).count()
+    files.dedup();
+    let mut notes = vec![];
+    let mut done = 0;
+    for f in &files {
+        match combine_conflict(p, f) {
+            Ok(note) => {
+                done += 1;
+                if !note.is_empty() {
+                    notes.push(format!("{f}: {note}"));
+                }
+            }
+            Err(x) => notes.push(format!("{f}: {x}")),
+        }
+    }
+    (done, notes)
 }
-pub fn can_combine(file: &str) -> bool {
-    file.ends_with(".kboard") || file.ends_with(".kstory")
+pub fn can_combine(_file: &str) -> bool {
+    true
 }
-pub fn combine_board_conflict(p: &Path, file: &str) -> Result<(), String> {
-    rescue(p, Some(file))?;
+fn merge_one(file: &str, base: Option<&[u8]>, mine: &[u8], theirs: &[u8]) -> Result<(Vec<u8>, String), String> {
+    #[cfg(feature = "m-engine")]
+    if [".tscn", ".tres", ".escn"].iter().any(|x| file.ends_with(x))
+        && let (Ok(b), Ok(m), Ok(t)) = (std::str::from_utf8(base.unwrap_or(b"")), std::str::from_utf8(mine), std::str::from_utf8(theirs))
+        && let Ok(merged) = crate::tabs::engine::merge::merge_scene(b, m, t)
+    {
+        return Ok((merged.text.into_bytes(), merged.notes.join("; ")));
+    }
+    let (bytes, report) = super::kiln_merge::merge_file(file, base, mine, theirs)?;
+    Ok((bytes, report.summary()))
+}
+pub fn combine_conflict(p: &Path, file: &str) -> Result<String, String> {
     let repo = open(p)?;
     let mut idx = repo.index().map_err(e)?;
-    let side = |stage: i32| -> Result<Vec<u8>, String> {
-        let entry = idx.get_path(Path::new(file), stage).ok_or("Both versions are needed to combine")?;
-        Ok(repo.find_blob(entry.id).map_err(e)?.content().to_vec())
+    let side = |stage: i32| -> Option<Vec<u8>> {
+        let entry = idx.get_path(Path::new(file), stage)?;
+        Some(repo.find_blob(entry.id).ok()?.content().to_vec())
     };
-    let (mine, theirs) = (side(2)?, side(3)?);
-    let merged = if file.ends_with(".kstory") {
-        super::story_merge::combine_stories(side(1).ok().as_deref(), &mine, &theirs)?
-    } else {
-        super::board_merge::combine_boards(&mine, &theirs)?
+    let (base, mine, theirs) = (side(1), side(2), side(3));
+    let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis());
+    let name = Path::new(file).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let keep = |label: &str, bytes: &[u8]| {
+        let to = repo.path().join(RESCUE).join(format!("{stamp}-merged")).join(Path::new(file).parent().unwrap_or(Path::new(""))).join(format!("{label}-{name}"));
+        let _ = to.parent().map(std::fs::create_dir_all);
+        let _ = std::fs::write(to, bytes);
+    };
+    let (merged, note) = match (&mine, &theirs) {
+        (Some(m), Some(t)) => {
+            keep("mine", m);
+            keep("theirs", t);
+            merge_one(file, base.as_deref(), m, t)?
+        }
+        (Some(m), None) => (m.clone(), "they deleted it, you changed it: kept yours".into()),
+        (None, Some(t)) => (t.clone(), "you deleted it, they changed it: kept theirs".into()),
+        (None, None) => return Err("No version to keep".into()),
     };
     crate::util::save_file(p.join(file), &merged).map_err(|x| x.to_string())?;
     idx.conflict_remove(Path::new(file)).map_err(e)?;
     idx.add_path(Path::new(file)).map_err(e)?;
-    idx.write().map_err(e)
+    idx.write().map_err(e)?;
+    Ok(note)
 }
 
 pub fn conflict_text(p: &Path, file: &str) -> String {

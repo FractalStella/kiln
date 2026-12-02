@@ -54,3 +54,6 @@ Owner: Settings and Git tracking are not modules; things should sit as menus on 
 
 ## GitHub sign-in app (2026-12-02)
 Owner registered the Kiln OAuth app (Device Flow on, no client secret). Client ID lives in assets/github_client_id.txt; build.rs bakes it into every build unless KILN_GITHUB_CLIENT_ID is set. Not secret.
+
+## Every module merges with git (2026-12-02)
+Owner rule: every module works with git and merges properly, by Kiln, no extra steps. One engine: src/modules/projects/kiln_merge.rs (3-way). Zip project files merge entry by entry; JSON merges structurally (lists of items by id/uid/key/name, plain lists line-by-line, multi-line strings line-by-line, next* counters take the larger); PNG layers merge pixel by pixel; text line by line (util/textmerge.rs, shared with Forge); Godot scenes use Forge's merge_scene. Items both people added with the same number: theirs is renumbered with its links and files. Where both changed the very same value, yours is kept and both versions go to .git/kiln-rescue/<time>-merged. Pull and branch merge set uncommitted work aside and merge it back (net::shelve/put_back).
