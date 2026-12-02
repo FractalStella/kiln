@@ -6519,19 +6519,7 @@ func _api_close(_a):
 	scene_path = ""
 	return _ok()
 
-func _ct_swap(from: Node, to: Node):
-	var parent: Node = from.get_parent()
-	var idx: int = from.get_index()
-	var owned := []
-	var all := []
-	_desc(from, all)
-	for d in all:
-		if d.owner == scene:
-			owned.append(d)
-	var nm: StringName = from.name
-	for c in from.get_children():
-		from.remove_child(c)
-		to.add_child(c)
+func _move_refs(from: Node, to: Node):
 	for sig in from.get_signal_list():
 		for c in from.get_signal_connection_list(sig["name"]):
 			if not (int(c["flags"]) & CONNECT_PERSIST) or not to.has_signal(sig["name"]):
@@ -6569,6 +6557,21 @@ func _ct_swap(from: Node, to: Node):
 						if copy[i] == from:
 							copy[i] = to
 					m.set(p.name, copy)
+
+func _ct_swap(from: Node, to: Node):
+	var parent: Node = from.get_parent()
+	var idx: int = from.get_index()
+	var owned := []
+	var all := []
+	_desc(from, all)
+	for d in all:
+		if d.owner == scene:
+			owned.append(d)
+	var nm: StringName = from.name
+	for c in from.get_children():
+		from.remove_child(c)
+		to.add_child(c)
+	_move_refs(from, to)
 	parent.remove_child(from)
 	to.name = nm
 	parent.add_child(to, true)
@@ -6628,8 +6631,11 @@ func _api_make_root(a):
 	var old_root: Node = scene
 	var old_parent: Node = n.get_parent()
 	var index: int = n.get_index()
+	var snap := _path_snapshot()
+	var made := records_made
 	_swap_root(n, old_root, old_parent, index)
 	_record({"k": "call", "obj": self, "label": "make root", "old_method": "_unswap_root", "old_args": [n, old_root, old_parent, index], "new_method": "_swap_root", "new_args": [n, old_root, old_parent, index]})
+	_paths_follow(made, snap)
 	sel_paths = []
 	return _ok()
 
@@ -6678,6 +6684,24 @@ func _api_save_branch(a):
 	d.free()
 	if e != OK:
 		return _err("Could not save: " + error_string(e))
+	if a.size() > 2 and bool(a[2]) and n != scene and n.owner == scene:
+		var ps2 = ResourceLoader.load(str(a[1]), "PackedScene", ResourceLoader.CACHE_MODE_REPLACE)
+		if ps2 is PackedScene:
+			var inst: Node = _edit_instantiate(ps2)
+			var parent: Node = n.get_parent()
+			var idx: int = n.get_index()
+			var nm: StringName = n.name
+			_move_refs(n, inst)
+			var gone := _rm(n)
+			inst.name = nm
+			parent.add_child(inst, true)
+			parent.move_child(inst, idx)
+			inst.owner = scene
+			var added := {"k": "tree", "node": inst, "parent": parent, "idx": inst.get_index(), "present": true, "owned": []}
+			var refs := {"k": "call", "obj": self, "old_method": "_move_refs", "old_args": [inst, n], "new_method": "_move_refs", "new_args": [n, inst]}
+			_record({"k": "multi", "entries": [refs, gone, added]})
+			dirty = true
+			return _ok({"path": _path(inst)})
 	return _ok()
 
 func _api_merge(a):

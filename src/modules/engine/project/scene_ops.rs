@@ -638,8 +638,8 @@ impl Engine {
                 if let Some(dir) = disk_path(proj, &to).parent() {
                     let _ = std::fs::create_dir_all(dir);
                 }
-                self.call("save_branch", json!([path, to]), Rk::Quiet);
-                notify(Level::Success, "Branch saved as a scene");
+                self.call("save_branch", json!([path, to, true]), Rk::Mut);
+                notify(Level::Success, "Branch saved as a scene and put back here as an instance of it");
                 acts.push(Act::RefreshFiles);
             }
             Tk::SaveRes { path, sub, prop } => {
