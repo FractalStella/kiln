@@ -683,7 +683,7 @@ impl DialogueTab {
         for c in v["characters"].as_array().cloned().unwrap_or_default() {
             let old = c["id"].as_str().unwrap_or("").to_string();
             let name = c["name"].as_str().unwrap_or("Character").to_string();
-            let id = if old.is_empty() || self.d.characters.iter().any(|x| x.id == old) { model::uid("c") } else { old.clone() };
+            let id = if old.is_empty() { model::uid("c") } else { old.clone() };
             cmap.insert(old, id.clone());
             let mut ch =
                 Character { id, name: name.clone(), color: c["color"].as_str().unwrap_or("#e8400c").to_string(), portraits: vec![] };
@@ -705,7 +705,11 @@ impl DialogueTab {
             if ch.portraits.is_empty() {
                 ch.portraits.push(Portrait::default());
             }
-            self.d.characters.push(ch);
+            if let Some(e) = self.d.characters.iter_mut().find(|x| x.id == ch.id) {
+                *e = ch;
+            } else {
+                self.d.characters.push(ch);
+            }
         }
         for var in v["variables"].as_array().cloned().unwrap_or_default() {
             if let Ok(x) = serde_json::from_value::<Var>(var) {
@@ -724,7 +728,7 @@ impl DialogueTab {
         let gv = v["graphs"].as_array().cloned().unwrap_or_default();
         for g in &gv {
             let old = g["id"].as_str().unwrap_or("").to_string();
-            let id = if old.is_empty() || self.d.graphs.iter().any(|x| x.id == old) { model::uid("g") } else { old.clone() };
+            let id = if old.is_empty() { model::uid("g") } else { old.clone() };
             gmap.insert(old, id);
         }
         let mut n_nodes = 0;
@@ -766,7 +770,11 @@ impl DialogueTab {
             model::auto_layout(&mut gr, &|n| canvas::node_h(n));
             n_nodes += gr.nodes.len();
             first_gid.get_or_insert(gr.id.clone());
-            self.d.graphs.push(gr);
+            if let Some(e) = self.d.graphs.iter_mut().find(|x| x.id == gr.id) {
+                *e = gr;
+            } else {
+                self.d.graphs.push(gr);
+            }
         }
         if let Some(g) = first_gid {
             self.gid = g;
