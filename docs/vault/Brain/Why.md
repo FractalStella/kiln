@@ -7,7 +7,7 @@ Grep-only archive. When Kiln went comment-free (2026-11-23), the code comments t
 ## src/modules/rig2d/doc.rs
 - Triangle list and uvs of the current mesh (cached; computed on the fly if the caches were never filled).
 
-## src/export.rs
+## src/formats/export.rs
 - painted layer masks and the clipping base: both are looked up in document px through the layer's original rect (layer.wgsl `mask_at` / clip), so they never move against the layer
 - multiply: Godot's BLEND_MODE_MUL ignores alpha, so transparent texels must be white (no change) and the tint is baked in
 - scale: a visibility switch holds the previous value until just before its frame, so the layer pops instead of shrinking over one frame
@@ -27,11 +27,11 @@ Grep-only archive. When Kiln went comment-free (2026-11-23), the code comments t
 ## src/gpu/procs.rs
 - Render the liquid field (`prims`, target px) into `t` (must be a render target).
 
-## src/hearth.rs
+## src/app/hearth.rs
 - fall into shadow; shading is in discrete faces, never a gradient or gloss. (The baked brick chimney and cedar beam were retired on
 - a bug
 
-## src/home.rs
+## src/app/home.rs
 - Layout is design H3 (KLN-1, owner picked it 2026-11-28): pinned row, one row of recent files, then every module in packed columns.
 - Searching fades the rest instead of hiding it, so nothing on the page moves while typing. Enter opens the lit one.
 - `pins: None` means the owner never changed them (defaults shown); `Some` is their own list, even when empty.
@@ -83,7 +83,7 @@ Grep-only archive. When Kiln went comment-free (2026-11-23), the code comments t
 ## src/sfx/fx.rs
 - Look-ahead free brick-wall: per-sample required gain, smoothed backwards (attack) and forwards (release) so it never overshoots.
 
-## src/shell.rs
+## src/app/shell.rs
 - A workspace by id. The `built` checks are compile-time constants, so a module build never reaches the other constructors and the
 - Something that replaces / ends the current project: runs right away, or after the Save / Don't save / Cancel prompt when there are unsaved changes.
 - so a second Kiln never touches it and a crashed instance's file is recognisable (its lock is free) and offered for recovery.
@@ -390,7 +390,7 @@ Grep-only archive. When Kiln went comment-free (2026-11-23), the code comments t
 ## src/texgen/ui.rs
 - Thumbnail texture for `key`; `render` fills a 64x64 source on first use (a few per frame so the list never hitches).
 
-## src/theme.rs
+## src/ui/theme.rs
 - 1/2 + Noto Sans Math merged, see tools/build_icon_font.py), placed FIRST in every family so icons never mix designs; it has no
 - "⋯" overflow menu: rare or advanced actions live here instead of crowding the bar.
 - play, delete... Use it instead of typing "^", "v", "x", "▲" or "✕" into a button, so every panel's small buttons look the same.

@@ -26,7 +26,7 @@ already know for that job** (see each module note). Apple-level obviousness: the
 6. Labels in plain words; tooltips carry the shortcut. No paragraph of instructions where a better control would do.
 7. Keep features: move, regroup, hide behind disclosure — never delete working functionality.
 
-## UI kit (`src/theme.rs`, bottom)
+## UI kit (`src/ui/theme.rs`, bottom)
 `primary_button(ui, glyph, text, tip)`, `quiet_button`, `segmented(ui, &mut v, &[(v, label, tip)])`, `more_menu(ui, tip, |ui| ..)`,
 `section(ui, title)`, `top_bar(ui, id, left, right)` (right side is right-to-left: add the primary button first). Older:
 `tool_button` (30x28 icon + rich tooltip), `icon_text_button`, `card()/bar_card()`, `fixed_panel`, `empty_state`, `glyph(painter, id, ..)`

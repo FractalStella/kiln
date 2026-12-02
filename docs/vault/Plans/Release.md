@@ -10,6 +10,6 @@ Not done until the user says Release (master push + site deploy are outward-faci
 - [ ] Legal review of EULA.md
 
 ## 2026-11-26 notes
-- The engine is a separate download now: `tools/package_engine.sh` makes `dist/kiln-engine-linux-x86_64.tar.gz`; Kiln fetches it from the newest release that has it (src/tabs/engine/engine_dl.rs) when `<data>/engine/kiln-godot` is missing. Upload it next to `kiln-linux-x86_64`.
+- The engine is a separate download now: `tools/package_engine.sh` makes `dist/kiln-engine-linux-x86_64.tar.gz`; Kiln fetches it from the newest release that has it (src/modules/engine/host/engine_dl.rs) when `<data>/engine/kiln-godot` is missing. Upload it next to `kiln-linux-x86_64`.
 - Windows engine (2026-11-27, written, never built): see engine-patch/windows.patch and tools/build_engine_windows.sh. Before that: the display server patch was Linux-only (engine-patch/kiln, shm + poll). A Windows port needs a platform/windows copy (file mapping, PeekNamedPipe, OS_Windows loop) and a Windows build of Godot; the Kiln app itself builds on Windows in CI (release.yml, workflow_dispatch).
 - release.yml was invalid YAML (an unquoted colon) and failed on every push; fixed.

@@ -34,9 +34,9 @@ Examples: `tests/input/paint_stroke.json` (new texture, two strokes, undo/redo),
 ## Music / Dialogue / Paint notes
 Samples decode wav/ogg/mp3/flac (symphonia). Song files are web compatible: `.kmus.json` (`kilnMusic: 1`, sparse tracker channels, camelCase params) import and export; instruments (`.kinst.json`) and sounds (`.ksfx.json`) have native single-item files; a web project JSON with a `music` block opens too (embedded assets included). Songs and sounds appear in the Library (WAV + MIDI rendered lazily). Audio device and buffer size are chosen in MUSIC > EXPORT > Audio output. Dialogue imports `.kdlg` (drop it or Open) and takes dropped images as portraits when active. Paint pen pressure uses egui touch `force` (egui 0.37 has no tilt and no force for tablet-pen mouse events).
 
-Source layout: `src/shell.rs` (window/rail/project IO), `src/modules/*` (one module per tab), `src/texgen/` (shared GPU texture lab), `src/gpu/` + `src/modules/rig2d/doc.rs` + `src/modules/rig2d/runtime/mod.rs` (Rig 2D engine).
+Source layout: `src/app/shell.rs` (window/rail/project IO), `src/modules/*` (one module per tab), `src/texgen/` (shared GPU texture lab), `src/gpu/` + `src/modules/rig2d/doc.rs` + `src/modules/rig2d/runtime/mod.rs` (Rig 2D engine).
 
-Theme: `src/theme.rs` ("Forge": charcoal + ember, Chakra Petch / JetBrains Mono under assets/fonts, OFL). It styles every egui widget globally; tabs should not hard-code colours — use the `theme::*` constants.
+Theme: `src/ui/theme.rs` ("Forge": charcoal + ember, Chakra Petch / JetBrains Mono under assets/fonts, OFL). It styles every egui widget globally; tabs should not hard-code colours — use the `theme::*` constants.
 
 ## Rig 2D: Liquid, Mask and Assets (tools L / K, Assets button)
 - **Liquid (L)**: drag start -> end (or click a polyline, double-click / Enter to finish) to create a Liquid layer: a glossy translucent ribbon that grows along the path, sags and drips (amount, viscosity, drip count / speed, gravity, sag, wobble, grow time, loop length, colour, specular, edge darkening, thickness). Procedural and stateless (`modules/rig2d/liquid.rs`), drawn by a GPU SDF pass into the layer texture (`gpu/liquid.wgsl`), so previews, GIF/APNG/video/sprite sheets are identical and cheap. glTF gets one developed still plus a warning.
