@@ -545,6 +545,9 @@ pub(super) fn prop_edit(
                 out = Out::Tool;
             }
         }
+        23 | 25 | 26 => {
+            ui.add(egui::Label::new(egui::RichText::new(if it.s.is_empty() { "—" } else { it.s.as_str() }).size(12.0).color(theme::BONE3)).truncate());
+        }
         11 | 14 | 16 | 17 | 18 | 19 => {
             let rows: &[&[&str]] = match it.t {
                 14 => &[&["x", "y", "z", "d"]],
