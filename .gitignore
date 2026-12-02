@@ -5,3 +5,4 @@ dist/
 assets/mascot/*.psd
 /builds/
 /\\/
+target-win/
