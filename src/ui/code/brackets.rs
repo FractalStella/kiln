@@ -1,6 +1,6 @@
 use crate::ember::Style;
 
-fn code_mask(chars: &[char], style: Style) -> Vec<bool> {
+pub fn code_mask(chars: &[char], style: Style) -> Vec<bool> {
     let count: usize = chars.len();
     let mut mask: Vec<bool> = vec![true; count];
     let mut i: usize = 0;
@@ -43,7 +43,7 @@ fn code_mask(chars: &[char], style: Style) -> Vec<bool> {
     mask
 }
 
-fn partner(c: char) -> Option<(char, bool)> {
+pub fn partner(c: char) -> Option<(char, bool)> {
     match c {
         '(' => Some((')', true)),
         '[' => Some((']', true)),
@@ -55,7 +55,7 @@ fn partner(c: char) -> Option<(char, bool)> {
     }
 }
 
-fn find_partner(chars: &[char], mask: &[bool], at: usize) -> Option<usize> {
+pub fn find_partner(chars: &[char], mask: &[bool], at: usize) -> Option<usize> {
     let (target, forward): (char, bool) = partner(chars[at])?;
     let own: char = chars[at];
     let mut depth: i32 = 0;
@@ -78,7 +78,7 @@ fn find_partner(chars: &[char], mask: &[bool], at: usize) -> Option<usize> {
     None
 }
 
-pub(super) fn matching(text: &str, style: Style, cursor: usize) -> Option<(usize, usize)> {
+pub fn matching(text: &str, style: Style, cursor: usize) -> Option<(usize, usize)> {
     let chars: Vec<char> = text.chars().collect();
     let mask: Vec<bool> = code_mask(&chars, style);
     let candidates: [Option<usize>; 2] = [if cursor < chars.len() { Some(cursor) } else { None }, cursor.checked_sub(1)];
@@ -93,5 +93,5 @@ pub(super) fn matching(text: &str, style: Style, cursor: usize) -> Option<(usize
 }
 
 #[cfg(test)]
-#[path = "../../../../tests/unit/modules/engine/brackets/tests.rs"]
+#[path = "../../../tests/unit/ui/code/brackets_tests.rs"]
 mod tests;

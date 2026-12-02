@@ -24,8 +24,6 @@ mod arrange;
 mod asset_lib;
 #[path = "engine/core/bg.rs"]
 mod bg;
-#[path = "engine/script/brackets.rs"]
-mod brackets;
 #[path = "engine/script/code_extras.rs"]
 mod code_extras;
 #[path = "engine/script/code_tools.rs"]

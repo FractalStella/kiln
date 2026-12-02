@@ -52,4 +52,5 @@
 - Debugger client for Godot: src/modules/engine/debug/dbg.rs.
 
 ## Status
-- Phase 0 done (this note). Next: Phase 1 extract CodeView.
+- Phase 0 done (this note).
+- Phase 1a done: src/ui/code/{text,highlight,brackets}.rs (pure helpers; ide_ui re-exports them). Next: the CodeView widget (gutter, layouter, squiggles, folds, minimap) out of ide_ui::edit_file.

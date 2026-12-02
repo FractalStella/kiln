@@ -1,0 +1,235 @@
+use crate::ember::{Style, ide};
+use crate::ui::theme;
+use eframe::egui::{
+    self, Color32, FontId, Stroke, pos2,
+    text::{LayoutJob, TextFormat},
+};
+
+pub const CODE_THEMES: [&str; 3] = ["Kiln", "Calm", "High contrast"];
+pub const CODE_COLOURS: [[Color32; 7]; 3] = [
+    [
+        Color32::from_rgb(240, 140, 90),
+        Color32::from_rgb(110, 175, 240),
+        Color32::from_rgb(150, 205, 120),
+        Color32::from_rgb(220, 180, 110),
+        Color32::from_rgb(120, 108, 100),
+        Color32::from_rgb(235, 220, 170),
+        Color32::from_rgb(190, 150, 230),
+    ],
+    [
+        Color32::from_rgb(200, 160, 220),
+        Color32::from_rgb(130, 190, 200),
+        Color32::from_rgb(170, 200, 150),
+        Color32::from_rgb(210, 190, 150),
+        Color32::from_rgb(110, 115, 120),
+        Color32::from_rgb(210, 210, 200),
+        Color32::from_rgb(160, 170, 220),
+    ],
+    [
+        Color32::from_rgb(255, 170, 60),
+        Color32::from_rgb(90, 200, 255),
+        Color32::from_rgb(140, 240, 110),
+        Color32::from_rgb(255, 220, 90),
+        Color32::from_rgb(170, 160, 150),
+        Color32::from_rgb(255, 255, 255),
+        Color32::from_rgb(230, 140, 255),
+    ],
+];
+pub static CODE_THEME: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+pub fn highlight_as(text: &str, style: Style, plain: bool, font: FontId, real_cs: bool) -> LayoutJob {
+    let mut job = LayoutJob::default();
+    let cs: Vec<char> = text.chars().collect();
+    let n = cs.len();
+    let mut i = 0;
+    const REAL_CS: &[&str] = &[
+        "abstract",
+        "as",
+        "async",
+        "await",
+        "base",
+        "bool",
+        "break",
+        "byte",
+        "case",
+        "catch",
+        "char",
+        "checked",
+        "class",
+        "const",
+        "continue",
+        "decimal",
+        "default",
+        "delegate",
+        "do",
+        "double",
+        "else",
+        "enum",
+        "event",
+        "explicit",
+        "extern",
+        "false",
+        "finally",
+        "fixed",
+        "float",
+        "for",
+        "foreach",
+        "get",
+        "goto",
+        "if",
+        "implicit",
+        "in",
+        "init",
+        "int",
+        "interface",
+        "internal",
+        "is",
+        "lock",
+        "long",
+        "nameof",
+        "namespace",
+        "new",
+        "null",
+        "object",
+        "operator",
+        "out",
+        "override",
+        "params",
+        "partial",
+        "private",
+        "protected",
+        "public",
+        "readonly",
+        "record",
+        "ref",
+        "required",
+        "return",
+        "sbyte",
+        "sealed",
+        "set",
+        "short",
+        "sizeof",
+        "stackalloc",
+        "static",
+        "string",
+        "struct",
+        "switch",
+        "this",
+        "throw",
+        "true",
+        "try",
+        "typeof",
+        "uint",
+        "ulong",
+        "unchecked",
+        "unsafe",
+        "ushort",
+        "using",
+        "value",
+        "var",
+        "virtual",
+        "void",
+        "volatile",
+        "when",
+        "where",
+        "while",
+        "with",
+        "yield",
+    ];
+    let kw: &[&str] = if style == Style::Gd {
+        ide::KEYWORDS_GD
+    } else if real_cs {
+        REAL_CS
+    } else {
+        ide::KEYWORDS_CS
+    };
+    let [col_kw, col_ty, col_str, col_num, col_cm, col_fn, col_an] =
+        CODE_COLOURS[(CODE_THEME.load(std::sync::atomic::Ordering::Relaxed) as usize).min(CODE_COLOURS.len() - 1)];
+    let mut push = |s: &str, c: Color32| {
+        job.append(s, 0.0, TextFormat { font_id: font.clone(), color: c, ..Default::default() });
+    };
+    while i < n {
+        let c = cs[i];
+        let s0 = i;
+        if !plain && ((style == Style::Gd && c == '#') || (style == Style::Cs && c == '/' && i + 1 < n && cs[i + 1] == '/')) {
+            while i < n && cs[i] != '\n' {
+                i += 1;
+            }
+            push(&cs[s0..i].iter().collect::<String>(), col_cm);
+        } else if !plain && style == Style::Cs && c == '/' && i + 1 < n && cs[i + 1] == '*' {
+            i += 2;
+            while i + 1 < n && !(cs[i] == '*' && cs[i + 1] == '/') {
+                i += 1;
+            }
+            i = (i + 2).min(n);
+            push(&cs[s0..i].iter().collect::<String>(), col_cm);
+        } else if !plain && (c == '"' || c == '\'') {
+            let q = c;
+            i += 1;
+            while i < n && cs[i] != q && cs[i] != '\n' {
+                if cs[i] == '\\' {
+                    i += 1;
+                }
+                i += 1;
+            }
+            i = (i + 1).min(n);
+            push(&cs[s0..i].iter().collect::<String>(), col_str);
+        } else if !plain && c.is_ascii_digit() {
+            while i < n && (cs[i].is_ascii_alphanumeric() || cs[i] == '.' || cs[i] == '_') {
+                i += 1;
+            }
+            push(&cs[s0..i].iter().collect::<String>(), col_num);
+        } else if !plain && (c == '@' || c == '$') {
+            i += 1;
+            while i < n && (cs[i].is_alphanumeric() || matches!(cs[i], '_' | '/')) {
+                i += 1;
+            }
+            push(&cs[s0..i].iter().collect::<String>(), col_an);
+        } else if !plain && (c.is_alphabetic() || c == '_') {
+            while i < n && (cs[i].is_alphanumeric() || cs[i] == '_') {
+                i += 1;
+            }
+            let w: String = cs[s0..i].iter().collect();
+            let mut j = i;
+            while j < n && cs[j] == ' ' {
+                j += 1;
+            }
+            let call = j < n && cs[j] == '(';
+            push(
+                &w,
+                if kw.contains(&w.as_str()) {
+                    col_kw
+                } else if crate::ember::names::is_type(&w) {
+                    col_ty
+                } else if call {
+                    col_fn
+                } else {
+                    theme::BONE
+                },
+            );
+        } else {
+            i += 1;
+            while i < n && !(cs[i].is_alphanumeric() || matches!(cs[i], '_' | '#' | '"' | '\'' | '@' | '$' | '/')) {
+                i += 1;
+            }
+            push(&cs[s0..i].iter().collect::<String>(), theme::BONE2);
+        }
+    }
+    job
+}
+pub fn highlight(text: &str, style: Style, plain: bool, font: FontId) -> LayoutJob {
+    highlight_as(text, style, plain, font, false)
+}
+pub fn zig(p: &egui::Painter, a: egui::Pos2, b: egui::Pos2, c: Color32) {
+    let mut pts = vec![];
+    let mut x = a.x;
+    let mut up = false;
+    while x < b.x {
+        pts.push(pos2(x, a.y + if up { 0.0 } else { 2.0 }));
+        x += 2.0;
+        up = !up;
+    }
+    pts.push(pos2(b.x, a.y));
+    if pts.len() > 1 {
+        p.add(egui::Shape::line(pts, Stroke::new(1.0, c)));
+    }
+}
