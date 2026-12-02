@@ -75,6 +75,8 @@ fn e2e_input_map_listens_for_a_controller_button() {
 #[test]
 fn e2e_autoloads_name_path_enter_adds_and_refocuses() {
     let mut h = page(Sub::Autoloads, "auto");
+    std::fs::write(h.state().1.join("game.gd"), "extends Node\n").unwrap();
+    std::fs::write(h.state().1.join("audio.gd"), "extends Node\n").unwrap();
     last_field(&mut h);
     let n = h.query_all_by_role(Role::TextInput).count();
     assert!(n >= 2);

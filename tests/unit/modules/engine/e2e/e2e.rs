@@ -5500,7 +5500,10 @@ fn e2e_save_branch_as_scene_puts_an_instance_of_it_back() {
     h.state_mut().eng.call("save", json!([]), Rk::Saved(false));
     until(&mut h, 30, "the level now instances the new scene", |_| {
         let t = std::fs::read_to_string(proj.join("level.tscn")).unwrap_or_default();
-        proj.join("enemy.tscn").is_file() && t.contains("path=\"res://enemy.tscn\"") && t.contains("[node name=\"Enemy\" parent=\".\" instance=") && !t.contains("name=\"Body\"")
+        proj.join("enemy.tscn").is_file()
+            && t.contains("path=\"res://enemy.tscn\"")
+            && t.lines().any(|l| l.starts_with("[node name=\"Enemy\"") && l.contains("parent=\".\"") && l.contains(" instance=ExtResource("))
+            && !t.contains("name=\"Body\"")
     });
 }
 
