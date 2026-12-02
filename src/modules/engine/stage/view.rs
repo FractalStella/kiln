@@ -1396,8 +1396,9 @@ impl Engine {
                 }
             }
         }
-        if hov
+        if (hov || self.xf.station == forge::Station::Stage)
             && !shift_k
+            && !ctx.egui_wants_keyboard_input()
             && ctx.memory(|m| m.focused().is_none() || m.has_focus(resp.id))
             && ctx.input(|i| i.key_pressed(self.xf.x.settings.key("frame")))
             && !self.sel.is_empty()

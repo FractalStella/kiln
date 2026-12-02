@@ -2002,6 +2002,16 @@ func _api_focus(a):
 	if n is CanvasItem:
 		var p: Vector2 = n.get_global_transform().origin
 		var z: float = cam2["zoom"]
+		if n.has_method("get_rect"):
+			var local = n.get_rect()
+			if local is Rect2 and local.size.x > 0.0 and local.size.y > 0.0:
+				var gt: Transform2D = n.get_global_transform()
+				var gs: Vector2 = gt.get_scale().abs()
+				var w: float = local.size.x * gs.x
+				var h: float = local.size.y * gs.y
+				p = gt * local.get_center()
+				z = clampf(minf(size.x / (w * 2.4), size.y / (h * 2.4)), 0.05, 6.0)
+				cam2["zoom"] = z
 		cam2["ox"] = size.x * 0.5 - p.x * z
 		cam2["oy"] = size.y * 0.5 - p.y * z
 		_apply_cam2()
