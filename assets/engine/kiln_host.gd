@@ -3172,16 +3172,47 @@ func _api_joy(a):
 	Input.parse_input_event(ev)
 	return _ok()
 
+var export_renames := {}
+
+func _api_rename_export(a):
+	if scene == null:
+		return _ok()
+	var old := str(a[0])
+	var new_name := str(a[1])
+	var res := str(a[2])
+	var kept := []
+	var all := [scene]
+	_desc(scene, all)
+	for n in all:
+		if n.get_script() != null and n.get_script().resource_path == res and old in n:
+			kept.append([n, n.get(old)])
+	if not kept.is_empty():
+		export_renames[res] = [new_name, kept]
+	return _ok()
+
 func _api_hot_reload(a):
 	var done := []
 	for pth in a[0]:
 		if not FileAccess.file_exists(pth):
 			continue
+		if not ResourceLoader.has_cached(pth):
+			continue
 		var sc = load(pth)
 		if sc is GDScript:
-			sc.source_code = FileAccess.get_file_as_string(pth)
+			var src := FileAccess.get_file_as_string(pth)
+			if sc.source_code == src and not export_renames.has(pth):
+				continue
+			sc.source_code = src
 			var e: int = sc.reload(true)
 			done.append({"path": pth, "ok": e == OK})
+			if e == OK and export_renames.has(pth):
+				var r: Array = export_renames[pth]
+				export_renames.erase(pth)
+				for pair in r[1]:
+					var n = pair[0]
+					if is_instance_valid(n) and r[0] in n:
+						n.set(r[0], pair[1])
+						dirty = true
 	return _ok({"reloaded": done})
 
 func _api_pick_rect(a):

@@ -468,10 +468,10 @@ impl Engine {
             let (path, text) = (f.path.clone(), f.text.clone());
             self.request_engine_lint(&path, FKind::Gd, &text, false);
         }
-        if self.playing && f.kind != FKind::Plain && self.host.as_ref().is_some_and(|h| h.is_ready()) {
+        if matches!(f.kind, FKind::Gd | FKind::Kn) && self.host.as_ref().is_some_and(|h| h.is_ready()) {
             let gd = if f.kind == FKind::Kn { f.path.with_extension("gd") } else { f.path.clone() };
             let res = self.res_of(&gd);
-            self.call("hot_reload", json!([[res]]), Rk::Quiet);
+            self.call("hot_reload", json!([[res]]), if self.playing { Rk::Quiet } else { Rk::Mut });
         }
         if self.playing && f.kind != FKind::Plain && self.game_host.is_some() {
             let gd = if f.kind == FKind::Kn { f.path.with_extension("gd") } else { f.path.clone() };

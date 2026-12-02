@@ -2326,6 +2326,14 @@ impl Engine {
             }
             lines.into_iter().map(|l| l.into_iter().collect::<String>()).collect::<Vec<_>>().join("\n")
         };
+        if local.is_none()
+            && let Some(f) = self.open_files.iter().find(|f| f.path == path)
+            && super::refs::exports_var(&f.text, old)
+        {
+            let runtime = if path.extension().is_some_and(|e| e == "kn") { path.with_extension("gd") } else { path.to_path_buf() };
+            let res = self.res_of(&runtime);
+            self.call("rename_export", json!([old, new, res]), Rk::Quiet);
+        }
         if let Some(f) = self.open_files.iter_mut().find(|f| f.path == path) {
             let st = Self::style_of(f);
             let range = local.and_then(|l| eide::function_range(&f.text, st, l));

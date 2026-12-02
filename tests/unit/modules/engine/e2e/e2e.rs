@@ -5432,6 +5432,38 @@ fn e2e_a_sub_resource_can_be_read_and_changed_in_place() {
 
 #[test]
 #[ignore]
+fn e2e_a_new_export_shows_in_the_inspector_after_saving_the_script() {
+    if !need_engine() {
+        return;
+    }
+    let mut h = app();
+    let proj = new_game(&mut h, "2D project", "NewExport");
+    std::fs::write(proj.join("hero.gd"), "extends Node2D\n\n@export var speed: float = 3.0\n").unwrap();
+    std::fs::write(proj.join("hero.tscn"), "[gd_scene format=3]\n\n[ext_resource type=\"Script\" path=\"res://hero.gd\" id=\"1\"]\n\n[node name=\"Hero\" type=\"Node2D\"]\nscript = ExtResource(\"1\")\nspeed = 7.0\n").unwrap();
+    station(&mut h, STAGE);
+    until(&mut h, 60, "host ready", |h| h.state().eng.host.as_ref().is_some_and(|x| x.is_ready()));
+    h.state_mut().eng.open_scene("res://hero.tscn".into());
+    until(&mut h, 30, "scene", |h| h.state().eng.scene.as_ref().is_some_and(|s| s.path.ends_with("hero.tscn")));
+    h.state_mut().eng.select(".".to_string());
+    until(&mut h, 30, "speed is listed", |h| h.state().eng.props.iter().any(|p| p.n == "speed"));
+    h.state_mut().eng.run(Act::OpenFile(proj.join("hero.gd")));
+    h.run_steps(3);
+    {
+        let eng = &mut h.state_mut().eng;
+        let i = eng.open_files.iter().position(|f| f.path == proj.join("hero.gd")).expect("hero.gd did not open");
+        let mut f = eng.open_files.remove(i);
+        f.text = "extends Node2D\n\n@export var speed: float = 3.0\n@export var jump: float = 9.0\n".into();
+        eng.save_open_file(&mut f);
+        eng.open_files.insert(i, f);
+    }
+    h.state_mut().eng.select(".".to_string());
+    until(&mut h, 30, "the new export is listed and speed kept its value", |h| {
+        h.state().eng.props.iter().any(|p| p.n == "jump") && h.state().eng.props.iter().any(|p| p.n == "speed" && p.s.starts_with('7'))
+    });
+}
+
+#[test]
+#[ignore]
 fn e2e_play_saves_the_open_scene_first() {
     if !need_engine() {
         return;
