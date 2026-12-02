@@ -561,6 +561,10 @@ impl Engine {
         match kind {
             Tk::SaveAs => {
                 let to = scene_ext(&text);
+                if disk_path(proj, &to).exists() && self.scene.as_ref().is_none_or(|s| s.path != to) {
+                    notify(Level::Warn, format!("{to} already exists. Pick another name, or delete that file first"));
+                    return;
+                }
                 if let Some(dir) = disk_path(proj, &to).parent() {
                     let _ = std::fs::create_dir_all(dir);
                 }
@@ -626,6 +630,10 @@ impl Engine {
             }
             Tk::SaveBranch(path) => {
                 let to = scene_ext(&text);
+                if disk_path(proj, &to).exists() {
+                    notify(Level::Warn, format!("{to} already exists. Pick another name, or delete that file first"));
+                    return;
+                }
                 if let Some(dir) = disk_path(proj, &to).parent() {
                     let _ = std::fs::create_dir_all(dir);
                 }
@@ -637,6 +645,10 @@ impl Engine {
                 let mut to = if text.starts_with("res://") { text } else { format!("res://{}", text.trim_start_matches('/')) };
                 if !to.ends_with(".tres") && !to.ends_with(".res") {
                     to.push_str(".tres");
+                }
+                if disk_path(proj, &to).exists() {
+                    notify(Level::Warn, format!("{to} already exists. Pick another name, or delete that file first"));
+                    return;
                 }
                 if let Some(dir) = disk_path(proj, &to).parent() {
                     let _ = std::fs::create_dir_all(dir);
@@ -802,9 +814,15 @@ impl Engine {
             .clicked()
         {
             let name = path.rsplit('/').next().unwrap_or("branch").trim_matches('.').to_lowercase();
-            let to = format!("res://scenes/{}.tscn", if name.is_empty() { "branch".to_string() } else { name });
+            let stem = if name.is_empty() { "branch".to_string() } else { name };
+            let mut to = format!("res://scenes/{stem}.tscn");
             if let Some(proj) = self.project() {
                 let _ = std::fs::create_dir_all(proj.join("scenes"));
+                let mut n = 2;
+                while proj.join(to.trim_start_matches("res://")).exists() {
+                    to = format!("res://scenes/{stem}_{n}.tscn");
+                    n += 1;
+                }
             }
             acts.push(Act::Call("save_branch", json!([path, to.clone()]), Rk::Quiet));
             acts.push(Act::Part(super::parts_ui::PartCmd::SaveBranch(to)));
