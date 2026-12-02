@@ -68,9 +68,15 @@ pub fn empty_state(ui: &mut egui::Ui, rect: Rect, title: &str, body: &str, butto
     heat_lines(ui, rect, 1.0);
     let mut out = None;
     let w = 460.0f32.min(rect.width() - 24.0);
-    let r = Rect::from_center_size(rect.center(), vec2(w, 150.0));
+    let r = Rect::from_center_size(rect.center(), vec2(w, 210.0));
     ui.scope_builder(egui::UiBuilder::new().max_rect(r), |ui| {
         ui.vertical_centered(|ui| {
+            let badge = buttons.first().map(|b| infer_glyph(b)).filter(|g| !g.is_empty()).unwrap_or("star");
+            let (hole, _) = ui.allocate_exact_size(vec2(52.0, 52.0), egui::Sense::hover());
+            ui.painter().circle_filled(hole.center(), 26.0, a(EMBER, 28));
+            ui.painter().circle_stroke(hole.center(), 26.0, Stroke::new(1.2, a(EMBER, 120)));
+            glyph(ui.painter(), badge, hole.center(), EMBER_HI);
+            ui.add_space(8.0);
             ui.label(egui::RichText::new(title).size(22.0).color(BONE));
             if !body.is_empty() {
                 ui.add_space(4.0);
@@ -78,11 +84,16 @@ pub fn empty_state(ui: &mut egui::Ui, rect: Rect, title: &str, body: &str, butto
             }
             ui.add_space(12.0);
             ui.horizontal(|ui| {
-                let bw: f32 = buttons.iter().map(|b| b.len() as f32 * 7.5 + 30.0).sum();
+                let bw: f32 = buttons.iter().map(|b| b.len() as f32 * 7.5 + 56.0).sum();
                 ui.add_space(((ui.available_width() - bw) / 2.0).max(0.0));
                 for (i, b) in buttons.iter().enumerate() {
-                    let btn = egui::Button::new(egui::RichText::new(*b).strong()).min_size(vec2(0.0, 30.0));
-                    if ui.add(if i == 0 { btn.fill(ACTION_FILL) } else { btn }).clicked() {
+                    let clicked = if i == 0 {
+                        primary_button(ui, "", b, "").clicked()
+                    } else {
+                        let g = infer_glyph(b);
+                        if g.is_empty() { ui.add(egui::Button::new(egui::RichText::new(*b).strong()).min_size(vec2(0.0, 30.0))).clicked() } else { quiet_button(ui, b, "").clicked() }
+                    };
+                    if clicked {
                         out = Some(i);
                     }
                 }

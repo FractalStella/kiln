@@ -1545,7 +1545,7 @@ impl DialogueTab {
                     ui.vertical(|ui| {
                         ui.spacing_mut().item_spacing.y = 6.0;
                         if self.stage.active && !self.stage.who.is_empty() {
-                            ui.label(RichText::new(&self.stage.who).size(14.0).strong().color(self.stage.color.unwrap_or(BONE)));
+                            ui.label(RichText::new(&self.stage.who).size(13.0).strong().color(self.stage.color.unwrap_or(BONE)));
                         }
                         let vis = runner::visible_len(&self.stage.full);
                         let shown = self.stage.shown;
@@ -1565,7 +1565,7 @@ impl DialogueTab {
             });
         ui.add_space(8.0);
         for (i, c) in self.stage.choices.iter().enumerate() {
-            let label = RichText::new(format!("{}   {}", i + 1, c)).size(13.5);
+            let label = RichText::new(format!("{}   {}", i + 1, c)).size(13.0);
             if ui.add_sized([ui.available_width(), 30.0], egui::Button::new(label).corner_radius(6.0)).clicked() {
                 choose = Some(i);
             }

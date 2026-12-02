@@ -719,7 +719,11 @@ impl Code {
                     self.bottom = b;
                 }
             }
+            let room = ui.available_width() > 260.0;
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if !room {
+                    return;
+                }
                 if self.bottom == Bottom::Output && theme::quiet_button(ui, "Clear", "Clear the output").clicked() {
                     self.output.clear();
                 }

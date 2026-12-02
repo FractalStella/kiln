@@ -129,11 +129,10 @@ fn paint_folder(p: &egui::Painter, at: Pos2, colour: Color32, open: bool) {
 }
 
 fn paint_badge(p: &egui::Painter, at: Pos2, label: &str, colour: Color32) {
-    let r = Rect::from_min_size(at, vec2(17.0, 14.0));
+    let r = Rect::from_min_size(at, vec2(28.0, 15.0));
     p.rect_filled(r, 3.0, colour.gamma_multiply(0.22));
     p.rect_stroke(r, 3.0, Stroke::new(1.0, colour.gamma_multiply(0.55)), egui::StrokeKind::Inside);
-    let size = if label.chars().count() > 2 { 7.0 } else { 8.5 };
-    p.text(r.center(), egui::Align2::CENTER_CENTER, label, FontId::new(size, theme::semibold()), colour);
+    p.text(r.center(), egui::Align2::CENTER_CENTER, label, FontId::new(11.0, theme::semibold()), colour);
 }
 
 impl Code {
@@ -247,10 +246,10 @@ impl Code {
                     } else {
                         let (label, col) = badge_of(&e.name);
                         paint_badge(p, pos2(x + 12.0, mid - 7.0), label, col);
-                        text_x = x + 34.0;
+                        text_x = x + 45.0;
                     }
                     let right = rect.right() - 14.0;
-                    let font = FontId::proportional(12.5);
+                    let font = FontId::proportional(12.0);
                     let shown = crate::theme::elide(p, &e.name, &font, (right - text_x).max(20.0), false);
                     p.text(pos2(text_x, mid), egui::Align2::LEFT_CENTER, shown, font, ink);
                     if let Some(m) = state {
@@ -262,7 +261,7 @@ impl Code {
                         if e.dir {
                             p.circle_filled(pos2(rect.right() - 8.0, mid), 3.0, col);
                         } else {
-                            p.text(pos2(rect.right() - 8.0, mid), egui::Align2::CENTER_CENTER, m.to_string(), FontId::monospace(10.0), col);
+                            p.text(pos2(rect.right() - 8.0, mid), egui::Align2::CENTER_CENTER, m.to_string(), FontId::monospace(11.0), col);
                         }
                     }
                     if here && c.reveal {

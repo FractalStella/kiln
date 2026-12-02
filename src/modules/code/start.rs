@@ -143,7 +143,7 @@ impl Code {
                 .max_rect(egui::Rect::from_center_size(rect.center(), vec2(520.0f32.min(rect.width() - 24.0), rect.height().min(520.0)))),
             |ui| {
                 ui.vertical_centered(|ui| {
-                    ui.label(RichText::new("Code").size(26.0).color(theme::BONE));
+                    ui.label(RichText::new("Code").size(28.0).color(theme::BONE));
                     ui.add_space(14.0);
                     ui.horizontal(|ui| {
                         if ui
