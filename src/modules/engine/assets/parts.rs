@@ -1030,7 +1030,14 @@ fn base_bytes(store: &Path, part: &Part, inst: &Installed, rel: &str) -> Option<
 
 fn try_merge(project: &Path, store: &Path, part: &Part, inst: &Installed, rel: &str, incoming_bytes: &[u8]) -> Option<(Vec<u8>, String)> {
     if !is_text(rel) || kind_of(rel) == "model" {
-        return None;
+        let local = std::fs::read(project.join(&inst.root).join(rel)).ok()?;
+        let base = base_bytes(store, part, inst, rel)?;
+        let (bytes, report) = crate::tabs::projects::kiln_merge::merge_file(rel, Some(&base), &local, incoming_bytes).ok()?;
+        if report.both_changed.iter().any(|x| x == rel) {
+            return None;
+        }
+        let note = report.summary();
+        return Some((bytes, if note.is_empty() { "combined".into() } else { note }));
     }
     let local = String::from_utf8(std::fs::read(project.join(&inst.root).join(rel)).ok()?).ok()?;
     let theirs = String::from_utf8(incoming_bytes.to_vec()).ok()?;
@@ -1052,7 +1059,13 @@ fn try_merge(project: &Path, store: &Path, part: &Part, inst: &Installed, rel: &
         }
         return Some((m.text.into_bytes(), if bits.is_empty() { "combined".into() } else { bits.join(", ") }));
     }
-    super::merge::merge_text(&base, &local, &theirs).map(|t| (t.into_bytes(), "combined line by line".into()))
+    super::merge::merge_text(&base, &local, &theirs).map(|t| (t.into_bytes(), "combined line by line".into())).or_else(|| {
+        let (bytes, report) = crate::tabs::projects::kiln_merge::merge_file(rel, Some(base.as_bytes()), local.as_bytes(), theirs.as_bytes()).ok()?;
+        (!report.both_changed.iter().any(|x| x == rel)).then(|| {
+            let note = report.summary();
+            (bytes, if note.is_empty() { "combined".to_string() } else { note })
+        })
+    })
 }
 
 pub(super) fn plan_pull(project: &Path, store: &Path, slug_key: &str) -> Result<(Vec<PullItem>, Part), String> {
