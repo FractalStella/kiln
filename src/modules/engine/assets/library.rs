@@ -1419,6 +1419,16 @@ Double-click to open. Drop files on it to move them in.",
                                                 acts.push(Act::Dlg(Dlg::NewScene { dir: path.clone(), name: "new_scene".into(), root: 0 }));
                                                 ui.close();
                                             }
+                                            if ui.button("New script inside...").clicked() {
+                                                acts.push(Act::Dlg(Dlg::NewScript {
+                                                    dir: path.clone(),
+                                                    name: "new_script".into(),
+                                                    attach: None,
+                                                    kind: super::scripts::last_language(),
+                                                    template: 0,
+                                                }));
+                                                ui.close();
+                                            }
                                         }
                                     }
                                     FileClass::Scene => {
