@@ -1,3 +1,5 @@
+pub mod aoc;
+mod aoc_ui;
 mod cs;
 pub mod run;
 pub mod tree;
@@ -15,6 +17,7 @@ pub enum Bottom {
     Output,
     Problems,
     Found,
+    Aoc,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -52,6 +55,7 @@ pub struct Code {
     sig_asked: Option<(PathBuf, u64, usize)>,
     pub actions: Option<(PathBuf, Vec<serde_json::Value>)>,
     pub rename: Option<String>,
+    pub aoc: aoc_ui::AocState,
 }
 
 pub fn new() -> Box<dyn Tab> {
@@ -90,6 +94,7 @@ impl Code {
             sig_asked: None,
             actions: None,
             rename: None,
+            aoc: aoc_ui::AocState::default(),
         };
         if !cfg!(test) {
             if let Some(dir) = state_file().and_then(|f| std::fs::read_to_string(f).ok()).map(|s| PathBuf::from(s.trim())) {
@@ -114,6 +119,10 @@ impl Code {
         self.cs = None;
         self.cs_root = None;
         self.root = Some(dir.clone());
+        self.aoc = aoc_ui::AocState::default();
+        if aoc::is_aoc(&dir) {
+            self.bottom = Bottom::Aoc;
+        }
         self.refresh_tree();
         if !cfg!(test) {
             if let Some(f) = state_file() {
@@ -194,11 +203,16 @@ impl Code {
         let Some(root) = self.root.clone() else { return };
         self.save_all();
         let file = self.current().map(|d| d.path.clone());
-        let Some(plan) = run::plan_for(&root, file.as_deref()) else {
+        let Some(mut plan) = run::plan_for(&root, file.as_deref()) else {
             self.output.push("Nothing to run here: open a folder with a .csproj or Cargo.toml, or a .cs, .py or .js file".into());
             self.bottom = Bottom::Output;
             return;
         };
+        if aoc::is_aoc(&root) && plan.args.first().is_some_and(|a| a == "run") {
+            let day = self.aoc_day();
+            plan.args.extend(["--".to_string(), day.to_string()]);
+            plan.label = format!("{} (day {day})", plan.label);
+        }
         if let Some(r) = &mut self.runner {
             r.stop();
         }
@@ -317,6 +331,8 @@ impl Code {
         let mut go = false;
         let mut stop = false;
         let cs_status = self.cs_status();
+        let is_aoc = self.aoc_root().is_some();
+        let mut aoc_new = false;
         let title = self.root.as_ref().and_then(|r| r.file_name()).map(|n| n.to_string_lossy().into_owned());
         theme::top_bar(
             ui,
@@ -325,6 +341,9 @@ impl Code {
                 ui.label(RichText::new(title.clone().unwrap_or_else(|| "Code".into())).strong().color(theme::BONE));
                 if theme::quiet_button(ui, "Open folder", "Open a folder to work in").clicked() {
                     open = true;
+                }
+                if !is_aoc && theme::quiet_button(ui, "Advent of Code", "Make a C# folder for this year's puzzles").clicked() {
+                    aoc_new = true;
                 }
                 if let Some(status) = &cs_status {
                     ui.label(RichText::new(status).size(12.0).color(theme::BONE3));
@@ -348,6 +367,9 @@ impl Code {
             crate::tabs::fd::pick_folder("code_open_folder", || {
                 crate::tabs::fd::Dialog::new().outside_projects().set_title("A folder to code in")
             });
+        }
+        if aoc_new {
+            self.run_command("code_aoc");
         }
         if go {
             self.run(ui.ctx());
@@ -450,13 +472,21 @@ impl Code {
 
     fn bottom_ui(&mut self, ui: &mut egui::Ui) {
         let problems = self.problems();
+        let is_aoc = self.aoc_root().is_some();
+        if !is_aoc && self.bottom == Bottom::Aoc {
+            self.bottom = Bottom::Output;
+        }
         ui.horizontal(|ui| {
             let n = problems.len();
-            for (b, label) in [
+            let mut chips = vec![
                 (Bottom::Output, "Output".to_string()),
                 (Bottom::Problems, if n > 0 { format!("Problems {n}") } else { "Problems".into() }),
                 (Bottom::Found, if self.found_title.is_empty() { "Found".into() } else { self.found_title.clone() }),
-            ] {
+            ];
+            if is_aoc {
+                chips.insert(0, (Bottom::Aoc, "Advent of Code".to_string()));
+            }
+            for (b, label) in chips {
                 if crate::forge_ui::tab_chip(ui, self.bottom == b, &label, "").clicked() {
                     self.bottom = b;
                 }
@@ -481,6 +511,7 @@ impl Code {
             .auto_shrink([false, false])
             .stick_to_bottom(self.bottom == Bottom::Output)
             .show(ui, |ui| match self.bottom {
+                Bottom::Aoc => self.aoc_ui(ui),
                 Bottom::Output => {
                     let root = self.root.clone().unwrap_or_default();
                     for line in &self.output {
@@ -638,6 +669,7 @@ impl Tab for Code {
             ("code_go_to_file".into(), "Go to file (Ctrl+P)".into()),
             ("code_save_all".into(), "Save all (Ctrl+Shift+S)".into()),
             ("code_refresh".into(), "Refresh the file list".into()),
+            ("code_aoc".into(), "Advent of Code: new folder".into()),
         ]
     }
     fn run_command(&mut self, id: &str) {
@@ -648,6 +680,9 @@ impl Tab for Code {
             "code_go_to_file" => self.quick = Some((String::new(), 0)),
             "code_save_all" => self.save_all(),
             "code_refresh" => self.refresh_tree(),
+            "code_aoc" => crate::tabs::fd::pick_folder("code_aoc_parent", || {
+                crate::tabs::fd::Dialog::new().outside_projects().set_title("Where to put the Advent of Code folder")
+            }),
             _ => {}
         }
     }
@@ -655,6 +690,9 @@ impl Tab for Code {
         let ctx = ui.ctx().clone();
         if let Some(dir) = crate::tabs::fd::take("code_open_folder") {
             self.open_folder(dir);
+        }
+        if let Some(dir) = crate::tabs::fd::take("code_aoc_parent") {
+            self.aoc_create(dir);
         }
         self.pump_runner();
         self.pump_cs(&ctx);
@@ -665,8 +703,10 @@ impl Tab for Code {
         self.top(ui);
         if self.root.is_none() {
             let rect = ui.available_rect_before_wrap();
-            if theme::empty_state(ui, rect, "Open a folder to start", "", &["Open folder"]) == Some(0) {
-                self.run_command("code_open_folder");
+            match theme::empty_state(ui, rect, "Open a folder to start", "", &["Open folder", "Advent of Code"]) {
+                Some(0) => self.run_command("code_open_folder"),
+                Some(1) => self.run_command("code_aoc"),
+                _ => {}
             }
             return;
         }
