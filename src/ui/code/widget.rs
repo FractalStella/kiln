@@ -489,6 +489,19 @@ pub fn code_view(ui: &mut egui::Ui, doc: &mut CodeDoc, prefs: &ViewPrefs, exec: 
                 }
             });
         });
+        if code && scrolled.state.offset().y > 20.0 {
+            // Sticky header: the function or class you are inside, pinned at the top while its body scrolls past.
+            let marks = super::outline::minimap_marks(ui, &doc.path, &doc.text, style, real_cs);
+            let top_line = ((scrolled.state.offset().y + 4.0) / 17.0) as usize;
+            if let Some(mark) = marks.iter().filter(|m| m.line < top_line).max_by_key(|m| m.line) {
+                let band = Rect::from_min_size(scrolled.inner_rect.min, vec2(scrolled.inner_rect.width(), 22.0));
+                let p = ui.painter_at(band);
+                p.rect_filled(band, 0.0, crate::theme::INK1.gamma_multiply(0.96));
+                p.rect_filled(Rect::from_min_size(band.min, vec2(3.0, band.height())), 0.0, mark.color);
+                p.text(band.left_center() + vec2(view::GUTTER_W + 4.0, 0.0), egui::Align2::LEFT_CENTER, &mark.name, FontId::monospace(prefs.font_size), mark.color);
+                p.hline(band.x_range(), band.bottom() - 0.5, egui::Stroke::new(1.0, crate::theme::LINE));
+            }
+        }
         if map {
             let (offset, content, view) = (scrolled.state.offset().y, scrolled.content_size.y, scrolled.inner_rect.height());
             if let Some(y) = paint_minimap(ui, doc, id, scrolled.inner_rect.height(), offset, content, view) {
