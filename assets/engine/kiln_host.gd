@@ -6532,6 +6532,43 @@ func _ct_swap(from: Node, to: Node):
 	for c in from.get_children():
 		from.remove_child(c)
 		to.add_child(c)
+	for sig in from.get_signal_list():
+		for c in from.get_signal_connection_list(sig["name"]):
+			if not (int(c["flags"]) & CONNECT_PERSIST) or not to.has_signal(sig["name"]):
+				continue
+			from.disconnect(sig["name"], c["callable"])
+			if not to.is_connected(sig["name"], c["callable"]):
+				to.connect(sig["name"], c["callable"], int(c["flags"]))
+	var everyone := [scene]
+	_desc(scene, everyone)
+	for m in everyone:
+		if m == from:
+			continue
+		for sig in m.get_signal_list():
+			for c in m.get_signal_connection_list(sig["name"]):
+				var cb: Callable = c["callable"]
+				if cb.get_object() != from or not (int(c["flags"]) & CONNECT_PERSIST):
+					continue
+				var moved := Callable(to, cb.get_method())
+				if cb.get_bound_arguments_count() > 0:
+					moved = moved.bindv(cb.get_bound_arguments())
+				m.disconnect(sig["name"], cb)
+				m.connect(sig["name"], moved, int(c["flags"]))
+		if m != scene and m.owner != scene:
+			continue
+		for p in m.get_property_list():
+			if not (p.usage & PROPERTY_USAGE_STORAGE):
+				continue
+			if p.type == TYPE_OBJECT and m.get(p.name) == from:
+				m.set(p.name, to)
+			elif p.type == TYPE_ARRAY:
+				var arr = m.get(p.name)
+				if arr is Array and arr.has(from):
+					var copy: Array = arr.duplicate()
+					for i in copy.size():
+						if copy[i] == from:
+							copy[i] = to
+					m.set(p.name, copy)
 	parent.remove_child(from)
 	to.name = nm
 	parent.add_child(to, true)
