@@ -549,6 +549,24 @@ pub fn tab_chip(ui: &mut egui::Ui, selected: bool, text: &str, tip_body: &str) -
     if tip_body.is_empty() { resp } else { tip(resp, text, tip_body) }
 }
 
+/// A tab chip with a coloured icon in front of its label.
+pub fn tab_chip_icon(ui: &mut egui::Ui, selected: bool, glyph_id: &str, tint: Color32, text: &str, tip_body: &str) -> Response {
+    let g = ui.painter().layout_no_wrap(text.to_string(), FontId::new(12.0, theme::medium()), if selected { BONE } else { BONE2 });
+    let (r, resp) = ui.allocate_exact_size(vec2(g.size().x + 40.0, 26.0), Sense::click());
+    resp.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, true, selected, text));
+    let p = ui.painter();
+    p.rect_filled(r, 13.0, if selected { a(tint, 40) } else if resp.hovered() { INK3 } else { INK2 });
+    p.rect_stroke(
+        r,
+        13.0,
+        Stroke::new(1.0, if selected { a(tint, 190) } else if resp.hovered() { a(tint, 90) } else { Color32::from_rgba_unmultiplied(255, 236, 220, 16) }),
+        StrokeKind::Inside,
+    );
+    theme::glyph(p, glyph_id, pos2(r.left() + 16.0, r.center().y), if selected { tint } else { a(tint, 200) });
+    p.galley(pos2(r.left() + 29.0, r.center().y - g.size().y * 0.5), g, BONE);
+    if tip_body.is_empty() { resp } else { tip(resp, text, tip_body) }
+}
+
 /// A small tag in any colour (node types, labels), same shape as `chip`.
 pub fn chip_color(ui: &mut egui::Ui, text: &str, col: Color32) -> Response {
     let g = ui.painter().layout_no_wrap(text.to_string(), FontId::new(12.0, theme::medium()), col);
