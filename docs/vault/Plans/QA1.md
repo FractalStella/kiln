@@ -20,7 +20,7 @@ Rule: work through these one by one, commit and push each fix, no tests until al
 - [x] Q7 (2026-12-02) Scripts outline: hide addon scripts (res://addons) by default, show only the user's scripts.
 - [x] Q16 (2026-12-02) Drag a scene from the assets onto the scene tree to instance it.
 - [x] Q17 (2026-12-02) Add scene list: do not list the scene you are in.
-- [ ] Q18 An instanced DialogueBox scene does not resize properly in the main scene.
+- [x] Q18 (2026-12-02) An instanced DialogueBox scene does not resize properly in the main scene.
 - [ ] Q20 Godot's top toolbar tools for Control and 3D nodes (anchor presets, container sizing, mesh tools, snapping helpers): add them all.
 - [ ] Q22 The Wiring (signals) panel: icons, colours, easier to read.
 - [ ] Q23 The script icon on a tree node opens its script.
@@ -37,8 +37,8 @@ Rule: work through these one by one, commit and push each fix, no tests until al
 - [ ] Q6 The visual novel player from Story: margins, box size, input, overall look.
 - [ ] Q14 Opening a story file duplicates every character and conversation (created again on each open, maybe via Forge).
 - [ ] Q15 Story nodes change size while editing: keep the size (make the base node bigger if needed).
-- [ ] Q19 No dialogue file: show a warning.
-- [ ] Q21 Dialogue box: a signal/method for "dialogue finished".
+- [x] Q19 (2026-12-02) No dialogue file: show a warning.
+- [x] Q21 (2026-12-02) Dialogue box: a signal/method for "dialogue finished".
 
 ## Assets, files, git, board, look
 - [ ] Q3 Files panel: purple placeholder bars over file names in the tree and grid (missing icon/thumbnail drawing).

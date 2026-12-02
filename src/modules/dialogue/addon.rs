@@ -49,7 +49,7 @@ pub fn build_files(d: &Dialogue, name: &str, image_png: &dyn Fn(u32) -> Option<V
 }
 pub fn sample_scene(name: &str) -> String {
     format!(
-        "[gd_scene load_steps=2 format=3]\n\n[ext_resource type=\"Script\" path=\"res://addons/kiln_dialogue/example/dialogue_box.gd\" id=\"1\"]\n\n[node name=\"DialogueBox\" type=\"Control\"]\nlayout_mode = 3\nanchors_preset = 15\nanchor_right = 1.0\nanchor_bottom = 1.0\nscript = ExtResource(\"1\")\ndialogue_file = \"res://dialogue/{name}.kdlg\"\n"
+        "[gd_scene load_steps=2 format=3]\n\n[ext_resource type=\"Script\" path=\"res://addons/kiln_dialogue/example/dialogue_box.gd\" id=\"1\"]\n\n[node name=\"DialogueBox\" type=\"Control\"]\nlayout_mode = 3\nanchors_preset = 15\nanchor_right = 1.0\nanchor_bottom = 1.0\nmouse_filter = 2\nscript = ExtResource(\"1\")\ndialogue_file = \"res://dialogue/{name}.kdlg\"\n"
     )
 }
 pub fn write_dir(root: &Path, files: &[(String, Vec<u8>)]) -> std::io::Result<()> {

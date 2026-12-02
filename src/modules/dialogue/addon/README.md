@@ -22,6 +22,14 @@ dlg.start("Sample: The Gatekeeper")
 ```
 
 Open `addons/kiln_dialogue/example/dialogue_box.tscn`, set *Dialogue File*, run it.
+The box fills the game window whatever it is placed under (Node2D, CanvasLayer, Control). If no file is set the scene tree shows a warning and the box says so in the game.
+
+Know when it is over:
+```gdscript
+await $DialogueBox.play("res://dialogue/story.kdlg", "Intro")   # returns when the conversation ends
+$DialogueBox.finished.connect(func(): door.open())                # or use the signal
+$DialogueBox.choice_made.connect(func(index): ...)
+```
 
 ## Signals
 | signal | meaning |
