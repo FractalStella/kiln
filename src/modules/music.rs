@@ -1217,7 +1217,7 @@ impl Music {
                         if matches!(ty, InstType::Sf2 | InstType::Sample | InstType::Sfx) {
                             continue;
                         }
-                        if ui.button(ty.label()).clicked() {
+                        if crate::theme::btn_any(ui, ty.label()).clicked() {
                             add = Some(ty);
                             ui.close();
                         }
@@ -1227,7 +1227,7 @@ impl Music {
                         let names = crate::sfx::bank().names();
                         egui::ScrollArea::vertical().max_height(300.0).min_scrolled_height(240.0).show(ui, |ui| {
                             for (id, n) in names {
-                                if ui.button(n).clicked() {
+                                if crate::theme::btn_any(ui, n).clicked() {
                                     self.bank_insts(&[id]);
                                     ui.close();
                                 }
@@ -1288,7 +1288,7 @@ impl Music {
                         act = Some("copy");
                         ui.close();
                     }
-                    if ui.button(egui::RichText::new("Delete…").color(DANGER)).clicked() {
+                    if crate::theme::btn_any(ui, egui::RichText::new("Delete…").color(DANGER)).clicked() {
                         pick = Some((i.id.clone(), k));
                         act = Some("del");
                         ui.close();
@@ -1995,7 +1995,7 @@ impl Music {
             ui.label(msg);
             ui.add_space(6.0);
             ui.horizontal(|ui| {
-                if ui.button(egui::RichText::new("Delete").color(DANGER)).clicked() {
+                if crate::theme::btn_any(ui, egui::RichText::new("Delete").color(DANGER)).clicked() {
                     ans = Some(true);
                 }
                 if crate::theme::btn(ui, "Cancel").clicked() {

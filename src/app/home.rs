@@ -1349,7 +1349,7 @@ fn module_menu(
     let at = pins.iter().position(|x| x == m.id);
     resp.context_menu(|ui| {
         ui.set_min_width(220.0);
-        if ui.button(format!("Open Kiln {}", m.title)).clicked() {
+        if crate::theme::btn_any(ui, format!("Open Kiln {}", m.title)).clicked() {
             acts.push(Act::Open(m));
             ui.close();
         }
@@ -1370,7 +1370,7 @@ fn module_menu(
             ui.separator();
             ui.label(egui::RichText::new("Recent files").small().color(theme::BONE3));
             for file in files.iter().take(6) {
-                if ui.button(file_name(file)).on_hover_text(file.display().to_string()).clicked() {
+                if crate::theme::btn_any(ui, file_name(file)).on_hover_text(file.display().to_string()).clicked() {
                     acts.push(Act::OpenFile(m, (*file).clone()));
                     ui.close();
                 }

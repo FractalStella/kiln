@@ -839,7 +839,7 @@ impl Engine {
                 response.context_menu(|ui| {
                     let (library, short) =
                         full.split_once('/').map(|(a, b)| (a.to_string(), b.to_string())).unwrap_or((String::new(), full.clone()));
-                    if ui.button(if auto { "Stop playing on start" } else { "Play on start" }).clicked() {
+                    if crate::theme::btn_any(ui, if auto { "Stop playing on start" } else { "Play on start" }).clicked() {
                         acts.push(Act::Call(
                             "anim_settings",
                             json!([player, full, "autoplay", if auto { "" } else { full.as_str() }]),
@@ -863,7 +863,7 @@ impl Engine {
                         }
                     });
                     for (label, action) in [("Make a copy", "duplicate"), ("Delete", "delete")] {
-                        if ui.button(label).clicked() {
+                        if crate::theme::btn_any(ui, label).clicked() {
                             acts.push(Act::Call("anim_library", json!([player, action, library, short, ""]), Rk::Toast));
                             acts.push(Act::Call("anims", json!([player]), Rk::Anims));
                             self.xf.x.dope.sel = None;
@@ -1243,12 +1243,12 @@ impl Engine {
                 if t == at {
                     ui.label(RichText::new("Easing of this key").color(theme::BONE3).size(11.0));
                     for (label, value) in EASES {
-                        if ui.button(label).clicked() {
+                        if crate::theme::btn_any(ui, label).clicked() {
                             edits.eased = Some((t, k, value));
                             ui.close();
                         }
                     }
-                    if ui.button(eframe::egui::RichText::new("Remove this key").color(crate::theme::DANGER)).clicked() {
+                    if crate::theme::btn_any(ui, eframe::egui::RichText::new("Remove this key").color(crate::theme::DANGER)).clicked() {
                         edits.deleted = Some((t, k));
                         ui.close();
                     }
@@ -1508,7 +1508,7 @@ impl Engine {
                     let next = if key.time + 0.1 <= length { key.time + 0.1 } else { (key.time - 0.1).max(0.0) };
                     edits.duplicated = Some((track_at, next, key.text.clone()));
                 }
-                if ui.button(RichText::new("Delete").color(theme::RUST)).on_hover_text("Remove this key  Del").clicked() {
+                if crate::theme::btn_any(ui, RichText::new("Delete").color(theme::RUST)).on_hover_text("Remove this key  Del").clicked() {
                     edits.deleted = Some((track_at, key_at));
                 }
             });

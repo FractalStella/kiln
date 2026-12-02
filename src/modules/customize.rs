@@ -283,7 +283,7 @@ impl Tab for Customize {
                             ui.painter().rect_stroke(rect, 4.0, egui::Stroke::new(if on { 2.5 } else { 1.0 }, if on { theme::EMBER_HI } else { Color32::from_black_alpha(160) }), egui::StrokeKind::Inside);
                             ui.painter().text(rect.left_bottom() + vec2(8.0, -8.0), egui::Align2::LEFT_BOTTOM, if on { format!("{name}  ✓") } else { name }, egui::FontId::proportional(12.0), Color32::WHITE);
                             response.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, true, on, if id.is_empty() { "None".to_string() } else { wallpaper::builtin_name(&id) }));
-                            if id.starts_with("own:") { response.context_menu(|ui| { if ui.button(egui::RichText::new("Remove this picture").color(theme::DANGER)).clicked() { remove_own = Some(id.clone()); ui.close(); } }); }
+                            if id.starts_with("own:") { response.context_menu(|ui| { if crate::theme::btn_any(ui, egui::RichText::new("Remove this picture").color(theme::DANGER)).clicked() { remove_own = Some(id.clone()); ui.close(); } }); }
                             if response.on_hover_text(if cfg.builtin_random { "Click to add it to the random ones, or take it out" } else { "Click to use this one" }).clicked() {
                                 if cfg.builtin_random { if on { cfg.builtin_pool.retain(|p| *p != id); } else { cfg.builtin_pool.push(id); } } else { cfg.builtin = id; }
                             }

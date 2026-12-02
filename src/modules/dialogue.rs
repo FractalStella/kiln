@@ -980,7 +980,7 @@ impl DialogueTab {
             let (mut pick, mut rename, mut delete) = (None, None, None);
             for g in &self.d.graphs { let r = ui.add(egui::Button::selectable(g.id == self.gid, &g.name).right_text("").min_size(vec2(ui.available_width(), 24.0))).on_hover_text("Right-click to rename or delete");
                 if r.clicked() { pick = Some(g.id.clone()); } if r.double_clicked() { rename = Some(g.id.clone()); }
-                r.context_menu(|ui| { if crate::theme::btn(ui, "Rename…").clicked() { rename = Some(g.id.clone()); ui.close(); } if ui.button(RichText::new("Delete conversation").color(RED)).clicked() { delete = Some(g.id.clone()); ui.close(); } }); }
+                r.context_menu(|ui| { if crate::theme::btn(ui, "Rename…").clicked() { rename = Some(g.id.clone()); ui.close(); } if crate::theme::btn_any(ui, RichText::new("Delete conversation").color(RED)).clicked() { delete = Some(g.id.clone()); ui.close(); } }); }
             if self.d.graphs.is_empty() { crate::forge_ui::empty(ui, "dialogue", "No conversations yet", ""); if crate::theme::primary_button(ui, "", "Add the sample story", "A small finished story to look at").clicked() { self.load_sample(cx); } }
             if let Some(id) = pick.or(rename.clone()).or(delete.clone()) { if id != self.gid { self.gid = id; self.sel.clear(); self.cv.fit_next = true; self.runner = None; self.stage = Stage::default(); } }
             if rename.is_some() { if let Some(gi) = self.gi() { self.prompt = Some(Prompt { kind: PromptKind::RenameGraph, title: "Rename conversation", text: self.d.graphs[gi].name.clone() }); } }
@@ -1115,7 +1115,7 @@ impl DialogueTab {
             if crate::theme::btn(ui, "Placeholder").clicked() {
                 self.placeholder(&cid, cx);
             }
-            if ui.button(RichText::new("Delete char").color(RED)).clicked() {
+            if crate::theme::btn_any(ui, RichText::new("Delete char").color(RED)).clicked() {
                 remove_char = true;
             }
         });
@@ -1226,7 +1226,7 @@ impl DialogueTab {
             if crate::theme::btn(ui, "Duplicate (Ctrl+D)").clicked() {
                 self.duplicate_picked();
             }
-            if ui.button(RichText::new("Delete them (Del)").color(RED)).clicked() {
+            if crate::theme::btn_any(ui, RichText::new("Delete them (Del)").color(RED)).clicked() {
                 self.delete_picked();
             }
             return;
@@ -1522,7 +1522,7 @@ impl DialogueTab {
             }
             Ty::Start => {}
         }
-        if ty != Ty::Start && ui.button(RichText::new("Delete node (Del)").color(RED)).clicked() {
+        if ty != Ty::Start && crate::theme::btn_any(ui, RichText::new("Delete node (Del)").color(RED)).clicked() {
             delete = true;
         }
         if delete {

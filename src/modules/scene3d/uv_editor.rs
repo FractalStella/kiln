@@ -544,7 +544,7 @@ impl BuildTab {
                 (UvOp::Reset, "Reset", "Each face fills the whole texture"),
                 (UvOp::Relax, "Relax", "Reduce stretching. Pinned points and island edges stay put"),
             ] {
-                if ui.button(l).on_hover_text(tip).clicked() {
+                if crate::theme::btn_any(ui, l).on_hover_text(tip).clicked() {
                     op = Some(o);
                 }
             }

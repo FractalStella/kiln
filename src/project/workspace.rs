@@ -400,7 +400,7 @@ pub fn menu(ui: &mut egui::Ui, ws: &Workspace) -> Option<Ask> {
             for game in new {
                 let name =
                     godot_name(game).unwrap_or_else(|| game.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned()));
-                if ui.button(name).on_hover_text(game.display().to_string()).clicked() {
+                if crate::theme::btn_any(ui, name).on_hover_text(game.display().to_string()).clicked() {
                     ask = Some(Ask::Import(game.clone()));
                     ui.close();
                 }

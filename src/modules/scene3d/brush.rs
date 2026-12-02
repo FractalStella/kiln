@@ -374,7 +374,7 @@ impl BuildTab {
                 ui.label("Mask");
                 let mut act = None;
                 for (k, l) in [(0u8, "Clear"), (1, "Fill"), (2, "Invert"), (3, "Soften")] {
-                    if ui.button(l).clicked() {
+                    if crate::theme::btn_any(ui, l).clicked() {
                         act = Some(k);
                     }
                 }
@@ -393,7 +393,7 @@ impl BuildTab {
                 self.sculpt.filter_strength = Some(strength);
                 let mut picked = None;
                 for (f, l) in sm::FILTERS {
-                    if ui.button(l).clicked() {
+                    if crate::theme::btn_any(ui, l).clicked() {
                         picked = Some(f);
                     }
                 }

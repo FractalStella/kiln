@@ -652,7 +652,7 @@ impl Present {
             ui.label(egui::RichText::new("Slide").color(theme::BONE3));
             ui.menu_button("Layout ▾", |ui| {
                 for (i, (n, tip)) in LAYOUTS.iter().enumerate() {
-                    if ui.button(*n).on_hover_text(*tip).clicked() {
+                    if crate::theme::btn_any(ui, *n).on_hover_text(*tip).clicked() {
                         let mut next = self.deck.next_id;
                         apply_layout(self.slide(), i, &mut next);
                         self.deck.next_id = next;
@@ -710,7 +710,7 @@ impl Present {
                     ui.close();
                 }
                 if !self.deck.bg_media.is_empty()
-                    && ui.button(eframe::egui::RichText::new("Remove the picture").color(crate::theme::DANGER)).clicked()
+                    && crate::theme::btn_any(ui, eframe::egui::RichText::new("Remove the picture").color(crate::theme::DANGER)).clicked()
                 {
                     self.deck.bg_media.clear();
                 }
@@ -757,7 +757,7 @@ impl Present {
             }
             ui.menu_button(format!("{:.0}", o.size), |ui| {
                 for z in [20.0, 28.0, 36.0, 44.0, 56.0, 72.0, 96.0, 128.0, 180.0] {
-                    if ui.button(format!("{z:.0}")).clicked() {
+                    if crate::theme::btn_any(ui, format!("{z:.0}")).clicked() {
                         self.each_sel(|q| q.size = z);
                         ui.close();
                     }
@@ -806,14 +806,14 @@ impl Present {
             ui.set_min_width(200.0);
             let sel = self.sel.clone();
             for (h, n) in [(2i8, "Bring to front"), (1, "Bring forward"), (-1, "Send backward"), (-2, "Send to back")] {
-                if ui.button(n).clicked() {
+                if crate::theme::btn_any(ui, n).clicked() {
                     reorder(&mut self.slide().objs, &sel, h);
                 }
             }
             ui.separator();
             for (h, n) in ["Align left", "Align centres", "Align right", "Align tops", "Align middles", "Align bottoms"].iter().enumerate()
             {
-                if ui.button(*n).on_hover_text("One object: to the slide").clicked() {
+                if crate::theme::btn_any(ui, *n).on_hover_text("One object: to the slide").clicked() {
                     align(&mut self.slide().objs, &sel, h as u8);
                 }
             }
@@ -874,7 +874,7 @@ impl Present {
         })
         .response
         .on_hover_text("How it appears when you play (one click each)");
-        if ui.button(egui::RichText::new("Delete").color(theme::DANGER)).on_hover_text("Delete").clicked() {
+        if crate::theme::btn_any(ui, egui::RichText::new("Delete").color(theme::DANGER)).on_hover_text("Delete").clicked() {
             self.delete_sel();
         }
     }
@@ -1216,7 +1216,7 @@ impl Present {
                                 ("down", "Move down"),
                                 ("delslide", "Delete"),
                             ] {
-                                if ui.button(l).clicked() {
+                                if crate::theme::btn_any(ui, l).clicked() {
                                     menu_act = Some((a, i));
                                     ui.close();
                                 }
@@ -1626,7 +1626,7 @@ impl Tab for Present {
                 ui.separator();
                 ui.menu_button("+ Slide ▾", |ui| {
                     for (i, (n, tip)) in LAYOUTS.iter().enumerate() {
-                        if ui.button(*n).on_hover_text(*tip).clicked() {
+                        if crate::theme::btn_any(ui, *n).on_hover_text(*tip).clicked() {
                             let s = self.deck.slide_from_layout(i);
                             self.cur = (self.cur + 1).min(self.deck.slides.len());
                             self.deck.slides.insert(self.cur, s);
@@ -1647,7 +1647,7 @@ impl Tab for Present {
                 let shape_on = self.tool.is_some_and(|k| k != Kind::Text);
                 ui.menu_button(if shape_on { "◆ Shape ▾ (placing)" } else { "◆ Shape ▾" }, |ui| {
                     for (k, n) in SHAPES {
-                        if ui.button(n).clicked() {
+                        if crate::theme::btn_any(ui, n).clicked() {
                             self.tool = Some(k);
                             ui.close();
                         }
@@ -1709,7 +1709,7 @@ impl Tab for Present {
                         ("down", "Move slide down"),
                         ("delslide", "Delete slide"),
                     ] {
-                        if ui.button(l).clicked() {
+                        if crate::theme::btn_any(ui, l).clicked() {
                             rt.push(a);
                             ui.close();
                         }

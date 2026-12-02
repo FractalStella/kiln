@@ -380,7 +380,7 @@ impl Mind {
                 }
                 egui::Popup::context_menu(&r).show(|ui| {
                     for (fm, n) in FORMS {
-                        if ui.button(n).clicked() {
+                        if crate::theme::btn_any(ui, n).clicked() {
                             tool = Tool::Shape(fm);
                             ui.close();
                         }
@@ -428,7 +428,7 @@ impl Mind {
                 egui::Popup::menu(&r).align(egui::RectAlign::RIGHT_START).show(|ui| {
                     ui.set_min_width(220.0);
                     for (id, n, tip) in templates::ALL {
-                        if ui.button(n).on_hover_text(tip).clicked() {
+                        if crate::theme::btn_any(ui, n).on_hover_text(tip).clicked() {
                             self.todo.push(Box::leak(format!("tpl:{id}").into_boxed_str()));
                             ui.close();
                         }
@@ -489,7 +489,7 @@ impl Mind {
                     if crate::theme::icon_btn(ui, "minus", "").on_hover_text("Zoom out").clicked() {
                         self.zoom_at(c, 1.0 / 1.25);
                     }
-                    if ui.button(format!("{:.0}%", self.zoom * 100.0)).on_hover_text("Back to 100%").clicked() {
+                    if crate::theme::btn_any(ui, format!("{:.0}%", self.zoom * 100.0)).on_hover_text("Back to 100%").clicked() {
                         let f = 1.0 / self.zoom;
                         self.zoom_at(c, f);
                     }
@@ -512,7 +512,7 @@ impl Mind {
                     if !frames.is_empty() {
                         ui.menu_button("☰", |ui| {
                             for (id, n) in frames {
-                                if ui.button(n).clicked() {
+                                if crate::theme::btn_any(ui, n).clicked() {
                                     self.sel = vec![id];
                                     self.todo.push("fitsel");
                                     ui.close();
@@ -643,7 +643,7 @@ impl Mind {
                             if crate::theme::btn(ui, "Label").on_hover_text("Double-click the line too").clicked() {
                                 self.edit_conn = Some(cid);
                             }
-                            if ui.button(egui::RichText::new("Delete").color(theme::DANGER)).clicked() {
+                            if crate::theme::btn_any(ui, egui::RichText::new("Delete").color(theme::DANGER)).clicked() {
                                 self.todo.push("delete");
                             }
                             return;
@@ -720,7 +720,7 @@ impl Mind {
                         }
                         theme::more_menu(ui, "Arrange, align, group, lock", |ui| {
                             for (h, n) in [(2i8, "Bring to front"), (-2, "Send to back")] {
-                                if ui.button(n).clicked() {
+                                if crate::theme::btn_any(ui, n).clicked() {
                                     self.doc.reorder(&sel, h);
                                 }
                             }
@@ -730,7 +730,7 @@ impl Mind {
                                     .iter()
                                     .enumerate()
                                 {
-                                    if ui.button(*n).clicked() {
+                                    if crate::theme::btn_any(ui, *n).clicked() {
                                         self.doc.align(&sel, h as u8);
                                     }
                                 }
@@ -751,7 +751,7 @@ impl Mind {
                                 self.doc.ungroup(&sel);
                             }
                             let locked = first.locked;
-                            if ui.button(if locked { "Unlock" } else { "Lock" }).on_hover_text("Locked things cannot be moved").clicked() {
+                            if crate::theme::btn_any(ui, if locked { "Unlock" } else { "Lock" }).on_hover_text("Locked things cannot be moved").clicked() {
                                 each(&mut self.doc, &|o| o.locked = !locked);
                             }
                             if crate::theme::btn(ui, "Duplicate   Ctrl+D").clicked() {
@@ -764,7 +764,7 @@ impl Mind {
                                 self.todo.push("tidy");
                             }
                         });
-                        if ui.button(egui::RichText::new("🗑").color(theme::DANGER)).on_hover_text("Delete").clicked() {
+                        if crate::theme::btn_any(ui, egui::RichText::new("🗑").color(theme::DANGER)).on_hover_text("Delete").clicked() {
                             self.todo.push("delete");
                         }
                     })
@@ -1457,7 +1457,7 @@ impl Tab for Mind {
                         ("svg", "Whole board as SVG"),
                         ("md", "Mind map as a Markdown outline"),
                     ] {
-                        if ui.button(l).clicked() {
+                        if crate::theme::btn_any(ui, l).clicked() {
                             rt.push(a);
                             ui.close();
                         }

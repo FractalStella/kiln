@@ -1106,7 +1106,7 @@ impl Tab for Particles {
                                     pick = Some((i, false));
                                 }
                                 r.context_menu(|ui| {
-                                    if ui.button(format!("Start from {name}")).clicked() {
+                                    if crate::theme::btn_any(ui, format!("Start from {name}")).clicked() {
                                         pick = Some((i, false));
                                         ui.close();
                                     }
@@ -1443,7 +1443,7 @@ impl Tab for Particles {
                                 {
                                     self.guide = Some(step - 1);
                                 }
-                                if ui.button(if step == 4 { "Done" } else { "Next" }).clicked() {
+                                if crate::theme::btn_any(ui, if step == 4 { "Done" } else { "Next" }).clicked() {
                                     self.guide = (step < 4).then_some(step + 1);
                                     self.guide_shown = None;
                                 }

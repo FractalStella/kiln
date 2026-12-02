@@ -684,7 +684,7 @@ impl Code {
                     close = Some(i);
                 }
                 r.context_menu(|ui| {
-                    if ui.button(if pinned { "Unpin" } else { "Pin" }).clicked() {
+                    if crate::theme::btn_any(ui, if pinned { "Unpin" } else { "Pin" }).clicked() {
                         pin = Some(d.path.clone());
                         ui.close();
                     }

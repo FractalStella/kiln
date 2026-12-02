@@ -98,7 +98,7 @@ impl Engine {
                 {
                     choose(acts);
                 }
-                if ui.button(if slot.res.is_empty() { "Choose picture…" } else { "Change…" }).clicked() {
+                if crate::theme::btn_any(ui, if slot.res.is_empty() { "Choose picture…" } else { "Change…" }).clicked() {
                     choose(acts);
                 }
                 if !slot.res.is_empty()
@@ -182,7 +182,7 @@ impl Engine {
                 "Click to choose another picture"
             });
             ui.horizontal(|ui| {
-                if ui.button(eframe::egui::RichText::new("Remove").color(crate::theme::DANGER)).clicked() {
+                if crate::theme::btn_any(ui, eframe::egui::RichText::new("Remove").color(crate::theme::DANGER)).clicked() {
                     acts.push(Act::SetProp("texture".into(), String::new()));
                 }
                 if let Some(t) = &shown {

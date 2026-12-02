@@ -137,7 +137,7 @@ impl Engine {
                     next = Some(step - 1);
                 }
                 let last = step + 1 == TOUR.len();
-                if ui.button(if last { "Done" } else { "Next" }).clicked() {
+                if crate::theme::btn_any(ui, if last { "Done" } else { "Next" }).clicked() {
                     next = (!last).then_some(step + 1);
                 }
             });

@@ -261,7 +261,7 @@ impl Engine {
                 ("+ Navigation layer", "add_navigation", "navigation"),
                 ("+ Shadow layer", "add_occlusion", "occlusion"),
             ] {
-                if ui.button(format!("{label} ({})", info[key].as_i64().unwrap_or(0))).clicked() {
+                if crate::theme::btn_any(ui, format!("{label} ({})", info[key].as_i64().unwrap_or(0))).clicked() {
                     self.tile_change(acts, action, Value::Null);
                 }
             }
@@ -277,7 +277,7 @@ impl Engine {
                 ui.menu_button(title, |ui| {
                     egui::ScrollArea::vertical().max_height(240.0).min_scrolled_height(240.0).show(ui, |ui| {
                         for file in super::scene_ops::project_files(&project, extensions) {
-                            if ui.button(&file).clicked() {
+                            if crate::theme::btn_any(ui, &file).clicked() {
                                 self.tile_change(acts, action, json!(file));
                                 ui.close();
                             }
@@ -287,7 +287,7 @@ impl Engine {
                 .response
                 .on_hover_text(hint);
             }
-            if ui.button(eframe::egui::RichText::new("Remove this source").color(crate::theme::DANGER)).clicked() {
+            if crate::theme::btn_any(ui, eframe::egui::RichText::new("Remove this source").color(crate::theme::DANGER)).clicked() {
                 self.tile_change(acts, "remove_source", Value::Null);
                 self.xf.x.tiles.started = false;
             }
@@ -534,7 +534,7 @@ impl Engine {
         };
         if let Some((title, tip)) = label {
             super::traits_card::card(ui, "Bake", super::kinds::Glyph::Sphere, |ui| {
-                if ui.button(title).on_hover_text(tip).clicked() {
+                if crate::theme::btn_any(ui, title).on_hover_text(tip).clicked() {
                     acts.push(Act::Call("bake", json!([self.sel.clone()]), Rk::Toast));
                 }
             });

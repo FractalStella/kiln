@@ -199,7 +199,7 @@ impl Guide {
                                     ui.label(RichText::new(format!("{}. {}", k + 1, step.title)).strong().color(theme::BONE));
                                     ui.add(egui::Label::new(RichText::new(step.text).color(theme::BONE2)).wrap());
                                     ui.horizontal(|ui| {
-                                        if ui.button(format!("Open {}", module.title)).clicked() {
+                                        if crate::theme::btn_any(ui, format!("Open {}", module.title)).clicked() {
                                             go = Some(Go::Open(module));
                                         }
                                         if examples.contains(&module.id) && crate::theme::btn(ui, "Show me an example").clicked() {

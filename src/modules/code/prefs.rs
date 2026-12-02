@@ -200,7 +200,7 @@ impl Code {
                     if ui.add(egui::Button::new("Save").fill(theme::ACTION_FILL)).clicked() {
                         choice = Some(0);
                     }
-                    if ui.button(theme::danger("Don't save")).clicked() {
+                    if crate::theme::btn_any(ui, theme::danger("Don't save")).clicked() {
                         choice = Some(1);
                     }
                     if crate::theme::btn(ui, "Cancel").clicked() || ui.input(|i| i.key_pressed(Key::Escape)) {

@@ -299,7 +299,7 @@ impl Pose {
                         let length = st.keys.last().map_or(0.0, |k| k.0);
                         if st.keys.len() > 1 {
                             ui.horizontal(|ui| {
-                                if ui.button(if st.playing { "Stop" } else { "Play clip" }).clicked() {
+                                if crate::theme::btn_any(ui, if st.playing { "Stop" } else { "Play clip" }).clicked() {
                                     st.playing = !st.playing;
                                     if st.playing {
                                         st.t = 0.0;

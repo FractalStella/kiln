@@ -791,7 +791,7 @@ pub(super) fn layout_menu(ui: &mut egui::Ui, layout: &Layout, layouts: &std::col
         ui.separator();
         ui.label(egui::RichText::new("Workspaces").color(theme::BONE3).size(11.0));
         for (name, tip) in PRESETS {
-            if ui.button(name).on_hover_text(tip).clicked() {
+            if crate::theme::btn_any(ui, name).on_hover_text(tip).clicked() {
                 command = Some(format!("preset:{name}"));
                 ui.close();
             }
@@ -800,7 +800,7 @@ pub(super) fn layout_menu(ui: &mut egui::Ui, layout: &Layout, layouts: &std::col
             ui.separator();
             for name in layouts.keys() {
                 ui.horizontal(|ui| {
-                    if ui.button(name).clicked() {
+                    if crate::theme::btn_any(ui, name).clicked() {
                         command = Some(format!("load:{name}"));
                         ui.close();
                     }

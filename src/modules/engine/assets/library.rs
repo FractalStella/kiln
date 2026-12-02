@@ -333,7 +333,7 @@ fn folder_menu(ui: &mut egui::Ui, path: &Path, has_color: bool, has_icon: bool, 
         *cmd = Some(FolderCmd::Rename(path.to_path_buf()));
         ui.close();
     }
-    if ui.button(RichText::new("Delete...").color(theme::DANGER)).clicked() {
+    if crate::theme::btn_any(ui, RichText::new("Delete...").color(theme::DANGER)).clicked() {
         *cmd = Some(FolderCmd::Delete(path.to_path_buf()));
         ui.close();
     }
@@ -1613,7 +1613,7 @@ Double-click to open. Drop files on it to move them in.",
                                         }
                                     }
                                     let favorite: bool = self.xf.x.lib.favorites.contains(&relative);
-                                    if ui.button(if favorite { "Remove from favorites" } else { "Add to favorites" }).clicked() {
+                                    if crate::theme::btn_any(ui, if favorite { "Remove from favorites" } else { "Add to favorites" }).clicked() {
                                         self.toggle_favorite(&project, &relative);
                                         ui.close();
                                     }
@@ -1637,7 +1637,7 @@ Double-click to open. Drop files on it to move them in.",
                                         acts.push(Act::Dlg(Dlg::RenameFile { path: path.clone(), name: entry.title.clone() }));
                                         ui.close();
                                     }
-                                    if ui.button(eframe::egui::RichText::new("Delete...").color(crate::theme::DANGER)).clicked() {
+                                    if crate::theme::btn_any(ui, eframe::egui::RichText::new("Delete...").color(crate::theme::DANGER)).clicked() {
                                         acts.push(Act::Dlg(Dlg::DeleteFile(path.clone())));
                                         ui.close();
                                     }

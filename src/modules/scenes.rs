@@ -506,7 +506,7 @@ impl Scenes {
                     ui.label("Background");
                     ui.horizontal(|ui| {
                         theme::color_rgb(ui, &mut self.g.menu_col);
-                        if ui.button(if self.g.menu_bg.is_empty() { "Picture…".to_string() } else { file_name(&self.g.menu_bg) }).clicked()
+                        if crate::theme::btn_any(ui, if self.g.menu_bg.is_empty() { "Picture…".to_string() } else { file_name(&self.g.menu_bg) }).clicked()
                         {
                             self.pick("sc_pick", "menu_bg", Sel::Menu, 0);
                         }
@@ -600,7 +600,7 @@ impl Scenes {
                     ui.label("Background");
                     ui.horizontal(|ui| {
                         theme::color_rgb(ui, &mut s.bg_col);
-                        if ui.button(if s.bg.is_empty() { "Picture…".to_string() } else { file_name(&s.bg) }).clicked() {
+                        if crate::theme::btn_any(ui, if s.bg.is_empty() { "Picture…".to_string() } else { file_name(&s.bg) }).clicked() {
                             picks.push("bg");
                         }
                         if !s.bg.is_empty() && crate::theme::icon_btn(ui, "close", "Remove").clicked() {
@@ -610,7 +610,7 @@ impl Scenes {
                     ui.end_row();
                     ui.label("Music");
                     ui.horizontal(|ui| {
-                        if ui.button(if s.music.is_empty() { "Sound file…".to_string() } else { file_name(&s.music) }).clicked() {
+                        if crate::theme::btn_any(ui, if s.music.is_empty() { "Sound file…".to_string() } else { file_name(&s.music) }).clicked() {
                             picks.push("music");
                         }
                         if !s.music.is_empty() && crate::theme::icon_btn(ui, "close", "Remove").clicked() {
@@ -622,7 +622,7 @@ impl Scenes {
                     ui.end_row();
                     ui.label("Menu picture");
                     ui.horizontal(|ui| {
-                        if ui.button(if s.thumb.is_empty() { "Picture…".to_string() } else { file_name(&s.thumb) }).clicked() {
+                        if crate::theme::btn_any(ui, if s.thumb.is_empty() { "Picture…".to_string() } else { file_name(&s.thumb) }).clicked() {
                             picks.push("thumb");
                         }
                         if !s.thumb.is_empty() && crate::theme::icon_btn(ui, "close", "Remove").clicked() {
@@ -644,7 +644,7 @@ impl Scenes {
                     if crate::theme::btn(ui, "Duplicate scene").clicked() {
                         dup = true;
                     }
-                    if ui.button(eframe::egui::RichText::new("Delete scene").color(crate::theme::DANGER)).clicked() {
+                    if crate::theme::btn_any(ui, eframe::egui::RichText::new("Delete scene").color(crate::theme::DANGER)).clicked() {
                         del = true;
                     }
                 });
@@ -725,7 +725,7 @@ impl Scenes {
         ] {
             ui.horizontal(|ui| {
                 ui.label(label).on_hover_text(tip);
-                if ui.button(if path.is_empty() { "Add picture…".to_string() } else { file_name(path) }).on_hover_text(tip).clicked() {
+                if crate::theme::btn_any(ui, if path.is_empty() { "Add picture…".to_string() } else { file_name(path) }).on_hover_text(tip).clicked() {
                     pick_pic = Some(what);
                 }
                 if !path.is_empty() && crate::theme::icon_btn(ui, "close", "Remove").clicked() {
@@ -736,7 +736,7 @@ impl Scenes {
         theme::section(ui, "Sounds");
         for (n, s) in st.sounds.iter_mut().enumerate() {
             ui.horizontal(|ui| {
-                if ui.button(if s.file.is_empty() { "File…".to_string() } else { file_name(&s.file) }).clicked() {
+                if crate::theme::btn_any(ui, if s.file.is_empty() { "File…".to_string() } else { file_name(&s.file) }).clicked() {
                     pick_snd = Some(n);
                 }
                 ui.add(theme::drag_value(&mut s.at).speed(0.02).range(0.0..=600.0).prefix("at ").suffix(" s"))
@@ -846,7 +846,7 @@ impl Scenes {
                             act = Some((3, k));
                             ui.close();
                         }
-                        if ui.button(eframe::egui::RichText::new("Delete").color(crate::theme::DANGER)).clicked() {
+                        if crate::theme::btn_any(ui, eframe::egui::RichText::new("Delete").color(crate::theme::DANGER)).clicked() {
                             act = Some((4, k));
                             ui.close();
                         }

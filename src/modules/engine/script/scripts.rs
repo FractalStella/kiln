@@ -592,7 +592,7 @@ impl Engine {
                         acts.push(Act::FindUses(res_path(&project, &runtime_for(&entry.path).unwrap_or_else(|_| entry.path.clone()))));
                         ui.close();
                     }
-                    if ui.button(eframe::egui::RichText::new("Delete...").color(crate::theme::DANGER)).clicked() {
+                    if crate::theme::btn_any(ui, eframe::egui::RichText::new("Delete...").color(crate::theme::DANGER)).clicked() {
                         acts.push(Act::Dlg(Dlg::DeleteFile(entry.path.clone())));
                         ui.close();
                     }

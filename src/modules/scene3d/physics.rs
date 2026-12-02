@@ -1010,7 +1010,7 @@ impl BuildTab {
                             ("Leather", 1.0, 0.8, 0.08),
                             ("Rubber", 0.45, 0.3, 0.03),
                         ] {
-                            if ui.button(label).clicked() {
+                            if crate::theme::btn_any(ui, label).clicked() {
                                 set.fabric.stiffness = stiffness;
                                 set.fabric.bend = bend;
                                 set.fabric.damping = damping;
@@ -1211,7 +1211,7 @@ impl BuildTab {
                 self.phys.job = Some(Job { from, share, sgen: scene.sgen });
                 self.phys.status.clear();
             }
-            if ui.button(eframe::egui::RichText::new("Remove bake").color(crate::theme::DANGER)).on_hover_text("Takes the simulated movement out of the clip").clicked() {
+            if crate::theme::btn_any(ui, eframe::egui::RichText::new("Remove bake").color(crate::theme::DANGER)).on_hover_text("Takes the simulated movement out of the clip").clicked() {
                 let n = clear_bake(scene, self.phys.clip);
                 self.phys.preview = None;
                 self.phys.playing = false;
@@ -1224,7 +1224,7 @@ impl BuildTab {
         if let Some(a) = self.phys.clip.and_then(|id| scene.anims.iter().find(|a| a.id == id)) {
             let (length, anim) = (a.length, a.id);
             ui.horizontal(|ui| {
-                if ui.button(if self.phys.playing { "Pause" } else { "Play" }).clicked() {
+                if crate::theme::btn_any(ui, if self.phys.playing { "Pause" } else { "Play" }).clicked() {
                     self.phys.playing = !self.phys.playing;
                     if self.phys.preview.is_none() {
                         self.phys.preview = Some(0.0);
@@ -1336,7 +1336,7 @@ impl BuildTab {
             }
         } else {
             let edit = self.sel.mode == Mode::Face && !self.sel.faces.is_empty();
-            if ui.button(if edit { "Grow on the selected faces" } else { "Grow hair" }).clicked() {
+            if crate::theme::btn_any(ui, if edit { "Grow on the selected faces" } else { "Grow hair" }).clicked() {
                 if edit {
                     from.faces = self.sel.faces.iter().map(|f| *f as u32).collect();
                     from.faces.sort_unstable();

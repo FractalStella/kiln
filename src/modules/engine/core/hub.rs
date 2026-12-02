@@ -927,7 +927,7 @@ fn field_ui(ui: &mut egui::Ui, obj: &mut Value, fd: &Field, files: &[String]) {
                     ui.menu_button("…", |ui| {
                         egui::ScrollArea::vertical().max_height(240.0).min_scrolled_height(240.0).show(ui, |ui| {
                             for p in files {
-                                if ui.button(p).clicked() {
+                                if crate::theme::btn_any(ui, p).clicked() {
                                     obj[fd.key] = json!(p);
                                     ui.close();
                                 }
@@ -1102,7 +1102,7 @@ fn known_menu(ui: &mut egui::Ui, kind: &str, target: &mut Value) {
     ui.menu_button("Names", |ui| {
         egui::ScrollArea::vertical().max_height(240.0).show(ui, |ui| {
             for name in names.into_iter().take(200) {
-                if ui.button(name).clicked() {
+                if crate::theme::btn_any(ui, name).clicked() {
                     *target = json!(name);
                     ui.close();
                 }
@@ -1221,7 +1221,7 @@ pub(super) fn cmd_list(ui: &mut egui::Ui, list: &mut Vec<Value>, files: &[String
         egui::ScrollArea::vertical().max_height(320.0).min_scrolled_height(240.0).show(ui, |ui| {
             if let Some(copied) = ui.data(|d| d.get_temp::<Value>(clipboard_id())) {
                 let name = CMDS.iter().find(|c| copied["c"] == c.0).map_or("command", |c| c.1);
-                if ui.button(format!("Paste: {name}")).clicked() {
+                if crate::theme::btn_any(ui, format!("Paste: {name}")).clicked() {
                     list.push(copied);
                     ui.close();
                 }
@@ -1232,7 +1232,7 @@ pub(super) fn cmd_list(ui: &mut egui::Ui, list: &mut Vec<Value>, files: &[String
                 if command_kit(id).is_some_and(|k| !have.iter().any(|h| h == k)) {
                     continue;
                 }
-                if ui.button(*label).clicked() {
+                if crate::theme::btn_any(ui, *label).clicked() {
                     let mut v = json!({"c": id});
                     match *id {
                         "if" => {
@@ -1674,7 +1674,7 @@ impl Engine {
                                 theme::section(ui, "How to use: open a sample, then press Play this scene");
                                 ui.horizontal_wrapped(|ui| {
                                     for (kit, title) in ready {
-                                        if ui.button(format!("{title} sample")).clicked() {
+                                        if crate::theme::btn_any(ui, format!("{title} sample")).clicked() {
                                             sample = Some(format!("res://{}", super::kit_samples::path(kit)));
                                         }
                                     }
@@ -1766,7 +1766,7 @@ impl Engine {
                                                     .iter()
                                                     .filter(|p| p.ends_with(".png") || p.ends_with(".webp") || p.ends_with(".tscn"))
                                                 {
-                                                    if ui.button(p).clicked() {
+                                                    if crate::theme::btn_any(ui, p).clicked() {
                                                         *v = p.clone();
                                                         pch = true;
                                                         ui.close();
@@ -1809,7 +1809,7 @@ impl Engine {
                                         Err(e) => crate::tabs::notify(crate::tabs::Level::Error, e),
                                     }
                                 }
-                                if ui.button(eframe::egui::RichText::new("Delete this character").color(crate::theme::DANGER)).clicked() {
+                                if crate::theme::btn_any(ui, eframe::egui::RichText::new("Delete this character").color(crate::theme::DANGER)).clicked() {
                                     del = true;
                                 }
                                 if ch {
@@ -1882,7 +1882,7 @@ impl Engine {
                                         ui.menu_button("…", |ui| {
                                             egui::ScrollArea::vertical().max_height(240.0).min_scrolled_height(240.0).show(ui, |ui| {
                                                 for p in &files {
-                                                    if ui.button(p).clicked() {
+                                                    if crate::theme::btn_any(ui, p).clicked() {
                                                         m[k] = json!(p);
                                                         ch = true;
                                                         ui.close();
@@ -1946,7 +1946,7 @@ impl Engine {
                                     ch = true;
                                 }
                                 theme::row(ui, |ui| {
-                                    if ui.button(eframe::egui::RichText::new("Delete").color(crate::theme::DANGER)).clicked() {
+                                    if crate::theme::btn_any(ui, eframe::egui::RichText::new("Delete").color(crate::theme::DANGER)).clicked() {
                                         del = true;
                                     }
                                     if sel > 0 && crate::theme::btn(ui, "Move up").clicked() {
@@ -2335,7 +2335,7 @@ impl Engine {
                                                 }
                                             },
                                         );
-                                        if ui.button(eframe::egui::RichText::new("Delete profile").color(crate::theme::DANGER)).clicked() {
+                                        if crate::theme::btn_any(ui, eframe::egui::RichText::new("Delete profile").color(crate::theme::DANGER)).clicked() {
                                             del = true;
                                         }
                                     });

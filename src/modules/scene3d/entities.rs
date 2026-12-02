@@ -333,7 +333,7 @@ impl BuildTab {
                                     ui.weak("No other entities yet");
                                 }
                                 for n in &names {
-                                    if ui.button(n).clicked() {
+                                    if crate::theme::btn_any(ui, n).clicked() {
                                         let mut l: Vec<String> =
                                             v.split(',').map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect();
                                         if !l.contains(n) {

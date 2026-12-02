@@ -707,7 +707,7 @@ impl Shell {
                 {
                     go = true;
                 }
-                if ui.button(if busy { "Hide" } else { "Cancel" }).clicked() {
+                if crate::theme::btn_any(ui, if busy { "Hide" } else { "Cancel" }).clicked() {
                     close = true;
                 }
             });
@@ -961,12 +961,12 @@ impl Shell {
                 ui.add(egui::Label::new(egui::RichText::new(folder.display().to_string()).small().color(theme::BONE3)).truncate());
                 ui.add_space(8.0);
                 ui.horizontal(|ui| { if ui.add(crate::theme::main_button("Done")).clicked() { close = true; }
-                    if !self.projects_ui.confirm_off && ui.button(egui::RichText::new("Take off the list…").color(theme::DANGER)).on_hover_text("You are asked first. The folder and its files are not touched").clicked() { self.projects_ui.confirm_off = true; } });
+                    if !self.projects_ui.confirm_off && crate::theme::btn_any(ui, egui::RichText::new("Take off the list…").color(theme::DANGER)).on_hover_text("You are asked first. The folder and its files are not touched").clicked() { self.projects_ui.confirm_off = true; } });
                 if self.projects_ui.confirm_off {
                     ui.add_space(6.0);
                     ui.label(egui::RichText::new("Take this project off the list? Its folder and files stay on your computer.").color(theme::WARN));
                     ui.horizontal(|ui| {
-                        if ui.button(egui::RichText::new("Yes, take it off").color(theme::DANGER)).clicked() { forget = true; }
+                        if crate::theme::btn_any(ui, egui::RichText::new("Yes, take it off").color(theme::DANGER)).clicked() { forget = true; }
                         if crate::theme::btn(ui, "Keep it").clicked() { self.projects_ui.confirm_off = false; }
                     });
                 }

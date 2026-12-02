@@ -304,7 +304,7 @@ pub fn window_for(ctx: &egui::Context, here: impl Fn(&str) -> bool) {
                     {
                         answer = Some(Answer::Path(numbered(path)));
                     }
-                    if ui.button(RichText::new("Replace").color(theme::DANGER)).on_hover_text("Write over the file that is there").clicked()
+                    if crate::theme::btn_any(ui, RichText::new("Replace").color(theme::DANGER)).on_hover_text("Write over the file that is there").clicked()
                     {
                         answer = Some(Answer::Path(path.clone()));
                     }

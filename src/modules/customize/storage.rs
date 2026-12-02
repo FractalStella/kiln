@@ -157,7 +157,7 @@ impl Storage {
             });
             ui.add(egui::Label::new(RichText::new("One per module, in Documents/Kiln/Examples.").small().color(theme::BONE3)).wrap());
             ui.horizontal_wrapped(|ui| {
-                if have > 0 && ui.button(crate::theme::danger("Erase all examples…")).clicked() {
+                if have > 0 && crate::theme::btn_any(ui, crate::theme::danger("Erase all examples…")).clicked() {
                     self.erase_examples = true;
                 }
                 if have < all && crate::theme::btn(ui, "Put the examples back").clicked() {
@@ -186,7 +186,7 @@ impl Storage {
             ui.heading("Erase all examples?");
             ui.add(egui::Label::new("Deletes the unchanged examples. Ones you edited stay, and you can restore them here.").wrap());
             ui.horizontal(|ui| {
-                if ui.button(RichText::new("Erase them").color(theme::DANGER)).clicked() {
+                if crate::theme::btn_any(ui, RichText::new("Erase them").color(theme::DANGER)).clicked() {
                     go = true;
                 }
                 if crate::theme::btn(ui, "Keep them").clicked() {
@@ -226,7 +226,7 @@ impl Storage {
                 if ours {
                     let armed = ui.data(|d| d.get_temp::<bool>(ui.id().with("remove_blender"))).unwrap_or(false);
                     let label = if armed { "Click again to remove" } else { "Remove downloaded Blender…" };
-                    if ui.button(RichText::new(label).color(theme::DANGER)).clicked() {
+                    if crate::theme::btn_any(ui, RichText::new(label).color(theme::DANGER)).clicked() {
                         ui.data_mut(|d| d.insert_temp(ui.id().with("remove_blender"), !armed));
                         if armed {
                             match get::remove() {
@@ -277,7 +277,7 @@ impl Storage {
                     if crate::theme::btn(ui, "Download C#").on_hover_text(format!("The C# engine from Kiln's download page, the .NET SDK ({} MB, from Microsoft) and the C# checker ({} MB, from nuget.org)", install::SDK_MB, install::ROSLYN_MB)).clicked() { let wake = ui.ctx().clone(); install::start(setup.clone(), None, move || wake.request_repaint()); self.csharp_busy = true; }
                     if crate::theme::btn(ui, "Install from a file…").on_hover_text("Use a Kiln C# package you already have").clicked() { fd::pick("csharp_pack", || crate::tabs::fd::Dialog::new().add_filter("Kiln C# package", &["gz"])); }
                 }
-                if have > 0 && !working && ui.button(eframe::egui::RichText::new("Remove C#…").color(crate::theme::DANGER)).clicked() { self.remove_csharp = true; }
+                if have > 0 && !working && crate::theme::btn_any(ui, eframe::egui::RichText::new("Remove C#…").color(crate::theme::DANGER)).clicked() { self.remove_csharp = true; }
             });
         });
         ui.add_space(6.0);
@@ -292,7 +292,7 @@ impl Storage {
         let window = egui::Modal::new(egui::Id::new("storage_remove_csharp")).show(ctx, |ui| {
             ui.set_width(420.0); ui.heading("Remove C#?");
             ui.add(egui::Label::new("The C# engine, the .NET SDK and the checker that Kiln installed are deleted. Your games and scripts stay. C# games will not run until you add C# again.").wrap());
-            ui.horizontal(|ui| { if ui.button(RichText::new("Remove").color(theme::DANGER)).clicked() { go = true; } if crate::theme::btn(ui, "Keep").clicked() { close = true; } });
+            ui.horizontal(|ui| { if crate::theme::btn_any(ui, RichText::new("Remove").color(theme::DANGER)).clicked() { go = true; } if crate::theme::btn(ui, "Keep").clicked() { close = true; } });
         });
         if go {
             match crate::csharp::install::remove(&crate::csharp::Setup::at(&data)) {
@@ -416,7 +416,7 @@ impl Storage {
                 );
                 ui.add_space(8.0);
                 ui.horizontal(|ui| {
-                    if ui.button(RichText::new("Delete").color(theme::DANGER)).clicked() {
+                    if crate::theme::btn_any(ui, RichText::new("Delete").color(theme::DANGER)).clicked() {
                         go = true;
                     }
                     if crate::theme::btn(ui, "Keep it").clicked() {

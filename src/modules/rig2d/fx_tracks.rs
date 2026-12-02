@@ -312,7 +312,7 @@ pub fn toolbar(app: &mut Rig2d, ui: &mut egui::Ui) {
             app.dirty = true;
             app.refresh_pose();
         }
-        if ui.button(eframe::egui::RichText::new("Delete fx keys").color(crate::theme::DANGER)).clicked() {
+        if crate::theme::btn_any(ui, eframe::egui::RichText::new("Delete fx keys").color(crate::theme::DANGER)).clicked() {
             delete_sel(app);
         }
         if crate::theme::btn(ui, "None").clicked() {

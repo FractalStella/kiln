@@ -316,7 +316,7 @@ impl Cut {
                         resp.context_menu(|ui| {
                             pick = Some(Sel::Adjust(i));
                             for (what, label) in [("duplicate", "Duplicate"), ("delete", "Delete")] {
-                                if ui.button(label).clicked() {
+                                if crate::theme::btn_any(ui, label).clicked() {
                                     self.todo.push(what);
                                     ui.close();
                                 }
@@ -711,7 +711,7 @@ impl Cut {
                                 }
                                 ui.menu_button("+ Add effect", |ui| {
                                     for d in FX {
-                                        if ui.button(d.name).on_hover_text(d.tip).clicked() {
+                                        if crate::theme::btn_any(ui, d.name).on_hover_text(d.tip).clicked() {
                                             c.fx.push(Fx::new(d.id));
                                             ui.close();
                                         }
@@ -752,7 +752,7 @@ impl Cut {
                                         c.add_key(local.clamp(0.0, c.len), snap);
                                     }
                                     if !c.keys.is_empty()
-                                        && ui.button(crate::theme::danger("Clear")).on_hover_text("Remove all keyframes (keeps the first look)").clicked()
+                                        && crate::theme::btn_any(ui, crate::theme::danger("Clear")).on_hover_text("Remove all keyframes (keeps the first look)").clicked()
                                     {
                                         c.xf = c.keys[0].xf;
                                         c.keys.clear();
@@ -829,7 +829,7 @@ impl Cut {
                             4 => {
                                 ui.horizontal(|ui| {
                                     for (k, s) in SHAPES.iter().enumerate() {
-                                        if ui.button(format!("+ {s}")).on_hover_text("Draw it on the viewer").clicked() {
+                                        if crate::theme::btn_any(ui, format!("+ {s}")).on_hover_text("Draw it on the viewer").clicked() {
                                             self.tool = Tool::Mask;
                                             self.new_mask = Some(k as u8);
                                             self.draft.clear();
@@ -868,7 +868,7 @@ impl Cut {
                                                     mk.keys.sort_by(|a, b| a.t.total_cmp(&b.t));
                                                 }
                                             }
-                                            if !mk.keys.is_empty() && ui.button(crate::theme::danger("Clear keys")).clicked() {
+                                            if !mk.keys.is_empty() && crate::theme::btn_any(ui, crate::theme::danger("Clear keys")).clicked() {
                                                 mk.pts = mk.pts_at(local);
                                                 mk.keys.clear();
                                             }

@@ -586,7 +586,7 @@ impl BuildTab {
             ui.menu_button("Other formats…", |ui| {
                 for (key, label, tip) in OTHER_FORMATS {
                     let clicked = if matches!(key, "obj" | "stl" | "ply") {
-                        ui.button(label).on_hover_text(tip).clicked()
+                        crate::theme::btn_any(ui, label).on_hover_text(tip).clicked()
                     } else {
                         crate::blender::ui::button(ui, label, tip, "Exporting this format")
                     };
@@ -809,7 +809,7 @@ impl BuildTab {
         if !level {
             ui.menu_button("Curve", |ui| {
                 for (key, label) in curves::PRESETS {
-                    if ui.button(label).clicked() {
+                    if crate::theme::btn_any(ui, label).clicked() {
                         self.add_curve(scene, key);
                         ui.close();
                     }
@@ -825,7 +825,7 @@ impl BuildTab {
             if !list.is_empty() {
                 ui.menu_button("Collection instance", |ui| {
                     for c in list {
-                        if ui.button(&c.name).clicked() {
+                        if crate::theme::btn_any(ui, &c.name).clicked() {
                             self.add_instance(scene, c.id);
                             ui.close();
                         }
@@ -848,7 +848,7 @@ impl BuildTab {
         }
         ui.menu_button("Shape", |ui| {
             for p in emesh::PRIMS.iter().filter(|p| p.group.is_empty()) {
-                if ui.button(p.short).clicked() {
+                if crate::theme::btn_any(ui, p.short).clicked() {
                     self.add_prim(scene, cx, p.key);
                     ui.close();
                 }
@@ -856,7 +856,7 @@ impl BuildTab {
         });
         ui.menu_button("Foliage", |ui| {
             for p in emesh::PRIMS.iter().filter(|p| p.group == "foliage") {
-                if ui.button(p.short).clicked() {
+                if crate::theme::btn_any(ui, p.short).clicked() {
                     self.add_prim(scene, cx, p.key);
                     ui.close();
                 }
@@ -864,7 +864,7 @@ impl BuildTab {
         });
         ui.menu_button("Character part", |ui| {
             for p in emesh::PRIMS.iter().filter(|p| p.group == "character") {
-                if ui.button(p.short).clicked() {
+                if crate::theme::btn_any(ui, p.short).clicked() {
                     self.add_prim(scene, cx, p.key);
                     ui.close();
                 }
@@ -879,7 +879,7 @@ impl BuildTab {
             ("spawn", "Player spawn"),
             ("empty", "Marker"),
         ] {
-            if ui.button(l).clicked() {
+            if crate::theme::btn_any(ui, l).clicked() {
                 let pl = self.place(self.view_center(), 0.0);
                 self.set_tool(Tool::Select);
                 ops::add_entity(scene, &mut self.sel, k, &pl);
@@ -903,7 +903,7 @@ impl BuildTab {
         ui.menu_button("Reference image", |ui| {
             crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "An image behind your model to trace, never exported");
             for (key, l) in [("ref_0", "Front…"), ("ref_1", "Side…"), ("ref_2", "Top…")] {
-                if ui.button(l).clicked() {
+                if crate::theme::btn_any(ui, l).clicked() {
                     crate::tabs::fd::pick(key, || crate::tabs::fd::Dialog::new().add_filter("Images", &crate::imgfmt::EXTS));
                     ui.close();
                 }
@@ -1632,7 +1632,7 @@ impl BuildTab {
         ui.horizontal_wrapped(|ui| {
             ui.label("Add");
             for (key, l) in [("ref_0", "Front…"), ("ref_1", "Side…"), ("ref_2", "Top…")] {
-                if ui.button(l).clicked() {
+                if crate::theme::btn_any(ui, l).clicked() {
                     crate::tabs::fd::pick(key, || crate::tabs::fd::Dialog::new().add_filter("Images", &crate::imgfmt::EXTS));
                 }
             }
@@ -1647,7 +1647,7 @@ impl BuildTab {
                 }
             });
             let hidden = scene.objects.iter().filter(|o| o.reference).all(|o| !o.visible);
-            if ui.button(if hidden { "Show all" } else { "Hide all" }).clicked() {
+            if crate::theme::btn_any(ui, if hidden { "Show all" } else { "Hide all" }).clicked() {
                 for o in scene.objects.iter_mut().filter(|o| o.reference) {
                     o.visible = hidden;
                 }
@@ -1897,7 +1897,7 @@ impl BuildTab {
                 crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "(no textures yet - make some in Paint / Generate)");
             }
             for (id, name) in texs {
-                if ui.button(&name).clicked() {
+                if crate::theme::btn_any(ui, &name).clicked() {
                     let m = scene.new_material(&name, Some(id));
                     self.active_mat = Some(m);
                     self.commit(scene, "new material");

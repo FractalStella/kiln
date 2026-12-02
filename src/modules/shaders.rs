@@ -202,7 +202,7 @@ impl ShadersTab {
                 ui.menu_button("+ New", |ui| {
                     ui.label(RichText::new("Start from").small().color(theme::BONE3));
                     for (k, l) in PRESETS {
-                        if ui.button(*l).clicked() {
+                        if crate::theme::btn_any(ui, *l).clicked() {
                             new = Some((k, l));
                             ui.close();
                         }
@@ -250,7 +250,7 @@ impl ShadersTab {
                 }
                 r.context_menu(|ui| {
                     for (l, a) in [("Rename", "rename"), ("Duplicate", "dup"), ("Delete", "del")] {
-                        if ui.button(l).clicked() {
+                        if crate::theme::btn_any(ui, l).clicked() {
                             act = Some((i, a));
                             ui.close();
                         }
@@ -689,7 +689,7 @@ impl Tab for ShadersTab {
                 theme::more_menu(ui, "Shader", |ui| {
                     ui.menu_button("New from preset", |ui| {
                         for (k, l) in PRESETS {
-                            if ui.button(*l).clicked() {
+                            if crate::theme::btn_any(ui, *l).clicked() {
                                 new = Some((k, l));
                                 ui.close();
                             }
@@ -697,7 +697,7 @@ impl Tab for ShadersTab {
                     });
                     crate::theme::enabled_group(ui, cur.is_some(), "Pick a shader first", |ui| {
                         for (l, a) in [("Rename", "rename"), ("Duplicate", "dup"), ("Delete", "del")] {
-                            if ui.button(l).clicked() {
+                            if crate::theme::btn_any(ui, l).clicked() {
                                 act = Some(a);
                                 ui.close();
                             }

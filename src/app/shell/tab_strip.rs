@@ -517,7 +517,7 @@ impl Shell {
                             });
                         }
                         if mine.is_some()
-                            && ui.button(eframe::egui::RichText::new("Remove from group").color(crate::theme::DANGER)).clicked()
+                            && crate::theme::btn_any(ui, eframe::egui::RichText::new("Remove from group").color(crate::theme::DANGER)).clicked()
                         {
                             ops.push(tab_groups::TabOp::Leave(m.id.to_string()));
                             ui.close();
@@ -693,7 +693,7 @@ impl Shell {
                 let mut pick = None;
                 for p in &recent {
                     let n = p.file_name().map_or_else(|| p.display().to_string(), |n| n.to_string_lossy().to_string());
-                    if ui.button(n).on_hover_text(p.display().to_string()).clicked() {
+                    if crate::theme::btn_any(ui, n).on_hover_text(p.display().to_string()).clicked() {
                         pick = Some(p.clone());
                         ui.close();
                     }

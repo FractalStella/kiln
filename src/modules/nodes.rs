@@ -150,7 +150,7 @@ impl NodesTab {
         theme::section(ui, "Animated image or video");
         ui.horizontal_wrapped(|ui| {
             for f in Format::ALL.into_iter().filter(|f| animenc::video_available(*f)) {
-                if ui.button(format!("{}…", f.label())).on_hover_text("One loop, transparent where the format allows").clicked() {
+                if crate::theme::btn_any(ui, format!("{}…", f.label())).on_hover_text("One loop, transparent where the format allows").clicked() {
                     if let Some(m) =
                         animenc::save_texture_anim(&self.gpu, &s, g, &n, self.flip.frame_px, self.out_fps, self.flip.duration, f)
                     {
@@ -161,7 +161,7 @@ impl NodesTab {
             }
         });
         theme::section(ui, "Engine");
-        if ui.button(format!("{} shader…", crate::unity::name())).on_hover_text("The animation as a shader for your game engine").clicked()
+        if crate::theme::btn_any(ui, format!("{} shader…", crate::unity::name())).on_hover_text("The animation as a shader for your game engine").clicked()
         {
             match g.godot_shader(&name) {
                 Some(sh) => {
@@ -611,7 +611,7 @@ impl Tab for NodesTab {
                     ui.menu_button("Presets", |ui| {
                         ui.label(egui::RichText::new("Start from").small().color(theme::BONE3));
                         for (k, l) in PRESETS {
-                            if ui.button(*l).clicked() {
+                            if crate::theme::btn_any(ui, *l).clicked() {
                                 preset = Some(k);
                                 ui.close();
                             }
@@ -703,7 +703,7 @@ impl Tab for NodesTab {
                             ui::hint(ui, "No texture yet.");
                         }
                         ui.horizontal_wrapped(|ui| {
-                            if ui.button(if self.playing { "Pause" } else { "Play" }).clicked() {
+                            if crate::theme::btn_any(ui, if self.playing { "Pause" } else { "Play" }).clicked() {
                                 self.playing = !self.playing;
                             }
                             if crate::theme::btn(ui, "Restart").clicked() {

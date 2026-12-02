@@ -499,7 +499,7 @@ impl AnimPanel {
         }
         if let Some(s) = src {
             ui.horizontal_wrapped(|ui| {
-                if ui.button(if self.playing { "Pause" } else { "Play" }).clicked() {
+                if crate::theme::btn_any(ui, if self.playing { "Pause" } else { "Play" }).clicked() {
                     self.playing = !self.playing;
                 }
                 if crate::theme::btn(ui, "Restart").clicked() {
@@ -575,7 +575,7 @@ impl AnimPanel {
                 ui.add(crate::theme::drag_value(&mut self.out_fps).range(1.0..=60.0));
             });
             ui.horizontal_wrapped(|ui| { for f in Format::ALL.into_iter().filter(|f| animenc::video_available(*f)) {
-                if ui.button(format!("Save {}…", f.label())).on_hover_text("Transparent animated image of one loop (frame px / loop seconds / fps from above); frames are baked on the GPU, quantised + compressed on all cores").clicked() {
+                if crate::theme::btn_any(ui, format!("Save {}…", f.label())).on_hover_text("Transparent animated image of one loop (frame px / loop seconds / fps from above); frames are baked on the GPU, quantised + compressed on all cores").clicked() {
                     if let Some(s) = animenc::save_texture_anim(&lab.gpu, s, &g, &slug(if name.is_empty() { "anim" } else { name }), self.flip.frame_px, self.out_fps, self.flip.duration, f) { self.status = s; } }
             } });
             if !self.status.is_empty() {

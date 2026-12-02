@@ -370,7 +370,7 @@ impl Rig2d {
         crate::forge_ui::callout(ui, crate::forge_ui::Tone::Gold, "Presets (this bone and its children):");
         ui.horizontal_wrapped(|ui| {
             for (name, tip) in phys::PRESETS {
-                if ui.button(*name).on_hover_text(format!("{tip} - applies to this bone and all its children")).clicked() {
+                if crate::theme::btn_any(ui, *name).on_hover_text(format!("{tip} - applies to this bone and all its children")).clicked() {
                     self.apply_phys_preset(b, name);
                 }
             }

@@ -225,7 +225,7 @@ impl BuildTab {
                         picked = Some(None);
                     }
                     for c in &scene.collections {
-                        if ui.button(&c.name).clicked() {
+                        if crate::theme::btn_any(ui, &c.name).clicked() {
                             picked = Some(Some(c.id));
                         }
                     }
@@ -327,7 +327,7 @@ impl BuildTab {
                                 export = Some((c.id, c.name.clone()));
                                 ui.close();
                             }
-                            if ui.button(eframe::egui::RichText::new("Remove the collection").color(crate::theme::DANGER)).on_hover_text("The objects stay in the scene").clicked() {
+                            if crate::theme::btn_any(ui, eframe::egui::RichText::new("Remove the collection").color(crate::theme::DANGER)).on_hover_text("The objects stay in the scene").clicked() {
                                 remove = Some(c.id);
                                 ui.close();
                             }

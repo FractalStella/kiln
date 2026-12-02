@@ -1071,7 +1071,7 @@ impl FontTab {
                         want = Some("accents");
                         ui.close();
                     }
-                    if ui.button(crate::theme::danger("Clear this character")).on_hover_text("Delete").clicked() {
+                    if crate::theme::btn_any(ui, crate::theme::danger("Clear this character")).on_hover_text("Delete").clicked() {
                         want = Some("clear");
                         ui.close();
                     }
@@ -1304,7 +1304,7 @@ impl FontTab {
                         ))
                         .color(theme::BONE2),
                     );
-                    if ui.button(format!("Build {n} accented {}", if n == 1 { "letter" } else { "letters" })).clicked() {
+                    if crate::theme::btn_any(ui, format!("Build {n} accented {}", if n == 1 { "letter" } else { "letters" })).clicked() {
                         self.todo.push("accents");
                     }
                 } else {

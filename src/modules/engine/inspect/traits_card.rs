@@ -157,7 +157,7 @@ impl Engine {
                         ui.close();
                     }
                     ui.separator();
-                    if ui.button(if pinned { "Unpin from Main" } else { "Pin to Main" }).clicked() {
+                    if crate::theme::btn_any(ui, if pinned { "Unpin from Main" } else { "Pin to Main" }).clicked() {
                         ui.data_mut(|d| d.insert_temp(egui::Id::new("insp_pin_ask"), item.n.clone()));
                         ui.close();
                     }

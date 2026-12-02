@@ -100,7 +100,7 @@ impl Engine {
                 }
                 ui.close();
             }
-            if ui.button(convert_name).on_hover_text("Rewrite this script in the other style").clicked() {
+            if crate::theme::btn_any(ui, convert_name).on_hover_text("Rewrite this script in the other style").clicked() {
                 *convert = true;
                 ui.close();
             }

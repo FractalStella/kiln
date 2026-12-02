@@ -37,6 +37,13 @@ impl Shell {
         let mut cx = cx!(self, ctx.input(|i| i.stable_dt).min(0.1));
         let tab = &mut self.tabs[i];
         let mut crashed = false;
+        egui::Area::new(egui::Id::new(("kiln_sheet_scrim", m.id)))
+            .order(egui::Order::Middle)
+            .fixed_pos(screen.min)
+            .interactable(false)
+            .show(ctx, |ui| {
+                ui.painter().rect_filled(screen, 0.0, egui::Color32::from_black_alpha(120));
+            });
         egui::Window::new(m.title)
             .id(egui::Id::new(("kiln_sheet", m.id)))
             .open(&mut open)

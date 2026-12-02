@@ -264,7 +264,7 @@ impl Animator {
                     rename = Some((i, m.name.clone()));
                     ui.close();
                 }
-                if ui.button(eframe::egui::RichText::new("Delete marker").color(crate::theme::DANGER)).clicked() {
+                if crate::theme::btn_any(ui, eframe::egui::RichText::new("Delete marker").color(crate::theme::DANGER)).clicked() {
                     remove = Some(i);
                     ui.close();
                 }

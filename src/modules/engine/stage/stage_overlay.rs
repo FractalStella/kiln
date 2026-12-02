@@ -226,7 +226,7 @@ impl Engine {
             }
             for (index, (name, cam)) in self.xf.nav.bookmarks.iter().enumerate() {
                 ui.horizontal(|ui| {
-                    if ui.button(name).clicked() {
+                    if crate::theme::btn_any(ui, name).clicked() {
                         recall = Some(*cam);
                         ui.close();
                     }
@@ -281,7 +281,7 @@ impl Engine {
             }
             ui.separator();
             for (name, angles) in WAYS {
-                if ui.button(name).clicked() {
+                if crate::theme::btn_any(ui, name).clicked() {
                     self.cam3[0] = angles[0];
                     self.cam3[1] = angles[1];
                     self.xf.nav.ortho = true;
@@ -420,7 +420,7 @@ impl Engine {
                     egui::Frame::popup(ui.style()).show(ui, |ui| {
                         ui.label(RichText::new("Nodes under the pointer").size(11.0).color(theme::BONE3));
                         for path in &under {
-                            if ui.button(if path == "." { "The scene root" } else { path.as_str() }).clicked() {
+                            if crate::theme::btn_any(ui, if path == "." { "The scene root" } else { path.as_str() }).clicked() {
                                 chosen = Some(path.clone());
                             }
                         }

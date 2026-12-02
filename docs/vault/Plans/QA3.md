@@ -28,3 +28,9 @@ Notes: not tested on purpose (owner: build only, keep QAing). 1 loader paints th
 - [x] 3 "Variables in this script" could not open: replaced the collapsing header with a disclosure whose open state is stored under a fixed id
 - [x] 4 Game clicks sometimes lost: a press and release in the same frame reached the game in one go (missed by is_action_just_pressed); the release is now held to the next frame
 - [x] 5 Contrast: panels show the wallpaper much fainter so they read darker; card border and shadow stronger
+
+## QA6 scan (owner: find more issues like these, solve them)
+- [x] 340 plain `ui.button(...)` call sites now go through `theme::btn_any`, so every plain text button gets its icon and colour from its label (Collapse, Deselect, Reset, Cut, Merge, Up, Down, None and more got icons)
+- [x] Settings and other module sheets now dim the page behind them (scrim) so the window stands out
+- [x] Forge panels keep the wallpaper at 30% (owner asked not to remove it)
+- Not done: buttons whose label gives no icon word still show text only; the three stacked buttons on the Forge "Open a project first" page have different widths

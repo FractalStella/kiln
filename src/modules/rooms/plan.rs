@@ -807,7 +807,7 @@ impl Rooms {
                 ("Corridor 8×2", 8.0, 2.0),
                 ("L-shape", 0.0, 0.0),
             ] {
-                if ui.button(name).on_hover_text("Adds it next to what you have; drag it into place").clicked() {
+                if crate::theme::btn_any(ui, name).on_hover_text("Adds it next to what you have; drag it into place").clicked() {
                     let right = self.doc.plan.areas.iter().flat_map(|a| a.points.iter().map(|p| p[0])).fold(0.0f32, f32::max);
                     let at = Vec2::new(if self.doc.plan.areas.is_empty() { 0.0 } else { right }, 0.0);
                     let points = if w > 0.0 { rect_points(at, at + Vec2::new(w, d)) } else { l_shape(at) };
@@ -1044,7 +1044,7 @@ impl Rooms {
             {
                 self.pu.pick = Some(n);
             }
-            if ui.button(egui::RichText::new("Delete").color(theme::DANGER)).on_hover_text("Del").clicked() {
+            if crate::theme::btn_any(ui, egui::RichText::new("Delete").color(theme::DANGER)).on_hover_text("Del").clicked() {
                 remove = true;
             }
         });

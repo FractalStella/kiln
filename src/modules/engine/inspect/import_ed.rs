@@ -58,7 +58,7 @@ impl Engine {
                 ui.horizontal_wrapped(|ui| {
                     ui.label(RichText::new("Preset").color(theme::BONE3));
                     for (name, values) in assets::IMAGE_PRESETS {
-                        if ui.button(*name).clicked() {
+                        if crate::theme::btn_any(ui, *name).clicked() {
                             for (key, value) in values.iter() {
                                 text = pcfg::set(&text, &format!("params/{key}"), value);
                             }

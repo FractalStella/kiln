@@ -180,7 +180,7 @@ impl Engine {
                                 self.xf.poll_at = None;
                                 ui.close();
                             }
-                            if ui.button(eframe::egui::RichText::new("Remove this frame").color(crate::theme::DANGER)).clicked() {
+                            if crate::theme::btn_any(ui, eframe::egui::RichText::new("Remove this frame").color(crate::theme::DANGER)).clicked() {
                                 send(acts, "frame_del", json!(index));
                                 self.xf.poll_at = None;
                                 ui.close();

@@ -29,7 +29,7 @@ impl Engine {
             if !under.is_empty() {
                 ui.menu_button("Select under the mouse", |ui| {
                     for path in &under {
-                        if ui.button(if path == "." { "The scene root" } else { path.as_str() }).clicked() {
+                        if crate::theme::btn_any(ui, if path == "." { "The scene root" } else { path.as_str() }).clicked() {
                             acts.push(Act::Select(path.clone()));
                             ui.close();
                         }
@@ -47,7 +47,7 @@ impl Engine {
                 let title: &str = kinds::GROUPS.iter().find(|entry| entry.0 == group).map(|entry| entry.1).unwrap_or("");
                 ui.menu_button(title, |ui| {
                     for known in kinds::KINDS.iter().filter(|candidate| candidate.group == group) {
-                        if ui.button(known.name).on_hover_text(known.blurb).clicked() {
+                        if crate::theme::btn_any(ui, known.name).on_hover_text(known.blurb).clicked() {
                             if let Some((vx, vy)) = spot {
                                 self.xf.place_at = Some(self.place_text(vx, vy, is3d));
                             }

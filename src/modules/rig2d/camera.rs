@@ -349,7 +349,7 @@ impl Rig2d {
                 ("shake", "Shake", "Strong, fast shake (impact)"),
                 ("steady", "Steady", "Remove the shake"),
             ] {
-                if ui.button(l).on_hover_text(tip).clicked() {
+                if crate::theme::btn_any(ui, l).on_hover_text(tip).clicked() {
                     self.cam_preset(id, k);
                 }
             }
@@ -361,7 +361,7 @@ impl Rig2d {
                 ("pan_r", "Pan right", "Keys: slide right by ~24% of the frame over the clip"),
                 ("pan_l", "Pan left", "Keys: slide left over the clip"),
             ] {
-                if ui.button(l).on_hover_text(tip).clicked() {
+                if crate::theme::btn_any(ui, l).on_hover_text(tip).clicked() {
                     self.cam_preset(id, k);
                 }
             }

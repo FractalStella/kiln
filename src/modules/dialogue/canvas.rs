@@ -1122,7 +1122,7 @@ impl DialogueTab {
                                             (Ty::Set, "+ Set var"),
                                             (Ty::Call, "+ Call"),
                                         ] {
-                                            if ui.button(label).clicked() {
+                                            if crate::theme::btn_any(ui, label).clicked() {
                                                 child = Some(ty);
                                             }
                                         }

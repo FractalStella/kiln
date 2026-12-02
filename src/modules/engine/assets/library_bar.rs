@@ -141,7 +141,7 @@ impl Engine {
                     ui.label("Right-click a file or folder to add it here");
                 }
                 for resource in &favorites {
-                    if ui.button(resource.trim_start_matches("res://")).clicked() {
+                    if crate::theme::btn_any(ui, resource.trim_start_matches("res://")).clicked() {
                         self.library_show(project, resource, acts);
                         ui.close();
                     }

@@ -250,7 +250,7 @@ impl Rig2d {
                     ui.close();
                 }
                 for (g, gn) in &groups {
-                    if Some(*g) != parent && ui.button(gn).clicked() {
+                    if Some(*g) != parent && crate::theme::btn_any(ui, gn).clicked() {
                         to = Some(Some(*g));
                         ui.close();
                     }
@@ -352,7 +352,7 @@ impl Rig2d {
                         ui.close();
                     }
                     for (id, n) in &blist {
-                        if ui.button(n).on_hover_text(attach::ATTACH_TIP).clicked() {
+                        if crate::theme::btn_any(ui, n).on_hover_text(attach::ATTACH_TIP).clicked() {
                             pick = Some(Some(*id));
                             ui.close();
                         }
@@ -366,7 +366,7 @@ impl Rig2d {
             }
             ui.menu_button("Opacity", |ui| {
                 for v in [100.0f32, 75.0, 50.0, 25.0, 0.0] {
-                    if ui.button(format!("{v:.0}%")).clicked() {
+                    if crate::theme::btn_any(ui, format!("{v:.0}%")).clicked() {
                         self.set_opacity(&nodes, v);
                         self.commit();
                         ui.close();
@@ -400,7 +400,7 @@ impl Rig2d {
             let mut pick = None;
             ui.menu_button("Blend mode", |ui| {
                 for b in Blend::ALL {
-                    if ui.button(b.label()).clicked() {
+                    if crate::theme::btn_any(ui, b.label()).clicked() {
                         pick = Some(b);
                         ui.close();
                     }
@@ -413,7 +413,7 @@ impl Rig2d {
             }
             ui.separator();
         }
-        if ui.button(eframe::egui::RichText::new("Delete  (Del)").color(crate::theme::DANGER)).clicked() {
+        if crate::theme::btn_any(ui, eframe::egui::RichText::new("Delete  (Del)").color(crate::theme::DANGER)).clicked() {
             self.request_delete();
             ui.close();
         }
@@ -545,7 +545,7 @@ impl Rig2d {
                 if !nodes.is_empty() && crate::theme::btn(ui, "Duplicate").on_hover_text("Ctrl+D").clicked() {
                     self.duplicate_selection();
                 }
-                if ui.button(eframe::egui::RichText::new("Delete").color(crate::theme::DANGER)).on_hover_text("Del").clicked() {
+                if crate::theme::btn_any(ui, eframe::egui::RichText::new("Delete").color(crate::theme::DANGER)).on_hover_text("Del").clicked() {
                     self.request_delete();
                 }
             });
@@ -574,7 +574,7 @@ impl Rig2d {
                     "Their animation keys are removed too. Ctrl+Z brings everything back.",
                 );
                 ui.horizontal(|ui| {
-                    if ui.button(eframe::egui::RichText::new("Delete  (Enter)").color(crate::theme::DANGER)).clicked() {
+                    if crate::theme::btn_any(ui, eframe::egui::RichText::new("Delete  (Enter)").color(crate::theme::DANGER)).clicked() {
                         act = Some(true);
                     }
                     if crate::theme::btn(ui, "Cancel  (Esc)").clicked() {

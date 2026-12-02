@@ -494,7 +494,7 @@ pub(super) fn part_menu(ui: &mut egui::Ui, id: &str, project: &Path, acts: &mut 
         if !versions.is_empty() {
             ui.menu_button("Restore an older version", |ui| {
                 for v in versions.iter().rev() {
-                    if ui.button(format!("Version {v}")).clicked() {
+                    if crate::theme::btn_any(ui, format!("Version {v}")).clicked() {
                         acts.push(Act::Part(PartCmd::Restore(id.into(), *v)));
                         ui.close();
                     }

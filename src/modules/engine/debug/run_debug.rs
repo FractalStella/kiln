@@ -238,7 +238,7 @@ impl Engine {
             let list = self.project().map(|p| panels::scenes_in(&p)).unwrap_or_default();
             egui::ScrollArea::vertical().max_height(320.0).min_scrolled_height(240.0).show(ui, |ui| {
                 for s in list {
-                    if ui.button(&s).clicked() {
+                    if crate::theme::btn_any(ui, &s).clicked() {
                         custom = Some(s);
                         ui.close();
                     }

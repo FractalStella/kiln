@@ -145,7 +145,7 @@ impl Shell {
                     if ui.add(crate::theme::main_button("Save")).clicked() {
                         choice = Some(0);
                     }
-                    if ui.button(egui::RichText::new("Don't save").color(theme::DANGER)).clicked() {
+                    if crate::theme::btn_any(ui, egui::RichText::new("Don't save").color(theme::DANGER)).clicked() {
                         choice = Some(1);
                     }
                     if crate::theme::btn(ui, "Cancel").clicked() {

@@ -1305,11 +1305,11 @@ impl Studio {
                     self.take = Some(*t);
                 }
                 r.context_menu(|ui| {
-                    if ui.button(if st { "Unstar" } else { "Star as best take (S)" }).clicked() {
+                    if crate::theme::btn_any(ui, if st { "Unstar" } else { "Star as best take (S)" }).clicked() {
                         star = Some(*t);
                         ui.close();
                     }
-                    if ui.button(eframe::egui::RichText::new("Delete take").color(crate::theme::DANGER)).clicked() {
+                    if crate::theme::btn_any(ui, eframe::egui::RichText::new("Delete take").color(crate::theme::DANGER)).clicked() {
                         self.confirm_del = Some(vec![*t]);
                         ui.close();
                     }
@@ -1442,7 +1442,7 @@ impl Studio {
                     self.wave.fit(m.secs());
                     ui.close();
                 }
-                if ui.button(RichText::new("Delete this take").color(DANGER)).clicked() {
+                if crate::theme::btn_any(ui, RichText::new("Delete this take").color(DANGER)).clicked() {
                     self.confirm_del = Some(vec![take]);
                     ui.close();
                 }
@@ -1484,7 +1484,7 @@ impl Studio {
         ui.horizontal_wrapped(|ui| {
             ui.menu_button("Preset…", |ui| {
                 for (n, d, c) in fx::presets() {
-                    if ui.button(n).on_hover_text(d).clicked() {
+                    if crate::theme::btn_any(ui, n).on_hover_text(d).clicked() {
                         chain = c;
                         ui.close();
                     }
@@ -1492,7 +1492,7 @@ impl Studio {
             });
             ui.menu_button("+ Effect", |ui| {
                 for k in FxKind::ALL {
-                    if ui.button(k.label()).on_hover_text(k.help()).clicked() {
+                    if crate::theme::btn_any(ui, k.label()).on_hover_text(k.help()).clicked() {
                         chain.push(Fx::new(k));
                         ui.close();
                     }
@@ -1784,9 +1784,9 @@ impl Studio {
                         theme::section(ui, "Tag");
                         ui.horizontal(|ui| { ui.add(egui::TextEdit::singleline(&mut self.tag_buf).hint_text("tag").desired_width(120.0));
                             if crate::theme::btn(ui, "Add").clicked() { let t = self.tag_buf.trim().to_string(); if !t.is_empty() { let mut b = bank(); for id in &sel { if let Some(s) = b.get_mut(*id) { if !s.tags.contains(&t) { s.tags.push(t.clone()); } } } } }
-                            if ui.button(eframe::egui::RichText::new("Remove").color(crate::theme::DANGER)).clicked() { let t = self.tag_buf.trim().to_string(); let mut b = bank(); for id in &sel { if let Some(s) = b.get_mut(*id) { s.tags.retain(|x| *x != t); } } } });
+                            if crate::theme::btn_any(ui, eframe::egui::RichText::new("Remove").color(crate::theme::DANGER)).clicked() { let t = self.tag_buf.trim().to_string(); let mut b = bank(); for id in &sel { if let Some(s) = b.get_mut(*id) { s.tags.retain(|x| *x != t); } } } });
                     });
-                    if ui.button(RichText::new("Delete").color(DANGER)).on_hover_text("Delete").clicked() { self.confirm_del = Some(sel.clone()); }
+                    if crate::theme::btn_any(ui, RichText::new("Delete").color(DANGER)).on_hover_text("Delete").clicked() { self.confirm_del = Some(sel.clone()); }
                 });
             });
             ui.add_space(6.0);
@@ -2009,7 +2009,7 @@ impl Studio {
                 if ids.len() == 1 { "" } else { "s" }
             ));
             ui.horizontal(|ui| {
-                if ui.button(RichText::new("Delete").color(DANGER)).clicked() {
+                if crate::theme::btn_any(ui, RichText::new("Delete").color(DANGER)).clicked() {
                     close = Some(true);
                 }
                 if crate::theme::btn(ui, "Cancel").clicked() {

@@ -120,7 +120,7 @@ impl Engine {
                         }
                         egui::ScrollArea::vertical().max_height(240.0).show(ui, |ui| {
                             for p in &pictures {
-                                if ui.button(p).clicked() {
+                                if crate::theme::btn_any(ui, p).clicked() {
                                     self.set_material(acts, name, p.clone());
                                     if !switch.is_empty() {
                                         self.set_material(acts, switch, "true".into());
@@ -143,7 +143,7 @@ impl Engine {
             }
             ui.horizontal_wrapped(|ui| {
                 for (name, metal, rough) in [("Matte", 0.0, 1.0), ("Shiny", 0.1, 0.2), ("Metal", 1.0, 0.25), ("Rubber", 0.0, 0.85)] {
-                    if ui.button(name).clicked() {
+                    if crate::theme::btn_any(ui, name).clicked() {
                         self.set_material(acts, "metallic", format!("{metal:.2}"));
                         self.set_material(acts, "roughness", format!("{rough:.2}"));
                     }
@@ -161,7 +161,7 @@ impl Engine {
         card(ui, "Mood", Glyph::Sky, |ui| {
             ui.horizontal_wrapped(|ui| {
                 for name in ["Noon", "Dusk", "Night", "Fog", "Clear"] {
-                    if ui.button(name).on_hover_text("Sets the sky, ambient light, fog and glow together").clicked() {
+                    if crate::theme::btn_any(ui, name).on_hover_text("Sets the sky, ambient light, fog and glow together").clicked() {
                         acts.push(Act::Call("env_preset", json!([self.sel.clone(), name]), Rk::Mut));
                     }
                 }
@@ -293,7 +293,7 @@ impl Engine {
                             ui.label("Add a mesh to the scene first");
                         }
                         for path in meshes {
-                            if ui.button(&path).on_hover_text("2048 points spread over its surface").clicked() {
+                            if crate::theme::btn_any(ui, &path).on_hover_text("2048 points spread over its surface").clicked() {
                                 acts.push(Act::Call("particles", json!([self.sel.clone(), "from_mesh", path, 2048]), Rk::Mut));
                                 ui.close();
                             }
@@ -346,7 +346,7 @@ impl Engine {
                         ("Exact shape sibling", "trimesh", "A CollisionShape3D next to this mesh with its exact shape (for static things)"),
                         ("Convex shape sibling", "convex", "A simpler wrapped shape that also works on moving bodies"),
                     ] {
-                        if ui.button(label).on_hover_text(tip).clicked() {
+                        if crate::theme::btn_any(ui, label).on_hover_text(tip).clicked() {
                             acts.push(Act::Call("mesh_collision", json!([self.sel.clone(), mode]), Rk::Mut));
                         }
                     }

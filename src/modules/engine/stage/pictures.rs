@@ -572,7 +572,7 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut PicState, proj: &Path) {
                     ("web", "Web", "Basis Universal: small downloads that the browser's GPU unpacks"),
                     ("small", "Smallest files", "Lossy, no GPU compression"),
                 ] {
-                    if ui.button(label).on_hover_text(tip).clicked() {
+                    if crate::theme::btn_any(ui, label).on_hover_text(tip).clicked() {
                         st.msg = match platform_compression(proj, &folder, target) {
                             Ok(n) => format!("{label}: changed {n} import setting(s). The engine imports them again."),
                             Err(e) => e,

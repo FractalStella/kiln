@@ -223,7 +223,7 @@ impl Rig2d {
             ui.menu_button("Presets", |ui| {
                 crate::forge_ui::callout(ui, crate::forge_ui::Tone::Gold, "built for the selected layer / switch");
                 for k in ["Blink", "Mouth open", "Head turn 2D"] {
-                    if ui.button(k).clicked() {
+                    if crate::theme::btn_any(ui, k).clicked() {
                         self.drive_preset(k);
                         ui.close();
                     }
@@ -749,14 +749,14 @@ impl Rig2d {
                 }
                 Sel::Bone(b) => {
                     for c in &Chan::ALL[..5] {
-                        if ui.button(format!("bone {}", c.label())).clicked() {
+                        if crate::theme::btn_any(ui, format!("bone {}", c.label())).clicked() {
                             add = Some(Prop::Bone { id: b, ch: *c });
                         }
                     }
                 }
                 Sel::Node(n) => {
                     for c in Chan::ALL {
-                        if ui.button(c.label()).clicked() {
+                        if crate::theme::btn_any(ui, c.label()).clicked() {
                             add = Some(Prop::Node { id: n, ch: c });
                         }
                     }
@@ -779,7 +779,7 @@ impl Rig2d {
                                     ui.close();
                                 }
                                 for p in def.params.iter().filter(|p| p.choice.is_empty()) {
-                                    if ui.button(p.label).clicked() {
+                                    if crate::theme::btn_any(ui, p.label).clicked() {
                                         add = Some(Prop::Fx { node: n, fx: f.id, key: p.key.into() });
                                         ui.close();
                                     }
@@ -792,7 +792,7 @@ impl Rig2d {
                         if doc.ext.liquids.contains_key(&n) {
                             ui.menu_button("Liquid parameter", |ui| {
                                 for k in LIQUID_KEYS {
-                                    if ui.button(k).clicked() {
+                                    if crate::theme::btn_any(ui, k).clicked() {
                                         add = Some(Prop::Liquid { node: n, key: k.into() });
                                         ui.close();
                                     }
@@ -814,7 +814,7 @@ impl Rig2d {
                                     ui.close();
                                 }
                                 for p in tp.params.iter().filter(|p| p.kind != crate::screenfx::lib::PKind::Color) {
-                                    if ui.button(p.label).clicked() {
+                                    if crate::theme::btn_any(ui, p.label).clicked() {
                                         add = Some(Prop::Effect(crate::screenfx::stack::FxStack::anim_name(
                                             &crate::screenfx::rigdoc::prefix(n),
                                             it.uid,

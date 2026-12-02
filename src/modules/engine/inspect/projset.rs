@@ -792,7 +792,7 @@ fn input_ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
                     }
                     ui.menu_button("+ mouse", |ui| {
                         for b in 1..=9usize {
-                            if ui.button(MOUSE[b]).clicked() {
+                            if crate::theme::btn_any(ui, MOUSE[b]).clicked() {
                                 st.actions[i].ev.push(Ev::Mouse(b as i64));
                                 changed = true;
                                 ui.close();
@@ -811,7 +811,7 @@ fn input_ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
                         }
                         ui.separator();
                         for (b, n) in PAD.iter().enumerate() {
-                            if ui.button(*n).clicked() {
+                            if crate::theme::btn_any(ui, *n).clicked() {
                                 st.actions[i].ev.push(Ev::JoyBtn(b as i64));
                                 changed = true;
                                 ui.close();
@@ -820,7 +820,7 @@ fn input_ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
                         ui.separator();
                         for (a, n) in AXES.iter().enumerate() {
                             for sg in [-1i64, 1] {
-                                if ui.button(format!("{n} {}", if sg < 0 { "-" } else { "+" })).clicked() {
+                                if crate::theme::btn_any(ui, format!("{n} {}", if sg < 0 { "-" } else { "+" })).clicked() {
                                     st.actions[i].ev.push(Ev::JoyAxis(a as i64, sg));
                                     changed = true;
                                     ui.close();

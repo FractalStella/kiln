@@ -814,7 +814,7 @@ impl Vector {
                     (geom::Op::Overlap, "Overlap", "Only where they all overlap"),
                     (geom::Op::Exclude, "Exclude", "Everything but the overlap"),
                 ] {
-                    if ui.button(label).on_hover_text(tip).clicked() {
+                    if crate::theme::btn_any(ui, label).on_hover_text(tip).clicked() {
                         chosen = Some(op);
                     }
                 }
@@ -930,7 +930,7 @@ impl Vector {
                     let ids = self.sel.clone();
                     self.sel = self.art.duplicate(&ids, vec2(12.0, 12.0));
                 }
-                if ui.button(eframe::egui::RichText::new("Delete").color(crate::theme::DANGER)).clicked() {
+                if crate::theme::btn_any(ui, eframe::egui::RichText::new("Delete").color(crate::theme::DANGER)).clicked() {
                     self.delete();
                 }
             });
@@ -1158,7 +1158,7 @@ impl Tab for Vector {
                 crate::theme::export_window(&r, |ui| {
                     for (k, label) in ["SVG…", "PNG, same size…", "PNG, 2× size…", "PNG, 4× size…", "Send to Assets"].iter().enumerate()
                     {
-                        if ui.button(*label).clicked() {
+                        if crate::theme::btn_any(ui, *label).clicked() {
                             export = Some(k as u8);
                             ui.close();
                         }

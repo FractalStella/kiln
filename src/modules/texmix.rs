@@ -483,7 +483,7 @@ impl Tab for TexMix {
                         }
                         ui.menu_button("+ Add a layer", |ui| {
                             for (k, (n, tip)) in KINDS.iter().enumerate() {
-                                if ui.button(*n).on_hover_text(*tip).clicked() {
+                                if crate::theme::btn_any(ui, *n).on_hover_text(*tip).clicked() {
                                     self.mix.layers.push(Layer {
                                         kind: k as u8,
                                         blend: if self.mix.layers.is_empty() { 0 } else { 4 },
@@ -555,7 +555,7 @@ impl Tab for TexMix {
                         theme::section(ui, "Start again from");
                         ui.horizontal_wrapped(|ui| {
                             for (k, n) in STARTS.iter().enumerate() {
-                                if ui.button(*n).on_hover_text("Replaces the layers (Undo brings them back)").clicked() {
+                                if crate::theme::btn_any(ui, *n).on_hover_text("Replaces the layers (Undo brings them back)").clicked() {
                                     self.mix = start(k);
                                     self.sel = 0;
                                 }

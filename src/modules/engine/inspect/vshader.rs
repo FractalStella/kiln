@@ -420,7 +420,7 @@ impl Engine {
                 }
             }
             body.context_menu(|ui| {
-                if id > 1 && ui.button(eframe::egui::RichText::new("Delete this node").color(crate::theme::DANGER)).clicked() {
+                if id > 1 && crate::theme::btn_any(ui, eframe::egui::RichText::new("Delete this node").color(crate::theme::DANGER)).clicked() {
                     edits.push(("remove", vec![json!(id)]));
                     ui.close();
                 }
@@ -598,7 +598,7 @@ impl Engine {
             let wanted: String = self.xf.x.vs.search.to_lowercase();
             egui::ScrollArea::vertical().max_height(300.0).min_scrolled_height(240.0).show(ui, |ui| {
                 for class in self.xf.x.vs.classes.iter().filter(|class| short_class(class).to_lowercase().contains(&wanted)) {
-                    if ui.button(short_class(class)).clicked() {
+                    if crate::theme::btn_any(ui, short_class(class)).clicked() {
                         edits.push(("add", vec![json!(class), json!(at.x), json!(at.y)]));
                         ui.close();
                     }

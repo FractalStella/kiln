@@ -1022,7 +1022,7 @@ impl Paint {
                 if t == Tool::Brush {
                     ui.menu_button("Brushes ▾", |ui| {
                         for (name, tip, preset) in soft::PRESETS {
-                            if ui.button(name).on_hover_text(tip).clicked() {
+                            if crate::theme::btn_any(ui, name).on_hover_text(tip).clicked() {
                                 *b = preset;
                                 ui.close();
                             }
@@ -1116,7 +1116,7 @@ impl Paint {
                     if crate::theme::btn(ui, "Paste").on_hover_text("Ctrl+V").clicked() {
                         self.paste(d);
                     }
-                    if ui.button(crate::theme::danger("Clear")).on_hover_text("Delete").clicked() {
+                    if crate::theme::btn_any(ui, crate::theme::danger("Clear")).on_hover_text("Delete").clicked() {
                         self.clear_sel(d);
                     }
                     if crate::theme::btn(ui, "All").on_hover_text("Select all (Ctrl+A)").clicked() {
@@ -1291,7 +1291,7 @@ impl Paint {
                     }
                     resp.context_menu(|ui| {
                         for (l, a) in [("Open", "open"), ("Rename…", "rename"), ("Duplicate", "dup"), ("Delete…", "delete")] {
-                            if ui.button(l).clicked() {
+                            if crate::theme::btn_any(ui, l).clicked() {
                                 act = Some((a, *id));
                                 ui.close();
                             }
@@ -1395,7 +1395,7 @@ impl Paint {
                             act = Some("dup");
                             ui.close();
                         }
-                        if ui.button(eframe::egui::RichText::new("Delete texture…").color(crate::theme::DANGER)).clicked() {
+                        if crate::theme::btn_any(ui, eframe::egui::RichText::new("Delete texture…").color(crate::theme::DANGER)).clicked() {
                             act = Some("delete");
                             ui.close();
                         }
@@ -1550,7 +1550,7 @@ impl Paint {
                     super::fd::save_bytes(|| crate::tabs::fd::Dialog::new().set_file_name("palette.hex"), t.into_bytes());
                     ui.close();
                 }
-                if ui.button(crate::theme::danger("Clear palette")).clicked() {
+                if crate::theme::btn_any(ui, crate::theme::danger("Clear palette")).clicked() {
                     self.palette.clear();
                     ui.close();
                 }
@@ -1665,7 +1665,7 @@ impl Paint {
         ui.separator();
         macro_rules! b {
             ($ui:expr, $l:expr, $whole:expr, $f:expr) => {
-                if $ui.button($l).clicked() {
+                if $crate::theme::btn_any($ui, $l).clicked() {
                     self.filter(d, $whole, $f);
                 }
             };
@@ -2343,7 +2343,7 @@ impl Paint {
                         if crate::theme::btn(ui, "Cancel").clicked() {
                             keep = false;
                         }
-                        if ui.button(eframe::egui::RichText::new("Delete").color(crate::theme::DANGER)).clicked() {
+                        if crate::theme::btn_any(ui, eframe::egui::RichText::new("Delete").color(crate::theme::DANGER)).clicked() {
                             keep = false;
                             cx.shared.textures.retain(|t| t.id != id);
                             self.docs.remove(&id);

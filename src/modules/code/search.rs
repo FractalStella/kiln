@@ -212,7 +212,7 @@ impl Code {
             }
             ui.horizontal(|ui| {
                 let label = if matches!(ask, FileAsk::Delete(_)) { theme::danger("Delete") } else { RichText::new("OK") };
-                if ui.button(label).clicked() {
+                if crate::theme::btn_any(ui, label).clicked() {
                     ok = match &ask {
                         FileAsk::NewFile(_, n) | FileAsk::NewFolder(_, n) | FileAsk::Rename(_, n) => valid_name(n),
                         FileAsk::Delete(_) => true,

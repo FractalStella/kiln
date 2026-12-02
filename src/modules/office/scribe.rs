@@ -174,7 +174,7 @@ impl Scribe {
         ui.spacing_mut().item_spacing.x = 2.0;
         ui.menu_button(format!("{:.0}%", ed.zoom * 100.0), |ui| {
             for z in [0.5, 0.75, 0.9, 1.0, 1.25, 1.5, 2.0] {
-                if ui.button(format!("{:.0}%", z * 100.0)).clicked() {
+                if crate::theme::btn_any(ui, format!("{:.0}%", z * 100.0)).clicked() {
                     ed.zoom = z;
                     ui.close();
                 }
@@ -220,7 +220,7 @@ impl Scribe {
         let size = st.size.unwrap_or(rich::layout::base(pa.kind).size);
         ui.menu_button(format!("{size:.0}"), |ui| {
             for z in [8.0, 9.0, 10.0, 11.0, 12.0, 14.0, 16.0, 18.0, 24.0, 30.0, 36.0, 48.0, 60.0, 72.0] {
-                if ui.button(format!("{z:.0}")).clicked() {
+                if crate::theme::btn_any(ui, format!("{z:.0}")).clicked() {
                     ed.style(move |s| s.size = Some(z));
                     ui.close();
                 }
@@ -358,7 +358,7 @@ impl Scribe {
             if crate::theme::btn(ui, "Add space after").clicked() {
                 ed.para(|p| p.after = Some(p.after.unwrap_or(0.0) + 12.0));
             }
-            if ui.button(eframe::egui::RichText::new("Remove custom spacing").color(crate::theme::DANGER)).clicked() {
+            if crate::theme::btn_any(ui, eframe::egui::RichText::new("Remove custom spacing").color(crate::theme::DANGER)).clicked() {
                 ed.para(|p| {
                     p.before = None;
                     p.after = None;
@@ -392,7 +392,7 @@ impl Scribe {
             }
             ui.menu_button("Table", |ui| {
                 for (r, c) in [(2, 2), (3, 3), (4, 3), (5, 4), (8, 5)] {
-                    if ui.button(format!("{c} columns × {r} rows")).clicked() {
+                    if crate::theme::btn_any(ui, format!("{c} columns × {r} rows")).clicked() {
                         ed.insert_table(r, c);
                         ui.close();
                     }
@@ -697,7 +697,7 @@ impl Tab for Scribe {
                         {
                             done = true;
                         }
-                        if ui.button(eframe::egui::RichText::new("Remove link").color(crate::theme::DANGER)).clicked() {
+                        if crate::theme::btn_any(ui, eframe::egui::RichText::new("Remove link").color(crate::theme::DANGER)).clicked() {
                             self.link.1.clear();
                             done = true;
                         }

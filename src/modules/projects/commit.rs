@@ -359,7 +359,7 @@ impl Commit {
                     }
                 });
             }
-            if ui.button(theme::danger("Cancel the merge")).on_hover_text("Go back to how things were before the pull").clicked() {
+            if crate::theme::btn_any(ui, theme::danger("Cancel the merge")).on_hover_text("Go back to how things were before the pull").clicked() {
                 self.ask = Some(Danger::AbortMerge);
             }
         });
@@ -449,7 +449,7 @@ impl Commit {
                             click = Some(f.path.clone());
                         }
                         row.context_menu(|ui| {
-                            if ui.button(RichText::new("Discard changes to this file…").color(theme::DANGER)).clicked() {
+                            if crate::theme::btn_any(ui, RichText::new("Discard changes to this file…").color(theme::DANGER)).clicked() {
                                 self.ask = Some(Danger::Discard(f.path.clone()));
                                 ui.close();
                             }

@@ -880,7 +880,7 @@ impl UiDesign {
                 let menu = |ui: &mut egui::Ui, s: &mut Screen, del: &mut Option<usize>| {
                     ui.label("Name");
                     ui.text_edit_singleline(&mut s.name);
-                    if ui.button(eframe::egui::RichText::new("Delete screen").color(crate::theme::DANGER)).clicked() {
+                    if crate::theme::btn_any(ui, eframe::egui::RichText::new("Delete screen").color(crate::theme::DANGER)).clicked() {
                         *del = Some(i);
                         ui.close();
                     }
@@ -908,7 +908,7 @@ impl UiDesign {
             }
             ui.menu_button("+ From template", |ui| {
                 for (k, l) in [("title", "Title menu"), ("pause", "Pause menu"), ("options", "Options")] {
-                    if ui.button(l).clicked() {
+                    if crate::theme::btn_any(ui, l).clicked() {
                         self.template(k);
                         ui.close();
                     }
@@ -918,7 +918,7 @@ impl UiDesign {
         theme::section(ui, "Add");
         ui.horizontal_wrapped(|ui| {
             for k in K::ALL {
-                if ui.button(k.label()).on_hover_text(k.tip()).clicked() {
+                if crate::theme::btn_any(ui, k.label()).on_hover_text(k.tip()).clicked() {
                     self.add(k);
                 }
             }
@@ -1059,7 +1059,7 @@ impl UiDesign {
             if crate::theme::btn(ui, "Duplicate").on_hover_text("Ctrl+D").clicked() {
                 act = Some(1);
             }
-            if ui.button(eframe::egui::RichText::new("Delete").color(crate::theme::DANGER)).on_hover_text("Del").clicked() {
+            if crate::theme::btn_any(ui, eframe::egui::RichText::new("Delete").color(crate::theme::DANGER)).on_hover_text("Del").clicked() {
                 act = Some(2);
             }
             if crate::theme::btn(ui, "Up").on_hover_text("Earlier in its parent (drawn below, first in a column)").clicked() {

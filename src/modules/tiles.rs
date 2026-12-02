@@ -1310,7 +1310,7 @@ impl Tiles {
                                 self.todo.push("down");
                                 ui.close();
                             }
-                            if ui.button(eframe::egui::RichText::new("Delete").color(crate::theme::DANGER)).clicked() {
+                            if crate::theme::btn_any(ui, eframe::egui::RichText::new("Delete").color(crate::theme::DANGER)).clicked() {
                                 self.todo.push("dellayer");
                                 ui.close();
                             }

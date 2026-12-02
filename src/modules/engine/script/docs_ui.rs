@@ -285,7 +285,7 @@ fn class_page(ui: &mut egui::Ui, d: &Docs, c: &docs::ClassDoc, selected: Option<
         ui.horizontal_wrapped(|ui| {
             ui.label(RichText::new("Jump to").size(12.0).color(theme::BONE3));
             for (i, title, n) in &present {
-                if ui.button(RichText::new(format!("{title} {n}")).size(12.0)).clicked() {
+                if crate::theme::btn_any(ui, RichText::new(format!("{title} {n}")).size(12.0)).clicked() {
                     ui.data_mut(|d| d.insert_temp(jump_id, *i));
                 }
             }

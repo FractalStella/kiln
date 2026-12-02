@@ -177,7 +177,7 @@ impl GenerateTab {
         }
         theme::section(ui, "Image");
         let s = self.size;
-        if ui.button(format!("PNG image…   {s} × {s}")).on_hover_text("Save the texture as a picture").clicked() {
+        if crate::theme::btn_any(ui, format!("PNG image…   {s} × {s}")).on_hover_text("Save the texture as a picture").clicked() {
             if let Some(t) = self.result() {
                 let px = t.read(&self.gpu);
                 ui::save_png(t.w, t.h, &px, &ui::slug(&self.name));
@@ -209,7 +209,7 @@ impl GenerateTab {
                 ui.menu_button(label, |ui| {
                     for (id, n) in &names {
                         let mark = if self.target == Some(*id) { "● " } else { "" };
-                        if ui.button(format!("{mark}{n}")).clicked() {
+                        if crate::theme::btn_any(ui, format!("{mark}{n}")).clicked() {
                             go = Some((*id, overlay));
                             ui.close();
                         }
@@ -472,7 +472,7 @@ pub(super) fn project_items(ui: &mut egui::Ui, linked: Option<&str>, auto: Optio
     let c = crate::theme::btn(ui, "Add as a new texture").on_hover_text("Paint, Model, Nodes and the other modules can then use it").clicked();
     let mut u = false;
     if let Some(l) = linked {
-        u = ui.button(format!("Update \"{l}\"")).on_hover_text("Send the current result into the texture added before").clicked();
+        u = crate::theme::btn_any(ui, format!("Update \"{l}\"")).on_hover_text("Send the current result into the texture added before").clicked();
         if let Some(a) = auto {
             ui.checkbox(a, "Keep it updated while I tweak");
         }
@@ -558,7 +558,7 @@ pub(super) fn anim_ui(ui: &mut egui::Ui, a: &mut AnimPanel) {
     }
     if a.graph.is_some() {
         ui.horizontal(|ui| {
-            if ui.button(if a.playing { "Pause" } else { "Play" }).clicked() {
+            if crate::theme::btn_any(ui, if a.playing { "Pause" } else { "Play" }).clicked() {
                 a.playing = !a.playing;
             }
             if crate::theme::btn(ui, "Restart").clicked() {

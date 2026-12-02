@@ -803,7 +803,7 @@ impl Tab for Brushes {
                             ("brush", "Procreate (.brush)…"),
                             ("export_kbrush", "Kiln brush (.kbrush)…"),
                         ] {
-                            if ui.button(l).clicked() {
+                            if crate::theme::btn_any(ui, l).clicked() {
                                 want = Some(id);
                                 ui.close();
                             }
@@ -815,7 +815,7 @@ impl Tab for Brushes {
                             ("pack_sut", "Clip Studio set (.zip of .sut)…"),
                             ("pack_all", "All three apps (.zip)…"),
                         ] {
-                            if ui.button(l).clicked() {
+                            if crate::theme::btn_any(ui, l).clicked() {
                                 want = Some(id);
                                 ui.close();
                             }
@@ -880,7 +880,7 @@ impl Tab for Brushes {
                         ui.separator();
                         ui.label(egui::RichText::new("Start from").small().color(theme::BONE3));
                         for p in PRESETS {
-                            if ui.button(*p).clicked() {
+                            if crate::theme::btn_any(ui, *p).clicked() {
                                 self.todo.push(format!("preset:{p}"));
                                 ui.close();
                             }

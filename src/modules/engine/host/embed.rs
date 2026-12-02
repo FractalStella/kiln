@@ -144,7 +144,7 @@ impl Engine {
         ui.menu_button("File from a Kiln module", |ui| {
             egui::ScrollArea::vertical().max_height(360.0).show(ui, |ui| {
                 for (title, ext) in addable_editors() {
-                    if ui.button(title).clicked() {
+                    if crate::theme::btn_any(ui, title).clicked() {
                         chosen = Some((title, ext));
                         ui.close();
                     }

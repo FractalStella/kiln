@@ -635,7 +635,7 @@ impl Code {
                     theme::dialog_look(ui);
                     for a in &actions {
                         let title = a.get("title").and_then(|t| t.as_str()).unwrap_or("Fix");
-                        if ui.button(title).clicked() {
+                        if crate::theme::btn_any(ui, title).clicked() {
                             run = Some(a.clone());
                         }
                     }

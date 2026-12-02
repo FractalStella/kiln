@@ -58,7 +58,7 @@ pub fn add_menu(ui: &mut egui::Ui, stack: &mut FxStack) -> Option<u32> {
     for g in lib::GROUPS {
         ui.label(RichText::new(g).small().color(ACC));
         for t in lib::TEMPLATES.iter().filter(|t| t.group == g) {
-            if ui.button(t.label).on_hover_text(t.desc).clicked() {
+            if crate::theme::btn_any(ui, t.label).on_hover_text(t.desc).clicked() {
                 added = Some(stack.add(t.id));
                 ui.close();
             }
@@ -373,7 +373,7 @@ impl FxLab {
                     self.cur = self.stacks.len() - 1;
                 }
             }
-            if ui.button(eframe::egui::RichText::new("Delete").color(crate::theme::DANGER)).clicked() && !self.stacks.is_empty() {
+            if crate::theme::btn_any(ui, eframe::egui::RichText::new("Delete").color(crate::theme::DANGER)).clicked() && !self.stacks.is_empty() {
                 self.stacks.remove(self.cur);
                 self.cur = self.cur.saturating_sub(1);
             }

@@ -192,6 +192,24 @@ pub fn infer_glyph(text: &str) -> &'static str {
         "menu"
     } else if has(&["save", "apply", "update", "commit", "confirm"]) {
         "check"
+    } else if has(&["reset", "revert", "restore"]) {
+        "undo"
+    } else if has(&["merge"]) {
+        "merge"
+    } else if t == "cut" || t.starts_with("cut ") {
+        "knife"
+    } else if t == "up" || t == "move up" {
+        "up"
+    } else if t == "down" || t == "move down" {
+        "down"
+    } else if t == "none" || t == "clear selection" {
+        "close"
+    } else if has(&["collapse"]) {
+        "up"
+    } else if has(&["expand"]) {
+        "down"
+    } else if has(&["deselect"]) {
+        "close"
     } else if has(&["undo"]) {
         "undo"
     } else if has(&["redo"]) {
@@ -341,6 +359,14 @@ pub fn btn(ui: &mut egui::Ui, text: &str) -> egui::Response {
     let text_pos = pos2(rect.min.x + pad.x + 22.0, rect.center().y - gal.size().y / 2.0);
     p.galley(text_pos, gal, visuals.text_color());
     resp
+}
+
+/// `btn` for anything that can become button text: plain text gets its icon, styled text stays as styled.
+pub fn btn_any(ui: &mut egui::Ui, text: impl Into<egui::WidgetText>) -> egui::Response {
+    match text.into() {
+        egui::WidgetText::Text(plain) => btn(ui, &plain),
+        other => ui.button(other),
+    }
 }
 
 /// A menu entry with its icon and colour, drawn from the label: Open is blue, Save green, Delete red.

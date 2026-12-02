@@ -658,7 +658,7 @@ pub(super) fn prop_edit(
                             Some(l) => {
                                 egui::ScrollArea::vertical().id_salt("new_res").max_height(220.0).show(ui, |ui| {
                                     for c in l {
-                                        if ui.button(format!("New {c}")).clicked() {
+                                        if crate::theme::btn_any(ui, format!("New {c}")).clicked() {
                                             out = Out::NewRes(c.clone());
                                             ui.close();
                                         }
@@ -684,7 +684,7 @@ pub(super) fn prop_edit(
                                     continue;
                                 }
                                 let r = res_path(pk.proj, p);
-                                if ui.button(&r).clicked() {
+                                if crate::theme::btn_any(ui, &r).clicked() {
                                     out = Out::Set(r);
                                     ui.close();
                                 }
@@ -978,7 +978,7 @@ impl Engine {
                             "Amplify",
                             "PitchShift",
                         ] {
-                            if ui.button(e).clicked() {
+                            if crate::theme::btn_any(ui, e).clicked() {
                                 acts.push(Act::Call("bus_set", json!([i, "fx_add", format!("AudioEffect{e}")]), Rk::Quiet));
                                 ui.close();
                             }
@@ -1298,7 +1298,7 @@ impl Engine {
                     acts.push(Act::Call("move", json!([path.clone(), idx + 1]), Rk::Mut));
                     ui.close();
                 }
-                if ui.button(eframe::egui::RichText::new("Delete").color(crate::theme::DANGER)).clicked() {
+                if crate::theme::btn_any(ui, eframe::egui::RichText::new("Delete").color(crate::theme::DANGER)).clicked() {
                     acts.push(Act::Ops(super::scene_ops::Cmd::Delete(path.clone(), super::scene_ops::descendants(n))));
                     ui.close();
                 }
@@ -1451,7 +1451,7 @@ impl Engine {
                     ui.label("No groups in the project yet");
                 }
                 for name in known {
-                    if !groups.contains(&name) && ui.button(&name).clicked() {
+                    if !groups.contains(&name) && crate::theme::btn_any(ui, &name).clicked() {
                         acts.push(Act::Call("group_set", json!([sel.clone(), name, true]), Rk::Quiet));
                         ui.close();
                     }
@@ -2090,7 +2090,7 @@ impl Engine {
                         "It goes to the project's trash and Edit > Undo brings it back.",
                     );
                     theme::row(ui, |ui| {
-                        if ui.button(eframe::egui::RichText::new("Delete").color(crate::theme::DANGER)).clicked() || enter {
+                        if crate::theme::btn_any(ui, eframe::egui::RichText::new("Delete").color(crate::theme::DANGER)).clicked() || enter {
                             acts.push(Act::DeleteFile(path.clone()));
                             close = true;
                         }
@@ -2109,7 +2109,7 @@ impl Engine {
                             unsaved = Some((target.clone(), 1));
                             close = true;
                         }
-                        if ui.button(eframe::egui::RichText::new("Discard").color(crate::theme::DANGER)).clicked() {
+                        if crate::theme::btn_any(ui, eframe::egui::RichText::new("Discard").color(crate::theme::DANGER)).clicked() {
                             unsaved = Some((target.clone(), 2));
                             close = true;
                         }
@@ -2246,7 +2246,7 @@ impl Engine {
                         });
                         theme::row(ui, |ui| {
                             let count = picked.iter().filter(|x| **x).count();
-                            if !repl.is_empty() && ui.button(format!("Replace in {count} place(s)")).clicked() {
+                            if !repl.is_empty() && crate::theme::btn_any(ui, format!("Replace in {count} place(s)")).clicked() {
                                 acts.push(Act::ReplaceInFiles {
                                     picks: results
                                         .iter()
@@ -2548,7 +2548,7 @@ fn effect_button(ui: &mut egui::Ui, acts: &mut Vec<Act>, bus: usize, slot: usize
                 }
             });
         }
-        if ui.button(eframe::egui::RichText::new("Remove effect").color(crate::theme::DANGER)).clicked() {
+        if crate::theme::btn_any(ui, eframe::egui::RichText::new("Remove effect").color(crate::theme::DANGER)).clicked() {
             acts.push(Act::Call("bus_set", json!([bus, "fx_remove", slot]), Rk::Quiet));
             ui.close();
         }

@@ -168,7 +168,7 @@ pub fn lane(
                         play::event(e);
                     }
                     dup = crate::theme::btn(ui, "Duplicate").clicked();
-                    del = ui.button(eframe::egui::RichText::new("Delete").color(crate::theme::DANGER)).clicked();
+                    del = crate::theme::btn_any(ui, eframe::egui::RichText::new("Delete").color(crate::theme::DANGER)).clicked();
                 });
                 if dup {
                     let mut d = evs[i].clone();
@@ -191,7 +191,7 @@ pub fn lane(
                 ui.label(egui::RichText::new(format!("Add a sound at {menu_t:.2} s")).small().weak());
                 egui::ScrollArea::vertical().max_height(260.0).show(ui, |ui| {
                     for (id, n) in &names {
-                        if ui.button(n).clicked() {
+                        if crate::theme::btn_any(ui, n).clicked() {
                             let e = SfxEvent { id: super::next_id(evs), t: menu_t, sound: *id, vol: 1.0, pitch: 0.0, rand: 0.0 };
                             st.sel = Some(e.id);
                             play::event(&e);
@@ -518,7 +518,7 @@ impl Editor {
                     );
                 }
             }
-            if ui.button(egui::RichText::new("Delete").color(theme::DANGER)).clicked() {
+            if crate::theme::btn_any(ui, egui::RichText::new("Delete").color(theme::DANGER)).clicked() {
                 bank().remove(id);
                 self.sel = None;
                 return;

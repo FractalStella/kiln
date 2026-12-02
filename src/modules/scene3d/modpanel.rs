@@ -76,7 +76,7 @@ impl BuildTab {
                     for g in ["Generate", "Deform", "Normals", "UV"] {
                         crate::theme::section(ui, g);
                         for (k, l, _, tip) in KINDS.iter().filter(|x| x.2 == g) {
-                            if ui.button(*l).on_hover_text(*tip).clicked() {
+                            if crate::theme::btn_any(ui, *l).on_hover_text(*tip).clicked() {
                                 if let Some(kind) = ModKind::new(k) {
                                     mods.push(Modifier::new(kind));
                                 }
@@ -129,7 +129,7 @@ impl BuildTab {
                                 ui.close();
                             }
                             ui.separator();
-                            if ui.button(eframe::egui::RichText::new("Remove").color(crate::theme::DANGER)).clicked() {
+                            if crate::theme::btn_any(ui, eframe::egui::RichText::new("Remove").color(crate::theme::DANGER)).clicked() {
                                 act = Some((i, 2));
                                 ui.close();
                             }

@@ -565,7 +565,7 @@ impl Overview {
                     quiet(ui, "Who are you? Your commits and cards will carry your name.");
                     ui.horizontal_wrapped(|ui| {
                         for m in who.members.iter().filter(|m| !m.name.trim().is_empty()).take(6) {
-                            if ui.button(format!("I'm {}", m.name)).clicked() {
+                            if crate::theme::btn_any(ui, format!("I'm {}", m.name)).clicked() {
                                 let mut picked = who.clone();
                                 picked.me = m.name.clone();
                                 if let Err(e) = team::set_identity(picked.mine()).and_then(|_| team::store(&picked)) {

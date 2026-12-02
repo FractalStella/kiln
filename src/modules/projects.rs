@@ -1488,7 +1488,7 @@ impl Projects {
                 |ui| {
                     ui.label(format!("Signed in as {}", self.cfg.login));
                     ui.horizontal(|ui| {
-                        if ui.button(egui::RichText::new("Sign out").color(theme::DANGER)).clicked() {
+                        if crate::theme::btn_any(ui, egui::RichText::new("Sign out").color(theme::DANGER)).clicked() {
                             self.cfg.token.clear();
                             self.cfg.login.clear();
                             net::save(&self.cfg);

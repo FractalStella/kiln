@@ -649,7 +649,7 @@ impl Database {
                         ("filldown", "Fill down   Ctrl+D"),
                         ("fillright", "Fill right   Ctrl+R"),
                     ] {
-                        if ui.button(label).clicked() {
+                        if crate::theme::btn_any(ui, label).clicked() {
                             self.todo.push(what);
                             ui.close();
                         }
@@ -760,7 +760,7 @@ impl Database {
                         ui.set_min_width(260.0);
                         egui::ScrollArea::vertical().max_height(300.0).min_scrolled_height(240.0).show(ui, |ui| {
                             for (name, example) in formula::FUNCTIONS {
-                                if ui.button(format!("{name}    {example}")).clicked() {
+                                if crate::theme::btn_any(ui, format!("{name}    {example}")).clicked() {
                                     self.begin(Some(format!("={name}(")), true);
                                     ui.close();
                                 }
@@ -773,11 +773,11 @@ impl Database {
                         ui.add(egui::TextEdit::singleline(&mut self.filter).hint_text("Filter rows").desired_width(110.0))
                             .on_hover_text("Shows only the rows that contain this text");
                         ui.menu_button("Sort ▾", |ui| {
-                            if ui.button(format!("Sort by {} A→Z, 1→9", col_name(c))).clicked() {
+                            if crate::theme::btn_any(ui, format!("Sort by {} A→Z, 1→9", col_name(c))).clicked() {
                                 self.todo.push("az");
                                 ui.close();
                             }
-                            if ui.button(format!("Sort by {} Z→A, 9→1", col_name(c))).clicked() {
+                            if crate::theme::btn_any(ui, format!("Sort by {} Z→A, 9→1", col_name(c))).clicked() {
                                 self.todo.push("za");
                                 ui.close();
                             }
@@ -786,7 +786,7 @@ impl Database {
                         .on_hover_text("Sort the rows by the selected column");
                         ui.menu_button("Chart ▾", |ui| {
                             for (what, label) in [("chart", "Bar chart"), ("line", "Line chart"), ("pie", "Pie chart")] {
-                                if ui.button(label).clicked() {
+                                if crate::theme::btn_any(ui, label).clicked() {
                                     self.todo.push(what);
                                     ui.close();
                                 }
@@ -1054,7 +1054,7 @@ impl Database {
                                         ("fillright", "Fill right"),
                                         ("chart", "Chart these cells"),
                                     ] {
-                                        if ui.button(label).clicked() {
+                                        if crate::theme::btn_any(ui, label).clicked() {
                                             todo.push(what);
                                             ui.close();
                                         }

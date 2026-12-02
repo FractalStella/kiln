@@ -816,7 +816,7 @@ impl Rig2d {
                 self.dirty = true;
             }
             if self.ext_ui.liq_preview {
-                if ui.button(if self.ext_ui.liq_play { "Pause" } else { "Play" }).clicked() {
+                if crate::theme::btn_any(ui, if self.ext_ui.liq_play { "Pause" } else { "Play" }).clicked() {
                     self.ext_ui.liq_play = !self.ext_ui.liq_play;
                 }
             }

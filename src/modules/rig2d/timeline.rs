@@ -288,7 +288,7 @@ impl Rig2d {
                 self.commit();
             }
             ui.separator();
-            if ui.button(eframe::egui::RichText::new("Delete clip…").color(crate::theme::DANGER)).clicked() {
+            if crate::theme::btn_any(ui, eframe::egui::RichText::new("Delete clip…").color(crate::theme::DANGER)).clicked() {
                 self.x.del_clip = Some(aid);
                 ui.close();
             }
@@ -499,7 +499,7 @@ impl Rig2d {
                             ui.label(format!("Delete the animation clip '{name}' and all its keys?"));
                             ui.label(egui::RichText::new("Ctrl+Z brings it back.").small().color(theme::BONE3));
                             ui.horizontal(|ui| {
-                                if ui.button(eframe::egui::RichText::new("Delete").color(crate::theme::DANGER)).clicked() {
+                                if crate::theme::btn_any(ui, eframe::egui::RichText::new("Delete").color(crate::theme::DANGER)).clicked() {
                                     act = Some(true);
                                 }
                                 if crate::theme::btn(ui, "Cancel").clicked() {

@@ -99,7 +99,7 @@ impl BuildTab {
                             }
                         }
                         for (label, on) in [("Select", true), ("Deselect", false)] {
-                            if ui.button(label).clicked() {
+                            if crate::theme::btn_any(ui, label).clicked() {
                                 let members: HashSet<u32> =
                                     picked.groups.get(self.mk.group_at).map(|g| g.w.iter().map(|x| x.0).collect()).unwrap_or_default();
                                 let mut now = self.sel.sel_verts(&picked);

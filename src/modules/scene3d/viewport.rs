@@ -821,13 +821,13 @@ impl BuildTab {
                         ("Wedge", "wedge"),
                         ("Prism", "prism"),
                     ] {
-                        if ui.button(l).clicked() {
+                        if crate::theme::btn_any(ui, l).clicked() {
                             add = Some(k);
                         }
                     }
                     ui.separator();
                     for (l, t) in [("Bone", Tool::Bone), ("Light", Tool::Light), ("Camera", Tool::Camera)] {
-                        if ui.button(l).clicked() {
+                        if crate::theme::btn_any(ui, l).clicked() {
                             tool = Some(t);
                         }
                     }

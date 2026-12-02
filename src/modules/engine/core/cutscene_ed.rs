@@ -248,7 +248,7 @@ impl CutsceneEditor {
                 self.data["skippable"] = json!(skip);
             }
             let label = if self.playing.is_some() { "Pause" } else { "Play" };
-            if ui.button(label).clicked() {
+            if crate::theme::btn_any(ui, label).clicked() {
                 self.playing = if self.playing.is_some() { None } else { Some(std::time::Instant::now()) };
             }
             if crate::theme::btn(ui, "To start").clicked() {
@@ -301,7 +301,7 @@ impl CutsceneEditor {
                         self.selected = Some((ti, index));
                     }
                 }
-                if ui.button(RichText::new("Delete track").color(theme::DANGER)).clicked() {
+                if crate::theme::btn_any(ui, RichText::new("Delete track").color(theme::DANGER)).clicked() {
                     self.data["tracks"].as_array_mut().map(|t| t.remove(ti));
                     self.track_sel = None;
                     self.selected = None;
@@ -485,7 +485,7 @@ impl CutsceneEditor {
                     ui.label("No saved poses yet: save some in Pose.");
                 }
                 for (name, pose) in &poses {
-                    if ui.button(name).clicked() {
+                    if crate::theme::btn_any(ui, name).clicked() {
                         key["name"] = json!(name);
                         key["bones"] = pose_bones(pose);
                         ui.close();
@@ -493,7 +493,7 @@ impl CutsceneEditor {
                 }
             });
         }
-        if ui.button(RichText::new("Delete key").color(theme::DANGER)).clicked() {
+        if crate::theme::btn_any(ui, RichText::new("Delete key").color(theme::DANGER)).clicked() {
             self.data["tracks"][ti]["keys"].as_array_mut().map(|k| k.remove(ki));
             self.selected = None;
         }

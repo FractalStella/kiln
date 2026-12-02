@@ -159,7 +159,7 @@ impl KitEditors {
                 self.skins["active"] = json!(chosen);
                 self.skins_dirty = true;
             }
-            if ui.button(eframe::egui::RichText::new("Delete this look").color(crate::theme::DANGER)).clicked() {
+            if crate::theme::btn_any(ui, eframe::egui::RichText::new("Delete this look").color(crate::theme::DANGER)).clicked() {
                 if let Some(all) = self.skins["skins"].as_object_mut() {
                     all.remove(&chosen);
                 }

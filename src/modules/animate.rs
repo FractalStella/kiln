@@ -939,7 +939,7 @@ impl Animator {
                 let ids = self.sel.objs.clone();
                 self.key_objects(real, &ids);
             }
-            if ui.button(crate::theme::danger("Clear this object's keys")).clicked() {
+            if crate::theme::btn_any(ui, crate::theme::danger("Clear this object's keys")).clicked() {
                 if let Some(a) = self.anim_mut(real) {
                     a.tracks.remove(&id);
                 }
@@ -1627,7 +1627,7 @@ impl Animator {
             } else {
                 ui.label(crate::pl(format!("{} key(s)", self.selkeys.len())));
                 for e in Ease::ALL {
-                    if ui.button(format!("ease: {}", e.label())).clicked() {
+                    if crate::theme::btn_any(ui, format!("ease: {}", e.label())).clicked() {
                         ease = Some(e);
                         ui.close();
                     }
@@ -1637,7 +1637,7 @@ impl Animator {
                     act = Some(0);
                     ui.close();
                 }
-                if ui.button(eframe::egui::RichText::new("Delete").color(crate::theme::DANGER)).clicked() {
+                if crate::theme::btn_any(ui, eframe::egui::RichText::new("Delete").color(crate::theme::DANGER)).clicked() {
                     act = Some(1);
                     ui.close();
                 }

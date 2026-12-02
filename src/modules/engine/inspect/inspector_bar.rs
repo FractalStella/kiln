@@ -163,7 +163,7 @@ impl Engine {
                         }
                         let mut seen: HashSet<&str> = HashSet::new();
                         for path in &history {
-                            if seen.insert(path.as_str()) && ui.button(if path == "." { "The scene root" } else { path.as_str() }).clicked()
+                            if seen.insert(path.as_str()) && crate::theme::btn_any(ui, if path == "." { "The scene root" } else { path.as_str() }).clicked()
                             {
                                 acts.push(Act::Select(path.clone()));
                                 ui.close();

@@ -82,7 +82,7 @@ impl Engine {
             acts.push(Act::Call("anim_track", json!([player, name, index, action, value]), Rk::Quiet));
         };
         let mut changed: bool = false;
-        if ui.button(if on { "Switch off" } else { "Switch on" }).clicked() {
+        if crate::theme::btn_any(ui, if on { "Switch off" } else { "Switch on" }).clicked() {
             send(acts, "enabled", json!(!on));
             changed = true;
         }
@@ -107,7 +107,7 @@ impl Engine {
             });
         }
         for (label, action) in [("Move up", "up"), ("Move down", "down"), ("Remove track", "remove")] {
-            if ui.button(label).clicked() {
+            if crate::theme::btn_any(ui, label).clicked() {
                 send(acts, action, Value::Null);
                 changed = true;
             }
@@ -217,7 +217,7 @@ impl Engine {
                             if names.len() > 1 {
                                 ui.menu_button("Move to", |ui| {
                                     for other in names.iter().filter(|n| **n != title) {
-                                        if ui.button(if other.is_empty() { "(unnamed)" } else { other.as_str() }).clicked() {
+                                        if crate::theme::btn_any(ui, if other.is_empty() { "(unnamed)" } else { other.as_str() }).clicked() {
                                             calls.push(json!([player, "move", title, item, other]));
                                             ui.close();
                                         }
@@ -243,7 +243,7 @@ impl Engine {
                         let text: bool = std::fs::read_to_string(project.join(file.trim_start_matches("res://")))
                             .map(|t| t.lines().next().is_some_and(|l| l.contains("AnimationLibrary")))
                             .unwrap_or(true);
-                        if text && ui.button(&file).clicked() {
+                        if text && crate::theme::btn_any(ui, &file).clicked() {
                             calls.push(json!([player, "load", self.xf.x.anim.new_library.trim(), "", file]));
                             ui.close();
                         }
@@ -411,7 +411,7 @@ impl Engine {
                     "AnimationNodeBlendSpace1D",
                     "AnimationNodeBlendSpace2D",
                 ] {
-                    if ui.button(class.trim_start_matches("AnimationNode")).clicked() {
+                    if crate::theme::btn_any(ui, class.trim_start_matches("AnimationNode")).clicked() {
                         calls.push(json!([selected, "node_add", class, 40.0, 40.0]));
                         ui.close();
                     }
@@ -487,7 +487,7 @@ impl Engine {
             }
             if name != "output" {
                 title.context_menu(|ui| {
-                    if ui.button(eframe::egui::RichText::new("Delete this node").color(crate::theme::DANGER)).clicked() {
+                    if crate::theme::btn_any(ui, eframe::egui::RichText::new("Delete this node").color(crate::theme::DANGER)).clicked() {
                         calls.push(json!([selected, "node_remove", name]));
                         ui.close();
                     }
@@ -530,7 +530,7 @@ impl Engine {
                     RichText::new(if current.is_empty() { "pick animation ▾".to_string() } else { format!("{current} ▾") }).size(11.0),
                     |ui| {
                         for clip in tree["anims"].as_array().into_iter().flatten().filter_map(|v| v.as_str()) {
-                            if ui.button(clip).clicked() {
+                            if crate::theme::btn_any(ui, clip).clicked() {
                                 calls.push(json!([selected, "node_anim", name, clip]));
                                 ui.close();
                             }

@@ -1580,7 +1580,7 @@ impl PatternsTab {
                     if crate::theme::btn(ui, "Flip left-right").clicked() { d.transform(|x, y, n| (n - 1 - x, y)); ui.close(); } if crate::theme::btn(ui, "Flip top-bottom").clicked() { d.transform(|x, y, n| (x, n - 1 - y)); ui.close(); }
                     if crate::theme::btn(ui, "Rotate 90 deg").clicked() { d.transform(|x, y, n| (y, n - 1 - x)); ui.close(); }
                     ui.separator();
-                    if ui.button(crate::theme::danger("Fill with secondary")).clicked() { d.push_undo(); d.img = Design::blank(d.n, d.c2); d.touch(); ui.close(); } if crate::theme::btn(ui, "Clear to transparent").clicked() { d.push_undo(); d.img = vec![0; d.img.len()]; d.touch(); ui.close(); }
+                    if crate::theme::btn_any(ui, crate::theme::danger("Fill with secondary")).clicked() { d.push_undo(); d.img = Design::blank(d.n, d.c2); d.touch(); ui.close(); } if crate::theme::btn(ui, "Clear to transparent").clicked() { d.push_undo(); d.img = vec![0; d.img.len()]; d.touch(); ui.close(); }
                 });
             });
             if d.n >= 1024 { ui::hint(ui, &format!("Large cell: each undo step keeps a {} MB copy and big brushes get slower.", d.n as u64 * d.n as u64 * 4 >> 20)); }
@@ -2800,7 +2800,7 @@ fn palette_menus(ui: &mut egui::Ui, d: &mut Design) {
                 ("Split complementary", &[0.0, 0.417, 0.583]),
                 ("Tetradic", &[0.0, 0.25, 0.5, 0.75]),
             ] {
-                if ui.button(format!("{nm} (ramps)")).clicked() {
+                if crate::theme::btn_any(ui, format!("{nm} (ramps)")).clicked() {
                     out = Some(offs.iter().flat_map(|o| ramp(h + o, s, if offs.len() > 3 { 4 } else { 5 }, true)).collect());
                 }
             }

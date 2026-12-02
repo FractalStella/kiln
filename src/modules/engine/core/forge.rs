@@ -587,7 +587,7 @@ pub(super) fn coverage_ui(ui: &mut egui::Ui, project: &Path) {
             });
     }
     if let Some(f) = &file {
-        if ui.button(crate::theme::danger("Forget what was reached")).clicked() {
+        if crate::theme::btn_any(ui, crate::theme::danger("Forget what was reached")).clicked() {
             let _ = std::fs::remove_file(f);
         }
     }

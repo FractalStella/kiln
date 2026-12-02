@@ -716,7 +716,7 @@ impl Engine {
                 ui.label("Nothing opened yet");
             }
             for r in &recent {
-                if ui.button(proj_name(r)).clicked() {
+                if crate::theme::btn_any(ui, proj_name(r)).clicked() {
                     acts.push(Act::Ops(Cmd::Open(r.clone())));
                     ui.close();
                 }
@@ -963,7 +963,7 @@ impl Engine {
         if full && !root {
             ui.separator();
             let kids = node.map_or(0, descendants);
-            if ui.button(eframe::egui::RichText::new("Delete…").color(crate::theme::DANGER)).clicked() {
+            if crate::theme::btn_any(ui, eframe::egui::RichText::new("Delete…").color(crate::theme::DANGER)).clicked() {
                 acts.push(Act::Ops(Cmd::Delete(path.into(), kids)));
                 ui.close();
             }
@@ -973,7 +973,7 @@ impl Engine {
     pub(super) fn layout_menu(&self, ui: &mut egui::Ui, acts: &mut Vec<Act>, path: &str) {
         ui.menu_button("Anchor preset", |ui| {
             for (name, id) in PRESETS {
-                if ui.button(name).clicked() {
+                if crate::theme::btn_any(ui, name).clicked() {
                     acts.push(Act::Call("anchors", json!([path, id]), Rk::Mut));
                     ui.close();
                 }
@@ -1019,7 +1019,7 @@ impl Engine {
                 Some(list) => {
                     egui::ScrollArea::vertical().max_height(260.0).min_scrolled_height(240.0).show(ui, |ui| {
                         for class in list {
-                            if ui.button(class).clicked() {
+                            if crate::theme::btn_any(ui, class).clicked() {
                                 acts.push(Act::Call("newres", json!([self.sel.clone(), self.sub.clone(), item.n.clone(), self.newres_arg(class)]), Rk::Mut));
                                 ui.close();
                             }

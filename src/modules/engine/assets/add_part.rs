@@ -23,7 +23,7 @@ pub(super) fn menu(ui: &mut egui::Ui, parent: &str, scene3: bool, acts: &mut Vec
         ui.menu_button(title, |ui| {
             ui.label(RichText::new(tip).color(theme::BONE3).size(11.0));
             for known in kinds::KINDS.iter().filter(|candidate| candidate.group == group) {
-                if ui.button(known.name).on_hover_text(known.blurb).clicked() {
+                if crate::theme::btn_any(ui, known.name).on_hover_text(known.blurb).clicked() {
                     acts.push(create(parent, known));
                     ui.close();
                 }
@@ -194,7 +194,7 @@ pub(super) fn window(
                 if !customs.is_empty() {
                     theme::section(ui, "From add-ons");
                     for custom in customs {
-                        if ui.button(&custom.name).on_hover_text(format!("{} with {}", custom.base, custom.script)).clicked() {
+                        if crate::theme::btn_any(ui, &custom.name).on_hover_text(format!("{} with {}", custom.base, custom.script)).clicked() {
                             acts.push(Act::Call("add_custom", json!([parent, custom.base, custom.script, custom.name]), Rk::Mut));
                             close = true;
                         }

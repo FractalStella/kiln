@@ -200,7 +200,7 @@ impl Proofing {
                         ui.horizontal_wrapped(|ui| {
                             for f in &i.fixes {
                                 let shown = if f.trim().is_empty() { "one space".to_string() } else { f.clone() };
-                                if ui.button(RichText::new(shown).color(theme::EMBER_HI)).on_hover_text("Change it to this").clicked() {
+                                if crate::theme::btn_any(ui, RichText::new(shown).color(theme::EMBER_HI)).on_hover_text("Change it to this").clicked() {
                                     fix = Some((i.clone(), f.clone()));
                                 }
                             }
@@ -438,7 +438,7 @@ impl Scribe {
                 }
                 ui.menu_button("Table", |ui| {
                     for (r, c) in [(2, 2), (3, 3), (4, 3), (5, 4), (8, 5)] {
-                        if ui.button(format!("{c} columns × {r} rows")).clicked() {
+                        if crate::theme::btn_any(ui, format!("{c} columns × {r} rows")).clicked() {
                             self.ed.insert_table(r, c);
                             ui.close();
                         }
@@ -497,7 +497,7 @@ impl Scribe {
                 ui.separator();
                 ui.menu_button("Paragraph style", |ui| {
                     for k in Kind::ALL {
-                        if ui.button(k.label()).clicked() {
+                        if crate::theme::btn_any(ui, k.label()).clicked() {
                             self.ed.set_kind(k);
                             ui.close();
                         }
@@ -505,7 +505,7 @@ impl Scribe {
                 });
                 ui.menu_button("Change case", |ui| {
                     for (label, how) in [("UPPERCASE", 0u8), ("lowercase", 1), ("Title Case", 2)] {
-                        if ui.button(label).clicked() {
+                        if crate::theme::btn_any(ui, label).clicked() {
                             if self.ed.has_sel() {
                                 let (a, b) = self.ed.sel();
                                 let text = self.ed.doc.plain(a, b);

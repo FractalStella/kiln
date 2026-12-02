@@ -727,7 +727,7 @@ impl Foley {
                 })
                 .color(theme::BONE2),
             );
-            if n == 0 && shown > 0 && ui.button(format!("Choose all {shown} shown")).clicked() {
+            if n == 0 && shown > 0 && crate::theme::btn_any(ui, format!("Choose all {shown} shown")).clicked() {
                 act = Some("all");
             }
             ui.add_space(10.0);

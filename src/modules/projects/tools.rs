@@ -156,7 +156,7 @@ impl GitTools {
             ui.label(RichText::new("This cannot be undone.").color(theme::BONE2));
             ui.add_space(10.0);
             ui.horizontal(|ui| {
-                if ui.button(RichText::new(button).color(theme::DANGER)).clicked() {
+                if crate::theme::btn_any(ui, RichText::new(button).color(theme::DANGER)).clicked() {
                     go = true;
                 }
                 if crate::theme::btn(ui, "Cancel").clicked() {
@@ -482,7 +482,7 @@ impl GitTools {
                                     }
                                 }
                             });
-                        if ui.button(format!("Merge into {branch}")).clicked() && !self.merge_with.is_empty() {
+                        if crate::theme::btn_any(ui, format!("Merge into {branch}")).clicked() && !self.merge_with.is_empty() {
                             let r = vcs::merge(path, &self.merge_with).map(|m| match m {
                                 vcs::Merged::UpToDate => "Already up to date".to_string(),
                                 vcs::Merged::FastForward => "Fast-forwarded".into(),

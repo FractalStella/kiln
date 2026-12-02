@@ -167,13 +167,13 @@ impl Code {
                         ui.label(RichText::new("This project").size(12.0).color(theme::BONE3));
                         if let Some(p) = &project {
                             let name = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-                            if ui.button(format!("{name}   (project folder)")).clicked() {
+                            if crate::theme::btn_any(ui, format!("{name}   (project folder)")).clicked() {
                                 open = Some(p.clone());
                             }
                         }
                         for g in &games {
                             let name = g.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-                            if ui.button(format!("{name}   (game)")).clicked() {
+                            if crate::theme::btn_any(ui, format!("{name}   (game)")).clicked() {
                                 open = Some(g.clone());
                             }
                         }
@@ -183,7 +183,7 @@ impl Code {
                         ui.label(RichText::new("Recent").size(12.0).color(theme::BONE3));
                         for p in &recent {
                             let name = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-                            let r = ui.button(name).on_hover_text(p.display().to_string());
+                            let r = crate::theme::btn_any(ui, name).on_hover_text(p.display().to_string());
                             if r.clicked() {
                                 open = Some(p.clone());
                             }

@@ -1091,7 +1091,7 @@ impl Tab for Pixel {
                 if self.checked.2.is_empty() { ui.label(egui::RichText::new("✔ Fits this machine").color(theme::MOSS)); }
                 for problem in &self.checked.2 { ui.label(egui::RichText::new(format!("• {problem}")).small().color(theme::EMBER_HI)); }
                 if !self.checked.2.is_empty() && crate::theme::btn(ui, "Fit the colours").on_hover_text("Moves every pixel to a colour the machine can show and merges colours down to its palette size. Undo puts the old colours back").clicked() { self.fit_machine(); }
-                if ui.button(format!("Screen size {} × {}", m.screen.0, m.screen.1)).on_hover_text("Starts a new empty sprite the size of the screen").clicked() { self.new_size = m.screen; self.todo.push("new"); }
+                if crate::theme::btn_any(ui, format!("Screen size {} × {}", m.screen.0, m.screen.1)).on_hover_text("Starts a new empty sprite the size of the screen").clicked() { self.new_size = m.screen; self.todo.push("new"); }
             }
         }));
         let rows = self.meta.layers.len() as f32;

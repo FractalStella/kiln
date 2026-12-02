@@ -230,7 +230,7 @@ impl Notes {
         r.context_menu(|ui| {
             let folders = self.all_folders();
             let n = &mut self.doc.notes[i];
-            if ui.button(if n.pinned { "Unpin" } else { "Pin to the top" }).clicked() {
+            if crate::theme::btn_any(ui, if n.pinned { "Unpin" } else { "Pin to the top" }).clicked() {
                 n.pinned = !n.pinned;
                 ui.close();
             }
@@ -241,14 +241,14 @@ impl Notes {
                         ui.close();
                     }
                     for f in &folders {
-                        if ui.button(f).clicked() {
+                        if crate::theme::btn_any(ui, f).clicked() {
                             n.folder = f.clone();
                             ui.close();
                         }
                     }
                 });
             }
-            if ui.button(egui::RichText::new("Delete note").color(theme::DANGER)).clicked() {
+            if crate::theme::btn_any(ui, egui::RichText::new("Delete note").color(theme::DANGER)).clicked() {
                 self.cur = i;
                 self.todo.push("delete");
                 ui.close();
@@ -605,7 +605,7 @@ impl Tab for Notes {
                                 }
                                 ui.close();
                             }
-                            if ui.button(egui::RichText::new("Remove folder (notes are kept)").color(theme::DANGER)).clicked() {
+                            if crate::theme::btn_any(ui, egui::RichText::new("Remove folder (notes are kept)").color(theme::DANGER)).clicked() {
                                 gone = Some(folder.clone());
                                 ui.close();
                             }

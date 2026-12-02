@@ -701,7 +701,7 @@ impl PhotoTab {
         });
         ui.horizontal_wrapped(|ui| {
             for share in [25, 50, 200] {
-                if ui.button(format!("{share}%")).clicked() {
+                if crate::theme::btn_any(ui, format!("{share}%")).clicked() {
                     self.size = (((self.doc.w * share) / 100).max(1), ((self.doc.h * share) / 100).max(1));
                 }
             }
@@ -863,7 +863,7 @@ impl PhotoTab {
             for (label, how) in
                 [("Black & white", Filter::Grey), ("Invert", Filter::Invert), ("Blur", Filter::Blur), ("Sharpen", Filter::Sharpen)]
             {
-                if ui.button(label).clicked() {
+                if crate::theme::btn_any(ui, label).clicked() {
                     self.change_layer(|i| ops::filtered(i, how));
                     self.preview = None;
                 }

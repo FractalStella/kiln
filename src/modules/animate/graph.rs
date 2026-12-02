@@ -471,7 +471,7 @@ pub fn show(
         ui.separator();
         ui.label("Curve into the next key");
         for e in Ease::ALL {
-            if ui.button(e.label()).clicked() {
+            if crate::theme::btn_any(ui, e.label()).clicked() {
                 anim.set_ease(&picked, e);
                 out.changed = true;
                 out.commit = true;
@@ -497,7 +497,7 @@ pub fn show(
             out.commit = true;
             ui.close();
         }
-        if ui.button(egui::RichText::new("Delete keys").color(crate::theme::DANGER)).clicked() {
+        if crate::theme::btn_any(ui, egui::RichText::new("Delete keys").color(crate::theme::DANGER)).clicked() {
             anim.delete_keys(&picked);
             g.chosen.clear();
             out.changed = true;

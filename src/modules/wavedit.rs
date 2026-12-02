@@ -801,7 +801,7 @@ impl WaveEdit {
                     (Fx::Speed, "Change speed…", Some(1.25)),
                     (Fx::Gate, "Noise gate…", Some(-40.0)),
                 ] {
-                    if ui.button(label).on_hover_text("Works on the selection, or on everything when nothing is selected").clicked() {
+                    if crate::theme::btn_any(ui, label).on_hover_text("Works on the selection, or on everything when nothing is selected").clicked() {
                         fx = Some((f, ask));
                         ui.close();
                     }

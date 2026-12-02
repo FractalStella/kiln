@@ -708,7 +708,7 @@ impl BuildTab {
                             {
                                 save = true;
                             }
-                            if ui.button(if t.done { "Close preview" } else { "Stop" }).clicked() {
+                            if crate::theme::btn_any(ui, if t.done { "Close preview" } else { "Stop" }).clicked() {
                                 stop = true;
                             }
                         });

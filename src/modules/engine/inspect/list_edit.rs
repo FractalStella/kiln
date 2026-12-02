@@ -192,7 +192,7 @@ pub(crate) fn editor_with(ui: &mut egui::Ui, id: egui::Id, label: &str, text: &s
                                         ui.close();
                                     }
                                     for c in choices {
-                                        if ui.button(c).clicked() {
+                                        if crate::theme::btn_any(ui, c).clicked() {
                                             literal.items[i] = format!("Resource(\"{c}\")");
                                             ui.close();
                                         }

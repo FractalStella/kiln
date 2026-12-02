@@ -288,7 +288,7 @@ impl Code {
                                 ui.separator();
                             }
                             let text = if id == "delete" { theme::danger(label) } else { RichText::new(label) };
-                            if ui.button(text).clicked() {
+                            if crate::theme::btn_any(ui, text).clicked() {
                                 *pick = Some((path.clone(), dir, id));
                                 ui.close();
                             }
@@ -311,7 +311,7 @@ impl Code {
             let rest = ui.allocate_response(ui.available_size().max(vec2(10.0, 40.0)), Sense::click());
             rest.context_menu(|ui| {
                 for (id, label) in [("new_file", "New file"), ("new_folder", "New folder")] {
-                    if ui.button(label).clicked() {
+                    if crate::theme::btn_any(ui, label).clicked() {
                         pick = Some((root.clone(), true, id));
                         ui.close();
                     }

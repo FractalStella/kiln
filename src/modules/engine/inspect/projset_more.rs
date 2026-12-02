@@ -219,7 +219,7 @@ pub(super) fn overrides_ui(ui: &mut egui::Ui, more: &mut More, project: &Path, s
             ui.menu_button("Pick ▾", |ui| {
                 egui::ScrollArea::vertical().max_height(260.0).min_scrolled_height(240.0).show(ui, |ui| {
                     for (name, value) in settings.iter().filter(|entry| entry.0.to_lowercase().contains(&wanted)).take(200) {
-                        if ui.button(name).clicked() {
+                        if crate::theme::btn_any(ui, name).clicked() {
                             more.over_setting = name.clone();
                             more.over_value = value.clone();
                             ui.close();

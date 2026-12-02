@@ -1072,7 +1072,7 @@ impl BuildTab {
                 finish_edit(scene);
                 self.commit(scene, "duplicate bones");
             }
-            if ui.button(eframe::egui::RichText::new("Delete").color(crate::theme::DANGER)).on_hover_text("X. Painted weights move to the parent bone").clicked() {
+            if crate::theme::btn_any(ui, eframe::egui::RichText::new("Delete").color(crate::theme::DANGER)).on_hover_text("X. Painted weights move to the parent bone").clicked() {
                 self.bone_edit(scene, "delete bones", |s, sel| {
                     delete_bones(s, &chosen.iter().copied().collect());
                     sel.objs.clear();
@@ -1173,7 +1173,7 @@ impl BuildTab {
         ui.horizontal_wrapped(|ui| {
             ui.small("Point the roll toward:");
             for (label, up) in [("front", Vec3::Z), ("up", Vec3::Y), ("side", Vec3::X), ("view", -self.cam.forward())] {
-                if ui.button(label).clicked() {
+                if crate::theme::btn_any(ui, label).clicked() {
                     let list = bones_in(scene, &self.sel.objs);
                     self.bone_edit(scene, "recalculate roll", |s, _| {
                         for b in list {
@@ -1232,7 +1232,7 @@ impl BuildTab {
                 ("Location", Clear::Location, "Alt+G"),
                 ("Scale", Clear::Scale, "Alt+S"),
             ] {
-                if ui.button(label).on_hover_text(tip).clicked() {
+                if crate::theme::btn_any(ui, label).on_hover_text(tip).clicked() {
                     let n = clear_pose(scene, &scope, what);
                     if n > 0 {
                         self.commit(scene, "clear pose");

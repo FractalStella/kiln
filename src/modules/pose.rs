@@ -330,7 +330,7 @@ impl Tab for Pose {
                     ui.separator();
                     theme::section(ui, "New scene");
                     for (k, s) in SETS.iter().enumerate() {
-                        if ui.button(*s).clicked() {
+                        if crate::theme::btn_any(ui, *s).clicked() {
                             todo_l.push(["new0", "new1", "new2", "new3"][k]);
                             ui.close();
                         }

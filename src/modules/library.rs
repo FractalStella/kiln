@@ -794,7 +794,7 @@ impl Library {
                     ui.separator();
                     ui.menu_button("Make something new", |ui| {
                         for (t, l, tip) in insight::MADE_HERE {
-                            if ui.button(l).on_hover_text(tip).clicked() {
+                            if crate::theme::btn_any(ui, l).on_hover_text(tip).clicked() {
                                 nav(t);
                                 ui.close();
                             }
@@ -1062,7 +1062,7 @@ impl Library {
                 let home =
                     insight::made_in(&it.origin, it.kind).or_else(|| it.prov.as_ref().and_then(|p| insight::made_in(&p.source, it.kind)));
                 if let Some((tab, title)) = home
-                    && ui.button(RichText::new(format!("{title}  (made here)")).color(accent())).clicked()
+                    && crate::theme::btn_any(ui, RichText::new(format!("{title}  (made here)")).color(accent())).clicked()
                 {
                     nav(tab);
                 }
@@ -1073,7 +1073,7 @@ impl Library {
                         ("nodes", "Texture", "Animate it with nodes"),
                         ("model", "Model", "Use it on a model"),
                     ] {
-                        if home.map(|h| h.0) != Some(tab) && ui.button(title).on_hover_text(tip).clicked() {
+                        if home.map(|h| h.0) != Some(tab) && crate::theme::btn_any(ui, title).on_hover_text(tip).clicked() {
                             nav(tab);
                         }
                     }
@@ -1087,7 +1087,7 @@ impl Library {
                     self.acts.push(Act::Duplicate(vec![it.key]));
                 }
                 if matches!(it.key, Key::Tex(_) | Key::File(_))
-                    && ui.button(RichText::new("Delete").color(DANGER)).on_hover_text("Del").clicked()
+                    && crate::theme::btn_any(ui, RichText::new("Delete").color(DANGER)).on_hover_text("Del").clicked()
                 {
                     self.confirm = Some(vec![it.key]);
                 }
@@ -1190,7 +1190,7 @@ impl Library {
             }
             self.acts.push(Act::Quick(vec![id], qq));
         }
-        if animated && ui.button(eframe::egui::RichText::new("Remove animation").color(crate::theme::DANGER)).clicked() {
+        if animated && crate::theme::btn_any(ui, eframe::egui::RichText::new("Remove animation").color(crate::theme::DANGER)).clicked() {
             self.quick.kind = "none".into();
             self.acts.push(Act::Quick(vec![id], None));
         }
@@ -1251,7 +1251,7 @@ impl Library {
         egui::Window::new(title).open(&mut open).collapsible(false).resizable(false).anchor(Align2::CENTER_CENTER, vec2(0.0, 0.0)).show(ctx, |ui| { ui.set_max_width(460.0);
             let o = &mut req.opts;
             crate::theme::section(ui, "Format");
-            ui.horizontal_wrapped(|ui| { for (l, p, tip) in &pre { let b = ui.button(l.as_str()); let b = if tip.is_empty() { b } else { b.on_hover_text(*tip) };
+            ui.horizontal_wrapped(|ui| { for (l, p, tip) in &pre { let b = crate::theme::btn_any(ui, l.as_str()); let b = if tip.is_empty() { b } else { b.on_hover_text(*tip) };
                 if b.clicked() { let keep = o.clone(); *o = p.clone(); o.fps = keep.fps; o.grid = keep.grid; o.frame_px = keep.frame_px; o.seconds = keep.seconds; o.res = keep.res; } } });
             egui::CollapsingHeader::new("Exactly what to write").default_open(one.is_none()).show(ui, |ui| {
                 crate::forge_ui::toggle(ui, &mut o.png, "Textures as PNG", ""); crate::forge_ui::toggle(ui, &mut o.materials, "Godot materials (.tres) for textures / models that use them", "");
@@ -1289,7 +1289,7 @@ impl Library {
                     .color(Color32::GRAY),
             );
             ui.horizontal(|ui| {
-                if ui.button(RichText::new("Delete").color(DANGER)).clicked() {
+                if crate::theme::btn_any(ui, RichText::new("Delete").color(DANGER)).clicked() {
                     self.acts.push(Act::Delete(keys.clone()));
                     self.confirm = None;
                 }
@@ -1407,7 +1407,7 @@ impl Library {
                     self.folders.push(format!("{f}/new folder"));
                     ui.close();
                 }
-                if ui.button(eframe::egui::RichText::new("Delete folder (assets become unfiled)").color(crate::theme::DANGER)).clicked() {
+                if crate::theme::btn_any(ui, eframe::egui::RichText::new("Delete folder (assets become unfiled)").color(crate::theme::DANGER)).clicked() {
                     del = Some(f.clone());
                     ui.close();
                 }
@@ -1557,7 +1557,7 @@ impl Library {
                     ui.weak("no categories yet");
                 }
                 for c in &cats {
-                    if ui.button(c.as_str()).clicked() {
+                    if crate::theme::btn_any(ui, c.as_str()).clicked() {
                         pick = Some(c.clone());
                         ui.close();
                     }
@@ -1623,7 +1623,7 @@ impl Library {
                     "dialogue",
                     "import",
                 ] {
-                    if ui.button(crate::tabs::origin_label(o)).clicked() {
+                    if crate::theme::btn_any(ui, crate::tabs::origin_label(o)).clicked() {
                         let o = o.to_string();
                         self.edit_meta(&keys, move |m| m.origin = o.clone());
                         ui.close();
