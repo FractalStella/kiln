@@ -5,7 +5,7 @@ Rule: work through these one by one, commit and push each fix, no tests until al
 - [x] Q1 (2026-12-02) Update check: "Install update" is not shown, the update downloads at once. Show what is new and an Install button; download only after the click.
 - [x] Q2 (2026-12-02) Windows setup fails: PowerShell cannot save the Desktop shortcut (DirectoryNotFound: Desktop folder redirected/missing, e.g. OneDrive). No admin prompt either (per-user install is fine, but the shortcut must use the real Desktop path and a missing Desktop must not fail the install).
 - [x] Q11 (2026-12-02) Code Run: a net8.0 app fails ("install or update .NET"): Kiln's own dotnet has only 10.0. Roll forward to the newest runtime and prefer a system .NET that has the framework.
-- [ ] Q41 Forge: with a breakpoint set the game never launches (loads forever). When a breakpoint is hit, show where it stopped in the code, with the usual debugger behaviour.
+- [x] Q41 (2026-12-02: paused game pane shows "Stopped at a breakpoint" + file:line instead of the loading screen; stop location opening already existed; not verified with a real game) Forge: with a breakpoint set the game never launches (loads forever). When a breakpoint is hit, show where it stopped in the code, with the usual debugger behaviour.
 
 ## Code module
 - [x] Q8 (2026-12-02) Code opens only a folder: offer the current project folder and "New folder" (make a folder/project on the fly, e.g. a C# console project).
