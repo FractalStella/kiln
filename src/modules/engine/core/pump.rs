@@ -401,9 +401,47 @@ impl Engine {
             Rk::Connected(method) => {
                 if let (Some(project), Some(script)) = (self.project(), v["sc"].as_str()) {
                     if script.ends_with(".gd") && !script.contains("::") {
-                        let file: PathBuf = project.join(script.trim_start_matches("res://"));
-                        let busy: bool = self.open_files.iter().any(|f| f.path == file && f.text != f.saved);
-                        if !busy {
+                        let mut file: PathBuf = project.join(script.trim_start_matches("res://"));
+                        let source = file.with_extension("kn");
+                        let generated = source.is_file() && std::fs::read_to_string(&file).is_ok_and(|t| t.contains("# kiln-generated-from:"));
+                        if generated {
+                            file = source;
+                        }
+                        let open_text: Option<String> = self.open_files.iter().find(|f| f.path == file).map(|f| f.text.clone());
+                        let disk_text: String = std::fs::read_to_string(&file).unwrap_or_default();
+                        let csharp_like = generated && crate::ember::detect(open_text.as_deref().unwrap_or(&disk_text)) == crate::ember::Style::Cs;
+                        if csharp_like {
+                            notify(Level::Info, format!("Connected. Add a {method} method to {} to handle it", file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()));
+                        } else if let Some(current) = open_text.filter(|_| self.open_files.iter().any(|f| f.path == file && f.text != f.saved)) {
+                            match wiring::with_method(&current, &method, v["args"].as_str().unwrap_or("")) {
+                                Ok(Some(next)) => {
+                                    let line = next.lines().count().saturating_sub(2);
+                                    if let Some(f) = self.open_files.iter_mut().find(|f| f.path == file) {
+                                        f.text = next;
+                                        f.goto = Some((line, 1));
+                                    }
+                                    notify(Level::Success, format!("Added {method}() to the open script. Save it to keep it"));
+                                }
+                                Ok(None) => {}
+                                Err(error) => notify(Level::Error, error),
+                            }
+                        } else if generated {
+                            match wiring::with_method(&disk_text, &method, v["args"].as_str().unwrap_or("")) {
+                                Ok(Some(next)) => {
+                                    if let Some(i) = self.open_files.iter().position(|f| f.path == file) {
+                                        let mut f = self.open_files.remove(i);
+                                        f.text = next;
+                                        self.save_open_file(&mut f);
+                                        self.open_files.insert(i, f);
+                                    } else if crate::util::save_file(&file, &next).is_ok() {
+                                        let _ = self.compile_kn(&file, &next);
+                                    }
+                                    notify(Level::Success, format!("Added {method}() to the script"));
+                                }
+                                Ok(None) => {}
+                                Err(error) => notify(Level::Error, error),
+                            }
+                        } else {
                             match wiring::add_method(&file, &method, v["args"].as_str().unwrap_or("")) {
                                 Ok(true) => {
                                     if let Some(f) = self.open_files.iter_mut().find(|f| f.path == file) {
@@ -417,8 +455,6 @@ impl Engine {
                                 Ok(false) => {}
                                 Err(error) => notify(Level::Error, error),
                             }
-                        } else {
-                            notify(Level::Warn, format!("Save the script, then add {method}() to it"));
                         }
                     }
                 }
