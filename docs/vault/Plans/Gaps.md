@@ -13,3 +13,4 @@ Rule (owner): whenever something is skipped, deferred, stubbed, untested or only
 - QA2 Q27/Q28: no e2e test yet for retexture (needs engine): reimport a sprite with unsaved node edits and check the nodes stay.
 - Bug hunt: e2e_a_duplicated_node_gets_its_own_built_in_shape written (not run).
 - Next full run: expect overlap/text-fit failures from the wider icon buttons (theme::btn, quiet_button, primary_button inference, tab chips); fix by widening or shortening labels.
+- 2026-12-02 PureRef import: drawings (strokes), note text colours/background/fonts, animated GIF playback state and PureRef 1.x boards are not imported (drawings and missing pictures are reported to the user). Notes are rotated as boxes but their text is drawn unrotated.

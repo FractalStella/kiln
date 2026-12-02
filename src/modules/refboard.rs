@@ -6,6 +6,8 @@ use eframe::egui::{self, Color32, Pos2, Rect, Stroke, Vec2, pos2, vec2};
 use serde::{Deserialize, Serialize};
 use std::{collections::HashMap, sync::Arc};
 
+mod pur;
+
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
 #[serde(default)]
 struct Item {
@@ -21,6 +23,10 @@ struct Item {
     text: String,
     w: u32,
     h: u32,
+    angle: f32,
+    crop: [f32; 4],
+    stretch: f32,
+    comment: String,
 }
 impl Default for Item {
     fn default() -> Self {
@@ -37,6 +43,10 @@ impl Default for Item {
             text: String::new(),
             w: 0,
             h: 0,
+            angle: 0.0,
+            crop: [0.0, 0.0, 1.0, 1.0],
+            stretch: 1.0,
+            comment: String::new(),
         }
     }
 }
@@ -128,7 +138,9 @@ pub fn new() -> Box<dyn Tab> {
 impl Item {
     fn size(&self) -> Vec2 {
         let (w, h) = if self.text.is_empty() || self.w > 0 { (self.w as f32, self.h as f32) } else { (220.0, 90.0) };
-        let s = vec2(w, h) * self.scale;
+        let (cw, ch) = ((self.crop[2] - self.crop[0]).max(0.01), (self.crop[3] - self.crop[1]).max(0.01));
+        let mut s = vec2(w * cw, h * ch) * self.scale;
+        s.y *= self.stretch;
         if self.turn % 2 == 1 { vec2(s.y, s.x) } else { s }
     }
     fn rect(&self) -> Rect {
@@ -168,7 +180,88 @@ impl RefBoard {
         self.pics.insert(id, Pic { rgba: Arc::new(rgba), png: Arc::new(png), tex: None, grey: None });
         self.sel = Some(id);
     }
+    fn add_pur(&mut self, p: &std::path::Path) -> bool {
+        use rayon::prelude::*;
+        let board = match std::fs::read(p).map_err(|e| e.to_string()).and_then(|b| pur::read(&b, p.parent())) {
+            Ok(b) => b,
+            Err(e) => {
+                notify(Level::Warn, format!("{}: {e}", p.display()));
+                return false;
+            }
+        };
+        let decoded: Vec<Option<(u32, u32, Arc<Vec<u8>>, Arc<Vec<u8>>)>> = board
+            .pictures
+            .par_iter()
+            .map(|pic| crate::project::decode_rgba(&pic.bytes).map(|(w, h, px)| (w, h, Arc::new(px), Arc::new(pic.bytes.clone()))))
+            .collect();
+        let (mut left, mut top) = (f32::MAX, f32::MAX);
+        for it in &board.placed {
+            left = left.min((it.center[0] - it.size[0] / 2.0) as f32);
+            top = top.min((it.center[1] - it.size[1] / 2.0) as f32);
+        }
+        let right = self.doc.items.iter().map(|i| i.rect().right()).fold(f32::MIN, f32::max);
+        let shift = if self.doc.items.is_empty() { vec2(0.0, 0.0) } else { vec2(right + 60.0 - left, -top) };
+        let (mut pictures, mut notes, mut unreadable) = (0usize, 0usize, 0usize);
+        for it in &board.placed {
+            self.doc.next += 1;
+            let id = self.doc.next;
+            let mut item = Item {
+                id,
+                angle: it.angle as f32,
+                flip: it.flip,
+                grey: it.grey,
+                opacity: it.opacity.clamp(0.05, 1.0) as f32,
+                locked: it.locked,
+                comment: if it.comment.is_empty() { it.name.clone() } else if it.name.is_empty() { it.comment.clone() } else { format!("{}\n{}", it.name, it.comment) },
+                ..Item::default()
+            };
+            let size = vec2(it.size[0] as f32, it.size[1] as f32);
+            let centre = pos2(it.center[0] as f32, it.center[1] as f32) + shift;
+            item.x = centre.x - size.x / 2.0;
+            item.y = centre.y - size.y / 2.0;
+            if let Some(text) = &it.note {
+                item.text = text.clone();
+                item.scale = (size.x / 220.0).max(0.05);
+                item.stretch = (size.y / 90.0 / item.scale).max(0.05);
+                self.doc.items.push(item);
+                notes += 1;
+                continue;
+            }
+            let Some((w, h, px, bytes)) = it.picture.and_then(|k| decoded[k].clone()) else {
+                self.doc.next -= 1;
+                unreadable += 1;
+                continue;
+            };
+            item.w = w;
+            item.h = h;
+            item.crop = it.crop.map(|c| c as f32);
+            let visible = vec2(w as f32 * (item.crop[2] - item.crop[0]), h as f32 * (item.crop[3] - item.crop[1]));
+            item.scale = (size.x / visible.x.max(1.0)).max(0.001);
+            item.stretch = (size.y / visible.y.max(1.0) / item.scale).max(0.01);
+            self.pics.insert(id, Pic { rgba: px, png: bytes, tex: None, grey: None });
+            self.doc.items.push(item);
+            pictures += 1;
+        }
+        self.todo.push("fit");
+        let mut said = format!("Opened {pictures} picture(s)");
+        if notes > 0 {
+            said.push_str(&format!(" and {notes} note(s)"));
+        }
+        said.push_str(" from the PureRef board");
+        let skipped = board.missing + unreadable;
+        if skipped > 0 {
+            said.push_str(&format!(". {skipped} picture(s) could not be loaded (linked files that are gone, or formats Kiln cannot read)"));
+        }
+        if board.drawings > 0 {
+            said.push_str(&format!(". {} drawing(s) were left out: Ref has no drawing tool", board.drawings));
+        }
+        notify(if skipped > 0 || board.drawings > 0 { Level::Warn } else { Level::Success }, said);
+        pictures + notes > 0
+    }
     fn add_file(&mut self, p: &std::path::Path) -> bool {
+        if p.extension().is_some_and(|e| e.eq_ignore_ascii_case("pur")) {
+            return self.add_pur(p);
+        }
         match std::fs::read(p).ok().and_then(|b| crate::project::decode_rgba(&b).map(|d| (d, b))) {
             Some(((w, h, px), b)) => {
                 let png = if p.extension().is_some_and(|e| e.eq_ignore_ascii_case("png")) {
@@ -259,6 +352,9 @@ impl RefBoard {
     fn sample(&self, it: &Item, at: Pos2) -> Option<[u8; 3]> {
         let pic = self.pics.get(&it.id)?;
         let r = it.rect();
+        let (sn, cs) = it.angle.to_radians().sin_cos();
+        let mid = r.center();
+        let at = mid + vec2((at.x - mid.x) * cs + (at.y - mid.y) * sn, -(at.x - mid.x) * sn + (at.y - mid.y) * cs);
         if !r.contains(at) {
             return None;
         }
@@ -269,6 +365,7 @@ impl RefBoard {
         if it.flip {
             u = 1.0 - u;
         }
+        (u, v) = (it.crop[0] + u * (it.crop[2] - it.crop[0]), it.crop[1] + v * (it.crop[3] - it.crop[1]));
         let (x, y) = (((u * it.w as f32) as u32).min(it.w - 1), ((v * it.h as f32) as u32).min(it.h - 1));
         let i = ((y * it.w + x) * 4) as usize;
         pic.rgba.get(i..i + 3).map(|c| [c[0], c[1], c[2]])
@@ -321,7 +418,7 @@ impl RefBoard {
         let sel = self.sel.and_then(|id| self.doc.items.iter().position(|i| i.id == id));
         match what {
             "import" => fd::pick_many("ref_import", || {
-                crate::tabs::fd::Dialog::new().set_title("Add pictures to the board").add_filter("Pictures", &crate::imgfmt::EXTS)
+                crate::tabs::fd::Dialog::new().set_title("Add pictures to the board").add_filter("Pictures and PureRef boards", &[crate::imgfmt::EXTS.as_slice(), &["pur"]].concat())
             }),
             "paste" => self.paste(),
             "note" => {
@@ -443,22 +540,24 @@ impl Tab for RefBoard {
             if self.doc.items.is_empty() { p.text(rect.center(), egui::Align2::CENTER_CENTER, "Drop pictures here, paste one with Ctrl+V, or use Add pictures.\nScroll to zoom, drag the empty board to move around, right-click for everything else.", egui::FontId::proportional(13.0), theme::BONE3); }
             let idle: bool = !ctx.text_edit_focused(); let (pointer, picking) = ctx.input(|i| (i.pointer.hover_pos(), i.key_down(egui::Key::I) && idle));
             if bg.hovered() { let (scroll, at) = ctx.input(|i| (i.smooth_scroll_delta.y, i.pointer.hover_pos())); if scroll != 0.0 { if let Some(at) = at { let z = (self.zoom * (1.0 + scroll * 0.0022)).clamp(0.05, 8.0); self.pan = crate::ui::view2d::zoom_about(self.pan, at - org, self.zoom, z); self.zoom = z; } } }
-            let mut hit: Option<(u32, bool)> = None;
+            let mut hit: Option<(u32, bool)> = None; let mut hovered_comment: Option<String> = None;
             for it in &self.doc.items {
-                let r = Rect::from_min_max(self.to_screen(org, it.rect().min), self.to_screen(org, it.rect().max)); if !r.intersects(rect) { continue; }
-                if it.w == 0 { p.rect_filled(r, 6.0, Color32::from_rgb(232, 206, 128)); if self.editing != Some(it.id) { p.text(r.min + vec2(10.0, 8.0) * self.zoom, egui::Align2::LEFT_TOP, &it.text, egui::FontId::proportional(15.0 * it.scale * self.zoom), hearth_ink()); } }
+                let r = Rect::from_min_max(self.to_screen(org, it.rect().min), self.to_screen(org, it.rect().max)); if !r.expand(r.size().max_elem()).intersects(rect) { continue; }
+                let (sn, cs) = it.angle.to_radians().sin_cos(); let mid = r.center(); let rotp = |q: Pos2| mid + vec2((q.x - mid.x) * cs - (q.y - mid.y) * sn, (q.x - mid.x) * sn + (q.y - mid.y) * cs); let corners = [rotp(r.left_top()), rotp(r.right_top()), rotp(r.right_bottom()), rotp(r.left_bottom())];
+                if it.w == 0 { if it.angle == 0.0 { p.rect_filled(r, 6.0, Color32::from_rgb(232, 206, 128)); } else { p.add(egui::Shape::convex_polygon(corners.to_vec(), Color32::from_rgb(232, 206, 128), Stroke::NONE)); } if self.editing != Some(it.id) { p.text(r.min + vec2(10.0, 8.0) * self.zoom, egui::Align2::LEFT_TOP, &it.text, egui::FontId::proportional(15.0 * it.scale * self.zoom), hearth_ink()); } }
                 else if let Some(pic) = self.pics.get_mut(&it.id) {
                     let size = [it.w as usize, it.h as usize]; let rgba = pic.rgba.clone();
                     let tex = if it.grey { pic.grey.get_or_insert_with(|| { let g: Vec<u8> = rgba.chunks_exact(4).flat_map(|c| { let l = (0.299 * c[0] as f32 + 0.587 * c[1] as f32 + 0.114 * c[2] as f32) as u8; [l, l, l, c[3]] }).collect(); crate::ui::texture::upload(&ctx, format!("ref_g{}", it.id), size, &g, egui::TextureOptions::LINEAR) }) }
                         else { pic.tex.get_or_insert_with(|| crate::ui::texture::upload(&ctx, format!("ref_{}", it.id), size, &rgba, egui::TextureOptions::LINEAR)) };
-                    let mut uv = [pos2(0.0, 0.0), pos2(1.0, 0.0), pos2(1.0, 1.0), pos2(0.0, 1.0)]; if it.flip { uv.swap(0, 1); uv.swap(2, 3); } uv.rotate_left((4 - it.turn as usize % 4) % 4);
+                    let mut uv = [pos2(it.crop[0], it.crop[1]), pos2(it.crop[2], it.crop[1]), pos2(it.crop[2], it.crop[3]), pos2(it.crop[0], it.crop[3])]; if it.flip { uv.swap(0, 1); uv.swap(2, 3); } uv.rotate_left((4 - it.turn as usize % 4) % 4);
                     let tint = Color32::WHITE.gamma_multiply(it.opacity);
-                    let mut mesh = egui::Mesh::with_texture(tex.id()); let corners = [r.left_top(), r.right_top(), r.right_bottom(), r.left_bottom()];
+                    let mut mesh = egui::Mesh::with_texture(tex.id());
                     for (c, u) in corners.iter().zip(uv) { mesh.vertices.push(egui::epaint::Vertex { pos: *c, uv: u, color: tint }); } mesh.add_triangle(0, 1, 2); mesh.add_triangle(0, 2, 3); p.add(mesh);
                 }
-                if self.sel == Some(it.id) { p.rect_stroke(r.expand(2.0), 2.0, Stroke::new(1.5, theme::EMBER_HI), egui::StrokeKind::Outside); if !it.locked { p.rect_filled(Rect::from_center_size(r.right_bottom(), vec2(10.0, 10.0)), 2.0, theme::EMBER_HI); } }
-                if let Some(q) = pointer { if r.contains(q) { hit = Some((it.id, false)); } if self.sel == Some(it.id) && Rect::from_center_size(r.right_bottom(), vec2(16.0, 16.0)).contains(q) && !it.locked { hit = Some((it.id, true)); } }
+                if self.sel == Some(it.id) { if it.angle == 0.0 { p.rect_stroke(r.expand(2.0), 2.0, Stroke::new(1.5, theme::EMBER_HI), egui::StrokeKind::Outside); } else { p.add(egui::Shape::closed_line(corners.to_vec(), Stroke::new(1.5, theme::EMBER_HI))); } if !it.locked { p.rect_filled(Rect::from_center_size(corners[2], vec2(10.0, 10.0)), 2.0, theme::EMBER_HI); } }
+                if let Some(q) = pointer { let back = mid + vec2((q.x - mid.x) * cs + (q.y - mid.y) * sn, -(q.x - mid.x) * sn + (q.y - mid.y) * cs); if r.contains(back) { hit = Some((it.id, false)); if !it.comment.is_empty() { hovered_comment = Some(it.comment.clone()); } } if self.sel == Some(it.id) && Rect::from_center_size(corners[2], vec2(16.0, 16.0)).contains(q) && !it.locked { hit = Some((it.id, true)); } }
             }
+            if let Some(c) = hovered_comment { let _ = bg.clone().on_hover_text(c); }
             if picking { if let Some(q) = pointer { let b = self.to_board(org, q); let c = self.doc.items.iter().rev().filter(|i| i.w > 0).find_map(|i| self.sample(i, b));
                 if let Some(c) = c { let col = Color32::from_rgb(c[0], c[1], c[2]); p.circle_filled(q + vec2(26.0, -26.0), 16.0, col); p.circle_stroke(q + vec2(26.0, -26.0), 16.0, Stroke::new(2.0, theme::BONE));
                     p.text(q + vec2(46.0, -26.0), egui::Align2::LEFT_CENTER, format!("#{:02X}{:02X}{:02X}", c[0], c[1], c[2]), egui::FontId::monospace(12.0), theme::BONE);
@@ -517,6 +616,11 @@ impl Tab for RefBoard {
         "Drop pictures on the board, paste with Ctrl+V, or Add pictures\nDrag a picture to move it, its orange corner to scale it; drag the empty board to move around; scroll to zoom\nH flip, R quarter turn, G greyscale, Del remove, F fit everything in view\nHold I over a picture to read its colour; click to copy the hex code\nDouble-click a note to type in it, Esc to finish\nKeep Kiln on top lets the board float over the program you are drawing in"
     }
     fn open_path_active(&mut self, p: &std::path::Path, _cx: &mut TabCtx) -> bool {
+        if p.extension().is_some_and(|e| e.eq_ignore_ascii_case("pur")) {
+            self.add_pur(p);
+            self.rev += 1;
+            return true;
+        }
         if p.extension().and_then(|e| e.to_str()).is_some_and(|e| crate::imgfmt::is_ext(e)) {
             self.add_file(p);
             self.rev += 1;
@@ -599,3 +703,7 @@ fn hearth_ink() -> Color32 {
 #[cfg(test)]
 #[path = "../../tests/unit/modules/refboard/tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "../../tests/unit/modules/refboard/pur_tests.rs"]
+mod pur_tests;
