@@ -86,6 +86,24 @@ impl Engine {
                     None => label,
                 };
                 label.context_menu(|ui| {
+                    let clip_id = egui::Id::new("insp_clip");
+                    if item.t != 24 && ui.button("Copy Value").clicked() {
+                        ui.ctx().copy_text(item.s.clone());
+                        ui.data_mut(|d| d.insert_temp(clip_id, (item.t, item.s.clone())));
+                        ui.close();
+                    }
+                    let clip: Option<(i64, String)> = ui.data(|d| d.get_temp(clip_id));
+                    if item.t != 24 && ui.add_enabled(clip.as_ref().is_some_and(|c| c.0 == item.t), egui::Button::new("Paste Value")).clicked() {
+                        if let Some((_, value)) = clip {
+                            acts.push(Act::SetProp(item.n.clone(), value));
+                        }
+                        ui.close();
+                    }
+                    if ui.button("Copy Property Path").clicked() {
+                        ui.ctx().copy_text(item.n.clone());
+                        ui.close();
+                    }
+                    ui.separator();
                     if ui.button(if pinned { "Unpin from Main" } else { "Pin to Main" }).clicked() {
                         ui.data_mut(|d| d.insert_temp(egui::Id::new("insp_pin_ask"), item.n.clone()));
                         ui.close();
