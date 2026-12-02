@@ -44,51 +44,7 @@ pub(super) fn is_cs_path(path: &Path) -> bool {
     path.extension().is_some_and(|e| e == "cs")
 }
 
-fn word_start(text: &str, cursor: usize) -> usize {
-    let chars: Vec<char> = text.chars().take(cursor).collect();
-    let mut at = chars.len();
-    while at > 0 && (chars[at - 1].is_alphanumeric() || chars[at - 1] == '_') {
-        at -= 1;
-    }
-    at
-}
-
-fn in_string_or_comment(line: &str) -> bool {
-    let mut quote = None;
-    let mut previous = ' ';
-    for c in line.chars() {
-        match quote {
-            Some(q) => {
-                if c == q && previous != '\\' {
-                    quote = None;
-                }
-            }
-            None => {
-                if c == '"' || c == '\'' {
-                    quote = Some(c);
-                } else if c == '/' && previous == '/' {
-                    return true;
-                }
-            }
-        }
-        previous = if previous == '\\' && c == '\\' { ' ' } else { c };
-    }
-    quote.is_some()
-}
-
-fn word_around(text: &str, cursor: usize) -> String {
-    let chars: Vec<char> = text.chars().collect();
-    let is_word = |c: char| c.is_alphanumeric() || c == '_';
-    let mut a = cursor.min(chars.len());
-    let mut b = a;
-    while a > 0 && is_word(chars[a - 1]) {
-        a -= 1;
-    }
-    while b < chars.len() && is_word(chars[b]) {
-        b += 1;
-    }
-    chars[a..b].iter().collect()
-}
+use crate::ui::code::text::{ide_word as word_around, in_string_or_comment, word_start};
 
 fn item_of(s: &Suggestion) -> eide::Item2 {
     eide::Item2 { label: s.label.clone(), insert: s.insert.clone(), detail: s.detail.clone(), kind: s.kind }

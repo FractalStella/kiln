@@ -98,3 +98,35 @@ pub fn ide_word(text: &str, cursor: usize) -> String {
     }
     chars[a..b].iter().collect()
 }
+
+pub fn word_start(text: &str, cursor: usize) -> usize {
+    let chars: Vec<char> = text.chars().take(cursor).collect();
+    let mut at = chars.len();
+    while at > 0 && (chars[at - 1].is_alphanumeric() || chars[at - 1] == '_') {
+        at -= 1;
+    }
+    at
+}
+
+pub fn in_string_or_comment(line: &str) -> bool {
+    let mut quote = None;
+    let mut previous = ' ';
+    for c in line.chars() {
+        match quote {
+            Some(q) => {
+                if c == q && previous != '\\' {
+                    quote = None;
+                }
+            }
+            None => {
+                if c == '"' || c == '\'' {
+                    quote = Some(c);
+                } else if c == '/' && previous == '/' {
+                    return true;
+                }
+            }
+        }
+        previous = if previous == '\\' && c == '\\' { ' ' } else { c };
+    }
+    quote.is_some()
+}

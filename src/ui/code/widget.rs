@@ -95,6 +95,7 @@ pub struct ViewOut {
     pub hover: Option<usize>,
     pub breakpoint_toggled: Option<u32>,
     pub rect: Option<Rect>,
+    pub caret: Option<egui::Pos2>,
 }
 
 pub fn code_view(ui: &mut egui::Ui, doc: &mut CodeDoc, prefs: &ViewPrefs, exec: Option<u32>, tips: &[String]) -> ViewOut {
@@ -169,6 +170,8 @@ pub fn code_view(ui: &mut egui::Ui, doc: &mut CodeDoc, prefs: &ViewPrefs, exec: 
                 ctx.memory_mut(|m| m.request_focus(id));
                 doc.cursor = idx;
             }
+            let caret_at = galley.pos_from_cursor(CCursor::new(doc.cursor));
+            res.caret = Some(top + caret_at.left_bottom().to_vec2());
             let gutter = view::gutter_rect(gx, out.response.rect);
             let (cur_line, _) = line_col(&doc.text, doc.cursor);
             let source_lines: Vec<&str> = doc.text.split('\n').collect();

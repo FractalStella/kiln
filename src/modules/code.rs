@@ -1,10 +1,9 @@
+mod cs;
 pub mod run;
 pub mod tree;
 
 use super::{Tab, TabCtx};
-use crate::csharp::server::{Reply, Server};
-use crate::ember::Diag;
-use crate::ui::code::text::{hash_of, line_col};
+use crate::csharp::server::{Server, Suggestion};
 use crate::ui::code::widget::{self, CodeDoc, ViewPrefs};
 use crate::ui::theme;
 use eframe::egui::{self, Key, Modifiers, RichText, vec2};
@@ -47,6 +46,12 @@ pub struct Code {
     hover: Option<((u64, usize), Option<String>)>,
     hover_asked: Option<(u64, usize)>,
     pub find: Option<String>,
+    pub comp: Option<cs::Comp>,
+    pool: Option<(PathBuf, usize, Vec<Suggestion>)>,
+    signature: Option<(PathBuf, String)>,
+    sig_asked: Option<(PathBuf, u64, usize)>,
+    pub actions: Option<(PathBuf, Vec<serde_json::Value>)>,
+    pub rename: Option<String>,
 }
 
 pub fn new() -> Box<dyn Tab> {
@@ -79,6 +84,12 @@ impl Code {
             hover: None,
             hover_asked: None,
             find: None,
+            comp: None,
+            pool: None,
+            signature: None,
+            sig_asked: None,
+            actions: None,
+            rename: None,
         };
         if !cfg!(test) {
             if let Some(dir) = state_file().and_then(|f| std::fs::read_to_string(f).ok()).map(|s| PathBuf::from(s.trim())) {
@@ -258,115 +269,6 @@ impl Code {
         rows
     }
 
-    fn cs_server(&mut self, ctx: &egui::Context) -> Option<&mut Server> {
-        let root = self.root.clone()?;
-        if self.cs_root.as_ref() != Some(&root) {
-            self.cs_root = Some(root.clone());
-            self.cs = None;
-            if let (Some(setup), Some(project)) = (crate::csharp::setup(), crate::csharp::project_file(&root)) {
-                if setup.dotnet_binary().is_file() && setup.language_server().is_file() {
-                    let wake = ctx.clone();
-                    self.cs = Some(Server::start(setup, root, project, move || wake.request_repaint()));
-                }
-            }
-        }
-        self.cs.as_mut()
-    }
-
-    fn pump_cs(&mut self, ctx: &egui::Context) {
-        let Some(i) = self.docs.get(self.cur).filter(|d| d.lang() == widget::Lang::Cs).map(|_| self.cur) else {
-            if let Some(s) = &mut self.cs {
-                let _ = s.poll();
-            }
-            return;
-        };
-        let (path, text) = (self.docs[i].path.clone(), self.docs[i].text.clone());
-        let Some(server) = self.cs_server(ctx) else { return };
-        server.sync(&path, &text);
-        let diags: Vec<Diag> = server
-            .marks(&path)
-            .iter()
-            .map(|m| Diag {
-                line: m.line,
-                col: m.col,
-                end: if m.end_line == m.line { m.end.max(m.col + 1) } else { m.col + 1 },
-                msg: if m.code.is_empty() { m.message.clone() } else { format!("{}: {}", m.code, m.message) },
-                warn: m.severity > 1,
-                code: None,
-            })
-            .collect();
-        let replies = server.poll();
-        self.docs[i].diags = diags;
-        for reply in replies {
-            match reply {
-                Reply::Hover { key, text, .. } => self.hover = Some((key, text)),
-                Reply::Definition { spots, .. } => {
-                    if let Some(s) = spots.first().filter(|s| s.file.is_file()) {
-                        let (file, line, col) = (s.file.clone(), s.line as usize, s.col as usize);
-                        self.open_file(&file, Some((line, col)));
-                    }
-                }
-                Reply::References { word, spots } => {
-                    self.found_title = format!("Where {word} is used");
-                    self.found = spots
-                        .iter()
-                        .map(|s| {
-                            let text = std::fs::read_to_string(&s.file)
-                                .ok()
-                                .and_then(|t| t.lines().nth(s.line as usize).map(|l| l.trim().to_string()))
-                                .unwrap_or_default();
-                            Row { file: s.file.clone(), line: s.line as usize, col: s.col as usize, text, warn: false }
-                        })
-                        .collect();
-                    self.bottom = Bottom::Found;
-                }
-                Reply::Failed { what, message } => self.output.push(format!("C# {what}: {message}")),
-                _ => {}
-            }
-        }
-    }
-
-    fn cs_hover_text(&mut self, index: usize) -> Option<String> {
-        let d = self.docs.get(self.cur)?;
-        if d.lang() != widget::Lang::Cs {
-            return None;
-        }
-        let key = (hash_of(&d.text), index);
-        if self.hover_asked != Some(key) {
-            let (path, (line, col)) = (d.path.clone(), line_col(&d.text, index));
-            if let Some(s) = self.cs.as_mut().filter(|s| s.ready()) {
-                s.hover(&path, line, col, key);
-                self.hover_asked = Some(key);
-            }
-        }
-        self.hover.as_ref().filter(|(k, _)| *k == key).and_then(|(_, t)| t.clone())
-    }
-
-    fn go_definition(&mut self, index: usize) {
-        let Some(d) = self.docs.get(self.cur) else { return };
-        if d.lang() != widget::Lang::Cs {
-            return;
-        }
-        let (path, text, (line, col)) = (d.path.clone(), d.text.clone(), line_col(&d.text, index));
-        if let Some(s) = self.cs.as_mut().filter(|s| s.ready()) {
-            s.sync(&path, &text);
-            s.definition(&path, line, col, true);
-        }
-    }
-
-    fn find_references(&mut self) {
-        let Some(d) = self.docs.get(self.cur) else { return };
-        if d.lang() != widget::Lang::Cs {
-            return;
-        }
-        let (path, text, (line, col)) = (d.path.clone(), d.text.clone(), line_col(&d.text, d.cursor));
-        let word = crate::ui::code::text::ide_word(&text, d.cursor);
-        if let Some(s) = self.cs.as_mut().filter(|s| s.ready()) {
-            s.sync(&path, &text);
-            s.references(&path, line, col, &word);
-        }
-    }
-
     fn keys(&mut self, ctx: &egui::Context) {
         let kc = |m: Modifiers, k: Key| ctx.input_mut(|i| i.consume_key(m, k));
         if kc(Modifiers::COMMAND, Key::P) {
@@ -406,6 +308,7 @@ impl Code {
         if kc(Modifiers::COMMAND, Key::Tab) && !self.docs.is_empty() {
             self.cur = (self.cur + 1) % self.docs.len();
         }
+        self.cs_keys(ctx);
     }
 
     fn top(&mut self, ui: &mut egui::Ui) {
@@ -413,6 +316,7 @@ impl Code {
         let mut open = false;
         let mut go = false;
         let mut stop = false;
+        let cs_status = self.cs_status();
         let title = self.root.as_ref().and_then(|r| r.file_name()).map(|n| n.to_string_lossy().into_owned());
         theme::top_bar(
             ui,
@@ -421,6 +325,9 @@ impl Code {
                 ui.label(RichText::new(title.clone().unwrap_or_else(|| "Code".into())).strong().color(theme::BONE));
                 if theme::quiet_button(ui, "Open folder", "Open a folder to work in").clicked() {
                     open = true;
+                }
+                if let Some(status) = &cs_status {
+                    ui.label(RichText::new(status).size(12.0).color(theme::BONE3));
                 }
             },
             |ui| {
@@ -673,8 +580,13 @@ impl Code {
             at.and_then(|i| self.cs_hover_text(i)).into_iter().collect::<Vec<String>>()
         };
         let prefs = self.prefs.clone();
+        self.comp_keys(ui.ctx());
         let Some(doc) = self.docs.get_mut(self.cur) else { return };
         let out = widget::code_view(ui, doc, &prefs, None, &hover_tip);
+        if out.changed {
+            self.cs_typed();
+        }
+        self.cs_popups(ui.ctx(), out.caret);
         match out.hover {
             Some(i) => ui.ctx().data_mut(|d| {
                 d.insert_temp(egui::Id::new("code_hover_at"), i);
