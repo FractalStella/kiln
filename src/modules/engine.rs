@@ -635,6 +635,7 @@ impl Tab for Engine {
     fn open_path(&mut self, p: &Path, _cx: &mut TabCtx) -> bool {
         if p.join("project.godot").is_file() {
             self.open_game(p.to_path_buf());
+            self.apply_workspace(1);
             self.xf.x.start_open = false;
             true
         } else {

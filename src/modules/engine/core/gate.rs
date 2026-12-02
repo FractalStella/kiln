@@ -96,6 +96,7 @@ impl Engine {
             Follow::Keep => {}
             Follow::Open(game) => {
                 self.open_game(game);
+                self.apply_workspace(1);
                 self.xf.x.gate.picked = false;
             }
             Follow::Close => {
