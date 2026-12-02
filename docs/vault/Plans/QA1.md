@@ -18,7 +18,7 @@ Rule: work through these one by one, commit and push each fix, no tests until al
 
 ## Forge
 - [x] Q7 (2026-12-02) Scripts outline: hide addon scripts (res://addons) by default, show only the user's scripts.
-- [ ] Q16 Drag a scene from the assets onto the scene tree to instance it.
+- [x] Q16 (2026-12-02) Drag a scene from the assets onto the scene tree to instance it.
 - [x] Q17 (2026-12-02) Add scene list: do not list the scene you are in.
 - [ ] Q18 An instanced DialogueBox scene does not resize properly in the main scene.
 - [ ] Q20 Godot's top toolbar tools for Control and 3D nodes (anchor presets, container sizing, mesh tools, snapping helpers): add them all.

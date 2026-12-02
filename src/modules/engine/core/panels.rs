@@ -765,7 +765,17 @@ impl Engine {
         egui::ScrollArea::vertical().id_salt("eng_tree").max_height(h).auto_shrink([false, false]).show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 0.0;
             match &this.scene {
-                Some(s) if !s.tree.is_null() => this.tree_row(ui, &s.tree, 0, 0, 1, acts),
+                Some(s) if !s.tree.is_null() => {
+                    this.tree_row(ui, &s.tree, 0, 0, 1, acts);
+                    let (rect, spot) = ui.allocate_exact_size(ui.available_size().max(vec2(40.0, 60.0)), egui::Sense::hover());
+                    if spot.dnd_hover_payload::<String>().is_some_and(|p| p.starts_with("res://") || p.starts_with("part:")) {
+                        ui.painter().rect_filled(rect, 4.0, theme::EMBER_DIM.gamma_multiply(0.35));
+                        ui.painter().text(rect.center_top() + vec2(0.0, 18.0), egui::Align2::CENTER_CENTER, "Drop here to place it in the scene", egui::FontId::proportional(12.0), theme::BONE);
+                    }
+                    if let Some(p) = spot.dnd_release_payload::<String>() {
+                        drop_into_node(acts, ".", &p);
+                    }
+                }
                 _ => {
                     crate::forge_ui::empty(ui, "nodes", "No scene open", "Open one from Files.");
                 }
@@ -1239,16 +1249,8 @@ impl Engine {
             resp.dnd_set_drag_payload(path.clone());
         }
         if let Some(p) = resp.dnd_release_payload::<String>() {
-            if let Some(id) = p.strip_prefix("part:") {
-                acts.push(Act::Part(super::parts_ui::PartCmd::Add(id.to_string(), Some(path.clone()))));
-            } else if p.starts_with("res://") {
-                if p.ends_with(".tscn") || p.ends_with(".scn") {
-                    acts.push(Act::Call("instance", json!([path.clone(), (*p).clone()]), Rk::Mut));
-                } else if [".png", ".jpg", ".jpeg", ".webp", ".svg"].iter().any(|e| p.ends_with(e)) {
-                    acts.push(Act::Call("add_image", json!([path.clone(), (*p).clone()]), Rk::Mut));
-                } else if [".glb", ".gltf", ".fbx"].iter().any(|e| p.ends_with(e)) {
-                    acts.push(Act::Call("instance", json!([path.clone(), (*p).clone()]), Rk::Mut));
-                }
+            if p.starts_with("res://") || p.starts_with("part:") {
+                drop_into_node(acts, &path, &p);
             } else if *p != path {
                 acts.push(Act::Reparent((*p).clone(), path.clone()));
             }
@@ -2441,6 +2443,16 @@ pub(super) fn scene_kind(class: &str) -> String {
         "Control" => "screen".into(),
         "Node" | "" => "scene".into(),
         other => format!("{} scene", super::kinds::label(other).to_lowercase()),
+    }
+}
+
+pub(super) fn drop_into_node(acts: &mut Vec<Act>, path: &str, p: &str) {
+    if let Some(id) = p.strip_prefix("part:") {
+        acts.push(Act::Part(super::parts_ui::PartCmd::Add(id.to_string(), Some(path.to_string()))));
+    } else if p.ends_with(".tscn") || p.ends_with(".scn") || [".glb", ".gltf", ".fbx"].iter().any(|e| p.ends_with(e)) {
+        acts.push(Act::Call("instance", json!([path, p]), Rk::Mut));
+    } else if [".png", ".jpg", ".jpeg", ".webp", ".svg"].iter().any(|e| p.ends_with(e)) {
+        acts.push(Act::Call("add_image", json!([path, p]), Rk::Mut));
     }
 }
 
