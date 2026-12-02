@@ -182,17 +182,24 @@ pub(super) fn spin(
     if resp.hovered() || resp.dragged() {
         ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeHorizontal);
     }
+    let drag_id = id.with("spin_drag");
+    if resp.drag_started() {
+        ui.data_mut(|d| d.insert_temp(drag_id, (*value, 0.0f64)));
+    }
     if resp.dragged() {
-        let dx = resp.drag_delta().x as f64;
+        let (start, moved): (f64, f64) = ui.data(|d| d.get_temp(drag_id)).unwrap_or((*value, 0.0));
+        let fine = ui.input(|i| i.modifiers.shift);
+        let moved = moved + resp.drag_delta().x as f64 * if fine { 0.1 } else { 1.0 };
+        ui.data_mut(|d| d.insert_temp(drag_id, (start, moved)));
+        let dx = moved;
         let per_pixel = match range {
             Some((low, high)) => (high - low) / (rect.width() as f64).max(1.0),
             None => {
-                let base = if step > 0.0 { step } else { 0.1 };
-                base * if ui.input(|i| i.modifiers.shift) { 0.1 } else { 1.0 }
+                if step > 0.0 { step } else { 0.1 }
             }
         };
         if dx != 0.0 {
-            let mut next = *value + dx * per_pixel;
+            let mut next = start + dx * per_pixel;
             if step > 0.0 {
                 next = (next / step).round() * step;
             }
