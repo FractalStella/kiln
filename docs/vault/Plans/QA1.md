@@ -43,7 +43,7 @@ Rule: work through these one by one, commit and push each fix, no tests until al
 ## Assets, files, git, board, look
 - [ ] Q3 Files panel: purple placeholder bars over file names in the tree and grid (missing icon/thumbnail drawing).
 - [ ] Q4 Folders cannot be deleted.
-- [ ] Q5 Scene thumbnail previews are squashed (keep the aspect ratio).
+- [x] Q5 (2026-12-02: thumbnails fitted by aspect in grid, list, hover, details) Scene thumbnail previews are squashed (keep the aspect ratio).
 - [ ] Q27 Assets: the .gd generated from a .kn shows as a child of the .kn, not as its own file.
 - [ ] Q31 "Connect GitHub" does nothing (maybe already logged in: then say so).
 - [ ] Q32 Board: Ctrl+Enter adds another card.

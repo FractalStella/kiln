@@ -157,6 +157,17 @@ pub(super) fn thumb(ctx: &egui::Context, project: &Path, relative: &str, budget:
     None
 }
 
+pub(super) fn fitted(ctx: &egui::Context, project: &Path, relative: &str, area: Rect) -> Rect {
+    let id: egui::Id = egui::Id::new(("lib_thumb", relative, super::libx::modified(&project.join(relative.trim_start_matches("res://")))));
+    let Some(ThumbState::Ready(Some(handle))) = ctx.data(|data| data.get_temp::<ThumbState>(id)) else { return area };
+    let [w, h] = handle.size();
+    if w == 0 || h == 0 {
+        return area;
+    }
+    let scale: f32 = (area.width() / w as f32).min(area.height() / h as f32);
+    Rect::from_center_size(area.center(), vec2(w as f32 * scale, h as f32 * scale))
+}
+
 pub(super) fn new_scene_menu(ui: &mut egui::Ui, dir: &Path, acts: &mut Vec<Act>) {
     for (index, (label, tip)) in
         [("Flat scene", "A 2D world"), ("3D scene", "A 3D world"), ("Screen scene", "Menus and HUDs"), ("Empty scene", "Just a root node")]
@@ -989,13 +1000,14 @@ impl Engine {
                     _ => None,
                 };
                 let mut one: u32 = 1;
-                let texture: Option<TextureId> = picture.and_then(|relative| thumb(ui.ctx(), &project, &relative, &mut one));
+                let texture: Option<TextureId> = picture.as_ref().and_then(|relative| thumb(ui.ctx(), &project, relative, &mut one));
+                let shape: Option<egui::Vec2> = picture.as_ref().map(|relative| fitted(ui.ctx(), &project, relative, Rect::from_min_size(pos2(0.0, 0.0), vec2(1000.0, 1000.0))).size());
                 egui::Panel::right(ui.id().with("lib_details"))
                     .resizable(false)
                     .exact_size(if narrow { 180.0 } else { 224.0 })
                     .frame(egui::Frame::NONE.fill(theme::INK0).corner_radius(6).inner_margin(egui::Margin::same(10)))
                     .show_inside(ui, |ui| {
-                        self.library_details(ui, acts, &project, &path, texture, class_label(class));
+                        self.library_details(ui, acts, &project, &path, texture, shape, class_label(class));
                     });
             }
         }
@@ -1093,7 +1105,7 @@ impl Engine {
                                         super::library_bar::checker(&painter, picture);
                                         painter.image(
                                             id,
-                                            picture.shrink(1.0),
+                                            entry.thumb.as_ref().map_or(picture.shrink(1.0), |r| fitted(&ctx, &project, r, picture.shrink(1.0))),
                                             Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
                                             Color32::WHITE,
                                         );
@@ -1197,9 +1209,10 @@ impl Engine {
                                         .and_then(|relative| thumb(&ctx, &project, relative, &mut budget))
                                     {
                                         Some(id) => {
+                                            let slot = Rect::from_center_size(rect.left_center() + vec2(17.0, 0.0), vec2(20.0, 20.0));
                                             painter.image(
                                                 id,
-                                                Rect::from_center_size(rect.left_center() + vec2(17.0, 0.0), vec2(20.0, 20.0)),
+                                                entry.thumb.as_ref().map_or(slot, |r| fitted(&ctx, &project, r, slot)),
                                                 Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
                                                 Color32::WHITE,
                                             );
@@ -1334,7 +1347,8 @@ Double-click to open. Drop files on it to move them in.",
                                             entry.thumb.as_ref().and_then(|relative| thumb(ui.ctx(), &project, relative, &mut 1))
                                         {
                                             let (r, _) = ui.allocate_exact_size(vec2(180.0, 140.0), egui::Sense::hover());
-                                            ui.painter().image(id, r, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
+                                            let shown = entry.thumb.as_ref().map_or(r, |t| fitted(ui.ctx(), &project, t, r));
+                                            ui.painter().image(id, shown, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
                                         }
                                     } else {
                                         super::file_kinds::hover_preview(ui, path);

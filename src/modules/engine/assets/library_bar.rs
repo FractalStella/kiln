@@ -286,6 +286,7 @@ impl Engine {
         project: &Path,
         path: &Path,
         texture: Option<egui::TextureId>,
+        shape: Option<egui::Vec2>,
         class_name: &str,
     ) {
         let resource = res_path(project, path);
@@ -300,7 +301,7 @@ impl Engine {
             if tall > 0.0 {
                 checker(ui.painter(), preview);
             }
-            let size = picture_size(path);
+            let size = picture_size(path).or(shape.map(|s| (s.x as u32, s.y as u32)));
             match texture.filter(|_| tall > 0.0) {
                 Some(id) => {
                     let inner = preview.shrink(6.0);
