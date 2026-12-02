@@ -45,7 +45,7 @@ Forge, the Kiln game engine, is a general-purpose game engine for 2D and 3D. A n
 - Panels at the bottom: Output, Problems, Animation, Tiles (paint maps from a sprite sheet), Frames (sprite animations), Audio (buses and effects), Debugger, Source control.
 - **Projects** has full git (stage, diff, stash, tags, merge, conflicts), GitHub issues and pull requests, builds and publishing. Signed in to GitHub, the list also shows repositories that are not on this computer (filter **Not cloned**); select one and choose **Clone**.
 - Other editors can use the Ember language server: `kiln-native --lsp`.
-- Two editions: **Full** (with the engine) and **Studio** (every creative module, no engine). See the licence in EULA.md.
+- Two editions: **Kiln Studio** (with the engine) and **Kiln** (every creative module, no engine). See the licence in EULA.md.
 
 ## Working as a team with git
 - **Settings**, **Git Tracker** and **Team** are not modules: they open on top of your work from the top bar (the **Settings** menu, the **Git** button that shows your branch and changed files, and your name).
