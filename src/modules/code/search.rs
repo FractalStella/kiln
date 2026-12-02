@@ -89,12 +89,18 @@ pub fn template_for(root: &Path, file: &Path) -> String {
     let stem = file.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
     match file.extension().and_then(|e| e.to_str()).unwrap_or("") {
         "cs" => {
-            let mut ns: Vec<String> = vec![crate::csharp::identifier(&root.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "App".into()))];
+            let mut ns: Vec<String> = vec![crate::csharp::identifier(
+                &root.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "App".into()),
+            )];
             if let Some(dir) = file.parent().and_then(|p| p.strip_prefix(root).ok()) {
                 ns.extend(dir.components().map(|c| crate::csharp::identifier(&c.as_os_str().to_string_lossy())));
             }
             let name = crate::csharp::identifier(&stem);
-            let kind = if name.len() > 1 && name.starts_with('I') && name.chars().nth(1).is_some_and(|c| c.is_uppercase()) { "interface" } else { "class" };
+            let kind = if name.len() > 1 && name.starts_with('I') && name.chars().nth(1).is_some_and(|c| c.is_uppercase()) {
+                "interface"
+            } else {
+                "class"
+            };
             format!("namespace {};\n\npublic {kind} {name}\n{{\n}}\n", ns.join("."))
         }
         _ => String::new(),

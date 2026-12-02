@@ -5,6 +5,7 @@ mod history;
 mod nav;
 mod prefs;
 pub mod run;
+mod sample;
 mod search;
 pub mod tree;
 
@@ -729,7 +730,9 @@ impl Code {
                 if self.bottom == Bottom::Output && theme::quiet_button(ui, "Clear", "Clear the output").clicked() {
                     self.output.clear();
                 }
-                if self.bottom == Bottom::Problems && theme::quiet_button(ui, "Check everything", "Build or check the whole folder").clicked() {
+                if self.bottom == Bottom::Problems
+                    && theme::quiet_button(ui, "Check everything", "Build or check the whole folder").clicked()
+                {
                     self.pending = Some("check");
                 }
                 let input = self.stdin_file.as_ref().and_then(|f| f.file_name()).map(|n| n.to_string_lossy().into_owned());
@@ -985,6 +988,31 @@ impl Tab for Code {
         }
         self.open_file(p, None)
     }
+    fn test_scenario(&mut self, _cx: &mut TabCtx) {
+        let dir = std::env::temp_dir().join(format!("kiln_code_sample_{}", std::process::id())).join("Tally");
+        let _ = std::fs::create_dir_all(dir.join("Parsing"));
+        let _ = std::fs::write(dir.join("Tally.csproj"), sample::CSPROJ);
+        let _ = std::fs::write(dir.join("Program.cs"), sample::PROGRAM);
+        let _ = std::fs::write(dir.join("Parsing").join("Lexer.cs"), sample::LEXER);
+        let _ = std::fs::write(dir.join("notes.py"), "def total(xs):\n    return sum(xs)\n");
+        self.docs.clear();
+        self.open_folder(dir.clone());
+        self.open_file(&dir.join("Parsing").join("Lexer.cs"), None);
+        self.open_file(&dir.join("Program.cs"), Some((4, 0)));
+        if let Some(d) = self.docs.get_mut(self.cur) {
+            d.diags.push(crate::ember::Diag {
+                line: 6,
+                col: 8,
+                end: 13,
+                msg: "CS0103: The name 'tota' does not exist in the current context".into(),
+                warn: false,
+                code: None,
+            });
+        }
+        self.dbg.bps.insert(dir.join("Program.cs"), vec![crate::lang::debug::Breakpoint::at(5)]);
+        self.output = vec!["> dotnet run Tally.csproj".into(), "Total: 42".into(), "Done in 0.84 s".into()];
+        self.last_run = Some((Some(0), Duration::from_millis(840)));
+    }
     fn commands(&self) -> Vec<(String, String)> {
         vec![
             ("code_open_folder".into(), "Open folder".into()),
@@ -1096,3 +1124,7 @@ impl Tab for Code {
         self.views_windows(&ctx);
     }
 }
+
+#[cfg(test)]
+#[path = "../../tests/unit/modules/code/e2e_tests.rs"]
+mod e2e_tests;
