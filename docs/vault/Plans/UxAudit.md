@@ -10,3 +10,11 @@
 - Segmented controls (Board/List/Calendar..., Record/Edit/...) have no icons.
 - Forge's own "Settings" workspace shares its name with the global Settings (renaming breaks e2e labels).
 - Menus (File, Edit) items without icons.
+
+## Added later (2026-12-02)
+- Menus: theme::menu_item gives every Forge/shell/stage/layout menu entry an icon and colour from its label (infer_glyph).
+- Toolbars: Forge view toolbar is colour-coded; Layout, Mesh, Sprite, Bones, View, Arrange are icons with picture popups. Debug toolbar is coloured icon buttons. Nodes panel header has instance-scene and new-script icons.
+- Segmented controls: the active segment takes the colour of what it names.
+- Settings and account: Ctrl+, opens Preferences; Ctrl+K finds Settings, Account and team, Looks and storage, Git Tracker.
+- Forge Home shows a banner with Install now when a package is missing on this computer.
+- Open: Forge's own "Settings" workspace shares a name with the global Settings (renaming breaks e2e labels).
