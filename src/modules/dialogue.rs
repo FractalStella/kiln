@@ -1514,41 +1514,68 @@ impl DialogueTab {
     fn playtest(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
         let mut act: Option<u8> = None;
         let mut choose = None;
-        egui::Frame::new().fill(crate::theme::PANEL_BG).stroke(egui::Stroke::new(2.0, FRAME)).inner_margin(8.0).show(ui, |ui| {
-            ui.set_min_height(if self.stage.active { 112.0 } else { 40.0 });
-            ui.set_width(ui.available_width());
-            ui.horizontal_top(|ui| {
-                if !self.stage.active {
-                    ui.label(RichText::new("Press Start to play.").color(DIM));
-                }
-                if let Some(t) = self.stage.face.and_then(|t| self.images.tex(ctx, t)) {
-                    let (r, _) = ui.allocate_exact_size(vec2(96.0, 96.0), egui::Sense::hover());
-                    ui.painter().image(t, r, egui::Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
-                }
-                ui.vertical(|ui| {
-                    if self.stage.active {
-                        ui.label(RichText::new(&self.stage.who).strong().color(self.stage.color.unwrap_or(BONE)));
+        let wide = ui.available_width();
+        let box_h = if self.stage.active { (wide * 0.3).clamp(120.0, 190.0) } else { 52.0 };
+        egui::Frame::new()
+            .fill(Color32::from_rgb(20, 15, 14))
+            .stroke(egui::Stroke::new(1.0, FRAME))
+            .corner_radius(10.0)
+            .inner_margin(egui::Margin::symmetric(16, 12))
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.set_min_height(box_h - 24.0);
+                ui.horizontal_top(|ui| {
+                    ui.spacing_mut().item_spacing.x = 14.0;
+                    if !self.stage.active {
+                        ui.label(RichText::new("Press Start to play").color(DIM));
                     }
-                    let vis = runner::visible_len(&self.stage.full);
-                    let shown = self.stage.shown;
-                    let text = if shown >= vis as f32 {
-                        self.stage.full.clone()
-                    } else {
-                        runner::type_prefix(&self.stage.full, shown as usize + 1)
-                    };
-                    let resp = ui.add(egui::Label::new(bbcode_job(&text, ui.available_width())).sense(egui::Sense::click()));
-                    if resp.clicked() {
-                        act = Some(1);
+                    if let Some(t) = self.stage.face.and_then(|t| self.images.tex(ctx, t)) {
+                        let (r, _) = ui.allocate_exact_size(vec2(88.0, 88.0), egui::Sense::hover());
+                        ui.painter().rect_filled(r.expand(2.0), 8.0, Color32::from_rgb(34, 26, 24));
+                        ui.painter().image(t, r, egui::Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
                     }
+                    ui.vertical(|ui| {
+                        ui.spacing_mut().item_spacing.y = 6.0;
+                        if self.stage.active && !self.stage.who.is_empty() {
+                            ui.label(RichText::new(&self.stage.who).size(14.0).strong().color(self.stage.color.unwrap_or(BONE)));
+                        }
+                        let vis = runner::visible_len(&self.stage.full);
+                        let shown = self.stage.shown;
+                        let done = shown >= vis as f32;
+                        let text = if done { self.stage.full.clone() } else { runner::type_prefix(&self.stage.full, shown as usize + 1) };
+                        let resp = ui.add(egui::Label::new(bbcode_job(&text, (ui.available_width() - 4.0).max(60.0))).sense(egui::Sense::click()));
+                        if resp.clicked() {
+                            act = Some(1);
+                        }
+                        if self.stage.active && done && self.stage.choices.is_empty() {
+                            let blink = (ctx.input(|i| i.time) * 2.0) as i64 % 2 == 0;
+                            ui.label(RichText::new(if blink { "▼  click, Space or Enter" } else { "    click, Space or Enter" }).size(11.0).color(DIM));
+                            ctx.request_repaint_after(std::time::Duration::from_millis(500));
+                        }
+                    });
                 });
             });
-        });
-        ui.add_space(4.0);
+        ui.add_space(8.0);
         for (i, c) in self.stage.choices.iter().enumerate() {
-            if ui.add_sized([ui.available_width(), 22.0], egui::Button::new(c)).clicked() {
+            let label = RichText::new(format!("{}   {}", i + 1, c)).size(13.5);
+            if ui.add_sized([ui.available_width(), 30.0], egui::Button::new(label).corner_radius(6.0)).clicked() {
                 choose = Some(i);
             }
+            ui.add_space(4.0);
         }
+        if self.stage.active && !ctx.egui_wants_keyboard_input() {
+            let (go, pick) = ctx.input(|i| {
+                let go = i.key_pressed(egui::Key::Space) || i.key_pressed(egui::Key::Enter);
+                let nums = [egui::Key::Num1, egui::Key::Num2, egui::Key::Num3, egui::Key::Num4, egui::Key::Num5, egui::Key::Num6, egui::Key::Num7, egui::Key::Num8, egui::Key::Num9];
+                (go, nums.iter().position(|k| i.key_pressed(*k)))
+            });
+            if let Some(n) = pick.filter(|n| *n < self.stage.choices.len()) {
+                choose = Some(n);
+            } else if go && self.stage.choices.is_empty() {
+                act = Some(1);
+            }
+        }
+        ui.add_space(6.0);
         ui.horizontal_wrapped(|ui| {
             if ui.add(egui::Button::new("Start").fill(ACTION_FILL)).clicked() {
                 act = Some(2);

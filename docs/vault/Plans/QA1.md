@@ -34,7 +34,7 @@ Rule: work through these one by one, commit and push each fix, no tests until al
 - [ ] Q39 Camera preview is always visible (can be hidden, but easy to find again).
 
 ## Story / dialogue
-- [ ] Q6 The visual novel player from Story: margins, box size, input, overall look.
+- [x] Q6 (2026-12-02) The visual novel player from Story: margins, box size, input, overall look.
 - [ ] Q14 Opening a story file duplicates every character and conversation (created again on each open, maybe via Forge).
 - [ ] Q15 Story nodes change size while editing: keep the size (make the base node bigger if needed).
 - [x] Q19 (2026-12-02) No dialogue file: show a warning.
