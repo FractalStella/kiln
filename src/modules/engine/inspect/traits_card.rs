@@ -140,6 +140,24 @@ impl Engine {
                 }
             });
         };
+        let keyable: bool = self.show_bottom
+            && self.bottom == Bottom::Anim
+            && !self.anim_for.is_empty()
+            && !self.anim_cur.is_empty()
+            && self.sub.is_empty()
+            && self.sel != self.anim_for
+            && matches!(item.t, 1..=3 | 4 | 5..=20 | 21);
+        let key_slot = |ui: &mut egui::Ui, acts: &mut Vec<Act>| {
+            if keyable
+                && ui
+                    .add_sized([24.0, 24.0], egui::Button::new(RichText::new("◆").size(11.0).color(theme::EMBER_HI)).min_size(vec2(24.0, 24.0)))
+                    .on_hover_text(format!("Key {} at {:.2} s in {}", item.n, self.anim_time, self.anim_cur))
+                    .clicked()
+            {
+                acts.push(Act::Call("anim_key", json!([self.anim_for.clone(), self.anim_cur.clone(), self.sel.clone(), item.n.clone(), self.anim_time]), Rk::Toast));
+                acts.push(Act::Call("anims", json!([self.anim_for.clone()]), Rk::Anims));
+            }
+        };
         let reset_slot = |ui: &mut egui::Ui| -> bool {
             changed
                 && ui
@@ -158,13 +176,14 @@ impl Engine {
                 if reset_slot(ui) {
                     revert = true;
                 }
+                key_slot(ui, acts);
             });
             out = prop_edit(ui, item, salt, &self.resclasses, want_classes, pk);
             ui.add_space(3.0);
         } else {
             theme::row(ui, |ui| {
                 name_column(ui, label_width, acts);
-                let value_width = (ui.available_width().min(edge - ui.cursor().left()) - if changed { 34.0 } else { 2.0 }).max(40.0);
+                let value_width = (ui.available_width().min(edge - ui.cursor().left()) - if changed { 34.0 } else { 2.0 } - if keyable { 28.0 } else { 0.0 }).max(40.0);
                 let area = egui::Rect::from_min_size(ui.cursor().min, vec2(value_width, theme::ROW_H));
                 let mut child =
                     ui.new_child(egui::UiBuilder::new().max_rect(area).layout(egui::Layout::left_to_right(egui::Align::Center)));
@@ -215,6 +234,7 @@ impl Engine {
                 if reset_slot(ui) {
                     revert = true;
                 }
+                key_slot(ui, acts);
             });
         }
         if matches!(out, Out::Toggle) {
