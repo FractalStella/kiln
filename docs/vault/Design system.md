@@ -32,7 +32,7 @@ already know for that job** (see each module note). Apple-level obviousness: the
 `tool_button` (30x28 icon + rich tooltip), `icon_text_button`, `card()/bar_card()`, `fixed_panel`, `empty_state`, `glyph(painter, id, ..)`
 (icon ids: grep `"[a-z]+" =>` in theme.rs), `drag_value`, `slider`.
 
-## forge kit, 2026-11-25 (`src/forge_ui.rs`, owner said panels looked "bootstrap AI like")
+## forge kit, 2026-11-25 (`src/ui/forge_ui.rs`, owner said panels looked "bootstrap AI like")
 Fired-brick widgets for panels: `slab`/`slab_fold` (bevelled section with a heat line), `brick`/`bricks` (choice tiles with icon well and glaze), `field`/`left_label`, `value`, `heat_meter`, `chip`, `callout` (accent bar), `toggle`, `pick`, `card` (row with icon well), `code_box`, `tip` (hover tooltip with title and body). `theme::section` now has the ember tick and etched line everywhere. Clarity rule (owner, 2026-11-25): every tool says what it is for in one line, labels its inputs with units or an example, has one obvious button, and empty states say what to do first. Every new control gets a `tip`. Links in wrapped text are not underlined (egui draws the underline into the next row at 1.5 line height); they underline on hover. Tests: `the_widgets_lay_out_without_overlapping_text`, e2e overlap tests at widths 420-1400.
 
 ## Look, 2026-11-17 (owner liked brushfactory.co's calm, clean feel; adapted, not copied)

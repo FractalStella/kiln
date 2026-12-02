@@ -98,7 +98,7 @@ DESIGN mode is one pannable, zoomable canvas showing the tile repeated forever (
   yet it publishes `v<version>` to kiln-releases. So: bump the version, push, and the release appears. Actions > "Build and release" > Run workflow
   re-uploads the current version. Needs the `RELEASES_TOKEN` secret (fine-grained token, Contents read/write on kiln-releases).
 - The app checks the latest release at start (not for builds run from `target/`), shows "Update to x.y.z" under the workspace rail, downloads the
-  binary for this platform next to the running one, swaps it in and restarts on request (`src/update.rs`). Click the version label to check by hand.
+  binary for this platform next to the running one, swaps it in and restarts on request (`src/platform/update.rs`). Click the version label to check by hand.
 - Windows keeps its settings in `%APPDATA%\Kiln`.
 
 ## Godot export (Rig 2D and 3D bundles)
@@ -125,7 +125,7 @@ Every side panel's contents go through `theme::fixed_panel`, so content can neve
 `KILN_GODOT_DUMP=dir cargo test --release dump_godot_exports -- --ignored`, then `tests/godot_export/run.sh dir`. Writes real exports with every feature, imports them in a real headless Godot, loads every script, shader, scene and resource, checks the nodes, runs the scenes, plays a clip's sound and plays a dialogue through. It opens no window. Run it after changing anything Kiln exports for Godot.
 
 ## Engine settings
-`src/unity/godot_table.rs` (generated) and `unity_table.rs` list every plain setting of each engine. `props_ui` shows them; only changed values are stored and exported. URP Volume overrides are set by reflection so Kiln's scripts compile without URP.
+`src/services/unity/godot_table.rs` (generated) and `unity_table.rs` list every plain setting of each engine. `props_ui` shows them; only changed values are stored and exported. URP Volume overrides are set by reflection so Kiln's scripts compile without URP.
 
 ## Kiln Studio and Kiln
 `./install.sh` installs **Kiln Studio** (every module plus the game engine). `./install.sh --kiln` installs **Kiln** (modules only, no engine). The engine is a patched Godot 4.7; the patches are in `engine-patch/` and rebuilding it is described in `docs/vault/Brain/Gotchas.md`.

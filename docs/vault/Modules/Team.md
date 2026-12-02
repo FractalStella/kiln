@@ -1,6 +1,6 @@
 # Team
 
-src/team.rs (team.json in the data folder), src/modules/teamtab.rs.
+src/project/team.rs (team.json in the data folder), src/modules/teamtab.rs.
 
 ## Changes from the 2026-11-29 sweeps
 
