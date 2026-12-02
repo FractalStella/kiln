@@ -1,6 +1,7 @@
 use super::*;
-use eframe::egui::text::{LayoutJob, LayoutSection, TextFormat};
-use eframe::egui::{Color32, FontId, Rect, RichText, pos2, vec2};
+#[cfg(test)]
+use eframe::egui::FontId;
+use eframe::egui::{Rect, RichText, pos2, vec2};
 use std::collections::{BTreeMap, BTreeSet};
 pub(super) use crate::ui::code::{carets::*, drag::*, fold::*, outline::*, refactor::*, spelling::*};
 pub(super) use crate::ui::code::text::{convert_indent, ide_word, trim_lines};

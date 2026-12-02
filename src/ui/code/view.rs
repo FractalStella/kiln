@@ -1,0 +1,243 @@
+use super::highlight::zig;
+use super::text::{char_idx, line_col};
+use crate::ember::Diag;
+use crate::ui::theme;
+use eframe::egui::{self, Color32, FontId, Rect, Stroke, pos2, text::CCursor, vec2};
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
+
+pub const GUTTER_W: f32 = 60.0;
+
+pub struct Gutter<'a> {
+    pub hidden: &'a BTreeSet<usize>,
+    pub marks: &'a BTreeSet<usize>,
+    pub folds: &'a BTreeSet<usize>,
+    pub foldable: bool,
+    pub source_lines: &'a [&'a str],
+    pub cur_line: usize,
+    pub focused: bool,
+    pub line_numbers: bool,
+    pub exec: Option<u32>,
+    pub diags: &'a [Diag],
+    pub breakpoint: &'a dyn Fn(u32) -> Option<bool>,
+}
+
+#[derive(Default)]
+pub struct GutterHit {
+    pub click: Option<u32>,
+    pub fold: Option<u32>,
+    pub rclick: Option<u32>,
+}
+
+pub fn gutter_rect(gx: f32, edit: Rect) -> Rect {
+    Rect::from_min_max(pos2(gx, edit.top()), pos2(gx + GUTTER_W, edit.bottom()))
+}
+
+pub fn paint_gutter(ui: &egui::Ui, galley: &Arc<egui::Galley>, top: egui::Pos2, gx: f32, gutter: Rect, g: &Gutter) {
+    let painter = ui.painter();
+    let mut line = 0u32;
+    let mut line_start: bool = true;
+    for row in &galley.rows {
+        let y = top.y + row.pos.y;
+        if g.hidden.contains(&(line as usize)) {
+            if row.ends_with_newline {
+                line += 1;
+                line_start = true;
+            }
+            continue;
+        }
+        if line_start {
+            let at = line as usize;
+            if g.marks.contains(&at) {
+                painter.rect_filled(
+                    Rect::from_min_size(pos2(gx, y + 2.0), vec2(3.0, (row.height() - 4.0).max(2.0))),
+                    1.0,
+                    Color32::from_rgb(96, 170, 240),
+                );
+            }
+            if g.foldable
+                && (g.folds.contains(&at) || (ui.rect_contains_pointer(gutter) && super::fold::block_end(g.source_lines, at).is_some()))
+            {
+                let mark = if g.folds.contains(&at) { "▸" } else { "▾" };
+                painter.text(
+                    pos2(gx + 57.0, y + row.height() * 0.5),
+                    egui::Align2::CENTER_CENTER,
+                    mark,
+                    FontId::monospace(11.0),
+                    if g.folds.contains(&at) { theme::EMBER_HI } else { theme::BONE3 },
+                );
+            }
+        }
+        let numbered: bool = line_start && g.line_numbers;
+        line_start = row.ends_with_newline;
+        if line as usize == g.cur_line && g.focused {
+            painter.rect_filled(Rect::from_min_size(pos2(gx + 56.0, y), vec2(2000.0, row.height())), 0.0, Color32::from_white_alpha(8));
+        }
+        if g.exec == Some(line) {
+            painter.rect_filled(Rect::from_min_size(pos2(gx, y), vec2(2400.0, row.height())), 0.0, theme::EMBER.gamma_multiply(0.22));
+        }
+        let mid = pos2(gx + 9.0, y + row.height() * 0.5);
+        let bp: Option<bool> = (g.breakpoint)(line);
+        if let Some(conditional) = bp {
+            painter.circle_filled(mid, 5.0, if conditional { Color32::from_rgb(235, 165, 50) } else { Color32::from_rgb(225, 70, 60) });
+        }
+        if g.exec == Some(line) {
+            painter.add(egui::Shape::convex_polygon(
+                vec![mid + vec2(-3.0, -4.5), mid + vec2(4.5, 0.0), mid + vec2(-3.0, 4.5)],
+                if bp.is_some() { Color32::WHITE } else { theme::EMBER_HI },
+                Stroke::NONE,
+            ));
+        }
+        if let Some(d) = g.diags.iter().filter(|d| d.line == line).max_by_key(|d| !d.warn) {
+            painter.circle_filled(
+                pos2(gx + 22.0, y + row.height() * 0.5),
+                3.0,
+                if d.warn { crate::theme::WARN } else { crate::theme::DANGER },
+            );
+        }
+        if numbered {
+            painter.text(
+                pos2(gx + 50.0, y + row.height() * 0.5),
+                egui::Align2::RIGHT_CENTER,
+                (line + 1).to_string(),
+                FontId::monospace(12.0),
+                if line as usize == g.cur_line { theme::BONE } else { theme::BONE3 },
+            );
+        }
+        if row.ends_with_newline {
+            line += 1;
+        }
+    }
+}
+
+pub fn gutter_hit(
+    ui: &egui::Ui,
+    id: egui::Id,
+    galley: &Arc<egui::Galley>,
+    top: egui::Pos2,
+    gx: f32,
+    gutter: Rect,
+    hidden: &BTreeSet<usize>,
+    source_lines: &[&str],
+) -> GutterHit {
+    let mut hit = GutterHit::default();
+    let gr = ui.interact(gutter, id, egui::Sense::click());
+    if gr.secondary_clicked() {
+        if let Some(p) = gr.interact_pointer_pos() {
+            let mut l = 0u32;
+            for row in &galley.rows {
+                let y = top.y + row.pos.y;
+                if p.y >= y && p.y < y + row.height() {
+                    hit.rclick = Some(l);
+                    break;
+                }
+                if row.ends_with_newline {
+                    l += 1;
+                }
+            }
+        }
+    }
+    if gr.clicked() {
+        if let Some(p) = gr.interact_pointer_pos() {
+            let mut l = 0u32;
+            for row in &galley.rows {
+                let y = top.y + row.pos.y;
+                if p.y >= y && p.y < y + row.height() && !hidden.contains(&(l as usize)) {
+                    if p.x > gx + 52.0 && super::fold::block_end(source_lines, l as usize).is_some() {
+                        hit.fold = Some(l);
+                    } else {
+                        hit.click = Some(l);
+                    }
+                    break;
+                }
+                if row.ends_with_newline {
+                    l += 1;
+                }
+            }
+        }
+    }
+    hit
+}
+
+pub fn paint_carets(painter: &egui::Painter, galley: &Arc<egui::Galley>, top: egui::Pos2, carets: &[usize]) {
+    for caret in carets {
+        let rc = galley.pos_from_cursor(CCursor::new(*caret));
+        painter.line_segment([top + rc.left_top().to_vec2(), top + rc.left_bottom().to_vec2()], Stroke::new(1.5, theme::EMBER_HI));
+    }
+}
+
+pub fn paint_diags(
+    painter: &egui::Painter,
+    galley: &Arc<egui::Galley>,
+    top: egui::Pos2,
+    text: &str,
+    diags: &[Diag],
+    hidden: &BTreeSet<usize>,
+) {
+    for d in diags.iter().filter(|d| !hidden.contains(&(d.line as usize))) {
+        let a = char_idx(text, d.line as usize, d.col as usize);
+        let b = char_idx(text, d.line as usize, d.end.max(d.col + 1) as usize);
+        let (ra, rb) = (galley.pos_from_cursor(CCursor::new(a)), galley.pos_from_cursor(CCursor::new(b)));
+        if (ra.min.y - rb.min.y).abs() < 1.0 {
+            zig(
+                painter,
+                top + vec2(ra.min.x, ra.max.y - 1.0),
+                top + vec2(rb.min.x.max(ra.min.x + 6.0), ra.max.y - 1.0),
+                if d.warn { crate::theme::WARN } else { crate::theme::DANGER },
+            );
+        }
+    }
+    let mut lens: BTreeMap<u32, &Diag> = BTreeMap::new();
+    for d in diags.iter().filter(|d| !hidden.contains(&(d.line as usize))) {
+        let keep = lens.get(&d.line).is_none_or(|old| old.warn && !d.warn);
+        if keep {
+            lens.insert(d.line, d);
+        }
+    }
+    let lens_font = egui::FontId::proportional(12.0);
+    for (line, d) in lens {
+        let end = char_idx(text, line as usize, usize::MAX);
+        let at = galley.pos_from_cursor(CCursor::new(end));
+        let x = top.x + at.max.x + 24.0;
+        let room = painter.clip_rect().right() - x - 8.0;
+        if room < 60.0 {
+            continue;
+        }
+        let ink = if d.warn { crate::theme::WARN } else { crate::theme::DANGER };
+        let first: String = d.msg.lines().next().unwrap_or("").to_string();
+        let shown = crate::theme::elide(painter, &first, &lens_font, room, false);
+        let y = top.y + (at.min.y + at.max.y) * 0.5;
+        let band = Rect::from_min_max(
+            pos2(x - 8.0, top.y + at.min.y + 1.0),
+            pos2(x + room.min(painter.layout_no_wrap(shown.clone(), lens_font.clone(), ink).size().x + 8.0), top.y + at.max.y - 1.0),
+        );
+        painter.rect_filled(band, 3.0, ink.gamma_multiply(0.10));
+        painter.text(pos2(x, y), egui::Align2::LEFT_CENTER, shown, lens_font.clone(), ink.gamma_multiply(0.85));
+    }
+}
+
+pub fn paint_spelling(
+    painter: &egui::Painter,
+    galley: &Arc<egui::Galley>,
+    top: egui::Pos2,
+    text: &str,
+    spans: &[(usize, usize)],
+    hidden: &BTreeSet<usize>,
+) {
+    for &(a, b) in spans {
+        let (ra, rb) = (galley.pos_from_cursor(CCursor::new(a)), galley.pos_from_cursor(CCursor::new(b)));
+        let (la, _) = line_col(text, a);
+        if (ra.min.y - rb.min.y).abs() < 1.0 && !hidden.contains(&la) {
+            zig(painter, top + vec2(ra.min.x, ra.max.y - 1.0), top + vec2(rb.min.x, ra.max.y - 1.0), theme::TEAL);
+        }
+    }
+}
+
+pub fn paint_brackets(painter: &egui::Painter, galley: &Arc<egui::Galley>, top: egui::Pos2, pair: (usize, usize)) {
+    for at in [pair.0, pair.1] {
+        let (start, end) = (galley.pos_from_cursor(CCursor::new(at)), galley.pos_from_cursor(CCursor::new(at + 1)));
+        let cell = Rect::from_min_max(top + start.min.to_vec2(), pos2(top.x + end.min.x.max(start.min.x + 6.0), top.y + start.max.y));
+        painter.rect_filled(cell, 2.0, theme::EMBER.gamma_multiply(0.28));
+        painter.rect_stroke(cell, 2.0, Stroke::new(1.0, theme::EMBER.gamma_multiply(0.7)), egui::StrokeKind::Inside);
+    }
+}

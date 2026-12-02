@@ -1,14 +1,13 @@
 use super::*;
 use crate::ember::{self, Diag, Style, ide};
 use eframe::egui::{
-    FontId, Rect, Stroke, pos2,
-    text::{CCursor, CCursorRange, LayoutJob, TextFormat},
+    FontId, Rect,
+    text::{CCursor, CCursorRange},
     vec2,
 };
 pub(super) use crate::ui::code::highlight::{CODE_THEME, CODE_THEMES, highlight_as};
 #[cfg(test)]
 pub(super) use crate::ui::code::highlight::highlight;
-use crate::ui::code::highlight::zig;
 pub(super) use crate::ui::code::text::{char_idx, hash_of, line_col, splice};
 use crate::ui::code::text::{completed, empty_pair, line_range};
 
@@ -984,148 +983,42 @@ impl Engine {
                                 f.cursor = idx;
                             }
                         }
-                        // gutter
-                        let mut line = 0u32;
                         let bps = self.breakpoints.get(&f.path).cloned().unwrap_or_default();
                         let exec = self.exec.as_ref().filter(|e| e.0 == f.path).map(|e| e.1);
-                        let gutter = Rect::from_min_max(pos2(gx, out.response.rect.top()), pos2(gx + 60.0, out.response.rect.bottom()));
+                        let gutter = crate::ui::code::view::gutter_rect(gx, out.response.rect);
                         let (cur_line, _) = line_col(&f.text, f.cursor);
                         let source_lines: Vec<&str> = f.text.split('\n').collect();
-                        let mut line_start: bool = true;
-                        for row in &galley.rows {
-                            let y = top.y + row.pos.y;
-                            let r = Rect::from_min_size(pos2(gx, y), vec2(56.0, row.height()));
-                            if hidden.contains(&(line as usize)) {
-                                if row.ends_with_newline {
-                                    line += 1;
-                                    line_start = true;
-                                }
-                                continue;
-                            }
-                            if line_start {
-                                let at = line as usize;
-                                if marks.contains(&at) {
-                                    painter.rect_filled(
-                                        Rect::from_min_size(pos2(gx, y + 2.0), vec2(3.0, (row.height() - 4.0).max(2.0))),
-                                        1.0,
-                                        Color32::from_rgb(96, 170, 240),
-                                    );
-                                }
-                                if code
-                                    && (folds.contains(&at)
-                                        || (ui.rect_contains_pointer(gutter) && super::code_extras::block_end(&source_lines, at).is_some()))
-                                {
-                                    let mark = if folds.contains(&at) { "▸" } else { "▾" };
-                                    painter.text(
-                                        pos2(gx + 57.0, y + row.height() * 0.5),
-                                        egui::Align2::CENTER_CENTER,
-                                        mark,
-                                        FontId::monospace(11.0),
-                                        if folds.contains(&at) { theme::EMBER_HI } else { theme::BONE3 },
-                                    );
-                                }
-                            }
-                            let numbered: bool = line_start && prefs.line_numbers;
-                            line_start = row.ends_with_newline;
-                            if line as usize == cur_line && focused {
-                                painter.rect_filled(
-                                    Rect::from_min_size(pos2(gx + 56.0, y), vec2(2000.0, row.height())),
-                                    0.0,
-                                    Color32::from_white_alpha(8),
-                                );
-                            }
-                            if exec == Some(line) {
-                                painter.rect_filled(
-                                    Rect::from_min_size(pos2(gx, y), vec2(2400.0, row.height())),
-                                    0.0,
-                                    theme::EMBER.gamma_multiply(0.22),
-                                );
-                            }
-                            let mid = pos2(gx + 9.0, y + row.height() * 0.5);
-                            if bps.contains(&line) {
-                                let conditional: bool = self
-                                    .bp_target(f, line)
-                                    .is_some_and(|(res, gl)| self.bp_cond.get(&(res, gl)).is_some_and(|c| !c.trim().is_empty()));
-                                painter.circle_filled(
-                                    mid,
-                                    5.0,
-                                    if conditional { Color32::from_rgb(235, 165, 50) } else { Color32::from_rgb(225, 70, 60) },
-                                );
-                            }
-                            if exec == Some(line) {
-                                painter.add(egui::Shape::convex_polygon(
-                                    vec![mid + vec2(-3.0, -4.5), mid + vec2(4.5, 0.0), mid + vec2(-3.0, 4.5)],
-                                    if bps.contains(&line) { Color32::WHITE } else { theme::EMBER_HI },
-                                    Stroke::NONE,
-                                ));
-                            }
-                            if let Some(d) = f.diags.iter().filter(|d| d.line == line).max_by_key(|d| !d.warn) {
-                                painter.circle_filled(
-                                    pos2(gx + 22.0, y + row.height() * 0.5),
-                                    3.0,
-                                    if d.warn { crate::theme::WARN } else { crate::theme::DANGER },
-                                );
-                            }
-                            if numbered {
-                                painter.text(
-                                    pos2(gx + 50.0, y + row.height() * 0.5),
-                                    egui::Align2::RIGHT_CENTER,
-                                    (line + 1).to_string(),
-                                    FontId::monospace(12.0),
-                                    if line as usize == cur_line { theme::BONE } else { theme::BONE3 },
-                                );
-                            }
-                            let _ = r;
-                            if row.ends_with_newline || true {
-                                if row.ends_with_newline {
-                                    line += 1;
-                                }
-                            }
+                        let bp_of = |line: u32| {
+                            bps.contains(&line).then(|| {
+                                self.bp_target(f, line).is_some_and(|(res, gl)| self.bp_cond.get(&(res, gl)).is_some_and(|c| !c.trim().is_empty()))
+                            })
+                        };
+                        let rail = crate::ui::code::view::Gutter {
+                            hidden: &hidden,
+                            marks: &marks,
+                            folds: &folds,
+                            foldable: code,
+                            source_lines: &source_lines,
+                            cur_line,
+                            focused,
+                            line_numbers: prefs.line_numbers,
+                            exec,
+                            diags: &f.diags,
+                            breakpoint: &bp_of,
+                        };
+                        crate::ui::code::view::paint_gutter(ui, &galley, top, gx, gutter, &rail);
+                        let hit = crate::ui::code::view::gutter_hit(ui, id.with("gutter"), &galley, top, gx, gutter, &hidden, &source_lines);
+                        if hit.rclick.is_some() {
+                            gutter_rclick = hit.rclick;
                         }
-                        let gr = ui.interact(gutter, id.with("gutter"), egui::Sense::click());
-                        if gr.secondary_clicked() {
-                            if let Some(p) = gr.interact_pointer_pos() {
-                                let mut l = 0u32;
-                                for row in &galley.rows {
-                                    let y = top.y + row.pos.y;
-                                    if p.y >= y && p.y < y + row.height() {
-                                        gutter_rclick = Some(l);
-                                        break;
-                                    }
-                                    if row.ends_with_newline {
-                                        l += 1;
-                                    }
-                                }
-                            }
+                        if hit.fold.is_some() {
+                            fold_click = hit.fold;
                         }
-                        if gr.clicked() {
-                            if let Some(p) = gr.interact_pointer_pos() {
-                                let mut l = 0u32;
-                                for row in &galley.rows {
-                                    let y = top.y + row.pos.y;
-                                    if p.y >= y && p.y < y + row.height() && !hidden.contains(&(l as usize)) {
-                                        if p.x > gx + 52.0 && super::code_extras::block_end(&source_lines, l as usize).is_some() {
-                                            fold_click = Some(l);
-                                        } else {
-                                            gutter_click = Some(l);
-                                        }
-                                        break;
-                                    }
-                                    if row.ends_with_newline {
-                                        l += 1;
-                                    }
-                                }
-                            }
+                        if hit.click.is_some() {
+                            gutter_click = hit.click;
                         }
-                        // squiggles
                         if !self.xf.x.code.carets.is_empty() && self.xf.x.code.carets_for == f.path {
-                            for caret in &self.xf.x.code.carets {
-                                let rc = galley.pos_from_cursor(CCursor::new(*caret));
-                                painter.line_segment(
-                                    [top + rc.left_top().to_vec2(), top + rc.left_bottom().to_vec2()],
-                                    Stroke::new(1.5, theme::EMBER_HI),
-                                );
-                            }
+                            crate::ui::code::view::paint_carets(painter, &galley, top, &self.xf.x.code.carets);
                         }
                         if out.response.clicked() {
                             if ui.input(|i| i.modifiers.alt) {
@@ -1140,71 +1033,14 @@ impl Engine {
                                 self.xf.x.code.carets.clear();
                             }
                         }
-                        for d in f.diags.iter().filter(|d| !hidden.contains(&(d.line as usize))) {
-                            let a = char_idx(&f.text, d.line as usize, d.col as usize);
-                            let b = char_idx(&f.text, d.line as usize, d.end.max(d.col + 1) as usize);
-                            let (ra, rb) = (galley.pos_from_cursor(CCursor::new(a)), galley.pos_from_cursor(CCursor::new(b)));
-                            if (ra.min.y - rb.min.y).abs() < 1.0 {
-                                zig(
-                                    painter,
-                                    top + vec2(ra.min.x, ra.max.y - 1.0),
-                                    top + vec2(rb.min.x.max(ra.min.x + 6.0), ra.max.y - 1.0),
-                                    if d.warn { crate::theme::WARN } else { crate::theme::DANGER },
-                                );
-                            }
-                        }
-                        {
-                            let mut lens: std::collections::BTreeMap<u32, &crate::ember::Diag> = std::collections::BTreeMap::new();
-                            for d in f.diags.iter().filter(|d| !hidden.contains(&(d.line as usize))) {
-                                let keep = lens.get(&d.line).is_none_or(|old| old.warn && !d.warn);
-                                if keep {
-                                    lens.insert(d.line, d);
-                                }
-                            }
-                            let lens_font = egui::FontId::proportional(12.0);
-                            for (line, d) in lens {
-                                let end = char_idx(&f.text, line as usize, usize::MAX);
-                                let at = galley.pos_from_cursor(CCursor::new(end));
-                                let x = top.x + at.max.x + 24.0;
-                                let room = painter.clip_rect().right() - x - 8.0;
-                                if room < 60.0 {
-                                    continue;
-                                }
-                                let ink = if d.warn { crate::theme::WARN } else { crate::theme::DANGER };
-                                let first: String = d.msg.lines().next().unwrap_or("").to_string();
-                                let shown = crate::theme::elide(painter, &first, &lens_font, room, false);
-                                let y = top.y + (at.min.y + at.max.y) * 0.5;
-                                let band = Rect::from_min_max(pos2(x - 8.0, top.y + at.min.y + 1.0), pos2(x + room.min(painter.layout_no_wrap(shown.clone(), lens_font.clone(), ink).size().x + 8.0), top.y + at.max.y - 1.0));
-                                painter.rect_filled(band, 3.0, ink.gamma_multiply(0.10));
-                                painter.text(pos2(x, y), egui::Align2::LEFT_CENTER, shown, lens_font.clone(), ink.gamma_multiply(0.85));
-                            }
-                        }
+                        crate::ui::code::view::paint_diags(painter, &galley, top, &f.text, &f.diags, &hidden);
                         if prefs.spell_check && code {
-                            for (a, b) in super::code_extras::spelling_marks(&ctx, &f.text, style) {
-                                let (ra, rb) = (galley.pos_from_cursor(CCursor::new(a)), galley.pos_from_cursor(CCursor::new(b)));
-                                let (la, _) = line_col(&f.text, a);
-                                if (ra.min.y - rb.min.y).abs() < 1.0 && !hidden.contains(&la) {
-                                    zig(painter, top + vec2(ra.min.x, ra.max.y - 1.0), top + vec2(rb.min.x, ra.max.y - 1.0), theme::TEAL);
-                                }
-                            }
+                            let spans = super::code_extras::spelling_marks(&ctx, &f.text, style);
+                            crate::ui::code::view::paint_spelling(painter, &galley, top, &f.text, &spans, &hidden);
                         }
                         if focused && code {
-                            if let Some((a, b)) = crate::ui::code::brackets::matching(&f.text, style, f.cursor) {
-                                for at in [a, b] {
-                                    let (start, end) =
-                                        (galley.pos_from_cursor(CCursor::new(at)), galley.pos_from_cursor(CCursor::new(at + 1)));
-                                    let cell = Rect::from_min_max(
-                                        top + start.min.to_vec2(),
-                                        pos2(top.x + end.min.x.max(start.min.x + 6.0), top.y + start.max.y),
-                                    );
-                                    painter.rect_filled(cell, 2.0, theme::EMBER.gamma_multiply(0.28));
-                                    painter.rect_stroke(
-                                        cell,
-                                        2.0,
-                                        Stroke::new(1.0, theme::EMBER.gamma_multiply(0.7)),
-                                        egui::StrokeKind::Inside,
-                                    );
-                                }
+                            if let Some(pair) = crate::ui::code::brackets::matching(&f.text, style, f.cursor) {
+                                crate::ui::code::view::paint_brackets(painter, &galley, top, pair);
                             }
                         }
                         // hover and ctrl+click

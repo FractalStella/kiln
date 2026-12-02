@@ -53,4 +53,4 @@
 
 ## Status
 - Phase 0 done (this note).
-- Phase 1a/1b done: src/ui/code/{text,highlight,brackets,fold,outline,carets,spelling,refactor,drag}.rs (pure helpers; ide_ui and code_extras re-export them). Next: CodeView painting (gutter, squiggles, lens, carets, brackets) out of ide_ui::edit_file.
+- Phase 1a/1b done: src/ui/code/{text,highlight,brackets,fold,outline,carets,spelling,refactor,drag}.rs (pure helpers; ide_ui and code_extras re-export them). Phase 1c done: view.rs (gutter, gutter clicks, carets, squiggles, lens, spelling, brackets). Next: a CodeView widget (TextEdit + layouter + view.rs) the Code module can use without Engine.
