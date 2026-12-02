@@ -38,6 +38,18 @@ impl Engine {
         };
         let attach_to = self.selected_part_attach();
         let scene3: bool = self.scene.as_ref().is_some_and(|sc| sc.is3d);
+        let group_ids: Vec<egui::Id> = self
+            .property_sections(&self.props, "")
+            .iter()
+            .flat_map(|section| section.2.iter().filter(|g| !g.0.is_empty()).map(|g| egui::Id::new(("prop_group", &section.1, &g.0))).collect::<Vec<_>>())
+            .collect();
+        let own_props: Vec<(String, i64, String)> = self
+            .props
+            .iter()
+            .filter(|p| !p.n.is_empty() && p.n != "script" && p.cat.is_empty() && p.group.is_empty() && !(p.t == 24 && p.s.starts_with('[')))
+            .map(|p| (p.n.clone(), p.t, p.s.clone()))
+            .collect();
+        let own_class = self.props_cls.clone();
         ui.horizontal(|ui| {
             let x = &mut self.xf.x;
             let (can_back, can_forward): (bool, bool) = (x.sel_pos > 0, x.sel_pos + 1 < x.sel_hist.len());
@@ -107,6 +119,44 @@ impl Engine {
                         ));
                         ui.close();
                     }
+                    ui.separator();
+                    if ui.button("Expand All").clicked() {
+                        ui.data_mut(|d| {
+                            for id in &group_ids {
+                                d.insert_temp(*id, true);
+                            }
+                        });
+                        ui.close();
+                    }
+                    if ui.button("Collapse All").clicked() {
+                        ui.data_mut(|d| {
+                            for id in &group_ids {
+                                d.insert_temp(*id, false);
+                            }
+                        });
+                        ui.close();
+                    }
+                    let clip_id = egui::Id::new("insp_props_clip");
+                    if ui.button("Copy Properties").clicked() {
+                        ui.data_mut(|d| d.insert_temp(clip_id, (own_class.clone(), own_props.clone())));
+                        ui.close();
+                    }
+                    let clip: Option<(String, Vec<(String, i64, String)>)> = ui.data(|d| d.get_temp(clip_id));
+                    if ui
+                        .add_enabled(clip.is_some(), egui::Button::new("Paste Properties"))
+                        .on_hover_text(clip.as_ref().map_or(String::new(), |c| format!("Copied from a {}", c.0)))
+                        .clicked()
+                    {
+                        if let Some((_, copied)) = clip {
+                            for (name, kind, value) in copied {
+                                if own_props.iter().any(|(n, t, v)| *n == name && *t == kind && *v != value) {
+                                    acts.push(Act::SetProp(name, value));
+                                }
+                            }
+                        }
+                        ui.close();
+                    }
+                    ui.separator();
                     ui.menu_button("History", |ui| {
                         if history.is_empty() {
                             ui.label("Nothing selected yet");
