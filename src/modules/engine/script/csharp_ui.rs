@@ -598,6 +598,7 @@ impl Engine {
                 }
             }
             Reply::Failed { what, message } => notify(Level::Warn, format!("C# could not {what}: {message}")),
+            Reply::Places { .. } | Reply::Symbols { .. } => {}
         }
     }
 

@@ -281,12 +281,16 @@ impl Code {
             s.step_out();
         }
         if kc(Modifiers::COMMAND, Key::F10) {
-            if let Some(d) = self.docs.get(self.cur) {
-                let (line, _) = crate::ui::code::text::line_col(&d.text, d.cursor);
-                let path = d.path.clone();
-                if let Some(s) = &mut self.dbg.session {
-                    s.run_to(&path, line as u32);
-                }
+            self.run_to_cursor();
+        }
+    }
+
+    pub(super) fn run_to_cursor(&mut self) {
+        if let Some(d) = self.docs.get(self.cur) {
+            let (line, _) = crate::ui::code::text::line_col(&d.text, d.cursor);
+            let path = d.path.clone();
+            if let Some(s) = &mut self.dbg.session {
+                s.run_to(&path, line as u32);
             }
         }
     }

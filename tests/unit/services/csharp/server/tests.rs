@@ -209,3 +209,17 @@ fn both_shapes_of_workspace_edit_are_read() {
     assert_eq!(workspace_edits(&one), workspace_edits(&two));
     assert_eq!(workspace_edits(&one)[0].1[0].from, (1, 2));
 }
+
+#[test]
+fn hierarchy_and_symbol_results_become_spots() {
+    let file = if cfg!(windows) { "file:///C:/p/A.cs" } else { "file:///p/A.cs" };
+    let calls = json!([{ "from": { "name": "Main", "uri": file, "range": { "start": { "line": 1, "character": 0 } }, "selectionRange": { "start": { "line": 3, "character": 4 } } }, "fromRanges": [] }]);
+    let spots = hierarchy_spots(&calls);
+    assert_eq!(spots.len(), 1);
+    assert_eq!((spots[0].line, spots[0].col), (3, 4));
+    let syms = json!([{ "name": "Player", "kind": 5, "containerName": "Game", "location": { "uri": file, "range": { "start": { "line": 9, "character": 2 }, "end": { "line": 9, "character": 8 } } } }]);
+    let found = symbols_of(&syms);
+    assert_eq!(found[0].0, "Player");
+    assert_eq!(found[0].1, "Game");
+    assert_eq!(found[0].2.line, 9);
+}

@@ -1,5 +1,6 @@
 mod cs;
 mod debug;
+mod nav;
 pub mod run;
 pub mod tree;
 
@@ -55,6 +56,7 @@ pub struct Code {
     pub actions: Option<(PathBuf, Vec<serde_json::Value>)>,
     pub rename: Option<String>,
     pub dbg: debug::DebugUi,
+    pub nav: nav::NavUi,
 }
 
 pub fn new() -> Box<dyn Tab> {
@@ -94,6 +96,7 @@ impl Code {
             actions: None,
             rename: None,
             dbg: debug::DebugUi::default(),
+            nav: nav::NavUi::default(),
         };
         if !cfg!(test) {
             if let Some(dir) = state_file().and_then(|f| std::fs::read_to_string(f).ok()).map(|s| PathBuf::from(s.trim())) {
@@ -139,6 +142,9 @@ impl Code {
     }
 
     pub fn open_file(&mut self, path: &Path, at: Option<(usize, usize)>) -> bool {
+        if at.is_some() && path.is_file() {
+            self.record_jump();
+        }
         if let Some(i) = self.docs.iter().position(|d| d.path == path) {
             self.cur = i;
         } else {
@@ -275,6 +281,7 @@ impl Code {
 
     fn keys(&mut self, ctx: &egui::Context) {
         self.debug_keys(ctx);
+        self.nav_keys(ctx);
         let kc = |m: Modifiers, k: Key| ctx.input_mut(|i| i.consume_key(m, k));
         if kc(Modifiers::COMMAND, Key::P) {
             self.quick = Some((String::new(), 0));
@@ -614,6 +621,10 @@ impl Code {
             self.cs_typed();
         }
         self.cs_popups(ui.ctx(), out.caret);
+        self.nav_popups(ui.ctx(), out.caret);
+        if let Some(r) = &out.response {
+            r.context_menu(|ui| self.editor_menu(ui));
+        }
         match out.hover {
             Some(i) => ui.ctx().data_mut(|d| {
                 d.insert_temp(egui::Id::new("code_hover_at"), i);
@@ -665,6 +676,7 @@ impl Tab for Code {
             ("code_go_to_file".into(), "Go to file (Ctrl+P)".into()),
             ("code_save_all".into(), "Save all (Ctrl+Shift+S)".into()),
             ("code_refresh".into(), "Refresh the file list".into()),
+            ("code_editorconfig".into(), "Add modern C# suggestions (.editorconfig)".into()),
         ]
     }
     fn run_command(&mut self, id: &str) {
@@ -675,6 +687,7 @@ impl Tab for Code {
             "code_go_to_file" => self.quick = Some((String::new(), 0)),
             "code_save_all" => self.save_all(),
             "code_refresh" => self.refresh_tree(),
+            "code_editorconfig" => self.add_editorconfig(),
             _ => {}
         }
     }

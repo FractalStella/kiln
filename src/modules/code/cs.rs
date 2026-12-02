@@ -67,7 +67,11 @@ impl Code {
                 line: m.line,
                 col: m.col,
                 end: if m.end_line == m.line { m.end.max(m.col + 1) } else { m.col + 1 },
-                msg: if m.code.is_empty() { m.message.clone() } else { format!("{}: {}", m.code, m.message) },
+                msg: match (m.code.as_str(), super::nav::modern_reason(&m.code)) {
+                    (_, Some(reason)) => format!("{reason} ({})", m.code),
+                    ("", None) => m.message.clone(),
+                    (code, None) => format!("{code}: {}", m.message),
+                },
                 warn: m.severity > 1,
                 code: None,
             })
@@ -108,6 +112,13 @@ impl Code {
                 d.select = Some((at, at));
             }
             Reply::Signature { file, text } => self.signature = text.map(|t| (file, t)),
+            Reply::Definition { spots, .. } if self.nav.peek_wanted => {
+                self.nav.peek_wanted = false;
+                if let Some(s) = spots.first().filter(|s| s.file.is_file()) {
+                    let s = s.clone();
+                    self.show_peek(&s);
+                }
+            }
             Reply::Definition { spots, .. } => {
                 if let Some(s) = spots.first().filter(|s| s.file.is_file()) {
                     let (file, line, col) = (s.file.clone(), s.line as usize, s.col as usize);
@@ -129,8 +140,11 @@ impl Code {
                 self.bottom = Bottom::Found;
             }
             Reply::Renamed { edits } => {
-                let n = self.apply_files(edits);
-                self.output.push(if n == 0 { "Nothing there can be renamed".into() } else { format!("Renamed in {n} file(s)") });
+                if edits.iter().all(|(_, e)| e.is_empty()) {
+                    self.output.push("Nothing there can be renamed".into());
+                } else {
+                    self.nav.rename_preview = Some(edits);
+                }
             }
             Reply::Formatted { file, edits } => {
                 if let Some(d) = self.docs.iter_mut().find(|d| d.path == file) {
@@ -145,15 +159,27 @@ impl Code {
                 }
             }
             Reply::Applied { title, edits } => {
-                if self.apply_files(edits) == 0 {
+                if self.apply_edits(edits) == 0 {
                     self.output.push(format!("'{title}' needs more steps than Kiln can do yet"));
                 }
             }
-            Reply::Failed { what, message } => self.output.push(format!("C# could not {what}: {message}")),
+            Reply::Failed { what, message } => {
+                self.output.push(format!("C# could not {what}: {message}"));
+                if matches!(what, "list callers" | "list related types" | "find where it is implemented") {
+                    self.find_references();
+                }
+            }
+            Reply::Places { title, spots } => self.places(title, spots),
+            Reply::Symbols { items, .. } => {
+                if let Some(p) = &mut self.nav.picker {
+                    p.sel = 0;
+                }
+                self.nav.project_syms = items;
+            }
         }
     }
 
-    fn apply_files(&mut self, edits: FileEdits) -> usize {
+    pub(super) fn apply_edits(&mut self, edits: FileEdits) -> usize {
         let root = self.root.clone();
         let mut changed = 0;
         for (file, list) in edits {

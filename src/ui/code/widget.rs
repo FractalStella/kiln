@@ -98,6 +98,7 @@ pub struct ViewOut {
     pub rect: Option<Rect>,
     pub caret: Option<egui::Pos2>,
     pub gutter_menu: Option<u32>,
+    pub response: Option<egui::Response>,
 }
 
 pub fn code_view(ui: &mut egui::Ui, doc: &mut CodeDoc, prefs: &ViewPrefs, exec: Option<u32>, tips: &[String]) -> ViewOut {
@@ -154,6 +155,7 @@ pub fn code_view(ui: &mut egui::Ui, doc: &mut CodeDoc, prefs: &ViewPrefs, exec: 
             }
             let out = te.show(ui);
             res.rect = Some(out.response.rect);
+            res.response = Some(out.response.response.clone());
             let top = out.galley_pos;
             let galley = out.galley.clone();
             if let Some(moved) = super::drag::drag_text(&ctx, id, &out.response, &galley, top, &mut doc.text, out.cursor_range) {

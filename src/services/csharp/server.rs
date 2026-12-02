@@ -59,6 +59,8 @@ pub enum Reply {
     Actions { file: PathBuf, actions: Vec<Value> },
     Applied { title: String, edits: FileEdits },
     Failed { what: &'static str, message: String },
+    Places { title: String, spots: Vec<Spot> },
+    Symbols { query: String, items: Vec<(String, String, Spot)> },
 }
 
 enum Want {
@@ -74,6 +76,10 @@ enum Want {
     Format(PathBuf),
     Actions(PathBuf),
     Action(String),
+    Places(String),
+    PrepareCalls(String),
+    PrepareTypes(String, bool),
+    Symbols(String),
 }
 
 struct Doc {
@@ -311,6 +317,32 @@ fn setting(section: &str) -> Value {
         }
         _ => Value::Null,
     }
+}
+
+fn item_spot(v: &Value) -> Option<Spot> {
+    let range = v.get("selectionRange").or_else(|| v.get("range"))?;
+    let (line, col) = position(&range["start"]);
+    Some(Spot { file: path_of(v["uri"].as_str()?)?, line, col })
+}
+
+pub fn hierarchy_spots(v: &Value) -> Vec<Spot> {
+    v.as_array().map(|a| a.iter().filter_map(|x| item_spot(x.get("from").unwrap_or(x))).collect()).unwrap_or_default()
+}
+
+pub fn symbols_of(v: &Value) -> Vec<(String, String, Spot)> {
+    v.as_array()
+        .map(|a| {
+            a.iter()
+                .filter_map(|x| {
+                    let location = x.get("location")?;
+                    let spot = spots_of(location).into_iter().next()?;
+                    let name = x["name"].as_str()?.to_string();
+                    let detail = x["containerName"].as_str().unwrap_or_default().to_string();
+                    Some((name, detail, spot))
+                })
+                .collect()
+        })
+        .unwrap_or_default()
 }
 
 fn capabilities() -> Value {
@@ -612,6 +644,29 @@ impl Server {
             self.ask("textDocument/references", p, Want::References(word.to_string()));
         }
     }
+    pub fn implementations(&mut self, file: &Path, line: usize, col: usize, word: &str) {
+        if self.ready() {
+            let p = self.at(file, line, col);
+            self.ask("textDocument/implementation", p, Want::Places(format!("Where {word} is implemented")));
+        }
+    }
+    pub fn callers(&mut self, file: &Path, line: usize, col: usize, word: &str) {
+        if self.ready() {
+            let p = self.at(file, line, col);
+            self.ask("textDocument/prepareCallHierarchy", p, Want::PrepareCalls(word.to_string()));
+        }
+    }
+    pub fn types(&mut self, file: &Path, line: usize, col: usize, word: &str, derived: bool) {
+        if self.ready() {
+            let p = self.at(file, line, col);
+            self.ask("textDocument/prepareTypeHierarchy", p, Want::PrepareTypes(word.to_string(), derived));
+        }
+    }
+    pub fn symbols(&mut self, query: &str) {
+        if self.ready() {
+            self.ask("workspace/symbol", json!({"query": query}), Want::Symbols(query.to_string()));
+        }
+    }
     pub fn rename(&mut self, file: &Path, line: usize, col: usize, to: &str) {
         if self.ready() {
             let mut p = self.at(file, line, col);
@@ -724,6 +779,10 @@ impl Server {
                 Want::Rename => "rename",
                 Want::Format(_) => "format",
                 Want::Action(_) => "apply that fix",
+                Want::Places(_) => "find where it is implemented",
+                Want::PrepareCalls(_) => "list callers",
+                Want::PrepareTypes(..) => "list related types",
+                Want::Symbols(_) => "search symbols",
                 _ => return,
             };
             self.replies.push(Reply::Failed { what, message: error["message"].as_str().unwrap_or("unknown error").to_string() });
@@ -828,6 +887,31 @@ impl Server {
                 self.replies.push(Reply::Actions { file, actions });
             }
             Want::Action(title) => self.replies.push(Reply::Applied { title, edits: workspace_edits(&r["edit"]) }),
+            Want::Places(title) => {
+                let spots = if r.get("from").is_some() || r.as_array().is_some_and(|a| a.first().is_some_and(|x| x.get("from").is_some())) {
+                    hierarchy_spots(r)
+                } else if r.as_array().is_some_and(|a| a.first().is_some_and(|x| x.get("selectionRange").is_some())) {
+                    r.as_array().map(|a| a.iter().filter_map(item_spot).collect()).unwrap_or_default()
+                } else {
+                    spots_of(r)
+                };
+                self.replies.push(Reply::Places { title, spots });
+            }
+            Want::PrepareCalls(word) => match r.as_array().and_then(|a| a.first()).cloned() {
+                Some(item) => self.ask("callHierarchy/incomingCalls", json!({"item": item}), Want::Places(format!("What calls {word}"))),
+                None => self.replies.push(Reply::Places { title: format!("What calls {word}"), spots: vec![] }),
+            },
+            Want::PrepareTypes(word, derived) => {
+                let title = if derived { format!("Types based on {word}") } else { format!("What {word} is based on") };
+                match r.as_array().and_then(|a| a.first()).cloned() {
+                    Some(item) => {
+                        let method = if derived { "typeHierarchy/subtypes" } else { "typeHierarchy/supertypes" };
+                        self.ask(method, json!({"item": item}), Want::Places(title));
+                    }
+                    None => self.replies.push(Reply::Places { title, spots: vec![] }),
+                }
+            }
+            Want::Symbols(query) => self.replies.push(Reply::Symbols { query, items: symbols_of(r) }),
         }
     }
 }
