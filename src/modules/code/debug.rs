@@ -560,7 +560,7 @@ impl Code {
                 if running && ui.button("Pause").on_hover_text("F6").clicked() {
                     act = Some("pause");
                 }
-                ui.add_enabled_ui(paused, |ui| {
+                theme::enabled_group(ui, paused, "The program has to be paused first", |ui| {
                     if ui.button("Step over").on_hover_text("F10").clicked() {
                         act = Some("over");
                     }

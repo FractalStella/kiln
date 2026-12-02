@@ -55,6 +55,7 @@ pub(super) fn short_name(class: &str) -> String {
         "TileMapLayer" | "TileMap" => "Tiles".into(),
         "CanvasLayer" => "Layer".into(),
         "CollisionShape2D" | "CollisionShape3D" => "Shape".into(),
+        "GPUParticles2D" | "GPUParticles3D" | "CPUParticles2D" | "CPUParticles3D" => "Sparks".into(),
         "" => "Other".into(),
         _ => {
             let trimmed = class.trim_end_matches("2D").trim_end_matches("3D");

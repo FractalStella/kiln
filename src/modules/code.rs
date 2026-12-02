@@ -86,6 +86,7 @@ pub struct Code {
     stamp_at: Option<Instant>,
     tok_due: Option<(u64, Instant)>,
     tok_asked: Option<u64>,
+    undo_req: Option<bool>,
 }
 
 static GOTO: std::sync::Mutex<Option<(PathBuf, PathBuf, usize)>> = std::sync::Mutex::new(None);
@@ -159,6 +160,7 @@ impl Code {
             stamp_at: None,
             tok_due: None,
             tok_asked: None,
+            undo_req: None,
         };
         c.settings = prefs::load();
         c.prefs = c.settings.view();
@@ -260,6 +262,23 @@ impl Code {
             self.refresh_tree();
         }
         Ok(())
+    }
+
+    pub fn apply_undo(&mut self, ctx: &egui::Context, redo: bool) {
+        let Some(d) = self.docs.get_mut(self.cur) else { return };
+        let id = d.id();
+        let mut st = egui::text_edit::TextEditState::load(ctx, id).unwrap_or_default();
+        let range = st.cursor.char_range().unwrap_or_default();
+        let mut undoer = st.undoer();
+        let now = (range, d.text.clone());
+        let back = if redo { undoer.redo(&now) } else { undoer.undo(&now) }.cloned();
+        if let Some((range, text)) = back {
+            d.text = text;
+            d.cursor = range.primary.index.0;
+            st.cursor.set_char_range(Some(range));
+            st.set_undoer(undoer);
+            st.store(ctx, id);
+        }
     }
 
     pub fn watch_disk(&mut self) {
@@ -1013,6 +1032,13 @@ impl Tab for Code {
         self.output = vec!["> dotnet run Tally.csproj".into(), "Total: 42".into(), "Done in 0.84 s".into()];
         self.last_run = Some((Some(0), Duration::from_millis(840)));
     }
+    fn undo_step(&mut self, redo: bool) -> bool {
+        if self.docs.is_empty() {
+            return false;
+        }
+        self.undo_req = Some(redo);
+        true
+    }
     fn commands(&self) -> Vec<(String, String)> {
         vec![
             ("code_open_folder".into(), "Open folder".into()),
@@ -1083,6 +1109,9 @@ impl Tab for Code {
             }
         }
         self.auto_save_tick(&ctx);
+        if let Some(redo) = self.undo_req.take() {
+            self.apply_undo(&ctx, redo);
+        }
         self.watch_disk();
         self.pump_runner();
         if let Ok(mut n) = self.notes_in.lock() {

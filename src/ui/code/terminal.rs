@@ -110,11 +110,14 @@ pub fn key_bytes(key: egui::Key, mods: egui::Modifiers) -> Option<Vec<u8>> {
 
 impl Terminal {
     pub fn start(dir: &Path, wake: impl Fn() + Send + 'static) -> Result<Terminal, String> {
+        Terminal::start_with(dir, shell(), wake)
+    }
+
+    pub fn start_with(dir: &Path, mut cmd: CommandBuilder, wake: impl Fn() + Send + 'static) -> Result<Terminal, String> {
         let size = (24u16, 100u16);
         let pair = native_pty_system()
             .openpty(PtySize { rows: size.0, cols: size.1, pixel_width: 0, pixel_height: 0 })
             .map_err(|e| e.to_string())?;
-        let mut cmd = shell();
         cmd.cwd(dir);
         cmd.env("TERM", "xterm-256color");
         let child = pair.slave.spawn_command(cmd).map_err(|e| e.to_string())?;

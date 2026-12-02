@@ -523,7 +523,7 @@ impl Code {
                     ui.set_max_width(420.0);
                     egui::ScrollArea::vertical().max_height(240.0).show(ui, |ui| {
                         for (i, s) in c.items.iter().enumerate() {
-                            let text = RichText::new(format!("{}  {}", s.kind, s.label)).monospace().size(12.5);
+                            let text = RichText::new(format!("{}  {}", s.kind, s.label)).monospace().size(12.0);
                             let r = ui.selectable_label(i == c.sel, text);
                             if i == c.sel {
                                 r.scroll_to_me(None);

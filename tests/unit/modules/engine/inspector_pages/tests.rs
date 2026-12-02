@@ -47,7 +47,8 @@ fn group_rows_lose_the_prefix_godot_strips() {
 
 #[test]
 fn class_tabs_skip_leading_acronyms() {
-    assert_eq!(short_name("GPUParticles2D"), "Particles");
+    assert_eq!(short_name("GPUParticles2D"), "Sparks");
+    assert_eq!(short_name("XRCamera3D"), "Camera");
     assert_eq!(short_name("HTTPRequest"), "Request");
     assert_eq!(short_name("PointLight2D"), "Point");
     assert_eq!(short_name("CSG"), "CSG");

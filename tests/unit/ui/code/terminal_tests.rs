@@ -20,7 +20,7 @@ fn the_palette_covers_all_256_colours() {
 #[test]
 fn a_shell_runs_a_command() {
     let dir = std::env::temp_dir();
-    let mut t = Terminal::start(&dir, || {}).unwrap();
+    let mut t = Terminal::start_with(&dir, CommandBuilder::new("/bin/sh"), || {}).unwrap();
     t.send(b"echo kiln_term_ok\r");
     let end = std::time::Instant::now() + std::time::Duration::from_secs(10);
     while std::time::Instant::now() < end && !t.text().contains("kiln_term_ok\n") {

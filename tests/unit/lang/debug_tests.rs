@@ -14,6 +14,17 @@ impl std::io::Write for Sink {
     }
 }
 
+struct Then(std::io::Cursor<Vec<u8>>);
+impl std::io::Read for Then {
+    fn read(&mut self, b: &mut [u8]) -> std::io::Result<usize> {
+        let n = self.0.read(b)?;
+        if n == 0 {
+            std::thread::sleep(std::time::Duration::from_secs(5));
+        }
+        Ok(n)
+    }
+}
+
 fn sent(sink: &Sink) -> Vec<Value> {
     let bytes = sink.0.lock().unwrap().clone();
     let mut r = std::io::BufReader::new(&bytes[..]);
@@ -48,7 +59,7 @@ fn launch_sends_breakpoints_then_reads_a_stop() {
     ];
     let bytes: Vec<u8> = script.iter().flat_map(frame).collect();
     let sink = Sink::default();
-    let client = DapClient::over(Box::new(sink.clone()), Box::new(std::io::Cursor::new(bytes)), || {});
+    let client = DapClient::over(Box::new(sink.clone()), Box::new(Then(std::io::Cursor::new(bytes))), || {});
     let mut bps = Breakpoints::new();
     bps.insert(
         PathBuf::from("/p/Program.cs"),

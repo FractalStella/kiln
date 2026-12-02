@@ -36,10 +36,10 @@ impl BuildTab {
         let _ = cam;
         let b1 = ops::add_bone(scene, &mut self.sel, Vec3::new(5.0, 0.0, 0.0), Vec3::new(5.0, 1.0, 0.0), None);
         ops::add_bone(scene, &mut self.sel, Vec3::new(5.0, 1.0, 0.0), Vec3::new(5.4, 1.8, 0.0), Some(b1));
-        let floor = scene.objects.iter().find(|o| o.name == "Floor" || o.name == "Cube").map(|o| o.id).unwrap();
+        let Some(floor) = scene.objects.iter().find(|o| o.name == "Floor" || o.name == "Cube").map(|o| o.id) else { return };
         self.sel.set_objs(vec![floor], scene);
         ops::bake_light(scene, &self.sel, true).ok();
-        let st = scene.objects.iter().find(|o| o.name.starts_with("Stairs")).map(|o| o.id).unwrap();
+        let Some(st) = scene.objects.iter().find(|o| o.name.starts_with("Stairs")).map(|o| o.id) else { return };
         self.sel.set_objs(vec![st], scene);
         ops::set_mode(scene, &mut self.sel, Mode::Face).unwrap();
         self.sel.faces.insert(0);
