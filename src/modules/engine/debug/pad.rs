@@ -69,6 +69,8 @@ pub fn translate(dev: i32, e: &EventType) -> Option<PadEv> {
 }
 
 static QUEUE: Mutex<VecDeque<PadEv>> = Mutex::new(VecDeque::new());
+#[cfg(test)]
+pub static TEST_TURN: Mutex<()> = Mutex::new(());
 static LAST: Mutex<Option<(PadEv, Instant)>> = Mutex::new(None);
 static NAMES: Mutex<Vec<String>> = Mutex::new(Vec::new());
 static RUMBLES: Mutex<VecDeque<Rumble>> = Mutex::new(VecDeque::new());

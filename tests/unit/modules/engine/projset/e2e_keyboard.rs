@@ -2,7 +2,7 @@ use super::*;
 use egui::accesskit::Role;
 use egui_kittest::{Harness, kittest::Queryable};
 type H<'a> = Harness<'a, (ProjSet, PathBuf)>;
-static INPUT: std::sync::Mutex<()> = std::sync::Mutex::new(());
+use crate::tabs::engine::pad::TEST_TURN as INPUT;
 fn page(sub: Sub, name: &str) -> H<'static> {
     let d = std::env::temp_dir().join(format!("kiln-kbd-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&d);

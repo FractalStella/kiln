@@ -2393,6 +2393,7 @@ fn e2e_the_scene_view_of_a_real_3d_game_fills_its_panel_and_shows_something() {
 #[test]
 #[ignore]
 fn e2e_a_controller_press_reaches_the_running_game() {
+    let _turn = pad::TEST_TURN.lock().unwrap_or_else(|e| e.into_inner());
     if !need_engine() {
         return;
     }

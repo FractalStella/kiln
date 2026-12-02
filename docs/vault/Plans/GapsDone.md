@@ -496,3 +496,5 @@
 - [x] 2026-12-02 Art and other Kiln files in a conflict still need "Keep mine / Use theirs" by hand. | every file merges by itself: pictures pixel by pixel, data by item, text by line
 - [x] 2026-12-02 Still manual buttons that could be automatic: Rig "Sync now" and "Refresh options", Pose "Rebuild the skeleton". | Rig follows the source file and switch children by itself, Pose rebuilds 0.4 s after the markers stop; the three buttons are gone
 - [x] 2026-12-02 Levels saved before the fix keep mirrored boxes. | repaired on open: inside-out closed pieces of Corridor/Wall/Stairs objects are flipped (journey::flip_inverted_pieces, unit test)
+- [x] 2026-12-02 Flaky: e2e_input_three_actions_by_keyboard_only in parallel runs. | it and the controller e2e test share pad::TEST_TURN (fake controller presses went into the same global queue)
+- [x] 2026-12-02 Known flaky: ember csharp_check round trip shares global name lists with parallel tests (failed once in about five parallel runs). | already fixed: names.rs keeps per-thread lists in tests (test a_call_on_a_project_class_survives...)
