@@ -9,7 +9,7 @@
 **TESTING RULE (owner, repeated): no test runs or one-off tests while working. Compile only (tools/check.sh). ONE run at the very end; re-run only to check fixes from that run. I broke this today with many one-off runs and review renders.**
 Owner (with a Godot inspector picture): aligned rows, class bands, collapsible groups, dropdowns/sliders, no rounded floating boxes, no hint subtitles ("right click pans…") anywhere, simpler. Rule saved in parent memory plain-ui-writing.
 - Session 2 (owner asleep, "keep improving Forge UI + parser, full game possible"): committed: rail restored; Assign… node picker (NodePath + Node exports); multiline text capped; Model G/R/S switch mid-move; hint lines + filler callouts + slab subtitles removed (slab subtitle = hover). Stale notes fixed (Engine NOT-done list, Model). Parser: conformance has 0 known differences; block lambdas, typed dicts exist.
-- Left: more hint sweeps if any; ONE test run at the very end (tools/test.sh full) incl. e2e_inspector_review_every_node renders; fix; ./install.sh. Tests possibly affected: anything clicking "⌖" (none found), slab subtitles (none found).
+- Also: number drag fix, script templates (_delta, 3D gravity+jump), inline sub-resource groups, Copy/Paste Value, scene parser string-aware. FINAL RUN started (tools/test.sh full, throttled) -> target/test-logs/results.txt; then review renders (e2e_inspector_review_every_node, KILN_SHOTS), fix, re-run failures only, ./install.sh.
 - Also done today (committed): automatic git merging for all modules, panels for Settings/Git/Team, site redesign deployed (installer default), node editor kit, lint false alarms fixed, gaps list clean (only KLN-362 density pass open).
 
 ## State
