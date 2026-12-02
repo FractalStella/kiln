@@ -441,7 +441,7 @@ impl Engine {
         if is3d {
             self.projection_button(ui, pos2(x, bar_top + 7.0));
         }
-        self.toolbar_context(ui, bar_top, x + if is3d { 130.0 } else { 0.0 }, is3d);
+        self.toolbar_context(ui, bar_top, x + if is3d { 130.0 } else { 0.0 }, area.right() - 8.0, is3d);
         if is3d {
             let cube_area: Rect = Rect::from_min_size(area.right_top() + vec2(-112.0, 52.0), vec2(104.0, 130.0));
             match viewcube::draw(ui, cube_area, &self.cam3, self.xf.nav.ortho) {
@@ -723,7 +723,7 @@ impl Engine {
     }
 
     /// Menus that depend on the selected node, after the always-there ones.
-    fn toolbar_context(&mut self, ui: &mut egui::Ui, top: f32, mut x: f32, is3d: bool) {
+    fn toolbar_context(&mut self, ui: &mut egui::Ui, top: f32, mut x: f32, right: f32, is3d: bool) {
         let y: f32 = top + 6.0;
         let painter: egui::Painter = ui.painter().clone();
         let targets: Vec<String> = self.arrange_targets();
@@ -734,18 +734,18 @@ impl Engine {
         let class: String = self.sel_class();
         let sel: String = self.sel.clone();
         let mut later: Vec<Act> = vec![];
-        if !is3d && super::kinds::is_a(&class, "Control") {
+        if !is3d && super::kinds::is_a(&class, "Control") && x + 80.0 < right {
             sep(&mut x);
-            let button: Rect = Rect::from_min_size(pos2(x, y), vec2(92.0, 32.0));
+            let button: Rect = Rect::from_min_size(pos2(x, y), vec2(70.0, 32.0));
             let mut menu_ui: egui::Ui = ui.new_child(egui::UiBuilder::new().max_rect(button));
-            menu_ui.menu_button("Layout  ▾", |ui| self.layout_menu(ui, &mut later, &sel));
-            x += 96.0;
+            menu_ui.menu_button("Layout ▾", |ui| self.layout_menu(ui, &mut later, &sel));
+            x += 74.0;
         }
-        if super::kinds::is_a(&class, "MeshInstance3D") {
+        if super::kinds::is_a(&class, "MeshInstance3D") && x + 80.0 < right {
             sep(&mut x);
-            let button: Rect = Rect::from_min_size(pos2(x, y), vec2(150.0, 32.0));
+            let button: Rect = Rect::from_min_size(pos2(x, y), vec2(70.0, 32.0));
             let mut menu_ui: egui::Ui = ui.new_child(egui::UiBuilder::new().max_rect(button));
-            menu_ui.menu_button("Mesh: collision  ▾", |ui| {
+            menu_ui.menu_button("Mesh ▾", |ui| {
                 for (label, mode, tip) in [
                     ("Static body", "static", "A StaticBody3D child with the exact shape of this mesh"),
                     ("Exact shape sibling", "trimesh", "A CollisionShape3D next to this mesh with its exact shape (for static things)"),
@@ -763,26 +763,26 @@ impl Engine {
                     ui.close();
                 }
             });
-            x += 154.0;
+            x += 74.0;
         }
-        if super::kinds::is_a(&class, "Sprite2D") {
+        if super::kinds::is_a(&class, "Sprite2D") && x + 80.0 < right {
             sep(&mut x);
-            let button: Rect = Rect::from_min_size(pos2(x, y), vec2(150.0, 32.0));
+            let button: Rect = Rect::from_min_size(pos2(x, y), vec2(70.0, 32.0));
             let mut menu_ui: egui::Ui = ui.new_child(egui::UiBuilder::new().max_rect(button));
-            menu_ui.menu_button("Sprite: collision  ▾", |ui| {
+            menu_ui.menu_button("Sprite ▾", |ui| {
                 if ui.button("Outline as collision sibling").on_hover_text("A CollisionPolygon2D next to this sprite that follows the solid pixels").clicked() {
                     later.push(Act::Call("sprite_collision", json!([sel.clone()]), Rk::Mut));
                     ui.close();
                 }
             });
-            x += 154.0;
+            x += 74.0;
         }
-        if !is3d && !targets.is_empty() {
+        if !is3d && !targets.is_empty() && x + 80.0 < right {
             sep(&mut x);
-            let button: Rect = Rect::from_min_size(pos2(x, y), vec2(96.0, 32.0));
+            let button: Rect = Rect::from_min_size(pos2(x, y), vec2(70.0, 32.0));
             let mut menu_ui: egui::Ui = ui.new_child(egui::UiBuilder::new().max_rect(button));
             let picked: Vec<String> = targets.clone();
-            menu_ui.menu_button(RichText::new("Bones  ▾").color(tint("bones")), |ui| {
+            menu_ui.menu_button(RichText::new("Bones ▾").color(tint("bones")), |ui| {
                 if ui.add_enabled(picked.len() > 1, egui::Button::new("Make bones from the selection"))
                     .on_hover_text("Select the parts of a limb from its start to its end")
                     .on_disabled_hover_text("Select two or more nodes first")
@@ -793,7 +793,7 @@ impl Engine {
                 }
                 ui.checkbox(&mut self.xf.nav.gizmos, "Show bones and other helpers");
             });
-            x += 100.0;
+            x += 74.0;
         }
         for act in later {
             self.run(act);
