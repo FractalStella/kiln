@@ -122,6 +122,21 @@ func _node(path: String) -> Node:
 func _path(n: Node) -> String:
 	return str(scene.get_path_to(n))
 
+func _unshare_resources(n: Node):
+	# A copy of a node must not share its built-in shapes, materials and curves with the original (or with another scene it was pasted from).
+	for info in n.get_property_list():
+		if info.type != TYPE_OBJECT or not (int(info.usage) & PROPERTY_USAGE_STORAGE) or info.name == "script":
+			continue
+		var v = n.get(info.name)
+		if v is Resource and not (v is Script):
+			var rp: String = v.resource_path
+			var own: String = rp.get_slice("::", 0)
+			if rp == "" or (rp.contains("::") and (own.ends_with(".tscn") or own.ends_with(".scn"))):
+				n.set(info.name, v.duplicate())
+	if n.scene_file_path == "" or n == scene:
+		for c in n.get_children():
+			_unshare_resources(c)
+
 func _own_tree(n: Node):
 	if n != scene:
 		n.owner = scene
@@ -1702,6 +1717,7 @@ func _api_dup(a):
 		d.name = str(a[1])
 	n.get_parent().add_child(d, true)
 	_own_tree(d)
+	_unshare_resources(d)
 	_record({"k": "tree", "node": d, "parent": n.get_parent(), "idx": d.get_index(), "present": true, "owned": []})
 	return _ok({"path": _path(d)})
 
@@ -2610,6 +2626,7 @@ func _api_paste(a):
 		var d: Node = c.duplicate()
 		parent.add_child(d, true)
 		_own_tree(d)
+		_unshare_resources(d)
 		_record({"k": "tree", "node": d, "parent": parent, "idx": d.get_index(), "present": true, "owned": []})
 		out.append(_path(d))
 	return _ok({"paths": out})
