@@ -225,7 +225,18 @@ impl Engine {
                             }
                         });
                     });
-                    let missing = super::newgame::missing_packages(&project);
+                    let missing: Vec<(&'static str, &'static str)> = {
+                        let key = egui::Id::new(("missing_packages", &project));
+                        let now = ui.input(|i| i.time);
+                        match ui.data(|d| d.get_temp::<(f64, Vec<(&'static str, &'static str)>)>(key)) {
+                            Some((at, list)) if now - at < 2.0 => list,
+                            _ => {
+                                let list = super::newgame::missing_packages(&project);
+                                ui.data_mut(|d| d.insert_temp(key, (now, list.clone())));
+                                list
+                            }
+                        }
+                    };
                     if !missing.is_empty() {
                         ui.add_space(12.0);
                         egui::Frame::NONE
