@@ -736,9 +736,21 @@ impl Engine {
         }
         let add_parent: String = if this.sel.is_empty() { ".".into() } else { this.sel.clone() };
         let scene_dir: PathBuf = this.project().unwrap_or_default();
+        let narrow: bool = ui.available_width() < 400.0;
         ui.horizontal(|ui| {
             if theme::primary_button(ui, "", "+ Node", "Add a node under the selected one  Ctrl+A").clicked() {
                 acts.push(Act::Dlg(Dlg::AddNode { parent: add_parent.clone(), q: String::new(), name: String::new() }));
+            }
+            if theme::tinted_icon_button(ui, "linked", Color32::from_rgb(100, 205, 200), "Instantiate a scene as a child", "").clicked() {
+                acts.push(Act::Ops(super::scene_ops::Cmd::Ask(super::scene_ops::Ask::Pick {
+                    title: "Instantiate child scene".into(),
+                    items: super::scene_ops::project_files(&scene_dir, &["tscn", "scn", "glb", "gltf"]),
+                    q: String::new(),
+                    kind: super::scene_ops::Pk::Instance(add_parent.clone()),
+                })));
+            }
+            if theme::tinted_icon_button(ui, "create", Color32::from_rgb(232, 120, 170), "Write a new script for the selected node", "").clicked() {
+                acts.push(Act::NewScript(if this.sel.is_empty() || this.scene.is_none() { None } else { Some(this.selected_part_attach()) }));
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.menu_button("⋯", |ui| {
@@ -758,9 +770,14 @@ impl Engine {
                 })
                 .response
                 .on_hover_text("New scene, open or close every branch");
-                ui.add(egui::TextEdit::singleline(&mut this.xf.filter).hint_text("Find a node").desired_width(f32::INFINITY));
+                if !narrow {
+                    ui.add(egui::TextEdit::singleline(&mut this.xf.filter).hint_text("Find a node").desired_width(f32::INFINITY));
+                }
             });
         });
+        if narrow {
+            ui.add(egui::TextEdit::singleline(&mut this.xf.filter).hint_text("Find a node").desired_width(f32::INFINITY));
+        }
         ui.add_space(2.0);
         egui::ScrollArea::vertical().id_salt("eng_tree").max_height(h).auto_shrink([false, false]).show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 0.0;
