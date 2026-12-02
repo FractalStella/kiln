@@ -1607,6 +1607,10 @@ impl BuildTab {
                         );
                     }
                 }
+                if let Some(next) = self.modal_next.take() {
+                    self.modal_kind = next;
+                    self.grab_req = true;
+                }
             }
             return;
         }
@@ -2413,6 +2417,17 @@ impl BuildTab {
                     self.cancel_modal(scene);
                     self.toast = None;
                     self.exec(model_keys::Cmd::EdgeSlide, scene, cx, ctx);
+                    continue;
+                }
+                let switch_to = match k {
+                    Key::G => Some(GizmoMode::Translate),
+                    Key::R => Some(GizmoMode::Rotate),
+                    Key::S => Some(GizmoMode::Scale),
+                    _ => None,
+                };
+                if let Some(next) = switch_to.filter(|n| self.kind == Kind::Model && *n != self.modal_kind && self.gdrag.is_some()) {
+                    self.modal_next = Some(next);
+                    self.modal_confirm = true;
                     continue;
                 }
                 match k {

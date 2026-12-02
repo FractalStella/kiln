@@ -95,7 +95,7 @@ impl BuildTab {
                 &mut w,
                 &[
                     (false, "Object", "The texture rides along with the brush (object-aligned)"),
-                    (true, "World", "Projected from world positions: touching brushes line up without seams, like TrenchBroom"),
+                    (true, "World", "Projected from world positions: touching brushes line up without seams"),
                 ],
             ) {
                 self.run(scene, |sc, _| {

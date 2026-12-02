@@ -1202,7 +1202,7 @@ impl BuildTab {
                         ui,
                         &mut self.lv.clip.carve,
                         "Join rooms",
-                        "A room drawn over another one opens the walls between them (like carving in TrenchBroom)",
+                        "A room drawn over another one opens the walls between them",
                     );
                 });
             }
