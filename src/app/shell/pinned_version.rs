@@ -20,6 +20,21 @@ fn copy_tree(from: &std::path::Path, to: &std::path::Path) -> std::io::Result<()
     Ok(())
 }
 
+/// A big coloured choice: icon, bold title and one quiet line.
+fn choice(ui: &mut egui::Ui, glyph_id: &str, tint: egui::Color32, title: &str, sub: &str) -> egui::Response {
+    let (rect, resp) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 50.0), egui::Sense::click());
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, ui.is_enabled(), title));
+    let p = ui.painter();
+    let on = ui.is_enabled();
+    p.rect_filled(rect, 8.0, if resp.hovered() && on { theme::a(tint, 34) } else { theme::a(tint, 16) });
+    p.rect_stroke(rect, 8.0, egui::Stroke::new(1.0, theme::a(tint, if on { 110 } else { 40 })), egui::StrokeKind::Inside);
+    p.rect_filled(egui::Rect::from_min_size(rect.min + egui::vec2(0.0, 6.0), egui::vec2(4.0, rect.height() - 12.0)), 2.0, tint);
+    theme::glyph(p, glyph_id, egui::pos2(rect.left() + 28.0, rect.center().y), if on { tint } else { theme::a(tint, 80) });
+    p.text(egui::pos2(rect.left() + 50.0, rect.center().y - 9.0), egui::Align2::LEFT_CENTER, title, egui::FontId::new(13.0, theme::semibold()), theme::BONE);
+    p.text(egui::pos2(rect.left() + 50.0, rect.center().y + 9.0), egui::Align2::LEFT_CENTER, sub, egui::FontId::proportional(12.0), theme::BONE3);
+    resp
+}
+
 pub(super) fn backup(folder: &std::path::Path, version: &str) -> Result<PathBuf, String> {
     let name = folder.file_name().map(|n| n.to_string_lossy().into_owned()).ok_or("That folder has no name")?;
     let parent = folder.parent().ok_or("That folder cannot be copied")?;
@@ -139,18 +154,28 @@ impl Shell {
             egui::Modal::new(egui::Id::new("kiln_project_version")).show(ctx, |ui| {
                 theme::window_heat(ui);
                 ui.set_width(520.0f32.min(ui.ctx().content_rect().width() - 60.0));
-                ui.heading(format!("This project uses Kiln {pinned}"));
-                ui.label(egui::RichText::new(format!("You are running Kiln {now}. Changing version in the middle of a project can break things.")).color(theme::WARN));
+                ui.horizontal(|ui| {
+                    let (r, _) = ui.allocate_exact_size(egui::vec2(34.0, 34.0), egui::Sense::hover());
+                    ui.painter().circle_filled(r.center(), 17.0, theme::a(theme::WARN, 36));
+                    theme::glyph(ui.painter(), "help", r.center(), theme::WARN);
+                    ui.vertical(|ui| {
+                        ui.label(egui::RichText::new(format!("This project was made with Kiln {pinned}")).size(16.0).strong().color(theme::BONE));
+                        ui.label(egui::RichText::new(format!("You have Kiln {now}. Mixing versions can break things.")).size(12.0).color(theme::WARN));
+                    });
+                });
                 ui.add_space(10.0);
+                let green = egui::Color32::from_rgb(110, 205, 130);
+                let blue = egui::Color32::from_rgb(125, 170, 255);
                 theme::enabled_group(ui, !busy && !opening, if opening { "Getting the older Kiln" } else { "Making the backup" }, |ui| {
-                    save_copy = ui.add(theme::main_button(&format!("Back it up, then use {now}"))).clicked();
-                    keep |= ui.button(format!("Use {now} without a backup")).clicked();
-                    run_old = ui
-                        .button(format!("Open it in Kiln {pinned}"))
-                        .on_hover_text(format!("Kiln gets version {pinned} once, keeps it apart from this one, and opens the project there"))
-                        .clicked();
-                    get_old = ui.button(format!("Download page of Kiln {pinned}")).clicked();
-                    leave |= ui.button("Close the project").clicked();
+                    save_copy = choice(ui, "export", green, &format!("Back it up, then use {now}"), "Recommended: a copy is saved next to the project").clicked();
+                    run_old = choice(ui, "open", blue, &format!("Open it in Kiln {pinned}"), "Gets that version once and opens the project there, apart from this one").clicked();
+                    keep |= choice(ui, "play", theme::WARN, &format!("Use {now} without a backup"), "Fast, but there is no way back").clicked();
+                    leave |= choice(ui, "close", theme::DANGER, "Close the project", "Leave it as it is").clicked();
+                });
+                ui.horizontal(|ui| {
+                    if theme::quiet_button(ui, "Open the Kiln download page", "See every version").clicked() {
+                        get_old = true;
+                    }
                 });
                 if busy || opening {
                     ui.horizontal(|ui| {
