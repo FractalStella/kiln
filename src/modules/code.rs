@@ -4,6 +4,7 @@ mod debug;
 mod files;
 mod history;
 mod nav;
+mod preview;
 mod prefs;
 pub mod run;
 mod sample;
@@ -86,6 +87,7 @@ pub struct Code {
     pub pinned: Vec<PathBuf>,
     pub new_project: Option<start::NewProject>,
     pub expanded: std::collections::HashSet<PathBuf>,
+    pub previews: HashMap<PathBuf, preview::Shown>,
     pub tree_filter: String,
     pub git_files: HashMap<PathBuf, char>,
     git_at: Option<Instant>,
@@ -166,6 +168,7 @@ impl Code {
             pinned: Vec::new(),
             new_project: None,
             expanded: Default::default(),
+            previews: HashMap::new(),
             tree_filter: String::new(),
             git_files: HashMap::new(),
             git_at: None,
@@ -233,6 +236,12 @@ impl Code {
         if let Some(i) = self.docs.iter().position(|d| d.path == path) {
             self.cur = i;
         } else {
+            if preview::kind_of(path).is_some() && path.is_file() {
+                self.docs.push(CodeDoc::new(path.to_path_buf(), String::new()));
+                self.cur = self.docs.len() - 1;
+                self.reveal_current();
+                return true;
+            }
             let Ok(bytes) = std::fs::read(path) else { return false };
             if bytes.len() > 8_000_000 || bytes.iter().take(4096).any(|b| *b == 0) {
                 return false;
@@ -884,6 +893,10 @@ impl Code {
 
     fn main_editor(&mut self, ui: &mut egui::Ui) {
         self.crumbs(ui);
+        if let Some((path, kind)) = self.current().and_then(|d| preview::kind_of(&d.path).map(|k| (d.path.clone(), k))) {
+            self.preview_ui(ui, &path, kind);
+            return;
+        }
         let hover_tip = {
             let at = ui.ctx().data(|d| d.get_temp::<usize>(egui::Id::new("code_hover_at")));
             let mut tips: Vec<String> = Vec::new();
