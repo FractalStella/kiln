@@ -36,7 +36,7 @@ Rule: work through these one by one, commit and push each fix, no tests until al
 ## Story / dialogue
 - [x] Q6 (2026-12-02) The visual novel player from Story: margins, box size, input, overall look.
 - [x] Q14 (2026-12-02: re-importing a .kdlg replaces same-id characters and conversations instead of copying) Opening a story file duplicates every character and conversation (created again on each open, maybe via Forge).
-- [ ] Q15 Story nodes change size while editing: keep the size (make the base node bigger if needed).
+- [x] Q15 (2026-12-02: comment nodes start 8 lines tall, grow only past that) Story nodes change size while editing: keep the size (make the base node bigger if needed).
 - [x] Q19 (2026-12-02) No dialogue file: show a warning.
 - [x] Q21 (2026-12-02) Dialogue box: a signal/method for "dialogue finished".
 

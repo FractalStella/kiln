@@ -27,7 +27,7 @@ fn text_h(n: &Node) -> f32 {
         Ty::Choice | Ty::Random => 0.0,
         Ty::Comment => {
             let lines: usize = n.text.lines().map(|l| l.chars().count().div_ceil(34).max(1)).sum::<usize>().max(1);
-            lines.min(14) as f32 * 14.5 + 12.0
+            lines.clamp(8, 14) as f32 * 14.5 + 12.0
         }
         _ => 22.0,
     }
