@@ -25,7 +25,7 @@ Rules: compile only; ONE full test run at the end; commit and push each fix; ico
 - [x] Q22 (2026-12-02: Forge opened from another module lands on Scene) Scene is the default Forge screen when coming from an external module.
 - [x] Q23 (2026-12-02: Forge dialogs, Settings and the Help and Preferences windows close on a click outside; critical Unsaved dialog excluded) Clicking outside a floating window closes it.
 - [~] Q24 (2026-12-02: New project in Kiln Home now confirms with Enter; Forge and Code dialogs already did; other windows still to check) "New ..." dialogs: Enter confirms; Escape closes elsewhere.
-- [ ] Q25 Choose a picture: previews/thumbnails; everywhere an asset is shown by url show a preview or an icon.
+- [x] Q25 (2026-12-02: the Choose-a-picture and every other Pick dialog shows thumbnails for pictures and a coloured type badge, name and folder for the rest) Choose a picture: previews/thumbnails; everywhere an asset is shown by url show a preview or an icon.
 - [ ] Q26 Everywhere that could use an icon should.
 - [x] Q27 (2026-12-02: reimport gives the open scene the new picture (host retexture) and never reloads it; 'changed outside' only when the file text differs from what Kiln loaded or saved) Warning that something changed outside Kiln when it did not.
 - [x] Q28 (2026-12-02: reimport gives the open scene the new picture (host retexture) and never reloads it; 'changed outside' only when the file text differs from what Kiln loaded or saved) Re-importing a sprite undid user changes in the scene. This must never happen.

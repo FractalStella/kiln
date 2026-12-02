@@ -488,9 +488,38 @@ impl Engine {
                         if ui.input(|i| i.key_pressed(Key::Escape)) {
                             keep = false;
                         }
-                        egui::ScrollArea::vertical().max_height(320.0).show(ui, |ui| {
+                        egui::ScrollArea::vertical().max_height(360.0).show(ui, |ui| {
+                            let mut budget: u32 = 6;
                             for (_, item) in hits.iter().take(80) {
-                                if ui.selectable_label(false, item.as_str()).clicked() {
+                                let relative: &str = item.as_str();
+                                let file: PathBuf = proj.join(relative.trim_start_matches("res://"));
+                                let (rect, resp) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 42.0), egui::Sense::click());
+                                if !ui.is_rect_visible(rect) {
+                                    continue;
+                                }
+                                let tint = super::file_kinds::tint(&file);
+                                let p = ui.painter();
+                                if resp.hovered() {
+                                    p.rect_filled(rect, 6.0, theme::a(tint, 30));
+                                }
+                                let tile = egui::Rect::from_min_size(rect.min + egui::vec2(4.0, 4.0), egui::vec2(34.0, 34.0));
+                                p.rect_filled(tile, 5.0, theme::INK0);
+                                let ext: String = file.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
+                                let is_picture: bool = matches!(ext.as_str(), "png" | "jpg" | "jpeg" | "webp" | "svg" | "bmp" | "tga");
+                                let texture = if is_picture { super::library::thumb(ctx, &proj, relative, &mut budget) } else { None };
+                                match texture {
+                                    Some(id) => {
+                                        p.image(id, tile.shrink(1.0), egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)), egui::Color32::WHITE);
+                                    }
+                                    None => {
+                                        p.rect_stroke(tile, 5.0, egui::Stroke::new(1.0, theme::a(tint, 120)), egui::StrokeKind::Inside);
+                                        p.text(tile.center(), egui::Align2::CENTER_CENTER, ext.to_uppercase().chars().take(4).collect::<String>(), egui::FontId::new(11.0, theme::semibold()), tint);
+                                    }
+                                }
+                                let (folder, name) = relative.trim_start_matches("res://").rsplit_once('/').map_or(("", relative.trim_start_matches("res://")), |(a, b)| (a, b));
+                                p.text(rect.left_center() + egui::vec2(48.0, -8.0), egui::Align2::LEFT_CENTER, name, egui::FontId::new(13.0, theme::semibold()), theme::BONE);
+                                p.text(rect.left_center() + egui::vec2(48.0, 9.0), egui::Align2::LEFT_CENTER, if folder.is_empty() { "project root" } else { folder }, egui::FontId::proportional(11.0), theme::BONE3);
+                                if resp.clicked() {
                                     chosen = Some((*item).clone());
                                 }
                             }
