@@ -290,8 +290,8 @@ pub fn menu_item(ui: &mut egui::Ui, text: &str) -> egui::Response {
     let ink = if destroys(text) { DANGER } else { BONE };
     let gal = ui.painter().layout_no_wrap(text.to_string(), FontId::proportional(13.0), ink);
     let content = gal.size().x + 40.0;
-    let width = if ui.layout().main_dir().is_vertical() { ui.available_width().max(content) } else { content };
-    let (rect, resp) = ui.allocate_exact_size(vec2(width, 24.0), egui::Sense::click());
+    // Content width only: a justified menu layout stretches it to the menu, and a popup never grows to the screen.
+    let (rect, resp) = ui.allocate_exact_size(vec2(content, 24.0), egui::Sense::click());
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, ui.is_enabled(), text));
     let on = ui.is_enabled();
     let p = ui.painter();
