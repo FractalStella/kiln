@@ -424,10 +424,7 @@ impl Code {
             self.last_run = Some((code, took));
             self.runner = None;
         }
-        if self.output.len() > 20_000 {
-            let cut = self.output.len() - 20_000;
-            self.output.drain(..cut);
-        }
+
     }
 
     pub fn problems(&self) -> Vec<Row> {

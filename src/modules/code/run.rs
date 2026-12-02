@@ -108,6 +108,7 @@ pub fn plan_for(root: &Path, file: Option<&Path>) -> Option<Plan> {
 
 pub struct Runner {
     child: Child,
+    readers: Vec<std::thread::JoinHandle<()>>,
     pub lines: Arc<Mutex<Vec<String>>>,
     pub started: Instant,
     pub label: String,
@@ -141,23 +142,31 @@ impl Runner {
         .into_iter()
         .flatten()
         .collect();
+        let mut readers = Vec::new();
         for pipe in pipes {
             let (sink, wake) = (lines.clone(), wake.clone());
-            std::thread::spawn(move || {
+            readers.push(std::thread::spawn(move || {
                 for line in BufReader::new(pipe).lines().map_while(Result::ok) {
                     if let Ok(mut v) = sink.lock() {
                         v.push(line);
                     }
                     wake();
                 }
-            });
+            }));
         }
-        Ok(Runner { child, lines, started: Instant::now(), label: plan.label.clone() })
+        Ok(Runner { child, readers, lines, started: Instant::now(), label: plan.label.clone() })
     }
 
     pub fn finished(&mut self) -> Option<Option<i32>> {
         match self.child.try_wait() {
-            Ok(Some(status)) => Some(status.code()),
+            Ok(Some(status)) => {
+                // The program is over but its last lines may still be in the pipes: let the readers finish, or "Done" appears with no output.
+                let waited = Instant::now();
+                while waited.elapsed() < std::time::Duration::from_millis(1500) && self.readers.iter().any(|h| !h.is_finished()) {
+                    std::thread::sleep(std::time::Duration::from_millis(4));
+                }
+                Some(status.code())
+            }
             Ok(None) => None,
             Err(_) => Some(None),
         }

@@ -79,3 +79,30 @@ fn solutions_and_nested_projects_are_found() {
     std::fs::remove_file(dir.join("Zirk.sln")).unwrap();
     assert_eq!(find_project(&dir), Some(dir.join("Tests").join("Tests.csproj")));
 }
+
+#[cfg(unix)]
+#[test]
+fn all_output_is_read_before_a_finished_program_is_reported() {
+    for _ in 0..30 {
+        let plan = Plan {
+            program: PathBuf::from("sh"),
+            args: vec!["-c".into(), "i=0; while [ $i -lt 200 ]; do echo line$i; i=$((i+1)); done".into()],
+            dir: std::env::temp_dir(),
+            dotnet: false,
+            label: "sh".into(),
+        };
+        let mut run = Runner::start(&plan, None, || {}).expect("sh starts");
+        let started = std::time::Instant::now();
+        let mut lines: Vec<String> = vec![];
+        loop {
+            lines.extend(run.take_lines());
+            if run.finished().is_some() {
+                lines.extend(run.take_lines());
+                break;
+            }
+            assert!(started.elapsed().as_secs() < 20, "the program never finished");
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+        assert_eq!(lines.len(), 200, "lost lines: got {}", lines.len());
+    }
+}

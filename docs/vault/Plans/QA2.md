@@ -13,7 +13,7 @@ Rules: compile only; ONE full test run at the end; commit and push each fix; ico
 - [x] Q10 (2026-12-02: no cap on kept lines or on lines shown) Output console erases/changes/disappears: unlimited logs, never limit.
 - [x] Q11 (2026-12-02: shared Ctrl-hover underline and hand in Code and Forge; Code falls back to the project symbol list when the server finds nothing) Ctrl+Click works in Forge but badly in Code: both must work the same.
 - [ ] Q12 Code: overlapping text (diagnostic messages drawn on top of each other).
-- [ ] Q13 Run on Program.cs says Done and nothing happens.
+- [x] Q13 (2026-12-02: the runner waits for the output readers before reporting Done, so no lines are lost; Code output no longer capped) Run on Program.cs says Done and nothing happens.
 - [ ] Q14 Debug controls (step over etc.) are text: use icons.
 - [x] Q15 (2026-12-02: shared ui::code::view::select_word_on_double_click used by Code and Forge) Double-click in Code selects half the word and blank space: select the word.
 - [ ] Q16 Add to watch is cropped; a watched variable must show below, expandable with its contents.
