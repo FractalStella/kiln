@@ -20,6 +20,9 @@ pub(super) const EDITOR_ONLY: &[&str] = &[
     "*.md",
 ];
 
+/// Plain data files games read with FileAccess: Godot leaves them out of exports unless the preset includes them.
+pub(super) const RUNTIME_DATA: &[&str] = &["*.json", "*.txt", "*.kdlg"];
+
 pub(super) fn glob(pattern: &str, text: &str) -> bool {
     let p: Vec<char> = pattern.chars().collect();
     let t: Vec<char> = text.chars().collect();
@@ -94,7 +97,20 @@ pub(super) fn apply(project: &Path) -> Result<usize, String> {
     let mut changed = 0;
     let mut out: Vec<String> = vec![];
     for line in text.lines() {
-        if let Some(rest) = line.strip_prefix("exclude_filter=") {
+        if let Some(rest) = line.strip_prefix("include_filter=") {
+            let old = rest.trim().trim_matches('"');
+            let mut list = split(old);
+            for wanted in RUNTIME_DATA {
+                if !list.iter().any(|x| x == wanted) {
+                    list.push(wanted.to_string());
+                }
+            }
+            let new = list.join(", ");
+            if new != old {
+                changed += 1;
+            }
+            out.push(format!("include_filter=\"{new}\""));
+        } else if let Some(rest) = line.strip_prefix("exclude_filter=") {
             let old = rest.trim().trim_matches('"');
             let new = merged_filter(project, old);
             if new != old {

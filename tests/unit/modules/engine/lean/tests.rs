@@ -70,3 +70,15 @@ fn a_new_project_exports_almost_nothing() {
     assert!(r.plugins.is_empty());
     let _ = std::fs::remove_dir_all(&d);
 }
+
+#[test]
+fn exports_always_include_plain_data_files() {
+    let dir = std::env::temp_dir().join(format!("kiln-lean-include-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("export_presets.cfg"), "[preset.0]\n\nname=\"Linux\"\ninclude_filter=\"levels/*.dat\"\nexclude_filter=\"\"\n").unwrap();
+    apply(&dir).unwrap();
+    let text = std::fs::read_to_string(dir.join("export_presets.cfg")).unwrap();
+    assert!(text.contains("include_filter=\"levels/*.dat, *.json, *.txt, *.kdlg\""), "{text}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
