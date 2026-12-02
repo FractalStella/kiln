@@ -29,6 +29,7 @@ pub(super) enum Pk {
     EditRes,
     Quick,
     ChangeType(String),
+    Instance(String),
 }
 
 #[derive(Clone)]
@@ -46,6 +47,7 @@ pub(super) enum Cmd {
     Copy(String),
     Cut(String),
     Delete(String, usize),
+    Docs(String),
 }
 
 #[derive(Default)]
@@ -189,6 +191,7 @@ impl Engine {
         let dirty = self.scene.as_ref().is_some_and(|s| s.dirty);
         match c {
             Cmd::Ask(a) => self.xf.x.ops.ask = Some(a),
+            Cmd::Docs(class) => self.docs_open_at(crate::ember::docs::Target::Class(class)),
             Cmd::SaveAll => {
                 if self.scene.as_ref().is_some_and(|s| s.dirty) {
                     self.call("save", json!([]), Rk::Saved(false));
@@ -550,6 +553,7 @@ impl Engine {
             Pk::Merge(parent) => self.call("merge", json!([parent, item]), Rk::Mut),
             Pk::LoadRes { path, sub, prop } => self.call("set", json!([path, sub, prop, item]), Rk::Mut),
             Pk::ChangeType(path) => self.call("change_type", json!([path, item]), Rk::Mut),
+            Pk::Instance(parent) => self.call("instance", json!([parent, item]), Rk::Mut),
         }
     }
 
@@ -722,6 +726,22 @@ impl Engine {
     pub(super) fn node_menu(&self, ui: &mut egui::Ui, acts: &mut Vec<Act>, path: &str, class: &str, node: Option<&Value>, full: bool) {
         let root: bool = path == ".";
         let proj = self.project().unwrap_or_default();
+        if full && ui.add(egui::Button::new("Add Child Node…").shortcut_text("Ctrl+A")).clicked() {
+            acts.push(Act::Dlg(Dlg::AddNode { parent: path.to_string(), q: String::new(), name: String::new() }));
+            ui.close();
+        }
+        if full && ui.button("Instantiate Child Scene…").clicked() {
+            acts.push(Act::Ops(Cmd::Ask(Ask::Pick {
+                title: "Instantiate child scene".into(),
+                items: project_files(&proj, &["tscn", "scn", "glb", "gltf"]),
+                q: String::new(),
+                kind: Pk::Instance(path.into()),
+            })));
+            ui.close();
+        }
+        if full {
+            ui.separator();
+        }
         if ui.button("Copy").clicked() {
             acts.push(Act::Ops(Cmd::Copy(path.into())));
             ui.close();
@@ -737,6 +757,24 @@ impl Engine {
         if full && !root && ui.add(egui::Button::new("Duplicate").shortcut_text("Ctrl+D")).clicked() {
             acts.push(Act::Call("dup", json!([path]), Rk::Mut));
             ui.close();
+        }
+        if ui.button("Copy Node Path").clicked() {
+            ui.ctx().copy_text(path.to_string());
+            ui.close();
+        }
+        if full && !root {
+            if ui.button("Move Up").clicked() {
+                acts.push(Act::Call("nudge", json!([path, -1]), Rk::Mut));
+                ui.close();
+            }
+            if ui.button("Move Down").clicked() {
+                acts.push(Act::Call("nudge", json!([path, 1]), Rk::Mut));
+                ui.close();
+            }
+            if ui.add(egui::Button::new("Reparent to New Node").shortcut_text("Ctrl+G")).clicked() {
+                acts.push(Act::Call("group", json!([[path]]), Rk::Mut));
+                ui.close();
+            }
         }
         ui.separator();
         if !root && ui.button("Change type…").clicked() {
@@ -869,6 +907,10 @@ impl Engine {
         });
         if super::kinds::is_a(class, "Control") {
             ui.menu_button("Layout", |ui| self.layout_menu(ui, acts, path));
+        }
+        if !class.is_empty() && ui.button("Open Documentation").clicked() {
+            acts.push(Act::Ops(Cmd::Docs(class.to_string())));
+            ui.close();
         }
         if full && !root {
             ui.separator();

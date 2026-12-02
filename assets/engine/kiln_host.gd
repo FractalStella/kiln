@@ -1425,6 +1425,20 @@ func _api_drop_into(a):
 		n.global_transform = kept
 	return result
 
+func _api_nudge(a):
+	var n = _node(a[0])
+	if n == null or n == scene:
+		return _err("No node")
+	var p := n.get_parent()
+	var old := n.get_index()
+	var to := clampi(old + int(a[1]), 0, p.get_child_count() - 1)
+	if to == old:
+		return _ok({"path": _path(n)})
+	p.move_child(n, to)
+	_record({"k": "reparent", "node": n, "old_parent": p, "old_idx": old, "new_parent": p, "new_idx": n.get_index()})
+	dirty = true
+	return _ok({"path": _path(n)})
+
 func _api_move(a):
 	var n = _node(a[0])
 	if n == null or n == scene:
