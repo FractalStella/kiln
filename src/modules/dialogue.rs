@@ -1134,7 +1134,11 @@ impl DialogueTab {
                     let p = self.pick.as_mut().unwrap();
                     ui.horizontal_wrapped(|ui| {
                         ui.label("name");
-                        ui.text_edit_singleline(&mut p.name);
+                        let name_box = ui.text_edit_singleline(&mut p.name);
+                        crate::theme::autofocus(&name_box);
+                        if p.sel.is_some() && crate::theme::submitted(ui, &name_box) {
+                            add = true;
+                        }
                     });
                     egui::ScrollArea::vertical().max_height(220.0).min_scrolled_height(220.0).show(ui, |ui| {
                         for (i, t) in cx.shared.textures.iter().enumerate() {
