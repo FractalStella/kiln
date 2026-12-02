@@ -1,5 +1,7 @@
 # Now (2026-12-01) - the handoff. Read this, then [[Tokens]]. Keep it under 40 lines; overwrite.
 
+**TESTING RULE (owner, repeated 4x, 2026-12-02): compile only while working. ONE unthrottled run (no CPUQuota/nice) only when ALL feature work is finished. Screenshots count as test runs.**
+
 ## Standing order: jam polish (Plans/Polish.md)
 - Owner: no new features; stability, UX, colour, Forge usability, team ownership visible everywhere. "dont stop until I tell you" = keep going, never end the turn.
 - Findings and fixes are logged in Plans/Polish.md. Commit per piece; installed after the last full suite; no push/release.
