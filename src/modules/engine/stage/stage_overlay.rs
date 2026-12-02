@@ -88,60 +88,6 @@ impl Engine {
         ctx.request_repaint();
     }
 
-    fn tool_palette(&mut self, ui: &mut egui::Ui, origin: Pos2) {
-        let painter: egui::Painter = ui.painter().clone();
-        let background: Color32 = theme::INK0.gamma_multiply(0.86);
-        let palette: Rect = Rect::from_min_size(origin, vec2(42.0, 5.0 * 38.0 + 2.0 * 38.0 + 22.0));
-        painter.rect_filled(palette, 12.0, background);
-        painter.rect_stroke(palette, 12.0, Stroke::new(1.0, theme::INK3), egui::StrokeKind::Inside);
-        let mut y: f32 = palette.top() + 6.0;
-        for index in 0..5 {
-            let button: Rect = Rect::from_min_size(pos2(palette.left() + 3.0, y), vec2(36.0, 34.0));
-            let response: egui::Response = ui.interact(button, egui::Id::new(("tool", index)), egui::Sense::click());
-            let active: bool = self.xf.tool == index as u8;
-            if active {
-                painter.rect_filled(button, 8.0, theme::EMBER_DIM);
-            } else if response.hovered() {
-                painter.rect_filled(button, 8.0, theme::INK2);
-            }
-            tool_glyph(&painter, button.center(), index, if active { theme::BONE } else { theme::BONE2 });
-            if response.on_hover_text(TOOL_NAMES[index]).clicked() {
-                self.xf.tool = index as u8;
-            }
-            y += 38.0;
-        }
-        painter.line_segment([pos2(palette.left() + 8.0, y), pos2(palette.right() - 8.0, y)], Stroke::new(1.0, theme::INK3));
-        y += 8.0;
-        let options: [(&str, bool, &str); 2] = [
-            ("snap", self.xf.snap, "Snap to the grid  Y  (hold Ctrl to flip it while dragging)"),
-            ("local", self.xf.local, "Move along the node's own axes  Z"),
-        ];
-        for (index, (label, on, tip)) in options.iter().enumerate() {
-            let button: Rect = Rect::from_min_size(pos2(palette.left() + 3.0, y), vec2(36.0, 34.0));
-            let response: egui::Response = ui.interact(button, egui::Id::new(("toolopt", index)), egui::Sense::click());
-            if *on {
-                painter.rect_filled(button, 8.0, theme::EMBER_DIM);
-            } else if response.hovered() {
-                painter.rect_filled(button, 8.0, theme::INK2);
-            }
-            painter.text(
-                button.center(),
-                egui::Align2::CENTER_CENTER,
-                *label,
-                egui::FontId::proportional(11.0),
-                if *on { theme::BONE } else { theme::BONE2 },
-            );
-            if response.on_hover_text(*tip).clicked() {
-                if index == 0 {
-                    self.xf.snap = !self.xf.snap;
-                } else {
-                    self.xf.local = !self.xf.local;
-                }
-            }
-            y += 38.0;
-        }
-    }
-
     fn mode_pill(&mut self, ui: &mut egui::Ui, area: Rect) {
         let painter: egui::Painter = ui.painter().clone();
         let background: Color32 = theme::INK0.gamma_multiply(0.86);
@@ -634,7 +580,7 @@ impl Engine {
         let mut calls: Vec<(&'static str, Value)> = vec![];
         let mut x: f32 = bar.left() + 8.0;
         let y: f32 = top + 6.0;
-        let mut one = |ui: &mut egui::Ui, x: &mut f32, id: &str, name: &str, on: bool, enabled: bool, tip: &str| -> bool {
+        let one = |ui: &mut egui::Ui, x: &mut f32, id: &str, name: &str, on: bool, enabled: bool, tip: &str| -> bool {
             let rect: Rect = Rect::from_min_size(pos2(*x, y), vec2(32.0, 32.0));
             *x += 34.0;
             let response: egui::Response = ui.interact(rect, egui::Id::new(("tb", id)), if enabled { egui::Sense::click() } else { egui::Sense::hover() });

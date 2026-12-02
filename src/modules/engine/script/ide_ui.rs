@@ -1,7 +1,6 @@
 use super::*;
 use crate::ember::{self, Diag, Style, ide};
 use eframe::egui::{
-    FontId, Rect,
     text::{CCursor, CCursorRange},
     vec2,
 };

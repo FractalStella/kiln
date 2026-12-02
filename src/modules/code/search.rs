@@ -3,6 +3,7 @@ use crate::ui::theme;
 use eframe::egui::{self, Key, Modifiers, RichText};
 use std::path::{Path, PathBuf};
 
+#[allow(unused_imports)]
 pub use crate::ui::code::find::{FindBar, Query, find_all, pattern, replace_all};
 
 #[derive(Default)]
@@ -89,13 +90,6 @@ impl Code {
             let q = self.find.as_ref().map(|f| f.q.clone()).unwrap_or_default();
             self.find = Some(FindBar { q, replacing: true, line_mode: false, focus: true });
         }
-    }
-
-    pub(super) fn step_find(&mut self, back: bool) {
-        let Some(fb) = self.find.clone() else { return };
-        let Some(d) = self.docs.get_mut(self.cur) else { return };
-        let mut t = crate::ui::code::find::Target { text: &mut d.text, cursor: &mut d.cursor, goto: &mut d.goto, select: &mut d.select };
-        crate::ui::code::find::step(&mut t, &fb.q, back);
     }
 
     pub(super) fn find_bar(&mut self, ui: &mut egui::Ui) {
