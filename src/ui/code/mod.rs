@@ -3,6 +3,7 @@ pub mod carets;
 pub mod drag;
 pub mod fold;
 pub mod highlight;
+pub mod keys;
 pub mod outline;
 pub mod refactor;
 pub mod spelling;

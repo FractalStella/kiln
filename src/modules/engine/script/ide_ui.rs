@@ -9,7 +9,9 @@ pub(super) use crate::ui::code::highlight::{CODE_THEME, CODE_THEMES, highlight_a
 #[cfg(test)]
 pub(super) use crate::ui::code::highlight::highlight;
 pub(super) use crate::ui::code::text::{char_idx, hash_of, line_col, splice};
-use crate::ui::code::text::{completed, empty_pair, line_range};
+use crate::ui::code::text::completed;
+#[cfg(test)]
+use crate::ui::code::text::empty_pair;
 
 pub(super) fn kind_of_path(p: &Path) -> FKind {
     match p.extension().and_then(|e| e.to_str()).unwrap_or("") {
@@ -1542,19 +1544,6 @@ impl Engine {
 
     fn editor_keys(&mut self, ctx: &egui::Context, f: &mut OpenFile, id: egui::Id, style: Style, code: bool, _acts: &mut Vec<Act>) {
         use egui::{Key, Modifiers};
-        let mut st = egui::text_edit::TextEditState::load(ctx, id).unwrap_or_default();
-        let (a, b) = st
-            .cursor
-            .char_range()
-            .map(|r| {
-                let (x, y) = (r.primary.index.0, r.secondary.index.0);
-                (x.min(y), x.max(y))
-            })
-            .unwrap_or((f.cursor, f.cursor));
-        let set_cursor = |ctx: &egui::Context, st: &mut egui::text_edit::TextEditState, a: usize, b: usize| {
-            st.cursor.set_char_range(Some(CCursorRange::two(CCursor::new(a), CCursor::new(b))));
-            st.clone().store(ctx, id);
-        };
         let kc = |ctx: &egui::Context, m: Modifiers, k: Key| ctx.input_mut(|i| i.consume_key(m, k));
         if let Some(cp) = &mut f.comp {
             if kc(ctx, Modifiers::NONE, Key::ArrowDown) {
@@ -1676,165 +1665,13 @@ impl Engine {
             }
             return;
         }
-        let comment = if style == Style::Gd { "# " } else { "// " };
-        let (la, _) = line_col(&f.text, a);
-        let (lb, _) = line_col(&f.text, b);
-        let lb = if b > a && line_col(&f.text, b).1 == 0 && lb > la { lb - 1 } else { lb };
-        if kc(ctx, cmd, Key::Slash) {
-            let lines: Vec<String> = f.text.split('\n').map(String::from).collect();
-            let all = (la..=lb).all(|l| lines.get(l).is_some_and(|x| x.trim().is_empty() || x.trim_start().starts_with(comment.trim())));
-            let mut out = lines.clone();
-            for l in la..=lb {
-                if let Some(x) = out.get_mut(l) {
-                    if x.trim().is_empty() {
-                        continue;
-                    }
-                    let ind = x.len() - x.trim_start().len();
-                    if all {
-                        let rest = x[ind..].trim_start_matches(comment.trim()).trim_start_matches(' ').to_string();
-                        *x = format!("{}{}", &x[..ind], rest);
-                    } else {
-                        *x = format!("{}{}{}", &x[..ind], comment, &x[ind..]);
-                    }
-                }
-            }
-            f.text = out.join("\n");
-            return;
-        }
-        if kc(ctx, cmd, Key::D) {
-            let (s0, e0) = line_range(&f.text, lb);
-            let first = line_range(&f.text, la).0;
-            let block: String = f.text.chars().skip(first).take(e0 - first).collect();
-            splice(&mut f.text, e0, e0, &format!("\n{block}"));
-            let shift = e0 - first + 1;
-            set_cursor(ctx, &mut st, a + shift, b + shift);
-            let _ = s0;
-            return;
-        }
-        if kc(ctx, Modifiers::COMMAND | Modifiers::SHIFT, Key::K) {
-            let first = line_range(&f.text, la).0;
-            let (_, e0) = line_range(&f.text, lb);
-            let end = (e0 + 1).min(f.text.chars().count());
-            let start = if end == f.text.chars().count() && first > 0 { first - 1 } else { first };
-            splice(&mut f.text, start, end, "");
-            set_cursor(ctx, &mut st, start, start);
-            return;
-        }
-        if kc(ctx, Modifiers::ALT, Key::ArrowUp) || kc(ctx, Modifiers::ALT, Key::ArrowDown) {
-            let up = ctx.input(|i| i.key_down(Key::ArrowUp));
-            let mut lines: Vec<String> = f.text.split('\n').map(String::from).collect();
-            if up && la > 0 {
-                let l = lines.remove(la - 1);
-                lines.insert(lb, l);
-                let sh = lines[lb].chars().count() + 1;
-                f.text = lines.join("\n");
-                set_cursor(ctx, &mut st, a.saturating_sub(sh), b.saturating_sub(sh));
-            } else if !up && lb + 1 < lines.len() {
-                let l = lines.remove(lb + 1);
-                lines.insert(la, l);
-                let sh = lines[la].chars().count() + 1;
-                f.text = lines.join("\n");
-                set_cursor(ctx, &mut st, a + sh, b + sh);
-            }
-            return;
-        }
-        let spaces: String = " ".repeat(self.xf.x.ep.prefs.tab_size.max(1) as usize);
-        let unit: &str = if style == Style::Gd { "\t" } else { &spaces };
-        if kc(ctx, Modifiers::SHIFT, Key::Tab) {
-            let mut lines: Vec<String> = f.text.split('\n').map(String::from).collect();
-            for l in la..=lb {
-                if let Some(x) = lines.get_mut(l) {
-                    if x.starts_with('\t') {
-                        x.remove(0);
-                    } else {
-                        let n = x.chars().take(4).take_while(|c| *c == ' ').count();
-                        x.drain(..n);
-                    }
-                }
-            }
-            f.text = lines.join("\n");
-            return;
-        }
-        if kc(ctx, Modifiers::NONE, Key::Tab) {
-            if la != lb {
-                let mut lines: Vec<String> = f.text.split('\n').map(String::from).collect();
-                for l in la..=lb {
-                    if let Some(x) = lines.get_mut(l) {
-                        if !x.is_empty() {
-                            x.insert_str(0, unit);
-                        }
-                    }
-                }
-                f.text = lines.join("\n");
-            } else {
-                splice(&mut f.text, a, b, unit);
-                let n = a + unit.chars().count();
-                set_cursor(ctx, &mut st, n, n);
-            }
-            return;
-        }
-        if self.xf.x.ep.prefs.auto_indent && kc(ctx, Modifiers::NONE, Key::Enter) {
-            let (l, c) = line_col(&f.text, a);
-            let line = f.text.split('\n').nth(l).unwrap_or("").to_string();
-            let before: String = line.chars().take(c).collect();
-            let indent: String = line.chars().take_while(|ch| *ch == ' ' || *ch == '\t').collect();
-            let trimmed = before.trim_end();
-            let opens = if style == Style::Gd { trimmed.ends_with(':') } else { trimmed.ends_with('{') };
-            let after: String = line.chars().skip(c).collect();
-            let mut ins = format!("\n{indent}{}", if opens { unit } else { "" });
-            let n_cursor = ins.chars().count();
-            if style == Style::Cs && opens && after.trim_start().starts_with('}') {
-                ins.push_str(&format!("\n{indent}"));
-            }
-            splice(&mut f.text, a, b, &ins);
-            let pos = a + n_cursor;
-            set_cursor(ctx, &mut st, pos, pos);
-        }
-        if code
-            && a == b
-            && empty_pair(&f.text, a)
-            && ctx.input(|i| i.key_pressed(Key::Backspace) && i.modifiers.is_none())
-            && kc(ctx, Modifiers::NONE, Key::Backspace)
-        {
-            splice(&mut f.text, a - 1, a + 1, "");
-            set_cursor(ctx, &mut st, a - 1, a - 1);
-            f.cursor = a - 1;
-            return;
-        }
-        if code && a == b {
-            let typed: Option<String> =
-                ctx.input(|i| i.events.iter().find_map(|e| if let egui::Event::Text(t) = e { Some(t.clone()) } else { None }));
-            if let Some(t) = typed.filter(|t| t.chars().count() == 1) {
-                let ch: char = t.chars().next().unwrap_or(' ');
-                let next: Option<char> = f.text.chars().nth(b);
-                let prev: Option<char> = if a > 0 { f.text.chars().nth(a - 1) } else { None };
-                let closer: bool = matches!(ch, ')' | ']' | '}' | '"' | '\'');
-                let close: Option<char> = match ch {
-                    '(' => Some(')'),
-                    '[' => Some(']'),
-                    '{' => Some('}'),
-                    '"' => Some('"'),
-                    '\'' => Some('\''),
-                    _ => None,
-                };
-                let quote: bool = ch == '"' || ch == '\'';
-                let swallow = |ctx: &egui::Context| ctx.input_mut(|i| i.events.retain(|e| !matches!(e, egui::Event::Text(x) if *x == t)));
-                if closer && next == Some(ch) {
-                    swallow(ctx);
-                    set_cursor(ctx, &mut st, a + 1, a + 1);
-                    f.cursor = a + 1;
-                } else if let Some(close) = close {
-                    let room: bool = next.map_or(true, |n| n.is_whitespace() || matches!(n, ')' | ']' | '}' | ',' | ':' | ';'));
-                    let word_before: bool = quote && prev.is_some_and(|p| p.is_alphanumeric() || p == '\\');
-                    if room && !word_before {
-                        swallow(ctx);
-                        splice(&mut f.text, a, a, &format!("{ch}{close}"));
-                        set_cursor(ctx, &mut st, a + 1, a + 1);
-                        f.cursor = a + 1;
-                    }
-                }
-            }
-        }
+        let opts = crate::ui::code::keys::LineKeys {
+            style,
+            code,
+            tab_size: self.xf.x.ep.prefs.tab_size,
+            auto_indent: self.xf.x.ep.prefs.auto_indent,
+        };
+        crate::ui::code::keys::line_keys(ctx, id, &mut f.text, &mut f.cursor, &opts);
     }
 }
 
