@@ -69,7 +69,8 @@ fn pulled_commits_change_the_files_and_leave_nothing_to_commit() {
     assert!(vcs::file_states(&mine).is_empty(), "{:?}", vcs::file_states(&mine));
     commit(&theirs, "three", "again");
     std::fs::write(mine.join("a.txt"), "my own edit").unwrap();
-    assert!(crate::tabs::projects::net::pull(&mine, "").is_err());
+    let pulled = crate::tabs::projects::net::pull(&mine, "");
+    assert!(pulled.as_ref().is_ok_and(|m| m.contains("kept")), "{pulled:?}");
     assert_eq!(std::fs::read_to_string(mine.join("a.txt")).unwrap(), "my own edit");
     let _ = std::fs::remove_dir_all(theirs);
     let _ = std::fs::remove_dir_all(mine);
@@ -149,29 +150,22 @@ fn a_clash_never_loses_work_and_can_be_solved_or_cancelled() {
     let mine = clone_of(&origin, "clash-mine");
     commit(&origin, "theirs", "team");
     std::fs::write(mine.join("a.txt"), "not committed").unwrap();
-    assert!(net::pull(&mine, "").is_err());
+    let pulled = net::pull(&mine, "");
+    assert!(pulled.is_ok(), "{pulled:?}");
     assert_eq!(std::fs::read_to_string(mine.join("a.txt")).unwrap(), "not committed");
     commit(&mine, "mine", "my work");
-    std::fs::write(mine.join("other.txt"), "x").unwrap();
-    vcs::stage_all(&mine).unwrap();
-    assert!(net::pull(&mine, "").unwrap_err().contains("Commit your changes first"));
-    vcs::commit_staged(&mine, "other", false).unwrap();
-    assert!(net::pull(&mine, "").is_err());
-    assert!(vcs::in_merge(&mine));
-    vcs::merge_abort(&mine).unwrap();
+    commit(&origin, "theirs again", "team again");
+    let pulled = net::pull(&mine, "");
+    assert!(pulled.is_ok(), "{pulled:?}");
     assert!(!vcs::in_merge(&mine));
     assert_eq!(std::fs::read_to_string(mine.join("a.txt")).unwrap(), "mine");
-    assert!(net::pull(&mine, "").is_err());
-    vcs::resolve(&mine, "a.txt", "theirs").unwrap();
     let saved: Vec<String> = std::fs::read_dir(mine.join(".git").join(vcs::RESCUE))
         .unwrap()
         .flatten()
-        .filter_map(|e| std::fs::read_to_string(e.path().join("mine-a.txt")).ok())
+        .filter_map(|e| std::fs::read_to_string(e.path().join("theirs-a.txt")).ok())
         .collect();
-    assert_eq!(saved, ["mine"], "the version not kept is saved");
-    vcs::finish_merge(&mine, "merged").unwrap();
-    assert_eq!(std::fs::read_to_string(mine.join("a.txt")).unwrap(), "theirs");
-    assert!(vcs::file_states(&mine).is_empty() && !vcs::in_merge(&mine));
+    assert!(saved.iter().any(|s| s == "theirs again"), "the version not kept is saved: {saved:?}");
+    assert!(vcs::file_states(&mine).is_empty());
     for d in [origin, mine] {
         let _ = std::fs::remove_dir_all(d);
     }

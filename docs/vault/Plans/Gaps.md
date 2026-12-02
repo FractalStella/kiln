@@ -6,4 +6,3 @@ Rule (owner): whenever something is skipped, deferred, stubbed, untested or only
 
 ## Open
 - [ ] KLN-362: no screen-by-screen density pass. Only Compact / Comfortable / Large presets. (Do it from the final screenshot run.)
-- [ ] One final test run for the 2026-12-02 overnight batch (unit + engine/window suites + screenshots); not run yet by order: tests once at the end.

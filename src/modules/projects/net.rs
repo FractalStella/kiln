@@ -303,6 +303,14 @@ pub fn shelve(path: &Path) -> Result<Vec<Shelved>, String> {
     Ok(out)
 }
 
+fn keep_theirs(path: &Path, file: &str, bytes: &[u8]) {
+    let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis());
+    let name = Path::new(file).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let to = path.join(".git").join(super::vcs::RESCUE).join(format!("{stamp}-merged")).join(Path::new(file).parent().unwrap_or(Path::new(""))).join(format!("theirs-{name}"));
+    let _ = to.parent().map(std::fs::create_dir_all);
+    let _ = std::fs::write(to, bytes);
+}
+
 pub fn put_back(path: &Path, shelf: &[Shelved], merged: bool) -> Vec<String> {
     let theirs_of = |file: &str| -> Option<Vec<u8>> {
         let repo = Repository::open(path).ok()?;
@@ -319,6 +327,9 @@ pub fn put_back(path: &Path, shelf: &[Shelved], merged: bool) -> Vec<String> {
             (Some(m), Some(t)) => match super::kiln_merge::merge_file(&s.file, s.base.as_deref(), m, t) {
                 Ok((bytes, r)) => {
                     let note = r.summary();
+                    if !r.both_changed.is_empty() {
+                        keep_theirs(path, &s.file, t);
+                    }
                     if !note.is_empty() {
                         notes.push(format!("{}: {note}", s.file));
                     }

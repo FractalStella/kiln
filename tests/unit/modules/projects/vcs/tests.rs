@@ -86,16 +86,10 @@ fn merge_ff_clean_conflict_and_resolution() {
     commit(&d, "a.txt", "other side\n", "other edit");
     r.set_head(&format!("refs/heads/{main}")).unwrap();
     r.checkout_head(Some(git2::build::CheckoutBuilder::new().force())).unwrap();
-    match merge(&d, "other").unwrap() {
-        Merged::Conflicts(c) => assert_eq!(c, vec!["a.txt".to_string()]),
-        x => panic!("{x:?}"),
-    }
-    assert!(in_merge(&d));
-    assert!(file_states(&d).iter().any(|f| f.conflicted));
-    resolve(&d, "a.txt", "theirs").unwrap();
-    assert_eq!(std::fs::read_to_string(d.join("a.txt")).unwrap(), "other side\n");
-    finish_merge(&d, "Merge other").unwrap();
+    assert!(matches!(merge(&d, "other").unwrap(), Merged::Merged(_)), "Kiln combines the clash by itself");
     assert!(!in_merge(&d));
+    assert_eq!(std::fs::read_to_string(d.join("a.txt")).unwrap(), "main side\n");
+    assert!(file_states(&d).is_empty());
     let _ = std::fs::remove_dir_all(&d);
 }
 #[test]
