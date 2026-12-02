@@ -494,6 +494,7 @@ impl Engine {
 
     pub(super) fn docs_window(&mut self, ctx: &egui::Context) {
         if !self.xf.x.ep.doc_open {
+            self.xf.x.ep.doc_seen = false;
             return;
         }
         docs::warm();
@@ -506,11 +507,20 @@ impl Engine {
                 }
             }
         }
-        let mut open = true;
+        if !self.xf.x.ep.doc_seen {
+            self.xf.x.ep.doc_seen = true;
+            self.xf.x.ep.doc_front = true;
+            self.xf.station = super::forge::Station::Code;
+        }
+        let _ = ctx;
+    }
+
+    pub(super) fn docs_page(&mut self, ui: &mut egui::Ui) {
+        let ctx = ui.ctx().clone();
         let mut nav: Option<Target> = None;
         let mut step = 0;
         let d = docs::get();
-        egui::Window::new("Reference").open(&mut open).default_width((ctx.content_rect().width() * 0.9).min(1500.0)).default_height((ctx.content_rect().height() * 0.86).min(1000.0)).resizable(true).show(ctx, |ui| { theme::dialog_look(ui);
+        egui::Frame::NONE.inner_margin(egui::Margin::symmetric(8, 6)).show(ui, |ui| {
             let Some(d) = d else { ui.label(RichText::new("Loading the reference…").color(theme::BONE3)); ctx.request_repaint_after(std::time::Duration::from_millis(100)); return };
             let st = &mut self.xf.docs;
             ui.horizontal(|ui| {
@@ -579,9 +589,6 @@ impl Engine {
                 Target::Url(u) => ctx.open_url(egui::OpenUrl::new_tab(u.replace("$DOCS_URL", "https://docs.godotengine.org/en/stable"))),
                 other => self.xf.docs.go(other),
             }
-        }
-        if !open {
-            self.xf.x.ep.doc_open = false;
         }
     }
 }

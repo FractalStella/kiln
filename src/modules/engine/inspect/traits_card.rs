@@ -10,22 +10,30 @@ fn friendly(name: &str) -> String {
     letters.next().map(|first| first.to_uppercase().collect::<String>() + letters.as_str()).unwrap_or_default()
 }
 
+/// The name a row shows: the part after the last "/", without its group's prefix, as Godot does ("offset_transform_enabled" in Offset Transform reads "Enabled").
+pub(super) fn shown_name(ui: &egui::Ui, name: &str) -> String {
+    let prefix: String = ui.data(|d| d.get_temp(egui::Id::new("insp_prefix"))).unwrap_or_default();
+    let tail = name.rsplit('/').next().unwrap_or(name);
+    let short = if !prefix.is_empty() && tail.len() > prefix.len() { tail.strip_prefix(&prefix).unwrap_or(tail) } else { tail };
+    friendly(short)
+}
+
 fn meaningful(text: &str) -> bool {
     text.chars().any(|letter| letter.is_alphanumeric())
 }
 
 pub(super) fn card(ui: &mut egui::Ui, title: &str, glyph: Glyph, add_rows: impl FnOnce(&mut egui::Ui)) {
-    egui::Frame::new().fill(theme::INK2).corner_radius(3.0).inner_margin(egui::Margin::same(8)).show(ui, |ui| {
+    ui.add_space(6.0);
+    let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 24.0), egui::Sense::hover());
+    let painter = ui.painter();
+    painter.rect_filled(rect, 2.0, theme::INK1);
+    kind_glyphs::paint(painter, rect.left_center() + vec2(14.0, 0.0), glyph, theme::BONE2);
+    painter.text(rect.left_center() + vec2(28.0, 0.0), egui::Align2::LEFT_CENTER, title, egui::FontId::new(12.0, theme::semibold()), theme::BONE2);
+    ui.add_space(4.0);
+    egui::Frame::NONE.inner_margin(egui::Margin { left: 8, right: 0, top: 0, bottom: 2 }).show(ui, |ui| {
         ui.set_width(ui.available_width());
-        ui.horizontal(|ui| {
-            let (rect, _) = ui.allocate_exact_size(vec2(18.0, 18.0), egui::Sense::hover());
-            kind_glyphs::paint(ui.painter(), rect.center(), glyph, theme::EMBER_HI);
-            ui.label(RichText::new(title).strong().size(12.0).color(theme::EMBER_HI));
-        });
-        ui.add_space(4.0);
         add_rows(ui);
     });
-    ui.add_space(theme::GAP);
 }
 
 impl Engine {
@@ -39,13 +47,14 @@ impl Engine {
         acts: &mut Vec<Act>,
     ) {
         let mut out: Out = Out::None;
-        let stacked: bool = matches!(item.t, 5 | 6 | 9 | 10 | 12) && item.s.contains('(');
+        let stacked: bool = matches!(item.t, 5 | 6 | 7 | 8 | 9 | 10 | 12 | 13 | 15) && item.s.contains('(');
         let changed: bool = item.r;
         let mut revert: bool = false;
         let pinned: bool = ui.data(|d| d.get_temp::<Vec<String>>(egui::Id::new("insp_pins"))).is_some_and(|p| p.contains(&item.n));
         let edge: f32 = ui.clip_rect().right() - 6.0;
         let whole: f32 = ui.available_width().min(edge - ui.cursor().left()).max(60.0);
-        let label_width: f32 = (whole * 0.36).clamp(80.0, 128.0);
+        let panel = ui.clip_rect();
+        let label_width: f32 = ((panel.left() + panel.width() * 0.44) - ui.cursor().left()).clamp(60.0, 400.0);
         let axes: usize = if matches!(item.t, 5 | 6) { 2 } else { 3 };
         let too_wide: bool = stacked && (axes > 2 || whole - label_width < 150.0);
         let linkable: bool = stacked && (item.n == "scale" || item.n == "zoom");
@@ -68,7 +77,7 @@ impl Engine {
                     .allocate_ui_with_layout(vec2(room, theme::ROW_H), egui::Layout::left_to_right(egui::Align::Center), |ui| {
                         ui.set_min_width(room);
                         ui.add(
-                            egui::Label::new(RichText::new(friendly(&item.n)).color(ink).size(12.0)).truncate().sense(egui::Sense::click()),
+                            egui::Label::new(RichText::new(shown_name(ui, &item.n)).color(ink).size(12.0)).truncate().sense(egui::Sense::click()),
                         )
                     })
                     .inner;
@@ -157,18 +166,23 @@ impl Engine {
                             acts.push(Act::Call("audio_preview", json!([""]), Rk::Quiet));
                         }
                     }
-                    let slot = item.t == 24 && item.h != 34;
+                    let slot = item.t == 24 && item.h != 34 && !item.res.is_empty();
+                    let empty_slot = item.t == 24 && item.h != 34 && item.res.is_empty();
                     if item.t == 24 && !item.res.is_empty() {
                         let open: bool = ui.data(|d| d.get_temp(self.inline_flag(&item.n))).unwrap_or(false);
                         ui.data_mut(|d| d.insert_temp(egui::Id::new(("inline_open", &item.n)), open));
                     }
                     let room = if slot { (ui.available_width() - 28.0).max(40.0) } else { ui.available_width() };
-                    out = ui
-                        .allocate_ui_with_layout(vec2(room, theme::ROW_H), egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                            ui.set_max_width(room);
-                            prop_edit(ui, item, salt, &self.resclasses, want_classes, pk)
-                        })
-                        .inner;
+                    if empty_slot {
+                        super::list_edit::field_menu(ui, "<empty>", |ui| self.res_slot_menu(ui, item, acts));
+                    } else {
+                        out = ui
+                            .allocate_ui_with_layout(vec2(room, theme::ROW_H), egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                                ui.set_max_width(room);
+                                prop_edit(ui, item, salt, &self.resclasses, want_classes, pk)
+                            })
+                            .inner;
+                    }
                     if slot {
                         ui.menu_button("▾", |ui| self.res_slot_menu(ui, item, acts))
                             .response
@@ -241,7 +255,7 @@ impl Engine {
 }
 
 impl Engine {
-    fn inline_flag(&self, name: &str) -> egui::Id {
+    pub(super) fn inline_flag(&self, name: &str) -> egui::Id {
         egui::Id::new(("inline_resource", &self.sel, &self.sub, name))
     }
 
@@ -267,10 +281,17 @@ impl Engine {
         let left = ui.cursor().left();
         let top = ui.cursor().top();
         let edge: f32 = ui.clip_rect().right() - 6.0;
-        let inner = left + 12.0;
-        let label_width: f32 = ((edge - inner) * 0.40).clamp(80.0, 150.0);
+        let panel = ui.clip_rect();
+        let label_width: f32 = ((panel.left() + panel.width() * 0.44) - (left + 12.0)).clamp(60.0, 400.0);
         let rows: Vec<(usize, &PropItem)> =
             found.iter().enumerate().filter(|(_, v)| v.n != "script" && meaningful(&v.n) && v.t != 0).collect();
+        {
+            let (band, _) = ui.allocate_exact_size(vec2((edge - left).max(40.0), 22.0), egui::Sense::hover());
+            let band = egui::Rect::from_min_max(egui::pos2(left + 12.0, band.top()), egui::pos2(edge, band.bottom()));
+            ui.painter().rect_filled(band, 2.0, theme::INK2);
+            let class = if item.res.is_empty() { "Resource" } else { item.res.as_str() };
+            ui.painter().text(band.center(), egui::Align2::CENTER_CENTER, class, egui::FontId::new(12.0, theme::semibold()), theme::BONE2);
+        }
         if rows.is_empty() {
             ui.label(RichText::new("Nothing to set here").color(theme::BONE3).size(11.0));
         }
@@ -279,8 +300,9 @@ impl Engine {
                 theme::row(ui, |ui| {
                     ui.add_space(12.0);
                     let (cell, _) = ui.allocate_exact_size(vec2(label_width, theme::ROW_H), egui::Sense::hover());
-                    let shown = theme::elide(ui.painter(), &friendly(&value.n), &egui::FontId::proportional(12.0), label_width - 6.0, false);
-                    ui.painter().text(cell.left_center(), egui::Align2::LEFT_CENTER, shown, egui::FontId::proportional(12.0), theme::BONE2);
+                    ui.scope_builder(egui::UiBuilder::new().max_rect(cell).layout(egui::Layout::left_to_right(egui::Align::Center)), |ui| {
+                        ui.add(egui::Label::new(RichText::new(friendly(&value.n)).size(12.0).color(theme::BONE2)).truncate());
+                    });
                     let value_width = (edge - ui.cursor().left()).max(40.0);
                     let salt = format!("inline {key} {index}");
                     let mut no_classes = None;
@@ -303,7 +325,7 @@ impl Engine {
         let bottom = ui.cursor().top();
         ui.painter().line_segment(
             [egui::pos2(left + 4.0, top + 2.0), egui::pos2(left + 4.0, bottom - 2.0)],
-            egui::Stroke::new(2.0, theme::EMBER.gamma_multiply(0.5)),
+            egui::Stroke::new(1.0, theme::LINE),
         );
     }
 }

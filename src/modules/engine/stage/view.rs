@@ -242,7 +242,8 @@ impl Engine {
         ui.separator();
     }
     fn draw_center_inner(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
-        if self.xf.station == forge::Station::Code && self.open_files.is_empty() {
+        let docs_here = self.xf.x.ep.doc_open && self.xf.station == forge::Station::Code;
+        if self.xf.station == forge::Station::Code && self.open_files.is_empty() && !docs_here {
             self.code_welcome(ui, acts);
             return;
         }
@@ -271,9 +272,19 @@ impl Engine {
                                 tab_chip(ui, center == i + 1, &format!("{}{}", n, if f.text != f.saved { " •" } else { "" }), "Close");
                             if clicked {
                                 self.center = i + 1;
+                                self.xf.x.ep.doc_front = false;
                             }
                             if closed {
                                 close = Some(i);
+                            }
+                        }
+                        if docs_here {
+                            let (clicked, closed, _) = tab_chip(ui, self.xf.x.ep.doc_front, "Reference", "Close the Reference");
+                            if clicked {
+                                self.xf.x.ep.doc_front = true;
+                            }
+                            if closed {
+                                self.xf.x.ep.doc_open = false;
                             }
                         }
                         let n_files: usize = self.open_files.len();
@@ -313,6 +324,14 @@ impl Engine {
         let n_files = self.open_files.len();
         if self.center > n_files + self.emb.len() {
             self.center = 0;
+        }
+        if docs_here && self.xf.x.ep.doc_open && (self.xf.x.ep.doc_front || self.open_files.is_empty()) {
+            self.docs_page(ui);
+            return;
+        }
+        if self.xf.station == forge::Station::Code && self.open_files.is_empty() {
+            self.code_welcome(ui, acts);
+            return;
         }
         if self.center == 0 {
             if self.scene.is_none() {

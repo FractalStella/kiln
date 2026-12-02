@@ -121,6 +121,106 @@ pub(super) fn range_of(hint: &str) -> Option<(f64, f64)> {
     (high > low && (high - low) <= 100_000.0).then_some((low, high))
 }
 
+/// Godot-style number field: flat, drag sideways to change, click to type, a thin line shows where it sits in its range.
+pub(super) fn spin(
+    ui: &mut egui::Ui,
+    id: egui::Id,
+    value: &mut f64,
+    range: Option<(f64, f64)>,
+    step: f64,
+    decimals: usize,
+    suffix: &str,
+    axis: Option<(&str, Color32)>,
+    width: f32,
+) -> egui::Response {
+    let height = theme::ROW_H - 4.0;
+    let edit_id = id.with("spin_edit");
+    let editing: Option<String> = ui.data(|d| d.get_temp(edit_id));
+    if let Some(mut text) = editing {
+        let field = egui::TextEdit::singleline(&mut text).id(id.with("spin_text")).desired_width(width).font(egui::FontId::proportional(12.0));
+        let mut r = ui.add_sized([width, height], field);
+        if ui.data(|d| d.get_temp::<bool>(edit_id.with("fresh"))).unwrap_or(false) {
+            r.request_focus();
+            ui.data_mut(|d| d.remove::<bool>(edit_id.with("fresh")));
+        }
+        let done = r.lost_focus() || ui.input(|i| i.key_pressed(egui::Key::Enter));
+        let cancel = ui.input(|i| i.key_pressed(egui::Key::Escape));
+        if cancel {
+            ui.data_mut(|d| d.remove::<String>(edit_id));
+        } else if done {
+            let clean: String = text.trim().trim_end_matches(suffix.trim()).trim().replace(',', ".");
+            if let Ok(mut parsed) = clean.parse::<f64>() {
+                if let Some((low, high)) = range {
+                    parsed = parsed.clamp(low, high);
+                }
+                if parsed != *value {
+                    *value = parsed;
+                    r.mark_changed();
+                }
+            }
+            ui.data_mut(|d| d.remove::<String>(edit_id));
+        } else {
+            ui.data_mut(|d| d.insert_temp(edit_id, text));
+        }
+        return r;
+    }
+    let (rect, mut resp) = ui.allocate_exact_size(vec2(width, height), egui::Sense::click_and_drag());
+    let p = ui.painter();
+    p.rect_filled(rect, 2.0, if resp.hovered() || resp.dragged() { theme::INK3 } else { theme::INK1 });
+    let mut x = rect.left() + 6.0;
+    if let Some((letter, colour)) = axis {
+        p.text(pos2(x, rect.center().y), egui::Align2::LEFT_CENTER, letter, egui::FontId::proportional(11.0), colour);
+        x += 12.0;
+    }
+    let mut number = format!("{:.*}", decimals, value);
+    if number.contains('.') {
+        number = number.trim_end_matches('0').trim_end_matches('.').to_string();
+    }
+    if number == "-0" {
+        number = "0".into();
+    }
+    let shown = format!("{number}{suffix}");
+    p.text(pos2(x, rect.center().y - if range.is_some() { 1.0 } else { 0.0 }), egui::Align2::LEFT_CENTER, shown, egui::FontId::proportional(12.0), theme::BONE);
+    if let Some((low, high)) = range {
+        let t = ((*value - low) / (high - low)).clamp(0.0, 1.0) as f32;
+        let y = rect.bottom() - 2.0;
+        p.line_segment([pos2(rect.left() + 3.0, y), pos2(rect.right() - 3.0, y)], egui::Stroke::new(2.0, theme::INK3));
+        p.line_segment([pos2(rect.left() + 3.0, y), pos2(rect.left() + 3.0 + (rect.width() - 6.0) * t, y)], egui::Stroke::new(2.0, theme::BONE3));
+    }
+    if resp.hovered() || resp.dragged() {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeHorizontal);
+    }
+    if resp.dragged() {
+        let dx = resp.drag_delta().x as f64;
+        let per_pixel = match range {
+            Some((low, high)) => (high - low) / (rect.width() as f64).max(1.0),
+            None => {
+                let base = if step > 0.0 { step } else { 0.1 };
+                base * if ui.input(|i| i.modifiers.shift) { 0.1 } else { 1.0 }
+            }
+        };
+        if dx != 0.0 {
+            let mut next = *value + dx * per_pixel;
+            if step > 0.0 {
+                next = (next / step).round() * step;
+            }
+            if let Some((low, high)) = range {
+                next = next.clamp(low, high);
+            }
+            if next != *value {
+                *value = next;
+                resp.mark_changed();
+            }
+        }
+    } else if resp.clicked() {
+        ui.data_mut(|d| {
+            d.insert_temp(edit_id, format!("{:.*}", decimals, value));
+            d.insert_temp(edit_id.with("fresh"), true);
+        });
+    }
+    resp
+}
+
 pub(super) fn resource_field(ui: &mut egui::Ui, name: &str, class: &str, open: bool) -> egui::Response {
     let w = ui.available_width().max(60.0);
     let (r, resp) = ui.allocate_exact_size(vec2(w, theme::ROW_H - 4.0), egui::Sense::click());
@@ -133,9 +233,8 @@ pub(super) fn resource_field(ui: &mut egui::Ui, name: &str, class: &str, open: b
     let text = if name.is_empty() { "<empty>".to_string() } else { name.to_string() };
     let shown = theme::elide(p, &text, &egui::FontId::proportional(12.0), (r.width() - 28.0).max(10.0), false);
     p.text(r.left_center() + vec2(22.0, 0.0), egui::Align2::LEFT_CENTER, shown, egui::FontId::proportional(12.0), if name.is_empty() { theme::BONE3 } else { theme::BONE });
-    if resp.hovered() && name != class && !class.is_empty() {
-        resp.clone().on_hover_text(class);
-    }
+    let spoken = format!("{} {}", if open { "Hide" } else { "Show" }, if name.is_empty() { class } else { name });
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, &spoken));
     resp
 }
 
@@ -169,10 +268,10 @@ pub(super) fn prop_edit(
                     out = Out::Set(next.to_string());
                 }
             } else if it.h == 1 && range_of(&it.hs).is_some() {
-                let (low, high) = range_of(&it.hs).unwrap_or((0.0, 1.0));
-                let mut v = cur;
-                if theme::named(ui.add(theme::slider(&mut v, low as i64..=high as i64)), &label).changed() {
-                    out = Out::Set(v.to_string());
+                let mut v = cur as f64;
+                let w = ui.available_width().max(40.0);
+                if theme::named(spin(ui, id, &mut v, range_of(&it.hs), 1.0, 0, "", None, w), &label).changed() {
+                    out = Out::Set((v.round() as i64).to_string());
                 }
             } else if it.h == 2 && !it.hs.is_empty() {
                 let mut idx = 0i64;
@@ -197,10 +296,10 @@ pub(super) fn prop_edit(
                     }
                 });
             } else {
-                let mut v = cur;
+                let mut v = cur as f64;
                 let w = ui.available_width().max(40.0);
-                if theme::named(ui.add_sized([w, theme::ROW_H - 4.0], egui::DragValue::new(&mut v).speed(1.0)), &label).changed() {
-                    out = Out::Set(v.to_string());
+                if theme::named(spin(ui, id, &mut v, None, 1.0, 0, "", None, w), &label).changed() {
+                    out = Out::Set((v.round() as i64).to_string());
                 }
             }
         }
@@ -211,20 +310,9 @@ pub(super) fn prop_edit(
             let step: f64 = it.hs.split(',').nth(2).and_then(|x| x.trim().parse().ok()).unwrap_or(0.0);
             let range = range_of(&it.hs).filter(|_| it.h == 1);
             let open_ended = it.hs.contains("or_greater") || it.hs.contains("or_less");
-            let shown = match range {
-                Some((low, high)) if !open_ended => {
-                    let slider = theme::slider(&mut v, low..=high).suffix(suffix.clone()).max_decimals(3);
-                    theme::named(ui.add(slider), &label)
-                }
-                _ => {
-                    let mut dv = egui::DragValue::new(&mut v).speed(if step > 0.0 { step.max(0.001) } else { 0.02 });
-                    if let Some((low, high)) = range.filter(|_| !open_ended) {
-                        dv = dv.range(low..=high);
-                    }
-                    let w = ui.available_width().max(40.0);
-                    theme::named(ui.add_sized([w, theme::ROW_H - 4.0], dv.suffix(suffix.clone()).max_decimals(3)), &label)
-                }
-            };
+            let w = ui.available_width().max(40.0);
+            let bounds = range.filter(|_| !open_ended);
+            let shown = theme::named(spin(ui, id, &mut v, bounds, if step > 0.0 { step } else { 0.0 }, 3, &suffix, None, w), &label);
             let changed: bool = shown.changed();
             if suffix == "°" {
                 turn_line(ui, shown.rect, v as f32, theme::EMBER_HI);
@@ -257,10 +345,11 @@ pub(super) fn prop_edit(
             });
         }
         27 | 28 | 29..=38 => {
-            if let Some(t) = super::list_edit::editor(ui, id.with("items"), &label, &it.s) {
-                out = Out::Set(t);
-            }
-            if let Some(t) = text_field(ui, id, &it.s, true) {
+            if super::list_edit::read(&it.s).is_some() {
+                if let Some(t) = super::list_edit::editor(ui, id.with("items"), &label, &it.s) {
+                    out = Out::Set(t);
+                }
+            } else if let Some(t) = text_field(ui, id, &it.s, true) {
                 out = Out::Set(t);
             }
         }
@@ -270,7 +359,7 @@ pub(super) fn prop_edit(
                 out = Out::Set(t);
             }
         }
-        5 | 6 | 9 | 10 | 12 => {
+        5 | 6 | 7 | 8 | 9 | 10 | 12 | 13 | 15 => {
             if let Some((name, mut v)) = vec_parts(&it.s) {
                 let int: bool = name.ends_with('i');
                 let (suffix, factor): (String, f32) = unit_of(&it.hs);
@@ -286,7 +375,7 @@ pub(super) fn prop_edit(
                     ui.spacing_mut().item_spacing.x = 4.0;
                     ui.spacing_mut().button_padding.x = 3.0;
                     let room: f32 = allowed.min(ui.clip_rect().right() - ui.cursor().left()).max(0.0);
-                    let cell: f32 = ((room - 2.0) / count - 16.0).clamp(30.0, 400.0);
+                    let cell: f32 = ((room - 2.0 - (count - 1.0) * 4.0) / count).clamp(30.0, 400.0);
                     for (k, x) in v.iter_mut().enumerate() {
                         let axis_color = [
                             Color32::from_rgb(232, 92, 100),
@@ -294,23 +383,16 @@ pub(super) fn prop_edit(
                             Color32::from_rgb(92, 150, 235),
                             theme::BONE3,
                         ][k.min(3)];
-                        ui.label(egui::RichText::new(["x", "y", "z", "w"][k.min(3)]).size(11.0).color(axis_color));
                         let before: f32 = *x;
-                        let drag = egui::DragValue::new(x)
-                            .speed(if int {
-                                1.0
-                            } else if suffix == "°" {
-                                0.5
-                            } else {
-                                0.05
-                            })
-                            .suffix(suffix.clone())
-                            .max_decimals(3);
+                        let mut wide: f64 = *x as f64;
+                        let letter = if matches!(it.t, 7 | 8) { ["x", "y", "w", "h"][k.min(3)] } else { ["x", "y", "z", "w"][k.min(3)] };
+                        let step = if int { 1.0 } else if suffix == "°" { 0.5 } else { 0.0 };
                         let shown = theme::named(
-                            ui.add_sized([cell, theme::ROW_H], drag),
-                            &format!("{label} {}", ["x", "y", "z", "w"].get(k).copied().unwrap_or("")),
+                            spin(ui, id.with(("axis", k)), &mut wide, None, step, if int { 0 } else { 3 }, &suffix, Some((letter, axis_color)), cell),
+                            &format!("{label} {letter}"),
                         );
                         if shown.changed() {
+                            *x = wide as f32;
                             edited = Some((k, before));
                         }
                         if suffix == "°" {

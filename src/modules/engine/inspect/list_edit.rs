@@ -112,6 +112,24 @@ fn blank_for(literal: &Literal) -> String {
     if literal.keyed { format!("\"key{}\": {value}", literal.items.len() + 1) } else { value }
 }
 
+/// A full-width, field-looking dropdown (text on the left, ▾ on the right), the way Godot draws its pickers.
+pub(crate) fn field_menu(ui: &mut egui::Ui, text: &str, add: impl FnOnce(&mut egui::Ui)) -> egui::Response {
+    let width = ui.available_width().max(60.0);
+    let button = egui::Button::new(egui::RichText::new(text).size(12.0))
+        .right_text(egui::RichText::new("▾").size(11.0).color(theme::BONE3))
+        .min_size(egui::vec2(width, theme::ROW_H - 4.0))
+        .fill(theme::INK1)
+        .corner_radius(2.0)
+        .truncate();
+    egui::containers::menu::MenuButton::from_button(button)
+        .config(egui::containers::menu::MenuConfig::new().close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside))
+        .ui(ui, |ui| {
+            ui.set_min_width(width.max(200.0));
+            add(ui)
+        })
+        .0
+}
+
 pub(crate) fn editor(ui: &mut egui::Ui, id: egui::Id, label: &str, text: &str) -> Option<String> {
     let mut literal = read(text)?;
     let before = literal.clone();
@@ -126,9 +144,10 @@ pub(crate) fn editor(ui: &mut egui::Ui, id: egui::Id, label: &str, text: &str) -
             "items"
         }
     );
-    let button = egui::containers::menu::MenuButton::new(format!("Edit {title} ▾"))
-        .config(egui::containers::menu::MenuConfig::new().close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside));
-    button.ui(ui, |ui| {
+    let kind: String = text.split('(').next().unwrap_or("").trim().to_string();
+    let kind = if kind.is_empty() { if literal.keyed { "Dictionary".to_string() } else { "Array".to_string() } } else { kind };
+    let _ = title;
+    field_menu(ui, &format!("{kind} (size {count})"), |ui| {
         ui.set_min_width(300.0);
         egui::ScrollArea::vertical().id_salt(id.with("list")).max_height(280.0).show(ui, |ui| {
             let mut remove = None;
@@ -202,9 +221,7 @@ pub(crate) fn flags_editor(ui: &mut egui::Ui, value: i64, names: &[(String, i64)
     let chosen: Vec<&str> = names.iter().filter(|f| f.1 != 0 && value & f.1 == f.1).map(|f| f.0.as_str()).collect();
     let title = if chosen.is_empty() { "None".to_string() } else { chosen.join(", ") };
     let short: String = if title.chars().count() > 28 { format!("{}…", title.chars().take(27).collect::<String>()) } else { title };
-    let button = egui::containers::menu::MenuButton::new(format!("{short} ▾"))
-        .config(egui::containers::menu::MenuConfig::new().close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside));
-    button.ui(ui, |ui| {
+    field_menu(ui, &short, |ui| {
         for (name, bits) in names {
             let mut on = *bits != 0 && now & bits == *bits;
             if ui.checkbox(&mut on, name).changed() {
@@ -223,9 +240,7 @@ pub(crate) fn layers_editor(ui: &mut egui::Ui, value: i64) -> Option<i64> {
         1..=6 => format!("Layers {}", on.join(", ")),
         n => format!("{n} layers"),
     };
-    let button = egui::containers::menu::MenuButton::new(format!("{title} ▾"))
-        .config(egui::containers::menu::MenuConfig::new().close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside));
-    button.ui(ui, |ui| {
+    field_menu(ui, &title, |ui| {
         egui::Grid::new("layer_bits").spacing(egui::vec2(2.0, 2.0)).show(ui, |ui| {
             for i in 0..32 {
                 let bit = 1i64 << i;

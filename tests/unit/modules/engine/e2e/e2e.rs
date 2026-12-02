@@ -5416,9 +5416,9 @@ fn e2e_a_sub_resource_can_be_read_and_changed_in_place() {
     h.state_mut().eng.select(".".to_string());
     until(&mut h, 30, "the material is listed", |h| h.state().eng.props.iter().any(|p| p.n == "material"));
     wait_frames(&mut h, 1);
-    click(&mut h, "▸ here");
+    click(&mut h, "Show CanvasItemMaterial");
     until(&mut h, 30, "the values show under the row", |h| {
-        has(h, "▾ here") && labels(h).iter().any(|l| l.to_lowercase().contains("light mode"))
+        has(h, "Hide CanvasItemMaterial") && labels(h).iter().any(|l| l.to_lowercase().contains("light mode"))
     });
     let key = h.state().eng.inline_key("material");
     let ask = |h: &mut H, key: &str| h.state_mut().eng.call("props", json!([".", ["material"]]), Rk::Inline(key.to_string()));
@@ -6306,4 +6306,86 @@ fn e2e_forge_review_screens() {
     h.state_mut().eng.docs_open_at(crate::ember::docs::Target::Class("CharacterBody2D".into()));
     wait_frames(&mut h, 2);
     shoot(&mut h, "forge_docs");
+}
+
+#[test]
+#[ignore = "renders every inspector page of common nodes into KILN_SHOTS for a design review"]
+fn e2e_inspector_review_every_node() {
+    let Ok(dir) = std::env::var("KILN_SHOTS") else { return };
+    if !need_engine() {
+        return;
+    }
+    std::fs::create_dir_all(&dir).unwrap();
+    let only = std::env::var("KILN_REVIEW_NODES").ok();
+    let list: &[(&str, &[(&str, &str)])] = &[
+        ("Sprite2D", &[]),
+        ("AnimatedSprite2D", &[("sprite_frames", "SpriteFrames")]),
+        ("CharacterBody2D", &[]),
+        ("RigidBody2D", &[("physics_material_override", "PhysicsMaterial")]),
+        ("StaticBody2D", &[]),
+        ("Area2D", &[]),
+        ("CollisionShape2D", &[("shape", "RectangleShape2D")]),
+        ("Camera2D", &[]),
+        ("Line2D", &[("gradient", "Gradient")]),
+        ("Path2D", &[("curve", "Curve2D")]),
+        ("GPUParticles2D", &[("process_material", "ParticleProcessMaterial")]),
+        ("PointLight2D", &[]),
+        ("TileMapLayer", &[]),
+        ("AudioStreamPlayer", &[]),
+        ("Timer", &[]),
+        ("AnimationPlayer", &[]),
+        ("Label", &[("label_settings", "LabelSettings")]),
+        ("Button", &[("theme_override_styles/normal", "StyleBoxFlat")]),
+        ("Panel", &[("theme_override_styles/panel", "StyleBoxFlat")]),
+        ("TextureRect", &[]),
+        ("ColorRect", &[]),
+        ("ProgressBar", &[]),
+        ("Node3D", &[]),
+        ("MeshInstance3D", &[("mesh", "BoxMesh"), ("material_override", "StandardMaterial3D")]),
+        ("DirectionalLight3D", &[]),
+        ("Camera3D", &[]),
+        ("WorldEnvironment", &[("environment", "Environment")]),
+        ("CharacterBody3D", &[]),
+    ];
+    let mut h = app();
+    new_game(&mut h, "2D project", "InspectorReview");
+    station(&mut h, STAGE);
+    wait_frames(&mut h, 3);
+    let ctx = egui::Context::default();
+    theme::apply(&ctx);
+    for (class, resources) in list {
+        if only.as_ref().is_some_and(|o| !o.split(',').any(|x| x == *class)) {
+            continue;
+        }
+        h.state_mut().eng.run(Act::Select(".".into()));
+        wait_frames(&mut h, 1);
+        add_node_via_dialog(&mut h, class);
+        wait_frames(&mut h, 2);
+        let sel = h.state().eng.sel.clone();
+        for (prop, res) in *resources {
+            h.state_mut().eng.run(Act::Call("newres", json!([sel.clone(), Vec::<String>::new(), prop, res]), Rk::Mut));
+            wait_frames(&mut h, 2);
+        }
+        for (prop, _) in *resources {
+            let flag = h.state().eng.inline_flag(prop);
+            h.ctx.data_mut(|d| d.insert_temp(flag, true));
+            ctx.data_mut(|d| d.insert_temp(flag, true));
+        }
+        wait_frames(&mut h, 2);
+        let props = h.state().eng.props.clone();
+        let sections = h.state().eng.property_sections(&props, "");
+        for section in &sections {
+            for (group, _) in &section.2 {
+                ctx.data_mut(|d| d.insert_temp(egui::Id::new(("prop_group", &section.1, group)), true));
+            }
+        }
+        let st = h.state_mut();
+        let (gpu, rs) = (st.gpu.clone(), st.rs.clone());
+        let path = PathBuf::from(&dir).join(format!("insp_{class}.png"));
+        super::shots::png(&rs, &ctx, (1600, 4000), &path, |ui| {
+            let mut cx = TabCtx { gpu: &gpu, rs: &rs, shared: &mut st.shared, dt: 0.016 };
+            st.eng.ui(ui, &mut cx);
+        });
+        let _ = super::inspector_pages::stops(&sections);
+    }
 }

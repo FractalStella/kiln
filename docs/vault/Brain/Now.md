@@ -4,12 +4,12 @@
 - Owner: no new features; stability, UX, colour, Forge usability, team ownership visible everywhere. "dont stop until I tell you" = keep going, never end the turn.
 - Findings and fixes are logged in Plans/Polish.md. Commit per piece; installed after the last full suite; no push/release.
 
-## Overnight order (2026-12-02, owner asleep)
-- Owner: every module must merge with git properly; cover ALL gaps; improve UX, make things obvious; clean internal md files. Do not stop. Tests ONCE at the very end (re-run only to check fixes). Report when owner is back.
-- Done: generic merge engine (Decisions "Every module merges with git"), pull/merge keep uncommitted work, Forge parts use it, Kiln-only edition compiles again.
-- Also done: Story broken links, Rig/Pose auto, old Level repair, flaky test locks, node editors (nodekit), plugin Try it demos.
-- Also done: KLN-345 old Kiln side by side, red Clear buttons, notes cleanup (Plans/Archive, paths).
-- Now: the ONE final run `tools/test.sh full` (log in scratchpad), then screenshots for KLN-362 + panel window, fix, install.
+## Current task (2026-12-02): Forge inspector like Godot, less "AI-made" UI
+Owner (with a Godot inspector picture): aligned rows, class bands, collapsible groups, dropdowns/sliders, no rounded floating boxes, no hint subtitles ("right click pans…") anywhere, simpler. Rule saved in parent memory plain-ui-writing.
+- DONE, compiles, NOT committed yet when handed over (commit first!): inspector is one list (no side rail): class_band + group_head (inspector_pages.rs), subgroups for theme overrides, group-prefix stripped names (traits_card::shown_name), one label column at 44% of panel, spin() number field with range line (panels.rs), vectors/Rect2 use spin, resource = resource_field + ▾, empty resource = list_edit::field_menu "<empty>", arrays/flags/layers use field_menu, flat card(), metadata "+ Add Metadata" button, Reference opens as a tab in the Code station (docs_page, ep.doc_front/doc_seen).
+- Review tool: e2e_inspector_review_every_node (KILN_SHOTS=dir KILN_REVIEW_NODES=Button,... ; renders 1600x4000, crop x>=1228). Raise height to 6000 for Button/Control. Earlier sheets showed: StyleBox inline not yet checked; NodePath rows are empty text boxes (Godot: "Assign…"); multiline Text box too tall.
+- Next: 1) commit; 2) render review for all ~28 nodes, fix what looks off (StyleBoxFlat inline, materials, Environment); 3) sweep hint/subtitle lines across Kiln (grep "drag pans", "wheel zooms", hint_text-like painted lines, forge_ui::callout); 4) Model module: remove TrenchBroom leftovers, orthographic views, scale while extruding, other expected basics; 5) ONE test run (tools/test.sh full), fix, ./install.sh. Tests to update: e2e_editor_prefs_class_reference_search (Reference is now a tab), any test clicking rail stops/"▾ here".
+- Also done today (committed): automatic git merging for all modules, panels for Settings/Git/Team, site redesign deployed (installer default), node editor kit, lint false alarms fixed, gaps list clean (only KLN-362 density pass open).
 
 ## State
 - **Released 0.30.0** (2026-12-01, Linux + Windows on kiln-releases, site deployed, installed locally). Open Gaps: KLN-345..392 lines + 'Panels and automatic merging' (Plans/Gaps.md).

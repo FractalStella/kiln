@@ -244,25 +244,46 @@ impl Engine {
         }
     }
 
-    fn class_page(&self, ui: &mut egui::Ui, section: &Section, salt: &str, want: &mut Option<String>, pk: &Pk, acts: &mut Vec<Act>) {
-        if matches!(section.1.as_str(), "Sprite2D" | "Sprite3D" | "TextureRect") && self.card_shows_texture() {
-            ui.add_space(6.0);
-            self.sprite_card(ui, acts);
-        }
+    fn class_page(&self, ui: &mut egui::Ui, section: &Section, salt: &str, want: &mut Option<String>, pk: &Pk, acts: &mut Vec<Act>, filtering: bool) {
         for (name, rows) in &section.2 {
             if rows.is_empty() {
                 continue;
             }
             if name.is_empty() {
                 self.rows(ui, rows, salt, want, pk, acts);
-            } else if rows.len() > 24 {
-                egui::CollapsingHeader::new(RichText::new(name).strong().color(theme::BONE))
-                    .id_salt(("prop_group", salt, &section.0, name))
-                    .default_open(false)
-                    .show(ui, |ui| self.rows(ui, rows, salt, want, pk, acts));
             } else {
-                subheading(ui, name);
-                self.rows(ui, rows, salt, want, pk, acts);
+                let changed = rows.iter().any(|r| r.r);
+                let id = egui::Id::new(("prop_group", &section.1, name));
+                if group_head(ui, id, name, changed) || filtering {
+                    let prefix = format!("{}_", name.to_lowercase().replace(' ', "_"));
+                    ui.data_mut(|d| d.insert_temp(egui::Id::new("insp_prefix"), prefix));
+                    ui.indent(id, |ui| {
+                        let mut subgroups: Vec<(String, Vec<&PropItem>)> = vec![];
+                        for row in rows {
+                            let sub = row.n.rsplit_once('/').map(|(head, _)| head.strip_prefix("theme_override_").unwrap_or(head).replace('_', " ")).unwrap_or_default();
+                            match subgroups.last_mut() {
+                                Some(last) if last.0 == sub => last.1.push(row),
+                                _ => subgroups.push((sub, vec![row])),
+                            }
+                        }
+                        for (sub, list) in subgroups {
+                            if sub.is_empty() {
+                                self.rows(ui, &list, salt, want, pk, acts);
+                            } else {
+                                let title = {
+                                    let mut c = sub.chars();
+                                    c.next().map(|f| f.to_uppercase().collect::<String>() + c.as_str()).unwrap_or_default()
+                                };
+                                let sid = id.with(&sub);
+                                let changed = list.iter().any(|r| r.r);
+                                if group_head(ui, sid, &title, changed) || filtering {
+                                    ui.indent(sid, |ui| self.rows(ui, &list, salt, want, pk, acts));
+                                }
+                            }
+                        }
+                    });
+                    ui.data_mut(|d| d.remove::<String>(egui::Id::new("insp_prefix")));
+                }
             }
         }
     }
@@ -271,10 +292,20 @@ impl Engine {
         ui.add_space(10.0);
         let id: egui::Id = egui::Id::new(("add_metadata", salt));
         let mut buffer: (String, String) = ui.data_mut(|data| data.get_temp(id)).unwrap_or_default();
-        ui.horizontal_wrapped(|ui| {
-            ui.add(egui::TextEdit::singleline(&mut buffer.0).hint_text("Metadata name").desired_width(100.0));
-            ui.add(egui::TextEdit::singleline(&mut buffer.1).hint_text("value").desired_width(80.0));
-            if ui.button("+ Add Metadata").clicked() && !buffer.0.trim().is_empty() {
+        let shown_id = id.with("shown");
+        let shown: bool = ui.data(|d| d.get_temp(shown_id)).unwrap_or(false);
+        if !shown {
+            if ui.add_sized([ui.available_width(), theme::ROW_H - 2.0], egui::Button::new("+ Add Metadata")).clicked() {
+                ui.data_mut(|d| d.insert_temp(shown_id, true));
+            }
+            return;
+        }
+        ui.horizontal(|ui| {
+            let w = ((ui.available_width() - 70.0) * 0.5).max(60.0);
+            ui.add(egui::TextEdit::singleline(&mut buffer.0).hint_text("Name").desired_width(w));
+            ui.add(egui::TextEdit::singleline(&mut buffer.1).hint_text("Value").desired_width(w));
+            if ui.button("Add").clicked() && !buffer.0.trim().is_empty() {
+                ui.data_mut(|d| d.insert_temp(shown_id, false));
                 let text: String = buffer.1.trim().to_string();
                 let value: Value = if text == "true" || text == "false" {
                     json!(text == "true")
@@ -297,116 +328,72 @@ impl Engine {
         ui: &mut egui::Ui,
         sections: &[Section],
         stops: &[Stop],
-        page: &str,
-        pins: &[String],
+        _page: &str,
+        _pins: &[String],
         filtering: bool,
         salt: &str,
         want: &mut Option<String>,
         pk: &Pk,
         acts: &mut Vec<Act>,
     ) -> Option<String> {
-        let mut go: Option<String> = None;
-        let full = ui.available_rect_before_wrap();
-        ui.painter().hline(full.x_range(), full.top() + 0.5, Stroke::new(1.0, theme::LINE));
-        let rail = Rect::from_min_max(full.min, pos2(full.min.x + RAIL_WIDTH, full.max.y));
-        let rest = Rect::from_min_max(pos2(rail.max.x, full.min.y), full.max);
-        ui.allocate_rect(full, Sense::hover());
-        ui.painter().rect_filled(rail, CornerRadius { sw: 4, ..Default::default() }, RAIL_BG);
-        ui.painter().vline(rail.right() - 0.5, rail.y_range(), Stroke::new(1.0, theme::LINE));
-        ui.scope_builder(egui::UiBuilder::new().max_rect(rail).id_salt("insp_rail"), |ui| {
-            ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
-            egui::ScrollArea::vertical()
-                .id_salt("insp_rail_scroll")
-                .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
-                .auto_shrink([false, false])
-                .show(ui, |ui| {
-                    for stop in stops {
-                        if rail_stop(ui, stop, !filtering && stop.key == page) {
-                            go = Some(stop.key.clone());
-                        }
-                    }
-                });
-        });
-        if !ui.ctx().text_edit_focused() {
-            const KEYS: [egui::Key; 9] = [
-                egui::Key::Num1,
-                egui::Key::Num2,
-                egui::Key::Num3,
-                egui::Key::Num4,
-                egui::Key::Num5,
-                egui::Key::Num6,
-                egui::Key::Num7,
-                egui::Key::Num8,
-                egui::Key::Num9,
-            ];
-            for (index, stop) in stops.iter().enumerate().take(9) {
-                if ui.input_mut(|i| i.consume_key(egui::Modifiers::ALT, KEYS[index])) {
-                    go = Some(stop.key.clone());
+        egui::ScrollArea::vertical().id_salt(("eng_props_list", salt)).auto_shrink([false, false]).show(ui, |ui| {
+            egui::Frame::NONE.inner_margin(egui::Margin { left: 4, right: 6, top: 2, bottom: 12 }).show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                if !filtering {
+                    self.special_cards(ui, acts);
                 }
-            }
-        }
-        ui.scope_builder(egui::UiBuilder::new().max_rect(rest).id_salt("insp_page"), |ui| {
-            let shown = stops.iter().find(|s| s.key == page);
-            if filtering {
-                page_head(ui, "Found", theme::EMBER_HI, 0);
-            } else if let Some(stop) = shown {
-                match stop.which {
-                    Which::Main => page_head(ui, "Main", theme::EMBER_HI, stop.changed),
-                    Which::Class(i) => page_head(ui, &sections[i].1, stop.colour, stop.changed),
-                    Which::Script => page_head(ui, "Script", stop.colour, 0),
+                let mut any = false;
+                for (index, section) in sections.iter().enumerate() {
+                    if section.2.iter().all(|g| g.1.is_empty()) {
+                        continue;
+                    }
+                    any = true;
+                    let stop = stops.iter().find(|s| s.which == Which::Class(index));
+                    let title = if section.1.is_empty() { "Other" } else { section.1.as_str() };
+                    class_band(ui, title, stop.map_or(Glyph::Generic, |s| s.glyph), stop.map_or(theme::BONE2, |s| s.colour));
+                    self.class_page(ui, section, salt, want, pk, acts, filtering);
                 }
-            }
-            egui::ScrollArea::vertical().id_salt(("eng_props", page)).auto_shrink([false, false]).show(ui, |ui| {
-                egui::Frame::NONE.inner_margin(egui::Margin { left: 10, right: 6, top: 2, bottom: 10 }).show(ui, |ui| {
-                    ui.set_width(ui.available_width());
-                    if filtering {
-                        let mut any = false;
-                        for section in sections.iter().filter(|s| s.2.iter().any(|g| !g.1.is_empty())) {
-                            any = true;
-                            subheading(ui, if section.1.is_empty() { "Other" } else { &section.1 });
-                            for (_, rows) in &section.2 {
-                                self.rows(ui, rows, salt, want, pk, acts);
-                            }
-                        }
-                        if !any {
-                            ui.add_space(10.0);
-                            ui.label(RichText::new("No property has that name").color(theme::BONE3));
-                        }
-                        return;
-                    }
-                    let Some(stop) = shown else { return };
-                    match stop.which {
-                        Which::Main => {
-                            ui.add_space(6.0);
-                            self.special_cards(ui, acts);
-                            let (changed, pinned, everyday) = main_rows(sections, pins);
-                            if !changed.is_empty() {
-                                subheading(ui, "You changed");
-                                self.rows(ui, &changed, salt, want, pk, acts);
-                            }
-                            if !pinned.is_empty() {
-                                subheading(ui, "Pinned");
-                                self.rows(ui, &pinned, salt, want, pk, acts);
-                            }
-                            if !everyday.is_empty() {
-                                subheading(ui, "Everyday");
-                                self.rows(ui, &everyday, salt, want, pk, acts);
-                            }
-                            ui.add_space(8.0);
-                            self.script_card(ui, acts);
-                        }
-                        Which::Class(i) => self.class_page(ui, &sections[i], salt, want, pk, acts),
-                        Which::Script => {
-                            ui.add_space(8.0);
-                            self.script_card(ui, acts);
-                            self.metadata_form(ui, salt, acts);
-                        }
-                    }
-                });
+                if filtering && !any {
+                    ui.add_space(10.0);
+                    ui.label(RichText::new("No property has that name").color(theme::BONE3));
+                }
+                if !filtering {
+                    self.script_card(ui, acts);
+                    self.metadata_form(ui, salt, acts);
+                }
             });
         });
-        go
+        None
     }
+}
+
+fn class_band(ui: &mut egui::Ui, title: &str, glyph: Glyph, colour: Color32) {
+    ui.add_space(6.0);
+    let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 26.0), Sense::hover());
+    let painter = ui.painter();
+    painter.rect_filled(rect, 3.0, theme::INK3);
+    let font = FontId::new(13.0, theme::semibold());
+    let text_w = painter.layout_no_wrap(title.to_string(), font.clone(), theme::BONE).size().x;
+    let start = rect.center().x - (text_w + 22.0) * 0.5;
+    kind_glyphs::paint(painter, pos2(start + 8.0, rect.center().y), glyph, colour);
+    painter.text(pos2(start + 22.0, rect.center().y), egui::Align2::LEFT_CENTER, title, font, theme::BONE);
+    ui.add_space(2.0);
+}
+
+fn group_head(ui: &mut egui::Ui, id: egui::Id, name: &str, open_by_default: bool) -> bool {
+    let open: bool = ui.data(|d| d.get_temp(id)).unwrap_or(open_by_default);
+    let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 24.0), Sense::click());
+    let painter = ui.painter();
+    painter.rect_filled(rect, 2.0, if resp.hovered() { theme::INK2 } else { theme::INK1 });
+    painter.text(rect.left_center() + vec2(8.0, 0.0), egui::Align2::LEFT_CENTER, if open { "▾" } else { "▸" }, FontId::proportional(11.0), theme::BONE3);
+    painter.text(rect.left_center() + vec2(22.0, 0.0), egui::Align2::LEFT_CENTER, name, FontId::new(12.0, theme::semibold()), theme::BONE2);
+    if resp.clicked() {
+        ui.data_mut(|d| d.insert_temp(id, !open));
+    }
+    resp.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, true, open, name));
+    let open = if resp.clicked() { !open } else { open };
+    ui.add_space(2.0);
+    open
 }
 
 #[cfg(test)]
