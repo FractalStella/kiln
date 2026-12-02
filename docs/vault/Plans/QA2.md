@@ -26,6 +26,6 @@ Rules: compile only; ONE full test run at the end; commit and push each fix; ico
 - [x] Q23 (2026-12-02: Forge dialogs, Settings and the Help and Preferences windows close on a click outside; critical Unsaved dialog excluded) Clicking outside a floating window closes it.
 - [x] Q24 (2026-12-02: Enter confirms in every New/Add/Clone dialog; Escape or a click outside closes Forge windows, sheets, Help, Preferences, editor settings and the other tool windows)
 - [x] Q25 (2026-12-02: the Choose-a-picture and every other Pick dialog shows thumbnails for pictures and a coloured type badge, name and folder for the rest) Choose a picture: previews/thumbnails; everywhere an asset is shown by url show a preview or an icon.
-- [~] Q26 (2026-12-02 broad passes done, see Gaps) Everywhere that could use an icon should.
+- [x] Q26 (2026-12-02: icons and colour on the top bar, buttons by label, empty states, toolbars, debug controls, pickers, attach list, version dialog and the Forge, shell, stage and layout menus via theme::menu_item)
 - [x] Q27 (2026-12-02: reimport gives the open scene the new picture (host retexture) and never reloads it; 'changed outside' only when the file text differs from what Kiln loaded or saved) Warning that something changed outside Kiln when it did not.
 - [x] Q28 (2026-12-02: reimport gives the open scene the new picture (host retexture) and never reloads it; 'changed outside' only when the file text differs from what Kiln loaded or saved) Re-importing a sprite undid user changes in the scene. This must never happen.

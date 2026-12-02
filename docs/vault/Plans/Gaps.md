@@ -11,4 +11,3 @@ Rule (owner): whenever something is skipped, deferred, stubbed, untested or only
 - Q35 Exported games use the Kiln icon by default: unclear if the wish is project icon or no Kiln icon; needs owner decision (QA1 Q35).
 - Not verified by hand (compile + headless renders only): toolbar buttons clicked, Layout menu, list-select popup, mesh_outline, force3d 3D screen on flat scenes (clicking/navigating), Files previews for real project media. The full suite runs next; fix what it finds.
 - QA2 Q27/Q28: no e2e test yet for retexture (needs engine): reimport a sprite with unsaved node edits and check the nodes stay.
-- QA2 Q26: icons everywhere is open-ended; done so far: top bar, buttons by label, empty states, toolbar, debug, pickers, attach list, version dialog. egui menu items (ui.button inside menus) still have no icons.

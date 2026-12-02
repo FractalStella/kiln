@@ -637,7 +637,7 @@ impl Engine {
                 self.xf.x.layout.set(dock, Mode::Window);
                 ui.close();
             }
-            if ui.button("Hide (Layout menu brings it back)").clicked() {
+            if theme::menu_item(ui, "Hide (Layout menu brings it back)").clicked() {
                 self.xf.x.layout.set(dock, Mode::Hidden);
                 ui.close();
             }
@@ -814,21 +814,21 @@ pub(super) fn layout_menu(ui: &mut egui::Ui, layout: &Layout, layouts: &std::col
         let mut name: String = ui.data(|data| data.get_temp::<String>(name_id)).unwrap_or_default();
         ui.horizontal(|ui| {
             ui.add(egui::TextEdit::singleline(&mut name).hint_text("name this layout").desired_width(130.0));
-            if ui.button("Save").clicked() && !name.trim().is_empty() {
+            if theme::menu_item(ui, "Save").clicked() && !name.trim().is_empty() {
                 command = Some(format!("save:{}", name.trim()));
             }
         });
         ui.data_mut(|data| data.insert_temp(name_id, name));
-        if ui.button("Reset the layout").clicked() {
+        if theme::menu_item(ui, "Reset the layout").clicked() {
             command = Some("reset".into());
             ui.close();
         }
         ui.separator();
-        if ui.button("Stage settings...").clicked() {
+        if theme::menu_item(ui, "Stage settings...").clicked() {
             command = Some("settings".into());
             ui.close();
         }
-        if ui.button("Help and shortcuts...").clicked() {
+        if theme::menu_item(ui, "Help and shortcuts...").clicked() {
             command = Some("help".into());
             ui.close();
         }

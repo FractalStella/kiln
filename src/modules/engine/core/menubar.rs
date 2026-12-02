@@ -35,11 +35,11 @@ impl Engine {
                 acts.push(Act::MeshLibrary);
                 ui.close();
             }
-            if ui.button("Find and replace in the project…").on_hover_text("Search every script, scene and text file; replace across all of them").clicked() {
+            if theme::menu_item(ui, "Find and replace in the project…").on_hover_text("Search every script, scene and text file; replace across all of them").clicked() {
                 acts.push(Act::FindReplace);
                 ui.close();
             }
-            if ui.button("Games in this project...").on_hover_text("Switch Kiln projects from the Project menu on the Kiln home").clicked() {
+            if theme::menu_item(ui, "Games in this project...").on_hover_text("Switch Kiln projects from the Project menu on the Kiln home").clicked() {
                 cmds.switch = true;
                 ui.close();
             }
@@ -103,21 +103,21 @@ impl Engine {
                 cmds.workspace = Some(docking::WORKSPACE_PROJECT);
                 ui.close();
             }
-            if ui.button("Export...").on_hover_text("Build the game for each platform").clicked() {
+            if theme::menu_item(ui, "Export...").on_hover_text("Build the game for each platform").clicked() {
                 cmds.workspace = Some(docking::WORKSPACE_SHIP);
                 ui.close();
             }
             self.menu_project_more(ui, acts);
         });
         ui.menu_button("Debug", |ui| {
-            if ui.button("Restart the engine").on_hover_text("Reloads every script and autoload").clicked() {
+            if theme::menu_item(ui, "Restart the engine").on_hover_text("Reloads every script and autoload").clicked() {
                 cmds.restart = true;
                 ui.close();
             }
             self.menu_debug_more(ui, acts);
         });
         ui.menu_button("Editor", |ui| {
-            if ui.button("Editor settings...").clicked() {
+            if theme::menu_item(ui, "Editor settings...").clicked() {
                 self.xf.x.ep.open = true;
                 ui.close();
             }
@@ -127,7 +127,7 @@ impl Engine {
             self.menu_editor_more(ui, acts);
         });
         ui.menu_button("Help", |ui| {
-            if ui.button("Help and shortcuts...").clicked() {
+            if theme::menu_item(ui, "Help and shortcuts...").clicked() {
                 cmds.layout = Some("help".into());
                 ui.close();
             }

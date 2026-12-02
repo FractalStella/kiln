@@ -351,11 +351,11 @@ impl Shell {
                                     }
                                 });
                                 ui.separator();
-                                if ui.button("Ungroup").clicked() {
+                                if theme::menu_item(ui, "Ungroup").clicked() {
                                     ops.push(tab_groups::TabOp::Ungroup(k));
                                     ui.close();
                                 }
-                                if ui.button("Close group").clicked() {
+                                if theme::menu_item(ui, "Close group").clicked() {
                                     ops.push(tab_groups::TabOp::CloseGroup(k));
                                     ui.close();
                                 }
@@ -459,11 +459,11 @@ impl Shell {
                     let resp = resp.on_hover_text(m.blurb);
                     resp.context_menu(|ui| {
                         if popped.is_some() {
-                            if ui.button("Focus window").clicked() {
+                            if theme::menu_item(ui, "Focus window").clicked() {
                                 pop = Some(m);
                                 ui.close();
                             }
-                            if ui.button("Dock back").clicked() {
+                            if theme::menu_item(ui, "Dock back").clicked() {
                                 dock = Some(m.id);
                                 ui.close();
                             }
@@ -481,7 +481,7 @@ impl Shell {
                             ui.close();
                         }
                         ui.separator();
-                        if ui.button("Add to new group").clicked() {
+                        if theme::menu_item(ui, "Add to new group").clicked() {
                             ops.push(tab_groups::TabOp::NewGroup(m.id.to_string()));
                             ui.close();
                         }
@@ -527,11 +527,11 @@ impl Shell {
                             close = Some(m.id);
                             ui.close();
                         }
-                        if ui.button("Close other tabs").clicked() {
+                        if theme::menu_item(ui, "Close other tabs").clicked() {
                             ops.push(tab_groups::TabOp::CloseOthers(m.id.to_string()));
                             ui.close();
                         }
-                        if ui.button("Close tabs to the right").clicked() {
+                        if theme::menu_item(ui, "Close tabs to the right").clicked() {
                             ops.push(tab_groups::TabOp::CloseRight(m.id.to_string()));
                             ui.close();
                         }
@@ -682,7 +682,7 @@ impl Shell {
             ui.close();
         }
         if m.is_some_and(|m| self.example_ids().contains(&suite::base_id(m.id)))
-            && ui.button("Open an example").on_hover_text("A filled-in file that shows what this module can do").clicked()
+            && theme::menu_item(ui, "Open an example").on_hover_text("A filled-in file that shows what this module can do").clicked()
         {
             self.request(Act::Example, ctx);
             ui.close();
@@ -699,7 +699,7 @@ impl Shell {
                     }
                 }
                 ui.separator();
-                if ui.button("Clear list").clicked() {
+                if theme::menu_item(ui, "Clear list").clicked() {
                     if let Some(m) = m {
                         self.prefs.recent_by.remove(m.id);
                     }
@@ -738,7 +738,7 @@ impl Shell {
             ui.close();
         }
         ui.separator();
-        if ui.button("Preferences").clicked() {
+        if theme::menu_item(ui, "Preferences").clicked() {
             self.show_prefs = true;
             ui.close();
         }
@@ -746,7 +746,7 @@ impl Shell {
             self.help = true;
             ui.close();
         }
-        if ui.button("About Kiln").clicked() {
+        if theme::menu_item(ui, "About Kiln").clicked() {
             self.open_about();
             ui.close();
         }

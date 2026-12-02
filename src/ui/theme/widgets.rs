@@ -186,6 +186,24 @@ pub fn infer_glyph(text: &str) -> &'static str {
         "import"
     } else if has(&["publish", "push", "share", "export", "ship"]) {
         "export"
+    } else if has(&["undo"]) {
+        "undo"
+    } else if has(&["redo"]) {
+        "redo"
+    } else if has(&["copy", "duplicate", "paste"]) {
+        "duplicate"
+    } else if has(&["rename"]) {
+        "pen"
+    } else if has(&["settings", "preferences", "options"]) {
+        "gear"
+    } else if has(&["help", "about", "shortcuts"]) {
+        "help"
+    } else if has(&["close", "quit", "exit"]) {
+        "close"
+    } else if has(&["play", "run"]) {
+        "play"
+    } else if has(&["stop"]) {
+        "stop"
     } else if has(&["restart", "try again", "reload", "refresh", "retry"]) {
         "loop"
     } else if has(&["open", "go to", "show", "choose"]) {
@@ -264,6 +282,30 @@ pub fn tinted_icon_button(ui: &mut egui::Ui, id: &str, tint: Color32, title: &st
     }
     glyph(p, id, rect.center(), if on { tint } else { a(tint, 70) });
     resp.on_hover_text(if shortcut.is_empty() { title.to_string() } else { format!("{title}  ({shortcut})") })
+}
+
+/// A menu entry with its icon and colour, drawn from the label: Open is blue, Save green, Delete red.
+pub fn menu_item(ui: &mut egui::Ui, text: &str) -> egui::Response {
+    let id = if destroys(text) { "delete" } else { infer_glyph(text) };
+    let ink = if destroys(text) { DANGER } else { BONE };
+    let gal = ui.painter().layout_no_wrap(text.to_string(), FontId::proportional(13.0), ink);
+    let content = gal.size().x + 40.0;
+    let width = if ui.layout().main_dir().is_vertical() { ui.available_width().max(content) } else { content };
+    let (rect, resp) = ui.allocate_exact_size(vec2(width, 24.0), egui::Sense::click());
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, ui.is_enabled(), text));
+    let on = ui.is_enabled();
+    let p = ui.painter();
+    if resp.hovered() && on {
+        p.rect_filled(rect, 4.0, INK3);
+    }
+    let tint = if id.is_empty() { a(BONE3, 90) } else { glyph_tint(id) };
+    if id.is_empty() {
+        p.circle_filled(rect.left_center() + vec2(14.0, 0.0), 2.0, tint);
+    } else {
+        glyph(p, id, rect.left_center() + vec2(14.0, 0.0), if on { tint } else { a(tint, 70) });
+    }
+    p.galley(pos2(rect.min.x + 30.0, rect.center().y - gal.size().y / 2.0), gal, if on { ink } else { a(ink, 110) });
+    resp
 }
 
 pub fn quiet_button(ui: &mut egui::Ui, text: &str, tip: &str) -> egui::Response {
