@@ -1738,6 +1738,24 @@ func _api_recovery_open(a):
 	dirty = true
 	return _ok({"root": str(scene.name), "is3d": scene is Node3D, "isui": scene is Control, "inherited": scene_packed.get_state().get_base_scene_state() != null})
 
+func _api_res_moved(a):
+	var done := 0
+	for pair in a[0]:
+		var old := str(pair[0])
+		if not ResourceLoader.has_cached(old):
+			continue
+		var r: Resource = ResourceLoader.get_cached_ref(old)
+		if r != null:
+			r.take_over_path(str(pair[1]))
+			done += 1
+	return _ok({"moved": done})
+
+func _api_set_scene_path(a):
+	_drop_stash(str(a[0]))
+	if scene_path == str(a[0]):
+		scene_path = str(a[1])
+	return _ok()
+
 func _api_save(a):
 	if scene == null:
 		return _err("No scene open")

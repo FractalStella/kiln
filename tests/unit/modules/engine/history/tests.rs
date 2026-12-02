@@ -54,3 +54,14 @@ fn quiet_mode_records_nothing() {
     assert!(!h.push(Step::Created { path: PathBuf::from("a"), held: None }, "x".into()));
     assert!(h.done.is_empty());
 }
+
+#[test]
+fn renaming_a_csharp_file_renames_its_class_and_constructor_only() {
+    let text = "using Godot;\n\npublic partial class Player : CharacterBody2D\n{\n    public Player() { }\n    PlayerStats stats;\n    // Player moves\n}\n";
+    let out = super::rename_csharp_class(text, "Player", "Hero");
+    assert!(out.contains("public partial class Hero : CharacterBody2D"), "{out}");
+    assert!(out.contains("public Hero() { }"), "{out}");
+    assert!(out.contains("PlayerStats stats;"), "{out}");
+    assert!(out.contains("// Player moves"), "{out}");
+    assert_eq!(super::rename_csharp_class(text, "Player", "Bad Name"), text);
+}

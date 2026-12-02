@@ -450,10 +450,6 @@ impl Engine {
             notify(Level::Warn, "A file with that name is already in that folder");
             return;
         }
-        if self.scene.as_ref().is_some_and(|scene| scene.path == from_res) {
-            notify(Level::Warn, "Save and close this scene before moving it");
-            return;
-        }
         if std::fs::create_dir_all(&dest).is_err() || std::fs::rename(&from, &to).is_err() {
             notify(Level::Error, "The file could not be moved. It may be open in another program, or you may not have permission");
             return;
@@ -465,6 +461,7 @@ impl Engine {
             }
         }
         let moved: usize = super::refs::move_references(&project, from_res, &res_path(&project, &to));
+        self.follow_moved_path(&project, &from, &to);
         self.xf.x.last_move = Some((
             res_path(&project, &to),
             from.parent().and_then(|p| p.strip_prefix(&project).ok()).map(|p| p.to_string_lossy().into_owned()).unwrap_or_default(),
@@ -494,12 +491,6 @@ impl Engine {
         let to: PathBuf = dest.join(&name);
         if to.exists() {
             notify(Level::Warn, "A folder with that name is already there");
-            return;
-        }
-        let open_inside: bool =
-            self.scene.as_ref().is_some_and(|scene| project.join(scene.path.trim_start_matches("res://")).starts_with(from));
-        if open_inside {
-            notify(Level::Warn, "Save and close the scene in this folder before moving it");
             return;
         }
         fn files_in(dir: &Path, out: &mut Vec<PathBuf>) {
@@ -536,6 +527,7 @@ impl Engine {
             let Ok(relative) = old.strip_prefix(from) else { continue };
             moved += super::refs::move_references(project, &res_path(project, old), &res_path(project, &to.join(relative)));
         }
+        self.follow_moved_path(project, from, &to);
         let shown: String = name.to_string_lossy().into_owned();
         notify(
             Level::Success,

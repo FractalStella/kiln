@@ -192,12 +192,95 @@ impl Engine {
                 let _ = std::fs::rename(&side, PathBuf::from(format!("{}{}", to.display(), suffix)));
             }
         }
-        let moved = refs::move_references(&project, &res_path(&project, from), &res_path(&project, to));
+        let mut moved = refs::move_references(&project, &res_path(&project, from), &res_path(&project, to));
+        if to.extension().is_some_and(|e| e == "kn") {
+            let (old_gd, new_gd) = (from.with_extension("gd"), to.with_extension("gd"));
+            let generated = std::fs::read_to_string(&old_gd).ok().filter(|t| t.contains("# kiln-generated-from:"));
+            if let Some(text) = generated
+                && !new_gd.exists()
+                && std::fs::rename(&old_gd, &new_gd).is_ok()
+            {
+                let old_name = from.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                let new_name = to.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                let _ = crate::util::save_file(&new_gd, text.replace(&format!("# kiln-generated-from: {old_name}"), &format!("# kiln-generated-from: {new_name}")));
+                let side = PathBuf::from(format!("{}.uid", old_gd.display()));
+                if side.exists() {
+                    let _ = std::fs::rename(&side, PathBuf::from(format!("{}.uid", new_gd.display())));
+                }
+                moved += refs::move_references(&project, &res_path(&project, &old_gd), &res_path(&project, &new_gd));
+                self.follow_moved_path(&project, &old_gd, &new_gd);
+            }
+        }
+        if to.extension().is_some_and(|e| e == "cs") {
+            let old_class = from.file_stem().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+            let new_class = to.file_stem().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+            if let Ok(text) = std::fs::read_to_string(to) {
+                let renamed = rename_csharp_class(&text, &old_class, &new_class);
+                if renamed != text && self.write_text(to, &renamed) {
+                    notify(Level::Info, format!("Renamed the class {old_class} to {new_class} so it matches the file, as Godot needs"));
+                }
+            }
+        }
+        self.follow_moved_path(&project, from, to);
         if moved > 0 {
             notify(Level::Success, format!("Updated {moved} file(s) that pointed at it"));
         }
         self.scan_files();
         true
+    }
+
+    pub(super) fn follow_moved_path(&mut self, project: &Path, from: &Path, to: &Path) {
+        let (old_res, new_res) = (res_path(project, from), res_path(project, to));
+        let swap = |path: &str| -> Option<String> {
+            if path == old_res {
+                Some(new_res.clone())
+            } else {
+                path.strip_prefix(&format!("{old_res}/")).map(|rest| format!("{new_res}/{rest}"))
+            }
+        };
+        for tab in self.xf.tabs.iter_mut() {
+            if let Some(next) = swap(tab) {
+                *tab = next;
+            }
+        }
+        let current: Option<String> = self.scene.as_ref().and_then(|s| swap(&s.path));
+        if let Some(next) = current {
+            let old = self.scene.as_ref().map(|s| s.path.clone()).unwrap_or_default();
+            if let Some(s) = self.scene.as_mut() {
+                s.path = next.clone();
+            }
+            self.call("set_scene_path", json!([old, next]), Rk::Quiet);
+        }
+        let mut pairs: Vec<(String, String)> = vec![];
+        if to.is_dir() {
+            fn files_in(dir: &Path, out: &mut Vec<PathBuf>) {
+                for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+                    let path = entry.path();
+                    if path.is_dir() {
+                        files_in(&path, out);
+                    } else {
+                        out.push(path);
+                    }
+                }
+            }
+            let mut inside = vec![];
+            files_in(to, &mut inside);
+            for now in inside {
+                if let Ok(rest) = now.strip_prefix(to) {
+                    pairs.push((res_path(project, &from.join(rest)), res_path(project, &now)));
+                }
+            }
+        } else {
+            pairs.push((old_res.clone(), new_res.clone()));
+        }
+        self.call("res_moved", json!([pairs]), Rk::Quiet);
+        for f in self.open_files.iter_mut() {
+            if f.path == from {
+                f.path = to.to_path_buf();
+            } else if let Ok(rest) = f.path.strip_prefix(from) {
+                f.path = to.join(rest);
+            }
+        }
     }
 
     pub(super) fn delete_to_trash(&mut self, path: &Path) {
@@ -385,3 +468,37 @@ impl Engine {
 #[cfg(test)]
 #[path = "../../../../tests/unit/modules/engine/history/tests.rs"]
 mod tests;
+
+pub(super) fn rename_csharp_class(text: &str, old: &str, new: &str) -> String {
+    if old.is_empty() || new.is_empty() || old == new || !new.chars().all(|c| c.is_alphanumeric() || c == '_') {
+        return text.to_string();
+    }
+    let mut out = String::with_capacity(text.len());
+    for (i, line) in text.split('\n').enumerate() {
+        if i > 0 {
+            out.push('\n');
+        }
+        let is_head = line.contains("class ") && {
+            let after = line.split("class ").nth(1).unwrap_or("");
+            let name: String = after.chars().take_while(|c| c.is_alphanumeric() || *c == '_').collect();
+            name == old
+        };
+        if is_head {
+            out.push_str(&line.replacen(&format!("class {old}"), &format!("class {new}"), 1));
+        } else {
+            let mut rest = line;
+            let mut done = String::new();
+            while let Some(at) = rest.find(old) {
+                let before_ok = rest[..at].chars().last().is_none_or(|c| !(c.is_alphanumeric() || c == '_'));
+                let after_ok = rest[at + old.len()..].chars().next().is_none_or(|c| !(c.is_alphanumeric() || c == '_'));
+                let is_ctor = before_ok && after_ok && rest[..at].trim_end().ends_with("public") && rest[at + old.len()..].trim_start().starts_with('(');
+                done.push_str(&rest[..at]);
+                done.push_str(if is_ctor { new } else { old });
+                rest = &rest[at + old.len()..];
+            }
+            done.push_str(rest);
+            out.push_str(&done);
+        }
+    }
+    out
+}
