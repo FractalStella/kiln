@@ -123,7 +123,10 @@ impl Engine {
     pub(super) fn draw_center(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
         egui::CentralPanel::default()
             .frame(theme::card().inner_margin(egui::Margin::same(6)))
-            .show_inside(ui, |ui| self.draw_center_inner(ui, acts));
+            .show_inside(ui, |ui| {
+                crate::wallpaper::exclude(ui.max_rect());
+                self.draw_center_inner(ui, acts)
+            });
     }
 
     pub(super) fn center_after_close(&mut self, closed: usize) {
@@ -402,7 +405,8 @@ impl Engine {
         if want != self.sent_size {
             ui.ctx().request_repaint_after(std::time::Duration::from_millis(95));
         }
-        if want != self.sent_size && self.xf.x.size_sent_at.is_none_or(|at| at.elapsed().as_millis() > 90) {
+        let settled: bool = self.want_since.elapsed().as_millis() >= 140 || self.tex.is_none() || self.sent_size == (0, 0);
+        if want != self.sent_size && settled && self.xf.x.size_sent_at.is_none_or(|at| at.elapsed().as_millis() > 90) {
             self.xf.x.size_sent_at = Some(Instant::now());
             self.sent_size = want;
             let sent: (u32, u32) = if self.xf.nav.quad { ((want.0 * 3 + 1) / 2, want.1) } else { want };
@@ -476,8 +480,16 @@ impl Engine {
         let split: bool = self.xf.nav.two && !self.xf.nav.quad && scene3 && !self.playing;
         let main_area: Rect =
             if split { Rect::from_min_size(resp.rect.min, vec2(resp.rect.width() * 0.5, resp.rect.height())) } else { resp.rect };
-        let sc = (main_area.width() / fw).min(main_area.height() / fh).max(0.01);
-        let img = Rect::from_center_size(main_area.center(), vec2(fw * sc, fh * sc));
+        let mut sc = (main_area.width() / fw).min(main_area.height() / fh).max(0.01);
+        let mut img = Rect::from_center_size(main_area.center(), vec2(fw * sc, fh * sc));
+        let resizing: bool = !split
+            && !self.xf.nav.quad
+            && ((self.frame_size.0 as i64 - self.want.0 as i64).abs() > 3 || (self.frame_size.1 as i64 - self.want.1 as i64).abs() > 3)
+            && self.want_since.elapsed().as_millis() < 1500;
+        if resizing {
+            img = main_area;
+            sc = (main_area.width() / fw).max(0.01);
+        }
         let k = sc / ppp;
         self.xf.x.view_rects = (resp.rect, img);
         let quad: bool = self.xf.nav.quad && scene3;

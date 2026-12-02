@@ -73,6 +73,7 @@ pub struct Game {
     pub sent: (u32, u32),
     pub dual_sent: bool,
     pub buttons: i32,
+    pub deferred: i32,
     pub last_pos: Option<(f32, f32)>,
     pub focused_once: bool,
     pub drag: bool,
@@ -118,6 +119,7 @@ impl Default for Game {
             sent: (0, 0),
             dual_sent: false,
             buttons: 0,
+            deferred: 0,
             last_pos: None,
             focused_once: false,
             drag: false,
@@ -541,7 +543,19 @@ impl Engine {
         let step_key: i64 = super::view::godot_key_pub(self.xf.x.settings.key("step")).unwrap_or(-1);
         let Some(host) = (if self.game_host.is_some() { self.game_host.as_mut() } else { self.host.as_mut() }) else { return };
         let game: &mut Game = &mut self.xf.x.game;
+        if game.deferred != 0 {
+            let (lx, ly): (f32, f32) = game.last_pos.unwrap_or((0.0, 0.0));
+            for code in 1..=3i32 {
+                let bit: i32 = 1 << (code - 1);
+                if game.deferred & bit != 0 && game.buttons & bit != 0 {
+                    game.buttons &= !bit;
+                    host.mouse_rel(lx, ly, game.buttons, code, false, 0.0, 0.0, 0.0);
+                }
+            }
+            game.deferred = 0;
+        }
         let events: Vec<egui::Event> = ctx.input(|input| input.events.clone());
+        let mut pressed_now: i32 = 0;
         if let Some(point) = response.hover_pos().or(response.interact_pointer_pos()) {
             let (vx, vy): (f32, f32) = to_view(point);
             let (x, y): (f32, f32) = (vx + margin.0, vy + margin.1);
@@ -573,8 +587,14 @@ impl Engine {
                         let bit_now: i32 = if code > 0 { 1 << (code - 1) } else { 0 };
                         if code > 0 && ((*pressed && response.hovered() && inside) || (!*pressed && game.buttons & bit_now != 0)) {
                             let bit: i32 = 1 << (code - 1);
+                            if !*pressed && pressed_now & bit != 0 {
+                                game.deferred |= bit;
+                                ctx.request_repaint();
+                                continue;
+                            }
                             if *pressed {
                                 game.buttons |= bit;
+                                pressed_now |= bit;
                             } else {
                                 game.buttons &= !bit;
                             }

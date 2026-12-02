@@ -117,8 +117,8 @@ pub fn card() -> egui::Frame {
         .inner_margin(egui::Margin::same(10))
         .outer_margin(egui::Margin::same(4))
         .corner_radius(CornerRadius::same(4))
-        .stroke(Stroke::new(1.0, Color32::from_rgba_unmultiplied(255, 236, 220, 16)))
-        .shadow(Shadow { offset: [0, 4], blur: 14, spread: 0, color: Color32::from_black_alpha(70) })
+        .stroke(Stroke::new(1.0, Color32::from_rgba_unmultiplied(255, 236, 220, 34)))
+        .shadow(Shadow { offset: [0, 4], blur: 16, spread: 0, color: Color32::from_black_alpha(100) })
 }
 pub fn bar_card() -> egui::Frame {
     card().inner_margin(egui::Margin::symmetric(10, 6))

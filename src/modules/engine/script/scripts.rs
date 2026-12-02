@@ -386,16 +386,23 @@ impl Engine {
                 }
             };
             if !variables.is_empty() {
-                egui::CollapsingHeader::new(format!("Variables in this script ({})", variables.len())).id_salt(id).show(ui, |ui| {
-                    for (name, kind, line) in variables.iter() {
-                        ui.horizontal(|ui| {
-                            if ui.add(egui::Button::new(name.as_str()).small()).on_hover_text(format!("Line {}", line + 1)).clicked() {
-                                acts.push(Act::OpenFile(source.clone()));
-                            }
-                            ui.add(egui::Label::new(RichText::new(kind.as_str()).color(theme::BONE3).size(11.0)).truncate());
-                        });
-                    }
-                });
+                let open_id = id.with("open");
+                let open: bool = ui.data(|d| d.get_temp::<bool>(open_id)).unwrap_or(false);
+                if theme::disclosure(ui, open, RichText::new(format!("Variables in this script ({})", variables.len())).color(theme::BONE2)).clicked() {
+                    ui.data_mut(|d| d.insert_temp(open_id, !open));
+                }
+                if open {
+                    ui.indent(id, |ui| {
+                        for (name, kind, line) in variables.iter() {
+                            ui.horizontal(|ui| {
+                                if ui.add(egui::Button::new(name.as_str()).small()).on_hover_text(format!("Line {}", line + 1)).clicked() {
+                                    acts.push(Act::OpenFile(source.clone()));
+                                }
+                                ui.add(egui::Label::new(RichText::new(kind.as_str()).color(theme::BONE3).size(11.0)).truncate());
+                            });
+                        }
+                    });
+                }
             }
         });
     }
