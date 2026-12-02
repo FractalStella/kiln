@@ -9,6 +9,7 @@ use std::{
 
 pub mod animate;
 pub mod brushes;
+pub mod code;
 pub mod scene3d;
 pub use scene3d as build;
 pub mod customize;
@@ -554,6 +555,7 @@ pub fn origin_label(id: &str) -> String {
         "jams" => "Jams",
         "projects" => "Projects",
         "engine" => "Forge",
+        "code" => "Code",
         "uidesign" => "UI",
         "pixel_art" => "Pixel",
         "import" => "Imported",

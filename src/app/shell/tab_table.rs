@@ -53,6 +53,7 @@ pub(super) const TABS: &[TabDef] = &[
         blurb: "Your projects: git status, commits, history, new projects",
         make: |_, _| projects::new(),
     },
+    TabDef { id: "code", needs: None, blurb: "Write, run and debug code in any folder", make: |_, _| crate::tabs::code::new() },
     TabDef { id: "uidesign", needs: None, blurb: "Game menus and HUDs, exported as Godot Control scenes", make: |_, _| uidesign::new() },
     TabDef {
         id: "scenes",

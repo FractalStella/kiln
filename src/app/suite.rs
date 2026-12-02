@@ -274,6 +274,15 @@ pub const MODULES: &[Module] = &[
         ext: "",
     },
     Module {
+        id: "code",
+        group: "game",
+        title: "Code",
+        tagline: "Write and run code",
+        blurb: "A code editor for any folder: C# with errors, hover and go to definition, run with one key, output with clickable errors",
+        tabs: &["code"],
+        ext: "",
+    },
+    Module {
         id: "ui",
         group: "game",
         title: "UI",
@@ -302,6 +311,7 @@ pub const MODULES: &[Module] = &[
     },
 ];
 pub const ALL_TABS: &[&str] = &[
+    "code",
     "customize",
     "rig2d",
     "model",

@@ -1,0 +1,150 @@
+use std::io::{BufRead, BufReader};
+use std::path::{Path, PathBuf};
+use std::process::{Child, Stdio};
+use std::sync::{Arc, Mutex};
+use std::time::Instant;
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Plan {
+    pub program: PathBuf,
+    pub args: Vec<String>,
+    pub dir: PathBuf,
+    pub dotnet: bool,
+    pub label: String,
+}
+
+pub fn dotnet_program() -> (PathBuf, bool) {
+    match crate::csharp::setup() {
+        Some(s) if s.dotnet_binary().is_file() => (s.dotnet_binary(), true),
+        _ => (PathBuf::from("dotnet"), false),
+    }
+}
+
+pub fn plan_for(root: &Path, file: Option<&Path>) -> Option<Plan> {
+    let dotnet = || dotnet_program().0;
+    let ext = file.and_then(|f| f.extension()).and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
+    if let Some(project) = crate::csharp::project_file(root) {
+        let name = project.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        return Some(Plan {
+            program: dotnet(),
+            args: vec!["run".into(), "--project".into(), project.display().to_string()],
+            dir: root.to_path_buf(),
+            dotnet: true,
+            label: format!("dotnet run {name}"),
+        });
+    }
+    if root.join("Cargo.toml").is_file() {
+        return Some(Plan {
+            program: "cargo".into(),
+            args: vec!["run".into()],
+            dir: root.to_path_buf(),
+            dotnet: false,
+            label: "cargo run".into(),
+        });
+    }
+    let file = file?;
+    let name = file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let (program, args, dotnet_run): (PathBuf, Vec<String>, bool) = match ext.as_str() {
+        "cs" => (dotnet(), vec!["run".into(), file.display().to_string()], true),
+        "py" => (PathBuf::from(if cfg!(windows) { "python" } else { "python3" }), vec![file.display().to_string()], false),
+        "js" | "mjs" => (PathBuf::from("node"), vec![file.display().to_string()], false),
+        "sh" => (PathBuf::from("sh"), vec![file.display().to_string()], false),
+        _ => return None,
+    };
+    let label = format!("{} {name}", program.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default());
+    Some(Plan { program, args, dir: file.parent().unwrap_or(root).to_path_buf(), dotnet: dotnet_run, label })
+}
+
+pub struct Runner {
+    child: Child,
+    pub lines: Arc<Mutex<Vec<String>>>,
+    pub started: Instant,
+    pub label: String,
+}
+
+impl Runner {
+    pub fn start(plan: &Plan, stdin: Option<String>, wake: impl Fn() + Send + Sync + 'static) -> Result<Runner, String> {
+        let mut command = match crate::csharp::setup() {
+            Some(s) if plan.dotnet && s.dotnet_binary() == plan.program => s.command(),
+            _ => crate::engine_command::engine_command(&plan.program),
+        };
+        command
+            .args(&plan.args)
+            .current_dir(&plan.dir)
+            .stdin(if stdin.is_some() { Stdio::piped() } else { Stdio::null() })
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+        let mut child = command.spawn().map_err(|e| format!("{}: {e}", plan.program.display()))?;
+        if let (Some(text), Some(mut pipe)) = (stdin, child.stdin.take()) {
+            std::thread::spawn(move || {
+                use std::io::Write;
+                let _ = pipe.write_all(text.as_bytes());
+            });
+        }
+        let lines: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));
+        let wake: Arc<dyn Fn() + Send + Sync> = Arc::new(wake);
+        let pipes: Vec<Box<dyn std::io::Read + Send>> = [
+            child.stdout.take().map(|p| Box::new(p) as Box<dyn std::io::Read + Send>),
+            child.stderr.take().map(|p| Box::new(p) as Box<dyn std::io::Read + Send>),
+        ]
+        .into_iter()
+        .flatten()
+        .collect();
+        for pipe in pipes {
+            let (sink, wake) = (lines.clone(), wake.clone());
+            std::thread::spawn(move || {
+                for line in BufReader::new(pipe).lines().map_while(Result::ok) {
+                    if let Ok(mut v) = sink.lock() {
+                        v.push(line);
+                    }
+                    wake();
+                }
+            });
+        }
+        Ok(Runner { child, lines, started: Instant::now(), label: plan.label.clone() })
+    }
+
+    pub fn finished(&mut self) -> Option<Option<i32>> {
+        match self.child.try_wait() {
+            Ok(Some(status)) => Some(status.code()),
+            Ok(None) => None,
+            Err(_) => Some(None),
+        }
+    }
+
+    pub fn stop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+
+    pub fn take_lines(&self) -> Vec<String> {
+        self.lines.lock().map(|mut v| std::mem::take(&mut *v)).unwrap_or_default()
+    }
+}
+
+impl Drop for Runner {
+    fn drop(&mut self) {
+        if matches!(self.child.try_wait(), Ok(None)) {
+            self.stop();
+        }
+    }
+}
+
+pub fn spot_in(line: &str, root: &Path) -> Option<(PathBuf, usize, usize)> {
+    if let Some(p) = crate::csharp::parse_build_line(line) {
+        let file = if p.file.is_absolute() { p.file } else { root.join(p.file) };
+        return Some((file, p.line as usize, p.col as usize));
+    }
+    let trimmed = line.trim().trim_start_matches("--> ").trim_start_matches("at ");
+    let mut parts = trimmed.rsplitn(3, ':');
+    let col = parts.next()?.trim().parse::<usize>().ok();
+    let line_no = parts.next()?.trim().parse::<usize>().ok();
+    let file = parts.next()?;
+    let (line_no, col) = match (line_no, col) {
+        (Some(l), Some(c)) => (l, c),
+        _ => return None,
+    };
+    let path = PathBuf::from(file.trim());
+    let path = if path.is_absolute() { path } else { root.join(path) };
+    path.is_file().then(|| (path, line_no.saturating_sub(1), col.saturating_sub(1)))
+}
