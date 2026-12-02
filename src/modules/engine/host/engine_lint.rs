@@ -315,12 +315,48 @@ pub(crate) fn kiln_extra_diags(project: &Path, file: &Path, text: &str) -> Vec<D
     if let Some(actions) = project_actions(project) {
         out.extend(unknown_action_diags(text, &actions));
     }
+    out.extend(missing_file_diags(project, text));
     let runtime = if file.extension().is_some_and(|e| e == "kn") { file.with_extension("gd") } else { file.to_path_buf() };
     if file.extension().is_some_and(|e| e == "gd" || e == "kn")
         && let Ok(rel) = runtime.strip_prefix(project)
     {
         let res = format!("res://{}", rel.to_string_lossy().replace('\\', "/"));
         out.extend(crate::lsp_engine::missing_node_diags(project, &res, text));
+    }
+    out
+}
+
+/// Warnings for "res://…" strings in code whose file is not in the project (load, change_scene_to_file… fail only while running).
+pub(crate) fn missing_file_diags(project: &Path, text: &str) -> Vec<Diag> {
+    let mut out = vec![];
+    for (line_no, line) in text.lines().enumerate() {
+        let mut from = 0;
+        while let Some(found) = line[from..].find("\"res://") {
+            let start = from + found + 1;
+            let Some(len) = line[start..].find('"') else { break };
+            let path = &line[start..start + len];
+            from = start + len + 1;
+            let before = &line[..start - 1];
+            if before.contains('#') && !before.contains('"') {
+                break;
+            }
+            let dynamic = path.contains(['%', '{', '*', '<']) || path.ends_with('/') || line[start + len + 1..].trim_start().starts_with('+') || before.trim_end().ends_with('+');
+            if dynamic || path.contains("::") {
+                continue;
+            }
+            let disk = project.join(path.trim_start_matches("res://"));
+            if !disk.exists() {
+                let col = line[..start].chars().count() as u32;
+                out.push(Diag {
+                    line: line_no as u32,
+                    col,
+                    end: col + path.chars().count() as u32,
+                    msg: format!("{path} is not in the project. Loading it stops the game with an error"),
+                    warn: true,
+                    code: None,
+                });
+            }
+        }
     }
     out
 }

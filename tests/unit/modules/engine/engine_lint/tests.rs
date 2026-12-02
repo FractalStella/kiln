@@ -29,3 +29,17 @@ fn an_input_action_missing_from_the_input_map_is_warned_about() {
     assert_eq!(&text.lines().nth(3).unwrap()[found[0].col as usize..found[0].end as usize], "move_rigth");
     assert!(found.iter().all(|d| d.warn));
 }
+
+#[test]
+fn a_res_path_that_is_not_in_the_project_is_warned_about() {
+    let dir = std::env::temp_dir().join(format!("kiln-missing-files-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(dir.join("levels")).unwrap();
+    std::fs::write(dir.join("levels/one.tscn"), "").unwrap();
+    let text = "func next():\n\tget_tree().change_scene_to_file(\"res://levels/one.tscn\")\n\tget_tree().change_scene_to_file(\"res://levels/two.tscn\")\n\tvar l = load(\"res://levels/level_%d.tscn\" % n)\n\tvar k = load(\"res://levels/\" + name)\n\t# load(\"res://gone.png\")\n";
+    let found = super::missing_file_diags(&dir, text);
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert_eq!(found[0].line, 2);
+    assert!(found[0].msg.starts_with("res://levels/two.tscn"));
+    let _ = std::fs::remove_dir_all(&dir);
+}
