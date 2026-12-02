@@ -193,6 +193,7 @@ pub fn paint_diags(
     text: &str,
     diags: &[Diag],
     hidden: &BTreeSet<usize>,
+    caret_line: Option<usize>,
 ) {
     for d in diags.iter().filter(|d| !hidden.contains(&(d.line as usize))) {
         let a = char_idx(text, d.line as usize, d.col as usize);
@@ -208,7 +209,8 @@ pub fn paint_diags(
         }
     }
     let mut lens: BTreeMap<u32, &Diag> = BTreeMap::new();
-    for d in diags.iter().filter(|d| !hidden.contains(&(d.line as usize))) {
+    // The message after the line is hidden on the line you are typing on, so a comment or more code can go there; the squiggle and the gutter dot stay.
+    for d in diags.iter().filter(|d| !hidden.contains(&(d.line as usize)) && Some(d.line as usize) != caret_line) {
         let keep = lens.get(&d.line).is_none_or(|old| old.warn && !d.warn);
         if keep {
             lens.insert(d.line, d);
@@ -219,7 +221,7 @@ pub fn paint_diags(
         let end = char_idx(text, line as usize, usize::MAX);
         let at = galley.pos_from_cursor(CCursor::new(end));
         let x = top.x + at.max.x + 24.0;
-        let room = painter.clip_rect().right() - x - 8.0;
+        let room = (painter.clip_rect().right() - x - 8.0).min(520.0);
         if room < 60.0 {
             continue;
         }

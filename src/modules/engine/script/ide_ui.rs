@@ -1037,7 +1037,7 @@ impl Engine {
                                 self.xf.x.code.carets.clear();
                             }
                         }
-                        crate::ui::code::view::paint_diags(painter, &galley, top, &f.text, &f.diags, &hidden);
+                        crate::ui::code::view::paint_diags(painter, &galley, top, &f.text, &f.diags, &hidden, focused.then(|| line_col(&f.text, f.cursor).0));
                         if prefs.spell_check && code {
                             let spans = super::code_extras::spelling_marks(&ctx, &f.text, style);
                             crate::ui::code::view::paint_spelling(painter, &galley, top, &f.text, &spans, &hidden);

@@ -380,7 +380,7 @@ pub fn code_view(ui: &mut egui::Ui, doc: &mut CodeDoc, prefs: &ViewPrefs, exec: 
                 }
                 let painter = ui.painter();
                 view::paint_carets(painter, &galley, top, &doc.carets);
-                view::paint_diags(painter, &galley, top, &doc.text, &doc.diags, &hidden);
+                view::paint_diags(painter, &galley, top, &doc.text, &doc.diags, &hidden, focused.then(|| line_col(&doc.text, doc.cursor).0));
                 for (line, (note, ink)) in &doc.notes {
                     if hidden.contains(&(*line as usize)) || doc.diags.iter().any(|d| d.line == *line) {
                         continue;
