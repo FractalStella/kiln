@@ -139,3 +139,10 @@ fn a_node_path_that_no_scene_has_is_reported_and_instanced_scenes_are_trusted() 
     assert_eq!(super::resolves(u, "Gun/Muzzle"), None);
     assert_eq!(super::resolves(u, "/root/Game"), None);
 }
+
+#[test]
+fn connections_into_a_script_are_listed_for_its_node() {
+    let scene = "[gd_scene format=3]\n\n[ext_resource type=\"Script\" path=\"res://door.gd\" id=\"1\"]\n\n[node name=\"Level\" type=\"Node2D\"]\n\n[node name=\"Door\" type=\"Area2D\" parent=\".\"]\nscript = ExtResource(\"1\")\n\n[connection signal=\"body_entered\" from=\"Door\" to=\"Door\" method=\"_on_body_entered\"]\n[connection signal=\"ready\" from=\".\" to=\".\" method=\"_on_level_ready\"]\n";
+    let uses = super::script_uses_in_scene("res://level.tscn", scene, "res://door.gd");
+    assert_eq!(uses[0].calls, vec![("body_entered".to_string(), "Door".to_string(), "_on_body_entered".to_string())]);
+}

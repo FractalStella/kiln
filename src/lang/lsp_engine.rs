@@ -498,6 +498,7 @@ pub struct ScriptUse {
     pub nodes: Vec<Vec<String>>,
     pub instanced: Vec<Vec<String>>,
     pub unique: Vec<String>,
+    pub calls: Vec<(String, String, String)>,
 }
 
 pub fn script_uses_in_scene(scene_res: &str, scene: &str, script: &str) -> Vec<ScriptUse> {
@@ -506,6 +507,7 @@ pub fn script_uses_in_scene(scene_res: &str, scene: &str, script: &str) -> Vec<S
     let mut instanced: Vec<Vec<String>> = vec![];
     let mut unique: Vec<String> = vec![];
     let mut owners: Vec<Vec<String>> = vec![];
+    let mut connections: Vec<(String, String, String, String)> = vec![];
     let mut in_string = false;
     for line in scene.lines() {
         let was_in_string = in_string;
@@ -522,7 +524,13 @@ pub fn script_uses_in_scene(scene_res: &str, scene: &str, script: &str) -> Vec<S
         if was_in_string {
             continue;
         }
-        if line.starts_with("[ext_resource") && attribute(line, "path").as_deref() == Some(script) {
+        if line.starts_with("[connection ") {
+            if let (Some(signal), Some(from), Some(to), Some(method)) =
+                (attribute(line, "signal"), attribute(line, "from"), attribute(line, "to"), attribute(line, "method"))
+            {
+                connections.push((signal, from, to, method));
+            }
+        } else if line.starts_with("[ext_resource") && attribute(line, "path").as_deref() == Some(script) {
             ids.extend(attribute(line, "id"));
         } else if line.starts_with("[node ") {
             let Some(name) = attribute(line, "name") else { continue };
@@ -548,7 +556,11 @@ pub fn script_uses_in_scene(scene_res: &str, scene: &str, script: &str) -> Vec<S
     }
     owners
         .into_iter()
-        .map(|owner| ScriptUse { scene: scene_res.to_string(), owner, nodes: nodes.clone(), instanced: instanced.clone(), unique: unique.clone() })
+        .map(|owner| {
+            let me = if owner.is_empty() { ".".to_string() } else { owner.join("/") };
+            let calls = connections.iter().filter(|c| c.2 == me).map(|c| (c.0.clone(), c.1.clone(), c.3.clone())).collect();
+            ScriptUse { scene: scene_res.to_string(), owner, nodes: nodes.clone(), instanced: instanced.clone(), unique: unique.clone(), calls }
+        })
         .collect()
 }
 
@@ -731,6 +743,31 @@ pub fn missing_node_diags(root: &Path, script_res: &str, text: &str) -> Vec<Diag
                 col,
                 end,
                 msg: format!("No node \"{path}\" from {holder} in {}. Unless the game adds it while running, this line stops the game", first.scene.trim_start_matches("res://")),
+                warn: true,
+                code: None,
+            });
+        }
+    }
+    out
+}
+
+/// Warnings for scene connections into this script whose `_on_…` method the script no longer has.
+pub fn missing_connection_diags(root: &Path, script_res: &str, text: &str) -> Vec<Diag> {
+    let mut out: Vec<Diag> = vec![];
+    for using in script_uses(root, script_res) {
+        for (signal, from, method) in &using.calls {
+            if !method.starts_with("_on_") || text.contains(method.as_str()) {
+                continue;
+            }
+            if out.iter().any(|d| d.msg.contains(&format!("\"{method}\""))) {
+                continue;
+            }
+            let source = if from == "." { "the root".to_string() } else { from.clone() };
+            out.push(Diag {
+                line: 0,
+                col: 0,
+                end: 1,
+                msg: format!("{} connects {source}'s {signal} to \"{method}\", which this script does not have. Add it, or the game errors when {signal} fires", using.scene.trim_start_matches("res://")),
                 warn: true,
                 code: None,
             });
