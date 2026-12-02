@@ -875,6 +875,9 @@ impl Engine {
             if !(engine_sent && self.engine_lint_trusted()) {
                 let lint_options = super::lint_settings::options_for(self.project().as_deref(), &f.path);
                 f.diags = ide::lint_with(&f.text, style, &self.db, &self.project_classes, &lint_options);
+                if let Some(actions) = self.project().and_then(|p| super::engine_lint::project_actions(&p)) {
+                    f.diags.extend(super::engine_lint::unknown_action_diags(&f.text, &actions));
+                }
             }
             if let Some(m) = &f.check_msg {
                 if f.diags.iter().all(|d| d.warn) {

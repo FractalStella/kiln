@@ -131,6 +131,11 @@ impl Engine {
         };
         if target.project {
             self.project_diags.retain(|(path, _)| path != &target.path);
+            if let Some(actions) = self.project().and_then(|p| project_actions(&p)) {
+                for diagnostic in unknown_action_diags(&target.text, &actions) {
+                    self.project_diags.push((target.path.clone(), diagnostic));
+                }
+            }
             if usable {
                 for diagnostic in diagnostics {
                     self.project_diags.push((target.path.clone(), diagnostic));
@@ -152,8 +157,13 @@ impl Engine {
                 notify(Level::Info, format!("Checked: {} problems", self.project_diags.len()));
             }
         } else if usable {
+            let actions = self.project().and_then(|p| project_actions(&p));
             if let Some(file) = self.open_files.iter_mut().find(|file| file.path == target.path) {
                 if hash_of(&file.text) == target.hash {
+                    let mut diagnostics = diagnostics;
+                    if let Some(actions) = &actions {
+                        diagnostics.extend(unknown_action_diags(&file.text, actions));
+                    }
                     file.diags = diagnostics;
                     file.check_msg = None;
                 }
@@ -209,3 +219,92 @@ impl Engine {
 #[cfg(test)]
 #[path = "../../../../tests/unit/modules/engine/engine_lint/tests.rs"]
 mod tests;
+
+/// Input actions the project defines in project.godot ([input] section).
+pub(super) fn project_actions(project: &Path) -> Option<Vec<String>> {
+    let text = std::fs::read_to_string(project.join("project.godot")).ok()?;
+    Some(super::pcfg::parse(&text).items.into_iter().filter(|i| i.section == "input").map(|i| i.name.trim_start_matches("input/").to_string()).collect())
+}
+
+const ACTION_CALLS: [&str; 18] = [
+    "is_action_pressed(",
+    "is_action_just_pressed(",
+    "is_action_just_released(",
+    "is_action_released(",
+    "is_action(",
+    "get_action_strength(",
+    "get_action_raw_strength(",
+    "get_axis(",
+    "get_vector(",
+    "action_press(",
+    "action_release(",
+    "IsActionPressed(",
+    "IsActionJustPressed(",
+    "IsActionJustReleased(",
+    "GetActionStrength(",
+    "GetAxis(",
+    "GetVector(",
+    "IsAction(",
+];
+
+/// Warnings for `Input.is_action_pressed("jump")` and friends when "jump" is not in the Input Map: Godot only complains while the game runs.
+pub(crate) fn unknown_action_diags(text: &str, actions: &[String]) -> Vec<Diag> {
+    let mut out = vec![];
+    for (line_no, line) in text.lines().enumerate() {
+        let code: &str = match line.find('#') {
+            Some(at) if !line[..at].contains('"') => &line[..at],
+            _ => line,
+        };
+        let code = code.split("//").next().unwrap_or(code);
+        for call in ACTION_CALLS {
+            let mut from = 0;
+            while let Some(found) = code[from..].find(call) {
+                let start = from + found;
+                let open = start + call.len();
+                from = open;
+                if start > 0 && code[..start].chars().last().is_some_and(|c| c.is_alphanumeric() || c == '_') {
+                    continue;
+                }
+                let mut depth = 1;
+                let mut end = code.len();
+                for (i, c) in code[open..].char_indices() {
+                    match c {
+                        '(' => depth += 1,
+                        ')' => {
+                            depth -= 1;
+                            if depth == 0 {
+                                end = open + i;
+                                break;
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+                let args = &code[open..end];
+                let mut rest = args;
+                let mut offset = open;
+                while let Some(q) = rest.find('"') {
+                    let after = &rest[q + 1..];
+                    let Some(close) = after.find('"') else { break };
+                    let name = &after[..close];
+                    let at = offset + q + 1;
+                    if !name.is_empty() && !name.starts_with("ui_") && name.chars().all(|c| c.is_alphanumeric() || c == '_' || c == ' ' || c == '-') && !actions.iter().any(|a| a == name) {
+                        let col = code[..at].chars().count() as u32;
+                        out.push(Diag {
+                            line: line_no as u32,
+                            col,
+                            end: col + name.chars().count() as u32,
+                            msg: format!("There is no input action called \"{name}\". Add it in Project settings > Input, or the game stops here with an error"),
+                            warn: true,
+                            code: None,
+                        });
+                    }
+                    let used = q + 1 + close + 1;
+                    rest = &rest[used..];
+                    offset += used;
+                }
+            }
+        }
+    }
+    out
+}
