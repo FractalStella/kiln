@@ -219,7 +219,6 @@ impl Engine {
     }
 
     fn click_page(&mut self, ui: &mut egui::Ui) {
-        ui.label(RichText::new("The interface node under each click in the running game, newest first.").size(12.0).color(theme::BONE3));
         egui::ScrollArea::vertical().id_salt("eng_clicks").auto_shrink([false, false]).show(ui, |ui| {
             for (path, class) in &self.xf.x.netdbg.clicked {
                 ui.horizontal(|ui| {

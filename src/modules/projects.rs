@@ -912,7 +912,6 @@ impl Tab for Projects {
                             .unwrap_or(0) as f32
                             * lw
                             + 26.0;
-                        ui.label(egui::RichText::new("Right-click a commit to revert it or reset to it").small().color(theme::BONE3));
                         let mut undo = None;
                         let team = crate::team::load();
                         for r in &self.rows {

@@ -746,7 +746,7 @@ impl Browse {
             }
             if self.look == 1 {
                 ui.label(
-                    egui::RichText::new(format!("{} jams  ·  orange line = now  ·  click a bar for details", rows.len()))
+                    egui::RichText::new(format!("{} jams", rows.len()))
                         .small()
                         .color(theme::BONE3),
                 );

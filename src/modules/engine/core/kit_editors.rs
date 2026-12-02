@@ -119,7 +119,6 @@ impl KitEditors {
 
     pub fn skins_ui(&mut self, ui: &mut egui::Ui, project: &Path) {
         self.follow(project);
-        crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Text box looks for the game, saved in kiln/ui_skins.json.");
         if !self.skins["skins"].is_object() {
             self.skins["skins"] = json!({});
         }

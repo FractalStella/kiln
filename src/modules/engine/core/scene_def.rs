@@ -103,7 +103,6 @@ impl SceneDefs {
         if self.project != project {
             *self = SceneDefs { project: project.to_path_buf(), ..Default::default() };
         }
-        crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Files for the scene player: stages, voices and sounds.");
         theme::row(ui, |ui| {
             ui.label("Scene file");
             ui.add(egui::TextEdit::singleline(&mut self.path).hint_text("res://scenes/touch.json").desired_width(320.0));

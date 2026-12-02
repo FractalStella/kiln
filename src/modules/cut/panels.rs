@@ -566,9 +566,6 @@ impl Cut {
                             }
                             return;
                         }
-                        ui.label(
-                            egui::RichText::new("Double-click or + puts a file at the end of the timeline.").small().color(theme::BONE3),
-                        );
                         ui.add_space(4.0);
                         let mut add = None;
                         let used: Vec<usize> = self.doc.clips.iter().map(|c| c.media).collect();

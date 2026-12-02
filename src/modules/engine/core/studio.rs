@@ -354,7 +354,6 @@ fn row(ui: &mut egui::Ui, label: &str, add: impl FnOnce(&mut egui::Ui)) {
 
 pub(super) fn gacha_ui(ui: &mut egui::Ui, st: &mut Studio, proj: &Path) {
     let mut save = false;
-    crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "The KilnGacha autoload uses these numbers in the game.");
     theme::row(ui, |ui| {
         ui.vertical(|ui| { ui.set_width(160.0);
             let n = st.gacha["banners"].as_array().map(|a| a.len()).unwrap_or(0);
@@ -508,7 +507,6 @@ pub(super) fn online_ui(ui: &mut egui::Ui, st: &mut Studio, proj: &Path, ctx: &e
 pub(super) fn goals_ui(ui: &mut egui::Ui, st: &mut Studio, proj: &Path) {
     let mut save = false;
     let mut del: Option<usize> = None;
-    crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Progress is kept in the save file.");
     egui::ScrollArea::vertical().id_salt("goals_rows").max_height(340.0).show(ui, |ui| {
         for i in 0..st.goals.len() {
             ui.group(|ui| {
@@ -654,7 +652,6 @@ fn export_for_steam(project: &Path, goals: &[Value]) -> Result<PathBuf, String> 
 }
 
 pub(super) fn text_ui(ui: &mut egui::Ui, st: &mut Studio, proj: &Path) {
-    crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Translations are saved in kiln/i18n/<language>.json.");
     theme::row(ui, |ui| {
         ui.label(RichText::new(format!("{} lines", st.source.len())).color(theme::BONE2).size(12.0));
         ui.separator();

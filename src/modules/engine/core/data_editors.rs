@@ -741,7 +741,6 @@ impl DataEditors {
             self.load(project);
         }
         let doc = &DOCS[self.doc];
-        crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, &format!("Saved in {}.", doc.file));
         let list = problems(doc, &self.data, project);
         for line in list.iter().take(6) {
             crate::forge_ui::callout(ui, crate::forge_ui::Tone::Gold, line);

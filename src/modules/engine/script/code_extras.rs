@@ -522,11 +522,6 @@ impl Engine {
             }
             ui.separator();
             ui.checkbox(&mut self.xf.x.code.scripts_open, "Script list");
-            ui.label(
-                RichText::new("Alt+click adds a caret. Ctrl+Alt+Up or Down adds one above or below. Esc keeps one.")
-                    .size(11.0)
-                    .color(theme::BONE3),
-            );
         });
     }
 

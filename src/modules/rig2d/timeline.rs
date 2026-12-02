@@ -850,7 +850,7 @@ impl Rig2d {
             painter.text(
                 rect.right_bottom() + vec2(-8.0, -lane_h - 6.0),
                 egui::Align2::RIGHT_BOTTOM,
-                format!("zoom {:.0}%  ·  Shift+wheel pans  ·  double-click the ruler to fit", self.x.tzoom * 100.0),
+                format!("zoom {:.0}%", self.x.tzoom * 100.0),
                 egui::FontId::proportional(11.0),
                 theme::BONE3,
             );

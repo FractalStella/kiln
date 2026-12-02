@@ -253,7 +253,6 @@ impl CubePreview {
     ) {
         ui.vertical(|ui| {
             ui.set_width(w);
-            ui.weak("3D CUBE - drag to rotate");
             o.t = t;
             self.show(ui, rs, lab, src, o, graph, w);
             cube_controls(ui, o);

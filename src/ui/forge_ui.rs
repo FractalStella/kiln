@@ -300,9 +300,9 @@ pub fn slab<R>(ui: &mut egui::Ui, title: &str, subtitle: &str, icon_id: &str, ad
                 well(ui.painter(), r, icon_id, EMBER_HI);
                 ui.vertical(|ui| {
                     ui.spacing_mut().item_spacing.y = 1.0;
-                    ui.label(RichText::new(title).font(FontId::new(16.0, theme::display())).color(BONE));
+                    let head = ui.label(RichText::new(title).font(FontId::new(16.0, theme::display())).color(BONE));
                     if !subtitle.is_empty() {
-                        ui.label(RichText::new(subtitle).size(12.0).color(BONE3));
+                        head.on_hover_text(subtitle);
                     }
                 });
             });
@@ -336,31 +336,19 @@ pub fn slab_fold<R>(
     bevel(p, rect, 10.0, resp.hovered(), false);
     well(p, Rect::from_min_size(rect.left_top() + vec2(14.0, 9.0), vec2(26.0, 26.0)), icon_id, EMBER_HI);
     p.text(
-        pos2(rect.left() + 52.0, rect.center().y - if subtitle.is_empty() { 0.0 } else { 7.0 }),
+        pos2(rect.left() + 52.0, rect.center().y),
         Align2::LEFT_CENTER,
         title,
         FontId::new(16.0, theme::display()),
         BONE,
     );
-    if !subtitle.is_empty() {
-        theme::text_fit(
-            p,
-            pos2(rect.left() + 52.0, rect.center().y + 9.0),
-            Align2::LEFT_CENTER,
-            subtitle,
-            FontId::proportional(12.0),
-            BONE3,
-            rect.width() - 100.0,
-            false,
-        );
-    }
     theme::glyph(
         p,
         if *open { "down" } else { "right" },
         pos2(rect.right() - 20.0, rect.center().y),
         if resp.hovered() { EMBER_HI } else { BONE2 },
     );
-    let resp = tip(resp, title, if *open { "Click to fold this section away" } else { "Click to open this section" });
+    let resp = if subtitle.is_empty() { resp } else { tip(resp, title, subtitle) };
     if resp.clicked() {
         *open = !*open;
     }

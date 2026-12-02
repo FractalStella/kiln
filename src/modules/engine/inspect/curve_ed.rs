@@ -133,11 +133,6 @@ impl Engine {
                 painter.circle_filled(to_screen(*x, *y), if on { 6.0 } else { 4.5 }, if on { theme::EMBER_HI } else { Color32::WHITE });
             }
             ui.data_mut(|d| d.insert_temp(id, dragging));
-            ui.label(
-                egui::RichText::new("Click to add a point, drag to move it, right-click a point to delete it.")
-                    .size(11.0)
-                    .color(theme::BONE3),
-            );
         });
         put(state);
     }

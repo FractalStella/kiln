@@ -505,7 +505,6 @@ pub fn show(
             ui.close();
         }
     });
-    painter.text(plot.right_bottom() - vec2(8.0, 6.0), egui::Align2::RIGHT_BOTTOM, "Drag keys (Shift keeps value, Ctrl keeps time)  ·  Ctrl+wheel time, Shift+wheel value, middle drag pans  ·  right-click for curve types", egui::FontId::proportional(11.0), Color32::from_gray(105));
     out
 }
 

@@ -1434,7 +1434,7 @@ impl UiDesign {
         painter.text(
             screen.left_bottom() + vec2(0.0, 6.0),
             egui::Align2::LEFT_TOP,
-            format!("{} x {}  ·  drag to move, corner to resize, Alt = no snap", w, h),
+            format!("{} x {}", w, h),
             egui::FontId::proportional(11.0),
             theme::BONE3,
         );

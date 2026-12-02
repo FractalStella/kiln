@@ -54,11 +54,6 @@ impl Engine {
                 );
             } else {
                 ui.checkbox(&mut state.on, "Paint with the mouse in the 3D view");
-                ui.label(
-                    RichText::new("Click or drag to place the tile. Shift erases. The tile goes on the floor level below.")
-                        .size(12.0)
-                        .color(super::theme::BONE3),
-                );
                 egui::ComboBox::from_id_salt("gm_item")
                     .selected_text(items.iter().find(|i| i.0 == state.item).map(|i| i.1.clone()).unwrap_or_else(|| "Pick a tile".into()))
                     .show_ui(ui, |ui| {

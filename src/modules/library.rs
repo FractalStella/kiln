@@ -1352,7 +1352,6 @@ impl Library {
         let starters = self.filter.starters;
         let count = |f: &str, items: &[Item]| items.iter().filter(|i| (starters || !i.starter) && in_folder(&i.folder, f)).count();
         crate::theme::section(ui, "Folders");
-        ui.label(RichText::new("Drag cards onto a folder to file them").small().color(crate::theme::BONE3));
         let mut set: Option<Option<String>> = None;
         let mut drop_to: Option<(String, Vec<Key>)> = None;
         let mut del: Option<String> = None;

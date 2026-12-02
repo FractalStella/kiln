@@ -953,7 +953,6 @@ impl DialogueTab {
                 egui::Area::new(egui::Id::NULL.with("dlg_add_menu")).order(egui::Order::Foreground).fixed_pos(pos).show(&ctx, |ui| {
                     egui::Frame::popup(ui.style()).show(ui, |ui| {
                         ui.set_min_width(250.0);
-                        ui.label(egui::RichText::new("Add node: click, or press its number. Ctrl+Enter adds another").small().color(DIM));
                         let numbers = [
                             egui::Key::Num1,
                             egui::Key::Num2,

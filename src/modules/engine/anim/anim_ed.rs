@@ -329,11 +329,6 @@ impl Engine {
             if moved {
                 calls.push(json!([selected, "blend", at[0], at[1]]));
             }
-            ui.label(
-                RichText::new("Double-click adds a point. Drag moves it. Right-click removes. Alt+drag sets the blend position.")
-                    .size(11.0)
-                    .color(theme::BONE3),
-            );
         });
         let height: f32 = if flat { ui.available_height().clamp(120.0, 320.0) } else { 70.0 };
         let width: f32 = if flat { (height * 1.6).min(ui.available_width()) } else { ui.available_width() };
@@ -422,7 +417,6 @@ impl Engine {
                     }
                 }
             });
-            ui.label(RichText::new("Drag from a dot to an input. Right-click to cut or delete.").size(11.0).color(theme::BONE3));
         });
         let (board, response) =
             ui.allocate_exact_size(vec2(ui.available_width(), ui.available_height().max(150.0)), Sense::click_and_drag());

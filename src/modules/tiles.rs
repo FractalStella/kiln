@@ -1253,7 +1253,6 @@ impl Tiles {
                 }
             });
         });
-        ui.label(egui::RichText::new("Top of the list is drawn on top. Double-click to rename").small().color(theme::BONE3));
         ui.add_space(4.0);
         let lh = (ui.available_height() * 0.5).max(120.0);
         theme::scroll_list(ui, "tiles_layers", lh, |ui| {

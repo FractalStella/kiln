@@ -342,7 +342,6 @@ pub(super) fn ui(
     hits: &mut Vec<(String, String)>,
     project: &Path,
 ) {
-    crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Every switch, variable and item your events and Story files use.");
     if !probs.is_empty() {
         theme::section(ui, &format!("{} problem{}", probs.len(), if probs.len() == 1 { "" } else { "s" }));
         for p in probs {

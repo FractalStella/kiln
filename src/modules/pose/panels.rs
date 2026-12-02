@@ -550,9 +550,6 @@ impl Pose {
                         p.pins.remove(k);
                     }
                     ui.add_space(4.0);
-                    ui.label(
-                        egui::RichText::new("Drag to swing. Drag a hand or foot to reach. Ctrl+drag twists.").small().color(theme::BONE3),
-                    );
                 }
                 if mann && insp == 1 {
                     let mut refig = None;
@@ -682,11 +679,6 @@ impl Pose {
                             ""
                         });
                     });
-                    ui.label(
-                        egui::RichText::new("In the view: drag slides it on the floor, Shift+drag raises it, Ctrl+drag turns it")
-                            .small()
-                            .color(theme::BONE3),
-                    );
                 }
                 if let Some(i) = preset_i {
                     apply_preset(p, i);

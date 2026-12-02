@@ -2143,7 +2143,6 @@ impl Board {
                 let (ty, tm, _) = super::today();
                 self.month = (ty, tm);
             }
-            ui.label(egui::RichText::new("Drag a card onto a day to set its due date").small().color(theme::BONE3));
         });
         let first = days(&format!("{y:04}-{m:02}-01")).unwrap_or(0);
         let start = first - (first + 3).rem_euclid(7);
@@ -2865,7 +2864,6 @@ impl Board {
                             .font(egui::FontId::new(12.0, theme::logo_font()))
                             .color(theme::BONE3),
                     );
-                    ui.label(egui::RichText::new("Ctrl or Shift click picks more. Ctrl+A picks all.").small().color(theme::BONE3));
                     ui.add_space(6.0);
                     ui.label(soft("Status"));
                     ui.horizontal_wrapped(|ui| {

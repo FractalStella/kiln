@@ -720,7 +720,6 @@ impl Engine {
                     ui.close();
                 }
                 ui.separator();
-                ui.label(RichText::new("Ctrl+scroll zooms. Del removes the picked key.").size(11.0).color(theme::BONE3));
             })
             .response
             .on_hover_text("Looping, plays on start, snapping, libraries");

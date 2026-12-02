@@ -531,11 +531,6 @@ impl Engine {
         };
         let path: PathBuf = project.join("project.godot");
         let text: String = std::fs::read_to_string(&path).unwrap_or_default();
-        crate::forge_ui::callout(
-            ui,
-            crate::forge_ui::Tone::Teal,
-            "New files of each kind start with these settings. Saved in project.godot.",
-        );
         theme::section(ui, "Picture presets");
         let mut updated: Option<String> = None;
         theme::row(ui, |ui| {

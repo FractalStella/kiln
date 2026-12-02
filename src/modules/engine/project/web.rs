@@ -1158,11 +1158,6 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut WebUi, proj: &Path, ctx: &egui::Con
         ui.add(egui::TextEdit::multiline(&mut o.head).desired_rows(2).desired_width(f32::INFINITY).code_editor());
     });
     f::slab_fold(ui, &mut folds[2], "Hosting files", "The small config file each host needs", "export", |ui| {
-        crate::forge_ui::callout(
-            ui,
-            crate::forge_ui::Tone::Teal,
-            "Adds file types, compression and headers for the hosts you pick, and a README-deploy.txt.",
-        );
         ui.horizontal_wrapped(|ui| {
             for (id, label, tip) in [
                 ("itch", "itch.io", "Upload the zip as an HTML5 game."),

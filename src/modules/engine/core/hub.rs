@@ -1604,11 +1604,6 @@ impl Engine {
             }
             match hs.tab {
                 HTab::Kits => {
-                    crate::forge_ui::callout(
-                        ui,
-                        crate::forge_ui::Tone::Teal,
-                        "Only plugins you switch on are exported. They are copied into addons/kiln_kit.",
-                    );
                     let mut install = false;
                     let mut plug_changed = false;
                     let mut sample: Option<String> = None;
@@ -1980,7 +1975,6 @@ impl Engine {
                                 }
                             }
                         });
-                        crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Built from every Unlock command in your events.");
                         if !hs.ledger_problems.is_empty() {
                             theme::section(
                                 ui,

@@ -424,7 +424,6 @@ impl Engine {
                 let y: f32 = ((pointer.y - board.center().y) / board.height() * tile.1).round().clamp(-tile.1 * 0.5, tile.1 * 0.5);
                 self.xf.x.tiles.points.push((x, y));
             }
-            ui.label(RichText::new("Click corners on the tile to draw a collision shape.").size(11.0).color(theme::BONE3));
         }
         for (key, label, action) in [("navigation", "Walkable", "navigation"), ("occlusion", "Casts shadows", "occlusion")] {
             for (layer, on) in data[key].as_array().into_iter().flatten().enumerate() {
@@ -546,7 +545,6 @@ impl Engine {
                 if ui.checkbox(&mut adding, "Click in the view to add points").changed() {
                     acts.push(Act::PathAdding(adding));
                 }
-                ui.label(RichText::new("Drag a square to move a point. Alt+click a square to remove it.").size(11.0).color(theme::BONE3));
             });
         }
     }

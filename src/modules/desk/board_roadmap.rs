@@ -68,7 +68,6 @@ impl Board {
         let last = dated.iter().map(|x| x.2).max().unwrap_or(today).max(today) + 60;
         let last = last.min(first + 1500);
         ui.horizontal(|ui| {
-            ui.label(egui::RichText::new("Drag a bar to move it, its ends to change how long it takes").small().color(theme::BONE3));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if ui.button("Today").clicked() {
                     self.roadmap.centred = false;

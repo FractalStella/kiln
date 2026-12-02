@@ -1196,11 +1196,6 @@ impl DialogueTab {
         let picked = self.picked_ids();
         if picked.len() > 1 {
             ui.label(RichText::new(format!("{} nodes picked", picked.len())).strong());
-            ui.label(
-                RichText::new("Drag any of them to move them all. Shift+click adds or removes one, Shift+drag draws a box.")
-                    .small()
-                    .color(DIM),
-            );
             if ui.button("Group them (Ctrl+G)").on_hover_text("A named frame you can drag as one").clicked() {
                 self.group_picked();
             }

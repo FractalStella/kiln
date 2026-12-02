@@ -945,7 +945,6 @@ impl Rooms {
                     beat.clear();
                 }
                 theme::section(ui, "Shape");
-                ui.label(egui::RichText::new("Drag corners and walls on the plan").small().color(theme::BONE3));
                 ui.horizontal_wrapped(|ui| {
                     for i in 0..a.points.len() {
                         let (p, q) = (v(a.points[i]), v(a.points[(i + 1) % a.points.len()]));

@@ -119,11 +119,6 @@ impl Engine {
                 });
             }
             ui.data_mut(|d| d.insert_temp(id, selected));
-            ui.label(
-                egui::RichText::new("Click the bar to add a stop, drag a stop to move it, right-click to delete it.")
-                    .size(11.0)
-                    .color(theme::BONE3),
-            );
         });
         put(state);
     }
