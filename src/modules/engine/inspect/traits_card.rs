@@ -63,6 +63,33 @@ pub(super) fn card(ui: &mut egui::Ui, title: &str, glyph: Glyph, add_rows: impl 
 }
 
 impl Engine {
+    /// A small picture or coloured type badge in front of a resource that is a file of the project.
+    fn asset_chip(&self, ui: &mut egui::Ui, rp: &str) {
+        let (tile, _) = ui.allocate_exact_size(vec2(22.0, 22.0), egui::Sense::hover());
+        let ext: String = rp.rsplit('.').next().unwrap_or("").to_ascii_lowercase();
+        let file = self.project().map(|p| p.join(rp.trim_start_matches("res://"))).unwrap_or_default();
+        let tint = super::file_kinds::tint(&file);
+        let p = ui.painter();
+        p.rect_filled(tile, 4.0, theme::INK0);
+        let is_picture = matches!(ext.as_str(), "png" | "jpg" | "jpeg" | "webp" | "svg" | "bmp" | "tga");
+        let texture = match (is_picture, self.project()) {
+            (true, Some(project)) => super::library::thumb(ui.ctx(), &project, rp, &mut 1),
+            _ => None,
+        };
+        match texture {
+            Some(id) => {
+                let shown = super::library::fitted(ui.ctx(), &self.project().unwrap_or_default(), rp, tile.shrink(1.0));
+                p.image(id, shown, egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)), egui::Color32::WHITE);
+            }
+            None => {
+                p.rect_stroke(tile, 4.0, egui::Stroke::new(1.0, tint.gamma_multiply(0.6)), egui::StrokeKind::Inside);
+                p.text(tile.center(), egui::Align2::CENTER_CENTER, ext.to_uppercase().chars().take(3).collect::<String>(), egui::FontId::new(11.0, theme::semibold()), tint);
+            }
+        }
+    }
+}
+
+impl Engine {
     pub(super) fn trait_row(
         &self,
         ui: &mut egui::Ui,
@@ -234,6 +261,10 @@ impl Engine {
                     if item.t == 24 && !item.res.is_empty() {
                         let open: bool = ui.data(|d| d.get_temp(self.inline_flag(&item.n))).unwrap_or(false);
                         ui.data_mut(|d| d.insert_temp(egui::Id::new(("inline_open", &item.n)), open));
+                    }
+                    let shows_asset: bool = slot && item.rp.starts_with("res://") && !item.rp.contains("::");
+                    if shows_asset {
+                        self.asset_chip(ui, &item.rp);
                     }
                     let room = if slot { (ui.available_width() - 28.0).max(40.0) } else { ui.available_width() };
                     if empty_slot {
