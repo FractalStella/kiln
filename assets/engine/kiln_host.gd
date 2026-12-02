@@ -147,17 +147,30 @@ func _stash_current():
 		return
 	_drop_stash(scene_path)
 	view.remove_child(scene)
-	scene_stash[scene_path] = {"scene": scene, "packed": scene_packed, "undo": undo_stack.duplicate(), "redo": redo_stack.duplicate(), "time": FileAccess.get_modified_time(scene_path)}
+	scene_stash[scene_path] = {"scene": scene, "packed": scene_packed, "undo": undo_stack.duplicate(), "redo": redo_stack.duplicate(), "time": FileAccess.get_modified_time(scene_path), "deps": _instanced_times(scene)}
 	stash_order.append(scene_path)
 	scene = null
 	while stash_order.size() > STASH_LIMIT:
 		_drop_stash(stash_order[0])
 
+func _instanced_times(root: Node) -> Dictionary:
+	var out := {}
+	var all := [root]
+	_desc(root, all)
+	for n in all:
+		var file: String = n.scene_file_path
+		if file != "" and not out.has(file):
+			out[file] = FileAccess.get_modified_time(file)
+		var inherited = n.get_scene_inherited_state() if n == root else null
+		if inherited != null and inherited.get_path() != "":
+			out[inherited.get_path()] = FileAccess.get_modified_time(inherited.get_path())
+	return out
+
 func _take_stash(path: String) -> bool:
 	if not scene_stash.has(path):
 		return false
 	var kept: Dictionary = scene_stash[path]
-	if FileAccess.get_modified_time(path) != kept["time"] or not is_instance_valid(kept["scene"]):
+	if FileAccess.get_modified_time(path) != kept["time"] or not is_instance_valid(kept["scene"]) or _instanced_times(kept["scene"]) != kept.get("deps", {}):
 		_drop_stash(path)
 		return false
 	scene = kept["scene"]
