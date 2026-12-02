@@ -8,7 +8,7 @@
 
 ## Session 3 (2026-12-02): Code module built (Plans/CodeModule.md, Modules/Code.md). Owner: finish it 100%, then install, deploy, then bug hunt.
 - All Code work committed (master, local). Left: Gaps.md "Code module leftovers". AoC was deleted on owner order.
-- NOW: ONE full run `tools/test.sh full` (log: target/test-logs, summary in scratch full.log). Then Code screenshots (screenshot_every_module, KILN_SHOT_TABS=code, KILN_SHOT_SAMPLE=1) + look at inspector review renders, fix, re-run only fixes, ./install.sh, ask owner what "deploy" means (push? release?), then bug hunt.
+- Full run done (fixes re-run and passing; e2e_typing_into_a_game_text_field_works passed only on retry). Owner asked: build Windows + Linux, install, deploy for QA -> 0.31.0: version bumped, site build.py/modules.json/shots/code.png updated (not deployed yet), builds running; then push master, gh release on FractalStella/kiln-releases (kiln-linux-x86_64, kiln-windows-x86_64.exe, kiln-setup-windows-x86_64.exe, kiln-blender-scripts.zip; engine/C# packs stay on 0.30.0), ./deploy.sh fractal. Then bug hunt.
 
 ## Next tasks (owner 2026-12-02): 1) continue the bug hunt: Plans/BugHunt.md. 2) build the Code module (IDE): Plans/CodeModule.md (one task per session).
 
