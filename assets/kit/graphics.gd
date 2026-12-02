@@ -55,10 +55,10 @@ func _flag(settings: Dictionary, key: String, fallback: bool) -> bool:
 
 
 ## Applies a preset to the running game and, when [param remember] is true, stores it in the player's settings. Returns false for an unknown preset.
-func apply(key: String, remember: bool = true) -> bool:
-	if not presets.has(key):
+func apply(preset: String, remember: bool = true) -> bool:
+	if not presets.has(preset):
 		return false
-	var s: Dictionary = presets[key]
+	var s: Dictionary = presets[preset]
 	var viewport := get_viewport()
 	var aa := "rendering/anti_aliasing/quality/"
 	if s.has(aa + "msaa_3d"):
@@ -107,8 +107,8 @@ func apply(key: String, remember: bool = true) -> bool:
 	if remember:
 		var save := get_node_or_null("/root/KilnSave")
 		if save != null:
-			save.set_setting(SETTING, key)
-	applied.emit(key)
+			save.set_setting(SETTING, preset)
+	applied.emit(preset)
 	return true
 
 
