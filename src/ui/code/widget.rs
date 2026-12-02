@@ -217,6 +217,17 @@ fn paint_minimap(ui: &mut egui::Ui, doc: &CodeDoc, id: egui::Id, height: f32, of
             painter.rect_filled(Rect::from_min_max(egui::pos2(x0, y), egui::pos2(x1.max(x0 + 1.0), y + line_h.max(1.0))), 0.0, ink);
         }
     }
+    let lang = doc.lang();
+    if lang.is_code() {
+        for mark in super::outline::minimap_marks(ui, &doc.path, &doc.text, lang.style(&doc.text), lang == Lang::Cs).iter() {
+            let y = rect.top() + mark.line as f32 * line_h;
+            if y > rect.bottom() {
+                continue;
+            }
+            let len = (mark.name.chars().count() as f32 * 2.4).clamp(10.0, MAP_W - 6.0);
+            painter.rect_filled(Rect::from_min_size(egui::pos2(rect.left() + 3.0, y), vec2(len, line_h.max(2.0))), 0.0, mark.color.gamma_multiply(0.85));
+        }
+    }
     let total = n as f32 * line_h;
     if content > 0.0 {
         let a = rect.top() + offset / content * total;
