@@ -21,6 +21,13 @@ pub enum Lang {
 }
 
 pub fn lang_of(path: &Path) -> Lang {
+    if super::syntax::syntax_for(path).is_some() && !matches!(path.extension().and_then(|e| e.to_str()).unwrap_or(""), "cs" | "csx" | "gd" | "kn") {
+        let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
+        return match ext.as_str() {
+            "rs" | "c" | "h" | "cpp" | "hpp" | "cc" | "cxx" | "hh" | "java" | "js" | "mjs" | "jsx" | "ts" | "tsx" | "go" | "kt" | "json" | "css" | "scss" => Lang::CLike,
+            _ => Lang::Script,
+        };
+    }
     match path.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase().as_str() {
         "gd" => Lang::Gd,
         "kn" => Lang::Kn,
@@ -247,9 +254,13 @@ pub fn code_view(ui: &mut egui::Ui, doc: &mut CodeDoc, prefs: &ViewPrefs, exec: 
     let font = FontId::monospace(prefs.font_size);
     let real_cs = lang == Lang::Cs;
     let folded = folds.clone();
+    let syntax = if lang == Lang::Cs || lang == Lang::Gd || lang == Lang::Kn { None } else { super::syntax::syntax_for(&doc.path) };
     let (tokens, tokens_hash) = (doc.tokens.clone(), doc.tokens_hash);
     let mut layouter = |ui: &egui::Ui, buf: &dyn egui::TextBuffer, wrap: f32| {
-        let mut job = highlight_as(buf.as_str(), style, !code, font.clone(), real_cs);
+        let mut job = match syntax {
+            Some(syn) => super::syntax::highlight_syntax(buf.as_str(), font.clone(), syn),
+            None => highlight_as(buf.as_str(), style, !code, font.clone(), real_cs),
+        };
         if !tokens.is_empty() && super::text::hash_of(buf.as_str()) == tokens_hash {
             super::highlight::recolor(&mut job, buf.as_str(), &tokens);
         }
