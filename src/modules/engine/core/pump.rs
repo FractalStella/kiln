@@ -456,6 +456,14 @@ impl Engine {
                                 Err(error) => notify(Level::Error, error),
                             }
                         }
+                        if !csharp_like {
+                            self.run(Act::OpenFile(file.clone()));
+                            if let Some(f) = self.open_files.iter_mut().find(|f| f.path == file) {
+                                if let Some(line) = f.text.lines().position(|l| l.contains(&format!("{method}("))) {
+                                    f.goto = Some((line, 1));
+                                }
+                            }
+                        }
                     }
                 }
                 self.call("groups", json!([self.sel.clone()]), Rk::Groups);
