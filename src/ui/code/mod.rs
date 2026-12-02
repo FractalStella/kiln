@@ -7,6 +7,7 @@ pub mod keys;
 pub mod outline;
 pub mod refactor;
 pub mod spelling;
+pub mod terminal;
 pub mod text;
 pub mod view;
 pub mod widget;

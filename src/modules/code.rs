@@ -18,6 +18,7 @@ pub enum Bottom {
     Problems,
     Found,
     Debug,
+    Terminal,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -57,6 +58,7 @@ pub struct Code {
     pub rename: Option<String>,
     pub dbg: debug::DebugUi,
     pub nav: nav::NavUi,
+    term: Option<crate::ui::code::terminal::Terminal>,
 }
 
 pub fn new() -> Box<dyn Tab> {
@@ -97,6 +99,7 @@ impl Code {
             rename: None,
             dbg: debug::DebugUi::default(),
             nav: nav::NavUi::default(),
+            term: None,
         };
         if !cfg!(test) {
             if let Some(dir) = state_file().and_then(|f| std::fs::read_to_string(f).ok()).map(|s| PathBuf::from(s.trim())) {
@@ -120,6 +123,7 @@ impl Code {
         self.cur = 0;
         self.cs = None;
         self.cs_root = None;
+        self.term = None;
         self.root = Some(dir.clone());
         self.refresh_tree();
         if !cfg!(test) {
@@ -283,6 +287,9 @@ impl Code {
         self.debug_keys(ctx);
         self.nav_keys(ctx);
         let kc = |m: Modifiers, k: Key| ctx.input_mut(|i| i.consume_key(m, k));
+        if kc(Modifiers::COMMAND, Key::Backtick) {
+            self.bottom = if self.bottom == Bottom::Terminal { Bottom::Output } else { Bottom::Terminal };
+        }
         if kc(Modifiers::COMMAND, Key::P) {
             self.quick = Some((String::new(), 0));
         }
@@ -473,6 +480,7 @@ impl Code {
                 (Bottom::Output, "Output".to_string()),
                 (Bottom::Problems, if n > 0 { format!("Problems {n}") } else { "Problems".into() }),
                 (Bottom::Debug, "Debug".to_string()),
+                (Bottom::Terminal, "Terminal".to_string()),
                 (Bottom::Found, if self.found_title.is_empty() { "Found".into() } else { self.found_title.clone() }),
             ];
             for (b, label) in chips {
@@ -494,6 +502,10 @@ impl Code {
                 }
             });
         });
+        if self.bottom == Bottom::Terminal {
+            self.terminal_ui(ui);
+            return;
+        }
         let mut jump: Option<(PathBuf, usize, usize)> = None;
         egui::ScrollArea::vertical()
             .id_salt(("code_bottom", self.bottom as u8))
@@ -501,6 +513,7 @@ impl Code {
             .stick_to_bottom(self.bottom == Bottom::Output)
             .show(ui, |ui| match self.bottom {
                 Bottom::Debug => self.debug_ui(ui),
+                Bottom::Terminal => {}
                 Bottom::Output => {
                     let root = self.root.clone().unwrap_or_default();
                     for line in &self.output {
@@ -545,6 +558,26 @@ impl Code {
             });
         if let Some((file, line, col)) = jump {
             self.open_file(&file, Some((line, col)));
+        }
+    }
+
+    fn terminal_ui(&mut self, ui: &mut egui::Ui) {
+        if self.term.as_ref().is_some_and(|t| !t.alive()) {
+            self.term = None;
+        }
+        if self.term.is_none() {
+            let dir = self.root.clone().unwrap_or_else(std::env::temp_dir);
+            let wake = ui.ctx().clone();
+            match crate::ui::code::terminal::Terminal::start(&dir, move || wake.request_repaint()) {
+                Ok(t) => self.term = Some(t),
+                Err(e) => {
+                    ui.label(RichText::new(format!("Could not start a terminal: {e}")).color(theme::DANGER));
+                    return;
+                }
+            }
+        }
+        if let Some(t) = &mut self.term {
+            t.ui(ui, egui::Id::new("code_terminal"));
         }
     }
 
