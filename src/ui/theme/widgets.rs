@@ -361,6 +361,22 @@ pub fn menu_item(ui: &mut egui::Ui, text: &str) -> egui::Response {
     resp
 }
 
+/// The colour of well-known kinds of things, so a tab named "Sounds" is green wherever it appears.
+pub fn label_tint(text: &str) -> Option<Color32> {
+    let t = text.trim().to_lowercase();
+    Some(match t.as_str() {
+        "pictures" | "images" | "sprites" | "paint" => Color32::from_rgb(214, 96, 150),
+        "scenes" | "scene" | "stage" => Color32::from_rgb(236, 122, 62),
+        "models" | "3d" | "meshes" => Color32::from_rgb(92, 160, 232),
+        "sounds" | "audio" | "music" => Color32::from_rgb(130, 196, 100),
+        "scripts" | "code" => Color32::from_rgb(72, 170, 180),
+        "shaders" | "materials" => Color32::from_rgb(220, 100, 190),
+        "saved" | "favourites" | "favorites" => Color32::from_rgb(240, 190, 80),
+        "2d" => Color32::from_rgb(125, 170, 255),
+        _ => return None,
+    })
+}
+
 pub fn quiet_button(ui: &mut egui::Ui, text: &str, tip: &str) -> egui::Response {
     let ink = if destroys(text) { DANGER } else { BONE };
     let id = if destroys(text) { "delete" } else { infer_glyph(text) };
@@ -460,7 +476,7 @@ pub fn segmented<T: PartialEq + Copy>(ui: &mut egui::Ui, value: &mut T, items: &
         let on = *value == *v;
         resp.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, true, on, *t));
         let named = infer_glyph(t);
-        let accent_col = if named.is_empty() { EMBER } else { glyph_tint(named) };
+        let accent_col = label_tint(t).unwrap_or(if named.is_empty() { EMBER } else { glyph_tint(named) });
         if on {
             p.rect_filled(r, 5.0, INK3);
             p.rect_stroke(r, 5.0, Stroke::new(1.0, a(accent_col, 150)), StrokeKind::Inside);
