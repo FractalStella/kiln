@@ -99,7 +99,6 @@ Every item above is assigned to R8–R17 in [[Engine]] ("Roadmap 2"). Items belo
 ## Redesign audit (2026-11-30, offscreen renders at 1440 and 1280)
 
 ## From board cards KLN-345..392 (2026-12-01)
-- [ ] KLN-345: a project can't run an older Kiln beside the new one. It warns, backs up and links the old download.
 - [ ] KLN-362: no screen-by-screen density pass. Only Compact / Comfortable / Large presets.
 - [ ] KLN-360/392: app-wide colour rule (red delete, yellow unsaved, green Play) is in the shared buttons; some right-click menus are not covered, and no screen was reviewed by picture.
 

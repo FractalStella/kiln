@@ -19,6 +19,7 @@ pub(super) struct ProjectUi {
     pub(super) settings: Option<PathBuf>,
     pub(super) confirm_off: bool,
     pub(super) backing_up: Option<std::sync::mpsc::Receiver<Result<PathBuf, String>>>,
+    pub(super) old_kiln: Option<std::sync::mpsc::Receiver<Result<(), String>>>,
     pub(super) story_ready: Option<String>,
 }
 
