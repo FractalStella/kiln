@@ -5432,6 +5432,30 @@ fn e2e_a_sub_resource_can_be_read_and_changed_in_place() {
 
 #[test]
 #[ignore]
+fn e2e_a_tool_button_shows_and_runs_its_callable() {
+    if !need_engine() {
+        return;
+    }
+    let mut h = app();
+    let proj = new_game(&mut h, "2D project", "ToolButton");
+    std::fs::write(
+        proj.join("grow.gd"),
+        "@tool\nextends Node2D\n\n@export var size: int = 1\n@export_tool_button(\"Grow\") var grow_action = grow\n\n\nfunc grow() -> void:\n\tsize += 1\n",
+    )
+    .unwrap();
+    std::fs::write(proj.join("grow.tscn"), "[gd_scene format=3]\n\n[ext_resource type=\"Script\" path=\"res://grow.gd\" id=\"1\"]\n\n[node name=\"Grow\" type=\"Node2D\"]\nscript = ExtResource(\"1\")\n").unwrap();
+    station(&mut h, STAGE);
+    until(&mut h, 60, "host ready", |h| h.state().eng.host.as_ref().is_some_and(|x| x.is_ready()));
+    h.state_mut().eng.call("open", json!(["res://grow.tscn"]), Rk::Open("res://grow.tscn".to_string()));
+    wait_frames(&mut h, 3);
+    h.state_mut().eng.select(".".to_string());
+    until(&mut h, 30, "the tool button is listed", |h| h.state().eng.props.iter().any(|p| p.n == "grow_action" && p.t == 25 && p.h == 39));
+    h.state_mut().eng.call("tool_button", json!([".", [], "grow_action"]), Rk::Mut);
+    until(&mut h, 30, "the button ran", |h| h.state().eng.props.iter().any(|p| p.n == "size" && p.s == "2"));
+}
+
+#[test]
+#[ignore]
 fn e2e_every_station_with_a_real_project_never_overlaps_text() {
     if !need_engine() {
         return;

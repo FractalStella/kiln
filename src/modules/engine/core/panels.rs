@@ -70,6 +70,7 @@ pub(super) enum Out {
     Clear,
     NewRes(String),
     Toggle,
+    Tool,
 }
 
 pub(super) struct Pk<'a> {
@@ -536,6 +537,12 @@ pub(super) fn prop_edit(
                 }
             } else if let Some(t) = text_field(ui, id, &it.s, false) {
                 out = Out::Set(t);
+            }
+        }
+        25 if it.h == 39 => {
+            let text = it.hs.split(',').next().filter(|t| !t.is_empty()).unwrap_or(&label).to_string();
+            if theme::named(ui.add_sized([ui.available_width(), theme::ROW_H - 4.0], egui::Button::new(text)), &label).clicked() {
+                out = Out::Tool;
             }
         }
         11 | 14 | 16 | 17 | 18 | 19 => {

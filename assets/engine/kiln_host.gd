@@ -822,6 +822,17 @@ func _record(entry: Dictionary):
 	redo_stack.clear()
 	dirty = true
 
+func _api_tool_button(a):
+	var o := _target([a[0], a[1]])
+	if o == null:
+		return _err("Nothing selected")
+	var c = o.get(str(a[2]))
+	if not (c is Callable) or not c.is_valid():
+		return _err("This button only works in a @tool script")
+	c.call()
+	dirty = true
+	return _ok()
+
 func _api_set(a):
 	var o := _target([a[0], a[1]])
 	if o == null:
