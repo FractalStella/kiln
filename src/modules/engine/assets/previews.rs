@@ -26,7 +26,8 @@ fn cached<T: Clone + Send + Sync + 'static>(ctx: &egui::Context, id: egui::Id, m
     let slot: Slot<T> = Arc::new(Mutex::new(None));
     let (job, context) = (slot.clone(), ctx.clone());
     rayon::spawn(move || {
-        let value = make();
+        // A broken sound or font file must not take Kiln down with it.
+        let value = std::panic::catch_unwind(std::panic::AssertUnwindSafe(make)).ok().flatten();
         if let Ok(mut guard) = job.lock() {
             *guard = Some(value);
         }

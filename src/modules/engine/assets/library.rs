@@ -144,10 +144,18 @@ pub(super) fn thumb(ctx: &egui::Context, project: &Path, relative: &str, budget:
     let (job, context, path): (_, egui::Context, PathBuf) =
         (slot.clone(), ctx.clone(), project.join(relative.trim_start_matches("res://")));
     thumb_pool().spawn(move || {
-        let image: Option<egui::ColorImage> = crate::imgfmt::open(&path).ok().map(|picture| {
-            let small = picture.thumbnail(256, 256).to_rgba8();
-            egui::ColorImage::from_rgba_unmultiplied([small.width() as usize, small.height() as usize], small.as_raw())
-        });
+        // A broken or enormous picture must not take Kiln down: decoding runs guarded and skips files over 120 MB.
+        let image: Option<egui::ColorImage> = std::panic::catch_unwind(|| {
+            if path.metadata().map_or(true, |m| m.len() > 120_000_000) {
+                return None;
+            }
+            crate::imgfmt::open(&path).ok().map(|picture| {
+                let small = picture.thumbnail(256, 256).to_rgba8();
+                egui::ColorImage::from_rgba_unmultiplied([small.width() as usize, small.height() as usize], small.as_raw())
+            })
+        })
+        .ok()
+        .flatten();
         if let Ok(mut guard) = job.lock() {
             *guard = Some(image);
         }
