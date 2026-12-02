@@ -40,6 +40,54 @@ fn demo(kit: &str) -> Option<(&'static str, &'static str)> {
             "KilnPuzzle is a match-three board. Boards are in res://kiln/puzzles.json.",
             "var puzzle := _plugin(\"KilnPuzzle\")\npuzzle.reload()\nvar result: String = await puzzle.run(\"gems\")\n_say(\"Result: \" + result)",
         ),
+        "text" => (
+            "KilnText fills in lines that adapt to the game.",
+            "var text := _plugin(\"KilnText\")\n_say(text.render(\"You have {gold} gold. {if gold >= 10}You are rich!{else}Keep saving.{end} {#gold:coin|coins}\", {\"gold\": 12}))",
+        ),
+        "i18n" => (
+            "KilnI18n translates text. Language tables live in res://kiln/i18n.",
+            "var lang := _plugin(\"KilnI18n\")\nlang.load_all()\n_say(\"Languages: \" + str(lang.available()) + \". 'Start' reads: \" + lang.t(\"Start\") + \". 3 apples: \" + lang.tn(\"apple\", \"apples\", 3))",
+        ),
+        "gacha" => (
+            "KilnGacha keeps currencies, banners and a daily login. The setup is in res://kiln/gacha.json.",
+            "var shop := _plugin(\"KilnGacha\")\nshop.load_data()\nshop.add_currency(\"gems\", 100)\n_say(\"You now have \" + str(shop.balance(\"gems\")) + \" gems. Open banners: \" + str(shop.open_banners()))",
+        ),
+        "graphics" => (
+            "KilnGraphics switches quality presets (shadows, effects, resolution).",
+            "var gfx := _plugin(\"KilnGraphics\")\ngfx.reload()\n_say(\"Presets: \" + str(gfx.names()) + \". Now using: \" + gfx.current())",
+        ),
+        "report" => (
+            "KilnReport saves bug reports from players (with the log), ready to send.",
+            "var reports := _plugin(\"KilnReport\")\nvar where: String = reports.report(\"A sample report from the Try it button\", {\"sample\": true})\n_say(\"Saved: \" + where + \". Waiting to be sent: \" + str(reports.pending().size()))",
+        ),
+        "mods" => (
+            "KilnMods loads .zip packs from the mods folder.",
+            "var mods := _plugin(\"KilnMods\")\n_say(\"Mods are read from: \" + str(mods.folders()) + \". Found: \" + str(mods.scan().keys()))",
+        ),
+        "hub" => (
+            "KilnHub keeps characters, CGs and the unlock ledger.",
+            "var cast := _plugin(\"KilnHub\")\ncast.load_all()\n_say(\"Characters you can see: \" + str(cast.visible_ids()))",
+        ),
+        "battle" => (
+            "KilnBattle runs turn-based fights from data in res://kiln.",
+            "var fight := _plugin(\"KilnBattle\")\nfight.reload()\n_say(\"Your party: \" + str(fight.party_ids()))",
+        ),
+        "online" => (
+            "KilnOnline talks to the Kiln server for accounts, scores and rooms.",
+            "var net := _plugin(\"KilnOnline\")\n_say(\"Signed in: \" + str(net.is_logged_in()) + \". Use net.login(name, password) once your server runs.\")",
+        ),
+        "vn" => (
+            "KilnVN shows backgrounds and characters for visual novels.",
+            "var stage := _plugin(\"KilnVN\")\nstage.clear_stage()\n_say(\"The stage is ready: \" + str(stage.state()))",
+        ),
+        "maps" => (
+            "KilnMaps changes maps with a fade and places the player at spawn points.",
+            "var maps := _plugin(\"KilnMaps\")\n_say(\"This scene covers \" + str(maps.map_rect(self)) + \". Call maps.go(\\\"res://your_map.tscn\\\", \\\"start\\\") to change map.\")",
+        ),
+        "cutscene" => (
+            "KilnCutscene plays the cutscenes you make in Forge > Cutscenes.",
+            "var scenes := _plugin(\"KilnCutscene\")\n_say(\"Play one with scenes.play(\\\"intro\\\"). Loaded now: \" + str(scenes.load_file(\"sample\")))",
+        ),
         _ => return None,
     })
 }
@@ -60,6 +108,27 @@ fn data(kit: &str) -> Option<(&'static str, &'static str)> {
         "puzzle" => ("kiln/puzzles.json", "{\"gems\": {\"width\": 8, \"height\": 8, \"colors\": 5, \"moves\": 20, \"target\": 600}}\n"),
         _ => return None,
     })
+}
+
+pub(super) fn unwrap_plugins(code: &str) -> String {
+    let mut out = String::new();
+    let mut rest = code;
+    while let Some(at) = rest.find("_plugin(\"") {
+        out.push_str(&rest[..at]);
+        let after = &rest[at + 9..];
+        match after.find("\")") {
+            Some(end) => {
+                out.push_str(&after[..end]);
+                rest = &after[end + 2..];
+            }
+            None => {
+                out.push_str(&rest[at..]);
+                rest = "";
+            }
+        }
+    }
+    out.push_str(rest);
+    out
 }
 
 fn quoted(text: &str) -> String {
@@ -119,7 +188,7 @@ pub(super) fn script(title: &str, about: &str, kit: &str, autoload: Option<(&str
         );
     }
     if let Some(code) = body {
-        let shown = code.replace("_plugin(\"", "").replace("\")", "").replace("_say(", "print(");
+        let shown = unwrap_plugins(code).replace("_say(", "print(");
         let shown = if autoload.is_some() { shown } else { code.to_string() };
         blocks += &format!("\t_heading(box, \"The code\")\n\t_code(box, \"{}\")\n", quoted(&shown));
     }

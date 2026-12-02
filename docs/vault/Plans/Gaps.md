@@ -102,7 +102,6 @@ Every item above is assigned to R8–R17 in [[Engine]] ("Roadmap 2"). Items belo
 - [ ] KLN-345: a project can't run an older Kiln beside the new one. It warns, backs up and links the old download.
 - [ ] KLN-362: no screen-by-screen density pass. Only Compact / Comfortable / Large presets.
 - [ ] KLN-360/392: app-wide colour rule (red delete, yellow unsaved, green Play) is in the shared buttons; some right-click menus are not covered, and no screen was reviewed by picture.
-- [ ] KLN-375: every plugin sample shows its setup and loads in the engine; only nine have "Try it", and four of those were run in a test.
 
 ## Panels and automatic merging (2026-12-02)
 - [ ] Full suite (engine tests) not run after this batch; quick suite only.

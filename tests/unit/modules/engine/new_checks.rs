@@ -36,7 +36,10 @@ fn e2e_every_plugin_sample_loads_in_the_engine() {
             "\tvar s_{0}: PackedScene = load(\"res://kiln_samples/{0}_sample.tscn\")\n\tvar n_{0} := s_{0}.instantiate()\n\troot.add_child(n_{0})\n\tif n_{0}.get_script() == null or not n_{0}.get_script().can_instantiate():\n\t\tprint(\"SAMPLEFAIL {0}\")\n",
             kit.0
         );
-        if matches!(kit.0, "save" | "time" | "relations" | "achievements") {
+        if matches!(
+            kit.0,
+            "save" | "time" | "relations" | "achievements" | "text" | "i18n" | "gacha" | "graphics" | "report" | "mods" | "hub" | "battle" | "online" | "vn" | "maps" | "cutscene"
+        ) {
             script += &format!("\tn_{0}._try()\n\tawait process_frame\n\tprint(\"SAMPLERAN {0}: \", n_{0}._result.text)\n", kit.0);
         }
         script += &format!("\tn_{0}.queue_free()\n", kit.0);
@@ -73,4 +76,9 @@ fn a_crashing_engine_has_simpler_graphics_to_fall_back_to() {
     let used: Vec<&str> = super::host::graphics_steps("forward_plus").iter().map(|s| s.1).collect();
     assert_eq!(used, ["vulkan", "vulkan", "opengl3"]);
     assert_eq!(super::host::graphics_steps("gl_compatibility")[0].1, "opengl3");
+}
+#[test]
+fn sample_code_shows_plugin_names_without_eating_quotes() {
+    let shown = super::kit_samples::unwrap_plugins("var save := _plugin(\"KilnSave\")\nsave.set_switch(\"a\", save.get_switch(\"b\"))");
+    assert_eq!(shown, "var save := KilnSave\nsave.set_switch(\"a\", save.get_switch(\"b\"))");
 }
