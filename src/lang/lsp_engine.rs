@@ -775,3 +775,36 @@ pub fn missing_connection_diags(root: &Path, script_res: &str, text: &str) -> Ve
     }
     out
 }
+
+/// Warnings for `preload("res://x.tscn")` when x.tscn uses this very script: the two would load each other forever.
+pub fn cyclic_preload_diags(root: &Path, script_res: &str, text: &str) -> Vec<Diag> {
+    let scenes: Vec<String> = script_uses(root, script_res).into_iter().map(|u| u.scene).collect();
+    if scenes.is_empty() {
+        return vec![];
+    }
+    let mut out = vec![];
+    for (line_no, line) in text.lines().enumerate() {
+        let mut from = 0;
+        while let Some(at) = line[from..].find("preload(\"") {
+            let start = from + at + "preload(\"".len();
+            let Some(len) = line[start..].find('"') else { break };
+            let path = &line[start..start + len];
+            from = start + len;
+            if line[..start].contains('#') {
+                break;
+            }
+            if scenes.iter().any(|s| s == path) {
+                let col = line[..start].chars().count() as u32;
+                out.push(Diag {
+                    line: line_no as u32,
+                    col,
+                    end: col + path.chars().count() as u32,
+                    msg: format!("{} uses this script, so preloading it here makes a loading loop. Use load() inside a function, or get_tree().reload_current_scene()", path.trim_start_matches("res://")),
+                    warn: false,
+                    code: None,
+                });
+            }
+        }
+    }
+    out
+}

@@ -323,6 +323,7 @@ pub(crate) fn kiln_extra_diags(project: &Path, file: &Path, text: &str) -> Vec<D
         let res = format!("res://{}", rel.to_string_lossy().replace('\\', "/"));
         out.extend(crate::lsp_engine::missing_node_diags(project, &res, text));
         out.extend(crate::lsp_engine::missing_connection_diags(project, &res, text));
+        out.extend(crate::lsp_engine::cyclic_preload_diags(project, &res, text));
     }
     out
 }
