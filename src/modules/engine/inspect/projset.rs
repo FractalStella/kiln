@@ -188,7 +188,25 @@ fn action_text(a: &Action) -> String {
     if a.keys == a.orig_keys && a.ev == a.orig_ev && !a.raw.is_empty() && parse_action(&a.name, &a.raw).deadzone == a.deadzone {
         return a.raw.clone();
     }
-    let mut evs: Vec<String> = a.keys.iter().map(|k| event_text(*k)).collect();
+    let mut kept: Vec<(i64, String)> = vec![];
+    for ev in a.raw.split("Object(").skip(1) {
+        if !ev.starts_with("InputEventKey") {
+            continue;
+        }
+        let pk = int_after(ev, "\"physical_keycode\":").unwrap_or(0);
+        let code = if pk != 0 { pk } else { int_after(ev, "\"keycode\":").unwrap_or(0) };
+        if let Some(end) = ev.find("script\":null)") {
+            kept.push((code, format!("Object({}", &ev[..end + "script\":null)".len()])));
+        }
+    }
+    let mut evs: Vec<String> = a
+        .keys
+        .iter()
+        .map(|k| match kept.iter().position(|(code, _)| code == k) {
+            Some(i) => kept.remove(i).1,
+            None => event_text(*k),
+        })
+        .collect();
     evs.extend(a.ev.iter().map(ev_text));
     format!("{}={{\n\"deadzone\": {},\n\"events\": [{}]\n}}\n", a.name, a.deadzone, evs.join(", "))
 }

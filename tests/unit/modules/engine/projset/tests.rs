@@ -45,3 +45,15 @@ fn dump_sample_project() {
     let acts = vec![Action { name: "jump".into(), deadzone: 0.5, keys: vec![32, 65], ..Default::default() }];
     std::fs::write(d.join("project.godot"), write_actions("config_version=5\n", &acts)).unwrap();
 }
+
+#[test]
+fn editing_an_action_keeps_the_modifiers_of_its_other_keys() {
+    let save = "Object(InputEventKey,\"resource_local_to_scene\":false,\"resource_name\":\"\",\"device\":-1,\"window_id\":0,\"alt_pressed\":false,\"shift_pressed\":false,\"ctrl_pressed\":true,\"meta_pressed\":false,\"pressed\":false,\"keycode\":0,\"physical_keycode\":83,\"key_label\":0,\"unicode\":0,\"location\":0,\"echo\":false,\"script\":null)";
+    let raw = format!("save={{\n\"deadzone\": 0.5,\n\"events\": [{save}]\n}}\n");
+    let mut action = parse_action("save", &raw);
+    assert_eq!(action.keys, vec![83]);
+    action.keys.push(4194332);
+    let text = action_text(&action);
+    assert!(text.contains(save), "{text}");
+    assert!(text.contains("\"physical_keycode\":4194332"), "{text}");
+}
