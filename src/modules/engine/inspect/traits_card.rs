@@ -256,7 +256,7 @@ impl Engine {
             Out::Tool => acts.push(Act::Call("tool_button", json!([self.sel.clone(), self.sub.clone(), item.n.clone()]), Rk::Mut)),
             Out::Clear => acts.push(Act::SetProp(item.n.clone(), String::new())),
             Out::NewRes(class) => {
-                acts.push(Act::Call("newres", json!([self.sel.clone(), self.sub.clone(), item.n.clone(), class]), Rk::Mut))
+                acts.push(Act::Call("newres", json!([self.sel.clone(), self.sub.clone(), item.n.clone(), self.newres_arg(&class)]), Rk::Mut))
             }
             Out::None => {}
         }

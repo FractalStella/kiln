@@ -971,6 +971,15 @@ impl Engine {
         }
     }
 
+    /// What the engine needs to make a resource: an engine class name, or "script:res://…" for a project class_name.
+    pub(super) fn newres_arg(&self, class: &str) -> String {
+        if !self.db.user_classes.contains_key(class) {
+            return class.to_string();
+        }
+        let Some(project) = self.project() else { return class.to_string() };
+        super::class_cache::gdscript_entries(&project).into_iter().find(|e| e.class == class).map_or_else(|| class.to_string(), |e| format!("script:{}", e.path))
+    }
+
     pub(super) fn res_slot_menu(&self, ui: &mut egui::Ui, item: &PropItem, acts: &mut Vec<Act>) {
         let proj = self.project().unwrap_or_default();
         let at = |sel: &str, sub: &[String], prop: &str| json!([sel, sub, prop]);
@@ -982,7 +991,7 @@ impl Engine {
                     egui::ScrollArea::vertical().max_height(260.0).min_scrolled_height(240.0).show(ui, |ui| {
                         for class in list {
                             if ui.button(class).clicked() {
-                                acts.push(Act::Call("newres", json!([self.sel.clone(), self.sub.clone(), item.n.clone(), class]), Rk::Mut));
+                                acts.push(Act::Call("newres", json!([self.sel.clone(), self.sub.clone(), item.n.clone(), self.newres_arg(class)]), Rk::Mut));
                                 ui.close();
                             }
                         }

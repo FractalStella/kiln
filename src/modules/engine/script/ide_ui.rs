@@ -661,6 +661,9 @@ impl Engine {
         }
         self.db.user_classes = parents;
         self.project_classes = classes;
+        if super::class_cache::sync(&root) {
+            self.xf.x.game.classes_changed = true;
+        }
         ember::names::set_pascal_members(pascal);
         let mut autoloads = HashSet::new();
         if let Ok(t) = std::fs::read_to_string(root.join("project.godot")) {

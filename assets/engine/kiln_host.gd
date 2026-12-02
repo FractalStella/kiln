@@ -975,10 +975,19 @@ func _api_newres(a):
 	var o := _target([a[0], a[1]])
 	if o == null:
 		return _err("Nothing selected")
-	if not ClassDB.class_exists(a[3]) or not ClassDB.can_instantiate(a[3]):
+	var r = null
+	if str(a[3]).begins_with("script:"):
+		var sc = load(str(a[3]).substr(7))
+		if not (sc is Script) or not sc.can_instantiate():
+			return _err("Cannot make " + str(a[3]).substr(7).get_file())
+		r = sc.new()
+		if not (r is Resource):
+			return _err(str(a[3]).substr(7).get_file() + " is not a Resource")
+	elif not ClassDB.class_exists(a[3]) or not ClassDB.can_instantiate(a[3]):
 		return _err("Cannot make " + str(a[3]))
+	else:
+		r = ClassDB.instantiate(a[3])
 	var old = o.get(a[2])
-	var r = ClassDB.instantiate(a[3])
 	o.set(a[2], r)
 	_record({"k": "prop", "obj": o, "name": a[2], "old": old, "new": r})
 	return _ok()

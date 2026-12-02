@@ -824,6 +824,26 @@ fn e2e_ember_scripts_compile_on_play_and_errors_stop_the_game() {
 
 #[test]
 #[ignore]
+fn e2e_a_class_name_added_after_opening_the_project_works_in_the_game() {
+    if !need_engine() {
+        return;
+    }
+    let mut h = app();
+    let proj = new_game(&mut h, "2D project", "LateClass");
+    station(&mut h, STAGE);
+    until(&mut h, 60, "host ready", |h| h.state().eng.host.as_ref().is_some_and(|x| x.is_ready()));
+    std::fs::write(proj.join("enemy_stats.gd"), "class_name EnemyStats\nextends Resource\n\n@export var hp: int = 3\n").unwrap();
+    std::fs::write(proj.join("hello.gd"), "extends Node2D\n\nfunc _ready() -> void:\n\tprint(\"KILN_STATS \", EnemyStats.new().hp)\n").unwrap();
+    std::fs::write(proj.join("scenes/main.tscn"), scene_with_script("hello.gd")).unwrap();
+    h.state_mut().eng.scan_project_classes();
+    click(&mut h, "Play");
+    until(&mut h, 60, "playing", |h| h.state().eng.playing);
+    until(&mut h, 30, "the new class works in the game", |h| log_has(h, "KILN_STATS 3"));
+    click(&mut h, "Stop");
+}
+
+#[test]
+#[ignore]
 fn e2e_dump_inspector() {
     if std::env::var("KILN_E2E_DUMP").is_err() {
         return;

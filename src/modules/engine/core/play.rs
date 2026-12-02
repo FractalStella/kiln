@@ -22,7 +22,13 @@ impl Engine {
         if trace {
             eprintln!("PLAYTRACE check {:?}", t_play.elapsed());
         }
-        if inproc() && self.xf.x.game.host_used && self.host.is_some() {
+        if let Some(project) = self.project()
+            && super::class_cache::sync(&project)
+        {
+            self.xf.x.game.classes_changed = true;
+        }
+        if inproc() && (self.xf.x.game.host_used || self.xf.x.game.classes_changed) && self.host.is_some() {
+            self.xf.x.game.classes_changed = false;
             self.pending_play = Some(path);
             self.xf.x.game.host_used = false;
             notify(Level::Info, "Starting a fresh engine so the game runs like a new Godot launch…");

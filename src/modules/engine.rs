@@ -88,6 +88,8 @@ mod kit_editors;
 mod kit_samples;
 #[path = "engine/project/lean.rs"]
 mod lean;
+#[path = "engine/project/class_cache.rs"]
+mod class_cache;
 #[path = "engine/assets/library_bar.rs"]
 mod library_bar;
 #[path = "engine/assets/libx.rs"]

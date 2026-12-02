@@ -124,11 +124,17 @@ impl Engine {
     pub(super) fn apply_engine_lint(&mut self, target: LintTarget, reply: &Value) {
         let usable: bool = reply["ok"] == Value::Bool(true) && reply["diags"].is_array();
         self.xf.x.lint.mode = if usable { EngineLintMode::Works } else { EngineLintMode::Missing };
-        let diagnostics: Vec<Diag> = if usable {
+        let mut diagnostics: Vec<Diag> = if usable {
             diagnostics_from_engine(&reply["diags"], &target.text, &target.own_res, target.map.as_deref())
         } else {
             Vec::new()
         };
+        let known = &self.project_classes;
+        diagnostics.retain(|d| {
+            let stale = (d.msg.contains("not declared") || d.msg.contains("Could not find") || d.msg.contains("Could not resolve"))
+                && known.iter().any(|c| d.msg.contains(&format!("\"{c}\"")));
+            !stale
+        });
         if target.project {
             self.project_diags.retain(|(path, _)| path != &target.path);
             if let Some(project) = self.project() {

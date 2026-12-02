@@ -618,8 +618,15 @@ impl Engine {
                     .unwrap_or_default()
             }
             Rk::ResClasses(b) => {
-                let l =
+                let mut l: Vec<String> =
                     v["classes"].as_array().map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect()).unwrap_or_default();
+                let mut own: Vec<String> = self.db.user_classes.keys().filter(|c| self.db.chain(c).iter().any(|x| *x == b)).cloned().collect();
+                own.sort();
+                for c in own {
+                    if !l.contains(&c) {
+                        l.insert(0, c);
+                    }
+                }
                 self.resclasses.insert(b, l);
             }
             Rk::Curve => curve_ed::store(&v),
