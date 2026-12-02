@@ -4,7 +4,6 @@ use super::*;
 const KNOWN_MARKERS: [&str; 2] = ["resources still in use at exit", "leaked at exit"];
 const LABEL: &str = "Known Godot issue";
 const LEVEL_PREFIXES: [&str; 2] = ["ERROR: ", "WARNING: "];
-const LOG_VIEW_LIMIT: usize = 600;
 
 const DRIVER_NOISE: [&str; 4] = ["ALSA lib ", "MESA-LOADER: ", "libdecor-gtk", "Failed to load module \"canberra-gtk-module\""];
 
@@ -67,8 +66,7 @@ impl Engine {
     pub(super) fn visible_log(&self) -> Vec<String> {
         let raw: Vec<String> = self.host.as_ref().and_then(|host| host.log.lock().ok().map(|log| log.clone())).unwrap_or_default();
         let lines: Vec<String> = visible(raw, self.xf.x.ep.prefs.show_known_godot_messages);
-        let skip: usize = lines.len().saturating_sub(LOG_VIEW_LIMIT);
-        lines.into_iter().skip(skip).collect()
+        lines
     }
 }
 
