@@ -870,6 +870,25 @@ func _api_particles(a):
 	if action == "restart":
 		n.restart()
 		return _ok()
+	if action == "bounds":
+		if n is GPUParticles2D:
+			var old_rect: Rect2 = n.visibility_rect
+			var r: Rect2 = n.capture_rect()
+			if r.size == Vector2.ZERO:
+				return _err("No particles alive yet: let it play a moment, then try again")
+			n.visibility_rect = r.grow(maxf(r.size.x, r.size.y) * 0.1)
+			_record({"k": "prop", "obj": n, "name": "visibility_rect", "old": old_rect, "new": n.visibility_rect, "nomerge": true})
+		elif n is GPUParticles3D:
+			var old_box: AABB = n.visibility_aabb
+			var b: AABB = n.capture_aabb()
+			if b.size == Vector3.ZERO:
+				return _err("No particles alive yet: let it play a moment, then try again")
+			n.visibility_aabb = b.grow(b.get_longest_axis_size() * 0.1)
+			_record({"k": "prop", "obj": n, "name": "visibility_aabb", "old": old_box, "new": n.visibility_aabb, "nomerge": true})
+		else:
+			return _err("Processor particles have no visibility box")
+		dirty = true
+		return _ok()
 	if action == "to_cpu":
 		if n == scene or not (n is GPUParticles3D or n is GPUParticles2D):
 			return _err("Pick a graphics card particles node below the root")

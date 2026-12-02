@@ -254,6 +254,14 @@ impl Engine {
                 }
                 if graphics
                     && ui
+                        .button(if flat { "Fit visibility rect" } else { "Fit visibility box" })
+                        .on_hover_text("Sizes the box the camera checks to where the particles are now, so they are not cut off")
+                        .clicked()
+                {
+                    acts.push(Act::Call("particles", json!([self.sel.clone(), "bounds", "", 0]), Rk::Mut));
+                }
+                if graphics
+                    && ui
                         .button("Convert to CPU particles")
                         .on_hover_text("Run on the processor, for older graphics cards and the web")
                         .clicked()
