@@ -32,6 +32,27 @@ pub fn replace_path_in_text(text: &str, old: &str, new: &str) -> String {
     out
 }
 
+/// Project files (outside `target`) that mention `target` by its res:// path.
+pub fn users_of(project: &Path, target: &Path) -> Vec<PathBuf> {
+    let Ok(rel) = target.strip_prefix(project) else { return vec![] };
+    let res = format!("res://{}", rel.to_string_lossy().replace('\\', "/"));
+    let folder = target.is_dir();
+    let mut files: Vec<PathBuf> = Vec::new();
+    walk(project, &mut files);
+    files
+        .into_iter()
+        .filter(|file| !file.starts_with(target) && !file.to_string_lossy().ends_with(".import"))
+        .filter(|file| {
+            let Ok(text) = std::fs::read_to_string(file) else { return false };
+            if folder {
+                text.contains(&format!("{res}/"))
+            } else {
+                replace_path_in_text(&text, &res, "\u{0}") != text
+            }
+        })
+        .collect()
+}
+
 pub fn move_references(project: &Path, old_res: &str, new_res: &str) -> usize {
     let mut files: Vec<PathBuf> = Vec::new();
     walk(project, &mut files);

@@ -2052,6 +2052,20 @@ impl Engine {
                 egui::Window::new("Delete").collapsible(false).anchor(anchor, [0.0, 0.0]).show(ctx, |ui| {
                     theme::dialog_look(ui);
                     ui.label(format!("Delete {}?", path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()));
+                    let users_id = egui::Id::new(("delete_users", path.clone()));
+                    let users: Vec<PathBuf> = match ui.data(|d| d.get_temp::<Vec<PathBuf>>(users_id)) {
+                        Some(found) => found,
+                        None => {
+                            let found = super::refs::users_of(&proj, path);
+                            ui.data_mut(|d| d.insert_temp(users_id, found.clone()));
+                            found
+                        }
+                    };
+                    if !users.is_empty() {
+                        let names: Vec<String> = users.iter().take(6).map(|u| u.strip_prefix(&proj).unwrap_or(u).to_string_lossy().into_owned()).collect();
+                        let more = if users.len() > 6 { format!(" and {} more", users.len() - 6) } else { String::new() };
+                        crate::forge_ui::callout(ui, crate::forge_ui::Tone::Gold, &format!("Still used by {}{more}. They will show it as missing.", names.join(", ")));
+                    }
                     crate::forge_ui::callout(
                         ui,
                         crate::forge_ui::Tone::Teal,
