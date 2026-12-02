@@ -21,7 +21,7 @@ Rule: work through these one by one, commit and push each fix, no tests until al
 - [x] Q16 (2026-12-02) Drag a scene from the assets onto the scene tree to instance it.
 - [x] Q17 (2026-12-02) Add scene list: do not list the scene you are in.
 - [x] Q18 (2026-12-02) An instanced DialogueBox scene does not resize properly in the main scene.
-- [ ] Q20 Godot's top toolbar tools for Control and 3D nodes (anchor presets, container sizing, mesh tools, snapping helpers): add them all.
+- [x] Q20 (2026-12-02: Godot-style toolbar strip across the top of the view; see Log) Godot's top toolbar tools for Control and 3D nodes (anchor presets, container sizing, mesh tools, snapping helpers): add them all.
 - [x] Q22 (2026-12-02) The Wiring (signals) panel: icons, colours, easier to read.
 - [x] Q23 (2026-12-02: tree data carries sp = script path; click opens it) The script icon on a tree node opens its script.
 - [x] Q24 (2026-12-02: method name field + default already existed; now the script opens at the new method after Connect) Connecting a signal must create the handler method in the script, Godot's flow (dialog with method name, then jump to it).

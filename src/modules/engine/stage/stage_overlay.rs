@@ -173,7 +173,7 @@ impl Engine {
 
     fn view_menu(&mut self, ui: &mut egui::Ui, area: Rect, is3d: bool) {
         let button: Rect = Rect::from_min_size(
-            pos2(area.center().x + 28.0, area.top() + if !is3d && self.xf.nav.rulers { super::grid2d::RULER_HEIGHT + 6.0 } else { 9.0 }),
+            pos2(area.center().x + 28.0, area.top() + 9.0),
             vec2(84.0, 30.0),
         );
         let mut menu_ui: egui::Ui = ui.new_child(egui::UiBuilder::new().max_rect(button));
@@ -427,20 +427,20 @@ impl Engine {
         let area: Rect = resp.rect;
         let painter: egui::Painter = ui.painter().clone();
         let flat_rulers: bool = !is3d && self.xf.nav.rulers;
-        let palette_origin: Pos2 = if flat_rulers {
-            area.left_top() + vec2(grid2d::RULER_WIDTH + 10.0, grid2d::RULER_HEIGHT + 10.0)
-        } else {
-            area.left_top() + vec2(12.0, 12.0)
-        };
-        self.tool_palette(ui, palette_origin);
+        let bar_top: f32 = area.top() + if flat_rulers { grid2d::RULER_HEIGHT } else { 0.0 };
+        let mut x: f32 = self.toolbar(ui, area, bar_top, is3d);
+        let at = |cx: f32| Rect::from_min_max(pos2(cx - 1.0, bar_top), pos2(cx + 1.0, bar_top + 10.0));
         if scene3 {
-            self.mode_pill(ui, area);
+            self.mode_pill(ui, at(x + 100.0));
+            x += 128.0;
         }
-        self.view_menu(ui, area, is3d);
+        self.view_menu(ui, at(x - 28.0), is3d);
+        x += 90.0;
+        self.arrange_menu(ui, at(x - 118.0), is3d);
+        x += 100.0;
         if is3d {
-            self.projection_button(ui, palette_origin + vec2(52.0, 0.0));
+            self.projection_button(ui, pos2(x, bar_top + 7.0));
         }
-        self.arrange_menu(ui, area, is3d);
         if is3d {
             let cube_area: Rect = Rect::from_min_size(area.right_top() + vec2(-112.0, 52.0), vec2(104.0, 130.0));
             match viewcube::draw(ui, cube_area, &self.cam3, self.xf.nav.ortho) {
@@ -510,6 +510,194 @@ impl Engine {
                 }
             });
         }
+    }
+}
+
+
+fn small_glyph(p: &egui::Painter, c: Pos2, name: &str, col: Color32) {
+    let st = Stroke::new(1.6, col);
+    let sq = |d: Pos2, w: f32, h: f32| Rect::from_center_size(d, vec2(w, h));
+    match name {
+        "lock" | "unlock" => {
+            p.rect_stroke(sq(c + vec2(0.0, 3.0), 12.0, 9.0), 1.5, st, egui::StrokeKind::Middle);
+            let top = c + vec2(0.0, -2.0);
+            let right = if name == "lock" { 4.0 } else { 6.0 };
+            p.add(egui::Shape::line(vec![top + vec2(-4.0, 0.0), top + vec2(-4.0, -4.0), top + vec2(0.0, -7.0), top + vec2(right, -4.0)], st));
+        }
+        "group" | "ungroup" => {
+            let gap = if name == "group" { 0.0 } else { 3.0 };
+            p.rect_stroke(sq(c + vec2(-3.0 - gap, -3.0 - gap), 9.0, 9.0), 1.0, st, egui::StrokeKind::Middle);
+            p.rect_stroke(sq(c + vec2(3.0 + gap, 3.0 + gap), 9.0, 9.0), 1.0, st, egui::StrokeKind::Middle);
+            if name == "group" {
+                p.rect_stroke(sq(c, 18.0, 18.0), 2.0, Stroke::new(1.0, col.gamma_multiply(0.6)), egui::StrokeKind::Middle);
+            }
+        }
+        "grid" => {
+            for k in [-3.0, 3.0] {
+                p.line_segment([c + vec2(k, -8.0), c + vec2(k, 8.0)], st);
+                p.line_segment([c + vec2(-8.0, k), c + vec2(8.0, k)], st);
+            }
+        }
+        "smart" => {
+            p.add(egui::Shape::line(vec![c + vec2(-6.0, -8.0), c + vec2(-6.0, 2.0), c + vec2(-3.0, 7.0), c + vec2(3.0, 7.0), c + vec2(6.0, 2.0), c + vec2(6.0, -8.0)], st));
+            p.line_segment([c + vec2(-6.0, -4.0), c + vec2(-2.0, -4.0)], st);
+            p.line_segment([c + vec2(2.0, -4.0), c + vec2(6.0, -4.0)], st);
+        }
+        "local" => {
+            p.line_segment([c + vec2(-6.0, 6.0), c + vec2(-6.0, -6.0)], st);
+            p.line_segment([c + vec2(-6.0, 6.0), c + vec2(6.0, 6.0)], st);
+            p.line_segment([c + vec2(-6.0, 6.0), c + vec2(3.0, -3.0)], Stroke::new(1.2, col.gamma_multiply(0.7)));
+        }
+        "ruler" => {
+            p.line_segment([c + vec2(-8.0, 5.0), c + vec2(8.0, -5.0)], st);
+            for k in -2..=2 {
+                let at = c + vec2(k as f32 * 3.2, -k as f32 * 2.0);
+                p.line_segment([at, at + vec2(1.5, 2.5)], Stroke::new(1.0, col));
+            }
+        }
+        "anchor" => {
+            p.rect_stroke(sq(c, 15.0, 12.0), 1.5, st, egui::StrokeKind::Middle);
+            p.circle_filled(c + vec2(-7.5, -6.0), 2.0, col);
+            p.line_segment([c + vec2(-7.5, -6.0), c + vec2(-2.0, -6.0)], Stroke::new(1.0, col));
+        }
+        _ => {}
+    }
+}
+
+impl Engine {
+    /// Godot-style strip across the top of the view: every tool one click away. Returns where its free space starts.
+    fn toolbar(&mut self, ui: &mut egui::Ui, area: Rect, top: f32, is3d: bool) -> f32 {
+        let painter: egui::Painter = ui.painter().clone();
+        let bar: Rect = Rect::from_min_size(pos2(area.left(), top), vec2(area.width(), 44.0));
+        painter.rect_filled(bar, 0.0, theme::INK0.gamma_multiply(0.94));
+        painter.hline(bar.x_range(), bar.bottom() - 0.5, Stroke::new(1.0, theme::INK3));
+        ui.interact(bar, egui::Id::new("view_toolbar_bg"), egui::Sense::click_and_drag());
+        let targets: Vec<String> = self.arrange_targets();
+        let any: bool = !targets.is_empty();
+        let mut calls: Vec<(&'static str, Value)> = vec![];
+        let mut x: f32 = bar.left() + 8.0;
+        let y: f32 = top + 6.0;
+        let mut one = |ui: &mut egui::Ui, x: &mut f32, id: &str, name: &str, on: bool, enabled: bool, tip: &str| -> bool {
+            let rect: Rect = Rect::from_min_size(pos2(*x, y), vec2(32.0, 32.0));
+            *x += 34.0;
+            let response: egui::Response = ui.interact(rect, egui::Id::new(("tb", id)), if enabled { egui::Sense::click() } else { egui::Sense::hover() });
+            let p: &egui::Painter = ui.painter();
+            if on {
+                p.rect_filled(rect, 7.0, theme::EMBER_DIM);
+            } else if response.hovered() && enabled {
+                p.rect_filled(rect, 7.0, theme::INK2);
+            }
+            let col: Color32 = if !enabled { theme::BONE3.gamma_multiply(0.5) } else if on { theme::BONE } else { theme::BONE2 };
+            small_glyph(p, rect.center(), name, col);
+            response.on_hover_text(tip).clicked() && enabled
+        };
+        for index in 0..5usize {
+            let active: bool = self.xf.tool == index as u8;
+            let rect: Rect = Rect::from_min_size(pos2(x, y), vec2(32.0, 32.0));
+            let response: egui::Response = ui.interact(rect, egui::Id::new(("tool", index)), egui::Sense::click());
+            if active {
+                painter.rect_filled(rect, 7.0, theme::EMBER_DIM);
+            } else if response.hovered() {
+                painter.rect_filled(rect, 7.0, theme::INK2);
+            }
+            tool_glyph(&painter, rect.center(), index, if active { theme::BONE } else { theme::BONE2 });
+            if response.on_hover_text(TOOL_NAMES[index]).clicked() {
+                self.xf.tool = index as u8;
+            }
+            x += 34.0;
+        }
+        let sep = |x: &mut f32| {
+            painter.vline(*x + 3.0, (y + 4.0)..=(y + 28.0), Stroke::new(1.0, theme::INK3));
+            *x += 10.0;
+        };
+        sep(&mut x);
+        if one(ui, &mut x, "lock", "lock", false, any, "Lock the selected nodes so the view cannot move them") {
+            for path in &targets {
+                calls.push(("lock", json!([path, true])));
+            }
+        }
+        if one(ui, &mut x, "unlock", "unlock", false, any, "Unlock the selected nodes") {
+            for path in &targets {
+                calls.push(("lock", json!([path, false])));
+            }
+        }
+        if one(ui, &mut x, "group", "group", false, any, "Group the selection: clicking a child in the view picks the group") {
+            calls.push(("edit_group", json!([targets.clone(), true])));
+        }
+        if one(ui, &mut x, "ungroup", "ungroup", false, any, "Ungroup the selection") {
+            calls.push(("edit_group", json!([targets.clone(), false])));
+        }
+        sep(&mut x);
+        let snap_on: bool = self.xf.snap;
+        if one(ui, &mut x, "snap", "grid", snap_on, true, "Snap to the grid  Y  (hold Ctrl to flip it while dragging)") {
+            self.xf.snap = !self.xf.snap;
+        }
+        if !is3d {
+            let smart_on: bool = self.xf.x.arrange.smart;
+            if one(ui, &mut x, "smart", "smart", smart_on, true, "Smart snap: line up with the edges and middles of other nodes") {
+                self.xf.x.arrange.smart = !self.xf.x.arrange.smart;
+            }
+        }
+        let local_on: bool = self.xf.local;
+        if one(ui, &mut x, "local", "local", local_on, true, "Move along the node's own axes  Z") {
+            self.xf.local = !self.xf.local;
+        }
+        let ruler_on: bool = self.xf.x.arrange.ruler_on;
+        if one(ui, &mut x, "ruler", "ruler", ruler_on, true, "Ruler: drag in the view to measure") {
+            self.xf.x.arrange.ruler_on = !self.xf.x.arrange.ruler_on;
+            self.xf.x.arrange.ruler = None;
+        }
+        let class: String = self.sel_class();
+        if !is3d && super::kinds::is_a(&class, "Control") {
+            sep(&mut x);
+            let button: Rect = Rect::from_min_size(pos2(x, y), vec2(92.0, 32.0));
+            let mut menu_ui: egui::Ui = ui.new_child(egui::UiBuilder::new().max_rect(button));
+            let sel: String = self.sel.clone();
+            let mut preset: Option<i64> = None;
+            menu_ui.menu_button("Layout  ▾", |ui| {
+                ui.label(RichText::new("Anchor to the parent").size(11.0).color(theme::BONE3));
+                for (value, label) in [
+                    (0, "Top left"),
+                    (5, "Centre top"),
+                    (1, "Top right"),
+                    (4, "Centre left"),
+                    (8, "Centre"),
+                    (6, "Centre right"),
+                    (2, "Bottom left"),
+                    (7, "Centre bottom"),
+                    (3, "Bottom right"),
+                ] {
+                    if ui.button(label).clicked() {
+                        preset = Some(value);
+                        ui.close();
+                    }
+                }
+                ui.separator();
+                for (value, label) in [
+                    (9, "Stretch down the left"),
+                    (10, "Stretch along the top"),
+                    (11, "Stretch down the right"),
+                    (12, "Stretch along the bottom"),
+                    (13, "Stretch the middle row"),
+                    (14, "Stretch the middle column"),
+                    (15, "Fill the whole parent (full rect)"),
+                ] {
+                    if ui.button(label).clicked() {
+                        preset = Some(value);
+                        ui.close();
+                    }
+                }
+            });
+            if let Some(value) = preset {
+                calls.push(("anchors", json!([sel, value])));
+            }
+            x += 96.0;
+        }
+        for (method, args) in calls {
+            self.call(method, args, Rk::Mut);
+            self.need_refresh = true;
+        }
+        x + 8.0
     }
 }
 
