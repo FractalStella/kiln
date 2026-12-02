@@ -142,10 +142,18 @@ impl Engine {
         let mut go: Option<String> = None;
         let mut reorder: Option<(usize, usize)> = None;
         ui.spacing_mut().item_spacing.x = 3.0;
+        let seen_id = egui::Id::new("scene_tabs_seen");
+        let switched: bool = ui.ctx().data_mut(|d| d.get_temp::<String>(seen_id).as_deref() != Some(cur.as_str()));
+        if switched {
+            ui.ctx().data_mut(|d| d.insert_temp(seen_id, cur.clone()));
+        }
         for (i, t) in self.xf.tabs.clone().iter().enumerate() {
             let n = t.rsplit('/').next().unwrap_or(t);
             let (clicked, closed, tab_resp) = tab_chip(ui, *t == cur, n, "Close this scene");
             let tab_resp = tab_resp.interact(egui::Sense::click_and_drag()).on_hover_text(t);
+            if *t == cur && switched {
+                tab_resp.scroll_to_me(None);
+            }
             if tab_resp.drag_started() {
                 tab_resp.dnd_set_drag_payload(SceneTab(i));
             }

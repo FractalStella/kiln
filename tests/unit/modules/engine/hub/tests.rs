@@ -30,6 +30,7 @@ fn install_and_state() {
     let pg = std::fs::read_to_string(d.join("project.godot")).unwrap();
     assert!(pg.contains("KilnMaps=\"*res://addons/kiln_kit/maps.gd\"") && pg.contains("KilnEvents="));
     std::fs::write(d.join("addons/kiln_kit/maps.gd"), "x").unwrap();
+    forget_kit_states();
     assert_eq!(kit_state(&d, "maps"), "Incomplete".replace("Incomplete", "Update available"));
     remove_kit(&d, "maps").unwrap();
     assert!(!d.join("addons/kiln_kit/maps.gd").exists());

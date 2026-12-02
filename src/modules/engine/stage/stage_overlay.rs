@@ -795,7 +795,7 @@ impl Engine {
             sep(&mut x);
             let picked: Vec<String> = targets.clone();
             icon_popup(ui, x, y, "bone", violet, "Bones: build a skeleton from the selected parts", |ui| {
-                ui.add_enabled_ui(picked.len() > 1, |ui| {
+                theme::enabled_group(ui, picked.len() > 1, "Select two or more parts first", |ui| {
                     if theme::icon_text_button(ui, "bone", "Make bones", false, "Select the parts of a limb from its start to its end (two or more)").clicked() {
                         later.push(Act::Call("make_bones", json!([picked.clone()]), Rk::Mut));
                         ui.close();

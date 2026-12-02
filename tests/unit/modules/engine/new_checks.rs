@@ -33,7 +33,7 @@ fn e2e_every_plugin_sample_loads_in_the_engine() {
     let mut script = "extends SceneTree\n\nfunc _initialize() -> void:\n\t_run()\n\nfunc _run() -> void:\n\tawait process_frame\n".to_string();
     for kit in super::hub::KITS {
         script += &format!(
-            "\tvar s_{0}: PackedScene = load(\"res://kiln_samples/{0}_sample.tscn\")\n\tvar n_{0} := s_{0}.instantiate()\n\troot.add_child(n_{0})\n\tif n_{0}.get_script() == null or not n_{0}.get_script().can_instantiate():\n\t\tprint(\"SAMPLEFAIL {0}\")\n",
+            "\tvar s_{0}: PackedScene = load(\"res://kiln_samples/{0}/sample.tscn\")\n\tvar n_{0} := s_{0}.instantiate()\n\troot.add_child(n_{0})\n\tif n_{0}.get_script() == null or not n_{0}.get_script().can_instantiate():\n\t\tprint(\"SAMPLEFAIL {0}\")\n",
             kit.0
         );
         if matches!(

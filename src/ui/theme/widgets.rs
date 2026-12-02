@@ -180,12 +180,12 @@ pub fn infer_glyph(text: &str) -> &'static str {
         "search"
     } else if t.starts_with('+') || has(&["new", "create", "add", "make"]) {
         "plus"
-    } else if has(&["save", "apply", "update", "commit", "confirm"]) {
-        "check"
     } else if has(&["clone", "pull", "install", "download", "import"]) {
         "import"
     } else if has(&["publish", "push", "share", "export", "ship"]) {
         "export"
+    } else if has(&["save", "apply", "update", "commit", "confirm"]) {
+        "check"
     } else if has(&["undo"]) {
         "undo"
     } else if has(&["redo"]) {

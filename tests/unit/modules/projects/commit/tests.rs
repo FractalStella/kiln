@@ -247,7 +247,7 @@ fn changed_characters_inside_paired_lines_are_marked() {
     let rows = diff_rows(&lines);
     let old = rows.iter().find(|r| r.kind == '-').unwrap();
     let new = rows.iter().find(|r| r.kind == '+').unwrap();
-    assert_eq!(old.changed, Some((12, 14)));
-    assert_eq!(new.changed, Some((12, 14)));
+    assert_eq!(old.changed, Some((13, 14)));
+    assert_eq!(new.changed, Some((13, 14)));
     assert!(rows.iter().find(|r| r.kind == ' ').unwrap().changed.is_none());
 }

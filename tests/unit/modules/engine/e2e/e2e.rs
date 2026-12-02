@@ -4374,7 +4374,7 @@ fn e2e_middle_click_closes_scene_tabs() {
     }
     station(&mut h, STAGE);
     wait_frames(&mut h, 2);
-    for n in ["alpha", "beta", "gamma"] {
+    for n in ["alpha", "gamma", "beta"] {
         let res = format!("res://scenes/{n}.tscn");
         h.state_mut().eng.open_scene(res.clone());
         wait_for(&mut h, 10, |h| h.state().eng.scene.as_ref().is_some_and(|s| s.path == res));
