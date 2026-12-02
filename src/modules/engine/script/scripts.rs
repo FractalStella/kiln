@@ -414,7 +414,7 @@ impl Engine {
                     let (folder, file) = relative.rsplit_once('/').map_or(("", relative.as_str()), |(a, b)| (a, b));
                     let language = language_label(&entry.path);
                     let tint = super::file_kinds::tint(&entry.path);
-                    let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width().max(300.0), 36.0), egui::Sense::click());
+                    let (rect, resp) = ui.allocate_exact_size(vec2(320.0, 36.0), egui::Sense::click());
                     let p = ui.painter();
                     if resp.hovered() {
                         p.rect_filled(rect, 6.0, theme::a(tint, 34));
