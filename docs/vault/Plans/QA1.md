@@ -29,7 +29,7 @@ Rule: work through these one by one, commit and push each fix, no tests until al
 - [x] Q26 (2026-12-02) Names: "Wiring" -> "Signals", "Main"/"Everyday" -> Godot's own naming or something plain.
 - [ ] Q28 2D and 3D in one project/scene like Godot (no 2D-only or 3D-only lock).
 - [ ] Q34 Export: a template that is already selected cannot be selected again.
-- [ ] Q35 Exported games use the Kiln icon by default.
+- [x] Q35 (2026-12-02: export preset shows the game icon and warns when it is the Kiln logo) Exported games use the Kiln icon by default.
 - [x] Q36 (2026-12-02: the marker file now explains itself) The .kiln-build file next to exports: explain or stop writing it.
 - [x] Q39 (2026-12-02: Camera preview checkbox also in the view menu, next to Cinematic preview) Camera preview is always visible (can be hidden, but easy to find again).
 
