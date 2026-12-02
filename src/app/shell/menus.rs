@@ -155,6 +155,12 @@ impl Shell {
             cmds.push((l.to_string(), "File", c));
         }
         cmds.push(("Preferences".to_string(), "Project", Cmd::Prefs));
+        cmds.push(("Settings".to_string(), "Project", Cmd::Prefs));
+        for (label, id) in [("Account and team (who you are, GitHub sign-in)", "team"), ("Looks and storage", "customize"), ("Git Tracker", "projects")] {
+            if let Some(k) = suite::MODULES.iter().position(|m| m.id == id) {
+                cmds.push((label.to_string(), "Project", Cmd::Module(k)));
+            }
+        }
         cmds.push(("About Kiln".to_string(), "Project", Cmd::About));
         let here = if self.module.is_some() { self.tabs[self.cur].commands() } else { vec![] };
         let names: Vec<String> = here.iter().map(|c| c.1.clone()).collect();
