@@ -720,6 +720,14 @@ impl Engine {
             grid2d::draw_guides(&painter, resp.rect, &mapper, &shown);
             grid2d::draw_rulers(&painter, resp.rect, &mapper);
         }
+        let painter: egui::Painter = if !is3d && self.xf.nav.rulers {
+            painter.with_clip_rect(Rect::from_min_max(
+                pos2(resp.rect.left() + grid2d::RULER_WIDTH, resp.rect.top() + grid2d::RULER_HEIGHT),
+                resp.rect.max,
+            ))
+        } else {
+            painter
+        };
         let live_info: Option<Value> =
             gizmo_live::live(&self.info, &self.cam3, &self.cam2, self.xf.nav.ortho, (self.frame_size.0 as f32, self.frame_size.1 as f32));
         let info: Value = live_info.clone().unwrap_or_else(|| self.info.clone());

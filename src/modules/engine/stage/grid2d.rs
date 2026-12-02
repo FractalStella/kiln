@@ -70,7 +70,7 @@ pub fn ruler_rects(area: Rect) -> (Rect, Rect) {
 
 pub fn draw_rulers(painter: &Painter, area: Rect, mapper: &Mapper) {
     let (top, left) = ruler_rects(area);
-    let fill: Color32 = theme::INK0.gamma_multiply(0.9);
+    let fill: Color32 = theme::INK0;
     painter.rect_filled(top, 0.0, fill);
     painter.rect_filled(left, 0.0, fill);
     painter.line_segment([top.left_bottom(), top.right_bottom()], Stroke::new(1.0, theme::INK3));

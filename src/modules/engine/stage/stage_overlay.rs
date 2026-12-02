@@ -375,7 +375,13 @@ impl Engine {
         let painter: egui::Painter = ui.painter().clone();
         let flat_rulers: bool = !is3d && self.xf.nav.rulers;
         let bar_top: f32 = area.top() + if flat_rulers { grid2d::RULER_HEIGHT } else { 0.0 };
-        let (mut x, rail_right): (f32, f32) = self.toolbar(ui, area, bar_top, is3d);
+        let (_, rail_right): (f32, f32) = self.toolbar(ui, area, bar_top, is3d);
+        let pill_id = egui::Id::new("view_pill_width");
+        let last_width: f32 = ctx.data(|d| d.get_temp::<f32>(pill_id)).unwrap_or(330.0);
+        let start: f32 = (area.center().x - last_width / 2.0).min(area.right() - last_width - 8.0).max(rail_right + 12.0);
+        let pill_at = painter.add(egui::Shape::Noop);
+        ui.interact(Rect::from_min_size(pos2(start, bar_top + 3.0), vec2(last_width, 40.0)), egui::Id::new("view_pill_bg"), egui::Sense::click_and_drag());
+        let mut x: f32 = start + 8.0;
         let at = |cx: f32| Rect::from_min_max(pos2(cx - 1.0, bar_top), pos2(cx + 1.0, bar_top + 10.0));
         if scene3 {
             self.mode_pill(ui, at(x + 100.0));
@@ -388,7 +394,11 @@ impl Engine {
         if is3d {
             self.projection_button(ui, pos2(x, bar_top + 7.0));
         }
-        self.toolbar_context(ui, bar_top, x + if is3d { 130.0 } else { 0.0 }, area.right() - 8.0, is3d);
+        let end: f32 = self.toolbar_context(ui, bar_top, x + if is3d { 130.0 } else { 0.0 }, area.right() - 8.0, is3d);
+        let pill: Rect = Rect::from_min_max(pos2(start, bar_top + 3.0), pos2(end.max(start + 120.0) + 4.0, bar_top + 43.0));
+        painter.set(pill_at, egui::Shape::rect_filled(pill, 10.0, theme::INK0));
+        painter.add(egui::Shape::rect_stroke(pill, 10.0, Stroke::new(1.0, theme::INK3), egui::StrokeKind::Inside));
+        ctx.data_mut(|d| d.insert_temp(pill_id, pill.width()));
         if is3d {
             let cube_area: Rect = Rect::from_min_size(area.right_top() + vec2(-112.0, 52.0), vec2(104.0, 130.0));
             match viewcube::draw(ui, cube_area, &self.cam3, self.xf.nav.ortho) {
@@ -572,15 +582,11 @@ impl Engine {
     /// Godot-style strip across the top of the view: every tool one click away. Returns where its free space starts.
     fn toolbar(&mut self, ui: &mut egui::Ui, area: Rect, top: f32, is3d: bool) -> (f32, f32) {
         let painter: egui::Painter = ui.painter().clone();
-        let bar: Rect = Rect::from_min_size(pos2(area.left(), top), vec2(area.width(), 44.0));
-        painter.rect_filled(bar, 0.0, theme::INK0);
-        painter.hline(bar.x_range(), bar.bottom() - 0.5, Stroke::new(1.0, theme::INK3));
-        ui.interact(bar, egui::Id::new("view_toolbar_bg"), egui::Sense::click_and_drag());
         let targets: Vec<String> = self.arrange_targets();
         let any: bool = !targets.is_empty();
         let mut calls: Vec<(&'static str, Value)> = vec![];
         let edge: f32 = area.left() + if !is3d && self.xf.nav.rulers { grid2d::RULER_WIDTH } else { 0.0 };
-        let y0: f32 = bar.bottom() + 6.0;
+        let y0: f32 = top + 10.0;
         let avail: f32 = (area.bottom() - 8.0 - y0).max(34.0);
         let per_col: usize = ((avail / 34.0) as usize).max(1);
         let (mut sim_x, mut sim_y, mut deepest) = (edge + 7.0, y0, y0);
@@ -701,7 +707,7 @@ impl Engine {
     }
 
     /// Buttons that depend on the selected node: icons with a picture popup, after the always-there ones.
-    fn toolbar_context(&mut self, ui: &mut egui::Ui, top: f32, mut x: f32, right: f32, is3d: bool) {
+    fn toolbar_context(&mut self, ui: &mut egui::Ui, top: f32, mut x: f32, right: f32, is3d: bool) -> f32 {
         let y: f32 = top + 6.0;
         let painter: egui::Painter = ui.painter().clone();
         let targets: Vec<String> = self.arrange_targets();
@@ -834,10 +840,10 @@ impl Engine {
             });
             x += 46.0;
         }
-        let _ = x;
         for act in later {
             self.run(act);
         }
+        x
     }
 }
 
