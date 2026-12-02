@@ -288,7 +288,7 @@ pub const WORKSPACE_STORY: usize = 2;
 pub const WORKSPACE_PROJECT: usize = 6;
 pub const WORKSPACE_SHIP: usize = 5;
 pub const WORKSPACE_ANIM: usize = 7;
-pub const BAR_ORDER: [usize; 5] = [0, 1, WORKSPACE_STORY, 3, 4];
+pub const BAR_ORDER: [usize; 4] = [0, 1, WORKSPACE_STORY, 3];
 
 impl Engine {
     pub(super) fn workspace_now(&self) -> usize {

@@ -790,7 +790,13 @@ impl Engine {
             let compact: bool = row.width() < 1500.0;
             let left_w: f32 = if full_nav { if compact { 250.0 } else { 520.0 } } else { row.width() * 0.5 };
             let right_w: f32 = if full_nav { 300.0 } else { 260.0 };
-            let transport_w: f32 = 0.0;
+            let transport_w: f32 = if !(running && !on_start) {
+                0.0
+            } else if self.playing {
+                250.0
+            } else {
+                196.0
+            };
             ui.scope_builder(
                 egui::UiBuilder::new()
                     .max_rect(egui::Rect::from_min_size(row.min, egui::vec2(left_w.min(row.width() * 0.4), row.height())))
@@ -836,6 +842,9 @@ impl Engine {
                     .layout(egui::Layout::right_to_left(egui::Align::Center)),
                 |ui| {
                     ui.spacing_mut().item_spacing.x = 6.0;
+                    if running && !on_start && !full_nav {
+                        self.transport(ui, ready, &mut tr);
+                    }
                     if full_nav {
                         ui.add_space(8.0);
                         if top_button(
@@ -883,15 +892,11 @@ impl Engine {
                     if theme::segmented(ui, &mut ws, &items) {
                         pick_workspace = Some(ws);
                     }
+                    ui.add_space(10.0);
+                    self.transport(ui, ready, &mut tr);
                 });
             }
         });
-        let queued = std::mem::take(&mut self.xf.x.tr_cmd);
-        tr.stop |= queued.stop;
-        tr.step |= queued.step;
-        tr.pause |= queued.pause;
-        tr.play |= queued.play;
-        tr.play_scene |= queued.play_scene;
         if tr.stop {
             stop_play = true;
         }

@@ -1,5 +1,5 @@
 use super::*;
-use eframe::egui::{Rect, vec2};
+use eframe::egui::{Rect, pos2, vec2};
 
 #[derive(Default)]
 pub(super) struct BarCmds {
@@ -135,6 +135,33 @@ impl Engine {
         });
     }
 
+    pub(super) fn transport(&mut self, ui: &mut egui::Ui, ready: bool, cmds: &mut Transport) {
+        crate::theme::enabled_group(ui, ready, "The engine is still starting", |ui| {
+            ui.spacing_mut().item_spacing.x = 4.0;
+            let white: Color32 = Color32::WHITE;
+            if self.playing {
+                if play_chip(ui, "stop", "Stop", "Stop the game (Esc)", theme::STOP_FILL, white).clicked() {
+                    cmds.stop = true;
+                }
+                let paused = self.xf.paused_game;
+                let (glyph, label, tip) = if paused { ("play", "Resume", "Carry on (F7)") } else { ("pause", "Pause", "Freeze the game (F7)") };
+                if play_chip(ui, glyph, label, tip, theme::INK3, if paused { theme::MOSS } else { theme::WARN }).clicked() {
+                    cmds.pause = true;
+                }
+                if play_chip(ui, "step_frame", "Step", "Run one frame (F8)", theme::INK3, theme::BONE).clicked() {
+                    cmds.step = true;
+                }
+            } else {
+                if play_chip(ui, "play", "Play", "Play the game: the project's main scene (F5)", theme::PLAY_FILL, white).clicked() {
+                    cmds.play = true;
+                }
+                if play_chip(ui, "play_scene", "Play scene", "Play only the scene that is open (F6)", theme::PLAY_FILL.gamma_multiply(0.45), Color32::from_rgb(170, 220, 150)).clicked() {
+                    cmds.play_scene = true;
+                }
+            }
+        });
+    }
+
     pub(super) fn centred(&self, row: Rect, width: f32) -> Rect {
         Rect::from_center_size(row.center(), vec2(width, row.height()))
     }
@@ -192,3 +219,16 @@ pub(super) fn transport_button(ui: &mut egui::Ui, glyph: &str, label: &str, tip:
     );
     resp.on_hover_text(tip)
 }
+
+pub(super) fn play_chip(ui: &mut egui::Ui, glyph_id: &str, label: &str, tip: &str, fill: Color32, fg: Color32) -> egui::Response {
+    let on: bool = ui.is_enabled();
+    let galley = ui.painter().layout_no_wrap(label.to_string(), egui::FontId::proportional(13.0), fg);
+    let (rect, resp) = ui.allocate_exact_size(vec2(galley.size().x + 40.0, 26.0), egui::Sense::click());
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, on, label));
+    let shade: Color32 = if !on { theme::INK2 } else if resp.hovered() { fill.gamma_multiply(1.25) } else { fill };
+    ui.painter().rect_filled(rect, 6.0, shade);
+    theme::glyph(ui.painter(), glyph_id, pos2(rect.left() + 15.0, rect.center().y), if on { fg } else { theme::BONE3 });
+    ui.painter().galley(pos2(rect.left() + 28.0, rect.center().y - galley.size().y / 2.0), galley, if on { fg } else { theme::BONE3 });
+    resp.on_hover_text(tip)
+}
+

@@ -13,3 +13,11 @@
 - [x] 11. Addons must not be in git: the person enables them. Add to .gitignore.
 
 Notes: not tested on purpose (owner: build only, keep QAing). 1 loader paints the animated kiln in the Forge centre panel; 2 play_cluster/play_chip in stage/view.rs (Transport queued in xf.x.tr_cmd); 3 plus menu after the scene tabs; 4 tool rail (stage_overlay.rs toolbar, wraps to columns); 8 example dialogue box preloads the runner and the Story modal offers "Turn the plugin on"; 9 restart button on every Project settings page; 10 scene tabs only in the centre panel; 11 `addons/` and `kiln_samples/` ignored and untracked.
+
+## QA4 (owner, 2026-12-02)
+- [x] 1 Play and Play scene replace the Game tab in the top bar (Game opens by itself when playing)
+- [x] 2 View strip and tool rail are opaque, the rail sits right of the ruler
+- [x] 3 Anchor stretch presets (L T R B V H Full) drawn as small pictures
+- [x] 4 Kiln's own files hidden in Files behind "Show Kiln's own files" (kiln folder except kiln/editors, .kdlg, .kiln.json)
+- [x] 5 + (new scene) sits right after the last scene tab
+- [x] 6 UX audit from screenshots: Save, Outline, Check the whole game and Quick fix got icons; Flip H; Preview; crumbs clear of the rail

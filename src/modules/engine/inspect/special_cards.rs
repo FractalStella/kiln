@@ -189,7 +189,14 @@ impl Engine {
             }
             ui.horizontal_wrapped(|ui| {
                 for (preset, label, tip) in ANCHOR_WIDE {
-                    if theme::sbtn(ui, label).on_hover_text(tip).clicked() {
+                    let colour: Color32 = match preset {
+                        9 | 11 => Color32::from_rgb(100, 205, 200),
+                        10 | 12 => Color32::from_rgb(232, 120, 170),
+                        13 | 14 => Color32::from_rgb(175, 135, 240),
+                        _ => Color32::from_rgb(110, 205, 130),
+                    };
+                    let _ = label;
+                    if theme::stretch_button(ui, preset, colour, tip).clicked() {
                         acts.push(Act::Call("anchors", json!([self.sel.clone(), preset]), Rk::Mut));
                     }
                 }

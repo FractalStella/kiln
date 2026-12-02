@@ -184,6 +184,12 @@ pub fn infer_glyph(text: &str) -> &'static str {
         "import"
     } else if has(&["publish", "push", "share", "export", "ship"]) {
         "export"
+    } else if has(&["check", "verify", "validate"]) {
+        "check"
+    } else if has(&["fix"]) {
+        "sparkle"
+    } else if has(&["outline", "symbols"]) {
+        "menu"
     } else if has(&["save", "apply", "update", "commit", "confirm"]) {
         "check"
     } else if has(&["undo"]) {
@@ -361,6 +367,33 @@ pub fn menu_item(ui: &mut egui::Ui, text: &str) -> egui::Response {
     resp
 }
 
+/// A picture of how a Control stretches inside its parent: the outline is the parent, the filled part is the Control.
+pub fn stretch_symbol(painter: &egui::Painter, rect: egui::Rect, preset: i64, colour: Color32) {
+    let (w, h) = (rect.width(), rect.height());
+    let band = 0.34;
+    let part = match preset {
+        9 => egui::Rect::from_min_size(rect.min, vec2(w * band, h)),
+        10 => egui::Rect::from_min_size(rect.min, vec2(w, h * band)),
+        11 => egui::Rect::from_min_size(pos2(rect.right() - w * band, rect.top()), vec2(w * band, h)),
+        12 => egui::Rect::from_min_size(pos2(rect.left(), rect.bottom() - h * band), vec2(w, h * band)),
+        13 => egui::Rect::from_center_size(rect.center(), vec2(w, h * band)),
+        14 => egui::Rect::from_center_size(rect.center(), vec2(w * band, h)),
+        _ => rect,
+    };
+    painter.rect_filled(part.shrink(1.0), 1.5, a(colour, 200));
+    painter.rect_stroke(rect, 2.0, egui::Stroke::new(1.3, colour), egui::StrokeKind::Inside);
+}
+
+/// A button that shows a stretch preset as a picture.
+pub fn stretch_button(ui: &mut egui::Ui, preset: i64, colour: Color32, tip: &str) -> egui::Response {
+    let (rect, resp) = ui.allocate_exact_size(vec2(36.0, 28.0), egui::Sense::click());
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, tip));
+    let p = ui.painter();
+    p.rect_filled(rect, 5.0, if resp.hovered() { a(colour, 48) } else { INK1 });
+    stretch_symbol(p, rect.shrink2(vec2(8.0, 6.0)), preset, colour);
+    resp.on_hover_text(tip)
+}
+
 /// A sub-menu entry with its own icon and colour: "Add scene" opens the kinds of scene.
 pub fn sub_menu(ui: &mut egui::Ui, text: &str, glyph_id: &str, add: impl FnOnce(&mut egui::Ui)) -> egui::Response {
     let gal = ui.painter().layout_no_wrap(text.to_string(), FontId::proportional(13.0), BONE);
@@ -372,7 +405,7 @@ pub fn sub_menu(ui: &mut egui::Ui, text: &str, glyph_id: &str, add: impl FnOnce(
     }
     glyph(p, glyph_id, rect.left_center() + vec2(14.0, 0.0), glyph_tint(glyph_id));
     p.galley(pos2(rect.min.x + 30.0, rect.center().y - gal.size().y / 2.0), gal, BONE);
-    p.text(rect.right_center() - vec2(10.0, 0.0), egui::Align2::CENTER_CENTER, "›", FontId::proportional(14.0), BONE3);
+    p.text(rect.right_center() - vec2(10.0, 0.0), egui::Align2::CENTER_CENTER, "›", FontId::proportional(13.0), BONE3);
     egui::containers::menu::SubMenu::new().show(ui, &resp, add);
     resp
 }

@@ -103,7 +103,7 @@ impl Engine {
                 }
                 if !slot.res.is_empty()
                     && ui
-                        .selectable_label(open, if open { "Hide" } else { "Look" })
+                        .selectable_label(open, if open { "Hide preview" } else { "Preview" })
                         .on_hover_text("Show the picture large: remove it, or pick a frame of a sprite sheet")
                         .clicked()
                 {

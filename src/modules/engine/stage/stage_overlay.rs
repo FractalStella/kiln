@@ -309,12 +309,13 @@ impl Engine {
         }
     }
 
-    fn selection_crumbs(&mut self, ui: &mut egui::Ui, area: Rect) {
+    fn selection_crumbs(&mut self, ui: &mut egui::Ui, area: Rect, clear_of: f32) {
         let steps = crumbs(self.scene.as_ref().map_or("", |s| s.path.as_str()), &self.sel);
         if steps.len() < 2 || area.width() < 360.0 {
             return;
         }
-        let strip = Rect::from_min_size(area.left_bottom() + vec2(100.0, -74.0), vec2(area.width() - 240.0, 24.0));
+        let left: f32 = (area.left() + 100.0).max(clear_of + 8.0);
+        let strip = Rect::from_min_size(pos2(left, area.bottom() - 74.0), vec2((area.right() - 140.0 - left).max(60.0), 24.0));
         let mut row = ui.new_child(egui::UiBuilder::new().max_rect(strip));
         row.set_clip_rect(strip.intersect(area));
         let mut go: Option<String> = None;
@@ -374,7 +375,7 @@ impl Engine {
         let painter: egui::Painter = ui.painter().clone();
         let flat_rulers: bool = !is3d && self.xf.nav.rulers;
         let bar_top: f32 = area.top() + if flat_rulers { grid2d::RULER_HEIGHT } else { 0.0 };
-        let mut x: f32 = self.toolbar(ui, area, bar_top, is3d);
+        let (mut x, rail_right): (f32, f32) = self.toolbar(ui, area, bar_top, is3d);
         let at = |cx: f32| Rect::from_min_max(pos2(cx - 1.0, bar_top), pos2(cx + 1.0, bar_top + 10.0));
         if scene3 {
             self.mode_pill(ui, at(x + 100.0));
@@ -426,7 +427,7 @@ impl Engine {
             }
         }
         if !self.playing {
-            self.selection_crumbs(ui, area);
+            self.selection_crumbs(ui, area, rail_right);
         }
         if self.xf.stats {
             let stats: &Value = &self.xf.stats_val;
@@ -569,25 +570,41 @@ fn small_glyph(p: &egui::Painter, c: Pos2, name: &str, col: Color32) {
 
 impl Engine {
     /// Godot-style strip across the top of the view: every tool one click away. Returns where its free space starts.
-    fn toolbar(&mut self, ui: &mut egui::Ui, area: Rect, top: f32, is3d: bool) -> f32 {
+    fn toolbar(&mut self, ui: &mut egui::Ui, area: Rect, top: f32, is3d: bool) -> (f32, f32) {
         let painter: egui::Painter = ui.painter().clone();
         let bar: Rect = Rect::from_min_size(pos2(area.left(), top), vec2(area.width(), 44.0));
-        painter.rect_filled(bar, 0.0, theme::INK0.gamma_multiply(0.94));
+        painter.rect_filled(bar, 0.0, theme::INK0);
         painter.hline(bar.x_range(), bar.bottom() - 0.5, Stroke::new(1.0, theme::INK3));
         ui.interact(bar, egui::Id::new("view_toolbar_bg"), egui::Sense::click_and_drag());
         let targets: Vec<String> = self.arrange_targets();
         let any: bool = !targets.is_empty();
         let mut calls: Vec<(&'static str, Value)> = vec![];
-        let count: usize = if is3d { 14 } else { 15 };
+        let edge: f32 = area.left() + if !is3d && self.xf.nav.rulers { grid2d::RULER_WIDTH } else { 0.0 };
         let y0: f32 = bar.bottom() + 6.0;
         let avail: f32 = (area.bottom() - 8.0 - y0).max(34.0);
         let per_col: usize = ((avail / 34.0) as usize).max(1);
-        let cols: usize = ((count * 34 + 20) as f32 / (per_col as f32 * 34.0)).ceil().max(1.0) as usize;
-        let rail: Rect = Rect::from_min_size(pos2(area.left() + 4.0, y0 - 4.0), vec2(cols as f32 * 34.0 + 6.0, (count * 34 + 28).min((per_col * 34 + 8).max(42)) as f32));
-        painter.rect_filled(rail, 10.0, theme::INK0.gamma_multiply(0.92));
-        painter.rect_stroke(rail, 10.0, Stroke::new(1.0, theme::INK3), egui::StrokeKind::Inside);
+        let (mut sim_x, mut sim_y, mut deepest) = (edge + 7.0, y0, y0);
+        let layout: [(usize, bool); 3] = [(7, true), (4, true), (if is3d { 3 } else { 4 }, false)];
+        for (items, divider) in layout {
+            for _ in 0..items {
+                deepest = deepest.max(sim_y + 32.0);
+                sim_y += 34.0;
+                if sim_y + 32.0 > y0 + per_col as f32 * 34.0 {
+                    sim_y = y0;
+                    sim_x += 34.0;
+                }
+            }
+            if divider {
+                sim_y += 10.0;
+            }
+        }
+        let used_x: f32 = if sim_y > y0 { sim_x + 34.0 } else { sim_x };
+        let rail: Rect = Rect::from_min_max(pos2(edge + 4.0, y0 - 4.0), pos2(used_x + 3.0, deepest + 5.0));
+        let bg_at: egui::layers::ShapeIdx = painter.add(egui::Shape::Noop);
+        painter.set(bg_at, egui::Shape::rect_filled(rail, 10.0, theme::INK0));
+        painter.add(egui::Shape::rect_stroke(rail, 10.0, Stroke::new(1.0, theme::INK3), egui::StrokeKind::Inside));
         ui.interact(rail, egui::Id::new("view_rail_bg"), egui::Sense::click_and_drag());
-        let mut x: (f32, f32) = (area.left() + 7.0, y0);
+        let mut x: (f32, f32) = (edge + 7.0, y0);
         let step = move |at: &mut (f32, f32)| {
             at.1 += 34.0;
             if at.1 + 32.0 > y0 + per_col as f32 * 34.0 {
@@ -680,7 +697,7 @@ impl Engine {
             self.call(method, args, Rk::Mut);
             self.need_refresh = true;
         }
-        area.left() + 8.0
+        (area.left() + 8.0, rail.right())
     }
 
     /// Buttons that depend on the selected node: icons with a picture popup, after the always-there ones.
@@ -739,11 +756,8 @@ impl Engine {
                         (14, "H", "Stretch the middle column", violet),
                         (15, "Fill", "Fill the whole parent", Color32::from_rgb(110, 205, 130)),
                     ] {
-                        let (rect, resp) = ui.allocate_exact_size(vec2(if label == "Fill" { 46.0 } else { 30.0 }, 26.0), egui::Sense::click());
-                        let p = ui.painter();
-                        p.rect_filled(rect, 5.0, if resp.hovered() { theme::a(col, 70) } else { theme::a(col, 30) });
-                        p.text(rect.center(), egui::Align2::CENTER_CENTER, label, egui::FontId::new(12.0, theme::semibold()), col);
-                        if resp.on_hover_text(tip).clicked() {
+                        let _ = label;
+                        if theme::stretch_button(ui, value, col, tip).clicked() {
                             later.push(Act::Call("anchors", json!([sel.clone(), value]), Rk::Mut));
                             ui.close();
                         }

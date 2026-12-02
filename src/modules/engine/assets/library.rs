@@ -194,8 +194,22 @@ pub(super) fn new_scene_menu(ui: &mut egui::Ui, dir: &Path, acts: &mut Vec<Act>)
     }
 }
 
+/// Kiln's own working files (the kiln folder, story sources) stay out of the file list unless the person asks for them.
+pub(super) static SHOW_INTERNAL: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+fn show_internal() -> bool {
+    SHOW_INTERNAL.load(std::sync::atomic::Ordering::Relaxed)
+}
+
 fn hidden_folder(relative: &str) -> bool {
-    matches!(relative.split('/').next().unwrap_or(""), "addons" | "builds")
+    let first = relative.split('/').next().unwrap_or("");
+    matches!(first, "addons" | "builds") || (first == "kiln" && !relative.starts_with("kiln/editors") && !show_internal())
+}
+
+fn internal_file(path: &Path) -> bool {
+    !show_internal()
+        && (path.extension().is_some_and(|e| e.eq_ignore_ascii_case("kdlg"))
+            || path.file_name().is_some_and(|n| n.to_string_lossy().ends_with(".kiln.json")))
 }
 
 fn paint_folder(ctx: &egui::Context, painter: &egui::Painter, area: Rect, color: Color32, emblem: &str) {
@@ -679,7 +693,7 @@ impl Engine {
                 if let Some((first, _)) = inner.split_once('/') {
                     if !*is_dir {
                         *folders.entry(first.to_string()).or_default() +=
-                            usize::from(!path.extension().is_some_and(|ext| ext == "import" || ext == "uid"));
+                            usize::from(!path.extension().is_some_and(|ext| ext == "import" || ext == "uid") && !internal_file(path));
                     }
                     continue;
                 }
@@ -690,7 +704,7 @@ impl Engine {
             } else if *is_dir {
                 continue;
             }
-            if path.extension().is_some_and(|ext| ext == "import" || ext == "uid") {
+            if path.extension().is_some_and(|ext| ext == "import" || ext == "uid") || internal_file(path) {
                 continue;
             }
             let class: FileClass = file_class(path);

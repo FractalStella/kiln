@@ -10,7 +10,7 @@ pub(super) fn friendly(name: &str) -> String {
         .filter(|w| !w.is_empty())
         .map(|w| match w.to_ascii_lowercase().as_str() {
             "db" => "dB".to_string(),
-            "id" | "fps" | "uv" | "uv2" | "hdr" | "url" | "lod" | "aabb" | "gi" | "ssao" | "ssr" | "ssil" | "sdfgi" | "fov" | "msaa" | "fxaa" | "taa" | "dof" | "ui" => w.to_ascii_uppercase(),
+            "id" | "fps" | "uv" | "uv2" | "hdr" | "url" | "lod" | "aabb" | "gi" | "ssao" | "ssr" | "ssil" | "sdfgi" | "fov" | "msaa" | "fxaa" | "taa" | "dof" | "ui" | "h" | "v" => w.to_ascii_uppercase(),
             "2d" | "3d" => w.to_ascii_uppercase(),
             _ => w.to_string(),
         })

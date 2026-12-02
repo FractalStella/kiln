@@ -13,7 +13,7 @@ use widgets::*;
 pub use widgets::{
     ACTION_FILL, PLAY_FILL, STOP_FILL, CARD, CARD_HOVER, CARD_SEL, DANGER, EXPORT_WIDTH, FRAME, GOLD, PANEL_BG, SUCCESS, WARN, WELL, a_ember, accent, bar_row,
     color_rgb, color_rgba, danger, destroys, disclosure, drag_value, export_window, group, icon_btn, icon_btn_if, icon_menu, icon_text_button, main_button,
-    more_menu, named, parse_number, primary_button, quiet_button, section, segmented, segmented_rows, segmented_str, set_accent, slider, sub_menu,
+    more_menu, named, parse_number, primary_button, quiet_button, section, segmented, segmented_rows, segmented_str, set_accent, slider, sub_menu, stretch_symbol, stretch_button,
     small, tool_button, top_bar, tinted_icon_button, glyph_tint, infer_glyph, menu_item, editor_entry, btn,
 };
 mod chrome;

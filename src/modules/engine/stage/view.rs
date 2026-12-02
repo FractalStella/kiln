@@ -247,50 +247,12 @@ impl Engine {
         if let Some(t) = go {
             acts.push(Act::OpenScene(t));
         }
-        ui.separator();
-    }
-    fn play_cluster(&mut self, ui: &mut egui::Ui) {
-        if self.host.is_none() || self.xf.x.start_open || self.proj.is_none() {
-            return;
-        }
-        let ready: bool = self.host.as_ref().is_some_and(|h| h.is_ready());
-        let playing: bool = self.playing;
-        let paused: bool = self.xf.paused_game;
-        let mut cmds: super::menubar::Transport = Default::default();
-        theme::enabled_group(ui, ready, "The engine is still starting", |ui| {
-            ui.spacing_mut().item_spacing.x = 4.0;
-            let white: Color32 = Color32::WHITE;
-            if playing {
-                if play_chip(ui, "stop", "Stop", "Stop the game (Esc)", theme::STOP_FILL, white).clicked() {
-                    cmds.stop = true;
-                }
-                let (glyph, label, tip) = if paused { ("play", "Resume", "Carry on (F7)") } else { ("pause", "Pause", "Freeze the game (F7)") };
-                if play_chip(ui, glyph, label, tip, theme::INK3, if paused { theme::MOSS } else { theme::WARN }).clicked() {
-                    cmds.pause = true;
-                }
-                if play_chip(ui, "step_frame", "Step", "Run one frame (F8)", theme::INK3, theme::BONE).clicked() {
-                    cmds.step = true;
-                }
-            } else {
-                if play_chip(ui, "play", "Play", "Play the game: the project's main scene (F5)", theme::PLAY_FILL, white).clicked() {
-                    cmds.play = true;
-                }
-                if play_chip(ui, "play_scene", "Play scene", "Play only the scene that is open (F6)", theme::PLAY_FILL.gamma_multiply(0.45), Color32::from_rgb(170, 220, 150))
-                    .clicked()
-                {
-                    cmds.play_scene = true;
-                }
-            }
+        let scene_dir: PathBuf = self.project().unwrap_or_default();
+        theme::icon_menu(ui, "plus", "New scene: flat, 3D, screen or empty  Ctrl+N", |ui| {
+            super::library::new_scene_menu(ui, &scene_dir, acts);
         });
-        let t = &mut self.xf.x.tr_cmd;
-        t.stop |= cmds.stop;
-        t.pause |= cmds.pause;
-        t.step |= cmds.step;
-        t.play |= cmds.play;
-        t.play_scene |= cmds.play_scene;
         ui.separator();
     }
-
     fn draw_center_inner(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
         let docs_here = self.xf.x.ep.doc_open && self.xf.station == forge::Station::Code;
         if self.xf.station == forge::Station::Code && self.open_files.is_empty() && !docs_here {
@@ -301,7 +263,6 @@ impl Engine {
         let center = self.center;
         egui::Frame::NONE.inner_margin(egui::Margin::symmetric(8, 4)).show(ui, |ui| {
             ui.horizontal(|ui| {
-            self.play_cluster(ui);
             egui::ScrollArea::horizontal()
                 .id_salt("engine_center_tabs")
                 .auto_shrink([false, true])
@@ -317,10 +278,6 @@ impl Engine {
                         }
                         if self.xf.station != forge::Station::Code {
                             self.scene_tabs(ui, acts, dirty);
-                            let scene_dir: PathBuf = self.project().unwrap_or_default();
-                            theme::icon_menu(ui, "plus", "Create a scene: flat, 3D, screen or empty  Ctrl+N", |ui| {
-                                super::library::new_scene_menu(ui, &scene_dir, acts);
-                            });
                         }
                         for (i, f) in self.open_files.iter().enumerate() {
                             let n = f.path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
@@ -1492,18 +1449,6 @@ impl Engine {
 const SIDE_NAMES: [&str; 4] = ["Perspective", "Top", "Front", "Right"];
 
 struct SceneTab(usize);
-
-fn play_chip(ui: &mut egui::Ui, glyph_id: &str, label: &str, tip: &str, fill: Color32, fg: Color32) -> egui::Response {
-    let on: bool = ui.is_enabled();
-    let galley = ui.painter().layout_no_wrap(label.to_string(), egui::FontId::proportional(13.0), fg);
-    let (rect, resp) = ui.allocate_exact_size(vec2(galley.size().x + 40.0, 26.0), egui::Sense::click());
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, on, label));
-    let shade: Color32 = if !on { theme::INK2 } else if resp.hovered() { fill.gamma_multiply(1.25) } else { fill };
-    ui.painter().rect_filled(rect, 6.0, shade);
-    theme::glyph(ui.painter(), glyph_id, pos2(rect.left() + 15.0, rect.center().y), if on { fg } else { theme::BONE3 });
-    ui.painter().galley(pos2(rect.left() + 28.0, rect.center().y - galley.size().y / 2.0), galley, if on { fg } else { theme::BONE3 });
-    resp.on_hover_text(tip)
-}
 
 fn tab_chip(ui: &mut egui::Ui, selected: bool, text: &str, close_hint: &str) -> (bool, bool, egui::Response) {
     let font: egui::FontId = egui::FontId::proportional(13.0);

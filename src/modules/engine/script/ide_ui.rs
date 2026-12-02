@@ -748,8 +748,7 @@ impl Engine {
                 };
                 ui.label(egui::RichText::new(badge).color(theme::EMBER_HI).size(12.0));
                 let unsaved = f.text != f.saved;
-                let save = egui::RichText::new(if unsaved { "Save •" } else { "Save" }).color(if unsaved { theme::WARN } else { theme::BONE });
-                if ui.add(egui::Button::new(save).frame_when_inactive(unsaved)).on_hover_text("Ctrl+S").clicked() {
+                if theme::quiet_button(ui, if unsaved { "Save •" } else { "Save" }, "Ctrl+S").clicked() {
                     do_save = true;
                 }
                 if cs {

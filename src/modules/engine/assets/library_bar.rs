@@ -167,6 +167,10 @@ impl Engine {
                 }
             });
             ui.checkbox(&mut self.xf.x.lib_tree, "Folders beside the files");
+            let mut internal: bool = super::library::SHOW_INTERNAL.load(std::sync::atomic::Ordering::Relaxed);
+            if ui.checkbox(&mut internal, "Show Kiln's own files").on_hover_text("The kiln folder and story sources (.kdlg) are Kiln's working files, hidden unless you want them").changed() {
+                super::library::SHOW_INTERNAL.store(internal, std::sync::atomic::Ordering::Relaxed);
+            }
             if self.xf.lib_view == 0 {
                 ui.horizontal(|ui| {
                     ui.label("Picture size");
