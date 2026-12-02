@@ -77,7 +77,7 @@ pub fn check(ctx: &eframe::egui::Context) {
                 ver,
                 url,
                 scripts: link(crate::blender_scripts::ASSET),
-                notes: v["body"].as_str().unwrap_or("").chars().take(600).collect(),
+                notes: v["body"].as_str().unwrap_or("").chars().take(4000).collect(),
             })
         })();
         set(r.unwrap_or_else(State::Failed));

@@ -1245,15 +1245,52 @@ fn update_ui(ui: &mut egui::Ui) {
     let ctx = ui.ctx().clone();
     match update::state() {
         State::Available { ver, notes, .. } => {
+            let flag = egui::Id::new("update_window_open");
             if ui
                 .add_sized(
                     [112.0, 26.0],
                     egui::Button::new(egui::RichText::new(format!("Update to {ver}")).strong()).fill(theme::ACTION_FILL),
                 )
-                .on_hover_text(if notes.is_empty() { "Download and install the new version".to_string() } else { notes })
+                .on_hover_text("See what is new before you install")
                 .clicked()
             {
-                update::install(&ctx);
+                ctx.data_mut(|d| d.insert_temp(flag, true));
+            }
+            if ctx.data(|d| d.get_temp::<bool>(flag)).unwrap_or(false) {
+                let mut open = true;
+                let mut install = false;
+                egui::Window::new(format!("Kiln {ver} is ready")).open(&mut open).collapsible(false).resizable(true).default_width(460.0).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(&ctx, |ui| {
+                    theme::dialog_look(ui);
+                    ui.label(egui::RichText::new(format!("You have {}. Nothing is downloaded until you press Install update.", update::VERSION)).color(theme::BONE2));
+                    ui.add_space(6.0);
+                    egui::ScrollArea::vertical().max_height(320.0).show(ui, |ui| {
+                        for line in notes.lines() {
+                            let t = line.trim();
+                            if t.is_empty() {
+                                ui.add_space(4.0);
+                            } else if let Some(h) = t.strip_prefix("**").and_then(|x| x.strip_suffix("**")) {
+                                ui.label(egui::RichText::new(h).strong().color(theme::BONE));
+                            } else {
+                                ui.add(egui::Label::new(egui::RichText::new(t.trim_start_matches("- ")).size(12.0).color(theme::BONE2)).wrap());
+                            }
+                        }
+                    });
+                    ui.add_space(8.0);
+                    ui.horizontal(|ui| {
+                        if ui.add(egui::Button::new(egui::RichText::new("Install update").strong()).fill(theme::ACTION_FILL).min_size(egui::vec2(130.0, 28.0))).clicked() {
+                            install = true;
+                        }
+                        if ui.button("Later").clicked() {
+                            ctx.data_mut(|d| d.insert_temp(flag, false));
+                        }
+                    });
+                });
+                if install {
+                    ctx.data_mut(|d| d.insert_temp(flag, false));
+                    update::install(&ctx);
+                } else if !open {
+                    ctx.data_mut(|d| d.insert_temp(flag, false));
+                }
             }
         }
         State::Downloading { .. } => {

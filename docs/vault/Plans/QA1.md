@@ -2,7 +2,7 @@
 Rule: work through these one by one, commit and push each fix, no tests until all are done (then ONE full run). Tick here and add the date; finished lines also go to GapsDone.md.
 
 ## Install, update, run
-- [ ] Q1 Update check: "Install update" is not shown, the update downloads at once. Show what is new and an Install button; download only after the click.
+- [x] Q1 (2026-12-02) Update check: "Install update" is not shown, the update downloads at once. Show what is new and an Install button; download only after the click.
 - [x] Q2 (2026-12-02) Windows setup fails: PowerShell cannot save the Desktop shortcut (DirectoryNotFound: Desktop folder redirected/missing, e.g. OneDrive). No admin prompt either (per-user install is fine, but the shortcut must use the real Desktop path and a missing Desktop must not fail the install).
 - [ ] Q11 Code Run: a net8.0 app fails ("install or update .NET"): Kiln's own dotnet has only 10.0. Roll forward to the newest runtime and prefer a system .NET that has the framework.
 - [ ] Q41 Forge: with a breakpoint set the game never launches (loads forever). When a breakpoint is hit, show where it stopped in the code, with the usual debugger behaviour.
