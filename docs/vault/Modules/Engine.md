@@ -124,3 +124,4 @@ Host changes of the same night: READY 2 protocol version, input via `Input.parse
 - 2026-12-02: node editor: Shift+drag select, Ctrl+G groups, double-click a line to bend it (see Decisions "Node editors share one kit").
 
 - 2026-12-02: Forge review vs Godot/VS Code: aligned inspector grid, single resource field, inline error messages, browsable docs, 3 checker false alarms fixed.
+- 2026-12-02: Inspector side tabs (rail) restored per owner; Godot look kept inside each page (class band, collapsible groups, spin fields, pickers).

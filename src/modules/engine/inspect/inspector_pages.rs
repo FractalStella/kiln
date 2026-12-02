@@ -126,45 +126,6 @@ fn pins_file() -> Option<PathBuf> {
     crate::shell::data_dir(cfg!(test)).map(|d| d.join("inspector_pins.json"))
 }
 
-fn subheading(ui: &mut egui::Ui, text: &str) {
-    ui.add_space(8.0);
-    ui.horizontal(|ui| {
-        ui.add(
-            egui::Label::new(RichText::new(text.to_uppercase()).font(FontId::new(11.0, theme::semibold())).color(theme::BONE3)).truncate(),
-        );
-        let (line, _) = ui.allocate_exact_size(vec2(ui.available_width().max(0.0), 12.0), Sense::hover());
-        if line.width() > 6.0 {
-            ui.painter().hline(line.x_range(), line.center().y, Stroke::new(1.0, theme::LINE));
-        }
-    });
-    ui.add_space(2.0);
-}
-
-fn page_head(ui: &mut egui::Ui, title: &str, colour: Color32, changed: usize) {
-    let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), STOP_HEIGHT), Sense::hover());
-    let painter = ui.painter_at(rect);
-    let left = rect.left() + 10.0;
-    let note = if changed == 0 { String::new() } else { format!("{changed} changed") };
-    let note_width = if note.is_empty() {
-        0.0
-    } else {
-        painter.layout_no_wrap(note.clone(), FontId::proportional(11.0), theme::EMBER_HI).size().x + 10.0
-    };
-    let room = (rect.width() - 20.0 - note_width).max(20.0);
-    let name = theme::elide(&painter, title, &FontId::new(16.0, theme::semibold()), room, false);
-    painter.text(pos2(left, rect.center().y), egui::Align2::LEFT_CENTER, name, FontId::new(16.0, theme::semibold()), colour);
-    if !note.is_empty() {
-        painter.text(
-            pos2(rect.right() - 10.0, rect.center().y),
-            egui::Align2::RIGHT_CENTER,
-            note,
-            FontId::proportional(11.0),
-            theme::EMBER_HI,
-        );
-    }
-    painter.hline(rect.x_range(), rect.bottom() - 0.5, Stroke::new(1.0, theme::LINE));
-}
-
 fn rail_stop(ui: &mut egui::Ui, stop: &Stop, on: bool) -> bool {
     let (rect, response) = ui.allocate_exact_size(vec2(RAIL_WIDTH, STOP_HEIGHT), Sense::click());
     let painter = ui.painter_at(rect);
@@ -328,42 +289,112 @@ impl Engine {
         ui: &mut egui::Ui,
         sections: &[Section],
         stops: &[Stop],
-        _page: &str,
-        _pins: &[String],
+        page: &str,
+        pins: &[String],
         filtering: bool,
         salt: &str,
         want: &mut Option<String>,
         pk: &Pk,
         acts: &mut Vec<Act>,
     ) -> Option<String> {
-        egui::ScrollArea::vertical().id_salt(("eng_props_list", salt)).auto_shrink([false, false]).show(ui, |ui| {
-            egui::Frame::NONE.inner_margin(egui::Margin { left: 4, right: 6, top: 2, bottom: 12 }).show(ui, |ui| {
-                ui.set_width(ui.available_width());
-                if !filtering {
-                    self.special_cards(ui, acts);
-                }
-                let mut any = false;
-                for (index, section) in sections.iter().enumerate() {
-                    if section.2.iter().all(|g| g.1.is_empty()) {
-                        continue;
+        let mut go: Option<String> = None;
+        let full = ui.available_rect_before_wrap();
+        ui.painter().hline(full.x_range(), full.top() + 0.5, Stroke::new(1.0, theme::LINE));
+        let rail = Rect::from_min_max(full.min, pos2(full.min.x + RAIL_WIDTH, full.max.y));
+        let rest = Rect::from_min_max(pos2(rail.max.x, full.min.y), full.max);
+        ui.allocate_rect(full, Sense::hover());
+        ui.painter().rect_filled(rail, CornerRadius { sw: 4, ..Default::default() }, RAIL_BG);
+        ui.painter().vline(rail.right() - 0.5, rail.y_range(), Stroke::new(1.0, theme::LINE));
+        ui.scope_builder(egui::UiBuilder::new().max_rect(rail).id_salt("insp_rail"), |ui| {
+            ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
+            egui::ScrollArea::vertical()
+                .id_salt("insp_rail_scroll")
+                .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
+                .auto_shrink([false, false])
+                .show(ui, |ui| {
+                    for stop in stops {
+                        if rail_stop(ui, stop, !filtering && stop.key == page) {
+                            go = Some(stop.key.clone());
+                        }
                     }
-                    any = true;
-                    let stop = stops.iter().find(|s| s.which == Which::Class(index));
-                    let title = if section.1.is_empty() { "Other" } else { section.1.as_str() };
-                    class_band(ui, title, stop.map_or(Glyph::Generic, |s| s.glyph), stop.map_or(theme::BONE2, |s| s.colour));
-                    self.class_page(ui, section, salt, want, pk, acts, filtering);
+                });
+        });
+        if !ui.ctx().text_edit_focused() {
+            const KEYS: [egui::Key; 9] = [
+                egui::Key::Num1,
+                egui::Key::Num2,
+                egui::Key::Num3,
+                egui::Key::Num4,
+                egui::Key::Num5,
+                egui::Key::Num6,
+                egui::Key::Num7,
+                egui::Key::Num8,
+                egui::Key::Num9,
+            ];
+            for (index, stop) in stops.iter().enumerate().take(9) {
+                if ui.input_mut(|i| i.consume_key(egui::Modifiers::ALT, KEYS[index])) {
+                    go = Some(stop.key.clone());
                 }
-                if filtering && !any {
-                    ui.add_space(10.0);
-                    ui.label(RichText::new("No property has that name").color(theme::BONE3));
-                }
-                if !filtering {
-                    self.script_card(ui, acts);
-                    self.metadata_form(ui, salt, acts);
-                }
+            }
+        }
+        ui.scope_builder(egui::UiBuilder::new().max_rect(rest).id_salt("insp_page"), |ui| {
+            let shown = stops.iter().find(|s| s.key == page);
+            egui::ScrollArea::vertical().id_salt(("eng_props", page)).auto_shrink([false, false]).show(ui, |ui| {
+                egui::Frame::NONE.inner_margin(egui::Margin { left: 4, right: 6, top: 0, bottom: 12 }).show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    if filtering {
+                        let mut any = false;
+                        for (index, section) in sections.iter().enumerate() {
+                            if section.2.iter().all(|g| g.1.is_empty()) {
+                                continue;
+                            }
+                            any = true;
+                            let stop = stops.iter().find(|s| s.which == Which::Class(index));
+                            let title = if section.1.is_empty() { "Other" } else { section.1.as_str() };
+                            class_band(ui, title, stop.map_or(Glyph::Generic, |s| s.glyph), stop.map_or(theme::BONE2, |s| s.colour));
+                            self.class_page(ui, section, salt, want, pk, acts, true);
+                        }
+                        if !any {
+                            ui.add_space(10.0);
+                            ui.label(RichText::new("No property has that name").color(theme::BONE3));
+                        }
+                        return;
+                    }
+                    let Some(stop) = shown else { return };
+                    match stop.which {
+                        Which::Main => {
+                            class_band(ui, "Main", stop.glyph, theme::EMBER_HI);
+                            self.special_cards(ui, acts);
+                            let (changed, pinned, everyday) = main_rows(sections, pins);
+                            for (title, list, open) in [("You Changed", changed, true), ("Pinned", pinned, true), ("Everyday", everyday, true)] {
+                                if list.is_empty() {
+                                    continue;
+                                }
+                                let id = egui::Id::new(("main_group", title));
+                                if group_head(ui, id, title, open) {
+                                    ui.indent(id, |ui| self.rows(ui, &list, salt, want, pk, acts));
+                                }
+                            }
+                            ui.add_space(8.0);
+                            self.script_card(ui, acts);
+                        }
+                        Which::Class(i) => {
+                            class_band(ui, &sections[i].1, stop.glyph, stop.colour);
+                            if matches!(sections[i].1.as_str(), "Sprite2D" | "Sprite3D" | "TextureRect") && self.card_shows_texture() {
+                                self.sprite_card(ui, acts);
+                            }
+                            self.class_page(ui, &sections[i], salt, want, pk, acts, false);
+                        }
+                        Which::Script => {
+                            class_band(ui, "Script", stop.glyph, stop.colour);
+                            self.script_card(ui, acts);
+                            self.metadata_form(ui, salt, acts);
+                        }
+                    }
+                });
             });
         });
-        None
+        go
     }
 }
 
