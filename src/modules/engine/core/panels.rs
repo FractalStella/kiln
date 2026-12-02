@@ -2316,6 +2316,9 @@ impl Engine {
             self.xf.x.recent_nodes.insert(0, class);
             self.xf.x.recent_nodes.truncate(8);
         }
+        if self.dlg.as_ref().is_some_and(|d| !matches!(d, Dlg::Unsaved(_))) && theme::pressed_outside_windows(ctx) {
+            close = true;
+        }
         if close {
             self.dlg = None;
         }

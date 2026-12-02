@@ -97,3 +97,9 @@ pub fn autofocus(r: &egui::Response) {
 pub fn focus(ctx: &egui::Context, id: egui::Id) {
     ctx.memory_mut(|m| m.request_focus(id));
 }
+
+/// True on the frame the pointer is pressed on the plain background, outside every window and popup: floating windows close on it.
+pub fn pressed_outside_windows(ctx: &egui::Context) -> bool {
+    ctx.input(|i| i.pointer.primary_pressed())
+        && ctx.input(|i| i.pointer.interact_pos()).is_some_and(|p| ctx.layer_id_at(p).is_some_and(|l| l.order == egui::Order::Background))
+}

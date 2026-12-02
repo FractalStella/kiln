@@ -60,7 +60,7 @@ impl Shell {
             self.tabs[i] = self.fresh_tab(i);
             tabs::notify(tabs::Level::Error, format!("{} hit a problem and was reopened", m.title));
         }
-        if !open || esc {
+        if !open || esc || theme::pressed_outside_windows(ctx) {
             self.sheet = None;
         }
     }
@@ -128,7 +128,7 @@ impl Shell {
                 });
                 ui.small("Ctrl + and Ctrl - also change the interface size. Saved on this computer.");
             });
-        self.show_prefs = open;
+        self.show_prefs = open && !theme::pressed_outside_windows(ctx);
     }
 
     pub(super) fn palette_window(&mut self, ctx: &egui::Context) {

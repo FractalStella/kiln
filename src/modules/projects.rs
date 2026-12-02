@@ -1337,7 +1337,11 @@ impl Projects {
             egui::Window::new("New project").collapsible(false).resizable(false).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(
                 &ctx,
                 |ui| {
-                    ui.add(egui::TextEdit::singleline(&mut f.name).hint_text("Project name").desired_width(300.0));
+                    let name_box = ui.add(egui::TextEdit::singleline(&mut f.name).hint_text("Project name").desired_width(300.0));
+                    theme::autofocus(&name_box);
+                    if err.is_none() && theme::submitted(ui, &name_box) {
+                        create = true;
+                    }
                     egui::ComboBox::from_id_salt("proj_tpl").selected_text(core::TEMPLATES[f.template].1).width(300.0).show_ui(ui, |ui| {
                         for (i, t) in core::TEMPLATES.iter().enumerate() {
                             ui.selectable_value(&mut f.template, i, t.1);

@@ -35,7 +35,7 @@ use spacing::*;
 pub use spacing::{DENSITIES, density, set_density};
 pub use spacing::{
     GAP, LABEL_W, ROW_H, autofocus, cell_label, enter_ctx, enter_pressed, esc_pressed, focus, grid, hit_rules, row, sbtn, sbtn_on,
-    spacing_rules, submitted,
+    spacing_rules, submitted, pressed_outside_windows,
 };
 
 pub const DEEP: Color32 = Color32::from_rgb(11, 8, 8);

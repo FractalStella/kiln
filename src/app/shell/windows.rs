@@ -17,7 +17,7 @@ impl Shell {
                     if h.is_empty() { ui.weak("no shortcuts listed"); } else { ui.monospace(h); } }
             });
         });
-        self.help = open;
+        self.help = open && !(self.help && theme::pressed_outside_windows(ctx));
     }
 
     pub(super) fn session_windows(&mut self, ctx: &egui::Context) {
