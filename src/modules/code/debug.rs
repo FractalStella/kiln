@@ -72,7 +72,7 @@ impl Code {
     pub(super) fn debug_start(&mut self, ctx: &egui::Context) {
         let Some(root) = self.root.clone() else { return };
         let file = self.current().map(|d| d.path.clone());
-        let Some(project) = crate::csharp::project_file(&root) else {
+        let Some(project) = super::run::find_csproj_for(&root, file.as_deref()) else {
             if root.join("Cargo.toml").is_file() {
                 self.debug_cargo(ctx, root);
             } else if let Some(f) = file.filter(|f| f.extension().is_some_and(|e| e == "py")) {

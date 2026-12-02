@@ -50,7 +50,7 @@ impl Code {
             self.tried.insert(key.clone(), Instant::now());
             let wake = ctx.clone();
             if key == "csharp" {
-                if let (Some(setup), Some(project)) = (crate::csharp::setup(), crate::csharp::project_file(&root)) {
+                if let (Some(setup), Some(project)) = (crate::csharp::setup(), super::run::find_project(&root)) {
                     if setup.dotnet_binary().is_file() && setup.language_server().is_file() {
                         self.servers.insert(key.clone(), Server::start(setup, root, project, move || wake.request_repaint()));
                     }
@@ -98,7 +98,7 @@ impl Code {
             return Some(s.status());
         }
         if key == "csharp" {
-            return Some(if self.root.as_deref().and_then(crate::csharp::project_file).is_none() {
+            return Some(if self.root.as_deref().and_then(super::run::find_project).is_none() {
                 "C#: no .csproj in this folder".into()
             } else {
                 "C#: not installed. Settings, under Storage, can add it".into()

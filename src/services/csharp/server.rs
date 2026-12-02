@@ -945,7 +945,12 @@ impl Server {
                     .unwrap_or_default();
                 self.send(json!({"method": "initialized", "params": {}}));
                 if self.roslyn {
-                    self.send(json!({"method": "project/open", "params": {"projects": [uri(&self.project)]}}));
+                    let sln = self.project.extension().is_some_and(|e| e == "sln" || e == "slnx");
+                    if sln {
+                        self.send(json!({"method": "solution/open", "params": {"solution": uri(&self.project)}}));
+                    } else {
+                        self.send(json!({"method": "project/open", "params": {"projects": [uri(&self.project)]}}));
+                    }
                     self.state = State::Loading;
                 } else {
                     self.state = State::Ready;

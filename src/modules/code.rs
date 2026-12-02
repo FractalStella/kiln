@@ -594,7 +594,7 @@ impl Code {
 
     pub fn run_watch(&mut self, ctx: &egui::Context) {
         let Some(root) = self.root.clone() else { return };
-        let Some(project) = crate::csharp::project_file(&root) else {
+        let Some(project) = run::find_csproj_for(&root, self.current().map(|d| d.path.as_path())) else {
             self.output.push("Hot reload needs a .csproj in this folder".into());
             return;
         };
@@ -623,7 +623,7 @@ impl Code {
     pub fn check_all(&mut self, ctx: &egui::Context) {
         let Some(root) = self.root.clone() else { return };
         self.save_all();
-        let (program, args, dotnet): (PathBuf, Vec<String>, bool) = if let Some(p) = crate::csharp::project_file(&root) {
+        let (program, args, dotnet): (PathBuf, Vec<String>, bool) = if let Some(p) = run::find_project(&root) {
             let (d, ok) = run::dotnet_program();
             (d, vec!["build".into(), p.display().to_string(), "-nologo".into(), "-v".into(), "q".into()], ok)
         } else if root.join("Cargo.toml").is_file() {

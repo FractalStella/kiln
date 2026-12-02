@@ -20,10 +20,61 @@ pub fn dotnet_program() -> (PathBuf, bool) {
     }
 }
 
+fn shallow(dir: &Path, depth: usize, exts: &[&str], out: &mut Vec<PathBuf>) {
+    let Ok(read) = std::fs::read_dir(dir) else { return };
+    let mut entries: Vec<PathBuf> = read.flatten().map(|e| e.path()).collect();
+    entries.sort();
+    for p in &entries {
+        if p.is_file() && p.extension().and_then(|e| e.to_str()).is_some_and(|e| exts.contains(&e.to_ascii_lowercase().as_str())) {
+            out.push(p.clone());
+        }
+    }
+    if depth > 0 {
+        for p in entries.iter().filter(|p| p.is_dir()) {
+            let name = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+            if !super::tree::SKIP.contains(&name.as_str()) {
+                shallow(p, depth - 1, exts, out);
+            }
+        }
+    }
+}
+
+pub fn find_project(root: &Path) -> Option<PathBuf> {
+    let mut found = Vec::new();
+    shallow(root, 3, &["sln", "slnx"], &mut found);
+    if let Some(s) = found.into_iter().min_by_key(|p| p.components().count()) {
+        return Some(s);
+    }
+    let mut found = Vec::new();
+    shallow(root, 3, &["csproj"], &mut found);
+    found.into_iter().min_by_key(|p| p.components().count())
+}
+
+pub fn find_csproj_for(root: &Path, file: Option<&Path>) -> Option<PathBuf> {
+    if let Some(f) = file {
+        let mut dir = f.parent();
+        while let Some(d) = dir {
+            if !d.starts_with(root) {
+                break;
+            }
+            let mut here = Vec::new();
+            shallow(d, 0, &["csproj"], &mut here);
+            if let Some(p) = here.into_iter().next() {
+                return Some(p);
+            }
+            dir = d.parent();
+        }
+    }
+    let mut all = Vec::new();
+    shallow(root, 3, &["csproj"], &mut all);
+    let runnable = all.iter().find(|p| std::fs::read_to_string(p).is_ok_and(|t| t.contains("<OutputType>Exe") || t.contains("Microsoft.NET.Sdk.Web") || t.contains("WinExe")));
+    runnable.cloned().or_else(|| all.into_iter().next())
+}
+
 pub fn plan_for(root: &Path, file: Option<&Path>) -> Option<Plan> {
     let dotnet = || dotnet_program().0;
     let ext = file.and_then(|f| f.extension()).and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
-    if let Some(project) = crate::csharp::project_file(root) {
+    if let Some(project) = find_csproj_for(root, file) {
         let name = project.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
         return Some(Plan {
             program: dotnet(),

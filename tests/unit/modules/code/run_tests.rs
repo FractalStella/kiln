@@ -61,3 +61,21 @@ fn short_compiler_lines_become_problems() {
     assert!(w.warn);
     assert!(short_problem("Compiling x v0.1.0", &root).is_none());
 }
+
+#[test]
+fn solutions_and_nested_projects_are_found() {
+    let dir = temp("nested");
+    std::fs::create_dir_all(dir.join("Zirk").join("Controllers")).unwrap();
+    std::fs::create_dir_all(dir.join("Tests")).unwrap();
+    std::fs::write(dir.join("Zirk.sln"), "").unwrap();
+    std::fs::write(dir.join("Zirk").join("Zirk.csproj"), "<Project><PropertyGroup><OutputType>Exe</OutputType></PropertyGroup></Project>").unwrap();
+    std::fs::write(dir.join("Tests").join("Tests.csproj"), "<Project />").unwrap();
+    assert_eq!(find_project(&dir), Some(dir.join("Zirk.sln")));
+    let file = dir.join("Zirk").join("Controllers").join("Auth.cs");
+    assert_eq!(find_csproj_for(&dir, Some(&file)), Some(dir.join("Zirk").join("Zirk.csproj")));
+    assert_eq!(find_csproj_for(&dir, None), Some(dir.join("Zirk").join("Zirk.csproj")));
+    let plan = plan_for(&dir, Some(&file)).unwrap();
+    assert!(plan.args[2].ends_with("Zirk.csproj"));
+    std::fs::remove_file(dir.join("Zirk.sln")).unwrap();
+    assert_eq!(find_project(&dir), Some(dir.join("Tests").join("Tests.csproj")));
+}
