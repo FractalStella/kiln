@@ -323,6 +323,7 @@ pub(crate) fn kiln_extra_diags(project: &Path, file: &Path, text: &str) -> Vec<D
     }
     out.extend(missing_file_diags(project, text));
     out.extend(unknown_group_diags(project, text));
+    out.extend(unknown_animation_diags(project, text));
     let runtime = if file.extension().is_some_and(|e| e == "kn") { file.with_extension("gd") } else { file.to_path_buf() };
     if file.extension().is_some_and(|e| e == "gd" || e == "kn")
         && let Ok(rel) = runtime.strip_prefix(project)
@@ -406,6 +407,87 @@ pub(crate) fn unknown_group_diags(project: &Path, text: &str) -> Vec<Diag> {
                 code: None,
             });
         }
+    }
+    out
+}
+
+const ANIMATION_CALLS: [&str; 6] = [".play(", ".play_backwards(", ".queue(", ".Play(", ".PlayBackwards(", ".Queue("];
+
+fn animation_candidates(text: &str) -> Vec<(u32, u32, String)> {
+    let mut out = vec![];
+    for (line_no, line) in text.lines().enumerate() {
+        for call in ANIMATION_CALLS {
+            let mut from = 0;
+            while let Some(found) = line[from..].find(call) {
+                let open = from + found + call.len();
+                from = open;
+                let rest = line[open..].trim_start();
+                let rest = rest.strip_prefix('&').unwrap_or(rest);
+                let Some(after) = rest.strip_prefix('"') else { continue };
+                let Some(close) = after.find('"') else { continue };
+                let name = &after[..close];
+                if name.is_empty() || name.contains(['%', '{']) {
+                    continue;
+                }
+                let col = line[..line.len() - after.len()].chars().count() as u32;
+                out.push((line_no as u32, col, name.to_string()));
+            }
+        }
+    }
+    out
+}
+
+fn animation_names_in_scenes(project: &Path) -> std::collections::HashSet<String> {
+    let mut names: std::collections::HashSet<String> = ["RESET".to_string()].into();
+    for scene in super::scene_ops::project_files(project, &["tscn", "tres"]) {
+        let text = std::fs::read_to_string(project.join(scene.trim_start_matches("res://"))).unwrap_or_default();
+        for line in text.lines() {
+            let line = line.trim();
+            if let Some(v) = line.strip_prefix("resource_name = \"") {
+                names.extend(v.split('"').next().map(String::from));
+            }
+            if let Some(at) = line.find("\"name\": &\"") {
+                names.extend(line[at + 10..].split('"').next().map(String::from));
+            }
+            if line.ends_with("SubResource(\"Animation") || line.contains("\": SubResource(\"Animation") {
+                names.extend(line.trim_start_matches('&').strip_prefix('"').and_then(|l| l.split('"').next()).map(|n| n.rsplit('/').next().unwrap_or(n).to_string()));
+            }
+        }
+    }
+    names
+}
+
+/// Warnings for `anim.play("walk")` when no scene has an animation called "walk": it does nothing and only prints an error while running.
+pub(crate) fn unknown_animation_diags(project: &Path, text: &str) -> Vec<Diag> {
+    let candidates = animation_candidates(text);
+    if candidates.is_empty() {
+        return vec![];
+    }
+    let known = animation_names_in_scenes(project);
+    let mut script_cache: Option<Vec<String>> = None;
+    let mut out = vec![];
+    for (line, col, name) in candidates {
+        let base = name.rsplit('/').next().unwrap_or(&name).to_string();
+        if known.contains(&name) || known.contains(&base) {
+            continue;
+        }
+        let texts = script_cache.get_or_insert_with(|| {
+            let mut files = vec![];
+            super::hub::walk_files_pub(project, project, &mut files, &["gd", "kn", "cs"]);
+            files.iter().filter_map(|f| std::fs::read_to_string(f).ok()).filter(|t| t.contains("add_animation") || t.contains("AddAnimation") || t.contains("add_animation_library") || t.contains("Animation.new") || t.contains("SpriteFrames")).collect()
+        });
+        let wanted = format!("\"{base}\"");
+        if texts.iter().any(|t| t.contains(&wanted)) {
+            continue;
+        }
+        out.push(Diag {
+            line,
+            col,
+            end: col + name.chars().count() as u32,
+            msg: format!("No scene has an animation called \"{name}\", so this plays nothing. Check the spelling"),
+            warn: true,
+            code: None,
+        });
     }
     out
 }

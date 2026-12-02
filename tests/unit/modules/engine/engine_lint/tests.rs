@@ -59,3 +59,21 @@ fn a_group_nobody_uses_is_warned_about_but_known_groups_are_not() {
     assert_eq!(&text.lines().nth(3).unwrap()[found[0].col as usize..found[0].end as usize], "enemys");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn an_animation_no_scene_has_is_warned_about_but_known_ones_are_not() {
+    let dir = std::env::temp_dir().join(format!("kiln-anims-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("project.godot"), "config_version=5\n").unwrap();
+    std::fs::write(
+        dir.join("main.tscn"),
+        "[gd_scene format=3]\n\n[sub_resource type=\"Animation\" id=\"Animation_a\"]\n\n[sub_resource type=\"AnimationLibrary\" id=\"AnimationLibrary_b\"]\n_data = {\n&\"RESET\": SubResource(\"Animation_a\"),\n&\"walk\": SubResource(\"Animation_a\")\n}\n\n[sub_resource type=\"SpriteFrames\" id=\"SpriteFrames_c\"]\nanimations = [{\n\"frames\": [],\n\"loop\": true,\n\"name\": &\"idle\",\n\"speed\": 5.0\n}]\n\n[node name=\"Main\" type=\"Node\"]\n",
+    )
+    .unwrap();
+    let text = "func f():\n\t$AnimationPlayer.play(\"walk\")\n\t$Sprite.play(\"idle\")\n\t$AnimationPlayer.play(\"wlak\")\n\t$AnimationPlayer.play(name)\n";
+    let found = super::unknown_animation_diags(&dir, text);
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert_eq!(&text.lines().nth(found[0].line as usize).unwrap()[found[0].col as usize..found[0].end as usize], "wlak");
+    let _ = std::fs::remove_dir_all(&dir);
+}
