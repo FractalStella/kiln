@@ -690,6 +690,18 @@ impl DialogueTab {
             if let Some(o) = c["portraits"].as_object() {
                 for (pname, path) in o {
                     let file = dir.join(path.as_str().unwrap_or(""));
+                    let known: Option<u32> = self
+                        .d
+                        .characters
+                        .iter()
+                        .find(|x| x.id == ch.id)
+                        .and_then(|x| x.portraits.iter().find(|q| q.name == *pname))
+                        .and_then(|q| q.tex)
+                        .filter(|t| self.images.list.iter().any(|i| i.id == *t));
+                    if known.is_some() {
+                        ch.portraits.push(Portrait { name: pname.clone(), tex: known });
+                        continue;
+                    }
                     let tex = crate::imgfmt::open(&file).ok().map(|im| {
                         let r = im.to_rgba8();
                         let (w, h) = (r.width(), r.height());
