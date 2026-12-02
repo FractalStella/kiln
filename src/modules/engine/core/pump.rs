@@ -328,6 +328,7 @@ impl Engine {
                         self.anim_for.clear();
                     }
                     self.xf.mode2d = false;
+                    self.xf.force3d = false;
                     self.xf.x.view_open_at = Some(Instant::now());
                     self.xf.x.view_frame_for.clear();
                     self.xf.x.view_kicks = 0;

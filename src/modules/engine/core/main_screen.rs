@@ -14,7 +14,7 @@ impl Engine {
             Screen::Game
         } else if self.center > 0 || self.xf.station == forge::Station::Code {
             Screen::Script
-        } else if self.xf.mode2d || self.scene.as_ref().is_some_and(|s| !s.is3d) {
+        } else if self.xf.mode2d || (self.scene.as_ref().is_some_and(|s| !s.is3d) && !self.xf.force3d) {
             Screen::Flat
         } else {
             Screen::Space
@@ -32,8 +32,14 @@ impl Engine {
                     self.xf.mode2d = flat;
                     self.call("view_mode", json!([if flat { "2d" } else { "3d" }]), Rk::Quiet);
                     self.send_cams();
-                } else if !has_space && !flat && self.scene.is_some() {
-                    notify(Level::Info, "This scene is flat: open a 3D scene to use the 3D screen");
+                } else if !has_space && self.scene.is_some() {
+                    self.xf.force3d = !flat;
+                    self.xf.mode2d = false;
+                    self.call("view_mode", json!([if flat { "2d" } else { "3d" }]), Rk::Quiet);
+                    self.send_cams();
+                    if !flat {
+                        notify(Level::Info, "This scene has only flat nodes: the 3D screen shows an empty world. Add 3D nodes to fill it");
+                    }
                 }
             }
             Screen::Script => {

@@ -27,7 +27,7 @@ Rule: work through these one by one, commit and push each fix, no tests until al
 - [x] Q24 (2026-12-02: method name field + default already existed; now the script opens at the new method after Connect) Connecting a signal must create the handler method in the script, Godot's flow (dialog with method name, then jump to it).
 - [x] Q25 (2026-12-02) Inspector: drop the side tabs, one long list (owner overrides the earlier "keep the side tabs" rule).
 - [x] Q26 (2026-12-02) Names: "Wiring" -> "Signals", "Main"/"Everyday" -> Godot's own naming or something plain.
-- [ ] Q28 2D and 3D in one project/scene like Godot (no 2D-only or 3D-only lock).
+- [x] Q28 (2026-12-02: the 3D screen works for flat scenes, empty world; render checked) 2D and 3D in one project/scene like Godot (no 2D-only or 3D-only lock).
 - [ ] Q34 Export: a template that is already selected cannot be selected again.
 - [x] Q35 (2026-12-02: export preset shows the game icon and warns when it is the Kiln logo) Exported games use the Kiln icon by default.
 - [x] Q36 (2026-12-02: the marker file now explains itself) The .kiln-build file next to exports: explain or stop writing it.

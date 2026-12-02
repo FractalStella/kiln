@@ -369,7 +369,7 @@ impl Engine {
         let ctx = ui.ctx().clone();
         let ppp = ctx.pixels_per_point();
         let scene3 = self.scene.as_ref().is_some_and(|s| s.is3d);
-        let is3d = scene3 && !self.xf.mode2d;
+        let is3d = (scene3 || self.xf.force3d) && !self.xf.mode2d;
         let avail = ui.available_rect_before_wrap();
         let want = {
             let (w, h) = ((avail.width() * ppp).clamp(320.0, 2560.0), (avail.height() * ppp).clamp(240.0, 1600.0));

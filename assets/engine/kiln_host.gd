@@ -208,8 +208,11 @@ func _clear_scene():
 
 func _setup_cam():
 	mode2d = false
+	force3d = false
 	view.disable_3d = false
-	var is3 := scene is Node3D
+	_build_cam(scene is Node3D)
+
+func _build_cam(is3: bool):
 	if is3 and cam3 == null:
 		cam3 = Camera3D.new()
 		cam3.name = "KilnCam"
@@ -234,13 +237,22 @@ func _setup_cam():
 	_apply_canvas_cull()
 
 var mode2d := false
+var force3d := false
+
+func _view3() -> bool:
+	return (scene is Node3D or force3d) and not mode2d
 
 func _apply_canvas_cull():
-	view.canvas_cull_mask = 0 if (scene is Node3D and not mode2d) else 0xFFFFFFFF
+	view.canvas_cull_mask = 0 if _view3() else 0xFFFFFFFF
 
 func _api_view_mode(a):
 	mode2d = str(a[0]) == "2d"
+	var was_forced: bool = force3d
+	force3d = (not mode2d) and not (scene is Node3D)
 	view.disable_3d = mode2d and scene is Node3D
+	if force3d or was_forced:
+		_build_cam(force3d)
+		_apply_2d_override()
 	_apply_canvas_cull()
 	return _ok({"mode": "2d" if mode2d else "3d"})
 
@@ -493,7 +505,7 @@ func _apply_cam3():
 var scene_packed: PackedScene = null
 
 func _apply_2d_override():
-	if scene is Node3D:
+	if scene is Node3D or force3d:
 		view.size_2d_override = Vector2i.ZERO
 		return
 	var pw: int = int(ProjectSettings.get_setting("display/window/size/viewport_width", 1152))
@@ -2041,7 +2053,7 @@ func _api_pick(a):
 		var left_out = _node(str(a[2]))
 		if left_out != null:
 			nodes = nodes.filter(func(n): return n != left_out and not left_out.is_ancestor_of(n))
-	if scene is Node3D and cam3 != null and not mode2d:
+	if _view3() and cam3 != null:
 		var ro := cam3.project_ray_origin(Vector2(sx, sy))
 		var rd := cam3.project_ray_normal(Vector2(sx, sy))
 		var best := ""
@@ -2103,7 +2115,7 @@ func _api_pick_all(a):
 		return _ok({"paths": []})
 	var at := Vector2(a[0], a[1])
 	var found := []
-	var flat: bool = not (scene is Node3D and cam3 != null and not mode2d)
+	var flat: bool = not (_view3() and cam3 != null)
 	for n in _all_nodes():
 		if n == scene or n.owner != scene:
 			continue
@@ -4434,7 +4446,7 @@ func _make_helpers():
 func _update_grid(t: Vector3, d: float):
 	if grid3 == null:
 		return
-	grid3.visible = show_grid and scene is Node3D and not mode2d
+	grid3.visible = show_grid and _view3()
 	var spacing: float = maxf(pow(10.0, floor(log(maxf(d, 0.5) / 8.0) / log(10.0))), 0.01)
 	var gm: ShaderMaterial = grid3.material_override
 	gm.set_shader_parameter("spacing", spacing)
@@ -4769,7 +4781,7 @@ class Gizmo2D extends Node2D:
 	func _draw():
 		if host == null or host.scene == null or not host.show_gizmos:
 			return
-		if host.scene is Node3D and not host.mode2d:
+		if host._view3():
 			return
 		var zoom: float = host.cam2["zoom"]
 		var lw: float = 1.5 / maxf(zoom, 0.02)

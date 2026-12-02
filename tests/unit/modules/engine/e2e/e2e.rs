@@ -6483,6 +6483,11 @@ fn e2e_forge_review_screens() {
     add_node_via_dialog(&mut h, "Sprite2D");
     wait_frames(&mut h, 3);
     shoot(&mut h, "forge_stage_sprite");
+    h.state_mut().eng.main_screen(crate::modules::engine::main_screen::Screen::Space);
+    wait_frames(&mut h, 12);
+    shoot(&mut h, "forge_flat_in_3d");
+    h.state_mut().eng.main_screen(crate::modules::engine::main_screen::Screen::Flat);
+    wait_frames(&mut h, 6);
     std::fs::create_dir_all(proj.join("scripts")).unwrap();
     std::fs::write(
         proj.join("scripts/review.gd"),
