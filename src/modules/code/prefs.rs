@@ -331,6 +331,8 @@ pub const PALETTE_EXTRA: &[(&str, &str)] = &[
     ("code_search", "Find in folder"),
     ("code_debug", "Start debugging"),
     ("code_run", "Run"),
+    ("code_watch", "Run and reload on save (dotnet watch)"),
+    ("code_check", "Check everything"),
     ("code_split", "Show the file beside another"),
     ("code_diff", "Compare with the last commit"),
     ("code_history", "Earlier versions of this file"),

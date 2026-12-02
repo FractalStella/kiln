@@ -56,6 +56,7 @@ pub struct CodeDoc {
     pub marks: BTreeSet<usize>,
     pub breakpoints: BTreeSet<u32>,
     pub special: BTreeSet<u32>,
+    pub carets: Vec<usize>,
     pub git: std::collections::BTreeMap<u32, u8>,
     pub notes: std::collections::BTreeMap<u32, (String, egui::Color32)>,
     pub goto: Option<(usize, usize)>,
@@ -227,6 +228,10 @@ pub fn code_view(ui: &mut egui::Ui, doc: &mut CodeDoc, prefs: &ViewPrefs, exec: 
     let focused = ctx.memory(|m| m.has_focus(id));
     CODE_THEME.store(prefs.theme, std::sync::atomic::Ordering::Relaxed);
     let before = doc.text.clone();
+    let before_cursor = doc.cursor;
+    if focused && code {
+        super::carets::caret_keys(&ctx, id, &mut doc.text, &mut doc.cursor, &mut doc.carets);
+    }
     if focused {
         let opts = super::keys::LineKeys { style, code, tab_size: prefs.tab_size, auto_indent: prefs.auto_indent };
         super::keys::line_keys(&ctx, id, &mut doc.text, &mut doc.cursor, &opts);
@@ -328,7 +333,17 @@ pub fn code_view(ui: &mut egui::Ui, doc: &mut CodeDoc, prefs: &ViewPrefs, exec: 
                 if hit.click.is_some() {
                     res.breakpoint_toggled = hit.click;
                 }
+                if out.response.clicked() {
+                    if ui.input(|i| i.modifiers.alt) {
+                        if before_cursor != doc.cursor && !doc.carets.contains(&before_cursor) {
+                            doc.carets.push(before_cursor);
+                        }
+                    } else {
+                        doc.carets.clear();
+                    }
+                }
                 let painter = ui.painter();
+                view::paint_carets(painter, &galley, top, &doc.carets);
                 view::paint_diags(painter, &galley, top, &doc.text, &doc.diags, &hidden);
                 for (line, (note, ink)) in &doc.notes {
                     if hidden.contains(&(*line as usize)) || doc.diags.iter().any(|d| d.line == *line) {

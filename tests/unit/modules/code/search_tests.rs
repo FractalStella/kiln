@@ -38,3 +38,13 @@ fn names_cannot_escape_the_folder() {
     assert!(!valid_name(" "));
     assert!(!valid_name(".."));
 }
+
+#[test]
+fn new_cs_files_get_a_class_in_the_folder_namespace() {
+    let root = PathBuf::from("/w/my-tool");
+    let t = template_for(&root, &root.join("Parsing").join("Lexer.cs"));
+    assert!(t.starts_with("namespace MyTool.Parsing;"), "{t}");
+    assert!(t.contains("public class Lexer"));
+    assert!(template_for(&root, &root.join("IShape.cs")).contains("public interface IShape"));
+    assert_eq!(template_for(&root, &root.join("a.txt")), "");
+}

@@ -3,7 +3,9 @@ use super::*;
 use eframe::egui::FontId;
 use eframe::egui::{Rect, RichText, pos2, vec2};
 use std::collections::{BTreeMap, BTreeSet};
-pub(super) use crate::ui::code::{carets::*, drag::*, fold::*, outline::*, refactor::*, spelling::*};
+#[cfg(test)]
+use crate::ui::code::carets::{Op, apply_carets};
+pub(super) use crate::ui::code::{drag::*, fold::*, outline::*, refactor::*, spelling::*};
 pub(super) use crate::ui::code::text::{convert_indent, ide_word, trim_lines};
 
 #[derive(Clone, Default)]
@@ -84,77 +86,11 @@ impl Engine {
     }
 
     pub(super) fn multi_caret_keys(&mut self, ctx: &egui::Context, f: &mut OpenFile, id: egui::Id) {
-        use egui::{Event, Key, Modifiers};
         if self.xf.x.code.carets_for != f.path {
             self.xf.x.code.carets.clear();
             self.xf.x.code.carets_for = f.path.clone();
         }
-        for (key, step) in [(Key::ArrowUp, -1isize), (Key::ArrowDown, 1)] {
-            if ctx.input_mut(|input| input.consume_key(Modifiers::COMMAND | Modifiers::ALT, key)) {
-                let mut all: Vec<usize> = self.xf.x.code.carets.clone();
-                all.push(f.cursor);
-                let edge: usize =
-                    if step < 0 { all.iter().copied().min().unwrap_or(f.cursor) } else { all.iter().copied().max().unwrap_or(f.cursor) };
-                let (line, _) = ide_ui::line_col(&f.text, edge);
-                let (_, column) = ide_ui::line_col(&f.text, f.cursor);
-                let target: isize = line as isize + step;
-                if target >= 0 && (target as usize) < f.text.split('\n').count() {
-                    self.xf.x.code.carets.push(ide_ui::char_idx(&f.text, target as usize, column));
-                }
-                return;
-            }
-        }
-        if self.xf.x.code.carets.is_empty() {
-            return;
-        }
-        if ctx.input_mut(|input| input.consume_key(Modifiers::NONE, Key::Escape)) {
-            self.xf.x.code.carets.clear();
-            return;
-        }
-        let mut operations: Vec<Op> = vec![];
-        ctx.input_mut(|input| {
-            input.events.retain(|event| {
-                let operation: Option<Op> = match event {
-                    Event::Text(added) | Event::Paste(added) => Some(Op::Insert(added.clone())),
-                    Event::Key { key, pressed: true, modifiers, .. } if !modifiers.command && !modifiers.alt => match key {
-                        Key::Backspace => Some(Op::Backspace),
-                        Key::Delete => Some(Op::Delete),
-                        Key::ArrowLeft => Some(Op::Left),
-                        Key::ArrowRight => Some(Op::Right),
-                        Key::ArrowUp => Some(Op::Up),
-                        Key::ArrowDown => Some(Op::Down),
-                        Key::Home => Some(Op::Home),
-                        Key::End => Some(Op::End),
-                        Key::Enter => Some(Op::Insert("\n".into())),
-                        Key::Tab => Some(Op::Insert("\t".into())),
-                        _ => None,
-                    },
-                    _ => None,
-                };
-                match operation {
-                    Some(found) => {
-                        operations.push(found);
-                        false
-                    }
-                    None => true,
-                }
-            });
-        });
-        for operation in operations {
-            let mut all: Vec<usize> = self.xf.x.code.carets.clone();
-            all.push(f.cursor);
-            all.sort_unstable();
-            all.dedup();
-            let main: usize = all.iter().position(|at| *at == f.cursor).unwrap_or(0);
-            let before: usize = all.len();
-            apply_carets(&mut f.text, &mut all, &operation);
-            let index: usize = if all.len() == before { main } else { main.min(all.len().saturating_sub(1)) };
-            f.cursor = all.get(index).copied().unwrap_or(0);
-            self.xf.x.code.carets = all.into_iter().filter(|at| *at != f.cursor).collect();
-            let mut state = egui::text_edit::TextEditState::load(ctx, id).unwrap_or_default();
-            state.cursor.set_char_range(Some(egui::text::CCursorRange::one(egui::text::CCursor::new(f.cursor))));
-            state.store(ctx, id);
-        }
+        crate::ui::code::carets::caret_keys(ctx, id, &mut f.text, &mut f.cursor, &mut self.xf.x.code.carets);
     }
 
     pub(super) fn code_more_menu(

@@ -80,6 +80,7 @@ pub struct Code {
     pending: Option<&'static str>,
     save_after_format: Option<PathBuf>,
     pub views: history::Views,
+    pub pinned: Vec<PathBuf>,
 }
 
 pub fn now_unix() -> i64 {
@@ -139,6 +140,7 @@ impl Code {
             pending: None,
             save_after_format: None,
             views: history::Views::default(),
+            pinned: Vec::new(),
         };
         c.settings = prefs::load();
         c.prefs = c.settings.view();
@@ -328,10 +330,13 @@ impl Code {
         }
         if let Some(root) = &self.root {
             for line in &self.output {
-                if let Some(p) = crate::csharp::parse_build_line(line) {
-                    let file = if p.file.is_absolute() { p.file } else { root.join(p.file) };
-                    let row =
-                        Row { file, line: p.line as usize, col: p.col as usize, text: format!("{}: {}", p.code, p.message), warn: p.warn };
+                let found = crate::csharp::parse_build_line(line)
+                    .map(|p| {
+                        let file = if p.file.is_absolute() { p.file } else { root.join(p.file) };
+                        Row { file, line: p.line as usize, col: p.col as usize, text: format!("{}: {}", p.code, p.message), warn: p.warn }
+                    })
+                    .or_else(|| run::short_problem(line, root));
+                if let Some(row) = found {
                     if !rows.contains(&row) {
                         rows.push(row);
                     }
@@ -524,20 +529,111 @@ impl Code {
         }
     }
 
+    fn crumbs(&mut self, ui: &mut egui::Ui) {
+        let Some(d) = self.current() else { return };
+        let root = self.root.clone().unwrap_or_default();
+        let rel = tree::relative(&root, &d.path);
+        let (line, _) = crate::ui::code::text::line_col(&d.text, d.cursor);
+        let here = self.file_symbols().into_iter().filter(|(_, l)| *l <= line).last().map(|(n, _)| n);
+        let mut pick = false;
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 4.0;
+            for (k, part) in rel.split('/').enumerate() {
+                if k > 0 {
+                    ui.label(RichText::new("›").size(11.0).color(theme::BONE3));
+                }
+                ui.label(RichText::new(part).size(11.0).color(theme::BONE3));
+            }
+            if let Some(name) = here {
+                ui.label(RichText::new("›").size(11.0).color(theme::BONE3));
+                if ui.add(egui::Label::new(RichText::new(name).size(11.0).color(theme::BONE2)).sense(egui::Sense::click())).clicked() {
+                    pick = true;
+                }
+            }
+        });
+        if pick {
+            self.nav.picker = Some(nav::Picker::default());
+        }
+    }
+
+    pub fn run_watch(&mut self, ctx: &egui::Context) {
+        let Some(root) = self.root.clone() else { return };
+        let Some(project) = crate::csharp::project_file(&root) else {
+            self.output.push("Hot reload needs a .csproj in this folder".into());
+            return;
+        };
+        self.save_all();
+        if let Some(r) = &mut self.runner {
+            r.stop();
+        }
+        let (program, dotnet) = run::dotnet_program();
+        let plan = run::Plan {
+            program,
+            args: vec!["watch".into(), "--project".into(), project.display().to_string(), "run".into()],
+            dir: root,
+            dotnet,
+            label: "dotnet watch".into(),
+        };
+        self.output.clear();
+        self.output.push("> dotnet watch (saves reload the running program)".into());
+        self.bottom = Bottom::Output;
+        let wake = ctx.clone();
+        match run::Runner::start(&plan, None, move || wake.request_repaint()) {
+            Ok(r) => self.runner = Some(r),
+            Err(e) => self.output.push(format!("Could not start: {e}")),
+        }
+    }
+
+    pub fn check_all(&mut self, ctx: &egui::Context) {
+        let Some(root) = self.root.clone() else { return };
+        self.save_all();
+        let (program, args, dotnet): (PathBuf, Vec<String>, bool) = if let Some(p) = crate::csharp::project_file(&root) {
+            let (d, ok) = run::dotnet_program();
+            (d, vec!["build".into(), p.display().to_string(), "-nologo".into(), "-v".into(), "q".into()], ok)
+        } else if root.join("Cargo.toml").is_file() {
+            ("cargo".into(), vec!["check".into(), "--message-format=short".into()], false)
+        } else {
+            self.output.push("Checking everything works for .csproj and Cargo.toml folders".into());
+            return;
+        };
+        let plan = run::Plan { program, args, dir: root, dotnet, label: "check".into() };
+        if let Some(r) = &mut self.runner {
+            r.stop();
+        }
+        self.output.clear();
+        self.output.push(format!("> {} {}", plan.program.display(), plan.args.join(" ")));
+        self.bottom = Bottom::Problems;
+        let wake = ctx.clone();
+        match run::Runner::start(&plan, None, move || wake.request_repaint()) {
+            Ok(r) => self.runner = Some(r),
+            Err(e) => self.output.push(format!("Could not start: {e}")),
+        }
+    }
+
     fn tabs_ui(&mut self, ui: &mut egui::Ui) {
         let mut close: Option<usize> = None;
+        let mut pin: Option<PathBuf> = None;
+        let mut order: Vec<usize> = (0..self.docs.len()).collect();
+        order.sort_by_key(|i| !self.pinned.contains(&self.docs[*i].path));
         ui.horizontal_wrapped(|ui| {
-            for (i, d) in self.docs.iter().enumerate() {
+            for i in order {
+                let d = &self.docs[i];
+                let pinned = self.pinned.contains(&d.path);
                 let name = d.path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                let name = if pinned { format!("▪ {name}") } else { name };
                 let label = if d.dirty() { format!("{name} ●") } else { name };
                 let r = crate::forge_ui::tab_chip(ui, i == self.cur, &label, &d.path.display().to_string());
                 if r.clicked() {
                     self.cur = i;
                 }
-                if r.middle_clicked() {
+                if r.middle_clicked() && !pinned {
                     close = Some(i);
                 }
                 r.context_menu(|ui| {
+                    if ui.button(if pinned { "Unpin" } else { "Pin" }).clicked() {
+                        pin = Some(d.path.clone());
+                        ui.close();
+                    }
                     if ui.button("Close").clicked() {
                         close = Some(i);
                         ui.close();
@@ -545,6 +641,13 @@ impl Code {
                 });
             }
         });
+        if let Some(p) = pin {
+            if let Some(k) = self.pinned.iter().position(|x| *x == p) {
+                self.pinned.remove(k);
+            } else {
+                self.pinned.push(p);
+            }
+        }
         if let Some(i) = close {
             self.leave = Some(prefs::Leave::Close(i));
         }
@@ -571,6 +674,9 @@ impl Code {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if self.bottom == Bottom::Output && theme::quiet_button(ui, "Clear", "Clear the output").clicked() {
                     self.output.clear();
+                }
+                if self.bottom == Bottom::Problems && theme::quiet_button(ui, "Check everything", "Build or check the whole folder").clicked() {
+                    self.pending = Some("check");
                 }
                 let input = self.stdin_file.as_ref().and_then(|f| f.file_name()).map(|n| n.to_string_lossy().into_owned());
                 let label = input.map_or_else(|| "Input file".to_string(), |n| format!("Input: {n}"));
@@ -748,6 +854,7 @@ impl Code {
     }
 
     fn main_editor(&mut self, ui: &mut egui::Ui) {
+        self.crumbs(ui);
         let hover_tip = {
             let at = ui.ctx().data(|d| d.get_temp::<usize>(egui::Id::new("code_hover_at")));
             let mut tips: Vec<String> = Vec::new();
@@ -851,6 +958,8 @@ impl Tab for Code {
             "code_search" => self.bottom = Bottom::Search,
             "code_debug" => self.pending = Some("debug"),
             "code_run" => self.pending = Some("run"),
+            "code_watch" => self.pending = Some("watch"),
+            "code_check" => self.pending = Some("check"),
             "code_split" => {
                 let other = self.docs.iter().enumerate().find(|(i, _)| *i != self.cur).map(|(_, d)| d.path.clone());
                 self.views.split = if self.views.split.is_some() { None } else { other };
@@ -876,6 +985,8 @@ impl Tab for Code {
             match p {
                 "run" => self.run(&ctx),
                 "debug" => self.debug_start(&ctx),
+                "watch" => self.run_watch(&ctx),
+                "check" => self.check_all(&ctx),
                 _ => {}
             }
         }

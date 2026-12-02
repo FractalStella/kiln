@@ -49,3 +49,15 @@ fn build_errors_and_file_line_col_become_spots() {
     assert_eq!(spot_in("all good", &dir), None);
     assert_eq!(spot_in("missing.cs:1:1", &dir), None);
 }
+
+#[test]
+fn short_compiler_lines_become_problems() {
+    let root = PathBuf::from("/w");
+    let r = short_problem("src/main.rs:3:9: error[E0425]: cannot find value `x`", &root).unwrap();
+    assert_eq!((r.line, r.col, r.warn), (2, 8, false));
+    assert_eq!(r.file, PathBuf::from("/w/src/main.rs"));
+    assert!(r.text.contains("cannot find"));
+    let w = short_problem("src/lib.rs:1:1: warning: unused import", &root).unwrap();
+    assert!(w.warn);
+    assert!(short_problem("Compiling x v0.1.0", &root).is_none());
+}

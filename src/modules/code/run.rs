@@ -130,6 +130,24 @@ impl Drop for Runner {
     }
 }
 
+pub fn short_problem(line: &str, root: &Path) -> Option<super::Row> {
+    let (head, rest) = line.split_once(": ")?;
+    let (warn, text) = if let Some(t) = rest.strip_prefix("error") {
+        (false, t)
+    } else if let Some(t) = rest.strip_prefix("warning") {
+        (true, t)
+    } else {
+        return None;
+    };
+    let text = text.trim_start_matches(|c: char| c != ':').trim_start_matches(':').trim();
+    let mut parts = head.rsplitn(3, ':');
+    let col: usize = parts.next()?.trim().parse().ok()?;
+    let line_no: usize = parts.next()?.trim().parse().ok()?;
+    let file = PathBuf::from(parts.next()?.trim());
+    let file = if file.is_absolute() { file } else { root.join(file) };
+    Some(super::Row { file, line: line_no.saturating_sub(1), col: col.saturating_sub(1), text: text.to_string(), warn })
+}
+
 pub fn spot_in(line: &str, root: &Path) -> Option<(PathBuf, usize, usize)> {
     if let Some(p) = crate::csharp::parse_build_line(line) {
         let file = if p.file.is_absolute() { p.file } else { root.join(p.file) };
