@@ -9,6 +9,7 @@
 ## Session 3 (2026-12-02): Code module built (Plans/CodeModule.md, Modules/Code.md). Owner: finish it 100%, then install, deploy, then bug hunt.
 - All Code work committed (master, local). Left: Gaps.md "Code module leftovers". AoC was deleted on owner order.
 - 2026-12-02: RELEASED 0.31.0 for QA (owner asked): master pushed, kiln-releases v0.31.0 (4 assets, sums matched; engine/C# packs stay on 0.30.0), site deployed with Code card, installed locally. Next: bug hunt (Plans/BugHunt.md) unless QA reports come in. Owner stopped ananicy-cpp during the build; tools/build_windows.sh runs under nice.
+- QA round 1 from owner (2026-12-02): Plans/QA1.md, 41 items. Work through them, commit AND push each fix, no tests until all done. Owner overrides: inspector side tabs go (one list), rename Wiring/Main/Everyday.
 
 ## Next tasks (owner 2026-12-02): 1) continue the bug hunt: Plans/BugHunt.md. 2) build the Code module (IDE): Plans/CodeModule.md (one task per session).
 

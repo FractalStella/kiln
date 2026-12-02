@@ -1,0 +1,53 @@
+# QA round 1 (owner, 2026-12-02, on 0.31.0)
+Rule: work through these one by one, commit and push each fix, no tests until all are done (then ONE full run). Tick here and add the date; finished lines also go to GapsDone.md.
+
+## Install, update, run
+- [ ] Q1 Update check: "Install update" is not shown, the update downloads at once. Show what is new and an Install button; download only after the click.
+- [ ] Q2 Windows setup fails: PowerShell cannot save the Desktop shortcut (DirectoryNotFound: Desktop folder redirected/missing, e.g. OneDrive). No admin prompt either (per-user install is fine, but the shortcut must use the real Desktop path and a missing Desktop must not fail the install).
+- [ ] Q11 Code Run: a net8.0 app fails ("install or update .NET"): Kiln's own dotnet has only 10.0. Roll forward to the newest runtime and prefer a system .NET that has the framework.
+- [ ] Q41 Forge: with a breakpoint set the game never launches (loads forever). When a breakpoint is hit, show where it stopped in the code, with the usual debugger behaviour.
+
+## Code module
+- [ ] Q8 Code opens only a folder: offer the current project folder and "New folder" (make a folder/project on the fly, e.g. a C# console project).
+- [ ] Q9 File tree: icons per file type, colours, and Visual Studio-like tools (collapse all, new file/folder buttons, filter, reveal current file, git state colours).
+- [ ] Q10 Delete at the end of a line removes the character before the caret (Delete/Backspace mix-up in a key path).
+- [ ] Q12 Highlighting for more formats: .csproj/.sln/XML, Dockerfile, .gitignore, JSON, YAML, TOML, Markdown, shell, INI, and more.
+- [ ] Q13 Open and preview images (and other non-text files) inside Code.
+- [ ] Q29 IDE features must match the original order (VS Code parity: references, Ctrl+Click, implementations, old-C# hints, ...). Make sure every feature actually works end to end, not only exists.
+- [ ] Q30 Right-click menu items do not work and read oddly: match Visual Studio's names, order and shortcuts (Go To Definition F12, Peek Definition Alt+F12, Go To Implementation Ctrl+F12, Find All References, View Call Hierarchy, Rename, Quick Actions, Breakpoint, Run To Cursor, Cut/Copy/Paste, Outlining, ...). No AI items.
+
+## Forge
+- [ ] Q7 Scripts outline: hide addon scripts (res://addons) by default, show only the user's scripts.
+- [ ] Q16 Drag a scene from the assets onto the scene tree to instance it.
+- [ ] Q17 Add scene list: do not list the scene you are in.
+- [ ] Q18 An instanced DialogueBox scene does not resize properly in the main scene.
+- [ ] Q20 Godot's top toolbar tools for Control and 3D nodes (anchor presets, container sizing, mesh tools, snapping helpers): add them all.
+- [ ] Q22 The Wiring (signals) panel: icons, colours, easier to read.
+- [ ] Q23 The script icon on a tree node opens its script.
+- [ ] Q24 Connecting a signal must create the handler method in the script, Godot's flow (dialog with method name, then jump to it).
+- [ ] Q25 Inspector: drop the side tabs, one long list (owner overrides the earlier "keep the side tabs" rule).
+- [ ] Q26 Names: "Wiring" -> "Signals", "Main"/"Everyday" -> Godot's own naming or something plain.
+- [ ] Q28 2D and 3D in one project/scene like Godot (no 2D-only or 3D-only lock).
+- [ ] Q34 Export: a template that is already selected cannot be selected again.
+- [ ] Q35 Exported games use the Kiln icon by default.
+- [ ] Q36 The .kiln-build file next to exports: explain or stop writing it.
+- [ ] Q39 Camera preview is always visible (can be hidden, but easy to find again).
+
+## Story / dialogue
+- [ ] Q6 The visual novel player from Story: margins, box size, input, overall look.
+- [ ] Q14 Opening a story file duplicates every character and conversation (created again on each open, maybe via Forge).
+- [ ] Q15 Story nodes change size while editing: keep the size (make the base node bigger if needed).
+- [ ] Q19 No dialogue file: show a warning.
+- [ ] Q21 Dialogue box: a signal/method for "dialogue finished".
+
+## Assets, files, git, board, look
+- [ ] Q3 Files panel: purple placeholder bars over file names in the tree and grid (missing icon/thumbnail drawing).
+- [ ] Q4 Folders cannot be deleted.
+- [ ] Q5 Scene thumbnail previews are squashed (keep the aspect ratio).
+- [ ] Q27 Assets: the .gd generated from a .kn shows as a child of the .kn, not as its own file.
+- [ ] Q31 "Connect GitHub" does nothing (maybe already logged in: then say so).
+- [ ] Q32 Board: Ctrl+Enter adds another card.
+- [ ] Q33 More icons and colour across Kiln; less dev-looking.
+- [ ] Q37 Git diff: highlight the changed characters inside changed lines.
+- [ ] Q38 Git tracker: no scrolling that hides the Push button; better layout.
+- [ ] Q40 Assets: good previews to find things fast.
