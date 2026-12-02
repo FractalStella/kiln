@@ -184,7 +184,7 @@ impl Session {
                     } else if !message.is_empty() {
                         self.output.push(("console".into(), format!("{command}: {message}")));
                     }
-                    if command == "launch" {
+                    if command == "launch" || command == "attach" {
                         self.state = State::Ended;
                     }
                     return;
@@ -192,7 +192,8 @@ impl Session {
                 match command.as_str() {
                     "initialize" => {
                         let launch = self.launch.clone();
-                        self.client.request("launch", launch);
+                        let command = if launch["request"] == "attach" { "attach" } else { "launch" };
+                        self.client.request(command, launch);
                     }
                     "stackTrace" => {
                         self.frames = frames_of(&body);

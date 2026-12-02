@@ -23,6 +23,7 @@ pub struct DebugUi {
     pub want: bool,
     pub shown_stop: Option<(PathBuf, u32, usize)>,
     pub cargo: bool,
+    pub godot: bool,
 }
 
 pub struct Target {
@@ -84,6 +85,12 @@ impl Code {
             return;
         };
         let Some(setup) = crate::csharp::setup() else { return };
+        self.dbg.godot = root.join("project.godot").is_file();
+        if self.dbg.godot && !setup.engine_binary().is_file() {
+            self.output.push("Debugging a Godot C# game needs the C# edition of the engine. Settings, under Storage, can add it".into());
+            self.bottom = Bottom::Output;
+            return;
+        }
         if !setup.dotnet_binary().is_file() {
             self.output.push("C# is not installed. Settings, under Storage, can add it".into());
             self.bottom = Bottom::Output;
@@ -139,6 +146,43 @@ impl Code {
                 id: "coreclr".into(),
                 launch,
                 label,
+                filters: ("all".into(), "user-unhandled".into()),
+            },
+        );
+    }
+
+    fn debug_game(&mut self, ctx: &egui::Context) {
+        let (Some(root), Some(setup)) = (self.root.clone(), crate::csharp::setup()) else { return };
+        let Some(bin) = debugger::binary(&setup) else { return };
+        let launcher = match setup.write_launcher() {
+            Ok(p) => p,
+            Err(e) => {
+                self.output.push(format!("Could not start the game: {e}"));
+                return;
+            }
+        };
+        let plan = run::Plan { program: launcher, args: vec!["--path".into(), root.display().to_string()], dir: root.clone(), dotnet: false, label: "game".into() };
+        let wake = ctx.clone();
+        let game = match run::Runner::start(&plan, None, move || wake.request_repaint()) {
+            Ok(r) => r,
+            Err(e) => {
+                self.output.push(format!("Could not start the game: {e}"));
+                return;
+            }
+        };
+        let pid = game.pid();
+        self.runner = Some(game);
+        let env: Vec<(String, String)> = setup.env().into_iter().map(|(k, v)| (k.to_string(), v)).collect();
+        let launch = json!({ "name": "Godot", "type": "coreclr", "request": "attach", "processId": pid, "justMyCode": true });
+        self.launch_target(
+            ctx,
+            Target {
+                adapter: bin,
+                args: vec!["--interpreter=vscode".into()],
+                env,
+                id: "coreclr".into(),
+                launch,
+                label: "the game".into(),
                 filters: ("all".into(), "user-unhandled".into()),
             },
         );
@@ -242,6 +286,12 @@ impl Code {
         if let Some(s) = &mut self.dbg.session {
             s.stop();
         }
+        if self.dbg.session.is_some() {
+            if let Some(r) = &mut self.runner {
+                r.stop();
+            }
+            self.runner = None;
+        }
         self.dbg.session = None;
     }
 
@@ -274,6 +324,15 @@ impl Code {
                         (Some(0), Some(exe)) => self.debug_native(ctx, exe),
                         (Some(0), None) => self.output.push("The build made no program to run".into()),
                         _ => self.output.push("The build failed".into()),
+                    }
+                    return;
+                }
+                if std::mem::take(&mut self.dbg.godot) {
+                    if code == Some(0) {
+                        self.debug_game(ctx);
+                    } else {
+                        self.output.push("The build failed, see Problems".into());
+                        self.bottom = Bottom::Problems;
                     }
                     return;
                 }
