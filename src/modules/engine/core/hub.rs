@@ -306,6 +306,7 @@ pub(super) fn needed_kits(project: &Path) -> HashSet<&'static str> {
 }
 
 pub(super) fn install_kits(project: &Path, sel: &HashSet<&'static str>) -> Result<(), String> {
+    forget_kit_states();
     let sel = with_deps(sel);
     let dir = kit_dir(project);
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
@@ -344,6 +345,7 @@ pub(super) fn install_kits(project: &Path, sel: &HashSet<&'static str>) -> Resul
 }
 
 pub(super) fn remove_kit(project: &Path, kit: &str) -> Result<(), String> {
+    forget_kit_states();
     let dir = kit_dir(project);
     for f in KIT_FILES {
         if f.kit == kit {
@@ -367,7 +369,29 @@ pub(super) fn remove_kit(project: &Path, kit: &str) -> Result<(), String> {
     Ok(())
 }
 
+thread_local! {
+    static KIT_STATES: std::cell::RefCell<std::collections::HashMap<(PathBuf, String), (Instant, &'static str)>> = std::cell::RefCell::new(Default::default());
+}
+
+/// Installing or removing a package changes the answer at once.
+pub(super) fn forget_kit_states() {
+    KIT_STATES.with(|c| c.borrow_mut().clear());
+}
+
+/// The state of a package in a project. Read from disk at most every 750 ms: the panels ask many times a frame.
 pub(super) fn kit_state(project: &Path, kit: &str) -> &'static str {
+    let key = (project.to_path_buf(), kit.to_string());
+    if let Some((at, state)) = KIT_STATES.with(|c| c.borrow().get(&key).copied()) {
+        if at.elapsed() < Duration::from_millis(750) {
+            return state;
+        }
+    }
+    let state = kit_state_from_disk(project, kit);
+    KIT_STATES.with(|c| c.borrow_mut().insert(key, (Instant::now(), state)));
+    state
+}
+
+fn kit_state_from_disk(project: &Path, kit: &str) -> &'static str {
     let dir = kit_dir(project);
     let mut any = false;
     let mut all = true;
