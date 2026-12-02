@@ -399,11 +399,8 @@ pub fn lex(src: &str, style: Style) -> Result<Vec<Tok>, Diag> {
         };
         let w = s.chars().count() as u32;
         if c == ',' && lam.last().is_some_and(|l| l.0 == depth) {
-            let mut j = i + 1;
-            while j < n && (chars[j] == ' ' || chars[j] == '\t' || chars[j] == '\r') {
-                j += 1;
-            }
-            if j >= n || chars[j] == '\n' || chars[j] == '#' {
+            let ends_lambda = !matches!(toks.last().map(|t| &t.t), Some(T::Indent));
+            if ends_lambda {
                 let base = lam.pop().map(|l| l.1).unwrap_or(0);
                 if !matches!(toks.last().map(|t| &t.t), Some(T::Nl) | None) {
                     push!(T::Nl, line, col, col, false);

@@ -52,7 +52,7 @@ impl Engine {
         let name_column = |ui: &mut egui::Ui, width: f32, acts: &mut Vec<Act>| {
             ui.allocate_ui_with_layout(vec2(width, theme::ROW_H), egui::Layout::left_to_right(egui::Align::Center), |ui| {
                 ui.set_min_width(width);
-                let room = if linkable { width - 22.0 } else { width };
+                let room = if linkable { width - 32.0 } else { width };
                 let old_note: Option<String> = crate::ember::docs::get()
                     .and_then(|d| d.member(&self.sel_class(), &item.n))
                     .map(|(_, m)| m.deprecated.clone())
@@ -90,7 +90,7 @@ impl Engine {
                     let id: egui::Id = egui::Id::new(if item.n == "zoom" { "zoom_link" } else { "scale_link" });
                     let mut linked: bool = ui.data(|data| data.get_temp::<bool>(id)).unwrap_or(item.n == "zoom");
                     if ui
-                        .selectable_label(linked, RichText::new("⇔").size(11.0))
+                        .add_sized([20.0, 20.0], egui::Button::selectable(linked, RichText::new("⇔").size(11.0)))
                         .on_hover_text(if linked {
                             "Linked: all sizes change together. Click to unlink"
                         } else {
@@ -151,22 +151,23 @@ impl Engine {
                             acts.push(Act::Call("audio_preview", json!([""]), Rk::Quiet));
                         }
                     }
-                    if item.t == 24 && item.h != 34 {
+                    let slot = item.t == 24 && item.h != 34;
+                    if item.t == 24 && !item.res.is_empty() {
+                        let open: bool = ui.data(|d| d.get_temp(self.inline_flag(&item.n))).unwrap_or(false);
+                        ui.data_mut(|d| d.insert_temp(egui::Id::new(("inline_open", &item.n)), open));
+                    }
+                    let room = if slot { (ui.available_width() - 28.0).max(40.0) } else { ui.available_width() };
+                    out = ui
+                        .allocate_ui_with_layout(vec2(room, theme::ROW_H), egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                            ui.set_max_width(room);
+                            prop_edit(ui, item, salt, &self.resclasses, want_classes, pk)
+                        })
+                        .inner;
+                    if slot {
                         ui.menu_button("▾", |ui| self.res_slot_menu(ui, item, acts))
                             .response
                             .on_hover_text("New, load, edit, copy or clear this resource");
                     }
-                    if item.t == 24 && !item.res.is_empty() {
-                        let id = self.inline_flag(&item.n);
-                        let open: bool = ui.data(|d| d.get_temp(id)).unwrap_or(!item.rp.starts_with("res://"));
-                        if crate::theme::small(ui, if open { "▾ here" } else { "▸ here" })
-                            .on_hover_text("Show its values under this row")
-                            .clicked()
-                        {
-                            ui.data_mut(|d| d.insert_temp(id, !open));
-                        }
-                    }
-                    out = prop_edit(ui, item, salt, &self.resclasses, want_classes, pk);
                 }
                 let tall = child.min_rect().height().max(theme::ROW_H);
                 ui.allocate_rect(egui::Rect::from_min_size(area.min, vec2(value_width, tall)), egui::Sense::hover());
@@ -175,10 +176,13 @@ impl Engine {
                 }
             });
         }
-        if item.t == 24
-            && !item.res.is_empty()
-            && ui.data(|d| d.get_temp::<bool>(self.inline_flag(&item.n))).unwrap_or(!item.rp.starts_with("res://"))
-        {
+        if matches!(out, Out::Toggle) {
+            let id = self.inline_flag(&item.n);
+            let open: bool = ui.data(|d| d.get_temp(id)).unwrap_or(false);
+            ui.data_mut(|d| d.insert_temp(id, !open));
+            out = Out::None;
+        }
+        if item.t == 24 && !item.res.is_empty() && ui.data(|d| d.get_temp::<bool>(self.inline_flag(&item.n))).unwrap_or(false) {
             self.inline_values(ui, item, acts);
         }
         if revert {
@@ -187,6 +191,7 @@ impl Engine {
         match out {
             Out::Set(text) => acts.push(Act::SetProp(item.n.clone(), text)),
             Out::Push => acts.push(Act::PushSub(item.n.clone())),
+            Out::Toggle => {}
             Out::Clear => acts.push(Act::SetProp(item.n.clone(), String::new())),
             Out::NewRes(class) => {
                 acts.push(Act::Call("newres", json!([self.sel.clone(), self.sub.clone(), item.n.clone(), class]), Rk::Mut))
@@ -253,29 +258,46 @@ impl Engine {
             ui.ctx().request_repaint_after(std::time::Duration::from_millis(200));
             return;
         };
-        ui.indent(("inline", &key), |ui| {
-            for (index, value) in found.iter().enumerate() {
-                if value.n == "script" {
-                    continue;
-                }
-                ui.push_id((&key, index), |ui| {
-                    ui.horizontal(|ui| {
-                        ui.add_sized(
-                            [110.0, theme::ROW_H],
-                            egui::Label::new(RichText::new(friendly(&value.n)).color(theme::BONE3).size(12.0)).truncate(),
-                        );
-                        let salt = format!("inline {key} {index}");
-                        let mut no_classes = None;
-                        let project = self.project().unwrap_or_default();
-                        let pick = super::panels::Pk { files: &self.files, proj: &project, tree: None, sel: &self.sel };
-                        match prop_edit(ui, value, &salt, &self.resclasses, &mut no_classes, &pick) {
-                            Out::Set(text) => acts.push(Act::SetInline(item.n.clone(), value.n.clone(), text)),
-                            Out::Clear => acts.push(Act::SetInline(item.n.clone(), value.n.clone(), String::new())),
-                            _ => {}
-                        }
-                    });
+        let left = ui.cursor().left();
+        let top = ui.cursor().top();
+        let edge: f32 = ui.clip_rect().right() - 6.0;
+        let inner = left + 12.0;
+        let label_width: f32 = ((edge - inner) * 0.40).clamp(80.0, 150.0);
+        let rows: Vec<(usize, &PropItem)> =
+            found.iter().enumerate().filter(|(_, v)| v.n != "script" && meaningful(&v.n) && v.t != 0).collect();
+        if rows.is_empty() {
+            ui.label(RichText::new("Nothing to set here").color(theme::BONE3).size(11.0));
+        }
+        for (index, value) in rows {
+            ui.push_id((&key, index), |ui| {
+                theme::row(ui, |ui| {
+                    ui.add_space(12.0);
+                    let (cell, _) = ui.allocate_exact_size(vec2(label_width, theme::ROW_H), egui::Sense::hover());
+                    let shown = theme::elide(ui.painter(), &friendly(&value.n), &egui::FontId::proportional(12.0), label_width - 6.0, false);
+                    ui.painter().text(cell.left_center(), egui::Align2::LEFT_CENTER, shown, egui::FontId::proportional(12.0), theme::BONE2);
+                    let value_width = (edge - ui.cursor().left()).max(40.0);
+                    let salt = format!("inline {key} {index}");
+                    let mut no_classes = None;
+                    let project = self.project().unwrap_or_default();
+                    let pick = super::panels::Pk { files: &self.files, proj: &project, tree: None, sel: &self.sel };
+                    let out = ui
+                        .allocate_ui_with_layout(vec2(value_width, theme::ROW_H), egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                            ui.set_max_width(value_width);
+                            prop_edit(ui, value, &salt, &self.resclasses, &mut no_classes, &pick)
+                        })
+                        .inner;
+                    match out {
+                        Out::Set(text) => acts.push(Act::SetInline(item.n.clone(), value.n.clone(), text)),
+                        Out::Clear => acts.push(Act::SetInline(item.n.clone(), value.n.clone(), String::new())),
+                        _ => {}
+                    }
                 });
-            }
-        });
+            });
+        }
+        let bottom = ui.cursor().top();
+        ui.painter().line_segment(
+            [egui::pos2(left + 4.0, top + 2.0), egui::pos2(left + 4.0, bottom - 2.0)],
+            egui::Stroke::new(2.0, theme::EMBER.gamma_multiply(0.5)),
+        );
     }
 }

@@ -69,6 +69,7 @@ pub(super) enum Out {
     Push,
     Clear,
     NewRes(String),
+    Toggle,
 }
 
 pub(super) struct Pk<'a> {
@@ -118,6 +119,24 @@ pub(super) fn range_of(hint: &str) -> Option<(f64, f64)> {
     let low: f64 = parts.next()?.trim().parse().ok()?;
     let high: f64 = parts.next()?.trim().parse().ok()?;
     (high > low && (high - low) <= 100_000.0).then_some((low, high))
+}
+
+pub(super) fn resource_field(ui: &mut egui::Ui, name: &str, class: &str, open: bool) -> egui::Response {
+    let w = ui.available_width().max(60.0);
+    let (r, resp) = ui.allocate_exact_size(vec2(w, theme::ROW_H - 4.0), egui::Sense::click());
+    let p = ui.painter();
+    let fill = if resp.hovered() { theme::INK3 } else { theme::INK1 };
+    p.rect_filled(r, 3.0, fill);
+    p.rect_stroke(r, 3.0, egui::Stroke::new(1.0, theme::LINE), egui::StrokeKind::Inside);
+    let arrow = if open { "▾" } else { "▸" };
+    p.text(r.left_center() + vec2(8.0, 0.0), egui::Align2::LEFT_CENTER, arrow, egui::FontId::proportional(11.0), theme::BONE3);
+    let text = if name.is_empty() { "<empty>".to_string() } else { name.to_string() };
+    let shown = theme::elide(p, &text, &egui::FontId::proportional(12.0), (r.width() - 28.0).max(10.0), false);
+    p.text(r.left_center() + vec2(22.0, 0.0), egui::Align2::LEFT_CENTER, shown, egui::FontId::proportional(12.0), if name.is_empty() { theme::BONE3 } else { theme::BONE });
+    if resp.hovered() && name != class && !class.is_empty() {
+        resp.clone().on_hover_text(class);
+    }
+    resp
 }
 
 pub(super) fn prop_edit(
@@ -179,7 +198,8 @@ pub(super) fn prop_edit(
                 });
             } else {
                 let mut v = cur;
-                if theme::named(ui.add(egui::DragValue::new(&mut v).speed(1.0)), &label).changed() {
+                let w = ui.available_width().max(40.0);
+                if theme::named(ui.add_sized([w, theme::ROW_H - 4.0], egui::DragValue::new(&mut v).speed(1.0)), &label).changed() {
                     out = Out::Set(v.to_string());
                 }
             }
@@ -201,7 +221,8 @@ pub(super) fn prop_edit(
                     if let Some((low, high)) = range.filter(|_| !open_ended) {
                         dv = dv.range(low..=high);
                     }
-                    theme::named(ui.add(dv.suffix(suffix.clone()).max_decimals(3)), &label)
+                    let w = ui.available_width().max(40.0);
+                    theme::named(ui.add_sized([w, theme::ROW_H - 4.0], dv.suffix(suffix.clone()).max_decimals(3)), &label)
                 }
             };
             let changed: bool = shown.changed();
@@ -265,7 +286,7 @@ pub(super) fn prop_edit(
                     ui.spacing_mut().item_spacing.x = 4.0;
                     ui.spacing_mut().button_padding.x = 3.0;
                     let room: f32 = allowed.min(ui.clip_rect().right() - ui.cursor().left()).max(0.0);
-                    let cell: f32 = ((room - 2.0) / count - 16.0).clamp(30.0, 84.0);
+                    let cell: f32 = ((room - 2.0) / count - 16.0).clamp(30.0, 400.0);
                     for (k, x) in v.iter_mut().enumerate() {
                         let axis_color = [
                             Color32::from_rgb(232, 92, 100),
@@ -313,7 +334,12 @@ pub(super) fn prop_edit(
             if let Some((_, v)) = vec_parts(&it.s) {
                 if v.len() >= 3 {
                     let mut c = [v[0], v[1], v[2], v.get(3).copied().unwrap_or(1.0)];
-                    if ui.color_edit_button_rgba_unmultiplied(&mut c).changed() {
+                    let w = ui.available_width().max(40.0);
+                    let picked = ui.scope(|ui| {
+                        ui.spacing_mut().interact_size = vec2(w, theme::ROW_H - 6.0);
+                        ui.color_edit_button_rgba_unmultiplied(&mut c)
+                    });
+                    if picked.inner.changed() {
                         out = Out::Set(format!("Color({}, {}, {}, {})", c[0], c[1], c[2], c[3]));
                     }
                 }
@@ -351,21 +377,11 @@ pub(super) fn prop_edit(
                         });
                 });
             } else if !it.res.is_empty() {
-                theme::row(ui, |ui| {
-                    if ui
-                        .button(egui::RichText::new(format!(
-                            "{} ▸",
-                            if it.s.starts_with("res://") { it.s.rsplit('/').next().unwrap_or(&it.s).to_string() } else { it.res.clone() }
-                        )))
-                        .on_hover_text("Edit this resource")
-                        .clicked()
-                    {
-                        out = Out::Push;
-                    }
-                    if theme::sbtn(ui, "x").on_hover_text("Clear").clicked() {
-                        out = Out::Clear;
-                    }
-                });
+                let name = if it.s.starts_with("res://") { it.s.rsplit('/').next().unwrap_or(&it.s).to_string() } else { it.res.clone() };
+                let open = ui.data(|d| d.get_temp::<bool>(egui::Id::new(("inline_open", &it.n)))).unwrap_or(false);
+                if resource_field(ui, &name, &it.res, open).on_hover_text("Click to show its values here. ▾ on the right: new, load, edit or clear").clicked() {
+                    out = Out::Toggle;
+                }
             } else {
                 theme::row(ui, |ui| {
                     if it.h == 17 && !it.hs.is_empty() {
@@ -884,7 +900,7 @@ impl Engine {
         if self.rename.as_deref() == Some(path.as_str()) {
             let id = egui::Id::new(("rename", &path));
             let mut buf = ui.data_mut(|d| d.get_temp::<String>(id)).unwrap_or_else(|| name.clone());
-            let er = Rect::from_min_max(pos2(x + 30.0, rect.top() + 1.0), pos2(rect.right() - 40.0, rect.bottom() - 1.0));
+            let er = Rect::from_min_max(pos2(x + 35.0, rect.top() + 1.0), pos2(rect.right() - 40.0, rect.bottom() - 1.0));
             let r = ui.put(er, egui::TextEdit::singleline(&mut buf).id(id));
             ui.data_mut(|d| d.insert_temp(id, buf.clone()));
             if !r.has_focus() && !r.lost_focus() {
@@ -900,11 +916,11 @@ impl Engine {
         } else if path == "." {
             let title: String = format!("{} ({})", if name.trim().is_empty() { "Scene" } else { name.as_str() }, scene_kind(&class));
             let font = egui::FontId::proportional(13.0);
-            let shown = theme::elide(ui.painter(), &title, &font, (right - 8.0 - (x + 30.0)).max(30.0), false);
-            ui.painter().text(pos2(x + 30.0, rect.center().y), egui::Align2::LEFT_CENTER, shown, font, theme::BONE);
+            let shown = theme::elide(ui.painter(), &title, &font, (right - 8.0 - (x + 35.0)).max(30.0), false);
+            ui.painter().text(pos2(x + 35.0, rect.center().y), egui::Align2::LEFT_CENTER, shown, font, theme::BONE);
         } else {
             let shown: String = format!("{}{name}", if n["u"].as_bool() == Some(true) { "%" } else { "" });
-            let label_x: f32 = x + 30.0;
+            let label_x: f32 = x + 35.0;
             let limit: f32 = (right - 10.0 - label_x).max(30.0);
             let name_font = egui::FontId::proportional(13.0);
             let name_text: String = theme::elide(ui.painter(), &shown, &name_font, limit, false);

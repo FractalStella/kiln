@@ -92,7 +92,12 @@ pub(super) fn stops(sections: &[Section]) -> Vec<Stop> {
             which: Which::Class(index),
             key: section.1.clone(),
             name,
-            glyph: kinds::glyph_of(&section.1),
+            glyph: match section.1.as_str() {
+                "Node2D" | "Node3D" => Glyph::Marker,
+                "Node" => Glyph::Generic,
+                "CanvasItem" | "VisualInstance3D" | "GeometryInstance3D" => Glyph::Sprite,
+                other => kinds::glyph_of(other),
+            },
             colour: kinds::family_color(kinds::family(&section.1)),
             changed: changed_in(section),
         });

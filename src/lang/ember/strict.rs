@@ -691,10 +691,12 @@ impl<'a> Check<'a> {
         match e {
             Expr::Null => true,
             Expr::Ident(n, _) => self.lookup(n).is_some_and(|v| v.loose && !v.constant),
-            Expr::Ternary(_, a, b) => {
-                let (one, two) = (if self.weak(a) { None } else { self.type_of(a) }, self.weak(b));
-                two || (one.is_none() && self.weak(a))
-            }
+            Expr::Ternary(_, a, b) => match (matches!(**a, Expr::Null), matches!(**b, Expr::Null)) {
+                (true, true) => true,
+                (true, false) => self.weak(b),
+                (false, true) => self.weak(a),
+                (false, false) => self.weak(a) || self.weak(b),
+            },
             _ => false,
         }
     }

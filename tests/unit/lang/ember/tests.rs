@@ -524,3 +524,15 @@ fn a_list_written_over_several_lines_stays_that_way_through_both_conversions() {
     let back = convert(&cs, Style::Cs, "Hero").unwrap();
     assert!(back.contains("var cast = [\n") && back.contains("\"hp\": 3,\n"), "{back}");
 }
+
+#[test]
+fn valid_lambdas_and_null_ternaries_are_not_errors() {
+    for src in [
+        "extends Area2D\nvar _inside := false\nfunc _ready() -> void:\n\tbody_exited.connect(func(b: Node) -> void: if b.is_in_group(\"p\"): _inside = false)\n",
+        "extends Node\nfunc row(a: String, f: Callable, id: String) -> void:\n\tpass\nfunc _ready() -> void:\n\tfor id in [\"a\"]:\n\t\trow(\"x\", func() -> void:\n\t\t\tvar r := 1\n\t\t\tif r > 0:\n\t\t\t\tprint(r)\n\t\t\tprint(2), id)\n\tprint(\"after\")\n",
+        "extends Node\nfunc f(root: Node = null) -> void:\n\tvar scene := root if root != null else (get_tree().current_scene if is_inside_tree() else null)\n\tprint(scene)\n",
+    ] {
+        let errors: Vec<String> = ide::lint(src, Style::Gd, &db(), &[]).into_iter().filter(|d| !d.warn).map(|d| format!("{}: {}", d.line + 1, d.msg)).collect();
+        assert!(errors.is_empty(), "{src}\n{errors:?}");
+    }
+}

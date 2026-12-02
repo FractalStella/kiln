@@ -805,6 +805,15 @@ impl P {
                         self.inline_lambdas += 1;
                         loop {
                             let line = self.tok().line;
+                            if self.is_id("if") {
+                                self.next();
+                                let c = self.expr()?;
+                                self.expect_op(":")?;
+                                let line_in = self.tok().line;
+                                let inner = self.gd_simple()?;
+                                body.push(Stmt { kind: SK::If(vec![(c, vec![Stmt { kind: inner, line: line_in, trail: None }])], None), line, trail: None });
+                                break;
+                            }
                             let s = self.gd_simple()?;
                             body.push(Stmt { kind: s, line, trail: None });
                             if self.inline_lambdas < 2 && self.is_op(";") && !matches!(self.at(1), T::Nl | T::Eof | T::Op(_)) {

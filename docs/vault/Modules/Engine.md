@@ -122,3 +122,5 @@ Host changes of the same night: READY 2 protocol version, input via `Input.parse
 - 2026-12-01: Library Rescan, Text Rescan events and Ledger Refresh removed: they follow the file watcher.
 
 - 2026-12-02: node editor: Shift+drag select, Ctrl+G groups, double-click a line to bend it (see Decisions "Node editors share one kit").
+
+- 2026-12-02: Forge review vs Godot/VS Code: aligned inspector grid, single resource field, inline error messages, browsable docs, 3 checker false alarms fixed.

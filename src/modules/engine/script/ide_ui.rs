@@ -1430,6 +1430,32 @@ impl Engine {
                                 );
                             }
                         }
+                        {
+                            let mut lens: std::collections::BTreeMap<u32, &crate::ember::Diag> = std::collections::BTreeMap::new();
+                            for d in f.diags.iter().filter(|d| !hidden.contains(&(d.line as usize))) {
+                                let keep = lens.get(&d.line).is_none_or(|old| old.warn && !d.warn);
+                                if keep {
+                                    lens.insert(d.line, d);
+                                }
+                            }
+                            let lens_font = egui::FontId::proportional(12.0);
+                            for (line, d) in lens {
+                                let end = char_idx(&f.text, line as usize, usize::MAX);
+                                let at = galley.pos_from_cursor(CCursor::new(end));
+                                let x = top.x + at.max.x + 24.0;
+                                let room = painter.clip_rect().right() - x - 8.0;
+                                if room < 60.0 {
+                                    continue;
+                                }
+                                let ink = if d.warn { crate::theme::WARN } else { crate::theme::DANGER };
+                                let first: String = d.msg.lines().next().unwrap_or("").to_string();
+                                let shown = crate::theme::elide(painter, &first, &lens_font, room, false);
+                                let y = top.y + (at.min.y + at.max.y) * 0.5;
+                                let band = Rect::from_min_max(pos2(x - 8.0, top.y + at.min.y + 1.0), pos2(x + room.min(painter.layout_no_wrap(shown.clone(), lens_font.clone(), ink).size().x + 8.0), top.y + at.max.y - 1.0));
+                                painter.rect_filled(band, 3.0, ink.gamma_multiply(0.10));
+                                painter.text(pos2(x, y), egui::Align2::LEFT_CENTER, shown, lens_font.clone(), ink.gamma_multiply(0.85));
+                            }
+                        }
                         if prefs.spell_check && code {
                             for (a, b) in super::code_extras::spelling_marks(&ctx, &f.text, style) {
                                 let (ra, rb) = (galley.pos_from_cursor(CCursor::new(a)), galley.pos_from_cursor(CCursor::new(b)));

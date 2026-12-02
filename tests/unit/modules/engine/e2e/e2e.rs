@@ -6263,3 +6263,47 @@ fn e2e_clicking_a_member_in_the_reference_opens_its_page_and_back_returns() {
     h.run_steps(4);
     assert_eq!(h.state().eng.xf.docs.cur, Some(Target::Class("KilnItems".into())));
 }
+
+#[test]
+#[ignore = "renders Forge screens into KILN_SHOTS for a design review"]
+fn e2e_forge_review_screens() {
+    let Ok(dir) = std::env::var("KILN_SHOTS") else { return };
+    if !need_engine() {
+        return;
+    }
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut h = app();
+    let proj = new_game(&mut h, "2D project", "ReviewGame");
+    station(&mut h, STAGE);
+    wait_frames(&mut h, 3);
+    add_node_via_dialog(&mut h, "CharacterBody2D");
+    wait_frames(&mut h, 3);
+    let ctx = egui::Context::default();
+    theme::apply(&ctx);
+    let shoot = |h: &mut H, name: &str| {
+        let st = h.state_mut();
+        let (gpu, rs) = (st.gpu.clone(), st.rs.clone());
+        let path = PathBuf::from(&dir).join(format!("{name}.png"));
+        super::shots::png(&rs, &ctx, (1600, 900), &path, |ui| {
+            let mut cx = TabCtx { gpu: &gpu, rs: &rs, shared: &mut st.shared, dt: 0.016 };
+            st.eng.ui(ui, &mut cx);
+        });
+    };
+    shoot(&mut h, "forge_stage");
+    add_node_via_dialog(&mut h, "Sprite2D");
+    wait_frames(&mut h, 3);
+    shoot(&mut h, "forge_stage_sprite");
+    std::fs::create_dir_all(proj.join("scripts")).unwrap();
+    std::fs::write(
+        proj.join("scripts/review.gd"),
+        "extends CharacterBody2D\n\nconst SPEED := 300.0\nvar health: int = 3\n\nfunc _physics_process(delta: float) -> void:\n\tvar dir := Input.get_axis(\"ui_left\", \"ui_right\")\n\tvelocity.x = dir * SPEED\n\tif not is_on_floor():\n\t\tvelocity.y += 980 * delta\n\tmove_and_slide()\n\tprint(helth)\n\tvar unused = 5\n\nfunc take_hit(amount: int) -> void:\n\thealth -= amount\n\tif health <= 0:\n\t\tqueue_free()\n",
+    )
+    .unwrap();
+    station(&mut h, CODE);
+    h.state_mut().eng.run(Act::OpenFile(proj.join("scripts/review.gd")));
+    wait_frames(&mut h, 4);
+    shoot(&mut h, "forge_code");
+    h.state_mut().eng.docs_open_at(crate::ember::docs::Target::Class("CharacterBody2D".into()));
+    wait_frames(&mut h, 2);
+    shoot(&mut h, "forge_docs");
+}

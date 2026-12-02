@@ -263,25 +263,51 @@ fn class_page(ui: &mut egui::Ui, d: &Docs, c: &docs::ClassDoc, selected: Option<
         }
     }
     let own: Vec<&docs::Member> = c.members.iter().collect();
-    if own.len() > 8 {
-        ui.add_space(6.0);
-        ui.add(egui::TextEdit::singleline(filter).hint_text("Filter members").desired_width(240.0));
-    }
-    let q = filter.trim().to_lowercase();
-    for (kind, title) in [
+    let kinds = [
         (Kind::Constructor, "Constructors"),
         (Kind::Property, "Properties"),
         (Kind::Method, "Methods"),
         (Kind::Signal, "Signals"),
         (Kind::Constant, "Constants"),
         (Kind::Operator, "Operators"),
-    ] {
+    ];
+    let jump_id = egui::Id::new(("docs_jump", &c.name));
+    let present: Vec<(usize, &str, usize)> = kinds
+        .iter()
+        .enumerate()
+        .filter_map(|(i, (k, t))| {
+            let n = own.iter().filter(|m| m.kind == *k).count();
+            (n > 0).then_some((i, *t, n))
+        })
+        .collect();
+    if present.len() > 1 {
+        ui.add_space(6.0);
+        ui.horizontal_wrapped(|ui| {
+            ui.label(RichText::new("Jump to").size(12.0).color(theme::BONE3));
+            for (i, title, n) in &present {
+                if ui.button(RichText::new(format!("{title} {n}")).size(12.0)).clicked() {
+                    ui.data_mut(|d| d.insert_temp(jump_id, *i));
+                }
+            }
+        });
+    }
+    if own.len() > 8 {
+        ui.add_space(6.0);
+        ui.add(egui::TextEdit::singleline(filter).hint_text("Filter members").desired_width(240.0));
+    }
+    let q = filter.trim().to_lowercase();
+    let jump: Option<usize> = ui.data(|d| d.get_temp(jump_id));
+    for (index, (kind, title)) in kinds.into_iter().enumerate() {
         let list: Vec<&docs::Member> =
             own.iter().copied().filter(|m| m.kind == kind && (q.is_empty() || m.name.to_lowercase().contains(&q))).collect();
         if list.is_empty() {
             continue;
         }
         heading(ui, &format!("{title} ({})", list.len()));
+        if jump == Some(index) {
+            ui.scroll_to_cursor(Some(egui::Align::TOP));
+            ui.data_mut(|d| d.remove::<usize>(jump_id));
+        }
         for m in list {
             member_row(ui, c, m, nav);
         }
@@ -484,7 +510,7 @@ impl Engine {
         let mut nav: Option<Target> = None;
         let mut step = 0;
         let d = docs::get();
-        egui::Window::new("Reference").open(&mut open).default_width(1000.0).default_height(640.0).resizable(true).show(ctx, |ui| { theme::dialog_look(ui);
+        egui::Window::new("Reference").open(&mut open).default_width((ctx.content_rect().width() * 0.9).min(1500.0)).default_height((ctx.content_rect().height() * 0.86).min(1000.0)).resizable(true).show(ctx, |ui| { theme::dialog_look(ui);
             let Some(d) = d else { ui.label(RichText::new("Loading the reference…").color(theme::BONE3)); ctx.request_repaint_after(std::time::Duration::from_millis(100)); return };
             let st = &mut self.xf.docs;
             ui.horizontal(|ui| {
@@ -503,7 +529,23 @@ impl Engine {
                         for g in GROUPS { let list: Vec<&docs::Entry> = d.entries.iter().filter(|e| e.group == *g).collect(); if list.is_empty() { continue; } egui::CollapsingHeader::new(*g).default_open(*g == "Guide" || *g == "Language").show(ui, |ui| { for e in list { let on = st.cur == Some(Target::Entry(e.id.clone())); if ui.selectable_label(on, &e.title).clicked() { nav = Some(Target::Entry(e.id.clone())); } } }); }
                         let mut kiln: Vec<&docs::ClassDoc> = d.classes.values().filter(|c| c.origin == Origin::Kiln).collect(); kiln.sort_by(|a, b| a.name.cmp(&b.name));
                         egui::CollapsingHeader::new(format!("Kiln plugins ({})", kiln.len())).show(ui, |ui| { for c in kiln { let on = matches!(&st.cur, Some(Target::Class(n)) | Some(Target::Member(n, _)) if *n == c.name); if ui.selectable_label(on, &c.name).clicked() { nav = Some(Target::Class(c.name.clone())); } } });
-                        ui.label(RichText::new("Godot classes: use the search box").size(12.0).color(theme::BONE3));
+                        let family = |name: &str| -> &'static str {
+                            let chain: Vec<String> = d.chain(name).iter().map(|x| x.name.clone()).collect();
+                            let has = |n: &str| chain.iter().any(|x| x == n);
+                            if has("Node2D") || has("CanvasItem") && !has("Control") { "2D nodes" } else if has("Node3D") { "3D nodes" } else if has("Control") { "Interface (Control)" } else if has("Node") { "Other nodes" } else if has("Resource") { "Resources" } else { "Everything else" }
+                        };
+                        let mut godot: Vec<&docs::ClassDoc> = d.classes.values().filter(|c| c.origin == Origin::Godot).collect();
+                        godot.sort_by(|a, b| a.name.cmp(&b.name));
+                        for fam in ["2D nodes", "3D nodes", "Interface (Control)", "Other nodes", "Resources", "Everything else"] {
+                            let list: Vec<&&docs::ClassDoc> = godot.iter().filter(|c| family(&c.name) == fam).collect();
+                            if list.is_empty() { continue; }
+                            egui::CollapsingHeader::new(format!("Godot: {fam} ({})", list.len())).id_salt(("docs_fam", fam)).show(ui, |ui| {
+                                for c in list {
+                                    let on = matches!(&st.cur, Some(Target::Class(n)) | Some(Target::Member(n, _)) if *n == c.name);
+                                    if ui.selectable_label(on, &c.name).clicked() { nav = Some(Target::Class(c.name.clone())); }
+                                }
+                            });
+                        }
                     } else {
                         let hits = d.search(&st.query, 80); let mut last = String::new();
                         for h in &hits { if h.group != last { heading(ui, &h.group); last = h.group.clone(); } let r = ui.selectable_label(st.cur == Some(h.target.clone()), &h.label); if !h.detail.is_empty() { r.clone().on_hover_text(&h.detail); } if r.clicked() { nav = Some(h.target.clone()); } }
