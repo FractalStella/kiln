@@ -245,6 +245,27 @@ func _view3() -> bool:
 func _apply_canvas_cull():
 	view.canvas_cull_mask = 0 if _view3() else 0xFFFFFFFF
 
+func _api_retexture(a):
+	# A picture was imported again: give the open scene the new picture without reloading the scene, so nothing the user did is lost.
+	var fresh := {}
+	for p in a[0]:
+		var path := str(p)
+		if ResourceLoader.exists(path):
+			var loaded = ResourceLoader.load(path, "", ResourceLoader.CACHE_MODE_REPLACE)
+			if loaded != null:
+				fresh[path] = loaded
+	var changed := 0
+	if scene != null and not fresh.is_empty():
+		for n in _all_nodes():
+			for info in n.get_property_list():
+				if info.type != TYPE_OBJECT or not (int(info.usage) & PROPERTY_USAGE_STORAGE):
+					continue
+				var v = n.get(info.name)
+				if v is Resource and fresh.has(v.resource_path) and v != fresh[v.resource_path]:
+					n.set(info.name, fresh[v.resource_path])
+					changed += 1
+	return _ok({"n": changed})
+
 func _api_view_mode(a):
 	mode2d = str(a[0]) == "2d"
 	var was_forced: bool = force3d

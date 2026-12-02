@@ -322,6 +322,9 @@ impl Engine {
         match k {
             Rk::Open(path) => {
                 if v["ok"] == Value::Bool(true) {
+                    if let Some(project) = self.project() {
+                        self.remember_scene_disk(&super::scene_ops::disk_path(&project, &path));
+                    }
                     self.warn_missing_files(&path);
                     let fresh_scene: bool = self.scene.as_ref().map(|s| s.path.clone()).as_ref() != Some(&path);
                     if fresh_scene {
@@ -704,6 +707,7 @@ impl Engine {
             }
             Rk::SavedExport => {
                 if v["ok"] == Value::Bool(true) {
+                    self.remember_current_scene();
                     self.forget_recovery();
                     if let (Some(project), Some(ctx)) = (self.project(), crate::tabs::fd::ctx()) {
                         self.xf.desk.start(&project, &ctx);
@@ -713,6 +717,7 @@ impl Engine {
             Rk::SavedPlay(path) => {
                 if v["ok"] == Value::Bool(true) {
                     self.xf.x.self_write_at = Instant::now();
+                    self.remember_current_scene();
                     self.forget_recovery();
                     if let Some(s) = self.scene.as_mut() {
                         s.dirty = false;
@@ -723,6 +728,7 @@ impl Engine {
             Rk::Saved(then_play) => {
                 if v["ok"] == Value::Bool(true) {
                     self.xf.x.self_write_at = Instant::now();
+                    self.remember_current_scene();
                     notify(Level::Success, "Scene saved");
                     self.forget_recovery();
                     if then_play || (self.playing && run_debug::opts().sync_scene && self.game_host.is_none()) {

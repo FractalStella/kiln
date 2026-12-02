@@ -27,5 +27,5 @@ Rules: compile only; ONE full test run at the end; commit and push each fix; ico
 - [ ] Q24 "New ..." dialogs: Enter confirms; Escape closes elsewhere.
 - [ ] Q25 Choose a picture: previews/thumbnails; everywhere an asset is shown by url show a preview or an icon.
 - [ ] Q26 Everywhere that could use an icon should.
-- [ ] Q27 Warning that something changed outside Kiln when it did not.
-- [ ] Q28 Re-importing a sprite undid user changes in the scene. This must never happen.
+- [x] Q27 (2026-12-02: reimport gives the open scene the new picture (host retexture) and never reloads it; 'changed outside' only when the file text differs from what Kiln loaded or saved) Warning that something changed outside Kiln when it did not.
+- [x] Q28 (2026-12-02: reimport gives the open scene the new picture (host retexture) and never reloads it; 'changed outside' only when the file text differs from what Kiln loaded or saved) Re-importing a sprite undid user changes in the scene. This must never happen.

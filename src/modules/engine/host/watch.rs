@@ -235,11 +235,33 @@ impl Engine {
         self.on_external_changes(&root, &modified);
     }
 
+    fn text_hash(text: &str) -> u64 {
+        use std::hash::{Hash, Hasher};
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        text.hash(&mut h);
+        h.finish()
+    }
+
+    /// What the scene file looked like when Kiln last loaded or saved it: a file that still reads the same was not changed by anyone else.
+    pub(super) fn remember_current_scene(&mut self) {
+        if let (Some(project), Some(path)) = (self.project(), self.scene.as_ref().map(|s| s.path.clone())) {
+            self.remember_scene_disk(&super::scene_ops::disk_path(&project, &path));
+        }
+    }
+
+    pub(super) fn remember_scene_disk(&mut self, path: &Path) {
+        if let Ok(text) = std::fs::read_to_string(path) {
+            self.xf.x.scene_disk.insert(path.to_path_buf(), Self::text_hash(&text));
+        }
+    }
+
     fn on_external_changes(&mut self, root: &Path, modified: &[PathBuf]) {
         let recent_save = self.xf.x.self_write_at.elapsed() < Duration::from_secs(3);
         let scene_path = self.scene.as_ref().map(|s| (s.path.clone(), s.dirty));
         for p in modified {
-            if ext(p) == "tscn" {
+            let unchanged = ext(p) == "tscn"
+                && std::fs::read_to_string(p).ok().is_some_and(|t| self.xf.x.scene_disk.get(p) == Some(&Self::text_hash(&t)));
+            if ext(p) == "tscn" && !unchanged {
                 if let Some((sp, dirty)) = &scene_path {
                     if res_path(root, p) == *sp && !recent_save {
                         if *dirty {
@@ -316,11 +338,9 @@ impl Engine {
                     }
                 ),
             );
-            if let Some(s) = self.scene.as_ref().filter(|s| !s.dirty) {
-                let text = std::fs::read_to_string(super::scene_ops::disk_path(root, &s.path)).unwrap_or_default();
-                if paths.iter().any(|p| text.contains(&res_path(root, p))) {
-                    self.reload_scene();
-                }
+            if self.scene.is_some() {
+                let list: Vec<String> = paths.iter().map(|p| res_path(root, p)).collect();
+                self.call("retexture", json!([list]), Rk::Quiet);
             }
         }
         if self.xf.x.import_due.is_some_and(|t| Instant::now() >= t)
