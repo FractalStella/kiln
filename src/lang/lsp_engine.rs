@@ -800,7 +800,7 @@ pub fn cyclic_preload_diags(root: &Path, script_res: &str, text: &str) -> Vec<Di
                     col,
                     end: col + path.chars().count() as u32,
                     msg: format!("{} uses this script, so preloading it here makes a loading loop. Use load() inside a function, or get_tree().reload_current_scene()", path.trim_start_matches("res://")),
-                    warn: false,
+                    warn: true,
                     code: None,
                 });
             }
