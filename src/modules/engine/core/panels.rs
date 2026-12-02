@@ -1360,7 +1360,7 @@ impl Engine {
             theme::segmented(
                 ui,
                 &mut tab,
-                &[(InspTab::Props, "Traits", "Properties of the selected node"), (InspTab::Node, "Wiring", "Groups and signals")],
+                &[(InspTab::Props, "Traits", "Properties of the selected node"), (InspTab::Node, "Signals", "Groups and signals")],
             );
             this.insp_tab = tab;
         });
@@ -1544,7 +1544,12 @@ impl Engine {
                 let name = s["n"].as_str().unwrap_or("");
                 let conns = s["c"].as_array().cloned().unwrap_or_default();
                 theme::row(ui, |ui| {
-                    if ui.link(egui::RichText::new(name).color(if conns.is_empty() { theme::BONE2 } else { theme::EMBER_HI })).clicked() {
+                    ui.label(egui::RichText::new(if conns.is_empty() { "○" } else { "●" }).color(if conns.is_empty() { theme::BONE3 } else { theme::SUCCESS }));
+                    if ui
+                        .link(egui::RichText::new(name).strong().color(if conns.is_empty() { theme::BONE2 } else { theme::EMBER_HI }))
+                        .on_hover_text(if conns.is_empty() { "Not connected. Click to connect it" } else { "Connected. Click to add another" })
+                        .clicked()
+                    {
                         self.connect_form.0 = name.to_string();
                     }
                 });
@@ -1563,7 +1568,7 @@ impl Engine {
                         let note = if bound.is_empty() { note.to_string() } else { format!("  ({bound}){note}") };
                         let script: &str = c["sc"].as_str().unwrap_or("");
                         if ui
-                            .link(egui::RichText::new(format!("→ {to}.{m}{note}")).color(theme::BONE3).size(12.0))
+                            .link(egui::RichText::new(format!("→ {to}.{m}{note}")).color(theme::GOLD).size(12.0))
                             .on_hover_text("Open the script at this method")
                             .clicked()
                             && script.ends_with(".gd")

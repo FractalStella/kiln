@@ -31,7 +31,7 @@ fn main_shows_changes_first_then_pins_then_everyday_without_repeats() {
     let rail = stops(&sections);
     assert_eq!(
         rail.iter().map(|s| s.name.as_str()).collect::<Vec<_>>(),
-        ["Main", "Sprite", "Move", "Draw", "Script"],
+        ["General", "Sprite", "Move", "Draw", "Script"],
         "a part with nothing in it has no stop"
     );
     assert_eq!(rail.iter().map(|s| s.changed).collect::<Vec<_>>(), [2, 1, 1, 0, 0]);

@@ -81,12 +81,12 @@ pub(super) fn stops(sections: &[Section]) -> Vec<Stop> {
     let mut out = vec![Stop {
         which: Which::Main,
         key: "main".into(),
-        name: "Main".into(),
+        name: "General".into(),
         glyph: Glyph::Scene,
         colour: theme::BONE,
         changed: total,
     }];
-    let mut used: HashSet<String> = ["Main".to_string(), "Script".to_string()].into();
+    let mut used: HashSet<String> = ["General".to_string(), "Script".to_string()].into();
     for (index, section) in sections.iter().enumerate() {
         if section.2.iter().all(|g| g.1.is_empty()) {
             continue;
@@ -310,49 +310,14 @@ impl Engine {
         pk: &Pk,
         acts: &mut Vec<Act>,
     ) -> Option<String> {
-        let mut go: Option<String> = None;
+        let go: Option<String> = None;
+        let _ = page;
         let full = ui.available_rect_before_wrap();
         ui.painter().hline(full.x_range(), full.top() + 0.5, Stroke::new(1.0, theme::LINE));
-        let rail = Rect::from_min_max(full.min, pos2(full.min.x + RAIL_WIDTH, full.max.y));
-        let rest = Rect::from_min_max(pos2(rail.max.x, full.min.y), full.max);
+        let rest = full;
         ui.allocate_rect(full, Sense::hover());
-        ui.painter().rect_filled(rail, CornerRadius { sw: 4, ..Default::default() }, RAIL_BG);
-        ui.painter().vline(rail.right() - 0.5, rail.y_range(), Stroke::new(1.0, theme::LINE));
-        ui.scope_builder(egui::UiBuilder::new().max_rect(rail).id_salt("insp_rail"), |ui| {
-            ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
-            egui::ScrollArea::vertical()
-                .id_salt("insp_rail_scroll")
-                .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
-                .auto_shrink([false, false])
-                .show(ui, |ui| {
-                    for stop in stops {
-                        if rail_stop(ui, stop, !filtering && stop.key == page) {
-                            go = Some(stop.key.clone());
-                        }
-                    }
-                });
-        });
-        if !ui.ctx().text_edit_focused() {
-            const KEYS: [egui::Key; 9] = [
-                egui::Key::Num1,
-                egui::Key::Num2,
-                egui::Key::Num3,
-                egui::Key::Num4,
-                egui::Key::Num5,
-                egui::Key::Num6,
-                egui::Key::Num7,
-                egui::Key::Num8,
-                egui::Key::Num9,
-            ];
-            for (index, stop) in stops.iter().enumerate().take(9) {
-                if ui.input_mut(|i| i.consume_key(egui::Modifiers::ALT, KEYS[index])) {
-                    go = Some(stop.key.clone());
-                }
-            }
-        }
         ui.scope_builder(egui::UiBuilder::new().max_rect(rest).id_salt("insp_page"), |ui| {
-            let shown = stops.iter().find(|s| s.key == page);
-            egui::ScrollArea::vertical().id_salt(("eng_props", page)).auto_shrink([false, false]).show(ui, |ui| {
+            egui::ScrollArea::vertical().id_salt(("eng_props", "all")).auto_shrink([false, false]).show(ui, |ui| {
                 egui::Frame::NONE.inner_margin(egui::Margin { left: 4, right: 6, top: 0, bottom: 12 }).show(ui, |ui| {
                     ui.set_width(ui.available_width());
                     if filtering {
@@ -373,13 +338,13 @@ impl Engine {
                         }
                         return;
                     }
-                    let Some(stop) = shown else { return };
+                    for stop in stops {
                     match stop.which {
                         Which::Main => {
-                            class_band(ui, "Main", stop.glyph, theme::EMBER_HI);
+                            class_band(ui, "General", stop.glyph, theme::EMBER_HI);
                             self.special_cards(ui, acts);
                             let (changed, pinned, everyday) = main_rows(sections, pins);
-                            for (title, list, open) in [("You Changed", changed, true), ("Pinned", pinned, true), ("Everyday", everyday, true)] {
+                            for (title, list, open) in [("You Changed", changed, true), ("Pinned", pinned, true), ("Common", everyday, true)] {
                                 if list.is_empty() {
                                     continue;
                                 }
@@ -403,6 +368,7 @@ impl Engine {
                             self.script_card(ui, acts);
                             self.metadata_form(ui, salt, acts);
                         }
+                    }
                     }
                 });
             });
