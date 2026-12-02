@@ -961,6 +961,8 @@ func _api_set(a):
 	var nv = _parse(o, name, a[3])
 	if typeof(nv) == TYPE_NIL and a[3] != "" and typeof(old) != TYPE_OBJECT:
 		return _err("Could not read that value")
+	if nv is PackedScene and scene_path != "" and (nv.resource_path == scene_path or _scene_uses(nv.resource_path, scene_path, 0)):
+		return _err("A scene cannot hold itself (it would never finish loading). To restart, call get_tree().reload_current_scene() instead")
 	o.set(name, nv)
 	var scene_was_dirty := dirty
 	var in_a_resource_file := str(a[0]).begins_with("@res:")
