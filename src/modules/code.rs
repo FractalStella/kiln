@@ -485,7 +485,7 @@ impl Code {
                 if theme::quiet_button(ui, "Open folder", "Open a folder to work in").clicked() {
                     open = true;
                 }
-                if theme::quiet_button(ui, "Settings", "Code settings").clicked() {
+                if theme::quiet_button(ui, "Editor settings", "Font, keys, minimap, saving").clicked() {
                     settings = true;
                 }
                 if let Some(status) = &cs_status {
