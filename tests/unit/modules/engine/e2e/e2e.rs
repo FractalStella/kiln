@@ -5464,6 +5464,28 @@ fn e2e_a_new_export_shows_in_the_inspector_after_saving_the_script() {
 
 #[test]
 #[ignore]
+fn e2e_save_branch_as_scene_puts_an_instance_of_it_back() {
+    if !need_engine() {
+        return;
+    }
+    let mut h = app();
+    let proj = new_game(&mut h, "2D project", "BranchBack");
+    std::fs::write(proj.join("level.tscn"), "[gd_scene format=3]\n\n[node name=\"Level\" type=\"Node2D\"]\n\n[node name=\"Enemy\" type=\"Node2D\" parent=\".\"]\nposition = Vector2(40, 0)\n\n[node name=\"Body\" type=\"Sprite2D\" parent=\"Enemy\"]\n").unwrap();
+    station(&mut h, STAGE);
+    until(&mut h, 60, "host ready", |h| h.state().eng.host.as_ref().is_some_and(|x| x.is_ready()));
+    h.state_mut().eng.open_scene("res://level.tscn".into());
+    until(&mut h, 30, "scene", |h| h.state().eng.scene.as_ref().is_some_and(|s| s.path.ends_with("level.tscn")));
+    h.state_mut().eng.call("save_branch", json!(["Enemy", "res://enemy.tscn", true]), Rk::Mut);
+    wait_frames(&mut h, 3);
+    h.state_mut().eng.call("save", json!([]), Rk::Saved(false));
+    until(&mut h, 30, "the level now instances the new scene", |_| {
+        let t = std::fs::read_to_string(proj.join("level.tscn")).unwrap_or_default();
+        proj.join("enemy.tscn").is_file() && t.contains("path=\"res://enemy.tscn\"") && t.contains("[node name=\"Enemy\" parent=\".\" instance=") && !t.contains("name=\"Body\"")
+    });
+}
+
+#[test]
+#[ignore]
 fn e2e_play_saves_the_open_scene_first() {
     if !need_engine() {
         return;
