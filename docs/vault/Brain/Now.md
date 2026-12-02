@@ -11,7 +11,7 @@
 - Tested once (quick suite) 2026-12-02: unit 1367/0; one audit failure fixed and re-checked; installed. Full suite (engine tests) not run. Ideas left: more auto-instead-of-button sweeps (rig2d Sync now / Refresh options, pose Rebuild skeleton).
 
 ## State
-- **Released 0.30.0** (2026-12-01, Linux + Windows on kiln-releases, site deployed, installed locally). 0 open Gaps lines.
+- **Released 0.30.0** (2026-12-01, Linux + Windows on kiln-releases, site deployed, installed locally). Open Gaps: KLN-345..392 lines + 'Panels and automatic merging' (Plans/Gaps.md).
 - Source commits are local on master, not pushed. Never git checkout/reset/stash/clean without asking.
 - Last full suite 2026-12-01: all passed (mouse-capture test passed only on retry). After it: template download added; unit tests, live download test and 22 layout/export tests passed.
 - Not verified: Windows build not run on a real Windows PC (unit tests under Wine only; a Windows game exported with Kiln's templates was built, not run). No hand testing of the new window features.

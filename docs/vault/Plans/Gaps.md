@@ -122,3 +122,12 @@ Every item above is assigned to R8–R17 in [[Engine]] ("Roadmap 2"). Items belo
 - [ ] KLN-350: screenshot is a Windows engine crash (4 in a row). Cause unknown: needs .kiln/engine-crash.log from that PC (the message now names the error line and saves the log).
 - [ ] KLN-381: research only (Plans/EditorResearch.md); owner decides.
 - [ ] KLN-386: print stack traces need the rebuilt engine; Windows engine not rebuilt.
+
+## Panels and automatic merging (2026-12-02)
+- [ ] Panel window (Settings / Git Tracker / Team over the work) never seen on screen; only its content was checked by the audit test.
+- [ ] Story merge: when both writers change the same node, the whole node is taken from "mine" (moving a node counts as a change, so their text edit can be lost; the old file is only in .git/kiln-rescue). Needs field-level merge and a notice.
+- [ ] Story merge: a link to a node the other writer deleted is left pointing nowhere.
+- [ ] Board merge has no common-ancestor (3-way) step: a card one person deleted comes back after a pull. Story merge already uses the ancestor.
+- [ ] Art and other Kiln files in a conflict still need "Keep mine / Use theirs" by hand.
+- [ ] Still manual buttons that could be automatic: Rig "Sync now" and "Refresh options", Pose "Rebuild the skeleton".
+- [ ] Full suite (engine tests) not run after this batch; quick suite only.
