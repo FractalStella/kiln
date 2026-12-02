@@ -4,7 +4,7 @@ impl Engine {
     pub(super) fn menu_project_more(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
         let project = self.project();
         ui.separator();
-        if ui.button("Code tools…").on_hover_text("Tasks, tests, script sizes and your own snippets").clicked() {
+        if crate::theme::btn(ui, "Code tools…").on_hover_text("Tasks, tests, script sizes and your own snippets").clicked() {
             self.xf.x.tools.open = true;
             ui.close();
         }
@@ -31,11 +31,11 @@ impl Engine {
             acts.push(Act::Restart);
             ui.close();
         }
-        if ui.button("Plugins...").on_hover_text("Turn the plugins in this project on or off").clicked() {
+        if crate::theme::btn(ui, "Plugins...").on_hover_text("Turn the plugins in this project on or off").clicked() {
             acts.push(Act::ProjectPage(projset::Sub::Plugins));
             ui.close();
         }
-        if ui.button("Input Map...").clicked() {
+        if crate::theme::btn(ui, "Input Map...").clicked() {
             acts.push(Act::ProjectPage(projset::Sub::Input));
             ui.close();
         }

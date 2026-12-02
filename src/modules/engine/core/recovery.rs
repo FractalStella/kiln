@@ -56,7 +56,7 @@ impl Engine {
                 if ui.add(crate::theme::main_button("Restore")).clicked() {
                     choice = Some(true);
                 }
-                if ui.button("Throw away").clicked() {
+                if crate::theme::btn(ui, "Throw away").clicked() {
                     choice = Some(false);
                 }
             });

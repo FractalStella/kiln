@@ -599,7 +599,7 @@ impl Engine {
                     self.xf.x.prof.functions.asked = false;
                 }
             }
-            if self.xf.x.prof.functions.frames > 0 && ui.button("Clear").clicked() {
+            if self.xf.x.prof.functions.frames > 0 && crate::theme::btn(ui, "Clear").clicked() {
                 self.xf.x.prof.functions.spent.clear();
                 self.xf.x.prof.functions.frames = 0;
             }

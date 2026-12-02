@@ -328,7 +328,7 @@ pub fn window_for(ctx: &egui::Context, here: impl Fn(&str) -> bool) {
             }
             if ask.library
                 && full.is_some()
-                && ui.button("Save to assets library").on_hover_text("Keeps it in this project's Assets, not as a loose file").clicked()
+                && crate::theme::btn(ui, "Save to assets library").on_hover_text("Keeps it in this project's Assets, not as a loose file").clicked()
             {
                 match super::inbox::open(&ask.project) {
                     Ok(stage) => {
@@ -338,10 +338,10 @@ pub fn window_for(ctx: &egui::Context, here: impl Fn(&str) -> bool) {
                     Err(e) => crate::tabs::notify(crate::tabs::Level::Error, e),
                 }
             }
-            if ui.button("Export to computer…").on_hover_text("Pick any place on this computer").clicked() {
+            if crate::theme::btn(ui, "Export to computer…").on_hover_text("Pick any place on this computer").clicked() {
                 answer = Some(Answer::Elsewhere);
             }
-            if ui.button("Cancel").clicked() || theme::esc_pressed(ui.ctx()) {
+            if crate::theme::btn(ui, "Cancel").clicked() || theme::esc_pressed(ui.ctx()) {
                 answer = Some(Answer::Cancel);
             }
         });

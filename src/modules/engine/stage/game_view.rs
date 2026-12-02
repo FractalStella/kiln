@@ -181,7 +181,7 @@ impl Engine {
                 if ui.selectable_label(self.xf.x.game.free_camera, "Free camera").on_hover_text("Fly a separate camera in the running game without moving the game's own: middle drag, wheel, and right mouse with W A S D in 3D").clicked() {
                     self.xf.x.game.free_camera = !self.xf.x.game.free_camera;
                 }
-                if self.xf.x.game.free_camera && ui.button("Reset camera").clicked() {
+                if self.xf.x.game.free_camera && crate::theme::btn(ui, "Reset camera").clicked() {
                     if let Some(d) = &self.dbg {
                         d.send("scene:runtime_node_select_reset_camera_2d", vec![]);
                         d.send("scene:runtime_node_select_reset_camera_3d", vec![]);
@@ -223,7 +223,7 @@ impl Engine {
                 self.xf.x.game.popped = !self.xf.x.game.popped;
                 self.xf.x.game.focused_once = false;
             }
-            if self.xf.x.game.maximized && ui.button("Restore").clicked() {
+            if self.xf.x.game.maximized && crate::theme::btn(ui, "Restore").clicked() {
                 self.xf.x.game.maximized = false;
                 self.xf.x.game.focused_once = false;
             }

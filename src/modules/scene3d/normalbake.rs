@@ -205,7 +205,7 @@ impl BuildTab {
             ui.set_max_width(340.0);
             if found.is_none() {
                 ui.add(egui::Label::new(crate::blender::MISSING).wrap());
-                if ui.button("Set up Blender…").clicked() {
+                if crate::theme::btn(ui, "Set up Blender…").clicked() {
                     crate::blender::ui::ask("Baking a normal map");
                 }
                 ui.separator();
@@ -242,7 +242,7 @@ impl BuildTab {
             });
             if self.nbake.job.is_some() {
                 ui.add(egui::ProgressBar::new(self.nbake.share));
-                if ui.button("Cancel").clicked() {
+                if crate::theme::btn(ui, "Cancel").clicked() {
                     if let Some(job) = &self.nbake.job {
                         job.cancel.store(true, Ordering::Relaxed);
                     }

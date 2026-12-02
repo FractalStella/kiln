@@ -82,7 +82,7 @@ impl Shell {
                 if ui.add(crate::theme::main_button("Include the examples")).clicked() {
                     choice = Some(true);
                 }
-                if ui.button("No thanks").clicked() {
+                if crate::theme::btn(ui, "No thanks").clicked() {
                     choice = Some(false);
                 }
             });
@@ -282,7 +282,7 @@ impl Shell {
                 }
             }
             ui.add_space(6.0);
-            if ui.button("Cancel").clicked() {
+            if crate::theme::btn(ui, "Cancel").clicked() {
                 close = true;
             }
         });

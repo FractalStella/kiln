@@ -215,7 +215,7 @@ impl Code {
         ui.horizontal(|ui| {
             if self.checks.testing.is_some() {
                 ui.label(RichText::new("Running tests").color(theme::BONE3));
-            } else if ui.button("Run tests").clicked() {
+            } else if crate::theme::btn(ui, "Run tests").clicked() {
                 run = true;
             }
             let failed = self.checks.tests.iter().filter(|t| !t.passed && !t.skipped).count();

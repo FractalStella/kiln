@@ -358,7 +358,7 @@ pub(super) fn gacha_ui(ui: &mut egui::Ui, st: &mut Studio, proj: &Path) {
         ui.vertical(|ui| { ui.set_width(160.0);
             let n = st.gacha["banners"].as_array().map(|a| a.len()).unwrap_or(0);
             for i in 0..n { let name = st.gacha["banners"][i]["name"].as_str().unwrap_or("banner").to_string(); if ui.selectable_label(st.gsel == i, name).clicked() { st.gsel = i; st.sim = None; } }
-            if ui.button("+ Banner").clicked() { st.gadd = true; }
+            if crate::theme::btn(ui, "+ Banner").clicked() { st.gadd = true; }
             if std::mem::take(&mut st.gadd) { let id = format!("banner{}", n + 1); if let Some(a) = st.gacha["banners"].as_array_mut() { a.push(json!({"id": id, "name": "New banner", "cost": {"currency": "gems", "amount": 160}, "top": "5", "mid": "4", "rates": {"5": 0.006, "4": 0.051, "3": 0.943}, "pool": {"5": [], "4": [], "3": []}, "featured": {}, "featured_rate": 0.5, "pity": {"hard": 90, "soft_start": 74, "soft_step": 0.06, "guarantee_mid_in": 10}, "spark": 300})); } st.gsel = n; save = true; }
         });
         ui.separator();
@@ -426,7 +426,7 @@ pub(super) fn online_ui(ui: &mut egui::Ui, st: &mut Studio, proj: &Path, ctx: &e
     });
     theme::row(ui, |ui| {
         if crate::forge_ui::tip(
-            ui.button("Test connection"),
+            crate::theme::btn(ui, "Test connection"),
             "Test connection",
             "Asks the server at this address if it is running and answers.",
         )
@@ -447,7 +447,7 @@ pub(super) fn online_ui(ui: &mut egui::Ui, st: &mut Studio, proj: &Path, ctx: &e
         }
         if st.server.is_none() {
             if crate::forge_ui::tip(
-                ui.button("Run a local server"),
+                crate::theme::btn(ui, "Run a local server"),
                 "Run a local server",
                 "Starts a test server on this computer so you can try accounts, saves and rooms without hosting anything.",
             )
@@ -468,7 +468,7 @@ pub(super) fn online_ui(ui: &mut egui::Ui, st: &mut Studio, proj: &Path, ctx: &e
                     Err(e) => st.msg = format!("Could not start: {e}"),
                 }
             }
-        } else if crate::forge_ui::tip(ui.button("Stop local server"), "Stop local server", "Shuts the test server down.").clicked() {
+        } else if crate::forge_ui::tip(crate::theme::btn(ui, "Stop local server"), "Stop local server", "Shuts the test server down.").clicked() {
             if let Some(h) = st.server.take() {
                 h.stop();
             }
@@ -609,13 +609,13 @@ pub(super) fn goals_ui(ui: &mut egui::Ui, st: &mut Studio, proj: &Path) {
         st.goals.remove(i);
         save = true;
     }
-    if ui.button("Export for Steam").on_hover_text("A list to type into Steamworks and the translation file it accepts").clicked() {
+    if crate::theme::btn(ui, "Export for Steam").on_hover_text("A list to type into Steamworks and the translation file it accepts").clicked() {
         match export_for_steam(proj, &st.goals) {
             Ok(folder) => notify(Level::Success, format!("Written to {}", folder.display())),
             Err(why) => notify(Level::Error, why),
         }
     }
-    if ui.button("+ Goal").clicked() {
+    if crate::theme::btn(ui, "+ Goal").clicked() {
         let n = st.goals.len() + 1;
         st.goals.push(json!({"id": format!("goal{n}"), "name": format!("Goal {n}"), "desc": "", "cond": {"var": ["gold", ">=", 100]}}));
         save = true;
@@ -675,7 +675,7 @@ pub(super) fn text_ui(ui: &mut egui::Ui, st: &mut Studio, proj: &Path) {
             st.lang = l;
         }
         ui.add(egui::TextEdit::singleline(&mut st.new_lang).hint_text("es, fr, ja…").desired_width(70.0));
-        if ui.button("+ Language").clicked() {
+        if crate::theme::btn(ui, "+ Language").clicked() {
             let l = st.new_lang.trim().to_lowercase();
             if !l.is_empty() && !st.langs.contains(&l) {
                 let _ = write_table(proj, &l, &BTreeMap::new());
@@ -696,14 +696,14 @@ pub(super) fn text_ui(ui: &mut egui::Ui, st: &mut Studio, proj: &Path) {
         ui.add(
             egui::ProgressBar::new(done as f32 / total as f32).desired_width(200.0).text(format!("{done}/{} translated", st.source.len())),
         );
-        if ui.button("Export CSV").clicked() {
+        if crate::theme::btn(ui, "Export CSV").clicked() {
             let out = proj.join("kiln").join("i18n").join(format!("{}.csv", st.lang));
             st.msg = match std::fs::write(&out, to_csv(&st.source, &st.table)) {
                 Ok(_) => format!("Wrote {}", out.display()),
                 Err(e) => e.to_string(),
             };
         }
-        if ui.button("Import CSV").clicked() {
+        if crate::theme::btn(ui, "Import CSV").clicked() {
             let f = proj.join("kiln").join("i18n").join(format!("{}.csv", st.lang));
             st.msg = match std::fs::read_to_string(&f) {
                 Ok(t) => {
@@ -714,7 +714,7 @@ pub(super) fn text_ui(ui: &mut egui::Ui, st: &mut Studio, proj: &Path) {
                 Err(_) => format!("Put the CSV at {}", f.display()),
             };
         }
-        if ui.button("Export PO").on_hover_text("Standard gettext file for translators: kiln/i18n/<language>.po").clicked() {
+        if crate::theme::btn(ui, "Export PO").on_hover_text("Standard gettext file for translators: kiln/i18n/<language>.po").clicked() {
             let out = proj.join("kiln").join("i18n").join(format!("{}.po", st.lang));
             let pairs = super::loc_extra::plural_pairs(proj, &st.source);
             let body =
@@ -728,7 +728,7 @@ pub(super) fn text_ui(ui: &mut egui::Ui, st: &mut Studio, proj: &Path) {
                 Err(e) => e.to_string(),
             };
         }
-        if ui.button("Export POT").on_hover_text("An empty template to hand to a new translator: kiln/i18n/template.pot").clicked() {
+        if crate::theme::btn(ui, "Export POT").on_hover_text("An empty template to hand to a new translator: kiln/i18n/template.pot").clicked() {
             let out = proj.join("kiln").join("i18n").join("template.pot");
             let pairs = super::loc_extra::plural_pairs(proj, &st.source);
             let body = super::po::to_po_notes(&st.lang, &st.source, &st.table, true, &super::loc_extra::read_map(proj, "_notes.json"))
@@ -738,7 +738,7 @@ pub(super) fn text_ui(ui: &mut egui::Ui, st: &mut Studio, proj: &Path) {
                 Err(e) => e.to_string(),
             };
         }
-        if ui.button("Import PO").clicked() {
+        if crate::theme::btn(ui, "Import PO").clicked() {
             let f = proj.join("kiln").join("i18n").join(format!("{}.po", st.lang));
             st.msg = match std::fs::read_to_string(&f) {
                 Ok(t) => {
@@ -762,7 +762,7 @@ pub(super) fn text_ui(ui: &mut egui::Ui, st: &mut Studio, proj: &Path) {
             }
             st.tdirty = true;
         }
-        if ui.button("Drop stale").on_hover_text("Remove translations whose original line no longer exists").clicked() {
+        if crate::theme::btn(ui, "Drop stale").on_hover_text("Remove translations whose original line no longer exists").clicked() {
             let src = &st.source;
             st.table.retain(|k, _| src.contains_key(k));
             st.tdirty = true;
@@ -776,7 +776,7 @@ pub(super) fn text_ui(ui: &mut egui::Ui, st: &mut Studio, proj: &Path) {
         }
     });
     theme::row(ui, |ui| {
-        if ui.button("Export XLIFF").on_hover_text("For translation tools: kiln/i18n/<language>.xlf, with your notes").clicked() {
+        if crate::theme::btn(ui, "Export XLIFF").on_hover_text("For translation tools: kiln/i18n/<language>.xlf, with your notes").clicked() {
             let out = proj.join("kiln").join("i18n").join(format!("{}.xlf", st.lang));
             let notes = super::loc_extra::read_map(proj, "_notes.json");
             st.msg = match std::fs::write(&out, super::loc_extra::to_xliff(&st.lang, &st.source, &st.table, &notes)) {
@@ -784,7 +784,7 @@ pub(super) fn text_ui(ui: &mut egui::Ui, st: &mut Studio, proj: &Path) {
                 Err(e) => e.to_string(),
             };
         }
-        if ui.button("Import XLIFF").clicked() {
+        if crate::theme::btn(ui, "Import XLIFF").clicked() {
             let f = proj.join("kiln").join("i18n").join(format!("{}.xlf", st.lang));
             st.msg = match std::fs::read_to_string(&f) {
                 Ok(t) => {

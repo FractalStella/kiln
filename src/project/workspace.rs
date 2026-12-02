@@ -359,15 +359,15 @@ pub fn menu(ui: &mut egui::Ui, ws: &Workspace) -> Option<Ask> {
         });
     }
     ui.separator();
-    if ui.button("New project…").clicked() {
+    if crate::theme::btn(ui, "New project…").clicked() {
         ask = Some(Ask::New);
         ui.close();
     }
-    if ui.button("Import from a Git address…").on_hover_text("Downloads a repository and opens it as a project").clicked() {
+    if crate::theme::btn(ui, "Import from a Git address…").on_hover_text("Downloads a repository and opens it as a project").clicked() {
         ask = Some(Ask::FromGit);
         ui.close();
     }
-    if ui.button("Add a folder as a project…").on_hover_text("Any folder of work you already have").clicked() {
+    if crate::theme::btn(ui, "Add a folder as a project…").on_hover_text("Any folder of work you already have").clicked() {
         ask = Some(Ask::AddFolder);
         ui.close();
     }
@@ -408,7 +408,7 @@ pub fn menu(ui: &mut egui::Ui, ws: &Workspace) -> Option<Ask> {
         });
     });
     if let Some(p) = ws.active()
-        && ui.button("Project settings…").clicked()
+        && crate::theme::btn(ui, "Project settings…").clicked()
     {
         ask = Some(Ask::Settings(p.folder.clone()));
         ui.close();

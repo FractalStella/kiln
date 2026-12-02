@@ -47,7 +47,7 @@ impl BuildTab {
         let before = shape.clone();
         ui.add(egui::TextEdit::multiline(&mut shape.text).desired_rows(2).desired_width(f32::INFINITY).hint_text("Type here"));
         if self.fonts.is_none()
-            && ui.button("Choose a font…").on_hover_text("Looks through this project and the fonts on your computer").clicked()
+            && crate::theme::btn(ui, "Choose a font…").on_hover_text("Looks through this project and the fonts on your computer").clicked()
         {
             self.fonts = Some(text3d::find_fonts(crate::workspace::current_folder().as_deref()));
         }
@@ -106,7 +106,7 @@ impl BuildTab {
         if saved.is_some() && saved != now && !ui.ctx().input(|i| i.pointer.any_down()) && !ui.ctx().text_edit_focused() {
             self.commit(scene, "3D text");
         }
-        if ui.button("Convert to mesh").on_hover_text("Keeps the letters as an ordinary mesh you can edit face by face").clicked() {
+        if crate::theme::btn(ui, "Convert to mesh").on_hover_text("Keeps the letters as an ordinary mesh you can edit face by face").clicked() {
             self.convert_to_mesh(scene);
         }
     }

@@ -976,7 +976,7 @@ impl Studio {
     }
     fn more_items(&mut self, ui: &mut egui::Ui) {
         theme::section(ui, "Microphone");
-        if ui.button("Look for new microphones").on_hover_text("After plugging one in").clicked() {
+        if crate::theme::btn(ui, "Look for new microphones").on_hover_text("After plugging one in").clicked() {
             self.inputs = rec::list_inputs();
         }
         if self.rec.is_some() {
@@ -989,7 +989,7 @@ impl Studio {
                 self.rec = None;
                 self.prefs.mic_off = true;
             }
-        } else if ui.button("Turn the microphone on").clicked() {
+        } else if crate::theme::btn(ui, "Turn the microphone on").clicked() {
             self.prefs.mic_off = false;
             self.open_mic();
         }
@@ -1438,7 +1438,7 @@ impl Studio {
                     }
                     ui.close();
                 }
-                if ui.button("Zoom to fit").clicked() {
+                if crate::theme::btn(ui, "Zoom to fit").clicked() {
                     self.wave.fit(m.secs());
                     ui.close();
                 }
@@ -1619,7 +1619,7 @@ impl Studio {
                 drop(b);
                 self.status = format!("Processed {n} clips");
             }
-            if ui.button("Apply to every clip of this session").clicked() {
+            if crate::theme::btn(ui, "Apply to every clip of this session").clicked() {
                 let root = self.folder_root();
                 let c = if self.chain_for == ChainFor::Session { self.new_chain() } else { chain.clone() };
                 let mut b = bank();
@@ -1769,21 +1769,21 @@ impl Studio {
                 ui.horizontal_wrapped(|ui| {
                     if n == 0 { ui.label(RichText::new("Click a clip to pick it; Ctrl or Shift click picks several. Export is at the top right.").color(BONE3)); return; }
                     ui.label(RichText::new(format!("{n} selected")).strong().color(BONE)); ui.add_space(6.0);
-                    if ui.button("Send to Arrange").on_hover_text("Drop them as audio clips on an Arrange track at the playhead").clicked() { self.send(sel.clone(), "daw"); }
-                    if ui.button("Make instruments").on_hover_text("One sample instrument per clip, for Compose and Arrange").clicked() { self.send(sel.clone(), "tracker"); }
-                    if ui.button("Normalize to -16 LUFS").on_hover_text("Adds loudness normalisation to each selected clip").clicked() { let mut b = bank(); for id in &sel { if let Some(s) = b.get_mut(*id) { s.edit.fx.retain(|f| !matches!(f.kind, FxKind::NormLoud | FxKind::NormPeak)); s.edit.fx.push(Fx::new(FxKind::NormLoud)); } } }
+                    if crate::theme::btn(ui, "Send to Arrange").on_hover_text("Drop them as audio clips on an Arrange track at the playhead").clicked() { self.send(sel.clone(), "daw"); }
+                    if crate::theme::btn(ui, "Make instruments").on_hover_text("One sample instrument per clip, for Compose and Arrange").clicked() { self.send(sel.clone(), "tracker"); }
+                    if crate::theme::btn(ui, "Normalize to -16 LUFS").on_hover_text("Adds loudness normalisation to each selected clip").clicked() { let mut b = bank(); for id in &sel { if let Some(s) = b.get_mut(*id) { s.edit.fx.retain(|f| !matches!(f.kind, FxKind::NormLoud | FxKind::NormPeak)); s.edit.fx.push(Fx::new(FxKind::NormLoud)); } } }
                     ui.menu_button("Rename, move, tag ▾", |ui| { ui.set_min_width(300.0);
                         theme::section(ui, "Rename by pattern");
                         ui.horizontal(|ui| { ui.add(egui::TextEdit::singleline(&mut self.tpl).desired_width(170.0)).on_hover_text("{who} {line} {n} {take} {session} {text}");
-                            if ui.button("Rename").on_hover_text("Tokens: {who} character, {line} line number, {n} running number, {take}, {session}, {text} first words").clicked() {
+                            if crate::theme::btn(ui, "Rename").on_hover_text("Tokens: {who} character, {line} line number, {n} running number, {take}, {session}, {text} first words").clicked() {
                                 let tpl = self.tpl.clone(); for (k, id) in sel.iter().enumerate() { let li = self.line_of(*id); let (who, text) = li.and_then(|i| self.s.lines.get(i)).map_or((String::new(), String::new()), |l| (l.who.clone(), l.text.clone()));
                                     let nm = fill(&tpl, &who, li, k + 1, 1, &self.s.name, &text); if let Some(s) = bank().get_mut(*id) { s.name = nm; } } } });
                         theme::section(ui, "Move to folder");
                         ui.horizontal(|ui| { ui.add(egui::TextEdit::singleline(&mut self.folder_buf).hint_text("folder/sub").desired_width(170.0));
-                            if ui.button("Move").clicked() { let f = self.folder_buf.trim().trim_matches('/').to_string(); let mut b = bank(); for id in &sel { if let Some(s) = b.get_mut(*id) { s.folder = f.clone(); } } } });
+                            if crate::theme::btn(ui, "Move").clicked() { let f = self.folder_buf.trim().trim_matches('/').to_string(); let mut b = bank(); for id in &sel { if let Some(s) = b.get_mut(*id) { s.folder = f.clone(); } } } });
                         theme::section(ui, "Tag");
                         ui.horizontal(|ui| { ui.add(egui::TextEdit::singleline(&mut self.tag_buf).hint_text("tag").desired_width(120.0));
-                            if ui.button("Add").clicked() { let t = self.tag_buf.trim().to_string(); if !t.is_empty() { let mut b = bank(); for id in &sel { if let Some(s) = b.get_mut(*id) { if !s.tags.contains(&t) { s.tags.push(t.clone()); } } } } }
+                            if crate::theme::btn(ui, "Add").clicked() { let t = self.tag_buf.trim().to_string(); if !t.is_empty() { let mut b = bank(); for id in &sel { if let Some(s) = b.get_mut(*id) { if !s.tags.contains(&t) { s.tags.push(t.clone()); } } } } }
                             if ui.button(eframe::egui::RichText::new("Remove").color(crate::theme::DANGER)).clicked() { let t = self.tag_buf.trim().to_string(); let mut b = bank(); for id in &sel { if let Some(s) = b.get_mut(*id) { s.tags.retain(|x| *x != t); } } } });
                     });
                     if ui.button(RichText::new("Delete").color(DANGER)).on_hover_text("Delete").clicked() { self.confirm_del = Some(sel.clone()); }
@@ -2012,7 +2012,7 @@ impl Studio {
                 if ui.button(RichText::new("Delete").color(DANGER)).clicked() {
                     close = Some(true);
                 }
-                if ui.button("Cancel").clicked() {
+                if crate::theme::btn(ui, "Cancel").clicked() {
                     close = Some(false);
                 }
             });

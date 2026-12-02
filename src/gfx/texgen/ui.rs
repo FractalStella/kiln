@@ -502,7 +502,7 @@ impl AnimPanel {
                 if ui.button(if self.playing { "Pause" } else { "Play" }).clicked() {
                     self.playing = !self.playing;
                 }
-                if ui.button("Restart").clicked() {
+                if crate::theme::btn(ui, "Restart").clicked() {
                     self.t = 0.0;
                 }
                 ui.weak(format!("t = {:.2}s", self.t));

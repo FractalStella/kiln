@@ -1283,7 +1283,7 @@ fn update_ui(ui: &mut egui::Ui) {
                         if ui.add(egui::Button::new(egui::RichText::new("Install update").strong()).fill(theme::ACTION_FILL).min_size(egui::vec2(130.0, 28.0))).clicked() {
                             install = true;
                         }
-                        if ui.button("Later").clicked() {
+                        if crate::theme::btn(ui, "Later").clicked() {
                             ctx.data_mut(|d| d.insert_temp(flag, false));
                         }
                     });

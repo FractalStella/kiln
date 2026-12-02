@@ -279,7 +279,7 @@ impl Engine {
             }
             ui.menu_button("⋯", |ui| {
                 ui.checkbox(&mut this.xf.x.out_collapse, "Fold repeats");
-                if ui.button("Copy everything").clicked() {
+                if crate::theme::btn(ui, "Copy everything").clicked() {
                     ui.ctx().copy_text(this.visible_log().join("\n"));
                     ui.close();
                 }
@@ -417,7 +417,7 @@ impl Engine {
                         "Click to see the whole message".to_string()
                     });
                     row.context_menu(|ui| {
-                        if ui.button("Copy this message").clicked() {
+                        if crate::theme::btn(ui, "Copy this message").clicked() {
                             ui.ctx().copy_text(lines.join("\n"));
                             ui.close();
                         }

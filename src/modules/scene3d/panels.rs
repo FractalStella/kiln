@@ -801,8 +801,8 @@ impl BuildTab {
             if ui.add(egui::Button::new("Room").shortcut_text("N")).on_hover_text("Drag to draw a room (floor, walls, open top)").clicked() { self.set_tool(Tool::Room); ui.close(); }
             if ui.add(egui::Button::new("Fog wall").shortcut_text("Shift+F")).clicked() { self.set_tool(Tool::Fog); ui.close(); }
             self.sprite_menu(ui, scene, cx);
-        } else if ui.button("New low-poly character").on_hover_text("Half a cube with a Mirror modifier (clipping on), a fine grid and Extrude ready: model one side, the other follows. Add Subdivision Surface in the Modifiers tab for a smoother look").clicked() { self.new_character(scene); ui.close(); }
-        if !level && ui.button("Single vertex").on_hover_text("One point at the 3D cursor. Extrude it (E) to draw edges").clicked() {
+        } else if crate::theme::btn(ui, "New low-poly character").on_hover_text("Half a cube with a Mirror modifier (clipping on), a fine grid and Extrude ready: model one side, the other follows. Add Subdivision Surface in the Modifiers tab for a smoother look").clicked() { self.new_character(scene); ui.close(); }
+        if !level && crate::theme::btn(ui, "Single vertex").on_hover_text("One point at the 3D cursor. Extrude it (E) to draw edges").clicked() {
             self.single_vertex(scene);
             ui.close();
         }
@@ -814,7 +814,7 @@ impl BuildTab {
                         ui.close();
                     }
                 }
-                if ui.button("From the selected loose edges").clicked() {
+                if crate::theme::btn(ui, "From the selected loose edges").clicked() {
                     self.curve_from_wires(scene);
                     ui.close();
                 }
@@ -833,7 +833,7 @@ impl BuildTab {
                 });
             }
         }
-        if !level && ui.button("3D text").clicked() {
+        if !level && crate::theme::btn(ui, "3D text").clicked() {
             self.add_text(scene, cx);
             ui.close();
         }
@@ -1763,7 +1763,7 @@ impl BuildTab {
                 self.drop_on_model(ui.ctx(), scene, DropMat::Existing(id));
             }
             r.context_menu(|ui| {
-                if ui.button("Use as active (no assign)").clicked() {
+                if crate::theme::btn(ui, "Use as active (no assign)").clicked() {
                     self.active_mat = Some(id);
                     ui.close();
                 }
@@ -1794,7 +1794,7 @@ impl BuildTab {
                         }
                     }
                 }
-                if ui.button("Select faces with this material").clicked() {
+                if crate::theme::btn(ui, "Select faces with this material").clicked() {
                     if let Some(o) = self.sel.active().and_then(|i| scene.obj(i)).filter(|o| o.is_mesh()) {
                         let fs: HashSet<usize> = o.mesh.faces.iter().enumerate().filter(|(_, f)| f.m == Some(id)).map(|(i, _)| i).collect();
                         let _ = ops::set_mode(scene, &mut self.sel, Mode::Face);
@@ -1803,13 +1803,13 @@ impl BuildTab {
                     }
                     ui.close();
                 }
-                if ui.button("Edit material…").clicked() {
+                if crate::theme::btn(ui, "Edit material…").clicked() {
                     self.active_mat = Some(id);
                     self.side = SideTab::Look;
                     self.hide_side = false;
                     ui.close();
                 }
-                if ui.button("Duplicate").clicked() {
+                if crate::theme::btn(ui, "Duplicate").clicked() {
                     if let Some(m) = scene.mat(id).cloned() {
                         let nid = scene.new_material(&format!("{}_copy", m.name), m.tex);
                         let n = scene.mat_mut(nid).unwrap();
@@ -1905,7 +1905,7 @@ impl BuildTab {
                 }
             }
             ui.separator();
-            if ui.button("Flat color material").clicked() {
+            if crate::theme::btn(ui, "Flat color material").clicked() {
                 let m = scene.new_material("colour", None);
                 self.active_mat = Some(m);
                 self.commit(scene, "new material");
@@ -2541,7 +2541,7 @@ impl BuildTab {
                 }
             });
             let fov = c.fov;
-            if ui.button("Look through").clicked() {
+            if crate::theme::btn(ui, "Look through").clicked() {
                 let w = scene.world_of(id);
                 self.cam.look_through(w, fov);
             }
@@ -2631,7 +2631,7 @@ impl BuildTab {
             if cur == 2 { ui.weak("(mixed)"); } });
         if self.sel.mode == Mode::Object {
             ui.horizontal_wrapped(|ui| {
-                if ui.button("Edit mesh").on_hover_text("Tab. Then 1 vertex, 2 edge, 3 face").clicked() {
+                if crate::theme::btn(ui, "Edit mesh").on_hover_text("Tab. Then 1 vertex, 2 edge, 3 face").clicked() {
                     self.set_mode(scene, Mode::Face);
                 }
             });
@@ -2646,7 +2646,7 @@ impl BuildTab {
     fn uv_section(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, cx: &mut TabCtx) {
         crate::theme::section(ui, "Texture mapping");
         self.uv_panel(ui, scene, cx);
-        if ui.button("UV editor…").on_hover_text("Lay the faces out on the texture by hand (Shift+U)").clicked() {
+        if crate::theme::btn(ui, "UV editor…").on_hover_text("Lay the faces out on the texture by hand (Shift+U)").clicked() {
             self.uv.open = true;
         }
     }
@@ -2722,16 +2722,16 @@ impl BuildTab {
         }
         ui.horizontal_wrapped(|ui| {
             let s = self.sel.clone();
-            if ui.button("Reset").clicked() {
+            if crate::theme::btn(ui, "Reset").clicked() {
                 self.run(scene, |sc, _| ops::edit_tx(sc, &s, "reset uv", |f| f.tx = emesh::Tx::default()));
             }
-            if ui.button("Fit to face").clicked() {
+            if crate::theme::btn(ui, "Fit to face").clicked() {
                 let dims: HashMap<MatId, (u32, u32)> =
                     scene.materials.iter().filter_map(|m| m.tex.and_then(|t| cx.shared.texture(t)).map(|t| (m.id, (t.w, t.h)))).collect();
                 let sz = move |m: Option<u32>| m.and_then(|m| dims.get(&m).copied()).unwrap_or((64, 64));
                 self.run(scene, |sc, _| ops::fit_uv(sc, &s, &sz));
             }
-            if ui.button("Rot +90").clicked() {
+            if crate::theme::btn(ui, "Rot +90").clicked() {
                 self.run(scene, |sc, _| {
                     ops::edit_tx(sc, &s, "uv", |f| {
                         f.tx.rot = (f.tx.rot + 90.0) % 360.0;
@@ -2739,10 +2739,10 @@ impl BuildTab {
                     })
                 });
             }
-            if ui.button("Flip U").clicked() {
+            if crate::theme::btn(ui, "Flip U").clicked() {
                 self.run(scene, |sc, _| ops::edit_tx(sc, &s, "uv", |f| f.tx.sx = -f.tx.sx));
             }
-            if ui.button("Flip V").clicked() {
+            if crate::theme::btn(ui, "Flip V").clicked() {
                 self.run(scene, |sc, _| ops::edit_tx(sc, &s, "uv", |f| f.tx.sy = -f.tx.sy));
             }
         });
@@ -2789,7 +2789,7 @@ impl BuildTab {
                 scene.obj_mut(id).unwrap().morphs.remove(i);
                 changed = true;
             }
-            if ui.button("+ New shape key (copy of mesh)").clicked() {
+            if crate::theme::btn(ui, "+ New shape key (copy of mesh)").clicked() {
                 let o = scene.obj_mut(id).unwrap();
                 let v = o.mesh.verts.clone();
                 let name = format!("Key{}", o.morphs.len() + 1);
@@ -2954,7 +2954,7 @@ impl BuildTab {
             ui.horizontal_wrapped(|ui| {
                 ui.label("color");
                 crate::theme::color_rgb(ui, &mut self.paint_color);
-                if ui.button("Apply to selection").clicked() {
+                if crate::theme::btn(ui, "Apply to selection").clicked() {
                     let c = render::lin3(self.paint_color);
                     self.run(scene, |s, sel| ops::apply_vertex_color(s, sel, c));
                 }
@@ -2967,14 +2967,14 @@ impl BuildTab {
             });
             ui.small("Brush: press C then drag. Shift lightens, Alt resets.");
             ui.horizontal_wrapped(|ui| {
-                if ui.button("Reset white").clicked() {
+                if crate::theme::btn(ui, "Reset white").clicked() {
                     self.run(scene, |s, sel| ops::apply_vertex_color(s, sel, [1.0; 3]));
                 }
-                if ui.button("Bake sun light").clicked() {
+                if crate::theme::btn(ui, "Bake sun light").clicked() {
                     let s = self.sel.clone();
                     self.run(scene, |sc, _| ops::bake_light(sc, &s, false));
                 }
-                if ui.button("Height gradient").clicked() {
+                if crate::theme::btn(ui, "Height gradient").clicked() {
                     let s = self.sel.clone();
                     self.run(scene, |sc, _| ops::bake_light(sc, &s, true));
                 }

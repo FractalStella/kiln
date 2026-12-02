@@ -277,7 +277,7 @@ fn node_pick(ui: &mut egui::Ui, id: egui::Id, pk: &Pk, cur: &str, label: &str, r
                 out = Some(Some(t));
             }
         }
-        if !cur.is_empty() && ui.button("Clear").clicked() {
+        if !cur.is_empty() && crate::theme::btn(ui, "Clear").clicked() {
             out = Some(None);
             ui.close();
         }
@@ -473,7 +473,7 @@ pub(super) fn prop_edit(
                         if let Some(t) = text_field(ui, id, &it.s, false) {
                             out = Out::Set(t);
                         }
-                        if !it.s.is_empty() && ui.button("Clear").clicked() {
+                        if !it.s.is_empty() && crate::theme::btn(ui, "Clear").clicked() {
                             out = Out::Set(String::new());
                             ui.close();
                         }
@@ -694,7 +694,7 @@ pub(super) fn prop_edit(
                     if let Some(t) = text_field(ui, id, &it.s, false) {
                         out = Out::Set(t);
                     }
-                    if !it.s.is_empty() && ui.button("Clear").clicked() {
+                    if !it.s.is_empty() && crate::theme::btn(ui, "Clear").clicked() {
                         out = Out::Clear;
                         ui.close();
                     }
@@ -757,13 +757,13 @@ impl Engine {
                     ui.menu_button("+ Scene", |ui| super::library::new_scene_menu(ui, &scene_dir, acts))
                         .response
                         .on_hover_text("Make a new scene  Ctrl+N");
-                    if ui.button("Open every branch").clicked() {
+                    if crate::theme::btn(ui, "Open every branch").clicked() {
                         if let Some(s) = &this.scene {
                             all_paths(&s.tree, &mut this.expanded);
                         }
                         ui.close();
                     }
-                    if ui.button("Close every branch").clicked() {
+                    if crate::theme::btn(ui, "Close every branch").clicked() {
                         this.expanded.retain(|p| p == ".");
                         ui.close();
                     }
@@ -1008,7 +1008,7 @@ impl Engine {
         });
         theme::row(ui, |ui| {
             ui.add(egui::TextEdit::singleline(&mut self.xf.new_bus).hint_text("Music, Voice, Effects…").desired_width(160.0));
-            if ui.button("Add bus").clicked() && !self.xf.new_bus.trim().is_empty() {
+            if crate::theme::btn(ui, "Add bus").clicked() && !self.xf.new_bus.trim().is_empty() {
                 acts.push(Act::Call("bus_add", json!([self.xf.new_bus.trim()]), Rk::Quiet));
                 self.xf.new_bus.clear();
             }
@@ -1276,41 +1276,41 @@ impl Engine {
             }
         }
         resp.context_menu(|ui| {
-            if ui.button("Add a node inside…").clicked() {
+            if crate::theme::btn(ui, "Add a node inside…").clicked() {
                 acts.push(Act::Dlg(Dlg::AddNode { parent: path.clone(), q: String::new(), name: String::new() }));
                 ui.close();
             }
-            if ui.button("Place a scene inside…").clicked() {
+            if crate::theme::btn(ui, "Place a scene inside…").clicked() {
                 let here: String = self.scene.as_ref().map(|s| s.path.clone()).unwrap_or_default();
                 let list: Vec<String> = self.project().map(|p| scenes_in(&p)).unwrap_or_default().into_iter().filter(|s| *s != here).collect();
                 acts.push(Act::Dlg(Dlg::Instance { parent: path.clone(), q: String::new(), list }));
                 ui.close();
             }
-            if ui.button("Add a script…").clicked() {
+            if crate::theme::btn(ui, "Add a script…").clicked() {
                 acts.push(Act::NewScript(Some((path.clone(), class.clone()))));
                 ui.close();
             }
             if let Some(from) = n["f"].as_str().filter(|f| !f.is_empty()) {
-                if ui.button("Open the scene this comes from").clicked() {
+                if crate::theme::btn(ui, "Open the scene this comes from").clicked() {
                     acts.push(Act::OpenScene(from.to_string()));
                     ui.close();
                 }
             }
             ui.separator();
-            if ui.button("Rename").clicked() {
+            if crate::theme::btn(ui, "Rename").clicked() {
                 acts.push(Act::StartRename(path.clone()));
                 ui.close();
             }
             if path != "." {
-                if ui.button("Duplicate").clicked() {
+                if crate::theme::btn(ui, "Duplicate").clicked() {
                     acts.push(Act::Call("dup", json!([path.clone()]), Rk::Mut));
                     ui.close();
                 }
-                if idx > 0 && ui.button("Move up").clicked() {
+                if idx > 0 && crate::theme::btn(ui, "Move up").clicked() {
                     acts.push(Act::Call("move", json!([path.clone(), idx - 1]), Rk::Mut));
                     ui.close();
                 }
-                if idx + 1 < count && ui.button("Move down").clicked() {
+                if idx + 1 < count && crate::theme::btn(ui, "Move down").clicked() {
                     acts.push(Act::Call("move", json!([path.clone(), idx + 1]), Rk::Mut));
                     ui.close();
                 }
@@ -1319,7 +1319,7 @@ impl Engine {
                     ui.close();
                 }
             }
-            if !kids.is_empty() && path != "." && ui.button("Ungroup (move children up)").clicked() {
+            if !kids.is_empty() && path != "." && crate::theme::btn(ui, "Ungroup (move children up)").clicked() {
                 acts.push(Act::Call("ungroup", json!([path.clone()]), Rk::Mut));
                 acts.push(Act::Select(".".into()));
                 ui.close();
@@ -1327,12 +1327,12 @@ impl Engine {
             ui.separator();
             self.node_menu(ui, acts, &path, &class, Some(n), false);
             ui.separator();
-            if ui.button("Focus in view").clicked() {
+            if crate::theme::btn(ui, "Focus in view").clicked() {
                 acts.push(Act::Select(path.clone()));
                 acts.push(Act::Call("focus", json!([path.clone()]), Rk::Focus));
                 ui.close();
             }
-            if ui.button("Copy this node's path").clicked() {
+            if crate::theme::btn(ui, "Copy this node's path").clicked() {
                 ui.ctx().copy_text(path.clone());
                 ui.close();
             }
@@ -1474,7 +1474,7 @@ impl Engine {
                 }
             });
             ui.add(egui::TextEdit::singleline(&mut self.anim_new).hint_text("Add to group").desired_width(130.0));
-            if ui.button("Add").clicked() && !self.anim_new.trim().is_empty() {
+            if crate::theme::btn(ui, "Add").clicked() && !self.anim_new.trim().is_empty() {
                 let g = std::mem::take(&mut self.anim_new);
                 acts.push(Act::Call("group_set", json!([sel.clone(), g.trim(), true]), Rk::Quiet));
             }
@@ -1544,7 +1544,7 @@ impl Engine {
             ui.add(egui::TextEdit::singleline(&mut binds).hint_text("extra values: 1, \"fire\"").desired_width(150.0))
                 .on_hover_text("Passed to the method after the signal's own values");
             ui.data_mut(|d| d.insert_temp(binds_id, binds.clone()));
-            if ui.button("Connect").clicked() && !self.connect_form.0.is_empty() {
+            if crate::theme::btn(ui, "Connect").clicked() && !self.connect_form.0.is_empty() {
                 let f = self.connect_form.clone();
                 let extra: i32 = picked.0 as i32 + if picked.1 { 4 } else { 0 };
                 let method: String = if f.2.trim().is_empty() { super::wiring::default_method(&f.1, &f.0) } else { f.2.trim().to_string() };
@@ -1706,7 +1706,7 @@ impl Engine {
                             .desired_width(ui.available_width() - 150.0)
                             .font(egui::TextStyle::Monospace),
                     );
-                    let go: bool = ui.button("Evaluate").clicked() || (edit.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)));
+                    let go: bool = crate::theme::btn(ui, "Evaluate").clicked() || (edit.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)));
                     if go && !this.xf.x.eval_q.trim().is_empty() {
                         if let Some(d) = &this.dbg {
                             d.send(
@@ -1949,14 +1949,14 @@ impl Engine {
                             acts.push(Act::ShowProblems);
                             close = true;
                         }
-                        if ui.button("Close").clicked() || esc {
+                        if crate::theme::btn(ui, "Close").clicked() || esc {
                             close = true;
                         }
                     });
                 });
             }
             Some(Dlg::ClearCache) => {
-                egui::Window::new("Clear the project cache").collapsible(false).anchor(anchor, [0.0, 0.0]).show(ctx, |ui| { theme::dialog_look(ui); ui.label("Removes the imported copies of pictures, sounds and models and the script cache. They are rebuilt the next time the engine starts, which can take a while on a large project. Project files are not touched."); theme::row(ui, |ui| { if theme::primary_button(ui, "", "Clear it", "").clicked() || enter { acts.push(Act::ClearCache); close = true; } if ui.button("Cancel").clicked() { close = true; } }); });
+                egui::Window::new("Clear the project cache").collapsible(false).anchor(anchor, [0.0, 0.0]).show(ctx, |ui| { theme::dialog_look(ui); ui.label("Removes the imported copies of pictures, sounds and models and the script cache. They are rebuilt the next time the engine starts, which can take a while on a large project. Project files are not touched."); theme::row(ui, |ui| { if theme::primary_button(ui, "", "Clear it", "").clicked() || enter { acts.push(Act::ClearCache); close = true; } if crate::theme::btn(ui, "Cancel").clicked() { close = true; } }); });
             }
             Some(Dlg::Instance { parent, q, list }) => {
                 egui::Window::new("Place a scene").collapsible(false).anchor(anchor, [0.0, 0.0]).show(ctx, |ui| {
@@ -1978,7 +1978,7 @@ impl Engine {
                             ui.label("No other scenes in this project yet.");
                         }
                     });
-                    if ui.button("Cancel").clicked() {
+                    if crate::theme::btn(ui, "Cancel").clicked() {
                         close = true;
                     }
                 });
@@ -2017,7 +2017,7 @@ impl Engine {
                                 close = true;
                             }
                         });
-                        if ui.button("Cancel").clicked() {
+                        if crate::theme::btn(ui, "Cancel").clicked() {
                             close = true;
                         }
                     });
@@ -2044,7 +2044,7 @@ impl Engine {
                             acts.push(Act::RefreshFiles);
                             close = true;
                         }
-                        if ui.button("Cancel").clicked() {
+                        if crate::theme::btn(ui, "Cancel").clicked() {
                             close = true;
                         }
                     });
@@ -2076,7 +2076,7 @@ impl Engine {
                             }
                             close = true;
                         }
-                        if ui.button("Cancel").clicked() {
+                        if crate::theme::btn(ui, "Cancel").clicked() {
                             close = true;
                         }
                     });
@@ -2110,7 +2110,7 @@ impl Engine {
                             acts.push(Act::DeleteFile(path.clone()));
                             close = true;
                         }
-                        if ui.button("Cancel").clicked() {
+                        if crate::theme::btn(ui, "Cancel").clicked() {
                             close = true;
                         }
                     });
@@ -2129,7 +2129,7 @@ impl Engine {
                             unsaved = Some((target.clone(), 2));
                             close = true;
                         }
-                        if ui.button("Cancel").clicked() {
+                        if crate::theme::btn(ui, "Cancel").clicked() {
                             close = true;
                         }
                     });
@@ -2159,7 +2159,7 @@ impl Engine {
                             });
                         }
                     });
-                    if ui.button("Close").clicked() {
+                    if crate::theme::btn(ui, "Close").clicked() {
                         close = true;
                     }
                 });
@@ -2188,7 +2188,7 @@ impl Engine {
                                 close = true;
                             }
                         });
-                        if ui.button("Cancel").clicked() {
+                        if crate::theme::btn(ui, "Cancel").clicked() {
                             close = true;
                         }
                     });
@@ -2207,7 +2207,7 @@ impl Engine {
                         }
                         close = true;
                     }
-                    if ui.button("Cancel").clicked() {
+                    if crate::theme::btn(ui, "Cancel").clicked() {
                         close = true;
                     }
                 });
@@ -2275,7 +2275,7 @@ impl Engine {
                                 });
                                 close = true;
                             }
-                            if ui.button("Close").clicked() {
+                            if crate::theme::btn(ui, "Close").clicked() {
                                 close = true;
                             }
                         });

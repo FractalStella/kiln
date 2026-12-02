@@ -127,7 +127,7 @@ impl Code {
                 ui.vertical(|ui| {
                     let sel = self.views.history_sel.min(versions.len() - 1);
                     let old = std::fs::read_to_string(&versions[sel].1).unwrap_or_default();
-                    if ui.button("Restore this version").clicked() {
+                    if crate::theme::btn(ui, "Restore this version").clicked() {
                         restore = Some(old.clone());
                     }
                     diff_body(ui, &old, &now_text);

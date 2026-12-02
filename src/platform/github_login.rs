@@ -188,7 +188,7 @@ pub fn window(ctx: &egui::Context) {
             ui.horizontal(|ui| {
                 ui.spinner();
                 ui.label("Waiting for GitHub…");
-                if ui.button("Open the page again").clicked() {
+                if crate::theme::btn(ui, "Open the page again").clicked() {
                     open_page(&d.url);
                 }
             });
@@ -274,7 +274,7 @@ pub fn window(ctx: &egui::Context) {
             ui.add(egui::Label::new(RichText::new(&state.problem).color(theme::WARN)).wrap());
         }
         ui.add_space(6.0);
-        if ui.button("Cancel").clicked() {
+        if crate::theme::btn(ui, "Cancel").clicked() {
             close = true;
         }
     });

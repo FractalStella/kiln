@@ -315,7 +315,7 @@ pub fn toolbar(app: &mut Rig2d, ui: &mut egui::Ui) {
         if ui.button(eframe::egui::RichText::new("Delete fx keys").color(crate::theme::DANGER)).clicked() {
             delete_sel(app);
         }
-        if ui.button("None").clicked() {
+        if crate::theme::btn(ui, "None").clicked() {
             FSEL.with(|s| s.borrow_mut().clear());
         }
     }

@@ -253,7 +253,7 @@ impl BuildTab {
             ui.label("new:");
             ui.add(crate::theme::drag_value(&mut self.lv.terrain.new_size).speed(1.0).range(4.0..=2000.0).suffix(" m"));
             ui.add(crate::theme::drag_value(&mut self.lv.terrain.new_cells).range(4..=256)).on_hover_text("Cells per side (detail)");
-            if ui.button("New terrain").on_hover_text("A flat ground grid at the work height; then drag over it").clicked() {
+            if crate::theme::btn(ui, "New terrain").on_hover_text("A flat ground grid at the work height; then drag over it").clicked() {
                 let (sz, n) = (self.lv.terrain.new_size, self.lv.terrain.new_cells.clamp(4, 256));
                 let mut m = make_terrain(n, sz);
                 for f in m.faces.iter_mut() {
@@ -282,7 +282,7 @@ impl BuildTab {
         ui.horizontal_wrapped(|ui| {
             ui.label("hills");
             ui.add(crate::theme::drag_value(&mut self.lv.terrain.hills).speed(0.1).range(0.0..=200.0).suffix(" m"));
-            if ui.button("Make hills").on_hover_text("Replaces the heights with rolling hills (new pattern each time)").clicked() {
+            if crate::theme::btn(ui, "Make hills").on_hover_text("Replaces the heights with rolling hills (new pattern each time)").clicked() {
                 let amp = self.lv.terrain.hills;
                 let seed = (self.lv.scatter.rnd_seed() * 1000.0) as u32;
                 let o = scene.obj_mut(id).unwrap();
@@ -293,7 +293,7 @@ impl BuildTab {
                 scene.touch();
                 self.commit(scene, "terrain hills");
             }
-            if ui.button("Flatten all").clicked() {
+            if crate::theme::btn(ui, "Flatten all").clicked() {
                 let o = scene.obj_mut(id).unwrap();
                 for p in o.mesh_mut().verts.iter_mut() {
                     p[1] = 0.0;
@@ -436,7 +436,7 @@ impl BuildTab {
             ui.label(egui::RichText::new("Scatter").strong());
             let name = self.lv.scatter.source.and_then(|s| scene.obj(s)).map(|o| o.name.clone());
             ui.label(name.clone().unwrap_or_else(|| "nothing picked".into()));
-            if ui.button("Use selected").on_hover_text("The selected object is what gets scattered").clicked() {
+            if crate::theme::btn(ui, "Use selected").on_hover_text("The selected object is what gets scattered").clicked() {
                 self.lv.scatter.source = self.sel.active();
             }
             ui.separator();

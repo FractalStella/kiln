@@ -281,7 +281,7 @@ impl Rig2d {
                     {
                         self.set_tool(Tool::Weights);
                     }
-                    if ui.button("Re-skin").on_hover_text("Recompute the automatic weights (painted weights are replaced)").clicked() {
+                    if crate::theme::btn(ui, "Re-skin").on_hover_text("Recompute the automatic weights (painted weights are replaced)").clicked() {
                         self.reskin(id, &set);
                     }
                 });

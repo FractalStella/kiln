@@ -265,7 +265,7 @@ impl Engine {
                     self.tile_change(acts, action, Value::Null);
                 }
             }
-            if ui.button("+ Terrain set").clicked() {
+            if crate::theme::btn(ui, "+ Terrain set").clicked() {
                 self.tile_change(acts, "add_terrain_set", Value::Null);
             }
         });

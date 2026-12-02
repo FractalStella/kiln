@@ -88,8 +88,8 @@ impl Shell {
                 ui.label(egui::RichText::new(format!("Editing {name} from your game")).color(theme::EMBER_HI))
                     .on_hover_text(path.display().to_string());
                 save = ui.add(theme::main_button("Save to game")).on_hover_text("Ctrl+S").clicked();
-                back = ui.button("Back to Forge").clicked();
-                drop = ui.button("Stop editing the game file").on_hover_text("Ctrl+S saves a normal module file again").clicked();
+                back = crate::theme::btn(ui, "Back to Forge").clicked();
+                drop = crate::theme::btn(ui, "Stop editing the game file").on_hover_text("Ctrl+S saves a normal module file again").clicked();
             });
         });
         if save {

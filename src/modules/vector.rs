@@ -907,11 +907,11 @@ impl Vector {
             }
             theme::section(ui, "Arrange");
             ui.horizontal_wrapped(|ui| {
-                if ui.button("To front").clicked() {
+                if crate::theme::btn(ui, "To front").clicked() {
                     let ids = self.sel.clone();
                     self.art.reorder(&ids, true);
                 }
-                if ui.button("To back").clicked() {
+                if crate::theme::btn(ui, "To back").clicked() {
                     let ids = self.sel.clone();
                     self.art.reorder(&ids, false);
                 }
@@ -923,10 +923,10 @@ impl Vector {
                 {
                     self.group(true);
                 }
-                if ui.button("Ungroup").on_hover_text("Ctrl+Shift+G").clicked() {
+                if crate::theme::btn(ui, "Ungroup").on_hover_text("Ctrl+Shift+G").clicked() {
                     self.group(false);
                 }
-                if ui.button("Duplicate").on_hover_text("Ctrl+D").clicked() {
+                if crate::theme::btn(ui, "Duplicate").on_hover_text("Ctrl+D").clicked() {
                     let ids = self.sel.clone();
                     self.sel = self.art.duplicate(&ids, vec2(12.0, 12.0));
                 }
@@ -1164,10 +1164,10 @@ impl Tab for Vector {
                         }
                     }
                 });
-                if ui.button("Open SVG…").on_hover_text("Opens a drawing, or adds it to this one").clicked() {
+                if crate::theme::btn(ui, "Open SVG…").on_hover_text("Opens a drawing, or adds it to this one").clicked() {
                     open = true;
                 }
-                if ui.button("Fit").clicked() {
+                if crate::theme::btn(ui, "Fit").clicked() {
                     fit = true;
                 }
             },

@@ -573,7 +573,7 @@ impl BuildTab {
             }
             ui.separator();
             crate::forge_ui::toggle(ui, &mut p.free, "Any angle", "Off: segments go straight along the grid (hold Alt to bend freely)");
-            if p.pts.len() >= 2 && ui.button("Build").clicked() {
+            if p.pts.len() >= 2 && crate::theme::btn(ui, "Build").clicked() {
                 self.path_go = true;
             }
         });

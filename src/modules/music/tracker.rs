@@ -701,7 +701,7 @@ pub fn order_panel(ui: &mut egui::Ui, st: &mut TrackerUi, song: &mut Song, out: 
     });
     st.octave = oct;
     st.step = step as usize;
-    if ui.button("+ Channel").clicked() && t.chan.len() < 16 {
+    if crate::theme::btn(ui, "+ Channel").clicked() && t.chan.len() < 16 {
         t.chan.push(Mix::default());
         for p in t.patterns.iter_mut() {
             p.fit(t.chan.len());

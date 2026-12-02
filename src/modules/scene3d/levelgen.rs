@@ -463,7 +463,7 @@ impl BuildTab {
                 ui.horizontal(|ui| {
                     ui.label("Seed");
                     ui.add(egui::DragValue::new(&mut g.seed));
-                    if ui.button("🎲 Reroll").on_hover_text("A new random layout").clicked() {
+                    if crate::theme::btn(ui, "🎲 Reroll").on_hover_text("A new random layout").clicked() {
                         g.edit = None;
                         g.seed = g.seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407) >> 16;
                     }

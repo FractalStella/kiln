@@ -810,10 +810,10 @@ impl BuildTab {
             {
                 act = Some(9);
             }
-            if ui.button("Pack islands").on_hover_text("Moves the islands together so they fill the texture. Their shapes stay").clicked() {
+            if crate::theme::btn(ui, "Pack islands").on_hover_text("Moves the islands together so they fill the texture. Their shapes stay").clicked() {
                 act = Some(10);
             }
-            if ui.button("Average scale").on_hover_text("Gives every island the same texture detail for its size on the model").clicked() {
+            if crate::theme::btn(ui, "Average scale").on_hover_text("Gives every island the same texture detail for its size on the model").clicked() {
                 act = Some(11);
             }
             if ui
@@ -823,7 +823,7 @@ impl BuildTab {
             {
                 act = Some(0);
             }
-            if ui.button("From view").on_hover_text("Flatten as the camera sees it. Look straight at a part first").clicked() {
+            if crate::theme::btn(ui, "From view").on_hover_text("Flatten as the camera sees it. Look straight at a part first").clicked() {
                 act = Some(1);
             }
             if ui
@@ -840,13 +840,13 @@ impl BuildTab {
             {
                 act = Some(3);
             }
-            if ui.button("Cylinder").on_hover_text("Wrap the texture round the Y axis, like a label on a can").clicked() {
+            if crate::theme::btn(ui, "Cylinder").on_hover_text("Wrap the texture round the Y axis, like a label on a can").clicked() {
                 act = Some(7);
             }
-            if ui.button("Sphere").on_hover_text("Wrap it round like a globe").clicked() {
+            if crate::theme::btn(ui, "Sphere").on_hover_text("Wrap it round like a globe").clicked() {
                 act = Some(8);
             }
-            if ui.button("Back to automatic").on_hover_text("Box-projected from the geometry, as new shapes start").clicked() {
+            if crate::theme::btn(ui, "Back to automatic").on_hover_text("Box-projected from the geometry, as new shapes start").clicked() {
                 act = Some(4);
             }
         });
@@ -862,7 +862,7 @@ impl BuildTab {
                 }
             }
             crate::forge_ui::toggle(ui, &mut self.uv.pixel_snap, "Pixel snap", "Points land on texel corners, for crisp pixel art");
-            if ui.button("Save layout PNG…").clicked() {
+            if crate::theme::btn(ui, "Save layout PNG…").clicked() {
                 act = Some(5);
             }
         });

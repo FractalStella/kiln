@@ -65,7 +65,7 @@ impl Shell {
                         {
                             choice = Some(1);
                         }
-                        if ui.button("Later").on_hover_text("Keep the file and ask again next time Kiln starts").clicked() {
+                        if crate::theme::btn(ui, "Later").on_hover_text("Keep the file and ask again next time Kiln starts").clicked() {
                             choice = Some(2);
                         }
                     });
@@ -148,7 +148,7 @@ impl Shell {
                     if ui.button(egui::RichText::new("Don't save").color(theme::DANGER)).clicked() {
                         choice = Some(1);
                     }
-                    if ui.button("Cancel").clicked() {
+                    if crate::theme::btn(ui, "Cancel").clicked() {
                         choice = Some(2);
                     }
                 });

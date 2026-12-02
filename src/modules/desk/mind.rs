@@ -640,7 +640,7 @@ impl Mind {
                             });
                             ui.add(egui::DragValue::new(&mut c.width).range(1.0..=12.0).speed(0.1).suffix(" px"));
                             crate::forge_ui::toggle(ui, &mut c.dash, "Dashed", "");
-                            if ui.button("Label").on_hover_text("Double-click the line too").clicked() {
+                            if crate::theme::btn(ui, "Label").on_hover_text("Double-click the line too").clicked() {
                                 self.edit_conn = Some(cid);
                             }
                             if ui.button(egui::RichText::new("Delete").color(theme::DANGER)).clicked() {
@@ -714,7 +714,7 @@ impl Mind {
                             }
                         }
                         if matches!(first.kind, Kind::Sticky | Kind::Node | Kind::Shape)
-                            && ui.button("+ Child").on_hover_text("Tab").clicked()
+                            && crate::theme::btn(ui, "+ Child").on_hover_text("Tab").clicked()
                         {
                             self.child(false);
                         }
@@ -735,32 +735,32 @@ impl Mind {
                                     }
                                 }
                                 if sel.len() > 2 {
-                                    if ui.button("Distribute across").clicked() {
+                                    if crate::theme::btn(ui, "Distribute across").clicked() {
                                         self.doc.distribute(&sel, false);
                                     }
-                                    if ui.button("Distribute down").clicked() {
+                                    if crate::theme::btn(ui, "Distribute down").clicked() {
                                         self.doc.distribute(&sel, true);
                                     }
                                 }
                             }
                             ui.separator();
-                            if sel.len() > 1 && ui.button("Group   Ctrl+G").clicked() {
+                            if sel.len() > 1 && crate::theme::btn(ui, "Group   Ctrl+G").clicked() {
                                 self.doc.group(&sel);
                             }
-                            if ui.button("Ungroup   Ctrl+Shift+G").clicked() {
+                            if crate::theme::btn(ui, "Ungroup   Ctrl+Shift+G").clicked() {
                                 self.doc.ungroup(&sel);
                             }
                             let locked = first.locked;
                             if ui.button(if locked { "Unlock" } else { "Lock" }).on_hover_text("Locked things cannot be moved").clicked() {
                                 each(&mut self.doc, &|o| o.locked = !locked);
                             }
-                            if ui.button("Duplicate   Ctrl+D").clicked() {
+                            if crate::theme::btn(ui, "Duplicate   Ctrl+D").clicked() {
                                 self.todo.push("dup");
                             }
-                            if first.kind == Kind::Frame && ui.button("Export this frame as PNG").clicked() {
+                            if first.kind == Kind::Frame && crate::theme::btn(ui, "Export this frame as PNG").clicked() {
                                 self.todo.push("pngframe");
                             }
-                            if matches!(first.kind, Kind::Node) && ui.button("Tidy this map").clicked() {
+                            if matches!(first.kind, Kind::Node) && crate::theme::btn(ui, "Tidy this map").clicked() {
                                 self.todo.push("tidy");
                             }
                         });
@@ -1464,11 +1464,11 @@ impl Tab for Mind {
                     }
                 });
                 theme::more_menu(ui, "More", |ui| {
-                    if ui.button("Import an outline…").clicked() {
+                    if crate::theme::btn(ui, "Import an outline…").clicked() {
                         rt.push("import");
                         ui.close();
                     }
-                    if ui.button("Tidy the mind map").clicked() {
+                    if crate::theme::btn(ui, "Tidy the mind map").clicked() {
                         rt.push("tidy");
                         ui.close();
                     }

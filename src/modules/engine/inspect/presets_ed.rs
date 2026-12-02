@@ -389,7 +389,7 @@ fn signing_ui(ui: &mut egui::Ui, proj: &Path, ed: &mut Ed, index: usize, game: &
                     Err(why) => why,
                 };
             }
-            if ui.button("Use my own key…").clicked() {
+            if crate::theme::btn(ui, "Use my own key…").clicked() {
                 ed.picking_key = !ed.picking_key;
             }
         });

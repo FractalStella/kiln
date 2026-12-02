@@ -491,7 +491,7 @@ impl ShadersTab {
                 self.download();
                 ui.close();
             }
-            if ui.button("Copy code").clicked() {
+            if crate::theme::btn(ui, "Copy code").clicked() {
                 ui.ctx().copy_text(self.code());
                 self.status = "Shader code copied".into();
                 ui.close();
@@ -705,7 +705,7 @@ impl Tab for ShadersTab {
                     });
                     ui.separator();
                     crate::theme::enabled_group(ui, cur.as_ref().is_some_and(|c| c.1), "The code has not been changed by hand", |ui| {
-                        if ui.button("Reset to generated code").clicked() {
+                        if crate::theme::btn(ui, "Reset to generated code").clicked() {
                             act = Some("reset");
                             ui.close();
                         }

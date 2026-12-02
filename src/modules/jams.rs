@@ -1149,9 +1149,9 @@ impl Jams {
             let j = &mut self.doc.jams[k]; let soft = |s: &str| egui::RichText::new(s).color(theme::BONE2); let head = |s: &str| egui::RichText::new(s).font(egui::FontId::new(11.0, theme::semibold())).color(theme::BONE3);
             if let Some(tex) = self.imgs.get(&j.banner).and_then(|m| m.tex.clone()) { let w = ui.available_width(); let sz = tex.size_vec2(); ui.add(egui::Image::new(&tex).fit_to_exact_size(vec2(w, (w * sz.y / sz.x.max(1.0)).min(170.0))).maintain_aspect_ratio(true).corner_radius(6.0)); }
             ui.horizontal(|ui| { ui.add(egui::TextEdit::singleline(&mut j.title).id(egui::Id::new("jams_name")).desired_width(ui.available_width() - 34.0).font(egui::FontId::new(16.0, theme::semibold()))); if crate::theme::icon_btn(ui, "close", "").on_hover_text("Close (Esc)").clicked() { act = Some("close"); } });
-            ui.horizontal_wrapped(|ui| { if !j.url.is_empty() { if ui.button("Open on itch.io").clicked() { open_url(&j.url); } if ui.add_enabled(!loading, egui::Button::new(if loading { "Reading…" } else { "Refresh" })).on_disabled_hover_text("Already reading it").on_hover_text("Read the jam page again (dates and rules change)").clicked() { act = Some("refresh"); } }
-                if ui.button("Make it a project").on_hover_text("A project folder for this jam's game, with its boards, art, sound and story together. If it already has one, this opens it").clicked() { mailbox::post("workspace", "jam", serde_json::json!({ "name": j.title, "url": j.url }).to_string()); }
-                if j.end > 0 && ui.button("Deadline to Board").on_hover_text("Send a \"Submit\" card with this deadline to the Board").clicked() { act = Some("board"); } });
+            ui.horizontal_wrapped(|ui| { if !j.url.is_empty() { if crate::theme::btn(ui, "Open on itch.io").clicked() { open_url(&j.url); } if ui.add_enabled(!loading, egui::Button::new(if loading { "Reading…" } else { "Refresh" })).on_disabled_hover_text("Already reading it").on_hover_text("Read the jam page again (dates and rules change)").clicked() { act = Some("refresh"); } }
+                if crate::theme::btn(ui, "Make it a project").on_hover_text("A project folder for this jam's game, with its boards, art, sound and story together. If it already has one, this opens it").clicked() { mailbox::post("workspace", "jam", serde_json::json!({ "name": j.title, "url": j.url }).to_string()); }
+                if j.end > 0 && crate::theme::btn(ui, "Deadline to Board").on_hover_text("Send a \"Submit\" card with this deadline to the Board").clicked() { act = Some("board"); } });
             if !j.host.is_empty() || j.fetched > 0 { ui.label(egui::RichText::new(format!("{}{}", if j.host.is_empty() { String::new() } else { format!("Hosted by {}  ·  ", j.host) }, if j.fetched > 0 { format!("read {}", nice(j.fetched)) } else { String::new() })).small().color(theme::BONE3)); }
             let (ph, pc, _) = phase(j, t); ui.label(egui::RichText::new(ph).font(egui::FontId::new(16.0, theme::semibold())).color(pc));
             ui.add_space(4.0);
@@ -1175,7 +1175,7 @@ impl Jams {
                 ui.label(soft("Page")); ui.horizontal(|ui| { ui.add(egui::TextEdit::singleline(&mut j.game_url).hint_text("https://you.itch.io/game").desired_width(190.0)); if !j.game_url.is_empty() && crate::theme::small(ui, "↗").on_hover_text("Open").clicked() { open_url(&j.game_url); } }); ui.end_row();
                 ui.label(soft("Team")); ui.add(egui::TextEdit::singleline(&mut j.team).hint_text("Solo").desired_width(220.0)); ui.end_row();
                 ui.label(soft("Engine")); ui.add(egui::TextEdit::singleline(&mut j.engine).hint_text("Godot").desired_width(220.0)); ui.end_row();
-                ui.label(soft("Submitted")); ui.horizontal(|ui| { if j.submitted == 0 { if ui.button("Mark submitted now").clicked() { j.submitted = now(); j.status = j.status.max(3); if let Some(c) = j.checks.iter_mut().find(|c| c.1 == "Submit to the jam") { c.0 = true; } self.buf[3] = local_text(j.submitted); } }
+                ui.label(soft("Submitted")); ui.horizontal(|ui| { if j.submitted == 0 { if crate::theme::btn(ui, "Mark submitted now").clicked() { j.submitted = now(); j.status = j.status.max(3); if let Some(c) = j.checks.iter_mut().find(|c| c.1 == "Submit to the jam") { c.0 = true; } self.buf[3] = local_text(j.submitted); } }
                     else { ui.label(egui::RichText::new(nice(j.submitted)).color(if j.end > 0 && j.submitted > j.end { theme::DANGER } else { theme::MOSS })); if j.end > 0 { ui.label(egui::RichText::new(if j.submitted <= j.end { format!("{} early", span(j.end - j.submitted)) } else { "late".into() }).small().color(theme::BONE3)); } if crate::theme::icon_btn(ui, "close", "").on_hover_text("Not submitted").clicked() { j.submitted = 0; } } }); ui.end_row();
                 ui.label(soft("Result")); ui.add(egui::TextEdit::singleline(&mut j.result).hint_text("#12 overall, 4th in Fun…").desired_width(220.0)); ui.end_row();
             });
@@ -1184,7 +1184,7 @@ impl Jams {
             let e = ui.add(egui::TextEdit::singleline(&mut self.new_check).hint_text("Add a step, then Enter").desired_width((ui.available_width() - 10.0).max(60.0))); if e.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) && !self.new_check.trim().is_empty() { j.checks.push((false, std::mem::take(&mut self.new_check).trim().to_string())); e.request_focus(); }
             ui.add_space(6.0); ui.label(head("NOTES")); ui.add(egui::TextEdit::multiline(&mut j.notes).hint_text("Ideas, scope, links…").desired_rows(4).desired_width((ui.available_width() - 10.0).max(60.0)));
             if !j.rules.is_empty() { ui.add_space(4.0); egui::CollapsingHeader::new(head("RULES FROM THE JAM PAGE")).id_salt("jam_rules").show(ui, |ui| { egui::Frame::new().fill(theme::INK0).corner_radius(6.0).inner_margin(egui::Margin::same(8)).show(ui, |ui| { ui.set_width(ui.available_width()); ui.label(egui::RichText::new(&j.rules).size(12.0).color(theme::BONE2)); }); }); }
-            ui.add_space(10.0); if self.confirm { ui.horizontal(|ui| { if ui.button(egui::RichText::new("Really remove this jam?").color(theme::DANGER)).clicked() { act = Some("delete"); } if ui.button("Keep").clicked() { self.confirm = false; } }); } else if ui.button(egui::RichText::new("Remove jam").color(theme::DANGER)).clicked() { self.confirm = true; }
+            ui.add_space(10.0); if self.confirm { ui.horizontal(|ui| { if ui.button(egui::RichText::new("Really remove this jam?").color(theme::DANGER)).clicked() { act = Some("delete"); } if crate::theme::btn(ui, "Keep").clicked() { self.confirm = false; } }); } else if ui.button(egui::RichText::new("Remove jam").color(theme::DANGER)).clicked() { self.confirm = true; }
         }); }));
         match act {
             Some("close") => self.sel = None,
@@ -1352,7 +1352,7 @@ impl Tab for Jams {
                     add = Some(std::mem::take(&mut self.link));
                 }
                 theme::more_menu(ui, "More", |ui| {
-                    if ui.button("Add a jam by hand").on_hover_text("A jam that isn't on itch.io").clicked() {
+                    if crate::theme::btn(ui, "Add a jam by hand").on_hover_text("A jam that isn't on itch.io").clicked() {
                         more = Some("hand");
                         ui.close();
                     }
@@ -1365,7 +1365,7 @@ impl Tab for Jams {
                         ui.close();
                     }
                     ui.separator();
-                    if ui.button("Export calendar (.ics)…").on_hover_text("Every jam's dates, with a reminder 24 hours before each deadline, for Google Calendar, Thunderbird and the rest").clicked() { more = Some("ics"); ui.close(); }
+                    if crate::theme::btn(ui, "Export calendar (.ics)…").on_hover_text("Every jam's dates, with a reminder 24 hours before each deadline, for Google Calendar, Thunderbird and the rest").clicked() { more = Some("ics"); ui.close(); }
                 });
                 ui.add(
                     egui::TextEdit::singleline(&mut self.link)

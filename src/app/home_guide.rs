@@ -187,7 +187,7 @@ impl Guide {
                             }
                         }
                         Some(path) => {
-                            if ui.button("◀ Something else").clicked() {
+                            if crate::theme::btn(ui, "◀ Something else").clicked() {
                                 self.chosen = None;
                             }
                             ui.label(RichText::new(path.title).size(16.0).strong().color(theme::BONE));
@@ -202,7 +202,7 @@ impl Guide {
                                         if ui.button(format!("Open {}", module.title)).clicked() {
                                             go = Some(Go::Open(module));
                                         }
-                                        if examples.contains(&module.id) && ui.button("Show me an example").clicked() {
+                                        if examples.contains(&module.id) && crate::theme::btn(ui, "Show me an example").clicked() {
                                             go = Some(Go::Example(module));
                                         }
                                     });

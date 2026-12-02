@@ -423,10 +423,10 @@ impl Rig2d {
                     .color(if missing { crate::theme::EMBER_HI } else { crate::theme::BONE3 }),
                 );
                 ui.horizontal(|ui| {
-                    if ui.button("Change…").clicked() {
+                    if crate::theme::btn(ui, "Change…").clicked() {
                         self.pick_source(ui.ctx());
                     }
-                    if ui.button("Unlink").on_hover_text("Stop following the file").clicked() {
+                    if crate::theme::btn(ui, "Unlink").on_hover_text("Stop following the file").clicked() {
                         self.unlink_source();
                     }
                 });

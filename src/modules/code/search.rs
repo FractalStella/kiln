@@ -118,7 +118,7 @@ impl Code {
             ui.toggle_value(&mut self.folder.q.word, "W").on_hover_text("Whole word");
             ui.toggle_value(&mut self.folder.q.regex, ".*").on_hover_text("Regular expression");
             ui.add(egui::TextEdit::singleline(&mut self.folder.q.with).desired_width(200.0).hint_text("Replace with"));
-            if ui.button("Find").clicked() {
+            if crate::theme::btn(ui, "Find").clicked() {
                 go = true;
             }
             if ui.add_enabled(!self.folder.rows.is_empty(), egui::Button::new("Replace in all files")).clicked() {
@@ -224,7 +224,7 @@ impl Code {
                         FileAsk::Delete(_) => true,
                     };
                 }
-                if ui.button("Cancel").clicked() || ui.input(|i| i.key_pressed(Key::Escape)) {
+                if crate::theme::btn(ui, "Cancel").clicked() || ui.input(|i| i.key_pressed(Key::Escape)) {
                     close = true;
                 }
             });

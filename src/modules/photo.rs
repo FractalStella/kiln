@@ -674,7 +674,7 @@ impl PhotoTab {
             {
                 self.apply_crop();
             }
-            if ui.button("Trim see-through edges").clicked() && !self.doc.trim() {
+            if crate::theme::btn(ui, "Trim see-through edges").clicked() && !self.doc.trim() {
                 notify(Level::Info, "There is nothing see-through to trim");
             }
         }
@@ -735,18 +735,18 @@ impl PhotoTab {
             }
         });
         ui.horizontal_wrapped(|ui| {
-            if ui.button("Turn left").clicked() {
+            if crate::theme::btn(ui, "Turn left").clicked() {
                 self.doc.turn(false);
                 self.fit = true;
             }
-            if ui.button("Turn right").clicked() {
+            if crate::theme::btn(ui, "Turn right").clicked() {
                 self.doc.turn(true);
                 self.fit = true;
             }
-            if ui.button("Flip ↔").clicked() {
+            if crate::theme::btn(ui, "Flip ↔").clicked() {
                 self.doc.flip(true);
             }
-            if ui.button("Flip ↕").clicked() {
+            if crate::theme::btn(ui, "Flip ↕").clicked() {
                 self.doc.flip(false);
             }
         });
@@ -786,7 +786,7 @@ impl PhotoTab {
             if ui.add_enabled(self.sel > 0, egui::Button::new("Down")).on_disabled_hover_text("Already at the bottom").clicked() {
                 act = Some((self.sel, 1));
             }
-            if ui.button("Copy layer").clicked() {
+            if crate::theme::btn(ui, "Copy layer").clicked() {
                 act = Some((self.sel, 2));
             }
             if ui.add_enabled(count > 1, egui::Button::new(crate::theme::danger("Delete"))).on_disabled_hover_text("Needs at least two layers").clicked() {
@@ -986,10 +986,10 @@ impl Tab for PhotoTab {
             ui,
             "photo",
             |ui| {
-                if ui.button("Open…").clicked() {
+                if crate::theme::btn(ui, "Open…").clicked() {
                     todo.push("open");
                 }
-                if ui.button("Paste").on_hover_text("Ctrl+V: a screenshot or copied picture becomes a layer").clicked() {
+                if crate::theme::btn(ui, "Paste").on_hover_text("Ctrl+V: a screenshot or copied picture becomes a layer").clicked() {
                     todo.push("paste");
                 }
                 ui.separator();
@@ -1011,33 +1011,33 @@ impl Tab for PhotoTab {
                 if has {
                     let r = theme::primary_button(ui, "export", "Export", "Save a copy, or send it to the Assets library");
                     crate::theme::export_window(&r, |ui| {
-                        if ui.button("PNG…").clicked() {
+                        if crate::theme::btn(ui, "PNG…").clicked() {
                             right.push("png");
                             ui.close();
                         }
                         ui.horizontal(|ui| {
-                            if ui.button("JPG…").clicked() {
+                            if crate::theme::btn(ui, "JPG…").clicked() {
                                 right.push("jpg");
                                 ui.close();
                             }
                             ui.add(theme::slider(&mut quality, 10..=100).text("Quality"));
                         });
-                        if ui.button("WebP…").clicked() {
+                        if crate::theme::btn(ui, "WebP…").clicked() {
                             right.push("webp");
                             ui.close();
                         }
-                        if ui.button("Copy to the clipboard").clicked() {
+                        if crate::theme::btn(ui, "Copy to the clipboard").clicked() {
                             right.push("copy");
                             ui.close();
                         }
-                        if ui.button("Send to Assets").clicked() {
+                        if crate::theme::btn(ui, "Send to Assets").clicked() {
                             library = true;
                             ui.close();
                         }
                     });
                 }
                 if has {
-                    if ui.button("Fit").clicked() {
+                    if crate::theme::btn(ui, "Fit").clicked() {
                         fit = true;
                     }
                     ui.label(RichText::new(size).color(theme::BONE3));

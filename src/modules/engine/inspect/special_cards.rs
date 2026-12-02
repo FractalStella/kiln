@@ -61,7 +61,7 @@ impl Engine {
         }
         card(ui, "Surface", Glyph::Sphere, |ui| {
             if data["std"].as_bool() != Some(true) {
-                if ui.button("Give it a surface").on_hover_text("Adds a standard material").clicked() {
+                if crate::theme::btn(ui, "Give it a surface").on_hover_text("Adds a standard material").clicked() {
                     self.set_material(acts, "albedo_color", "Color(0.8, 0.8, 0.8, 1)".into());
                 }
                 return;
@@ -114,7 +114,7 @@ impl Engine {
                     ui.add_sized([96.0, theme::ROW_H], egui::Label::new(RichText::new(label).color(theme::BONE2).size(12.0)));
                     let shown = if current.is_empty() { "none".to_string() } else { current.rsplit('/').next().unwrap_or("").to_string() };
                     ui.menu_button(shown, |ui| {
-                        if ui.button("None").clicked() {
+                        if crate::theme::btn(ui, "None").clicked() {
                             self.set_material(acts, name, String::new());
                             ui.close();
                         }
@@ -148,7 +148,7 @@ impl Engine {
                         self.set_material(acts, "roughness", format!("{rough:.2}"));
                     }
                 }
-                if ui.button("Glass").clicked() {
+                if crate::theme::btn(ui, "Glass").clicked() {
                     self.set_material(acts, "transparency", "1".into());
                     self.set_material(acts, "albedo_color", "Color(0.8, 0.9, 1.0, 0.3)".into());
                     self.set_material(acts, "roughness", "0.05".into());
@@ -166,7 +166,7 @@ impl Engine {
                     }
                 }
             });
-            if ui.button("Open every sky and fog setting").clicked() {
+            if crate::theme::btn(ui, "Open every sky and fog setting").clicked() {
                 acts.push(Act::PushSub("environment".into()));
             }
         });
@@ -249,7 +249,7 @@ impl Engine {
         let graphics: bool = class.starts_with("GPU");
         card(ui, "Particles", Glyph::Sphere, |ui| {
             ui.horizontal_wrapped(|ui| {
-                if ui.button("Restart").on_hover_text("Play the effect again from the start").clicked() {
+                if crate::theme::btn(ui, "Restart").on_hover_text("Play the effect again from the start").clicked() {
                     acts.push(Act::Call("particles", json!([self.sel.clone(), "restart", "", 0]), Rk::Quiet));
                 }
                 if graphics
@@ -348,14 +348,14 @@ impl Engine {
         }
         if kinds::is_a(class, "Sprite2D") {
             card(ui, "Collision", Glyph::Shape, |ui| {
-                if ui.button("Outline as collision sibling").on_hover_text("A CollisionPolygon2D next to this sprite that follows the solid pixels").clicked() {
+                if crate::theme::btn(ui, "Outline as collision sibling").on_hover_text("A CollisionPolygon2D next to this sprite that follows the solid pixels").clicked() {
                     acts.push(Act::Call("sprite_collision", json!([self.sel.clone()]), Rk::Mut));
                 }
             });
         }
         if class == "NavigationRegion3D" || class == "NavigationRegion2D" {
             card(ui, "Navigation", Glyph::Path, |ui| {
-                if ui.button("Bake the walkable area").on_hover_text("Builds the navigation mesh from the scene").clicked() {
+                if crate::theme::btn(ui, "Bake the walkable area").on_hover_text("Builds the navigation mesh from the scene").clicked() {
                     acts.push(Act::Call("nav_bake", json!([self.sel.clone()]), Rk::Mut));
                 }
             });

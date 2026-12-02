@@ -337,7 +337,7 @@ impl Shell {
                 if ui.add(crate::theme::main_button("Rename")).clicked() || theme::enter_ctx(ui.ctx()) {
                     go = true;
                 }
-                if ui.button("Cancel").clicked() {
+                if crate::theme::btn(ui, "Cancel").clicked() {
                     close = true;
                 }
             });
@@ -422,7 +422,7 @@ impl Shell {
             ui.add_space(10.0);
             ui.horizontal(|ui| {
                 open = ui.add(crate::theme::main_button("Open it in Forge")).clicked();
-                close = ui.button("Later").clicked();
+                close = crate::theme::btn(ui, "Later").clicked();
             });
         });
         if open && let Some(m) = suite::module("engine") {
@@ -837,7 +837,7 @@ impl Shell {
                 );
                 theme::autofocus(&field);
                 ui.horizontal(|ui| {
-                    if ui.button("In…").clicked() {
+                    if crate::theme::btn(ui, "In…").clicked() {
                         let start = parent.clone();
                         crate::tabs::fd::pick_folder("workspace_parent", move || {
                             crate::tabs::fd::Dialog::new().outside_projects().set_directory(start)
@@ -860,7 +860,7 @@ impl Shell {
                     {
                         make = true;
                     }
-                    if ui.button("Cancel").clicked() {
+                    if crate::theme::btn(ui, "Cancel").clicked() {
                         close = true;
                     }
                 });
@@ -922,7 +922,7 @@ impl Shell {
                             }
                         });
                     });
-                    if !about.folders.is_empty() && ui.button("Use the usual folders again").clicked() { about.folders.clear(); }
+                    if !about.folders.is_empty() && crate::theme::btn(ui, "Use the usual folders again").clicked() { about.folders.clear(); }
                     ui.add_space(6.0);
                     ui.label(egui::RichText::new("Your own kinds").small().color(theme::BONE3));
                     let mut drop_kind = None;
@@ -933,11 +933,11 @@ impl Shell {
                             let field = egui::TextEdit::singleline(at).id(egui::Id::new(("own_kind_folder", i))).hint_text("folder in the project").desired_width(220.0);
                             let field = ui.add(if usable { field } else { field.text_color(theme::WARN) });
                             if !usable { field.on_hover_text("This has to be a folder inside the project. It is ignored until then"); }
-                            if ui.button("×").on_hover_text("Remove this kind. Its files are not touched").clicked() { drop_kind = Some(i); }
+                            if crate::theme::btn(ui, "×").on_hover_text("Remove this kind. Its files are not touched").clicked() { drop_kind = Some(i); }
                         });
                     }
                     if let Some(i) = drop_kind { about.own_kinds.remove(i); }
-                    if ui.button("Add a kind").on_hover_text("It shows as a choice when you save into the project").clicked() { about.own_kinds.push(Default::default()); }
+                    if crate::theme::btn(ui, "Add a kind").on_hover_text("It shows as a choice when you save into the project").clicked() { about.own_kinds.push(Default::default()); }
                 });
                 ui.add(egui::Label::new(egui::RichText::new(folder.display().to_string()).small().color(theme::BONE3)).truncate());
                 ui.add_space(8.0);
@@ -948,7 +948,7 @@ impl Shell {
                     ui.label(egui::RichText::new("Take this project off the list? Its folder and files stay on your computer.").color(theme::WARN));
                     ui.horizontal(|ui| {
                         if ui.button(egui::RichText::new("Yes, take it off").color(theme::DANGER)).clicked() { forget = true; }
-                        if ui.button("Keep it").clicked() { self.projects_ui.confirm_off = false; }
+                        if crate::theme::btn(ui, "Keep it").clicked() { self.projects_ui.confirm_off = false; }
                     });
                 }
             });

@@ -194,7 +194,7 @@ impl Engine {
                 "Play heat",
                 "Where the player went, stopped and died while you played. Needs a node in the kiln_player or player group",
             );
-            if self.xf.x.play_heat.show && ui.button("Clear this scene's play heat").clicked() {
+            if self.xf.x.play_heat.show && crate::theme::btn(ui, "Clear this scene's play heat").clicked() {
                 if let Some(scene) = self.scene.as_ref().map(|s| s.path.clone()) {
                     self.xf.x.play_heat.clear(&scene);
                 }
@@ -208,7 +208,7 @@ impl Engine {
                 crate::forge_ui::toggle(ui, &mut self.xf.nav.gizmos, "Helpers (shapes, bones, cameras, lights)", "");
                 crate::forge_ui::toggle(ui, &mut self.xf.nav.show_frame, "Show the screen edge", "The area the game window shows at the start");
                 crate::forge_ui::toggle(ui, &mut self.xf.x.poly.on, "Edit the points of shapes  P", "");
-                if ui.button("Clear guides").clicked() {
+                if crate::theme::btn(ui, "Clear guides").clicked() {
                     self.xf.nav.guides.clear();
                     ui.close();
                 }
@@ -256,11 +256,11 @@ impl Engine {
                 ui.add(egui::Slider::new(&mut self.xf.nav.sun[2], 0.0..=4.0).text("Brightness"));
                 self.xf.nav.sun[0] = pitch.to_radians();
                 self.xf.nav.sun[1] = yaw.to_radians();
-                if ui.button("Add a sun to the scene").clicked() {
+                if crate::theme::btn(ui, "Add a sun to the scene").clicked() {
                     self.call("add", json!([".", "DirectionalLight3D", "Sun"]), Rk::Mut);
                     ui.close();
                 }
-                if ui.button("Add an environment to the scene").clicked() {
+                if crate::theme::btn(ui, "Add an environment to the scene").clicked() {
                     self.call("add", json!([".", "WorldEnvironment", "WorldEnvironment"]), Rk::Mut);
                     ui.close();
                 }
@@ -270,12 +270,12 @@ impl Engine {
                     self.xf.nav.look_through = selected.clone();
                     ui.close();
                 }
-            } else if ui.button("Leave the camera view").clicked() {
+            } else if crate::theme::btn(ui, "Leave the camera view").clicked() {
                 self.xf.nav.look_through.clear();
                 ui.close();
             }
             ui.separator();
-            if ui.button("Save this view").clicked() {
+            if crate::theme::btn(ui, "Save this view").clicked() {
                 save_view = true;
             }
             for (index, (name, cam)) in self.xf.nav.bookmarks.iter().enumerate() {

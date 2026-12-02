@@ -1080,11 +1080,11 @@ impl Tiles {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let r = theme::tool_button(ui, "plus", false, "Add a tileset", "", "Draw a new one, or import a PNG sheet");
                 egui::Popup::menu(&r).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| {
-                    if ui.button("New tileset…").on_hover_text("A blank sheet to draw tiles in, or a terrain template").clicked() {
+                    if crate::theme::btn(ui, "New tileset…").on_hover_text("A blank sheet to draw tiles in, or a terrain template").clicked() {
                         self.todo.push("newset");
                         ui.close();
                     }
-                    if ui.button("Import a PNG sheet…").clicked() {
+                    if crate::theme::btn(ui, "Import a PNG sheet…").clicked() {
                         self.todo.push("sheet");
                         ui.close();
                     }
@@ -1298,15 +1298,15 @@ impl Tiles {
                         }
                         r.context_menu(|ui| {
                             self.layer = i;
-                            if ui.button("Rename").clicked() {
+                            if crate::theme::btn(ui, "Rename").clicked() {
                                 self.renaming = true;
                                 ui.close();
                             }
-                            if ui.button("Move up").clicked() {
+                            if crate::theme::btn(ui, "Move up").clicked() {
                                 self.todo.push("up");
                                 ui.close();
                             }
-                            if ui.button("Move down").clicked() {
+                            if crate::theme::btn(ui, "Move down").clicked() {
                                 self.todo.push("down");
                                 ui.close();
                             }
@@ -1350,7 +1350,7 @@ impl Tiles {
         });
         let changed = (self.size.0, self.size.1) != (self.map.w, self.map.h);
         crate::theme::enabled_group(ui, changed, "The size is what the map already has", |ui| {
-            if ui.button("Resize the map").on_hover_text("Keeps the tiles at the top left; cuts what falls outside").clicked() {
+            if crate::theme::btn(ui, "Resize the map").on_hover_text("Keeps the tiles at the top left; cuts what falls outside").clicked() {
                 self.todo.push("resize");
             }
         });
@@ -1462,7 +1462,7 @@ impl Tiles {
                 crate::forge_ui::toggle(ui, &mut n.block, "Block in the shapes with the drawing colour", ""); }
             if let Some(t) = map_tile.filter(|t| *t != n.tile) { ui.label(egui::RichText::new(format!("The map uses {t} px tiles; other sizes are scaled on it")).small().color(theme::WARN)); }
             ui.add_space(6.0);
-            ui.horizontal(|ui| { if ui.button("Cancel").clicked() { keep = false; } if ui.add(egui::Button::new(egui::RichText::new("Create").strong().color(Color32::WHITE)).fill(theme::ACTION_FILL)).clicked() { make = true; } });
+            ui.horizontal(|ui| { if crate::theme::btn(ui, "Cancel").clicked() { keep = false; } if ui.add(egui::Button::new(egui::RichText::new("Create").strong().color(Color32::WHITE)).fill(theme::ACTION_FILL)).clicked() { make = true; } });
         });
         if make {
             self.create_set(&n);
@@ -1909,11 +1909,11 @@ impl Tab for Tiles {
             |ui| {
                 exp = Some(theme::primary_button(ui, "export", "Export", "A Godot scene, a PNG of the map, JSON or CSV"));
                 theme::more_menu(ui, "Map", |ui| {
-                    if ui.button("New tileset…").on_hover_text("A blank sheet to draw tiles in, or a terrain template").clicked() {
+                    if crate::theme::btn(ui, "New tileset…").on_hover_text("A blank sheet to draw tiles in, or a terrain template").clicked() {
                         more.push("newset");
                         ui.close();
                     }
-                    if ui.button("Import a PNG sheet…").clicked() {
+                    if crate::theme::btn(ui, "Import a PNG sheet…").clicked() {
                         more.push("sheet");
                         ui.close();
                     }
@@ -1926,7 +1926,7 @@ impl Tab for Tiles {
                         ui.close();
                     }
                     ui.separator();
-                    if ui.button("Add a layer").clicked() {
+                    if crate::theme::btn(ui, "Add a layer").clicked() {
                         more.push("layer");
                         ui.close();
                     }

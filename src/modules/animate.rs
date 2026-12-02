@@ -774,7 +774,7 @@ impl Animator {
             ui.label(
                 egui::RichText::new("Nothing to animate yet. Objects you make while modelling appear here.").color(crate::theme::BONE2),
             );
-            if ui.button("Back to modelling").clicked() {
+            if crate::theme::btn(ui, "Back to modelling").clicked() {
                 self.leave = true;
             }
             return;
@@ -1633,7 +1633,7 @@ impl Animator {
                     }
                 }
                 ui.separator();
-                if ui.button("Copy").clicked() {
+                if crate::theme::btn(ui, "Copy").clicked() {
                     act = Some(0);
                     ui.close();
                 }
@@ -1642,7 +1642,7 @@ impl Animator {
                     ui.close();
                 }
             }
-            if !self.clipboard.is_empty() && ui.button("Paste at playhead").clicked() {
+            if !self.clipboard.is_empty() && crate::theme::btn(ui, "Paste at playhead").clicked() {
                 act = Some(2);
                 ui.close();
             }

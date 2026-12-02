@@ -133,13 +133,13 @@ impl NodesTab {
         theme::section(ui, "Frames");
         flip_settings(ui, &mut self.flip, &mut self.out_fps);
         theme::section(ui, "Sprite sheet");
-        if ui.button("PNG…").on_hover_text("Every frame of one loop in a grid").clicked() {
+        if crate::theme::btn(ui, "PNG…").on_hover_text("Every frame of one loop in a grid").clicked() {
             let sh = self.lab.bake_flipbook(&s, g, self.flip.cols, self.flip.rows, self.flip.frame_px, self.flip.duration);
             let px = sh.read(&self.gpu);
             ui::save_png(sh.w, sh.h, &px, &format!("{n}_sheet"));
             ui.close();
         }
-        if ui.button("Add to the project").on_hover_text("As a new project texture (name_flipbook)").clicked() {
+        if crate::theme::btn(ui, "Add to the project").on_hover_text("As a new project texture (name_flipbook)").clicked() {
             let t0 = std::time::Instant::now();
             let sh = self.lab.bake_flipbook(&s, g, self.flip.cols, self.flip.rows, self.flip.frame_px, self.flip.duration);
             let px = sh.read(&self.gpu);
@@ -706,7 +706,7 @@ impl Tab for NodesTab {
                             if ui.button(if self.playing { "Pause" } else { "Play" }).clicked() {
                                 self.playing = !self.playing;
                             }
-                            if ui.button("Restart").clicked() {
+                            if crate::theme::btn(ui, "Restart").clicked() {
                                 self.t = 0.0;
                             }
                             ui.label(egui::RichText::new("speed").color(theme::BONE3));

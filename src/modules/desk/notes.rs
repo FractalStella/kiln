@@ -236,7 +236,7 @@ impl Notes {
             }
             if !folders.is_empty() {
                 ui.menu_button("Move to folder", |ui| {
-                    if ui.button("No folder").clicked() {
+                    if crate::theme::btn(ui, "No folder").clicked() {
                         n.folder.clear();
                         ui.close();
                     }
@@ -528,7 +528,7 @@ impl Tab for Notes {
                 }
                 ui.separator();
                 ui.horizontal(|ui| {
-                    if ui.button("+ Folder").on_hover_text("A folder to group notes. Drag notes onto it").clicked() {
+                    if crate::theme::btn(ui, "+ Folder").on_hover_text("A folder to group notes. Drag notes onto it").clicked() {
                         self.new_folder = Some(String::new());
                     }
                 });
@@ -598,7 +598,7 @@ impl Tab for Notes {
                             moved = Some((d.0, folder.clone()));
                         }
                         r.context_menu(|ui| {
-                            if ui.button("New note in this folder").clicked() {
+                            if crate::theme::btn(ui, "New note in this folder").clicked() {
                                 self.todo.push("new");
                                 if let Some(i) = inside.first() {
                                     self.cur = *i;

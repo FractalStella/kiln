@@ -98,7 +98,7 @@ impl Cut {
                     ui.label(egui::RichText::new(clock(self.head)).monospace().size(13.0).color(theme::EMBER_HI))
                         .on_hover_text("Where the playhead is");
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if ui.button("Fit").on_hover_text("Show the whole timeline").clicked() {
+                        if crate::theme::btn(ui, "Fit").on_hover_text("Show the whole timeline").clicked() {
                             self.pps = ((ui.ctx().content_rect().width() - 160.0) / (self.doc.end() + 2.0)).clamp(8.0, 240.0);
                         }
                         ui.spacing_mut().slider_width = 100.0;
@@ -491,7 +491,7 @@ impl Cut {
                     ui.data_mut(|d| d.insert_temp(hot_id, r.contains_pointer()));
                     if let Some(effect) = id.strip_prefix("fx:") {
                         r.context_menu(|ui| {
-                            if ui.button("Add to the FX row at the playhead").clicked() {
+                            if crate::theme::btn(ui, "Add to the FX row at the playhead").clicked() {
                                 adjust = Some(effect.to_string());
                                 ui.close();
                             }
@@ -748,7 +748,7 @@ impl Cut {
                                 }
                                 theme::section(ui, "Keyframes");
                                 ui.horizontal(|ui| {
-                                    if ui.button("◆ Add at playhead").on_hover_text("K").clicked() {
+                                    if crate::theme::btn(ui, "◆ Add at playhead").on_hover_text("K").clicked() {
                                         c.add_key(local.clamp(0.0, c.len), snap);
                                     }
                                     if !c.keys.is_empty()
@@ -805,7 +805,7 @@ impl Cut {
                                         if ui.color_edit_button_srgba(&mut col).changed() {
                                             c.key.color = [col.r(), col.g(), col.b()];
                                         }
-                                        if ui.button("Pick on viewer").clicked() {
+                                        if crate::theme::btn(ui, "Pick on viewer").clicked() {
                                             self.tool = Tool::Pick;
                                         }
                                     });

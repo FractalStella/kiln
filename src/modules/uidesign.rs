@@ -903,7 +903,7 @@ impl UiDesign {
             self.sel = None;
         }
         ui.horizontal_wrapped(|ui| {
-            if ui.button("+ Screen").clicked() {
+            if crate::theme::btn(ui, "+ Screen").clicked() {
                 self.add_screen("Screen");
             }
             ui.menu_button("+ From template", |ui| {
@@ -1039,7 +1039,7 @@ impl UiDesign {
             if matches!(n.kind, K::VBox | K::HBox) { ui.label("Gap"); ui.add(theme::drag_value(&mut n.sep).range(0.0..=400.0).suffix(" px")); ui.end_row(); }
             if matches!(n.kind, K::Slider | K::Progress) { ui.label("Value"); ui.add(theme::slider(&mut n.value, 0.0..=100.0)); ui.end_row(); ui.label("Colour"); theme::color_rgba(ui, &mut n.fg); ui.end_row(); }
             if n.kind == K::Check { let mut on = n.value > 0.5; ui.label("Ticked"); if crate::forge_ui::toggle(ui, &mut on, "", "") { n.value = if on { 1.0 } else { 0.0 }; } ui.end_row(); }
-            if n.kind == K::Image { ui.label("Picture"); ui.horizontal(|ui| { if ui.button("Choose…").clicked() { pick_img = true; } egui::ComboBox::from_id_salt("ui_img").width(80.0).selected_text(n.image.map_or("none".to_string(), |i| format!("#{i}"))).show_ui(ui, |ui| { ui.selectable_value(&mut n.image, None, "none"); for i in &imgs { ui.selectable_value(&mut n.image, Some(*i), format!("#{i}")); } }); }); ui.end_row(); }
+            if n.kind == K::Image { ui.label("Picture"); ui.horizontal(|ui| { if crate::theme::btn(ui, "Choose…").clicked() { pick_img = true; } egui::ComboBox::from_id_salt("ui_img").width(80.0).selected_text(n.image.map_or("none".to_string(), |i| format!("#{i}"))).show_ui(ui, |ui| { ui.selectable_value(&mut n.image, None, "none"); for i in &imgs { ui.selectable_value(&mut n.image, Some(*i), format!("#{i}")); } }); }); ui.end_row(); }
             if n.kind == K::Button {
                 ui.label("When pressed"); let cur = match &n.action { Action::None => "Nothing", Action::Screen(_) => "Go to screen", Action::Scene(_) => "Open scene", Action::Quit => "Quit the game", Action::Signal(_) => "Send signal" };
                 egui::ComboBox::from_id_salt("ui_act").width(150.0).selected_text(cur).show_ui(ui, |ui| {
@@ -1056,16 +1056,16 @@ impl UiDesign {
         });
         ui.add_space(6.0);
         ui.horizontal_wrapped(|ui| {
-            if ui.button("Duplicate").on_hover_text("Ctrl+D").clicked() {
+            if crate::theme::btn(ui, "Duplicate").on_hover_text("Ctrl+D").clicked() {
                 act = Some(1);
             }
             if ui.button(eframe::egui::RichText::new("Delete").color(crate::theme::DANGER)).on_hover_text("Del").clicked() {
                 act = Some(2);
             }
-            if ui.button("Up").on_hover_text("Earlier in its parent (drawn below, first in a column)").clicked() {
+            if crate::theme::btn(ui, "Up").on_hover_text("Earlier in its parent (drawn below, first in a column)").clicked() {
                 act = Some(3);
             }
-            if ui.button("Down").clicked() {
+            if crate::theme::btn(ui, "Down").clicked() {
                 act = Some(4);
             }
         });
@@ -1249,7 +1249,7 @@ impl UiDesign {
             ui.add(theme::drag_value(&mut self.custom[0]).range(160.0..=7680.0));
             ui.label("x");
             ui.add(theme::drag_value(&mut self.custom[1]).range(160.0..=7680.0));
-            if ui.button("Add").on_hover_text("Add this window size").clicked() {
+            if crate::theme::btn(ui, "Add").on_hover_text("Add this window size").clicked() {
                 let c = [self.custom[0].round(), self.custom[1].round()];
                 if !self.doc.sizes.contains(&c) {
                     self.doc.sizes.push(c);

@@ -448,7 +448,7 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut GfxUi, proj: &Path) {
                     *r = Some(preset_settings(p));
                 }
             }
-            if ui.button("End preview").clicked() {
+            if crate::theme::btn(ui, "End preview").clicked() {
                 if let Ok(mut r) = PREVIEW_REQUEST.lock() {
                     *r = Some(serde_json::Value::Null);
                 }

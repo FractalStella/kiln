@@ -282,7 +282,7 @@ impl RefBoard {
         };
         if let Some(k) = k {
             let note = self.doc.items[k].w == 0;
-            if note && ui.button("Edit text").clicked() {
+            if note && crate::theme::btn(ui, "Edit text").clicked() {
                 self.editing = Some(self.doc.items[k].id);
                 ui.close();
             }
@@ -482,10 +482,10 @@ impl Tab for RefBoard {
                 let mut ot = on_top; if ui.checkbox(&mut ot, "Keep on top").on_hover_text("Kiln stays above other windows, so the board floats over the program you draw in").clicked() { want = Some("ontop"); }
                 if theme::tool_button(ui, "fit", false, "Fit everything in view", "F", "").clicked() { want = Some("fit"); }
                 theme::more_menu(ui, "More", |ui| {
-                        if ui.button("Paste a picture        Ctrl+V").clicked() { want = Some("paste"); ui.close(); }
-                        if ui.button("Add a note").clicked() { want = Some("note"); ui.close(); }
+                        if crate::theme::btn(ui, "Paste a picture        Ctrl+V").clicked() { want = Some("paste"); ui.close(); }
+                        if crate::theme::btn(ui, "Add a note").clicked() { want = Some("note"); ui.close(); }
                         ui.separator();
-                        if ui.button("Arrange in a grid").clicked() { want = Some("arrange"); ui.close(); }
+                        if crate::theme::btn(ui, "Arrange in a grid").clicked() { want = Some("arrange"); ui.close(); }
                     });
                 if theme::primary_button(ui, "plus", "Add pictures", "Pictures from files. Dropping them on the window or pasting (Ctrl+V) works too").clicked() { want = Some("import"); }
             }));

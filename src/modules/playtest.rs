@@ -789,11 +789,11 @@ impl Tab for Playtest {
                 });
                 let r = theme::quiet_button(ui, "Export", "Every report as Markdown or CSV");
                 theme::export_window(&r, |ui| {
-                    if ui.button("Markdown (.md)…").on_hover_text("A readable list, for a wiki or an issue tracker").clicked() {
+                    if crate::theme::btn(ui, "Markdown (.md)…").on_hover_text("A readable list, for a wiki or an issue tracker").clicked() {
                         self.todo.push("md");
                         ui.close();
                     }
-                    if ui.button("Spreadsheet (.csv)…").on_hover_text("For Database, Excel or Google Sheets").clicked() {
+                    if crate::theme::btn(ui, "Spreadsheet (.csv)…").on_hover_text("For Database, Excel or Google Sheets").clicked() {
                         self.todo.push("csv");
                         ui.close();
                     }

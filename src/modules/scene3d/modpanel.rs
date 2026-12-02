@@ -89,7 +89,7 @@ impl BuildTab {
             .response
             .on_hover_text("Non-destructive: the mesh stays as you modelled it; the view and the export show the result");
             if !mods.is_empty()
-                && ui.button("Apply all").on_hover_text("Bake every modifier shown in the view into the mesh and clear the stack").clicked()
+                && crate::theme::btn(ui, "Apply all").on_hover_text("Bake every modifier shown in the view into the mesh and clear the stack").clicked()
             {
                 apply = Some(None);
             }
@@ -112,11 +112,11 @@ impl BuildTab {
                             crate::forge_ui::toggle(ui, &mut m.edit, "Show while editing", "Also shown in edit mode (Tab)");
                             crate::forge_ui::toggle(ui, &mut m.render, "Use in export", "Off: the export leaves this modifier out");
                             ui.separator();
-                            if ui.button("Apply").on_hover_text("Bake it into the mesh (Ctrl+A over the modifier)").clicked() {
+                            if crate::theme::btn(ui, "Apply").on_hover_text("Bake it into the mesh (Ctrl+A over the modifier)").clicked() {
                                 act = Some((i, 4));
                                 ui.close();
                             }
-                            if ui.button("Duplicate").clicked() {
+                            if crate::theme::btn(ui, "Duplicate").clicked() {
                                 act = Some((i, 3));
                                 ui.close();
                             }
@@ -145,7 +145,7 @@ impl BuildTab {
                     if matches!(m.kind, ModKind::Nodes {}) {
                         let count = m.graph.as_ref().map_or(0, |g| g.nodes.len());
                         ui.horizontal(|ui| {
-                            if ui.button("Edit the nodes…").clicked() {
+                            if crate::theme::btn(ui, "Edit the nodes…").clicked() {
                                 if m.graph.is_none() {
                                     m.graph = Some(super::geonodes::starter());
                                 }

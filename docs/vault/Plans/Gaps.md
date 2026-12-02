@@ -12,3 +12,4 @@ Rule (owner): whenever something is skipped, deferred, stubbed, untested or only
 - Not verified by hand (compile + headless renders only): toolbar buttons clicked, Layout menu, list-select popup, mesh_outline, force3d 3D screen on flat scenes (clicking/navigating), Files previews for real project media. The full suite runs next; fix what it finds.
 - QA2 Q27/Q28: no e2e test yet for retexture (needs engine): reimport a sprite with unsaved node edits and check the nodes stay.
 - Bug hunt: e2e_a_duplicated_node_gets_its_own_built_in_shape written (not run).
+- Next full run: expect overlap/text-fit failures from the wider icon buttons (theme::btn, quiet_button, primary_button inference, tab chips); fix by widening or shortening labels.

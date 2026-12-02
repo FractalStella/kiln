@@ -476,7 +476,7 @@ impl Scenes {
             self.g.scenes.swap(a, b);
             self.sel = Sel::Scene(b);
         }
-        if ui.button("+ Scene").on_hover_text("A new scene with the first Rig asset and one step per clip").clicked() {
+        if crate::theme::btn(ui, "+ Scene").on_hover_text("A new scene with the first Rig asset and one step per clip").clicked() {
             self.add_scene();
         }
         theme::section(ui, "Rig assets");
@@ -641,7 +641,7 @@ impl Scenes {
                     ui.end_row();
                 });
                 ui.horizontal(|ui| {
-                    if ui.button("Duplicate scene").clicked() {
+                    if crate::theme::btn(ui, "Duplicate scene").clicked() {
                         dup = true;
                     }
                     if ui.button(eframe::egui::RichText::new("Delete scene").color(crate::theme::DANGER)).clicked() {
@@ -748,7 +748,7 @@ impl Scenes {
             });
         }
         let add =
-            ui.button("+ Sound").on_hover_text("Play a sound a number of seconds into this step (footstep, voice line, effect)").clicked();
+            crate::theme::btn(ui, "+ Sound").on_hover_text("Play a sound a number of seconds into this step (footstep, voice line, effect)").clicked();
         if let Some(n) = drop_snd {
             st.sounds.remove(n);
         }
@@ -834,15 +834,15 @@ impl Scenes {
                         act = Some((0, k));
                     }
                     resp.context_menu(|ui| {
-                        if ui.button("Duplicate").clicked() {
+                        if crate::theme::btn(ui, "Duplicate").clicked() {
                             act = Some((1, k));
                             ui.close();
                         }
-                        if ui.button("Move left").clicked() {
+                        if crate::theme::btn(ui, "Move left").clicked() {
                             act = Some((2, k));
                             ui.close();
                         }
-                        if ui.button("Move right").clicked() {
+                        if crate::theme::btn(ui, "Move right").clicked() {
                             act = Some((3, k));
                             ui.close();
                         }
@@ -1267,7 +1267,7 @@ impl Tab for Scenes {
                         crate::sfx::play::stop();
                     }
                 }
-                if ui.button("⟲ Step").on_hover_text("Restart the current step (clip, typewriter, sounds)").clicked() {
+                if crate::theme::btn(ui, "⟲ Step").on_hover_text("Restart the current step (clip, typewriter, sounds)").clicked() {
                     self.t0 = now;
                     self.fired.clear();
                     crate::sfx::play::stop();

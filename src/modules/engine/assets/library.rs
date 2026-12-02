@@ -180,7 +180,7 @@ pub(super) fn new_scene_menu(ui: &mut egui::Ui, dir: &Path, acts: &mut Vec<Act>)
         }
     }
     ui.separator();
-    if ui.button("Folder...").on_hover_text("A new folder here").clicked() {
+    if crate::theme::btn(ui, "Folder...").on_hover_text("A new folder here").clicked() {
         acts.push(Act::Dlg(Dlg::NewFolder { dir: dir.to_path_buf(), name: "folder".into() }));
         ui.close();
     }
@@ -280,7 +280,7 @@ fn folder_menu(ui: &mut egui::Ui, path: &Path, has_color: bool, has_icon: bool, 
             }
         }
     });
-    if has_color && ui.button("Default colour").clicked() {
+    if has_color && crate::theme::btn(ui, "Default colour").clicked() {
         *cmd = Some(FolderCmd::Color(path.to_path_buf(), None));
         ui.close();
     }
@@ -302,12 +302,12 @@ fn folder_menu(ui: &mut egui::Ui, path: &Path, has_color: bool, has_icon: bool, 
             }
         }
     });
-    if has_icon && ui.button("Automatic icon").on_hover_text("Pick the icon from the folder name again").clicked() {
+    if has_icon && crate::theme::btn(ui, "Automatic icon").on_hover_text("Pick the icon from the folder name again").clicked() {
         *cmd = Some(FolderCmd::Icon(path.to_path_buf(), None));
         ui.close();
     }
     ui.separator();
-    if ui.button("Rename...").clicked() {
+    if crate::theme::btn(ui, "Rename...").clicked() {
         *cmd = Some(FolderCmd::Rename(path.to_path_buf()));
         ui.close();
     }
@@ -1406,7 +1406,7 @@ Double-click to open. Drop files on it to move them in.",
                                 }
                                 match entry.class {
                                     FileClass::Folder => {
-                                        if ui.button("Open").clicked() {
+                                        if crate::theme::btn(ui, "Open").clicked() {
                                             enter = Some(relative.trim_start_matches("res://").to_string());
                                             ui.close();
                                         }
@@ -1432,15 +1432,15 @@ Double-click to open. Drop files on it to move them in.",
                                                 ui.close();
                                             }
                                             ui.separator();
-                                            if ui.button("New folder inside...").clicked() {
+                                            if crate::theme::btn(ui, "New folder inside...").clicked() {
                                                 acts.push(Act::Dlg(Dlg::NewFolder { dir: path.clone(), name: "folder".into() }));
                                                 ui.close();
                                             }
-                                            if ui.button("New scene inside...").clicked() {
+                                            if crate::theme::btn(ui, "New scene inside...").clicked() {
                                                 acts.push(Act::Dlg(Dlg::NewScene { dir: path.clone(), name: "new_scene".into(), root: 0 }));
                                                 ui.close();
                                             }
-                                            if ui.button("New script inside...").clicked() {
+                                            if crate::theme::btn(ui, "New script inside...").clicked() {
                                                 acts.push(Act::Dlg(Dlg::NewScript {
                                                     dir: path.clone(),
                                                     name: "new_script".into(),
@@ -1453,11 +1453,11 @@ Double-click to open. Drop files on it to move them in.",
                                         }
                                     }
                                     FileClass::Scene => {
-                                        if ui.button("Open").clicked() {
+                                        if crate::theme::btn(ui, "Open").clicked() {
                                             acts.push(Act::OpenScene(relative.clone()));
                                             ui.close();
                                         }
-                                        if ui.button("Play this scene").clicked() {
+                                        if crate::theme::btn(ui, "Play this scene").clicked() {
                                             acts.push(Act::PlayPath(relative.clone()));
                                             ui.close();
                                         }
@@ -1503,27 +1503,27 @@ Double-click to open. Drop files on it to move them in.",
                                             }
                                             ui.close();
                                         }
-                                        if ui.button("Add to this scene").clicked() {
+                                        if crate::theme::btn(ui, "Add to this scene").clicked() {
                                             acts.push(Act::Call("instance", json!([parent.clone(), relative.clone()]), Rk::Mut));
                                             ui.close();
                                         }
                                         super::parts_ui::scene_part_items(ui, &project, &relative, acts);
                                     }
                                     FileClass::Picture => {
-                                        if ui.button("Add as a sprite").clicked() {
+                                        if crate::theme::btn(ui, "Add as a sprite").clicked() {
                                             acts.push(Act::Call("add_image", json!([parent.clone(), relative.clone()]), Rk::Mut));
                                             ui.close();
                                         }
                                     }
                                     FileClass::Model => {
-                                        if ui.button("Add as a 3D model").clicked() {
+                                        if crate::theme::btn(ui, "Add as a 3D model").clicked() {
                                             acts.push(Act::Call("instance", json!([parent.clone(), relative.clone()]), Rk::Mut));
                                             ui.close();
                                         }
                                     }
                                     FileClass::Script => {
                                         if let Some(path) = &entry.path {
-                                            if ui.button("Open").clicked() {
+                                            if crate::theme::btn(ui, "Open").clicked() {
                                                 acts.push(Act::OpenFile(path.clone()));
                                                 ui.close();
                                             }
@@ -1535,7 +1535,7 @@ Double-click to open. Drop files on it to move them in.",
                                     _ => {
                                         if entry.path.is_none() {
                                             if let Some(picture) = &entry.thumb {
-                                                if ui.button("Add its picture to the scene").clicked() {
+                                                if crate::theme::btn(ui, "Add its picture to the scene").clicked() {
                                                     acts.push(Act::Call(
                                                         "add_image",
                                                         json!([parent.clone(), format!("res://{}", picture.trim_start_matches("res://"))]),
@@ -1549,7 +1549,7 @@ Double-click to open. Drop files on it to move them in.",
                                 }
                                 if let Some(path) = &entry.path {
                                     if PathBuf::from(format!("{}.import", path.display())).exists()
-                                        && ui.button("Import settings…").clicked()
+                                        && crate::theme::btn(ui, "Import settings…").clicked()
                                     {
                                         acts.push(Act::ImportOpen(relative.clone()));
                                         ui.close();
@@ -1560,31 +1560,31 @@ Double-click to open. Drop files on it to move them in.",
                                         && std::fs::read_to_string(path)
                                             .map(|text| text.lines().next().is_some_and(|line| line.contains("type=\"Theme\"")))
                                             .unwrap_or(false);
-                                    if super::vshader::is_visual_shader(path) && ui.button("Edit the shader graph").clicked() {
+                                    if super::vshader::is_visual_shader(path) && crate::theme::btn(ui, "Edit the shader graph").clicked() {
                                         self.open_visual_shader(relative.clone());
                                         ui.close();
                                     }
-                                    if is_theme && ui.button("Edit as a Theme").clicked() {
+                                    if is_theme && crate::theme::btn(ui, "Edit as a Theme").clicked() {
                                         acts.push(Act::ThemeOpen(relative.clone()));
                                         ui.close();
                                     }
                                 }
-                                if entry.path.is_some() && entry.class != FileClass::Folder && ui.button("Find where it is used").clicked()
+                                if entry.path.is_some() && entry.class != FileClass::Folder && crate::theme::btn(ui, "Find where it is used").clicked()
                                 {
                                     acts.push(Act::FindUses(relative.clone()));
                                     ui.close();
                                 }
                                 if let Some(path) = &entry.path {
-                                    if ui.button("Copy the res:// path").clicked() {
+                                    if crate::theme::btn(ui, "Copy the res:// path").clicked() {
                                         ui.ctx().copy_text(relative.clone());
                                         ui.close();
                                     }
                                     if entry.class == FileClass::Sound {
-                                        if ui.button("Listen").clicked() {
+                                        if crate::theme::btn(ui, "Listen").clicked() {
                                             acts.push(Act::Call("audio_preview", json!([relative]), Rk::Toast));
                                             ui.close();
                                         }
-                                        if ui.button("Stop listening").clicked() {
+                                        if crate::theme::btn(ui, "Stop listening").clicked() {
                                             acts.push(Act::Call("audio_preview", json!([""]), Rk::Quiet));
                                             ui.close();
                                         }
@@ -1596,21 +1596,21 @@ Double-click to open. Drop files on it to move them in.",
                                     }
                                     if entry.class != FileClass::Folder {
                                         if let Some(uid) = super::libx::uid_of(path) {
-                                            if ui.button("Copy UID").on_hover_text(&uid).clicked() {
+                                            if crate::theme::btn(ui, "Copy UID").on_hover_text(&uid).clicked() {
                                                 ui.ctx().copy_text(uid);
                                                 ui.close();
                                             }
                                         }
-                                        if ui.button("Duplicate").clicked() {
+                                        if crate::theme::btn(ui, "Duplicate").clicked() {
                                             self.duplicate_file(path);
                                             ui.close();
                                         }
-                                        if ui.button("Open in another program").clicked() {
+                                        if crate::theme::btn(ui, "Open in another program").clicked() {
                                             super::panels::open_path(path);
                                             ui.close();
                                         }
                                     }
-                                    if ui.button("Rename...").clicked() {
+                                    if crate::theme::btn(ui, "Rename...").clicked() {
                                         acts.push(Act::Dlg(Dlg::RenameFile { path: path.clone(), name: entry.title.clone() }));
                                         ui.close();
                                     }
@@ -1618,7 +1618,7 @@ Double-click to open. Drop files on it to move them in.",
                                         acts.push(Act::Dlg(Dlg::DeleteFile(path.clone())));
                                         ui.close();
                                     }
-                                    if ui.button("Show in the file manager").clicked() {
+                                    if crate::theme::btn(ui, "Show in the file manager").clicked() {
                                         super::panels::open_path(if entry.class == FileClass::Folder {
                                             path
                                         } else {

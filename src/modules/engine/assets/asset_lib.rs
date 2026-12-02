@@ -229,7 +229,7 @@ impl Engine {
             ui.horizontal_wrapped(|ui| {
                 let field =
                     ui.add(egui::TextEdit::singleline(&mut self.xf.x.assets.query).hint_text("Search add-ons").desired_width(240.0));
-                if (field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter))) || ui.button("Search").clicked() {
+                if (field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter))) || crate::theme::btn(ui, "Search").clicked() {
                     self.xf.x.assets.page = 0;
                     wanted_search = true;
                 }
@@ -289,7 +289,7 @@ impl Engine {
                     {
                         do_install = true;
                     }
-                    cancel = ui.button("Cancel").clicked();
+                    cancel = crate::theme::btn(ui, "Cancel").clicked();
                 });
                 if cancel {
                     self.xf.x.assets.plan = None;
@@ -333,7 +333,7 @@ impl Engine {
                         {
                             wanted_download = Some((found.download.clone(), found.item.title.clone()));
                         }
-                        if found.page.starts_with("https://") && ui.button("Open its source page").clicked() {
+                        if found.page.starts_with("https://") && crate::theme::btn(ui, "Open its source page").clicked() {
                             super::panels::open_path(Path::new(&found.page));
                         }
                     });

@@ -1106,23 +1106,23 @@ impl Paint {
             }
             if t == Tool::Select {
                 if let Some(d) = doc.as_mut() {
-                    if ui.button("Copy").on_hover_text("Ctrl+C").clicked() {
+                    if crate::theme::btn(ui, "Copy").on_hover_text("Ctrl+C").clicked() {
                         self.copy_sel(d);
                     }
-                    if ui.button("Cut").on_hover_text("Ctrl+X").clicked() {
+                    if crate::theme::btn(ui, "Cut").on_hover_text("Ctrl+X").clicked() {
                         self.copy_sel(d);
                         self.clear_sel(d);
                     }
-                    if ui.button("Paste").on_hover_text("Ctrl+V").clicked() {
+                    if crate::theme::btn(ui, "Paste").on_hover_text("Ctrl+V").clicked() {
                         self.paste(d);
                     }
                     if ui.button(crate::theme::danger("Clear")).on_hover_text("Delete").clicked() {
                         self.clear_sel(d);
                     }
-                    if ui.button("All").on_hover_text("Select all (Ctrl+A)").clicked() {
+                    if crate::theme::btn(ui, "All").on_hover_text("Select all (Ctrl+A)").clicked() {
                         self.sel = Some(d.buf.full());
                     }
-                    if ui.button("None").on_hover_text("Deselect (Esc)").clicked() {
+                    if crate::theme::btn(ui, "None").on_hover_text("Deselect (Esc)").clicked() {
                         self.sel = None;
                     }
                     ui.separator();
@@ -1369,7 +1369,7 @@ impl Paint {
                 let g = id.and_then(|i| self.anims.get(&i)).and_then(|a| a.graph_json());
                 let mut act: Option<&'static str> = None;
                 crate::theme::more_menu(ui, "More", |ui| {
-                    if ui.button("New texture…").clicked() {
+                    if crate::theme::btn(ui, "New texture…").clicked() {
                         act = Some("new");
                         ui.close();
                     }
@@ -1383,15 +1383,15 @@ impl Paint {
                     }
                     ui.separator();
                     crate::theme::enabled_group(ui, has, "There is no texture yet", |ui| {
-                        if ui.button("Rename…").clicked() {
+                        if crate::theme::btn(ui, "Rename…").clicked() {
                             act = Some("rename");
                             ui.close();
                         }
-                        if ui.button("Resize…").clicked() {
+                        if crate::theme::btn(ui, "Resize…").clicked() {
                             act = Some("resize");
                             ui.close();
                         }
-                        if ui.button("Duplicate").clicked() {
+                        if crate::theme::btn(ui, "Duplicate").clicked() {
                             act = Some("dup");
                             ui.close();
                         }
@@ -1400,7 +1400,7 @@ impl Paint {
                             ui.close();
                         }
                         ui.separator();
-                        if ui.button("Open in Generate…").on_hover_text("Open Generate with this texture as the starting point").clicked()
+                        if crate::theme::btn(ui, "Open in Generate…").on_hover_text("Open Generate with this texture as the starting point").clicked()
                         {
                             act = Some("generate");
                             ui.close();
@@ -1541,11 +1541,11 @@ impl Paint {
                 }
             });
             crate::theme::more_menu(ui, "Palette", |ui| {
-                if ui.button("Import palette…").clicked() {
+                if crate::theme::btn(ui, "Import palette…").clicked() {
                     super::fd::pick("paint_pal", || crate::tabs::fd::Dialog::new().add_filter("Palette", &["hex", "gpl", "txt", "pal"]));
                     ui.close();
                 }
-                if ui.button("Export palette…").clicked() {
+                if crate::theme::btn(ui, "Export palette…").clicked() {
                     let t: String = self.palette.iter().map(|c| format!("{}\n", &ops::rgb2hex(*c)[1..])).collect();
                     super::fd::save_bytes(|| crate::tabs::fd::Dialog::new().set_file_name("palette.hex"), t.into_bytes());
                     ui.close();
@@ -1655,10 +1655,10 @@ impl Paint {
         }
         let Some(d) = doc else { return };
         ui.horizontal_wrapped(|ui| {
-            if ui.button("Apply").clicked() {
+            if crate::theme::btn(ui, "Apply").clicked() {
                 self.apply_adj(d);
             }
-            if ui.button("Reset").clicked() {
+            if crate::theme::btn(ui, "Reset").clicked() {
                 self.adj = [0.0; 4];
             }
         });
@@ -1858,14 +1858,14 @@ impl Paint {
         if qa.kind != Kind::None {
             ui.label(format!("Applied to \"{name}\"."));
         }
-        if qa.kind != Kind::None && ui.button("Open in Anim nodes").on_hover_text("Keep building this animation as a node graph").clicked()
+        if qa.kind != Kind::None && crate::theme::btn(ui, "Open in Anim nodes").on_hover_text("Keep building this animation as a node graph").clicked()
         {
             if let Some(g) = qa.graph_json() {
                 mailbox::post("nodes", "graph", serde_json::json!({"texture": d.id, "graph": g}).to_string());
                 request_tab("nodes");
             }
         }
-        if qa.kind != Kind::None && ui.button("Copy node-graph JSON").on_hover_text("Same graph format as the Anim nodes tab").clicked() {
+        if qa.kind != Kind::None && crate::theme::btn(ui, "Copy node-graph JSON").on_hover_text("Same graph format as the Anim nodes tab").clicked() {
             if let Some(g) = qa.graph_json() {
                 ui.ctx().copy_text(g.to_string());
             }
@@ -2245,10 +2245,10 @@ impl Paint {
                         }
                     });
                     ui.horizontal(|ui| {
-                        if ui.button("Cancel").clicked() {
+                        if crate::theme::btn(ui, "Cancel").clicked() {
                             keep = false;
                         }
-                        if ui.button("Create").clicked() {
+                        if crate::theme::btn(ui, "Create").clicked() {
                             keep = false;
                             let (w, h) = (w.clamp(8, 4096), h.clamp(8, 4096));
                             let px = match fill {
@@ -2277,10 +2277,10 @@ impl Paint {
                         ui.selectable_value(&mut mode, ResizeMode::Crop, "Crop / pad (top-left)");
                     });
                     ui.horizontal(|ui| {
-                        if ui.button("Cancel").clicked() {
+                        if crate::theme::btn(ui, "Cancel").clicked() {
                             keep = false;
                         }
-                        if ui.button("Resize").clicked() {
+                        if crate::theme::btn(ui, "Resize").clicked() {
                             keep = false;
                             if let Some(d) = doc.as_mut() {
                                 let resize = |src: &Img| {
@@ -2315,10 +2315,10 @@ impl Paint {
                     }
                     let mut ok = enter;
                     ui.horizontal(|ui| {
-                        if ui.button("Cancel").clicked() {
+                        if crate::theme::btn(ui, "Cancel").clicked() {
                             keep = false;
                         }
-                        if ui.button("Rename").clicked() {
+                        if crate::theme::btn(ui, "Rename").clicked() {
                             ok = true;
                         }
                     });
@@ -2340,7 +2340,7 @@ impl Paint {
                 win("Delete texture").show(ctx, |ui| {
                     ui.label(format!("Delete \"{nm}\"? Materials using it lose their texture."));
                     ui.horizontal(|ui| {
-                        if ui.button("Cancel").clicked() {
+                        if crate::theme::btn(ui, "Cancel").clicked() {
                             keep = false;
                         }
                         if ui.button(eframe::egui::RichText::new("Delete").color(crate::theme::DANGER)).clicked() {
@@ -2373,15 +2373,15 @@ impl Paint {
                         });
                     });
                     size_ui(ui, &mut w, &mut h);
-                    if ui.button("Source size").clicked() {
+                    if crate::theme::btn(ui, "Source size").clicked() {
                         w = img.w.clamp(8, 4096);
                         h = img.h.clamp(8, 4096);
                     }
                     ui.horizontal(|ui| {
-                        if ui.button("Cancel").clicked() {
+                        if crate::theme::btn(ui, "Cancel").clicked() {
                             keep = false;
                         }
-                        if ui.button("Import").clicked() {
+                        if crate::theme::btn(ui, "Import").clicked() {
                             keep = false;
                             let (w, h) = (w.clamp(8, 4096), h.clamp(8, 4096));
                             let out = if (w, h) == (img.w, img.h) { img.clone() } else { ops::resize_nearest(&img, w, h) };

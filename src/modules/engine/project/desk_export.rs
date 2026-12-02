@@ -195,7 +195,7 @@ pub fn ui(ui: &mut egui::Ui, st: &mut DeskUi, project: &Path, ctx: &egui::Contex
             ui.horizontal_wrapped(|ui| {
                 ui.label(RichText::new("✔ Ready").color(theme::MOSS));
                 ui.add(egui::Label::new(RichText::new(out.display().to_string()).monospace().size(11.0).color(theme::BONE2)).truncate());
-                if ui.button("Open the folder").clicked() {
+                if crate::theme::btn(ui, "Open the folder").clicked() {
                     super::panels::open_path(&out);
                 }
             });

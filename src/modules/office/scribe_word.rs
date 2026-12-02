@@ -204,11 +204,11 @@ impl Proofing {
                                     fix = Some((i.clone(), f.clone()));
                                 }
                             }
-                            if ui.button("Ignore").clicked() {
+                            if crate::theme::btn(ui, "Ignore").clicked() {
                                 skip = Some((i.message.clone(), bad.clone()));
                             }
                             if let Some(w) = &i.spelling
-                                && ui.button("Add to my words").clicked()
+                                && crate::theme::btn(ui, "Add to my words").clicked()
                             {
                                 learn = Some(w.clone());
                             }
@@ -250,7 +250,7 @@ pub(super) fn font_menu(ui: &mut egui::Ui, ed: &mut Editor, st: &Style, filter: 
                     ui.close();
                 }
             }
-            if ui.button("Add a font file…").on_hover_text("TrueType or OpenType (.ttf, .otf). Kiln keeps its own copy").clicked() {
+            if crate::theme::btn(ui, "Add a font file…").on_hover_text("TrueType or OpenType (.ttf, .otf). Kiln keeps its own copy").clicked() {
                 fd::pick("scribe_face", || crate::tabs::fd::Dialog::new().set_title("Add a font").add_filter("Fonts", &["ttf", "otf"]));
                 ui.close();
             }
@@ -572,12 +572,12 @@ impl Scribe {
                 }
             },
             |ui| {
-                if ui.button("+").on_hover_text("Zoom in").clicked() {
+                if crate::theme::btn(ui, "+").on_hover_text("Zoom in").clicked() {
                     zoom = (zoom + 0.1).min(3.0);
                 }
                 ui.spacing_mut().slider_width = 110.0;
                 ui.add(egui::Slider::new(&mut zoom, 0.4..=3.0).show_value(false));
-                if ui.button("−").on_hover_text("Zoom out").clicked() {
+                if crate::theme::btn(ui, "−").on_hover_text("Zoom out").clicked() {
                     zoom = (zoom - 0.1).max(0.4);
                 }
                 ui.label(RichText::new(format!("{:.0}%", zoom * 100.0)).color(Color32::GRAY));

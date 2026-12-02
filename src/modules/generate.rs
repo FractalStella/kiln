@@ -469,7 +469,7 @@ pub(super) fn stage(ui: &mut egui::Ui, cube: bool, flat: impl FnOnce(&mut egui::
 }
 pub(super) fn project_items(ui: &mut egui::Ui, linked: Option<&str>, auto: Option<&mut bool>) -> (bool, bool) {
     theme::section(ui, "Project texture");
-    let c = ui.button("Add as a new texture").on_hover_text("Paint, Model, Nodes and the other modules can then use it").clicked();
+    let c = crate::theme::btn(ui, "Add as a new texture").on_hover_text("Paint, Model, Nodes and the other modules can then use it").clicked();
     let mut u = false;
     if let Some(l) = linked {
         u = ui.button(format!("Update \"{l}\"")).on_hover_text("Send the current result into the texture added before").clicked();
@@ -561,7 +561,7 @@ pub(super) fn anim_ui(ui: &mut egui::Ui, a: &mut AnimPanel) {
             if ui.button(if a.playing { "Pause" } else { "Play" }).clicked() {
                 a.playing = !a.playing;
             }
-            if ui.button("Restart").clicked() {
+            if crate::theme::btn(ui, "Restart").clicked() {
                 a.t = 0.0;
             }
             ui.label(egui::RichText::new(format!("{:.1} s", a.t)).color(theme::BONE3));
@@ -585,13 +585,13 @@ pub(super) fn anim_export(ui: &mut egui::Ui, a: &mut AnimPanel, cx: &mut TabCtx,
     theme::section(ui, "Animation");
     let n = if name.is_empty() { "anim" } else { name };
     flip_settings(ui, &mut a.flip, &mut a.out_fps);
-    if ui.button("Sprite sheet PNG…").on_hover_text("Every frame of one loop in a grid").clicked() {
+    if crate::theme::btn(ui, "Sprite sheet PNG…").on_hover_text("Every frame of one loop in a grid").clicked() {
         let sh = lab.bake_flipbook(s, &g, a.flip.cols, a.flip.rows, a.flip.frame_px, a.flip.duration);
         let px = sh.read(&lab.gpu);
         ui::save_png(sh.w, sh.h, &px, &format!("{}_sheet", ui::slug(n)));
         ui.close();
     }
-    if ui.button("Add sprite sheet to the project").on_hover_text("As a new project texture").clicked() {
+    if crate::theme::btn(ui, "Add sprite sheet to the project").on_hover_text("As a new project texture").clicked() {
         let sh = lab.bake_flipbook(s, &g, a.flip.cols, a.flip.rows, a.flip.frame_px, a.flip.duration);
         let px = sh.read(&lab.gpu);
         cx.shared.add_texture(&format!("{n}_flipbook"), sh.w, sh.h, px);

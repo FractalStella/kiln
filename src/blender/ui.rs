@@ -79,8 +79,8 @@ pub fn window(ctx: &egui::Context) {
                 ui.add(egui::Label::new(format!("{version} is ready.")).wrap());
                 ui.add_space(8.0);
                 ui.horizontal(|ui| {
-                    done |= ui.button("Done").clicked();
-                    if ui.button("Use another copy…").clicked() {
+                    done |= crate::theme::btn(ui, "Done").clicked();
+                    if crate::theme::btn(ui, "Use another copy…").clicked() {
                         pick();
                     }
                 });
@@ -95,8 +95,8 @@ pub fn window(ctx: &egui::Context) {
                     ui.add(egui::ProgressBar::new(at).text(text));
                     ui.add_space(8.0);
                     ui.horizontal(|ui| {
-                        done |= ui.button("Keep working").on_hover_text("The download carries on. Kiln tells you when it is ready").clicked();
-                        if ui.button("Cancel download").clicked() {
+                        done |= crate::theme::btn(ui, "Keep working").on_hover_text("The download carries on. Kiln tells you when it is ready").clicked();
+                        if crate::theme::btn(ui, "Cancel download").clicked() {
                             get::cancel();
                         }
                     });
@@ -107,7 +107,7 @@ pub fn window(ctx: &egui::Context) {
                         ui.label("Unpacking. This takes a minute");
                     });
                     ui.add_space(8.0);
-                    done |= ui.button("Keep working").clicked();
+                    done |= crate::theme::btn(ui, "Keep working").clicked();
                 }
                 other => {
                     if let Job::Failed(why) = other {
@@ -125,15 +125,15 @@ pub fn window(ctx: &egui::Context) {
                             get::DISK_GB
                         );
                         ui.add(egui::Label::new(RichText::new(note).small().color(theme::BONE2)).wrap());
-                    } else if ui.button("Open Blender's download page").clicked() {
+                    } else if crate::theme::btn(ui, "Open Blender's download page").clicked() {
                         let _ = crate::open_target::open_target(super::DOWNLOAD_PAGE);
                     }
                     ui.add_space(10.0);
                     ui.horizontal(|ui| {
-                        if ui.button("I already have it…").on_hover_text("Pick the Blender program on this computer").clicked() {
+                        if crate::theme::btn(ui, "I already have it…").on_hover_text("Pick the Blender program on this computer").clicked() {
                             pick();
                         }
-                        done |= ui.button("Not now").clicked();
+                        done |= crate::theme::btn(ui, "Not now").clicked();
                     });
                 }
             }

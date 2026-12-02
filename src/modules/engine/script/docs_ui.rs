@@ -526,7 +526,7 @@ impl Engine {
             ui.horizontal(|ui| {
                 if crate::forge_ui::tip(ui.add_enabled(!st.back.is_empty(), egui::Button::new("Back")).on_disabled_hover_text("Nothing to go back to"), "Back", "Return to the page you were reading.").clicked() { step = -1; }
                 if crate::forge_ui::tip(ui.add_enabled(!st.fwd.is_empty(), egui::Button::new("Forward")).on_disabled_hover_text("Nothing to go forward to"), "Forward", "Go to the page you came back from.").clicked() { step = 1; }
-                if crate::forge_ui::tip(ui.button("Home"), "Reference home", "The overview: the guide, the language, Kiln plugins and Godot classes.").clicked() { st.cur = None; st.top = true; }
+                if crate::forge_ui::tip(crate::theme::btn(ui, "Home"), "Reference home", "The overview: the guide, the language, Kiln plugins and Godot classes.").clicked() { st.cur = None; st.top = true; }
                 let r = crate::forge_ui::tip(ui.add(egui::TextEdit::singleline(&mut st.query).hint_text("Search Ember, Kiln plugins, event commands and Godot classes").desired_width(f32::INFINITY)), "Search", "Type a word, a class (Node2D) or a member (CharacterBody2D.velocity). Everything is searched at once."); if r.changed() && !st.query.trim().is_empty() { st.cur = None; }
             });
             ui.separator();

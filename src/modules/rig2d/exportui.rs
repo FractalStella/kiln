@@ -412,7 +412,7 @@ impl Rig2d {
                         2 => { ui.spinner(); ui.label("Unpacking…"); }
                         _ => if ui.add(egui::Button::new(RichText::new("Download ffmpeg").strong().color(Color32::WHITE)).fill(theme::EMBER_DIM).stroke(Stroke::new(1.0, theme::EMBER))).on_hover_text("About 200 MB from github.com/BtbN/FFmpeg-Builds; only ffmpeg.exe and ffprobe.exe are kept, in Kiln's own folder").clicked() { crate::ffmpeg::download(ui.ctx()); } }
                 }
-                if ui.button("Check again").on_hover_text("Look for ffmpeg again after installing it").clicked() { crate::texgen::animenc::refresh_ffmpeg(); }
+                if crate::theme::btn(ui, "Check again").on_hover_text("Look for ffmpeg again after installing it").clicked() { crate::texgen::animenc::refresh_ffmpeg(); }
             });
             if st == 4 {
                 ui.label(RichText::new(format!("Download failed: {err}")).color(crate::theme::DANGER));
@@ -469,7 +469,7 @@ impl Rig2d {
                             .text(format!("Rendering {d} / {t} frames")),
                     );
                 }
-                if ui.button("Cancel").clicked() {
+                if crate::theme::btn(ui, "Cancel").clicked() {
                     j.prog.cancel.store(true, Relaxed);
                 }
             });

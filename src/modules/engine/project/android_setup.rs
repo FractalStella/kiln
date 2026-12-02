@@ -190,7 +190,7 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut AndroidUi) {
             ui.ctx().request_repaint_after(std::time::Duration::from_millis(300));
         }
         if let (Some(sdk), Some(v)) = (&sdk, super::export::tool_version()) {
-            if ui.button("Use these for Android export").clicked() {
+            if crate::theme::btn(ui, "Use these for Android export").clicked() {
                 match write_settings(&v, sdk, java.as_deref()) {
                     Ok(f) => st.log.push(format!("Written to {}", f.display())),
                     Err(e) => st.log.push(e),

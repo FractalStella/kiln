@@ -132,7 +132,7 @@ pub(super) fn ui(ui: &mut egui::Ui, project: &Path) {
     egui::CollapsingHeader::new("Mods: template and signing").show(ui, |ui| {
         theme::row(ui, |ui| {
             ui.add(egui::TextEdit::singleline(id).hint_text("mod id").desired_width(120.0));
-            if ui.button("Make a mod template").on_hover_text("A starter .zip players can fill and drop into the mods folder").clicked() {
+            if crate::theme::btn(ui, "Make a mod template").on_hover_text("A starter .zip players can fill and drop into the mods folder").clicked() {
                 let out = project.join("builds");
                 let _ = std::fs::create_dir_all(&out);
                 match template(project, id, &out) {

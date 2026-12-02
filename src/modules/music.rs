@@ -1000,16 +1000,16 @@ impl Music {
                         act_r = Some("import");
                         ui.close();
                     }
-                    if ui.button("Add a SoundFont (.sf2)…").clicked() {
+                    if crate::theme::btn(ui, "Add a SoundFont (.sf2)…").clicked() {
                         act_r = Some("sf2");
                         ui.close();
                     }
-                    if ui.button("Add a sample (.wav)…").clicked() {
+                    if crate::theme::btn(ui, "Add a sample (.wav)…").clicked() {
                         act_r = Some("sample");
                         ui.close();
                     }
                     ui.separator();
-                    if ui.button("Audio output device…").clicked() {
+                    if crate::theme::btn(ui, "Audio output device…").clicked() {
                         act_r = Some("audio");
                         ui.close();
                     }
@@ -1117,7 +1117,7 @@ impl Music {
             });
         }
         ui.separator();
-        if ui.button("+ New song").clicked() {
+        if crate::theme::btn(ui, "+ New song").clicked() {
             let m = self.mode();
             self.new_song(m);
             ui.close();
@@ -1133,7 +1133,7 @@ impl Music {
             }
             ui.close();
         }
-        if ui.button("Load the demo songs").clicked() {
+        if crate::theme::btn(ui, "Load the demo songs").clicked() {
             self.load_demos();
             ui.close();
         }
@@ -1234,15 +1234,15 @@ impl Music {
                             }
                         });
                     });
-                    if ui.button("SoundFont (.sf2)…").clicked() {
+                    if crate::theme::btn(ui, "SoundFont (.sf2)…").clicked() {
                         sf = true;
                         ui.close();
                     }
-                    if ui.button("Sample (.wav)…").clicked() {
+                    if crate::theme::btn(ui, "Sample (.wav)…").clicked() {
                         sm = true;
                         ui.close();
                     }
-                    if ui.button("Generated SFX (pitched)").clicked() {
+                    if crate::theme::btn(ui, "Generated SFX (pitched)").clicked() {
                         add = Some(InstType::Sfx);
                         ui.close();
                     }
@@ -1278,12 +1278,12 @@ impl Music {
                     dbl = true;
                 }
                 r.context_menu(|ui| {
-                    if ui.button("Edit").clicked() {
+                    if crate::theme::btn(ui, "Edit").clicked() {
                         pick = Some((i.id.clone(), k));
                         dbl = true;
                         ui.close();
                     }
-                    if ui.button("Duplicate").clicked() {
+                    if crate::theme::btn(ui, "Duplicate").clicked() {
                         pick = Some((i.id.clone(), k));
                         act = Some("copy");
                         ui.close();
@@ -1477,7 +1477,7 @@ impl Music {
                         ui.painter().rect_stroke(g.response.rect, 3.0, egui::Stroke::new(1.5, accent()), egui::StrokeKind::Outside);
                     }
                 }
-                if ui.button("+ Track").clicked() {
+                if crate::theme::btn(ui, "+ Track").clicked() {
                     add_track = true;
                 }
             }
@@ -1875,10 +1875,10 @@ impl Music {
             ui.add_space(8.0);
             crate::theme::section(ui, "Single files");
             ui.horizontal(|ui| {
-                if ui.button("Selected instrument (.kinst.json)…").clicked() {
+                if crate::theme::btn(ui, "Selected instrument (.kinst.json)…").clicked() {
                     inst_file = true;
                 }
-                if ui.button("Selected sound FX (.ksfx.json)…").clicked() {
+                if crate::theme::btn(ui, "Selected sound FX (.ksfx.json)…").clicked() {
                     sfx_file = true;
                 }
             });
@@ -1998,7 +1998,7 @@ impl Music {
                 if ui.button(egui::RichText::new("Delete").color(DANGER)).clicked() {
                     ans = Some(true);
                 }
-                if ui.button("Cancel").clicked() {
+                if crate::theme::btn(ui, "Cancel").clicked() {
                     ans = Some(false);
                 }
             });

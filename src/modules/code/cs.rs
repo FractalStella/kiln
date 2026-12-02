@@ -140,7 +140,7 @@ impl Code {
                 if ui.add(egui::Button::new(RichText::new("Turn on").strong()).fill(theme::ACTION_FILL)).clicked() {
                     add = true;
                 }
-                if ui.button("Not now").clicked() {
+                if crate::theme::btn(ui, "Not now").clicked() {
                     self.hints_dismissed = true;
                 }
             });
@@ -639,7 +639,7 @@ impl Code {
                             run = Some(a.clone());
                         }
                     }
-                    if ui.button("Cancel").clicked() || ui.input(|i| i.key_pressed(Key::Escape)) {
+                    if crate::theme::btn(ui, "Cancel").clicked() || ui.input(|i| i.key_pressed(Key::Escape)) {
                         close = true;
                     }
                 },
@@ -672,7 +672,7 @@ impl Code {
                     if ui.add(egui::Button::new("Rename").fill(theme::ACTION_FILL)).clicked() {
                         go = true;
                     }
-                    if ui.button("Cancel").clicked() || ui.input(|i| i.key_pressed(Key::Escape)) {
+                    if crate::theme::btn(ui, "Cancel").clicked() || ui.input(|i| i.key_pressed(Key::Escape)) {
                         close = true;
                     }
                 });

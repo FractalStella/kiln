@@ -160,11 +160,11 @@ impl Engine {
             }
             tab_resp.context_menu(|ui| {
                 if *t == cur {
-                    if ui.button("Save").clicked() {
+                    if crate::theme::btn(ui, "Save").clicked() {
                         self.call("save", json!([]), Rk::Saved(false));
                         ui.close();
                     }
-                    if ui.button("Save as…").clicked() {
+                    if crate::theme::btn(ui, "Save as…").clicked() {
                         self.ops_cmd(super::scene_ops::Cmd::Ask(super::scene_ops::Ask::Text {
                             title: "Save scene as".into(),
                             text: t.clone(),
@@ -173,7 +173,7 @@ impl Engine {
                         ui.close();
                     }
                 }
-                if ui.button("Run this scene").clicked() {
+                if crate::theme::btn(ui, "Run this scene").clicked() {
                     if *t == cur && dirty {
                         self.call("save", json!([]), Rk::Saved(true));
                     } else {
@@ -181,25 +181,25 @@ impl Engine {
                     }
                     ui.close();
                 }
-                if ui.button("Show in the Library").clicked() {
+                if crate::theme::btn(ui, "Show in the Library").clicked() {
                     self.reveal_in_library(t);
                     ui.close();
                 }
                 ui.separator();
-                if ui.button("Close").clicked() {
+                if crate::theme::btn(ui, "Close").clicked() {
                     close_tab = Some(i);
                     ui.close();
                 }
-                if ui.button("Close the others").clicked() {
+                if crate::theme::btn(ui, "Close the others").clicked() {
                     close_others = Some(i);
                     ui.close();
                 }
-                if ui.button("Close the ones to the right").clicked() {
+                if crate::theme::btn(ui, "Close the ones to the right").clicked() {
                     close_right = Some(i);
                     ui.close();
                 }
                 ui.separator();
-                if ui.button("Copy the res:// path").clicked() {
+                if crate::theme::btn(ui, "Copy the res:// path").clicked() {
                     ui.ctx().copy_text(t.clone());
                     ui.close();
                 }

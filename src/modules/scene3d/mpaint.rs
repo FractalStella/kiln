@@ -275,7 +275,7 @@ impl BuildTab {
             ui.small("Alt+click picks a color. [ ] change brush size. Ctrl+Z undoes a stroke.");
             let tex = self.active_mat.and_then(|m| scene.mat(m)).and_then(|m| m.tex);
             if let Some(t) = tex {
-                if ui.button("Fill texture with color").clicked() {
+                if crate::theme::btn(ui, "Fill texture with color").clicked() {
                     if let Some(st) = cx.shared.texture(t).cloned() {
                         let c = self.paint_color.map(|v| (v * 255.0).round() as u8);
                         let mut px = (*st.rgba).clone();

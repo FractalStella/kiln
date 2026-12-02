@@ -1673,7 +1673,7 @@ impl Engine {
                 HTab::Cast => {
                     crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Pick a character on the left.");
                     theme::row(ui, |ui| {
-                        ui.vertical(|ui| { ui.set_width(180.0); for (i, c) in hs.cast.clone().iter().enumerate() { if ui.selectable_label(hs.cast_sel == i, c["name"].as_str().filter(|s| !s.is_empty()).or(c["id"].as_str()).unwrap_or("(new)")).clicked() { hs.cast_sel = i; } } if ui.button("+ Character").clicked() { hs.cast.push(json!({"id": format!("char{}", hs.cast.len() + 1), "name": "New character", "color": "#ff7a2e", "portraits": {"default": ""}})); hs.cast_sel = hs.cast.len() - 1; hs.dirty = true; } });
+                        ui.vertical(|ui| { ui.set_width(180.0); for (i, c) in hs.cast.clone().iter().enumerate() { if ui.selectable_label(hs.cast_sel == i, c["name"].as_str().filter(|s| !s.is_empty()).or(c["id"].as_str()).unwrap_or("(new)")).clicked() { hs.cast_sel = i; } } if crate::theme::btn(ui, "+ Character").clicked() { hs.cast.push(json!({"id": format!("char{}", hs.cast.len() + 1), "name": "New character", "color": "#ff7a2e", "portraits": {"default": ""}})); hs.cast_sel = hs.cast.len() - 1; hs.dirty = true; } });
                         ui.separator();
                         if hs.cast.is_empty() {
                             ui.vertical(|ui| {
@@ -1767,7 +1767,7 @@ impl Engine {
                                         ch = true;
                                     }
                                 }
-                                if ui.button("Make a character scene").on_hover_text("characters/<id>.tscn: a walking NPC with its picture, a collision shape and a talk event, ready to drop into a map").clicked() {
+                                if crate::theme::btn(ui, "Make a character scene").on_hover_text("characters/<id>.tscn: a walking NPC with its picture, a collision shape and a talk event, ready to drop into a map").clicked() {
                                     match character_scene(&proj, c) {
                                         Ok(path) => crate::tabs::notify(crate::tabs::Level::Info, format!("Made {}", path.display())),
                                         Err(e) => crate::tabs::notify(crate::tabs::Level::Error, e),
@@ -1793,7 +1793,7 @@ impl Engine {
                         super::pictures::ui(ui, &mut self.xf.pics, &proj);
                     });
                     theme::row(ui, |ui| {
-                        ui.vertical(|ui| { ui.set_width(200.0); egui::ScrollArea::vertical().id_salt("hub_moms").min_scrolled_height(300.0).max_height(420.0).show(ui, |ui| { for (i, m) in hs.moments.clone().iter().enumerate() { if ui.selectable_label(hs.mom_sel == i, format!("{}  {}", m["id"].as_str().unwrap_or(""), m["title"].as_str().unwrap_or(""))).clicked() { hs.mom_sel = i; } } }); if ui.button("+ Moment").clicked() { hs.moments.push(json!({"id": format!("moment_{}", hs.moments.len() + 1), "title": "New moment", "kind": "events", "path": "", "tags": [], "rarity": "common"})); hs.mom_sel = hs.moments.len() - 1; hs.dirty = true; } });
+                        ui.vertical(|ui| { ui.set_width(200.0); egui::ScrollArea::vertical().id_salt("hub_moms").min_scrolled_height(300.0).max_height(420.0).show(ui, |ui| { for (i, m) in hs.moments.clone().iter().enumerate() { if ui.selectable_label(hs.mom_sel == i, format!("{}  {}", m["id"].as_str().unwrap_or(""), m["title"].as_str().unwrap_or(""))).clicked() { hs.mom_sel = i; } } }); if crate::theme::btn(ui, "+ Moment").clicked() { hs.moments.push(json!({"id": format!("moment_{}", hs.moments.len() + 1), "title": "New moment", "kind": "events", "path": "", "tags": [], "rarity": "common"})); hs.mom_sel = hs.moments.len() - 1; hs.dirty = true; } });
                         ui.separator();
                         let sel = hs.mom_sel.min(hs.moments.len().saturating_sub(1));
                         let files = hs.files.clone();
@@ -1913,10 +1913,10 @@ impl Engine {
                                     if ui.button(eframe::egui::RichText::new("Delete").color(crate::theme::DANGER)).clicked() {
                                         del = true;
                                     }
-                                    if sel > 0 && ui.button("Move up").clicked() {
+                                    if sel > 0 && crate::theme::btn(ui, "Move up").clicked() {
                                         up = true;
                                     }
-                                    if sel + 1 < n && ui.button("Move down").clicked() {
+                                    if sel + 1 < n && crate::theme::btn(ui, "Move down").clicked() {
                                         down = true;
                                     }
                                 });
@@ -2049,7 +2049,7 @@ impl Engine {
                     let mut profiles_open: bool = ui.data_mut(|d| d.get_temp::<bool>(fold)).unwrap_or(false);
                     crate::forge_ui::slab_fold(ui, &mut profiles_open, "Advanced: release profiles", "", "export", |ui| {
                         theme::row(ui, |ui| {
-                            ui.vertical(|ui| { ui.set_width(170.0); for (i, p) in hs.fire.clone().iter().enumerate() { if ui.selectable_label(hs.fire_sel == i, p["name"].as_str().unwrap_or("profile")).clicked() { hs.fire_sel = i; } } if ui.button("+ Profile").clicked() { hs.fire.push(json!({"name": format!("profile{}", hs.fire.len() + 1), "preset": "", "exclude_tags": [], "censor": "none", "languages": ["en"], "tier": ""})); hs.fire_sel = hs.fire.len() - 1; hs.dirty = true; } });
+                            ui.vertical(|ui| { ui.set_width(170.0); for (i, p) in hs.fire.clone().iter().enumerate() { if ui.selectable_label(hs.fire_sel == i, p["name"].as_str().unwrap_or("profile")).clicked() { hs.fire_sel = i; } } if crate::theme::btn(ui, "+ Profile").clicked() { hs.fire.push(json!({"name": format!("profile{}", hs.fire.len() + 1), "preset": "", "exclude_tags": [], "censor": "none", "languages": ["en"], "tier": ""})); hs.fire_sel = hs.fire.len() - 1; hs.dirty = true; } });
                             ui.separator();
                             let sel = hs.fire_sel.min(hs.fire.len().saturating_sub(1));
                             let mut del = false;
@@ -2187,14 +2187,14 @@ impl Engine {
                                         );
                                         let mut pick = None;
                                         let desktop = v.as_deref() == Some(super::export::KILN_TEMPLATES_VERSION);
-                                        if desktop && !ok && !busy && ui.button("Download for Linux and Windows (138 MB)").clicked() {
+                                        if desktop && !ok && !busy && crate::theme::btn(ui, "Download for Linux and Windows (138 MB)").clicked() {
                                             pick = Some(false);
                                         }
                                         let full = v.as_deref().is_some_and(super::export::has_all_templates);
                                         if v.is_some()
                                             && !full
                                             && !busy
-                                            && ui.button("All templates, with web and Android (1 GB)").clicked()
+                                            && crate::theme::btn(ui, "All templates, with web and Android (1 GB)").clicked()
                                         {
                                             pick = Some(true);
                                         }
@@ -2434,7 +2434,7 @@ impl Engine {
                 }
                 HTab::Project => {
                     theme::row(ui, |ui| {
-                        if ui.button("Upgrade project files").on_hover_text("Opens and saves every scene and resource with this engine version, so old formats and renamed properties are rewritten. Commit or back up first.").clicked() {
+                        if crate::theme::btn(ui, "Upgrade project files").on_hover_text("Opens and saves every scene and resource with this engine version, so old formats and renamed properties are rewritten. Commit or back up first.").clicked() {
                             self.call("upgrade_project", json!([]), Rk::Toast);
                         }
                     });
@@ -2528,7 +2528,7 @@ impl Engine {
                                 },
                             );
                             ui.add(egui::TextEdit::singleline(&mut hs.new_ev).hint_text("new event name").desired_width(170.0));
-                            if ui.button("+ Event").clicked() && !hs.new_ev.trim().is_empty() {
+                            if crate::theme::btn(ui, "+ Event").clicked() && !hs.new_ev.trim().is_empty() {
                                 let f = proj.join("events").join(format!("{}.json", hs.new_ev.trim().trim_end_matches(".json")));
                                 if !f.exists()
                                     && kept(&mut hs)

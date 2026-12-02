@@ -893,11 +893,11 @@ impl Tab for Particles {
             |ui| {
                 exp = Some(theme::primary_button(ui, "export", "Export", "A Godot particle scene, a sprite sheet or a GIF of one loop"));
                 theme::more_menu(ui, "Effect", |ui| {
-                    if ui.button("Use my own picture as the particle…").on_hover_text("A PNG for the selected emitter's look").clicked() {
+                    if crate::theme::btn(ui, "Use my own picture as the particle…").on_hover_text("A PNG for the selected emitter's look").clicked() {
                         self.todo.push("picture");
                         ui.close();
                     }
-                    if ui.button("Add an emitter").clicked() {
+                    if crate::theme::btn(ui, "Add an emitter").clicked() {
                         self.todo.push("add");
                         ui.close();
                     }
@@ -921,11 +921,11 @@ impl Tab for Particles {
                     ui.add(theme::drag_value(&mut self.frames).range(4..=64));
                     ui.label(egui::RichText::new(format!("over {:.2} s", self.fx.duration)).color(theme::BONE3));
                 });
-                if ui.button("Sprite sheet PNG…").on_hover_text("Every frame of one loop in a grid, 256 px each").clicked() {
+                if crate::theme::btn(ui, "Sprite sheet PNG…").on_hover_text("Every frame of one loop in a grid, 256 px each").clicked() {
                     self.todo.push("sheet");
                     ui.close();
                 }
-                if ui.button("GIF…").on_hover_text("One loop as an animated GIF, 256 px").clicked() {
+                if crate::theme::btn(ui, "GIF…").on_hover_text("One loop as an animated GIF, 256 px").clicked() {
                     self.todo.push("gif");
                     ui.close();
                 }
@@ -998,7 +998,7 @@ impl Tab for Particles {
                             }
                             r.context_menu(|ui| {
                                 self.cur = i;
-                                if ui.button("Duplicate").clicked() {
+                                if crate::theme::btn(ui, "Duplicate").clicked() {
                                     self.todo.push("dup");
                                     ui.close();
                                 }
@@ -1110,7 +1110,7 @@ impl Tab for Particles {
                                         pick = Some((i, false));
                                         ui.close();
                                     }
-                                    if ui.button("Add its layers to this effect").clicked() {
+                                    if crate::theme::btn(ui, "Add its layers to this effect").clicked() {
                                         pick = Some((i, true));
                                         ui.close();
                                     }
@@ -1447,7 +1447,7 @@ impl Tab for Particles {
                                     self.guide = (step < 4).then_some(step + 1);
                                     self.guide_shown = None;
                                 }
-                                if step < 4 && ui.button("Close guide").clicked() {
+                                if step < 4 && crate::theme::btn(ui, "Close guide").clicked() {
                                     self.guide = None;
                                 }
                             });

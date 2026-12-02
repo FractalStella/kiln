@@ -69,7 +69,7 @@ impl Board {
         let last = last.min(first + 1500);
         ui.horizontal(|ui| {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui.button("Today").clicked() {
+                if crate::theme::btn(ui, "Today").clicked() {
                     self.roadmap.centred = false;
                 }
                 ui.spacing_mut().slider_width = 110.0;

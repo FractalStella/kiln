@@ -203,7 +203,7 @@ impl Code {
                     if ui.button(theme::danger("Don't save")).clicked() {
                         choice = Some(1);
                     }
-                    if ui.button("Cancel").clicked() || ui.input(|i| i.key_pressed(Key::Escape)) {
+                    if crate::theme::btn(ui, "Cancel").clicked() || ui.input(|i| i.key_pressed(Key::Escape)) {
                         choice = Some(2);
                     }
                 });

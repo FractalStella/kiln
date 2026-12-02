@@ -265,7 +265,7 @@ impl Scribe {
         egui::Popup::menu(&r).show(|ui| {
             ui.horizontal_wrapped(|ui| {
                 ui.set_max_width(170.0);
-                if ui.button("Auto").clicked() {
+                if crate::theme::btn(ui, "Auto").clicked() {
                     ed.style(|s| s.color = None);
                     ui.close();
                 }
@@ -300,7 +300,7 @@ impl Scribe {
         egui::Popup::menu(&r).show(|ui| {
             ui.horizontal_wrapped(|ui| {
                 ui.set_max_width(170.0);
-                if ui.button("None").clicked() {
+                if crate::theme::btn(ui, "None").clicked() {
                     ed.style(|s| s.highlight = None);
                     ui.close();
                 }
@@ -352,10 +352,10 @@ impl Scribe {
                 }
             }
             ui.separator();
-            if ui.button("Add space before").clicked() {
+            if crate::theme::btn(ui, "Add space before").clicked() {
                 ed.para(|p| p.before = Some(p.before.unwrap_or(0.0) + 12.0));
             }
-            if ui.button("Add space after").clicked() {
+            if crate::theme::btn(ui, "Add space after").clicked() {
                 ed.para(|p| p.after = Some(p.after.unwrap_or(0.0) + 12.0));
             }
             if ui.button(eframe::egui::RichText::new("Remove custom spacing").color(crate::theme::DANGER)).clicked() {
@@ -386,7 +386,7 @@ impl Scribe {
         sep(ui);
         ui.menu_button("Insert ▾", |ui| {
             ui.set_min_width(200.0);
-            if ui.button("Picture…").clicked() {
+            if crate::theme::btn(ui, "Picture…").clicked() {
                 self.todo.push("image");
                 ui.close();
             }
@@ -398,15 +398,15 @@ impl Scribe {
                     }
                 }
             });
-            if ui.button("Link…   Ctrl+K").clicked() {
+            if crate::theme::btn(ui, "Link…   Ctrl+K").clicked() {
                 ed.want_link = true;
                 ui.close();
             }
-            if ui.button("Horizontal line").clicked() {
+            if crate::theme::btn(ui, "Horizontal line").clicked() {
                 ed.insert_block(Block::Rule);
                 ui.close();
             }
-            if ui.button("Page break   Ctrl+Enter").clicked() {
+            if crate::theme::btn(ui, "Page break   Ctrl+Enter").clicked() {
                 ed.page_break();
                 ui.close();
             }
@@ -444,10 +444,10 @@ impl Scribe {
                 if ed.find.replace {
                     ui.add_space(8.0);
                     ui.add(egui::TextEdit::singleline(&mut ed.find.with).hint_text("Replace with").desired_width(160.0));
-                    if ui.button("Replace").clicked() {
+                    if crate::theme::btn(ui, "Replace").clicked() {
                         ed.replace_one();
                     }
-                    if ui.button("Replace all").clicked() {
+                    if crate::theme::btn(ui, "Replace all").clicked() {
                         let k = ed.replace_all();
                         notify(Level::Info, format!("Replaced {k}"));
                     }
@@ -565,7 +565,7 @@ impl Tab for Scribe {
                     "Save a copy as Word, a printable web page (PDF), Markdown or plain text",
                 );
                 crate::theme::export_window(&r, |ui| {
-                    if ui.button("Word document (.docx)").on_hover_text("Opens in Word, LibreOffice, Google Docs, Pages").clicked() {
+                    if crate::theme::btn(ui, "Word document (.docx)").on_hover_text("Opens in Word, LibreOffice, Google Docs, Pages").clicked() {
                         self.todo.push("docx");
                         ui.close();
                     }
@@ -577,21 +577,21 @@ impl Tab for Scribe {
                         self.todo.push("html");
                         ui.close();
                     }
-                    if ui.button("Markdown (.md)").clicked() {
+                    if crate::theme::btn(ui, "Markdown (.md)").clicked() {
                         self.todo.push("md");
                         ui.close();
                     }
-                    if ui.button("Plain text (.txt)").clicked() {
+                    if crate::theme::btn(ui, "Plain text (.txt)").clicked() {
                         self.todo.push("txt");
                         ui.close();
                     }
                 });
                 theme::more_menu(ui, "More", |ui| {
-                    if ui.button("Open a document (.docx, .md, .txt)…").on_hover_text("Replaces what is in Scribe now").clicked() {
+                    if crate::theme::btn(ui, "Open a document (.docx, .md, .txt)…").on_hover_text("Replaces what is in Scribe now").clicked() {
                         self.todo.push("open");
                         ui.close();
                     }
-                    if ui.button("Find and replace   Ctrl+H").clicked() {
+                    if crate::theme::btn(ui, "Find and replace   Ctrl+H").clicked() {
                         self.todo.push("replace");
                         ui.close();
                     }

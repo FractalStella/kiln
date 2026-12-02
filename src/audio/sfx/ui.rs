@@ -164,10 +164,10 @@ pub fn lane(
                     .drag_stopped();
                 let (mut dup, mut del) = (false, false);
                 ui.horizontal(|ui| {
-                    if ui.button("Play").clicked() {
+                    if crate::theme::btn(ui, "Play").clicked() {
                         play::event(e);
                     }
-                    dup = ui.button("Duplicate").clicked();
+                    dup = crate::theme::btn(ui, "Duplicate").clicked();
                     del = ui.button(eframe::egui::RichText::new("Delete").color(crate::theme::DANGER)).clicked();
                 });
                 if dup {
@@ -205,11 +205,11 @@ pub fn lane(
                     ui.label(egui::RichText::new("No sounds yet").weak());
                 }
                 ui.separator();
-                if ui.button("Import sound files…").clicked() {
+                if crate::theme::btn(ui, "Import sound files…").clicked() {
                     st.import = Some((pick_audio(ui.ctx()), menu_t));
                     close = true;
                 }
-                if ui.button("Open the sound editor (Studio > Sound bank)").clicked() {
+                if crate::theme::btn(ui, "Open the sound editor (Studio > Sound bank)").clicked() {
                     crate::tabs::request_tab("studio");
                     crate::tabs::mailbox::post("studio", "view", "bank".into());
                     close = true;
@@ -304,7 +304,7 @@ impl Editor {
             crate::theme::fixed_panel(ui, |ui| {
                 ui.horizontal_wrapped(|ui| {
                     ui.strong("Sounds");
-                    if ui.button("Import…").on_hover_text("WAV, OGG, MP3 or FLAC (or drop files on the window)").clicked() {
+                    if crate::theme::btn(ui, "Import…").on_hover_text("WAV, OGG, MP3 or FLAC (or drop files on the window)").clicked() {
                         self.import = Some(pick_audio(ui.ctx()));
                     }
                 });
@@ -490,7 +490,7 @@ impl Editor {
                     play::pcm(pc, 1.0, 0.0, self.tag);
                 }
             }
-            if ui.button("Stop").clicked() {
+            if crate::theme::btn(ui, "Stop").clicked() {
                 play::stop();
             }
             ui.separator();
@@ -500,16 +500,16 @@ impl Editor {
             ui.add(crate::theme::drag_value(&mut e.pitch).range(-24.0..=24.0).speed(0.05).suffix(" st"));
             ui.checkbox(&mut e.normalize, "normalise");
             ui.checkbox(&mut e.reverse, "reverse");
-            if ui.button("Reset").on_hover_text("Back to the untouched source").clicked() {
+            if crate::theme::btn(ui, "Reset").on_hover_text("Back to the untouched source").clicked() {
                 e = Edit::default();
             }
         });
         ui.horizontal(|ui| {
-            if ui.button("Duplicate").clicked() {
+            if crate::theme::btn(ui, "Duplicate").clicked() {
                 let nid = bank().derive(id, &format!("{name} copy"), e.clone());
                 self.sel = nid;
             }
-            if ui.button("Export WAV…").clicked() {
+            if crate::theme::btn(ui, "Export WAV…").clicked() {
                 if let Some(pc) = bank().rendered(id) {
                     let n = format!("{}.wav", super::slugify(&name));
                     crate::tabs::fd::save_bytes(

@@ -159,7 +159,7 @@ impl GitTools {
                 if ui.button(RichText::new(button).color(theme::DANGER)).clicked() {
                     go = true;
                 }
-                if ui.button("Cancel").clicked() {
+                if crate::theme::btn(ui, "Cancel").clicked() {
                     close = true;
                 }
             });
@@ -296,7 +296,7 @@ impl GitTools {
             match self.tab {
                 TTab::Files => {
                     ui.horizontal(|ui| {
-                        if ui.button("Stage all").clicked() {
+                        if crate::theme::btn(ui, "Stage all").clicked() {
                             let r = vcs::stage_all(path).map(|_| "Staged everything".into());
                             self.run(path, r);
                         }
@@ -368,7 +368,7 @@ impl GitTools {
                     ui.separator();
                     ui.horizontal(|ui| {
                         ui.add(egui::TextEdit::singleline(&mut self.stash_msg).hint_text("Stash note").desired_width(180.0));
-                        if ui.button("Stash changes").clicked() {
+                        if crate::theme::btn(ui, "Stash changes").clicked() {
                             let r = vcs::stash_save(path, &self.stash_msg).map(|_| "Stashed".into());
                             self.run(path, r);
                         }
@@ -418,7 +418,7 @@ impl GitTools {
                         ui.horizontal(|ui| {
                             ui.label(format!("Rename {} to", self.rename_from));
                             ui.add(egui::TextEdit::singleline(&mut self.rename_to).desired_width(140.0));
-                            if ui.button("Rename").clicked() {
+                            if crate::theme::btn(ui, "Rename").clicked() {
                                 let r = vcs::branch_rename(path, &self.rename_from, self.rename_to.trim()).map(|_| "Renamed".into());
                                 self.rename_from.clear();
                                 self.run(path, r);
@@ -427,7 +427,7 @@ impl GitTools {
                     }
                     ui.horizontal(|ui| {
                         ui.add(egui::TextEdit::singleline(&mut self.branch_new).hint_text("new-branch").desired_width(160.0));
-                        if ui.button("New branch").clicked() {
+                        if crate::theme::btn(ui, "New branch").clicked() {
                             let r = net::new_branch(path, self.branch_new.trim()).map(|_| format!("On {}", self.branch_new.trim()));
                             self.run(path, r);
                         }
@@ -445,7 +445,7 @@ impl GitTools {
                     ui.horizontal(|ui| {
                         ui.add(egui::TextEdit::singleline(&mut self.tag_name).hint_text("v1.0").desired_width(100.0));
                         ui.add(egui::TextEdit::singleline(&mut self.tag_msg).hint_text("note (optional)").desired_width(200.0));
-                        if ui.button("Tag the last commit").clicked() {
+                        if crate::theme::btn(ui, "Tag the last commit").clicked() {
                             let r = vcs::tag_create(path, self.tag_name.trim(), &self.tag_msg)
                                 .map(|_| format!("Tagged {}", self.tag_name.trim()));
                             self.run(path, r);
@@ -454,7 +454,7 @@ impl GitTools {
                     ui.separator();
                     ui.horizontal(|ui| {
                         ui.add(egui::TextEdit::singleline(&mut self.num).hint_text("commit hash").desired_width(160.0));
-                        if ui.button("Revert that commit").clicked() {
+                        if crate::theme::btn(ui, "Revert that commit").clicked() {
                             let r = vcs::revert_commit(path, self.num.trim()).map(|new| format!("Reverted in {new}"));
                             self.run(path, r);
                         }
@@ -491,7 +491,7 @@ impl GitTools {
                             });
                             self.run(path, r);
                         }
-                        if vcs::in_merge(path) && ui.button("Abort merge").clicked() {
+                        if vcs::in_merge(path) && crate::theme::btn(ui, "Abort merge").clicked() {
                             self.sure = Some(Sure::AbortMerge);
                         }
                     });
@@ -520,7 +520,7 @@ impl GitTools {
                         egui::ScrollArea::vertical().id_salt("gt_conf").max_height(200.0).show(ui, |ui| {
                             ui.add(egui::TextEdit::multiline(t).code_editor().desired_width(f32::INFINITY).desired_rows(10));
                         });
-                        if ui.button("Save and mark resolved").clicked() {
+                        if crate::theme::btn(ui, "Save and mark resolved").clicked() {
                             let r = crate::util::save_file(path.join(&*f), t.as_bytes())
                                 .map_err(|e| format!("{f} could not be saved, so it is still marked as a conflict: {e}"))
                                 .and_then(|_| vcs::mark_resolved(path, f).map(|_| format!("Resolved {f}")));
@@ -540,7 +540,7 @@ impl GitTools {
                     if vcs::in_merge(path) {
                         ui.horizontal(|ui| {
                             ui.add(egui::TextEdit::singleline(&mut self.msg).hint_text("Merge message").desired_width(260.0));
-                            if ui.button("Finish the merge").clicked() {
+                            if crate::theme::btn(ui, "Finish the merge").clicked() {
                                 let m = if self.msg.trim().is_empty() { "Merge".to_string() } else { self.msg.clone() };
                                 let r = vcs::finish_merge(path, &m).map(|h| format!("Merge committed ({h})"));
                                 self.run(path, r);
@@ -592,10 +592,10 @@ impl GitTools {
                         self.steps.swap(a, b);
                     }
                     ui.horizontal(|ui| {
-                        if ui.button("Rewrite history").clicked() {
+                        if crate::theme::btn(ui, "Rewrite history").clicked() {
                             self.sure = Some(Sure::Rewrite);
                         }
-                        if ui.button("Reload list").clicked() {
+                        if crate::theme::btn(ui, "Reload list").clicked() {
                             self.steps_for.clear();
                         }
                     });
@@ -612,7 +612,7 @@ impl GitTools {
                     );
                     ui.horizontal(|ui| {
                         ui.add(egui::TextEdit::singleline(&mut cfg.oauth_client).hint_text("OAuth app client id").desired_width(220.0));
-                        if ui.button("Sign in with GitHub").on_hover_text("Device login: no token to copy").clicked() {
+                        if crate::theme::btn(ui, "Sign in with GitHub").on_hover_text("Device login: no token to copy").clicked() {
                             net::save(cfg);
                             match remote::device_start(&cfg.oauth_client) {
                                 Ok(d) => {
@@ -637,14 +637,14 @@ impl GitTools {
                         egui::TextEdit::multiline(&mut self.issue_body).hint_text("Details").desired_rows(3).desired_width(f32::INFINITY),
                     );
                     ui.horizontal(|ui| {
-                        if ui.button("New issue").clicked() {
+                        if crate::theme::btn(ui, "New issue").clicked() {
                             let (s, t, b, k) = (slug.clone(), self.issue_title.clone(), self.issue_body.clone(), tok.clone());
                             self.bg(ctx, move || remote::create_issue(&k, &s, &t, &b, &[]).map(|u| format!("Created {u}")));
                         }
                         ui.add(egui::TextEdit::singleline(&mut self.pr_head).hint_text(branch).desired_width(100.0));
                         ui.label("→");
                         ui.add(egui::TextEdit::singleline(&mut self.pr_base).hint_text("main").desired_width(100.0));
-                        if ui.button("Open pull request").clicked() {
+                        if crate::theme::btn(ui, "Open pull request").clicked() {
                             let head = if self.pr_head.is_empty() { branch.to_string() } else { self.pr_head.clone() };
                             let base = if self.pr_base.is_empty() { "main".to_string() } else { self.pr_base.clone() };
                             let (s, t, b, k) = (slug.clone(), self.issue_title.clone(), self.issue_body.clone(), tok.clone());
@@ -665,16 +665,16 @@ impl GitTools {
                     });
                     ui.horizontal(|ui| {
                         let n: u64 = self.num.trim().trim_start_matches('#').parse().unwrap_or(0);
-                        if ui.button("Comment").clicked() {
+                        if crate::theme::btn(ui, "Comment").clicked() {
                             let (s, c, k) = (slug.clone(), self.comment.clone(), tok.clone());
                             self.bg(ctx, move || remote::comment(&k, &s, n, &c).map(|u| format!("Commented {u}")));
                         }
-                        if ui.button("Submit review").clicked() {
+                        if crate::theme::btn(ui, "Submit review").clicked() {
                             let (s, c, k, v) =
                                 (slug.clone(), self.comment.clone(), tok.clone(), ["comment", "approve", "changes"][self.verdict]);
                             self.bg(ctx, move || remote::review(&k, &s, n, v, &c).map(|u| format!("Reviewed {u}")));
                         }
-                        if ui.button("Close").clicked() {
+                        if crate::theme::btn(ui, "Close").clicked() {
                             let (s, k) = (slug.clone(), tok.clone());
                             self.bg(ctx, move || remote::close_issue(&k, &s, n).map(|_| "Closed".into()));
                         }
@@ -694,7 +694,7 @@ impl GitTools {
                             let state = if *present { "fetched" } else { "not fetched yet" };
                             ui.label(RichText::new(format!("Submodule {name}: {state}")).size(12.0));
                         }
-                        if ui.button("Fetch submodules").clicked() {
+                        if crate::theme::btn(ui, "Fetch submodules").clicked() {
                             let (p, token) = (path.to_path_buf(), cfg.token.clone());
                             self.bg(ctx, move || history::update_submodules(&p, &token));
                         }
@@ -706,7 +706,7 @@ impl GitTools {
                                 ui.selectable_value(&mut self.ignore_pick, i, g.0);
                             }
                         });
-                        if ui.button("Add .gitignore lines").clicked() {
+                        if crate::theme::btn(ui, "Add .gitignore lines").clicked() {
                             let r = vcs::add_ignore_and_license(path, Some(vcs::GITIGNORES[self.ignore_pick].0), None, "")
                                 .map(|_| "Updated .gitignore".into());
                             self.run(path, r);
@@ -719,7 +719,7 @@ impl GitTools {
                             }
                         });
                         ui.add(egui::TextEdit::singleline(&mut self.owner).hint_text("Your name").desired_width(140.0));
-                        if ui.button("Write LICENSE").clicked() {
+                        if crate::theme::btn(ui, "Write LICENSE").clicked() {
                             let r = vcs::add_ignore_and_license(path, None, Some(vcs::LICENSES[self.license_pick].0), self.owner.trim())
                                 .map(|_| "Wrote LICENSE".into());
                             self.run(path, r);
@@ -741,13 +741,13 @@ impl GitTools {
                             net::save(cfg);
                             cfg_changed = true;
                         }
-                        if ui.button("Open now").clicked() {
+                        if crate::theme::btn(ui, "Open now").clicked() {
                             self.out =
                                 remote::open_with(&pc.editor, path).map(|_| "Started".to_string()).unwrap_or_else(|e| format!("▲ {e}"));
                         }
                     });
                     ui.horizontal(|ui| {
-                        if ui.button("Download steamcmd").on_hover_text("From Valve's own download").clicked() {
+                        if crate::theme::btn(ui, "Download steamcmd").on_hover_text("From Valve's own download").clicked() {
                             self.bg(ctx, || remote::steamcmd(&|_| {}).map(|p| format!("steamcmd ready at {}", p.display())));
                         }
                         ui.label(RichText::new("SSH remotes use your ssh-agent or ~/.ssh keys").color(theme::BONE3).size(12.0));

@@ -785,7 +785,7 @@ impl Library {
                         acts.push("import_dir");
                         ui.close();
                     }
-                    if ui.button("Export the whole project…").clicked() {
+                    if crate::theme::btn(ui, "Export the whole project…").clicked() {
                         acts.push("exp_all");
                         ui.close();
                     }
@@ -1083,7 +1083,7 @@ impl Library {
                 }
             });
             ui.horizontal_wrapped(|ui| {
-                if matches!(it.key, Key::Tex(_)) && ui.button("Duplicate").clicked() {
+                if matches!(it.key, Key::Tex(_)) && crate::theme::btn(ui, "Duplicate").clicked() {
                     self.acts.push(Act::Duplicate(vec![it.key]));
                 }
                 if matches!(it.key, Key::Tex(_) | Key::File(_))
@@ -1091,7 +1091,7 @@ impl Library {
                 {
                     self.confirm = Some(vec![it.key]);
                 }
-                if ui.button("Export this…").on_hover_text("Only this asset: PNG, GIF, sprite sheet, video, engine files...").clicked() {
+                if crate::theme::btn(ui, "Export this…").on_hover_text("Only this asset: PNG, GIF, sprite sheet, video, engine files...").clicked() {
                     self.exp = Some(ExportReq { scope: Scope::One(it.key), opts: ExportOpts::default() });
                 }
             });
@@ -1103,11 +1103,11 @@ impl Library {
                 crate::theme::section(ui, &format!("{nsel} selected"));
                 ui.horizontal_wrapped(|ui| {
                     let tex: Vec<Key> = self.selected_items().iter().filter(|i| matches!(i.key, Key::Tex(_))).map(|i| i.key).collect();
-                    if !tex.is_empty() && ui.button("Duplicate selected").clicked() {
+                    if !tex.is_empty() && crate::theme::btn(ui, "Duplicate selected").clicked() {
                         self.acts.push(Act::Duplicate(tex));
                     }
                     let ids = self.selected_tex_ids();
-                    if ids.len() > 1 && ui.button("Apply this animation to all").clicked() {
+                    if ids.len() > 1 && crate::theme::btn(ui, "Apply this animation to all").clicked() {
                         let q = if self.quick.kind == "none" { None } else { Some(self.quick.clone()) };
                         self.acts.push(Act::Quick(ids, q));
                     }
@@ -1293,7 +1293,7 @@ impl Library {
                     self.acts.push(Act::Delete(keys.clone()));
                     self.confirm = None;
                 }
-                if ui.button("Cancel").clicked() {
+                if crate::theme::btn(ui, "Cancel").clicked() {
                     self.confirm = None;
                 }
             });
@@ -1399,11 +1399,11 @@ impl Library {
                 drop_to = Some((f.clone(), (*k).clone()));
             }
             r.context_menu(|ui| {
-                if ui.button("Rename").clicked() {
+                if crate::theme::btn(ui, "Rename").clicked() {
                     self.ren_folder = Some((f.clone(), f.clone()));
                     ui.close();
                 }
-                if ui.button("New sub-folder").clicked() {
+                if crate::theme::btn(ui, "New sub-folder").clicked() {
                     self.folders.push(format!("{f}/new folder"));
                     ui.close();
                 }
@@ -1562,7 +1562,7 @@ impl Library {
                         ui.close();
                     }
                 }
-                if ui.button("(none)").clicked() {
+                if crate::theme::btn(ui, "(none)").clicked() {
                     pick = Some(String::new());
                     ui.close();
                 }
@@ -1589,7 +1589,7 @@ impl Library {
         });
         ui.horizontal_wrapped(|ui| {
             let r = ui.add(egui::TextEdit::singleline(&mut self.tag_buf).hint_text("add tag").desired_width(ui.available_width() - 40.0));
-            if (ui.button("Add").clicked() || (r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter))))
+            if (crate::theme::btn(ui, "Add").clicked() || (r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter))))
                 && !self.tag_buf.trim().is_empty()
             {
                 let t = self.tag_buf.trim().to_string();

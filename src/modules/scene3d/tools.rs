@@ -1066,10 +1066,10 @@ impl BuildTab {
         if cutter {
             ui.horizontal_wrapped(|ui| {
                 ui.label(egui::RichText::new("Hole").strong());
-                if ui.button("Cut hole (Enter)").clicked() {
+                if crate::theme::btn(ui, "Cut hole (Enter)").clicked() {
                     self.cut_hole(scene);
                 }
-                if ui.button("Cancel (Esc)").clicked() {
+                if crate::theme::btn(ui, "Cancel (Esc)").clicked() {
                     self.cancel_hole(scene);
                 }
                 ui.small("Move (W), rotate (E) or scale (R) the red shape first if you need to");
@@ -1187,7 +1187,7 @@ impl BuildTab {
                     ui.separator();
                     ui.label("Hollow walls");
                     ui.add(crate::theme::drag_value(&mut self.lv.clip.wall).speed(0.01).range(0.01..=10.0).suffix(" m"));
-                    if ui.button("Hollow selection").clicked() {
+                    if crate::theme::btn(ui, "Hollow selection").clicked() {
                         self.hollow(scene);
                     }
                 });
@@ -1342,7 +1342,7 @@ impl BuildTab {
             Tool::Fog => {
                 ui.horizontal_wrapped(|ui| {
                     ui.label(egui::RichText::new("Fog wall").strong());
-                    if self.active_mesh(scene).is_some() && ui.button("Turn selected mesh into fog").clicked() {
+                    if self.active_mesh(scene).is_some() && crate::theme::btn(ui, "Turn selected mesh into fog").clicked() {
                         for id in self.sel.objs.clone() {
                             if let Some(o) = scene.obj_mut(id) {
                                 if o.is_mesh() && o.fog.is_none() {

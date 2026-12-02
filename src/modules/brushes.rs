@@ -655,7 +655,7 @@ impl Brushes {
                             }
                         }
                         ui.separator();
-                        if ui.button("Import picture…").clicked() {
+                        if crate::theme::btn(ui, "Import picture…").clicked() {
                             import = true;
                         }
                     });
@@ -822,7 +822,7 @@ impl Tab for Brushes {
                         }
                     });
                     theme::more_menu(ui, "More", |ui| {
-                        if ui.button("Duplicate brush").clicked() {
+                        if crate::theme::btn(ui, "Duplicate brush").clicked() {
                             want = Some("dup");
                             ui.close();
                         }
@@ -835,7 +835,7 @@ impl Tab for Brushes {
                             ui.close();
                         }
                         ui.separator();
-                        if ui.button("Add .kbrush files…").clicked() {
+                        if crate::theme::btn(ui, "Add .kbrush files…").clicked() {
                             want = Some("import_kbrush");
                             ui.close();
                         }
@@ -873,7 +873,7 @@ impl Tab for Brushes {
                     }
                     ui.add_space(4.0);
                     ui.menu_button("+ New brush", |ui| {
-                        if ui.button("Empty brush").clicked() {
+                        if crate::theme::btn(ui, "Empty brush").clicked() {
                             self.todo.push("new".into());
                             ui.close();
                         }

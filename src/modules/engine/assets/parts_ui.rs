@@ -467,24 +467,24 @@ pub(super) fn part_menu(ui: &mut egui::Ui, id: &str, project: &Path, acts: &mut 
     let store = parts::store_dir();
     let part = store.as_ref().and_then(|s| parts::get(s, id));
     let here = parts::installed_for(project, id);
-    if here.is_none() && ui.button("Add to this game").clicked() {
+    if here.is_none() && crate::theme::btn(ui, "Add to this game").clicked() {
         acts.push(Act::Part(PartCmd::Add(id.into(), None)));
         ui.close();
     }
-    if here.is_none() && ui.button("Add to this game and place it in the scene").clicked() {
+    if here.is_none() && crate::theme::btn(ui, "Add to this game and place it in the scene").clicked() {
         acts.push(Act::Part(PartCmd::Add(id.into(), Some(".".into()))));
         ui.close();
     }
     if let Some((slug, inst)) = here {
-        if !inst.scene.is_empty() && ui.button("Place another copy in the scene").clicked() {
+        if !inst.scene.is_empty() && crate::theme::btn(ui, "Place another copy in the scene").clicked() {
             acts.push(Act::Call("instance", json!([".", inst.scene.clone()]), Rk::Mut));
             ui.close();
         }
-        if part.as_ref().is_some_and(|p| p.version > inst.version) && ui.button("Update this game's copy…").clicked() {
+        if part.as_ref().is_some_and(|p| p.version > inst.version) && crate::theme::btn(ui, "Update this game's copy…").clicked() {
             acts.push(Act::Part(PartCmd::Pull(slug.clone())));
             ui.close();
         }
-        if ui.button("Send this game's improvements back to the saved asset…").clicked() {
+        if crate::theme::btn(ui, "Send this game's improvements back to the saved asset…").clicked() {
             acts.push(Act::Part(PartCmd::Push(slug)));
             ui.close();
         }
@@ -502,11 +502,11 @@ pub(super) fn part_menu(ui: &mut egui::Ui, id: &str, project: &Path, acts: &mut 
             });
         }
     }
-    if ui.button("Export as a .kasset file…").on_hover_text("One file with the asset and its history, for another computer").clicked() {
+    if crate::theme::btn(ui, "Export as a .kasset file…").on_hover_text("One file with the asset and its history, for another computer").clicked() {
         acts.push(Act::Part(PartCmd::Export(id.into())));
         ui.close();
     }
-    if ui.button("Import a .kasset file…").clicked() {
+    if crate::theme::btn(ui, "Import a .kasset file…").clicked() {
         acts.push(Act::Part(PartCmd::Import));
         ui.close();
     }
@@ -523,11 +523,11 @@ pub(super) fn part_menu(ui: &mut egui::Ui, id: &str, project: &Path, acts: &mut 
 
 pub(super) fn scene_part_items(ui: &mut egui::Ui, project: &Path, res: &str, acts: &mut Vec<Act>) {
     if let Some((slug, _)) = parts::part_of_path(project, res) {
-        if ui.button("Update the saved asset…").on_hover_text("Updates the saved asset in your library from this game's copy").clicked() {
+        if crate::theme::btn(ui, "Update the saved asset…").on_hover_text("Updates the saved asset in your library from this game's copy").clicked() {
             acts.push(Act::Part(PartCmd::Push(slug.clone())));
             ui.close();
         }
-        if ui.button("Get the latest version of the asset…").clicked() {
+        if crate::theme::btn(ui, "Get the latest version of the asset…").clicked() {
             acts.push(Act::Part(PartCmd::Pull(slug)));
             ui.close();
         }

@@ -119,7 +119,7 @@ impl SceneDefs {
         if !self.document.is_object() {
             if file.is_file() {
                 ui.label(RichText::new("That file is not a scene file").color(theme::DANGER));
-            } else if ui.button("Make this scene file").clicked() {
+            } else if crate::theme::btn(ui, "Make this scene file").clicked() {
                 self.document = blank_scene();
                 self.dirty = true;
             }
@@ -144,7 +144,7 @@ impl SceneDefs {
         if let Some(i) = gone {
             stages.remove(i);
         }
-        if ui.button("+ Stage").clicked() {
+        if crate::theme::btn(ui, "+ Stage").clicked() {
             stages.push(json!({"name": format!("Stage {}", count + 1), "animation": "", "speed": [1.0, 1.0], "loop": true}));
         }
         theme::section(ui, "Voice banks");

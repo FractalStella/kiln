@@ -886,7 +886,7 @@ impl Database {
                 let mut menu_at = None;
                 let todo = &mut self.todo;
                 let row_menu = |ui: &mut egui::Ui, todo: &mut Vec<&'static str>| {
-                    if ui.button("Insert row below").clicked() {
+                    if crate::theme::btn(ui, "Insert row below").clicked() {
                         todo.push("row");
                         ui.close();
                     }
@@ -897,16 +897,16 @@ impl Database {
                     }
                 };
                 let col_menu = |ui: &mut egui::Ui, todo: &mut Vec<&'static str>| {
-                    if ui.button("Sort A→Z, 1→9").clicked() {
+                    if crate::theme::btn(ui, "Sort A→Z, 1→9").clicked() {
                         todo.push("az");
                         ui.close();
                     }
-                    if ui.button("Sort Z→A, 9→1").clicked() {
+                    if crate::theme::btn(ui, "Sort Z→A, 9→1").clicked() {
                         todo.push("za");
                         ui.close();
                     }
                     ui.separator();
-                    if ui.button("Insert column right").clicked() {
+                    if crate::theme::btn(ui, "Insert column right").clicked() {
                         todo.push("col");
                         ui.close();
                     }

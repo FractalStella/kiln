@@ -313,6 +313,30 @@ pub fn editor_entry(ui: &mut egui::Ui, glyph_id: &str, label: &str, keys: &str, 
     resp
 }
 
+/// The ordinary button of every dialog and panel: with an icon and colour when its label says what it does, a plain egui button otherwise.
+pub fn btn(ui: &mut egui::Ui, text: &str) -> egui::Response {
+    let id = if destroys(text) { "delete" } else { infer_glyph(text) };
+    if id.is_empty() || text.chars().count() > 30 {
+        return ui.button(text);
+    }
+    let shown: &str = if id == "plus" { text.trim_start_matches('+').trim_start() } else { text };
+    let pad = ui.spacing().button_padding;
+    let gal = egui::WidgetText::from(shown).into_galley(ui, Some(egui::TextWrapMode::Extend), f32::INFINITY, egui::TextStyle::Button);
+    let size = vec2(gal.size().x + 22.0 + pad.x * 2.0, (gal.size().y + pad.y * 2.0).max(ui.spacing().interact_size.y));
+    let (rect, resp) = ui.allocate_exact_size(size, egui::Sense::click());
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, ui.is_enabled(), text));
+    let visuals = ui.style().interact(&resp).clone();
+    let p = ui.painter();
+    p.rect_filled(rect.expand(visuals.expansion), visuals.corner_radius, visuals.weak_bg_fill);
+    p.rect_stroke(rect.expand(visuals.expansion), visuals.corner_radius, visuals.bg_stroke, StrokeKind::Inside);
+    let on = ui.is_enabled();
+    let tint = glyph_tint(id);
+    glyph(p, id, pos2(rect.min.x + pad.x + 9.0, rect.center().y), if on { tint } else { a(tint, 70) });
+    let text_pos = pos2(rect.min.x + pad.x + 22.0, rect.center().y - gal.size().y / 2.0);
+    p.galley(text_pos, gal, visuals.text_color());
+    resp
+}
+
 /// A menu entry with its icon and colour, drawn from the label: Open is blue, Save green, Delete red.
 pub fn menu_item(ui: &mut egui::Ui, text: &str) -> egui::Response {
     let id = if destroys(text) { "delete" } else { infer_glyph(text) };

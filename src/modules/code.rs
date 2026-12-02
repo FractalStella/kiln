@@ -538,7 +538,7 @@ impl Code {
             },
             |ui| {
                 if running || debugging {
-                    if ui.button("Stop").on_hover_text("Shift+F5").clicked() {
+                    if crate::theme::btn(ui, "Stop").on_hover_text("Shift+F5").clicked() {
                         stop = true;
                     }
                 } else if self.root.is_some() {
@@ -688,7 +688,7 @@ impl Code {
                         pin = Some(d.path.clone());
                         ui.close();
                     }
-                    if ui.button("Close").clicked() {
+                    if crate::theme::btn(ui, "Close").clicked() {
                         close = Some(i);
                         ui.close();
                     }

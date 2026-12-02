@@ -195,7 +195,7 @@ impl BuildTab {
             }
         });
         if s.rig.is_some()
-            && ui.button("Reload from Rig asset").on_hover_text("After saving the asset again in Rig: new size and still").clicked()
+            && crate::theme::btn(ui, "Reload from Rig asset").on_hover_text("After saving the asset again in Rig: new size and still").clicked()
         {
             reload = true;
         }

@@ -251,7 +251,7 @@ impl CutsceneEditor {
             if ui.button(label).clicked() {
                 self.playing = if self.playing.is_some() { None } else { Some(std::time::Instant::now()) };
             }
-            if ui.button("To start").clicked() {
+            if crate::theme::btn(ui, "To start").clicked() {
                 self.playhead = 0.0;
             }
             ui.label(RichText::new(format!("{:.2} s", self.playhead)).monospace());
@@ -273,7 +273,7 @@ impl CutsceneEditor {
                     ui.selectable_value(&mut self.new_type, i, *t);
                 }
             });
-            if ui.button("+ Track").clicked() {
+            if crate::theme::btn(ui, "+ Track").clicked() {
                 if !self.data["tracks"].is_array() {
                     self.data["tracks"] = json!([]);
                 }
@@ -283,7 +283,7 @@ impl CutsceneEditor {
                 }
             }
             if let Some(ti) = self.track_sel {
-                if ui.button("+ Key at the playhead").clicked() {
+                if crate::theme::btn(ui, "+ Key at the playhead").clicked() {
                     let at = (self.playhead * 100.0).round() / 100.0;
                     if let Some(track) = self.data["tracks"].get_mut(ti) {
                         let mut key = json!({"t": at});

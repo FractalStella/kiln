@@ -221,7 +221,7 @@ impl BuildTab {
                     ui.set_width(220.0);
                     ui.label(egui::RichText::new("Move to collection").strong());
                     ui.separator();
-                    if ui.button("No collection").clicked() {
+                    if crate::theme::btn(ui, "No collection").clicked() {
                         picked = Some(None);
                     }
                     for c in &scene.collections {
@@ -235,7 +235,7 @@ impl BuildTab {
                         if fresh {
                             field.request_focus();
                         }
-                        if ui.button("Create").clicked() || field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
+                        if crate::theme::btn(ui, "Create").clicked() || field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
                             make = true;
                         }
                     });
@@ -323,7 +323,7 @@ impl BuildTab {
                                 instance = Some(c.id);
                                 ui.close();
                             }
-                            if ui.button("Export as .glb…").clicked() {
+                            if crate::theme::btn(ui, "Export as .glb…").clicked() {
                                 export = Some((c.id, c.name.clone()));
                                 ui.close();
                             }

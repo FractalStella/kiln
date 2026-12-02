@@ -11,4 +11,4 @@
 - Build + install: ./install.sh. Never launch the GUI.
 - Full coverage: anything skipped, partial or untested goes into docs/vault/Plans/Gaps.md in the same turn; closed lines move to GapsDone.md.
 - Master only. Make a local commit after each finished piece that compiles. **Push, publish or release only when the owner asks.**
-- **Hard UI rule (owner, 2026-12-02): favour icons and colour over plain lists of text** (buttons, menus, toolbars, dropdowns, controls). Every action that can have an icon gets one; related things share a colour. Use theme::glyph / icon_text_button / infer_glyph.
+- **Hard UI rule (owner, 2026-12-02): favour icons and colour over plain lists of text** (buttons, menus, toolbars, dropdowns, controls). Every action that can have an icon gets one; related things share a colour. Use theme::glyph / icon_text_button / infer_glyph; ordinary buttons are `crate::theme::btn(ui, "Label")` (not `ui.button`), which adds the icon and colour its label asks for.

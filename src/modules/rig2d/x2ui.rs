@@ -929,7 +929,7 @@ impl Rig2d {
                     }
                 });
                 b.portal = Some(p);
-            } else if ui.button("+ hole at the end of the path").clicked() {
+            } else if crate::theme::btn(ui, "+ hole at the end of the path").clicked() {
                 let curve = Curve::new(&b.path, b.smooth);
                 let (pc, tg) = curve.at(b.object_len() * 1.2);
                 b.portal = Some(Portal { c: pc, rot: (tg[0]).atan2(-tg[1]).to_degrees(), ..Default::default() });
@@ -970,11 +970,11 @@ impl Rig2d {
                 ui.horizontal_wrapped(|ui| {
                     moved |= crate::forge_ui::toggle(ui, &mut b.smooth, "smooth path", "");
                     moved |= crate::forge_ui::toggle(ui, &mut b.flip, "other end first", "");
-                    if ui.button("key path").on_hover_text("Key all path points at the playhead (Animate mode)").clicked() {
+                    if crate::theme::btn(ui, "key path").on_hover_text("Key all path points at the playhead (Animate mode)").clicked() {
                         key_pts = true;
                         done = true;
                     }
-                    if ui.button("+ point").clicked() {
+                    if crate::theme::btn(ui, "+ point").clicked() {
                         let n = b.path.len();
                         let l = b.path.last().copied().unwrap_or([0.0; 2]);
                         let p = if n >= 2 { b.path[n - 2] } else { [l[0] - 50.0, l[1]] };
@@ -982,7 +982,7 @@ impl Rig2d {
                         moved = true;
                         done = true;
                     }
-                    if b.path.len() > 2 && ui.button("- point").clicked() {
+                    if b.path.len() > 2 && crate::theme::btn(ui, "- point").clicked() {
                         b.path.pop();
                         moved = true;
                         done = true;

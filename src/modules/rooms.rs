@@ -1271,7 +1271,7 @@ impl Rooms {
         }
         theme::section(ui, "Your meshes");
         ui.horizontal_wrapped(|ui| {
-            if ui.button("Import…").on_hover_text("A .glb, .gltf or .obj file").clicked() {
+            if crate::theme::btn(ui, "Import…").on_hover_text("A .glb, .gltf or .obj file").clicked() {
                 fd::pick("rooms_mesh", || {
                     crate::tabs::fd::Dialog::new()
                         .for_module(Some("rooms"))
@@ -1382,11 +1382,11 @@ impl Rooms {
                 });
                 if !wall {
                     row(ui, "Turn", |ui| {
-                        if ui.button("⟲").on_hover_text("90° left (Shift+R)").clicked() {
+                        if crate::theme::btn(ui, "⟲").on_hover_text("90° left (Shift+R)").clicked() {
                             it.rot = (it.rot - 90.0).rem_euclid(360.0);
                         }
                         ui.add(theme::drag_value(&mut it.rot).range(0.0..=360.0).speed(1.0).suffix("°"));
-                        if ui.button("⟳").on_hover_text("90° right (R)").clicked() {
+                        if crate::theme::btn(ui, "⟳").on_hover_text("90° right (R)").clicked() {
                             it.rot = (it.rot + 90.0).rem_euclid(360.0);
                         }
                     });

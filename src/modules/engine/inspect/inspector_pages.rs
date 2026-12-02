@@ -278,7 +278,7 @@ impl Engine {
             let w = ((ui.available_width() - 70.0) * 0.5).max(60.0);
             ui.add(egui::TextEdit::singleline(&mut buffer.0).hint_text("Name").desired_width(w));
             ui.add(egui::TextEdit::singleline(&mut buffer.1).hint_text("Value").desired_width(w));
-            if ui.button("Add").clicked() && !buffer.0.trim().is_empty() {
+            if crate::theme::btn(ui, "Add").clicked() && !buffer.0.trim().is_empty() {
                 ui.data_mut(|d| d.insert_temp(shown_id, false));
                 let text: String = buffer.1.trim().to_string();
                 let value: Value = if text == "true" || text == "false" {

@@ -336,7 +336,7 @@ impl BuildTab {
                 }
                 ui.label(format!("{name} ({})", members.len()));
                 ui.menu_button("...", |ui| {
-                    if ui.button("Select its objects").clicked() {
+                    if crate::theme::btn(ui, "Select its objects").clicked() {
                         let ids: Vec<ObjId> = members.iter().map(|&i| scene.objects[i].id).collect();
                         self.sel.set_objs(ids, scene);
                         ui.close();
@@ -379,7 +379,7 @@ impl BuildTab {
                 });
             });
         }
-        if ui.button("+ Layer from selection").on_hover_text("A new layer holding the selected objects").clicked() {
+        if crate::theme::btn(ui, "+ Layer from selection").on_hover_text("A new layer holding the selected objects").clicked() {
             scene.layers.push(format!("Layer {}", scene.layers.len() + 1));
             let k = scene.layers.len() as u16;
             for id in self.sel.objs.clone() {

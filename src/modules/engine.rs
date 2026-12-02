@@ -1058,9 +1058,9 @@ impl Engine {
                             ui.horizontal_wrapped(|ui| {
                                 again = ui.add(theme::main_button("Try again")).clicked();
                                 if log.is_some() {
-                                    open_log = ui.button("Open the crash log").clicked();
+                                    open_log = crate::theme::btn(ui, "Open the crash log").clicked();
                                 }
-                                copy = ui.button("Copy details").on_hover_text("For a bug report").clicked();
+                                copy = crate::theme::btn(ui, "Copy details").on_hover_text("For a bug report").clicked();
                             });
                         });
                     });

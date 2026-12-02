@@ -866,10 +866,10 @@ impl Rooms {
                 .wrap(),
             );
             theme::section(ui, "Save");
-            if ui.button("Floor plan as SVG…").on_hover_text("A drawing with names and sizes, for sharing").clicked() {
+            if crate::theme::btn(ui, "Floor plan as SVG…").on_hover_text("A drawing with names and sizes, for sharing").clicked() {
                 self.save_text("floorplan.svg", "svg", self.doc.plan.svg());
             }
-            if ui.button("Blockout as OBJ…").on_hover_text("Walls, floors and boxes as a 3D model; open it in Model or Level").clicked() {
+            if crate::theme::btn(ui, "Blockout as OBJ…").on_hover_text("Walls, floors and boxes as a 3D model; open it in Model or Level").clicked() {
                 self.save_text("blockout.obj", "obj", self.doc.plan.obj());
             }
             return;
@@ -1030,7 +1030,7 @@ impl Rooms {
                 field(ui, "Label", &mut l.label, "Stairs, lift, after the boss…");
                 field(ui, "Locked: needs", &mut l.needs, "empty means open");
                 ui.checkbox(&mut l.one_way, "One way only");
-                if ui.button("Turn it around").clicked() {
+                if crate::theme::btn(ui, "Turn it around").clicked() {
                     std::mem::swap(&mut l.from, &mut l.to);
                 }
             }
@@ -1039,7 +1039,7 @@ impl Rooms {
         ui.separator();
         ui.horizontal(|ui| {
             if matches!(pick, Pick::Area(_) | Pick::Block(_))
-                && ui.button("Duplicate").on_hover_text("Ctrl+D").clicked()
+                && crate::theme::btn(ui, "Duplicate").on_hover_text("Ctrl+D").clicked()
                 && let Some(n) = self.doc.plan.duplicate(pick)
             {
                 self.pu.pick = Some(n);

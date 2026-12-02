@@ -155,7 +155,7 @@ impl KitEditors {
         }
         let chosen = self.skin.clone();
         theme::row(ui, |ui| {
-            if ui.button("Use this look").clicked() {
+            if crate::theme::btn(ui, "Use this look").clicked() {
                 self.skins["active"] = json!(chosen);
                 self.skins_dirty = true;
             }

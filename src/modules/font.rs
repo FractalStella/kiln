@@ -1054,7 +1054,7 @@ impl FontTab {
                 let mut want: Option<&'static str> = None;
                 let mut pressure = self.pen_pressure;
                 theme::more_menu(ui, "More", |ui| {
-                    if ui.button("Save template pages…").clicked() {
+                    if crate::theme::btn(ui, "Save template pages…").clicked() {
                         want = Some("template");
                         ui.close();
                     }
@@ -1067,7 +1067,7 @@ impl FontTab {
                         ui.close();
                     }
                     ui.separator();
-                    if ui.button("Build missing accented letters").clicked() {
+                    if crate::theme::btn(ui, "Build missing accented letters").clicked() {
                         want = Some("accents");
                         ui.close();
                     }
@@ -1249,13 +1249,13 @@ impl FontTab {
             ui.horizontal(|ui| {
                 let r = ui.add(egui::TextEdit::singleline(&mut self.lig_new).hint_text("fi").desired_width(56.0));
                 let enter = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-                if ui.button("Add").clicked() || enter {
+                if crate::theme::btn(ui, "Add").clicked() || enter {
                     let t = std::mem::take(&mut self.lig_new);
                     if !t.trim().is_empty() {
                         self.add_lig(&t);
                     }
                 }
-                if ui.button("Common").on_hover_text("Add ff, fi, fl, ffi and ffl").clicked() {
+                if crate::theme::btn(ui, "Common").on_hover_text("Add ff, fi, fl, ffi and ffl").clicked() {
                     let keep = self.sel;
                     for t in ["ff", "fi", "fl", "ffi", "ffl"] {
                         self.add_lig(t);
@@ -1472,7 +1472,7 @@ impl FontTab {
             out = Some("open");
         }
         resp.context_menu(|ui| {
-            if ui.button("Draw").clicked() {
+            if crate::theme::btn(ui, "Draw").clicked() {
                 out = Some("open");
                 ui.close();
             }

@@ -119,7 +119,7 @@ impl Engine {
                 theme::row(ui, |ui| {
                     ui.add_sized([80.0, theme::ROW_H], egui::Label::new("Location"));
                     ui.add(egui::TextEdit::singleline(&mut self.xf.x.wizard.folder).desired_width(ui.available_width() - 100.0));
-                    if ui.button("Browse...").clicked() {
+                    if crate::theme::btn(ui, "Browse...").clicked() {
                         want_folder = true;
                     }
                 });
@@ -186,7 +186,7 @@ impl Engine {
                             Err(error) => self.xf.x.wizard.error = error,
                         }
                     }
-                    if ui.button("Cancel").clicked() {
+                    if crate::theme::btn(ui, "Cancel").clicked() {
                         self.xf.x.wizard.open = false;
                     }
                 });

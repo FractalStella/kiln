@@ -270,7 +270,7 @@ impl Engine {
                     {
                         edits.push(("undo", vec![]));
                     }
-                    if ui.button("Save").clicked() {
+                    if crate::theme::btn(ui, "Save").clicked() {
                         edits.push(("save", vec![]));
                         notify(Level::Success, "Shader saved");
                     }
@@ -590,7 +590,7 @@ impl Engine {
                     .desired_width(f32::INFINITY),
             );
             theme::autofocus(&search);
-            if ui.button("Group (a titled box around nodes)").clicked() {
+            if crate::theme::btn(ui, "Group (a titled box around nodes)").clicked() {
                 edits.push(("frame_add", vec![json!("Group"), json!(at.x), json!(at.y), json!(320.0), json!(220.0)]));
                 ui.close();
             }
@@ -630,7 +630,7 @@ impl Engine {
                 ui.add(egui::DragValue::new(&mut data.2).range(60.0..=4000.0).prefix("h "));
             });
             ui.add(egui::TextEdit::singleline(&mut data.3).hint_text("tint, such as #3a5a8a"));
-            if ui.button("Apply").clicked() {
+            if crate::theme::btn(ui, "Apply").clicked() {
                 edits.push(("frame_set", vec![json!(chosen), json!(data.0), json!(data.1), json!(data.2), json!(data.3)]));
                 ui.data_mut(|d| d.remove::<(String, f32, f32, String)>(id));
             } else {

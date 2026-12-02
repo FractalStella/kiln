@@ -471,7 +471,7 @@ pub fn ui(ui: &mut egui::Ui, p: &mut Prop, todo: &mut Vec<&'static str>) {
     l.shoes_col = c;
     ui.add_space(4.0);
     ui.horizontal(|ui| {
-        if ui.button("Random look").clicked() {
+        if crate::theme::btn(ui, "Random look").clicked() {
             todo.push("look_random");
         }
         if ui.button(crate::theme::danger("Clear look")).clicked() {
@@ -481,10 +481,10 @@ pub fn ui(ui: &mut egui::Ui, p: &mut Prop, todo: &mut Vec<&'static str>) {
     detail::controls(ui, p, todo);
     theme::section(ui, "Character");
     ui.horizontal_wrapped(|ui| {
-        if ui.button("Save character…").on_hover_text("The figure, body and look as a .kchar file").clicked() {
+        if crate::theme::btn(ui, "Save character…").on_hover_text("The figure, body and look as a .kchar file").clicked() {
             todo.push("char_save");
         }
-        if ui.button("Load character…").clicked() {
+        if crate::theme::btn(ui, "Load character…").clicked() {
             todo.push("char_load");
         }
     });
@@ -499,7 +499,7 @@ pub fn ui(ui: &mut egui::Ui, p: &mut Prop, todo: &mut Vec<&'static str>) {
         {
             todo.push("char_glb");
         }
-        if ui.button("Export VRM…").on_hover_text("VRM 1.0 humanoid (T-pose)").clicked() {
+        if crate::theme::btn(ui, "Export VRM…").on_hover_text("VRM 1.0 humanoid (T-pose)").clicked() {
             todo.push("char_vrm");
         }
     });

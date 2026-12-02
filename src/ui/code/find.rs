@@ -110,10 +110,10 @@ pub fn bar_ui(ui: &mut egui::Ui, bar: &mut Option<FindBar>, t: &mut Target, id: 
         } else if !fb.q.text.is_empty() && !fb.line_mode {
             ui.label(RichText::new(format!("{count} found")).color(theme::BONE3));
         }
-        if ui.button("↑").on_hover_text("Shift+Enter or Shift+F3").clicked() {
+        if crate::theme::btn(ui, "↑").on_hover_text("Shift+Enter or Shift+F3").clicked() {
             next = Some(true);
         }
-        if ui.button("↓").on_hover_text("Enter or F3").clicked() {
+        if crate::theme::btn(ui, "↓").on_hover_text("Enter or F3").clicked() {
             next = Some(false);
         }
         if theme::quiet_button(ui, "Replace", "Ctrl+H").clicked() {
@@ -126,10 +126,10 @@ pub fn bar_ui(ui: &mut egui::Ui, bar: &mut Option<FindBar>, t: &mut Target, id: 
     if fb.replacing {
         ui.horizontal(|ui| {
             ui.add(egui::TextEdit::singleline(&mut fb.q.with).desired_width(240.0).hint_text("Replace with"));
-            if ui.button("Replace").clicked() {
+            if crate::theme::btn(ui, "Replace").clicked() {
                 one = true;
             }
-            if ui.button("Replace all").clicked() {
+            if crate::theme::btn(ui, "Replace all").clicked() {
                 every = true;
             }
         });

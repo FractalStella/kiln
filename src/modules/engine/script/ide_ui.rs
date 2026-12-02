@@ -1523,7 +1523,7 @@ impl Engine {
                 if theme::primary_button(ui, "", "Save", "Keep this condition").clicked() {
                     save = true;
                 }
-                if ui.button("Cancel").clicked() {
+                if crate::theme::btn(ui, "Cancel").clicked() {
                     close = true;
                 }
             });

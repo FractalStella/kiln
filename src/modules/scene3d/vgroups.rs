@@ -59,7 +59,7 @@ impl BuildTab {
                     });
                 });
             }
-            if ui.button("+ New group").on_hover_text("Selected vertices join it at full weight").clicked() {
+            if crate::theme::btn(ui, "+ New group").on_hover_text("Selected vertices join it at full weight").clicked() {
                 if let Some(o) = scene.obj_mut(id) {
                     let name = free_name(&o.mesh);
                     let m = o.mesh_mut();
@@ -190,7 +190,7 @@ impl BuildTab {
             }
         });
         ui.small("Changing the number of points puts the cage back to its flat shape.");
-        let reset = ui.button("Reset the shape").clicked();
+        let reset = crate::theme::btn(ui, "Reset the shape").clicked();
         if (changed && next != size) || reset {
             if let Some(o) = scene.obj_mut(id) {
                 o.lattice = Some(next);

@@ -366,7 +366,7 @@ impl Engine {
         egui::Window::new("Changed from the original").open(&mut open).collapsible(false).default_width(520.0).show(ctx, |ui| {
             let file = found["file"].as_str().unwrap_or("").to_string();
             ui.label(egui::RichText::new(&file).color(theme::BONE3).size(11.0));
-            if ui.button("Open the original scene").clicked() {
+            if crate::theme::btn(ui, "Open the original scene").clicked() {
                 acts.push(Act::OpenScene(file.clone()));
             }
             let list = found["list"].as_array().cloned().unwrap_or_default();
@@ -378,7 +378,7 @@ impl Engine {
                     ui.push_id(i, |ui| {
                         let text = |k: &str| change[k].as_str().unwrap_or("").to_string();
                         ui.horizontal(|ui| {
-                            if ui.button("Put back").on_hover_text("Use the original value again").clicked() {
+                            if crate::theme::btn(ui, "Put back").on_hover_text("Use the original value again").clicked() {
                                 acts.push(Act::Call(
                                     "override_revert",
                                     json!([node, text("inside"), text("prop")]),
@@ -420,7 +420,7 @@ impl Engine {
                         if theme::primary_button(ui, "", "Save resource", "").clicked() {
                             acts.push(Act::Ops(Cmd::SaveRes));
                         }
-                        if ui.button("Close resource").clicked() {
+                        if crate::theme::btn(ui, "Close resource").clicked() {
                             acts.push(Act::Ops(Cmd::CloseRes));
                         }
                     });
@@ -444,7 +444,7 @@ impl Engine {
                         if (theme::primary_button(ui, "", "OK", "Enter").clicked() || enter) && !text.trim().is_empty() {
                             done = true;
                         }
-                        if ui.button("Cancel").clicked() {
+                        if crate::theme::btn(ui, "Cancel").clicked() {
                             keep = false;
                         }
                     });
@@ -462,7 +462,7 @@ impl Engine {
                         if theme::primary_button(ui, "", "Yes", "Enter").clicked() || theme::enter_ctx(ctx) {
                             done = true;
                         }
-                        if ui.button("Cancel").clicked() || theme::esc_pressed(ctx) {
+                        if crate::theme::btn(ui, "Cancel").clicked() || theme::esc_pressed(ctx) {
                             keep = false;
                         }
                     });
@@ -524,7 +524,7 @@ impl Engine {
                                 }
                             }
                         });
-                        if ui.button("Cancel").clicked() {
+                        if crate::theme::btn(ui, "Cancel").clicked() {
                             keep = false;
                         }
                     });
@@ -726,7 +726,7 @@ impl Engine {
         run(ui, acts, "Quick open…  Ctrl+Shift+O", true, Cmd::Quick(0));
         run(ui, acts, "Quick open script…  Ctrl+Alt+O", true, Cmd::Quick(1));
         let proj = self.project().unwrap_or_default();
-        if ui.button("Edit resource file…").clicked() {
+        if crate::theme::btn(ui, "Edit resource file…").clicked() {
             acts.push(Act::Ops(Cmd::Ask(Ask::Pick {
                 title: "Edit resource".into(),
                 items: project_files(&proj, &["tres", "res"]),
@@ -772,7 +772,7 @@ impl Engine {
             acts.push(Act::Dlg(Dlg::AddNode { parent: path.to_string(), q: String::new(), name: String::new() }));
             ui.close();
         }
-        if full && ui.button("Instantiate Child Scene…").clicked() {
+        if full && crate::theme::btn(ui, "Instantiate Child Scene…").clicked() {
             acts.push(Act::Ops(Cmd::Ask(Ask::Pick {
                 title: "Instantiate child scene".into(),
                 items: project_files(&proj, &["tscn", "scn", "glb", "gltf"]),
@@ -784,15 +784,15 @@ impl Engine {
         if full {
             ui.separator();
         }
-        if ui.button("Copy").clicked() {
+        if crate::theme::btn(ui, "Copy").clicked() {
             acts.push(Act::Ops(Cmd::Copy(path.into())));
             ui.close();
         }
-        if !root && ui.button("Cut").clicked() {
+        if !root && crate::theme::btn(ui, "Cut").clicked() {
             acts.push(Act::Ops(Cmd::Cut(path.into())));
             ui.close();
         }
-        if ui.button("Paste").clicked() {
+        if crate::theme::btn(ui, "Paste").clicked() {
             acts.push(Act::Call("paste", json!([path]), Rk::Mut));
             ui.close();
         }
@@ -800,16 +800,16 @@ impl Engine {
             acts.push(Act::Call("dup", json!([path]), Rk::Mut));
             ui.close();
         }
-        if ui.button("Copy Node Path").clicked() {
+        if crate::theme::btn(ui, "Copy Node Path").clicked() {
             ui.ctx().copy_text(path.to_string());
             ui.close();
         }
         if full && !root {
-            if ui.button("Move Up").clicked() {
+            if crate::theme::btn(ui, "Move Up").clicked() {
                 acts.push(Act::Call("nudge", json!([path, -1]), Rk::Mut));
                 ui.close();
             }
-            if ui.button("Move Down").clicked() {
+            if crate::theme::btn(ui, "Move Down").clicked() {
                 acts.push(Act::Call("nudge", json!([path, 1]), Rk::Mut));
                 ui.close();
             }
@@ -819,7 +819,7 @@ impl Engine {
             }
         }
         ui.separator();
-        if !root && ui.button("Change type…").clicked() {
+        if !root && crate::theme::btn(ui, "Change type…").clicked() {
             let items: Vec<String> = self.classes.iter().map(|c| c.0.clone()).collect();
             acts.push(Act::Ops(Cmd::Ask(Ask::Pick {
                 title: "Change node type".into(),
@@ -829,7 +829,7 @@ impl Engine {
             })));
             ui.close();
         }
-        if ui.button("Save branch as scene…").clicked() {
+        if crate::theme::btn(ui, "Save branch as scene…").clicked() {
             let name = path.rsplit('/').next().unwrap_or("branch").trim_matches('.').to_lowercase();
             acts.push(Act::Ops(Cmd::Ask(Ask::Text {
                 title: "Save branch as scene".into(),
@@ -858,7 +858,7 @@ impl Engine {
             acts.push(Act::Part(super::parts_ui::PartCmd::SaveBranch(to)));
             ui.close();
         }
-        if ui.button("Merge from scene…").clicked() {
+        if crate::theme::btn(ui, "Merge from scene…").clicked() {
             acts.push(Act::Ops(Cmd::Ask(Ask::Pick {
                 title: "Merge nodes from scene".into(),
                 items: project_files(&proj, &["tscn", "scn"]),
@@ -869,7 +869,7 @@ impl Engine {
         }
         if !root
             && node.is_some_and(|n| n["i"].as_bool() != Some(true))
-            && ui.button("Make scene root").on_hover_text("This node becomes the root; the old root moves under it").clicked()
+            && crate::theme::btn(ui, "Make scene root").on_hover_text("This node becomes the root; the old root moves under it").clicked()
         {
             acts.push(Act::Call("make_root", json!([path]), Rk::Mut));
             acts.push(Act::Select(".".into()));
@@ -892,16 +892,16 @@ impl Engine {
                     ui.close();
                 }
                 if let Some(file) = n["f"].as_str()
-                    && ui.button("Open the original scene").on_hover_text(file).clicked()
+                    && crate::theme::btn(ui, "Open the original scene").on_hover_text(file).clicked()
                 {
                     acts.push(Act::OpenScene(file.to_string()));
                     ui.close();
                 }
-                if ui.button("What was changed here").on_hover_text("Values that differ from the original scene").clicked() {
+                if crate::theme::btn(ui, "What was changed here").on_hover_text("Values that differ from the original scene").clicked() {
                     acts.push(Act::Call("overrides", json!([path]), Rk::Overrides(path.to_string())));
                     ui.close();
                 }
-                if ui.button("Make local").on_hover_text("Turn this instance into ordinary nodes of this scene").clicked() {
+                if crate::theme::btn(ui, "Make local").on_hover_text("Turn this instance into ordinary nodes of this scene").clicked() {
                     acts.push(Act::Call("make_local", json!([path]), Rk::Mut));
                     ui.close();
                 }
@@ -956,7 +956,7 @@ impl Engine {
         if super::kinds::is_a(class, "Control") {
             ui.menu_button("Layout", |ui| self.layout_menu(ui, acts, path));
         }
-        if !class.is_empty() && ui.button("Open Documentation").clicked() {
+        if !class.is_empty() && crate::theme::btn(ui, "Open Documentation").clicked() {
             acts.push(Act::Ops(Cmd::Docs(class.to_string())));
             ui.close();
         }
@@ -1032,7 +1032,7 @@ impl Engine {
                 }
             });
         }
-        if ui.button("Quick load…").on_hover_text("Search the files that fit this slot").clicked() {
+        if crate::theme::btn(ui, "Quick load…").on_hover_text("Search the files that fit this slot").clicked() {
             let fits: Vec<&str> = super::panels::class_exts(&item.hs);
             let wanted: &[&str] = if fits.is_empty() { &ASSET_EXT } else { &fits };
             acts.push(Act::Ops(Cmd::Ask(Ask::Pick {
@@ -1043,23 +1043,23 @@ impl Engine {
             })));
             ui.close();
         }
-        if has && ui.button("Edit").on_hover_text("Open this resource in the inspector").clicked() {
+        if has && crate::theme::btn(ui, "Edit").on_hover_text("Open this resource in the inspector").clicked() {
             acts.push(Act::PushSub(item.n.clone()));
             ui.close();
         }
-        if has && ui.button("Copy").clicked() {
+        if has && crate::theme::btn(ui, "Copy").clicked() {
             acts.push(Act::Call("res_copy", at(&self.sel, &self.sub, &item.n), Rk::Quiet));
             ui.close();
         }
-        if ui.button("Paste").clicked() {
+        if crate::theme::btn(ui, "Paste").clicked() {
             acts.push(Act::Call("res_paste", at(&self.sel, &self.sub, &item.n), Rk::Mut));
             ui.close();
         }
-        if has && ui.button("Make unique").on_hover_text("Give this slot its own copy of the resource").clicked() {
+        if has && crate::theme::btn(ui, "Make unique").on_hover_text("Give this slot its own copy of the resource").clicked() {
             acts.push(Act::Call("res_unique", at(&self.sel, &self.sub, &item.n), Rk::Mut));
             ui.close();
         }
-        if has && ui.button("Save as…").clicked() {
+        if has && crate::theme::btn(ui, "Save as…").clicked() {
             acts.push(Act::Ops(Cmd::Ask(Ask::Text {
                 title: "Save resource as".into(),
                 text: format!("res://{}.tres", item.n),
@@ -1067,7 +1067,7 @@ impl Engine {
             })));
             ui.close();
         }
-        if ui.button("Load…").clicked() {
+        if crate::theme::btn(ui, "Load…").clicked() {
             acts.push(Act::Ops(Cmd::Ask(Ask::Pick {
                 title: "Load resource".into(),
                 items: project_files(&proj, &ASSET_EXT),
@@ -1076,11 +1076,11 @@ impl Engine {
             })));
             ui.close();
         }
-        if has && item.rp.starts_with("res://") && !item.rp.contains("::") && ui.button("Edit resource file").clicked() {
+        if has && item.rp.starts_with("res://") && !item.rp.contains("::") && crate::theme::btn(ui, "Edit resource file").clicked() {
             acts.push(Act::Ops(Cmd::EditRes(item.rp.clone())));
             ui.close();
         }
-        if has && ui.button("Clear").clicked() {
+        if has && crate::theme::btn(ui, "Clear").clicked() {
             acts.push(Act::SetProp(item.n.clone(), String::new()));
             ui.close();
         }

@@ -1022,7 +1022,7 @@ impl Tab for Pixel {
                     });
                     let mut size = self.new_size;
                     theme::more_menu(ui, "More", |ui| {
-                        if ui.button("Open a picture…").on_hover_text("Starts a new sprite from a picture").clicked() {
+                        if crate::theme::btn(ui, "Open a picture…").on_hover_text("Starts a new sprite from a picture").clicked() {
                             want = Some("import");
                             ui.close();
                         }
@@ -1032,7 +1032,7 @@ impl Tab for Pixel {
                             ui.add(theme::drag_value(&mut size.0).range(1..=1024));
                             ui.label("×");
                             ui.add(theme::drag_value(&mut size.1).range(1..=1024));
-                            if ui.button("New sprite").clicked() {
+                            if crate::theme::btn(ui, "New sprite").clicked() {
                                 want = Some("new");
                                 ui.close();
                             }
@@ -1090,7 +1090,7 @@ impl Tab for Pixel {
                 if self.checked.0 != self.rev || self.checked.1 != m.name { self.checked = (self.rev, m.name, retro::problems(m, (self.meta.w, self.meta.h), &retro::used(self.cels.iter().flatten()))); }
                 if self.checked.2.is_empty() { ui.label(egui::RichText::new("✔ Fits this machine").color(theme::MOSS)); }
                 for problem in &self.checked.2 { ui.label(egui::RichText::new(format!("• {problem}")).small().color(theme::EMBER_HI)); }
-                if !self.checked.2.is_empty() && ui.button("Fit the colours").on_hover_text("Moves every pixel to a colour the machine can show and merges colours down to its palette size. Undo puts the old colours back").clicked() { self.fit_machine(); }
+                if !self.checked.2.is_empty() && crate::theme::btn(ui, "Fit the colours").on_hover_text("Moves every pixel to a colour the machine can show and merges colours down to its palette size. Undo puts the old colours back").clicked() { self.fit_machine(); }
                 if ui.button(format!("Screen size {} × {}", m.screen.0, m.screen.1)).on_hover_text("Starts a new empty sprite the size of the screen").clicked() { self.new_size = m.screen; self.todo.push("new"); }
             }
         }));

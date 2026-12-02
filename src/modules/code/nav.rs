@@ -522,7 +522,7 @@ impl Code {
                         if ui.add(egui::Button::new("Apply").fill(theme::ACTION_FILL)).clicked() {
                             apply = true;
                         }
-                        if ui.button("Cancel").clicked() || ui.input(|i| i.key_pressed(Key::Escape)) {
+                        if crate::theme::btn(ui, "Cancel").clicked() || ui.input(|i| i.key_pressed(Key::Escape)) {
                             close = true;
                         }
                     });

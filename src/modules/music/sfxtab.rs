@@ -244,7 +244,7 @@ impl Music {
             |ui| {
                 let r = theme::primary_button(ui, "export", "Export", "This sound, or the whole list");
                 theme::export_window(&r, |ui| {
-                    if ui.button("This sound (.wav)…").on_hover_text("The selected sound as one file").clicked() {
+                    if crate::theme::btn(ui, "This sound (.wav)…").on_hover_text("The selected sound as one file").clicked() {
                         export = true;
                         ui.close();
                     }
@@ -256,15 +256,15 @@ impl Music {
                         export_all = true;
                         ui.close();
                     }
-                    if ui.button("This sound (.ksfx.json)…").on_hover_text("The settings, for another Audio file").clicked() {
+                    if crate::theme::btn(ui, "This sound (.ksfx.json)…").on_hover_text("The settings, for another Audio file").clicked() {
                         export_json = true;
                         ui.close();
                     }
                 });
-                if ui.button("Send to sound bank").on_hover_text("So Rig, Model and Audio can use it").clicked() {
+                if crate::theme::btn(ui, "Send to sound bank").on_hover_text("So Rig, Model and Audio can use it").clicked() {
                     bank = true;
                 }
-                if ui.button("Use as instrument").on_hover_text("Play this sound as notes in your songs").clicked() {
+                if crate::theme::btn(ui, "Use as instrument").on_hover_text("Play this sound as notes in your songs").clicked() {
                     inst = true;
                 }
             },
@@ -364,7 +364,7 @@ impl Music {
                     if let Some(k) = remove {
                         self.sfx_remove(k);
                     }
-                    if ui.button("+ Keep a copy").on_hover_text("Keeps this one and carries on with a copy").clicked() {
+                    if crate::theme::btn(ui, "+ Keep a copy").on_hover_text("Keeps this one and carries on with a copy").clicked() {
                         let k = self.sfx_current();
                         let mut copy = self.d.sfx[k].clone();
                         copy.id = uid("s");

@@ -312,19 +312,19 @@ impl Engine {
             self.toggle_distraction();
             ui.close();
         }
-        if ui.button("Toggle fullscreen").clicked() {
+        if crate::theme::btn(ui, "Toggle fullscreen").clicked() {
             let now: bool = ui.ctx().input(|input| input.viewport().fullscreen.unwrap_or(false));
             ui.ctx().send_viewport_cmd(egui::ViewportCommand::Fullscreen(!now));
             ui.close();
         }
-        if ui.button("Open editor data folder").on_hover_text("Where Kiln keeps its settings and layouts").clicked() {
+        if crate::theme::btn(ui, "Open editor data folder").on_hover_text("Where Kiln keeps its settings and layouts").clicked() {
             if let Some(dir) = crate::shell::data_dir(false) {
                 let _ = std::fs::create_dir_all(&dir);
                 open_path(&dir.to_string_lossy());
             }
             ui.close();
         }
-        if ui.button("Reset editor settings").clicked() {
+        if crate::theme::btn(ui, "Reset editor settings").clicked() {
             self.xf.x.ep.prefs = EditorPrefs::default();
             self.save_prefs();
             ui.close();
@@ -336,20 +336,20 @@ impl Engine {
             self.xf.x.ep.doc_open = true;
             ui.close();
         }
-        if ui.button("Search help for the word under the cursor").clicked() {
+        if crate::theme::btn(ui, "Search help for the word under the cursor").clicked() {
             self.search_help_at_cursor();
             ui.close();
         }
         ui.separator();
-        if ui.button("Online docs").on_hover_text("Opens the Godot manual in your browser").clicked() {
+        if crate::theme::btn(ui, "Online docs").on_hover_text("Opens the Godot manual in your browser").clicked() {
             open_path("https://docs.godotengine.org/en/stable/");
             ui.close();
         }
-        if ui.button("Report a problem...").clicked() {
+        if crate::theme::btn(ui, "Report a problem...").clicked() {
             self.xf.x.ep.report_open = true;
             ui.close();
         }
-        if ui.button("About Kiln").clicked() {
+        if crate::theme::btn(ui, "About Kiln").clicked() {
             self.xf.x.ep.about_open = true;
             ui.close();
         }
@@ -525,7 +525,7 @@ impl Engine {
                                 ui.end_row();
                             }
                         });
-                        if ui.button("Open keys and navigation").clicked() {
+                        if crate::theme::btn(ui, "Open keys and navigation").clicked() {
                             stage_keys = true;
                         }
                     }
@@ -558,7 +558,7 @@ impl Engine {
                 theme::dialog_look(ui);
                 crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Nothing is sent. Copy it into your report.");
                 ui.add(egui::TextEdit::multiline(&mut text).desired_rows(12).desired_width(f32::INFINITY).font(egui::TextStyle::Monospace));
-                if ui.button("Copy to clipboard").clicked() {
+                if crate::theme::btn(ui, "Copy to clipboard").clicked() {
                     ctx.copy_text(text.clone());
                 }
             });

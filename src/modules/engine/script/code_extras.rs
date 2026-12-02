@@ -94,7 +94,7 @@ impl Engine {
                 *go_to_line = true;
                 ui.close();
             }
-            if ui.button("Open in Code").on_hover_text("Edit, run and debug this file in the Code module").clicked() {
+            if crate::theme::btn(ui, "Open in Code").on_hover_text("Edit, run and debug this file in the Code module").clicked() {
                 if let Some(root) = self.project() {
                     crate::tabs::code::open_at(&root, &f.path, line);
                 }
@@ -105,11 +105,11 @@ impl Engine {
                 ui.close();
             }
             ui.separator();
-            if ui.button("Fold all").clicked() {
+            if crate::theme::btn(ui, "Fold all").clicked() {
                 self.fold_all(&f.path, &f.text, true);
                 ui.close();
             }
-            if ui.button("Unfold all").clicked() {
+            if crate::theme::btn(ui, "Unfold all").clicked() {
                 self.fold_all(&f.path, &f.text, false);
                 ui.close();
             }
@@ -127,15 +127,15 @@ impl Engine {
                 }
             }
             ui.separator();
-            if ui.button("Indent with tabs").clicked() {
+            if crate::theme::btn(ui, "Indent with tabs").clicked() {
                 f.text = convert_indent(&f.text, true, width);
                 ui.close();
             }
-            if ui.button("Indent with spaces").clicked() {
+            if crate::theme::btn(ui, "Indent with spaces").clicked() {
                 f.text = convert_indent(&f.text, false, width);
                 ui.close();
             }
-            if ui.button("Trim spaces at line ends").clicked() {
+            if crate::theme::btn(ui, "Trim spaces at line ends").clicked() {
                 f.text = trim_lines(&f.text);
                 ui.close();
             }
@@ -181,7 +181,7 @@ impl Engine {
                         ui.close();
                     }
                 }
-                if self.xf.x.code.split.is_some() && ui.button("Close the side view").clicked() {
+                if self.xf.x.code.split.is_some() && crate::theme::btn(ui, "Close the side view").clicked() {
                     self.xf.x.code.split = None;
                     ui.close();
                 }
@@ -196,12 +196,12 @@ impl Engine {
                 ui.close();
             }
             if let Some(stand_in) = super::addons::editor_script(&f.text) {
-                if ui.button("Run as an editor script").on_hover_text("Runs _run() on the open scene").clicked() {
+                if crate::theme::btn(ui, "Run as an editor script").on_hover_text("Runs _run() on the open scene").clicked() {
                     acts.push(Act::Call("editor_script", json!([stand_in]), Rk::Toast));
                     ui.close();
                 }
             }
-            if ui.button("Online class reference").clicked() {
+            if crate::theme::btn(ui, "Online class reference").clicked() {
                 let word: String = ide_word(&f.text, f.cursor);
                 let page: String = if word.starts_with(|c: char| c.is_ascii_uppercase()) {
                     format!("classes/class_{}.html", word.to_lowercase())

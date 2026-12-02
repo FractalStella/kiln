@@ -305,7 +305,7 @@ impl WaveEdit {
                     chosen = Some(i);
                 }
             }
-            if ui.button("+ Track").on_hover_text("An empty track. Open or paste sound into it").clicked() {
+            if crate::theme::btn(ui, "+ Track").on_hover_text("An empty track. Open or paste sound into it").clicked() {
                 let strip = Strip { name: format!("Track {}", self.count() + 1), ..Default::default() };
                 self.add_track(strip, vec![]);
             }
@@ -1125,10 +1125,10 @@ impl Tab for WaveEdit {
                 ui.add(theme::slider(&mut value, range).suffix(suffix));
                 ui.add_space(8.0);
                 ui.horizontal(|ui| {
-                    if ui.button("Apply").clicked() || ui.input(|i| i.key_pressed(egui::Key::Enter)) {
+                    if crate::theme::btn(ui, "Apply").clicked() || ui.input(|i| i.key_pressed(egui::Key::Enter)) {
                         go = true;
                     }
-                    if ui.button("Cancel").clicked() {
+                    if crate::theme::btn(ui, "Cancel").clicked() {
                         close = true;
                     }
                 });

@@ -616,7 +616,7 @@ fn date_edit(ui: &mut egui::Ui, s: &mut String, id: &str, today: &str) {
                 }
             }
             ui.separator();
-            if ui.button("Clear").clicked() {
+            if crate::theme::btn(ui, "Clear").clicked() {
                 s.clear();
                 ui.close();
             }
@@ -768,7 +768,7 @@ fn card_ui(
 }
 fn card_menu(ui: &mut egui::Ui, boards: &[Bd], b: usize, acts: &mut Vec<Act>) {
     let bd = &boards[b];
-    if ui.button("Open").clicked() {
+    if crate::theme::btn(ui, "Open").clicked() {
         acts.push(Act::Cmd("open"));
         ui.close();
     }
@@ -824,15 +824,15 @@ fn card_menu(ui: &mut egui::Ui, boards: &[Bd], b: usize, acts: &mut Vec<Act>) {
         });
     }
     ui.separator();
-    if ui.button("Duplicate          Ctrl+D").clicked() {
+    if crate::theme::btn(ui, "Duplicate          Ctrl+D").clicked() {
         acts.push(Act::Cmd("dup"));
         ui.close();
     }
-    if ui.button("Copy key").clicked() {
+    if crate::theme::btn(ui, "Copy key").clicked() {
         acts.push(Act::Cmd("copykey"));
         ui.close();
     }
-    if ui.button("Archive").clicked() {
+    if crate::theme::btn(ui, "Archive").clicked() {
         acts.push(Act::Each(Edit::Archive(true)));
         ui.close();
     }
@@ -1744,23 +1744,23 @@ impl Board {
                                                 .on_hover_text("Most cards this column should hold; 0 = no limit");
                                         });
                                         ui.separator();
-                                        if ui.button("Sort by priority").clicked() {
+                                        if crate::theme::btn(ui, "Sort by priority").clicked() {
                                             acts.push(Act::ColOp(b, ci, ColOp::SortPrio));
                                             ui.close();
                                         }
-                                        if ui.button("Sort by due date").clicked() {
+                                        if crate::theme::btn(ui, "Sort by due date").clicked() {
                                             acts.push(Act::ColOp(b, ci, ColOp::SortDue));
                                             ui.close();
                                         }
-                                        if ui.button("Fold").clicked() {
+                                        if crate::theme::btn(ui, "Fold").clicked() {
                                             acts.push(Act::ColOp(b, ci, ColOp::Fold));
                                             ui.close();
                                         }
-                                        if ui.button("Move left").clicked() {
+                                        if crate::theme::btn(ui, "Move left").clicked() {
                                             acts.push(Act::ColOp(b, ci, ColOp::Left));
                                             ui.close();
                                         }
-                                        if ui.button("Move right").clicked() {
+                                        if crate::theme::btn(ui, "Move right").clicked() {
                                             acts.push(Act::ColOp(b, ci, ColOp::Right));
                                             ui.close();
                                         }
@@ -2131,17 +2131,17 @@ impl Board {
     fn calendar_view(&mut self, ui: &mut egui::Ui, b: usize, pane: usize, f: &Flt, acts: &mut Vec<Act>, zones: &mut Vec<Zone>) {
         let (y, m) = self.month;
         ui.horizontal(|ui| {
-            if ui.button("‹").clicked() {
+            if crate::theme::btn(ui, "‹").clicked() {
                 self.month = if m == 1 { (y - 1, 12) } else { (y, m - 1) };
             }
             ui.label(
                 egui::RichText::new(format!("{} {y}", MONTHS[(m as usize).clamp(1, 12) - 1]))
                     .font(egui::FontId::new(16.0, theme::semibold())),
             );
-            if ui.button("›").clicked() {
+            if crate::theme::btn(ui, "›").clicked() {
                 self.month = if m == 12 { (y + 1, 1) } else { (y, m + 1) };
             }
-            if ui.button("Today").clicked() {
+            if crate::theme::btn(ui, "Today").clicked() {
                 let (ty, tm, _) = super::today();
                 self.month = (ty, tm);
             }
@@ -2285,7 +2285,7 @@ impl Board {
                     kind_badge(ui, c);
                     ui.label(&c.title);
                     ui.label(egui::RichText::new(&col.name).color(theme::BONE2));
-                    if ui.button("Restore").clicked() {
+                    if crate::theme::btn(ui, "Restore").clicked() {
                         acts.push(Act::PickIfNot(b, c.id));
                         acts.push(Act::Each(Edit::Archive(false)));
                     }
@@ -2716,7 +2716,7 @@ impl Board {
                                 });
                             }
                         }
-                        if ui.button("Choose a file…").clicked() {
+                        if crate::theme::btn(ui, "Choose a file…").clicked() {
                             fd::pick("board_work_file", || crate::tabs::fd::Dialog::new().set_title("Link a file to this task"));
                             ui.close();
                         }
@@ -2807,7 +2807,7 @@ impl Board {
                             .desired_rows(2)
                             .desired_width(f32::INFINITY),
                     );
-                    if (ui.button("Comment").clicked() || ui.input(|i| i.modifiers.command && i.key_pressed(egui::Key::Enter)))
+                    if (crate::theme::btn(ui, "Comment").clicked() || ui.input(|i| i.modifiers.command && i.key_pressed(egui::Key::Enter)))
                         && !self.new_comment.trim().is_empty()
                     {
                         c.comments
@@ -2827,10 +2827,10 @@ impl Board {
                     });
                     ui.add_space(8.0);
                     ui.horizontal(|ui| {
-                        if ui.button("Duplicate").clicked() {
+                        if crate::theme::btn(ui, "Duplicate").clicked() {
                             acts.push(Act::Cmd("dup"));
                         }
-                        if ui.button("Archive").clicked() {
+                        if crate::theme::btn(ui, "Archive").clicked() {
                             acts.push(Act::Each(Edit::Archive(true)));
                         }
                         if ui.button(egui::RichText::new("Delete").color(theme::DANGER)).clicked() {
@@ -2958,7 +2958,7 @@ impl Board {
                         ui.horizontal(|ui| {
                             ui.label(soft("Epic"));
                             ui.menu_button("Set…", |ui| {
-                                if ui.button("None").clicked() {
+                                if crate::theme::btn(ui, "None").clicked() {
                                     acts.push(Act::Each(Edit::Parent(0)));
                                     ui.close();
                                 }
@@ -2983,16 +2983,16 @@ impl Board {
                     }
                     ui.add_space(10.0);
                     ui.horizontal(|ui| {
-                        if ui.button("Duplicate").clicked() {
+                        if crate::theme::btn(ui, "Duplicate").clicked() {
                             acts.push(Act::Cmd("dup"));
                         }
-                        if ui.button("Archive").clicked() {
+                        if crate::theme::btn(ui, "Archive").clicked() {
                             acts.push(Act::Each(Edit::Archive(true)));
                         }
                         if ui.button(egui::RichText::new(format!("Delete {n}")).color(theme::DANGER)).clicked() {
                             acts.push(Act::Cmd("delete"));
                         }
-                        if ui.button("Clear").on_hover_text("Esc").clicked() {
+                        if crate::theme::btn(ui, "Clear").on_hover_text("Esc").clicked() {
                             acts.push(Act::Cmd("close"));
                         }
                     });
@@ -3187,20 +3187,20 @@ impl Board {
                         self.settings = Some(b);
                     }
                     r.context_menu(|ui| {
-                        if ui.button("Board settings…").clicked() {
+                        if crate::theme::btn(ui, "Board settings…").clicked() {
                             self.settings = Some(b);
                             ui.close();
                         }
-                        if !on && ui.button("Show on the right").clicked() {
+                        if !on && crate::theme::btn(ui, "Show on the right").clicked() {
                             right = Some(b);
                             ui.close();
                         }
-                        if ui.button("Duplicate board").clicked() {
+                        if crate::theme::btn(ui, "Duplicate board").clicked() {
                             self.active = b;
                             acts.push(Act::Cmd("dupboard"));
                             ui.close();
                         }
-                        if self.open.len() > 1 && ui.button("Close tab").clicked() {
+                        if self.open.len() > 1 && crate::theme::btn(ui, "Close tab").clicked() {
                             close = Some(slot);
                             ui.close();
                         }
@@ -3222,15 +3222,15 @@ impl Board {
                         }
                     }
                     ui.separator();
-                    if ui.button("New board").clicked() {
+                    if crate::theme::btn(ui, "New board").clicked() {
                         acts.push(Act::Cmd("board"));
                         ui.close();
                     }
-                    if ui.button("Open boards from a file…").clicked() {
+                    if crate::theme::btn(ui, "Open boards from a file…").clicked() {
                         acts.push(Act::Cmd("import"));
                         ui.close();
                     }
-                    if ui.button("Save this board as a file…").clicked() {
+                    if crate::theme::btn(ui, "Save this board as a file…").clicked() {
                         acts.push(Act::Cmd("exportboard"));
                         ui.close();
                     }

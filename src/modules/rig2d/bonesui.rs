@@ -75,7 +75,7 @@ impl Rig2d {
         let mut changed = false;
         ui.horizontal(|ui| {
             if let Some(l) = &cur {
-                if ui.button("Unlink mirror").on_hover_text("Stop mirroring these two bones").clicked() {
+                if crate::theme::btn(ui, "Unlink mirror").on_hover_text("Stop mirroring these two bones").clicked() {
                     if let Some(d) = self.doc.as_mut() {
                         d.ext.scene.mirror.retain(|x| x != l);
                     }
@@ -374,7 +374,7 @@ impl Rig2d {
                     self.apply_phys_preset(b, name);
                 }
             }
-            if ui.button("Clear").on_hover_text("Switch physics off for this bone and its children").clicked() {
+            if crate::theme::btn(ui, "Clear").on_hover_text("Switch physics off for this bone and its children").clicked() {
                 self.apply_phys_preset(b, "");
             }
         });

@@ -31,7 +31,7 @@ pub(super) fn menu(ui: &mut egui::Ui, parent: &str, scene3: bool, acts: &mut Vec
         });
     }
     ui.separator();
-    if ui.button("Search every kind...").clicked() {
+    if crate::theme::btn(ui, "Search every kind...").clicked() {
         want_all = true;
         ui.close();
     }

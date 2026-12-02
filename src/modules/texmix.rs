@@ -416,10 +416,10 @@ impl Tab for TexMix {
                 if theme::primary_button(ui, "export", "Export", "A PNG of the texture, seamless in both directions").clicked() {
                     save = true;
                 }
-                if ui.button("Normal map…").on_hover_text("Bumps for 3D lighting, made from brightness").clicked() {
+                if crate::theme::btn(ui, "Normal map…").on_hover_text("Bumps for 3D lighting, made from brightness").clicked() {
                     normals_out = true;
                 }
-                if ui.button("Send to Assets").clicked() {
+                if crate::theme::btn(ui, "Send to Assets").clicked() {
                     library = true;
                 }
             },
@@ -571,7 +571,7 @@ impl Tab for TexMix {
             egui::ComboBox::from_id_salt("texmix_kind").width(200.0).selected_text(KINDS[l.kind as usize % KINDS.len()].0).show_ui(ui, |ui| { for (k, (n, tip)) in KINDS.iter().enumerate() { ui.selectable_value(&mut l.kind, k as u8, *n).on_hover_text(*tip); } });
             ui.add(egui::Label::new(RichText::new(KINDS[l.kind as usize % KINDS.len()].1).small().color(theme::BONE3)).wrap());
             if l.kind != 10 { ui.add(theme::slider(&mut l.across, if l.kind == 8 { 0..=64 } else { 1..=64 }).text("Across")); ui.add(theme::slider(&mut l.down, if l.kind == 8 { 0..=96 } else { 1..=96 }).text("Down")); }
-            if matches!(l.kind, 0..=3 | 5) { ui.horizontal(|ui| { ui.add(theme::drag_value(&mut l.seed).prefix("Variation ")); if ui.button("Shuffle").clicked() { l.seed = l.seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223) % 100_000; } }); }
+            if matches!(l.kind, 0..=3 | 5) { ui.horizontal(|ui| { ui.add(theme::drag_value(&mut l.seed).prefix("Variation ")); if crate::theme::btn(ui, "Shuffle").clicked() { l.seed = l.seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223) % 100_000; } }); }
             if l.kind <= 1 { ui.add(theme::slider(&mut l.detail, 1..=7).text("Detail")); ui.add(theme::slider(&mut l.rough, 0.1..=1.0).text("Roughness")); }
             if let Some(label) = match l.kind { 2 | 3 => Some("Irregularity"), 5 => Some("Gap"), 6 => Some("Line width"), 7 => Some("Dot size"), 8 => Some("Band width"), _ => None } { ui.add(theme::slider(&mut l.amount, 0.0..=1.0).text(label)); }
             if l.kind != 10 { ui.add(theme::slider(&mut l.warp, 0.0..=1.0).text("Warp")).on_hover_text("Bend the pattern so it looks less regular"); ui.add(theme::slider(&mut l.contrast, 0.0..=4.0).text("Contrast")); ui.add(theme::slider(&mut l.bright, -1.0..=1.0).text("Lighten")); ui.checkbox(&mut l.invert, "Invert"); }

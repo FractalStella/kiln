@@ -126,7 +126,7 @@ pub fn ui(ui: &mut egui::Ui, p: &Prop) {
     let mut name = ui.data_mut(|d| d.get_temp::<String>(name_id)).unwrap_or_default();
     ui.horizontal(|ui| {
         ui.add(egui::TextEdit::singleline(&mut name).hint_text("Name").desired_width(120.0));
-        if ui.button("Keep in library").clicked() {
+        if crate::theme::btn(ui, "Keep in library").clicked() {
             if let Err(why) = keep(&folder, &name, p) {
                 crate::tabs::notify(crate::tabs::Level::Warn, why);
             }

@@ -632,7 +632,7 @@ impl Engine {
                     }
                 });
                 ui.add_space(4.0);
-                if ui.button("Cancel").clicked() || theme::esc_pressed(ui.ctx()) {
+                if crate::theme::btn(ui, "Cancel").clicked() || theme::esc_pressed(ui.ctx()) {
                     close = true;
                 }
             },
@@ -656,7 +656,7 @@ impl Engine {
             egui::Frame::NONE.inner_margin(egui::Margin::symmetric(8, 4)).show(ui, |ui| {
                 ui.horizontal_wrapped(|ui| {
                     ui.label(RichText::new("This game uses C#, which is an extra download that is not installed.").color(theme::WARN));
-                    if ui.button("Open Settings").on_hover_text("Settings, then Storage, then C#").clicked() {
+                    if crate::theme::btn(ui, "Open Settings").on_hover_text("Settings, then Storage, then C#").clicked() {
                         crate::tabs::request_tab("customize");
                     }
                 });

@@ -349,10 +349,10 @@ impl Commit {
                     for file in &clashing {
                         ui.add(egui::Label::new(RichText::new(file).color(theme::BONE)).truncate()).on_hover_text(file);
                         ui.horizontal(|ui| {
-                            if ui.button("Keep mine").clicked() {
+                            if crate::theme::btn(ui, "Keep mine").clicked() {
                                 self.ask = Some(Danger::Side(file.clone(), "ours"));
                             }
-                            if ui.button("Use theirs").clicked() {
+                            if crate::theme::btn(ui, "Use theirs").clicked() {
                                 self.ask = Some(Danger::Side(file.clone(), "theirs"));
                             }
                         });
@@ -595,11 +595,11 @@ impl Commit {
                         ui.close();
                     }
                 }
-                if ui.button("Connect GitHub").on_hover_text("Fills in your name, e-mail and handle").clicked() {
+                if crate::theme::btn(ui, "Connect GitHub").on_hover_text("Fills in your name, e-mail and handle").clicked() {
                     connect = true;
                     ui.close();
                 }
-                if ui.button("Manage people…").clicked() {
+                if crate::theme::btn(ui, "Manage people…").clicked() {
                     open_team = true;
                     ui.close();
                 }
@@ -732,7 +732,7 @@ impl Commit {
                 {
                     go = true;
                 }
-                if ui.button("Cancel").clicked() {
+                if crate::theme::btn(ui, "Cancel").clicked() {
                     close = true;
                 }
             });

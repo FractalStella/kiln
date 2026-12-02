@@ -251,7 +251,7 @@ impl Rig2d {
         self.status = format!("clip moved to position {}", to + 1);
     }
     fn clip_menu(&mut self, ui: &mut egui::Ui) {
-        if ui.button("New clip").clicked() {
+        if crate::theme::btn(ui, "New clip").clicked() {
             if let Some(d) = self.doc.as_mut() {
                 let id = d.new_id();
                 let n = d.anims.len() + 1;
@@ -467,13 +467,13 @@ impl Rig2d {
                 }
                 if changed { bump_rev(); self.dirty = true; } if done { self.commit(); } }
             if theme::tool_button(ui, "key", false, "Key the selection", "I", "Record position, rotation and scale of the selection at the playhead").clicked() { self.key_selected(); }
-            if ui.button("Key all").on_hover_text("Shift+I: key every bone and every unskinned layer at the playhead (the whole pose)").clicked() { self.key_all(); }
+            if crate::theme::btn(ui, "Key all").on_hover_text("Shift+I: key every bone and every unskinned layer at the playhead (the whole pose)").clicked() { self.key_all(); }
             ui.menu_button("Reset", |ui| {
-                if ui.button("Bones to Setup pose + key  (Shift+R)").on_hover_text("The selected bones (all bones when none is selected) go back to their Setup pose and get a key at the playhead").clicked() { self.reset_to_setup(); ui.close(); }
-                if ui.button("Mesh deform to Setup + key").on_hover_text("The selected layers' mesh points (every deformed layer when none is selected) go back to their Setup shape and get a deform key at the playhead").clicked() { self.reset_deform(); ui.close(); }
+                if crate::theme::btn(ui, "Bones to Setup pose + key  (Shift+R)").on_hover_text("The selected bones (all bones when none is selected) go back to their Setup pose and get a key at the playhead").clicked() { self.reset_to_setup(); ui.close(); }
+                if crate::theme::btn(ui, "Mesh deform to Setup + key").on_hover_text("The selected layers' mesh points (every deformed layer when none is selected) go back to their Setup shape and get a deform key at the playhead").clicked() { self.reset_deform(); ui.close(); }
             }).response.on_hover_text("Put bones or mesh deforms back to the Setup pose and key it at the playhead");
             if !self.qa.simple {
-            if ui.button("Clean up").on_hover_text("Remove keys that change nothing in this clip (the motion stays exactly the same)").clicked() { self.clean_keys(); }
+            if crate::theme::btn(ui, "Clean up").on_hover_text("Remove keys that change nothing in this clip (the motion stays exactly the same)").clicked() { self.clean_keys(); }
             egui::ComboBox::from_id_salt("pb_speed").width(58.0).selected_text(format!("{}x", self.qa.speed)).show_ui(ui, |ui| { for s in [0.1f32, 0.25, 0.5, 1.0, 1.5, 2.0] { ui.selectable_value(&mut self.qa.speed, s, format!("{s}x")); } }).response.on_hover_text("Playback speed of the preview (exports keep the real timing)");
             crate::forge_ui::toggle(ui, &mut self.qa.rest_key, "Rest at 0", "Like Moho's frame 0: the first key you set later than 0 s also keys the Setup pose at 0 s, so the animation starts from the rest pose");
             ui.separator();
@@ -502,7 +502,7 @@ impl Rig2d {
                                 if ui.button(eframe::egui::RichText::new("Delete").color(crate::theme::DANGER)).clicked() {
                                     act = Some(true);
                                 }
-                                if ui.button("Cancel").clicked() {
+                                if crate::theme::btn(ui, "Cancel").clicked() {
                                     act = Some(false);
                                 }
                             });

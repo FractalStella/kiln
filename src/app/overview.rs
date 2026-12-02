@@ -402,7 +402,7 @@ impl Overview {
             ui.spinner();
             ui.label(RichText::new("Updating…").color(theme::BONE2));
         } else if self.needs_sign_in.is_some() {
-            if ui.button("Sign in to check for changes").on_hover_text("The server asked who you are").clicked() {
+            if crate::theme::btn(ui, "Sign in to check for changes").on_hover_text("The server asked who you are").clicked() {
                 acts.push(Do::SignIn);
             }
         } else if git.behind > 0 {
@@ -494,7 +494,7 @@ impl Overview {
                     if git.commits.is_empty() {
                         quiet(ui, "No commits yet");
                     }
-                    if ui.button("Open Git Tracker").clicked() {
+                    if crate::theme::btn(ui, "Open Git Tracker").clicked() {
                         open(acts, "projects");
                     }
                 }),
@@ -528,7 +528,7 @@ impl Overview {
                 }
                 if data.tasks.is_empty() {
                     quiet(ui, "No open tasks");
-                    if ui.button("Open Board").clicked() {
+                    if crate::theme::btn(ui, "Open Board").clicked() {
                         open(acts, "board");
                     }
                 } else if data.tasks.len() > 5 {
@@ -573,7 +573,7 @@ impl Overview {
                                 }
                             }
                         }
-                        if ui.button("Someone else…").clicked() {
+                        if crate::theme::btn(ui, "Someone else…").clicked() {
                             open(acts, "team");
                         }
                     });
@@ -636,7 +636,7 @@ impl Overview {
                         .color(if left < 86_400 { theme::WARN } else { theme::BONE }),
                     );
                     quiet(ui, title);
-                    if ui.button("Open Jams").clicked() {
+                    if crate::theme::btn(ui, "Open Jams").clicked() {
                         open(acts, "jams");
                     }
                 }),
@@ -695,18 +695,18 @@ impl Overview {
                     {
                         acts.push(Do::Open(m));
                     }
-                    if ui.button("Plan the work on a Board").clicked()
+                    if crate::theme::btn(ui, "Plan the work on a Board").clicked()
                         && let Some(m) = suite::module("board")
                     {
                         acts.push(Do::Open(m));
                     }
                     if data.git.is_some()
-                        && ui.button("See its history").clicked()
+                        && crate::theme::btn(ui, "See its history").clicked()
                         && let Some(m) = suite::module("projects")
                     {
                         acts.push(Do::Open(m));
                     }
-                    if ui.button("Got it").clicked() {
+                    if crate::theme::btn(ui, "Got it").clicked() {
                         acts.push(Do::CloseWelcome);
                     }
                 });

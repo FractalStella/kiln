@@ -233,7 +233,7 @@ impl Rig2d {
         ui.label(egui::RichText::new(format!("{n} selected")).small().color(theme::BONE3));
         if let ([id], true) = (&nodes[..], bones.is_empty()) {
             let id = *id;
-            if ui.button("Rename").clicked() {
+            if crate::theme::btn(ui, "Rename").clicked() {
                 ui.ctx().data_mut(|d| d.insert_temp(egui::Id::unique("rig2d_rename"), id));
                 ui.close();
                 return;
@@ -245,7 +245,7 @@ impl Rig2d {
             let groups = self.group_targets(id);
             let mut to: Option<Option<Id>> = None;
             ui.menu_button("Move to group", |ui| {
-                if parent.is_some() && ui.button("(top level)").clicked() {
+                if parent.is_some() && crate::theme::btn(ui, "(top level)").clicked() {
                     to = Some(None);
                     ui.close();
                 }
@@ -261,24 +261,24 @@ impl Rig2d {
                 ui.close();
                 return;
             }
-            if ui.button("Bring forward").on_hover_text("Draw above its neighbour").clicked() {
+            if crate::theme::btn(ui, "Bring forward").on_hover_text("Draw above its neighbour").clicked() {
                 self.move_in_parent(id, 1);
                 ui.close();
                 return;
             }
-            if ui.button("Send backward").on_hover_text("Draw below its neighbour").clicked() {
+            if crate::theme::btn(ui, "Send backward").on_hover_text("Draw below its neighbour").clicked() {
                 self.move_in_parent(id, -1);
                 ui.close();
                 return;
             }
             if is_group && !is_cam {
                 if self.is_deform_group(id) {
-                    if ui.button("Ungroup deform group").clicked() {
+                    if crate::theme::btn(ui, "Ungroup deform group").clicked() {
                         self.ungroup_meshes(id);
                         ui.close();
                         return;
                     }
-                } else if ui.button("Ungroup").on_hover_text("The children take the group's place; the group goes").clicked() {
+                } else if crate::theme::btn(ui, "Ungroup").on_hover_text("The children take the group's place; the group goes").clicked() {
                     self.ungroup(id);
                     ui.close();
                     return;
@@ -293,7 +293,7 @@ impl Rig2d {
                     ui.close();
                     return;
                 }
-                if is_sw && ui.button("Back to a plain group").clicked() {
+                if is_sw && crate::theme::btn(ui, "Back to a plain group").clicked() {
                     if let Some(d) = self.doc.as_mut() {
                         d.unmake_switch(id);
                     }
@@ -308,9 +308,9 @@ impl Rig2d {
             ui.separator();
         }
         let mut done = true;
-        if ui.button("Lock selected").on_hover_text("Locked items cannot be picked, box-selected or moved on the canvas").clicked() {
+        if crate::theme::btn(ui, "Lock selected").on_hover_text("Locked items cannot be picked, box-selected or moved on the canvas").clicked() {
             self.set_locks(&nodes, &bones, true);
-        } else if ui.button("Unlock selected").clicked() {
+        } else if crate::theme::btn(ui, "Unlock selected").clicked() {
             self.set_locks(&nodes, &bones, false);
         } else if ui
             .button("Lock all other layers")
@@ -318,7 +318,7 @@ impl Rig2d {
             .clicked()
         {
             self.lock_all_others();
-        } else if ui.button("Unlock all").clicked() {
+        } else if crate::theme::btn(ui, "Unlock all").clicked() {
             self.unlock_all();
         } else {
             done = false;
@@ -332,12 +332,12 @@ impl Rig2d {
             let blist: Vec<(u32, String)> =
                 self.doc.as_ref().map(|d| d.bones.iter().map(|b| (b.id, b.name.clone())).collect()).unwrap_or_default();
             if let (false, Some(b)) = (bones.is_empty(), bones.first().copied()) {
-                if ui.button("Pin selected layers to selected bone").on_hover_text(attach::ATTACH_TIP).clicked() {
+                if crate::theme::btn(ui, "Pin selected layers to selected bone").on_hover_text(attach::ATTACH_TIP).clicked() {
                     self.attach_nodes(&nodes, Some(Attach { bone: b, ..Default::default() }));
                     ui.close();
                     return;
                 }
-                if ui.button("Skin selected layers to this bone chain").on_hover_text(attach::BIND_TIP).clicked() {
+                if crate::theme::btn(ui, "Skin selected layers to this bone chain").on_hover_text(attach::BIND_TIP).clicked() {
                     self.bind_nodes_to_chain(&nodes, b);
                     ui.close();
                     return;
@@ -347,7 +347,7 @@ impl Rig2d {
             if !blist.is_empty() {
                 ui.menu_button("Pin to bone", |ui| {
                     ui.label(egui::RichText::new("Rigid, no bending").small().color(theme::BONE3));
-                    if ui.button("(none)  free").clicked() {
+                    if crate::theme::btn(ui, "(none)  free").clicked() {
                         pick = Some(None);
                         ui.close();
                     }
@@ -373,17 +373,17 @@ impl Rig2d {
                     }
                 }
             });
-            if ui.button("Hide selected").clicked() {
+            if crate::theme::btn(ui, "Hide selected").clicked() {
                 self.selection_set_hidden(&nodes, true);
                 ui.close();
                 return;
             }
-            if ui.button("Show selected").clicked() {
+            if crate::theme::btn(ui, "Show selected").clicked() {
                 self.selection_set_hidden(&nodes, false);
                 ui.close();
                 return;
             }
-            if ui.button("Group  (Ctrl+G)").clicked() {
+            if crate::theme::btn(ui, "Group  (Ctrl+G)").clicked() {
                 self.group_selection();
                 ui.close();
                 return;
@@ -392,7 +392,7 @@ impl Rig2d {
                 ui.close();
                 return;
             }
-            if ui.button("Duplicate  (Ctrl+D)").clicked() {
+            if crate::theme::btn(ui, "Duplicate  (Ctrl+D)").clicked() {
                 self.duplicate_selection();
                 ui.close();
                 return;
@@ -523,7 +523,7 @@ impl Rig2d {
         }
         if chrome::sec(ui, "multi_act", "Actions", true) {
             ui.horizontal_wrapped(|ui| {
-                if nodes.len() > 1 && ui.button("Group").on_hover_text("Put the selected layers into a new group (Ctrl+G)").clicked() {
+                if nodes.len() > 1 && crate::theme::btn(ui, "Group").on_hover_text("Put the selected layers into a new group (Ctrl+G)").clicked() {
                     self.group_selection();
                 }
                 if nodes.len() > 1
@@ -542,7 +542,7 @@ impl Rig2d {
                 {
                     self.merge_selection();
                 }
-                if !nodes.is_empty() && ui.button("Duplicate").on_hover_text("Ctrl+D").clicked() {
+                if !nodes.is_empty() && crate::theme::btn(ui, "Duplicate").on_hover_text("Ctrl+D").clicked() {
                     self.duplicate_selection();
                 }
                 if ui.button(eframe::egui::RichText::new("Delete").color(crate::theme::DANGER)).on_hover_text("Del").clicked() {
@@ -577,7 +577,7 @@ impl Rig2d {
                     if ui.button(eframe::egui::RichText::new("Delete  (Enter)").color(crate::theme::DANGER)).clicked() {
                         act = Some(true);
                     }
-                    if ui.button("Cancel  (Esc)").clicked() {
+                    if crate::theme::btn(ui, "Cancel  (Esc)").clicked() {
                         act = Some(false);
                     }
                 });

@@ -148,7 +148,7 @@ impl BuildTab {
         });
         ui.horizontal_wrapped(|ui| {
             if ui.button(if f0.tx.world { "Snap to world grid" } else { "Zero offset" }).on_hover_text("Offset back to 0: world-aligned faces then start on the world grid").clicked() { self.run(scene, |sc, _| ops::edit_tx(sc, &s, "texture offset", |f| { f.tx.ox = 0.0; f.tx.oy = 0.0; f.tx.auto = true; })); }
-            if ui.button("Match neighbour").on_hover_text("Copy the texture and mapping of the face next to each selected face (also across touching brushes), so it carries on without a seam").clicked() { let r = self.match_neighbour(scene); match r { Ok(n) => { self.commit(scene, "match neighbour"); self.toast(crate::pl(format!("{n} face(s) matched"))); } Err(e) => self.toast(e) } }
+            if crate::theme::btn(ui, "Match neighbour").on_hover_text("Copy the texture and mapping of the face next to each selected face (also across touching brushes), so it carries on without a seam").clicked() { let r = self.match_neighbour(scene); match r { Ok(n) => { self.commit(scene, "match neighbour"); self.toast(crate::pl(format!("{n} face(s) matched"))); } Err(e) => self.toast(e) } }
         });
         ui.horizontal_wrapped(|ui| {
             if ui

@@ -258,12 +258,12 @@ impl Music {
             self.arr.track = 0;
         }
         ui.horizontal_wrapped(|ui| {
-            if ui.button("+ Instrument track").clicked() {
+            if crate::theme::btn(ui, "+ Instrument track").clicked() {
                 let t = self.add_midi_track(si);
                 self.arr.track = t;
                 commit = true;
             }
-            if ui.button("+ Audio track").clicked() {
+            if crate::theme::btn(ui, "+ Audio track").clicked() {
                 let t = self.add_audio_track(si);
                 self.arr.track = t;
                 commit = true;

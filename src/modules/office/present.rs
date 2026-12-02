@@ -639,7 +639,7 @@ impl Present {
                 out = Some(Col::C(rgba.to_srgba_unmultiplied()));
             }
         });
-        if none && ui.button("None").clicked() {
+        if none && crate::theme::btn(ui, "None").clicked() {
             out = Some(NONE);
         }
         out
@@ -668,7 +668,7 @@ impl Present {
                 if let Some(c) = Self::col_menu(ui, th, bg, false) {
                     self.slide().bg = Some(c);
                 }
-                if ui.button("Use the deck's background").clicked() {
+                if crate::theme::btn(ui, "Use the deck's background").clicked() {
                     self.slide().bg = None;
                 }
             });
@@ -705,7 +705,7 @@ impl Present {
                     self.deck.bg = Some(c);
                 }
                 ui.separator();
-                if ui.button("Picture behind every slide…").clicked() {
+                if crate::theme::btn(ui, "Picture behind every slide…").clicked() {
                     self.todo.push("bgimage");
                     ui.close();
                 }
@@ -840,7 +840,7 @@ impl Present {
             {
                 self.group(true);
             }
-            if ui.button("Ungroup   Ctrl+Shift+G").clicked() {
+            if crate::theme::btn(ui, "Ungroup   Ctrl+Shift+G").clicked() {
                 self.group(false);
             }
         });
@@ -1499,13 +1499,13 @@ impl Present {
                     );
                     ui.label(egui::RichText::new(format!("Slide {} of {}", self.cur + 1, self.deck.slides.len())).color(theme::BONE2));
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if ui.button("Next ▶").clicked() {
+                        if crate::theme::btn(ui, "Next ▶").clicked() {
                             keys.0 = true;
                         }
-                        if ui.button("◀ Back").clicked() {
+                        if crate::theme::btn(ui, "◀ Back").clicked() {
                             keys.1 = true;
                         }
-                        if ui.button("End show").clicked() {
+                        if crate::theme::btn(ui, "End show").clicked() {
                             keys.2 = true;
                         }
                     });
@@ -1674,25 +1674,25 @@ impl Tab for Present {
                 let r = theme::quiet_button(ui, "Export", "PDF, PowerPoint, pictures or a web page");
                 egui::Popup::menu(&r).show(|ui| {
                     ui.set_min_width(240.0);
-                    if ui.button("PDF (.pdf)").clicked() {
+                    if crate::theme::btn(ui, "PDF (.pdf)").clicked() {
                         rt.push("pdf");
                         ui.close();
                     }
-                    if ui.button("PowerPoint (.pptx)").on_hover_text("Opens in PowerPoint, Keynote, Google Slides, LibreOffice").clicked() {
+                    if crate::theme::btn(ui, "PowerPoint (.pptx)").on_hover_text("Opens in PowerPoint, Keynote, Google Slides, LibreOffice").clicked() {
                         rt.push("pptx");
                         ui.close();
                     }
-                    if ui.button("Pictures, one PNG per slide…").clicked() {
+                    if crate::theme::btn(ui, "Pictures, one PNG per slide…").clicked() {
                         rt.push("png");
                         ui.close();
                     }
-                    if ui.button("Web page (.html)").on_hover_text("One file that plays in any browser").clicked() {
+                    if crate::theme::btn(ui, "Web page (.html)").on_hover_text("One file that plays in any browser").clicked() {
                         rt.push("html");
                         ui.close();
                     }
                 });
                 theme::more_menu(ui, "More", |ui| {
-                    if ui.button("Play from this slide").clicked() {
+                    if crate::theme::btn(ui, "Play from this slide").clicked() {
                         rt.push("playhere");
                         ui.close();
                     }

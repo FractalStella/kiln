@@ -309,7 +309,7 @@ impl Tab for TeamTab {
                 } else if !m.name.trim().is_empty() {
                     ui.horizontal_wrapped(|ui| {
                         ui.label(egui::RichText::new("✔ This is you").color(theme::MOSS));
-                        if ui.button("Not me").clicked() {
+                        if crate::theme::btn(ui, "Not me").clicked() {
                             claim = Some(String::new());
                         }
                     });

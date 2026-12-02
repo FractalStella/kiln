@@ -548,7 +548,7 @@ impl Home {
                             {
                                 acts.push(Act::RemoveMany(std::mem::take(&mut self.picked)));
                             }
-                            if ui.button("Pick all").clicked() {
+                            if crate::theme::btn(ui, "Pick all").clicked() {
                                 self.picked = wall.iter().map(|m| m.id).collect();
                             }
                             if ui.add(crate::theme::main_button("Done")).clicked() {
@@ -1354,7 +1354,7 @@ fn module_menu(
             ui.close();
         }
         if at.is_some() {
-            if ui.button("Unpin").clicked() {
+            if crate::theme::btn(ui, "Unpin").clicked() {
                 acts.push(Act::SetPins(pins.iter().filter(|x| *x != m.id).cloned().collect()));
                 ui.close();
             }

@@ -343,7 +343,7 @@ impl BuildTab {
                 {
                     step = Some(Step::ReshapeBelow);
                 }
-                if ui.button("Apply").on_hover_text("Keeps the shown level as the real mesh").clicked() {
+                if crate::theme::btn(ui, "Apply").on_hover_text("Keeps the shown level as the real mesh").clicked() {
                     step = Some(Step::Apply);
                 }
             });

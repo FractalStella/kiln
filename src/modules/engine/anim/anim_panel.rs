@@ -618,7 +618,7 @@ impl Engine {
         ui.set_min_width(200.0);
         let field = ui.add(egui::TextEdit::singleline(&mut self.xf.x.dope.new_name).hint_text("name, like walk"));
         let entered = field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-        if (ui.button("Create animation").clicked() || entered) && !self.xf.x.dope.new_name.trim().is_empty() {
+        if (crate::theme::btn(ui, "Create animation").clicked() || entered) && !self.xf.x.dope.new_name.trim().is_empty() {
             let name = std::mem::take(&mut self.xf.x.dope.new_name).trim().to_string();
             self.anim_cur = name.clone();
             self.anim_time = 0.0;
@@ -715,7 +715,7 @@ impl Engine {
                         }
                     }
                 });
-                if ui.button("Libraries…").clicked() {
+                if crate::theme::btn(ui, "Libraries…").clicked() {
                     self.xf.x.anim.libraries_open = true;
                     ui.close();
                 }
@@ -853,7 +853,7 @@ impl Engine {
                         let mut text: String = ui.data(|d| d.get_temp(id)).unwrap_or_else(|| short.clone());
                         ui.text_edit_singleline(&mut text);
                         ui.data_mut(|d| d.insert_temp(id, text.clone()));
-                        if ui.button("Rename it").clicked() && !text.trim().is_empty() && text.trim() != short {
+                        if crate::theme::btn(ui, "Rename it").clicked() && !text.trim().is_empty() && text.trim() != short {
                             let next = text.trim().to_string();
                             self.anim_cur = if library.is_empty() { next.clone() } else { format!("{library}/{next}") };
                             acts.push(Act::Call("anim_library", json!([player, "rename", library, short, next]), Rk::Toast));

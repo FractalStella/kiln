@@ -336,7 +336,7 @@ impl Tab for Pose {
                         }
                     }
                     ui.separator();
-                    if ui.button("Duplicate this scene").clicked() {
+                    if crate::theme::btn(ui, "Duplicate this scene").clicked() {
                         todo_l.push("dupscene");
                         ui.close();
                     }
@@ -388,15 +388,15 @@ impl Tab for Pose {
                     }
                 });
                 theme::more_menu(ui, "More", |ui| {
-                    if ui.button("Frame the picked thing   F").clicked() {
+                    if crate::theme::btn(ui, "Frame the picked thing   F").clicked() {
                         todo.push("frame");
                         ui.close();
                     }
-                    if ui.button("Reset the camera   Home").clicked() {
+                    if crate::theme::btn(ui, "Reset the camera   Home").clicked() {
                         todo.push("home");
                         ui.close();
                     }
-                    if ui.button("Mirror the pose   M").clicked() {
+                    if crate::theme::btn(ui, "Mirror the pose   M").clicked() {
                         todo.push("mirror");
                         ui.close();
                     }

@@ -64,7 +64,7 @@ impl Engine {
                 }
                 ui.separator();
                 ui.add(egui::TextEdit::singleline(&mut self.xf.x.gitv.new_branch).hint_text("New branch name").desired_width(160.0));
-                if ui.button("Make and switch").clicked() && !self.xf.x.gitv.new_branch.trim().is_empty() {
+                if crate::theme::btn(ui, "Make and switch").clicked() && !self.xf.x.gitv.new_branch.trim().is_empty() {
                     match net::new_branch(&root, self.xf.x.gitv.new_branch.trim()) {
                         Ok(()) => self.xf.x.gitv.new_branch.clear(),
                         Err(error) => notify(Level::Error, error),

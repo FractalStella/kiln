@@ -77,7 +77,7 @@ impl Engine {
                 let mut want_all = false;
                 ui.menu_button("⋯", |ui| {
                     ui.menu_button("+ Add", |ui| {
-                        if ui.button("Script...").on_hover_text("Write a script and attach it to this node").clicked() {
+                        if crate::theme::btn(ui, "Script...").on_hover_text("Write a script and attach it to this node").clicked() {
                             acts.push(Act::NewScript(Some(attach_to.clone())));
                             ui.close();
                         }
@@ -86,7 +86,7 @@ impl Engine {
                         });
                     });
                     ui.separator();
-                    if ui.button("New resource…").on_hover_text("Make a new resource file").clicked() {
+                    if crate::theme::btn(ui, "New resource…").on_hover_text("Make a new resource file").clicked() {
                         match &classes {
                             Some(list) => acts.push(Act::Ops(scene_ops::Cmd::Ask(scene_ops::Ask::Pick {
                                 title: "New resource".into(),
@@ -101,7 +101,7 @@ impl Engine {
                         }
                         ui.close();
                     }
-                    if ui.button("Open resource…").on_hover_text("Edit a resource file in the inspector").clicked() {
+                    if crate::theme::btn(ui, "Open resource…").on_hover_text("Edit a resource file in the inspector").clicked() {
                         acts.push(Act::Ops(scene_ops::Cmd::Ask(scene_ops::Ask::Pick {
                             title: "Edit resource".into(),
                             items: scene_ops::project_files(&project, &["tres", "res"]),
@@ -111,7 +111,7 @@ impl Engine {
                         ui.close();
                     }
                     let editing_resource: bool = selected.starts_with("@res:");
-                    if ui.button("Save").on_hover_text(if editing_resource { "Save this resource" } else { "Save the scene" }).clicked() {
+                    if crate::theme::btn(ui, "Save").on_hover_text(if editing_resource { "Save this resource" } else { "Save the scene" }).clicked() {
                         acts.push(Act::Call(
                             if editing_resource { "res_save_edit" } else { "save" },
                             json!([]),
@@ -120,7 +120,7 @@ impl Engine {
                         ui.close();
                     }
                     ui.separator();
-                    if ui.button("Expand All").clicked() {
+                    if crate::theme::btn(ui, "Expand All").clicked() {
                         ui.data_mut(|d| {
                             for id in &group_ids {
                                 d.insert_temp(*id, true);
@@ -128,7 +128,7 @@ impl Engine {
                         });
                         ui.close();
                     }
-                    if ui.button("Collapse All").clicked() {
+                    if crate::theme::btn(ui, "Collapse All").clicked() {
                         ui.data_mut(|d| {
                             for id in &group_ids {
                                 d.insert_temp(*id, false);
@@ -137,7 +137,7 @@ impl Engine {
                         ui.close();
                     }
                     let clip_id = egui::Id::new("insp_props_clip");
-                    if ui.button("Copy Properties").clicked() {
+                    if crate::theme::btn(ui, "Copy Properties").clicked() {
                         ui.data_mut(|d| d.insert_temp(clip_id, (own_class.clone(), own_props.clone())));
                         ui.close();
                     }

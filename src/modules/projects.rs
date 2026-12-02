@@ -432,7 +432,7 @@ impl Projects {
                 {
                     go = true;
                 }
-                if ui.button("Cancel").clicked() {
+                if crate::theme::btn(ui, "Cancel").clicked() {
                     close = true;
                 }
             });
@@ -598,7 +598,7 @@ impl Tab for Projects {
                     want_new = true;
                 }
                 theme::more_menu(ui, "More", |ui| {
-                    if ui.button("Clone from GitHub…").clicked() {
+                    if crate::theme::btn(ui, "Clone from GitHub…").clicked() {
                         want_clone = true;
                         ui.close();
                     }
@@ -613,16 +613,16 @@ impl Tab for Projects {
                         want_account = true;
                         ui.close();
                     }
-                    if ui.button("itch.io API key…").clicked() {
+                    if crate::theme::btn(ui, "itch.io API key…").clicked() {
                         want_key = true;
                         ui.close();
                     }
                     ui.separator();
-                    if ui.button("Refresh").clicked() {
+                    if crate::theme::btn(ui, "Refresh").clicked() {
                         want_refresh = true;
                         ui.close();
                     }
-                    if ui.button("Change projects folder…").on_hover_text(self.root.to_string_lossy()).clicked() {
+                    if crate::theme::btn(ui, "Change projects folder…").on_hover_text(self.root.to_string_lossy()).clicked() {
                         want_folder = true;
                         ui.close();
                     }
@@ -885,7 +885,7 @@ impl Tab for Projects {
                     Page::Changes => {
                         if !p.is_git {
                             ui.label("Not a git repository yet.");
-                            if ui.button("Start tracking with git").clicked() {
+                            if crate::theme::btn(ui, "Start tracking with git").clicked() {
                                 acts.push(Act::Init);
                             }
                             return;
@@ -925,7 +925,7 @@ impl Tab for Projects {
                                 ui.painter().rect_filled(rect, 4.0, theme::INK2);
                             }
                             hit.context_menu(|ui| {
-                                if ui.button("Revert this commit…").on_hover_text("A new commit that undoes it (git revert)").clicked() {
+                                if crate::theme::btn(ui, "Revert this commit…").on_hover_text("A new commit that undoes it (git revert)").clicked() {
                                     undo = Some(commit::Danger::Revert { hash: r.hash.clone(), subject: r.subject.clone() });
                                     ui.close();
                                 }
@@ -937,7 +937,7 @@ impl Tab for Projects {
                                     undo = Some(commit::Danger::ResetTo { hash: r.hash.clone(), subject: r.subject.clone() });
                                     ui.close();
                                 }
-                                if ui.button("Copy hash").clicked() {
+                                if crate::theme::btn(ui, "Copy hash").clicked() {
                                     ui.ctx().copy_text(r.hash.clone());
                                     ui.close();
                                 }
@@ -1017,7 +1017,7 @@ impl Tab for Projects {
                         ui.add_space(6.0);
                         ui.horizontal_wrapped(|ui| {
                             ui.label(egui::RichText::new("To bring a branch into this one:").color(theme::BONE2));
-                            if ui.button("Merge a branch…").clicked() {
+                            if crate::theme::btn(ui, "Merge a branch…").clicked() {
                                 self.tools.open_at(tools::TTab::Merge);
                             }
                         });
@@ -1057,7 +1057,7 @@ impl Tab for Projects {
                     Page::Tasks => {
                         ui.horizontal_wrapped(|ui| {
                             ui.label(egui::RichText::new("Only you see these, on this computer. For work the team shares, use the Board.").color(theme::BONE3));
-                            if ui.button("Open Board").clicked() {
+                            if crate::theme::btn(ui, "Open Board").clicked() {
                                 crate::tabs::mailbox::post("workspace", "module", "board".to_string());
                             }
                         });
@@ -1357,7 +1357,7 @@ impl Projects {
                                 create = true;
                             }
                         });
-                        if ui.button("Cancel").clicked() {
+                        if crate::theme::btn(ui, "Cancel").clicked() {
                             cancel = true;
                         }
                     });
@@ -1465,7 +1465,7 @@ impl Projects {
                                     }
                                 },
                             );
-                            if ui.button("Cancel").clicked() {
+                            if crate::theme::btn(ui, "Cancel").clicked() {
                                 cancel = true;
                             }
                         });
@@ -1498,7 +1498,7 @@ impl Projects {
                             self.sel_cloud = None;
                             cancel = true;
                         }
-                        if ui.button("Close").clicked() {
+                        if crate::theme::btn(ui, "Close").clicked() {
                             cancel = true;
                         }
                     });
@@ -1523,7 +1523,7 @@ impl Projects {
                         if theme::primary_button(ui, "", "Save", "").clicked() {
                             save = true;
                         }
-                        if ui.button("Cancel").clicked() {
+                        if crate::theme::btn(ui, "Cancel").clicked() {
                             cancel = true;
                         }
                         if ui.link("Open the page").clicked() {

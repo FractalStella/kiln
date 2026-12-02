@@ -8,10 +8,10 @@ impl Paint {
         let mut act: Option<u8> = None;
         let mut switch = None;
         ui.horizontal_wrapped(|ui| {
-            if ui.button("+ New").clicked() {
+            if crate::theme::btn(ui, "+ New").clicked() {
                 act = Some(0);
             }
-            if ui.button("Copy").on_hover_text("Duplicate this layer").clicked() {
+            if crate::theme::btn(ui, "Copy").on_hover_text("Duplicate this layer").clicked() {
                 act = Some(1);
             }
             if ui
@@ -39,7 +39,7 @@ impl Paint {
                 act = Some(5);
             }
         });
-        if d.stack.removed.is_some() && ui.button("Bring back the last removed layer").clicked() {
+        if d.stack.removed.is_some() && crate::theme::btn(ui, "Bring back the last removed layer").clicked() {
             act = Some(6);
         }
         if d.stack.list.len() > 1 && crate::theme::delete_here(ui) {

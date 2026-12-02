@@ -853,7 +853,7 @@ impl DialogueTab {
                         act = Some("export");
                         ui.close();
                     }
-                    if ui.button("JSON file (all conversations)…").on_hover_text("Kiln's own format, for other tools or a backup").clicked()
+                    if crate::theme::btn(ui, "JSON file (all conversations)…").on_hover_text("Kiln's own format, for other tools or a backup").clicked()
                     {
                         act = Some("json");
                         ui.close();
@@ -893,11 +893,11 @@ impl DialogueTab {
                     act = Some("play");
                 }
                 crate::theme::more_menu(ui, "More", |ui| {
-                    if ui.button("Import JSON…").on_hover_text("Adds the conversations of a Kiln dialogue JSON file").clicked() {
+                    if crate::theme::btn(ui, "Import JSON…").on_hover_text("Adds the conversations of a Kiln dialogue JSON file").clicked() {
                         act = Some("import");
                         ui.close();
                     }
-                    if ui.button("Add the sample story").clicked() {
+                    if crate::theme::btn(ui, "Add the sample story").clicked() {
                         act = Some("sample");
                         ui.close();
                     }
@@ -980,7 +980,7 @@ impl DialogueTab {
             let (mut pick, mut rename, mut delete) = (None, None, None);
             for g in &self.d.graphs { let r = ui.add(egui::Button::selectable(g.id == self.gid, &g.name).right_text("").min_size(vec2(ui.available_width(), 24.0))).on_hover_text("Right-click to rename or delete");
                 if r.clicked() { pick = Some(g.id.clone()); } if r.double_clicked() { rename = Some(g.id.clone()); }
-                r.context_menu(|ui| { if ui.button("Rename…").clicked() { rename = Some(g.id.clone()); ui.close(); } if ui.button(RichText::new("Delete conversation").color(RED)).clicked() { delete = Some(g.id.clone()); ui.close(); } }); }
+                r.context_menu(|ui| { if crate::theme::btn(ui, "Rename…").clicked() { rename = Some(g.id.clone()); ui.close(); } if ui.button(RichText::new("Delete conversation").color(RED)).clicked() { delete = Some(g.id.clone()); ui.close(); } }); }
             if self.d.graphs.is_empty() { crate::forge_ui::empty(ui, "dialogue", "No conversations yet", ""); if crate::theme::primary_button(ui, "", "Add the sample story", "A small finished story to look at").clicked() { self.load_sample(cx); } }
             if let Some(id) = pick.or(rename.clone()).or(delete.clone()) { if id != self.gid { self.gid = id; self.sel.clear(); self.cv.fit_next = true; self.runner = None; self.stage = Stage::default(); } }
             if rename.is_some() { if let Some(gi) = self.gi() { self.prompt = Some(Prompt { kind: PromptKind::RenameGraph, title: "Rename conversation", text: self.d.graphs[gi].name.clone() }); } }
@@ -1102,17 +1102,17 @@ impl DialogueTab {
             }
         }
         ui.horizontal_wrapped(|ui| {
-            if ui.button("+ From texture…").clicked() {
+            if crate::theme::btn(ui, "+ From texture…").clicked() {
                 self.pick = Some(PickTex { name: "happy".into(), sel: None });
             }
-            if ui.button("Import image…").clicked() {
+            if crate::theme::btn(ui, "Import image…").clicked() {
                 super::fd::pick_many("dlg_portraits", || crate::tabs::fd::Dialog::new().add_filter("images", &crate::imgfmt::EXTS));
             }
             if let Some(ps) = super::fd::take_many("dlg_portraits") {
                 let n = self.import_images(&cid, ps, cx);
                 self.status = crate::pl(format!("Imported {n} portrait(s)"));
             }
-            if ui.button("Placeholder").clicked() {
+            if crate::theme::btn(ui, "Placeholder").clicked() {
                 self.placeholder(&cid, cx);
             }
             if ui.button(RichText::new("Delete char").color(RED)).clicked() {
@@ -1166,7 +1166,7 @@ impl DialogueTab {
                     });
                     ui.label(RichText::new("32-128 px square pixel art works well.").small().color(DIM));
                     ui.horizontal_wrapped(|ui| {
-                        if ui.button("Cancel").clicked() {
+                        if crate::theme::btn(ui, "Cancel").clicked() {
                             close = true;
                         }
                         if ui
@@ -1220,10 +1220,10 @@ impl DialogueTab {
         let picked = self.picked_ids();
         if picked.len() > 1 {
             ui.label(RichText::new(format!("{} nodes picked", picked.len())).strong());
-            if ui.button("Group them (Ctrl+G)").on_hover_text("A named frame you can drag as one").clicked() {
+            if crate::theme::btn(ui, "Group them (Ctrl+G)").on_hover_text("A named frame you can drag as one").clicked() {
                 self.group_picked();
             }
-            if ui.button("Duplicate (Ctrl+D)").clicked() {
+            if crate::theme::btn(ui, "Duplicate (Ctrl+D)").clicked() {
                 self.duplicate_picked();
             }
             if ui.button(RichText::new("Delete them (Del)").color(RED)).clicked() {
@@ -1604,7 +1604,7 @@ impl DialogueTab {
             if ui.add(egui::Button::new("Start").fill(ACTION_FILL)).clicked() {
                 act = Some(2);
             }
-            if ui.button("From selected").clicked() {
+            if crate::theme::btn(ui, "From selected").clicked() {
                 act = Some(3);
             }
             let can = self.runner.as_ref().is_some_and(|r| r.state == State::Line || r.state == State::Wait);
@@ -1615,7 +1615,7 @@ impl DialogueTab {
             {
                 act = Some(1);
             }
-            if ui.button("Reset vars").clicked() {
+            if crate::theme::btn(ui, "Reset vars").clicked() {
                 act = Some(4);
             }
             if ui
@@ -1704,7 +1704,7 @@ impl DialogueTab {
             ui.label(RichText::new("addons/kiln_dialogue/   <- the parser addon\ndialogue/<name>.kdlg    <- your story\ndialogue/portraits/*.png").monospace().small());
             crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Turn on \"KILN Dialogue\" in Forge, under Settings, Plugins. See addons/kiln_dialogue/README.md.");
             }
-            ui.horizontal(|ui| { if ui.add(egui::Button::new(if unity { "Choose Unity project folder…" } else { "Export…" }).fill(ACTION_FILL)).clicked() { run = Some(1); } if ui.button("Save .zip…").clicked() { run = Some(2); } });
+            ui.horizontal(|ui| { if ui.add(egui::Button::new(if unity { "Choose Unity project folder…" } else { "Export…" }).fill(ACTION_FILL)).clicked() { run = Some(1); } if crate::theme::btn(ui, "Save .zip…").clicked() { run = Some(2); } });
         });
         let nm = addon::slug(name);
         if !open {
@@ -1788,7 +1788,7 @@ impl DialogueTab {
                 .small()
                 .color(if errors.is_empty() { crate::theme::MOSS } else { crate::theme::WARN }),
             );
-            if ui.button("Close").clicked() {
+            if crate::theme::btn(ui, "Close").clicked() {
                 close = true;
             }
         });
@@ -1879,10 +1879,10 @@ impl DialogueTab {
                 ok = true;
             }
             ui.horizontal(|ui| {
-                if ui.button("OK").clicked() {
+                if crate::theme::btn(ui, "OK").clicked() {
                     ok = true;
                 }
-                if ui.button("Cancel").clicked() {
+                if crate::theme::btn(ui, "Cancel").clicked() {
                     cancel = true;
                 }
             });

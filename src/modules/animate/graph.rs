@@ -460,7 +460,7 @@ pub fn show(
     }
     let picked: HashSet<KeyId> = g.chosen.iter().map(|(c, id)| KeyId { obj: c.obj, chan: c.chan.clone(), ms: *id }).collect();
     resp.context_menu(|ui| {
-        if ui.button("Frame all curves").clicked() {
+        if crate::theme::btn(ui, "Frame all curves").clicked() {
             g.framed = None;
             ui.close();
         }
@@ -479,7 +479,7 @@ pub fn show(
             }
         }
         ui.separator();
-        if ui.button("Flatten handles").clicked() {
+        if crate::theme::btn(ui, "Flatten handles").clicked() {
             for (c, id) in &g.chosen {
                 if let Some(keys) = anim.tracks.get_mut(&c.obj).map(|tr| tr.chan_mut(&c.chan)) {
                     if let Some(i) = keys.iter().position(|k| ms(k.t) == *id) {

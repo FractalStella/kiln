@@ -1086,7 +1086,7 @@ impl BuildTab {
                     );
                 });
                 if self.sel.mode != Mode::Object
-                    && ui.button("Pin the selected vertices").on_hover_text("Makes a vertex group called pin and uses it").clicked()
+                    && crate::theme::btn(ui, "Pin the selected vertices").on_hover_text("Makes a vertex group called pin and uses it").clicked()
                 {
                     let verts = scene.obj(id).map(|o| self.sel.sel_verts(&o.mesh)).unwrap_or_default();
                     if verts.is_empty() {
@@ -1177,7 +1177,7 @@ impl BuildTab {
         });
         if let Some(job) = &self.phys.job {
             ui.add(egui::ProgressBar::new(job.share.load(Ordering::Relaxed) as f32 / 1000.0).show_percentage());
-            if ui.button("Stop").clicked() {
+            if crate::theme::btn(ui, "Stop").clicked() {
                 self.phys.job = None;
                 self.phys.status = "Stopped".into();
             }
@@ -1238,7 +1238,7 @@ impl BuildTab {
             });
             if let Some(t) = self.phys.preview {
                 ui.horizontal(|ui| {
-                    if ui.button("Stop preview").clicked() {
+                    if crate::theme::btn(ui, "Stop preview").clicked() {
                         self.phys.preview = None;
                         self.phys.playing = false;
                     }

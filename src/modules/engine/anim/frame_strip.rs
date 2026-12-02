@@ -165,17 +165,17 @@ impl Engine {
                             self.xf.x.frame_pick = (name.clone(), index);
                         }
                         response.context_menu(|ui| {
-                            if index > 0 && ui.button("Move earlier").clicked() {
+                            if index > 0 && crate::theme::btn(ui, "Move earlier").clicked() {
                                 send(acts, "frame_move", json!([index, index - 1]));
                                 self.xf.poll_at = None;
                                 ui.close();
                             }
-                            if index + 1 < cells.len() && ui.button("Move later").clicked() {
+                            if index + 1 < cells.len() && crate::theme::btn(ui, "Move later").clicked() {
                                 send(acts, "frame_move", json!([index, index + 1]));
                                 self.xf.poll_at = None;
                                 ui.close();
                             }
-                            if ui.button("Make a copy").clicked() {
+                            if crate::theme::btn(ui, "Make a copy").clicked() {
                                 send(acts, "frame_dup", json!(index));
                                 self.xf.poll_at = None;
                                 ui.close();

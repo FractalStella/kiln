@@ -160,7 +160,7 @@ impl Storage {
                 if have > 0 && ui.button(crate::theme::danger("Erase all examples…")).clicked() {
                     self.erase_examples = true;
                 }
-                if have < all && ui.button("Put the examples back").clicked() {
+                if have < all && crate::theme::btn(ui, "Put the examples back").clicked() {
                     match crate::examples::write_all(&dir) {
                         Ok(n) => {
                             notify(Level::Success, format!("Added {n} example files"));
@@ -189,7 +189,7 @@ impl Storage {
                 if ui.button(RichText::new("Erase them").color(theme::DANGER)).clicked() {
                     go = true;
                 }
-                if ui.button("Keep them").clicked() {
+                if crate::theme::btn(ui, "Keep them").clicked() {
                     close = true;
                 }
             });
@@ -220,7 +220,7 @@ impl Storage {
                 None => ui.label(RichText::new("Not set up").color(theme::BONE3)),
             };
             ui.horizontal(|ui| {
-                if ui.button("Set up Blender…").clicked() {
+                if crate::theme::btn(ui, "Set up Blender…").clicked() {
                     blender::ui::ask("Using Blender features");
                 }
                 if ours {
@@ -274,8 +274,8 @@ impl Storage {
             if !install::supported() { ui.add(egui::Label::new(RichText::new("C# support is made for 64-bit Windows and Linux.").color(theme::BONE3)).wrap()); return; }
             ui.horizontal_wrapped(|ui| {
                 if !setup.ready() && !working {
-                    if ui.button("Download C#").on_hover_text(format!("The C# engine from Kiln's download page, the .NET SDK ({} MB, from Microsoft) and the C# checker ({} MB, from nuget.org)", install::SDK_MB, install::ROSLYN_MB)).clicked() { let wake = ui.ctx().clone(); install::start(setup.clone(), None, move || wake.request_repaint()); self.csharp_busy = true; }
-                    if ui.button("Install from a file…").on_hover_text("Use a Kiln C# package you already have").clicked() { fd::pick("csharp_pack", || crate::tabs::fd::Dialog::new().add_filter("Kiln C# package", &["gz"])); }
+                    if crate::theme::btn(ui, "Download C#").on_hover_text(format!("The C# engine from Kiln's download page, the .NET SDK ({} MB, from Microsoft) and the C# checker ({} MB, from nuget.org)", install::SDK_MB, install::ROSLYN_MB)).clicked() { let wake = ui.ctx().clone(); install::start(setup.clone(), None, move || wake.request_repaint()); self.csharp_busy = true; }
+                    if crate::theme::btn(ui, "Install from a file…").on_hover_text("Use a Kiln C# package you already have").clicked() { fd::pick("csharp_pack", || crate::tabs::fd::Dialog::new().add_filter("Kiln C# package", &["gz"])); }
                 }
                 if have > 0 && !working && ui.button(eframe::egui::RichText::new("Remove C#…").color(crate::theme::DANGER)).clicked() { self.remove_csharp = true; }
             });
@@ -292,7 +292,7 @@ impl Storage {
         let window = egui::Modal::new(egui::Id::new("storage_remove_csharp")).show(ctx, |ui| {
             ui.set_width(420.0); ui.heading("Remove C#?");
             ui.add(egui::Label::new("The C# engine, the .NET SDK and the checker that Kiln installed are deleted. Your games and scripts stay. C# games will not run until you add C# again.").wrap());
-            ui.horizontal(|ui| { if ui.button(RichText::new("Remove").color(theme::DANGER)).clicked() { go = true; } if ui.button("Keep").clicked() { close = true; } });
+            ui.horizontal(|ui| { if ui.button(RichText::new("Remove").color(theme::DANGER)).clicked() { go = true; } if crate::theme::btn(ui, "Keep").clicked() { close = true; } });
         });
         if go {
             match crate::csharp::install::remove(&crate::csharp::Setup::at(&data)) {
@@ -328,7 +328,7 @@ impl Storage {
                     .size(16.0)
                     .color(theme::BONE),
                 );
-                if self.loading.is_none() && ui.button("Measure again").clicked() {
+                if self.loading.is_none() && crate::theme::btn(ui, "Measure again").clicked() {
                     let ctx = ui.ctx().clone();
                     self.refresh(&ctx);
                 }
@@ -377,7 +377,7 @@ impl Storage {
                                     self.open.push(shelf.title);
                                 }
                             }
-                            if ui.button("Open folder").on_hover_text(first.display().to_string()).clicked() {
+                            if crate::theme::btn(ui, "Open folder").on_hover_text(first.display().to_string()).clicked() {
                                 let at =
                                     if first.is_dir() { first.clone() } else { first.parent().map(Path::to_path_buf).unwrap_or_default() };
                                 ui.ctx().open_url(egui::OpenUrl::new_tab(format!("file://{}", at.display())));
@@ -419,7 +419,7 @@ impl Storage {
                     if ui.button(RichText::new("Delete").color(theme::DANGER)).clicked() {
                         go = true;
                     }
-                    if ui.button("Keep it").clicked() {
+                    if crate::theme::btn(ui, "Keep it").clicked() {
                         close = true;
                     }
                 });

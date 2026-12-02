@@ -106,7 +106,7 @@ impl Rig2d {
                     self.x.cv.vis[i] = on;
                 }
             }
-            if ui.button("Fit (H)").on_hover_text("Fit the view to the selected keys (or all visible channels)").clicked() {
+            if crate::theme::btn(ui, "Fit (H)").on_hover_text("Fit the view to the selected keys (or all visible channels)").clicked() {
                 self.x.cv.fit_pending = true;
             }
             ui.separator();

@@ -898,7 +898,7 @@ pub fn controls(ui: &mut egui::Ui, p: &mut Prop, todo: &mut Vec<&'static str>) {
         });
         ui.horizontal(|ui| {
             ui.add(crate::theme::drag_value(&mut p.look.seed).prefix("Seed "));
-            if ui.button("Random body").clicked() {
+            if crate::theme::btn(ui, "Random body").clicked() {
                 let seed = p.look.seed;
                 random_body(p, seed);
                 p.look.seed = seed.wrapping_add(1);
@@ -917,12 +917,12 @@ pub fn controls(ui: &mut egui::Ui, p: &mut Prop, todo: &mut Vec<&'static str>) {
     });
     part(ui, "Makeup and skin", |ui| {
         ui.horizontal_wrapped(|ui| {
-            if ui.button("Skin picture…").on_hover_text("A picture wrapped round the body: see-through parts keep the skin tone").clicked()
+            if crate::theme::btn(ui, "Skin picture…").on_hover_text("A picture wrapped round the body: see-through parts keep the skin tone").clicked()
             {
                 super::skin::forget(&p.look.skin_image);
                 todo.push("skin_image");
             }
-            if ui.button("Save template…").on_hover_text("The body's outline to paint over").clicked() {
+            if crate::theme::btn(ui, "Save template…").on_hover_text("The body's outline to paint over").clicked() {
                 todo.push("skin_template");
             }
             if !p.look.skin_image.is_empty() && crate::theme::small(ui, crate::theme::danger("Remove")).clicked() {

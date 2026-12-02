@@ -361,7 +361,7 @@ impl Engine {
                     ui.label("This project has no scenes yet. Make one with File, New scene.");
                 }
             });
-            if ui.button("Cancel").clicked() {
+            if crate::theme::btn(ui, "Cancel").clicked() {
                 close = true;
             }
         });

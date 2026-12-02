@@ -316,7 +316,7 @@ impl BuildTab {
         let mut rerun = false;
         egui::Window::new("Problems").open(&mut open).default_size([420.0, 320.0]).resizable(true).show(ctx, |ui| {
             ui.horizontal(|ui| {
-                if ui.button("Check again").clicked() {
+                if crate::theme::btn(ui, "Check again").clicked() {
                     rerun = true;
                 }
                 if crate::forge_ui::toggle(

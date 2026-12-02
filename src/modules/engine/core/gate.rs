@@ -175,15 +175,15 @@ impl Engine {
                                 crate::tabs::mailbox::post("workspace", "home", String::new());
                             }
                             ui.add_space(8.0);
-                            if ui.button("New project…").clicked() {
+                            if crate::theme::btn(ui, "New project…").clicked() {
                                 crate::tabs::mailbox::post("workspace", "new", String::new());
                             }
-                            if ui.button("Import a Godot project…").clicked() {
+                            if crate::theme::btn(ui, "Import a Godot project…").clicked() {
                                 crate::tabs::mailbox::post("workspace", "import", String::new());
                             }
                             if let Some(open_now) = self.proj.clone() {
                                 ui.add_space(8.0);
-                                if ui.button("Back to the open game").clicked() {
+                                if crate::theme::btn(ui, "Back to the open game").clicked() {
                                     open = Some(open_now);
                                 }
                             }
@@ -246,10 +246,10 @@ impl Engine {
                                 }
                             }
                             ui.add_space(12.0);
-                            if ui.button("Add another game…").clicked() {
+                            if crate::theme::btn(ui, "Add another game…").clicked() {
                                 template = Some(0);
                             }
-                            if ui.button("Show me around").on_hover_text("Five short notes on where things are").clicked() {
+                            if crate::theme::btn(ui, "Show me around").on_hover_text("Five short notes on where things are").clicked() {
                                 self.xf.x.gate.tour = Some(0);
                             }
                         }

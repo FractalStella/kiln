@@ -187,7 +187,7 @@ pub(crate) fn editor_with(ui: &mut egui::Ui, id: egui::Id, label: &str, text: &s
                         if !choices.is_empty() {
                             ui.menu_button("▾", |ui| {
                                 egui::ScrollArea::vertical().max_height(240.0).show(ui, |ui| {
-                                    if ui.button("<empty>").clicked() {
+                                    if crate::theme::btn(ui, "<empty>").clicked() {
                                         literal.items[i] = "null".to_string();
                                         ui.close();
                                     }
@@ -216,7 +216,7 @@ pub(crate) fn editor_with(ui: &mut egui::Ui, id: egui::Id, label: &str, text: &s
                 literal.items.remove(i);
             }
         });
-        if ui.button("+ Add").clicked() {
+        if crate::theme::btn(ui, "+ Add").clicked() {
             let next = if choices.is_empty() { blank_for(&literal) } else { "null".to_string() };
             literal.items.push(next);
         }

@@ -113,7 +113,7 @@ impl Engine {
                 };
                 label.context_menu(|ui| {
                     let clip_id = egui::Id::new("insp_clip");
-                    if item.t != 24 && ui.button("Copy Value").clicked() {
+                    if item.t != 24 && crate::theme::btn(ui, "Copy Value").clicked() {
                         ui.ctx().copy_text(item.s.clone());
                         ui.data_mut(|d| d.insert_temp(clip_id, (item.t, item.s.clone())));
                         ui.close();
@@ -125,7 +125,7 @@ impl Engine {
                         }
                         ui.close();
                     }
-                    if ui.button("Copy Property Path").clicked() {
+                    if crate::theme::btn(ui, "Copy Property Path").clicked() {
                         ui.ctx().copy_text(item.n.clone());
                         ui.close();
                     }

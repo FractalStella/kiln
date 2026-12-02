@@ -83,7 +83,7 @@ impl Pose {
             }
         }
         if self.pending.is_some() { ui.horizontal(|ui| { ui.spinner(); ui.label(egui::RichText::new("Reading the figure…").small().color(theme::BONE3)); }); }
-        else if ui.button("Import figure…").on_hover_text("Your own character to pose: .glb, .gltf, .obj, or .fbx / .blend (.blend is read through Blender). It should stand in a T- or A-pose").clicked() {
+        else if crate::theme::btn(ui, "Import figure…").on_hover_text("Your own character to pose: .glb, .gltf, .obj, or .fbx / .blend (.blend is read through Blender). It should stand in a T- or A-pose").clicked() {
             fd::pick("pose_fig", || crate::tabs::fd::Dialog::new().for_module(Some("pose")).set_title("A character to pose (standing in a T- or A-pose)").add_filter("Characters", &["glb", "gltf", "vrm", "obj", "fbx", "blend"])); }
         if !crate::blender::ready() {
             ui.add(
@@ -110,7 +110,7 @@ impl Pose {
         }
         theme::section(ui, "Your meshes");
         ui.horizontal_wrapped(|ui| {
-            if ui.button("Import…").on_hover_text("A .glb, .gltf or .obj file").clicked() {
+            if crate::theme::btn(ui, "Import…").on_hover_text("A .glb, .gltf or .obj file").clicked() {
                 fd::pick("pose_mesh", || {
                     crate::tabs::fd::Dialog::new()
                         .for_module(Some("pose"))
@@ -221,10 +221,10 @@ impl Pose {
                         }
                     });
                     ui.horizontal(|ui| {
-                        if ui.button("Mirror").on_hover_text("Swap left and right (M)").clicked() {
+                        if crate::theme::btn(ui, "Mirror").on_hover_text("Swap left and right (M)").clicked() {
                             todo.push("mirror");
                         }
-                        if ui.button("Reset").on_hover_text("Back to standing").clicked() {
+                        if crate::theme::btn(ui, "Reset").on_hover_text("Back to standing").clicked() {
                             preset_i = Some(0);
                         }
                     });
@@ -244,7 +244,7 @@ impl Pose {
                                     .hint_text("name this pose")
                                     .desired_width(ui.available_width() - 60.0),
                             );
-                            if ui.button("Save").on_hover_text("Keep this pose for any figure").clicked() && !st.name.trim().is_empty() {
+                            if crate::theme::btn(ui, "Save").on_hover_text("Keep this pose for any figure").clicked() && !st.name.trim().is_empty() {
                                 let mut v = p.pose.clone();
                                 v.resize(17, [0.0; 3]);
                                 st.poses.insert(st.name.trim().to_string(), v);
@@ -333,7 +333,7 @@ impl Pose {
                         }
                         ui.horizontal(|ui| {
                             ui.add(theme::drag_value(&mut st.t).range(0.0..=600.0).speed(0.05).suffix(" s"));
-                            if ui.button("Key this pose").on_hover_text("Add a keyframe at this time").clicked() {
+                            if crate::theme::btn(ui, "Key this pose").on_hover_text("Add a keyframe at this time").clicked() {
                                 let mut v = p.pose.clone();
                                 v.resize(17, [0.0; 3]);
                                 st.keys.retain(|k| (k.0 - st.t).abs() > 1e-4);
@@ -363,7 +363,7 @@ impl Pose {
                                     .hint_text("clip name")
                                     .desired_width(ui.available_width() - 100.0),
                             );
-                            if ui.button("Save clip").clicked() && !st.clip_name.trim().is_empty() && !st.keys.is_empty() {
+                            if crate::theme::btn(ui, "Save clip").clicked() && !st.clip_name.trim().is_empty() && !st.keys.is_empty() {
                                 st.clips.insert(st.clip_name.trim().to_string(), st.keys.clone());
                                 st.msg = match clips::save_all(&st.poses, &st.clips) {
                                     Ok(_) => format!("Saved clip {}", st.clip_name.trim()),
@@ -413,10 +413,10 @@ impl Pose {
                             {
                                 todo.push("pose_glb");
                             }
-                            if ui.button("(.vrm)").clicked() {
+                            if crate::theme::btn(ui, "(.vrm)").clicked() {
                                 todo.push("pose_vrm");
                             }
-                            if ui.button("(.fbx)").clicked() {
+                            if crate::theme::btn(ui, "(.fbx)").clicked() {
                                 todo.push("pose_fbx");
                             }
                         });
@@ -660,7 +660,7 @@ impl Pose {
                         dv(ui, &mut p.rot[1], 1.0, "°");
                         dv(ui, &mut p.rot[2], 1.0, "°");
                     });
-                    if ui.button("To floor").on_hover_text("Stand it on the floor").clicked() {
+                    if crate::theme::btn(ui, "To floor").on_hover_text("Stand it on the floor").clicked() {
                         todo.push("floor");
                     }
                     if !mann {

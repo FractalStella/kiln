@@ -227,9 +227,9 @@ impl Rig2d {
             ui.add_space(4.0);
             ui.horizontal(|ui| {
                 if images && ui.button(if files.len() == 1 { "Add as a new layer" } else { "Add as new layers" }).on_hover_text("Keeps the current rig and adds the picture(s) on top").clicked() { act = Some(1); }
-                if files.len() == 1 && super::sync::syncable(&files[0]) && ui.button("Follow it as the rig's source").on_hover_text("Keeps the current rig and links it to this file: saving the file updates the layers (bones, weights and keys stay)").clicked() { act = Some(3); }
-                if files.len() == 1 && ui.button("Replace the current rig").on_hover_text("Closes the current rig and opens this file instead. Save first (Ctrl+S) if you want to keep it.").clicked() { act = Some(2); }
-                if ui.button("Cancel  (Esc)").clicked() { act = Some(0); }
+                if files.len() == 1 && super::sync::syncable(&files[0]) && crate::theme::btn(ui, "Follow it as the rig's source").on_hover_text("Keeps the current rig and links it to this file: saving the file updates the layers (bones, weights and keys stay)").clicked() { act = Some(3); }
+                if files.len() == 1 && crate::theme::btn(ui, "Replace the current rig").on_hover_text("Closes the current rig and opens this file instead. Save first (Ctrl+S) if you want to keep it.").clicked() { act = Some(2); }
+                if crate::theme::btn(ui, "Cancel  (Esc)").clicked() { act = Some(0); }
             });
         });
         match act {

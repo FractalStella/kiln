@@ -260,7 +260,7 @@ impl Animator {
             }
             r.clone().on_hover_text(format!("{}  ·  {:.2} s\nDrag to move, double-click to rename, right-click for more", m.name, m.t));
             r.context_menu(|ui| {
-                if ui.button("Rename").clicked() {
+                if crate::theme::btn(ui, "Rename").clicked() {
                     rename = Some((i, m.name.clone()));
                     ui.close();
                 }
@@ -299,11 +299,11 @@ impl Animator {
                         keep = false;
                     }
                     ui.horizontal(|ui| {
-                        if ui.button("OK").clicked() {
+                        if crate::theme::btn(ui, "OK").clicked() {
                             save = true;
                             keep = false;
                         }
-                        if ui.button("Cancel").clicked() {
+                        if crate::theme::btn(ui, "Cancel").clicked() {
                             keep = false;
                         }
                     });
@@ -349,7 +349,7 @@ impl Animator {
                 }
             });
             ui.separator();
-            if ui.button("Add a marker at the playhead").clicked() {
+            if crate::theme::btn(ui, "Add a marker at the playhead").clicked() {
                 self.ex.key_menu = None;
                 ui.close();
                 ui.ctx().data_mut(|d| d.insert_temp(egui::Id::unique("anim_add_marker"), true));
@@ -609,7 +609,7 @@ impl Animator {
                 changed = true;
             }
             let source = self.sel.objs.iter().copied().find(|o| *o != id);
-            if ui.button("Add a driver").on_hover_text("Select the source object too (Shift+click) to start from it").clicked() {
+            if crate::theme::btn(ui, "Add a driver").on_hover_text("Select the source object too (Shift+click) to start from it").clicked() {
                 let source = source.unwrap_or(id);
                 let slot = real.obj(id).and_then(|o| o.morphs.first()).map_or(Slot::Pos(1), |m| Slot::Morph(m.name.clone()));
                 let formula = if matches!(slot, Slot::Morph(_)) { "clamp(x/90, 0, 1)" } else { "x" };

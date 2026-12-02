@@ -1054,7 +1054,7 @@ impl BuildTab {
         if self.tool != Tool::Bone {
             ui.horizontal_wrapped(|ui| {
                 ui.small("Skeleton edits do not bend the mesh.");
-                if ui.button("Use the Bone tool").clicked() {
+                if crate::theme::btn(ui, "Use the Bone tool").clicked() {
                     self.set_tool(Tool::Bone);
                 }
             });
@@ -1063,10 +1063,10 @@ impl BuildTab {
             .on_hover_text("Changes to one side are repeated on the matching bone of the other side");
         let chosen = bones_in(scene, &self.sel.objs);
         ui.horizontal_wrapped(|ui| {
-            if ui.button("Extrude").on_hover_text("E with the Bone tool: a new bone from the tip").clicked() {
+            if crate::theme::btn(ui, "Extrude").on_hover_text("E with the Bone tool: a new bone from the tip").clicked() {
                 self.start_extrude(scene);
             }
-            if ui.button("Duplicate").on_hover_text("Shift+D").clicked() {
+            if crate::theme::btn(ui, "Duplicate").on_hover_text("Shift+D").clicked() {
                 let new = duplicate_bones(scene, &chosen);
                 self.sel.set_objs(new, scene);
                 finish_edit(scene);
@@ -1086,7 +1086,7 @@ impl BuildTab {
             if self.rg.pieces < 2 {
                 self.rg.pieces = 2;
             }
-            if ui.button("Subdivide into").clicked() {
+            if crate::theme::btn(ui, "Subdivide into").clicked() {
                 let n = self.rg.pieces;
                 let mut made = vec![];
                 self.bone_edit(scene, "subdivide bone", |s, _| {
@@ -1100,12 +1100,12 @@ impl BuildTab {
         });
         if chosen.len() > 1 {
             ui.horizontal_wrapped(|ui| {
-                if ui.button("Parent to active, connected").on_hover_text("Ctrl+P").clicked() {
+                if crate::theme::btn(ui, "Parent to active, connected").on_hover_text("Ctrl+P").clicked() {
                     self.bone_edit(scene, "parent bones", |s, _| {
                         parent_bones(s, &chosen, id, true);
                     });
                 }
-                if ui.button("Keep offset").on_hover_text("Ctrl+Shift+P").clicked() {
+                if crate::theme::btn(ui, "Keep offset").on_hover_text("Ctrl+Shift+P").clicked() {
                     self.bone_edit(scene, "parent bones", |s, _| {
                         parent_bones(s, &chosen, id, false);
                     });
@@ -1128,7 +1128,7 @@ impl BuildTab {
                         }
                     });
                 }
-                if ui.button("Clear parent").on_hover_text("Alt+P").clicked() {
+                if crate::theme::btn(ui, "Clear parent").on_hover_text("Alt+P").clicked() {
                     self.bone_edit(scene, "clear parent", |s, _| {
                         unparent(s, &[id], false);
                     });
@@ -1185,20 +1185,20 @@ impl BuildTab {
         });
         ui.separator();
         ui.horizontal_wrapped(|ui| {
-            if ui.button("Add .L / .R").on_hover_text("Names the selected bones by which side they are on").clicked() {
+            if crate::theme::btn(ui, "Add .L / .R").on_hover_text("Names the selected bones by which side they are on").clicked() {
                 let n = side_names(scene, &chosen);
                 if n > 0 {
                     self.commit(scene, "name bone sides");
                 }
                 self.toast(format!("Named {n} bones"));
             }
-            if ui.button("Swap .L and .R").clicked() {
+            if crate::theme::btn(ui, "Swap .L and .R").clicked() {
                 let n = flip_names(scene, &chosen);
                 if n > 0 {
                     self.commit(scene, "flip bone names");
                 }
             }
-            if ui.button("Symmetrize").on_hover_text("Builds or updates the other side from the selected bones").clicked() {
+            if crate::theme::btn(ui, "Symmetrize").on_hover_text("Builds or updates the other side from the selected bones").clicked() {
                 let list = chosen.clone();
                 let mut n = 0;
                 self.bone_edit(scene, "symmetrize skeleton", |s, _| {
@@ -1241,7 +1241,7 @@ impl BuildTab {
             }
         });
         ui.horizontal_wrapped(|ui| {
-            if ui.button("Copy").on_hover_text("Ctrl+C with the Pose tool").clicked() {
+            if crate::theme::btn(ui, "Copy").on_hover_text("Ctrl+C with the Pose tool").clicked() {
                 self.rg.clip = copy_pose(scene, &chosen);
                 self.toast(format!("Copied the pose of {} bones", self.rg.clip.len()));
             }
@@ -1387,11 +1387,11 @@ impl BuildTab {
                     }
                     cons::Kind::ChildOf => {
                         ui.horizontal(|ui| {
-                            if ui.button("Set inverse").on_hover_text("Stay where it is now and follow from here").clicked() {
+                            if crate::theme::btn(ui, "Set inverse").on_hover_text("Stay where it is now and follow from here").clicked() {
                                 c.keep = c.target.map(|t| cons::child_keep(scene, t));
                                 commit = true;
                             }
-                            if ui.button("Clear inverse").clicked() {
+                            if crate::theme::btn(ui, "Clear inverse").clicked() {
                                 c.keep = None;
                                 commit = true;
                             }
@@ -1472,7 +1472,7 @@ impl BuildTab {
         });
         ui.horizontal(|ui| {
             ui.add(egui::TextEdit::singleline(&mut self.rg.new_group).desired_width(120.0).hint_text("New group name"));
-            if ui.button("Add group").clicked() {
+            if crate::theme::btn(ui, "Add group").clicked() {
                 let gid = scene.bone_groups.iter().map(|g| g.id + 1).max().unwrap_or(1);
                 let name = if self.rg.new_group.trim().is_empty() { format!("Group {gid}") } else { self.rg.new_group.trim().to_string() };
                 scene.bone_groups.push(BoneGroup { id: gid, name, colour: COLOURS[(gid as usize) % COLOURS.len()], hidden: false });

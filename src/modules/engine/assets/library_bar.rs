@@ -148,11 +148,11 @@ impl Engine {
                 }
             });
             ui.separator();
-            if ui.button("Search text…").on_hover_text("Find text in every script and scene  Ctrl+Shift+F").clicked() {
+            if crate::theme::btn(ui, "Search text…").on_hover_text("Find text in every script and scene  Ctrl+Shift+F").clicked() {
                 acts.push(Act::Dlg(Dlg::FindFiles { q: String::new(), results: vec![] }));
                 ui.close();
             }
-            if ui.button("Asset library…").on_hover_text("Browse community add-ons and install them into this project").clicked() {
+            if crate::theme::btn(ui, "Asset library…").on_hover_text("Browse community add-ons and install them into this project").clicked() {
                 self.xf.x.assets.open = true;
                 ui.close();
             }
@@ -186,22 +186,22 @@ impl Engine {
         egui::containers::menu::MenuButton::from_button(button).ui(ui, |ui| {
             super::library::new_scene_menu(ui, here, acts);
             ui.separator();
-            if ui.button("Folder...").clicked() {
+            if crate::theme::btn(ui, "Folder...").clicked() {
                 acts.push(Act::Dlg(Dlg::NewFolder { dir: here.to_path_buf(), name: "folder".into() }));
                 ui.close();
             }
             self.add_editor_menu(ui);
-            if ui.button("Script...").on_hover_text("Write a new script in Ember or GDScript").clicked() {
+            if crate::theme::btn(ui, "Script...").on_hover_text("Write a new script in Ember or GDScript").clicked() {
                 acts.push(Act::NewScript(None));
                 ui.close();
             }
-            if ui.button("Shader (code)").on_hover_text("A text shader with a live preview").clicked() {
+            if crate::theme::btn(ui, "Shader (code)").on_hover_text("A text shader with a live preview").clicked() {
                 if let Some(file) = self.new_text_shader(here) {
                     acts.push(Act::OpenFile(file));
                 }
                 ui.close();
             }
-            if ui.button("Visual shader (nodes)").on_hover_text("Build a shader by wiring nodes").clicked() {
+            if crate::theme::btn(ui, "Visual shader (nodes)").on_hover_text("Build a shader by wiring nodes").clicked() {
                 self.new_visual_shader(here);
                 ui.close();
             }

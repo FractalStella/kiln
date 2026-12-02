@@ -719,7 +719,7 @@ impl BuildTab {
                 });
                 ui.add_space(4.0);
                 if self.rendering.film.is_some() {
-                    if ui.button("Stop the animation").clicked() {
+                    if crate::theme::btn(ui, "Stop the animation").clicked() {
                         self.rendering.film = None;
                         self.rendering.tracing = None;
                         self.still.status = "Stopped".into();

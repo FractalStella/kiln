@@ -214,10 +214,10 @@ impl Rig2d {
         let Some(doc) = &self.doc else { return };
         let ids: Vec<u32> = doc.ext.rigx.drives.iter().map(|d| d.id).collect();
         ui.horizontal_wrapped(|ui| {
-            if ui.button("+ Slider").on_hover_text("1D drive: one value between min and max").clicked() {
+            if crate::theme::btn(ui, "+ Slider").on_hover_text("1D drive: one value between min and max").clicked() {
                 self.new_drive(false);
             }
-            if ui.button("+ 2D handle").on_hover_text("2D drive: an X / Y pad").clicked() {
+            if crate::theme::btn(ui, "+ 2D handle").on_hover_text("2D drive: an X / Y pad").clicked() {
                 self.new_drive(true);
             }
             ui.menu_button("Presets", |ui| {
@@ -522,7 +522,7 @@ impl Rig2d {
                 changed = true;
                 committed = true;
             }
-            if ui.button("Grid 3x3").on_hover_text("Min / default / max on every axis").clicked() {
+            if crate::theme::btn(ui, "Grid 3x3").on_hover_text("Min / default / max on every axis").clicked() {
                 nd.kx = vec![nd.min[0], nd.def[0], nd.max[0]];
                 nd.kx.dedup_by(|a, b| (*a - *b).abs() < 1e-6);
                 if nd.two_d {
@@ -533,7 +533,7 @@ impl Rig2d {
                 changed = true;
                 committed = true;
             }
-            if ui.button("Grid 5x5").on_hover_text("Five key positions per axis (clears the bindings)").clicked() {
+            if crate::theme::btn(ui, "Grid 5x5").on_hover_text("Five key positions per axis (clears the bindings)").clicked() {
                 let five = |lo: f32, hi: f32| (0..5).map(|i| lo + (hi - lo) * i as f32 / 4.0).collect::<Vec<f32>>();
                 nd.kx = five(nd.min[0], nd.max[0]);
                 if nd.two_d {
@@ -565,7 +565,7 @@ impl Rig2d {
                 self.commit();
                 self.status = format!("drive '{}' keyed at {:.2}s", d.name, self.t);
             }
-            if ui.button("Reset").clicked() {
+            if crate::theme::btn(ui, "Reset").clicked() {
                 self.set_drive_value(id, d.def);
                 self.commit();
             }
@@ -604,16 +604,16 @@ impl Rig2d {
                 }
             });
             ui.horizontal_wrapped(|ui| {
-                if ui.button("Record binding for selected").clicked() {
+                if crate::theme::btn(ui, "Record binding for selected").clicked() {
                     self.record_binding(id, true);
                 }
-                if ui.button("Record all touched").clicked() {
+                if crate::theme::btn(ui, "Record all touched").clicked() {
                     self.record_binding(id, false);
                 }
-                if ui.button("Cancel posing").on_hover_text("Throw the edits away and restore the neutral pose").clicked() {
+                if crate::theme::btn(ui, "Cancel posing").on_hover_text("Throw the edits away and restore the neutral pose").clicked() {
                     self.stop_posing(true);
                 }
-                if ui.button("Finish").on_hover_text("Stop posing (keeps the current base pose)").clicked() {
+                if crate::theme::btn(ui, "Finish").on_hover_text("Stop posing (keeps the current base pose)").clicked() {
                     self.stop_posing(false);
                 }
             });
@@ -760,21 +760,21 @@ impl Rig2d {
                             add = Some(Prop::Node { id: n, ch: c });
                         }
                     }
-                    if ui.button("Visible").clicked() {
+                    if crate::theme::btn(ui, "Visible").clicked() {
                         add = Some(Prop::Visible(n));
                     }
-                    if doc.is_switch(n) && ui.button("Switch option").clicked() {
+                    if doc.is_switch(n) && crate::theme::btn(ui, "Switch option").clicked() {
                         add = Some(Prop::Switch(n));
                     }
                     if let Some(l) = doc.layer(n) {
-                        if ui.button("Mesh deform").clicked() {
+                        if crate::theme::btn(ui, "Mesh deform").clicked() {
                             add = Some(Prop::Ffd(n));
                         }
                         ui.menu_button("Effect parameter", |ui| {
                             for f in &l.fx {
                                 let Some(def) = fx_def(&f.ty) else { continue };
                                 ui.label(egui::RichText::new(def.label).small().weak());
-                                if ui.button("amount").clicked() {
+                                if crate::theme::btn(ui, "amount").clicked() {
                                     add = Some(Prop::Fx { node: n, fx: f.id, key: "amount".into() });
                                     ui.close();
                                 }
@@ -805,7 +805,7 @@ impl Rig2d {
                             for it in &e.stack.items {
                                 let Some(tp) = it.template() else { continue };
                                 ui.label(egui::RichText::new(tp.label).small().weak());
-                                if ui.button("amount").clicked() {
+                                if crate::theme::btn(ui, "amount").clicked() {
                                     add = Some(Prop::Effect(crate::screenfx::stack::FxStack::anim_name(
                                         &crate::screenfx::rigdoc::prefix(n),
                                         it.uid,

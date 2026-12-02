@@ -296,7 +296,7 @@ pub(super) fn new_script_window(
                     }
                 }
             });
-            if ui.button("Cancel").clicked() {
+            if crate::theme::btn(ui, "Cancel").clicked() {
                 close = true;
             }
         });
@@ -363,11 +363,11 @@ impl Engine {
             });
             ui.add(egui::Label::new(RichText::new(item.rp.clone()).size(11.0).color(theme::BONE3)).truncate());
             ui.horizontal_wrapped(|ui| {
-                if ui.button("Edit script").on_hover_text("Open the script in the editor").clicked() {
+                if crate::theme::btn(ui, "Edit script").on_hover_text("Open the script in the editor").clicked() {
                     acts.push(Act::OpenFile(source.clone()));
                 }
                 self.attach_menu(ui, acts, &project);
-                if ui.button("Detach").on_hover_text("Remove the script from this node (the file is kept)").clicked() {
+                if crate::theme::btn(ui, "Detach").on_hover_text("Remove the script from this node (the file is kept)").clicked() {
                     acts.push(Act::SetProp("script".into(), String::new()));
                 }
             });
@@ -559,7 +559,7 @@ impl Engine {
                 }
                 let response = response.on_hover_ui(|ui| super::file_kinds::hover_preview(ui, &entry.path));
                 response.context_menu(|ui| {
-                    if ui.button("Open").clicked() {
+                    if crate::theme::btn(ui, "Open").clicked() {
                         acts.push(Act::OpenFile(entry.path.clone()));
                         ui.close();
                     }
@@ -574,14 +574,14 @@ impl Engine {
                         }
                         ui.close();
                     }
-                    if ui.button("Rename...").clicked() {
+                    if crate::theme::btn(ui, "Rename...").clicked() {
                         acts.push(Act::Dlg(Dlg::RenameFile {
                             path: entry.path.clone(),
                             name: entry.path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(),
                         }));
                         ui.close();
                     }
-                    if ui.button("Find where it is used").clicked() {
+                    if crate::theme::btn(ui, "Find where it is used").clicked() {
                         acts.push(Act::FindUses(res_path(&project, &runtime_for(&entry.path).unwrap_or_else(|_| entry.path.clone()))));
                         ui.close();
                     }

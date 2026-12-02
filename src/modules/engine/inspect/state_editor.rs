@@ -69,7 +69,7 @@ impl Engine {
                         ui.selectable_value(&mut self.xf.x.states.new_anim, name.clone(), name);
                     }
                 });
-            if ui.button("+ State").clicked() && !self.xf.x.states.new_name.trim().is_empty() {
+            if crate::theme::btn(ui, "+ State").clicked() && !self.xf.x.states.new_name.trim().is_empty() {
                 let name: String = self.xf.x.states.new_name.trim().to_string();
                 let animation: String = self.xf.x.states.new_anim.clone();
                 let taken: Vec<(f32, f32)> = data["states"]

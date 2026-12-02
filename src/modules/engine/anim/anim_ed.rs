@@ -235,7 +235,7 @@ impl Engine {
             ui.separator();
             ui.horizontal_wrapped(|ui| {
                 ui.add(egui::TextEdit::singleline(&mut self.xf.x.anim.new_library).hint_text("library name").desired_width(130.0));
-                if ui.button("Add empty library").clicked() {
+                if crate::theme::btn(ui, "Add empty library").clicked() {
                     calls.push(json!([player, "add", self.xf.x.anim.new_library.trim(), "", ""]));
                 }
                 ui.menu_button("Load a library file ▾", |ui| {
@@ -606,7 +606,7 @@ impl Engine {
                 }
                 ui.data_mut(|d| d.insert_temp(id, text));
             }
-            if ui.button("Unlink").clicked() {
+            if crate::theme::btn(ui, "Unlink").clicked() {
                 acts.push(Act::Call("sm_disconnect", json!([selected, from, to]), Rk::Quiet));
                 acts.push(Act::PickLink(None));
             }

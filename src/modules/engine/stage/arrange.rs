@@ -136,7 +136,7 @@ impl Engine {
                     centre = true;
                     ui.close();
                 }
-                if ui.button("Zoom to 100%").on_hover_text("One game pixel is one screen pixel of the view").clicked() {
+                if crate::theme::btn(ui, "Zoom to 100%").on_hover_text("One game pixel is one screen pixel of the view").clicked() {
                     full_size = true;
                     ui.close();
                 }
@@ -155,7 +155,7 @@ impl Engine {
                 self.xf.x.arrange.transform = Some(NO_CHANGE);
                 ui.close();
             }
-            if ui.button("Snap settings…").clicked() {
+            if crate::theme::btn(ui, "Snap settings…").clicked() {
                 self.xf.x.arrange.snap_open = true;
                 ui.close();
             }

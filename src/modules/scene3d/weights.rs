@@ -817,10 +817,10 @@ impl BuildTab {
             self.commit(scene, "mirror painting");
         }
         ui.horizontal_wrapped(|ui| {
-            if ui.button("Smooth all").on_hover_text("Softens every joint").clicked() && smooth_all(scene, mesh, 1) {
+            if crate::theme::btn(ui, "Smooth all").on_hover_text("Softens every joint").clicked() && smooth_all(scene, mesh, 1) {
                 self.commit(scene, "smooth weights");
             }
-            if ui.button("Normalise all").on_hover_text("Every corner's weights add up to one. Locked bones keep theirs").clicked() {
+            if crate::theme::btn(ui, "Normalise all").on_hover_text("Every corner's weights add up to one. Locked bones keep theirs").clicked() {
                 if let Some(mut skin) = scene.obj(mesh).and_then(|o| o.skin.clone()) {
                     let locked: Vec<u16> =
                         skin.joints.iter().enumerate().filter(|(_, j)| self.wp.locked.contains(j)).map(|(i, _)| i as u16).collect();
@@ -843,7 +843,7 @@ impl BuildTab {
                     self.commit(scene, "normalise weights");
                 }
             }
-            if ui.button("Clean").on_hover_text("Drops weights under 2% so each corner follows fewer bones").clicked() {
+            if crate::theme::btn(ui, "Clean").on_hover_text("Drops weights under 2% so each corner follows fewer bones").clicked() {
                 let n = clean(scene, mesh, 0.02);
                 if n > 0 {
                     self.commit(scene, "clean weights");
@@ -861,7 +861,7 @@ impl BuildTab {
                 }
                 self.toast(format!("Mirrored {n} corners"));
             }
-            if ui.button("Automatic again").on_hover_text("Replaces all painting with automatic weights").clicked() {
+            if crate::theme::btn(ui, "Automatic again").on_hover_text("Replaces all painting with automatic weights").clicked() {
                 let sel = self.sel.clone();
                 self.run(scene, |s, _| ops::auto_skin(s, &sel));
             }
@@ -893,7 +893,7 @@ impl BuildTab {
                 }
             });
         }
-        if ui.button("+ New group").clicked() {
+        if crate::theme::btn(ui, "+ New group").clicked() {
             if let Some(o) = scene.obj_mut(mesh) {
                 let name = super::vgroups::free_name(&o.mesh);
                 o.mesh_mut().groups.push(emesh::VGroup { name, w: vec![] });

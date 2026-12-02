@@ -565,7 +565,7 @@ impl Browse {
                         self.reload();
                     }
                     if self.check_rx.is_some() {
-                        if ui.button("Stop").clicked() {
+                        if crate::theme::btn(ui, "Stop").clicked() {
                             self.stop.store(true, Ordering::Relaxed);
                             self.queue_one.clear();
                         }
@@ -647,7 +647,7 @@ impl Browse {
                                         l: l.clone(),
                                     });
                                 }
-                                if ui.button("Open on itch.io").clicked() {
+                                if crate::theme::btn(ui, "Open on itch.io").clicked() {
                                     open_url(&l.url);
                                 }
                             });

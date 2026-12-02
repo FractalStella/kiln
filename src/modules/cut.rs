@@ -596,7 +596,7 @@ impl Tab for Cut {
                         act_r = Some("pack");
                         ui.close();
                     }
-                    if ui.button("Video size and frame rate…").clicked() {
+                    if crate::theme::btn(ui, "Video size and frame rate…").clicked() {
                         act_r = Some("export_sheet");
                         ui.close();
                     }
