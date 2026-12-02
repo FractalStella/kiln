@@ -1857,6 +1857,32 @@ impl Engine {
                     }
                 }
                 EditorAct::Save => self.save_open_file(f),
+                EditorAct::TrimSpaces | EditorAct::IndentTabs | EditorAct::IndentSpaces => {
+                    let ends_nl = f.text.ends_with('\n');
+                    let lines: Vec<String> = f
+                        .text
+                        .lines()
+                        .map(|line| {
+                            let line = line.trim_end();
+                            let body = line.trim_start_matches([' ', '\t']);
+                            let lead = &line[..line.len() - body.len()];
+                            let width: usize = lead.chars().map(|c| if c == '\t' { 4 } else { 1 }).sum();
+                            match a {
+                                EditorAct::IndentTabs => format!("{}{}{body}", "\t".repeat(width / 4), " ".repeat(width % 4)),
+                                EditorAct::IndentSpaces => format!("{}{body}", " ".repeat(width)),
+                                _ => line.to_string(),
+                            }
+                        })
+                        .collect();
+                    let mut text = lines.join("\n");
+                    if ends_nl {
+                        text.push('\n');
+                    }
+                    if text != f.text {
+                        f.text = text;
+                        f.cursor = f.cursor.min(f.text.chars().count());
+                    }
+                }
                 EditorAct::GotoLine => acts.push(Act::Dlg(Dlg::GotoLine(String::new()))),
                 EditorAct::Breakpoint => {
                     let (l, _) = line_col(&f.text, f.cursor);
@@ -1896,6 +1922,11 @@ impl Engine {
             row(ui, named, "Stop when it starts", "", EditorAct::StopInFunction);
             ui.separator();
             row(ui, true, "Format the file", "Alt+Shift+F", EditorAct::Format);
+            ui.menu_button("Whitespace", |ui| {
+                row(ui, true, "Trim trailing whitespace", "", EditorAct::TrimSpaces);
+                row(ui, true, "Convert indent to tabs", "", EditorAct::IndentTabs);
+                row(ui, true, "Convert indent to spaces", "", EditorAct::IndentSpaces);
+            });
             row(ui, true, "Find in this file", "Ctrl+F", EditorAct::Find(false));
             row(ui, true, "Go to line", "Ctrl+G", EditorAct::GotoLine);
             if sharp && ui.add(egui::Button::new("Quick fixes…").shortcut_text("Ctrl+.")).clicked() {

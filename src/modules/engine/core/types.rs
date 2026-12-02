@@ -194,6 +194,9 @@ pub(super) enum EditorAct {
     Callers,
     Implementations,
     StopInFunction,
+    TrimSpaces,
+    IndentTabs,
+    IndentSpaces,
 }
 
 pub(super) struct OpenFile {
