@@ -100,8 +100,36 @@ impl Engine {
         let now: u64 = forge::secs(std::time::SystemTime::now());
         let content_on: bool = self.content_installed();
         let recent_scenes: Vec<PathBuf> = self.recent_scenes();
-        let scenes: usize = super::panels::scenes_in(&project).len();
-        let kits: usize = super::hub::KITS.iter().filter(|kit| super::hub::kit_state(&project, kit.0) == "Installed").count();
+        // These facts come from disk (project.godot, every kit file, markers): read them every two seconds, not every frame.
+        #[derive(Clone)]
+        struct DiskFacts {
+            scenes: usize,
+            kits: usize,
+            main: Option<String>,
+            size: Option<(i64, i64)>,
+            played: bool,
+            hidden_steps: bool,
+        }
+        let facts: DiskFacts = {
+            let key = egui::Id::new(("home_disk_facts", &project, self.files.len()));
+            let at = ui.input(|i| i.time);
+            match ui.data(|d| d.get_temp::<(f64, DiskFacts)>(key)) {
+                Some((when, facts)) if at - when < 2.0 => facts,
+                _ => {
+                    let facts = DiskFacts {
+                        scenes: super::panels::scenes_in(&project).len(),
+                        kits: super::hub::KITS.iter().filter(|kit| super::hub::kit_state(&project, kit.0) == "Installed").count(),
+                        main: main_scene(&project),
+                        size: window_size(&project),
+                        played: started_marker(&project, "played").exists(),
+                        hidden_steps: started_marker(&project, "hide_start").exists(),
+                    };
+                    ui.data_mut(|d| d.insert_temp(key, (at, facts.clone())));
+                    facts
+                }
+            }
+        };
+        let (scenes, kits): (usize, usize) = (facts.scenes, facts.kits);
         let (cast_n, mom_n, ev_n, lit, problems): (usize, usize, usize, usize, usize) = self
             .hub
             .as_ref()
@@ -116,8 +144,8 @@ impl Engine {
             })
             .unwrap_or_default();
         let scripts: Vec<(std::time::SystemTime, PathBuf)> = script_files(&self.files);
-        let main: Option<String> = main_scene(&project);
-        let size: Option<(i64, i64)> = window_size(&project);
+        let main: Option<String> = facts.main.clone();
+        let size: Option<(i64, i64)> = facts.size;
         let kind: &'static str = super::start::project_kind(&project);
         let git = self.xf.x.git.get(&project).cloned();
         let engine_ready: bool = self.host.as_ref().is_some_and(|host| host.is_ready());
@@ -127,8 +155,8 @@ impl Engine {
         }
         let script_problems: usize = self.project_diags.len();
         let mut open_problem: Option<(PathBuf, u32)> = None;
-        let played: bool = started_marker(&project, "played").exists();
-        let hidden_steps: bool = started_marker(&project, "hide_start").exists();
+        let played: bool = facts.played;
+        let hidden_steps: bool = facts.hidden_steps;
         let steps: [(&str, bool); 4] = [
             ("Add a scene", scenes > 0),
             ("Add a script", !scripts.is_empty()),
