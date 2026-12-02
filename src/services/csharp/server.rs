@@ -61,6 +61,7 @@ pub enum Reply {
     Failed { what: &'static str, message: String },
     Places { title: String, spots: Vec<Spot> },
     Symbols { query: String, items: Vec<(String, String, Spot)> },
+    Tokens { file: PathBuf, hash: u64, spans: Vec<(u32, u32, u32, String)> },
 }
 
 enum Want {
@@ -80,6 +81,7 @@ enum Want {
     PrepareCalls(String),
     PrepareTypes(String, bool),
     Symbols(String),
+    Tokens(PathBuf, u64),
 }
 
 struct Doc {
@@ -379,11 +381,30 @@ fn marks_of(items: &Value, text: &str) -> Vec<Mark> {
     marks
 }
 
+pub fn decode_tokens(data: &[u32], legend: &[String], text: &str) -> Vec<(u32, u32, u32, String)> {
+    let mut out = Vec::new();
+    let (mut line, mut start) = (0u32, 0u32);
+    for chunk in data.chunks_exact(5) {
+        let (dl, ds, len, kind) = (chunk[0], chunk[1], chunk[2], chunk[3] as usize);
+        if dl > 0 {
+            line += dl;
+            start = ds;
+        } else {
+            start += ds;
+        }
+        let Some(name) = legend.get(kind) else { continue };
+        let a = from_utf16(text, line, start);
+        let b = from_utf16(text, line, start + len);
+        out.push((line, a, b, name.clone()));
+    }
+    out
+}
+
 fn capabilities() -> Value {
     json!({"workspace": {"configuration": true, "workspaceFolders": true, "diagnostics": {"refreshSupport": true}, "workspaceEdit": {"documentChanges": true}},
         "textDocument": {"diagnostic": {"dynamicRegistration": true}, "synchronization": {"didSave": true},
             "completion": {"completionItem": {"snippetSupport": false, "labelDetailsSupport": true, "resolveSupport": {"properties": ["additionalTextEdits", "documentation", "detail"]}}, "completionList": {"itemDefaults": ["data", "editRange"]}},
-            "hover": {"contentFormat": ["plaintext"]}, "signatureHelp": {"signatureInformation": {"parameterInformation": {"labelOffsetSupport": false}}},
+            "hover": {"contentFormat": ["plaintext"]}, "semanticTokens": {"requests": {"full": true}, "tokenTypes": ["namespace", "type", "class", "enum", "interface", "struct", "typeParameter", "parameter", "variable", "property", "enumMember", "event", "function", "method", "macro", "keyword", "comment", "string", "number", "operator", "decorator"], "tokenModifiers": [], "formats": ["relative"]}, "signatureHelp": {"signatureInformation": {"parameterInformation": {"labelOffsetSupport": false}}},
             "codeAction": {"codeActionLiteralSupport": {"codeActionKind": {"valueSet": ["quickfix", "refactor", "source"]}}, "resolveSupport": {"properties": ["edit"]}, "dataSupport": true}}})
 }
 
@@ -432,6 +453,7 @@ pub struct Server {
     pub language: String,
     pub name: String,
     roslyn: bool,
+    legend: Vec<String>,
 }
 
 impl Drop for Server {
@@ -551,6 +573,7 @@ impl Server {
             language: "csharp".into(),
             name: "C#".into(),
             roslyn: true,
+            legend: vec![],
         }
     }
 
@@ -622,6 +645,7 @@ impl Server {
             language: language.to_string(),
             name: name.to_string(),
             roslyn: false,
+            legend: vec![],
         }
     }
 
@@ -778,6 +802,12 @@ impl Server {
             self.ask("workspace/symbol", json!({"query": query}), Want::Symbols(query.to_string()));
         }
     }
+    pub fn semantic_tokens(&mut self, file: &Path, hash: u64) {
+        if self.ready() && !self.legend.is_empty() && self.docs.contains_key(file) {
+            self.wanted.retain(|_, w| !matches!(w, Want::Tokens(f, _) if f == file));
+            self.ask("textDocument/semanticTokens/full", json!({"textDocument": {"uri": uri(file)}}), Want::Tokens(file.to_path_buf(), hash));
+        }
+    }
     pub fn rename(&mut self, file: &Path, line: usize, col: usize, to: &str) {
         if self.ready() {
             let mut p = self.at(file, line, col);
@@ -909,6 +939,10 @@ impl Server {
         let r = &m["result"];
         match want {
             Want::Initialize => {
+                self.legend = r["capabilities"]["semanticTokensProvider"]["legend"]["tokenTypes"]
+                    .as_array()
+                    .map(|a| a.iter().filter_map(|t| t.as_str().map(String::from)).collect())
+                    .unwrap_or_default();
                 self.send(json!({"method": "initialized", "params": {}}));
                 if self.roslyn {
                     self.send(json!({"method": "project/open", "params": {"projects": [uri(&self.project)]}}));
@@ -1006,6 +1040,12 @@ impl Server {
                 }
             }
             Want::Symbols(query) => self.replies.push(Reply::Symbols { query, items: symbols_of(r) }),
+            Want::Tokens(file, hash) => {
+                let Some(doc) = self.docs.get(&file) else { return };
+                let data: Vec<u32> = r["data"].as_array().map(|a| a.iter().filter_map(|v| v.as_u64().map(|n| n as u32)).collect()).unwrap_or_default();
+                let spans = decode_tokens(&data, &self.legend, &doc.text);
+                self.replies.push(Reply::Tokens { file, hash, spans });
+            }
         }
     }
 }

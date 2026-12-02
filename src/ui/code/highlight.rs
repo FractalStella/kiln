@@ -233,3 +233,62 @@ pub fn zig(p: &egui::Painter, a: egui::Pos2, b: egui::Pos2, c: Color32) {
         p.add(egui::Shape::line(pts, Stroke::new(1.0, c)));
     }
 }
+
+pub fn token_colour(kind: &str) -> Option<Color32> {
+    let c = CODE_COLOURS[(CODE_THEME.load(std::sync::atomic::Ordering::Relaxed) as usize).min(CODE_COLOURS.len() - 1)];
+    Some(match kind {
+        "class" | "struct" | "enum" | "interface" | "type" | "typeParameter" | "delegate" | "recordClass" | "recordStruct" => c[1],
+        "method" | "function" | "extensionMethod" | "macro" => c[5],
+        "enumMember" | "constant" => c[3],
+        "parameter" => Color32::from_rgb(214, 190, 150),
+        "property" | "field" | "event" => theme::BONE2,
+        "namespace" => theme::BONE3,
+        "keyword" | "controlKeyword" => c[0],
+        "string" => c[2],
+        "number" => c[3],
+        "comment" => c[4],
+        "decorator" | "attribute" => c[6],
+        _ => return None,
+    })
+}
+
+pub fn recolor(job: &mut LayoutJob, text: &str, spans: &[(usize, usize, Color32)]) {
+    if spans.is_empty() {
+        return;
+    }
+    let mut bytes: Vec<usize> = text.char_indices().map(|(b, _)| b).collect();
+    bytes.push(text.len());
+    let at = |c: usize| bytes.get(c).copied().unwrap_or(text.len());
+    let mut marks: Vec<(usize, usize, Color32)> = spans.iter().map(|(a, b, c)| (at(*a), at(*b), *c)).filter(|(a, b, _)| b > a).collect();
+    marks.sort_by_key(|m| m.0);
+    let mut out = Vec::with_capacity(job.sections.len() + marks.len() * 2);
+    for sec in job.sections.drain(..) {
+        let (s0, s1) = (sec.byte_range.start.0, sec.byte_range.end.0);
+        let mut cut = s0;
+        for &(a, b, col) in marks.iter().filter(|(a, b, _)| *a < s1 && *b > s0) {
+            let (a, b) = (a.max(s0), b.min(s1));
+            if a > cut {
+                let mut part = sec.clone();
+                part.byte_range = cut.into()..a.into();
+                out.push(part);
+            }
+            if b > a.max(cut) {
+                let mut part = sec.clone();
+                part.byte_range = a.max(cut).into()..b.into();
+                part.format.color = col;
+                out.push(part);
+            }
+            cut = cut.max(b);
+        }
+        if cut < s1 {
+            let mut part = sec.clone();
+            part.byte_range = cut.into()..s1.into();
+            out.push(part);
+        }
+    }
+    job.sections = out;
+}
+
+#[cfg(test)]
+#[path = "../../../tests/unit/ui/code/highlight_tests.rs"]
+mod tests;

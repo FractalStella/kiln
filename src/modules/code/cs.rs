@@ -130,6 +130,19 @@ impl Code {
         let Some((i, path, text, _)) = self.cs_here() else {
             return;
         };
+        let h = hash_of(&text);
+        let due = match self.tok_due {
+            Some((old, at)) if old == h => at.elapsed() > Duration::from_millis(400),
+            _ => {
+                self.tok_due = Some((h, Instant::now()));
+                false
+            }
+        };
+        let ready = self.server_mut(&path).is_some_and(|s| s.ready());
+        let ask_tokens = ready && due && self.docs[i].tokens_hash != h && self.tok_asked != Some(h);
+        if ask_tokens {
+            self.tok_asked = Some(h);
+        }
         let Some(server) = self.cs_server(ctx) else { return };
         server.sync(&path, &text);
         let diags: Vec<Diag> = server
@@ -148,6 +161,9 @@ impl Code {
                 code: None,
             })
             .collect();
+        if ask_tokens {
+            server.semantic_tokens(&path, h);
+        }
         let replies = server.poll();
         self.docs[i].diags = diags;
         for reply in replies {
@@ -250,6 +266,18 @@ impl Code {
                 }
             }
             Reply::Places { title, spots } => self.places(title, spots),
+            Reply::Tokens { file, hash, spans } => {
+                if let Some(d) = self.docs.iter_mut().find(|d| d.path == file && hash_of(&d.text) == hash) {
+                    d.tokens = spans
+                        .iter()
+                        .filter_map(|(line, a, b, kind)| {
+                            let col = crate::ui::code::highlight::token_colour(kind)?;
+                            Some((char_idx(&d.text, *line as usize, *a as usize), char_idx(&d.text, *line as usize, *b as usize), col))
+                        })
+                        .collect();
+                    d.tokens_hash = hash;
+                }
+            }
             Reply::Symbols { items, .. } => {
                 if let Some(p) = &mut self.nav.picker {
                     p.sel = 0;

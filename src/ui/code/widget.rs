@@ -57,6 +57,8 @@ pub struct CodeDoc {
     pub breakpoints: BTreeSet<u32>,
     pub special: BTreeSet<u32>,
     pub carets: Vec<usize>,
+    pub tokens: Vec<(usize, usize, egui::Color32)>,
+    pub tokens_hash: u64,
     pub git: std::collections::BTreeMap<u32, u8>,
     pub notes: std::collections::BTreeMap<u32, (String, egui::Color32)>,
     pub goto: Option<(usize, usize)>,
@@ -245,8 +247,12 @@ pub fn code_view(ui: &mut egui::Ui, doc: &mut CodeDoc, prefs: &ViewPrefs, exec: 
     let font = FontId::monospace(prefs.font_size);
     let real_cs = lang == Lang::Cs;
     let folded = folds.clone();
+    let (tokens, tokens_hash) = (doc.tokens.clone(), doc.tokens_hash);
     let mut layouter = |ui: &egui::Ui, buf: &dyn egui::TextBuffer, wrap: f32| {
         let mut job = highlight_as(buf.as_str(), style, !code, font.clone(), real_cs);
+        if !tokens.is_empty() && super::text::hash_of(buf.as_str()) == tokens_hash {
+            super::highlight::recolor(&mut job, buf.as_str(), &tokens);
+        }
         if !folded.is_empty() {
             super::fold::hide_lines(&mut job, &super::fold::hidden_lines(buf.as_str(), &folded));
         }

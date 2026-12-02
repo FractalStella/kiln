@@ -223,3 +223,11 @@ fn hierarchy_and_symbol_results_become_spots() {
     assert_eq!(found[0].1, "Game");
     assert_eq!(found[0].2.line, 9);
 }
+
+#[test]
+fn semantic_tokens_decode_relative_positions() {
+    let legend: Vec<String> = vec!["class".into(), "method".into()];
+    let text = "class A {\n  void Go() {}\n}";
+    let spans = decode_tokens(&[0, 6, 1, 0, 0, 1, 7, 2, 1, 0], &legend, text);
+    assert_eq!(spans, vec![(0, 6, 7, "class".to_string()), (1, 7, 9, "method".to_string())]);
+}

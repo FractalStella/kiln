@@ -83,6 +83,8 @@ pub struct Code {
     pub pinned: Vec<PathBuf>,
     stamps: HashMap<PathBuf, std::time::SystemTime>,
     stamp_at: Option<Instant>,
+    tok_due: Option<(u64, Instant)>,
+    tok_asked: Option<u64>,
 }
 
 static GOTO: std::sync::Mutex<Option<(PathBuf, PathBuf, usize)>> = std::sync::Mutex::new(None);
@@ -154,6 +156,8 @@ impl Code {
             pinned: Vec::new(),
             stamps: HashMap::new(),
             stamp_at: None,
+            tok_due: None,
+            tok_asked: None,
         };
         c.settings = prefs::load();
         c.prefs = c.settings.view();
