@@ -71,8 +71,15 @@ pub(super) fn key_name(k: i64) -> String {
         4194306 => "Tab".into(),
         4194308 => "Backspace".into(),
         4194309 | 4194310 => "Enter".into(),
-        4194312 => "Insert".into(),
-        4194312..=4194313 => "Delete".into(),
+        4194311 => "Insert".into(),
+        4194312 => "Delete".into(),
+        4194317 => "Home".into(),
+        4194318 => "End".into(),
+        4194323 => "Page Up".into(),
+        4194324 => "Page Down".into(),
+        4194327 => "Meta".into(),
+        4194329 => "Caps Lock".into(),
+        33..=47 | 58..=64 | 91..=96 | 123..=126 => ((k as u8) as char).to_string(),
         4194319 => "Left".into(),
         4194320 => "Up".into(),
         4194321 => "Right".into(),
@@ -669,11 +676,38 @@ fn input_ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
         "An action is a name your game listens for, like jump. Give it keys, mouse buttons or pad buttons, then use it in scripts with Input.is_action_pressed(\"jump\"). Restart the engine after changing them.",
     );
     if let Some(i) = st.listen {
-        if let Some(k) = ui.input(|inp| {
+        let mods_id = egui::Id::new("ps_listen_mods");
+        let now = ui.input(|inp| inp.modifiers);
+        let before: egui::Modifiers = ui.data(|d| d.get_temp(mods_id)).unwrap_or(now);
+        ui.data_mut(|d| d.insert_temp(mods_id, now));
+        let key = ui.input(|inp| {
             inp.events
                 .iter()
                 .find_map(|e| if let egui::Event::Key { key, pressed: true, .. } = e { super::view::godot_key_pub(*key) } else { None })
-        }) {
+        });
+        let held_id = egui::Id::new("ps_listen_held");
+        let mut held: Option<i64> = ui.data(|d| d.get_temp(held_id)).flatten();
+        for (was, is, code) in [(before.shift, now.shift, 4194325), (before.ctrl, now.ctrl, 4194326), (before.alt, now.alt, 4194328)] {
+            if is && !was && held.is_none() {
+                held = Some(code);
+            }
+        }
+        let released = match held {
+            Some(4194325) => !now.shift,
+            Some(4194326) => !now.ctrl,
+            Some(4194328) => !now.alt,
+            _ => false,
+        };
+        if key.is_some() {
+            held = None;
+        }
+        let modifier = if released { held.take() } else { None };
+        ui.data_mut(|d| d.insert_temp(held_id, held));
+        if let Some(k) = key.or(modifier) {
+            ui.data_mut(|d| {
+                d.remove::<egui::Modifiers>(mods_id);
+                d.remove::<Option<i64>>(held_id);
+            });
             if let Some(a) = st.actions.get_mut(i) {
                 if !a.keys.contains(&k) {
                     a.keys.push(k);
