@@ -553,34 +553,42 @@ impl Code {
         ui.horizontal(|ui| {
             let paused = state == Some(State::Paused);
             let running = state == Some(State::Running);
+            let green = egui::Color32::from_rgb(110, 205, 130);
+            let blue = egui::Color32::from_rgb(125, 170, 255);
             if state.is_none() || state == Some(State::Ended) {
                 if self.dbg.building.is_some() || self.dbg.want {
                     ui.label(RichText::new("Building").color(theme::BONE3));
-                } else if ui.button("Start debugging").on_hover_text("F5").clicked() {
+                } else if theme::tinted_icon_button(ui, "play", green, "Start debugging", "F5").clicked() {
                     act = Some("start");
                 }
             } else {
-                if paused && ui.button("Continue").on_hover_text("F5").clicked() {
-                    act = Some("go");
-                }
-                if running && ui.button("Pause").on_hover_text("F6").clicked() {
-                    act = Some("pause");
-                }
                 theme::enabled_group(ui, paused, "The program has to be paused first", |ui| {
-                    if ui.button("Step over").on_hover_text("F10").clicked() {
+                    if theme::tinted_icon_button(ui, "play", green, "Continue", "F5").clicked() {
+                        act = Some("go");
+                    }
+                });
+                theme::enabled_group(ui, running, "The program is already paused", |ui| {
+                    if theme::tinted_icon_button(ui, "pause", theme::WARN, "Pause", "F6").clicked() {
+                        act = Some("pause");
+                    }
+                });
+                ui.separator();
+                theme::enabled_group(ui, paused, "The program has to be paused first", |ui| {
+                    if theme::tinted_icon_button(ui, "step_over", blue, "Step over", "F10").clicked() {
                         act = Some("over");
                     }
-                    if ui.button("Step into").on_hover_text("F11").clicked() {
+                    if theme::tinted_icon_button(ui, "step_into", blue, "Step into", "F11").clicked() {
                         act = Some("in");
                     }
-                    if ui.button("Step out").on_hover_text("Shift+F11").clicked() {
+                    if theme::tinted_icon_button(ui, "step_out", blue, "Step out", "Shift+F11").clicked() {
                         act = Some("out");
                     }
                 });
-                if ui.button("Restart").on_hover_text("Ctrl+Shift+F5").clicked() {
+                ui.separator();
+                if theme::tinted_icon_button(ui, "loop", egui::Color32::from_rgb(235, 140, 90), "Restart", "Ctrl+Shift+F5").clicked() {
                     act = Some("restart");
                 }
-                if ui.button("Stop").on_hover_text("Shift+F5").clicked() {
+                if theme::tinted_icon_button(ui, "stop", theme::DANGER, "Stop", "Shift+F5").clicked() {
                     act = Some("stop");
                 }
             }
@@ -653,31 +661,58 @@ impl Code {
                     );
                 }
             });
-            cols[2].label(RichText::new("Watch").size(12.0).color(theme::BONE3));
-            egui::ScrollArea::vertical().id_salt("dbg_watch").max_height(120.0).show(&mut cols[2], |ui| {
-                for (i, w) in self.dbg.watch.iter().enumerate() {
-                    ui.horizontal(|ui| {
-                        let value = s.evals.get(w).cloned().unwrap_or_default();
-                        ui.label(RichText::new(format!("{w} = {value}")).monospace().size(12.0));
-                        if theme::quiet_button(ui, "x", "Remove").clicked() {
-                            remove_watch = Some(i);
-                        }
-                    });
-                }
+            for col in cols.iter_mut() {
+                let area = col.max_rect().intersect(col.clip_rect());
+                col.set_clip_rect(area);
+            }
+            cols[2].horizontal(|ui| {
+                theme::glyph(ui.painter(), "eye", ui.cursor().left_center() + vec2(7.0, 0.0), egui::Color32::from_rgb(235, 190, 90));
+                ui.add_space(16.0);
+                ui.label(RichText::new("Watch").size(12.0).color(theme::BONE3));
             });
-            let r =
-                cols[2].add(egui::TextEdit::singleline(&mut self.dbg.watch_input).hint_text("Add to watch").desired_width(f32::INFINITY));
+            let width = cols[2].available_width();
+            let r = cols[2].add_sized(vec2(width, 24.0), egui::TextEdit::singleline(&mut self.dbg.watch_input).hint_text("Add a variable or expression to watch"));
             if r.lost_focus() && cols[2].input(|i| i.key_pressed(Key::Enter)) && !self.dbg.watch_input.trim().is_empty() {
                 add_watch = Some(self.dbg.watch_input.trim().to_string());
             }
-            cols[2].label(RichText::new("Console").size(12.0).color(theme::BONE3));
-            egui::ScrollArea::vertical().id_salt("dbg_console").max_height(120.0).stick_to_bottom(true).show(&mut cols[2], |ui| {
-                for e in &self.dbg.console {
-                    let value = s.evals.get(e).cloned().unwrap_or_else(|| "...".into());
-                    ui.label(RichText::new(format!("> {e}\n{value}")).monospace().size(12.0));
+            let room = (cols[2].available_height() - 90.0).max(80.0);
+            egui::ScrollArea::vertical().id_salt("dbg_watch").max_height(room).auto_shrink([false, true]).show(&mut cols[2], |ui| {
+                for (i, w) in self.dbg.watch.iter().enumerate() {
+                    let value = s.evals.get(w).cloned().unwrap_or_else(|| "...".into());
+                    let reference = s.eval_refs.get(w).copied().unwrap_or(0);
+                    ui.horizontal(|ui| {
+                        if theme::quiet_button(ui, "Remove", "Stop watching this").clicked() {
+                            remove_watch = Some(i);
+                        }
+                    });
+                    let head = RichText::new(format!("{w} = {value}")).monospace().size(12.0).color(theme::BONE);
+                    if reference > 0 {
+                        egui::CollapsingHeader::new(head).id_salt(("dbg_watch_var", w)).show(ui, |ui| {
+                            var_tree(ui, &s.vars, reference, &mut expand, 0);
+                        });
+                    } else {
+                        ui.add(egui::Label::new(head).wrap());
+                    }
+                    ui.separator();
+                }
+                if self.dbg.watch.is_empty() {
+                    ui.label(RichText::new("Type a variable above and press Enter. It shows here with everything inside it.").size(11.0).color(theme::BONE3));
                 }
             });
-            let r = cols[2].add(egui::TextEdit::singleline(&mut self.dbg.console_input).hint_text("Evaluate").desired_width(f32::INFINITY));
+            cols[2].add_space(4.0);
+            cols[2].horizontal(|ui| {
+                theme::glyph(ui.painter(), "menu", ui.cursor().left_center() + vec2(7.0, 0.0), egui::Color32::from_rgb(125, 170, 255));
+                ui.add_space(16.0);
+                ui.label(RichText::new("Console").size(12.0).color(theme::BONE3));
+            });
+            egui::ScrollArea::vertical().id_salt("dbg_console").max_height(70.0).stick_to_bottom(true).show(&mut cols[2], |ui| {
+                for e in &self.dbg.console {
+                    let value = s.evals.get(e).cloned().unwrap_or_else(|| "...".into());
+                    ui.add(egui::Label::new(RichText::new(format!("> {e}\n{value}")).monospace().size(12.0)).wrap());
+                }
+            });
+            let width = cols[2].available_width();
+            let r = cols[2].add_sized(vec2(width, 24.0), egui::TextEdit::singleline(&mut self.dbg.console_input).hint_text("Evaluate"));
             if r.lost_focus() && cols[2].input(|i| i.key_pressed(Key::Enter)) && !self.dbg.console_input.trim().is_empty() {
                 eval = Some(self.dbg.console_input.trim().to_string());
             }
@@ -763,9 +798,9 @@ fn var_tree(ui: &mut egui::Ui, vars: &HashMap<i64, Vec<Var>>, reference: i64, ex
                 head.header_response.on_hover_text(&v.kind);
             }
         } else {
-            let r = ui.label(RichText::new(text).monospace().size(12.0));
+            let r = ui.add(egui::Label::new(RichText::new(text).monospace().size(12.0)).truncate());
             if !v.kind.is_empty() {
-                r.on_hover_text(&v.kind);
+                r.on_hover_text(format!("{}\n{}", v.kind, v.value));
             }
         }
     }

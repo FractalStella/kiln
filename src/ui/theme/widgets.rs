@@ -248,6 +248,24 @@ pub fn glyph_tint(id: &str) -> Color32 {
     }
 }
 
+/// A flat icon button in its own colour, for toolbars: Continue green, Stop red and so on. Greyed when the group is disabled.
+pub fn tinted_icon_button(ui: &mut egui::Ui, id: &str, tint: Color32, title: &str, shortcut: &str) -> egui::Response {
+    let (rect, resp) = ui.allocate_exact_size(vec2(34.0, 28.0), egui::Sense::click());
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, ui.is_enabled(), title));
+    let on = ui.is_enabled();
+    let p = ui.painter();
+    if resp.is_pointer_button_down_on() && on {
+        p.rect_filled(rect, 6.0, a(tint, 60));
+    } else if resp.hovered() && on {
+        p.rect_filled(rect, 6.0, a(tint, 36));
+    }
+    if resp.has_focus() {
+        p.rect_stroke(rect, 6.0, Stroke::new(1.0, BONE), StrokeKind::Inside);
+    }
+    glyph(p, id, rect.center(), if on { tint } else { a(tint, 70) });
+    resp.on_hover_text(if shortcut.is_empty() { title.to_string() } else { format!("{title}  ({shortcut})") })
+}
+
 pub fn quiet_button(ui: &mut egui::Ui, text: &str, tip: &str) -> egui::Response {
     let ink = if destroys(text) { DANGER } else { BONE };
     let id = if destroys(text) { "delete" } else { infer_glyph(text) };

@@ -96,7 +96,10 @@ pub fn paint_gutter(ui: &egui::Ui, galley: &Arc<egui::Galley>, top: egui::Pos2, 
         let mid = pos2(gx + 9.0, y + row.height() * 0.5);
         let bp: Option<bool> = (g.breakpoint)(line);
         if let Some(conditional) = bp {
-            painter.circle_filled(mid, 5.0, if conditional { Color32::from_rgb(235, 165, 50) } else { Color32::from_rgb(225, 70, 60) });
+            let ink = if conditional { Color32::from_rgb(235, 165, 50) } else { Color32::from_rgb(225, 70, 60) };
+            painter.rect_filled(Rect::from_min_size(pos2(gx + 56.0, y), vec2(2400.0, row.height())), 0.0, ink.gamma_multiply(0.13));
+            painter.rect_filled(Rect::from_min_size(pos2(gx + 56.0, y), vec2(2.0, row.height())), 0.0, ink);
+            painter.circle_filled(mid, 5.0, ink);
         }
         if g.exec == Some(line) {
             painter.add(egui::Shape::convex_polygon(

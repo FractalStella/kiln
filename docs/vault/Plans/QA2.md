@@ -14,11 +14,11 @@ Rules: compile only; ONE full test run at the end; commit and push each fix; ico
 - [x] Q11 (2026-12-02: shared Ctrl-hover underline and hand in Code and Forge; Code falls back to the project symbol list when the server finds nothing) Ctrl+Click works in Forge but badly in Code: both must work the same.
 - [ ] Q12 Code: overlapping text (diagnostic messages drawn on top of each other).
 - [x] Q13 (2026-12-02: the runner waits for the output readers before reporting Done, so no lines are lost; Code output no longer capped) Run on Program.cs says Done and nothing happens.
-- [ ] Q14 Debug controls (step over etc.) are text: use icons.
+- [x] Q14 (2026-12-02) Debug controls (step over etc.) are text: use icons.
 - [x] Q15 (2026-12-02: shared ui::code::view::select_word_on_double_click used by Code and Forge) Double-click in Code selects half the word and blank space: select the word.
-- [ ] Q16 Add to watch is cropped; a watched variable must show below, expandable with its contents.
-- [ ] Q17 Overlaps in the debug panel.
-- [ ] Q18 Breakpoints: colour what they affect.
+- [x] Q16 (2026-12-02) Add to watch is cropped; a watched variable must show below, expandable with its contents.
+- [x] Q17 (2026-12-02) Overlaps in the debug panel.
+- [x] Q18 (2026-12-02) Breakpoints: colour what they affect.
 - [ ] Q19 Wrong "The name 'ServiceCollection' does not exist in the current context" (C# analysis).
 - [ ] Q20 Code and Forge must use the SAME editor. No shortcuts.
 - [x] Q21 (2026-12-02: opening a git project ignores Kiln's own folders; a missing kit or dialogue package is announced with where to install it) Samples and plugins must not be pushed to git; Forge prompts when a package is missing and shows where to enable it. Find other things that should not be pushed.

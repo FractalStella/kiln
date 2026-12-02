@@ -76,6 +76,7 @@ pub struct Session {
     breakpoints: Breakpoints,
     exceptions: Vec<String>,
     pub evals: HashMap<String, String>,
+    pub eval_refs: HashMap<String, i64>,
     asked_vars: HashMap<i64, i64>,
     asked_eval: HashMap<i64, String>,
     temp: Option<(PathBuf, u32)>,
@@ -132,6 +133,7 @@ impl Session {
             breakpoints,
             exceptions,
             evals: HashMap::new(),
+            eval_refs: HashMap::new(),
             asked_vars: HashMap::new(),
             asked_eval: HashMap::new(),
             temp: None,
@@ -227,6 +229,8 @@ impl Session {
                     "evaluate" => {
                         if let Some(expr) = self.asked_eval.remove(&seq) {
                             let result = body.get("result").and_then(|x| x.as_str()).unwrap_or("").to_string();
+                            let reference = body.get("variablesReference").and_then(|x| x.as_i64()).unwrap_or(0);
+                            self.eval_refs.insert(expr.clone(), reference);
                             self.evals.insert(expr, result);
                         }
                     }
@@ -268,6 +272,7 @@ impl Session {
                     }
                     self.vars.clear();
                     self.evals.clear();
+            self.eval_refs.clear();
                     let thread = self.thread;
                     self.client.request("stackTrace", json!({ "threadId": thread, "startFrame": 0, "levels": 64 }));
                     self.client.request("threads", json!({}));
@@ -305,6 +310,7 @@ impl Session {
         if i < self.frames.len() && i != self.frame_sel {
             self.frame_sel = i;
             self.evals.clear();
+            self.eval_refs.clear();
             self.ask_scopes();
         }
     }
