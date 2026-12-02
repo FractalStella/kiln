@@ -2363,9 +2363,21 @@ impl Engine {
                 }
             }
         }
+        if !project && local.is_none()
+            && let Some(root) = self.project()
+        {
+            let runtime = if path.extension().is_some_and(|e| e == "kn") { path.with_extension("gd") } else { path.to_path_buf() };
+            let res = format!("res://{}", runtime.strip_prefix(&root).unwrap_or(&runtime).to_string_lossy().replace('\\', "/"));
+            let scenes = super::refs::rename_method_for_script(&root, &res, old, new);
+            self.call("rename_connections", json!([old, new, res]), Rk::Quiet);
+            if scenes > 0 {
+                notify(Level::Info, format!("Updated signal connections in {scenes} scene(s)"));
+            }
+        }
         if project && local.is_none() {
             if let Some(root) = self.project() {
                 let scenes = super::refs::rename_method_in_scenes(&root, old, new);
+                self.call("rename_connections", json!([old, new, ""]), Rk::Quiet);
                 if scenes > 0 {
                     notify(Level::Info, format!("Updated signal connections in {scenes} scene(s)"));
                 }

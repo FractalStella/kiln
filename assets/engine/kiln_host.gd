@@ -1763,6 +1763,32 @@ func _api_res_moved(a):
 			done += 1
 	return _ok({"moved": done})
 
+func _api_rename_connections(a):
+	if scene == null:
+		return _ok({"count": 0})
+	var old := str(a[0])
+	var new_name := str(a[1])
+	var script_res := str(a[2])
+	var count := 0
+	var all := [scene]
+	_desc(scene, all)
+	for n in all:
+		for sig in n.get_signal_list():
+			for c in n.get_signal_connection_list(sig["name"]):
+				var cb: Callable = c["callable"]
+				var target = cb.get_object()
+				if cb.get_method() != old or target == null or cb.get_bound_arguments_count() > 0:
+					continue
+				if script_res != "" and (target.get_script() == null or target.get_script().resource_path != script_res):
+					continue
+				var flags: int = c["flags"]
+				n.disconnect(sig["name"], cb)
+				n.connect(sig["name"], Callable(target, new_name), flags)
+				count += 1
+	if count > 0:
+		dirty = true
+	return _ok({"count": count})
+
 func _api_set_scene_path(a):
 	_drop_stash(str(a[0]))
 	if scene_path == str(a[0]):

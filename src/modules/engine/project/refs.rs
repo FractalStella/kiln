@@ -70,6 +70,37 @@ pub fn move_references(project: &Path, old_res: &str, new_res: &str) -> usize {
     changed
 }
 
+/// Renames `method="old"` only in connections whose target node holds `script_res`.
+pub fn rename_method_for_script(project: &Path, script_res: &str, old: &str, new: &str) -> usize {
+    let mut files: Vec<PathBuf> = Vec::new();
+    walk(project, &mut files);
+    let mut changed: usize = 0;
+    for file in files.into_iter().filter(|path| path.extension().is_some_and(|extension| extension == "tscn")) {
+        let Ok(text) = std::fs::read_to_string(&file) else { continue };
+        if !text.contains(script_res) || !text.contains(&format!("method=\"{old}\"")) {
+            continue;
+        }
+        let owners: Vec<String> = crate::lsp_engine::script_uses_in_scene("", &text, script_res)
+            .into_iter()
+            .map(|u| if u.owner.is_empty() { ".".to_string() } else { u.owner.join("/") })
+            .collect();
+        let mut out: Vec<String> = vec![];
+        let mut touched = false;
+        for line in text.split('\n') {
+            if line.starts_with("[connection ") && line.contains(&format!("method=\"{old}\"")) && owners.iter().any(|o| line.contains(&format!(" to=\"{o}\""))) {
+                out.push(line.replace(&format!("method=\"{old}\""), &format!("method=\"{new}\"")));
+                touched = true;
+            } else {
+                out.push(line.to_string());
+            }
+        }
+        if touched && crate::util::save_file(&file, out.join("\n")).is_ok() {
+            changed += 1;
+        }
+    }
+    changed
+}
+
 pub fn rename_method_in_scenes(project: &Path, old: &str, new: &str) -> usize {
     let mut files: Vec<PathBuf> = Vec::new();
     walk(project, &mut files);

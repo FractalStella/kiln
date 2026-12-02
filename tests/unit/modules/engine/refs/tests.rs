@@ -75,3 +75,17 @@ fn renaming_an_export_rewrites_saved_values_only_on_nodes_with_that_script() {
     assert!(text.contains("pace = 5.0") && text.contains("speed = 1.0"));
     let _ = std::fs::remove_dir_all(&d);
 }
+
+#[test]
+fn renaming_a_method_in_one_script_updates_only_its_own_connections() {
+    let dir = std::env::temp_dir().join(format!("kiln-rename-method-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let scene = "[gd_scene format=3]\n\n[ext_resource type=\"Script\" path=\"res://door.gd\" id=\"1\"]\n[ext_resource type=\"Script\" path=\"res://chest.gd\" id=\"2\"]\n\n[node name=\"Level\" type=\"Node2D\"]\n\n[node name=\"Door\" type=\"Area2D\" parent=\".\"]\nscript = ExtResource(\"1\")\n\n[node name=\"Chest\" type=\"Area2D\" parent=\".\"]\nscript = ExtResource(\"2\")\n\n[connection signal=\"body_entered\" from=\"Door\" to=\"Door\" method=\"_on_body_entered\"]\n[connection signal=\"body_entered\" from=\"Chest\" to=\"Chest\" method=\"_on_body_entered\"]\n";
+    std::fs::write(dir.join("level.tscn"), scene).unwrap();
+    assert_eq!(rename_method_for_script(&dir, "res://door.gd", "_on_body_entered", "_on_door_entered"), 1);
+    let after = std::fs::read_to_string(dir.join("level.tscn")).unwrap();
+    assert!(after.contains("to=\"Door\" method=\"_on_door_entered\""), "{after}");
+    assert!(after.contains("to=\"Chest\" method=\"_on_body_entered\""), "{after}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
