@@ -95,6 +95,12 @@ pub(super) fn collapse(lines: &[String]) -> Vec<(String, usize)> {
     out
 }
 
+type OutKey = ((usize, u64), bool, [bool; 4], String);
+
+thread_local! {
+    static OUT_CACHE: std::cell::RefCell<Option<(OutKey, std::rc::Rc<Vec<Row>>, [usize; 3])>> = const { std::cell::RefCell::new(None) };
+}
+
 struct Row {
     lines: Vec<String>,
     count: usize,
@@ -217,14 +223,51 @@ impl Engine {
     }
 
     pub(super) fn output_view(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>, tabbed: bool) {
-        let mut all: Vec<String> = self.visible_log();
-        let older = all.len().saturating_sub(SHOWN_LINES);
-        all.drain(..older);
-        let groups: Vec<Vec<String>> = group(&all);
-        let mut counts: [usize; 3] = [0, 0, 0];
-        for g in &groups {
-            counts[level_of(&g[0]) as usize] += 1;
-        }
+        // Unlimited logs: the grouped rows are rebuilt only when the log or a filter changed, not every frame.
+        let needle = self.xf.x.out_find.trim().to_lowercase();
+        let signature: (usize, u64) = self
+            .host
+            .as_ref()
+            .and_then(|host| {
+                host.log.lock().ok().map(|log| {
+                    use std::hash::{Hash, Hasher};
+                    let mut h = std::collections::hash_map::DefaultHasher::new();
+                    log.last().hash(&mut h);
+                    (log.len(), h.finish())
+                })
+            })
+            .unwrap_or((0, 0));
+        let key: OutKey = (
+            signature,
+            self.xf.x.ep.prefs.show_known_godot_messages,
+            [self.xf.x.out_info, self.xf.x.out_warn, self.xf.x.out_err, self.xf.x.out_collapse],
+            needle.clone(),
+        );
+        let cached = OUT_CACHE.with(|c| c.borrow().as_ref().filter(|(k, _, _)| *k == key).map(|(_, r, n)| (r.clone(), *n)));
+        let (rows, counts): (std::rc::Rc<Vec<Row>>, [usize; 3]) = match cached {
+            Some(hit) => hit,
+            None => {
+                let all: Vec<String> = self.visible_log();
+                let groups: Vec<Vec<String>> = group(&all);
+                let mut counts: [usize; 3] = [0, 0, 0];
+                for g in &groups {
+                    counts[level_of(&g[0]) as usize] += 1;
+                }
+                let shown: Vec<Row> = later_repeats(groups)
+                    .into_iter()
+                    .filter(|g| match level_of(&g.lines[0]) {
+                        Level::Info => self.xf.x.out_info,
+                        Level::Warn => self.xf.x.out_warn,
+                        Level::Error => self.xf.x.out_err,
+                    })
+                    .filter(|g| needle.is_empty() || g.lines.iter().any(|line| line.to_lowercase().contains(&needle)))
+                    .collect();
+                let rows: Vec<Row> = if self.xf.x.out_collapse { collapse_groups(shown) } else { shown };
+                let rows = std::rc::Rc::new(rows);
+                OUT_CACHE.with(|c| *c.borrow_mut() = Some((key, rows.clone(), counts)));
+                (rows, counts)
+            }
+        };
         let one_row = ui.available_width() >= if tabbed { 760.0 } else { 440.0 };
         let toolbar = |this: &mut Engine, ui: &mut egui::Ui| {
             if theme::quiet_button(ui, "Clear", "Empty this list").clicked() {
@@ -276,17 +319,6 @@ impl Engine {
                 }
             });
         }
-        let needle = self.xf.x.out_find.trim().to_lowercase();
-        let shown: Vec<Row> = later_repeats(groups)
-            .into_iter()
-            .filter(|g| match level_of(&g.lines[0]) {
-                Level::Info => self.xf.x.out_info,
-                Level::Warn => self.xf.x.out_warn,
-                Level::Error => self.xf.x.out_err,
-            })
-            .filter(|g| needle.is_empty() || g.lines.iter().any(|line| line.to_lowercase().contains(&needle)))
-            .collect();
-        let rows: Vec<Row> = if self.xf.x.out_collapse { collapse_groups(shown) } else { shown };
         let project: PathBuf = self.project().unwrap_or_default();
         if rows.is_empty() {
             crate::forge_ui::empty(

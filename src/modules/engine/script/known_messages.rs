@@ -60,7 +60,28 @@ impl Engine {
         if self.xf.x.ep.prefs.show_known_godot_messages {
             return 0;
         }
-        self.host.as_ref().and_then(|host| host.log.lock().ok().map(|log| hidden_count(&log))).unwrap_or(0)
+        thread_local! {
+            static COUNTED: std::cell::Cell<Option<(usize, u64, usize)>> = const { std::cell::Cell::new(None) };
+        }
+        self.host
+            .as_ref()
+            .and_then(|host| {
+                host.log.lock().ok().map(|log| {
+                    use std::hash::{Hash, Hasher};
+                    let mut h = std::collections::hash_map::DefaultHasher::new();
+                    log.last().hash(&mut h);
+                    let (len, last) = (log.len(), h.finish());
+                    if let Some((l, hh, n)) = COUNTED.with(|c| c.get()) {
+                        if l == len && hh == last {
+                            return n;
+                        }
+                    }
+                    let n = hidden_count(&log);
+                    COUNTED.with(|c| c.set(Some((len, last, n))));
+                    n
+                })
+            })
+            .unwrap_or(0)
     }
 
     pub(super) fn visible_log(&self) -> Vec<String> {
