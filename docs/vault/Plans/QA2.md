@@ -10,7 +10,7 @@ Rules: compile only; ONE full test run at the end; commit and push each fix; ico
 - [ ] Q7 Clicking an inspector header collapses it.
 - [ ] Q8 The Attach thing takes a string and a list: terrible UI, show only selectable things, no text box.
 - [ ] Q9 Layout and Bones in the view toolbar are just dropdown text: use icons. HARD RULE: favour icons and colour over text lists.
-- [ ] Q10 Output console erases/changes/disappears: unlimited logs, never limit.
+- [x] Q10 (2026-12-02: no cap on kept lines or on lines shown) Output console erases/changes/disappears: unlimited logs, never limit.
 - [ ] Q11 Ctrl+Click works in Forge but badly in Code: both must work the same.
 - [ ] Q12 Code: overlapping text (diagnostic messages drawn on top of each other).
 - [ ] Q13 Run on Program.cs says Done and nothing happens.
