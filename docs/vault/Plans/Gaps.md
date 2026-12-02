@@ -14,4 +14,3 @@ Rule (owner): whenever something is skipped, deferred, stubbed, untested or only
 - QA2 Q12 (Code: overlapping text in the C# diagnostics): not reproduced; a headless render with CRLF text and three CS8618 marks drew the end-of-line messages correctly. Needs the owner's .cs file and the steps (hovering? horizontal scroll? split view?).
 - QA2 Q24: Enter confirms in New project (Projects), New tileset, Forge and Code dialogs; "Add expression" (dialogue.rs), "Clone a repository", "Save as a reusable asset" (parts_ui.rs) still need Enter.
 - QA2 Q26: icons everywhere is open-ended; done so far: top bar, buttons by label, empty states, toolbar, debug, pickers, attach list, version dialog. egui menu items (ui.button inside menus) still have no icons.
-- QA2 Q20: Code and Forge use two separate editor views (ui/code/widget.rs code_view vs modules/engine/script/ide_ui.rs draw_file) built from the same primitives; unifying them is a session of its own (card proposed).

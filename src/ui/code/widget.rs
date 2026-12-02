@@ -70,6 +70,9 @@ pub struct CodeDoc {
     pub notes: std::collections::BTreeMap<u32, (String, egui::Color32)>,
     pub goto: Option<(usize, usize)>,
     pub select: Option<(usize, usize)>,
+    pub edit_id: Option<egui::Id>,
+    pub lang_override: Option<Lang>,
+    pub spelling: Vec<(usize, usize)>,
 }
 
 impl CodeDoc {
@@ -80,10 +83,10 @@ impl CodeDoc {
         self.text != self.saved
     }
     pub fn lang(&self) -> Lang {
-        lang_of(&self.path)
+        self.lang_override.unwrap_or_else(|| lang_of(&self.path))
     }
     pub fn id(&self) -> egui::Id {
-        egui::Id::new(("code_view", &self.path))
+        self.edit_id.unwrap_or_else(|| egui::Id::new(("code_view", &self.path)))
     }
 }
 
@@ -117,6 +120,20 @@ impl Default for ViewPrefs {
 }
 
 pub const MAP_W: f32 = 72.0;
+
+/// One tooltip entry. A first part, then lines after "\n\u{1}\n" (summary, hint); a leading "\u{2}" means the first part is prose, not code.
+fn rich_tip(ui: &mut egui::Ui, text: &str) {
+    let mut parts = text.split("\n\u{1}\n");
+    let first = parts.next().unwrap_or("");
+    if let Some(prose) = first.strip_prefix('\u{2}') {
+        ui.label(egui::RichText::new(prose).size(12.0));
+    } else {
+        ui.label(egui::RichText::new(first).monospace().size(12.0));
+    }
+    for (i, extra) in parts.enumerate() {
+        ui.label(egui::RichText::new(extra).size(if i == 0 { 12.0 } else { 11.0 }).color(if i == 0 { crate::theme::BONE } else { crate::theme::BONE3 }));
+    }
+}
 
 fn paint_guides(painter: &egui::Painter, galley: &std::sync::Arc<egui::Galley>, top: egui::Pos2, hidden: &BTreeSet<usize>, tab: usize) {
     let clip = painter.clip_rect();
@@ -215,8 +232,29 @@ fn paint_minimap(ui: &mut egui::Ui, doc: &CodeDoc, id: egui::Id, height: f32, of
     None
 }
 
+/// What a host module wraps around the one shared editor: its own key shortcuts, side panels and so on. Code and Forge both draw the editor through `code_view`.
+pub trait Surround {
+    /// Called while the editor has focus, before the shared line keys. True when the host used the key.
+    fn keys(&mut self, _ctx: &egui::Context, _doc: &mut CodeDoc) -> bool {
+        false
+    }
+    fn left_width(&self) -> f32 {
+        0.0
+    }
+    fn left(&mut self, _ui: &mut egui::Ui, _doc: &CodeDoc) {}
+    fn right_width(&self) -> f32 {
+        0.0
+    }
+    fn right(&mut self, _ui: &mut egui::Ui, _doc: &CodeDoc) {}
+}
+
+pub struct Plain;
+impl Surround for Plain {}
+
 #[derive(Default)]
 pub struct ViewOut {
+    pub pointer_index: Option<usize>,
+    pub caret_top: Option<egui::Pos2>,
     pub changed: bool,
     pub definition: Option<usize>,
     pub hover: Option<usize>,
@@ -227,7 +265,7 @@ pub struct ViewOut {
     pub response: Option<egui::Response>,
 }
 
-pub fn code_view(ui: &mut egui::Ui, doc: &mut CodeDoc, prefs: &ViewPrefs, exec: Option<u32>, tips: &[String]) -> ViewOut {
+pub fn code_view(ui: &mut egui::Ui, doc: &mut CodeDoc, prefs: &ViewPrefs, exec: Option<u32>, tips: &[String], host: &mut dyn Surround) -> ViewOut {
     let mut res = ViewOut::default();
     let ctx = ui.ctx().clone();
     let lang = doc.lang();
@@ -242,11 +280,21 @@ pub fn code_view(ui: &mut egui::Ui, doc: &mut CodeDoc, prefs: &ViewPrefs, exec: 
         super::carets::caret_keys(&ctx, id, &mut doc.text, &mut doc.cursor, &mut doc.carets);
     }
     if focused {
+        let used = host.keys(&ctx, doc);
         let opts = super::keys::LineKeys { style, code, tab_size: prefs.tab_size, auto_indent: prefs.auto_indent };
-        super::keys::line_keys(&ctx, id, &mut doc.text, &mut doc.cursor, &opts);
-        if ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::F9)) {
+        if !used {
+            super::keys::line_keys(&ctx, id, &mut doc.text, &mut doc.cursor, &opts);
+        }
+        if !used && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::F9)) {
             let (l, _) = line_col(&doc.text, doc.cursor);
             res.breakpoint_toggled = Some(l as u32);
+        }
+    }
+    if !doc.folds.is_empty() {
+        let (caret_line, _) = line_col(&doc.text, doc.cursor);
+        if super::fold::hidden_lines(&doc.text, &doc.folds).contains(&caret_line) {
+            let lines: Vec<&str> = doc.text.split('\n').collect();
+            doc.folds.retain(|start| !super::fold::block_end(&lines, *start).is_some_and(|end| caret_line > *start && caret_line <= end));
         }
     }
     let folds = doc.folds.clone();
@@ -281,11 +329,12 @@ pub fn code_view(ui: &mut egui::Ui, doc: &mut CodeDoc, prefs: &ViewPrefs, exec: 
     let mut area = egui::ScrollArea::new([!prefs.wrap, true])
         .id_salt(("code_view_scroll", &doc.path))
         .auto_shrink([false, false])
-        .max_width((avail.x - if map { MAP_W } else { 0.0 }).max(100.0));
+        .max_width((avail.x - if map { MAP_W } else { 0.0 } - host.left_width() - host.right_width()).max(100.0));
     if let Some(y) = jump {
         area = area.vertical_scroll_offset(y);
     }
     let row = ui.horizontal_top(|ui| {
+        host.left(ui, doc);
         let scrolled = area.show(ui, |ui| {
             ui.horizontal_top(|ui| {
                 let gx = ui.cursor().left();
@@ -322,6 +371,7 @@ pub fn code_view(ui: &mut egui::Ui, doc: &mut CodeDoc, prefs: &ViewPrefs, exec: 
                         }
                     }
                 }
+                res.pointer_index = ui.input(|i| i.pointer.interact_pos()).map(|p| out.galley.cursor_from_pos(p - out.galley_pos).index.0);
                 res.rect = Some(out.response.rect);
                 res.response = Some(out.response.response.clone());
                 let top = out.galley_pos;
@@ -344,6 +394,7 @@ pub fn code_view(ui: &mut egui::Ui, doc: &mut CodeDoc, prefs: &ViewPrefs, exec: 
                 }
                 let caret_at = galley.pos_from_cursor(CCursor::new(doc.cursor));
                 res.caret = Some(top + caret_at.left_bottom().to_vec2());
+                res.caret_top = Some(top + caret_at.left_top().to_vec2());
                 let gutter = view::gutter_rect(gx, out.response.rect);
                 let (cur_line, _) = line_col(&doc.text, doc.cursor);
                 let source_lines: Vec<&str> = doc.text.split('\n').collect();
@@ -381,6 +432,9 @@ pub fn code_view(ui: &mut egui::Ui, doc: &mut CodeDoc, prefs: &ViewPrefs, exec: 
                 let painter = ui.painter();
                 view::paint_carets(painter, &galley, top, &doc.carets);
                 view::paint_diags(painter, &galley, top, &doc.text, &doc.diags, &hidden, focused.then(|| line_col(&doc.text, doc.cursor).0));
+                if !doc.spelling.is_empty() && code {
+                    view::paint_spelling(painter, &galley, top, &doc.text, &doc.spelling, &hidden);
+                }
                 for (line, (note, ink)) in &doc.notes {
                     if hidden.contains(&(*line as usize)) || doc.diags.iter().any(|d| d.line == *line) {
                         continue;
@@ -424,7 +478,7 @@ pub fn code_view(ui: &mut egui::Ui, doc: &mut CodeDoc, prefs: &ViewPrefs, exec: 
                             egui::Tooltip::always_open(ctx.clone(), ui.layer_id(), id.with("tip"), egui::PopupAnchor::Pointer).show(|ui| {
                                 ui.set_max_width(420.0);
                                 for t in &tip {
-                                    ui.label(egui::RichText::new(t).monospace().size(12.0));
+                                    rich_tip(ui, t);
                                 }
                             });
                         }
@@ -439,6 +493,7 @@ pub fn code_view(ui: &mut egui::Ui, doc: &mut CodeDoc, prefs: &ViewPrefs, exec: 
                 ctx.request_repaint();
             }
         }
+        host.right(ui, doc);
     });
     let _ = row;
     if let Some(l) = fold_click {
@@ -455,6 +510,7 @@ pub fn code_view(ui: &mut egui::Ui, doc: &mut CodeDoc, prefs: &ViewPrefs, exec: 
     if doc.text != before {
         res.changed = true;
         super::fold::shift_marks(&before, &doc.text, &mut doc.marks);
+        super::fold::shift_marks(&before, &doc.text, &mut doc.folds);
     }
     res
 }

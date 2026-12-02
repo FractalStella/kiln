@@ -892,7 +892,7 @@ impl Code {
                     }
                 });
                 if let Some(doc) = self.docs.get_mut(j) {
-                    let out = widget::code_view(ui, doc, &prefs, None, &[]);
+                    let out = widget::code_view(ui, doc, &prefs, None, &[], &mut widget::Plain);
                     if let Some(r) = &out.response {
                         if r.clicked() {
                             self.views.split = self.docs.get(self.cur).map(|d| d.path.clone());
@@ -927,7 +927,7 @@ impl Code {
         let prefs = self.prefs.clone();
         self.comp_keys(ui.ctx());
         let Some(doc) = self.docs.get_mut(self.cur) else { return };
-        let out = widget::code_view(ui, doc, &prefs, exec, &hover_tip);
+        let out = widget::code_view(ui, doc, &prefs, exec, &hover_tip, &mut widget::Plain);
         if let Some(l) = out.breakpoint_toggled {
             self.toggled_breakpoint(l);
         }

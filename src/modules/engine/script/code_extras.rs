@@ -79,21 +79,6 @@ impl Engine {
         self.xf.x.code.folds.insert(path.to_path_buf(), all);
     }
 
-    pub(super) fn unfold_at(&mut self, path: &Path, text: &str, line: usize) {
-        let lines: Vec<&str> = text.split('\n').collect();
-        if let Some(folds) = self.xf.x.code.folds.get_mut(path) {
-            folds.retain(|header| !block_end(&lines, *header).is_some_and(|end| line > *header && line <= end));
-        }
-    }
-
-    pub(super) fn multi_caret_keys(&mut self, ctx: &egui::Context, f: &mut OpenFile, id: egui::Id) {
-        if self.xf.x.code.carets_for != f.path {
-            self.xf.x.code.carets.clear();
-            self.xf.x.code.carets_for = f.path.clone();
-        }
-        crate::ui::code::carets::caret_keys(ctx, id, &mut f.text, &mut f.cursor, &mut self.xf.x.code.carets);
-    }
-
     pub(super) fn code_more_menu(
         &mut self,
         ui: &mut egui::Ui,
@@ -263,49 +248,6 @@ impl Engine {
         });
     }
 
-    pub(super) fn minimap(ui: &mut egui::Ui, text: &str, current: usize, height: f32, marks: &[Mark]) -> Option<usize> {
-        let (rect, response) = ui.allocate_exact_size(vec2(64.0, height), egui::Sense::click_and_drag());
-        let lines: Vec<&str> = text.split('\n').collect();
-        let step: f32 = (rect.height() / lines.len().max(1) as f32).min(3.0);
-        let painter = ui.painter().with_clip_rect(rect);
-        painter.rect_filled(rect, 2.0, theme::INK1);
-        for (at, line) in lines.iter().enumerate() {
-            let y: f32 = rect.top() + at as f32 * step;
-            if y > rect.bottom() {
-                break;
-            }
-            let lead: f32 = indent_of(line) as f32 * 0.8;
-            let length: f32 = line.trim().chars().count() as f32 * 0.8;
-            if length > 0.0 {
-                painter.rect_filled(
-                    Rect::from_min_size(pos2(rect.left() + 3.0 + lead, y), vec2(length.min(58.0 - lead).max(1.0), (step * 0.7).max(0.6))),
-                    0.0,
-                    theme::BONE3.gamma_multiply(0.7),
-                );
-            }
-        }
-        for mark in marks {
-            let y: f32 = rect.top() + mark.line as f32 * step;
-            if y > rect.bottom() {
-                continue;
-            }
-            let length: f32 = (mark.name.chars().count() as f32 * 2.4).clamp(10.0, 56.0);
-            painter.rect_filled(Rect::from_min_size(pos2(rect.left() + 3.0, y), vec2(length, step.max(2.0))), 0.0, mark.color);
-        }
-        if let Some(over) = response.hover_pos() {
-            let line: usize = ((over.y - rect.top()) / step).max(0.0) as usize;
-            if let Some(name) = mark_above(marks, line) {
-                response.clone().on_hover_text_at_pointer(name);
-            }
-        }
-        painter.rect_filled(
-            Rect::from_min_size(pos2(rect.left(), rect.top() + current as f32 * step), vec2(rect.width(), step.max(2.0))),
-            0.0,
-            theme::EMBER.gamma_multiply(0.7),
-        );
-        let at = response.interact_pointer_pos()?;
-        Some((((at.y - rect.top()) / step).max(0.0) as usize).min(lines.len().saturating_sub(1)))
-    }
 }
 
 #[cfg(test)]

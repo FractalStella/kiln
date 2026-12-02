@@ -26,7 +26,7 @@ fn the_view_draws_and_reports_no_change_without_input() {
     doc.diags.push(Diag::err(1, 2, "bad"));
     let mut changed = true;
     let _ = ctx.run_ui(egui::RawInput::default(), |ui| {
-        changed = code_view(ui, &mut doc, &ViewPrefs::default(), Some(1), &[]).changed;
+        changed = code_view(ui, &mut doc, &ViewPrefs::default(), Some(1), &[], &mut Plain).changed;
     });
     assert!(!changed);
 }
