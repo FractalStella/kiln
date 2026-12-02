@@ -7,7 +7,7 @@ Rules: compile only; ONE full test run at the end; commit and push each fix; ico
 - [ ] Q4 The exported Story file should use the same UI as the sample's.
 - [x] Q5 (2026-12-02) Lots of errors when playing the sample (anchors "size overridden after _ready" at dialogue_box.gd:115 _fit).
 - [x] Q6 (2026-12-02: F frames the selection anywhere on the Scene screen while not typing, and in 2D zooms to fit it like Unity) F focuses the selection in Forge like Unity.
-- [ ] Q7 Clicking an inspector header collapses it.
+- [x] Q7 (2026-12-02: inspector class headers fold on click, with a caret) Clicking an inspector header collapses it.
 - [ ] Q8 The Attach thing takes a string and a list: terrible UI, show only selectable things, no text box.
 - [x] Q9 (2026-12-02: Layout, Mesh, Sprite, Bones, View and Arrange are icon buttons with picture popups: anchor grid, coloured size-flag chips) Layout and Bones in the view toolbar are just dropdown text: use icons. HARD RULE: favour icons and colour over text lists.
 - [x] Q10 (2026-12-02: no cap on kept lines or on lines shown) Output console erases/changes/disappears: unlimited logs, never limit.

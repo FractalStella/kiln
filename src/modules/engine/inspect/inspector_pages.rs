@@ -329,7 +329,7 @@ impl Engine {
                             any = true;
                             let stop = stops.iter().find(|s| s.which == Which::Class(index));
                             let title = if section.1.is_empty() { "Other" } else { section.1.as_str() };
-                            class_band(ui, title, stop.map_or(Glyph::Generic, |s| s.glyph), stop.map_or(theme::BONE2, |s| s.colour));
+                            let _ = class_band(ui, egui::Id::new(("band_filter", salt, title)), title, stop.map_or(Glyph::Generic, |s| s.glyph), stop.map_or(theme::BONE2, |s| s.colour));
                             self.class_page(ui, section, salt, want, pk, acts, true);
                         }
                         if !any {
@@ -341,7 +341,9 @@ impl Engine {
                     for stop in stops {
                     match stop.which {
                         Which::Main => {
-                            class_band(ui, "General", stop.glyph, theme::EMBER_HI);
+                            if !class_band(ui, egui::Id::new(("band", salt, "main")), "General", stop.glyph, theme::EMBER_HI) {
+                                continue;
+                            }
                             self.special_cards(ui, acts);
                             let (changed, pinned, everyday) = main_rows(sections, pins);
                             for (title, list, open) in [("You Changed", changed, true), ("Pinned", pinned, true), ("Common", everyday, true)] {
@@ -357,14 +359,18 @@ impl Engine {
                             self.script_card(ui, acts);
                         }
                         Which::Class(i) => {
-                            class_band(ui, &sections[i].1, stop.glyph, stop.colour);
+                            if !class_band(ui, egui::Id::new(("band", salt, &sections[i].1)), &sections[i].1, stop.glyph, stop.colour) {
+                                continue;
+                            }
                             if matches!(sections[i].1.as_str(), "Sprite2D" | "Sprite3D" | "TextureRect") && self.card_shows_texture() {
                                 self.sprite_card(ui, acts);
                             }
                             self.class_page(ui, &sections[i], salt, want, pk, acts, false);
                         }
                         Which::Script => {
-                            class_band(ui, "Script", stop.glyph, stop.colour);
+                            if !class_band(ui, egui::Id::new(("band", salt, "script")), "Script", stop.glyph, stop.colour) {
+                                continue;
+                            }
                             self.script_card(ui, acts);
                             self.metadata_form(ui, salt, acts);
                         }
@@ -377,17 +383,29 @@ impl Engine {
     }
 }
 
-fn class_band(ui: &mut egui::Ui, title: &str, glyph: Glyph, colour: Color32) {
+/// The bold header of a class: click it to fold everything under it. True while it is open.
+fn class_band(ui: &mut egui::Ui, id: egui::Id, title: &str, glyph: Glyph, colour: Color32) -> bool {
+    let open: bool = ui.data(|d| d.get_temp(id)).unwrap_or(true);
     ui.add_space(6.0);
-    let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 26.0), Sense::hover());
+    let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 26.0), Sense::click());
     let painter = ui.painter();
-    painter.rect_filled(rect, 3.0, theme::INK3);
+    painter.rect_filled(rect, 3.0, if resp.hovered() { theme::INK2 } else { theme::INK3 });
     let font = FontId::new(13.0, theme::semibold());
     let text_w = painter.layout_no_wrap(title.to_string(), font.clone(), theme::BONE).size().x;
     let start = rect.center().x - (text_w + 22.0) * 0.5;
     kind_glyphs::paint(painter, pos2(start + 8.0, rect.center().y), glyph, colour);
     painter.text(pos2(start + 22.0, rect.center().y), egui::Align2::LEFT_CENTER, title, font, theme::BONE);
+    let c = pos2(rect.left() + 12.0, rect.center().y);
+    let caret = if open { vec![c + vec2(-4.0, -2.0), c + vec2(4.0, -2.0), c + vec2(0.0, 3.0)] } else { vec![c + vec2(-2.0, -4.0), c + vec2(3.0, 0.0), c + vec2(-2.0, 4.0)] };
+    painter.add(egui::Shape::convex_polygon(caret, colour, Stroke::NONE));
+    resp.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, true, open, title));
+    let now = if resp.clicked() { !open } else { open };
+    if resp.clicked() {
+        ui.data_mut(|d| d.insert_temp(id, now));
+    }
+    resp.on_hover_text(if now { "Click to fold this class" } else { "Click to open this class" });
     ui.add_space(2.0);
+    now
 }
 
 pub(super) fn group_head(ui: &mut egui::Ui, id: egui::Id, name: &str, open_by_default: bool) -> bool {
