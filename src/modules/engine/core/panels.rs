@@ -380,7 +380,24 @@ pub(super) fn prop_edit(
         }
         27 | 28 | 29..=38 => {
             if super::list_edit::read(&it.s).is_some() {
-                if let Some(t) = super::list_edit::editor(ui, id.with("items"), &label, &it.s) {
+                let res_class: Option<&str> = (it.t == 28).then(|| it.hs.split_once(':')).flatten().filter(|(kind, _)| kind.starts_with("24/17")).map(|(_, class)| class);
+                let choices: Vec<String> = match res_class {
+                    Some(class) => {
+                        let exts = class_exts(class);
+                        pk.files
+                            .iter()
+                            .filter(|(p, _, dir)| {
+                                !*dir && {
+                                    let e = p.extension().and_then(|x| x.to_str()).unwrap_or("").to_ascii_lowercase();
+                                    if exts.is_empty() { matches!(e.as_str(), "tres" | "res") } else { exts.contains(&e.as_str()) || e == "tres" }
+                                }
+                            })
+                            .map(|(p, _, _)| res_path(pk.proj, p))
+                            .collect()
+                    }
+                    None => vec![],
+                };
+                if let Some(t) = super::list_edit::editor_with(ui, id.with("items"), &label, &it.s, &choices) {
                     out = Out::Set(t);
                 }
             } else if let Some(t) = text_field(ui, id, &it.s, true) {

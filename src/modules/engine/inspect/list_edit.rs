@@ -131,6 +131,10 @@ pub(crate) fn field_menu(ui: &mut egui::Ui, text: &str, add: impl FnOnce(&mut eg
 }
 
 pub(crate) fn editor(ui: &mut egui::Ui, id: egui::Id, label: &str, text: &str) -> Option<String> {
+    editor_with(ui, id, label, text, &[])
+}
+
+pub(crate) fn editor_with(ui: &mut egui::Ui, id: egui::Id, label: &str, text: &str, choices: &[String]) -> Option<String> {
     let mut literal = read(text)?;
     let before = literal.clone();
     let count = literal.items.len();
@@ -176,7 +180,23 @@ pub(crate) fn editor(ui: &mut egui::Ui, id: egui::Id, label: &str, text: &str) -
                         }
                     } else {
                         ui.label(egui::RichText::new(i.to_string()).size(11.0).color(theme::BONE3));
-                        field(ui, &mut literal.items[i], 0, 200.0);
+                        field(ui, &mut literal.items[i], 0, if choices.is_empty() { 200.0 } else { 176.0 });
+                        if !choices.is_empty() {
+                            ui.menu_button("▾", |ui| {
+                                egui::ScrollArea::vertical().max_height(240.0).show(ui, |ui| {
+                                    if ui.button("<empty>").clicked() {
+                                        literal.items[i] = "null".to_string();
+                                        ui.close();
+                                    }
+                                    for c in choices {
+                                        if ui.button(c).clicked() {
+                                            literal.items[i] = format!("Resource(\"{c}\")");
+                                            ui.close();
+                                        }
+                                    }
+                                });
+                            });
+                        }
                         if i > 0 && theme::sbtn(ui, "↑").on_hover_text("Move up").clicked() {
                             swap = Some(i);
                         }
@@ -194,7 +214,7 @@ pub(crate) fn editor(ui: &mut egui::Ui, id: egui::Id, label: &str, text: &str) -
             }
         });
         if ui.button("+ Add").clicked() {
-            let next = blank_for(&literal);
+            let next = if choices.is_empty() { blank_for(&literal) } else { "null".to_string() };
             literal.items.push(next);
         }
     });
