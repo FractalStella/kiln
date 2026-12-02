@@ -1033,9 +1033,6 @@ impl Tab for Code {
         self.last_run = Some((Some(0), Duration::from_millis(840)));
     }
     fn undo_step(&mut self, redo: bool) -> bool {
-        if self.docs.is_empty() {
-            return false;
-        }
         self.undo_req = Some(redo);
         true
     }
