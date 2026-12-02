@@ -299,6 +299,12 @@ pub(super) fn set_autoloads(text: &str, entries: &[(String, String)], remove: &[
     s
 }
 
+/// The kits whose autoload the project already lists in project.godot (what a teammate's copy needs on this computer).
+pub(super) fn needed_kits(project: &Path) -> HashSet<&'static str> {
+    let text = std::fs::read_to_string(project.join("project.godot")).unwrap_or_default();
+    KITS.iter().filter(|k| k.4.is_some_and(|(_, file)| text.contains(&format!("kiln_kit/{file}")))).map(|k| k.0).collect()
+}
+
 pub(super) fn install_kits(project: &Path, sel: &HashSet<&'static str>) -> Result<(), String> {
     let sel = with_deps(sel);
     let dir = kit_dir(project);

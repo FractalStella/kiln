@@ -138,6 +138,7 @@ impl Engine {
         let mut go: Option<Station> = None;
         let mut play: bool = false;
         let mut switch: bool = false;
+        let mut install_missing: bool = false;
         let mut open_scene: Option<String> = None;
         let mut open_script: Option<PathBuf> = None;
         let mut new_scene: bool = false;
@@ -224,6 +225,34 @@ impl Engine {
                             }
                         });
                     });
+                    let missing = super::newgame::missing_packages(&project);
+                    if !missing.is_empty() {
+                        ui.add_space(12.0);
+                        egui::Frame::NONE
+                            .fill(theme::a(theme::WARN, 22))
+                            .stroke(Stroke::new(1.0, theme::a(theme::WARN, 130)))
+                            .corner_radius(10.0)
+                            .inner_margin(egui::Margin::same(12))
+                            .show(ui, |ui| {
+                                ui.set_width(ui.available_width());
+                                ui.horizontal(|ui| {
+                                    let (spot, _) = ui.allocate_exact_size(vec2(30.0, 30.0), egui::Sense::hover());
+                                    ui.painter().circle_filled(spot.center(), 15.0, theme::a(theme::WARN, 40));
+                                    theme::glyph(ui.painter(), "import", spot.center(), theme::WARN);
+                                    ui.vertical(|ui| {
+                                        ui.label(RichText::new("Missing on this computer").strong().color(theme::BONE));
+                                        for (what, where_) in &missing {
+                                            ui.label(RichText::new(format!("{what}. Kiln keeps it out of git. Install it in {where_}.")).size(12.0).color(theme::BONE2));
+                                        }
+                                    });
+                                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                        if theme::primary_button(ui, "import", "Install now", "Put the missing packages in this project").clicked() {
+                                            install_missing = true;
+                                        }
+                                    });
+                                });
+                            });
+                    }
                     ui.add_space(16.0);
                     egui::Frame::NONE
                         .fill(theme::INK2)
@@ -646,6 +675,18 @@ impl Engine {
         }
         if new_script {
             self.dlg = Some(Dlg::NewScript { dir: project.clone(), name: "new_script".into(), attach: None, kind: super::scripts::last_language(), template: 0 });
+        }
+        if install_missing {
+            if let Some(project) = self.project() {
+                let needed = super::hub::needed_kits(&project);
+                match super::hub::install_kits(&project, &needed) {
+                    Ok(()) => {
+                        notify(Level::Success, "Installed the missing packages");
+                        self.scan_files();
+                    }
+                    Err(e) => notify(Level::Error, e),
+                }
+            }
         }
         if switch {
             self.xf.x.start_open = true;
