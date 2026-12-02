@@ -134,11 +134,13 @@ impl Atlas {
         let tx = self.tx.clone();
         self.inflight += 1;
         rayon::spawn(move || {
-            let px = match job {
+            // A broken model or picture must not abort the app from this worker thread: show a flat tile instead.
+            let px = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| match job {
                 Job::Tex { rgba, w, h } => thumb_tex(&rgba, w, h),
                 Job::Model(p) => thumb_model(&p),
                 Job::Flat(c) => thumb_flat(c),
-            };
+            }))
+            .unwrap_or_else(|_| thumb_flat([0.35, 0.31, 0.30]));
             let _ = tx.send((slot, key, px));
         });
         None
