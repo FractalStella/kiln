@@ -82,6 +82,7 @@ enum Want {
     PrepareTypes(String, bool),
     Symbols(String),
     Tokens(PathBuf, u64),
+    Organize(PathBuf),
 }
 
 struct Doc {
@@ -840,6 +841,17 @@ impl Server {
             Want::Actions(file.to_path_buf()),
         );
     }
+    pub fn organize(&mut self, file: &Path) {
+        if !self.ready() {
+            return;
+        }
+        let end = self.docs.get(file).map(|d| end_of(&d.text)).unwrap_or((0, 0));
+        self.ask(
+            "textDocument/codeAction",
+            json!({"textDocument": {"uri": uri(file)}, "range": {"start": {"line": 0, "character": 0}, "end": {"line": end.0, "character": end.1}}, "context": {"diagnostics": [], "only": ["source.organizeImports"], "triggerKind": 1}}),
+            Want::Organize(file.to_path_buf()),
+        );
+    }
     pub fn run_action(&mut self, action: &Value) {
         let title = action["title"].as_str().unwrap_or("change").to_string();
         if action.get("edit").is_some() {
@@ -1018,6 +1030,14 @@ impl Server {
                     .filter(|a| a.get("disabled").is_none() && (a.get("edit").is_some() || a.get("data").is_some()))
                     .collect();
                 self.replies.push(Reply::Actions { file, actions });
+            }
+            Want::Organize(file) => {
+                let list = r.as_array().cloned().unwrap_or_default();
+                match list.into_iter().find(|a| a.get("edit").is_some() || a.get("data").is_some()) {
+                    Some(a) => self.run_action(&a),
+                    None => self.replies.push(Reply::Failed { what: "sort usings", message: "nothing to remove or sort".into() }),
+                }
+                let _ = file;
             }
             Want::Action(title) => self.replies.push(Reply::Applied { title, edits: workspace_edits(&r["edit"]) }),
             Want::Places(title) => {

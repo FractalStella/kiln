@@ -86,6 +86,83 @@ impl Code {
         self.servers.get_mut(&key)
     }
 
+    pub(super) fn ready_or_say(&mut self) -> Option<&mut Server> {
+        let ok = self.cs_ready().is_some();
+        if !ok {
+            let note = match self.cs_status() {
+                Some(m) => m,
+                None => "There is no language support for this kind of file".to_string(),
+            };
+            self.say(note);
+            return None;
+        }
+        self.cs_ready()
+    }
+
+    pub(super) fn csharp_missing(&self) -> bool {
+        let cs = self.docs.get(self.cur).is_some_and(|d| d.lang() == Lang::Cs);
+        cs && !crate::csharp::setup().is_some_and(|s| s.dotnet_binary().is_file() && s.language_server().is_file())
+    }
+
+    pub(super) fn banners(&mut self, ui: &mut egui::Ui) {
+        use crate::csharp::install;
+        if self.csharp_missing() {
+            let job = install::job();
+            ui.horizontal(|ui| {
+                match &job {
+                    install::Job::Working(step) => {
+                        ui.label(RichText::new(format!("Getting C# support: {step}")).color(theme::BONE2));
+                        ui.add(egui::ProgressBar::new(install::fraction()).desired_width(160.0));
+                        ui.ctx().request_repaint_after(Duration::from_millis(300));
+                    }
+                    other => {
+                        ui.label(RichText::new("C# completion, errors and go to definition need a one-time download.").color(theme::BONE2));
+                        if let install::Job::Failed(e) = other {
+                            ui.label(RichText::new(format!("It failed: {e}")).color(theme::DANGER));
+                        }
+                        if install::supported() && ui.add(egui::Button::new(RichText::new("Download C# support").strong()).fill(theme::ACTION_FILL)).clicked() {
+                            if let Some(setup) = crate::csharp::setup() {
+                                let wake = ui.ctx().clone();
+                                install::start(setup, None, move || wake.request_repaint());
+                            }
+                        }
+                    }
+                }
+            });
+        } else if self.hints_off
+            && !self.hints_dismissed
+            && self.docs.get(self.cur).is_some_and(|d| d.lang() == Lang::Cs)
+            && self.root.as_deref().and_then(super::run::find_project).is_some()
+        {
+            let mut add = false;
+            ui.horizontal(|ui| {
+                ui.label(RichText::new("Show hints when code can use newer C# (shorter new(), file-scoped namespaces, list [ ] and more)?").color(theme::BONE2));
+                if ui.add(egui::Button::new(RichText::new("Turn on").strong()).fill(theme::ACTION_FILL)).clicked() {
+                    add = true;
+                }
+                if ui.button("Not now").clicked() {
+                    self.hints_dismissed = true;
+                }
+            });
+            if add {
+                self.add_editorconfig();
+                self.hints_off = false;
+            }
+        } else if let Some((msg, at)) = self.notice.clone() {
+            if at.elapsed() > Duration::from_secs(8) {
+                self.notice = None;
+            } else {
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new(msg).color(theme::GOLD));
+                    if theme::quiet_button(ui, "x", "Dismiss").clicked() {
+                        self.notice = None;
+                    }
+                });
+                ui.ctx().request_repaint_after(Duration::from_millis(500));
+            }
+        }
+    }
+
     pub(super) fn cs_ready(&mut self) -> Option<&mut Server> {
         let path = self.docs.get(self.cur)?.path.clone();
         self.server_mut(&path).filter(|s| s.ready())
@@ -211,6 +288,8 @@ impl Code {
                 if let Some(s) = spots.first().filter(|s| s.file.is_file()) {
                     let (file, line, col) = (s.file.clone(), s.line as usize, s.col as usize);
                     self.open_file(&file, Some((line, col)));
+                } else {
+                    self.say("No definition found there. It may be in code Kiln cannot open (a library).");
                 }
             }
             Reply::References { word, spots } => {
@@ -261,6 +340,7 @@ impl Code {
             }
             Reply::Failed { what, message } => {
                 self.output.push(format!("C# could not {what}: {message}"));
+                self.say(format!("Could not {what}: {message}"));
                 if matches!(what, "list callers" | "list related types" | "find where it is implemented") {
                     self.find_references();
                 }
@@ -355,16 +435,9 @@ impl Code {
     pub(super) fn ask_completion(&mut self) {
         let Some((_, path, text, cursor)) = self.cs_here() else { return };
         let (line, col) = line_col(&text, cursor);
-        match self.server_mut(&path) {
-            Some(s) => {
-                s.sync(&path, &text);
-                s.complete(&path, line, col, cursor, None);
-            }
-            None => {
-                if let Some(m) = self.cs_status() {
-                    self.output.push(m);
-                }
-            }
+        if let Some(s) = self.ready_or_say() {
+            s.sync(&path, &text);
+            s.complete(&path, line, col, cursor, None);
         }
     }
 
@@ -445,7 +518,7 @@ impl Code {
     pub(super) fn go_definition(&mut self, index: usize) {
         let Some((_, path, text, _)) = self.cs_here() else { return };
         let (line, col) = line_col(&text, index);
-        if let Some(s) = self.cs_ready() {
+        if let Some(s) = self.ready_or_say() {
             s.sync(&path, &text);
             s.definition(&path, line, col, true);
         }
@@ -455,7 +528,7 @@ impl Code {
         let Some((_, path, text, cursor)) = self.cs_here() else { return };
         let (line, col) = line_col(&text, cursor);
         let word = ide_word(&text, cursor);
-        if let Some(s) = self.cs_ready() {
+        if let Some(s) = self.ready_or_say() {
             s.sync(&path, &text);
             s.references(&path, line, col, &word);
         }
@@ -464,7 +537,7 @@ impl Code {
     pub(super) fn format(&mut self) {
         let Some((_, path, text, _)) = self.cs_here() else { return };
         let tab = self.prefs.tab_size.max(1) as u32;
-        if let Some(s) = self.cs_ready() {
+        if let Some(s) = self.ready_or_say() {
             s.sync(&path, &text);
             s.format(&path, tab);
         }
@@ -473,7 +546,7 @@ impl Code {
     pub(super) fn quick_fixes(&mut self) {
         let Some((_, path, text, cursor)) = self.cs_here() else { return };
         let (line, col) = line_col(&text, cursor);
-        if let Some(s) = self.cs_ready() {
+        if let Some(s) = self.ready_or_say() {
             s.sync(&path, &text);
             s.actions(&path, line, col);
         }
@@ -490,7 +563,7 @@ impl Code {
     fn do_rename(&mut self, to: &str) {
         let Some((_, path, text, cursor)) = self.cs_here() else { return };
         let (line, col) = line_col(&text, cursor);
-        if let Some(s) = self.cs_ready() {
+        if let Some(s) = self.ready_or_say() {
             s.sync(&path, &text);
             s.rename(&path, line, col, to);
         }

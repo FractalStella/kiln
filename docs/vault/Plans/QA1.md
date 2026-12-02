@@ -13,8 +13,8 @@ Rule: work through these one by one, commit and push each fix, no tests until al
 - [x] Q10 (2026-12-02) Delete at the end of a line removes the character before the caret (Delete/Backspace mix-up in a key path).
 - [x] Q12 (2026-12-02) Highlighting for more formats: .csproj/.sln/XML, Dockerfile, .gitignore, JSON, YAML, TOML, Markdown, shell, INI, and more.
 - [x] Q13 (2026-12-02) Open and preview images (and other non-text files) inside Code.
-- [ ] Q29 IDE features must match the original order (VS Code parity: references, Ctrl+Click, implementations, old-C# hints, ...). Make sure every feature actually works end to end, not only exists.
-- [ ] Q30 Right-click menu items do not work and read oddly: match Visual Studio's names, order and shortcuts (Go To Definition F12, Peek Definition Alt+F12, Go To Implementation Ctrl+F12, Find All References, View Call Hierarchy, Rename, Quick Actions, Breakpoint, Run To Cursor, Cut/Copy/Paste, Outlining, ...). No AI items.
+- [x] Q29 (2026-12-02: solution discovery, install banner, notices, hints banner; verify in QA) IDE features must match the original order (VS Code parity: references, Ctrl+Click, implementations, old-C# hints, ...). Make sure every feature actually works end to end, not only exists.
+- [x] Q30 (2026-12-02) Right-click menu items do not work and read oddly: match Visual Studio's names, order and shortcuts (Go To Definition F12, Peek Definition Alt+F12, Go To Implementation Ctrl+F12, Find All References, View Call Hierarchy, Rename, Quick Actions, Breakpoint, Run To Cursor, Cut/Copy/Paste, Outlining, ...). No AI items.
 
 ## Forge
 - [ ] Q7 Scripts outline: hide addon scripts (res://addons) by default, show only the user's scripts.

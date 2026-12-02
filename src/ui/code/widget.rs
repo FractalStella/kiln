@@ -306,6 +306,21 @@ pub fn code_view(ui: &mut egui::Ui, doc: &mut CodeDoc, prefs: &ViewPrefs, exec: 
                     te = te.id(id);
                 }
                 let out = te.show(ui);
+                if out.response.secondary_clicked() {
+                    if let Some(p) = ui.input(|i| i.pointer.interact_pos()) {
+                        let idx = out.galley.cursor_from_pos(p - out.galley_pos).index.0;
+                        let selected = out.cursor_range.is_some_and(|r| {
+                            let (a, b) = (r.primary.index.0.min(r.secondary.index.0), r.primary.index.0.max(r.secondary.index.0));
+                            a != b && idx >= a && idx <= b
+                        });
+                        if !selected {
+                            let mut st = egui::text_edit::TextEditState::load(&ctx, id).unwrap_or_default();
+                            st.cursor.set_char_range(Some(CCursorRange::one(CCursor::new(idx))));
+                            st.store(&ctx, id);
+                            doc.cursor = idx;
+                        }
+                    }
+                }
                 res.rect = Some(out.response.rect);
                 res.response = Some(out.response.response.clone());
                 let top = out.galley_pos;

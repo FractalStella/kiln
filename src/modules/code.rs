@@ -87,6 +87,9 @@ pub struct Code {
     pub pinned: Vec<PathBuf>,
     pub new_project: Option<start::NewProject>,
     pub expanded: std::collections::HashSet<PathBuf>,
+    pub notice: Option<(String, Instant)>,
+    pub hints_off: bool,
+    pub hints_dismissed: bool,
     pub previews: HashMap<PathBuf, preview::Shown>,
     pub tree_filter: String,
     pub git_files: HashMap<PathBuf, char>,
@@ -168,6 +171,9 @@ impl Code {
             pinned: Vec::new(),
             new_project: None,
             expanded: Default::default(),
+            notice: None,
+            hints_off: false,
+            hints_dismissed: false,
             previews: HashMap::new(),
             tree_filter: String::new(),
             git_files: HashMap::new(),
@@ -206,6 +212,8 @@ impl Code {
         self.server_root = None;
         self.term = None;
         self.root = Some(dir.clone());
+        self.hints_dismissed = false;
+        self.hints_off = !std::fs::read_to_string(dir.join(".editorconfig")).is_ok_and(|t| t.contains("IDE0090"));
         if !cfg!(test) {
             self.remember_folder(&dir);
         }
@@ -565,6 +573,10 @@ impl Code {
         }
     }
 
+    pub fn say(&mut self, msg: impl Into<String>) {
+        self.notice = Some((msg.into(), Instant::now()));
+    }
+
     fn crumbs(&mut self, ui: &mut egui::Ui) {
         let Some(d) = self.current() else { return };
         let root = self.root.clone().unwrap_or_default();
@@ -893,6 +905,7 @@ impl Code {
 
     fn main_editor(&mut self, ui: &mut egui::Ui) {
         self.crumbs(ui);
+        self.banners(ui);
         if let Some((path, kind)) = self.current().and_then(|d| preview::kind_of(&d.path).map(|k| (d.path.clone(), k))) {
             self.preview_ui(ui, &path, kind);
             return;

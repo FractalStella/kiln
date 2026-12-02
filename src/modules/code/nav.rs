@@ -146,7 +146,7 @@ impl Code {
 
     pub(super) fn go_implementations(&mut self) {
         let Some((path, text, line, col, word)) = self.word_here().filter(|_| self.cs_here().is_some()) else { return };
-        if let Some(s) = self.cs_ready() {
+        if let Some(s) = self.ready_or_say() {
             s.sync(&path, &text);
             s.implementations(&path, line, col, &word);
         }
@@ -154,7 +154,7 @@ impl Code {
 
     pub(super) fn go_callers(&mut self) {
         let Some((path, text, line, col, word)) = self.word_here().filter(|_| self.cs_here().is_some()) else { return };
-        if let Some(s) = self.cs_ready() {
+        if let Some(s) = self.ready_or_say() {
             s.sync(&path, &text);
             s.callers(&path, line, col, &word);
         }
@@ -162,7 +162,7 @@ impl Code {
 
     pub(super) fn go_types(&mut self, derived: bool) {
         let Some((path, text, line, col, word)) = self.word_here().filter(|_| self.cs_here().is_some()) else { return };
-        if let Some(s) = self.cs_ready() {
+        if let Some(s) = self.ready_or_say() {
             s.sync(&path, &text);
             s.types(&path, line, col, &word, derived);
         }
@@ -170,7 +170,7 @@ impl Code {
 
     pub(super) fn peek_definition(&mut self) {
         let Some((path, text, line, col, _)) = self.word_here().filter(|_| self.cs_here().is_some()) else { return };
-        if let Some(s) = self.cs_ready() {
+        if let Some(s) = self.ready_or_say() {
             s.sync(&path, &text);
             s.definition(&path, line, col, false);
             self.nav.peek_wanted = true;
@@ -241,29 +241,55 @@ impl Code {
     }
 
     pub(super) fn editor_menu(&mut self, ui: &mut egui::Ui) {
-        let cs = self.cs_here().is_some();
-        let mut pick: Option<&str> = None;
-        let mut item = |ui: &mut egui::Ui, id: &'static str, label: &str, keys: &str, on: bool| {
+        fn entry(ui: &mut egui::Ui, pick: &mut Option<&'static str>, id: &'static str, label: &str, keys: &str, on: bool) {
             if ui.add_enabled(on, egui::Button::new(label).shortcut_text(keys)).clicked() {
-                pick = Some(id);
+                *pick = Some(id);
                 ui.close();
             }
-        };
-        item(ui, "def", "Go to definition", "F12", cs);
-        item(ui, "peek", "Peek definition", "Alt+F12", cs);
-        item(ui, "impl", "Go to where it is implemented", "Ctrl+F12", cs);
-        item(ui, "refs", "Find where it is used", "Shift+F12", cs);
-        item(ui, "calls", "What calls this", "Ctrl+Shift+H", cs);
-        item(ui, "base", "What this is based on", "", cs);
-        item(ui, "derived", "Types based on this", "", cs);
+        }
+        let cs = self.cs_here().is_some();
+        let csharp = self.docs.get(self.cur).is_some_and(|d| d.lang() == Lang::Cs);
+        let debugging = self.dbg.session.is_some();
+        let has_bp = self.docs.get(self.cur).is_some_and(|d| {
+            let (l, _) = line_col(&d.text, d.cursor);
+            d.breakpoints.contains(&(l as u32))
+        });
+        let mut pick: Option<&'static str> = None;
+        ui.set_min_width(280.0);
+        entry(ui, &mut pick, "def", "Go To Definition", "F12", cs);
+        entry(ui, &mut pick, "impl", "Go To Implementation", "Ctrl+F12", cs);
+        entry(ui, &mut pick, "peek", "Peek Definition", "Alt+F12", cs);
+        entry(ui, &mut pick, "base", "Go To Base", "", cs);
+        entry(ui, &mut pick, "derived", "Go To Derived Types", "", cs);
+        entry(ui, &mut pick, "refs", "Find All References", "Shift+F12", cs);
+        entry(ui, &mut pick, "calls", "View Call Hierarchy", "Ctrl+Shift+H", cs);
         ui.separator();
-        item(ui, "rename", "Rename", "F2", cs);
-        item(ui, "fixes", "Quick fixes", "Ctrl+.", cs);
-        item(ui, "format", "Format", "Alt+Shift+F", cs);
+        entry(ui, &mut pick, "fixes", "Quick Actions and Refactorings...", "Ctrl+.", cs);
+        entry(ui, &mut pick, "rename", "Rename...", "F2", cs);
+        entry(ui, &mut pick, "usings", "Remove and Sort Usings", "", csharp);
+        entry(ui, &mut pick, "format", "Format Document", "Alt+Shift+F", cs);
         ui.separator();
-        item(ui, "symbols", "Symbols in this file", "Ctrl+Shift+O", true);
-        item(ui, "runto", "Run to here", "Ctrl+F10", self.dbg.session.is_some());
-        item(ui, "bp", "Breakpoint", "F9", true);
+        ui.menu_button("Breakpoint", |ui| {
+            entry(ui, &mut pick, "bp", if has_bp { "Delete Breakpoint" } else { "Insert Breakpoint" }, "F9", true);
+            entry(ui, &mut pick, "bp_if", "Conditions...", "", true);
+        });
+        entry(ui, &mut pick, "runto", "Run To Cursor", "Ctrl+F10", debugging);
+        ui.separator();
+        entry(ui, &mut pick, "cut", "Cut", "Ctrl+X", true);
+        entry(ui, &mut pick, "copy", "Copy", "Ctrl+C", true);
+        entry(ui, &mut pick, "paste", "Paste", "Ctrl+V", true);
+        ui.separator();
+        ui.menu_button("Outlining", |ui| {
+            entry(ui, &mut pick, "fold_toggle", "Toggle Outlining Expansion", "", true);
+            entry(ui, &mut pick, "fold_all", "Collapse to Definitions", "", true);
+            entry(ui, &mut pick, "unfold_all", "Expand All Outlining", "", true);
+        });
+        ui.menu_button("Git", |ui| {
+            entry(ui, &mut pick, "diff", "Compare with Last Commit", "", true);
+            entry(ui, &mut pick, "blame", "Show Who Changed Each Line", "", true);
+            entry(ui, &mut pick, "history", "Earlier Versions of This File", "", true);
+        });
+        entry(ui, &mut pick, "symbols", "Go To Symbol in File...", "Ctrl+Shift+O", true);
         let Some(id) = pick else { return };
         let cursor = self.docs.get(self.cur).map(|d| d.cursor).unwrap_or(0);
         match id {
@@ -279,16 +305,88 @@ impl Code {
             "derived" => self.go_types(true),
             "rename" => self.start_rename(),
             "fixes" => self.quick_fixes(),
+            "usings" => self.organize_usings(),
             "format" => self.format(),
             "symbols" => self.nav.picker = Some(Picker::default()),
             "runto" => self.run_to_cursor(),
-            "bp" => {
+            "bp" | "bp_if" => {
                 if let Some(d) = self.docs.get(self.cur) {
                     let (l, _) = line_col(&d.text, d.cursor);
-                    self.toggled_breakpoint(l as u32);
+                    if id == "bp" {
+                        self.toggled_breakpoint(l as u32);
+                    } else {
+                        self.edit_breakpoint(l as u32);
+                    }
                 }
             }
+            "cut" | "copy" => self.copy_selection(ui.ctx(), id == "cut"),
+            "paste" => {
+                if let Some(d) = self.docs.get(self.cur) {
+                    ui.ctx().memory_mut(|m| m.request_focus(d.id()));
+                }
+                ui.ctx().send_viewport_cmd(egui::ViewportCommand::RequestPaste);
+            }
+            "fold_toggle" => self.fold_toggle(),
+            "fold_all" => self.fold_all(true),
+            "unfold_all" => self.fold_all(false),
+            "diff" => self.show_diff_head(),
+            "blame" => self.checks.blame_on = !self.checks.blame_on,
+            "history" => {
+                self.views.history_for = self.current().map(|d| d.path.clone());
+                self.views.history_sel = 0;
+            }
             _ => {}
+        }
+    }
+
+    fn copy_selection(&mut self, ctx: &egui::Context, cut: bool) {
+        let Some(d) = self.docs.get_mut(self.cur) else { return };
+        let st = egui::text_edit::TextEditState::load(ctx, d.id()).unwrap_or_default();
+        let Some(r) = st.cursor.char_range() else { return };
+        let (a, b) = (r.primary.index.0.min(r.secondary.index.0), r.primary.index.0.max(r.secondary.index.0));
+        let (a, b) = if a == b {
+            let (l, _) = line_col(&d.text, a);
+            let (s, e) = crate::ui::code::text::line_range(&d.text, l);
+            (s, (e + 1).min(d.text.chars().count()))
+        } else {
+            (a, b)
+        };
+        let text: String = d.text.chars().skip(a).take(b - a).collect();
+        ctx.copy_text(text);
+        if cut {
+            crate::ui::code::text::splice(&mut d.text, a, b, "");
+            d.cursor = a;
+            d.select = Some((a, a));
+        }
+    }
+
+    fn fold_all(&mut self, on: bool) {
+        let Some(d) = self.docs.get_mut(self.cur) else { return };
+        if !on {
+            d.folds.clear();
+            return;
+        }
+        let lines: Vec<&str> = d.text.split('\n').collect();
+        d.folds = (0..lines.len()).filter(|l| crate::ui::code::fold::block_end(&lines, *l).is_some()).collect();
+    }
+
+    fn fold_toggle(&mut self) {
+        let Some(d) = self.docs.get_mut(self.cur) else { return };
+        let (line, _) = line_col(&d.text, d.cursor);
+        let lines: Vec<&str> = d.text.split('\n').collect();
+        let header = (0..=line.min(lines.len().saturating_sub(1))).rev().find(|l| crate::ui::code::fold::block_end(&lines, *l).is_some_and(|e| e >= line));
+        if let Some(h) = header {
+            if !d.folds.remove(&h) {
+                d.folds.insert(h);
+            }
+        }
+    }
+
+    pub(super) fn organize_usings(&mut self) {
+        let Some((_, path, text, _)) = self.cs_here() else { return };
+        if let Some(s) = self.ready_or_say() {
+            s.sync(&path, &text);
+            s.organize(&path);
         }
     }
 
