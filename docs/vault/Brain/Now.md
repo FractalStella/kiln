@@ -4,11 +4,10 @@
 - Owner: no new features; stability, UX, colour, Forge usability, team ownership visible everywhere. "dont stop until I tell you" = keep going, never end the turn.
 - Findings and fixes are logged in Plans/Polish.md. Commit per piece; installed after the last full suite; no push/release.
 
-## This session (2026-12-01 late)
-- Owner: Settings/Git/Team are not modules -> panels over the work (Decisions "Panels, not modules"). Anything Kiln can do itself must be automatic, no extra buttons.
-- Done + committed: panels; board and Story conflicts auto-combine on pull/merge; Story ink follows graph; Forge Rescan/Refresh, Git Refresh, Scenes Reload assets removed.
-- Owner: test ONCE at the end; re-run only to check fixes.
-- Tested once (quick suite) 2026-12-02: unit 1367/0; one audit failure fixed and re-checked; installed. Full suite (engine tests) not run. Ideas left: more auto-instead-of-button sweeps (rig2d Sync now / Refresh options, pose Rebuild skeleton).
+## Overnight order (2026-12-02, owner asleep)
+- Owner: every module must merge with git properly; cover ALL gaps; improve UX, make things obvious; clean internal md files. Do not stop. Tests ONCE at the very end (re-run only to check fixes). Report when owner is back.
+- Done: generic merge engine (Decisions "Every module merges with git"), pull/merge keep uncommitted work, Forge parts use it, Kiln-only edition compiles again.
+- Next: Gaps.md lines one by one -> UX pass -> md cleanup -> one test run (tools/test.sh quick + kiln_merge tests) -> install.
 
 ## State
 - **Released 0.30.0** (2026-12-01, Linux + Windows on kiln-releases, site deployed, installed locally). Open Gaps: KLN-345..392 lines + 'Panels and automatic merging' (Plans/Gaps.md).
