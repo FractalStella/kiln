@@ -755,7 +755,7 @@ impl Cut {
                                         c.add_key(local.clamp(0.0, c.len), snap);
                                     }
                                     if !c.keys.is_empty()
-                                        && ui.button("Clear").on_hover_text("Remove all keyframes (keeps the first look)").clicked()
+                                        && ui.button(crate::theme::danger("Clear")).on_hover_text("Remove all keyframes (keeps the first look)").clicked()
                                     {
                                         c.xf = c.keys[0].xf;
                                         c.keys.clear();
@@ -871,7 +871,7 @@ impl Cut {
                                                     mk.keys.sort_by(|a, b| a.t.total_cmp(&b.t));
                                                 }
                                             }
-                                            if !mk.keys.is_empty() && ui.button("Clear keys").clicked() {
+                                            if !mk.keys.is_empty() && ui.button(crate::theme::danger("Clear keys")).clicked() {
                                                 mk.pts = mk.pts_at(local);
                                                 mk.keys.clear();
                                             }

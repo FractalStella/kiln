@@ -1116,7 +1116,7 @@ impl Paint {
                     if ui.button("Paste").on_hover_text("Ctrl+V").clicked() {
                         self.paste(d);
                     }
-                    if ui.button("Clear").on_hover_text("Delete").clicked() {
+                    if ui.button(crate::theme::danger("Clear")).on_hover_text("Delete").clicked() {
                         self.clear_sel(d);
                     }
                     if ui.button("All").on_hover_text("Select all (Ctrl+A)").clicked() {
@@ -1550,7 +1550,7 @@ impl Paint {
                     super::fd::save_bytes(|| crate::tabs::fd::Dialog::new().set_file_name("palette.hex"), t.into_bytes());
                     ui.close();
                 }
-                if ui.button("Clear palette").clicked() {
+                if ui.button(crate::theme::danger("Clear palette")).clicked() {
                     self.palette.clear();
                     ui.close();
                 }

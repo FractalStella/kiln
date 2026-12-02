@@ -939,7 +939,7 @@ impl Animator {
                 let ids = self.sel.objs.clone();
                 self.key_objects(real, &ids);
             }
-            if ui.button("Clear this object's keys").clicked() {
+            if ui.button(crate::theme::danger("Clear this object's keys")).clicked() {
                 if let Some(a) = self.anim_mut(real) {
                     a.tracks.remove(&id);
                 }

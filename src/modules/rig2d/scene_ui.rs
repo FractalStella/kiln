@@ -236,7 +236,7 @@ impl Rig2d {
                 bump_rev(); self.dirty = true; self.refresh_pose(); self.commit(); }
             if ui.button("Preview wind").on_hover_text("Play the animation (a clip is created when there is none) to see the wind move the bones. Physics previews while playing or in Animate mode.").clicked() {
                 self.x.phys_on = true; self.ensure_anim(); self.playing = true; self.dirty = true; }
-            if self.cur_anim().is_some_and(|a| a.params.keys().any(|k| k.starts_with("env:"))) && ui.button("Clear wind keys").on_hover_text("Remove the wind / gravity keys of the current clip").clicked() {
+            if self.cur_anim().is_some_and(|a| a.params.keys().any(|k| k.starts_with("env:"))) && ui.button(crate::theme::danger("Clear wind keys")).on_hover_text("Remove the wind / gravity keys of the current clip").clicked() {
                 if let Some(a) = self.anim_mut() { a.params.retain(|k, _| !k.starts_with("env:")); } bump_rev(); self.dirty = true; self.refresh_pose(); self.commit(); }
         });
         if self.mode == Mode::Animate {

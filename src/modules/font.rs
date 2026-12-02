@@ -1071,7 +1071,7 @@ impl FontTab {
                         want = Some("accents");
                         ui.close();
                     }
-                    if ui.button("Clear this character").on_hover_text("Delete").clicked() {
+                    if ui.button(crate::theme::danger("Clear this character")).on_hover_text("Delete").clicked() {
                         want = Some("clear");
                         ui.close();
                     }

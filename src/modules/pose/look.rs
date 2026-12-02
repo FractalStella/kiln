@@ -474,7 +474,7 @@ pub fn ui(ui: &mut egui::Ui, p: &mut Prop, todo: &mut Vec<&'static str>) {
         if ui.button("Random look").clicked() {
             todo.push("look_random");
         }
-        if ui.button("Clear look").clicked() {
+        if ui.button(crate::theme::danger("Clear look")).clicked() {
             p.look = Look::default();
         }
     });

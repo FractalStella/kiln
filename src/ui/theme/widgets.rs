@@ -192,7 +192,7 @@ pub fn primary_button(ui: &mut egui::Ui, glyph_id: &str, text: &str, tip: &str) 
 }
 
 pub fn destroys(label: &str) -> bool {
-    ["Delete", "Remove", "Discard", "Clear all", "Erase", "Uninstall", "Sign out", "Reset all", "Wipe", "Forget"]
+    ["Delete", "Remove", "Discard", "Clear all", "Clear this", "Clear keys", "Clear palette", "Erase", "Uninstall", "Sign out", "Reset all", "Wipe", "Forget", "Cancel the merge"]
         .iter()
         .any(|w| label.starts_with(w))
 }
