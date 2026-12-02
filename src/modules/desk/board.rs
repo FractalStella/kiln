@@ -1944,16 +1944,18 @@ impl Board {
                                             if fresh {
                                                 ui.memory_mut(|m| m.request_focus(qid));
                                             }
+                                            let ctrl_enter = ui.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::Enter));
                                             let e = ui.add(
                                                 egui::TextEdit::multiline(text)
                                                     .id(qid)
-                                                    .hint_text("Title, then Enter")
+                                                    .hint_text("Title, then Enter (Ctrl+Enter adds and keeps typing)")
                                                     .desired_rows(2)
                                                     .desired_width(f32::INFINITY),
                                             );
                                             let (enter, esc) = ui.input(|i| {
                                                 (i.key_pressed(egui::Key::Enter) && !i.modifiers.shift, i.key_pressed(egui::Key::Escape))
                                             });
+                                            let enter = enter || ctrl_enter;
                                             if enter {
                                                 let t = text.trim().to_string();
                                                 text.clear();

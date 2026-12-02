@@ -44,9 +44,9 @@ Rule: work through these one by one, commit and push each fix, no tests until al
 - [x] Q3 (2026-12-02: module badge on .kdlg etc. was drawn 20x too big in the library; verified with a headless render) Files panel: purple placeholder bars over file names in the tree and grid (missing icon/thumbnail drawing).
 - [x] Q4 (2026-12-02: folder tree menu got Rename and Delete) Folders cannot be deleted.
 - [x] Q5 (2026-12-02: thumbnails fitted by aspect in grid, list, hover, details) Scene thumbnail previews are squashed (keep the aspect ratio).
-- [ ] Q27 Assets: the .gd generated from a .kn shows as a child of the .kn, not as its own file.
+- [ ] Q27 (2026-12-02 checked: Files lists .gd as its own entry; unclear where the owner sees a child; logged in Gaps) Assets: the .gd generated from a .kn shows as a child of the .kn, not as its own file.
 - [ ] Q31 "Connect GitHub" does nothing (maybe already logged in: then say so).
-- [ ] Q32 Board: Ctrl+Enter adds another card.
+- [x] Q32 (2026-12-02: Ctrl+Enter adds the card and keeps the box open) Board: Ctrl+Enter adds another card.
 - [ ] Q33 More icons and colour across Kiln; less dev-looking.
 - [ ] Q37 Git diff: highlight the changed characters inside changed lines.
 - [ ] Q38 Git tracker: no scrolling that hides the Push button; better layout.
