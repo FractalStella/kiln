@@ -166,7 +166,7 @@ impl Engine {
         let project: PathBuf = self.project().unwrap_or_default();
         let libraries: Vec<Value> = self.xf.x.anim.libraries.as_array().cloned().unwrap_or_default();
         let names: Vec<String> = libraries.iter().filter_map(|l| l["name"].as_str().map(String::from)).collect();
-        let mut open: bool = true;
+        let mut open: bool = !theme::pressed_outside_windows(ctx);
         let mut calls: Vec<Value> = vec![];
         egui::Window::new("Animation libraries").open(&mut open).default_width(520.0).show(ctx, |ui| {
             theme::dialog_look(ui);

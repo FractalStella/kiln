@@ -39,7 +39,7 @@ impl Engine {
         if !self.xf.x.help_open {
             return;
         }
-        let mut open: bool = true;
+        let mut open: bool = !theme::pressed_outside_windows(ctx);
         egui::Window::new("Stage help").open(&mut open).default_width(560.0).default_height(520.0).show(ctx, |ui| {
             theme::dialog_look(ui);
             theme::segmented(

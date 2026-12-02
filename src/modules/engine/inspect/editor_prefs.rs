@@ -459,7 +459,7 @@ impl Engine {
         if !self.xf.x.ep.open {
             return;
         }
-        let mut open: bool = true;
+        let mut open: bool = !theme::pressed_outside_windows(ctx);
         let before: EditorPrefs = self.xf.x.ep.prefs.clone();
         let mut stage_keys: bool = false;
         egui::Window::new("Editor settings").open(&mut open).default_width(560.0).default_height(420.0).show(ctx, |ui| {
@@ -553,7 +553,7 @@ impl Engine {
             let project: String = self.project().map(|path| path.display().to_string()).unwrap_or_default();
             let mut text: String =
                 report_text(env!("CARGO_PKG_VERSION"), &project, &self.status, self.host.as_ref().is_some_and(|host| host.is_ready()));
-            let mut open: bool = true;
+            let mut open: bool = !theme::pressed_outside_windows(ctx);
             egui::Window::new("Report a problem").open(&mut open).default_width(480.0).show(ctx, |ui| {
                 theme::dialog_look(ui);
                 crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Nothing is sent. Copy it into your report.");

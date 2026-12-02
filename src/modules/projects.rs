@@ -1425,16 +1425,19 @@ impl Projects {
                             f.url = u;
                             f.name = n;
                         }
-                        ui.add(
+                        let url_box = ui.add(
                             egui::TextEdit::singleline(&mut f.url).hint_text("https://github.com/user/repo").desired_width(f32::INFINITY),
                         );
+                        theme::autofocus(&url_box);
                         if f.name.is_empty() && !f.url.is_empty() {
                             f.name = net::repo_name(&f.url);
                         }
-                        ui.horizontal(|ui| {
-                            ui.label("Folder");
-                            ui.add(egui::TextEdit::singleline(&mut f.name).desired_width(200.0));
-                        });
+                        let name_box = ui
+                            .horizontal(|ui| {
+                                ui.label("Folder");
+                                ui.add(egui::TextEdit::singleline(&mut f.name).desired_width(200.0))
+                            })
+                            .inner;
                         let err = if !net::clone_ok(&f.url) {
                             Some("Paste an https:// URL".to_string())
                         } else {
@@ -1446,6 +1449,9 @@ impl Projects {
                             if !f.url.is_empty() {
                                 ui.label(egui::RichText::new(e).color(RED));
                             }
+                        }
+                        if err.is_none() && !busy && (theme::submitted(ui, &url_box) || theme::submitted(ui, &name_box)) {
+                            go = true;
                         }
                         ui.horizontal(|ui| {
                             crate::theme::enabled_group(

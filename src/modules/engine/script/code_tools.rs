@@ -207,7 +207,7 @@ impl Engine {
         if !self.xf.x.tools.open {
             return;
         }
-        let mut open = true;
+        let mut open = !theme::pressed_outside_windows(ctx);
         egui::Window::new("Code tools").open(&mut open).default_size([560.0, 420.0]).show(ctx, |ui| {
             theme::dialog_look(ui);
             theme::segmented(

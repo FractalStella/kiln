@@ -24,7 +24,7 @@ Rules: compile only; ONE full test run at the end; commit and push each fix; ico
 - [x] Q21 (2026-12-02: opening a git project ignores Kiln's own folders; a missing kit or dialogue package is announced with where to install it) Samples and plugins must not be pushed to git; Forge prompts when a package is missing and shows where to enable it. Find other things that should not be pushed.
 - [x] Q22 (2026-12-02: Forge opened from another module lands on Scene) Scene is the default Forge screen when coming from an external module.
 - [x] Q23 (2026-12-02: Forge dialogs, Settings and the Help and Preferences windows close on a click outside; critical Unsaved dialog excluded) Clicking outside a floating window closes it.
-- [~] Q24 (2026-12-02: New project in Kiln Home now confirms with Enter; Forge and Code dialogs already did; other windows still to check) "New ..." dialogs: Enter confirms; Escape closes elsewhere.
+- [x] Q24 (2026-12-02: Enter confirms in every New/Add/Clone dialog; Escape or a click outside closes Forge windows, sheets, Help, Preferences, editor settings and the other tool windows)
 - [x] Q25 (2026-12-02: the Choose-a-picture and every other Pick dialog shows thumbnails for pictures and a coloured type badge, name and folder for the rest) Choose a picture: previews/thumbnails; everywhere an asset is shown by url show a preview or an icon.
 - [~] Q26 (2026-12-02 broad passes done, see Gaps) Everywhere that could use an icon should.
 - [x] Q27 (2026-12-02: reimport gives the open scene the new picture (host retexture) and never reloads it; 'changed outside' only when the file text differs from what Kiln loaded or saved) Warning that something changed outside Kiln when it did not.

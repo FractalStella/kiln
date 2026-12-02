@@ -387,6 +387,9 @@ impl Engine {
                 notify(Level::Success, format!("Saved \"{}\" (v{}) saved", p.name, p.version));
                 self.xf.x.lib_cache = None;
             }
+            if theme::esc_pressed(ctx) || theme::pressed_outside_windows(ctx) {
+                done = true;
+            }
             if open && !done {
                 self.xf.parts.save = Some(dlg);
             }

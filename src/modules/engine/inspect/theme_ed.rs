@@ -44,7 +44,7 @@ impl Engine {
         if !self.xf.x.theme_ed.open {
             return;
         }
-        let mut open: bool = true;
+        let mut open: bool = !theme::pressed_outside_windows(ctx);
         let path: String = self.xf.x.theme_ed.path.clone();
         let types: Value = self.xf.x.theme_ed.types.clone();
         let mut ty: String = self.xf.x.theme_ed.ty.clone();
