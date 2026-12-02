@@ -411,7 +411,7 @@ fn class_band(ui: &mut egui::Ui, title: &str, glyph: Glyph, colour: Color32) {
     ui.add_space(2.0);
 }
 
-fn group_head(ui: &mut egui::Ui, id: egui::Id, name: &str, open_by_default: bool) -> bool {
+pub(super) fn group_head(ui: &mut egui::Ui, id: egui::Id, name: &str, open_by_default: bool) -> bool {
     let open: bool = ui.data(|d| d.get_temp(id)).unwrap_or(open_by_default);
     let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 24.0), Sense::click());
     let painter = ui.painter();

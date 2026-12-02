@@ -283,8 +283,17 @@ impl Engine {
         let edge: f32 = ui.clip_rect().right() - 6.0;
         let panel = ui.clip_rect();
         let label_width: f32 = ((panel.left() + panel.width() * 0.44) - (left + 12.0)).clamp(60.0, 400.0);
-        let rows: Vec<(usize, &PropItem)> =
-            found.iter().enumerate().filter(|(_, v)| v.n != "script" && meaningful(&v.n) && v.t != 0).collect();
+        let mut rows: Vec<(usize, &PropItem, String)> = vec![];
+        let mut current = String::new();
+        for (index, value) in found.iter().enumerate() {
+            if !value.cat.is_empty() {
+                current = if value.cat == "Resource" { "Resource".to_string() } else { String::new() };
+            } else if !value.group.is_empty() {
+                current = value.group.clone();
+            } else if value.n != "script" && meaningful(&value.n) && value.t != 0 {
+                rows.push((index, value, current.clone()));
+            }
+        }
         {
             let (band, _) = ui.allocate_exact_size(vec2((edge - left).max(40.0), 22.0), egui::Sense::hover());
             let band = egui::Rect::from_min_max(egui::pos2(left + 12.0, band.top()), egui::pos2(edge, band.bottom()));
@@ -295,13 +304,37 @@ impl Engine {
         if rows.is_empty() {
             ui.label(RichText::new("Nothing to set here").color(theme::BONE3).size(11.0));
         }
-        for (index, value) in rows {
+        let outer_prefix: Option<String> = ui.data_mut(|d| d.remove_temp::<String>(egui::Id::new("insp_prefix")));
+        let mut shown_group = String::new();
+        let mut group_open = true;
+        for (index, value, group) in rows {
+            if group != shown_group {
+                shown_group = group.clone();
+                ui.data_mut(|d| d.remove::<String>(egui::Id::new("insp_prefix")));
+                group_open = group.is_empty() || {
+                    let gid = egui::Id::new(("inline_group", &key, &group));
+                    let open = ui
+                        .scope_builder(
+                            egui::UiBuilder::new().max_rect(egui::Rect::from_min_max(egui::pos2(left + 12.0, ui.cursor().top()), egui::pos2(edge, ui.cursor().top() + 26.0))),
+                            |ui| super::inspector_pages::group_head(ui, gid, &group, false),
+                        )
+                        .inner;
+                    if open {
+                        let prefix = format!("{}_", group.to_lowercase().replace(' ', "_"));
+                        ui.data_mut(|d| d.insert_temp(egui::Id::new("insp_prefix"), prefix));
+                    }
+                    open
+                };
+            }
+            if !group_open {
+                continue;
+            }
             ui.push_id((&key, index), |ui| {
                 theme::row(ui, |ui| {
                     ui.add_space(12.0);
                     let (cell, _) = ui.allocate_exact_size(vec2(label_width, theme::ROW_H), egui::Sense::hover());
                     ui.scope_builder(egui::UiBuilder::new().max_rect(cell).layout(egui::Layout::left_to_right(egui::Align::Center)), |ui| {
-                        ui.add(egui::Label::new(RichText::new(friendly(&value.n)).size(12.0).color(theme::BONE2)).truncate());
+                        ui.add(egui::Label::new(RichText::new(shown_name(ui, &value.n)).size(12.0).color(theme::BONE2)).truncate());
                     });
                     let value_width = (edge - ui.cursor().left()).max(40.0);
                     let salt = format!("inline {key} {index}");
@@ -322,6 +355,14 @@ impl Engine {
                 });
             });
         }
+        ui.data_mut(|d| match outer_prefix {
+            Some(prefix) => {
+                d.insert_temp(egui::Id::new("insp_prefix"), prefix);
+            }
+            None => {
+                d.remove::<String>(egui::Id::new("insp_prefix"));
+            }
+        });
         let bottom = ui.cursor().top();
         ui.painter().line_segment(
             [egui::pos2(left + 4.0, top + 2.0), egui::pos2(left + 4.0, bottom - 2.0)],
