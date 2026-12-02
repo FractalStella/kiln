@@ -55,7 +55,7 @@ pub struct BrushDrag {
     mx: Vec3,
 }
 
-fn unit_box() -> emesh::EMesh {
+pub(super) fn unit_box() -> emesh::EMesh {
     let mut m = emesh::make_box(1.0, 1.0, 1.0);
     let b = m.bounds();
     let c = (b.min + b.max) * 0.5;

@@ -89,6 +89,49 @@ pub fn doubles(m: &emesh::EMesh) -> usize {
 pub fn slivers(m: &emesh::EMesh) -> usize {
     m.faces.iter().filter(|f| emesh::newell_raw(&m.verts, f).length() < 1e-8).count()
 }
+pub fn flip_inverted_pieces(m: &mut emesh::EMesh) -> usize {
+    let mut root: Vec<usize> = (0..m.verts.len()).collect();
+    fn find(r: &mut [usize], i: usize) -> usize {
+        let mut i = i;
+        while r[i] != i {
+            r[i] = r[r[i]];
+            i = r[i];
+        }
+        i
+    }
+    for f in &m.faces {
+        for &v in f.v.iter().skip(1) {
+            let (a, b) = (find(&mut root, f.v[0] as usize), find(&mut root, v as usize));
+            root[a] = b;
+        }
+    }
+    let mut volume: HashMap<usize, f32> = HashMap::new();
+    let mut users: HashMap<emesh::Edge, u32> = HashMap::new();
+    let mut piece_of = vec![0usize; m.faces.len()];
+    for (fi, f) in m.faces.iter().enumerate() {
+        let k = find(&mut root, f.v[0] as usize);
+        piece_of[fi] = k;
+        let p: Vec<Vec3> = f.v.iter().map(|&i| Vec3::from(m.verts[i as usize])).collect();
+        for i in 1..p.len().saturating_sub(1) {
+            *volume.entry(k).or_default() += p[0].dot(p[i].cross(p[i + 1])) / 6.0;
+        }
+        for j in 0..f.v.len() {
+            *users.entry(emesh::edge_key(f.v[j], f.v[(j + 1) % f.v.len()])).or_default() += 1;
+        }
+    }
+    let open: std::collections::HashSet<usize> = m
+        .faces
+        .iter()
+        .enumerate()
+        .filter(|(_, f)| (0..f.v.len()).any(|j| users.get(&emesh::edge_key(f.v[j], f.v[(j + 1) % f.v.len()])) != Some(&2)))
+        .map(|(fi, _)| piece_of[fi])
+        .collect();
+    let bad: Vec<usize> = (0..m.faces.len()).filter(|fi| !open.contains(&piece_of[*fi]) && volume.get(&piece_of[*fi]).is_some_and(|v| *v < -1e-6)).collect();
+    if !bad.is_empty() {
+        emesh::flip_faces(m, &bad);
+    }
+    bad.len()
+}
 pub fn inside_out(m: &emesh::EMesh) -> bool {
     let mut users: HashMap<emesh::Edge, u32> = HashMap::new();
     for f in &m.faces {

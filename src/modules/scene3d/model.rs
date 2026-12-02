@@ -1693,7 +1693,10 @@ impl BuildScene {
             })
             .collect();
         for (id, m) in meshes {
-            if let (Some((m, mo)), Some(o)) = (m, s.objects.iter_mut().find(|o| o.id == id)) {
+            if let (Some((mut m, mo)), Some(o)) = (m, s.objects.iter_mut().find(|o| o.id == id)) {
+                if ["Corridor", "Wall", "Stairs"].iter().any(|n| o.name.starts_with(n)) {
+                    super::journey::flip_inverted_pieces(&mut m);
+                }
                 o.mesh = Arc::new(m);
                 o.morphs = mo;
             }

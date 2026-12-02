@@ -56,3 +56,18 @@ fn level_path_boxes_are_not_mirrored() {
         }
     }
 }
+
+#[test]
+fn old_mirrored_level_pieces_are_repaired_on_open() {
+    use super::super::level::unit_box;
+    let unit = unit_box();
+    let mut mesh = EMesh::default();
+    let flip = glam::Mat4::from_scale(Vec3::new(-1.0, 1.0, 1.0));
+    let good = glam::Mat4::from_translation(Vec3::new(5.0, 0.0, 0.0));
+    for m in [flip, good] {
+        super::super::emesh::append_mesh(&mut mesh, &unit, &|v: super::super::emesh::P3| m.transform_point3(Vec3::from(v)).to_array(), false);
+    }
+    assert!(piece_volumes(&mesh).iter().any(|v| *v < 0.0));
+    assert_eq!(super::super::journey::flip_inverted_pieces(&mut mesh), 6);
+    assert!(piece_volumes(&mesh).iter().all(|v| *v > 0.0));
+}

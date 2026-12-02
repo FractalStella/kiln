@@ -495,3 +495,4 @@
 - [x] 2026-12-02 Board merge has no common-ancestor (3-way) step: a card one person deleted comes back after a pull. Story merge already uses the ancestor. | all files merge 3-way now (kiln_merge.rs, test a_card_one_teammate_deleted_stays_deleted)
 - [x] 2026-12-02 Art and other Kiln files in a conflict still need "Keep mine / Use theirs" by hand. | every file merges by itself: pictures pixel by pixel, data by item, text by line
 - [x] 2026-12-02 Still manual buttons that could be automatic: Rig "Sync now" and "Refresh options", Pose "Rebuild the skeleton". | Rig follows the source file and switch children by itself, Pose rebuilds 0.4 s after the markers stop; the three buttons are gone
+- [x] 2026-12-02 Levels saved before the fix keep mirrored boxes. | repaired on open: inside-out closed pieces of Corridor/Wall/Stairs objects are flipped (journey::flip_inverted_pieces, unit test)

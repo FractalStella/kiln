@@ -56,7 +56,6 @@ Every item above is assigned to R8–R17 in [[Engine]] ("Roadmap 2"). Items belo
 
 ## 2026-11-28 QA sweep, batch 1
 - Flaky: e2e_input_three_actions_by_keyboard_only in parallel runs.
-- Levels saved before the fix keep mirrored boxes.
 - KLN-141/144/116 done for Story only.
 - Known flaky: ember csharp_check round trip shares global name lists with parallel tests (failed once in about five parallel runs).
 - Projects UI (menus, windows, home strip) not seen on screen. Rig/engine instances in a project session reopen as one tab each.
