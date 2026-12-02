@@ -1,13 +1,14 @@
 mod checks;
 mod cs;
 mod debug;
+mod files;
 mod history;
 mod nav;
 mod prefs;
 pub mod run;
 mod sample;
-mod start;
 mod search;
+mod start;
 pub mod tree;
 
 use super::{Tab, TabCtx};
@@ -84,6 +85,11 @@ pub struct Code {
     pub views: history::Views,
     pub pinned: Vec<PathBuf>,
     pub new_project: Option<start::NewProject>,
+    pub expanded: std::collections::HashSet<PathBuf>,
+    pub tree_filter: String,
+    pub git_files: HashMap<PathBuf, char>,
+    git_at: Option<Instant>,
+    reveal: bool,
     stamps: HashMap<PathBuf, std::time::SystemTime>,
     stamp_at: Option<Instant>,
     tok_due: Option<(u64, Instant)>,
@@ -159,6 +165,11 @@ impl Code {
             views: history::Views::default(),
             pinned: Vec::new(),
             new_project: None,
+            expanded: Default::default(),
+            tree_filter: String::new(),
+            git_files: HashMap::new(),
+            git_at: None,
+            reveal: false,
             stamps: HashMap::new(),
             stamp_at: None,
             tok_due: None,
@@ -233,6 +244,7 @@ impl Code {
         if let Some(at) = at {
             self.docs[self.cur].goto = Some(at);
         }
+        self.reveal_current();
         true
     }
 
@@ -541,78 +553,6 @@ impl Code {
         }
         if debug {
             self.debug_start(ui.ctx());
-        }
-    }
-
-    fn tree_ui(&mut self, ui: &mut egui::Ui) {
-        let mut open: Option<PathBuf> = None;
-        let mut pick: Option<(PathBuf, bool, &'static str)> = None;
-        let current = self.current().map(|d| d.path.clone());
-        fn menu(ui: &mut egui::Ui, path: &Path, dir: bool, pick: &mut Option<(PathBuf, bool, &'static str)>) {
-            for (id, label) in [
-                ("new_file", "New file"),
-                ("new_folder", "New folder"),
-                ("rename", "Rename"),
-                ("copy_path", "Copy path"),
-                ("delete", "Delete"),
-            ] {
-                if id == "delete" {
-                    ui.separator();
-                }
-                let text = if id == "delete" { theme::danger(label) } else { RichText::new(label) };
-                if ui.button(text).clicked() {
-                    *pick = Some((path.to_path_buf(), dir, id));
-                    ui.close();
-                }
-            }
-        }
-        fn walk(
-            ui: &mut egui::Ui,
-            entries: &[tree::Entry],
-            current: Option<&Path>,
-            open: &mut Option<PathBuf>,
-            pick: &mut Option<(PathBuf, bool, &'static str)>,
-        ) {
-            for e in entries {
-                if e.dir {
-                    let head = egui::CollapsingHeader::new(RichText::new(&e.name).color(theme::BONE2)).id_salt(("code_dir", &e.path)).show(
-                        ui,
-                        |ui| {
-                            walk(ui, &e.children, current, open, pick);
-                        },
-                    );
-                    head.header_response.context_menu(|ui| menu(ui, &e.path, true, pick));
-                } else {
-                    let here = current == Some(e.path.as_path());
-                    let r = ui.selectable_label(here, RichText::new(&e.name).color(if here { theme::BONE } else { theme::BONE2 }));
-                    if r.clicked() {
-                        *open = Some(e.path.clone());
-                    }
-                    r.context_menu(|ui| menu(ui, &e.path, false, pick));
-                }
-            }
-        }
-        let root = self.root.clone().unwrap_or_default();
-        let out = egui::ScrollArea::vertical().id_salt("code_tree_scroll").auto_shrink([false, false]).show(ui, |ui| {
-            walk(ui, &self.tree, current.as_deref(), &mut open, &mut pick);
-            ui.allocate_response(ui.available_size().max(egui::vec2(10.0, 40.0)), egui::Sense::click())
-        });
-        out.inner.context_menu(|ui| {
-            for (id, label) in [("new_file", "New file"), ("new_folder", "New folder")] {
-                if ui.button(label).clicked() {
-                    pick = Some((root.clone(), true, id));
-                    ui.close();
-                }
-            }
-        });
-        if let Some((p, dir, id)) = pick {
-            let ctx = ui.ctx().clone();
-            self.tree_action(&ctx, &p, dir, id);
-        }
-        if let Some(p) = open {
-            if !self.open_file(&p, None) {
-                self.output.push(format!("{} is not a text file", p.display()));
-            }
         }
     }
 
@@ -1142,7 +1082,7 @@ impl Tab for Code {
             self.new_project_window(&ctx);
             return;
         }
-        egui::Panel::left(egui::Id::new("code_tree_panel")).resizable(true).default_size(220.0).show(ui, |ui| self.tree_ui(ui));
+        egui::Panel::left(egui::Id::new("code_tree_panel")).resizable(true).default_size(220.0).show(ui, |ui| self.tree_panel(ui));
         egui::Panel::bottom(egui::Id::new("code_bottom_panel")).resizable(true).default_size(180.0).show(ui, |ui| self.bottom_ui(ui));
         egui::CentralPanel::default().show_inside(ui, |ui| {
             if self.docs.is_empty() {

@@ -9,7 +9,7 @@ Rule: work through these one by one, commit and push each fix, no tests until al
 
 ## Code module
 - [x] Q8 (2026-12-02) Code opens only a folder: offer the current project folder and "New folder" (make a folder/project on the fly, e.g. a C# console project).
-- [ ] Q9 File tree: icons per file type, colours, and Visual Studio-like tools (collapse all, new file/folder buttons, filter, reveal current file, git state colours).
+- [x] Q9 (2026-12-02) File tree: icons per file type, colours, and Visual Studio-like tools (collapse all, new file/folder buttons, filter, reveal current file, git state colours).
 - [x] Q10 (2026-12-02) Delete at the end of a line removes the character before the caret (Delete/Backspace mix-up in a key path).
 - [ ] Q12 Highlighting for more formats: .csproj/.sln/XML, Dockerfile, .gitignore, JSON, YAML, TOML, Markdown, shell, INI, and more.
 - [ ] Q13 Open and preview images (and other non-text files) inside Code.

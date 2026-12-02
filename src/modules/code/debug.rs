@@ -161,7 +161,13 @@ impl Code {
                 return;
             }
         };
-        let plan = run::Plan { program: launcher, args: vec!["--path".into(), root.display().to_string()], dir: root.clone(), dotnet: false, label: "game".into() };
+        let plan = run::Plan {
+            program: launcher,
+            args: vec!["--path".into(), root.display().to_string()],
+            dir: root.clone(),
+            dotnet: false,
+            label: "game".into(),
+        };
         let wake = ctx.clone();
         let game = match run::Runner::start(&plan, None, move || wake.request_repaint()) {
             Ok(r) => r,
