@@ -140,6 +140,9 @@ impl Engine {
                         p.frame_sel = 0;
                     }
                     self.locate_and_open(&top.0, top.1);
+                    if self.xf.station == forge::Station::Anvil && is_breakpoint {
+                        self.xf.station = forge::Station::Code;
+                    }
                     if let Some(d) = &self.dbg {
                         d.send("get_stack_frame_vars", vec![dbg::Var::Int(0)]);
                     }
