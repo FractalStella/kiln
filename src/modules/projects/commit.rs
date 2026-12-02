@@ -520,8 +520,9 @@ impl Commit {
                             let at = team.add(me);
                             team.me = team.members[at].name.clone();
                             let saved = crate::team::set_identity(Some(&team.members[at])).and_then(|_| crate::team::store(&team));
-                            if let Err(e) = saved {
-                                notify(Level::Error, e);
+                            match saved {
+                                Err(e) => notify(Level::Error, e),
+                                Ok(()) => notify(Level::Success, format!("Connected to GitHub as {}", team.members[at].name)),
                             }
                         }
                         Err(e) => {

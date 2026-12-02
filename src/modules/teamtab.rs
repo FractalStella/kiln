@@ -74,6 +74,7 @@ impl Tab for TeamTab {
                                 self.team.me = self.team.members[at].name.clone();
                                 self.sel = at;
                                 self.error = team::set_identity(Some(&self.team.members[at])).err().unwrap_or_default();
+                                crate::tabs::notify(crate::tabs::Level::Success, format!("Connected to GitHub as {}", self.team.members[at].name));
                             }
                             for p in people {
                                 self.team.add(p);
