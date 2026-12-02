@@ -760,7 +760,7 @@ func _api_props(a):
 			out.append({"cat": p.name})
 			continue
 		if u & PROPERTY_USAGE_GROUP or u & PROPERTY_USAGE_SUBGROUP:
-			out.append({"group": p.name, "sub": bool(u & PROPERTY_USAGE_SUBGROUP)})
+			out.append({"group": p.name, "sub": bool(u & PROPERTY_USAGE_SUBGROUP), "hs": p.hint_string})
 			continue
 		if not (u & PROPERTY_USAGE_EDITOR):
 			continue

@@ -4,7 +4,7 @@ use super::panels::{Out, Pk, prop_edit};
 use super::*;
 use eframe::egui::{RichText, vec2};
 
-fn friendly(name: &str) -> String {
+pub(super) fn friendly(name: &str) -> String {
     let words: Vec<String> = name
         .split('_')
         .filter(|w| !w.is_empty())
