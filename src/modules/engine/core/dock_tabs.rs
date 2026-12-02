@@ -74,6 +74,17 @@ pub(super) fn open(family: Family, current: Bottom, last: &[Bottom; 2]) -> Botto
     }
 }
 
+fn family_tint(family: Family) -> Color32 {
+    match family {
+        Family::Files => Color32::from_rgb(240, 190, 80),
+        Family::Animate => Color32::from_rgb(110, 205, 130),
+        Family::Tiles => Color32::from_rgb(175, 135, 240),
+        Family::Audio => Color32::from_rgb(100, 205, 200),
+        Family::Output => Color32::from_rgb(125, 170, 255),
+        Family::Changes => Color32::from_rgb(235, 140, 90),
+    }
+}
+
 fn mark(painter: &egui::Painter, family: Family, c: egui::Pos2, colour: Color32) {
     let stroke = Stroke::new(1.3, colour);
     let at = |x: f32, y: f32| c + Vec2::new(x, y);
@@ -156,7 +167,7 @@ impl Engine {
                 let painter = ui.painter();
                 if on {
                     painter.rect_filled(rect, egui::CornerRadius { nw: 6, ne: 6, sw: 0, se: 0 }, theme::INK2);
-                    painter.hline(rect.left() + 4.0..=rect.right() - 4.0, rect.top() + 1.0, Stroke::new(2.0, theme::EMBER));
+                    painter.hline(rect.left() + 4.0..=rect.right() - 4.0, rect.top() + 1.0, Stroke::new(2.0, family_tint(*family)));
                 } else if response.hovered() {
                     painter.rect_filled(rect, 6.0, theme::INK1);
                 }
@@ -169,7 +180,7 @@ impl Engine {
                 };
                 let mut x = rect.left() + 10.0;
                 if with_icons {
-                    mark(painter, *family, egui::pos2(x + 6.0, rect.center().y), colour);
+                    mark(painter, *family, egui::pos2(x + 6.0, rect.center().y), if on { family_tint(*family) } else { family_tint(*family).gamma_multiply(0.75) });
                     x += 20.0;
                 }
                 let used = painter.text(egui::pos2(x, rect.center().y), egui::Align2::LEFT_CENTER, *text, font.clone(), colour);

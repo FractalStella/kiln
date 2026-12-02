@@ -47,7 +47,7 @@ Rule: work through these one by one, commit and push each fix, no tests until al
 - [ ] Q27 (2026-12-02 checked: Files lists .gd as its own entry; unclear where the owner sees a child; logged in Gaps) Assets: the .gd generated from a .kn shows as a child of the .kn, not as its own file.
 - [x] Q31 (2026-12-02: success toast "Connected to GitHub as ..." in Git and Team; sign-in prompt unchanged) "Connect GitHub" does nothing (maybe already logged in: then say so).
 - [x] Q32 (2026-12-02: Ctrl+Enter adds the card and keeps the box open) Board: Ctrl+Enter adds another card.
-- [ ] Q33 More icons and colour across Kiln; less dev-looking.
+- [~] Q33 (2026-12-02: toolbar and dock tabs colour-coded; more to do) More icons and colour across Kiln; less dev-looking.
 - [x] Q37 (2026-12-02: changed characters highlighted in paired -/+ lines) Git diff: highlight the changed characters inside changed lines.
 - [x] Q38 (2026-12-02: project name, Push/Pull and the other action buttons stay pinned above the scrolling pages) Git tracker: no scrolling that hides the Push button; better layout.
 - [ ] Q40 Assets: good previews to find things fast.
