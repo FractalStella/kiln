@@ -253,6 +253,9 @@ pub fn code_view(ui: &mut egui::Ui, doc: &mut CodeDoc, prefs: &ViewPrefs, exec: 
         if !tokens.is_empty() && super::text::hash_of(buf.as_str()) == tokens_hash {
             super::highlight::recolor(&mut job, buf.as_str(), &tokens);
         }
+        if code {
+            super::highlight::recolor(&mut job, buf.as_str(), &super::brackets::pair_colours(buf.as_str(), style));
+        }
         if !folded.is_empty() {
             super::fold::hide_lines(&mut job, &super::fold::hidden_lines(buf.as_str(), &folded));
         }

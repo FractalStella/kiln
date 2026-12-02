@@ -33,3 +33,13 @@ fn mixed_kinds_do_not_pair_with_each_other() {
     assert_eq!(matching("([)]", Style::Gd, 0), Some((0, 2)));
     assert_eq!(matching("{ [ } ]", Style::Gd, 2), Some((2, 6)));
 }
+
+#[test]
+fn bracket_pairs_take_colours_by_depth() {
+    let spans = pair_colours("f(a[1], \"(\") // (", Style::Cs);
+    assert_eq!(spans.len(), 4);
+    assert_eq!(spans[0].2, PAIR_COLOURS[0]);
+    assert_eq!(spans[1].2, PAIR_COLOURS[1]);
+    assert_eq!(spans[2].2, PAIR_COLOURS[1]);
+    assert_eq!(spans[3].2, PAIR_COLOURS[0]);
+}

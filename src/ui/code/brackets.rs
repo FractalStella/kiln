@@ -95,3 +95,33 @@ pub fn matching(text: &str, style: Style, cursor: usize) -> Option<(usize, usize
 #[cfg(test)]
 #[path = "../../../tests/unit/ui/code/brackets_tests.rs"]
 mod tests;
+
+pub const PAIR_COLOURS: [eframe::egui::Color32; 3] = [
+    eframe::egui::Color32::from_rgb(232, 182, 94),
+    eframe::egui::Color32::from_rgb(190, 150, 230),
+    eframe::egui::Color32::from_rgb(110, 175, 240),
+];
+
+pub fn pair_colours(text: &str, style: Style) -> Vec<(usize, usize, eframe::egui::Color32)> {
+    let chars: Vec<char> = text.chars().collect();
+    let mask = code_mask(&chars, style);
+    let mut depth: usize = 0;
+    let mut out = Vec::new();
+    for (i, c) in chars.iter().enumerate() {
+        if !mask[i] {
+            continue;
+        }
+        match c {
+            '(' | '[' | '{' => {
+                out.push((i, i + 1, PAIR_COLOURS[depth % 3]));
+                depth += 1;
+            }
+            ')' | ']' | '}' => {
+                depth = depth.saturating_sub(1);
+                out.push((i, i + 1, PAIR_COLOURS[depth % 3]));
+            }
+            _ => {}
+        }
+    }
+    out
+}
