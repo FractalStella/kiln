@@ -57,3 +57,19 @@ fn editing_an_action_keeps_the_modifiers_of_its_other_keys() {
     assert!(text.contains(save), "{text}");
     assert!(text.contains("\"physical_keycode\":4194332"), "{text}");
 }
+
+#[test]
+fn autoloads_get_godot_names_run_the_generated_script_and_refuse_clashes() {
+    assert_eq!(autoload_runtime("res://game_state.kn"), "res://game_state.gd");
+    assert_eq!(autoload_runtime("res://music.tscn"), "res://music.tscn");
+    assert_eq!(autoload_default_name("res://game_state.gd"), "GameState");
+    let dir = std::env::temp_dir().join(format!("kiln-autoload-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("player.gd"), "class_name Player\nextends Node\n").unwrap();
+    assert!(autoload_name_problem("Game State", &[], &dir).is_some());
+    assert!(autoload_name_problem("Music", &["Music".into()], &dir).is_some());
+    assert!(autoload_name_problem("Player", &[], &dir).is_some());
+    assert!(autoload_name_problem("GameState", &[], &dir).is_none());
+    let _ = std::fs::remove_dir_all(&dir);
+}

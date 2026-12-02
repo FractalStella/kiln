@@ -508,10 +508,9 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
             match pf {
                 PickFor::AutoNew => {
                     if let Some(r) = res.first() {
-                        st.new_auto.1 = r.clone();
+                        st.new_auto.1 = autoload_runtime(r);
                         if st.new_auto.0.is_empty() {
-                            st.new_auto.0 =
-                                std::path::Path::new(r).file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
+                            st.new_auto.0 = autoload_default_name(r);
                         }
                     }
                 }
@@ -519,7 +518,7 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
                     if let Some(r) = res.first() {
                         let mut l = st.autoloads.clone();
                         if let Some(e) = l.get_mut(i) {
-                            e.1 = r.clone();
+                            e.1 = autoload_runtime(r);
                         }
                         st.edit(proj, |t| write_autoloads3(t, &l));
                     }
@@ -889,6 +888,67 @@ fn input_ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
     }
 }
 
+/// The file the engine loads: an Ember .kn runs as the .gd made next to it.
+pub(super) fn autoload_runtime(res: &str) -> String {
+    match res.strip_suffix(".kn") {
+        Some(stem) => format!("{stem}.gd"),
+        None => res.to_string(),
+    }
+}
+
+pub(super) fn autoload_default_name(res: &str) -> String {
+    let stem = std::path::Path::new(res).file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+    let mut out = String::new();
+    let mut up = true;
+    for c in stem.chars() {
+        if c == '_' || c == '-' || c == ' ' {
+            up = true;
+        } else if up {
+            out.extend(c.to_uppercase());
+            up = false;
+        } else {
+            out.push(c);
+        }
+    }
+    out
+}
+
+/// Why Godot would refuse this autoload name, if it would.
+pub(super) fn autoload_name_problem(name: &str, others: &[String], proj: &Path) -> Option<String> {
+    if name.is_empty() || name.starts_with(|c: char| c.is_ascii_digit()) || !name.chars().all(|c| c.is_alphanumeric() || c == '_') {
+        return Some(format!("\"{name}\" cannot be an autoload name: use letters, digits and _ only, not starting with a digit"));
+    }
+    if others.iter().any(|o| o == name) {
+        return Some(format!("There is already an autoload called {name}"));
+    }
+    if crate::ember::names::is_type(name) {
+        return Some(format!("{name} is the name of an engine class. Pick another name"));
+    }
+    fn scripts(dir: &Path, out: &mut Vec<PathBuf>) {
+        for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+            let path = entry.path();
+            if entry.file_name().to_string_lossy().starts_with('.') {
+                continue;
+            }
+            if path.is_dir() {
+                scripts(&path, out);
+            } else if path.extension().is_some_and(|e| e == "gd") {
+                out.push(path);
+            }
+        }
+    }
+    let mut found = vec![];
+    scripts(proj, &mut found);
+    for file in found {
+        let Ok(text) = std::fs::read_to_string(&file) else { continue };
+        if text.lines().any(|l| l.trim_start().strip_prefix("class_name ").is_some_and(|r| r.split(|c: char| !(c.is_alphanumeric() || c == '_')).next() == Some(name))) {
+            let shown = file.strip_prefix(proj).unwrap_or(&file).to_string_lossy().into_owned();
+            return Some(format!("{shown} already uses class_name {name}. Godot cannot have both; pick another autoload name"));
+        }
+    }
+    None
+}
+
 fn autoload_ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
     info(ui, "Autoloads start with the game, in this order. A singleton is reachable by its name from every script.");
     let list = st.autoloads.clone();
@@ -948,11 +1008,20 @@ fn autoload_ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
                 let t = st.new_auto.1.trim();
                 if t.is_empty() || t.starts_with("res://") { t.to_string() } else { format!("res://{}", t.trim_start_matches('/')) }
             };
-            if !st.new_auto.0.trim().is_empty() && path.len() > 6 && path.starts_with("res://") {
-                new.push((st.new_auto.0.trim().to_string(), path, true));
-                st.new_auto = Default::default();
-                dirty = true;
-                theme::focus(ui.ctx(), nid);
+            let path = autoload_runtime(&path);
+            let name = st.new_auto.0.trim().to_string();
+            let others: Vec<String> = new.iter().map(|a| a.0.clone()).collect();
+            if !name.is_empty() && path.len() > 6 && path.starts_with("res://") {
+                if let Some(problem) = autoload_name_problem(&name, &others, proj) {
+                    crate::tabs::notify(crate::tabs::Level::Warn, problem);
+                } else if !proj.join(path.trim_start_matches("res://")).exists() && !proj.join(path.trim_start_matches("res://")).with_extension("kn").exists() {
+                    crate::tabs::notify(crate::tabs::Level::Warn, format!("{path} is not in the project"));
+                } else {
+                    new.push((name, path, true));
+                    st.new_auto = Default::default();
+                    dirty = true;
+                    theme::focus(ui.ctx(), nid);
+                }
             }
         }
     });
