@@ -75,6 +75,7 @@ impl Setup {
             ("UseSharedCompilation", "false".into()),
             ("MSBUILDDISABLENODEREUSE", "1".into()),
             ("DOTNET_CLI_USE_MSBUILD_SERVER", "0".into()),
+            ("DOTNET_ROLL_FORWARD", "LatestMajor".into()),
             ("DOTNET_CLI_TELEMETRY_OPTOUT", "1".into()),
             ("DOTNET_NOLOGO", "1".into()),
             ("DOTNET_SKIP_FIRST_TIME_EXPERIENCE", "1".into()),
