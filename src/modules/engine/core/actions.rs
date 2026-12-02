@@ -236,6 +236,17 @@ impl Engine {
             Act::OpenFile(p) if file_kinds::module_of(&p).is_some() => {
                 crate::tabs::request_open_file(&p);
             }
+            Act::OpenFile(p)
+                if p.extension().is_some_and(|e| e == "gd")
+                    && p.with_extension("kn").is_file()
+                    && std::fs::read_to_string(&p).is_ok_and(|t| t.trim_end().ends_with(&format!(
+                        "# kiln-generated-from: {}",
+                        p.with_extension("kn").file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
+                    ))) =>
+            {
+                notify(Level::Info, "This GDScript is made from the Ember file next to it, so the Ember file opens instead. Edits to the .gd would be replaced");
+                self.run(Act::OpenFile(p.with_extension("kn")));
+            }
             Act::OpenFile(p) => {
                 let outside: bool = self.xf.x.ep.prefs.external_on_open
                     && (p.extension().is_some_and(|e| e == "gd" || e == "kn" || e == "gdshader" || e == "cs") || file_kinds::is_text(&p))
