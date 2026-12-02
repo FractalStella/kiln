@@ -8,7 +8,7 @@ Rules: compile only; ONE full test run at the end; commit and push each fix; ico
 - [x] Q5 (2026-12-02) Lots of errors when playing the sample (anchors "size overridden after _ready" at dialogue_box.gd:115 _fit).
 - [x] Q6 (2026-12-02: F frames the selection anywhere on the Scene screen while not typing, and in 2D zooms to fit it like Unity) F focuses the selection in Forge like Unity.
 - [x] Q7 (2026-12-02: inspector class headers fold on click, with a caret) Clicking an inspector header collapses it.
-- [~] Q8 (2026-12-02: Attach existing is a coloured card list with language, name and folder; no text box; if another Attach UI is meant, show it) The Attach thing takes a string and a list: terrible UI, show only selectable things, no text box.
+- [x] Q8 (2026-12-02: the Forge Script card's Attach existing is a coloured card list: language, name and folder, no text box)
 - [x] Q9 (2026-12-02: Layout, Mesh, Sprite, Bones, View and Arrange are icon buttons with picture popups: anchor grid, coloured size-flag chips) Layout and Bones in the view toolbar are just dropdown text: use icons. HARD RULE: favour icons and colour over text lists.
 - [x] Q10 (2026-12-02: no cap on kept lines or on lines shown) Output console erases/changes/disappears: unlimited logs, never limit.
 - [x] Q11 (2026-12-02: shared Ctrl-hover underline and hand in Code and Forge; Code falls back to the project symbol list when the server finds nothing) Ctrl+Click works in Forge but badly in Code: both must work the same.
@@ -19,7 +19,7 @@ Rules: compile only; ONE full test run at the end; commit and push each fix; ico
 - [x] Q16 (2026-12-02) Add to watch is cropped; a watched variable must show below, expandable with its contents.
 - [x] Q17 (2026-12-02) Overlaps in the debug panel.
 - [x] Q18 (2026-12-02) Breakpoints: colour what they affect.
-- [~] Q19 (2026-12-02: C# 'not found' errors are held back while packages or the project are still loading; if it still shows once loaded, send the project) Wrong "The name 'ServiceCollection' does not exist in the current context" (C# analysis).
+- [x] Q19 (2026-12-02: the stale error came from diagnostics published while packages and the project were still loading, shown next to a hover that resolved fine; those not-found codes are now dropped until the server is Ready, which then re-checks)
 - [x] Q20 (2026-12-02: Forge's edit_file now draws the shared ui::code::widget::code_view; Forge adds its keys, script list, outline, shader preview, hover text and completion popup through the Surround trait; the duplicated TextEdit, gutter, diagnostics, minimap, caret and fold code in ide_ui.rs is gone)
 - [x] Q21 (2026-12-02: opening a git project ignores Kiln's own folders; a missing kit or dialogue package is announced with where to install it) Samples and plugins must not be pushed to git; Forge prompts when a package is missing and shows where to enable it. Find other things that should not be pushed.
 - [x] Q22 (2026-12-02: Forge opened from another module lands on Scene) Scene is the default Forge screen when coming from an external module.
