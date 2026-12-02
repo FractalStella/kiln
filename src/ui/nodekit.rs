@@ -348,3 +348,7 @@ pub fn add_item(ui: &mut Ui, title: &str, tip: &str, colour: Color32) -> egui::R
     }
     resp
 }
+
+#[cfg(test)]
+#[path = "../../tests/unit/ui/nodekit/tests.rs"]
+mod tests;
