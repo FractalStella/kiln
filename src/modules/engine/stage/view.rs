@@ -124,7 +124,7 @@ impl Engine {
         egui::CentralPanel::default()
             .frame(theme::card().inner_margin(egui::Margin::same(6)))
             .show_inside(ui, |ui| {
-                crate::wallpaper::exclude(ui.max_rect());
+                crate::wallpaper::dim(ui.max_rect());
                 self.draw_center_inner(ui, acts)
             });
     }

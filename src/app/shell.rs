@@ -684,7 +684,8 @@ impl eframe::App for Shell {
             };
             let module = self.module.map_or("home", |m| m.id);
             let holes = crate::wallpaper::take_holes();
-            crate::wallpaper::draw_builtin_overlay(ctx, group, module, &key, &holes);
+            let dims = crate::wallpaper::take_dims();
+            crate::wallpaper::draw_builtin_overlay(ctx, group, module, &key, &holes, &dims);
             let cfg = crate::wallpaper::config();
             crate::backdrop::choose(&crate::wallpaper::pattern_for(&cfg, module), cfg.pattern_strength);
             if let Some(area) = self.content_rect {

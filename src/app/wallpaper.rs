@@ -413,6 +413,21 @@ pub fn adopt_old_ligature_choice() {
 
 static HOLES: Mutex<Vec<Rect>> = Mutex::new(Vec::new());
 
+static DIMS: Mutex<Vec<Rect>> = Mutex::new(Vec::new());
+
+/// A panel that keeps the background but shows it much fainter, so the panel reads as a darker window.
+pub fn dim(rect: Rect) {
+    if let Ok(mut d) = DIMS.lock() {
+        if d.len() < 16 {
+            d.push(rect);
+        }
+    }
+}
+
+pub fn take_dims() -> Vec<Rect> {
+    DIMS.lock().map(|mut d| std::mem::take(&mut *d)).unwrap_or_default()
+}
+
 pub fn exclude(rect: Rect) {
     if let Ok(mut h) = HOLES.lock() {
         if h.len() < 16 {
@@ -540,7 +555,7 @@ pub fn draw_pattern_overlay(ctx: &egui::Context, module: &str, area: Rect, holes
     }
 }
 
-pub fn draw_builtin_overlay(ctx: &egui::Context, group: &str, module: &str, key: &str, seen_holes: &[Rect]) {
+pub fn draw_builtin_overlay(ctx: &egui::Context, group: &str, module: &str, key: &str, seen_holes: &[Rect], dims: &[Rect]) {
     let mut holes: Vec<Rect> = seen_holes.to_vec();
     let cfg = config();
     if cfg.builtin_views {
@@ -566,11 +581,32 @@ pub fn draw_builtin_overlay(ctx: &egui::Context, group: &str, module: &str, key:
     let (uv_w, uv_h) = (full.width() / (size.x * k), full.height() / (size.y * k));
     let (u0, v0) = ((1.0 - uv_w) * 0.5, (1.0 - uv_h) * 0.5);
     let mut pieces: Vec<Rect> = vec![full];
+    let hole_list: Vec<Rect> = holes.clone();
     for hole in holes {
         pieces = pieces.into_iter().flat_map(|p| subtract(p, hole)).collect();
     }
     let painter = ctx.layer_painter(egui::LayerId::new(egui::Order::Middle, egui::Id::new("kiln_builtin_background")));
     let tint: Color32 = Color32::WHITE.gamma_multiply(cfg.builtin_opacity.clamp(0.02, 0.6));
+    let faint: Color32 = Color32::WHITE.gamma_multiply(cfg.builtin_opacity.clamp(0.02, 0.6) * 0.3);
+    let mut faint_pieces: Vec<Rect> = vec![];
+    for dim in dims {
+        pieces = pieces.into_iter().flat_map(|p| subtract(p, *dim)).collect();
+        let mut part: Vec<Rect> = vec![dim.intersect(full)];
+        for hole in &hole_list {
+            part = part.into_iter().flat_map(|p| subtract(p, *hole)).collect();
+        }
+        faint_pieces.extend(part);
+    }
+    for piece in faint_pieces {
+        let to_u = |x: f32| u0 + (x - full.left()) / full.width() * uv_w;
+        let to_v = |y: f32| v0 + (y - full.top()) / full.height() * uv_h;
+        painter.image(
+            tex.id(),
+            piece,
+            Rect::from_min_max(pos2(to_u(piece.left()), to_v(piece.top())), pos2(to_u(piece.right()), to_v(piece.bottom()))),
+            faint,
+        );
+    }
     for piece in pieces {
         let to_u = |x: f32| u0 + (x - full.left()) / full.width() * uv_w;
         let to_v = |y: f32| v0 + (y - full.top()) / full.height() * uv_h;

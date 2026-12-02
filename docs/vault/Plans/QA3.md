@@ -24,7 +24,7 @@ Notes: not tested on purpose (owner: build only, keep QAing). 1 loader paints th
 
 ## QA5 (owner, 2026-12-02)
 - [x] 1 Scene view resize jitter: the engine is told the new size only after the size settled for 140 ms; meanwhile the last picture is stretched to fill, so edges do not jump
-- [x] 2 Line through the asset preview: the wallpaper art was drawn in pieces over the dock panels and a seam showed. Forge panels, centre and top bar are now excluded from the wallpaper (wallpaper::exclude)
+- [x] 2 Line through the asset preview: the wallpaper art was drawn in pieces over the dock panels and a seam showed. Forge panels, centre and top bar now show the art at 30% (wallpaper::dim), not removed
 - [x] 3 "Variables in this script" could not open: replaced the collapsing header with a disclosure whose open state is stored under a fixed id
 - [x] 4 Game clicks sometimes lost: a press and release in the same frame reached the game in one go (missed by is_action_just_pressed); the release is now held to the next frame
-- [x] 5 Contrast: panels no longer get the wallpaper over them; card border and shadow stronger
+- [x] 5 Contrast: panels show the wallpaper much fainter so they read darker; card border and shadow stronger

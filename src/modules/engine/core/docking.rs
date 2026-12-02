@@ -446,7 +446,7 @@ impl Engine {
                     })
                 });
                 let card: Rect = shown.response.rect.shrink(4.0);
-                crate::wallpaper::exclude(card);
+                crate::wallpaper::dim(card);
                 let strip: Rect = match side {
                     Side::Left => Rect::from_min_max(pos2(card.right() - 3.0, card.top()), pos2(card.right() + 5.0, card.bottom())),
                     Side::Right => Rect::from_min_max(pos2(card.left() - 5.0, card.top()), pos2(card.left() + 3.0, card.bottom())),
