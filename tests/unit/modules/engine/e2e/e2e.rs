@@ -2669,7 +2669,7 @@ fn e2e_docks_can_be_dragged_to_any_side_or_floated_and_never_overlap_text() {
     h.run_steps(4);
     assert!(h.query_all_by_label("Move the Traits panel").next().is_none(), "the back tab still draws its handle");
     assert_eq!(h.query_all_by_label_contains("Move the ").count(), 2, "only the front tab and the Library show handles");
-    h.get_by_label("Traits").click();
+    h.get_by_label("Properties").click();
     h.run_steps(4);
     assert_eq!(h.state().eng.xf.x.layout.front[left], docking::Dock::Traits.index(), "clicking the tab did not bring Traits forward");
     let bad = theme::text_overlaps(h.output());

@@ -719,21 +719,6 @@ impl Engine {
     pub(super) fn parts_body(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
         let this: &mut Engine = self;
         let h = ui.available_height();
-        let dirty = this.scene.as_ref().is_some_and(|s| s.dirty);
-        if !this.xf.tabs.is_empty() {
-            egui::ScrollArea::horizontal()
-                .id_salt("eng_scene_tabs")
-                .auto_shrink([false, true])
-                .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
-                .show(ui, |ui| {
-                    ui.horizontal(|ui| {
-                        this.scene_tabs(ui, acts, dirty);
-                    });
-                });
-            let line = ui.cursor().top();
-            ui.painter().hline(ui.max_rect().x_range(), line, Stroke::new(1.0, theme::LINE));
-            ui.add_space(4.0);
-        }
         let add_parent: String = if this.sel.is_empty() { ".".into() } else { this.sel.clone() };
         let scene_dir: PathBuf = this.project().unwrap_or_default();
         let narrow: bool = ui.available_width() < 400.0;
@@ -754,8 +739,7 @@ impl Engine {
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.menu_button("⋯", |ui| {
-                    ui.menu_button("+ Scene", |ui| super::library::new_scene_menu(ui, &scene_dir, acts))
-                        .response
+                    theme::sub_menu(ui, "Add scene", "plus", |ui| super::library::new_scene_menu(ui, &scene_dir, acts))
                         .on_hover_text("Make a new scene  Ctrl+N");
                     if crate::theme::btn(ui, "Open every branch").clicked() {
                         if let Some(s) = &this.scene {
@@ -1377,7 +1361,7 @@ impl Engine {
             theme::segmented(
                 ui,
                 &mut tab,
-                &[(InspTab::Props, "Traits", "Properties of the selected node"), (InspTab::Node, "Signals", "Groups and signals")],
+                &[(InspTab::Props, "Properties", "Properties of the selected node"), (InspTab::Node, "Signals", "Groups and signals")],
             );
             this.insp_tab = tab;
         });

@@ -58,6 +58,7 @@ pub struct Job {
     pub tell: bool,
 }
 pub struct Done {
+    pub game: PathBuf,
     pub tell: bool,
     pub name: String,
     pub result: Result<Report, String>,
@@ -87,7 +88,7 @@ fn run(mut job: Job) {
     }))
     .unwrap_or_else(|_| Err("making the files hit an internal error".into()));
     if let Ok(mut f) = FINISHED.lock() {
-        f.push(Done { tell: job.tell, name, result });
+        f.push(Done { game: job.game.clone(), tell: job.tell, name, result });
     }
 }
 pub fn queue(job: Job) {

@@ -135,39 +135,6 @@ impl Engine {
         });
     }
 
-    pub(super) fn transport(&mut self, ui: &mut egui::Ui, ready: bool, cmds: &mut Transport) {
-        crate::theme::enabled_group(ui, ready, "The engine is still starting", |ui| {
-            ui.spacing_mut().item_spacing.x = 4.0;
-            if self.playing {
-                if transport_button(ui, "stop", "Stop", "Stop the game (Esc)", true).clicked() {
-                    cmds.stop = true;
-                }
-                let paused = self.xf.paused_game;
-                if transport_button(
-                    ui,
-                    if paused { "play" } else { "pause" },
-                    if paused { "Resume" } else { "Pause" },
-                    if paused { "Carry on (F7)" } else { "Freeze the game (F7)" },
-                    paused,
-                )
-                .clicked()
-                {
-                    cmds.pause = true;
-                }
-                if transport_button(ui, "step_frame", "Step", "Run one frame (F8)", false).clicked() {
-                    cmds.step = true;
-                }
-            } else {
-                if transport_button(ui, "play", "Play", "Play the game: the project's main scene (F5)", true).clicked() {
-                    cmds.play = true;
-                }
-                if transport_button(ui, "play_scene", "Play scene", "Play only the scene that is open (F6)", false).clicked() {
-                    cmds.play_scene = true;
-                }
-            }
-        });
-    }
-
     pub(super) fn centred(&self, row: Rect, width: f32) -> Rect {
         Rect::from_center_size(row.center(), vec2(width, row.height()))
     }

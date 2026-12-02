@@ -610,6 +610,13 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
     if st.sub != Sub::General && !st.msg.is_empty() {
         ui.label(RichText::new(&st.msg).size(12.0).color(crate::theme::MOSS));
     }
+    if st.sub != Sub::General && st.g.restart_needed {
+        if theme::primary_button(ui, "restart", "Restart the engine now", "Reload every script and setting so the change takes effect").clicked() {
+            st.g.restart = true;
+            st.g.restart_needed = false;
+            st.msg.clear();
+        }
+    }
 }
 
 fn ev_chip(ui: &mut egui::Ui, text: String, tip: &str) -> bool {

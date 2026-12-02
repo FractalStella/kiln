@@ -578,11 +578,26 @@ impl Engine {
         let targets: Vec<String> = self.arrange_targets();
         let any: bool = !targets.is_empty();
         let mut calls: Vec<(&'static str, Value)> = vec![];
-        let mut x: f32 = bar.left() + 8.0;
-        let y: f32 = top + 6.0;
-        let one = |ui: &mut egui::Ui, x: &mut f32, id: &str, name: &str, on: bool, enabled: bool, tip: &str| -> bool {
-            let rect: Rect = Rect::from_min_size(pos2(*x, y), vec2(32.0, 32.0));
-            *x += 34.0;
+        let count: usize = if is3d { 14 } else { 15 };
+        let y0: f32 = bar.bottom() + 6.0;
+        let avail: f32 = (area.bottom() - 8.0 - y0).max(34.0);
+        let per_col: usize = ((avail / 34.0) as usize).max(1);
+        let cols: usize = ((count * 34 + 20) as f32 / (per_col as f32 * 34.0)).ceil().max(1.0) as usize;
+        let rail: Rect = Rect::from_min_size(pos2(area.left() + 4.0, y0 - 4.0), vec2(cols as f32 * 34.0 + 6.0, (count * 34 + 28).min((per_col * 34 + 8).max(42)) as f32));
+        painter.rect_filled(rail, 10.0, theme::INK0.gamma_multiply(0.92));
+        painter.rect_stroke(rail, 10.0, Stroke::new(1.0, theme::INK3), egui::StrokeKind::Inside);
+        ui.interact(rail, egui::Id::new("view_rail_bg"), egui::Sense::click_and_drag());
+        let mut x: (f32, f32) = (area.left() + 7.0, y0);
+        let step = move |at: &mut (f32, f32)| {
+            at.1 += 34.0;
+            if at.1 + 32.0 > y0 + per_col as f32 * 34.0 {
+                at.1 = y0;
+                at.0 += 34.0;
+            }
+        };
+        let one = |ui: &mut egui::Ui, x: &mut (f32, f32), id: &str, name: &str, on: bool, enabled: bool, tip: &str| -> bool {
+            let rect: Rect = Rect::from_min_size(pos2(x.0, x.1), vec2(32.0, 32.0));
+            step(x);
             let response: egui::Response = ui.interact(rect, egui::Id::new(("tb", id)), if enabled { egui::Sense::click() } else { egui::Sense::hover() });
             let p: &egui::Painter = ui.painter();
             if on {
@@ -596,7 +611,7 @@ impl Engine {
         };
         for index in 0..5usize {
             let active: bool = self.xf.tool == index as u8;
-            let rect: Rect = Rect::from_min_size(pos2(x, y), vec2(32.0, 32.0));
+            let rect: Rect = Rect::from_min_size(pos2(x.0, x.1), vec2(32.0, 32.0));
             let response: egui::Response = ui.interact(rect, egui::Id::new(("tool", index)), egui::Sense::click());
             if active {
                 painter.rect_filled(rect, 7.0, theme::EMBER_DIM);
@@ -609,7 +624,7 @@ impl Engine {
                 self.xf.tool = index as u8;
                 self.xf.x.arrange.pan_mode = false;
             }
-            x += 34.0;
+            step(&mut x);
         }
         let pan_on: bool = self.xf.x.arrange.pan_mode;
         if one(ui, &mut x, "pan", "pan", pan_on, true, "Pan tool: drag with the left button to move the view (the middle button always does)") {
@@ -620,9 +635,9 @@ impl Engine {
             self.xf.x.arrange.list_select = !self.xf.x.arrange.list_select;
             self.xf.x.arrange.list_at = None;
         }
-        let sep = |x: &mut f32| {
-            painter.vline(*x + 3.0, (y + 4.0)..=(y + 28.0), Stroke::new(1.0, theme::INK3));
-            *x += 10.0;
+        let sep = |x: &mut (f32, f32)| {
+            painter.hline((x.0 + 4.0)..=(x.0 + 28.0), x.1 + 3.0, Stroke::new(1.0, theme::INK3));
+            x.1 += 10.0;
         };
         sep(&mut x);
         if one(ui, &mut x, "lock", "lock", false, any, "Lock the selected nodes so the view cannot move them") {
@@ -665,7 +680,7 @@ impl Engine {
             self.call(method, args, Rk::Mut);
             self.need_refresh = true;
         }
-        x + 8.0
+        area.left() + 8.0
     }
 
     /// Buttons that depend on the selected node: icons with a picture popup, after the always-there ones.

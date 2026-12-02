@@ -23,7 +23,9 @@ signal choice_made(index: int)
 ## Hide the box when the conversation ends. Turn off to leave the last line on screen.
 @export var hide_when_finished: bool = true
 
-var dialogue: KilnDialogue
+const Runner := preload("res://addons/kiln_dialogue/kiln_dialogue_runner.gd")
+
+var dialogue: Runner
 var is_running := false
 var _panel: PanelContainer
 var _portrait: TextureRect
@@ -47,7 +49,7 @@ func _ready() -> void:
 	if Engine.is_editor_hint():
 		return
 	_build_ui()
-	dialogue = KilnDialogue.new()
+	dialogue = Runner.new()
 	add_child(dialogue)
 	dialogue.line_shown.connect(_on_line)
 	dialogue.choices_shown.connect(_on_choices)

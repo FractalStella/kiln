@@ -361,6 +361,22 @@ pub fn menu_item(ui: &mut egui::Ui, text: &str) -> egui::Response {
     resp
 }
 
+/// A sub-menu entry with its own icon and colour: "Add scene" opens the kinds of scene.
+pub fn sub_menu(ui: &mut egui::Ui, text: &str, glyph_id: &str, add: impl FnOnce(&mut egui::Ui)) -> egui::Response {
+    let gal = ui.painter().layout_no_wrap(text.to_string(), FontId::proportional(13.0), BONE);
+    let (rect, resp) = ui.allocate_exact_size(vec2(gal.size().x + 62.0, 24.0), egui::Sense::click());
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, text));
+    let p = ui.painter();
+    if resp.hovered() {
+        p.rect_filled(rect, 4.0, INK3);
+    }
+    glyph(p, glyph_id, rect.left_center() + vec2(14.0, 0.0), glyph_tint(glyph_id));
+    p.galley(pos2(rect.min.x + 30.0, rect.center().y - gal.size().y / 2.0), gal, BONE);
+    p.text(rect.right_center() - vec2(10.0, 0.0), egui::Align2::CENTER_CENTER, "›", FontId::proportional(14.0), BONE3);
+    egui::containers::menu::SubMenu::new().show(ui, &resp, add);
+    resp
+}
+
 /// The colour of well-known kinds of things, so a tab named "Sounds" is green wherever it appears.
 pub fn label_tint(text: &str) -> Option<Color32> {
     let t = text.trim().to_lowercase();

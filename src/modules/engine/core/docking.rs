@@ -100,7 +100,7 @@ impl Dock {
     pub fn title(self) -> &'static str {
         match self {
             Dock::Parts => "Nodes",
-            Dock::Traits => "Traits",
+            Dock::Traits => "Properties",
             Dock::Shelf => "Library and tools",
         }
     }
@@ -269,26 +269,26 @@ impl Layout {
 pub const PRESETS: [(&str, &str); 4] = [
     ("Build", "Everything docked, Library at the bottom"),
     ("Animate", "The Animation timeline at the bottom"),
-    ("Review", "Nodes and the output, Traits hidden"),
+    ("Review", "Nodes and the output, Properties hidden"),
     ("Focus", "Only the view"),
 ];
 
 /// One click sets the station, the bottom panel and the Library filter for a job (the plan in Redesign.md: workspaces per job).
 pub const WORKSPACES: [(&str, &str); 8] = [
     ("Home", "Project overview: scenes, changes, builds"),
-    ("Scene", "Nodes, traits and the Library"),
+    ("Scene", "Nodes, properties and the Library"),
     ("Story", "Cast, moments and the story map"),
     ("Code", "Scripts, problems and the debugger"),
     ("Game", "Run the game and watch it"),
     ("Ship", "Budget, profiles and builds"),
     ("Settings", "Project settings, input, autoloads and packages"),
-    ("Animation", "Nodes, traits and the scene view with the timeline underneath"),
+    ("Animation", "Nodes, properties and the scene view with the timeline underneath"),
 ];
 pub const WORKSPACE_STORY: usize = 2;
 pub const WORKSPACE_PROJECT: usize = 6;
 pub const WORKSPACE_SHIP: usize = 5;
 pub const WORKSPACE_ANIM: usize = 7;
-pub const BAR_ORDER: [usize; 6] = [0, 1, WORKSPACE_ANIM, WORKSPACE_STORY, 3, 4];
+pub const BAR_ORDER: [usize; 5] = [0, 1, WORKSPACE_STORY, 3, 4];
 
 impl Engine {
     pub(super) fn workspace_now(&self) -> usize {

@@ -18,7 +18,7 @@ pub(crate) enum Station {
 
 pub(super) const STATIONS: &[(Station, &str, &str)] = &[
     (Station::Forge, "Home", "Project overview: scenes, changes, builds"),
-    (Station::Stage, "Stage", "Build scenes: nodes, traits, library, timeline"),
+    (Station::Stage, "Stage", "Build scenes: nodes, properties, library, timeline"),
     (Station::Code, "Code", "Scripts, problems, debugger"),
     (Station::Anvil, "Play", "Run the game"),
     (Station::Fire, "Build", "Export for each platform and store"),
@@ -764,9 +764,9 @@ impl Engine {
         }
         egui::CentralPanel::default().frame(egui::Frame::NONE.fill(Color32::from_rgb(14, 11, 10))).show_inside(ui, |ui| {
             if !ready {
-                ui.centered_and_justified(|ui| {
-                    ui.label(RichText::new("Warming up the kiln…").color(theme::BONE3));
-                });
+                let rect: egui::Rect = ui.max_rect();
+                let status: String = self.status.lines().next().unwrap_or("").to_string();
+                crate::loader::paint(ui, rect, "Warming up the kiln…", &status);
             } else if self.playing {
                 self.game_pane_ui(ui, acts);
             } else {

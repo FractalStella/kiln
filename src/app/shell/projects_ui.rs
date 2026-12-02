@@ -21,6 +21,7 @@ pub(super) struct ProjectUi {
     pub(super) backing_up: Option<std::sync::mpsc::Receiver<Result<PathBuf, String>>>,
     pub(super) old_kiln: Option<std::sync::mpsc::Receiver<Result<(), String>>>,
     pub(super) story_ready: Option<String>,
+    pub(super) story_game: Option<std::path::PathBuf>,
 }
 
 impl Shell {
@@ -418,6 +419,23 @@ impl Shell {
                 });
             }
             ui.add_space(6.0);
+            let game = self.projects_ui.story_game.clone();
+            let off = game.as_ref().is_some_and(|g| crate::modules::engine::newgame::plugin_is_off(g, "kiln_dialogue"));
+            if off {
+                crate::forge_ui::callout(
+                    ui,
+                    crate::forge_ui::Tone::Teal,
+                    "The dialogue plugin is in your game but switched off. Turn it on to get its nodes and the .kdlg importer; Forge restarts the engine to apply it.",
+                );
+                if crate::theme::btn(ui, "Turn the plugin on").clicked() {
+                    if let Some(g) = &game {
+                        if crate::modules::engine::newgame::enable_plugin(g, "kiln_dialogue") {
+                            notify(Level::Success, "Dialogue plugin turned on. Restart the engine in Forge to apply it");
+                        }
+                    }
+                }
+                ui.add_space(4.0);
+            }
             ui.label("Open that scene and press “Play this scene” to hear it.");
             ui.add_space(10.0);
             ui.horizontal(|ui| {
@@ -441,6 +459,7 @@ impl Shell {
                     if let Some(sample) = report.written.iter().find(|p| p.contains("kiln_samples/story/") && p.ends_with(".tscn")) {
                         let at = sample.find("kiln_samples/").unwrap_or(0);
                         self.projects_ui.story_ready = Some(sample[at..].to_string());
+                        self.projects_ui.story_game = Some(done.game.clone());
                     }
                     if !report.written.is_empty() && done.tell {
                         notify(
