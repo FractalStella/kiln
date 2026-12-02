@@ -62,3 +62,7 @@ pub fn fuzzy(query: &str, text: &str) -> Option<i32> {
 pub fn relative(root: &Path, p: &Path) -> String {
     p.strip_prefix(root).unwrap_or(p).to_string_lossy().replace('\\', "/")
 }
+
+#[cfg(test)]
+#[path = "../../../tests/unit/modules/code/tree_tests.rs"]
+mod tests;

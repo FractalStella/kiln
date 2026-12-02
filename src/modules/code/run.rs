@@ -148,3 +148,7 @@ pub fn spot_in(line: &str, root: &Path) -> Option<(PathBuf, usize, usize)> {
     let path = if path.is_absolute() { path } else { root.join(path) };
     path.is_file().then(|| (path, line_no.saturating_sub(1), col.saturating_sub(1)))
 }
+
+#[cfg(test)]
+#[path = "../../../tests/unit/modules/code/run_tests.rs"]
+mod tests;

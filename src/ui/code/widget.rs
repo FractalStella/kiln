@@ -243,3 +243,7 @@ pub fn code_view(ui: &mut egui::Ui, doc: &mut CodeDoc, prefs: &ViewPrefs, exec: 
     }
     res
 }
+
+#[cfg(test)]
+#[path = "../../../tests/unit/ui/code/widget_tests.rs"]
+mod tests;
