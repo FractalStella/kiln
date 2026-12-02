@@ -763,7 +763,16 @@ impl Code {
                 Bottom::Search => {}
                 Bottom::Output => {
                     let root = self.root.clone().unwrap_or_default();
-                    for line in &self.output {
+                    // Unlimited output: only the lines in view are laid out, so a long run stays smooth.
+                    let row_h = 16.0f32;
+                    let total = self.output.len();
+                    let start_y = ui.cursor().top();
+                    let clip = ui.clip_rect();
+                    let first = (((clip.top() - start_y) / row_h).floor().max(0.0) as usize).min(total);
+                    let last = (first + (clip.height() / row_h).ceil() as usize + 3).min(total);
+                    ui.add_space(first as f32 * row_h);
+                    ui.spacing_mut().item_spacing.y = 0.0;
+                    for line in &self.output[first..last] {
                         let spot = run::spot_in(line, &root);
                         let ink = if line.contains("error") {
                             theme::DANGER
@@ -772,15 +781,17 @@ impl Code {
                         } else {
                             theme::BONE2
                         };
-                        let text = RichText::new(line).monospace().size(12.0).color(ink);
+                        let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), row_h), if spot.is_some() { egui::Sense::click() } else { egui::Sense::hover() });
+                        let painter = ui.painter_at(rect);
+                        let at = painter.text(rect.left_center() + vec2(2.0, 0.0), egui::Align2::LEFT_CENTER, line, egui::FontId::monospace(12.0), ink);
                         if spot.is_some() {
-                            if ui.add(egui::Label::new(text.underline()).sense(egui::Sense::click())).clicked() {
+                            painter.hline(at.x_range(), at.bottom(), egui::Stroke::new(1.0, ink));
+                            if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
                                 jump = spot;
                             }
-                        } else {
-                            ui.label(text);
                         }
                     }
+                    ui.add_space(total.saturating_sub(last) as f32 * row_h);
                 }
                 Bottom::Problems | Bottom::Found => {
                     let rows = if self.bottom == Bottom::Problems { problems.clone() } else { self.found.clone() };
